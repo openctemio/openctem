@@ -188,7 +188,11 @@ func (s *Service) resolveToken(ctx context.Context, t RelayToken, next *feedSett
 	sn, err := s.sensors.GetByID(ctx, *id)
 	// eligible: an active platform (instance, no tenant) sensor that
 	// reports feed.relay@1. An organization's sensor never relays.
-	if err != nil || !eligible(sn) {
+	ok := false
+	if err == nil {
+		ok, err = s.mayRelay(ctx, sn)
+	}
+	if err != nil || !ok {
 		if past(eligibleGrace) {
 			s.logger.Warn("feed relay: the sensor of a relay token never became a relay", "token_id", t.ID, "sensor_id", id.String())
 			return false, nil, ""

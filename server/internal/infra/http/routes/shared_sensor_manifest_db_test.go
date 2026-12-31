@@ -153,9 +153,25 @@ func TestSharedSensorManifest_PostureGivesNothing_DB(t *testing.T) {
 		t.Fatalf("shared sensor posture %+v, confined %v", got.Posture, tasksecret.Confined(got))
 	}
 
+	// Nor is it stored.
+	stored := func(id string) (posture sql.NullString) {
+		t.Helper()
+		if err := h.db.QueryRowContext(context.Background(),
+			`SELECT manifest->>'posture' FROM sensor_manifests WHERE sensor_id = $1`, id).Scan(&posture); err != nil {
+			t.Fatal(err)
+		}
+		return posture
+	}
+	if p := stored(s.id); p.Valid {
+		t.Fatalf("shared sensor posture stored: %s", p.String)
+	}
+
 	// An organization's sensor is read as before.
 	own := h.newSensor(h.tenantID, "own-posture")
 	h.putManifest(own, confinedManifest())
+	if p := stored(own.id); !p.Valid {
+		t.Fatal("organization sensor posture not stored")
+	}
 	if got := h.load(own); got.Posture == nil || !tasksecret.Confined(got) {
 		t.Fatalf("organization sensor posture %+v", got.Posture)
 	}
@@ -246,12 +262,19 @@ func TestSharedSensorManifest_EligibilityUnchanged_DB(t *testing.T) {
 		t.Fatalf("heartbeat state %+v", before)
 	}
 
-	job := h.pendingSharedJob(h.tenantID, uniqueTool())
-	claimed := func() bool {
-		_, ok := idsOf(h.sharedClaim(s.key))[job]
-		return ok
+	// A claim takes the job, so each step claims a job of its own.
+	// shared.isolation@1, which the shared claim requires, is not yet taken
+	// from a sensor's report (reported_gates_test.go, notAcceptedYet), so the
+	// test sets it on the row as the other shared claim tests do.
+	claims := func(step string) {
+		t.Helper()
+		h.addIsolation(s)
+		job := h.pendingSharedJob(h.tenantID, uniqueTool())
+		if _, ok := idsOf(h.sharedClaim(s.key))[job]; !ok {
+			t.Fatalf("%s: the shared job was not claimed", step)
+		}
 	}
-	claimedBefore := claimed()
+	claims("before registration")
 
 	body := manifestBody("3.4.10")
 	body["capabilities"] = caps
@@ -265,12 +288,20 @@ func TestSharedSensorManifest_EligibilityUnchanged_DB(t *testing.T) {
 		t.Fatalf("after a slim heartbeat %+v, before %+v", got, before)
 	}
 
-	if got := claimed(); got != claimedBefore {
-		t.Fatalf("shared job claimed %v after registration, %v before", got, claimedBefore)
-	}
+	claims("after registration")
 	var manifest sql.NullString
 	if err := h.db.QueryRowContext(context.Background(), `SELECT manifest_digest FROM sensors WHERE id = $1`, s.id).Scan(&manifest); err != nil || manifest.String != digest {
 		t.Fatalf("manifest pointer %v %v", manifest, err)
+	}
+}
+
+// addIsolation puts shared.isolation@1 on the sensor's stored list.
+func (h *ctlHarness) addIsolation(s ctlSensor) {
+	h.t.Helper()
+	if _, err := h.db.ExecContext(context.Background(), `UPDATE sensors
+		SET reported_capabilities = array_append(array_remove(reported_capabilities, 'shared.isolation@1'), 'shared.isolation@1')
+		WHERE id = $1`, s.id); err != nil {
+		h.t.Fatal(err)
 	}
 }
 
@@ -302,4 +333,46 @@ func TestSharedSensorManifest_GrantBoundsCapabilities_DB(t *testing.T) {
 	h.heartbeatActions(s, map[string]any{"status": "running", "capabilities": []string{"sast", "validate", relay},
 		"tools": []any{map[string]any{"name": "semgrep", "installed": true}}})
 	check("heartbeat")
+}
+
+// A capability grant limits the work of a shared sensor. The features the
+// platform reads about how it runs stay in the list, so it still gets the jobs
+// its grant allows; a grant widened later counts at the next registration.
+func TestSharedSensorManifest_GrantKeepsPlatformFeatures_DB(t *testing.T) {
+	limits := testSharedLimits{}
+	h := sharedHarness(t, limits)
+	limits[h.tenantID] = -1
+	s := h.newSharedSensor("shared-narrow-" + shared.NewID().String()[24:])
+	h.setMaxJobs(s.id, 10)
+	grant := func(value string) {
+		t.Helper()
+		if _, err := h.db.ExecContext(context.Background(),
+			`UPDATE sensor_grants SET capabilities = $2::text[] WHERE sensor_id = $1 AND tenant_id IS NULL`,
+			s.id, sql.NullString{String: value, Valid: value != ""}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	grant("{sast}")
+	const relay = "feed.relay@1"
+	tool := uniqueTool()
+	body := manifestBody("3.4.10")
+	body["capabilities"] = []string{"sast", "shared.isolation@1", sensordom.CapabilityNetConfined, relay}
+	body["tools"] = []any{map[string]any{"name": tool, "installed": true}}
+	h.putManifest(s, body)
+
+	got := h.load(s)
+	if !slices.Contains(got.Reported.Capabilities, sensordom.CapabilityNetConfined) || got.HasCapability(relay) {
+		t.Fatalf("capabilities %v", got.Reported.Capabilities)
+	}
+	h.addIsolation(s)
+	job := h.pendingSharedJob(h.tenantID, tool)
+	if _, ok := idsOf(h.sharedClaim(s.key))[job]; !ok {
+		t.Fatal("a shared sensor with a capability grant was handed no job")
+	}
+
+	grant("")
+	h.putManifest(s, body)
+	if got := h.load(s); !got.HasCapability(relay) {
+		t.Fatalf("after the grant was widened: capabilities %v", got.Reported.Capabilities)
+	}
 }

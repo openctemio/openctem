@@ -2055,6 +2055,7 @@ sensor_api_keys.revoked_reason
 sensor_api_keys.scopes
 sensor_api_keys.use_count
 sensor_config_reports.observed_at
+sensor_config_reports.tenant_id
 sensor_content_policies.updated_by
 sensor_enrollment_tokens.created_by
 sensor_enrollment_tokens.last_used_at

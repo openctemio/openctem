@@ -800,23 +800,17 @@ func (s *SensorService) sanitizeReport(ctx context.Context, a *sensordom.Sensor,
 		}
 		if bound != nil {
 			report.Capabilities = slices.DeleteFunc(report.Capabilities, func(c string) bool {
-				return !slices.Contains(bound, c)
+				return !sensordom.GrantKeepsCapability(bound, c)
 			})
 		}
 	}
 	return &report
 }
 
-// sharedGrantReader reads the capabilities the grant of a shared sensor
-// allows: nil means the grant does not restrict them.
-type sharedGrantReader interface {
-	SharedGrantCapabilities(ctx context.Context, sensorID shared.ID) ([]string, error)
-}
-
 // sharedGrantBound is false when the grant cannot be read; nothing is stored
 // then.
 func (s *SensorService) sharedGrantBound(ctx context.Context, sensorID shared.ID) ([]string, bool) {
-	r, ok := s.repo.(sharedGrantReader)
+	r, ok := s.repo.(sensordom.SharedGrantReader)
 	if !ok {
 		return nil, false
 	}

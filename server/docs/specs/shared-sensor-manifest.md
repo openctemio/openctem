@@ -28,13 +28,18 @@ about it.
   are part of it), sanitized against the platform's catalog only, never an organization's. The
   sensor's grant still bounds what it claims. The grant is also the upper bound of the list
   itself: a capability that the grant does not allow is not stored from a manifest or a
-  heartbeat. If the grant cannot be read, nothing is stored.
+  heartbeat. If the grant cannot be read, nothing is stored. The features that the platform
+  itself asks a sensor for (the isolation and egress features) stay in the list when the sensor
+  reports them: a grant limits kinds of work, and those are reports about how the work runs.
+  Every reader of a shared sensor's stored list that hands it something (the feed relay
+  and lookup jobs) applies the grant as it is now, so a narrowed grant counts at once, before
+  the next report.
 - **R6.** Nothing is recorded in an organization's catalog or events, and no organization is
   notified.
 
-Two parts of a manifest are deliberately not read for a shared sensor:
+Two parts of a manifest are deliberately not used for a shared sensor:
 
-- its **posture**. A shared sensor that calls itself confined does not become eligible for
+- its **posture**. It is not stored. A shared sensor that calls itself confined does not become eligible for
   provider-class secrets. It serves several organizations, and its own word about its sandbox
   does not earn it their secrets.
 - its **tool contracts**. They do not narrow a report or a job.
@@ -54,6 +59,7 @@ The caller is a shared sensor, which serves several organizations and may be com
 |---|---|
 | Write for another sensor | The row is taken from the key (R2) |
 | Put text in front of an organization | No organization read returns the rows (R4, R6) |
+| Put a secret into a stored check message | Values that look like secrets are masked before a report is stored, for every sensor |
 | Get more jobs or secrets by claiming more | R5 |
 | Fill the database | R3 |
 
@@ -61,4 +67,4 @@ The caller is a shared sensor, which serves several organizations and may be com
 
 Migration `20261231150000_shared_sensor_config_reports`: `sensor_config_reports.tenant_id` may
 be NULL. `sensor_manifests.tenant_id` already could. Rolling back removes the reports of shared
-sensors.
+sensors and resets their report digests, so that they are stored again after an upgrade.
