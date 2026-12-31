@@ -267,6 +267,11 @@ func TestMCPChallenge_AsksOnce(t *testing.T) {
 		if ask, text := a.call(reader(), "add_finding_comment", commentArgs); ask != "" || !strings.Contains(text, saysTheyMay) || !strings.Contains(text, saysReconnect+" (Settings, Outside AI apps (MCP)) and allows mcp:findings.comment.") {
 			t.Fatalf("again: %q %s", ask, text)
 		}
+		// It opens like every other answer: what came of the call, in a word and
+		// in a sentence.
+		if _, text := a.call(reader(), "add_finding_comment", commentArgs); !strings.Contains(text, `{\"state\":\"refused\",\"say\":\"NOT DONE.`) {
+			t.Fatalf("the refusal does not say what came of it: %s", text)
+		}
 	}
 	if ask, _ := a.call(reader(), "report_fix", `{}`); ask == "" {
 		t.Error("another scope is not asked for")

@@ -110,6 +110,9 @@ const (
 	// ReasonNoVerdict: the tool ended without judging the item (it stopped
 	// early or never reached the target).
 	ReasonNoVerdict ReasonCode = "no_verdict"
+	// ReasonNotSent: the sensor cannot send the check at all (its network
+	// confinement lets only web checks out), so the target never saw it.
+	ReasonNotSent ReasonCode = "not_sent"
 	// ReasonCheckUncalibrated: a custom retest check did not match, but this
 	// version of the check never matched the finding, so the no-match does
 	// not prove a fix (docs/architecture/finding-retest-checks.md).
@@ -130,7 +133,7 @@ const (
 // (a gap of the tool or its template set, not a finding about the target).
 func (c ReasonCode) ToolUnable() bool {
 	switch c {
-	case ReasonError, ReasonTemplateNotFound, ReasonExcludedByPolicy, ReasonNoVerdict:
+	case ReasonError, ReasonTemplateNotFound, ReasonExcludedByPolicy, ReasonNoVerdict, ReasonNotSent:
 		return true
 	}
 	return false
@@ -205,6 +208,9 @@ type Retest struct {
 	// finding's rule id for a tool retest.
 	TemplateID string
 	Target     string
+	// EndpointSource says where Target was read from. It is not stored with
+	// the retest: the run's subject and the timeline entry carry it.
+	EndpointSource EndpointSource
 	// Method is how the retest re-checks (MethodTool, MethodValidate,
 	// MethodVersion). Stored since migration 003529; older rows leave it
 	// empty and it follows from the check command's type.

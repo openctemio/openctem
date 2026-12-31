@@ -149,6 +149,7 @@ type IdentityProvider struct {
 	autoProvision         bool
 	defaultRole           string
 	isActive              bool
+	activeChanged         bool // see ActiveChanged
 	metadata              map[string]any
 	createdAt             time.Time
 	updatedAt             time.Time
@@ -249,11 +250,19 @@ func (ip *IdentityProvider) Scopes() []string              { return ip.scopes }
 func (ip *IdentityProvider) AllowedDomains() []string      { return ip.allowedDomains }
 func (ip *IdentityProvider) AutoProvision() bool           { return ip.autoProvision }
 func (ip *IdentityProvider) DefaultRole() string           { return ip.defaultRole }
-func (ip *IdentityProvider) IsActive() bool                { return ip.isActive }
-func (ip *IdentityProvider) Metadata() map[string]any      { return ip.metadata }
-func (ip *IdentityProvider) CreatedAt() time.Time          { return ip.createdAt }
-func (ip *IdentityProvider) UpdatedAt() time.Time          { return ip.updatedAt }
-func (ip *IdentityProvider) CreatedBy() string             { return ip.createdBy }
+
+// ActiveChanged reports whether SetActive changed the provider since it was read.
+// Saving one that it did not change leaves it on or off as it is stored.
+func (ip *IdentityProvider) ActiveChanged() bool { return ip.activeChanged }
+
+// RestoreActive sets what is stored, without counting as a change.
+func (ip *IdentityProvider) RestoreActive(active bool) { ip.isActive = active }
+
+func (ip *IdentityProvider) IsActive() bool           { return ip.isActive }
+func (ip *IdentityProvider) Metadata() map[string]any { return ip.metadata }
+func (ip *IdentityProvider) CreatedAt() time.Time     { return ip.createdAt }
+func (ip *IdentityProvider) UpdatedAt() time.Time     { return ip.updatedAt }
+func (ip *IdentityProvider) CreatedBy() string        { return ip.createdBy }
 
 // Setters
 func (ip *IdentityProvider) SetDisplayName(name string) {
@@ -301,7 +310,9 @@ func (ip *IdentityProvider) SetDefaultRole(role string) {
 	ip.updatedAt = time.Now()
 }
 
+// SetActive turns the provider on or off.
 func (ip *IdentityProvider) SetActive(active bool) {
+	ip.activeChanged = ip.activeChanged || active != ip.isActive
 	ip.isActive = active
 	ip.updatedAt = time.Now()
 }

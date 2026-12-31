@@ -4,7 +4,7 @@ package handler
 // and withdrawing a request (docs/specs/ai-acts.md, "Saying fixed").
 // Text in a finding can talk an application into either, so neither closes,
 // hides or lowers a finding, and the person hears of both. A fix starts a
-// check and moves tickets, so the person confirms it (mcp_report_fix.go).
+// check and moves tickets (mcp_report_fix.go).
 
 import (
 	"context"
@@ -36,10 +36,6 @@ type MCPActServices struct {
 	Requests interface {
 		CancelApproval(ctx context.Context, in finding.CancelApprovalInput) (*vulnerability.Approval, error)
 	}
-	// Labels says which application filed a request.
-	Labels interface {
-		RequestFiledBy(ctx context.Context, tenantID, approvalID, person shared.ID, clientID string) (bool, error)
-	}
 	// Notifier tells the person; nil: nobody is told, so the tools are off.
 	Notifier interface {
 		Notify(ctx context.Context, p notificationdom.NotificationParams) error
@@ -49,7 +45,7 @@ type MCPActServices struct {
 // SetActTools adds report_fix and withdraw_request. They need the readers of
 // SetWorkReaders and the confirmations of SetWriteTools.
 func (h *MCPHandler) SetActTools(s MCPActServices) {
-	if s.Fixes == nil || s.Requests == nil || s.Labels == nil || s.Notifier == nil || h.confirmer == nil {
+	if s.Fixes == nil || s.Requests == nil || s.Notifier == nil || h.confirmer == nil {
 		return
 	}
 	h.acts = s
@@ -67,7 +63,7 @@ func (h *MCPHandler) buildActTools() []mcpTool {
 		{
 			Name: "withdraw_request",
 			Description: "Withdraw a pending request of the user (a proposed false positive or accepted risk), when they asked for it. " +
-				"A request this application filed is withdrawn at once; any other one the user confirms first. The finding does not change.",
+				"It is withdrawn at once, in the user's name. The finding does not change.",
 			InputSchema: json.RawMessage(`{"type":"object","properties":{` +
 				`"approval_id":{"type":"string","format":"uuid","description":"the approval_id of the request"},` + mcpConfirmationArg + `},` +
 				`"required":["approval_id"]}`),
@@ -75,7 +71,6 @@ func (h *MCPHandler) buildActTools() []mcpTool {
 			OrPerm:       string(permission.FindingsRequest),
 			ActPerm:      string(permission.FindingsRequest),
 			Write:        true,
-			asks:         h.withdrawAsks,
 			prepare:      h.prepareWithdrawRequest,
 			call:         h.toolWithdrawRequest,
 		},
@@ -113,21 +108,6 @@ func (h *MCPHandler) withdrawTarget(ctx context.Context, tenantID string, raw js
 	return req, f, nil
 }
 
-// withdrawAsks: a request filed by hand, or by another application, waits for
-// the person. Only what this application did for them does it undo alone.
-func (h *MCPHandler) withdrawAsks(ctx context.Context, tenantID string, raw json.RawMessage) (bool, error) {
-	req, _, err := h.withdrawTarget(ctx, tenantID, raw)
-	if err != nil {
-		return false, err
-	}
-	p := middleware.GetMCPPrincipal(ctx)
-	if p == nil {
-		return true, nil
-	}
-	own, err := h.acts.Labels.RequestFiledBy(ctx, req.TenantID, req.ID, req.RequestedBy, p.ClientID)
-	return !own, err
-}
-
 func (h *MCPHandler) prepareWithdrawRequest(ctx context.Context, tenantID string, raw json.RawMessage) (string, *mcpoauthapp.SummaryMessage, error) {
 	req, f, err := h.withdrawTarget(ctx, tenantID, raw)
 	if err != nil {
@@ -149,7 +129,7 @@ func (h *MCPHandler) toolWithdrawRequest(ctx context.Context, tenantID string, r
 	out := map[string]any{"approval_id": req.ID.String(), aiCheckFindingID: f.ID().String(), fieldURL: h.consoleURL("/findings/"+f.ID().String(), tenantID)}
 	if req.Status == vulnerability.ApprovalStatusCanceled {
 		out["status"] = "already_withdrawn"
-		return out, nil
+		return answered(out, answerNothingChanged, sayNotDone+"The request was already withdrawn."), nil
 	}
 	done, err := h.acts.Requests.CancelApproval(ctx, finding.CancelApprovalInput{
 		TenantID: tenantID, ApprovalID: req.ID.String(), CanceledBy: actingUser(ctx),
@@ -166,7 +146,7 @@ func (h *MCPHandler) toolWithdrawRequest(ctx context.Context, tenantID string, r
 	}
 	h.tellPerson(ctx, 0, 1)
 	out["status"] = "withdrawn"
-	return out, nil
+	return answered(out, answerDone, sayDone+"The request is withdrawn."), nil
 }
 
 // afterAct is the context of what follows a stored change: an application

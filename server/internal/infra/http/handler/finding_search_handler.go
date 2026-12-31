@@ -116,6 +116,7 @@ func (h *VulnerabilityHandler) writeFindingList(w http.ResponseWriter, r *http.R
 		x := facts[f.ID()]
 		data[i] = toFindingResponse(f)
 		data[i].Turn, data[i].DuplicatesMarked = string(x.Turn), x.Duplicates
+		data[i].FindingPeopleResponse = toFindingPeople(x.People)
 	}
 	// Show the asset name instead of an opaque UUID.
 	h.enrichFindingsWithAssetInfo(r.Context(), middleware.MustGetTenantID(r.Context()), data)

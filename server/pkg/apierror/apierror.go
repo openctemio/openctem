@@ -44,8 +44,11 @@ const (
 	CodeUpstreamError Code = "UPSTREAM_ERROR"
 	// CodeMFAEnrollmentRequired is a 403 from token exchange/refresh when the
 	// tenant requires two-factor authentication and the user has not set it
-	// up. The client signs the user in again, which leads to enrollment.
+	// up. The client leads the person to the set-up page for it.
 	CodeMFAEnrollmentRequired Code = "MFA_ENROLLMENT_REQUIRED"
+	// CodeTwoFactorSetUpYoursFirst is a 409 for a stricter two-factor rule
+	// that would refuse the person who saves it: nothing is stored.
+	CodeTwoFactorSetUpYoursFirst Code = "TWO_FACTOR_SET_UP_YOURS_FIRST"
 	// CodeReauthRequired is a 403 when an action needs a recent password
 	// sign-in (starting two-factor enrollment from an old session).
 	CodeReauthRequired Code = "REAUTH_REQUIRED"
@@ -105,6 +108,9 @@ const (
 	// CodeLastSSOConnection is a 409 for a change that would leave an
 	// organization that requires single sign-on without a working connection.
 	CodeLastSSOConnection Code = "LAST_SSO_CONNECTION"
+	// CodeSSOLocked is a 409 for a change of an organization's sign-in
+	// connections while a platform administrator keeps them locked.
+	CodeSSOLocked Code = "SSO_LOCKED"
 	// CodeAssetGroupInUse is a 409 for deleting an asset group that scans
 	// still use: deleting it would delete or empty those scans.
 	CodeAssetGroupInUse Code = "ASSET_GROUP_IN_USE"

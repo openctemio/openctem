@@ -386,6 +386,8 @@ type Handlers struct {
 	// AdminSuspension: Console > Organizations suspend / lift, and
 	// Console > Users block / unblock.
 	AdminSuspension *handler.AdminSuspensionHandler
+	// AdminSignInLock: turn off a sign-in connection at once, and unlock.
+	AdminSignInLock *handler.AdminSignInLockHandler
 	// AdminSignup: Console > Settings > Sign-up (the sign-up policy).
 	AdminSignup *handler.AdminSignupHandler
 	// AdminSignupEvents: Console > Customers > Sign-ups (the sign-up feed and

@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { render, screen } from '@testing-library/react'
+import { I18nProvider } from '@/context/i18n-provider'
 import { MemberAccessReportView } from '../member-access-report'
 import type { MemberAccessReport } from '../../types/member.types'
 
@@ -51,5 +52,25 @@ describe('MemberAccessReportView', () => {
     const stat = screen.getByText('Visible assets').closest('[data-slot="detail-stat"]')
     expect(stat).toHaveTextContent('4')
     expect(stat).not.toHaveTextContent('All')
+  })
+
+  it('writes every empty list in the reader language, never "none"', async () => {
+    render(
+      <I18nProvider locale="vi">
+        <MemberAccessReportView report={base} />
+      </I18nProvider>
+    )
+    expect((await screen.findAllByText('Không có')).length).toBeGreaterThan(0)
+    expect(screen.queryByText('none')).toBeNull()
+  })
+
+  it('says in the reader language that a disabled person keeps their access frozen', async () => {
+    render(
+      <I18nProvider locale="vi">
+        <MemberAccessReportView report={{ ...base, status: 'suspended' }} />
+      </I18nProvider>
+    )
+    expect(await screen.findByText(/Đang bị vô hiệu hóa/)).toBeInTheDocument()
+    expect(screen.queryByText(/Disabled:/)).toBeNull()
   })
 })

@@ -424,7 +424,7 @@ func (s *AITriageService) PlaceForCheck(ctx context.Context, tenantID shared.ID)
 		return p, err
 	}
 	if s.budget != nil {
-		if err := s.budget.Check(ctx, tenantID, 1, false); errors.Is(err, ErrBudgetExceeded) {
+		if err := s.budget.Check(ctx, tenantID, a.settings.Payer(), 1, false); errors.Is(err, ErrBudgetExceeded) {
 			p.Held = aicheck.HeldBudget
 		} else if err != nil {
 			return p, err
@@ -467,7 +467,7 @@ func (s *AITriageService) smallQuestion(ctx context.Context, tenantID shared.ID)
 		return said, false, err
 	}
 	if s.budget != nil {
-		if err := s.budget.Check(ctx, tenantID, probeTokens, false); errors.Is(err, ErrBudgetExceeded) {
+		if err := s.budget.Check(ctx, tenantID, a.settings.Payer(), probeTokens, false); errors.Is(err, ErrBudgetExceeded) {
 			return said, false, nil
 		} else if err != nil {
 			return said, false, err
@@ -480,7 +480,7 @@ func (s *AITriageService) smallQuestion(ctx context.Context, tenantID shared.ID)
 	call, done := context.WithTimeout(llm.Background(ctx, probeWait), smallTime(provider))
 	defer done()
 	res, err := provider.Complete(call, llm.TestRequest())
-	s.recordTokens(ctx, tenantID, res)
+	s.recordTokens(ctx, tenantID, a.settings.Payer(), res)
 	if ctx.Err() != nil { // the server stops
 		return said, false, ctx.Err()
 	}
@@ -500,15 +500,30 @@ func (s *AITriageService) smallQuestion(ctx context.Context, tenantID shared.ID)
 }
 
 // Month is what the organization can still use of its month; nil without a limit.
+// On its own key that is its own stop.
 func (s *AITriageService) Month(ctx context.Context, tenantID shared.ID) (*aicheck.Month, error) {
-	if !s.budget.Enabled() {
+	if s.budget == nil {
+		return nil, nil
+	}
+	settings, err := s.loadAISettings(ctx, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	own := settings.Payer() == tenant.AIPayerOrganization
+	if !own && !s.budget.Enabled() {
 		return nil, nil
 	}
 	st, err := s.budget.Status(ctx, tenantID)
-	if err != nil || st == nil || st.Limit == 0 {
+	if err != nil || st == nil {
 		return nil, err
 	}
-	return &aicheck.Month{Left: max(st.BlockAt-st.Used, 0), RenewsAt: st.PeriodEnd}, nil
+	switch {
+	case own && st.OwnLimit > 0:
+		return &aicheck.Month{Left: max(st.OwnLimit-st.OwnUsed, 0), RenewsAt: st.PeriodEnd, Own: true}, nil
+	case !own && st.Limit > 0:
+		return &aicheck.Month{Left: max(st.BlockAt-st.Used, 0), RenewsAt: st.PeriodEnd}, nil
+	}
+	return nil, nil
 }
 
 // savedAt is when the connection was last saved, with its key.

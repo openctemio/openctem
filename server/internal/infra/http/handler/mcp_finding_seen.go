@@ -202,6 +202,10 @@ func (h *MCPHandler) seeFindings(ctx context.Context, tenantID string, ids []sha
 	if err != nil {
 		return nil, nil, err
 	}
+	people, err := h.peopleOf(ctx, tenantID, out)
+	if err != nil {
+		return nil, nil, err
+	}
 	limit := ask.MaxBytes
 	if limit <= 0 || limit > maxSeenBytes {
 		limit = maxSeenBytes
@@ -223,6 +227,7 @@ func (h *MCPHandler) seeFindings(ctx context.Context, tenantID string, ids []sha
 		}
 		facts := h.findingFacts(ctx, tenantID, s.finding, assets[s.finding.AssetID()])
 		facts.Turn = string(turns[id])
+		facts.setPeople(people[id], actingUser(ctx))
 		var size int
 		if s.Finding, d, size, err = fitFinding(facts, d, limit); err != nil {
 			return nil, nil, err
@@ -351,6 +356,17 @@ func (h *MCPHandler) turnsOf(ctx context.Context, tenantID string, seen map[shar
 		}
 	}
 	return h.findings.FindingTurns(ctx, tenantID, findings)
+}
+
+// peopleOf says who each finding that is not kept back names, in one read.
+func (h *MCPHandler) peopleOf(ctx context.Context, tenantID string, seen map[shared.ID]findingSeen) (map[shared.ID]vulnerability.FindingPeople, error) {
+	var findings []*vulnerability.Finding
+	for _, s := range seen {
+		if s.refused == nil {
+			findings = append(findings, s.finding)
+		}
+	}
+	return h.findings.FindingPeople(ctx, tenantID, findings)
 }
 
 func (h *MCPHandler) findingFacts(ctx context.Context, tenantID string, f *vulnerability.Finding, a *assetdom.Asset) mcpFindingDetail {
