@@ -13,5 +13,3 @@ ALTER TABLE mcp_ai_changes DROP CONSTRAINT IF EXISTS mcp_ai_changes_undone_by_fk
 ALTER TABLE mcp_ai_changes
     ADD CONSTRAINT mcp_ai_changes_undone_by_fk FOREIGN KEY (undone_by)
         REFERENCES users(id) ON DELETE SET NULL NOT VALID;
-
-CREATE INDEX IF NOT EXISTS idx_mcp_ai_changes_undone_by ON mcp_ai_changes (undone_by) WHERE undone_by IS NOT NULL;
