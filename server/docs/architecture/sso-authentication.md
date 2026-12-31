@@ -847,8 +847,12 @@ organization's sign-on then works only when it names a connection that is on
 (`SessionRepository.GetByID`), so one that an API instance of an older version opened
 during an update ends at its next renewal. It confirms no sensitive action. A connection
 that such an instance turned on is named in `turned_on_since` of `GET .../sso/lock`, and
-the console warns. Removing a
-connection and turning the requirement off still work. API keys and connected AI
+the console warns. Lock when the directory or an owner may be taken over; for a fault or a
+short stop the lock is not needed, and the connection stays off until it is proposed again
+and an owner approves. Removing a
+connection and turning the requirement off still work. Removing deletes its stored settings
+(with SAML, the certificate too), so it is set up again from the beginning, and sessions that
+are already open continue; turning it off first ends them. API keys and connected AI
 applications are not affected. Every active owner is told, with the reason. Spec:
 [organization-sign-in-emergency-off.md](../specs/organization-sign-in-emergency-off.md).
 
