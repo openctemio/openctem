@@ -123,7 +123,11 @@ func (s *GroupService) ExpireMemberships(ctx context.Context, now time.Time, bat
 	}
 	removed := 0
 	for _, e := range expired {
-		if err := s.repo.RemoveMember(ctx, e.GroupID, e.UserID); err != nil {
+		err := s.repo.RemoveMember(ctx, e.GroupID, e.UserID)
+		// The team's roles ended with the end date, whether or not the row
+		// could be removed now.
+		s.invalidateMembers(ctx, e.TenantID, []shared.ID{e.UserID})
+		if err != nil {
 			if groupdom.IsMemberNotFound(err) {
 				continue // removed meanwhile
 			}
@@ -132,8 +136,6 @@ func (s *GroupService) ExpireMemberships(ctx context.Context, now time.Time, bat
 			continue
 		}
 		removed++
-		// The expired member also loses the team's roles.
-		s.invalidateMembers(ctx, e.TenantID, []shared.ID{e.UserID})
 		if s.accessControlRepo != nil {
 			if err := s.accessControlRepo.RefreshAccessForMemberRemove(ctx, e.GroupID, e.UserID); err != nil {
 				s.logger.Error("failed to refresh access for an expired membership", "error", err)

@@ -167,23 +167,20 @@ func (a *oauthApp) comment(finding, text, how string) toolAnswer {
 	args := map[string]any{"finding_id": finding, "content": text}
 	first := a.tool("add_finding_comment", args)
 	id := first.str("confirmation_id")
-	if first.str("status") != "confirmation_required" || id == "" || !strings.HasSuffix(first.str("confirmation_url"), "/mcp/confirm/"+id) {
+	if first.str("status") != "confirmation_required" || id == "" || !strings.HasSuffix(first.str("confirmation_url"), "/mcp/confirm/"+id+"?org="+a.r.tenantA.String()) {
 		t.Fatalf("comment: %.400s", first.text)
 	}
 	if n := a.comments(finding, text); n != "0" {
 		t.Fatalf("%s comments before the person answered", n)
 	}
-	if code, body := a.r.call(a.person.web, http.MethodPost, "/api/v1/mcp-access/confirmations/"+id+"/"+how, nil); code != http.StatusNoContent {
+	if code, body := a.r.decide(a.person, id, how); code >= 300 {
 		t.Fatalf("%s: %d %.300s", how, code, body)
 	}
+	written := a.comments(finding, text)
 	args["confirmation_id"] = id
 	done := a.tool("add_finding_comment", args)
-	want := `"code":"used"`
-	if how == "deny" {
-		want = `"code":"refused"`
-	}
-	if again := a.tool("add_finding_comment", args); !again.failed || !strings.Contains(again.text, want) {
-		t.Errorf("one confirmation used twice: %.300s", again.text)
+	if again := a.tool("add_finding_comment", args); again.text != done.text || a.comments(finding, text) != written {
+		t.Errorf("asking what became of it: %.300s, then %.300s; %s comments, then %s", done.text, again.text, written, a.comments(finding, text))
 	}
 	return done
 }

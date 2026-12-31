@@ -577,7 +577,7 @@ export function CreateAdminDialog({ onCreated }: { onCreated: () => void }) {
                     <p className="text-xs text-muted-foreground">
                       {t(
                         'admin.createAdminDialog.aLocalSuperAdminFor',
-                        'A local super admin for when the identity provider is down: never bound to it, allowed to use its password when the IdP is required, and every sign-in alerts all administrators. Keep its credentials offline and test it at least every 90 days.'
+                        'A local platform owner for when the identity provider is down: never bound to it, allowed to use its password when the IdP is required, and every sign-in alerts all administrators. Keep its credentials offline and test it at least every 90 days.'
                       )}
                     </p>
                   </div>

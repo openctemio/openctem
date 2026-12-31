@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	mcpoauthapp "github.com/openctemio/openctem/server/internal/app/mcpoauth"
+	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
 )
 
 // A write that stops after it started may have been made: the answer is
@@ -47,25 +48,33 @@ func TestAnInterruptedWriteSaysUnknown(t *testing.T) {
 			continue
 		}
 		for how, stop := range interruptions {
-			h := newFullMCP()
-			// Confirmed already: the arguments are only the confirmation, so
-			// no tool needs records to be prepared.
-			args := `{"confirmation_id":"` + wtConfirmation + `"}`
-			h.confirmer = &fakeConfirmer{approved: map[string]string{
-				wtConfirmation: mcpoauthapp.ArgsDigest(tool.Name, map[string]any{"confirmation_id": wtConfirmation}),
-			}}
+			h, conf := newFullMCP(), &fakeConfirmer{}
+			h.confirmer = conf
 			ran := false
-			h.toolNamed(tool.Name).changed = nil
-			h.toolNamed(tool.Name).call = func(context.Context, string, json.RawMessage) (any, error) {
+			// No records are prepared, and no scope is asked for: what counts
+			// is how the call ends.
+			tn := h.toolNamed(tool.Name)
+			tn.plan, tn.carry, tn.changed, tn.more, tn.Scopes = nil, nil, nil, nil, nil
+			tn.prepare = func(context.Context, string, json.RawMessage) (string, *mcpoauthapp.SummaryMessage, error) {
+				return "a change", nil, nil
+			}
+			tn.call = func(context.Context, string, json.RawMessage) (any, error) {
 				ran = true
 				return stop()
 			}
-			resp := wtRequest(t, h, true, everyPerm(h), callBody(tool.Name, args))
-			if !ran {
-				t.Errorf("%s: never ran: %v", tool.Name, resp)
-				break
+			conf.add(mcpoauthapp.OriginOf(wtConnection()),
+				mcpoauthapp.Proposal{Tool: tool.Name, Args: json.RawMessage(`{}`), ArgsDigest: mcpoauthapp.ArgsDigest(tool.Name, map[string]any{}), Summary: "a change"},
+				mcpoauth.ConfirmationPending)
+			conf.perms = everyPerm(h)
+			v, err := conf.press(h)
+			if err != nil || !ran {
+				t.Errorf("%s %s: the press: %v, ran %v", tool.Name, how, err, ran)
+				continue
 			}
-			assertUnknown(t, tool.Name+" "+how, resp)
+			if r := resultOf(t, v); r.Outcome != outcomeUnknown {
+				t.Errorf("%s %s: the page is told %s", tool.Name, how, r.Outcome)
+			}
+			assertUnknown(t, tool.Name+" "+how, wtRequest(t, h, true, everyPerm(h), callBody(tool.Name, `{"confirmation_id":"`+conf.last+`"}`)))
 		}
 	}
 }

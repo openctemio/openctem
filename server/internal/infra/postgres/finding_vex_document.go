@@ -87,7 +87,7 @@ func (r *FindingRepository) MatchVEXDocument(ctx context.Context, tenantID share
 }
 
 // ApplyVEXDocument stores a VEX statement on the tenant's findings ids. With
-// requestNotAffected (a not_affected statement under INGEST_VEX=enforce, from
+// request, some of ids (a not_affected statement under INGEST_VEX=enforce, from
 // an uploader allowed to approve false positives), each of them that is open
 // and not from a human source (pentest, manual, bug bounty, red team) also
 // gets a pending false-positive request by the actor "vex" with the
@@ -97,7 +97,7 @@ func (r *FindingRepository) MatchVEXDocument(ctx context.Context, tenantID share
 // request a person rejected or canceled, gets none. Returns the ids it stored
 // the statement on and the ids it requested a false positive for.
 func (r *FindingRepository) ApplyVEXDocument(ctx context.Context, tenantID shared.ID, ids []shared.ID,
-	v vulnerability.InteropVEX, requestNotAffected bool, reason string) (stored, requested []shared.ID, err error) {
+	v vulnerability.InteropVEX, request []shared.ID, reason string) (stored, requested []shared.ID, err error) {
 	if len(ids) == 0 {
 		return nil, nil, nil
 	}
@@ -105,7 +105,6 @@ func (r *FindingRepository) ApplyVEXDocument(ctx context.Context, tenantID share
 	if sv == nil {
 		return nil, nil, fmt.Errorf("apply vex document: invalid statement")
 	}
-	requestNotAffected = requestNotAffected && sv.Status == vulnerability.VEXStatusNotAffected
 	at := time.Now().UTC()
 	if sv.AsOf != nil {
 		at = sv.AsOf.UTC()
@@ -137,14 +136,24 @@ func (r *FindingRepository) ApplyVEXDocument(ctx context.Context, tenantID share
 		if err != nil {
 			return err
 		}
-		if !requestNotAffected || len(stored) == 0 {
+		if sv.Status != vulnerability.VEXStatusNotAffected {
 			return nil
 		}
-		storedStrs := make([]string, len(stored))
-		for i, id := range stored {
-			storedStrs[i] = id.String()
+		// Only findings the statement was stored on: the tenant's own.
+		isStored := make(map[shared.ID]bool, len(stored))
+		for _, id := range stored {
+			isStored[id] = true
 		}
-		requested, err = insertVEXFalsePositiveRequests(ctx, tx, tenantID, storedStrs, reason,
+		asked := make([]string, 0, len(request))
+		for _, id := range request {
+			if isStored[id] {
+				asked = append(asked, id.String())
+			}
+		}
+		if len(asked) == 0 {
+			return nil
+		}
+		requested, err = insertVEXFalsePositiveRequests(ctx, tx, tenantID, asked, reason,
 			string(vulnerability.ClosureReasonFromVEXJustification(sv.Justification)),
 			"system: VEX document", "An uploaded VEX document says the component is not affected; a person decides")
 		return err
@@ -176,7 +185,7 @@ func insertVEXFalsePositiveRequests(ctx context.Context, tx *sql.Tx, tenantID sh
 			  AND NOT EXISTS (
 				SELECT 1 FROM finding_status_approvals p
 				WHERE p.tenant_id = $1::uuid AND p.finding_id = f.id
-				  AND (p.status = 'pending' OR (p.requested_by_actor = '`+vulnerability.ApprovalActorVEX+`' AND p.status IN ('rejected', 'canceled'))))
+				  AND `+vexAlreadyAskedSQL+`)
 			ON CONFLICT DO NOTHING
 			RETURNING id, finding_id
 		), timeline AS (

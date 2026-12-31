@@ -6,6 +6,7 @@ import { useAdmin } from '@console/features/admin-console/components/admin-conso
 import { useLegalSettings } from '@console/features/admin-console/api/use-legal-settings'
 import { LegalSettingsForm } from '@console/features/admin-console/components/legal-settings-form'
 import { adminHas } from '@console/features/admin-console/types'
+import { RoleRequiredNotice } from '@console/features/admin-console/components/role-required-notice'
 
 /**
  * System -> Legal: the operator's legal information (RFC-079). Any administrator
@@ -24,9 +25,7 @@ export default function LegalSettingsPage() {
       state={error ? 'error' : isLoading || !data ? 'loading' : 'ready'}
       error={error}
       onRetry={() => void mutate()}
-      readOnly={
-        !canEdit && t('admin.legal.superAdminOnly', 'Only a super admin can change these settings.')
-      }
+      readOnly={!canEdit && <RoleRequiredNotice permission="platform.settings.legal.write" />}
     >
       {data && (
         <LegalSettingsForm settings={data} canEdit={canEdit} onSaved={() => void mutate()} />

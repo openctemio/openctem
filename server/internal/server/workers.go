@@ -634,6 +634,8 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 	if svc.VEX != nil {
 		w.ControllerManager.Register(controller.NewVEXStatementExpiryController(
 			svc.VEX, log.With("controller", "vex-statement-expiry")))
+		w.ControllerManager.Register(controller.NewVEXRequestCleanupController(
+			svc.VEX, log.With("controller", "vex-request-cleanup")))
 	}
 
 	// Rule sources: scheduled, requested and webhook syncs; snapshot collection.

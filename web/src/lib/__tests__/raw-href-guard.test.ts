@@ -137,7 +137,6 @@ const REVIEWED = new Set([
   // Account area navigation: ACCOUNT_NAV (config/account-nav.ts) holds literal same-origin paths;
   // the brand link picks between ACCOUNT_HOME_PATH (a literal in lib/middleware/config.ts) and a literal.
   'features/account/components/account-rail.tsx|Link|href={item.url}',
-  'features/account/components/account-shell.tsx|Link|href={item.url}',
   "features/account/components/account-shell.tsx|Link|href={organizationName === undefined ? ACCOUNT_HOME_PATH : '/account'}",
   // Exception batch source link: batchSourceHref() is a fixed same-origin path (/vulnerabilities or
   // /remediation/tasks) with the id or CVE ids passed through encodeURIComponent; href and sourceHref hold its result.
@@ -211,6 +210,7 @@ const REVIEWED = new Set([
   'features/scans/components/scan-runs-tab.tsx|Link|href={COVERAGE_SETTINGS_HREF}',
   // PLATFORM_CA_DOWNLOAD_PATH is the string constant '/api/v1/sensors/platform-ca' exported by platform-ca-panel.tsx.
   'features/mcp-oauth/components/trust-certificate.tsx|a|href={PLATFORM_CA_DOWNLOAD_PATH}',
+  'features/mcp-oauth/components/other-machine.tsx|a|href={PLATFORM_CA_DOWNLOAD_PATH}',
   // Prop passthroughs: every caller passes a literal or route builder.
   'features/shared/components/link-card.tsx|Link|href={href}',
   'features/dashboard/components/activity-item.tsx|Link|href={href}',

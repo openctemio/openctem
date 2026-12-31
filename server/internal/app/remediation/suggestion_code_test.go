@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/openctemio/openctem/server/internal/app/codeview/codeviewtest"
 	remediationdom "github.com/openctemio/openctem/server/pkg/domain/remediation"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
@@ -26,6 +27,7 @@ func (fixCodeRepo) SuggestionMembers(context.Context, shared.ID, shared.ID, *sha
 // The fix code a scanner proposed is read straight from the database.
 func TestMembers_FixCodeMasked(t *testing.T) {
 	s := NewSuggestionService(fixCodeRepo{}, logger.NewNop())
+	s.SetSecretPlaces(codeviewtest.Places{})
 	res, err := s.Members(context.Background(), shared.NewID(), shared.NewID(), pagination.New(1, 10))
 	if err != nil {
 		t.Fatal(err)

@@ -47,13 +47,24 @@ const (
 	StatusSuperseded Status = "superseded"
 )
 
+// ClosedReason is why a waiting change was closed without a decision. Its status
+// is then StatusSuperseded; empty for a change that a newer one replaced.
+type ClosedReason string
+
+const (
+	// ClosedTurnedOff: a platform administrator turned its connection off at once.
+	ClosedTurnedOff ClosedReason = "connection_turned_off"
+	// ClosedRemoved: its connection was removed.
+	ClosedRemoved ClosedReason = "connection_removed"
+)
+
 // DefaultTTL is how long a change waits for an owner before it expires.
 const DefaultTTL = 7 * 24 * time.Hour
 
 var (
 	// ErrNotFound: no such change in this organization.
 	ErrNotFound = errors.New("sso change not found")
-	// ErrNotPending: the change was already approved, rejected or superseded.
+	// ErrNotPending: the change was already approved, rejected, superseded or closed.
 	ErrNotPending = errors.New("sso change is no longer pending")
 	// ErrExpired: the change waited longer than its TTL.
 	ErrExpired = errors.New("sso change has expired")
@@ -80,6 +91,27 @@ type Change struct {
 	ExpiresAt        time.Time
 	DecidedAt        *time.Time
 	DecidedBy        *shared.ID
+	ClosedReason     ClosedReason
+}
+
+// RecentlyClosed picks from newestFirst the changes that were closed with their
+// connection within DefaultTTL, so whoever looks for one sees what became of it. A
+// newer change of the same connection takes its place.
+func RecentlyClosed(newestFirst []*Change, now time.Time) []*Change {
+	type subject struct {
+		kind   Kind
+		target string
+	}
+	seen := map[subject]bool{}
+	var out []*Change
+	for _, c := range newestFirst {
+		s := subject{c.Kind, c.TargetID}
+		if !seen[s] && c.ClosedReason != "" && c.DecidedAt != nil && now.Sub(*c.DecidedAt) < DefaultTTL {
+			out = append(out, c)
+		}
+		seen[s] = true
+	}
+	return out
 }
 
 // IsExpired reports whether a pending change is past its expiry at now.
@@ -102,6 +134,9 @@ type OwnerContact struct {
 	UserID shared.ID
 	Email  string
 	Name   string
+	// CanUsePassword: the owner gets in to the organization with a password now
+	// (one is set and, when single sign-on is required, two-factor is on).
+	CanUsePassword bool
 }
 
 // LiveWrite is the live-config write an approval performs. Exactly one field
