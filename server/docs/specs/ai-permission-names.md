@@ -76,7 +76,7 @@ Each pair is one permission. Nobody gains or loses a right.
 ## Interface
 
 - The API takes both names and answers with the new ones (R6 for the caller's own list).
-- The web changes its own names in a later change.
+- The web console of the same release uses the new names; its role search still finds a permission by the earlier name.
 
 ## Out of scope
 
