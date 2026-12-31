@@ -329,7 +329,7 @@ type builder struct {
 	// value go from every text (secretWords).
 	about *vulnerability.Finding
 	// read is the code of the finding as a reader may see it.
-	read codeview.Reader
+	read  codeview.Reader
 	leaks codeview.Hidden
 }
 

@@ -34,7 +34,6 @@ var findingCodeReaders = map[string]string{
 	"internal/app/tenantai/masking.go":                     "TestBundleInput_NoNamesOfASecretFinding",
 	"internal/app/aiquestion/question.go":                  "TestNew_NoLinesOfASecret",
 	"internal/app/findingdetails/findingdetails.go":        "TestRead_NoCodeOfASecret",
-	"internal/app/findingdetails/code_access.go":           "the stored lines around a finding, built only for one that is no secret, TestDetails_SecretHasNoCodeAccess",
 	"internal/app/findingdetails/flow.go":                  "the data flow, built only for a finding that is no secret, TestDetails_SecretHasNoFlow",
 	"internal/app/findingdetails/secret.go":                "the lines with the value hidden, to an application that may read details, TestSecret_NotLocatedStaysInside",
 	"internal/app/aiquestion/flow.go":                      "TestFlow_LeakedSecretHasNone",
