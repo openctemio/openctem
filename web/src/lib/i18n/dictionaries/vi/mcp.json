@@ -185,7 +185,7 @@
   "mcp.change.leftOut": "Giữ nguyên",
   "mcp.change.listFailed": "Không tải được danh sách.",
   "mcp.change.lost": "Mất hẳn",
-  "mcp.change.notChosen": "{count} không đánh dấu sẽ giữ nguyên.",
+  "mcp.change.notChosen": "Không chọn, giữ nguyên: {count}",
   "mcp.change.nothing": "Trống",
   "mcp.change.oldMore": "{count, plural, other {# giá trị khác}}",
   "mcp.change.openList": "Mở danh sách",

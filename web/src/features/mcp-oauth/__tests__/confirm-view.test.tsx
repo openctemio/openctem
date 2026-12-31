@@ -550,7 +550,9 @@ describe('ConfirmView', () => {
     expect(await boxes('Open redirect')).toBeChecked()
     expect(screen.getByText('why f-3')).toBeInTheDocument()
     expect(screen.getByText('2 of 3 chosen')).toBeInTheDocument()
-    expect(screen.getByText('1 not ticked will stay as they are.')).toBeInTheDocument()
+    expect(screen.getByText('Not ticked, left as they are: 1')).toBeInTheDocument()
+    // The severity badge says it; the row does not say it a second time.
+    expect(screen.getAllByText('Critical')).toHaveLength(1)
 
     fireEvent.click(await boxes('Weak cipher'))
     fireEvent.click(screen.getByRole('button', { name: 'Confirm 1' }))

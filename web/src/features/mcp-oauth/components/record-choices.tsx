@@ -142,7 +142,8 @@ export function RecordChoices({
                   </span>
                   {r.severity && <SeverityBadge severity={r.severity} variant="inline" />}
                 </div>
-                {r.careful && (
+                {/* Critical is already on the row's severity badge. */}
+                {r.careful && r.careful !== r.severity && (
                   <p className="text-warning text-xs font-medium">
                     {t(`mcp.change.careful.${r.careful}`)}
                   </p>
@@ -160,7 +161,7 @@ export function RecordChoices({
       )}
       {out > 0 && (
         <p className="text-sm font-medium" role="status">
-          {t('mcp.change.notChosen', '{count} not ticked will stay as they are.', { count: out })}
+          {t('mcp.change.notChosen', 'Not ticked, left as they are: {count}', { count: out })}
         </p>
       )}
     </div>
