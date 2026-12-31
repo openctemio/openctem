@@ -3,12 +3,13 @@ package ticketing
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"unicode/utf8"
 
+	"github.com/openctemio/openctem/server/internal/app/codeview"
 	"github.com/openctemio/openctem/server/pkg/brand"
-	"github.com/openctemio/openctem/server/pkg/codesecret"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/email"
@@ -226,7 +227,7 @@ func NewDataFlowSection(f *vulnerability.Finding, flows []vulnerability.DataFlow
 
 // DataFlowCode is the code of the steps the section shows, for a mapping that
 // asks for it.
-func DataFlowCode(f *vulnerability.Finding, flows []vulnerability.DataFlow) string {
+func DataFlowCode(f *vulnerability.Finding, flows []vulnerability.DataFlow, leaks codeview.Hidden) string {
 	steps, _, ok := shownFlow(f, flows)
 	if !ok {
 		return ""
@@ -235,12 +236,13 @@ func DataFlowCode(f *vulnerability.Finding, flows []vulnerability.DataFlow) stri
 	sort.Ints(kept)
 	var parts []string
 	left := maxFlowRunes
+	read := codeview.For(f, leaks)
 	for _, i := range kept {
 		l := steps[i].Location
-		if l == nil || strings.TrimSpace(l.Snippet) == "" {
+		if l == nil || strings.TrimSpace(read.Text(l.Path, l.StartLine, l.Snippet)) == "" {
 			continue
 		}
-		part := fmt.Sprintf("%d. %s\n%s", i+1, stepPlace(steps[i]), strings.Trim(safetext.RedactSecrets(codesecret.Mask(l.Snippet, l.Path)), "\r\n"))
+		part := fmt.Sprintf("%d. %s\n%s", i+1, stepPlace(steps[i]), strings.Trim(safetext.RedactSecrets(read.Text(l.Path, l.StartLine, l.Snippet)), "\r\n"))
 		n := utf8.RuneCountInString(part) + 1
 		if n > left {
 			break
@@ -249,6 +251,25 @@ func DataFlowCode(f *vulnerability.Finding, flows []vulnerability.DataFlow) stri
 		parts = append(parts, part)
 	}
 	return strings.Join(parts, "\n")
+}
+
+// readableWords is flows with the labels and messages of the steps read as code
+// of their files: they can quote its lines. flows is not changed.
+func readableWords(f *vulnerability.Finding, flows []vulnerability.DataFlow, leaks codeview.Hidden) []vulnerability.DataFlow {
+	read := codeview.For(f, leaks)
+	out := slices.Clone(flows)
+	for i := range out {
+		out[i].Steps = slices.Clone(out[i].Steps)
+		for j := range out[i].Steps {
+			st := &out[i].Steps[j]
+			file := ""
+			if st.Location != nil {
+				file = st.Location.Path
+			}
+			st.Label, st.Message = read.Text(file, 0, st.Label), read.Text(file, 0, st.Message)
+		}
+	}
+	return out
 }
 
 // DataFlowReader reads the stored flows of a tenant's finding.
@@ -263,7 +284,12 @@ type DataFlows struct {
 	webBase  string
 	language func(ctx context.Context, tenantID shared.ID) string
 	logger   *logger.Logger
+	// places says where the leaked secrets are. nil: no code goes.
+	places codeview.Places
 }
+
+// SetSecretPlaces wires the look-up of where the leaked secrets are.
+func (d *DataFlows) SetSecretPlaces(p codeview.Places) { d.places = p }
 
 // NewDataFlows wires the reader. language names an organization's language
 // (nil: English).
@@ -294,5 +320,17 @@ func (d *DataFlows) Section(ctx context.Context, f *vulnerability.Finding) (Data
 	if d.language != nil {
 		language = d.language(ctx, f.TenantID())
 	}
-	return NewDataFlowSection(f, flows, link, language), DataFlowCode(f, flows)
+	var files []codeview.File
+	for _, flow := range flows {
+		for _, step := range flow.Steps {
+			if l := step.Location; l != nil {
+				files = append(files, codeview.File{AssetID: f.AssetID(), Path: l.Path})
+			}
+		}
+	}
+	leaks, err := codeview.Load(ctx, d.places, []*vulnerability.Finding{f}, files...)
+	if err != nil {
+		d.logger.Warn("the ticket goes without code: not checked for leaked secrets", "finding_id", f.ID().String(), "error", err)
+	}
+	return NewDataFlowSection(f, readableWords(f, flows, leaks), link, language), DataFlowCode(f, flows, leaks)
 }

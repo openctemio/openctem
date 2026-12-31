@@ -224,7 +224,6 @@
   "common.moduleOffFor": "{title} chưa được bật cho tổ chức này",
   "common.moduleOffHint": "Hãy nhờ quản trị viên tổ chức bật tính năng này.",
   "common.moreInfo": "Thêm thông tin",
-  "common.moreTabs": "Thêm",
   "common.no": "Không",
   "common.noAccessHint": "Hãy nhờ quản trị viên tổ chức cấp quyền.",
   "common.noAccessTo": "Bạn không có quyền xem {title}",

@@ -86,6 +86,34 @@ type Effect struct {
 	HeldByKeepOpen bool
 }
 
+// BacksRequest reports whether the statement still stands behind a waiting
+// false-positive request on the finding.
+func BacksRequest(s *Statement) bool { return s != nil && s.Status == StatusNotAffected }
+
+// InForce says which statements count when a waiting request is settled: those
+// not expired at Now, without the one being deleted (nil: none is).
+type InForce struct {
+	Now     time.Time
+	Without *shared.ID
+}
+
+// WaitingRequest is a waiting false-positive request of a tenant's statement.
+type WaitingRequest struct {
+	ID        shared.ID
+	TenantID  shared.ID
+	FindingID shared.ID
+}
+
+// EffectResult is what writing effects did, by finding.
+type EffectResult struct {
+	// Moved: the status changed.
+	Moved []shared.ID
+	// Requested: a false-positive request was opened.
+	Requested []shared.ID
+	// Withdrawn: the waiting request was closed, no statement backs it.
+	Withdrawn []shared.ID
+}
+
 // Changes reports whether the effect moves the status.
 func (e *Effect) Changes() bool { return e.NewStatus != "" && e.NewStatus != e.OldStatus }
 

@@ -31,6 +31,7 @@ import { useTranslation } from '@/context/i18n-provider'
 import { usePermissions } from '@/context/permission-provider'
 import { Permission } from '@/lib/permissions'
 import { ApiClientError } from '@/lib/api/error-handler'
+import { formatPercent } from '@/lib/format-metric'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ActionMenu } from '@/components/ui/action-menu'
@@ -383,7 +384,7 @@ export function CampaignDetail({ campaignId }: { campaignId: string }) {
                 t('remediationCampaigns.detail.findingsLine', undefined, {
                   closed: s.closed_findings,
                   total: s.findings,
-                  pct: s.progress,
+                  pct: formatPercent(s.progress),
                   verified: s.verified_findings,
                 })}
               {s.findings > 0 && ', '}

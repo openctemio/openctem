@@ -150,6 +150,9 @@ func (s *VulnerabilityService) AfterStatusMoves(ctx context.Context, tenantID sh
 // status change and fires nothing.
 func (s *VulnerabilityService) afterStatusChange(ctx context.Context, tenantID shared.ID, actorID string, changes []statusChange) int {
 	s.auditStatusChanges(ctx, tenantID, actorID, changes)
+	gathered, _ := ctx.Value(statusNoticesKey{}).(*gatheredNotices)
+	// One of a list is told like a bulk move: once, at the end.
+	alone := len(changes) == 1 && gathered == nil
 	fixClaims := make([]shared.ID, 0)
 	var decided, movedOpen []shared.ID
 	checked := make([]*vulnerability.Finding, 0, len(changes))
@@ -172,7 +175,7 @@ func (s *VulnerabilityService) afterStatusChange(ctx context.Context, tenantID s
 		// Only a change to one finding makes the actor a watcher: a bulk or
 		// group move would subscribe them to every finding it touched.
 		var watches participationdom.Reason
-		if len(changes) == 1 {
+		if alone {
 			watches = participationdom.ReasonStatusChanged
 			if newStatus == vulnerability.FindingStatusFixApplied {
 				watches = participationdom.ReasonFixClaimed
@@ -180,7 +183,7 @@ func (s *VulnerabilityService) afterStatusChange(ctx context.Context, tenantID s
 		}
 		// A batch is told as one summary per person (below), not one notice
 		// per finding.
-		if len(changes) == 1 {
+		if alone {
 			s.notifyFinding(ctx, c.f, findingEvent{
 				actorID: actorID,
 				typ:     notification.TypeFindingStatusChange,
@@ -212,7 +215,10 @@ func (s *VulnerabilityService) afterStatusChange(ctx context.Context, tenantID s
 	if len(decided) > 0 && s.ciRejudge != nil {
 		s.ciRejudge.FindingsDecided(ctx, tenantID, actorID, decided)
 	}
-	if len(changes) > 1 {
+	switch {
+	case gathered != nil:
+		gathered.add(s, actorID, changes)
+	case len(changes) > 1:
 		s.notifyStatusBatch(ctx, actorID, changes)
 	}
 	// A fix claim is verified, not trusted: one proof-of-fix re-check per

@@ -28,6 +28,8 @@ import (
 	"time"
 
 	"github.com/openctemio/contract/capability"
+
+	"github.com/openctemio/openctem/server/pkg/sensorproto/analyze"
 )
 
 // Limits on a capability report. Anything beyond them is dropped: the report
@@ -144,6 +146,16 @@ const CapabilityReachProbe = "reach.probe@1"
 // platform's rules. Same value as scannertemplate.SensorCapabilityRuleSources.
 const CapabilityRuleSources = "rule.sources@1"
 
+// CapabilityFeedRelay is the capability of a sensor that relays the signed
+// feeds to a platform without internet access (RFC: feed relay). Such a
+// sensor runs no tool. Reporting it gives no rights by itself: only an
+// instance-scope sensor the platform administrator designated may relay.
+const CapabilityFeedRelay = "feed.relay@1"
+
+// prefixAnalyze prefixes the capability of an AI worker that takes analyze
+// jobs of one kind: "analyze.<kind>".
+const prefixAnalyze = "analyze."
+
 // ToolReachProbe is the sensor's built-in reach probe (its scanner name).
 // It is a sensor service the platform requests, like validate, not a scan
 // tool tenants choose, so it has no tool catalog row: sensorServiceTools
@@ -156,10 +168,11 @@ const ToolReachProbe = "reach-probe"
 var sensorServiceTools = []string{ToolReachProbe}
 
 // sensorWideCapabilities are the capabilities a sensor reports for itself,
-// whatever its tools, that the platform gates jobs on. Sanitize keeps only
+// whatever its tools, that the platform gates something on. Sanitize keeps only
 // known capabilities, so one missing here is dropped from every report and
 // the jobs that require it wait forever: every sensor-wide capability that
-// dispatch or the command poll checks must be listed.
+// dispatch, the command poll or a service checks must be listed
+// (reported_gates_test.go reads the server's code to hold this).
 var sensorWideCapabilities = []string{
 	CapabilityValidate,
 	CapabilityScopeLimits,
@@ -172,6 +185,7 @@ var sensorWideCapabilities = []string{
 	CapabilityHTTPIdentityRequired,
 	CapabilityReachProbe,
 	CapabilityRuleSources,
+	CapabilityFeedRelay,
 }
 
 // Tool kinds a sensor reports (sdk-go core.ToolKind).
@@ -527,6 +541,10 @@ func knownCapability(c string, knownTools, knownCaps map[string]bool) bool {
 	// (RFC-055). The legacy words above stay accepted until OC5.
 	if _, ok := capability.Lookup(c); ok {
 		return true
+	}
+	if k, ok := strings.CutPrefix(c, prefixAnalyze); ok {
+		_, known := analyze.LookupKind(k)
+		return known
 	}
 	if t, ok := strings.CutPrefix(c, CapabilityValidate+":"); ok {
 		return knownTools[t]

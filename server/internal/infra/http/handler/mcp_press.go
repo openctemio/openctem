@@ -147,7 +147,7 @@ func (h *MCPHandler) Press(r *http.Request, tenantID, userID, id shared.ID, dige
 	if ctx, err = middleware.SignedInAgain(session, ctx, h.signIns, h.signInRules, tier); err != nil {
 		return nil, err
 	}
-	if terr := h.spendAct(ctx, tenantID.String(), userID.String()); terr != nil {
+	if terr := h.spendChange(ctx, tenantID.String(), userID.String(), tool, tool.count(v.Args)); terr != nil {
 		return nil, pressLimitedError{*terr}
 	}
 	if err := h.claim(session, v, oauthActor(r)); err != nil {
