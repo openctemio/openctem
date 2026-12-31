@@ -9,6 +9,7 @@ import (
 
 	"github.com/openctemio/openctem/server/internal/app/auth"
 	"github.com/openctemio/openctem/server/internal/app/signup"
+	"github.com/openctemio/openctem/server/internal/safego"
 	signupdom "github.com/openctemio/openctem/server/pkg/domain/signup"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
@@ -61,12 +62,12 @@ func (m signupPolicyMailer) NotifySignupPolicyChanged(_ context.Context, a signu
 		html.EscapeString(a.At.UTC().Format(time.RFC1123)), html.EscapeString(a.IP))
 
 	recipients := append([]string(nil), a.Recipients...)
-	go func() {
+	safego.Go(m.log, "mail_signup_policy_change", func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		if err := m.email.SendReport(ctx, "", recipients, subject, body); err != nil {
 			m.log.Warn("sign-up policy change email failed", "alert", signup.AlertPolicyChanged, "error", err)
 		}
-	}()
+	})
 	return nil
 }

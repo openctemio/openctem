@@ -6,6 +6,7 @@
 
 import type { HealthState } from '@/lib/health-colors'
 import type { useTranslation } from '@/context/i18n-provider'
+import { formatPercent } from '@/lib/format-metric'
 import type { CharterEvaluation, CriterionEvaluation, CriterionOutcome, CtemCharter } from './types'
 
 export const OUTCOME_LABEL: Record<CriterionOutcome, string> = {
@@ -72,6 +73,10 @@ export function formatCriterionValue(value: number, unit?: string): string {
       }
       return `${round(value, 1)} h`
     case 'percent':
+      // A target like 99.5% keeps its decimal; only a value that would round
+      // to 0 or 100 without being it takes the shared form.
+      if (!Number.isInteger(value) && [0, 100].includes(round(value, 1)))
+        return formatPercent(value)
       return `${round(value, 1)}%`
     default:
       return `${round(value)}`

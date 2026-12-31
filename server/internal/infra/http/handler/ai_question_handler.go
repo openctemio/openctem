@@ -47,7 +47,8 @@ type AIWorkItem struct {
 	EndedAt           *time.Time `json:"ended_at,omitempty"`
 	// ErrorCode is why the last try failed. An earlier answer still stands.
 	ErrorCode string `json:"error_code,omitempty"`
-	// WaitReason is why it is on hold: paused, budget_exhausted, provider_away.
+	// WaitReason is why it is on hold: paused, budget_exhausted,
+	// own_limit_reached, provider_away.
 	WaitReason string `json:"wait_reason,omitempty"`
 	// Ahead is how many runs of the organization go before it; left out when
 	// none does. AboutSeconds is a rough time.

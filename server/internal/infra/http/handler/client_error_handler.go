@@ -67,12 +67,37 @@ func clientErrorOrigin(reported string) string {
 	}
 }
 
+// clientPlaceOutside is the place of an error thrown by a script that is
+// not the console's (a browser extension, another site).
+const clientPlaceOutside = "outside"
+
+// clientErrorPlace returns the reported place when it is "outside" or has
+// the shape of one of the console's script files with a line and a column,
+// "none" when it is absent, else "unknown". An address, a query or a path
+// has characters the shape does not allow.
+func clientErrorPlace(reported string) string {
+	switch reported {
+	case clientPlaceOutside:
+		return clientPlaceOutside
+	case "":
+		return clientReportNone
+	}
+	if len(reported) > clientPlaceMaxLen || !clientErrorPlacePattern.MatchString(reported) {
+		return clientReportUnknown
+	}
+	return reported
+}
+
 // The value logged for a field the report left out (a page built before
 // the field), and for one that does not have the field's shape.
 const (
 	clientReportNone    = "none"
 	clientReportUnknown = "unknown"
 )
+
+// clientPlaceMaxLen is the longest place: an 80 character name, ".js", and
+// a line and a column of seven digits.
+const clientPlaceMaxLen = 99
 
 // Limits of a reported route pattern. The deepest console route has five
 // segments and the longest is far below the length.
@@ -90,6 +115,9 @@ var (
 	// A build version: v1.2.3 with an optional pre-release and build part
 	// (v0.33.0, v0.33.0-dev+0a1b2c3d), or "dev".
 	clientBuildVersion = regexp.MustCompile(`^(dev|v?\d{1,4}\.\d{1,4}\.\d{1,4}(-[0-9A-Za-z.-]{1,40})?(\+[0-9A-Za-z.-]{1,40})?)$`)
+	// A script file of the console with a line and a column:
+	// 0a1b2c3d.js:1:2345. Mirrors PLACE in web/src/lib/client-errors.ts.
+	clientErrorPlacePattern = regexp.MustCompile(`^[0-9A-Za-z_.~-]{1,80}\.js:\d{1,7}:\d{1,7}$`)
 )
 
 // clientRoutePattern returns the reported route pattern (the console's route
@@ -136,7 +164,8 @@ func clientWebVersion(reported string) string {
 // ClientErrorReport is what the web console sends when it hits an error.
 // No message, stack, address, query or user detail is accepted, so a report
 // can carry no personal or organization data to the operator's log and
-// alerts: only fixed values and the route template of the page.
+// alerts: only fixed values, the route template of the page and a place in
+// the console's own scripts.
 type ClientErrorReport struct {
 	// Kind: chunk_load (a code chunk failed to load, typical after a
 	// deploy), render (an error boundary caught a render error),
@@ -157,6 +186,11 @@ type ClientErrorReport struct {
 	// was replaced), event (an uncaught error), promise (an unhandled
 	// rejection). Any other value is kept as "other".
 	Origin string `json:"origin,omitempty" example:"app" enums:"page,app,event,promise"`
+	// Place is where the error was thrown: the file name, line and column
+	// when it was one of the console's own scripts (0a1b2c3d.js:1:2345),
+	// or outside (a browser extension, another site's script), of which
+	// nothing is named. Anything else is kept as "unknown".
+	Place string `json:"place,omitempty" example:"0a1b2c3d.js:1:2345" maxLength:"99"`
 }
 
 // ClientErrorHandler counts errors browsers report, for the operator's
@@ -172,10 +206,10 @@ func NewClientErrorHandler(log *logger.Logger) *ClientErrorHandler {
 
 // Report counts one client error.
 // @Summary      Report a web client error
-// @Description  Counts an error the web console hit, by kind, for operator alerting. Public (errors happen before sign-in too), rate limited per client address and overall, body at most 1 KiB. Only fixed values are kept: the kind (the metric label), the error class, the route template of the page (never its address), the web build version and where the error was caught (all but the kind are logged, not labels).
+// @Description  Counts an error the web console hit, by kind, for operator alerting. Public (errors happen before sign-in too), rate limited per client address and overall, body at most 1 KiB. Only fixed values are kept: the kind (the metric label), the error class, the route template of the page (never its address), the web build version, where the error was caught and the console script file, line and column it was thrown at (all but the kind are logged, not labels).
 // @Tags         Health
 // @Accept       json
-// @Param        body  body  ClientErrorReport  true  "The error kind, class, route template, web version and origin"
+// @Param        body  body  ClientErrorReport  true  "The error kind, class, route template, web version, origin and place"
 // @Success      204
 // @Failure      400  {object}  apierror.Error
 // @Failure      429  {object}  apierror.Error
@@ -194,6 +228,7 @@ func (h *ClientErrorHandler) Report(w http.ResponseWriter, r *http.Request) {
 		"error_class", clientErrorClass(req.ErrorClass),
 		"route", clientRoutePattern(req.Route),
 		"web_version", clientWebVersion(req.WebVersion),
-		"origin", clientErrorOrigin(req.Origin))
+		"origin", clientErrorOrigin(req.Origin),
+		"place", clientErrorPlace(req.Place))
 	w.WriteHeader(http.StatusNoContent)
 }

@@ -351,6 +351,7 @@ export const getComplianceStats = (): ComplianceStats => {
       partial: requirements.filter((r) => r.status === 'partial').length,
       not_implemented: requirements.filter((r) => r.status === 'not_implemented').length,
       not_applicable: requirements.filter((r) => r.status === 'not_applicable').length,
+      not_assessed: requirements.filter((r) => r.status === 'not_assessed').length,
     },
     averageComplianceScore: Math.round(
       mockFrameworkSummaries.reduce((acc, f) => acc + f.complianceScore, 0) /

@@ -27,7 +27,7 @@ export const LOGIN_ERROR_CODES = [
   'no_seat',
   /** The email domain is not allowed for the organization. */
   'domain_not_allowed',
-  /** An account with this email exists: sign in first, then link. */
+  /** The one answer when an organization's sign-in does not let the person in. */
   'link_required',
   /** The organization (or address) requires its single sign-on. */
   'sso_required',
@@ -82,7 +82,7 @@ const FALLBACKS: Record<LoginErrorCode | 'generic', string> = {
   no_seat: 'This organization has no free seat for you. Contact your administrator.',
   domain_not_allowed: 'Your email domain is not allowed for this organization.',
   link_required:
-    'If you have a password here, sign in with it, then link this sign-in under Account > Security.',
+    'You cannot sign in this way yet. If you have an account here, sign in with it, then link this sign-in under Account > Security. Otherwise ask your administrator.',
   not_fresh:
     'Your identity provider did not confirm a new sign-in. Sign out there, then try again. If it happens again, ask your administrator.',
   sso_required:

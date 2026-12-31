@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import ServiceAccountsPage from '../page'
 
@@ -58,6 +58,13 @@ vi.mock('@/features/service-accounts/api/use-service-accounts', () => ({
   }),
   useCreateServiceAccountKey: () => ({ trigger: mockCreateKey, isMutating: false }),
   useDeleteServiceAccountKey: () => ({ trigger: mockDeleteKey, isMutating: false }),
+  useServiceAccountReach: () => ({ count: undefined }),
+  useServiceAccountAccess: () => ({
+    giveRole: vi.fn(),
+    takeRole: vi.fn(),
+    joinTeam: vi.fn(),
+    leaveTeam: vi.fn(),
+  }),
 }))
 
 vi.mock('next/navigation', () => ({
@@ -131,7 +138,7 @@ describe('ServiceAccountsPage', () => {
     expect(screen.getByText('SIEM export')).toBeInTheDocument()
     expect(screen.getByText('Alice')).toBeInTheDocument()
 
-    // The name opens the account's keys (a link to ?account=<id>).
+    // The name opens the account (a link to ?account=<id>).
     await userEvent.click(screen.getByRole('link', { name: 'SIEM export' }))
     expect(await screen.findByText('prod connector')).toBeInTheDocument()
 
@@ -177,14 +184,20 @@ describe('ServiceAccountsPage', () => {
     expect(mockDeleteAccount).toHaveBeenCalledWith('sa1')
   })
 
-  it('hides every action from someone who may only read', () => {
+  it('hides every action from someone who may only read', async () => {
     accounts = [account]
     mayMutate = false
     render(<ServiceAccountsPage />)
     expect(screen.getByText('SIEM export')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /new service account/i })).not.toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: 'SIEM export' })).not.toBeInTheDocument()
     expect(screen.getByText(/View only/)).toBeInTheDocument()
+
+    // They may open the account and read its roles and teams, not its keys.
+    await userEvent.click(screen.getByRole('link', { name: 'SIEM export' }))
+    const drawer = await screen.findByRole('dialog', { name: 'SIEM export' })
+    expect(within(drawer).getByRole('heading', { name: 'Access' })).toBeInTheDocument()
+    expect(within(drawer).queryByText('prod connector')).not.toBeInTheDocument()
+    expect(within(drawer).queryByRole('button', { name: /add|remove|generate/i })).toBeNull()
   })
 
   it('a failed read keeps the page and offers Retry', () => {

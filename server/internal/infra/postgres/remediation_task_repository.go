@@ -288,24 +288,37 @@ func taskListWhere(tenantID shared.ID, f remediation.TaskFilter, visible, client
 			" OR t.id IN (SELECT ve.task_id FROM remediation_task_events ve WHERE ve.tenant_id = $1 AND "+vialabel.MatchSQL("ve.via_id", "$1", p)+"))",
 			"NOT "+client)
 	}
-	if f.Scope != nil || (visible != "" && visible != sqlTrue) {
-		// A task is visible through a member the caller may see: in their
-		// asset scope and passing the pentest member rule.
-		memberConds := []string{"sm.tenant_id = t.tenant_id", "sm.task_id = t.id",
-			"(sm.left_at IS NULL OR (t.state = 'canceled' AND " + canceledHeldSQL("sm") + "))"}
-		if f.Scope != nil {
-			cond, scoped := taskViewScopeCond("sf.asset_id", "sf.id", f.Scope, args)
-			args = scoped
-			memberConds = append(memberConds, cond)
-		}
-		if visible != "" {
-			memberConds = append(memberConds, visible)
-		}
-		conds = append(conds, `EXISTS (SELECT 1 FROM remediation_task_members sm
-			JOIN findings sf ON sf.id = sm.finding_id AND sf.tenant_id = sm.tenant_id
-			WHERE `+strings.Join(memberConds, " AND ")+`)`)
+	vis, args := taskVisibleCond(f.Scope, visible, args)
+	if vis != sqlTrue {
+		conds = append(conds, vis)
 	}
 	return strings.Join(conds, " AND "), args
+}
+
+// taskVisibleCond is the condition that the reader sees task t: through a
+// member in their data scope (taskViewScopeCond) that passes the pentest
+// member rule (visible, over the member finding alias "sf"; "" or "TRUE" for
+// none). A canceled task is seen through the findings it held. "TRUE" when
+// neither applies. It is the one definition of a visible task: the task list
+// (taskListWhere) and the campaign summaries (Summaries) both use it, so a
+// headline count equals the total of the list it opens.
+func taskVisibleCond(scope *shared.DataScope, visible string, args []any) (string, []any) {
+	if scope == nil && (visible == "" || visible == sqlTrue) {
+		return sqlTrue, args
+	}
+	memberConds := []string{"sm.tenant_id = t.tenant_id", "sm.task_id = t.id",
+		"(sm.left_at IS NULL OR (t.state = 'canceled' AND " + canceledHeldSQL("sm") + "))"}
+	if scope != nil {
+		var cond string
+		cond, args = taskViewScopeCond("sf.asset_id", "sf.id", scope, args)
+		memberConds = append(memberConds, cond)
+	}
+	if visible != "" {
+		memberConds = append(memberConds, visible)
+	}
+	return `EXISTS (SELECT 1 FROM remediation_task_members sm
+			JOIN findings sf ON sf.id = sm.finding_id AND sf.tenant_id = sm.tenant_id
+			WHERE ` + strings.Join(memberConds, " AND ") + `)`, args
 }
 
 func taskOrderBy(s remediation.TaskSort) string {

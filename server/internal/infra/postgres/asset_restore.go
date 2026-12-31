@@ -74,6 +74,7 @@ var assetLinkTables = []assetLinkTable{
 		still: `EXISTS (SELECT 1 FROM compensating_controls c WHERE c.id = x.control_id AND c.tenant_id = $1::uuid)`},
 	{name: "asset_identifiers", where: linkOfAsset, still: sqlTrue},
 	{name: "asset_services", where: linkOfAsset, still: sqlTrue},
+	{name: "asset_package_lists", where: linkOfAsset, still: sqlTrue},
 	{name: "asset_software", where: `asset_id = $1 AND source = 'package'`,
 		still: `EXISTS (SELECT 1 FROM software_versions v WHERE v.id = x.software_version_id)
 			AND EXISTS (SELECT 1 FROM software_products p WHERE p.id = x.product_id)`},
@@ -216,6 +217,9 @@ func (r *AssetRepository) Restore(ctx context.Context, tenantID, id shared.ID) (
 			return out, err
 		}
 		out.LeftOut += left
+	}
+	if err := withdrawRestoredLists(ctx, tx, tenantID, id); err != nil {
+		return out, err
 	}
 	left, err := putBackChildren(ctx, tx, tenantID, id)
 	if err != nil {

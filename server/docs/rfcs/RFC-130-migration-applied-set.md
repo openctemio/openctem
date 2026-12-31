@@ -96,7 +96,10 @@ migration. On a database the earlier tool migrated, `force` first takes it
 over as `up` would (2.3); on one that tool left dirty no release matches, so
 `force` refuses without the operator's list (`-assume-applied`): clearing the
 flag must neither forget nor invent which migrations below the failed one ran.
-`status` lists what is pending.
+`status` lists what is pending. `check` changes nothing and fails on a database
+with an applied migration the directory does not ship (a newer release's), an
+unknown one below the newest included: a deployment runs it before it re-grants
+database rights.
 
 ### 2.3 Takeover of a database the earlier tool migrated
 

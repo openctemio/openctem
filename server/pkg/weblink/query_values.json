@@ -42,6 +42,7 @@
     "priority_class": ["*"],
     "resolved_at_gte": ["*"],
     "resolved_by_null": ["*"],
+    "reviewer": ["me"],
     "severity": ["*"],
     "sla_status": ["*"],
     "sort": ["-priority"],
@@ -52,6 +53,7 @@
     "verification_state": ["held"]
   },
   "/findings/imports": { "origin": ["*"], "since": ["*"], "tool": ["*"] },
+  "/leave": { "connection": ["*"], "org": ["*"], "reauth": ["1"], "return": ["invitation"] },
   "/login": { "error": ["*"] },
   "/sensors": { "sensor": ["*"], "state": ["*"] },
   "/settings/ai": { "tab": ["use-cases"] },

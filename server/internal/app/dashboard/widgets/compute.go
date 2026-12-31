@@ -194,8 +194,9 @@ const minFixedForDuration = 5
 
 // The fact SLA states of a finding within its SLA (the keys of slaListValues).
 const (
-	slaStateOK      = "ok"
-	slaStateWarning = "warning"
+	slaStateOK       = "ok"
+	slaStateWarning  = "warning"
+	slaStateBreached = "breached"
 )
 
 // slaListValues maps a fact SLA state to the findings list's sla_status

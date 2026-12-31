@@ -83,8 +83,12 @@ func (r *IdentityProviderRepository) GetByTenantAndProvider(ctx context.Context,
 	return r.scanIP(row)
 }
 
+// Update saves ip. It refuses with ErrLastConnection to stop the last working
+// connection while the organization requires single sign-on.
 func (r *IdentityProviderRepository) Update(ctx context.Context, ip *identityprovider.IdentityProvider) error {
-	return updateIdentityProvider(ctx, r.db, ip)
+	return r.db.Transaction(ctx, func(tx *sql.Tx) error {
+		return keepLastConnection(ctx, tx, ip.TenantID(), func() error { return updateIdentityProvider(ctx, tx, ip) })
+	})
 }
 
 // updateIdentityProvider is Update on any executor (see upsertSAMLProvider).
@@ -127,8 +131,16 @@ func updateIdentityProvider(ctx context.Context, exec executor, ip *identityprov
 	return nil
 }
 
+// Delete removes the provider. It refuses the last working connection as
+// Update does.
 func (r *IdentityProviderRepository) Delete(ctx context.Context, tenantID, id string) error {
-	result, err := r.db.ExecContext(ctx, "DELETE FROM tenant_identity_providers WHERE id = $1 AND tenant_id = $2", id, tenantID)
+	return r.db.Transaction(ctx, func(tx *sql.Tx) error {
+		return keepLastConnection(ctx, tx, tenantID, func() error { return deleteIdentityProvider(ctx, tx, tenantID, id) })
+	})
+}
+
+func deleteIdentityProvider(ctx context.Context, exec executor, tenantID, id string) error {
+	result, err := exec.ExecContext(ctx, "DELETE FROM tenant_identity_providers WHERE id = $1 AND tenant_id = $2", id, tenantID)
 	if err != nil {
 		return fmt.Errorf("delete identity provider: %w", err)
 	}

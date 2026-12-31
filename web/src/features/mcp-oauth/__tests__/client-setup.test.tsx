@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { ClientSetup } from '../components/client-setup'
+import { describeInstallation } from '../lib/installation'
 import {
   APPLICATION_IDS,
   APPLICATION_NAMES,
@@ -13,6 +14,9 @@ import {
   TRIED_VERSIONS,
   type ApplicationId,
 } from '../lib/client-setup'
+import en from '@/lib/i18n/dictionaries/en/mcp.json'
+import vi_ from '@/lib/i18n/dictionaries/vi/mcp.json'
+import { buildSnippets } from '../lib/client-snippets'
 
 Element.prototype.scrollIntoView ??= () => {}
 
@@ -42,14 +46,23 @@ const section = (title: string) => {
   return found
 }
 
-function show() {
-  render(<ClientSetup endpoint={URL_HERE} deviceUrl="https://ctem.example/oauth/device" />)
+function show(toReconnect?: string[]) {
+  return render(
+    <ClientSetup
+      toReconnect={toReconnect}
+      installation={describeInstallation(undefined, 'https://ctem.example')}
+      access={{
+        orgName: 'Example',
+        canReadClients: false,
+        canRegister: false,
+        onRegister: vi.fn(),
+      }}
+    />
+  )
 }
 
 async function pick(name: string) {
-  const user = userEvent.setup()
-  await user.click(screen.getByRole('combobox'))
-  await user.click(await screen.findByRole('option', { name }))
+  await userEvent.click(screen.getByRole('radio', { name }))
 }
 
 const openSkills = () => fireEvent.click(screen.getByRole('button', { name: /^Add the skills/ }))
@@ -90,6 +103,100 @@ describe('the steps are those of the README of the skills', () => {
   })
 })
 
+describe('Claude Code asks for whatever its person may do', () => {
+  const oauthOf = (commands: string) => {
+    const [, settings] = commands.match(/add-json .*?openctem '([^']+)'/) ?? []
+    return JSON.parse(settings ?? '{}')
+  }
+
+  it('names the scopes, because it asks only for what is named or advertised', () => {
+    const { connect } = buildSetup(URL_HERE)['claude-code']
+    expect(oauthOf(connect!)).toEqual({
+      type: 'http',
+      url: URL_HERE,
+      oauth: { scopes: 'mcp:read mcp:write' },
+    })
+  })
+
+  it('does so too through an SSH connection, with the fixed port', () => {
+    expect(oauthOf(buildSnippets(URL_HERE).sshForward)).toEqual({
+      type: 'http',
+      url: URL_HERE,
+      oauth: { callbackPort: 33418, scopes: 'mcp:read mcp:write' },
+    })
+  })
+
+  it('says that the person allows it or not on the sign-in page', () => {
+    show()
+    expect(
+      screen.getByText(/it shows what the application may do, and you allow it or not/)
+    ).toBeInTheDocument()
+  })
+})
+
+describe('the others ask for the same where their settings can name it', () => {
+  it('Gemini CLI names it in its settings file; its command cannot', () => {
+    const { config, connect } = buildSetup(URL_HERE).gemini
+    expect(connect).toBeUndefined()
+    expect(JSON.parse(config!)).toEqual({
+      mcpServers: {
+        openctem: {
+          httpUrl: URL_HERE,
+          oauth: { enabled: true, scopes: ['mcp:read', 'mcp:write'] },
+        },
+      },
+    })
+    expect(
+      JSON.parse(buildSnippets(URL_HERE, 'octc_1').geminiJson).mcpServers.openctem.oauth
+    ).toEqual(
+      expect.objectContaining({
+        clientId: 'octc_1',
+        scopes: ['mcp:read', 'mcp:write'],
+      })
+    )
+  })
+
+  it.each([
+    ['en', en],
+    ['vi', vi_],
+  ])('Codex signs in again with it (%s)', (_, words) => {
+    expect(words['mcp.setup.codex.connect']).toContain(
+      'codex mcp login openctem --scopes mcp:read,mcp:write'
+    )
+  })
+
+  it('Copilot CLI cannot name it, and its steps say so', async () => {
+    show()
+    await pick('Copilot CLI')
+    expect(screen.getByText(/It asks for reading only/)).toBeInTheDocument()
+  })
+})
+
+describe('an application that was connected before', () => {
+  const TITLE = 'You connected Claude Code before'
+
+  it('is removed first, then connected again', () => {
+    show(['Claude Code'])
+    expect(screen.getByText(TITLE)).toBeVisible()
+    const [remove, connect] = ['claude mcp remove', 'claude mcp add-json'].map(
+      (c) =>
+        screen.getAllByText((_, el) => el?.tagName === 'PRE' && !!el.textContent?.includes(c))[0]
+    )
+    expect(remove).toHaveTextContent('claude mcp logout openctem')
+    expect(remove.compareDocumentPosition(connect) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('says nothing to a person without one, nor for another application', async () => {
+    const { unmount } = show()
+    expect(screen.queryByText(TITLE)).toBeNull()
+    unmount()
+    show(['Desk Assistant'])
+    expect(screen.queryByText(/before$/)).toBeNull()
+    await pick('Codex')
+    expect(screen.queryByText(/^You connected/)).toBeNull()
+  })
+})
+
 describe('ClientSetup', () => {
   afterEach(() => vi.unstubAllGlobals())
 
@@ -103,7 +210,6 @@ describe('ClientSetup', () => {
     openSkills()
     expect(screen.getByText(/claude plugin install openctem@openctem/)).toBeInTheDocument()
     await pick('Codex')
-    fireEvent.click(screen.getByRole('button', { name: 'Connect and sign in' }))
     expect(
       screen.getByText(new RegExp(`codex mcp add openctem --url ${URL_HERE}`))
     ).toBeInTheDocument()
@@ -126,6 +232,7 @@ describe('ClientSetup', () => {
     await pick('Another application')
     expect(screen.getByText(URL_HERE)).toBeInTheDocument()
     openSkills()
+    fireEvent.click(screen.getByRole('button', { name: 'Without internet access' }))
     expect(screen.getByText(/cp -R skills/)).toBeInTheDocument()
     expect(screen.getByText(/get_guide/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Download the skills' })).toBeInTheDocument()
@@ -137,7 +244,7 @@ describe('ClientSetup', () => {
     const create = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:x')
     const revoke = vi.spyOn(URL, 'revokeObjectURL').mockReturnValue()
     show()
-    await pick('Claude (web, desktop)')
+    await pick('Claude app (web, desktop)')
     openSkills()
     fireEvent.click(screen.getByRole('button', { name: 'openctem-check-cve' }))
     await waitFor(() => expect(revoke).toHaveBeenCalledWith('blob:x'))
@@ -154,7 +261,7 @@ describe('ClientSetup', () => {
       vi.fn(() => new Promise<Response>((resolve) => (finish = resolve)))
     )
     show()
-    await pick('Claude (web, desktop)')
+    await pick('Claude app (web, desktop)')
     openSkills()
     const pressed = screen.getByRole('button', { name: 'openctem-check-cve' })
     const other = screen.getByRole('button', { name: 'openctem-my-work-today' })

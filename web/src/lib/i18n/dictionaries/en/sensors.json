@@ -275,7 +275,7 @@
   "sensors.contentPolicy.schedule.description": "How often sensors check for new content. Content older than its maximum age is refreshed at the next check, and the sensor shows as degraded until it is.",
   "sensors.contentPolicy.schedule.title": "Refresh schedule",
   "sensors.contentPolicy.sourceNote": "Where content comes from (registries, mirrors, a local directory for air-gapped hosts) is configured on each sensor host, never here, so the platform cannot point sensors at other content.",
-  "sensors.contentSection.ageMeter": "Age {percent}% of the limit",
+  "sensors.contentSection.ageMeter": "Age {percent} of the limit",
   "sensors.contentSection.alreadyQueued": "A content refresh is already queued for {name}.",
   "sensors.contentSection.built": "built {age} ago",
   "sensors.contentSection.cannotRefresh": "This sensor does not manage its content, so it cannot refresh it. Upgrade the sensor.",

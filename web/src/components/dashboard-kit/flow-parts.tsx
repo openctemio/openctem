@@ -87,8 +87,8 @@ export function flowDuration(value: number, max: number): number | null {
  * One wire of a connected visual, the same in every widget: a line from its
  * source row to its target, its width the volume.
  *
- * - healthy with data: a travelling light (a short bright dash) runs along the
- *   wire from source to target, faster for more volume (`flowDuration`);
+ * - healthy with data, and every outcome with a figure: a travelling light (a
+ *   short bright dash) runs along the wire from source to target, faster for more volume (`flowDuration`);
  * - nothing received: a thin dashed line, still (the source is connected and
  *   listed, nothing flowed);
  * - stale: dotted amber, failed: dotted red, both still (the row says why);
@@ -122,7 +122,9 @@ export function FlowWire({
     ? { stroke: 'var(--border-strong, var(--border))', dash: '4 4' as string | undefined }
     : wireStroke(health)
   const width = silent ? 1 : wireWidth(value, max)
-  const duration = health === 'ok' && !reduced ? flowDuration(value, max) : null
+  // An outcome's wire is 'neutral' or 'bad', not a source's health: it runs too.
+  const flows = health !== 'stale' && health !== 'failed'
+  const duration = flows && !reduced ? flowDuration(value, max) : null
   return (
     <g
       className={className}
@@ -234,13 +236,9 @@ export function FlowWireLayer({
  *   (a full-width dashboard card from a 1280 px window with the sidebar open).
  */
 /**
- * The thin dashed frame of a connected visual's columns (sources, outcomes,
- * the intake summary) from 660 px; a phone stacks them unframed. Wires meet
- * its edge: FRAME_INSET is its padding plus its border, from a row's edge to
- * the frame's.
+ * The intake panel's columns have a thin frame from 660 px; its wires meet the
+ * frame's edge: FRAME_INSET is the frame's padding plus its border.
  */
-export const FLOW_FRAME =
-  '@min-[660px]:rounded-lg @min-[660px]:border @min-[660px]:border-dashed @min-[660px]:border-border-strong @min-[660px]:p-1.5'
 export const FRAME_INSET = 7
 
 export const FLOW_MID = 660

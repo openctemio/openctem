@@ -25,6 +25,7 @@ import { endpointUrl, scorePercent } from '../lib/mask'
 import type { ProxyEndpoint, ProxyHealthState } from '../types'
 import { formatNumber } from '@/lib/app-locale'
 import { BreakText } from '@/features/shared/components/break-text'
+import { formatRate } from '@/lib/format-metric'
 
 const STATE_TONE: Record<ProxyHealthState, PillTone> = {
   healthy: 'success',
@@ -171,9 +172,13 @@ export function EndpointTable({ poolId, endpoints, canWrite }: EndpointTableProp
                 value={pct}
                 max={100}
                 tone={SCORE_TONE[e.health.state]}
-                label={t('proxyPools.scoreLabel', 'Health score {pct}%', { pct })}
+                label={t('proxyPools.scoreLabel', 'Health score {pct}', {
+                  pct: formatRate(e.health.score),
+                })}
               />
-              <span className="text-xs tabular-nums text-muted-foreground">{pct}%</span>
+              <span className="text-xs tabular-nums text-muted-foreground">
+                {formatRate(e.health.score)}
+              </span>
             </div>
           )
         },

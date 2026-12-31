@@ -42,7 +42,9 @@ detection engineer, external tester, researcher, bug-bounty triager, threat
 intelligence analyst, risk approver, auditor and executive. Remediation lead,
 validation lead and detection engineer were added on 2026-11-02 after an
 audit of every template against the route gates its people need (which also
-gave nine templates a new version).
+gave nine templates a new version). Eleven of them are offered for a new role or
+team; the others stay for the roles and teams made from them
+([spec](../specs/role-templates.md)).
 The table and the invariants the unit tests enforce are in
 `docs/architecture/authorization-matrix.md`, section "Role templates".
 

@@ -21,6 +21,7 @@ import {
 import type { AITriageResult, Exploitability } from '../types'
 import { EXPLOITABILITY_CONFIG, EFFORT_CONFIG } from '../types'
 import { formatDateTime } from '@/lib/app-locale'
+import { formatRate } from '@/lib/format-metric'
 
 interface TriageResultCardProps {
   result: AITriageResult
@@ -200,7 +201,7 @@ export function TriageResultCard({ result, className }: TriageResultCardProps) {
               <span
                 className={cn('text-sm font-medium', getFPColor(result.falsePositiveLikelihood))}
               >
-                {Math.round(result.falsePositiveLikelihood * 100)}%
+                {formatRate(result.falsePositiveLikelihood)}
               </span>
             )}
           </div>

@@ -54,6 +54,10 @@ func assetTimeout(ctx context.Context, err error) error {
 // idx_assets_tenant_last_seen serves it per tenant.
 const assetKeysetOrder = "a.last_seen DESC, a.id DESC"
 
+// assetIDKeysetOrder is the order of WhereQuery.KeysetByID, served by
+// uq_assets_tenant_id_id.
+const assetIDKeysetOrder = "a.id DESC"
+
 // assetListWhere is the WHERE of a list query on the alias "a", its values
 // and the first free placeholder: the compiled filter, live assets only, and
 // the properties param.
@@ -73,6 +77,9 @@ func assetListWhere(q asset.WhereQuery) (where string, args []any, next int, err
 	}
 	return where, args, next, nil
 }
+
+// textOrderSQL asks the database how it sorts text; it reads no table.
+const textOrderSQL = `SELECT CASE WHEN 'a' < 'B' THEN $1::text ELSE $2::text END`
 
 // ListWhere lists one page of the assets a compiled filter matches (the
 // list query contract). The filter starts with the caller's tenant and data
@@ -109,11 +116,24 @@ func (r *AssetRepository) ListWhere(ctx context.Context, q asset.WhereQuery) (as
 	}
 
 	listWhere, listArgs, order, offset := where, args, q.Where.OrderBy, (page-1)*perPage
-	if q.Keyset {
+	switch {
+	case q.Keyset && q.KeysetByID:
+		order, offset = assetIDKeysetOrder, 0
+		if q.After != nil {
+			listWhere += fmt.Sprintf(" AND a.id < $%d::uuid", next)
+			listArgs = append(listArgs, q.After.ID.String())
+		}
+	case q.Keyset:
 		order, offset = assetKeysetOrder, 0
 		if q.After != nil {
 			listWhere += fmt.Sprintf(" AND (a.last_seen, a.id) < ($%d::timestamptz, $%d::uuid)", next, next+1)
 			listArgs = append(listArgs, q.After.LastSeen, q.After.ID.String())
+		}
+	}
+	var textOrder string
+	if q.Keyset && q.KeysetByID && q.After == nil {
+		if err := tx.QueryRowContext(ctx, textOrderSQL, asset.TextOrderLanguage, asset.TextOrderBytes).Scan(&textOrder); err != nil {
+			return asset.WhereResult{}, assetTimeout(ctx, fmt.Errorf("read the text order: %w", err))
 		}
 	}
 	query := buildAssetPageQuery(r.selectQuery(ctx), listWhere, order, perPage, offset)
@@ -137,11 +157,15 @@ func (r *AssetRepository) ListWhere(ctx context.Context, q asset.WhereQuery) (as
 	if err := tx.Commit(); err != nil {
 		return asset.WhereResult{}, fmt.Errorf("commit asset list: %w", err)
 	}
-	res := asset.WhereResult{Data: data, Total: total, Capped: capped, Page: page, PerPage: perPage}
+	res := asset.WhereResult{Data: data, Total: total, Capped: capped, Page: page, PerPage: perPage, TextOrder: textOrder}
 	res.TotalPages = int((total + int64(perPage) - 1) / int64(perPage))
 	if q.Keyset && len(data) == perPage {
 		last := data[len(data)-1]
-		res.NextCursor = asset.Cursor{LastSeen: last.LastSeen(), ID: last.ID()}.Encode()
+		cur := asset.Cursor{ID: last.ID()}
+		if !q.KeysetByID {
+			cur.LastSeen = last.LastSeen()
+		}
+		res.NextCursor = cur.Encode()
 	}
 	return res, nil
 }

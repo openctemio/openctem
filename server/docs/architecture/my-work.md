@@ -19,7 +19,10 @@ rest of the console, so a count always equals the total of the list it opens.
 
 The quick views (`GET /api/v1/findings/quick-views`) carry each view's
 `params`, the `GET /findings` query string that lists it; the count and the
-list compile the same params in the same caller scope.
+list compile the same params in the same caller scope. My work asks for its own
+views only (`views=`). On a very large organization a count can run out of its
+time: the views then come with their `params` and no `count`, the tabs show no
+number and the list is read as usual.
 
 ## Approval queues
 
@@ -52,7 +55,8 @@ one call, for the sidebar's Inbox count and the tab counts:
 {
   "queues": {
     "assigned": 5, "team": 9, "due_soon": 2, "review": 3,
-    "requested": 2, "expiring": 1, "tasks": 1, "ready_to_close": 1
+    "requested": 2, "expiring": 1, "tasks": 1, "ready_to_close": 1,
+    "to_review": 0
   },
   "total": 13
 }
@@ -60,8 +64,8 @@ one call, for the sidebar's Inbox count and the tab counts:
 
 - **Same predicates as the lists.** The endpoint compiles no filter of its
   own. The finding queues are counted by the quick-view code
-  (`CountQuickViewsOf`, the four views `my_queue`, `my_team`, `my_due_soon`,
-  `my_accepted_expiring`, one statement); review and requested by the
+  (`CountQuickViewsOf`, the views `my_queue`, `my_team`, `my_due_soon`,
+  `my_accepted_expiring`, `to_review`, one statement); review and requested by the
   approval queue counter (`CountApprovalQueues`, the `queue_counts` of
   `GET /approvals?queue=`, one statement); tasks by the remediation task
   list's own count (`CountTasks`, `assignee=me` over the open states `open`,
@@ -70,7 +74,8 @@ one call, for the sidebar's Inbox count and the tab counts:
   so a count equals the total of the list it opens; `inbox_summary_db_test.go`
   checks that per queue for an owner and a scoped member.
 - **Total** = assigned + review + requested + expiring + tasks +
-  ready_to_close, over the queues present. My team is other people's work and
+  ready_to_close + to_review, over the queues present. A finding that is both
+  assigned to me and waits for my check is in both queues and counts once. My team is other people's work and
   Due soon is part of Assigned to me, so neither is in it.
 - **Queues follow permissions.** A queue the caller cannot use is absent from
   `queues` (its tab is left out), never 0:
@@ -79,7 +84,7 @@ one call, for the sidebar's Inbox count and the tab counts:
   | --- | --- |
   | assigned, team, due_soon, expiring, requested | `findings:read` |
   | review | `findings:read` and `findings:approve` |
-  | ready_to_close | `findings:read` and `findings:verify` |
+  | ready_to_close, to_review | `findings:read` and `findings:verify` |
   | tasks | `findings:remediation:read` and the remediation module |
 
   Without `findings:approve` the review condition is the list's empty one
@@ -92,8 +97,10 @@ one call, for the sidebar's Inbox count and the tab counts:
 - **Cost.** At most four count statements plus the scope lookup, the same
   number whatever the data size (`TestReadQueryBudget` holds the route to its
   entry in `testdata/read_budget.json`). The route runs under the heavy-read
-  limiter like the quick views; a finding count past its 5 s limit answers
-  503. The response is `Cache-Control: no-store`: the count changes after
+  limiter like the quick views; a finding count past its 5 s limit leaves
+  the finding queues (`assigned`, `team`, `due_soon`, `expiring`) and `total`
+  out and names them in `not_counted`; the other queues are counted as usual,
+  and `my_work` says they were not counted in time. The response is `Cache-Control: no-store`: the count changes after
   each decision and a shared browser must never show one person's counts to
   the next.
 
@@ -121,6 +128,10 @@ Key files: `internal/app/inbox/service.go`,
   (Awaiting my review without `findings:approve`, My tasks without
   remediation read). The tab is in the URL (`?tab=`); `?due=72h` turns on the
   Due soon chip of Assigned to me.
+- The list is shown whenever the list itself answered; the only error a finding
+  queue shows is its list's own. If the views cannot be read at all, the queue
+  asks with its own built-in params (without the informational filter, so it
+  never hides work).
 - Finding queues list the quick view's own `params` (nearest SLA first on
   Assigned to me); View all opens the same list on Findings; Triage these and
   the header's Triage button open triage mode on the view (Triage needs

@@ -233,6 +233,10 @@ func ScopeSQL(assetExpr string, scope *shared.DataScope, first int) (string, []a
 // from them. Being the assignee grants view of the assigned row, not of its
 // asset or the asset's other rows (docs/architecture/authorization-matrix.md,
 // "Data scope"). An empty assigneeExpr is ScopeSQL.
+//
+// AssigneeScopeSetSQL is a second copy of this rule, allowed only because
+// TestVulnerabilityCatalog_SameRowsAsTheVisibilityRule_DB compares the two:
+// change both together until they are one function again.
 func AssigneeScopeSQL(assetExpr, assigneeExpr string, scope *shared.DataScope, first int) (string, []any) {
 	cond, args := ScopeSQL(assetExpr, scope, first)
 	if scope.Unrestricted || assigneeExpr == "" {
@@ -244,6 +248,26 @@ func AssigneeScopeSQL(assetExpr, assigneeExpr string, scope *shared.DataScope, f
 	// the tenant, which "asset IN (subquery) OR assignee = $1" forces.
 	return fmt.Sprintf(
 		"((%s = ANY (ARRAY(SELECT uaa.asset_id FROM user_accessible_assets uaa WHERE uaa.user_id = $%d AND uaa.tenant_id = $%d)) OR %s = $%d) AND %s)",
+		assetExpr, first, first+1, assigneeExpr, first, NotHiddenSQL(assetExpr, first, first+1)), args
+}
+
+// AssigneeScopeSetSQL is AssigneeScopeSQL for a read that goes through all of
+// a tenant's findings once, to collect something from them: the same rows,
+// with the scope rows hashed instead of read into an array. As a filter the
+// array is searched from its start for every finding, which takes seconds for
+// a person who sees thousands of assets. A read of few findings by an index
+// uses AssigneeScopeSQL.
+//
+// A second copy of one rule, allowed only because
+// TestVulnerabilityCatalog_SameRowsAsTheVisibilityRule_DB compares the two;
+// they are to become one function again.
+func AssigneeScopeSetSQL(assetExpr, assigneeExpr string, scope *shared.DataScope, first int) (string, []any) {
+	cond, args := ScopeSQL(assetExpr, scope, first)
+	if scope.Unrestricted || assigneeExpr == "" {
+		return cond, args
+	}
+	return fmt.Sprintf(
+		"((%s IN (SELECT uaa.asset_id FROM user_accessible_assets uaa WHERE uaa.user_id = $%d AND uaa.tenant_id = $%d) OR %s = $%d) AND %s)",
 		assetExpr, first, first+1, assigneeExpr, first, NotHiddenSQL(assetExpr, first, first+1)), args
 }
 
@@ -651,7 +675,7 @@ func (c *compiler) orderBy(keys []SortKey) string {
 	for _, k := range keys {
 		f, ok := c.reg.fields[k.Field]
 		if !ok || !f.Sortable || !c.actor.may(f.Permission) {
-			c.e.param("sort", "not a sortable field", safeName(k.Field), false)
+			c.e.param("sort", c.reg.notSortable(c.actor.may), safeName(k.Field), false)
 			continue
 		}
 		expr := f.SortSQL

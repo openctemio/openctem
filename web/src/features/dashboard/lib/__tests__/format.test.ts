@@ -10,6 +10,10 @@ describe('formatPct', () => {
   it('shows <1% for a non-zero rate that would round to zero', () => {
     expect(formatPct(0.4)).toBe('<1%')
   })
+  it('shows >99% for a rate that would round to all of them', () => {
+    expect(formatPct(99.96, { n: 50_000 })).toBe('>99%')
+    expect(formatPct(100, { n: 50_000 })).toBe('100%')
+  })
   it('is a dash when not measured', () => {
     expect(formatPct(null)).toBe('—')
     expect(formatPct(undefined)).toBe('—')

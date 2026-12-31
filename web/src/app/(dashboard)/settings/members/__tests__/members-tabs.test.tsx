@@ -23,6 +23,7 @@ const st = vi.hoisted(() => ({
   lastLogin: undefined as string | undefined,
   hasVerifiedDomain: undefined as boolean | undefined,
   error: undefined as unknown,
+  asked: undefined as Record<string, unknown> | undefined,
 }))
 
 const invitation = (id: string) => ({
@@ -95,7 +96,8 @@ vi.mock('@/features/organization/components/member-access-dialog', () => ({
 }))
 vi.mock('@/features/organization', async (orig) => ({
   ...(await orig<typeof import('@/features/organization')>()),
-  useMembers: () => ({
+  useMembers: (_org: string, options: Record<string, unknown>) => ({
+    ...((st.asked = options), {}),
     members: [
       {
         id: 'm1',
@@ -262,5 +264,32 @@ describe('Members page tabs and counts', () => {
     renderPage()
     expect(screen.queryByText('Last active')).not.toBeInTheDocument()
     expect(screen.queryByText('Never')).not.toBeInTheDocument()
+  })
+})
+
+describe('members who have to set up two-factor', () => {
+  afterEach(() => {
+    st.search = ''
+    st.admin = true
+  })
+
+  it('asks the server for them under the rule in the link', () => {
+    st.search = 'two_factor=to_do&rule=admins&sso_require_mfa_evidence=true'
+    renderPage()
+    expect(st.asked).toMatchObject({ twoFactor: { rule: 'admins', providerProof: true } })
+    expect(screen.getByRole('button', { name: /Two-factor.*not set up/ })).toBeInTheDocument()
+  })
+
+  it('lists everybody without the filter', () => {
+    renderPage()
+    expect(st.asked?.twoFactor).toBeUndefined()
+  })
+
+  it('is not offered to a member who is no administrator', () => {
+    st.search = 'two_factor=to_do'
+    st.admin = false
+    renderPage()
+    expect(st.asked?.twoFactor).toBeUndefined()
+    expect(screen.queryByRole('button', { name: /Two-factor/ })).toBeNull()
   })
 })

@@ -77,20 +77,54 @@ func findingCountSQL(where string, capped bool) string {
 // ListWhere lists one page of findings matching a compiled filter, with the
 // total, in one read-only transaction with a statement timeout.
 func (r *FindingRepository) ListWhere(ctx context.Context, w *filterspec.Where, page pagination.Pagination) (pagination.Result[*vulnerability.Finding], error) {
-	res, _, err := r.listWhere(ctx, w, page, false)
+	res, _, err := r.listWhere(ctx, w, page, false, nil)
 	return res, err
 }
 
 // ListWhereCapped is ListWhere with a total that stops at
 // vulnerability.FindingCountCap; more says that further findings match.
 func (r *FindingRepository) ListWhereCapped(ctx context.Context, w *filterspec.Where, page pagination.Pagination) (res pagination.Result[*vulnerability.Finding], more bool, err error) {
-	return r.listWhere(ctx, w, page, true)
+	return r.listWhere(ctx, w, page, true, nil)
 }
 
-func (r *FindingRepository) listWhere(ctx context.Context, w *filterspec.Where, page pagination.Pagination, capped bool) (pagination.Result[*vulnerability.Finding], bool, error) {
+// ListWhereMarked is ListWhere (with capped, ListWhereCapped), and says whether any finding is marked as a
+// duplicate of one on the page. It looks at every finding of the organization,
+// so also at those the caller cannot read: it only decides whether their count
+// is worth asking for (FindingPageFactsWhere) and never leaves the server. As
+// the time of that read depends on it, it is for callers with all data only.
+func (r *FindingRepository) ListWhereMarked(ctx context.Context, w *filterspec.Where, page pagination.Pagination, capped bool) (result pagination.Result[*vulnerability.Finding], more, marked bool, err error) {
+	result, more, err = r.listWhere(ctx, w, page, capped, &marked)
+	return result, more, marked, err
+}
+
+// withMarked puts the look for a marked duplicate before the columns of
+// selectList.
+func withMarked(selectList string) (string, error) {
+	columns, ok := strings.CutPrefix(strings.TrimSpace(selectList), "SELECT ")
+	if !ok {
+		return "", errors.New("the columns of the findings list do not start with SELECT: no place for the marked duplicates")
+	}
+	return "SELECT EXISTS(SELECT 1 FROM findings d WHERE d.duplicate_of = findings.id AND d.tenant_id = findings.tenant_id), " + columns, nil
+}
+
+// listWhere sets marked, when there is one, as ListWhereMarked says.
+func (r *FindingRepository) listWhere(ctx context.Context, w *filterspec.Where, page pagination.Pagination, capped bool, marked *bool) (pagination.Result[*vulnerability.Finding], bool, error) {
 	var empty pagination.Result[*vulnerability.Finding]
 	if err := checkFindingWhere(w); err != nil {
 		return empty, false, err
+	}
+	selectList, scan := r.selectQuery(), r.scanFindingFromRows
+	if marked != nil {
+		var err error
+		if selectList, err = withMarked(selectList); err != nil {
+			return empty, false, err
+		}
+		scan = func(rows *sql.Rows) (*vulnerability.Finding, error) {
+			var rowMarked bool
+			f, err := r.doScan(func(dest ...any) error { return scanNullAsZero(rows, append([]any{&rowMarked}, dest...)...) })
+			*marked = *marked || rowMarked
+			return f, err
+		}
 	}
 	tx, err := r.beginFindingRead(ctx)
 	if err != nil {
@@ -106,7 +140,7 @@ func (r *FindingRepository) listWhere(ctx context.Context, w *filterspec.Where, 
 	if more {
 		total = vulnerability.FindingCountCap
 	}
-	query := buildFindingPageQuery(r.selectQuery(), w.SQL, w.OrderBy, page.Limit(), page.Offset())
+	query := buildFindingPageQuery(selectList, w.SQL, w.OrderBy, page.Limit(), page.Offset())
 	rows, err := tx.QueryContext(ctx, query, w.Args...)
 	if err != nil {
 		return empty, false, findingTimeout(ctx, fmt.Errorf("failed to query findings: %w", err))
@@ -116,7 +150,7 @@ func (r *FindingRepository) listWhere(ctx context.Context, w *filterspec.Where, 
 	// and the allocation must not depend on a request value.
 	findings := make([]*vulnerability.Finding, 0, maxFindingPageRows)
 	for rows.Next() {
-		f, err := r.scanFindingFromRows(rows)
+		f, err := scan(rows)
 		if err != nil {
 			return empty, false, err
 		}

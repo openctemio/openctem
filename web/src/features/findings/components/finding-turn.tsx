@@ -17,19 +17,30 @@ function useTurnText() {
   const { t } = useTranslation()
   return (turn: FindingTurn): string =>
     ({
-      check: t('findings.turn.check', "Reviewer's turn"),
-      fix: t('findings.turn.fix', "Fixer's turn"),
-      approver: t('findings.turn.approver', "Approver's turn"),
+      check: t('findings.turn.check', 'Waiting for review'),
+      fix: t('findings.turn.fix', 'Waiting for a fix'),
+      approver: t('findings.turn.approver', 'Waiting for approval'),
       platform: t('findings.turn.platform', 'Being retested'),
     })[turn]
 }
 
-export function FindingTurnLine({ turn, className }: { turn?: string; className?: string }) {
+export function FindingTurnLine({
+  turn,
+  reviewer,
+  className,
+}: {
+  turn?: string
+  /** Named when it is their turn. */
+  reviewer?: { name?: string }
+  className?: string
+}) {
+  const { t } = useTranslation()
   const text = useTurnText()
   if (!isFindingTurn(turn)) return null
+  const name = turn === 'check' ? reviewer?.name?.trim() : undefined
   return (
     <span data-slot="finding-turn" className={cn('block text-xs text-muted-foreground', className)}>
-      {text(turn)}
+      {name ? t('findings.turn.personCheck', '{name}, check', { name }) : text(turn)}
     </span>
   )
 }
@@ -38,21 +49,26 @@ export interface FindingTurnPersonProps {
   turn?: string
   /** The person who fixes it; none when nobody does. The name may still be loading. */
   fixer?: { name?: string } | null
+  /** The person who checks it. */
+  reviewer?: { name?: string } | null
   className?: string
 }
 
 /** One line for a list row and a phone card: "Sam Rivera, fix". */
-export function FindingTurnPerson({ turn, fixer, className }: FindingTurnPersonProps) {
+export function FindingTurnPerson({ turn, fixer, reviewer, className }: FindingTurnPersonProps) {
   const { t } = useTranslation()
   const text = useTurnText()
   if (!isFindingTurn(turn)) return null
 
-  const name = turn === 'fix' ? fixer?.name?.trim() : undefined
+  const holder = turn === 'check' ? reviewer : turn === 'fix' ? fixer : undefined
+  const name = holder?.name?.trim() || undefined
   const nobody = turn === 'fix' && !fixer
   const label = name
-    ? t('findings.turn.personFix', '{name}, fix', { name })
+    ? turn === 'check'
+      ? t('findings.turn.personCheck', '{name}, check', { name })
+      : t('findings.turn.personFix', '{name}, fix', { name })
     : nobody
-      ? t('findings.turn.noFixer', 'No fixer yet')
+      ? t('findings.turn.noFixer', 'No assignee yet')
       : text(turn)
   const Icon = nobody
     ? UserPlus

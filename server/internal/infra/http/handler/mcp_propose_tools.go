@@ -186,23 +186,29 @@ func (h *MCPHandler) toolProposeFindingStatus(ctx context.Context, tenantID stri
 		Source:        string(vulnerability.SourceMCP),
 	})
 	if errors.Is(err, vulnerability.ErrAlreadyFalsePositive) {
-		return map[string]any{argStatus: "already_so", aiCheckFindingID: a.FindingID, fieldFindingStatus: a.Status,
-			answerNext: "The finding already is a false positive. No request was made."}, nil
+		return answered(map[string]any{argStatus: "already_so", aiCheckFindingID: a.FindingID, fieldFindingStatus: a.Status,
+			answerNext: "The finding already is a false positive. No request was made."},
+			answerNothingChanged, sayNotDone+"The finding already is a false positive. No request was made."), nil
 	}
 	if err != nil {
 		// Typed by classifyMCPError: a pending request is a conflict, a
 		// refused move an invalid argument with the reason.
 		return nil, err
 	}
-	return map[string]any{
+	queue := weblink.Console(h.webBase, ApprovalsPagePath, tenantID)
+	out := map[string]any{
 		"status":           "proposed",
 		"approval_id":      approval.ID.String(),
 		"finding_id":       a.FindingID,
 		"requested_status": approval.RequestedStatus,
-		"review_url":       weblink.Console(h.webBase, ApprovalsPagePath, tenantID),
+		"review_url":       queue,
 		"next": "Nothing has changed on the finding. Another person decides this request in the approval queue; " +
 			"the user you act for cannot approve it.",
-	}, nil
+	}
+	if queue != "" {
+		out[fieldLink] = queue
+	}
+	return answered(out, answerWaiting, sayNotDoneYet+"The request waits for one approver."), nil
 }
 
 // proposalClientName is the AI application stored on a proposal: its name,
@@ -456,10 +462,10 @@ func (h *MCPHandler) toolDraftPentestFinding(ctx context.Context, tenantID strin
 		}
 		return nil, err
 	}
-	return map[string]any{
+	return answered(map[string]any{
 		"status":     "drafted",
 		"finding_id": f.ID().String(),
 		"review_url": weblink.Console(h.webBase, "/findings/"+f.ID().String(), tenantID),
 		"next":       "Saved as a draft. Another campaign member (a reviewer or the lead) confirms it; the user cannot confirm a draft written by their AI application.",
-	}, nil
+	}, answerDone, sayDone+"Saved as a draft. Nothing is published."), nil
 }

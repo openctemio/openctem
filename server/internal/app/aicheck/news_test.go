@@ -54,10 +54,12 @@ func TestBell_WhoIsTold(t *testing.T) {
 			require.NotEmpty(t, p.Title)
 			require.NotEmpty(t, p.Body)
 			require.NotNil(t, p.Message)
+			require.Equal(t, "/ai-work/"+check.String(), p.URL, "the notice opens the work it is about")
 		}
 	}
 	got := tell(News{What: TrialWaits})
 	require.Len(t, got, 1)
+	require.Equal(t, "/ai-work/"+check.String(), got[0].URL)
 	require.Equal(t, person, *got[0].AudienceID)
 	require.Empty(t, tell(News{What: StandsStill, Why: aicheckdom.HeldPerson}), "somebody paused it and knows")
 }

@@ -10,6 +10,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/adminnotice"
 	"github.com/openctemio/openctem/server/internal/app/consolesetting"
 	"github.com/openctemio/openctem/server/internal/app/deploymentregion"
+	"github.com/openctemio/openctem/server/internal/app/organizationsetup"
 	"github.com/openctemio/openctem/server/internal/app/platformai"
 	"github.com/openctemio/openctem/server/internal/app/platformalert"
 	"github.com/openctemio/openctem/server/internal/app/platformcaptcha"
@@ -35,6 +36,7 @@ func (s *Services) initConsoleSettings(cfg *config.Config, repos *Repositories, 
 	}
 	s.PlatformCaptcha = platformcaptcha.NewService(repos.PlatformSetting, s.Encryptor, s.SettingRecorder,
 		cfg.Auth.CaptchaTurnstileSiteKey, cfg.Auth.CaptchaTurnstileSecret, log)
+	s.OrganizationSetup = organizationsetup.NewService(repos.PlatformSetting, s.SettingRecorder)
 	s.PlatformSocialLogin = platformsociallogin.NewService(repos.PlatformSetting, s.Encryptor, s.SettingRecorder, cfg.OAuth, log)
 	s.DeploymentRegion = deploymentregion.NewService(repos.PlatformSetting, repos.Tenant, s.SettingRecorder, cfg.App.Region, log)
 	s.PlatformAlert = platformalert.NewService(repos.PlatformSetting, s.Encryptor, s.SettingRecorder, log)
@@ -123,6 +125,10 @@ func newAdminPlatformSettingsHandler(repos *Repositories, svc *Services, approva
 	}
 	h.ScanIdentity = svc.ScanIdentity
 	h.MFA = svc.PlatformMFA
+	h.OrganizationSetup, h.OrganizationAudit = svc.OrganizationSetup, svc.Audit
+	if repos.Tenant != nil {
+		h.OrganizationIDs = repos.Tenant
+	}
 	h.SocialLogin = svc.PlatformSocialLogin
 	h.AlertDestinations = svc.AlertDestinations
 	if svc.Signup != nil {

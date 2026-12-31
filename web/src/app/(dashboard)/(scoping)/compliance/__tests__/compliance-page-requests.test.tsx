@@ -107,12 +107,13 @@ describe('compliance page requests', () => {
     expect(useAssessments).toHaveBeenLastCalledWith('fw9')
   })
 
-  it('a framework with some controls assessed counts the rest as missing, so the card matches the list', () => {
+  it('a framework card tells missing from not assessed, as the list does', () => {
     window.history.replaceState(null, '', '/compliance')
     render(<CompliancePage />)
     // Default stats: 4 controls, 2 implemented, 1 not implemented, 1 not assessed.
     expect(screen.getByText('50%')).toBeTruthy()
-    expect(screen.getByText('Missing').parentElement?.textContent).toContain('2 Missing')
+    expect(screen.getByText('Missing').parentElement?.textContent).toContain('1 Missing')
+    expect(screen.getByText('Not assessed').parentElement?.textContent).toContain('1 Not assessed')
   })
 
   it('a framework with nothing assessed has no Missing figure, only how many are waiting', () => {

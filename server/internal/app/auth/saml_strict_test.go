@@ -47,8 +47,8 @@ func childByTag(el *etree.Element, tag string) *etree.Element {
 
 func mustPass(t *testing.T, err error) {
 	t.Helper()
-	if !errors.Is(err, ErrSSOFederatedTakeover) {
-		t.Fatalf("a valid response must pass validation (stopping at the takeover guard), got %v", err)
+	if !errors.Is(err, ErrSSOSignInRefused) {
+		t.Fatalf("a valid response must pass validation (stopping at the account checks), got %v", err)
 	}
 }
 

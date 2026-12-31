@@ -35,6 +35,9 @@ func newPlatformUserService(repos *Repositories, svc *Services, cfg *config.Conf
 	if svc.Auth != nil {
 		s.SetMFAResetter(svc.Auth)
 	}
+	if svc.PlatformEmail != nil {
+		s.SetEmailOffCheck(svc.PlatformEmail.TurnedOffWithin)
+	}
 	// Block / unblock an account platform-wide (critical admin audit).
 	s.SetBlocking(dir, repos.AdminAuditLog, log)
 	return s
