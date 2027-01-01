@@ -239,6 +239,7 @@ var stepUpMovedRoutes = []string{
 	// Audit export, deleting a service account or a key, leaving an
 	// organization.
 	"GET /api/v1/audit-logs/export",
+	"GET /api/v1/organization/access-review/{id}/export.csv",
 	"DELETE /api/v1/service-accounts/{id}",
 	"DELETE /api/v1/service-accounts/{id}/api-keys/{id}",
 	"DELETE /api/v1/api-keys/{id}",
@@ -405,6 +406,7 @@ func (h *stepUpRouteHarness) mux(t *testing.T, auth Middleware, tn *tenant.Tenan
 	registerAPIKeyRoutes(router, &handler.APIKeyHandler{}, auth, nil)
 	registerSCIMRoutes(router, nil, &handler.SCIMTokenHandler{}, nil, auth, nil)
 	registerAuditRoutes(router, &handler.AuditHandler{}, auth, nil)
+	registerAccessReviewRoutes(router, &handler.AccessReviewHandler{}, auth, nil)
 	ciAdmin := &handler.CIAdminHandler{}
 	ciAdmin.SetSettingsService(stubCISettings{})
 	registerCIRoutes(router, ciAdmin, nil, auth, nil, chain(), nil, logger.NewNop())

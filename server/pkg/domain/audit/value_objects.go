@@ -204,6 +204,12 @@ const (
 	ActionAccountDeletionRequested Action = "account.deletion_requested"
 	ActionAccountDeletionCanceled  Action = "account.deletion_canceled"
 	ActionAccountErased            Action = "account.erased"
+	// The review of who has access: started, rows kept, finished (with the
+	// hash of the frozen result) and downloaded.
+	ActionAccessReviewStarted  Action = "access_review.started"
+	ActionAccessReviewDecided  Action = "access_review.decided"
+	ActionAccessReviewFinished Action = "access_review.finished"
+	ActionAccessReviewExported Action = "access_review.exported"
 	// ActionMemberLeft: a member left the organization themselves.
 	ActionMemberLeft Action = "member.left"
 	// ActionMemberAccessChanged: the end date of an external member's access
@@ -1033,6 +1039,7 @@ func (a Action) IsValid() bool {
 		ActionMemberSuspended, ActionMemberReactivated, ActionMemberOffboarded, ActionMemberDataErased,
 		ActionAccountDeletionRequested, ActionAccountDeletionCanceled, ActionAccountErased, ActionMemberLeft,
 		ActionMemberAccessChanged,
+		ActionAccessReviewStarted, ActionAccessReviewDecided, ActionAccessReviewFinished, ActionAccessReviewExported,
 		ActionMemberOwnershipTransferRequested, ActionMemberOwnershipTransferred,
 		ActionMemberOwnershipTransferCanceled, ActionMemberOwnershipTransferDeclined,
 		ActionMemberOwnershipTransferExpired,
@@ -1328,9 +1335,10 @@ func (a Action) Category() string {
 type ResourceType string
 
 const (
-	ResourceTypeUser       ResourceType = "user"
-	ResourceTypeTenant     ResourceType = "tenant"
-	ResourceTypeMembership ResourceType = "membership"
+	ResourceTypeUser         ResourceType = "user"
+	ResourceTypeTenant       ResourceType = "tenant"
+	ResourceTypeMembership   ResourceType = "membership"
+	ResourceTypeAccessReview ResourceType = "access_review"
 	// ResourceTypeOrgTrust is a trust between two organizations (RFC-058).
 	ResourceTypeOrgTrust       ResourceType = "organization_trust"
 	ResourceTypeInvitation     ResourceType = "invitation"
@@ -1417,7 +1425,7 @@ func (r ResourceType) String() string {
 // IsValid checks if the resource type is valid.
 func (r ResourceType) IsValid() bool {
 	switch r {
-	case ResourceTypeUser, ResourceTypeTenant, ResourceTypeMembership,
+	case ResourceTypeUser, ResourceTypeTenant, ResourceTypeMembership, ResourceTypeAccessReview,
 		ResourceTypeInvitation, ResourceTypeRepository, ResourceTypeBranch,
 		ResourceTypeComponent, ResourceTypeVulnerability, ResourceTypeFinding,
 		ResourceTypeFindingComment, ResourceTypeSLAPolicy, ResourceTypeSavedView, ResourceTypeScan,

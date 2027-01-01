@@ -3303,6 +3303,13 @@ re-score it.
 | `findings:policies:*` | The policies module was retired (000215) without ever having routes. |
 | `settings:billing:read`, `settings:billing:write` | No billing API or page. |
 
+## Access review
+
+`/api/v1/organization/access-review/*` needs the owner or administrator role
+**and** `team:members:read` / `team:members:write`; API keys are refused; the
+CSV export also needs a recent sign-in. Nobody decides their own row, and the
+review never changes access ([access-review.md](access-review.md)).
+
 ## Team role bindings
 
 A custom role bound to a team is held by every active member of the team.

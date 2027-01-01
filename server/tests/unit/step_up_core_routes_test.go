@@ -158,6 +158,7 @@ var stepUpMovedToSensitive = []string{
 	// Audit export, deleting a service account or a key, leaving an
 	// organization.
 	"GET /api/v1/audit-logs/export",
+	"GET /api/v1/organization/access-review/{id}/export.csv",
 	"DELETE /api/v1/service-accounts/{id}",
 	"DELETE /api/v1/service-accounts/{id}/api-keys/{key_id}",
 	"DELETE /api/v1/api-keys/{id}",
