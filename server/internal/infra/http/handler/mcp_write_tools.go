@@ -123,7 +123,7 @@ func (h *MCPHandler) buildWriteTools() []mcpTool {
 			"skips the finding until it changes. The status stays.",
 		InputSchema: json.RawMessage(`{"type":"object","properties":{` +
 			`"finding_id":{"type":"string","description":"finding UUID"},` +
-			`"content":{"type":"string","description":"plain text, max 4000 characters"},` +
+			`"content":{"type":"string","description":"Markdown without HTML, max 4000 characters"},` +
 			`"visibility":{"type":"string","enum":["team","client"],"description":"pentest only; team by default"},` +
 			`"result":{"type":"string","enum":["` + strings.Join(vulnerability.AIResultNames(), `","`) + `"],"description":"your conclusion, content is why; not on pentest, bug bounty, red team, incident or threat intel findings"},` +
 			`"needs":{"type":"array","items":{"type":"string","enum":["` + strings.Join(vulnerability.AINeedNames(), `","`) + `"]},"description":"what is missing, with needs_person and not_enough_data"},` +
