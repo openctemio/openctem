@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event'
 import CrownJewelsPage from '../page'
 
 const reload = vi.fn()
+const designate = vi.fn()
 let hookState: { data?: unknown; error?: unknown; isLoading: boolean } = { isLoading: false }
 const allAssetsCalls: Array<[string | undefined, boolean | undefined]> = []
 
@@ -14,7 +15,7 @@ vi.mock('@/features/crown-jewels/api/use-crown-jewels', () => ({
     allAssetsCalls.push([search, enabled])
     return { data: undefined }
   },
-  useDesignateCrownJewel: () => ({ trigger: vi.fn(), isMutating: false }),
+  useDesignateCrownJewel: () => ({ trigger: designate, isMutating: false }),
   useUndesignateCrownJewel: () => ({ trigger: vi.fn(), isMutating: false }),
 }))
 vi.mock('@/lib/permissions', async (importOriginal) => ({
@@ -110,6 +111,44 @@ describe('crown jewels page', () => {
       'href',
       '/assets?is_crown_jewel=true'
     )
+  })
+
+  it('shows a crown jewel rated medium as critical, and says where that comes from', async () => {
+    hookState = { data: { data: [{ ...asset, criticality: 'medium' }], total: 1 }, isLoading: false }
+    const user = userEvent.setup()
+    render(<CrownJewelsPage />)
+    const row = screen.getByText('Payments DB').closest('tr')!
+    expect(row).toHaveTextContent('Critical')
+    expect(row).not.toHaveTextContent('Medium')
+    await user.click(screen.getByText('Payments DB'))
+    const sheet = await screen.findByRole('dialog')
+    expect(
+      within(sheet).getByText('Own rating: Medium. Critical because it is a crown jewel.')
+    ).toBeInTheDocument()
+  })
+
+  it('has no impact score column and keeps a stored score under Other details', async () => {
+    const user = userEvent.setup()
+    render(<CrownJewelsPage />)
+    expect(screen.queryByRole('columnheader', { name: /business impact/i })).toBeNull()
+    await user.click(screen.getByText('Payments DB'))
+    const sheet = await screen.findByRole('dialog')
+    expect(within(sheet).getByText('Other details')).toBeInTheDocument()
+    expect(within(sheet).getByText('Business impact score')).toBeInTheDocument()
+    expect(within(sheet).getByText('90')).toBeInTheDocument()
+  })
+
+  it('sends no impact score when the notes are saved', async () => {
+    const user = userEvent.setup()
+    render(<CrownJewelsPage />)
+    await user.click(screen.getByRole('button', { name: 'Actions for Payments DB' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Edit' }))
+    const dialog = await screen.findByRole('dialog')
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }))
+    expect(designate).toHaveBeenCalledWith({
+      assetId: 'a1',
+      businessImpactNotes: 'Card data lives here',
+    })
   })
 
   it('keeps the designate picker idle until the dialog opens', async () => {

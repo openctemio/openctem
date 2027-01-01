@@ -82,9 +82,7 @@ import {
 } from '@/features/crown-jewels/api/use-crown-jewels'
 import { UnmarkCrownJewelDialog } from '@/features/crown-jewels/components/crown-jewel-dialogs'
 import { mutate } from '@/lib/swr-mutate'
-import { Progress } from '@/components/ui/progress'
 import { cn } from '@/lib/utils'
-import { type CriticalityLevel } from '@/lib/criticality-colors'
 import { CriticalityBadge } from '@/features/assets/components/classification-badges'
 import { SignalChip } from '@/components/ui/signal-chip'
 import { useTranslation } from '@/context/i18n-provider'
@@ -98,10 +96,6 @@ import { getErrorMessage } from '@/lib/api/error-handler'
 const CROWN_JEWELS_KEY = '/api/v1/assets?crown_jewel=true&per_page=100'
 
 type TFn = ReturnType<typeof useTranslation>['t']
-
-function impactBand(score: number): 'high' | 'medium' | 'low' {
-  return score >= 67 ? 'high' : score >= 34 ? 'medium' : 'low'
-}
 
 /** Asset type label: the shared English type names, else the raw type made readable. */
 function assetTypeLabel(type: string | undefined): string {
@@ -228,6 +222,10 @@ export default function CrownJewelsPage() {
     { header: t('crownJewels.export.type', 'Type'), accessor: (j) => j.assetType ?? '' },
     {
       header: t('crownJewels.export.criticality', 'Criticality'),
+      accessor: () => 'critical',
+    },
+    {
+      header: t('crownJewels.export.ownCriticality', 'Own rating'),
       accessor: (j) => j.criticality ?? '',
     },
     { header: t('crownJewels.export.exposure', 'Exposure'), accessor: (j) => j.exposure ?? '' },
@@ -239,7 +237,7 @@ export default function CrownJewelsPage() {
     { header: t('crownJewels.export.risk', 'Risk score'), accessor: (j) => j.riskScore },
     {
       header: t('crownJewels.export.businessImpact', 'Business impact score'),
-      accessor: (j) => j.businessImpactScore ?? 0,
+      accessor: (j) => j.businessImpactScore || '',
     },
     {
       header: t('crownJewels.export.findings', 'Open findings'),
@@ -306,8 +304,6 @@ export default function CrownJewelsPage() {
   }, [crownJewels, filterExposure, filterType, searchQuery])
 
   const exposedOnly = filterExposure === 'exposed'
-  const whyScore = viewJewel?.businessImpactScore ?? 0
-  const whyLevel = whyScore >= 67 ? 'high' : whyScore >= 34 ? 'moderate' : 'limited'
   const metrics: MetricStripItem[] = [
     {
       key: 'total',
@@ -356,16 +352,8 @@ export default function CrownJewelsPage() {
       return
     }
     try {
-      // Preserve the selected asset's existing business impact score instead of
-      // clobbering it; the designate form only collects notes, not a score.
-      const selectedAsset = allAssets?.data?.find((a) => a.id === selectedAssetId)
-      const existingScore = Number(
-        (selectedAsset?.properties as Record<string, unknown> | undefined)?.business_impact_score ??
-          0
-      )
       await designate({
         assetId: selectedAssetId,
-        businessImpactScore: existingScore > 0 ? existingScore : 75,
         businessImpactNotes: formData.businessImpact,
       })
       await mutate(CROWN_JEWELS_KEY)
@@ -390,11 +378,8 @@ export default function CrownJewelsPage() {
       return
     }
     try {
-      // Keep the asset's real business impact score; the edit form only lets the
-      // user change notes, so it must not overwrite the stored score with a constant.
       await designate({
         assetId: editJewel.id as string,
-        businessImpactScore: editJewel.businessImpactScore ?? 75,
         businessImpactNotes: formData.businessImpact,
       })
       await mutate(CROWN_JEWELS_KEY)
@@ -445,7 +430,7 @@ export default function CrownJewelsPage() {
               <div className="truncate font-medium">{jewel.name}</div>
               <div className="truncate text-xs text-muted-foreground">
                 {assetTypeLabel(jewel.assetType)}
-                {jewel.criticality ? `, ${criticalityText(jewel.criticality)}` : ''}
+                {`, ${criticalityText('critical')}`}
               </div>
             </div>
           </div>
@@ -465,31 +450,6 @@ export default function CrownJewelsPage() {
           size="sm"
         />
       ),
-    },
-    {
-      accessorKey: 'businessImpactScore',
-      meta: { kind: 'number' },
-      header: ({ column }) => (
-        <DataTableColumnHeader
-          column={column}
-          title={t('crownJewels.col.impact', 'Business impact')}
-        />
-      ),
-      cell: ({ row }) => {
-        const b = row.original.businessImpactScore ?? 0
-        return (
-          <div className="flex items-center gap-2">
-            <span className="w-7 text-end font-medium tabular-nums">{b}</span>
-            <Progress
-              value={b}
-              className="h-1.5 w-16"
-              aria-label={t('crownJewels.impactAria', 'Business impact {score} of 100', {
-                score: b,
-              })}
-            />
-          </div>
-        )
-      },
     },
     {
       id: 'findings',
@@ -851,9 +811,7 @@ export default function CrownJewelsPage() {
                     <Crown className="h-3 w-3" />
                     {assetTypeLabel(viewJewel.assetType)}
                   </Badge>
-                  {viewJewel.criticality && (
-                    <CriticalityBadge criticality={viewJewel.criticality as CriticalityLevel} />
-                  )}
+                  <CriticalityBadge criticality="critical" />
                   {isExposed(viewJewel) && (
                     <SignalChip icon={ShieldX} tone="alert">
                       {t('crownJewels.exposed', 'Internet-exposed')}
@@ -923,14 +881,6 @@ export default function CrownJewelsPage() {
                 }
               />
               <DetailStat
-                label={t('crownJewels.sheet.stat.impact', 'Business impact')}
-                value={viewJewel.businessImpactScore ?? 0}
-                caption={t(
-                  `crownJewels.impact.${impactBand(viewJewel.businessImpactScore ?? 0)}`,
-                  impactBand(viewJewel.businessImpactScore ?? 0)
-                )}
-              />
-              <DetailStat
                 label={t('crownJewels.sheet.stat.findings', 'Open findings')}
                 value={viewJewel.findingCount ?? 0}
                 tone={(viewJewel.findingSeverity?.critical ?? 0) > 0 ? 'destructive' : 'default'}
@@ -943,14 +893,9 @@ export default function CrownJewelsPage() {
                   <p className="text-sm text-muted-foreground">{viewJewel.description}</p>
                 </DetailSection>
               )}
-              {/* Why it's a crown jewel: one honest sentence. */}
+              {/* Why it's a crown jewel: one honest sentence, then the notes. */}
               <DetailSection title={t('crownJewels.sheet.why', 'Why it is critical')}>
                 <p className="text-sm leading-relaxed text-muted-foreground">
-                  {t(
-                    `crownJewels.sheet.why.${whyLevel}${viewJewel.piiExposed ? 'Pii' : ''}`,
-                    'Compromise would have {level} business impact ({score}/100).',
-                    { level: whyLevel, score: viewJewel.businessImpactScore ?? 0 }
-                  )}{' '}
                   {isExposed(viewJewel)
                     ? t(
                         'crownJewels.sheet.whyExposed',
@@ -1001,11 +946,18 @@ export default function CrownJewelsPage() {
                   <DetailField label={t('crownJewels.sheet.type', 'Type')}>
                     <span>{assetTypeLabel(viewJewel.assetType)}</span>
                   </DetailField>
-                  {viewJewel.criticality && (
-                    <DetailField label={t('crownJewels.sheet.criticality', 'Criticality')}>
-                      <span>{criticalityText(viewJewel.criticality)}</span>
-                    </DetailField>
-                  )}
+                  <DetailField label={t('crownJewels.sheet.criticality', 'Criticality')}>
+                    <span>{criticalityText('critical')}</span>
+                    {viewJewel.criticality && viewJewel.criticality !== 'critical' && (
+                      <p className="text-xs text-muted-foreground">
+                        {t(
+                          'crownJewels.sheet.raisedByCrownJewel',
+                          'Own rating: {level}. Critical because it is a crown jewel.',
+                          { level: criticalityText(viewJewel.criticality) }
+                        )}
+                      </p>
+                    )}
+                  </DetailField>
                   <DetailField label={t('crownJewels.sheet.classification', 'Data classification')}>
                     <span>
                       {t(
@@ -1031,6 +983,19 @@ export default function CrownJewelsPage() {
                   )}
                 </DetailFieldGrid>
               </DetailSection>
+
+              {/* A stored value that no longer changes anything is still shown. */}
+              {(viewJewel.businessImpactScore ?? 0) > 0 && (
+                <DetailSection title={t('crownJewels.sheet.otherDetails', 'Other details')}>
+                  <DetailFieldGrid>
+                    <DetailField
+                      label={t('crownJewels.export.businessImpact', 'Business impact score')}
+                    >
+                      <span className="tabular-nums">{viewJewel.businessImpactScore}</span>
+                    </DetailField>
+                  </DetailFieldGrid>
+                </DetailSection>
+              )}
 
               <DetailSection title={t('crownJewels.sheet.owner', 'Owner')} icon={Users}>
                 <p className="font-medium">

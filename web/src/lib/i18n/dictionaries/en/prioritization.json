@@ -155,6 +155,7 @@
   "prioritization.businessImpact.stat.assets": "Assets",
   "prioritization.businessImpact.stat.critical": "Critical findings",
   "prioritization.businessImpact.stat.criticalAssets": "Critical assets",
+  "prioritization.businessImpact.stat.crownRaised": "{count} of them are crown jewels rated lower",
   "prioritization.businessImpact.stat.cvss": "Average CVSS",
   "prioritization.businessImpact.stat.errorTitle": "business impact figures",
   "prioritization.businessImpact.stat.findings": "{count, plural, one {# finding} other {# findings}}",

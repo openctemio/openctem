@@ -244,12 +244,15 @@ type AggregateStats struct {
 	ByTypeSubType map[string]int
 	ByStatus      map[string]int
 	ByCriticality map[string]int
-	ByScope       map[string]int
-	ByExposure    map[string]int
-	WithFindings  int
-	FindingsTotal int
-	HighRiskCount int
-	RiskScoreAvg  float64
+	// CrownJewelsByCriticality counts the crown jewels under their own
+	// criticality. A crown jewel counts as critical whatever that rating is.
+	CrownJewelsByCriticality map[string]int
+	ByScope                  map[string]int
+	ByExposure               map[string]int
+	WithFindings             int
+	FindingsTotal            int
+	HighRiskCount            int
+	RiskScoreAvg             float64
 	// MetadataCounts: JSONB property value counts. Key=field, Value=map[value]count.
 	MetadataCounts map[string]map[string]int
 	// CTEM inventory facet counts. Boolean facets use keys "true"/"false";

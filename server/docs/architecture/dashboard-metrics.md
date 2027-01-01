@@ -38,6 +38,10 @@ what the figures mean.
 | `mttr_{critical,high}_median_hours`, `..._p90_hours`, `..._sample` | median, 90th percentile and count of the same findings; the mean of a right-skewed distribution is not the headline |
 | `crown_jewels_at_risk` | crown jewels (assets marked as one; a critical asset alone is not) with at least one open finding, of `crown_jewels_designated`; with none marked the pages say "Not measured", never 0 (the attack-path card counts crown jewels on a reachable path; the two are labeled apart) |
 
+On the Business impact page a crown jewel is counted as critical whatever its own
+rating (`crown_jewels_by_criticality` of the asset statistics says how many are
+rated lower). The asset keeps its own rating; inventory filters read that one.
+
 `GET /dashboard/mttr-analytics` follows the same rule: `overall_hours`,
 `overall_median_hours` and `overall_p90_hours` are null when nothing was
 remediated, and a severity or priority bucket with no remediated finding is

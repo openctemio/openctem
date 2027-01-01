@@ -2814,21 +2814,22 @@ func aggregateStatsWhere(tenantID shared.ID, access asset.AccessScope, types, le
 // PostgreSQL plans a single scan of the filtered CTE for all aggregates.
 func (r *AssetRepository) GetAggregateStats(ctx context.Context, tenantID shared.ID, access asset.AccessScope, types, lenses, tags []string, subType string, attributionValues []string, outOfScope string, countByFields ...string) (*asset.AggregateStats, error) {
 	stats := &asset.AggregateStats{
-		ByType:               make(map[string]int),
-		BySubType:            make(map[string]int),
-		ByTypeSubType:        make(map[string]int),
-		ByStatus:             make(map[string]int),
-		ByCriticality:        make(map[string]int),
-		ByScope:              make(map[string]int),
-		ByExposure:           make(map[string]int),
-		MetadataCounts:       make(map[string]map[string]int),
-		ByDataClassification: make(map[string]int),
-		ByEnvironment:        make(map[string]int),
-		ByProvider:           make(map[string]int),
-		ByInternetFacing:     make(map[string]int),
-		ByHasOwner:           make(map[string]int),
-		ByControlPlane:       make(map[string]int),
-		ByBusinessUnit:       make(map[string]int),
+		CrownJewelsByCriticality: make(map[string]int),
+		ByType:                   make(map[string]int),
+		BySubType:                make(map[string]int),
+		ByTypeSubType:            make(map[string]int),
+		ByStatus:                 make(map[string]int),
+		ByCriticality:            make(map[string]int),
+		ByScope:                  make(map[string]int),
+		ByExposure:               make(map[string]int),
+		MetadataCounts:           make(map[string]map[string]int),
+		ByDataClassification:     make(map[string]int),
+		ByEnvironment:            make(map[string]int),
+		ByProvider:               make(map[string]int),
+		ByInternetFacing:         make(map[string]int),
+		ByHasOwner:               make(map[string]int),
+		ByControlPlane:           make(map[string]int),
+		ByBusinessUnit:           make(map[string]int),
 	}
 
 	// Build the WHERE clause once.
@@ -2847,7 +2848,7 @@ func (r *AssetRepository) GetAggregateStats(ctx context.Context, tenantID shared
 	// asset id set so we never touch findings rows for assets we filtered out.
 	query := fmt.Sprintf(`
 WITH filtered AS (
-  SELECT a.id, a.asset_type, a.sub_type, a.status, a.criticality, a.scope, a.exposure, a.risk_score, a.properties,
+  SELECT a.id, a.asset_type, a.sub_type, a.status, a.criticality, a.is_crown_jewel, a.scope, a.exposure, a.risk_score, a.properties,
          `+asset.InternetFacingSQL("a")+` AS internet_facing, a.data_classification, a.environment, a.provider, a.tenant_id
   FROM assets a
   %s
@@ -2882,6 +2883,8 @@ SELECT category, key, value FROM (
   SELECT 'status',                status,                              COUNT(*)::float8 FROM filtered GROUP BY status
   UNION ALL
   SELECT 'criticality',           criticality,                         COUNT(*)::float8 FROM filtered GROUP BY criticality
+  UNION ALL
+  SELECT 'crown_jewel_criticality', criticality,                       COUNT(*)::float8 FROM filtered WHERE is_crown_jewel GROUP BY criticality
   UNION ALL
   SELECT 'scope',                 scope,                               COUNT(*)::float8 FROM filtered GROUP BY scope
   UNION ALL
@@ -2985,6 +2988,8 @@ SELECT category, key, value FROM (
 			stats.ByStatus[key] = int(value)
 		case "criticality":
 			stats.ByCriticality[key] = int(value)
+		case "crown_jewel_criticality":
+			stats.CrownJewelsByCriticality[key] = int(value)
 		case "scope":
 			stats.ByScope[key] = int(value)
 		case "exposure":
