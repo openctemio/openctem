@@ -186,11 +186,15 @@ func (r *mfaInvRefreshRepo) GetByTokenHash(context.Context, string) (*sessiondom
 }
 
 type mfaInvUserRepo struct {
-	userdom.Repository
+	userdom.SignInAccounts
 	u *userdom.User
 }
 
 func (r *mfaInvUserRepo) GetByID(context.Context, shared.ID) (*userdom.User, error) { return r.u, nil }
+
+func (r *mfaInvUserRepo) SignInLock(context.Context, shared.ID, userdom.Door, bool) (*time.Time, error) {
+	return nil, nil
+}
 
 type mfaInvMFARepo struct {
 	mfa.Repository

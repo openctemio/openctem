@@ -73,6 +73,9 @@ const TUPLE_KEY_BASELINE: Record<string, number> = {
 
 /** Reviewed `refreshInterval` options, file → count. */
 const POLLING_BASELINE: Record<string, number> = {
+  // Connected AI applications: own connections only, read only while the AI
+  // work page has no work to show; a last use is written at most once a minute.
+  'features/ai-checks/api/use-connected-ai.ts': 1,
   'app/(dashboard)/(discovery)/scans/[id]/page.tsx': 2,
   'app/(dashboard)/notifications/page.tsx': 1,
   'console/features/admin-console/api/use-admin-operations.ts': 1,

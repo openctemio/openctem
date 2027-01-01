@@ -859,7 +859,9 @@ the platform admin console (RFC-022); on the tenant plane they do not exist:
   here) (`/api/v1/admin/shared-sensors`, `internal/app/sensor/shared_fleet.go`,
   `postgres/shared_fleet_repository.go`). Any administrator: the instance
   sensors, queued and running jobs per tool lane, per-organization counts
-  (queued, running, completed and failed in 24 hours) and job metadata. The
+  (queued, running, completed and failed in 24 hours), job metadata, and what
+  a sensor registered (`/{sensor_id}/manifest`, `/{sensor_id}/config-report`,
+  [spec](../specs/shared-sensor-manifest.md)). The
   read model names its columns, so a job row never carries the payload,
   result or error text. A job's targets and logs: `POST
   /jobs/{job_id}/view`, super or ops admin, reason, rate-limited, high admin
@@ -1193,7 +1195,10 @@ compose file):
   `/ca/openctem-root-ca.crt`). It is parsed at startup and re-read when the
   file changes. Only X.509 CA `CERTIFICATE` blocks are kept; a file that
   holds any private key is refused as a whole (logged), so a key never
-  reaches a snippet or the public endpoint. The response carries
+  reaches a snippet or the public endpoint. Certificates whose SHA-256 is
+  listed in `platform-ca-exclude.sha256` next to the file are left out; the
+  gateway lists its own root there outside TLS mode internal. The list can only
+  remove; a missing, unreadable or malformed list changes nothing. The response carries
   `ca_certificate`, `ca_fingerprint_sha256` (the root) and `platform_ca`
   (each certificate's name, SHA-256, root or intermediate, expiry; the pin;
   the download path). The snippets install it under `/etc/openctem/certs`,
@@ -2803,8 +2808,10 @@ decisions Q3 revised, Q10, Q12, 2026-10-08).
   digest is `sensors.manifest_digest`, read in the same query with a
   correlated lookup on the `(sensor_id, digest)` index, the manifest's tenant
   matching the sensor's), and `unhardened`, the reasons, in order:
-  - `policy_none`: `absent_legacy`, or `unknown` for a sensor that has
-    connected (an SDK that ignores local policies);
+  - `policy_none`: `unknown` for a sensor that has connected (too old to
+    read a local policy: its SDK ignores one). `absent_legacy` (no policy
+    and none required) is not a reason: the sensor follows the platform's
+    signed scope, which is the default install;
   - `pin_none`: `platform_pin` is `none`;
   - `jobs_unsigned`: `signed_jobs` is `off`: the sensor checks no job
     signature, so it trusts every job and refuses jobs that need platform
@@ -2828,8 +2835,8 @@ decisions Q3 revised, Q10, Q12, 2026-10-08).
   one derivation, used by the API and the metric.
 - **Console.** An "Unhardened" warning tag on the Sensors list rows, the phone
   cards and the detail header (the title lists the fixes), and a Security
-  posture block in the detail sheet with one fix per reason: install a local
-  policy (the Local policy tab of the install commands), pin the platform CA
+  posture block in the detail sheet with one fix per reason: update a
+  sensor that is too old to read a local policy, pin the platform CA
   with `SENSOR_CA_FINGERPRINT`, run the sensor on Linux with the sandbox (or
   acknowledge running tools unconfined with `SENSOR_SANDBOX=off`), run with
   `SENSOR_SANDBOX_NETWORK=required` and the seccomp profile, pair again for a

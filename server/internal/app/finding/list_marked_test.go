@@ -35,8 +35,11 @@ func (r *markedRepo) ListWhereCapped(_ context.Context, _ *filterspec.Where, pag
 	r.plain++
 	return pagination.NewResult(r.page, 1, page), false, nil
 }
-func (r *markedRepo) ListWhereMarked(_ context.Context, _ *filterspec.Where, page pagination.Pagination, _ bool) (pagination.Result[*vulnerability.Finding], bool, bool, error) {
-	return pagination.NewResult(r.page, 1, page), false, r.marked, nil
+func (r *markedRepo) ListWhereNoted(_ context.Context, _ *filterspec.Where, page pagination.Pagination, _, marked bool) (pagination.Result[*vulnerability.Finding], bool, vulnerability.FindingListNotes, error) {
+	if !marked {
+		r.plain++
+	}
+	return pagination.NewResult(r.page, 1, page), false, vulnerability.FindingListNotes{Marked: marked && r.marked}, nil
 }
 func (r *markedRepo) FindingPageFactsWhere(_ context.Context, _ *filterspec.Where, _ shared.ID, _ []shared.ID, marked bool) (map[shared.ID]vulnerability.FindingPageFacts, error) {
 	r.asked = marked

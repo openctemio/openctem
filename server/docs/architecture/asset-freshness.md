@@ -24,7 +24,7 @@ data):
 | `dns` | `resolve.dns` | domain, subdomain | 24 h | yes |
 | `registration` | `lookup.rdap` | domain | 7 d | yes |
 | `network_owner` | `lookup.asn` | ip_address, network | 7 d | yes |
-| `http` | `probe.http` | http_service, website, subdomain, ip_address | 3 d | no |
+| `http` | `probe.http` | http_service, website, domain, subdomain, ip_address | 3 d | no |
 | `tls` | `probe.http` | certificate | 3 d | no |
 | `ports` | `scan.ports` | ip_address, host | 7 d | no |
 

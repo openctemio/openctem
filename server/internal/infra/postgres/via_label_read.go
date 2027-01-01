@@ -76,7 +76,8 @@ func (s *labelScan) view() (vialabel.View, error) {
 func clientRowSQL(record vialabel.Record) string {
 	switch record {
 	case vialabel.RecordFindingActivity, vialabel.RecordFindingComment, vialabel.RecordFindingApproval,
-		vialabel.RecordSeverityRequest, vialabel.RecordFindingRetest, vialabel.RecordPentestRetest:
+		vialabel.RecordSeverityRequest, vialabel.RecordFindingRetest, vialabel.RecordPentestRetest,
+		vialabel.RecordFindingAIResult:
 		return `EXISTS (SELECT 1 FROM findings cf WHERE cf.id = x.finding_id AND cf.tenant_id = x.tenant_id AND ` +
 			campaignaccess.ClientFindingSQL("cf", "$1::uuid", "$4::uuid") + `)`
 	case vialabel.RecordRemediationTask:

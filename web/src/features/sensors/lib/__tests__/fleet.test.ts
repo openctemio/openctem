@@ -181,6 +181,21 @@ describe('summarizeFleet', () => {
     expect(s.attentionKinds).toEqual(['preflight', 'posture'])
   })
 
+  it('does not count sensors that follow the platform scope with no host policy', () => {
+    const oneLine = () =>
+      sensor({
+        posture: {
+          local_policy: 'absent_legacy',
+          platform_pin: 'fingerprint',
+          network_enforced: true,
+          unhardened: [],
+        },
+      })
+    const s = summarizeFleet([oneLine(), oneLine(), oneLine()], NOW, undefined, channel)
+    expect(s.needsAttention).toBe(0)
+    expect(s.attentionKinds).toEqual([])
+  })
+
   it('needs attention: enabled sensors not connected, with a health reason or below the minimum', () => {
     const s = summarizeFleet(fleet(), NOW, undefined, channel)
     // dmz (outbox backlog), k8s-scanner-b (stale) and branch-hn-01 (offline,
@@ -408,5 +423,28 @@ describe('groupSensors', () => {
       ['No zone', ['branch-hn-01', 'ci-runner', 'cloud-collector']],
     ])
     expect(g[0].zone?.ranges).toEqual(['203.0.113.0/24'])
+  })
+})
+
+const pressed = (level: string, seconds: number, fresh = true) =>
+  ({
+    capacity: null,
+    reported_at: ago(5),
+    fresh,
+    resources: { pressure: { level, level_seconds: seconds } },
+  }) as unknown as Sensor['load']
+
+describe('a host overloaded for ten minutes', () => {
+  const kinds = (load: Sensor['load']) =>
+    summarizeFleet([sensor({ load })], NOW, undefined, channel).attentionKinds
+
+  it('counts as needing attention', () => {
+    expect(kinds(pressed('overloaded', 600))).toEqual(['overloaded'])
+  })
+
+  it('does not count a short spike, a busy host or an old report', () => {
+    expect(kinds(pressed('overloaded', 599))).toEqual([])
+    expect(kinds(pressed('elevated', 3600))).toEqual([])
+    expect(kinds(pressed('overloaded', 3600, false))).toEqual([])
   })
 })

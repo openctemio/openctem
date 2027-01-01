@@ -11,7 +11,7 @@ import { NextRequest } from 'next/server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { GET } from '@console/app/saml-test-window/route'
-import { SAML_TEST_WINDOW } from '@console/lib/saml-test-window'
+import { SIGN_IN_TEST_WINDOW } from '@/lib/sign-in-test-window'
 import { config, proxy } from '@console/proxy'
 
 const CONSOLE = 'https://console.example.com'
@@ -46,13 +46,13 @@ describe('SAML test window', () => {
     ['javascript:alert(1)', "'none'"],
   ])('with the app at "%s" a form may go to %s', (app, targets) => {
     vi.stubEnv('NEXT_PUBLIC_APP_URL', app)
-    expect(policy(SAML_TEST_WINDOW)).toBe(
+    expect(policy(SIGN_IN_TEST_WINDOW)).toBe(
       `default-src 'none'; form-action ${targets}; base-uri 'none'; frame-ancestors 'none'`
     )
   })
 
   it('is covered whatever headers a request carries', () => {
-    expect(config.matcher).toContain(SAML_TEST_WINDOW)
+    expect(config.matcher).toContain(SIGN_IN_TEST_WINDOW)
   })
 
   it('is an empty form that names only the configured app', async () => {
@@ -75,10 +75,10 @@ describe('SAML test window', () => {
   it('leaves every other console path with the strict policy', () => {
     vi.stubEnv('NEXT_PUBLIC_APP_URL', 'https://app.example.com')
     const paths = consolePaths()
-    expect(paths).toContain(SAML_TEST_WINDOW)
+    expect(paths).toContain(SIGN_IN_TEST_WINDOW)
     expect(paths.length).toBeGreaterThan(10)
     const others = [
-      ...paths.filter((p) => p !== SAML_TEST_WINDOW),
+      ...paths.filter((p) => p !== SIGN_IN_TEST_WINDOW),
       '/saml-test-window/',
       '/saml-test-window/x',
       '/saml-test-window-x',

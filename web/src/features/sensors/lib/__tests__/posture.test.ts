@@ -46,9 +46,7 @@ describe('postureIssues', () => {
       'bearer_key',
     ])
     expect(issues[0].fix).toBe('Pin the platform CA with SENSOR_CA_FINGERPRINT.')
-    expect(issues[1].fix).toBe(
-      'Install a local policy (the Local policy tab of the install commands).'
-    )
+    expect(issues[1].fix).toBe('Update the sensor.')
     expect(issues[2].fix).toContain('SENSOR_SANDBOX_NETWORK=required and the seccomp profile')
   })
 
@@ -69,7 +67,10 @@ describe('posture values', () => {
     expect(postureLocalPolicy(posture({ local_policy: 'absent_required' })).label).toBe(
       'Missing (network jobs refused)'
     )
-    expect(postureLocalPolicy(posture({ local_policy: 'absent_legacy' })).tone).toBe('warn')
+    expect(postureLocalPolicy(posture({ local_policy: 'absent_legacy' }))).toMatchObject({
+      label: "Follows the platform's scope",
+      tone: 'muted',
+    })
     expect(postureLocalPolicy({}).label).toBe('Not reported')
     expect(posturePlatformPin(posture({ platform_pin: 'none' })).tone).toBe('warn')
     expect(posturePlatformPin(posture({ platform_pin: 'ca_file' })).tone).toBe('ok')

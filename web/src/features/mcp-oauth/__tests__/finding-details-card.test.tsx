@@ -43,4 +43,17 @@ describe('FindingDetailsCard', () => {
     show(true, false)
     expect(screen.getByRole('switch', { name: NAME })).toBeDisabled()
   })
+
+  // API docs: specs/ai-rights.md, R2
+  it.each([
+    [true, false],
+    [false, true],
+  ])('for who may only turn it off: on %s, disabled %s', (on, disabled) => {
+    render(
+      <FindingDetailsCard policy={{ finding_details: on } as McpPolicy} canEdit={false} canStop />
+    )
+    const toggle = screen.getByRole('switch', { name: NAME })
+    if (disabled) expect(toggle).toBeDisabled()
+    else expect(toggle).toBeEnabled()
+  })
 })

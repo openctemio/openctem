@@ -104,6 +104,36 @@ Detector (`tests/integration/asset_technologies_software_test.go`): for an asset
 (product, version) of its open, non-package version-match findings built on a current link is a
 technology of the asset with that product and version.
 
+## Software seen in finding responses
+
+An HTTP probe reads one page, usually the root. A template scan often gets answers from other paths
+of the same origin that state what runs there. Before a scan report's technologies and software are
+recorded, the ingest reads the HTTP exchanges of its findings
+(`internal/app/ingest/response_software.go`): the `Server` and `X-Powered-By` response headers, and
+the `generator` meta tag of a 2xx text answer. A product and version found there joins the report
+asset's technologies, so the technology list, the software links and the version matches see it like
+any other sighting. A link that had been ended comes back (`gone_at` cleared) and the organization
+is queued for the version matcher.
+
+The response text is written by the scanned system, so it may only confirm what the inventory
+already holds:
+
+| Risk | Rule |
+|---|---|
+| The system states software it does not run | Nothing new is recorded. Only the exact product and version the asset already has, not superseded by another version, is seen again. At most a finding stays open; none is closed. |
+| A block page or a load balancer answers | The exchange is skipped when the block page screen holds the finding; 5xx and 429 answers are skipped. |
+| A check sends a header and receives it back | A value is dropped when the request (URL, headers or body, decoded) carries the header name or the version. |
+| The answer comes from another system | Scheme, host and port of the request URL must be those of the asset the finding points to. |
+| A write to another organization | Only assets the report may change; the lookup of known versions is filtered by organization. |
+| An old or hand-entered report | Only scan reports are read; a report observed before a link ended does not restore it. |
+| A very large report | At most 200 responses per asset, the first 64 KB of a body, the banner parser's limits. |
+
+A 404 answer with `X-Powered-By` counts: the application answered. Its `generator` tag does not.
+
+Limits: only assets whose value is a URL; only links without a location; the version and its
+qualifier must be the same. The HTTP probe's silence does not end a version a response stated,
+while that sighting is fresh.
+
 ## Operating systems
 
 A scanner states what an asset runs as one reading ("Linux Kernel 5.14.0-570.22.1.el9_6.x86_64 on

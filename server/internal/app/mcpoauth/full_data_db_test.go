@@ -18,6 +18,7 @@ import (
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
 	mcpoauthdom "github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/stepup"
 )
 
 // fullRoles says who holds a full-data role (a custom role such as a global
@@ -34,9 +35,16 @@ func (f fullRoles) HasFullDataRole(_ context.Context, tenantID, userID shared.ID
 func (f fullRoles) set(tenant string, user shared.ID, v bool) { f[tenant+"/"+user.String()] = v }
 
 // stepGate is the step-up check: err is what a stale session gets.
-type stepGate struct{ err error }
+type stepGate struct {
+	err error
+	// on is the organization the gate was told the act lands in.
+	on string
+}
 
-func (g *stepGate) RequireRecentAuth(context.Context, string) error { return g.err }
+func (g *stepGate) RequireRecentAuth(ctx context.Context, _ string) error {
+	g.on = stepup.ActedOn(ctx)
+	return g.err
+}
 
 // auditRec records the audit events of the service.
 type auditRec struct{ events []auditapp.AuditEvent }
@@ -179,6 +187,11 @@ func TestApprovalByAPersonWhoReadsAllNeedsStepUp(t *testing.T) {
 		if !errors.Is(err, stale) {
 			t.Errorf("%s: a stale session approved: %v", name, err)
 		}
+	}
+	// The step-up asked for is the one of the organization chosen on the
+	// consent screen, which need not be the session's.
+	if e.gate.on != e.tenant {
+		t.Fatalf("the step-up gate was asked about %q, want %q", e.gate.on, e.tenant)
 	}
 	if n := e.count(`SELECT count(*) FROM mcp_oauth_requests WHERE status = 'approved' AND user_id = $1`, owner.String()); n != 0 {
 		t.Fatalf("%d requests approved after a refused step-up", n)
@@ -361,6 +374,9 @@ func TestOldNarrowConnectionWidensOnlyByItsPerson(t *testing.T) {
 	e.gate.err = stale
 	if err := e.svc.WidenConnection(ctx, tenant, grant, user, mcpoauth.Actor{}); !errors.Is(err, stale) {
 		t.Fatalf("a stale session widened: %v", err)
+	}
+	if e.gate.on != e.tenant {
+		t.Fatalf("widening asked about %q, want %q", e.gate.on, e.tenant)
 	}
 	e.gate.err = nil
 	e.roles.set(e.tenant, user, false)

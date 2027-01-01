@@ -56,16 +56,20 @@ func (r *SSOEnforcementRepository) HasAdminSSOSignIn(ctx context.Context, tenant
 	return ok, nil
 }
 
-// HasOwnerWithSecondFactor reports whether an active owner has two-factor
-// authentication on, which is what owner break-glass needs.
+// HasOwnerWithSecondFactor reports whether an active owner can still get in
+// without the identity provider: two-factor authentication that counts here,
+// and, for one that counts only in listed organizations, a password of their
+// own.
 func (r *SSOEnforcementRepository) HasOwnerWithSecondFactor(ctx context.Context, tenantID shared.ID) (bool, error) {
 	var ok bool
 	err := r.db.QueryRowContext(ctx, `
 		SELECT EXISTS (
 			SELECT 1 FROM tenant_members m
 			JOIN v_user_effective_role ver ON ver.user_id = m.user_id AND ver.tenant_id = m.tenant_id
-			JOIN user_mfa f ON f.user_id = m.user_id AND f.enabled
-			WHERE m.tenant_id = $1 AND m.status = 'active' AND ver.role = 'owner')`, tenantID.String()).Scan(&ok)
+			JOIN user_mfa f ON f.user_id = m.user_id AND f.enabled AND `+factorCountsSQL("f", "$1")+`
+			JOIN users u ON u.id = m.user_id
+			WHERE m.tenant_id = $1 AND m.status = 'active' AND ver.role = 'owner'
+			  AND (NOT f.organization_only OR u.password_hash IS NOT NULL))`, tenantID.String()).Scan(&ok)
 	if err != nil {
 		return false, fmt.Errorf("check owner second factor: %w", err)
 	}
