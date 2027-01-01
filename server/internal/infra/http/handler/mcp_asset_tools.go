@@ -101,9 +101,8 @@ func (h *MCPHandler) buildAssetTools() []mcpTool {
 		{
 			Name: "search_assets",
 			Description: "Search the assets you can see, as the console's inventory: free text over name and " +
-				"description, an IP or CIDR (assets inside it), a CVE (assets with an open finding of it), and filters " +
-				"type, exposure, criticality, internet_facing, monitoring_state, scope_status, owner_id (user or group), " +
-				"technology, has_findings, and filter in the search box syntax for every other inventory field " +
+				"description, an IP or CIDR (assets inside it), a CVE (assets with an open finding of it), the other " +
+				"arguments, and filter in the search box syntax for every other inventory field " +
 				"(domain, port, tag, liveness, last_seen...). Riskiest first, paged; each row has a console_url." + mcpUntrustedHint,
 			InputSchema: json.RawMessage(`{"type":"object","properties":{` +
 				`"filter":{"type":"string","description":"` + mcpFilterHint + `, e.g. type=subdomain domain=example.com last_seen<7d"},` +

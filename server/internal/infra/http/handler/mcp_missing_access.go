@@ -87,7 +87,7 @@ func whatIsMissingOfAny(ctx context.Context, perms ...string) missingAccess {
 func whatIsMissingOfAll(ctx context.Context, needs ...string) missingAccess {
 	worst := missingNothing
 	for _, need := range needs {
-		if m := whatIsMissingOfAny(ctx, strings.Split(need, eitherPermission)...); harder(m, worst) > 0 {
+		if m := whatIsMissingOfAny(ctx, splitNeed(need)...); harder(m, worst) > 0 {
 			worst = m
 		}
 	}
@@ -131,7 +131,7 @@ func scopesToAskFor(ctx context.Context, needs ...string) []mcpoauth.Scope {
 // use need. None when something else is missing.
 func scopesGiving(ctx context.Context, need string) []mcpoauth.Scope {
 	var out []mcpoauth.Scope
-	either := strings.Split(need, eitherPermission)
+	either := splitNeed(need)
 	if whatIsMissingOfAny(ctx, either...) != missingOnConnection {
 		return nil
 	}
@@ -223,7 +223,7 @@ func sayMissing(ctx context.Context, needs ...string) string {
 func sayMissingWith(ctx context.Context, again string, needs ...string) string {
 	worst, names := missingNothing, make([]string, 0, len(needs))
 	for _, need := range needs {
-		m := whatIsMissingOfAny(ctx, strings.Split(need, eitherPermission)...)
+		m := whatIsMissingOfAny(ctx, splitNeed(need)...)
 		switch d := harder(m, worst); {
 		case m == missingNothing, d < 0:
 			continue
@@ -271,7 +271,7 @@ func sayWhoLacks(ctx context.Context, moves []findinglifecycle.Decision) {
 			if perm == string(permission.FindingsWrite) {
 				need += eitherPermission + string(permission.FindingsRequest) // either files a request
 			}
-			m := whatIsMissingOfAny(ctx, strings.Split(need, eitherPermission)...)
+			m := whatIsMissingOfAny(ctx, splitNeed(need)...)
 			if m == missingRight || m == missingNothing {
 				continue
 			}
@@ -288,3 +288,6 @@ func sayWhoLacks(ctx context.Context, moves []findinglifecycle.Decision) {
 		}
 	}
 }
+
+// splitNeed is each permission of a need, any of which is enough.
+func splitNeed(need string) []string { return strings.Split(need, eitherPermission) }

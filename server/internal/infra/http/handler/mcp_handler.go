@@ -157,9 +157,10 @@ type mcpTool struct {
 	// this tool. Enforced by handleToolsCall via the same HasPermission check the
 	// REST routes use — so an MCP key can do exactly what its scopes allow.
 	RequiredPerm string
-	// OrPerm opens the tool too, where the REST route takes either of two
-	// permissions. Empty for a tool with one.
-	OrPerm string
+	// OrPerms open the tool too, each alone, where the REST route takes
+	// either of several permissions or the tool does the work of several
+	// routes (more then says which one the arguments need).
+	OrPerms []string
 	// Scopes are the kinds of access of which a connection needs one, besides
 	// the permission: a connection made before the tool was there does not get
 	// it through a permission it had for something else. Empty: any.
@@ -191,6 +192,10 @@ type mcpTool struct {
 	// organization's choice of when AI asks (mcp_acts.go); RequiredPerm when
 	// empty.
 	ActPerm string
+	// actPerms are the permissions whose kinds of work a call with these
+	// arguments does, instead of ActPerm; the strictest counts. With nil it
+	// names every kind the tool can do.
+	actPerms func(args json.RawMessage) []string
 	// Acts are the kinds of work the tool does beyond the one of its
 	// permission: a permission is often wider than the act. The strictest
 	// counts, so a kind that asks is asked for (aiact.DecideAct).
@@ -200,10 +205,11 @@ type mcpTool struct {
 	alsoActs func(ctx context.Context, tenantID string, args json.RawMessage) ([]aiact.Group, error)
 	// Also are permissions needed besides RequiredPerm, all of them; more
 	// names the ones that depend on the arguments, for example on how many
-	// records are named.
+	// records are named; one of more can be "a or b" (eitherPermission).
 	Also []string
 	more func(args json.RawMessage) []string
-	// moreHint is added to the refusal of more: what works without it.
+	// moreHint is added when more lacks findings:bulk_update: what works
+	// without it.
 	moreHint string
 	// oldArgs are argument names of an earlier shape that are still taken;
 	// normalize turns a call into the one shape, before its digest.
@@ -322,6 +328,9 @@ type MCPHandler struct {
 	// mover and moveFollows back update_findings (SetFindingStatusTool).
 	mover       MCPFindingMover
 	moveFollows finding.MoveFollowers
+	// takers and owners say who works on a finding (SetFindingAssigners).
+	takers MCPFindingTaker
+	owners MCPOwnerAssigner
 	// listClock and gatherNotices stand in for time.Now and
 	// finding.GatherStatusNotices in tests of a list (nil = those).
 	listClock     func() time.Time
@@ -661,7 +670,7 @@ func (h *MCPHandler) toolsCall(w http.ResponseWriter, r *http.Request, req jsonr
 // perms are the permissions that open the tool, any one of them.
 func (t *mcpTool) perms() []string {
 	out := []string{}
-	for _, p := range []string{t.RequiredPerm, t.OrPerm} {
+	for _, p := range append([]string{t.RequiredPerm}, t.OrPerms...) {
 		if p != "" {
 			out = append(out, p)
 		}
@@ -688,7 +697,7 @@ func (t *mcpTool) inScope(ctx context.Context) bool {
 }
 
 // lacks are the permissions the caller would need for the tool and has not:
-// either of the two that open it, and each of Also.
+// any of those that open it, and each of Also.
 func (t *mcpTool) lacks(ctx context.Context) []string {
 	has := func(p string) bool { return middleware.HasPermission(ctx, p) }
 	out := []string{}
