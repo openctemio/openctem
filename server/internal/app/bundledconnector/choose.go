@@ -86,7 +86,7 @@ func (s *Service) Chosen(ctx context.Context) (Chosen, error) {
 		case err != nil:
 			return Chosen{}, fmt.Errorf("read the organization: %w", err)
 		default:
-			org.Name, org.Status = st.Name, st.Status
+			org.Name, org.Status = st.Name, string(st.Status)
 		}
 	}
 	if !set.Named || org == nil {
@@ -100,7 +100,7 @@ func (s *Service) Chosen(ctx context.Context) (Chosen, error) {
 	switch {
 	case org.Status == "":
 		out.State = StateOrganizationDeleted
-	case org.Status != tenant.OrganizationActive:
+	case org.Status != string(tenant.OrganizationActive):
 		out.State = StateOrganizationSuspended
 	default:
 		_, err := s.Sensor(ctx, id)
