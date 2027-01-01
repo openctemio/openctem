@@ -8,7 +8,12 @@
 import useSWR from 'swr'
 import { get, post } from '@/lib/api/client'
 import { ApiClientError } from '@/lib/api/error-handler'
-import type { ConflictResolution, FindingConflict, RemediationTask } from './types'
+import type {
+  ConflictResolution,
+  FindingConflict,
+  RemediationConfirmResult,
+  RemediationTask,
+} from './types'
 
 const TASKS = '/api/v1/remediation/tasks'
 
@@ -84,9 +89,10 @@ export interface CreateQueryTaskBody {
   deadline?: string
   campaign_id?: string
   conflicts?: ConflictResolution
+  confirm_new?: boolean
 }
 
-export interface CreateQueryTaskResult {
+export interface CreateQueryTaskResult extends RemediationConfirmResult {
   task: RemediationTask
   query: TaskQuery
   matched: number

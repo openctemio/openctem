@@ -190,7 +190,7 @@ export function TriageFindingView({
             </span>
           )}
         </Fact>
-        <Fact label={t('findings.triageMode.fact.owner', 'Owner')}>
+        <Fact label={t('findings.triageMode.fact.owner', 'Assignee')}>
           {finding.assigned_to_user?.name || finding.assigned_to_user?.email ? (
             <span dir="auto" className="break-words [unicode-bidi:isolate]">
               {toDisplayText(

@@ -26,13 +26,13 @@ import (
 // RemediationCampaignHandler handles remediation campaign endpoints.
 type RemediationCampaignHandler struct {
 	service     *exposure.RemediationCampaignService
-	memberNames MemberNamer // nil: an owner is listed by id only
+	memberNames OwnerNamer // nil: an owner is listed by id only
 	logger      *logger.Logger
 }
 
 // SetMemberNamer wires the lookup that names a campaign's owner in the
 // Campaigns list (one tenant-scoped query per page).
-func (h *RemediationCampaignHandler) SetMemberNamer(n MemberNamer) { h.memberNames = n }
+func (h *RemediationCampaignHandler) SetMemberNamer(n OwnerNamer) { h.memberNames = n }
 
 // NewRemediationCampaignHandler creates a new handler.
 func NewRemediationCampaignHandler(svc *exposure.RemediationCampaignService, log *logger.Logger) *RemediationCampaignHandler {
@@ -107,25 +107,29 @@ type CampaignSummaryResponse struct {
 type RemediationCampaignResponse struct {
 	ID string `json:"id"`
 	// Type is the campaign type key (fix, emergency).
-	Type         string                       `json:"type" enums:"fix,emergency"`
-	Name         string                       `json:"name"`
-	Description  string                       `json:"description"`
-	Status       string                       `json:"status" enums:"draft,active,completed,canceled"`
-	Priority     string                       `json:"priority" enums:"critical,high,medium,low"`
-	AssignedTo   string                       `json:"assigned_to,omitempty"`
-	AssignedTeam string                       `json:"assigned_team,omitempty"`
-	CreatedBy    string                       `json:"created_by,omitempty"`
-	IsOverdue    bool                         `json:"is_overdue"`
-	CanEdit      bool                         `json:"can_edit"`
-	StartDate    *time.Time                   `json:"start_date,omitempty"`
-	DueDate      *time.Time                   `json:"due_date,omitempty"`
-	CompletedAt  *time.Time                   `json:"completed_at,omitempty"`
-	Tags         []string                     `json:"tags"`
-	CreatedAt    time.Time                    `json:"created_at"`
-	UpdatedAt    time.Time                    `json:"updated_at"`
-	Version      int                          `json:"version"`
-	Summary      CampaignSummaryResponse      `json:"summary"`
-	Ticket       *exposure.CampaignTicketLink `json:"ticket,omitempty"`
+	Type         string `json:"type" enums:"fix,emergency"`
+	Name         string `json:"name"`
+	Description  string `json:"description"`
+	Status       string `json:"status" enums:"draft,active,completed,canceled"`
+	Priority     string `json:"priority" enums:"critical,high,medium,low"`
+	AssignedTo   string `json:"assigned_to,omitempty"`
+	AssignedTeam string `json:"assigned_team,omitempty"`
+	// Display names of the owners, never an address; absent when the person
+	// is no longer a member.
+	AssignedToName   string                       `json:"assigned_to_name,omitempty"`
+	AssignedTeamName string                       `json:"assigned_team_name,omitempty"`
+	CreatedBy        string                       `json:"created_by,omitempty"`
+	IsOverdue        bool                         `json:"is_overdue"`
+	CanEdit          bool                         `json:"can_edit"`
+	StartDate        *time.Time                   `json:"start_date,omitempty"`
+	DueDate          *time.Time                   `json:"due_date,omitempty"`
+	CompletedAt      *time.Time                   `json:"completed_at,omitempty"`
+	Tags             []string                     `json:"tags"`
+	CreatedAt        time.Time                    `json:"created_at"`
+	UpdatedAt        time.Time                    `json:"updated_at"`
+	Version          int                          `json:"version"`
+	Summary          CampaignSummaryResponse      `json:"summary"`
+	Ticket           *exposure.CampaignTicketLink `json:"ticket,omitempty"`
 }
 
 // RemediationCampaignListResponse is a page of campaigns with the count of
@@ -235,6 +239,7 @@ func (h *RemediationCampaignHandler) List(w http.ResponseWriter, r *http.Request
 		remediation.CampaignStatusCompleted, remediation.CampaignStatusCanceled} {
 		sc[string(st)] = counts[st]
 	}
+	h.attachOwnerNames(r, items)
 	writeJSON(w, http.StatusOK, RemediationCampaignListResponse{Result: pagination.NewResult(items, result.Total, page), StatusCounts: sc})
 }
 
@@ -279,7 +284,7 @@ func (h *RemediationCampaignHandler) Create(w http.ResponseWriter, r *http.Reque
 		h.handleError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, toRemediationCampaignResp(*v))
+	h.writeCampaign(w, r, http.StatusCreated, v)
 }
 
 // Get retrieves a campaign.
@@ -308,7 +313,28 @@ func (h *RemediationCampaignHandler) writeCampaign(w http.ResponseWriter, r *htt
 	} else {
 		h.logger.Warn("failed to load campaign ticket", "error", err)
 	}
-	writeJSON(w, status, resp)
+	one := []RemediationCampaignResponse{resp}
+	h.attachOwnerNames(r, one)
+	writeJSON(w, status, one[0])
+}
+
+func (h *RemediationCampaignHandler) attachOwnerNames(r *http.Request, page []RemediationCampaignResponse) {
+	var users, teams []string
+	for i := range page {
+		if page[i].AssignedTo != "" {
+			users = append(users, page[i].AssignedTo)
+		}
+		if page[i].AssignedTeam != "" {
+			teams = append(teams, page[i].AssignedTeam)
+		}
+	}
+	if len(users)+len(teams) == 0 {
+		return
+	}
+	people, groups := ownerNames(r.Context(), h.memberNames, h.logger, middleware.GetTenantID(r.Context()), users, teams)
+	for i := range page {
+		page[i].AssignedToName, page[i].AssignedTeamName = people[page[i].AssignedTo], groups[page[i].AssignedTeam]
+	}
 }
 
 // Update changes a campaign.

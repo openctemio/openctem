@@ -18,6 +18,7 @@ import type { RemediationTask } from '../api/types'
 import { useTaskTimeline } from '../api/use-remediation-hub'
 import { useOwnerLabels } from '../api/use-owner-names'
 import { TaskQueryPanel } from './task-query-panel'
+import { ErrorState } from '@/features/shared/components/error-state'
 import { EmptyState } from '@/features/shared/components/empty-state'
 
 const ID = 'task-history'
@@ -36,7 +37,7 @@ export function TaskHistory({
 }) {
   const { t } = useTranslation()
   const near = useNearViewport(ID, '0px')
-  const { data: timeline } = useTaskTimeline(task.id, near)
+  const { data: timeline, error, mutate } = useTaskTimeline(task.id, near)
   const events = timeline?.data ?? []
   const [all, setAll] = useState(false)
   const shown = all ? events : events.slice(0, TIMELINE_SHOWN)
@@ -57,7 +58,13 @@ export function TaskHistory({
       )}
       <section className="rounded-lg border p-4">
         <h2 className="mb-3 text-sm font-semibold">{t('remediationHub.detail.timeline')}</h2>
-        {!timeline ? (
+        {error && !timeline ? (
+          <ErrorState
+            title={t('remediationHub.detail.timelineError')}
+            error={error}
+            onRetry={() => void mutate()}
+          />
+        ) : !timeline ? (
           <Skeleton className="h-16 w-full" />
         ) : events.length === 0 ? (
           <EmptyState card={false} title={t('remediationHub.detail.noEvents')} />

@@ -1,7 +1,7 @@
 {
   "campaigns.columns.campaign": "Chiến dịch",
   "campaigns.columns.kind": "Loại",
-  "campaigns.columns.lead": "Phụ trách",
+  "campaigns.columns.lead": "Người dẫn dắt",
   "campaigns.columns.progress": "Tiến độ",
   "campaigns.columns.stage": "Giai đoạn",
   "campaigns.columns.type": "Kiểu",
@@ -18,7 +18,7 @@
   "campaigns.filters.type": "Kiểu",
   "campaigns.kind.fix": "Khắc phục",
   "campaigns.kind.test": "Kiểm thử",
-  "campaigns.lead.none": "Chưa có người phụ trách",
+  "campaigns.lead.none": "Chưa có người dẫn dắt",
   "campaigns.new.button": "Chiến dịch mới",
   "campaigns.new.cancel": "Hủy",
   "campaigns.new.create": "Tạo",

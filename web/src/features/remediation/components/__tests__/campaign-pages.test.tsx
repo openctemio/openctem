@@ -17,6 +17,8 @@ const state = vi.hoisted(() => ({
   counts: undefined as Record<string, number> | undefined,
   detail: undefined as unknown,
   tasks: [] as unknown[],
+  tasksError: undefined as unknown,
+  retryTasks: vi.fn(),
   setStatus: vi.fn(),
   push: vi.fn(),
 }))
@@ -54,9 +56,12 @@ vi.mock('@/features/remediation-hub/components/hub-page', () => ({
 }))
 vi.mock('@/features/remediation-hub/api/use-remediation-hub', () => ({
   useTasks: () => ({
-    data: { data: state.tasks, total: state.tasks.length, page: 1, per_page: 25 },
+    data: state.tasksError
+      ? undefined
+      : { data: state.tasks, total: state.tasks.length, page: 1, per_page: 25 },
+    error: state.tasksError,
     isLoading: false,
-    mutate: vi.fn(),
+    mutate: state.retryTasks,
   }),
   useRevalidateHub: () => vi.fn(),
 }))
@@ -90,6 +95,7 @@ beforeEach(() => {
   state.counts = undefined
   state.detail = undefined
   state.tasks = []
+  state.tasksError = undefined
   state.setStatus.mockReset()
 })
 
@@ -99,6 +105,16 @@ function renderDetail(c: RemediationCampaign) {
 }
 
 describe('CampaignDetail', () => {
+  it('says a task list that could not be read, with a retry, never that there are none', () => {
+    state.tasksError = new Error('500')
+    renderDetail(campaign())
+    expect(screen.getByText(/the campaign's tasks/)).toBeInTheDocument()
+    expect(screen.queryByText('This campaign has no tasks yet')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Add tasks/ })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /try again|retry/i }))
+    expect(state.retryTasks).toHaveBeenCalled()
+  })
+
   it('starts a draft with the version it read', async () => {
     state.setStatus.mockResolvedValue(campaign())
     renderDetail(campaign({ status: 'draft' }))

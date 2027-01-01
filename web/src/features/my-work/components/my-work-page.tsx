@@ -10,6 +10,7 @@
 import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { ArrowRight, CheckCircle2, Info, ListChecks, MoreHorizontal, Timer } from 'lucide-react'
+import { useSWRConfig } from 'swr'
 import Link from '@/components/link'
 import { Main } from '@/components/layout'
 import { ActionMenu } from '@/components/ui/action-menu'
@@ -27,6 +28,7 @@ import { useFindingQuickViews } from '@/features/findings/api/use-quick-views'
 import { quickViewHref } from '@/features/findings/lib/quick-views'
 import { startSession, triageHref } from '@/features/findings/lib/triage-session'
 import { MyTasksQueue, useMyTaskCount } from '@/features/remediation-hub/components/my-tasks-queue'
+import { TASKS_PATH } from '@/features/remediation-hub/api/types'
 import { useApprovalQueue, useFindingQueue } from '../api/use-my-work'
 import { OwnedAssetsLinkButton, useOwnedAssetCount } from './owned-assets-link'
 import {
@@ -39,6 +41,7 @@ import {
   NEEDS_TRIAGE_VIEW,
   isApprovalQueueTab,
   isFindingQueueTab,
+  firstTabWithItems,
   parseTab,
   viewOf,
   type MyWorkTab,
@@ -91,23 +94,31 @@ export function MyWorkPage() {
       ),
     [canApprove, canSeeTasks]
   )
-  const tab = parseTab(params.get('tab'), available)
+  // The address names the tab (the due-soon chip implies Assigned to me), or
+  // the page opens the first tab with something in it, once: after that it
+  // stays where it is, whatever the counts do.
+  const named =
+    available.find((a) => a === params.get('tab')) ??
+    (params.get('due') === '72h' ? 'assigned' : undefined)
+  const [picked, setPicked] = useState<MyWorkTab>()
+  const tab = named ?? picked ?? parseTab(null, available)
   const dueSoon = tab === 'assigned' && params.get('due') === '72h'
 
   const setQuery = useCallback(
     (next: { tab?: MyWorkTab; due?: boolean }) => {
       const q = new URLSearchParams()
       const nextTab = next.tab ?? tab
-      if (nextTab !== available[0]) q.set('tab', nextTab)
+      // A chosen tab is written down, so it is the tab after a reload too.
       if (nextTab === 'assigned' && next.due) q.set('due', '72h')
-      const qs = q.toString()
-      router.replace(qs ? `/my-work?${qs}` : '/my-work', { scroll: false })
+      else q.set('tab', nextTab)
+      router.replace(`/my-work?${q.toString()}`, { scroll: false })
     },
-    [router, tab, available]
+    [router, tab]
   )
 
   // Counts: the quick views (finding queues), one approval queue call (both
   // queues' counts), the task count. Then the open tab's rows.
+  const { mutate: mutateKeys } = useSWRConfig()
   const views = useFindingQuickViews(true, undefined, MY_WORK_VIEWS)
   const viewList = views.data?.views
   const include = views.data?.include_informational ?? false
@@ -152,7 +163,7 @@ export function MyWorkPage() {
     review: approvals.data?.queue_counts?.review,
     requested: approvals.data?.queue_counts?.requested,
     expiring: count(FINDING_QUEUE_VIEW.expiring),
-    tasks: taskCount,
+    tasks: taskCount ?? undefined,
   }
   // While a count is on its way its tab shows "…" (the kit's loading count),
   // so the tabs after it do not move when it arrives.
@@ -166,6 +177,11 @@ export function MyWorkPage() {
     requested: approvalsPending,
     tasks: canSeeTasks && taskCount === undefined,
   }
+  const firstWithItems =
+    named || picked ? undefined : firstTabWithItems(available, counts, pending)
+  if (firstWithItems) setPicked(firstWithItems)
+  // Until it is known which tab opens, no queue claims to be empty.
+  const undecided = !named && !picked && !firstWithItems
   const dueSoonCount = count(DUE_SOON_VIEW)
   const triageView = viewOf(viewList, NEEDS_TRIAGE_VIEW)
 
@@ -181,7 +197,9 @@ export function MyWorkPage() {
     void views.mutate()
     void approvals.mutate()
     if (isFindingQueueTab(tab)) void findingRows.mutate()
-  }, [views, approvals, findingRows, tab])
+    // The task count and the task list, wherever they are read.
+    void mutateKeys((key) => typeof key === 'string' && key.startsWith(TASKS_PATH))
+  }, [views, approvals, findingRows, tab, mutateKeys])
 
   // ---- Next steps for an empty queue: one primary move, one secondary. ----
   const goTab = (next: MyWorkTab, due = false) => setQuery({ tab: next, due })
@@ -212,6 +230,14 @@ export function MyWorkPage() {
           {t('myWork.next.assigned', 'Next: work your {count} findings', {
             count: counts.assigned ?? 0,
           })}
+          <ArrowRight className="size-4" aria-hidden="true" />
+        </Button>
+      )
+    }
+    if ((counts.tasks ?? 0) > 0 && tab !== 'tasks') {
+      return (
+        <Button size="sm" onClick={() => goTab('tasks')}>
+          {t('myWork.next.tasks', 'Open my {count} tasks', { count: counts.tasks ?? 0 })}
           <ArrowRight className="size-4" aria-hidden="true" />
         </Button>
       )
@@ -251,7 +277,10 @@ export function MyWorkPage() {
         tab={which}
         rows={rows}
         total={total}
-        isLoading={(views.isLoading || findingRows.isLoading) && !findingRows.data}
+        isLoading={
+          ((views.isLoading || findingRows.isLoading) && !findingRows.data) ||
+          (undecided && rows.length === 0)
+        }
         error={findingRows.error}
         onRetry={refresh}
         // The queue's one filter token (due in 72 hours) is the toolbar's

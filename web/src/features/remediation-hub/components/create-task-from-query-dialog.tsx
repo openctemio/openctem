@@ -15,6 +15,8 @@ import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { Loader2 } from 'lucide-react'
 import { useTranslation } from '@/context/i18n-provider'
+import { usePermissions } from '@/context/permission-provider'
+import { Permission } from '@/lib/permissions'
 import { Button } from '@/components/ui/button'
 import { DisabledReason } from '@/components/ui/disabled-reason'
 import { Input } from '@/components/ui/input'
@@ -39,6 +41,7 @@ import {
 import type { ConflictResolution } from '../api/types'
 import { useRevalidateHub } from '../api/use-remediation-hub'
 import { useOwnerNames } from '../api/use-owner-names'
+import { usePickerOwners } from '../api/use-picker-owners'
 import {
   MAX_QUERY_TASK_FINDINGS,
   taskQueryApi,
@@ -47,6 +50,8 @@ import {
 } from '../api/use-task-query'
 import { claimConflicts } from '../lib/claim-conflicts'
 import { ClaimConflictStep } from './claim-conflict-step'
+import { ConfirmNewOption, confirmNewText } from './confirm-new'
+import { OwnerCombobox, gapOf } from './owner-combobox'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useMyUserId } from '@/hooks/use-my-user-id'
 import { queryApi, useQuerySchema, type ParseResult } from '@/features/query/api/query-api'
@@ -128,12 +133,18 @@ export function CreateTaskFromQueryDialog({
   const [user, setUser] = useState(NONE)
   const [group, setGroup] = useState(NONE)
   const [deadline, setDeadline] = useState('')
+  const [confirmNew, setConfirmNew] = useState(false)
+  const [consent, setConsent] = useState(false)
   const [mode, setMode] = useState<QueryMode>('snapshot')
   const [cap, setCap] = useState(String(MAX_QUERY_TASK_FINDINGS))
   const [move, setMove] = useState<Set<string>>(new Set())
   const [reason, setReason] = useState('')
   const [busy, setBusy] = useState<'preview' | 'create' | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const sampleIds = useMemo(() => preview?.sample.map((x) => x.finding_id), [preview])
+  const picker = usePickerOwners({ findingIds: sampleIds }, open)
+  const { hasPermission } = usePermissions()
+  const canAssign = hasPermission(Permission.FindingsAssign)
 
   useEffect(() => {
     if (!open) return
@@ -150,6 +161,8 @@ export function CreateTaskFromQueryDialog({
     setUser(NONE)
     setGroup(NONE)
     setDeadline('')
+    setConfirmNew(false)
+    setConsent(false)
     setMode('snapshot')
     setCap(String(MAX_QUERY_TASK_FINDINGS))
     setMove(new Set())
@@ -234,6 +247,14 @@ export function CreateTaskFromQueryDialog({
     ]
   )
 
+  const chosen = {
+    userId: user === NONE ? undefined : user,
+    groupId: group === NONE ? undefined : group,
+  }
+  // Only the candidate picker can say what the person picked cannot see.
+  const gap = picker.fromCandidates ? gapOf(picker.access, chosen) : undefined
+  const needsConsent = !!gap && (!canAssign || !consent)
+  const shareAccess = !!gap && consent
   const stale = preview !== null && previewedText !== query
   const capN = Number(cap)
   const capValid =
@@ -247,7 +268,8 @@ export function CreateTaskFromQueryDialog({
     (preview.claimable > 0 || move.size > 0) &&
     title.trim().length > 0 &&
     capValid &&
-    !moveNeedsReason
+    !moveNeedsReason &&
+    !needsConsent
   // The preview panel already explains "too many" and "no match" itself.
   // Before the first preview the reason is said too: a greyed Create with no
   // word was the complaint (UX-129). An out-of-date preview says so beside
@@ -277,6 +299,9 @@ export function CreateTaskFromQueryDialog({
                       })
                     : undefined
 
+  const given = user !== NONE || group !== NONE
+  const confirming = given && confirmNew
+
   const create = useCallback(async () => {
     if (!preview) return
     setBusy('create')
@@ -294,7 +319,9 @@ export function CreateTaskFromQueryDialog({
         ...(user !== NONE ? { assignee_user_id: user } : {}),
         ...(group !== NONE ? { assignee_group_id: group } : {}),
         ...(deadline ? { deadline } : {}),
+        ...(shareAccess ? { confirm_owner_access: true } : {}),
         ...(conflicts ? { conflicts } : {}),
+        ...(confirming ? { confirm_new: true } : {}),
       })
       void revalidate()
       toast.success(
@@ -303,6 +330,7 @@ export function CreateTaskFromQueryDialog({
           count: res.added + res.moved,
         }),
         {
+          description: confirmNewText([res], t) || undefined,
           action: {
             label: t('remediationQuery.create.open'),
             onClick: () => router.push(`/remediation/tasks/${res.task.id}`),
@@ -331,6 +359,8 @@ export function CreateTaskFromQueryDialog({
     }
   }, [
     capN,
+    confirming,
+    shareAccess,
     deadline,
     group,
     mode,
@@ -465,6 +495,30 @@ export function CreateTaskFromQueryDialog({
                 />
               </div>
               <div className="grid gap-4 sm:grid-cols-3">
+                  {picker.fromCandidates ? (
+                    <div className="space-y-1.5 sm:col-span-2">
+                      <Label htmlFor="query-task-user">{t('remediationQuery.create.owner')}</Label>
+                      <OwnerCombobox
+                        id="query-task-user"
+                        label={t('remediationQuery.create.owner')}
+                        value={chosen}
+                        onChange={(v) => {
+                          setUser(v.userId ?? NONE)
+                          setGroup(v.groupId ?? NONE)
+                        }}
+                        users={picker.users}
+                        groups={picker.groups}
+                        usersState={picker.usersState}
+                        groupsState={picker.groupsState}
+                        access={picker.access}
+                        search={picker.search}
+                        canAssign={canAssign}
+                        consent={consent}
+                        onConsentChange={setConsent}
+                      />
+                    </div>
+                  ) : (
+                    <>
                 <div className="space-y-1.5">
                   <Label htmlFor="query-task-user">{t('remediationQuery.create.owner')}</Label>
                   <Select value={user} onValueChange={setUser}>
@@ -497,6 +551,8 @@ export function CreateTaskFromQueryDialog({
                     </SelectContent>
                   </Select>
                 </div>
+                    </>
+                  )}
                 <div className="space-y-1.5">
                   <Label htmlFor="query-task-deadline">
                     {t('remediationQuery.create.deadline')}
@@ -509,6 +565,14 @@ export function CreateTaskFromQueryDialog({
                   />
                 </div>
               </div>
+              {given && (
+                <ConfirmNewOption
+                  id="query-task-confirm-new"
+                  checked={confirmNew}
+                  onCheckedChange={setConfirmNew}
+                  t={t}
+                />
+              )}
               <fieldset className="space-y-2">
                 <legend className="text-sm font-medium">{t('remediationQuery.mode.label')}</legend>
                 <RadioGroup

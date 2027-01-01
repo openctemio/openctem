@@ -13,6 +13,8 @@ import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import Link from '@/components/link'
 import { useTranslation } from '@/context/i18n-provider'
+import { usePermissions } from '@/context/permission-provider'
+import { Permission } from '@/lib/permissions'
 import {
   Dialog,
   DialogBody,
@@ -119,6 +121,9 @@ export function GroupExceptionDialog({
   onPendingConflict,
 }: GroupExceptionDialogProps) {
   const { t } = useTranslation()
+  const { hasPermission } = usePermissions()
+  // Going above the bulk ceiling takes the right to approve exceptions.
+  const canOverride = hasPermission(Permission.FindingsApprove)
   const [status, setStatus] = useState<GroupExceptionStatus>('accepted')
   const [reason, setReason] = useState('')
   const [note, setNote] = useState('')
@@ -221,6 +226,9 @@ export function GroupExceptionDialog({
   const noteLength = note.trim().length
   const noteTooShort = noteLength > 0 && noteLength < minNote
   const included = preview?.included ?? 0
+  // Nothing to send while nobody has confirmed the findings: say so.
+  const stillNew =
+    preview && included === 0 ? preview.members.filter((m) => m.skipped === 'still_new').length : 0
   // Pressing the button checks these in order and says what is missing; the
   // button itself is only off while the preview is read (it says so) and
   // while the request runs.
@@ -292,7 +300,9 @@ export function GroupExceptionDialog({
       onOpenChange(false)
       await onCreated?.(batch)
     } catch (err) {
-      if (isBulkTooLarge(err)) {
+      if (isBulkTooLarge(err) && !canOverride) {
+        toast.error(t('findingApprovals.group.tooMany'))
+      } else if (isBulkTooLarge(err)) {
         // Ask first; the next submit sends the confirmed request.
         setNeedsConfirm(true)
       } else if (isPendingConflict(err)) {
@@ -502,6 +512,14 @@ export function GroupExceptionDialog({
               )}
             </section>
           </div>
+          {stillNew > 0 && (
+            <p
+              role="alert"
+              className="mt-4 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm"
+            >
+              {t('findingApprovals.group.stillNew', undefined, { count: stillNew })}
+            </p>
+          )}
           {needsConfirm && (
             <p
               role="alert"
@@ -535,7 +553,7 @@ export function GroupExceptionDialog({
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={submitting}>
             {t('findings.approvalDialog.cancel', 'Cancel')}
           </Button>
-          <Button onClick={() => void submit()} disabled={submitting || previewing}>
+          <Button onClick={() => void submit()} disabled={submitting || previewing || stillNew > 0}>
             {(submitting || previewing) && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
             {previewing
               ? t('findingApprovals.group.checking', 'Checking who decides…')

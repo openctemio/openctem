@@ -7,7 +7,8 @@
  * select several and accept them in one go. The panel is a deep link
  * (?suggestion=<id>); Esc closes it. Findings another task took since the
  * suggestion was made are skipped or moved only as the person decides.
- * Nothing changes until someone accepts.
+ * Nothing changes until someone accepts. Search, filters and page live in
+ * the URL; changing one of them clears the selection.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -32,7 +33,6 @@ import type {
   DismissReason,
   FindingConflict,
   RemediationSuggestion,
-  SuggestionKind,
 } from '../api/types'
 import {
   type ApproveBody,
@@ -47,11 +47,15 @@ import { ConflictDialog } from './conflict-dialog'
 import { SuggestionCard } from './suggestion-card'
 import { SuggestionPanel } from './suggestion-panel'
 import { ConfirmDialog, ConfirmSample } from '@/components/confirm-dialog'
+import { ConfirmNewOption, confirmNewText } from './confirm-new'
 import { AcceptDialog, DismissDialog, SnoozeDialog } from './suggestion-dialogs'
 import { useSearchQuery } from '@/hooks/use-search-query'
 import { formatDate } from '@/lib/app-locale'
+import { useUrlFilter, useUrlFilterNumber } from '@/hooks/use-url-param'
 
 const PER_PAGE = 25
+const SUGGESTION_KINDS = ['new_group', 'join', 'task_route'] as const
+const KEY_KINDS = ['upgrade', 'rotate', 'sol', 'control'] as const
 
 export function apiMessage(err: unknown, fallback: string): string {
   // A server fault carries no wording for the user ("internal error"): show
@@ -77,11 +81,20 @@ export function SuggestionsInbox() {
     [canWrite, hasPermission]
   )
   const revalidate = useRevalidateHub()
-  const [kind, setKind] = useState<SuggestionKind | 'all'>('all')
-  const [keyKind, setKeyKind] = useState<string>('all')
-  const [search, setSearch] = useState('')
+  const [kindParam, setKind] = useUrlFilter('kind', 'all')
+  const kind = SUGGESTION_KINDS.find((k) => k === kindParam) ?? 'all'
+  const [keyKindParam, setKeyKind] = useUrlFilter('key_kind', 'all')
+  const keyKind = KEY_KINDS.find((k) => k === keyKindParam) ?? 'all'
+  const [search, setSearch] = useUrlFilter('q', '')
   const searchTerm = useSearchQuery(search).term
-  const [page, setPage] = useState(1)
+  const [page, setPage] = useUrlFilterNumber('page', 1)
+  const filtered = search !== '' || kind !== 'all' || keyKind !== 'all' || page > 1
+  const clearFilters = () => {
+    setSearch('')
+    setKind('all')
+    setKeyKind('all')
+    setPage(1)
+  }
   const { data, error, isLoading, mutate } = useSuggestions({
     kinds: kind === 'all' ? undefined : [kind],
     keyKind: keyKind === 'all' ? undefined : keyKind,
@@ -92,6 +105,10 @@ export function SuggestionsInbox() {
   const items = useMemo(() => data?.data ?? [], [data])
   const [active, setActive] = useState(0)
   const [selected, setSelected] = useState<Set<string>>(new Set())
+  // What is no longer listed is no longer selected.
+  useEffect(() => {
+    setSelected(new Set())
+  }, [kind, keyKind, search, page])
   const [explain, setExplain] = useState<string | null>(null)
   const [editing, setEditing] = useState<RemediationSuggestion | null>(null)
   const [dismissing, setDismissing] = useState<RemediationSuggestion | null>(null)
@@ -104,6 +121,11 @@ export function SuggestionsInbox() {
   const [busy, setBusy] = useState(false)
   // Accepting creates tasks and may move findings: the person confirms first.
   const [confirmAccept, setConfirmAccept] = useState<RemediationSuggestion | 'bulk' | null>(null)
+  const [confirmNew, setConfirmNew] = useState(false)
+  // Never ticked in advance: every time the step opens.
+  useEffect(() => {
+    if (confirmAccept === null) setConfirmNew(false)
+  }, [confirmAccept])
   // The panel's suggestion: from the page when it is there, else by id.
   const onPage = openId ? items.find((x) => x.id === openId) : undefined
   const { data: byId, isLoading: byIdLoading } = useSuggestion(
@@ -149,6 +171,7 @@ export function SuggestionsInbox() {
             ? t('remediationHub.toast.skipped', undefined, { n: res.skipped.length })
             : '',
           res.moved ? t('remediationHub.toast.movedFrom', undefined, { n: res.moved }) : '',
+          confirmNewText([res], t),
         ].filter(Boolean)
         toast.success([msg, ...extra].join(' '))
         setEditing(null)
@@ -235,11 +258,22 @@ export function SuggestionsInbox() {
   const bulkAccept = useCallback(async () => {
     setBusy(true)
     try {
-      const res = await hubApi.bulkApprove([...selected])
+      const res = await hubApi.bulkApprove([...selected], confirmNew)
       const ok = res.filter((r) => !r.error).length
       const failed = res.length - ok
       if (failed) toast.warning(t('remediationHub.toast.bulkPartial', undefined, { ok, failed }))
-      else toast.success(t('remediationHub.toast.bulkAccepted', undefined, { n: ok }))
+      else
+        toast.success(
+          [
+            t('remediationHub.toast.bulkAccepted', undefined, { n: ok }),
+            confirmNewText(
+              res.map((r) => r.result),
+              t
+            ),
+          ]
+            .filter(Boolean)
+            .join(' ')
+        )
       setSelected(new Set())
       await done()
     } catch (err) {
@@ -247,9 +281,15 @@ export function SuggestionsInbox() {
     } finally {
       setBusy(false)
     }
-  }, [done, selected, t])
+  }, [confirmNew, done, selected, t])
 
+  const [refreshing, setRefreshing] = useState(false)
+  // A ref, so a second press before the next render does nothing either.
+  const refreshRunning = useRef(false)
   const runNow = useCallback(async () => {
+    if (refreshRunning.current) return
+    refreshRunning.current = true
+    setRefreshing(true)
     try {
       const st = await hubApi.runNow()
       toast.success(
@@ -261,6 +301,9 @@ export function SuggestionsInbox() {
       await done()
     } catch (err) {
       toast.error(apiMessage(err, t('remediationHub.toast.failed')))
+    } finally {
+      refreshRunning.current = false
+      setRefreshing(false)
     }
   }, [done, t])
 
@@ -385,10 +428,10 @@ export function SuggestionsInbox() {
                 value={kind}
                 allValue="all"
                 onChange={(v) => {
-                  setKind(v as SuggestionKind | 'all')
+                  setKind(v)
                   setPage(1)
                 }}
-                options={(['new_group', 'join', 'task_route'] as const).map((k) => ({
+                options={SUGGESTION_KINDS.map((k) => ({
                   value: k,
                   label: t(`remediationHub.kind.${k}`),
                 }))}
@@ -401,7 +444,7 @@ export function SuggestionsInbox() {
                   setKeyKind(v)
                   setPage(1)
                 }}
-                options={['upgrade', 'rotate', 'sol', 'control'].map((k) => ({
+                options={KEY_KINDS.map((k) => ({
                   value: k,
                   label: t(`remediationHub.keyKind.${k}`),
                 }))}
@@ -422,12 +465,17 @@ export function SuggestionsInbox() {
                   icon={RefreshCw}
                   label={t('remediationHub.suggestions.runNow')}
                   onClick={() => void runNow()}
+                  disabled={refreshing}
                 />
               )}
             </>
           }
         />
-        <p className="text-muted-foreground text-xs" aria-live="polite">
+        {/* Keys are no use without a keyboard. */}
+        <p
+          className="text-muted-foreground text-xs max-sm:hidden pointer-coarse:hidden"
+          aria-live="polite"
+        >
           {t(canWrite ? 'remediationHub.suggestions.keys' : 'remediationHub.suggestions.keysOwner')}
         </p>
 
@@ -443,6 +491,17 @@ export function SuggestionsInbox() {
               <Skeleton key={i} className="h-32 w-full" />
             ))}
           </div>
+        ) : items.length === 0 && filtered ? (
+          <EmptyState
+            icon={Inbox}
+            title={t('remediationHub.suggestions.noMatchTitle')}
+            action={
+              <Button variant="outline" onClick={clearFilters}>
+                {t('common.table.clearFilters', 'Clear filters')}
+              </Button>
+            }
+            card
+          />
         ) : items.length === 0 ? (
           <EmptyState
             icon={Inbox}
@@ -490,7 +549,7 @@ export function SuggestionsInbox() {
                   size="sm"
                   variant="ghost"
                   disabled={page <= 1}
-                  onClick={() => setPage((p) => p - 1)}
+                  onClick={() => setPage(page - 1)}
                 >
                   {t('remediationHub.actions.previous')}
                 </Button>
@@ -499,7 +558,7 @@ export function SuggestionsInbox() {
                   size="sm"
                   variant="ghost"
                   disabled={page >= pages}
-                  onClick={() => setPage((p) => p + 1)}
+                  onClick={() => setPage(page + 1)}
                 >
                   {t('remediationHub.actions.next')}
                 </Button>
@@ -538,7 +597,7 @@ export function SuggestionsInbox() {
           const target = confirmAccept
           if (!target) return
           if (target === 'bulk') await bulkAccept()
-          else await accept(target)
+          else await accept(target, confirmNew ? { confirm_new: true } : {})
           setConfirmAccept(null)
         }}
       >
@@ -548,6 +607,12 @@ export function SuggestionsInbox() {
             total={selected.size}
           />
         )}
+        <ConfirmNewOption
+          id="accept-step-confirm-new"
+          checked={confirmNew}
+          onCheckedChange={setConfirmNew}
+          t={t}
+        />
       </ConfirmDialog>
       <AcceptDialog
         suggestion={editing}

@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 
 	"github.com/openctemio/openctem/server/internal/app/validation"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -36,8 +35,15 @@ type FixPlan struct {
 	// Mine are the ones the caller may report as fixed by who they are:
 	// assignee, member of the assigned group or owner of the asset.
 	Mine map[shared.ID]bool
+	// Unstarted are findings not yet started that the caller may report all
+	// the same, because they are in a remediation task of theirs.
+	Unstarted map[shared.ID]bool
+	// Waiting are findings of the caller's task that are still new: a fix
+	// report leaves them so. Confirmers names who can confirm them.
+	Waiting    map[shared.ID]bool
+	Confirmers []string
 	// Refused says why the platform or the organization's lifecycle refuses
-	// the move, for the findings in progress it refuses.
+	// the move, for the findings in progress or unstarted it refuses.
 	Refused map[shared.ID]error
 	// What follows, beyond the change itself.
 	Checks, Tickets, Automations bool
@@ -77,10 +83,27 @@ func (s *FindingActionsService) PlanFix(ctx context.Context, tenantID, userID, n
 		}
 	}
 	plan.Mine = s.fixableBy(ctx, tid, uid, plan.Findings)
-	inProgress := slices.DeleteFunc(slices.Clone(plan.Findings), func(f *vulnerability.Finding) bool {
-		return f.Status() != vulnerability.FindingStatusInProgress
-	})
-	if plan.Refused, err = s.fixRefusals(ctx, tid, uid, inProgress, plan.Mine, note); err != nil {
+	own := s.ownTaskFindings(ctx, tid, uid, plan.Findings)
+	plan.Unstarted, plan.Waiting = map[shared.ID]bool{}, map[shared.ID]bool{}
+	var waiting []*vulnerability.Finding
+	var reportable []*vulnerability.Finding
+	for _, f := range plan.Findings {
+		if own[f.ID()] {
+			plan.Mine[f.ID()] = true
+		}
+		switch {
+		case f.Status() == vulnerability.FindingStatusInProgress:
+			reportable = append(reportable, f)
+		case own[f.ID()] && f.Status() == vulnerability.FindingStatusNew:
+			plan.Waiting[f.ID()] = true
+			waiting = append(waiting, f)
+		case own[f.ID()] && notStarted(f.Status()):
+			plan.Unstarted[f.ID()] = true
+			reportable = append(reportable, f)
+		}
+	}
+	plan.Confirmers = s.confirmerNames(ctx, tid, waiting)
+	if plan.Refused, err = s.fixRefusals(ctx, tid, uid, reportable, plan.Mine, note); err != nil {
 		return nil, err
 	}
 	return plan, s.planEffects(ctx, tid, plan)
@@ -128,11 +151,51 @@ func (s *FindingActionsService) fixRefusals(ctx context.Context, tid, uid shared
 	for _, f := range findings {
 		facts := transitionFactsOf(f)
 		facts.CanClaimFix = mine[f.ID()]
+		// A finding not yet started takes the steps to fix_applied, so the
+		// claim is decided as for a started one.
+		if notStarted(f.Status()) {
+			facts.Status = vulnerability.FindingStatusInProgress
+		}
 		if err := actionAllowed(ctx, cands, f, facts, actor, vulnerability.FindingStatusFixApplied, note); err != nil {
 			out[f.ID()] = err
 		}
 	}
 	return out, nil
+}
+
+// notStarted says a fix claim from status has steps before in_progress is
+// left: the finding is new or confirmed.
+func notStarted(status vulnerability.FindingStatus) bool {
+	path, ok := vulnerability.FixClaimPath(status)
+	return ok && len(path) > 1
+}
+
+// ownTaskFindings are the findings of a live remediation task whose assignee
+// is uid, or whose team has uid. None for an API key, nor for a connection
+// that does not follow its person's rights.
+func (s *FindingActionsService) ownTaskFindings(ctx context.Context, tid, uid shared.ID, findings []*vulnerability.Finding) map[shared.ID]bool {
+	own := map[shared.ID]bool{}
+	if s.dataScope == nil {
+		return own
+	}
+	if c := s.dataScope.CallerOf(ctx); c.APIKey && !c.FollowsPerson {
+		return own
+	}
+	s.addTaskOwners(ctx, tid, uid, findings, own)
+	return own
+}
+
+// SetConfirmerNames wires who can confirm a new finding
+// (VulnerabilityService.ConfirmerNames).
+func (s *FindingActionsService) SetConfirmerNames(fn func(context.Context, shared.ID, []*vulnerability.Finding) []string) {
+	s.confirmers = fn
+}
+
+func (s *FindingActionsService) confirmerNames(ctx context.Context, tid shared.ID, waiting []*vulnerability.Finding) []string {
+	if s.confirmers == nil || len(waiting) == 0 {
+		return nil
+	}
+	return s.confirmers(ctx, tid, waiting)
 }
 
 // fixPageSize is how many findings a fix reads at once.

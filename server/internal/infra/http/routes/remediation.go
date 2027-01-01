@@ -77,13 +77,17 @@ func registerRemediationTaskRoutes(
 		r.GET("/{task_id}/timeline", h.Timeline, middleware.Require(permission.RemediationRead))
 		r.POST("/{task_id}/splits", h.Split, middleware.Require(permission.RemediationWrite))
 		r.POST("/{task_id}/merges", h.Merge, middleware.Require(permission.RemediationWrite))
-		// Marking the task fixed is a fix claim on each of its findings: the
-		// task write plus findings:fix_apply.
-		r.POST("/{task_id}/resolve", h.Resolve, middleware.RequireAll(permission.RemediationWrite, permission.FindingsFixApply))
+		// Marking the task fixed is a fix claim on each of its findings:
+		// findings:fix_apply. Without remediation:write the service accepts
+		// only the task's assignee or a member of its team.
+		r.POST("/{task_id}/resolve", h.Resolve, middleware.RequireAll(permission.RemediationRead, permission.FindingsFixApply))
 		// One exception over the task's open findings (RFC-111 §7): the task
-		// write plus findings:write (it requests a finding disposition).
-		r.POST("/{task_id}/exception/preview", h.PreviewException, middleware.RequireAll(permission.RemediationWrite, permission.FindingsWrite))
-		r.POST("/{task_id}/exception", h.RequestException, middleware.RequireAll(permission.RemediationWrite, permission.FindingsWrite))
+		// write plus findings:write or findings:request, as for one finding
+		// (it requests a finding disposition).
+		r.POST("/{task_id}/exception/preview", h.PreviewException, middleware.Require(permission.RemediationWrite),
+			middleware.RequireAny(permission.FindingsWrite, permission.FindingsRequest))
+		r.POST("/{task_id}/exception", h.RequestException, middleware.Require(permission.RemediationWrite),
+			middleware.RequireAny(permission.FindingsWrite, permission.FindingsRequest))
 		// The task's tracker issue (one per task): list, create. Creating it
 		// is a change of the task (every member in the caller's scope).
 		if jiraHandler != nil {

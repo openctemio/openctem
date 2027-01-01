@@ -12,10 +12,10 @@ const base: Activity = {
 }
 
 describe('no e-mail address on the timeline', () => {
-  it('reads a former member for a person without a name', () => {
-    expect(findingActor(base).name).toBe('Former member')
+  it('reads a member for a person without a name', () => {
+    expect(findingActor(base).name).toBe('A member')
     expect(findingActor({ ...base, via: { kind: 'ai_agent', name: 'Claude' } }).name).toBe(
-      'Former member'
+      'A member'
     )
   })
 
@@ -31,7 +31,7 @@ describe('no e-mail address on the timeline', () => {
       created_at: '2026-10-28T10:00:00Z',
       updated_at: '2026-10-28T10:00:00Z',
     } as unknown as Parameters<typeof commentToItem>[0])
-    expect(item.actor.name).toBe('Former member')
+    expect(item.actor.name).toBe('A member')
   })
 
   it('does not carry the address out of the API answer', () => {

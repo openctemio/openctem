@@ -6,6 +6,7 @@ import (
 
 	"github.com/lib/pq"
 
+	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/remediation"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/filterspec"
@@ -97,16 +98,21 @@ func (r *RemediationOwnerAccessRepository) TaskOpenPrimaryRefs(ctx context.Conte
 	return out, nil
 }
 
-// SearchOwnerUsers returns active members of the tenant whose name or email
-// contains q (all when empty), by name.
-func (r *RemediationOwnerAccessRepository) SearchOwnerUsers(ctx context.Context, tenantID shared.ID, q string, limit int) ([]remediation.OwnerUser, error) {
+// SearchOwnerUsers returns active members of the tenant whose name contains q
+// (all when empty), by name, those who may only look (no findings:fix_apply)
+// last. byAddress also matches the e-mail; without it the name matched is the
+// shown one, which is never an address.
+func (r *RemediationOwnerAccessRepository) SearchOwnerUsers(ctx context.Context, tenantID shared.ID, q string, limit int, byAddress bool) ([]remediation.OwnerUser, error) {
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT u.id, u.name, u.email
+		SELECT u.id, u.name, u.email,
+		       NOT COALESCE((`+effectiveHolderSQL("$6")+`), FALSE) AS view_only
 		FROM tenant_members m JOIN users u ON u.id = m.user_id
+		LEFT JOIN v_user_effective_role ver ON ver.tenant_id = m.tenant_id AND ver.user_id = m.user_id
 		WHERE m.tenant_id = $1 AND m.status = 'active' AND u.status = 'active'
-		  AND ($2 = '' OR u.name ILIKE $3 ESCAPE '\' OR u.email ILIKE $3 ESCAPE '\')
-		ORDER BY lower(u.name), u.id LIMIT $4`,
-		tenantID.String(), q, "%"+filterspec.EscapeLike(q)+"%", limit)
+		  AND ($2 = '' OR `+shownNameSQL("u.name")+` ILIKE $3 ESCAPE '\' OR ($5 AND (u.name ILIKE $3 ESCAPE '\' OR u.email ILIKE $3 ESCAPE '\')))
+		ORDER BY view_only, lower(u.name), u.id LIMIT $4`,
+		tenantID.String(), q, "%"+filterspec.EscapeLike(q)+"%", limit, byAddress,
+		permission.FindingsFixApply.String())
 	if err != nil {
 		return nil, fmt.Errorf("search owner users: %w", err)
 	}
@@ -114,7 +120,7 @@ func (r *RemediationOwnerAccessRepository) SearchOwnerUsers(ctx context.Context,
 	var out []remediation.OwnerUser
 	for rows.Next() {
 		var u remediation.OwnerUser
-		if err := rows.Scan(&u.ID, &u.Name, &u.Email); err != nil {
+		if err := rows.Scan(&u.ID, &u.Name, &u.Email, &u.ViewOnly); err != nil {
 			return nil, fmt.Errorf("search owner users: %w", err)
 		}
 		out = append(out, u)
