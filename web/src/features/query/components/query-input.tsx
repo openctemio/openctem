@@ -892,7 +892,7 @@ function HighlightedTextarea({
         className={cn(
           box,
           className,
-          'dark:bg-input/30 pointer-events-none absolute inset-0 max-h-none min-h-0 resize-none overflow-hidden border-transparent'
+          'bg-card pointer-events-none absolute inset-0 max-h-none min-h-0 resize-none overflow-hidden border-transparent'
         )}
       >
         {tokens.map((tok, i) => (

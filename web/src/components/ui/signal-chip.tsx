@@ -16,8 +16,8 @@ export type SignalChipProps = Omit<React.ComponentProps<'span'>, 'children'> & {
   /** Red text too (past due, overdue). Only with the alert tone. */
   alertText?: boolean
   /**
-   * Qualifiers of the fact ("Past due", "Ransomware"): a second segment of the
-   * chip, divided by a CSS border (no glyph). The accessible name joins them:
+   * Qualifiers of the fact ("Past due", "Ransomware"): a second part of the
+   * chip, set apart by space (no glyph). The accessible name joins them:
    * "KEV, past due".
    */
   qualifiers?: string[]
@@ -28,8 +28,8 @@ export type SignalChipProps = Omit<React.ComponentProps<'span'>, 'children'> & {
 
 /**
  * One supporting fact that raises the urgency of something else (known
- * exploited, EPSS, internet-facing, due or overdue, intrusive): a neutral
- * chip. Only the icon may carry colour (red for the alert tone), so a row
+ * exploited, EPSS, internet-facing, due or overdue, intrusive): an icon
+ * and its text, with no frame. Only the icon may carry colour (red for the alert tone), so a row
  * of chips never out-shouts the priority box. The text is always present.
  */
 export const SignalChip = React.forwardRef<HTMLSpanElement, SignalChipProps>(function SignalChip(
@@ -58,8 +58,8 @@ export const SignalChip = React.forwardRef<HTMLSpanElement, SignalChipProps>(fun
       data-tone={tone}
       data-segmented={segmented ? 'true' : undefined}
       className={cn(
-        'inline-flex h-[22px] w-fit max-w-[200px] shrink-0 items-center whitespace-nowrap rounded-sm border border-border bg-transparent text-xs font-semibold leading-none text-foreground',
-        !segmented && 'gap-1 px-1.5',
+        'inline-flex h-5 w-fit max-w-[200px] shrink-0 items-center whitespace-nowrap rounded-sm text-xs font-medium leading-none text-foreground',
+        segmented ? 'gap-1.5' : 'gap-1',
         tone === 'alert' && alertText && 'text-destructive',
         className
       )}
@@ -67,7 +67,7 @@ export const SignalChip = React.forwardRef<HTMLSpanElement, SignalChipProps>(fun
       aria-label={aria}
       data-slot={slot}
     >
-      <span className={cn('inline-flex items-center gap-1', segmented && 'h-full pl-1.5 pr-1.5')}>
+      <span className={'inline-flex items-center gap-1'}>
         {Icon && (
           <Icon
             className={cn(
@@ -80,10 +80,7 @@ export const SignalChip = React.forwardRef<HTMLSpanElement, SignalChipProps>(fun
         {children}
       </span>
       {segmented && (
-        <span
-          data-slot="signal-chip-qualifier"
-          className="inline-flex h-full items-center gap-1 border-l border-border px-1.5"
-        >
+        <span data-slot="signal-chip-qualifier" className="inline-flex items-center gap-1">
           {quals.map((q) => (
             <span key={q}>{q}</span>
           ))}

@@ -296,10 +296,75 @@ kind.
 
 | Role                      | Token             | px  |
 | ------------------------- | ----------------- | --- |
-| Small (chips inside text) | `--radius-sm`     | 4   |
-| Controls, chips           | `--radius-md`     | 6   |
+| Chips (rows, inside text) | `--radius-sm`     | 4   |
+| Controls                  | `--radius-md`     | 6   |
 | Cards, menus              | `--radius-lg`     | 8   |
 | Dialogs (open: 10 or 8)   | `--dialog-radius` | 8   |
+
+### Buttons and fields
+
+A button and a field sit on the card surface (`--card`) and differ by their
+border.
+
+- A button (`Button` `outline` and `toggle`, `Toggle` `outline`, a toolbar
+  choice, a filter token) has the pale border `--button-border`. Its label or icon says what it
+  is, so the border may be below 3:1. In light it is `--border`, the line of a
+  card; in dark it is one step brighter, between `--border` and
+  `--border-strong`, so a button stands out on the page and on a card. Card
+  edges and row lines keep `--border`.
+- A field (input, textarea, select, checkbox, radio, code boxes, the markdown
+  editor, the chosen segment of a `ChoiceGroup`) has the clear border `--input`,
+  3:1 against the surface (`contrast.test.ts`).
+- Neither casts a shadow: shadows are for floating layers (menus, popovers,
+  sheets, dialogs).
+- A filled button has no border of its own; in forced colours, where the fill
+  is gone, it draws one (`forced-colors:border`).
+- No tint of the border colour as a background (`bg-input/30`).
+
+`components/ui/__tests__/calm-controls.test.tsx` checks all of it.
+
+### Row chips
+
+Chips side by side keep 8px between them: a chip with no frame is told apart by
+the space.
+
+The chips of a list row are 20 px high (`h-5`) with radius 4, 12 px text. A chip
+has a fill or an edge, never both.
+
+| Value                  | Look                                                         |
+| ---------------------- | ------------------------------------------------------------ |
+| Priority P0            | pale violet fill                                             |
+| Priority P1            | violet edge                                                  |
+| Priority P2, P3        | plain border                                                 |
+| Status                 | tint without an edge; "New" is secondary text, dashed circle |
+| KEV and other signals  | icon and text, no frame                                      |
+| Overdue                | pale red fill (`--tone-danger-*`)                            |
+| Due soon               | warning-colour text                                          |
+| Due later              | secondary text                                               |
+| Unknown or quiet value | edge (dashed when unknown), no fill                          |
+
+A row carries at most two coloured fills that call for action: priority P0 and
+overdue. Severity keeps its shapes. "Whose turn" is secondary text until a
+person is named. `components/ui/__tests__/calm-row-chips.test.tsx` and
+`styles/__tests__/contrast.test.ts` check it.
+
+### The list surface
+
+A list sits on the card surface (`--card`, `--radius-lg`, a `--border` frame),
+so its rows are set apart from the page. Rows are divided by
+`--border-subtle`; only the header/body edge is `--border`.
+
+- `DataTable` does this for its table and its phone cards, and names the
+  surface (`--dt-surface`): the sticky header and the pinned columns are filled
+  with the same colour as the rows.
+- `Table` rows are on the card surface too, in the corners of the frame around
+  them.
+- A list built by hand (a framed `divide-y` box) is debt: it moves to
+  `DataTable`, or takes `bg-card`, when its page is changed. The count per file
+  only goes down (`lib/__tests__/list-surface-debt.json`).
+
+`features/shared/components/data-table/__tests__/data-table-list-surface.test.tsx`
+checks the surface.
 
 ### Popups
 

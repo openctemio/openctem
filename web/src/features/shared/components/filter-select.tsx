@@ -138,7 +138,7 @@ export function FilterSelect<V extends string>({
       value
     )
   const box =
-    'h-control-field max-w-full min-w-0 items-center rounded-md border text-body max-md:h-control-touch max-md:text-dense'
+    'h-control-field max-w-full min-w-0 items-center rounded-md border border-button-border text-body max-md:h-control-touch max-md:text-dense'
 
   // Two layers (owner reports 2026-11-27 and 2026-11-28):
   // - the place: an invisible copy of the token, in the flow, as wide as the
