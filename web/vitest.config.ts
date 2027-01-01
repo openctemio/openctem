@@ -22,6 +22,9 @@ export default defineConfig({
     // A test that hangs still fails. The default of 5 s failed guards that read
     // every source file (2 s alone) when the machine ran other suites as well.
     testTimeout: 20_000,
+    // The setup file loads the action menu before each test; 10 s, the default,
+    // was too short for it on a busy machine.
+    hookTimeout: 30_000,
 
     // `--shard=i/n` balanced by recorded run time (VITEST_DURATIONS); Vitest's
     // own split when no durations are given.
