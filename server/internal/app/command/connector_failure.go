@@ -1,6 +1,7 @@
 package command
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 
@@ -27,7 +28,7 @@ var connectorNetworkFailures = []connectorFailure{
 	{"name_not_found", "the Tenable.sc name does not resolve", []string{"no such host", "did not resolve", "server misbehaving"}},
 	{"certificate", "the certificate of Tenable.sc was not accepted", []string{"TLS verification failed", "certificate matches no pin"}},
 	{"timeout", "Tenable.sc did not answer in time", []string{"i/o timeout", "deadline exceeded", "Client.Timeout", "handshake timeout", "timeout awaiting"}},
-	{"unreachable", "the connector could not reach Tenable.sc", []string{"tenable.sc request failed", "dial tcp"}},
+	{"unreachable", "the connector could not reach Tenable.sc", []string{"tenable.sc request failed", "tenable.sc read", "dial tcp", "read tcp", "write tcp"}},
 }
 
 // connectorFailures are the other known failures of a sync, checked before
@@ -46,6 +47,13 @@ var connectorFailures = []connectorFailure{
 var connectorNotTenable = connectorFailure{"not_tenable_sc", "the answer is not the one Tenable.sc gives",
 	[]string{"redirect", "malformed JSON", "envelope without", "unexpected response", "unreadable", "answered http", "older than 5.13"}}
 
+// connectorScanParts are the parts of a scan failure that coverage acts on
+// (licence, blocked import, purge, refusal before launch). They stay beside
+// the fixed text that replaces the rest.
+var connectorScanParts = regexp.MustCompile(`LICENCE_CAPACITY|IMPORT_BLOCKED|purge_unverified|` + //nolint:misspell // the connector's published wire code
+	`tenable\.sc connector refused the job|scan_result_id=\d{1,12}\b|` +
+	`after purging \d{1,6} address\(es\) of the previous batch from "[^"]{1,128}"`)
+
 func (f connectorFailure) matches(msg string) bool {
 	return slices.ContainsFunc(f.marks, func(m string) bool { return strings.Contains(msg, m) })
 }
@@ -54,8 +62,8 @@ func (f connectorFailure) text() string { return f.code + ": " + f.sentence }
 
 // connectorFailureText is what the platform keeps of the failure text of a
 // connector job. A sync keeps a fixed answer for every text; a scan keeps
-// its own texts (the platform reads the import and licence codes in them)
-// except those that describe the network.
+// its own texts except those that describe the network, of which only the
+// parts coverage acts on stay.
 func connectorFailureText(t commanddom.CommandType, msg string) string {
 	var known []connectorFailure
 	switch t {
@@ -67,9 +75,13 @@ func connectorFailureText(t commanddom.CommandType, msg string) string {
 		return msg
 	}
 	for _, f := range known {
-		if f.matches(msg) {
-			return f.text()
+		if !f.matches(msg) {
+			continue
 		}
+		if t == commanddom.CommandTypeConnectorScan {
+			return strings.Join(append(connectorScanParts.FindAllString(msg, -1), f.text()), "; ")
+		}
+		return f.text()
 	}
 	if t == commanddom.CommandTypeConnectorScan {
 		return msg

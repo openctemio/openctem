@@ -262,7 +262,8 @@ integration (`internal/app/command/connector_failure.go`). Codes:
 `address_refused`, `name_not_found`, `certificate`, `timeout`, `unreachable`,
 `keys_missing`, `keys_refused`, `not_tenable_sc`, `refused`,
 `connector_outdated`, `too_many_records`, `report_refused`, `sync_failed`.
-A failed scan keeps its text unless it describes the network. The detail is
+A failed scan keeps its text unless it describes the network; then only the
+parts the coverage rotation acts on stay beside the fixed text. The detail is
 in the connector's log.
 
 Stored API keys go only where they were entered for: a change of the

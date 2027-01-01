@@ -49,6 +49,7 @@ func TestTenableUpdate_CAChangeNeedsTheKeysAgain(t *testing.T) {
 		"another CA":          {testCAOne, map[string]any{"ca_pem": testCATwo}, "", true},
 		"a CA added":          {"", map[string]any{"ca_pem": testCATwo}, "", true},
 		"the CA removed":      {testCAOne, map[string]any{"ca_pem": ""}, "", true},
+		"the CA set to null":  {testCAOne, map[string]any{"ca_pem": nil}, "", true},
 		"empty keys":          {testCAOne, map[string]any{"ca_pem": testCATwo}, "empty", true},
 		"the same CA":         {testCAOne, map[string]any{"ca_pem": testCAOne + "\n"}, "", false},
 		"CA not sent":         {testCAOne, map[string]any{"allow_scans": true}, "", false},

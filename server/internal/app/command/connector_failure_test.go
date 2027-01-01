@@ -48,6 +48,34 @@ func TestFail_ConnectorErrorTextsAreFixed(t *testing.T) {
 		})
 	}
 
+	// A connection that breaks while the answer is read names both ends.
+	for _, raw := range []string{
+		"tenable.sc read: read tcp 172.18.0.5:51234->" + ip + ":443: read: connection reset by peer",
+		"giving up after 5 attempts: write tcp 172.18.0.5:51234->" + ip + ":443: write: broken pipe",
+	} {
+		for _, typ := range []commanddom.CommandType{sync, scan} {
+			if got := failedText(t, typ, raw); !strings.HasPrefix(got, "unreachable: ") || strings.Contains(got, ip) {
+				t.Fatalf("%s stored %q", typ, got)
+			}
+		}
+	}
+
+	// A scan keeps what coverage acts on beside the fixed text.
+	lost := "tenable.sc request failed: dial tcp " + ip + ":443: connect: connection refused"
+	for _, part := range []string{
+		"LICENCE_CAPACITY", //nolint:misspell // the connector's wire code
+		"IMPORT_BLOCKED",
+		"scan_result_id=7",
+		"purge_unverified",
+		"tenable.sc connector refused the job",
+		`after purging 3 address(es) of the previous batch from "rotation"`,
+	} {
+		got := failedText(t, scan, part+" (status unavailable: "+lost+")")
+		if !strings.Contains(got, part) || !strings.Contains(got, "unreachable: ") || strings.Contains(got, ip) {
+			t.Fatalf("stored %q, want %q and no address", got, part)
+		}
+	}
+
 	// The platform reads these to stop asking an old connector for features,
 	// and to take a blocked import up again.
 	if got := failedText(t, sync, `tenable.sc connector refused the job: unknown field "y"`); !strings.Contains(got, "refused the job") ||
