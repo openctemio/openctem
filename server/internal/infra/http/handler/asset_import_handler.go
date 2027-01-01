@@ -2,6 +2,7 @@ package handler
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 
@@ -27,13 +28,21 @@ func (h *AssetImportHandler) SetAuditService(svc *auditapp.AuditService) {
 	h.auditService = svc
 }
 
-// auditImport records a finished import (counts only, never row data).
+// auditImport records an import (counts only, never row data). One that
+// stopped before the last row is recorded as failed.
 func (h *AssetImportHandler) auditImport(r *http.Request, source string, result *asset.AssetImportResult) {
 	if h.auditService == nil || result == nil {
 		return
 	}
-	event := auditapp.NewSuccessEvent(auditdom.ActionAssetImported, auditdom.ResourceTypeAsset, "").
-		WithMessage("Assets imported from "+source).
+	event := auditapp.NewSuccessEvent(auditdom.ActionAssetImported, auditdom.ResourceTypeAsset, "")
+	message := "Assets imported from " + source
+	if result.Unfinished {
+		event = auditapp.NewFailureEvent(auditdom.ActionAssetImported, auditdom.ResourceTypeAsset, "",
+			errors.New("the import stopped before the last row"))
+		message = "Assets partly imported from " + source
+	}
+	event = event.
+		WithMessage(message).
 		WithSeverity(auditdom.SeverityForAction(auditdom.ActionAssetImported)).
 		WithMetadata("source", source).
 		WithMetadata("created", result.AssetsCreated).
@@ -62,7 +71,7 @@ const MaxAssetCSVImportBody = 50 << 20
 
 // ImportCSV handles POST /api/v1/assets/import/csv
 // @Summary      Import assets from CSV
-// @Description  Creates or updates assets from a CSV body (at most 50 MB). Needs assets:write and assets:import.
+// @Description  Creates assets from a CSV body (at most 50 MB); rows whose asset exists are skipped. An import that runs out of request time answers 503 IMPORT_UNFINISHED with what it wrote; sending the same file again continues. Needs assets:write and assets:import.
 // @Tags         Assets
 // @Accept       text/csv
 // @Produce      json
@@ -70,6 +79,8 @@ const MaxAssetCSVImportBody = 50 << 20
 // @Success      200  {object}  asset.AssetImportResult
 // @Failure      400  {object}  apierror.Error
 // @Failure      403  {object}  apierror.Error
+// @Failure      413  {object}  apierror.Error
+// @Failure      503  {object}  apierror.Error  "IMPORT_UNFINISHED; details holds the counts"
 // @Router       /assets/import/csv [post]
 func (h *AssetImportHandler) ImportCSV(w http.ResponseWriter, r *http.Request) {
 	tenantID := middleware.MustGetTenantID(r.Context())
@@ -86,12 +97,32 @@ func (h *AssetImportHandler) ImportCSV(w http.ResponseWriter, r *http.Request) {
 	}
 	result, err := h.service.ImportCSVAssetsGuarded(r.Context(), tenantID, r.Body, guard)
 	if err != nil {
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			apierror.New(http.StatusRequestEntityTooLarge, apierror.CodeBadRequest,
+				"The file is larger than 50 MB; nothing was imported").WriteJSON(w)
+			return
+		}
 		apierror.WriteServiceError(w, h.logger, err, "Asset")
 		return
 	}
 	h.auditImport(r, "csv", result)
 
+	if result.Unfinished {
+		writeImportUnfinished(w, result)
+		return
+	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
 	_ = json.NewEncoder(w).Encode(result)
+}
+
+// writeImportUnfinished answers an import that ran out of request time: an
+// error, so that no caller takes it for the whole file, with what was written.
+func writeImportUnfinished(w http.ResponseWriter, result *asset.AssetImportResult) {
+	w.Header().Set("Retry-After", "1")
+	apierror.New(http.StatusServiceUnavailable, apierror.CodeImportUnfinished, fmt.Sprintf(
+		"The import stopped before the end of the file: %d rows handled, %d assets created. Send the same file again to continue.",
+		result.RowsRead, result.AssetsCreated,
+	)).WithDetails(result).WriteJSON(w)
 }

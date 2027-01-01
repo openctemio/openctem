@@ -626,7 +626,7 @@ export default function AdminHealthPage() {
     <Main>
       <PageStack>
         <PageHeader
-          title={t('admin.nav.health', 'Health')}
+          title={t('admin.nav.health', 'System health')}
           description={t(
             'admin.health.description',
             'The health of this installation: services, storage, backup, certificates, version, work queues, sensors and background jobs. Read-only: backup, restore and upgrade run from the kit on the host.'

@@ -170,9 +170,18 @@ func (s *VulnerabilityService) SelfApproveSolo(ctx context.Context, in SelfAppro
 		return nil, vulnerability.ErrDecisionOverdue
 	case a.IsExpired():
 		return nil, fmt.Errorf("%w: the requested acceptance end has passed; submit a new request", shared.ErrValidation)
-	case !a.IsOwnRequestOf(uid):
-		// Nor is an AI application's proposal decided by the person it acted
-		// for, not even alone: they reject it and act themselves.
+	}
+	// A request the caller's AI application filed for them is theirs only
+	// where the organization lets one person decide (approval_own_decision.go).
+	ownAI := a.IsOwnAIRequestOf(uid)
+	if ownAI {
+		decision, err := s.OwnDecisionFor(ctx, tid, uid, a)
+		if err != nil {
+			return nil, err
+		}
+		ownAI = decision != OwnDecisionNone
+	}
+	if !ownAI && !a.IsOwnRequestOf(uid) {
 		return nil, vulnerability.ErrSoloApprovalNotAllowed
 	}
 	// An accepted risk under the risk acceptance level "all" is four-eyes:
@@ -217,7 +226,11 @@ func (s *VulnerabilityService) SelfApproveSolo(ctx context.Context, in SelfAppro
 		limit := now.Add(vulnerability.SoloAcceptanceLimit(f))
 		a.ExpiresAt = &limit
 	}
-	if err := a.SelfApprove(uid, reason, acceptAlone); err != nil {
+	selfApprove := a.SelfApprove
+	if ownAI {
+		selfApprove = a.SelfApproveOwnAI
+	}
+	if err := selfApprove(uid, reason, acceptAlone); err != nil {
 		return nil, err
 	}
 	shortened := false
