@@ -63,7 +63,7 @@ func TestAccessThroughATaskEndsWithTheTask(t *testing.T) {
 		"handed over": {end: func(_ mcpPerson, task, _ string) {
 			change(task, map[string]any{"assignee_user_id": other.id.String(), "confirm_owner_access": true})
 		}},
-		"cancelled": {end: func(_ mcpPerson, task, _ string) { change(task, map[string]any{"cancel": true, "note": "not needed"}) }},
+		"canceled": {end: func(_ mcpPerson, task, _ string) { change(task, map[string]any{"cancel": true, "note": "not needed"}) }},
 		"left the team": {team: true, end: func(p mcpPerson, _, team string) {
 			if code, out := r.call(r.tokenA, http.MethodDelete, "/api/v1/groups/"+team+"/members/"+p.id.String(), nil); code >= 300 {
 				t.Fatalf("leave the team: %d %.400s", code, out)
@@ -182,7 +182,7 @@ func TestFindingTimelineNamesPeopleWithoutAddresses(t *testing.T) {
 	}
 	r.allowDetails(r.tenantA, reader)
 	app := r.act(reader, "get_finding", map[string]any{"finding_id": r.findingIn, "include": []string{"history", "comments"}})
-	if !strings.Contains(app, "parts") || strings.Contains(app, address) {
+	if !strings.Contains(app, `"history"`) || strings.Contains(app, address) {
 		t.Errorf("the MCP history: %s", app)
 	}
 }
