@@ -47,6 +47,8 @@ type MCPWorkReaders struct {
 	Tasks     mcpTaskReader
 	Inbox     mcpInboxReader
 	Changes   mcpChangeReader
+	// SLAClock tells a corrected deadline; left nil the block is left out.
+	SLAClock FindingSLAClockReader
 }
 
 type mcpApprovalReader interface {
@@ -236,6 +238,8 @@ type mcpFindingFacts struct {
 	CWE           []string   `json:"cwe,omitempty"`
 	CVSSScore     *float64   `json:"cvss_score,omitempty"`
 	CVSSVector    string     `json:"cvss_vector,omitempty"`
+	// SLACorrection: the deadline was put back after a fault of the platform.
+	SLACorrection *FindingSLACorrectionResponse `json:"sla_correction,omitempty"`
 }
 
 func toFindingFacts(f *vulnerability.Finding) mcpFindingFacts {
@@ -277,6 +281,9 @@ type mcpFindingDetail struct {
 	mcpFindingDTO
 	mcpFindingTarget
 	mcpFindingFacts
+	// NotSeenNote and HeldNote say not_seen_since and held in words.
+	NotSeenNote string `json:"not_seen_note,omitempty"`
+	HeldNote    string `json:"held_note,omitempty"`
 }
 
 func (h *MCPHandler) toolGetFinding(ctx context.Context, tenantID string, raw json.RawMessage) (any, error) {

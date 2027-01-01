@@ -59,7 +59,7 @@ if [ "\$1" = compose ]; then
 	shift
 	case "\$1" in
 	run) case "\$*" in *"--entrypoint sleep db-roles"*) ;; *db-check) echo "\${DB_NAME:-}" >>"$work/db-check.log"; [ ! -e "$work/db-check-refuses" ] || exit 1 ;; esac ;;
-	exec) shift; [ "\$1" = -T ] && shift; shift; exec "$real_docker" exec -i "$pg" "\$@" ;;
+	exec) shift; while [ "\$1" = -T ] || [ "\$1" = -e ]; do [ "\$1" = -T ] || shift; shift; done; shift; exec "$real_docker" exec -i "$pg" "\$@" ;;
 	config) case "\$*" in *recovery-kit) echo "${KIT_TEST_IMAGE:-kit-image}"; exit ;; esac; [ "\${2:-}" = --images ] && echo "$image" || echo '  "name": "restoretest",' ;;
 	esac
 	exit 0

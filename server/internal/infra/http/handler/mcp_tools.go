@@ -116,6 +116,9 @@ type mcpFindingDTO struct {
 	// AssetOutOfScope: the finding is hidden now, because its asset is not
 	// the organization's, retired or archived.
 	AssetOutOfScope bool `json:"asset_out_of_scope,omitempty"`
+	// NotSeenSince and Held: see mcp_finding_flags.go.
+	NotSeenSince *time.Time `json:"not_seen_since,omitempty"`
+	Held         []string   `json:"held,omitempty"`
 	// AICheck is what an AI last concluded; absent where none did.
 	AICheck *mcpAICheck `json:"ai_check,omitempty"`
 }
@@ -191,6 +194,8 @@ func toFindingDTO(f *vulnerability.Finding, assetName string, whole bool) mcpFin
 		SLADeadline:     f.SLADeadline(),
 		FirstDetectedAt: f.FirstDetectedAt(),
 		AssetOutOfScope: f.AssetOutOfScope(),
+		NotSeenSince:    mcpNotSeenSince(f),
+		Held:            mcpHeld(f),
 	}
 }
 
@@ -359,7 +364,7 @@ const mcpPageSchema = `{"type":"object","properties":{` +
 // filters under plain names.
 var mcpFindingListSchema = `{"type":"object","properties":{` +
 	`"view":{"type":"string","description":"id or exact name of a saved view (list_saved_views); the other params replace its filters field by field"},` +
-	`"filter":{"type":"string","description":"` + mcpFilterHint + `, e.g. severity>=high kev=true -status:accepted"},` +
+	`"filter":{"type":"string","description":"` + mcpFilterHint + `, e.g. severity>=high kev=true -status:accepted observation=stale verification_state=held"},` +
 	`"severity":{"type":"string","description":"comma list of critical|high|medium|low|info|none"},` +
 	`"status":{"type":"string","description":"comma list of new|confirmed|in_progress|fix_applied|resolved|false_positive|accepted|duplicate"},` +
 	`"state":{"type":"string","description":"open|fixed|dispositioned|closed (status groups)"},` +
@@ -658,11 +663,61 @@ func (h *MCPHandler) listFindings(ctx context.Context, tenantID string, a findin
 	meta := pageMeta(pagination.Pagination{Page: spec.Page, PerPage: spec.PerPage}, res.Total)
 	noteCappedTotal(meta, res.TotalCapped)
 	meta["status_note"] = mcpStatusNote
+	if hasFindingFlags(out) {
+		meta["flags_note"] = mcpFlagsNote
+	}
+	if err := h.noteHeld(ctx, tenantID, spec, meta); err != nil {
+		return nil, err
+	}
 	if note := h.searchNote(ctx, spec); note != "" {
 		meta["search_note"] = note
 	}
+	if u := h.findingsListURL(a, tenantID); u != "" && middleware.IsDelegatedCredential(ctx) {
+		meta["console_url"] = u
+	}
 	h.noteScope(ctx, tenantID, meta)
 	return untrustedResult(map[string]any{"findings": out}, meta), nil
+}
+
+// findingsListURL is the Findings page with the filter of a, where the person
+// goes on with the list and exports it. "" when the page cannot show the same.
+func (h *MCPHandler) findingsListURL(a findingListArgs, tenantID string) string {
+	q, err := a.values()
+	if err != nil || strings.TrimSpace(a.View) != "" {
+		return ""
+	}
+	q.Del("page")
+	q.Del("per_page")
+	if f := strings.TrimSpace(a.Filter); f != "" {
+		q.Set("fq", f)
+	}
+	path := findingsPage(q)
+	if path == "" {
+		return ""
+	}
+	return h.consoleURL(path, tenantID)
+}
+
+// mcpHeldNote tells a model what held_for_a_check counts.
+const mcpHeldNote = "held_for_a_check of these findings wait for a check (the target refused or slowed the scan): " +
+	"they are listed here but left out of risk figures and dashboard counts, so say how many are held"
+
+// noteHeld says how many of the findings the list selects are held.
+func (h *MCPHandler) noteHeld(ctx context.Context, tenantID string, spec *filterspec.Spec, meta map[string]any) error {
+	aiTLPs, err := h.aiAllowedTLPs(ctx, tenantID)
+	if err != nil {
+		return err
+	}
+	caller := h.filterCaller(ctx, tenantID)
+	caller.PentestAIAllowTLP = aiTLPs
+	n, err := h.findings.CountHeldBySpec(ctx, caller, spec)
+	if err != nil {
+		return err
+	}
+	if n > 0 {
+		meta["held_for_a_check"], meta["held_note"] = n, mcpHeldNote
+	}
+	return nil
 }
 
 // The words a model reads beside a total that stopped counting, so it never

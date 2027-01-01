@@ -137,3 +137,34 @@ func TestDescribeCondition_PlainWords(t *testing.T) {
 		t.Errorf("digest title %q", title)
 	}
 }
+
+type pendingNotice bool
+
+func (p pendingNotice) SensorNoticePending(context.Context, shared.ID) (bool, error) {
+	return bool(p), nil
+}
+
+// Checks paused by a gone sensor are named in the sensor notice: no second
+// in-app notice while that one is still to come. Other conditions stay.
+func TestSendAlert_SensorPausesAreLeftToTheSensorNotice(t *testing.T) {
+	paused := covdom.AlertCondition{Capability: "probe.http", Kind: covdom.AlertReadiness, Reason: covdom.ReadySensorOffline, Count: 3}
+	other := covdom.AlertCondition{Capability: "dns.email", Kind: covdom.AlertFailing, Count: 1}
+	for name, tc := range map[string]struct {
+		pending bool
+		send    []covdom.AlertCondition
+		want    int
+	}{
+		"pending: paused only":  {true, []covdom.AlertCondition{paused}, 0},
+		"pending: mixed":        {true, []covdom.AlertCondition{paused, other}, 1},
+		"already told: as ever": {false, []covdom.AlertCondition{paused}, 1},
+	} {
+		rec := &recordingNotifier{}
+		svc := NewService(nil, logger.NewNop())
+		svc.EnableAlerts(nil, oneAdmin{id: shared.NewID()}, rec, nil)
+		svc.SetSensorNotices(pendingNotice(tc.pending))
+		svc.sendAlert(context.Background(), shared.NewID(), tc.send)
+		if len(rec.got) != tc.want {
+			t.Errorf("%s: %d notices, want %d", name, len(rec.got), tc.want)
+		}
+	}
+}

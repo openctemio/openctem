@@ -9,7 +9,7 @@ import (
 )
 
 // The severity tool and the way back of what it changed
-// (docs/specs/ai-acts.md, R8l and "Undo").
+// (docs/specs/ai-acts.md, R8o and "Undo").
 
 // approvals sets who decides what lowers a severity: off or all.
 func (r *mcpPermRig) approvals(level string) {
@@ -57,7 +57,7 @@ func (r *mcpPermRig) decideSeverity(p mcpPerson, finding, request, how string) {
 }
 
 // A raise applies and is recorded; lowering waits for a second person, and
-// the answer says that nothing has changed (R8l).
+// the answer says that nothing has changed (R8o).
 func TestRequestSeverity_RaiseAppliesLoweringWaits(t *testing.T) {
 	r := newMCPRequestRig(t)
 	r.approvals("all")

@@ -9,7 +9,7 @@
  * and labels for compile-time checks and for rendering before it loads.
  */
 
-export const ASSET_REGISTRY_VERSION = '1ec5699a535411a1'
+export const ASSET_REGISTRY_VERSION = '7cdb242e0376e4e6'
 
 export type AssetLens =
   | 'external_surface'

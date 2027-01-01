@@ -82,7 +82,7 @@ var Registry = []Definition{
 		UserFacing: true,
 		Permission: "findings:read",
 		MCP:        []string{"list_findings", "get_finding", "finding_stats", "list_active_cves", "explain_finding_priority", "list_finding_transitions", "list_remediation_groups", "my_work", "get_status", "report_fix", "withdraw_request", "update_findings", "undo_change", "request_retest", "request_severity"},
-		Jobs:       []string{"ApprovalExpirationController", "AIWorkerRunSweepController", "SourceRetirementController", "ApprovalMaterialChangeController", "VEXRequestNoticeController", "VEXRequestCleanupController", "ApprovalDigestController", "WorkEmailController", "FindingPriorityController", "FindingPriorityReconcileController", "PriorityAuditRetentionController", "EvidenceRetentionController", "AttachmentRetentionController", "AttachmentScanController", "ReportFileMigrationController", "ScannerOutputRetentionController", "RiskSnapshotController", "IngestWorkerController", "IngestReceiptRetentionController", "IngestQueueRetentionController", "JobRecoveryController", "RetestScheduler", "ThreatIntelRefreshController", "KEVRefreshController", "VulnMatchController", "VulnFeedImportController", "FeedRelayController", "VEXStatementExpiryController"},
+		Jobs:       []string{"ApprovalExpirationController", "AIWorkerRunSweepController", "SourceRetirementController", "ApprovalMaterialChangeController", "VEXRequestNoticeController", "VEXRequestCleanupController", "ApprovalDigestController", "WorkEmailController", "FindingPriorityController", "FindingPriorityReconcileController", "PriorityAuditRetentionController", "EvidenceRetentionController", "AttachmentRetentionController", "AttachmentScanController", "ReportFileMigrationController", "ScannerOutputRetentionController", "RiskSnapshotController", "IngestWorkerController", "IngestReceiptRetentionController", "IngestQueueRetentionController", "JobRecoveryController", "RetestScheduler", "ThreatIntelRefreshController", "KEVRefreshController", "VulnMatchController", "VulnFeedImportController", "FeedRelayController", "VEXStatementExpiryController", "StoredFindingScreenController"},
 	},
 	{
 		ID: ModuleScans, Slug: "scans", Name: "Scans",
@@ -106,7 +106,7 @@ var Registry = []Definition{
 		},
 		Routes: []string{"/api/v1/attack-surface", "/api/v1/easm", "/api/v1/assets/{id}/web-evidence"},
 		MCP:    []string{"get_exposure_chains"},
-		Jobs:   []string{"CertMonitorController", "DomainExpiryController", "EASMDNSController", "EASMLookalikeController", "PageMonitorController", "EASMNetworkSeedController", "EASMAddressAutoAddController", "EASMWeeklyDigestController", "EASMPostureController", "GraphEnrichmentController", "ScopeJoinController"},
+		Jobs:   []string{"CertMonitorController", "CertificateExpiryController", "DomainExpiryController", "EASMDNSController", "EASMLookalikeController", "PageMonitorController", "EASMNetworkSeedController", "EASMAddressAutoAddController", "EASMWeeklyDigestController", "EASMPostureController", "GraphEnrichmentController", "ScopeJoinController"},
 	},
 	{
 		ID: ModuleScopeConfig, Slug: "scope-config", Name: "Scope Config",

@@ -1,7 +1,7 @@
 package handler
 
 // request_severity: an application changes the severity of one finding for its
-// person, by the rules of the findings page (docs/specs/ai-acts.md, R8l). A
+// person, by the rules of the findings page (docs/specs/ai-acts.md, R8o). A
 // raise applies. What lowers the severity applies only where the page lets
 // this person decide alone; otherwise it becomes a request that a second
 // person decides on the page.

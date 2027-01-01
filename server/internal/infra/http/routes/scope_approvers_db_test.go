@@ -15,7 +15,7 @@ import (
 // codeTOTP accepts one code, once (a used code cannot be replayed).
 type codeTOTP struct{ used map[string]bool }
 
-func (c *codeTOTP) VerifyFreshTOTP(_ context.Context, userID, code string) error {
+func (c *codeTOTP) VerifyFreshTOTP(_ context.Context, userID, tenantID, code string) error {
 	if code != "123456" || c.used[userID] {
 		return scopedom.ErrSelfApprovalBadCode
 	}

@@ -92,6 +92,9 @@ The agent calls `check_scope` with the target and `passive`, `active` or `intrus
 The roles Remediator and Remediation lead can read findings and comment, but not read the scope. An agent connected by them does not test:
 ask someone who may read the scope.
 
+The answer is `refused` with `excluded` for a target your organization excluded, and with `not_decided` for a target no scope
+entry covers yet.
+
 If a target is refused, ask someone who manages Scoping. The agent cannot change the scope.
 
 ## 4. Test

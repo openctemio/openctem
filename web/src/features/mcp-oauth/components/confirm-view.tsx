@@ -26,6 +26,7 @@ import { isRequestId } from '../api/consent'
 import { type ChangeView, MISSING, parseChange } from '../lib/change-view'
 import { ChangeCard } from './change-card'
 import { describeFix, FixChanged, FixSummary } from './confirm-fix'
+import { RecordChoices, useRecordChoices } from './record-choices'
 
 /**
  * Confirms a change an AI application asked to make (RFC-062 §10). The
@@ -76,6 +77,14 @@ export function ConfirmView({ id }: { id: string | null }) {
                   : null
   const tenantId = currentTenant?.id
   const orgName = currentTenant?.name ?? t('mcp.confirm.thisOrganization', 'this organization')
+
+  const open = item?.status === 'pending' && !item.expired
+  const view = item && (item.status === 'pending' || item.status === 'expired')
+  const choices = useRecordChoices(
+    item?.id ?? '',
+    item?.digest ?? '',
+    view ? parseChange(item, t) : null
+  )
 
   const load = useCallback(async () => {
     if (!valid || !tenantId) return
@@ -151,11 +160,11 @@ export function ConfirmView({ id }: { id: string | null }) {
     )
   }
   if (item.status !== 'pending' && item.status !== 'expired') return <Outcome item={item} />
-  const open = item.status === 'pending' && !item.expired
   const fix = describeFix(item)
   const change = parseChange(item, t)
   const action = fix || change ? null : describeAction(item, t, locale)
   const whole = fix !== null || change !== null || action !== null
+  const picks = change?.by_record === true
 
   return (
     <EntryCard>
@@ -187,6 +196,11 @@ export function ConfirmView({ id }: { id: string | null }) {
           view={change}
           before={before ?? undefined}
           loadRecords={() => fetchChangeRecords(item.id)}
+          choices={
+            picks ? (
+              <RecordChoices view={change} choices={choices} disabled={busy || !open} />
+            ) : undefined
+          }
         />
       ) : action ? (
         <ActionSummary {...action} />
@@ -238,14 +252,28 @@ export function ConfirmView({ id }: { id: string | null }) {
         {whole && !changed && (!error || error === 'failed' || error === 'sign_in') && (
           <Button
             variant="signal"
-            disabled={busy || !open}
-            onClick={() => void decide((shown) => approveConfirmation(shown.id, shown.digest))}
+            disabled={busy || !open || (picks && choices.chosen.length === 0)}
+            onClick={() =>
+              void decide((shown) =>
+                approveConfirmation(shown.id, shown.digest, picks ? choices.chosen : undefined)
+              )
+            }
           >
             {busy && <Loader2 className="size-4 animate-spin" aria-hidden />}
-            {action?.press ?? t('mcp.confirm.confirm', 'Confirm')}
+            {picks && choices.records
+              ? t('mcp.confirm.confirmSome', 'Confirm {count}', { count: choices.chosen.length })
+              : (action?.press ?? t('mcp.confirm.confirm', 'Confirm'))}
           </Button>
         )}
       </EntryActions>
+      {item.own_setting_asks && (
+        <p className="text-center text-sm text-muted-foreground">
+          {t('mcp.confirm.askedEachTime', 'Do not want to be asked each time?')}{' '}
+          <Link href="/settings/me/connected-apps" className="underline underline-offset-4">
+            {t('mcp.confirm.askedEachTimeLink', 'Change it in My connected AI apps.')}
+          </Link>
+        </p>
+      )}
     </EntryCard>
   )
 }

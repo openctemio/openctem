@@ -4,7 +4,7 @@ description: Gets the connection of an AI application to OpenCTEM or to a Jira p
 license: Apache-2.0
 compatibility: Needs the MCP server of OpenCTEM 0.38.2 or later, or the Atlassian MCP connector for Jira, or neither yet. Reads only, apart from the one settings file it writes for the person. No scripts.
 metadata:
-  version: "1.1.2"
+  version: "1.1.3"
   openctem-min-version: "0.38.2"
   openctem-tools: "about_connection find_tools list_findings"
   openctem-optional-tools: "about_connection find_tools list_findings"

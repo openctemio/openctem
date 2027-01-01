@@ -298,13 +298,17 @@ func (s *Service) ReplaceConfirmation(ctx context.Context, v *ConfirmationView, 
 
 // ClaimConfirmation makes the caller the one who carries v out, in the
 // version they saw. mcpoauth.ErrNotFound: it was answered, has expired or was
-// replaced.
-func (s *Service) ClaimConfirmation(ctx context.Context, v *ConfirmationView, actor Actor) error {
+// replaced. chosen are the records the person ticked, kept in the history
+// line: they are known even when the server stops while the change runs.
+func (s *Service) ClaimConfirmation(ctx context.Context, v *ConfirmationView, actor Actor, chosen ...string) error {
 	if err := s.confirmations.ClaimConfirmation(ctx, v.TenantID, v.UserID, v.ID, v.ViewDigest, s.now()); err != nil {
 		return err
 	}
-	s.logAudit(ctx, v.TenantID.String(), v.UserID.String(), actor,
-		decisionEvent(auditdom.ActionMCPActionConfirmed, &v.Confirmation).WithMessage("MCP write action confirmed"))
+	event := decisionEvent(auditdom.ActionMCPActionConfirmed, &v.Confirmation).WithMessage("MCP write action confirmed")
+	if len(chosen) > 0 {
+		event = event.WithMetadata("records", chosen)
+	}
+	s.logAudit(ctx, v.TenantID.String(), v.UserID.String(), actor, event)
 	return nil
 }
 

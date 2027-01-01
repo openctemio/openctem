@@ -61,7 +61,7 @@ func (s *AuthService) CheckEntryToStopDeletion(ctx context.Context, sessionID, u
 		if !beyondReachWhileClosed(sess, u, refusal) {
 			return refusal
 		}
-		at, err := s.RecentAuthAt(ctx, userID, sessionID)
+		at, err := s.RecentAuthAt(ctx, userID, sessionID, tenantID)
 		if err != nil && !errors.Is(err, ErrStepUpUnavailable) {
 			return fmt.Errorf("read the session's last sign-in: %w", err)
 		}

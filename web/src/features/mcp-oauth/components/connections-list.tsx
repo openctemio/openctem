@@ -30,6 +30,7 @@ import { type McpConnection } from '../api/connections'
 import { MCP_READ_SCOPE, useMcpLabels } from '../lib/use-mcp-labels'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { useTranslation } from '@/context/i18n-provider'
+import { useDisplayUser } from '@/hooks/use-display-user'
 
 interface ConnectionsListProps {
   connections: McpConnection[] | undefined
@@ -48,7 +49,12 @@ interface ConnectionsListProps {
   readsAll?: boolean
   /** Stops a connection from reading details of findings; it stays connected. */
   onStopDetails?: (id: string) => Promise<void>
-  /** Decides whether an application asks before each change (the person's own page). */
+  /**
+   * The signed-in person, in a list of several people: the switch is theirs
+   * alone, and every other row says so. Left out where every row is their own.
+   */
+  ownUserId?: string
+  /** Decides whether an application asks before each change (one's own only). */
   onAskFirst?: (id: string, ask: boolean) => Promise<void>
   /** What the organization does with a change; only "at_once" leaves a choice. */
   organizationChanges?: 'at_once' | 'ask' | 'read_only'
@@ -81,6 +87,7 @@ export function ConnectionsList({
   onReadAsMe,
   readsAll = false,
   onStopDetails,
+  ownUserId,
   onAskFirst,
   organizationChanges = 'at_once',
   emptyTitle,
@@ -88,6 +95,7 @@ export function ConnectionsList({
   action,
 }: ConnectionsListProps) {
   const { t } = useTranslation()
+  const me = useDisplayUser()?.id
   const [pending, setPending] = useState<McpConnection | null>(null)
   const [busy, setBusy] = useState(false)
   const [scoping, setScoping] = useState<string | null>(null)
@@ -226,6 +234,18 @@ export function ConnectionsList({
       return line(
         t('mcp.connections.organizationAsks', 'Your organization asks before each change')
       )
+    if (ownUserId !== undefined && c.user_id !== ownUserId)
+      return line(
+        c.asks_first
+          ? t(
+              'mcp.connections.asksFirstTheirs',
+              'Asks before each change. Only its person can change this.'
+            )
+          : t(
+              'mcp.connections.runsTheirs',
+              'Does not ask before each change. Only its person can change this.'
+            )
+      )
     if (!onAskFirst)
       return c.asks_first ? line(t('mcp.connections.asksFirst', 'Asks before each change')) : null
     const label = t('mcp.connections.askFirst', 'Ask before each change')
@@ -274,6 +294,10 @@ export function ConnectionsList({
     },
   ]
 
+  // Several people can use one application: the question says whose it is.
+  const person = (c: McpConnection) => (showUser ? c.user_name || c.user_email : undefined)
+  const whose = pending && pending.user_id !== me ? person(pending) : undefined
+
   return (
     <>
       {action && <div className="flex justify-end">{action}</div>}
@@ -321,11 +345,7 @@ export function ConnectionsList({
                   </Badge>
                 )}
               </div>
-              {showUser && (
-                <p className="text-muted-foreground text-sm break-words">
-                  {c.user_name || c.user_email}
-                </p>
-              )}
+              {showUser && <p className="text-muted-foreground text-sm break-words">{person(c)}</p>}
               <ScopeBadges scopes={c.scopes} />
               {narrow(c) && (
                 <Button
@@ -392,9 +412,16 @@ export function ConnectionsList({
         open={pending !== null}
         onOpenChange={(open) => !open && !busy && setPending(null)}
         destructive
-        title={t('mcp.connections.disconnectTitle', 'Disconnect {name}?', {
-          name: pending?.client_name ?? '',
-        })}
+        title={
+          whose
+            ? t('mcp.connections.disconnectTitleOf', 'Disconnect {app} of {name}?', {
+                app: pending?.client_name ?? '',
+                name: whose,
+              })
+            : t('mcp.connections.disconnectTitle', 'Disconnect {name}?', {
+                name: pending?.client_name ?? '',
+              })
+        }
         desc={t(
           'mcp.connections.disconnectDesc',
           'It loses access at once. To use it again, connect it again from the application.'

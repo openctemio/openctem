@@ -45,7 +45,7 @@ The answer is the finding with its recomputed `priority_class`,
 
 The tool `request_severity` makes the same change for the person who connected
 the application, with the same service and the same policy
-([R8l](../specs/ai-acts.md)). A change that applied is recorded and can be taken
+([R8o](../specs/ai-acts.md)). A change that applied is recorded and can be taken
 back for 30 days ([R40, R41](../specs/ai-acts.md)): the override returns to what
 it was, and where that lowers the severity the policy decides again. A request
 that takes a change back names it in `finding_severity_requests.undo_change_id`.
