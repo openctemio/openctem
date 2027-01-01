@@ -54,6 +54,49 @@ func TestFindingAnswers_MaskStoredCode(t *testing.T) {
 	}
 }
 
+// SECURITY: what a scanner says about a finding can quote the line it found. The
+// answer shows the words with the values hidden, and the stored finding keeps them.
+func TestFindingAnswers_MaskWhatTheScannerSays(t *testing.T) {
+	const pw = "Winter-Rain-26"
+	says := `The call login("app", "` + pw + `") has a fixed password`
+	f, err := vulnerability.NewFinding(shared.NewID(), shared.NewID(), vulnerability.FindingSourceSAST, "semgrep", vulnerability.SeverityHigh, says)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.SetTitle(says)
+	f.SetDescription(says)
+	f.SetRecommendation(says)
+	f.SetMetadata("extra", map[string]any{"said": []any{says}, "db_password": pw})
+	loc := vulnerability.FindingLocation{Path: "app/sync.py", StartLine: 3, Message: says}
+	f.SetRelatedLocations([]vulnerability.FindingLocation{loc})
+	f.SetStacks([]vulnerability.StackTrace{{Message: says, Frames: []vulnerability.StackFrame{{Location: &loc}}}})
+	f.SetAttachments([]vulnerability.Attachment{{Description: says, Regions: []vulnerability.FindingLocation{loc}}})
+	f.SetRemediation(&vulnerability.FindingRemediation{Recommendation: says, Steps: []string{says}})
+
+	hidden := noSecrets(t, f)
+	code := codeview.For(f, hidden)
+	answer := toFindingResponse(f, hidden)
+	for name, v := range map[string]any{
+		"title": answer.Title, "message": answer.Message, "description": answer.Description, "recommendation": answer.Recommendation,
+		"remediation": answer.Remediation, "fields": answer.Metadata, "related": answer.RelatedLocations, "stacks": answer.Stacks,
+		"attachments": answer.Attachments, "whole": answer,
+		"flow step": buildLocationResponse(code, vulnerability.DataFlowStep{Location: &loc}),
+		"source": toFindingSourcesResponse([]vulnerability.SourceRecord{{Values: vulnerability.SourceRecordValues{
+			Title: says, Message: says, Description: says, Recommendation: says}}}, true, code),
+	} {
+		b, err := json.Marshal(v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(b), pw) || !strings.Contains(string(b), "has a fixed password") {
+			t.Errorf("%s: %s", name, b)
+		}
+	}
+	if f.Title() != says || f.Message() != says || f.RelatedLocations()[0].Message != says || f.Metadata()["extra"].(map[string]any)["db_password"] != pw {
+		t.Fatal("reading changed the stored finding")
+	}
+}
+
 // The lines around a secret reach the reader when its match was replaced as a whole.
 func TestFindingAnswer_SecretLinesBesideAHiddenMatch(t *testing.T) {
 	f, err := vulnerability.NewFinding(shared.NewID(), shared.NewID(), vulnerability.FindingSourceSecret, "betterleaks", vulnerability.SeverityHigh, "m")

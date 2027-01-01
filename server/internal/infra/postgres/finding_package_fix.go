@@ -49,7 +49,7 @@ func (r *FindingRepository) ListPackageFixSiblings(ctx context.Context, tenantID
 		var own []byte
 		var catalog []string
 		var matched string
-		if err := rows.Scan(&s.ID, &s.Title, &s.Severity, &s.CVEID, &own, pq.Array(&catalog), &matched); err != nil {
+		if err := rows.Scan(&s.ID, shown(&s.Title), &s.Severity, &s.CVEID, &own, pq.Array(&catalog), &matched); err != nil {
 			return nil, fmt.Errorf("scan package fix sibling: %w", err)
 		}
 		var ownList []string

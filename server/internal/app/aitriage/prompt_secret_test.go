@@ -36,7 +36,7 @@ func TestTriagePrompt_NoSnippetForASecretFinding(t *testing.T) {
 		require.True(t, strings.Contains(p, "config/app.py"), name+": the file stays")
 	}
 	other := build(vulnerability.FindingSourceSAST, vulnerability.FindingTypeVulnerability)
-	require.Contains(t, other, `db_password = "SECRET_1"`, "other findings keep their snippet")
+	require.Contains(t, other, `db_password = "********"`, "other findings keep their snippet")
 	require.NotContains(t, other, "LINE-MARKER", "without the value")
 }
 

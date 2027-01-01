@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/safetext"
 )
 
 // =============================================================================
@@ -143,7 +144,9 @@ type OutboxParams struct {
 	ScheduledAt   *time.Time // Optional, defaults to now
 }
 
-// NewOutbox creates a new outbox entry.
+// NewOutbox creates a new outbox entry. An entry goes to channels outside the
+// platform, and what it says can quote code or a scanner, so the secrets in it
+// are hidden here, once for every sender.
 func NewOutbox(params OutboxParams) *Outbox {
 	now := time.Now()
 
@@ -157,9 +160,9 @@ func NewOutbox(params OutboxParams) *Outbox {
 		scheduledAt = *params.ScheduledAt
 	}
 
-	metadata := params.Metadata
-	if metadata == nil {
-		metadata = make(map[string]any)
+	metadata := make(map[string]any, len(params.Metadata))
+	for k, v := range params.Metadata {
+		metadata[k] = safetext.RedactValue(v)
 	}
 
 	severity := params.Severity
@@ -173,8 +176,8 @@ func NewOutbox(params OutboxParams) *Outbox {
 		eventType:     params.EventType,
 		aggregateType: params.AggregateType,
 		aggregateID:   params.AggregateID,
-		title:         params.Title,
-		body:          params.Body,
+		title:         safetext.RedactSecrets(params.Title),
+		body:          safetext.RedactSecrets(params.Body),
 		severity:      severity,
 		url:           params.URL,
 		metadata:      metadata,

@@ -32,9 +32,44 @@ var (
 	moreFields = regexp.MustCompile(`^"(?:\s*,\s*"[^"]*"\s*:\s*(?:"[^"]*"|[A-Za-z0-9.\-]+))+\s*[)\]};,]*\s*$`)
 	closing    = regexp.MustCompile("[\"'`)\\]};,]*\\s*$")
 	// theHost follows the password in an address.
-	theHost    = regexp.MustCompile("^@[A-Za-z0-9.\\-]{5,}(?::[0-9]{1,5})?(?:[/?\\s\"'`]|$)")
-	publicMark = regexp.MustCompile("(?:^|[\\s\"'`=:(,])((?:AKIA|ASIA|gh[pousr]_|github_pat_|glpat-|xox[abeprs]-|xapp-|[srp]k_(?:live|test)_|AIza|ya29\\.))$")
+	theHost = regexp.MustCompile("^@[A-Za-z0-9.\\-]{5,}(?::[0-9]{1,5})?(?:[/?\\s\"'`]|$)")
+	// plainLiteral is a quoted word that is no password by its look: a user, a
+	// name, an address. Anything else beside a mask may be a second value.
+	literal      = regexp.MustCompile("\"[^\"]*\"|'[^']*'|`[^`]*`")
+	plainLiteral = regexp.MustCompile(`^.(?:[A-Za-z_. ]*|[A-Za-z0-9+.:]*://.*|[A-Za-z0-9_\-]+(?:\.[A-Za-z0-9_\-]+)+(?::[0-9]+)?).$`)
+	publicMark   = regexp.MustCompile("(?:^|[\\s\"'`=:(,])((?:AKIA|ASIA|gh[pousr]_|github_pat_|glpat-|xox[abeprs]-|xapp-|[srp]k_(?:live|test)_|AIza|ya29\\.))$")
 )
+
+// wholeValues reports that line has masks and each of them is a whole value:
+// between quotes, or from the sign behind its name to the end of it. Another
+// literal on the line must be a plain one.
+func wholeValues(line string) bool {
+	for _, v := range literal.FindAllString(line, -1) {
+		if !maskRE.MatchString(v) && !plainLiteral.MatchString(v) {
+			return false
+		}
+	}
+	masks := maskRE.FindAllStringIndex(line, -1)
+	for _, m := range masks {
+		front, rest := line[:m[0]], line[m[1]:]
+		if front == "" || line[m[0]:m[1]] != codesecret.Hidden {
+			return false
+		}
+		switch q := front[len(front)-1]; q {
+		case '"', '\'', '`':
+			if rest == "" || rest[0] != q {
+				return false
+			}
+		case '=', ':', '/', '>':
+			if rest != "" && !strings.ContainsAny(rest[:1], "@&<\"'`") {
+				return false
+			}
+		default:
+			return false
+		}
+	}
+	return len(masks) > 0
+}
 
 // OnlyMasks takes away what stands beside each mask of s. A public beginning
 // such as "ghp_" stays. Every mask gets the same length.

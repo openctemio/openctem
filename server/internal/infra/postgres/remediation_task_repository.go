@@ -1259,7 +1259,7 @@ func (r *RemediationTaskRepository) ListMembers(ctx context.Context, tenantID, t
 			joinedBy, assetID sql.NullString
 			sla               sql.NullTime
 		)
-		if err := rows.Scan(&m.FindingID, &role, &src, &m.JoinedAt, &joinedBy, &m.Title, &m.Severity, &m.Status,
+		if err := rows.Scan(&m.FindingID, &role, &src, &m.JoinedAt, &joinedBy, shown(&m.Title), &m.Severity, &m.Status,
 			&m.PriorityClass, &assetID, &m.AssetName, &m.AssetFindings, &sla, &m.Verified); err != nil {
 			return pagination.Result[remediation.TaskMember]{}, fmt.Errorf("scan task member: %w", err)
 		}

@@ -13,7 +13,6 @@ import (
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
-	"github.com/openctemio/openctem/server/pkg/safetext"
 )
 
 // FindingSourceRecordResponse is what one source reported for a finding.
@@ -113,9 +112,9 @@ func toFindingSourcesResponse(recs []vulnerability.SourceRecord, showSensor bool
 		item := FindingSourceRecordResponse{
 			Channel: rec.Channel, Sender: rec.Sender, Tool: rec.Tool, ToolVersion: v.ToolVersion, Primary: rec.Primary,
 			FirstSeenAt: rec.FirstSeenAt, LastSeenAt: rec.LastSeenAt, Truncated: v.Truncated, Backfilled: rec.Backfilled,
-			Title: safetext.RedactSecrets(v.Title), Description: safetext.RedactSecrets(v.Description),
-			Snippet: code.Text("", 0, safetext.RedactSecrets(v.Snippet)), Recommendation: safetext.RedactSecrets(v.Recommendation),
-			Message: safetext.RedactSecrets(v.Message), Severity: v.Severity, CVSSScore: v.CVSSScore,
+			Title: readableWords(v.Title), Description: readableWords(v.Description),
+			Snippet: code.Text("", 0, readableWords(v.Snippet)), Recommendation: readableWords(v.Recommendation),
+			Message: readableWords(v.Message), Severity: v.Severity, CVSSScore: v.CVSSScore,
 			CVSSVector: v.CVSSVector, Native: v.Interop.Native, Scores: v.Interop.Scores,
 			VulnIDs: v.Interop.VulnerabilityIDs, Lifecycle: v.Interop.Lifecycle, Solution: v.Interop.Solution,
 			LocationKey: vulnerability.DisplayPath(v.Interop.LocationKey),
@@ -123,7 +122,7 @@ func toFindingSourcesResponse(recs []vulnerability.SourceRecord, showSensor bool
 		if len(v.Interop.SourceExtra) > 0 {
 			item.SourceExtra = make(map[string]string, len(v.Interop.SourceExtra))
 			for k, val := range v.Interop.SourceExtra {
-				item.SourceExtra[k] = safetext.RedactSecrets(vulnerability.SourceExtraValue(k, val))
+				item.SourceExtra[k] = readableExtra(k, vulnerability.SourceExtraValue(k, val))
 			}
 		}
 		if showSensor && rec.SensorID != nil {

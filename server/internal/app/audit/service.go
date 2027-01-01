@@ -18,6 +18,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/httpsec"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/pagination"
+	"github.com/openctemio/openctem/server/pkg/safetext"
 )
 
 // persistTimeout bounds one audit write once it no longer follows the
@@ -221,19 +222,19 @@ func (s *AuditService) newLog(ctx context.Context, actx AuditContext, event Audi
 
 	// Set event details
 	if event.ResourceName != "" {
-		log.WithResourceName(event.ResourceName)
+		log.WithResourceName(safetext.RedactSecrets(event.ResourceName))
 	}
 	if event.Changes != nil {
 		log.WithChanges(MaskChanges(event.Changes))
 	}
 	if event.Message != "" {
-		log.WithMessage(event.Message)
+		log.WithMessage(safetext.RedactSecrets(event.Message))
 	}
 	if event.Severity != "" {
 		log.WithSeverity(event.Severity)
 	}
 	for k, v := range event.Metadata {
-		log.WithMetadata(k, v)
+		log.WithMetadata(k, safetext.RedactValue(v))
 	}
 	// The re-verification rule that admitted the action in this request
 	// (tier, mode, window), the strictest when several gates ran. Stamped

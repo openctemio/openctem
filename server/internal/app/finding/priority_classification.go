@@ -16,6 +16,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/pagination"
+	"github.com/openctemio/openctem/server/pkg/safetext"
 )
 
 // PriorityClassificationService orchestrates finding priority classification.
@@ -1363,7 +1364,7 @@ func (s *PriorityClassificationService) tallyDryRun(result *DryRunResult, fc fin
 	if changed && len(result.Sample) < sampleSize {
 		result.Sample = append(result.Sample, DryRunSample{
 			FindingID:    f.ID().String(),
-			Title:        f.Title(),
+			Title:        safetext.RedactSecrets(f.Title()),
 			Severity:     string(f.Severity()),
 			CurrentClass: current,
 			WouldBeClass: wouldBe,

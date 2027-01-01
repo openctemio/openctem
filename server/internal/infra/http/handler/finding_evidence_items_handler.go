@@ -160,7 +160,7 @@ type RevealEvidenceResponse struct {
 }
 
 func toEvidenceItemResponse(rec *evidencedom.Record, now time.Time, f *vulnerability.Finding, hidden codeview.Hidden) FindingEvidenceItemResponse {
-	item, sum := readableEvidence(rec.Item, f, hidden)
+	item, sum := readableEvidence(rec.Shown(), f, hidden)
 	out := FindingEvidenceItemResponse{
 		ID: rec.ID.String(), FindingID: rec.FindingID.String(), Origin: string(rec.Origin), Kind: rec.Kind,
 		Role: string(rec.Role), Position: rec.Position,
