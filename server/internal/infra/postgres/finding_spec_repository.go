@@ -100,24 +100,29 @@ func findingWindowWhere(w *filterspec.Where, page pagination.Pagination, more bo
 // ListWhere lists one page of findings matching a compiled filter, with the
 // total, in one read-only transaction with a statement timeout.
 func (r *FindingRepository) ListWhere(ctx context.Context, w *filterspec.Where, page pagination.Pagination) (pagination.Result[*vulnerability.Finding], error) {
-	res, _, err := r.listWhere(ctx, w, page, false, nil)
+	res, _, err := r.listWhere(ctx, w, page, false, false, nil)
 	return res, err
 }
 
 // ListWhereCapped is ListWhere with a total that stops at
 // vulnerability.FindingCountCap; more says that further findings match.
 func (r *FindingRepository) ListWhereCapped(ctx context.Context, w *filterspec.Where, page pagination.Pagination) (res pagination.Result[*vulnerability.Finding], more bool, err error) {
-	return r.listWhere(ctx, w, page, true, nil)
+	return r.listWhere(ctx, w, page, true, false, nil)
 }
 
-// ListWhereMarked is ListWhere (with capped, ListWhereCapped), and says whether any finding is marked as a
-// duplicate of one on the page. It looks at every finding of the organization,
-// so also at those the caller cannot read: it only decides whether their count
-// is worth asking for (FindingPageFactsWhere) and never leaves the server. As
-// the time of that read depends on it, it is for callers with all data only.
-func (r *FindingRepository) ListWhereMarked(ctx context.Context, w *filterspec.Where, page pagination.Pagination, capped bool) (result pagination.Result[*vulnerability.Finding], more, marked bool, err error) {
-	result, more, err = r.listWhere(ctx, w, page, capped, &marked)
-	return result, more, marked, err
+// ListWhereNoted is ListWhere (with capped, ListWhereCapped), and notes how
+// many of the findings w selects are held for a check, counted by the
+// statement that counts the list.
+//
+// With marked it also says whether any finding is marked as a duplicate of one
+// on the page. It looks at every finding of the organization, so also at those
+// the caller cannot read: it only decides whether their count is worth asking
+// for (FindingPageFactsWhere) and never leaves the server. As the time of that
+// read depends on it, it is for callers with all data only.
+func (r *FindingRepository) ListWhereNoted(ctx context.Context, w *filterspec.Where, page pagination.Pagination, capped, marked bool) (pagination.Result[*vulnerability.Finding], bool, vulnerability.FindingListNotes, error) {
+	var notes vulnerability.FindingListNotes
+	result, more, err := r.listWhere(ctx, w, page, capped, marked, &notes)
+	return result, more, notes, err
 }
 
 // withMarked puts the look for a marked duplicate before the columns of
@@ -130,14 +135,14 @@ func withMarked(selectList string) (string, error) {
 	return "SELECT EXISTS(SELECT 1 FROM findings d WHERE d.duplicate_of = findings.id AND d.tenant_id = findings.tenant_id), " + columns, nil
 }
 
-// listWhere sets marked, when there is one, as ListWhereMarked says.
-func (r *FindingRepository) listWhere(ctx context.Context, w *filterspec.Where, page pagination.Pagination, capped bool, marked *bool) (pagination.Result[*vulnerability.Finding], bool, error) {
+// listWhere fills notes, when there are any, as ListWhereNoted says.
+func (r *FindingRepository) listWhere(ctx context.Context, w *filterspec.Where, page pagination.Pagination, capped, marked bool, notes *vulnerability.FindingListNotes) (pagination.Result[*vulnerability.Finding], bool, error) {
 	var empty pagination.Result[*vulnerability.Finding]
 	if err := checkFindingWhere(w); err != nil {
 		return empty, false, err
 	}
 	selectList, scan := r.selectQuery(), r.scanFindingFromRows
-	if marked != nil {
+	if marked && notes != nil {
 		var err error
 		if selectList, err = withMarked(selectList); err != nil {
 			return empty, false, err
@@ -145,7 +150,7 @@ func (r *FindingRepository) listWhere(ctx context.Context, w *filterspec.Where, 
 		scan = func(rows *sql.Rows) (*vulnerability.Finding, error) {
 			var rowMarked bool
 			f, err := r.doScan(func(dest ...any) error { return scanNullAsZero(rows, append([]any{&rowMarked}, dest...)...) })
-			*marked = *marked || rowMarked
+			notes.Marked = notes.Marked || rowMarked
 			return f, err
 		}
 	}
@@ -156,7 +161,14 @@ func (r *FindingRepository) listWhere(ctx context.Context, w *filterspec.Where, 
 	defer func() { _ = tx.Rollback() }()
 
 	var total int64
-	if err := tx.QueryRowContext(ctx, findingCountSQL(w.SQL, capped), w.Args...).Scan(&total); err != nil {
+	countSQL := findingCountSQL(w.SQL, capped)
+	if notes == nil {
+		err = tx.QueryRowContext(ctx, countSQL, w.Args...).Scan(&total)
+	} else {
+		countSQL = "SELECT (" + countSQL + "), (" + findingHeldCountSQL(w.SQL) + ")"
+		err = tx.QueryRowContext(ctx, countSQL, w.Args...).Scan(&total, &notes.Held)
+	}
+	if err != nil {
 		return empty, false, findingTimeout(ctx, fmt.Errorf("failed to count findings: %w", err))
 	}
 	more := capped && total > vulnerability.FindingCountCap

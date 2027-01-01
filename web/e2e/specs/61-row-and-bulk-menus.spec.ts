@@ -24,7 +24,7 @@ const GUTTER = 16
 const WIDTHS = [375, 390, 768, 1440] as const
 const L = {
   en: { more: 'More actions', remediation: 'Remediation task', rowActions: /^Actions for / },
-  vi: { more: 'Thao tác khác', remediation: 'Tác vụ khắc phục', rowActions: /^Thao tác cho / },
+  vi: { more: 'Thao tác khác', remediation: 'Công việc khắc phục', rowActions: /^Thao tác cho / },
 } as const
 
 async function settledRect(el: Locator) {

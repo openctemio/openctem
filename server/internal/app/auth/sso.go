@@ -108,6 +108,8 @@ const tokenTypeBearer = "Bearer"
 
 // SSOService handles per-tenant SSO authentication.
 type SSOService struct {
+	// drafts: the setups organizations test (sso_draft_test_signin.go).
+	drafts  DraftTests
 	leaving *LeavingGate // nil shows no page (SetLeavingGate)
 
 	// signups records sign-up events for the platform console (optional).
@@ -489,6 +491,8 @@ type resolvedProvider struct {
 	autoProvision    bool
 	defaultRole      string
 	source           string // "tenant" or "saml" — for logging/telemetry
+	// anyWorkspace admits any Google Workspace; only a test of a draft sets it.
+	anyWorkspace bool
 }
 
 // isDomainAllowed mirrors IdentityProvider.IsDomainAllowed: empty allow-list
@@ -891,7 +895,11 @@ func (s *SSOService) redeemWithProvider(ctx context.Context, t *tenantdom.Tenant
 	// that; the "hd" authorize parameter is a UI hint, and a consumer Google
 	// account registered with a company address still passes email_verified.
 	if rp.provider == identityproviderdom.ProviderGoogleWorkspace {
-		if reason := s.googleWorkspaceDomainRefusal(ctx, t, rp, claims.HD); reason != "" {
+		reason := ""
+		if !rp.anyWorkspace || strings.TrimSpace(claims.HD) == "" {
+			reason = s.googleWorkspaceDomainRefusal(ctx, t, rp, claims.HD)
+		}
+		if reason != "" {
 			s.logger.Warn("google_workspace SSO refused", "reason", reason,
 				"tenant_id", t.ID().String(), "subject", claims.Subject)
 			return nil, ErrSSODomainNotAllowed
@@ -1425,7 +1433,7 @@ func (s *SSOService) exchangeCode(ctx context.Context, clientID, clientSecret, c
 	}
 
 	if resp.StatusCode != http.StatusOK {
-		return nil, &tokenEndpointError{code: oauthErrorCode(body),
+		return nil, &tokenEndpointError{code: oauthErrorCode(body), detail: refusedClientDetail(body),
 			cause: httpsec.NewUpstreamStatusError(ctx, "identity provider", resp.StatusCode, body)}
 	}
 
@@ -2416,6 +2424,10 @@ var entraDirectoryIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}
 func isEntraDirectoryID(tid string) bool {
 	return entraDirectoryIDPattern.MatchString(tid)
 }
+
+// IsEntraDirectoryID is isEntraDirectoryID for the services that check a
+// typed ID before it is stored.
+func IsEntraDirectoryID(id string) bool { return isEntraDirectoryID(id) }
 
 // validateScopes validates that requested scopes are reasonable. A non-empty
 // scope list must include "openid": sign-in verifies the provider's id_token,

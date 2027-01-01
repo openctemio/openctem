@@ -124,6 +124,36 @@ func (r *PlatformRoleRepository) Assign(ctx context.Context, adminID shared.ID, 
 	return changed && err == nil, err
 }
 
+// CreateWithRole stores a new administrator, links their sign-in account and
+// gives the additional role with its audit entry, all in one transaction.
+func (r *PlatformRoleRepository) CreateWithRole(ctx context.Context, a *admin.AdminUser, userID shared.ID, role platformauthz.RoleKey, by shared.ID, entry *admin.AuditLog) error {
+	if entry == nil {
+		return platformrole.ErrAuditUnavailable
+	}
+	return r.inTx(ctx, func(tx *sql.Tx) error {
+		if err := insertAdminUser(ctx, tx, a); err != nil {
+			return err
+		}
+		if err := linkAdminUser(ctx, tx, a.ID(), userID); err != nil {
+			return err
+		}
+		res, err := tx.ExecContext(ctx, `
+			INSERT INTO platform_role_assignments (admin_id, role_id, granted_by)
+			SELECT $1, id, $3 FROM platform_roles WHERE key = $2 AND NOT base`, a.ID().String(), string(role), by.String())
+		if err != nil {
+			return fmt.Errorf("assign platform role: %w", err)
+		}
+		n, err := res.RowsAffected()
+		if err != nil {
+			return fmt.Errorf("assign platform role: %w", err)
+		}
+		if n != 1 {
+			return platformrole.ErrUnknownRole
+		}
+		return auditTx(ctx, tx, entry)
+	})
+}
+
 // Revoke takes an additional role and reports whether it was held; the audit
 // entry is written in the same transaction and only when a role was taken.
 func (r *PlatformRoleRepository) Revoke(ctx context.Context, adminID shared.ID, role platformauthz.RoleKey, entry *admin.AuditLog) (bool, error) {

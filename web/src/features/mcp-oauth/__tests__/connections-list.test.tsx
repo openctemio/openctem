@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import { ConnectionsList } from '../components/connections-list'
@@ -7,6 +7,7 @@ import { normalizePublisherHost } from '../lib/use-mcp-labels'
 import type { McpConnection } from '../api/connections'
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
+vi.mock('@/hooks/use-display-user', () => ({ useDisplayUser: () => ({ id: 'me' }) }))
 
 const conn: McpConnection = {
   id: 'g1',
@@ -272,6 +273,46 @@ describe('ConnectionsList', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Show 3 more' }))
     expect(screen.getAllByRole('listitem')).toHaveLength(23)
     expect(screen.queryByRole('button', { name: /Show \d+ more/ })).toBeNull()
+  })
+
+  describe('the question before disconnecting', () => {
+    const ask = async (c: McpConnection, showUser = true) => {
+      render(
+        <ConnectionsList
+          connections={[c]}
+          isLoading={false}
+          showUser={showUser}
+          onRevoke={vi.fn()}
+          emptyTitle="none"
+          emptyDescription="none"
+        />
+      )
+      await userEvent.click(screen.getByRole('button', { name: 'Actions for Desk Assistant' }))
+      await userEvent.click(await screen.findByRole('menuitem', { name: 'Disconnect' }))
+      return within(await screen.findByRole('alertdialog')).getByRole('heading').textContent
+    }
+
+    it('names the person of somebody else’s connection', async () => {
+      expect(await ask(conn)).toBe('Disconnect Desk Assistant of Alice?')
+    })
+
+    it('uses the address of the row for a person without a name', async () => {
+      expect(await ask({ ...conn, user_name: undefined })).toBe(
+        'Disconnect Desk Assistant of alice@example.com?'
+      )
+    })
+
+    it('names nobody for your own connection', async () => {
+      expect(await ask({ ...conn, user_id: 'me' })).toBe('Disconnect Desk Assistant?')
+    })
+
+    it('names nobody where the row does not', async () => {
+      expect(await ask(conn, false)).toBe('Disconnect Desk Assistant?')
+      cleanup()
+      expect(await ask({ ...conn, user_name: undefined, user_email: undefined })).toBe(
+        'Disconnect Desk Assistant?'
+      )
+    })
   })
 
   it('shows the empty state', () => {

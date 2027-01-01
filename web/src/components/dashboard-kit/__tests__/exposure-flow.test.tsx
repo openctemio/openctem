@@ -711,6 +711,16 @@ describe('ExposureFlowViz on a wide card', () => {
     expect(figure).toHaveTextContent('791')
   })
 
+  it('never cuts an outcome label: it wraps, and the figures of the row stay on one line', () => {
+    const restore = atWidth(390)
+    render(<ExposureFlowViz result={flow} />)
+    for (const tile of within(screen.getByTestId('flow-outcomes')).getAllByRole('link')) {
+      expect(tile.firstElementChild).not.toHaveClass('truncate')
+      expect(tile).toHaveClass('content-between')
+    }
+    restore()
+  })
+
   it.each([
     ['a phone', 390],
     ['a wide card', 1200],

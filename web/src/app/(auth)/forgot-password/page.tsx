@@ -97,7 +97,7 @@ export default function ForgotPasswordPage() {
             <>
               {t(
                 'auth.forgot.sentBody',
-                "If an account exists with the email you entered, we've sent a password reset link. Please check your inbox and spam folder."
+                'If this address has an account, a link is on its way. If you asked a few minutes ago, use the link you already have.'
               )}
               {passwordPolicy &&
                 passwordPolicy.reset_link_valid_minutes > 0 &&

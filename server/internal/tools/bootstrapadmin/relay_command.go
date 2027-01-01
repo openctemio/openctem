@@ -17,10 +17,8 @@ package bootstrapadmin
 import (
 	"crypto/ed25519"
 	"crypto/sha256"
-	"crypto/x509"
 	"encoding/base64"
 	"encoding/hex"
-	"encoding/pem"
 	"errors"
 	"fmt"
 	"net/url"
@@ -28,6 +26,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	sensorapp "github.com/openctemio/openctem/server/internal/app/sensor"
 )
 
 var (
@@ -97,25 +97,19 @@ func readSigningKey(value, file string) (string, error) {
 	return parseSigningKey(value)
 }
 
-// caFingerprint returns the SHA-256 of the first certificate of a PEM file
-// (the platform's private root CA), "" for no file.
+// caFingerprint returns the SHA-256 of the first certificate of the
+// platform's CA file, "" for no file. It reads the file as the API does, so a
+// certificate the gateway lists as not in use (PlatformCAExcludeFile) is never
+// pinned; "" when none is left.
 func caFingerprint(file string) (string, error) {
-	if file == "" {
-		return "", nil
-	}
-	b, err := os.ReadFile(file) // #nosec G304 -- operator-supplied path on the platform host
+	ca, err := sensorapp.NewPlatformCASource(file).Get()
 	if err != nil {
-		return "", fmt.Errorf("CA file: %w", err)
-	}
-	block, _ := pem.Decode(b)
-	if block == nil || block.Type != "CERTIFICATE" {
-		return "", fmt.Errorf("CA file %s: no PEM certificate", file)
-	}
-	if _, err := x509.ParseCertificate(block.Bytes); err != nil {
 		return "", fmt.Errorf("CA file %s: %w", file, err)
 	}
-	sum := sha256.Sum256(block.Bytes)
-	return hex.EncodeToString(sum[:]), nil
+	if ca == nil {
+		return "", nil
+	}
+	return ca.Certs[0].SHA256Hex, nil
 }
 
 // normalizeAPIURL accepts https://host[:port] only (the relay refuses

@@ -266,6 +266,8 @@ func redactSensitiveFields(body map[string]interface{}) map[string]interface{} {
 		"refresh_token", "refreshToken", "client_secret", "clientSecret",
 		"totp_code", "totpCode",
 		"code", "totp", "recovery_code", "recovery_codes",
+		// The value of a confirmation dialog: the act is paid for with it.
+		"nonce",
 	}
 
 	redactFields(result, sensitiveFields)

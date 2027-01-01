@@ -13,7 +13,6 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsContent, TabsCount, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { DataTable, ErrorState, PageHeader, PageStack, RelativeTime } from '@/features/shared'
 import { useUrlFilter } from '@/hooks/use-url-param'
-import { useSettingsAnchorHighlight } from '@/hooks/use-settings-anchor-highlight'
 import { SnippetBlock } from '@/features/mcp-oauth/components/snippet-block'
 import { TonePill, type PillTone } from '@/features/shared/components/tone-pill'
 import { cn } from '@/lib/utils'
@@ -214,6 +213,7 @@ function minutes(seconds: number): string {
 }
 
 function HostSections({ s, o }: { s: AdminSystem; o?: AdminOperations }) {
+  const [backupParam] = useUrlFilter('backup', '')
   const { t } = useTranslation()
   const levelLabel = (level: number) => t(`admin.system.level.${levelKey(level)}`, levelKey(level))
 
@@ -233,6 +233,8 @@ function HostSections({ s, o }: { s: AdminSystem; o?: AdminOperations }) {
   const services = s.services
   const diskLow = s.storage.volumes.some((v) => v.ok && v.level >= 1)
   const backupWrong = !b.reported || b.level >= 1 || !!b.last_failed
+  // The console search's "Show backup command" asks for it on a healthy backup.
+  const showCommand = backupWrong || backupParam === 'command'
   const schema = o ? schemaState(o) : 'unknown'
 
   return (
@@ -398,7 +400,7 @@ function HostSections({ s, o }: { s: AdminSystem; o?: AdminOperations }) {
               )}
             </p>
           )}
-          {backupWrong && (
+          {showCommand && (
             <div className="mt-3 space-y-3">
               <SnippetBlock label={t('admin.health.backupNow', 'Back up now')} code={BACKUP_NOW} />
               <SnippetBlock
@@ -687,8 +689,6 @@ function WorkSections({ o }: { o: AdminOperations }) {
 
 export default function AdminHealthPage() {
   const { t } = useTranslation()
-  // Scrolls to the part a link names (#storage, #backup, ...) once it is read.
-  useSettingsAnchorHighlight()
   const sys = useAdminSystem()
   const ops = useAdminOperations()
   const checkedAt = sys.data?.checked_at ?? ops.data?.checked_at

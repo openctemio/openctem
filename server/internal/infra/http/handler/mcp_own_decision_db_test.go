@@ -146,7 +146,7 @@ func (s dbApprovalSettings) GetFindingApprovalSettings(ctx context.Context, tena
 
 type anyCodeTOTP struct{}
 
-func (anyCodeTOTP) VerifyFreshTOTP(context.Context, string, string) error { return nil }
+func (anyCodeTOTP) VerifyFreshTOTP(context.Context, string, string, string) error { return nil }
 
 // ownPerson is a signed-in person with their rights and what their connection
 // was granted.

@@ -54,6 +54,10 @@ sequenceDiagram
     B->>B: compose up -d (migrate runs for an older dump)
 ```
 
+The bundled database's `pg_dump`, `pg_restore` and `psql` calls of this script
+are left out of the slow-statement log
+([database log](docker.md#database-log)).
+
 ### A database outside the compose file
 
 `backup.sh` uses the database the installation uses. When `DB_HOST` names one

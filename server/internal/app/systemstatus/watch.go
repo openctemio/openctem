@@ -116,6 +116,8 @@ type Watcher struct {
 	log      *logger.Logger
 	interval time.Duration
 	now      func() time.Time
+	// silent is nil until SetSilentSensors.
+	silent *silentWatch
 
 	mu     sync.Mutex
 	logged map[string]logged
@@ -164,7 +166,7 @@ func (w *Watcher) Reconcile(ctx context.Context) (int, error) {
 		n++
 	}
 	w.memory.Save(ctx, watchState{Checks: r.next, OutboundTold: told})
-	return n, nil
+	return n, w.tellSilent(ctx)
 }
 
 // publish sets the gauges and lists the checks.

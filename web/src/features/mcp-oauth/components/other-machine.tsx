@@ -11,6 +11,7 @@ import { PLATFORM_CA_DOWNLOAD_PATH } from '@/features/sensors/components/platfor
 
 import { buildSetup } from '../lib/client-setup'
 import { buildSnippets, CALLBACK_PORT } from '../lib/client-snippets'
+import { DEFAULT_NAME } from '../lib/connection-name'
 import { CERTIFICATE_FILE, fingerprintGroups, type Installation } from '../lib/installation'
 import {
   COPY_CERTIFICATE,
@@ -24,7 +25,6 @@ import {
   type TriedElsewhere,
 } from '../lib/other-machine'
 import { SignInWayChoice, useSignInWay, type SignInWay } from './machine-choice'
-import { useServerName } from './organization-choice'
 import { Folded, PasteBack, Text, Warning } from './setup-parts'
 import { SnippetBlock } from './snippet-block'
 
@@ -135,9 +135,17 @@ export function CheckMachine({
 }
 
 /** The address of the failed page goes back by hand. */
-export function PasteSignIn({ id, endpoint }: { id: 'claude-code' | 'codex'; endpoint: string }) {
+export function PasteSignIn({
+  id,
+  endpoint,
+  connection = DEFAULT_NAME,
+}: {
+  id: 'claude-code' | 'codex'
+  endpoint: string
+  /** The name the application keeps the connection under. */
+  connection?: string
+}) {
   const { t } = useTranslation()
-  const name = useServerName()
   const claude = id === 'claude-code'
   return (
     <>
@@ -149,7 +157,7 @@ export function PasteSignIn({ id, endpoint }: { id: 'claude-code' | 'codex'; end
       </Text>
       <SnippetBlock
         label={t('mcp.connect.commands', 'Commands')}
-        code={signInCommands(id, endpoint, name)}
+        code={signInCommands(id, endpoint, connection)}
       />
       <PasteBack
         before={t(
@@ -169,7 +177,7 @@ export function PasteSignIn({ id, endpoint }: { id: 'claude-code' | 'codex'; end
           {t(
             'mcp.machine.inside',
             'Claude already runs there with {server} added? In it, type /mcp, choose {server}, then Authenticate, and paste the address the same way.',
-            { server: name }
+            { server: connection }
           )}
         </Text>
       )}
@@ -181,19 +189,20 @@ export function PasteSignIn({ id, endpoint }: { id: 'claude-code' | 'codex'; end
 export function ClaudeSignIn({
   endpoint,
   deviceUrl,
+  connection = DEFAULT_NAME,
   codeAllowed,
 }: {
   endpoint: string
   deviceUrl: string
+  connection?: string
   /** The organization lets people sign in with a code. */
   codeAllowed: boolean
 }) {
   const { t } = useTranslation()
   const [way, setWay] = useSignInWay(codeAllowed)
-  const name = useServerName()
-  const { connect, removeEntry } = buildSetup(endpoint, undefined, name)['claude-code']
+  const { connect, removeEntry } = buildSetup(endpoint, undefined, connection)['claude-code']
   const steps: Record<SignInWay, ReactNode> = {
-    paste: <PasteSignIn id="claude-code" endpoint={endpoint} />,
+    paste: <PasteSignIn id="claude-code" endpoint={endpoint} connection={connection} />,
     ssh: (
       <>
         <SnippetBlock
@@ -204,13 +213,13 @@ export function ClaudeSignIn({
           {t(
             'mcp.machine.addedBefore',
             'Is {server} already added there? In that SSH session, remove it first:',
-            { server: name }
+            { server: connection }
           )}
         </Text>
         <SnippetBlock label={t('mcp.steps.command', 'Command')} code={removeEntry!} />
         <SnippetBlock
           label={t('mcp.machine.forwardIn', 'In that SSH session')}
-          code={forwardedSignIn(endpoint, name)}
+          code={forwardedSignIn(endpoint, connection)}
         />
         <ForwardDone />
       </>
@@ -226,7 +235,14 @@ export function ClaudeSignIn({
         <SnippetBlock label={t('mcp.connect.commands', 'Commands')} code={connect!} />
       </>
     ),
-    code: <Bridge endpoint={endpoint} deviceUrl={deviceUrl} allowed={codeAllowed} />,
+    code: (
+      <Bridge
+        endpoint={endpoint}
+        deviceUrl={deviceUrl}
+        connection={connection}
+        allowed={codeAllowed}
+      />
+    ),
   }
   return (
     <>
@@ -258,14 +274,16 @@ function ForwardDone() {
 function Bridge({
   endpoint,
   deviceUrl,
+  connection,
   allowed,
 }: {
   endpoint: string
   deviceUrl: string
+  connection?: string
   allowed: boolean
 }) {
   const { t } = useTranslation()
-  const s = buildSnippets(endpoint, undefined, useServerName())
+  const s = buildSnippets(endpoint, undefined, connection)
   if (!allowed) {
     return (
       <Text>
@@ -298,9 +316,8 @@ function Bridge({
 }
 
 /** The end of the sign-in of OpenCode, which returns to a fixed port. */
-export function ForwardSignIn({ endpoint }: { endpoint: string }) {
+export function ForwardSignIn({ endpoint, connection }: { endpoint: string; connection?: string }) {
   const { t } = useTranslation()
-  const name = useServerName()
   return (
     <>
       <SnippetBlock
@@ -309,7 +326,7 @@ export function ForwardSignIn({ endpoint }: { endpoint: string }) {
       />
       <SnippetBlock
         label={t('mcp.machine.forwardIn', 'In that SSH session')}
-        code={signInCommands('opencode', endpoint, name)}
+        code={signInCommands('opencode', endpoint, connection)}
       />
       <ForwardDone />
     </>
@@ -361,12 +378,14 @@ export function NotTriedElsewhere({
   name,
   endpoint,
   deviceUrl,
+  connection,
   codeAllowed,
   onUseTried,
 }: {
   name: string
   endpoint: string
   deviceUrl: string
+  connection?: string
   codeAllowed: boolean
   onUseTried: () => void
 }) {
@@ -396,7 +415,12 @@ export function NotTriedElsewhere({
             name,
           })}
         </Text>
-        <Bridge endpoint={endpoint} deviceUrl={deviceUrl} allowed={codeAllowed} />
+        <Bridge
+          endpoint={endpoint}
+          deviceUrl={deviceUrl}
+          connection={connection}
+          allowed={codeAllowed}
+        />
       </Folded>
     </div>
   )
