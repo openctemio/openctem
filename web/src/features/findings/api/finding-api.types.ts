@@ -484,6 +484,8 @@ export interface ApiFinding {
   /** Its asset is not ours, retired or archived: left out of lists and counts by default. */
   asset_out_of_scope?: boolean
   /** Single finding: an exception matches it, but too few people approved it. */
+  /** Single finding: automatic closes undone because a scan found it again. */
+  seen_again_count?: number
   approval_short?: { rule_id?: string; rule_name?: string; has: string; needs: string }
   data_flow?: ApiDataFlow // Full data when fetching single finding
 

@@ -41,7 +41,7 @@ var findingExportExcluded = map[string]string{
 	// Detail-page attributes not in the export (kept small; add by decision).
 	"tool_version": "detail", "vpr_score": "detail", "cvss_version": "detail", "patch_published_at": "detail",
 	"cvss_v2_vector": "detail", "cvss_v3_vector": "detail", "owasp_ids": "detail", "tags": "detail",
-	"resolution": "detail", "closure_reason": "detail", "verification": "detail", "max_acceptance_days": "detail",
+	"resolution": "detail", "seen_again_count": "detail", "closure_reason": "detail", "verification": "detail", "max_acceptance_days": "detail",
 	"is_triaged": "derived", "assigned_at": "detail", "verified_at": "detail",
 	"sla_kev_capped": "detail (SLA reason)", "acceptance_expires_at": "detail (My Work)", "kev_ransomware": "detail (KEV catalog lookup per list page)",
 	"first_detected_branch": "detail", "first_detected_commit": "detail", "last_seen_branch": "detail",
