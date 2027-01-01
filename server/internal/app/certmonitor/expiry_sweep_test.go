@@ -2,6 +2,7 @@ package certmonitor
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"testing"
@@ -9,6 +10,7 @@ import (
 
 	assetdom "github.com/openctemio/openctem/server/pkg/domain/asset"
 	exposuredom "github.com/openctemio/openctem/server/pkg/domain/exposure"
+	moduledom "github.com/openctemio/openctem/server/pkg/domain/module"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
@@ -60,5 +62,85 @@ func TestMonitorTenant_RenewedCertificateClosesExpiry(t *testing.T) {
 	}
 	if !found {
 		t.Fatal("the first sweep raised no expiring exposure")
+	}
+}
+
+type fakeExpiryStore struct {
+	tenants []shared.ID
+	ids     []shared.ID
+	listed  []shared.ID
+}
+
+func (s *fakeExpiryStore) ExpiringCertificateTenants(context.Context) ([]shared.ID, error) {
+	return s.tenants, nil
+}
+
+func (s *fakeExpiryStore) ExpiringCertificates(_ context.Context, tenantID, after shared.ID, _ int) ([]shared.ID, error) {
+	s.listed = append(s.listed, tenantID)
+	if after.IsZero() {
+		return s.ids, nil
+	}
+	return nil, nil
+}
+
+func (s *fakeExpiryStore) ServedCertificateNotAfters(context.Context, shared.ID, shared.ID) ([]string, error) {
+	return nil, nil
+}
+
+func (s *fakeExpiryStore) LoggedCertificateNotAfters(context.Context, shared.ID, string) ([]string, error) {
+	return []string{time.Now().UTC().Add(90 * 24 * time.Hour).Format("2006-01-02T15:04:05")}, nil
+}
+
+type fakeExpiryEvents struct {
+	exposuredom.Repository
+	byID map[shared.ID]*exposuredom.ExposureEvent
+}
+
+func (r fakeExpiryEvents) GetByTenantAndID(_ context.Context, _, id shared.ID) (*exposuredom.ExposureEvent, error) {
+	if ev := r.byID[id]; ev != nil {
+		return ev, nil
+	}
+	return nil, errors.New("unreadable exposure")
+}
+
+// One exposure that cannot be judged does not keep the later ones from being
+// judged, and the failure is still reported.
+func TestExpirySweep_AFailedExposureDoesNotStopTheRest(t *testing.T) {
+	tenant, bad, good := shared.NewID(), shared.NewID(), shared.NewID()
+	ev, err := exposuredom.NewExposureEvent(tenant, exposuredom.EventTypeCertificateExpiring, exposuredom.SeverityMedium,
+		"TLS certificate expiring soon: www.example.com", Source,
+		map[string]any{"domain": "www.example.com", "not_after": "2020-01-01T00:00:00"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := &fakeExpiryStore{tenants: []shared.ID{tenant}, ids: []shared.ID{bad, good}}
+	resolver := &fakeResolver{}
+	sweep := NewExpirySweep(store, fakeExpiryEvents{byID: map[shared.ID]*exposuredom.ExposureEvent{good: ev}}, nil, nil, resolver)
+
+	n, err := sweep.Sweep(context.Background())
+	if err == nil {
+		t.Error("the failed exposure was not reported")
+	}
+	if n != 1 || !slices.Contains(resolver.fps, ev.Fingerprint()) {
+		t.Errorf("the exposure after the failed one was not judged: resolved %d", n)
+	}
+}
+
+type offForTenant struct{ tenant shared.ID }
+
+func (o offForTenant) TenantDisabledModules(_ context.Context, id string) map[string]bool {
+	return map[string]bool{moduledom.ModuleAttackSurface: id == o.tenant.String()}
+}
+
+func TestExpirySweep_SkipsTenantWithAttackSurfaceOff(t *testing.T) {
+	on, off := shared.NewID(), shared.NewID()
+	store := &fakeExpiryStore{tenants: []shared.ID{off, on}}
+	sweep := NewExpirySweep(store, fakeExpiryEvents{}, nil, nil, &fakeResolver{})
+	sweep.SetModuleGuard(offForTenant{tenant: off})
+	if _, err := sweep.Sweep(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(store.listed, []shared.ID{on}) {
+		t.Errorf("read exposures of %v, want only the organization with the module on", store.listed)
 	}
 }

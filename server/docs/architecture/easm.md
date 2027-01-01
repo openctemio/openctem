@@ -1329,7 +1329,9 @@ sources by their stored `not_after`:
 
 The step works per organization in batches of 200, every read and transition
 carries the organization, transitions are recorded in the exposure's state
-history, and running it again changes nothing.
+history, and running it again changes nothing. An exposure that cannot be
+judged is reported and the step goes on with the next one. The job belongs to
+the attack surface module: organizations that switched it off are skipped.
 
 ## 4p. Dangling DNS lifecycle (built)
 

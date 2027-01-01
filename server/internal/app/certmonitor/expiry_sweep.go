@@ -13,6 +13,7 @@ import (
 	"time"
 
 	exposuredom "github.com/openctemio/openctem/server/pkg/domain/exposure"
+	moduledom "github.com/openctemio/openctem/server/pkg/domain/module"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
@@ -53,6 +54,12 @@ type ExpiryResolver interface {
 	ResolveAuto(ctx context.Context, tenantID shared.ID, source string, fingerprints []string, note string) (int, error)
 }
 
+// ModuleGuard says which modules an organization switched off
+// (*module.ModuleService).
+type ModuleGuard interface {
+	TenantDisabledModules(ctx context.Context, tenantID string) map[string]bool
+}
+
 // ExpirySweep moves certificate_expiring exposures whose end date passed.
 type ExpirySweep struct {
 	store    ExpiryStore
@@ -60,8 +67,12 @@ type ExpirySweep struct {
 	history  exposuredom.StateHistoryRepository
 	writer   ExposureUpserter
 	resolver ExpiryResolver
+	modules  ModuleGuard
 	now      func() time.Time
 }
+
+// SetModuleGuard skips organizations that switched attack surface off.
+func (s *ExpirySweep) SetModuleGuard(g ModuleGuard) { s.modules = g }
 
 // NewExpirySweep builds the step.
 func NewExpirySweep(store ExpiryStore, events exposuredom.Repository, history exposuredom.StateHistoryRepository,
@@ -80,6 +91,9 @@ func (s *ExpirySweep) Sweep(ctx context.Context) (int, error) {
 	total := 0
 	var failed []error
 	for _, tenantID := range tenants {
+		if s.modules != nil && s.modules.TenantDisabledModules(ctx, tenantID.String())[moduledom.ModuleAttackSurface] {
+			continue
+		}
 		n, err := s.sweepTenant(ctx, tenantID)
 		total += n
 		if err != nil {
@@ -92,19 +106,22 @@ func (s *ExpirySweep) Sweep(ctx context.Context) (int, error) {
 func (s *ExpirySweep) sweepTenant(ctx context.Context, tenantID shared.ID) (int, error) {
 	total := 0
 	var after shared.ID
+	// One exposure that cannot be judged must not keep the later ones from
+	// being judged, today or on any later day.
+	var failed []error
 	for {
 		ids, err := s.store.ExpiringCertificates(ctx, tenantID, after, expiryBatch)
 		if err != nil || len(ids) == 0 {
-			return total, err
+			return total, errors.Join(append(failed, err)...)
 		}
 		for _, id := range ids {
 			if err := ctx.Err(); err != nil {
-				return total, err
+				return total, errors.Join(append(failed, err)...)
 			}
 			n, err := s.judge(ctx, tenantID, id)
 			total += n
 			if err != nil {
-				return total, err
+				failed = append(failed, fmt.Errorf("exposure %s: %w", id.String(), err))
 			}
 		}
 		after = ids[len(ids)-1]

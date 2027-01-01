@@ -1032,6 +1032,7 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 	}
 
 	if svc.CertExpiry != nil {
+		svc.CertExpiry.SetModuleGuard(svc.Module) // skip tenants without the attack-surface module
 		w.ControllerManager.Register(controller.NewCertificateExpiryController(
 			svc.CertExpiry, 0, log.With("controller", "certificate-expiry")))
 	}
