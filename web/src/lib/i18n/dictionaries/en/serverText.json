@@ -103,7 +103,7 @@
   "serverText.asset.type.subdomain": "subdomain",
   "serverText.asset.type.website": "website",
   "serverText.asset.with_review.body": "Newly reachable from the internet: {names}{more, plural, =0 {} other { and # more}}. Waiting for review before they count as yours: {review_names}{review_more, plural, =0 {} other { and # more}}.",
-  "serverText.asset.with_review.title": "{count, plural, one {# new asset} other {# new assets}} on the internet, {review} to review",
+  "serverText.asset.with_review.title": "{count, plural, one {# new asset} other {# new assets}}, {review} to review",
   "serverText.automation.owner_lacks_permission.body": "A step of the automation \"{automation}\" does not run: its owner does not have the permission \"{permission}\". Give it to the owner, or a person who has it switches the automation off and on again to become its owner.",
   "serverText.automation.owner_lacks_permission.title": "An automation step is refused",
   "serverText.automation.owner_missing.body": "A step of the automation \"{automation}\" does not run: it has no active owner. A person who may run its steps can switch it off and on again to become its owner.",
