@@ -87,8 +87,7 @@ export function AttackPathNodeSheet({
           label: t('prioritization.attackPath.node.weight', 'Step likelihood'),
           value: (
             <span className="tabular-nums">
-              {formatWeight(node.weight) ||
-                t('prioritization.attackPath.weightUnknown', 'unknown')}
+              {formatWeight(node.weight) || t('prioritization.attackPath.weightUnknown', 'unknown')}
               {node.basis && (
                 <span className="text-muted-foreground">
                   {' '}
