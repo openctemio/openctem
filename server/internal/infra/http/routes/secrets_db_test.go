@@ -406,23 +406,25 @@ func TestTaskSecrets_TenantIsolation(t *testing.T) {
 		noValues(t, "a refusal", string(f.raw), secKeyA, secKeyB)
 	}
 
-	// A shared sensor gets each held job's tenant values only.
+	// A shared sensor gets no organization's values: it is never confined for
+	// the platform, whatever its stored manifest says about itself.
 	sh := h.newSharedSensor("iso-shared")
 	h.trustSensor(sh)
 	h.confine(sh)
 	keyS := h.keyBind(sh, "")
 	shA := h.runningJob(tenantA, sh.id, "scan", secSubfinderJob, true)
 	shB := h.runningJob(tenantB, sh.id, "scan", secSubfinderJob, true)
-	for job, want := range map[string]string{shA: secKeyA, shB: secKeyB} {
+	for _, job := range []string{shA, shB} {
 		cmd, _ := h.cmds.Get(context.Background(), map[string]string{shA: tenantA, shB: tenantB}[job], job)
 		set := secretsOfCommand(t, h, cmd)
 		if set.Local != secretref.LocalNever {
 			t.Fatalf("shared job local policy %q", set.Local)
 		}
 		f := h.fetchSecrets(keyS, sh.id, job, 3, "k1")
-		if f.resp.StatusCode != 200 || !strings.Contains(f.value(t, "k1"), want) {
+		if f.resp.StatusCode != http.StatusNotFound {
 			t.Fatalf("shared sensor on %s: %d", job, f.resp.StatusCode)
 		}
+		noValues(t, "a refusal", string(f.raw), secKeyA, secKeyB)
 	}
 	// ...and never an organization job it does not hold.
 	if f := h.fetchSecrets(keyS, sh.id, jobA, 3, "k1"); f.resp.StatusCode != http.StatusNotFound {
@@ -521,17 +523,20 @@ func TestTaskSecrets_SensorGates(t *testing.T) {
 		t.Fatalf("trusted: %d", f.resp.StatusCode)
 	}
 
-	// A shared sensor without the confinement posture gets nothing.
+	// A shared sensor gets nothing, also when a stored manifest calls it
+	// confined: its own word about its sandbox is never read.
 	sh := h.newSharedSensor("gate-shared")
 	h.trustSensor(sh)
 	keyS := h.keyBind(sh, "")
 	shJob := h.runningJob(h.tenantID, sh.id, "scan", secSubfinderJob, true)
 	if f := h.fetchSecrets(keyS, sh.id, shJob, 3, "k1"); f.resp.StatusCode != http.StatusNotFound {
-		t.Fatalf("unconfined shared sensor: %d", f.resp.StatusCode)
+		t.Fatalf("shared sensor: %d", f.resp.StatusCode)
 	}
 	h.confine(sh)
-	if f := h.fetchSecrets(keyS, sh.id, shJob, 3, "k1"); f.resp.StatusCode != 200 {
-		t.Fatalf("confined shared sensor: %d", f.resp.StatusCode)
+	if f := h.fetchSecrets(keyS, sh.id, shJob, 3, "k1"); f.resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("shared sensor that calls itself confined: %d", f.resp.StatusCode)
+	} else {
+		noValues(t, "a refusal", string(f.raw), secKeyA)
 	}
 }
 

@@ -6,6 +6,7 @@ import { Loader2 } from 'lucide-react'
 
 import { EntryBanner, EntryCard, EntryHeader } from '@/components/entry'
 import Link from '@/components/link'
+import { withOrg } from '@/lib/org-link'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -64,8 +65,9 @@ export function DeviceCodeView() {
     setBusy(true)
     setError(null)
     try {
-      const id = await enterDeviceCode(normalized)
-      router.push(`/oauth/consent?request=${encodeURIComponent(id)}`)
+      const { id, org } = await enterDeviceCode(normalized)
+      const page = `/oauth/consent?request=${encodeURIComponent(id)}`
+      router.push(org ? withOrg(page, org) : page)
     } catch (err: unknown) {
       const status = err instanceof ConsentError ? err.status : 0
       if (status === 429) {

@@ -22,6 +22,7 @@ import { useTranslation } from '@/context/i18n-provider'
 import { AdminApiError } from '@console/lib/admin-api/client'
 import { isSecondApprovalNeeded } from '@console/lib/admin-api/second-approval'
 import { isCodeRefusal, StepUpCodeField, useReasonAndCode } from './step-up-code-hint'
+import { UnlockFields, useUnlockAndConfirm, type UnlockFor } from './unlock-and-confirm'
 
 /** Shortest reason the console accepts for a sensitive action. */
 export const REASON_MIN = 10
@@ -51,6 +52,8 @@ export interface AdminConfirmProof {
   reason: string
   /** A fresh console authenticator code (step-up), when asked for. */
   totp_code?: string
+  /** Set after an unlock: send it with the action. */
+  confirmNonce?: string
 }
 
 export interface AdminConfirmDialogProps {
@@ -90,6 +93,11 @@ export interface AdminConfirmDialogProps {
   initialReason?: string
   /** The reason goes to the organization's own audit log too: say so. */
   organizationSees?: boolean
+  /**
+   * The action may start from a read-only session: the dialog then asks for one
+   * code that unlocks editing and confirms this action.
+   */
+  unlockFor?: UnlockFor
   onConfirm: (proof: AdminConfirmProof) => Promise<void>
 }
 
@@ -115,6 +123,7 @@ export function AdminConfirmDialog({
   typeToConfirm,
   initialReason,
   organizationSees = false,
+  unlockFor,
   onConfirm,
 }: AdminConfirmDialogProps) {
   const { t } = useTranslation()
@@ -128,11 +137,14 @@ export function AdminConfirmDialog({
     fillReason: fillReason && !organizationSees,
   })
   const { reason, setReason, code, setCode, codeOptional } = rc
+  const unlock = useUnlockAndConfirm(open, unlockFor)
+  // A reason an organization reads is always typed, never filled.
+  const filled = unlock.needed && !organizationSees ? unlockFor?.reason : undefined
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const reasonOk = reason.trim().length >= REASON_MIN && reason.trim().length <= REASON_MAX
-  const codeOk = !requireCode || rc.codeOk
+  const codeOk = unlock.needed ? unlock.codeOk : !requireCode || rc.codeOk
   const typedOk = !typeToConfirm || typedTextMatches(typed, typeToConfirm)
   const [typeBefore, typeAfter = ''] = t('confirm.typeToConfirm', 'Type {text} to confirm').split(
     '{text}'
@@ -149,8 +161,9 @@ export function AdminConfirmDialog({
     setTyped('')
     setError(null)
     setBusy(false)
-    if (open && initialReason) setReason(initialReason.slice(0, REASON_MAX))
-  }, [open, initialReason, setReason])
+    const start = initialReason || filled
+    if (open && start) setReason(start.slice(0, REASON_MAX))
+  }, [open, initialReason, filled, setReason])
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
@@ -158,9 +171,16 @@ export function AdminConfirmDialog({
     setBusy(true)
     setError(null)
     try {
+      // A refused code is shown under its field; nothing else happens.
+      const confirmed = await unlock.run(title, reason.trim())
+      if (!confirmed) {
+        setBusy(false)
+        return
+      }
       await onConfirm({
         reason: reason.trim(),
         ...(requireCode ? { totp_code: rc.submitCode } : {}),
+        ...confirmed,
       })
       reset()
       onOpenChange(false)
@@ -250,7 +270,8 @@ export function AdminConfirmDialog({
                 />
               </div>
             )}
-            {requireCode && !rc.codeHidden && (
+            <UnlockFields unlock={unlock} />
+            {requireCode && !unlock.needed && !rc.codeHidden && (
               <StepUpCodeField
                 id={codeId}
                 value={code}

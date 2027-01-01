@@ -993,6 +993,10 @@ const (
 	// it reads the same gated pentest data a tools/call does.
 	ActionMCPPromptGotten Action = "mcp.prompt_gotten"
 
+	// ActionMCPKeyRefused records an API key of this organization presented
+	// at another organization's own MCP address.
+	ActionMCPKeyRefused Action = "mcp.key_refused"
+
 	// ActionAuditChainRebaselined records an admin re-signing the tenant's
 	// tamper-evident audit hash-chain (POST /audit-logs/rebaseline). The
 	// overwritten hashes are archived in audit_chain_rebaseline_entries.
@@ -1172,7 +1176,7 @@ func (a Action) IsValid() bool {
 		ActionRemediationCampaignCreated, ActionRemediationCampaignUpdated,
 		ActionRemediationCampaignStatusChanged, ActionRemediationCampaignDeleted, ActionRemediationCampaignMigrated,
 		ActionRemediationCampaignEpicDone,
-		ActionMCPToolCalled, ActionMCPPromptGotten, ActionAssistantToolCalled,
+		ActionMCPToolCalled, ActionMCPPromptGotten, ActionMCPKeyRefused, ActionAssistantToolCalled,
 		ActionAuditChainRebaselined, ActionAuditLogExported:
 		return true
 	}
@@ -1315,7 +1319,7 @@ func (a Action) Category() string {
 		ActionRemediationCampaignStatusChanged, ActionRemediationCampaignDeleted, ActionRemediationCampaignMigrated,
 		ActionRemediationCampaignEpicDone:
 		return "remediation_campaign"
-	case ActionMCPToolCalled, ActionMCPPromptGotten:
+	case ActionMCPToolCalled, ActionMCPPromptGotten, ActionMCPKeyRefused:
 		return "mcp"
 	case ActionAssistantToolCalled:
 		return "assistant"
