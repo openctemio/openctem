@@ -749,8 +749,8 @@ func (b *wsHubBroadcaster) Broadcast(channel string, data any) {
 
 // Services holds all service instances.
 type Services struct {
-	// llm builds every model provider; kept to wire who hears its outcomes.
-	llm *llm.Factory
+	// LLM builds every model provider; kept to wire who hears its outcomes.
+	LLM *llm.Factory
 
 	// Auth
 	Auth    *auth.AuthService
@@ -2337,20 +2337,20 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// Platform AI stays off until environment keys or the console set it.
 	{
 		llmFactory := llm.NewFactoryWithEncryption(cfg.AITriage, s.Encryptor)
-		s.llm = llmFactory
+		s.LLM = llmFactory
 		// How many calls each model connection gets at the same time, over every
 		// API replica.
 		places := llm.NewMemoryPlaces()
 		if deps.RedisClient != nil {
 			places = redis.NewAIPlaces(deps.RedisClient)
 		}
-		llmFactory.SetPlaces(places)
+		s.LLM.SetPlaces(places)
 		s.aiQueue = postgres.NewAIWorkQueue(&postgres.DB{DB: deps.DB})
 		s.AIAccess = aiaccess.NewService(postgres.NewAIAccessRepository(&postgres.DB{DB: deps.DB}), s.Audit, log)
 		s.AIAccess.SetWork(s.aiQueue)
-		llmFactory.SetPause(aiPaused(s.aiQueue))
+		s.LLM.SetPause(aiPaused(s.aiQueue))
 		if s.PlatformAI != nil {
-			llmFactory.SetPlatformSource(s.PlatformAI)
+			s.LLM.SetPlatformSource(s.PlatformAI)
 			s.PlatformAI.SetTester(platformAITester(llmFactory))
 		}
 		s.AITriage = aitriage.NewAITriageService(
@@ -4105,8 +4105,8 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	}
 	// A model connection that refuses (no credit, key, model) is told once to
 	// those who can fix it, and once more when it answers.
-	if s.llm != nil {
-		s.llm.SetOutcome(aiconnection.NewWatch(postgres.NewAIRefusals(&postgres.DB{DB: deps.DB}), repos.MemberLifecycle,
+	if s.LLM != nil {
+		s.LLM.SetOutcome(aiconnection.NewWatch(postgres.NewAIRefusals(&postgres.DB{DB: deps.DB}), repos.MemberLifecycle,
 			s.Notification, func() adminnotice.Deliverer { return adminDeliverer(s) }, log).Observe)
 	}
 	log.Info("user notification service initialized")

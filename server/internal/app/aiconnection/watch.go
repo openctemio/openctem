@@ -31,7 +31,7 @@ const QuietEnds = 7 * 24 * time.Hour
 const NoticeGap = 24 * time.Hour
 
 // settingsPath is where an organization's administrator changes its connection.
-const settingsPath = "/settings/ai?tab=provider"
+const settingsPath = "/settings/ai#ai-source"
 
 // Store remembers which connections are refused. A nil tenant is the platform's
 // connection. model is empty for what concerns the whole connection (credit,
