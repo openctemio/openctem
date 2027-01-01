@@ -147,9 +147,15 @@ export function RemovedSensorsList({
       emptyState={<EmptyState card={false} icon={Archive} title={t('sensors.removed.empty')} />}
       onRowClick={onView}
       mobileRow={(s) => (
-        <div className="flex flex-col gap-2 p-3" onClick={() => onView(s)}>
+        <div className="flex flex-col gap-2 p-3">
           <div className="flex items-start justify-between gap-3">
-            <StackedCell primary={sensorName(s, t)} secondary={host(s)} />
+            <button
+              type="button"
+              className="min-w-0 rounded-sm text-start focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              onClick={() => onView(s)}
+            >
+              <StackedCell primary={sensorName(s, t)} secondary={host(s)} />
+            </button>
             {state(s)}
           </div>
           {s.removed_by_name && (
@@ -157,7 +163,7 @@ export function RemovedSensorsList({
               {t('sensors.removed.by', undefined, { name: s.removed_by_name })}
             </p>
           )}
-          <div onClick={(e) => e.stopPropagation()}>{deleteButton(s)}</div>
+          <div>{deleteButton(s)}</div>
         </div>
       )}
     />

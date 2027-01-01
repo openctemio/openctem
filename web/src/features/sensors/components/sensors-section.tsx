@@ -1,15 +1,7 @@
 'use client'
 
 import { useState, useMemo, useCallback, useEffect } from 'react'
-import {
-  Plus,
-  Download,
-  Ban,
-  Layers,
-  MoreHorizontal,
-  Pause,
-  RefreshCw,
-} from 'lucide-react'
+import { Plus, Download, Ban, Layers, MoreHorizontal, Pause, RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { ScanZonesPanel } from '@/features/scan-zones'
