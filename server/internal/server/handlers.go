@@ -48,6 +48,7 @@ import (
 	authapp "github.com/openctemio/openctem/server/internal/app/auth"
 	"github.com/openctemio/openctem/server/internal/app/compliance"
 	"github.com/openctemio/openctem/server/internal/app/configoverview"
+	"github.com/openctemio/openctem/server/internal/app/confirmedrepo"
 	"github.com/openctemio/openctem/server/internal/app/integration"
 	"github.com/openctemio/openctem/server/internal/app/platformrole"
 	"github.com/openctemio/openctem/server/internal/app/sensor"
@@ -722,6 +723,9 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	if mcpHandler != nil && svc.Scope != nil && svc.Scan != nil {
 		// check_scope answers from the same scope authority and gate a scan asks.
 		mcpHandler.SetScopeCheck(svc.Scope, postgres.NewVerifiedDomainNameRepository(deps.DB), svc.BountyProgram, svc.Scan)
+	}
+	if mcpHandler != nil && svc.Scope != nil && repos.IntegrationSCMExt != nil && repos.SCMApp != nil && repos.CIRun != nil && svc.DataScope != nil {
+		mcpHandler.SetConfirmedRepositories(confirmedRepositories(cfg, deps.DB, repos, svc))
 	}
 	mcpDiscovery := newMCPDiscovery(cfg, log)
 	if mcpHandler != nil {
@@ -2933,4 +2937,16 @@ func newRemediationCampaignHandler(svc *exposure.RemediationCampaignService, db 
 	h := handler.NewRemediationCampaignHandler(svc, log)
 	h.SetMemberNamer(postgres.NewScopeActorRepository(db))
 	return h
+}
+
+// confirmedRepositories says which repositories are the organization's own.
+func confirmedRepositories(cfg *config.Config, db *postgres.DB, repos *Repositories, svc *Services) *confirmedrepo.Service {
+	app := "github.com"
+	if u, err := url.Parse(cfg.GitHubApp.WebURL); err == nil && u.Host != "" {
+		app = u.Host
+	}
+	return confirmedrepo.New(confirmedrepo.Sources{
+		Connections: repos.IntegrationSCMExt, Apps: repos.SCMApp, Pipelines: repos.CIRun,
+		Scope: svc.Scope, Roots: postgres.NewVerifiedDomainNameRepository(db), Visible: svc.DataScope, AppHost: app,
+	})
 }
