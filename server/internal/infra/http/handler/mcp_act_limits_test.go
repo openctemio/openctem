@@ -376,7 +376,7 @@ func TestLimitNoticeIsOnePerHour(t *testing.T) {
 	}
 	n := b.told[0]
 	if n.TenantID.String() != wtTenant || n.AudienceID == nil || n.AudienceID.String() != wtUser || n.Audience != notificationdom.AudienceUser ||
-		n.URL != pathAIActs || n.Message.Code != "mcp.limit_reached_outside" || n.Message.Params["app"] != "Helper" {
+		n.URL != pathAIActs || n.Message.Code != "mcp.limit_reached_fixes" || n.Message.Params["app"] != "Helper" {
 		t.Errorf("%+v %+v", n, n.Message)
 	}
 	b.p.HeldAll = false
@@ -389,7 +389,7 @@ func TestLimitNoticeIsOnePerHour(t *testing.T) {
 
 	// A newer one takes the place of the unread one; what the application did
 	// for the person is another notice and stays.
-	newer := limitNotice("Helper", tenant.ActsLimitDay, 9, b.now)
+	newer := limitNotice("Helper", "mcp.limit_reached_day", 9, b.now)
 	if m, title, _, err := n.ListMerge(n.Message, newer); err != nil || m != newer || title != "Helper paused changes" {
 		t.Errorf("%v %q %v", m, title, err)
 	}
@@ -400,6 +400,27 @@ func TestLimitNoticeIsOnePerHour(t *testing.T) {
 	}
 	if _, _, _, err := mergeActNotice(n.Message, actNotice("Helper", 1, 0)); err == nil {
 		t.Error("the notice of a limit was replaced by what the application did")
+	}
+}
+
+// The notice names what was paused by the rule of the refusal.
+func TestLimitNoticeSaysWhatWasPaused(t *testing.T) {
+	for _, c := range []struct{ limit, tool, code, title string }{
+		{"outside", "report_fix", "mcp.limit_reached_fixes", "Helper paused fix reports and re-checks"},
+		{"outside", "request_retest", "mcp.limit_reached_fixes", "Helper paused fix reports and re-checks"},
+		{"outside", "a_tool_nobody_placed", "mcp.limit_reached_changes", "Helper paused changes"},
+		{"work", "update_findings", "mcp.limit_reached_changes", "Helper paused changes"},
+		{"day", "report_fix", "mcp.limit_reached_day", "Helper paused changes"},
+	} {
+		b := newLimitBench(map[string]int{c.limit: 1})
+		ctx := b.ctx()
+		p := middleware.GetMCPPrincipal(ctx)
+		for range 2 {
+			b.h.spendChange(ctx, p, &mcpTool{Name: c.tool}, 1)
+		}
+		if len(b.told) != 1 || b.told[0].Message.Code != c.code || b.told[0].Title != c.title {
+			t.Errorf("%s over %s: %+v, want %s %q", c.tool, c.limit, b.told, c.code, c.title)
+		}
 	}
 }
 

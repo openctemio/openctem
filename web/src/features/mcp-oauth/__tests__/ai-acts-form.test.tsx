@@ -326,9 +326,20 @@ describe('When AI has to ask', () => {
         'utf8'
       )
     )
-    for (const k of keys)
+    const notices = readFileSync(
+      join(process.cwd(), '../server/internal/infra/http/handler/mcp_act_limits.go'),
+      'utf8'
+    )
+    const codes = [...notices.matchAll(/= noticeLimitCode \+ "(\w+)"/g)].map((m) => m[1])
+    expect(codes.sort()).toEqual(['changes', 'day', 'fixes'])
+    for (const k of codes)
       for (const part of ['title', 'body'])
         expect(words[`serverText.mcp.limit_reached_${k}.${part}`], `${k} ${part}`).toBeTruthy()
+    // Only the notice about fix reports and re-checks names them.
+    const named = locale === 'vi' ? 'báo đã sửa và kiểm tra lại' : 'fix reports and re-checks'
+    expect(
+      codes.filter((k) => words[`serverText.mcp.limit_reached_${k}.title`].includes(named))
+    ).toEqual(['fixes'])
   })
 
   it('speaks Vietnamese', () => {
