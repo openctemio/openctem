@@ -136,10 +136,11 @@ export function closureColumns<T extends ClosureRow>(
     },
     {
       id: 'method',
-      // The phone card and Display > Columns keep it below that frame.
+      // The reason is the last to give way: the scan, the tool and the time go
+      // first. The phone card and Display > Columns keep what gave way.
       meta: meta({
         kind: 'text',
-        dropOrder: 1,
+        dropOrder: 4,
         label: opts.methodLabel,
       }),
       header: opts.methodLabel,

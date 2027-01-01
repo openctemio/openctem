@@ -244,7 +244,6 @@ export function ReadyToCloseList({
             errorTitle={t('findings.closureReview.errorName', 'Ready to close')}
             manualPagination
             showSearch={false}
-            showColumnToggle={false}
             toolbarEnd={
               <RefreshButton
                 onClick={() => void mutate()}
