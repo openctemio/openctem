@@ -109,7 +109,7 @@ platform's vulnerability data whatever the delivery mode (direct or relay):
 their limits follow the bundle's (a fixed 6-hour KEV limit made the banner come and go between two releases; the default
 KEV limit moved from 6 to 12 hours): the bundle and KEV 12 hours by default, EPSS the bundle limit plus a day, at least
 36 hours (scores are dated by day) and at most the 7 days a release is valid. A platform super admin may set the bundle
-limit from 6 to 168 hours in the console (System > Threat intelligence, "How old the data may be"; platform setting
+limit from 6 to 168 hours in the console (Scanning > Vulnerability data, "How old the data may be"; platform setting
 `feed_freshness.limits`, `GET`/`PUT /api/v1/admin/settings/feed-freshness`, fresh step-up and a reason, a critical
 audit entry `platform.feed_freshness_limits_changed`, every administrator told), for a site that copies releases to
 `VULNFEED_BUNDLE_DIR` by hand. The same limits decide whether a release's KEV and EPSS side data is current
@@ -132,7 +132,7 @@ vulnerability data is out of date, which data (`sources`: the vulnerability cata
 exploit likelihood scores, in plain words), new vulnerabilities may not be shown, the administrators have been told. It reads
 `GET /api/v1/threat-intel/freshness` (any signed-in user, no permission: platform-wide state only, no organization data,
 answered from the stored state with no feed or corpus query per request). The emerging-threat list and detail pages show
-"Data as of <time>" from the same answer. The platform console says it in one line on Threat intelligence, as an item of
+"Data as of <time>" from the same answer. The platform console says it in one line on Vulnerability data, as an item of
 "Needs attention" on Overview, and with a small mark in the header of the other pages. The line opens to each banner condition: the feed,
 what is wrong with its data (never loaded, or its age against the limit) and, from an import problem of the same feed,
 why and the fix, in the reader's language, with a link to this status (`GET /api/v1/admin/threat-intel/freshness`,

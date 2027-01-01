@@ -650,6 +650,7 @@ var findingReadsReviewed = map[string]string{
 	"packagesCTE":                      "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"pickArchiveBatch":                 "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"raiseDecisionReview":              "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
+	"refuseDecidedFalsePositive":       "reads only the status of the finding a decision names, inside its write, after the caller's access was checked",
 	"recheckSinglePerson":              "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"reclassifiedToRestore":            "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"recordEPSSHistory":                "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",

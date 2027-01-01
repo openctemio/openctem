@@ -880,6 +880,31 @@ describe('ConsentView', () => {
     expect(await screen.findByText(name)).toBeInTheDocument()
   })
 
+  it.each([
+    ['en', 'Propose false positives and accepted risks'],
+    ['vi', 'Đề xuất dương tính giả và chấp nhận rủi ro'],
+  ] as const)(
+    'names the propose scope without promising who decides (%s)',
+    async (locale, name) => {
+      const propose = {
+        scope: 'mcp:findings.propose',
+        title: 'x',
+        write: true,
+        granted: true,
+        not_allowed: false,
+      }
+      fetchFn.mockImplementationOnce(
+        async () => new Response(JSON.stringify({ ...consent, scopes: [propose] }), { status: 200 })
+      )
+      render(
+        <I18nProvider locale={locale}>
+          <ConsentView requestId={REQUEST_ID} />
+        </I18nProvider>
+      )
+      expect(await screen.findByText(name)).toBeInTheDocument()
+    }
+  )
+
   it('says nothing more about a scope that is not granted', async () => {
     const no = (scope: string) => ({
       scope,

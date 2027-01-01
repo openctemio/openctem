@@ -146,6 +146,10 @@ const (
 	// CodeIdempotencyKeyReused is a 422: the idempotency key was used before
 	// with a different request.
 	CodeIdempotencyKeyReused Code = "IDEMPOTENCY_KEY_REUSED"
+	// CodeImportUnfinished is a 503 for an import that ran out of request
+	// time after writing part of the file. Details hold the counts; sending
+	// the same file again continues.
+	CodeImportUnfinished Code = "IMPORT_UNFINISHED"
 )
 
 // Error represents a standardized API error.

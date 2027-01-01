@@ -3,7 +3,6 @@ package ingest
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"testing"
 
 	"github.com/openctemio/ctis/v2"
@@ -135,7 +134,7 @@ func TestBindOutputTypes_ReobservedInputsAndUnclassified(t *testing.T) {
 type fullResults struct{ policyResults }
 
 func (fullResults) Create(context.Context, *sensorresult.Item, sensorresult.Limits) error {
-	return errors.New("quarantine full")
+	return sensorresult.ErrFull
 }
 
 // A full quarantine keeps nothing: the findings are counted as lost, never as
