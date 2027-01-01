@@ -43,9 +43,11 @@ import (
 	webevidenceapp "github.com/openctemio/openctem/server/internal/app/webevidence"
 
 	"github.com/openctemio/openctem/server/internal/app/activity"
+	"github.com/openctemio/openctem/server/internal/app/adminnotice"
 	"github.com/openctemio/openctem/server/internal/app/aiaccess"
 	"github.com/openctemio/openctem/server/internal/app/aianalysis"
 	"github.com/openctemio/openctem/server/internal/app/aibundle"
+	"github.com/openctemio/openctem/server/internal/app/aiconnection"
 	"github.com/openctemio/openctem/server/internal/app/aievidence"
 	"github.com/openctemio/openctem/server/internal/app/aiknowledge"
 	"github.com/openctemio/openctem/server/internal/app/aimaskmap"
@@ -747,6 +749,9 @@ func (b *wsHubBroadcaster) Broadcast(channel string, data any) {
 
 // Services holds all service instances.
 type Services struct {
+	// llm builds every model provider; kept to wire who hears its outcomes.
+	llm *llm.Factory
+
 	// Auth
 	Auth    *auth.AuthService
 	Session *auth.SessionService
@@ -2332,6 +2337,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// Platform AI stays off until environment keys or the console set it.
 	{
 		llmFactory := llm.NewFactoryWithEncryption(cfg.AITriage, s.Encryptor)
+		s.llm = llmFactory
 		// How many calls each model connection gets at the same time, over every
 		// API replica.
 		places := llm.NewMemoryPlaces()
@@ -4096,6 +4102,12 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		bell := aicheckapp.NewBell(postgres.NewAIChecks(db), s.Notification, postgres.NewMemberLifecycleRepository(db), log)
 		bell.SetAudit(s.Audit)
 		s.AIChecks.SetNews(bell)
+	}
+	// A model connection that refuses (no credit, key, model) is told once to
+	// those who can fix it, and once more when it answers.
+	if s.llm != nil {
+		s.llm.SetOutcome(aiconnection.NewWatch(postgres.NewAIRefusals(&postgres.DB{DB: deps.DB}), repos.MemberLifecycle,
+			s.Notification, func() adminnotice.Deliverer { return adminDeliverer(s) }, log).Observe)
 	}
 	log.Info("user notification service initialized")
 

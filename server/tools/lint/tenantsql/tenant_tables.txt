@@ -13,6 +13,7 @@ ai_check_mails
 ai_check_opened
 ai_check_questions
 ai_checks
+ai_connection_refusals
 ai_knowledge_chunks
 ai_knowledge_documents
 ai_knowledge_drafts
