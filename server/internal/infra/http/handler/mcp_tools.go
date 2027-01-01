@@ -116,6 +116,9 @@ type mcpFindingDTO struct {
 	// AssetOutOfScope: the finding is hidden now, because its asset is not
 	// the organization's, retired or archived.
 	AssetOutOfScope bool `json:"asset_out_of_scope,omitempty"`
+	// NotSeenSince and Held: see mcp_finding_flags.go.
+	NotSeenSince *time.Time `json:"not_seen_since,omitempty"`
+	Held         []string   `json:"held,omitempty"`
 }
 
 // What an application is told of a person a finding names: never an id and
@@ -172,6 +175,8 @@ func toFindingDTO(f *vulnerability.Finding, assetName string, whole bool) mcpFin
 		SLADeadline:     f.SLADeadline(),
 		FirstDetectedAt: f.FirstDetectedAt(),
 		AssetOutOfScope: f.AssetOutOfScope(),
+		NotSeenSince:    mcpNotSeenSince(f),
+		Held:            mcpHeld(f),
 	}
 }
 
@@ -340,7 +345,7 @@ const mcpPageSchema = `{"type":"object","properties":{` +
 // filters under plain names.
 var mcpFindingListSchema = `{"type":"object","properties":{` +
 	`"view":{"type":"string","description":"id or exact name of a saved view (list_saved_views); the other params replace its filters field by field"},` +
-	`"filter":{"type":"string","description":"` + mcpFilterHint + `, e.g. severity>=high kev=true -status:accepted"},` +
+	`"filter":{"type":"string","description":"` + mcpFilterHint + `, e.g. severity>=high kev=true -status:accepted observation=stale verification_state=held"},` +
 	`"severity":{"type":"string","description":"comma list of critical|high|medium|low|info|none"},` +
 	`"status":{"type":"string","description":"comma list of new|confirmed|in_progress|fix_applied|resolved|false_positive|accepted|duplicate"},` +
 	`"state":{"type":"string","description":"open|fixed|dispositioned|closed (status groups)"},` +
@@ -627,6 +632,9 @@ func (h *MCPHandler) listFindings(ctx context.Context, tenantID string, a findin
 	meta := pageMeta(pagination.Pagination{Page: spec.Page, PerPage: spec.PerPage}, res.Total)
 	noteCappedTotal(meta, res.TotalCapped)
 	meta["status_note"] = mcpStatusNote
+	if hasFindingFlags(out) {
+		meta["flags_note"] = mcpFlagsNote
+	}
 	if note := h.searchNote(ctx, spec); note != "" {
 		meta["search_note"] = note
 	}

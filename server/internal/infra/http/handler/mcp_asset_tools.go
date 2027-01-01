@@ -546,8 +546,12 @@ func (h *MCPHandler) assetFindingsSection(ctx context.Context, tenantID, assetID
 		dto.ConsoleURL = h.findingURL(ctx, tenantID, dto.ID)
 		top = append(top, dto)
 	}
-	return map[string]any{
+	section := map[string]any{
 		"open": stats.OpenCount, "open_by_severity": severityCounts(stats.OpenBySeverity), "kev_open": stats.KevOpen,
 		"top": top, "more": list.Total > int64(len(top)),
 	}
+	if hasFindingFlags(top) {
+		section["flags_note"] = mcpFlagsNote
+	}
+	return section
 }

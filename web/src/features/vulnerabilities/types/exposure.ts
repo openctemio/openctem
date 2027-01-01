@@ -67,6 +67,8 @@ export interface CveExposure {
     worst_priority: '' | 'P0' | 'P1' | 'P2' | 'P3'
     in_task: number
     not_in_task: number
+    /** Active findings later checks did not see; not fixed. */
+    not_seen?: number
   }
   assets: {
     impacted: number

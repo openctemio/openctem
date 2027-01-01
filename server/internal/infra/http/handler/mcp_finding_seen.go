@@ -396,7 +396,9 @@ func (h *MCPHandler) findingFacts(ctx context.Context, tenantID string, f *vulne
 		name = a.Name()
 	}
 	whole := h.wholeAddresses(ctx, f)
-	dto := mcpFindingDetail{toFindingDTO(f, name, whole), toFindingTarget(f, a, whole), toFindingFacts(f)}
+	dto := mcpFindingDetail{mcpFindingDTO: toFindingDTO(f, name, whole),
+		mcpFindingTarget: toFindingTarget(f, a, whole), mcpFindingFacts: toFindingFacts(f)}
+	dto.NotSeenNote, dto.HeldNote = mcpFlagNotes(f)
 	dto.ConsoleURL = h.findingURL(ctx, tenantID, dto.ID)
 	return dto
 }

@@ -38,7 +38,7 @@ func scopedFindingsCTE(w *filterspec.Where, extra string) string {
 	}
 	return `WITH scoped AS (
 		SELECT findings.id, findings.tenant_id, findings.asset_id, findings.status, findings.priority_class,
-			findings.severity, findings.source, findings.tool_name, findings.component_id, findings.metadata,
+			findings.severity, findings.source, findings.tool_name, findings.component_id, findings.metadata, findings.observation_state,
 			findings.first_detected_at, findings.last_seen_at, findings.resolved_at,
 			COALESCE(findings.reopen_count, 0) AS reopen_count, findings.last_reopened_at,
 			findings.cve_id, findings.cvss_score, findings.epss_score, findings.is_in_kev, findings.exploit_available,
@@ -139,7 +139,8 @@ func (r *FindingRepository) cveExposureCounts(ctx context.Context, tx *sql.Tx, w
 		MAX(s.resolved_at) FILTER (WHERE ` + fixed + `),
 		COUNT(*) FILTER (WHERE ` + fixed + `),
 		COUNT(*) FILTER (WHERE s.reopen_count > 0),
-		MAX(s.last_reopened_at)
+		MAX(s.last_reopened_at),
+		COUNT(*) FILTER (WHERE ` + open + ` AND s.observation_state = 'stale')
 	FROM scoped s
 	LEFT JOIN assets a ON a.tenant_id = s.tenant_id AND a.id = s.asset_id`
 	var p0, p1, p2, p3, none int64
@@ -148,7 +149,7 @@ func (r *FindingRepository) cveExposureCounts(ctx context.Context, tx *sql.Tx, w
 	if err := tx.QueryRowContext(ctx, q, w.Args...).Scan(
 		&f.Total, &f.Active, &p0, &p1, &p2, &p3, &none, &f.InTask,
 		&as.Impacted, &as.CrownJewels, &as.InternetFacing, &as.WithFindings,
-		&first, &last, &lastFixed, &tl.Fixed, &tl.Reopened, &lastReopened,
+		&first, &last, &lastFixed, &tl.Fixed, &tl.Reopened, &lastReopened, &f.NotSeen,
 	); err != nil {
 		return fmt.Errorf("cve exposure counts: %w", err)
 	}
