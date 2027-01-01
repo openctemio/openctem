@@ -2524,6 +2524,9 @@ users.last_failed_login_at
 users.last_failed_login_reason
 users.last_login_at
 users.locked_until
+users.mail_reset_expires_at
+users.mail_reset_sent_at
+users.mail_reset_token
 users.password_hash
 users.password_reset_expires_at
 users.password_reset_token
