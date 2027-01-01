@@ -69,7 +69,10 @@ describe('posture values', () => {
     expect(postureLocalPolicy(posture({ local_policy: 'absent_required' })).label).toBe(
       'Missing (network jobs refused)'
     )
-    expect(postureLocalPolicy(posture({ local_policy: 'absent_legacy' })).tone).toBe('warn')
+    expect(postureLocalPolicy(posture({ local_policy: 'absent_legacy' }))).toMatchObject({
+      label: "Follows the platform's scope",
+      tone: 'muted',
+    })
     expect(postureLocalPolicy({}).label).toBe('Not reported')
     expect(posturePlatformPin(posture({ platform_pin: 'none' })).tone).toBe('warn')
     expect(posturePlatformPin(posture({ platform_pin: 'ca_file' })).tone).toBe('ok')

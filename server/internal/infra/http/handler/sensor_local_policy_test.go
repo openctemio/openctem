@@ -43,7 +43,7 @@ func TestPostureResponse(t *testing.T) {
 		LocalPolicy: &sensor.LocalPolicyReport{State: sensor.LocalPolicyAbsent},
 		Posture:     &sensor.ManifestPosture{Sandbox: &sensor.SandboxPosture{NetworkEnforced: false}}})
 	raw, _ = json.Marshal(got)
-	if string(raw) != `{"local_policy":"absent_legacy","platform_pin":"unknown","network_enforced":false,"signed_jobs":"unknown","unhardened":["policy_none","network_unenforced"]}` {
+	if string(raw) != `{"local_policy":"absent_legacy","platform_pin":"unknown","network_enforced":false,"signed_jobs":"unknown","unhardened":["network_unenforced"]}` {
 		t.Fatalf("legacy: %s", raw)
 	}
 }
