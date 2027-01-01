@@ -121,14 +121,14 @@ describe('AITriageButton', () => {
   it('starts an analysis when AI is available', async () => {
     trigger.mockResolvedValue({ jobId: 'j1', status: 'pending' })
     render(<AITriageButton findingId="f1" />)
-    await userEvent.click(screen.getByRole('button', { name: /AI triage/ }))
+    await userEvent.click(screen.getByRole('button', { name: /AI check/ }))
     await waitFor(() => expect(trigger).toHaveBeenCalledWith({ mode: 'quick', again: false }))
   })
 
   it('says that it is on hold when the work that has the finding stands still', async () => {
     trigger.mockResolvedValue({ jobId: '', status: 'with_ai', unchanged: false, onHold: true })
     render(<AITriageButton findingId="f1" />)
-    await userEvent.click(screen.getByRole('button', { name: /AI triage/ }))
+    await userEvent.click(screen.getByRole('button', { name: /AI check/ }))
     await waitFor(() =>
       expect(toastInfo).toHaveBeenCalledWith('Its AI work is on hold', { id: 'triage-f1' })
     )
@@ -137,7 +137,7 @@ describe('AITriageButton', () => {
   it('says that AI already has it when a work took the finding first', async () => {
     trigger.mockResolvedValue({ jobId: '', status: 'with_ai', unchanged: false })
     render(<AITriageButton findingId="f1" />)
-    await userEvent.click(screen.getByRole('button', { name: /AI triage/ }))
+    await userEvent.click(screen.getByRole('button', { name: /AI check/ }))
     await waitFor(() =>
       expect(toastInfo).toHaveBeenCalledWith('AI already has it', { id: 'triage-f1' })
     )
@@ -155,7 +155,7 @@ describe('AITriageButton', () => {
     result = { status: 'failed', createdAt: new Date().toISOString() }
     trigger.mockResolvedValue({ jobId: 'j1', status: 'pending', unchanged: false })
     render(<AITriageButton findingId="f1" />)
-    await userEvent.click(screen.getByRole('button', { name: 'Retry AI triage' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Retry AI check' }))
     await waitFor(() => expect(trigger).toHaveBeenCalledWith({ mode: 'quick', again: true }))
   })
 
@@ -164,7 +164,7 @@ describe('AITriageButton', () => {
     const done = vi.fn()
     const asked = vi.fn()
     render(<AITriageButton findingId="f1" onTriageCompleted={done} onTriageRequested={asked} />)
-    await userEvent.click(screen.getByRole('button', { name: /AI triage/ }))
+    await userEvent.click(screen.getByRole('button', { name: /AI check/ }))
     await waitFor(() => expect(done).toHaveBeenCalled())
     expect(toastInfo).toHaveBeenCalledWith(
       'Nothing changed since the last analysis',
@@ -188,7 +188,7 @@ describe('AITriageButton', () => {
       return { jobId: 'j1', status: 'pending', unchanged: false }
     })
     render(<AITriageButton findingId="f1" />)
-    await userEvent.click(screen.getByRole('button', { name: /AI triage/ }))
+    await userEvent.click(screen.getByRole('button', { name: /AI check/ }))
     await waitFor(() => expect(lastInterval).toBe(50_000))
   })
 
@@ -236,7 +236,7 @@ describe('AITriageButton', () => {
   it('explains a refusal by the AI data policy and refreshes availability on AI_DISABLED', async () => {
     trigger.mockRejectedValueOnce(new ApiClientError('raw', 'AI_POLICY_RESTRICTED', 403))
     render(<AITriageButton findingId="f1" />)
-    await userEvent.click(screen.getByRole('button', { name: /AI triage/ }))
+    await userEvent.click(screen.getByRole('button', { name: /AI check/ }))
     await waitFor(() =>
       expect(toastError).toHaveBeenCalledWith(
         'AI analysis did not start',
@@ -246,7 +246,7 @@ describe('AITriageButton', () => {
     expect(mutateConfig).not.toHaveBeenCalled()
 
     trigger.mockRejectedValueOnce(new ApiClientError('raw', 'AI_DISABLED', 403))
-    await userEvent.click(screen.getByRole('button', { name: /AI triage/ }))
+    await userEvent.click(screen.getByRole('button', { name: /AI check/ }))
     await waitFor(() => expect(mutateConfig).toHaveBeenCalled())
     // The server's own text is never shown.
     for (const call of toastError.mock.calls) {
