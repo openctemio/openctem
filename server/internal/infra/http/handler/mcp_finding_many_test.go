@@ -40,6 +40,7 @@ func (m manyReader) GetFindingWithScope(_ context.Context, _, id, _ string, _ bo
 
 type manyBench struct {
 	h      *MCPHandler
+	tool   string
 	conf   *fakeConfirmer
 	ids    []string
 	moved  []string
@@ -67,7 +68,7 @@ func (m moverOf) UpdateFindingStatus(ctx context.Context, id, tenantID string, i
 
 func newManyBench(t *testing.T, n int) *manyBench {
 	t.Helper()
-	b := &manyBench{conf: &fakeConfirmer{}, fails: map[string]error{}}
+	b := &manyBench{tool: "update_findings", conf: &fakeConfirmer{}, fails: map[string]error{}}
 	findings := map[string]*vulnerability.Finding{}
 	for range n {
 		f := makeScannerFinding(t)
@@ -106,7 +107,7 @@ func (b *manyBench) ctx(perms []string) context.Context {
 // call runs the tool as the server does: the decision first, then the tool.
 func (b *manyBench) call(t *testing.T, perms []string, args string) (map[string]any, string, bool) {
 	t.Helper()
-	ctx, tool := b.ctx(perms), b.h.toolNamed("update_findings")
+	ctx, tool := b.ctx(perms), b.h.toolNamed(b.tool)
 	res, run := b.h.beforeAct(httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/v1/mcp", nil), tool, wtTenant, json.RawMessage(args))
 	var text string
 	var isErr bool

@@ -54,7 +54,7 @@ func (h *MCPHandler) requestRetestTool() mcpTool {
 		carry:        h.carryRetest,
 		tell:         tellRetest,
 		Found:        true,
-		Find: []string{"retest a finding", "re-test", "re-check a finding", "check again", "verify a fix", "is it really fixed", "still vulnerable", "run the check again",
+		Find: []string{"retest a finding", "re-test", "re-check a finding", "check again", "verify a fix", "is it really fixed", "still vulnerable", "run the check again", "run the scan again",
 			"kiểm tra lại", "kiểm tra lại phát hiện", "quét lại", "đã sửa thật chưa", "còn lỗi không"},
 	}
 }

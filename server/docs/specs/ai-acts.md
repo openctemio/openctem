@@ -124,7 +124,8 @@ rights, and an organization, or a person for one application, switches asking on
   organization asks before every change or before status changes, it waits for the person's press on a page that says what the
   press does, and the server checks both again at the press. Where the organization keeps status changes from AI, or in every
   other case, a request is filed. Automations and the platform's own AI are not covered.
-- **R12.** One call withdraws one request or adds one comment. Every changing tool has one class, in one table
+- **R12.** One call withdraws one request, or adds one comment or a list of comments (R12c). Every changing tool has one class, in
+  one table
   (`mcpActClasses`); a tool that is not in it is in the second class, and a test fails for it.
   - Work on findings that can be put back (status changes, comments, asking for an approval, withdrawing a request) is not
     counted by the changes of an hour and a day, so a list of thousands of findings can be worked through.
@@ -146,6 +147,16 @@ rights, and an organization, or a person for one application, switches asking on
   confirmation ends and a new one takes its place; the earlier one still counts for the hour.
   (`TestConfirmations_AskingAgainIsTheSameRequest`, `TestConfirmations_ARequestAboutToEndIsReplaced`,
   `TestConfirmations_CallsThatCrossShareOneRequest`)
+- **R12c.** One call carries up to 50 comments, each on another finding, with its own text, result and what
+  comes with the result (R27 to R29). It is the same as 50 calls with one comment: the same right, data scope and campaign rules are
+  checked for each finding when its comment is written, and each counts as one changed record.
+  - Each finding is answered by itself: written, with the result that stands now (R29), or not and why. One that cannot be written
+    leaves the others. Sending the list again writes nothing twice (R12).
+  - A call that is not well formed is refused whole before anything is written, and the refusal names the finding: an unknown field, a result
+    without its `needs` or `known_by`, a finding named twice, hidden characters, more than 50.
+  - A comment that a pentest campaign's client would read is not written from a list. It goes alone, with that audience named (R11).
+  - Where the person or the organization wants to be asked, or the organization does not let AI change many at once, a list is refused and
+    the application sends one comment in each call, so that each has its own page. A list of one comment is a single comment.
 
 ### Where a change is confirmed
 
@@ -357,6 +368,10 @@ Only the record exists. Nothing reads it yet: no page, API or undo.
     is disputed with and without new evidence, the status is unchanged, and a person's judgement ends the dispute.
 25. **Another version** (R30): given a checked version match, when the recorded version changes, then the result is no longer
     current. A newer last seen time changes nothing.
+26. **Sixteen in one call** (R12c): given 16 findings of which one is outside the person's data scope, when the application sends 16 comments
+    with results in one call, then 15 are written, each with its own result, and the other is answered as not found.
+27. **The client is not reached by a list** (R12c, R11): given a person who is the client of a campaign, when a list has a comment on its
+    finding, then that comment is not written, the answer says to send it alone, and the others are written.
 
 ## Permissions and isolation
 
@@ -431,6 +446,8 @@ Only the record exists. Nothing reads it yet: no page, API or undo.
 | 3e | `TestRequestRetestScopeRateRunning`, `TestRequestMany_SaysWhyAndNamesTheRunningRetest`, `TestMCP_RequestRetestEqualsTheConsole`, `TestMCP_RequestRetestStaysInItsLimits` |
 | R8j | `TestRequestRetest_SaysThatACleanCheckCanClose`, `TestRequestRetest_AsksWithWhatFollows`, `TestRequestRetest_HostileArguments`, `TestRequestRetest_NeedsAConnectionThatWasAllowedIt` |
 | R12 | `TestMCP_ARepeatedCommentIsStoredOnce` |
+| R12c, 26 | `TestManyComments_EachOnItsOwn`, `TestManyComments_RefusedWhole`, `TestManyComments_AreCountedAndAskedAsSingleOnes`, `TestManyComments_AnswerInTime`, `TestMCP_ManyCommentsInOneCall` |
+| R12c, 27 | `TestManyComments_NeverToAClient` |
 | R8c | `TestMCP_WhatFollowsAFixDoesNotEndWithTheCall` |
 | R8a | `TestMCP_AFixSaysHowManyAreChecked` |
 | R13a | `TestMCP_TheTrailOfAFixIsWhole` |

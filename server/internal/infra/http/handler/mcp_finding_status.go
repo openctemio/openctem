@@ -65,8 +65,12 @@ const (
 	argReason     = "reason"
 	argFindingID  = "finding_id"
 
-	errFindingUUID   = "finding_id must be a finding UUID"
-	fieldListChanged = "changed"
+	errFindingUUID     = "finding_id must be a finding UUID"
+	fieldListChanged   = "changed"
+	fieldListUnchanged = "unchanged"
+
+	msgNotReached = "not reached in time; send it again"
+	sayNotReached = " %d were not reached in time. Send those again."
 )
 
 // Why one finding of a list stays as it is, when it is not an error code of
@@ -474,16 +478,9 @@ type statusUnchanged struct {
 // applyStatusList makes each change of a list on its own: one that cannot be
 // made leaves the others, and every finding named is in the answer.
 func (h *MCPHandler) applyStatusList(ctx context.Context, tenantID string, changes []findingChange) map[string]any {
-	now, gather := h.listClock, h.gatherNotices
-	if now == nil {
-		now = time.Now
-	}
+	gather, over := h.gatherNotices, h.listBudget(ctx)
 	if gather == nil {
 		gather = finding.GatherStatusNotices
-	}
-	budget := statusListBudget
-	if end, ok := ctx.Deadline(); ok {
-		budget = min(budget, time.Until(end)*2/3)
 	}
 	// People hear once about the list, not once about each finding. The
 	// notices go out after the changes, on a context without their limit.
@@ -492,11 +489,11 @@ func (h *MCPHandler) applyStatusList(ctx context.Context, tenantID string, chang
 	ctx, cancel := context.WithTimeout(ctx, statusListTimeout)
 	defer cancel()
 	done, left := []statusChanged{}, []statusUnchanged{}
-	start, notReached, half := now(), 0, 0
+	notReached, half := 0, 0
 	for _, c := range changes {
-		if now().Sub(start) >= budget {
+		if over() {
 			notReached++
-			left = append(left, statusUnchanged{c.FindingID, leftNotReached, "not reached in time; send it again"})
+			left = append(left, statusUnchanged{c.FindingID, leftNotReached, msgNotReached})
 			continue
 		}
 		made, code, err := h.applyFindingChange(ctx, tenantID, c)
@@ -533,7 +530,7 @@ func (h *MCPHandler) applyStatusList(ctx context.Context, tenantID string, chang
 		say += fmt.Sprintf(" %d got the status but not the assignee; not_assigned says why.", half)
 	}
 	if notReached > 0 {
-		say += fmt.Sprintf(" %d were not reached in time. Send those again.", notReached)
+		say += fmt.Sprintf(sayNotReached, notReached)
 	}
-	return answered(map[string]any{"done": len(done), fieldListChanged: done, "unchanged": left}, state, say)
+	return answered(map[string]any{"done": len(done), fieldListChanged: done, fieldListUnchanged: left}, state, say)
 }
