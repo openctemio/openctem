@@ -28,6 +28,14 @@ The SLA escalation job does this on each pass. `sla_overdue_notices` records
 what each person was last told; the row is claimed before the notice is
 written, so two servers do not both send it.
 
+## Cost
+
+A pass reads no finding of an organization in which nobody is due (everybody
+was told within 24 hours). Otherwise it reads the newest announced breach once,
+and counts only for a person who can have news: the members who see the whole
+organization share one count, and a person with a data scope is counted only
+when a breach newer than their last notice exists.
+
 ## Tests
 
 | Test | Rules |

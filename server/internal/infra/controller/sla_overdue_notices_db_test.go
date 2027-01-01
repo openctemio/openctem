@@ -238,5 +238,25 @@ func TestSLABreachInAppRespectsDataScope_DB(t *testing.T) {
 	}
 	wantTold(t, "the same person in the other organization", w.told(w.other, scoped))
 	wantTold(t, "the other organization", w.told(w.other, w.otherUser))
+
+	// A breach outside what the scoped member sees is looked at once: they are
+	// told nothing and it is not counted for them again. One of theirs is.
+	w.overdue(hidden)
+	w.aDayLater()
+	w.pass()
+	wantTold(t, "scoped member, another's breach", w.told(w.org, scoped), "1 finding is overdue.")
+	var seen bool
+	if err := w.db.QueryRowContext(context.Background(), `SELECT n.newest_breach_at = (SELECT MAX(sla_breach_notified_at) FROM findings WHERE tenant_id = $1)
+		FROM sla_overdue_notices n WHERE n.tenant_id = $1 AND n.user_id = $2`, w.org.String(), scoped.String()).Scan(&seen); err != nil {
+		t.Fatal(err)
+	}
+	if !seen {
+		t.Error("the breach outside their scope is counted again at the next pass")
+	}
+	w.overdue(theirs)
+	w.aDayLater()
+	w.pass()
+	wantTold(t, "scoped member, their own breach", w.told(w.org, scoped), "1 finding is overdue.",
+		"2 findings are overdue. Newly overdue since the last notice: 1.")
 	w.untouched()
 }
