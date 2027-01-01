@@ -3154,7 +3154,7 @@ gate reads the role a person holds, never the permission check they pass.
 
 | Route | Who |
 |---|---|
-| `GET /organization/settings/ai/access`, `GET .../access/candidates`, `GET .../access/recent-users` | `ai:access:manage` |
+| `GET /organization/settings/ai/access`, `GET .../access/candidates`, `GET .../access/recent-users`, `GET .../access/not-listed` | `ai:access:manage` |
 | `PATCH /organization/settings/ai/access` | `ai:access:manage`, step-up |
 | `GET /me/ai-access` | every member, about themselves |
 

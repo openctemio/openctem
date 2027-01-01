@@ -34,11 +34,14 @@ import {
 export function AIRealData({
   connection: current,
   canEdit,
+  canStop = canEdit,
   onSaved,
   onChanged,
 }: {
   connection?: AIMaskingConnection
   canEdit: boolean
+  /** May turn it off, also when turning it on is for others. */
+  canStop?: boolean
   onSaved: (next: AIMaskingPolicy) => void
   /** The connection is not the one shown any more: read it again. */
   onChanged: () => void
@@ -113,7 +116,7 @@ export function AIRealData({
       <Switch
         id={`ai-real-${choice}`}
         checked={checked}
-        disabled={!canEdit || saving}
+        disabled={!(checked ? canStop : canEdit) || saving}
         onCheckedChange={(on) => change(choice, on)}
         aria-describedby={`ai-real-${choice}-desc`}
       />
