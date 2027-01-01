@@ -380,7 +380,7 @@ func (s *VulnerabilityService) lastChange(ctx context.Context, tenantID, finding
 		return "", nil
 	}
 	at := page.Data[0].CreatedAt()
-	return page.Data[0].ActorName(), &at
+	return vulnerability.ShownPersonName(page.Data[0].ActorName()), &at
 }
 
 // undoWrite puts the values of the record back and tells what follows a
@@ -483,12 +483,12 @@ func (s *VulnerabilityService) recordUndoneAssignment(ctx context.Context, in Un
 		if err != nil || u == nil {
 			return ""
 		}
-		return u.Name()
+		return vulnerability.ShownPersonName(u.Name())
 	}
 	var err error
 	if assignee == "" {
 		_, err = s.activityService.RecordUnassignment(ctx, in.TenantID.String(), f.ID().String(), &actor,
-			vulnerability.ShownPersonName(name(previous)), string(vulnerability.SourceAPI))
+			name(previous), string(vulnerability.SourceAPI))
 	} else {
 		_, err = s.activityService.RecordAssignment(ctx, in.TenantID.String(), f.ID().String(), &actor, assignee, name(assignee), string(vulnerability.SourceAPI))
 	}

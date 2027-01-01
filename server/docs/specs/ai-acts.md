@@ -214,7 +214,8 @@ person choose and asking inside the application are planned.
   Of the teams, only the one this change added is taken off, and only while it is still assigned (R8f); a team a rule or a
   person put there stays. Otherwise the finding stays as it is and the answer names who changed it since, and when. Undo is the only way back to New.
   Comments, sent tickets and started checks stay; a linked ticket is told the status again. A lifecycle label within a status
-  is not put back.
+  is not put back. Only the values are compared: a finding that somebody moved away and later set to the very same value
+  again is not told apart from an untouched one.
 - **R36.** Rights are read for each finding when its turn comes: the person may still work on it, and holds `findings:status`
   for a status (`findings:fix_apply` is enough to take back the start or the claim of a fix of their own), `findings:assign`
   for the assignee and the team, `findings:write` for tags. Any of `findings:status`, `findings:fix_apply` and
@@ -375,7 +376,7 @@ person choose and asking inside the application are planned.
 | R24 | `TestAIChange_SurvivesPersonAndFindingDeleted` |
 | R25 | `TestAIChange_EveryChangingToolIsRecordedOrListed` |
 | R34, R35 | `TestUndo_RestoresStatusReasonAndAssignee`, `TestUndo_KeepsWhatAPersonTouched`, `TestUndo_AnOwnDecision` |
-| R35, R8f | `TestUndo_TakesBackAnAssignment`, `TestUndo_AnAssignmentChangedSinceStays` |
+| R35, R8f | `TestUndo_TakesBackAnAssignment`, `TestUndo_AnAssignmentChangedSinceStays`, `TestUndo_ANameThatIsAnAddressIsNotShown` |
 | R36 | `TestUndo_ReadsRightsFresh`, `TestUndo_AnAssignmentNeedsTheRightToAssign`, `TestUndo_FollowsTheKindsOfWhatItPutsBack`, `TestUndo_TheConfirmPageShowsEveryValue` |
 | R37 | `TestUndo_OtherTenantIs404`, `TestUndo_AnotherConnectionIsRefused`, `TestUndo_EachChangeHasItsOwnResult` |
 | R38 | `TestUndo_ConcurrentHasOneWinner` |
