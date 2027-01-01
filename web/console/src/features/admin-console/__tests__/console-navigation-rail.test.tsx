@@ -42,10 +42,10 @@ describe('console sidebar and settings rail', () => {
     const nav = screen.getByRole('navigation', { name: 'Console navigation' })
     expect(within(nav).getByRole('link', { name: 'Settings' })).toHaveAttribute(
       'href',
-      '/system/configuration'
+      '/system/email'
     )
     expect(within(nav).queryByRole('link', { name: 'Email' })).not.toBeInTheDocument()
-    expect(within(nav).getByRole('link', { name: 'Admin activity' })).toBeInTheDocument()
+    expect(within(nav).getByRole('link', { name: 'Activity' })).toBeInTheDocument()
   })
 
   it('marks Approvals with what the session says waits, and asks the API for nothing', () => {
