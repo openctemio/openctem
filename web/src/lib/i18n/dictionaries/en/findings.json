@@ -1471,6 +1471,7 @@
   "findings.fixCard.notConfigured": "Not configured",
   "findings.fixCard.openLockfile": "Open the lock file at this line",
   "findings.fixCard.otherLines": "(other release lines).",
+  "findings.fixCard.planBasis": "Based on the fixes that were published, not on affected version ranges.",
   "findings.fixCard.planComplete": "Upgrading to {version} fixes {count} of them, every one with a known fix.",
   "findings.fixCard.planRemaining": "Still open after this upgrade",
   "findings.fixCard.planResolvesAll": "Upgrading {package} to {version} fixes all {count, plural, one {# open finding} other {# open findings}} of this package on this asset.",

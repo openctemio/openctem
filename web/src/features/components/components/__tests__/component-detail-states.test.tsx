@@ -158,6 +158,29 @@ describe('component detail states', () => {
     expect(screen.getByText('No versions in use')).toBeInTheDocument()
   })
 
+  it('says what the upgrade advice is based on, only when there is advice', () => {
+    const v = {
+      id: 'v1',
+      version: '1.2.0',
+      assets: 1,
+      vulnerabilities: { critical: 0, high: 1, medium: 0, low: 0 },
+      kev: 0,
+      open_vulnerabilities: 1,
+      open_findings: 1,
+      fixed_versions: ['1.2.1'],
+      licenses: [],
+      upgrade: { version: '1.2.1', breaking: false, complete: true, open: 1, fixes: 1 },
+    }
+    const basis = /published, not on affected version ranges/
+    s.versions = { versions: [v] }
+    const { unmount } = render(<ComponentDetailView id="p1" />)
+    expect(screen.getByText(basis)).toBeInTheDocument()
+    unmount()
+    s.versions = { versions: [{ ...v, upgrade: undefined }] }
+    render(<ComponentDetailView id="p1" />)
+    expect(screen.queryByText(basis)).not.toBeInTheDocument()
+  })
+
   it('reads the Where used version from the URL and shows an error or empty state', () => {
     window.history.replaceState(null, '', '/components/p1?tab=assets&version=v9')
     s.usages = { error: new Error('boom') }
@@ -270,6 +293,9 @@ describe('component detail states', () => {
     expect(q.get('asset_id')).toBe('a1')
     expect(q.get('component_id')).toBe('v1')
     expect(q.get('status')).toBe('new,confirmed,in_progress,fix_applied')
+    // The number leaves these out, so the list must too.
+    expect(q.get('finding_type')).toBe('vulnerability')
+    expect(q.get('verification_state_not')).toBe('held')
   })
 
   it('hides the Latest version tile when there is no package health data', () => {

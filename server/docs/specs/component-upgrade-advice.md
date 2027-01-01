@@ -33,6 +33,23 @@ vulnerability page) and keeps its own label.
   checking, not only on a side branch and not on an out-of-scope asset.
 - **R8.** Only findings the caller may see change the advice.
 
+- **R9.** One rule says whether a version fixes a vulnerability of a library, for
+  the advised version, the higher one, the finding page and the CI gate
+  (`VersionFixes`): the version is at or above every published fix, or above all
+  those of its own major line, or above all those of its own minor line. What
+  cannot be put in order is not fixed.
+- **R10.** The advised version is the lowest published one on the installed major
+  line that fixes the most open vulnerabilities; without a fix on that line, the
+  lowest on any line that fixes the most.
+- **R11.** The pages say that the advice comes from published fixes, not from
+  affected version ranges.
+- **R12.** Operating system packages (deb, rpm, apk) are not covered by R9 and
+  R10; their advice stays as it was.
+
+The rule prefers to call a fixed version open. Checked against public advisories
+of eight ecosystems: for 0.02 % of the version and advisory pairs it says "fixed"
+and the version is affected, for 1.1 % it says "open" and the version is not.
+
 ## Acceptance scenarios
 
 1. **Fixes only a part** (R1, R3, R4, R5)
@@ -44,14 +61,20 @@ vulnerability page) and keeps its own label.
    - Given three vulnerabilities fixed in 2.15.0, 2.16.0 and 2.17.1
    - Then the advice is 2.17.1 and it is complete
 3. **Two assets, one vulnerability** (R2): it counts once
-4. **Two newer lines** (R3, R5): installed 1.2.0, one fixed in 2.0.1, one in
-   3.0.0. The advice is 3.0.0, fixes 1 of 2, and 1 is fixed only in another version
-5. **Nothing usable** (R3, R6): an installed version that cannot be ordered, a fix
+4. **Nothing usable** (R3, R6): an installed version that cannot be ordered, a fix
    given as text, or only older fixes give no version and the right group
-6. **Does not count** (R7): a closed finding, a license finding, a held
+5. **Does not count** (R7): a closed finding, a license finding, a held
    finding, a finding on an out-of-scope asset
-7. **Not visible** (R8): another organization's finding, a finding on an asset
+6. **Not visible** (R8): another organization's finding, a finding on an asset
    outside the caller's scope, and a finding the caller may not open change nothing
+7. **Two maintained lines** (R9): fixes 26.4.13 and 26.6.3 are published; 26.5.4
+   does not fix the vulnerability, 26.4.13 and 26.7.0 do
+8. **The higher line is fixed later** (R9, R10): version 1.2.0, one vulnerability
+   fixed in 2.0.1 and 3.0.2, another in 3.0.0: the advice is 3.0.2, not 3.0.0
+9. **One version for two newer lines** (R10): version 1.2.0, one vulnerability
+   fixed in 2.0.1, another in 3.0.0: the advice is 3.0.0 and it is complete
+10. **An operating system package** (R12): the same input gives the advice it gave
+    before
 
 ## Permissions and isolation
 
@@ -94,10 +117,20 @@ version".
 - Which direct dependency to raise for a transitive package.
 - The counts of the component list and its other tabs.
 
+- Affected version ranges for packages. A later proposal: the vulnerability feed
+  keeps the published ranges for the packages the catalog knows, by package URL
+  type and name. A version would then be compared with the ranges, the rule
+  above would serve only where no range is known, and the page would say which of
+  the two it used. It needs its own spec: size of the data, updates without a
+  network, and what happens when a range and a scanner disagree.
+
 ## Tests
 
 | Requirement | Test |
 |---|---|
 | R1, R3, R4, R5, R6 | `pkg/domain/vulnerability` `TestAdvisePackageFix` |
 | R2, R6, R7, R8 | `internal/infra/postgres` `TestListVersions_UpgradeAdvice` |
-| R3, R5 on the page, wording | `web/src/features/components/components/__tests__/upgrade-advice.test.tsx` |
+| R9 | `TestVersionFixes`, `TestVersionFixes_PublishedAdvisories` |
+| R9, R10 | `TestPlanPackageFix_OneRuleForEveryVersion`, `TestPlanPackageFix_PublishedAdvisories`, `TestReasonLinesLibraryFix` |
+| R12 | `TestPlanPackageFix_OSPackagesUnchanged` |
+| R3, R5 on the page, R11, wording | `web/src/features/components/components/__tests__/upgrade-advice.test.tsx` |

@@ -306,6 +306,7 @@
   "components.untrustedText.hidden": "Contains control or direction characters, shown as escapes.",
   "components.untrustedText.showLess": "Show less",
   "components.untrustedText.showMore": "Show {count, plural, one {# more line} other {# more lines}}",
+  "components.upgrade.basis": "Based on the fixes that were published, not on affected version ranges.",
   "components.upgrade.breaking": "Major version change",
   "components.upgrade.breakingHint": "Your code may need changes",
   "components.upgrade.fixesAll": "fixes all {count, plural, one {# open vulnerability} other {# open vulnerabilities}}",

@@ -488,16 +488,26 @@ function VersionsTable({
   // The shared table: phone cards below md (a six-column table cut its
   // headers at phone width), no toolbar (nothing to search or arrange).
   return (
-    <DataTable
-      columns={columns}
-      data={versions}
-      mobileRow={mobileRow}
-      getRowId={(v) => v.id}
-      showToolbar={false}
-      showSearch={false}
-      showColumnToggle={false}
-      pageSize={25}
-    />
+    <div className="space-y-2">
+      <DataTable
+        columns={columns}
+        data={versions}
+        mobileRow={mobileRow}
+        getRowId={(v) => v.id}
+        showToolbar={false}
+        showSearch={false}
+        showColumnToggle={false}
+        pageSize={25}
+      />
+      {versions.some((v) => v.upgrade) && (
+        <p className="text-xs text-muted-foreground">
+          {t(
+            'components.upgrade.basis',
+            'Based on the fixes that were published, not on affected version ranges.'
+          )}
+        </p>
+      )}
+    </div>
   )
 }
 
@@ -628,6 +638,11 @@ function UsagesTable({
   )
 }
 
+/** The open findings of a use, with the conditions its number has: vulnerabilities, none held for checking. */
+function usageFindingsHref(u: ComponentUsage): string {
+  return `${technologyFindingsHref(u.asset_id, [u.version_id])}&finding_type=vulnerability&verification_state_not=held`
+}
+
 function UsageRow({
   usage: u,
   open,
@@ -682,7 +697,7 @@ function UsageRow({
         <TableCell className="tabular-nums">
           {u.open_findings > 0 ? (
             <Link
-              href={technologyFindingsHref(u.asset_id, [u.version_id])}
+              href={usageFindingsHref(u)}
               className="font-medium underline underline-offset-4"
               aria-label={t(
                 'components.usages.openFindings',

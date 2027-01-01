@@ -306,6 +306,7 @@
   "components.untrustedText.hidden": "Có ký tự điều khiển hoặc ký tự đổi hướng, được hiển thị dưới dạng mã thoát.",
   "components.untrustedText.showLess": "Thu gọn",
   "components.untrustedText.showMore": "Xem thêm {count} dòng",
+  "components.upgrade.basis": "Dựa trên các bản sửa đã công bố, không dựa trên khoảng phiên bản bị ảnh hưởng.",
   "components.upgrade.breaking": "Đổi phiên bản chính",
   "components.upgrade.breakingHint": "Có thể phải sửa mã",
   "components.upgrade.fixesAll": "sửa cả {count} lỗ hổng đang mở",
