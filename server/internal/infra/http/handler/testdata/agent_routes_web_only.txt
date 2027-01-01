@@ -724,6 +724,7 @@
 /api/v1/scan-runs/{id}/log GET not-yet
 /api/v1/scan-runs/{id}/map GET not-yet
 /api/v1/scan-runs/{id}/outputs GET not-yet
+/api/v1/scan-runs/{id}/scope-decisions GET not-yet
 /api/v1/scan-runs/{id}/scope-snapshot GET not-yet
 /api/v1/scan-runs/{id}/stages GET not-yet
 /api/v1/scan-runs/{id}/tasks GET not-yet
