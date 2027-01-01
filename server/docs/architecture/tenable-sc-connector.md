@@ -176,6 +176,11 @@ network with no route to the database, the cache or the API internals; it
 reaches the platform over https like any sensor. No shared-sensor rule is
 involved: the connector is an organization sensor.
 
+`TENABLE_CONNECTOR_DENY_EXTRA` adds ranges and addresses to that list. The
+Compose installer (`setup.sh`) fills it on a new install with the host's own
+addresses and the subnets of its Docker networks, and `./install.sh` warns
+when it is empty. Remove an entry only if Tenable.sc answers there.
+
 ### Installers
 
 All installers install the same pieces: the generated token, the

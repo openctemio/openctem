@@ -36,8 +36,8 @@
 #   organization's Tenable.sc.
 # - Refused addresses (TENABLE_SC_DENY_RANGES): the stack's own networks
 #   (OPENCTEM_NET_PREFIX.0/24 and the connector's) and
-#   TENABLE_CONNECTOR_DENY_EXTRA (comma-separated ranges or addresses, for
-#   example the host's own address). A Tenable.sc address an organization
+#   TENABLE_CONNECTOR_DENY_EXTRA (comma-separated ranges or addresses;
+#   setup.sh writes the host's addresses and local Docker networks there). A Tenable.sc address an organization
 #   enters that resolves into one of them is refused before any connection;
 #   loopback, link-local, metadata and the like are always refused.
 # - TLS: like the bundled sensor, it trusts the gateway's internal CA
