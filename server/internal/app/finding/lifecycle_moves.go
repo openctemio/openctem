@@ -2,7 +2,9 @@ package finding
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -86,8 +88,15 @@ var ErrLifecycleMove = fmt.Errorf("%w: the organization's finding lifecycle does
 func approvalMoveError(ctx context.Context, cands []lc.Candidate, f *vulnerability.Finding,
 	person shared.ID, status vulnerability.FindingStatus,
 ) error {
-	d, _ := lifecycleDecision(cands, f, transitionFactsOf(f),
-		lifecycleActor(ctx, personActor(person, TransitionPermissions{Write: true})), lc.Target{Status: status})
+	return requestMoveError(cands, f, transitionFactsOf(f),
+		lifecycleActor(ctx, personActor(person, TransitionPermissions{Write: true})), status)
+}
+
+// requestMoveError is approvalMoveError for given facts and actor.
+func requestMoveError(cands []lc.Candidate, f *vulnerability.Finding, facts vulnerability.TransitionFacts,
+	actor lc.Actor, status vulnerability.FindingStatus,
+) error {
+	d, _ := lifecycleDecision(cands, f, facts, actor, lc.Target{Status: status})
 	for _, b := range d.Blocked {
 		if msg, ok := lifecycleBlockMessage(b); ok {
 			return fmt.Errorf("%w: %s", ErrLifecycleMove, msg)
@@ -98,6 +107,49 @@ func approvalMoveError(ctx context.Context, cands []lc.Candidate, f *vulnerabili
 	}
 	return nil
 }
+
+// vexRequestFacts are the facts a VEX statement's request about f is judged on.
+func vexRequestFacts(f *vulnerability.Finding) vulnerability.TransitionFacts {
+	facts := transitionFactsOf(f)
+	facts.VEXRequest = true
+	return facts
+}
+
+// RefusedVEXRequests returns which of the tenant's findings ids no person
+// could approve a false positive for now, because the organization's lifecycle
+// has no such move. The platform's own conditions are part of the statements
+// that make the requests. A guard that asks for a permission refuses nobody
+// here: whether somebody holds it is decided when they approve.
+func (s *VulnerabilityService) RefusedVEXRequests(ctx context.Context, tenantID shared.ID, ids []shared.ID) (map[shared.ID]bool, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	cands, err := s.lifecycleCandidates(ctx, tenantID)
+	if err != nil || len(cands) == 0 {
+		return nil, err
+	}
+	anyone := lc.Actor{
+		TransitionActor: personActor(shared.NewID(), TransitionPermissions{Write: true}),
+		Permissions:     lc.GuardPermissions(),
+	}
+	out := map[shared.ID]bool{}
+	for chunk := range slices.Chunk(ids, refusedVEXBatch) {
+		found, err := s.findingRepo.GetByIDs(ctx, tenantID, chunk)
+		if err != nil {
+			return nil, fmt.Errorf("read findings of a vex statement: %w", err)
+		}
+		for _, f := range found {
+			err := requestMoveError(cands, f, vexRequestFacts(f), anyone, vulnerability.FindingStatusFalsePositive)
+			if errors.Is(err, ErrLifecycleMove) {
+				out[f.ID()] = true
+			}
+		}
+	}
+	return out, nil
+}
+
+// refusedVEXBatch is how many findings RefusedVEXRequests reads at once.
+const refusedVEXBatch = 500
 
 // lifecycleError maps a narrowed decision to the error a path answers with:
 // first the platform's own errors (transitionError), then the

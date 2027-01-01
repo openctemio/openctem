@@ -1,12 +1,12 @@
 package handler
 
 // An AI application's proposal against real Postgres (docs/rfcs/RFC-062-mcp-authorization.md,
-// "Proposal tools"): the request is the person's own and records the
-// application; it waits for a person even when the organization's
-// false-positive level would let that person decide alone; the person can
-// never approve it, not with the normal approval and not with the solo
-// self-approval; another person can. Out-of-scope and other-tenant findings
-// file nothing.
+// "Proposal tools"), filed without a confirmed decision page: the request is
+// the person's own and records the application; it waits for a person even
+// when the organization's false-positive level would let that person decide
+// alone; neither the plain service approval nor a solo self-approval that was
+// not checked as the person's own settles it; another person can.
+// Out-of-scope and other-tenant findings file nothing.
 
 import (
 	"errors"

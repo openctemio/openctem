@@ -21,7 +21,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { useTranslation } from '@/context/i18n-provider'
 import { AdminApiError } from '@console/lib/admin-api/client'
 import { isSecondApprovalNeeded } from '@console/lib/admin-api/second-approval'
-import { StepUpCodeField, useReasonAndCode } from './step-up-code-hint'
+import { isCodeRefusal, StepUpCodeField, useReasonAndCode } from './step-up-code-hint'
 
 /** Shortest reason the console accepts for a sensitive action. */
 export const REASON_MIN = 10
@@ -69,6 +69,13 @@ export interface AdminConfirmDialogProps {
   destructive?: boolean
   /** Ask for a fresh authenticator code too (the API demands step-up). */
   requireCode?: boolean
+  /**
+   * The route accepts a request without a code inside the step-up window (see
+   * useReasonAndCode). Never set it for a route that asks every time.
+   */
+  rideWindow?: boolean
+  /** Start the reason from the unlock reason; ignored when the organization sees it. */
+  fillReason?: boolean
   /** Extra fields above the reason (e.g. the new owner's email). */
   children?: ReactNode
   /** False while the extra fields are not complete. */
@@ -101,6 +108,8 @@ export function AdminConfirmDialog({
   reasonPlaceholder,
   destructive,
   requireCode,
+  rideWindow = false,
+  fillReason = false,
   children,
   canSubmit = true,
   typeToConfirm,
@@ -114,7 +123,10 @@ export function AdminConfirmDialog({
   const typedId = useId()
   const [typed, setTyped] = useState('')
   // The reason and the one-time code: cleared every time the dialog opens or closes.
-  const rc = useReasonAndCode(open)
+  const rc = useReasonAndCode(open, {
+    rideWindow: !!requireCode && rideWindow,
+    fillReason: fillReason && !organizationSees,
+  })
   const { reason, setReason, code, setCode, codeOptional } = rc
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -146,7 +158,10 @@ export function AdminConfirmDialog({
     setBusy(true)
     setError(null)
     try {
-      await onConfirm({ reason: reason.trim(), ...(requireCode ? { totp_code: code } : {}) })
+      await onConfirm({
+        reason: reason.trim(),
+        ...(requireCode ? { totp_code: rc.submitCode } : {}),
+      })
       reset()
       onOpenChange(false)
     } catch (err) {
@@ -157,6 +172,7 @@ export function AdminConfirmDialog({
         return
       }
       setError(stepUpErrorMessage(err, t))
+      if (isCodeRefusal(err)) rc.revealCode()
       // A used code cannot be replayed: clear it so the next one is typed.
       setCode('')
       setBusy(false)
@@ -234,7 +250,7 @@ export function AdminConfirmDialog({
                 />
               </div>
             )}
-            {requireCode && (
+            {requireCode && !rc.codeHidden && (
               <StepUpCodeField
                 id={codeId}
                 value={code}

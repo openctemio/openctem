@@ -106,7 +106,7 @@ const slaClockStartSQL = `COALESCE(f.sla_started_at, GREATEST(f.first_detected_a
 // The status always changes; whether anyone is told is the governing policy's
 // escalation_enabled (column `notify`). The timeline row is written either way.
 // A held finding (docs/architecture/held-findings.md) is not escalated until
-// it is checked.
+// it is checked, and a finding of an asset out of scope is not escalated.
 var breachSelectUpdateQuery = `
 	WITH due AS (
 		SELECT f.id, COALESCE(pol.escalation_enabled, TRUE) AS notify
@@ -115,6 +115,7 @@ var breachSelectUpdateQuery = `
 		  AND f.sla_deadline IS NOT NULL
 		  AND f.sla_deadline < NOW()
 		  AND NOT f.branch_only
+		  AND NOT f.asset_out_of_scope
 		  AND ` + vulnerability.OpenStatusSQL("f.status") + `
 		  AND ` + vulnerability.NotHeldSQL("f.verification_state") + `
 		ORDER BY f.sla_deadline
@@ -156,6 +157,7 @@ var warningSelectUpdateQuery = `
 		  AND f.sla_deadline IS NOT NULL
 		  AND f.sla_deadline > NOW()
 		  AND NOT f.branch_only
+		  AND NOT f.asset_out_of_scope
 		  AND ` + vulnerability.OpenStatusSQL("f.status") + `
 		  AND ` + vulnerability.NotHeldSQL("f.verification_state") + `
 		  AND NOW() >= ` + slaClockStartSQL + `
@@ -191,9 +193,10 @@ var warningSelectUpdateQuery = `
 const noticeTitleSQL = `CASE WHEN findings.source = 'pentest' THEN NULL ELSE findings.title END AS title`
 
 // effectivePolicyJoin resolves, per finding, the SLA policy that governs it:
-// the asset's own active policy, else the tenant's active default — the same
-// choice SLA deadline calculation makes (sla_repository.GetByAsset). A finding
-// with no policy keeps the platform defaults (80 % warning, the domain default
+// the asset's own active policy, else the tenant's active default, among the
+// policies of the finding's practice (compliance, or everything else) — the
+// same choice SLA deadline calculation makes (sla_repository.GetByAsset). A
+// finding with no policy keeps the platform defaults (80 % warning, the domain default
 // for a new policy; escalation on).
 const effectivePolicyJoin = `
 		LEFT JOIN LATERAL (
@@ -201,6 +204,7 @@ const effectivePolicyJoin = `
 			FROM sla_policies p
 			WHERE p.tenant_id = f.tenant_id
 			  AND p.is_active
+			  AND COALESCE(p.practice, '') = CASE WHEN f.practice = 'compliance' THEN 'compliance' ELSE '' END
 			  AND (p.asset_id = f.asset_id OR (p.asset_id IS NULL AND p.is_default))
 			ORDER BY p.asset_id NULLS LAST, p.created_at ASC
 			LIMIT 1
