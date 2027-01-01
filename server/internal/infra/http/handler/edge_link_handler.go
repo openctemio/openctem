@@ -274,6 +274,35 @@ func (h *EdgeLinkHandler) Revoke(w http.ResponseWriter, r *http.Request) {
 	writeEdgeLinkJSON(w, http.StatusOK, v)
 }
 
+// BucketSetup godoc
+// @Summary      Write the texts that set up a bucket drop-off point (no keys)
+// @Description  Bucket policy, cleanup rule, both settings files and, for AWS, a script for your own cloud shell. It takes no key and stores nothing.
+// @Tags         Integrations
+// @Accept       json
+// @Produce      json
+// @Param        body  body      edgesync.BucketSetupRequest  true  "Bucket"
+// @Success      200   {object}  edgesync.BucketSetup
+// @Failure      400   {object}  apierror.Error
+// @Failure      401   {object}  apierror.Error
+// @Failure      403   {object}  apierror.Error
+// @Security     BearerAuth
+// @Router       /integrations/edge-links/bucket-setup [post]
+func (h *EdgeLinkHandler) BucketSetup(w http.ResponseWriter, r *http.Request) {
+	if _, ok := h.tenant(w, r); !ok {
+		return
+	}
+	var req edgesync.BucketSetupRequest
+	if !decodeEdgeLinkBody(w, r, &req) {
+		return
+	}
+	out, err := edgesync.NewBucketSetup(req)
+	if err != nil {
+		apierror.BadRequest("Invalid bucket, region, endpoint or mailbox: use the plain bucket name and region, and https://host[:port] for a server that is not AWS.").WriteJSON(w)
+		return
+	}
+	writeEdgeLinkJSON(w, http.StatusOK, out)
+}
+
 // handleError answers with fixed texts only: no service error text, no id.
 func (h *EdgeLinkHandler) handleError(w http.ResponseWriter, err error) {
 	switch {

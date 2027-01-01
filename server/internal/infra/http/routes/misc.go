@@ -406,6 +406,8 @@ func registerIntegrationRoutes(
 			r.GET("/edge-links", edgeLinks.List, middleware.Require(permission.IntegrationsRead))
 			r.GET("/edge-links/relays", edgeLinks.Relays, middleware.Require(permission.IntegrationsManage))
 			r.POST("/edge-links", edgeLinks.Create, middleware.Require(permission.IntegrationsManage), requireStepUpSensitive())
+			// Writes texts only (no key in, none out, nothing stored).
+			r.POST("/edge-links/bucket-setup", edgeLinks.BucketSetup, middleware.Require(permission.IntegrationsManage))
 			r.GET("/edge-links/{id}", edgeLinks.Get, middleware.Require(permission.IntegrationsRead))
 			r.POST("/edge-links/{id}/approve", edgeLinks.Approve, middleware.Require(permission.IntegrationsManage), requireStepUpSensitive())
 			r.POST("/edge-links/{id}/revoke", edgeLinks.Revoke, middleware.Require(permission.IntegrationsManage), requireStepUpSensitive())
