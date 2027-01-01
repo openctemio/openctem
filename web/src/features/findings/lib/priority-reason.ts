@@ -280,6 +280,11 @@ const RULES: Rule[] = [
     en: 'A compensating control exists but does not lower a known exploited finding below P1',
   },
   {
+    re: /^The asset has a compensating control\. It does not change the priority\.$/,
+    key: 'controlNotCounted',
+    en: 'The asset has a compensating control. It does not change the priority.',
+  },
+  {
     re: /^lowered one level to (P\d) \(was (P\d)\): compensating control, (\d+)% reduction$/,
     key: 'controlLowered',
     en: 'Lowered from {from} to {to}: a compensating control reduces the risk by {pct}%',

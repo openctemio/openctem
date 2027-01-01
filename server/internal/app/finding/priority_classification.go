@@ -32,6 +32,8 @@ type PriorityClassificationService struct {
 	ruleRepo      PriorityRuleRepository
 	auditRepo     PriorityAuditRepository
 	controlLookup CompensatingControlLookup // optional, may be nil
+	// loweringDates says until when a control may still lower a class.
+	loweringDates ControlLoweringDates
 	// businessContext resolves per-asset business-unit / business-service
 	// criticality so an asset's EFFECTIVE criticality can be raised to the most
 	// critical of {own, its BU, the services it powers} — CTEM's business
@@ -431,8 +433,10 @@ func (s *PriorityClassificationService) ClassifyFinding(
 		pctx.AttributionUnconfirmed = s.unconfirmedAssets(ctx, tenantID, []shared.ID{assetEntity.ID()})[assetEntity.ID()]
 	}
 
-	// Compensating controls on the finding's asset suppress P1 / force P2.
+	// A compensating control on the finding's asset; it lowers the class only
+	// during the organization's notice period.
 	s.applyControlProtection(ctx, tenantID, finding.AssetID(), &pctx)
+	allowControlLowering(&pctx, finding, pctx.IsProtected && s.controlsMayLower(ctx, tenantID))
 
 	// Part 2: persist the derived attacker-reachability onto the finding so the
 	// is_reachable column stops lying (always-false). Fail-safe inside.
@@ -594,6 +598,11 @@ func (s *PriorityClassificationService) publishIfChanged(
 	if model, ok := scoring.ModelChangeFrom(ctx); ok && !model.Closed {
 		// A new platform model can move many findings to P0 at once: its one
 		// summary, critical then, stands for all of them.
+		return
+	}
+	if scoring.ControlRuleFrom(ctx) {
+		// Controls stopped lowering: one summary for the organization, no
+		// event per finding, not even for a move into P0.
 		return
 	}
 	if changeEventsCoalesced(ctx) && c.Class != vulnerability.PriorityP0 {
@@ -896,6 +905,9 @@ func (s *PriorityClassificationService) enrichAndContextualize(
 	}
 	unconfirmed := s.unconfirmedAssets(ctx, tenantID, attrAssetIDs)
 
+	// Read once for the batch, and only when a control covers one of them.
+	mayLower := len(controlReduction) > 0 && s.controlsMayLower(ctx, tenantID)
+
 	contexts = make([]findingContext, 0, len(findings))
 	for _, f := range findings {
 		// Enrich with EPSS.
@@ -941,6 +953,7 @@ func (s *PriorityClassificationService) enrichAndContextualize(
 		// Same rule as applyControlProtection, fed from the batch map above so
 		// the sweep stays one query for the whole batch instead of per finding.
 		setControlProtection(&pctx, controlReduction[f.AssetID()])
+		allowControlLowering(&pctx, f, mayLower)
 		// Part 2: persist derived reachability so is_reachable reflects reality.
 		persistReachability(f, pctx, reachable, a)
 

@@ -174,7 +174,7 @@ func (a *Applier) ApplyBatch(ctx context.Context, tenantID shared.ID, findings [
 		// A recompute counts the new SLA from now (tighten only). So does the first
 		// deadline a new priority model gives to a finding from before it.
 		start := f.FirstDetectedAt()
-		if old != nil || (modelChange && f.CreatedAt().Before(model.At)) {
+		if old != nil || (modelChange && f.CreatedAt().Before(model.At)) || scoring.ControlRuleFrom(ctx) {
 			start = now
 		}
 		practice := slaPractice(f)

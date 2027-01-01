@@ -2406,6 +2406,10 @@ tenant_wordlists.created_by
 tenant_wordlists.updated_by
 tenants.active_since
 tenants.ci_builtin_enforce
+tenants.control_lowering_applied_at
+tenants.control_lowering_ends_at
+tenants.control_lowering_noticed_at
+tenants.control_lowering_reminded_at
 tenants.created_by
 tenants.deletion_due_at
 tenants.deletion_requested_at

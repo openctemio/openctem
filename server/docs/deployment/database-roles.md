@@ -203,6 +203,7 @@ must choose.
 
 | Job | Statements | Limit |
 |---|---|---|
+| End of the notice period of compensating controls | queue the open findings of one organization | 15 min |
 | EPSS and KEV sync | full-feed upsert (temp table, chunked KEV upserts), prune, catalog propagation | 15 min / 5 min |
 | Finding priority | EPSS/KEV intel enqueue, per-tenant reconcile enqueue, finding EPSS refresh batches | 15 min / 5 min |
 | Dashboard facts | dirty-queue processing, full run steps, day-partition upkeep | 5 min / 15 min |

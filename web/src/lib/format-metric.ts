@@ -307,14 +307,15 @@ export function formatTimeAgo(
 /** A calendar date ("23 Oct 2026" / "23 thg 10, 2026") in the locale. Invalid dates are "—". */
 export function formatCalendarDate(
   date: string | Date | null | undefined,
-  locale: string = appLocale()
+  locale: string = appLocale(),
+  timeZone?: string
 ): string {
   const d = toKnownDate(date)
   if (!d) return '—'
   try {
-    return new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(d)
+    return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone }).format(d)
   } catch {
-    return new Intl.DateTimeFormat('en', { dateStyle: 'medium' }).format(d)
+    return new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeZone }).format(d)
   }
 }
 

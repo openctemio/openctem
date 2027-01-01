@@ -35,7 +35,8 @@ type InboxQueuesResponse struct {
 	Assigned *int64 `json:"assigned,omitempty"`
 	// Team: open findings of people who share an active group with me (my_team).
 	Team *int64 `json:"team,omitempty"`
-	// DueSoon: my open findings due within 72 hours, overdue included (my_due_soon).
+	// DueSoon: my open findings due within 72 hours, overdue included, those
+	// reported fixed left out (my_due_soon).
 	DueSoon *int64 `json:"due_soon,omitempty"`
 	// Review: pending requests I may still decide (needs findings:approve).
 	Review *int64 `json:"review,omitempty"`

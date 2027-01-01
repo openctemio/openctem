@@ -3,6 +3,7 @@ package finding
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/openctemio/openctem/server/pkg/domain/asset"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -73,7 +74,7 @@ func criticalReachableFinding(t *testing.T, tenantID shared.ID) (*vulnerability.
 	return f, a
 }
 
-// TestClassifyFinding_HonoursCompensatingControls is the regression guard for
+// TestClassifyFinding_HonoursCompensatingControls, during the notice period, is the regression guard for
 // the gap that made compensating controls inert.
 //
 // Linking an asset to a control publishes a reclassify sweep, and that sweep
@@ -99,6 +100,7 @@ func TestClassifyFinding_HonoursCompensatingControls(t *testing.T) {
 	svc := newControlSvc()
 	lookup := &stubControlLookup{assetID: a2.ID(), reduction: 0.30}
 	svc.SetControlLookup(lookup)
+	svc.SetControlLoweringDates(loweringUntil(time.Hour))
 
 	if err := svc.ClassifyFinding(ctx, tenantID, protected, a2); err != nil {
 		t.Fatalf("ClassifyFinding (protected): %v", err)

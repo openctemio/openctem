@@ -11,7 +11,7 @@ rest of the console, so a count always equals the total of the list it opens.
 | --- | --- | --- |
 | Assigned to me | open findings assigned to me, to one of my groups, or on an asset I own | quick view `my_queue` (`related_to=me`) |
 | My team | open findings assigned to anyone who shares an active group with me, or to that group | quick view `my_team` (`related_to=my_team`) |
-| Due soon (chip) | my open findings whose SLA deadline is within 72 hours, overdue included | quick view `my_due_soon` |
+| Due soon (chip) | my open findings whose SLA deadline is within 72 hours, overdue included; one reported fixed waits for a check and is not counted | quick view `my_due_soon` |
 | Awaiting my review | pending finding status requests I may still decide | `GET /api/v1/approvals?queue=review` |
 | Requested by me | the finding status requests I made | `GET /api/v1/approvals?queue=requested` |
 | Acceptances expiring | accepted risks of mine that end within 30 days | quick view `my_accepted_expiring` |

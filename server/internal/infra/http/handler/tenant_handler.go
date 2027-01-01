@@ -38,7 +38,6 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/stepup"
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 	"github.com/openctemio/openctem/server/pkg/domain/verifieddomain"
-	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/emaildomain"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/pagination"
@@ -3647,21 +3646,7 @@ func (h *TenantHandler) previewDeadlines(ctx context.Context, tenantID shared.ID
 	if err != nil {
 		return nil
 	}
-	return func(f *vulnerability.Finding, class vulnerability.PriorityClass, now time.Time) time.Time {
-		aid := ""
-		if !f.AssetID().IsZero() {
-			aid = f.AssetID().String()
-		}
-		practice := ""
-		if f.Practice() == vulnerability.PracticeCompliance {
-			practice = string(vulnerability.PracticeCompliance)
-		}
-		d, derr := fn(aid, practice, string(class), f.Severity(), now)
-		if derr != nil {
-			return time.Time{}
-		}
-		return d
-	}
+	return findingapp.DeadlineForSLA(fn)
 }
 
 // RecalculateRiskScores handles POST /api/v1/tenants/{tenant}/settings/risk-scoring/recalculate

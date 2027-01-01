@@ -27,6 +27,8 @@ import (
 // must not reach it without a fresh proof: it would take the organization or
 // keep a way back in. Adding a route here is a security decision.
 var stepUpCoreRoutes = map[string]string{
+	// A one-way change of the priority of every affected finding.
+	"POST /api/v1/sla-policies/control-lowering/apply": "ends the notice period early: a one-way priority change across the organization",
 	// Deleting the organization; ownership.
 	"DELETE /api/v1/tenants/{tenant}/":                                      "deletes the organization",
 	"POST /api/v1/organization/ownership-transfer/":                         "starts handing the organization to another member",

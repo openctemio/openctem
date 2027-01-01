@@ -145,7 +145,8 @@ func (r *ScoringRepository) Claim(ctx context.Context, limit, perTenant int) ([]
 		)
 		SELECT q.tenant_id, q.asset_id, q.reason,
 			CASE WHEN qi.summaries_sent >= $4 THEN NULL ELSE q.scoring_change_id END,
-			q.enqueued_at, c.id, c.created_at, COALESCE(ci.summaries_sent >= $4, false)
+			q.enqueued_at, c.id, c.created_at, COALESCE(ci.summaries_sent >= $4, false),
+			(SELECT sc.source FROM scoring_changes sc WHERE sc.id = q.scoring_change_id)
 		FROM claimed q
 		LEFT JOIN scoring_changes c ON c.kind = 'finding_priority' AND c.source = 'platform_model' AND c.model_version = $3
 			AND ((q.reason = '` + scoring.ReasonModelRest + `' AND q.scoring_change_id = c.id)
@@ -166,8 +167,9 @@ func (r *ScoringRepository) Claim(ctx context.Context, limit, perTenant int) ([]
 			model            sql.NullInt64
 			modelAt          sql.NullTime
 			closed           bool
+			source           sql.NullString
 		)
-		if err := rows.Scan(&tid, &aid, &reason, &change, &at, &model, &modelAt, &closed); err != nil {
+		if err := rows.Scan(&tid, &aid, &reason, &change, &at, &model, &modelAt, &closed, &source); err != nil {
 			return nil, fmt.Errorf("scan finding priority queue: %w", err)
 		}
 		tenantID, err := shared.IDFromString(tid)
@@ -178,7 +180,7 @@ func (r *ScoringRepository) Claim(ctx context.Context, limit, perTenant int) ([]
 		if err != nil {
 			continue
 		}
-		it := scoring.QueueItem{TenantID: tenantID, AssetID: assetID, Reason: reason, EnqueuedAt: at}
+		it := scoring.QueueItem{TenantID: tenantID, AssetID: assetID, Reason: reason, EnqueuedAt: at, ChangeSource: source.String}
 		if change.Valid {
 			v := change.Int64
 			it.ScoringChangeID = &v

@@ -24,7 +24,7 @@ export function LinkAssetsDialog({ control, onOpenChange, onLinked }: LinkAssets
       targetName={targetName}
       description={t(
         'validation.controls.link.description',
-        "Linking an asset is what makes {name} reduce the priority of that asset's findings.",
+        'Linking an asset is what makes {name} lower its risk score.',
         { name: targetName }
       )}
       onLink={async (assetIds) => {

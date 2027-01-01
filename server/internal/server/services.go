@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/openctemio/openctem/server/internal/app/controllowering"
 	"github.com/openctemio/openctem/server/internal/app/ownersso"
 
 	aiagentworkapp "github.com/openctemio/openctem/server/internal/app/aiagentwork"
@@ -1008,7 +1009,9 @@ type Services struct {
 
 	// Priority Classification (RFC-004)
 	PriorityClassification *finding.PriorityClassificationService
-	AssetRiskGovernance    *finding.AssetRiskGovernance
+	// ControlLowering ends the notice period of compensating controls.
+	ControlLowering     *controllowering.Service
+	AssetRiskGovernance *finding.AssetRiskGovernance
 	// VulnMatch is inventory vulnerability matching (RFC-066).
 	VulnMatch *vulnmatch.Service
 
@@ -1945,6 +1948,10 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// Feed exploitation evidence (CISA SSVC) as a priority input.
 	s.PriorityClassification.SetSSVCLookup(postgres.NewSSVCLookup(deps.DB))
 	s.PriorityClassification.SetControlLookup(postgres.NewCompensatingControlLookupRepo(deps.DB))
+	// A control never lowers a priority, except during an organization's
+	// notice period.
+	controlLowering := postgres.NewControlLoweringRepository(deps.DB)
+	s.PriorityClassification.SetControlLoweringDates(controlLowering)
 
 	// Business-aligned prioritization: raise an asset's effective criticality to
 	// the MAX of {own, its business unit, the business services it powers} so BU /
@@ -4100,6 +4107,14 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		log,
 	)
 	s.Notification.SetDataScope(s.DataScope)
+	s.ControlLowering = controllowering.NewService(postgres.NewControlLoweringRepository(deps.DB), s.PriorityClassification,
+		func(ctx context.Context, tenantID shared.ID) finding.DeadlineFor {
+			fn, err := s.SLA.SLADeadlineFunc(ctx, tenantID.String())
+			if err != nil {
+				return nil
+			}
+			return finding.DeadlineForSLA(fn)
+		}, s.Notification, log)
 	if s.AITriage != nil {
 		s.AITriage.SetBell(s.Notification)
 	}

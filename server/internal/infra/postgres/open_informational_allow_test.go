@@ -32,6 +32,12 @@ const (
 // the places that ask for open findings and rightly do not separate the
 // informational ones, each with why.
 var openWithoutInformational = map[string]string{
+	"internal/app/finding/control_lowering.go:PriorityClassificationService.PreviewControlLowering":                   "counts what the end of the notice period changes on every open finding, as the apply does",
+	"internal/infra/postgres/finding_control_lowering.go:openOnControlledAssetIDsSQL":                                 "ids the notice-period counts classify, every severity as the apply does",
+	"internal/infra/postgres/control_lowering_repository.go:secretOnControlledAssetSQL":                               "an existence check that only queues a reclassification",
+	"pkg/domain/vulnerability/overdue.go:OverdueSQL":                                                                  "a condition on the due date, not a count: the queries that use it set what they count",
+	"pkg/domain/vulnerability/overdue.go:PastDueSQL":                                                                  "a condition on the due date, not a count: the queries that use it set what they count",
+	"pkg/domain/vulnerability/overdue.go:SLAStatusSQL":                                                                "a condition on the due date, not a count: the queries that use it set what they count",
 	"internal/app/finding/asset_risk_governance.go:AssetRiskGovernance.simulate":                                      openRules,
 	"internal/app/finding/priority_preview.go:PriorityClassificationService.PreviewOwnershipFloor":                    openRules,
 	"internal/infra/controller/sla_escalation.go:breachSelectUpdateQuery":                                             openDeadline,

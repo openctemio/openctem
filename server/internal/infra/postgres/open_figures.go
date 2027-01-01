@@ -22,7 +22,7 @@ func openFigureColumns() string {
 		notHeld = inScope + " AND " + vulnerability.NotHeldSQL("verification_state")
 		work    = notHeld + " AND " + vulnerability.WorkSQL("severity", "priority_class")
 		info    = notHeld + " AND " + vulnerability.InformationalSQL("severity", "priority_class")
-		overdue = " AND sla_status IN ('exceeded','overdue')"
+		overdue = " AND " + vulnerability.PastDueSQL("")
 	)
 	count := func(where string) string { return "COUNT(*) FILTER (WHERE " + where + ")" }
 	return count(work) + ", " +

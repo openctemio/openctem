@@ -118,7 +118,7 @@ func supportFindingSelect(withAssets bool) string {
 	f.id, COALESCE(NULLIF(f.title, ''), f.rule_name, ''), COALESCE(f.severity, ''), COALESCE(f.status, ''), COALESCE(f.source, ''),
 	COALESCE(f.tool_name, ''), COALESCE(f.rule_id, ''), COALESCE(f.cve_id, ''), COALESCE(f.cwe_ids, '{}'),
 	` + assetCols + `,
-	COALESCE(f.file_path, ''), COALESCE(f.start_line, 0), COALESCE(f.sla_status, ''),
+	COALESCE(f.file_path, ''), COALESCE(f.start_line, 0), COALESCE(` + vulnerability.SLAStatusSQL("f.") + `, ''),
 	f.first_detected_at, f.last_seen_at
 	FROM ` + from
 }

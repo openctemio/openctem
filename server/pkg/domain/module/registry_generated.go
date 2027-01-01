@@ -314,7 +314,7 @@ var Registry = []Definition{
 		Core:       true,
 		UserFacing: true,
 		Permission: "settings:sla:read",
-		Jobs:       []string{"SLAEscalationController"},
+		Jobs:       []string{"SLAEscalationController", "ControlLoweringController"},
 	},
 	{
 		ID: ModulePriorityRules, Slug: "priority-rules", Name: "Priority Rules",

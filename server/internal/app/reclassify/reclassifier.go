@@ -309,6 +309,9 @@ func (r *Reclassifier) processItem(ctx context.Context, p *pass, versions map[sh
 	}
 	if id := p.item.ScoringChangeID; id != nil && *id > 0 {
 		ctx = finding.WithCoalescedChangeEvents(ctx)
+		if p.item.ChangeSource == scoring.SourceControlRule {
+			ctx = scoring.WithControlRule(ctx)
+		}
 	}
 	if err := r.reclassifyAsset(ctx, p); err != nil || p.next != nil || !resumed {
 		return err

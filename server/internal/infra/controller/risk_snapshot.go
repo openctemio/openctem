@@ -85,7 +85,7 @@ func (c *RiskSnapshotController) Reconcile(ctx context.Context) (int, error) {
 				COUNT(*) FILTER(WHERE priority_class = 'P2' AND ` + openSQL + `) AS p2,
 				COUNT(*) FILTER(WHERE priority_class = 'P3' AND ` + openSQL + `) AS p3,
 				-- No open finding has a deadline: there is no figure (NULL), not 100.
-				COUNT(*) FILTER(WHERE sla_status NOT IN ('exceeded','overdue') AND sla_deadline IS NOT NULL AND ` + openSQL + `)
+				COUNT(*) FILTER(WHERE NOT ` + vulnerability.PastDueSQL("") + ` AND sla_deadline IS NOT NULL AND ` + openSQL + `)
 					* 100.0 / NULLIF(COUNT(*) FILTER(WHERE sla_deadline IS NOT NULL AND ` + openSQL + `), 0) AS sla_pct,
 				MIN(priority_version) FILTER(WHERE ` + openSQL + `) AS priority_version
 			FROM findings WHERE NOT branch_only AND NOT asset_out_of_scope` + currentFiguresOnly + ` GROUP BY tenant_id
