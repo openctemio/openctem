@@ -232,6 +232,8 @@ func TestFindingReads_DetectorSeesTheFixedReads(t *testing.T) {
 //
 // Entries are only removed, never added without review.
 var findingReadsReviewed = map[string]string{
+	"FindingRepository.ScreenCandidates":                       "system: the daily job that holds open findings a refused answer supports; nothing is returned to anybody",
+	"findingHeldCountSQL":                                      "counts under the WHERE of its callers, the finding list and its count, which carries the visibility rule of the person",
 	"aiChecks":                                                 "by id: what an AI concluded about findings the caller has read as the person (a page of the list, one finding, or the one a comment goes on)",
 	"currentAIResult":                                          "writer: the standing conclusion of the finding a comment goes on, which the handler read as the person; decides whether the new one takes its place",
 	"FindingRepository.SecretPlaces":                           "lines leaked secrets were reported on, used only to hide code; no finding reaches a reader",
