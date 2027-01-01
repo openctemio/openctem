@@ -6,6 +6,7 @@ package findingdetails
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -80,6 +81,8 @@ type codeFacts struct {
 	// named: the repository is known and the path is safe to open.
 	named  bool
 	pinned bool
+	// wholeFlow: every step of every data flow was built with its code.
+	wholeFlow bool
 }
 
 // CodeAccess is nil when the evidence was not built or the finding is not in
@@ -96,10 +99,12 @@ func (d Details) CodeAccess() *CodeAccess {
 	if c.dependency {
 		return a
 	}
-	// No answer holds every step of every flow yet.
 	a.Complete = new(bool)
 	var say []string
 	switch e := d.Evidence; {
+	case e != nil && e.Flow != nil && len(e.Flow.Code) > 0:
+		a.Recorded = RecordedFlow
+		*a.Complete = c.wholeFlow && !d.partLeftOut("flow")
 	case e != nil && e.Around != nil:
 		a.Recorded = RecordedAround
 	case e != nil && e.Code != "":
@@ -128,12 +133,11 @@ func (d Details) CodeAccess() *CodeAccess {
 }
 
 func (d Details) linesLeftOut() bool {
-	for _, l := range d.LeftOut {
-		if l.Part == "code" || l.Part == "around" {
-			return true
-		}
-	}
-	return false
+	return d.partLeftOut("code", "around", "flow")
+}
+
+func (d Details) partLeftOut(parts ...string) bool {
+	return slices.ContainsFunc(d.LeftOut, func(l LeftOut) bool { return slices.Contains(parts, l.Part) })
 }
 
 func factsOf(f *vulnerability.Finding, sources Sources) *codeFacts {

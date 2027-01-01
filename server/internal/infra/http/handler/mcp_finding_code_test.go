@@ -137,3 +137,25 @@ func TestCodeAccess_OnlyFixedValues(t *testing.T) {
 		}
 	}
 }
+
+// The texts of a data flow keep the long cap of code on the way out.
+func TestGuard_DataFlowKeepsItsTexts(t *testing.T) {
+	long := strings.Repeat("x = 1\n", 300)
+	d := findingdetails.Details{Evidence: &findingdetails.Texts{Flow: &findingdetails.DataFlow{
+		Steps: long, Code: []findingdetails.FlowCode{{File: "a.py", Label: "Code of step 1", Text: long}},
+	}}}
+	got := guardUntrusted(d).(map[string]any)["evidence"].(map[string]any)["flow"].(map[string]any)
+	code := got["code"].([]any)[0].(map[string]any)
+	if len(got["steps"].(string)) < 1500 || len(code["text"].(string)) < 1500 {
+		t.Errorf("cut: %d, %d", len(got["steps"].(string)), len(code["text"].(string)))
+	}
+	short := eachText(d, func(name, s string) string {
+		if name != "flow" {
+			return s
+		}
+		return ""
+	})
+	if short.Evidence != nil {
+		t.Errorf("%+v", short.Evidence.Flow)
+	}
+}
