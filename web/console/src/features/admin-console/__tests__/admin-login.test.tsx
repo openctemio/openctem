@@ -125,7 +125,7 @@ describe('Admin console sign-in (its own, no tenant session)', () => {
 
   // server/docs/specs/sign-in-with-the-right-password.md, R8.
   it.each([
-    [false, 'or reset your password.'],
+    [false, 'or reset it.'],
     [true, 'or ask your administrator for a reset link.'],
   ])('says after a refusal that failures pause sign-in (no email: %s)', async (noEmail, end) => {
     stubLocation('')
