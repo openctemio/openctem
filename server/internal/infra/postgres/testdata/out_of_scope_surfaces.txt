@@ -230,7 +230,6 @@ internal/infra/postgres/finding_old_report.go:FindingRepository.FindingsSeenLate
 internal/infra/postgres/finding_package_fix.go:FindingRepository.ListPackageFixSiblings	pending: work queues, scores and asset counts
 internal/infra/postgres/finding_page_facts.go:pageFactsSQL	counts the marked duplicates the reader may see, those on out-of-scope assets too: the filter is compiled without the defaults
 internal/infra/postgres/finding_page_facts.go:pageSQL	reads the rows of a page the caller has just read, by id: the list decided whether out-of-scope assets are in it
-internal/infra/postgres/finding_path_findings.go:FindingRepository.AttackPathFindings	pending: exposures and related objects
 internal/infra/postgres/finding_pentest_duplicate.go:FindingRepository.SetPentestDuplicate	a pentest campaign's own findings: they stay visible inside the campaign
 internal/infra/postgres/finding_practice_columns.go:findingPracticeConflictSQL	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_rekey.go:FindingRekeyRepository.Holders	keeps records: matches or changes findings by key, shows and counts none
@@ -266,13 +265,11 @@ internal/infra/postgres/finding_repository.go:FindingRepository.DeleteByScanID	k
 internal/infra/postgres/finding_repository.go:FindingRepository.ExistsByFingerprint	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_repository.go:FindingRepository.ExistsByIDs	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_repository.go:FindingRepository.FingerprintsOpenOnBranch	keeps records: matches or changes findings by key, shows and counts none
-internal/infra/postgres/finding_repository.go:FindingRepository.KEVCriticalCountsByAsset	pending: work queues, scores and asset counts
 internal/infra/postgres/finding_repository.go:FindingRepository.List	shared reader: the page and stats queries carry the caller's compiled filter; the older FindingFilter reads take ids or a campaign
 internal/infra/postgres/finding_repository.go:FindingRepository.ListAffectedAssetsByVulnerabilityID	pending: work queues, scores and asset counts
 internal/infra/postgres/finding_repository.go:FindingRepository.ListIDsByWorkItemURI	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_repository.go:FindingRepository.ListOpenFindingAssetIDs	pending: work queues, scores and asset counts
 internal/infra/postgres/finding_repository.go:FindingRepository.MarkDuplicateTargetsSeen	keeps records: matches or changes findings by key, shows and counts none
-internal/infra/postgres/finding_repository.go:FindingRepository.PentestCountsByAsset	pending: work queues, scores and asset counts
 internal/infra/postgres/finding_repository.go:FindingRepository.PentestFindingPublishedToClient	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_repository.go:FindingRepository.PentestFindingsNotPublishedToClient	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_repository.go:FindingRepository.StoredFindingStates	keeps records: matches or changes findings by key, shows and counts none
@@ -479,5 +476,5 @@ pkg/domain/assetlist/fields.go:openFindingsSQL	pending: work queues, scores and 
 pkg/domain/campaignaccess/campaignaccess.go:HiddenFindingsSQL	the findings a reader may not see: one left out here would be shown to them
 pkg/querylang/pgsql/match.go:RenderMatch	not a read of findings of its own
 internal/infra/postgres/finding_ai_change.go:lockAIChangeFindings	writer: the record of a change keeps every finding the write changes, in scope or not; nothing is listed or counted
-internal/infra/postgres/finding_ai_change.go:recordAIChange	writer: the record of a change keeps every finding the write changes, in scope or not; nothing is listed or counted
+internal/infra/postgres/finding_ai_change.go:insertAIChanges	writer: the record of a change keeps every finding the write changes, in scope or not; nothing is listed or counted
 internal/infra/postgres/finding_secret_places.go:secretPlacesSQL	keeps them: a secret of any finding hides the code beside it, out of scope or not

@@ -68,7 +68,7 @@ func decideBefore(s Settings, perm string, acts ...Group) Way {
 		way = stricterBefore(way, wayOfBefore(s, g))
 	}
 	// Both can widen the scan scope; no connection carries the third.
-	if perm == "attack_surface:programs:write" || perm == "attack_surface:scope:write" || perm == "ai_triage:trigger" {
+	if perm == "attack_surface:programs:write" || perm == "attack_surface:scope:write" || perm == "ai:work:assign" {
 		way = stricterBefore(way, WayAsk)
 	}
 	return way
@@ -216,7 +216,7 @@ func TestChangeModeRows(t *testing.T) {
 		page, app, none Way
 	}{
 		"comment":                        {"findings:comment", one, WayRun, WayRun, WayRun},
-		"take work":                      {"ai_work:take", one, WayRun, WayRun, WayRun},
+		"take work":                      {"ai:work:assign_own", one, WayRun, WayRun, WayRun},
 		"file a request":                 {"findings:request", one, WayRun, WayRun, WayRun},
 		"draft a pentest finding":        {"pentest:findings:write", one, WayRun, WayRun, WayRun},
 		"change a status":                {"findings:status", one, WayRun, WayRun, WayRun},

@@ -159,6 +159,23 @@ func TestCIRunRepository(t *testing.T) {
 		t.Fatalf("cross-tenant report slot: %v", err)
 	}
 
+	// Why the run closed nothing: stored, cleared, never across tenants.
+	if err := repo.SetCloseRefusal(ctx, tenant, runA.ID, "coverage_gap"); err != nil {
+		t.Fatalf("set close refusal: %v", err)
+	}
+	if err := repo.SetCloseRefusal(ctx, other, runA.ID, "not_a_push"); !errors.Is(err, shared.ErrNotFound) {
+		t.Fatalf("cross-tenant close refusal: %v", err)
+	}
+	if got, _ := repo.GetRun(ctx, tenant, runA.ID); got.CloseRefusal != "coverage_gap" {
+		t.Fatalf("close refusal = %q", got.CloseRefusal)
+	}
+	if err := repo.SetCloseRefusal(ctx, tenant, runA.ID, ""); err != nil {
+		t.Fatalf("clear close refusal: %v", err)
+	}
+	if got, _ := repo.GetRun(ctx, tenant, runA.ID); got.CloseRefusal != "" {
+		t.Fatalf("close refusal not cleared: %q", got.CloseRefusal)
+	}
+
 	// Overrides: exact commit, expiry, revocation, tenant.
 	fullSHA := strings.Repeat("abcdef12", 5)
 	o := &cirun.GateOverride{ID: shared.NewID(), TenantID: tenant, RepositoryAssetID: repoA, CommitSHA: fullSHA,

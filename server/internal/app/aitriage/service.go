@@ -569,7 +569,7 @@ type TriageResultResponse struct {
 	// open it.
 	Automatic bool      `json:"automatic,omitempty"`
 	Rule      *RuleView `json:"rule,omitempty"`
-	// Settings is what the answer was made with, for readers with ai_triage:read.
+	// Settings is what the answer was made with, for readers with ai:runs:read.
 	Settings *aitriagedom.Settings `json:"settings,omitempty"`
 }
 

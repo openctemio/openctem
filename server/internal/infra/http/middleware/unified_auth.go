@@ -11,6 +11,7 @@ import (
 
 	"github.com/openctemio/openctem/server/internal/config"
 	"github.com/openctemio/openctem/server/pkg/apierror"
+	"github.com/openctemio/openctem/server/pkg/domain/aiperm"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/scangov"
 	"github.com/openctemio/openctem/server/pkg/domain/stepup"
@@ -409,7 +410,7 @@ func GetCredentialExpiry(ctx context.Context) time.Time {
 // GetPermissions extracts the permissions from context.
 func GetPermissions(ctx context.Context) []string {
 	if perms, ok := ctx.Value(PermissionsKey).([]string); ok {
-		return perms
+		return aiperm.CanonicalAll(perms)
 	}
 	return nil
 }
@@ -493,6 +494,8 @@ func HasTenantRole(ctx context.Context, tenantID string, requiredRole string) bo
 // fresh set is the only answer: the token's embedded array is not consulted,
 // so a revoked permission stops working on the next request, reads included.
 func HasPermission(ctx context.Context, permission string) bool {
+	permission = aiperm.Canonical(permission)
+
 	// An AI agent acting for the person may be narrowed further; this never
 	// adds anything, and it comes before the administrator bypass.
 	if aiAgentBlocked(ctx, permission) {
@@ -505,7 +508,7 @@ func HasPermission(ctx context.Context, permission string) bool {
 	}
 
 	if fresh, ok := ctx.Value(FetchedPermissionsKey).([]string); ok {
-		return slices.Contains(fresh, permission)
+		return aiperm.Contains(fresh, permission)
 	}
 
 	// For local auth, check permissions array from JWT

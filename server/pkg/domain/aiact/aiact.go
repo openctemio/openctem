@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/openctemio/openctem/server/pkg/domain/aiperm"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
@@ -45,6 +46,29 @@ func stricter(a, b Way) Way {
 		return a
 	}
 	return stricter(b, a)
+}
+
+// Strictest is the most careful of ways; never without one.
+func Strictest(ways ...Way) Way {
+	if len(ways) == 0 {
+		return WayNever
+	}
+	out := WayRun
+	for _, w := range ways {
+		out = stricter(out, w)
+	}
+	return out
+}
+
+// Loosest is the least careful of ways; never without one.
+func Loosest(ways ...Way) Way {
+	out := WayNever
+	for _, w := range ways {
+		if w = Strictest(w); stricter(out, w) == out { // an unknown way is never
+			out = w
+		}
+	}
+	return out
 }
 
 // Mode is the one choice an organization makes.
@@ -131,7 +155,7 @@ var rules = map[Group]rule{ //nolint:gochecknoglobals // fixed table
 
 // GroupOf returns the group of a permission; false for one nobody placed.
 func GroupOf(perm string) (Group, bool) {
-	g, ok := groupOf[perm]
+	g, ok := groupOf[aiperm.Canonical(perm)]
 	return g, ok
 }
 
@@ -209,6 +233,7 @@ func DecideAct(s Settings, perm string, f Facts, acts ...Group) Way {
 // decide is the one decision: what the organization and the connection allow,
 // and then, only for what would ask on our page, the connection's change mode.
 func (s Settings) decide(perm string, f Facts, kinds []Group) Way {
+	perm = aiperm.Canonical(perm) // the lists below name the current names
 	if len(kinds) == 0 {
 		return WayNever
 	}
@@ -249,6 +274,7 @@ func (s Settings) organizationAsks(kinds []Group) bool {
 // KindsOf are the kinds of work of an act: its permission's own and acts.
 // Empty for a permission nobody placed.
 func KindsOf(perm string, acts ...Group) []Group {
+	perm = aiperm.Canonical(perm)
 	own, ok := GroupOf(perm)
 	if !ok {
 		return nil
@@ -300,6 +326,7 @@ func (s Settings) wayOf(g Group) Way {
 // BlocksReading reports whether the settings keep a kind of reading from an
 // agent. A change is not its answer: there Decide speaks.
 func (s Settings) BlocksReading(perm string) bool {
+	perm = aiperm.Canonical(perm)
 	g, ok := GroupOf(perm)
 	if narrow, carried := carriedFor[perm]; carried {
 		g = narrow
