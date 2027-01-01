@@ -1011,7 +1011,14 @@ func (s *Service) Fail(ctx context.Context, input FailInput) (*commanddom.Comman
 	}
 
 	fence := fenceOf(cmd, input.SensorID)
-	msg := truncateUTF8(input.ErrorMessage, MaxFailErrorMessageBytes)
+	raw := truncateUTF8(input.ErrorMessage, MaxFailErrorMessageBytes)
+	// raw only classifies the failure; msg is what is stored and shown.
+	msg := connectorFailureText(cmd.Type, raw)
+	if msg != raw && input.Infra != nil {
+		infra := *input.Infra
+		infra.Evidence = nil
+		input.Infra = &infra
+	}
 	// A task the platform asked to stop as stalled that stopped with
 	// nothing finished has not failed: it is re-queued, as a stall was.
 	if r, ok := s.repo.(commanddom.StopRequeuer); ok && cmd.SensorID != nil {
@@ -1027,14 +1034,14 @@ func (s *Service) Fail(ctx context.Context, input FailInput) (*commanddom.Comman
 	}
 	// A job whose proxy pool carried nothing charges the path it was
 	// handed (egress.go); any other failure says nothing about the pool.
-	if class, _, _ := infraClassOf(input, msg); class != "" {
+	if class, _, _ := infraClassOf(input, raw); class != "" {
 		if v, ok := proxypool.FailedVerdict(string(class)); ok {
 			s.observeEgressVerdict(ctx, cmd, v)
 		}
 	}
 	// A failure that is not about the target (research/302): routed work
 	// goes to another eligible sensor, the failing one excluded.
-	if class, ev, ok := infraClassOf(input, msg); ok {
+	if class, ev, ok := infraClassOf(input, raw); ok {
 		out, done, err := s.handleInfraFailure(ctx, cmd, input, class, ev, msg)
 		if done {
 			return out, err

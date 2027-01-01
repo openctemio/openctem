@@ -254,6 +254,21 @@ loopback, link-local, metadata and similar addresses (always refused).
   openctemio/connector-tenable against its Tenable.sc mock) under each closing
   mode, with a second organization holding the same findings.
 
+## Failure texts and the CA
+
+The platform does not keep the text a connector reports for a failed sync: it
+classifies it and stores a fixed code and sentence on the job and on the
+integration (`internal/app/command/connector_failure.go`). Codes:
+`address_refused`, `name_not_found`, `certificate`, `timeout`, `unreachable`,
+`keys_missing`, `keys_refused`, `not_tenable_sc`, `refused`,
+`connector_outdated`, `too_many_records`, `report_refused`, `sync_failed`.
+A failed scan keeps its text unless it describes the network. The detail is
+in the connector's log.
+
+Stored API keys go only where they were entered for: a change of the
+Tenable.sc address or of `ca_pem` is refused unless the request carries the
+keys again.
+
 ## Scan launch (P1)
 
 A scan whose `scanner_name` is `tenable_sc` is an ordinary OpenCTEM scan
