@@ -138,7 +138,7 @@
   "assetGroups.detail.partial": "Dựa trên {loaded} đầu tiên trong {total}",
   "assetGroups.detail.removeSelected": "Xóa {count} khỏi nhóm",
   "assetGroups.detail.riskAssessment": "Đánh giá rủi ro",
-  "assetGroups.detail.riskAssessmentDesc": "Điểm rủi ro tổng thể của nhóm",
+  "assetGroups.detail.riskAssessmentDesc": "Điểm rủi ro cao nhất của tài sản trong nhóm",
   "assetGroups.detail.scan": "Quét",
   "assetGroups.detail.searchAssets": "Tìm tài sản…",
   "assetGroups.detail.searchFindings": "Tìm phát hiện…",

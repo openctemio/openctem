@@ -932,7 +932,7 @@ function AssetGroupDetailContent({ params }: PageProps) {
                       {t('assetGroups.detail.riskAssessment', 'Risk assessment')}
                     </CardTitle>
                     <CardDescription>
-                      {t('assetGroups.detail.riskAssessmentDesc', 'Overall group risk score')}
+                      {t('assetGroups.detail.riskAssessmentDesc', 'Highest asset risk score in the group')}
                     </CardDescription>
                   </CardHeader>
                   <CardContent>
