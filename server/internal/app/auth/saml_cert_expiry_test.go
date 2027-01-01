@@ -83,7 +83,7 @@ func (c *capturedInApp) Notify(_ context.Context, p notificationdom.Notification
 
 type capturedCertMail struct{ to []string }
 
-func (c *capturedCertMail) NotifySAMLCertificateExpiry(_ context.Context, email, _, _, _ string) {
+func (c *capturedCertMail) NotifySAMLCertificateExpiry(_ context.Context, _, email, _, _, _ string) {
 	c.to = append(c.to, email)
 }
 

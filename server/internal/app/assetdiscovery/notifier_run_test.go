@@ -28,24 +28,23 @@ func (f fakeRuns) RunOfStepRun(_ context.Context, tenant, step shared.ID) (share
 // the window (no id list). The run stays in the metadata, inside the tenant.
 func TestNotifier_SummaryLinksToTheAssetsNotTheRun(t *testing.T) {
 	n, o, in, clk := newTestNotifier()
-	start := time.Date(2026, 11, 5, 8, 0, 0, 0, time.UTC)
-	now := start
-	n.now = func() time.Time { return now }
+	start := clk.t
 	tenant, other := shared.NewID(), shared.NewID()
 	step, run := shared.NewID(), shared.NewID()
 	n.SetRunResolver(fakeRuns{byStep: map[shared.ID]struct{ tenant, run shared.ID }{step: {tenant, run}}})
 
 	ctx := WithStepRun(context.Background(), &step)
 	n.AssetsDiscovered(ctx, tenant, []*asset.Asset{publicAsset(t, tenant, "a.example.com"), publicAsset(t, tenant, "b.example.com")})
-	now = start.Add(2 * time.Minute)
+	clk.settle()
+	clk.t = start.Add(2 * time.Minute)
 	n.AssetsDiscovered(ctx, tenant, []*asset.Asset{publicAsset(t, tenant, "c.example.com"), publicAsset(t, tenant, "d.example.com")})
-	now = start.Add(5 * time.Minute)
-	clk.fire()
+	clk.t = start.Add(5 * time.Minute)
+	n.Flush(context.Background())
 
 	if len(in.items) != 2 || len(o.items) != 2 {
 		t.Fatalf("inapp=%d outbox=%d, want 2/2", len(in.items), len(o.items))
 	}
-	want := "/assets?first_seen_after=2026-11-05T08%3A02%3A00Z&first_seen_before=2026-11-05T08%3A05%3A01Z&internet_facing=true"
+	want := "/assets?first_seen_after=2026-11-05T08%3A02%3A00Z&first_seen_before=2026-11-05T08%3A02%3A01Z&internet_facing=true"
 	if o.items[1].URL != want || in.items[1].URL != want {
 		t.Fatalf("summary url = %q / %q, want %q", o.items[1].URL, in.items[1].URL, want)
 	}
@@ -60,6 +59,7 @@ func TestNotifier_SummaryLinksToTheAssetsNotTheRun(t *testing.T) {
 
 	// The same step run seen by another tenant resolves to nothing.
 	n.AssetsDiscovered(ctx, other, []*asset.Asset{publicAsset(t, other, "x.example.com"), publicAsset(t, other, "y.example.com")})
+	clk.settle()
 	last := o.items[len(o.items)-1]
 	if last.TenantID != other || last.Metadata["run_id"] != nil {
 		t.Fatalf("cross-tenant step run named: %+v", last)
@@ -68,10 +68,11 @@ func TestNotifier_SummaryLinksToTheAssetsNotTheRun(t *testing.T) {
 
 // One asset links to that asset.
 func TestNotifier_OneAssetLinksToIt(t *testing.T) {
-	n, o, _, _ := newTestNotifier()
+	n, o, _, clk := newTestNotifier()
 	tenant := shared.NewID()
 	a := publicAsset(t, tenant, "a.example.com")
 	n.AssetsDiscovered(context.Background(), tenant, []*asset.Asset{a})
+	clk.settle()
 	if len(o.items) != 1 || o.items[0].URL != "/assets/"+a.ID().String() {
 		t.Fatalf("url = %v", o.items)
 	}
@@ -80,7 +81,7 @@ func TestNotifier_OneAssetLinksToIt(t *testing.T) {
 // Addresses inside a provider's published shared front-end ranges are not
 // the organization's assets: the notice says so and names the provider.
 func TestNotifier_SharedEdgeAddressesAreLabelled(t *testing.T) {
-	n, o, _, _ := newTestNotifier()
+	n, o, _, clk := newTestNotifier()
 	tenant := shared.NewID()
 	var assets []*asset.Asset
 	for _, ip := range []string{"2603:1000:4::5e1", "2603:1000:4::5e2"} {
@@ -92,6 +93,7 @@ func TestNotifier_SharedEdgeAddressesAreLabelled(t *testing.T) {
 		assets = append(assets, a)
 	}
 	n.AssetsDiscovered(context.Background(), tenant, assets)
+	clk.settle()
 	if len(o.items) != 1 {
 		t.Fatalf("outbox = %d", len(o.items))
 	}

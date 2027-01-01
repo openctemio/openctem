@@ -137,6 +137,7 @@ func NewServer(cfg *config.Config, log *logger.Logger, opts ...ServerOption) *Se
 			SkipPaths:            middleware.DefaultLoggerConfig().SkipPaths,
 			SkipSuccessful:       false, // Log all requests by default
 			SlowRequestThreshold: time.Duration(cfg.Log.SlowRequestSeconds) * time.Second,
+			SlowByDesign:         func(r *http.Request) bool { return handler.StreamTimeout(r) > 0 },
 		}), // Request logging with configurable skip paths
 	)
 

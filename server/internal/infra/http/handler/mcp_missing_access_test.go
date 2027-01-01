@@ -161,7 +161,7 @@ func TestRefusals_SayWhoLacksTheRight(t *testing.T) {
 	}
 	// One right the person lacks is enough: a new connection would not help.
 	ctx := connectionWith(t, held("findings:read"), nil, "assets:read")
-	if msg := sayMissing(ctx, false, "findings:read", "findings:delete"); !strings.Contains(msg, "does not have this right (findings:delete)") || strings.Contains(msg, saysReconnect) {
+	if msg := sayMissing(ctx, "findings:read", "findings:delete"); !strings.Contains(msg, "does not have this right (findings:delete)") || strings.Contains(msg, saysReconnect) {
 		t.Errorf("two rights, one missing: %s", msg)
 	}
 }

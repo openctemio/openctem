@@ -254,7 +254,7 @@
   "errors.fieldReason.url": "must be a valid URL",
   "errors.fieldReason.uuid": "must be a valid UUID",
   "errors.generic": "Could not complete this. Try again.",
-  "errors.lockedUntil": "Too many attempts on this account. Try again after {until}, or reset your password.",
+  "errors.lockedUntil": "Too many wrong tries. Try again after {until}.",
   "errors.network": "Could not reach the server. Check your connection and try again.",
   "errors.oldTab.action": "Your last action was not carried out. Copy what you typed, then reload.",
   "errors.oldTab.again": "Reload the page. If this happens again, tell your administrator.",
