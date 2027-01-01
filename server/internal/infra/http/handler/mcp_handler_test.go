@@ -47,6 +47,7 @@ type fakeFindingReader struct {
 	gotListSpec   *filterspec.Spec
 	listTotal     int64
 	listCapped    bool
+	listData      []*vulnerability.Finding
 	gotCVESpec    *filterspec.Spec
 	gotCVEOpts    vulnerability.CVEListOptions
 	// scopeErr, when set, is returned by the scoped read paths so tests can
@@ -71,7 +72,7 @@ func (f *fakeFindingReader) ListFindingsBySpec(_ context.Context, c findingapp.F
 		return findingapp.FindingListPage{}, f.scopeErr
 	}
 	return findingapp.FindingListPage{TotalCapped: f.listCapped,
-		Result: pagination.NewResult([]*vulnerability.Finding{}, f.listTotal, pagination.Pagination{Page: spec.Page, PerPage: spec.PerPage})}, nil
+		Result: pagination.NewResult(f.listData, f.listTotal, pagination.Pagination{Page: spec.Page, PerPage: spec.PerPage})}, nil
 }
 func (f *fakeFindingReader) FindingPeople(context.Context, string, []*vulnerability.Finding) (map[shared.ID]vulnerability.FindingPeople, error) {
 	return nil, nil

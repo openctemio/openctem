@@ -273,6 +273,9 @@ type mcpFindingDetail struct {
 	mcpFindingDTO
 	mcpFindingTarget
 	mcpFindingFacts
+	// NotSeenNote and HeldNote say not_seen_since and held in words.
+	NotSeenNote string `json:"not_seen_note,omitempty"`
+	HeldNote    string `json:"held_note,omitempty"`
 }
 
 func (h *MCPHandler) toolGetFinding(ctx context.Context, tenantID string, raw json.RawMessage) (any, error) {
