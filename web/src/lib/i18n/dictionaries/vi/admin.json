@@ -2906,7 +2906,7 @@
   "admin.sharedFleet.noneOffline": "Không có sensor nào khớp bộ lọc",
   "admin.sharedFleet.offlineOnly": "Không trực tuyến",
   "admin.sharedFleet.pause": "Tạm dừng",
-  "admin.sharedFleet.pauseDesc": "Sensor ngừng ngay. Tác vụ đang chạy sẽ dừng và có thể phải chạy lại. Chờ sensor rảnh rồi hãy tạm dừng. Được ghi vào nhật ký kiểm toán quản trị.",
+  "admin.sharedFleet.pauseDesc": "Sensor ngừng ngay, nên tác vụ đang chạy sẽ dừng và có thể phải chạy lại.",
   "admin.sharedFleet.pauseTitle": "Tạm dừng {name}?",
   "admin.sharedFleet.paused": "Đã tạm dừng {name}",
   "admin.sharedFleet.queueEmpty": "Không có tác vụ nào đang chờ hoặc đang chạy",

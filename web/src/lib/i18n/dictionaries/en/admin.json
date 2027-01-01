@@ -2906,7 +2906,7 @@
   "admin.sharedFleet.noneOffline": "No sensor matches this filter",
   "admin.sharedFleet.offlineOnly": "Not online",
   "admin.sharedFleet.pause": "Pause",
-  "admin.sharedFleet.pauseDesc": "The sensor stops at once. Running jobs end and may have to run again. Wait until it is free before pausing. Recorded in the admin audit log.",
+  "admin.sharedFleet.pauseDesc": "Stops the sensor at once, so running jobs end and may have to run again.",
   "admin.sharedFleet.pauseTitle": "Pause {name}?",
   "admin.sharedFleet.paused": "{name} paused",
   "admin.sharedFleet.queueEmpty": "Nothing is queued or running",
