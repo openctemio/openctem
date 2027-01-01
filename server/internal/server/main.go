@@ -808,6 +808,10 @@ func run() int {
 	if services.Sensor != nil && servesTenant {
 		go services.Sensor.LoadManifestRechecks(ctx)
 	}
+	// Sends the queued new-asset notices; any server copy may send them.
+	if services.AssetDiscoveryNotifier != nil && servesTenant {
+		services.AssetDiscoveryNotifier.Start(ctx)
+	}
 	internalAPI, err := startInternalAPI(cfg, repos, services, redisClient, log)
 	if err != nil {
 		log.Error("internal API not started", "error", err)
@@ -841,8 +845,7 @@ func run() int {
 		workers.Stop(log)
 	}
 
-	// Flush any buffered new-internet-facing-asset summary so a graceful
-	// restart does not drop it (the DB is still open here).
+	// Queued new-asset notices stay in the database for the next sweep.
 	if services.AssetDiscoveryNotifier != nil {
 		services.AssetDiscoveryNotifier.Stop()
 	}

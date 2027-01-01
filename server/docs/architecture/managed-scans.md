@@ -45,10 +45,10 @@ them, and each list row of such a run carries `managed_by` (`coverage`,
 scans, `user` leaves them out; without `origin` both are listed. Another
 tenant's managed scan is never named or listed.
 
-The "new internet-facing assets discovered" notification of a batch that one
-scan run found links to that run (`/scans/runs?run=<id>`); a batch that came
-from several runs, or from no scan run, keeps linking to the "What changed"
-view. The run is resolved from the bound command's step run inside the tenant.
+The "new internet-facing assets discovered" notification links to the assets
+themselves ([asset discovery notices](./notification-system.md#asset-discovery-notices)).
+When one scan run found them all, the event metadata carries its `run_id`; the
+run is resolved from the bound command's step run inside the tenant.
 
 ## Migration
 
