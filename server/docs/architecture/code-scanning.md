@@ -58,10 +58,8 @@ values in it. Two functions read one table of forms (`pkg/codesecret/forms.go`):
 - `codesecret.Received` hides the well-known forms in code that is about to be
   stored. Keys made from code (`snippetHash/v1`) depend on its result, so a form
   is not added to it.
-- `codesecret.Mask` hides at least the same and more, each time code is shown:
-  arguments of a call that takes a credential, comparisons with one, defaults of
-  a lookup, connection strings inside a string, SQL statements, commands and
-  headers. A new form goes here, with an example in `forms_test.go`.
+- `codesecret.Mask` hides at least the same and more, each time code is shown. A
+  new form goes here, with an example in `forms_test.go`.
 
 A value counts only next to a name or a call known for credentials:
 `role == "admin"` and `setName("x")` stay. The name, the call, the quotes and the

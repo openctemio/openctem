@@ -283,6 +283,8 @@ type scan struct {
 	// fn is the name that stands directly before "(", on what it is called on.
 	fn string
 	on operand
+	// openTick: no ` behind the last one that was read ends a literal.
+	openTick bool
 }
 
 // read finds the values in text[from:to].
@@ -440,7 +442,11 @@ func (c *scan) quoted(i int) (from, to, next int, ok bool) {
 		}
 		return i + 3, c.end, c.end, isShownName(c.top.target)
 	}
-	for j := i + 1; j < len(t); j++ {
+	start := i + 1
+	if q == '`' && c.openTick {
+		start = len(t) // read before: what is between is escaped, so this one finds no end either
+	}
+	for j := start; j < len(t); j++ {
 		switch {
 		case t[j] == '\\':
 			j++
@@ -451,6 +457,7 @@ func (c *scan) quoted(i int) (from, to, next int, ok bool) {
 		}
 	}
 	// The excerpt ends inside the literal.
+	c.openTick = c.openTick || q == '`'
 	if q == '`' && !isShownName(c.top.target) {
 		return 0, 0, i + 1, false
 	}
@@ -776,9 +783,6 @@ func (c *scan) decide() {
 			continue
 		}
 		v := c.text[l.from:l.to]
-		if noSecret(v) || strings.Contains(v, "\n") && codeLines.MatchString(v) {
-			continue
-		}
 		if in := l.in; in.wraps && len(in.args) > 1 && in.args[0].lit >= 0 && isShownName(in.args[0].name) {
 			l.target = "" // a name and its value, not one value: String("password", "x")
 		}
@@ -786,7 +790,8 @@ func (c *scan) decide() {
 		for f.wraps && len(f.args) == 1 && f.parent != nil && l.target == "" {
 			f, arg = f.parent, f.at
 		}
-		l.hide = c.isValue(l, f, arg, v)
+		// What surrounds the literal is the cheaper question.
+		l.hide = c.isValue(l, f, arg, v) && !noSecret(v) && (!strings.Contains(v, "\n") || !codeLines.MatchString(v))
 	}
 }
 

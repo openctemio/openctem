@@ -23,8 +23,6 @@ var textForms = []textForm{
 	{[]string{"${"}, regexp.MustCompile(`\$\{(?P<n>[A-Za-z0-9_.\-]+?)(?::[-=]?|-)(?P<v>[^{}$?+:\-=][^{}]*)\}`)},
 	// SQL
 	{[]string{"identified"}, regexp.MustCompile(`(?i)\bidentified\s+(?:with\s+\S+\s+)?(?:by|as)\s+(?:password\s+|values\s+)?\\?(?:'(?P<v>[^'\n]+?)\\?'|"(?P<v>[^"\n]+?)\\?")`)},
-	{[]string{"password"}, regexp.MustCompile(`(?i)\b(?:with|encrypted|login|user\s+\S+|role\s+\S+|set|superuser)\s+password\s*=?\s*\\?'(?P<v>[^'\n]+?)\\?'`)},
-	{[]string{"password"}, regexp.MustCompile(`(?i)\bpassword(?:\s+for\s+\S+)?\s*(?:=\s*)?(?:password)?\(\s*\\?'(?P<v>[^'\n]+?)\\?'\s*\)`)},
 	// Commands
 	{[]string{"mysql", "mariadb"}, regexp.MustCompile("\\b(?:mysql(?:dump|admin|import|check)?|mariadb(?:-dump|-admin)?)\\b[^\\n|;&]*?\\s-p" + quotedOrWord)},
 	{[]string{"sshpass"}, regexp.MustCompile("\\bsshpass\\s+(?:-v\\s+)?-p\\s*" + quotedOrWord)},
@@ -45,8 +43,50 @@ var textForms = []textForm{
 	{[]string{"bearer", "basic"}, regexp.MustCompile(`(?i)\b(?:bearer|basic)\s+(?P<v>[A-Za-z0-9+/_.~\-]{8,}={0,2})`)},
 }
 
+// passwordForms are forms of the word "password", which is in most texts about a
+// weakness. They read the text in lower case and start with the word itself:
+// that is many times faster than a word that may be written in any case. before
+// must match what stands in front.
+var passwordForms = []struct{ re, before *regexp.Regexp }{
+	// with password 'x', set password = 'x'
+	{regexp.MustCompile(`password\s*=?\s*\\?'(?P<v>[^'\n]+?)\\?'`),
+		regexp.MustCompile(`\b(?:with|encrypted|login|user\s+\S+|role\s+\S+|set|superuser)\s+$`)},
+	// password('x'), password for app = password('x')
+	{regexp.MustCompile(`password(?:\s+for\s+\S+)?\s*(?:=\s*)?(?:password)?\(\s*\\?'(?P<v>[^'\n]+?)\\?'\s*\)`),
+		regexp.MustCompile(`(?:^|[^a-z0-9_])$`)},
+}
+
+// maxBefore is how much of the text in front of a match is read.
+const maxBefore = 160
+
+func (s *scanner) passwords() {
+	text := asciiLower(s.text)
+	for _, f := range passwordForms {
+		for _, m := range f.re.FindAllStringSubmatchIndex(text, -1) {
+			if f.before.MatchString(text[max(0, m[0]-maxBefore):m[0]]) && !noSecret(s.text[m[2]:m[3]]) {
+				s.add(m[2], m[3])
+			}
+		}
+	}
+}
+
+// asciiLower is s with A to Z in lower case: every place stays where it is,
+// which strings.ToLower does not promise.
+func asciiLower(s string) string {
+	b := []byte(s)
+	for i, c := range b {
+		if c >= 'A' && c <= 'Z' {
+			b[i] = c + 'a' - 'A'
+		}
+	}
+	return string(b)
+}
+
 // patterns finds the values of textForms. lower is the text in lower case.
 func (s *scanner) patterns(lower string) {
+	if strings.Contains(lower, "password") {
+		s.passwords()
+	}
 	for _, f := range textForms {
 		if !containsAny(lower, f.hint) {
 			continue

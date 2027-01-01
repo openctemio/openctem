@@ -145,6 +145,9 @@ var codeForms = []struct{ name, file, line string }{
 	// SQL and commands.
 	{"SQL, identified by", "init.sql", `CREATE USER app IDENTIFIED BY '«sunflower»';`},
 	{"SQL, with password", "init.sql", `ALTER ROLE app WITH PASSWORD '«sunflower»';`},
+	{"SQL, set password", "init.sql", `Set Password = '«sunflower»';`},
+	{"SQL, password of a user", "init.sql", `SET PASSWORD FOR 'app'@'db' = PASSWORD('«sunflower»');`},
+	{"SQL, behind letters that are longer in lower case", "init.sql", `-- ȺȺȺ İ` + "\n" + `ALTER USER app PASSWORD '«sunflower»';`},
 	{"command, mysql", "run.sh", `mysql -u app -p«sunflower» shop`},
 	{"command, sshpass", "run.sh", `sshpass -p «sunflower» ssh app@example.com`},
 	{"command, curl", "run.sh", `curl -u app:«sunflower» https://example.com`},
