@@ -125,7 +125,7 @@ export interface AIRun {
 
 /**
  * The AI agent runs on a finding, newest first. Needs findings:read and
- * ai_triage:read; pass enabled=false without them (no request is sent). On
+ * ai:runs:read; pass enabled=false without them (no request is sent). On
  * the finding page the answer comes from the page view
  * (GET /findings/{id}/view carries this URL as a part), so it costs no
  * request of its own.

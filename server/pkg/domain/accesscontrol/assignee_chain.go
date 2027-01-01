@@ -12,6 +12,28 @@ type AssigneeChain struct {
 	SecondaryUser  *shared.ID
 	PrimaryGroup   *shared.ID
 	SecondaryGroup *shared.ID
+	// Several says which of them is only the earliest named of more than one.
+	Several SeveralOwners
+}
+
+// SeveralOwners marks the links of a chain that more than one owner shares.
+type SeveralOwners struct {
+	PrimaryUser, SecondaryUser, PrimaryGroup, SecondaryGroup bool
+}
+
+// PickedSeveral reports whether the link Pick returns is one of several of
+// its kind, so that taking the first is a choice nobody made.
+func (c AssigneeChain) PickedSeveral() bool {
+	switch {
+	case c.PrimaryUser != nil:
+		return c.Several.PrimaryUser
+	case c.SecondaryUser != nil:
+		return c.Several.SecondaryUser
+	case c.PrimaryGroup != nil:
+		return c.Several.PrimaryGroup
+	default:
+		return c.Several.SecondaryGroup
+	}
 }
 
 // Levels of the chain.

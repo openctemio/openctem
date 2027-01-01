@@ -1365,7 +1365,7 @@ function FindingsContent() {
   // Dismiss (false positive or accepted risk) needs findings:bulk_update and
   // findings:write; who decides alone is the server's call, per finding.
   const canBulkDismiss = canBulkUpdate && hasPermission(Permission.FindingsWrite)
-  // The API asks for the same three, and for ai_triage:read to see the answers.
+  // The API asks for the same three, and for ai:runs:read to see the answers.
   const canGiveToAI =
     aiUsable &&
     canBulkDismiss &&
