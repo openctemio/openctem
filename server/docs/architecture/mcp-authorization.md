@@ -510,6 +510,10 @@ approve and stay behind `any_client`.
 A connection to an own address is listed and ended like any other. A row shows the application, where it is published (or that the
 organization registered it, or that it is unverified), the access, when it
 was connected, when and from where it was last used, and when it ends.
+Each sign-in adds a connection, so one person's connections of one application
+are shown together: the newest, and every other that was used since the newest
+was made. The rest stand behind "N earlier connections, not used since", where
+each can be disconnected; the platform disconnects none of them for this.
 Lists and counts of connections leave out one that can no longer be used: it
 has no unused, unexpired token left (the application dropped its sign-in and
 the refresh token ran out). The grant, its history and its audit entries stay

@@ -124,7 +124,8 @@ confirms. Findings that are critical or known to be exploited, and would close w
 leave unticked is not changed, and the result says it was not chosen.
 
 When you connect the same application again, the box on the sign-in page starts as your last connection of it was. Tick or
-clear it: what the page shows when you allow it is what counts. Older connections keep their own setting.
+clear it: what the page shows when you allow it is what counts, and the warning above the box says which it will be. Older
+connections keep their own setting.
 
 An application whose settings name nothing asks for what OpenCTEM offers, which includes `mcp:write`, so you get the same choice.
 A connection never gets more by itself: one that was allowed for reading only, for example with an earlier command of this page,
@@ -139,7 +140,8 @@ claude mcp login openctem
 
 The first command also ends the old connection in OpenCTEM, and so does **Clear authentication** before **Authenticate** in
 Claude Code; **Re-authenticate** leaves it. Without one of them, the old one stays in the list of your connected applications
-until you disconnect it or it can no longer be used.
+until you disconnect it or it can no longer be used. A connection that was not used since you connected that application again
+is folded under the newest one, as "earlier connections, not used since"; open it to see when each was used and to disconnect it.
 
 The commands are for bash, zsh and PowerShell 7.3 or later. Codex: `codex mcp login openctem --scopes mcp:read,mcp:write`.
 

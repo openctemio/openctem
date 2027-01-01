@@ -613,7 +613,9 @@ export function ConsentView({ requestId }: ConsentViewProps) {
                         'Your organization requires your approval in {product} for each change.'
                       )
                     : request.changes === 'at_once'
-                      ? t('mcp.consent.changesAtOnce', 'It makes changes at once, in your name.')
+                      ? asksEach
+                        ? t('mcp.consent.changesAsked', 'It asks you before each change.')
+                        : t('mcp.consent.changesAtOnce', 'It makes changes at once, in your name.')
                       : t(
                           'mcp.consent.changesOff',
                           'Your organization lets AI applications only read for now.'
