@@ -229,6 +229,12 @@ func TestMFAHandler_SelfServiceErrorsAreNot401(t *testing.T) {
 	if rec := authed(lh.EnableMFA, map[string]string{"code": "000000"}); rec.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("enable without a password: %d, want 422", rec.Code)
 	}
+	if rec := authed(lh.ReplaceMFA, map[string]string{"code": "000000"}); rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("replace without a password: %d, want 422", rec.Code)
+	}
+	if u, err := h.users.GetByID(context.Background(), uid); err != nil || u.FailedLoginAttempts() != 0 {
+		t.Fatalf("a missing password counted as a wrong one (%v)", err)
+	}
 	if rec := authed(lh.EnableMFA, map[string]string{"password": "wrong", "code": "000000"}); rec.Code != http.StatusBadRequest {
 		t.Fatalf("enable with a wrong password: %d, want 400", rec.Code)
 	}

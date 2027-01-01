@@ -20,7 +20,7 @@ func (r *MFAAccessRepository) People(ctx context.Context, tenantID shared.ID) ([
 		WITH `+aboveMemberCTE+`
 		SELECT m.user_id, COALESCE(ver.role, 'member'), ab.user_id IS NOT NULL,
 		       u.password_hash IS NOT NULL, u.auth_provider,
-		       EXISTS (SELECT 1 FROM user_mfa f WHERE f.user_id = m.user_id AND f.enabled),
+		       EXISTS (SELECT 1 FROM user_mfa f WHERE f.user_id = m.user_id AND f.enabled AND `+factorCountsSQL("f", "$1")+`),
 		       COALESCE(last.idp_tenant_id, saml.scope_tenant_id), COALESCE(last.mfa_evidence, false),
 		       CASE WHEN m.kind = 'external' THEN m.home_tenant_id END, COALESCE(m.home_domain, '')
 		  FROM tenant_members m

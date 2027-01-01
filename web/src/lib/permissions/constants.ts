@@ -866,6 +866,10 @@ export const PermissionLabels: Partial<Record<PermissionString, string>> = {
   [Permission.AIWorkTake]: 'Give Work to Own AI Agents',
   [Permission.AIKnowledgeRead]: 'View AI Knowledge',
   [Permission.AIKnowledgeManage]: 'Manage AI Knowledge',
+  [Permission.AISettingsRead]: 'View AI Settings',
+  [Permission.AISettingsLimit]: 'Pause AI and Lower Its Limits',
+  [Permission.AIAccessManage]: 'Choose Who Can Use AI',
+  [Permission.AIConnectionsManage]: 'Manage AI Connections',
 
   // Note: Legacy aliases (MembersManage, etc.) map to
   // the same permission IDs as their canonical counterparts, so their
@@ -1078,6 +1082,10 @@ export const RolePermissions: Record<RoleString, PermissionString[]> = {
     Permission.AIWorkTake,
     Permission.AIKnowledgeRead,
     Permission.AIKnowledgeManage,
+    Permission.AISettingsRead,
+    Permission.AISettingsLimit,
+    Permission.AIAccessManage,
+    Permission.AIConnectionsManage,
   ],
 
   [Role.Admin]: [
@@ -1260,6 +1268,10 @@ export const RolePermissions: Record<RoleString, PermissionString[]> = {
     Permission.AIWorkTake,
     Permission.AIKnowledgeRead,
     Permission.AIKnowledgeManage,
+    Permission.AISettingsRead,
+    Permission.AISettingsLimit,
+    Permission.AIAccessManage,
+    Permission.AIConnectionsManage,
   ],
 
   [Role.Member]: [
@@ -1359,6 +1371,7 @@ export const RolePermissions: Record<RoleString, PermissionString[]> = {
     Permission.AITriageRead,
     Permission.AITriageTrigger,
     Permission.AIWorkTake,
+    Permission.AIKnowledgeRead,
   ],
 
   // A fixer who also assigns findings and plans tasks

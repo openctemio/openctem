@@ -17,6 +17,7 @@ import {
   type SSOChange,
   type SSOChangeLock,
 } from '../api/use-sso-changes'
+import { useOrganizationSSO } from '@/features/organization-sso/api/use-organization-sso'
 import { changeSummary } from '../lib/change-summary'
 import { useTranslation } from '@/context/i18n-provider'
 import { formatDateTime } from '@/lib/app-locale'
@@ -59,6 +60,8 @@ function LockedNotice({ lock }: { lock: SSOChangeLock }) {
 function ClosedChange({ change }: { change: SSOChange }) {
   const { t, locale } = useTranslation()
   const at = change.decided_at ? formatDateTime(new Date(change.decided_at)) : ''
+  const setup = useOrganizationSSO().data?.setup
+  const again = !!setup?.allowed && !setup.locked
   return (
     <Card data-testid="sso-change-closed">
       <CardHeader>
@@ -74,11 +77,17 @@ function ClosedChange({ change }: { change: SSOChange }) {
                 'Closed on {at} because the connection was removed. You can no longer approve it.',
                 { at }
               )
-            : t(
-                'settings.ssoApprovals.closedTurnedOff',
-                'Closed on {at} because the connection was turned off. You can no longer approve it. If you still need it, ask your platform administrator to propose it again.',
-                { at }
-              )}
+            : again
+              ? t(
+                  'settings.ssoApprovals.closedTurnedOffOwn',
+                  'Closed on {at} because the connection was turned off. Prepare and test it again to turn it on.',
+                  { at }
+                )
+              : t(
+                  'settings.ssoApprovals.closedTurnedOff',
+                  'Closed on {at} because the connection was turned off. You can no longer approve it. If you still need it, ask your platform administrator to propose it again.',
+                  { at }
+                )}
         </CardDescription>
       </CardHeader>
       <CardContent>

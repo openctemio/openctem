@@ -772,7 +772,7 @@ describe('ConsentView', () => {
       'vi',
       'mcp:findings.work',
       'Xử lý phát hiện thay bạn',
-      'Xác nhận, giao, đổi mức độ, tạo tác vụ, xin kiểm tra lại.',
+      'Xác nhận, giao, đổi mức độ, tạo công việc khắc phục, xin kiểm tra lại.',
     ],
     [
       'vi',

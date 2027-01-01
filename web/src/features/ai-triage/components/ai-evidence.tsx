@@ -28,11 +28,14 @@ import { PROVIDER_LABEL } from '../lib/provider-label'
 export function AIEvidence({
   connection: current,
   canEdit,
+  canStop = canEdit,
   onSaved,
   onChanged,
 }: {
   connection?: AIMaskingConnection
   canEdit: boolean
+  /** May turn it off, also when turning it on is for others. */
+  canStop?: boolean
   onSaved: (next: AIMaskingPolicy) => void
   /** The connection is not the one shown any more: read it again. */
   onChanged: () => void
@@ -80,7 +83,7 @@ export function AIEvidence({
         <Switch
           id="ai-evidence"
           checked={connection.evidence === true}
-          disabled={!canEdit || saving}
+          disabled={!(connection.evidence ? canStop : canEdit) || saving}
           onCheckedChange={(on) =>
             on
               ? setAsked(connection)

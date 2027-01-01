@@ -118,6 +118,8 @@ if command -v docker > /dev/null && docker compose version > /dev/null 2>&1; the
 		&& bad "the overlay without BACKUP_TARGET was accepted" || ok "the overlay without BACKUP_TARGET is refused"
 	BACKUP_TARGET=local DB_HOST=db.example.test docker compose --env-file "$envf" -f "$deploy/docker-compose.yml" -f "$deploy/docker-compose.backup.yml" config 2> /dev/null \
 		| awk '/^  backup:/{s=1;next} s&&/^  [a-z]/{exit} s' | grep -q 'DB_HOST: db.example.test' && ok "the backup service is given the database host" || bad "the backup service does not get DB_HOST"
+	BACKUP_TARGET=local docker compose --env-file "$envf" -f "$deploy/docker-compose.yml" -f "$deploy/docker-compose.backup.yml" config 2> /dev/null \
+		| awk '/^  backup:/{s=1;next} s&&/^  [a-z]/{exit} s' | grep -q 'PGOPTIONS: -c log_min_duration_statement=-1' && ok "the backup service is left out of the slow-statement log" || bad "the backup service can write slow-statement lines"
 	cfg="$(BACKUP_TARGET=s3 docker compose --env-file "$envf" -f "$deploy/docker-compose.yml" -f "$deploy/docker-compose.backup.yml" config 2> /dev/null)"
 	grep -q 'cipher-pass\|BACKUP_CIPHER' <<< "$cfg" && bad "a secret appears in the compose config" || ok "no secret in the compose config"
 else

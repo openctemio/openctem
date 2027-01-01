@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 )
 
 // Steps for tenant write routes the OpenAPI document does not describe. Each
@@ -433,7 +434,7 @@ func stepCompensatingControls(ctx context.Context, s *Seeder) (int, error) {
 		{kName: "Seedfull minimal control", modControlType: "other", modReduction: 0.2},
 		{
 			kName: EdgeText(4, 200), kDescription: MaxText(2000), modControlType: "segmentation", kStatus: statusActive,
-			modReduction: 0.5, "expires_at": "2027-06-30T00:00:00Z",
+			modReduction: 0.5, "expires_at": time.Now().UTC().AddDate(0, 6, 0).Format(time.RFC3339),
 		},
 		{kName: EdgeText(3, 200), kDescription: EdgeText(2, 2000), modControlType: "detection", kStatus: "untested", modReduction: 0.1},
 	}
