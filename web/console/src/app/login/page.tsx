@@ -275,11 +275,11 @@ export default function AdminSignInPage() {
                   {emailUnavailable
                     ? t(
                         'auth.login.lockHintNoEmail',
-                        'After several failures, sign-in pauses for a while, even with the right password. Wait, use a browser you have signed in with before, or ask your administrator for a reset link.'
+                        'Several failures pause even the right password: wait, use your usual browser, or ask your administrator for a reset link.'
                       )
                     : t(
                         'auth.login.lockHint',
-                        'After several failures, sign-in pauses for a while, even with the right password. Wait, use a browser you have signed in with before, or reset your password.'
+                        'Several failures pause even the right password: wait, use your usual browser, or reset it.'
                       )}
                 </p>
               )}

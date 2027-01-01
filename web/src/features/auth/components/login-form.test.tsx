@@ -466,12 +466,8 @@ describe('LoginForm two-factor step', () => {
     await signIn()
     const notice = await screen.findByTestId('login-notice')
     expect(notice).toHaveTextContent('Invalid email or password.')
-    expect(notice).toHaveTextContent(
-      'After several failures, sign-in pauses for a while, even with the right password.'
-    )
-    expect(notice).toHaveTextContent(
-      'Wait, use a browser you have signed in with before, or reset your password.'
-    )
+    expect(notice).toHaveTextContent('Several failures pause even the right password:')
+    expect(notice).toHaveTextContent('wait, use your usual browser, or reset it.')
     loginAction.mockReset()
   })
 
@@ -588,7 +584,7 @@ describe('LoginForm two-factor step', () => {
     loginAction.mockResolvedValue({ success: false, code: 'CAPTCHA_REQUIRED', error: 'x' })
     await signIn()
     expect(await screen.findByTestId('login-notice')).toHaveTextContent(
-      'After several failures, sign-in pauses for a while'
+      'Several failures pause even the right password'
     )
     loginAction.mockReset()
   })
