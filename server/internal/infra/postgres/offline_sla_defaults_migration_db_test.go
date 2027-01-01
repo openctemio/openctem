@@ -69,7 +69,7 @@ func TestOfflineAndSLAWarningBecomeDefaultsOnUntouchedChannelsOnly(t *testing.T)
 func channelEvents(t *testing.T, db *sql.DB, id string) []string {
 	t.Helper()
 	var out []string
-	if err := db.QueryRow(`SELECT ARRAY(SELECT jsonb_array_elements_text(enabled_event_types))
+	if err := db.QueryRowContext(t.Context(), `SELECT ARRAY(SELECT jsonb_array_elements_text(enabled_event_types))
 		FROM integration_notification_extensions WHERE integration_id = $1`, id).Scan(pq.Array(&out)); err != nil {
 		t.Fatal(err)
 	}
