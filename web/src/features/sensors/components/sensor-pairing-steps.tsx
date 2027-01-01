@@ -786,9 +786,7 @@ function ApprovalForm({
   const [profile, setProfile] = useState(
     preset?.profile ?? proposal?.profile ?? DEFAULT_GRANT_PROFILE
   )
-  const [integration, setIntegration] = useState(
-    preset?.integration ?? proposal?.integration ?? ''
-  )
+  const [integration, setIntegration] = useState(preset?.integration ?? proposal?.integration ?? '')
   const [ranges, setRanges] = useState((defaultRanges ?? []).join(', '))
   // The server's refusal of the networks, shown under that field.
   const [rangesError, setRangesError] = useState<string | null>(null)
