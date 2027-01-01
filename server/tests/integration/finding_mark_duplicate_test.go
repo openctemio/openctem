@@ -25,6 +25,11 @@ func TestMarkDuplicateOf_RepositoryRechecksUnderLock(t *testing.T) {
 	b := f.composite(f.keep, "base-b", "new", now)
 	away := f.composite(f.away, "base-c", "new", now)
 	accepted := f.composite(f.keep, "base-d", "accepted", now)
+	// A scan that lowered the one that stays since the page was opened.
+	lowered := f.composite(f.keep, "base-e", "new", now)
+	if _, err := f.db.ExecContext(ctx, `UPDATE findings SET severity = 'info' WHERE id = $1`, lowered.String()); err != nil {
+		t.Fatal(err)
+	}
 	foreign := other.composite(other.keep, "base-a", "new", now)
 
 	cases := []struct {
@@ -37,6 +42,7 @@ func TestMarkDuplicateOf_RepositoryRechecksUnderLock(t *testing.T) {
 		{name: "another tenant's finding", dup: b, of: foreign, approve: true, notFound: true},
 		{name: "into another tenant", dup: foreign, of: a, approve: true, notFound: true},
 		{name: "other asset", dup: b, of: away, approve: true, wantErr: vulnerability.ErrDuplicateOtherAsset},
+		{name: "into a less severe one", dup: b, of: lowered, approve: true, wantErr: vulnerability.ErrDuplicateOfLowerSeverity},
 		{name: "approval disposition", dup: b, of: accepted, wantErr: vulnerability.ErrDuplicateCarriesDisposition},
 	}
 	for _, tc := range cases {
@@ -50,7 +56,7 @@ func TestMarkDuplicateOf_RepositoryRechecksUnderLock(t *testing.T) {
 			}
 		})
 	}
-	for _, id := range []shared.ID{a, b, away, accepted} {
+	for _, id := range []shared.ID{a, b, away, accepted, lowered} {
 		if s := f.state(id); s.status == "duplicate" {
 			t.Fatalf("finding %s was merged: %+v", id, s)
 		}

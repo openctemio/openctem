@@ -413,7 +413,6 @@
 /api/v1/findings/{id}/decision-reviews/keep POST not-yet
 /api/v1/findings/{id}/detections GET not-yet
 /api/v1/findings/{id}/duplicate-candidates GET not-yet
-/api/v1/findings/{id}/duplicates POST not-yet
 /api/v1/findings/{id}/evidence GET not-yet
 /api/v1/findings/{id}/evidence POST not-yet
 /api/v1/findings/{id}/evidence-items GET not-yet

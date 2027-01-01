@@ -23,6 +23,7 @@
     - withdraw_request
     - update_findings
     - request_retest
+    - mark_duplicate
   jobs:
     - ApprovalExpirationController
     # Ends AI worker runs past their deadline whatever the ai_triage

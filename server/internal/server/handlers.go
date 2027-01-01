@@ -775,6 +775,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		if svc.Retest != nil {
 			mcpHandler.SetRetestTool(svc.Retest)
 		}
+		mcpHandler.SetDuplicateTool(svc.Vulnerability)
 		mcpConnections.SetPresser(mcpHandler)
 		setMCPActLimits(mcpHandler, middleware.NewRedisAuthRateLimitBackend(deps.RedisClient, log), log)
 		if svc.Pentest != nil {

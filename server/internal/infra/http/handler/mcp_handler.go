@@ -240,6 +240,9 @@ type mcpTool struct {
 	// tell puts the answer of a tool with carry in the words of its act, where
 	// "records changed" would say too little. The state stays as it is.
 	tell func(out map[string]any, res *ActResult)
+	// alwaysAsks: the person is asked on our page whatever anybody chose,
+	// because what the tool does cannot be taken back.
+	alwaysAsks bool
 	// signIn is the organization's sign-in rule that a press must pass:
 	// stepup.TierCritical, which includes the sensitive rule, or
 	// stepup.TierSensitive; "": none for these arguments. A tool that has it
@@ -343,6 +346,8 @@ type MCPHandler struct {
 	gatherNotices func(context.Context) (context.Context, func())
 	// retester backs request_retest (SetRetestTool).
 	retester MCPRetester
+	// duplicates backs mark_duplicate (SetDuplicateTool).
+	duplicates MCPDuplicateMarker
 	// organizations and people back about_connection (SetIdentity).
 	organizations mcpOrganizationReader
 	people        mcpPersonReader

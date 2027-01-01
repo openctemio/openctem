@@ -21,7 +21,9 @@ import {
   type ChangeRecord,
   type ChangeValue,
   type ChangeView,
+  PAIRS,
 } from '../lib/change-view'
+import { ChangePairs } from './change-pairs'
 
 /** Records shown with one press of "See all" and "Show more". */
 const PAGE = 50
@@ -283,6 +285,13 @@ function Records({
   const shown = all ? all.slice(0, open) : examples
   const left = view.count - shown.length
   if (shown.length === 0 && left === 0) return null
+  if (view.act === PAIRS)
+    return (
+      <div className="space-y-2">
+        {changed && <Changed />}
+        <ChangePairs pairs={examples} />
+      </div>
+    )
 
   const more = async () => {
     if (all) {
