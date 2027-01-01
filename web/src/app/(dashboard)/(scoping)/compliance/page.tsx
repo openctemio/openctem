@@ -994,7 +994,12 @@ export default function CompliancePage() {
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value={NO_PRIORITY}>
-                        {t('scoping.compliance.priority.notSet', 'Not set') /* empty-mark-ok: a choice in the list */}
+                        {
+                          t(
+                            'scoping.compliance.priority.notSet',
+                            'Not set'
+                          ) /* empty-mark-ok: a choice in the list */
+                        }
                       </SelectItem>
                       <SelectItem value="critical">{priorityLabel(t, 'critical')}</SelectItem>
                       <SelectItem value="high">{priorityLabel(t, 'high')}</SelectItem>
