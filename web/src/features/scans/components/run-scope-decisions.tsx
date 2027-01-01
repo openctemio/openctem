@@ -34,7 +34,7 @@ import { cn } from '@/lib/utils'
 type Group = NonNullable<RunScopeDecisionList['groups']>[number]
 type Rule = NonNullable<RunScopeDecisionList['rules']>[number]
 
-/** What is scanned comes first, then what is not. */
+/** What was allowed comes first, then what was not. */
 const DECISIONS = [
   'in_scope_entry',
   'in_scope_letter',
@@ -43,7 +43,7 @@ const DECISIONS = [
   'excluded',
   'refused',
 ] as const
-const SCANNED = new Set<string>(['in_scope_entry', 'in_scope_letter', 'no_entry'])
+const ALLOWED = new Set<string>(['in_scope_entry', 'in_scope_letter', 'no_entry'])
 
 /** Reasons that have a label with the other skipped targets. */
 const SKIP_REASONS = new Set([
@@ -171,7 +171,7 @@ function DecisionGroupRow({ group, rule }: { group: Group; rule?: Rule }) {
   const [query, setQuery] = useState('')
 
   const decision = group.decision ?? ''
-  const scanned = SCANNED.has(decision)
+  const allowed = ALLOWED.has(decision)
   const names = group.names ?? []
   const count = group.count ?? 0
   const hidden = group.hidden ?? 0
@@ -206,11 +206,11 @@ function DecisionGroupRow({ group, rule }: { group: Group; rule?: Rule }) {
               aria-hidden
             />
             <ToneChip
-              tone={scanned ? 'neutral' : 'caution'}
+              tone={allowed ? 'neutral' : 'caution'}
               label={
-                scanned
-                  ? t('scans.why.scanned', 'Scanned')
-                  : t('scans.excluded.whole', 'Not scanned')
+                allowed
+                  ? t('scans.why.scanned', 'Allowed')
+                  : t('scans.why.notAllowed', 'Not allowed')
               }
             />
             <span className="min-w-0 flex-1 break-words text-sm">{title()}</span>
