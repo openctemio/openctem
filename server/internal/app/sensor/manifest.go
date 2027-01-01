@@ -117,6 +117,11 @@ func (s *SensorService) RegisterManifest(ctx context.Context, a *sensordom.Senso
 	}
 	now := s.now()
 	clean, ignored := m.Sanitized(*report, now)
+	// A shared sensor's own word on how it is confined is never used, so it
+	// is not kept either.
+	if a.IsShared() {
+		clean.Posture = nil
+	}
 	ignored = append(ignoredMembers, ignored...)
 	if len(ignored) > sensordom.MaxManifestIgnored {
 		ignored = ignored[:sensordom.MaxManifestIgnored]
@@ -148,8 +153,12 @@ func (s *SensorService) RegisterManifest(ctx context.Context, a *sensordom.Senso
 	// An unchanged manifest only confirms the stored version, unless the
 	// platform now keeps an item it dropped when the version was stored (a
 	// tool or capability added to the catalog since): then the version is
-	// stored again, so its projection carries what the sensor reported.
-	if digest == a.ManifestDigest && (prev == nil || slices.Equal(prev.Ignored, ignored)) {
+	// stored again, so its projection carries what the sensor reported. The
+	// same holds for a shared sensor whose grant was widened since.
+	widened := a.IsShared() && slices.ContainsFunc(report.Capabilities, func(c string) bool {
+		return !slices.Contains(a.Reported.Capabilities, c)
+	})
+	if digest == a.ManifestDigest && !widened && (prev == nil || slices.Equal(prev.Ignored, ignored)) {
 		if err := store.TouchManifest(ctx, a.TenantID, a.ID, digest, now); err != nil {
 			s.logger.Warn("failed to confirm sensor manifest", "sensor_id", a.ID.String(), "error", err)
 		}

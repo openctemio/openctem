@@ -352,6 +352,9 @@ export interface AuditLog {
  * "SSO change requested"). Sentence case, like every console label.
  */
 const ACTION_LABEL_OVERRIDES: Record<string, string> = {
+  'asset_relationship.suggestion_dismissed': 'Relationship suggestion dismissed',
+  'asset_relationship.suggestion_updated': 'Relationship suggestion type changed',
+  'asset_relationship.suggestions_generated': 'Relationship suggestions generated',
   'ai_settings.evidence_allowed': 'AI model gets what scanners recorded',
   'ai_settings.loosening_refused': 'Loosening AI settings refused',
   'ai_settings.evidence_stopped': 'AI model no longer gets what scanners recorded',

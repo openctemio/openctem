@@ -190,6 +190,9 @@ func TestUpdateFindings_NeedsAConnectionThatWasAllowedIt(t *testing.T) {
 		{mcpoauth.ScopeWork, nil, false, "allows mcp:write"},
 		{mcpoauth.ScopeWork, []string{"mcp:work", "mcp:findings.work"}, false, "allows mcp:findings.work"},
 		{mcpoauth.ScopeWork, []string{"mcp:work"}, false, "their organization does not let"},
+		// The wider scope on the list allows it too.
+		{mcpoauth.ScopeFindingsWork, []string{"mcp:write"}, true, ""},
+		{mcpoauth.ScopeWork, []string{"mcp:write"}, false, "allows mcp:write"},
 		// Allowed once, and taken off the organization's list since.
 		{mcpoauth.ScopeFindingsWork, []string{"mcp:work"}, false, "their organization does not let"},
 	} {
@@ -197,6 +200,28 @@ func TestUpdateFindings_NeedsAConnectionThatWasAllowedIt(t *testing.T) {
 		e := h.toolGate(ctx, wtTenant, tool)
 		if (e == nil) != c.ok || h.offered(ctx, wtTenant, tool) != c.ok || (e != nil && !strings.Contains(e.Message, c.says)) {
 			t.Errorf("%s, offered %v: %+v", c.scope, c.offered, e)
+		}
+	}
+}
+
+// The organization's list names "mcp:write" and not "mcp:findings.work": a
+// connection that asked for the narrower one changes a status, and asks first
+// when its person switched that on.
+func TestUpdateFindings_UnderAListWithTheWiderScope(t *testing.T) {
+	for _, atOnce := range []bool{true, false} {
+		h, m, id := statusTool(t, moveTo(vulnerability.FindingStatusConfirmed))
+		p := working(mcpoauth.ScopeFindingsWork)
+		p.GrantID, p.TenantID, p.UserID, p.RunsAtOnce = wtGrant, wtTenant, wtUser, atOnce
+		ctx := connectionWith(t, p, []string{"mcp:read", "mcp:write"}, "findings:status")
+		tool, args := h.toolNamed("update_findings"), statusArgs(id, "confirmed", "why")
+		if e := h.toolGate(ctx, wtTenant, tool); e != nil || !h.offered(ctx, wtTenant, tool) {
+			t.Fatalf("the tool is not there: %+v", e)
+		}
+		if _, run := h.beforeAct(httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/v1/mcp", nil), tool, wtTenant, args); (run != nil) != atOnce || m.calls != 0 {
+			t.Errorf("at once %v: runs %v, %d moves", atOnce, run != nil, m.calls)
+		}
+		if _, err := h.toolFindingStatus(ctx, wtTenant, args); err != nil || m.calls != 1 || m.in.Status != "confirmed" {
+			t.Errorf("carried out: %v, %d moves, %+v", err, m.calls, m.in)
 		}
 	}
 }
