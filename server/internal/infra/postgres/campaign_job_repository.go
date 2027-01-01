@@ -106,8 +106,8 @@ func insertJobEvent(ctx context.Context, tx *sql.Tx, ref campaignjob.Ref, jobID 
 		data = b
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO campaign_work_item_events
-		(tenant_id, work_item_id, kind, actor_id, actor_type, data) VALUES ($1, $2, $3, $4, $5, $6)`,
-		ref.TenantID.String(), jobID.String(), ev.Kind, nullID(ev.ActorID), ev.ActorType, string(data)); err != nil {
+		(tenant_id, work_item_id, kind, actor_id, actor_type, via, data) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+		ref.TenantID.String(), jobID.String(), ev.Kind, nullID(ev.ActorID), ev.ActorType, ev.Via, string(data)); err != nil {
 		return fmt.Errorf("job history: %w", err)
 	}
 	return nil

@@ -131,7 +131,13 @@ answers the same 404 as one that does not exist, for every job route.
 A finding can be linked to a job to record what the work found. The linker
 must see both; a Test campaign refuses another Test campaign's findings. A
 link grants no access, and a reader is only told how many linked findings
-they cannot view.
+they cannot view. When two findings are merged, the link follows the finding
+that stays.
+
+Every history line records the actor and where the change came from (`via`:
+`web`, or `mcp` for an AI application), so a change made by an AI application
+is marked. A read-only API key cannot change a job, its owner's assignment
+included.
 
 Routes, under `/api/v1/campaigns/{id}`: `work-items` (GET, POST with an
 optional `Idempotency-Key`), `work-items/{wid}` (GET, PATCH),

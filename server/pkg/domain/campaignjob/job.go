@@ -132,7 +132,9 @@ type Event struct {
 	Kind      string
 	ActorID   *shared.ID
 	ActorType string
-	Data      map[string]any
+	// Via is where the request came from: "mcp" marks an AI application.
+	Via  string
+	Data map[string]any
 }
 
 // ListFilter narrows a campaign's job list.

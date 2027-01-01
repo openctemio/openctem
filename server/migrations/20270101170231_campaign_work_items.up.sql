@@ -89,6 +89,8 @@ CREATE TABLE campaign_work_item_events (
     kind         text        NOT NULL,
     actor_id     uuid        REFERENCES users (id) ON DELETE SET NULL,
     actor_type   text        NOT NULL DEFAULT 'user',
+    -- Where the request came from (web, or mcp for an AI application).
+    via          text        NOT NULL DEFAULT '',
     data         jsonb       NOT NULL DEFAULT '{}'::jsonb,
     created_at   timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT fk_campaign_work_item_events_item

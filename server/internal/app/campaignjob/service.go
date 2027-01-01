@@ -57,7 +57,8 @@ type Actor struct {
 	TestRead, TestWrite, FixRead, FixWrite bool
 	// Kinds the caller may read now (permission and module).
 	Kinds map[campaign.Kind]bool
-	// Via is where the request came from, kept with a finished job.
+	// Via is where the request came from, kept with every history line and
+	// with a finished job.
 	Via string
 }
 
@@ -762,7 +763,7 @@ func event(a Actor, kind string, data map[string]any) dom.Event {
 	if a.UserID == nil {
 		actorType = "api_key"
 	}
-	return dom.Event{Kind: kind, ActorID: a.UserID, ActorType: actorType, Data: data}
+	return dom.Event{Kind: kind, ActorID: a.UserID, ActorType: actorType, Via: a.Via, Data: data}
 }
 
 func parseAssignee(user, group string) (*shared.ID, *shared.ID, error) {

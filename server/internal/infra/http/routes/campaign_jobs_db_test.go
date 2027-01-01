@@ -28,11 +28,25 @@ import (
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
 	"github.com/openctemio/openctem/server/internal/testdb"
+	apikeydom "github.com/openctemio/openctem/server/pkg/domain/apikey"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/validator"
 )
+
+// jobKeys answers the API key check with one key.
+type jobKeys struct {
+	key   *apikeydom.APIKey
+	perms []string
+}
+
+func (k *jobKeys) AuthenticateWithPermissions(context.Context, string, string) (*apikeydom.APIKey, []string, error) {
+	if k.key == nil {
+		return nil, nil, errors.New("no such key")
+	}
+	return k.key, k.perms, nil
+}
 
 type jobReply struct {
 	ID         string `json:"id"`
@@ -112,6 +126,9 @@ func TestCampaignJobs_DB(t *testing.T) {
 			c = context.WithValue(c, middleware.TenantIDKey, r.Header.Get("X-Test-Tenant"))
 			c = context.WithValue(c, middleware.IsAdminKey, r.Header.Get("X-Test-Admin") == "1")
 			c = context.WithValue(c, middleware.PermissionsKey, strings.Split(r.Header.Get("X-Test-Perms"), ","))
+			if p := r.Header.Get("X-Test-Provider"); p != "" {
+				c = context.WithValue(c, middleware.AuthProviderKey, p)
+			}
 			next.ServeHTTP(w, r.WithContext(c))
 		})
 	}
@@ -119,7 +136,10 @@ func TestCampaignJobs_DB(t *testing.T) {
 	campaigns := handler.NewCampaignsHandler(ph, fh, campaignsModules{}, logger.NewNop())
 	campaigns.SetJobs(campaignjobapp.NewService(postgres.NewCampaignJobRepository(pg), psvc, fsvc, nil),
 		postgres.NewIdempotencyKeyRepository(pg))
-	registerCampaignRoutes(router, campaigns, Middleware(auth), nil)
+	// The REST authenticator of the server: an API key is taken by the key
+	// check, everything else by the session.
+	keys := &jobKeys{}
+	registerCampaignRoutes(router, campaigns, Middleware(middleware.NewAPIKeyAuth(keys, logger.NewNop()).OrJWT(auth)), nil)
 	srv := httptest.NewServer(router.(interface{ Handler() http.Handler }).Handler())
 	t.Cleanup(srv.Close)
 
@@ -285,6 +305,72 @@ func TestCampaignJobs_DB(t *testing.T) {
 	want("reader changes", code, http.StatusForbidden, body)
 	code, body = do(tester, http.MethodGet, fixCampaign+"/work-items", nil)
 	want("no remediation read", code, http.StatusNotFound, body)
+
+	// A read-only API key of the assignee reads their job and cannot move it,
+	// although the route asks only to read the campaign.
+	mine := created("job for the key's owner", writer, fixCampaign, map[string]any{"title": "Confirm the fix", "assignee_user_id": reader})
+	key := apikeydom.NewAPIKey(shared.NewID(), shared.MustIDFromString(tenantA), "read only", "hash", "oct_test")
+	owner := shared.MustIDFromString(reader)
+	key.SetUserID(&owner)
+	keys.key, keys.perms = key, []string{fixRead}
+	viaKey := func(label, method string, expect int, body any) {
+		t.Helper()
+		var rd io.Reader
+		if body != nil {
+			b, _ := json.Marshal(body)
+			rd = bytes.NewReader(b)
+		}
+		req, _ := http.NewRequestWithContext(ctx, method, srv.URL+"/api/v1/campaigns/"+fixCampaign+"/work-items/"+mine.ID, rd)
+		req.Header.Set("Authorization", "Bearer oct_test")
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		out, _ := io.ReadAll(resp.Body)
+		want(label, resp.StatusCode, expect, out)
+	}
+	viaKey("API key reads the job", http.MethodGet, http.StatusOK, nil)
+	viaKey("API key starts the job", http.MethodPatch, http.StatusForbidden, map[string]any{"version": 1, "state": "in_progress"})
+	viaKey("API key finishes the job", http.MethodPatch, http.StatusForbidden, map[string]any{"version": 1, "state": "done", "result": "full"})
+	var state, result string
+	if err := db.QueryRowContext(ctx, `SELECT state, COALESCE(result, '') FROM campaign_work_items WHERE tenant_id = $1 AND id = $2`,
+		tenantA, mine.ID).Scan(&state, &result); err != nil || state != "open" || result != "" {
+		t.Errorf("job after the API key: %q %q %v", state, result, err)
+	}
+	code, body = do(reader, http.MethodPatch, fixCampaign+"/work-items/"+mine.ID, map[string]any{"version": 1, "state": "in_progress"})
+	want("the same person signed in starts it", code, http.StatusOK, body)
+
+	// Every history line says where the change came from, so what an AI
+	// application did is marked.
+	asset, finding := id(), id()
+	exec(`INSERT INTO assets (id, tenant_id, name, asset_type) VALUES ($1, $2, 'cj.example.com', 'domain')`, asset, tenantA)
+	exec(`INSERT INTO findings (id, tenant_id, asset_id, title, message, severity, status, source, tool_name, fingerprint)
+		VALUES ($1, $2, $3, 'cj', 'cj', 'high', 'new', 'manual', 'manual', $4)`, finding, tenantA, asset, "cj-"+finding)
+	ai := []string{"X-Test-Provider", middleware.AuthProviderMCPOAuth}
+	aiJob := created("AI application creates", admin, fixCampaign, map[string]any{"title": "Collect evidence"}, ai...)
+	aiPath := fixCampaign + "/work-items/" + aiJob.ID
+	code, body = do(admin, http.MethodPatch, aiPath, map[string]any{"version": 1, "title": "Collect the evidence"}, ai...)
+	want("AI application updates", code, http.StatusOK, body)
+	code, body = do(admin, http.MethodPost, aiPath+"/findings", map[string]any{"finding_ids": []string{finding}}, ai...)
+	want("AI application links", code, http.StatusOK, body)
+	code, body = do(admin, http.MethodDelete, aiPath+"/findings/"+finding, nil, ai...)
+	want("AI application unlinks", code, http.StatusOK, body)
+	code, body = do(admin, http.MethodPatch, aiPath, map[string]any{"version": 2, "state": "canceled", "state_note": "not needed"}, ai...)
+	want("AI application cancels", code, http.StatusOK, body)
+	var history string
+	if err := db.QueryRowContext(ctx, `SELECT COALESCE(string_agg(kind || ':' || via, ',' ORDER BY created_at), '')
+		FROM campaign_work_item_events WHERE tenant_id = $1 AND work_item_id = $2`, tenantA, aiJob.ID).Scan(&history); err != nil {
+		t.Errorf("history: %v", err)
+	}
+	if got := "created:mcp,updated:mcp,finding_linked:mcp,finding_unlinked:mcp,state_changed:mcp"; history != got {
+		t.Errorf("history of the AI application's changes: %q, want %q", history, got)
+	}
+	var web int
+	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM campaign_work_item_events
+		WHERE tenant_id = $1 AND work_item_id = $2 AND via = 'web'`, tenantA, job.ID).Scan(&web); err != nil || web == 0 {
+		t.Errorf("history of a person's changes is not marked web: %d %v", web, err)
+	}
 
 	// A campaign that holds jobs, finished or not, is not deleted.
 	if err := fsvc.DeleteCampaign(ctx, tenantA, fixCampaign, auditapp.AuditContext{TenantID: tenantA}); !errors.Is(err, shared.ErrConflict) {
