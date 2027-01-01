@@ -122,11 +122,11 @@ func (h *ScanWorkflowHandler) runScopeDecisions(ctx context.Context, tenantID sh
 	switch {
 	case err == nil:
 		resp.SnapshotSHA256 = snap.SHA256
-	case !errors.Is(err, shared.ErrNotFound):
+	case !errors.Is(err, shared.ErrNotFound): //errmap:ok a run without a snapshot is a status, not an error
 		return nil, err
 	}
 	rec, err := h.scopeSnapshots.DecisionsForRun(ctx, tenantID, run.ID)
-	if errors.Is(err, shared.ErrNotFound) {
+	if errors.Is(err, shared.ErrNotFound) { //errmap:ok a run without a record answers 200 with its status
 		switch {
 		case scopeRecordExpected(run.Context):
 			resp.Status = scopeDecisionsMissing

@@ -47,7 +47,7 @@ func TestRunScopeDecisions_DB(t *testing.T) {
 	read := func(u shared.ID, perms []string, id string) (int, string) {
 		return f.doWithPerms(u, perms, http.MethodGet, path(id), nil)
 	}
-	all := []string{"scans:read", "scope:read"}
+	all := []string{"scans:read", "attack_surface:scope:read"}
 
 	code, got := read(f.memberA, all, run)
 	if code != http.StatusOK || strings.Contains(got, other) || strings.Contains(got, "typed.example.net") {
@@ -86,7 +86,7 @@ func TestRunScopeDecisions_DB(t *testing.T) {
 	}
 
 	// programs:read alone reads no exclusion.
-	if code, got = read(f.memberFull, []string{"scans:read", "programs:read"}, run); code != http.StatusOK ||
+	if code, got = read(f.memberFull, []string{"scans:read", "attack_surface:programs:read"}, run); code != http.StatusOK ||
 		strings.Contains(got, "private-rule.example.com") || !strings.Contains(got, `"withheld":true`) {
 		t.Fatalf("without scope:read = %d %s", code, got)
 	}
