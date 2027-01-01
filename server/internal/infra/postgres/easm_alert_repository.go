@@ -31,10 +31,10 @@ import (
 )
 
 const (
-	easmAlertEventType     = "new_exposure"
-	easmDigestAggregate    = "easm_digest"
-	easmExposureAggregate  = "exposure"
-	easmAlertChannel       = "easm"
+	easmAlertEventType    = "new_exposure"
+	easmDigestAggregate   = "easm_digest"
+	easmExposureAggregate = "exposure"
+	easmAlertChannel      = "easm"
 	easmAlertLoadBatch    = 5000
 )
 
