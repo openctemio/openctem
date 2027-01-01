@@ -36,6 +36,10 @@ var rightsKinds = map[string]func(r *mcpPermRig, p mcpPerson, asset string) righ
 		r.exec(`UPDATE findings SET status = 'new' WHERE id = $1`, id)
 		return rightsKind{map[string]any{"finding_ids": []string{id}, "status": "confirmed"}, func() string { return r.statusOf(id) }}
 	},
+	"request_retest": func(r *mcpPermRig, _ mcpPerson, asset string) rightsKind {
+		id := r.retestable(asset)
+		return rightsKind{map[string]any{"finding_ids": []string{id}}, func() string { return r.retestsOf(id) }}
+	},
 	"report_fix": func(r *mcpPermRig, p mcpPerson, asset string) rightsKind {
 		id := r.inProgress(asset, p.id.String())
 		return rightsKind{map[string]any{"finding_ids": []string{id}, "note": "patched"}, func() string { return r.statusOf(id) }}
@@ -103,6 +107,7 @@ func (r *mcpPermRig) inTeamOfMembers(p mcpPerson) (team string) {
 // application calls it through change_with.
 func TestMCP_AChangeAtOnceReadsTheRightsOfNow(t *testing.T) {
 	r := newMCPRequestRig(t)
+	r.membersVerify()
 	r.exec(`UPDATE pentest_campaigns SET status = 'in_progress' WHERE id = $1`, r.campaign)
 	try := func(t *testing.T, tool string, viaTeam, lowered, wrapped bool) {
 		role := "member"
@@ -154,6 +159,7 @@ func TestMCP_AChangeAtOnceReadsTheRightsOfNow(t *testing.T) {
 // changes nothing, whatever the kind of change.
 func TestMCP_APressAfterTheRightsShrankChangesNothing(t *testing.T) {
 	r := newMCPRequestRig(t)
+	r.membersVerify()
 	r.setActs("ask_all", `{}`)
 	r.exec(`UPDATE pentest_campaigns SET status = 'in_progress' WHERE id = $1`, r.campaign)
 	// The owner changes the role, as on the members page.
@@ -246,6 +252,7 @@ func TestMCP_APressAfterTheRightsShrankChangesNothing(t *testing.T) {
 // A new kind of change is tried in the test above as well.
 func TestMCP_EveryChangeIsTriedWithFewerRights(t *testing.T) {
 	r := newMCPRequestRig(t)
+	r.membersVerify()
 	r.handlers.MCP.ListEveryTool()
 	p := r.person(r.tenantA, r.slugA, "member", mcpoauth.ScopeRead, mcpoauth.ScopeWrite)
 	_, body := r.call(p.app, http.MethodPost, "/api/v1/mcp", map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": map[string]any{}})

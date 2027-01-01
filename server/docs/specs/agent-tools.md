@@ -161,6 +161,6 @@ routes or soon after them. A change asks or runs by the same table as every othe
 | R11a | mcpoauth `TestWideRead_IsGrantedOnlyWhenChosen`, `TestWideRead_AnswerCannotBeChanged`, `TestWideRead_StartsFromTheLastAnswer`, `TestWideRead_TerminalSignIn`; web `consent-view.test.tsx` |
 | R11b | mcpoauth `TestPolicyWithoutTheBroadReadingStillSignsIn`, `TestWideRead_NotOfferedWhereItWouldGiveNothing` |
 | R12, R14 | aiact `TestDecideAct`, handler `TestMCPCanRequestButNeverApprove` |
-| R13 | mcpoauth `TestOnlyTheseAreCarriedForANarrowerAct`; the hostile calls come with the tools that use the three |
+| R13 | mcpoauth `TestOnlyTheseAreCarriedForANarrowerAct`; for `findings:verify` handler `TestRequestRetest_HostileArguments` and `TestMCP_RequestRetestStaysInItsLimits`; the hostile calls for the other two come with their tools |
 | R13b | mcpoauth `TestOwnScopeOnly_IsOnItsScopeAndNoOther`, `TestEveryPermissionIsInOrOut` |
 | R15 to R19 | handler `TestChangeView_Message`, `TestChangeView_RefusesWhatCannotBeShown`, `TestChangeActsHaveWords`; web `change-card.test.tsx` |

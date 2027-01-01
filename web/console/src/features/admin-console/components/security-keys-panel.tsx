@@ -64,10 +64,16 @@ const NAME_MAX = 64
 export function SecurityKeysPanel({
   enrollment = false,
   onChanged,
+  onCodesOnScreen,
 }: {
   enrollment?: boolean
   /** After any change (the enrollment gate re-checks the session). */
   onChanged?: () => void
+  /**
+   * True from the request for new backup codes until the administrator has
+   * closed them: the page must not take this panel down in between.
+   */
+  onCodesOnScreen?: (on: boolean) => void
 }) {
   const { t } = useTranslation()
   const { data, error, isLoading, mutate } = useConsoleFactors()
@@ -85,12 +91,16 @@ export function SecurityKeysPanel({
 
   const generate = async () => {
     setGenerating(true)
+    onCodesOnScreen?.(true)
+    let shown = false
     try {
       const res = await generateRecoveryCodes()
+      shown = true
       setConfirmRegenerate(false)
       setCodes(res.codes)
       await changed()
     } catch (err) {
+      if (!shown) onCodesOnScreen?.(false)
       toast.error(securityKeyErrorMessage(err, t))
     } finally {
       setGenerating(false)
@@ -305,7 +315,13 @@ export function SecurityKeysPanel({
         isLoading={generating}
         handleConfirm={() => void generate()}
       />
-      <RecoveryCodesDialog codes={codes} onDone={() => setCodes(null)} />
+      <RecoveryCodesDialog
+        codes={codes}
+        onDone={() => {
+          setCodes(null)
+          onCodesOnScreen?.(false)
+        }}
+      />
     </PageStack>
   )
 }
