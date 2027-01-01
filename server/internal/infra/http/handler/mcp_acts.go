@@ -80,7 +80,7 @@ func (t *mcpTool) actPerm() string {
 // of the tool in general, as the tool list needs it.
 func actWay(ctx context.Context, tool *mcpTool, args json.RawMessage) aiact.Way {
 	acts := tool.Acts
-	if tool.list && args != nil && tool.count(args) > 1 {
+	if args != nil && (tool.list && tool.count(args) > 1 || tool.many != nil && tool.many(args)) {
 		acts = append(slices.Clone(acts), aiact.GroupBulk)
 	}
 	perms := []string{tool.actPerm()}

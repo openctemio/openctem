@@ -89,7 +89,7 @@ const (
 
 func (h *MCPHandler) saveTasksTool() mcpTool {
 	return mcpTool{
-		Name: "save_tasks",
+		Name: toolNameSaveTasks,
 		Description: "Create or change up to 20 remediation tasks: one task is one fix for one owner. Give each a group from " +
 			"list_remediation_groups or finding_ids, an assignee or a team, and a due date. A finding already in a task or with " +
 			"its own issue is left out and named. Use preview to see the result first. Use this, not a tracker connector: " +
@@ -120,6 +120,12 @@ func (h *MCPHandler) saveTasksTool() mcpTool {
 		plan:         h.planSaveTasks,
 		dry:          h.drySaveTasks,
 		call:         h.toolSaveTasks,
+		check: func(raw json.RawMessage) error {
+			_, err := parseSaveTasks(raw)
+			return err
+		},
+		records: savedRecords,
+		many:    savesMany,
 		Find: []string{"create a remediation task", "make tasks", "assign the fix", "assign findings to a team", "set a due date",
 			"cancel a task", "tạo tác vụ", "giao việc", "giao cho người sửa", "đặt hạn xử lý", "hủy tác vụ", "gộp phát hiện thành tác vụ"},
 	}
@@ -190,6 +196,30 @@ func parseSaveTasks(raw json.RawMessage) (saveTasksArgs, error) {
 		return a, toolInputError{fmt.Sprintf("at most %d findings a call; send the rest in another call", maxTaskFindings)}
 	}
 	return a, nil
+}
+
+// savedRecords is how many records a call counts for the daily limit: the
+// findings a task names, at least one a task.
+func savedRecords(raw json.RawMessage) int {
+	a, err := parseSaveTasks(raw)
+	if err != nil {
+		return 1
+	}
+	n := 0
+	for _, t := range a.tasks {
+		n += max(len(t.ids)+len(t.addIDs)+len(t.dropIDs), 1)
+	}
+	return n
+}
+
+// savesMany says whether a call saves more than one thing: several tasks, a
+// group, or several findings.
+func savesMany(raw json.RawMessage) bool {
+	a, err := parseSaveTasks(raw)
+	if err != nil {
+		return false
+	}
+	return len(a.tasks) > 1 || a.tasks[0].Group != "" || savedRecords(raw) > 1
 }
 
 // check reads the ids, the date and the text of one task.
@@ -631,7 +661,7 @@ func (h *MCPHandler) requestClaim(ctx context.Context, tid shared.ID, a saveTask
 	if err := json.Unmarshal(raw, &args); err != nil {
 		return nil, "", nil, toolInputError{msgMalformedArgs}
 	}
-	fingerprint = mcpoauthapp.ArgsDigest("save_tasks", args)
+	fingerprint = mcpoauthapp.ArgsDigest(toolNameSaveTasks, args)
 	scope, err := idempotency.NewScope(tid, "user:"+actingUser(ctx), saveTasksRoute, a.requestID)
 	if err != nil {
 		return nil, "", nil, toolInputError{"request_id must be 1 to 128 printable characters without spaces"}

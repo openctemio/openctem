@@ -225,6 +225,10 @@ type mcpTool struct {
 	// list: a call with several records runs only where it runs at once, and
 	// is also the kind of work "many at once" (mcp_acts.go).
 	list bool
+	// many says whether a call changes several things, for a tool that does
+	// several in one call and can also ask for them: it is then also the kind
+	// of work "many at once".
+	many func(args json.RawMessage) bool
 	// plan checks a change and describes it for the person as a card
 	// (mcp_change_view.go). A new tool has plan, not prepare. only is nil the
 	// first time; later, when the platform looks again, it holds the records
