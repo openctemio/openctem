@@ -167,18 +167,25 @@ func TestFindingQuickViews_TurnsAddUpToActive(t *testing.T) {
 // opens.
 func TestFindingQuickViews_TurnViewsLeaveOutOfScopeOut(t *testing.T) {
 	h := newGroupScopeHarness(t)
-	h.seedTurns(h.tenant.String(), h.assetA.String())
 	callers := []flCaller{{"owner", h.owner, true}, {"limited", h.memberA, false}}
+	before := map[string]map[string]int64{}
 	for _, c := range callers {
-		if got := h.turnCounts(t, c); got["waiting_check"] == 0 || got["being_retested"] == 0 {
-			t.Fatalf("%s before = %v, want findings to count", c.name, got)
+		before[c.name] = h.turnCounts(t, c)
+	}
+	// The flag is on the asset first: a finding takes it when it is added.
+	h.exec(`UPDATE assets SET out_of_scope_kind = 'retired', out_of_scope_since = now() WHERE id = $1`, h.assetA.String())
+	h.seedTurns(h.tenant.String(), h.assetA.String())
+	for _, c := range callers {
+		for k, n := range h.turnCounts(t, c) {
+			if n != before[c.name][k] {
+				t.Errorf("%s %s = %d with findings on an out-of-scope asset, was %d", c.name, k, n, before[c.name][k])
+			}
 		}
 	}
-	h.exec(`UPDATE assets SET out_of_scope_kind = 'retired', out_of_scope_since = now() WHERE id = $1`, h.assetA.String())
-	for _, c := range callers {
-		if got := h.turnCounts(t, c); got["waiting_check"] != 0 || got["being_retested"] != 0 {
-			t.Errorf("%s = %v with the asset out of scope, want none waiting for a check or retest", c.name, got)
-		}
+	// The same findings on an asset in scope are counted.
+	h.seedTurns(h.tenant.String(), h.assetB.String())
+	if got := h.turnCounts(t, callers[0]); got["waiting_check"] <= before["owner"]["waiting_check"] {
+		t.Errorf("owner = %v after findings on an asset in scope, was %v", got, before["owner"])
 	}
 }
 
