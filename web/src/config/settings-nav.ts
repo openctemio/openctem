@@ -45,6 +45,7 @@
  * keywords and `anchors`: the settings inside a page, which link to
  * `<url>#<anchor id>` (src/config/settings-search.ts).
  */
+import { KEY_CHECK_SHOWN } from './key-check'
 import {
   Fingerprint,
   Radar,
@@ -689,7 +690,7 @@ const coreSettingsNav: SettingsNavGroup[] = [
         url: '/settings/leaked-credentials',
         icon: KeyRound,
         permission: Permission.TeamUpdate,
-        module: 'credentials',
+        module: KEY_CHECK_SHOWN ? undefined : 'credentials',
         keywords: [
           'credentials',
           'leak',

@@ -115,6 +115,20 @@ describe('connectionNote', () => {
     expect(connectionNote({ status: 'pending' }, translator('en'), 'en')).toBeNull()
   })
 
+  it('says the network stopped a waiting connection, not that Jira was silent', () => {
+    const row = { status: 'pending', status_code: 'INTEGRATION_NETWORK_REFUSED' }
+    for (const [locale, dict] of [
+      ['en', en],
+      ['vi', vi],
+    ] as const) {
+      expect(connectionNote(row, translator(locale), locale)).toEqual({
+        text: dict['errors.INTEGRATION_NETWORK_REFUSED'],
+        tone: 'warning',
+      })
+    }
+    expect(en['errors.INTEGRATION_NETWORK_REFUSED']).toContain('Your token was not checked.')
+  })
+
   it('ignores an unknown right and shows no warning when none is known', () => {
     const row = {
       status: 'connected',

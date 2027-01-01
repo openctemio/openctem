@@ -99,16 +99,18 @@ func TestDrillHref(t *testing.T) {
 		f    dashboard.WidgetFilter
 		want string
 	}{
-		{dashboard.WidgetFilter{}, "/findings?informational=true&state=open"},
+		{dashboard.WidgetFilter{}, "/findings?informational=false&state=open"},
+		// A figure split by severity has informational findings in.
+		{dashboard.WidgetFilter{AllSeverities: true}, "/findings?informational=true&state=open"},
 		{dashboard.WidgetFilter{Severity: []string{"critical", "high"}, KEV: &yes}, "/findings?is_in_kev=true&severity=critical,high&state=open"},
-		// A priority or SLA figure counts informational findings too: its link
-		// asks for them, so the list total equals the figure.
-		{dashboard.WidgetFilter{SLAState: []string{"breached"}}, "/findings?informational=true&sla_status=overdue,exceeded&state=open"},
-		{dashboard.WidgetFilter{SLAState: []string{"ok", "warning"}}, "/findings?informational=true&sla_status=on_track,warning&state=open"},
-		{dashboard.WidgetFilter{PriorityClass: []string{"P0", "P1"}}, "/findings?informational=true&priority_class=P0,P1&state=open"},
+		// A priority or SLA figure counts the work: its link leaves the
+		// informational findings out, so the list total equals the figure.
+		{dashboard.WidgetFilter{SLAState: []string{"breached"}}, "/findings?informational=false&sla_status=overdue,exceeded&state=open"},
+		{dashboard.WidgetFilter{SLAState: []string{"ok", "warning"}}, "/findings?informational=false&sla_status=on_track,warning&state=open"},
+		{dashboard.WidgetFilter{PriorityClass: []string{"P0", "P1"}}, "/findings?informational=false&priority_class=P0,P1&state=open"},
 		// An explicit severity already decides whether they show.
 		{dashboard.WidgetFilter{Severity: []string{"high"}, PriorityClass: []string{"P0"}}, "/findings?priority_class=P0&severity=high&state=open"},
-		{dashboard.WidgetFilter{AssetGroupIDs: []string{"6f0b9c56-1c1c-4c3d-9f21-6b1d4a3b2c10"}}, "/findings?asset_group_id=6f0b9c56-1c1c-4c3d-9f21-6b1d4a3b2c10&informational=true&state=open"},
+		{dashboard.WidgetFilter{AssetGroupIDs: []string{"6f0b9c56-1c1c-4c3d-9f21-6b1d4a3b2c10"}}, "/findings?asset_group_id=6f0b9c56-1c1c-4c3d-9f21-6b1d4a3b2c10&informational=false&state=open"},
 		// Filters the list cannot express exactly give no link.
 		{dashboard.WidgetFilter{AgeBand: []string{"90+"}}, ""},
 		{dashboard.WidgetFilter{SLAState: []string{"none"}}, ""},

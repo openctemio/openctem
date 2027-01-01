@@ -19,6 +19,7 @@ import (
 	"github.com/lib/pq"
 
 	sensorapp "github.com/openctemio/openctem/server/internal/app/sensor"
+	"github.com/openctemio/openctem/server/pkg/domain/sensor"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/pagination"
 )
@@ -48,7 +49,8 @@ func (r *SharedFleetRepository) ListSharedSensors(ctx context.Context) ([]sensor
 		       (SELECT count(*) FROM commands ac
 		         WHERE ac.sensor_id = s.id
 		           AND ac.status IN ('acknowledged', 'running'))::int,
-		       COALESCE(s.effective_max_jobs, 0), s.last_seen_at, s.created_at
+		       COALESCE(s.effective_max_jobs, 0), s.last_seen_at, s.created_at,
+		       COALESCE(s.position, '')
 		FROM sensors s
 		WHERE s.scope = 'instance'
 		ORDER BY s.created_at DESC, s.id
@@ -66,7 +68,7 @@ func (r *SharedFleetRepository) ListSharedSensors(ctx context.Context) ([]sensor
 			seen  sql.NullTime
 		)
 		if err := scanNullAsZero(rows, &id, &s.Name, &s.Region, &s.Status, &s.Health, &s.Version, &tools,
-			&s.CurrentJobs, &s.MaxJobs, &seen, &s.CreatedAt); err != nil {
+			&s.CurrentJobs, &s.MaxJobs, &seen, &s.CreatedAt, &s.Position); err != nil {
 			return nil, fmt.Errorf("scan shared sensor: %w", err)
 		}
 		if s.ID, err = shared.IDFromString(id); err != nil {
@@ -297,6 +299,41 @@ func (r *SharedFleetRepository) changeSharedSensor(ctx context.Context, query st
 	res, err := r.db.ExecContext(ctx, query, args...)
 	if err != nil {
 		return fmt.Errorf("change shared sensor: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return sensorapp.ErrSharedSensorRetired
+	}
+	return nil
+}
+
+// GetSharedSensorPositionForPlatform returns an instance sensor's name and
+// where it stands.
+func (r *SharedFleetRepository) GetSharedSensorPositionForPlatform(ctx context.Context, id shared.ID) (string, sensor.Position, error) {
+	var (
+		name, status string
+		p            sensor.Position
+	)
+	err := r.db.QueryRowContext(ctx, `
+		SELECT name, COALESCE(status, ''), COALESCE(position, '') FROM sensors
+		WHERE id = $1 AND scope = 'instance'`, id.String()).Scan(&name, &status, &p)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return "", "", shared.ErrNotFound
+	case err != nil:
+		return "", "", fmt.Errorf("get shared sensor position: %w", err)
+	case status == string(sensor.SensorStatusRevoked):
+		return "", "", sensorapp.ErrSharedSensorRetired
+	}
+	return name, p, nil
+}
+
+// SetSharedSensorPositionForPlatform sets where an instance sensor stands.
+func (r *SharedFleetRepository) SetSharedSensorPositionForPlatform(ctx context.Context, id shared.ID, p sensor.Position) error {
+	res, err := r.db.ExecContext(ctx, `
+		UPDATE sensors SET position = $2, updated_at = $3
+		WHERE id = $1 AND scope = 'instance' AND status <> 'revoked'`, id.String(), nullString(string(p)), time.Now().UTC())
+	if err != nil {
+		return fmt.Errorf("set shared sensor position: %w", err)
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		return sensorapp.ErrSharedSensorRetired

@@ -151,7 +151,7 @@ func TestSnapshotGit_RemoteGuard(t *testing.T) {
 			t.Errorf("%s fetched", u)
 		}
 	}
-	if _, err := RemoteIsPrivate("https://127.0.0.1/r.git"); err == nil {
+	if _, err := RemoteIsPrivate(context.Background(), "https://127.0.0.1/r.git"); err == nil {
 		t.Error("loopback accepted as a remote")
 	}
 }

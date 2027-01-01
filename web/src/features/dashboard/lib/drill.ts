@@ -14,8 +14,11 @@ export const DRILL = {
   p0Open: '/findings?state=open&priority_class=P0',
   /** Open P1 findings (`p1_open`). */
   p1Open: '/findings?state=open&priority_class=P1',
-  /** Open findings past their SLA (`sla_breached`: overdue or exceeded). */
-  slaBreached: '/findings?state=open&sla_status=overdue,exceeded',
+  /**
+   * Open findings past their SLA (`sla_breached`: overdue or exceeded). The
+   * figure counts the work only, so the list leaves informational findings out.
+   */
+  slaBreached: '/findings?state=open&sla_status=overdue,exceeded&informational=false',
   /** Validation coverage (`/validation/coverage`). */
   validation: '/validation',
 } as const

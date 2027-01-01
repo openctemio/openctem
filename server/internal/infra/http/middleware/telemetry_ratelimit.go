@@ -1,10 +1,12 @@
 package middleware
 
 import (
+	"context"
 	"crypto/rand"
 	"math"
 	"math/big"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -56,6 +58,8 @@ type TelemetryRateLimiter struct {
 type telemetryTenantBucket struct {
 	limiter  *rate.Limiter
 	lastSeen time.Time
+	// nextTurn is the last turn given to a refused upload.
+	nextTurn time.Time
 }
 
 // NewTelemetryRateLimiter wires a per-tenant limiter with the given
@@ -113,13 +117,55 @@ func (rl *TelemetryRateLimiter) gc() {
 func (rl *TelemetryRateLimiter) bucket(tenantID string) *rate.Limiter {
 	rl.mu.Lock()
 	defer rl.mu.Unlock()
+	return rl.entry(tenantID).limiter
+}
+
+// entry returns the key's bucket, with rl.mu held.
+func (rl *TelemetryRateLimiter) entry(tenantID string) *telemetryTenantBucket {
 	b, ok := rl.tenants[tenantID]
 	if !ok {
 		b = &telemetryTenantBucket{limiter: rate.NewLimiter(rl.rate, rl.burst)}
 		rl.tenants[tenantID] = b
 	}
 	b.lastSeen = time.Now()
-	return b.limiter
+	return b
+}
+
+// MaxOverloadRetryAfter is the longest wait a refused request is told.
+const MaxOverloadRetryAfter = 120 * time.Second
+
+// turnNow is the clock of turn (pinned in tests).
+var turnNow = time.Now
+
+// turn gives a refused upload of the organization the next free turn, one for
+// each upload the rate allows, and returns the seconds until it plus up to a
+// second at random. Past the longest wait it draws from its second half.
+func (rl *TelemetryRateLimiter) turn(tenantID string) int {
+	maxSecs := int(MaxOverloadRetryAfter / time.Second)
+	rl.mu.Lock()
+	defer rl.mu.Unlock()
+	b := rl.entry(tenantID)
+	now := turnNow()
+	next := b.nextTurn
+	if next.Before(now) {
+		next = now
+	}
+	next = next.Add(time.Duration(float64(time.Second) / float64(rl.rate)))
+	if next.Sub(now) > MaxOverloadRetryAfter {
+		return maxSecs/2 + retryAfterIntN(maxSecs/2+1)
+	}
+	b.nextTurn = next
+	return min(maxSecs, int(math.Ceil(next.Sub(now).Seconds()))+retryAfterIntN(2))
+}
+
+// SpreadSeconds draws a wait from [lo, hi], so callers told to come back do
+// not all return in the same second.
+func SpreadSeconds(lo, hi int) int { return lo + retryAfterIntN(hi-lo+1) }
+
+// retryAfterKey is the Retry-After of a keyed limit: the wait until the key's
+// own next token, spread.
+func (rl *TelemetryRateLimiter) retryAfterKey(key string) string {
+	return strconv.Itoa(min(JitteredRetryAfter(rl.RefillTime(key)), int(MaxOverloadRetryAfter/time.Second)))
 }
 
 // Keys is the number of keys the limiter currently holds.
@@ -194,6 +240,27 @@ func JitteredRetryAfter(refill time.Duration) int {
 // per-principal rather than per-tenant. An empty key passes through; a zero
 // rate disables the limiter, as with Middleware.
 func (rl *TelemetryRateLimiter) MiddlewareKeyed(keyFn func(*http.Request) string, message string) func(http.Handler) http.Handler {
+	return rl.keyed(keyFn, message, false)
+}
+
+// MiddlewareRefunding is MiddlewareKeyed whose token a later handler gives
+// back with GiveBackSlot, once the request proves not to be the kind the
+// limit is for.
+func (rl *TelemetryRateLimiter) MiddlewareRefunding(keyFn func(*http.Request) string, message string) func(http.Handler) http.Handler {
+	return rl.keyed(keyFn, message, true)
+}
+
+type giveBackKey struct{}
+
+// GiveBackSlot returns the token a refunding limiter took for this request
+// (at most once; nothing without such a limiter).
+func GiveBackSlot(ctx context.Context) {
+	if give, ok := ctx.Value(giveBackKey{}).(func()); ok {
+		give()
+	}
+}
+
+func (rl *TelemetryRateLimiter) keyed(keyFn func(*http.Request) string, message string, refund bool) func(http.Handler) http.Handler {
 	if rl.rate <= 0 {
 		return func(next http.Handler) http.Handler { return next }
 	}
@@ -204,11 +271,17 @@ func (rl *TelemetryRateLimiter) MiddlewareKeyed(keyFn func(*http.Request) string
 				next.ServeHTTP(w, r)
 				return
 			}
-			if !rl.bucket(key).Allow() {
+			bucket := rl.bucket(key)
+			if !bucket.Allow() {
 				rl.log.Warn("keyed rate limit exceeded",
 					"key", logSafe(key), "path", logSafe(RedactPath(r.URL.Path)))
+				w.Header().Set("Retry-After", rl.retryAfterKey(key))
 				apierror.TooManyRequests(message).WriteJSON(w)
 				return
+			}
+			if refund {
+				give := sync.OnceFunc(func() { bucket.ReserveN(time.Now(), -1) })
+				r = r.WithContext(context.WithValue(r.Context(), giveBackKey{}, give))
 			}
 			next.ServeHTTP(w, r)
 		})
@@ -240,6 +313,7 @@ func (rl *TelemetryRateLimiter) Middleware() func(http.Handler) http.Handler {
 					"rate_per_sec", float64(rl.rate),
 					"burst", rl.burst,
 				)
+				w.Header().Set("Retry-After", strconv.Itoa(rl.turn(tid)))
 				apierror.TooManyRequests("ingest rate limit exceeded").WriteJSON(w)
 				return
 			}

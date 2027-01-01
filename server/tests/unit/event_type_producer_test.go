@@ -11,8 +11,8 @@ import (
 )
 
 // producerFile marks files that hand an event to the notification outbox or
-// to a channel.
-var producerFile = regexp.MustCompile(`EnqueueParams\{|EnqueueNotificationParams\{|SendNotificationInput\{|BroadcastNotificationInput\{`)
+// to a channel. An AdminAlert is enqueued by cirun.AdminAlerts.
+var producerFile = regexp.MustCompile(`EnqueueParams\{|EnqueueNotificationParams\{|SendNotificationInput\{|BroadcastNotificationInput\{|AdminAlert\{`)
 
 // Every event type a notification channel can subscribe to must have a
 // producer. A type nothing emits is a checkbox that delivers nothing, and

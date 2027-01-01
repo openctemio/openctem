@@ -60,6 +60,42 @@ type GroupRow struct {
 	Sums        Sums
 }
 
+// CriticalItem is an item with open critical exposures (Item.Critical), with
+// the group it is summed in.
+type CriticalItem struct {
+	RootDomain  string
+	Criticality string
+	Item        Item
+}
+
+// MergeCritical counts the critical items into their groups, and marks or
+// adds them among the items of a fix plan.
+func MergeCritical(groups []GroupRow, items []Item, critical []CriticalItem) ([]GroupRow, []Item) {
+	type key struct{ a, b string }
+	group := make(map[key]int, len(groups))
+	for i, g := range groups {
+		group[key{g.RootDomain, g.Criticality}] = i
+	}
+	item := make(map[key]int, len(items))
+	for i, it := range items {
+		item[key{it.AssetID, string(it.Category)}] = i
+	}
+	for _, c := range critical {
+		cat := IndexOf(c.Item.Category)
+		i, ok := group[key{c.RootDomain, c.Criticality}]
+		if cat < 0 || !ok {
+			continue
+		}
+		groups[i].Sums.Critical[cat] += c.Item.Critical
+		if j, ok := item[key{c.Item.AssetID, string(c.Item.Category)}]; ok {
+			items[j].Critical = c.Item.Critical
+			continue
+		}
+		items = append(items, c.Item)
+	}
+	return groups, items
+}
+
 // Repository stores posture facts and state. Every per-tenant method takes
 // the tenant from the caller; ClaimDueForPlatform works across tenants and
 // is called only by the refresher.
@@ -91,6 +127,9 @@ type Repository interface {
 	// ItemsWhere returns up to limit asset and category items matching a
 	// compiled filter, most urgent first.
 	ItemsWhere(ctx context.Context, w *filterspec.Where, limit int) ([]Item, error)
+	// CriticalWhere returns the items matching a compiled filter that have an
+	// open critical exposure now, however many there are.
+	CriticalWhere(ctx context.Context, tenantID shared.ID, w *filterspec.Where) ([]CriticalItem, error)
 }
 
 // RootDomain is the registrable domain (public suffix list) of an asset

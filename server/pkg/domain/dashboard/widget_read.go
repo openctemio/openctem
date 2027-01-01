@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 )
 
 // ReadScope is whose numbers a widget read computes. It is built by the
@@ -30,10 +31,16 @@ type CountRow struct {
 	Count int64
 }
 
-// OpenRuleCurrent is the rule the open counts of a stored day are written
-// with: held findings, compliance findings and findings on private program
-// assets are left out. A day without a rule counted them.
-const OpenRuleCurrent = 2
+// The rules the open counts of a stored day were written with. A day without a
+// rule counted held findings, compliance findings and findings on private
+// program assets as open.
+const (
+	// OpenRuleHeldLeftOut leaves those out.
+	OpenRuleHeldLeftOut = 2
+	// OpenRuleCurrent also stores the work apart from the informational
+	// findings. findings_open counts the same as under OpenRuleHeldLeftOut.
+	OpenRuleCurrent = vulnerability.OpenRule
+)
 
 // DayRow is one UTC day of flows for one key (empty key without group-by).
 type DayRow struct {

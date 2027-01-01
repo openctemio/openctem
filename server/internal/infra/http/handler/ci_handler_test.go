@@ -228,3 +228,7 @@ func TestCIListTokenRefusals(t *testing.T) {
 		t.Fatalf("now on an unjudged refusal: %s", w.Body.String())
 	}
 }
+
+func (f *fakeCIService) PrecheckSignIn(context.Context, string, string, cirun.Hints) func(context.Context) bool {
+	return nil
+}

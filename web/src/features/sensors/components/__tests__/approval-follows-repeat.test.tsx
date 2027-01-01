@@ -106,7 +106,9 @@ describe('an open approval follows a sensor that asked again', () => {
 
     expect(await within(dialog).findByText(NOTE)).toBeInTheDocument()
     expect(within(dialog).queryByRole('radio', { name: '512, tiger, violet, anchor' })).toBeNull()
-    for (const r of within(dialog).getAllByRole('radio')) expect(r).not.toBeChecked()
+    const codes = within(dialog).getAllByRole('radio', { name: /^\d+, \w+, \w+, \w+$/ })
+    expect(codes.length).toBeGreaterThan(1)
+    for (const r of codes) expect(r).not.toBeChecked()
     expect(within(dialog).getByRole('button', { name: 'Approve into Acme' })).toBeDisabled()
     // Signing in confirms one request: it is asked again for the new one.
     expect(dialog.querySelector('input[type="password"]')).toHaveValue('')

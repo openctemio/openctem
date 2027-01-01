@@ -534,3 +534,11 @@ type AutoTenant struct {
 	IntervalHours int        // 0 = default
 	DailyCap      int        // 0 = default
 }
+
+// Held is a finding reported fixed whose check is not queued yet.
+type Held struct {
+	TenantID  shared.ID
+	FindingID shared.ID
+	// ReportedAt is when the fix was last reported.
+	ReportedAt time.Time
+}

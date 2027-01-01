@@ -9,7 +9,7 @@
 //
 // Every outbound request goes through the http.Client given to NewClient
 // (production: httpsec.SafeHTTPClient) after the URL guard (production:
-// httpsec.ValidateURL).
+// httpsec.CheckDestination).
 package oidc
 
 import (

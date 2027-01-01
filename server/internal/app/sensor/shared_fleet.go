@@ -29,6 +29,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/commandlog"
 	"github.com/openctemio/openctem/server/pkg/domain/admin"
 	"github.com/openctemio/openctem/server/pkg/domain/command"
+	sensordom "github.com/openctemio/openctem/server/pkg/domain/sensor"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/pagination"
@@ -40,6 +41,7 @@ const (
 	ActionSharedSensorResumed   = "shared_sensor.resumed"
 	ActionSharedSensorRetired   = "shared_sensor.retired"
 	ActionSharedSensorJobViewed = "shared_sensor.job_viewed"
+	ActionSharedSensorPosition  = "shared_sensor.position_changed"
 )
 
 var sharedJobStatuses = map[command.CommandStatus]bool{
@@ -67,6 +69,8 @@ type SharedFleetSensor struct {
 	MaxJobs     int
 	LastSeenAt  *time.Time
 	CreatedAt   time.Time
+	// Position is where the sensor stands.
+	Position sensordom.Position
 }
 
 // SharedLane is the queue of one tool lane.
@@ -145,6 +149,10 @@ type SharedFleetStore interface {
 	// ResumeSharedSensorForPlatform ends the pause of an instance sensor
 	// that is not retired, and enables one that was disabled.
 	ResumeSharedSensorForPlatform(ctx context.Context, id shared.ID) error
+	// GetSharedSensorPositionForPlatform returns an instance sensor's name
+	// and position; a retired one is ErrSharedSensorRetired.
+	GetSharedSensorPositionForPlatform(ctx context.Context, id shared.ID) (string, sensordom.Position, error)
+	SetSharedSensorPositionForPlatform(ctx context.Context, id shared.ID, p sensordom.Position) error
 }
 
 // SharedJobLogs reads a job's logs within its own organization.
@@ -276,6 +284,31 @@ func sharedFleetMessage(verb, reason string) string {
 		message = strings.ToValidUTF8(message[:500], "")
 	}
 	return message
+}
+
+// SetPosition says where a shared sensor stands. Results of jobs it takes
+// from now on carry it; what it reported before keeps its label. The caller
+// checked the role and the step-up.
+func (s *SharedFleetService) SetPosition(ctx context.Context, id shared.ID, p sensordom.Position, c AdminChange) error {
+	if err := c.check(); err != nil {
+		return err
+	}
+	if !p.IsSet() {
+		return fmt.Errorf("%w: the position must be inside or outside", shared.ErrValidation)
+	}
+	name, current, err := s.store.GetSharedSensorPositionForPlatform(ctx, id)
+	if err != nil {
+		return err
+	}
+	if err := s.record(ctx, c, ActionSharedSensorPosition, "sensor", &id, name,
+		map[string]any{"position": string(p), "from": string(current), "reason": strings.TrimSpace(c.Reason)}, true); err != nil {
+		return err
+	}
+	if err := s.store.SetSharedSensorPositionForPlatform(ctx, id, p); err != nil {
+		s.log.Error("shared sensor action recorded but not applied", "action", ActionSharedSensorPosition, "sensor_id", id.String(), "error", err)
+		return err
+	}
+	return nil
 }
 
 // change records an action on a shared sensor, then applies it.

@@ -6,9 +6,11 @@ which component gives them. Sizes and per-screen rules are in the
 in the [design principles](design-principles.md). No number from the contract is
 repeated here.
 
+Buttons, fields, lists and row labels: [controls and lists](visual-style-lists.md).
+
 A pattern is written here before it is used on a second page, and a change to a
 pattern changes its section in the same pull request. The pictures use invented
-data. A finding no longer seen has [its own page](not-seen.md).
+data. Own pages: [finding not seen](not-seen.md), [lists that need you](lists-that-need-you.md).
 
 ## Framed figure
 

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -93,6 +94,49 @@ func TestGetFindingHasAICheck(t *testing.T) {
 		}
 		if got := get(f); !strings.Contains(got, "not_found") || strings.Contains(got, "ai_check") {
 			t.Errorf("get out of sight: %.600s", got)
+		}
+	}
+}
+
+// Sixteen findings in one call: each gets its own comment and result, those
+// the person may not see or that a campaign's client reads are left and named,
+// and the same call again writes nothing.
+func TestMCP_ManyCommentsInOneCall(t *testing.T) {
+	r := newMCPRequestRig(t)
+	p := r.person(r.tenantA, r.slugA, "fixer", workScopes...)
+	r.exec(`INSERT INTO pentest_campaign_members (tenant_id, campaign_id, user_id, role) VALUES ($1, $2, $3, 'client')`, r.tenantA.String(), r.campaign, p.id.String())
+	follower := r.person(r.tenantA, r.slugA, "fixer", workScopes...)
+	entry := func(finding string, i int) map[string]any {
+		return map[string]any{"finding_id": finding, "content": fmt.Sprintf("why %d", i), "result": "real", "known_by": "code"}
+	}
+	var mine []string
+	list := []any{entry(r.findingOut, 90), entry(r.findingB, 91), map[string]any{"finding_id": r.pentest, "content": "for the team"}}
+	for i := range 13 {
+		f := r.seedFinding(r.tenantA, r.assetIn)
+		mine = append(mine, f)
+		list = append(list, entry(f, i))
+		r.exec(`INSERT INTO work_item_subscriptions (tenant_id, finding_id, user_id, state, reason) VALUES ($1, $2, $3, 'subscribed', 'manual')`,
+			r.tenantA.String(), f, follower.id.String())
+	}
+	for range 2 { // the second is the first repeated
+		out := r.act(p, "add_finding_comment", map[string]any{"comments": list})
+		if !strings.Contains(out, `"done":13`) || strings.Count(out, `"why":"not_found"`) != 2 || strings.Count(out, `"why":"send_alone"`) != 1 {
+			t.Fatalf("answer: %.1500s", out)
+		}
+		for i, f := range mine {
+			got := r.one(`SELECT concat((SELECT string_agg(content || visibility, ',') FROM finding_comments WHERE finding_id = $1), '|',
+				(SELECT string_agg(result || (ended_at IS NULL)::text, ',') FROM finding_ai_results WHERE finding_id = $1))`, f)
+			if want := fmt.Sprintf("why %dteam|realtrue", i); got != want {
+				t.Errorf("finding %d stored %q, want %q", i, got, want)
+			}
+		}
+		if n := r.one(`SELECT count(*)::text FROM finding_comments WHERE finding_id IN ($1, $2, $3)`, r.findingOut, r.findingB, r.pentest); n != "0" {
+			t.Errorf("%s comments on findings that had to be left", n)
+		}
+		// Who follows all of them hears once, and not again when nothing new was written.
+		if got := r.one(`SELECT COALESCE(string_agg(message_code || (message_params->>'count'), ','), '') FROM notifications
+			WHERE tenant_id = $1 AND audience_id = $2 AND notification_type = 'finding_comment'`, r.tenantA.String(), follower.id.String()); got != "finding.comments_added13" {
+			t.Errorf("the follower was told %q", got)
 		}
 	}
 }

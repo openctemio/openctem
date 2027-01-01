@@ -82,6 +82,30 @@ func TestCode_HardcodedCredentialRuleHidesItsLine(t *testing.T) {
 	}
 }
 
+// The line of such a finding stays readable when its value is hidden as a whole;
+// a part of a value, or a second one, still hides it.
+func TestCode_HardcodedCredentialRuleShowsWhatTookTheValue(t *testing.T) {
+	for line, want := range map[string]string{
+		`client.login("svc_report", "` + value + `")`:                   `client.login("svc_report", "********")`,
+		`cfg.setPassword("` + value + `");`:                             `cfg.setPassword("********");`,
+		`open("jdbc:mysql://db1:3306/app", "app", "` + value + `")`:     "",
+		`client.login("Autumn-Leaf-9", "` + value + `")`:                `********")`,
+		`password = "correct horse ********"`:                           `password = "********"`,
+		`dsn_part = "` + value + `"`:                                    "[line hidden]",
+		`conn = connect("postgres://app:` + value + `@db1:5432/app")`:   `conn = connect("postgres://app:********@db1:5432/app")`,
+		`String jdbcPassword = env.getOrDefault("DB", "` + value + `")`: `String jdbcPassword = env.getOrDefault("DB", "********")`,
+	} {
+		f := codeFinding(t, "app/Sync.java", line)
+		if err := f.SetClassification("", nil, "", []string{"CWE-798"}, nil); err != nil {
+			t.Fatal(err)
+		}
+		got := codeview.For(f, codeviewtest.Loaded(t, nil, f)).Snippet()
+		if strings.Contains(got, value) || strings.Contains(got, "Autumn") || strings.Contains(got, "horse") || want != "" && got != want {
+			t.Errorf("%s: %q, want %q", line, got, want)
+		}
+	}
+}
+
 // The secret was reported on line 3, at another commit maybe: the lines of two
 // records cannot be compared, so the whole file is covered.
 func TestCode_SecretCoversItsWholeFile(t *testing.T) {

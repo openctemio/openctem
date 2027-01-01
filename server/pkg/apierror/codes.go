@@ -85,6 +85,7 @@ var registry = map[Code]Spec{
 	CodeIntegrationForbidden:             {http.StatusFailedDependency, "The credentials work but lack a permission this needs. Grant it on the service and test again."},
 	CodeIntegrationNotFound:              {http.StatusFailedDependency, "The service did not find what this connection points at. Check the address and project."},
 	CodeIntegrationUnreachable:           {http.StatusBadGateway, "The service could not be reached. Check the address and that it is online."},
+	CodeIntegrationNetworkRefused:        {http.StatusBadGateway, "The platform's network did not allow this connection. Your token was not checked. Ask your platform administrator to look at Outbound connections."},
 	CodeIntegrationURLBlocked:            {http.StatusUnprocessableEntity, "This address is not allowed by the outbound network policy."},
 	CodeIntegrationRateLimited:           {http.StatusTooManyRequests, "The service is limiting requests. Wait a minute and test again."},
 	CodeIntegrationUpstreamError:         {http.StatusBadGateway, "The service answered with an error. Try again later."},
@@ -117,6 +118,10 @@ var registry = map[Code]Spec{
 	CodeDiscoveryCoverageOff:       {http.StatusConflict, "Automatic coverage is off for your organization. Turn it on in the scope settings first."},
 	CodeDiscoveryBudgetSpent:       {http.StatusConflict, "Today's coverage budget is used up. Try again tomorrow."},
 	CodeDiscoveryRunTooSoon:        {http.StatusTooManyRequests, "This stage was run less than a minute ago. Try again shortly."},
+
+	// One plain re-check of one finding, refused by a retest limit.
+	CodeRecheckTooSoon:   {http.StatusTooManyRequests, "This finding was checked a few minutes ago. Try again after {time}."},
+	CodeRecheckAssetBusy: {http.StatusTooManyRequests, "Checks of this asset are already running. Try again when one finishes."},
 
 	// Scan trigger: the scan was found, something it uses was not.
 	CodePipelineNotFound:      {http.StatusNotFound, "This scan's workflow was not found: it may have been deleted. Edit the scan and choose another workflow."},
@@ -174,6 +179,7 @@ const (
 	CodeIntegrationForbidden             Code = "INTEGRATION_FORBIDDEN"
 	CodeIntegrationNotFound              Code = "INTEGRATION_NOT_FOUND"
 	CodeIntegrationUnreachable           Code = "INTEGRATION_UNREACHABLE"
+	CodeIntegrationNetworkRefused        Code = "INTEGRATION_NETWORK_REFUSED"
 	CodeIntegrationURLBlocked            Code = "INTEGRATION_URL_BLOCKED"
 	CodeIntegrationRateLimited           Code = "INTEGRATION_RATE_LIMITED"
 	CodeIntegrationUpstreamError         Code = "INTEGRATION_UPSTREAM_ERROR"
@@ -221,6 +227,8 @@ const (
 	CodeDiscoveryCoverageOff      Code = "DISCOVERY_COVERAGE_OFF"
 	CodeDiscoveryBudgetSpent      Code = "DISCOVERY_BUDGET_SPENT"
 	CodeDiscoveryRunTooSoon       Code = "DISCOVERY_RUN_TOO_SOON"
+	CodeRecheckTooSoon            Code = "RECHECK_TOO_SOON"
+	CodeRecheckAssetBusy          Code = "RECHECK_ASSET_BUSY"
 	// CodePipelineNotFound: a workflow scan's workflow is gone, or is not
 	// one the scan's organization may run.
 	CodePipelineNotFound Code = "PIPELINE_NOT_FOUND"

@@ -74,11 +74,12 @@ const RIDE_WINDOW: Record<string, { forms: number; routes: string[] }> = {
   },
   [`${F}/self-service-limits-form.tsx`]: { forms: 1, routes: ['PUT /settings/limits/'] },
   [`${F}/shared-fleet-panels.tsx`]: {
-    forms: 1,
+    forms: 2,
     routes: [
       'POST /shared-sensors/{sensor_id}/disable',
       'POST /shared-sensors/{sensor_id}/enable',
       'POST /shared-sensors/{sensor_id}/revoke',
+      'POST /shared-sensors/{sensor_id}/position',
     ],
   },
   [`${F}/shared-sensor-anomaly-form.tsx`]: {

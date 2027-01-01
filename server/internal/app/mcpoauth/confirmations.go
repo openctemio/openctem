@@ -65,11 +65,18 @@ type PendingConfirmation struct {
 type SummaryMessage struct {
 	Code   string
 	Params map[string]any
+	// Pairs: the values are a list of pairs of records, every one shown, and
+	// hold no text of an application. They may take maxPairsParamsBytes.
+	Pairs bool
 }
 
 // maxSummaryParamsBytes bounds the stored values. The longest text a write
-// tool takes (4000 characters) fits in every script; the table allows 32 KiB.
+// tool takes (4000 characters) fits in every script.
 const maxSummaryParamsBytes = 28 * 1024
+
+// maxPairsParamsBytes is the same for a list of pairs: the two names and places
+// of 50 pairs fit in every script. The table allows 128 KiB.
+const maxPairsParamsBytes = 124 * 1024
 
 var summaryCodePattern = regexp.MustCompile(`^[a-z][a-z0-9_]*(\.[a-z0-9_]+)*$`)
 
@@ -86,7 +93,11 @@ func (m *SummaryMessage) check() error {
 	if err := enc.Encode(m.Params); err != nil {
 		return fmt.Errorf("%w: the change cannot be described to the person who confirms it", shared.ErrValidation)
 	}
-	if b.Len() > maxSummaryParamsBytes {
+	most := maxSummaryParamsBytes
+	if m.Pairs {
+		most = maxPairsParamsBytes
+	}
+	if b.Len() > most {
 		return ErrSummaryTooLong
 	}
 	return nil

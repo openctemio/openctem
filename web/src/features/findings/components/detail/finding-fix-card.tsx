@@ -128,6 +128,12 @@ export function PackageFixPlan({
           )}
         </p>
       )}
+      <p className="mt-1 ps-5.5 text-xs text-muted-foreground">
+        {t(
+          'findings.fixCard.planBasis',
+          'Based on the fixes that were published, not on affected version ranges.'
+        )}
+      </p>
       <details className="group mt-1 ps-5.5">
         <summary className="inline-flex cursor-pointer list-none items-center gap-1 rounded-sm text-xs text-muted-foreground select-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [&::-webkit-details-marker]:hidden">
           <ChevronRight className="h-3 w-3 transition-transform group-open:rotate-90" aria-hidden />

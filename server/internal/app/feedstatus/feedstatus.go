@@ -309,7 +309,7 @@ func Classify(err error) Classified {
 		return Classified{Code: CodeBlockedAddress, Params: host}
 	}
 	var unreachable *httpsec.ProxyUnreachableError
-	if errors.As(err, &unreachable) {
+	if errors.As(err, &unreachable) || errors.Is(err, httpsec.ErrRouteHeld) {
 		return Classified{Code: CodeProxyUnreachable, Params: host}
 	}
 	var ne net.Error

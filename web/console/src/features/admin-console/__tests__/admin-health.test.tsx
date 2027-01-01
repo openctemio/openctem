@@ -131,6 +131,22 @@ describe('Health page', () => {
     expect(screen.getByText('Update available')).toBeInTheDocument()
   })
 
+  it('has one line when outbound connections are on hold, none otherwise', () => {
+    state.data = system({
+      outbound: { state: 'passwords_unreadable', version: 4, held_classes: ['ai'] },
+    })
+    const { unmount } = render(<AdminHealthPage />)
+    expect(screen.getByText('Outbound connections')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'On hold' })).toHaveAttribute(
+      'href',
+      '/system/outbound-connections'
+    )
+    unmount()
+    state.data = system({ outbound: { state: 'ok', version: 4 } })
+    render(<AdminHealthPage />)
+    expect(screen.queryByText('Outbound connections')).toBeNull()
+  })
+
   it('says so when no backup status is reported', () => {
     state.data = system({ backup: { reported: false, level: 0 } })
     render(<AdminHealthPage />)

@@ -45,17 +45,42 @@ export interface TaskCounts {
   risk_points: number
 }
 
-export interface RemediationTask {
+/** Where a task's findings are, over what this reader may see. */
+export interface TaskPlaceInfo {
+  asset_name: string
+  /** Only when the task is on one asset and one file. */
+  file_path?: string
+  line?: number
+  assets: number
+  files: number
+  /** Every finding looks like a sample key. A hint for a person, nothing else. */
+  sample_key?: boolean
+}
+
+/** What "Confirm them too" did; absent when it was not asked. */
+export interface RemediationConfirmResult {
+  confirmed?: number
+  not_confirmed?: { code: string; count: number }[]
+}
+
+export interface RemediationTask extends RemediationConfirmResult {
   id: string
   action_id: string
   action_key: string
   action_kind: string
   action_title: string
+  /** Absent for a reader who may not see the findings. */
+  place?: TaskPlaceInfo
   campaign_id?: string
   title: string
   description: string
   assignee_user_id?: string
   assignee_group_id?: string
+  /** Display names, never addresses; absent for a person who left. */
+  assignee_name?: string
+  assignee_group_name?: string
+  /** Task page only: the caller may report this task fixed. */
+  can_mark_fixed?: boolean
   state: TaskState
   state_note?: string
   deadline?: string
@@ -175,7 +200,7 @@ export interface SuggestionCounts {
   by_kind: Record<string, number>
 }
 
-export interface AcceptResult {
+export interface AcceptResult extends RemediationConfirmResult {
   suggestion_id: string
   action_id: string
   task_ids: string[]
@@ -240,7 +265,7 @@ export interface MovePreview {
   moving: number
 }
 
-export interface MoveResult {
+export interface MoveResult extends RemediationConfirmResult {
   moved: string[]
   skipped: string[]
   source_archived: boolean
@@ -254,6 +279,14 @@ export interface MarkFixedResult {
   skipped: number
   failed: number
   validations_queued: number
-  rows: { finding_id: string; outcome: string; reason: string }[]
+  /** Findings left New (a report never confirms one) and who can confirm them. */
+  waiting_confirmation?: number
+  confirmers?: string[]
+  /** Re-checks held back by a limit; the platform runs them later. */
+  validations_waiting?: number
+  rows: { finding_id: string; outcome: string; reason: string; code?: string }[]
   task: RemediationTask
 }
+
+/** Where the tasks are read; every task list key starts with it. */
+export const TASKS_PATH = '/api/v1/remediation/tasks'

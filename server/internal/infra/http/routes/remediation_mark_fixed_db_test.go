@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"testing"
 
@@ -112,24 +113,28 @@ func TestRemediationGroupMarkFixed_LegalStepsReasonsAndProofOfFix(t *testing.T) 
 		t.Fatalf("a stranger's claim moved a finding to %s", st)
 	}
 
-	// The owner of A1 (memberA): new, confirmed and in_progress reach
-	// fix_applied with the note; fix_applied is skipped with the reason.
+	// The owner of A1 (memberA): confirmed and in_progress reach fix_applied
+	// with the note; new waits to be confirmed and fix_applied is skipped,
+	// each with the reason.
 	status, body = h.doPerms(h.memberA, rgMemberPerms, http.MethodPost, path, map[string]any{"resolution": "bumped lib to 2.0.0"})
 	var got markFixedBody
 	if status != http.StatusOK || json.Unmarshal([]byte(body), &got) != nil {
 		t.Fatalf("mark fixed = %d %.300s", status, body)
 	}
-	if got.Updated != 3 || got.Skipped != 1 || got.Failed != 0 || got.ValidationsQueued != 3 {
-		t.Errorf("mark fixed = %+v, want 3 updated, 1 skipped, 3 re-checks queued", got)
+	if got.Updated != 2 || got.Skipped != 2 || got.Failed != 0 || got.ValidationsQueued != 2 {
+		t.Errorf("mark fixed = %+v, want 2 updated, 2 skipped, 2 re-checks queued", got)
 	}
 	reasons := map[string]string{}
 	for _, r := range got.Rows {
 		reasons[r.FindingID] = r.Outcome + ": " + r.Reason
 	}
-	if reasons[fClaimed.String()] == "" || len(reasons) != 1 {
-		t.Errorf("rows = %v, want the skipped fix_applied finding with a reason", reasons)
+	if reasons[fClaimed.String()] == "" || reasons[fNew.String()] == "" || len(reasons) != 2 {
+		t.Errorf("rows = %v, want the new and the fix_applied finding skipped with a reason", reasons)
 	}
-	for _, id := range []shared.ID{fNew, fConfirmed, fInProgress} {
+	if st, res, _ := h.findingRow(fNew); st != "new" || res != "" {
+		t.Errorf("a fix report confirmed a new finding: status=%s resolution=%q", st, res)
+	}
+	for _, id := range []shared.ID{fConfirmed, fInProgress} {
 		st, res, by := h.findingRow(id)
 		if st != "fix_applied" || res != "bumped lib to 2.0.0" || by != h.memberA.String() {
 			t.Errorf("%s: status=%s resolution=%q by=%q, want fix_applied with the note by memberA", id, st, res, by)
@@ -138,14 +143,14 @@ func TestRemediationGroupMarkFixed_LegalStepsReasonsAndProofOfFix(t *testing.T) 
 	if st, res, _ := h.findingRow(fClaimed); st != "fix_applied" || res != "earlier claim" {
 		t.Errorf("an earlier claim was rewritten: status=%s resolution=%q", st, res)
 	}
-	want := []string{fNew.String(), fConfirmed.String(), fInProgress.String()}
+	want := []string{fConfirmed.String(), fInProgress.String()}
 	gotQueued := make([]string, 0, len(queued))
 	for _, id := range queued {
 		gotQueued = append(gotQueued, id.String())
 	}
 	sort.Strings(want)
 	sort.Strings(gotQueued)
-	if len(gotQueued) != 3 || gotQueued[0] != want[0] || gotQueued[1] != want[1] || gotQueued[2] != want[2] {
+	if !slices.Equal(gotQueued, want) {
 		t.Errorf("proof-of-fix queued for %v, want %v", gotQueued, want)
 	}
 

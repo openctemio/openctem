@@ -8,6 +8,7 @@ import (
 
 	"github.com/openctemio/openctem/server/internal/app/commandlog"
 	"github.com/openctemio/openctem/server/pkg/domain/admin"
+	sensordom "github.com/openctemio/openctem/server/pkg/domain/sensor"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/pagination"
@@ -44,6 +45,13 @@ func (f *fakeFleet) PauseSharedSensorForPlatform(context.Context, shared.ID, str
 	return nil
 }
 func (f *fakeFleet) ResumeSharedSensorForPlatform(context.Context, shared.ID) error {
+	f.writes++
+	return nil
+}
+func (f *fakeFleet) GetSharedSensorPositionForPlatform(context.Context, shared.ID) (string, sensordom.Position, error) {
+	return "s", sensordom.PositionUnknown, nil
+}
+func (f *fakeFleet) SetSharedSensorPositionForPlatform(context.Context, shared.ID, sensordom.Position) error {
 	f.writes++
 	return nil
 }

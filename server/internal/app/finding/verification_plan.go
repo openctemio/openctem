@@ -41,6 +41,8 @@ const (
 	VerifyReasonNotNetworkAddressable  = "asset_not_network_addressable"
 	VerifyReasonNotForSecrets          = "not_for_secrets"
 	VerifyReasonClosed                 = "finding_closed"
+	// A clean look already asked a person to close it.
+	VerifyReasonCloseWaits = "close_waits_for_person"
 )
 
 // Requirement of the risk tier for a person's resolve.
@@ -68,7 +70,8 @@ type VerificationMethod struct {
 	// Automatic: the platform closes the finding itself when the method
 	// passes (a covered scan); otherwise a person resolves.
 	Automatic bool `json:"automatic,omitempty"`
-	// Reason is a stable code for why the method is not available.
+	// Reason is a stable code: why the method is not available, or, for an
+	// available covered scan, what it waits for.
 	Reason string `json:"reason,omitempty"`
 }
 
@@ -176,6 +179,8 @@ type verificationPlanInput struct {
 	ProofToClose string
 	Evidence     resolveEvidence
 	CallerID     shared.ID
+	// CloseWaiting: a close proposed by a clean look waits for a person.
+	CloseWaiting bool
 }
 
 func isSecretFinding(t vulnerability.FindingType, src vulnerability.FindingSource) bool {
@@ -283,6 +288,8 @@ func coveredScanMethod(in verificationPlanInput, open, secret bool) Verification
 		m.Reason = VerifyReasonClosed
 	case secret:
 		m.Reason = VerifyReasonAbsenceNotProofForSecrets
+	case in.CloseWaiting:
+		m.Available, m.Reason = true, VerifyReasonCloseWaits
 	case in.Source.IsPersonOwned(): // no scanner re-runs a person's finding
 		m.Reason = VerifyReasonSourceNotScanned
 	case in.AssetType == nil:
@@ -423,6 +430,11 @@ func (s *VulnerabilityService) GetVerificationPlan(ctx context.Context, tenantID
 		}
 		in.Fixer = fixers[fid]
 	}
+	waiting, err := s.waitingClose(ctx, f)
+	if err != nil {
+		return nil, err
+	}
+	in.CloseWaiting = waiting != nil
 	plan := buildVerificationPlan(in)
 	plan.FindingID = fid.String()
 	return &plan, nil

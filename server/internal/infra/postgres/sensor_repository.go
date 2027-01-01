@@ -895,7 +895,7 @@ func (r *SensorRepository) selectQuery() string {
 		       paused_at, paused_until, pause_reason, paused_by,
 		       (SELECT u.name FROM users u WHERE u.id = sensors.paused_by) AS paused_by_name,
 		       revoked_at, revoked_by,
-		       (SELECT u.name FROM users u WHERE u.id = sensors.revoked_by) AS revoked_by_name
+		       (SELECT u.name FROM users u WHERE u.id = sensors.revoked_by) AS revoked_by_name, position
 		FROM sensors
 	`
 }
@@ -1083,6 +1083,7 @@ func (r *SensorRepository) scanSensorRow(row sensorRowScanner) (*sensor.Sensor, 
 		revokedAt        sql.NullTime
 		revokedBy        sql.NullString
 		revokedByName    sql.NullString
+		position         sql.NullString
 	)
 
 	err := scanNullAsZero(row,
@@ -1179,6 +1180,7 @@ func (r *SensorRepository) scanSensorRow(row sensorRowScanner) (*sensor.Sensor, 
 		&revokedAt,
 		&revokedBy,
 		&revokedByName,
+		&position,
 	)
 
 	if err != nil {
@@ -1315,6 +1317,7 @@ func (r *SensorRepository) scanSensorRow(row sensorRowScanner) (*sensor.Sensor, 
 	a.LocalStore = scanLocalStore(a.ID, localStore, localStoreAt)
 	a.LocalPolicy, a.LocalPolicyReportedAt = scanLocalPolicy(a.ID, localPolicy, localPolicyAt)
 	a.Posture = scanManifestPosture(a.ID, manifestPosture)
+	a.Position = sensor.Position(position.String)
 	a.AuthKind = sensor.AuthKindBearer
 	if authKind.String == string(sensor.AuthKindKeyBound) {
 		a.AuthKind = sensor.AuthKindKeyBound

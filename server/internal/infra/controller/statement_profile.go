@@ -148,6 +148,7 @@ var sqlProfiles = map[string]SQLProfile{
 	"APIKeyExpiryNoticeController":       SQLLight,
 	"ProxyPoolReachNoticeController":     SQLLight,
 	"SensorPauseExpiryController":        SQLLight,
+	"ScopeLetterExpiryNoticeController":  SQLLight,
 	"ReportScheduler":                    SQLLight,
 	"RetestScheduler":                    SQLLight,
 	"RoleSyncController":                 SQLLight,

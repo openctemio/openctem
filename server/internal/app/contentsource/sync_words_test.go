@@ -25,7 +25,7 @@ func testWith(t *testing.T, fetchErr, privateErr error) error {
 	s := NewService(nil, nil, nil, nil, nil, logger.NewNop())
 	s.SetFetcher(func(context.Context, fetchers.GitRequest) (*fetchers.GitSnapshot, error) {
 		return nil, fetchErr
-	}, func(string) (bool, error) { return false, privateErr })
+	}, func(context.Context, string) (bool, error) { return false, privateErr })
 	_, err := s.Test(context.Background(), Actor{TenantID: shared.NewID()}, TestInput{
 		Kind: "nuclei-templates", URL: "https://git.example.com/rules.git", Ref: "main",
 	})

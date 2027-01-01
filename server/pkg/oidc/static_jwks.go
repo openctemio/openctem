@@ -199,6 +199,12 @@ func (s *StaticKeySet) lookup(kid string) (staticKey, bool) {
 	return k, ok
 }
 
+// Has reports whether the set holds the key a token naming kid needs.
+func (s *StaticKeySet) Has(kid string) bool {
+	_, ok := s.lookup(kid)
+	return ok
+}
+
 // algorithms are the algorithms the set's keys verify.
 func (s *StaticKeySet) algorithms() []string {
 	var out []string

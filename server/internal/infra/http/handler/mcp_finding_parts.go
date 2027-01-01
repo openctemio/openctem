@@ -108,7 +108,7 @@ const mcpGetFindingDescription = "Get one finding by its ID: title, severity, st
 	"guess. include adds " +
 	"parts: priority (why it has its priority), moves (the status changes the user may make), requests (decisions asked " +
 	"for and their state), retests, ticket, task (the remediation task). details_available says whether it can also add " +
-	"description, location, evidence, comments and history (who is a number, not a name); left_out names what did not come and why. For a leaked secret evidence gives the rule, the place and the lines with the value hidden on purpose. console_url opens the rest for the user."
+	"description, location, evidence, comments and history (who is a number, not a name); left_out names what did not come and why. To judge if it is real, read evidence, comments, history and requests first. A secret's evidence hides the value on purpose. console_url opens the rest."
 
 const mcpGetFindingSchema = `{"type":"object","properties":{` +
 	`"finding_id":{"type":"string","format":"uuid","description":"finding UUID"},` +
@@ -116,20 +116,22 @@ const mcpGetFindingSchema = `{"type":"object","properties":{` +
 	`"required":["finding_id"]}`
 
 type findingRequestDTO struct {
-	ID              string     `json:"id"`
-	Status          string     `json:"status"`
-	RequestedStatus string     `json:"requested_status"`
-	ClosureReason   string     `json:"closure_reason,omitempty"`
-	RequestedByMe   bool       `json:"requested_by_me"`
-	RequestedAt     time.Time  `json:"requested_at"`
-	DecideBy        *time.Time `json:"decide_by,omitempty"`
-	DecidedAt       *time.Time `json:"decided_at,omitempty"`
-	ExpiresAt       *time.Time `json:"expires_at,omitempty"`
+	ID              string `json:"id"`
+	Status          string `json:"status"`
+	RequestedStatus string `json:"requested_status"`
+	ClosureReason   string `json:"closure_reason,omitempty"`
+	// AIRead: what the AI application had read of the evidence when it asked.
+	AIRead        string     `json:"ai_read,omitempty"`
+	RequestedByMe bool       `json:"requested_by_me"`
+	RequestedAt   time.Time  `json:"requested_at"`
+	DecideBy      *time.Time `json:"decide_by,omitempty"`
+	DecidedAt     *time.Time `json:"decided_at,omitempty"`
+	ExpiresAt     *time.Time `json:"expires_at,omitempty"`
 }
 
 func toFindingRequest(a *vulnerability.Approval, user string) findingRequestDTO {
 	d := findingRequestDTO{ID: a.ID.String(), Status: string(a.Status), RequestedStatus: a.RequestedStatus,
-		ClosureReason: string(a.ClosureReason), RequestedByMe: user != "" && a.RequestedBy.String() == user,
+		ClosureReason: string(a.ClosureReason), AIRead: string(a.AIRead), RequestedByMe: user != "" && a.RequestedBy.String() == user,
 		RequestedAt: a.CreatedAt, DecideBy: a.DecideBy, DecidedAt: a.ApprovedAt, ExpiresAt: a.ExpiresAt}
 	if d.DecidedAt == nil {
 		d.DecidedAt = a.RejectedAt
@@ -167,7 +169,9 @@ type mcpTaskDTO struct {
 	OpenFindings  int        `json:"open_findings"`
 	FixApplied    int        `json:"fix_applied"`
 	HiddenMembers int        `json:"hidden_findings,omitempty"`
-	ConsoleURL    string     `json:"console_url,omitempty"`
+	// Place is set for a connection that may read findings.
+	Place      *TaskPlaceResponse `json:"place,omitempty"`
+	ConsoleURL string             `json:"console_url,omitempty"`
 }
 
 // taskTitle is the name of t. The platform names an upgrade, a control or a

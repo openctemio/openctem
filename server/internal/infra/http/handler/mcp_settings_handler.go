@@ -24,7 +24,7 @@ type MCPSettingsStore interface {
 	GetMCPSettings(ctx context.Context, tenantID string) (*tenant.MCPSettings, error)
 	UpdateMCPSettings(ctx context.Context, tenantID string, ms tenant.MCPSettings, actx auditapp.AuditContext) (*tenant.MCPSettings, error)
 	UpdateMCPFindingDetails(ctx context.Context, tenantID string, on bool, actx auditapp.AuditContext) (*tenant.MCPSettings, error)
-	UpdateAIActs(ctx context.Context, tenantID, mode string, acts map[string]string, actx auditapp.AuditContext) (*tenant.MCPSettings, error)
+	UpdateAIActs(ctx context.Context, tenantID, mode string, acts map[string]string, limits map[string]int, actx auditapp.AuditContext) (*tenant.MCPSettings, error)
 }
 
 // MCPSettingsHandler serves /api/v1/mcp-access/settings: the organization's

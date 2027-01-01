@@ -213,6 +213,14 @@ function addressAutoAddEffective(s: ApiScopeSettings): string | undefined {
   return (s as { address_auto_add_effective?: string }).address_auto_add_effective
 }
 
+/** What scans really do per kind of sensor (own and self-hosted, platform). */
+function notDecidedScansOf(
+  s: ApiScopeSettings
+): { own_sensors?: string; platform_sensors?: string } | undefined {
+  return (s as { not_decided_scans?: { own_sensors?: string; platform_sensors?: string } })
+    .not_decided_scans
+}
+
 function unclassifiedEffective(s: ApiScopeSettings): string | undefined {
   return (s as { unclassified_scans_effective?: string }).unclassified_scans_effective
 }
@@ -348,6 +356,29 @@ export function ScopeSettingsForm({ settings }: { settings: ApiScopeSettings }) 
   const advancedRows: ReactNode[] = []
   if (form.unclassified_scans) {
     const value = form.unclassified_scans
+    const scans = notDecidedScansOf(saved)
+    // Without platform sensors judged apart, Low-impact is not lighter.
+    const asFull = value === 'low_impact' && !!scans && !scans.platform_sensors
+    const unclassifiedHint = (v: UnclassifiedScans) => {
+      const shown = asFull ? 'full' : v
+      const parts = [t(`scope.settings.unclassifiedHint.${shown}`, UNCLASSIFIED_HINT[shown])]
+      if (asFull) {
+        parts.push(
+          t(
+            'scope.settings.unclassifiedAsFull',
+            'On this installation Low-impact works the same as Full.'
+          )
+        )
+      } else if (scans?.platform_sensors && v !== 'off') {
+        parts.push(
+          t(
+            'scope.settings.unclassifiedPlatformOnly',
+            'This applies to shared platform sensors. Your own sensors run full checks.'
+          )
+        )
+      }
+      return parts.join(' ')
+    }
     unclassifiedRow = (
       <FieldRow
         key="unclassified"
@@ -363,7 +394,7 @@ export function ScopeSettingsForm({ settings }: { settings: ApiScopeSettings }) 
                 )}
               </InForceNow>
             )}
-            {`${t(`scope.settings.unclassifiedHint.${value}`, UNCLASSIFIED_HINT[value])} ${t('scope.settings.unclassifiedPlatformOnly', 'Applies to platform sensors of the hosted service. Your own sensors scan unclassified assets in full.')}`}
+            {unclassifiedHint(value)}
           </>
         }
       >

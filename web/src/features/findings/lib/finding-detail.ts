@@ -408,6 +408,7 @@ export function toFindingDetail(api: ApiFinding): FindingDetail {
     duplicateCount: api.duplicate_count,
     duplicatesMarked: api.duplicates_marked,
     lastSeenAt: api.last_seen_at,
+    lastChange: api.last_change,
     correlationId: api.correlation_id,
 
     stacks: api.stacks,

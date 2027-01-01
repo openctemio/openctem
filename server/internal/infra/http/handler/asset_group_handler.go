@@ -50,27 +50,30 @@ func NewAssetGroupHandler(svc *asset.AssetGroupService, v *validator.Validator, 
 
 // AssetGroupResponse represents an asset group in API responses.
 type AssetGroupResponse struct {
-	ID              string    `json:"id"`
-	Name            string    `json:"name"`
-	Description     string    `json:"description,omitempty"`
-	Environment     string    `json:"environment"`
-	Criticality     string    `json:"criticality"`
-	BusinessUnit    string    `json:"business_unit,omitempty"`
-	BusinessUnitID  string    `json:"business_unit_id,omitempty"`
-	Owner           string    `json:"owner,omitempty"`
-	OwnerEmail      string    `json:"owner_email,omitempty"`
-	Tags            []string  `json:"tags,omitempty"`
-	AssetCount      int       `json:"asset_count"`
-	DomainCount     int       `json:"domain_count"`
-	WebsiteCount    int       `json:"website_count"`
-	ServiceCount    int       `json:"service_count"`
-	RepositoryCount int       `json:"repository_count"`
-	CloudCount      int       `json:"cloud_count"`
-	CredentialCount int       `json:"credential_count"`
-	RiskScore       int       `json:"risk_score"`
-	FindingCount    int       `json:"finding_count"`
-	CreatedAt       time.Time `json:"created_at"`
-	UpdatedAt       time.Time `json:"updated_at"`
+	ID              string   `json:"id"`
+	Name            string   `json:"name"`
+	Description     string   `json:"description,omitempty"`
+	Environment     string   `json:"environment"`
+	Criticality     string   `json:"criticality"`
+	BusinessUnit    string   `json:"business_unit,omitempty"`
+	BusinessUnitID  string   `json:"business_unit_id,omitempty"`
+	Owner           string   `json:"owner,omitempty"`
+	OwnerEmail      string   `json:"owner_email,omitempty"`
+	Tags            []string `json:"tags,omitempty"`
+	AssetCount      int      `json:"asset_count"`
+	DomainCount     int      `json:"domain_count"`
+	WebsiteCount    int      `json:"website_count"`
+	ServiceCount    int      `json:"service_count"`
+	RepositoryCount int      `json:"repository_count"`
+	CloudCount      int      `json:"cloud_count"`
+	CredentialCount int      `json:"credential_count"`
+	RiskScore       int      `json:"risk_score"`
+	FindingCount    int      `json:"finding_count"`
+	// The two parts of the open figure.
+	WorkCount          int       `json:"work_count"`
+	InformationalCount int       `json:"informational_count"`
+	CreatedAt          time.Time `json:"created_at"`
+	UpdatedAt          time.Time `json:"updated_at"`
 	// Rule is set when the group fills itself (a rule group).
 	Rule *GroupRuleResponse `json:"rule,omitempty"`
 }
@@ -138,12 +141,14 @@ type BulkDeleteRequest struct {
 
 // AssetGroupStatsResponse represents stats response.
 type AssetGroupStatsResponse struct {
-	Total            int64            `json:"total"`
-	ByEnvironment    map[string]int64 `json:"by_environment"`
-	ByCriticality    map[string]int64 `json:"by_criticality"`
-	TotalAssets      int64            `json:"total_assets"`
-	TotalFindings    int64            `json:"total_findings"`
-	AverageRiskScore float64          `json:"average_risk_score"`
+	Total              int64            `json:"total"`
+	ByEnvironment      map[string]int64 `json:"by_environment"`
+	ByCriticality      map[string]int64 `json:"by_criticality"`
+	TotalAssets        int64            `json:"total_assets"`
+	TotalFindings      int64            `json:"total_findings"`
+	WorkCount          int64            `json:"work_count"`
+	InformationalCount int64            `json:"informational_count"`
+	AverageRiskScore   float64          `json:"average_risk_score"`
 	// FindingsAsOf is present when the finding counts lag behind: they do not
 	// contain changes made after this time yet.
 	FindingsAsOf *time.Time `json:"findings_as_of,omitempty"`
@@ -176,27 +181,29 @@ func businessUnitIDString(id *shared.ID) string {
 
 func toAssetGroupResponse(g *assetgroup.AssetGroup) AssetGroupResponse {
 	return AssetGroupResponse{
-		ID:              g.ID().String(),
-		Name:            g.Name(),
-		Description:     g.Description(),
-		Environment:     g.Environment().String(),
-		Criticality:     g.Criticality().String(),
-		BusinessUnit:    g.BusinessUnit(),
-		BusinessUnitID:  businessUnitIDString(g.BusinessUnitID()),
-		Owner:           g.Owner(),
-		OwnerEmail:      g.OwnerEmail(),
-		Tags:            g.Tags(),
-		AssetCount:      g.AssetCount(),
-		DomainCount:     g.DomainCount(),
-		WebsiteCount:    g.WebsiteCount(),
-		ServiceCount:    g.ServiceCount(),
-		RepositoryCount: g.RepositoryCount(),
-		CloudCount:      g.CloudCount(),
-		CredentialCount: g.CredentialCount(),
-		RiskScore:       g.RiskScore(),
-		FindingCount:    g.FindingCount(),
-		CreatedAt:       g.CreatedAt(),
-		UpdatedAt:       g.UpdatedAt(),
+		ID:                 g.ID().String(),
+		Name:               g.Name(),
+		Description:        g.Description(),
+		Environment:        g.Environment().String(),
+		Criticality:        g.Criticality().String(),
+		BusinessUnit:       g.BusinessUnit(),
+		BusinessUnitID:     businessUnitIDString(g.BusinessUnitID()),
+		Owner:              g.Owner(),
+		OwnerEmail:         g.OwnerEmail(),
+		Tags:               g.Tags(),
+		AssetCount:         g.AssetCount(),
+		DomainCount:        g.DomainCount(),
+		WebsiteCount:       g.WebsiteCount(),
+		ServiceCount:       g.ServiceCount(),
+		RepositoryCount:    g.RepositoryCount(),
+		CloudCount:         g.CloudCount(),
+		CredentialCount:    g.CredentialCount(),
+		RiskScore:          g.RiskScore(),
+		FindingCount:       g.FindingCount(),
+		WorkCount:          g.WorkCount(),
+		InformationalCount: g.InformationalCount(),
+		CreatedAt:          g.CreatedAt(),
+		UpdatedAt:          g.UpdatedAt(),
 	}
 }
 
@@ -617,13 +624,15 @@ func (h *AssetGroupHandler) GetStats(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
 	_ = json.NewEncoder(w).Encode(AssetGroupStatsResponse{
-		Total:            stats.Total,
-		ByEnvironment:    byEnv,
-		ByCriticality:    byCrit,
-		TotalAssets:      stats.TotalAssets,
-		TotalFindings:    stats.TotalFindings,
-		AverageRiskScore: stats.AverageRiskScore,
-		FindingsAsOf:     stats.FindingsAsOf,
+		Total:              stats.Total,
+		ByEnvironment:      byEnv,
+		ByCriticality:      byCrit,
+		TotalAssets:        stats.TotalAssets,
+		TotalFindings:      stats.TotalFindings,
+		WorkCount:          stats.WorkCount,
+		InformationalCount: stats.InformationalCount,
+		AverageRiskScore:   stats.AverageRiskScore,
+		FindingsAsOf:       stats.FindingsAsOf,
 	})
 }
 

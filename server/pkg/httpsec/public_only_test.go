@@ -200,7 +200,7 @@ func TestPublicOnlyClient_ProxyMayBePrivate(t *testing.T) {
 	fp := newFakeProxy(t, "200 Connection established")
 	d := publicOnlyDialer(proxyDialer(fp))
 	r := mainProxy(t, "http://10.1.2.3:3128")
-	tr := buildProxiedTransport(newGuardedTransport(d), d, clientOptions{class: ClassIdentity}, r, r.routeFor(ClassIdentity))
+	tr := buildProxiedTransport(newGuardedTransport(d), d, clientOptions{class: ClassIdentity}, r, r.routeFor(ClassIdentity), "https")
 	c, err := tr.DialContext(context.Background(), "tcp", "203.0.113.60:443")
 	if err != nil {
 		t.Fatalf("tunnel through the private proxy refused: %v", err)

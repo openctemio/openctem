@@ -3,6 +3,7 @@ package middleware
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -106,6 +107,15 @@ func timeoutHandler(limit func(*http.Request) time.Duration, log *logger.Logger)
 				return
 			case <-ctx.Done():
 				// Timeout occurred
+				// A read deadline that expires cancels the request's context
+				// too. That is not the request timing out: the handler, which
+				// is no longer reading, still answers.
+				if errors.Is(ctx.Err(), context.Canceled) && tw.readBounded() {
+					<-done
+					tw.commitTrailers()
+					return
+				}
+
 				tw.mu.Lock()
 				defer tw.mu.Unlock()
 
@@ -138,6 +148,14 @@ type timeoutWriter struct {
 	h        http.Header
 	written  bool
 	timedOut bool
+	// readDeadline is set while the handler bounds the reading of the body.
+	readDeadline bool
+}
+
+func (tw *timeoutWriter) readBounded() bool {
+	tw.mu.Lock()
+	defer tw.mu.Unlock()
+	return tw.readDeadline && !tw.timedOut
 }
 
 // expiredLocked reports whether the deadline has passed before the handler
@@ -250,6 +268,21 @@ func (tw *timeoutWriter) SetWriteDeadline(t time.Time) error {
 		return context.DeadlineExceeded
 	}
 	return http.NewResponseController(tw.ResponseWriter).SetWriteDeadline(t)
+}
+
+// SetReadDeadline bounds the reading of the request body
+// (http.ResponseController).
+func (tw *timeoutWriter) SetReadDeadline(t time.Time) error {
+	tw.mu.Lock()
+	defer tw.mu.Unlock()
+	if tw.expiredLocked() {
+		return context.DeadlineExceeded
+	}
+	err := http.NewResponseController(tw.ResponseWriter).SetReadDeadline(t)
+	if err == nil {
+		tw.readDeadline = !t.IsZero()
+	}
+	return err
 }
 
 // Hijack implements http.Hijacker interface to support WebSocket connections.

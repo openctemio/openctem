@@ -15,6 +15,8 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -53,7 +55,7 @@ func (rt *routedTransport) RoundTrip(req *http.Request) (*http.Response, error) 
 	p := routes.routeFor(rt.opts.class)
 	var tr http.RoundTripper = rt.base
 	if p != nil {
-		tr = rt.proxiedTransport(routes, p)
+		tr = rt.proxiedTransport(routes, p, req.URL.Scheme)
 	}
 	resp, err := tr.RoundTrip(req)
 	if !rt.opts.fixed {
@@ -75,9 +77,11 @@ func (rt *routedTransport) CloseIdleConnections() {
 	}
 }
 
-// proxiedTransport returns the transport of proxy p under routes, building
-// it on first use; a new route table drops the transports of the old one.
-func (rt *routedTransport) proxiedTransport(routes *Routes, p *routeProxy) *http.Transport {
+// proxiedTransport returns the transport of proxy p under routes for the
+// requests of one scheme (the scheme is part of the routing decision),
+// building it on first use; a new route table drops the transports of the old
+// one.
+func (rt *routedTransport) proxiedTransport(routes *Routes, p *routeProxy, scheme string) *http.Transport {
 	rt.mu.Lock()
 	defer rt.mu.Unlock()
 	if rt.gen != routes.gen {
@@ -87,12 +91,13 @@ func (rt *routedTransport) proxiedTransport(routes *Routes, p *routeProxy) *http
 		rt.proxied = map[string]*http.Transport{}
 		rt.gen = routes.gen
 	}
-	if t := rt.proxied[p.id]; t != nil {
+	key := p.id + " " + scheme
+	if t := rt.proxied[key]; t != nil {
 		return t
 	}
-	t := buildProxiedTransport(rt.base, rt.dialer, rt.opts, routes, p)
+	t := buildProxiedTransport(rt.base, rt.dialer, rt.opts, routes, p, scheme)
 	registerGuardedTransport(t)
-	rt.proxied[p.id] = t
+	rt.proxied[key] = t
 	return t
 }
 
@@ -102,7 +107,7 @@ func (rt *routedTransport) proxiedTransport(routes *Routes, p *routeProxy) *http
 // to the address the guard checked (dialThroughProxy). TLS then runs over
 // the tunnel with the destination's own name, so certificate checks and the
 // Host header are unchanged.
-func buildProxiedTransport(base *http.Transport, d guardedDialer, opts clientOptions, routes *Routes, p *routeProxy) *http.Transport {
+func buildProxiedTransport(base *http.Transport, d guardedDialer, opts clientOptions, routes *Routes, p *routeProxy, scheme string) *http.Transport {
 	t := base.Clone()
 	t.Proxy = nil
 	t.DialTLSContext = nil
@@ -111,14 +116,26 @@ func buildProxiedTransport(base *http.Transport, d guardedDialer, opts clientOpt
 	proxyDial.perRequest = false
 	proxyDial.publicOnly = false
 	t.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
-		dec, err := decideRoute(ctx, addr, d, opts, routes)
+		host, port, err := net.SplitHostPort(addr)
+		if err != nil {
+			return nil, fmt.Errorf("ssrf guard: %w", ErrBlockedDestination)
+		}
+		plan, err := planDestination(ctx, scheme, host, port, d, opts, routes)
 		if err != nil {
 			return nil, err
 		}
-		if dec.direct {
+		if plan.direct {
 			return d.dialContext(ctx, network, addr)
 		}
-		return dialThroughProxy(ctx, proxyDial, routes, p, dec.target)
+		// The name a refused address may be tried under: only one this
+		// destination could have gone by had the server not resolved it.
+		var name string
+		if !plan.byName && net.ParseIP(host) == nil {
+			if alt, err := planByName(scheme, host, addr, d, opts, routes); err == nil {
+				name = alt.target
+			}
+		}
+		return dialPlanned(ctx, proxyDial, routes, p, plan.target, name)
 	}
 	// A custom dialer turns HTTP/2 off unless asked for.
 	t.ForceAttemptHTTP2 = true
@@ -135,78 +152,26 @@ func buildProxiedTransport(base *http.Transport, d guardedDialer, opts clientOpt
 	return t
 }
 
-// routeDecision is where one destination goes: directly (through the
-// guard), or through the proxy to target.
-type routeDecision struct {
-	direct bool
-	// target is the host:port the proxy is asked to connect to: the
-	// address the guard checked, or the name only when the server cannot
-	// resolve it and the client may let the proxy look it up.
-	target string
-}
-
-// decideRoute applies the guard to a destination (host:port) before any
-// proxy sees it.
-//
-//   - a destination on the reach-directly list, or a loopback name: direct
-//     (the guard decides; it refuses loopback);
-//   - a dangerous name or a blocked address literal: refused;
-//   - a name with any blocked local answer: refused;
-//   - a private address or a name with a private local answer (a range the
-//     installation opened): direct, so internal services never go out
-//     through the proxy;
-//   - a name with public local answers: through the proxy to the first
-//     checked address (pinned), never to the name, so the proxy cannot
-//     resolve it again to another address (rebinding, split-horizon DNS);
-//   - a name the server cannot resolve: through the proxy by name, only for
-//     a platform-chosen client or a name the class may look up (known
-//     services and the administrator's list); otherwise refused.
-func decideRoute(ctx context.Context, addr string, d guardedDialer, opts clientOptions, routes *Routes) (routeDecision, error) {
-	host, port, err := net.SplitHostPort(addr)
-	if err != nil {
-		return routeDecision{}, fmt.Errorf("ssrf guard: %w", ErrBlockedDestination)
+// dialPlanned opens the tunnel to target. A proxy that allows destinations
+// by name refuses an address with 403: the destination is then tried once
+// more by name (name, "" when it may not go by name), and while the proxy is
+// remembered as deciding by name it is asked that way at once.
+func dialPlanned(ctx context.Context, proxyDial guardedDialer, routes *Routes, p *routeProxy, target, name string) (net.Conn, error) {
+	if name == "" {
+		return dialThroughProxy(ctx, proxyDial, routes, p, target)
 	}
-	if m, err := routes.noProxy(&url.URL{Scheme: schemeHTTPS, Host: addr}); err != nil || m == nil {
-		return routeDecision{direct: true}, nil //nolint:nilerr // a reach-directly match: the guarded direct dial decides
+	if p.decidesByName() {
+		return dialThroughProxy(ctx, proxyDial, routes, p, name)
 	}
-	if isDangerousHost(host) {
-		return routeDecision{}, fmt.Errorf("ssrf guard: %w", ErrBlockedDestination)
+	conn, err := dialThroughProxy(ctx, proxyDial, routes, p, target)
+	var refused *ProxyRefusedError
+	if !errors.As(err, &refused) || refused.Status != http.StatusForbidden {
+		return conn, err
 	}
-	blocked := func(ip net.IP) bool { return isIPBlocked(ip, d.privateOK) }
-	if d.publicOnly || (d.perRequest && !instancePrivateAllowed(ctx)) {
-		blocked = isIPBlockedStrict
+	if conn, err = dialThroughProxy(ctx, proxyDial, routes, p, name); err == nil {
+		p.rememberByName()
 	}
-	if ip := net.ParseIP(host); ip != nil {
-		if blocked(ip) {
-			return routeDecision{}, fmt.Errorf("ssrf guard: %w", ErrBlockedDestination)
-		}
-		if IsPrivateIP(ip) {
-			return routeDecision{direct: true}, nil
-		}
-		return routeDecision{target: net.JoinHostPort(ip.String(), port)}, nil
-	}
-	lctx, cancel := context.WithTimeout(ctx, proxyResolveTimeout)
-	defer cancel()
-	ips, err := resolveSafeIPsWith(lctx, d.resolver, host, blocked)
-	if errors.Is(err, ErrUnresolvable) {
-		lookup := routes
-		if d.publicOnly {
-			lookup = nil // the built-in services only, not the operator's list
-		}
-		if (opts.platform && !d.publicOnly) || lookup.mayLookup(opts.class, host) {
-			return routeDecision{target: addr}, nil
-		}
-		return routeDecision{}, &ProxyLookupError{Host: host}
-	}
-	if err != nil {
-		return routeDecision{}, fmt.Errorf("ssrf guard: %w", err)
-	}
-	for _, ip := range ips {
-		if IsPrivateIP(ip) {
-			return routeDecision{direct: true}, nil
-		}
-	}
-	return routeDecision{target: net.JoinHostPort(ips[0].String(), port)}, nil
+	return conn, err
 }
 
 // proxyConnectTimeout bounds the tunnel set-up when the request has no
@@ -218,6 +183,9 @@ const proxyConnectTimeout = 30 * time.Second
 // well), SOCKS5 CONNECT for a socks5 proxy. Only the proxy's own address may
 // be private (proxyDial).
 func dialThroughProxy(ctx context.Context, proxyDial guardedDialer, routes *Routes, p *routeProxy, target string) (net.Conn, error) {
+	if p.held {
+		return nil, ErrRouteHeld
+	}
 	if p.url.Scheme == schemeSOCKS5 {
 		return dialSOCKS5(ctx, proxyDial, p, target)
 	}
@@ -259,7 +227,7 @@ func dialThroughProxy(ctx context.Context, proxyDial guardedDialer, routes *Rout
 	// cannot be reached.
 	if resp.StatusCode != http.StatusOK {
 		_ = conn.Close()
-		return nil, &ProxyRefusedError{Status: resp.StatusCode}
+		return nil, &ProxyRefusedError{Status: resp.StatusCode, Schemes: signInSchemes(resp)}
 	}
 	_ = conn.SetDeadline(time.Time{})
 	if br.Buffered() > 0 {
@@ -267,6 +235,32 @@ func dialThroughProxy(ctx context.Context, proxyDial guardedDialer, routes *Rout
 	}
 	return conn, nil
 }
+
+// signInSchemes names the sign-in methods of a 407, from a fixed list.
+func signInSchemes(resp *http.Response) []string {
+	if resp.StatusCode != http.StatusProxyAuthRequired {
+		return nil
+	}
+	var out []string
+	for _, header := range resp.Header.Values("Proxy-Authenticate") {
+		for _, challenge := range strings.Split(header, ",") {
+			word, _, _ := strings.Cut(strings.TrimSpace(challenge), " ")
+			for _, known := range []string{schemeBasic, "Digest", schemeNegotiate, schemeNTLM} {
+				if strings.EqualFold(word, known) && !slices.Contains(out, known) {
+					out = append(out, known)
+				}
+			}
+		}
+	}
+	return out
+}
+
+// Proxy sign-in methods.
+const (
+	schemeBasic     = "Basic"
+	schemeNegotiate = "Negotiate"
+	schemeNTLM      = "NTLM"
+)
 
 // dialProxy dials the proxy itself; a failure is a proxy that cannot be
 // reached (a refused proxy address stays a guard refusal).
@@ -337,6 +331,9 @@ func (e *ProxyLookupError) Unwrap() error { return ErrUnresolvable }
 // other than 200 (it refused the destination or wants a sign-in).
 type ProxyRefusedError struct {
 	Status int
+	// Schemes are the sign-in methods a 407 named, from a fixed list of
+	// names; never the header's own text.
+	Schemes []string
 }
 
 func (e *ProxyRefusedError) Error() string {

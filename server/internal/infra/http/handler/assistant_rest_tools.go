@@ -84,16 +84,16 @@ func assistantRESTTools(read personRead) []mcpTool {
 		},
 		{
 			Name: "list_sensors",
-			Description: "The organization's sensors: name, whether each is online, version, capabilities, last contact and " +
-				"current load. Filters: health, status, search." + mcpUntrustedHint,
+			Description: "The organization's sensors as the Sensors page shows them: name, display_state " +
+				"(working, needs_attention, offline, paused, connecting, removed), top_reason, the problems with " +
+				"their fix (health_reasons), the zones each one scans and the networks of those zones, version, " +
+				"capabilities, last contact and load. Filters: health, status, search." + mcpUntrustedHint,
 			InputSchema: json.RawMessage(`{"type":"object","properties":{` +
 				`"health":{"type":"string","enum":["unknown","online","late","stale","offline","error"]},` +
 				`"status":{"type":"string","enum":["active","disabled","revoked"]},` +
 				`"search":{"type":"string"},` + assistantPaging + `}}`),
 			RequiredPerm: string(permission.SensorsRead),
-			call: restListTool(read, "/api/v1/sensors", "sensors", map[string]string{argHealth: argHealth, argStatus: argStatus, argSearch: argSearch},
-				"id", assetNameField, "type", "description", argStatus, argHealth, "status_message", "version", "capabilities", "region",
-				"current_jobs", "available_slots", "last_seen_at", "heartbeat_state", "error_count"),
+			call:         listSensorsTool(read),
 		},
 		{
 			Name: "scope_summary",
@@ -114,6 +114,13 @@ func assistantRESTTools(read personRead) []mcpTool {
 // restListTool is a tool over one list endpoint. params maps an argument to
 // the endpoint's query parameter; fields are the row fields passed on.
 func restListTool(read personRead, path, key string, params map[string]string, fields ...string) func(context.Context, string, json.RawMessage) (any, error) {
+	return restListToolWith(read, path, key, params, nil, fields...)
+}
+
+// rowAdder adds to the listed rows what another endpoint knows about them.
+type rowAdder func(ctx context.Context, rows []map[string]json.RawMessage) error
+
+func restListToolWith(read personRead, path, key string, params map[string]string, add rowAdder, fields ...string) func(context.Context, string, json.RawMessage) (any, error) {
 	return func(ctx context.Context, _ string, raw json.RawMessage) (any, error) {
 		var a map[string]any
 		if err := parseToolArgs(raw, &a); err != nil {
@@ -142,7 +149,71 @@ func restListTool(read personRead, path, key string, params map[string]string, f
 		for _, r := range append(res.Data, res.Items...) {
 			rows = append(rows, pick(r, fields))
 		}
+		if add != nil {
+			if err := add(ctx, rows); err != nil {
+				return nil, err
+			}
+		}
 		return untrustedResult(map[string]any{key: rows}, pageMeta(pagination.Pagination{Page: page, PerPage: limit}, res.Total)), nil
+	}
+}
+
+// listSensorsTool is list_sensors: the sensor list with the words the page
+// uses, and each sensor's zones.
+func listSensorsTool(read personRead) func(context.Context, string, json.RawMessage) (any, error) {
+	return restListToolWith(read, "/api/v1/sensors", "sensors",
+		map[string]string{argHealth: argHealth, argStatus: argStatus, argSearch: argSearch}, addSensorZones(read),
+		"id", assetNameField, "type", "description", argStatus, argHealth, argState, "display_state", "top_reason",
+		"health_reasons", "status_message", "version", "capabilities", "region",
+		"current_jobs", "available_slots", "last_seen_at", "heartbeat_state", "error_count")
+}
+
+// addSensorZones adds each sensor's zones with their networks: one read for
+// the whole page of rows. A person who may not see scan zones gets the
+// sensors without them.
+func addSensorZones(read personRead) rowAdder {
+	return func(ctx context.Context, rows []map[string]json.RawMessage) error {
+		if len(rows) == 0 {
+			return nil
+		}
+		body, err := read(ctx, "/api/v1/scan-zones")
+		if errors.Is(err, shared.ErrForbidden) || errors.Is(err, shared.ErrNotFound) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		type zone struct {
+			Name   string   `json:"name"`
+			Ranges []string `json:"ranges"`
+		}
+		var res struct {
+			Data []struct {
+				zone
+				SensorIDs []string `json:"sensor_ids"`
+			} `json:"data"`
+		}
+		if err := json.Unmarshal(body, &res); err != nil {
+			return fmt.Errorf("assistant read scan zones: %w", err)
+		}
+		bySensor := map[string][]zone{}
+		for _, z := range res.Data {
+			for _, id := range z.SensorIDs {
+				bySensor[id] = append(bySensor[id], z.zone)
+			}
+		}
+		for _, row := range rows {
+			var id string
+			if json.Unmarshal(row["id"], &id) != nil || len(bySensor[id]) == 0 {
+				continue
+			}
+			zones, err := json.Marshal(bySensor[id])
+			if err != nil {
+				return err
+			}
+			row["zones"] = zones
+		}
+		return nil
 	}
 }
 

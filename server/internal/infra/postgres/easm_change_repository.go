@@ -62,7 +62,8 @@ func changeUnion(ctx context.Context) string {
 	return `
 	SELECT h.id::text AS id, h.changed_at AS at, h.asset_id AS asset_id, a.name AS asset_name, a.asset_type AS asset_type,
 	       CASE WHEN h.change_type IN ('appeared', 'recovered') THEN
-	                 CASE a.asset_type WHEN 'certificate' THEN 'cert_changed' WHEN 'service' THEN 'port_opened' ELSE 'host_added' END
+	                 CASE a.asset_type WHEN 'certificate' THEN 'cert_changed' WHEN 'service' THEN 'port_opened'
+	                      ELSE CASE h.change_type WHEN 'recovered' THEN 'host_returned' ELSE 'host_added' END END
 	            ELSE CASE a.asset_type WHEN 'service' THEN 'port_closed' ELSE 'host_removed' END
 	       END AS kind,
 	       h.change_type::text AS detail, ''::text AS old_value, ''::text AS new_value,
@@ -106,7 +107,7 @@ func changeUnion(ctx context.Context) string {
 	LEFT JOIN assets a ON a.id = x.asset_id AND a.tenant_id = x.tenant_id
 	WHERE x.tenant_id = $1 AND x.first_seen_at >= $2 AND x.first_seen_at < $3
 	  AND x.state <> 'false_positive' AND NOT (x.event_type = ANY($5))
-	  AND (x.asset_id IS NULL OR (a.id IS NOT NULL AND a.deleted_at IS NULL))` + notRejectedFor("x.asset_id") + `
+	  AND (x.asset_id IS NULL OR (a.id IS NOT NULL AND a.deleted_at IS NULL))` + MetricsInventorySQL(ctx, "x.asset_id") + `
 	UNION ALL` + webChangeBranches(ctx)
 }
 

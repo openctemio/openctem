@@ -1,7 +1,7 @@
 // Package httpsec provides SSRF-safe URL validation and HTTP client
 // construction. Any code path that fetches a URL chosen at runtime by
 // a tenant (webhook delivery, avatar import, OAuth callback, SCM
-// discovery) MUST pipe the URL through ValidateURL before dialing,
+// discovery) MUST pipe the URL through CheckDestination before dialing,
 // otherwise an attacker who controls that URL can point it at the
 // cloud metadata service (169.254.169.254) or internal RFC1918 ranges
 // and read back secrets via response echo.
@@ -349,20 +349,10 @@ func hardBlockReason(ip net.IP) (HardBlockReason, bool) {
 	return "", false
 }
 
-// ValidateHost resolves host (a bare hostname or host:port) and rejects it if
-// any resolved A/AAAA record falls in a blocked CIDR, under the same policy as
-// the HTTP SSRF guard. For non-HTTP outbound targets such as SMTP relays.
-// Fail-closed on DNS resolution failure. Internal targets (RFC1918) are only
-// permitted when the operator sets the allow-private flag (same as webhooks).
-func ValidateHost(ctx context.Context, host string) error {
-	_, err := ResolveSafeHost(ctx, host)
-	return err
-}
-
-// ResolveSafeHost validates host (a bare hostname or host:port) exactly like
-// ValidateHost — every resolved A/AAAA record must be out of the blocked
-// ranges under the current policy — and additionally returns one safe resolved
-// IP. Callers that dial a non-HTTP target (e.g. SMTP) should dial this pinned
+// ResolveSafeHost resolves host (a bare hostname or host:port) for a non-HTTP
+// target such as a mail relay: every A/AAAA record must be out of the blocked
+// ranges under the current policy, and one safe resolved IP is returned.
+// Callers dial this pinned
 // IP rather than re-resolve the hostname at dial time; re-resolving reopens a
 // DNS-rebinding TOCTOU window where the second lookup returns an internal IP.
 // Fail-closed on DNS resolution failure.
@@ -468,48 +458,14 @@ func resolveSafeIPsWith(ctx context.Context, resolver ipResolver, host string, b
 type ValidationResult struct {
 	URL         *url.URL
 	ResolvedIPs []net.IP
-}
-
-// ValidateURL parses rawURL, confirms scheme is http/https, blocks
-// common dangerous hostnames, resolves DNS and rejects if any A/AAAA
-// hits a blocked CIDR. Returns the parsed URL + pinned IPs. On any
-// failure, returns an error — callers MUST NOT proceed to dial.
-//
-// Fail-closed on DNS lookup failure: if we cannot resolve, we cannot
-// verify the target is safe, so the request is rejected.
-func ValidateURL(rawURL string) (*ValidationResult, error) {
-	parsed, err := url.Parse(rawURL)
-	if err != nil {
-		// url.Parse wraps its error in *url.Error, whose text repeats the whole
-		// input. The input is often a credential (a Slack or Teams webhook URL,
-		// a URL with a token in its query), and this error reaches status
-		// fields and logs, so keep only the reason.
-		var ue *url.Error
-		if errors.As(err, &ue) {
-			err = ue.Err
-		}
-		return nil, fmt.Errorf("invalid URL: %w", err)
-	}
-	if parsed.Scheme != "http" && parsed.Scheme != "https" {
-		return nil, fmt.Errorf("unsupported scheme: %s (only http/https allowed)", parsed.Scheme)
-	}
-
-	if parsed.Hostname() == "" {
-		return nil, fmt.Errorf("URL has no host")
-	}
-
-	lookupCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	validIPs, err := resolveSafeIPs(lookupCtx, net.DefaultResolver, parsed.Hostname())
-	if err != nil {
-		return nil, err
-	}
-	return &ValidationResult{URL: parsed, ResolvedIPs: validIPs}, nil
+	// ByName: the server cannot resolve the name and the proxy will be asked
+	// to; ResolvedIPs is then empty.
+	ByName bool
 }
 
 // SafeHTTPClient returns an *http.Client whose dialer rejects any
 // connection attempt to a blocked CIDR at the transport layer. This
-// is the belt to ValidateURL's braces: even if a caller forgets to
+// is the belt to CheckDestination's braces: even if a caller forgets to
 // validate up front, the dial will fail closed. Use this as the
 // default http.Client for tenant-facing outbound HTTP.
 //
@@ -521,7 +477,7 @@ func ValidateURL(rawURL string) (*ValidationResult, error) {
 // request's hostname for the Host header and for TLS SNI and certificate
 // verification, so HTTPS keeps working unchanged.
 //
-// Callers should still ValidateURL themselves because the dialer-only
+// Callers should still CheckDestination themselves because the dialer-only
 // check happens AFTER DNS resolution, so a request to a
 // tenant-supplied URL will have burned a DNS lookup and possibly
 // emitted it to a DNS server the attacker controls. ValidateURL
@@ -544,14 +500,21 @@ func PrivateAllowedHTTPClient(timeout time.Duration, opts ...ClientOption) *http
 	return newSafeHTTPClient(timeout, d, opts...)
 }
 
-// ValidateHostAllowPrivate is ValidateHost for a destination an operator
-// allowed on a private network (see PrivateAllowedHTTPClient).
-func ValidateHostAllowPrivate(ctx context.Context, host string) error {
-	_, err := resolveSafeIPsPolicy(ctx, net.DefaultResolver, host, true)
-	return err
-}
-
 type instancePrivateKey struct{}
+
+// savedCheckTimeout bounds a save check made where there is no request context.
+const savedCheckTimeout = 30 * time.Second
+
+// CheckDestinationOnSave is CheckDestination for the callers that have no
+// context to pass: client constructors and field validators that check a saved
+// address, and the start-up check of an operator's feed address. The check reads
+// no request values there, so the one root context for them is here. A caller
+// with a context uses CheckDestination.
+func CheckDestinationOnSave(rawURL string, opts ...ClientOption) (*ValidationResult, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), savedCheckTimeout)
+	defer cancel()
+	return CheckDestination(ctx, rawURL, opts...)
+}
 
 // WithInstancePrivate marks ctx so a RequestPolicyHTTPClient connection made
 // for it may reach the private ranges this installation opened (the

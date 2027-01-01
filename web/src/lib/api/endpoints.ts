@@ -1160,6 +1160,9 @@ export const sensorEndpoints = {
    */
   update: (sensorId: string) => `${API_BASE.SENSORS}/${sensorId}`,
 
+  /** Say where a sensor stands. */
+  position: (sensorId: string) => `${API_BASE.SENSORS}/${encodeURIComponent(sensorId)}/position`,
+
   /**
    * Delete sensor
    */
@@ -1676,6 +1679,10 @@ export const scanRunEndpoints = {
    * How each stage of a run was planned (counts by reason; research/27).
    */
   stages: (runId: string) => `/api/v1/scan-runs/${encodeURIComponent(runId)}/stages`,
+
+  /** Why the run was allowed to scan its targets. */
+  scopeDecisions: (runId: string) =>
+    `/api/v1/scan-runs/${encodeURIComponent(runId)}/scope-decisions`,
 
   /** A run's timeline: every change of its tasks, oldest first (research/62 P0-4). */
   events: (runId: string) => `/api/v1/scan-runs/${encodeURIComponent(runId)}/events`,

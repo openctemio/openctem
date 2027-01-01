@@ -76,13 +76,16 @@ export function PendingTaskException({ batch }: { batch: ApprovalBatch }) {
 /**
  * The pending exception banner and the "Request exception" action. `writable`
  * is the task page's own rule (open task, every finding visible, remediation
- * write); the request also needs findings:write.
+ * write); the request also needs findings:write or findings:request.
  */
 export function useTaskException(taskId: string, taskVersion: number, writable: boolean) {
   const { t } = useTranslation()
   const { hasPermission } = usePermissions()
   const canRead = hasPermission(Permission.FindingsRead)
-  const canRequest = writable && hasPermission(Permission.FindingsWrite)
+  // An exception request is a request: either right asks, as for one finding.
+  const canRequest =
+    writable &&
+    (hasPermission(Permission.FindingsWrite) || hasPermission(Permission.FindingsRequest))
   const { batch, mutate } = usePendingTaskException(taskId, canRead)
   const [open, setOpen] = useState(false)
 

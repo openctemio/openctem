@@ -1,8 +1,8 @@
 'use client'
 
 /**
- * My Work "Tasks" tab: the open remediation tasks assigned to the caller or
- * to a group they belong to (`assignee=me`), earliest deadline first. The
+ * My Work "Tasks" tab: the remediation tasks to do (on hold ones are not)
+ * assigned to the caller or to a group they belong to (`assignee=me`), earliest deadline first. The
  * full list and its views live on /remediation/tasks.
  */
 
@@ -19,16 +19,17 @@ import { DataTable } from '@/features/shared'
 import { ErrorState } from '@/features/shared/components/error-state'
 import type { RemediationTask, TaskState } from '../api/types'
 import { useTasks } from '../api/use-remediation-hub'
-import { DeadlinePill, TaskProgress, TaskStatePill } from './task-bits'
+import { DeadlinePill, TaskProgress, TaskStatePill, TaskSubline } from './task-bits'
 
-export const MY_TASK_STATES: TaskState[] = ['open', 'in_progress', 'verifying', 'on_hold']
+export const MY_TASK_STATES: TaskState[] = ['open', 'in_progress', 'verifying']
 
 /** The queue shows the top of the list; "View all" opens Tasks on the "mine" view. */
 const QUEUE_SIZE = 15
 
-export function useMyTaskCount(enabled: boolean): number | undefined {
-  const { data } = useTasks({ states: MY_TASK_STATES, mine: true, perPage: 1 }, enabled)
-  return data?.total
+/** Undefined while it is on its way, null when it could not be read. */
+export function useMyTaskCount(enabled: boolean): number | null | undefined {
+  const { data, error } = useTasks({ states: MY_TASK_STATES, mine: true, perPage: 1 }, enabled)
+  return data?.total ?? (error ? null : undefined)
 }
 
 export function MyTasksQueue() {
@@ -58,9 +59,7 @@ export function MyTasksQueue() {
             >
               {row.original.title}
             </Link>
-            {row.original.action_title && row.original.action_title !== row.original.title && (
-              <p className="text-muted-foreground truncate text-xs">{row.original.action_title}</p>
-            )}
+            <TaskSubline task={row.original} />
           </div>
         ),
       },

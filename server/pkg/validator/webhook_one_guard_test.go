@@ -3,6 +3,8 @@ package validator
 import (
 	"strings"
 	"testing"
+
+	"github.com/openctemio/openctem/server/pkg/httpsec"
 )
 
 // Integration and webhook URLs are judged by the one address guard the
@@ -27,7 +29,7 @@ func TestValidateWebhookURL_LiteralAddressesUseTheSharedGuard(t *testing.T) {
 		{"https://[2001:db8::10]/hook", false}, // documentation range
 		{"https://198.51.100.7/hook", false},
 	} {
-		err := ValidateWebhookURL(tc.url)
+		err := ValidateWebhookURL(tc.url, httpsec.ClassNotifications)
 		if (err != nil) != tc.blocked {
 			t.Errorf("%s: err %v, want blocked=%v", tc.url, err, tc.blocked)
 		}
@@ -38,13 +40,13 @@ func TestValidateWebhookURL_LiteralAddressesUseTheSharedGuard(t *testing.T) {
 // resolves to a blocked address: two answers would tell which names exist
 // inside the platform's network.
 func TestValidateWebhookURL_UnresolvableAndBlockedNamesAnswerAlike(t *testing.T) {
-	missing := ValidateWebhookURL("https://no-such-host.invalid/hook")
-	if missing == nil || !strings.Contains(missing.Error(), "does not resolve") {
-		t.Fatalf("err = %v, want \"does not resolve\"", missing)
+	missing := ValidateWebhookURL("https://no-such-host.invalid/hook", httpsec.ClassNotifications)
+	if missing == nil || !strings.Contains(missing.Error(), "was not found") {
+		t.Fatalf("err = %v, want \"was not found\"", missing)
 	}
 	// metadata.google.internal is refused by the guard as a blocked name,
 	// without a lookup.
-	blocked := ValidateWebhookURL("https://metadata.google.internal/hook")
+	blocked := ValidateWebhookURL("https://metadata.google.internal/hook", httpsec.ClassNotifications)
 	if blocked == nil || blocked.Error() != missing.Error() {
 		t.Fatalf("blocked name: err = %v, want the same words as a missing name (%v)", blocked, missing)
 	}

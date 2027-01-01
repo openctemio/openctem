@@ -69,6 +69,8 @@ type TokenPolicy struct {
 	// an administrator pasted): JWKSURI is not used and nothing is fetched.
 	// A key verifies only its own algorithm.
 	Keys *StaticKeySet
+	// cachedOnly takes the key from those already fetched, never the network.
+	cachedOnly bool
 	// usedKey, when set, is told the kid of the key that verified the token.
 	usedKey func(kid string)
 }
@@ -131,6 +133,12 @@ func (c *Client) VerifyJWT(ctx context.Context, raw string, claims jwtv5.Claims,
 				return nil, errors.New("alg does not match the pasted key")
 			}
 			key = k.key
+		} else if p.cachedOnly {
+			k, ok := c.cachedKey(p.JWKSURI, kid, jwksMaxStale)
+			if !ok {
+				return nil, ErrKeyNotFound
+			}
+			key = k
 		} else {
 			var err error
 			if key, err = c.key(ctx, p.JWKSURI, kid); err != nil {

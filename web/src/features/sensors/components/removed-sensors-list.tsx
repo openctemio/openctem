@@ -13,6 +13,7 @@ import {
   EmptyState,
   StackedCell,
 } from '@/features/shared'
+import type { DataTableSearch } from '@/features/shared/components/data-table/data-table'
 import type { ScanZone } from '@/lib/api/scan-zone-types'
 import type { Sensor } from '@/lib/api/sensor-types'
 import { formatDate } from '@/lib/app-locale'
@@ -32,6 +33,9 @@ export interface RemovedSensorsListProps {
   onView: (sensor: Sensor) => void
   /** Delete for good; the page asks before it does. */
   onDelete: (sensor: Sensor) => void
+  /** The page's search and status picker: the way back to the fleet. */
+  search?: DataTableSearch
+  toolbarStart?: ReactNode
   /** The active filter chips, above the rows. */
   toolbarBelow?: ReactNode
 }
@@ -49,6 +53,8 @@ export function RemovedSensorsList({
   onRetry,
   onView,
   onDelete,
+  search,
+  toolbarStart,
   toolbarBelow,
 }: RemovedSensorsListProps) {
   const { t } = useTranslation()
@@ -141,7 +147,9 @@ export function RemovedSensorsList({
       error={error}
       onRetry={onRetry}
       errorTitle={t('sensors.removed.errorTitle')}
+      search={search}
       searchPlaceholder={t('sensors.removed.search')}
+      toolbarStart={toolbarStart}
       showColumnToggle={false}
       toolbarBelow={toolbarBelow}
       emptyState={<EmptyState card={false} icon={Archive} title={t('sensors.removed.empty')} />}

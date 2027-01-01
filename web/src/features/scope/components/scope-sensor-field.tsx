@@ -169,8 +169,10 @@ export function ScopeSensorHint({ entry }: { entry: ApiScopeTarget }) {
   if (entry.sensor === 'too_wide') return <ScopeSensorTooWide />
   if (entry.sensor !== 'missing') return null
   return (
+    // The sentence has its own line, and wraps, so it never runs over the
+    // next column.
     <div
-      className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs"
+      className="flex flex-col items-start gap-1 text-xs whitespace-normal"
       data-testid="scope-sensor-missing"
     >
       <span className="inline-flex items-center gap-1 text-muted-foreground">

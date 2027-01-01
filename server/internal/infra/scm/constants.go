@@ -5,6 +5,7 @@ const (
 	// Connection messages
 	connectionSuccessful = "Connection successful"
 	authenticationFailed = "Authentication failed"
+	connectionFailed     = "Connection failed"
 
 	// GitLab URLs
 	defaultGitLabURL = "https://gitlab.com"

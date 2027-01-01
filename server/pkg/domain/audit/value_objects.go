@@ -204,6 +204,12 @@ const (
 	ActionAccountDeletionRequested Action = "account.deletion_requested"
 	ActionAccountDeletionCanceled  Action = "account.deletion_canceled"
 	ActionAccountErased            Action = "account.erased"
+	// The review of who has access: started, rows kept, finished (with the
+	// hash of the frozen result) and downloaded.
+	ActionAccessReviewStarted  Action = "access_review.started"
+	ActionAccessReviewDecided  Action = "access_review.decided"
+	ActionAccessReviewFinished Action = "access_review.finished"
+	ActionAccessReviewExported Action = "access_review.exported"
 	// ActionMemberLeft: a member left the organization themselves.
 	ActionMemberLeft Action = "member.left"
 	// ActionMemberAccessChanged: the end date of an external member's access
@@ -341,6 +347,10 @@ const (
 	// command re-keying a tenant's findings to the current identity recipe:
 	// counts re-keyed and merged, and the run id. One entry per tenant per run.
 	ActionFindingsRefingerprinted Action = "findings.refingerprinted"
+	// ActionFindingsOpenWorkRecounted records one run of the open-work-recount
+	// command filling or emptying the recounted work of stored trend days: the
+	// number of days, and the run. One entry per tenant per run.
+	ActionFindingsOpenWorkRecounted Action = "findings.open_work_recounted"
 	// ActionFindingsReclassified records one run of the refingerprint
 	// command moving a tenant's informational template-scan findings to
 	// exposures (closure reason reclassified_exposure, never fixed): the
@@ -1066,6 +1076,7 @@ func (a Action) IsValid() bool {
 		ActionMemberSuspended, ActionMemberReactivated, ActionMemberOffboarded, ActionMemberDataErased,
 		ActionAccountDeletionRequested, ActionAccountDeletionCanceled, ActionAccountErased, ActionMemberLeft,
 		ActionMemberAccessChanged,
+		ActionAccessReviewStarted, ActionAccessReviewDecided, ActionAccessReviewFinished, ActionAccessReviewExported,
 		ActionMemberOwnershipTransferRequested, ActionMemberOwnershipTransferred,
 		ActionMemberOwnershipTransferCanceled, ActionMemberOwnershipTransferDeclined,
 		ActionMemberOwnershipTransferExpired,
@@ -1083,7 +1094,7 @@ func (a Action) IsValid() bool {
 		ActionFindingRetestRequested, ActionFindingEvidenceRevealed, ActionFindingVerificationChecklistUpdated, ActionFindingClassified, ActionFindingTagsChanged,
 		ActionFindingRetestCheckSaved, ActionFindingRetestCheckRemoved, ActionFindingRetestCheckApproved,
 		ActionFindingCommentReactionRemoved, ActionFindingCommentEdited, ActionFindingCommentDeleted, ActionFindingDuplicateMarked, ActionFindingLocationChanged, ActionFindingIssueUnlinked, ActionFindingBountyReportChanged,
-		ActionFindingsRefingerprinted, ActionFindingsReclassified, ActionAssetsMerged, ActionFindingSLACorrected, ActionWebEndpointsBackfilled,
+		ActionFindingsRefingerprinted, ActionFindingsReclassified, ActionFindingsOpenWorkRecounted, ActionAssetsMerged, ActionFindingSLACorrected, ActionWebEndpointsBackfilled,
 		ActionFindingSeverityChanged, ActionFindingSeverityRequested, ActionFindingSeverityRequestClosed,
 		ActionBranchCreated, ActionBranchUpdated, ActionBranchDeleted, ActionBranchScanned, ActionBranchSetDefault,
 		ActionSLAPolicyCreated, ActionSLAPolicyUpdated, ActionSLAPolicyDeleted,
@@ -1215,6 +1226,7 @@ func (a Action) Category() string {
 	case ActionMemberAdded, ActionMemberRemoved, ActionMemberRoleChanged, ActionOwnerRoleDriftRemoved,
 		ActionMemberSuspended, ActionMemberReactivated, ActionMemberOffboarded, ActionMemberDataErased,
 		ActionMemberAccessChanged,
+		ActionAccessReviewStarted, ActionAccessReviewDecided, ActionAccessReviewFinished, ActionAccessReviewExported,
 		ActionMemberOwnershipTransferRequested, ActionMemberOwnershipTransferred,
 		ActionMemberOwnershipTransferCanceled, ActionMemberOwnershipTransferDeclined,
 		ActionMemberOwnershipTransferExpired,
@@ -1238,7 +1250,7 @@ func (a Action) Category() string {
 		ActionFindingTicketLinked, ActionFindingTicketUnlinked,
 		ActionFindingRetestRequested, ActionFindingEvidenceRevealed, ActionFindingVerificationChecklistUpdated, ActionFindingClassified, ActionFindingTagsChanged, ActionFindingCommentReactionRemoved, ActionFindingCommentEdited, ActionFindingCommentDeleted, ActionFindingDuplicateMarked, ActionFindingLocationChanged, ActionFindingIssueUnlinked, ActionFindingBountyReportChanged,
 		ActionFindingRetestCheckSaved, ActionFindingRetestCheckRemoved, ActionFindingRetestCheckApproved,
-		ActionFindingsRefingerprinted, ActionFindingsReclassified,
+		ActionFindingsRefingerprinted, ActionFindingsReclassified, ActionFindingsOpenWorkRecounted,
 		ActionFindingSeverityChanged, ActionFindingSeverityRequested, ActionFindingSeverityRequestClosed:
 		return "finding"
 	case ActionSavedViewCreated, ActionSavedViewUpdated, ActionSavedViewDeleted:
@@ -1365,9 +1377,10 @@ func (a Action) Category() string {
 type ResourceType string
 
 const (
-	ResourceTypeUser       ResourceType = "user"
-	ResourceTypeTenant     ResourceType = "tenant"
-	ResourceTypeMembership ResourceType = "membership"
+	ResourceTypeUser         ResourceType = "user"
+	ResourceTypeTenant       ResourceType = "tenant"
+	ResourceTypeMembership   ResourceType = "membership"
+	ResourceTypeAccessReview ResourceType = "access_review"
 	// ResourceTypeOrgTrust is a trust between two organizations (RFC-058).
 	ResourceTypeOrgTrust       ResourceType = "organization_trust"
 	ResourceTypeInvitation     ResourceType = "invitation"
@@ -1454,7 +1467,7 @@ func (r ResourceType) String() string {
 // IsValid checks if the resource type is valid.
 func (r ResourceType) IsValid() bool {
 	switch r {
-	case ResourceTypeUser, ResourceTypeTenant, ResourceTypeMembership,
+	case ResourceTypeUser, ResourceTypeTenant, ResourceTypeMembership, ResourceTypeAccessReview,
 		ResourceTypeInvitation, ResourceTypeRepository, ResourceTypeBranch,
 		ResourceTypeComponent, ResourceTypeVulnerability, ResourceTypeFinding,
 		ResourceTypeFindingComment, ResourceTypeSLAPolicy, ResourceTypeSavedView, ResourceTypeScan,
@@ -1594,7 +1607,7 @@ func SeverityForAction(a Action) Severity {
 		ActionAssetProviderAddressesMoved, ActionAssetProviderAddressesRestored,
 		ActionAssetLifecycleSnoozed, ActionAssetLifecycleUnsnoozed, ActionAssetAttributionDecided,
 		ActionAssetAttributionAutoConfirmed, ActionAssetAttributionChildrenLinked,
-		ActionAssetCreateMerged, ActionAssetGovernedTagsChanged, ActionFindingsRefingerprinted, ActionFindingsReclassified, ActionAssetsMerged, ActionFindingSLACorrected, ActionWebEndpointsBackfilled,
+		ActionAssetCreateMerged, ActionAssetGovernedTagsChanged, ActionFindingsRefingerprinted, ActionFindingsReclassified, ActionFindingsOpenWorkRecounted, ActionAssetsMerged, ActionFindingSLACorrected, ActionWebEndpointsBackfilled,
 		ActionAssetBulkStatusChanged, ActionAssetBulkTagsChanged, ActionAssetKeptHidden, ActionAssetCrownJewelChanged, ActionAssetImported, ActionAssetRenamed,
 		ActionMemberAdded, ActionInvitationAccepted,
 		ActionCampaignCreated, ActionCampaignUpdated, ActionCampaignStatusChanged,

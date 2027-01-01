@@ -138,6 +138,12 @@ func diagDeps(offline bool) (diag.Deps, func()) {
 		closers = append(closers, func() { _ = db.Close() })
 	}
 
+	// A key that does not load is the key check's finding; the checks that
+	// need it then report what cannot be read.
+	if enc, err := initEncryptor(cfg, logger.NewNop()); err == nil {
+		d.Encryptor = enc
+	}
+
 	// The clients log to nowhere: the commands' output is the report, and a
 	// Redis that is down is one failed check, not a page of dial errors.
 	quiet := logger.New(logger.Config{Level: "error", Output: io.Discard})

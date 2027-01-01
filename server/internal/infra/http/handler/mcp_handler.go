@@ -21,6 +21,7 @@ import (
 	mcpoauthapp "github.com/openctemio/openctem/server/internal/app/mcpoauth"
 	"github.com/openctemio/openctem/server/internal/app/scopeauth"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
+	"github.com/openctemio/openctem/server/internal/infra/redis"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/brand"
 	"github.com/openctemio/openctem/server/pkg/domain/aiact"
@@ -80,6 +81,9 @@ type mcpFindingReader interface {
 	// filter, as the caller, with a total that stops at 10,000: list_findings
 	// reads it.
 	ListFindingsBySpec(ctx context.Context, c finding.FilterCaller, spec *filterspec.Spec) (finding.FindingListPage, error)
+	// CountSpecCapped counts the findings of a filter as the caller, at most
+	// 10,000.
+	CountSpecCapped(ctx context.Context, c finding.FilterCaller, spec *filterspec.Spec) (int64, error)
 	// CountHeldBySpec counts the held findings the same filter selects.
 	CountHeldBySpec(ctx context.Context, c finding.FilterCaller, spec *filterspec.Spec) (int64, error)
 	// FindingTurns says whose turn each finding is; the findings come from a
@@ -115,7 +119,8 @@ type mcpSurfaceReader interface {
 }
 
 type mcpGroupReader interface {
-	ListGroups(ctx context.Context, tenantID shared.ID) ([]remediationdom.Group, error)
+	ListGroupsWork(ctx context.Context, tenantID shared.ID, freeOnly bool) ([]remediationdom.GroupWork, error)
+	GroupOwners(ctx context.Context, tenantID shared.ID, keys []string, freeOnly bool) (map[string][]remediationdom.GroupOwner, error)
 }
 
 type mcpComplianceReader interface {
@@ -200,6 +205,9 @@ type mcpTool struct {
 	// arguments does, instead of ActPerm; the strictest counts. With nil it
 	// names every kind the tool can do.
 	actPerms func(args json.RawMessage) []string
+	// actPermsOf replaces actPerms for one call, where only the stored records
+	// say what the call does.
+	actPermsOf func(ctx context.Context, tenantID string, args json.RawMessage) ([]string, error)
 	// Acts are the kinds of work the tool does beyond the one of its
 	// permission: a permission is often wider than the act. The strictest
 	// counts, so a kind that asks is asked for (aiact.DecideAct).
@@ -226,12 +234,19 @@ type mcpTool struct {
 	// check refuses a call that cannot be read before it is counted against
 	// any limit.
 	check func(args json.RawMessage) error
+	// require refuses a call that needs something done first, before it is
+	// counted or a person is asked; nil: nothing.
+	require func(ctx context.Context, tenantID string, args json.RawMessage) *mcpError
 	// records is how many records a call changes, for the daily limit; one
 	// when nil.
 	records func(args json.RawMessage) int
 	// list: a call with several records runs only where it runs at once, and
 	// is also the kind of work "many at once" (mcp_acts.go).
 	list bool
+	// many says whether a call changes several things, for a tool that does
+	// several in one call and can also ask for them: it is then also the kind
+	// of work "many at once".
+	many func(args json.RawMessage) bool
 	// plan checks a change and describes it for the person as a card
 	// (mcp_change_view.go). A new tool has plan, not prepare. only is nil the
 	// first time; later, when the platform looks again, it holds the records
@@ -243,11 +258,18 @@ type mcpTool struct {
 	// tell puts the answer of a tool with carry in the words of its act, where
 	// "records changed" would say too little. The state stays as it is.
 	tell func(out map[string]any, res *ActResult)
+	// alwaysAsks: the person is asked on our page whatever anybody chose,
+	// because what the tool does cannot be taken back.
+	alwaysAsks bool
 	// signIn is the organization's sign-in rule that a press must pass:
 	// stepup.TierCritical, which includes the sensitive rule, or
 	// stepup.TierSensitive; "": none for these arguments. A tool that has it
 	// never runs at once, whatever its arguments.
 	signIn func(args json.RawMessage) stepup.Tier
+	// dry answers a call that writes nothing: a preview, or a call that would
+	// ask a person while there is nothing for them to confirm. false: the call
+	// goes on as every change does.
+	dry func(ctx context.Context, tenantID string, args json.RawMessage) (any, bool, error)
 	// Class is the most sensitive data the tool returns to our own
 	// assistant's model (assistant_tools.go). A tool that reads needs it.
 	Class aipolicy.Class
@@ -277,8 +299,10 @@ type MCPHandler struct {
 	assets     mcpAssetReader
 	pentest    mcpPentestReader
 	reads      MCPReads
-	logger     *logger.Logger
-	tools      []mcpTool
+	// taskWork is what save_tasks runs on (SetTaskWriter).
+	taskWork MCPTaskServices
+	logger   *logger.Logger
+	tools    []mcpTool
 	// wholeList lists the found tools too (ListEveryTool).
 	wholeList bool
 	prompts   []mcpPrompt
@@ -325,14 +349,13 @@ type MCPHandler struct {
 	assetCtx     mcpAssetContext
 	assetFacts   MCPAssetFacts
 	assetWebBase string
-	// policies is the organization's policy for AI (SetAIPolicy); actHour and
-	// actDay count what an application changes; acts backs report_fix and
+	// policies is the organization's policy for AI (SetAIPolicy);
+	// changeQuota counts what an application changes; acts backs report_fix and
 	// withdraw_request (SetActTools).
-	policies        mcpAIPolicyReader
-	actHour, actDay ActCounter
-	keyRefused      ActCounter
-	actRecords      RecordCounter
-	acts            MCPActServices
+	policies    mcpAIPolicyReader
+	changeQuota ChangeQuota
+	keyRefused  ActCounter
+	acts        MCPActServices
 	// challenges counts the scopes an application was told to ask for.
 	challenges ActCounter
 	// signIns and signInRules are SetSignInCheck.
@@ -340,6 +363,7 @@ type MCPHandler struct {
 	signInRules middleware.StepUpPolicyProvider
 	// mover and moveFollows back update_findings (SetFindingStatusTool).
 	mover       MCPFindingMover
+	undoer      MCPUndoer // takes recorded changes back
 	moveFollows finding.MoveFollowers
 	// takers and owners say who works on a finding (SetFindingAssigners).
 	takers MCPFindingTaker
@@ -350,6 +374,10 @@ type MCPHandler struct {
 	gatherNotices func(context.Context) (context.Context, func())
 	// retester backs request_retest (SetRetestTool).
 	retester MCPRetester
+	// duplicates backs mark_duplicate (SetDuplicateTool).
+	duplicates MCPDuplicateMarker
+	// severities backs request_severity (SetSeverityTool).
+	severities MCPSeverityChanger
 	// organizations and people back about_connection (SetIdentity).
 	organizations mcpOrganizationReader
 	people        mcpPersonReader
@@ -358,8 +386,12 @@ type MCPHandler struct {
 	// details backs include of get_finding (SetFindingDetails).
 	details      mcpDetailsReader
 	detailsReads *hourWindow
+	// readMarks: which connection read the evidence of which finding (SetReadMarks).
+	readMarks MCPReadMarks
 	// aiAgentWork backs the tools of a connected agent (SetAIAgentWork).
 	aiAgentWork mcpAIAgentWork
+	// left keeps the numbers of left of my_work.
+	left leftCounts
 }
 
 // mcpFullDataRoles is the data-scope enforcer's person-level role fact
@@ -423,11 +455,9 @@ func NewMCPHandler(
 		logger:     log.With("handler", "mcp"),
 
 		unknownNames: newTenantRateLimiter(mcpUnknownNamePerMinute, mcpUnknownNameBurst),
-		actHour:      newMemoryActCounter(MCPActsPerHour, time.Hour),
-		actDay:       newMemoryActCounter(MCPActsPerDay, 24*time.Hour),
+		changeQuota:  redis.NewMemoryQuota(nil),
 		challenges:   newMemoryActCounter(1, MCPChallengeWait),
 		keyRefused:   newMemoryActCounter(1, MCPKeyRefusedWindow),
-		actRecords:   newMemoryActCounter(MCPActRecordsPerDay, 24*time.Hour),
 	}
 	h.tools = slices.Concat(h.buildTools(), h.buildGuideTools(), h.buildFinderTools())
 	h.prompts = append(h.buildPrompts(), buildGuidePrompts()...)
@@ -692,6 +722,10 @@ func (h *MCPHandler) toolsCall(w http.ResponseWriter, r *http.Request, req jsonr
 			isErr, _ := res["isError"].(bool)
 			// Without an error the call waits for the person: nothing ran.
 			outcome, extra := auditdom.ResultSuccess, []string{"outcome", statusConfirmationRequired}
+			if _, dry := res[dryResult]; dry {
+				delete(res, dryResult)
+				extra = nil
+			}
 			if isErr {
 				outcome, extra = auditdom.ResultFailure, nil
 			}

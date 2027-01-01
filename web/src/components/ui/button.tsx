@@ -15,26 +15,29 @@ const buttonVariants = cva(
   "relative cursor-pointer inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md text-body font-medium transition-none hover:transition-[color,background-color,border-color,box-shadow] focus-visible:transition-[color,background-color,border-color,box-shadow] duration-(--dur-fast) disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&>svg]:mx-0 [&_svg:not([class*='size-'])]:size-4 shrink-0 [&_svg]:shrink-0 outline-none max-md:text-dense max-md:before:absolute max-md:before:inset-x-0 max-md:before:top-1/2 max-md:before:h-touch-target max-md:before:-translate-y-1/2 focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive",
   {
     variants: {
+      // A button has a pale border on the card surface and no shadow; a field
+      // has a clear border (3:1). Only floating layers cast a shadow.
       variant: {
         // The filled button: ink in light; in dark a toned paper (--primary-fill),
         // never a glaring white slab.
-        default: 'bg-primary-fill text-primary-foreground shadow-xs hover:bg-primary-fill-hover',
+        default:
+          'bg-primary-fill text-primary-foreground hover:bg-primary-fill-hover forced-colors:border',
         // The one primary call to action of an entry page (sign in, continue):
         // the teal fill. Entry pages only: app pages keep `default` (ink).
-        signal: 'bg-signal text-signal-ink shadow-xs hover:bg-signal-hover',
+        signal: 'bg-signal text-signal-ink hover:bg-signal-hover forced-colors:border',
         destructive:
-          'bg-destructive text-destructive-foreground shadow-xs hover:bg-destructive/90 focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40',
-        outline:
-          'border bg-background shadow-xs hover:bg-accent hover:text-accent-foreground dark:bg-input/30 dark:border-input dark:hover:bg-input/50',
+          'bg-destructive text-destructive-foreground hover:bg-destructive/90 focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40 forced-colors:border',
+        outline: 'border border-button-border bg-card hover:bg-accent hover:text-accent-foreground',
         // An irreversible action that is offered, not pushed: the outline box with a red label.
         'destructive-outline':
-          'border border-destructive/50 bg-background text-destructive shadow-xs hover:bg-destructive/10 focus-visible:ring-destructive/20 dark:bg-input/30 dark:border-destructive/50 dark:hover:bg-destructive/15',
-        secondary: 'bg-secondary text-secondary-foreground shadow-xs hover:bg-secondary/80',
+          'border border-destructive/50 bg-card text-destructive hover:bg-destructive/10 focus-visible:ring-destructive/20 dark:hover:bg-destructive/15',
+        secondary:
+          'bg-secondary text-secondary-foreground hover:bg-secondary/80 forced-colors:border',
         // An on/off button (`aria-pressed`): the outline box in both states,
         // filled while pressed. The border stays, so pressing it never
         // changes its width (outline and secondary differ by the border).
         toggle:
-          'border bg-background shadow-xs hover:bg-accent hover:text-accent-foreground dark:bg-input/30 dark:border-input dark:hover:bg-input/50 aria-pressed:bg-secondary aria-pressed:text-secondary-foreground aria-pressed:hover:bg-secondary/80 dark:aria-pressed:bg-secondary dark:aria-pressed:hover:bg-secondary/80',
+          'border border-button-border bg-card hover:bg-accent hover:text-accent-foreground aria-pressed:bg-secondary aria-pressed:text-secondary-foreground aria-pressed:hover:bg-secondary/80 dark:aria-pressed:bg-secondary dark:aria-pressed:hover:bg-secondary/80',
         ghost: 'hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50',
         // A standalone link: plain at rest, underlined on hover and focus.
         link: 'text-signal-text underline-offset-4 hover:underline focus-visible:underline',

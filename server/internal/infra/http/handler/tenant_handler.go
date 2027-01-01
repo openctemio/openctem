@@ -2383,6 +2383,12 @@ type SecuritySettingsResponse struct {
 	// SSORequireMFAEvidence: a sign-in through the organization's own identity
 	// provider must carry the provider's proof of a second factor.
 	SSORequireMFAEvidence bool `json:"sso_require_mfa_evidence"`
+	// CheckLeakedKeys: scans may check whether keys found in source code
+	// still work. Off unless an owner turned it on.
+	CheckLeakedKeys bool `json:"check_leaked_keys"`
+	// LeakedKeyCheckForbidden: the server forbids that check, whatever the
+	// organization stored (read-only here).
+	LeakedKeyCheckForbidden bool `json:"leaked_key_check_forbidden"`
 	// PlatformMFAFloor is the platform's lowest two-factor requirement (none,
 	// admins, everyone). mfa_required and mfa_required_for_admins already
 	// include it; an organization can raise them, not lower them below it.
@@ -2439,6 +2445,7 @@ func toSettingsResponse(s *tenant.Settings) SettingsResponse {
 			SSOExceptions:                             nonNilSSOExceptions(s.Security.SSOExceptions),
 			JITRequiresApproval:                       s.Security.JITRequiresApproval,
 			SSORequireMFAEvidence:                     s.Security.SSORequireMFAEvidence,
+			CheckLeakedKeys:                           s.Security.CheckLeakedKeys,
 			StepUp:                                    s.Security.EffectiveStepUp(),
 		},
 		Branding: BrandingSettingsResponse{
@@ -2482,6 +2489,7 @@ func (h *TenantHandler) GetSettings(w http.ResponseWriter, r *http.Request) {
 		forRole(middleware.GetTeamRole(r.Context()))
 	if resp.Security != nil {
 		resp.Security.CurrentIP = getClientIP(r)
+		resp.Security.LeakedKeyCheckForbidden = h.service.KeyCheckForbidden()
 		resp.Security.PlatformMFAFloor = string(floor)
 		resp.Security.PlatformScanIdentification = h.platformScanIdentification(r.Context())
 		held, herr := h.service.HoldsVerifiedDomain(r.Context(), tenantID)
@@ -2576,6 +2584,9 @@ type UpdateSecuritySettingsRequest struct {
 	// Allowing insecure TLS again is audited at high severity.
 	ToolHTTPUserAgent     *string `json:"tool_http_user_agent" validate:"omitempty,max=256"`
 	ForbidToolInsecureTLS *bool   `json:"forbid_tool_insecure_tls"`
+	// CheckLeakedKeys: see SecuritySettingsResponse. Audited (critical) and
+	// announced on every change.
+	CheckLeakedKeys *bool `json:"check_leaked_keys"`
 	// ToolHTTPHeaders replaces the organization's scan identification
 	// headers (omitted: unchanged; []: none). Names are HTTP tokens (at most
 	// 64 characters, case-insensitive, no duplicates), values printable ASCII
@@ -2700,6 +2711,7 @@ func (h *TenantHandler) UpdateSecuritySettings(w http.ResponseWriter, r *http.Re
 		AllowSensorCustomTemplates:                req.AllowSensorCustomTemplates,
 		ToolHTTPUserAgent:                         req.ToolHTTPUserAgent,
 		ForbidToolInsecureTLS:                     req.ForbidToolInsecureTLS,
+		CheckLeakedKeys:                           req.CheckLeakedKeys,
 		ToolHTTPHeaders:                           req.ToolHTTPHeaders,
 		ToolHTTPUserAgents:                        req.ToolHTTPUserAgents,
 		ToolHTTPQuery:                             req.ToolHTTPQuery,
@@ -2733,6 +2745,7 @@ func (h *TenantHandler) UpdateSecuritySettings(w http.ResponseWriter, r *http.Re
 	settings, floor := h.service.ApplyMFAFloor(r.Context(), settings)
 	resp := withSettingsETags(toSettingsResponse(settings), etags)
 	resp.Security.CurrentIP = clientIP // security PATCH is owner-only
+	resp.Security.LeakedKeyCheckForbidden = h.service.KeyCheckForbidden()
 	resp.Security.PlatformMFAFloor = string(floor)
 	resp.AccessEnded = ended
 	w.Header().Set("Content-Type", "application/json")

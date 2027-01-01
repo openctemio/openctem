@@ -22,8 +22,12 @@ export const DEPENDENCY_TYPES = [
 
 export type DependencyType = (typeof DEPENDENCY_TYPES)[number]['value']
 
-export function dependencyLabel(value: string): string {
-  return DEPENDENCY_TYPES.find((d) => d.value === value)?.label ?? value.replace(/_/g, ' ')
+export function dependencyLabel(
+  value: string,
+  t: (key: string, fallback: string) => string
+): string {
+  const known = DEPENDENCY_TYPES.find((d) => d.value === value)
+  return known ? t(`businessServices.dependency.${value}`, known.label) : value.replace(/_/g, ' ')
 }
 
 /** GET /business-services/{id}/assets: a plain array, newest link first. */

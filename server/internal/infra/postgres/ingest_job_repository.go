@@ -932,6 +932,41 @@ func (r *IngestJobRepository) SourceState(ctx context.Context, tenantID shared.I
 	return pending, dead, nil
 }
 
+// Unfinished lists the sources' pending and processing jobs.
+func (r *IngestJobRepository) Unfinished(ctx context.Context, kind ingestjob.Kind,
+	sources []ingestjob.SourceKey) ([]ingestjob.Unfinished, error) {
+	tenants, refs := make([]string, len(sources)), make([]string, len(sources))
+	for i, s := range sources {
+		tenants[i], refs[i] = s.TenantID.String(), s.SourceRef
+	}
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT tenant_id, COALESCE(source_ref, ''), id
+		FROM ingest_jobs
+		WHERE kind = $1 AND status IN ('pending', 'processing')
+		  AND (tenant_id, source_ref) IN (SELECT * FROM unnest($2::uuid[], $3::text[]))`,
+		string(kind), pq.Array(tenants), pq.Array(refs))
+	if err != nil {
+		return nil, fmt.Errorf("unfinished uploads: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []ingestjob.Unfinished
+	for rows.Next() {
+		var tenant, ref, id string
+		if err := rows.Scan(&tenant, &ref, &id); err != nil {
+			return nil, fmt.Errorf("unfinished uploads: %w", err)
+		}
+		u := ingestjob.Unfinished{Source: ingestjob.SourceKey{SourceRef: ref}}
+		if u.Source.TenantID, err = shared.IDFromString(tenant); err != nil {
+			return nil, fmt.Errorf("unfinished uploads: %w", err)
+		}
+		if u.ID, err = shared.IDFromString(id); err != nil {
+			return nil, fmt.Errorf("unfinished uploads: %w", err)
+		}
+		out = append(out, u)
+	}
+	return out, rows.Err()
+}
+
 // GetUploadByKey returns the tenant's job with this report id and digest.
 func (r *IngestJobRepository) GetUploadByKey(ctx context.Context, tenantID shared.ID, reportID string, digest []byte) (*ingestjob.Job, error) {
 	job, err := r.getByIdempotencyKey(ctx, tenantID, reportID, digest)

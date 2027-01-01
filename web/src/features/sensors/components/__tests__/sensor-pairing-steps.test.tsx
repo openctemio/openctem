@@ -147,7 +147,7 @@ describe('EnterCodePanel', () => {
     expect(api.lookup).toHaveBeenCalledWith('K7QM4ZTD')
     // The real fingerprint is never shown on its own: the approver picks
     // the one the host shows out of three.
-    expect(await screen.findAllByRole('radio')).toHaveLength(3)
+    expect(await screen.findAllByRole('radio', { name: /tiger|apple|cloud/ })).toHaveLength(3)
     expect(screen.queryByTestId('pairing-fingerprint')).not.toBeInTheDocument()
     // What helps to recognise the machine is in sight, the rest one click away.
     expect(screen.getByText('dmz-01')).toBeInTheDocument()
@@ -228,7 +228,7 @@ describe('EnterCodePanel', () => {
     const { rerender } = render(
       <EnterCodePanel initialCode="K7QM-4ZTD" onApproved={onApproved} onClose={onClose} />
     )
-    expect(await screen.findAllByRole('radio')).toHaveLength(3)
+    expect(await screen.findAllByRole('radio', { name: /tiger|apple|cloud/ })).toHaveLength(3)
     rerender(<EnterCodePanel initialCode="K7QM-4ZTD" onApproved={onApproved} onClose={onClose} />)
     expect(api.lookup).toHaveBeenCalledTimes(1)
     expect(api.lookup).toHaveBeenCalledWith('K7QM4ZTD')
@@ -256,10 +256,30 @@ describe('EnterCodePanel', () => {
       type: 'worker',
       zone_ids: ['z1'],
       grant_profile: 'internal-network-scanner',
+      position: 'inside',
     })
     await waitFor(() =>
       expect(onApproved).toHaveBeenCalledWith(expect.objectContaining({ sensor_id: 's1' }))
     )
+  })
+
+  it('asks where the sensor stands, Inside the network chosen, and sends the answer', async () => {
+    api.lookup.mockResolvedValue(pendingView())
+    api.approve.mockResolvedValue({ ...pendingView(), status: 'approved', sensor_id: 's1' })
+    const user = userEvent.setup()
+    render(panel())
+    await findByCode(user)
+    await screen.findByRole('radiogroup', { name: 'Where does this sensor stand?' })
+    const inside = screen.getByRole('radio', { name: 'Inside the network' })
+    const outside = screen.getByRole('radio', { name: 'On the internet' })
+    expect(inside).toBeChecked()
+    expect(outside).toHaveAccessibleDescription('Results count as the view from outside.')
+    await user.click(outside)
+    await pick(user)
+    await user.type(screen.getByLabelText('Authentication code'), '123456')
+    await user.click(screen.getByRole('button', { name: /^approve into acme$/i }))
+    await waitFor(() => expect(api.approve).toHaveBeenCalledTimes(1))
+    expect(api.approve.mock.calls[0][1]).toMatchObject({ position: 'outside' })
   })
 
   it('asks for the password when the account has no TOTP, and clears it after a failure', async () => {
@@ -408,12 +428,14 @@ describe('EnterCodePanel', () => {
       await findByCode(user)
       await screen.findByTestId('repair-comparison')
       expect(screen.queryByTestId('grant-profile')).not.toBeInTheDocument()
+      expect(screen.queryByTestId('sensor-position')).not.toBeInTheDocument()
       expect(screen.queryByRole('button', { name: 'dmz' })).not.toBeInTheDocument()
       await pick(user)
       await user.type(screen.getByLabelText('Authentication code'), '123456')
       await user.click(screen.getByRole('button', { name: 'Approve re-pair of edge-01' }))
       await waitFor(() => expect(api.approve).toHaveBeenCalledTimes(1))
       expect(api.approve.mock.calls[0][1]).toMatchObject({ repair_sensor_id: 's-old' })
+      expect(api.approve.mock.calls[0][1].position).toBeUndefined()
     })
 
     it('explains a re-pair the API refused because the approval named no sensor', async () => {
@@ -608,5 +630,61 @@ describe('EnterCodePanel', () => {
       expect(await screen.findByLabelText(/networks it scans/i)).toBeInTheDocument()
       expect(screen.queryByRole('checkbox', { name: /scope/i })).toBeNull()
     })
+  })
+})
+
+// A sensor being set up to bring in the results of an outside sensor: the
+// review proposes that role, says what it allows, and leaves it changeable.
+describe('approval for the external-scanning purpose', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    perms.granted = new Set(['sensors:pair', 'sensors:approve', 'sensors:grant:widen'])
+    api.approve.mockResolvedValue({ ...pendingView(), status: 'approved', sensor_id: 's1' })
+  })
+
+  const review = (purpose?: 'external-scanning') => (
+    <PairingReview
+      view={pendingView({ mode: 'forward', trust_eligible: true }) as never}
+      code="K7QM4ZTD"
+      onApproved={onApproved}
+      onDone={onClose}
+      purpose={purpose}
+    />
+  )
+
+  async function approveIt(user: ReturnType<typeof userEvent.setup>) {
+    await pick(user)
+    await user.type(screen.getByLabelText('Authentication code'), '123456')
+    await user.click(screen.getByRole('button', { name: /^approve into acme$/i }))
+    await waitFor(() => expect(api.approve).toHaveBeenCalledTimes(1))
+    return api.approve.mock.calls[0][1] as { grant_profile: string }
+  }
+
+  it('proposes collector:edge_sync and says what it allows', async () => {
+    const user = userEvent.setup()
+    render(review('external-scanning'))
+    expect(await screen.findByTestId('approval-proposed-role')).toHaveTextContent(
+      /outside sensor.*scans nothing/i
+    )
+    expect(screen.getByTestId('grant-profile')).toHaveTextContent(/collector/i)
+    expect(api.approve).not.toHaveBeenCalled()
+    expect((await approveIt(user)).grant_profile).toBe('collector:edge_sync')
+  })
+
+  it('lets the approver change the proposed role', async () => {
+    const user = userEvent.setup()
+    render(review('external-scanning'))
+    await user.click(await screen.findByTestId('grant-profile'))
+    await user.click(await screen.findByRole('option', { name: /endpoint/i }))
+    expect(screen.queryByTestId('approval-proposed-role')).toBeNull()
+    expect((await approveIt(user)).grant_profile).toBe('endpoint-agent')
+  })
+
+  it('proposes nothing when opened from anywhere else', async () => {
+    const user = userEvent.setup()
+    render(review())
+    await screen.findByTestId('approval-starts-passive')
+    expect(screen.queryByTestId('approval-proposed-role')).toBeNull()
+    expect((await approveIt(user)).grant_profile).toBe('internal-network-scanner')
   })
 })

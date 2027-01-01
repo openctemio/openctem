@@ -54,7 +54,7 @@ const task = {
   version: 4,
   title: 'Patch the gateway',
   assignee_user_id: 'u1',
-  deadline: '2027-03-05T23:59:59Z',
+  deadline: '2027-03-05T12:00:00Z',
   deadline_source: 'manual',
   counts: { open: 3, in_progress: 0 },
 } as unknown as RemediationTask
@@ -82,13 +82,38 @@ describe('EditTaskDialog', () => {
     expect(onSave).toHaveBeenCalledWith({ title: 'Patch the edge gateway' })
   })
 
+  it('edits the description with the same Save', async () => {
+    const { onSave, user } = setup()
+    await user.type(screen.getByLabelText('Description'), 'Ask the payments team first')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    expect(onSave).toHaveBeenCalledWith({ description: 'Ask the payments team first' })
+  })
+
+  it('shows the description the task has now when it is opened again', () => {
+    const dialog = (open: boolean, description: string) => (
+      <EditTaskDialog
+        task={{ ...task, description }}
+        open={open}
+        onOpenChange={() => {}}
+        onSave={() => {}}
+      />
+    )
+    const view = render(dialog(true, 'First note'))
+    view.rerender(dialog(false, 'First note'))
+    view.rerender(dialog(true, 'Second note'))
+    expect(screen.getByLabelText('Description')).toHaveValue('Second note')
+  })
+
   it('changes and clears the date', async () => {
     const { onSave, user } = setup()
     const date = screen.getByLabelText('Deadline')
     await user.clear(date)
     await user.type(date, '2027-04-01')
     await user.click(screen.getByRole('button', { name: 'Save' }))
-    expect(onSave).toHaveBeenLastCalledWith({ deadline: '2027-04-01' })
+    // The end of the picked day where the reader is.
+    expect(onSave).toHaveBeenLastCalledWith({
+      deadline: new Date(2027, 3, 1, 23, 59, 59).toISOString(),
+    })
     await user.clear(date)
     await user.click(screen.getByRole('button', { name: 'Save' }))
     expect(onSave).toHaveBeenLastCalledWith({ deadline: null })

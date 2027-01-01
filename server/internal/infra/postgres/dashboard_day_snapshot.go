@@ -109,7 +109,8 @@ func daySnapshotSQL(tenantID shared.ID) string {
 				COALESCE(SUM(s.finding_count) FILTER (WHERE s.sla_state = 'breached'), 0) AS overdue,
 				COALESCE(SUM(s.finding_count) FILTER (WHERE s.sla_state = 'none'), 0) AS no_deadline,
 				COALESCE(SUM(s.finding_count) FILTER (WHERE s.reachable), 0) AS reachable,
-				COALESCE(SUM(s.finding_count) FILTER (WHERE s.kev), 0) AS kev
+				COALESCE(SUM(s.finding_count) FILTER (WHERE s.kev), 0) AS kev,
+				COALESCE(SUM(s.finding_count) FILTER (WHERE ` + vulnerability.InformationalSQL("s.severity", "s.priority_class") + `), 0) AS informational
 			FROM dash_asset_state s WHERE ` + facts.sql() + ` GROUP BY 1, 2
 		), first_seen AS MATERIALIZED (
 			SELECT COALESCE(f.asset_id, ` + none + `) AS asset_id, COALESCE(f.priority_class, 'none') AS priority_class,
@@ -138,7 +139,7 @@ func daySnapshotSQL(tenantID shared.ID) string {
 				WHERE NOT EXISTS (SELECT 1 FROM members m WHERE m.kind = 'business_unit' AND m.asset_id = c.asset_id)
 		), found AS (
 			SELECT p.kind, p.id, c.priority_class, SUM(c.open_count) AS open_count, SUM(c.overdue) AS overdue,
-				SUM(c.no_deadline) AS no_deadline, SUM(c.reachable) AS reachable, SUM(c.kev) AS kev, MIN(o.at) AS oldest
+				SUM(c.no_deadline) AS no_deadline, SUM(c.reachable) AS reachable, SUM(c.kev) AS kev, SUM(c.informational) AS informational, MIN(o.at) AS oldest
 			FROM parts p
 			JOIN counts c ON c.asset_id = p.asset_id
 			LEFT JOIN first_seen o ON o.asset_id = c.asset_id AND o.priority_class = c.priority_class
@@ -148,11 +149,11 @@ func daySnapshotSQL(tenantID shared.ID) string {
 			FROM parts p JOIN live l ON l.asset_id = p.asset_id GROUP BY 1, 2
 		)
 		INSERT INTO dash_open_day (tenant_id, day, subject_kind, subject_id, priority_class, open_count, overdue, no_deadline,
-			reachable, kev, oldest_open_days, assets, assets_with_owner, taken_at)
+			reachable, kev, oldest_open_days, assets, assets_with_owner, taken_at, informational)
 		SELECT t.id, $2::date, s.kind, s.id, k.class, COALESCE(f.open_count, 0), COALESCE(f.overdue, 0), COALESCE(f.no_deadline, 0),
 			COALESCE(f.reachable, 0), COALESCE(f.kev, 0),
 			GREATEST(FLOOR(EXTRACT(EPOCH FROM ($3::timestamptz - f.oldest)) / 86400)::integer, CASE WHEN f.oldest IS NOT NULL THEN 0 END),
-			COALESCE(n.assets, 0), COALESCE(n.owned, 0), $3::timestamptz
+			COALESCE(n.assets, 0), COALESCE(n.owned, 0), $3::timestamptz, COALESCE(f.informational, 0)
 		FROM tenants t
 		CROSS JOIN subjects s
 		CROSS JOIN unnest($4::text[]) AS k (class)

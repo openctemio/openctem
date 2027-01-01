@@ -60,6 +60,7 @@ export const CONFIG_ITEM_LABELS: Record<string, string> = {
   RATE_LIMIT_ENABLED: 'Request rate limits',
   LOG_LEVEL: 'Log level',
   VERSION_CHECK_ENABLED: 'Version check ceiling',
+  LEAKED_KEY_CHECK_DISABLED: 'Forbid checking whether leaked keys work',
 }
 
 /** The i18n key of a setting name ("." is a key separator, so it becomes "_"). */

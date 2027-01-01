@@ -216,6 +216,7 @@ var adminRoutePermissions = map[string]platformauthz.Permission{
 	"POST /api/v1/admin/shared-sensors/{sensor_id}/disable":                  platformauthz.SensorsManage,
 	"POST /api/v1/admin/shared-sensors/{sensor_id}/enable":                   platformauthz.SensorsManage,
 	"POST /api/v1/admin/shared-sensors/{sensor_id}/revoke":                   platformauthz.SensorsManage,
+	"POST /api/v1/admin/shared-sensors/{sensor_id}/position":                 platformauthz.SensorsManage,
 	"POST /api/v1/admin/support/grants/{grant_id}/sessions":                  platformauthz.SupportAccess,
 	"POST /api/v1/admin/target-mappings/":                                    platformauthz.ContentManage,
 	"POST /api/v1/admin/tenants/":                                            platformauthz.TenantsCreate,

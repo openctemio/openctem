@@ -12,6 +12,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/easm"
 	"github.com/openctemio/openctem/server/pkg/domain/asset"
 	"github.com/openctemio/openctem/server/pkg/domain/attribution"
+	"github.com/openctemio/openctem/server/pkg/domain/exposure"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
@@ -34,18 +35,6 @@ func NewEASMSummaryRepository(db *DB) *EASMSummaryRepository {
 // surface (asset category external_surface).
 var EASMSurfaceTypes = []string{"domain", "subdomain", "ip_address", "certificate"}
 
-// EASMExposureTypes are the exposure event types EASM produces: only types
-// something writes today, so the summary never counts a category no check
-// can fill (research/22 P0-13, 22b I7). api_exposed, bucket_public,
-// header_missing, dns_change, port_closed, service_changed and
-// subdomain_removed come back when they have a producer.
-var EASMExposureTypes = []string{
-	"subdomain_discovered", "certificate_expiring", "certificate_expired",
-	"port_open", "service_detected", "risky_service_exposed", "ssl_issue",
-	"dangling_cname", "dangling_ns", "email_security_weak", "subdomain_takeover",
-	"lookalike_domain", "third_party_script_added", "domain_expiring", "domain_expired",
-}
-
 // notRejected excludes assets a person marked as not the tenant's: they stay
 // in the attribution counts but are not part of the surface, its new-asset
 // windows or its exposures.
@@ -53,17 +42,12 @@ const notRejected = ` AND NOT EXISTS (SELECT 1 FROM asset_attributions rj WHERE 
 
 func notRejectedFor(col string) string { return fmt.Sprintf(notRejected, col) }
 
-// attributed keeps the attributed inventory (attribution.Attributed): not
-// discovered by automation without anyone's claim, not in the review queue
-// and not rejected. Counts and metrics use it, so discovery noise never
-// inflates the organization's surface or risk (research/124).
-// Provider addresses (attribution.IsProviderAddress) are third-party
-// infrastructure: out of both populations (research/531 D6).
-var attributed = ` AND NOT EXISTS (SELECT 1 FROM asset_attributions iv WHERE iv.asset_id = %s AND (iv.state IN ('discovered', 'needs_review', 'candidate', 'rejected') OR ` +
-	attribution.ProviderAddressSQL("iv") + `))`
-
-// AttributedSQL is the attributed-inventory condition for an asset id column.
-func AttributedSQL(col string) string { return fmt.Sprintf(attributed, col) }
+// AttributedSQL is the attributed-inventory condition for an asset id column
+// (attribution.AttributedSQL). Counts and metrics use it, so discovery noise
+// never inflates the organization's surface or risk (research/124). Provider
+// addresses (attribution.IsProviderAddress) are third-party infrastructure:
+// out of both populations (research/531 D6).
+func AttributedSQL(col string) string { return attribution.AttributedSQL(col) }
 
 // inventory keeps the whole inventory (attribution.InInventory): discovered
 // assets included, the review queue and rejected assets left out.
@@ -119,7 +103,7 @@ func (r *EASMSummaryRepository) Summary(ctx context.Context, tenantID shared.ID,
 	sc, args := scopeClause("aa.asset_id", scope, args)
 	if err := r.db.QueryRowContext(ctx, `
 		SELECT min(aa.created_at) FROM asset_attributions aa
-		WHERE aa.tenant_id = $1 AND aa.state = 'needs_review' AND aa.follows_host_id IS NULL
+		WHERE aa.tenant_id = $1 AND aa.state IN ('needs_review', 'candidate') AND aa.follows_host_id IS NULL
 		  AND NOT EXISTS (SELECT 1 FROM assets h WHERE h.id = aa.asset_id AND h.tenant_id = $1 AND out_of_scope_hides(h.out_of_scope_kind))`+sc, args...).Scan(&oldest); err != nil {
 		return nil, fmt.Errorf("easm review age: %w", err)
 	}
@@ -171,6 +155,9 @@ func (r *EASMSummaryRepository) Summary(ctx context.Context, tenantID shared.ID,
 		return nil, err
 	}
 	out.TopRisks = risks
+	if out.WaitingReview, err = r.waitingReview(ctx, tenantID, scope); err != nil {
+		return nil, err
+	}
 
 	// CT monitoring freshness (tenant-level; not asset-bound).
 	var oldestOK sql.NullTime
@@ -247,13 +234,13 @@ func (r *EASMSummaryRepository) surfaceCounts(ctx context.Context, tenantID shar
 
 // exposureCounts fills the open external exposures by severity and type.
 func (r *EASMSummaryRepository) exposureCounts(ctx context.Context, tenantID shared.ID, scope *shared.DataScope, out *easm.SummaryData) error {
-	args := []any{tenantID.String(), pq.Array(EASMExposureTypes)}
+	args := []any{tenantID.String(), pq.Array(surfaceEventTypes())}
 	sc, args := scopeClause("e.asset_id", scope, args)
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT e.severity, e.event_type, count(*)
 		FROM exposure_events e
 		WHERE e.tenant_id = $1 AND e.state IN ('active', 'in_progress') AND e.event_type = ANY($2)
-		  AND `+notOfDeletedAssetSQL("e.asset_id")+notRejectedFor("e.asset_id")+sc+`
+		  AND `+notOfDeletedAssetSQL("e.asset_id")+MetricsInventorySQL(ctx, "e.asset_id")+sc+`
 		GROUP BY 1, 2`, args...)
 	if err != nil {
 		return fmt.Errorf("easm exposures: %w", err)
@@ -271,9 +258,38 @@ func (r *EASMSummaryRepository) exposureCounts(ctx context.Context, tenantID sha
 	return rows.Err()
 }
 
+// surfaceEventTypes is the attack surface's exposure types as query values.
+func surfaceEventTypes() []string {
+	types := exposure.SurfaceEventTypes()
+	out := make([]string, len(types))
+	for i, t := range types {
+		out[i] = string(t)
+	}
+	return out
+}
+
+// waitingReview counts the open exposures on assets waiting for a decision
+// (needs_review, candidate): left out of every figure above until someone
+// decides, and told apart so they are not lost.
+func (r *EASMSummaryRepository) waitingReview(ctx context.Context, tenantID shared.ID, scope *shared.DataScope) (int, error) {
+	args := []any{tenantID.String(), pq.Array(surfaceEventTypes())}
+	sc, args := scopeClause("e.asset_id", scope, args)
+	var n int
+	if err := r.db.QueryRowContext(ctx, `
+		SELECT count(*)
+		FROM exposure_events e
+		WHERE e.tenant_id = $1 AND e.state IN ('active', 'in_progress') AND e.event_type = ANY($2)
+		  AND NOT e.asset_out_of_scope AND `+notOfDeletedAssetSQL("e.asset_id")+`
+		  AND EXISTS (SELECT 1 FROM asset_attributions w WHERE w.asset_id = e.asset_id AND w.tenant_id = $1
+		              AND w.state IN ('needs_review', 'candidate'))`+sc, args...).Scan(&n); err != nil {
+		return 0, fmt.Errorf("easm exposures waiting for review: %w", err)
+	}
+	return n, nil
+}
+
 // topRisks lists the most severe open external exposures (medium and up).
 func (r *EASMSummaryRepository) topRisks(ctx context.Context, tenantID shared.ID, scope *shared.DataScope, topN int) ([]easm.RiskRow, error) {
-	args := []any{tenantID.String(), pq.Array(EASMExposureTypes), topN}
+	args := []any{tenantID.String(), pq.Array(surfaceEventTypes()), topN}
 	sc, args := scopeClause("e.asset_id", scope, args)
 	// One row per issue (type, severity, title): the same issue on many
 	// assets is one row with its count, represented by the most recently
@@ -285,7 +301,7 @@ func (r *EASMSummaryRepository) topRisks(ctx context.Context, tenantID shared.ID
 			LEFT JOIN assets a ON a.id = e.asset_id AND a.tenant_id = e.tenant_id
 			WHERE e.tenant_id = $1 AND e.state IN ('active', 'in_progress') AND e.event_type = ANY($2)
 			  AND e.severity IN ('critical', 'high', 'medium')
-			  AND (a.id IS NULL OR a.deleted_at IS NULL)`+notRejectedFor("e.asset_id")+sc+`
+			  AND (a.id IS NULL OR a.deleted_at IS NULL)`+MetricsInventorySQL(ctx, "e.asset_id")+sc+`
 		)
 		SELECT (array_agg(o.id ORDER BY o.last_seen_at DESC, o.id DESC))[1],
 		       o.event_type, o.severity, o.title,

@@ -32,7 +32,7 @@ func (o *originAnswers) SameRepository(context.Context, *cirun.Run) (bool, error
 }
 
 // A secret a pull or merge request reports becomes an organization finding
-// with a rotation task only when the code host says the changes come from the
+// only when the code host says the changes come from the
 // repository itself. Otherwise it stays on the request, where the merge check
 // still blocks it.
 func TestCIRequestSecretNeedsKnownOrigin(t *testing.T) {
@@ -91,13 +91,8 @@ func TestCIRequestSecretNeedsKnownOrigin(t *testing.T) {
 			require.NoError(t, r.db.QueryRowContext(t.Context(), `SELECT branch_only FROM findings WHERE tenant_id = $1`, r.tenant.String()).Scan(&branchOnly))
 			var tasks int
 			require.NoError(t, r.db.QueryRowContext(t.Context(), `SELECT count(*) FROM remediation_tasks WHERE tenant_id = $1`, r.tenant.String()).Scan(&tasks))
-			if c.raised {
-				require.Equal(t, 1, tasks, "no rotation task")
-				require.False(t, branchOnly, "not counted for the organization")
-			} else {
-				require.Zero(t, tasks, "a rotation task was opened")
-				require.True(t, branchOnly, "counted for the organization")
-			}
+			require.Zero(t, tasks, "a scan opens no task")
+			require.Equal(t, !c.raised, branchOnly, "counted for the organization only when raised")
 		})
 	}
 }

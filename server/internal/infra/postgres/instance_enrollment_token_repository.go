@@ -19,7 +19,7 @@ import (
 )
 
 const instanceTokenColumns = `id, token_hash, name, reason, created_by, created_by_email, created_at, expires_at,
-	used_at, host(used_from)`
+	used_at, host(used_from), COALESCE(position, '')`
 
 func scanInstanceToken(row interface{ Scan(...any) error }) (*sensordom.InstanceEnrollmentToken, error) {
 	var (
@@ -29,7 +29,7 @@ func scanInstanceToken(row interface{ Scan(...any) error }) (*sensordom.Instance
 		usedAt        sql.NullTime
 	)
 	if err := row.Scan(&id, &t.TokenHash, &t.Name, &t.Reason, &createdBy, &t.CreatedByEmail, &t.CreatedAt, &t.ExpiresAt,
-		&usedAt, &ip); err != nil {
+		&usedAt, &ip, &t.Position); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, sensordom.ErrPairingNotFound
 		}
@@ -49,9 +49,10 @@ func scanInstanceToken(row interface{ Scan(...any) error }) (*sensordom.Instance
 // CreateInstanceToken stores a new token (its hash only).
 func (r *SensorPairingRepository) CreateInstanceToken(ctx context.Context, t *sensordom.InstanceEnrollmentToken) error {
 	_, err := r.db.ExecContext(ctx, `INSERT INTO instance_enrollment_tokens
-		(id, token_hash, name, reason, created_by, created_by_email, created_at, expires_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-		t.ID.String(), t.TokenHash, t.Name, t.Reason, idOrNull(t.CreatedBy), t.CreatedByEmail, t.CreatedAt, t.ExpiresAt)
+		(id, token_hash, name, reason, created_by, created_by_email, created_at, expires_at, position)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+		t.ID.String(), t.TokenHash, t.Name, t.Reason, idOrNull(t.CreatedBy), t.CreatedByEmail, t.CreatedAt, t.ExpiresAt,
+		nullString(string(t.Position)))
 	if err != nil {
 		if isUniqueViolation(err) {
 			return shared.NewDomainError("CONFLICT", "enrollment token already exists", shared.ErrConflict)
@@ -177,11 +178,13 @@ func (r *SensorPairingRepository) ApproveInstanceUnscoped(ctx context.Context, a
 	if _, err := tx.ExecContext(ctx, `INSERT INTO sensors
 		(id, tenant_id, scope, name, type, description, capabilities, execution_mode, status, health,
 		 api_key_hash, api_key_prefix, hostname, version, reported_os, reported_arch,
-		 max_concurrent_jobs, auth_kind, created_at, updated_at)
+		 max_concurrent_jobs, auth_kind, created_at, updated_at, position)
 		VALUES ($1, NULL, 'instance', $2, $3, '', '{}', 'daemon', 'active', 'unknown',
-		        $4, '', $5, $6, $7, $8, 5, 'key_bound', $9, $9)`,
+		        $4, '', $5, $6, $7, $8, 5, 'key_bound', $9, $9,
+		        (SELECT it.position FROM instance_enrollment_tokens it WHERE it.id = $10))`,
 		a.SensorID.String(), a.Name, string(a.Type), sensordom.KeyBoundHashPlaceholder(),
-		nullString(a.Hostname), nullString(a.Version), nullString(a.OS), nullString(a.Arch), a.Now); err != nil {
+		nullString(a.Hostname), nullString(a.Version), nullString(a.OS), nullString(a.Arch), a.Now,
+		idOrNull(p.InstanceTokenID)); err != nil {
 		return nil, fmt.Errorf("create shared sensor: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO sensor_keys

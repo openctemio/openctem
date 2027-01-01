@@ -1,4 +1,5 @@
 import { formatDateTime } from '@/lib/app-locale'
+import { formatNumber } from '@/lib/app-locale'
 import { formatBytes, formatDuration } from '@/lib/format-metric'
 /** The translate function of useTranslation(), for helpers that build display text. */
 export type Tr = (key: string, fallback?: string, vars?: Record<string, string | number>) => string
@@ -59,4 +60,16 @@ export function exactTime(iso: string | null | undefined): string | undefined {
   if (!iso) return undefined
   const d = new Date(iso)
   return Number.isNaN(d.getTime()) ? undefined : formatDateTime(d)
+}
+
+/** "2 days", "3 hours", "5 minutes": how long, in whole words. */
+export function ageWords(iso: string, now: number): string {
+  const seconds = Math.max(0, (now - new Date(iso).getTime()) / 1000)
+  const [value, unit] =
+    seconds >= 86_400
+      ? [seconds / 86_400, 'day']
+      : seconds >= 3600
+        ? [seconds / 3600, 'hour']
+        : [Math.max(1, seconds / 60), 'minute']
+  return formatNumber(Math.floor(value), { style: 'unit', unit, unitDisplay: 'long' })
 }

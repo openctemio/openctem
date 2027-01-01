@@ -1982,13 +1982,19 @@ func (p *FindingProcessor) setSecretFields(f *vulnerability.Finding, ctisFinding
 	if ctisFinding.Secret.Service != "" {
 		f.SetSecretService(ctisFinding.Secret.Service)
 	}
-	// The reported validity (secret.is_valid) is deliberately not stored: any
-	// uploader, including a fork pull request, could claim a live secret is
-	// dead and switch off the CI gate and the rotation task. Validity is
-	// recorded only from a validation the platform runs itself.
+	// What a report says about a check (is_valid, is_revoked, verified_at) is
+	// never recorded as one: any uploader, including a fork pull request,
+	// could claim it. It is kept as the report's claim only; the finding's
+	// validity, revocation and check time come from a check the platform
+	// runs itself.
+	if v := ctisFinding.Secret.IsValid; v != nil {
+		f.SetMetadata("secret_reported_valid", *v)
+	}
 	if ctisFinding.Secret.IsRevoked {
-		revoked := true
-		f.SetSecretRevoked(&revoked)
+		f.SetMetadata("secret_reported_revoked", true)
+	}
+	if at := ctisFinding.Secret.VerifiedAt; at != nil {
+		f.SetMetadata("secret_reported_verified_at", at.UTC().Format(time.RFC3339))
 	}
 	if ctisFinding.Secret.Entropy > 0 {
 		entropy := ctisFinding.Secret.Entropy
@@ -1997,9 +2003,6 @@ func (p *FindingProcessor) setSecretFields(f *vulnerability.Finding, ctisFinding
 	// Extended secret fields
 	if ctisFinding.Secret.ExpiresAt != nil {
 		f.SetSecretExpiresAt(ctisFinding.Secret.ExpiresAt)
-	}
-	if ctisFinding.Secret.VerifiedAt != nil {
-		f.SetSecretVerifiedAt(ctisFinding.Secret.VerifiedAt)
 	}
 	if ctisFinding.Secret.RotationDueAt != nil {
 		f.SetSecretRotationDueAt(ctisFinding.Secret.RotationDueAt)

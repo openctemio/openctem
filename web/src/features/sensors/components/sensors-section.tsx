@@ -1,15 +1,24 @@
 'use client'
 
 import { useState, useMemo, useCallback, useEffect } from 'react'
-import { Plus, Download, Ban, Layers, MoreHorizontal, Pause, RefreshCw } from 'lucide-react'
+import {
+  Plus,
+  Download,
+  Ban,
+  Layers,
+  MoreHorizontal,
+  PackageCheck,
+  Pause,
+  RefreshCw,
+  ShieldCheck,
+} from 'lucide-react'
 import { toast } from 'sonner'
 
 import { ScanZonesPanel } from '@/features/scan-zones'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import { Button } from '@/components/ui/button'
-import { ToolbarSelect } from '@/features/shared/components/toolbar-select'
+import { FilterSelect } from '@/features/shared/components/filter-select'
 import { useTranslation } from '@/context/i18n-provider'
-import { RefreshButton } from '@/components/list-page-parts'
 import { ActionMenu, type ActionMenuEntry } from '@/components/ui/action-menu'
 import { useHeldRows } from '@/hooks/use-held-rows'
 import { useIsMobile } from '@/hooks/use-mobile'
@@ -26,9 +35,9 @@ import { EditSensorDialog } from './edit-sensor-dialog'
 import { RegenerateKeyDialog } from './regenerate-key-dialog'
 import { SensorDetailSheet } from './sensor-detail-sheet'
 import { HeldResultsPanel, useHeldResultCount } from './held-results-panel'
-import { FleetContentRefreshButton } from './sensor-content-cells'
+import { FleetContentRefreshDialog, contentRefreshTargets } from './sensor-content-cells'
 import { SensorTable } from './sensor-table'
-import { FleetHealthStrip } from './fleet-health-strip'
+import { SensorSummary } from './sensor-summary'
 import {
   MODE_LABELS,
   POLICY_LABELS,
@@ -47,9 +56,14 @@ import {
   invalidateSensorsCache,
 } from '@/lib/api/sensor-hooks'
 import { useScanZones } from '@/lib/api/scan-zone-hooks'
-import { useSensorGrantSummaries } from '@/lib/api/sensor-grant-hooks'
 import { useSensorIdentityPolicy } from '@/lib/api/sensor-pairing-hooks'
-import type { Sensor, SensorRole, SensorState, SensorVersionStatus } from '@/lib/api/sensor-types'
+import type {
+  Sensor,
+  SensorDisplayState,
+  SensorRole,
+  SensorState,
+  SensorVersionStatus,
+} from '@/lib/api/sensor-types'
 import { Tabs, TabsCount, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { PlatformScanningCard } from '@/features/platform'
 import { FilterSheet, FromLink, PageHeader, PageStack, usePhoneSelectMode } from '@/features/shared'
@@ -57,7 +71,6 @@ import { isContextId } from '@/lib/context-link'
 import { useOpenForm } from '@/hooks/use-open-form'
 import type { DataTableBulk } from '@/features/shared/components/data-table/data-table-selection'
 import { FilterChipsRow } from '@/features/shared/components/filter-chips-row'
-import { ListCount, ListTitleRow } from '@/features/shared/components/list-title-row'
 import { ListSettle, SettleSignal } from '@/features/shared/components/settle-group'
 import { NoAccessState } from '@/features/shared/components/no-access-state'
 import { RemovableFilterChip } from '@/features/shared/components/removable-filter-chip'
@@ -66,10 +79,8 @@ import { useModuleEnabled } from '@/features/integrations/api/use-tenant-modules
 import { CIPipelinesHint } from '@/features/ci-runners/components/ci-pipelines-hint'
 import { EnrollmentTokensPanel } from './enrollment-tokens-panel'
 import { SensorsEmptyState } from './sensors-empty-state'
-import { SensorCleanupHint } from './sensor-cleanup-hint'
 import { RemovedSensorsList } from './removed-sensors-list'
 import { SensorLifecycleDialogs, type SensorLifecycleAction } from './sensor-lifecycle-dialogs'
-import { SensorStateLegend } from './sensor-state-legend'
 
 import {
   DEFAULT_FLEET_THRESHOLDS,
@@ -85,7 +96,6 @@ import {
   EMPTY_FLEET_FILTERS,
   filterSensors,
   groupSensors,
-  NOT_CONNECTED_STATES,
   summarizeFleet,
   type FleetFilters,
   type FleetGroupBy,
@@ -96,6 +106,8 @@ import {
   type SensorPolicyFilter,
   versionStatusIn,
 } from '../lib/fleet'
+import { displayOf, listSummary, sortForList } from '../lib/display-state'
+import { formatTime } from '@/lib/app-locale'
 import { nextStateFilter } from '../lib/removed-filter'
 import { sensorActions } from '../lib/sensor-actions'
 import { useSensorActionPerms } from '../lib/use-sensor-action-perms'
@@ -103,9 +115,8 @@ import { useSensorActionPerms } from '../lib/use-sensor-action-perms'
 const sensorId = (s: Sensor) => s.id
 
 interface SensorsSectionProps {
-  /** Page title and description; the section renders the page header. */
+  /** Page title; the section renders the page header. */
   title?: string
-  description?: string
 }
 
 const ROLES: SensorRole[] = ['scanner', 'collector']
@@ -141,28 +152,25 @@ function legacyStates(status: string): SensorState[] {
   }
 }
 
-/** "Live · updated 3s ago": the list refreshes every 15s while the tab is visible. */
-function LiveIndicator({ updatedAt, now }: { updatedAt: number | null; now: number }) {
-  const { t } = useTranslation()
-  if (!updatedAt) return null
-  const secs = Math.max(0, Math.round((now - updatedAt) / 1000))
-  return (
-    <span className="hidden items-center gap-1.5 text-xs text-muted-foreground sm:inline-flex">
-      <span aria-hidden className="relative flex size-2">
-        <span className="absolute inline-flex size-full animate-ping rounded-full bg-success opacity-60 motion-reduce:hidden" />
-        <span className="relative inline-flex size-2 rounded-full bg-success" />
-      </span>
-      {secs < 5
-        ? t('sensors.list.liveJustNow')
-        : t('sensors.list.liveAgo', undefined, { seconds: secs })}
-    </span>
-  )
+/** The status filter's values; `act` is what a person must act on. */
+type HealthFilter = 'act' | SensorDisplayState
+const HEALTH_FILTERS: HealthFilter[] = [
+  'act',
+  'working',
+  'needs_attention',
+  'offline',
+  'paused',
+  'connecting',
+  'removed',
+]
+const NO_ZONE = 'none'
+
+function matchesHealth(health: HealthFilter, state: SensorDisplayState): boolean {
+  if (health === 'act') return state === 'offline' || state === 'needs_attention'
+  return state === health
 }
 
-export function SensorsSection({
-  title: titleProp,
-  description: descriptionProp,
-}: SensorsSectionProps) {
+export function SensorsSection({ title: titleProp }: SensorsSectionProps) {
   // Dialog states
   const [addDialogOpen, setAddDialogOpen] = useState(false)
   const [pairDialogOpen, setPairDialogOpen] = useState(false)
@@ -172,7 +180,6 @@ export function SensorsSection({
   const [lifecycle, setLifecycle] = useState<SensorLifecycleAction | null>(null)
   const { t } = useTranslation()
   const title = titleProp ?? t('sensors.list.title')
-  const description = descriptionProp ?? t('sensors.list.description')
   const [detailSheetOpen, setDetailSheetOpen] = useState(false)
   const [filterSheetOpen, setFilterSheetOpen] = useState(false)
   const [zoneCreateOpen, setZoneCreateOpen] = useState(false)
@@ -205,18 +212,17 @@ export function SensorsSection({
   // Sensors to review for removal (never connected for a day, offline for a week).
   const [cleanupParam, setCleanupParam] = useUrlFilter('cleanup', '')
   const [groupParam, setGroupParam] = useUrlFilter('group', '')
+  const [healthParam, setHealthParam] = useUrlFilter('health', '')
+  const [zoneParam, setZoneParam] = useUrlFilter('zone', '')
+  const health = (HEALTH_FILTERS as string[]).includes(healthParam)
+    ? (healthParam as HealthFilter)
+    : ''
   // Pre-redesign links: ?status=online, ?tab=scanners|collectors, ?mode=collector.
   const [legacyStatus, setLegacyStatus] = useUrlFilter('status', '')
 
   const canReadZones = useHasPermission(Permission.ScanZonesRead)
   const canWriteSensors = useHasPermission(Permission.SensorsWrite)
   const canReadSensors = useHasPermission(Permission.SensorsRead)
-  // Grant flags on the list (RFC-052): legacy broad grants and New sensors.
-  const { data: grantSummaries } = useSensorGrantSummaries(canReadSensors)
-  const grants = useMemo(
-    () => new Map((grantSummaries?.data ?? []).map((g) => [g.sensor_id, g])),
-    [grantSummaries?.data]
-  )
   const canPairSensors = useHasPermission(Permission.SensorsPair)
   // RFC-052 D-4: an organization that requires key-bound identity cannot
   // create a sensor with an API key (the API answers 403), so the key-based
@@ -329,8 +335,9 @@ export function SensorsSection({
   // API data: the whole fleet (every page), refreshed every 15s.
   const { data: sensorsData, error, isLoading, mutate } = useAllSensors()
   const sensors: Sensor[] = useMemo(() => sensorsData?.items ?? [], [sensorsData?.items])
-  // Removed sensors are not in the fleet: they are read when their filter is on.
-  const showRemoved = filters.states.includes('revoked')
+  // Removed sensors are not in the fleet: they are read when asked for, by
+  // the status picker or the exact state filter.
+  const showRemoved = health === 'removed' || filters.states.includes('revoked')
   const removedRead = useRemovedSensors(showRemoved)
   const removedSensors = useMemo(() => {
     const q = filters.q.trim().toLowerCase()
@@ -389,8 +396,7 @@ export function SensorsSection({
   // Zones, for grouping and the coverage metric.
   const { data: zonesData, error: zonesError } = useScanZones(canReadZones)
   const zones = useMemo(() => zonesData?.data ?? [], [zonesData?.data])
-  // The Zone coverage tile shows only when there are zones: unknown until
-  // they have answered.
+  // The sentence above the list speaks about zones: unknown until they answer.
   const zonesPending = canReadZones && !zonesData && !zonesError
 
   // Mutations. Each takes the target sensor's id when triggered: the row
@@ -407,9 +413,27 @@ export function SensorsSection({
     [scopedSensors, now, thresholds, channel, zones]
   )
 
+  // A zone link to a zone that is gone filters nothing.
+  const zone = zoneParam === NO_ZONE || zones.some((z) => z.id === zoneParam) ? zoneParam : ''
+  const inZone = useCallback(
+    (id: string, value: string) =>
+      value === NO_ZONE
+        ? !zones.some((z) => z.sensor_ids.includes(id))
+        : !!zones.find((z) => z.id === value)?.sensor_ids.includes(id),
+    [zones]
+  )
   const filteredSensors = useMemo(
-    () => filterSensors(scopedSensors, filters, now, thresholds, channel),
-    [scopedSensors, filters, now, thresholds, channel]
+    () =>
+      sortForList(
+        filterSensors(scopedSensors, filters, now, thresholds, channel).filter(
+          (s) =>
+            (!health || matchesHealth(health, displayOf(s, now, thresholds).state)) &&
+            (!zone || inZone(s.id, zone))
+        ),
+        now,
+        thresholds
+      ),
+    [scopedSensors, filters, health, zone, inZone, now, thresholds, channel]
   )
 
   const groupBy: FleetGroupBy =
@@ -592,13 +616,6 @@ export function SensorsSection({
     )
   }, [filteredSensors, now, thresholds, channel, t])
 
-  const toggleAttention = () => setFilters({ ...filters, attention: !filters.attention })
-  const toggleCleanup = () => setFilters({ ...filters, cleanup: !filters.cleanup })
-  const notConnectedActive =
-    filters.states.length === NOT_CONNECTED_STATES.length &&
-    NOT_CONNECTED_STATES.every((st) => filters.states.includes(st))
-  const toggleNotConnected = () =>
-    setFilters({ ...filters, states: notConnectedActive ? [] : NOT_CONNECTED_STATES })
   const updatesActive =
     filters.versions.length === 2 &&
     filters.versions.includes('update_available') &&
@@ -608,10 +625,6 @@ export function SensorsSection({
       ...filters,
       versions: updatesActive ? [] : ['update_available', 'unsupported'],
     })
-  const toggleZoneGrouping = () => setGroupParam(groupBy === 'zone' ? '' : 'zone')
-  const protocolV1Active = filters.protocols.length === 1 && filters.protocols[0] === 'v1'
-  const toggleProtocolV1 = () =>
-    setFilters({ ...filters, protocols: protocolV1Active ? [] : ['v1'] })
 
   const filterCount = activeFilterCount(filters)
   const facetPanel = (
@@ -623,6 +636,7 @@ export function SensorsSection({
       hasProtocolInfo={summary.hasProtocolInfo}
       hasOneShot={scopedSensors.some((s) => s.execution_mode === 'standalone')}
       sdkVersions={tenantSensorStats?.by_sdk_version}
+      cleanupCount={summary.cleanup}
     />
   )
 
@@ -650,7 +664,7 @@ export function SensorsSection({
       ? [
           {
             key: 'cleanup',
-            text: t('sensors.list.chip.cleanup', 'To review for removal'),
+            text: t('sensors.filters.cleanup'),
             clear: () => setFilters({ ...filters, cleanup: false }),
           },
         ]
@@ -660,7 +674,7 @@ export function SensorsSection({
           {
             key: 'state',
             text: t('sensors.list.chip.value', '{field}: {value}', {
-              field: t('sensors.facets.status'),
+              field: t('sensors.filters.exactState'),
               value: listed(filters.states.map((st) => stateLabel(st, t))),
             }),
             clear: () => setFilters({ ...filters, states: [] }),
@@ -745,9 +759,14 @@ export function SensorsSection({
       : []),
   ]
   const clearFacets = () => setFilters({ ...EMPTY_FLEET_FILTERS, q: filters.q })
+  const clearPickers = () => {
+    if (healthParam) setHealthParam('')
+    if (zoneParam) setZoneParam('')
+  }
   /** Everything that narrows the list: the facets and the search text. */
   const clearFilters = () => {
     clearFacets()
+    clearPickers()
     setSearchQuery('')
   }
   const chipsRow =
@@ -769,24 +788,54 @@ export function SensorsSection({
       />
     ) : undefined
 
-  // The toolbar row after the search: Add filter (it never changes size)
-  // holds every facet; a facet in use shows as a chip under the toolbar.
-  const toolbarStart = <AddFilterPanel>{facetPanel}</AddFilterPanel>
-
-  const toolbarEnd = (
-    <ToolbarSelect
-      icon={Layers}
-      label={t('sensors.list.groupBy.by')}
-      value={groupBy}
-      options={[
-        { value: 'none', label: t('sensors.list.groupBy.none') },
-        ...(zones.length > 0 ? [{ value: 'zone' as const, label: t(GROUP_LABELS.zone) }] : []),
-        { value: 'role', label: t(GROUP_LABELS.role) },
-        { value: 'version', label: t(GROUP_LABELS.version) },
-      ]}
-      onValueChange={(v) => setGroupParam(v === 'none' ? '' : v)}
-      iconOnlyBelow="@2xl/toolbar"
-    />
+  // Status and Zone stay in view; every other facet is under "More filters".
+  // On a phone the two pickers move into the filter sheet (FilterSheet).
+  const healthCounts = new Map<HealthFilter, number>()
+  const removedCount = tenantSensorStats?.by_status?.revoked ?? 0
+  if (removedCount > 0) healthCounts.set('removed', removedCount)
+  for (const s of scopedSensors) {
+    const state = displayOf(s, now, thresholds).state
+    // A removed sensor is in no count of the fleet.
+    if (state === 'removed') continue
+    for (const value of HEALTH_FILTERS) {
+      if (matchesHealth(value, state)) healthCounts.set(value, (healthCounts.get(value) ?? 0) + 1)
+    }
+  }
+  const healthOptions = HEALTH_FILTERS.filter(
+    // Rare states show only while a sensor is in them.
+    (value) =>
+      (value !== 'connecting' && value !== 'removed') || healthCounts.get(value) || health === value
+  ).map((value) => ({
+    value,
+    label: value === 'act' ? t('sensors.filters.healthAct') : t(`sensors.display.${value}`),
+    count: sensorsData ? (healthCounts.get(value) ?? 0) : undefined,
+  }))
+  const zoneOptions = [
+    ...[...zones]
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map((z) => ({ value: z.id, label: z.name, count: z.sensor_ids.length })),
+    { value: NO_ZONE, label: t('sensors.table.col.noZone') },
+  ]
+  const toolbarStart = (
+    <>
+      <FilterSelect<HealthFilter>
+        label={t('sensors.filters.health')}
+        value={health}
+        options={healthOptions}
+        allCount={sensorsData ? scopedSensors.length : undefined}
+        onChange={(v) => setHealthParam(v)}
+        help={t('sensors.filters.healthHelp')}
+      />
+      {zones.length > 0 && (
+        <FilterSelect<string>
+          label={t('sensors.filters.zone')}
+          value={zone}
+          options={zoneOptions}
+          onChange={(v) => setZoneParam(v)}
+        />
+      )}
+      <AddFilterPanel title={t('sensors.filters.more')}>{facetPanel}</AddFilterPanel>
+    </>
   )
 
   // The bulk bar: Pause direct, Remove under More. Each shows only with its
@@ -835,39 +884,69 @@ export function SensorsSection({
   // The fleet re-reads itself every 15 s. Rows under the pointer keep their
   // places through a re-read; a new filter, search or grouping (the view
   // key) shows its rows at once.
-  const viewKey = JSON.stringify([filters, groupBy])
+  const viewKey = JSON.stringify([filters, groupBy, health, zone])
   const heldRows = useHeldRows(filteredSensors, sensorId, viewKey)
 
-  const removedCount = tenantSensorStats?.by_status?.revoked ?? 0
   const fleetEmpty =
     inlineInstall || (!showRemoved && !isLoading && !error && scopedSensors.length === 0)
   const noAccess = accessStateOf(error) === 'no_access'
-  const narrowed = filterCount > 0 || searchQuery.trim() !== ''
+  const pickerCount = (health ? 1 : 0) + (zone ? 1 : 0)
+  const narrowed = filterCount > 0 || pickerCount > 0 || searchQuery.trim() !== ''
 
-  // The list's own actions. From 768 px: the content refresh, Refresh and
-  // Export as buttons. On a phone they are the items of one More, after
-  // Select (the header keeps Add sensor and Approve).
-  const refreshLabel = t('sensors.list.refresh', 'Refresh')
-  const exportLabel = t('sensors.list.export')
-  const nothingToExport = filteredSensors.length === 0
+  // The list's own actions, in one "..." that ends the toolbar.
+  const [contentRefreshOpen, setContentRefreshOpen] = useState(false)
+  const canRefreshContent = canWriteSensors && contentRefreshTargets(scopedSensors).length > 0
+  const groupOptions: { value: FleetGroupBy; label: string }[] = [
+    { value: 'none', label: t('sensors.list.groupBy.none') },
+    ...(zones.length > 0 ? [{ value: 'zone' as const, label: t(GROUP_LABELS.zone) }] : []),
+    { value: 'role', label: t(GROUP_LABELS.role) },
+    { value: 'version', label: t(GROUP_LABELS.version) },
+  ]
   const moreItems: ActionMenuEntry[] = [
     ...(phoneSelect.item ? [phoneSelect.item] : []),
-    { id: 'refresh', label: refreshLabel, icon: RefreshCw, onSelect: () => void handleRefresh() },
+    {
+      id: 'refresh',
+      label: t('sensors.list.refresh', 'Refresh'),
+      icon: RefreshCw,
+      onSelect: () => void handleRefresh(),
+    },
+    ...(canRefreshContent
+      ? [
+          {
+            id: 'content',
+            label: t('sensors.contentCells.refresh'),
+            icon: PackageCheck,
+            onSelect: () => setContentRefreshOpen(true),
+          },
+        ]
+      : []),
     {
       id: 'export',
-      label: exportLabel,
+      label: t('sensors.list.export'),
       icon: Download,
-      disabledReason: nothingToExport
-        ? t('sensors.list.exportNothing', 'There are no sensors to export.')
-        : undefined,
+      disabledReason:
+        filteredSensors.length === 0
+          ? t('sensors.list.exportNothing', 'There are no sensors to export.')
+          : undefined,
       onSelect: handleExport,
     },
+    {
+      kind: 'sub',
+      id: 'group',
+      label: t('sensors.list.groupBy.by'),
+      icon: Layers,
+      items: groupOptions.map((o) => ({
+        id: `group-${o.value}`,
+        label: o.label,
+        checked: groupBy === o.value,
+        onSelect: () => setGroupParam(o.value === 'none' ? '' : o.value),
+      })),
+    },
   ]
-  const viewTitle = t('sensors.list.viewAll', 'All sensors')
-  const moreLabel = t('common.actionMenu.label', 'Actions for {name}', { name: viewTitle })
+  const moreLabel = t('sensors.list.more')
   const moreMenu = (
     <ActionMenu
-      title={viewTitle}
+      title={moreLabel}
       label={moreLabel}
       items={moreItems}
       trigger={
@@ -913,6 +992,8 @@ export function SensorsSection({
         onRetry={() => void removedRead.mutate()}
         onView={handleViewSensor}
         onDelete={handleDeleteClick}
+        search={search}
+        toolbarStart={toolbarStart}
         toolbarBelow={chipsRow}
       />
     )
@@ -920,7 +1001,7 @@ export function SensorsSection({
     body = (
       <SensorTable
         sensors={heldRows.rows}
-        grants={grants}
+        zones={zones}
         onViewSensor={handleViewSensor}
         onActivateSensor={handleActivateSensor}
         onDeactivateSensor={requestPauseSensor}
@@ -945,103 +1026,56 @@ export function SensorsSection({
           open: false,
           onToggle: () => setFilterSheetOpen(true),
           onOpenSheet: () => setFilterSheetOpen(true),
-          activeCount: filterCount,
+          activeCount: filterCount + pickerCount,
           controlsId: 'sensor-filters',
           label: t('sensors.list.filters'),
           sheetOnly: true,
         }}
         search={search}
         toolbarStart={toolbarStart}
-        toolbarEnd={
-          <>
-            {toolbarEnd}
-            {isPhone && moreMenu}
-          </>
-        }
+        toolbarEnd={moreMenu}
         toolbarBelow={chipsRow}
       />
     )
   }
 
-  const listedCount = showRemoved ? removedSensors.length : filteredSensors.length
+  // How many sensors run an older version: a quiet link, never a banner.
+  const updates = scopedSensors.filter((s) => {
+    const status = versionStatusIn(s, channel)
+    return status === 'update_available' || status === 'unsupported'
+  }).length
+  // What is said above the list. Nothing while loading or after a failed
+  // read: an unknown fleet is never "all well".
+  const ready = !fleetEmpty && !showRemoved && !!sensorsData && !error && !zonesPending
+  const stale = !fleetEmpty && !!error && !!sensorsData && updatedAt !== null
 
-  const titleRow = (
-    <ListTitleRow
-      title={viewTitle}
-      count={
-        <ListCount
-          total={listedCount}
-          loading={showRemoved ? !removedRead.data : !sensorsData}
-          failed={!!(showRemoved ? removedRead.error : error) && 'said-below'}
-          label={t(
-            listedCount === 1 ? 'sensors.list.count.one' : 'sensors.list.count.other',
-            undefined,
-            { count: listedCount }
-          )}
-        />
-      }
-      start={<LiveIndicator updatedAt={updatedAt} now={now} />}
-    >
-      <FleetContentRefreshButton sensors={scopedSensors} onDone={handleRefresh} />
-      <div className="flex items-center gap-2 max-md:hidden">
-        <RefreshButton onClick={handleRefresh} loading={isLoading} label={refreshLabel} />
-        <Button variant="outline" size="sm" onClick={handleExport} disabled={nothingToExport}>
-          <Download className="h-4 w-4" aria-hidden />
-          {exportLabel}
+  // "+" on a phone offers both ways to add: a new sensor, or a waiting one.
+  const addLabel = t('sensors.onboard.add')
+  const phoneAddMenu = (
+    <ActionMenu
+      title={addLabel}
+      label={addLabel}
+      items={[
+        { id: 'add', label: addLabel, icon: Plus, onSelect: () => setPairDialogOpen(true) },
+        {
+          id: 'approve',
+          label: t('sensors.list.approve'),
+          icon: ShieldCheck,
+          href: '/activate',
+        },
+      ]}
+      trigger={
+        <Button size="icon" aria-label={addLabel}>
+          <Plus className="h-4 w-4" aria-hidden />
         </Button>
-      </div>
-      {/* On a phone the "..." menu ends the toolbar (never alone on this row). */}
-    </ListTitleRow>
+      }
+    />
   )
-
-  // What surrounds the list: the way across to CI pipelines, the platform's
-  // shared scanning, the cleanup hint and the fleet's health. Above the list
-  // from 768 px; on a phone the list comes first and these follow it.
-  const context = (
-    <>
-      {/* The one way across to CI pipelines: a line, never their list. */}
-      {!fleetEmpty && <CIPipelinesHint enabled={canReadCI} />}
-      {/* Where else scans can run: the platform's shared scanning, shown
-          only when the organization may use it. */}
-      <PlatformScanningCard />
-      {!fleetEmpty && !error && !isLoading && (
-        <SensorCleanupHint
-          count={summary.cleanup}
-          active={!!filters.cleanup}
-          onToggle={toggleCleanup}
-        />
-      )}
-      {!fleetEmpty && (
-        <FleetHealthStrip
-          loading={isLoading}
-          error={error ? t('common.metricsFailed', 'Could not read these numbers.') : undefined}
-          summary={summary}
-          channel={channel}
-          notConnectedActive={notConnectedActive}
-          onToggleNotConnected={toggleNotConnected}
-          attentionActive={filters.attention}
-          onToggleAttention={toggleAttention}
-          updatesActive={updatesActive}
-          onToggleUpdates={toggleUpdates}
-          zoneGroupingActive={groupBy === 'zone'}
-          onToggleZoneGrouping={toggleZoneGrouping}
-          protocolV1Active={protocolV1Active}
-          onToggleProtocolV1={toggleProtocolV1}
-        />
-      )}
-    </>
-  )
-
-  const offlineAfter = thresholds.offlineAfterSeconds
-  const secondsLabel = (s: number) =>
-    s % 60 === 0 && s >= 60
-      ? t('sensors.list.minutes', undefined, { count: s / 60 })
-      : t('sensors.list.seconds', undefined, { count: s })
 
   return (
     <PageStack>
       <FromLink />
-      <PageHeader title={title} description={description}>
+      <PageHeader title={title}>
         {tokensTab || heldTab ? null : zonesTab ? (
           <Can permission={Permission.ScanZonesWrite}>
             <Button size="sm" onClick={() => setZoneCreateOpen(true)}>
@@ -1053,8 +1087,14 @@ export function SensorsSection({
           // With no sensor yet, the empty state carries these actions.
           !fleetEmpty && (
             <>
-              <ApproveSensorButton />
-              <AddSensorButton onClick={() => setPairDialogOpen(true)} compact />
+              {isPhone && canPairSensors ? (
+                phoneAddMenu
+              ) : (
+                <>
+                  <ApproveSensorButton />
+                  <AddSensorButton onClick={() => setPairDialogOpen(true)} compact />
+                </>
+              )}
               {canInstallWithKey && !canPairSensors && (
                 <Button
                   size="sm"
@@ -1095,7 +1135,8 @@ export function SensorsSection({
             {canReadSensors && (
               <TabsTrigger value="tokens">{t('sensors.list.tab.tokens')}</TabsTrigger>
             )}
-            {canReviewHeld && (
+            {/* Only when something is held (or the link asked for it). */}
+            {canReviewHeld && (heldTab || !!heldCount) && (
               <TabsTrigger value="held">
                 {t('sensors.list.tab.held')}{' '}
                 <TabsCount value={heldCount ?? null} pending={heldCount === undefined} />
@@ -1112,12 +1153,37 @@ export function SensorsSection({
       ) : zonesTab ? (
         <ScanZonesPanel createOpen={zoneCreateOpen} onCreateOpenChange={setZoneCreateOpen} />
       ) : (
-        // One step: the hint lines and the Zone coverage tile exist only
-        // once the sensors and the zones say so (ListSettle).
+        // One step: the sentence and the rows show once the sensors and the
+        // zones have both answered (ListSettle).
         <ListSettle>
           <SettleSignal pending={(isLoading && !sensorsData) || zonesPending} />
-          {!isPhone && context}
-          {!fleetEmpty && titleRow}
+          {ready && (
+            <SensorSummary
+              canWrite={canWriteSensors}
+              summary={listSummary(scopedSensors, zones, now, thresholds)}
+              zones={zones.length}
+              now={now}
+              thresholds={thresholds}
+              onOpenSensor={handleViewSensor}
+              onOpenZones={canReadZones ? () => setTabParam('zones') : undefined}
+              onShowAttention={() => setHealthParam('act')}
+            />
+          )}
+          {!fleetEmpty && !!error && !sensorsData && !noAccess && (
+            <p className="text-sm text-muted-foreground">{t('sensors.list.listFailed')}</p>
+          )}
+          {stale && (
+            <p role="status" className="text-sm text-muted-foreground">
+              {t('sensors.list.notRefreshed', undefined, { time: formatTime(updatedAt) })}
+            </p>
+          )}
+          {ready && updates > 0 && (
+            <div className="flex justify-end">
+              <Button variant="link" size="sm" aria-pressed={updatesActive} onClick={toggleUpdates}>
+                {t('sensors.list.updates', undefined, { count: updates })}
+              </Button>
+            </div>
+          )}
           <div
             data-slot="sensors-list"
             data-held={heldRows.held ? 'true' : undefined}
@@ -1126,21 +1192,22 @@ export function SensorsSection({
             {body}
             {/* With nothing left in use, the removed ones are still reachable. */}
             {fleetEmpty && removedCount > 0 && (
-              <Button
-                variant="link"
-                className="h-auto px-0"
-                onClick={() => setFilters({ ...EMPTY_FLEET_FILTERS, states: ['revoked'] })}
-              >
+              <Button variant="link" className="h-auto px-0" onClick={() => setHealthParam('removed')}>
                 {t('sensors.removed.countLink', undefined, { count: removedCount })}
               </Button>
             )}
-            {!showRemoved && !fleetEmpty && !error && !isLoading && (
-              <SensorStateLegend offlineAfter={secondsLabel(offlineAfter)} />
-            )}
           </div>
-          {isPhone && context}
+          {/* The platform's shared scanning, only when the organization may use it. */}
+          <PlatformScanningCard />
         </ListSettle>
       )}
+
+      <FleetContentRefreshDialog
+        sensors={scopedSensors}
+        open={contentRefreshOpen}
+        onOpenChange={setContentRefreshOpen}
+        onDone={handleRefresh}
+      />
 
       <FilterSheet
         open={filterSheetOpen}
@@ -1160,6 +1227,7 @@ export function SensorsSection({
           open={pairDialogOpen}
           onOpenChange={setPairDialogOpen}
           canInstallWithKey={canInstallWithKey}
+          footer={<CIPipelinesHint enabled={canReadCI} />}
           onInstallWithKey={() => {
             setPairDialogOpen(false)
             setAddDialogOpen(true)

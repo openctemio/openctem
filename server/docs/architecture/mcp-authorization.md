@@ -510,6 +510,10 @@ approve and stay behind `any_client`.
 A connection to an own address is listed and ended like any other. A row shows the application, where it is published (or that the
 organization registered it, or that it is unverified), the access, when it
 was connected, when and from where it was last used, and when it ends.
+Each sign-in adds a connection, so one person's connections of one application
+are shown together: the newest, and every other that was used since the newest
+was made. The rest stand behind "N earlier connections, not used since", where
+each can be disconnected; the platform disconnects none of them for this.
 Lists and counts of connections leave out one that can no longer be used: it
 has no unused, unexpired token left (the application dropped its sign-in and
 the refresh token ran out). The grant, its history and its audit entries stay
@@ -570,8 +574,8 @@ connection may do and never adds a right.
 | Piece | Where |
 |---|---|
 | Kinds of work | every permission belongs to one group in `aiact`; one without a group is refused, and a test fails |
-| The organization's choice | `settings.mcp.acts_mode` (`normal`, `ask_all`, `read_only`) and `settings.mcp.acts` (one group set differently); read for each request. A value this version does not know counts as not possible |
-| Settings API | `GET`/`PUT /api/v1/mcp-access/acts`: administrators, `settings:read`/`settings:write`, a recent sign-in to change, audited |
+| The organization's choice | `settings.mcp.acts_mode` (`normal`, `ask_all`, `read_only`) and `settings.mcp.acts` (one group set differently), and `settings.mcp.acts_limits` (`work`, `outside`, `day`: a number, 0 for no limit, absent for the default); read for each request. A value this version does not know counts as not possible |
+| Settings API | `GET`/`PUT /api/v1/mcp-access/acts`: administrators, `settings:read`/`settings:write`, a recent sign-in to change, audited (`loosened` when a limit lets more through). A save without `limits` leaves them |
 | Web | Settings, "When AI has to ask" (`/settings/ai/actions`) |
 | Connections | a connection asks before a change only when its person switched that on: "Ask me before each change" on the consent page (carried by `mcp_oauth_requests.ask_first`) or "Ask before each change" on My connected AI apps, stored in `mcp_oauth_grants.ask_first`. Empty means it does not ask. Switching the question off is protected as approving a connection is (a recent sign-in where the installation or the organization asks for one on sensitive changes); an application connected again starts with the choice of the last connection the same person made with it in the organization, ended or not, and the person may tick or clear the box on the consent page (the audit entry of the approval has `ask_first` and `ask_first_before`). Audited as `mcp_grant.ask_first_changed` |
 | Change mode of a connection | `mcp_oauth_grants.change_mode` (`page`, `app`, `none`) and `change_mode_version`. The decision knows the three (`ask_app` is its answer for `app`), but every connection has `page` and nothing reads or writes the columns yet: choosing a mode is planned |
@@ -579,8 +583,8 @@ connection may do and never adds a right.
 | Facts of an act | records, dismissal, Critical and recoverable are stated by the caller (`aiact.Facts`); what is not stated keeps the question on our page |
 | Always asks | deleting for good, and what can widen what is scanned (`attack_surface:scope:write`, `attack_surface:programs:write`) |
 | Where it asks about a reported fix | a page that shows what follows it and refuses when the findings changed since |
-| Limit | For each application and person, counted in Redis: 50,000 changed records a day; changes other than work on findings (`mcpActClasses`) also 100 an hour and 500 a day. A refusal gives `retry_after_seconds`. When they cannot be counted nothing is changed. Changes that wait for a confirmation (where the person or the organization asks for one, and what always asks) have their own: 10 waiting and 20 unanswered or refused in an hour (one the person approved counts as a change instead), for each application, person and organization, counted in `mcp_action_confirmations` over all its connections. The refusal links the ones that wait and says when the first of them ends. Asking again for a change that waits gives the same confirmation; when what it shows has changed or less than 2 minutes are left, a new one takes its place |
-| Afterwards | history and audit name the person and the application; the person gets one notice (`mcp.acted`) with the counts of what was done in quick succession |
+| Limit | For each application and person, counted in Redis: changed findings against the limits the organization set: an hour for its class in `mcpActClasses` (work on findings: no limit by default; what reaches a target or a ticket: 1,000) and a day for all (50,000). One script (`redis.Quota`) counts a call in both or in none, in slots of a minute and of 15 minutes, so a change can count one slot too long, never too short. A refusal gives what is left and `retry_after_seconds`. When they cannot be counted nothing is changed. What a person presses is not counted. Changes that wait for a confirmation (where the person or the organization asks for one, and what always asks) have their own: 10 waiting and 20 unanswered or refused in an hour (one the person approved does not count), for each application, person and organization, counted in `mcp_action_confirmations` over all its connections. The refusal links the ones that wait and says when the first of them ends. Asking again for a change that waits gives the same confirmation; when what it shows has changed or less than 2 minutes are left, a new one takes its place |
+| Afterwards | history and audit name the person and the application; the person gets one notice (`mcp.acted`) with the counts of what was done in quick succession, and at most one an hour when a limit paused the application (`mcp.limit_reached_fixes` for fix reports and re-checks, `_changes` for other changes, `_day`) |
 
 ## Write tools and confirmation (shipped)
 
@@ -706,7 +710,7 @@ they are written in their own repository and change there.
 
 | Piece | Where |
 |---|---|
-| Which tools | `handler/mcp_ai_change.go`: `update_findings`, `report_fix` and a `propose_finding_status` decision applied at once are recorded; every other changing tool is listed there with the reason it is not |
+| Which tools | `handler/mcp_ai_change.go`: `update_findings`, `report_fix`, `request_severity` and a `propose_finding_status` decision applied at once are recorded; every other changing tool is listed there with the reason it is not |
 | When | the act runs without the person (`actWay` is `run`); the handler puts `vulnerability.AIChange` in the context of the call |
 | Write | the findings writes (`execStatusWrite`, `queryStatusWriteIDs`, the write of an applied decision, `postgres/finding_ai_change.go`): in one transaction they lock the named findings, write, and store before and after of each finding that differs. Giving a finding to a team (`access_control_repository.go`) is recorded the same way, in the transaction that gives it. A failure rolls the change back |
 | Store | `mcp_ai_changes`: unique on organization, call and finding; organization, person and connection from the token; reason masked; `team_added_id` is the team the change gave the finding to |
@@ -714,6 +718,19 @@ they are written in their own repository and change there.
 
 What the platform does after the change (checks, ticket sync, automations) is
 not part of the record. Specification: [`../specs/ai-acts.md`](../specs/ai-acts.md), R22 to R26.
+
+## Undo of recorded changes (shipped)
+
+| Piece | Where |
+|---|---|
+| Routes | `POST /api/v1/ai-work/runs/{id}/undo` (`handler/ai_undo_handler.go`): the person's signed-in session only, no API key or application token, no module or AI gate. Tool `undo_change` (`handler/mcp_undo.go`): only the changes of the connection that calls it |
+| Which records | those of the caller's organization and person, at most 200 per call, not older than 30 days (`app/finding/ai_undo.go`) |
+| Rights | read again before each finding: the person may still work on it and holds the right that change needs (`findings:assign` for the assignee and team, `findings:severity` for the severity). Through the tool the call is each kind of work it puts back |
+| What is put back | the recorded status, assignee and tags, and the team that change added, only while the finding still holds what the change left (an acceptance end moved since counts); otherwise it stays. The status takes the acceptance end with it; a decision taken again on a closed finding is not undoable |
+| Severity | `app/finding/ai_undo_severity.go`: the override comes back as it was, none where none stood. Lowering follows the approval policy; where a second person must agree, a severity request with `undo_change_id` is filed and its approval marks the record undone |
+| Write | `vulnerability.WithAIUndo`: the findings write locks the finding, marks the record (`undone_at`, `undone_by`) and writes, in one transaction. A record already marked rolls the write back |
+
+Specification: [`../specs/ai-acts.md`](../specs/ai-acts.md), R34 to R41. The console has no button for it yet.
 
 ## How an answer says what happened (shipped)
 

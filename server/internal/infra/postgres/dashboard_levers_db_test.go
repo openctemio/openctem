@@ -50,7 +50,10 @@ func TestDashboardTopFix_ScopeTenantAndPentest_DB(t *testing.T) {
 	a1, a2 := open(mine, "P0"), open(mine, "P1")
 	aFixed := seedFactFinding(ctx, t, db, tenant, factFinding{asset: &mine, severity: "high", priority: "P0", status: "resolved", slaStatus: "not_applicable",
 		source: "sca", detectedAgo: "9 days", resolvedAgo: "1 day"})
-	sugA := seedLeverSuggestion(ctx, t, db, tenant, "Upgrade libA", "proposed", 12, a1, a2, aFixed)
+	// An informational finding is not work the fix clears.
+	aInfo := seedFactFinding(ctx, t, db, tenant, factFinding{asset: &mine, severity: "info", priority: "P3", status: "confirmed", slaStatus: "not_applicable",
+		source: "sca", detectedAgo: "2 days"})
+	sugA := seedLeverSuggestion(ctx, t, db, tenant, "Upgrade libA", "proposed", 12, a1, a2, aFixed, aInfo)
 	// B: more stored points, but its findings are on the other asset (outside the member's scope).
 	b1, b2, b3 := open(theirs, "P0"), open(theirs, "P0"), open(theirs, "P1")
 	sugB := seedLeverSuggestion(ctx, t, db, tenant, "Upgrade libB", "proposed", 20, b1, b2, b3)

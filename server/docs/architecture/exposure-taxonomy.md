@@ -50,6 +50,25 @@ API: every exposure carries `display_category`; `GET /exposures?category=` filte
 by category (ANDed with `event_type`; an unknown category is a validation
 error); `GET /exposures/stats` returns `by_category`, and `scanned`: whether anything was scanned yet ([asset-last-scan.md](asset-last-scan.md)).
 
+## What the attack surface counts
+
+The figures about the external attack surface (`GET /api/v1/easm/summary`, the
+change feed) and the list behind them
+(`GET /api/v1/attack-surface/exposures?on_surface=true`) share one definition,
+`pkg/domain/exposure/surface.go`:
+
+- **Types.** Every declared type that the platform produces today
+  (`exposure.SurfaceEventTypes`). `UnproducedEventTypes` holds the rest. A test
+  reads the code for producers, so a type that gains one and is not moved fails
+  the build, and so does a listed type that nothing produces.
+- **Assets.** Exposures on attributed assets, and exposures with no asset.
+  Deleted assets, assets out of the reader's data scope and assets that are not
+  attributed (discovered, waiting for review, candidate, rejected, a provider's
+  address) are not counted.
+- **Waiting for review.** Open exposures on `needs_review` and `candidate`
+  assets are counted apart (`exposures.waiting_review`) and shown as
+  "N more exposures on assets waiting for review", with a link to the queue.
+
 ## Template scanner info matches
 
 A template scanner (nuclei) reports an info match for what a host shows rather

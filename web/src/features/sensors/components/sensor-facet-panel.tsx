@@ -81,6 +81,7 @@ export function SensorFacetPanel({
   hasProtocolInfo,
   hasOneShot = true,
   sdkVersions,
+  cleanupCount = 0,
 }: {
   filters: FleetFilters
   onChange: (next: FleetFilters) => void
@@ -96,6 +97,8 @@ export function SensorFacetPanel({
   hasOneShot?: boolean
   /** Sensors per SDK version (GET /sensors/stats by_sdk_version); absent on older APIs. */
   sdkVersions?: Record<string, number>
+  /** Sensors that can be removed; the switch shows only when there are some. */
+  cleanupCount?: number
 }) {
   const { t } = useTranslation()
   const sdkOptions = sdkVersionOptions(sdkVersions, filters.sdkVersions)
@@ -111,8 +114,20 @@ export function SensorFacetPanel({
           checked={filters.attention}
           onCheckedChange={(on) => onChange({ ...filters, attention: on })}
         />
+        {(cleanupCount > 0 || filters.cleanup) && (
+          <FacetToggle
+            label={t('sensors.filters.cleanup')}
+            description={t('sensors.filters.cleanupHint')}
+            checked={filters.cleanup ?? false}
+            onCheckedChange={(on) => onChange({ ...filters, cleanup: on })}
+          />
+        )}
       </div>
-      <FacetSection title={t('sensors.facets.status')} selectedCount={filters.states.length}>
+      <FacetSection
+        title={t('sensors.filters.exactState')}
+        selectedCount={filters.states.length}
+        defaultOpen={filters.states.length > 0}
+      >
         {SENSOR_STATES.map((s: SensorState) => (
           <FacetOption
             key={s}

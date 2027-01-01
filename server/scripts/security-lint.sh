@@ -693,6 +693,35 @@ check_outbound_primitives() {
 }
 
 # ---------------------------------------------------------------------------
+# Rule 11: a destination check names the class of the client that will connect.
+#
+# httpsec.CheckDestination (and CheckDestinationOnSave) answers for one class. In a package that
+# both checks an address and builds the client for it, a class named for the
+# check must be one the package's clients use, or the save check and the request
+# can disagree.
+# ---------------------------------------------------------------------------
+check_destination_class() {
+    local dir sources clients checks class bad=""
+    while IFS= read -r dir; do
+        [[ -z "$dir" ]] && continue
+        sources="$(find "$dir" -maxdepth 1 -name '*.go' -not -name '*_test.go' -exec cat {} + | grep -vE '^[[:space:]]*//')"
+        clients="$(grep -E 'HTTPClient\(.*ForClass\(' <<< "$sources" | grep -oE 'ForClass\(httpsec\.Class[A-Za-z]+' | sort -u || true)"
+        [[ -z "$clients" ]] && continue
+        checks="$(grep -vE 'HTTPClient\(' <<< "$sources" | grep -oE 'ForClass\(httpsec\.Class[A-Za-z]+' | sort -u || true)"
+        for class in $checks; do
+            grep -qxF "$class" <<< "$clients" || bad+="$dir: ${class#ForClass(}"$'\n'
+        done
+    done < <(grep -RlE 'CheckDestination(OnSave)?\(' --include='*.go' --exclude='*_test.go' server/internal server/cmd 2>/dev/null | xargs -r -n1 dirname | sort -u)
+
+    if [[ -n "$bad" ]]; then
+        say_fail "Rule 11: a destination check for a class that no client of its package uses:"
+        printf '%s' "$bad" | sed 's/^/       /'
+        return
+    fi
+    say_pass "Rule 11: destination checks name the class of their client"
+}
+
+# ---------------------------------------------------------------------------
 # Run
 # ---------------------------------------------------------------------------
 printf '== security-lint ==\n'
@@ -716,6 +745,7 @@ check_client_ip_headers
 check_bounded_response_reads
 check_upstream_body_in_errors
 check_outbound_primitives
+check_destination_class
 printf '\n'
 if [[ $fail -ne 0 ]]; then
     printf '%sSecurity lint FAILED.%s Fix the rules above before merging.\n' "$RED" "$RST"

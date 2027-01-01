@@ -51,6 +51,10 @@ type FindingSightingResponse struct {
 	StepRunID  string `json:"step_run_id,omitempty"`
 	CommandID  string `json:"command_id,omitempty"`
 	Backfilled bool   `json:"backfilled"`
+	// ScannedFrom is where the sensor stood when it reported the finding: outside
+	// (the internet), inside (the network), both after it was moved, or unknown
+	// when nobody had said. Omitted for a source that is not a sensor.
+	ScannedFrom []string `json:"scanned_from,omitempty" enums:"inside,outside,unknown"`
 }
 
 // FindingSightingsResponse lists the sources of one finding.
@@ -109,11 +113,12 @@ func (h *IngestReceiptHandler) FindingSightings(w http.ResponseWriter, r *http.R
 // sensor without sensors:read and the scan name without scans:read.
 func toSightingResponses(rows []ingestreceipt.Sighting, sensors, scans bool) []FindingSightingResponse {
 	out := make([]FindingSightingResponse, 0, len(rows))
-	for _, s := range rows {
+	for i := range rows {
+		s := &rows[i]
 		item := FindingSightingResponse{Channel: string(s.Channel), Sender: s.Sender, Tool: s.Tool,
 			ToolVersion: s.ToolVersion, FirstSeenAt: s.FirstSeenAt, LastSeenAt: s.LastSeenAt, SeenCount: s.SeenCount,
 			RunID: sightingID(s.LastRunID), StepRunID: sightingID(s.LastStepRunID), CommandID: sightingID(s.LastCommandID),
-			Backfilled: s.Backfilled}
+			Backfilled: s.Backfilled, ScannedFrom: s.ScannedFrom()}
 		if sensors && s.SensorID != nil {
 			item.Sensor = &FindingSightingSensor{ID: s.SensorID.String(), Name: s.SensorName}
 		}

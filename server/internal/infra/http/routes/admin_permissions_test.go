@@ -101,6 +101,7 @@ var legacyMinimumTier = map[string]admin.AdminRole{
 	"POST /api/v1/admin/shared-sensors/{sensor_id}/disable":                  admin.AdminRoleSuperAdmin,
 	"POST /api/v1/admin/shared-sensors/{sensor_id}/enable":                   admin.AdminRoleSuperAdmin,
 	"POST /api/v1/admin/shared-sensors/{sensor_id}/revoke":                   admin.AdminRoleSuperAdmin,
+	"POST /api/v1/admin/shared-sensors/{sensor_id}/position":                 admin.AdminRoleSuperAdmin,
 	"POST /api/v1/admin/support/grants/{grant_id}/sessions":                  admin.AdminRoleOpsAdmin,
 	"POST /api/v1/admin/target-mappings/":                                    admin.AdminRoleSuperAdmin,
 	"POST /api/v1/admin/tenants/":                                            admin.AdminRoleOpsAdmin,

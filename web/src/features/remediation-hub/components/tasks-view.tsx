@@ -4,7 +4,9 @@
  * Remediation tasks as a table or a board. Saved views (all open, mine, due
  * soon, verifying, closed) are presets of the server filters; the table pages
  * on the server. On the board only the states a person sets move by drag
- * (put on hold, resume); every other state follows the findings.
+ * (put on hold, resume); every other state follows the findings. The board
+ * draws the columns the view can hold and says when it shows only the first
+ * tasks; a phone always gets the list.
  */
 
 import { nameOrUntitled } from '@/lib/display-name'
@@ -30,6 +32,7 @@ import { useTranslation } from '@/context/i18n-provider'
 import { usePermissions } from '@/context/permission-provider'
 import { Permission } from '@/lib/permissions'
 import { useOpenForm } from '@/hooks/use-open-form'
+import { useIsMobile } from '@/hooks/use-mobile'
 import { isContextId } from '@/lib/context-link'
 import { useRemediationCampaign } from '@/features/remediation/api/use-remediation-campaigns'
 import {
@@ -60,9 +63,10 @@ import {
   useTasks,
 } from '../api/use-remediation-hub'
 import { useOwnerNames } from '../api/use-owner-names'
+import { taskAssignees, useAssigneeLabel } from '../lib/assignee'
 import { CreateTaskFromQueryDialog } from './create-task-from-query-dialog'
 import { apiMessage } from './suggestions-inbox'
-import { DeadlinePill, TaskProgressCell, TaskStatePill } from './task-bits'
+import { DeadlinePill, TaskPlace, TaskProgressCell, TaskStatePill, TaskSubline } from './task-bits'
 import { TaskSheet } from './task-sheet'
 import { VIEW_FILTERS, type TaskView } from './task-views'
 import { useSearchQuery } from '@/hooks/use-search-query'
@@ -92,9 +96,11 @@ export function TasksView({ defaultView = 'open' }: { defaultView?: TaskView }) 
     hold: boolean
   } | null>(null)
   const owners = useOwnerNames()
+  const assigneeLabel = useAssigneeLabel()
   const revalidate = useRevalidateHub()
   const view = (params.get('view') as TaskView) || defaultView
-  const layout = params.get('layout') === 'board' ? 'board' : 'table'
+  const isMobile = useIsMobile()
+  const layout = !isMobile && params.get('layout') === 'board' ? 'board' : 'table'
   // Deep links narrow the list by finding or campaign (`?finding_id=`,
   // `?campaign_id=`, the API's own filter names) and may carry a search and
   // an order. Only UUIDs reach the API; the server applies tenant and scope.
@@ -137,11 +143,8 @@ export function TasksView({ defaultView = 'open' }: { defaultView?: TaskView }) 
   )
 
   const ownerOf = useCallback(
-    (task: RemediationTask) =>
-      [owners.user(task.assignee_user_id), owners.group(task.assignee_group_id)]
-        .filter(Boolean)
-        .join(', ') || t('remediationHub.owner.unassigned'),
-    [owners, t]
+    (task: RemediationTask) => assigneeLabel(taskAssignees(task), owners),
+    [owners, assigneeLabel]
   )
 
   // Board order: the task, who owns it, where it stands, how far it got, the
@@ -162,11 +165,7 @@ export function TasksView({ defaultView = 'open' }: { defaultView?: TaskView }) 
             >
               {nameOrUntitled(row.original.title, t)}
             </Link>
-            {row.original.action_title && row.original.action_title !== row.original.title && (
-              <div className="text-muted-foreground truncate text-xs">
-                {row.original.action_title}
-              </div>
-            )}
+            <TaskSubline task={row.original} />
           </div>
         ),
       },
@@ -262,6 +261,15 @@ export function TasksView({ defaultView = 'open' }: { defaultView?: TaskView }) 
     }
   }, [mutate, revalidate, pendingHold, t])
 
+  // A column the view cannot hold would always read 0.
+  const viewStates = (VIEW_FILTERS[view] ?? VIEW_FILTERS.open).states
+  const boardColumns = BOARD_COLUMNS.filter(
+    (col) =>
+      !viewStates ||
+      viewStates.includes(col) ||
+      (col === 'done' && viewStates.includes('closed_unverified'))
+  )
+
   const viewLabels: TaskView[] = ['open', 'mine', 'verifying', 'on_hold', 'closed', 'all']
 
   const dropParam = useCallback(
@@ -353,14 +361,16 @@ export function TasksView({ defaultView = 'open' }: { defaultView?: TaskView }) 
   )
   const toolbarEnd = (
     <>
-      <ViewSwitcher
-        options={[
-          { value: 'table', label: t('remediationHub.tasks.table'), icon: Table2 },
-          { value: 'board', label: t('remediationHub.tasks.board'), icon: LayoutGrid },
-        ]}
-        value={layout === 'board' ? 'board' : 'table'}
-        onChange={(v) => setParam('layout', v)}
-      />
+      {!isMobile && (
+        <ViewSwitcher
+          options={[
+            { value: 'table', label: t('remediationHub.tasks.table'), icon: Table2 },
+            { value: 'board', label: t('remediationHub.tasks.board'), icon: LayoutGrid },
+          ]}
+          value={layout === 'board' ? 'board' : 'table'}
+          onChange={(v) => setParam('layout', v)}
+        />
+      )}
       {canQueryCreate && (
         <ToolbarAction
           icon={SquareCode}
@@ -437,6 +447,14 @@ export function TasksView({ defaultView = 'open' }: { defaultView?: TaskView }) 
         <>
           <ListToolbar search={toolbarSearch} start={toolbarStart} end={toolbarEnd} />
           {chipsRow}
+          {data && data.total > tasks.length && (
+            <p className="text-muted-foreground text-sm">
+              {t('remediationHub.tasks.boardTop', undefined, {
+                shown: tasks.length,
+                total: data.total,
+              })}
+            </p>
+          )}
           {error && !data ? (
             <ErrorState
               title={t('remediationHub.tasks.loadError')}
@@ -448,7 +466,7 @@ export function TasksView({ defaultView = 'open' }: { defaultView?: TaskView }) 
           ) : (
             <DndContext sensors={sensors} onDragEnd={(e) => void onDragEnd(e)}>
               <div className="grid gap-3 md:grid-cols-3 xl:grid-cols-5" data-testid="task-board">
-                {BOARD_COLUMNS.map((col) => (
+                {boardColumns.map((col) => (
                   <BoardColumn
                     key={col}
                     state={col}
@@ -593,6 +611,7 @@ export function TaskCard({
       <Link href={`/remediation/tasks/${task.id}`} className="font-medium hover:underline">
         {nameOrUntitled(task.title, t)}
       </Link>
+      <TaskPlace place={task.place} className="mt-1" />
       <div className="text-muted-foreground mt-1 truncate text-xs">{owner}</div>
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <TaskStatePill state={task.state} />
@@ -635,6 +654,7 @@ export function TaskPhoneCard({
         </Link>
         <TaskStatePill state={task.state} className="shrink-0" />
       </div>
+      <TaskPlace place={task.place} />
       <p className="text-meta truncate" title={owner}>
         {owner}
       </p>

@@ -113,3 +113,7 @@ func TestCIRunTokenLeastPrivilege_DB(t *testing.T) {
 		t.Errorf("run token on another run's upload: %d, want 404", code)
 	}
 }
+
+func (s *stubCIRuns) PrecheckSignIn(context.Context, string, string, cirun.Hints) func(context.Context) bool {
+	return nil
+}

@@ -71,12 +71,15 @@ export function AddSensorDialog({
   canInstallWithKey,
   onInstallWithKey,
   onOpenSensor,
+  footer,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   canInstallWithKey?: boolean
   onInstallWithKey?: () => void
   onOpenSensor?: (sensor: Sensor) => void
+  /** Under the ways to add: where things that are not sensors are (CI pipelines). */
+  footer?: React.ReactNode
 }) {
   const { t } = useTranslation()
   return (
@@ -93,6 +96,7 @@ export function AddSensorDialog({
             onOpenSensor={onOpenSensor}
             onDone={() => onOpenChange(false)}
           />
+          {footer}
         </SensorDialogBody>
       </DialogContent>
     </Dialog>

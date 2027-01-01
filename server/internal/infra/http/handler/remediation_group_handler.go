@@ -108,7 +108,7 @@ func (h *RemediationGroupHandler) ResolveGroup(w http.ResponseWriter, r *http.Re
 	}
 
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(newMarkFixedResponse(result.Updated, result.Skipped, result.Failed, result.ValidationsQueued, result.Rows))
+	_ = json.NewEncoder(w).Encode(newMarkFixedResponse(result.Updated, result.Skipped, result.Failed, result.ValidationsQueued, result.ValidationsWaiting, result.Rows))
 }
 
 // MarkFixedRow is one finding a "mark fixed" did not update, and why.
@@ -122,15 +122,17 @@ type MarkFixedRow struct {
 // MarkFixedResponse is the outcome of marking a remediation group or a
 // campaign fixed: no failure is silent.
 type MarkFixedResponse struct {
-	Updated           int            `json:"updated"`
-	Skipped           int            `json:"skipped"`
-	Failed            int            `json:"failed"`
-	ValidationsQueued int            `json:"validations_queued"`
-	Rows              []MarkFixedRow `json:"rows"`
+	Updated           int `json:"updated"`
+	Skipped           int `json:"skipped"`
+	Failed            int `json:"failed"`
+	ValidationsQueued int `json:"validations_queued"`
+	// ValidationsWaiting re-checks are held back by a limit and run later.
+	ValidationsWaiting int            `json:"validations_waiting"`
+	Rows               []MarkFixedRow `json:"rows"`
 }
 
-func newMarkFixedResponse(updated, skipped, failed, queued int, rows []finding.BulkRowResult) MarkFixedResponse {
-	out := MarkFixedResponse{Updated: updated, Skipped: skipped, Failed: failed, ValidationsQueued: queued,
+func newMarkFixedResponse(updated, skipped, failed, queued, waiting int, rows []finding.BulkRowResult) MarkFixedResponse {
+	out := MarkFixedResponse{Updated: updated, Skipped: skipped, Failed: failed, ValidationsQueued: queued, ValidationsWaiting: waiting,
 		Rows: make([]MarkFixedRow, 0, len(rows))}
 	for _, r := range rows {
 		out.Rows = append(out.Rows, MarkFixedRow{FindingID: r.FindingID, Outcome: r.Outcome, Reason: r.Reason, Code: r.Code})

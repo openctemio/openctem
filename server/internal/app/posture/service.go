@@ -144,6 +144,11 @@ func (s *Service) read(ctx context.Context, tenantID shared.ID, a filterspec.Act
 	if err != nil {
 		return nil, err
 	}
+	critical, err := s.repo.CriticalWhere(ctx, tenantID, w)
+	if err != nil {
+		return nil, err
+	}
+	groups, items = posture.MergeCritical(groups, items, critical)
 	v := &View{State: st, Scoped: a.Restricted()}
 	var total posture.Sums
 	byRoot := map[string]posture.Sums{}
@@ -175,6 +180,9 @@ func (s *Service) read(ctx context.Context, tenantID shared.ID, a filterspec.Act
 		v.Roots = append(v.Roots, row)
 	}
 	sort.Slice(v.Roots, func(i, j int) bool {
+		if v.Roots[i].Score.Value != v.Roots[j].Score.Value {
+			return v.Roots[i].Score.Value < v.Roots[j].Score.Value
+		}
 		if v.Roots[i].Score.Raw != v.Roots[j].Score.Raw {
 			return v.Roots[i].Score.Raw < v.Roots[j].Score.Raw
 		}

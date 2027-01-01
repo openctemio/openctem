@@ -69,6 +69,10 @@ func (f *fakeRepo) ItemsWhere(context.Context, *filterspec.Where, int) ([]postur
 	return f.items, nil
 }
 
+func (f *fakeRepo) CriticalWhere(context.Context, shared.ID, *filterspec.Where) ([]posture.CriticalItem, error) {
+	return nil, nil
+}
+
 var fixedNow = time.Date(2026, 10, 31, 12, 0, 0, 0, time.UTC)
 
 func newSvc(r *fakeRepo) *Service {

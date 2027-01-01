@@ -19,7 +19,7 @@ const columns: ColumnDef<Row>[] = [
 
 const data: Row[] = [{ id: '1', name: 'Daily external recon', status: 'Active', target_count: 12 }]
 
-const tableWrap = () => screen.getByRole('table').closest('.rounded-md.border')
+const tableWrap = () => screen.getByRole('table').closest('.rounded-lg.border')
 
 function setWidth(width: number) {
   Object.defineProperty(window, 'innerWidth', { configurable: true, value: width })

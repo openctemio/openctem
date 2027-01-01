@@ -469,6 +469,7 @@ func (r *CommandRepository) ClaimForSensor(ctx context.Context, tenantID, comman
 	query := `
 		UPDATE commands
 		SET status = 'acknowledged', sensor_id = $3, acknowledged_at = NOW(),
+		    sensor_position = (SELECT sp.position FROM sensors sp WHERE sp.id = $3 AND sp.tenant_id = $2),
 		    pinned_sensor_id = ` + pinnedOnClaimSQL("commands") + `,
 		    lease_epoch = lease_epoch + 1, window_hold = NULL, window_closed_at = NULL,
 		    ` + clearProgressSQL + `,
@@ -648,6 +649,7 @@ func (r *CommandRepository) ClaimManyForSensor(ctx context.Context, tenantID, se
 	query := `
 		UPDATE commands c
 		SET status = 'acknowledged', sensor_id = $2, acknowledged_at = NOW(),
+		    sensor_position = (SELECT sp.position FROM sensors sp WHERE sp.id = $2 AND sp.tenant_id = $1),
 		    pinned_sensor_id = ` + pinnedOnClaimSQL("c") + `,
 		    lease_epoch = c.lease_epoch + 1, window_hold = NULL, window_closed_at = NULL,
 		    ` + clearProgressSQL + `,

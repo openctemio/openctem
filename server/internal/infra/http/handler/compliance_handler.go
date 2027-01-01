@@ -113,6 +113,10 @@ func (h *ComplianceHandler) ListControls(w http.ResponseWriter, r *http.Request)
 	for i, c := range result.Data {
 		items[i] = toComplianceControlResponse(c)
 	}
+	if err := h.fillControlCounts(r.Context(), tenantID, items); err != nil {
+		h.handleError(w, err)
+		return
+	}
 
 	writeJSON(w, http.StatusOK, pagination.Result[ComplianceControlResponse]{
 		Data:       items,
@@ -160,7 +164,12 @@ func (h *ComplianceHandler) GetControl(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeJSON(w, http.StatusOK, toComplianceControlResponse(control))
+	resp := []ComplianceControlResponse{toComplianceControlResponse(control)}
+	if err := h.fillControlCounts(r.Context(), tenantID, resp); err != nil {
+		h.handleError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, resp[0])
 }
 
 // =============================================
@@ -189,13 +198,19 @@ func (h *ComplianceHandler) UpdateAssessment(w http.ResponseWriter, r *http.Requ
 		Notes:       req.Notes,
 		DueDate:     req.DueDate,
 		ActorID:     actorID,
+		Audit:       complianceAuditContext(r),
 	})
 	if err != nil {
 		h.handleError(w, err)
 		return
 	}
 
-	writeJSON(w, http.StatusOK, toComplianceAssessmentResponse(assessment))
+	resp := []ComplianceAssessmentResponse{toComplianceAssessmentResponse(assessment)}
+	if err := h.fillAssessmentCounts(r.Context(), tenantID, resp); err != nil {
+		h.handleError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, resp[0])
 }
 
 // ListAssessments lists assessments for a framework.
@@ -217,6 +232,10 @@ func (h *ComplianceHandler) ListAssessments(w http.ResponseWriter, r *http.Reque
 	items := make([]ComplianceAssessmentResponse, len(result.Data))
 	for i, a := range result.Data {
 		items[i] = toComplianceAssessmentResponse(a)
+	}
+	if err := h.fillAssessmentCounts(r.Context(), tenantID, items); err != nil {
+		h.handleError(w, err)
+		return
 	}
 
 	writeJSON(w, http.StatusOK, pagination.Result[ComplianceAssessmentResponse]{
@@ -276,7 +295,7 @@ func (h *ComplianceHandler) MapFindingToControl(w http.ResponseWriter, r *http.R
 		return
 	}
 
-	mapping, err := h.service.MapFindingToControl(r.Context(), tenantID, findingID, req.ControlID, actorID, req.Impact)
+	mapping, err := h.service.MapFindingToControl(r.Context(), tenantID, findingID, req.ControlID, actorID, req.Impact, complianceAuditContext(r))
 	if err != nil {
 		h.handleError(w, err)
 		return
@@ -292,7 +311,7 @@ func (h *ComplianceHandler) AutoMapFinding(w http.ResponseWriter, r *http.Reques
 	tenantID := middleware.MustGetTenantID(r.Context())
 	findingID := chi.URLParam(r, "findingId")
 
-	created, err := h.service.AutoMapFinding(r.Context(), tenantID, findingID)
+	created, err := h.service.AutoMapFinding(r.Context(), tenantID, findingID, complianceAuditContext(r))
 	if err != nil {
 		h.handleError(w, err)
 		return
@@ -313,7 +332,7 @@ func (h *ComplianceHandler) UnmapFindingFromControl(w http.ResponseWriter, r *ht
 	tenantID := middleware.MustGetTenantID(r.Context())
 	mappingID := chi.URLParam(r, "mappingId")
 
-	if err := h.service.UnmapFindingFromControl(r.Context(), tenantID, mappingID); err != nil {
+	if err := h.service.UnmapFindingFromControl(r.Context(), tenantID, mappingID, complianceAuditContext(r)); err != nil {
 		h.handleError(w, err)
 		return
 	}
@@ -327,12 +346,14 @@ func (h *ComplianceHandler) UnmapFindingFromControl(w http.ResponseWriter, r *ht
 
 // UpdateAssessmentRequest is the API request for updating an assessment.
 type UpdateAssessmentRequest struct {
-	FrameworkID string  `json:"framework_id"`
-	Status      string  `json:"status"`
-	Priority    string  `json:"priority"`
-	Owner       string  `json:"owner"`
-	Notes       string  `json:"notes"`
-	DueDate     *string `json:"due_date"`
+	FrameworkID string `json:"framework_id"`
+	Status      string `json:"status"`
+	// Priority, Owner, Notes and DueDate: a field left out keeps the stored
+	// value, an empty string clears it.
+	Priority *string `json:"priority,omitempty"`
+	Owner    *string `json:"owner,omitempty"`
+	Notes    *string `json:"notes,omitempty"`
+	DueDate  *string `json:"due_date,omitempty"`
 }
 
 // MapFindingRequest is the API request for mapping a finding to a control.
@@ -371,25 +392,30 @@ type ComplianceControlResponse struct {
 	ParentControlID *string   `json:"parent_control_id,omitempty"`
 	SortOrder       int       `json:"sort_order"`
 	CreatedAt       time.Time `json:"created_at"`
+	// FindingCount: see ComplianceAssessmentResponse.FindingCount.
+	FindingCount *int `json:"finding_count,omitempty"`
 }
 
 // ComplianceAssessmentResponse is the API response for a compliance assessment.
 type ComplianceAssessmentResponse struct {
-	ID            string     `json:"id"`
-	TenantID      string     `json:"tenant_id"`
-	FrameworkID   string     `json:"framework_id"`
-	ControlID     string     `json:"control_id"`
-	Status        string     `json:"status"`
-	Priority      string     `json:"priority"`
-	Owner         string     `json:"owner"`
-	Notes         string     `json:"notes"`
-	EvidenceCount int        `json:"evidence_count"`
-	FindingCount  int        `json:"finding_count"`
-	AssessedBy    *string    `json:"assessed_by,omitempty"`
-	AssessedAt    *time.Time `json:"assessed_at,omitempty"`
-	DueDate       *time.Time `json:"due_date,omitempty"`
-	CreatedAt     time.Time  `json:"created_at"`
-	UpdatedAt     time.Time  `json:"updated_at"`
+	ID            string `json:"id"`
+	TenantID      string `json:"tenant_id"`
+	FrameworkID   string `json:"framework_id"`
+	ControlID     string `json:"control_id"`
+	Status        string `json:"status"`
+	Priority      string `json:"priority"`
+	Owner         string `json:"owner"`
+	Notes         string `json:"notes"`
+	EvidenceCount int    `json:"evidence_count"`
+	// FindingCount is the number of open findings mapped to the control that
+	// the caller may see. Left out for a caller who may not read mappings and
+	// findings.
+	FindingCount *int       `json:"finding_count,omitempty"`
+	AssessedBy   *string    `json:"assessed_by,omitempty"`
+	AssessedAt   *time.Time `json:"assessed_at,omitempty"`
+	DueDate      *time.Time `json:"due_date,omitempty"`
+	CreatedAt    time.Time  `json:"created_at"`
+	UpdatedAt    time.Time  `json:"updated_at"`
 }
 
 // ComplianceMappingResponse is the API response for a finding-to-control mapping.
@@ -452,7 +478,6 @@ func toComplianceAssessmentResponse(a *compliance.Assessment) ComplianceAssessme
 		Owner:         a.Owner(),
 		Notes:         a.Notes(),
 		EvidenceCount: a.EvidenceCount(),
-		FindingCount:  a.FindingCount(),
 		AssessedAt:    a.AssessedAt(),
 		DueDate:       a.DueDate(),
 		CreatedAt:     a.CreatedAt(),

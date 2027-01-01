@@ -454,7 +454,15 @@ func httpDataScopeCaller(ctx context.Context) datascope.Caller {
 		IsAdmin: middleware.ReadsAsAdmin(ctx),
 		IsOwner: middleware.ReadsAsOwner(ctx),
 		APIKey:  middleware.ReadsOnOwnScope(ctx),
+
+		FollowsPerson: followsPerson(ctx),
 	}
+}
+
+// followsPerson reports an MCP connection that follows its person's rights.
+func followsPerson(ctx context.Context) bool {
+	p := middleware.GetMCPPrincipal(ctx)
+	return p != nil && p.FollowsPerson && middleware.GetAuthProvider(ctx) == middleware.AuthProviderMCPOAuth
 }
 
 // scanOwnerActivity answers for a scan's owner with the rule for every stored
@@ -1063,6 +1071,8 @@ type Services struct {
 
 	// ValidationRun dispatches validation (safe-check) jobs for findings.
 	ValidationRun *validation.RunService
+	// ProofOfFix runs re-checks of a fix report under the retest limits.
+	ProofOfFix *retestapp.ProofOfFix
 
 	// Threat Actor Intelligence
 	ThreatActor *threat.ActorService
@@ -1747,6 +1757,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 
 	// Wire activity service dependencies
 	s.Vulnerability.SetActivityService(s.FindingActivity)    // Wire activity tracking
+	s.Vulnerability.SetAIChangeReader(repos.Finding)         // undo of changes made at once
 	s.Vulnerability.SetTaskRecomputer(repos.RemediationTask) // a delete re-derives the tasks that held the findings
 	s.Vulnerability.SetUserRepository(repos.User)            // Wire user lookup for activity records
 
@@ -1760,6 +1771,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	s.FindingActions.SetDataScope(s.DataScope)
 	// Every route that marks a fix applied uses the same ownership rule.
 	s.Vulnerability.SetFixApplierCheck(s.FindingActions.FixAppliers)
+	s.FindingActions.SetConfirmerNames(s.Vulnerability.ConfirmerNames)
 	// Organization finding lifecycles (RFC-110): every status path is also
 	// decided by the scheme selected for the finding, which can only narrow
 	// the platform's decision.
@@ -1769,6 +1781,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// resolves) queues a proof-of-fix re-check per finding, like the
 	// dedicated fix-applied action.
 	s.Vulnerability.SetProofOfFixQueuer(s.FindingActions.QueueProofOfFix)
+	s.Vulnerability.SetProofOfFixWaiting(s.FindingActions.WaitingChecks)
 	// One path for the side effects of a status change (finding actions, VEX).
 	s.FindingActions.SetStatusEffects(s.Vulnerability)
 	s.VEX.SetStatusEffects(s.Vulnerability)
@@ -2343,6 +2356,8 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		repos.ComplianceAssessment, repos.ComplianceMapping, log,
 	)
 	s.Compliance.SetFindingRepository(repos.Finding)
+	s.Compliance.SetAudit(s.Audit)
+	s.Compliance.SetDataScope(s.DataScope)
 
 	// AI triage: always built, so an organization's own key works and the
 	// platform provider can be turned on in the console without a restart.
@@ -3491,6 +3506,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// re-check, whose verdict never resolves on a reachability probe.
 	proofOfFix := retestapp.NewProofOfFix(s.Retest, s.ValidationRun)
 	s.FindingActions.SetAutoValidator(proofOfFix)
+	s.ProofOfFix = proofOfFix
 
 	// B3 wire: when a Jira "Done" webhook arrives and the
 	// finding transitions to fix_applied, automatically trigger a
@@ -4569,6 +4585,10 @@ func (s *Services) InitAuthServices(cfg *config.Config, repos *Repositories, log
 	// loosen below it.
 	if s.PlatformMFA != nil {
 		s.Tenant.SetMFAFloorSource(s.PlatformMFA)
+	}
+	s.Tenant.SetKeyCheckForbidden(cfg.LeakedKeyCheckDisabled)
+	if cfg.LeakedKeyCheckDisabled {
+		log.Info("checking whether leaked keys still work is forbidden on this server (LEAKED_KEY_CHECK_DISABLED)")
 	}
 	s.Tenant.SetSessionReader(repos.Session)
 

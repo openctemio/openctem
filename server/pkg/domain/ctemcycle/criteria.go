@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -105,6 +106,9 @@ type CharterEvaluation struct {
 	// Empty on evaluations stored before it existed, which were measured on
 	// the whole organization.
 	MeasuredOn string `json:"measured_on,omitempty"`
+	// ServiceScoped marks the evaluation of a cycle limited to services, made
+	// without judging any criterion on an organization total.
+	ServiceScoped bool `json:"service_scoped,omitempty"`
 }
 
 // What a charter evaluation was measured on.
@@ -392,31 +396,34 @@ func EvaluateCriterion(c CharterSuccessCriterion, metrics CycleMetricSet) Criter
 // metrics. Criteria that are entirely blank are skipped.
 func EvaluateCharter(criteria []CharterSuccessCriterion, metrics CycleMetricSet, now time.Time) CharterEvaluation {
 	ev := CharterEvaluation{
-		EvaluatedAt: now.UTC(),
-		Criteria:    make([]CriterionEvaluation, 0, len(criteria)),
+		EvaluatedAt:   now.UTC(),
+		Criteria:      make([]CriterionEvaluation, 0, len(criteria)),
+		ServiceScoped: metrics[MetricServiceScoped] > 0,
 	}
+	assets, counted := metrics[MetricScopeAssets]
+	noAssets := counted && assets == 0
 	for _, c := range criteria {
 		if strings.TrimSpace(c.Name) == "" && strings.TrimSpace(c.Metric) == "" && strings.TrimSpace(c.Target) == "" {
 			continue
 		}
 		r := EvaluateCriterion(c, metrics)
-		switch r.Outcome {
-		case CriterionMet:
-			ev.Met++
-		case CriterionUnmet:
-			ev.Unmet++
-		default:
-			ev.NotMeasurable++
+		switch {
+		case noAssets:
+			r.Outcome, r.Reason, r.Actual = CriterionNotMeasurable, ReasonNoAssets, nil
+		case ev.ServiceScoped && slices.Contains(organizationOnly, r.MetricKey):
+			r.Outcome, r.Reason, r.Actual = CriterionNotMeasurable, ReasonOrganizationWide, nil
 		}
+		ev.count(r.Outcome)
 		ev.Criteria = append(ev.Criteria, r)
 	}
-	if measurable := ev.Met + ev.Unmet; measurable > 0 {
-		rate := round2(100 * float64(ev.Met) / float64(measurable))
-		ev.CompletionRate = &rate
-	}
-	ev.MeasuredOn = MeasuredOnOrganization
-	if metrics[MetricScopeAssets] > 0 {
+	ev.rate()
+	switch {
+	case noAssets:
+		ev.MeasuredOn = MeasuredOnNoAssets
+	case assets > 0:
 		ev.MeasuredOn = MeasuredOnCycleScope
+	default:
+		ev.MeasuredOn = MeasuredOnOrganization
 	}
 	return ev
 }

@@ -6,15 +6,6 @@ import { type ColumnDef } from '@tanstack/react-table'
 import { toast } from 'sonner'
 
 import { Button } from '@/components/ui/button'
-import { Label } from '@/components/ui/label'
-import { Textarea } from '@/components/ui/textarea'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
 import { ConfirmDialog, ConfirmSample } from '@/components/confirm-dialog'
 import { SeverityBadge } from '@/components/ui/severity-badge'
 import { DataTable } from '@/features/shared/components/data-table/data-table'
@@ -38,8 +29,6 @@ import { useTranslation } from '@/context/i18n-provider'
 
 import { decideClosureProposals, refreshClosureReview, useClosureProposals } from '../api'
 import {
-  DISMISS_REASON_LABEL,
-  DISMISS_REASONS,
   MAX_DECISION_BATCH,
   type ClosureProposal,
   type DecideResult,
@@ -47,6 +36,7 @@ import {
 } from '../types'
 import { closureColumns } from './closure-columns'
 import { ClosureEvidence } from './closure-evidence'
+import { KeepOpenFields } from './keep-open-fields'
 
 type Pending = { kind: 'confirm' | 'dismiss'; rows: ClosureProposal[] } | null
 
@@ -254,7 +244,6 @@ export function ReadyToCloseList({
             errorTitle={t('findings.closureReview.errorName', 'Ready to close')}
             manualPagination
             showSearch={false}
-            showColumnToggle={false}
             toolbarEnd={
               <RefreshButton
                 onClick={() => void mutate()}
@@ -351,38 +340,12 @@ export function ReadyToCloseList({
           />
         )}
         {pending?.kind === 'dismiss' && (
-          <div className="grid gap-3">
-            <div className="grid gap-1.5">
-              <Label htmlFor="closure-keep-reason">
-                {t('findings.closureReview.reason', 'Reason')}
-              </Label>
-              <Select value={reason} onValueChange={(v) => setReason(v as DismissReason)}>
-                <SelectTrigger id="closure-keep-reason">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {DISMISS_REASONS.map((r) => (
-                    <SelectItem key={r} value={r}>
-                      {t(`findings.closureReview.reasons.${r}`, DISMISS_REASON_LABEL[r])}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="grid gap-1.5">
-              <Label htmlFor="closure-keep-note">
-                {reason === 'other'
-                  ? t('findings.closureReview.noteRequired', 'Note (required)')
-                  : t('findings.closureReview.note', 'Note (optional)')}
-              </Label>
-              <Textarea
-                id="closure-keep-note"
-                value={note}
-                maxLength={1000}
-                onChange={(e) => setNote(e.target.value)}
-              />
-            </div>
-          </div>
+          <KeepOpenFields
+            reason={reason}
+            onReasonChange={setReason}
+            note={note}
+            onNoteChange={setNote}
+          />
         )}
       </ConfirmDialog>
     </>

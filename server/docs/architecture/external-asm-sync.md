@@ -6,10 +6,10 @@ nothing pushes in, nothing listens on the inside, and nothing internal leaves. D
 
 | | Shipped | Planned |
 |---|---|---|
-| Platform | links, pairing, scope documents, relay jobs, sealed uploads, page processing, ingest rules, console API | console page, key rotation, scope suggestions, "needs a second look" for edge evidence, directory import page |
+| Platform | links, pairing, setup commands, scope documents, relay jobs, sealed uploads, page processing, ingest rules, console API | console page, key rotation, scope suggestions, "needs a second look" for edge evidence, directory import page |
 | Contract | `syncfeed` (objects, scope, page, cursor, pairing, index) | |
-| Edge and relay | | sdk-go `pkg/mailbox`, `pkg/edgesync` (source adapters, page writer, ferry, conformance kit); sensor `edge` mode and relay provider |
-| Mailboxes | | S3 bucket, HTTPS outbox (WireGuard or public), directory; hosted mailbox later |
+| Edge and relay | sdk-go `pkg/mailbox` and `pkg/edgesync` (source adapters, page writer, ferry, conformance kit); sensor `edge` mode and relay provider | |
+| Mailboxes | S3 bucket, HTTPS outbox (WireGuard or public), directory | hosted mailbox |
 
 ## 1. Model
 
@@ -62,19 +62,19 @@ sequenceDiagram
   participant R as Relay sensor
   participant M as Mailbox
   participant E as Edge host
-  A->>P: create link (name, mailbox name, relay) [re-verification when the organization requires it]
+  A->>P: create link (name, mailbox name, relay, transport) [re-verification when the organization requires it]
   P->>P: link id, signing key, decryption key, 80-bit code
-  P-->>A: code + one install command (shown once)
+  P-->>A: code + setup commands for both hosts (shown once)
   P->>R: job: write offer at p/HKDF(code)
   R->>M: write offer (AES-GCM under the code, signed)
-  A->>E: run the install command (mailbox credentials typed on the host)
+  A->>E: run the commands (mailbox credentials typed on the host)
   E->>M: read offer, verify, make edge keys (0600)
   E->>M: write hello (sealed to the platform, signed by the edge key)
   E-->>A: prints a 12-digit check
   R->>M: read hello (next job)
   R->>P: upload hello
-  P-->>A: "edge wants to pair" + the same 12-digit check
-  A->>P: approve with the check [re-verification when the organization requires it]
+  P-->>A: "edge wants to pair"
+  A->>P: approve with the check typed from the edge host [re-verification when the organization requires it]
   P->>P: pin edge keys, critical audit
   P->>R: job: write scope document #1
   R->>M: write scope #1
@@ -83,8 +83,20 @@ sequenceDiagram
 
 - Each side makes its own keys; there is no shared secret and no bearer token. The code expires in 30 minutes; an
   unanswered pairing ends as `failed` and its keys are wiped.
-- The platform never approves on its own. Approve takes the check the person compared; a different check is refused
-  (constant-time compare) and audited. A mailbox or relay that swapped a key changes the check.
+- The platform never approves on its own. Approve takes the 12 digits the person read on the edge host; the API does
+  not return the digits it expects. A different check is refused (constant-time compare), counted and audited; the
+  fifth wrong try ends the pairing and wipes its keys. Parallel tries are counted one by one (versioned update). A
+  mailbox or relay that swapped a key changes the check.
+
+### Setup commands
+
+`POST /edge-links` takes `transport` (`bucket`, the default; `tunnel`; `public`; `folder`) and, for `public`,
+`allowed_addresses` (1 to 16 public addresses or ranges, never `/0`). The answer holds `commands`, an ordered list of
+`{host: relay|edge, title, text}` for that way, and `install_command`, the command that starts the edge. The start
+command takes the seccomp profile out of the same image, keeps the container read-only with a temporary `/tmp`, and
+passes the pairing code on standard input (`--env-file /dev/stdin`), so it is on no command line or process list.
+The code is in the shell history of the edge host and in the container's environment; it works once and expires in 30
+minutes. Mailbox credentials are asked for on the host and never pass through the platform.
 - The platform's keys are stored with the application key (`APP_ENCRYPTION_KEY`, in the rekey registry), each bound
   to its tenant, row and purpose, so a ciphertext copied to another row does not open.
 - Strict sites: `SENSOR_EDGE_PAIR=deny` on the edge accepts only a code typed on the edge host.
@@ -152,7 +164,7 @@ product plugs in as an adapter on the edge host (or on the relay host when it is
 | Mailbox, outbox host or relay reads data | HPKE to the reader's key; names carry no host names |
 | Forged objects | Ed25519 by the edge key pinned at approval, checked by the platform |
 | Replay, rollback, reorder, rename | sequence and link bound in the signature and the HPKE info; hash chain; next-only cursor; the upload window refuses a page at or before the cursor |
-| Pairing interception | offer sealed under the code; check compared by a person; step-up approve |
+| Pairing interception | offer sealed under the code; check typed by a person, never shown by the platform, five tries; step-up approve |
 | Another organization | tenant from the session or the sensor key; the relay must be the organization's own sensor; uploads only for the sensor's own open job; every query tenant-scoped |
 | Edge widens scope, authorizes scans or closes findings | evidence rules above |
 | Compromised edge | holds only the public scope and its results; it can lie (evidence) or stop (lag); revoke ends it |
@@ -190,6 +202,7 @@ product plugs in as an adapter on the edge host (or on the relay host when it is
 |---|---|---|
 | GET | `/api/v1/integrations/edge-links` | `integrations:read` |
 | GET | `/api/v1/integrations/edge-links/{id}` | `integrations:read` |
+| GET | `/api/v1/integrations/edge-links/relays` | `integrations:manage` |
 | POST | `/api/v1/integrations/edge-links` | `integrations:manage` + re-verification when the organization requires it |
 | POST | `/api/v1/integrations/edge-links/{id}/approve` | `integrations:manage` + re-verification when the organization requires it |
 | POST | `/api/v1/integrations/edge-links/{id}/revoke` | `integrations:manage` + re-verification when the organization requires it |
@@ -199,13 +212,15 @@ Session only: organization API keys are refused on the console routes.
 
 ## Key files
 
-- `server/internal/app/edgesync/`: the service (links, pairing, scope, jobs, processing, uploads).
+- `server/internal/app/edgesync/`: the service (links, pairing, setup commands, relay list, scope, jobs, processing,
+  uploads).
 - `server/pkg/domain/edgelink/`: the link and its repository.
 - `server/internal/infra/postgres/edge_link_repository.go`, `edge_source_records.go`: storage and stale marks.
 - `server/internal/app/ingest/binding.go`, `channel.go`, `receipt.go`: the `edge` binding.
 - `server/internal/infra/http/handler/edge_link_handler.go`, `edge_sync_upload_handler.go`: the API.
 - `server/internal/infra/controller/edge_sync.go`: the controller.
-- `server/migrations/20261205040207_edge_links.up.sql`, `20261205040208_edge_links_validate.up.sql`.
+- `server/migrations/20261205040207_edge_links.up.sql`, `20261205040208_edge_links_validate.up.sql`,
+  `20270101071758_edge_link_pairing_limits.up.sql`.
 
 Related: [sensors](sensors.md), [sensor relay](sensor-relay.md), [feed transfer](feed-transfer.md),
 [EASM](easm.md), [outbound requests](outbound-requests.md), [result binding](sensor-result-binding.md).

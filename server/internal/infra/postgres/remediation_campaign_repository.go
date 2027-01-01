@@ -16,6 +16,7 @@ import (
 
 	"github.com/lib/pq"
 
+	"github.com/openctemio/openctem/server/pkg/domain/campaignjob"
 	"github.com/openctemio/openctem/server/pkg/domain/remediation"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
@@ -143,6 +144,9 @@ func (r *RemediationCampaignRepository) Delete(ctx context.Context, tenantID, id
 		tenantID.String(), id.String(),
 	)
 	if err != nil {
+		if holdsJobs(err, jobRemediationCampaignFK) {
+			return campaignjob.ErrCampaignHasJobs
+		}
 		return fmt.Errorf("failed to delete remediation campaign: %w", err)
 	}
 	return deletedOne(res, "remediation campaign")

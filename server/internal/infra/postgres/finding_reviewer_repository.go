@@ -38,7 +38,7 @@ func (r *FindingRepository) FindingVerifiersAmong(ctx context.Context, tenantID 
 // peopleFactsSQL answers vulnerability.FindingPeople. Pentest findings name
 // nobody here: their team is the campaign's.
 func peopleFactsSQL(tenant string) []string {
-	return []string{reviewerFactSQL, reviewerAIFactSQL, lastTriageFactSQL(tenant)}
+	return []string{reviewerFactSQL, reviewerAIFactSQL, lastTriageFactSQL(tenant), lastChangeFactSQL(tenant)}
 }
 
 // reviewerFactSQL reads the reviewer of each finding of the page.

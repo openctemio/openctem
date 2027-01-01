@@ -747,6 +747,16 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 			log.With("controller", "api-key-expiry-notice")))
 	}
 
+	// Authorization letters that end soon: administrators are told 30 and 7
+	// days before.
+	if svc.ScopeLetters != nil {
+		if svc.Module != nil {
+			svc.ScopeLetters.SetModuleGuard(svc.Module) // skip organizations with scope off
+		}
+		w.ControllerManager.Register(controller.NewScopeLetterExpiryNoticeController(svc.ScopeLetters, time.Hour, 200,
+			log.With("controller", "scope-letter-expiry-notice")))
+	}
+
 	// Proxy pools in use that nobody said where they lead: people who may
 	// change them are told once.
 	if svc.ProxyPool != nil {
@@ -982,7 +992,7 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 	// backups and expiring certificates set metrics and are told to the
 	// platform administrators. It changes nothing.
 	if deps.DB != nil {
-		sys := newSystemCollector(cfg, deps.DB, deps.PingRedis, svc.VersionCheck)
+		sys := newSystemCollector(cfg, deps.DB, deps.PingRedis, svc.VersionCheck, svc.OutboundProxy)
 		watcher := systemstatus.NewWatcher(sys, adminDeliverer(svc), settingsRepo(repos),
 			cfg.System.WatchInterval, log)
 		// Sensors silent for a day: each organization's administrators are told

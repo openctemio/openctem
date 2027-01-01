@@ -66,7 +66,7 @@ describe('SensorProductsSettings', () => {
     try {
       render(<SensorProductsSettings />)
       // The shared table hides its table frame on a phone and lists cards.
-      expect(screen.getByRole('table', { hidden: true }).closest('.rounded-md.border')).toHaveClass(
+      expect(screen.getByRole('table', { hidden: true }).closest('.rounded-lg.border')).toHaveClass(
         'hidden'
       )
       // The first text column is the card's subtitle (its value, no label);

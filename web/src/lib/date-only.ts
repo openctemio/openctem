@@ -22,3 +22,17 @@ export function formatDateOnly(
   const d = parseDateOnly(value)
   return Number.isNaN(d.getTime()) ? '' : formatDate(d, options)
 }
+
+/** The reader's calendar day of a moment, as a date input takes it ("2026-12-13"). */
+export function localDay(value: Date | string | null | undefined): string {
+  const d = value ? new Date(value) : null
+  if (!d || Number.isNaN(d.getTime())) return ''
+  const two = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`
+}
+
+/** The last second of a picked day where the reader is, as an ISO timestamp. */
+export function endOfLocalDay(day: string): string {
+  const [y, m, d] = day.split('-').map(Number)
+  return new Date(y, m - 1, d, 23, 59, 59).toISOString()
+}

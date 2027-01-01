@@ -163,3 +163,59 @@ func TestEdgeLinkRepo_CreateLimitedHoldsUnderConcurrency(t *testing.T) {
 		t.Fatalf("created %d (live %d), refused %d of %d; want exactly %d created", ok, n, lim, tries, edgelink.MaxLinksPerTenant)
 	}
 }
+
+// The transport is kept, and wrong checks are counted by the database write:
+// of many parallel writes from one read, one is counted.
+func TestEdgeLinkRepo_TransportAndWrongTries(t *testing.T) {
+	repo, tenant := edgeRepoRig(t)
+	ctx := context.Background()
+	old := newEdgeLink(tenant, "before")
+	if err := repo.Create(ctx, old); err != nil {
+		t.Fatal(err)
+	}
+	l := newEdgeLink(tenant, "eu")
+	l.Status, l.Transport = edgelink.StatusAwaitingApproval, edgelink.TransportTunnel
+	if err := repo.Create(ctx, l); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := repo.Get(ctx, tenant, old.ID); err != nil || got.Transport != "" || got.ApproveFailures != 0 {
+		t.Fatalf("a link without a transport: %v %+v", err, got)
+	}
+
+	const parallel = 16
+	copies := make([]*edgelink.Link, parallel)
+	for i := range copies {
+		c, err := repo.Get(ctx, tenant, l.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c.ApproveFailures++
+		copies[i] = c
+	}
+	var (
+		wg      sync.WaitGroup
+		mu      sync.Mutex
+		written int
+	)
+	for _, c := range copies {
+		wg.Go(func() {
+			err := repo.Update(ctx, c)
+			switch {
+			case err == nil:
+				mu.Lock()
+				written++
+				mu.Unlock()
+			case !errors.Is(err, edgelink.ErrStale):
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	got, err := repo.Get(ctx, tenant, l.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if written != 1 || got.ApproveFailures != 1 || got.Transport != edgelink.TransportTunnel {
+		t.Fatalf("%d writes, %d counted, transport %q", written, got.ApproveFailures, got.Transport)
+	}
+}

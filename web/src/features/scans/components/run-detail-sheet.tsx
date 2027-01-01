@@ -54,6 +54,7 @@ import { RunTasksTable } from './run-tasks-table'
 import { RunZoneSplitPanel } from './run-zone-split'
 import { WindowWaits } from '@/features/scan-windows'
 import { RunStageLanes } from './run-stage-lanes'
+import { RunScopeDecisions } from './run-scope-decisions'
 import { NamesHidden } from './names-hidden'
 import { RunSelectionFacts } from './selection-notes'
 import { RunTimeline } from './run-timeline'
@@ -149,6 +150,10 @@ export function RunDetailSheet({ runId, onOpenChange }: RunDetailSheetProps) {
   const isScanRun = !run?.kind || run.kind === 'scan' || run.kind === 'quick'
   const findingId = run ? runSubjectFindingId(run) : null
   // Cancel, for a run in progress (the API gates it with scans:write).
+  // Both hooks always run; either permission opens the record, as on the API.
+  const readsScope = useHasPermission(Permission.ScopeRead)
+  const readsPrograms = useHasPermission(Permission.ProgramsRead)
+  const canReadWhy = isScanRun && (readsScope || readsPrograms)
   const canCancel = useHasPermission(Permission.ScansWrite) && !!run && isRunInProgress(run)
   const [confirmCancel, setConfirmCancel] = useState(false)
   const [canceling, setCanceling] = useState(false)
@@ -405,6 +410,11 @@ export function RunDetailSheet({ runId, onOpenChange }: RunDetailSheetProps) {
               {run.selection && (
                 <DetailSection title={t('scans.runDetail.targetsChosen')}>
                   <RunSelectionFacts run={run} />
+                </DetailSection>
+              )}
+              {canReadWhy && (
+                <DetailSection title={t('scans.why.title', 'Why this was allowed')}>
+                  <RunScopeDecisions runId={run.id} />
                 </DetailSection>
               )}
               <DetailSection title={t('scans.runDetail.timeline')}>

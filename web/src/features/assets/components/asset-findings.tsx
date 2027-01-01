@@ -112,7 +112,8 @@ function mapApiFinding(f: ApiFinding): TabFinding {
     remediation: f.remediation?.recommendation || f.recommendation,
     references: f.remediation?.references,
     firstSeen: f.first_detected_at || f.created_at,
-    lastSeen: f.last_seen_at || f.updated_at,
+    // Never the record write (`updated_at`): it is no sighting.
+    lastSeen: f.last_seen_at || '',
     resolvedAt: f.resolved_at,
   }
 }

@@ -251,20 +251,23 @@ export function useUpdateFindingStatusApi(findingId: string) {
  * Mark a finding as a duplicate of another (RFC-043): findingId is folded
  * into the original (POST /findings/{original}/duplicates), which keeps the
  * stronger status and inherits its comments, retests, evidence and tickets.
- * Returns the original finding.
+ * With `duplicate_id` it goes the other way: that finding is folded into
+ * findingId. Returns the finding that stays.
  */
 export function useMarkDuplicateApi(findingId: string) {
   const { currentTenant } = useTenant()
 
   return useSWRMutation(
     currentTenant && findingId ? `mark-duplicate:${findingId}` : null,
-    async (_key: string, { arg }: { arg: { duplicate_of_id: string } }) => {
-      return post<ApiFinding>(
-        `${buildFindingEndpoint(encodeURIComponent(arg.duplicate_of_id))}/duplicates`,
-        {
-          finding_id: findingId,
-        }
-      )
+    async (
+      _key: string,
+      { arg }: { arg: { duplicate_of_id: string } | { duplicate_id: string } }
+    ) => {
+      const [stays, folded] =
+        'duplicate_id' in arg ? [findingId, arg.duplicate_id] : [arg.duplicate_of_id, findingId]
+      return post<ApiFinding>(`${buildFindingEndpoint(encodeURIComponent(stays))}/duplicates`, {
+        finding_id: folded,
+      })
     }
   )
 }
@@ -841,6 +844,28 @@ export interface KeptOpen {
   at: string
   reason: DismissReason
   note?: string
+}
+
+/** The close waiting for a person on one finding. */
+export interface FindingClosureProposal {
+  id: string
+  method: string
+  tool: string
+  evidence_at: string
+  /** Looks in a row that did not find it; absent when unknown. */
+  looks?: number | null
+  clean_since: string
+  /** How often it was seen again after a proposed closing. */
+  came_back: number
+}
+
+export function useClosureProposal(findingId: string | undefined) {
+  const { currentTenant } = useTenant()
+  return useSWR<{ proposal: FindingClosureProposal | null }>(
+    currentTenant && findingId ? `/api/v1/findings/${findingId}/closure-proposal` : null,
+    get,
+    defaultConfig
+  )
 }
 
 /** Who keeps a finding open (null when nobody does, or a scan found it again since). */

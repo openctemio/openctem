@@ -1,7 +1,5 @@
 'use client'
 
-import { sensorName } from '../lib/format'
-import type { SensorGrantSummary } from '@/lib/api/sensor-grant-hooks'
 import { AlertTriangle, CheckCircle2, ShieldAlert } from 'lucide-react'
 
 import { useTranslation } from '@/context/i18n-provider'
@@ -15,7 +13,7 @@ import type { Sensor, SensorSdkStatus, SensorVersionStatus } from '@/lib/api/sen
 import type { HealthState } from '@/lib/health-colors'
 
 import { configHealthMeta, configHealthNeedsAttention } from '../lib/config-report'
-import { capacityLabel, sensorJobLoad, type SensorToolRow } from '../lib/capabilities'
+import type { SensorToolRow } from '../lib/capabilities'
 import { formatDurationShort, keyExpiry, type Tr } from '../lib/format'
 import { postureIssues } from '../lib/posture'
 import { isOneShotSensor } from '../lib/sensor-state'
@@ -152,80 +150,6 @@ export function distinctHostname(sensor: Pick<Sensor, 'name' | 'hostname'>): str
 }
 
 /**
- * Name, then host and address on lines of their own (short lines instead of
- * one long one); badges for a platform sensor and the deprecated protocol.
- *
- * `inline` (the list's one-line row): the name and its badges only; the host
- * and the address are the list's Host column (`SensorHostCell`).
- */
-export function SensorNameCell({
-  sensor,
-  grant,
-  inline = false,
-}: {
-  sensor: Sensor
-  grant?: SensorGrantSummary
-  inline?: boolean
-}) {
-  const { t } = useTranslation()
-  const host = distinctHostname(sensor)
-  const ip = sensor.ip_address || null
-  const fallback = isOneShotSensor(sensor) ? t('sensors.cells.oneShot') : t('sensors.cells.noHost')
-  if (inline) {
-    // The name on its own line, its marks on the line under it in one look
-    // (the most serious first, the rest as "+N" with every mark in the hover
-    // text): a mark never pushes the name aside or sits cut at the cell's edge.
-    const flags = sensorFlags(sensor, grant, t)
-    return (
-      <span className="flex min-w-0 flex-col" data-slot="sensor-name-cell">
-        <span
-          dir="auto"
-          className="block min-w-0 truncate font-medium [unicode-bidi:isolate]"
-          data-slot="sensor-name"
-          title={sensorName(sensor, t)}
-        >
-          {sensorName(sensor, t)}
-        </span>
-        <SensorFlags flags={flags} max={1} />
-      </span>
-    )
-  }
-  return (
-    <div className="flex min-w-0 flex-col">
-      <span className="flex min-w-0 items-center gap-1.5">
-        <span className="truncate font-medium" data-slot="sensor-name">
-          {sensorName(sensor, t)}
-        </span>
-        <ProtocolTag sensor={sensor} />
-        <ConfigHealthTag health={sensor.config_health} />
-        <SensorPostureTag sensor={sensor} />
-        {/* A revoked sensor's grant no longer matters. */}
-        {sensor.status !== 'revoked' && <SensorGrantTags grant={grant} />}
-      </span>
-      {host && (
-        <span
-          className={cn('truncate text-xs', muted)}
-          title={t('sensors.cells.hostTitle')}
-          data-slot="sensor-host"
-        >
-          {host}
-        </span>
-      )}
-      {ip && (
-        <span
-          className={cn('truncate text-xs tabular-nums', muted)}
-          title={t('sensors.cells.ipTitle')}
-          data-slot="sensor-ip"
-        >
-          {ip}
-        </span>
-      )}
-      {!sensor.hostname && !ip && <span className={cn('truncate text-xs', muted)}>{fallback}</span>}
-    </div>
-  )
-}
-
-/**
  * The list's Host column, on one line: the host name the sensor reports
  * (when it differs from the sensor's name), else its address; both in the
  * hover text. A sensor that reports neither says so in words.
@@ -272,31 +196,6 @@ export function SensorHostCell({ sensor }: { sensor: Sensor }) {
 }
 
 /**
- * Grant flags on the list (RFC-052): the broad grant every sensor that
- * predates per-sensor grants has, and the New trust level (passive work
- * only, no credentials, no results without a job).
- */
-export function SensorGrantTags({ grant }: { grant?: SensorGrantSummary }) {
-  const { t } = useTranslation()
-  if (!grant) return null
-  return (
-    <>
-      {grant.legacy_broad && (
-        <SensorTag tone="warning" title={t('sensors.cells.legacyBroadTitle')}>
-          {t('sensors.grantEdit.profile.legacy-broad')}
-        </SensorTag>
-      )}
-      {grant.trust_level === 'new' && (
-        // What New means, not its name: a newcomer reads "New" as "just added".
-        <SensorTag tone="info" title={t('sensors.cells.newTitle')}>
-          {t('sensors.cells.passiveOnly')}
-        </SensorTag>
-      )}
-    </>
-  )
-}
-
-/**
  * The sensor release that speaks protocol v2, and the date protocol v1 stops
  * (RFC-029: the protocol v1 sunset).
  */
@@ -318,143 +217,6 @@ export function ProtocolTag({ sensor }: { sensor: Pick<Sensor, 'protocol'> }) {
     >
       v{sensor.protocol.version}, {t('sensors.edit.about.deprecated')}
     </SensorTag>
-  )
-}
-
-/** One mark on a sensor's name: protocol, setup, posture or grant. */
-export interface SensorFlag {
-  key: string
-  label: string
-  /** What it means, for the hover text. */
-  title?: string
-  tone: 'muted' | 'info' | 'warning' | 'destructive'
-}
-
-const FLAG_RANK: Record<SensorFlag['tone'], number> = {
-  destructive: 0,
-  warning: 1,
-  info: 2,
-  muted: 3,
-}
-
-/**
- * The marks a sensor's name carries, the most serious first: the same set as
- * ProtocolTag, ConfigHealthTag, SensorPostureTag and SensorGrantTags, as data
- * so the list and the phone card draw them in one look.
- */
-export function sensorFlags(
-  sensor: Pick<Sensor, 'protocol' | 'config_health' | 'posture' | 'status'>,
-  grant: SensorGrantSummary | undefined,
-  t: Tr
-): SensorFlag[] {
-  const out: SensorFlag[] = []
-  const p = sensor.protocol
-  if (p && (p.deprecated || p.version < 2)) {
-    out.push({
-      key: 'protocol',
-      tone: 'warning',
-      label: `v${p.version}, ${t('sensors.edit.about.deprecated')}`,
-      title: t('sensors.cells.protocolDeprecatedTitle', undefined, {
-        version: p.version,
-        minVersion: PROTOCOL_V2_SENSOR_VERSION,
-        date: PROTOCOL_V1_SUNSET,
-      }),
-    })
-  }
-  if (configHealthNeedsAttention(sensor.config_health)) {
-    const meta = configHealthMeta(sensor.config_health)
-    out.push({
-      key: 'setup',
-      tone: meta.tone === 'destructive' ? 'destructive' : 'warning',
-      label: t(meta.key, meta.label),
-      title: t('sensors.setup.healthTitle', 'Setup checks'),
-    })
-  }
-  const issues = postureIssues(sensor)
-  if (issues.length > 0) {
-    out.push({
-      key: 'posture',
-      tone: 'warning',
-      label: t('sensors.posture.tag', 'Unhardened'),
-      title: issues.map((i) => t(i.fixKey, i.fix)).join('\n'),
-    })
-  }
-  // A revoked sensor's grant no longer matters.
-  if (grant && sensor.status !== 'revoked') {
-    if (grant.legacy_broad) {
-      out.push({
-        key: 'legacy-broad',
-        tone: 'warning',
-        label: t('sensors.grantEdit.profile.legacy-broad'),
-        title: t('sensors.cells.legacyBroadTitle'),
-      })
-    }
-    if (grant.trust_level === 'new') {
-      out.push({
-        key: 'passive-only',
-        tone: 'info',
-        label: t('sensors.cells.passiveOnly'),
-        title: t('sensors.cells.newTitle'),
-      })
-    }
-  }
-  return out.sort((a, b) => FLAG_RANK[a.tone] - FLAG_RANK[b.tone])
-}
-
-// One look for every mark: the state glyph and plain text, no container. A
-// mark that needs nobody (Passive only) is the quiet neutral glyph.
-const FLAG_STATE: Record<SensorFlag['tone'], HealthState> = {
-  destructive: 'down',
-  warning: 'warn',
-  info: 'off',
-  muted: 'off',
-}
-
-/**
- * A sensor's marks in one look. `max` (the list's one line under the name):
- * the first marks, then "+N", every mark with its meaning in the hover text
- * and for a screen reader. Without `max` (the phone card) every mark, wrapping.
- */
-export function SensorFlags({ flags, max }: { flags: SensorFlag[]; max?: number }) {
-  const { t } = useTranslation()
-  if (flags.length === 0) return null
-  const shown = max ? flags.slice(0, max) : flags
-  const rest = flags.length - shown.length
-  const all = flags.map((f) => (f.title ? `${f.label}: ${f.title}` : f.label)).join('\n')
-  return (
-    <span
-      data-slot="sensor-flags"
-      className={cn(
-        'flex min-w-0 items-center gap-x-3 gap-y-1',
-        max ? 'flex-nowrap overflow-hidden' : 'flex-wrap'
-      )}
-      title={rest > 0 ? all : undefined}
-    >
-      {shown.map((f) => (
-        <HealthStatus
-          key={f.key}
-          state={FLAG_STATE[f.tone]}
-          value={f.key}
-          label={f.label}
-          title={rest > 0 ? all : f.title}
-          className="min-w-0 shrink"
-        />
-      ))}
-      {rest > 0 && (
-        <span data-slot="sensor-flags-more" className={cn('shrink-0 text-xs tabular-nums', muted)}>
-          <span aria-hidden>+{rest}</span>
-          <span className="sr-only">
-            {t('sensors.cells.moreMarks', '{count} more: {list}', {
-              count: rest,
-              list: flags
-                .slice(shown.length)
-                .map((f) => f.label)
-                .join(', '),
-            })}
-          </span>
-        </span>
-      )}
-    </span>
   )
 }
 
@@ -733,53 +495,6 @@ export function SensorVersionCell({
           )}
         </span>
       )}
-    </span>
-  )
-}
-
-/** Running jobs over slots, with a small bar. One-shot sensors have none. */
-export function SensorJobsCell({ sensor }: { sensor: Sensor }) {
-  const { t } = useTranslation()
-  if (isOneShotSensor(sensor) || sensor.status !== 'active') {
-    return (
-      <EmptyCell
-        title={
-          isOneShotSensor(sensor)
-            ? t('sensors.cells.oneShot')
-            : t('sensors.cells.jobsInactiveTitle', 'The sensor is not active, so it runs no jobs')
-        }
-      />
-    )
-  }
-  // Running against the capacity dispatch uses: the smallest of the
-  // sensor's slots, its operator's cap and the limit set on it.
-  const jobs = sensorJobLoad(sensor)
-  const over = jobs.over > 0
-  const pct =
-    jobs.capacity > 0
-      ? Math.min(100, (jobs.running / Math.max(jobs.capacity, jobs.running)) * 100)
-      : 0
-  const title = over
-    ? `${t('sensors.detail.overCapacity', undefined, { count: jobs.over })}. ${capacityLabel(sensor, t)}`
-    : capacityLabel(sensor, t)
-  // The bar only while something runs: an empty bar on every idle row is noise.
-  return (
-    <span className="inline-flex items-center gap-2 tabular-nums" title={title}>
-      {jobs.running > 0 && (
-        <span
-          className="h-1.5 w-11 overflow-hidden rounded-full bg-muted"
-          aria-hidden
-          data-slot="sensor-jobs-bar"
-        >
-          <span
-            className={cn('block h-full', over ? 'bg-warning' : 'bg-info')}
-            style={{ width: `${pct}%` }}
-          />
-        </span>
-      )}
-      <span className={cn('text-sm', over ? 'text-warning' : jobs.running === 0 && muted)}>
-        {jobs.running}/{jobs.capacity}
-      </span>
     </span>
   )
 }

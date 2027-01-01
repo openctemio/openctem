@@ -73,6 +73,9 @@ var findingMergeRefs = []mergeRef{
 		keys: []mergeKey{{cols: []string{"control_id"}}}},
 	{table: "compensating_control_findings", column: "finding_id", idCol: "ctid",
 		keys: []mergeKey{{cols: []string{"control_id"}}}},
+	// A job's "found in" link follows the finding that stays.
+	{table: "campaign_work_item_findings", column: "finding_id", tenantCol: "tenant_id", idCol: "ctid",
+		keys: []mergeKey{{cols: []string{"work_item_id"}}}},
 	{table: "finding_branch_occurrences", column: "finding_id", tenantCol: "tenant_id", idCol: "id",
 		keys: []mergeKey{{cols: []string{"branch_id"}}}},
 	{table: "finding_verification_checklists", column: "finding_id", tenantCol: "tenant_id", idCol: "id",
@@ -116,7 +119,9 @@ var findingMergeRefs = []mergeRef{
 	// location belongs to one finding (unique key), so a move cannot collide.
 	{table: "finding_locations", column: "finding_id", tenantCol: "tenant_id"},
 	// Who reported the loser reported the survivor; a source the survivor
-	// already has keeps the survivor's row (one row per finding and source).
+	// already has keeps the survivor's row (one row per finding and source);
+	// from where it was seen was folded into that row first
+	// (foldLoserSightingSides).
 	{table: "finding_sightings", column: "finding_id", tenantCol: "tenant_id", idCol: "ctid",
 		keys: []mergeKey{{cols: []string{"channel", "sender", "tool"}, nullSafe: []string{"sensor_id", "scan_id"}}}}, //nolint:goconst // column names of the key
 	// What each source reported: a source the survivor already has was
@@ -493,6 +498,9 @@ func mergeFindingInto(ctx context.Context, tx *sql.Tx, tenantID, survivorID, los
 	}
 
 	if err := foldLoserSourceRecords(ctx, tx, tenantID, survivorID, loserID); err != nil {
+		return err
+	}
+	if err := foldLoserSightingSides(ctx, tx, tenantID, survivorID, loserID); err != nil {
 		return err
 	}
 	for _, ref := range findingMergeRefs {

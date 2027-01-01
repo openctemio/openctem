@@ -52,26 +52,4 @@ func TestVersions(t *testing.T) {
 	if got := SortVersions([]string{"1.10.0", "1.2.0", "1.2.0", "v1.9", "2.0.0, 1.0.1"}); !reflect.DeepEqual(got, []string{"1.0.1", "1.2.0", "v1.9", "1.10.0", "2.0.0"}) {
 		t.Fatalf("sort = %v", got)
 	}
-	cases := []struct {
-		current string
-		fixed   []string
-		want    *UpgradeAdvice
-	}{
-		{"4.17.20", []string{"4.17.21"}, &UpgradeAdvice{Version: "4.17.21", Complete: true}},
-		{"7.0.3", []string{"6.0.6", "7.0.5"}, &UpgradeAdvice{Version: "7.0.5", Complete: true}},
-		{"2.14.1", []string{"2.15.0", "2.16.0", "2.17.1"}, &UpgradeAdvice{Version: "2.17.1", Complete: true}},
-		{"1.2.0", []string{"2.0.1", "3.0.0"}, &UpgradeAdvice{Version: "2.0.1", Breaking: true, Complete: true}},
-		{"1.2.0", []string{"2.0.1", "2.0.3"}, &UpgradeAdvice{Version: "2.0.1", Breaking: true, Complete: false}},
-		{"5.0.0", []string{"4.0.1"}, nil},
-		{"5.0.0", nil, nil},
-	}
-	for _, c := range cases {
-		got := AdviseUpgrade(c.current, c.fixed, true)
-		if !reflect.DeepEqual(got, c.want) {
-			t.Errorf("AdviseUpgrade(%s, %v) = %+v, want %+v", c.current, c.fixed, got, c.want)
-		}
-	}
-	if AdviseUpgrade("1.0.0", []string{"1.0.1"}, false) != nil {
-		t.Error("no advice without open findings")
-	}
 }

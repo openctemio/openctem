@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/openctemio/openctem/server/pkg/domain/asset"
+	"github.com/openctemio/openctem/server/pkg/domain/attribution"
 	"github.com/openctemio/openctem/server/pkg/filterspec"
 	"github.com/openctemio/openctem/server/pkg/pagination"
 )
@@ -78,6 +79,11 @@ const SeverityRankSQL = "array_position(ARRAY['info','low','medium','high','crit
 
 // MonitoringStateSQL is the column the monitoring state is read from.
 const MonitoringStateSQL = "ms.state"
+
+// surfaceSQL is the attack surface set (SurfaceEventTypes, on an attributed
+// live asset or on no asset): what the overview counts.
+var surfaceSQL = "e.event_type IN ('" + strings.Join(toStrings(SurfaceEventTypes()), "','") + "')" +
+	" AND (e.asset_id IS NULL OR a.id IS NOT NULL)" + attribution.AttributedSQL("e.asset_id")
 
 // CategorySQL is the display category of e.event_type, from the same map as
 // EventType.Category, so a filter and the row label never disagree.
@@ -152,6 +158,8 @@ var ItemFields = filterspec.MustRegistry(filterspec.Registry{
 		SQL: MonitoringStateSQL, Nullable: true},
 	filterspec.Field{Name: "primary", Type: filterspec.TypeBool, Ops: itemBoolEq, SQL: "a.id",
 		BoolTemplate: "(a.id IS NOT NULL AND " + asset.PrimarySQL("a") + ")"},
+	filterspec.Field{Name: "on_surface", Type: filterspec.TypeBool, Ops: itemBoolEq, SQL: "e.event_type",
+		BoolTemplate: surfaceSQL},
 	filterspec.Field{Name: "severity_overridden", Type: filterspec.TypeBool, Ops: itemBoolEq, SQL: "e.severity_overridden_at",
 		BoolTemplate: "e.severity_overridden_at IS NOT NULL"},
 	filterspec.Field{Name: "first_seen", Type: filterspec.TypeTime, Ops: itemTimeOps, SQL: "e.first_seen_at", Sortable: true},

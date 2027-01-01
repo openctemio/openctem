@@ -6,6 +6,7 @@ import {
   FINDING_QUEUE_SORT,
   acceptanceDays,
   approvalQueueEndpoint,
+  checklistHref,
   findingsQueueEndpoint,
   parseTab,
 } from '../lib/queues'
@@ -51,6 +52,17 @@ describe('My Work queues', () => {
     expect(acceptanceDays('2026-01-01T00:00:00Z', '2026-04-01T00:00:00Z')).toBe(90)
     expect(acceptanceDays('2026-01-01T00:00:00Z', undefined)).toBeNull()
     expect(acceptanceDays('2026-02-01T00:00:00Z', '2026-01-01T00:00:00Z')).toBeNull()
+  })
+
+  it("opens a campaign's Checklist tab on my items that have no result", () => {
+    const href = checklistHref({
+      campaign_id: 'c 1',
+      campaign_name: 'x',
+      checklist_id: 'l1',
+      checklist_name: 'y',
+      items_left: 2,
+    })
+    expect(href).toBe('/campaigns/c%201?view=checklist&checklist=l1&assignee=mine&result=untested')
   })
 })
 

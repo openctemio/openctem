@@ -137,10 +137,21 @@ refreshes the pending row's `evidence` and `evidence_at`. The evidence is the lo
 command, tool, profile, template release digest, reporting sensors, whether the run was
 held, bounded to 4 KiB. A proposal is never a status: the finding stays open.
 
+`looks` counts the clean looks in a row behind the pending row: it starts at 1, grows when
+a later look records again, and starts over at 1 when the finding was seen after the
+stored evidence. It is empty for rows written before the count existed, and then no
+number is shown.
+
+The finding page (and the drawer) shows a waiting close first: why in one sentence, how
+long it has been clean, and how often it came back. A person with `findings:verify`
+decides there (the same decide call, with the id on screen); anyone else reads who will.
+While a close waits, "Proof of fix" says a person decides.
+
 | Endpoint | Gate | Does |
 |---|---|---|
 | `GET /api/v1/findings/closure/proposals` | `findings:read` | pending, eligible proposals in the caller's data scope, critical first then oldest |
 | `POST /api/v1/findings/closure/proposals/decide` | `findings:verify`; every confirm (single or bulk) needs a recent re-authentication, dismissal does not | `confirm` closes each finding as `fixed`, verification = the proposal's method, `resolved_by` = the person, one transaction with the proposal row and the timeline entry; `dismiss` keeps it open with a reason (`still_present_manual_check`, `scan_not_trustworthy`, `wrong_asset`, `other` + note). At most 200 ids |
+| `GET /api/v1/findings/{id}/closure-proposal` | `findings:read`, in the caller's data scope or assigned to them | the close waiting on one finding (`id`, `method`, `tool`, `evidence_at`, `looks`, `clean_since`, `came_back`), or `null`; another organization or an unseen finding answers 404 |
 | `GET /api/v1/findings/closure/auto-closed` | `findings:read` | findings the platform closed by itself in the last 7 days and still closed, with the evidence of the close |
 | `POST /api/v1/findings/{id}/reopen` | `findings:status` | reopens such a finding as `confirmed`: the close was wrong. Not counted as a regression |
 

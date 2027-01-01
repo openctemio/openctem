@@ -87,6 +87,68 @@ API values do not change.
   The route needs either kind's read permission (403 for every id with
   neither). The page `/campaigns/<id>` uses it to open the page of the kind.
 
+## Jobs
+
+A job is work of a campaign that is not a fix task: testing a host, reviewing
+a design, collecting evidence. A job belongs to exactly one campaign, Test or
+Fix, and has at most one assignee, a person or a group. Tables:
+`campaign_work_items`, `campaign_work_item_findings` and
+`campaign_work_item_events` (the history).
+
+| State | Moves to |
+|---|---|
+| `open` | `in_progress`, `done`, `canceled` |
+| `in_progress` | `open`, `done`, `canceled` |
+| `done` | `in_progress` |
+| `canceled` | `open` |
+
+- `done` needs a result: `full`, `partial` or `not_possible`; the last two need
+  a conclusion. Cancel needs a reason. Reopening clears the current result; the
+  history keeps it. Finishing a job changes no finding.
+- Every change carries the job's `version`; a stale one answers 409.
+- A due date is a UTC day. One after the campaign's end is a warning.
+- Limits: title 200 characters, texts 10,000, 200 findings per job, 10,000 jobs
+  per campaign, 200 jobs per create.
+- A campaign that has any job cannot be deleted (409); cancel it instead.
+- When a member is offboarded, their unfinished jobs are left without an
+  assignee.
+
+### Who may do what
+
+| | Test campaign | Fix campaign |
+|---|---|---|
+| Read | lead, tester, reviewer, observer; administrators. A client role sees nothing | `findings:remediation:read`; a person limited by data scope sees only the jobs of themselves and their groups |
+| Add, assign, due date, cancel | lead; a tester or reviewer adds jobs for themselves | someone who may edit the campaign and has `findings:remediation:write` |
+| Start, finish, reopen | assignee, member of the assignee group, lead | assignee, member of the assignee group, editor |
+
+An assignee must already be able to do the work: a Test campaign takes people
+and groups already on its team (never observers or clients), a Fix campaign an
+active member with `findings:remediation:read`. Assigning adds nobody to
+anything. An organization API key reads by its permissions and is never an
+assignee or the one who finishes a job. A campaign the caller may not read
+answers the same 404 as one that does not exist, for every job route.
+
+A finding can be linked to a job to record what the work found. The linker
+must see both; a Test campaign refuses another Test campaign's findings. A
+link grants no access, and a reader is only told how many linked findings
+they cannot view. When two findings are merged, the link follows the finding
+that stays.
+
+Every history line records the actor and where the change came from (`via`:
+`web`, or `mcp` for an AI application), so a change made by an AI application
+is marked. A read-only API key cannot change a job, its owner's assignment
+included.
+
+Routes, under `/api/v1/campaigns/{id}`: `work-items` (GET, POST with an
+optional `Idempotency-Key`), `work-items/{wid}` (GET, PATCH),
+`work-items/{wid}/findings` (POST), `work-items/{wid}/findings/{findingId}`
+(DELETE) and `work-summary` (GET, job counts). Lists are pages of 50 with a
+`next_cursor`.
+
+Not built yet: screens for jobs, notifications (including telling the lead
+about an offboarded assignee), fix task counts in the work summary, writing a
+new finding from a job, and tools for AI applications.
+
 ## Access in the campaigns list
 
 The list never shows a campaign the kind's own list hides: each kind is read

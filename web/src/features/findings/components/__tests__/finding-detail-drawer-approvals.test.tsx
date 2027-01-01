@@ -43,6 +43,7 @@ vi.mock('@/features/remediation-hub/components/finding-task-band', () => ({
 }))
 vi.mock('../../hooks/use-can-create-ticket', () => ({ useCanCreateTicket: () => false }))
 vi.mock('../../api/use-findings-api', () => ({
+  useClosureProposal: () => ({ data: { proposal: null }, mutate: vi.fn() }),
   useFindingDecisionReviews: () => ({ data: { items: [] }, mutate: vi.fn() }),
   keepFindingDecision: vi.fn(),
   useKeptOpen: () => ({ data: undefined, mutate: vi.fn() }),

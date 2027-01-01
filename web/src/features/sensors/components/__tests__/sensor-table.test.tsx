@@ -95,19 +95,43 @@ describe('SensorTable', () => {
     for (const fn of Object.values(handlers)) fn.mockClear()
   })
 
-  it('names every default column and keeps the host in a column of its own', () => {
-    renderTable([base])
-    const table = screen.getByRole('table')
-    expect(
-      within(table)
-        .getAllByRole('columnheader')
-        .map((h) => h.textContent?.trim())
-        .filter(Boolean)
-    ).toEqual(['Sensor', 'Host', 'Status', 'Version', 'Jobs', 'Tools', 'Actions'])
-    const row = within(table).getAllByRole('row')[1]
+  const headers = () =>
+    within(screen.getByRole('table'))
+      .getAllByRole('columnheader')
+      .map((h) => h.textContent?.trim())
+      .filter(Boolean)
+
+  it('shows six columns, the address under the name', () => {
+    render(
+      <SensorTable
+        sensors={[base]}
+        zones={[{ id: 'z1', name: 'Office', sensor_ids: ['s1'] }]}
+        now={NOW}
+        channel={{}}
+        {...handlers}
+      />
+    )
+    expect(headers()).toEqual(['Sensor', 'Zone', 'Status', 'Version', 'Jobs', 'Actions'])
+    const row = within(screen.getByRole('table')).getAllByRole('row')[1]
     expect(within(row).getByText('edge-sensor')).toHaveAttribute('data-slot', 'sensor-name')
-    expect(row.querySelector('[data-slot="sensor-host"]')).toHaveTextContent('edge-01.example.com')
-    expect(row.querySelector('[data-slot="sensor-ip"]')).toHaveTextContent('192.0.2.10')
+    expect(within(row).getByText('192.0.2.10')).toBeInTheDocument()
+    expect(within(row).getByText('Office')).toBeInTheDocument()
+  })
+
+  it('has no Zone column without zones, and says when a sensor is in none', () => {
+    const { unmount } = renderTable([base])
+    expect(headers()).not.toContain('Zone')
+    unmount()
+    render(
+      <SensorTable
+        sensors={[base]}
+        zones={[{ id: 'z1', name: 'Office', sensor_ids: [] }]}
+        now={NOW}
+        channel={{}}
+        {...handlers}
+      />
+    )
+    expect(screen.getByText('Not assigned')).toBeInTheDocument()
   })
 
   it('says the reason under the state, whole, and all of it on hover', () => {
@@ -143,18 +167,15 @@ describe('SensorTable', () => {
   it('sizes Version as a whole value, so it is never cut beside a wider Host (D6)', () => {
     renderTable([{ ...base, state: 'online', health_reasons: [] }])
     const version = document.querySelector('[data-column-id="version"]') as HTMLElement
-    const host = document.querySelector('[data-column-id="host"]') as HTMLElement
-    // A whole-value kind never goes below its content; Host gives way, then drops.
+    // A whole-value kind never goes below its content.
     expect(KIND_SIZING[version.getAttribute('data-column-kind') as ColumnKind].shrink).toBe(false)
-    expect(KIND_SIZING[host.getAttribute('data-column-kind') as ColumnKind].shrink).toBe(true)
   })
 
-  it('shows the heartbeat age under the state of a sensor with nothing to report', () => {
-    renderTable([{ ...base, state: 'online', health_reasons: [] }])
+  it('says nothing under the status of a working sensor', () => {
+    renderTable([{ ...base, state: 'online', display_state: 'working', health_reasons: [] }])
     expect(document.querySelector('[data-slot="sensor-reason"]')).toBeNull()
-    expect(document.querySelector('[data-slot="sensor-state-detail"]')).toHaveTextContent(
-      /heartbeat/
-    )
+    expect(document.querySelector('[data-slot="sensor-state-detail"]')).toBeNull()
+    expect(screen.getByText('Working')).toBeInTheDocument()
   })
 
   const openMenu = async () =>
@@ -254,44 +275,15 @@ describe('SensorTable', () => {
     expect(retry).toHaveBeenCalled()
   })
 
-  it('puts the marks under the name in one look, the most serious first and the rest as +N', () => {
-    render(
-      <SensorTable
-        sensors={[{ ...base, posture: { unhardened: ['policy_none'] } } as Sensor]}
-        now={NOW}
-        channel={{}}
-        grants={
-          new Map([['s1', { sensor_id: 's1', legacy_broad: true, trust_level: 'new' } as never]])
-        }
-        {...handlers}
-      />
-    )
-    const name = document.querySelector('[data-slot="sensor-name-cell"]') as HTMLElement
-    // The name on its own line, the marks on the line under it.
-    expect(name).toHaveClass('flex-col')
-    const flags = name.querySelector('[data-slot="sensor-flags"]') as HTMLElement
-    const shown = flags.querySelectorAll('[data-slot="health-status"]')
-    expect(shown).toHaveLength(1)
-    expect(shown[0]).toHaveAttribute('data-health', 'warn')
-    expect(flags.querySelector('[data-slot="sensor-flags-more"]')).toHaveTextContent('+2')
-    // Every mark is in the hover text, Passive only included.
-    expect(flags.getAttribute('title')).toContain('Passive only')
-    expect(flags.getAttribute('title')).toContain('Legacy broad grant')
-  })
-
-  it('shows a quiet dash for a host never reported and no bar while no job runs', () => {
-    renderTable([{ ...base, hostname: undefined, ip_address: undefined } as unknown as Sensor])
-    const none = document.querySelector(
-      '[data-slot="empty-cell"][title="No host reported yet"]'
-    ) as HTMLElement
-    expect(none).toHaveAttribute('title', 'No host reported yet')
-    expect(none).toHaveTextContent('—')
-    expect(document.querySelector('[data-slot="sensor-jobs-bar"]')).toBeNull()
-    expect(screen.getByText('0/5')).toBeInTheDocument()
-  })
-
-  it('draws the jobs bar while jobs run', () => {
-    renderTable([{ ...base, current_jobs: 2 }])
-    expect(document.querySelector('[data-slot="sensor-jobs-bar"]')).not.toBeNull()
+  it('shows the jobs running, idle, or a dash when the sensor takes none', () => {
+    const { unmount } = renderTable([base])
+    expect(screen.getByText('idle')).toBeInTheDocument()
+    unmount()
+    const busy = renderTable([{ ...base, current_jobs: 2 }])
+    expect(screen.getByTitle('2 of 5 job slots in use')).toHaveTextContent('2')
+    busy.unmount()
+    renderTable([{ ...base, status: 'disabled', current_jobs: 0 }])
+    expect(screen.queryByText('idle')).toBeNull()
+    expect(screen.getByText('\u2013')).toBeInTheDocument()
   })
 })

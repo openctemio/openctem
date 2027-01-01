@@ -3,27 +3,21 @@
 import { sensorName } from '../lib/format'
 import type * as React from 'react'
 
-import type { SensorGrantSummary } from '@/lib/api/sensor-grant-hooks'
-
 import { Checkbox } from '@/components/ui/checkbox'
 import { useTranslation } from '@/context/i18n-provider'
 import type { MobileRowSelection } from '@/features/shared'
-import { cn } from '@/lib/utils'
 import type { Sensor } from '@/lib/api/sensor-types'
 
-import { SensorStateBadge } from './sensor-state-badge'
-import { SensorFlags, sensorFlags } from './sensor-cells'
-import { sensorFacts } from '../lib/sensor-facts'
+import { SensorStatusLine, SensorStatusPill } from './sensor-status'
 import type { FleetThresholds } from '../lib/sensor-state'
 import type { ReleaseChannel } from '../lib/fleet'
 
 /**
  * A sensor on a phone, in fixed slots so every card reads the same way:
  *
- *   [ ] Name ............................ State  [...]
- *       address or host
- *       marks (protocol, setup, posture, grant), only those that apply
- *       the facts that need attention, the heartbeat age and the jobs
+ *   [ ] Name ............................ Status  [...]
+ *       the one reason, when there is one
+ *       zone, address
  *
  * A tap on the card opens the sensor (the row menu's "View details" does the
  * same for a keyboard); the checkbox (in select mode) and the row menu act on
@@ -35,13 +29,13 @@ export function SensorMobileCard({
   thresholds,
   channel,
   onOpen,
-  grant,
+  zone,
   selection,
   actions,
 }: {
   sensor: Sensor
-  /** Grant flags (legacy broad, New). */
-  grant?: SensorGrantSummary
+  /** Its zone names, or "Not assigned"; left out when there are no zones. */
+  zone?: string
   now: number
   thresholds?: FleetThresholds
   channel: ReleaseChannel
@@ -52,7 +46,8 @@ export function SensorMobileCard({
   actions?: React.ReactNode
 }) {
   const { t } = useTranslation()
-  const facts = sensorFacts(sensor, { now, thresholds, channel }, t)
+  const status = { sensor, now, thresholds, channel }
+  const where = [zone, sensor.ip_address || sensor.hostname].filter(Boolean).join(', ')
 
   return (
     <div
@@ -77,41 +72,22 @@ export function SensorMobileCard({
           })}
         />
       )}
-      <div className="flex min-w-0 flex-1 flex-col gap-2">
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
         <div className="flex w-full items-start gap-2">
-          <div data-slot="sensor-card-title" className="flex min-w-0 flex-1 flex-col">
-            <span
-              data-cut-tooltip
-              title={sensorName(sensor, t)}
-              className="max-w-full truncate font-medium"
-            >
-              {sensorName(sensor, t)}
-            </span>
-            {sensor.ip_address || sensor.hostname ? (
-              <span className="max-w-full font-mono text-xs text-muted-foreground [overflow-wrap:anywhere]">
-                {sensor.ip_address || sensor.hostname}
-              </span>
-            ) : null}
-          </div>
-          <SensorStateBadge sensor={sensor} now={now} thresholds={thresholds} />
+          <span
+            data-slot="sensor-card-title"
+            data-cut-tooltip
+            title={sensorName(sensor, t)}
+            className="min-w-0 flex-1 truncate font-medium"
+          >
+            {sensorName(sensor, t)}
+          </span>
+          <SensorStatusPill {...status} />
           {actions && <div className="-my-1 shrink-0">{actions}</div>}
         </div>
-        {/* Every mark, in the list's one look, wrapping; no line when none applies. */}
-        <SensorFlags flags={sensorFlags(sensor, grant, t)} />
-        {facts.length > 0 && (
-          <span className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
-            {facts.map((f) => (
-              <span
-                key={`${f.key}:${f.text}`}
-                className={cn(
-                  f.tone === 'warning' && 'text-warning',
-                  f.tone === 'destructive' && 'text-destructive'
-                )}
-              >
-                {f.text}
-              </span>
-            ))}
-          </span>
+        <SensorStatusLine {...status} className="text-xs text-muted-foreground" />
+        {where && (
+          <span className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{where}</span>
         )}
       </div>
     </div>

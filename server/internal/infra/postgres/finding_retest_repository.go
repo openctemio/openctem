@@ -168,11 +168,27 @@ func (r *FindingRetestRepository) ListByIDs(ctx context.Context, tenantID shared
 	return out, rows.Err()
 }
 
-// LastRequestedAt is when the finding's most recent retest was requested, or nil.
+// A plain re-check (a "validate" command about a finding) counts against the
+// same cooldown and in-flight limits as a retest. A retest's own commands and
+// an attack simulation's are not plain re-checks.
+const plainCheck = `c.type = 'validate' AND COALESCE(c.payload->>'finding_id', '') <> ''
+	AND COALESCE(c.payload->>'retest_id', '') = '' AND COALESCE(c.payload->>'simulation_run_id', '') = ''`
+
+// plainCheckRunning narrows plainCheck to the ones still in flight. A command
+// older than a retest's deadline (30 minutes) no longer holds a slot.
+const plainCheckRunning = plainCheck + ` AND c.status IN ('pending', 'acknowledged', 'running')
+	AND c.created_at > NOW() - INTERVAL '30 minutes'`
+
+// LastRequestedAt is when the finding was last checked (retest or plain
+// re-check), or nil.
 func (r *FindingRetestRepository) LastRequestedAt(ctx context.Context, tenantID, findingID shared.ID) (*time.Time, error) {
 	var at sql.NullTime
-	err := r.db.QueryRowContext(ctx, `SELECT MAX(created_at) FROM finding_retests WHERE tenant_id = $1 AND finding_id = $2`,
-		tenantID.String(), findingID.String()).Scan(&at)
+	err := r.db.QueryRowContext(ctx, `
+		SELECT GREATEST(
+			(SELECT MAX(created_at) FROM finding_retests WHERE tenant_id = $1 AND finding_id = $2),
+			(SELECT MAX(c.created_at) FROM commands c WHERE c.tenant_id = $1 AND `+plainCheck+`
+				AND c.payload->>'finding_id' = $3 AND c.created_at > NOW() - INTERVAL '7 days'))`,
+		tenantID.String(), findingID.String(), findingID.String()).Scan(&at)
 	if err != nil {
 		return nil, fmt.Errorf("last retest: %w", err)
 	}
@@ -180,6 +196,17 @@ func (r *FindingRetestRepository) LastRequestedAt(ctx context.Context, tenantID,
 		return nil, nil
 	}
 	return &at.Time, nil
+}
+
+// CountPendingPlain counts the tenant's plain re-checks in flight.
+func (r *FindingRetestRepository) CountPendingPlain(ctx context.Context, tenantID shared.ID) (int, error) {
+	var n int
+	err := r.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM commands c WHERE c.tenant_id = $1 AND `+plainCheckRunning,
+		tenantID.String()).Scan(&n)
+	if err != nil {
+		return 0, fmt.Errorf("count pending re-checks: %w", err)
+	}
+	return n, nil
 }
 
 // CountPending counts the tenant's pending retests of one trigger.
@@ -193,11 +220,15 @@ func (r *FindingRetestRepository) CountPending(ctx context.Context, tenantID sha
 	return n, nil
 }
 
-// CountPendingForAsset counts pending retests against one asset (all triggers).
+// CountPendingForAsset counts checks in flight against one asset: pending
+// retests of every trigger and plain re-checks.
 func (r *FindingRetestRepository) CountPendingForAsset(ctx context.Context, tenantID, assetID shared.ID) (int, error) {
 	var n int
-	err := r.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM finding_retests WHERE tenant_id = $1 AND asset_id = $2 AND status = 'pending'`,
-		tenantID.String(), assetID.String()).Scan(&n)
+	err := r.db.QueryRowContext(ctx, `
+		SELECT (SELECT COUNT(*) FROM finding_retests WHERE tenant_id = $1 AND asset_id = $2 AND status = 'pending')
+			+ (SELECT COUNT(*) FROM commands c WHERE c.tenant_id = $1 AND `+plainCheckRunning+`
+				AND c.payload->'target'->>'asset_id' = $3)`,
+		tenantID.String(), assetID.String(), assetID.String()).Scan(&n)
 	if err != nil {
 		return 0, fmt.Errorf("count pending asset retests: %w", err)
 	}

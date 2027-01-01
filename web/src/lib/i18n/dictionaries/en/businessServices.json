@@ -1,0 +1,10 @@
+{
+  "businessServices.assets.dependencyField": "How the service uses them",
+  "businessServices.assets.emptyDescription": "Link the assets this service runs on, so its cycles can cover them.",
+  "businessServices.assets.linkDescription": "Cycles scoped to {service} cover these assets, using the higher of the two criticality ratings.",
+  "businessServices.dependency.authenticates_via": "Authenticates via",
+  "businessServices.dependency.depends_on": "Depends on",
+  "businessServices.dependency.monitors": "Monitors",
+  "businessServices.dependency.runs_on": "Runs on",
+  "businessServices.dependency.stores_data_in": "Stores data in"
+}

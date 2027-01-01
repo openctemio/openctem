@@ -25,7 +25,7 @@ describe('ApproveSensorButton', () => {
     expect(screen.queryByRole('link')).toBeNull()
   })
 
-  // At 390 px the button stays in the header as an icon; its name stays.
+  // Where the button shows as an icon only, its name stays.
   it('keeps its name when a phone shows only the icon', () => {
     perms.pair = true
     render(<ApproveSensorButton />)
@@ -33,9 +33,11 @@ describe('ApproveSensorButton', () => {
     expect(link.querySelector('span')?.className).toBe('sr-only md:not-sr-only')
   })
 
-  it('is in view on a phone and not a second time in More', () => {
+  it('is one tap from the header on a phone ("+") and not a second time in More', () => {
     const src = readFileSync(join(__dirname, '..', 'sensors-section.tsx'), 'utf8')
+    const plus = src.slice(src.indexOf('const phoneAddMenu'), src.indexOf('<PageStack>'))
+    expect(plus).toContain("href: '/activate'")
+    expect(src.split("href: '/activate'")).toHaveLength(2)
     expect(src).not.toMatch(/max-md:hidden">\s*<ApproveSensorButton/)
-    expect(src).not.toContain("id: 'approve'")
   })
 })

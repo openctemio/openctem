@@ -164,8 +164,8 @@ func TestRefresh(t *testing.T) {
 	if err := other.Refresh(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if oap.calls != 1 || oap.routes != nil {
-		t.Fatal("a value that does not decrypt must fall back to the environment")
+	if oap.calls != 1 || oap.routes == nil || len(oap.routes.HeldClasses()) == 0 {
+		t.Fatal("a value that does not decrypt must hold the traffic, not send it another way")
 	}
 	if v, _ := other.Get(ctx); !v.StoredInvalid {
 		t.Fatal("the console must say the saved value is not used")

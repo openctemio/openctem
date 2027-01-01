@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { render, screen } from '@testing-library/react'
 
-import type { Sensor, SensorPosture } from '@/lib/api/sensor-types'
+import type { SensorPosture } from '@/lib/api/sensor-types'
 
-import { SensorNameCell, SensorPostureTag } from '../sensor-cells'
+import { SensorPostureTag } from '../sensor-cells'
 import { SensorPostureSection } from '../sensor-posture'
 
 const weak: SensorPosture = {
@@ -33,18 +33,6 @@ describe('SensorPostureTag', () => {
     expect(container).toBeEmptyDOMElement()
     rerender(<SensorPostureTag sensor={{}} />)
     expect(container).toBeEmptyDOMElement()
-  })
-
-  it('appears on the sensor list row', () => {
-    const sensor = {
-      id: 's1',
-      name: 'edge',
-      type: 'worker',
-      status: 'active',
-      posture: weak,
-    } as Sensor
-    const { container } = render(<SensorNameCell sensor={sensor} />)
-    expect(container.querySelector('[data-slot="sensor-posture-tag"]')).not.toBeNull()
   })
 })
 

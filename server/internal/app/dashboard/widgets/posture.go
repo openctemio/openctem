@@ -43,9 +43,12 @@ type PostureCategory struct {
 
 // PostureValue is the posture of a read.
 type PostureValue struct {
-	Score  int    `json:"score"`
-	Grade  string `json:"grade" enums:"A,B,C,D,F"`
-	Assets int64  `json:"assets"`
+	Score int    `json:"score"`
+	Grade string `json:"grade" enums:"A,B,C,D,F"`
+	// CapCount is the open critical exposures that hold the grade at C or
+	// below (absent when none do).
+	CapCount int64 `json:"cap_count,omitempty"`
+	Assets   int64 `json:"assets"`
 	// NextGrade and NextFloor: the grade above and its lowest score (empty
 	// at A); FixSteps is how many items of the fix plan reach it (0 when the
 	// plan does not reach it).
@@ -76,6 +79,7 @@ func (s *Service) postureMetric(ctx context.Context, v *WidgetValue, scope dashb
 		return nil
 	}
 	out := &PostureValue{Score: view.Score.Value, Grade: view.Score.Grade, Assets: view.Score.Assets,
+		CapCount:  view.Score.CapCount,
 		NextGrade: view.Plan.Target, NextFloor: view.Plan.Floor, ComputedAt: view.State.ComputedAt,
 		Categories: make([]PostureCategory, 0, len(view.Score.Categories))}
 	if view.Plan.Reached {

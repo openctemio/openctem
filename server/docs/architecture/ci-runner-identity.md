@@ -180,7 +180,7 @@ sequenceDiagram
   S->>S: RepoPolicy.Validate + Tighten, requestRepoExceptions (default branch, verified, not fork)
   S->>DB: waitForUploads - SourceState every 250 ms, up to GateUploadWait 10 s
   alt uploads pending
-    S-->>J: 503 INGEST_PENDING Retry-After 3
+    S-->>J: 503 INGEST_PENDING Retry-After 3 to 7
   end
   S->>DB: RunFindings, applyActiveRules, GateBaseline or baselineBranch occurrences
   S->>DB: ActiveOverride (only when run.CommitVerified), MissingExpectedCapabilities, RunFindingsOverCap
@@ -556,9 +556,9 @@ API (CI write, `scans:ci:write`; decisions need a recent sign-in):
 
 | Route | Chain |
 |---|---|
-| `POST /api/v1/ci/oidc/exchange` | per-address backstop (600/min) → per pipeline identity limit (60/min per organization + token issuer at one address; claims read unverified, only to pick the bucket) → handler (32 KB body, unknown fields refused). Both in the shared store; see "Exchange rate limit" below |
+| `POST /api/v1/ci/oidc/exchange` | per-address limit (600/min) → per pipeline identity limit (60/min per organization + token issuer at one address; claims read unverified, only to pick the bucket), both counting refused attempts only → handler (32 KB body, unknown fields refused). Both in the shared store; see "Exchange rate limit" below |
 | `POST /api/v1/ci/trust-configs/preview` | session tenant chain → `scans` module → `scans:ci:write` → per-person limit (10/min) |
-| `POST /api/v1/ci/runs/{id}/results` | per-IP limit (10/s, burst 100) → `AuthenticateRun` (token hash lookup, path id = run) → per-run limit (2/s, burst 30) → ingest per-tenant limit (20/s, burst 40, when rate limiting is on) and concurrency cap (8 per tenant) → body 50 MB as sent → decompression (`gzip`/`zstd`, at most 20 MB compressed, 100 MB decompressed, ratio 200) → stored sealed, `202` (see "Uploads are applied by the ingest worker") |
+| `POST /api/v1/ci/runs/{id}/results` | per-IP limit (10/s, burst 100; a valid run token gets its place back at once) → `AuthenticateRun` (token hash lookup, path id = run) → per-run limit (2/s, burst 30) → ingest per-tenant limit (20/s, burst 40, when rate limiting is on) and concurrency cap (8 per tenant) → body 50 MB as sent → decompression (`gzip`/`zstd`, at most 20 MB compressed, 100 MB decompressed, ratio 200) → stored sealed, `202` (see "Uploads are applied by the ingest worker") |
 | `GET /api/v1/ci/runs/{id}/results/{report_id}` | per-IP limit → `AuthenticateRun` → per-run limit; `wait` at most 10 s (`ingestqueue.MaxWait`) |
 | `POST /api/v1/ci/runs/{id}/baseline-diff`, `/evaluate` | per-IP limit → `AuthenticateRun` → per-run limit |
 | `/api/v1/ci/{settings,trust-configs,runs,pipelines,coverage,gate-policies,gate-settings,gate-baselines,gate-overrides,trust-refusals,code-scanning}` | session tenant chain (`buildTokenTenantMiddlewares`) → `scans` module → `scans:ci:*`; `PUT /settings`, `POST`/`PUT /trust-configs`, `POST /trust-configs/{id}/allow`, `PUT /gate-baselines/{id}` and `POST /gate-overrides` add step-up |
@@ -586,11 +586,23 @@ a fault of the platform, with the reason in the server log.
 
 The verdict waits for the run's uploads: `POST .../evaluate` waits up to 10 s
 (`cirunapp.Config.GateUploadWait`) and answers `503 INGEST_PENDING` with
-`Retry-After` while one is still being applied; the runner asks again. Saving
+`Retry-After` (3 to 7 seconds) while one is still being applied; the runner
+asks again. Saving
 a verdict is refused while any upload of the run is pending (the update
 checks `ingest_jobs`), so a verdict never covers part of the results. An
 upload that failed for good fails the run with `upload_not_applied`, whose
 message says in words why the results were not stored and what to do.
+
+Waiting is bounded. The verdict and upload status calls that wait on one
+server share one query loop (every 250 ms). At most one call of a run, 50 of
+an organization and 200 of a server wait at once. A further verdict call with
+uploads still pending is answered `503 INGEST_PENDING` at once, a further
+status call gets the current status, and both are asked again. A failed query
+of the shared loop fails no call: it is tried again at the next step.
+
+A gate that must not be passed has to require the platform's check (or run the
+job with `OPENCTEM_ON_UPLOAD_ERROR=fail`), not rely on the job's exit code
+alone.
 
 Before a report is stored the platform cuts it to what the run may write: only
 the run's repository, and off the default branch not the package list
@@ -612,7 +624,7 @@ Hosted CI runners put many customers behind one egress address, so one strict
 budget per address let one busy fleet, or an attacker on the same runners,
 throttle every other organization's jobs. The exchange counts instead:
 
-- per address, 600 a minute, before the body is read: the flood backstop;
+- per address, 600 a minute, counted before the body is read;
 - per organization (`tenant_id`) and token issuer (`iss`, read without
   checking the signature) at that address, 60 a minute. The claims only pick
   a bucket and grant nothing; invented ids get fresh buckets but stay inside
@@ -622,9 +634,27 @@ throttle every other organization's jobs. The exchange counts instead:
   A request whose body or token cannot be read falls in one bucket per
   address.
 
+Only refused attempts stay counted: a sign-in answered 2xx gives its place
+back in both limits, and one refused by the organization's limit does not stay
+counted against the address (unless its body took more than a second to
+arrive). The address place is taken before the body is
+read; over the address limit at most 150 bodies of one address and 200 of a
+server are read at once, each within 3 seconds. Over either limit, a sign-in is still admitted
+when the organization registered the token's issuer and the token passes that
+trust configuration with keys the server already holds. This check makes no
+network request, runs at most 8 at once per server (4 per organization), and
+waits at most 2 seconds for a place. Every other over-limit sign-in is `429`
+with a spread `Retry-After`. A server that has just started holds no keys yet.
+Without Redis each server counts in its own memory.
+
 Both need the real client address: behind the built-in gateway and a front
 proxy, set the gateway's `OPENCTEM_TRUSTED_PROXIES` (and
 `OPENCTEM_CLIENT_IP_HEADERS` behind a Cloudflare Tunnel).
+
+Every `429` of these chains and of the ingest limits, and the `503` at the
+server's concurrency cap, carries `Retry-After` with a random spread, at most
+120 seconds. Refused uploads of one organization are told different seconds,
+one turn for each upload its limit allows.
 
 Budgets beyond the chains: at most 200 reports per run (`cirun.MaxRunReports`,
 `409`), at most 300 runs per pipeline per hour (`cirun.MaxPipelineRunsPerHour`,

@@ -126,7 +126,13 @@ func TestAssetFiguresLeaveOutOfScopeOut_DB(t *testing.T) {
 		return asset.Filter{TenantID: &id}.WithInScope()
 	}
 	for name, f := range map[string]read{
-		"dashboard stats":  func(id shared.ID) (any, error) { return dash.GetAllStats(ctx, id, nil) },
+		"dashboard stats": func(id shared.ID) (any, error) {
+			s, err := dash.GetAllStats(ctx, id, nil)
+			if err == nil && s.Findings.Open != nil {
+				s.Findings.Open.OutOfScope = 0 // counts what is left out, on purpose
+			}
+			return s, err
+		},
 		"repository stats": func(id shared.ID) (any, error) { return dash.GetRepositoryStats(ctx, id) },
 		"data quality":     func(id shared.ID) (any, error) { return dash.GetDataQualityScorecard(ctx, id, nil) },
 		"process metrics":  func(id shared.ID) (any, error) { return dash.GetProcessMetrics(ctx, id, nil, 90) },
@@ -156,6 +162,9 @@ func TestAssetFiguresLeaveOutOfScopeOut_DB(t *testing.T) {
 			s, err := dash.GetExecutiveSummary(ctx, id, nil, nil, 30)
 			if err == nil {
 				s.OutOfScopeOpen, s.OutOfScopeCritical = 0, 0 // the line that says what is left out
+				if s.Open != nil {
+					s.Open.OutOfScope = 0
+				}
 			}
 			return s, err
 		},

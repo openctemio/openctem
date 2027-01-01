@@ -34,7 +34,7 @@ func NewAzureClient(config Config) (*AzureClient, error) {
 	if config.BaseURL != "" &&
 		config.BaseURL != "https://dev.azure.com" &&
 		config.BaseURL != "https://azure.microsoft.com" {
-		if _, err := httpsec.ValidateURL(config.BaseURL); err != nil {
+		if _, err := httpsec.CheckDestinationOnSave(config.BaseURL, httpsec.ForClass(httpsec.ClassSourceControl)); err != nil {
 			return nil, fmt.Errorf("invalid base_url: %w", err)
 		}
 		// For Azure DevOps Server (on-premises)
@@ -57,8 +57,7 @@ func (c *AzureClient) TestConnection(ctx context.Context) (*ConnectionTestResult
 	// Get authenticated user
 	user, err := c.GetUser(ctx)
 	if err != nil {
-		result.Message = authenticationFailed
-		result.Cause = errors.Join(ErrAuthFailed, err)
+		result.Message, result.Cause = connectionTestFailure(err)
 		return result, nil
 	}
 	result.User = user

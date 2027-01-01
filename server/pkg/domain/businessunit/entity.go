@@ -23,6 +23,7 @@ type BusinessUnit struct {
 	parentID             *shared.ID
 	assetCount           int
 	findingCount         int
+	informationalCount   int
 	avgRiskScore         float64
 	criticalFindingCount int
 	assetsCounted        bool // the asset figures are the reader's, not stored ones
@@ -74,11 +75,14 @@ func (b *BusinessUnit) RiskTolerance() RiskTolerance { return b.riskTolerance }
 func (b *BusinessUnit) ParentID() *shared.ID         { return b.parentID }
 func (b *BusinessUnit) AssetCount() int              { return b.assetCount }
 func (b *BusinessUnit) FindingCount() int            { return b.findingCount }
-func (b *BusinessUnit) AvgRiskScore() float64        { return b.avgRiskScore }
-func (b *BusinessUnit) CriticalFindingCount() int    { return b.criticalFindingCount }
-func (b *BusinessUnit) Tags() []string               { return b.tags }
-func (b *BusinessUnit) CreatedAt() time.Time         { return b.createdAt }
-func (b *BusinessUnit) UpdatedAt() time.Time         { return b.updatedAt }
+
+// InformationalCount is the informational part of FindingCount.
+func (b *BusinessUnit) InformationalCount() int   { return b.informationalCount }
+func (b *BusinessUnit) AvgRiskScore() float64     { return b.avgRiskScore }
+func (b *BusinessUnit) CriticalFindingCount() int { return b.criticalFindingCount }
+func (b *BusinessUnit) Tags() []string            { return b.tags }
+func (b *BusinessUnit) CreatedAt() time.Time      { return b.createdAt }
+func (b *BusinessUnit) UpdatedAt() time.Time      { return b.updatedAt }
 
 // Update sets mutable fields.
 func (b *BusinessUnit) Update(name, description, ownerName, ownerEmail string) {
@@ -148,6 +152,7 @@ func (b *BusinessUnit) ShowStats(st Stats) {
 // ShowFindings is ShowStats for the finding counts.
 func (b *BusinessUnit) ShowFindings(c FindingCounts) {
 	b.findingCount, b.criticalFindingCount, b.findingsCounted = c.Open, c.Critical, true
+	b.informationalCount = c.Informational
 }
 
 // AssetsCounted reports whether the asset count and the average risk are
@@ -216,4 +221,7 @@ type Stats struct {
 type FindingCounts struct {
 	Open     int
 	Critical int
+	// Informational is the part of Open that is informational; the rest is
+	// the work.
+	Informational int
 }

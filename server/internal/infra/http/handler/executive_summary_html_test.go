@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/openctemio/openctem/server/internal/app/module"
+	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 )
 
 func TestRenderExecutiveSummaryHTML_ContainsHeadlineMetrics(t *testing.T) {
@@ -16,6 +17,7 @@ func TestRenderExecutiveSummaryHTML_ContainsHeadlineMetrics(t *testing.T) {
 		RiskScoreCurrent:  ptrF(72.4),
 		RiskScoreChange:   ptrF(-3.1),
 		FindingsTotal:     142,
+		Open:              &vulnerability.OpenFigures{Work: 142, Informational: 754},
 		FindingsResolved:  35,
 		FindingsNew:       18,
 		P0Open:            4,
@@ -54,6 +56,7 @@ func TestRenderExecutiveSummaryHTML_ContainsHeadlineMetrics(t *testing.T) {
 		"72.4",
 		"-3.1",
 		"142",
+		"Plus 754 informational",
 		"91.3%",
 		"Log4Shell reachable over the internet",
 		"P0",

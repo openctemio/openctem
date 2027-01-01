@@ -86,6 +86,7 @@ import { SensorReadinessChecklist } from './sensor-readiness'
 import { SensorNetworkPathSection } from '@/features/proxy-pools'
 import { SensorManifestTab } from './sensor-manifest-tab'
 import { SensorToolSettingsSection } from './sensor-tool-settings'
+import { SensorPositionValue } from './sensor-position-field'
 import { SensorSetupTab } from './config-check-list'
 import { SensorStateBadge } from './sensor-state-badge'
 import { RepairSensorDialog } from './sensor-repair-dialog'
@@ -751,6 +752,7 @@ function ConnectionAndIdentity({
   channel,
   zoneNames,
   dnsFact,
+  canManage,
   onRotateKey,
 }: {
   sensor: Sensor
@@ -759,6 +761,7 @@ function ConnectionAndIdentity({
   zoneNames: string[]
   /** The control channel's DNS state the sensor last reported. */
   dnsFact?: ControlDnsFact | null
+  canManage: boolean
   /** Rotate the key; only for viewers who may (sensors:write). */
   onRotateKey?: () => void
 }) {
@@ -819,6 +822,9 @@ function ConnectionAndIdentity({
         {host && (
           <DetailField label={t('sensors.detail.f.hostName', 'Host name')}>{host}</DetailField>
         )}
+        <DetailField label={t('sensors.detail.f.position', 'Where it stands')}>
+          <SensorPositionValue sensor={sensor} canManage={canManage} />
+        </DetailField>
         {zoneNames.length > 0 && (
           <DetailField label={t('sensors.detail.f.zone', 'Zone')}>
             {zoneNames.join(', ')}
@@ -1344,6 +1350,7 @@ export function SensorDetailSheet({
                 dnsFact={dnsFact}
                 channel={channel}
                 zoneNames={zoneNames}
+                canManage={canWrite}
                 onRotateKey={can.rotate ? () => onRegenerateKey(sensor) : undefined}
               />
             </DetailSections>

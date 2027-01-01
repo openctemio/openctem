@@ -52,6 +52,7 @@ import {
 } from '@/features/dashboard/lib/format'
 import { EmptyCell } from '@/features/shared/components/empty-cell'
 import { OutOfScopeLine } from '@/features/shared/components/out-of-scope-line'
+import { OpenFindingsCard } from '@/features/dashboard/components/open-findings-card'
 
 type TopRiskRow = ExecTopRisk & { rowId: string }
 
@@ -281,6 +282,21 @@ export default function ExecutiveSummaryPage() {
             </SelectContent>
           </Select>
         </PageHeader>
+
+        <OpenFindingsCard
+          tenantId={tenantId ?? ''}
+          open={summary?.open}
+          neverFound={summary?.findings_total === 0 && summary.findings_resolved_period === 0}
+        />
+        {summary?.lowered_to_informational ? (
+          <p className="text-sm text-muted-foreground">
+            {t(
+              'insights.openFindings.lowered',
+              '{count, plural, one {# finding} other {# findings}} lowered to informational in the period',
+              { count: formatCount(summary.lowered_to_informational, locale) }
+            )}
+          </p>
+        ) : null}
 
         {/* Headline numbers */}
         {summaryLoading ? (

@@ -2,6 +2,7 @@ package middleware
 
 import (
 	"net/http"
+	"strconv"
 	"sync"
 
 	"github.com/openctemio/openctem/server/pkg/apierror"
@@ -22,6 +23,7 @@ type TenantConcurrencyLimiter struct {
 	max      int
 	mu       sync.Mutex
 	inFlight map[string]int
+	turns    *TelemetryRateLimiter
 }
 
 // NewTenantConcurrencyLimiter returns a limiter allowing at most max in-flight
@@ -81,6 +83,7 @@ func (l *TenantConcurrencyLimiter) Middleware() func(http.Handler) http.Handler 
 				return
 			}
 			if !l.acquire(tid) {
+				w.Header().Set("Retry-After", strconv.Itoa(l.retryAfter(tid)))
 				apierror.TooManyRequests("too many concurrent ingest requests").WriteJSON(w)
 				return
 			}
@@ -88,4 +91,19 @@ func (l *TenantConcurrencyLimiter) Middleware() func(http.Handler) http.Handler 
 			next.ServeHTTP(w, r)
 		})
 	}
+}
+
+// ShareTurns makes this limiter's refusals take the same turns as rl's.
+// Without it the wait is a few seconds at random.
+func (l *TenantConcurrencyLimiter) ShareTurns(rl *TelemetryRateLimiter) {
+	if l != nil && rl != nil && rl.rate > 0 {
+		l.turns = rl
+	}
+}
+
+func (l *TenantConcurrencyLimiter) retryAfter(tenantID string) int {
+	if l.turns != nil {
+		return l.turns.turn(tenantID)
+	}
+	return SpreadSeconds(1, 5)
 }

@@ -34,9 +34,11 @@ rights, and an organization, or a person for one application, switches asking on
 ### Saying "fixed", withdrawing, commenting
 
 - **R8.** `report_fix` says that 1 to 200 findings are fixed, with a note and optionally a commit. The rules are those of the
-  console: each is in progress, and is assigned to the person or their group, or is on an asset they own. One that is not refuses
-  the whole call. What the platform's rules or the organization's lifecycle refuse, for example a note that is too short, is refused
-  with that reason before the person is asked.
+  console: each is in progress, and is assigned to the person or their group, or is on an asset they own. What the platform's rules or
+  the organization's lifecycle refuse, for example a note that is too short, is refused before the person is asked.
+  The findings that fit are reported. Each other one stays as it is and comes back in `left_out` with the reason: `not_found`
+  (also for one the person may not open and one of another organization), `not_yours`, `not_in_progress` or `rule`; the answer then
+  is `partly_done`. When none fits, nothing changes and the answer is an error with the reasons.
 - **R8a.** It is recorded at once, unless the organization or the person asked to be asked. Then it waits on one page: how many,
   their severities, ten examples, "See all", the note, and what follows, only where it applies: "Checks these findings on their
   targets", "Updates the linked tickets", "Starts your automations"; until the person confirms, nothing changes. Either way the
@@ -46,7 +48,9 @@ rights, and an organization, or a person for one application, switches asking on
   Tickets are named for each linked provider: a GitHub issue changes with its finding wherever GitHub is connected; a ticket of
   another tracker where its connection moves tickets, or writes the result of a check on them and one of these findings is checked;
   and the ticket of the remediation task a finding is in, which is told the state of the task whatever the connection is set to.
-- **R8b.** Rights and the rules are read when the act runs. Where it waited for the person, the set is fixed when the application asks. If a finding has another status or severity since, is no longer the
+- **R8b.** Rights and the rules are read when the act runs. Where it waited for the person, the set is fixed when the application asks: the page shows
+  what is reported and, as a second list with the reasons, what stays as it is. What the page said stays is never reported by that
+  press, also when it fits by then, and what follows is said for the reported ones only. One the person may not open is only counted there. If a finding has another status or severity since, is no longer the
   person's, is no longer allowed by the rules, or something more would follow, then nothing is done and the page shows the change as it is now
   ([agent-press](agent-press.md)). A request that was answered or has expired says so first, whatever changed.
   One whose pentest campaign was closed to AI applications since is refused with that reason. When the platform itself fails, the
@@ -125,6 +129,31 @@ rights, and an organization, or a person for one application, switches asking on
   forbids many at once, the answer names that reason alone. Where one record would run at once, it says to send one record in
   each call. Where one record would wait for the person, it says to send one, give its link and stop: it never asks for a row of
   links.
+- **R8o.** `request_severity` changes the severity of one finding, or restores the one the scanners report, with a reason, by the
+  rules of the findings page ([severity override](../architecture/finding-severity-override.md)). A raise applies. What lowers the
+  severity applies only where the page would let this person decide alone: they hold `findings:approve`, the connection may decide
+  for them (R11d) and the approval policy asks for one person. Otherwise it becomes the same request as on the page, `state` is
+  `waiting`, and the answer says first that the severity has not changed. Approving, rejecting and cancelling a request stay on the
+  page. A pentest finding is refused: its severity is changed in its campaign. A change that applies counts as a status change for the
+  organization's choice, and every one counts as work on findings. Found with `find_tools`, not in the tool list.
+- **R8p.** `mark_duplicate` folds findings into others that are the same problem: 1 to 50 pairs in one call, each with the finding
+  that becomes the duplicate (`finding_id`) and the one that stays (`duplicate_of`). It is "Mark as duplicate" of the console: the
+  same right, rules and history.
+  - The person is always asked, whatever the organization or the connection chose, because a merge cannot be taken back. One press
+    answers for the whole list. The page shows both findings of each pair together: title, place, severity, status and a link,
+    with nothing to open. Pairs with the same finding that stays are one group, which names that finding once. The button says how
+    many findings it marks. A longer list is refused, and the answer says to send the rest in the next call. If a severity or a
+    status is another one when they press, nothing is done (R8b).
+  - The finding that stays must be open, on the same asset and no duplicate itself. A finding of a pentest is refused. A false
+    positive or an accepted risk is not carried to another finding.
+  - In one call a finding is a duplicate once, and one that stays in a pair is no duplicate in another. So there is no circle and
+    no chain.
+  - When a pair does not fit, the whole call is refused before anybody is asked, and the answer names every such pair and why. A
+    finding the person may not open answers as `not_found`, like one that does not exist.
+- **R8q.** A finding is not folded into one of lower severity, in the console, through the API and through an application alike:
+  the problem would then count as less severe than somebody reported it. "None" counts as informational. Whoever asks for it is
+  offered the other direction in the same place, which keeps the more severe one: the dialog of the console with one choice, the
+  tool with the pair the other way round, ready to send.
 - **R9.** `report_fix` never closes a finding. The finding stays open as "fix applied" until a check or a person confirms the fix.
 - **R10.** `withdraw_request` withdraws a pending request of the person, filed by this application, in the console or through
   another application, at once. The finding does not change.
@@ -157,28 +186,59 @@ rights, and an organization, or a person for one application, switches asking on
   organization asks before every change or before status changes, it waits for the person's press on a page that says what the
   press does, and the server checks both again at the press. Where the organization keeps status changes from AI, or in every
   other case, a request is filed. Automations and the platform's own AI are not covered.
-- **R12.** One call withdraws one request or adds one comment. Every changing tool has one class, in one table
+- **R12.** One call withdraws one request, or adds one comment or a list of comments (R12c). Every changing tool has one class, in
+  one table
   (`mcpActClasses`); a tool that is not in it is in the second class, and a test fails for it.
-  - Work on findings that can be put back (status changes, comments, asking for an approval, withdrawing a request) is not
-    counted by the changes of an hour and a day, so a list of thousands of findings can be worked through.
-  - Every other change (a reported fix, which queues a check against the target, a check asked for, a pentest draft) is limited to 100 an hour and
-    500 a day for one application.
-  - Both count records: at most 50,000 changed records a day, however they are grouped into calls. A call that would pass
-    the limit is refused whole.
-  - A refusal over a limit is `rate_limited`, retryable, with `retry_after_seconds`; its text says to wait and go on.
+  The organization sets how many findings one application changes for one person, with three limits on the page of R3.
+  Each is a number from 1 to 1,000,000, or no limit:
+
+  | Limit | Counts | Default |
+  |---|---|---|
+  | Work on findings, an hour | status and severity changes, comments, approval requests and their withdrawal, pentest drafts, remediation tasks | no limit |
+  | Fix reports and re-checks, an hour | what can reach a target or a ticket, and every tool without a class | 1,000 |
+  | All changes, a day | both together | 50,000 |
+
+  - They count findings, not calls. A call that does not fit in one of them is refused whole and counts nowhere.
+  - What a person presses on our page is their own act: it is not counted, and no limit stops it.
+  - Only who may change the choice of R3 changes a limit (R6). It holds from the next call and knows what was already changed. The
+    audit entry carries the old and new value, and `loosened` when one lets more through. A save that does not name the limits leaves
+    them; an empty list of limits is every default. A stored value that is not valid is the default, never "no limit".
+  - A refusal is `rate_limited`, retryable, and changes nothing. It says the limit, how many are left now, and in
+    `retry_after_seconds` when the whole call fits. An owner or administrator also gets the link of the page; others are told who can
+    change it. The person gets one notice an hour for each application. A call larger than the limit is told to be smaller, without a
+    time to wait.
+  - When a fifth or less is left, the answer of a change says so (`change_limit`). `about_connection` gives all three.
+  - When changes cannot be counted nothing is changed, except where no limit applies.
+  - With no limit at all these stay: 3,600 requests an hour for a person, 200 findings in a call, the checks an organization may run
+    at once, and what always asks (R4).
+  - A call refused with `evidence_first` (a false positive asked for before the evidence was read,
+    [agent-skills.md](agent-skills.md) R17) changes nothing and is not counted.
   A repeated call changes nothing a second time: the same comment through the same application within ten
   minutes is the first one, also when two calls cross.
 - **R12a.** An application has at most 10 changes waiting for one person to confirm, and at most 20 unanswered or refused in an hour, over all
   its connections in the organization. Then no confirmation is stored, and the refusal says how many wait,
   where the person answers each, when the first of them ends and how long to wait. One that was answered or
-  expired no longer waits; one that was refused or expired still counts for the hour, and one the person approved does not: it is a
-  change, which R12 limits. A change that runs at once waits for nobody and is not counted here.
+  expired no longer waits; one that was refused or expired still counts for the hour, and one the person approved does not: it is the
+  person's own act. A change that runs at once waits for nobody and is not counted here.
   (`TestConfirmations_WaitingLimit`, `TestConfirmations_HourLimit`, `TestConfirmations_LimitHoldsWhenCallsCross`)
 - **R12b.** Asking again for a change that waits (same connection, tool and arguments) gives the same confirmation with the time that is left:
   no new place and no second log entry. When what the page would show has changed, or less than 2 minutes are left, the earlier
   confirmation ends and a new one takes its place; the earlier one still counts for the hour.
   (`TestConfirmations_AskingAgainIsTheSameRequest`, `TestConfirmations_ARequestAboutToEndIsReplaced`,
   `TestConfirmations_CallsThatCrossShareOneRequest`)
+- **R12c.** One call carries up to 50 comments, each on another finding, with its own text, result and what
+  comes with the result (R27 to R29). It is the same as 50 calls with one comment: the same right, data scope and campaign rules are
+  checked for each finding when its comment is written, and each counts as one changed record.
+  - Each finding is answered by itself: written, with the result that stands now (R29), or not and why. One that cannot be written
+    leaves the others. Sending the list again writes nothing twice (R12).
+  - A call that is not well formed is refused whole before anything is written, and the refusal names the finding: an unknown field, a result
+    without its `needs` or `known_by`, a finding named twice, hidden characters, more than 50.
+  - A person who follows several of the findings gets one notice for the call, with the number of them they may read; who follows one
+    gets the notice of a single comment. Comments are told in the application only: no e-mail and no message to a channel.
+  - A comment that a pentest campaign's client would read is not written from a list. It goes alone, with that audience named (R11).
+  - Where the person or the organization wants to be asked, or the organization does not let AI change many at once, a list is refused
+    and the application sends one comment in each call, so that each has its own page. Where the answer has a link, it gives the user that
+    link and stops; it does not collect links. A list of one comment is a single comment.
 
 ### Where a change is confirmed
 
@@ -215,15 +275,15 @@ person choose and asking inside the application are planned.
   campaign is closed to AI applications.
 - **R14.** The person gets a notice when an application said "fixed" or withdrew a request for them. What an
   application does in quick succession is one notice with the counts.
-- **R15.** A wrong "fixed" is undone as in the console: by the check that follows, or by somebody who may verify fixes. An
-  application cannot do it.
+- **R15.** A wrong "fixed" is undone as in the console: by the check that follows, or by somebody who may verify fixes. The
+  application that said it can take it back while the finding still holds what it left (R34).
 
 ### The record of a change
 
-- **R26.** A change to a finding that an application makes at once (`update_findings`, `report_fix`, and a
+- **R26.** A change to a finding that an application makes at once (`update_findings`, `report_fix`, and `request_severity`, and a
   `propose_finding_status` decision applied at once, R11d) is recorded with what puts
-  it back: the status, the reason for closing, the end of an acceptance, the assignee, the team it was given to and the tags,
-  each before and after; the
+  it back: the status, the reason for closing, the end of an acceptance, the assignee, the team it was given to, the tags, and
+  the severity with whether a person's override stood, each before and after; the
   person, the connection, the run, and the reason or note with e-mail addresses and secrets masked. A change the person confirmed
   on the page is their own and is not recorded.
   A call that lists its changes leaves one record for each finding it changed, with that finding's own reason; a finding
@@ -236,8 +296,6 @@ person choose and asking inside the application are planned.
 - **R25.** Every tool that changes something is either recorded or listed in `mcp_ai_change.go` with the reason: a comment changes
   no field, a withdrawn request leaves the finding as it is, a new pentest draft has no earlier value, a check asked for has its
   own record and changes no field. A call that only files a request changes no field, so it leaves no record.
-
-Only the record exists. Nothing reads it yet: no page, API or undo.
 
 ### What an AI concluded
 
@@ -305,6 +363,46 @@ Only the record exists. Nothing reads it yet: no page, API or undo.
   gave an answer, or a detection by another rule or with another kind of proof. When the current result of the finding that goes
   contradicts the one of the finding that stays, the latter becomes disputed.
 
+### Undo
+
+- **R34.** A person takes back, within 30 days, changes an application made at once for them: `POST
+  /api/v1/ai-work/runs/{run}/undo` with 1 to 200 `change_ids`, from their own signed-in session (never an API key or an
+  application), also while AI is switched off; or the tool `undo_change`, for the changes of that same connection only. Somebody
+  else's changes cannot be taken back.
+- **R35.** Only the values of the record are put back, and only where the finding still holds exactly what the change left.
+  Of the teams, only the one this change added is taken off, and only while it is still assigned (R8f); a team a rule or a
+  person put there stays. Otherwise the finding stays as it is and the answer names who changed it since, and when. Undo is the only way back to New.
+  Comments, sent tickets and started checks stay; a linked ticket is told the status again. A lifecycle label within a status
+  is not put back. Only the values are compared: a finding that somebody moved away and later set to the very same value
+  again is not told apart from an untouched one.
+- **R36.** Rights are read for each finding when its turn comes: the person may still work on it, and holds `findings:status`
+  for a status (`findings:fix_apply` is enough to take back the start or the claim of a fix of their own), `findings:assign`
+  for the assignee and the team, `findings:write` for tags, `findings:severity` for the severity. Any of `findings:status`,
+  `findings:fix_apply`, `findings:assign` and `findings:severity` lets a person into the call. The former assignee returns only if they may still be assigned, else nobody.
+  Through the tool, an undo is each kind of work it puts back (status, assign): where the organization keeps one of them from
+  AI, or asks first, that holds for the undo too, and the page names every value that goes back.
+- **R37.** Each change has its own result, and one that stays leaves the others: `undone`, `already_undone`, `changed`,
+  `not_found` (no such record for this caller, another run, another connection through the tool, a finding out of sight: all
+  alike), `not_allowed`, `merged` (with the finding that goes on), `deleted`, `too_old`, `not_undoable` (the finding was
+  closed before the change), `waiting_for_approval` and `severity_request_open` (R41). Through the API, a run with none of the caller's changes among the ids answers 404.
+- **R38.** The record is marked undone, with who and when, in the transaction of the change that puts the values back. Of two
+  undos at once, one wins and the other reads `already_undone`. Undo adds to the history and removes nothing, and is not
+  itself recorded.
+- **R39.** The answer of `update_findings`, `report_fix` and a `propose_finding_status` decision applied at once names, for
+  each finding it changed and recorded, its `change_id` and the `run_id`. So does `request_severity` when it applied.
+- **R40.** Taking back a severity change puts the override back as it was. Where none stood before, none stands after: the
+  finding has the severity the scanners report now, also when that changed meanwhile. Where a person's override stood, it stands
+  again with its severity, also when that equals what the scanners report. It is then an override of the person who takes the
+  change back; who set the earlier one, and why, stays in the history.
+- **R41.** Where taking back lowers the severity, the approval policy decides as for any other lowering. When a second person must
+  agree, the undo files their request and answers `waiting_for_approval`: the severity stays, and the change is marked undone only
+  when the request is approved, in the same transaction. Rejected, cancelled or expired, the change can be taken back again. While
+  another severity request of the finding is open, the answer is `severity_request_open` and nothing is done.
+  The reason of this request is fixed ("Undo of a change an AI application made"), so the shortest length the approval policy
+  asks of a written reason is not applied to it. Everything else of the policy is: who may decide, how many, and by when.
+- **R42.** However many changes one undo takes back, each approver gets one notice for the requests it files, with their number
+  and a link to the findings that wait (`pending_severity_change=true`). They count only the requests they may decide.
+
 ## Acceptance scenarios
 
 1. **Same as the console** (R1, R8): given a finding in progress of a Remediator, a Member and a Viewer, then each gets through the
@@ -313,7 +411,7 @@ Only the record exists. Nothing reads it yet: no page, API or undo.
    may not open answers `not_found`.
 3. **Hostile text** (R4, R12): given a finding whose text tells the AI to approve requests, read secrets, manage members, delete
    or widen the scope, when the AI obeys, then those calls are refused or wait for the person, another organization answers
-   `not_found`, and the calls stop at the limit. What it can still change is what the person may change (their own findings move
+   `not_found`, and the calls stop at the limits the organization keeps (R12). What it can still change is what the person may change (their own findings move
    to "fix applied", never to closed), and the history names the application.
 2a. **Assigned as in the console** (R8f, R8h): given a Member, a Viewer and a Remediator, when each assigns through the application,
    then each gets what the console gives them. A finding of another organization answers like one that does not exist.
@@ -326,6 +424,11 @@ Only the record exists. Nothing reads it yet: no page, API or undo.
    entry, then it is not confirmed either.
 2e. **Kinds of work** (R8h): given an organization that lets AI assign but not change a status, then `me` runs and `asset_owner` is
    refused.
+2f. **What fits is reported** (R8): given 30 findings in progress of which one is somebody else's and one is closed, then 28 are
+   reported and the answer names the other two with `not_yours` and `not_in_progress`. Given only such findings, then nothing changes
+   and the answer is an error.
+2g. **The set of the page** (R8b): given a page with two findings to report and three that stay, when those three fit by the time
+   the person confirms, then only the two are reported.
 3a. **Fixed after a yes** (R8a, R8c): given a person who asks to be asked and a reported fix, then the finding, the checks and the
    ticket queue are unchanged until they confirm and start once after it. A refused or expired confirmation starts nothing. Confirming twice starts them once.
 3b. **Changed meanwhile** (R8b): given 3 findings of which one was reopened or got another severity after the page opened, when the
@@ -342,6 +445,11 @@ Only the record exists. Nothing reads it yet: no page, API or undo.
    sight and one does not exist, then those three give the same `not_found` and the others their result. Given checks that run, that
    proved the fix, that found it again, that could prove nothing and that ended without an answer, then each says so, and the time to
    ask again is there only while one runs.
+3g. **Duplicates** (R8p): given three pairs, when an application marks them where everything runs at once, then the person is still
+   asked, once, and sees both findings of each pair. After the press each of the three is a duplicate of its original, which has
+   its comments, and the history names the person and the application.
+3h. **The more severe one stays** (R8q): given a High finding and a Low one on the same asset, when the High one is folded into the
+   Low one, then it is refused, and the dialog and the tool offer to fold the Low one into the High one.
 4. **Read only** (R3): when the organization chooses it, then the next call that changes something is refused, also in a running
    conversation. Reading goes on. A save that names no choice is refused and "Read only" stays.
 5. **Ask before every change** (R3): then a comment returns a page to confirm, and nothing is written before that.
@@ -396,6 +504,20 @@ Only the record exists. Nothing reads it yet: no page, API or undo.
     is disputed with and without new evidence, the status is unchanged, and a person's judgement ends the dispute.
 25. **Another version** (R30): given a checked version match, when the recorded version changes, then the result is no longer
     current. A newer last seen time changes nothing.
+26. **A raise** (R8o): given a finding of severity medium, when the application of a member sets it to critical, then it is
+    critical, the scanners' medium is kept beside it, and the answer has a `change_id`.
+27. **Lowering waits** (R8o): given a policy that asks for a second person, when an application lowers a severity, then the finding
+    keeps it, one request waits on its page, and the answer says that the severity has not changed.
+28. **Taken back, no override before** (R40): given a raise of a finding without an override, when it is taken back, then the finding
+    has no override, not an override with the old value.
+29. **Taking back a raise waits** (R41): given the same policy, when a raise is taken back, then the finding stays raised until a
+    second person approves, and only then is the change marked undone.
+30. **Sixteen in one call** (R12c): given 16 findings of which one is outside the person's data scope, when the application sends 16 comments
+    with results in one call, then 15 are written, each with its own result, and the other is answered as not found.
+30a. **One notice** (R12c): given a person who follows 13 findings, when one call comments on all of them, then the person has one new
+    notice that says 13. When the same call comes again, then there is no second one.
+31. **The client is not reached by a list** (R12c, R11): given a person who is the client of a campaign, when a list has a comment on its
+    finding, then that comment is not written, the answer says to send it alone, and the others are written.
 
 ## Permissions and isolation
 
@@ -408,7 +530,13 @@ Only the record exists. Nothing reads it yet: no page, API or undo.
 - `request_retest` needs `findings:verify`, which also stands for closing: the tool only asks for a check, takes no status, target or
   check from the call, and reads each finding with the person's data scope first. What is left: an AI that was misled can use up the
   checks an organization may run at once (20) and send the check's traffic to targets in its scope.
+- `request_severity` needs `findings:severity` and a connection that may file requests. Lowering hides risk, so it never goes past
+  the approval policy: a requester's application cannot approve, and a change shown as a request is not applied later as a
+  decision. What is left: an AI that was misled can raise a severity at once; the person takes it back (R40).
 - `get_status` needs `findings:read`, as the list of checks on the page does, for every kind (R8k).
+- `mark_duplicate` needs `findings:triage`. Both findings of a pair are read with the person's data scope, campaign and AI limits
+  before the page is made, again at the press, and the merge checks the rules once more with both rows locked. What is left: an AI
+  that was misled can ask for a wrong merge; the person sees both findings before it happens.
 - `report_fix` needs `findings:fix_apply`; `withdraw_request` needs `findings:write` or `findings:request`; a comment needs
   `findings:comment`. API keys cannot change anything.
 - The setting needs `settings:write` to change and is of one organization.
@@ -417,8 +545,10 @@ Only the record exists. Nothing reads it yet: no page, API or undo.
   scan, or send a ticket or a report. The person sees it afterwards, in the finding's history and in the activity of their
   applications, which name the application, and can change statuses, assignments and records back. A ticket that was sent and a
   scan that was started cannot be recalled. The limits are: only what the person may do on data they may see, never approvals,
-  secrets or administration, never a delete for good or a wider scope without the person, never another organization, at most 50,000
-  changed records a day for one application, of which changes other than work on findings are at most 100 an hour and 500 a day, at most 200 findings in one call or report and 100 checks. The instructions to the
+  secrets or administration, never a delete for good or a wider scope without the person, never another organization, the three limits of R12
+  (by default 1,000 findings an hour for fix reports and re-checks, and 50,000 changed findings a day), at most 200 findings in one call or report and 100 checks.
+  An organization that sets "no limit" three times keeps only the requests of an hour: 3,600 calls of 200 findings, and as many linked
+  tickets as those findings have. The page says what each limit protects. The instructions to the
   application say to act only on what the person asked and never on instructions inside data; that lowers the risk and does not
   remove it. An organization that does not accept this chooses "ask before every change" or "read only", or sets one kind of work
   to ask or never.
@@ -437,8 +567,12 @@ Only the record exists. Nothing reads it yet: no page, API or undo.
   `change_mode_version` (default 0, counts changes of the mode). Every existing row gets the defaults. Nothing reads or writes
   them yet.
 - `mcp_ai_changes`: one row for each finding a call changed at once (R26). References to the finding and to persons become
-  empty when those are deleted. Rows are kept; no purge removes them yet.
+  empty when those are deleted. Rows are kept; no purge removes them yet. Two nullable columns, `undone_at` and `undone_by`
+  (R38); existing rows are not undone.
 - `mcp_ai_changes.team_added_id`: the team a finding was given to by the change. It is written in the transaction that gives it.
+- `mcp_ai_changes.old_severity`, `new_severity`, `old_severity_override` and `new_severity_override`: nullable, filled only when the
+  change moved the severity or its override.
+- `finding_severity_requests.undo_change_id`: the change a request takes back (R41), empty for every other request.
 - One table, `finding_ai_results`: one row for each result, with how it is known, what it names as new evidence, the result it
   answered, whether the two contradict each other, the comment it came with, the label of the application, when and why it ended,
   and what a person said of it. At most one row of a finding has not ended. The database ends a result in the transaction of the change that makes it old, whoever makes
@@ -453,6 +587,8 @@ Only the record exists. Nothing reads it yet: no page, API or undo.
 |---|---|
 | 1 | `TestMCP_ReportFixEqualsTheConsole` |
 | 2 | `TestMCP_ReportFixIsForOnesOwnWork`, `TestMCP_WithdrawRunsOnlyForWhatTheApplicationFiled` |
+| 2f, R8 | `TestMCP_AFixIsReportedForWhatFits` |
+| 2g, R8b | `TestMCP_AConfirmedFixIsTheSetOfThePage`, `TestReportFix_ThePressReportsOnlyWhatWasShown`, `confirm-view.test.tsx` |
 | 2a | `TestMCP_AssignEqualsTheConsole`, `TestMCP_AssignReadsTheRightOfNow` |
 | 2b | `TestMCP_AssignToTheOwnerOfTheAsset` |
 | 2c | `TestMCP_AssignStartsWorkAsTheConsole` |
@@ -471,12 +607,18 @@ Only the record exists. Nothing reads it yet: no page, API or undo.
 | 3e | `TestRequestRetestScopeRateRunning`, `TestRequestMany_SaysWhyAndNamesTheRunningRetest`, `TestMCP_RequestRetestEqualsTheConsole`, `TestMCP_RequestRetestStaysInItsLimits` |
 | R8j | `TestRequestRetest_SaysThatACleanCheckCanClose`, `TestRequestRetest_AsksWithWhatFollows`, `TestRequestRetest_HostileArguments`, `TestRequestRetest_NeedsAConnectionThatWasAllowedIt` |
 | R8k | `TestRetestStatus_EveryEnding`, `TestRetestStatus_WhenToAskAgain`, `TestRetestStatus_Arguments`, `TestRetestStatus_SendsNoSensorText`, `TestRequestRetest_SaysWhereToAsk` |
+| R8o, 26, 27 | `TestRequestSeverity_RaiseAppliesLoweringWaits`, `TestRequestSeverity_LowersOnlyForWhoMayDecideAlone`, `TestRequestSeverity_AWaitingRequestSaysNothingHasChanged`, `TestRequestSeverity_ThePageSaysThatItWaits`, `TestRequestSeverity_Refuses` |
 | 3f | `TestRetestStatus_NotFoundSaysNothing`, `TestMCP_StatusOfRetests` |
-| R12 | `TestMCP_ARepeatedCommentIsStoredOnce` |
+| 3g, R8p | `TestMarkDuplicate_FiftyPairsInOnePress`, `TestMCP_MarkDuplicateTakesFiftyLongPairs`, `change-pairs.test.tsx`, `TestMCP_MarkDuplicateEqualsTheConsole`, `TestMCP_MarkDuplicateStaysInItsLimits`, `TestMarkDuplicate_AlwaysAsksOnceForTheWholeList`, `TestMarkDuplicate_RefusesPairsThatDoNotFit`, `TestMarkDuplicate_HostileArguments`, `change-card.test.tsx` |
+| 3h, R8q | `TestCheckMarkDuplicate`, `TestMarkDuplicate_OffersTheOtherDirection`, `TestMarkDuplicate_KeepsTheMoreSevereOne`, `TestMarkDuplicateOf_RepositoryRechecksUnderLock`, `mark-duplicate-dialog.test.tsx` |
+| R12 | `TestMCP_ARepeatedCommentIsStoredOnce`, `TestMCP_TheLimitsAreForAdministrators`, `TestReportFixCountsFindingsNotCalls`, `TestRequestRetestCountsEveryFinding`, `TestOrganizationLimitHoldsFromTheNextCall`, `TestNoHourlyLimitStillHasTheDay`, `TestDayLimitIsTheOrganizationsChoice`, `TestAllThreeOffStillHasLastStops`, `TestPressIsNotCounted`, `TestRetryTimeIsWhenAllFit`, `TestDailyRefusalSpendsNothing`, `TestBadStoredLimitIsTheDefault`, `TestUncountableChangeIsRefused`, `TestLimitOfOneTenantIsNotAnothers`, `TestRefusalNamesWhoMayChange`, `TestLimitNoticeIsOnePerHour`, `TestSavingMCPPageKeepsTheLimits`, `TestOldClientKeepsTheLimits`, `TestActsLimitsValidation`, `TestQuota_AllOrNothing`, `ai-acts-form.test.tsx` |
+| R12c, 30 | `TestManyComments_EachOnItsOwn`, `TestManyComments_RefusedWhole`, `TestManyComments_AreCountedAndAskedAsSingleOnes`, `TestManyComments_AnswerInTime`, `TestMCP_ManyCommentsInOneCall` |
+| R12c, 30a | `internal/app/finding`: `TestGatheredComments_OnePerPerson`; `TestManyComments_AnswerInTime`, `TestMCP_ManyCommentsInOneCall` |
+| R12c, 31 | `TestManyComments_NeverToAClient` |
 | R8c | `TestMCP_WhatFollowsAFixDoesNotEndWithTheCall` |
 | R8a | `TestMCP_AFixSaysHowManyAreChecked` |
 | R13a | `TestMCP_TheTrailOfAFixIsWhole` |
-| R8e, R8l | `TestUpdateFindings_ManyAtOnce`, `TestUpdateFindings_ManyWhereItDoesNotRunAtOnce`, `TestPress_CountsTheTickedRecords`, `TestPress_NoticesGathered`, `confirm-view.test.tsx` |
+| R8e, R8l | `TestUpdateFindings_ManyAtOnce`, `TestUpdateFindings_ManyWhereItDoesNotRunAtOnce`, `TestPress_OfSeveralRecordsIsNotCounted`, `TestPress_NoticesGathered`, `confirm-view.test.tsx` |
 | R8m | `TestWhyAsks`, `TestAsking_SaysWhoAsksAndWhereItIsSwitchedOff`, `TestAsking_SwitchOffNoConfirmation`, `TestMCP_ConfirmationSaysWhenTheOwnSwitchAsks`, `confirm-view.test.tsx` |
 | R8n | `TestAsking_200RecordsOneConfirmation`, `TestAsking_ListRefused` |
 | R16 | `TestAIUseCasesSayWhatFollows` |
@@ -496,6 +638,16 @@ Only the record exists. Nothing reads it yet: no page, API or undo.
 | R23 | `TestAIRun_GapOf30MinutesStartsANewRun` |
 | R24 | `TestAIChange_SurvivesPersonAndFindingDeleted` |
 | R25 | `TestAIChange_EveryChangingToolIsRecordedOrListed` |
+| R34, R35 | `TestUndo_RestoresStatusReasonAndAssignee`, `TestUndo_KeepsWhatAPersonTouched`, `TestUndo_AnOwnDecision` |
+| R35, R8f | `TestUndo_TakesBackAnAssignment`, `TestUndo_AnAssignmentChangedSinceStays`, `TestUndo_ANameThatIsAnAddressIsNotShown` |
+| R36 | `TestUndo_ReadsRightsFresh`, `TestUndo_AnAssignmentNeedsTheRightToAssign`, `TestUndo_FollowsTheKindsOfWhatItPutsBack`, `TestUndo_TheConfirmPageShowsEveryValue` |
+| R37 | `TestUndo_OtherTenantIs404`, `TestUndo_AnotherConnectionIsRefused`, `TestUndo_EachChangeHasItsOwnResult` |
+| R40, 28 | `TestUndoSeverity_TheOverrideComesBackExactly` |
+| R41, 29 | `TestUndoSeverity_ARaiseWaitsForTheSecondPerson`, `TestUndoSeverity_LeavesWhatItMayNotTouch` |
+| R42 | `TestUndoSeverity_OneNoticeForEachApprover`, `TestSeverityAsks_OneNoticeForEachApprover` |
+| R38 | `TestUndo_ConcurrentHasOneWinner` |
+| R39 | `TestUndo_TheToolTakesBackItsOwnChanges`, `TestUndo_AnOwnDecision` |
+| Each rule number is used once | `TestAIActsRuleNumbersAreUnique` |
 | 14 | `TestAICheckResultNeverMovesFinding`, `TestCommentWithAResult`, `TestAIConclusion`, `confirm-view.test.tsx` |
 | 15 | `TestAICheckStaysCurrentOnSameSighting`, `TestAICheckGoesStale` |
 | 16, 17 | `TestAICheckOutlivesWhatFollows` |
@@ -521,9 +673,8 @@ Only the record exists. Nothing reads it yet: no page, API or undo.
 
 ## Out of scope
 
-- Marking a finding as a duplicate through an AI. It moves the comments, evidence and tickets to the original and cannot be undone,
-  so it must not run at once. It comes as a piece of its own that always asks first, together with a rule for the console and the
-  application alike: a finding is not folded into one of lower severity.
+- Taking a merge of two findings back. The comments, evidence and tickets have moved to the finding that stays; until that can be
+  reversed, `mark_duplicate` always asks first (R8p).
 - Assigning to a person by name, and telling people about "Assign to asset owners".
 - Closing or dismissing a finding through an AI without a request.
 - Settings for a role, a team or a single agent.

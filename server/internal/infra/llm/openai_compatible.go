@@ -97,11 +97,12 @@ func ValidateBaseURL(ctx context.Context, raw string, allowPrivate bool) (string
 	if u.User != nil || u.RawQuery != "" || u.Fragment != "" {
 		return "", fmt.Errorf("%w: base URL must not contain credentials, a query or a fragment", ErrInvalidProvider)
 	}
-	check := httpsec.ValidateHost
+	// The same options as the client of this address (newOwnAddress).
+	opts := []httpsec.ClientOption{httpsec.ForClass(httpsec.ClassAI)}
 	if allowPrivate {
-		check = httpsec.ValidateHostAllowPrivate
+		opts = append(opts, httpsec.PrivateAllowedDestination(), httpsec.PlatformChosen())
 	}
-	if err := check(ctx, u.Host); err != nil {
+	if _, err := httpsec.CheckDestination(ctx, u.String(), opts...); err != nil {
 		return "", fmt.Errorf("%w: %w: %w", ErrInvalidProvider, ErrAddressNotAllowed, err)
 	}
 	return strings.TrimRight(u.String(), "/"), nil

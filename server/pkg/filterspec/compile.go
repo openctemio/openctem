@@ -251,6 +251,26 @@ func ScopeSQL(assetExpr string, scope *shared.DataScope, first int) (string, []a
 		assetExpr, first, first+1, notHidden), args
 }
 
+// ScopeProbeSQL is ScopeSQL for a condition checked on many rows that the
+// planner may take for few, such as the package links of a component: each row
+// looks up its own (user, tenant, asset) entry. ScopeSQL is joined, and a
+// database without statistics, as right after a large import, can read all of
+// the user's scope rows again for every row checked. IS TRUE keeps the lookup
+// from being joined too. IN with IS TRUE is no way out: a list of scope rows
+// too large for work_mem is then read again for every row.
+//
+// It takes the same arguments and admits exactly the same assets:
+// TestScopeProbe_SameAssetsAsTheScopeRule_DB compares the two. Change both
+// together.
+func ScopeProbeSQL(assetExpr string, scope *shared.DataScope, first int) (string, []any) {
+	if scope.Unrestricted {
+		return ScopeSQL(assetExpr, scope, first)
+	}
+	return fmt.Sprintf(
+		"((EXISTS (SELECT 1 FROM user_accessible_assets uaa WHERE uaa.user_id = $%d AND uaa.tenant_id = $%d AND uaa.asset_id = %s)) IS TRUE AND %s)",
+		first, first+1, assetExpr, NotHiddenSQL(assetExpr, first, first+1)), []any{scope.UserID.String(), scope.TenantID.String()}
+}
+
 // AssigneeScopeSQL is ScopeSQL for a row a person can be assigned (a
 // finding): a restricted caller also sees the rows assigned to them
 // (assigneeExpr = the caller), and only those, still never on an asset hidden

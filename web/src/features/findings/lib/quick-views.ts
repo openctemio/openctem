@@ -63,6 +63,9 @@ export function knownQuickViews(views: readonly QuickView[] | undefined): QuickV
 /** The list filter that leaves informational findings (info and none) out. */
 export const INFORMATIONAL_PARAM = 'informational'
 
+/** `informational=only` in a page address: the list of the informational findings alone. */
+export const INFORMATIONAL_ONLY = 'only'
+
 /**
  * Whether a list leaves informational findings out when its URL does not say:
  * the API's work-view rule (server/docs/architecture/findings-work-views.md). An
@@ -92,7 +95,7 @@ export function informationalHidden(
   if (q.get('severity') || q.get('severities')) return false
   const explicit = q.get(INFORMATIONAL_PARAM)
   if (explicit === 'false') return true
-  if (explicit === 'true') return false
+  if (explicit === 'true' || explicit === INFORMATIONAL_ONLY) return false
   return defaultHidesInformational(q, includeInformational)
 }
 

@@ -28,4 +28,14 @@ func TestSummaryMessageValid(t *testing.T) {
 			t.Fatalf("%+v: %v", m, err)
 		}
 	}
+	// A list of pairs may be longer, and is bounded too.
+	pairs := func(n int) *SummaryMessage {
+		return &SummaryMessage{Code: "mcp.change", Params: map[string]any{"view": strings.Repeat("x", n)}, Pairs: true}
+	}
+	if err := pairs(maxPairsParamsBytes - 100).check(); err != nil {
+		t.Errorf("a long list of pairs: %v", err)
+	}
+	if err := pairs(maxPairsParamsBytes).check(); !errors.Is(err, ErrSummaryTooLong) {
+		t.Errorf("a list of pairs over the limit: %v", err)
+	}
 }

@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+
+	"github.com/openctemio/openctem/server/pkg/safetext"
 )
 
 // Message is the language-neutral form of a notice's text: a stable code
@@ -143,4 +145,28 @@ func ParseMessage(code string, params []byte) *Message {
 		}
 	}
 	return m
+}
+
+// withoutSecrets is m with the secrets in its values hidden. The caller's
+// message stays as it is.
+func (m *Message) withoutSecrets() *Message {
+	if m == nil || len(m.Params) == 0 {
+		return m
+	}
+	out := &Message{Code: m.Code, Params: make(map[string]any, len(m.Params))}
+	for k, v := range m.Params {
+		switch v := v.(type) {
+		case *Message:
+			out.Params[k] = v.withoutSecrets()
+		case []Message:
+			hidden := make([]Message, 0, len(v))
+			for i := range v {
+				hidden = append(hidden, *v[i].withoutSecrets())
+			}
+			out.Params[k] = hidden
+		default:
+			out.Params[k] = safetext.RedactValue(v)
+		}
+	}
+	return out
 }

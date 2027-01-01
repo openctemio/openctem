@@ -90,6 +90,7 @@ var tenantIsolationRegistry = map[string]isolationDecl{ //nolint:gochecknoglobal
 
 	// --- sql: declared (burn-down: add a cross-organization test) ------------------
 	"/api/v1/ai":                      {isoSQL, nil, sqlHow},
+	"/api/v1/ai-work":                 {isoTested, []string{"TestUndo_OtherTenantIs404"}, "undo of the changes of a run"},
 	"/api/v1/api-specs":               {isoSQL, nil, sqlHow},
 	"/api/v1/asset-types":             {isoSQL, nil, sqlHow + "; platform types are shared, own types are tenant rows"},
 	"/api/v1/assignment-rules":        {isoSQL, nil, sqlHow},
@@ -184,8 +185,17 @@ var tenantIsolationRegistry = map[string]isolationDecl{ //nolint:gochecknoglobal
 // TestName" (a cross-organization test that exists) or "scope: <why an id
 // alone is safe>".
 var tenantIsolationRoutes = map[string]string{ //nolint:gochecknoglobals // registry
-	"POST /api/v1/sensors/{id}/pause":  "test: TestSensorPauseRoutes_DB",
-	"POST /api/v1/sensors/{id}/resume": "test: TestSensorPauseRoutes_DB",
+	"POST /api/v1/sensors/{id}/pause":                                      "test: TestSensorPauseRoutes_DB",
+	"POST /api/v1/sensors/{id}/resume":                                     "test: TestSensorPauseRoutes_DB",
+	"GET /api/v1/organization/access-reviews/{id}/export":                  "test: TestAccessReview_Export",
+	"POST /api/v1/ai-work/runs/{id}/undo":                                  "test: TestUndo_OtherTenantIs404",
+	"GET /api/v1/campaigns/{id}/work-summary":                              "test: TestCrossOrg_CampaignJobs",
+	"GET /api/v1/campaigns/{id}/work-items":                                "test: TestCrossOrg_CampaignJobs",
+	"POST /api/v1/campaigns/{id}/work-items":                               "test: TestCrossOrg_CampaignJobs",
+	"GET /api/v1/campaigns/{id}/work-items/{wid}":                          "test: TestCrossOrg_CampaignJobs",
+	"PATCH /api/v1/campaigns/{id}/work-items/{wid}":                        "test: TestCrossOrg_CampaignJobs",
+	"POST /api/v1/campaigns/{id}/work-items/{wid}/findings":                "test: TestCrossOrg_CampaignJobs",
+	"DELETE /api/v1/campaigns/{id}/work-items/{wid}/findings/{finding_id}": "test: TestCrossOrg_CampaignJobs",
 	// Each organization's own MCP address.
 	"POST /api/v1/mcp/o/{key}":                                     "test: TestMCPAPIKeyAtOwnAddress",
 	"GET /.well-known/oauth-protected-resource/api/v1/mcp/o/{key}": "scope: public metadata that echoes the address asked for and reads no organization",
@@ -249,6 +259,7 @@ var tenantIsolationRoutes = map[string]string{ //nolint:gochecknoglobals // regi
 	"POST /api/v1/assistant/conversations/{id}/cancel":     "test: TestAssistant_AnswerStreamsAndReopens",
 	"POST /api/v1/findings/{id}/ticket-route/test":         "test: TestTicketRoutes_FindingRouteScopeAndCreate",
 	"GET /api/v1/pentest/groups/{group_id}/campaign-roles": "test: TestPentestCampaignGroupGrants_TenantIsolationAndLead",
+	"GET /api/v1/scan-runs/{id}/scope-decisions":           "test: TestCrossOrg_Matrix_RunsApprovalsWebhooks",
 	"GET /api/v1/scan-runs/{id}/log":                       "test: TestCrossOrg_Matrix_RunsApprovalsWebhooks",
 	// Public SAML addresses: the path key selects one connection, its tenant
 	// comes from the stored row, and the organization's slug never resolves.
@@ -275,6 +286,8 @@ var tenantIsolationRoutes = map[string]string{ //nolint:gochecknoglobals // regi
 	"DELETE /api/v1/admin/administrators/promotions/{id}":                "scope: platform console, super admin only; an admin promotion belongs to no organization and the id names the console's own row",
 	"GET /api/v1/admin/shared-sensors/{sensor_id}/manifest":              "test: TestAdminSharedSensorReads_DB",
 	"GET /api/v1/admin/shared-sensors/{sensor_id}/config-report":         "test: TestAdminSharedSensorReads_DB",
+	"POST /api/v1/admin/shared-sensors/{sensor_id}/position":             "test: TestSharedSensorPosition_Routes_DB",
+	"PUT /api/v1/sensors/{id}/position":                                  "test: TestSensorPosition_Routes_DB",
 	"POST /api/v1/auth/saml/{connection}/acs":                            "test: TestSAMLConnection_ResponseForAnotherConnectionIsRefused",
 	"POST /api/v1/auth/saml/{connection}/test":                           "test: TestSAMLTest_LinkSingleUseAndBoundToConnection",
 	"POST /api/v1/admin/tenants/{tenantId}/sso/saml-tests":               "scope: platform console route under the console's tenant scope middleware; it reads that organization's SAML address and values only",
@@ -284,6 +297,7 @@ var tenantIsolationRoutes = map[string]string{ //nolint:gochecknoglobals // regi
 	"POST /api/v1/ci/trust-configs/{id}/allow":                           "test: TestCIRefusal_WorkflowValueAndAllow",
 	"POST /api/v1/findings/bulk-dismissals/{id}/reopen":                  "test: TestBulkDismiss_Undo_DB",
 	"GET /api/v1/findings/{id}/decision-reviews/":                        "test: TestKeepDecision_DB",
+	"GET /api/v1/findings/{id}/closure-proposal/":                        "test: TestClosureProposalOfFinding_WhoMayRead_DB",
 	"GET /api/v1/findings/{id}/kept-open/":                               "test: TestKeptOpen_WhoMayDoWhat_DB",
 	"DELETE /api/v1/findings/{id}/kept-open/":                            "test: TestKeptOpen_WhoMayDoWhat_DB",
 	"POST /api/v1/findings/{id}/decision-reviews/keep":                   "test: TestKeepDecision_DB",

@@ -48,6 +48,7 @@ var readBudgetRoutes = []string{ //nolint:gochecknoglobals // test table
 	"/api/v1/attack-surface/stats",
 	"/api/v1/notifications/unread-count",
 	"/api/v1/me/inbox/summary",
+	"/api/v1/me/inbox/checklists",
 	// An AI check before its start, and its page while it runs.
 	"/api/v1/findings/ai-checks/" + budgetCheckReady,
 	"/api/v1/findings/ai-checks/" + budgetCheckRunning,

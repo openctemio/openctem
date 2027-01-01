@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/openctemio/openctem/server/internal/app/adminnotice"
+	"github.com/openctemio/openctem/server/internal/app/outboundproxy"
 	"github.com/openctemio/openctem/server/internal/app/platformalert"
 	"github.com/openctemio/openctem/server/internal/app/platformemail"
 	"github.com/openctemio/openctem/server/internal/app/systemstatus"
@@ -50,7 +51,7 @@ func systemCollectorConfig(cfg *config.Config) systemstatus.Config {
 
 // newSystemCollector wires the System page (RFC-114) to the API's own reads.
 // pingRedis may be nil.
-func newSystemCollector(cfg *config.Config, db *sql.DB, pingRedis func(ctx context.Context) error, vc *versioncheck.Service) *systemstatus.Collector {
+func newSystemCollector(cfg *config.Config, db *sql.DB, pingRedis func(ctx context.Context) error, vc *versioncheck.Service, ob *outboundproxy.Service) *systemstatus.Collector {
 	d := systemstatus.Deps{
 		PingDB: db.PingContext,
 		DatabaseSize: func(ctx context.Context) (int64, error) {
@@ -77,6 +78,9 @@ func newSystemCollector(cfg *config.Config, db *sql.DB, pingRedis func(ctx conte
 			v := version.Get()
 			return v.Version, v.Channel
 		},
+	}
+	if ob != nil {
+		d.Outbound = func() *systemstatus.Outbound { return outboundHold(ob.Hold()) }
 	}
 	if vc != nil {
 		d.VersionCheck = func(ctx context.Context) (systemstatus.VersionCheck, error) {
@@ -187,4 +191,16 @@ func mailCode(err error) string {
 		return adminnotice.CodeNotAllowed
 	}
 	return adminnotice.ConnectionCode(err)
+}
+
+// outboundHold is nil while the setting in force can be used.
+func outboundHold(state string, version int, held []httpsec.Class) *systemstatus.Outbound {
+	if state == outboundproxy.StateOK {
+		return nil
+	}
+	o := &systemstatus.Outbound{State: state, Version: version, HeldClasses: make([]string, 0, len(held))}
+	for _, c := range held {
+		o.HeldClasses = append(o.HeldClasses, string(c))
+	}
+	return o
 }

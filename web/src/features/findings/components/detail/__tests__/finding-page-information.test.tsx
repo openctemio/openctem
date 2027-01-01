@@ -163,7 +163,7 @@ describe('What the finding page says', () => {
     expect(value('Asset')).toHaveTextContent(/192\.0\.2\.10.*443.*Critical asset.*Public/)
     expect(value('Found by')).toHaveTextContent('nuclei 3.1.0')
     expect(value('First seen')).toHaveTextContent('Jan 13, 2020')
-    expect(value('Last seen')).toHaveTextContent('Jan 14, 2020')
+    expect(value('Last seen')).toHaveTextContent(/ago$/)
     expect(value('Tickets')).toHaveTextContent('Link an existing issue')
     expect(value('ID')).toHaveTextContent('01a21c3e')
   })

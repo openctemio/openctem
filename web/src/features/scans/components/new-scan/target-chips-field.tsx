@@ -127,7 +127,7 @@ export function TargetChipsField({
   return (
     <div
       className={cn(
-        'flex max-h-60 min-h-11 min-w-0 cursor-text flex-wrap items-center gap-1.5 overflow-y-auto rounded-md border border-input bg-background px-2 py-1.5 focus-within:ring-2 focus-within:ring-ring',
+        'flex max-h-60 min-h-11 min-w-0 cursor-text flex-wrap items-center gap-1.5 overflow-y-auto rounded-md border border-input bg-card px-2 py-1.5 focus-within:ring-2 focus-within:ring-ring',
         invalid && 'border-destructive'
       )}
       onClick={(e) => {

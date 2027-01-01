@@ -57,7 +57,36 @@ const (
 	MaxCreatesPerHour = 5
 	// MaxNameLen bounds a link name.
 	MaxNameLen = 100
+	// MaxApproveTries is how many wrong checks end a pairing.
+	MaxApproveTries = 5
+	// MaxAllowedAddresses bounds the source ranges of a public outbox.
+	MaxAllowedAddresses = 16
 )
+
+// Transport is how the edge's sealed pages reach the relay sensor.
+type Transport string
+
+// Transports. Links added before the transport was recorded have none.
+const (
+	// TransportBucket: an S3-compatible bucket both sides reach.
+	TransportBucket Transport = "bucket"
+	// TransportTunnel: the edge host serves an outbox over a private tunnel.
+	TransportTunnel Transport = "tunnel"
+	// TransportPublic: the outbox listens on a public address, for the
+	// allowed source ranges only.
+	TransportPublic Transport = "public"
+	// TransportFolder: a folder both sides use (a shared or carried disk).
+	TransportFolder Transport = "folder"
+)
+
+// Valid reports whether t is one of the transports.
+func (t Transport) Valid() bool {
+	switch t {
+	case TransportBucket, TransportTunnel, TransportPublic, TransportFolder:
+		return true
+	}
+	return false
+}
 
 // Errors.
 var (
@@ -66,15 +95,18 @@ var (
 	ErrState         = fmt.Errorf("%w: edge link is not in a state that allows this", shared.ErrConflict)
 	ErrCheckMismatch = fmt.Errorf("%w: the check does not match", shared.ErrValidation)
 	ErrInvalid       = fmt.Errorf("%w: invalid edge link", shared.ErrValidation)
+	// ErrTooManyTries: the fifth wrong check ended the pairing.
+	ErrTooManyTries = fmt.Errorf("%w: too many wrong checks", shared.ErrConflict)
 	// ErrStale: the link changed (or ended) since it was read; re-read it.
 	ErrStale = fmt.Errorf("%w: edge link changed meanwhile", shared.ErrConflict)
 )
 
-var mailboxRe = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,62}$`)
+var mailboxRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`)
 
 // ValidMailbox reports whether s is a mailbox name: a short label the relay
 // host maps to its own mailbox settings. A URL, a path or a credential is
-// never one.
+// never one. The same rule as the relay sensor's mailbox file (sdk-go
+// sensorkit.LoadEdgeMailboxes): it refuses a name this would let through.
 func ValidMailbox(s string) bool { return mailboxRe.MatchString(s) }
 
 // CleanName trims a link name and checks its length and characters.
@@ -107,6 +139,11 @@ type Link struct {
 	Mailbox       string
 	RelaySensorID *shared.ID
 	Status        Status
+	// Transport is set when the link is added and never changes; "" for a
+	// link added before it was recorded.
+	Transport Transport
+	// ApproveFailures counts the wrong checks typed for this pairing.
+	ApproveFailures int
 
 	SignSeedEnc   string
 	DecryptKeyEnc string

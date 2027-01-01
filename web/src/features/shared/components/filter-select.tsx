@@ -77,6 +77,8 @@ export interface FilterSelectProps<V extends string> {
   holdWidth?: boolean
   /** The menu opened or closed: lets a page read what only the menu shows when it opens. */
   onOpenChange?: (open: boolean) => void
+  /** What the values mean, under them in the menu. One short sentence. */
+  help?: string
   className?: string
 }
 
@@ -105,6 +107,7 @@ export function FilterSelect<V extends string>({
   sizeLabels,
   holdWidth = false,
   onOpenChange,
+  help,
   className,
 }: FilterSelectProps<V>) {
   const { t, locale } = useTranslation()
@@ -135,7 +138,7 @@ export function FilterSelect<V extends string>({
       value
     )
   const box =
-    'h-control-field max-w-full min-w-0 items-center rounded-md border text-body max-md:h-control-touch max-md:text-dense'
+    'h-control-field max-w-full min-w-0 items-center rounded-md border border-button-border text-body max-md:h-control-touch max-md:text-dense'
 
   // Two layers (owner reports 2026-11-27 and 2026-11-28):
   // - the place: an invisible copy of the token, in the flow, as wide as the
@@ -245,6 +248,14 @@ export function FilterSelect<V extends string>({
                 </DropdownMenuRadioItem>
               ))}
             </DropdownMenuRadioGroup>
+            {help ? (
+              <p
+                data-slot="filter-select-help"
+                className="mt-1 max-w-64 border-t px-2 py-1.5 text-xs text-muted-foreground"
+              >
+                {help}
+              </p>
+            ) : null}
           </DropdownMenuContent>
         </DropdownMenu>
         {filtered ? (

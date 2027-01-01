@@ -663,7 +663,7 @@ func (r *FindingIssueLinkRepository) IssueGroup(ctx context.Context, tenantID, f
 		var basis pq.StringArray
 		var linked sql.NullTime
 		var assigned sql.NullString
-		if err := rows.Scan(&m.FindingID, &m.AssetID, &m.AssetName, &m.Title, &m.ToolName, &m.RuleID, &m.Status, &m.Severity,
+		if err := rows.Scan(&m.FindingID, &m.AssetID, &m.AssetName, shown(&m.Title), &m.ToolName, &m.RuleID, &m.Status, &m.Severity,
 			&m.FilePath, &m.StartLine, &m.CreatedAt, &m.IsPrimary, &m.Rule, &basis, &linked, &assigned); err != nil {
 			return nil, fmt.Errorf("scan issue group member: %w", err)
 		}

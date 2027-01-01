@@ -201,6 +201,9 @@ func (r *AccountDeletionRepository) EraseAccount(ctx context.Context, userID sha
 				return fmt.Errorf("erase account: %w", err)
 			}
 		}
+		if err := forgetAccessReviewCopies(ctx, tx, userID, label); err != nil {
+			return err
+		}
 		if err := forgetAIGiver(ctx, tx, userID, label); err != nil {
 			return err
 		}

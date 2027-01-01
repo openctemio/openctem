@@ -16,7 +16,7 @@ import {
 
 describe('default columns', () => {
   it('shows severity, status, due and why beside the locked columns, in every view', () => {
-    expect(defaultColumns()).toEqual(['severity', 'status', 'slaStatus', 'why'])
+    expect(defaultColumns()).toEqual(['severity', 'status', 'slaStatus', 'why', 'lastChange'])
   })
 
   it('the asset, signals, scanner and first-seen date start hidden', () => {
@@ -64,12 +64,21 @@ describe('a choice saved before signals could be hidden', () => {
   })
 })
 
+describe('a choice saved before the last change column', () => {
+  it('does not gain it', () => {
+    expect(readSavedColumns(['title', 'priorityClass', 'severity', 'status'])).not.toContain(
+      'lastChange'
+    )
+    expect(parseColumnsParam('severity,status')).not.toContain('lastChange')
+  })
+})
+
 describe('narrow frame', () => {
-  it('drops signals, then why, then due, then severity', () => {
+  it('drops the last change first, then signals, why, due and severity', () => {
     const order = Object.entries(FINDINGS_DROP_ORDER)
       .sort((a, b) => a[1] - b[1])
       .map(([id]) => id)
-    expect(order).toEqual(['signals', 'why', 'turn', 'slaStatus', 'severity'])
+    expect(order).toEqual(['lastChange', 'signals', 'why', 'turn', 'slaStatus', 'severity'])
   })
 })
 
@@ -119,7 +128,7 @@ describe('visibility', () => {
         why: false,
         turn: false,
       })
-    ).toEqual(['asset', 'status', 'slaStatus', 'createdAt'])
+    ).toEqual(['asset', 'status', 'slaStatus', 'lastChange', 'createdAt'])
   })
 
   it('round-trips', () => {

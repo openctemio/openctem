@@ -12,8 +12,8 @@ import { SLA_STATUS_LABELS, type SLAStatus } from '@/features/repositories/types
 /**
  * The SLA cell of a findings row (the findings list, My Work), one line tall:
  * the time left or past due (hours under two days) in the SLA state's colour,
- * as a pill when the finding is at risk or late and as plain text while on
- * track; the state's word when there is no deadline. The state is part of the
+ * with a pale red fill when late, warning text when due soon and secondary
+ * text before that; the state's word when there is no deadline. The state is part of the
  * accessible name and the pointer tooltip. When the policy's known exploited
  * (KEV) cap set the deadline, a focusable marker says so. One component, so
  * every list shows an SLA the same way.
@@ -46,7 +46,7 @@ export function SlaDueChip({
   const countdown = c ? slaCountdownText(c, t) : null
   // Late by the clock even before the server's state catches up.
   const tone = c?.overdue && status === 'on_track' ? 'overdue' : status
-  const plain = countdown !== null && tone === 'on_track'
+  const late = tone === 'overdue' || tone === 'exceeded'
   const name = countdown ? `${stateWord}: ${countdown}` : stateWord
   const kevReason = t('findings.properties.slaKevCapped', 'Shortened because it is in CISA KEV')
   return (
@@ -61,10 +61,9 @@ export function SlaDueChip({
           data-slot="sla-countdown"
           title={name}
           className={cn(
-            'shrink-0 text-xs tabular-nums',
-            plain
-              ? 'text-foreground'
-              : cn('rounded-md border px-2 py-0.5 font-medium', slaStateClass(tone))
+            'inline-flex h-5 shrink-0 items-center rounded-sm text-xs tabular-nums',
+            slaStateClass(tone),
+            late && 'px-1.5 font-medium'
           )}
         >
           <span className="sr-only">{`${stateWord}: `}</span>

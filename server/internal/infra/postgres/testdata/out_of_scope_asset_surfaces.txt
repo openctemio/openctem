@@ -26,6 +26,7 @@ internal/infra/postgres/asset_restore.go:putBackChildren	puts parent links of a 
 internal/infra/postgres/asset_soft_delete.go:AssetRepository.Delete	locks one asset and refuses to delete it while it has findings, hidden ones too
 internal/infra/postgres/asset_state_history_repository.go:AssetStateHistoryRepository.List	lists recorded changes; an asset that went out of scope keeps its history
 internal/infra/postgres/code_scan_repository.go:CodeScanRepository.ListRepositories	pending: scan coverage and repository lists
+internal/infra/postgres/ctem_cycle_metrics_repository.go:CTEMCycleMetricsRepository.computeOpenAtClose	counts findings and leaves hidden ones out (asset_out_of_scope); reads assets only to leave program-only ones out
 internal/infra/postgres/dashboard_program_metrics.go:mttrValidatedQuery	counts findings and leaves hidden ones out (asset_out_of_scope); reads assets only for bug-bounty programs
 internal/infra/postgres/dashboard_program_metrics.go:mttvQuery	counts findings and leaves hidden ones out (asset_out_of_scope); reads assets only for bug-bounty programs
 internal/infra/postgres/dashboard_program_metrics.go:ownerAcceptanceQuery	counts findings and leaves hidden ones out (asset_out_of_scope); reads assets only for bug-bounty programs

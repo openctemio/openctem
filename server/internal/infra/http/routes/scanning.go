@@ -35,6 +35,7 @@ func ingestMiddlewareChain(
 		chain = append(chain, rateLimiter.Middleware())
 	}
 	if concurrency != nil {
+		concurrency.ShareTurns(rateLimiter)
 		chain = append(chain, concurrency.Middleware())
 	}
 	return append(chain, bodyLimit, decompress)
@@ -200,6 +201,7 @@ func registerSensorManagementRoutes(
 		// does. Revoking and deleting stay one click.
 		r.POST("/", h.Create, middleware.Require(permission.SensorsWrite), requireStepUpSensitive(), requireCredentialFactor())
 		r.PUT("/{id}", h.Update, middleware.Require(permission.SensorsWrite), own)
+		r.PUT("/{id}/position", h.SetPosition, middleware.Require(permission.SensorsWrite), own)
 		r.POST("/{id}/regenerate-key", h.RegenerateAPIKey, middleware.Require(permission.SensorsWrite), requireStepUpSensitive(), requireCredentialFactor(), own)
 
 		// Status operations (admin-controlled)
@@ -431,6 +433,9 @@ func registerScanWorkflowRoutes(
 		r.GET("/{id}/outputs", h.ListRunStepOutputs, middleware.Require(permission.ScansRead))
 		// The scope the run relied on (RFC-065 §9): scope or program readers only.
 		r.GET("/{id}/scope-snapshot", h.GetRunScopeSnapshot, middleware.Require(permission.ScansRead),
+			middleware.RequireAny(permission.ScopeRead, permission.ProgramsRead))
+		// Why each target was or was not scanned, names in the caller's data scope.
+		r.GET("/{id}/scope-decisions", h.GetRunScopeDecisions, middleware.Require(permission.ScansRead),
 			middleware.RequireAny(permission.ScopeRead, permission.ProgramsRead))
 
 		r.POST("/{id}/cancel", h.CancelRun, middleware.Require(permission.ScansWrite))

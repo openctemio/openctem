@@ -9,6 +9,7 @@ import (
 	automationdom "github.com/openctemio/openctem/server/pkg/domain/automation"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
+	"github.com/openctemio/openctem/server/pkg/safetext"
 )
 
 // FindingReader reads one finding of a tenant.
@@ -169,7 +170,7 @@ func (s *WorkflowService) authorizeManualRun(ctx context.Context, w *automationd
 func findingTriggerSummary(f *vulnerability.Finding) map[string]any {
 	return map[string]any{
 		"id":        f.ID().String(),
-		"title":     f.Title(),
+		keyTitle:    safetext.RedactSecrets(f.Title()),
 		"severity":  string(f.Severity()),
 		"status":    string(f.Status()),
 		"source":    string(f.Source()),

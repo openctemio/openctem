@@ -6,6 +6,7 @@ import (
 
 	compliancecheckapp "github.com/openctemio/openctem/server/internal/app/compliancecheck"
 
+	reviewapp "github.com/openctemio/openctem/server/internal/app/accessreview"
 	selectionapp "github.com/openctemio/openctem/server/internal/app/assetselection"
 	inboxapp "github.com/openctemio/openctem/server/internal/app/inbox"
 	navpinapp "github.com/openctemio/openctem/server/internal/app/navpin"
@@ -23,6 +24,7 @@ import (
 
 	"github.com/openctemio/openctem/server/internal/app/aianalysis"
 	"github.com/openctemio/openctem/server/internal/app/aiknowledge"
+	campaignjobapp "github.com/openctemio/openctem/server/internal/app/campaignjob"
 	dashfactsapp "github.com/openctemio/openctem/server/internal/app/dashboard/facts"
 	"github.com/openctemio/openctem/server/internal/app/exposure"
 	"github.com/openctemio/openctem/server/internal/app/finding"
@@ -619,7 +621,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 
 	// Finding actions handler with the CTEM Stage-4 validation runner wired.
 	findingActionsHandler := handler.NewFindingActionsHandler(svc.FindingActions, log)
-	findingActionsHandler.SetValidationRunner(svc.ValidationRun)
+	findingActionsHandler.SetValidationRunner(svc.ProofOfFix)
 	findingActionsHandler.SetSavedViews(svc.SavedView)
 
 	// Validation handler + coverage KPI reader.
@@ -684,6 +686,10 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		// person whose role reads all of it in the web console.
 		mcpHandler.SetFullDataRoles(svc.DataScope)
 		mcpHandler.SetFindingDetails(findingDetails(repos, log), cfg.MCP.DetailsPerHour)
+		// Shared, so that an evidence read on one replica counts on another.
+		if deps.RedisClient != nil {
+			mcpHandler.SetReadMarks(mcpReadMarks{client: deps.RedisClient})
+		}
 		mcpAuth = apiKeyAuth.Handler
 	}
 	aiTriageHandler := handler.NewAITriageHandler(svc.AITriage, log)
@@ -787,15 +793,23 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		}
 		if svc.MoveFollowers != nil {
 			mcpHandler.SetFindingStatusTool(svc.Vulnerability, svc.MoveFollowers)
+			mcpHandler.SetUndoTool(svc.Vulnerability)
+			mcpHandler.SetSeverityTool(svc.Vulnerability)
 			if svc.FindingActions != nil {
 				mcpHandler.SetFindingAssigners(svc.Vulnerability, svc.FindingActions)
 			}
 		}
+		if svc.RemediationTask != nil {
+			mcpHandler.SetTaskWriter(handler.MCPTaskServices{Tasks: svc.RemediationTask, Groups: svc.RemediationGroup,
+				Keys: postgres.NewIdempotencyKeyRepository(deps.DB)})
+		}
 		if svc.Retest != nil {
 			mcpHandler.SetRetestTool(svc.Retest)
 		}
+		mcpHandler.SetDuplicateTool(svc.Vulnerability)
 		mcpConnections.SetPresser(mcpHandler)
-		setMCPActLimits(mcpHandler, middleware.NewRedisAuthRateLimitBackend(deps.RedisClient, log), log)
+		setMCPChangeQuota(mcpHandler, deps.RedisClient, log)
+		setMCPCallCounters(mcpHandler, middleware.NewRedisAuthRateLimitBackend(deps.RedisClient, log), log)
 		if svc.Pentest != nil {
 			mcpHandler.SetPentestDraftTool(svc.Pentest, mcpDiscovery.Endpoints.Issuer)
 		}
@@ -823,6 +837,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		MCPSkills:             handler.NewMCPSkillsHandler(log),
 		MCPClients:            mcpClients,
 		AIAgentWork:           aiAgentWork,
+		AIUndo:                handler.NewAIUndoHandler(svc.Vulnerability, log),
 		APIKeyAuth:            apiKeyAuth,
 		// Health
 		Health: handler.NewHealthHandler(
@@ -1048,9 +1063,12 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 
 		// Remediation Campaigns
 		RemediationCampaign: newRemediationCampaignHandler(svc.RemediationCampaign, deps.DB, log),
+		CampaignJobs:        newCampaignJobService(repos, svc),
+		CampaignJobKeys:     repos.IdempotencyKey,
 		RemediationTask: func() *handler.RemediationTaskHandler {
 			h := handler.NewRemediationTaskHandler(svc.RemediationTask, log)
 			h.SetViaLabels(repos.ViaLabel)
+			h.SetOwnerNamer(postgres.NewScopeActorRepository(deps.DB))
 			return h
 		}(),
 		Participation:      handler.NewParticipationHandler(svc.Participation, log),
@@ -1066,7 +1084,9 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		APIKey: handler.NewAPIKeyHandler(svc.APIKey, v, log),
 
 		// AI Triage (always initialized - handler returns 503 if service is nil)
-		AIAccess:    handler.NewAIAccessHandler(svc.AIAccess, log),
+		AIAccess: handler.NewAIAccessHandler(svc.AIAccess, log),
+		AccessReview: handler.NewAccessReviewHandler(reviewapp.NewService(
+			postgres.NewAccessReviewRepository(&postgres.DB{DB: deps.DB.DB}), svc.Audit), log),
 		AITriage:    aiTriageHandler,
 		AICheck:     aiCheckHandler(svc, vulnHandler, log),
 		AIAnalysis:  aiAnalysisHandler(svc.AIAnalysis, svc.AIExecutor, svc.AIKnowledge, log),
@@ -1240,8 +1260,10 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		handlers.Exposure.SetItemsView(svc.ActiveGate)
 	}
 	handlers.Scope.SetHiddenPrograms(svc.BountyProgram)
+	handlers.ScanWorkflow.SetRunPrograms(svc.BountyProgram)
 	if svc.Scan != nil && svc.ActiveGate != nil {
 		handlers.Scope.SetDryRun(svc.Scan, svc.ActiveGate)
+		handlers.Scope.SetNotDecidedReader(svc.ActiveGate)
 	}
 	handlers.Tool.SetAuditService(svc.Audit)
 	// Configuration changes audited with a before/after diff.
@@ -1395,6 +1417,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 			floor = svc.Tenant
 		}
 		overview.SetPlatformPolicies(scans, floor)
+		overview.SetKeyCheckForbidden(cfg.LeakedKeyCheckDisabled)
 		handlers.SecurityOverview = handler.NewSecurityOverviewHandler(overview, log)
 	}
 	if svc.IdleWorkspaces != nil {
@@ -1480,7 +1503,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		if deps.RedisClient != nil {
 			ping = deps.RedisClient.Ping
 		}
-		sys := newSystemCollector(cfg, deps.DB.DB, ping, svc.VersionCheck)
+		sys := newSystemCollector(cfg, deps.DB.DB, ping, svc.VersionCheck, svc.OutboundProxy)
 		handlers.AdminSystem = handler.NewAdminSystemHandler(sys.Collect)
 	}
 	if handlers.AdminKeys == nil {
@@ -2443,7 +2466,7 @@ func newCIRunService(cfg *config.Config, repos *Repositories, svc *Services, log
 		return nil
 	}
 	verifier := oidc.NewClient(httpsec.SafeHTTPClient(10*time.Second, httpsec.ForClass(httpsec.ClassIdentity)), func(raw string) error {
-		_, err := httpsec.ValidateURL(raw)
+		_, err := httpsec.CheckDestinationOnSave(raw, httpsec.ForClass(httpsec.ClassIdentity))
 		return err
 	})
 	var audit cirunapp.Auditor
@@ -2467,6 +2490,12 @@ func newCIRunService(cfg *config.Config, repos *Repositories, svc *Services, log
 	ciAlerts := cirunapp.NewAdminAlerts(admins, inApp, ob, log)
 	if repos.MemberLifecycle != nil && svc.Email != nil {
 		ciAlerts.SetEmail(repos.MemberLifecycle, svc.Email)
+	}
+	// The one notice of a scan's new secrets goes to the repository's owner,
+	// or to the administrators when no owner can receive it.
+	ciAlerts.SetOwners(repos.CIRun)
+	if repos.Notification != nil {
+		ciAlerts.SetReaders(repos.Notification)
 	}
 	ciSvc := cirunapp.NewService(cirunapp.Deps{
 		Repo:     repos.CIRun,
@@ -2514,8 +2543,9 @@ func newCIRunService(cfg *config.Config, repos *Repositories, svc *Services, log
 	if repos.RepoIdentity != nil {
 		ciSvc.SetRepositoryIdentity(repos.RepoIdentity)
 	}
-	// A secret a run finds on a non-fork branch is an organization finding
-	// with a "Rotate <secret type>" task.
+	// A secret a run finds on a non-fork branch is an organization finding,
+	// and the new ones of a scan are told in one notice.
+	ciSvc.SetSecretNotices(ciAlerts)
 	if repos.RemediationTask != nil {
 		ciSvc.SetSecretExposure(cirunapp.NewSecretExposure(repos.CIRun, repos.RemediationTask, log))
 		if repos.SCMApp != nil && svc.Encryptor != nil {
@@ -2907,7 +2937,11 @@ func newInboxService(svc *Services) *inboxapp.Service {
 	if svc.ModuleGate != nil {
 		modules = svc.ModuleGate
 	}
-	return inboxapp.NewService(svc.Vulnerability, tasks, modules)
+	inbox := inboxapp.NewService(svc.Vulnerability, tasks, modules)
+	if svc.PentestChecklists != nil {
+		inbox.WithChecklists(svc.PentestChecklists)
+	}
+	return inbox
 }
 
 // newMCPWorkReaders are the services behind the parts of a finding and
@@ -2941,6 +2975,20 @@ func newRemediationCampaignHandler(svc *exposure.RemediationCampaignService, db 
 	h := handler.NewRemediationCampaignHandler(svc, log)
 	h.SetMemberNamer(postgres.NewScopeActorRepository(db))
 	return h
+}
+
+// newCampaignJobService wires the campaign jobs to both kinds of campaign.
+func newCampaignJobService(repos *Repositories, svc *Services) *campaignjobapp.Service {
+	// A missing service stays a nil interface, not a nil pointer inside one.
+	var tests campaignjobapp.TestCampaigns
+	if svc.Pentest != nil {
+		tests = svc.Pentest
+	}
+	var fix campaignjobapp.FixCampaigns
+	if svc.RemediationCampaign != nil {
+		fix = svc.RemediationCampaign
+	}
+	return campaignjobapp.NewService(repos.CampaignJob, tests, fix, svc.DataScope)
 }
 
 // confirmedRepositories says which repositories are the organization's own.

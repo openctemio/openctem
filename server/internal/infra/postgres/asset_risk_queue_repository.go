@@ -270,7 +270,7 @@ func (r *AssetRiskQueueRepository) TopContributors(ctx context.Context, tenantID
 			epss           sql.NullFloat64
 			kev, exploit   bool
 		)
-		if err := rows.Scan(&id, &title, &sev, &epss, &kev, &exploit); err != nil {
+		if err := rows.Scan(&id, shown(&title), &sev, &epss, &kev, &exploit); err != nil {
 			return nil, fmt.Errorf("scan risk contributor: %w", err)
 		}
 		fid, err := shared.IDFromString(id)
