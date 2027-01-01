@@ -1258,7 +1258,7 @@ export function SensorsSection({ title: titleProp }: SensorsSectionProps) {
               <Button
                 variant="link"
                 size="sm"
-                className="h-auto p-0"
+                className="px-0"
                 aria-pressed={updatesActive}
                 onClick={toggleUpdates}
               >

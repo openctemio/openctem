@@ -1707,7 +1707,7 @@
   "sensors.summary.connecting": "{count, plural, one {# sensor connecting} other {# sensors connecting}}",
   "sensors.summary.fix": "Fix {name}",
   "sensors.summary.more": "{count, plural, one {# more needs attention.} other {# more need attention.}}",
-  "sensors.summary.offlineMany": "{count} of {total} sensors are offline.",
+  "sensors.summary.offlineMany": "{count} of {total, plural, one {# sensor is} other {# sensors are}} offline.",
   "sensors.summary.offlineOne": "{name} has been offline for {age}.",
   "sensors.summary.openZones": "Open scan zones",
   "sensors.summary.paused": "{count, plural, one {# sensor paused} other {# sensors paused}}",

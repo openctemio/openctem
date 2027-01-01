@@ -137,9 +137,10 @@ export function SensorStatusLine({
       data-slot={line.slot}
       className={cn(
         'block whitespace-normal break-words',
+        className,
+        // Last: the caller's colour must not replace the tone.
         line.tone === 'destructive' && 'text-destructive',
-        line.tone === 'warning' && 'text-warning',
-        className
+        line.tone === 'warning' && 'text-warning'
       )}
     >
       {line.text}
