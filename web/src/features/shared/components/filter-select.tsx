@@ -77,6 +77,8 @@ export interface FilterSelectProps<V extends string> {
   holdWidth?: boolean
   /** The menu opened or closed: lets a page read what only the menu shows when it opens. */
   onOpenChange?: (open: boolean) => void
+  /** What the values mean, under them in the menu. One short sentence. */
+  help?: string
   className?: string
 }
 
@@ -105,6 +107,7 @@ export function FilterSelect<V extends string>({
   sizeLabels,
   holdWidth = false,
   onOpenChange,
+  help,
   className,
 }: FilterSelectProps<V>) {
   const { t, locale } = useTranslation()
@@ -245,6 +248,14 @@ export function FilterSelect<V extends string>({
                 </DropdownMenuRadioItem>
               ))}
             </DropdownMenuRadioGroup>
+            {help ? (
+              <p
+                data-slot="filter-select-help"
+                className="mt-1 max-w-64 border-t px-2 py-1.5 text-xs text-muted-foreground"
+              >
+                {help}
+              </p>
+            ) : null}
           </DropdownMenuContent>
         </DropdownMenu>
         {filtered ? (

@@ -3,21 +3,15 @@ import { test, expect } from '../fixtures/authenticated-page'
 
 /**
  * /sensors on a phone (owner report 2026-10-31, iPhone, one degraded sensor):
- *   1. the fleet health strip: no tile's text runs into the next tile, no two
- *      tiles overlap, and the labels and values of a row share one line (a
- *      toggle tile's label sat lower: a <button> centres its content);
+ *   1. one sentence above the list, and it does not say all is well;
  *   2. the tab strip: no tab cut at the edge without the fade that says more
  *      are hidden;
  *   3. the list toolbar: the search placeholder is not cut short;
- *   4. the state legend is one line until opened, and opened it stays inside
- *      the page;
- *   5. the figures agree: a sensor that stopped claiming (storage full) is
- *      counted in Needs attention with its reason, is not counted as able to
- *      take jobs, and its card says why it is degraded;
- *   6. no sideways page scroll.
+ *   4. the sensor's row says why it needs attention, in whole words;
+ *   5. no sideways page scroll.
  * The organization's sensor list is answered with that one sensor (the shape
  * the API returned for it), so the spec does not depend on a running sensor.
- * The same checks run at 1440px, where the strip is one row.
+ * The same checks run at 1440px.
  */
 
 function degradedSensor() {
@@ -60,6 +54,8 @@ function degradedSensor() {
       reported_at: iso(14_000),
     },
     state: 'degraded',
+    display_state: 'needs_attention',
+    top_reason: 'stopped_claiming',
     health_reasons: [
       {
         code: 'stopped_claiming',
@@ -95,7 +91,7 @@ async function openSensors(page: Page) {
     }
   )
   await page.goto('/sensors')
-  await expect(page.locator('main [data-slot="metric-strip"]')).toBeVisible({ timeout: 45_000 })
+  await expect(page.locator('main [data-slot="sensor-summary"]')).toBeVisible({ timeout: 45_000 })
   await expect(page.getByText('e2e-full-sensor').first()).toBeVisible()
 }
 
@@ -106,41 +102,7 @@ async function layoutDefects(page: Page) {
     if (doc.scrollWidth > doc.clientWidth) {
       out.push(`page scrolls sideways by ${doc.scrollWidth - doc.clientWidth}px`)
     }
-    const strip = document.querySelector('main [data-slot="metric-strip"]')!
-    const tiles = Array.from(
-      strip.querySelectorAll<HTMLElement>(':scope > [data-slot="metric-tile"]')
-    )
     const box = (e: Element) => e.getBoundingClientRect()
-    tiles.forEach((tile, i) => {
-      const tb = box(tile)
-      const name = tile.querySelector('[data-slot="metric-label"]')?.textContent ?? `tile ${i}`
-      for (const e of Array.from(tile.querySelectorAll('*'))) {
-        const b = box(e)
-        if (b.width > 0 && (b.right > tb.right + 0.5 || b.left < tb.left - 0.5)) {
-          out.push(`"${(e.textContent ?? '').trim().slice(0, 30)}" runs out of "${name}"`)
-          break
-        }
-      }
-      for (const other of tiles.slice(i + 1)) {
-        const ob = box(other)
-        const w = Math.min(tb.right, ob.right) - Math.max(tb.left, ob.left)
-        const h = Math.min(tb.bottom, ob.bottom) - Math.max(tb.top, ob.top)
-        if (w > 1.5 && h > 1.5) out.push(`tile "${name}" overlaps the next one`)
-      }
-    })
-    // Tiles of one row: same label top, same value top.
-    const rows = new Map<number, HTMLElement[]>()
-    for (const t of tiles) {
-      const top = Math.round(box(t).top)
-      rows.set(top, [...(rows.get(top) ?? []), t])
-    }
-    for (const row of rows.values()) {
-      for (const slot of ['metric-label', 'metric-value']) {
-        const tops = row.map((t) => Math.round(box(t.querySelector(`[data-slot="${slot}"]`)!).top))
-        if (Math.max(...tops) - Math.min(...tops) > 1)
-          out.push(`${slot} tops differ in a row: ${tops}`)
-      }
-    }
     // Tabs: a tab past the strip's edge needs the end fade.
     const strip2 = document.querySelector<HTMLElement>('main [data-slot="tabs-list"]')!
     const sb = box(strip2)
@@ -167,52 +129,25 @@ async function layoutDefects(page: Page) {
 
 for (const width of [390, 1440] as const) {
   test(
-    `sensors page at ${width}px: strip, tabs, toolbar and legend fit, figures agree @phone`,
+    `sensors page at ${width}px: sentence, tabs and toolbar fit, the reason is said @phone`,
     { tag: ['@sensors'] },
     async ({ page }, testInfo) => {
       await page.setViewportSize({ width, height: width === 390 ? 844 : 900 })
       await openSensors(page)
-      const strip = page.locator('main [data-slot="metric-strip"]')
-      await testInfo.attach(`strip-${width}`, {
-        body: await strip.screenshot(),
+      const summary = page.locator('main [data-slot="sensor-summary"]')
+      await testInfo.attach(`summary-${width}`, {
+        body: await summary.screenshot(),
         contentType: 'image/png',
       })
       expect(await layoutDefects(page)).toEqual([])
 
-      // The figures agree with the sensor: degraded because it stopped claiming.
-      const tile = (label: string) =>
-        strip.locator('[data-slot="metric-tile"]').filter({
-          has: page.locator('[data-slot="metric-label"]', { hasText: label }),
-        })
-      await expect(tile('Fleet health').locator('[data-slot="metric-value"]')).toContainText(
-        /^0(?!\d)/
-      )
-      await expect(tile('Needs attention').locator('[data-slot="metric-value"]')).toHaveText('1')
-      await expect(tile('Needs attention')).toContainText('storage full')
-      await expect(tile('Needs attention')).not.toContainText('nothing to fix')
-      if (width === 390) {
-        // The reason is in the DOM twice (the phone card and the table row,
-        // one hidden by CSS); the visible one must show it.
-        await expect(
-          page.getByText('takes no new jobs: storage full').locator('visible=true').first()
-        ).toBeVisible()
-      }
-
-      // The legend is one line until it is opened.
-      const legend = page.locator('main [data-slot="sensor-state-legend"]')
-      await legend.scrollIntoViewIfNeeded()
-      expect((await legend.boundingBox())!.height).toBeLessThanOrEqual(40)
-      await legend.locator('summary').click()
+      // One sensor, and it is not working: the sentence does not say all is well.
+      await expect(summary).not.toHaveAttribute('data-kind', 'all_good')
+      // The reason is in the DOM twice (the phone card and the table row, one
+      // hidden by CSS); the visible one must show it.
       await expect(
-        legend.getByText('Each sensor is judged against its own heartbeat interval.')
-      ).toBeVisible()
-      const opened = await legend.evaluate((el) => ({
-        overflow: el.scrollWidth - el.clientWidth,
-        right: el.getBoundingClientRect().right,
-        page: document.documentElement.clientWidth,
-      }))
-      expect(opened.overflow).toBeLessThanOrEqual(0)
-      expect(opened.right).toBeLessThanOrEqual(opened.page)
+        page.locator('[data-slot="sensor-reason"]').locator('visible=true').first()
+      ).toHaveText('Disk full, takes no new jobs')
 
       // The drawer says what is wrong and what to do.
       await page.getByText('e2e-full-sensor').first().click()

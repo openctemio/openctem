@@ -19,7 +19,7 @@ vi.mock('sonner', () => ({ toast: toasts }))
 
 import { SensorContentSection } from '../sensor-content-section'
 import {
-  FleetContentRefreshButton,
+  FleetContentRefreshDialog,
   SensorContentCell,
   contentRefreshTargets,
 } from '../sensor-content-cells'
@@ -226,7 +226,7 @@ describe('SensorContentCell', () => {
   })
 })
 
-describe('FleetContentRefreshButton', () => {
+describe('FleetContentRefreshDialog', () => {
   const fleet = [
     sensorWith(),
     sensorWith({ id: 's2', content_refresh_supported: false }),
@@ -238,25 +238,23 @@ describe('FleetContentRefreshButton', () => {
     expect(contentRefreshTargets(fleet).map((s) => s.id)).toEqual(['s1', 's4'])
   })
 
-  it('is hidden without sensors:write or without targets', () => {
-    const { container, rerender } = render(<FleetContentRefreshButton sensors={fleet} />)
-    expect(container).toBeEmptyDOMElement()
-    perms.granted.add('sensors:write')
-    rerender(<FleetContentRefreshButton sensors={[fleet[1]]} />)
-    expect(container).toBeEmptyDOMElement()
+  it('shows nothing until the list menu opens it', () => {
+    render(<FleetContentRefreshDialog sensors={fleet} open={false} onOpenChange={vi.fn()} />)
+    expect(screen.queryByText(/sensors will download/)).not.toBeInTheDocument()
   })
 
   it('confirms with the count, then asks the fleet', async () => {
-    perms.granted.add('sensors:write')
     api.refreshFleetContent.mockResolvedValueOnce({ commands_created: 2, skipped: 1 })
     const onDone = vi.fn()
-    render(<FleetContentRefreshButton sensors={fleet} onDone={onDone} />)
-    await userEvent.click(screen.getByRole('button', { name: /refresh content/i }))
+    const onOpenChange = vi.fn()
+    render(
+      <FleetContentRefreshDialog sensors={fleet} open onOpenChange={onOpenChange} onDone={onDone} />
+    )
     expect(screen.getByText(/^2 sensors will download/)).toBeInTheDocument()
-    const confirm = screen.getAllByRole('button', { name: /refresh content/i }).at(-1)!
-    await userEvent.click(confirm)
+    await userEvent.click(screen.getByRole('button', { name: /refresh content/i }))
     await waitFor(() => expect(api.refreshFleetContent).toHaveBeenCalled())
     expect(toasts.success).toHaveBeenCalledWith(expect.stringContaining('2 sensors (1 skipped'))
+    expect(onOpenChange).toHaveBeenCalledWith(false)
     expect(onDone).toHaveBeenCalled()
   })
 })

@@ -289,6 +289,10 @@ export type SensorTool = (typeof SENSOR_TOOLS)[number]
 /**
  * Sensor entity (maps to Sensor in backend)
  */
+/** Computed by the API (server/pkg/domain/sensor/display_state.go). */
+export type SensorDisplayState =
+  'working' | 'needs_attention' | 'offline' | 'paused' | 'connecting' | 'removed'
+
 export interface Sensor {
   id: string
   tenant_id: string
@@ -357,6 +361,10 @@ export interface Sensor {
   /** Heartbeating, but the platform refuses its other requests; state is then stale. */
   work_refused?: boolean
   health_reasons?: SensorHealthReason[]
+  /** What the page shows for the sensor: fewer words than `state`, same facts. */
+  display_state?: SensorDisplayState
+  /** The one reason to show beside it; absent or "" when there is none. */
+  top_reason?: string
   version_status?: SensorVersionStatus
   /** Protocol telemetry (RFC-029); absent on APIs without it. */
   protocol?: SensorProtocol | null

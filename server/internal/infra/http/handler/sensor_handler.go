@@ -301,6 +301,15 @@ type SensorResponse struct {
 	// the health checker convicts it; degraded is online with at least one
 	// health reason.
 	State string `json:"state" enums:"online,degraded,late,stale,offline,idle,never_connected,disabled,revoked"`
+	// DisplayState is what the console shows for the sensor: fewer words
+	// than state, the same facts. connecting: added moments ago and not
+	// heard yet.
+	DisplayState string `json:"display_state" enums:"working,needs_attention,offline,paused,connecting,removed"`
+	// TopReason is the one reason shown beside display_state: a
+	// health_reasons code, or ci_idle, heartbeat_stale, overloaded,
+	// paused_on_host, no_local_policy or never_connected; "" when the state
+	// says it all.
+	TopReason string `json:"top_reason"`
 	// WorkRefused: the sensor heartbeats, but the platform refuses everything
 	// else it sends (state is then stale: it takes no new work).
 	WorkRefused bool `json:"work_refused,omitempty"`
@@ -612,7 +621,7 @@ type SensorProtocolResponse struct {
 // stable (clients map it to their own wording and fix actions); message is a
 // plain-English fallback.
 type SensorHealthReasonResponse struct {
-	Code     string `json:"code" enums:"outbox_backlog,outbox_dead_letters,outbox_evicted,key_expired,key_expiring,identity_cloned,version_unsupported,sdk_advisory,no_tools,error_reported,content_stale,content_refresh_failed,heartbeat_late,control_slow,config_check_failed,config_check_warning,config_report_stale,stopped_claiming"`
+	Code     string `json:"code" enums:"outbox_backlog,outbox_dead_letters,outbox_evicted,key_expired,key_expiring,identity_cloned,version_unsupported,sdk_advisory,sdk_unsupported,no_tools,error_reported,content_stale,content_refresh_failed,heartbeat_late,control_slow,config_check_failed,config_check_warning,config_report_stale,stopped_claiming,work_refused"`
 	Severity string `json:"severity" enums:"warning,critical"`
 	Message  string `json:"message"`
 }
@@ -1264,6 +1273,7 @@ func sensorResponseAt(a *sensor.Sensor, policy sensor.HealthPolicy, now time.Tim
 	// The effective credential (rotating key when there is one), never the
 	// inline columns: those keep the retired bootstrap key after a renewal.
 	keyState := a.KeyState()
+	display, topReason := a.Display(health, now, policy)
 	resp := &SensorResponse{
 		ID:            a.ID.String(),
 		TenantID:      a.TenantID.String(),
@@ -1296,6 +1306,8 @@ func sensorResponseAt(a *sensor.Sensor, policy sensor.HealthPolicy, now time.Tim
 		UpdatedAt:     a.UpdatedAt.Format("2006-01-02T15:04:05Z07:00"),
 		// Computed fleet health
 		State:                string(health.State.Published()),
+		DisplayState:         string(display),
+		TopReason:            string(topReason),
 		WorkRefused:          health.State == sensor.StateRefused,
 		HealthReasons:        make([]SensorHealthReasonResponse, 0, len(health.Reasons)),
 		VersionStatus:        string(health.VersionStatus),

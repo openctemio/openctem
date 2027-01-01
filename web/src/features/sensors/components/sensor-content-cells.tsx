@@ -1,17 +1,14 @@
 'use client'
 
 import { useState } from 'react'
-import { PackageCheck } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { ConfirmDialog } from '@/components/confirm-dialog'
-import { Button } from '@/components/ui/button'
 import { EmptyCell } from '@/features/shared/components/empty-cell'
 import { useTranslation } from '@/context/i18n-provider'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import { refreshFleetContent } from '@/lib/api/sensor-content-hooks'
 import type { Sensor } from '@/lib/api/sensor-types'
-import { Permission, useHasPermission } from '@/lib/permissions'
 
 import { SensorTag } from './sensor-cells'
 import {
@@ -65,21 +62,23 @@ export function contentRefreshTargets(sensors: Sensor[]): Sensor[] {
 /**
  * Fleet-wide "Refresh content" (admin-only, sensors:write): asks every sensor
  * that manages its content to refresh it now, after a confirmation that says
- * how many will be asked. Hidden when no sensor can.
+ * how many will be asked. The list's "..." menu opens it, and offers it only
+ * when a sensor can take it.
  */
-export function FleetContentRefreshButton({
+export function FleetContentRefreshDialog({
   sensors,
+  open,
+  onOpenChange,
   onDone,
 }: {
   sensors: Sensor[]
+  open: boolean
+  onOpenChange: (open: boolean) => void
   onDone?: () => void
 }) {
   const { t } = useTranslation()
-  const canWrite = useHasPermission(Permission.SensorsWrite)
-  const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const targets = contentRefreshTargets(sensors)
-  if (!canWrite || targets.length === 0) return null
 
   const confirm = async () => {
     setBusy(true)
@@ -97,7 +96,7 @@ export function FleetContentRefreshButton({
             ? ` ${t('sensors.contentCells.skipped', undefined, { count: res.skipped })}`
             : '.')
       )
-      setOpen(false)
+      onOpenChange(false)
       onDone?.()
     } catch (err) {
       toast.error(getErrorMessage(err, t('sensors.contentCells.error')))
@@ -107,34 +106,20 @@ export function FleetContentRefreshButton({
   }
 
   return (
-    <>
-      {/* In a list toolbar narrower than 36rem (a phone) the label becomes
-          the button's name and tooltip, like the toolbar's other controls. */}
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        onClick={() => setOpen(true)}
-        title={t('sensors.contentCells.refresh')}
-      >
-        <PackageCheck className="h-4 w-4" aria-hidden />
-        <span className="sr-only @xl/toolbar:not-sr-only">{t('sensors.contentCells.refresh')}</span>
-      </Button>
-      <ConfirmDialog
-        open={open}
-        onOpenChange={setOpen}
-        title={t('sensors.contentCells.confirmTitle')}
-        desc={t(
-          targets.length === 1
-            ? 'sensors.contentCells.confirmDesc.one'
-            : 'sensors.contentCells.confirmDesc.other',
-          undefined,
-          { count: targets.length }
-        )}
-        confirmText={t('sensors.contentCells.refresh')}
-        handleConfirm={confirm}
-        isLoading={busy}
-      />
-    </>
+    <ConfirmDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={t('sensors.contentCells.confirmTitle')}
+      desc={t(
+        targets.length === 1
+          ? 'sensors.contentCells.confirmDesc.one'
+          : 'sensors.contentCells.confirmDesc.other',
+        undefined,
+        { count: targets.length }
+      )}
+      confirmText={t('sensors.contentCells.refresh')}
+      handleConfirm={confirm}
+      isLoading={busy}
+    />
   )
 }
