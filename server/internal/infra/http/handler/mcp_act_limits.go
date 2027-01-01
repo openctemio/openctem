@@ -44,6 +44,20 @@ type actLimit struct {
 	MoreFrom string `json:"more_from,omitempty"`
 }
 
+// countedCallKey marks a call that was counted before it ran.
+type countedCallKey struct{}
+
+func withCountedCall(ctx context.Context) context.Context {
+	return context.WithValue(ctx, countedCallKey{}, true)
+}
+
+// callIsCounted says whether ctx runs such a call, and not the press of a
+// person.
+func callIsCounted(ctx context.Context) bool {
+	counted, _ := ctx.Value(countedCallKey{}).(bool)
+	return counted
+}
+
 // limitOfAct is the limit of an hour a tool counts against.
 func limitOfAct(tool string) tenant.ActsLimit {
 	if classOfAct(tool) == actWork {

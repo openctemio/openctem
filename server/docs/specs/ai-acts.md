@@ -194,7 +194,7 @@ rights, and an organization, or a person for one application, switches asking on
 
   | Limit | Counts | Default |
   |---|---|---|
-  | Work on findings, an hour | status and severity changes, comments, approval requests and their withdrawal, pentest drafts | no limit |
+  | Work on findings, an hour | status and severity changes, comments, approval requests and their withdrawal, pentest drafts, remediation tasks | no limit |
   | Fix reports and re-checks, an hour | what can reach a target or a ticket, and every tool without a class | 1,000 |
   | All changes, a day | both together | 50,000 |
 

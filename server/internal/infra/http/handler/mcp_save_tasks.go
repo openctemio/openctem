@@ -754,9 +754,10 @@ func (h *MCPHandler) toolSaveTasks(ctx context.Context, tenantID string, raw jso
 		return nil, err
 	}
 	// The call was counted by what it names. A group names one and takes many:
-	// count the rest before anything is written.
-	if extra := groupRecords(plans); !a.preview && extra > 0 {
-		if terr := h.spendRecords(ctx, tenantID, actingUser(ctx), extra); terr != nil {
+	// count the rest before anything is written. What a person pressed is not
+	// counted.
+	if extra := groupRecords(plans); !a.preview && extra > 0 && callIsCounted(ctx) {
+		if _, terr := h.spendChange(ctx, middleware.GetMCPPrincipal(ctx), h.toolNamed(toolNameSaveTasks), extra); terr != nil {
 			h.releaseClaim(ctx, claim)
 			return answered(map[string]any{fieldError: terr}, answerRefused, sayNotDone+terr.Message), nil
 		}
@@ -955,7 +956,7 @@ func (h *MCPHandler) planSaveTasks(ctx context.Context, tenantID string, raw jso
 	left := map[string]int{}
 	for i, p := range plans {
 		for _, l := range p.leftOut {
-			left[leftCount(l.Reason)]++
+			left[leftWord(l.Reason)]++
 		}
 		if p.refused != nil {
 			left["refused_tasks"]++
@@ -985,8 +986,8 @@ func (h *MCPHandler) planSaveTasks(ctx context.Context, tenantID string, raw jso
 	return c, nil
 }
 
-// leftCount is the card's word for why findings stay out.
-func leftCount(reason string) string {
+// leftWord is the card's word for why findings stay out.
+func leftWord(reason string) string {
 	switch reason {
 	case leftInTask, leftHasTicket:
 		return reason
