@@ -393,6 +393,30 @@ func (r *RemediationTaskRepository) CountActivePrimary(ctx context.Context, tena
 	return n, nil
 }
 
+// NewPrimaryIDs lists the task's active primary members still new. Pentest
+// findings are confirmed by their own campaign, never from a task.
+func (r *RemediationTaskRepository) NewPrimaryIDs(ctx context.Context, tenantID, taskID shared.ID) ([]shared.ID, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT tm.finding_id FROM remediation_task_members tm
+		JOIN findings f ON f.id = tm.finding_id AND f.tenant_id = tm.tenant_id
+		WHERE tm.tenant_id = $1 AND tm.task_id = $2 AND tm.left_at IS NULL AND tm.role = 'primary'
+		  AND f.status = 'new' AND f.source <> 'pentest'
+		ORDER BY tm.finding_id`, tenantID.String(), taskID.String())
+	if err != nil {
+		return nil, fmt.Errorf("list new task members: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []shared.ID
+	for rows.Next() {
+		var id shared.ID
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("list new task members: %w", err)
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
+}
+
 // OpenPrimaryIDs lists the task's active primary members that are not
 // closed.
 func (r *RemediationTaskRepository) OpenPrimaryIDs(ctx context.Context, tenantID, taskID shared.ID, expectedVersion int) ([]shared.ID, error) {

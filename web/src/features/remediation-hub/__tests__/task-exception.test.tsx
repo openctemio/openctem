@@ -1,7 +1,8 @@
 /**
  * The task page's exception block: the pending exception (tier, sign-offs,
  * a link to the inbox) replaces the action; the action needs both
- * findings:remediation:write (the page's writable rule) and findings:write.
+ * findings:remediation:write (the page's writable rule) and findings:write or
+ * findings:request.
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
@@ -45,6 +46,13 @@ describe('useTaskException', () => {
   })
 
   it('offers the action on a writable task without a pending exception', () => {
+    render(<Harness writable />)
+    expect(screen.getByRole('button', { name: 'Request exception' })).toBeInTheDocument()
+  })
+
+  it('offers the action with findings:request instead of findings:write', () => {
+    state.perms.delete('findings:write')
+    state.perms.add('findings:request')
     render(<Harness writable />)
     expect(screen.getByRole('button', { name: 'Request exception' })).toBeInTheDocument()
   })

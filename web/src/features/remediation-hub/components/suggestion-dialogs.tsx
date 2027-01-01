@@ -28,9 +28,11 @@ import { SeverityBadge } from '@/features/shared/components/severity-badge'
 import type { Severity } from '@/features/shared'
 import { DISMISS_REASONS, type DismissReason, type RemediationSuggestion } from '../api/types'
 import { type ApproveBody, useSuggestionMembers } from '../api/use-remediation-hub'
-import { useOwnerNames } from '../api/use-owner-names'
+import { endOfLocalDay, localDay } from '@/lib/date-only'
+import { usePickerOwners } from '../api/use-picker-owners'
 import { isTypingTarget } from '../lib/hub'
 import { memberLocation } from '../lib/suggestion-detail'
+import { ConfirmNewOption } from './confirm-new'
 import { OwnerCombobox, type OwnerValue } from './owner-combobox'
 import { TruncatedText } from '@/features/shared/components/truncated-text'
 
@@ -132,14 +134,17 @@ export function AcceptDialog({
   canAutoJoin: boolean
 }) {
   const { t } = useTranslation()
-  const owners = useOwnerNames(useOpenedOnce(open))
+  const opened = useOpenedOnce(open)
   const [title, setTitle] = useState('')
   const [excluded, setExcluded] = useState<Set<string>>(new Set())
   const [overrides, setOverrides] = useState<Record<number, OwnerValue>>({})
   const [deadline, setDeadline] = useState('')
   const [autoJoin, setAutoJoin] = useState(false)
+  const [confirmNew, setConfirmNew] = useState(false)
   const [page, setPage] = useState(1)
   const { data: members } = useSuggestionMembers(open ? suggestion?.id : undefined, page, 50)
+  const memberIds = useMemo(() => members?.data.map((m) => m.finding_id), [members])
+  const owners = usePickerOwners({ findingIds: memberIds }, opened)
 
   useEffect(() => {
     if (open && suggestion) {
@@ -148,6 +153,7 @@ export function AcceptDialog({
       setOverrides({})
       setDeadline('')
       setAutoJoin(false)
+      setConfirmNew(false)
       setPage(1)
     }
   }, [open, suggestion])
@@ -173,8 +179,9 @@ export function AcceptDialog({
     if (os.length) out.owners = os
     if (deadline) out.deadline = deadline
     if (autoJoin) out.auto_join = true
+    if (confirmNew) out.confirm_new = true
     return out
-  }, [suggestion, title, excluded, overrides, deadline, autoJoin])
+  }, [suggestion, title, excluded, overrides, deadline, autoJoin, confirmNew])
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -219,6 +226,8 @@ export function AcceptDialog({
                       groups={owners.groups}
                       usersState={owners.usersState}
                       groupsState={owners.groupsState}
+                      access={owners.fromCandidates ? owners.access : undefined}
+                      search={owners.search}
                     />
                   </div>
                 </div>
@@ -254,6 +263,12 @@ export function AcceptDialog({
               </div>
             )}
           </div>
+          <ConfirmNewOption
+            id="accept-confirm-new"
+            checked={confirmNew}
+            onCheckedChange={setConfirmNew}
+            t={t}
+          />
           <fieldset className="space-y-2">
             <legend className="text-sm font-medium">
               {t('remediationHub.accept.findings', undefined, {
@@ -345,10 +360,6 @@ export function AcceptDialog({
 export const MAX_SNOOZE_DAYS = 180
 const DAY_MS = 24 * 3600 * 1000
 
-function isoDay(d: Date): string {
-  return d.toISOString().slice(0, 10)
-}
-
 /** Snoozing until a chosen day (default a week); the suggestion comes back then. */
 export function SnoozeDialog({
   suggestion,
@@ -367,15 +378,15 @@ export function SnoozeDialog({
   const { t } = useTranslation()
   // "Now" is read when the dialog opens, never during render.
   const [now, setNow] = useState(() => Date.now())
-  const [date, setDate] = useState(() => isoDay(new Date(now + 7 * DAY_MS)))
+  const [date, setDate] = useState(() => localDay(new Date(now + 7 * DAY_MS)))
   useEffect(() => {
     if (!open) return
     const at = Date.now()
     setNow(at)
-    setDate(isoDay(new Date(at + 7 * DAY_MS)))
+    setDate(localDay(new Date(at + 7 * DAY_MS)))
   }, [open])
-  const min = isoDay(new Date(now + DAY_MS))
-  const max = isoDay(new Date(now + (MAX_SNOOZE_DAYS - 1) * DAY_MS))
+  const min = localDay(new Date(now + DAY_MS))
+  const max = localDay(new Date(now + (MAX_SNOOZE_DAYS - 1) * DAY_MS))
   const valid = date >= min && date <= max
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -406,7 +417,7 @@ export function SnoozeDialog({
             {t('remediationHub.actions.cancel')}
           </Button>
           <Button
-            onClick={() => onConfirm(new Date(`${date}T23:59:59Z`).toISOString())}
+            onClick={() => onConfirm(endOfLocalDay(date))}
             disabled={busy || !valid}
           >
             {t('remediationHub.actions.snooze')}

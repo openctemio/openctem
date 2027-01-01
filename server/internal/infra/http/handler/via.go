@@ -48,7 +48,7 @@ func toVia(v vialabel.View) *ViaResponse {
 	out := &ViaResponse{ID: v.ID.String(), Kind: string(v.Kind), Name: v.Name, Publisher: v.Publisher,
 		Verified: &v.Verified, Suggested: v.Suggested, Automatic: v.Automatic, FormerMember: v.FormerMember}
 	if v.Person != nil {
-		out.Person = &ViaPerson{ID: v.Person.ID.String(), Name: v.Person.Name}
+		out.Person = &ViaPerson{ID: v.Person.ID.String(), Name: vulnerability.ShownPersonName(v.Person.Name)}
 	}
 	return out
 }
@@ -192,7 +192,7 @@ func legacyActivityVia(a *vulnerability.FindingActivity) *ViaResponse {
 	}
 	via := &ViaResponse{Kind: string(vialabel.KindConnected), Name: name}
 	if id := a.ActorID(); id != nil {
-		via.Person = &ViaPerson{ID: id.String(), Name: a.ActorName()}
+		via.Person = &ViaPerson{ID: id.String(), Name: vulnerability.ShownPersonName(a.ActorName())}
 	}
 	return via
 }

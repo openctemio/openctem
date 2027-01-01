@@ -1032,6 +1032,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		RemediationTask: func() *handler.RemediationTaskHandler {
 			h := handler.NewRemediationTaskHandler(svc.RemediationTask, log)
 			h.SetViaLabels(repos.ViaLabel)
+			h.SetOwnerNamer(postgres.NewScopeActorRepository(deps.DB))
 			return h
 		}(),
 		Participation:      handler.NewParticipationHandler(svc.Participation, log),

@@ -7,6 +7,7 @@ import { useTranslation } from '@/context/i18n-provider'
 import { EmptyCell } from '@/features/shared/components/empty-cell'
 import { EmptyDue } from '@/features/shared/components/empty-due'
 import { useOwnerNames } from '@/features/remediation-hub/api/use-owner-names'
+import { useAssigneeLabel } from '@/features/remediation-hub/lib/assignee'
 import { cn } from '@/lib/utils'
 import { ProgressCell } from '@/features/shared/components/progress-cell'
 import type { CampaignSummary, RemediationCampaign } from '../api/use-remediation-campaigns'
@@ -16,13 +17,25 @@ import { slaStateClass } from '@/lib/sla-colors'
 
 /** "Sam · Ops", or "Unassigned". */
 export function useCampaignOwner() {
-  const { t } = useTranslation()
   const owners = useOwnerNames()
+  const assigneeLabel = useAssigneeLabel()
   return useCallback(
-    (c: Pick<RemediationCampaign, 'assigned_to' | 'assigned_team'>) =>
-      [owners.user(c.assigned_to), owners.group(c.assigned_team)].filter(Boolean).join(', ') ||
-      t('remediationCampaigns.owner.unassigned'),
-    [owners, t]
+    (
+      c: Pick<
+        RemediationCampaign,
+        'assigned_to' | 'assigned_team' | 'assigned_to_name' | 'assigned_team_name'
+      >
+    ) =>
+      assigneeLabel(
+        {
+          userId: c.assigned_to,
+          userName: c.assigned_to_name,
+          groupId: c.assigned_team,
+          groupName: c.assigned_team_name,
+        },
+        owners
+      ),
+    [owners, assigneeLabel]
   )
 }
 

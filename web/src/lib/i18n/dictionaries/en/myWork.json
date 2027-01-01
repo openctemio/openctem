@@ -51,6 +51,7 @@
   "myWork.next.assigned": "Next: work your {count, plural, one {# finding} other {# findings}}",
   "myWork.next.clearDueSoon": "Show all your findings",
   "myWork.next.dueSoon": "Next: review {count, plural, one {# finding} other {# findings}} overdue or due in 72 hours",
+  "myWork.next.tasks": "Open my {count, plural, one {# task} other {# tasks}}",
   "myWork.next.triage": "Next: triage {count, plural, one {# new finding} other {# new findings}}",
   "myWork.ownedAssets": "Assets I own",
   "myWork.refresh": "Refresh",

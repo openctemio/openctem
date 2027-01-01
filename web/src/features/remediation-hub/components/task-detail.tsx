@@ -89,12 +89,13 @@ import {
   useTask,
   useTasks,
 } from '../api/use-remediation-hub'
-import { useOwnerLabels } from '../api/use-owner-names'
+import { taskAssignees, useAssigneeLabel } from '../lib/assignee'
 import { TaskPeople } from './task-people'
 import { fixSteps, groupByAsset, isTypingTarget } from '../lib/hub'
 import { FixStepsBlock } from './fix-steps'
 import { MovePalette, type MoveTarget } from './move-palette'
 import { apiMessage } from './suggestions-inbox'
+import { confirmNewText } from './confirm-new'
 import { SplitDialog } from './task-dialogs'
 import { useTaskActions } from './use-task-actions'
 import {
@@ -140,7 +141,7 @@ export function TaskDetail({ taskId }: { taskId: string }) {
   const revalidate = useRevalidateHub()
   const { data: task, error, isLoading, mutate } = useTask(taskId)
   // The owner's name by id: the first view never loads the member list.
-  const owners = useOwnerLabels([task?.assignee_user_id], [task?.assignee_group_id])
+  const assigneeLabel = useAssigneeLabel()
   useBreadcrumbTitle(task?.title)
   const members = useSWRInfinite<Page<TaskMember>>(
     (index, prev) =>
@@ -244,7 +245,7 @@ export function TaskDetail({ taskId }: { taskId: string }) {
   )
 
   const actions = useTaskActions(task, refresh)
-  const { writable, canFix } = actions
+  const { writable, canReport } = actions
   const exception = useTaskException(taskId, task?.version ?? 0, writable)
 
   const doMove = useCallback(
@@ -307,6 +308,7 @@ export function TaskDetail({ taskId }: { taskId: string }) {
       assignee_user_id?: string
       assignee_group_id?: string
       confirm_owner_access?: boolean
+      confirm_new?: boolean
     }) => {
       if (!task) return
       setBusy(true)
@@ -318,7 +320,14 @@ export function TaskDetail({ taskId }: { taskId: string }) {
         })
         setSplitOpen(false)
         await refresh()
-        toast.success(t('remediationHub.toast.split', undefined, { n: res.moved.length }))
+        toast.success(
+          [
+            t('remediationHub.toast.split', undefined, { n: res.moved.length }),
+            confirmNewText([res], t),
+          ]
+            .filter(Boolean)
+            .join(' ')
+        )
       } catch (err) {
         toast.error(apiMessage(err, t('remediationHub.toast.failed')))
       } finally {
@@ -359,7 +368,7 @@ export function TaskDetail({ taskId }: { taskId: string }) {
         selected.size < (task?.counts.total ?? 0)
       )
         setSplitOpen(true)
-      else if (e.key === 'f' && writable && canFix) actions.openFix()
+      else if (e.key === 'f' && canReport) actions.openFix()
       else return
       e.preventDefault()
     }
@@ -371,7 +380,7 @@ export function TaskDetail({ taskId }: { taskId: string }) {
     actions,
     exception.open,
     writable,
-    canFix,
+    canReport,
     selected.size,
     task,
     findingId,
@@ -416,10 +425,7 @@ export function TaskDetail({ taskId }: { taskId: string }) {
     )
   }
 
-  const owner =
-    [owners.user(task.assignee_user_id), owners.group(task.assignee_group_id)]
-      .filter(Boolean)
-      .join(', ') || t('remediationHub.owner.unassigned')
+  const owner = assigneeLabel(taskAssignees(task))
   const steps = fixSteps(undefined, task.action_key)
   const targets = (siblings?.data ?? []).filter((x) => x.id !== task.id)
   const menu = writable

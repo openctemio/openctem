@@ -108,6 +108,9 @@ function aiAgentOf(a: Activity): { name: string; accountable: string[] } | undef
   return { name, accountable }
 }
 
+/** A person on record who has no name to show. */
+const aMember = (t: ActivityT) => t('findings.activity.actor.member', 'A member')
+
 /** Who answers for what an AI or an API key did, and the label of it. */
 function labeledActor(
   via: ApiVia,
@@ -147,18 +150,18 @@ export function findingActor(a: Activity, tr: ActivityT = enT): ActivityActor {
     const known = a.actor.id !== 'unknown'
     return labeledActor(
       a.via,
-      known ? { id: a.actor.id, name: a.actor.name || actorDisplayName(tr, undefined, true) } : {},
+      known ? { id: a.actor.id, name: a.actor.name || aMember(tr) } : {},
       tr
     )
   }
   return {
     id: a.actor.id,
-    // A person on record whose name is gone is a former member; an entry that
+    // A person on record without a name to show is "A member"; an entry that
     // names nobody at all is "Someone".
     name:
       a.actor.name ||
       (a.actor.id && a.actor.id !== 'unknown'
-        ? actorDisplayName(tr, undefined, true)
+        ? aMember(tr)
         : tr('findings.activity.actor.someone', 'Someone')),
     kind: 'user',
   }
@@ -767,12 +770,12 @@ export function commentToItem(
     actor: via
       ? labeledActor(
           via,
-          { id: c.author_id, name: c.author_name || actorDisplayName(t, undefined, true) },
+          { id: c.author_id, name: c.author_name || aMember(t) },
           t
         )
       : {
           id: c.author_id,
-          name: c.author_name || actorDisplayName(t, undefined, !!c.author_id),
+          name: c.author_name || (c.author_id ? aMember(t) : ''),
           kind: 'user',
         },
     body: c.content,

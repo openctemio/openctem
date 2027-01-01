@@ -47,6 +47,7 @@ func TestSameRules_FixAppliedAndResolveOnEveryRoute(t *testing.T) {
 	actions := finding.NewFindingActionsService(repo, postgres.NewAccessControlRepository(pdb), postgres.NewGroupRepository(pdb),
 		postgres.NewAssetRepository(pdb), nil, db, logger.NewNop())
 	svc.SetFixApplierCheck(actions.FixAppliers)
+	actions.SetConfirmerNames(svc.ConfirmerNames)
 
 	newFinding := func(status string) shared.ID {
 		id := shared.NewID()

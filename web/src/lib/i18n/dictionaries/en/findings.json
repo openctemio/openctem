@@ -1,5 +1,6 @@
 {
   "findings.activity.actor.integration": "Integration",
+  "findings.activity.actor.member": "A member",
   "findings.activity.actor.platform": "{product}",
   "findings.activity.actor.scanner": "Scanner",
   "findings.activity.actor.someone": "Someone",
@@ -1506,6 +1507,7 @@
   "findings.fixRefusal.missing_permission": "You do not have permission",
   "findings.fixRefusal.not_allowed": "This change is not allowed for it",
   "findings.fixRefusal.not_fix_applied": "No longer waiting for verification",
+  "findings.fixRefusal.not_fix_owner": "Only its assignee, their team or the asset owner can report it",
   "findings.fixRefusal.not_found": "Not found, or outside what you can see",
   "findings.fixRefusal.note_required": "Needs a longer note",
   "findings.fixRefusal.unavailable": "Could not be checked: try again",
@@ -2991,7 +2993,7 @@
   "findings.triageMode.fact.asset": "Asset",
   "findings.triageMode.fact.exploitation": "Exploitation",
   "findings.triageMode.fact.foundBy": "Found by",
-  "findings.triageMode.fact.owner": "Owner",
+  "findings.triageMode.fact.owner": "Assignee",
   "findings.triageMode.fact.seen": "Seen",
   "findings.triageMode.fact.sla": "SLA",
   "findings.triageMode.firstSeen": "First seen {first}.",

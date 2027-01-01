@@ -110,10 +110,16 @@ type TaskRepository interface {
 	SplitTask(ctx context.Context, sp SplitRequest) (shared.ID, *MoveResult, error)
 	MergeTasks(ctx context.Context, mg MergeRequest) (map[shared.ID]int, error)
 	CountActivePrimary(ctx context.Context, tenantID, taskID shared.ID, ids []shared.ID) (int, error)
+	// NewPrimaryIDs lists the active primary members still new, pentest
+	// findings left out.
+	NewPrimaryIDs(ctx context.Context, tenantID, taskID shared.ID) ([]shared.ID, error)
 	// OpenPrimaryIDs lists the active, not closed primary members.
 	// expectedVersion > 0 reads the members under a lock on the task row and
 	// answers ErrTaskVersionConflict when the task moved on: the set the
 	// caller acts on is the one at the version they saw.
 	OpenPrimaryIDs(ctx context.Context, tenantID, taskID shared.ID, expectedVersion int) ([]shared.ID, error)
 	RecordFixClaim(ctx context.Context, tenantID, taskID shared.ID, actor *shared.ID, data map[string]any) error
+	// IsTaskAssignee reports whether userID is the assignee of the task or a
+	// current member of its active team.
+	IsTaskAssignee(ctx context.Context, tenantID, taskID, userID shared.ID) (bool, error)
 }

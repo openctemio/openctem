@@ -1747,6 +1747,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	s.FindingActions.SetDataScope(s.DataScope)
 	// Every route that marks a fix applied uses the same ownership rule.
 	s.Vulnerability.SetFixApplierCheck(s.FindingActions.FixAppliers)
+	s.FindingActions.SetConfirmerNames(s.Vulnerability.ConfirmerNames)
 	// Organization finding lifecycles (RFC-110): every status path is also
 	// decided by the scheme selected for the finding, which can only narrow
 	// the platform's decision.

@@ -182,6 +182,8 @@ this reader.
 | `GET /api/v1/remediation/tasks/{task_id}/members` | `findings:remediation:read` + `findings:read` |
 | `POST /api/v1/remediation/tasks/{task_id}/members` | `findings:remediation:write` |
 | `GET /api/v1/remediation/tasks/{task_id}/timeline` | `findings:remediation:read` |
+| `POST /api/v1/remediation/tasks/{task_id}/resolve` | `findings:remediation:read` + `findings:fix_apply`; without `findings:remediation:write` only the assignee or a member of its team |
+| `POST /api/v1/remediation/tasks/{task_id}/exception`, `.../exception/preview` | `findings:remediation:write` + `findings:write` or `findings:request` |
 | `GET /api/v1/remediation/tasks/{task_id}/owner-candidates`, `GET /api/v1/remediation/tasks/owner-candidates?finding_ids=` | `findings:remediation:write` (the second also `findings:read`), query rate limit |
 | `POST /api/v1/remediation/tasks/query/preview`, `POST /api/v1/remediation/tasks/query` | `findings:remediation:write` + `findings:read`, query rate limit |
 | `GET /api/v1/remediation/tasks/{task_id}/query` | `findings:remediation:read` |
@@ -268,8 +270,10 @@ An accepted case writes `remediation_task.owner_access_extended` with the counts
 not changed is not judged again on an unrelated edit. In the console, a candidate with missing access shows "Needs
 access to N findings on M assets"; a viewer without `findings:assign` cannot pick them and gets "Request access",
 which leaves an internal comment on a finding of the task and grants nothing; a viewer with it sees the consent
-line and must tick it before saving. Today the task-owner picker is in the split dialog; the suggestion dialogs
-keep their own owner check.
+line and must tick it before saving. The picker is in the create, edit, split, add-findings and accept-suggestion
+dialogs. Without the right to read the member and team lists it offers the owner candidates, searched as the person
+types. Candidates carry names; e-mail, and a search by e-mail, need `team:members:read`, and without it the search
+needs two characters. A person who may not report a fix is listed last as "view only".
 
 ## Suggestions
 
@@ -375,12 +379,19 @@ as a member of its campaign (owners and administrators are not narrowed by the c
 
 ## Mark fixed and regressions
 
-- `POST /api/v1/remediation/tasks/{task_id}/resolve` (`findings:remediation:write` + `findings:fix_apply`),
-  body `version`, `note`: every open finding of the task goes to `fix_applied` through the finding bulk path
-  (`WalkToFixApplied`: new/confirmed walk through in_progress; a claim by the finding's assignee, an assigned team member, an asset owner or the task owner only; the bulk abuse
-  guard; a proof-of-fix re-check queued per finding). The response lists each finding not updated with the
-  reason; the task records a `fix_claimed` timeline entry. Nothing closes: each finding closes on its own
-  evidence.
+- `POST /api/v1/remediation/tasks/{task_id}/resolve` (`findings:remediation:read` + `findings:fix_apply`), body
+  `version`, `note`: each open finding of the task that is confirmed or in progress goes to `fix_applied` through
+  the finding bulk path (a proof-of-fix re-check is queued per finding). Somebody without
+  `findings:remediation:write` may do this only as the task's assignee or a current member of its team; the check is
+  made again by the statement that changes the findings, so a hand-over in between leaves them unchanged. An API key
+  never counts as the assignee. A finding that is still **new is not reported and not confirmed**: the answer counts
+  them (`waiting_confirmation`) and names who can confirm them. The MCP tool `report_fix` follows the same rule.
+  Nothing closes: each finding closes on its own evidence.
+- The task answers `can_mark_fixed`, and the console shows "Mark as fixed" only then.
+- **Giving the work confirms it, if asked:** creating, assigning, adding findings, splitting and accepting a
+  suggestion take `confirm_new: true` ("Confirm them too, so work can start"). It needs `findings:status`, else the
+  whole request is `403` and nothing is given. New findings are confirmed in the name of the person who gave the
+  work. The console offers it only to somebody with that right and never ticks it in advance.
 - A finding of a `done` or `closed_unverified` task that reopens is moved, at the next recompute, into a new
   task `Regression: <title>` with the same fix, owner, campaign and manual deadline and `regression_of` set;
   the closed task keeps its state (`regressed` timeline entry) and its history.

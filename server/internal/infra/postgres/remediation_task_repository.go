@@ -169,6 +169,21 @@ func (r *RemediationTaskRepository) GetTask(ctx context.Context, tenantID, taskI
 	return t, nil
 }
 
+// IsTaskAssignee reports whether userID is the assignee of the task or a
+// current member of its active team.
+func (r *RemediationTaskRepository) IsTaskAssignee(ctx context.Context, tenantID, taskID, userID shared.ID) (bool, error) {
+	const q = `SELECT EXISTS (
+		SELECT 1 FROM remediation_tasks t
+		WHERE t.tenant_id = $1 AND t.id = $2 AND (t.assignee_user_id = $3 OR EXISTS (
+			SELECT 1 FROM groups g JOIN group_members gm ON gm.group_id = g.id
+			WHERE g.id = t.assignee_group_id AND g.tenant_id = t.tenant_id AND g.is_active AND gm.user_id = $3)))`
+	var ok bool
+	if err := r.db.QueryRowContext(ctx, q, tenantID.String(), taskID.String(), userID.String()).Scan(&ok); err != nil {
+		return false, fmt.Errorf("check task assignee: %w", err)
+	}
+	return ok, nil
+}
+
 // GetAction returns an action of the tenant.
 func (r *RemediationTaskRepository) GetAction(ctx context.Context, tenantID, actionID shared.ID) (*remediation.Action, error) {
 	const q = `SELECT id, tenant_id, action_key, kind, title, fix_spec, origin, auto_join, created_by, created_at, updated_at

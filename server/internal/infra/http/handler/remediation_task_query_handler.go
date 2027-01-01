@@ -107,6 +107,9 @@ type CreateQueryTaskRequest struct {
 	CampaignID      string                     `json:"campaign_id"`
 	Deadline        string                     `json:"deadline"`
 	Conflicts       *RemediationConflictsInput `json:"conflicts"`
+	// ConfirmNew also confirms the new findings handed over (needs
+	// findings:status).
+	ConfirmNew bool `json:"confirm_new,omitempty"`
 }
 
 // CreateQueryTaskResponse is the created task and what happened to the
@@ -118,6 +121,7 @@ type CreateQueryTaskResponse struct {
 	Added   int                     `json:"added"`
 	Moved   int                     `json:"moved"`
 	Skipped int                     `json:"skipped"`
+	RemediationConfirmResult
 }
 
 // QueryRerunPreviewResponse is what a re-run would add.
@@ -299,6 +303,9 @@ func (h *RemediationTaskHandler) CreateQueryTask(w http.ResponseWriter, r *http.
 		h.handleError(w, err)
 		return
 	}
+	if refuseConfirmNew(w, r, req.ConfirmNew) {
+		return
+	}
 	out, err := h.service.CreateQueryTask(r.Context(), in, h.auditContext(r))
 	if err != nil {
 		h.handleQueryError(w, err)
@@ -306,8 +313,10 @@ func (h *RemediationTaskHandler) CreateQueryTask(w http.ResponseWriter, r *http.
 	}
 	q := toTaskQueryResp(out.Query)
 	q.CreatedAt = out.Task.CreatedAt
-	writeJSON(w, http.StatusCreated, CreateQueryTaskResponse{Task: toRemediationTaskResp(out.Task), Query: q,
-		Matched: out.Matched, Added: out.Added, Moved: out.Moved, Skipped: out.Skipped})
+	resp := CreateQueryTaskResponse{Task: toRemediationTaskResp(out.Task), Query: q,
+		Matched: out.Matched, Added: out.Added, Moved: out.Moved, Skipped: out.Skipped}
+	h.confirmNew(r, tid, req.ConfirmNew, &resp.RemediationConfirmResult, nil, out.Task.ID)
+	writeJSON(w, http.StatusCreated, resp)
 }
 
 // GetTaskQuery returns the query a task was created from.

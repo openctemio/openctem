@@ -57,7 +57,13 @@ export interface TaskPlaceInfo {
   sample_key?: boolean
 }
 
-export interface RemediationTask {
+/** What "Confirm them too" did; absent when it was not asked. */
+export interface RemediationConfirmResult {
+  confirmed?: number
+  not_confirmed?: { code: string; count: number }[]
+}
+
+export interface RemediationTask extends RemediationConfirmResult {
   id: string
   action_id: string
   action_key: string
@@ -70,6 +76,11 @@ export interface RemediationTask {
   description: string
   assignee_user_id?: string
   assignee_group_id?: string
+  /** Display names, never addresses; absent for a person who left. */
+  assignee_name?: string
+  assignee_group_name?: string
+  /** Task page only: the caller may report this task fixed. */
+  can_mark_fixed?: boolean
   state: TaskState
   state_note?: string
   deadline?: string
@@ -189,7 +200,7 @@ export interface SuggestionCounts {
   by_kind: Record<string, number>
 }
 
-export interface AcceptResult {
+export interface AcceptResult extends RemediationConfirmResult {
   suggestion_id: string
   action_id: string
   task_ids: string[]
@@ -254,7 +265,7 @@ export interface MovePreview {
   moving: number
 }
 
-export interface MoveResult {
+export interface MoveResult extends RemediationConfirmResult {
   moved: string[]
   skipped: string[]
   source_archived: boolean
@@ -268,6 +279,12 @@ export interface MarkFixedResult {
   skipped: number
   failed: number
   validations_queued: number
-  rows: { finding_id: string; outcome: string; reason: string }[]
+  /** Findings left New (a report never confirms one) and who can confirm them. */
+  waiting_confirmation?: number
+  confirmers?: string[]
+  rows: { finding_id: string; outcome: string; reason: string; code?: string }[]
   task: RemediationTask
 }
+
+/** Where the tasks are read; every task list key starts with it. */
+export const TASKS_PATH = '/api/v1/remediation/tasks'

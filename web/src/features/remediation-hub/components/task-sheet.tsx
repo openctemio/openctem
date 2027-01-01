@@ -31,7 +31,7 @@ import { SeverityBadge } from '@/features/shared/components/severity-badge'
 import { rowFocusTarget } from '@/hooks/use-sheet-param'
 import type { RemediationTask } from '../api/types'
 import { useRevalidateHub, useTask, useTaskMembers } from '../api/use-remediation-hub'
-import { useOwnerLabels } from '../api/use-owner-names'
+import { taskAssignees, useAssigneeLabel } from '../lib/assignee'
 import {
   DeadlinePill,
   TaskCampaignLink,
@@ -138,7 +138,7 @@ function TaskSheetHeader({ taskId, onClose }: { taskId: string; onClose: () => v
 function TaskSheetBody({ taskId }: { taskId: string }) {
   const { t } = useTranslation()
   const { task, error, isLoading, mutate } = useSheetTask(taskId)
-  const owners = useOwnerLabels([task?.assignee_user_id], [task?.assignee_group_id])
+  const assigneeLabel = useAssigneeLabel()
   const [historyOpen, setHistoryOpen] = useState(false)
 
   if (error) {
@@ -158,10 +158,7 @@ function TaskSheetBody({ taskId }: { taskId: string }) {
       </div>
     )
   }
-  const owner =
-    [owners.user(task.assignee_user_id), owners.group(task.assignee_group_id)]
-      .filter(Boolean)
-      .join(', ') || t('remediationHub.owner.unassigned')
+  const owner = assigneeLabel(taskAssignees(task))
 
   return (
     <DetailSections>

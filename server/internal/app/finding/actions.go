@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"time"
 
 	lc "github.com/openctemio/openctem/server/pkg/domain/findinglifecycle"
@@ -34,6 +35,8 @@ type AutoValidator interface {
 // FindingActionsService handles the closed-loop finding lifecycle:
 // in_progress → fix_applied → resolved (verified by scan or security).
 type FindingActionsService struct {
+	// confirmers names who can confirm a new finding (nil = nobody named).
+	confirmers      func(context.Context, shared.ID, []*vulnerability.Finding) []string
 	findingRepo     vulnerability.FindingRepository
 	accessCtrlRepo  accesscontrol.Repository
 	groupRepo       group.Repository
@@ -378,12 +381,16 @@ type BulkFixAppliedInput struct {
 
 // BulkFixAppliedResult is the result of bulk fix-applied operation.
 type BulkFixAppliedResult struct {
-	Updated           int            `json:"updated"`
-	Skipped           int            `json:"skipped"` // not permitted / invalid transition (expected)
-	Failed            int            `json:"failed"`  // persistence error — retry-worthy, distinct from Skipped
-	ByCVE             map[string]int `json:"by_cve,omitempty"`
-	AssetsAffected    int            `json:"assets_affected"`
-	ValidationsQueued int            `json:"validations_queued"` // proof-of-fix safe-check re-checks auto-dispatched
+	Updated int            `json:"updated"`
+	Skipped int            `json:"skipped"` // not permitted / invalid transition (expected)
+	Failed  int            `json:"failed"`  // persistence error — retry-worthy, distinct from Skipped
+	ByCVE   map[string]int `json:"by_cve,omitempty"`
+	// WaitingConfirmation are findings of the person's task left new: a fix
+	// report never confirms one. Confirmers names who can.
+	WaitingConfirmation int      `json:"waiting_confirmation,omitempty"`
+	Confirmers          []string `json:"confirmers,omitempty"`
+	AssetsAffected      int      `json:"assets_affected"`
+	ValidationsQueued   int      `json:"validations_queued"` // proof-of-fix safe-check re-checks auto-dispatched
 }
 
 // afterFixTimeout bounds what follows a stored claim.
@@ -434,8 +441,14 @@ func (s *FindingActionsService) BulkFixApplied(
 		}
 	}
 
-	// Ensure we only target in_progress findings
+	// Ensure we only target in_progress findings. Findings the caller names
+	// of a remediation task of theirs may also be confirmed (started and
+	// reported below) or new (left new and counted).
+	named := len(input.Filter.FindingIDs) > 0
 	input.Filter.Statuses = []vulnerability.FindingStatus{vulnerability.FindingStatusInProgress}
+	if named {
+		input.Filter.Statuses = append(input.Filter.Statuses, vulnerability.FindingStatusNew, vulnerability.FindingStatusConfirmed)
+	}
 
 	// Count preview — cap at 1000
 	count, err := s.findingRepo.Count(ctx, input.Filter)
@@ -469,8 +482,30 @@ func (s *FindingActionsService) BulkFixApplied(
 		allFindings = append(allFindings, findings.Data...)
 	}
 
-	// Whose findings they are, in three queries for all of them.
+	own := map[shared.ID]bool{}
+	if named {
+		own = s.ownTaskFindings(ctx, tid, uid, allFindings)
+		var waiting []*vulnerability.Finding
+		allFindings = slices.DeleteFunc(allFindings, func(f *vulnerability.Finding) bool {
+			if f.Status() == vulnerability.FindingStatusNew && own[f.ID()] {
+				waiting = append(waiting, f)
+			}
+			return f.Status() == vulnerability.FindingStatusNew || (notStarted(f.Status()) && !own[f.ID()])
+		})
+		result.WaitingConfirmation, result.Confirmers = len(waiting), s.confirmerNames(ctx, tid, waiting)
+	}
+
+	// Whose findings they are, in three queries for all of them. Findings
+	// that are the caller's only through a task, and those not yet started,
+	// are written with that right checked in the same transaction.
 	mine := s.fixableBy(ctx, tid, uid, allFindings)
+	byTask := map[shared.ID]bool{}
+	for _, f := range allFindings {
+		if own[f.ID()] && (!mine[f.ID()] || notStarted(f.Status())) {
+			byTask[f.ID()] = true
+			mine[f.ID()] = true
+		}
+	}
 
 	refused, err := s.fixRefusals(ctx, tid, uid, allFindings, mine, input.Note)
 	if err != nil {
@@ -478,13 +513,18 @@ func (s *FindingActionsService) BulkFixApplied(
 	}
 	byID := make(map[shared.ID]*vulnerability.Finding, len(allFindings))
 	claimIDs := make([]shared.ID, 0, len(allFindings))
+	var taskIDs []shared.ID
 	for _, f := range allFindings {
 		if refused[f.ID()] != nil {
 			result.Skipped++
 			continue
 		}
 		byID[f.ID()] = f
-		claimIDs = append(claimIDs, f.ID())
+		if byTask[f.ID()] {
+			taskIDs = append(taskIDs, f.ID())
+		} else {
+			claimIDs = append(claimIDs, f.ID())
+		}
 	}
 
 	// One status-guarded write (still in_progress), with the timeline entry
@@ -496,6 +536,12 @@ func (s *FindingActionsService) BulkFixApplied(
 		return nil, fmt.Errorf("failed to mark findings fix applied: %w", err)
 	}
 	result.Failed += len(claimIDs) - len(moved)
+	walked, err := s.claimThroughTasks(ctx, tid, uid, taskIDs, input.Note)
+	if err != nil {
+		return nil, err
+	}
+	result.Failed += len(taskIDs) - len(walked)
+	moved = append(moved, walked...)
 	for _, id := range moved {
 		f := byID[id]
 		result.Updated++
@@ -513,9 +559,29 @@ func (s *FindingActionsService) BulkFixApplied(
 	after, cancel := context.WithTimeout(vulnerability.WithoutAIChange(context.WithoutCancel(ctx)), afterFixTimeout)
 	defer cancel()
 	result.ValidationsQueued = s.afterMoves(after, tid, uid.String(),
-		movesOf(fixedIDs, func(shared.ID) vulnerability.FindingStatus { return vulnerability.FindingStatusInProgress }, vulnerability.FindingStatusFixApplied))
+		movesOf(fixedIDs, func(id shared.ID) vulnerability.FindingStatus { return byID[id].Status() }, vulnerability.FindingStatusFixApplied))
 
 	return result, nil
+}
+
+// claimThroughTasks claims the fix of findings the person may report through
+// a remediation task of theirs: the same write as a task's "Mark fixed"
+// (vulnerability.FixClaimWriter).
+func (s *FindingActionsService) claimThroughTasks(ctx context.Context, tid, uid shared.ID, ids []shared.ID, note string) ([]shared.ID, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	writer, ok := s.findingRepo.(vulnerability.FixClaimWriter)
+	if !ok {
+		return nil, fmt.Errorf("mark fixed is not supported by this finding store")
+	}
+	writeCtx := vulnerability.WithTaskReporter(personActionCtx(s.ticketSyncCtx(ctx, tid, ids), "fix_applied", uid, note),
+		vulnerability.TaskReporter{UserID: uid})
+	moved, err := writer.ClaimFix(writeCtx, tid, ids, note, &uid)
+	if err != nil {
+		return nil, fmt.Errorf("failed to mark findings fix applied: %w", err)
+	}
+	return moved, nil
 }
 
 // canMarkFixApplied checks if a user can mark a finding as fix_applied.

@@ -100,6 +100,8 @@ const (
 	GroupSkipNotFound       = "not_found"
 	GroupSkipCannotMove     = "cannot_move"
 	GroupSkipPendingRequest = "pending_request"
+	// GroupSkipStillNew: nobody has confirmed the finding yet.
+	GroupSkipStillNew = "still_new"
 )
 
 // GroupExceptionMember is one finding of a group exception and how it is
@@ -200,6 +202,9 @@ func (s *VulnerabilityService) planGroupException(ctx context.Context, in GroupE
 		switch {
 		case approvalMoveError(ctx, cands, f, in.RequestedBy, status) != nil:
 			m.Skipped = GroupSkipCannotMove
+			if f.Status() == vulnerability.FindingStatusNew {
+				m.Skipped = GroupSkipStillNew
+			}
 		case pending[fid]:
 			m.Skipped = GroupSkipPendingRequest
 		}
@@ -225,6 +230,15 @@ func (s *VulnerabilityService) planGroupException(ctx context.Context, in GroupE
 	preview.Included = len(plans)
 	preview.Skipped = len(preview.Members) - preview.Included
 	if preview.Included == 0 {
+		stillNew := 0
+		for _, m := range preview.Members {
+			if m.Skipped == GroupSkipStillNew {
+				stillNew++
+			}
+		}
+		if stillNew > 0 {
+			return preview, nil, reason, fmt.Errorf("%w: %d finding(s) are still new; confirm them first, then ask", shared.ErrValidation, stillNew)
+		}
 		return preview, nil, reason, fmt.Errorf("%w: no finding of this task can take this exception", shared.ErrValidation)
 	}
 	preview.Result = approvalpolicy.Combine(org.policy, org.poolConfigured, results)

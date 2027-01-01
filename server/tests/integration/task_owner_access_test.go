@@ -61,6 +61,7 @@ func (r *rtRig) wireOwnerAccess() *finding.VulnerabilityService {
 	actions := finding.NewFindingActionsService(findingRepo, accessRepo, nil, postgres.NewAssetRepository(db), nil, r.db, log)
 	actions.SetDataScope(enforcer)
 	vuln.SetFixApplierCheck(actions.FixAppliers)
+	actions.SetConfirmerNames(vuln.ConfirmerNames)
 	vuln.SetProofOfFixQueuer(func(_ context.Context, _ shared.ID, ids []shared.ID) int { return len(ids) })
 	r.svc.SetFixClaimer(vuln, nil)
 	return vuln

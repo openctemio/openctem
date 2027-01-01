@@ -2312,6 +2312,9 @@ func (r *FindingRepository) updateStatusBatch(ctx context.Context, tenantID shar
 	if err != nil {
 		return nil, err
 	}
+	if rep := vulnerability.TaskReporterOf(ctx); rep != nil {
+		query, args = limitToTaskReporter(query, args, ids, *rep)
+	}
 	var moved []shared.ID
 	err = retryWriteConflict(ctx, func() error {
 		var txErr error
@@ -2372,6 +2375,109 @@ func statusWriteSQL(tenantID shared.ID, ids []shared.ID, status vulnerability.Fi
 	`, findingLockCTE("findings f", movable), resolvedClause, movable)
 
 	return query, args, nil
+}
+
+// limitToTaskReporter narrows a status write of statusWriteSQL to a task
+// reporter: only current primary findings of a live task, and only while the
+// person is its assignee or a member of its active team (the condition of
+// filterspec.TaskOwnerFindingSQL). rep.TaskID narrows it to one task. The
+// rows that give the right are locked for the transaction, so a
+// reassignment, a finding leaving the task, a close or a removal from the
+// team waits for the write or is seen by it. $1 is the tenant.
+func limitToTaskReporter(query string, args []any, ids []shared.ID, rep vulnerability.TaskReporter) (string, []any) {
+	args = append(args, rep.UserID.String(), pq.Array(uuidStrings(ids)))
+	user, named := fmt.Sprintf("$%d", len(args)-1), fmt.Sprintf("$%d", len(args))
+	live := `m.tenant_id = $1 AND m.finding_id = ANY(` + named + `::uuid[]) AND m.left_at IS NULL AND m.role = 'primary'
+			  AND t.state IN ('open', 'in_progress', 'verifying', 'on_hold') AND principal_is_active($1, ` + user + `)`
+	if !rep.TaskID.IsZero() {
+		args = append(args, rep.TaskID.String())
+		live += fmt.Sprintf(" AND t.id = $%d", len(args))
+	}
+	ctes := `
+		WITH reporter_direct AS (
+			SELECT m.finding_id FROM remediation_task_members m
+			JOIN remediation_tasks t ON t.tenant_id = m.tenant_id AND t.id = m.task_id
+			WHERE ` + live + ` AND t.assignee_user_id = ` + user + `
+			FOR SHARE OF m, t
+		), reporter_team AS (
+			SELECT m.finding_id FROM remediation_task_members m
+			JOIN remediation_tasks t ON t.tenant_id = m.tenant_id AND t.id = m.task_id
+			JOIN groups g ON g.id = t.assignee_group_id AND g.tenant_id = t.tenant_id AND g.is_active
+			JOIN group_members gm ON gm.group_id = g.id AND gm.user_id = ` + user + `
+				AND (gm.expires_at IS NULL OR gm.expires_at > now())
+			WHERE ` + live + `
+			FOR SHARE OF m, t, g, gm
+		), `
+	query = strings.Replace(query, "WITH ", ctes, 1)
+	return query + `
+		AND f.id IN (SELECT finding_id FROM reporter_direct UNION SELECT finding_id FROM reporter_team)
+	`, args
+}
+
+// ClaimFix writes a person's fix claim in one transaction: a confirmed
+// finding is started and then fix_applied, an in_progress one is fix_applied,
+// a new one is left new. All steps and their timeline entries commit
+// together, or none. It returns the findings that reached fix_applied. Each step writes only findings in its exact
+// predecessor statuses, so a finding closed meanwhile is left as it is. The
+// timeline entries are those of the transition ctx carries
+// (vulnerability.WithStatusTransition), and a task reporter in ctx limits
+// every step to the reporter's tasks.
+func (r *FindingRepository) ClaimFix(ctx context.Context, tenantID shared.ID, ids []shared.ID, note string, actorID *shared.ID) ([]shared.ID, error) {
+	// Read-only AI assistance never writes (docs/architecture/ai-analysis.md).
+	if err := aianalysis.RefuseAssist(ctx); err != nil {
+		return nil, err
+	}
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	if _, ok := vulnerability.StatusTransitionFrom(ctx); !ok {
+		return nil, fmt.Errorf("%w: a fix claim names who made it", shared.ErrValidation)
+	}
+	var moved []shared.ID
+	err := retryWriteConflict(ctx, func() error {
+		return r.db.Transaction(ctx, func(tx *sql.Tx) error {
+			if err := markStatusWriteTx(ctx, tx); err != nil {
+				return err
+			}
+			if err := recordAIChange(ctx, tx, func() (err error) {
+				moved, err = claimFixSteps(ctx, tx, tenantID, ids, note, actorID)
+				return err
+			}); err != nil {
+				return err
+			}
+			return enqueueContextJobsForTx(ctx, tx, ids, moved)
+		})
+	})
+	if err != nil {
+		return nil, fmt.Errorf("failed to mark findings fix applied: %w", err)
+	}
+	return moved, nil
+}
+
+func claimFixSteps(ctx context.Context, tx *sql.Tx, tenantID shared.ID, ids []shared.ID, note string, actorID *shared.ID) (moved []shared.ID, err error) {
+	for _, step := range vulnerability.FixClaimSteps() {
+		// A person's claim never confirms a finding.
+		if step == vulnerability.FindingStatusConfirmed {
+			continue
+		}
+		resolution := ""
+		if step == vulnerability.FindingStatusFixApplied {
+			resolution = note
+		}
+		query, args, err := statusWriteSQL(tenantID, ids, step, resolution, actorID, vulnerability.Closure{}, nil,
+			vulnerability.FixClaimStepFrom(step))
+		if err != nil {
+			return nil, err
+		}
+		if rep := vulnerability.TaskReporterOf(ctx); rep != nil {
+			query, args = limitToTaskReporter(query, args, ids, *rep)
+		}
+		if moved, err = scanWrittenIDs(ctx, tx, query+" RETURNING f.id", args...); err != nil {
+			return nil, err
+		}
+	}
+	// The last step is fix_applied.
+	return moved, nil
 }
 
 // fromOrLifecycle is the from-statuses a status write accepts: the caller's

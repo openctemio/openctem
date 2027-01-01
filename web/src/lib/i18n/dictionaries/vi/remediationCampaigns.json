@@ -70,6 +70,7 @@
   "remediationCampaigns.detail.taskList": "Tác vụ của chiến dịch",
   "remediationCampaigns.detail.taskMenu": "Thao tác cho {task}",
   "remediationCampaigns.detail.tasks": "Tác vụ ({count})",
+  "remediationCampaigns.detail.tasksError": "công việc của chiến dịch",
   "remediationCampaigns.detail.tasksLine.one": "1 tác vụ: {live} đang mở, {done} xong",
   "remediationCampaigns.detail.tasksLine.other": "{count} tác vụ: {live} đang mở, {done} xong",
   "remediationCampaigns.detail.team": "Nhóm",
