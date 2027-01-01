@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 
@@ -325,4 +326,75 @@ func TestRemediationList_UnfilledTasksAreRecomputed(t *testing.T) {
 	}
 	assert.True(t, found)
 	require.Len(t, r.asAdmin("view=decide").ids(), 1, "an unfilled task is listed")
+}
+
+// A source is a fact about the findings, so filtering by it reads findings.
+func TestRemediationList_SourceNeedsFindingsRead(t *testing.T) {
+	r := newRTRig(t)
+	id := r.task("one", r.finding(r.assetA, "new", nil))
+	noFindings := []string{permission.RemediationRead.String(), permission.RemediationWrite.String()}
+
+	status, _, body := r.listReq(r.adminCtx(), r.admin, "source=sca", noFindings)
+	assert.Equal(t, http.StatusForbidden, status, body)
+
+	// The urgency order stays, without the reason.
+	status, got, body := r.listReq(r.adminCtx(), r.admin, "sort=urgency", noFindings)
+	require.Equal(t, http.StatusOK, status, body)
+	assert.Equal(t, []shared.ID{id}, got.ids())
+	assert.NotContains(t, body, "why_urgent")
+}
+
+// After the upgrade the urgency columns of closed tasks are empty, so the
+// background reconcile recomputes them. That says nothing to anyone.
+func TestRemediationList_BackfillOfClosedTasksIsQuiet(t *testing.T) {
+	r := newRTRig(t)
+	n := &taskNotices{}
+	var ids []shared.ID
+	for _, verification := range []string{"covered_scan", "none"} {
+		f := r.finding(r.assetA, "new", nil)
+		id := r.task("closed "+verification, f)
+		r.exec(`UPDATE remediation_tasks SET assignee_user_id = $2 WHERE id = $1`, id.String(), r.member.String())
+		r.setStatus(f, "resolved", verification)
+		r.recompute(id)
+		ids = append(ids, id)
+	}
+	// As stored before the upgrade, and closed long ago.
+	for _, id := range ids {
+		r.exec(`UPDATE findings SET updated_at = now() - interval '90 days' WHERE id IN
+			(SELECT finding_id FROM remediation_task_members WHERE task_id = $1)`, id.String())
+		r.exec(`UPDATE remediation_tasks SET top_priority = NULL, closed_at = now() - interval '90 days',
+			recomputed_at = now() - interval '80 days', updated_at = now() - interval '80 days' WHERE id = $1`, id.String())
+	}
+	snapshot := func() []string {
+		var out []string
+		for _, id := range ids {
+			var s string
+			require.NoError(t, r.db.QueryRow(`SELECT concat_ws('|', t.state, t.version, t.closed_at, t.updated_at,
+				(SELECT count(*) FROM remediation_task_events e WHERE e.task_id = t.id),
+				(SELECT count(*) FROM remediation_tasks x WHERE x.tenant_id = t.tenant_id))
+				FROM remediation_tasks t WHERE t.id = $1`, id.String()).Scan(&s))
+			out = append(out, s)
+		}
+		return out
+	}
+	filled := func() (c int) {
+		require.NoError(t, r.db.QueryRow(`SELECT count(*) FROM remediation_tasks WHERE tenant_id = $1 AND top_priority IS NOT NULL`,
+			r.tenant.String()).Scan(&c))
+		return c
+	}
+	before := snapshot()
+	assert.True(t, strings.HasPrefix(before[0], "done|"), before[0])
+	assert.True(t, strings.HasPrefix(before[1], "closed_unverified|"), before[1])
+	r.svc.SetNotifier(n)
+	r.audit.events = nil
+
+	for filled() < len(ids) {
+		done, err := r.svc.Reconcile(context.Background())
+		require.NoError(t, err)
+		require.NotZero(t, done, "the closed tasks were never picked")
+	}
+
+	assert.Equal(t, before, snapshot())
+	assert.Empty(t, n.got, "no notice")
+	assert.Empty(t, r.audit.events, "no audit entry")
 }

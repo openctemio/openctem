@@ -8,6 +8,7 @@ package integration
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"os"
 	"slices"
@@ -18,7 +19,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/openctemio/openctem/server/internal/app/datascope"
+	"github.com/openctemio/openctem/server/internal/infra/postgres"
+	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
 const rlPerfBudget = 300 * time.Millisecond
@@ -140,5 +144,54 @@ func TestRemediationListPerf(t *testing.T) {
 				assert.Less(t, p95, rlPerfBudget, "%s %s", c.name, q)
 			}
 		}
+	}
+	measureBulk(t, r)
+}
+
+// measureBulk times one owner change of 200 tasks, the most one request
+// takes: for tasks the new owner already sees, and for tasks whose findings
+// the change gives them access to.
+func measureBulk(t *testing.T, r *rtRig) {
+	t.Helper()
+	pdb := &postgres.DB{DB: r.db}
+	r.svc.SetAssigneeChecker(postgres.NewAccessControlRepository(pdb))
+	enf := datascope.New(postgres.NewDataScopeRepository(pdb), func(ctx context.Context) datascope.Caller {
+		c, _ := ctx.Value(rtCallerKey{}).(datascope.Caller)
+		return c
+	}, logger.NewNop())
+	enf.SetAdminLookup(func(_ context.Context, _, userID shared.ID) (bool, error) { return userID == r.admin, nil })
+	r.svc.SetDataScope(enf)
+	r.svc.SetOwnerAccess(postgres.NewRemediationOwnerAccessRepository(pdb))
+	r.svc.SetNotifier(&taskNotices{})
+
+	perms := []string{permission.RemediationWrite.String(), permission.FindingsAssign.String()}
+	// Open tasks inside (numbers up to 5,000) or outside the person's 1,000
+	// assets.
+	for _, c := range []struct{ name, where string }{
+		{"owner already sees them", `split_part(t.title, ' ', 3)::int <= 5000`},
+		{"owner is given access", `split_part(t.title, ' ', 3)::int > 10000`},
+	} {
+		rows, err := r.db.Query(`SELECT t.id, t.version FROM remediation_tasks t WHERE t.tenant_id = $1 AND t.state = 'open'
+			AND t.assignee_user_id IS DISTINCT FROM $2::uuid AND `+c.where+` ORDER BY t.id LIMIT 200`,
+			r.tenant.String(), r.member.String())
+		require.NoError(t, err)
+		var tasks []map[string]any
+		for rows.Next() {
+			var id string
+			var v int
+			require.NoError(t, rows.Scan(&id, &v))
+			tasks = append(tasks, map[string]any{"id": id, "version": v})
+		}
+		require.NoError(t, rows.Close())
+		require.Len(t, tasks, 200)
+		body, err := json.Marshal(map[string]any{"tasks": tasks, "assignee_user_id": r.member.String(), "confirm_owner_access": true})
+		require.NoError(t, err)
+		s := time.Now()
+		code, out, raw := bulk(t, r.svc, r.adminCtx(), r.tenant, r.admin, string(body), perms...)
+		took := time.Since(s)
+		require.Equal(t, http.StatusOK, code, raw)
+		assert.Equal(t, 200, out.Updated, raw)
+		t.Logf("BULK | 200 tasks, %-24s | %d ms", c.name, took.Milliseconds())
+		assert.Less(t, took, 15*time.Second, "half the request timeout")
 	}
 }

@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	remediationapp "github.com/openctemio/openctem/server/internal/app/remediation"
 	"github.com/openctemio/openctem/server/internal/infra/http/handler"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
@@ -191,4 +192,41 @@ func TestRemediationBulk_Refusals(t *testing.T) {
 		code, _, out := bulk(t, r.svc, r.adminCtx(), r.tenant, r.admin, body, write)
 		assert.Equal(t, http.StatusBadRequest, code, name+": "+out)
 	}
+}
+
+// cancelAfterFirst ends the request's context once the first task is changed,
+// as the request timeout or a closed connection would.
+type cancelAfterFirst struct {
+	auditRecorder
+	cancel context.CancelFunc
+}
+
+func (c *cancelAfterFirst) LogEvent(ctx context.Context, actx auditapp.AuditContext, ev auditapp.AuditEvent) error {
+	defer c.cancel()
+	return c.auditRecorder.LogEvent(ctx, actx, ev)
+}
+
+// When a bulk change is cut off, the tasks already handed over stay handed
+// over, and their new owner is still told.
+func TestRemediationBulk_CutOffStillTellsTheNewOwner(t *testing.T) {
+	r := newOwnerRig(t)
+	n := &taskNotices{}
+	r.svc.SetNotifier(n)
+	ids := r.tasks(3, r.assetA)
+	ctx, cancel := context.WithCancel(r.adminCtx())
+	defer cancel()
+	r.svc.SetAuditLogger(&cancelAfterFirst{cancel: cancel})
+
+	user := &r.member
+	in := remediationapp.BulkUpdateTasksInput{Change: remediationapp.UpdateTaskInput{TenantID: r.tenant, ActorID: &r.admin, AssigneeUserID: &user}}
+	for _, id := range ids {
+		in.Tasks = append(in.Tasks, remediationapp.BulkTaskItem{ID: id, Version: 1})
+	}
+	out, err := r.svc.BulkUpdateTasks(ctx, in, auditapp.AuditContext{})
+	require.NoError(t, err)
+	require.Len(t, out, 3)
+	assert.NoError(t, out[0].Err)
+	assert.Error(t, out[1].Err)
+	assert.Equal(t, 1, r.assigned(ids...))
+	assert.Len(t, n.got, 1, "the new owner is told about the task that changed")
 }
