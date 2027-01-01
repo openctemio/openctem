@@ -289,18 +289,19 @@ func (r *MCPOAuthRepository) LastWideRead(ctx context.Context, tenantID, userID 
 	return last, nil
 }
 
-// AsksFirstAlready implements mcpoauth.Repository. It is the rule that
-// RedeemRequest applies.
-func (r *MCPOAuthRepository) AsksFirstAlready(ctx context.Context, tenantID, userID shared.ID, clientID string, now time.Time) (bool, error) {
+// AsksFirstAlready implements mcpoauth.Repository: the newest connection
+// decides, ended or not.
+func (r *MCPOAuthRepository) AsksFirstAlready(ctx context.Context, tenantID, userID shared.ID, clientID string) (bool, error) {
 	var asks bool
 	err := r.db.QueryRowContext(ctx, `
-		SELECT EXISTS (SELECT 1 FROM (
-		         SELECT g.ask_first, g.revoked_at IS NULL AND g.expires_at > $4::timestamptz AS live,
-		                row_number() OVER (ORDER BY g.created_at DESC, g.id DESC) AS nth
-		           FROM mcp_oauth_grants g JOIN mcp_oauth_clients c ON c.id = g.client_ref
-		          WHERE g.tenant_id = $1 AND g.user_id = $2 AND c.client_id = $3) before
-		        WHERE before.ask_first AND (before.live OR before.nth = 1))`,
-		tenantID.String(), userID.String(), clientID, now).Scan(&asks)
+		SELECT COALESCE(g.ask_first, false)
+		  FROM mcp_oauth_grants g JOIN mcp_oauth_clients c ON c.id = g.client_ref
+		 WHERE g.tenant_id = $1 AND g.user_id = $2 AND c.client_id = $3
+		 ORDER BY g.created_at DESC, g.id DESC
+		 LIMIT 1`, tenantID.String(), userID.String(), clientID).Scan(&asks)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
 	if err != nil {
 		return false, fmt.Errorf("read whether an mcp connection asks first: %w", err)
 	}
@@ -345,15 +346,7 @@ func (r *MCPOAuthRepository) RedeemRequest(ctx context.Context, requestID shared
 	err = r.db.Transaction(ctx, func(tx *sql.Tx) error {
 		const qg = `
 			INSERT INTO mcp_oauth_grants (id, tenant_id, user_id, client_ref, resource, scopes, created_at, expires_at, dpop_jkt, reach_follows_person, reach_wide_seen, finding_details, wide_read, flow, approved_at, second_factor, ask_first)
-			SELECT $1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::text, $6::text[], $7::timestamptz, $8::timestamptz, NULLIF($9::text, ''), $10::boolean, $11::boolean, $14::timestamptz, $15::boolean, $12::text, COALESCE(r.approved_at, r.created_at), r.second_factor,
-			       -- It asks when the person ticked that at consent, and an application connected
-			       -- again goes on asking: its last connection counts, ended or not, and every live one.
-			       CASE WHEN r.ask_first THEN true ELSE (SELECT true FROM (
-			          SELECT p.ask_first, p.revoked_at IS NULL AND p.expires_at > $7::timestamptz AS live,
-			                 row_number() OVER (ORDER BY p.created_at DESC, p.id DESC) AS nth
-			            FROM mcp_oauth_grants p
-			           WHERE p.tenant_id = $2::uuid AND p.user_id = $3::uuid AND p.client_ref = $4::uuid) before
-			         WHERE before.ask_first AND (before.live OR before.nth = 1) LIMIT 1) END
+			SELECT $1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::text, $6::text[], $7::timestamptz, $8::timestamptz, NULLIF($9::text, ''), $10::boolean, $11::boolean, $14::timestamptz, $15::boolean, $12::text, COALESCE(r.approved_at, r.created_at), r.second_factor, r.ask_first
 			  FROM mcp_oauth_requests r WHERE r.id = $13`
 		if _, err := tx.ExecContext(ctx, qg, g.ID.String(), g.TenantID.String(), g.UserID.String(), g.Client.ID.String(),
 			g.Resource, pq.Array(scopeStrings(g.Scopes)), g.CreatedAt, g.ExpiresAt, g.DPoPJKT, g.FollowsPerson, g.ReachWideSeen, flowOrCode(g.Flow), requestID.String(), detailsTime(g.FindingDetails), g.WideRead); err != nil {
@@ -465,6 +458,14 @@ func (r *MCPOAuthRepository) GetGrantByToken(ctx context.Context, tokenHash stri
 // or a grant) is older than the last change of its person's credentials (u).
 func approvedBeforeChange(alias string) string {
 	return `COALESCE(COALESCE(` + alias + `.approved_at, ` + alias + `.created_at) <= u.credentials_changed_at, false)`
+}
+
+// usableGrant is true while the grant in the row alias has a token its
+// application can still present. A grant without one can never be used again,
+// so lists and counts leave it out until the purge removes it. now is the
+// placeholder of the current time.
+func usableGrant(alias, now string) string {
+	return `EXISTS (SELECT 1 FROM mcp_oauth_tokens t WHERE t.grant_id = ` + alias + `.id AND t.used_at IS NULL AND t.expires_at > ` + now + `)`
 }
 
 const mcpGrantSelectCols = `SELECT g.id, g.tenant_id, g.user_id, g.resource, g.scopes, g.created_at, g.last_used_at,
