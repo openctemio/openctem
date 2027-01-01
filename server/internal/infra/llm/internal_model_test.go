@@ -266,6 +266,8 @@ func TestInternalModel_TheExtraHeadersArrive(t *testing.T) {
 	inner := p
 	for wrapped := true; wrapped; {
 		switch w := inner.(type) {
+		case *observedProvider:
+			inner = w.Provider
 		case *placedProvider:
 			inner = w.Provider
 		case *rateLimitedProvider:
