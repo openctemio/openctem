@@ -4,5 +4,4 @@
   console counts, instead of showing until it ends weeks later.
 - Nothing is disconnected: its history and audit entries stay.
 - No migration.
-
-Docs: `server/docs/architecture/mcp-authorization.md`
+- Docs: server/docs/architecture/mcp-authorization.md
