@@ -35,10 +35,9 @@ export function NotSeenChip({ finding, interactive = true }: NotSeenChipProps) {
     <Badge
       variant="outline"
       data-slot="not-seen"
-      className="shrink-0 gap-1 px-1.5 text-xs font-medium"
       {...(interactive ? { tabIndex: 0 } : { title: hint })}
     >
-      <EyeOff className="h-2.5 w-2.5" aria-hidden />
+      <EyeOff aria-hidden />
       {text}
       {!interactive && <span className="sr-only">{hint}</span>}
     </Badge>
