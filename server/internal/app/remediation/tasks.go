@@ -832,6 +832,7 @@ func (s *TaskService) Reconcile(ctx context.Context) (int, error) {
 			continue
 		}
 		s.auditReconcile(ctx, tenantID, rep)
+		s.tellReopened(ctx, tenantID, rep)
 		n += len(ids)
 	}
 	return n, nil

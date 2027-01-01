@@ -116,4 +116,8 @@ type TaskRepository interface {
 	// caller acts on is the one at the version they saw.
 	OpenPrimaryIDs(ctx context.Context, tenantID, taskID shared.ID, expectedVersion int) ([]shared.ID, error)
 	RecordFixClaim(ctx context.Context, tenantID, taskID shared.ID, actor *shared.ID, data map[string]any) error
+
+	// OwnerReaders maps each person who owns one of the tasks, directly or
+	// through its team, to those of the tasks they can read.
+	OwnerReaders(ctx context.Context, tenantID shared.ID, taskIDs []shared.ID) (map[shared.ID][]shared.ID, error)
 }
