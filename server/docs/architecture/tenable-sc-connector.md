@@ -77,6 +77,13 @@ window: full when there was no successful or full sync yet, every
 otherwise the days since the last successful sync plus one. The sync interval
 is `sync_interval_minutes` (default 360, at least 60).
 
+When a connection that has synced before is refused at a scheduled sync, the
+people who may manage connections (owners, administrators and holders of
+`integrations:manage` in that organization) get one in-app notice: "Tenable.sc
+stopped syncing. Open to see how to reconnect." It is sent once until a sync
+succeeds again, and it carries no reason, name or address: the reason is shown
+on the connection itself.
+
 ## Shape
 
 ```

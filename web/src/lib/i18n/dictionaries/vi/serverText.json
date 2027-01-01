@@ -114,6 +114,8 @@
   "serverText.connector.scope_held.title": "Xác nhận trình kết nối {connector}",
   "serverText.connector.scope_planned.body": "Từ lần đồng bộ tiếp theo, các tên và địa chỉ công khai mà trình kết nối {connector} đồng bộ sẽ có mục phạm vi chính xác, nên các lượt quét có thể chạm tới chúng. Tắt tính năng này trong cài đặt của trình kết nối (Tài sản thuộc phạm vi).",
   "serverText.connector.scope_planned.title": "Tài sản từ {connector} sẽ được thêm vào phạm vi",
+  "serverText.connector.sync_stopped.body": "Mở để xem cách nối lại.",
+  "serverText.connector.sync_stopped.title": "Tenable.sc đã dừng đồng bộ",
   "serverText.content.approval_off.body": "Từ {effective_at}, việc cài đặt, cập nhật, khôi phục và gỡ nội dung sẽ không cần thêm một người khác phê duyệt. Hãy bật lại phê duyệt trước thời điểm đó để hủy.",
   "serverText.content.approval_off.title": "Phê duyệt cài đặt nội dung sắp được tắt",
   "serverText.coverage.action.budget": "Các origin bị hoãn sẽ chạy khi ngân sách yêu cầu hằng ngày cho phép; bạn không cần làm gì.",

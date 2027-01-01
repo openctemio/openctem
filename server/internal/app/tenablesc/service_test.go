@@ -7,9 +7,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/openctemio/openctem/server/internal/app/bundledconnector"
 	"github.com/openctemio/openctem/server/pkg/domain/command"
 	"github.com/openctemio/openctem/server/pkg/domain/ingestreport"
 	"github.com/openctemio/openctem/server/pkg/domain/integration"
+	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
+	scopedom "github.com/openctemio/openctem/server/pkg/domain/scope"
 	sensordom "github.com/openctemio/openctem/server/pkg/domain/sensor"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
@@ -587,5 +590,106 @@ func TestReconcile_ConnectorAssetsInScope(t *testing.T) {
 	syncOnce(t, off)
 	if len(offScope.notified)+len(offScope.added) != 0 {
 		t.Fatalf("switched off: %+v", offScope)
+	}
+}
+
+// ---- the notice of a stopped connection ----
+
+type fakeManagers struct {
+	byTenant map[shared.ID][]scopedom.Approver
+}
+
+func (f *fakeManagers) ConnectorManagers(_ context.Context, tenantID shared.ID) ([]scopedom.Approver, error) {
+	return f.byTenant[tenantID], nil
+}
+
+type fakeInbox struct {
+	sent []notificationdom.NotificationParams
+}
+
+func (f *fakeInbox) Notify(_ context.Context, p notificationdom.NotificationParams) error {
+	f.sent = append(f.sent, p)
+	return nil
+}
+
+// wireNotice gives the connector's organization one manager and another
+// organization one, and returns the inbox and the first manager.
+func wireNotice(e *env) (*fakeInbox, shared.ID) {
+	manager := shared.NewID()
+	inbox := &fakeInbox{}
+	e.svc.SetStoppedNotice(&fakeManagers{byTenant: map[shared.ID][]scopedom.Approver{
+		e.tenant:       {{UserID: manager.String()}},
+		shared.NewID(): {{UserID: shared.NewID().String()}},
+	}}, inbox)
+	return inbox, manager
+}
+
+// scheduledStep runs one due scheduled sync, six hours after the last.
+func scheduledStep(t *testing.T, e *env, intg *integration.Integration) {
+	t.Helper()
+	e.now = e.now.Add(6 * time.Hour)
+	intg.SetNextSyncAt(nil)
+	if _, err := e.svc.ScheduledSync(context.Background(), intg); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestScheduledSync_TellsOnceWhenTheConnectionStops(t *testing.T) {
+	e := newEnv(t)
+	inbox, manager := wireNotice(e)
+	syncOnce(t, e)
+
+	e.sensors.rows[e.sensorID].Status = sensordom.SensorStatusDisabled
+	scheduledStep(t, e, e.intg)
+	scheduledStep(t, e, e.intg)
+	if len(inbox.sent) != 1 {
+		t.Fatalf("two refusals in a row sent %d notices, want 1", len(inbox.sent))
+	}
+	n := inbox.sent[0]
+	if n.TenantID != e.tenant || n.Audience != notificationdom.AudienceUser || n.AudienceID == nil || *n.AudienceID != manager {
+		t.Fatalf("sent to the wrong person: %+v", n)
+	}
+	// The text is fixed: no name, number or address of anything.
+	if n.Title != "Tenable.sc stopped syncing" || n.Body != "Open to see how to reconnect." ||
+		n.Message == nil || n.Message.Code != "connector.sync_stopped" || len(n.Message.Params) != 0 ||
+		n.URL != "/settings/integrations/scanners" {
+		t.Fatalf("notice %+v message %+v", n, n.Message)
+	}
+
+	// Working again, then stopping again, is a new change.
+	e.sensors.rows[e.sensorID].Status = sensordom.SensorStatusActive
+	syncOnce(t, e)
+	e.sensors.rows[e.sensorID].Status = sensordom.SensorStatusDisabled
+	scheduledStep(t, e, e.intg)
+	if len(inbox.sent) != 2 {
+		t.Fatalf("stopped again sent %d notices in total, want 2", len(inbox.sent))
+	}
+}
+
+// The refusal that names several organizations tells the same fixed text.
+func TestScheduledSync_StoppedNoticeOnThisPlatform(t *testing.T) {
+	e := newPlatformEnv(t)
+	inbox, _ := wireNotice(e.env)
+	res, err := e.svc.RequestSync(context.Background(), e.tenant, e.pintg.ID(), TriggerManual, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	complete(t, e.env, res.CommandID, command.CommandStatusCompleted, map[string]any{})
+	e.reports.reports[res.CommandID] = []ingestreport.CoverageReport{{State: protov2.StateCompleted, ToolName: ToolName}}
+	e.bundled.err = &bundledconnector.ErrUnavailable{Reason: bundledconnector.ReasonSeveralOrganizations}
+	scheduledStep(t, e.env, e.pintg)
+	if len(inbox.sent) != 1 || inbox.sent[0].Body != "Open to see how to reconnect." {
+		t.Fatalf("notices %+v", inbox.sent)
+	}
+}
+
+// A connection that never worked did not stop.
+func TestScheduledSync_NoNoticeBeforeTheFirstSuccess(t *testing.T) {
+	e := newEnv(t)
+	inbox, _ := wireNotice(e)
+	e.sensors.rows[e.sensorID].Status = sensordom.SensorStatusDisabled
+	scheduledStep(t, e, e.intg)
+	if len(inbox.sent) != 0 {
+		t.Fatalf("notices %+v", inbox.sent)
 	}
 }
