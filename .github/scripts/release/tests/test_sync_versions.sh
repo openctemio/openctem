@@ -64,6 +64,7 @@ assert_eq "sensor bump: the manifest, its embedded copy and the bundled sensor d
   "$(printf 'server/deploy/docker-compose.relay-sensor.yml\nserver/deploy/docker-compose.sensor.yml\nserver/deploy/openctem\nserver/internal/versions/versions.yaml\nversions.yaml')" "$(changed_files "$tmp/sensorbump")"
 assert_contains "sensor bump: bundled sensor default follows" "SENSOR_VERSION:-v0.7.0}" "$(cat "$tmp/sensorbump/server/deploy/docker-compose.sensor.yml")"
 assert_contains "sensor bump: relay sensor default follows" "SENSOR_VERSION:-v0.7.0}-relay" "$(cat "$tmp/sensorbump/server/deploy/docker-compose.relay-sensor.yml")"
+# shellcheck disable=SC2016 # literal shell text of the script
 assert_contains "sensor bump: the relay command default follows" 'ver="${ver:-v0.7.0}"' "$(cat "$tmp/sensorbump/server/deploy/openctem")"
 assert_contains "sensor bump: embedded copy follows" "latest: v0.7.0" "$(cat "$tmp/sensorbump/server/internal/versions/versions.yaml")"
 assert_rc "sensor bump: in sync" 0 bash "$SYNC" --check --root "$tmp/sensorbump"
