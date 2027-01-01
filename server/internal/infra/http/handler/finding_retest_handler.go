@@ -19,13 +19,16 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/pentest"
 	retestdom "github.com/openctemio/openctem/server/pkg/domain/retest"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/user"
 	"github.com/openctemio/openctem/server/pkg/domain/vialabel"
+	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
 // FindingRetestHandler serves "Retest now" and a finding's retest history
 // (RFC-039).
 type FindingRetestHandler struct {
+	people  retestPeople
 	service *retestapp.Service
 	manual  ManualRetestSource // optional: pentest testers' retests
 	labels  vialabel.Reader
@@ -54,6 +57,45 @@ func (h *FindingRetestHandler) attachVias(w http.ResponseWriter, r *http.Request
 		attachVias(w, r, h.logger, h.labels, tenantID, vialabel.RecordPentestRetest, manual, field)
 }
 
+// retestPeople reads the people of a finding's retests in one query.
+type retestPeople interface {
+	GetByIDs(ctx context.Context, ids []shared.ID) ([]*user.User, error)
+}
+
+// SetPeople names who asked for a retest and who tested.
+func (h *FindingRetestHandler) SetPeople(p retestPeople) { h.people = p }
+
+// nameRetestPeople puts names on the retests of a finding that is not a
+// campaign's. The ids come from rows already read for the tenant.
+func nameRetestPeople(ctx context.Context, people retestPeople, data []FindingRetestResponse) error {
+	var ids []shared.ID
+	seen := map[string]bool{}
+	for _, x := range data {
+		for _, raw := range []string{x.RequestedBy, x.TestedBy} {
+			if id, err := shared.IDFromString(raw); err == nil && !seen[raw] {
+				seen[raw] = true
+				ids = append(ids, id)
+			}
+		}
+	}
+	if people == nil || len(ids) == 0 {
+		return nil
+	}
+	users, err := people.GetByIDs(ctx, ids)
+	if err != nil {
+		return err
+	}
+	names := make(map[string]string, len(users))
+	for _, u := range users {
+		names[u.ID().String()] = vulnerability.ShownPersonName(u.Name())
+	}
+	for i := range data {
+		data[i].RequestedByName = names[data[i].RequestedBy]
+		data[i].TestedByName = names[data[i].TestedBy]
+	}
+	return nil
+}
+
 // NewFindingRetestHandler creates the handler.
 func NewFindingRetestHandler(svc *retestapp.Service, log *logger.Logger) *FindingRetestHandler {
 	return &FindingRetestHandler{service: svc, logger: log}
@@ -71,6 +113,10 @@ type FindingRetestResponse struct {
 	FindingID    string `json:"finding_id"`
 	Trigger      string `json:"trigger"`
 	RequestedBy  string `json:"requested_by,omitempty"`
+	// RequestedByName and TestedByName name those people; absent on a
+	// campaign finding and for an account that no longer exists.
+	RequestedByName string `json:"requested_by_name,omitempty"`
+	TestedByName    string `json:"tested_by_name,omitempty"`
 	// Via is the AI agent or API key that asked for it; absent for a person.
 	Via    *ViaResponse `json:"via,omitempty"`
 	Status string       `json:"status"`
@@ -292,14 +338,15 @@ func (h *FindingRetestHandler) List(w http.ResponseWriter, r *http.Request) {
 	// 404, as on every pentest surface), and testers' manual retests join the
 	// history.
 	var manual []*pentest.Retest
+	campaign := false
 	if h.manual != nil {
-		m, _, merr := h.manual.ManualRetestsForFinding(r.Context(), tenantID.String(), findingID.String(),
+		m, isPentest, merr := h.manual.ManualRetestsForFinding(r.Context(), tenantID.String(), findingID.String(),
 			middleware.GetUserID(r.Context()), middleware.IsAdmin(r.Context()))
 		if merr != nil {
 			h.writeError(w, merr)
 			return
 		}
-		manual = m
+		manual, campaign = m, isPentest
 	}
 	list, err := h.service.List(r.Context(), tenantID, findingID, limit)
 	if err != nil {
@@ -315,6 +362,12 @@ func (h *FindingRetestHandler) List(w http.ResponseWriter, r *http.Request) {
 	}
 	if !h.attachVias(w, r, tenantID.String(), out.Data[:len(list)], out.Data[len(list):]) {
 		return
+	}
+	if !campaign {
+		if err := nameRetestPeople(r.Context(), h.people, out.Data); err != nil {
+			h.writeError(w, err)
+			return
+		}
 	}
 	// One history, newest first.
 	sort.SliceStable(out.Data, func(i, j int) bool { return out.Data[i].CreatedAt.After(out.Data[j].CreatedAt) })

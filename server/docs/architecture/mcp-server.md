@@ -105,7 +105,7 @@ their own page: [what the read tools send](mcp-tools/reads.md).
 | `get_asset` (`asset_id` or exact `name`) | `assets:read` | the asset page: `sections` overview, findings (open by severity, top 10 by priority), coverage, ports, lineage, changes, owners, technologies; each section is its REST endpoint's own response, and a section the caller may not read carries only an error code |
 | `compliance_posture` | `compliance:frameworks:read` | framework/control posture |
 | `list_campaigns` | `pentest:campaigns:read` | the person's campaigns, newest first: role, phase, TLP, dates, counts, next action; `phase`, `role`, `search`, `include_archived` filters, paged |
-| `my_work` (`since`, `changes_after`) | `findings:read` or `pentest:campaigns:read`; each part checks its own | what waits for the person: the Inbox counts (`waiting`), findings by deadline, open and decided requests, requests to decide, tasks, active pentest campaigns with the next action (paged). `not_included` names parts the connection may not read, and its note which of them the person may read themselves; `cursor` goes back as `since`; `changes` are the person's findings on which something happened ([read.md](mcp-tools/read.md)) |
+| `my_work` (`since`, `changes_after`) | `findings:read` or `pentest:campaigns:read`; each part checks its own | what waits for the person: the Inbox counts (`waiting`), findings by deadline, open and decided requests, requests to decide, tasks, active pentest campaigns with the next action (paged). Requests to decide follow the person's `findings:approve`, which no connection carries: the application reads them, the person decides them on the page. `not_included` names parts the connection may not read, and its note which of them the person may read themselves; `cursor` goes back as `since`; `changes` are the person's findings on which something happened ([read.md](mcp-tools/read.md)) |
 | `get_campaign` (`campaign_id`) | `pentest:campaigns:read` | campaign context: scope, rules of engagement, methodology, objectives, team (names and roles), TLP, phase |
 | `list_campaign_findings` | `pentest:findings:read` | a campaign's findings with report fields; `severity`, `status`, `search` filters and `page`/`limit` paging |
 | `get_pentest_finding` (`finding_id`) | `pentest:findings:read` | one pentest finding; evidence as counts only |
@@ -317,7 +317,7 @@ A trigger on `mcp_oauth_grants` ends the work in the transaction that ends the
 last live sign-in, whichever way that happens. `agent-work-sweep` runs every
 minute for the rest: findings that were closed, deleted, left scope or became
 pentest findings, people who left or lost the right to the finding,
-`findings:read`, `ai_triage:trigger` or `ai_work:take`, applications the policy switched off, and work whose agent
+`findings:read`, `ai:work:assign` or `ai:work:assign_own`, applications the policy switched off, and work whose agent
 gave no sign for 7 days. It has no signed-in caller, so it asks the data scope
 and the permissions for each person by name. Blocking an application for the
 whole platform ends its work in the same transaction. The sweep writes

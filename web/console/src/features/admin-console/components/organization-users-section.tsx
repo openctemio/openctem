@@ -25,7 +25,7 @@ import {
 } from '../api/use-admin-organizations'
 import { AdminConfirmDialog } from './admin-confirm-dialog'
 import type { AdminOrganizationUser, AdminOwnerInvitation } from '../types'
-import { CreateFirstOwnerDialog } from './create-first-owner-dialog'
+import { CreateFirstOwnerButton, CreateFirstOwnerDialog } from './create-first-owner-dialog'
 import { OwnerInvitationPanel } from './owner-invitation'
 import { OwnerRecoveryDialog } from './owner-recovery-dialog'
 
@@ -143,6 +143,14 @@ export function OrganizationUsersSection({
     expiresAt?: string
     email: string
   } | null>(null)
+  // The owner dialog shows a one-time link and its own success removes the
+  // button that opened it, so it is mounted here, apart from both buttons.
+  const [ownerDialogOpen, setOwnerDialogOpen] = useState(false)
+  const [changingInvitee, setChangingInvitee] = useState(false)
+  const openOwnerDialog = (change: boolean) => {
+    setChangingInvitee(change)
+    setOwnerDialogOpen(true)
+  }
   const [emailFor, setEmailFor] = useState<AdminOrganizationUser | null>(null)
   const [newEmail, setNewEmail] = useState('')
   const columns = useUserColumns({
@@ -213,13 +221,7 @@ export function OrganizationUsersSection({
           />
         )}
         {canBootstrap && !invitation && (
-          <CreateFirstOwnerDialog
-            tenantId={tenantId}
-            onCreated={() => {
-              refresh()
-              onChanged?.()
-            }}
-          />
+          <CreateFirstOwnerButton onClick={() => openOwnerDialog(false)} />
         )}
       </div>
       {invitation && (
@@ -231,14 +233,19 @@ export function OrganizationUsersSection({
           emailDelivery={emailDelivery}
           changeInvitee={
             canBootstrap ? (
-              <CreateFirstOwnerDialog
-                tenantId={tenantId}
-                changeInvitee
-                emailDelivery={emailDelivery}
-                onCreated={changed}
-              />
+              <CreateFirstOwnerButton changeInvitee onClick={() => openOwnerDialog(true)} />
             ) : undefined
           }
+        />
+      )}
+      {canManage && (
+        <CreateFirstOwnerDialog
+          tenantId={tenantId}
+          changeInvitee={changingInvitee}
+          emailDelivery={emailDelivery}
+          open={ownerDialogOpen}
+          onOpenChange={setOwnerDialogOpen}
+          onCreated={changed}
         />
       )}
       {noEmail && users.some(needsHandOverLink) && (

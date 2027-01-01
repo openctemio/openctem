@@ -881,6 +881,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		FindingActions: findingActionsHandler,
 		FindingRetest: func() *handler.FindingRetestHandler {
 			h := handler.NewFindingRetestHandler(svc.Retest, log)
+			h.SetPeople(repos.User)
 			if svc.Pentest != nil {
 				h.SetManualRetestSource(svc.Pentest) // pentest testers' retests join the history
 			}

@@ -237,7 +237,9 @@ export function PathScoreCard({
               </span>
               <b className="shrink-0 font-semibold tabular-nums">
                 {r.weight === null
-                  ? t('prioritization.attackPath.weightHidden', 'hidden')
+                  ? r.node.hidden
+                    ? t('prioritization.attackPath.weightHidden', 'hidden')
+                    : t('prioritization.attackPath.weightUnknown', 'unknown')
                   : i === 0
                     ? formatWeight(r.weight)
                     : t('prioritization.attackPath.times', '× {w}', { w: formatWeight(r.weight) })}
@@ -248,12 +250,17 @@ export function PathScoreCard({
         <li className="mt-1 flex justify-between gap-3 border-t border-border-subtle pt-2">
           <span>{t('prioritization.attackPath.likelihood', 'Path likelihood')}</span>
           <b className="font-semibold tabular-nums" data-testid="path-likelihood">
-            {score.likelihood === null
-              ? t(
-                  'prioritization.attackPath.likelihoodHidden',
-                  'Withheld, a step is outside your access'
-                )
-              : formatWeight(score.likelihood)}
+            {score.likelihood !== null
+              ? formatWeight(score.likelihood)
+              : score.rows.some((r) => r.node.hidden)
+                ? t(
+                    'prioritization.attackPath.likelihoodHidden',
+                    'Withheld, a step is outside your access'
+                  )
+                : t(
+                    'prioritization.attackPath.likelihoodUnknown',
+                    'Not given, a step has no open finding'
+                  )}
           </b>
         </li>
       </ol>
