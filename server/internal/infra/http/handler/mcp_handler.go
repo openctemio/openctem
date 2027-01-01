@@ -200,6 +200,9 @@ type mcpTool struct {
 	// arguments does, instead of ActPerm; the strictest counts. With nil it
 	// names every kind the tool can do.
 	actPerms func(args json.RawMessage) []string
+	// actPermsOf replaces actPerms for one call, where only the stored records
+	// say what the call does.
+	actPermsOf func(ctx context.Context, tenantID string, args json.RawMessage) ([]string, error)
 	// Acts are the kinds of work the tool does beyond the one of its
 	// permission: a permission is often wider than the act. The strictest
 	// counts, so a kind that asks is asked for (aiact.DecideAct).
@@ -340,6 +343,7 @@ type MCPHandler struct {
 	signInRules middleware.StepUpPolicyProvider
 	// mover and moveFollows back update_findings (SetFindingStatusTool).
 	mover       MCPFindingMover
+	undoer      MCPUndoer // takes recorded changes back
 	moveFollows finding.MoveFollowers
 	// takers and owners say who works on a finding (SetFindingAssigners).
 	takers MCPFindingTaker

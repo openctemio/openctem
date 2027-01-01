@@ -20,6 +20,7 @@ const (
 	toolNameWithdrawRequest      = "withdraw_request"
 	toolNameReportFix            = "report_fix"
 	toolNameDraftPentestFinding  = "draft_pentest_finding"
+	toolNameUndoChange           = "undo_change"
 	toolNameRequestRetest        = "request_retest"
 )
 
@@ -32,6 +33,7 @@ var mcpActClasses = map[string]actClass{ //nolint:gochecknoglobals // the one re
 	toolNameUpdateFindings:       actWork,
 	toolNameProposeFindingStatus: actWork,
 	toolNameWithdrawRequest:      actWork,
+	toolNameUndoChange:           actWork,
 	// A fix claim queues a check that reaches the target.
 	toolNameReportFix:           actOther,
 	toolNameDraftPentestFinding: actOther,

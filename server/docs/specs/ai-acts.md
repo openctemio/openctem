@@ -215,8 +215,8 @@ person choose and asking inside the application are planned.
   campaign is closed to AI applications.
 - **R14.** The person gets a notice when an application said "fixed" or withdrew a request for them. What an
   application does in quick succession is one notice with the counts.
-- **R15.** A wrong "fixed" is undone as in the console: by the check that follows, or by somebody who may verify fixes. An
-  application cannot do it.
+- **R15.** A wrong "fixed" is undone as in the console: by the check that follows, or by somebody who may verify fixes. The
+  application that said it can take it back while the finding still holds what it left (R34).
 
 ### The record of a change
 
@@ -236,8 +236,6 @@ person choose and asking inside the application are planned.
 - **R25.** Every tool that changes something is either recorded or listed in `mcp_ai_change.go` with the reason: a comment changes
   no field, a withdrawn request leaves the finding as it is, a new pentest draft has no earlier value, a check asked for has its
   own record and changes no field. A call that only files a request changes no field, so it leaves no record.
-
-Only the record exists. Nothing reads it yet: no page, API or undo.
 
 ### What an AI concluded
 
@@ -304,6 +302,34 @@ Only the record exists. Nothing reads it yet: no page, API or undo.
   finding that stays end too when the other one brings something they did not know: a newer comment by a person, a newer check that
   gave an answer, or a detection by another rule or with another kind of proof. When the current result of the finding that goes
   contradicts the one of the finding that stays, the latter becomes disputed.
+
+### Undo
+
+- **R34.** A person takes back, within 30 days, changes an application made at once for them: `POST
+  /api/v1/ai-work/runs/{run}/undo` with 1 to 200 `change_ids`, from their own signed-in session (never an API key or an
+  application), also while AI is switched off; or the tool `undo_change`, for the changes of that same connection only. Somebody
+  else's changes cannot be taken back.
+- **R35.** Only the values of the record are put back, and only where the finding still holds exactly what the change left.
+  Of the teams, only the one this change added is taken off, and only while it is still assigned (R8f); a team a rule or a
+  person put there stays. Otherwise the finding stays as it is and the answer names who changed it since, and when. Undo is the only way back to New.
+  Comments, sent tickets and started checks stay; a linked ticket is told the status again. A lifecycle label within a status
+  is not put back. Only the values are compared: a finding that somebody moved away and later set to the very same value
+  again is not told apart from an untouched one.
+- **R36.** Rights are read for each finding when its turn comes: the person may still work on it, and holds `findings:status`
+  for a status (`findings:fix_apply` is enough to take back the start or the claim of a fix of their own), `findings:assign`
+  for the assignee and the team, `findings:write` for tags. Any of `findings:status`, `findings:fix_apply` and
+  `findings:assign` lets a person into the call. The former assignee returns only if they may still be assigned, else nobody.
+  Through the tool, an undo is each kind of work it puts back (status, assign): where the organization keeps one of them from
+  AI, or asks first, that holds for the undo too, and the page names every value that goes back.
+- **R37.** Each change has its own result, and one that stays leaves the others: `undone`, `already_undone`, `changed`,
+  `not_found` (no such record for this caller, another run, another connection through the tool, a finding out of sight: all
+  alike), `not_allowed`, `merged` (with the finding that goes on), `deleted`, `too_old`, `not_undoable` (the finding was
+  closed before the change). Through the API, a run with none of the caller's changes among the ids answers 404.
+- **R38.** The record is marked undone, with who and when, in the transaction of the change that puts the values back. Of two
+  undos at once, one wins and the other reads `already_undone`. Undo adds to the history and removes nothing, and is not
+  itself recorded.
+- **R39.** The answer of `update_findings`, `report_fix` and a `propose_finding_status` decision applied at once names, for
+  each finding it changed and recorded, its `change_id` and the `run_id`.
 
 ## Acceptance scenarios
 
@@ -437,7 +463,8 @@ Only the record exists. Nothing reads it yet: no page, API or undo.
   `change_mode_version` (default 0, counts changes of the mode). Every existing row gets the defaults. Nothing reads or writes
   them yet.
 - `mcp_ai_changes`: one row for each finding a call changed at once (R26). References to the finding and to persons become
-  empty when those are deleted. Rows are kept; no purge removes them yet.
+  empty when those are deleted. Rows are kept; no purge removes them yet. Two nullable columns, `undone_at` and `undone_by`
+  (R38); existing rows are not undone.
 - `mcp_ai_changes.team_added_id`: the team a finding was given to by the change. It is written in the transaction that gives it.
 - One table, `finding_ai_results`: one row for each result, with how it is known, what it names as new evidence, the result it
   answered, whether the two contradict each other, the comment it came with, the label of the application, when and why it ended,
@@ -510,6 +537,13 @@ Only the record exists. Nothing reads it yet: no page, API or undo.
 | 18 | `TestFindingsList_AIChecked` |
 | 19 | `TestAICheckRefusedOnFindingsThatStayWithPeople`, `TestCommentWithAResult` |
 | 20 | `TestApproveAndMerge_KeepsAIResults` |
+| R34, R35 | `TestUndo_RestoresStatusReasonAndAssignee`, `TestUndo_KeepsWhatAPersonTouched`, `TestUndo_AnOwnDecision` |
+| R35, R8f | `TestUndo_TakesBackAnAssignment`, `TestUndo_AnAssignmentChangedSinceStays`, `TestUndo_ANameThatIsAnAddressIsNotShown` |
+| R36 | `TestUndo_ReadsRightsFresh`, `TestUndo_AnAssignmentNeedsTheRightToAssign`, `TestUndo_FollowsTheKindsOfWhatItPutsBack`, `TestUndo_TheConfirmPageShowsEveryValue` |
+| R37 | `TestUndo_OtherTenantIs404`, `TestUndo_AnotherConnectionIsRefused`, `TestUndo_EachChangeHasItsOwnResult` |
+| R38 | `TestUndo_ConcurrentHasOneWinner` |
+| R39 | `TestUndo_TheToolTakesBackItsOwnChanges`, `TestUndo_AnOwnDecision` |
+| Each rule number is used once | `TestAIActsRuleNumbersAreUnique` |
 
 ## Planned
 

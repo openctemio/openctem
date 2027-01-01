@@ -224,6 +224,11 @@ func (h *MCPHandler) toolProposeFindingStatus(ctx context.Context, tenantID stri
 		h.auditOwnDecision(ctx, tenantID, approval)
 		out["status"] = "applied"
 		out[answerNext] = "Done: the finding has this status now, decided in the user's name through this application."
+		if fid, err := shared.IDFromString(a.FindingID); err == nil {
+			if change, run := writtenChange(ctx, fid); change != "" {
+				out[fieldChangeID], out[fieldRunID] = change, run
+			}
+		}
 		return answered(out, answerDone, sayDone+"The finding has this status now."), nil
 	}
 	out[answerNext] = "Nothing has changed on the finding. You cannot decide this request. The user's organization " +

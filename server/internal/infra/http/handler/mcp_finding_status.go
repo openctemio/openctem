@@ -70,6 +70,8 @@ const (
 
 	errFindingUUID   = "finding_id must be a finding UUID"
 	fieldListChanged = "changed"
+	fieldChangeID    = "change_id"
+	fieldRunID       = "run_id"
 )
 
 // Why one finding of a list stays as it is, when it is not an error code of
@@ -546,6 +548,9 @@ func (h *MCPHandler) toolFindingStatus(ctx context.Context, tenantID string, raw
 			say += " " + status
 		}
 	}
+	if change, run := writtenChangeOf(ctx, id); change != "" {
+		out[fieldChangeID], out[fieldRunID] = change, run
+	}
 	return answered(out, state, say), nil
 }
 
@@ -561,6 +566,8 @@ var saidAssigned = map[string]string{ //nolint:gochecknoglobals // fixed words
 type statusChanged struct {
 	FindingID string `json:"finding_id"`
 	Status    string `json:"finding_status"`
+	// ChangeID names the record undo_change takes back.
+	ChangeID string `json:"change_id,omitempty"`
 	// Assigned is you, owner, team or nobody, where the assignee changed.
 	Assigned    string `json:"assigned,omitempty"`
 	WorkStarted bool   `json:"work_started,omitempty"`
@@ -591,7 +598,7 @@ func (h *MCPHandler) applyStatusList(ctx context.Context, tenantID string, chang
 	ctx, cancel := context.WithTimeout(ctx, statusListTimeout)
 	defer cancel()
 	done, left := []statusChanged{}, []statusUnchanged{}
-	start, notReached, half := now(), 0, 0
+	start, notReached, half, runID := now(), 0, 0, ""
 	for _, c := range changes {
 		if now().Sub(start) >= budget {
 			notReached++
@@ -600,7 +607,12 @@ func (h *MCPHandler) applyStatusList(ctx context.Context, tenantID string, chang
 		}
 		made, code, err := h.applyFindingChange(ctx, tenantID, c, "")
 		if err == nil {
-			done = append(done, statusChanged{c.FindingID, made.status, made.assigned, made.started, made.notAssigned})
+			change, run := writtenChangeOf(ctx, c.FindingID)
+			if run != "" {
+				runID = run
+			}
+			done = append(done, statusChanged{FindingID: c.FindingID, Status: made.status, ChangeID: change,
+				Assigned: made.assigned, WorkStarted: made.started, NotAssigned: made.notAssigned})
 			if made.notAssigned != "" {
 				half++
 			}
@@ -634,7 +646,11 @@ func (h *MCPHandler) applyStatusList(ctx context.Context, tenantID string, chang
 	if notReached > 0 {
 		say += fmt.Sprintf(" %d were not reached in time. Send those again.", notReached)
 	}
-	return answered(map[string]any{"done": len(done), fieldListChanged: done, "unchanged": left}, state, say)
+	out := map[string]any{"done": len(done), fieldListChanged: done, "unchanged": left}
+	if runID != "" {
+		out[fieldRunID] = runID
+	}
+	return answered(out, state, say)
 }
 
 // codeNotAssigned marks a finding of a pressed change whose status changed and

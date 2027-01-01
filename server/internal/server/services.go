@@ -1747,6 +1747,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 
 	// Wire activity service dependencies
 	s.Vulnerability.SetActivityService(s.FindingActivity)    // Wire activity tracking
+	s.Vulnerability.SetAIChangeReader(repos.Finding)         // undo of changes made at once
 	s.Vulnerability.SetTaskRecomputer(repos.RemediationTask) // a delete re-derives the tasks that held the findings
 	s.Vulnerability.SetUserRepository(repos.User)            // Wire user lookup for activity records
 

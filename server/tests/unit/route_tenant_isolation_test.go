@@ -90,6 +90,7 @@ var tenantIsolationRegistry = map[string]isolationDecl{ //nolint:gochecknoglobal
 
 	// --- sql: declared (burn-down: add a cross-organization test) ------------------
 	"/api/v1/ai":                      {isoSQL, nil, sqlHow},
+	"/api/v1/ai-work":                 {isoTested, []string{"TestUndo_OtherTenantIs404"}, "undo of the changes of a run"},
 	"/api/v1/api-specs":               {isoSQL, nil, sqlHow},
 	"/api/v1/asset-types":             {isoSQL, nil, sqlHow + "; platform types are shared, own types are tenant rows"},
 	"/api/v1/assignment-rules":        {isoSQL, nil, sqlHow},
@@ -185,6 +186,7 @@ var tenantIsolationRegistry = map[string]isolationDecl{ //nolint:gochecknoglobal
 // alone is safe>".
 var tenantIsolationRoutes = map[string]string{ //nolint:gochecknoglobals // registry
 	"GET /api/v1/organization/access-reviews/{id}/export": "test: TestAccessReview_Export",
+	"POST /api/v1/ai-work/runs/{id}/undo":                 "test: TestUndo_OtherTenantIs404",
 	// Each organization's own MCP address.
 	"POST /api/v1/mcp/o/{key}":                                     "test: TestMCPAPIKeyAtOwnAddress",
 	"GET /.well-known/oauth-protected-resource/api/v1/mcp/o/{key}": "scope: public metadata that echoes the address asked for and reads no organization",

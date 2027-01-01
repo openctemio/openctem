@@ -300,6 +300,7 @@
 /api/v1/admin/version-check/enabled PUT none: platform
 /api/v1/admin/version-check/import POST none: platform
 /api/v1/agent-work POST none: browser
+/api/v1/ai-work/runs/{id}/undo POST tool: undo_change
 /api/v1/ai/agents GET none: open
 /api/v1/ai/agents POST none: admin
 /api/v1/ai/agents/{id} DELETE none: admin
