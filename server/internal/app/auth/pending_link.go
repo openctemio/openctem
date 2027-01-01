@@ -294,7 +294,13 @@ func (s *OAuthService) authenticatedSince(ctx context.Context, userID, sessionID
 	if err != nil {
 		return ErrPendingLinkInvalid
 	}
-	at, err := store.RecentAuthAt(ctx, sid, uid)
+	// A link is an act on the account. A sign-in through an organization's
+	// provider counts as made for that organization.
+	sess, err := s.sessionRepo.GetByID(ctx, sid)
+	if err != nil {
+		return ErrPendingLinkNeedsSignIn
+	}
+	at, err := store.RecentAuthAt(ctx, sid, uid, sess.IDPTenantID())
 	if err != nil {
 		return ErrPendingLinkNeedsSignIn
 	}

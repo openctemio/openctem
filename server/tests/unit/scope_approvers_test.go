@@ -52,7 +52,7 @@ type fakeTOTP struct {
 	calls int
 }
 
-func (f *fakeTOTP) VerifyFreshTOTP(context.Context, string, string) error {
+func (f *fakeTOTP) VerifyFreshTOTP(context.Context, string, string, string) error {
 	f.calls++
 	return f.err
 }

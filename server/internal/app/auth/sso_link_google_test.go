@@ -158,16 +158,16 @@ type stampedLinkSessions struct {
 	stamps []time.Time
 }
 
-func (r *stampedLinkSessions) MarkStepUp(_ context.Context, _, _ shared.ID, at time.Time) (bool, error) {
+func (r *stampedLinkSessions) MarkStepUp(_ context.Context, _, _ shared.ID, _ shared.ID, at time.Time) (bool, error) {
 	r.stamps = append(r.stamps, at)
 	return true, nil
 }
 
-func (*stampedLinkSessions) RecentAuthAt(context.Context, shared.ID, shared.ID) (time.Time, error) {
+func (*stampedLinkSessions) RecentAuthAt(context.Context, shared.ID, shared.ID, shared.ID) (time.Time, error) {
 	return time.Time{}, nil
 }
 
-func (*stampedLinkSessions) SpendRecentAuth(context.Context, shared.ID, shared.ID, time.Time) (bool, error) {
+func (*stampedLinkSessions) SpendRecentAuth(context.Context, shared.ID, shared.ID, shared.ID, time.Time) (bool, error) {
 	return false, nil
 }
 

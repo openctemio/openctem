@@ -57,6 +57,7 @@ const SETTINGS: [group: string, rows: string[]][] = [
       'Alerts',
       'Sign-up',
       'Social login',
+      'Sign-in',
       'CAPTCHA',
       'Limits',
       'Two-factor',

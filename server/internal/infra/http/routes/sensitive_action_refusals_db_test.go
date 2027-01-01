@@ -40,7 +40,7 @@ import (
 // switchableStepUp answers "authenticated just now" or "an hour ago".
 type switchableStepUp struct{ fresh *bool }
 
-func (s switchableStepUp) RecentAuthAt(context.Context, string, string) (time.Time, error) {
+func (s switchableStepUp) RecentAuthAt(context.Context, string, string, string) (time.Time, error) {
 	if *s.fresh {
 		return time.Now(), nil
 	}

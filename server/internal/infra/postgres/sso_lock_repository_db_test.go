@@ -552,19 +552,19 @@ func TestEndedByLock_ConfirmsNothing(t *testing.T) {
 	person := f.member(t, memberWays{directory: true})
 	sessions := NewSessionRepository(f.db)
 	id := f.open(t, f.federated(t, person, ""))
-	if ok, err := sessions.MarkStepUp(ctx, id, person, time.Now()); err != nil || !ok {
+	if ok, err := sessions.MarkStepUp(ctx, id, person, f.tenant, time.Now()); err != nil || !ok {
 		t.Fatalf("before: %v %v", ok, err)
 	}
 	f.turnOff(t, ip.ID(), true)
 	f.exec(t, `UPDATE sessions SET status = 'active' WHERE id = $1`, id.String()) // as an older instance leaves it
 
-	if ok, err := sessions.MarkStepUp(ctx, id, person, time.Now()); err != nil || ok {
+	if ok, err := sessions.MarkStepUp(ctx, id, person, f.tenant, time.Now()); err != nil || ok {
 		t.Errorf("confirmed: %v %v", ok, err)
 	}
-	if ok, err := sessions.SpendRecentAuth(ctx, id, person, time.Now().Add(-time.Hour)); err != nil || ok {
+	if ok, err := sessions.SpendRecentAuth(ctx, id, person, f.tenant, time.Now().Add(-time.Hour)); err != nil || ok {
 		t.Errorf("used an earlier confirmation: %v %v", ok, err)
 	}
-	if _, err := sessions.RecentAuthAt(ctx, id, person); !errors.Is(err, session.ErrSessionNotFound) {
+	if _, err := sessions.RecentAuthAt(ctx, id, person, f.tenant); !errors.Is(err, session.ErrSessionNotFound) {
 		t.Errorf("recent sign-in: %v, want ErrSessionNotFound", err)
 	}
 	list, err := sessions.GetActiveByUserID(ctx, person)
