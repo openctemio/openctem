@@ -195,6 +195,11 @@ func (rl *RateLimiter) serveKeyed(w http.ResponseWriter, r *http.Request, k stri
 	next.ServeHTTP(w, r)
 }
 
+// refundKeyed gives one token back to key's bucket, never above its burst.
+func (rl *RateLimiter) refundKeyed(key string) {
+	rl.getVisitor(key).ReserveN(time.Now(), -1)
+}
+
 // retryAfterSeconds is how long until one request is allowed again.
 func (rl *RateLimiter) retryAfterSeconds() int {
 	if rl.rate <= 0 {
@@ -502,7 +507,7 @@ func (a *AuthRateLimiter) Stop() {
 // LoginMiddleware returns middleware for login endpoints.
 // Applies strict rate limiting to prevent brute-force attacks.
 func (a *AuthRateLimiter) LoginMiddleware() func(http.Handler) http.Handler {
-	return a.loginLimiter.middleware(getClientIP)
+	return a.loginLimiter.middleware(clientNetwork)
 }
 
 // FederatedMiddleware returns middleware for one step of a federated
@@ -527,7 +532,7 @@ func (a *AuthRateLimiter) BackchannelLogoutMiddleware() func(http.Handler) http.
 // (the mfa_token in the JSON body, hashed) and a looser per-IP ceiling across
 // challenges. A request without a token is limited by IP only.
 func (a *AuthRateLimiter) MFAMiddleware() func(http.Handler) http.Handler {
-	perIP := a.mfaIPLimiter.middleware(func(r *http.Request) string { return "mfa-ip:" + getClientIP(r) })
+	perIP := a.mfaIPLimiter.middleware(func(r *http.Request) string { return "mfa-ip:" + clientNetwork(r) })
 	perChallenge := a.mfaLimiter.middleware(mfaChallengeKey)
 	return func(next http.Handler) http.Handler {
 		return perIP(perChallenge(next))
@@ -539,12 +544,12 @@ func (a *AuthRateLimiter) MFAMiddleware() func(http.Handler) http.Handler {
 // address and the second-step rate per signed-in person, so neither one
 // address nor one account can try many codes. It runs after authentication.
 func (a *AuthRateLimiter) UserCodeMiddleware() func(http.Handler) http.Handler {
-	perIP := a.loginLimiter.middleware(func(r *http.Request) string { return "user-code-ip:" + getClientIP(r) })
+	perIP := a.loginLimiter.middleware(func(r *http.Request) string { return "user-code-ip:" + clientNetwork(r) })
 	perUser := a.mfaLimiter.middleware(func(r *http.Request) string {
 		if u := GetUserID(r.Context()); u != "" {
 			return "user-code-user:" + u
 		}
-		return "user-code-ip:" + getClientIP(r)
+		return "user-code-ip:" + clientNetwork(r)
 	})
 	return func(next http.Handler) http.Handler {
 		return perIP(perUser(next))
@@ -556,7 +561,7 @@ func (a *AuthRateLimiter) UserCodeMiddleware() func(http.Handler) http.Handler {
 // token is kept as the bucket key.
 func mfaChallengeKey(r *http.Request) string {
 	if r.Body == nil {
-		return "mfa-ip:" + getClientIP(r)
+		return "mfa-ip:" + clientNetwork(r)
 	}
 	body, err := io.ReadAll(io.LimitReader(r.Body, mfaBodyLimit))
 	_ = r.Body.Close()
@@ -565,7 +570,7 @@ func mfaChallengeKey(r *http.Request) string {
 		MFAToken string `json:"mfa_token"`
 	}
 	if err != nil || json.Unmarshal(body, &v) != nil || v.MFAToken == "" {
-		return "mfa-ip:" + getClientIP(r)
+		return "mfa-ip:" + clientNetwork(r)
 	}
 	sum := sha256.Sum256([]byte(v.MFAToken))
 	return "mfa-challenge:" + hex.EncodeToString(sum[:16])
@@ -584,12 +589,12 @@ func (a *AuthRateLimiter) TokenExchangeMiddleware() func(http.Handler) http.Hand
 
 // RegisterMiddleware returns middleware for registration endpoints.
 func (a *AuthRateLimiter) RegisterMiddleware() func(http.Handler) http.Handler {
-	return a.registerLimiter.middleware(getClientIP)
+	return a.registerLimiter.middleware(clientNetwork)
 }
 
 // PasswordMiddleware returns middleware for password reset/forgot endpoints.
 func (a *AuthRateLimiter) PasswordMiddleware() func(http.Handler) http.Handler {
-	return a.passwordLimiter.middleware(getClientIP)
+	return a.passwordLimiter.middleware(clientNetwork)
 }
 
 // =============================================================================

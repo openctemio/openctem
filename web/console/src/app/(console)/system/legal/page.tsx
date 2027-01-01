@@ -20,7 +20,7 @@ export default function LegalSettingsPage() {
 
   return (
     <SettingsPage
-      title={t('admin.legal.pageTitle', 'Legal')}
+      title={t('admin.nav.legal', 'Legal and contact')}
       description={t('admin.legal.pageDescription', 'What visitors see before they sign in.')}
       state={error ? 'error' : isLoading || !data ? 'loading' : 'ready'}
       error={error}

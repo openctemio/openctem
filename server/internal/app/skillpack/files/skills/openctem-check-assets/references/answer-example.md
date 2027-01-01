@@ -23,4 +23,4 @@ All names and numbers here are made up. Translate headings and sentences into th
 1. Name an owner, in OpenCTEM on the page of the asset.
 2. Repair the sign-in of the web scan. Until then "no findings in the application" means nothing.
 
-Asked on 30 January, 09:10.
+From OpenCTEM of Example Shop, 30 January, 09:10.

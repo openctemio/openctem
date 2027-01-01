@@ -157,7 +157,7 @@ function badgeLabel(
         : t('components.aiBadge.agent', 'AI agent')
     default:
       return verb === 'proposed'
-        ? t('findings.aiProposal.badge', 'Proposed by AI triage')
-        : t('components.aiBadge.suggestedBuiltin', 'Suggested by AI triage')
+        ? t('findings.aiProposal.badge', 'Proposed by AI check')
+        : t('components.aiBadge.suggestedBuiltin', 'Suggested by AI check')
   }
 }

@@ -160,7 +160,7 @@ func TestPhase2DB_RetestFixIsAnnouncedUnknownIsNot(t *testing.T) {
 	fx.autoResolve(true)
 	fixed := fx.newFinding(fx.asset, "confirmed", "tpl-fixed")
 	rt := fx.request(svc, fixed)
-	fx.finishAttempt(rt.CheckCommandID, "not_detected", "https://shop.example.com/admin", 404)
+	fx.finishAttempt(rt.CheckCommandID, "not_detected", "https://shop.example.com/admin", 200)
 	fx.finish(rt.ReachCommandID, "detected", "")
 	svc.OnCommandFinished(context.Background(), fx.tenant, *rt.ReachCommandID)
 
@@ -203,7 +203,7 @@ func TestPhase2DB_ProofOfFixRetestsAFixAppliedFinding(t *testing.T) {
 	if rt.Trigger != retestdom.TriggerProofOfFix || rt.RequestedBy != nil {
 		t.Fatalf("retest = %+v, want a system proof_of_fix retest", rt)
 	}
-	fx.finishAttempt(rt.CheckCommandID, "not_detected", "https://shop.example.com/admin", 404)
+	fx.finishAttempt(rt.CheckCommandID, "not_detected", "https://shop.example.com/admin", 200)
 	fx.finish(rt.ReachCommandID, "detected", "")
 	svc.OnCommandFinished(context.Background(), fx.tenant, *rt.CheckCommandID)
 	// Verified fixed, awaiting a person: the status stays, the validation

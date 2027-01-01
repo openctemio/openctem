@@ -337,6 +337,15 @@ most 1000 pending items per tenant, 200 per sensor, 16 MiB per item and 512 MiB
 of pending payload per tenant; beyond that the report is refused (`422 RESULTS_QUARANTINE_FULL`, v2 item error
 `quarantine_full`), so a stolen key cannot fill the database.
 
+Holding is part of saving the report. When the database cannot take a held
+item for a moment (lost connection, failover, deadlock), intake does not
+finish the report without it: the worker runs the report again with its usual
+back-off, and the unchanged payload stays with the report. An item already
+held is recognized on the rerun and not stored twice. After the last attempt
+the report is marked failed and keeps its payload. A package list that cannot
+be written for the same reason is retried the same way. A full quarantine is
+not retried: it is reported as above.
+
 | Endpoint | Permission | |
 |---|---|---|
 | `GET /api/v1/sensors/quarantined-results?status=&sensor_id=&page=&per_page=` | `sensors:write` | newest first, no payload |

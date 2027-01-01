@@ -20,12 +20,13 @@ import (
 // interopRepo records interop writes and VEX calls.
 type interopRepo struct {
 	stubFindingRepository
-	updates  []vulnerability.InteropUpdate
-	vexCalls int
-	vexDry   []bool
-	vexItems []vulnerability.VEXNotAffected
-	vexMatch []shared.ID
-	tenants  []shared.ID
+	updates    []vulnerability.InteropUpdate
+	vexCalls   int
+	vexDry     []bool
+	vexItems   []vulnerability.VEXNotAffected
+	vexMatch   []shared.ID
+	vexRefused []shared.ID
+	tenants    []shared.ID
 }
 
 func (r *interopRepo) UpdateInteropBatch(_ context.Context, tenantID shared.ID, u []vulnerability.InteropUpdate) (int64, error) {
@@ -34,11 +35,11 @@ func (r *interopRepo) UpdateInteropBatch(_ context.Context, tenantID shared.ID, 
 	return int64(len(u)), nil
 }
 
-func (r *interopRepo) ApplyVEXNotAffected(_ context.Context, tenantID shared.ID, _ string, items []vulnerability.VEXNotAffected, dryRun bool) ([]shared.ID, error) {
+func (r *interopRepo) ApplyVEXNotAffected(_ context.Context, tenantID shared.ID, _ string, items []vulnerability.VEXNotAffected, refused []shared.ID, dryRun bool) ([]shared.ID, error) {
 	r.tenants = append(r.tenants, tenantID)
 	r.vexCalls++
 	r.vexDry = append(r.vexDry, dryRun)
-	r.vexItems = items
+	r.vexItems, r.vexRefused = items, refused
 	return r.vexMatch, nil
 }
 
@@ -314,4 +315,29 @@ func TestIdentityHints(t *testing.T) {
 	assert.Len(t, long["fqdn"], maxHintLen)
 	_, hasMACs := long["mac_addresses"]
 	assert.False(t, hasMACs, "empty MACs are dropped")
+}
+
+type refuseVEX map[shared.ID]bool
+
+func (r refuseVEX) RefusedVEXRequests(context.Context, shared.ID, []shared.ID) (map[shared.ID]bool, error) {
+	return r, nil
+}
+
+// A finding nobody could approve the request for is counted nowhere and asked
+// about by nobody.
+func TestRequestVEX_LeavesOutWhatNobodyCanApprove(t *testing.T) {
+	ok, no := shared.NewID(), shared.NewID()
+	for _, dry := range []bool{true, false} {
+		repo := &interopRepo{vexMatch: []shared.ID{ok, no}}
+		p := &FindingProcessor{vexGuard: refuseVEX{no: true}}
+		ids, err := p.requestVEX(t.Context(), repo, shared.NewID(), "trivy", []vulnerability.VEXNotAffected{{}}, dry)
+		require.NoError(t, err)
+		if dry {
+			assert.Equal(t, []shared.ID{ok}, ids)
+			assert.Equal(t, []bool{true}, repo.vexDry)
+			continue
+		}
+		assert.Equal(t, []bool{true, false}, repo.vexDry)
+		assert.Equal(t, []shared.ID{no}, repo.vexRefused)
+	}
 }

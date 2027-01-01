@@ -54,8 +54,8 @@ interface ConnectionsListProps {
   organizationChanges?: 'at_once' | 'ask' | 'read_only'
   emptyTitle: string
   emptyDescription: string
-  /** The next step the empty text names (how to connect one). */
-  emptyAction?: ReactNode
+  /** The way to connect one, above the list and in its place when it is empty. */
+  action?: ReactNode
 }
 
 /** Holds a scope that changes something: every other one only reads. */
@@ -85,7 +85,7 @@ export function ConnectionsList({
   organizationChanges = 'at_once',
   emptyTitle,
   emptyDescription,
-  emptyAction,
+  action,
 }: ConnectionsListProps) {
   const { t } = useTranslation()
   const [pending, setPending] = useState<McpConnection | null>(null)
@@ -114,12 +114,7 @@ export function ConnectionsList({
   }
   if (!connections || connections.length === 0) {
     return (
-      <EmptyState
-        icon={Bot}
-        title={emptyTitle}
-        description={emptyDescription}
-        action={emptyAction}
-      />
+      <EmptyState icon={Bot} title={emptyTitle} description={emptyDescription} action={action} />
     )
   }
 
@@ -281,6 +276,7 @@ export function ConnectionsList({
 
   return (
     <>
+      {action && <div className="flex justify-end">{action}</div>}
       <ul className="divide-y rounded-md border">
         {connections.slice(0, shown).map((c) => (
           <li key={c.id} className="flex items-start justify-between gap-3 p-4">
