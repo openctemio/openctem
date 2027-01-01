@@ -466,7 +466,7 @@ function GroupSection({
           )}
           <div className="flex flex-wrap items-center gap-2 pt-1" data-testid="refusal-remedies">
             {sensorHref && (
-              <Button asChild type="button" size="sm" className="h-8 max-sm:min-h-11">
+              <Button asChild type="button" size="sm" className="max-sm:min-h-11">
                 <Link href={sensorHref}>{t('scans.groups.openSensor', 'Open the sensor')}</Link>
               </Button>
             )}
