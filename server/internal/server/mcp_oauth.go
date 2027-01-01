@@ -179,16 +179,18 @@ func (r mcpPolicyReader) MCPPolicy(ctx context.Context, tenantID shared.ID) (ten
 	return *p, nil
 }
 
-// MCPPolicyAndName is MCPPolicy with the organization's name, from one read.
-func (r mcpPolicyReader) MCPPolicyAndName(ctx context.Context, tenantID shared.ID) (tenantdom.MCPSettings, string, error) {
+// MCPPolicyAndName is MCPPolicy with the organization's name and the language
+// it writes in, from one read.
+func (r mcpPolicyReader) MCPPolicyAndName(ctx context.Context, tenantID shared.ID) (tenantdom.MCPSettings, string, string, error) {
 	if r.tenants == nil {
-		return tenantdom.MCPSettings{}, "", nil
+		return tenantdom.MCPSettings{}, "", "", nil
 	}
 	t, err := r.tenants.GetTenant(ctx, tenantID.String())
 	if err != nil {
-		return tenantdom.MCPSettings{}, "", err
+		return tenantdom.MCPSettings{}, "", "", err
 	}
-	return t.TypedSettings().MCP, t.Name(), nil
+	settings := t.TypedSettings()
+	return settings.MCP, t.Name(), settings.General.WriteLanguage(), nil
 }
 
 // redisReplayCache remembers DPoP proof ids (RFC 9449 §11.1) with SETNX, so a

@@ -381,6 +381,22 @@ An `oct_` key works at the shared address and at its own organization's address
 only. Each address of a connection is audited as `address` in the grant's audit
 entries.
 
+### The language stored text is written in
+
+An organization that chose a language in General settings has it named to the
+model, from the same read as its name and AI policy:
+
+- every tool answer's organization block, and `about_connection`, carry
+  `"write_language":"<code>"` outside `untrusted_data`; without a choice the
+  field is absent;
+- `instructions` gain one sentence saying that stored text is written in that
+  language, past the first 512 characters.
+
+The stored default `en` is not a choice unless somebody set it
+(`language_chosen`, set by the server). The code comes from a fixed list and
+only a settings writer changes it. See
+[the specification](../specs/organization-write-language.md).
+
 ### Audit
 
 `mcp_grant.authorized`, `mcp_grant.denied`, `mcp_grant.token_issued` (each with `flow`; device approvals also with the requester's address and user agent),
