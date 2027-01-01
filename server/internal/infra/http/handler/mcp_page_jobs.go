@@ -61,12 +61,6 @@ var pageJobs = []pageJob{ //nolint:gochecknoglobals // fixed table
 		text: "No tool reads scans yet. The page Scans shows each one and its result.",
 	},
 	{
-		acts:   words("create make add assign reassign tạo thêm giao"),
-		things: words("task việc"),
-		state:  jobNotBuilt, path: "/remediation/tasks",
-		text: "No tool creates a fix task or gives it to somebody yet. The user does it on the page Remediation, Tasks. A ticket is created from the findings, on the page Findings.",
-	},
-	{
 		acts: words("create make add raise file tạo thêm"), first: words("open mở"),
 		things: words("ticket phiếu"),
 		state:  jobNotBuilt, path: pageFindings,

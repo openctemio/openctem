@@ -7,7 +7,6 @@ package server
 import (
 	"context"
 	"encoding/json"
-	"github.com/openctemio/openctem/server/internal/infra/redis"
 	"net/http"
 	"slices"
 	"strings"
@@ -15,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/openctemio/openctem/server/internal/infra/redis"
 	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
 	remediationdom "github.com/openctemio/openctem/server/pkg/domain/remediation"
 )
@@ -444,7 +444,7 @@ func TestMCP_SaveTasksShowsNoAddressAsAName(t *testing.T) {
 	if id == "" {
 		t.Fatalf("not asked: %.900s", out)
 	}
-	code, card := r.call(r.p.web, http.MethodGet, "/api/v1/mcp/confirmations/"+id, nil)
+	code, card := r.call(r.p.web, http.MethodGet, "/api/v1/mcp-access/confirmations/"+id, nil)
 	if code != http.StatusOK || !strings.Contains(card, `"pat"`) || strings.Contains(card, "pat@corp.example") {
 		t.Errorf("the card: %d %.1500s", code, card)
 	}

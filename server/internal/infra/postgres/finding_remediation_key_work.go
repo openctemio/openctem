@@ -77,7 +77,7 @@ func (r *FindingRemediationKeyRepository) ListGroupsWork(ctx context.Context, te
 			&g.InTask, &g.WithTicket, &g.NotConfirmed); err != nil {
 			return nil, err
 		}
-		g.SeverityCounts = map[string]int{pkgSevCritical: crit, "high": high, "medium": med, "low": low, "info": info}
+		g.SeverityCounts = map[string]int{pkgSevCritical: crit, pkgSevHigh: high, pkgSevMedium: med, pkgSevLow: low, "info": info}
 		g.FixAvailable = true
 		groups = append(groups, g)
 	}

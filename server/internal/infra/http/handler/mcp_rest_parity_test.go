@@ -121,7 +121,7 @@ var mcpToolTwins = map[string]mcpTwin{
 		"POST /api/v1/findings/actions/assign-to-owners"}, byPart: true},
 	"save_tasks": {routes: []string{"POST /api/v1/remediation/tasks", "PATCH /api/v1/remediation/tasks/{task_id}",
 		"POST /api/v1/remediation/tasks/{task_id}/members", "POST /api/v1/remediation/moves",
-		"GET /api/v1/remediation/tasks/owner-candidates"}},
+		"GET /api/v1/remediation/tasks/owner-candidates"}, partial: []string{"findings:read"}}, // asked through Also
 	"undo_change":           {routes: []string{"POST /api/v1/ai-work/runs/{id}/undo"}},
 	"withdraw_request":      {routes: []string{"POST /api/v1/approvals/{id}/cancel"}},
 	"draft_pentest_finding": {routes: []string{"POST /api/v1/pentest/campaigns/{id}/findings"}},

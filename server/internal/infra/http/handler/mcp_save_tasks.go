@@ -18,6 +18,7 @@ import (
 	"unicode/utf8"
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
+	"github.com/openctemio/openctem/server/internal/app/findingdetails"
 	mcpoauthapp "github.com/openctemio/openctem/server/internal/app/mcpoauth"
 	remediationapp "github.com/openctemio/openctem/server/internal/app/remediation"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
@@ -127,7 +128,8 @@ func (h *MCPHandler) saveTasksTool() mcpTool {
 		records: savedRecords,
 		many:    savesMany,
 		Find: []string{"create a remediation task", "make tasks", "assign the fix", "assign findings to a team", "set a due date",
-			"cancel a task", "tạo tác vụ", "giao việc", "giao cho người sửa", "đặt hạn xử lý", "hủy tác vụ", "gộp phát hiện thành tác vụ"},
+			"cancel a task", "tạo tác vụ", "giao việc", "giao cho người sửa", "đặt hạn xử lý", "hủy tác vụ", "gộp phát hiện thành tác vụ",
+			"create task", "make task", "assign task", "tạo task", "giao task", "tạo công việc"},
 	}
 }
 
@@ -273,12 +275,12 @@ func (t *taskArgs) check() error {
 		}
 		t.due = due
 	}
-	for name, v := range map[string]*string{"title": t.Title, fieldDescription: t.Description, "note": &t.Note} {
+	for name, v := range map[string]*string{"title": t.Title, fieldDescription: t.Description, argNote: &t.Note} {
 		if v == nil {
 			continue
 		}
 		limit := 0
-		if name == "note" {
+		if name == argNote {
 			limit = maxTaskNoteRunes
 		}
 		clean, err := draftText(name, *v, limit)
@@ -756,7 +758,7 @@ func (h *MCPHandler) toolSaveTasks(ctx context.Context, tenantID string, raw jso
 	if extra := groupRecords(plans); !a.preview && extra > 0 {
 		if terr := h.spendRecords(ctx, tenantID, actingUser(ctx), extra); terr != nil {
 			h.releaseClaim(ctx, claim)
-			return answered(map[string]any{"error": terr}, answerRefused, sayNotDone+terr.Message), nil
+			return answered(map[string]any{fieldError: terr}, answerRefused, sayNotDone+terr.Message), nil
 		}
 	}
 	tasks := make([]savedTask, len(plans))
