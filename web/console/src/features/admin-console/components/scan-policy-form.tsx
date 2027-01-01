@@ -135,7 +135,7 @@ export function ScanPolicyForm({
     <>
       <SettingsSection framed id={`${id}-policy`} title={title} description={description}>
         <SettingsBlock>
-          {note && <p className="text-sm text-pretty">{note}</p>}
+          {note && <p className="text-body text-pretty">{note}</p>}
           <RadioGroup
             value={choice}
             onValueChange={setChoice}

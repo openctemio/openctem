@@ -25,7 +25,7 @@ export default function ScanApprovalPolicyPage() {
       title={t('admin.scanPolicy.pageTitle', 'Scan approval')}
       description={t(
         'admin.scanPolicy.pageDesc',
-        'The least scan approval an organization has. Its owner can always choose a stricter one.'
+        'The least scan approval an organization has, unless its owner chooses a stricter one.'
       )}
       state={error ? 'error' : isLoading || !data ? 'loading' : 'ready'}
       error={error}

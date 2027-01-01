@@ -2636,7 +2636,7 @@
   "admin.scanPolicy.onHint": "Áp dụng quy tắc phê duyệt của tổ chức; chủ sở hữu vẫn có thể chọn Nghiêm ngặt.",
   "admin.scanPolicy.orgDesc": "Đang áp dụng: {mode} (chính sách: {policy}, {source}). Quản trị viên của tổ chức được thông báo khi thay đổi.",
   "admin.scanPolicy.orgTitle": "Phê duyệt quét",
-  "admin.scanPolicy.pageDesc": "Mức phê duyệt quét thấp nhất của một tổ chức. Chủ sở hữu luôn có thể chọn mức chặt hơn.",
+  "admin.scanPolicy.pageDesc": "Mức phê duyệt quét thấp nhất của một tổ chức, trừ khi chủ sở hữu chọn mức chặt hơn.",
   "admin.scanPolicy.pageTitle": "Phê duyệt quét",
   "admin.scanPolicy.reason": "Lý do",
   "admin.scanPolicy.save": "Lưu",

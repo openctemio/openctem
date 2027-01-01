@@ -193,11 +193,11 @@ func (s *Service) tellHeldOwners(ctx context.Context, h Hold, next scangov.Mode,
 		return nil, errors.New("no active owner to tell")
 	}
 	day := h.Until.UTC().Format("2006-01-02")
-	code, title := "scanpolicy.hold_started", "Your scan approval setting applies again soon"
+	code, title := "scanpolicy.hold_started", "Scan approval applies again soon"
 	body := fmt.Sprintf("Your platform administrator can no longer keep scan approval off. The setting your organization chose applies from %s: %s. To use it now, open the scan approval settings.",
 		day, describeMode(next))
 	if last {
-		code, title = "scanpolicy.hold_ends_soon", "Your scan approval setting applies in a few days"
+		code, title = "scanpolicy.hold_ends_soon", "Your scan approval choice applies soon"
 		body = fmt.Sprintf("The scan approval setting your organization chose applies from %s: %s. To use it now or to choose another one, open the scan approval settings.",
 			day, describeMode(next))
 	}
