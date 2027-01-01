@@ -49,6 +49,14 @@ type Repository interface {
 	// member with no scope row gets no finding or asset push.
 	ListRecipients(ctx context.Context, n *Notification) ([]shared.ID, error)
 
+	// VisibleNoticeAssets returns, for asset-set notices of the tenant, the
+	// linked assets scope may see (nil: all that exist), in their order.
+	VisibleNoticeAssets(ctx context.Context, tenantID shared.ID, ids []ID, scope *shared.DataScope) (map[ID][]NoticeAsset, error)
+
+	// AssetSetViewers groups the recipients of a stored asset-set notice by
+	// the assets each may see. Someone who may see none is in no group.
+	AssetSetViewers(ctx context.Context, n *Notification) ([]AssetViewers, error)
+
 	// MarkAsRead marks a single notification as read for a user.
 	MarkAsRead(ctx context.Context, tenantID shared.ID, notificationID ID, userID shared.ID) error
 

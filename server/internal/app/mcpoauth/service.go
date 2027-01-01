@@ -492,8 +492,8 @@ type ConsentView struct {
 	ExpiresAt time.Time
 	// Changes is what the organization does with a change: aiact.ChangeRule.
 	Changes aiact.ChangeRule
-	// AsksAlready: the application will ask before each change whatever is
-	// chosen here, because an earlier connection of it was set to.
+	// AsksAlready: the person's last connection of the application asks before
+	// each change. The page starts with that box ticked.
 	AsksAlready bool
 	// Device flow: a terminal asked with a user code. The page shows where
 	// the request came from and when, and never calls the client verified.
@@ -554,7 +554,7 @@ func (s *Service) ConsentRequest(ctx context.Context, requestID, userID, tenantI
 	}
 	s.consentPublisherState(ctx, view, pol, req.Client, tenantID, all, held)
 	view.Changes = pol.AIActs().ChangeRule()
-	if view.AsksAlready, err = s.repo.AsksFirstAlready(ctx, tenantID, userID, req.Client.ClientID, s.now()); err != nil {
+	if view.AsksAlready, err = s.repo.AsksFirstAlready(ctx, tenantID, userID, req.Client.ClientID); err != nil {
 		return nil, err
 	}
 	view.Reach, view.ReadsAllData = ReachFollowsPerson, s.holdsFullData(ctx, tenantID, userID, all)
@@ -758,7 +758,17 @@ func (s *Service) ApproveChoice(ctx context.Context, requestID, userID, tenantID
 	if err != nil {
 		return "", err
 	}
-	allowed := mcpoauth.Allowed{FollowsPerson: true, FindingDetails: detailsUnder, AskFirst: choice.AskBeforeChanges}
+	// SECURITY: read before anything is written, and a failure refuses the
+	// approval: a fault never switches asking off.
+	askedBefore, err := s.repo.AsksFirstAlready(ctx, tenantID, userID, req.Client.ClientID)
+	if err != nil {
+		return "", err
+	}
+	askFirst := askedBefore
+	if choice.AskBeforeChanges != nil {
+		askFirst = *choice.AskBeforeChanges
+	}
+	allowed := mcpoauth.Allowed{FollowsPerson: true, FindingDetails: detailsUnder, AskFirst: askFirst}
 	all, held, err := s.permissions.HeldPermissions(ctx, tenantID, userID)
 	if err != nil {
 		return "", fmt.Errorf("read permissions: %w", err)
@@ -840,7 +850,8 @@ func (s *Service) ApproveChoice(ctx context.Context, requestID, userID, tenantID
 			WithMetadata("scopes", mcpoauth.Join(granted)).
 			WithMetadata("full_data", fullData).
 			WithMetadata("finding_details", choice.FindingDetails).
-			WithMetadata("ask_first", choice.AskBeforeChanges).
+			WithMetadata("ask_first", askFirst).
+			WithMetadata("ask_first_before", askedBefore).
 			WithMetadata("address", s.addressKind(req.Resource)), req))
 	if fullData {
 		s.logAudit(ctx, tenantID.String(), userID.String(), actor,

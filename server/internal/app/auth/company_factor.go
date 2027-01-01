@@ -152,8 +152,8 @@ func (s *AuthService) companyOwner(ctx context.Context, userID, sessionID string
 	if err != nil {
 		return nil, err
 	}
-	if u.IsLocked() {
-		return nil, accountLocked(u)
+	if err := s.ownLocked(ctx, u.ID()); err != nil {
+		return nil, err
 	}
 	if !u.IsActive() {
 		return nil, ErrAccountSuspended
@@ -359,7 +359,8 @@ func (s *AuthService) provenFor(ctx context.Context, c *companySignIn) (string, 
 	return s.companyFactors.UsedProofKind(ctx, c.user.ID(), c.tenant, c.sess.ID(), time.Now().Add(-MFASetupTokenTTL))
 }
 
-// useProof spends the code given. A wrong one counts towards the lockout.
+// useProof spends the code given. A wrong one counts towards the pause of the
+// person's own checks.
 func (s *AuthService) useProof(ctx context.Context, actx auditapp.AuditContext, c *companySignIn, proof SetupProof) error {
 	kind, code := mfa.ProofMail, normalizeTOTPCode(proof.EmailCode)
 	if setup := normalizeTOTPCode(proof.SetupCode); setup != "" {
@@ -371,15 +372,17 @@ func (s *AuthService) useProof(ctx context.Context, actx auditapp.AuditContext, 
 	if code == "" {
 		return ErrSetupCodeInvalid
 	}
-	ok, err := s.companyFactors.ConsumeProofCode(ctx, mfa.ProofAttempt{
-		UserID: c.user.ID(), TenantID: c.tenant, SessionID: c.sess.ID(), Kind: kind,
-		CodeHash: s.proofCodeHash(c.user.ID(), c.tenant, kind, code),
+	ok, err := s.ownCheck(ctx, c.user.ID(), ownSetupCode, func() (bool, error) {
+		return s.companyFactors.ConsumeProofCode(ctx, mfa.ProofAttempt{
+			UserID: c.user.ID(), TenantID: c.tenant, SessionID: c.sess.ID(), Kind: kind,
+			CodeHash: s.proofCodeHash(c.user.ID(), c.tenant, kind, code),
+		})
 	})
 	if err != nil {
 		return err
 	}
 	if !ok {
-		s.recordAccountCodeFailure(ctx, actx, c.user, "setup_proof")
+		s.auditAccountCodeFailure(ctx, actx, c.user, "setup_proof")
 		return ErrSetupCodeInvalid
 	}
 	return nil
@@ -467,8 +470,13 @@ func (s *AuthService) EnableMFAWithProof(ctx context.Context, actx auditapp.Audi
 			return nil, false, err
 		}
 		// A code already used is refused without counting as a wrong one.
+		if out != totpReplayed {
+			if err := s.ownTry(ctx, c.user.ID(), out == totpAccepted, userdom.FailedLoginWrongCode); err != nil {
+				return nil, false, err
+			}
+		}
 		if out == totpInvalid {
-			s.recordAccountCodeFailure(ctx, actx, c.user, "add_organization")
+			s.auditAccountCodeFailure(ctx, actx, c.user, "add_organization")
 		}
 		if out != totpAccepted {
 			return nil, false, ErrMFACodeInvalid
@@ -631,12 +639,12 @@ func (s *AuthService) BeginMFAReplacementWithProof(ctx context.Context, actx aud
 			return nil, err
 		}
 	}
-	ok, err := s.checkTOTPOrRecovery(ctx, f, code)
+	ok, err := s.ownCodeCheck(ctx, f, code)
 	if err != nil {
 		return nil, err
 	}
 	if !ok {
-		s.recordAccountCodeFailure(ctx, actx, c.user, "replacement")
+		s.auditAccountCodeFailure(ctx, actx, c.user, "replacement")
 		return nil, ErrMFACodeInvalid
 	}
 	return s.beginSetup(ctx, c.user, f, setupToken)

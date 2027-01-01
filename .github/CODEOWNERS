@@ -70,6 +70,9 @@
 /server/internal/app/tenant/sso_enforcement.go @0xmanhnv
 /server/internal/app/audit/scim_token_actor.go @0xmanhnv
 /server/internal/infra/controller/saml_*.go @0xmanhnv
+/server/internal/infra/postgres/user_signin_doors.go @0xmanhnv
+/server/pkg/domain/user/signin_doors.go @0xmanhnv
+/server/migrations/*sign_in_doors* @0xmanhnv
 /server/internal/infra/controller/sso_*.go @0xmanhnv
 /server/internal/infra/http/handler/sso_*.go @0xmanhnv
 /server/internal/infra/http/handler/org_sso_*.go @0xmanhnv
