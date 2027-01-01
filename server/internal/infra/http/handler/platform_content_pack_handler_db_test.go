@@ -66,6 +66,12 @@ func TestPlatformContentPackAPI(t *testing.T) {
 		return rec
 	}
 	name := "words-" + strings.ReplaceAll(shared.NewID().String()[24:], "-", "")
+	// Platform packs are seen by every organization's sensors: a test leaves
+	// none behind in a database that is used again.
+	t.Cleanup(func() {
+		_, _ = db.ExecContext(context.Background(), `DELETE FROM platform_content_channels WHERE name = $1`, name)
+		_, _ = db.ExecContext(context.Background(), `DELETE FROM platform_content_packs WHERE name = $1`, name)
+	})
 	upload := func(version, words string) PlatformContentPackResponse {
 		body, ct := contentPackUpload(t, map[string]string{"name": name, "version": version, "kind": "wordlist", "reason": "upstream release", "totp_code": "123456"},
 			contentPackTar(t, wordlistPackFiles(name+"\n"+words)))

@@ -17,12 +17,15 @@ export interface ClosureSettings {
   /** In force; empty (never saved) means auto, as for a new organization. */
   mode?: ClosingMode | ''
   critical_auto_close: boolean
-  /** Proof needed to close by hand; empty (never saved) means none. Applies at once. */
+  /** Proof needed to close by hand; empty (never saved) means none. A lower level waits. */
   proof_to_close?: ProofToClose | ''
   /** A loosening chosen less than 24 hours ago, taking effect at pending_at. */
   pending_mode?: ClosingMode
   pending_critical_auto_close?: boolean
   pending_at?: string
+  /** A lower proof level chosen less than 24 hours ago, in force from pending_proof_at. */
+  pending_proof_to_close?: ProofToClose
+  pending_proof_at?: string
 }
 
 /** The mode in force (never saved reads as auto). */

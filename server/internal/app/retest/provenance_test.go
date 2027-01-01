@@ -53,6 +53,11 @@ type pvStore struct {
 	created []*retestdom.Retest
 	runs    map[shared.ID]shared.ID
 	settled []retestdom.SettleInput
+	// What the limits read.
+	earlier []*retestdom.Retest
+	listErr error
+	last    *time.Time
+	pending int
 }
 
 func (p *pvStore) Create(_ context.Context, rt *retestdom.Retest) error {
@@ -72,17 +77,20 @@ func (p *pvStore) SetRun(_ context.Context, _, id, runID shared.ID) error {
 func (p *pvStore) GetByID(context.Context, shared.ID, shared.ID) (*retestdom.Retest, error) {
 	return nil, shared.ErrNotFound
 }
+func (p *pvStore) ListByIDs(context.Context, shared.ID, []shared.ID) ([]*retestdom.Retest, error) {
+	return nil, nil
+}
 func (p *pvStore) FindPendingByCommand(context.Context, shared.ID, shared.ID) (*retestdom.Retest, error) {
 	return nil, nil
 }
 func (p *pvStore) ListByFinding(context.Context, shared.ID, shared.ID, int) ([]*retestdom.Retest, error) {
-	return nil, nil
+	return p.earlier, p.listErr
 }
 func (p *pvStore) LastRequestedAt(context.Context, shared.ID, shared.ID) (*time.Time, error) {
-	return nil, nil
+	return p.last, nil
 }
 func (p *pvStore) CountPending(context.Context, shared.ID, retestdom.Trigger) (int, error) {
-	return 0, nil
+	return p.pending, nil
 }
 func (p *pvStore) CountPendingForAsset(context.Context, shared.ID, shared.ID) (int, error) {
 	return 0, nil
@@ -104,13 +112,16 @@ func (p *pvStore) RecordRequested(context.Context, *retestdom.Retest, vulnerabil
 type pvDispatcher struct {
 	validated []validation.ValidationJob
 	tool      []validation.ToolRetestJob
+	refuses   error
 }
 
 func (p *pvDispatcher) Dispatch(_ context.Context, job validation.ValidationJob) (shared.ID, error) {
 	p.validated = append(p.validated, job)
 	return shared.NewID(), nil
 }
-func (p *pvDispatcher) Preflight(context.Context, shared.ID, validation.Target) error { return nil }
+func (p *pvDispatcher) Preflight(context.Context, shared.ID, validation.Target) error {
+	return p.refuses
+}
 func (p *pvDispatcher) DispatchToolRetest(_ context.Context, job validation.ToolRetestJob) (shared.ID, error) {
 	p.tool = append(p.tool, job)
 	return shared.NewID(), nil

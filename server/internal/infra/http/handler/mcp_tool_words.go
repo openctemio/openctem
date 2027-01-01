@@ -23,7 +23,7 @@ listed search_assets: assets, host, server, ip address, tài sản, máy chủ
 listed get_asset: one asset, owner of a server, chủ tài sản, chi tiết tài sản
 listed my_work: my work, waiting for me, today, việc của tôi, hôm nay, chờ tôi
 listed list_tasks: fix tasks, remediation tasks, task khắc phục, danh sách task, việc khắc phục
-listed get_status: status of a request, was it approved, yêu cầu đến đâu, đã duyệt chưa
+listed get_status: status of a request, was it approved, did the re-check pass, result of a retest, kiểm tra lại xong chưa, yêu cầu đến đâu, đã duyệt chưa
 listed add_finding_comment: comment, write a note, bình luận, ghi chú
 listed propose_finding_status: false positive, accept the risk, exception, báo sai, chấp nhận rủi ro, ngoại lệ
 listed report_fix: it is fixed, fixed in commit, đã sửa, đã fix, báo đã khắc phục

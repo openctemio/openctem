@@ -70,7 +70,7 @@ func (f *fakeConfirmer) shown() *mcpoauthapp.ConfirmationView { return f.rows[f.
 
 func (f *fakeConfirmer) RequestConfirmation(_ context.Context, o mcpoauthapp.Origin, a mcpoauthapp.Proposal, _ mcpoauthapp.Actor) (*mcpoauthapp.PendingConfirmation, error) {
 	id := f.add(o, a, mcpoauth.ConfirmationPending).String()
-	return &mcpoauthapp.PendingConfirmation{ID: id, URL: f.ConfirmationPage("", id)}, nil
+	return &mcpoauthapp.PendingConfirmation{ID: id, URL: f.ConfirmationPage("", id), EndsIn: mcpoauth.ConfirmationTTL}, nil
 }
 
 func (f *fakeConfirmer) RecordChange(_ context.Context, o mcpoauthapp.Origin, a mcpoauthapp.Proposal) (shared.ID, error) {

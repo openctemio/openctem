@@ -128,7 +128,9 @@ type chunkApplier struct {
 	curated       bool
 	cves, ranges  int
 	// skipped counts the snapshot chunks the ledger skipped.
-	skipped   int
+	skipped int
+	// sized: the bundle's chunk total was recorded.
+	sized     bool
 	finish    cvecorpus.FinishResult
 	createdAt time.Time
 	sources   []vulnbundle.Source
@@ -185,6 +187,10 @@ func chunkRef(c *bundle.Chunk) cvecorpus.ChunkRef {
 func (a *chunkApplier) ApplyChunk(ctx context.Context, c *bundle.Chunk, next bundle.State) error {
 	if err := checkLayout(c.Manifest); err != nil {
 		return err
+	}
+	if !a.sized {
+		a.im.recordChunkTotal(ctx, len(c.Manifest.Chunks()))
+		a.sized = true
 	}
 	if c.Manifest.Kind == bundle.KindSnapshot {
 		skipped, err := a.im.chunks.SkipFeedChunk(ctx, chunkRef(c), c.Manifest.Sequence, next)

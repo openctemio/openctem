@@ -37,6 +37,37 @@ Check it: `curl -k https://<platform>/api/v1/sensors/platform-ca` returns
 the PEM bundle (`application/x-pem-file`), and `openssl x509 -noout
 -fingerprint -sha256` on the root shows the SHA-256 the console shows.
 
+### After leaving TLS mode `internal`
+
+The root the gateway exported in mode `internal` stays in `./ca`. In the other
+modes the gateway writes the SHA-256 of that root to
+`./ca/platform-ca-exclude.sha256`, and the API leaves the listed certificate
+out: it is not offered to sensors and not signed into the pairing answer. Any
+other certificate in the file (your own CA) is still used. Recreating the
+gateway with the new mode is enough; the running API picks the list up. Back
+in mode `internal` the gateway removes the list.
+
+On a version without the list, a sensor refuses to pair
+(`pairing_answer_unsigned`) after such a switch. In `server/deploy`, set both
+variables below in `.env`, empty, or to your own CA file under `/ca` if your
+certificate is from a private CA. Then move the old root away and recreate the
+services that use it (add each `-f` file of your stack to the command):
+
+```bash
+# .env
+SENSOR_CA_CERT_FILE=
+TENABLE_CONNECTOR_CA_CERT_FILE=
+```
+
+```bash
+mv ca/openctem-root-ca.crt ca/openctem-root-ca.crt.internal
+docker compose up -d
+```
+
+Set the variables first: a bundled sensor or connector whose CA file is missing
+does not start. Do not move the old root back; in mode `internal` the gateway
+exports it again.
+
 ## 2. Add a sensor (administrator)
 
 Open **Sensors → Add sensor**. Under the command, the panel names the

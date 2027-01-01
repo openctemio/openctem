@@ -157,7 +157,7 @@ func TestOnlyBadProofsAreAudited(t *testing.T) {
 	user := h.member(h.tenant, "owner")
 	key := newDPoPKey(t)
 	use := func(svc *mcpoauth.Service, at, proof string) error {
-		_, err := svc.AuthenticateAccessToken(context.Background(), at, "198.51.100.1",
+		_, err := svc.AuthenticateAccessToken(context.Background(), at, "198.51.100.1", nil,
 			mcpoauth.DPoPRequest{Scheme: "DPoP", Proof: proof, Method: "POST"})
 		return err
 	}

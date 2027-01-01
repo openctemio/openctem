@@ -52,7 +52,7 @@ type recentAuth struct {
 	users map[string]bool
 }
 
-func (r *recentAuth) RecentAuthAt(_ context.Context, userID, _ string) (time.Time, error) {
+func (r *recentAuth) RecentAuthAt(_ context.Context, userID, _ string, _ string) (time.Time, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.users[userID] {

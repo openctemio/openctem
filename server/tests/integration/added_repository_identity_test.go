@@ -481,3 +481,65 @@ func TestAddedRepository_PipelinesReportOnTheirOwn(t *testing.T) {
 		t.Errorf("names after the pipelines: %q and %q", a.name, b.name)
 	}
 }
+
+// Jobs that bring the same new id at the same moment write one entry: all of
+// them are held at the repository's row, so none has seen another's entry
+// when it starts to wait.
+func TestAddedRepository_JobsAtTheSameMomentWriteOneEntry(t *testing.T) {
+	const jobs = 6
+	r := newGivenRig(t)
+	id, _ := r.mustAdd(t, repoRequest("gitlab.example.com", "acme/shop", "4711"))["id"].(string)
+	assetID := shared.MustIDFromString(id)
+	identity := postgres.NewRepositoryIdentityRepository(r.db)
+	entries := func() int {
+		return r.count(`SELECT count(*) FROM asset_change_events WHERE asset_id = $1 AND attribute = 'repository_id'`, id)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+
+	// Another organization naming this asset changes nothing.
+	if err := identity.StampRepositoryIdentity(ctx, r.other, assetID, "gitlab.example.com", "acme/shop", "4900"); err != nil {
+		t.Fatal(err)
+	}
+	if n := entries(); n != 0 {
+		t.Fatalf("%d entries written for another organization", n)
+	}
+
+	holder, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = holder.Rollback() }()
+	var pid int
+	if err := holder.QueryRowContext(ctx, `SELECT pg_backend_pid() FROM asset_repositories WHERE asset_id = $1 FOR UPDATE`, id).Scan(&pid); err != nil {
+		t.Fatal(err)
+	}
+
+	var wg sync.WaitGroup
+	for range jobs {
+		wg.Go(func() {
+			if err := identity.StampRepositoryIdentity(ctx, r.tenant, assetID, "gitlab.example.com", "acme/shop", "4800"); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	// The first waiter waits for the holder, the others behind it.
+	const waiting = `WITH RECURSIVE w(pid) AS (
+			SELECT pid FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))
+			UNION
+			SELECT a.pid FROM pg_stat_activity a, w WHERE w.pid = ANY(pg_blocking_pids(a.pid)))
+		SELECT count(*) FROM w`
+	for r.count(waiting, pid) < jobs {
+		if ctx.Err() != nil {
+			t.Fatal("the jobs did not all reach the repository's row")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if err := holder.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	wg.Wait()
+	if n := entries(); n != 1 {
+		t.Errorf("%d entries after %d jobs at once, want one", n, jobs)
+	}
+}

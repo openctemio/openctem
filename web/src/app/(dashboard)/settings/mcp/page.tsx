@@ -27,7 +27,6 @@ import { McpOffNotice } from '@/features/mcp-oauth/components/mcp-off-notice'
 import { McpStatusStrip } from '@/features/mcp-oauth/components/mcp-status-strip'
 import { OrgClientsCard } from '@/features/mcp-oauth/components/org-clients-card'
 import { UnverifiedAppsCard } from '@/features/mcp-oauth/components/unverified-apps-card'
-import { serverNameFor } from '@/features/mcp-oauth/lib/server-name'
 import { PageHeader, PageStack } from '@/features/shared'
 import { useUrlFilter } from '@/hooks/use-url-param'
 import { Permission, useCanMutate, useHasPermission } from '@/lib/permissions'
@@ -37,8 +36,7 @@ type TabId = 'connect' | 'applications' | 'connections' | 'policy'
 /**
  * Outside AI apps (MCP): how to connect (everyone), which applications the
  * organization approves, the members' requests, every connection and the
- * policy (owners and administrators; editing needs settings:write and a
- * recent sign-in). The tab is in the URL.
+ * policy, each by the permission the API asks for (docs/specs/ai-rights.md). The tab is in the URL.
  */
 export default function MCPSettingsPage() {
   const { t } = useTranslation()
@@ -50,21 +48,24 @@ export default function MCPSettingsPage() {
     loadTenants()
   }, [loadTenants])
   const isOrgAdmin = currentTenant?.role === 'owner' || currentTenant?.role === 'admin'
-  // The policy, clients and requests are read by owners and administrators (API gate).
-  const hasSettingsRead = useHasPermission(Permission.SettingsRead)
-  const canReadPolicy = isOrgAdmin && hasSettingsRead
+  // The policy and the clients are read with ai:settings:read, the members'
+  // requests by owners and administrators, the connections of everybody with
+  // ai:connections:manage (API gate).
+  const canReadPolicy = useHasPermission(Permission.AISettingsRead)
+  const canSeeConnections = useHasPermission(Permission.AIConnectionsManage)
+  const canStopDetails = useCanMutate('DELETE /api/v1/mcp-access/settings/finding-details')
   const canWritePolicy = useCanMutate('PUT /api/v1/mcp-access/settings')
   const canRegister = useCanMutate('POST /api/v1/mcp-access/clients') && canReadPolicy
   const policy = useMcpPolicy(canReadPolicy)
   // For everyone: whether connecting works now, and the address to use.
   const status = useMcpStatus(true)
   const mcpOff = (policy.data ?? status.data)?.enabled === false
-  const requests = useAccessRequests(canReadPolicy)
+  const requests = useAccessRequests(isOrgAdmin)
 
   const available: TabId[] = [
     'connect',
     ...(canReadPolicy ? (['applications'] as const) : []),
-    ...(isOrgAdmin ? (['connections'] as const) : []),
+    ...(canSeeConnections ? (['connections'] as const) : []),
     ...(canReadPolicy ? (['policy'] as const) : []),
   ]
   const tab: TabId = available.includes(urlTab as TabId) ? (urlTab as TabId) : 'connect'
@@ -82,8 +83,8 @@ export default function MCPSettingsPage() {
   const connect = (
     <ConnectPanel
       orgName={currentTenant?.name ?? ''}
-      serverName={serverNameFor(currentTenant, tenants)}
-      severalOrganizations={tenants.length > 1}
+      organizations={tenants}
+      currentOrgId={currentTenant?.id}
       canWriteKeys={canWriteKeys}
       canReadClients={canReadPolicy}
       canRegister={canRegister}
@@ -148,7 +149,7 @@ export default function MCPSettingsPage() {
             {available.includes('applications') && (
               <TabsContent value="applications">
                 <PageStack>
-                  <AccessRequestsCard canEdit={canWritePolicy} />
+                  {isOrgAdmin && <AccessRequestsCard canEdit={canWritePolicy} />}
                   {policy.data ? (
                     <ApprovedPublishersCard policy={policy.data} canEdit={canWritePolicy} />
                   ) : (
@@ -200,7 +201,11 @@ export default function MCPSettingsPage() {
                 {policy.data ? (
                   <PageStack>
                     <McpPolicyCard policy={policy.data} canEdit={canWritePolicy} />
-                    <FindingDetailsCard policy={policy.data} canEdit={canWritePolicy} />
+                    <FindingDetailsCard
+                      policy={policy.data}
+                      canEdit={canWritePolicy}
+                      canStop={canStopDetails}
+                    />
                   </PageStack>
                 ) : (
                   policyLoading
