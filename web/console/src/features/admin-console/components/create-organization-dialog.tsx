@@ -22,6 +22,9 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { SetupLinkResult } from '@/features/shared/components/one-time-setup-link'
 import { createOrganization } from '../api/use-admin-organizations'
+import { useUrlFilter } from '@/hooks/use-url-param'
+import { FormDialog } from '@/features/shared/components/forms'
+import { RoleRequiredNotice } from './role-required-notice'
 import { AdminApiError } from '@console/lib/admin-api/client'
 import type { AdminOrganization, CreatedOrganization } from '../types'
 import { OwnerInvitationSentNotice } from './owner-invitation'
@@ -37,6 +40,29 @@ function slugify(name: string): string {
     .slice(0, 100)
 }
 
+/**
+ * What ?new=1 shows while the session may not create organizations: what it
+ * needs, with the elevation when the administrator's role reaches it.
+ */
+export function CreateOrganizationBlocked() {
+  const { t } = useTranslation()
+  const [requested, setRequested] = useUrlFilter('new', '')
+  return (
+    <FormDialog
+      open={requested === '1'}
+      onOpenChange={(open) => {
+        if (!open) setRequested('')
+      }}
+      title={t('admin.createOrganizationDialog.newOrganization', 'New organization')}
+      submitLabel={t('admin.createOrganizationDialog.createOrganization', 'Create organization')}
+      canSubmit={false}
+      onSubmit={() => undefined}
+    >
+      <RoleRequiredNotice permission="platform.tenants.create" />
+    </FormDialog>
+  )
+}
+
 export function CreateOrganizationDialog({
   onCreated,
 }: {
@@ -44,7 +70,10 @@ export function CreateOrganizationDialog({
 }) {
   const { t } = useTranslation()
 
-  const [open, setOpen] = useState(false)
+  const [opened, setOpen] = useState(false)
+  // ?new=1 (the console search's "Create organization") opens the form.
+  const [requested, setRequested] = useUrlFilter('new', '')
+  const open = opened || requested === '1'
   const [name, setName] = useState('')
   const [slug, setSlug] = useState('')
   const [slugEdited, setSlugEdited] = useState(false)
@@ -73,6 +102,7 @@ export function CreateOrganizationDialog({
 
   const finish = (org: AdminOrganization) => {
     setOpen(false)
+    setRequested('')
     reset()
     onCreated(org)
   }
@@ -80,6 +110,7 @@ export function CreateOrganizationDialog({
   const close = () => {
     setAskDiscard(false)
     setOpen(false)
+    setRequested('')
     reset()
   }
 

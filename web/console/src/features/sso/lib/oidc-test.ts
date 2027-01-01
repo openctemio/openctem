@@ -7,7 +7,8 @@
  */
 
 import { adminFetch } from '@console/lib/admin-api/client'
-import { useSignInTest } from '@console/features/saml/lib/use-saml-test'
+import { useSignInTest } from '@/features/sso/lib/sign-in-test'
+import type { SignInTestResult as OidcTestResult } from '@/features/sso/lib/test-failure-text'
 import type { IdentityProvider, SSOProviderType } from '@/features/sso/types/sso.types'
 import { isEntraDirectoryId } from './entra-directory'
 
@@ -20,28 +21,7 @@ export interface OidcTestDraft {
   allowed_domains: string[]
 }
 
-export interface OidcTestResult {
-  test_id: string
-  status: 'pending' | 'passed' | 'failed'
-  reason?:
-    | 'provider_refused'
-    | 'client_refused'
-    | 'exchange_failed'
-    | 'invalid_token'
-    | 'email_unverified'
-    | 'no_email'
-    | 'profile_failed'
-    | 'domain_not_allowed'
-    | 'other_browser'
-    | 'internal'
-    | 'timeout'
-  detail?: string
-  email?: string
-  name?: string
-  domain?: string
-  domain_verified?: boolean
-  checked_at?: string
-}
+export type { OidcTestResult }
 
 const OIDC_TEST_PATH = /^\/api\/v1\/auth\/sso-test\/[a-z_]+$/
 

@@ -13,7 +13,7 @@ Read once, with the first result. "At once" means without a question, inside wha
 | Real, and its asset has no owner | Name the asset: somebody has to say who is responsible. Do not fill in the person who asked | propose |
 | Real, several with one fix | One task for all of them, at the end | propose |
 | Real, a leaked secret | Say it now, before you go on: first its owner makes the key invalid, then it leaves the code. Never print or try it | at once |
-| Real, critical or known to be exploited | Name it in the progress line, go on | at once |
+| Real, P0 or known to be exploited | Name it in the progress line, go on | at once |
 | Real, and the person asked for the fix | Skill `openctem-fix-findings` | at once |
 | False positive | Request it, read the answer, go on. Do not wait for the approver | at once |
 | False positive, five or more with one rule and one reason | Name the rule and the reason, so that a person can write a narrow exception | propose |
@@ -38,7 +38,7 @@ Two rows fit: the safer one first, and a duplicate before anything about owners 
 
 Go down this list. Take the first line that has something in it, and make exactly one offer:
 
-1. Leaked keys, findings known to be exploited, or overdue ones that nobody has.
+1. Leaked keys, P0 findings, findings known to be exploited, or overdue ones that nobody has.
 2. Requests that were refused, and questions that a person has answered.
 3. Reported as fixed and not checked.
 4. Real, without a person or a task.

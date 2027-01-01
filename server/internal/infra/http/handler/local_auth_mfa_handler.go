@@ -3,6 +3,7 @@ package handler
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -14,6 +15,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/validator"
 )
 
 // Two-factor authentication endpoints: the second login step under
@@ -131,8 +133,27 @@ type MFAEnrollmentStartResponse struct {
 // MFASetupResponse carries a new authenticator secret. The client renders
 // otpauth_uri as a QR code; secret is for manual entry.
 type MFASetupResponse struct {
-	Secret     string `json:"secret"`
-	OTPAuthURI string `json:"otpauth_uri"`
+	Secret     string `json:"secret,omitempty"`
+	OTPAuthURI string `json:"otpauth_uri,omitempty"`
+	// Existing is true when the account already has an authenticator that
+	// counts elsewhere: no secret, confirm with a code from that app.
+	Existing bool `json:"existing,omitempty"`
+}
+
+// MFAProofFields stand for the password of an account that signs in only
+// through a company's identity provider: one of the two.
+type MFAProofFields struct {
+	EmailCode string `json:"email_code,omitempty" validate:"omitempty,max=16"`
+	SetupCode string `json:"setup_code,omitempty" validate:"omitempty,max=16"`
+}
+
+func (p MFAProofFields) proof() auth.SetupProof {
+	return auth.SetupProof{EmailCode: p.EmailCode, SetupCode: p.SetupCode}
+}
+
+// MFAEmailCodeResponse says until when the mailed code works.
+type MFAEmailCodeResponse struct {
+	ExpiresAt time.Time `json:"expires_at,omitzero"`
 }
 
 // StartMFAEnrollment issues a secret to a user whose organization requires 2FA.
@@ -217,11 +238,13 @@ type MFACodeRequest struct {
 	Code string `json:"code" validate:"required,max=16"`
 }
 
-// MFAEnableRequest confirms 2FA setup. The current password is required:
-// a stolen session alone must not be able to bind an authenticator.
+// MFAEnableRequest confirms 2FA setup. The current password is required (an
+// account without one sends a proof code, or nothing after setup accepted
+// it): a stolen session alone must not be able to bind an authenticator.
 type MFAEnableRequest struct {
-	Password string `json:"password" validate:"required,max=128"`
+	Password string `json:"password" validate:"omitempty,max=128"`
 	Code     string `json:"code" validate:"required,max=16"`
+	MFAProofFields
 }
 
 // MFADisableRequest turns 2FA off. code may be an authenticator code or an
@@ -250,7 +273,7 @@ func (h *LocalAuthHandler) GetMFAStatus(w http.ResponseWriter, r *http.Request) 
 		apierror.Unauthorized("User not authenticated").WriteJSON(w)
 		return
 	}
-	st, err := h.authService.GetMFAStatus(r.Context(), userID)
+	st, err := h.authService.GetMFAStatusForSession(r.Context(), userID, middleware.GetSessionID(r.Context()))
 	if err != nil {
 		h.handleSelfServiceMFAError(w, err)
 		return
@@ -258,12 +281,40 @@ func (h *LocalAuthHandler) GetMFAStatus(w http.ResponseWriter, r *http.Request) 
 	writeNoStoreJSON(w, http.StatusOK, st)
 }
 
-// SetupMFA starts (or restarts) enrollment for the signed-in user.
-// @Summary      Start 2FA setup
-// @Description  Returns a TOTP secret: a new one, or the same one again in the browser that started within the last 15 minutes (HttpOnly cookie). Nothing changes until it is confirmed with POST /users/me/2fa/enable.
+// RequestSetupEmailCode mails a two-factor setup code to the account.
+// @Summary      Mail me a 2FA setup code
+// @Description  For an owner who signs in only through the company's identity provider, after a sign-in there within the last 10 minutes. The code goes to the account's own address, works 10 minutes and 5 tries, for this session and organization. 403 REAUTH_REQUIRED when the sign-in is older; 409 SETUP_CODE_NEEDED (details.reason) when no mail can be used and a platform administrator has to give a code.
 // @Tags         Users
 // @Produce      json
 // @Security     BearerAuth
+// @Success      202  {object}  MFAEmailCodeResponse
+// @Failure      400  {object}  apierror.Error
+// @Failure      403  {object}  apierror.Error
+// @Failure      409  {object}  apierror.Error
+// @Failure      429  {object}  apierror.Error
+// @Router       /me/2fa/email-code [post]
+func (h *LocalAuthHandler) RequestSetupEmailCode(w http.ResponseWriter, r *http.Request) {
+	userID := middleware.GetUserID(r.Context())
+	if userID == "" {
+		apierror.Unauthorized("User not authenticated").WriteJSON(w)
+		return
+	}
+	expires, err := h.authService.RequestSetupEmailCode(r.Context(), selfAuditContext(r), userID, middleware.GetSessionID(r.Context()))
+	if err != nil {
+		h.handleSelfServiceMFAError(w, err)
+		return
+	}
+	writeNoStoreJSON(w, http.StatusAccepted, MFAEmailCodeResponse{ExpiresAt: expires})
+}
+
+// SetupMFA starts (or restarts) enrollment for the signed-in user.
+// @Summary      Start 2FA setup
+// @Description  Returns a TOTP secret: a new one, or the same one again in the browser that started within the last 15 minutes (HttpOnly cookie). Nothing changes until it is confirmed with POST /users/me/2fa/enable. An account that signs in only through a company's identity provider sends email_code or setup_code; {"existing": true} means its authenticator already works and only needs a code at enable.
+// @Tags         Users
+// @Accept       json
+// @Produce      json
+// @Security     BearerAuth
+// @Param        request  body      MFAProofFields  false  "Proof code, for an account without a password"
 // @Success      200  {object}  MFASetupResponse
 // @Failure      400  {object}  map[string]string
 // @Failure      409  {object}  map[string]string
@@ -274,13 +325,25 @@ func (h *LocalAuthHandler) SetupMFA(w http.ResponseWriter, r *http.Request) {
 		apierror.Unauthorized("User not authenticated").WriteJSON(w)
 		return
 	}
-	setup, err := h.authService.BeginMFASetup(r.Context(), userID, setupTokenFromCookie(r, mfaSetupCookie, h.cookieConfig.Secure))
+	// The body is optional: only an account without a password sends one.
+	var req MFAProofFields
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
+		apierror.BadRequest("Invalid request body").WriteJSON(w)
+		return
+	}
+	if err := h.validator.Validate(req); err != nil {
+		apierror.ValidationFailed("Validation failed", err).WriteJSON(w)
+		return
+	}
+	setup, err := h.authService.BeginMFASetupForSession(r.Context(), selfAuditContext(r), userID, req.proof(), setupTokenFromCookie(r, mfaSetupCookie, h.cookieConfig.Secure))
 	if err != nil {
 		h.handleSelfServiceMFAError(w, err)
 		return
 	}
-	setSetupTokenCookie(w, mfaSetupCookie, setup.SetupToken, auth.MFASetupTokenTTL, h.cookieConfig.Secure)
-	writeNoStoreJSON(w, http.StatusOK, MFASetupResponse{Secret: setup.Secret, OTPAuthURI: setup.OTPAuthURI})
+	if !setup.Existing {
+		setSetupTokenCookie(w, mfaSetupCookie, setup.SetupToken, auth.MFASetupTokenTTL, h.cookieConfig.Secure)
+	}
+	writeNoStoreJSON(w, http.StatusOK, MFASetupResponse{Secret: setup.Secret, OTPAuthURI: setup.OTPAuthURI, Existing: setup.Existing})
 }
 
 // EnableMFA confirms setup with a code and turns 2FA on.
@@ -310,7 +373,8 @@ func (h *LocalAuthHandler) EnableMFA(w http.ResponseWriter, r *http.Request) {
 		apierror.ValidationFailed("Validation failed", err).WriteJSON(w)
 		return
 	}
-	codes, err := h.authService.EnableMFA(r.Context(), selfAuditContext(r), userID, req.Password, req.Code)
+	codes, err := h.authService.EnableMFAForSession(r.Context(), selfAuditContext(r), userID, req.Password, req.proof(),
+		setupTokenFromCookie(r, mfaSetupCookie, h.cookieConfig.Secure), req.Code)
 	if err != nil {
 		h.handleSelfServiceMFAError(w, err)
 		return
@@ -367,8 +431,9 @@ type MFADisableResponse struct {
 // MFAReplaceRequest starts moving 2FA to a new authenticator. code is a code
 // from the current authenticator or an unused recovery code.
 type MFAReplaceRequest struct {
-	Password string `json:"password" validate:"required,max=128"`
+	Password string `json:"password" validate:"omitempty,max=128"`
 	Code     string `json:"code" validate:"required,max=32"`
+	MFAProofFields
 }
 
 // MFAReplaceConfirmResponse carries the new recovery codes (shown once).
@@ -403,7 +468,8 @@ func (h *LocalAuthHandler) ReplaceMFA(w http.ResponseWriter, r *http.Request) {
 		apierror.ValidationFailed("Validation failed", err).WriteJSON(w)
 		return
 	}
-	setup, err := h.authService.BeginMFAReplacement(r.Context(), userID, req.Password, req.Code, setupTokenFromCookie(r, mfaSetupCookie, h.cookieConfig.Secure))
+	setup, err := h.authService.ReplaceMFAForSession(r.Context(), selfAuditContext(r), userID, req.Password, req.proof(), req.Code,
+		setupTokenFromCookie(r, mfaSetupCookie, h.cookieConfig.Secure))
 	if err != nil {
 		h.handleSelfServiceMFAError(w, err)
 		return
@@ -438,7 +504,8 @@ func (h *LocalAuthHandler) ConfirmReplaceMFA(w http.ResponseWriter, r *http.Requ
 		apierror.ValidationFailed("Validation failed", err).WriteJSON(w)
 		return
 	}
-	codes, err := h.authService.ConfirmMFAReplacement(r.Context(), selfAuditContext(r), userID, req.Code)
+	codes, err := h.authService.ConfirmReplaceMFAForSession(r.Context(), selfAuditContext(r), userID,
+		setupTokenFromCookie(r, mfaSetupCookie, h.cookieConfig.Secure), req.Code)
 	if err != nil {
 		h.handleSelfServiceMFAError(w, err)
 		return
@@ -482,6 +549,9 @@ func (h *LocalAuthHandler) RegenerateRecoveryCodes(w http.ResponseWriter, r *htt
 	writeNoStoreJSON(w, http.StatusOK, MFARecoveryCodesResponse{RecoveryCodes: codes})
 }
 
+// passwordField names the request field in a validation answer.
+const passwordField = "password"
+
 // handleSelfServiceMFAError maps errors of the signed-in /users/me/2fa calls.
 // A wrong code there is a 400: the caller is authenticated, and clients treat
 // a 401 as an expired session (they sign the user out). The public login step
@@ -499,6 +569,18 @@ func (h *LocalAuthHandler) handleSelfServiceMFAError(w http.ResponseWriter, err 
 				"platform":      required.Holders.Platform,
 			}).
 			WithParams(apierror.Params{"organizations": strings.Join(required.Holders.Organizations, ", ")}).
+			WriteJSON(w)
+		return
+	}
+	if errors.Is(err, auth.ErrCurrentPasswordRequired) {
+		apierror.ValidationFailed("Validation failed",
+			validator.ValidationErrors{{Field: passwordField, Message: passwordField + " is required"}}).WriteJSON(w)
+		return
+	}
+	var needed *auth.SetupCodeNeededError
+	if errors.As(err, &needed) {
+		apierror.New(http.StatusConflict, codeSetupCodeNeeded, "A setup code from a platform administrator is needed.").
+			WithDetails(map[string]any{formReason: needed.Reason}).
 			WriteJSON(w)
 		return
 	}

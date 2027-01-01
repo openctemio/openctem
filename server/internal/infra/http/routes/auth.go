@@ -320,6 +320,20 @@ func registerUserRoutes(
 		}, middlewares...)
 	}
 
+	// The proof of a first authenticator for an owner who has no password: a
+	// code mailed to the account's own address. A new self route, so under
+	// /api/v1/me; same CSRF check and rate limit as the other two-factor calls.
+	if provider.SupportsLocal() && localAuthHandler != nil {
+		router.Group("/api/v1/me/2fa", func(r Router) {
+			var mw []Middleware
+			if csrfProtectionMiddleware != nil {
+				mw = append(mw, csrfProtectionMiddleware)
+			}
+			r.POST("/email-code", localAuthHandler.RequestSetupEmailCode,
+				append(mw, newAuthRateLimiter("account-2fa-email-code").PasswordMiddleware())...)
+		}, middlewares...)
+	}
+
 	router.Group("/api/v1/users", func(r Router) {
 		// Current user profile
 		r.GET("/me", h.GetMe)

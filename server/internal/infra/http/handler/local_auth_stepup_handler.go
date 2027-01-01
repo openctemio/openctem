@@ -124,7 +124,7 @@ func (h *LocalAuthHandler) GetStepUp(w http.ResponseWriter, r *http.Request) {
 		apierror.Unauthorized("User not authenticated").WriteJSON(w)
 		return
 	}
-	state, err := h.authService.GetStepUpState(r.Context(), userID, middleware.GetSessionID(r.Context()))
+	state, err := h.authService.GetStepUpState(r.Context(), userID, middleware.GetSessionID(r.Context()), middleware.GetTenantID(r.Context()))
 	if err != nil {
 		h.logger.Error("step-up state", "error", logger.SanitizeError(err))
 		apierror.InternalServerError("could not read re-authentication state").WriteJSON(w)
@@ -208,8 +208,8 @@ func (h *LocalAuthHandler) RecentAuthChecker() middleware.RecentAuthChecker {
 
 type recentAuthChecker struct{ svc *authapp.AuthService }
 
-func (c recentAuthChecker) RecentAuthAt(ctx context.Context, userID, sessionID string) (time.Time, error) {
-	at, err := c.svc.RecentAuthAt(ctx, userID, sessionID)
+func (c recentAuthChecker) RecentAuthAt(ctx context.Context, userID, sessionID, tenantID string) (time.Time, error) {
+	at, err := c.svc.RecentAuthAt(ctx, userID, sessionID, tenantID)
 	if errors.Is(err, authapp.ErrStepUpUnavailable) {
 		return time.Time{}, middleware.ErrNoRecentAuth
 	}
@@ -217,8 +217,8 @@ func (c recentAuthChecker) RecentAuthAt(ctx context.Context, userID, sessionID s
 }
 
 // SpendRecentAuth implements middleware.RecentAuthSpender (every_time).
-func (c recentAuthChecker) SpendRecentAuth(ctx context.Context, userID, sessionID string, notBefore time.Time) (bool, error) {
-	ok, err := c.svc.SpendRecentAuth(ctx, userID, sessionID, notBefore)
+func (c recentAuthChecker) SpendRecentAuth(ctx context.Context, userID, sessionID, tenantID string, notBefore time.Time) (bool, error) {
+	ok, err := c.svc.SpendRecentAuth(ctx, userID, sessionID, tenantID, notBefore)
 	if errors.Is(err, authapp.ErrStepUpUnavailable) {
 		return false, nil
 	}

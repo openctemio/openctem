@@ -110,15 +110,29 @@ func (r *SensorRepository) SaveConfigReport(ctx context.Context, tenantID *share
 
 // GetConfigReport implements sensor.ConfigReportStore.
 func (r *SensorRepository) GetConfigReport(ctx context.Context, tenantID, sensorID shared.ID) (*sensor.StoredConfigReport, error) {
+	return scanConfigReport(r.db.QueryRowContext(ctx, `
+		SELECT digest, health, report, received_at
+		FROM sensor_config_reports
+		WHERE sensor_id = $1 AND tenant_id = $2
+	`, sensorID.String(), tenantID.String()))
+}
+
+// GetSharedConfigReport implements sensor.ConfigReportStore.
+func (r *SensorRepository) GetSharedConfigReport(ctx context.Context, sensorID shared.ID) (*sensor.StoredConfigReport, error) {
+	return scanConfigReport(r.db.QueryRowContext(ctx, `
+		SELECT cr.digest, cr.health, cr.report, cr.received_at
+		FROM sensor_config_reports cr
+		JOIN sensors s ON s.id = cr.sensor_id AND s.scope = 'instance' AND s.tenant_id IS NULL
+		WHERE cr.sensor_id = $1 AND cr.tenant_id IS NULL
+	`, sensorID.String()))
+}
+
+func scanConfigReport(row *sql.Row) (*sensor.StoredConfigReport, error) {
 	var (
 		out sensor.StoredConfigReport
 		doc []byte
 	)
-	err := r.db.QueryRowContext(ctx, `
-		SELECT digest, health, report, received_at
-		FROM sensor_config_reports
-		WHERE sensor_id = $1 AND tenant_id = $2
-	`, sensorID.String(), tenantID.String()).Scan(&out.Digest, &out.Health, &doc, &out.ReceivedAt)
+	err := row.Scan(&out.Digest, &out.Health, &doc, &out.ReceivedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, shared.ErrNotFound
 	}

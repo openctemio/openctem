@@ -12,6 +12,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/adminapproval"
 	"github.com/openctemio/openctem/server/internal/app/adminconsole"
 	"github.com/openctemio/openctem/server/internal/app/auth"
+	"github.com/openctemio/openctem/server/internal/app/platformrole"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/admin"
@@ -45,6 +46,10 @@ type AdminConsoleHandler struct {
 	// handler serves (a new super admin, security keys off, the
 	// administrators' identity provider removed or relaxed).
 	approvals approvalGate
+
+	// roles and second give a new administrator a platform role.
+	roles  *platformrole.Service
+	second secondApprovalSwitch
 }
 
 // WithApprovals wires the four-eyes gate.
@@ -111,6 +116,9 @@ type AdminProvisionRequest struct {
 	// Reason (optional, 1 to 1000 characters after trimming) is kept in the
 	// audit record and in the four-eyes gate's record.
 	Reason string `json:"reason,omitempty"`
+	// PlatformRole, when set, also gives the new administrator this platform
+	// role (needs platform:roles:assign and a reason of 10 to 500 characters).
+	PlatformRole string `json:"platform_role,omitempty"`
 }
 
 // AdminChangePasswordRequest changes the signed-in administrator's password.
@@ -252,14 +260,15 @@ func (h *AdminConsoleHandler) Login(w http.ResponseWriter, r *http.Request) {
 
 // Provision handles POST /api/v1/admin/administrators (super admin).
 // @Summary Make someone a platform administrator
-// @Description Creates a local account for the email (an email that already has an account is refused) with no password, and emails the new administrator a single-use set-password link valid for 24 hours. No password is ever returned. Without platform e-mail the link is returned once, only for a non-super role or while four-eyes approvals are off; a new super admin is refused while approvals are on. An optional reason is kept in the audit record.
+// @Description Creates a local account for the email (an email that already has an account is refused) with no password, and emails the new administrator a single-use set-password link valid for 24 hours. No password is ever returned. Without platform e-mail the link is returned once, only for a non-super role or while four-eyes approvals are off; a new super admin is refused while approvals are on. An optional reason is kept in the audit record. platform_role gives the new administrator an additional platform role in the same request (needs platform.roles.assign and a reason of 10 to 500 characters); when the role cannot be given, nobody is created.
 // @Tags Admin Users
 // @Accept json
 // @Produce json
 // @Param request body AdminProvisionRequest true "Administrator"
 // @Success 201 {object} AdminProvisionResponse
 // @Failure 400 {object} apierror.Error "Bad Request"
-// @Failure 409 {object} apierror.Error "Already an administrator, the email has an account, or a new super admin needs e-mail delivery while approvals are on"
+// @Failure 403 {object} apierror.Error "Fresh step-up required, or the caller may not give this role"
+// @Failure 409 {object} apierror.Error "Already an administrator, the email has an account, or a new super admin needs e-mail delivery while approvals are on, or the role needs a second approval (ROLE_NEEDS_APPROVAL)"
 // @Security BearerAuth
 // @Router /admin/administrators [post]
 func (h *AdminConsoleHandler) Provision(w http.ResponseWriter, r *http.Request) {
@@ -280,6 +289,12 @@ func (h *AdminConsoleHandler) Provision(w http.ResponseWriter, r *http.Request) 
 	if !role.IsValid() {
 		apierror.BadRequest("role must be super_admin, ops_admin or readonly").WriteJSON(w)
 		return
+	}
+	var extra *newAdminRole
+	if req.PlatformRole != "" {
+		if extra, ok = h.newRole(w, r, actor, role, req.BreakGlass, req.PlatformRole, reason); !ok {
+			return
+		}
 	}
 	// While approvals are on, a new super admin is invited by e-mail only: with
 	// no e-mail the link would reach the person who asked, who could then sign
@@ -309,14 +324,21 @@ func (h *AdminConsoleHandler) Provision(w http.ResponseWriter, r *http.Request) 
 			return
 		}
 	}
-	res, err := h.svc.Provision(r.Context(), actor, adminconsole.ProvisionInput{
+	in := adminconsole.ProvisionInput{
 		Email: req.Email, Name: req.Name, Role: role, BreakGlass: req.BreakGlass, Reason: reason,
 		// A grant that is not the single-admin fallback means approvals are on.
 		ApprovalsActive: grant != nil && !grant.SingleAdmin,
-	}, clientInfo(r))
+	}
+	if extra != nil {
+		in.PlatformRole = extra
+	}
+	res, err := h.svc.Provision(r.Context(), actor, in, clientInfo(r))
 	if err != nil {
 		releaseSecondApproval(r, h.approvals, actor, grant)
 		switch {
+		case errors.Is(err, errAnswered):
+		case errors.Is(err, platformrole.ErrAuditUnavailable), errors.Is(err, platformrole.ErrUnknownRole):
+			writePlatformRoleError(w, err, h.logger)
 		case errors.Is(err, admin.ErrAdminAlreadyExists), errors.Is(err, admin.ErrUserAlreadyAdmin):
 			apierror.Conflict("This person is already a platform administrator").WriteJSON(w)
 		case errors.Is(err, adminconsole.ErrInvitationNeedsEmail):
