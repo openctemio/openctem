@@ -27,8 +27,8 @@ export function QueueEmpty({
   action,
 }: {
   kind: QueueEmptyKind
-  title: string
-  hint?: string
+  title: ReactNode
+  hint?: ReactNode
   action?: ReactNode
 }) {
   return (

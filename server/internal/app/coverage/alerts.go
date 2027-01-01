@@ -36,18 +36,61 @@ type Enqueuer interface {
 	Enqueue(ctx context.Context, params outbox.EnqueueParams) error
 }
 
+// SensorNotices says whether the silent-sensor notice of an organization is
+// still to come (docs/specs/silent-sensor-notices.md). It names the checks a
+// gone sensor paused, so no separate in-app notice is written for them.
+type SensorNotices interface {
+	SensorNoticePending(ctx context.Context, tenantID shared.ID) (bool, error)
+}
+
 type alerting struct {
-	health covdom.HealthReader
-	admins AdminDirectory
-	inApp  InAppNotifier
-	outbox Enqueuer
-	last   map[shared.ID]time.Time
-	gaps   map[string]int // capability -> gap pairs, this pass
+	sensors SensorNotices
+	health  covdom.HealthReader
+	admins  AdminDirectory
+	inApp   InAppNotifier
+	outbox  Enqueuer
+	last    map[shared.ID]time.Time
+	gaps    map[string]int // capability -> gap pairs, this pass
 }
 
 // EnableAlerts wires gap detection. Any sink may be nil (skipped).
 func (s *Service) EnableAlerts(health covdom.HealthReader, admins AdminDirectory, inApp InAppNotifier, o Enqueuer) {
 	s.alerts = &alerting{health: health, admins: admins, inApp: inApp, outbox: o, last: map[shared.ID]time.Time{}}
+}
+
+// SetSensorNotices leaves the in-app notice about checks paused by a gone
+// sensor to the silent-sensor notice. Channels still get the coverage alert.
+func (s *Service) SetSensorNotices(n SensorNotices) {
+	if s.alerts != nil {
+		s.alerts.sensors = n
+	}
+}
+
+// forInApp is send without the conditions the silent-sensor notice will name.
+func (s *Service) forInApp(ctx context.Context, tenantID shared.ID, send []covdom.AlertCondition) []covdom.AlertCondition {
+	a := s.alerts
+	if a.sensors == nil {
+		return send
+	}
+	kept := make([]covdom.AlertCondition, 0, len(send))
+	for _, c := range send {
+		if c.Kind == covdom.AlertReadiness && (c.Reason == covdom.ReadySensorOffline || c.Reason == covdom.ReadyNoEligibleSensor) {
+			continue
+		}
+		kept = append(kept, c)
+	}
+	if len(kept) == len(send) {
+		return send
+	}
+	pending, err := a.sensors.SensorNoticePending(ctx, tenantID)
+	if err != nil {
+		s.logger.Warn("coverage alert: pending sensor notice", "tenant_id", tenantID.String(), "error", logger.SanitizeError(err))
+		return send
+	}
+	if !pending {
+		return send
+	}
+	return kept
 }
 
 func cadences(rules []covdom.Rule) map[string]time.Duration {
@@ -220,6 +263,13 @@ func (s *Service) sendAlert(ctx context.Context, tenantID shared.ID, send []covd
 	}
 	if a.inApp == nil || a.admins == nil {
 		return
+	}
+	inApp := s.forInApp(ctx, tenantID, send)
+	if len(inApp) == 0 {
+		return
+	}
+	if len(inApp) != len(send) {
+		title, body, url, msg = describeAlert(inApp)
 	}
 	ids, err := a.admins.ActiveAdminIDs(ctx, tenantID)
 	if err != nil {

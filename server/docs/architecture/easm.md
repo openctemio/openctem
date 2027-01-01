@@ -1307,6 +1307,34 @@ what a visitor opens and what the tenant fixes:
   summary variants `ssl_issue.foreign_certificate`, `.name_mismatch`,
   `.not_yet_valid`.
 
+### Stored end dates
+
+A certificate's date is judged when a scan or the Certificate Transparency
+sweep reads it. A host that is not read again would stay "expiring soon" after
+its date, so a daily step (`certmonitor.ExpirySweep`, controller
+`certificate-expiry`) judges the open `certificate_expiring` exposures of both
+sources by their stored `not_after`:
+
+- The end date passed: the expiring exposure is resolved and
+  `certificate_expired` is raised under the identity the source itself uses, so
+  the two never duplicate. Its description says the certificate has not been
+  read again and asks to check it. An expired exposure a person decided
+  (resolved, accepted, false positive) is left as it is.
+- A newer certificate of the host was seen (the service serves one that ends
+  later and has not ended; for a Certificate Transparency exposure also a newer
+  logged one): the expiring exposure is resolved and nothing is raised.
+- A Certificate Transparency sweep that sees a host's newest certificate valid
+  beyond the 30-day window resolves the host's expiring and expired exposures
+  at once.
+
+The step works per organization in batches of 200, every read and transition
+carries the organization, transitions are recorded in the exposure's state
+history, and running it again changes nothing. An exposure that cannot be
+judged is reported and the step goes on with the next one. The job belongs to
+the attack surface module: organizations that switched it off are skipped.
+Exposures of out-of-scope assets are left out, so nothing is raised or
+announced for them until the asset is in scope again.
+
 ## 4p. Dangling DNS lifecycle (built)
 
 Design: research note 422 (internal). Code: `internal/app/easmdns/lifecycle.go`, `service.go`,

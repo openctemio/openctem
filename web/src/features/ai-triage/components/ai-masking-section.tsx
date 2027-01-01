@@ -72,7 +72,14 @@ export function masksLess(saved: AIMaskingPolicy, d: Draft): boolean {
  * nothing until the API offers the policy (404) or for a caller who may not
  * read it.
  */
-export function AIMaskingSection({ canEdit }: { canEdit: boolean }) {
+export function AIMaskingSection({
+  canEdit,
+  canStop = canEdit,
+}: {
+  canEdit: boolean
+  /** May take real data and evidence back. */
+  canStop?: boolean
+}) {
   const { t } = useTranslation()
   const { data, error, mutate } = useAIMasking(true)
   const [draft, setDraft] = useState<Draft | null>(null)
@@ -175,12 +182,14 @@ export function AIMaskingSection({ canEdit }: { canEdit: boolean }) {
         <AIRealData
           connection={data.connection}
           canEdit={canEdit}
+          canStop={canStop}
           onSaved={(next) => void mutate(next, { revalidate: false })}
           onChanged={() => void mutate()}
         />
         <AIEvidence
           connection={data.connection}
           canEdit={canEdit}
+          canStop={canStop}
           onSaved={(next) => void mutate(next, { revalidate: false })}
           onChanged={() => void mutate()}
         />
@@ -349,7 +358,7 @@ export function AIMaskingSection({ canEdit }: { canEdit: boolean }) {
           )}
         </div>
 
-        <AIMaskingPreviewPanel />
+        {canEdit && <AIMaskingPreviewPanel />}
 
         <div className="rounded-md border bg-muted/40 p-3 text-sm">
           <p className="font-medium">

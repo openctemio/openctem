@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -191,10 +193,32 @@ func (s *VulnerabilityService) CountOutOfScopeReasonsBySpec(ctx context.Context,
 	return repo.CountOutOfScopeReasons(ctx, where)
 }
 
+type findingHeldRepo interface {
+	CountHeldWhere(ctx context.Context, w *filterspec.Where) (int64, error)
+}
+
+// CountHeldBySpec says how many of the findings a decoded filter selects are
+// held for a check, as the caller: the WHERE of the list.
+func (s *VulnerabilityService) CountHeldBySpec(ctx context.Context, c FilterCaller, spec *filterspec.Spec) (int64, error) {
+	repo, ok := s.findingRepo.(findingHeldRepo)
+	if !ok {
+		return 0, errNoFindingWhereRepo
+	}
+	actor, err := s.FilterActor(ctx, c)
+	if err != nil {
+		return 0, err
+	}
+	where, err := compileFor(c, spec, actor)
+	if err != nil {
+		return 0, err
+	}
+	return repo.CountHeldWhere(ctx, where)
+}
+
 // findingPageFactsRepo reads what a list shows of its findings beside their own
 // rows, for the whole page in one statement.
 type findingPageFactsRepo interface {
-	ListWhereMarked(ctx context.Context, w *filterspec.Where, page pagination.Pagination, capped bool) (result pagination.Result[*vulnerability.Finding], more, marked bool, err error)
+	ListWhereNoted(ctx context.Context, w *filterspec.Where, page pagination.Pagination, capped, marked bool) (pagination.Result[*vulnerability.Finding], bool, vulnerability.FindingListNotes, error)
 	FindingPageFactsWhere(ctx context.Context, w *filterspec.Where, tenantID shared.ID, ids []shared.ID, marked bool) (map[shared.ID]vulnerability.FindingPageFacts, error)
 }
 
@@ -203,6 +227,9 @@ type FindingListPage struct {
 	pagination.Result[*vulnerability.Finding]
 	// TotalCapped: more findings match than Total says.
 	TotalCapped bool
+	// HeldCount is how many of all the findings the filter selects are held
+	// for a check.
+	HeldCount int64
 }
 
 // FindingRowFacts is what a list row says beside the finding's own fields.
@@ -240,11 +267,16 @@ func (s *VulnerabilityService) ListFindingsWithFactsBySpec(ctx context.Context, 
 	facts, ok := s.findingRepo.(findingPageFactsRepo)
 	marked := true
 	switch {
-	case ok && allData:
-		// marked goes to the next read and nowhere else. What remains: the time
-		// can tell somebody with all data of a duplicate in a pentest campaign
-		// they are not in.
-		result.Result, result.TotalCapped, marked, err = facts.ListWhereMarked(ctx, where, page, capped)
+	case ok:
+		// marked goes to the next read and nowhere else, and only somebody
+		// with all data is looked for. What remains: the time can tell them of
+		// a duplicate in a pentest campaign they are not in.
+		var notes vulnerability.FindingListNotes
+		result.Result, result.TotalCapped, notes, err = facts.ListWhereNoted(ctx, where, page, capped, allData)
+		result.HeldCount = notes.Held
+		if allData {
+			marked = notes.Marked
+		}
 	case capped:
 		result.Result, result.TotalCapped, err = repo.ListWhereCapped(ctx, where, page)
 	default:
@@ -472,6 +504,26 @@ func (s *FindingActionsService) GetRelatedCVEsBySpec(
 type findingFacetRepo interface {
 	CountFacetsWhere(ctx context.Context, w *filterspec.Where, preds []string) ([]int64, error)
 	CountFacetsWhereCapped(ctx context.Context, w *filterspec.Where, preds []string) ([]int64, error)
+	RelatedFindingsExceed(ctx context.Context, relation, tenantID, userID string, n int) (bool, error)
+}
+
+// countFacets counts each predicate, exactly or capped. A capped count is at
+// most vulnerability.FindingCountCap, and over[i] says that more match.
+func countFacets(ctx context.Context, repo findingFacetRepo, where *filterspec.Where, preds []string, capped bool) (counts []int64, over []bool, err error) {
+	count := repo.CountFacetsWhere
+	if capped {
+		count = repo.CountFacetsWhereCapped
+	}
+	if counts, err = count(ctx, where, preds); err != nil {
+		return nil, nil, err
+	}
+	over = make([]bool, len(counts))
+	for i, n := range counts {
+		if capped && n > vulnerability.FindingCountCap {
+			counts[i], over[i] = vulnerability.FindingCountCap, true
+		}
+	}
+	return counts, over, nil
 }
 
 // QuickViewCount is one quick view with its count for the caller.
@@ -483,6 +535,10 @@ type QuickViewCount struct {
 	// out, is how many it leaves out (the same params with
 	// informational=true); nil for the other views.
 	InformationalHidden *int64
+	// Capped and HiddenCapped are set on a capped count when more findings
+	// match than the number (vulnerability.FindingCountCap) says.
+	Capped       bool
+	HiddenCapped bool
 }
 
 // FindingViewSettingsReader reads the organization's findings work-view
@@ -517,7 +573,9 @@ func (s *VulnerabilityService) IncludeInformational(ctx context.Context, tenantI
 }
 
 // CountQuickViews counts every built-in quick view (vulnerability
-// FindingQuickViews) for the caller, in one statement: each view's params
+// FindingQuickViews) for the caller: one statement, plus one for the views
+// about the caller and one for their team, each read by id when those
+// findings are few (narrowToRelated). Each view's params
 // are parsed with the strict findings registry and compiled as facets over
 // the caller's scoped WHERE (the list's own default branch rule), so a
 // count equals the total GET /findings?<params> returns to the same caller.
@@ -533,14 +591,15 @@ func (s *VulnerabilityService) CountQuickViews(ctx context.Context, c FilterCall
 // counts its four finding queues this way: the same params and the same
 // compile path as the quick views, without the facets it does not show.
 func (s *VulnerabilityService) CountQuickViewsOf(ctx context.Context, c FilterCaller, includeInformational bool, keys []string) ([]QuickViewCount, error) {
-	return s.CountQuickViewsIn(ctx, c, includeInformational, "", keys)
+	return s.CountQuickViewsIn(ctx, c, includeInformational, "", keys, false)
 }
 
 // CountQuickViewsIn is CountQuickViewsOf under a practice view of the list
 // (vulnerability.PracticeViewParams; "" is the list's default view,
 // vulnerabilities): the practice is the list's scope, so each count equals the
-// list the view opens under the practice the person is looking at.
-func (s *VulnerabilityService) CountQuickViewsIn(ctx context.Context, c FilterCaller, includeInformational bool, practiceView string, keys []string) ([]QuickViewCount, error) {
+// list the view opens under the practice the person is looking at. capped
+// stops each count at vulnerability.FindingCountCap and marks it.
+func (s *VulnerabilityService) CountQuickViewsIn(ctx context.Context, c FilterCaller, includeInformational bool, practiceView string, keys []string, capped bool) ([]QuickViewCount, error) {
 	practiceParams, err := vulnerability.PracticeViewParams(practiceView)
 	if err != nil {
 		return nil, fmt.Errorf("%w: unknown practice view", shared.ErrValidation)
@@ -568,47 +627,102 @@ func (s *VulnerabilityService) CountQuickViewsIn(ctx context.Context, c FilterCa
 		}
 		return spec, nil
 	}
-	facets := make([]*filterspec.Spec, len(views), 2*len(views))
-	// hiddenAt[i] is the facet that counts what view i leaves out (-1: none).
-	hiddenAt := make([]int, len(views))
-	for i, v := range views {
-		if facets[i], err = parse(v.Key, v.Params); err != nil {
-			return nil, err
-		}
-		hiddenAt[i] = -1
-	}
-	for i, v := range views {
-		if !strings.Contains(v.Params, vulnerability.ExcludeInformationalParam) {
-			continue
-		}
-		hidden, perr := parse(v.Key, strings.Replace(v.Params, vulnerability.ExcludeInformationalParam, "informational=true", 1))
-		if perr != nil {
-			return nil, perr
-		}
-		hiddenAt[i] = len(facets)
-		facets = append(facets, hidden)
-	}
 	base, err := parse("practice", practiceParams)
 	if err != nil {
 		return nil, err
 	}
-	where, preds, err := filterspec.CompileFacets(vulnerability.WithFindingDefaults(base), facets, vulnerability.FindingFields, actor)
-	if err != nil {
-		return nil, err
-	}
-	counts, err := repo.CountFacetsWhere(ctx, where, preds)
-	if err != nil {
-		return nil, err
+	// The views about the caller's own or team's findings are each counted in
+	// a statement of their own.
+	groups := map[string][]int{}
+	for i, v := range views {
+		q, perr := url.ParseQuery(v.Params)
+		if perr != nil {
+			return nil, fmt.Errorf("quick view %s: %w", v.Key, perr)
+		}
+		rel := q.Get("related_to")
+		groups[rel] = append(groups[rel], i)
 	}
 	out := make([]QuickViewCount, len(views))
-	for i, v := range views {
-		out[i] = QuickViewCount{Key: v.Key, Params: v.Params, Count: counts[i]}
-		if j := hiddenAt[i]; j >= 0 {
-			n := counts[j]
-			out[i].InformationalHidden = &n
+	for _, rel := range slices.Sorted(maps.Keys(groups)) {
+		idx := groups[rel]
+		facets := make([]*filterspec.Spec, 0, 2*len(idx))
+		for _, i := range idx {
+			spec, perr := parse(views[i].Key, views[i].Params)
+			if perr != nil {
+				return nil, perr
+			}
+			facets = append(facets, spec)
+		}
+		// hiddenAt[n] is the facet that counts what view idx[n] leaves out
+		// (-1: none).
+		hiddenAt := make([]int, len(idx))
+		for n, i := range idx {
+			hiddenAt[n] = -1
+			v := views[i]
+			if !strings.Contains(v.Params, vulnerability.ExcludeInformationalParam) {
+				continue
+			}
+			hidden, perr := parse(v.Key, strings.Replace(v.Params, vulnerability.ExcludeInformationalParam, "informational=true", 1))
+			if perr != nil {
+				return nil, perr
+			}
+			hiddenAt[n] = len(facets)
+			facets = append(facets, hidden)
+		}
+		where, preds, cerr := filterspec.CompileFacets(vulnerability.WithFindingDefaults(base), facets, vulnerability.FindingFields, actor)
+		if cerr != nil {
+			return nil, cerr
+		}
+		byID, cerr := readByID(ctx, repo, rel, actor.TenantID().String(), c.UserID)
+		if cerr != nil {
+			return nil, cerr
+		}
+		counts, over, cerr := countFacets(ctx, repo, narrowToRelated(where, byID, actor.TenantID().String(), c.UserID), preds, capped)
+		if cerr != nil {
+			return nil, cerr
+		}
+		for n, i := range idx {
+			out[i] = QuickViewCount{Key: views[i].Key, Params: views[i].Params, Count: counts[n], Capped: over[n]}
+			if j := hiddenAt[n]; j >= 0 {
+				hidden := counts[j]
+				out[i].InformationalHidden, out[i].HiddenCapped = &hidden, over[j]
+			}
 		}
 	}
 	return out, nil
+}
+
+// readByID is rel when the findings related to the caller that way are few
+// enough to read by their ids, else "". Every count would pay for every id, so
+// with more than a count ever shows, reading all findings and stopping at the
+// first matches is the cheaper way.
+func readByID(ctx context.Context, repo findingFacetRepo, rel, tenantID, userID string) (string, error) {
+	if rel == "" || userID == "" {
+		return "", nil
+	}
+	many, err := repo.RelatedFindingsExceed(ctx, rel, tenantID, userID, vulnerability.FindingCountCap)
+	if err != nil || many {
+		return "", err
+	}
+	return rel, nil
+}
+
+// narrowToRelated narrows a count about the caller's own or team's findings
+// (rel "me" or "my_team") to the ids of those findings, so PostgreSQL starts
+// from them and reads nothing for a person who has none. The count keeps the
+// related_to condition and every visibility rule; this only says where to
+// look. Any other rel, and a caller who is no user, is unchanged.
+func narrowToRelated(w *filterspec.Where, rel, tenantID, userID string) *filterspec.Where {
+	ids := vulnerability.RelatedFindingIDsSQL(rel,
+		"$"+strconv.Itoa(w.NextArg), "$"+strconv.Itoa(w.NextArg+1))
+	if ids == "" || userID == "" {
+		return w
+	}
+	out := *w
+	out.SQL = w.SQL + " AND findings.id = ANY(ARRAY(" + ids + "))"
+	out.Args = append(append([]any(nil), w.Args...), tenantID, userID)
+	out.NextArg = w.NextArg + 2
+	return &out
 }
 
 // CountSpecs counts the findings each decoded filter selects, as the caller,
@@ -679,11 +793,7 @@ func (s *VulnerabilityService) CountPractices(ctx context.Context, c FilterCalle
 	if err != nil {
 		return nil, err
 	}
-	count := repo.CountFacetsWhere
-	if capped {
-		count = repo.CountFacetsWhereCapped
-	}
-	counts, err := count(ctx, withAITLP(where, c.PentestAIAllowTLP), preds)
+	counts, _, err := countFacets(ctx, repo, withAITLP(where, c.PentestAIAllowTLP), preds, capped)
 	if err != nil {
 		return nil, err
 	}

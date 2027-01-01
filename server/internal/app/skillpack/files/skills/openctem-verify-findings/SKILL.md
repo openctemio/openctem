@@ -2,10 +2,10 @@
 name: openctem-verify-findings
 description: Checks security findings one by one until none is left, decides with evidence whether each is real, a false positive or a duplicate, and records the result in OpenCTEM or in Jira. Use when someone asks to triage, verify or go through one finding or ticket, a list, everything assigned to them or new scan results, whether a finding or a ticket is real or a false alarm, whether a reported fix holds, or to prepare the requests that wait for their approval, in any language, even if they do not name OpenCTEM. Also start here before confirming one finding or recording a result that was agreed earlier, above all after a new connection - it can land in the wrong organization. Not for changing code to fix a finding, a question about one CVE or a list of what is due today.
 license: Apache-2.0
-compatibility: Needs the MCP server of OpenCTEM 0.38.2 or later, or the Atlassian MCP connector for Jira, or both. Changes data only as the person asked - comments, labels, confirmed findings and requests for a false positive. No scripts. A test of a live system only when it is allowed for that target and the person agreed.
+compatibility: Needs the MCP server of OpenCTEM 0.38.5 or later, or the Atlassian MCP connector for Jira, or both. Changes data only as the person asked - comments, labels, confirmed findings and requests for a false positive. No scripts. A test of a live system only when it is allowed for that target and the person agreed.
 metadata:
-  version: "1.5.0"
-  openctem-min-version: "0.38.2"
+  version: "1.6.0"
+  openctem-min-version: "0.38.5"
   openctem-tools: "list_findings get_finding get_asset get_vulnerability get_pentest_finding my_work list_finding_transitions search_knowledge check_scope add_finding_comment update_findings propose_finding_status about_connection"
   openctem-changes: "add_finding_comment update_findings propose_finding_status"
   openctem-optional-tools: "get_asset get_vulnerability get_pentest_finding my_work list_finding_transitions search_knowledge check_scope add_finding_comment update_findings propose_finding_status about_connection"
@@ -44,7 +44,7 @@ Four rules that hold at every step:
 
 ## Steps
 
-**1. Choose the set.** Take what the person named. If they named nothing, take what is assigned to them and waits for a check. Order: known to be exploited, then past the deadline, then by severity. Say how many there are and take all of them: there is no limit on the size of the set. In a long list, take findings with one cause together.
+**1. Choose the set.** Take what the person named. If they named nothing, take what is assigned to them and waits for a check. Order: P0 or known to be exploited first, whatever the severity, then past the deadline, then by priority. Say how many there are and take all of them: there is no limit on the size of the set. In a long list, take findings with one cause together.
 
 **2. Read,** in batches of about ten. Take one finding with its evidence, comments and history. Leave it alone, with the reason in your notes, when:
 

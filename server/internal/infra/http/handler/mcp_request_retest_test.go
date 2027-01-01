@@ -91,7 +91,7 @@ func TestRequestRetest_SaysThatACleanCheckCanClose(t *testing.T) {
 	}
 	started, _ := out["started"].([]any)
 	if len(started) != 2 || started[0].(map[string]any)["retest_id"] == "" || out["created"] != nil || out["not_done"] != nil || out["not_started"] != nil ||
-		!strings.Contains(fmt.Sprint(out[answerNext]), "get_finding") {
+		!strings.Contains(fmt.Sprint(out[answerNext]), "get_status") {
 		t.Errorf("%v", out)
 	}
 	if len(r.in) != 1 || len(r.in[0].FindingIDs) != 2 {

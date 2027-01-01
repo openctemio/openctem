@@ -69,6 +69,10 @@ type Flow struct {
 	WayLeftOut bool
 	// Cut: a part of what is stored is left out.
 	Cut bool
+	// Older: a data flow of another commit is stored and left out.
+	Older bool
+	// Uncoded: a step in the list has no code here.
+	Uncoded bool
 }
 
 // FlowOf chooses from the data flows the finding carries, by a fixed rule: the same
@@ -90,7 +94,7 @@ func flowOf(f *vulnerability.Finding, h codeview.Hidden, beside bool) Flow {
 		}
 		same, known := sameCommit(d.CommitSHA, f.LastSeenCommit())
 		if known && !same {
-			out.Notes = []string{flowOlder}
+			out.Notes, out.Older = []string{flowOlder}, true
 			continue
 		}
 		unknown = unknown || !known
@@ -112,6 +116,7 @@ func flowOf(f *vulnerability.Finding, h codeview.Hidden, beside bool) Flow {
 	bare := len(flows) > 1 && slices.ContainsFunc(p.steps, p.withoutCode)
 	out.WayLeftOut = bare || len(flows) > 1 && (missing > 0 || p.unseen)
 	out.Cut = missing > 0 || p.cut
+	out.Uncoded = slices.ContainsFunc(p.steps, p.withoutCode)
 	if unknown {
 		out.Notes = append(out.Notes, flowUnknown)
 	}

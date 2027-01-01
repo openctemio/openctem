@@ -26,10 +26,10 @@ One upgrade for many findings: `list_remediation_groups`, and for a CVE the `upg
 
 ## Start work
 
-Set each finding of a group to in progress when you start on it, one call each unless your tool takes more:
+Set the findings of a group to in progress when you start on it, in one call, up to 200:
 
 ```json
-{"tool": "update_findings", "arguments": {"finding_ids": ["018f5a1e-0000-7000-8000-000000000001"], "status": "in_progress", "reason": "Upgrade of openssl in the web image"}}
+{"tool": "update_findings", "arguments": {"changes": [{"finding_id": "018f5a1e-0000-7000-8000-000000000001", "status": "in_progress", "reason": "Upgrade of openssl in the web image"}, {"finding_id": "018f5a1e-0000-7000-8000-000000000002", "status": "in_progress", "reason": "Upgrade of openssl in the web image"}]}}
 ```
 
 ## Report the fix

@@ -210,7 +210,7 @@ export default function CtemCyclesPage() {
           if (row.original.no_assets) {
             return (
               <span className="text-sm text-muted-foreground">
-                {t('scoping.cycle.noAssets', 'No assets')}
+                {t('scoping.cycle.noAssets', 'No assets')} {/* empty-mark-ok: the cycle's state */}
               </span>
             )
           }

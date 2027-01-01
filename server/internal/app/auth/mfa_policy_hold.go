@@ -153,23 +153,21 @@ func (s *AuthService) BeginMFAReplacement(ctx context.Context, userID, currentPa
 	if !s.mfaEnabled() {
 		return nil, ErrMFAUnavailable
 	}
-	if u.IsLocked() {
-		return nil, accountLocked(u)
-	}
-	if err := s.passwordHasher.Verify(currentPassword, *u.PasswordHash()); err != nil {
-		s.recordPasswordFailure(ctx, u)
+	if ok, err := s.ownPasswordCheck(ctx, u, currentPassword); err != nil {
+		return nil, err
+	} else if !ok {
 		return nil, ErrPasswordMismatch
 	}
 	f, err := s.mfaRepo.GetFactor(ctx, u.ID())
 	if err != nil || !f.Enabled {
 		return nil, ErrMFANotEnabled
 	}
-	ok, err := s.checkTOTPOrRecovery(ctx, f, code)
+	ok, err := s.ownCodeCheck(ctx, f, code)
 	if err != nil {
 		return nil, err
 	}
 	if !ok {
-		s.recordAccountCodeFailure(ctx, auditapp.AuditContext{ActorID: u.ID().String(), ActorEmail: u.Email()}, u, "replacement")
+		s.auditAccountCodeFailure(ctx, auditapp.AuditContext{ActorID: u.ID().String(), ActorEmail: u.Email()}, u, "replacement")
 		return nil, ErrMFACodeInvalid
 	}
 	return s.beginSetup(ctx, u, f, setupToken)
@@ -209,7 +207,7 @@ func (s *AuthService) ConfirmMFAReplacement(ctx context.Context, actx auditapp.A
 	if err != nil {
 		return nil, err
 	}
-	replaced, err := s.mfaRepo.ReplaceActive(ctx, u.ID(), step, hashes)
+	replaced, err := s.mfaRepo.ReplaceActive(ctx, u.ID(), f.PendingSecretEncrypted, step, hashes)
 	if err != nil {
 		return nil, err
 	}

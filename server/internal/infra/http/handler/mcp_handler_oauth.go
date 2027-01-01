@@ -1,13 +1,17 @@
 package handler
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
+	"time"
 
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
+	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
 // rpcInsufficientScope is the JSON-RPC error of a call refused for a missing
@@ -20,38 +24,72 @@ func (h *MCPHandler) SetResourceMetadataURL(u string) {
 	h.resourceMetadata = u
 }
 
-// writeScopeChallenge answers a call refused for one of perms with an OAuth step-up
-// challenge when that is what would help: the request carries an MCP access
-// token, the user holds one of perms, and a scope the token lacks covers it. The
-// client can then ask the person for that scope (MCP authorization, scope
-// challenge handling: 403 with WWW-Authenticate error="insufficient_scope").
-// write says that the call changes something itself, so that the scope for
-// work without asking is the one to ask for.
-// It reports whether it wrote the response; otherwise the caller answers
-// with the ordinary permission error, because no new scope would change the
-// outcome.
-func (h *MCPHandler) writeScopeChallenge(w http.ResponseWriter, r *http.Request, id json.RawMessage, write bool, perms ...string) bool {
-	p := middleware.GetMCPPrincipal(r.Context())
-	if p == nil || h.resourceMetadata == "" {
+// MCPChallengeWait is how long an application that was told to ask for a
+// scope, and calls again without it, gets the ordinary refusal instead.
+const MCPChallengeWait = 10 * time.Minute
+
+// SetChallengeLimit sets the counter of challenges: one for each person,
+// organization, application, address and scope in MCPChallengeWait. Without it the
+// handler counts in memory.
+func (h *MCPHandler) SetChallengeLimit(c ActCounter) { h.challenges = c }
+
+// canAsk reports whether the caller is an OAuth connection, whose person can be
+// asked for more access.
+func (h *MCPHandler) canAsk(ctx context.Context) bool {
+	return middleware.GetMCPPrincipal(ctx) != nil && h.resourceMetadata != ""
+}
+
+// scopesThatHelp are the scopes an answer may ask for so that the caller can
+// run t: none when a scope is not all that is missing.
+func (h *MCPHandler) scopesThatHelp(ctx context.Context, t *mcpTool) []mcpoauth.Scope {
+	if !h.canAsk(ctx) {
+		return nil
+	}
+	scopes := t.scopesToAsk(ctx)
+	if slices.Contains(scopes, mcpoauth.ScopeWorkTake) {
+		return nil // comes with a kind of work the person gives, never by asking
+	}
+	return scopes
+}
+
+// writeScopeChallenge answers a call refused for want of missing with an OAuth
+// step-up challenge; why says it in words. The client can then ask the person
+// (MCP authorization, scope challenge handling: 403 with WWW-Authenticate
+// error="insufficient_scope").
+//
+// The challenge names the narrowest scopes that are missing and repeats those
+// the connection has: a client that asks for exactly what a challenge names
+// would otherwise lose them.
+//
+// It reports whether it wrote the response; otherwise the caller answers with
+// the ordinary permission error: no scope would help, or this application was
+// told a moment ago and calls again without it.
+func (h *MCPHandler) writeScopeChallenge(w http.ResponseWriter, r *http.Request, id json.RawMessage, missing []mcpoauth.Scope, why string) bool {
+	ctx := r.Context()
+	if len(missing) == 0 || !h.canAsk(ctx) {
 		return false
 	}
-	// Only what the person holds counts: no scope would help with the rest.
-	var needed []mcpoauth.Scope
-	for _, perm := range perms {
-		if !p.HeldAll && !slices.Contains(p.Held, perm) {
-			continue
-		}
-		for _, s := range scopesToAskFor(mcpPolicyOf(r.Context()).Scopes, perm, write) {
-			if !slices.Contains(needed, s) {
-				needed = append(needed, s)
-			}
-		}
+	p := middleware.GetMCPPrincipal(ctx)
+	// A connection belongs to one address, and so does what it asks for.
+	metadata := h.resourceMetadata
+	if org := middleware.MCPAddress(ctx); org != nil {
+		metadata = mcpoauth.OwnAddressURL(metadata, *org)
 	}
-	if len(needed) == 0 {
+	if res, err := h.challenges.Allow(ctx, strings.Join([]string{p.TenantID, p.UserID, p.ClientID, mcpoauth.Join(missing), metadata}, "|")); err != nil || !res.Allowed {
+		if err != nil {
+			h.logger.Warn("mcp challenge: count", "error", logger.SanitizeError(err))
+		}
 		return false
 	}
-	w.Header().Set("WWW-Authenticate", `Bearer error="insufficient_scope", scope="`+mcpoauth.Join(needed)+
-		`", resource_metadata="`+h.resourceMetadata+`", error_description="this call needs another permission"`)
+	ask := slices.DeleteFunc(allowable(ctx, p.Scopes), func(s mcpoauth.Scope) bool { return s == mcpoauth.ScopeWorkTake })
+	for _, s := range missing {
+		if !slices.Contains(ask, s) {
+			ask = append(ask, s)
+		}
+	}
+	slices.Sort(ask)
+	w.Header().Set("WWW-Authenticate", `Bearer error="insufficient_scope", scope="`+mcpoauth.Join(ask)+
+		`", resource_metadata="`+metadata+`", error_description="this call needs another permission"`)
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusForbidden)
 	where := ""
@@ -60,8 +98,7 @@ func (h *MCPHandler) writeScopeChallenge(w http.ResponseWriter, r *http.Request,
 	}
 	_ = json.NewEncoder(w).Encode(jsonrpcResponse{
 		JSONRPC: "2.0", ID: id,
-		Error: &jsonrpcError{Code: rpcInsufficientScope, Message: "insufficient scope: " + mcpoauth.Join(needed) + ". The user has this right; only this connection does not carry it. " +
-			connectAgainWith + mcpoauth.Join(needed) + "." + where},
+		Error: &jsonrpcError{Code: rpcInsufficientScope, Message: "insufficient scope: " + mcpoauth.Join(missing) + ". " + why + where},
 	})
 	return true
 }

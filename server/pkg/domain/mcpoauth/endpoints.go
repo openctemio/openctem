@@ -66,6 +66,70 @@ func NewEndpoints(publicURL string) (Endpoints, error) {
 	}, nil
 }
 
+// Each organization also has its own address under the shared one,
+// <Resource>/o/<organization id>, a separate OAuth resource. A token is good
+// at the address it was issued for, and an own address only leads into its own
+// organization.
+const ownAddressInfix = "/o/"
+
+// OwnAddressURL is the URL of an organization's own address under one of the
+// shared URLs (the resource or its metadata).
+func OwnAddressURL(sharedURL string, tenantID shared.ID) string {
+	return sharedURL + ownAddressInfix + tenantID.String()
+}
+
+// ResourceFor returns the canonical URI of one organization's own address.
+func (e Endpoints) ResourceFor(tenantID shared.ID) string {
+	return OwnAddressURL(e.Resource, tenantID)
+}
+
+// MetadataFor returns the Protected Resource Metadata URL of that address.
+func (e Endpoints) MetadataFor(tenantID shared.ID) string {
+	return OwnAddressURL(e.ResourceMetadata, tenantID)
+}
+
+// ParseResource reports which MCP address raw names: nil for the shared one,
+// the organization of an own address otherwise.
+//
+// SECURITY: scheme and host are compared case-insensitively and one trailing
+// slash is ignored (MCP: servers SHOULD accept uppercase scheme and host). The
+// path must be written exactly: no percent encoding, dot segment, double
+// slash, query or fragment, and the organization id in one spelling only.
+// Whether the organization exists is not asked here.
+func (e Endpoints) ParseResource(raw string) (*shared.ID, bool) {
+	if strings.Contains(raw, "#") {
+		return nil, false
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.User != nil || u.Opaque != "" || u.RawQuery != "" || u.ForceQuery ||
+		strings.ToLower(u.Scheme)+"://"+strings.ToLower(u.Host) != e.Issuer {
+		return nil, false
+	}
+	path := strings.TrimSuffix(u.EscapedPath(), "/")
+	if path == MCPPath {
+		return nil, true
+	}
+	key, ok := strings.CutPrefix(path, MCPPath+ownAddressInfix)
+	if !ok {
+		return nil, false
+	}
+	tenantID, ok := ParseAddressKey(key)
+	if !ok {
+		return nil, false
+	}
+	return &tenantID, true
+}
+
+// ParseAddressKey reads the organization id of an own address. Only the
+// canonical lowercase form is an address.
+func ParseAddressKey(key string) (shared.ID, bool) {
+	id, err := shared.IDFromString(key)
+	if err != nil || id.String() != key {
+		return shared.ID{}, false
+	}
+	return id, true
+}
+
 // Origin returns the issuer as a browser origin (the same string).
 func (e Endpoints) Origin() string { return e.Issuer }
 

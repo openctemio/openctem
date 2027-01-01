@@ -48,7 +48,7 @@ type DataScope interface {
 // (*auth.AuthService.VerifyFreshTOTP, adapted to ErrOverrideNeedsTOTP /
 // ErrOverrideBadCode).
 type TOTPVerifier interface {
-	VerifyFreshTOTP(ctx context.Context, userID, code string) error
+	VerifyFreshTOTP(ctx context.Context, userID, tenantID, code string) error
 }
 
 // AdminDirectory lists the tenant's active owners and administrators.
@@ -505,9 +505,9 @@ func (s *Service) ListOverrides(ctx context.Context, tenantID shared.ID) ([]*swd
 // the session at the critical tier with any factor the person has (research
 // note 549 OD-11; the console's re-verification dialog answers
 // STEP_UP_REQUIRED). Nothing configured: refused.
-func (s *Service) proveOverride(ctx context.Context, uid shared.ID, code string, actx auditapp.AuditContext) error {
+func (s *Service) proveOverride(ctx context.Context, tenantID, uid shared.ID, code string, actx auditapp.AuditContext) error {
 	if code != "" && s.totp != nil {
-		err := s.totp.VerifyFreshTOTP(ctx, uid.String(), code)
+		err := s.totp.VerifyFreshTOTP(ctx, uid.String(), tenantID.String(), code)
 		if errors.Is(err, swdom.ErrOverrideBadCode) {
 			s.logAudit(ctx, actx, auditapp.NewDeniedEvent(auditdom.ActionScanWindowOverrideRefused, auditdom.ResourceTypeScanWindowOverride, "", "invalid authenticator code").
 				WithMessage("Scan window override refused: the authenticator code is not valid"))
@@ -561,7 +561,7 @@ func (s *Service) CreateOverride(ctx context.Context, in OverrideInput, actx aud
 	if err != nil {
 		return nil, err
 	}
-	if err := s.proveOverride(ctx, uid, in.TOTPCode, actx); err != nil {
+	if err := s.proveOverride(ctx, in.TenantID, uid, in.TOTPCode, actx); err != nil {
 		return nil, err
 	}
 	if err := s.overrides.Create(ctx, o); err != nil {

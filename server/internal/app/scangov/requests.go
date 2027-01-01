@@ -292,7 +292,7 @@ func (s *Service) SelfApprove(ctx context.Context, tenantID, id shared.ID, reaso
 	if s.totp == nil {
 		return nil, scangov.ErrSelfNotAllowed
 	}
-	if err := s.totp.VerifyFreshTOTP(ctx, actor.UserID, strings.TrimSpace(code)); err != nil {
+	if err := s.totp.VerifyFreshTOTP(ctx, actor.UserID, tenantID.String(), strings.TrimSpace(code)); err != nil {
 		return nil, err
 	}
 	if err := req.SelfApprove(actor.UserID, reason, s.clock()); err != nil {
