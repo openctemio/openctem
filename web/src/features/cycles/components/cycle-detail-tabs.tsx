@@ -494,7 +494,10 @@ export function CycleOutcomeTab({ cycle, onSaved }: { cycle: CtemCycle; onSaved:
             scopeNarrower={cycleScopeIsNarrower(cycle.charter)}
           />
         ) : cycle.no_assets ? (
-          <EmptyState card={false} title={t('scoping.outcome.noAssets', 'The cycle has no assets')} />
+          <EmptyState
+            card={false}
+            title={t('scoping.outcome.noAssets', 'The cycle has no assets')}
+          />
         ) : (
           <p className="text-sm text-muted-foreground">
             {t(
