@@ -69,12 +69,13 @@ func NewAssetRelationshipService(
 
 // CreateRelationshipInput represents the input for creating a relationship.
 type CreateRelationshipInput struct {
-	TenantID        string   `validate:"required,uuid"`
-	SourceAssetID   string   `validate:"required,uuid"`
-	TargetAssetID   string   `validate:"required,uuid"`
-	Type            string   `validate:"required"`
-	Description     string   `validate:"max=1000"`
-	Confidence      string   `validate:"omitempty"`
+	TenantID      string `validate:"required,uuid"`
+	SourceAssetID string `validate:"required,uuid"`
+	TargetAssetID string `validate:"required,uuid"`
+	Type          string `validate:"required"`
+	Description   string `validate:"max=1000"`
+	Confidence    string `validate:"omitempty"`
+	// DiscoveryMethod is for server code; the API never sets it (empty = manual).
 	DiscoveryMethod string   `validate:"omitempty"`
 	ImpactWeight    *int     `validate:"omitempty,min=1,max=10"`
 	Tags            []string `validate:"omitempty,max=20,dive,max=50"`
@@ -103,10 +104,11 @@ type UpdateRelationshipInput struct {
 // service takes them once for the whole batch and reuses for every
 // item, which is the entire point of the batch endpoint.
 type BatchCreateRelationshipInput struct {
-	TargetAssetID   string   `validate:"required,uuid"`
-	Type            string   `validate:"required"`
-	Description     string   `validate:"max=1000"`
-	Confidence      string   `validate:"omitempty"`
+	TargetAssetID string `validate:"required,uuid"`
+	Type          string `validate:"required"`
+	Description   string `validate:"max=1000"`
+	Confidence    string `validate:"omitempty"`
+	// DiscoveryMethod is for server code; the API never sets it (empty = manual).
 	DiscoveryMethod string   `validate:"omitempty"`
 	ImpactWeight    *int     `validate:"omitempty,min=1,max=10"`
 	Tags            []string `validate:"omitempty,max=20,dive,max=50"`

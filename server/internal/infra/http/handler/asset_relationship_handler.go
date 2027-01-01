@@ -61,11 +61,12 @@ type RelationshipResponse struct {
 
 // CreateRelationshipRequest represents the request to create a relationship.
 type CreateRelationshipRequest struct {
-	Type            string   `json:"type" validate:"required"`
-	SourceAssetID   string   `json:"source_asset_id" validate:"required,uuid"`
-	TargetAssetID   string   `json:"target_asset_id" validate:"required,uuid"`
-	Description     string   `json:"description" validate:"max=1000"`
-	Confidence      string   `json:"confidence" validate:"omitempty"`
+	Type          string `json:"type" validate:"required"`
+	SourceAssetID string `json:"source_asset_id" validate:"required,uuid"`
+	TargetAssetID string `json:"target_asset_id" validate:"required,uuid"`
+	Description   string `json:"description" validate:"max=1000"`
+	Confidence    string `json:"confidence" validate:"omitempty"`
+	// Deprecated: accepted and ignored, the server records how a link was found.
 	DiscoveryMethod string   `json:"discovery_method" validate:"omitempty"`
 	ImpactWeight    *int     `json:"impact_weight" validate:"omitempty,min=1,max=10"`
 	IsControlPlane  *bool    `json:"is_control_plane" validate:"omitempty"`
@@ -81,9 +82,10 @@ type BatchCreateRelationshipItem struct {
 	// No `uuid` constraint: the batch is allSettled-style, so a malformed
 	// target ID must surface as a per-item error (handled in the service),
 	// not reject the entire batch at the validation layer.
-	TargetAssetID   string   `json:"target_asset_id" validate:"required"`
-	Description     string   `json:"description" validate:"max=1000"`
-	Confidence      string   `json:"confidence" validate:"omitempty"`
+	TargetAssetID string `json:"target_asset_id" validate:"required"`
+	Description   string `json:"description" validate:"max=1000"`
+	Confidence    string `json:"confidence" validate:"omitempty"`
+	// Deprecated: accepted and ignored, the server records how a link was found.
 	DiscoveryMethod string   `json:"discovery_method" validate:"omitempty"`
 	ImpactWeight    *int     `json:"impact_weight" validate:"omitempty,min=1,max=10"`
 	Tags            []string `json:"tags" validate:"omitempty,max=20,dive,max=50"`
@@ -215,16 +217,15 @@ func (h *AssetRelationshipHandler) Create(w http.ResponseWriter, r *http.Request
 	}
 
 	input := assetapp.CreateRelationshipInput{
-		TenantID:        tenantID,
-		SourceAssetID:   req.SourceAssetID,
-		TargetAssetID:   req.TargetAssetID,
-		Type:            req.Type,
-		Description:     req.Description,
-		Confidence:      req.Confidence,
-		DiscoveryMethod: req.DiscoveryMethod,
-		ImpactWeight:    req.ImpactWeight,
-		IsControlPlane:  req.IsControlPlane,
-		Tags:            req.Tags,
+		TenantID:       tenantID,
+		SourceAssetID:  req.SourceAssetID,
+		TargetAssetID:  req.TargetAssetID,
+		Type:           req.Type,
+		Description:    req.Description,
+		Confidence:     req.Confidence,
+		ImpactWeight:   req.ImpactWeight,
+		IsControlPlane: req.IsControlPlane,
+		Tags:           req.Tags,
 	}
 
 	result, err := h.service.CreateRelationship(r.Context(), input)
@@ -352,13 +353,12 @@ func (h *AssetRelationshipHandler) BatchCreate(w http.ResponseWriter, r *http.Re
 	items := make([]assetapp.BatchCreateRelationshipInput, 0, len(req.Items))
 	for _, w := range req.Items {
 		items = append(items, assetapp.BatchCreateRelationshipInput{
-			TargetAssetID:   w.TargetAssetID,
-			Type:            w.Type,
-			Description:     w.Description,
-			Confidence:      w.Confidence,
-			DiscoveryMethod: w.DiscoveryMethod,
-			ImpactWeight:    w.ImpactWeight,
-			Tags:            w.Tags,
+			TargetAssetID: w.TargetAssetID,
+			Type:          w.Type,
+			Description:   w.Description,
+			Confidence:    w.Confidence,
+			ImpactWeight:  w.ImpactWeight,
+			Tags:          w.Tags,
 		})
 	}
 
