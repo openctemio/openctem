@@ -18,6 +18,7 @@ import (
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
 	"github.com/openctemio/openctem/server/internal/testdb"
+	"github.com/openctemio/openctem/server/pkg/domain/aiperm"
 	"github.com/openctemio/openctem/server/pkg/domain/group"
 	roledom "github.com/openctemio/openctem/server/pkg/domain/role"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -69,7 +70,7 @@ func (h *grbHarness) customRole(tenant shared.ID, slug string, fullData bool, pe
 	h.exec(`INSERT INTO roles (id, tenant_id, slug, name, is_system, hierarchy_level, has_full_data_access) VALUES ($1, $2, $3, $3, false, 10, $4)`,
 		id.String(), tenant.String(), slug, fullData)
 	for _, p := range perms {
-		h.exec(`INSERT INTO role_permissions (role_id, permission_id) VALUES ($1, $2)`, id.String(), p)
+		h.exec(`INSERT INTO role_permissions (role_id, permission_id) VALUES ($1, $2)`, id.String(), aiperm.Stored(p))
 	}
 	return id
 }

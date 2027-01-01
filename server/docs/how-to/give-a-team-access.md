@@ -61,15 +61,15 @@ write" leave **Managing AI** and other powerful permissions alone.
 
 | Part | Permission | Key |
 |---|---|---|
-| Using AI | Give findings to AI | `ai_triage:trigger` |
-| Using AI | Give work to their own AI app | `ai_work:take` |
-| Using AI | See what AI read and what it cost | `ai_triage:read` |
-| Knowledge for AI | Read AI knowledge | `ai_knowledge:read` |
-| Knowledge for AI | Add and approve AI knowledge | `ai_knowledge:manage` |
-| Managing AI | See AI settings | `ai_settings:read` |
-| Managing AI | Pause AI and lower its limits | `ai_settings:limit` |
-| Managing AI | Choose who can use AI | `ai_access:manage` |
-| Managing AI | See and end people's AI connections | `ai_connections:manage` |
+| Using AI | Give findings to AI | `ai:work:assign` |
+| Using AI | Give work to their own AI app | `ai:work:assign_own` |
+| Using AI | See what AI read and what it cost | `ai:runs:read` |
+| Knowledge for AI | Read AI knowledge | `ai:knowledge:read` |
+| Knowledge for AI | Add and approve AI knowledge | `ai:knowledge:manage` |
+| Managing AI | See AI settings | `ai:settings:read` |
+| Managing AI | Pause AI and lower its limits | `ai:settings:limit` |
+| Managing AI | Choose who can use AI | `ai:access:manage` |
+| Managing AI | See and end people's AI connections | `ai:connections:manage` |
 
 Whoever holds the role must also be on the **Who can use AI** list. Giving work
 to their own AI app also needs "Give findings to AI". Turning AI on, choosing

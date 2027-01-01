@@ -76,9 +76,9 @@ In order (`internal/app/tasksecret/service.go`, `Fetch`):
    tenant;
 4. held by this sensor, under the body's lease epoch (a header is never
    read), acknowledged or running;
-5. a shared sensor must be confined: it reports `net.confined@1` and its
-   manifest posture says the sandbox is required, in use and enforces the
-   network;
+5. a shared sensor must be confined. What it says about its own sandbox
+   does not count ([spec](../specs/shared-sensor-manifest.md)) and there is no
+   other proof yet, so a shared sensor gets no secret today;
 6. the sensor's grant is trusted, for **every** kind (an untrusted grant gets
    no provider key and no proxy credential);
 7. the claim's recorded grant exists for this sensor; every asked ref is in
@@ -170,7 +170,7 @@ scrubbed for each value and its encodings.
 | A forged job asks for more | Refs are the platform's, recorded at claim; the fetch answers only those |
 | Untrusted or new sensor | Nothing, for every kind |
 | Bearer-key sensor | Nothing: its reply key would not be authenticated |
-| Shared sensor serving many tenants | Each held job's tenant only; confined sensors only; `local: never`; no organization pool |
+| Shared sensor serving many tenants | No secret today (gate 5); each held job's tenant only; `local: never`; no organization pool |
 | TLS terminator, proxy, request log | Answer sealed to a single-use key; request bodies carry no value; `no-store` |
 | Replay of a fetch | Single-use nonce; a replayed body yields ciphertext only the original reply key opens; bounded count |
 | Database write without the key | Ciphertext bound to tenant and source |

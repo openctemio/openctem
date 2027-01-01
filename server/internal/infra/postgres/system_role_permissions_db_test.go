@@ -5,6 +5,7 @@ import (
 	"sort"
 	"testing"
 
+	"github.com/openctemio/openctem/server/pkg/domain/aiperm"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 )
 
@@ -47,7 +48,8 @@ func TestSystemRolePermissions_MatchSeed(t *testing.T) {
 			db2go[id] = s
 		}
 		if perm != "" {
-			s.perms[perm] = true
+			// The rows keep the earlier names in this release.
+			s.perms[aiperm.Canonical(perm)] = true
 		}
 	}
 	if err := rows.Err(); err != nil {

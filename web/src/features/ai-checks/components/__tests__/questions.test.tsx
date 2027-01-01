@@ -63,7 +63,7 @@ beforeAll(() => {
 beforeEach(() => {
   vi.clearAllMocks()
   window.history.replaceState(null, '', '/ai-work')
-  perms = ['findings:read', 'findings:write', 'ai_triage:trigger']
+  perms = ['findings:read', 'findings:write', 'ai:work:assign']
   groups = {}
   counts = { needs_look: 0, working: 0, finished: 0 }
   put.mockResolvedValue({ name: 'An', at: '2026-12-26T02:00:00Z' })
@@ -122,7 +122,7 @@ describe('what a person asked the AI', () => {
   })
 
   it('who may not change findings has no button', async () => {
-    perms = ['findings:read', 'ai_triage:trigger']
+    perms = ['findings:read', 'ai:work:assign']
     counts = { needs_look: 1, working: 0, finished: 0 }
     groups.needs_look = [question('a', { verdict: 'likely_false_positive' })]
     show()
