@@ -60,5 +60,5 @@ The sensor sheet (overview), the end of Add sensor (once approved) and New
 scan (review step, the sensors of the chosen zone, blockers only).
 
 The scan dry run keeps its own refusals with fixes; the codes
-`zone_sensor_new` and `zone_sensor_no_private` (planned) will name the same
+`zone_sensor_new` and `zone_sensor_no_private` name the same
 causes there.

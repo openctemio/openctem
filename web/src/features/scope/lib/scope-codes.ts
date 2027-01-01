@@ -135,6 +135,18 @@ export const SCOPE_REFUSAL_TEXT = {
     label: 'Zone has no sensor',
     message: 'The scan zone of this target has no sensors.',
   },
+  zone_sensor_no_private: {
+    label: 'Host does not allow internal scans',
+    message: "The sensor's host does not allow internal scans yet.",
+  },
+  zone_sensor_new: {
+    label: 'Sensor may not scan yet',
+    message: 'The sensors of this scan zone are new and only look, they do not scan.',
+  },
+  ambiguous_zone: {
+    label: 'In several zones',
+    message: 'Several scan zones cover this address. Pick the zone for this scan.',
+  },
   zone_sensor_mismatch: {
     label: 'Wrong sensor for the zone',
     message: "The chosen sensor is not in this target's scan zone.",

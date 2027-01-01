@@ -1,6 +1,6 @@
 import type { Sensor } from '@/lib/api/sensor-types'
 
-import { sensorJobLoad } from './capabilities'
+import { sensorJobLoad, sustainedOverload } from './capabilities'
 import { contentStateLabel, worstContentState } from './content'
 import { agoShort, formatDurationShort, keyExpiry, type Tr } from './format'
 import {
@@ -59,6 +59,9 @@ export function sensorFacts(sensor: Sensor, ctx: SensorFactContext, t: Tr): Sens
   }
   if (live && sensor.local_policy?.kill_switch) {
     facts.push({ key: 'kill', text: t('sensors.facts.paused'), tone: 'warning' })
+  }
+  if (live && sustainedOverload(sensor) !== null) {
+    facts.push({ key: 'overload', text: t('sensors.facts.overload'), tone: 'warning' })
   }
 
   const ob = sensor.outbox
