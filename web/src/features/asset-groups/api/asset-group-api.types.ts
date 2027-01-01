@@ -65,6 +65,7 @@ export type ApiAssetGroupStats = AssetGroupStatsResponse
 export type ApiAssetGroupListResponse = ApiResponse<'/asset-groups', 'get'>
 export type ApiGroupAssetsResponse = ApiResponse<'/asset-groups/{id}/assets', 'get'>
 export type ApiGroupFindingsResponse = ApiResponse<'/asset-groups/{id}/findings', 'get'>
+export type ApiGroupBreakdownResponse = ApiResponse<'/asset-groups/{id}/breakdown', 'get'>
 
 // ============================================
 // Input Types

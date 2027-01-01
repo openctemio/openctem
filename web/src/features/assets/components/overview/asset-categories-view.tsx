@@ -136,6 +136,8 @@ function LensCard({ lens }: { lens: OverviewLens }) {
   const hintId = LENS_HINTS[lens.id] ? lens.id : DEFAULT_HINT_ID
   const hint = LENS_HINTS[lens.id] ?? DEFAULT_HINT
   const empty = lens.total === 0 && lens.needsReview === 0
+  const textKey = lens.id || 'other'
+  const label = t(`assets.lens.${textKey}`, lens.label)
   return (
     <Card className={cn(empty && 'border-dashed shadow-none')}>
       <CardHeader className="pb-3">
@@ -145,14 +147,18 @@ function LensCard({ lens }: { lens: OverviewLens }) {
             <div className="min-w-0 space-y-1">
               <CardTitle>
                 {empty ? (
-                  lens.label
+                  label
                 ) : (
                   <Link href={lens.href} className="hover:underline">
-                    {lens.label}
+                    {label}
                   </Link>
                 )}
               </CardTitle>
-              {lens.description && <CardDescription>{lens.description}</CardDescription>}
+              {lens.description && (
+                <CardDescription>
+                  {t(`assets.lensDescription.${textKey}`, lens.description)}
+                </CardDescription>
+              )}
             </div>
           </div>
           <span className="tabular-nums text-section">{formatNumber(lens.total)}</span>

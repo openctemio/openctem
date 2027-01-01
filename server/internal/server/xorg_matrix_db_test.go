@@ -192,6 +192,7 @@ func TestCrossOrg_Matrix_Detail(t *testing.T) {
 		{name: "asset archive", method: "POST", path: "/api/v1/assets/$1/archive", setup: asset},
 		{name: "asset delete", method: "DELETE", path: "/api/v1/assets/$1", setup: asset},
 		{name: "asset group get", method: "GET", path: "/api/v1/asset-groups/$1", setup: group},
+		{name: "asset group breakdown", method: "GET", path: "/api/v1/asset-groups/$1/breakdown", setup: group},
 		{name: "asset group update", method: "PUT", path: "/api/v1/asset-groups/$1", body: `{"name":"xo-renamed-group"}`, setup: group},
 		{name: "asset group delete", method: "DELETE", path: "/api/v1/asset-groups/$1", setup: group},
 		{name: "scan get", method: "GET", path: "/api/v1/scans/$1", setup: scan},

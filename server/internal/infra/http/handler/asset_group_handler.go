@@ -636,6 +636,44 @@ func (h *AssetGroupHandler) GetStats(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// AssetGroupBreakdownResponse is the make-up of a group over all its members.
+type AssetGroupBreakdownResponse struct {
+	AssetsByType       map[string]int64 `json:"assets_by_type"`
+	FindingsBySeverity map[string]int64 `json:"findings_by_severity"`
+}
+
+// GetBreakdown handles GET /api/v1/asset-groups/{id}/breakdown
+// @Summary      Counts over all assets of a group
+// @Description  Counts all member assets by type and their open findings by severity, over what the caller may see
+// @Tags         Asset Groups
+// @Produce      json
+// @Param        id   path      string  true  "Asset Group ID"
+// @Success      200  {object}  AssetGroupBreakdownResponse
+// @Failure      400  {object}  apierror.Error
+// @Failure      404  {object}  apierror.Error
+// @Failure      500  {object}  apierror.Error
+// @Security     BearerAuth
+// @Router       /asset-groups/{id}/breakdown [get]
+func (h *AssetGroupHandler) GetBreakdown(w http.ResponseWriter, r *http.Request) {
+	id, err := shared.IDFromString(chi.URLParam(r, "id"))
+	if err != nil {
+		apierror.BadRequest("Invalid group ID").WriteJSON(w)
+		return
+	}
+
+	b, err := h.service.GetGroupBreakdown(r.Context(), middleware.MustGetTenantID(r.Context()), id)
+	if err != nil {
+		h.handleServiceError(w, err)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(AssetGroupBreakdownResponse{
+		AssetsByType:       b.AssetsByType,
+		FindingsBySeverity: b.FindingsBySeverity,
+	})
+}
+
 // GetAssets handles GET /api/v1/asset-groups/{id}/assets
 // @Summary      Get assets in group
 // @Description  Get a paginated list of assets belonging to the group

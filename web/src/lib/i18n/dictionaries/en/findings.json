@@ -2292,6 +2292,7 @@
   "findings.receiptHistory.backToRuns": "Back to the runs with no findings",
   "findings.receiptHistory.caption": "Imports and runs, newest first",
   "findings.receiptHistory.change.assets": "{count, plural, one {# asset found} other {# assets found}}",
+  "findings.receiptHistory.change.assetsLeftOut": "Assets not stored: {count}",
   "findings.receiptHistory.change.new": "{count} new",
   "findings.receiptHistory.change.noFindings": "No findings",
   "findings.receiptHistory.change.none": "No change",

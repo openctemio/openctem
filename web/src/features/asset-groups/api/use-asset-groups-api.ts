@@ -20,6 +20,7 @@ import type {
   ApiAssetGroupListResponse,
   ApiGroupAssetsResponse,
   ApiGroupFindingsResponse,
+  ApiGroupBreakdownResponse,
   AssetGroupApiFilters,
   GroupAssetsApiFilters,
   CreateAssetGroupApiInput,
@@ -273,6 +274,19 @@ export function useGroupAssetsApi(
   const key = shouldFetch ? buildGroupAssetsEndpoint(groupId, filters) : null
 
   return useSWR<ApiGroupAssetsResponse>(key, fetchGroupAssets, { ...defaultConfig, ...config })
+}
+
+/**
+ * Counts over all assets of a group: by type, and open findings by severity.
+ * Only fetches if user has asset-groups:read permission
+ */
+export function useGroupBreakdownApi(groupId: string | null, config?: SWRConfiguration) {
+  const { currentTenant } = useTenant()
+  const { can } = usePermissions()
+  const shouldFetch = currentTenant && groupId && can(Permission.AssetGroupsRead)
+  const key = shouldFetch ? `${BASE_URL}/${groupId}/breakdown` : null
+
+  return useSWR<ApiGroupBreakdownResponse>(key, get, { ...defaultConfig, ...config })
 }
 
 /**

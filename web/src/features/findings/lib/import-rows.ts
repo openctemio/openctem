@@ -44,6 +44,8 @@ export interface ImportChange {
   updated: number
   notStored: number
   assets: number
+  /** Assets of the upload that were not stored. */
+  assetsLeftOut: number
 }
 
 export function importChange(r: ReceiptResponse): ImportChange {
@@ -57,6 +59,9 @@ export function importChange(r: ReceiptResponse): ImportChange {
     updated: c?.updated ?? 0,
     notStored: (c?.skipped ?? 0) + (c?.failed ?? 0),
     assets: (r.assets?.created ?? 0) + (r.assets?.updated ?? 0),
+    assetsLeftOut: (r.errors ?? [])
+      .filter((e) => e.code === 'assets_left_out')
+      .reduce((a, e) => a + (e.count ?? 0), 0),
   }
 }
 
@@ -71,6 +76,7 @@ export function sumChanges(runs: readonly ReceiptResponse[]): ImportChange {
     updated: 0,
     notStored: 0,
     assets: 0,
+    assetsLeftOut: 0,
   }
   for (const r of runs) {
     const c = importChange(r)

@@ -67,6 +67,11 @@ Every relationship write is audited (`asset_relationship.created`,
 `.updated`, `.approved`, `.deleted`; see
 [security-overview.md](security-overview.md)).
 
+The server records how a link was found. A link created through the API is
+`manual`; the `discovery_method` field of the create requests is still accepted
+and is ignored. Ingest and approved suggestions record `automatic`, `imported`
+or `inferred` themselves.
+
 ## Neighborhood
 
 `GET /api/v1/assets/{id}/neighborhood` (`assets:read`, relationships module):

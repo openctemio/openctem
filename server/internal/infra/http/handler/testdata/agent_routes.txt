@@ -379,6 +379,7 @@
 /api/v1/asset-groups/{id}/assets POST none: admin
 /api/v1/asset-groups/{id}/assets/matching POST none: admin
 /api/v1/asset-groups/{id}/assets/paste POST none: admin
+/api/v1/asset-groups/{id}/breakdown GET none: page
 /api/v1/asset-groups/{id}/findings GET none: open
 /api/v1/asset-groups/{id}/history GET none: open
 /api/v1/asset-groups/{id}/rule GET none: open

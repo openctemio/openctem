@@ -98,6 +98,11 @@ type Repository interface {
 	// Used when scan has multiple asset groups (AssetGroupIDs[]).
 	GetDistinctAssetTypesMultiple(ctx context.Context, groupIDs []shared.ID) ([]string, error)
 
+	// GroupBreakdown counts all members of a group of the tenant by asset
+	// type and their open findings by severity, over what the reader's data
+	// scope shows.
+	GroupBreakdown(ctx context.Context, tenantID, groupID shared.ID, scope *shared.DataScope) (Breakdown, error)
+
 	// CountAssetsByType returns the count of assets per stored
 	// (type, sub_type) pair in a group.
 	// Used for compatibility preview at scan creation.
@@ -284,4 +289,10 @@ type GroupFinding struct {
 	AssetName    string
 	AssetType    string
 	DiscoveredAt string
+}
+
+// Breakdown is the make-up of a group over all its members.
+type Breakdown struct {
+	AssetsByType       map[string]int64
+	FindingsBySeverity map[string]int64
 }

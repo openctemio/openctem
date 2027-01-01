@@ -194,6 +194,7 @@ var tenantIsolationRoutes = map[string]string{ //nolint:gochecknoglobals // regi
 	"PATCH /api/v1/campaigns/{id}/work-items/{wid}":                        "test: TestCrossOrg_CampaignJobs",
 	"POST /api/v1/campaigns/{id}/work-items/{wid}/findings":                "test: TestCrossOrg_CampaignJobs",
 	"DELETE /api/v1/campaigns/{id}/work-items/{wid}/findings/{finding_id}": "test: TestCrossOrg_CampaignJobs",
+	"GET /api/v1/asset-groups/{id}/breakdown":                              "test: TestCrossOrg_Matrix_Detail",
 	// Each organization's own MCP address.
 	"POST /api/v1/mcp/o/{key}":                                     "test: TestMCPAPIKeyAtOwnAddress",
 	"GET /.well-known/oauth-protected-resource/api/v1/mcp/o/{key}": "scope: public metadata that echoes the address asked for and reads no organization",

@@ -240,13 +240,18 @@ const (
 	// ErrorContractMismatch: the finding's tool reported a type its signed
 	// descriptor does not declare; the finding was ingested and flagged.
 	ErrorContractMismatch = "contract_mismatch"
+	// ErrorAssetsLeftOut: assets of an uploaded file were not stored;
+	// Count is how many.
+	ErrorAssetsLeftOut = "assets_left_out"
 )
 
 // ErrorEntry is one problem of a receipt: the index of the finding (or of
-// the file, for an upload) and a fixed code.
+// the file, for an upload) and a fixed code. Count is set on the codes that
+// stand for several records.
 type ErrorEntry struct {
 	Index int    `json:"index"`
 	Code  string `json:"code"`
+	Count int    `json:"count,omitempty"`
 }
 
 // Counts is what a receipt did.
