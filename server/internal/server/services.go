@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/openctemio/openctem/server/internal/app/ownersso"
+
 	aiagentworkapp "github.com/openctemio/openctem/server/internal/app/aiagentwork"
 	aicheckapp "github.com/openctemio/openctem/server/internal/app/aicheck"
 	ailimitapp "github.com/openctemio/openctem/server/internal/app/ailimit"
@@ -837,6 +839,7 @@ type Services struct {
 	// ScopeGuardrails are the operator's scope guardrails (RFC-054 §8).
 	ScopeGuardrails  scopedom.Guardrails
 	EASMDNS          *easmdnsapp.Service
+	CertExpiry       *certmonitorapp.ExpirySweep
 	DomainExpiry     *domainexpiry.Service
 	EASMSweep        *easmapp.SweepService
 	CredentialImport *integration.CredentialImportService
@@ -1256,6 +1259,10 @@ type Services struct {
 	// RefusedSignIns is what an administrator reads about an address that
 	// cannot sign in.
 	RefusedSignIns *refusedsigninapp.Service
+
+	// SignInDrafts records tests of the sign-in setups organizations prepare
+	// and sweeps the stale ones.
+	SignInDrafts *ownersso.Service
 	// Plans and limits.
 	Entitlement *entitlementapp.Service
 	// PlatformChanges writes an administrator's change to the organization's log.
@@ -1448,6 +1455,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// The user service lets AddMember enforce Security.AllowedDomains and lets
 	// the suspend/reactivate notifier resolve the recipient.
 	s.Tenant.SetUserService(s.User)
+	s.Tenant.SetSecondPersonStore(postgres.NewSecondPersonRepository(&postgres.DB{DB: deps.DB}))
 	// A suspended organization takes no new member: accepting its invitation
 	// is refused before anything changes.
 	s.Tenant.SetOrganizationGate(s.OrganizationGate)
@@ -1834,6 +1842,10 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	s.CertMonitor.SetDomainSources(repos.VerifiedDomain, repos.ScopeTarget)
 	// Stored CT exposures follow their host to its own asset (research/22 P0-9).
 	s.CertMonitor.SetRelinker(repos.Exposure)
+	s.CertMonitor.SetExpiryResolver(repos.EASMDNS)
+	// A daily step judges stored end dates: a host not read again must not
+	// stay "expiring soon" after its date.
+	s.CertExpiry = certmonitorapp.NewExpirySweep(repos.Exposure, repos.Exposure, repos.ExposureStateHistory, easmExposures, repos.EASMDNS)
 	// Excluded names are neither queried nor discovered (RFC-042 F16).
 	s.CertMonitor.SetExclusions(s.Scope)
 	s.CertMonitor.SetStateStore(repos.CTMonitorState)
@@ -4523,6 +4535,10 @@ func (s *Services) InitAuthServices(cfg *config.Config, repos *Repositories, log
 	}
 	s.SAML.SetCertExpiryAlerts(repos.SAMLProvider, repos.Tenant, s.Notification)
 	s.SSO.SetSecretExpiryAlerts(repos.IdentityProvider, repos.Tenant, s.Notification)
+	// An owner who signs in only through the company sets up an authenticator
+	// (the code mail is wired in main once the email service exists).
+	s.Auth.SetIdentityStore(repos.UserIdentity)
+	s.Auth.SetCompanySetupNotices(s.Notification, repos.Tenant)
 
 	// A platform administrator's SAML / identity-provider change waits for an
 	// owner of the organization; owners are told in-app (and by email, wired

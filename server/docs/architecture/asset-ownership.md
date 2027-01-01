@@ -66,7 +66,13 @@ A suspended or offboarded member, an inactive group, a stakeholder or informed
 owner never takes part. The response counts `assigned` (people), `secondary`,
 `to_team` and `unassigned` (the No owner queue). A `confirmed` finding given to
 a person moves to `in_progress`; a `new` finding stays `new` (assignment is not
-triage); closed findings are never touched.
+triage); closed findings are never touched. That move has the effects of any
+start: linked tickets are updated, automations on a status change run (within
+their hourly limits).
+
+Each person who gets findings hears once, however many there are: one
+"You have been assigned" notice, which also covers the work that started.
+Somebody who gives a finding to themselves is not told, and a team is not.
 
 The new-finding in-app notice goes to the earliest-assigned primary owner when
 that owner is a user, and to the whole tenant otherwise. A group primary owner

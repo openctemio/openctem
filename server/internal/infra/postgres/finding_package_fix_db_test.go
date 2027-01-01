@@ -72,3 +72,34 @@ func TestListPackageFixSiblings_ScopedToTenantAssetComponentAndOpen(t *testing.T
 		t.Fatalf("cross-tenant read must be empty, got %v (%v)", got, err)
 	}
 }
+
+// A version match names its fix only in the range it matched: an exclusive
+// upper bound is the fix, an inclusive one is not.
+func TestListPackageFixSiblings_FixFromMatchedRange(t *testing.T) {
+	ctx := context.Background()
+	db := openGroupsDB(t)
+	repo := NewFindingRepository(&DB{DB: db})
+
+	tenant := seedTestTenant(ctx, t, db)
+	asset := seedTestAsset(ctx, t, db, tenant)
+	php := seedPackageVersion(ctx, t, db, "php", "8.2.30")
+	below := seedPackageFinding(ctx, t, db, tenant, asset, php, "critical", "new", `null`)
+	upTo := seedPackageFinding(ctx, t, db, tenant, asset, php, "high", "new", `null`)
+	for id, text := range map[shared.ID]string{below: ">= 8.2.0, < 8.2.36", upTo: "<= 8.4.33"} {
+		if _, err := db.ExecContext(ctx, `UPDATE findings SET metadata = jsonb_build_object('version_match',
+			jsonb_build_object('range', $2::text)) WHERE id = $1`, id.String(), text); err != nil {
+			t.Fatalf("seed range: %v", err)
+		}
+	}
+
+	got, err := repo.ListPackageFixSiblings(ctx, tenant, asset, php, 50)
+	if err != nil || len(got) != 2 {
+		t.Fatalf("ListPackageFixSiblings: %+v (%v)", got, err)
+	}
+	if len(got[0].Fixed) != 1 || got[0].Fixed[0] != "8.2.36" {
+		t.Errorf("fix of the exclusive bound = %v, want [8.2.36]", got[0].Fixed)
+	}
+	if len(got[1].Fixed) != 0 {
+		t.Errorf("an inclusive bound names no fix, got %v", got[1].Fixed)
+	}
+}

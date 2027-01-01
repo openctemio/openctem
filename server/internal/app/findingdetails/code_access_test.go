@@ -273,7 +273,7 @@ func TestDetails_CodeAccessSaysWhyThereAreNoLines(t *testing.T) {
 		f.SetBranchInfo("main", commit)
 		return f
 	}(), fromRepository).CodeAccess()
-	if a == nil || a.Recorded != "" || a.Complete != nil || a.Say != "" || a.WhyNone != "" || !a.Pinned || len(a.Also) != 2 {
+	if a == nil || a.Recorded != "" || a.Complete != nil || a.Say != sayClaim || a.WhyNone != "" || !a.Pinned || len(a.Also) != 2 {
 		t.Errorf("package: %+v", a)
 	}
 	if readFrom(t, codeFinding(t), fromRepository, PartLocation).CodeAccess() != nil {

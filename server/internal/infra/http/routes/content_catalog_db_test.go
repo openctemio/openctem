@@ -151,6 +151,7 @@ func ccAuth(next http.Handler) http.Handler {
 		ctx = context.WithValue(ctx, middleware.TenantIDKey, r.Header.Get("X-Test-Tenant"))
 		ctx = context.WithValue(ctx, middleware.SessionIDKey, "cc-session")
 		ctx = context.WithValue(ctx, middleware.IsAdminKey, false)
+		ctx = context.WithValue(ctx, middleware.RoleKey, r.Header.Get("X-Test-Role"))
 		ctx = context.WithValue(ctx, middleware.PermissionsKey, strings.Split(r.Header.Get("X-Test-Perms"), ","))
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
@@ -165,6 +166,17 @@ func (h *ccHarness) exec(q string, args ...any) {
 
 func (h *ccHarness) do(user, tenant shared.ID, perms []string, method, path string, body any) (int, map[string]any) {
 	h.t.Helper()
+	return h.doAs("", user, tenant, perms, method, path, body)
+}
+
+// owner sends userA1's request with the organization owner's role.
+func (h *ccHarness) owner(method, path string, body any) (int, map[string]any) {
+	h.t.Helper()
+	return h.doAs("owner", h.userA1, h.tenantA, ccAllPerms, method, path, body)
+}
+
+func (h *ccHarness) doAs(role string, user, tenant shared.ID, perms []string, method, path string, body any) (int, map[string]any) {
+	h.t.Helper()
 	var rdr io.Reader
 	if body != nil {
 		b, _ := json.Marshal(body)
@@ -175,6 +187,7 @@ func (h *ccHarness) do(user, tenant shared.ID, perms []string, method, path stri
 	req.Header.Set("X-Test-User", user.String())
 	req.Header.Set("X-Test-Tenant", tenant.String())
 	req.Header.Set("X-Test-Perms", strings.Join(perms, ","))
+	req.Header.Set("X-Test-Role", role)
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		h.t.Fatal(err)
@@ -404,6 +417,13 @@ func TestContentCatalog_DB(t *testing.T) {
 		}
 	})
 
+	// Saving "off" where nothing is on lowers nothing, so it needs no owner.
+	t.Run("off where approval is off", func(t *testing.T) {
+		if code, body := h.a1(http.MethodPut, "/settings", map[string]any{"require_approval": false}); code != http.StatusOK || body["require_approval"] != false {
+			t.Fatalf("saving off while off: %d %v", code, body)
+		}
+	})
+
 	t.Run("install, dependencies, license acknowledgement", func(t *testing.T) {
 		code, body := h.a1(http.MethodPost, "/installs", map[string]any{"package_id": "acme/extra-rules", "version": "1.0.0", "acknowledge_license": true})
 		if code != http.StatusUnprocessableEntity || !strings.Contains(fmt.Sprint(body), "openctem/sast-rules") {
@@ -522,8 +542,12 @@ func TestContentCatalog_DB(t *testing.T) {
 		if n := h.count(`SELECT COUNT(*) FROM audit_logs WHERE tenant_id = $1 AND action = 'content_package.request_approved'`, h.tenantA.String()); n != 1 {
 			t.Fatalf("approval audit rows: %d", n)
 		}
-		// Switching approval off waits 24 hours and tells the administrators.
-		code, body = h.a1(http.MethodPut, "/settings", map[string]any{"require_approval": false})
+		// Only an owner switches approval off; it waits 24 hours and tells the
+		// administrators.
+		if code, _ := h.a1(http.MethodPut, "/settings", map[string]any{"require_approval": false}); code != http.StatusForbidden {
+			t.Fatalf("an administrator switches approval off: %d", code)
+		}
+		code, body = h.owner(http.MethodPut, "/settings", map[string]any{"require_approval": false})
 		if code != http.StatusOK || body["require_approval"] != true || body["approval_off_at"] == nil {
 			t.Fatalf("switch-off is pending: %d %v", code, body)
 		}
@@ -538,7 +562,7 @@ func TestContentCatalog_DB(t *testing.T) {
 		if code, body = h.a1(http.MethodPut, "/settings", map[string]any{"require_approval": true}); code != http.StatusOK || body["approval_off_at"] != nil {
 			t.Fatalf("turn on cancels: %d %v", code, body)
 		}
-		h.a1(http.MethodPut, "/settings", map[string]any{"require_approval": false})
+		h.owner(http.MethodPut, "/settings", map[string]any{"require_approval": false})
 		// After the delay approval no longer applies.
 		h.exec(`UPDATE content_catalog_settings SET approval_off_at = now() - interval '1 minute' WHERE tenant_id = $1`, h.tenantA.String())
 		if code, body = h.a1(http.MethodGet, "/settings", nil); code != http.StatusOK || body["require_approval"] != false {

@@ -106,6 +106,8 @@ var sqlProfiles = map[string]SQLProfile{
 	"ThreatAlertPlannerController":        SQLBatched,
 	"ThreatModelRefreshController":        SQLBatched,
 	"SLAEscalationController":             SQLBatched,
+	"CertificateExpiryController":         SQLBatched, // per organization keyset batches of open expiring exposures
+	"StoredFindingScreenController":       SQLBatched, // per organization keyset batches of open findings
 	"AuditChainVerifyController":          SQLBatched, // keyset over the chain
 	"CISweepController":                   SQLBatched,
 	"EASMLookalikeController":             SQLBatched,

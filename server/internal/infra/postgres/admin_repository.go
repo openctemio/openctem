@@ -42,6 +42,10 @@ func (r *AdminRepository) selectQuery() string {
 
 // Create creates a new admin user.
 func (r *AdminRepository) Create(ctx context.Context, a *admin.AdminUser) error {
+	return insertAdminUser(ctx, r.db, a)
+}
+
+func insertAdminUser(ctx context.Context, q execer, a *admin.AdminUser) error {
 	query := `
 		INSERT INTO admin_users (
 			id, email, name,
@@ -51,7 +55,7 @@ func (r *AdminRepository) Create(ctx context.Context, a *admin.AdminUser) error 
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 	`
 
-	_, err := r.db.ExecContext(ctx, query,
+	_, err := q.ExecContext(ctx, query,
 		a.ID().String(),
 		a.Email(),
 		a.Name(),
@@ -1026,7 +1030,11 @@ func (r *AdminRepository) GetByUserID(ctx context.Context, userID shared.ID) (*a
 // (RFC-134), and the account is an ordinary member in the tenant app. A
 // break-glass administrator is the exception (ErrBreakGlassHasMemberships).
 func (r *AdminRepository) LinkUser(ctx context.Context, adminID, userID shared.ID) error {
-	res, err := r.db.ExecContext(ctx, `
+	return linkAdminUser(ctx, r.db, adminID, userID)
+}
+
+func linkAdminUser(ctx context.Context, q execer, adminID, userID shared.ID) error {
+	res, err := q.ExecContext(ctx, `
 		UPDATE admin_users SET user_id = $2, updated_at = NOW()
 		WHERE id = $1`,
 		adminID.String(), userID.String())

@@ -59,6 +59,8 @@ export interface CveExposure {
   cve_id: string
   in_catalog: boolean
   verdict: ExposureVerdict
+  /** Set when the answer rests on a version number seen from outside. */
+  verdict_basis?: 'version_only'
   findings: {
     total: number
     active: number
@@ -67,6 +69,8 @@ export interface CveExposure {
     worst_priority: '' | 'P0' | 'P1' | 'P2' | 'P3'
     in_task: number
     not_in_task: number
+    /** Active findings later checks did not see; not fixed. */
+    not_seen?: number
   }
   assets: {
     impacted: number
