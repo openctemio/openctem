@@ -36,4 +36,12 @@ describe('closure columns', () => {
     expect(dropped.has('finding')).toBe(false)
     expect(dropped.has('actions')).toBe(false)
   })
+
+  it('gives up the scan id and the tool before the reason', () => {
+    const order = Object.fromEntries(sizing().map((c) => [c.id, (c as { drop?: number }).drop]))
+    expect(order.scan).toBeLessThan(order.tool!)
+    expect(order.tool).toBeLessThan(order.at!)
+    expect(order.at).toBeLessThan(order.method!)
+    expect(columnsToDrop(sizing(), 1134, 1440).has('method')).toBe(false)
+  })
 })
