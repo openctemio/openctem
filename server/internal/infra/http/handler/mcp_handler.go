@@ -362,6 +362,8 @@ type MCPHandler struct {
 	retester MCPRetester
 	// duplicates backs mark_duplicate (SetDuplicateTool).
 	duplicates MCPDuplicateMarker
+	// severities backs request_severity (SetSeverityTool).
+	severities MCPSeverityChanger
 	// organizations and people back about_connection (SetIdentity).
 	organizations mcpOrganizationReader
 	people        mcpPersonReader

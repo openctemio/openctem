@@ -318,6 +318,7 @@ const GROUP_OF: Record<string, FieldGroup> = {
   assigned_to: 'work',
   related_to: 'work',
   pending_approval: 'work',
+  pending_severity_change: 'work',
   turn: 'work',
   decided_alone: 'work',
   ai_checked: 'work',

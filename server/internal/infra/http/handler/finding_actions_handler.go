@@ -215,6 +215,7 @@ func (h *FindingActionsHandler) findingGroupsRoute() filterquery.Route {
 // @Param  no_owner  query  boolean  false  "no owner equals"
 // @Param  exploit_available  query  boolean  false  "exploit available equals"
 // @Param  pending_approval  query  boolean  false  "pending approval equals"
+// @Param  pending_severity_change  query  boolean  false  "pending severity change equals"
 // @Param  turn  query  []string  false  "turn: any of (comma list)"  collectionFormat(csv)  Enums(check, fix, approver, platform)
 // @Param  reviewer  query  string  false  "reviewer equals"  Enums(me, nobody)
 // @Param  reviewer_id  query  []string  false  "reviewer id: any of (comma list)"  collectionFormat(csv)
@@ -432,6 +433,7 @@ func (h *FindingActionsHandler) ListFindingGroups(w http.ResponseWriter, r *http
 // @Param  no_owner  query  boolean  false  "no owner equals"
 // @Param  exploit_available  query  boolean  false  "exploit available equals"
 // @Param  pending_approval  query  boolean  false  "pending approval equals"
+// @Param  pending_severity_change  query  boolean  false  "pending severity change equals"
 // @Param  turn  query  []string  false  "turn: any of (comma list)"  collectionFormat(csv)  Enums(check, fix, approver, platform)
 // @Param  reviewer  query  string  false  "reviewer equals"  Enums(me, nobody)
 // @Param  reviewer_id  query  []string  false  "reviewer id: any of (comma list)"  collectionFormat(csv)

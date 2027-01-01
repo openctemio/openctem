@@ -73,7 +73,8 @@ func insertAIChanges(ctx context.Context, tx *sql.Tx, c vulnerability.AIChange, 
 		INSERT INTO mcp_ai_changes AS c (tenant_id, user_id, grant_id, client_name, call_id, run_id, reason, finding_id,
 			old_status, new_status, old_closure_reason, new_closure_reason,
 			old_acceptance_expires_at, new_acceptance_expires_at, old_assignee_id, new_assignee_id,
-			tags_added, tags_removed, team_added_id)
+			tags_added, tags_removed, team_added_id,
+			old_severity, new_severity, old_severity_override, new_severity_override)
 		SELECT $1, $2, $3, $4, $5,
 			COALESCE((SELECT run_id FROM mcp_ai_changes
 				WHERE tenant_id = $1 AND grant_id = $3 AND created_at > now() - $7::interval
@@ -83,18 +84,27 @@ func insertAIChanges(ctx context.Context, tx *sql.Tx, c vulnerability.AIChange, 
 			b.acceptance, f.acceptance_expires_at, b.assignee, f.assigned_to,
 			ARRAY(SELECT unnest(COALESCE(f.tags, '{}')) EXCEPT SELECT unnest(b.tags)),
 			ARRAY(SELECT unnest(b.tags) EXCEPT SELECT unnest(COALESCE(f.tags, '{}'))),
-			($10::jsonb ->> f.id::text)::uuid
+			($10::jsonb ->> f.id::text)::uuid,
+			CASE WHEN sev.moved THEN b.severity END, CASE WHEN sev.moved THEN f.severity END,
+			CASE WHEN sev.moved THEN b.override END, CASE WHEN sev.moved THEN f.severity_overridden_at IS NOT NULL END
 		FROM jsonb_to_recordset($9::jsonb) AS b(id uuid, status text, closure_reason text,
-			acceptance timestamptz, assignee uuid, tags text[])
+			acceptance timestamptz, assignee uuid, tags text[], severity text, override boolean)
 		JOIN findings f ON f.id = b.id AND f.tenant_id = $1
+		CROSS JOIN LATERAL (SELECT (f.severity, f.severity_overridden_at IS NOT NULL)
+			IS DISTINCT FROM (b.severity, b.override) AS moved) sev
 		WHERE (f.status, f.closure_reason, f.acceptance_expires_at, f.assigned_to)
 				IS DISTINCT FROM (b.status, b.closure_reason, b.acceptance, b.assignee)
 			OR NOT (COALESCE(f.tags, '{}') @> b.tags AND b.tags @> COALESCE(f.tags, '{}'))
 			OR $10::jsonb ? f.id::text
+			OR sev.moved
 		ON CONFLICT (tenant_id, call_id, finding_id) DO UPDATE SET
 			new_status = EXCLUDED.new_status, new_closure_reason = EXCLUDED.new_closure_reason,
 			new_acceptance_expires_at = EXCLUDED.new_acceptance_expires_at, new_assignee_id = EXCLUDED.new_assignee_id,
 			team_added_id = COALESCE(EXCLUDED.team_added_id, c.team_added_id),
+			old_severity = COALESCE(c.old_severity, EXCLUDED.old_severity),
+			new_severity = COALESCE(EXCLUDED.new_severity, c.new_severity),
+			old_severity_override = COALESCE(c.old_severity_override, EXCLUDED.old_severity_override),
+			new_severity_override = COALESCE(EXCLUDED.new_severity_override, c.new_severity_override),
 			-- A tag added by one write and removed by the next is in neither list.
 			tags_added = ARRAY(SELECT unnest(c.tags_added || EXCLUDED.tags_added)
 				EXCEPT SELECT unnest(c.tags_removed || EXCLUDED.tags_removed)),
@@ -131,7 +141,9 @@ func (r *FindingRepository) ListAIChanges(ctx context.Context, tenantID shared.I
 			COALESCE(c.old_closure_reason, ''), COALESCE(c.new_closure_reason, ''),
 			c.old_assignee_id, c.new_assignee_id, c.tags_added, c.tags_removed, c.created_at, c.undone_at,
 			c.old_acceptance_expires_at, c.new_acceptance_expires_at,
-			c.team_added_id, a.group_id IS NOT NULL, COALESCE(g.name, '')
+			c.team_added_id, a.group_id IS NOT NULL, COALESCE(g.name, ''),
+			COALESCE(c.old_severity, ''), COALESCE(c.new_severity, ''),
+			COALESCE(c.old_severity_override, false), COALESCE(c.new_severity_override, false)
 		FROM mcp_ai_changes c
 		LEFT JOIN finding_group_assignments a ON a.tenant_id = c.tenant_id AND a.finding_id = c.finding_id AND a.group_id = c.team_added_id
 		LEFT JOIN groups g ON g.tenant_id = c.tenant_id AND g.id = c.team_added_id
@@ -148,7 +160,8 @@ func (r *FindingRepository) ListAIChanges(ctx context.Context, tenantID shared.I
 		if err := rows.Scan(&c.ID, &user, &c.GrantID, &c.RunID, &finding, &c.OldStatus, &c.NewStatus,
 			&c.OldClosureReason, &c.NewClosureReason, &oldAssignee, &newAssignee,
 			pq.Array(&c.TagsAdded), pq.Array(&c.TagsRemoved), &c.CreatedAt, &undone,
-			&oldEnd, &newEnd, &team, &c.TeamAssigned, &c.TeamName); err != nil {
+			&oldEnd, &newEnd, &team, &c.TeamAssigned, &c.TeamName,
+			&c.OldSeverity, &c.NewSeverity, &c.OldOverride, &c.NewOverride); err != nil {
 			return nil, fmt.Errorf("list AI changes: %w", err)
 		}
 		c.UserID, c.FindingID = parseNullID(user), parseNullID(finding)
@@ -213,7 +226,7 @@ func lockAIChangeFindings(ctx context.Context, tx *sql.Tx, c vulnerability.AICha
 	err := tx.QueryRowContext(ctx, `
 		SELECT COALESCE(jsonb_agg(to_jsonb(s)), '[]')::text FROM (
 			SELECT id, status, closure_reason, acceptance_expires_at AS acceptance, assigned_to AS assignee,
-				COALESCE(tags, '{}') AS tags
+				COALESCE(tags, '{}') AS tags, severity, severity_overridden_at IS NOT NULL AS override
 			FROM findings WHERE tenant_id = $1 AND id = ANY($2::uuid[])
 			ORDER BY `+findingLockOrderSQL+`
 			FOR NO KEY UPDATE

@@ -125,6 +125,11 @@ Fields added for the views: `pending_approval` (an approval request for the
 finding is pending), `acceptance_expires_at` (ranges; unset unless accepted)
 and the `closed` value of `state`.
 
+Field added for severity approvals: `pending_severity_change` (boolean; a lower
+severity of the finding waits for a decision,
+[finding-severity-override.md](finding-severity-override.md)). The findings list
+offers it in Add filter as "Severity change pending".
+
 Field added for reviewing decisions made alone: `decided_alone` (boolean;
 the false positive or accepted risk the finding holds was decided by one
 person: its latest approved request for that status has `single_person` or

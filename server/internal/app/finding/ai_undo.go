@@ -26,15 +26,20 @@ const (
 
 // The result of one change.
 const (
-	UndoDone          = "undone"
-	UndoAlready       = "already_undone"
-	UndoChanged       = "changed"
-	UndoNotFound      = "not_found"
-	UndoNotAllowed    = "not_allowed"
-	UndoMerged        = "merged"
-	UndoDeleted       = "deleted"
-	UndoTooOld        = "too_old"
-	UndoNotUndoable   = "not_undoable"
+	UndoDone        = "undone"
+	UndoAlready     = "already_undone"
+	UndoChanged     = "changed"
+	UndoNotFound    = "not_found"
+	UndoNotAllowed  = "not_allowed"
+	UndoMerged      = "merged"
+	UndoDeleted     = "deleted"
+	UndoTooOld      = "too_old"
+	UndoNotUndoable = "not_undoable"
+	// UndoWaiting: the severity would go down again, and the approval policy
+	// wants a second person; the change is undone when they approve.
+	UndoWaiting = "waiting_for_approval"
+	// UndoRequestOpen: another severity request of the finding waits.
+	UndoRequestOpen   = "severity_request_open"
 	undoWriteAttempts = 3
 	// undoTimeout bounds a call; a started one goes on when the caller hangs
 	// up, so that no half is left unsaid. Sending it again is safe.
@@ -44,6 +49,9 @@ const (
 // UndoRights is what the person holds at the moment of one change.
 type UndoRights struct {
 	Status, FixApply, Assign, Write bool
+	// Severity: change a severity. Approve: decide alone what the approval
+	// policy leaves to one person.
+	Severity, Approve bool
 }
 
 // UndoInput names the changes to take back. Run limits them to one run (the
@@ -80,6 +88,9 @@ type UndoPlan struct {
 	// Assignee is who the finding goes back to, when the change reassigned it;
 	// nil: nobody.
 	Assignee *shared.ID
+	// Severity is what taking a severity change back does; nil when the change
+	// left the severity alone.
+	Severity *SeverityPlan
 }
 
 // UndoKinds says which kinds of work taking the named changes back is: moving
@@ -100,7 +111,8 @@ func (s *VulnerabilityService) UndoKinds(ctx context.Context, in UndoInput) (sta
 // movesFinding reports whether the change wrote more than who works on it.
 func movesFinding(r vulnerability.AIChangeRecord) bool {
 	return r.OldStatus != r.NewStatus || r.OldClosureReason != r.NewClosureReason ||
-		!sameEnd(r.OldAcceptanceEnd, r.NewAcceptanceEnd) || len(r.TagsAdded)+len(r.TagsRemoved) > 0
+		!sameEnd(r.OldAcceptanceEnd, r.NewAcceptanceEnd) || len(r.TagsAdded)+len(r.TagsRemoved) > 0 ||
+		r.ChangedSeverity()
 }
 
 // undoRecords reads the records of the input that are the caller's to take
@@ -192,6 +204,12 @@ func (s *VulnerabilityService) PlanUndo(ctx context.Context, in UndoInput) (Undo
 	if err == nil && res.Result == "" && !sameID(record.OldAssignee, record.NewAssignee) {
 		plan.Assignee, err = s.formerAssignee(ctx, in, record.OldAssignee, f)
 	}
+	if err == nil && res.Result == "" && record.ChangedSeverity() {
+		var back severityUndo
+		if back, res.Result, err = s.planSeverityUndo(ctx, in, record, f, rights); err == nil {
+			plan.Severity = &back.SeverityPlan
+		}
+	}
 	return plan, res, err
 }
 
@@ -204,7 +222,11 @@ func (s *VulnerabilityService) undoOne(ctx context.Context, in UndoInput, record
 	}
 	for attempt := 1; ; attempt++ {
 		f, res, err := s.undoCheck(itemCtx, in, record, rights)
-		if err == nil && res.Result == "" {
+		switch {
+		case err != nil || res.Result != "":
+		case record.ChangedSeverity():
+			res.Result, err = s.undoSeverity(itemCtx, in, record, f, rights)
+		default:
 			err = s.undoWrite(itemCtx, in, record, f)
 			res.Result, res.Status = UndoDone, f.Status().String()
 		}
@@ -295,6 +317,9 @@ func (s *VulnerabilityService) undoCheck(ctx context.Context, in UndoInput, r vu
 	if (r.TeamAdded != nil || !sameID(r.OldAssignee, r.NewAssignee)) && !rights.Assign {
 		return stays(UndoNotAllowed)
 	}
+	if r.ChangedSeverity() && !rights.Severity {
+		return stays(UndoNotAllowed)
+	}
 	if len(r.TagsAdded)+len(r.TagsRemoved) > 0 && !rights.Write {
 		return stays(UndoNotAllowed)
 	}
@@ -313,6 +338,9 @@ func holdsChange(f *vulnerability.Finding, r vulnerability.AIChangeRecord) bool 
 		return false
 	}
 	if r.OldClosureReason != r.NewClosureReason && f.ClosureReason().String() != r.NewClosureReason {
+		return false
+	}
+	if r.ChangedSeverity() && (f.Severity() != r.NewSeverity || f.HasSeverityOverride() != r.NewOverride) {
 		return false
 	}
 	if !sameID(r.OldAssignee, r.NewAssignee) && !sameID(f.AssignedTo(), r.NewAssignee) {
@@ -370,6 +398,7 @@ func (s *VulnerabilityService) lastChange(ctx context.Context, tenantID, finding
 		ActivityTypes: []string{
 			string(vulnerability.ActivityStatusChanged), string(vulnerability.ActivityResolved), string(vulnerability.ActivityReopened),
 			string(vulnerability.ActivityAssigned), string(vulnerability.ActivityUnassigned),
+			string(vulnerability.ActivitySeverityChanged),
 		},
 	})
 	if err != nil {

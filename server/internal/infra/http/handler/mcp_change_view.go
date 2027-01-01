@@ -171,7 +171,7 @@ const (
 // changeActs is every act a card can show. The web has a sentence for each
 // (TestChangeActsHaveWords); a card with another act cannot be confirmed.
 var changeActs = strings.Fields(`finding.status finding.assign finding.tags finding.duplicate finding.reopen finding.dismiss finding.update finding.create
-	finding.delete finding.reviewer finding.undo finding.retest finding.import task.create task.update task.split task.merge
+	finding.delete finding.reviewer finding.severity finding.undo finding.retest finding.import task.create task.update task.split task.merge
 	task.campaign ticket.create asset.update asset.not_ours asset.retire asset.merge asset.delete asset.import
 	asset.discovered scope.request plan.save threat.answer scan.run scan.create scan.update scan.stop scan.delete
 	validation.run pentest.retest pentest.checklist pentest.submit pentest.attach report.create report.schedule export.create
@@ -187,6 +187,9 @@ var changeFieldNames = strings.Fields(`status severity assignee group reviewer t
 
 // changeKindFinding is the only kind whose records a card loads by their ids.
 const changeKindFinding = "finding"
+
+// actSeverity is the act of a severity change, and of its undo.
+const actSeverity = "finding.severity"
 
 // changeKinds is every kind of record.
 var changeKinds = strings.Fields(`finding task asset scan ticket request retest report schedule file plan answer check ai_run record`)

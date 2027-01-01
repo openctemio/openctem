@@ -1,7 +1,7 @@
 package handler
 
 // mark_duplicate: an application folds findings into others that are the same
-// problem, for its person (docs/specs/ai-acts.md, R8o and R8p). It is "Mark as
+// problem, for its person (docs/specs/ai-acts.md, R8p and R8q). It is "Mark as
 // duplicate" of the console. A merge moves comments, evidence and tickets and
 // cannot be taken back, so the person always sees both findings of every pair
 // first, and one press answers for the whole list.

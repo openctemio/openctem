@@ -1343,6 +1343,7 @@
   "findings.filter.field.out_of_scope": "Ngoài phạm vi",
   "findings.filter.field.p0_by_scoring_change": "Thành P0 trong lần đổi cách chấm điểm",
   "findings.filter.field.pending_approval": "Chờ phê duyệt",
+  "findings.filter.field.pending_severity_change": "Mức độ chờ phê duyệt",
   "findings.filter.field.priority_class": "Ưu tiên",
   "findings.filter.field.related_to": "Liên quan đến",
   "findings.filter.field.resolved_at": "Đã đóng lúc",

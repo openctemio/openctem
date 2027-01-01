@@ -209,3 +209,47 @@ func TestGatheredComments_OnePerPerson(t *testing.T) {
 		t.Errorf("alone: %d notices", len(repo.got))
 	}
 }
+
+// Severity requests filed for one list tell each approver once, about the
+// requests this approver may decide, and never the one who asked.
+func TestSeverityAsks_OneNoticeForEachApprover(t *testing.T) {
+	inApp := &capturedInApp{}
+	s := &VulnerabilityService{logger: logger.NewNop(), approvalInApp: inApp}
+	tenant, me, all, one := shared.NewID(), shared.NewID(), shared.NewID(), shared.NewID()
+
+	ctx, send := GatherStatusNotices(context.Background())
+	for i := range 3 {
+		f, err := vulnerability.NewFinding(tenant, shared.NewID(), vulnerability.FindingSourceSCA, "trivy", vulnerability.SeverityCritical, "x")
+		if err != nil {
+			t.Fatal(err)
+		}
+		eligible := []shared.ID{me, all}
+		if i == 1 {
+			eligible = append(eligible, one)
+		}
+		s.notifySeverityApprovers(ctx, f, &vulnerability.SeverityRequest{RequestedBy: &me,
+			PreviousSeverity: vulnerability.SeverityCritical, RequestedSeverity: vulnerability.SeverityLow}, eligible)
+	}
+	if len(inApp.got) != 0 {
+		t.Fatalf("%d notices before the list ended", len(inApp.got))
+	}
+	send()
+
+	if len(inApp.got) != 2 {
+		t.Fatalf("%d notices, want one for each of 2 approvers", len(inApp.got))
+	}
+	for _, n := range inApp.got {
+		code := "finding.severity_request.requested"
+		if *n.AudienceID == all {
+			code += "_many"
+			if n.Message.Params["count"] != 3 || n.URL != severityInboxURL {
+				t.Errorf("gathered notice: %+v to %s", n.Message.Params, n.URL)
+			}
+		} else if *n.AudienceID != one {
+			t.Errorf("told %s", n.AudienceID)
+		}
+		if n.Message.Code != code {
+			t.Errorf("notice %s, want %s", n.Message.Code, code)
+		}
+	}
+}

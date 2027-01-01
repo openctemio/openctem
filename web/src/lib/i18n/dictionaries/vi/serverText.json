@@ -297,6 +297,8 @@
   "serverText.finding.reviewer_many.title": "Bạn kiểm tra {count} phát hiện",
   "serverText.finding.severity_request.requested.body": "{finding}: {previous_severity} sang {requested_severity}",
   "serverText.finding.severity_request.requested.title": "Thay đổi mức độ nghiêm trọng đang chờ phê duyệt",
+  "serverText.finding.severity_request.requested_many.body": "{finding}",
+  "serverText.finding.severity_request.requested_many.title": "{count} thay đổi mức độ nghiêm trọng đang chờ phê duyệt",
   "serverText.finding.signal.epss_crossed": "điểm dự đoán khai thác vượt ngưỡng",
   "serverText.finding.signal.exploit_validated": "khai thác đã được xác minh",
   "serverText.finding.signal.exposure_raised": "mức phơi bày tăng",

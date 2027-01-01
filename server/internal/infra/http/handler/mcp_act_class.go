@@ -23,6 +23,7 @@ const (
 	toolNameUndoChange           = "undo_change"
 	toolNameRequestRetest        = "request_retest"
 	toolNameMarkDuplicate        = "mark_duplicate"
+	toolNameRequestSeverity      = "request_severity"
 )
 
 // mcpActClasses is the class of every tool that changes data, reviewed here and
@@ -35,6 +36,7 @@ var mcpActClasses = map[string]actClass{ //nolint:gochecknoglobals // the one re
 	toolNameProposeFindingStatus: actWork,
 	toolNameWithdrawRequest:      actWork,
 	toolNameUndoChange:           actWork,
+	toolNameRequestSeverity:      actWork,
 	// A fix claim queues a check that reaches the target.
 	toolNameReportFix:           actOther,
 	toolNameDraftPentestFinding: actOther,

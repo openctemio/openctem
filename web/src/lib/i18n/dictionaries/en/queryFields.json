@@ -114,6 +114,7 @@
   "queryFields.findings.out_of_scope": "Findings hidden because their asset is not ours, retired or archived: exclude (default), only or include",
   "queryFields.findings.p0_by_scoring_change": "Number of the scoring change that made it P0",
   "queryFields.findings.pending_approval": "A status change waits for approval",
+  "queryFields.findings.pending_severity_change": "A lower severity waits for approval",
   "queryFields.findings.practice": "Security practice: aspm, infra, cloud, external…",
   "queryFields.findings.priority_class": "Fix priority P0 (first) to P3",
   "queryFields.findings.related_to": "Assigned to or owned by me, or held by my team",
