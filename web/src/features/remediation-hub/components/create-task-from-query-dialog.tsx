@@ -141,7 +141,7 @@ export function CreateTaskFromQueryDialog({
   const [reason, setReason] = useState('')
   const [busy, setBusy] = useState<'preview' | 'create' | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const sampleIds = useMemo(() => preview?.sample.map((x) => x.finding_id), [preview])
+  const sampleIds = useMemo(() => preview?.stats?.sample.map((x) => x.finding_id), [preview])
   const picker = usePickerOwners({ findingIds: sampleIds }, open)
   const { hasPermission } = usePermissions()
   const canAssign = hasPermission(Permission.FindingsAssign)
