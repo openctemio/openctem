@@ -51,6 +51,11 @@ type DryRunInput struct {
 	// caller who may read scope but not start scans: the check must not
 	// tell them whether a name resolves, nor send lookups for them.
 	ScopeOnly bool
+	// OrganizationOnly leaves out who may act (the caller's act scope) and
+	// answers what the organization's scope refuses, whoever scans. Only for
+	// an answer that dispatches nothing and can only refuse (check_scope);
+	// it takes no AssetIDs.
+	OrganizationOnly bool
 }
 
 // DryRunResult is the gate's answer for one target or asset.
@@ -238,7 +243,10 @@ func (s *Service) dryRunResults(ctx context.Context, in DryRunInput, routing *Dr
 	// act on is answered by its id only.
 	remaining := targets
 	assetsOK := assetIDs
-	if s.actScope != nil {
+	if in.OrganizationOnly && len(assetIDs) > 0 {
+		return nil, fmt.Errorf("%w: an organization-only check takes typed targets", shared.ErrValidation)
+	}
+	if s.actScope != nil && !in.OrganizationOnly {
 		d, err := s.actScope.Check(ctx, actscope.Input{TenantID: in.TenantID, Targets: targets, AssetIDs: assetIDs})
 		if err != nil {
 			return nil, fmt.Errorf("act-scope check failed: %w", err)

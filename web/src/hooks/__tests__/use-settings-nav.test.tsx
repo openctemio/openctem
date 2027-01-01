@@ -104,7 +104,7 @@ describe('useSettingsNav', () => {
 
   it('keeps Who can use AI with AI triage off, for who may change it only', () => {
     state.moduleIds = ['integrations'] // ai_triage is off
-    state.perms = new Set([Permission.TeamUpdate, Permission.ApiKeysRead])
+    state.perms = new Set([Permission.AIAccessManage, Permission.ApiKeysRead])
     expect(ids()).toEqual(expect.arrayContaining(['aiAccess', 'mcp']))
     expect(ids()).not.toContain('ai')
     state.perms = new Set([Permission.SettingsRead, Permission.ApiKeysRead])

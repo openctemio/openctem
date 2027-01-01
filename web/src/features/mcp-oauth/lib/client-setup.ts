@@ -4,7 +4,7 @@
  * keeps the two equal. Never a key or a token in a command.
  */
 
-import { SERVER_NAME } from './server-name'
+import { DEFAULT_NAME } from './connection-name'
 
 export const APPLICATION_IDS = [
   'claude-code',
@@ -113,12 +113,13 @@ const COPY_SKILLS = ['mkdir -p ~/.agents/skills', 'cp -R skills/. ~/.agents/skil
 
 /**
  * The code of every application for the MCP endpoint at url; clientId is the
- * one registered for OpenCode, name what the application calls this server.
+ * one registered for OpenCode, name what the application calls the connection
+ * (connection-name.ts). The package of skills stays openctem.
  */
 export function buildSetup(
   url: string,
   clientId = 'CLIENT_ID',
-  name = SERVER_NAME
+  name = DEFAULT_NAME
 ): Record<ApplicationId, SetupCode> {
   const removeFromClaude = `claude mcp remove --scope user ${name}`
   const lines = (...l: string[]) => l.join('\n')

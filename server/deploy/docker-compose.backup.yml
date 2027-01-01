@@ -85,6 +85,9 @@ services:
     environment:
       <<: *backup-env
       DB_HOST: ${DB_HOST:-postgres}
+      # pgBackRest's own statements wait for a checkpoint: they are not
+      # written to the slow-statement log (PG_LOG_SLOW_MS).
+      PGOPTIONS: -c log_min_duration_statement=-1
       BACKUP_TIME: ${BACKUP_TIME:-02:30}
       BACKUP_FULL_DAY: ${BACKUP_FULL_DAY:-0}
     volumes: *backup-mounts

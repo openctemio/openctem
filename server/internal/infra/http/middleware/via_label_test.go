@@ -16,7 +16,7 @@ import (
 
 type onePrincipal struct{ p mcpoauthapp.Principal }
 
-func (o onePrincipal) AuthenticateAccessToken(context.Context, string, string, mcpoauthapp.DPoPRequest) (*mcpoauthapp.Principal, error) {
+func (o onePrincipal) AuthenticateAccessToken(context.Context, string, string, *shared.ID, mcpoauthapp.DPoPRequest) (*mcpoauthapp.Principal, error) {
 	p := o.p
 	return &p, nil
 }

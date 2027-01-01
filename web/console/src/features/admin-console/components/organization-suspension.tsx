@@ -120,6 +120,12 @@ export function OrganizationSuspensionAction({
           open
           onOpenChange={setOpen}
           title={label}
+          organizationSees
+          unlockFor={{
+            action: suspended ? 'organization.unsuspend' : 'organization.suspend',
+            target: org.id,
+            permission: 'platform.tenants.lifecycle',
+          }}
           destructive={!suspended}
           confirmLabel={label}
           description={
@@ -137,8 +143,8 @@ export function OrganizationSuspensionAction({
                   )}
             </p>
           }
-          onConfirm={async ({ reason }) => {
-            await setOrganizationSuspended(org.id, !suspended, reason)
+          onConfirm={async ({ reason, confirmNonce }) => {
+            await setOrganizationSuspended(org.id, !suspended, reason, confirmNonce)
             toast.success(
               suspended
                 ? t('admin.org.suspension.liftDone', 'Suspension lifted.')

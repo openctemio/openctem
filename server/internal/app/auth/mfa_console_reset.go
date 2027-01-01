@@ -28,15 +28,17 @@ func (s *AuthService) ResetUserMFAByConsole(ctx context.Context, id shared.ID, i
 	if err != nil {
 		return err
 	}
-	if !isPasswordAccount(u) {
+	f, err := s.mfaRepo.GetFactor(ctx, u.ID())
+	if err != nil && !errors.Is(err, mfa.ErrFactorNotFound) {
+		return err
+	}
+	// Password accounts, and an authenticator set up through a company's
+	// sign-in (a lost phone and lost recovery codes end here).
+	if !isPasswordAccount(u) && (f == nil || !f.OrganizationOnly) {
 		return ErrMFANotSupported
 	}
-	f, err := s.mfaRepo.GetFactor(ctx, u.ID())
-	if errors.Is(err, mfa.ErrFactorNotFound) || (err == nil && !f.Enabled) {
+	if f == nil || !f.Enabled {
 		return ErrMFANotEnabled
-	}
-	if err != nil {
-		return err
 	}
 	if err := s.mfaRepo.Disable(ctx, u.ID()); err != nil {
 		return fmt.Errorf("disable two-factor: %w", err)

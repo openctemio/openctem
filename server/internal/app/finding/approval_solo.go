@@ -60,7 +60,7 @@ const SoloAfterRemovalWait = 7 * 24 * time.Hour
 // authenticator and vulnerability.ErrSoloApprovalBadCode for a wrong or
 // reused code.
 type ApprovalTOTPVerifier interface {
-	VerifyFreshTOTP(ctx context.Context, userID, code string) error
+	VerifyFreshTOTP(ctx context.Context, userID, tenantID, code string) error
 }
 
 // ApprovalSettingsReader reads the organization's finding approval settings
@@ -203,7 +203,7 @@ func (s *VulnerabilityService) SelfApproveSolo(ctx context.Context, in SelfAppro
 	}
 	// No code: the verifier asks for a recent re-verification with any
 	// factor instead (research note 549 OD-11).
-	if err := s.approvalTOTP.VerifyFreshTOTP(ctx, in.UserID, strings.TrimSpace(in.Code)); err != nil {
+	if err := s.approvalTOTP.VerifyFreshTOTP(ctx, in.UserID, tid.String(), strings.TrimSpace(in.Code)); err != nil {
 		return nil, err
 	}
 
@@ -522,7 +522,7 @@ func (s *VulnerabilityService) soloBatchAllowed(ctx context.Context, store batch
 	}
 	// No code: the verifier asks for a recent re-verification with any
 	// factor instead (research note 549 OD-11).
-	if err := s.approvalTOTP.VerifyFreshTOTP(ctx, in.UserID.String(), strings.TrimSpace(in.Code)); err != nil {
+	if err := s.approvalTOTP.VerifyFreshTOTP(ctx, in.UserID.String(), in.TenantID.String(), strings.TrimSpace(in.Code)); err != nil {
 		return nil, nil, false, "", err
 	}
 	return b, findings, acceptAlone, reason, nil

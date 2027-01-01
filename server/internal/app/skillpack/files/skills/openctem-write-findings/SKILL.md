@@ -4,7 +4,7 @@ description: Writes up a vulnerability that a person found, with steps to repeat
 license: Apache-2.0
 compatibility: Needs the MCP server of OpenCTEM 0.38.2 or later with a pentest campaign the person belongs to, or the Atlassian MCP connector for Jira, or both. Creates drafts and tickets only after the person saw the text. No scripts, no test of any system.
 metadata:
-  version: "1.1.2"
+  version: "1.1.3"
   openctem-min-version: "0.38.2"
   openctem-tools: "list_campaigns get_campaign list_campaign_findings get_pentest_finding list_finding_templates campaign_report_stats list_retests search_assets draft_pentest_finding about_connection"
   openctem-changes: "draft_pentest_finding"

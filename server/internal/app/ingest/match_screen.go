@@ -19,9 +19,15 @@ package ingest
 //     that predates its own screen, or a connector that imports another
 //     scanner's results, is screened the same way.
 //
+// A finding above informational whose every HTTP answer refused the request
+// (401, 403, 429, 503) is held too, whoever sent the refusal: nothing shows
+// the product the check names answered at all.
+//
 // A human-reported finding (manual channel: pentest, bug bounty, a person's
 // report) is never screened: a person decided it. A template whose subject
-// is the edge itself (tags waf, cdn) is not held for an edge page.
+// is the edge itself (tags waf, cdn) is not held for an edge page, and a
+// check whose subject is the refusal (response headers, a login or admin
+// panel being there) is not held for one unless it names a CVE.
 
 import (
 	"context"
@@ -39,6 +45,14 @@ import (
 // screenEdgeSubjectTags mark checks that detect the edge protection itself:
 // matching an edge page is their finding, not a block.
 var screenEdgeSubjectTags = []string{"waf", "cdn"}
+
+// screenRefusalSubjectTags mark checks whose answer is the refusal itself:
+// what the response headers say, or that a login or admin panel is there.
+// A check that names a CVE claims more than that and is not exempt.
+var screenRefusalSubjectTags = []string{"headers", "security-headers", "panel", "login"}
+
+// screenRefusalStatuses are the answers that refuse a request.
+var screenRefusalStatuses = []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusTooManyRequests, http.StatusServiceUnavailable}
 
 // screenTimingTags mark checks that decide on response time.
 var screenTimingTags = []string{"time-based", "timing", "time-delay"}
@@ -75,12 +89,17 @@ func screenMatch(report *ctis.Report, f *ctis.Finding) matchScreen {
 		tags = append(tags, strings.ToLower(strings.TrimSpace(t)))
 	}
 	edgeSubject := anyTag(tags, screenEdgeSubjectTags)
+	answers, refusals := 0, 0
 	for i := range f.EvidenceItems {
 		e := &f.EvidenceItems[i]
 		if e.HTTP == nil || e.HTTP.Response == nil {
 			continue
 		}
 		resp := e.HTTP.Response
+		answers++
+		if slices.Contains(screenRefusalStatuses, resp.Status) {
+			refusals++
+		}
 		hdr := http.Header{}
 		for _, kv := range resp.Headers {
 			hdr.Add(kv.Name, kv.Value)
@@ -103,6 +122,13 @@ func screenMatch(report *ctis.Report, f *ctis.Finding) matchScreen {
 			add(vulnerability.HoldThrottledResponse)
 		}
 	}
+	// An edge page or a throttled answer already says why; the refusal rule
+	// is for what those signatures do not know.
+	if answers > 0 && refusals == answers && !refusalExempt(tags, f) &&
+		!slices.Contains(out.Reasons, vulnerability.HoldEdgeBlockPage) &&
+		!slices.Contains(out.Reasons, vulnerability.HoldThrottledResponse) {
+		add(vulnerability.HoldRefusedResponse)
+	}
 	if anyTag(tags, screenTimingTags) {
 		add(vulnerability.HoldTimingBased)
 	}
@@ -110,6 +136,16 @@ func screenMatch(report *ctis.Report, f *ctis.Finding) matchScreen {
 		return slices.Index(vulnerability.HoldReasons, a) - slices.Index(vulnerability.HoldReasons, b)
 	})
 	return out
+}
+
+// refusalExempt reports a finding a refusal does not put in doubt: an
+// informational one, and a check whose subject is the edge or, without a
+// CVE, the refusal.
+func refusalExempt(tags []string, f *ctis.Finding) bool {
+	if f.Severity == ctis.SeverityInfo || anyTag(tags, screenEdgeSubjectTags) {
+		return true
+	}
+	return !namesCVE(f) && anyTag(tags, screenRefusalSubjectTags)
 }
 
 func anyTag(tags, want []string) bool {

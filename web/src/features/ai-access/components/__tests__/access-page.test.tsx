@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { SWRConfig } from 'swr'
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeAll, beforeEach, describe, expect, it, vi, onTestFinished } from 'vitest'
 
 import { ApiClientError } from '@/lib/api/error-handler'
 
@@ -25,6 +25,7 @@ let mayChange = true
 vi.mock('@/lib/permissions', async (real) => ({
   ...(await real<typeof import('@/lib/permissions')>()),
   useCanMutate: () => mayChange,
+  useHasPermission: () => true,
 }))
 vi.mock('@/hooks/use-my-user-id', () => ({ useMyUserId: () => 'me' }))
 
@@ -57,6 +58,8 @@ let rows: unknown[] = []
 let total = 0
 let recent: unknown[] = []
 let candidates: unknown[] = []
+let missing: unknown[] = []
+let may = 'work'
 let own: unknown = {}
 beforeAll(() => {
   Element.prototype.scrollIntoView ??= () => {}
@@ -68,12 +71,16 @@ beforeEach(() => {
   mayChange = true
   recent = []
   candidates = []
+  missing = []
+  may = 'work'
   patch.mockResolvedValue({ changed: 1 })
   get.mockImplementation(async (url: string) => {
     if (url.startsWith(`${LIST}/recent-users`)) return { data: recent }
     if (url.startsWith(`${LIST}/candidates`)) return { data: candidates, total: candidates.length }
+    if (url.startsWith(`${LIST}/not-listed`)) return { data: missing, total: missing.length }
     if (url === '/api/v1/me/ai-access') return own
-    if (url.startsWith(LIST)) return { data: rows, total, page: 1, per_page: 50 }
+    if (url.startsWith(LIST))
+      return { data: rows, total, page: 1, per_page: 50, missing_from_list: missing.length, may }
     throw new Error(`no route ${url}`)
   })
 })
@@ -227,6 +234,93 @@ describe('who can use AI', () => {
     expect(screen.queryByRole('button', { name: 'Choose from these people' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Add people or groups' })).toBeNull()
     expect(get.mock.calls.some(([url]) => String(url).includes('/recent-users'))).toBe(false)
+  })
+
+  it('a row says the role, and what the person can use AI for', async () => {
+    const role = (id: string, name: string, slug = id) => ({ id, name, slug, is_system: false })
+    list([
+      person('p', {
+        can_give_findings: true,
+        roles: [role('r1', 'SOC analyst'), role('r2', 'Lead')],
+      }),
+      person('q', { can_give_findings: false, roles: [role('r3', 'Auditor')] }),
+      group('g'),
+    ])
+    show()
+    const row = (name: string) => screen.getByText(name).closest('tr')!
+    await screen.findByText('Person p')
+    expect(within(row('Person p')).getByText('SOC analyst, Lead')).toBeInTheDocument()
+    expect(within(row('Person p')).getByText('Findings, chat, own AI app')).toBeInTheDocument()
+    expect(within(row('Person q')).getByText('Chat and own AI app only')).toBeInTheDocument()
+    expect(within(row('Person q')).getByRole('link', { name: 'See role' })).toHaveAttribute(
+      'href',
+      '/settings/roles?role=r3'
+    )
+    expect(within(row('Group g')).getByText("Depends on each person's role")).toBeInTheDocument()
+    expect(within(row('Group g')).queryByRole('link')).toBeNull()
+  })
+
+  it('on a phone the role and what AI is used for stand on their own lines', async () => {
+    const width = window.innerWidth
+    onTestFinished(() => {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: width })
+    })
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 })
+    list([group('g')])
+    show()
+    await screen.findAllByText('Group g')
+    const card = document.querySelector<HTMLElement>('[data-slot="person-card-facts"]')!
+    expect(within(card).getByText('Different roles')).toBeInTheDocument()
+    expect(within(card).getByText("Depends on each person's role")).toBeInTheDocument()
+  })
+
+  it('says who has the role and is missing, and offers exactly them, none ticked', async () => {
+    list([person('p')])
+    missing = [
+      { id: 'a', name: 'Person a', email: 'a@example.com' },
+      { id: 'b', name: 'Person b', email: 'b@example.com' },
+    ]
+    show()
+    expect(
+      await screen.findByText(
+        '2 people have a role that lets them give findings to AI but are not on this list.'
+      )
+    ).toBeInTheDocument()
+    await press('See 2 people')
+    const dialog = await screen.findByRole('dialog')
+    const boxes = await within(dialog).findAllByRole('checkbox')
+    boxes.forEach((b) => expect(b).not.toBeChecked())
+    await userEvent.click(within(dialog).getByRole('checkbox', { name: /Person b/ }))
+    await press('Add 1', dialog)
+    expect(patch).toHaveBeenCalledWith(LIST, {
+      role: 'use',
+      entries: [{ kind: 'person', id: 'b' }],
+    })
+  })
+
+  it('a link from a role offers the people of that role', async () => {
+    window.history.replaceState(null, '', '/settings/ai/access?missing=r1')
+    list([person('p')])
+    missing = [{ id: 'a', name: 'Person a', email: 'a@example.com' }]
+    show()
+    const dialog = await screen.findByRole('dialog')
+    expect(await within(dialog).findByRole('checkbox', { name: /Person a/ })).toBeInTheDocument()
+    expect(get).toHaveBeenCalledWith(`${LIST}/not-listed?role=r1`)
+  })
+
+  it('who chooses but has no AI themselves takes people off and adds nobody', async () => {
+    may = 'none'
+    missing = [{ id: 'a', name: 'Person a', email: 'a@example.com' }]
+    list([person('p')])
+    show()
+    expect(
+      await screen.findByText(
+        'You are not on this list, so you can take people off but add nobody.'
+      )
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Add people or groups' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /^See / })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Actions for Person p' })).toBeInTheDocument()
   })
 
   it('who may only read changes nothing', async () => {

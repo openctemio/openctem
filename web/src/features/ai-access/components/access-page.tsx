@@ -4,7 +4,9 @@
  * Settings > AI > Who can use AI (API docs: specs/ai-access-list.md): the
  * people and groups that can. Search, the filter and pages
  * are the server's; several rows are removed together, also all that the search
- * finds. Nobody is on it until an owner or administrator chooses.
+ * finds. Nobody is on it until somebody who may choose them does. What each can do
+ * with AI also depends on their role, so a row says it, and the page says who has
+ * the role and is not on the list.
  */
 import { useMemo, useState } from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
@@ -19,8 +21,10 @@ import { PersonPhoneCard } from '@/features/organization/components/person-phone
 import { DataTable, EmptyState, SettingsPage } from '@/features/shared'
 import type { DataTableSelection } from '@/features/shared/components/data-table/data-table-selection'
 import { DataTableRowActions } from '@/features/shared/components/data-table-row-actions'
+import { NoticeRow } from '@/features/shared/components/notice-row'
 import { FilterSelect } from '@/features/shared/components/filter-select'
 import { StackedCell } from '@/features/shared/components/stacked-cell'
+import { useUrlFilter } from '@/hooks/use-url-param'
 import { useListParams } from '@/hooks/use-list-params'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import { formatDate } from '@/lib/app-locale'
@@ -35,7 +39,8 @@ import {
   type AccessEntry,
 } from '../api/use-ai-access'
 import { useWhoFacts, WhoIcon, whoName } from './access-who'
-import { AddAccessDialog } from './add-access-dialog'
+import { AccessRoles, AccessUse } from './access-use'
+import { AddAccessDialog, type AccessOffer } from './add-access-dialog'
 import { changedWho } from './role-text'
 
 const FILTERS = { kind: '' }
@@ -61,7 +66,9 @@ export function AIAccessPage() {
     page: list.page,
     per_page: list.perPage,
   })
-  const [adding, setAdding] = useState<'all' | 'recent' | null>(null)
+  const [adding, setAdding] = useState<{ offer?: AccessOffer } | null>(null)
+  // A role's page leads here with the role whose people are missing.
+  const [missingOf, setMissingOf] = useUrlFilter('missing', '')
   const [selected, setSelected] = useState<DataTableSelection<AccessEntry> | null>(null)
   const [pending, setPending] = useState<Pending | null>(null)
   const [busy, setBusy] = useState(false)
@@ -70,6 +77,9 @@ export function AIAccessPage() {
   const total = data?.total ?? 0
   const filtered = !!(list.q.trim() || list.filters.kind)
   const nobody = !!data && total === 0 && !filtered
+  // Who is not on the list gives it to nobody, unless owner or administrator.
+  const canAdd = canChange && data?.may !== 'none'
+  const missing = canAdd && !nobody ? (data?.missing_from_list ?? 0) : 0
   const recent = useRecentAIUsers(nobody && canChange)
   // Only for who may choose them.
   const usedLately = canChange ? (recent.data?.data.length ?? 0) : 0
@@ -116,6 +126,8 @@ export function AIAccessPage() {
     ) : null
 
   const who = t('aiAccess.col.who', 'Person or group')
+  const roles = t('aiAccess.col.roles', 'Role')
+  const uses = t('aiAccess.col.uses', 'Use AI for')
   const addedBy = t('aiAccess.col.addedBy', 'Added by')
   const columns: ColumnDef<AccessEntry>[] = [
     {
@@ -129,6 +141,18 @@ export function AIAccessPage() {
           <StackedCell primary={whoName(row.original)} secondary={facts(row.original)} truncate />
         </div>
       ),
+    },
+    {
+      id: 'roles',
+      meta: { kind: 'text', label: roles, dropOrder: 2 },
+      header: roles,
+      cell: ({ row }) => <AccessRoles entry={row.original} />,
+    },
+    {
+      id: 'uses',
+      meta: { kind: 'text', label: uses },
+      header: uses,
+      cell: ({ row }) => <AccessUse entry={row.original} />,
     },
     {
       id: 'added_by',
@@ -166,15 +190,49 @@ export function AIAccessPage() {
   return (
     <SettingsPage
       title={t('aiAccess.title', 'Who can use AI')}
-      description={t('aiAccess.description', 'Only these people and groups can use AI.')}
+      description={t(
+        'aiAccess.description',
+        'Only these people and groups can use AI, each as far as their role allows.'
+      )}
       readOnly={!canChange}
       actions={
-        canChange && (
-          <Button onClick={() => setAdding('all')}>
+        canAdd && (
+          <Button onClick={() => setAdding({})}>
             <Plus aria-hidden />
             {t('aiAccess.add.title', 'Add people or groups')}
           </Button>
         )
+      }
+      banners={
+        <>
+          {canChange && !canAdd && (
+            <NoticeRow>
+              {t(
+                'aiAccess.onlyRemove',
+                'You are not on this list, so you can take people off but add nobody.'
+              )}
+            </NoticeRow>
+          )}
+          {missing > 0 && (
+            <NoticeRow
+              action={
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setAdding({ offer: { kind: 'missing' } })}
+                >
+                  {t('aiAccess.missing.see', 'See {count} people', { count: missing })}
+                </Button>
+              }
+            >
+              {t(
+                'aiAccess.missing.text',
+                '{count} people have a role that lets them give findings to AI but are not on this list.',
+                { count: missing }
+              )}
+            </NoticeRow>
+          )}
+        </>
       }
     >
       <DataTable
@@ -246,7 +304,21 @@ export function AIAccessPage() {
               />
             )}
             <div className="min-w-0 flex-1">
-              <PersonPhoneCard title={whoName(e)} address={facts(e)} menu={menu(e)} />
+              <PersonPhoneCard
+                title={whoName(e)}
+                address={facts(e)}
+                facts={
+                  <div className="space-y-1 text-body">
+                    <div>
+                      <AccessRoles entry={e} />
+                    </div>
+                    <div>
+                      <AccessUse entry={e} />
+                    </div>
+                  </div>
+                }
+                menu={menu(e)}
+              />
             </div>
           </div>
         )}
@@ -274,7 +346,10 @@ export function AIAccessPage() {
               }
               action={
                 usedLately > 0 ? (
-                  <Button variant="outline" onClick={() => setAdding('recent')}>
+                  <Button
+                    variant="outline"
+                    onClick={() => setAdding({ offer: { kind: 'recent' } })}
+                  >
                     {t('aiAccess.empty.choose', 'Choose from these people')}
                   </Button>
                 ) : undefined
@@ -286,9 +361,13 @@ export function AIAccessPage() {
       />
 
       <AddAccessDialog
-        open={adding !== null}
-        onOpenChange={(open) => !open && setAdding(null)}
-        recent={adding === 'recent'}
+        open={adding !== null || (canAdd && missingOf !== '')}
+        onOpenChange={(open) => {
+          if (open) return
+          setAdding(null)
+          setMissingOf('')
+        }}
+        offer={adding ? adding.offer : { kind: 'missing', role: missingOf }}
       />
       <ConfirmDialog
         open={pending !== null}
