@@ -635,6 +635,9 @@ func (h *MCPHandler) listFindings(ctx context.Context, tenantID string, a findin
 	if hasFindingFlags(out) {
 		meta["flags_note"] = mcpFlagsNote
 	}
+	if err := h.noteHeld(ctx, tenantID, spec, meta); err != nil {
+		return nil, err
+	}
 	if note := h.searchNote(ctx, spec); note != "" {
 		meta["search_note"] = note
 	}
@@ -662,6 +665,28 @@ func (h *MCPHandler) findingsListURL(a findingListArgs, tenantID string) string 
 		return ""
 	}
 	return h.consoleURL(path, tenantID)
+}
+
+// mcpHeldNote tells a model what held_for_a_check counts.
+const mcpHeldNote = "held_for_a_check of these findings wait for a check (the target refused or slowed the scan): " +
+	"they are listed here but left out of risk figures and dashboard counts, so say how many are held"
+
+// noteHeld says how many of the findings the list selects are held.
+func (h *MCPHandler) noteHeld(ctx context.Context, tenantID string, spec *filterspec.Spec, meta map[string]any) error {
+	aiTLPs, err := h.aiAllowedTLPs(ctx, tenantID)
+	if err != nil {
+		return err
+	}
+	caller := h.filterCaller(ctx, tenantID)
+	caller.PentestAIAllowTLP = aiTLPs
+	n, err := h.findings.CountHeldBySpec(ctx, caller, spec)
+	if err != nil {
+		return err
+	}
+	if n > 0 {
+		meta["held_for_a_check"], meta["held_note"] = n, mcpHeldNote
+	}
+	return nil
 }
 
 // The words a model reads beside a total that stopped counting, so it never

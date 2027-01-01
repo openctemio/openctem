@@ -75,6 +75,9 @@ type FindingListResponse struct {
 	// the same caller (tenant, data scope and pentest membership applied).
 	PracticeCounts    *FindingPracticeCountsResponse `json:"practice_counts,omitempty"`
 	OutOfScopeReasons OutOfScopeReasons              `json:"out_of_scope_reasons,omitempty"`
+	// HeldCount is how many of the findings the filter selects are held for a
+	// check. They are listed, and left out of risk figures.
+	HeldCount int64 `json:"held_count,omitempty"`
 }
 
 // findingListIncludes takes the include param out of q (it is a response

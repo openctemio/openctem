@@ -190,6 +190,7 @@ internal/infra/postgres/finding_group_repository.go:FindingRepository.groupByCom
 internal/infra/postgres/finding_group_repository.go:FindingRepository.groupByField	the caller compiles the filter with vulnerability.WithFindingDefaults
 internal/infra/postgres/finding_group_repository.go:FindingRepository.groupByOwner	the caller compiles the filter with vulnerability.WithFindingDefaults
 internal/infra/postgres/finding_group_repository.go:FindingRepository.groupByRule	the caller compiles the filter with vulnerability.WithFindingDefaults
+internal/infra/postgres/finding_held_count.go:findingHeldCountSQL	the caller compiles the filter with vulnerability.WithFindingDefaults
 internal/infra/postgres/finding_hold.go:FindingRepository.IsHeld	a decision on a named finding; its asset's scope does not change it
 internal/infra/postgres/finding_human_resolved.go:FindingRepository.DefaultBranchResolvedFingerprints	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_human_resolved.go:FindingRepository.HumanResolvedFingerprints	keeps records: matches or changes findings by key, shows and counts none
