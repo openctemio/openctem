@@ -232,7 +232,7 @@ func (h *MCPHandler) undoFields(ctx context.Context, tenantID string, plan findi
 		if len(fields) == 0 {
 			act = "finding.tags"
 		}
-		fields = append(fields, ChangeField{Name: t.name, Type: "tags", New: ChangeValue{Values: t.tags}})
+		fields = append(fields, ChangeField{Name: t.name, Type: typeTags, New: ChangeValue{Values: t.tags}})
 	}
 	return fields, act
 }
