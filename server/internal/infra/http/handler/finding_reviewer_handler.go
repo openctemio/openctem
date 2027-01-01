@@ -103,6 +103,34 @@ type FindingPeopleResponse struct {
 	Approval    *FindingApprovalStepResponse `json:"approval,omitempty"`
 	// Closed is there while the finding is closed.
 	Closed *FindingCloseResponse `json:"closed,omitempty"`
+	// LastChange is the newest timeline entry that changed the finding; absent
+	// when the timeline has none, and on a campaign's finding. updated_at is not
+	// this: it moves with every rescan.
+	LastChange *FindingLastChangeResponse `json:"last_change,omitempty"`
+}
+
+// FindingLastChangeResponse is when a finding last changed, who did it and what.
+type FindingLastChangeResponse struct {
+	At time.Time `json:"at"`
+	// What is the type of the timeline entry, such as status_changed.
+	What string `json:"what"`
+	// From and To are the status or severity before and after; absent for
+	// another kind of change.
+	From string               `json:"from,omitempty"`
+	To   string               `json:"to,omitempty"`
+	By   FindingActorResponse `json:"by"`
+}
+
+// statusOrSeverity keeps a recorded value that is a finding status or a
+// severity. A timeline entry can hold other words, such as a tracker's.
+func statusOrSeverity(s string) string {
+	if v, err := vulnerability.ParseFindingStatus(s); err == nil {
+		return string(v)
+	}
+	if v, err := vulnerability.ParseSeverity(s); err == nil {
+		return string(v)
+	}
+	return ""
 }
 
 func toFindingPerson(p *vulnerability.FindingPerson) *FindingPersonResponse {
@@ -146,6 +174,10 @@ func toFindingPeople(p vulnerability.FindingPeople) FindingPeopleResponse {
 	}
 	if x := p.Closed; x != nil {
 		out.Closed = &FindingCloseResponse{By: toFindingActor(x.By), At: x.At}
+	}
+	if x := p.LastChange; x != nil {
+		out.LastChange = &FindingLastChangeResponse{At: x.At, What: string(x.What),
+			From: statusOrSeverity(x.From), To: statusOrSeverity(x.To), By: toFindingActor(x.By)}
 	}
 	return out
 }
