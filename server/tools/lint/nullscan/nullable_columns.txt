@@ -665,6 +665,7 @@ commands.scan_zone_id
 commands.schedule_id
 commands.scheduled_at
 commands.sensor_id
+commands.sensor_position
 commands.settled_host_keys
 commands.started_at
 commands.status
@@ -1087,11 +1088,13 @@ finding_severity_requests.decision_note
 finding_severity_requests.requested_by
 finding_severity_requests.via_id
 finding_sightings.first_receipt_id
+finding_sightings.inside_seen_at
 finding_sightings.last_command_id
 finding_sightings.last_receipt_id
 finding_sightings.last_run_id
 finding_sightings.last_source_ref
 finding_sightings.last_step_run_id
+finding_sightings.outside_seen_at
 finding_sightings.scan_id
 finding_sightings.sensor_id
 finding_sightings.tool_version
@@ -1421,6 +1424,7 @@ ingest_reports.scan_zone_id
 ingest_reports.segment_count
 ingest_reports.stranded_at
 instance_enrollment_tokens.created_by
+instance_enrollment_tokens.position
 instance_enrollment_tokens.used_at
 instance_enrollment_tokens.used_from
 instance_scan_zone_sensors.created_by
@@ -2188,6 +2192,7 @@ sensors.network_rx_mbps
 sensors.network_tx_mbps
 sensors.outbox_reported_at
 sensors.outbox_stats
+sensors.position
 sensors.process_started_at
 sensors.protocol_binding
 sensors.protocol_client

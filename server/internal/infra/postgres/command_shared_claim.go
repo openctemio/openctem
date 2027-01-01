@@ -539,7 +539,7 @@ func (r *CommandRepository) ClaimManyShared(ctx context.Context, sensorID shared
 	out, err := claimedIDs(ctx, tx, `
 		UPDATE commands c
 		SET status = 'acknowledged', sensor_id = $1, acknowledged_at = NOW(),
-		    sensor_position = (SELECT sp.position FROM sensors sp WHERE sp.id = $1 AND sp.scope = 'instance'),
+		    sensor_position = (SELECT sp.position FROM sensors sp WHERE sp.id = $1 AND sp.tenant_id IS NULL AND sp.scope = 'instance'),
 		    lease_epoch = c.lease_epoch + 1, window_hold = NULL, window_closed_at = NULL,
 		    `+clearProgressSQL+`,
 		    lease_expires_at = NOW() + make_interval(secs => $4)

@@ -281,7 +281,7 @@ func (r *SharedFleetRepository) GetSharedSensorPositionForPlatform(ctx context.C
 		p            sensor.Position
 	)
 	err := r.db.QueryRowContext(ctx, `
-		SELECT name, status, COALESCE(position, '') FROM sensors
+		SELECT name, COALESCE(status, ''), COALESCE(position, '') FROM sensors
 		WHERE id = $1 AND scope = 'instance'`, id.String()).Scan(&name, &status, &p)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):

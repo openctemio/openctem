@@ -111,12 +111,7 @@ export function SensorPositionValue({ sensor, canManage }: { sensor: Sensor; can
         {label(sensor.position)}
       </span>
       {canManage && sensor.status !== 'revoked' && (
-        <Button
-          type="button"
-          variant="link"
-          size="inline"
-          onClick={() => setOpen(true)}
-        >
+        <Button type="button" variant="link" size="inline" onClick={() => setOpen(true)}>
           {sensor.position
             ? t('sensors.position.change', 'Change')
             : t('sensors.position.set', 'Set where it stands')}

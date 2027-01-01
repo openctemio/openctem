@@ -273,6 +273,8 @@ var tenantIsolationRoutes = map[string]string{ //nolint:gochecknoglobals // regi
 	"DELETE /api/v1/admin/administrators/promotions/{id}":                "scope: platform console, super admin only; an admin promotion belongs to no organization and the id names the console's own row",
 	"GET /api/v1/admin/shared-sensors/{sensor_id}/manifest":              "test: TestAdminSharedSensorReads_DB",
 	"GET /api/v1/admin/shared-sensors/{sensor_id}/config-report":         "test: TestAdminSharedSensorReads_DB",
+	"POST /api/v1/admin/shared-sensors/{sensor_id}/position":             "test: TestSharedSensorPosition_Routes_DB",
+	"PUT /api/v1/sensors/{id}/position":                                  "test: TestSensorPosition_Routes_DB",
 	"POST /api/v1/auth/saml/{connection}/acs":                            "test: TestSAMLConnection_ResponseForAnotherConnectionIsRefused",
 	"POST /api/v1/auth/saml/{connection}/test":                           "test: TestSAMLTest_LinkSingleUseAndBoundToConnection",
 	"POST /api/v1/admin/tenants/{tenantId}/sso/saml-tests":               "scope: platform console route under the console's tenant scope middleware; it reads that organization's SAML address and values only",
