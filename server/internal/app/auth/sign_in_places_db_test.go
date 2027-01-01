@@ -121,8 +121,9 @@ func TestSignInPlaces_SignedInChecksAreSeparate_DB(t *testing.T) {
 		t.Fatalf("after five wrong current passwords: %v, want paused", err)
 	}
 	h.accepts(u, harnessIP, "", "sign-in while the signed-in checks are paused")
+	h.elapse(u, 16*time.Minute)
 	if err := change(rightPassword); err != nil {
-		t.Fatalf("change after a sign-in, unknown places still paused: %v", err)
+		t.Fatalf("change after the pause, unknown places still paused: %v", err)
 	}
 }
 

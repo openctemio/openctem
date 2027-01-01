@@ -207,7 +207,14 @@ func (s *AuthService) ownLocked(ctx context.Context, id shared.ID) error {
 // ownTry counts a signed-in person's checked password or code and refuses it,
 // right or wrong, past the limit.
 func (s *AuthService) ownTry(ctx context.Context, id shared.ID, right bool, reason string) error {
-	if s.trySignIn(ctx, id, s.ownPlace(id), right, reason) {
+	p := s.ownPlace(id)
+	if s.trySignIn(ctx, id, p, right, reason) {
+		// Only a right check of their own clears this count: signing in does not.
+		if right {
+			if err := s.userRepo.ClearSignInDoor(ctx, id, p.door); err != nil {
+				s.logger.Error("sign-in count was not cleared", "error", logger.SanitizeError(err))
+			}
+		}
 		return nil
 	}
 	if err := s.ownLocked(ctx, id); err != nil {

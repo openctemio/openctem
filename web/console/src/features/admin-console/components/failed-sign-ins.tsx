@@ -11,6 +11,8 @@ type Props = {
     | 'locked'
     | 'locked_until'
     | 'failed_logins'
+    | 'paused_places'
+    | 'paused_until'
     | 'last_failed_login_at'
     | 'last_failed_login_reason'
   >
@@ -34,6 +36,14 @@ export function FailedSignIns({ user }: Props) {
           ({t('admin.users.field.lockedUntil', 'locked until')}{' '}
           {formatTime(new Date(user.locked_until))})
         </span>
+      )}
+      {!!user.paused_places && user.paused_until && (
+        <p className="text-dense text-muted-foreground" data-testid="paused-places">
+          {t('admin.users.field.pausedPlaces', 'Places on hold: {count}, until {time}', {
+            count: user.paused_places,
+            time: formatTime(new Date(user.paused_until)),
+          })}
+        </p>
       )}
       {user.last_failed_login_at && (
         <p className="text-dense text-muted-foreground" data-testid="last-failure">

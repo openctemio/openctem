@@ -45,3 +45,7 @@ func (m *mockAuthUserRepo) SignInLock(_ context.Context, id shared.ID, _ user.Do
 func (m *mockAuthUserRepo) SignedIn(ctx context.Context, id shared.ID, _ user.Door, _ []byte) error {
 	return m.RecordSuccessfulLogin(ctx, id)
 }
+
+func (m *mockAuthUserRepo) ClearSignInDoor(context.Context, shared.ID, user.Door) error {
+	return nil
+}

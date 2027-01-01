@@ -96,16 +96,18 @@ Who counts where
 - **R24.** A try is counted where it comes from: a browser the person completed a sign-in on, else the network (R22).
   Each of these places has its own count and pause, with the limit and the ageing of R9. A pause in one place does not
   stop a sign-in from another. A signed-in person's own checks (password change, second factor changes, step-up) have a
-  count of their own.
+  count of their own, which only a right answer to such a check clears.
 - **R25.** A place is unknown when it is neither a known browser nor a network a sign-in completed from in the last 90
   days (the newest 10 are kept). All unknown places also share one count on the account, with four times the limit (20)
-  and four times the pause. It never stops a known place or a signed-in person.
+  and four times the pause. It never stops a known place or a signed-in person. It counts passwords only: second-step
+  codes from unknown places share one count of their own on the account, with the limit of one place, which only somebody
+  past the first step can reach.
 - **R26.** A known browser holds a signed, HttpOnly cookie given after a completed sign-in, for 180 days and at most five
   accounts. It signs nobody in and skips no step. A new password ends it. A client without cookies is placed by its
   network and works as before.
 - **R27.** Of tries sent at the same moment, no more than the limit are answered as checked, right or wrong. A try past
-  the limit changes nothing and is answered like a wrong password. A count that cannot be made refuses.
-- **R28.** Unlock and a new password clear every place of the account.
+  the limit changes nothing and is answered like a wrong password. A count that cannot be made refuses. A recovery code is used up only by a try that is accepted.
+- **R28.** Unlock and a new password clear every place of the account. Erasing a person removes their places.
 
 Finding the cause
 
@@ -114,7 +116,8 @@ Finding the cause
   log only: no answer to the person signing in and no metric carries it. What an administrator reads instead is in
   [refused sign-ins stay visible](refused-sign-ins-stay-visible.md).
 - **R14.** The console's user page shows, beside Unlock and Reset link: locked until, the failures that still count, and
-  when and why the last counted one happened.
+  when and why the last counted one happened, and how many places are paused and until when. Unlock is offered for a
+  paused place too.
 
 ## Decisions
 
@@ -244,16 +247,16 @@ address.
 | R11 | `internal/infra/postgres`: `TestUserCredentials_DB` (parallel failures) |
 | R12 | `TestSignInLockout_SameWorkForLockedAndWrong_DB` |
 | R13 | `TestRefusedSignIn_LogsTheReasonWithoutTheAddress_DB` |
-| R14 | `internal/infra/http/routes`: `TestAdminPlatformUser_FailedSignIns_DB`; `web/console`: `failed-sign-ins.test.tsx` |
+| R14 | `internal/infra/http/routes`: `TestAdminPlatformUser_FailedSignIns_DB`, `TestAdminPlatformUsers_PausedPlace_DB`; `internal/app/auth`: `TestSignInPlaces_DirectorySeesEveryPlace_DB`; `web/console`: `failed-sign-ins.test.tsx` |
 | R16 | `TestHold_*`, `TestRefusedSignIn_SameWorkForEveryAddress_DB`, `TestRefusedSignIn_RightPassword_DB`, `TestRefusedSignIn_AfterTheCheck_DB`, `TestRefusedSignIn_CountedBeforeTheWait_DB`, `TestStart_RefusalAfterTheRightPasswordWaits`, `TestSignInAnswers_PastTheLock_DB` |
 | R17 | `TestSignUp_SameWorkForEveryAddress_DB`, `TestSignUp_ControlCharacterInName_DB`, `TestSignUpAnswers_SameForUnusualFields_DB`, `TestSubmit_Refusals` |
 | R22 | `pkg/httpsec`: `TestNetworkKey`; `internal/infra/http/middleware`: `TestSignInLimit_IPv6NetworkIsOneAddress` |
 | R23 | `TestSignInLimit_*`; `internal/infra/http/routes`: `TestConsoleSignInBudget_CorrectSignInsDoNotCount_DB` |
-| R24 | `internal/app/auth`: `TestSignInPlaces_OnePlaceDoesNotStopAnother_DB`, `TestSignInPlaces_SignedInChecksAreSeparate_DB` |
-| R25 | `TestSignInPlaces_SharedCountClosesUnknownPlacesOnly_DB`, `TestSignInPlaces_Networks_DB` |
-| R26 | `TestKnownBrowserToken`; `web`: `sign-in-device-cookie.test.ts` |
-| R27 | `TestSignInLimit_ParallelTries_DB`, `TestSignInPlaces_UncountedTryIsRefused_DB`, `TestSignInPlaces_SameCountingStatements_DB` |
-| R28 | `TestSignInPlaces_Clearing_DB` |
+| R24 | `internal/app/auth`: `TestSignInPlaces_OnePlaceDoesNotStopAnother_DB`, `TestSignInPlaces_SignedInChecksAreSeparate_DB`, `TestSignInPlaces_SignInKeepsSignedInCount_DB` |
+| R25 | `TestSignInPlaces_SharedCountClosesUnknownPlacesOnly_DB`, `TestSignInPlaces_Networks_DB`, `TestSignInPlaces_CodeStepHasItsOwnCount_DB`, `TestSignInPlaces_CodeStepCountIsOnePerAccount_DB`, `TestSignInPlaces_ForgottenNetworksAreRemoved_DB` |
+| R26 | `TestKnownBrowserToken`, `TestSignInPlaces_CookieAfterEnrolment_DB`, `TestSignInAnswers_KnownBrowser_DB`; `web`: `sign-in-device-cookie.test.ts` |
+| R27 | `TestSignInLimit_ParallelTries_DB`, `TestSignInPlaces_UncountedTryIsRefused_DB`, `TestSignInPlaces_SameCountingStatements_DB`, `TestSignInPlaces_UnplacedTryIsRefused_DB`, `TestSignInPlaces_RefusedRecoveryCodeIsKept_DB` |
+| R28 | `TestSignInPlaces_Clearing_DB`; erasure: `internal/infra/postgres`, `tests/integration`: `TestMemberLifecycle_Erase*` |
 | R18 | `TestSignUp_AtTheSameMoment_DB`, `TestSignUpAnswers_AtTheSameMoment_DB` |
 | R19 | `internal/server`: `TestConsoleSession_FollowsTheAccount_DB` |
 

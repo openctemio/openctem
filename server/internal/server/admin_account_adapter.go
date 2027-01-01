@@ -61,7 +61,7 @@ var _ adminconsole.PromotionAccounts = adminAccountDirectory{}
 func toPromotionAccount(u *userdom.User, twoStep bool) *adminconsole.PromotionAccount {
 	return &adminconsole.PromotionAccount{
 		UserID: u.ID(), Email: u.Email(), Name: u.Name(),
-		CanSignIn: u.CanLogin(), EmailVerified: u.EmailVerified(), TwoStepOn: twoStep,
+		CanSignIn: u.IsActive(), EmailVerified: u.EmailVerified(), TwoStepOn: twoStep,
 	}
 }
 

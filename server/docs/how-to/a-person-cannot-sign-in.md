@@ -18,7 +18,7 @@ same box is above the details.
 | No password has been set | The person never chose a password | Give them a reset link |
 | The address is not verified | The person has not opened the verification email | **Resend verification**, or **Mark email verified** when the server cannot send email |
 | This account is blocked | An administrator blocked it | The reason is on the account's page. **Unblock account** ends it |
-| Locked until a time | Too many failures. Every password is refused until then, also the right one | Wait, use **Unlock**, or give the person a reset link |
+| Locked until a time | Too many failures from places this person has not used. Sign-ins from such places are refused until then, also with the right password; a browser or network they signed in from before still works | Wait, use **Unlock**, or give the person a reset link |
 | Another sign-in was refused | The account has a password, and the last refused try was with Google, Microsoft or GitHub | The person signs in with the password, then links the other sign-in under **Account > Security** |
 | The last try had a wrong password | The password that arrived was not the stored one | Give the person a reset link |
 | The code was wrong | The password was right, the code was not | The person checks the clock of their phone or uses a backup code |
@@ -31,7 +31,8 @@ person's last try.
 
 ## Unlock or send a link
 
-- **Unlock** ends the lock and clears the failures. The password stays. Use it when the person is sure of the password.
+- **Unlock** ends the lock and every pause and clears the failures. The password stays. Use it when the person is sure of
+  the password.
 - **Copy reset link** is there while the server cannot send email. It works once, for one hour. Give it to the person
   over a channel you trust: anyone who has it can set the password. When email works, the person uses **Forgot
   password** on the sign-in page. A new password also ends the lock.
@@ -48,11 +49,21 @@ These are the usual reasons. Ask the person to use the eye button in the passwor
 - **Caps Lock.** The password field says when it is on.
 - **A space** was copied with the password. The form says so in the same two places.
 
-## How long a lock lasts
+## How long a pause lasts
 
-Five failures lock the account for 15 minutes. Each further five lock it for twice as long, up to 24 hours. Five
-failures are forgotten for each 24 hours without a failure or a lock, and all of them after a complete sign-in, a new
-password or an unlock. `AUTH_MAX_LOGIN_ATTEMPTS` and `AUTH_LOCKOUT_DURATION` set the numbers
+Wrong tries are counted where they were typed: a browser or a network the person has completed a sign-in from.
+
+- Five failures there pause sign-in from that place for 15 minutes. Each further five pause it for twice as long, up to
+  24 hours. Five failures are forgotten for each 24 hours without a failure or a pause.
+- All places the person has never signed in from share one count: 20 failures pause them for an hour, then longer in the
+  same way. Twenty failures are forgotten for each quiet 24 hours. The box shows this as "Locked until".
+- The codes of the second step from such places, and the checks made while signed in (password change, second factor),
+  each have a count of five of their own.
+- The account's page shows "Places on hold" with the latest end, and offers **Unlock** for it too.
+- **Unlock** and a new password clear every count. A completed sign-in clears the count of the place it came from, not
+  the shared one.
+
+`AUTH_MAX_LOGIN_ATTEMPTS` and `AUTH_LOCKOUT_DURATION` set the numbers
 ([environment variables](../configuration/environment-variables.md)).
 
 ## In the service log

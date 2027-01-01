@@ -64,16 +64,16 @@ func (r *UserRepository) TrySignIn(ctx context.Context, id shared.ID, t user.Doo
 	defer func() { _ = tx.Rollback() }()
 
 	open, err := wroteRow(tx.ExecContext(ctx, `
-		INSERT INTO sign_in_doors AS d (user_id, kind, door_key, failures, locked_until, last_failed_at, updated_at)
-		SELECT u.id, $2, $3, 1, `+doorLockSQL("1", "NULL::timestamptz")+`, NOW(), NOW()
+		INSERT INTO sign_in_doors AS d (user_id, kind, door_key, failures, locked_until, last_failed_at, last_failed_reason, updated_at)
+		SELECT u.id, $2, $3, 1, `+doorLockSQL("1", "NULL::timestamptz")+`, NOW(), NULLIF($8::text, ''), NOW()
 		FROM users u WHERE u.id = $1
 		ON CONFLICT (user_id, kind, door_key) DO UPDATE SET
 		    failures = `+doorCountSQL+`,
 		    locked_until = `+doorLockSQL(doorCountSQL, "d.locked_until")+`,
-		    last_failed_at = NOW(), updated_at = NOW()
+		    last_failed_at = NOW(), last_failed_reason = NULLIF($8::text, ''), updated_at = NOW()
 		WHERE d.locked_until IS NULL OR d.locked_until <= NOW()`,
 		id.String(), t.Door.Kind, t.Door.Key,
-		limit, t.Rule.Lockout.Seconds(), user.MaxLockoutDuration.Seconds(), user.LockoutMaxDoublings))
+		limit, t.Rule.Lockout.Seconds(), user.MaxLockoutDuration.Seconds(), user.LockoutMaxDoublings, t.Rule.Reason))
 	if err != nil {
 		return false, fmt.Errorf("count sign-in try: %w", err)
 	}
@@ -141,6 +141,17 @@ func (r *UserRepository) SignInLock(ctx context.Context, id shared.ID, door user
 	return &until.Time, nil
 }
 
+// ClearSignInDoor ends one door's count and pause.
+func (r *UserRepository) ClearSignInDoor(ctx context.Context, id shared.ID, door user.Door) error {
+	if _, err := r.db.ExecContext(ctx, `
+		UPDATE sign_in_doors SET failures = 0, locked_until = NULL, updated_at = NOW()
+		WHERE user_id = $1 AND kind = $2 AND door_key = $3`,
+		id.String(), door.Kind, door.Key); err != nil {
+		return fmt.Errorf("clear sign-in count: %w", err)
+	}
+	return nil
+}
+
 // SignedIn records a completed sign-in in one transaction, and drops the
 // account's counts nobody touched for user.KnownNetworkAge.
 func (r *UserRepository) SignedIn(ctx context.Context, id shared.ID, door user.Door, networkKey []byte) error {
@@ -152,7 +163,7 @@ func (r *UserRepository) SignedIn(ctx context.Context, id shared.ID, door user.D
 
 	if _, err := tx.ExecContext(ctx, `
 		UPDATE sign_in_doors SET failures = 0, locked_until = NULL, updated_at = NOW()
-		WHERE user_id = $1 AND ((kind = $2 AND door_key = $3) OR kind = 'signed_in')`,
+		WHERE user_id = $1 AND kind = $2 AND door_key = $3`,
 		id.String(), door.Kind, door.Key); err != nil {
 		return fmt.Errorf("clear sign-in count: %w", err)
 	}
@@ -194,6 +205,13 @@ func rememberNetwork(ctx context.Context, tx *sql.Tx, id shared.ID, networkKey [
 		    WHERE user_id = $1 AND kind = 'network' AND signed_in_at IS NOT NULL
 		    ORDER BY signed_in_at DESC, door_key OFFSET $2)`, id.String(), user.KnownNetworksKept); err != nil {
 		return fmt.Errorf("bound known networks: %w", err)
+	}
+	// A row that marks no network and counts nothing says nothing.
+	if _, err := tx.ExecContext(ctx, `
+		DELETE FROM sign_in_doors
+		WHERE user_id = $1 AND kind = 'network' AND signed_in_at IS NULL AND failures = 0
+		  AND (locked_until IS NULL OR locked_until <= NOW())`, id.String()); err != nil {
+		return fmt.Errorf("drop forgotten networks: %w", err)
 	}
 	return nil
 }

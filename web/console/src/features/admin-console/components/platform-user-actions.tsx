@@ -76,7 +76,7 @@ const ACTIONS: ActionSpec[] = [
     done: 'Account unlocked.',
     reasonKey: 'admin.users.action.unlockReason',
     reason: 'Locked out after a password manager mix-up, ticket 2231',
-    available: (u) => u.locked || u.failed_logins > 0,
+    available: (u) => u.locked || u.failed_logins > 0 || (u.paused_places ?? 0) > 0,
   },
   {
     action: 'password-reset',

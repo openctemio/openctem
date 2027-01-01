@@ -569,6 +569,9 @@ export interface PlatformUser {
   locked_until?: string
   /** The failures that still count towards a lock. */
   failed_logins: number
+  /** Places (a browser, a network, the code step) paused on their own. */
+  paused_places?: number
+  paused_until?: string
   /** The last counted failure; a try during a lock is not counted. */
   last_failed_login_at?: string
   /** wrong_password | wrong_code; absent when neither fits. */

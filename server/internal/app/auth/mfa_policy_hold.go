@@ -22,7 +22,6 @@ import (
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
 	tenantdom "github.com/openctemio/openctem/server/pkg/domain/tenant"
-	userdom "github.com/openctemio/openctem/server/pkg/domain/user"
 )
 
 // ErrMFARequiredByPolicy: two-factor cannot be turned off because an
@@ -163,9 +162,7 @@ func (s *AuthService) BeginMFAReplacement(ctx context.Context, userID, currentPa
 	if err != nil || !f.Enabled {
 		return nil, ErrMFANotEnabled
 	}
-	ok, err := s.ownCheck(ctx, u.ID(), userdom.FailedLoginWrongCode, func() (bool, error) {
-		return s.checkTOTPOrRecovery(ctx, f, code)
-	})
+	ok, err := s.ownCodeCheck(ctx, f, code)
 	if err != nil {
 		return nil, err
 	}

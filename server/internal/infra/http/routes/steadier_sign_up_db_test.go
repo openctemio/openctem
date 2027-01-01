@@ -113,6 +113,13 @@ func (s *steadyStack) account(columns string) string {
 // post returns everything a caller sees, with the address taken out. Each
 // request comes from a client address of its own.
 func (s *steadyStack) post(path, address string, body map[string]string) string {
+	answer, _ := s.postWith(path, address, body, nil)
+	return answer
+}
+
+// postWith is post from a browser that holds cookies; it also returns the
+// cookies the answer set.
+func (s *steadyStack) postWith(path, address string, body map[string]string, cookies []*http.Cookie) (string, []*http.Cookie) {
 	all := map[string]string{"email": address}
 	for k, v := range body {
 		all[k] = v
@@ -120,6 +127,9 @@ func (s *steadyStack) post(path, address string, body map[string]string) string 
 	b, _ := json.Marshal(all)
 	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/api/v1/auth/"+path, strings.NewReader(string(b)))
 	req.Header.Set("Content-Type", "application/json")
+	for _, c := range cookies {
+		req.AddCookie(c)
+	}
 	s.from.Lock()
 	s.from.n++
 	req.RemoteAddr = fmt.Sprintf("198.51.%d.%d:4000", s.from.n/250, s.from.n%250+1)
@@ -135,7 +145,7 @@ func (s *steadyStack) post(path, address string, body map[string]string) string 
 		headers = append(headers, name+": "+strings.Join(values, ", "))
 	}
 	slices.Sort(headers)
-	return fmt.Sprintf("%d\n%s\n%s", rec.Code, strings.Join(headers, "\n"), strings.ReplaceAll(rec.Body.String(), address, "<address>"))
+	return fmt.Sprintf("%d\n%s\n%s", rec.Code, strings.Join(headers, "\n"), strings.ReplaceAll(rec.Body.String(), address, "<address>")), rec.Result().Cookies()
 }
 
 func TestSignUpAnswers_SameForUnusualFields_DB(t *testing.T) {
@@ -183,6 +193,43 @@ func TestSignInAnswers_PastTheLock_DB(t *testing.T) {
 		if !strings.HasPrefix(want, "401") || got != want {
 			t.Errorf("try %d:\n%s\n--- no account\n%s", i+1, got, want)
 		}
+	}
+}
+
+// A browser's cookie tells nothing about an address, and its paused count
+// holds through HTTP without a shared store.
+func TestSignInAnswers_KnownBrowser_DB(t *testing.T) {
+	s := newSteadyStack(t)
+	person, other := s.account(steadyAccounts["password"]), s.account(steadyAccounts["password"])
+	right := map[string]string{"password": steadyKnownPassword}
+	wrong := map[string]string{"password": steadyTypedPassword}
+	browser := func(address string) []*http.Cookie {
+		t.Helper()
+		answer, cookies := s.postWith("login", address, right, nil)
+		for _, c := range cookies {
+			if strings.HasSuffix(c.Name, "sign_in_device") {
+				return []*http.Cookie{c}
+			}
+		}
+		t.Fatalf("no browser cookie after a sign-in: %s", answer)
+		return nil
+	}
+	mine, theirs := browser(person), browser(other)
+
+	// A cookie for another account.
+	want, _ := s.postWith("login", s.address(), wrong, theirs)
+	if got, _ := s.postWith("login", person, wrong, theirs); got != want || !strings.HasPrefix(want, "401") {
+		t.Fatalf("another account's cookie:\n%s\n--- no account\n%s", got, want)
+	}
+
+	// Five wrong passwords in the person's browser pause it.
+	for range 5 {
+		s.postWith("login", person, wrong, mine)
+	}
+	want, _ = s.postWith("login", s.address(), right, mine)
+	got, cookies := s.postWith("login", person, right, mine)
+	if got != want || !strings.HasPrefix(got, "401") || len(cookies) != 0 {
+		t.Fatalf("the sixth try, right password, paused browser:\n%s\n--- no account\n%s", got, want)
 	}
 }
 

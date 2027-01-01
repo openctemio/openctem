@@ -48,7 +48,7 @@ function words(t: Translate, a: SignInAnswerData): { title: string; next: string
           : t('admin.users.why.lockedNoTime', 'Locked after several wrong tries'),
         next: t(
           'admin.users.why.lockedNext',
-          'The right password is refused too until then. Wait, unlock the account, or give the person a reset link.'
+          'Until then, sign-ins from places this person has not used are refused. Wait, unlock the account, or give the person a reset link.'
         ),
       }
     case 'uses_provider':

@@ -370,6 +370,13 @@ func (s *AuthService) challengePlace(ctx context.Context, u *userdom.User, ip, b
 	if err != nil {
 		return signInPlace{}, err
 	}
+	// A code can only be tried past the first step, so the password count of
+	// unknown places does not apply to it. One count covers all of them: codes
+	// cannot be spread over networks.
+	if place.unknown {
+		place.door = userdom.Door{Kind: userdom.DoorSecondStep, Key: s.signInMAC("second-step", []byte(u.ID().String()))}
+		place.unknown = false
+	}
 	if until := s.signInLocked(ctx, u.ID(), place); until != nil {
 		return signInPlace{}, accountLockedUntil(until)
 	}
@@ -429,12 +436,14 @@ func (s *AuthService) VerifyMFALogin(ctx context.Context, input VerifyMFAInput) 
 	method := "totp"
 	remaining := -1
 	var ok bool
+	var recovery *shared.ID
 	switch {
 	case strings.TrimSpace(input.Code) != "":
 		ok, err = s.checkTOTP(ctx, f, input.Code)
 	case strings.TrimSpace(input.RecoveryCode) != "":
 		method = "recovery_code"
-		ok, remaining, err = s.useRecoveryCode(ctx, u.ID(), input.RecoveryCode)
+		recovery, remaining, err = s.findRecoveryCode(ctx, u.ID(), input.RecoveryCode)
+		ok = recovery != nil
 	default:
 		return nil, fmt.Errorf("%w: a verification code is required", shared.ErrValidation)
 	}
@@ -443,6 +452,16 @@ func (s *AuthService) VerifyMFALogin(ctx context.Context, input VerifyMFAInput) 
 	}
 	if err := s.secondFactorTry(ctx, c, u, place, ok, input.IPAddress, input.UserAgent); err != nil {
 		return nil, err
+	}
+	// Spent only once the try is accepted: a refused one keeps the code.
+	if recovery != nil {
+		spent, err := s.mfaRepo.ConsumeRecoveryCode(ctx, u.ID(), *recovery)
+		if err != nil {
+			return nil, err
+		}
+		if !spent {
+			return nil, ErrMFACodeInvalid
+		}
 	}
 	consumed, err := s.mfaRepo.ConsumeChallenge(ctx, c.ID)
 	if err != nil {
@@ -534,7 +553,9 @@ func (s *AuthService) CompleteMFAEnrollmentFromChallenge(ctx context.Context, in
 	s.secondFactorTurnedOn(ctx, auditapp.AuditContext{ActorID: u.ID().String(), ActorEmail: u.Email(), ActorIP: input.IPAddress, UserAgent: input.UserAgent}, u, shared.ID{}, "organization_policy")
 
 	u.RecordSuccessfulLogin()
-	token := s.signedIn(ctx, u.ID(), place, input.DeviceToken)
+	s.signedIn(ctx, u.ID(), place, input.DeviceToken)
+	// Enrolment just changed the credentials, on the database clock.
+	token := s.browserTokenAfterChange(ctx, u.ID(), input.DeviceToken)
 	res, err := s.completeLogin(ctx, u, input.IPAddress, input.UserAgent, nil)
 	if err != nil {
 		return nil, nil, err
@@ -690,9 +711,7 @@ func (s *AuthService) DisableMFA(ctx context.Context, actx auditapp.AuditContext
 	if holders.Any() {
 		return s.refuseMFADisableByPolicy(ctx, actx, u.ID(), u.Email(), holders)
 	}
-	ok, err := s.ownCheck(ctx, u.ID(), userdom.FailedLoginWrongCode, func() (bool, error) {
-		return s.checkTOTPOrRecovery(ctx, f, code)
-	})
+	ok, err := s.ownCodeCheck(ctx, f, code)
 	if err != nil {
 		return err
 	}
@@ -1203,37 +1222,49 @@ func (s *AuthService) verifyTOTP(ctx context.Context, f *mfa.Factor, code string
 }
 
 // checkTOTPOrRecovery accepts either kind of code: a 6-digit value is checked
-// as TOTP, anything else as a recovery code.
-func (s *AuthService) checkTOTPOrRecovery(ctx context.Context, f *mfa.Factor, code string) (bool, error) {
+// as TOTP, anything else as a recovery code. A recovery code is returned, not
+// spent: the caller spends it once the try is accepted.
+func (s *AuthService) checkTOTPOrRecovery(ctx context.Context, f *mfa.Factor, code string) (bool, *shared.ID, error) {
 	if len(normalizeTOTPCode(code)) == totp.Digits && isDigits(normalizeTOTPCode(code)) {
-		return s.checkTOTP(ctx, f, code)
+		ok, err := s.checkTOTP(ctx, f, code)
+		return ok, nil, err
 	}
-	ok, _, err := s.useRecoveryCode(ctx, f.UserID, code)
-	return ok, err
+	id, _, err := s.findRecoveryCode(ctx, f.UserID, code)
+	return id != nil, id, err
 }
 
-// useRecoveryCode consumes a matching unused recovery code. remaining is the
-// number of unused codes left after this one.
-func (s *AuthService) useRecoveryCode(ctx context.Context, userID shared.ID, code string) (ok bool, remaining int, err error) {
+// ownCodeCheck is ownCheck for a code of the person's factor. A recovery code
+// is spent only once the try is accepted.
+func (s *AuthService) ownCodeCheck(ctx context.Context, f *mfa.Factor, code string) (bool, error) {
+	var recovery *shared.ID
+	ok, err := s.ownCheck(ctx, f.UserID, userdom.FailedLoginWrongCode, func() (bool, error) {
+		ok, id, err := s.checkTOTPOrRecovery(ctx, f, code)
+		recovery = id
+		return ok, err
+	})
+	if err != nil || !ok || recovery == nil {
+		return ok, err
+	}
+	return s.mfaRepo.ConsumeRecoveryCode(ctx, f.UserID, *recovery)
+}
+
+// findRecoveryCode returns the unused recovery code that matches, or nil.
+// remaining is the number of unused codes left once it is spent.
+func (s *AuthService) findRecoveryCode(ctx context.Context, userID shared.ID, code string) (id *shared.ID, remaining int, err error) {
 	norm := normalizeRecoveryCode(code)
 	if len(norm) != recoveryCodeLength {
-		return false, 0, nil
+		return nil, 0, nil
 	}
 	codes, err := s.mfaRepo.ListUnusedRecoveryCodes(ctx, userID)
 	if err != nil {
-		return false, 0, err
+		return nil, 0, err
 	}
 	for _, c := range codes {
-		if s.recoveryHasher.Verify(norm, c.CodeHash) != nil {
-			continue
+		if s.recoveryHasher.Verify(norm, c.CodeHash) == nil {
+			return &c.ID, len(codes) - 1, nil
 		}
-		consumed, err := s.mfaRepo.ConsumeRecoveryCode(ctx, userID, c.ID)
-		if err != nil {
-			return false, 0, err
-		}
-		return consumed, len(codes) - 1, nil
 	}
-	return false, 0, nil
+	return nil, 0, nil
 }
 
 // newRecoveryCodes returns RecoveryCodeCount display codes and their hashes.

@@ -16,6 +16,10 @@ const (
 	DoorNetwork = "network"
 	// DoorSignedIn is the person's own checks while signed in.
 	DoorSignedIn = "signed_in"
+	// DoorSecondStep is the code step of a sign-in from places the account does
+	// not know: only somebody past the first step reaches it, so tries of the
+	// password do not count there.
+	DoorSecondStep = "second_step"
 )
 
 const (
@@ -72,8 +76,10 @@ type SignInDoors interface {
 	// SignInLock is when the door (and, for an unknown place, the account's
 	// shared count) opens again; nil when it is open.
 	SignInLock(ctx context.Context, id shared.ID, door Door, unknown bool) (*time.Time, error)
-	// SignedIn records a completed sign-in: it clears the door's count and the
-	// signed-in count and marks the network known. An empty door or key is
-	// skipped. The shared count of unknown places is left alone.
+	// ClearSignInDoor ends one door's count and pause.
+	ClearSignInDoor(ctx context.Context, id shared.ID, door Door) error
+	// SignedIn records a completed sign-in: it clears the door's count and
+	// marks the network known. An empty door or key is skipped. The other
+	// counts are left alone.
 	SignedIn(ctx context.Context, id shared.ID, door Door, networkKey []byte) error
 }
