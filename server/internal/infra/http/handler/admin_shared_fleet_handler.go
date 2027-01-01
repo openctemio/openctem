@@ -284,7 +284,7 @@ func (h *AdminSharedFleetHandler) ViewJob(w http.ResponseWriter, r *http.Request
 
 // Pause pauses a shared sensor.
 // @Summary      Pause a shared sensor
-// @Description  Super admin with a reason and a fresh authenticator code (route-level step-up). The sensor takes no new jobs; jobs it holds run to the end. Audited (critical).
+// @Description  Super admin with a reason and a fresh authenticator code (route-level step-up). The sensor stops at once: it gets no new job and the results of the jobs it holds are refused; those jobs return to the queue when their lease ends. Audited (critical).
 // @Tags         Admin System
 // @Accept       json
 // @Param        sensor_id  path  string                    true  "Shared sensor ID"

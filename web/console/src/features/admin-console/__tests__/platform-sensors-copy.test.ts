@@ -22,3 +22,19 @@ describe.each([
     expect(dictionary[key].length).toBeLessThanOrEqual(85)
   })
 })
+
+// A paused sensor is refused every request but its heartbeat, so the console
+// must not promise that the work it holds still finishes.
+describe.each([
+  ['en', en as Record<string, string>],
+  ['vi', vi as Record<string, string>],
+])('what the console says a pause does (%s)', (_locale, dictionary) => {
+  const PROMISES = ['run to the end', 'finish their current jobs', 'chạy đến hết', 'chạy nốt']
+
+  it.each(['admin.sharedFleet.pauseDesc', 'admin.sharedFleet.fleetDesc'])(
+    '%s promises no finish',
+    (key) => {
+      for (const promise of PROMISES) expect(dictionary[key]).not.toContain(promise)
+    }
+  )
+})

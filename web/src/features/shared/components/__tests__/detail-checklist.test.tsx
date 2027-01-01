@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 
 import { DetailChecklist, orderChecks, type DetailCheck } from '../detail-checklist'
 import { DetailChipList, DetailCopyId, DetailDisclosure } from '../detail-sheet'
+import { I18nProvider } from '@/context/i18n-provider'
 
 const CHECKS: DetailCheck[] = [
   { key: 'heartbeat', status: 'ok', label: 'Heartbeat', text: '1m ago' },
@@ -37,6 +38,17 @@ describe('DetailChecklist', () => {
       'heartbeat',
       'version',
     ])
+  })
+
+  it('names itself in the language of the page', async () => {
+    render(
+      <I18nProvider locale="vi">
+        <DetailChecklist checks={CHECKS} />
+      </I18nProvider>
+    )
+    const summary = await screen.findByRole('button', { name: /Kiểm tra tình trạng: 1 trên 4 đạt/ })
+    await userEvent.click(summary)
+    expect(screen.getByRole('list', { name: 'Tình trạng' })).toBeInTheDocument()
   })
 
   it('renders nothing without checks', () => {

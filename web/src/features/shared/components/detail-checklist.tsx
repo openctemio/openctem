@@ -65,14 +65,16 @@ export interface DetailChecklistProps {
 
 export function DetailChecklist({
   checks,
-  title = 'Health checks',
+  title: givenTitle,
   passIcon = true,
-  label = 'Health',
+  label: givenLabel,
   defaultOpen = false,
   className,
 }: DetailChecklistProps) {
   const { t } = useTranslation()
   const [open, setOpen] = React.useState(defaultOpen)
+  const title = givenTitle ?? t('components.shared.checklist.title', 'Health checks')
+  const label = givenLabel ?? t('components.shared.checklist.label', 'Health')
   if (checks.length === 0) return null
   const passing = checks.filter((c) => c.status === 'ok').length
   const failing = checks.filter((c) => c.status === 'warning' || c.status === 'critical').length
