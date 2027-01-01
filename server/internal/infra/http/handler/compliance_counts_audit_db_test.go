@@ -122,8 +122,9 @@ func TestComplianceFindingCountsAndAudit_DB(t *testing.T) {
 			}
 		}
 	}
-	// The resolved finding is not open. The admin is not in the campaign.
-	expect("admin", counts(s.tenant, admin, true, nil, s.control, s.framework), "2")
+	// The resolved finding is not open. An administrator sees every pentest
+	// finding; a member outside the campaign does not count it.
+	expect("admin", counts(s.tenant, admin, true, nil, s.control, s.framework), "3")
 	expect("member", counts(s.tenant, member, false, both, s.control, s.framework), "1")
 	expect("no findings:read", counts(s.tenant, member, false, both[1:], s.control, s.framework), "absent")
 	expect("no mappings read", counts(s.tenant, member, false, both[:1], s.control, s.framework), "absent")

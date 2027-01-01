@@ -114,7 +114,10 @@ describe('crown jewels page', () => {
   })
 
   it('shows a crown jewel rated medium as critical, and says where that comes from', async () => {
-    hookState = { data: { data: [{ ...asset, criticality: 'medium' }], total: 1 }, isLoading: false }
+    hookState = {
+      data: { data: [{ ...asset, criticality: 'medium' }], total: 1 },
+      isLoading: false,
+    }
     const user = userEvent.setup()
     render(<CrownJewelsPage />)
     const row = screen.getByText('Payments DB').closest('tr')!

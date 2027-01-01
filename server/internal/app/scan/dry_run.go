@@ -497,9 +497,6 @@ func (s *Service) decideDryRunRouting(ctx context.Context, in DryRunInput, check
 // exclusions are read, and "add a zone" would change nothing. The target stays
 // refused; only the reason the check gives changes.
 func (s *Service) exclusionFirst(ctx context.Context, tenantID shared.ID, assets map[string]DispatchAsset, res *DispatchTargets) error {
-	if s.scopeExclusions == nil {
-		return nil
-	}
 	var candidates []scope.ExclusionCandidate
 	var targets []string
 	byID := map[shared.ID]string{}

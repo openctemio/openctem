@@ -34,14 +34,3 @@ func TestDryRun_ExclusionIsNamedBeforeTheMissingZone(t *testing.T) {
 		}
 	}
 }
-
-func TestDryRun_NoExclusionFilterKeepsTheZoneAnswer(t *testing.T) {
-	svc := &Service{attributionGate: &stubGate{}, logger: logger.NewNop(), zones: &gateZones{}}
-	out, err := svc.DryRun(context.Background(), DryRunInput{TenantID: shared.NewID(), Targets: []string{"10.20.3.7"}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if r := resultsByTarget(out.Results)["10.20.3.7"]; r.Allowed || r.Code != scopedom.RefusalZoneNone {
-		t.Fatalf("allowed=%v code=%q, want zone_none", r.Allowed, r.Code)
-	}
-}

@@ -12,6 +12,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	compliancesvc "github.com/openctemio/openctem/server/internal/app/compliance"
+	"github.com/openctemio/openctem/server/internal/app/datascope"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
 	"github.com/openctemio/openctem/server/internal/testdb"
@@ -95,10 +96,16 @@ func callCompliance(fn http.HandlerFunc, method, tenant, user string, admin bool
 func TestComplianceAssessment_Patch_DB(t *testing.T) {
 	s := seedComplianceControl(t)
 	db := &postgres.DB{DB: s.db}
-	h := NewComplianceHandler(compliancesvc.NewComplianceService(
+	log := logger.NewNop()
+	svc := compliancesvc.NewComplianceService(
 		postgres.NewComplianceFrameworkRepository(db), postgres.NewComplianceControlRepository(db),
-		postgres.NewComplianceAssessmentRepository(db), postgres.NewComplianceMappingRepository(db),
-		logger.NewNop()), logger.NewNop())
+		postgres.NewComplianceAssessmentRepository(db), postgres.NewComplianceMappingRepository(db), log)
+	// The answer carries finding counts, which fail closed without a data scope.
+	svc.SetFindingRepository(postgres.NewFindingRepository(db))
+	svc.SetDataScope(datascope.New(postgres.NewDataScopeRepository(db), func(ctx context.Context) datascope.Caller {
+		return datascope.Caller{UserID: middleware.GetUserID(ctx), IsAdmin: middleware.IsAdmin(ctx)}
+	}, log))
+	h := NewComplianceHandler(svc, log)
 
 	type stored struct{ Status, Priority, Owner, Notes, Due string }
 	assess := func(body map[string]any) stored {

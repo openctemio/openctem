@@ -45,6 +45,18 @@ func (f *fakeLetters) Revoke(_ context.Context, tenantID, id, by shared.ID, at t
 
 func (f *fakeLetters) CountEntries(context.Context, shared.ID, shared.ID) (int, error) { return 1, nil }
 
+func (f *fakeLetters) CountEntriesByLetter(context.Context, shared.ID) (map[shared.ID]int, error) {
+	return nil, nil
+}
+
+func (f *fakeLetters) ListExpiryNoticeDue(context.Context, time.Time, int) ([]*scopedom.Letter, error) {
+	return nil, nil
+}
+
+func (f *fakeLetters) MarkExpiryNoticed(context.Context, shared.ID, shared.ID, int) (bool, error) {
+	return false, nil
+}
+
 func letterLedgerService(t *testing.T, until time.Time) (*scope.Service, *fakeLedger, *fakeLetters, *scopedom.Letter, shared.ID) {
 	t.Helper()
 	svc, _, _, l := ledgerScopeService(t, 1) // one admin: the approver's entry is in effect at once
