@@ -946,8 +946,17 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 	// platform administrators. It changes nothing.
 	if deps.DB != nil {
 		sys := newSystemCollector(cfg, deps.DB, deps.PingRedis, svc.VersionCheck)
-		w.ControllerManager.Register(systemstatus.NewWatcher(sys, adminDeliverer(svc), settingsRepo(repos),
-			cfg.System.WatchInterval, log))
+		watcher := systemstatus.NewWatcher(sys, adminDeliverer(svc), settingsRepo(repos),
+			cfg.System.WatchInterval, log)
+		// Sensors silent for a day: each organization's administrators are told
+		// in the app, the platform administrators get counts.
+		if repos.Sensor != nil && repos.MemberLifecycle != nil && svc.Notification != nil {
+			watcher.SetSilentSensors(repos.Sensor, repos.MemberLifecycle, svc.Notification)
+			if svc.AssetCoverage != nil {
+				svc.AssetCoverage.SetSensorNotices(repos.Sensor)
+			}
+		}
+		w.ControllerManager.Register(watcher)
 	}
 
 	// Certificate-Transparency discovery — daily, fail-open, PUBLIC-data
