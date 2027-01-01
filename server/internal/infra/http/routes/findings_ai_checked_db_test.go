@@ -28,8 +28,8 @@ func TestFindingsList_AIChecked(t *testing.T) {
 		return id
 	}
 	stored := func(tenant string, f shared.ID, via, result, ended string) {
-		h.exec(`INSERT INTO finding_ai_results (tenant_id, finding_id, source, result, via_id, ended_at, ended_why)
-			SELECT $1::uuid, $2::uuid, 'comment', $5, set_config('openctem.via_label', $3, true)::uuid, CASE WHEN $4 <> '' THEN now() END, NULLIF($4, '')`, tenant, f.String(), via, ended, result)
+		h.exec(`INSERT INTO finding_ai_results (tenant_id, finding_id, source, result, known_by, via_id, ended_at, ended_why)
+			SELECT $1::uuid, $2::uuid, 'comment', $5, 'code', set_config('openctem.via_label', $3, true)::uuid, CASE WHEN $4 <> '' THEN now() END, NULLIF($4, '')`, tenant, f.String(), via, ended, result)
 	}
 	result := func(tenant string, f shared.ID, via, ended string) { stored(tenant, f, via, "real", ended) }
 	via := label(tid)

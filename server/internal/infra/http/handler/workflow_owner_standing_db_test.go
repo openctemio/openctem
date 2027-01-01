@@ -86,7 +86,7 @@ func TestWorkflowOwnerMayNotAskTheAI_DB(t *testing.T) {
 
 	// The rule as it was before: owned by the operator, without the permission.
 	f.exec(`UPDATE automations SET created_by = $2 WHERE id = $1`, wf, f.operator)
-	want := WorkflowOwnerProblem{Reason: "lacks_permission", Permission: "ai_triage:trigger", NodeKey: "a", StepName: "Ask"}
+	want := WorkflowOwnerProblem{Reason: "lacks_permission", Permission: "ai:work:assign", NodeKey: "a", StepName: "Ask"}
 	if p := problem(); p != want || count() != before+1 {
 		t.Fatalf("problem = %+v, %d counted", p, count()-before)
 	}
@@ -110,6 +110,16 @@ func TestWorkflowOwnerMayNotAskTheAI_DB(t *testing.T) {
 	if s := f.execute(f.eventRun(wf, f.fIn).ID); s != "completed" || asked.n != 1 {
 		t.Fatalf("run = %s, %d questions", s, asked.n)
 	}
+
+	// The same right under its new name, as a later release stores it.
+	f.exec(`INSERT INTO permissions (id, module_id, name, description, is_active)
+		SELECT 'ai:work:assign', module_id, name, description, is_active FROM permissions WHERE id = 'ai_triage:trigger'
+		ON CONFLICT (id) DO NOTHING`)
+	f.exec(`UPDATE role_permissions SET permission_id = 'ai:work:assign' WHERE role_id = $1 AND permission_id = 'ai_triage:trigger'`, f.operatorRole)
+	if p := problem(); p != (WorkflowOwnerProblem{}) || count() != before {
+		t.Fatalf("under the new name: %+v, %d counted", p, count()-before)
+	}
+	f.exec(`UPDATE role_permissions SET permission_id = 'ai_triage:trigger' WHERE role_id = $1 AND permission_id = 'ai:work:assign'`, f.operatorRole)
 
 	// Without an owner nobody else's rights are used, and it is a new refusal.
 	f.exec(`UPDATE automations SET created_by = NULL WHERE id = $1`, wf)

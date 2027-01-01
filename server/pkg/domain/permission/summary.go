@@ -6,6 +6,8 @@ import (
 	"slices"
 	"sort"
 	"strings"
+
+	"github.com/openctemio/openctem/server/pkg/domain/aiperm"
 )
 
 // Risk is how much harm a role can do in the wrong hands. The console shows
@@ -72,6 +74,7 @@ var (
 // Summarize describes a permission set. adminBypass is true for the system
 // owner and admin roles, whose permission list is informative only.
 func Summarize(perms []string, fullData, adminBypass bool) Summary {
+	perms = aiperm.CanonicalAll(perms)
 	has := func(set []Permission) bool {
 		for _, p := range set {
 			if slices.Contains(perms, string(p)) {
@@ -98,7 +101,8 @@ func Summarize(perms []string, fullData, adminBypass bool) Summary {
 	writes, deletes := false, false
 	levels := map[string]string{}
 	for _, p := range perms {
-		area, _, _ := strings.Cut(p, ":")
+		// The area of a renamed permission stays the one clients have words for.
+		area, _, _ := strings.Cut(aiperm.Stored(p), ":")
 		if area == "" {
 			continue
 		}
@@ -141,7 +145,8 @@ func Summarize(perms []string, fullData, adminBypass bool) Summary {
 // sorted permissions and full data access). TestRoleTemplates_VersionPinned
 // pins it with the template's version.
 func TemplateDigest(t RoleTemplate) string {
-	ps := ToStrings(t.Permissions)
+	// Hashed under the stored names, so that a rename is not a new version.
+	ps := aiperm.StoredAll(ToStrings(t.Permissions))
 	sort.Strings(ps)
 	h := sha256.New()
 	for _, p := range ps {
@@ -167,7 +172,8 @@ func (d TemplateDiff) Empty() bool { return len(d.Added) == 0 && len(d.Removed) 
 // DiffTemplate compares the permissions a role took from a template (taken)
 // with the template's current permissions.
 func DiffTemplate(taken []string, current RoleTemplate) TemplateDiff {
-	cur := ToStrings(current.Permissions)
+	cur := aiperm.CanonicalAll(ToStrings(current.Permissions))
+	taken = aiperm.CanonicalAll(taken)
 	d := TemplateDiff{Added: []string{}, Removed: []string{}}
 	for _, p := range cur {
 		if !slices.Contains(taken, p) {
@@ -188,6 +194,8 @@ func DiffTemplate(taken []string, current RoleTemplate) TemplateDiff {
 // update: the role's own edits are kept, the template's additions are added
 // and its removals removed.
 func ApplyTemplateDiff(rolePerms []string, d TemplateDiff) []string {
+	rolePerms = aiperm.CanonicalAll(rolePerms)
+	d = TemplateDiff{Added: aiperm.CanonicalAll(d.Added), Removed: aiperm.CanonicalAll(d.Removed)}
 	out := make([]string, 0, len(rolePerms)+len(d.Added))
 	for _, p := range rolePerms {
 		if !slices.Contains(d.Removed, p) && !slices.Contains(out, p) {

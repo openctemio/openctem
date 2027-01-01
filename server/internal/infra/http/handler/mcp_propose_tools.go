@@ -22,11 +22,11 @@ import (
 )
 
 // Proposal tools (docs/rfcs/RFC-062-mcp-authorization.md, "Proposal tools").
-// A proposal tool runs at once but decides nothing: what it writes is a
-// pending request of the person who connected the AI application, which a
-// DIFFERENT person decides in the web UI. The four-eyes rule refuses the
-// requester as approver, so neither the person nor their agent can approve
-// it. Like a write tool it needs a connection a person made (an OAuth token,
+// A proposal tool runs at once and decides nothing by itself: what it writes is
+// a pending request of the person who connected the AI application. The one
+// exception is propose_finding_status where the person may decide alone: it is
+// their decision (mcp_own_decision.go). Like a write
+// tool it needs a connection a person made (an OAuth token,
 // never an oct_ key) and a scope the organization allows that is only ever
 // granted through an insufficient_scope challenge.
 
@@ -34,6 +34,7 @@ import (
 // (*finding.VulnerabilityService).
 type mcpApprovalRequester interface {
 	RequestApproval(ctx context.Context, input finding.RequestApprovalInput) (*vulnerability.Approval, error)
+	DecidesAlone(ctx context.Context, input finding.RequestApprovalInput) (bool, error)
 }
 
 // ApprovalsPagePath is the web page where approvers decide requests.
@@ -62,16 +63,19 @@ const maxMCPJustificationLen = 2000
 func (h *MCPHandler) buildProposalTools() []mcpTool {
 	return []mcpTool{{
 		Name: "propose_finding_status",
-		Description: "Propose that a finding is a false positive or an accepted risk. Nothing changes on the finding: " +
-			"this files an approval request in the user's name, marked as written by this AI application, and another " +
-			"person decides it in the approval queue (the user cannot approve it). Use list_finding_transitions first: " +
-			"only findings that offer this move as an approval request accept it. One pending request per finding; " +
-			"pentest findings are reviewed in their campaign instead.",
+		Description: "Mark a finding as a false positive or an accepted risk. When the organization lets one person " +
+			"decide, the user may approve findings and they allowed this connection to change them, it is applied in " +
+			"the user's name (status applied): at once, or, where they or the organization asked to be asked, once " +
+			"the user allows it on an OpenCTEM page. Otherwise it files an approval request in " +
+			"the user's name (status proposed) that you cannot decide; nothing changes until a person decides it. " +
+			"Either way it is marked as made through this AI application. Use list_finding_transitions first: only " +
+			"findings that offer this move as an approval request accept it. One pending request per finding; pentest " +
+			"findings are reviewed in their campaign instead.",
 		InputSchema: json.RawMessage(`{"type":"object","properties":{` +
-			`"finding_id":{"type":"string","format":"uuid","description":"finding UUID"},` +
-			`"status":{"type":"string","enum":["false_positive","accepted"],"description":"the proposed status"},` +
+			`"finding_id":{"type":"string","format":"uuid"},` +
+			`"status":{"type":"string","enum":["false_positive","accepted"]},` +
 			`"closure_reason":{"type":"string","description":"why: for false_positive one of component_not_present, vulnerable_code_not_present, vulnerable_code_not_in_execute_path, vulnerable_code_cannot_be_controlled_by_adversary, inline_mitigations_already_exist, detection_error, test_or_example_code; for accepted one of risk_accepted, compensating_control, wont_fix, no_fix_available"},` +
-			`"justification":{"type":"string","description":"the evidence and reasoning the approver reads (plain text, at most 2000 characters)"},` +
+			`"justification":{"type":"string","description":"the evidence and reasoning a person reads (plain text, at most 2000 characters)"},` +
 			`"expires_at":{"type":"string","format":"date-time","description":"accepted only: when the accepted risk ends (RFC 3339); the organization's policy caps it"},` + mcpConfirmationArg + `},` +
 			`"required":["finding_id","status","closure_reason","justification"]}`),
 		// Either permission, as the REST request route.
@@ -80,6 +84,7 @@ func (h *MCPHandler) buildProposalTools() []mcpTool {
 		ActPerm:      string(permission.FindingsRequest),
 		Propose:      true,
 		prepare:      h.prepareProposeFindingStatus,
+		alsoActs:     h.decisionActs,
 		call:         h.toolProposeFindingStatus,
 	}}
 }
@@ -160,10 +165,20 @@ func (h *MCPHandler) prepareProposeFindingStatus(ctx context.Context, tenantID s
 	if a.ExpiresAt != nil {
 		content += "\nUntil: " + safetext.SingleLine(*a.ExpiresAt, safetext.MaxInlineRunes)
 	}
-	return fmt.Sprintf("Request that the finding %q (%s severity) is marked as %s:\n\n%s", title, f.Severity(), a.Status, content),
-		&mcpoauthapp.SummaryMessage{Code: "mcp.propose_finding_status." + a.Status, Params: map[string]any{
-			summaryParamFinding: title, summaryParamSeverity: f.Severity().String(), summaryParamContent: content,
-		}}, nil
+	params := map[string]any{
+		summaryParamFinding: title, summaryParamSeverity: f.Severity().String(), summaryParamContent: content,
+	}
+	now, err := h.decidesNow(ctx, tenantID, a)
+	if err != nil {
+		return "", nil, err
+	}
+	if !now {
+		return fmt.Sprintf("Request that the finding %q (%s severity) is marked as %s:\n\n%s", title, f.Severity(), a.Status, content),
+			&mcpoauthapp.SummaryMessage{Code: "mcp.propose_finding_status." + a.Status, Params: params}, nil
+	}
+	params[summaryParamFindingID] = a.FindingID
+	return fmt.Sprintf("Mark the finding %q (%s severity) as %s now:\n\n%s", title, f.Severity(), a.Status, content),
+		&mcpoauthapp.SummaryMessage{Code: decideFindingStatusCode + a.Status, Params: params}, nil
 }
 
 func (h *MCPHandler) toolProposeFindingStatus(ctx context.Context, tenantID string, raw json.RawMessage) (any, error) {
@@ -178,13 +193,15 @@ func (h *MCPHandler) toolProposeFindingStatus(ctx context.Context, tenantID stri
 	if _, err := h.proposalFinding(ctx, tenantID, a.FindingID); err != nil {
 		return nil, err
 	}
-	approval, err := h.approvals.RequestApproval(ctx, finding.RequestApprovalInput{
-		TenantID: tenantID, FindingID: a.FindingID, RequestedStatus: a.Status,
-		Justification: a.Justification, RequestedBy: actingUser(ctx), ExpiresAt: a.ExpiresAt,
-		ClosureReason: a.ClosureReason,
-		RequestedVia:  proposalClientName(p.ClientName, p.ClientID),
-		Source:        string(vulnerability.SourceMCP),
-	})
+	in := ownDecisionInput(ctx, tenantID, a, proposalClientName(p.ClientName, p.ClientID))
+	if n := decisionNoteOf(ctx); n != nil && (n.atOnce || n.confirmedNow) {
+		now, err := h.decidesNow(ctx, tenantID, a)
+		if err != nil {
+			return nil, err
+		}
+		in.OwnDecision, in.CanApprove = now, now
+	}
+	approval, err := h.approvals.RequestApproval(ctx, in)
 	if errors.Is(err, vulnerability.ErrAlreadyFalsePositive) {
 		return answered(map[string]any{argStatus: "already_so", aiCheckFindingID: a.FindingID, fieldFindingStatus: a.Status,
 			answerNext: "The finding already is a false positive. No request was made."},
@@ -202,9 +219,16 @@ func (h *MCPHandler) toolProposeFindingStatus(ctx context.Context, tenantID stri
 		"finding_id":       a.FindingID,
 		"requested_status": approval.RequestedStatus,
 		"review_url":       queue,
-		"next": "Nothing has changed on the finding. Another person decides this request in the approval queue; " +
-			"the user you act for cannot approve it.",
 	}
+	if approval.Status == vulnerability.ApprovalStatusApproved {
+		h.auditOwnDecision(ctx, tenantID, approval)
+		out["status"] = "applied"
+		out[answerNext] = "Done: the finding has this status now, decided in the user's name through this application."
+		return answered(out, answerDone, sayDone+"The finding has this status now."), nil
+	}
+	out[answerNext] = "Nothing has changed on the finding. You cannot decide this request. The user's organization " +
+		"may ask for a second person; where one person may decide, the user can decide it on review_url " +
+		"themselves if they may approve findings."
 	if queue != "" {
 		out[fieldLink] = queue
 	}

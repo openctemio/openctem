@@ -5,6 +5,7 @@ import { Check, Copy, Eye, EyeOff, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { useCopied } from '@/hooks/use-copied'
 import { useTranslation } from '@/context/i18n-provider'
 import { ApiClientError, getErrorMessage } from '@/lib/api/error-handler'
 import { copyToClipboard } from '@/lib/clipboard'
@@ -30,7 +31,7 @@ export function SecretValueRow({ credentialId, field, masked }: SecretValueRowPr
   const { t } = useTranslation()
   const canReveal = useHasPermission(Permission.CredentialsReveal)
   const { value, secondsLeft, isLoading, show, hide } = useShownSecret(credentialId, field)
-  const [isCopied, setIsCopied] = React.useState(false)
+  const { copied: isCopied, markCopied } = useCopied(2000)
   const isShown = value !== null
 
   const handleShow = async () => {
@@ -54,9 +55,8 @@ export function SecretValueRow({ credentialId, field, masked }: SecretValueRowPr
       toast.error(t('credentials.secret.copyFailed', 'Could not copy to clipboard'))
       return
     }
-    setIsCopied(true)
+    markCopied()
     toast.success(t('credentials.secret.copied', 'Copied. Clear the clipboard when you are done.'))
-    setTimeout(() => setIsCopied(false), 2000)
   }
 
   return (

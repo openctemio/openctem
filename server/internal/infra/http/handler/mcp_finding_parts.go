@@ -323,7 +323,42 @@ func (h *MCPHandler) toolGetFinding(ctx context.Context, tenantID string, raw js
 		}
 		seen.Finding["parts"] = parts
 	}
-	return untrustedResult(seen.Finding, seen.meta()), nil
+	meta := seen.meta()
+	if err := h.addAICheck(ctx, tenantID, seen, len(details) > 0, meta); err != nil {
+		return nil, err
+	}
+	return untrustedResult(seen.Finding, meta), nil
+}
+
+// addAICheck puts the current AI result of the finding into meta, as codes. Its
+// words (why, and who wrote them) go into the finding's untrusted part, and
+// only to a caller that would get the comment they are. counted: this call
+// already counted the finding as read with details.
+func (h *MCPHandler) addAICheck(ctx context.Context, tenantID string, seen findingSeen, counted bool, meta map[string]any) error {
+	f := seen.finding
+	checks, err := h.findings.FindingAIChecks(ctx, tenantID, []*vulnerability.Finding{f})
+	if err != nil {
+		return err
+	}
+	c, ok := checks[f.ID()]
+	if !ok {
+		return nil
+	}
+	meta["ai_check"] = toMCPAICheck(c)
+	if seen.refusal != "" || c.CommentID.IsZero() {
+		return nil
+	}
+	why, author, suspicious, err := h.details.CommentText(ctx, f, c.CommentID, connectionOf(ctx))
+	if err != nil {
+		h.logger.Warn("mcp: words of an AI result", "error", logger.SanitizeError(err))
+		return nil
+	}
+	if why == "" || !counted && h.countDetails(ctx, f.ID()) > 0 {
+		return nil
+	}
+	detailsNoteFrom(ctx).addText(f.ID(), "ai_check_why", "", suspicious)
+	seen.Finding["ai_check"] = map[string]any{"why": why, "by": mcpWho(author.String(), actingUser(ctx))}
+	return nil
 }
 
 var errPartNotAvailable = errors.New("not available on this server")

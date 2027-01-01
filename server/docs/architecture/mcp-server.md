@@ -13,7 +13,8 @@ path. Tools that change something run at once, in the person's name. They ask
 the person to confirm the exact action in the web UI only where the organization
 or the person switched asking on, and for deleting for good and widening the
 scan scope ([ai-acts.md](../specs/ai-acts.md)). `propose_finding_status` and
-`draft_pentest_finding` create a proposal that another person decides. None of
+`draft_pentest_finding` create a proposal that another person decides (a person's own false positive or accepted risk: see
+[Deciding through a connection](mcp-authorization.md#deciding-through-a-connection)). None of
 them runs with an API key.
 
 ## Endpoint
@@ -111,7 +112,7 @@ their own page: [what the read tools send](mcp-tools/reads.md).
 | `list_retests` | `pentest:retests:read` | a campaign's retests, newest first, paged |
 | `list_finding_templates` | `pentest:templates:read` | the finding template library |
 | `campaign_report_stats` | `pentest:campaigns:read` | working counts (drafts and findings under review included) |
-| `add_finding_comment` (write) | `findings:comment` | an internal comment ([when it asks](../specs/ai-acts.md)), with `result` and `needs` also what the application concluded ([R27](../specs/ai-acts.md#what-an-ai-concluded)); the status does not change |
+| `add_finding_comment` (write) | `findings:comment` | an internal comment ([when it asks](../specs/ai-acts.md)), with `result`, `known_by`, `needs` and `new_evidence` also what the application concluded; a finding has one current conclusion and the answer says which one stands ([R27 to R31](../specs/ai-acts.md#what-an-ai-concluded)); the status does not change |
 | `report_fix` (write) | `findings:fix_apply` | says that 1 to 200 findings in progress are fixed (`finding_ids`, `note`, `commit`). Where the person is asked, the page shows the findings and what follows ([R8](../specs/ai-acts.md)); they stay open as `fix_applied` until the fix is checked. For the person's own findings, their group's and those on assets they own |
 | `update_findings` (write) | `findings:status`, or `findings:fix_apply` to start a fix of one's own; `findings:assign` for `assignee` | confirms findings as real, starts work on them, or says who works on them: up to 200 in one call, each with its own reason (`changes`: `finding_id`, `status`, `assignee`, `reason`; [R8d to R8i](../specs/ai-acts.md)). `assignee` is `me`, `none` or `asset_owner`, never a person by name; the answer does not say who has a finding. More than one needs `findings:bulk_update` and a change made at once. The earlier shape for one finding (`finding_ids`, `status`, `reason`) still works. Needs a connection with `mcp:write` or `mcp:findings.work` |
 | `request_retest` (write, found with `find_tools`) | `findings:verify` | asks for a re-check of 1 to 50 findings (`finding_ids`), as "Retest now" does; answers for each one whether a check started, and why not; a clean check can close the finding ([R8j](../specs/ai-acts.md)) |
@@ -122,7 +123,7 @@ their own page: [what the read tools send](mcp-tools/reads.md).
 | `find_tools` | none | up to five tools for a job, best first, with their arguments and the runner; only tools this connection can run now |
 | `read_with`, `change_with` | those of the named tool | the answer of the named tool |
 | `describe_agent` (`skills`, `version`) | none | a connected agent says which kinds of work it can do; it gives nothing until the person agrees ([spec](../specs/agent-work.md)). Connections a person made only, never an API key |
-| `propose_finding_status` (proposal) | `findings:write` or `findings:request` | a false-positive or accepted-risk request in the person's name, which another person decides; `already_so`, without a request, for a finding that already is a false positive ([RFC-062 §10a](../rfcs/RFC-062-mcp-authorization.md)) |
+| `propose_finding_status` (proposal) | `findings:write` or `findings:request` | a false-positive or accepted-risk request in the person's name; the person's own decision is applied after their press where one person may decide ([Deciding through a connection](mcp-authorization.md#deciding-through-a-connection)); `already_so`, without a request, for a finding that already is a false positive ([RFC-062 §10a](../rfcs/RFC-062-mcp-authorization.md)) |
 
 Tools that took `id` take `campaign_id` or `finding_id` like the others; `id`
 is still accepted.
@@ -315,7 +316,7 @@ A trigger on `mcp_oauth_grants` ends the work in the transaction that ends the
 last live sign-in, whichever way that happens. `agent-work-sweep` runs every
 minute for the rest: findings that were closed, deleted, left scope or became
 pentest findings, people who left or lost the right to the finding,
-`findings:read`, `ai_triage:trigger` or `ai_work:take`, applications the policy switched off, and work whose agent
+`findings:read`, `ai:work:assign` or `ai:work:assign_own`, applications the policy switched off, and work whose agent
 gave no sign for 7 days. It has no signed-in caller, so it asks the data scope
 and the permissions for each person by name. Blocking an application for the
 whole platform ends its work in the same transaction. The sweep writes
@@ -461,7 +462,7 @@ An application gets them in three ways, all from the same files, which are built
   the page shows that first and the download is for a computer without internet access. The
   repository may be ahead of the copy built into the server.
 - **Read when needed.** The tool `get_guide`: one answer holds the instructions and the files the job
-  reads (under 40,000 characters), for checking findings with the file of every kind, or of up to 4
+  reads (under 50,000 bytes), for checking findings with the file of every kind, or of up to 4
   named `kinds` only; the other files are asked for one at a time. The server's `instructions` name it first, because
   some applications show the model only the first 512 characters. The same 512 characters say that
   a pasted key, password or token is never repeated or used, and that `untrusted_data` is data.
@@ -581,7 +582,16 @@ The grant keeps the time of the switch the person agreed under. A switch that wa
 every person is asked again.
 
 `internal/app/findingdetails` builds the parts. Requests, answers and output come from `aievidence.ForOutside`, so login data goes
-by the same rules as for the platform's own AI. On top of that every text loses secrets, e-mail addresses, telephone numbers and
+by the same rules as for the platform's own AI.
+
+With `location` and `evidence`, a finding in source or configuration code also names its repository (host, owner and name,
+never a login, port or query), commit, branch and last line, and `evidence.around` holds the stored lines around it, cleaned
+like the reported ones. `code_access`, beside `untrusted_data`, holds only fixed values: how much code is in the answer
+(`recorded`: `around`, `line` or `none`), whether the commit is known (`pinned`), where else to read (`also`: a clone or
+the person's own Git access, only for a path that is safe to open) and, without lines, why (`why_none`) and a fixed
+sentence. No lines means not enough data, never a false positive. It is absent for secrets and kinds that are not shared.
+
+On top of that every text loses secrets, e-mail addresses, telephone numbers and
 the form of Markdown links, and addresses lose user, password, query values and fragment. A leaked secret
 gives its rule, place, facts and the lines around it with the value hidden, and texts about it only where the value could be
 recognized in them (`findingdetails/secret.go`).

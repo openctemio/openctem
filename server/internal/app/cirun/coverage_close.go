@@ -25,7 +25,9 @@ type CICoverageEvaluator interface {
 	EvaluateCIRunCoverage(ctx context.Context, in ingest.CIRunCoverage) ingest.CoverageOutcome
 }
 
-// Reasons a judged run closes nothing (log values).
+// Reasons a judged run closes nothing. They are stored on the run and shown to
+// whoever may read it, so each is a fixed code that says nothing about
+// another repository or organization.
 const (
 	ciCloseEligible      = "eligible"
 	ciCloseNotVerified   = "not_verified"
@@ -94,7 +96,8 @@ func (s *Service) ciCloseDecision(ctx context.Context, run *cirun.Run, in runClo
 }
 
 // closeCoveredFindings runs once, right after the run's first verdict was
-// stored. Best-effort: a failure is logged, never the verdict's.
+// stored. Best-effort: a failure is logged, never the verdict's. Why nothing
+// closes is stored on the run.
 func (s *Service) closeCoveredFindings(ctx context.Context, run *cirun.Run, in runCloseInput) {
 	ev, ok := s.ingester.(CICoverageEvaluator)
 	if !ok {
@@ -104,9 +107,16 @@ func (s *Service) closeCoveredFindings(ctx context.Context, run *cirun.Run, in r
 	stored, err := s.repo.GetRun(ctx, run.TenantID, run.ID)
 	if err != nil || stored == nil {
 		s.log.Warn("ci run close: run not readable", "run_id", run.ID.String(), "error", logger.SanitizeError(err))
+		s.storeCloseRefusal(ctx, run, ciCloseLookupFailure)
 		return
 	}
 	br, why := s.ciCloseDecision(ctx, stored, in)
+	if why != ciCloseEligible {
+		s.storeCloseRefusal(ctx, run, why)
+	} else {
+		// A run judged again may carry the reason of its earlier verdict.
+		s.storeCloseRefusal(ctx, run, "")
+	}
 	if why == ciCloseNoOneDefault {
 		s.log.Info("ci run close: the repository has no default branch or several, nothing closes", "run_id", run.ID.String(),
 			"repository_id", stored.RepositoryAssetID.String())
@@ -126,4 +136,11 @@ func (s *Service) closeCoveredFindings(ctx context.Context, run *cirun.Run, in r
 		TenantID: stored.TenantID, RunID: stored.ID, PipelineID: *stored.PipelineID,
 		RepositoryID: stored.RepositoryAssetID, Branch: br, Tools: tools,
 	})
+}
+
+// storeCloseRefusal records why the run closes nothing ("" when it may).
+func (s *Service) storeCloseRefusal(ctx context.Context, run *cirun.Run, reason string) {
+	if err := s.repo.SetCloseRefusal(ctx, run.TenantID, run.ID, reason); err != nil {
+		s.log.Warn("ci run close: reason not stored", "run_id", run.ID.String(), "error", logger.SanitizeError(err))
+	}
 }

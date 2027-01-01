@@ -2,6 +2,8 @@ package postgres
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 
 	"github.com/lib/pq"
@@ -122,4 +124,27 @@ func (r *FindingActivityRepository) NewestSteps(ctx context.Context, tenantID sh
 		return nil, fmt.Errorf("newest steps: %w", err)
 	}
 	return out, nil
+}
+
+// Comment is one comment of a finding under the rule of NewestComments, nil
+// when connection may not read it or it is not there.
+func (r *FindingCommentRepository) Comment(ctx context.Context, tenantID, finding, comment, connection shared.ID) (*vulnerability.CommentNote, error) {
+	var author string
+	var note vulnerability.CommentNote
+	err := r.db.QueryRowContext(ctx, `
+		SELECT author_id, content, via_id IS NOT NULL, mcp_grant_id IS NOT NULL AND mcp_grant_id = $4::uuid, created_at
+		FROM finding_comments
+		WHERE tenant_id = $1 AND finding_id = $2 AND id = $3 AND (NOT is_internal OR mcp_grant_id = $4::uuid)`,
+		tenantID.String(), finding.String(), comment.String(), connectionArg(connection)).
+		Scan(&author, &note.Content, &note.ViaApplication, &note.Own, &note.CreatedAt)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return nil, nil //nolint:nilnil // not there for this reader
+	case err != nil:
+		return nil, fmt.Errorf("read a comment: %w", err)
+	}
+	if note.AuthorID, err = shared.IDFromString(author); err != nil {
+		return nil, fmt.Errorf("read a comment: %w", err)
+	}
+	return &note, nil
 }

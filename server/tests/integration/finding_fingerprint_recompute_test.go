@@ -447,13 +447,16 @@ func TestApproveAndMerge_KeepsAIResults(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			f := newAIMerge(t)
 			c.brings(f)
-			one, renamed, two := f.label("app-1", "One"), f.label("app-1", "One new"), f.label("app-2", "Two")
+			one, two := f.label("app-1", "One"), f.label("app-2", "Two")
 			ends := map[string]string{
 				f.result(f.survivor, "real", one, 0): c.stays,
-				// Newer, of the same application, and of another one.
-				f.result(f.loser, "duplicate", renamed, 2): "replaced",
-				f.result(f.loser, "duplicate", two, 2):     "replaced",
+				// Newer, of another application.
+				f.result(f.loser, "duplicate", two, 2): "replaced",
 			}
+			// History of the finding that goes moves as it is.
+			f.exec(`INSERT INTO finding_ai_results (tenant_id, finding_id, source, result, via_id, ended_at, ended_why)
+				SELECT $1::uuid, $2::uuid, 'comment', 'duplicate', set_config('openctem.via_label', $3, true)::uuid, now(), 'earlier_stays'`,
+				f.tenant.String(), f.loser, one)
 			f.merge()
 			f.wantEnds(ends)
 		})
@@ -468,6 +471,37 @@ func TestApproveAndMerge_KeepsAIResults(t *testing.T) {
 		f.merge()
 		f.wantEnds(ends)
 	})
+}
+
+// When the two findings of a merge had opposite results, the one that stays
+// says that they contradict each other.
+func TestAICheckMergeOpposite(t *testing.T) {
+	for _, c := range []struct {
+		survivor, loser string
+		disputed        bool
+	}{
+		{"real", "false_positive", true},
+		{"false_positive", "real", true},
+		{"fix_holds", "fix_fails", true},
+		{"real", "real", false},
+		{"real", "duplicate", false},
+		{"duplicate", "false_positive", false},
+	} {
+		t.Run(c.survivor+" and "+c.loser, func(t *testing.T) {
+			f := newAIMerge(t)
+			kept := f.result(f.survivor, c.survivor, f.label("app-1", "One"), 0)
+			gone := f.result(f.loser, c.loser, f.label("app-2", "Two"), 2)
+			f.merge()
+			f.wantEnds(map[string]string{kept: "", gone: "replaced"})
+			want := 0
+			if c.disputed {
+				want = 1
+			}
+			if n := f.count(`SELECT count(*) FROM finding_ai_results WHERE id = $1 AND disputes`, kept); n != want {
+				t.Errorf("disputed = %d, want %d", n, want)
+			}
+		})
+	}
 }
 
 // aiMerge is two findings that are merged: survivor stays, loser goes.
@@ -507,8 +541,8 @@ func (f *aiMerge) label(ref, name string) string {
 func (f *aiMerge) result(finding, result, via string, hours int) string {
 	f.t.Helper()
 	id := shared.NewID().String()
-	f.exec(`INSERT INTO finding_ai_results (id, tenant_id, finding_id, source, result, via_id, created_at)
-		SELECT $1::uuid, $2::uuid, $3::uuid, 'comment', $4, set_config('openctem.via_label', $5, true)::uuid, $6::timestamptz`,
+	f.exec(`INSERT INTO finding_ai_results (id, tenant_id, finding_id, source, result, known_by, via_id, created_at)
+		SELECT $1::uuid, $2::uuid, $3::uuid, 'comment', $4, 'code', set_config('openctem.via_label', $5, true)::uuid, $6::timestamptz`,
 		id, f.tenant.String(), finding, result, via, f.at(hours))
 	return id
 }

@@ -595,6 +595,7 @@ ci_pipelines.schedule_interval_seconds
 ci_pipelines.trust_config_id
 ci_reopen_pauses.resumed_at
 ci_reopen_pauses.resumed_by
+ci_runs.close_refusal
 ci_runs.decoration_updated_at
 ci_runs.evaluated_at
 ci_runs.pipeline_id
@@ -963,6 +964,7 @@ finding_activities.message
 finding_activities.source
 finding_activities.source_metadata
 finding_activities.via_id
+finding_ai_results.answers_id
 finding_ai_results.comment_id
 finding_ai_results.detail
 finding_ai_results.ended_at
@@ -970,8 +972,10 @@ finding_ai_results.ended_why
 finding_ai_results.judged
 finding_ai_results.judged_at
 finding_ai_results.judged_by
+finding_ai_results.known_by
 finding_ai_results.mcp_grant_id
 finding_ai_results.model
+finding_ai_results.new_evidence
 finding_ai_results.run_id
 finding_ai_results.triage_id
 finding_ai_results.turn

@@ -605,8 +605,24 @@ func settleLoserPendingRetest(ctx context.Context, tx *sql.Tx, tenantID, survivo
 // of the survivor. The survivor's end when the loser brings what they did not
 // know: a newer comment of a person or answer of a check, or a detection by a
 // rule or of a kind the survivor does not have. The rows of the loser only
-// move, so the triggers that end results do not see them.
+// move, so the triggers that end results do not see them. A loser's current
+// result that contradicts the survivor's leaves the survivor's disputed.
 func settleAIResults(ctx context.Context, tx *sql.Tx, tenantID, survivorID, loserID string) error {
+	there := []string{string(vulnerability.AIResultReal), string(vulnerability.AIResultFixFails)}
+	opposite := vulnerability.OppositeAIResults(vulnerability.AIResultReal)
+	gone := make([]string, 0, len(opposite))
+	for _, r := range opposite {
+		gone = append(gone, string(r))
+	}
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE finding_ai_results s SET disputes = true
+		FROM finding_ai_results l
+		WHERE s.tenant_id = $3 AND s.finding_id = $1 AND s.ended_at IS NULL
+		  AND l.tenant_id = $3 AND l.finding_id = $2 AND l.ended_at IS NULL
+		  AND ((s.result = ANY($4) AND l.result = ANY($5)) OR (s.result = ANY($5) AND l.result = ANY($4)))`,
+		survivorID, loserID, tenantID, pq.Array(there), pq.Array(gone)); err != nil {
+		return fmt.Errorf("compare merged finding's AI results: %w", err)
+	}
 	if _, err := tx.ExecContext(ctx, `
 		UPDATE finding_ai_results r SET ended_at = NOW(), ended_why = e.why
 		FROM (SELECT c.id, CASE

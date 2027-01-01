@@ -52,7 +52,7 @@ func TestPermissionDenied_NamesTheMissingGrant(t *testing.T) {
 		{
 			"require all names only the missing ones",
 			RequireAll(permission.FindingsWrite, permission.AITriageTrigger), withPerms("findings:write"),
-			PermissionDeniedDetails{MissingPermissions: []string{"ai_triage:trigger"}},
+			PermissionDeniedDetails{MissingPermissions: []string{"ai:work:assign"}},
 		},
 		{
 			"require any", RequireAny(permission.SensorsRead, permission.CIRead), withPerms(),
@@ -90,7 +90,7 @@ func TestPermissionDenied_GrantedPasses(t *testing.T) {
 		t.Fatalf("status %d", code)
 	}
 	if code, _ := runGate(t, RequireAll(permission.FindingsWrite, permission.AITriageTrigger),
-		withPerms("findings:write", "ai_triage:trigger")); code != http.StatusNoContent {
+		withPerms("findings:write", "ai:work:assign")); code != http.StatusNoContent {
 		t.Fatalf("status %d", code)
 	}
 }

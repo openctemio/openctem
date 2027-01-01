@@ -18,7 +18,7 @@ Server
 
 - **R1.** A file has at most one draft, saved on the server. Several people may work on it in turn. A draft is never
   retrieved: not by a run, not by another person's preview, not by an export.
-- **R2.** Only people with `ai_knowledge:manage` see drafts. In a team folder a draft is open only to members of the
+- **R2.** Only people with `ai:knowledge:manage` see drafts. In a team folder a draft is open only to members of the
   folder's teams, to people who wrote in it, and to the organization owner. Others learn who works on a draft and
   since when, so that they know whom to ask. They do not get its name, size or text, a search gives no sign of it, also
   not by a count, and they cannot replace, send, move or delete it, also not with its folder, and
@@ -42,8 +42,8 @@ Server
   when the request names that draft's revision.
 - **R11.** Trying a question may include drafts the person wrote in, ranked with the approved text. The draft stands
   in for its file's version in use. No model is called and nothing is stored.
-- **R12.** With `ai_knowledge:read` alone a person reads text in use, in folders for everybody or for their teams. A
-  restricted folder is read only by the teams it names: one open to everybody stays with `ai_knowledge:manage`. Folders
+- **R12.** With `ai:knowledge:read` alone a person reads text in use, in folders for everybody or for their teams. A
+  restricted folder is read only by the teams it names: one open to everybody stays with `ai:knowledge:manage`. Folders
   that are not approved, texts not in use, and their names and numbers are not told. Members hold this permission.
 - **R13.** The answer to "who reads this" is worked out from the same rules as retrieval.
 - **R14.** Limits count drafts: 256 KB a file, 50 MB and 2,000 files an organization.
@@ -138,7 +138,7 @@ Page
 
 ## Permissions and isolation
 
-- Reading: `ai_knowledge:read`. Everything else: `ai_knowledge:manage`; approving a file also needs a recent sign-in,
+- Reading: `ai:knowledge:read`. Everything else: `ai:knowledge:manage`; approving a file also needs a recent sign-in,
   as approving a folder does today. AI agents hold neither.
 - The organization comes from the signed-in person and is in every statement. Another organization's id answers 404.
 - Threats: text an approver has not seen (approval names one version, under the folder's lock); self-approval through

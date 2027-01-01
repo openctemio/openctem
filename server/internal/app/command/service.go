@@ -63,7 +63,10 @@ type Service struct {
 	// (scope_recheck.go); nil: not re-checked. failures hears about a
 	// command the re-check failed.
 	scopeGate ScopeGate
-	failures  FailureObserver
+	// webScope refreshes a web job's scope from the current exclusions
+	// (scope_stop.go); nil: kept as created.
+	webScope WebScopeRefresher
+	failures FailureObserver
 	// limits computes the scope limits a signed job carries for an
 	// enforcing sensor (scope_limits.go); nil: none.
 	limits ScopeLimitSource

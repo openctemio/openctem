@@ -69,7 +69,7 @@ export function SharedSensorsEgressForm({
   const [rows, setRows] = useState<RegionRow[]>(() => rowsFrom(regions))
   const [nextKey, setNextKey] = useState(() => Object.keys(regions).length)
   const [open, setOpen] = useState(false)
-  const rc = useReasonAndCode(open)
+  const rc = useReasonAndCode(open, { rideWindow: true, fillReason: true })
   const [busy, setBusy] = useState(false)
 
   useEffect(() => setGlobalText(global.join('\n')), [global])
@@ -96,7 +96,7 @@ export function SharedSensorsEgressForm({
     setBusy(true)
     rc.setCodeError(null)
     try {
-      await onSave(parseAddresses(globalText), build(), rc.reason.trim(), rc.code.trim())
+      await onSave(parseAddresses(globalText), build(), rc.reason.trim(), rc.submitCode)
       setOpen(false)
       toast.success(t('admin.sharedEgress.saved'))
     } catch (e) {

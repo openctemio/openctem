@@ -242,7 +242,7 @@ export function ConfirmView({ id }: { id: string | null }) {
             onClick={() => void decide((shown) => approveConfirmation(shown.id, shown.digest))}
           >
             {busy && <Loader2 className="size-4 animate-spin" aria-hidden />}
-            {t('mcp.confirm.confirm', 'Confirm')}
+            {action?.press ?? t('mcp.confirm.confirm', 'Confirm')}
           </Button>
         )}
       </EntryActions>
@@ -413,17 +413,48 @@ interface DescribedAction {
   /** What the application concluded, in the reader's language. */
   result?: string
   needs?: string
+  knownBy?: string
+  newEvidence?: string
+  /** What the button says, where "Confirm" would not tell what the press does. */
+  press?: string
 }
 
 type Translate = ReturnType<typeof useTranslation>['t']
 
-const FIELDS = ['finding_id', 'finding', 'severity', 'content', 'client_visible', 'result', 'needs']
+/** A press that applies the decision, or one that only files a request. */
+function pressLabel(code: string, t: Translate): string | undefined {
+  switch (code) {
+    case 'mcp.decide_finding_status.false_positive':
+      return t('mcp.confirm.markFalsePositiveNow', 'Mark as false positive now')
+    case 'mcp.decide_finding_status.accepted':
+      return t('mcp.confirm.acceptRiskNow', 'Accept the risk now')
+    case 'mcp.propose_finding_status.false_positive':
+    case 'mcp.propose_finding_status.accepted':
+      return t('mcp.confirm.sendRequest', 'Send a request')
+    default:
+      return undefined
+  }
+}
+
+const FIELDS = [
+  'finding_id',
+  'finding',
+  'severity',
+  'content',
+  'client_visible',
+  'result',
+  'needs',
+  'known_by',
+  'new_evidence',
+]
 
 /** The changes this page can show whole; each names what it does in its text. */
 const CODES = new Set([
   'mcp.add_finding_comment',
   'mcp.propose_finding_status.false_positive',
   'mcp.propose_finding_status.accepted',
+  'mcp.decide_finding_status.false_positive',
+  'mcp.decide_finding_status.accepted',
   'mcp.withdraw_request.false_positive',
   'mcp.withdraw_request.accepted',
   'mcp.draft_pentest_finding',
@@ -459,14 +490,22 @@ function describeAction(
   const needed = Array.isArray(needs)
     ? needs.map((n) => codeText(t, locale, 'mcp.ai_need', n))
     : [null]
-  if (!lead || result === null || needed.includes(null) || (needed.length > 0 && !result))
+  const knownBy = p.known_by === undefined ? '' : codeText(t, locale, 'mcp.ai_known_by', p.known_by)
+  const newEvidence =
+    p.new_evidence === undefined ? '' : codeText(t, locale, 'mcp.ai_new_evidence', p.new_evidence)
+  if (!lead || result === null || knownBy === null || newEvidence === null) return null
+  // What comes with a result means nothing without one.
+  if (needed.includes(null) || (!result && (needed.length > 0 || knownBy || newEvidence)))
     return null
   return {
     lead,
     content: p.content,
     clientVisible: p.client_visible,
+    press: pressLabel(item.summary_code, t),
     result: result || undefined,
     needs: needed.join(', ') || undefined,
+    knownBy: knownBy || undefined,
+    newEvidence: newEvidence || undefined,
   }
 }
 
@@ -483,7 +522,8 @@ function codeText(t: Translate, locale: string, list: string, code: unknown): st
  * characters are shown as visible escapes, never applied (toDisplayBlock), so
  * it reads exactly as it is stored.
  */
-function ActionSummary({ lead, content, clientVisible, result, needs }: DescribedAction) {
+function ActionSummary(action: DescribedAction) {
+  const { lead, content, clientVisible, result, needs, knownBy, newEvidence } = action
   const { t } = useTranslation()
   return (
     <div className="space-y-2" data-slot="mcp-confirm-summary">
@@ -496,6 +536,16 @@ function ActionSummary({ lead, content, clientVisible, result, needs }: Describe
           {t('serverText.mcp.ai_result_line', 'Conclusion of the application: {result}', {
             result,
           })}
+        </p>
+      )}
+      {knownBy && (
+        <p className="text-sm" data-slot="mcp-confirm-known-by">
+          {t('serverText.mcp.ai_known_by_line', 'Known by: {how}', { how: knownBy })}
+        </p>
+      )}
+      {newEvidence && (
+        <p className="text-sm" data-slot="mcp-confirm-new-evidence">
+          {t('serverText.mcp.ai_new_evidence_line', 'New evidence: {what}', { what: newEvidence })}
         </p>
       )}
       {needs && (

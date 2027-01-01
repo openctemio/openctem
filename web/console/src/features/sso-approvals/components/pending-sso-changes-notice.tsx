@@ -1,7 +1,7 @@
 'use client'
 
+import { useCopied } from '@/hooks/use-copied'
 import { useTranslation } from '@/context/i18n-provider'
-import { useState } from 'react'
 import { Check, CircleSlash, Clock, Copy } from 'lucide-react'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { usePendingSSOChanges } from '@console/features/saml/api/use-saml-config'
@@ -100,7 +100,7 @@ function WaitingChanges({ changes, appUrl }: { changes: SSOChange[]; appUrl?: st
 
 function CopyApprovalLink({ url }: { url: string | null }) {
   const { t } = useTranslation()
-  const [copied, setCopied] = useState(false)
+  const { copied, markCopied } = useCopied(1500)
   if (!url) return null
   const Icon = copied ? Check : Copy
   return (
@@ -111,8 +111,7 @@ function CopyApprovalLink({ url }: { url: string | null }) {
       className="mt-2"
       onClick={async () => {
         if (!(await copyToClipboard(url))) return
-        setCopied(true)
-        setTimeout(() => setCopied(false), 1500)
+        markCopied()
       }}
     >
       <Icon aria-hidden className="size-4" />

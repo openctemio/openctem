@@ -2,13 +2,49 @@ package postgres
 
 import (
 	"context"
+	"fmt"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/softwarematch"
 	"github.com/openctemio/openctem/server/pkg/domain/vialabel"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 )
+
+// conclusion is a result as an application sends it; a way of knowing is added
+// where the result needs one.
+func (f *labelFixture) conclusion(result, knownBy, newEvidence string, needs ...string) *vulnerability.AIConclusion {
+	f.t.Helper()
+	if knownBy == "" && result != "duplicate" && result != "needs_person" && result != "not_enough_data" {
+		knownBy = "response"
+	}
+	a, err := vulnerability.NewAIConclusion(result, needs, knownBy, newEvidence)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return a
+}
+
+// say is a comment of an application with a result.
+func (f *labelFixture) say(ctx context.Context, text, result, knownBy, newEvidence string, needs ...string) *vulnerability.FindingComment {
+	f.t.Helper()
+	c, err := vulnerability.NewFindingComment(f.tenant, f.finding, f.person, text)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	c.SetConclusion(f.conclusion(result, knownBy, newEvidence, needs...))
+	if err := NewFindingCommentRepository(f.db).Create(ctx, c); err != nil {
+		f.t.Fatalf("comment %q: %v", text, err)
+	}
+	return c
+}
+
+// secondApplication is another application of the same person.
+func (f *labelFixture) secondApplication() context.Context {
+	return vialabel.With(context.Background(), vialabel.Connected(f.tenant, f.person, "https://other.example/client.json", "Other"))
+}
 
 func (f *labelFixture) comment(ctx context.Context, text, result string, needs ...string) *vulnerability.FindingComment {
 	f.t.Helper()
@@ -17,11 +53,7 @@ func (f *labelFixture) comment(ctx context.Context, text, result string, needs .
 		f.t.Fatal(err)
 	}
 	if result != "" {
-		a, err := vulnerability.NewAIConclusion(result, needs)
-		if err != nil {
-			f.t.Fatal(err)
-		}
-		c.SetConclusion(a)
+		c.SetConclusion(f.conclusion(result, "", "", needs...))
 	}
 	if err := NewFindingCommentRepository(f.db).Create(ctx, c); err != nil {
 		f.t.Fatalf("comment %q: %v", text, err)
@@ -65,15 +97,18 @@ func TestAICheckResultNeverMovesFinding(t *testing.T) {
 		t.Errorf("the finding changed:\n%s\n%s", before, after)
 	}
 	c, ok := f.aiCheck()
-	if !ok || c.Result != vulnerability.AIResultFixFails || !c.Current || c.Differs || len(c.Needs) != 1 {
-		t.Errorf("newest = %+v, %v", c, ok)
+	if !ok || !c.Current {
+		t.Errorf("current = %+v, %v", c, ok)
+	}
+	if n := f.text(`SELECT count(*) FROM finding_ai_results WHERE finding_id = $1 AND ended_at IS NULL`, f.finding.String()); n != "1" {
+		t.Errorf("current results = %s, want 1", n)
 	}
 	// A result of nobody is none.
 	c2, err := vulnerability.NewFindingComment(f.tenant, f.finding, f.person, "by a person")
 	if err != nil {
 		t.Fatal(err)
 	}
-	a, _ := vulnerability.NewAIConclusion("real", nil)
+	a := f.conclusion("real", "code", "")
 	c2.SetConclusion(a)
 	if err := NewFindingCommentRepository(f.db).Create(context.Background(), c2); err == nil {
 		t.Error("a result without an application was stored")
@@ -199,66 +234,276 @@ func TestAICheckOutlivesWhatFollows(t *testing.T) {
 	}
 }
 
-func TestAICheckOnePerApplication(t *testing.T) {
-	f := newLabelFixture(t)
-	other := vialabel.With(context.Background(), vialabel.Connected(f.tenant, f.person, "https://other.example/client.json", "Other"))
-	renamed := vialabel.With(context.Background(), vialabel.Connected(f.tenant, f.person, "https://assistant.example/client.json", "Desk Assistant 2"))
-	f.comment(f.assistant(), "one", "real")
-	f.comment(other, "two", "false_positive")
-	if c, _ := f.aiCheck(); !c.Differs || !c.Current {
-		t.Errorf("two applications disagree: %+v", c)
-	}
-	f.comment(renamed, "three", "false_positive")
-	if got := f.ended(); got != "replaced - -" {
-		t.Errorf("after the renamed one: %s, want replaced - -", got)
-	}
-	if c, _ := f.aiCheck(); c.Differs || c.Result != vulnerability.AIResultFalsePositive {
-		t.Errorf("both agree now: %+v", c)
-	}
+// resultOf is the result that came with the comment c.
+func (f *labelFixture) resultOf(c *vulnerability.FindingComment) (id, answers string) {
+	f.t.Helper()
+	p := strings.SplitN(f.text(`SELECT id::text || ' ' || COALESCE(answers_id::text, '') FROM finding_ai_results WHERE comment_id = $1`, c.ID().String()), " ", 2)
+	return p[0], p[1]
+}
 
-	// A repeated comment is one, also with a result; another result is not.
+// check is the current result as "result known_by current disputed".
+func (f *labelFixture) check() string {
+	f.t.Helper()
+	c, ok := f.aiCheck()
+	if !ok {
+		return "none"
+	}
+	return fmt.Sprintf("%s %s current=%v disputed=%v", c.Result, c.KnownBy, c.Current, c.Disputed)
+}
+
+func TestAICheckOneCurrentPerFinding(t *testing.T) {
+	f := newLabelFixture(t)
+	first := f.say(f.assistant(), "the port answers with that version", "real", "version", "")
+	f.say(f.secondApplication(), "cannot reach it", "not_enough_data", "", "", "sign_in")
+	if got := f.ended(); got != "- earlier_stays" {
+		t.Errorf("ended: %s, want - earlier_stays", got)
+	}
+	if got := f.check(); got != "real version current=true disputed=false" {
+		t.Errorf("current: %s", got)
+	}
+	e, _ := f.resultOf(first)
+	if got := f.text(`SELECT answers_id::text FROM finding_ai_results WHERE finding_id = $1 AND ended_why = 'earlier_stays'`, f.finding.String()); got != e {
+		t.Errorf("answers %s, want %s", got, e)
+	}
+	if n := f.text(`SELECT count(*) FROM finding_comments WHERE finding_id = $1`, f.finding.String()); n != "2" {
+		t.Errorf("comments = %s", n)
+	}
+	// The database holds one current result, whoever writes it.
+	if _, err := f.db.ExecContext(context.Background(), `INSERT INTO finding_ai_results (tenant_id, finding_id, source, result, known_by)
+		VALUES ($1, $2, 'platform', 'real', 'code')`, f.tenant.String(), f.finding.String()); err == nil {
+		t.Error("a second current result was stored")
+	}
+}
+
+func TestAICheckNewEvidenceReplaces(t *testing.T) {
+	f := newLabelFixture(t)
+	first := f.say(f.assistant(), "version 2.4.1", "real", "version", "")
+	second := f.say(f.secondApplication(), "the package has the patch", "false_positive", "setting", "package_build")
+	e, _ := f.resultOf(first)
+	n, answers := f.resultOf(second)
+	if answers != e {
+		t.Errorf("answers %q, want the first", answers)
+	}
+	if got := f.text(`SELECT id::text FROM finding_ai_results WHERE finding_id = $1 AND ended_at IS NULL`, f.finding.String()); got != n {
+		t.Errorf("current is not the second")
+	}
+	if got := f.ended(); got != "replaced -" {
+		t.Errorf("ended: %s", got)
+	}
+	if got := f.check(); got != "false_positive setting current=true disputed=true" {
+		t.Errorf("current: %s", got)
+	}
+}
+
+func TestAICheckContradictionIsDisputed(t *testing.T) {
+	row := `SELECT concat_ws(' ', status, severity, assigned_to::text, priority_class) FROM findings WHERE id = $1`
+	for name, c := range map[string]struct{ evidence, ended, current string }{
+		"without evidence": {"", "- earlier_stays", "real code current=true disputed=true"},
+		"with evidence":    {"test", "replaced -", "false_positive test current=true disputed=true"},
+		"misread":          {"misread", "- earlier_stays", "real code current=true disputed=true"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newLabelFixture(t)
+			before := f.text(row, f.finding.String())
+			f.say(f.assistant(), "one", "real", "code", "")
+			f.say(f.secondApplication(), "two", "false_positive", "test", c.evidence)
+			if got := f.ended(); got != c.ended {
+				t.Errorf("ended: %s, want %s", got, c.ended)
+			}
+			if got := f.check(); got != c.current {
+				t.Errorf("current: %s, want %s", got, c.current)
+			}
+			if after := f.text(row, f.finding.String()); after != before {
+				t.Errorf("the finding changed: %s to %s", before, after)
+			}
+			// A person's judgement ends the dispute.
+			f.exec(`UPDATE finding_ai_results SET judged = 'right', judged_by = $2, judged_at = now() WHERE finding_id = $1 AND ended_at IS NULL`,
+				f.finding.String(), f.person.String())
+			if c, _ := f.aiCheck(); c.Disputed {
+				t.Errorf("after the judgement: %+v", c)
+			}
+			// What a person judged right stays; new evidence against it is a dispute again.
+			want := "false_positive"
+			if c.current[:4] == "real" {
+				want = "real"
+			}
+			other := "real"
+			if want == "real" {
+				other = "false_positive"
+			}
+			f.say(f.secondApplication(), "three", other, "code", "")
+			if c, _ := f.aiCheck(); string(c.Result) != want || c.Disputed {
+				t.Errorf("without evidence against a judgement: %+v", c)
+			}
+			f.say(f.secondApplication(), "four", other, "code", "code")
+			if c, _ := f.aiCheck(); string(c.Result) != want || !c.Disputed {
+				t.Errorf("new evidence against a judgement: %+v", c)
+			}
+		})
+	}
+	// So does a person who changes the status.
+	f := newLabelFixture(t)
+	f.say(f.assistant(), "one", "real", "code", "")
+	f.say(f.secondApplication(), "two", "false_positive", "test", "")
+	f.exec(`UPDATE findings SET status = 'confirmed' WHERE id = $1`, f.finding.String())
+	if got := f.check(); got != "real code current=true disputed=false" {
+		t.Errorf("after a person set the status: %s", got)
+	}
+	// And a person who writes on the finding ends the result itself.
+	f.comment(context.Background(), "I looked", "")
+	if got := f.check(); got != "real code current=false disputed=false" {
+		t.Errorf("after a person wrote: %s", got)
+	}
+}
+
+func TestAICheckUndecidedDoesNotBlock(t *testing.T) {
+	f := newLabelFixture(t)
+	f.say(f.assistant(), "one", "needs_person", "", "", "sign_in")
+	f.say(f.secondApplication(), "two", "real", "version", "")
+	if got := f.check(); got != "real version current=true disputed=false" {
+		t.Errorf("current: %s", got)
+	}
+	if got := f.ended(); got != "replaced -" {
+		t.Errorf("ended: %s", got)
+	}
+}
+
+func TestAICheckRepeatedCallIsOneComment(t *testing.T) {
+	f := newLabelFixture(t)
+	f.say(f.assistant(), "first", "real", "code", "")
 	repo := NewFindingCommentRepository(f.db)
-	once := func(result string, needs ...string) bool {
-		c, err := vulnerability.NewFindingComment(f.tenant, f.finding, f.person, "same words")
+	once := func(text, result, knownBy string, needs ...string) (bool, *vulnerability.AIOutcome) {
+		c, err := vulnerability.NewFindingComment(f.tenant, f.finding, f.person, text)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if result != "" {
-			a, err := vulnerability.NewAIConclusion(result, needs)
-			if err != nil {
-				t.Fatal(err)
-			}
-			c.SetConclusion(a)
+			c.SetConclusion(f.conclusion(result, knownBy, "", needs...))
 		}
-		first, err := repo.CreateOnce(f.assistant(), c, time.Minute)
+		first, err := repo.CreateOnce(f.secondApplication(), c, time.Minute)
 		if err != nil {
 			t.Fatal(err)
 		}
-		return first == nil
+		if first != nil {
+			return false, first.AIOutcome()
+		}
+		return true, c.AIOutcome()
 	}
-	for i, c := range []struct {
-		result string
-		needs  []string
-		stored bool
+	outcome := func(o *vulnerability.AIOutcome) string {
+		if o == nil || o.Current == nil {
+			return "none"
+		}
+		return fmt.Sprintf("%s disputed=%v %s %s", o.Kept, o.Disputed, o.Current.Result, o.Current.KnownBy)
+	}
+	for _, c := range []struct {
+		text, result, knownBy string
+		needs                 []string
+		stored                bool
+		want                  string
 	}{
-		{"real", nil, true}, {"real", nil, false}, {"", nil, true}, {"", nil, false},
-		{"needs_person", []string{"sign_in"}, true}, {"needs_person", []string{"live_test"}, true},
-		// The first one has ended since, so this is news.
-		{"needs_person", []string{"sign_in"}, true}, {"needs_person", []string{"sign_in"}, false},
+		{"agree", "real", "response", nil, true, "same disputed=false real code"},
+		{"agree", "real", "response", nil, false, "same disputed=false real code"},
+		{"unsure", "not_enough_data", "", []string{"sign_in"}, true, "earlier disputed=false real code"},
+		{"unsure", "not_enough_data", "", []string{"sign_in"}, false, "earlier disputed=false real code"},
+		// Other needs are other words.
+		{"unsure", "not_enough_data", "", []string{"live_test"}, true, "earlier disputed=false real code"},
+		{"plain", "", "", nil, true, "none"},
+		{"plain", "", "", nil, false, "none"},
+		{"no", "false_positive", "code", nil, true, "earlier disputed=true real code"},
+		{"no", "false_positive", "code", nil, false, "earlier disputed=true real code"},
+		// Known another way: other words.
+		{"no", "false_positive", "test", nil, true, "earlier disputed=true real code"},
 	} {
-		if got := once(c.result, c.needs...); got != c.stored {
-			t.Errorf("%d: %s %v stored = %v, want %v", i, c.result, c.needs, got, c.stored)
+		stored, got := once(c.text, c.result, c.knownBy, c.needs...)
+		if stored != c.stored || outcome(got) != c.want {
+			t.Errorf("%s %s %s: stored %v, %s; want %v, %s", c.text, c.result, c.knownBy, stored, outcome(got), c.stored, c.want)
 		}
 	}
+	// The finding changed: the result the comment answered is over, so the
+	// same words are news.
 	f.exec(`UPDATE findings SET severity = 'critical' WHERE id = $1`, f.finding.String())
-	if c, _ := f.aiCheck(); c.Current {
-		t.Fatal("the result still holds after the change")
+	if stored, got := once("agree", "real", "response"); !stored || outcome(got) != "yours disputed=false real response" {
+		t.Errorf("after the change: stored %v, %s", stored, outcome(got))
 	}
-	if !once("needs_person", "sign_in") {
-		t.Error("the same words after the change were taken for the old comment")
+	if stored, got := once("agree", "real", "response"); stored || outcome(got) != "yours disputed=false real response" {
+		t.Errorf("repeated after the change: stored %v, %s", stored, outcome(got))
 	}
-	if c, _ := f.aiCheck(); !c.Current {
-		t.Errorf("checked again: %+v, want a current result", c)
+}
+
+func TestAICheckEndsWhenVersionChanges(t *testing.T) {
+	setup := func(t *testing.T) *labelFixture {
+		f := newLabelFixture(t)
+		f.exec(`UPDATE findings SET tool_name = $2, metadata = '{"version_match":{"version_id":"11111111-1111-1111-1111-111111111111",
+			"version":"2.4.1","range":"< 2.5","confirmed_by":[],"gone_at":null,"last_seen_at":"2026-01-01T00:00:00Z"}}' WHERE id = $1`,
+			f.finding.String(), softwarematch.ToolName)
+		f.say(f.assistant(), "by version", "real", "version", "")
+		return f
+	}
+	f := setup(t)
+	f.exec(`UPDATE findings SET metadata = jsonb_set(jsonb_set(metadata, '{version_match,gone_at}', '"2026-02-01T00:00:00Z"'),
+		'{version_match,last_seen_at}', '"2026-02-01T00:00:00Z"') WHERE id = $1`, f.finding.String())
+	if got := f.ended(); got != "-" {
+		t.Errorf("seen again: %s", got)
+	}
+	seen := seedPackageVersion(context.Background(), t, f.db.DB, "n2-observed", "2.4.9")
+	n, err := NewSoftwareMatchRepository(f.db).UpdateObservedVersion(context.Background(), f.tenant, []softwarematch.ObservedVersionRef{{
+		FindingID: f.finding, ProductID: shared.NewID(), VersionID: seen, Version: "2.4.9"}})
+	if err != nil || n != 1 {
+		t.Fatalf("observed version: %d, %v", n, err)
+	}
+	if got := f.ended(); got != "evidence_changed" {
+		t.Errorf("another version: %s", got)
+	}
+	for field, value := range map[string]string{"range": `"< 3.0"`, "confirmed_by": `["nuclei"]`} {
+		f := setup(t)
+		f.exec(`UPDATE findings SET metadata = jsonb_set(metadata, ARRAY['version_match', $2], $3::jsonb) WHERE id = $1`, f.finding.String(), field, value)
+		if got := f.ended(); got != "evidence_changed" {
+			t.Errorf("another %s: %s", field, got)
+		}
+	}
+}
+
+func TestAICheckTwoAtOnce(t *testing.T) {
+	f := newLabelFixture(t)
+	const n = 8
+	errs := make(chan error, n)
+	start := make(chan struct{})
+	for i := range n {
+		result, ctx := "real", f.assistant()
+		if i%2 == 1 {
+			result, ctx = "false_positive", f.secondApplication()
+		}
+		c, err := vulnerability.NewFindingComment(f.tenant, f.finding, f.person, fmt.Sprintf("check %d", i))
+		if err != nil {
+			t.Fatal(err)
+		}
+		c.SetConclusion(f.conclusion(result, "code", "test"))
+		go func() {
+			<-start
+			errs <- NewFindingCommentRepository(f.db).Create(ctx, c)
+		}()
+	}
+	close(start)
+	for range n {
+		if err := <-errs; err != nil {
+			t.Error(err)
+		}
+	}
+	if got := f.text(`SELECT concat(count(*), ' ', count(*) FILTER (WHERE ended_at IS NULL)) FROM finding_ai_results WHERE finding_id = $1`,
+		f.finding.String()); got != fmt.Sprintf("%d 1", n) {
+		t.Errorf("results and current = %s", got)
+	}
+}
+
+// A result that never stood is not shown when the one it answered ends.
+func TestAICheckNeverShowsOneThatDidNotStand(t *testing.T) {
+	f := newLabelFixture(t)
+	f.say(f.assistant(), "one", "real", "code", "")
+	f.say(f.secondApplication(), "two", "false_positive", "test", "")
+	f.say(f.secondApplication(), "three", "real", "response", "")
+	f.exec(`UPDATE findings SET snippet = 'x = 2' WHERE id = $1`, f.finding.String())
+	if got := f.check(); got != "real code current=false disputed=false" {
+		t.Errorf("after the change: %s", got)
 	}
 }
 
@@ -266,19 +511,18 @@ func TestAICheckOnePerApplication(t *testing.T) {
 // something else, also one stored late, does not answer it.
 func TestAICheckOfReportedFix(t *testing.T) {
 	f := newLabelFixture(t)
-	other := vialabel.With(context.Background(), vialabel.Connected(f.tenant, f.person, "https://other.example/client.json", "Other"))
 	f.exec(`UPDATE findings SET status = 'fix_applied' WHERE id = $1`, f.finding.String())
 	f.comment(f.assistant(), "late", "real")
-	if c, ok := f.aiCheck(); !ok || c.Current || c.Differs || c.Result != vulnerability.AIResultReal {
+	if c, ok := f.aiCheck(); !ok || c.Current || c.Disputed || c.Result != vulnerability.AIResultReal {
 		t.Errorf("a late result = %+v, %v, want one that does not hold", c, ok)
 	}
-	f.comment(other, "looked at the fix", "fix_fails")
-	if c, _ := f.aiCheck(); !c.Current || c.Differs || c.Result != vulnerability.AIResultFixFails {
-		t.Errorf("about the fix = %+v, want the only one that holds", c)
+	f.comment(f.secondApplication(), "looked at the fix", "fix_holds")
+	if got := f.check(); got != "fix_holds response current=true disputed=false" {
+		t.Errorf("about the fix: %s", got)
 	}
-	// Work goes on: both are about the finding again.
-	f.exec(`UPDATE findings SET status = 'in_progress' WHERE id = $1`, f.finding.String())
-	if c, _ := f.aiCheck(); !c.Current || !c.Differs {
-		t.Errorf("after the fix was taken back = %+v, want both current", c)
+	// A late word does not take the place of one about the fix, even with evidence.
+	f.say(f.assistant(), "late again", "real", "code", "code")
+	if got := f.check(); got != "fix_holds response current=true disputed=true" {
+		t.Errorf("a late word against it: %s", got)
 	}
 }

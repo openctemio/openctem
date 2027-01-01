@@ -122,17 +122,19 @@ type mcpFindingDTO struct {
 
 // mcpAICheck is an opinion beside the finding: its status does not follow it.
 type mcpAICheck struct {
-	Result string    `json:"result"`
-	Needs  []string  `json:"needs,omitempty"`
-	At     time.Time `json:"at"`
+	Result  string    `json:"result"`
+	KnownBy string    `json:"known_by,omitempty"`
+	Needs   []string  `json:"needs"`
+	At      time.Time `json:"at"`
 	// Current is false when the finding changed since: check it again.
 	Current bool `json:"current"`
-	// Differs: applications disagree about it.
-	Differs bool `json:"differs,omitempty"`
+	// Disputed: results contradict each other about it.
+	Disputed bool `json:"disputed"`
 }
 
 func toMCPAICheck(c vulnerability.FindingAICheck) *mcpAICheck {
-	return &mcpAICheck{Result: string(c.Result), Needs: c.Needs, At: c.At, Current: c.Current, Differs: c.Differs}
+	return &mcpAICheck{Result: string(c.Result), KnownBy: string(c.KnownBy), Needs: append([]string{}, c.Needs...), At: c.At,
+		Current: c.Current, Disputed: c.Disputed}
 }
 
 // What an application is told of a person a finding names: never an id and
@@ -185,7 +187,7 @@ func toFindingDTO(f *vulnerability.Finding, assetName string, whole bool) mcpFin
 		}(),
 		KEV:             f.IsInKEV(),
 		EPSSScore:       f.EPSSScore(),
-		SLAStatus:       string(f.SLAStatus()),
+		SLAStatus:       string(f.ReportedSLAStatus()),
 		SLADeadline:     f.SLADeadline(),
 		FirstDetectedAt: f.FirstDetectedAt(),
 		AssetOutOfScope: f.AssetOutOfScope(),
@@ -365,7 +367,7 @@ var mcpFindingListSchema = `{"type":"object","properties":{` +
 	`"reviewer":{"type":"string","description":"who checks it: me, nobody, or a person's id"},` +
 	`"triaged_by":{"type":"string","description":"who made the last triage decision: me, or a person's id"},` +
 	`"source":{"type":"string","description":"e.g. sca,sast,dast,secret,iac,container,pentest"},` +
-	`"practice":{"type":"string","description":"comma list of aspm|infra|external|cloud|compliance|offensive|identity|runtime|other (the program that triages it); compliance = benchmark check results"},` +
+	`"practice":{"type":"string","description":"comma list of aspm|infra|external|cloud|compliance|offensive|identity|runtime|other; compliance = benchmark check results"},` +
 	`"exclude_practice":{"type":"string","description":"comma list of practices to leave out, e.g. compliance"},` +
 	`"compliance_result":{"type":"string","description":"comma list of pass|fail|manual|not_applicable|error|unknown"},` +
 	`"informational":{"type":"boolean","description":"only severity info or none; false leaves them out"},` +
@@ -386,7 +388,7 @@ var mcpFindingListSchema = `{"type":"object","properties":{` +
 	`"updated_after":{"type":"string","description":"updated since. To poll for changes also send out_of_scope=include, or ones that came while their asset was out of scope are missed"},` +
 	`"updated_before":{"type":"string"},` +
 	`"out_of_scope":{"type":"string","description":"findings whose asset is not ours, retired or archived: exclude (default), only or include (marked asset_out_of_scope)"},` +
-	`"sort":{"type":"string","description":"field, - prefix for descending (e.g. -epss_score); fields: ` +
+	`"sort":{"type":"string","description":"field, - prefix for descending; fields: ` +
 	strings.Join(vulnerability.FindingFields.SortableFields(nil), ", ") + `; most overdue first is open_sla_deadline; default priority, severity, newest"},` +
 	`"page":{"type":"integer","description":"from 1"},` +
 	`"limit":{"type":"integer","description":"rows per page (default 25, max 100)"}}}`

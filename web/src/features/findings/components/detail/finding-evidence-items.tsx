@@ -35,6 +35,7 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { RelativeTime } from '@/features/shared/components/relative-time'
+import { useCopied } from '@/hooks/use-copied'
 import { copyToClipboard } from '@/lib/clipboard'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import { Permission, useHasPermission } from '@/lib/permissions'
@@ -679,7 +680,7 @@ const NO_VALUE_KIND = 'redacted'
 function SecretChip({ placeholder }: { placeholder: string }) {
   const { t } = useTranslation()
   const { canReveal, available, revealable, values, reveal } = useReveal()
-  const [copied, setCopied] = React.useState(false)
+  const { copied, markCopied } = useCopied(1500)
   const value = values[placeholder]
   const kind = placeholder.slice('«secret:'.length, placeholder.indexOf('#'))
   const n = placeholder.slice(placeholder.indexOf('#') + 1, -1)
@@ -705,8 +706,7 @@ function SecretChip({ placeholder }: { placeholder: string }) {
     const onCopy = async () => {
       const values = await reveal([placeholder], 'copy')
       if (values?.[placeholder] !== undefined && (await copyToClipboard(values[placeholder]))) {
-        setCopied(true)
-        window.setTimeout(() => setCopied(false), 1500)
+        markCopied()
       }
     }
     return (

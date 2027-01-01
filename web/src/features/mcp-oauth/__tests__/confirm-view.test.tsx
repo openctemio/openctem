@@ -115,19 +115,40 @@ describe('ConfirmView', () => {
     expect(text('mcp-confirm-needs')).toBe('Still needed: a live test, an answer from the owner')
   })
 
-  it.each([{ result: 'ok_to_close' }, { result: 7 }, { result: 'needs_person', needs: ['x'] }])(
-    'offers no Confirm for a conclusion it does not know: %j',
-    async (extra) => {
-      const params = { ...pending.summary_params, ...extra }
-      fetchFn.mockImplementationOnce(
-        async () =>
-          new Response(JSON.stringify({ ...pending, summary_params: params }), { status: 200 })
-      )
-      render(<ConfirmView id={ID} />)
-      expect(await screen.findByText('Desk Assistant wants to make a change')).toBeInTheDocument()
-      expect(screen.queryByRole('button', { name: 'Confirm' })).toBeNull()
+  it('says how the application knows and what is new', async () => {
+    const summary_params = {
+      ...pending.summary_params,
+      result: 'false_positive',
+      known_by: 'setting',
+      new_evidence: 'vendor_notice',
     }
-  )
+    fetchFn.mockImplementationOnce(
+      async () => new Response(JSON.stringify({ ...pending, summary_params }), { status: 200 })
+    )
+    render(<ConfirmView id={ID} />)
+    await screen.findByRole('button', { name: 'Confirm' })
+    const text = (slot: string) => document.querySelector(`[data-slot="${slot}"]`)?.textContent
+    expect(text('mcp-confirm-known-by')).toBe('Known by: a setting')
+    expect(text('mcp-confirm-new-evidence')).toBe('New evidence: a notice of the vendor')
+  })
+
+  it.each([
+    { result: 'ok_to_close' },
+    { result: 7 },
+    { result: 'needs_person', needs: ['x'] },
+    { result: 'real', known_by: 'guess' },
+    { result: 'real', new_evidence: 'rumour' },
+    { known_by: 'code' },
+  ])('offers no Confirm for a conclusion it does not know: %j', async (extra) => {
+    const params = { ...pending.summary_params, ...extra }
+    fetchFn.mockImplementationOnce(
+      async () =>
+        new Response(JSON.stringify({ ...pending, summary_params: params }), { status: 200 })
+    )
+    render(<ConfirmView id={ID} />)
+    expect(await screen.findByText('Desk Assistant wants to make a change')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Confirm' })).toBeNull()
+  })
 
   it('shows bidi and zero-width characters in the comment as visible escapes, never applied', async () => {
     const tricky = {
@@ -242,7 +263,9 @@ describe('ConfirmView', () => {
     render(<ConfirmView id={ID} />)
     expect(await screen.findByText(lead)).toBeInTheDocument()
     expect(screen.getByLabelText('Text')).toHaveTextContent('a text')
-    expect(screen.getByRole('button', { name: 'Confirm' })).toBeEnabled()
+    // A page that only files a request says so on its button.
+    const press = code.startsWith('propose_finding_status') ? 'Send a request' : 'Confirm'
+    expect(screen.getByRole('button', { name: press })).toBeEnabled()
   })
 
   const ids = Array.from({ length: 60 }, (_, i) => `id-${i}`)
@@ -550,5 +573,45 @@ describe('ConfirmView', () => {
     render(<ConfirmView id="../x" />)
     expect(screen.getByText('This link is not a valid confirmation.')).toBeInTheDocument()
     expect(fetchFn).not.toHaveBeenCalled()
+  })
+
+  const decision = (code: string) => ({
+    ...pending,
+    tool: 'propose_finding_status',
+    summary_code: code,
+    summary_params: {
+      finding_id: ID,
+      finding: 'SQL injection',
+      severity: 'critical',
+      content: 'not reachable\n\nReason: not_exploitable',
+    },
+  })
+
+  it('says that the press applies the decision', async () => {
+    fetchFn.mockImplementationOnce(
+      async () =>
+        new Response(JSON.stringify(decision('mcp.decide_finding_status.false_positive')), {
+          status: 200,
+        })
+    )
+    render(<ConfirmView id={ID} />)
+    expect(
+      await screen.findByText(
+        'Mark the finding \u201cSQL injection\u201d (Critical severity) as a false positive now:'
+      )
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Mark as false positive now' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Confirm' })).toBeNull()
+  })
+
+  it('says that the press only sends a request', async () => {
+    fetchFn.mockImplementationOnce(
+      async () =>
+        new Response(JSON.stringify(decision('mcp.propose_finding_status.false_positive')), {
+          status: 200,
+        })
+    )
+    render(<ConfirmView id={ID} />)
+    expect(await screen.findByRole('button', { name: 'Send a request' })).toBeInTheDocument()
   })
 })

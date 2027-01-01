@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"io"
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/openctemio/openctem/server/pkg/domain/asset"
@@ -44,7 +45,7 @@ type Ingester interface {
 type Repository interface {
 	StampAssetsImport(ctx context.Context, tenantID, importID shared.ID, ids []shared.ID) (int64, error)
 	MatchVEXDocument(ctx context.Context, tenantID shared.ID, q vulnerability.VEXDocumentQuery, limit int) ([]vulnerability.VEXCandidate, error)
-	ApplyVEXDocument(ctx context.Context, tenantID shared.ID, ids []shared.ID, v vulnerability.InteropVEX, requestNotAffected bool, reason string) (stored, requested []shared.ID, err error)
+	ApplyVEXDocument(ctx context.Context, tenantID shared.ID, ids []shared.ID, v vulnerability.InteropVEX, request []shared.ID, reason string) (stored, requested []shared.ID, err error)
 }
 
 // ReceiptStore records the receipt of an upload
@@ -198,6 +199,7 @@ type Service struct {
 	repo     Repository
 	receipts ReceiptStore
 	vexMode  ingest.VEXMode
+	vexGuard ingest.VEXRequestGuard
 	logger   *logger.Logger
 	// closure reads the organization's closing mode (nil: review).
 	closure closuremode.SettingsReader
@@ -226,6 +228,10 @@ type Service struct {
 // SetTempDir sets where the worker spools an uploaded archive ("" is the
 // system default).
 func (s *Service) SetTempDir(dir string) { s.tempDir = dir }
+
+// SetVEXRequestGuard wires who tells which findings a VEX statement may not
+// ask about; nil = none.
+func (s *Service) SetVEXRequestGuard(g ingest.VEXRequestGuard) { s.vexGuard = g }
 
 // NewService creates the import service. vexMode is INGEST_VEX.
 func NewService(ing Ingester, repo Repository, receipts ReceiptStore, vexMode ingest.VEXMode, log *logger.Logger) *Service {
@@ -605,6 +611,9 @@ func (s *Service) applyVEX(ctx context.Context, req Request, stmts []importer.VE
 				}
 			}
 		}
+		if closable, err = s.decidable(ctx, req.TenantID, closable); err != nil {
+			return sum, err
+		}
 		if req.DryRun {
 			sum.WouldClose += len(closable)
 			sum.FindingIDs = append(sum.FindingIDs, closable...)
@@ -616,7 +625,11 @@ func (s *Service) applyVEX(ctx context.Context, req Request, stmts []importer.VE
 			ids[j] = c.ID
 		}
 		reason := vulnerability.VEXResolutionText(&v)
-		stored, requested, err := s.repo.ApplyVEXDocument(ctx, req.TenantID, ids, v, requestAllowed && notAffected, reason)
+		var request []shared.ID
+		if requestAllowed {
+			request = closable
+		}
+		stored, requested, err := s.repo.ApplyVEXDocument(ctx, req.TenantID, ids, v, request, reason)
 		if err != nil {
 			return sum, err
 		}
@@ -630,6 +643,19 @@ func (s *Service) applyVEX(ctx context.Context, req Request, stmts []importer.VE
 		}
 	}
 	return sum, nil
+}
+
+// decidable is ids without the findings nobody could approve a false positive
+// for now.
+func (s *Service) decidable(ctx context.Context, tenantID shared.ID, ids []shared.ID) ([]shared.ID, error) {
+	if s.vexGuard == nil || len(ids) == 0 {
+		return ids, nil
+	}
+	refused, err := s.vexGuard.RefusedVEXRequests(ctx, tenantID, ids)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(slices.Clone(ids), func(id shared.ID) bool { return refused[id] }), nil
 }
 
 // documentQueries are the match queries of a statement: its vulnerability
