@@ -8,6 +8,7 @@ import (
 
 	"github.com/openctemio/openctem/server/internal/app/outbox"
 	"github.com/openctemio/openctem/server/pkg/domain/integration"
+	outboxdom "github.com/openctemio/openctem/server/pkg/domain/outbox"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/logger"
@@ -116,6 +117,9 @@ func (p *OutboxPriorityChangePublisher) Publish(ctx context.Context, ev Priority
 	}
 	if ev.RuleID != nil {
 		metadata["rule_id"] = ev.RuleID.String()
+	}
+	if ev.Burst {
+		metadata[outboxdom.MetaGroupOnly] = true
 	}
 
 	params := outbox.EnqueueParams{

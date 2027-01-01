@@ -73,8 +73,9 @@ person overrode the class, the decision fields report that override
 ## Flow
 
 Verified against `develop` (2026-11-05). The live path (`ClassifyFinding`, batch
-`EnrichAndClassifyBatch`) and `ExplainFinding` share the steps up to the attribution cap; the
-version-match caps run only in the matcher and the reclassifier.
+`EnrichAndClassifyBatch`), `ExplainFinding` and the previews share every step, the version-match
+caps included: `vulnerability.CapVersionMatch` runs on the computed class before it is compared,
+stored, audited or announced.
 
 ```mermaid
 flowchart TD
@@ -86,21 +87,20 @@ flowchart TD
   RU -- none --> INF{"informational and no<br/>exploitation evidence?"}
   INF -- yes --> P3["P3"]
   INF -- no --> CP["ClassifyPriority: classifyExposure cascade,<br/>applyControlReduction, applyBusinessImpactBump,<br/>ApplyExploitationFloor, applyOwnershipFloor,<br/>applyCIAImpactNote, ApplyAttributionCap"]
-  RC --> SET["SetPriorityClassification, audit when the class moved,<br/>PriorityChangeEvent"]
-  CP --> SET
-  P3 --> SET
-  SET --> VMC{"tool version-match?<br/>(vulnmatch.Service.enrich, reclassify.Reclassifier)"}
-  VMC -- yes --> CAP["CapVersionMatchPriority: CapSharedHostingPriority (P3),<br/>CapPotentialPriority (P2 below 80 confidence, not KEV,<br/>not confirmed). Both skip a manual override"]
-  VMC -- no --> DONE["stored"]
-  CAP --> DONE
+  RC --> VMC{"tool version-match?"}
+  CP --> VMC
+  P3 --> VMC
+  VMC -- yes --> CAP["CapVersionMatch: shared hosting (P3), then potential match<br/>(P2 below 80 confidence, not KEV, not confirmed).<br/>Both skip a manual override"]
+  VMC -- no --> SET["SetPriorityClassification, audit when the class moved,<br/>PriorityChangeEvent"]
+  CAP --> SET
 ```
 
-- From v0.20.0: `CapVersionMatchPriority` replaces the matcher-only `CapPotentialPriority` and also
-  runs in `reclassify.Reclassifier`, so a recompute keeps the cap (in v0.19.1 a recompute could
-  raise a potential match back to P0 or P1). `CapSharedHostingPriority` is new and runs after the
-  exploitation floor, so a KEV version match on a provider's shared front end is stored at P3.
-- `ExplainFinding` does not apply `CapVersionMatchPriority`: for a capped version match
-  `computed_class` is the uncapped class and `stale` reads true although no recompute is pending.
+- A capped class is the only class the platform sees: the audit trail and the priority-change
+  event never carry the uncapped one, so a recompute that confirms a capped class writes nothing
+  and announces nothing. The matcher and `reclassify.Reclassifier` also call
+  `CapVersionMatchPriority` on the stored class as a second guard; running it again changes nothing.
+- A capped match explains itself with the cap's reason, and `stale` is true only when the stored
+  class differs from the capped one.
 
 ## What it computes
 
@@ -121,7 +121,8 @@ flowchart TD
    `rule_name`); otherwise the default `ClassifyPriority` (`source: "auto"`).
    Rules are evaluated by `evaluation_order` (highest first), ties broken by
    creation time then id, so the same rule wins on every pass.
-5. Apply the platform floors to the result, rule results included (below).
+5. Apply the platform floors to the result, rule results included (below), then the caps of a
+   version match.
 6. When the finding carries a manual class override, report it as the
    decision (`source: "manual"`, `override`), keeping the computed class
    beside it.

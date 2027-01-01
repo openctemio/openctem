@@ -214,7 +214,9 @@ func (h *MCPHandler) workWaiting(ctx context.Context, tenantID, user string, out
 		return nil
 	}
 	sum, err := h.work.Inbox.Summary(ctx, inboxapp.Caller{TenantID: tenantID, UserID: user, IsAdmin: callerIsAdmin(ctx),
-		APIKey: middleware.ReadsOnOwnScope(ctx), Has: func(p string) bool { return middleware.HasPermission(ctx, p) }})
+		APIKey: middleware.ReadsOnOwnScope(ctx), Has: func(p string) bool {
+			return p == string(permission.FindingsApprove) && seesRequestsToDecide(ctx) || middleware.HasPermission(ctx, p)
+		}})
 	if err != nil {
 		return err
 	}
@@ -234,11 +236,18 @@ func (h *MCPHandler) workWaiting(ctx context.Context, tenantID, user string, out
 	return nil
 }
 
+// seesRequestsToDecide: the requests waiting for the person are theirs to read
+// through a connection too, as on the page. Deciding them stays on the page,
+// so the connection itself never holds findings:approve.
+func seesRequestsToDecide(ctx context.Context) bool {
+	return middleware.HasPermission(ctx, string(permission.FindingsApprove)) || personMayApprove(ctx)
+}
+
 func (h *MCPHandler) workRequests(ctx context.Context, tenantID, user string, since time.Time, out *myWorkAnswer) error {
 	if h.work.Approvals == nil {
 		return nil
 	}
-	canApprove := middleware.HasPermission(ctx, string(permission.FindingsApprove))
+	canApprove := seesRequestsToDecide(ctx)
 	queue := func(q vulnerability.ApprovalQueue, status string, n int) ([]*vulnerability.Approval, error) {
 		p, err := h.work.Approvals.ListApprovalQueue(ctx, finding.ApprovalQueueInput{TenantID: tenantID, CallerID: user,
 			Queue: string(q), Status: status, Page: 1, PerPage: n, CanApprove: canApprove})
@@ -258,14 +267,11 @@ func (h *MCPHandler) workRequests(ctx context.Context, tenantID, user string, si
 		}
 	}
 	lists := map[string][]*vulnerability.Approval{"requests_open": open, "requests_decided": decided}
-	if !canApprove && whatIsMissing(ctx, string(permission.FindingsApprove)) == missingPageOnly {
-		// Requests may wait for this person; only they can see and decide them.
-		out.leaveOut(ctx, string(permission.FindingsApprove), "to_decide")
-	}
 	if canApprove {
 		if lists["to_decide"], err = queue(vulnerability.ApprovalQueueReview, string(vulnerability.ApprovalStatusPending), myWorkRows); err != nil {
 			return err
 		}
+		out.meta["to_decide_note"] = "The user decides these in " + brand.Name() + ", at each row's console_url. No AI application can approve or reject."
 	}
 	for name, list := range lists {
 		rows, err := h.requestRows(ctx, tenantID, user, list)

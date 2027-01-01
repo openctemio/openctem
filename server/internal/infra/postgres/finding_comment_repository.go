@@ -269,7 +269,6 @@ func (r *FindingCommentRepository) selectQuery() string {
 	return `
 		SELECT fc.id, fc.tenant_id, fc.finding_id, fc.author_id,
 			COALESCE(u.name, '') as author_name,
-			COALESCE(u.email, '') as author_email,
 			fc.content, fc.is_status_change, fc.old_status, fc.new_status,
 			fc.created_at, fc.updated_at, fc.is_internal, fc.visibility
 		FROM finding_comments fc
@@ -299,7 +298,6 @@ func (r *FindingCommentRepository) doScan(scan func(dest ...any) error) (*vulner
 		findingIDStr   string
 		authorIDStr    string
 		authorName     string
-		authorEmail    string
 		content        string
 		isStatusChange bool
 		oldStatus      sql.NullString
@@ -312,7 +310,7 @@ func (r *FindingCommentRepository) doScan(scan func(dest ...any) error) (*vulner
 
 	err := scan(
 		&idStr, &tenantIDStr, &findingIDStr, &authorIDStr,
-		&authorName, &authorEmail,
+		&authorName,
 		&content, &isStatusChange, &oldStatus, &newStatus,
 		&createdAt, &updatedAt, &isInternal, &visibility,
 	)
@@ -354,7 +352,6 @@ func (r *FindingCommentRepository) doScan(scan func(dest ...any) error) (*vulner
 		parsedFindingID,
 		parsedAuthorID,
 		authorName,
-		authorEmail,
 		content,
 		isStatusChange,
 		parsedOldStatus,

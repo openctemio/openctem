@@ -63,9 +63,9 @@ export function usePendingApprovalCount(shouldFetch: boolean): number | undefine
   const bootstrapPending = useBootstrapPending()
   const key =
     currentTenant?.id && shouldFetch && !bootstrapPending ? PENDING_APPROVALS_COUNT_URL : null
-  const { data } = useSWR<{ status_counts?: { pending?: number } }>(
+  const { data } = useSWR<{ to_decide?: number }>(
     key,
-    (url: string) => get<{ status_counts?: { pending?: number } }>(url),
+    (url: string) => get<{ to_decide?: number }>(url),
     {
       revalidateOnFocus: false,
       revalidateOnReconnect: false,
@@ -74,7 +74,7 @@ export function usePendingApprovalCount(shouldFetch: boolean): number | undefine
       errorRetryCount: 1,
     }
   )
-  return data?.status_counts?.pending
+  return data?.to_decide
 }
 
 /** Refetches the Approvals badge count (after a decision on the inbox). */
