@@ -18,7 +18,7 @@ same box is above the details.
 | No password has been set | The person never chose a password | Give them a reset link |
 | The address is not verified | The person has not opened the verification email | **Resend verification**, or **Mark email verified** when the server cannot send email |
 | This account is blocked | An administrator blocked it | The reason is on the account's page. **Unblock account** ends it |
-| Locked until a time | Too many failures from places this person has not used. Sign-ins from such places are refused until then, also with the right password; a browser or network they signed in from before still works | Wait, use **Unlock**, or give the person a reset link |
+| New places are refused until a time | Too many failures from places this person has not used. Sign-ins from such places are refused until then, also with the right password; a browser or network they signed in from before still works | Wait, use **Unlock**, or give the person a reset link |
 | Another sign-in was refused | The account has a password, and the last refused try was with Google, Microsoft or GitHub | The person signs in with the password, then links the other sign-in under **Account > Security** |
 | The last try had a wrong password | The password that arrived was not the stored one | Give the person a reset link |
 | The code was wrong | The password was right, the code was not | The person checks the clock of their phone or uses a backup code |
@@ -56,7 +56,7 @@ Wrong tries are counted where they were typed: a browser or a network the person
 - Five failures there pause sign-in from that place for 15 minutes. Each further five pause it for twice as long, up to
   24 hours. Five failures are forgotten for each 24 hours without a failure or a pause.
 - All places the person has never signed in from share one count: 20 failures pause them for an hour, then longer in the
-  same way. Twenty failures are forgotten for each quiet 24 hours. The box shows this as "Locked until".
+  same way. Twenty failures are forgotten for each quiet 24 hours. The box shows this as "New places are refused until".
 - The codes of the second step from such places, and the checks made while signed in (password change, second factor),
   each have a count of five of their own.
 - The account's page shows "Places on hold" with the latest end, and offers **Unlock** for it too.
