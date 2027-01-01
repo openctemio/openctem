@@ -174,6 +174,23 @@ func TestRequestRetestCountsEveryFinding(t *testing.T) {
 	}
 }
 
+// The refusal says what the tool does: fix reports and re-checks by name,
+// everything else that shares their limit as a change.
+func TestRefusalSaysWhatTheToolDoes(t *testing.T) {
+	const fixes = "report fixes and ask for re-checks on 1 findings"
+	for name, want := range map[string]string{"report_fix": fixes, "request_retest": fixes, "a_tool_nobody_placed": "lets this application change 1 findings"} {
+		b := newLimitBench(map[string]int{"outside": 1})
+		ctx := b.ctx()
+		p := middleware.GetMCPPrincipal(ctx)
+		if _, e := b.h.spendChange(ctx, p, &mcpTool{Name: name}, 1); e != nil {
+			t.Fatalf("%s: %+v", name, e)
+		}
+		if _, e := b.h.spendChange(ctx, p, &mcpTool{Name: name}, 1); e == nil || !strings.Contains(e.Message, want) {
+			t.Errorf("%s: no %q in %+v", name, want, e)
+		}
+	}
+}
+
 func TestPentestDraftsHaveNoHourlyLimit(t *testing.T) {
 	b := newLimitBench(map[string]int{"outside": 1})
 	for range 3 {
@@ -407,15 +424,19 @@ func TestAnswerSaysWhenLittleIsLeft(t *testing.T) {
 
 func TestAboutConnection_SaysWhatIsLeft(t *testing.T) {
 	h, _ := newIdentityMCP(t)
+	if text, isErr := guideCall(t, h, true, []string{"findings:read"}, "about_connection", `{}`); isErr || strings.Contains(text, "change_limits") {
+		t.Errorf("a connection that only reads: %s", text)
+	}
+	perms := []string{"findings:read", "findings:write", "findings:triage", "findings:comment"}
 	for range 2 {
-		text, isErr := guideCall(t, h, true, []string{"findings:read"}, "about_connection", `{}`)
+		text, isErr := guideCall(t, h, true, perms, "about_connection", `{}`)
 		if isErr || !strings.Contains(text, `"outside":{"limit":1000,"per":"hour","left":1000}`) || !strings.Contains(text, `"work":{"no_limit":true,"per":"hour"}`) ||
 			!strings.Contains(text, `"left":50000`) {
 			t.Errorf("reading the limits counts nothing and says them all: %s", text)
 		}
 	}
 	h.SetChangeQuota(brokenQuota{})
-	if text, isErr := guideCall(t, h, true, []string{"findings:read"}, "about_connection", `{}`); isErr || strings.Contains(text, "change_limits") {
+	if text, isErr := guideCall(t, h, true, perms, "about_connection", `{}`); isErr || strings.Contains(text, "change_limits") {
 		t.Errorf("without a count: %s", text)
 	}
 }
