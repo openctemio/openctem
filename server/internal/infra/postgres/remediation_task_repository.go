@@ -176,7 +176,8 @@ func (r *RemediationTaskRepository) IsTaskAssignee(ctx context.Context, tenantID
 		SELECT 1 FROM remediation_tasks t
 		WHERE t.tenant_id = $1 AND t.id = $2 AND (t.assignee_user_id = $3 OR EXISTS (
 			SELECT 1 FROM groups g JOIN group_members gm ON gm.group_id = g.id
-			WHERE g.id = t.assignee_group_id AND g.tenant_id = t.tenant_id AND g.is_active AND gm.user_id = $3)))`
+			WHERE g.id = t.assignee_group_id AND g.tenant_id = t.tenant_id AND g.is_active AND gm.user_id = $3
+			    AND (gm.expires_at IS NULL OR gm.expires_at > now()))))`
 	var ok bool
 	if err := r.db.QueryRowContext(ctx, q, tenantID.String(), taskID.String(), userID.String()).Scan(&ok); err != nil {
 		return false, fmt.Errorf("check task assignee: %w", err)

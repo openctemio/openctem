@@ -195,6 +195,29 @@ func TestRemediationTeamMemberReportsTheFix_DB(t *testing.T) {
 	}
 }
 
+func TestRemediationExpiredTeamMemberCannotReportTheFix_DB(t *testing.T) {
+	h := newAssigneeReportHarness(t)
+	group := shared.NewID()
+	h.exec(`INSERT INTO groups (id, tenant_id, name, slug) VALUES ($1, $2, 'ar past team', $3)`,
+		group.String(), h.tenant.String(), "ar-past-"+group.String())
+	h.exec(`INSERT INTO group_members (group_id, user_id, role, expires_at) VALUES ($1, $2, 'member', now() - interval '1 day')`,
+		group.String(), h.memberA.String())
+	f := h.confirmed()
+	task := h.task("ar-expired", f)
+	h.assign(task, nil, &group)
+	h.owns()
+
+	if h.canMarkFixed(h.memberA, task) {
+		t.Error("can_mark_fixed = true for an expired team member")
+	}
+	if status, body := h.report(h.memberA, task); status != http.StatusForbidden {
+		t.Fatalf("report by an expired team member = %d %v, want 403", status, body)
+	}
+	if got := h.statusOf(f); got != "confirmed" {
+		t.Errorf("finding = %s, want confirmed", got)
+	}
+}
+
 func TestRemediationAssigneeReportNeedsEveryFindingInScope_DB(t *testing.T) {
 	h := newAssigneeReportHarness(t)
 	f := h.finding(h.assetA)
