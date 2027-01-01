@@ -28,7 +28,9 @@ func TestRunScopeDecisions_DB(t *testing.T) {
 	b.Add(scopedom.DecisionInScopeEntry, "", "e1", 2, mine, other)
 	b.Add(scopedom.DecisionExcluded, "excluded", "x1", 1, "https://"+other+"/admin")
 	b.Add(scopedom.DecisionUndecided, "not_confirmed", "", 1, "typed.example.net")
-	b.Rule(scopedom.DecisionRule{ID: "e1", TargetType: "domain", Pattern: "*.example.com", ApprovedBy: []string{f.owner.String()}})
+	b.Rule(scopedom.DecisionRule{ID: "e1", TargetType: "domain", Pattern: "*.example.com", ApprovedBy: []string{f.owner.String(), f.memberA.String()}})
+	// An approver without a name is counted, never shown by e-mail.
+	f.exec(`UPDATE users SET name = '' WHERE id = $1`, f.memberA.String())
 	b.Rule(scopedom.DecisionRule{ID: "x1", TargetType: "domain", Pattern: "private-rule.example.com"})
 	body, err := json.Marshal(b.Build())
 	if err != nil {
@@ -83,6 +85,10 @@ func TestRunScopeDecisions_DB(t *testing.T) {
 		if code != http.StatusOK || !strings.Contains(got, want) {
 			t.Fatalf("owner = %d, no %s: %s", code, want, got)
 		}
+	}
+
+	if !strings.Contains(got, `"approved_by":["owner"]`) || !strings.Contains(got, `"unnamed_approvers":1`) || strings.Contains(got, "@ds.test") {
+		t.Fatalf("approvers = %s", got)
 	}
 
 	// programs:read alone reads no exclusion.

@@ -50,8 +50,10 @@ type RunScopeDecisionRule struct {
 	LetterID     string `json:"letter_id,omitempty"`
 	LetterSHA256 string `json:"letter_sha256,omitempty"`
 	// ApprovedBy holds the names of the people who approved the entry.
-	ApprovedBy []string   `json:"approved_by,omitempty"`
-	ApprovedAt *time.Time `json:"approved_at,omitempty"`
+	ApprovedBy []string `json:"approved_by,omitempty"`
+	// UnnamedApprovers counts the approvers who have no name.
+	UnnamedApprovers int        `json:"unnamed_approvers,omitempty"`
+	ApprovedAt       *time.Time `json:"approved_at,omitempty"`
 	// Withheld: the caller may not see what the rule says.
 	Withheld bool `json:"withheld,omitempty"`
 }
@@ -228,8 +230,11 @@ func (h *ScanWorkflowHandler) discloseDecisions(ctx context.Context, tenantID sh
 			out.TargetType, out.Pattern, out.MaxTier, out.Source = rule.TargetType, rule.Pattern, rule.MaxTier, rule.Source
 			out.ProgramID, out.LetterID, out.LetterSHA256, out.ApprovedAt = rule.ProgramID, rule.LetterID, rule.LetterSHA256, rule.ApprovedAt
 			for _, id := range rule.ApprovedBy {
-				if n := names[id]; n != "" {
+				switch n, found := names[id]; {
+				case n != "":
 					out.ApprovedBy = append(out.ApprovedBy, n)
+				case found:
+					out.UnnamedApprovers++
 				}
 			}
 		}
@@ -238,8 +243,8 @@ func (h *ScanWorkflowHandler) discloseDecisions(ctx context.Context, tenantID sh
 	return nil
 }
 
-// approverNames resolves the approvers of the rules; a failed lookup leaves
-// them unnamed.
+// approverNames resolves the approvers of the rules, "" for one without a
+// name; a failed lookup leaves them out.
 func (h *ScanWorkflowHandler) approverNames(ctx context.Context, rules []scopedom.DecisionRule) map[string]string {
 	out := map[string]string{}
 	var ids []shared.ID
@@ -264,11 +269,8 @@ func (h *ScanWorkflowHandler) approverNames(ctx context.Context, rules []scopedo
 		if u == nil {
 			continue
 		}
-		name := u.Name()
-		if name == "" {
-			name = u.Email()
-		}
-		out[u.ID().String()] = name
+		// Never the e-mail address: a person without a name is counted.
+		out[u.ID().String()] = strings.TrimSpace(u.Name())
 	}
 	return out
 }
