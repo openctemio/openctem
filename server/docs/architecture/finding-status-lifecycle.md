@@ -922,6 +922,13 @@ instead).
   (`internal/app/finding/approval_digest.go`). Muting the digest type in the
   notification preferences opts out of both.
 
+### Which matters ask for a second person
+
+One read and one save cover every matter a second person can be asked for,
+`/api/v1/organization/settings/second-person`
+([spec](../specs/second-person-settings.md)). Turning a rule off or lowering it
+is the owner's alone and takes effect 24 hours later.
+
 ### Approval policy
 
 Every false-positive and accepted-risk request is evaluated by the approval
@@ -1102,7 +1109,9 @@ organization's cap) and timeline entry in one transaction
 facts with the finding locked), audited `finding_approval.single_person_decided`.
 A member without `findings:approve` still files a pending request, and so does
 a delegated credential (an API key or an MCP access token) whatever its
-permissions: the one person who decides is a person in their own session. Only a
+permissions: the one person who decides is a person, in their own session or
+pressing Confirm for their own AI connection
+([mcp-authorization.md](mcp-authorization.md#deciding-through-a-connection)). Only a
 person's own request on one finding, or each finding of that person's bulk
 dismiss (`POST /findings/bulk-dismissals`, evaluated finding by finding exactly
 like that request; [findings-bulk-by-filter.md](findings-bulk-by-filter.md#bulk-dismiss)),

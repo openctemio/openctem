@@ -15,6 +15,9 @@ import { useMemo } from 'react'
 import { ADMIN_ONLY_PERMISSIONS } from '@/lib/permissions/constants'
 import { usePermissionModules } from './use-roles'
 import { useTenantModules } from '@/features/integrations/api/use-tenant-modules'
+import { AI_MODULE_ID, keepAIPermissions } from '../lib/ai-permissions'
+import { useTranslation } from '@/context/i18n-provider'
+import { useModuleText } from '@/features/organization/components/module-settings/use-module-text'
 // Note: PermissionModule is re-exported from usePermissionModules, no need to import here
 
 /**
@@ -44,24 +47,47 @@ function isModuleAvailable(moduleId: string, enabledModuleIds: string[]): boolea
  */
 export function useTenantPermissionModules(
   filterByPlan: boolean = true,
-  { forCustomRole = false, enabled = true }: { forCustomRole?: boolean; enabled?: boolean } = {}
+  {
+    forCustomRole = false,
+    enabled = true,
+    heldPermissions,
+  }: {
+    forCustomRole?: boolean
+    enabled?: boolean
+    /** The role's own permissions: AI ones stay listed with the AI module off. */
+    heldPermissions?: readonly string[]
+  } = {}
 ) {
+  const { t } = useTranslation()
   const {
     modules: rawModules,
     isLoading: modulesLoading,
     error: modulesError,
   } = usePermissionModules(enabled)
+  // Module names come from the API in English; show (and search) them in the
+  // reader's language.
+  const { name: moduleName, description: moduleDescription } = useModuleText()
+  const namedModules = useMemo(
+    () =>
+      rawModules.map((m) => ({
+        ...m,
+        // On the role pages the module is the whole "AI" group.
+        name: m.id === AI_MODULE_ID ? t('org.aiRights.group', 'AI') : moduleName(m.id, m.name),
+        description: moduleDescription(m.id, m.description),
+      })),
+    [rawModules, moduleName, moduleDescription, t]
+  )
   // A custom role may not carry the admin-only permissions (settings decision
   // B1; the API refuses them), so the role editors do not offer them.
   const allModules = useMemo(
     () =>
       forCustomRole
-        ? rawModules.map((m) => ({
+        ? namedModules.map((m) => ({
             ...m,
             permissions: m.permissions.filter((p) => !ADMIN_ONLY_PERMISSIONS.includes(p.id)),
           }))
-        : rawModules,
-    [rawModules, forCustomRole]
+        : namedModules,
+    [namedModules, forCustomRole]
   )
   const { moduleIds: enabledModuleIds, isLoading: tenantModulesLoading } = useTenantModules()
 
@@ -73,10 +99,11 @@ export function useTenantPermissionModules(
     }
 
     // Filter modules based on tenant's enabled modules AND has permissions
-    return allModules.filter(
+    const shown = allModules.filter(
       (module) => module.permissions.length > 0 && isModuleAvailable(module.id, enabledModuleIds)
     )
-  }, [allModules, enabledModuleIds, filterByPlan, tenantModulesLoading])
+    return keepAIPermissions(shown, allModules, heldPermissions ?? [])
+  }, [allModules, enabledModuleIds, filterByPlan, tenantModulesLoading, heldPermissions])
 
   // Calculate stats
   const totalPermissions = useMemo(() => {

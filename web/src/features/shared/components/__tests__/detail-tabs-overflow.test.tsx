@@ -27,30 +27,32 @@ describe('DetailTabs overflow', () => {
     expect(screen.queryByRole('button', { name: /More/ })).not.toBeInTheDocument()
   })
 
-  it('moves the tabs that do not fit under More, never cutting one off', async () => {
+  it('keeps every tab in the one swipe row when they do not fit, never under More', async () => {
     fakeLayout(300)
     const onChange = vi.fn()
     render(<DetailTabs tabs={TABS} value="overview" onValueChange={onChange} />)
-    // 300px: two 80px tabs + gap + "More" (80px) fit.
-    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Overview', 'Owners'])
-    await userEvent.click(screen.getByRole('button', { name: /More/ }))
-    await userEvent.click(await screen.findByRole('menuitem', { name: 'Findings' }))
+    expect(screen.getAllByRole('tab')).toHaveLength(7)
+    expect(screen.queryByRole('button', { name: /More/ })).not.toBeInTheDocument()
+    expect(document.querySelector('[data-slot="tabs-more"]')).toBeNull()
+    // The shared strip: it scrolls sideways inside the frame with the scroll buttons.
+    const list = screen.getByRole('tablist')
+    expect(list).toHaveClass('overflow-x-auto')
+    expect(list.closest('[data-slot="tab-strip-frame"]')).not.toBeNull()
+    await userEvent.click(screen.getByRole('tab', { name: 'Findings' }))
     expect(onChange).toHaveBeenCalledWith('findings')
   })
 
-  it('keeps the active tab visible', () => {
+  it('keeps the active tab in the row', () => {
     fakeLayout(300)
     render(<DetailTabs tabs={TABS} value="findings" onValueChange={() => {}} />)
-    const shown = screen.getAllByRole('tab').map((t) => t.textContent)
-    expect(shown).toEqual(['Overview', 'Findings'])
     expect(screen.getByRole('tab', { name: 'Findings' })).toHaveAttribute('data-state', 'active')
   })
 })
 
 describe('DetailTabs strip height', () => {
-  it('stretches the tab list to the row, so a count chip never reaches the underline', () => {
+  it('is the shared 40px strip with stretched tabs, so a count chip never reaches the underline', () => {
     fakeLayout(2000)
     render(<DetailTabs tabs={TABS} value="overview" onValueChange={() => {}} />)
-    expect(screen.getByRole('tablist')).toHaveClass('h-full')
+    expect(screen.getByRole('tablist')).toHaveClass('h-10', 'items-stretch', 'border-b')
   })
 })

@@ -8,6 +8,7 @@ import (
 
 	mcpoauthapp "github.com/openctemio/openctem/server/internal/app/mcpoauth"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/stepup"
 	"github.com/openctemio/openctem/server/pkg/safetext"
 )
 
@@ -44,6 +45,9 @@ type ChangeView struct {
 	BySeverity map[string]int `json:"by_severity,omitempty"`
 	// Examples are at most ten of the records, the worst first.
 	Examples []ChangeRecord `json:"examples,omitempty"`
+	// ByRecord: each record has its own values. The page lists every record
+	// from the items, and the person picks which to confirm.
+	ByRecord bool `json:"by_record,omitempty"`
 	// Fields are what is set, the same for every record.
 	Fields []ChangeField `json:"fields,omitempty"`
 	// Asks is how many of Count become a request that a second person decides.
@@ -76,12 +80,27 @@ type ChangeView struct {
 type Change struct {
 	View  ChangeView
 	Items []ChangeItem
+	// Left names the records of View.LeftOut for the application, which
+	// named them itself.
+	Left []ChangeResult
+	// SignIn is the sign-in rule that these records need, besides signIn of
+	// the tool; "": none.
+	SignIn stepup.Tier
 }
 
 // ChangeItem is one record of a change. Values are data, never sentences.
 type ChangeItem struct {
-	ID     string        `json:"id"`
+	// ID is the record's; a record that is created has a name of its own
+	// here, such as "new".
+	ID string `json:"id"`
+	// Name and Severity are for the list of all records.
+	Name     string `json:"name,omitempty"`
+	Severity string `json:"severity,omitempty"`
+	// Asks: this one becomes a request that a second person decides.
+	Asks   bool          `json:"asks,omitempty"`
 	Fields []ChangeField `json:"fields,omitempty"`
+	// Careful says why the record starts unticked: critical or exploited.
+	Careful string `json:"careful,omitempty"`
 }
 
 // ChangeRecord is one record of a change.
@@ -163,7 +182,7 @@ var changeKinds = strings.Fields(`finding task asset scan ticket request retest 
 
 // changeCounts is everything a card can count as left out or lost.
 var changeCounts = strings.Fields(`not_found no_change not_allowed not_yours closed campaign too_many duplicate pending_request no_target findings comments
-	evidence history results assets tasks tickets files schedules`)
+	evidence history results assets tasks tickets files schedules reason_needed changed_meanwhile not_chosen`)
 
 // changeSeverities are the severities a card counts.
 var changeSeverities = strings.Fields(`critical high medium low info none`)
@@ -172,7 +191,7 @@ var changeSeverities = strings.Fields(`critical high medium low info none`)
 var changeFieldTypes = strings.Fields(`text person group status severity date tags reason choice number`)
 
 // changeFollows is every consequence a card can name.
-var changeFollows = strings.Fields(`checks tickets automations scan notifies ai_budget`)
+var changeFollows = strings.Fields(`checks closes tickets automations scan notifies ai_budget`)
 
 // message is what the record of a proposal keeps: the English text and the
 // view. A view that says too little for a person to decide is refused.
@@ -215,6 +234,45 @@ func (v ChangeValue) text() string {
 	return v.Value
 }
 
+// addCounts adds b to a, in the order of changeCounts.
+func addCounts(a, b []ChangeCount) []ChangeCount {
+	n := map[string]int{}
+	for _, c := range slices.Concat(a, b) {
+		n[c.What] += c.Count
+	}
+	var out []ChangeCount
+	for _, what := range changeCounts {
+		if n[what] > 0 {
+			out = append(out, ChangeCount{What: what, Count: n[what]})
+			delete(n, what)
+		}
+	}
+	for what, count := range n { // check refuses it
+		out = append(out, ChangeCount{What: what, Count: count})
+	}
+	return out
+}
+
+// check: the records of the card and those of the change are the same.
+func (c Change) check() error {
+	ids := itemIDs(c.Items)
+	seen := map[string]bool{}
+	for i, id := range ids {
+		if id == "" || seen[id] || (len(c.View.IDs) > 0 && !slices.Contains(c.View.IDs, id)) {
+			return fmt.Errorf("%w: the change cannot be shown to the person who confirms it: a record is not on the card", shared.ErrValidation)
+		}
+		seen[id] = true
+		c.Items[i].Name = safetext.SingleLine(c.Items[i].Name, maxChangeName)
+		if c.View.ByRecord && len(c.Items[i].Fields) == 0 {
+			return fmt.Errorf("%w: the change cannot be shown to the person who confirms it: a record has no values", shared.ErrValidation)
+		}
+	}
+	if len(ids) != c.View.Count {
+		return fmt.Errorf("%w: the change cannot be shown to the person who confirms it: the records do not add up", shared.ErrValidation)
+	}
+	return nil
+}
+
 func (v ChangeView) check() error {
 	bad := func(what string) error {
 		return fmt.Errorf("%w: the change cannot be shown to the person who confirms it: %s", shared.ErrValidation, what)
@@ -253,12 +311,12 @@ func (v ChangeView) check() error {
 		return err
 	}
 	// Everything must be readable by the person: all records as examples, or
-	// the rest of them by their ids, which the card loads for findings.
-	if v.Count > len(v.Examples) && (len(v.IDs) == 0 || v.Kind != changeKindFinding) {
+	// the rest of them by their ids, which "See all" lists.
+	if v.Count > len(v.Examples) && len(v.IDs) == 0 {
 		return bad("not every record can be opened")
 	}
 	// Values that differ from record to record are all on the card.
-	if v.Count > len(v.Examples) && slices.ContainsFunc(v.Examples, func(e ChangeRecord) bool { return len(e.Fields) > 0 }) {
+	if v.Count > len(v.Examples) && !v.ByRecord && slices.ContainsFunc(v.Examples, func(e ChangeRecord) bool { return len(e.Fields) > 0 }) {
 		return bad("the records get different values, and not all of them are shown")
 	}
 	return nil
@@ -337,11 +395,13 @@ func (v ChangeView) cleaned() ChangeView {
 // with the case, and what to do there. path is a page of the console; it
 // grants nothing to whoever holds the link.
 func (h *MCPHandler) handOver(tenantID, path, todo string) map[string]any {
-	return map[string]any{
+	page := h.consoleURL(path, tenantID)
+	return answered(map[string]any{
 		argStatus: "person_needed",
-		fieldURL:  h.consoleURL(path, tenantID),
+		fieldURL:  page,
+		fieldLink: page,
 		"todo":    todo,
 		answerNext: "Only the user can do this. Give them the link and say what is there to decide. " +
 			"Do not say that it is done; read it again later.",
-	}
+	}, answerWaiting, sayNotDoneYet+"Only the user can do this, on the page in link.")
 }

@@ -13,9 +13,9 @@
     "auditline": 15,
     "clauses": 2,
     "failedTo": 6,
-    "length": 152,
+    "length": 147,
     "restates": 18,
-    "sentences": 150,
+    "sentences": 143,
     "threedots": 4,
     "verifyline": 2,
     "viLength": 1
@@ -83,9 +83,9 @@
   "auth": {
     "failedTo": 1,
     "length": 9,
-    "please": 2,
+    "please": 1,
     "restates": 3,
-    "sentences": 13,
+    "sentences": 12,
     "threedots": 4,
     "viLength": 1
   },
@@ -109,19 +109,19 @@
   "components": {
     "auditline": 1,
     "clauses": 1,
-    "length": 14,
-    "sentences": 7,
+    "length": 13,
+    "sentences": 6,
     "viLength": 1
   },
   "confirm": {
     "auditline": 6,
     "failedTo": 2,
     "jargon": 2,
-    "length": 101,
+    "length": 95,
     "notjust": 2,
     "restates": 1,
-    "sentences": 159,
-    "verifyline": 9,
+    "sentences": 153,
+    "verifyline": 8,
     "viLength": 3
   },
   "contentCatalog": {
@@ -129,18 +129,17 @@
     "sentences": 6
   },
   "contentRules": {
-    "length": 4,
-    "sentences": 7
+    "length": 2,
+    "sentences": 5
   },
   "credentials": {
-    "auditline": 2,
+    "auditline": 1,
     "length": 5,
     "restates": 1,
     "sentences": 5
   },
   "crownJewels": {
     "length": 2,
-    "sentences": 1,
     "threedots": 4
   },
   "dashboardKit": {
@@ -189,7 +188,7 @@
   "findingApprovals": {
     "auditline": 6,
     "length": 22,
-    "sentences": 23,
+    "sentences": 22,
     "verifyline": 1,
     "viLength": 2
   },
@@ -203,12 +202,12 @@
   "findings": {
     "auditline": 3,
     "emdash": 7,
-    "failedTo": 25,
+    "failedTo": 24,
     "jargon": 1,
-    "length": 60,
+    "length": 59,
     "please": 4,
     "restates": 5,
-    "sentences": 48,
+    "sentences": 46,
     "threedots": 14,
     "viLength": 3
   },
@@ -244,9 +243,8 @@
   },
   "mcp": {
     "jargon": 1,
-    "length": 39,
-    "sentences": 30,
-    "verifyline": 2
+    "length": 26,
+    "sentences": 26
   },
   "myWork": {
     "length": 2,
@@ -276,18 +274,18 @@
   },
   "org": {
     "auditline": 2,
-    "failedTo": 7,
-    "length": 43,
+    "failedTo": 6,
+    "length": 41,
     "restates": 7,
-    "sentences": 50,
-    "threedots": 16,
+    "sentences": 48,
+    "threedots": 15,
     "titlecase": 1,
     "verifyline": 3,
     "viLength": 1
   },
   "pageMonitor": {
     "length": 6,
-    "sentences": 4
+    "sentences": 3
   },
   "pentest": {
     "auditline": 1,
@@ -313,12 +311,10 @@
     "viLength": 5
   },
   "prioritization": {
-    "emdash": 2,
     "failedTo": 5,
-    "length": 11,
+    "length": 8,
     "restates": 2,
-    "sentences": 5,
-    "threedots": 1,
+    "sentences": 4,
     "viLength": 1
   },
   "programs": {
@@ -329,8 +325,8 @@
   },
   "proxyPools": {
     "clauses": 1,
-    "length": 20,
-    "sentences": 17
+    "length": 18,
+    "sentences": 15
   },
   "queryFields": {
     "viLength": 1
@@ -351,7 +347,7 @@
   "remediationHub": {
     "auditline": 1,
     "length": 11,
-    "sentences": 13,
+    "sentences": 12,
     "viLength": 2
   },
   "remediationQuery": {
@@ -384,9 +380,9 @@
   "scans": {
     "auditline": 3,
     "clauses": 4,
-    "length": 108,
+    "length": 106,
     "restates": 4,
-    "sentences": 98,
+    "sentences": 96,
     "success": 3,
     "threedots": 16,
     "verifyline": 5,
@@ -403,7 +399,7 @@
     "auditline": 6,
     "clauses": 1,
     "length": 42,
-    "sentences": 42,
+    "sentences": 41,
     "threedots": 1,
     "verifyline": 8,
     "viLength": 3
@@ -438,16 +434,15 @@
     "viLength": 3
   },
   "settings": {
-    "auditline": 8,
-    "clauses": 1,
+    "auditline": 7,
     "emdash": 2,
     "failedTo": 1,
-    "length": 73,
+    "length": 60,
     "restates": 2,
-    "sentences": 103,
+    "sentences": 86,
     "success": 2,
     "threedots": 3,
-    "verifyline": 2,
+    "verifyline": 1,
     "viLength": 2
   },
   "siemIntegration": {
@@ -470,7 +465,7 @@
   },
   "threatModel": {
     "length": 2,
-    "sentences": 3
+    "sentences": 2
   },
   "ticketMapping": {
     "length": 3,
@@ -482,7 +477,6 @@
   },
   "ticketingIntegration": {
     "clauses": 1,
-    "emdash": 2,
     "failedTo": 6,
     "length": 3,
     "sentences": 6,

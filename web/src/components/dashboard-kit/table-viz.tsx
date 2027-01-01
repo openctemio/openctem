@@ -173,6 +173,11 @@ export function MatrixTable({ result, drill }: { result: MatrixResult; drill?: D
                 {label(c)}
               </th>
             ))}
+            {result.row_totals && (
+              <th className={TH + ' text-end'} scope="col">
+                {t('dashboardKit.table.total', 'Total')}
+              </th>
+            )}
           </tr>
         </thead>
         <tbody>
@@ -192,8 +197,25 @@ export function MatrixTable({ result, drill }: { result: MatrixResult; drill?: D
                   </td>
                 )
               })}
+              {result.row_totals && (
+                <td className={TD + ' text-end'}>
+                  {formatCount(result.row_totals[i] ?? null, locale)}
+                </td>
+              )}
             </tr>
           ))}
+          {result.col_totals && (
+            <tr className="border-t">
+              <th scope="row" className={TD + ' font-normal text-start'}>
+                {t('dashboardKit.table.total', 'Total')}
+              </th>
+              {result.cols.map((c, j) => (
+                <td key={c.key} className={TD + ' text-end'}>
+                  {formatCount(result.col_totals?.[j] ?? null, locale)}
+                </td>
+              ))}
+            </tr>
+          )}
         </tbody>
       </table>
     </div>

@@ -34,6 +34,7 @@ const (
 	SectionMCP            = "mcp"
 	SectionVulnMatching   = "vuln_matching"
 	SectionLicensePolicy  = "license_policy"
+	SectionSecondPerson   = "second_person"
 	// SectionAssetReconciliation is RFC-069.
 	SectionAssetReconciliation = "asset_reconciliation"
 	// SectionFindingCorrelation is research/134 section 12.
@@ -74,6 +75,7 @@ func settingsSectionTargets(s *Settings) map[string]any {
 		SectionAPIKeys:             &s.APIKeys,
 		SectionCredentials:         &s.Credentials,
 		SectionOwnerConfirmation:   &s.OwnerConfirmation,
+		SectionSecondPerson:        &s.SecondPerson,
 	}
 }
 

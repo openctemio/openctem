@@ -16,7 +16,7 @@ import (
 func (fx *fixture) settleFixed(svc *retestapp.Service, f shared.ID, url string) *retestdom.Retest {
 	fx.t.Helper()
 	rt := fx.request(svc, f)
-	fx.finishAttempt(rt.CheckCommandID, "not_detected", url, 404)
+	fx.finishAttempt(rt.CheckCommandID, "not_detected", url, 200)
 	fx.finish(rt.ReachCommandID, "detected", "target answered")
 	svc.OnCommandFinished(context.Background(), fx.tenant, *rt.ReachCommandID)
 	return fx.retest(rt.ID)

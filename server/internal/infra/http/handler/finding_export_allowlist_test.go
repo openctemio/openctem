@@ -41,7 +41,7 @@ var findingExportExcluded = map[string]string{
 	// Detail-page attributes not in the export (kept small; add by decision).
 	"tool_version": "detail", "vpr_score": "detail", "cvss_version": "detail", "patch_published_at": "detail",
 	"cvss_v2_vector": "detail", "cvss_v3_vector": "detail", "owasp_ids": "detail", "tags": "detail",
-	"resolution": "detail", "closure_reason": "detail", "verification": "detail", "max_acceptance_days": "detail",
+	"resolution": "detail", "seen_again_count": "detail", "closure_reason": "detail", "verification": "detail", "max_acceptance_days": "detail",
 	"is_triaged": "derived", "assigned_at": "detail", "verified_at": "detail",
 	"sla_kev_capped": "detail (SLA reason)", "acceptance_expires_at": "detail (My Work)", "kev_ransomware": "detail (KEV catalog lookup per list page)",
 	"first_detected_branch": "detail", "first_detected_commit": "detail", "last_seen_branch": "detail",
@@ -58,7 +58,9 @@ var findingExportExcluded = map[string]string{
 	"reputational_impact": "detail", "compliance_impact": "detail", "branch_only": "detail", "asset_out_of_scope": "left out by default",
 	"compliance_framework": "detail", "compliance_framework_version": "detail", "compliance_control_id": "detail",
 	"compliance_control_name": "detail", "compliance_control_description": "detail", "compliance_result": "detail",
-	"practice_reason":    "detail",
+	"practice_reason": "detail",
+	// Who took the later steps: on the finding page, not in an export.
+	"fix_reported": "detail", "retest": "detail", "approval": "detail", "closed": "detail",
 	"compliance_section": "detail", "web3_chain": "detail", "web3_chain_id": "detail",
 	"web3_contract_address": "detail", "web3_swc_id": "detail", "web3_function_signature": "detail",
 	"web3_tx_hash": "detail", "web3_function_selector": "detail", "web3_bytecode_offset": "detail",

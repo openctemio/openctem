@@ -31,9 +31,9 @@ const (
 var ErrNoRecentAuth = errors.New("no usable session for step-up")
 
 // RecentAuthChecker returns when userID last authenticated (signed in or
-// stepped up) in sessionID.
+// stepped up) in sessionID, as it counts for an act on tenantID.
 type RecentAuthChecker interface {
-	RecentAuthAt(ctx context.Context, userID, sessionID string) (time.Time, error)
+	RecentAuthAt(ctx context.Context, userID, sessionID, tenantID string) (time.Time, error)
 }
 
 // Errors CheckRecentAuth returns for a caller that has not re-authenticated
@@ -78,7 +78,7 @@ type StepUpPolicyProvider interface {
 // succeeds once per proof, and only for a proof given at or after notBefore.
 // The PostgreSQL session repository implements it (through the auth service).
 type RecentAuthSpender interface {
-	SpendRecentAuth(ctx context.Context, userID, sessionID string, notBefore time.Time) (bool, error)
+	SpendRecentAuth(ctx context.Context, userID, sessionID, tenantID string, notBefore time.Time) (bool, error)
 }
 
 // StepUpRequiredError is ErrStepUpRequired with the rule that asked, so the
@@ -93,16 +93,26 @@ func (e *StepUpRequiredError) Error() string { return ErrStepUpRequired.Error() 
 // Is makes errors.Is(err, ErrStepUpRequired) hold.
 func (e *StepUpRequiredError) Is(target error) bool { return target == ErrStepUpRequired }
 
-// policyRule returns the rule of tier in the organization the request acts
-// in: the organization of a /tenants/{tenant} URL (its membership checked by
-// the tenant middleware), else the organization of the credential. Never a
-// value from the request body. A request without an organization, or without
-// a provider wired, gets the legacy policy.
-func policyRule(ctx context.Context, policies StepUpPolicyProvider, tier stepup.Tier) (stepup.Rule, error) {
-	tenantID := GetTenantID(ctx)
-	if team := GetTeamID(ctx); !team.IsZero() {
-		tenantID = team.String()
+// actedOnTenant is the organization the request acts on: the one a service
+// named with stepup.ActingOn, else the organization of a /tenants/{tenant} URL
+// (its membership checked by the tenant middleware), else the organization of
+// the credential. Never a value taken from the request unchecked. "" is an act
+// on the account.
+func actedOnTenant(ctx context.Context) string {
+	if id := stepup.ActedOn(ctx); id != "" {
+		return id
 	}
+	if team := GetTeamID(ctx); !team.IsZero() {
+		return team.String()
+	}
+	return GetTenantID(ctx)
+}
+
+// policyRule returns the rule of tier in the organization the request acts on
+// (actedOnTenant). A request without an organization, or without a provider
+// wired, gets the legacy policy.
+func policyRule(ctx context.Context, policies StepUpPolicyProvider, tier stepup.Tier) (stepup.Rule, error) {
+	tenantID := actedOnTenant(ctx)
 	if policies == nil || tenantID == "" {
 		return stepup.LegacyPolicy().Rule(tier), nil
 	}
@@ -135,11 +145,16 @@ func interactiveSession(ctx context.Context) bool {
 //   - off admits a session; once_per_window admits a proof (sign-in or
 //     step-up) younger than the window, or any proof of this session for the
 //     session window; every_time spends one proof given within
-//     stepup.EveryTimeFreshness, once.
+//     stepup.EveryTimeFreshness, once;
+//   - a change of a connection that the person just confirmed in their session
+//     passed this check there (SignedInAgain).
 //
 // The rule that admitted the action is recorded on the request state for the
 // audit trail. It fails closed: an unreadable policy or session is an error.
 func CheckStepUp(ctx context.Context, checker RecentAuthChecker, policies StepUpPolicyProvider, tier stepup.Tier) error {
+	if signedInAgain(ctx, tier) {
+		return nil
+	}
 	interactive := interactiveSession(ctx)
 	if tier == stepup.TierRoutine && !interactive {
 		return nil
@@ -199,7 +214,7 @@ func evaluateRule(ctx context.Context, checker RecentAuthChecker, tier stepup.Ti
 		if !ok {
 			return ErrStepUpUnavailable
 		}
-		spent, err := spender.SpendRecentAuth(ctx, userID, sessionID, time.Now().Add(-stepup.EveryTimeFreshness))
+		spent, err := spender.SpendRecentAuth(ctx, userID, sessionID, actedOnTenant(ctx), time.Now().Add(-stepup.EveryTimeFreshness))
 		if err != nil {
 			return err
 		}
@@ -209,7 +224,7 @@ func evaluateRule(ctx context.Context, checker RecentAuthChecker, tier stepup.Ti
 		state.MarkSpent()
 		return nil
 	}
-	at, err := checker.RecentAuthAt(ctx, userID, sessionID)
+	at, err := checker.RecentAuthAt(ctx, userID, sessionID, actedOnTenant(ctx))
 	if err != nil && !errors.Is(err, ErrNoRecentAuth) {
 		return err
 	}

@@ -152,7 +152,11 @@ chains are computed from these edges: `asset_relationship.created` (one entry
 per relationship, the single and the batch create, name "source -> type ->
 target"), `asset_relationship.updated`, and `asset_relationship.approved` (one
 entry per approval of relationship suggestions, with the number of
-relationships it created), all low severity, after the write succeeded.
+relationships it created), and the other decisions on suggestions:
+`asset_relationship.suggestion_dismissed`,
+`asset_relationship.suggestion_updated` (the type before and after) and
+`asset_relationship.suggestions_generated` (the number made). All low
+severity, after the write succeeded.
 
 Creating and changing an asset group is recorded with the person and the
 values before and after (name, description, environment, criticality, business

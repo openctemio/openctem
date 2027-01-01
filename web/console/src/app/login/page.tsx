@@ -23,7 +23,7 @@ import { adminErrorMessage } from '@console/features/admin-console/components/to
 import { SecondFactorStep } from '@console/features/admin-console/components/second-factor-step'
 import { IdPSignInButton } from '@console/features/admin-console/components/idp-sign-in-button'
 import { TurnstileWidget } from '@/features/auth/components/turnstile-widget'
-import { useAuthProviders } from '@/features/auth/api/use-auth-providers'
+import { useAuthProviders, useEmailUnavailable } from '@/features/auth/api/use-auth-providers'
 import { useAttempt } from '@/features/auth/hooks/use-attempt'
 import { useTypedEarly } from '@/features/auth/hooks/use-typed-early'
 import { nextFromLocation } from '@console/features/admin-console/lib/console-navigation'
@@ -76,6 +76,7 @@ export default function AdminSignInPage() {
   const [captchaToken, setCaptchaToken] = useState('')
   const [captchaReset, setCaptchaReset] = useState(0)
   const { data: authProviders } = useAuthProviders(undefined, captchaRequired)
+  const emailUnavailable = useEmailUnavailable()
 
   useEffect(() => {
     let live = true
@@ -267,6 +268,20 @@ export default function AdminSignInPage() {
                 <Alert variant="destructive">
                   <AlertDescription>{error}</AlertDescription>
                 </Alert>
+              )}
+              {/* Said after every refused password, for every address alike. */}
+              {error && passwordRefused && (
+                <p className="text-cap text-muted-foreground" data-testid="sign-in-pause-hint">
+                  {emailUnavailable
+                    ? t(
+                        'auth.login.lockHintNoEmail',
+                        'Several failures pause even the right password: wait, use your usual browser, or ask your administrator for a reset link.'
+                      )
+                    : t(
+                        'auth.login.lockHint',
+                        'Several failures pause even the right password: wait, use your usual browser, or reset it.'
+                      )}
+                </p>
               )}
               {idpRequired && idp && (
                 <IdPSignInButton displayName={idp.display_name} next={nextFromLocation()} />

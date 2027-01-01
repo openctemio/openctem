@@ -16,6 +16,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/identityprovider"
 	"github.com/openctemio/openctem/server/pkg/domain/limits"
 	"github.com/openctemio/openctem/server/pkg/domain/rolekey"
+	"github.com/openctemio/openctem/server/pkg/domain/ssolock"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
@@ -714,6 +715,8 @@ func (h *SSOHandler) handleAdminError(w http.ResponseWriter, err error) {
 		apierror.Conflict("Identity provider already configured for this tenant and provider type").WriteJSON(w)
 	case errors.Is(err, identityprovider.ErrLastConnection):
 		apierror.FromCode(apierror.CodeLastSSOConnection).WriteJSON(w)
+	case errors.Is(err, ssolock.ErrLocked):
+		apierror.FromCode(apierror.CodeSSOLocked).WriteJSON(w)
 	case errors.Is(err, identityprovider.ErrInvalidProvider):
 		apierror.BadRequest("Invalid identity provider type. Supported: entra_id, okta, google_workspace").WriteJSON(w)
 	case errors.Is(err, auth.ErrSecretExpiryInvalid):

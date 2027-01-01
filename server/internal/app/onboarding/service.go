@@ -283,7 +283,7 @@ func (s *Service) joinByDomain(ctx context.Context, u *userdom.User, t *tenantdo
 		}
 		s.record(ctx, actx, audit.ActionMemberJoinedByDomain, t.ID(), u, "Joined by verified email domain "+ep.Domain, role)
 		s.tenants.NotifyAdminsMsg(ctx, t.ID(), domainJoinedMessage(u.Email(), role, ep.Domain), "A colleague joined by email domain",
-			fmt.Sprintf("%s joined as %s through the verified domain %s.", u.Email(), role, ep.Domain), "info")
+			domainJoinedBody(u.Email(), role, ep.Domain), "info")
 		return &AcceptResult{Status: "joined", OrganizationName: t.Name(), OrganizationID: t.ID().String()}, nil
 	}
 
@@ -317,8 +317,8 @@ func (s *Service) ListRequests(ctx context.Context, tenantID shared.ID) ([]*join
 // changed hands, is in conflict or stopped allowing joins.
 var ErrNoLongerJoinable = fmt.Errorf("%w: the requester's domain no longer lets them join this organization", shared.ErrConflict)
 
-// Approve approves a waiting request of the organization with role (viewer
-// or member: nobody becomes an administrator by request) and creates the
+// Approve approves a waiting request of the organization with role (viewer,
+// Remediator or member: nobody becomes an administrator by request) and creates the
 // membership, in one transaction. The requester's address is checked again
 // now: still verified, and still on a domain this organization holds
 // (verified, unambiguous) with joining allowed. Tenant-scoped: another
@@ -462,6 +462,15 @@ func (s *Service) verify(userID shared.ID, ref string) (kind string, tenantID, t
 // through a verified domain; role is the organization role they got.
 func domainJoinedMessage(email, role, domain string) *notificationdom.Message {
 	return notificationdom.Msg("onboarding.domain_joined", "email", email, "role", rolekey.Shown(role), "domain", domain)
+}
+
+// domainJoinedBody is the same notice in English. It names the role as the
+// pages do: the stored key of Remediator differs from its name.
+func domainJoinedBody(email, role, domain string) string {
+	if role == string(tenantdom.RoleFixer) {
+		role = "Remediator"
+	}
+	return fmt.Sprintf("%s joined as %s through the verified domain %s.", email, role, domain)
 }
 
 // domainRequestMessage is the notice that a colleague asked to join.

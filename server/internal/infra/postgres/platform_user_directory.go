@@ -11,6 +11,7 @@ import (
 
 	"github.com/openctemio/openctem/server/pkg/domain/rolekey"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/user"
 )
 
 // The platform admin console's cross-organization user directory (Console >
@@ -48,6 +49,11 @@ type PlatformUserSummary struct {
 	// when and why (docs/architecture/organization-suspension.md).
 	BlockedAt     *time.Time
 	BlockedReason string
+	// PausedPlaces are the places (browsers, networks, the code step, own
+	// checks) that cannot try again yet; PausedUntil is the latest of them.
+	// LockedUntil is the pause of all unknown places together.
+	PausedPlaces int
+	PausedUntil  *time.Time
 }
 
 // PlatformUserMembership is one organization the account belongs to.
@@ -114,15 +120,28 @@ const platformUserSessionLimit = 50
 func (d *PlatformUserDirectory) selectSQL() string {
 	return `
 	SELECT u.id::text, u.email, u.name, u.status::text, u.auth_provider, u.email_verified,
-	       u.locked_until, ` + agedFailuresSQL(strconv.Itoa(d.maxLoginAttempts)) + `,
-	       u.last_failed_login_at, COALESCE(u.last_failed_login_reason, ''), u.last_login_at, u.created_at,
+	       u.locked_until, ` + agedFailuresSQL(strconv.Itoa(d.maxLoginAttempts*user.SharedSignInFactor)) + `,
+	       ` + latestFailureSQL("d.last_failed_at", "u.last_failed_login_at") + `,
+	       COALESCE(` + latestFailureSQL("d.last_failed_reason", "u.last_failed_login_reason") + `, ''), u.last_login_at, u.created_at,
 	       (SELECT count(*) FROM tenant_members m WHERE m.user_id = u.id),
 	       COALESCE((SELECT f.enabled FROM user_mfa f WHERE f.user_id = u.id), FALSE),
 	       EXISTS (SELECT 1 FROM admin_users a WHERE a.user_id = u.id),
 	       u.erased_at IS NOT NULL,
 	       u.blocked_at, COALESCE(u.blocked_reason, ''),
-	       COALESCE(u.password_hash, '') <> '', u.sso_signed_in_at IS NOT NULL
+	       COALESCE(u.password_hash, '') <> '', u.sso_signed_in_at IS NOT NULL,
+	       (SELECT count(*) FROM sign_in_doors d WHERE d.user_id = u.id AND d.locked_until > NOW()),
+	       (SELECT max(d.locked_until) FROM sign_in_doors d WHERE d.user_id = u.id AND d.locked_until > NOW())
 	FROM users u`
+}
+
+// latestFailureSQL is a fact about the newest failed sign-in of users u: the
+// account's own column, or the one of a newer try counted at a single place.
+func latestFailureSQL(door, own string) string {
+	newer := `FROM sign_in_doors d WHERE d.user_id = u.id AND d.kind <> 'signed_in'
+		AND d.last_failed_at > COALESCE(u.last_failed_login_at, '-infinity')`
+	return `CASE WHEN EXISTS (SELECT 1 ` + newer + `)
+		THEN (SELECT ` + door + ` ` + newer + ` ORDER BY d.last_failed_at DESC LIMIT 1)
+		ELSE ` + own + ` END`
 }
 
 func scanPlatformUser(sc interface{ Scan(...any) error }) (PlatformUserSummary, error) {
@@ -131,11 +150,13 @@ func scanPlatformUser(sc interface{ Scan(...any) error }) (PlatformUserSummary, 
 		locked, lastLogin sql.NullTime
 		lastFailed        sql.NullTime
 		blockedAt         sql.NullTime
+		pausedUntil       sql.NullTime
 		memberships       int64
 	)
 	if err := sc.Scan(&s.ID, &s.Email, &s.Name, &s.Status, &s.AuthProvider, &s.EmailVerified,
 		&locked, &s.FailedLogins, &lastFailed, &s.LastFailedLoginReason, &lastLogin, &s.CreatedAt, &memberships, &s.MFAEnabled,
-		&s.IsPlatformAdmin, &s.Erased, &blockedAt, &s.BlockedReason, &s.HasPassword, &s.UsesOrganization); err != nil {
+		&s.IsPlatformAdmin, &s.Erased, &blockedAt, &s.BlockedReason, &s.HasPassword, &s.UsesOrganization,
+		&s.PausedPlaces, &pausedUntil); err != nil {
 		return s, err
 	}
 	if blockedAt.Valid {
@@ -153,6 +174,10 @@ func scanPlatformUser(sc interface{ Scan(...any) error }) (PlatformUserSummary, 
 	if lastLogin.Valid {
 		t := lastLogin.Time
 		s.LastLoginAt = &t
+	}
+	if pausedUntil.Valid {
+		t := pausedUntil.Time
+		s.PausedUntil = &t
 	}
 	s.Memberships = int(memberships)
 	return s, nil
@@ -402,8 +427,11 @@ func (d *PlatformUserDirectory) AccountState(ctx context.Context, id shared.ID) 
 // account does not exist.
 func (d *PlatformUserDirectory) ClearLockout(ctx context.Context, id shared.ID) error {
 	res, err := d.db.ExecContext(ctx, `
+		WITH doors AS (
+			UPDATE sign_in_doors SET failures = 0, locked_until = NULL, updated_at = now()
+			WHERE user_id = $1 RETURNING 1)
 		UPDATE users SET failed_login_attempts = 0, locked_until = NULL, updated_at = now()
-		WHERE id = $1`, id.String())
+		WHERE id = $1 AND (SELECT count(*) FROM doors) >= 0`, id.String())
 	if err != nil {
 		return fmt.Errorf("clear lockout: %w", err)
 	}
@@ -411,6 +439,17 @@ func (d *PlatformUserDirectory) ClearLockout(ctx context.Context, id shared.ID) 
 		return fmt.Errorf("%w: user", shared.ErrNotFound)
 	}
 	return nil
+}
+
+// HasSignInPause reports whether some place is paused for the account.
+func (d *PlatformUserDirectory) HasSignInPause(ctx context.Context, id shared.ID) (bool, error) {
+	var paused bool
+	if err := d.db.QueryRowContext(ctx, `
+		SELECT EXISTS (SELECT 1 FROM sign_in_doors WHERE user_id = $1 AND locked_until > now())`,
+		id.String()).Scan(&paused); err != nil {
+		return false, fmt.Errorf("sign-in pause: %w", err)
+	}
+	return paused, nil
 }
 
 // SetBlocked blocks an account platform-wide (users.status 'suspended', with

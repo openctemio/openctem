@@ -4,6 +4,7 @@ import { useState, useEffect, useMemo, useRef, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { Building2, Check, Loader2, LogOut, Plus, Search } from 'lucide-react'
 import { toast } from 'sonner'
+import { validateRedirectUrl } from '@/lib/redirect'
 import { navigateAfterSessionChange } from '@/lib/session-navigation'
 
 import { EntryActions, EntryCard, EntryHeader } from '@/components/entry'
@@ -21,7 +22,7 @@ import { env } from '@/lib/env'
 import { selectTenantAction, type LoginTenant } from '@/features/auth/actions/local-auth-actions'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import { useCancelDeletion } from '@/features/auth/hooks/use-cancel-deletion'
-import { CONTINUE_PATH } from '@/lib/middleware/config'
+import { continueHref } from '@/features/auth/lib/continue-href'
 import { formatDateTime } from '@/lib/app-locale'
 import { signOutOrSay } from '@/lib/sign-out'
 import { useCanCreateOrganization } from '@/features/auth/hooks/use-can-create-organization'
@@ -35,6 +36,12 @@ const SEARCH_THRESHOLD = 6
 interface PendingState {
   tenants: LoginTenant[]
   error: boolean
+}
+
+// The page the person was on their way to (a path of this site), else home.
+// Read at the time of use: useSearchParams would need a Suspense boundary.
+function nextPage(): string {
+  return validateRedirectUrl(new URLSearchParams(window.location.search).get('next'), '/')
 }
 
 // Parse tenants from a cookie. Client-only (the cookie is HttpOnly=false but
@@ -99,7 +106,7 @@ export default function SelectTenantPage() {
   useEffect(() => {
     const tenantCookie = getCookie(env.cookies.tenant)
     if (tenantCookie) {
-      navigateAfterSessionChange('/')
+      navigateAfterSessionChange(nextPage())
     }
   }, [])
 
@@ -128,7 +135,7 @@ export default function SelectTenantPage() {
         // before hard redirect. Without this, dashboard bootstrap may race with
         // cookie initialization and flash a 401 error before auto-recovering.
         await new Promise((resolve) => setTimeout(resolve, 100))
-        navigateAfterSessionChange('/', {
+        navigateAfterSessionChange(nextPage(), {
           flash: {
             kind: 'success',
             title: t('auth.selectTenant.selected', 'Organization selected'),
@@ -254,7 +261,7 @@ export default function SelectTenantPage() {
                   disabled={isPending || cancellingId !== null}
                   onClick={() =>
                     void cancelDeletion(tenant).then(
-                      (res) => res.success && navigateAfterSessionChange(CONTINUE_PATH)
+                      (res) => res.success && navigateAfterSessionChange(continueHref(nextPage()))
                     )
                   }
                 >

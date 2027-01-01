@@ -67,6 +67,11 @@ type TeamInvitationJobPayload struct {
 // TenantService handles tenant-related business operations.
 // Note: Tenants are displayed as "Teams" in the UI.
 type TenantService struct {
+	// secondPerson stores what the second person settings keep outside the
+	// settings document (SetSecondPersonStore); secondPersonWired overrides
+	// which matters are enforced (tests).
+	secondPerson      SecondPersonStore
+	secondPersonWired func(key string) bool
 	// factorAccess ends access that does not meet a two-factor rule.
 	factorAccess FactorAccess
 	// orgGate refuses accepting an invitation of a suspended organization
@@ -2115,6 +2120,7 @@ func (s *TenantService) UpdateGeneralSettings(ctx context.Context, tenantID stri
 		}
 		if input.Language != nil {
 			general.Language = *input.Language
+			general.LanguageChosen = *input.Language != ""
 		}
 		if input.Industry != nil {
 			general.Industry = *input.Industry
@@ -2370,7 +2376,7 @@ func (s *TenantService) SaveSecuritySettings(ctx context.Context, tenantID strin
 			security.ForbidToolInsecureTLS = *input.ForbidToolInsecureTLS
 		}
 		if input.HighRiskSecondApprover != nil {
-			security.HighRiskSecondApprover = *input.HighRiskSecondApprover
+			security.SetHighRiskSecondApprover(*input.HighRiskSecondApprover, time.Now())
 		}
 		if input.ToolHTTPHeaders != nil {
 			security.ToolHTTPHeaders = scanident.Normalize(*input.ToolHTTPHeaders)

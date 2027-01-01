@@ -19,6 +19,7 @@ import { BranchOnlyBadge } from '@/features/findings/components/branch-only-badg
 import { OutOfScopeBadge } from '@/features/shared/components/out-of-scope-badge'
 import { AssetMarkers } from '@/features/findings/components/cells/asset-markers'
 import { DuplicatesChip } from '@/features/findings/components/cells/duplicates-chip'
+import { NotSeenChip } from '@/features/findings/components/cells/not-seen-chip'
 import { FindingRowId } from '@/features/findings/components/cells/finding-row-id'
 import { FindingTitleCell } from '@/features/findings/components/cells/finding-title-cell'
 
@@ -40,7 +41,7 @@ const CONTROL_SELECTOR =
  * left) with the row menu at the end of their line (and the checkbox in select
  * mode); the title on up to two lines; the asset and the place on it, one line;
  * the id (the CVE, else the rule), the status and the exploit mark, then the
- * branch-only and duplicates marks
+ * branch-only, duplicates and not-seen marks
  * when the finding has them; last, whose turn it is (nothing when nobody's).
  * A tap anywhere on the card opens the finding; the title is
  * the link that does so from the keyboard, named by the whole title. The
@@ -141,8 +142,14 @@ export function FindingPhoneCard({ finding: f, selection, onOpen, menu }: Findin
         {f.branchOnly && <BranchOnlyBadge />}
         <OutOfScopeBadge hidden={f.assetOutOfScope} kind={f.assetOutOfScopeKind} />
         <DuplicatesChip count={f.duplicatesMarked} interactive={false} />
+        <NotSeenChip finding={f} interactive={false} />
       </div>
-      <FindingTurnPerson turn={f.turn} fixer={f.assignee} className="text-xs" />
+      <FindingTurnPerson
+        turn={f.turn}
+        fixer={f.assignee}
+        reviewer={f.reviewer}
+        className="text-xs"
+      />
     </div>
   )
 }

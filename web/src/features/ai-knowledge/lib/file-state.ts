@@ -1,7 +1,12 @@
 import type { StateTone } from '@/components/document-workspace/document-tree'
 import type { useTranslation } from '@/context/i18n-provider'
 
-import type { KnowledgeFile, KnowledgeSource, KnowledgeVersion } from '../api/use-ai-knowledge'
+import type {
+  KnowledgeFile,
+  KnowledgeSource,
+  KnowledgeVersion,
+  KnowledgeVisibility,
+} from '../api/use-ai-knowledge'
 
 type T = ReturnType<typeof useTranslation>['t']
 
@@ -39,13 +44,41 @@ export function versionWord(t: T, v: KnowledgeVersion): { label: string; tone: S
   return stateWord(t, v.quarantined ? 'heldBack' : 'waiting')
 }
 
-export function readersNote(t: T, s: Pick<KnowledgeSource, 'visibility' | 'team_ids'>): string {
-  return s.visibility === 'teams'
-    ? t('settings.ai.knowledge.teams', '{count, plural, one {# team} other {# teams}}', {
-        count: s.team_ids.length,
-      })
+/** Who reads a folder. A sensitive one that names no team stays with its managers. */
+export function readersNote(
+  t: T,
+  s: Pick<KnowledgeSource, 'visibility' | 'team_ids' | 'data_class'>
+): string {
+  if (s.visibility === 'teams') {
+    // Somebody who only reads is not told which teams.
+    return s.team_ids?.length
+      ? t('settings.ai.knowledge.teams', '{count, plural, one {# team} other {# teams}}', {
+          count: s.team_ids.length,
+        })
+      : t('settings.ai.knowledge.folder.teams', 'Only some teams')
+  }
+  return s.data_class === 'restricted'
+    ? t('settings.ai.knowledge.managers', 'Managers')
     : t('settings.ai.knowledge.everyone', 'Everyone')
 }
+
+/** What "sensitive" does and does not keep: who reads the texts, and where they can go. */
+export function restrictedNote(t: T, visibility: KnowledgeVisibility): string {
+  const who =
+    visibility === 'teams'
+      ? t('settings.ai.knowledge.restricted.teams', 'Only the teams you choose read it here.')
+      : t(
+          'settings.ai.knowledge.restricted.managers',
+          'Only people who manage AI knowledge read it here.'
+        )
+  return `${who} ${restrictedSpreads(t)}`
+}
+
+export const restrictedSpreads = (t: T) =>
+  t(
+    'settings.ai.knowledge.restricted.spreads',
+    'An answer of an AI agent can repeat it to everybody who may read the finding.'
+  )
 
 export function folderState(
   t: T,

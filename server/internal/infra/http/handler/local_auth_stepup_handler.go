@@ -124,7 +124,7 @@ func (h *LocalAuthHandler) GetStepUp(w http.ResponseWriter, r *http.Request) {
 		apierror.Unauthorized("User not authenticated").WriteJSON(w)
 		return
 	}
-	state, err := h.authService.GetStepUpState(r.Context(), userID, middleware.GetSessionID(r.Context()))
+	state, err := h.authService.GetStepUpState(r.Context(), userID, middleware.GetSessionID(r.Context()), middleware.GetTenantID(r.Context()))
 	if err != nil {
 		h.logger.Error("step-up state", "error", logger.SanitizeError(err))
 		apierror.InternalServerError("could not read re-authentication state").WriteJSON(w)
@@ -170,6 +170,17 @@ func (h *LocalAuthHandler) StepUp(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case err == nil:
 		writeNoStoreJSON(w, http.StatusOK, StepUpResponse{ValidUntil: until, WindowSeconds: int(authapp.StepUpWindow.Seconds())})
+	case writeProofError(w, err):
+	default:
+		h.logger.Error("step-up", "error", logger.SanitizeError(err))
+		apierror.InternalServerError("re-authentication failed").WriteJSON(w)
+	}
+}
+
+// writeProofError answers a refused proof of identity; false when err is not
+// one.
+func writeProofError(w http.ResponseWriter, err error) bool {
+	switch {
 	case errors.Is(err, authapp.ErrStepUpRequired):
 		apierror.BadRequest("Enter your authenticator code or password").WriteJSON(w)
 	case errors.Is(err, authapp.ErrStepUpCodeReused):
@@ -184,9 +195,9 @@ func (h *LocalAuthHandler) StepUp(w http.ResponseWriter, r *http.Request) {
 		apierror.New(http.StatusForbidden, middleware.CodeStepUpUnavailable,
 			"Sign in again to confirm your identity").WriteJSON(w)
 	default:
-		h.logger.Error("step-up", "error", logger.SanitizeError(err))
-		apierror.InternalServerError("re-authentication failed").WriteJSON(w)
+		return false
 	}
+	return true
 }
 
 // RecentAuthChecker is what middleware.RequireRecentAuth asks: when the
@@ -197,8 +208,8 @@ func (h *LocalAuthHandler) RecentAuthChecker() middleware.RecentAuthChecker {
 
 type recentAuthChecker struct{ svc *authapp.AuthService }
 
-func (c recentAuthChecker) RecentAuthAt(ctx context.Context, userID, sessionID string) (time.Time, error) {
-	at, err := c.svc.RecentAuthAt(ctx, userID, sessionID)
+func (c recentAuthChecker) RecentAuthAt(ctx context.Context, userID, sessionID, tenantID string) (time.Time, error) {
+	at, err := c.svc.RecentAuthAt(ctx, userID, sessionID, tenantID)
 	if errors.Is(err, authapp.ErrStepUpUnavailable) {
 		return time.Time{}, middleware.ErrNoRecentAuth
 	}
@@ -206,8 +217,8 @@ func (c recentAuthChecker) RecentAuthAt(ctx context.Context, userID, sessionID s
 }
 
 // SpendRecentAuth implements middleware.RecentAuthSpender (every_time).
-func (c recentAuthChecker) SpendRecentAuth(ctx context.Context, userID, sessionID string, notBefore time.Time) (bool, error) {
-	ok, err := c.svc.SpendRecentAuth(ctx, userID, sessionID, notBefore)
+func (c recentAuthChecker) SpendRecentAuth(ctx context.Context, userID, sessionID, tenantID string, notBefore time.Time) (bool, error) {
+	ok, err := c.svc.SpendRecentAuth(ctx, userID, sessionID, tenantID, notBefore)
 	if errors.Is(err, authapp.ErrStepUpUnavailable) {
 		return false, nil
 	}

@@ -28,6 +28,8 @@ export interface AdminIdentity {
   elevated_until?: string
   /** The platform role the session is elevated as (absent: not elevated). */
   elevated_as?: string
+  /** Until when requests that ride the step-up window need no code (validate only; absent: closed). */
+  step_up_until?: string
   /** Platform roles held (RFC-134). */
   roles?: string[]
   /** Platform permissions the session acts with now. */
@@ -314,6 +316,11 @@ export function adminCanElevate(admin: AdminIdentity | null | undefined): boolea
   return admin.role === 'readonly' && (admin.max_role ?? admin.role) !== 'readonly'
 }
 
+/** A read-only session that could unlock platform permission p. */
+export function adminMayUnlock(admin: AdminIdentity | null | undefined, p: string): boolean {
+  return !adminHas(admin, p) && adminCanElevate(admin) && adminMayHave(admin, p)
+}
+
 /** The built-in platform roles, in display order (RFC-134). */
 export const PLATFORM_ROLE_KEYS = [
   'platform_owner',
@@ -569,6 +576,9 @@ export interface PlatformUser {
   locked_until?: string
   /** The failures that still count towards a lock. */
   failed_logins: number
+  /** Places (a browser, a network, the code step) paused on their own. */
+  paused_places?: number
+  paused_until?: string
   /** The last counted failure; a try during a lock is not counted. */
   last_failed_login_at?: string
   /** wrong_password | wrong_code; absent when neither fits. */

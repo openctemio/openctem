@@ -5,11 +5,11 @@ package role
 
 import (
 	"errors"
-	"slices"
 	"time"
 
 	"github.com/google/uuid"
 
+	"github.com/openctemio/openctem/server/pkg/domain/aiperm"
 	"github.com/openctemio/openctem/server/pkg/domain/rolekey"
 )
 
@@ -149,7 +149,7 @@ func (r *Role) SetTemplate(t *TemplateOrigin) {
 		return
 	}
 	c := *t
-	c.Permissions = append([]string(nil), t.Permissions...)
+	c.Permissions = aiperm.CanonicalAll(t.Permissions)
 	r.template = &c
 }
 
@@ -174,7 +174,7 @@ func New(
 		isSystem:          false, // Custom roles are never system roles
 		hierarchyLevel:    hierarchyLevel,
 		hasFullDataAccess: hasFullDataAccess,
-		permissions:       permissions,
+		permissions:       aiperm.CanonicalAll(permissions),
 		createdAt:         now,
 		updatedAt:         now,
 		createdBy:         &createdBy,
@@ -205,7 +205,7 @@ func Reconstruct(
 		isSystem:          isSystem,
 		hierarchyLevel:    hierarchyLevel,
 		hasFullDataAccess: hasFullDataAccess,
-		permissions:       permissions,
+		permissions:       aiperm.CanonicalAll(permissions),
 		createdAt:         createdAt,
 		updatedAt:         updatedAt,
 		createdBy:         createdBy,
@@ -266,7 +266,7 @@ func (r *Role) IsCustom() bool {
 
 // HasPermission checks if the role has a specific permission.
 func (r *Role) HasPermission(permission string) bool {
-	return slices.Contains(r.permissions, permission)
+	return aiperm.Contains(r.permissions, permission)
 }
 
 // PermissionCount returns the number of permissions.
@@ -294,7 +294,7 @@ func (r *Role) SetPermissions(permissions []string) error {
 	if r.isSystem {
 		return ErrCannotModifySystemRole
 	}
-	r.permissions = permissions
+	r.permissions = aiperm.CanonicalAll(permissions)
 	r.updatedAt = time.Now()
 	return nil
 }
@@ -307,7 +307,7 @@ func (r *Role) AddPermission(permission string) error {
 	if r.HasPermission(permission) {
 		return nil // Already has permission
 	}
-	r.permissions = append(r.permissions, permission)
+	r.permissions = append(r.permissions, aiperm.Canonical(permission))
 	r.updatedAt = time.Now()
 	return nil
 }
@@ -319,7 +319,7 @@ func (r *Role) RemovePermission(permission string) error {
 	}
 	newPerms := make([]string, 0, len(r.permissions))
 	for _, p := range r.permissions {
-		if p != permission {
+		if aiperm.Canonical(p) != aiperm.Canonical(permission) {
 			newPerms = append(newPerms, p)
 		}
 	}

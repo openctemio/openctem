@@ -124,6 +124,19 @@ describe('GroupExceptionDialog', () => {
     expect(within(rows[0]).getByRole('link')).toHaveAttribute('href', '/findings/f-1')
   })
 
+  it('says it is checking, and is not offered, while the preview loads', async () => {
+    let answer: (v: typeof preview) => void = () => {}
+    api.preview.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    const user = userEvent.setup()
+    renderDialog()
+    await chooseReason(user, 'Risk accepted')
+    const checking = await screen.findByRole('button', { name: 'Checking who decides…' })
+    expect(checking).toBeDisabled()
+    await waitFor(() => expect(api.preview).toHaveBeenCalled())
+    answer(preview)
+    expect(await screen.findByRole('button', { name: 'Request exception' })).toBeEnabled()
+  })
+
   it("enforces the preview's minimum note length", async () => {
     const user = userEvent.setup()
     renderDialog()
@@ -187,6 +200,44 @@ describe('GroupExceptionDialog', () => {
     await user.click(await screen.findByRole('button', { name: 'Apply exception' }))
     await waitFor(() => expect(api.request).toHaveBeenCalledTimes(1))
     expect(toast.success).toHaveBeenCalledWith('Exception applied', expect.anything())
+  })
+
+  it('names no approvals when the exception covers no finding', async () => {
+    const user = userEvent.setup()
+    // What the API answers then: every finding left out, and an empty evaluation.
+    api.preview.mockResolvedValue({
+      evaluation: {
+        kind: 'accepted',
+        tier: '',
+        floor: '',
+        risk_class: '',
+        approvals_required: 0,
+        reasons: null,
+        security_pool: false,
+        security_pool_fallback: false,
+        step_up: false,
+        eligible_approvers: 0,
+        eligible_security_pool: 0,
+        satisfiable: true,
+        min_note_length: 0,
+        decide_within_days: 0,
+      },
+      members: [{ ...preview.members[2] }],
+      included: 0,
+      skipped: 1,
+    })
+    renderDialog()
+    await chooseReason(user, 'Risk accepted')
+
+    expect(await screen.findByText('0 findings covered, 1 left out.')).toBeInTheDocument()
+    expect(screen.getByText('Has a pending request')).toBeInTheDocument()
+    expect(screen.queryByTestId('approval-evaluation')).not.toBeInTheDocument()
+    expect(document.body.textContent).not.toMatch(/approvals? needed|Eligible approvers/)
+
+    await user.type(screen.getByLabelText('Note'), 'No window until December')
+    await user.click(screen.getByRole('button', { name: 'Request exception' }))
+    expect(await screen.findByText('No open finding is covered by this exception.')).toBeVisible()
+    expect(api.request).not.toHaveBeenCalled()
   })
 
   it('explains a pending exception (409) and refreshes the task', async () => {

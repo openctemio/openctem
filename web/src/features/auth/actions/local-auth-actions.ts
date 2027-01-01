@@ -16,6 +16,10 @@ import {
   MFA_SETUP_MAX_AGE_SECONDS,
   mfaSetupCookieName,
 } from '@/features/auth/lib/mfa-setup-cookie'
+import {
+  keepSignInDeviceCookie,
+  signInDeviceHeaders,
+} from '@/features/auth/lib/sign-in-device-cookie'
 import { MFA_CHALLENGE_COOKIE } from '@/features/auth/lib/oauth-cookies'
 import { redirect } from 'next/navigation'
 
@@ -25,6 +29,7 @@ import { LOCALE_COOKIE } from '@/lib/middleware/i18n'
 import { validateRedirectUrl } from '@/lib/redirect'
 import { setServerCookie, removeServerCookie } from '@/lib/cookies-server'
 import { devLog } from '@/lib/logger'
+import { isAuthErrorCode, SERVICE_UNAVAILABLE } from '@/features/auth/lib/auth-error-codes'
 import { clearSessionCookies, endApiSession } from '@/features/auth/lib/end-session'
 import { authEndpoints } from '@/lib/api/endpoints'
 import { browserContextHeaders } from '@/lib/api/browser-context-headers'
@@ -247,6 +252,9 @@ function extractRefreshFromSetCookie(response: Response): string | undefined {
   return undefined
 }
 
+/** An API that takes a sign-in step but does not answer in time counts as not available. */
+const SIGN_IN_TIMEOUT_MS = 30_000
+
 async function backendFetch<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
   const { data } = await backendFetchWithMeta<T>(endpoint, options)
   return data
@@ -292,6 +300,7 @@ async function backendFetchWithMeta<T>(
   }
 
   const refreshToken = extractRefreshFromSetCookie(response)
+  await keepSignInDeviceCookie(response)
   const data = (await response.json()) as T
   return { data, refreshToken }
 }
@@ -381,6 +390,8 @@ export async function loginAction(input: LoginInput): Promise<LoginResult> {
       LoginBackendResponse | MfaChallengeBackendResponse
     >(authEndpoints.login(), {
       method: 'POST',
+      headers: await signInDeviceHeaders(),
+      signal: AbortSignal.timeout(SIGN_IN_TIMEOUT_MS),
       body: JSON.stringify({
         email: input.email,
         password: input.password,
@@ -412,7 +423,7 @@ export async function loginAction(input: LoginInput): Promise<LoginResult> {
     return {
       success: false,
       error: error instanceof Error ? error.message : 'Login failed',
-      code: (error as { code?: unknown } | null)?.code as string | undefined,
+      code: signInRefusal(error),
       retryAfter: errorRetryAfter(error),
     }
   }
@@ -582,6 +593,7 @@ async function completeLoginTenants(
     const { data: tokenData, refreshToken: rotatedRefresh } =
       await backendFetchWithMeta<TokenExchangeResponse>(authEndpoints.token(), {
         method: 'POST',
+        signal: AbortSignal.timeout(SIGN_IN_TIMEOUT_MS),
         body: JSON.stringify({
           refresh_token: refreshToken,
           tenant_id: firstTenant.id,
@@ -641,8 +653,12 @@ async function completeLoginTenants(
     // NOTE: Permissions fetched via /api/v1/me/permissions API (not stored in cookie)
   } catch (tokenError) {
     devLog.error('[Login] Token exchange FAILED:', tokenError)
-    throw new Error(
-      `Login succeeded but token exchange failed: ${tokenError instanceof Error ? tokenError.message : 'Unknown error'}`
+    const { status } = (tokenError ?? {}) as { status?: unknown }
+    throw Object.assign(
+      new Error(
+        `Login succeeded but token exchange failed: ${tokenError instanceof Error ? tokenError.message : 'Unknown error'}`
+      ),
+      { status }
     )
   }
 
@@ -667,6 +683,19 @@ async function readMfaChallenge(): Promise<string | undefined> {
 function errorCode(error: unknown): string | undefined {
   const code = (error as { code?: unknown } | null)?.code
   return typeof code === 'string' ? code : undefined
+}
+
+/**
+ * The code of a refused sign-in step. No answer from the API (down, restarting,
+ * too slow) is not a refusal: it gets a code of its own, so nobody takes it for
+ * a wrong password. A code the API gave for this sign-in always wins.
+ */
+function signInRefusal(error: unknown): string | undefined {
+  const code = errorCode(error)
+  if (isAuthErrorCode(code)) return code
+  const { status, name } = (error ?? {}) as { status?: unknown; name?: unknown }
+  const noAnswer = status === 0 || status === 502 || status === 503 || status === 504
+  return noAnswer || name === 'TimeoutError' ? SERVICE_UNAVAILABLE : code
 }
 
 /** The Retry-After carried on a thrown backend error. */
@@ -706,6 +735,8 @@ export async function verifyMfaAction(input: {
       authEndpoints.mfaVerify(),
       {
         method: 'POST',
+        headers: await signInDeviceHeaders(),
+        signal: AbortSignal.timeout(SIGN_IN_TIMEOUT_MS),
         body: JSON.stringify({
           mfa_token: token,
           ...(input.recoveryCode
@@ -720,7 +751,7 @@ export async function verifyMfaAction(input: {
     return {
       success: false,
       error: error instanceof Error ? error.message : 'Verification failed',
-      code: errorCode(error),
+      code: signInRefusal(error),
       lockedUntil: errorLockedUntil(error),
       retryAfter: errorRetryAfter(error),
     }
@@ -821,7 +852,7 @@ export async function startMfaEnrollmentAction(): Promise<MfaEnrollmentStart> {
     return {
       success: false,
       error: error instanceof Error ? error.message : 'Could not start two-factor setup',
-      code: errorCode(error),
+      code: signInRefusal(error),
       retryAfter: errorRetryAfter(error),
     }
   }
@@ -847,6 +878,8 @@ export async function confirmMfaEnrollmentAction(code: string): Promise<LoginRes
       authEndpoints.mfaEnrollConfirm(),
       {
         method: 'POST',
+        headers: await signInDeviceHeaders(),
+        signal: AbortSignal.timeout(SIGN_IN_TIMEOUT_MS),
         body: JSON.stringify({ mfa_token: token, code: code.replace(/\s/g, '') }),
       }
     )
@@ -901,7 +934,7 @@ export async function confirmMfaEnrollmentAction(code: string): Promise<LoginRes
     return {
       success: false,
       error: error instanceof Error ? error.message : 'Verification failed',
-      code: errorCode(error),
+      code: signInRefusal(error),
       retryAfter: errorRetryAfter(error),
     }
   }
@@ -925,7 +958,7 @@ export async function finishMfaEnrollmentAction(): Promise<LoginResult> {
     return {
       success: false,
       error: error instanceof Error ? error.message : 'Sign-in failed',
-      code: errorCode(error),
+      code: signInRefusal(error),
     }
   }
 }
@@ -1373,6 +1406,7 @@ export async function resetPasswordAction(
   try {
     await backendFetch<{ message: string }>(authEndpoints.resetPassword(), {
       method: 'POST',
+      headers: await signInDeviceHeaders(),
       body: JSON.stringify({
         token,
         new_password: newPassword,

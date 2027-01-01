@@ -8,6 +8,7 @@ import { useFitCount } from '@/hooks/use-fit-count'
 import { HEALTH_ICON_CLASS } from '@/lib/health-colors'
 import type { ScanRecentRun } from '@/lib/api/scan-types'
 import { cn } from '@/lib/utils'
+import { formatPercent } from '@/lib/format-metric'
 import {
   MIN_RUNS_FOR_RATE,
   RUN_OUTCOME_HEALTH,
@@ -48,7 +49,7 @@ export function RunHistory({
   const summary = summarizeRuns(list)
   // Fewer runs than the rate needs: no rate at all (not a "-" placeholder);
   // the tooltip says how many runs it takes.
-  const rateText = list.length === 0 || summary.rate === null ? null : `${summary.rate}%`
+  const rateText = list.length === 0 || summary.rate === null ? null : formatPercent(summary.rate)
   const rateRef = React.useRef<HTMLSpanElement>(null)
   // The rate's room, read as the row is laid out (no first pass without it,
   // so the column's measured width already holds the rate).
@@ -72,7 +73,7 @@ export function RunHistory({
     ...lines,
     summary.rate === null
       ? t('scans.history.noRate', undefined, { min: MIN_RUNS_FOR_RATE })
-      : t('scans.history.rate', undefined, { rate: summary.rate }),
+      : t('scans.history.rate', undefined, { rate: formatPercent(summary.rate) }),
   ].join('. ')
   const shownOldestFirst = list.slice(0, Math.max(fit, 1)).reverse()
   return (
@@ -120,7 +121,7 @@ export function RunHistory({
         <p className="mt-1 text-muted-foreground">
           {summary.rate === null
             ? t('scans.history.noRate', undefined, { min: MIN_RUNS_FOR_RATE })
-            : t('scans.history.rateExplained', undefined, { rate: summary.rate })}
+            : t('scans.history.rateExplained', undefined, { rate: formatPercent(summary.rate) })}
         </p>
       </TooltipContent>
     </Tooltip>

@@ -20,6 +20,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/rolekey"
 	samldom "github.com/openctemio/openctem/server/pkg/domain/samlprovider"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/ssolock"
 	"github.com/openctemio/openctem/server/pkg/httpsec"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
@@ -432,6 +433,8 @@ func (h *SAMLHandler) Metadata(w http.ResponseWriter, r *http.Request) {
 
 // samlConfigView is the admin read/write shape (the IdP certificate is public).
 type samlConfigView struct {
+	// ID is the connection (read-only).
+	ID             string      `json:"id"`
 	IDPEntityID    string      `json:"idp_entity_id"`
 	IDPSSOURL      string      `json:"idp_sso_url"`
 	IDPCertificate string      `json:"idp_certificate"`
@@ -450,6 +453,7 @@ type samlConfigView struct {
 
 func toSAMLConfigView(p *samldom.SAMLProvider) samlConfigView {
 	v := samlConfigView{
+		ID:             p.ID().String(),
 		IDPEntityID:    p.IDPEntityID(),
 		IDPSSOURL:      p.IDPSSOURL(),
 		IDPCertificate: p.IDPCertificate(),
@@ -495,7 +499,7 @@ func (h *SAMLHandler) GetConfig(w http.ResponseWriter, r *http.Request) {
 
 // SetConfig handles PUT /api/v1/settings/saml (JWT admin).
 // @Summary Set an organization's SAML config
-// @Description Platform admin console: runs against the organization in the path. When the organization has an owner, the change is stored as pending (202, SSOChangeResponse) and takes effect only after an owner approves it; an organization without an owner yet gets it applied directly (200).
+// @Description Platform admin console: runs against the organization in the path. When the organization has an owner, the change is stored as pending (202, SSOChangeResponse) and takes effect only after an owner approves it; an organization without an owner yet gets it applied directly (200). With enabled_unchanged true, enabled is ignored and the connection stays on or off as it is; 404 when there is none.
 // @Tags Admin Organization SSO
 // @Produce json
 // @Param tenantId path string true "Organization ID"
@@ -507,7 +511,12 @@ func (h *SAMLHandler) SetConfig(w http.ResponseWriter, r *http.Request) {
 		apierror.Unauthorized("invalid tenant context").WriteJSON(w)
 		return
 	}
-	var body samlConfigView
+	var body struct {
+		samlConfigView
+		// EnabledUnchanged leaves the connection on or off as it is and ignores
+		// Enabled: a form may have been read before the connection was turned off.
+		EnabledUnchanged bool `json:"enabled_unchanged"`
+	}
 	if derr := json.NewDecoder(r.Body).Decode(&body); derr != nil {
 		apierror.BadRequest("invalid JSON body").WriteJSON(w)
 		return
@@ -520,6 +529,8 @@ func (h *SAMLHandler) SetConfig(w http.ResponseWriter, r *http.Request) {
 		DefaultRole:    string(body.DefaultRole),
 		AutoProvision:  body.AutoProvision,
 		Enabled:        body.Enabled,
+
+		EnabledUnchanged: body.EnabledUnchanged,
 	}
 
 	// Read it first so the owners are told whether it was added, or turned on
@@ -580,8 +591,16 @@ func (h *SAMLHandler) writeSetError(w http.ResponseWriter, err error) {
 		apierror.FromCode(apierror.CodeLastSSOConnection).WriteJSON(w)
 		return
 	}
+	if errors.Is(err, ssolock.ErrLocked) {
+		apierror.FromCode(apierror.CodeSSOLocked).WriteJSON(w)
+		return
+	}
 	if errors.Is(err, shared.ErrValidation) {
 		apierror.BadRequest("invalid SAML configuration").WriteJSON(w)
+		return
+	}
+	if errors.Is(err, samldom.ErrNotFound) {
+		apierror.NotFound("SAML configuration").WriteJSON(w)
 		return
 	}
 	h.logger.Error("set saml config failed", "error", err)

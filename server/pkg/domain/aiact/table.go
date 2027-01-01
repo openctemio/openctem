@@ -1,13 +1,17 @@
 package aiact
 
-import "slices"
+import (
+	"slices"
+
+	"github.com/openctemio/openctem/server/pkg/domain/aiperm"
+)
 
 // permissionsOf puts every permission of the product in exactly one group. A
 // new permission needs a line here (TestEveryPermissionHasOneGroup).
 var permissionsOf = map[Group][]string{ //nolint:gochecknoglobals // fixed table
 	GroupReadFindings: {
-		"ai_knowledge:read",
-		"ai_triage:read",
+		"ai:knowledge:read",
+		"ai:runs:read",
 		"dashboard:read",
 		"findings:exposures:read",
 		"findings:read",
@@ -53,7 +57,7 @@ var permissionsOf = map[Group][]string{ //nolint:gochecknoglobals // fixed table
 	// Work a person gave their own AI agent (docs/specs/agent-work.md). A kind
 	// of its own: switching comments off does not end it.
 	GroupTakeWork: {
-		"ai_work:take",
+		"ai:work:assign_own",
 	},
 	GroupFix: {
 		"findings:fix_apply",
@@ -72,7 +76,7 @@ var permissionsOf = map[Group][]string{ //nolint:gochecknoglobals // fixed table
 	},
 	GroupTasks: {
 		"findings:remediation:write",
-		"ai_triage:trigger",
+		"ai:work:assign",
 	},
 	GroupPentestResult: {
 		"pentest:campaigns:write",
@@ -146,11 +150,11 @@ var permissionsOf = map[Group][]string{ //nolint:gochecknoglobals // fixed table
 	GroupAdmin: {
 		"dashboards:org:view",
 		"findings:views:share",
-		"ai_knowledge:manage",
-		"ai_settings:read",
-		"ai_settings:limit",
-		"ai_access:manage",
-		"ai_connections:manage",
+		"ai:knowledge:manage",
+		"ai:settings:read",
+		"ai:settings:limit",
+		"ai:access:manage",
+		"ai:connections:manage",
 		"assets:groups:write",
 		"attack_surface:scope:delete",
 		"attack_surface:scope:write",
@@ -259,10 +263,11 @@ var carriedFor = map[string]Group{ //nolint:gochecknoglobals // fixed table
 	"findings:credentials:read":  GroupReadFindings,
 }
 
-// fixedList is what no change mode and no setting moves off our page. What is
-// never an AI's (approvals, secrets, administration) is listed too, so the
-// list is whole on its own. A delete is on it unless its permission is named
-// as recoverable, so a new one is on it until someone decides otherwise.
+// fixedList is what, when it asks, asks on our page: no change mode moves it.
+// Its permissions always ask. What is never an AI's (approvals, secrets,
+// administration) is listed too, so the list is whole on its own. A delete is
+// on it unless its permission is named as recoverable, so a new one is on it
+// until someone decides otherwise.
 var fixedList = struct { //nolint:gochecknoglobals // fixed table
 	groups      map[Group]bool
 	permissions map[string]bool
@@ -280,10 +285,10 @@ var fixedList = struct { //nolint:gochecknoglobals // fixed table
 // notCarried are permissions of a kind an AI may do, which no connection
 // carries.
 //
-//   - ai_triage:trigger starts the organization's own AI, which spends its
+//   - ai:work:assign starts the organization's own AI, which spends its
 //     budget. Only a signed-in person does that.
 var notCarried = map[string]bool{ //nolint:gochecknoglobals // fixed table
-	"ai_triage:trigger": true,
+	"ai:work:assign": true,
 }
 
 // ownScopeOnly are permissions a connection carries only through a scope made
@@ -291,18 +296,19 @@ var notCarried = map[string]bool{ //nolint:gochecknoglobals // fixed table
 // allow these with it. Not the same as notCarried, which takes a permission
 // from every scope.
 //
-//   - ai_work:take takes work a person gave their own application.
+//   - ai:work:assign_own takes work a person gave their own application.
 var ownScopeOnly = map[string]bool{ //nolint:gochecknoglobals // fixed table
-	"ai_work:take": true,
+	"ai:work:assign_own": true,
 }
 
 // OwnScopeOnly reports whether no wide scope carries perm.
-func OwnScopeOnly(perm string) bool { return ownScopeOnly[perm] }
+func OwnScopeOnly(perm string) bool { return ownScopeOnly[aiperm.Canonical(perm)] }
 
 // MayCarry reports whether an AI application's connection may hold perm at
 // all, through any scope. It grants nothing: the person must hold it, and Decide speaks for each
 // act.
 func MayCarry(perm string) bool {
+	perm = aiperm.Canonical(perm)
 	g, ok := GroupOf(perm)
 	if !ok || notCarried[perm] {
 		return false
@@ -313,6 +319,7 @@ func MayCarry(perm string) bool {
 
 // Reads reports whether perm only reads.
 func Reads(perm string) bool {
+	perm = aiperm.Canonical(perm)
 	g, ok := GroupOf(perm)
 	if n, narrow := carriedFor[perm]; narrow {
 		g = n

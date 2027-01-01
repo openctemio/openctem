@@ -33,6 +33,7 @@ import { OrganizationProviderButtons } from './organization-provider-buttons'
 import { SocialProviderButtons } from './social-provider-buttons'
 
 import { isHttpsUrl, validateRedirectUrl } from '@/lib/redirect'
+import { selectTenantHref } from '@/lib/select-tenant-href'
 import { keepAcrossReload } from '@/lib/deployment-skew'
 import { keepSignInEmail, takeSignInEmail } from '@/features/auth/lib/old-tab-note'
 import { authErrorText, retryAfterVars } from '@/features/auth/lib/auth-error-codes'
@@ -44,6 +45,7 @@ import { useTranslation } from '@/context/i18n-provider'
 
 // Import schema and server actions
 import { loginSchema, type LoginInput } from '../schemas/auth.schema'
+import { answerOrUnreachable } from '../lib/answer-or-unreachable'
 import { sessionEndedMessage } from '../lib/session-ended'
 import { translatingResolver } from '../lib/translating-resolver'
 import {
@@ -189,6 +191,8 @@ export function LoginForm({
   // loads, the block keeps its place (SocialProviderButtons).
   const { data: authProviders, error: authProvidersError } = useAuthProviders()
   const emailUnavailable = useEmailUnavailable()
+  // Without email there is no reset to ask for: the administrator hands one out.
+  const lockHintKey = emailUnavailable ? 'auth.login.lockHintNoEmail' : 'auth.login.lockHint'
 
   // Check for error from OAuth/SSO callback
   // Only a known code's message is shown, never the raw parameter: a crafted
@@ -302,11 +306,13 @@ export function LoginForm({
   function onSubmit(data: LoginInput) {
     startAttempt()
     attempt(async () => {
-      const result = await loginAction({
-        email: data.email,
-        password: data.password,
-        captchaToken: captchaRequired ? captchaToken : undefined,
-      })
+      const result: LoginResult = await answerOrUnreachable(
+        loginAction({
+          email: data.email,
+          password: data.password,
+          captchaToken: captchaRequired ? captchaToken : undefined,
+        })
+      )
       if (captchaRequired) setCaptchaReset((n) => n + 1)
 
       if (result.success && result.mfaRequired && result.mfaPurpose) {
@@ -359,7 +365,7 @@ export function LoginForm({
       // way back to an invitation: accepting it opens the new organization.
       if (result.requiresTenantSelection && !viaInvitation) {
         toast.success(t('auth.login.selectTeam', 'Please select a team to continue'))
-        router.push('/select-tenant')
+        router.push(selectTenantHref(safeRedirectTo))
         return
       }
 
@@ -395,7 +401,7 @@ export function LoginForm({
       setFailure(t('auth.login.emailNotVerified', 'Your email address is not verified yet.'))
     } else if (result.code === 'CAPTCHA_REQUIRED') {
       setCaptchaRequired(true)
-      setFailure(`${t('auth.login.captchaRequired')} ${t('auth.login.lockHint')}`)
+      setFailure(`${t('auth.login.captchaRequired')} ${t(lockHintKey)}`)
     } else {
       const text = authErrorText(
         result.code,
@@ -406,9 +412,7 @@ export function LoginForm({
       if (result.code === 'INVALID_CREDENTIALS') setPasswordRefused(true)
       // Every account's refusal says it, so it tells nobody whether this one is
       // locked, and the person with the right password learns why it may fail.
-      setFailure(
-        result.code === 'INVALID_CREDENTIALS' ? `${text} ${t('auth.login.lockHint')}` : text
-      )
+      setFailure(result.code === 'INVALID_CREDENTIALS' ? `${text} ${t(lockHintKey)}` : text)
     }
   }
 

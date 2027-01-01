@@ -68,7 +68,9 @@ const admin = {
 const step = (name: RegExp) => screen.getByRole('button', { name, expanded: undefined })
 const openStep = () => screen.getByTestId('mcp-own-way').dataset.step
 
-function show(props: Partial<typeof admin>, way = '') {
+type Orgs = Pick<React.ComponentProps<typeof ConnectPanel>, 'organizations' | 'currentOrgId'>
+
+function show(props: Partial<typeof admin> & Orgs, way = '') {
   window.history.replaceState(null, '', `/settings/mcp${way && `?way=${way}`}`)
   return render(<ConnectPanel {...member} {...props} />)
 }
@@ -85,11 +87,11 @@ beforeEach(() => {
 describe('where the AI runs', () => {
   it('starts with a ready-made application, and reads nothing the answer does not need', async () => {
     show(admin)
-    const way = screen.getByRole('combobox', { name: 'Where does your AI run?' })
-    expect(way).toHaveTextContent('In a ready-made AI application')
+    const way = screen.getByRole('combobox', { name: 'What do you want to connect?' })
+    expect(way).toHaveTextContent('A ready-made AI application')
     expect(asked).toEqual({ clients: false, reach: false })
     await userEvent.click(way)
-    await userEvent.click(await screen.findByRole('option', { name: 'In your own AI agent' }))
+    await userEvent.click(await screen.findByRole('option', { name: 'Your own AI agent' }))
     expect(window.location.search).toBe('?way=own')
     expect(openStep()).toBe('1')
   })
@@ -381,5 +383,29 @@ describe('it does not connect', () => {
     await user.click(screen.getByRole('button', { name: 'It does not connect?' }))
     await user.click(screen.getByRole('button', { name: 'Tools are missing' }))
     expect(screen.queryByRole('button', { name: 'Open Policy' })).toBeNull()
+  })
+})
+
+describe('a person in several organizations', () => {
+  const line = /Each organization is its own connection/
+  const several = {
+    currentOrgId: '0199b6a0-0000-7000-8000-000000000001',
+    organizations: [
+      { id: '0199b6a0-0000-7000-8000-000000000001', slug: 'nova-shop', name: 'Nova Shop' },
+      { id: '7d1f3a52-0c4e-4b9a-9e63-2f8b5c6d1a07', slug: 'nova-pay', name: 'Nova Pay' },
+    ],
+  }
+
+  it.each(['', 'own'])('is told each organization is its own connection (%s)', (way) => {
+    show({ ...member, ...several }, way)
+    expect(screen.getByText(line)).toBeVisible()
+  })
+
+  it('says nothing about it to someone in one organization, or for a key', () => {
+    const { unmount } = show(member)
+    expect(screen.queryByText(line)).toBeNull()
+    unmount()
+    show({ ...member, ...several }, 'job')
+    expect(screen.queryByText(line)).toBeNull()
   })
 })

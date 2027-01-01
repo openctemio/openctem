@@ -26,10 +26,10 @@ One upgrade for many findings: `list_remediation_groups`, and for a CVE the `upg
 
 ## Start work
 
-The person confirms each one on a page. For many findings that costs many clicks, so do it only when the work takes longer than this conversation, or when they ask for it:
+Set the findings of a group to in progress when you start on it, in one call, up to 200:
 
 ```json
-{"tool": "update_findings", "arguments": {"finding_ids": ["018f5a1e-0000-7000-8000-000000000001"], "status": "in_progress", "reason": "Upgrade of openssl in the web image"}}
+{"tool": "update_findings", "arguments": {"changes": [{"finding_id": "018f5a1e-0000-7000-8000-000000000001", "status": "in_progress", "reason": "Upgrade of openssl in the web image"}, {"finding_id": "018f5a1e-0000-7000-8000-000000000002", "status": "in_progress", "reason": "Upgrade of openssl in the web image"}]}}
 ```
 
 ## Report the fix
@@ -48,6 +48,6 @@ It takes only findings that are in progress and assigned to the person, their gr
 {"tool": "propose_finding_status", "arguments": {"finding_id": "018f5a1e-0000-7000-8000-000000000001", "status": "accepted", "closure_reason": "no_fix_available", "justification": "Written by AI for the person who asks. The vendor delivers the repaired version in March. Until then the service is reachable from the office network only (firewall rule 212, seen on 29 January).", "expires_at": "2026-03-31T00:00:00Z"}}
 ```
 
-`closure_reason` is one of risk_accepted, compensating_control, wont_fix, no_fix_available. Another person decides. A `conflict` means that a request waits already.
+`closure_reason` is one of risk_accepted, compensating_control, wont_fix, no_fix_available. The answer says whether it waits for an approver. A `conflict` means that a request waits already.
 
 Hand-over and questions: `add_finding_comment`.

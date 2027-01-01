@@ -117,6 +117,8 @@ type FPPolicyDecision struct {
 	// SecondLookRaised, when set, is set to true once a second look was
 	// raised for the decision (a bulk uses it to guarantee at least one).
 	SecondLookRaised *bool
+	// ActivitySource is where the decision came from ("mcp"; empty: "api").
+	ActivitySource string
 }
 
 // FalsePositivePolicy answers how a false positive on the finding would be
@@ -135,7 +137,7 @@ func (s *VulnerabilityService) FalsePositivePolicy(ctx context.Context, tenantID
 	if err != nil {
 		return FPPolicyDecision{}, err
 	}
-	if err := s.assertFindingScope(ctx, f); err != nil {
+	if err := s.assertMayWorkOn(ctx, tid, f); err != nil {
 		return FPPolicyDecision{}, err
 	}
 	return s.falsePositivePolicy(ctx, tid, fid)
@@ -184,18 +186,21 @@ func (s *VulnerabilityService) applySinglePerson(ctx context.Context, a *vulnera
 	by := a.RequestedBy
 	accepted := vulnerability.FindingStatus(a.RequestedStatus) == vulnerability.FindingStatusAccepted
 	changes := map[string]any{
-		"approval_id":      a.ID.String(),
-		"requested_status": a.RequestedStatus,
-		"closure_reason":   a.ClosureReason.String(),
-		"justification":    a.Justification,
-		"approved_by":      by.String(),
-		"single_person":    true,
+		secondLookApprovalKey:      a.ID.String(),
+		activityRequestedStatusKey: a.RequestedStatus,
+		activityClosureReasonKey:   a.ClosureReason.String(),
+		"justification":            a.Justification,
+		activityApprovedByKey:      by.String(),
+		activitySinglePersonKey:    true,
 	}
 	if accepted {
 		changes["accept_approval"] = d.Level
 		changes["acceptance_end"] = a.ExpiresAt.UTC().Format(time.RFC3339)
 	} else {
 		changes["fp_approval"] = d.Level
+	}
+	if a.RequestedVia != "" {
+		changes[activityRequestedViaKey] = a.RequestedVia
 	}
 	for _, extra := range extras {
 		for k, v := range extra {
@@ -205,26 +210,33 @@ func (s *VulnerabilityService) applySinglePerson(ctx context.Context, a *vulnera
 		}
 	}
 	entry, err := vulnerability.NewFindingActivity(a.TenantID, a.FindingID, vulnerability.ActivityApprovalApproved,
-		&by, vulnerability.ActorTypeUser, changes, vulnerability.SourceAPI, nil)
+		&by, vulnerability.ActorTypeUser, changes, vulnerability.ActivitySource(approvalActivitySource(d.ActivitySource)), nil)
 	if err != nil {
 		return nil, fmt.Errorf("failed to build the decision activity: %w", err)
 	}
 	if err := store.CreateApplied(ctx, a, entry); err != nil {
 		return nil, err
 	}
+	s.secondLook(ctx, a, d)
+	s.logger.Info("finding decision made by one person under the organization's level",
+		"finding_id", a.FindingID.String(), "status", a.RequestedStatus, "level", d.Level)
+	return a, nil
+}
+
+// secondLook flags, by the organization's share, a false positive one person
+// decided alone.
+func (s *VulnerabilityService) secondLook(ctx context.Context, a *vulnerability.Approval, d FPPolicyDecision) {
+	accepted := vulnerability.FindingStatus(a.RequestedStatus) == vulnerability.FindingStatusAccepted
 	if !accepted && d.SecondLookPercent > 0 && sampled(d.SecondLookPercent) {
 		if raiser, ok := s.findingRepo.(decisionReviewRaiser); ok {
 			if _, err := raiser.RaiseDecisionReview(ctx, a.TenantID, a.FindingID, DecisionReviewSecondLook,
-				map[string]any{"approval_id": a.ID.String(), "second_look_percent": d.SecondLookPercent}); err != nil {
+				map[string]any{secondLookApprovalKey: a.ID.String(), "second_look_percent": d.SecondLookPercent}); err != nil {
 				s.logger.Warn("second look: raise review", "error", logger.SanitizeError(err))
 			} else if d.SecondLookRaised != nil {
 				*d.SecondLookRaised = true
 			}
 		}
 	}
-	s.logger.Info("finding decision made by one person under the organization's level",
-		"finding_id", a.FindingID.String(), "status", a.RequestedStatus, "level", d.Level)
-	return a, nil
 }
 
 // sampled answers true with probability percent/100 (crypto/rand: the

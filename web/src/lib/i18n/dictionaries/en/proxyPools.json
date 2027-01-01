@@ -151,7 +151,7 @@
   "proxyPools.scanner.source.proxyLabel": "Pool {pool}, proxy {label}",
   "proxyPools.scanner.source.sensor": "Sensor {name}, scanning without a proxy",
   "proxyPools.scanner.title": "Scanner addresses",
-  "proxyPools.scoreLabel": "Health score {pct}%",
+  "proxyPools.scoreLabel": "Health score {pct}",
   "proxyPools.sensor.direct": "Direct",
   "proxyPools.sensor.directConfirm": "Go direct",
   "proxyPools.sensor.directDesc": "The organization's proxies are on. A direct sensor sends its scan traffic from its own address, around them.",

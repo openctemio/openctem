@@ -803,6 +803,7 @@ func (r *MemberLifecycleRepository) ErasePersonalData(ctx context.Context, tenan
 		    password_hash = NULL, credentials_changed_at = clock_timestamp(), keycloak_id = NULL,
 		    email_verification_token = NULL, email_verification_expires_at = NULL,
 		    password_reset_token = NULL, password_reset_expires_at = NULL,
+		    mail_reset_token = NULL, mail_reset_expires_at = NULL, mail_reset_sent_at = NULL,
 		    status = 'inactive', erased_at = NOW(), updated_at = NOW()
 		WHERE id = $1 AND erased_at IS NULL`,
 		userID.String(), label, ErasedEmail(userID)); err != nil {
@@ -810,6 +811,10 @@ func (r *MemberLifecycleRepository) ErasePersonalData(ctx context.Context, tenan
 	}
 	if _, err = tx.ExecContext(ctx, `DELETE FROM user_mfa WHERE user_id = $1`, userID.String()); err != nil {
 		return fmt.Errorf("remove second factor: %w", err)
+	}
+	// The account row stays, so the sign-in counts do not go with it.
+	if _, err = tx.ExecContext(ctx, `DELETE FROM sign_in_doors WHERE user_id = $1`, userID.String()); err != nil {
+		return fmt.Errorf("remove sign-in counts: %w", err)
 	}
 	// What the person watched is personal data too (the rows are already gone
 	// for the tenant they were offboarded from; this covers any left over).

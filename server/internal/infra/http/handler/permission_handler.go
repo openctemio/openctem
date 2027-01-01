@@ -12,6 +12,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/accesscontrol"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
+	"github.com/openctemio/openctem/server/pkg/domain/aiperm"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
@@ -91,7 +92,9 @@ func (h *PermissionHandler) GetMyPermissions(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	// Sort permissions for consistent ETag
+	// Both spellings of the renamed permissions, for an open tab of the
+	// previous web console. Sorted for a consistent ETag.
+	permissions = aiperm.WithBothSpellings(permissions)
 	sort.Strings(permissions)
 
 	// Generate ETag from permissions and version

@@ -66,9 +66,12 @@ type TenantHandler struct {
 	scoringVersions ScoringVersionReader
 	previewLimit    *tenantRateLimiter
 	moduleService   *module.ModuleService
-	lifecycleWorker *assetapp.AssetLifecycleWorker
-	validator       *validator.Validator
-	logger          *logger.Logger
+	// announceApprovals tells the approvers about a level change made
+	// through the second person settings (optional).
+	announceApprovals ApprovalChangeAnnouncer
+	lifecycleWorker   *assetapp.AssetLifecycleWorker
+	validator         *validator.Validator
+	logger            *logger.Logger
 	// selfServiceCreation allows POST /tenants when no sign-up policy is
 	// wired (SIGNUP_MODE=open). Off by default: organizations are then created by the
 	// platform administrator only.
@@ -2324,6 +2327,9 @@ type GeneralSettingsResponse struct {
 	Language string `json:"language"`
 	Industry string `json:"industry"`
 	Website  string `json:"website"`
+	// WriteLanguage is the language the organization chose for stored text,
+	// absent when it chose none.
+	WriteLanguage string `json:"write_language,omitempty"`
 }
 
 // SecuritySettingsResponse represents security settings.
@@ -2406,10 +2412,11 @@ func toSettingsResponse(s *tenant.Settings) SettingsResponse {
 
 	return SettingsResponse{
 		General: GeneralSettingsResponse{
-			Timezone: s.General.Timezone,
-			Language: s.General.Language,
-			Industry: s.General.Industry,
-			Website:  s.General.Website,
+			WriteLanguage: s.General.WriteLanguage(),
+			Timezone:      s.General.Timezone,
+			Language:      s.General.Language,
+			Industry:      s.General.Industry,
+			Website:       s.General.Website,
 		},
 		Security: &SecuritySettingsResponse{
 			SSOEnforced:           s.Security.SSOEnforced,

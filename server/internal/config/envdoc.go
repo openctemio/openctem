@@ -16,7 +16,7 @@ const (
 )
 
 var componentTitles = []struct{ ID, Title, Intro string }{
-	{"api", "API server", "Read by the API server at start-up (`server`). The server refuses to start when a variable under one of its prefixes is a likely misspelling of a listed name, or when a typed value does not parse; `server -check-config` runs the same checks without starting."},
+	{"api", "API server", "Read by the API server at start-up (`server`). The server refuses to start when a variable under one of its prefixes is a likely misspelling of a listed name, or when a typed value does not parse; `server -check-config` runs the same checks without starting, including for a setting of a removed feature that is still set."},
 	{"tool", "Administration tools", "Read by the command-line tools shipped with the server (`bootstrap-admin`, `rekey`, `openctem-signer`, ...), in addition to the database variables."},
 	{"web", "Web console", "Read by the Next.js web console. `NEXT_PUBLIC_*` values are compiled into the browser bundle at build time: never put a secret in one."},
 	{"gateway", "Gateway", "Read by the bundled Caddy gateway (`server/deploy/gateway`)."},

@@ -618,7 +618,7 @@ describe('ExposureFlowViz on a wide card', () => {
     render(<ExposureFlowViz result={flow} />)
     expect(screen.getByTestId('exposure-flow')).toHaveAttribute('data-band', 'wide')
     expect(
-      screen.getByRole('link', { name: 'P0: 9 findings, 1% of actionable' })
+      screen.getByRole('link', { name: 'P0: 9 findings, 1.1% of actionable' })
     ).toBeInTheDocument()
     expect(hrefOf(/^Findings received 602$/)).toBe(intake.drill)
     expect(hrefOf(/^New or reopened 312$/)).toBe(intake.drill)
@@ -635,7 +635,7 @@ describe('ExposureFlowViz on a wide card', () => {
     ).toBeInTheDocument()
     // created 20 + reopened 2 of the 312 new or reopened.
     expect(
-      screen.getByRole('link', { name: 'nuclei: 22 new or reopened, 7% of new or reopened' })
+      screen.getByRole('link', { name: 'nuclei: 22 new or reopened, 7.1% of new or reopened' })
     ).toBeInTheDocument()
     // The source keeps one colour on its row and both arcs.
     const row = screen.getByRole('link', { name: /^nuclei Sensor 402 findings/ })
@@ -653,7 +653,7 @@ describe('ExposureFlowViz on a wide card', () => {
     act(() => arc.focus())
     const tip = screen.getByRole('tooltip')
     expect(within(tip).getByText('Share of new or reopened')).toBeInTheDocument()
-    expect(within(tip).getByText('7%')).toBeInTheDocument()
+    expect(within(tip).getByText('7.1%')).toBeInTheDocument()
     expect(within(tip).getByRole('link', { name: 'View 3 receipts' })).toHaveAttribute(
       'href',
       intake.sources[0].drill
@@ -709,6 +709,16 @@ describe('ExposureFlowViz on a wide card', () => {
     const [label, figure] = [...open.children] as HTMLElement[]
     expect(label).toHaveTextContent('Open')
     expect(figure).toHaveTextContent('791')
+  })
+
+  it('never cuts an outcome label: it wraps, and the figures of the row stay on one line', () => {
+    const restore = atWidth(390)
+    render(<ExposureFlowViz result={flow} />)
+    for (const tile of within(screen.getByTestId('flow-outcomes')).getAllByRole('link')) {
+      expect(tile.firstElementChild).not.toHaveClass('truncate')
+      expect(tile).toHaveClass('content-between')
+    }
+    restore()
   })
 
   it.each([
@@ -823,7 +833,7 @@ describe('ExposureFlowViz on a wide card', () => {
 
   it('lights a class on focus: centre swaps, the tooltip opens with its list, Escape closes it', () => {
     render(<ExposureFlowViz result={flow} />)
-    const arc = screen.getByRole('link', { name: 'P0: 9 findings, 1% of actionable' })
+    const arc = screen.getByRole('link', { name: 'P0: 9 findings, 1.1% of actionable' })
     act(() => arc.focus())
     expect(screen.getByTestId('flow-centre')).toHaveTextContent('9')
     const tip = screen.getByRole('tooltip')

@@ -444,6 +444,9 @@ func (p *AssetProcessor) processBatch(
 			continue
 		}
 		names = append(names, name)
+		if at := p.genericNameAt(ctisAsset, rt.stored.Type, name); at != "" {
+			names = append(names, at)
+		}
 	}
 
 	p.logger.Debug("collected asset names for lookup",
@@ -497,7 +500,7 @@ func (p *AssetProcessor) processBatch(
 	}
 	// Identifier matching (nil when no identity store is wired or the lookup
 	// failed: name and IP matching only, as before).
-	idx := p.prepareIdentity(ctx, tenantID, report, cfg)
+	idx := p.prepareIdentity(ctx, tenantID, report, cfg, existingMap)
 	source := ""
 	if report.Tool != nil {
 		source = report.Tool.Name
@@ -544,6 +547,20 @@ func (p *AssetProcessor) processBatch(
 		// When the source last saw this asset (its last_seen, never later
 		// than the report).
 		seenAt := assetSeenAt(ctisAsset, observedAt)
+
+		// The name a machine is stored under. A generic one ("localhost")
+		// gets its address when the plain name belongs to another machine.
+		storedName := normalizedName
+		// cache remembers what this report asset landed on for the later
+		// ones: by the name it reports, except a generic name, which says
+		// nothing about the next asset.
+		cache := func(a *asset.Asset) {
+			if asset.IsGenericHostName(normalizedName) {
+				existingMap[a.Name()] = a
+				return
+			}
+			existingMap[normalizedName] = a
+		}
 
 		// mergeInto folds this report asset into an existing one. A report
 		// that may not change the asset (RFC-040 §5.3) only marks it seen,
@@ -621,11 +638,17 @@ func (p *AssetProcessor) processBatch(
 			if skipExcluded(excl, newAsset, ctisAsset.ID, output) {
 				return
 			}
+			if storedName != normalizedName {
+				if err := newAsset.UpdateName(storedName); err != nil {
+					addError(output, fmt.Sprintf("asset %s (%s): %v", ctisAsset.ID, shortName(storedName), err))
+					return
+				}
+			}
 			newAssets = append(newAssets, newAsset)
 			held = append(held, newAsset)
 			assetMap[ctisAsset.ID] = newAsset.ID()
 			alterRefs[ctisAsset.ID] = true
-			existingMap[normalizedName] = newAsset
+			existingMap[storedName] = newAsset
 			isNew[newAsset.ID().String()] = true
 			if idx != nil {
 				idx.attach(i, newAsset, coreType, normalizedName, source)
@@ -643,7 +666,7 @@ func (p *AssetProcessor) processBatch(
 						map[string]any{"kind": string(c.kind), "value": c.value}, normalizedName, coreType)
 				}
 				nameTaken := hasNameMatch && !nameMatch.ID().Equals(existing.ID())
-				if nameTaken && !idx.vetoed(nameMatch, idx.incoming[i], allKinds) {
+				if nameTaken && !asset.IsGenericHostName(normalizedName) && !idx.vetoed(nameMatch, idx.incoming[i], allKinds) {
 					// The name belongs to another asset with no conflicting
 					// identifier: likely the same machine recorded twice.
 					idx.review(existing, nameMatch, asset.DuplicateReasonIdentifierConflict,
@@ -654,7 +677,7 @@ func (p *AssetProcessor) processBatch(
 					rename(existing, string(m.kind))
 				}
 				if !nameTaken {
-					existingMap[normalizedName] = existing
+					cache(existing)
 				}
 				continue
 			}
@@ -679,7 +702,14 @@ func (p *AssetProcessor) processBatch(
 			}
 		}
 
-		// 2. Exact name.
+		// 2. Exact name. A generic name counts only with an address in
+		// common; another machine with it is looked up by address below and
+		// has a name of its own.
+		if hasNameMatch {
+			if at := p.genericNameAt(ctisAsset, coreType, normalizedName); at != "" && !p.sameGenericHost(idx, i, nameMatch, ctisAsset) {
+				storedName, hasNameMatch = at, false
+			}
+		}
 		if hasNameMatch {
 			if idx != nil {
 				if k, vetoed := idx.vetoKind(nameMatch, idx.incoming[i], allKinds); vetoed {
@@ -700,7 +730,7 @@ func (p *AssetProcessor) processBatch(
 				if shouldAdoptName(existing, normalizedName, true) {
 					rename(existing, "hostname")
 				}
-				existingMap[normalizedName] = existing
+				cache(existing)
 				continue
 			}
 		}
@@ -731,7 +761,11 @@ func (p *AssetProcessor) processBatch(
 					rename(existing, result.CorrelationType)
 				}
 				// Cache for later assets in same batch
-				existingMap[normalizedName] = existing
+				cache(existing)
+				continue
+			}
+			if existing := existingMap[storedName]; storedName != normalizedName && existing != nil {
+				mergeInto(existing)
 				continue
 			}
 			createNew()
@@ -936,8 +970,8 @@ func (p *AssetProcessor) processBatch(
 
 	// Step 10: Web evidence (status, title, snippet, optional screenshot) of
 	// the assets this report may change (RFC-081).
-	p.recordWebEvidence(ctx, tenantID, report, existingMap, mayChange)
-	p.recordWebContent(ctx, tenantID, report, existingMap, mayChange)
+	p.recordWebEvidence(ctx, tenantID, report, existingMap, assetMap, mayChange)
+	p.recordWebContent(ctx, tenantID, report, existingMap, assetMap, mayChange)
 
 	// Step 8: the report's typed relationships (CTIS 2.0 relationships[];
 	// a service's certificate, an address's ports) and a host's placement.

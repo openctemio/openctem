@@ -126,7 +126,9 @@ export function SettingsRow({
             {icon}
           </span>
         )}
-        <div className="min-w-0 flex-1">
+        {/* `self-baseline`: the row's first baseline is the label's, not the
+            icon's, so a heading beside the rows lines up with it. */}
+        <div className="min-w-0 flex-1 self-baseline">
           <div id={labelId} className="text-body font-medium">
             {label}
           </div>

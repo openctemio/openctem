@@ -118,6 +118,9 @@ type Run struct {
 	EvaluatedAt    *time.Time
 	ReportsCount   int
 	FindingsCount  int
+	// CloseRefusal is the code of why the last verdict closed no finding,
+	// "" when it may close or the run predates it.
+	CloseRefusal string
 	// PipelineID is the pipeline the run belongs to (nil only for runs that
 	// predate pipelines and were not backfilled).
 	PipelineID *shared.ID

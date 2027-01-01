@@ -40,7 +40,7 @@ import {
   isPendingSSOChange,
   PENDING_SSO_MESSAGE,
 } from '@/features/sso-approvals/api/use-sso-changes'
-import { CopyableValue } from '@console/features/sso/components/copyable-value'
+import { CopyableValue } from '@/components/copyable-value'
 import {
   downloadSpMetadata,
   createSamlAddress,
@@ -52,7 +52,11 @@ import {
 import { samlDraftKey, useSamlSignInTest } from '@console/features/saml/lib/use-saml-test'
 import { SamlTestResultView } from '@console/features/saml/components/saml-test-result'
 import { AdminApiError } from '@console/lib/admin-api/client'
-import { emptySamlConfig, type SamlConfig } from '@console/features/saml/types/saml.types'
+import {
+  emptySamlConfig,
+  type SamlConfig,
+  type SamlConfigSave,
+} from '@console/features/saml/types/saml.types'
 import { RoleRequiredNotice } from '@console/features/admin-console/components/role-required-notice'
 import {
   samlIdPComplete,
@@ -68,6 +72,7 @@ import {
   vendorUploadsMetadata,
 } from '@console/features/sso-setup/components/saml-vendor-guide'
 import { SetupValues } from '@console/features/sso-setup/components/setup-values'
+import { TurnOffConnectionAction } from '@console/features/sso-lock/components/turn-off-connection'
 import { useStepStateLabel } from '@console/features/sso-setup/components/step-state-label'
 import { useTranslation } from '@/context/i18n-provider'
 
@@ -77,6 +82,8 @@ export const SSO_WRITE = 'platform.tenants.sso.write'
 interface SamlConfigFormProps {
   /** Organization being configured. */
   tenantId: string
+  /** The organization's name. */
+  organization: string
   /** Organization slug: the removal confirmation asks for it. */
   tenantSlug: string
   /** The identity provider: picks the instructions of steps 1 and 2. */
@@ -110,6 +117,7 @@ function hostOf(address: string): string {
  */
 export function SamlConfigForm({
   tenantId,
+  organization,
   tenantSlug,
   vendor,
   canManage,
@@ -207,11 +215,13 @@ export function SamlConfigForm({
     setForm((f) => ({ ...f, [key]: value }))
 
   // Saves the form (an owner approves it when the organization has one).
-  // `enabled` overrides the stored switch: Turn on and Turn off are saves.
+  // Turn on and Turn off are saves with `enabled`. Without it the server keeps
+  // the connection on or off as it is, which this page may not know.
   const handleSave = async (enabled?: boolean) => {
-    const payload: SamlConfig = {
+    const payload: SamlConfigSave = {
       ...form,
       enabled: enabled ?? form.enabled,
+      enabled_unchanged: enabled === undefined,
       allowed_domains: domainsText
         .split(',')
         .map((d) => d.trim().toLowerCase())
@@ -864,6 +874,18 @@ export function SamlConfigForm({
                   >
                     {t('admin.ssoSetup.enable.turnOff', 'Turn off')}
                   </Button>
+                  {data?.id && (
+                    <TurnOffConnectionAction
+                      tenantId={tenantId}
+                      organization={organization}
+                      connectionId={data.id}
+                      label="SAML"
+                      onDone={() => {
+                        void mutate()
+                        onChanged?.()
+                      }}
+                    />
+                  )}
                 </>
               ) : tested ? (
                 <Button onClick={() => void handleSave(true)} disabled={isSaving}>
@@ -969,8 +991,12 @@ export function SamlConfigForm({
           title={t('confirm.saml.removeTitle', 'Remove the SAML configuration?')}
           desc={t(
             'confirm.saml.removeDesc',
-            'People can no longer sign in through the identity provider. Make sure they have another way to sign in first. The stored certificate and settings are deleted; you can configure SAML again from scratch.'
+            'People can no longer sign in through the identity provider, so check they have another way first.'
           )}
+          consequences={[
+            t('confirm.idp.sessionsContinue', 'Open sessions continue; "Turn off now" ends them'),
+            t('confirm.saml.settingsDeleted', 'The stored certificate and settings are deleted'),
+          ]}
           confirmText={t('confirm.saml.removeButton', 'Remove SAML')}
           typeToConfirm={tenantSlug || undefined}
           destructive

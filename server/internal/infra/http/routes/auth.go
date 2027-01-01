@@ -14,11 +14,14 @@ func registerAuthRoutes(router Router, h Handlers, cfg *config.Config, authCfg A
 	// Create auth-specific rate limiter for brute-force protection
 	// SECURITY: These endpoints are critical attack vectors and need stricter limits
 	authRateLimiter := newAuthRateLimiter("auth")
-	loginRL := authRateLimiter.LoginMiddleware()
 	registerRL := authRateLimiter.RegisterMiddleware()
 	passwordRL := authRateLimiter.PasswordMiddleware()
 	tokenExchangeRL := authRateLimiter.TokenExchangeMiddleware()
 	mfaRL := authRateLimiter.MFAMiddleware()
+	// Password and code checks: a correct one does not count against the
+	// address.
+	signInRL := authRateLimiter.SignInMiddleware()
+	mfaVerifyRL := authRateLimiter.MFAVerifyMiddleware()
 	// Federated sign-in (OAuth, OIDC, SAML) and the IdP's back-channel
 	// logout have budgets of their own, apart from the password sign-in
 	// limit: many people sign in through SSO from one office address, and
@@ -100,7 +103,7 @@ func registerAuthRoutes(router Router, h Handlers, cfg *config.Config, authCfg A
 			r.POST("/register", registerHandler.ServeHTTP)
 
 			// Login - strict rate limit (5/min)
-			loginHandler := ChainFunc(h.LocalAuth.Login, crossSite, loginRL)
+			loginHandler := ChainFunc(h.LocalAuth.Login, crossSite, signInRL)
 			r.POST("/login", loginHandler.ServeHTTP)
 
 			// Second login step (2FA). Authorized only by the short-lived
@@ -108,11 +111,11 @@ func registerAuthRoutes(router Router, h Handlers, cfg *config.Config, authCfg A
 			// challenge, and per IP), not the login one: the sign-ins that led
 			// here must not use up the code attempts. Guessing is bounded by
 			// the challenge's attempt cap and the per-user lockout.
-			mfaVerifyHandler := ChainFunc(h.LocalAuth.VerifyMFA, crossSite, mfaRL)
+			mfaVerifyHandler := ChainFunc(h.LocalAuth.VerifyMFA, crossSite, mfaVerifyRL)
 			r.POST("/mfa/verify", mfaVerifyHandler.ServeHTTP)
 			mfaEnrollStartHandler := ChainFunc(h.LocalAuth.StartMFAEnrollment, crossSite, mfaRL)
 			r.POST("/mfa/enroll/start", mfaEnrollStartHandler.ServeHTTP)
-			mfaEnrollConfirmHandler := ChainFunc(h.LocalAuth.ConfirmMFAEnrollment, crossSite, mfaRL)
+			mfaEnrollConfirmHandler := ChainFunc(h.LocalAuth.ConfirmMFAEnrollment, crossSite, mfaVerifyRL)
 			r.POST("/mfa/enroll/confirm", mfaEnrollConfirmHandler.ServeHTTP)
 
 			// Second-factor challenge for a signed-in session that an
@@ -314,6 +317,20 @@ func registerUserRoutes(
 			}
 			r.POST("/start", localAuthHandler.ReplaceMFA, append(csrf, replaceRL.PasswordMiddleware())...)
 			r.POST("/complete", localAuthHandler.ConfirmReplaceMFA, append(append([]Middleware{}, csrf...), replaceRL.LoginMiddleware())...)
+		}, middlewares...)
+	}
+
+	// The proof of a first authenticator for an owner who has no password: a
+	// code mailed to the account's own address. A new self route, so under
+	// /api/v1/me; same CSRF check and rate limit as the other two-factor calls.
+	if provider.SupportsLocal() && localAuthHandler != nil {
+		router.Group("/api/v1/me/2fa", func(r Router) {
+			var mw []Middleware
+			if csrfProtectionMiddleware != nil {
+				mw = append(mw, csrfProtectionMiddleware)
+			}
+			r.POST("/email-code", localAuthHandler.RequestSetupEmailCode,
+				append(mw, newAuthRateLimiter("account-2fa-email-code").PasswordMiddleware())...)
 		}, middlewares...)
 	}
 

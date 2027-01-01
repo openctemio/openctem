@@ -11,7 +11,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/openctemio/openctem/server/pkg/domain/aiaccess"
 	"github.com/openctemio/openctem/server/pkg/domain/ssochange"
+	"github.com/openctemio/openctem/server/pkg/domain/ssodraft"
 )
 
 // plainRoleFields are files whose "role" is not a role in the organization:
@@ -96,5 +98,30 @@ func TestSSOChangePayload_ShowsTheShownRoleKey(t *testing.T) {
 		if got := string(toSSOChangeResponse(c).Payload); !strings.Contains(got, want) || string(c.Payload) != in {
 			t.Errorf("%s answers %s, stored %s", in, got, c.Payload)
 		}
+	}
+}
+
+// The owner's review of a prepared sign-in setup names every role by its shown key.
+func TestOrganizationSSOReview_ShowsTheShownRoleKey(t *testing.T) {
+	raw, err := json.Marshal(toOrganizationSSOReview(&ssodraft.Review{
+		Replaces: "connection", PreparedByRole: "fix_lead", KeptRole: "fixer", NewPeopleRole: "fixer",
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`"role":"remediation_lead"`, `"kept":{"domains":[],"auto_provision":false,"role":"remediator"`, `"new_people":{"domains":[],"role":"remediator"`} {
+		if !strings.Contains(string(raw), want) {
+			t.Errorf("no %s in %s", want, raw)
+		}
+	}
+}
+
+// Only a built-in role is renamed: an organization's own role may have the slug.
+func TestAIAccessRole_ShowsTheShownRoleKey(t *testing.T) {
+	if got := toAIAccessRole(aiaccess.Role{Slug: "fixer", System: true}).Slug; got != "remediator" {
+		t.Errorf("built-in: %q", got)
+	}
+	if got := toAIAccessRole(aiaccess.Role{Slug: "fixer"}).Slug; got != "fixer" {
+		t.Errorf("the organization's own: %q", got)
 	}
 }

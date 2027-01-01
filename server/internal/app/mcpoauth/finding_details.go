@@ -42,6 +42,10 @@ type Choice struct {
 	// Level is how much the application may do; empty when the page did not
 	// offer the choice.
 	Level AccessLevel
+	// AskBeforeChanges: whether the person wants to be asked before each
+	// change. nil means that the page did not say: the choice of their last
+	// connection of this application stays.
+	AskBeforeChanges *bool
 	// Work is the kinds of work the person ticked. nil means that the page said
 	// nothing about work: what they agreed to before stays.
 	Work []aiagentwork.Kind

@@ -41,7 +41,7 @@ export default function AdminOverviewPage() {
   const admin = useAdmin()
   const { t } = useTranslation()
   const overview = useAdminOverview()
-  const activity = useAdminAuditLogs({ page: 1, perPage: 10 })
+  const activity = useAdminAuditLogs({ page: 1, perPage: 10, kind: 'changes' })
   // The installation's own state (disk, backup, certificates, services,
   // updates) belongs in the attention queue too.
   const system = useAdminSystem()
@@ -56,7 +56,7 @@ export default function AdminOverviewPage() {
     () =>
       mergeAttention(
         o ? buildAttention(o, admin) : [],
-        sys ? buildSystemAttention(sys) : [],
+        sys ? buildSystemAttention(sys, o?.platform.platform_sensors.total) : [],
         buildFeedAttention(freshness.data),
         buildJobAttention(operations.data?.controllers),
         buildLeakedFieldsAttention(leakedFields.data),

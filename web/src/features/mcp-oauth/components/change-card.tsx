@@ -14,7 +14,6 @@ import { formatAbsoluteTime } from '@/lib/format-metric'
 import { safeHref } from '@/lib/safe-href'
 import { toDisplayBlock, toDisplayText } from '@/lib/untrusted-text'
 
-import { fetchShownFindings } from '../api/confirmations'
 import {
   CHANGE_SEVERITIES,
   type ChangeCount,
@@ -24,7 +23,7 @@ import {
   type ChangeView,
 } from '../lib/change-view'
 
-/** Records loaded with one press of "See all" and "Show more". */
+/** Records shown with one press of "See all" and "Show more". */
 const PAGE = 50
 const NAME_CHARS = 240
 /** The list page of each kind of record, for "Open in the list". */
@@ -37,10 +36,25 @@ const LISTS: Record<string, string> = {
 /**
  * One change before it is made: what, how many, from which value to which,
  * what follows, who receives data, and whether it can be undone. Names of
- * records and what the AI wrote are data and shown as such.
+ * records and what the AI wrote are data and shown as such. With `before`, the
+ * change as it was shown until now, what differs is marked.
  */
-export function ChangeCard({ view }: { view: ChangeView }) {
+export function ChangeCard({
+  view,
+  before,
+  loadRecords,
+  choices,
+}: {
+  view: ChangeView
+  before?: ChangeView
+  /** Every record of the change, for "See all". */
+  loadRecords: () => Promise<ChangeRecord[]>
+  /** The list the person picks from, in place of the list of records. */
+  choices?: ReactNode
+}) {
   const { t } = useTranslation()
+  const differs = (of: (v: ChangeView) => unknown) =>
+    before !== undefined && JSON.stringify(of(view)) !== JSON.stringify(of(before))
   const follows = view.follows ?? []
   const list =
     view.filter && LISTS[view.kind] ? safeHref(`${LISTS[view.kind]}?${view.filter}`) : undefined
@@ -48,10 +62,22 @@ export function ChangeCard({ view }: { view: ChangeView }) {
     <div className="space-y-4" data-slot="change-card">
       <p className="text-sm font-medium">
         {t(`mcp.change.act.${view.act}`, undefined, { count: view.count })}
+        {differs((v) => [v.act, v.count]) && <Changed />}
       </p>
       <Severities by={view.by_severity} />
-      <Fields fields={view.fields} kind={view.kind} />
-      <Records view={view} />
+      <Fields
+        fields={view.fields}
+        kind={view.kind}
+        changed={(f) => differs((v) => v.fields?.find((x) => x.name === f.name))}
+      />
+      {choices ?? (
+        <Records
+          key={view.ids?.join() ?? ''}
+          view={view}
+          load={loadRecords}
+          changed={differs((v) => [v.ids, v.examples])}
+        />
+      )}
       {list && (
         <Button asChild variant="outline" size="sm">
           <Link href={list} target="_blank">
@@ -60,7 +86,7 @@ export function ChangeCard({ view }: { view: ChangeView }) {
         </Button>
       )}
       {view.text && (
-        <Section title={t('mcp.change.text', 'Written by the AI')}>
+        <Section title={t('mcp.change.text', 'Written by the AI')} changed={differs((v) => v.text)}>
           <pre
             className="bg-surface-sunken text-dense max-h-60 overflow-auto rounded-md p-3 break-words whitespace-pre-wrap"
             translate="no"
@@ -69,10 +95,19 @@ export function ChangeCard({ view }: { view: ChangeView }) {
           </pre>
         </Section>
       )}
-      <Counts title={t('mcp.change.leftOut', 'Left as they are')} counts={view.left_out} />
-      <Counts title={t('mcp.change.lost', 'Lost for good')} counts={view.lost} strong />
+      <Counts
+        title={t('mcp.change.leftOut', 'Left as they are')}
+        counts={view.left_out}
+        changed={differs((v) => v.left_out)}
+      />
+      <Counts
+        title={t('mcp.change.lost', 'Lost for good')}
+        counts={view.lost}
+        changed={differs((v) => v.lost)}
+        strong
+      />
       {view.sends_to && view.sends_to.length > 0 && (
-        <Section title={t('mcp.change.sendsTo', 'Sent to')}>
+        <Section title={t('mcp.change.sendsTo', 'Sent to')} changed={differs((v) => v.sends_to)}>
           <ul className="space-y-1 text-sm">
             {view.sends_to.map((r) => (
               <li key={r.name} className="break-words">
@@ -88,7 +123,10 @@ export function ChangeCard({ view }: { view: ChangeView }) {
         </Section>
       )}
       {(follows.length > 0 || Boolean(view.asks)) && (
-        <Section title={t('mcp.confirm.fix.then', 'After you confirm:')}>
+        <Section
+          title={t('mcp.confirm.fix.then', 'After you confirm:')}
+          changed={differs((v) => [v.follows, v.asks])}
+        >
           <ul className="list-disc space-y-1 ps-5 text-sm">
             {Boolean(view.asks) && (
               <li>
@@ -115,21 +153,43 @@ export function ChangeCard({ view }: { view: ChangeView }) {
           : view.undo === 'yes'
             ? t('mcp.change.undo.yes', 'You can undo this')
             : t('mcp.change.undo.no', 'This cannot be undone')}
+        {differs((v) => [v.undo, v.undo_days]) && <Changed />}
       </p>
       {view.sign_in_again && (
-        <p className="text-sm">{t('mcp.change.signIn', 'You sign in again to confirm')}</p>
+        <p className="text-sm">{t('mcp.change.signIn', 'You may have to sign in again')}</p>
       )}
     </div>
   )
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+/** Marks what is not as the person saw it before. */
+function Changed() {
+  const { t } = useTranslation()
+  return (
+    <span className="text-warning ms-2 text-xs font-medium">
+      {t('mcp.change.changed', 'Changed')}
+    </span>
+  )
+}
+
+function Section({
+  title,
+  changed,
+  children,
+}: {
+  title: string
+  changed?: boolean
+  children: ReactNode
+}) {
   const id = useId()
   return (
     <section aria-labelledby={id} className="space-y-1">
-      <h2 id={id} className="text-muted-foreground text-cap">
-        {title}
-      </h2>
+      <div>
+        <h2 id={id} className="text-muted-foreground text-cap inline">
+          {title}
+        </h2>
+        {changed && <Changed />}
+      </div>
       {children}
     </section>
   )
@@ -168,7 +228,15 @@ function useValueText(kind: string) {
   }
 }
 
-function Fields({ fields, kind }: { fields?: ChangeField[]; kind: string }) {
+export function Fields({
+  fields,
+  kind,
+  changed,
+}: {
+  fields?: ChangeField[]
+  kind: string
+  changed?: (f: ChangeField) => boolean
+}) {
   const { t } = useTranslation()
   const text = useValueText(kind)
   if (!fields || fields.length === 0) return null
@@ -194,6 +262,7 @@ function Fields({ fields, kind }: { fields?: ChangeField[]; kind: string }) {
               </>
             )}
             <span className="font-medium">{text(f.type, f.new)}</span>
+            {changed?.(f) && <Changed />}
           </span>
         ),
       }))}
@@ -201,33 +270,36 @@ function Fields({ fields, kind }: { fields?: ChangeField[]; kind: string }) {
   )
 }
 
-function Records({ view }: { view: ChangeView }) {
+function Records({
+  view,
+  load,
+  changed,
+}: {
+  view: ChangeView
+  load: () => Promise<ChangeRecord[]>
+  changed: boolean
+}) {
   const { t } = useTranslation()
   const id = useId()
-  const [rows, setRows] = useState<ChangeRecord[] | null>(null)
-  const [asked, setAsked] = useState(0)
+  const [all, setAll] = useState<ChangeRecord[] | null>(null)
+  const [open, setOpen] = useState(PAGE)
   const [state, setState] = useState<'idle' | 'busy' | 'failed'>('idle')
   const examples = view.examples ?? []
-  const shown = rows ?? examples
-  const ids = view.kind === 'finding' ? (view.ids ?? []) : []
-  const left = ids.length === 0 ? 0 : rows ? ids.length - asked : ids.length - examples.length
+  const shown = all ? all.slice(0, open) : examples
+  const left = view.count - shown.length
   if (shown.length === 0 && left === 0) return null
 
   const more = async () => {
+    if (all) {
+      setOpen((n) => n + PAGE)
+      return
+    }
     setState('busy')
     try {
-      const got = await fetchShownFindings(ids.slice(asked, asked + PAGE))
-      const own = new Map(examples.map((e) => [e.id, e.fields]))
-      setRows((r) => [
-        ...(r ?? []),
-        ...got.map((f) => ({
-          id: f.id,
-          name: f.title,
-          severity: f.severity,
-          fields: own.get(f.id),
-        })),
-      ])
-      setAsked((n) => Math.min(n + PAGE, ids.length))
+      const got = await load()
+      // A list that is not whole is not "all".
+      if (got.length !== view.count) throw new Error('records missing')
+      setAll(got)
       setState('idle')
     } catch {
       setState('failed')
@@ -236,6 +308,7 @@ function Records({ view }: { view: ChangeView }) {
 
   return (
     <div className="space-y-2">
+      {changed && <Changed />}
       <ul
         className="max-h-80 divide-y overflow-auto rounded-md border"
         tabIndex={0}
@@ -256,18 +329,14 @@ function Records({ view }: { view: ChangeView }) {
       {left > 0 && (
         <Button variant="outline" size="sm" disabled={state === 'busy'} onClick={() => void more()}>
           {state === 'busy' && <Loader2 className="size-4 animate-spin" aria-hidden />}
-          {rows
+          {all
             ? t('mcp.confirm.fix.more', 'Show more ({count} left)', { count: left })
-            : t('mcp.confirm.fix.all', 'See all {count}', { count: ids.length })}
+            : t('mcp.confirm.fix.all', 'See all {count}', { count: view.count })}
         </Button>
       )}
       <FieldError
         id={`${id}-list`}
-        error={
-          state === 'failed'
-            ? t('mcp.confirm.fix.listFailed', 'Could not load the findings.')
-            : null
-        }
+        error={state === 'failed' ? t('mcp.change.listFailed', 'Could not load the list.') : null}
       />
     </div>
   )
@@ -276,16 +345,18 @@ function Records({ view }: { view: ChangeView }) {
 function Counts({
   title,
   counts,
+  changed,
   strong,
 }: {
   title: string
   counts?: ChangeCount[]
+  changed?: boolean
   strong?: boolean
 }) {
   const { t } = useTranslation()
   if (!counts || counts.length === 0) return null
   return (
-    <Section title={title}>
+    <Section title={title} changed={changed}>
       <ul className={strong ? 'space-y-1 text-sm font-medium' : 'space-y-1 text-sm'}>
         {counts.map((c) => (
           <li key={c.what}>{t(`mcp.change.counted.${c.what}`, undefined, { count: c.count })}</li>

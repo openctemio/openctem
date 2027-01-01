@@ -58,7 +58,7 @@ describe('Approvals badge', () => {
   afterEach(() => cleanup())
 
   it('uses the key the bootstrap seeds', () => {
-    expect(PENDING_APPROVALS_COUNT_URL).toBe('/api/v1/approvals?status=pending&page=1&per_page=1')
+    expect(PENDING_APPROVALS_COUNT_URL).toBe('/api/v1/approvals?queue=review&page=1&per_page=1')
   })
 
   it('reads the seeded count without a request, and refreshes on demand', async () => {
@@ -67,7 +67,8 @@ describe('Approvals badge', () => {
     await waitFor(() => expect(getByTestId('approvals').textContent).toBe('3'))
     expect(get).not.toHaveBeenCalled()
 
-    get.mockResolvedValue({ status_counts: { pending: 2 } })
+    // The organization has more pending requests than this person can decide.
+    get.mockResolvedValue({ status_counts: { pending: 9 }, to_decide: 2 })
     await refreshPendingApprovalCount()
     expect(get).toHaveBeenCalledWith(PENDING_APPROVALS_COUNT_URL)
     await waitFor(() => expect(getByTestId('approvals').textContent).toBe('2'))

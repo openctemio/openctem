@@ -23,7 +23,8 @@ func NewConnectionUsageRepository(db *DB) *ConnectionUsageRepository {
 var _ identityprovider.UsageReader = (*ConnectionUsageRepository)(nil)
 
 // connectionUsageSQL: $1 organization, $2 connection, $3 to $5 whether the
-// Google, Microsoft and GitHub sign-ins are on, $6 the owner role.
+// Google, Microsoft and GitHub sign-ins are on, $6 the owner role, $7 to
+// count as if single sign-on were not required.
 //
 // It reads the members with their identities once and groups them, and the
 // owners once. Holding the owner role is what v_user_effective_role calls an
@@ -36,7 +37,7 @@ var _ identityprovider.UsageReader = (*ConnectionUsageRepository)(nil)
 // too many people who may lose access: an identity counts for the connection
 // asked about whatever bound it, and as another way in only when an
 // organization's sign-on bound it.
-const connectionUsageSQL = `
+var connectionUsageSQL = `
 WITH conn AS (
 	SELECT p.id, NULL::uuid AS scope, ` + workingOIDCSQL + ` AS working,
 	       CASE p.provider
@@ -66,18 +67,19 @@ WITH conn AS (
 	 WHERE m.tenant_id = $1 AND m.status = 'active' AND (m.expires_at IS NULL OR m.expires_at > now())
 	 GROUP BY m.user_id, u.password_hash
 ), owner AS MATERIALIZED (
-	SELECT r.user_id, COALESCE(f.enabled, FALSE) AS two_factor
+	SELECT r.user_id, COALESCE(f.enabled AND ` + factorCountsSQL("f", "$1") + `, FALSE) AS two_factor
 	  FROM user_roles r LEFT JOIN user_mfa f ON f.user_id = r.user_id
 	 WHERE r.tenant_id = $1 AND r.role_id = $6
 ), way AS (
 	SELECT w.user_id IS NOT NULL AS is_owner, m.through,
-	       m.another OR (m.own AND (NOT o.required OR COALESCE(w.two_factor, FALSE))) AS other
+	       m.another OR (m.own AND (NOT o.required OR $7 OR COALESCE(w.two_factor, FALSE))) AS other
 	  FROM member m LEFT JOIN owner w ON w.user_id = m.user_id
 	 CROSS JOIN (SELECT COALESCE((settings -> 'security' ->> 'sso_enforced')::boolean, FALSE) AS required
 	               FROM tenants WHERE id = $1) o
 )
 SELECT EXISTS (SELECT 1 FROM conn WHERE id = $2), COUNT(*), COUNT(*) FILTER (WHERE through),
-       COUNT(*) FILTER (WHERE through AND NOT other), COUNT(*) FILTER (WHERE is_owner AND other)
+       COUNT(*) FILTER (WHERE through AND NOT other), COUNT(*) FILTER (WHERE is_owner AND other), COUNT(*) FILTER (WHERE is_owner),
+       COALESCE((SELECT (settings -> 'security' ->> 'sso_enforced')::boolean FROM tenants WHERE id = $1), FALSE)
   FROM way`
 
 // ConnectionUsage implements identityprovider.UsageReader.
@@ -91,8 +93,8 @@ func (r *ConnectionUsageRepository) ConnectionUsage(ctx context.Context, q ident
 		u     identityprovider.ConnectionUsage
 	)
 	if err := r.db.QueryRowContext(ctx, connectionUsageSQL, q.TenantID.String(), id.String(),
-		q.SocialGoogle, q.SocialMicrosoft, q.SocialGitHub, role.OwnerRoleID.String()).
-		Scan(&found, &u.Members, &u.CanSignIn, &u.MayLoseAccess, &u.OwnersStillIn); err != nil {
+		q.SocialGoogle, q.SocialMicrosoft, q.SocialGitHub, role.OwnerRoleID.String(), q.AsIfNotRequired).
+		Scan(&found, &u.Members, &u.CanSignIn, &u.MayLoseAccess, &u.OwnersStillIn, &u.Owners, &u.Required); err != nil {
 		return identityprovider.ConnectionUsage{}, fmt.Errorf("count connection usage: %w", err)
 	}
 	if !found {

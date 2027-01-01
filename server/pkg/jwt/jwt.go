@@ -12,6 +12,7 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
 
+	"github.com/openctemio/openctem/server/pkg/domain/aiperm"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/rolekey"
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
@@ -86,12 +87,7 @@ type Claims struct {
 
 // HasPermission checks if the claims include a specific permission.
 func (c *Claims) HasPermission(permission string) bool {
-	for _, p := range c.Permissions {
-		if p == permission {
-			return true
-		}
-	}
-	return false
+	return aiperm.Contains(c.Permissions, permission)
 }
 
 // HasAnyPermission checks if the claims include any of the specified permissions.

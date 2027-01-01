@@ -22,6 +22,16 @@ const PROBLEMS: Record<string, readonly [key: string, title: string, hint: strin
     'The AI model is not available',
     'An owner or administrator chooses another one.',
   ],
+  no_credit: [
+    'noCredit',
+    'The AI service has no credit',
+    'An administrator of your organization can add credit with the provider.',
+  ],
+  platform_no_credit: [
+    'platformNoCredit',
+    'The AI service has no credit',
+    'A platform administrator can add credit with the provider.',
+  ],
   timeout: ['timeout', 'The answer took too long', 'Ask again, or ask for less at once.'],
   unreadable_reply: ['unreadable', 'The AI answer was not usable', 'Ask again.'],
   too_many_steps: ['steps', 'This question needs too many steps', 'Ask for less at once.'],
@@ -31,6 +41,16 @@ const PROBLEMS: Record<string, readonly [key: string, title: string, hint: strin
   ASSISTANT_LIMIT_REACHED: ['limit', 'You have reached your question limit', ''],
   ASSISTANT_BUDGET_USED: ['budget', 'The AI budget is used up', ''],
   budget: ['budget', 'The AI budget is used up', ''],
+  ASSISTANT_OWN_LIMIT_USED: [
+    'ownBudget',
+    'Organization AI limit used up',
+    'An administrator of your organization can change it.',
+  ],
+  own_budget: [
+    'ownBudget',
+    'Organization AI limit used up',
+    'An administrator of your organization can change it.',
+  ],
   ASSISTANT_BUSY: ['busy', 'Too many answers are being written', 'Ask again in a moment.'],
   ASSISTANT_ANSWER_RUNNING: [
     'running',
@@ -63,6 +83,8 @@ const OTHER = ['other', 'Something went wrong', 'Ask again.'] as const
 const AGAIN = new Set([
   'provider_error',
   'provider_refused',
+  'no_credit',
+  'platform_no_credit',
   'timeout',
   'unreadable_reply',
   'canceled',
@@ -78,8 +100,10 @@ const AGAIN = new Set([
 const SETTINGS: Record<string, readonly [key: string, label: string, href: string]> = {
   limit: ['changeLimit', 'Change the limit', '/settings/ai?tab=assistant'],
   budget: ['openLimits', 'AI limits', '/settings/ai?tab=limits'],
+  ownBudget: ['openLimits', 'AI limits', '/settings/ai?tab=limits'],
   model: ['openProvider', 'AI provider', '/settings/ai?tab=provider'],
   refused: ['openProvider', 'AI provider', '/settings/ai?tab=provider'],
+  noCredit: ['openProvider', 'AI provider', '/settings/ai?tab=provider'],
   noAccess: ['openAccess', 'Who can use AI', '/settings/ai/access'],
   noModel: ['setUp', 'Set up AI', '/settings/ai'],
 }
@@ -136,7 +160,7 @@ export function ProblemCard({
       : t('aiAccess.you.askAdmin', 'Ask an administrator of your organization for it.'))
   const when = reopens(t, {
     retryAt: problem.retryAt,
-    resetsAt: key === 'budget' ? resetsAt : undefined,
+    resetsAt: key === 'budget' || key === 'ownBudget' ? resetsAt : undefined,
   })
   const text = [
     whom,

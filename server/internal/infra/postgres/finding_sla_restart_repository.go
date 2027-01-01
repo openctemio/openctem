@@ -39,7 +39,7 @@ func (r *FindingSLARestartRepository) LoadRegressionCandidates(ctx context.Conte
 		strs = append(strs, id.String())
 	}
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT id, asset_id, COALESCE(priority_class, ''), severity, sla_deadline, COALESCE(sla_status, ''), practice
+		SELECT id, asset_id, COALESCE(priority_class, ''), severity, sla_deadline, COALESCE(sla_status, ''), practice, COALESCE(is_in_kev, FALSE)
 		FROM findings
 		WHERE tenant_id = $1 AND id = ANY($2::uuid[]) AND status = ANY($3)`,
 		tenantID.String(), pq.Array(strs), pq.Array(openStatusesForSLA))
@@ -55,7 +55,7 @@ func (r *FindingSLARestartRepository) LoadRegressionCandidates(ctx context.Conte
 			c        sladom.RegressionCandidate
 			deadline sql.NullTime
 		)
-		if err := rows.Scan(&idStr, &assetID, &c.PriorityClass, &c.Severity, &deadline, &c.SLAStatus, &c.Practice); err != nil {
+		if err := rows.Scan(&idStr, &assetID, &c.PriorityClass, &c.Severity, &deadline, &c.SLAStatus, &c.Practice, &c.InKEV); err != nil {
 			return nil, fmt.Errorf("scan regression candidate: %w", err)
 		}
 		id, err := shared.IDFromString(idStr)
@@ -100,10 +100,10 @@ func (r *FindingSLARestartRepository) RestartSLA(ctx context.Context, tenantID s
 			return err
 		}
 		res, err := tx.ExecContext(ctx, `
-			UPDATE findings SET sla_deadline = $3, sla_status = 'on_track', sla_kev_capped = false, sla_started_at = NOW(), updated_at = NOW()
+			UPDATE findings SET sla_deadline = $3, sla_status = 'on_track', sla_kev_capped = $5, sla_started_at = NOW(), updated_at = NOW()
 			WHERE tenant_id = $1 AND id = $2 AND status = ANY($4)
 			  AND (sla_started_at IS NULL OR last_reopened_at IS NULL OR sla_started_at < last_reopened_at)`,
-			tenantID.String(), rs.FindingID.String(), rs.Deadline, pq.Array(openStatusesForSLA))
+			tenantID.String(), rs.FindingID.String(), rs.Deadline, pq.Array(openStatusesForSLA), rs.KEVCapped)
 		if err != nil {
 			return fmt.Errorf("restart sla: %w", err)
 		}
@@ -170,5 +170,38 @@ func (r *FindingSLARestartRepository) SLAClock(ctx context.Context, tenantID, fi
 		c.LastReopenedAt = &t
 	}
 	c.LastRestartTrigger = trigger.String
+	c.Correction, err = r.slaCorrection(ctx, tenantID, findingID)
+	return c, err
+}
+
+// slaCorrection reads the correction in force: the latest correction or revert
+// entry of the finding, when that is a correction.
+func (r *FindingSLARestartRepository) slaCorrection(ctx context.Context, tenantID, findingID shared.ID) (*sladom.Correction, error) {
+	var (
+		reason, bug, from, to string
+		at                    time.Time
+	)
+	err := r.db.QueryRowContext(ctx, `
+		SELECT changes->>'reason', COALESCE(changes->>'bug', ''),
+		       COALESCE(changes->>'previous_sla_deadline', ''), COALESCE(changes->>'sla_deadline', ''), created_at
+		  FROM finding_activities
+		 WHERE tenant_id = $1 AND finding_id = $2 AND activity_type = $3 AND changes->>'reason' IN ($4, $5)
+		 ORDER BY created_at DESC LIMIT 1`,
+		tenantID.String(), findingID.String(), string(vulnerability.ActivitySLARebaselined),
+		sladom.ReasonPlatformCorrection, sladom.ReasonPlatformCorrectionReverted,
+	).Scan(&reason, &bug, &from, &to, &at)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && reason != sladom.ReasonPlatformCorrection) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read sla correction: %w", err)
+	}
+	c := &sladom.Correction{Bug: bug, At: at}
+	if c.From, err = time.Parse(time.RFC3339, from); err != nil {
+		return nil, fmt.Errorf("read sla correction: %w", err)
+	}
+	if c.To, err = time.Parse(time.RFC3339, to); err != nil {
+		return nil, fmt.Errorf("read sla correction: %w", err)
+	}
 	return c, nil
 }

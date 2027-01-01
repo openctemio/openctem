@@ -99,6 +99,7 @@ type Service struct {
 	webBase  string
 	logger   *logger.Logger
 	flows    *ticketing.DataFlows
+	timezone func(context.Context, shared.ID) *time.Location
 
 	// checkMeta keeps the metadata of the editor's live checks for a short
 	// time, keyed by tenant and profile, so a check per edit does not read
@@ -124,6 +125,20 @@ func NewService(repo ticketmapdom.Repository, trackers TrackerResolver, scope Sc
 
 // SetDataFlows supplies finding.data_flow and finding.data_flow_code (optional).
 func (s *Service) SetDataFlows(d *ticketing.DataFlows) { s.flows = d }
+
+// SetTimezoneResolver supplies the organization's time zone, in which dates
+// are written to the tracker (optional, UTC without it).
+func (s *Service) SetTimezoneResolver(f func(context.Context, shared.ID) *time.Location) {
+	s.timezone = f
+}
+
+// localDates reads the dates of an object's values in the organization's zone.
+func (s *Service) localDates(ctx context.Context, tenantID shared.ID, v ticketmapdom.Values) ticketmapdom.Values {
+	if s.timezone == nil {
+		return v
+	}
+	return v.In(s.timezone(ctx, tenantID))
+}
 
 // ProfileView is a profile with its published and draft versions.
 type ProfileView struct {
@@ -779,7 +794,8 @@ func (s *Service) values(ctx context.Context, kind ticketmapdom.ObjectKind, tena
 		if a := f.AssignedTo(); a != nil {
 			user, _ = s.objects.User(ctx, tenantID, *a)
 		}
-		return s.withDataFlow(ctx, f, FindingValues(f, asset, user, s.webBase)), findingState(f), nil
+		values := s.withDataFlow(ctx, f, FindingValues(f, asset, user, s.webBase))
+		return s.localDates(ctx, tenantID, values), findingState(f), nil
 	}
 	task, err := s.objects.Task(ctx, tenantID, objectID)
 	if err != nil {
@@ -831,7 +847,7 @@ func (s *Service) values(ctx context.Context, kind ticketmapdom.ObjectKind, tena
 		delete(v, "task.resolved_count")
 		delete(v, "task.progress")
 	}
-	return v, TaskStateOf(task), nil
+	return s.localDates(ctx, tenantID, v), TaskStateOf(task), nil
 }
 
 // taskText is the task's own text as a tracker may receive it.

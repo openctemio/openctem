@@ -36,6 +36,10 @@ func (f *fakeApprovalRequester) RequestApproval(_ context.Context, in finding.Re
 	return a, nil
 }
 
+func (f *fakeApprovalRequester) DecidesAlone(context.Context, finding.RequestApprovalInput) (bool, error) {
+	return false, nil
+}
+
 func makeScannerFinding(t *testing.T) *vulnerability.Finding {
 	t.Helper()
 	f, err := vulnerability.NewFinding(shared.MustIDFromString(wtTenant), shared.NewID(),
@@ -51,6 +55,7 @@ func newProposeHandler(t *testing.T, f *vulnerability.Finding) (*MCPHandler, *fa
 	reader := &fakeFindingReader{finding: f}
 	h := newTestMCPWithPentest(reader, &fakePentestReader{})
 	req := &fakeApprovalRequester{}
+	h.confirmer = &fakeConfirmer{}
 	h.SetProposalTools(req, "https://openctem.example/")
 	return h, reader, req
 }
@@ -114,14 +119,14 @@ func TestProposeForAPersonWhoMayOnlyAskForADecision(t *testing.T) {
 // A connection without the proposal scope is asked to get it when its person
 // holds either permission; for a viewer no scope would help.
 func TestProposeAsksForTheScopeOfWhoeverMayRequest(t *testing.T) {
-	h, _, _ := newProposeHandler(t, makeScannerFinding(t))
-	h.SetResourceMetadataURL("https://openctem.example/.well-known/oauth-protected-resource/api/v1/mcp")
 	call := func(held ...string) *httptest.ResponseRecorder {
+		h, _, _ := newProposeHandler(t, makeScannerFinding(t)) // each asked for the first time
+		h.SetResourceMetadataURL("https://openctem.example/.well-known/oauth-protected-resource/api/v1/mcp")
 		perms := []string{"findings:read"}
 		ctx := context.WithValue(context.Background(), middleware.TenantIDKey, wtTenant)
 		ctx = context.WithValue(ctx, middleware.UserIDKey, wtUser)
 		ctx = context.WithValue(ctx, middleware.PermissionsKey, perms)
-		ctx = context.WithValue(ctx, middleware.MCPPrincipalKey, &mcpoauthapp.Principal{GrantID: "g1", TenantID: wtTenant, UserID: wtUser, Permissions: perms, Held: held})
+		ctx = context.WithValue(ctx, middleware.MCPPrincipalKey, &mcpoauthapp.Principal{GrantID: wtGrant, TenantID: wtTenant, UserID: wtUser, Permissions: perms, Held: held, RunsAtOnce: true})
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/v1/mcp",
 			strings.NewReader(`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"propose_finding_status","arguments":`+proposeFPArgs+`}}`)))
@@ -176,7 +181,7 @@ func TestProposeFilesARequestInThePersonsName(t *testing.T) {
 
 func TestProposeNamesTheClient(t *testing.T) {
 	h, _, req := newProposeHandler(t, makeScannerFinding(t))
-	ctxPrincipal := &mcpoauthapp.Principal{GrantID: "g1", TenantID: wtTenant, UserID: wtUser, ClientName: "Claude\u202e Desktop", Permissions: proposePerms}
+	ctxPrincipal := &mcpoauthapp.Principal{GrantID: wtGrant, TenantID: wtTenant, UserID: wtUser, ClientName: "Claude\u202e Desktop", Permissions: proposePerms}
 	ctx := context.WithValue(context.Background(), middleware.MCPPrincipalKey, ctxPrincipal)
 	ctx = context.WithValue(ctx, middleware.TenantIDKey, wtTenant)
 	ctx = context.WithValue(ctx, middleware.UserIDKey, wtUser)

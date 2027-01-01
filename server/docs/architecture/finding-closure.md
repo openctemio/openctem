@@ -102,7 +102,7 @@ that last saw the finding with the job of this run
 Unknown on either side counts as different. The finding keeps its status and
 its "last seen" state, nothing is proposed, and its timeline says why, at most once
 in 30 days for each reason: `checks_changed`, `checks_unknown`, `check_unanswered`, `check_not_sent`, `place_not_covered`,
-`rules_changed` or `rules_unknown`. A retest of the finding, or a scan with the
+`close_undone`, `rules_changed` or `rules_unknown`. A retest of the finding, or a scan with the
 settings that found it, settles it; an automatic retest on another network path
 does not ([continuous-retest.md](continuous-retest.md)). Finished reports are deleted after 30 days,
 so a finding last seen longer ago than that has no job to compare
@@ -137,6 +137,19 @@ only together with the list, which marks a sensor that tells the two apart; its 
 looked at. A job whose sensor is not known any more counts as confined.
 A sensor that is not confined and sends no list is judged as before.
 
+**A web check in neither list was not answered.** When the sensor sends the list above, a
+nuclei finding with a web template closes only if the run names its check among those that ran,
+confined or not; otherwise it stays open as `checks_unknown`. Checks that nuclei joined into a
+group are not named, and the list of checks that ran holds at most 5000 ids, so such findings
+stay open with that note until a retest settles them.
+
+**An undone close needs proof.** When an automatic close of a finding was undone in the last
+30 days (a scan found it again, or a person reopened it), a run closes it only if it names the
+check as run and not on the list of checks without an answer. A run that sends no list leaves
+it open (`close_undone`), and the finding page counts how often it was seen again. There is no
+counting of misses: after the 30 days the rules above apply again. A first miss closes as
+before.
+
 Repository runs and branch sweeps compare the checks the same way. Two paths
 cannot: a report uploaded from CI does not carry the scanner's settings (only
 its rules and version are compared), and the request headers and User-Agent the
@@ -156,7 +169,8 @@ closing mode apply as above.
 ## Flow
 
 Checked against the code of v0.19.1 and develop on 2026-11-05. One clean
-look is enough: there is no miss counter and no grace period.
+look is enough: there is no miss counter and no grace period (except after an undone close,
+above).
 
 ```mermaid
 flowchart TD
@@ -197,6 +211,8 @@ flowchart TD
   `auto_resolve` on also passes the closing mode (method `retest_verified`,
   `internal/app/retest/closing_mode.go`): `auto` resolves, `review` records a
   Ready to close proposal, `off` keeps the finding open and proposes nothing.
+  A weak fix, one a block could also produce, is proposed even under `auto`
+  ([continuous-retest.md](continuous-retest.md), "Weak fixes").
   Every status a retest moves writes a `finding.status_changed` audit row in
   the settle transaction (high when it closes a critical, P0 or KEV finding).
 - A source's own "mitigated" state (`internal/app/ingest/source_resolve.go`,

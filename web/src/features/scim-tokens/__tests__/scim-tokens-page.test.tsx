@@ -10,7 +10,7 @@ const mockMutate = vi.fn()
 const mockCreate = vi.fn()
 const mockRevoke = vi.fn()
 const mockRotate = vi.fn()
-let listData: { tokens: unknown[] } | undefined = { tokens: [] }
+let listData: { tokens: unknown[]; paused_since?: string } | undefined = { tokens: [] }
 let tenantAdmin = true
 let tenantOwner = true
 let listEnabled: boolean | undefined
@@ -99,6 +99,18 @@ describe('ScimTokensPage', () => {
   it('shows the empty state when there are no tokens', () => {
     render(<ScimTokensPage />)
     expect(screen.getByText('No SCIM tokens yet')).toBeInTheDocument()
+  })
+
+  it('says that directory sync is paused while sign-in is locked, and keeps the tokens editable', () => {
+    listData = { tokens: [], paused_since: '2026-12-28T14:05:00Z' }
+    render(<ScimTokensPage />)
+    expect(screen.getByText('Directory sync is paused')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /generate token/i })).toBeEnabled()
+  })
+
+  it('says nothing about a pause otherwise', () => {
+    render(<ScimTokensPage />)
+    expect(screen.queryByText('Directory sync is paused')).not.toBeInTheDocument()
   })
 
   it('renders the SCIM endpoint base URL card', () => {

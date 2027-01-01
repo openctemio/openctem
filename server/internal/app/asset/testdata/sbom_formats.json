@@ -1,0 +1,18 @@
+[
+  { "name": "CycloneDX", "body": "{\"bomFormat\":\"CycloneDX\",\"specVersion\":\"1.6\",\"components\":[]}", "refused": "" },
+  { "name": "CycloneDX, value in another case", "body": "{\"bomFormat\":\"cyclonedx\"}", "refused": "" },
+  { "name": "CycloneDX, key in another case", "body": "{\"BOMFormat\":\"CycloneDX\"}", "refused": "" },
+  { "name": "SPDX 2.1", "body": "{\"spdxVersion\":\"SPDX-2.1\"}", "refused": "" },
+  { "name": "SPDX 2.2", "body": "{\"spdxVersion\":\"SPDX-2.2\"}", "refused": "" },
+  { "name": "SPDX 2.3", "body": "{\"spdxVersion\":\"SPDX-2.3\",\"packages\":[]}", "refused": "" },
+  { "name": "SPDX 3.0", "body": "{\"spdxVersion\":\"SPDX-3.0\"}", "refused": "spdx_version" },
+  { "name": "SPDX, value in another case", "body": "{\"spdxVersion\":\"spdx-2.3\"}", "refused": "spdx_version" },
+  { "name": "XML", "body": "<bom xmlns=\"http://cyclonedx.org/schema/bom/1.6\"/>", "refused": "not_json" },
+  { "name": "empty file", "body": "", "refused": "not_json" },
+  { "name": "empty object", "body": "{}", "refused": "unknown_format" },
+  { "name": "another format", "body": "{\"bomFormat\":\"Other\"}", "refused": "unknown_format" },
+  { "name": "array", "body": "[]", "refused": "unknown_format" },
+  { "name": "array around a CycloneDX list", "body": "[{\"bomFormat\":\"CycloneDX\"}]", "refused": "unknown_format" },
+  { "name": "null", "body": "null", "refused": "unknown_format" },
+  { "name": "text", "body": "\"CycloneDX\"", "refused": "unknown_format" }
+]

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
+	"github.com/openctemio/openctem/server/internal/app/confirmedrepo"
 	"github.com/openctemio/openctem/server/internal/app/findingdetails"
 	mcpoauthapp "github.com/openctemio/openctem/server/internal/app/mcpoauth"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
@@ -26,7 +27,8 @@ import (
 
 // mcpDetailsReader builds the details of findings the person may read.
 type mcpDetailsReader interface {
-	Read(ctx context.Context, findings []*vulnerability.Finding, parts []findingdetails.Part, connection shared.ID) (map[shared.ID]findingdetails.Details, error)
+	Read(ctx context.Context, findings []*vulnerability.Finding, parts []findingdetails.Part, connection shared.ID, sources findingdetails.Sources) (map[shared.ID]findingdetails.Details, error)
+	CommentText(ctx context.Context, f *vulnerability.Finding, comment, connection shared.ID) (text string, author shared.ID, suspicious bool, err error)
 }
 
 // defaultDetailsPerHour is how many findings a person may read with details in
@@ -44,6 +46,16 @@ const (
 
 // mcpToolPentestFinding reads a pentest finding with its own rights and rules.
 const mcpToolPentestFinding = "get_pentest_finding"
+
+// mcpConfirmedRepositories names the repositories the organization confirmed
+// and the caller may see (*confirmedrepo.Service).
+type mcpConfirmedRepositories interface {
+	Confirmed(ctx context.Context, tenantID shared.ID, names map[shared.ID]string) (map[shared.ID]confirmedrepo.Repository, error)
+}
+
+// SetConfirmedRepositories lets code_access say where the code can be read.
+// Without it every repository of a finding stays a claim.
+func (h *MCPHandler) SetConfirmedRepositories(r mcpConfirmedRepositories) { h.repositories = r }
 
 // SetFindingDetails lets findingsAsSeen answer details, at most perHour
 // findings for each person; 0 is the default. Without a reader no details are

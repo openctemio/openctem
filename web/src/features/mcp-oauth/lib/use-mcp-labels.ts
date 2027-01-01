@@ -29,7 +29,7 @@ export function normalizePublisherHost(input: string): string | null {
   return h
 }
 
-/** The comment-adding scope: each comment asks its person first, unless runsCommentsAtOnce. */
+/** The comment-adding scope. */
 export const MCP_COMMENT_SCOPE = 'mcp:findings.comment'
 
 /** The proposal scope: requests the person files through an AI, decided by someone else. */
@@ -76,16 +76,6 @@ export function coveringScope(
     return scope !== MCP_READ_SCOPE && ticked.has(MCP_READ_SCOPE) ? MCP_READ_SCOPE : undefined
   return WIDE_WRITES.find(([wide, narrow]) => ticked.has(wide) && narrow.includes(scope))?.[0]
 }
-
-/** Comments ask first until the person allows one of the two scopes that work without asking. */
-export const runsCommentsAtOnce = (allowed: string[]) =>
-  allowed.includes(MCP_WORK_SCOPE) || allowed.includes(MCP_WRITE_SCOPE)
-
-/** Requests and drafts never ask their person: somebody else decides them. */
-export const runsChangesAtOnce = (allowed: string[]) =>
-  runsCommentsAtOnce(allowed) ||
-  allowed.includes(MCP_PROPOSE_SCOPE) ||
-  allowed.includes(MCP_PENTEST_DRAFT_SCOPE)
 
 /**
  * Words for MCP scopes, application identities and policy refusals, in the
@@ -194,10 +184,7 @@ export function useMcpLabels() {
         case MCP_COMMENT_SCOPE:
           return t('mcp.scope.comment.title', 'Add comments to findings')
         case MCP_PROPOSE_SCOPE:
-          return t(
-            'mcp.scope.propose.title',
-            'Propose false positives and accepted risks, each decided by another person'
-          )
+          return t('mcp.scope.propose.title', 'Propose false positives and accepted risks')
         case MCP_WORK_SCOPE:
           return t('mcp.scope.work.title', 'Comment, report fixes, send requests')
         case MCP_FINDINGS_WORK_SCOPE:
@@ -205,7 +192,7 @@ export function useMcpLabels() {
         case MCP_WRITE_SCOPE:
           return t('mcp.scope.write.title', 'Make changes you may make yourself')
         case MCP_WORK_TAKE_SCOPE:
-          return t('mcp.scope.workTake.title', 'Take work you give, report back')
+          return t('mcp.scope.workTake.title', 'Give work to own AI app')
         case MCP_PENTEST_DRAFT_SCOPE:
           return t(
             'mcp.scope.pentestDraft.title',
@@ -224,6 +211,8 @@ export function useMcpLabels() {
       switch (scope) {
         case MCP_READ_SCOPE:
           return [t('mcp.scope.read.limitDesc', 'Not included: administration and secrets.')]
+        case MCP_PROPOSE_SCOPE:
+          return [t('mcp.scope.propose.hint', 'It can also withdraw your own proposals.')]
         case MCP_WORK_SCOPE:
           return [t('mcp.scope.work.hint', 'It can also take back your own requests.')]
         case MCP_FINDINGS_WORK_SCOPE:
@@ -231,10 +220,6 @@ export function useMcpLabels() {
             t(
               'mcp.scope.findingsWork.actsDesc',
               'Confirm, assign, change severity, create fix tasks, ask for a re-check.'
-            ),
-            t(
-              'mcp.scope.findingsWork.asksDesc',
-              'It asks you each time unless you allow otherwise.'
             ),
           ]
         case MCP_WRITE_SCOPE:
@@ -245,7 +230,7 @@ export function useMcpLabels() {
             ),
             t(
               'mcp.scope.write.waitDesc',
-              'Deleting, scanning, sending data out and changing many at once always ask first.'
+              'Deleting for good and widening the scan scope always ask first.'
             ),
           ]
         default:
@@ -276,7 +261,10 @@ export function useMcpLabels() {
   const blockedMessage = useCallback(
     (b: ConsentBlocked, kind: ClientKind, host?: string): string => {
       if (b === 'mcp_disabled') {
-        return t('mcp.consent.blocked.disabled', 'Your organization has turned off AI assistants.')
+        return t(
+          'mcp.consent.blocked.disabled',
+          'Your organization has turned off AI assistants. An administrator can turn them on.'
+        )
       }
       if (b === 'device_flow_disabled') {
         return t(
@@ -299,23 +287,10 @@ export function useMcpLabels() {
     [t]
   )
 
-  /** What a scope allows on a connection that is allowed these scopes. */
-  const scopeTitleAmong = useCallback(
-    (scope: string, allowed: string[], fallback?: string): string =>
-      scope === MCP_COMMENT_SCOPE && !runsCommentsAtOnce(allowed)
-        ? t(
-            'mcp.scope.comment.eachConfirmed',
-            'Add comments to findings, each one confirmed by you in {product}'
-          )
-        : scopeTitle(scope, fallback),
-    [t, scopeTitle]
-  )
-
   return {
     scopeShort,
     scopePart,
     scopeTitle,
-    scopeTitleAmong,
     scopeLimits,
     clientKind,
     blockedMessage,

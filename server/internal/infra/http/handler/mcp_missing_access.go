@@ -6,6 +6,7 @@ package handler
 // administrator for a right they hold.
 
 import (
+	"cmp"
 	"context"
 	"slices"
 	"strings"
@@ -62,23 +63,15 @@ func whatIsMissing(ctx context.Context, perm string) missingAccess {
 	return missingOnConnection
 }
 
-// offeredByPolicy reports whether the organization lets its people allow s.
+// offeredByPolicy reports whether the organization lets its people allow s: its
+// list names s, or a wider scope that contains it.
 func offeredByPolicy(ctx context.Context, s mcpoauth.Scope) bool {
 	offered := mcpPolicyOf(ctx).Scopes
-	return len(offered) == 0 || slices.Contains(offered, string(s))
+	return len(offered) == 0 || slices.ContainsFunc(offered, func(o string) bool { return mcpoauth.Contains(mcpoauth.Scope(o), s) })
 }
 
 // whatIsMissingOfAny is for permissions of which one is enough: the easiest to get.
 func whatIsMissingOfAny(ctx context.Context, perms ...string) missingAccess {
-	return pickMissing(ctx, perms, slices.MinFunc[[]missingAccess])
-}
-
-// whatIsMissingOfAll is for permissions that are all needed: the hardest to get.
-func whatIsMissingOfAll(ctx context.Context, perms ...string) missingAccess {
-	return pickMissing(ctx, perms, slices.MaxFunc[[]missingAccess])
-}
-
-func pickMissing(ctx context.Context, perms []string, pick func([]missingAccess, func(a, b missingAccess) int) missingAccess) missingAccess {
 	if len(perms) == 0 {
 		return missingNothing
 	}
@@ -86,7 +79,24 @@ func pickMissing(ctx context.Context, perms []string, pick func([]missingAccess,
 	for _, p := range perms {
 		all = append(all, whatIsMissing(ctx, p))
 	}
-	return pick(all, func(a, b missingAccess) int { return slices.Index(missingRank, a) - slices.Index(missingRank, b) })
+	return slices.MinFunc(all, harder)
+}
+
+// whatIsMissingOfAll is for needs (each "a or b" where one of two is enough)
+// that are all needed: the hardest to get.
+func whatIsMissingOfAll(ctx context.Context, needs ...string) missingAccess {
+	worst := missingNothing
+	for _, need := range needs {
+		if m := whatIsMissingOfAny(ctx, splitNeed(need)...); harder(m, worst) > 0 {
+			worst = m
+		}
+	}
+	return worst
+}
+
+// harder compares how hard a and b are to get.
+func harder(a, b missingAccess) int {
+	return slices.Index(missingRank, a) - slices.Index(missingRank, b)
 }
 
 const (
@@ -96,45 +106,134 @@ const (
 	connectAgainWith = "To let this connection do it, the user disconnects and connects this application again (Settings, Outside AI apps (MCP)) and allows "
 )
 
-// connectAgain names the scopes a new connection would need for perms. Empty
-// when none would help.
-func connectAgain(ctx context.Context, write bool, perms ...string) string {
-	var scopes []mcpoauth.Scope
-	for _, perm := range perms {
-		if whatIsMissing(ctx, perm) != missingOnConnection {
-			continue
-		}
-		for _, s := range scopesToAskFor(mcpPolicyOf(ctx).Scopes, perm, write) {
-			if offeredByPolicy(ctx, s) && !slices.Contains(scopes, s) {
-				scopes = append(scopes, s)
-			}
-		}
-	}
+// connectAgainFor says how to get scopes. Empty without any.
+func connectAgainFor(scopes []mcpoauth.Scope) string {
 	if len(scopes) == 0 {
 		return ""
 	}
 	return connectAgainWith + mcpoauth.Join(scopes) + "."
 }
 
+// scopesToAskFor names the narrowest scopes that would let the caller use
+// needs (each "a or b" where one of two is enough). What no scope would help
+// with is left out.
+func scopesToAskFor(ctx context.Context, needs ...string) []mcpoauth.Scope {
+	var giving [][]mcpoauth.Scope
+	for _, need := range needs {
+		if g := scopesGiving(ctx, need); len(g) > 0 {
+			giving = append(giving, g)
+		}
+	}
+	return narrowestOfAll(giving)
+}
+
+// scopesGiving are the scopes the person could allow so that the caller may
+// use need. None when something else is missing.
+func scopesGiving(ctx context.Context, need string) []mcpoauth.Scope {
+	var out []mcpoauth.Scope
+	either := splitNeed(need)
+	if whatIsMissingOfAny(ctx, either...) != missingOnConnection {
+		return nil
+	}
+	for _, perm := range either {
+		if whatIsMissing(ctx, perm) == missingOnConnection {
+			out = append(out, mcpoauth.ScopesFor(perm)...)
+		}
+	}
+	return allowable(ctx, out)
+}
+
+// allowable are those of scopes the person could allow a connection now: the
+// organization offers them and the person holds a right they stand for.
+func allowable(ctx context.Context, scopes []mcpoauth.Scope) []mcpoauth.Scope {
+	p := middleware.GetMCPPrincipal(ctx)
+	return slices.DeleteFunc(slices.Clone(scopes), func(s mcpoauth.Scope) bool {
+		return !offeredByPolicy(ctx, s) || p == nil ||
+			!p.HeldAll && !slices.ContainsFunc(mcpoauth.Permissions([]mcpoauth.Scope{s}), func(perm string) bool { return slices.Contains(p.Held, perm) })
+	})
+}
+
+// narrowestOfAll picks from each list one scope: the narrowest that is in all
+// of them where there is one, else the narrowest of each. A wider scope is never
+// picked where a narrower one does.
+func narrowestOfAll(giving [][]mcpoauth.Scope) []mcpoauth.Scope {
+	var inAll, each []mcpoauth.Scope
+	for i, g := range giving {
+		if s := narrowest(g); !slices.Contains(each, s) {
+			each = append(each, s)
+		}
+		if i == 0 {
+			inAll = slices.Clone(g)
+		}
+		inAll = slices.DeleteFunc(inAll, func(s mcpoauth.Scope) bool { return !slices.Contains(g, s) })
+	}
+	if len(each) > 1 && len(inAll) > 0 {
+		return []mcpoauth.Scope{narrowest(inAll)}
+	}
+	slices.Sort(each)
+	return each
+}
+
+// scopesToAsk names the narrowest scopes the person could allow so that the
+// caller may run t. None when that is not all that is missing.
+func (t *mcpTool) scopesToAsk(ctx context.Context) []mcpoauth.Scope {
+	var giving [][]mcpoauth.Scope
+	for _, need := range t.lacks(ctx) {
+		giving = append(giving, scopesGiving(ctx, need))
+	}
+	if !t.inScope(ctx) {
+		giving = append(giving, allowable(ctx, t.Scopes))
+	}
+	if slices.ContainsFunc(giving, func(g []mcpoauth.Scope) bool { return len(g) == 0 }) {
+		return nil
+	}
+	return narrowestOfAll(giving)
+}
+
+// sayMissing tells whose gap it is that the caller may not run t.
+func (t *mcpTool) sayMissing(ctx context.Context) string {
+	needs, again := t.lacks(ctx), connectAgainFor(t.scopesToAsk(ctx))
+	switch {
+	case len(needs) > 0 && (again != "" || whatIsMissingOfAll(ctx, needs...) != missingOnConnection):
+		return sayMissingWith(ctx, again, needs...)
+	case again != "":
+		return "The user may do this; only this connection was not allowed to." + onThePage() + " " + again
+	}
+	return "The user may do this, but their organization does not let AI applications do it." + onThePage()
+}
+
+func onThePage() string { return " They can do it themselves in " + brand.Name() + "." }
+
+// narrowest is the scope that gives the fewest permissions.
+func narrowest(of []mcpoauth.Scope) mcpoauth.Scope {
+	return slices.MinFunc(of, func(a, b mcpoauth.Scope) int {
+		size := func(s mcpoauth.Scope) int { return len(mcpoauth.Permissions([]mcpoauth.Scope{s})) }
+		return cmp.Or(cmp.Compare(size(a), size(b)), cmp.Compare(a, b))
+	})
+}
+
 // sayMissing tells, in words an assistant can repeat, whose gap it is that the
 // caller may not use needs: permissions that are all needed, "a or b" where
-// one of two is enough. write says that the call changes something.
-func sayMissing(ctx context.Context, write bool, needs ...string) string {
-	worst := missingNothing
-	names, perms := make([]string, 0, len(needs)), make([]string, 0, len(needs))
+// one of two is enough.
+func sayMissing(ctx context.Context, needs ...string) string {
+	return sayMissingWith(ctx, connectAgainFor(scopesToAskFor(ctx, needs...)), needs...)
+}
+
+// sayMissingWith is sayMissing with again, how a new connection would get it.
+func sayMissingWith(ctx context.Context, again string, needs ...string) string {
+	worst, names := missingNothing, make([]string, 0, len(needs))
 	for _, need := range needs {
-		either := strings.Split(need, eitherPermission)
-		m := whatIsMissingOfAny(ctx, either...)
-		switch d := slices.Index(missingRank, m) - slices.Index(missingRank, worst); {
+		m := whatIsMissingOfAny(ctx, splitNeed(need)...)
+		switch d := harder(m, worst); {
 		case m == missingNothing, d < 0:
 			continue
 		case d > 0:
-			worst, names, perms = m, names[:0], perms[:0]
+			worst, names = m, names[:0]
 		}
-		names, perms = append(names, need), append(perms, either...)
+		names = append(names, need)
 	}
 	named := " (" + strings.Join(names, " and ") + ")"
-	page := " They can do it themselves in " + brand.Name() + "."
+	page := onThePage()
 	switch worst {
 	case missingNothing:
 		return ""
@@ -147,19 +246,7 @@ func sayMissing(ctx context.Context, write bool, needs ...string) string {
 	case missingPageOnly:
 		return "The user has this right" + named + ", but no AI application may use it." + page
 	}
-	return strings.TrimSpace("The user has this right" + named + "; only this connection does not carry it." + page + " " + connectAgain(ctx, write, perms...))
-}
-
-// sayNoScope is sayMissing for a tool that is opened by a kind of access, not
-// by a permission alone: the user may do it, and one of scopes would allow it.
-func sayNoScope(ctx context.Context, scopes []mcpoauth.Scope) string {
-	page := " They can do it themselves in " + brand.Name() + "."
-	for _, s := range scopes {
-		if offeredByPolicy(ctx, s) {
-			return "The user may do this; only this connection was not allowed to." + page + " " + connectAgainWith + string(s) + "."
-		}
-	}
-	return "The user may do this, but their organization does not let AI applications do it." + page
+	return strings.TrimSpace("The user has this right" + named + "; only this connection does not carry it." + page + " " + again)
 }
 
 // Why a move is not possible for this connection though its person holds the
@@ -184,7 +271,7 @@ func sayWhoLacks(ctx context.Context, moves []findinglifecycle.Decision) {
 			if perm == string(permission.FindingsWrite) {
 				need += eitherPermission + string(permission.FindingsRequest) // either files a request
 			}
-			m := whatIsMissingOfAny(ctx, strings.Split(need, eitherPermission)...)
+			m := whatIsMissingOfAny(ctx, splitNeed(need)...)
 			if m == missingRight || m == missingNothing {
 				continue
 			}
@@ -196,8 +283,11 @@ func sayWhoLacks(ctx context.Context, moves []findinglifecycle.Decision) {
 			case missingPageOnly:
 				b.Code = blockPageOnly
 			}
-			b.Params = map[string]string{"permission": perm, blockParamMessage: sayMissing(ctx, true, need)}
+			b.Params = map[string]string{"permission": perm, blockParamMessage: sayMissing(ctx, need)}
 			moves[i].Blocked[j] = b
 		}
 	}
 }
+
+// splitNeed is each permission of a need, any of which is enough.
+func splitNeed(need string) []string { return strings.Split(need, eitherPermission) }

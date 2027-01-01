@@ -9,6 +9,7 @@ import (
 	samldom "github.com/openctemio/openctem/server/pkg/domain/samlprovider"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/ssochange"
+	"github.com/openctemio/openctem/server/pkg/safetext"
 	"github.com/openctemio/openctem/server/pkg/weblink"
 )
 
@@ -27,6 +28,12 @@ const (
 	ConnectionTurnedOn  ConnectionAction = "turned_on"
 	ConnectionTurnedOff ConnectionAction = "turned_off"
 	ConnectionRemoved   ConnectionAction = "removed"
+	// ConnectionStopped: the platform administrator turned it off at once.
+	// ConnectionsLocked: it locked them without turning one off.
+	// ConnectionUnlocked: it lets connections be changed again.
+	ConnectionStopped  ConnectionAction = "stopped"
+	ConnectionsLocked  ConnectionAction = "locked"
+	ConnectionUnlocked ConnectionAction = "unlocked"
 )
 
 // ConnectionProviderSAML is the Provider of a SAML connection.
@@ -45,6 +52,12 @@ type ConnectionChange struct {
 	ActorID    shared.ID
 	ActorEmail string
 	ByPlatform bool
+	// Reason is what the platform administrator gave (stopped, locked, unlocked). Locked:
+	// owners cannot change connections until it is unlocked.
+	Reason string
+	Locked bool
+	// CanUsePassword is set per owner: this one gets in with a password.
+	CanUsePassword bool
 }
 
 // ActionOfUpdate is the action of a saved connection: turned on, turned off, or
@@ -79,6 +92,29 @@ var connectionActionWords = map[ConnectionAction]string{
 	ConnectionRemoved:   "was removed",
 }
 
+// textKey is the action's key in the web and mail texts.
+func (c ConnectionChange) textKey() string {
+	if c.Action == ConnectionStopped && c.Locked {
+		return "stopped_locked"
+	}
+	return string(c.Action)
+}
+
+// what is the change in English.
+func (c ConnectionChange) what(target string) string {
+	switch {
+	case c.Action == ConnectionsLocked:
+		return "the sign-in connections were locked. Reason: " + c.Reason
+	case c.Action == ConnectionUnlocked:
+		return "the sign-in connections were unlocked. Reason: " + c.Reason
+	case c.Action == ConnectionStopped && c.Locked:
+		return target + " was turned off and the sign-in connections are locked. Reason: " + c.Reason
+	case c.Action == ConnectionStopped:
+		return target + " was turned off. Reason: " + c.Reason
+	}
+	return target + " " + connectionActionWords[c.Action]
+}
+
 // ConnectionChanged tells every active owner of the organization, in the app and
 // by mail, the one who made the change included. The change has already
 // happened: what cannot be delivered is logged and stops nothing.
@@ -87,6 +123,8 @@ func (s *SSOChangeService) ConnectionChanged(ctx context.Context, c ConnectionCh
 		return
 	}
 	ctx = context.WithoutCancel(ctx)
+	c.Name = safetext.Name(c.Name)
+	c.Reason = safetext.SingleLine(c.Reason, safetext.MaxInlineRunes)
 	owners, err := s.owners.ListActiveOwners(ctx, c.TenantID)
 	if err != nil {
 		s.logger.Error("list owners for a sign-in connection change", "tenant_id", c.TenantID.String(), "error", err)
@@ -100,7 +138,7 @@ func (s *SSOChangeService) ConnectionChanged(ctx context.Context, c ConnectionCh
 	orgName := c.TenantID.String()
 	if s.tenants != nil {
 		if t, terr := s.tenants.GetByID(ctx, c.TenantID); terr == nil && t != nil {
-			orgName = t.Name()
+			orgName = safetext.Name(t.Name())
 		}
 	}
 
@@ -113,10 +151,14 @@ func (s *SSOChangeService) ConnectionChanged(ctx context.Context, c ConnectionCh
 		who, whoParam = "a member of the organization", notificationdom.Msg("sso.connection.member")
 	}
 	target, targetMsg := c.target()
+	action := notificationdom.Msg("sso.connection."+c.textKey(), "target", targetMsg)
+	if c.Reason != "" {
+		action.Params["reason"] = c.Reason
+	}
 	msg := notificationdom.Msg("sso.connection_changed", "org", orgName, "actor", whoParam,
-		"action", notificationdom.Msg("sso.connection."+string(c.Action), "target", targetMsg))
-	body := fmt.Sprintf("Change: %s %s. Made by: %s. If you did not expect this, check the sign-in settings and the audit log.",
-		target, connectionActionWords[c.Action], who)
+		"action", action)
+	body := fmt.Sprintf("Change: %s. Made by: %s. If you did not expect this, check the sign-in settings and the audit log.",
+		c.what(target), who)
 	for _, o := range owners {
 		uid := o.UserID
 		if s.inApp != nil {
@@ -137,7 +179,8 @@ func (s *SSOChangeService) ConnectionChanged(ctx context.Context, c ConnectionCh
 			}
 		}
 		if s.mailer != nil && o.Email != "" {
-			s.mailer.NotifySSOConnectionChanged(ctx, o.Email, o.Name, orgName, c)
+			c.CanUsePassword = o.CanUsePassword
+			s.mailer.NotifySSOConnectionChanged(ctx, c.TenantID.String(), o.Email, safetext.Name(o.Name), orgName, c)
 		}
 	}
 }

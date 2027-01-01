@@ -70,7 +70,7 @@ export interface PathNode {
   isCrownJewel: boolean
   openFindings: number
   kevFindings: number
-  /** Likelihood of the step onto this asset; null when hidden. */
+  /** Likelihood of the step onto this asset; null when hidden or without an open finding. */
   weight: number | null
   basis: PathBasis | null
   finding: PathFinding | null
@@ -87,7 +87,7 @@ export interface PathEdge {
 export interface AttackPath {
   nodes: string[]
   length: number
-  /** Product of the step weights; null when a step is hidden. */
+  /** Product of the step weights; null when a step is hidden or has no weight. */
   likelihood: number | null
   kevSteps: number
 }

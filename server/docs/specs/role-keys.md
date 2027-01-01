@@ -104,8 +104,9 @@ Both:
 
 ## Data
 
-- First release: no migration for the keys. The join request table gets one,
-  because its check knew neither key: it accepts both from the start.
+- First release: no migration for the keys. The check of the join request table
+  knows `fixer` since that table takes Remediator at all; one more migration lets
+  it take `remediator` too, so it accepts both from this release on.
 - Next release, in this order: the function that keeps grants in step with
   memberships finds roles by either key and does nothing when the role is the
   same; the checks on members, invitations, SAML providers, SCIM group mappings

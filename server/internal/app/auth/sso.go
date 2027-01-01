@@ -108,6 +108,8 @@ const tokenTypeBearer = "Bearer"
 
 // SSOService handles per-tenant SSO authentication.
 type SSOService struct {
+	// drafts: the setups organizations test (sso_draft_test_signin.go).
+	drafts  DraftTests
 	leaving *LeavingGate // nil shows no page (SetLeavingGate)
 
 	// signups records sign-up events for the platform console (optional).
@@ -478,7 +480,7 @@ func redirectURIMatches(parsed *url.URL, allowed string) bool {
 // DB path decrypts it; the env path carries it directly), so downstream code
 // never decrypts again.
 type resolvedProvider struct {
-	id               string
+	id               string // the connection
 	provider         identityproviderdom.Provider
 	displayName      string
 	clientID         string
@@ -489,6 +491,8 @@ type resolvedProvider struct {
 	autoProvision    bool
 	defaultRole      string
 	source           string // "tenant" or "saml" — for logging/telemetry
+	// anyWorkspace admits any Google Workspace; only a test of a draft sets it.
+	anyWorkspace bool
 }
 
 // isDomainAllowed mirrors IdentityProvider.IsDomainAllowed: empty allow-list
@@ -724,6 +728,9 @@ func (s *SSOService) HandleCallback(ctx context.Context, input SSOCallbackInput)
 		return nil, err
 	}
 	t, rp, userInfo, claims := got.tenant, got.rp, got.info, got.claims
+	if err := s.requireStillOn(ctx, t, rp); err != nil {
+		return nil, err
+	}
 	verified := time.Now()
 
 	// A session must be tied to a real membership in THIS tenant. Existing
@@ -746,7 +753,11 @@ func (s *SSOService) HandleCallback(ctx context.Context, input SSOCallbackInput)
 	// Capture the IdP session binding from the verified id_token so
 	// an OIDC Back-Channel Logout can later revoke this exact session. issuer/sid/
 	// sub come ONLY from the signature-verified id_token, never the userinfo body.
-	fed := federatedBinding{issuer: claims.Issuer, sid: claims.SID, sub: claims.Subject, mfa: oidcMFAEvidence(claims)}
+	connection, err := shared.IDFromString(rp.id)
+	if err != nil {
+		return nil, fmt.Errorf("parse sign-in connection: %w", err)
+	}
+	fed := federatedBinding{issuer: claims.Issuer, sid: claims.SID, sub: claims.Subject, mfa: oidcMFAEvidence(claims), connection: connection}
 	if claims.AuthTime != nil {
 		fed.authTime = claims.AuthTime.Time
 	}
@@ -773,6 +784,21 @@ func (s *SSOService) HandleCallback(ctx context.Context, input SSOCallbackInput)
 		TenantSlug:   t.Slug(),
 		Left:         s.leaving.leftAfter(oidcLeavingConnection(t, rp), input.Leaving),
 	}, nil
+}
+
+// requireStillOn reads the connection again right before anything is written for
+// the person who came through it: it may have been turned off or replaced while they
+// were at the provider.
+func (s *SSOService) requireStillOn(ctx context.Context, t *tenantdom.Tenant, rp *resolvedProvider) error {
+	ip, err := s.ipRepo.GetByTenantAndProvider(ctx, t.ID().String(), rp.provider)
+	if errors.Is(err, identityproviderdom.ErrNotFound) || (err == nil && (ip.ID() != rp.id || !ip.IsActive())) {
+		s.logger.Warn("SSO sign-in refused: the connection was turned off meanwhile", "provider_id", rp.id, "tenant_id", t.ID().String())
+		return ErrSSOProviderInactive
+	}
+	if err != nil {
+		return fmt.Errorf("read sign-in connection again: %w", err)
+	}
+	return nil
 }
 
 // redeemedIdentity is a verified identity from an OIDC callback: the
@@ -869,7 +895,11 @@ func (s *SSOService) redeemWithProvider(ctx context.Context, t *tenantdom.Tenant
 	// that; the "hd" authorize parameter is a UI hint, and a consumer Google
 	// account registered with a company address still passes email_verified.
 	if rp.provider == identityproviderdom.ProviderGoogleWorkspace {
-		if reason := s.googleWorkspaceDomainRefusal(ctx, t, rp, claims.HD); reason != "" {
+		reason := ""
+		if !rp.anyWorkspace || strings.TrimSpace(claims.HD) == "" {
+			reason = s.googleWorkspaceDomainRefusal(ctx, t, rp, claims.HD)
+		}
+		if reason != "" {
 			s.logger.Warn("google_workspace SSO refused", "reason", reason,
 				"tenant_id", t.ID().String(), "subject", claims.Subject)
 			return nil, ErrSSODomainNotAllowed
@@ -1403,7 +1433,7 @@ func (s *SSOService) exchangeCode(ctx context.Context, clientID, clientSecret, c
 	}
 
 	if resp.StatusCode != http.StatusOK {
-		return nil, &tokenEndpointError{code: oauthErrorCode(body),
+		return nil, &tokenEndpointError{code: oauthErrorCode(body), detail: refusedClientDetail(body),
 			cause: httpsec.NewUpstreamStatusError(ctx, "identity provider", resp.StatusCode, body)}
 	}
 
@@ -1909,6 +1939,8 @@ type federatedBinding struct {
 	// mfa: the provider proved a second factor for this sign-in (OIDC amr
 	// "mfa", SAML multi-factor AuthnContext). Recorded on the session.
 	mfa bool
+	// connection is the organization's connection the person came through.
+	connection shared.ID
 }
 
 // freshAuthMaxAge is how old the provider's authentication may be when a
@@ -1955,6 +1987,7 @@ func (s *SSOService) createSession(ctx context.Context, u *userdom.User, authMet
 	}
 	newSession.SetAuthMethod(authMethod)
 	newSession.SetIDPTenant(idpTenant)
+	newSession.SetIDPConnection(fed.connection)
 	newSession.SetMFAEvidence(fed.mfa)
 
 	// Persist the IdP session binding (issuer/sid/sub) so an OIDC Back-Channel
@@ -1965,6 +1998,11 @@ func (s *SSOService) createSession(ctx context.Context, u *userdom.User, authMet
 	}
 
 	if err := s.sessionRepo.Create(ctx, newSession); err != nil {
+		// Turned off while the person was at the provider: the same answer as
+		// starting to sign in now.
+		if errors.Is(err, sessiondom.ErrConnectionOff) {
+			return nil, ErrSSOProviderInactive
+		}
 		return nil, fmt.Errorf("save session: %w", err)
 	}
 	runSignInHook(ctx, s.onSignIn, u.ID())
@@ -2287,7 +2325,7 @@ func (s *SSOService) federatedSessionResult(ctx context.Context, u *userdom.User
 	if err := s.recordOrganizationSignIn(ctx, u, t); err != nil {
 		return nil, err
 	}
-	sessionResult, err := s.createSession(ctx, u, sessiondom.AuthMethodSAML, t.ID(), federatedBinding{authTime: fed.authTime, mfa: fed.mfa})
+	sessionResult, err := s.createSession(ctx, u, sessiondom.AuthMethodSAML, t.ID(), federatedBinding{authTime: fed.authTime, mfa: fed.mfa, connection: fed.connection})
 	if err != nil {
 		return nil, fmt.Errorf("create session: %w", err)
 	}
@@ -2386,6 +2424,10 @@ var entraDirectoryIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}
 func isEntraDirectoryID(tid string) bool {
 	return entraDirectoryIDPattern.MatchString(tid)
 }
+
+// IsEntraDirectoryID is isEntraDirectoryID for the services that check a
+// typed ID before it is stored.
+func IsEntraDirectoryID(id string) bool { return isEntraDirectoryID(id) }
 
 // validateScopes validates that requested scopes are reasonable. A non-empty
 // scope list must include "openid": sign-in verifies the provider's id_token,
