@@ -1332,6 +1332,8 @@ carries the organization, transitions are recorded in the exposure's state
 history, and running it again changes nothing. An exposure that cannot be
 judged is reported and the step goes on with the next one. The job belongs to
 the attack surface module: organizations that switched it off are skipped.
+Exposures of out-of-scope assets are left out, so nothing is raised or
+announced for them until the asset is in scope again.
 
 ## 4p. Dangling DNS lifecycle (built)
 

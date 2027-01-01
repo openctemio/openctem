@@ -131,3 +131,45 @@ func TestExpiringResolvedByNewerCertificate_DB(t *testing.T) {
 		"certificate_expired www.example.com":  "active",
 	})
 }
+
+// An asset that is out of scope is not the organization's to hear about: its
+// certificate exposure is left as it is, and no "expired" one is raised.
+func TestExpiringOfOutOfScopeAssetIsLeftAlone_DB(t *testing.T) {
+	r := newExpiryRig(t)
+	tenant := createTestTenant(t, r.db, "cert-scope")
+	other := createTestTenant(t, r.db, "cert-scope-other")
+	past := time.Now().Add(-48 * time.Hour)
+	for _, c := range []struct {
+		tenant shared.ID
+		host   string
+		hidden bool
+	}{{tenant, "gone.example.com", true}, {tenant, "kept.example.com", false}, {other, "gone.example.com", false}} {
+		r.expiring(t, c.tenant, c.host, past)
+		asset := shared.NewID()
+		if _, err := r.db.ExecContext(t.Context(), `INSERT INTO assets (id, tenant_id, name, asset_type) VALUES ($1, $2, $3, 'subdomain')`,
+			asset.String(), c.tenant.String(), c.host); err != nil {
+			t.Fatal(err)
+		}
+		if c.hidden {
+			if _, err := r.db.ExecContext(t.Context(), `UPDATE assets SET out_of_scope_kind = 'not_ours', out_of_scope_since = now() WHERE id = $1 AND tenant_id = $2`,
+				asset.String(), c.tenant.String()); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := r.db.ExecContext(t.Context(), `UPDATE exposure_events SET asset_id = $1 WHERE tenant_id = $2 AND details->>'domain' = $3`,
+			asset.String(), c.tenant.String(), c.host); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	r.run(t)
+	wantStates(t, r.states(t, tenant), map[string]string{
+		"certificate_expiring gone.example.com": "active",
+		"certificate_expiring kept.example.com": "resolved",
+		"certificate_expired kept.example.com":  "active",
+	})
+	wantStates(t, r.states(t, other), map[string]string{
+		"certificate_expiring gone.example.com": "resolved",
+		"certificate_expired gone.example.com":  "active",
+	})
+}

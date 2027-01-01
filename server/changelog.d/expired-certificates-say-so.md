@@ -5,5 +5,7 @@
   note to check it again, even when the host was not scanned since.
 - When a newer certificate was seen for the host, the old exposure is resolved
   and nothing new is raised.
+- Certificates of out-of-scope assets are left out: nothing is raised or
+  changed for them until the asset is in scope again.
 
 Docs: server/docs/architecture/easm.md

@@ -13,17 +13,18 @@ import (
 )
 
 // ExpiringCertificateTenants lists the organizations with an open
-// certificate_expiring exposure.
+// certificate_expiring exposure. Out-of-scope assets are left out: nothing is
+// raised or announced about an asset that is not the organization's.
 func (r *ExposureRepository) ExpiringCertificateTenants(ctx context.Context) ([]shared.ID, error) {
 	return r.expiryIDs(ctx, `SELECT DISTINCT tenant_id FROM exposure_events
-		WHERE event_type = 'certificate_expiring' AND state IN `+exposure.OpenStatesSQL)
+		WHERE NOT asset_out_of_scope AND event_type = 'certificate_expiring' AND state IN `+exposure.OpenStatesSQL)
 }
 
 // ExpiringCertificates lists one organization's open certificate_expiring
 // exposures after the id, in id order.
 func (r *ExposureRepository) ExpiringCertificates(ctx context.Context, tenantID, after shared.ID, limit int) ([]shared.ID, error) {
 	return r.expiryIDs(ctx, `SELECT id FROM exposure_events
-		WHERE tenant_id = $1 AND event_type = 'certificate_expiring' AND state IN `+exposure.OpenStatesSQL+`
+		WHERE tenant_id = $1 AND NOT asset_out_of_scope AND event_type = 'certificate_expiring' AND state IN `+exposure.OpenStatesSQL+`
 		  AND id > $2 ORDER BY id LIMIT $3`, tenantID.String(), after.String(), limit)
 }
 
