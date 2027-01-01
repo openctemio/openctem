@@ -80,11 +80,15 @@ type mcpFindingReader interface {
 	// filter, as the caller, with a total that stops at 10,000: list_findings
 	// reads it.
 	ListFindingsBySpec(ctx context.Context, c finding.FilterCaller, spec *filterspec.Spec) (finding.FindingListPage, error)
+	// CountHeldBySpec counts the held findings the same filter selects.
+	CountHeldBySpec(ctx context.Context, c finding.FilterCaller, spec *filterspec.Spec) (int64, error)
 	// FindingTurns says whose turn each finding is; the findings come from a
 	// read as the caller.
 	FindingTurns(ctx context.Context, tenantID string, findings []*vulnerability.Finding) (map[shared.ID]vulnerability.FindingTurn, error)
 	// FindingPeople says who checks each finding and who decided last.
 	FindingPeople(ctx context.Context, tenantID string, findings []*vulnerability.Finding) (map[shared.ID]vulnerability.FindingPeople, error)
+	// FindingAIChecks says what an AI last concluded about each finding.
+	FindingAIChecks(ctx context.Context, tenantID string, findings []*vulnerability.Finding) (map[shared.ID]vulnerability.FindingAICheck, error)
 	// GetFindingWithScope enforces the caller's data-scope + pentest membership
 	// (never the admin-bypass GetFinding).
 	GetFindingWithScope(ctx context.Context, tenantID, findingID, actingUserID string, isAdmin bool) (*vulnerability.Finding, error)
@@ -314,6 +318,7 @@ type MCPHandler struct {
 	// check_scope (SetScopeCheck).
 	scopeTargets  scopeauth.Targets
 	scopeRoots    scopeauth.Roots
+	scopeGate     mcpScopeGate
 	scopePrograms mcpProgramMembers
 	scopeLimiter  *tenantRateLimiter
 	// unknownNames bounds the audit entries of calls that name no tool.
@@ -332,6 +337,7 @@ type MCPHandler struct {
 	// withdraw_request (SetActTools).
 	policies        mcpAIPolicyReader
 	actHour, actDay ActCounter
+	keyRefused      ActCounter
 	actRecords      RecordCounter
 	acts            MCPActServices
 	// signIns and signInRules are SetSignInCheck.
@@ -352,6 +358,8 @@ type MCPHandler struct {
 	// organizations and people back about_connection (SetIdentity).
 	organizations mcpOrganizationReader
 	people        mcpPersonReader
+	// repositories backs code_access.source (SetConfirmedRepositories).
+	repositories mcpConfirmedRepositories
 	// details backs include of get_finding (SetFindingDetails).
 	details      mcpDetailsReader
 	detailsReads *hourWindow
@@ -422,6 +430,7 @@ func NewMCPHandler(
 		unknownNames: newTenantRateLimiter(mcpUnknownNamePerMinute, mcpUnknownNameBurst),
 		actHour:      newMemoryActCounter(MCPActsPerHour, time.Hour),
 		actDay:       newMemoryActCounter(MCPActsPerDay, 24*time.Hour),
+		keyRefused:   newMemoryActCounter(1, MCPKeyRefusedWindow),
 		actRecords:   newMemoryActCounter(MCPActRecordsPerDay, 24*time.Hour),
 	}
 	h.tools = slices.Concat(h.buildTools(), h.buildGuideTools(), h.buildFinderTools())
@@ -434,6 +443,38 @@ func NewMCPHandler(
 // outcome). Nil-safe: when unset, tool calls run identically minus the audit.
 func (h *MCPHandler) SetAuditService(svc *auditapp.AuditService) {
 	h.audit = svc
+}
+
+// MCPKeyRefusedWindow is how long one audit entry stands for further tries of
+// the same key at another organization's address.
+const MCPKeyRefusedWindow = time.Hour
+
+// SetKeyRefusedLimit sets the counter that keeps those entries to one per
+// window across replicas. Without it the handler counts in memory.
+func (h *MCPHandler) SetKeyRefusedLimit(c ActCounter) { h.keyRefused = c }
+
+// KeyAtOtherAddress records, in the key's own organization, that an API key
+// was presented at another organization's address. One entry a window for a
+// key, whatever addresses it tries. The other organization is not named.
+func (h *MCPHandler) KeyAtOtherAddress(r *http.Request) {
+	ctx := r.Context()
+	keyID, tenantID := middleware.GetAPIKeyID(ctx), middleware.GetTenantID(ctx)
+	if h.audit == nil || keyID == "" || tenantID == "" {
+		return
+	}
+	// A counter that cannot be read must not lose the entry.
+	res, err := h.keyRefused.Allow(ctx, keyID)
+	if err != nil {
+		h.logger.Warn("mcp: count refused key", "error", logger.SanitizeError(err))
+	} else if !res.Allowed {
+		return
+	}
+	event := auditapp.NewDeniedEvent(auditdom.ActionMCPKeyRefused, auditdom.ResourceTypeAPIKey, keyID, "another_organization_address").
+		WithSeverity(auditdom.SeverityMedium).
+		WithMessage("API key refused at the MCP address of another organization").
+		WithMetadata("api_key_id", keyID).
+		WithMetadata("api_key_prefix", middleware.GetAPIKeyPrefix(ctx))
+	auditapp.RecordOrWarn(ctx, h.logger, h.audit, mcpAuditContext(r, tenantID), event)
 }
 
 // ServeHTTP handles a single JSON-RPC 2.0 request over HTTP POST. The tenant is
@@ -533,7 +574,7 @@ func (h *MCPHandler) initializeResult() map[string]any {
 			"remediation groups (solution families), compliance posture, assets, and " +
 			"the pentest campaigns the person is a member of (start with list_campaigns or my_work). " +
 			"Prompts draft pentest report sections from the same findings the delivered report uses. " +
-			"Not every tool is in the list: find_tools finds more, for scans, tickets, tasks, reports, scope and pentest. A tool named in a " +
+			"Not every tool is in the list: find_tools finds more, for tasks, retests, reports, scope and pentest. A tool named in a " +
 			"guide that is not in your list runs with read_with or change_with. " +
 			"A tool that changes data does it at once, in the person's name: use it only for what the person asked for. " +
 			"Only where the person or their organization wants to be asked does it answer confirmation_required with a link " +

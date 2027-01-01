@@ -42,9 +42,9 @@ func (h *MCPHandler) buildFinderTools() []mcpTool {
 	return []mcpTool{
 		{
 			Name: "find_tools",
-			Description: "Find a tool that is not in this list: scans, tickets, tasks, reports, scope, pentest, compliance, imports, deleting " +
-				"and more. Describe the job in a few words, in English or Vietnamese. Use it before saying that something cannot be done.",
-			InputSchema: json.RawMessage(`{"type":"object","properties":{"job":{"type":"string","description":"what the user wants, e.g. stop a scan"}},"required":["job"]}`),
+			Description: "Find a tool that is not in this list: tasks, retests, reports, scope, pentest, compliance and more. " +
+				"Describe the job in a few words, in English or Vietnamese. Use it before saying that something cannot be done.",
+			InputSchema: json.RawMessage(`{"type":"object","properties":{"job":{"type":"string","description":"what the user wants, e.g. list my tasks"}},"required":["job"]}`),
 			call:        h.toolFindTools,
 		},
 		{
@@ -165,6 +165,13 @@ func (h *MCPHandler) toolFindTools(ctx context.Context, tenantID string, raw jso
 			can = append(can, t)
 		}
 	}
+	if j := h.pageJobFor(a.Job); j != nil {
+		page := h.consoleURL(j.path, tenantID)
+		if page == "" {
+			page = j.path
+		}
+		return mcpFoundTools{fieldState: j.state, fieldPage: page, detailFieldText: j.text, fieldTools: []map[string]any{}}, nil
+	}
 	found := rankTools(can, a.Job)
 	out := make([]map[string]any, 0, maxToolsFound)
 	for _, t := range found[:min(len(found), maxToolsFound)] {
@@ -178,10 +185,14 @@ func (h *MCPHandler) toolFindTools(ctx context.Context, tenantID string, raw jso
 		out = append(out, e)
 	}
 	res := map[string]any{fieldTools: out}
-	if len(out) == 0 {
+	asked := words(a.Job)
+	switch {
+	case len(out) == 0:
 		// Not "it does not exist": it may be a right the person lacks.
 		res[answerNext] = "No tool of this connection fits. Try other words once. Otherwise tell the user that this connection cannot do it, " +
 			"and that a missing permission or a part of the platform that is off may be the reason."
+	case !slices.ContainsFunc(found, func(t *mcpTool) bool { return t.namesMostOf(asked) }):
+		res[answerNext] = sayNearestTools
 	}
 	return mcpFoundTools(res), nil
 }

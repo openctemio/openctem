@@ -24,6 +24,7 @@ const (
 	oktaOrg      = "https://example.okta.com"
 	secretMarker = "SEALED-CLIENT-SECRET-7f3a"
 	goodCode     = "123456"
+	appURL       = "https://app.example.com"
 )
 
 // world is the database with the stores the service runs on.
@@ -35,7 +36,11 @@ type world struct {
 
 	proofs *fakeProofs
 	setup  *fakeSetup
-	rec    *recorder
+	// setupKey is the stored switch the turn-on transaction reads here.
+	setupKey   string
+	rec        *recorder
+	tester     *fakeTester
+	admissions *fakeAdmissions
 }
 
 func newWorld(t *testing.T) *world {
@@ -56,7 +61,12 @@ func newWorld(t *testing.T) *world {
 		t: t, ctx: context.Background(), sql: sqlDB, db: &postgres.DB{DB: sqlDB},
 		proofs: &fakeProofs{method: authapp.StepUpTOTP},
 		setup:  &fakeSetup{},
-		rec:    &recorder{},
+		// Its own key: another package of the run turns the real one off.
+		setupKey: "test.organization_setup." + shared.NewID().String(),
+		rec:      &recorder{},
+
+		tester:     &fakeTester{},
+		admissions: &fakeAdmissions{},
 	}
 }
 
@@ -76,10 +86,12 @@ func (w *world) count(query string, args ...any) int {
 	return n
 }
 
-func (w *world) store() ownersso.Store { return postgres.NewSSODisconnectRepository(w.db) }
+func (w *world) store() ownersso.Store {
+	return postgres.NewSSODisconnectRepository(w.db).ReadSetupFrom(w.setupKey)
+}
 
-func (w *world) service(store ownersso.Store) *ownersso.Service {
-	return ownersso.NewService(ownersso.Deps{
+func (w *world) service(store ownersso.Store, change ...func(*ownersso.Deps)) *ownersso.Service {
+	deps := ownersso.Deps{
 		Store:           store,
 		Usage:           postgres.NewConnectionUsageRepository(w.db),
 		Proofs:          w.proofs,
@@ -89,7 +101,18 @@ func (w *world) service(store ownersso.Store) *ownersso.Service {
 		Sockets:         w.rec,
 		Owners:          w.rec,
 		OrganizationLog: w.rec,
-	}, logger.NewNop())
+		Notices:         w.rec,
+		Drafts:          postgres.NewSSODraftRepository(w.db),
+		TurnOns:         postgres.NewSSOTurnOnRepository(w.db).ReadSetupFrom(w.setupKey),
+		Tester:          w.tester,
+		Sealer:          fakeSealer{},
+		Admissions:      w.admissions,
+		AppURL:          appURL,
+	}
+	for _, c := range change {
+		c(&deps)
+	}
+	return ownersso.NewService(deps, logger.NewNop())
 }
 
 // organization inserts an organization; it is removed with the test.
@@ -222,16 +245,25 @@ type fakeProofs struct {
 	mu     sync.Mutex
 	method authapp.StepUpMethod
 	calls  int
+	// add, when set, is an owner of a company sign-in who adds the
+	// authenticator they already have; it runs as the code is accepted.
+	add    func()
+	asked  []string // the organizations the method was asked for
+	judged []string // the organizations a proof was judged for
 }
 
-func (p *fakeProofs) StepUpMethodFor(context.Context, string) (authapp.StepUpMethod, error) {
+func (p *fakeProofs) StepUpMethodFor(_ context.Context, _, tenantID string) (authapp.StepUpMethod, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.asked = append(p.asked, tenantID)
 	return p.method, nil
 }
 
-func (p *fakeProofs) StepUp(_ context.Context, _ auditapp.AuditContext, _, _ string, proof authapp.StepUpProof) (time.Time, error) {
+func (p *fakeProofs) StepUp(_ context.Context, actx auditapp.AuditContext, _, _ string, proof authapp.StepUpProof) (time.Time, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.calls++
+	p.judged = append(p.judged, actx.TenantID)
 	switch {
 	case proof.TOTP == "" && proof.Password == "":
 		return time.Time{}, authapp.ErrStepUpRequired
@@ -239,6 +271,29 @@ func (p *fakeProofs) StepUp(_ context.Context, _ auditapp.AuditContext, _, _ str
 		return time.Time{}, authapp.ErrStepUpFailed
 	}
 	return time.Now(), nil
+}
+
+func (p *fakeProofs) CompanySetupFor(context.Context, string, string, string) (*authapp.CompanySetup, error) {
+	if p.add != nil {
+		return &authapp.CompanySetup{}, nil
+	}
+	return nil, nil
+}
+
+func (*fakeProofs) SignInConnection(context.Context, string, string) (shared.ID, shared.ID, error) {
+	return shared.ID{}, shared.ID{}, nil
+}
+
+func (*fakeProofs) AnotherOwnerHasCode(context.Context, string, string) (bool, error) {
+	return false, nil
+}
+
+func (p *fakeProofs) EnableMFAWithProof(context.Context, auditapp.AuditContext, string, string, authapp.SetupProof, string, string) ([]string, bool, error) {
+	if p.add != nil {
+		p.add()
+		return nil, true, nil
+	}
+	return nil, false, authapp.ErrMFANotSupported
 }
 
 func (p *fakeProofs) used() int {
@@ -257,6 +312,8 @@ type recorder struct {
 	revoked  []string
 	sockets  []string
 	notices  []authapp.ConnectionChange
+	waiting  []authapp.DraftNotice
+	sentBack []authapp.DraftNotice
 	events   []auditapp.AuditEvent
 	deadCtxs int
 }
@@ -265,6 +322,20 @@ func (r *recorder) note(ctx context.Context) {
 	if ctx.Err() != nil {
 		r.deadCtxs++
 	}
+}
+
+func (r *recorder) DraftWaiting(ctx context.Context, n authapp.DraftNotice) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.note(ctx)
+	r.waiting = append(r.waiting, n)
+}
+
+func (r *recorder) DraftSentBack(ctx context.Context, n authapp.DraftNotice) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.note(ctx)
+	r.sentBack = append(r.sentBack, n)
 }
 
 func (r *recorder) SessionsRevoked(ctx context.Context, ids []string) {

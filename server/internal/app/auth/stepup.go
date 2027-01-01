@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/openctemio/openctem/server/pkg/domain/mfa"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
@@ -101,17 +102,26 @@ func StepUpFailureReason(err error, method StepUpMethod) string {
 	return ""
 }
 
-// StepUpMethodFor returns what userID must present.
-func (s *AuthService) StepUpMethodFor(ctx context.Context, userID string) (StepUpMethod, error) {
+// StepUpMethodFor returns what userID must present in the organization
+// tenantID; "" for an act on the account itself.
+func (s *AuthService) StepUpMethodFor(ctx context.Context, userID, tenantID string) (StepUpMethod, error) {
 	u, err := s.mfaUser(ctx, userID)
 	if err != nil {
 		return stepUpNothingNeeded, err
 	}
 	if s.mfaEnabled() {
-		if f, err := s.mfaRepo.GetFactor(ctx, u.ID()); err == nil && f.Enabled {
-			return StepUpTOTP, nil
-		} else if err != nil && !errors.Is(err, mfa.ErrFactorNotFound) {
+		f, err := s.factorOf(ctx, u.ID())
+		if err != nil {
 			return stepUpNothingNeeded, err
+		}
+		// One that does not count here is not asked for: the person proves
+		// who they are as one without an authenticator.
+		counts, err := s.factorCountsForStepUp(ctx, f, tenantID)
+		if err != nil {
+			return stepUpNothingNeeded, err
+		}
+		if counts {
+			return StepUpTOTP, nil
 		}
 	}
 	if isPasswordAccount(u) {
@@ -120,14 +130,23 @@ func (s *AuthService) StepUpMethodFor(ctx context.Context, userID string) (StepU
 	return StepUpFreshSignIn, nil
 }
 
+// factorCountsForStepUp reports whether f is asked for in tenantID, or, with
+// no organization, for the account itself.
+func (s *AuthService) factorCountsForStepUp(ctx context.Context, f *mfa.Factor, tenantID string) (bool, error) {
+	if tid, err := shared.IDFromString(tenantID); err == nil {
+		return f != nil && f.Enabled && f.CountsIn(tid), nil
+	}
+	return s.factorForAccount(ctx, f, false)
+}
+
 // VerifyStepUp checks proof for userID signed in with sessionID. It returns
 // nil on success, ErrStepUpRequired when nothing usable was given (or the
 // SSO session is too old) and ErrStepUpFailed for a wrong code or password,
 // which also counts towards the lockout (ErrStepUpCodeReused, an
 // ErrStepUpFailed, for a code from a step already used).
 // ErrStepUpSecretUnreadable is a server fault and counts for nothing.
-func (s *AuthService) VerifyStepUp(ctx context.Context, userID, sessionID string, proof StepUpProof) error {
-	method, err := s.StepUpMethodFor(ctx, userID)
+func (s *AuthService) VerifyStepUp(ctx context.Context, userID, sessionID, tenantID string, proof StepUpProof) error {
+	method, err := s.StepUpMethodFor(ctx, userID, tenantID)
 	if err != nil {
 		return ErrStepUpRequired
 	}
@@ -180,7 +199,7 @@ func (s *AuthService) VerifyStepUp(ctx context.Context, userID, sessionID string
 	default:
 		// RecentAuthAt reads only an active session of this user; when the
 		// time cannot be read there is no proof.
-		at, err := s.RecentAuthAt(ctx, u.ID().String(), sessionID)
+		at, err := s.RecentAuthAt(ctx, u.ID().String(), sessionID, tenantID)
 		if err != nil || time.Since(at) > StepUpFreshSession {
 			return ErrStepUpRequired
 		}

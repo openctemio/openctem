@@ -20,15 +20,19 @@ export interface OrganizationQuery {
   owner?: '' | 'none' | 'present'
   /** The platform status; '' for every organization. */
   status?: '' | 'active' | 'suspended' | 'pending_deletion'
+  /** refused: has a live automation whose owner may not ask the AI. */
+  ai?: '' | 'refused'
   page?: number
   perPage?: number
 }
 
-function listPath({ search, owner, status, page = 1, perPage = 25 }: OrganizationQuery): string {
+function listPath(query: OrganizationQuery): string {
+  const { search, owner, status, ai, page = 1, perPage = 25 } = query
   const q = new URLSearchParams({ page: String(page), per_page: String(perPage) })
   if (search?.trim()) q.set('search', search.trim())
   if (owner) q.set('owner', owner)
   if (status) q.set('status', status)
+  if (ai) q.set('ai', ai)
   return `/tenants?${q.toString()}`
 }
 
@@ -56,12 +60,17 @@ export function useOrganizationUsers(id: string | null) {
  * API refuses (409) once the organization has an owner. A plain call, not
  * SWR: the response may carry a one-time setup token that must not be cached.
  */
-export function createOrganizationUser(id: string, input: AdminCreateOrganizationUserInput) {
+export function createOrganizationUser(
+  id: string,
+  input: AdminCreateOrganizationUserInput,
+  confirmNonce?: string
+) {
   return adminFetch<AdminCreatedOrganizationUser | AdminOwnerInvitationResult>(
     `/tenants/${id}/users`,
     {
       method: 'POST',
       body: input,
+      confirmNonce,
     }
   )
 }
@@ -79,10 +88,15 @@ export function resendOwnerInvitation(id: string) {
  * owner account, returned once (ops_admin+, fresh step-up, reason, audited).
  * The answer is a bearer secret: it goes straight into the one-time dialog.
  */
-export function issueOwnerSetupLink(userId: string, organizationId: string, reason: string) {
+export function issueOwnerSetupLink(
+  userId: string,
+  organizationId: string,
+  reason: string,
+  confirmNonce?: string
+) {
   return adminFetch<AdminCreatedOrganizationUser>(
     `/platform-users/${encodeURIComponent(userId)}/setup-link`,
-    { method: 'POST', body: { organization_id: organizationId, reason } }
+    { method: 'POST', body: { organization_id: organizationId, reason }, confirmNonce }
   )
 }
 
@@ -153,10 +167,15 @@ export function setSSOEnforcement(id: string, enforced: boolean, revokeCredentia
  * API asks for a fresh authenticator code and keeps the reason in the admin
  * audit log).
  */
-export function setOrganizationSuspended(id: string, suspended: boolean, reason: string) {
+export function setOrganizationSuspended(
+  id: string,
+  suspended: boolean,
+  reason: string,
+  confirmNonce?: string
+) {
   return adminFetch<{ status: string }>(
     `/tenants/${encodeURIComponent(id)}/${suspended ? 'suspend' : 'unsuspend'}`,
-    { method: 'POST', body: { reason } }
+    { method: 'POST', body: { reason }, confirmNonce }
   )
 }
 

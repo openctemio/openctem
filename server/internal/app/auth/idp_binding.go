@@ -51,7 +51,11 @@ func (s *AuthService) enforceIdPBindingPolicy(ctx context.Context, sess *session
 	if fed, _ := s.assuranceAt(ctx, sess, userID, tenantID); fed {
 		return nil // a trusted home organization's IdP, accepted by this organization
 	}
-	own, err := s.hasOwnSignIn(ctx, userID)
+	tid, err := shared.IDFromString(tenantID)
+	if err != nil {
+		return fmt.Errorf("%w: invalid tenant id", shared.ErrValidation)
+	}
+	own, err := s.hasOwnSignIn(ctx, userID, tid)
 	if err != nil {
 		// Fail closed: an unreadable account never opens another organization.
 		return err
@@ -59,7 +63,6 @@ func (s *AuthService) enforceIdPBindingPolicy(ctx context.Context, sess *session
 	if !own {
 		return nil
 	}
-	tid, _ := shared.IDFromString(tenantID)
 	s.logger.Warn("blocked another organization's identity provider session from an organization that did not choose it",
 		"tenant_id", tid.String(), "user_id", userID.String(), "idp_tenant_id", sess.IDPTenantID().String())
 	return ErrOwnSignInRequired
@@ -67,8 +70,9 @@ func (s *AuthService) enforceIdPBindingPolicy(ctx context.Context, sess *session
 
 // hasOwnSignIn reports whether the account can sign in by itself, without an
 // organization's IdP: a password, an enabled second factor, or a social
-// account (its own provider).
-func (s *AuthService) hasOwnSignIn(ctx context.Context, userID shared.ID) (bool, error) {
+// account (its own provider). A second factor that counts only in some
+// organizations is one in those (tenantID; zero: the account itself).
+func (s *AuthService) hasOwnSignIn(ctx context.Context, userID, tenantID shared.ID) (bool, error) {
 	u, err := s.userRepo.GetByID(ctx, userID)
 	if err != nil {
 		return false, fmt.Errorf("failed to load account for the identity provider binding: %w", err)
@@ -87,7 +91,7 @@ func (s *AuthService) hasOwnSignIn(ctx context.Context, userID shared.ID) (bool,
 	if err != nil && !errors.Is(err, mfa.ErrFactorNotFound) {
 		return false, fmt.Errorf("failed to load mfa factor: %w", err)
 	}
-	return f != nil && f.Enabled, nil
+	return f.AccountWide() || (!tenantID.IsZero() && f.CountsIn(tenantID)), nil
 }
 
 // OwnSignInRequired reports whether an action on the account itself (not on
@@ -116,5 +120,5 @@ func (s *AuthService) OwnSignInRequired(ctx context.Context, userID, sessionID s
 	if !sess.AuthMethod().IsFederated() || sess.IDPTenantID().IsZero() {
 		return false, nil
 	}
-	return s.hasOwnSignIn(ctx, uid)
+	return s.hasOwnSignIn(ctx, uid, shared.ID{})
 }

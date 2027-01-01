@@ -17,7 +17,17 @@ export const MFA_SETUP_MAX_AGE_SECONDS = 15 * 60
 /** Longest setup token accepted from the API or a cookie. */
 export const MAX_MFA_SETUP_TOKEN_LENGTH = 128
 
-/** The two account routes that read the cookie; no other call carries it. */
-export function startsAuthenticatorSetup(method: string, path: string): boolean {
-  return method === 'POST' && (path === 'users/me/2fa/setup' || path === 'me/2fa/replacement/start')
+/**
+ * The calls on which the API reads the cookie; no other call carries it. A new
+ * one is added here, or the API never sees the token.
+ */
+const SETUP_TOKEN_CALLS = [
+  /^users\/me\/2fa\/setup$/,
+  /^me\/2fa\/replacement\/(start|complete)$/,
+  // An owner with no authenticator yet types its first code here.
+  /^organization\/settings\/sso\/drafts\/[^/]+\/turn-on$/,
+]
+
+export function readsSetupToken(method: string, path: string): boolean {
+  return method === 'POST' && SETUP_TOKEN_CALLS.some((call) => call.test(path))
 }

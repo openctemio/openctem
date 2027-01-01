@@ -31,12 +31,26 @@ var _ vulnerability.DataFlowRepository = (*DataFlowRepository)(nil)
 // GetDataFlowsWithLocations returns the data flows of the tenant's finding
 // and their locations, in two queries.
 func (r *DataFlowRepository) GetDataFlowsWithLocations(ctx context.Context, tenantID, findingID shared.ID) ([]*vulnerability.FindingDataFlow, map[string][]*vulnerability.FindingFlowLocation, error) {
+	return r.GetDataFlowsForFindings(ctx, tenantID, []shared.ID{findingID})
+}
+
+// GetDataFlowsForFindings returns the data flows of those findings that are the
+// tenant's, ordered by finding and flow, and their locations by flow id: two
+// queries whatever the number of findings.
+func (r *DataFlowRepository) GetDataFlowsForFindings(ctx context.Context, tenantID shared.ID, findingIDs []shared.ID) ([]*vulnerability.FindingDataFlow, map[string][]*vulnerability.FindingFlowLocation, error) {
+	if len(findingIDs) == 0 {
+		return nil, nil, nil
+	}
+	ids := make([]string, len(findingIDs))
+	for i, id := range findingIDs {
+		ids[i] = id.String()
+	}
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT df.id, df.finding_id, df.flow_index, df.message, df.importance, df.created_at, df.commit_sha
 		FROM finding_data_flows df
 		JOIN findings f ON f.id = df.finding_id
-		WHERE df.finding_id = $1 AND f.tenant_id = $2
-		ORDER BY df.flow_index ASC`, findingID.String(), tenantID.String())
+		WHERE df.finding_id = ANY($1) AND f.tenant_id = $2
+		ORDER BY df.finding_id, df.flow_index ASC`, pq.Array(ids), tenantID.String())
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to list data flows: %w", err)
 	}

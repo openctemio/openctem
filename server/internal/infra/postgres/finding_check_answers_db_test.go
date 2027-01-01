@@ -54,3 +54,28 @@ func TestSplitByAnswer_RunsOnTheMigratedSchema_DB(t *testing.T) {
 		}
 	}
 }
+
+// A sensor that lists what got no answer also lists what ran: a web check in
+// neither list was not answered, whether the sensor is confined or not. A
+// check of another kind keeps the earlier rule.
+func TestSplitByAnswer_AWebCheckInNeitherListIsNotAnswered_DB(t *testing.T) {
+	f := newCoverageFixture(t)
+	ctx := context.Background()
+	repo := NewFindingRepository(&DB{DB: f.db})
+	in := []coverageCandidate{
+		{id: shared.NewID(), rule: "web-ran", template: "http/a.yaml"},
+		{id: shared.NewID(), rule: "web-absent", template: "http/b.yaml"},
+		{id: shared.NewID(), rule: "port", template: "network/a.yaml"},
+	}
+	f.exec(t, `UPDATE sensors SET reported_capabilities = '{}' WHERE id = $1`, f.sensor)
+	cmd, _ := f.run(t, f.scan, "completed", f.host)
+	f.exec(t, `UPDATE commands SET result = '{"metadata":{"run_log":{"checks":["web-ran"],"checks_not_run":[]}}}' WHERE id = $1`, cmd)
+	kept := map[string][]shared.ID{}
+	answered, err := repo.splitByAnswer(ctx, f.tenant, ingestreport.CoverageQuery{CommandID: cmd, ToolName: "nuclei"}, in, kept)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(answered) != 2 || len(kept["checks_unknown"]) != 1 || kept["checks_unknown"][0] != in[1].id {
+		t.Errorf("answered %d, kept %v; want the absent web check kept", len(answered), kept)
+	}
+}
