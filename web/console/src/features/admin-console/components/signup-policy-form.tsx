@@ -21,6 +21,7 @@ import { isSecondApprovalNeeded } from '@console/lib/admin-api/second-approval'
 import { saveSignupPolicy } from '../api/use-signup-policy'
 import { ReasonAndCodeFields, useReasonAndCode } from './step-up-code-hint'
 import { MailText } from './mail-text'
+import { RoleRequiredNotice } from './role-required-notice'
 
 type Mode = 'admin_only' | 'self_service'
 type Accounts = 'closed' | 'domain' | 'open'
@@ -183,9 +184,7 @@ export function SignupPolicyForm({ policy, canEdit, onSaved }: SignupPolicyFormP
               {t(DEPLOYMENT_KEY[deploymentMode] ?? 'admin.signup.deployment.disabled')}
             </AlertDescription>
           </Alert>
-          {!canEdit && (
-            <p className="text-cap text-muted-foreground">{t('admin.signup.readOnly')}</p>
-          )}
+          {!canEdit && <RoleRequiredNotice permission="platform.settings.signup.write" />}
         </SettingsBlock>
 
         <SettingsBlock>

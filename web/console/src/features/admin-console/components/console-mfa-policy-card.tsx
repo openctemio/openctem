@@ -141,7 +141,7 @@ export function ConsoleMfaPolicyCard() {
             <li>
               {t(
                 'admin.mfaPolicy.grace',
-                'Administrators who hold no key may use the authenticator app until {date}; after that they are refused and must be reset by another super admin or sign in with a backup code.',
+                'Administrators who hold no key may use the authenticator app until {date}; after that they are refused and must be reset by another platform owner or sign in with a backup code.',
                 { date: formatDateTime(new Date(data.grace_until)) }
               )}
             </li>

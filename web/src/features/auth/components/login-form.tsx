@@ -33,6 +33,7 @@ import { OrganizationProviderButtons } from './organization-provider-buttons'
 import { SocialProviderButtons } from './social-provider-buttons'
 
 import { isHttpsUrl, validateRedirectUrl } from '@/lib/redirect'
+import { selectTenantHref } from '@/lib/select-tenant-href'
 import { keepAcrossReload } from '@/lib/deployment-skew'
 import { keepSignInEmail, takeSignInEmail } from '@/features/auth/lib/old-tab-note'
 import { authErrorText, retryAfterVars } from '@/features/auth/lib/auth-error-codes'
@@ -44,6 +45,7 @@ import { useTranslation } from '@/context/i18n-provider'
 
 // Import schema and server actions
 import { loginSchema, type LoginInput } from '../schemas/auth.schema'
+import { answerOrUnreachable } from '../lib/answer-or-unreachable'
 import { sessionEndedMessage } from '../lib/session-ended'
 import { translatingResolver } from '../lib/translating-resolver'
 import {
@@ -302,11 +304,13 @@ export function LoginForm({
   function onSubmit(data: LoginInput) {
     startAttempt()
     attempt(async () => {
-      const result = await loginAction({
-        email: data.email,
-        password: data.password,
-        captchaToken: captchaRequired ? captchaToken : undefined,
-      })
+      const result: LoginResult = await answerOrUnreachable(
+        loginAction({
+          email: data.email,
+          password: data.password,
+          captchaToken: captchaRequired ? captchaToken : undefined,
+        })
+      )
       if (captchaRequired) setCaptchaReset((n) => n + 1)
 
       if (result.success && result.mfaRequired && result.mfaPurpose) {
@@ -359,7 +363,7 @@ export function LoginForm({
       // way back to an invitation: accepting it opens the new organization.
       if (result.requiresTenantSelection && !viaInvitation) {
         toast.success(t('auth.login.selectTeam', 'Please select a team to continue'))
-        router.push('/select-tenant')
+        router.push(selectTenantHref(safeRedirectTo))
         return
       }
 

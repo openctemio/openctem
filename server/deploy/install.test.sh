@@ -690,5 +690,48 @@ check "db-check, newer database: the refusal alone" bash -c "[ '$rc' = 1 ] && gr
 db_check 0 ''
 check "db-check: passes, with the arguments of the compose command" bash -c "[ '$rc' = 0 ] && [ \"\$(cat '$d/args')\" = '-path=/migrations -database postgres://h/db check' ]"
 
+# openctem relay-command: the address it prints is the one published.
+d="$(mktemp -d "$root/f.XXXXXX")"
+cp -R "$src/lib" "$src/openctem" "$d/"
+cp "$src"/docker-compose*.yml "$d/"
+mkdir -p "$d/bin"
+printf '%s\n' '#!/bin/sh' 'case "$*" in *"signer pubkey"*) echo "public_key: k" ;; *bootstrap-admin*) echo "$*" ;; esac' >"$d/bin/docker"
+chmod +x "$d/bin/docker"
+relay_url() { # relay_url <.env line>...
+	printf '%s\n' OPENCTEM_HOSTNAME=ctem.example.test "$@" >"$d/.env"
+	PATH="$d/bin:$PATH" bash "$d/openctem" relay-command >"$d/out" 2>&1 || true
+	sed -n 's/.*-api-url \([^ ]*\).*/\1/p' "$d/out"
+}
+check "relay-command: port 443 is not written" [ "$(relay_url GATEWAY_HTTPS_PORT=443)" = https://ctem.example.test ]
+check "relay-command: another published port is kept" [ "$(relay_url GATEWAY_HTTPS_PORT=9443)" = https://ctem.example.test:9443 ]
+check "relay-command: the public URL wins" [ "$(relay_url OPENCTEM_PUBLIC_URL=https://front.example.test:8444)" = https://front.example.test:8444 ]
+
+# openctem relay-command on a running install. api has a fixed address, so a
+# one-off "compose run" of it fails there ("Address already in use"): the
+# running container is used.
+relay_docker() { # relay_docker <api: up|down> <signer: ok|broken>
+	cat >"$d/bin/docker" <<EOS
+#!/bin/sh
+case "\$*" in
+*"signer pubkey"*) [ $2 = ok ] || exit 1; echo "public_key: k" ;;
+*" ps "*) [ $1 = up ] && echo api; exit 0 ;;
+*" exec "*bootstrap-admin*) echo "block via exec: \$*" ;;
+*" run "*bootstrap-admin*) [ $1 = down ] || { echo "Address already in use" >&2; exit 1; }; echo "block via run: \$*" ;;
+esac
+EOS
+	rc=0
+	PATH="$d/bin:$PATH" bash "$d/openctem" relay-command >"$d/out" 2>&1 || rc=$?
+}
+printf '%s\n' OPENCTEM_HOSTNAME=ctem.example.test >"$d/.env"
+relay_docker up ok
+check "relay-command: a running install gets the block from the api container" \
+	bash -c "[ '$rc' = 0 ] && grep -q '^block via exec: compose exec -T api /app/bootstrap-admin sensor-token' '$d/out'"
+relay_docker down ok
+check "relay-command: with api stopped a one-off container is used" \
+	bash -c "[ '$rc' = 0 ] && grep -q '^block via run: ' '$d/out'"
+relay_docker up broken
+check "relay-command: an unreadable signer key says so" \
+	bash -c "[ '$rc' != 0 ] && grep -q 'could not read the job signer' '$d/out'"
+
 echo "${pass} passed, ${failed} failed"
 [ "$failed" -eq 0 ]

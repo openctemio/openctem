@@ -58,6 +58,7 @@ var sqlProfiles = map[string]SQLProfile{
 	"AssetIdentityBackfillController":     SQLBatched,
 	"PriorityAuditRetentionController":    SQLBatched,
 	"AIAgentWorkSweepController":          SQLBatched, // open work only; rows somebody holds are left out
+	"ScanExclusionStopController":         SQLBatched, // running probing jobs under a newer exclusion, keyset pages of 500
 	"TicketHoldReleaseController":         SQLBatched,
 	"ScannerOutputRetentionController":    SQLBatched,
 	"CommandLogRetentionController":       SQLBatched,
@@ -160,6 +161,7 @@ var sqlProfiles = map[string]SQLProfile{
 	"TeamMembershipExpiryController":     SQLLight,
 	"ServiceKeyCreatorController":        SQLLight,
 	"VersionCheckController":             SQLLight,
+	"VEXRequestCleanupController":        SQLLight,
 	"VEXRequestNoticeController":         SQLLight,
 	"VEXStatementExpiryController":       SQLLight,
 }

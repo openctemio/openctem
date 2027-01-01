@@ -14,6 +14,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -414,5 +415,113 @@ func TestFeedRelaySpoolStore(t *testing.T) {
 	}
 	if n, err := repo.Prune(ctx, dom.FeedVulnFeed, []string{"zzz"}); err != nil || n != 1 {
 		t.Fatalf("prune %d %v", n, err)
+	}
+}
+
+// relayTokenOf answers that the relay token tok enrolled the sensor id (the
+// pairing row the pairing service writes is its own tests' business).
+type relayTokenOf struct {
+	*postgres.FeedRelayRoundRepository
+	tok, id shared.ID
+}
+
+func (r relayTokenOf) BootstrapSensor(_ context.Context, tok shared.ID) (*shared.ID, error) {
+	if tok != r.tok {
+		return nil, nil
+	}
+	id := r.id
+	return &id, nil
+}
+
+// A relay sensor runs no tool: what it reports is all the platform knows
+// about it. From its heartbeat alone it must become eligible and be handed
+// rounds; an organization's sensor reporting the same must not.
+func TestFeedRelayToolLessSensorReports(t *testing.T) {
+	sqldb := openSharedTestDB(t)
+	ctx := context.Background()
+	db := sqldb
+	log := logger.NewNop()
+	cleanup := func() {
+		for _, q := range relayCleanup {
+			_, _ = sqldb.ExecContext(context.Background(), q)
+		}
+		// A row an operator added by hand must not hide the fault.
+		_, _ = sqldb.ExecContext(context.Background(), `DELETE FROM capabilities WHERE tenant_id IS NULL AND name = 'feed.relay@1'`)
+	}
+	cleanup()
+	t.Cleanup(cleanup)
+
+	h := newCtlHarness(t)
+	sensorRepo := postgres.NewSensorRepository(db)
+	repo := postgres.NewFeedRelayRoundRepository(db)
+	settings := postgres.NewPlatformSettingRepository(db)
+	relay := h.newSharedSensor("tool-less-relay")
+	// No tool and nothing declared: only what it sends is known.
+	if _, err := sqldb.ExecContext(ctx, `UPDATE sensors SET reported_tool_names = '{}', reported_tools = NULL,
+		reported_capabilities = NULL WHERE id = $1`, relay.id); err != nil {
+		t.Fatal(err)
+	}
+	token := shared.NewID()
+	svc := feedrelay.NewService(feedrelay.Config{WorkDir: t.TempDir(), Signer: relaySigner{}},
+		relayTokenOf{repo, token, shared.MustIDFromString(relay.id)}, repo, sensorRepo, settings, nil, log)
+	var imported string
+	svc.AddFeed(relayHeadFeed{imported: &imported})
+	org := h.newLimitedSensor(h.tenantID, "org-tool-less", nil, nil, 1)
+	for _, key := range []string{relay.key, org.key} {
+		resp, raw := h.call(key, http.MethodPost, "/api/v2/sensor/heartbeat",
+			map[string]any{"status": "running", "capabilities": []string{feedrelay.Capability}})
+		h.want(resp, raw, http.StatusOK, "")
+	}
+	for _, id := range []string{relay.id, org.id} {
+		sid, err := shared.IDFromString(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s, err := sensorRepo.GetByID(ctx, sid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Contains(s.Reported.Capabilities, feedrelay.Capability) {
+			t.Fatalf("the reported %s was dropped: %v", feedrelay.Capability, s.Reported.Capabilities)
+		}
+	}
+	cands, err := svc.Candidates(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	offered := map[string]string{}
+	for _, c := range cands {
+		offered[c.Sensor.ID.String()] = c.Reason
+	}
+	if reason, ok := offered[relay.id]; !ok || reason != "" {
+		t.Fatalf("relay not eligible: %q %v", reason, ok)
+	}
+	if _, ok := offered[org.id]; ok {
+		t.Fatal("an organization's sensor was offered as a relay")
+	}
+
+	// A manifest naming it changes nothing for an organization's sensor.
+	h.putManifest(org, map[string]any{"schema": 1, "capabilities": []string{feedrelay.Capability}, "tools": []any{}})
+	if got := h.load(org); !got.HasCapability(feedrelay.Capability) {
+		t.Fatalf("manifest capability dropped: %v", got.EffectiveCapabilities())
+	}
+
+	// Its relay token designates the platform sensor by itself.
+	if _, err := feedrelay.RegisterRelayToken(ctx, settings, feedrelay.RelayToken{ID: token.String(),
+		ExpiresAt: time.Now().Add(time.Hour), Reason: "test"}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Reconcile(ctx); err != nil {
+		t.Fatal(err)
+	}
+	st, err := svc.Status(ctx)
+	if err != nil || len(st.Sensors) != 1 || st.Sensors[0].Sensor.ID.String() != relay.id {
+		t.Fatalf("not designated: %+v %v", st, err)
+	}
+	if next, _, err := svc.Next(ctx, h.load(relay)); err != nil || next == nil {
+		t.Fatalf("no round for the relay: %v", err)
+	}
+	if _, _, err := svc.Next(ctx, h.load(org)); !errors.Is(err, feedrelay.ErrNotRelay) {
+		t.Fatalf("organization sensor asking for a round: %v", err)
 	}
 }

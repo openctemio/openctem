@@ -47,7 +47,7 @@ export function SharedSensorAnomalyForm({
   const id = useId()
   const [value, setValue] = useState(thresholds)
   const [open, setOpen] = useState(false)
-  const rc = useReasonAndCode(open)
+  const rc = useReasonAndCode(open, { rideWindow: true, fillReason: true })
   const [busy, setBusy] = useState(false)
 
   useEffect(() => setValue(thresholds), [thresholds])
@@ -61,7 +61,7 @@ export function SharedSensorAnomalyForm({
     setBusy(true)
     rc.setCodeError(null)
     try {
-      await onSave(value, rc.reason.trim(), rc.code.trim())
+      await onSave(value, rc.reason.trim(), rc.submitCode)
       setOpen(false)
       toast.success(t('admin.anomaly.saved'))
     } catch (e) {

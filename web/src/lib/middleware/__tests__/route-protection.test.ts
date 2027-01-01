@@ -384,7 +384,10 @@ describe('a session with no organization selected (the sign-in callback left onl
       decideAuth({ pathname, search: '', cookie: jar({ ...signedIn, ...more }) })
     const list = { app_pending_tenants: '[{"id":"t1"},{"id":"t2"}]' }
     expect(go('/', list)).toMatchObject({ type: 'redirect', location: '/select-tenant' })
-    expect(go('/findings', list)).toMatchObject({ type: 'redirect', location: '/select-tenant' })
+    expect(go('/findings', list)).toMatchObject({
+      type: 'redirect',
+      location: '/select-tenant?next=%2Ffindings',
+    })
     for (const open of ['/select-tenant', '/invitations', '/account/organizations'])
       expect(go(open, list), open).toEqual({ type: 'allow' })
     expect(go('/findings', { ...list, app_tenant: '{"id":"t1"}' })).toEqual({ type: 'allow' })
@@ -443,7 +446,7 @@ describe('an organization cookie that names no open organization', () => {
     })
     expect(
       decide('/findings', { ...stuck, app_tenant: 'acme', app_pending_tenants: '[{"id":"t1"}]' })
-    ).toEqual({ type: 'redirect', location: '/select-tenant', clearCookies: [] })
+    ).toEqual({ type: 'redirect', location: '/select-tenant?next=%2Ffindings', clearCookies: [] })
   })
 
   it.each(['{"id":"t1","slug":"acme"}', encodeURIComponent('{"id":"t1","slug":"acme"}')])(
@@ -452,4 +455,26 @@ describe('an organization cookie that names no open organization', () => {
       expect(decide('/findings', { ...stuck, app_tenant: value })).toEqual({ type: 'allow' })
     }
   )
+})
+
+// A person in several organizations who has not chosen one yet: the picker
+// gets the page they asked for, so an AI application's request is not lost.
+describe('the picker keeps the page that was asked for', () => {
+  const cookie = jar({
+    refresh_token: JWT,
+    auth_token: JWT,
+    app_pending_tenants: '[{"id":"t1"},{"id":"t2"}]',
+  })
+
+  it.each([
+    ['/findings', '?q=1', '/select-tenant?next=%2Ffindings%3Fq%3D1'],
+    ['/', '', '/select-tenant'],
+    ['//evil.example', '', '/select-tenant'],
+  ])('%s%s', (pathname, search, location) => {
+    expect(decideAuth({ pathname, search, cookie })).toEqual({
+      type: 'redirect',
+      location,
+      clearCookies: [],
+    })
+  })
 })

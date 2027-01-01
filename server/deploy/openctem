@@ -55,7 +55,7 @@ usage() {
 }
 
 relay_command() {
-	local name="" ttl="" host image ver pub ca_host
+	local name="" ttl="" host image ver pub ca_host url port
 	while [[ $# -gt 0 ]]; do
 		case "$1" in
 		--name) name="${2:-}"; shift 2 ;;
@@ -74,11 +74,19 @@ relay_command() {
 	image="$(env_get "$here/.env" SENSOR_IMAGE)"
 	image="${image:-ghcr.io/openctemio/sensor}:${ver}-relay"
 
+	# The address the platform is published on, port included.
+	url="$(env_get "$here/.env" OPENCTEM_PUBLIC_URL)"
+	if [[ -z "$url" ]]; then
+		port="$(env_get "$here/.env" GATEWAY_HTTPS_PORT)"
+		url="https://$host"
+		[[ -z "$port" || "$port" == 443 ]] || url="$url:$port"
+	fi
+
 	# The job signer's public key, from the signer itself (local, not the API).
-	pub="$(dc run --rm --no-deps -T signer pubkey 2>/dev/null | sed -n 's/^public_key:[[:space:]]*//p')"
+	pub="$(dc run --rm --no-deps -T signer pubkey 2>/dev/null | sed -n 's/^public_key:[[:space:]]*//p')" || pub=""
 	[[ -n "$pub" ]] || die "could not read the job signer's public key (is the signer's key created? docker compose logs signer)"
 
-	local args=(sensor-token -feed-relay -print-run-command -api-url "https://$host" -signer-pub "$pub" -image "$image")
+	local args=(sensor-token -feed-relay -print-run-command -api-url "$url" -signer-pub "$pub" -image "$image")
 	[[ -n "$name" ]] && args+=(-name "$name")
 	[[ -n "$ttl" ]] && args+=(-ttl "$ttl")
 	# A private CA (TLS mode internal): the relay pins its fingerprint.
@@ -87,9 +95,15 @@ relay_command() {
 	[[ "$ca_host" = /* ]] || ca_host="$here/${ca_host#./}"
 	[[ -s "$ca_host/openctem-root-ca.crt" ]] && args+=(-ca-file /ca/openctem-root-ca.crt)
 
-	# bootstrap-admin in a one-off container of the API image with the API's
-	# settings (database, encryption key); it prints the block on stdout.
-	dc run --rm --no-deps -T --entrypoint /app/bootstrap-admin api "${args[@]}"
+	# bootstrap-admin with the API's settings (database, encryption key); it
+	# prints the block on stdout. In the running api container: api has a fixed
+	# address, so a second container of it cannot start beside it. A one-off
+	# container when api is not running.
+	if dc ps --status running --services 2>/dev/null | grep -x api >/dev/null; then
+		dc exec -T api /app/bootstrap-admin "${args[@]}"
+	else
+		dc run --rm --no-deps -T --entrypoint /app/bootstrap-admin api "${args[@]}"
+	fi
 }
 
 recovery_kit() {

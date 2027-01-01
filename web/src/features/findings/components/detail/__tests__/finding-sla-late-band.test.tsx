@@ -53,6 +53,12 @@ describe('FindingSlaLateBand', () => {
     expect(said).not.toMatch(/have \d/)
   })
 
+  it('says the date was counted again when it is later than the window', () => {
+    const said = text(basis({ days: 5, later: true }), '2026-12-07T12:00:00Z', 'P0')
+    expect(said).toContain('Due Dec 7, 2026. This date was set again after a change.')
+    expect(said).not.toMatch(/\d days?,/)
+  })
+
   it('without a class or a date says only what is known', () => {
     expect(text(undefined, '2026-12-07T12:00:00Z')).toContain(
       'Due Dec 7, 2026. This finding is past its deadline.'
