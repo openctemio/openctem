@@ -9,7 +9,8 @@ import (
 )
 
 // The mock counts on the account alone; the counts per place are tested against
-// the database. Every try runs its counting step, right or wrong.
+// the database. updateCalls counts the tries that write to the account: a
+// wrong one, and any while it is locked.
 
 func (m *mockAuthUserRepo) SignInStanding(context.Context, shared.ID, []byte) (user.SignInStanding, error) {
 	return user.SignInStanding{}, nil
@@ -20,11 +21,12 @@ func (m *mockAuthUserRepo) TrySignIn(_ context.Context, id shared.ID, t user.Doo
 	if !ok {
 		return false, nil
 	}
-	m.updateCalls++
 	if u.IsLocked() {
+		m.updateCalls++
 		return false, nil
 	}
 	if !t.Right {
+		m.updateCalls++
 		if m.updateErr != nil {
 			return false, m.updateErr
 		}
