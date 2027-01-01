@@ -509,6 +509,23 @@ func DeliverySubject(aggregateType string, aggregateID *uuid.UUID, metadata map[
 			subj.AssetIDs = append(subj.AssetIDs, id)
 		}
 	}
+	// "asset_ids" names every asset of a batch, also the ones not listed.
+	var all []string
+	switch v := metadata["asset_ids"].(type) {
+	case []string:
+		all = v
+	case []any:
+		for _, it := range v {
+			if s, ok := it.(string); ok {
+				all = append(all, s)
+			}
+		}
+	}
+	for _, s := range all {
+		if id, err := shared.IDFromString(s); err == nil {
+			subj.AssetIDs = append(subj.AssetIDs, id)
+		}
+	}
 	return subj
 }
 

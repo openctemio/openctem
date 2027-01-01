@@ -353,3 +353,26 @@ func TestStrictArgs(t *testing.T) {
 		}
 	}
 }
+
+// A comment and a pentest draft are shown as Markdown, so the tools that
+// write them say so.
+func TestWritingToolsSayMarkdown(t *testing.T) {
+	h := &MCPHandler{}
+	var comment struct {
+		Properties struct {
+			Content struct {
+				Description string `json:"description"`
+			} `json:"content"`
+		} `json:"properties"`
+	}
+	if err := json.Unmarshal(h.buildWriteTools()[0].InputSchema, &comment); err != nil {
+		t.Fatal(err)
+	}
+	if got := comment.Properties.Content.Description; !strings.Contains(got, "Markdown") {
+		t.Errorf("add_finding_comment content is not said to be Markdown: %q", got)
+	}
+	draft := h.buildPentestDraftTool().Description
+	if !strings.Contains(draft, "Markdown") || strings.Contains(draft, "plain text") {
+		t.Errorf("draft_pentest_finding does not say Markdown: %q", draft)
+	}
+}

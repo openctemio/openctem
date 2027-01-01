@@ -56,7 +56,7 @@ func (s *SSOChangeService) DraftWaiting(ctx context.Context, n DraftNotice) {
 			notificationdom.Msg("sso.draft_waiting", "name", nameParam, "provider", provider),
 			notificationdom.SeverityHigh)
 		if s.mailer != nil && o.Email != "" {
-			s.mailer.NotifySSODraftWaiting(ctx, o.Email, safetext.Name(o.Name), orgName, n.PreparedByName, n.Provider)
+			s.mailer.NotifySSODraftWaiting(ctx, n.TenantID.String(), o.Email, safetext.Name(o.Name), orgName, n.PreparedByName, n.Provider)
 		}
 	}
 }

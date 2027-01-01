@@ -147,8 +147,8 @@ func TestOrganization_RenameShowsAtOnce(t *testing.T) {
 // namedPolicy reads the policy and the name in one read of the organization.
 type namedPolicy struct{ fakeAIPolicy }
 
-func (namedPolicy) MCPPolicyAndName(_ context.Context, id shared.ID) (tenant.MCPSettings, string, error) {
-	return tenant.MCPSettings{}, map[string]string{orgTenantA: orgNameA, orgTenantB: orgNameB}[id.String()], nil
+func (namedPolicy) MCPPolicyAndName(_ context.Context, id shared.ID) (tenant.MCPSettings, string, string, error) {
+	return tenant.MCPSettings{}, map[string]string{orgTenantA: orgNameA, orgTenantB: orgNameB}[id.String()], "", nil
 }
 
 func TestOrganization_NameComesWithThePolicyRead(t *testing.T) {

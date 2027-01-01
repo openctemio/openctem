@@ -303,6 +303,7 @@ var optionalServiceSetters = map[string]string{
 	"aiQueue.SetPaused":                     "stores a pause, no collaborator; the AI triage service calls it for an administrator",
 	"AIChecks.SetClock":                     "test seam: replaces the clock; production uses time.Now",
 	"AIChecks.SetSpawn":                     "test seam: runs the small question in step; production uses a goroutine",
+	"AssetDiscoveryNotifier.SetSettle":      "test seam: shortens the wait before a closed window is sent; production keeps the default",
 	"VEX.SetClock":                          "test seam: replaces the clock; production uses time.Now",
 	"Outbox.SetClientFactory":               "test seam: replaces the provider client constructor; production uses the client factory",
 	"FeedWatch.SetClock":                    "test seam: replaces the clock; production uses time.Now",
