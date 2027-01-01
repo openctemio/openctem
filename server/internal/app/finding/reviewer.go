@@ -561,13 +561,18 @@ func WithoutAsking(ctx context.Context) context.Context {
 	return context.WithValue(ctx, withoutAskingKey{}, true)
 }
 
+// MadeWithoutAsking reports whether ctx carries WithoutAsking.
+func MadeWithoutAsking(ctx context.Context) bool {
+	unasked, _ := ctx.Value(withoutAskingKey{}).(bool)
+	return unasked
+}
+
 // personLooked reports whether a person decided about these findings: in the
 // console, or by a press for what their application prepared. An API key acts
 // by itself too.
 func personLooked(ctx context.Context) bool {
-	unasked, _ := ctx.Value(withoutAskingKey{}).(bool)
 	l, _ := vialabel.From(ctx)
-	return !unasked && l.Kind != vialabel.KindAPIKey
+	return !MadeWithoutAsking(ctx) && l.Kind != vialabel.KindAPIKey
 }
 
 func (s *VulnerabilityService) fillReviewer(ctx context.Context, repo reviewerRepo, tenantID, by shared.ID, findings []*vulnerability.Finding) error {

@@ -152,6 +152,11 @@ func waitingAsks(a *actProposal) (asks map[string]any, words string) {
 		if count = len(args.FindingIDs); count == 0 && args.FindingID != "" {
 			count = 1
 		}
+		if a.Message != nil { // the page is of fewer where some stay as they are
+			if n, ok := a.Message.Params[fixParamCount].(int); ok {
+				count = n
+			}
+		}
 	}
 	asks = map[string]any{"act": act}
 	if count == 0 {

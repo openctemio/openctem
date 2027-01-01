@@ -67,12 +67,14 @@ var mcpReachLines = map[string][]string{
 	"list_threat_actors":       {},
 	"list_threats":             {"asset_id"},
 	"list_vulnerabilities":     {},
+	"mark_duplicate":           {"finding_id"},
 	"my_work":                  {},
 	"propose_finding_status":   {"finding_id"},
 	"read_with":                {},
 	"report_fix":               {"finding_id"},
 	"save_tasks":               {},
 	"request_retest":           {"finding_id"},
+	"request_severity":         {"finding_id"},
 	"search_assets":            {},
 	"search_knowledge":         {},
 	"undo_change":              {"change_id"},
@@ -302,6 +304,12 @@ func TestMCP_EveryToolReadsWhatItsPersonReads(t *testing.T) {
 					}
 					if name == "update_findings" || name == "request_retest" {
 						one["finding_ids"] = []string{id}
+					}
+					if name == "mark_duplicate" {
+						one["pairs"] = []map[string]any{{"finding_id": id, "duplicate_of": id}}
+					}
+					if name == "request_severity" {
+						one = map[string]any{arg: id, "severity": "critical", "reason": "reach note"}
 					}
 					if name == "undo_change" {
 						one = map[string]any{"change_ids": []string{id}}

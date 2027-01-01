@@ -38,7 +38,8 @@ type MCPConfirmation struct {
 	// SummaryCode is the summary as a stable code (mcp.add_finding_comment)
 	// that the web words in the reader's language, with SummaryParams as its
 	// values (finding, severity, content, client_visible; for mcp.report_fix the
-	// count, the ids by severity, examples and what follows). Absent on older
+	// count, the ids by severity, examples, what stays as it is by reason and
+	// what follows). Absent on older
 	// confirmations: Summary is the text to show.
 	SummaryCode   string         `json:"summary_code,omitempty"`
 	SummaryParams map[string]any `json:"summary_params,omitempty"`

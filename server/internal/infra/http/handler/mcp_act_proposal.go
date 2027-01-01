@@ -140,7 +140,10 @@ func (h *MCPHandler) askOnPage(r *http.Request, p *mcpoauthapp.Principal, a *act
 		answer[answerNext] = fmt.Sprint(answer[answerNext], sayAskingNext)
 	}
 	if len(a.Left) > 0 {
-		answer["left_out"] = a.Left
+		answer[fieldLeftOut] = a.Left
+	}
+	if stay := fixLeftOf(a.Message); len(stay) > 0 {
+		answer[fieldLeftOut] = stay
 	}
 	text, _ := json.Marshal(answered(answer, answerWaiting, sayNotDoneYet+"The user must confirm on the page in link."+words))
 	return toolResult(string(headFirst(text)), false)

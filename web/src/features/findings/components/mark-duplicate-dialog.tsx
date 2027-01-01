@@ -7,7 +7,9 @@
  * and fingerprints; this one stays as a "duplicate" record that links to it.
  *
  * Only findings on the same asset are offered (the API refuses anything else,
- * as well as findings outside the caller's data scope). Merging with a false
+ * as well as findings outside the caller's data scope). A finding never
+ * becomes the duplicate of a less severe one: when such a one is picked, the
+ * same button offers the other direction and this finding stays. Merging with a false
  * positive or a risk acceptance also needs findings:approve; the API decides.
  */
 
@@ -29,8 +31,11 @@ import {
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Label } from '@/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
+import { SeverityBadge } from '@/components/ui/severity-badge'
+import { compareSeverity } from '@/lib/severity'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import { useFindingsApi, useMarkDuplicateApi } from '../api/use-findings-api'
 import type { ApiFinding } from '../api/finding-api.types'
@@ -41,6 +46,8 @@ import { useSearchQuery } from '@/hooks/use-search-query'
 interface MarkDuplicateDialogProps {
   findingId: string
   assetId: string
+  /** The severity of this finding; the more severe one of a pair stays. */
+  severity: string
   open: boolean
   onOpenChange: (open: boolean) => void
   /** Called with the canonical finding's id after a successful merge. */
@@ -57,6 +64,7 @@ function candidateTitle(f: ApiFinding): string {
 export function MarkDuplicateDialog({
   findingId,
   assetId,
+  severity,
   open,
   onOpenChange,
   onMarked,
@@ -82,6 +90,10 @@ export function MarkDuplicateDialog({
 
   const { trigger, isMutating } = useMarkDuplicateApi(findingId)
 
+  const picked = candidates.find((f) => f.id === selected)
+  // The more severe one stays, so a less severe pick is folded into this one.
+  const swapped = picked !== undefined && compareSeverity(severity, picked.severity) < 0
+
   const close = (next: boolean) => {
     if (!next) {
       setSearch('')
@@ -91,18 +103,18 @@ export function MarkDuplicateDialog({
   }
 
   async function handleConfirm() {
-    if (!selected) return
+    if (!picked) return
     try {
-      await trigger({ duplicate_of_id: selected })
+      await trigger(swapped ? { duplicate_id: picked.id } : { duplicate_of_id: picked.id })
       toast.success(t('findings.markDuplicate.success', 'Marked as duplicate'), {
         description: t(
           'findings.markDuplicate.successDesc',
-          'Its comments, retests, evidence and tickets moved to the original finding.'
+          'Its comments, retests, evidence and tickets moved to the finding that stays.'
         ),
       })
       await mutate((key) => typeof key === 'string' && key.startsWith('/api/v1/findings'))
       close(false)
-      onMarked?.(selected)
+      onMarked?.(swapped ? findingId : picked.id)
     } catch (err) {
       toast.error(
         getErrorMessage(
@@ -174,6 +186,7 @@ export function MarkDuplicateDialog({
                         target={findingLocation(f).detail}
                         meta={
                           <span className="text-muted-foreground mt-0.5 flex flex-wrap items-center gap-2 text-xs">
+                            <SeverityBadge severity={f.severity} variant="inline" />
                             <FindingStatusBadge status={f.status as FindingStatus} />
                             <span>{f.tool_name}</span>
                           </span>
@@ -184,6 +197,17 @@ export function MarkDuplicateDialog({
                 </RadioGroup>
               )}
             </div>
+
+            {swapped && (
+              <Alert>
+                <AlertDescription>
+                  {t(
+                    'findings.markDuplicate.lessSevere',
+                    'The finding you picked is less severe than this one. This finding stays, and the one you picked becomes its duplicate.'
+                  )}
+                </AlertDescription>
+              </Alert>
+            )}
           </div>
         </DialogBody>
 
@@ -191,9 +215,11 @@ export function MarkDuplicateDialog({
           <Button variant="outline" onClick={() => close(false)} disabled={isMutating}>
             {t('common.cancel', 'Cancel')}
           </Button>
-          <Button onClick={() => void handleConfirm()} disabled={!selected || isMutating}>
+          <Button onClick={() => void handleConfirm()} disabled={!picked || isMutating}>
             {isMutating && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
-            {t('findings.markDuplicate.title', 'Mark as duplicate')}
+            {swapped
+              ? t('findings.markDuplicate.keepMoreSevere', 'Keep the more severe one')
+              : t('findings.markDuplicate.title', 'Mark as duplicate')}
           </Button>
         </DialogFooter>
       </DialogContent>

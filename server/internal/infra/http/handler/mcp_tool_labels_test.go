@@ -11,7 +11,7 @@ func TestMCPToolLabelsSayWhatChangesData(t *testing.T) {
 	h.ListEveryTool()
 	resp := wtRequest(t, h, true, allToolPerms(h), `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`)
 	changes := map[string]bool{"propose_finding_status": false, "draft_pentest_finding": false, "add_finding_comment": false, "report_fix": false,
-		"withdraw_request": false, "update_findings": false, "save_tasks": false, "undo_change": false, "request_retest": false, toolChangeWith: false, "describe_agent": false}
+		"withdraw_request": false, "update_findings": false, "save_tasks": false, "undo_change": false, "request_retest": false, "request_severity": false, "mark_duplicate": false, toolChangeWith: false, "describe_agent": false}
 	for _, tl := range resp["result"].(map[string]any)["tools"].([]any) {
 		m := tl.(map[string]any)
 		name, _ := m["name"].(string)

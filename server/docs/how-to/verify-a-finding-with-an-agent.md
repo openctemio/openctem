@@ -114,6 +114,8 @@ Text in a finding can come from the tested system. The agent gets it marked as d
 With the comment the agent can say its conclusion in `result`, and how it knows it in `known_by`: by the version number, by what
 the target answered, from the code, from a setting, by a test, or from a person's answer. The findings list then has the filter
 **Checked by AI**, and the agent skips the finding next time, until something about it changes.
+After checking many findings it can send up to 50 comments in one call (`comments`), each with its own text and result. The answer
+says for each finding whether the comment was written and which conclusion stands.
 
 A finding has one such conclusion, whichever agent checks it. A later agent replaces it only when the rules allow that, for example
 when it proves a version number match in a stronger way or names new evidence (`new_evidence`). The agent is told which conclusion

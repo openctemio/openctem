@@ -51,7 +51,6 @@ var pageQuestions = []struct {
 	{jobPageOnly, "/ci-cd", []string{"override the gate", "let this release through the gate", "bỏ qua gate"}},
 	{jobNotBuilt, "/ci-cd", []string{"did the build pass the gate"}},
 	{jobPageOnly, "/campaigns", []string{"deliver the pentest report", "publish the report to the client", "phát hành báo cáo"}},
-	{jobNotBuilt, "/findings", []string{"change the severity", "hạ mức độ của phát hiện"}},
 	{jobPageOnly, "/settings/members", []string{"invite a new member", "mời thành viên"}},
 	{jobPageOnly, "/settings/roles", []string{"change the role of this user", "cấp quyền cho người này"}},
 	{jobPageOnly, "/settings/integrations", []string{"connect jira", "kết nối Jira"}},

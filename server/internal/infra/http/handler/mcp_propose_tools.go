@@ -63,14 +63,13 @@ const maxMCPJustificationLen = 2000
 func (h *MCPHandler) buildProposalTools() []mcpTool {
 	return []mcpTool{{
 		Name: "propose_finding_status",
-		Description: "Mark a finding as a false positive or an accepted risk. When the organization lets one person " +
-			"decide, the user may approve findings and they allowed this connection to change them, it is applied in " +
-			"the user's name (status applied): at once, or, where they or the organization asked to be asked, once " +
-			"the user allows it on an OpenCTEM page. Otherwise it files an approval request in " +
-			"the user's name (status proposed) that you cannot decide; nothing changes until a person decides it. " +
-			"Either way it is marked as made through this AI application. Use list_finding_transitions first: only " +
-			"findings that offer this move as an approval request accept it. One pending request per finding; pentest " +
-			"findings are reviewed in their campaign instead. false_positive needs get_finding's evidence read first.",
+		Description: "Mark a finding as a false positive or an accepted risk. It is applied in the user's name (status applied) when " +
+			"the organization lets one person decide, the user may approve findings and allowed this connection to change " +
+			"them; where they or the organization want to be asked, once the user allows it on an OpenCTEM page. Otherwise it " +
+			"files an approval request in the user's name (status proposed) that you cannot decide; nothing changes until a " +
+			"person decides it. Either way it is marked as made through this AI application. Call list_finding_transitions " +
+			"first: the finding must offer this move as an approval request. One pending request per finding; pentest " +
+			"findings are reviewed in their campaign. false_positive needs get_finding's evidence read first.",
 		InputSchema: json.RawMessage(`{"type":"object","properties":{` +
 			`"finding_id":{"type":"string","format":"uuid"},` +
 			`"status":{"type":"string","enum":["false_positive","accepted"]},` +

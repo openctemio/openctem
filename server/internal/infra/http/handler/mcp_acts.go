@@ -80,6 +80,9 @@ func actWay(ctx context.Context, tool *mcpTool, args json.RawMessage) aiact.Way 
 	if way == aiact.WayRun && tool.signIn != nil {
 		return aiact.WayAsk // only a person can sign in, on our page
 	}
+	if tool.alwaysAsks && way != aiact.WayNever {
+		return aiact.WayAsk
+	}
 	if way != aiact.WayRun || args == nil {
 		return way
 	}

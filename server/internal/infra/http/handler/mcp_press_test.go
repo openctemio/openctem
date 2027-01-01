@@ -817,7 +817,7 @@ func TestPress_DoneOnlyInPart(t *testing.T) {
 	tool.carry = nil
 	res := &finding.BulkFixAppliedResult{Updated: 3, Failed: 1, ValidationsQueued: 3}
 	tool.call = func(context.Context, string, json.RawMessage) (any, error) {
-		return b.h.fixReported(wtTenant, []string{"1", "2", "3", "4", "5"}, res), nil
+		return b.h.fixReported(wtTenant, []string{"1", "2", "3", "4", "5"}, nil, res), nil
 	}
 	b.ask(t)
 	v, err := b.conf.press(b.h)
@@ -857,7 +857,7 @@ func TestPress_DoneOnlyInPart(t *testing.T) {
 
 	// Everything reported is done.
 	res.Updated, res.Failed = 5, 0
-	if got := b.h.fixReported(wtTenant, []string{"1", "2", "3", "4", "5"}, res); got[fieldState] != answerDone || got[argStatus] != "done" || got["not_reported"] != nil {
+	if got := b.h.fixReported(wtTenant, []string{"1", "2", "3", "4", "5"}, nil, res); got[fieldState] != answerDone || got[argStatus] != "done" || got["not_reported"] != nil {
 		t.Errorf("all of them: %v", got)
 	}
 }

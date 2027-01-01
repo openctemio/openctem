@@ -230,10 +230,6 @@ func TestMCP_ReportFixIsForOnesOwnWork(t *testing.T) {
 	for i := range many {
 		many[i] = r.uid()
 	}
-	// One that is not theirs refuses the whole call.
-	if out := r.act(p, "report_fix", map[string]any{"finding_ids": []string{mine, other}, "note": "x"}); !strings.Contains(out, "forbidden") {
-		t.Errorf("one of two is somebody else's: %.600s", out)
-	}
 	for name, args := range map[string]map[string]any{
 		"no note":           {"finding_ids": []string{mine}},
 		"hidden characters": {"finding_ids": []string{mine}, "note": "ok\u202e"},
@@ -248,6 +244,135 @@ func TestMCP_ReportFixIsForOnesOwnWork(t *testing.T) {
 	}
 	if r.statusOf(mine) != "in_progress" {
 		t.Error("a refused call moved the finding")
+	}
+}
+
+// leftOut maps each finding an answer names as left to the reason.
+func leftOut(out string) map[string]string {
+	var a struct {
+		LeftOut []struct {
+			ID  string `json:"finding_id"`
+			Why string `json:"why"`
+		} `json:"left_out"`
+	}
+	_ = json.Unmarshal([]byte(out), &a)
+	m := map[string]string{}
+	for _, l := range a.LeftOut {
+		m[l.ID] = l.Why
+	}
+	return m
+}
+
+// leftWords maps each finding an answer names as left to all it says of it.
+func leftWords(out string) map[string]string {
+	var a struct {
+		LeftOut []map[string]any `json:"left_out"`
+	}
+	_ = json.Unmarshal([]byte(out), &a)
+	m := map[string]string{}
+	for _, l := range a.LeftOut {
+		id, _ := l["finding_id"].(string)
+		delete(l, "finding_id")
+		words, _ := json.Marshal(l)
+		m[id] = string(words)
+	}
+	return m
+}
+
+func TestMCP_AFixIsReportedForWhatFits(t *testing.T) {
+	r := newMCPRequestRig(t)
+	p := r.person(r.tenantA, r.slugA, "fixer", workScopes...)
+	ids := make([]string, 30)
+	for i := range ids {
+		ids[i] = r.inProgress(r.assetIn, p.id.String())
+	}
+	other, closed := ids[7], ids[19]
+	r.exec(`UPDATE findings SET assigned_to = $2 WHERE id = $1`, other, r.userA.String())
+	r.exec(`UPDATE findings SET status = 'resolved' WHERE id = $1`, closed)
+	out := r.act(p, "report_fix", map[string]any{"finding_ids": ids, "note": "patched"})
+	want := map[string]string{other: "not_yours", closed: "not_in_progress"}
+	if !strings.Contains(out, `"reported":28`) || !strings.Contains(out, `"state":"partly_done"`) || !maps.Equal(leftOut(out), want) {
+		t.Errorf("28 of 30: %v: %.900s", leftOut(out), out)
+	}
+	if n := r.one(`SELECT count(*)::text FROM findings WHERE id = ANY($1::uuid[]) AND status = 'fix_applied'`, "{"+strings.Join(ids, ",")+"}"); n != "28" {
+		t.Errorf("%s were reported", n)
+	}
+	if r.statusOf(other) != "in_progress" || r.statusOf(closed) != "resolved" {
+		t.Errorf("one that was left changed: %s, %s", r.statusOf(other), r.statusOf(closed))
+	}
+
+	// Unknown, out of their sight and of another organization look the same.
+	mine, hidden, absent := r.inProgress(r.assetIn, p.id.String()), r.inProgress(r.assetOut, r.userA.String()), r.uid()
+	out = r.act(p, "report_fix", map[string]any{"finding_ids": []string{mine, hidden, absent, r.findingB}, "note": "patched"})
+	if !maps.Equal(leftOut(out), map[string]string{hidden: "not_found", absent: "not_found", r.findingB: "not_found"}) || r.statusOf(mine) != "fix_applied" {
+		t.Errorf("one of four: %.900s", out)
+	}
+	if words := leftWords(out); words[absent] == "" || words[hidden] != words[absent] || words[r.findingB] != words[absent] {
+		t.Errorf("the answer tells them from an unknown one: %v", words)
+	}
+
+	// None fits: an error, and nothing changes.
+	for name, c := range map[string]struct {
+		ids  []string
+		want string
+	}{
+		"all unknown":  {[]string{hidden, absent}, `"code":"not_found"`},
+		"all others'":  {[]string{other, r.inProgress(r.assetIn, r.userA.String())}, `"code":"forbidden"`},
+		"each another": {[]string{other, closed, absent}, "none of the 3 findings"},
+	} {
+		if out := r.act(p, "report_fix", map[string]any{"finding_ids": c.ids, "note": "patched"}); !strings.Contains(out, c.want) || strings.Contains(out, "reported\":") {
+			t.Errorf("%s: %.600s", name, out)
+		}
+	}
+	if r.statusOf(other) != "in_progress" || r.statusOf(hidden) != "in_progress" || r.statusOf(closed) != "resolved" {
+		t.Error("a refused call changed a finding")
+	}
+}
+
+// What the page said stays as it is, stays, also when it fits by the time the
+// person presses: the set is the one they saw.
+func TestMCP_AConfirmedFixIsTheSetOfThePage(t *testing.T) {
+	r := newMCPRequestRig(t)
+	p := r.person(r.tenantA, r.slugA, "fixer", workScopes...)
+	r.asking(p)
+	one, two := r.inProgress(r.assetIn, p.id.String()), r.inProgress(r.assetIn, p.id.String())
+	later, other, hidden := r.inProgress(r.assetIn, p.id.String()), r.inProgress(r.assetIn, r.userA.String()), r.inProgress(r.assetOut, r.userA.String())
+	r.exec(`UPDATE findings SET status = 'confirmed', title = 'WAITS FOR WORK' WHERE id = $1`, later)
+	r.exec(`UPDATE findings SET title = 'NOT FOR THEM' WHERE id = $1`, hidden)
+	// Only the ticket of one that stays would change.
+	checks := r.follows(other)
+	args := map[string]any{"finding_ids": []string{one, two, later, other, hidden}, "note": "patched"}
+	asked := r.act(p, "report_fix", args)
+	want := map[string]string{later: "not_in_progress", other: "not_yours", hidden: "not_found"}
+	if !maps.Equal(leftOut(asked), want) || !strings.Contains(asked, `"count":2`) {
+		t.Errorf("the application is not told what stays: %.900s", asked)
+	}
+	id := confirmationID(asked)
+	_, page := r.call(p.web, http.MethodGet, "/api/v1/mcp-access/confirmations/"+id, nil)
+	for _, w := range []string{`"count":2`, `"left_out":{`, "WAITS FOR WORK", `"why":"not_in_progress"`, `"tickets":false`, `"checked":2`, later, other, hidden} {
+		if !strings.Contains(page, w) {
+			t.Errorf("the page lacks %s: %.2000s", w, page)
+		}
+	}
+	if strings.Contains(page, "NOT FOR THEM") {
+		t.Error("the page names a finding the person may not open")
+	}
+
+	// All three fit now.
+	r.exec(`UPDATE findings SET status = 'in_progress', assigned_to = $2 WHERE id = ANY($1::uuid[])`, "{"+later+","+other+","+hidden+"}", p.id.String())
+	if code, body := r.decide(p, id, "approve"); code != http.StatusOK {
+		t.Fatalf("confirm: %d %.600s", code, body)
+	}
+	for f, status := range map[string]string{one: "fix_applied", two: "fix_applied", later: "in_progress", other: "in_progress", hidden: "in_progress"} {
+		if got := r.statusOf(f); got != status {
+			t.Errorf("%s: %s, want %s", f, got, status)
+		}
+	}
+	if len(checks.ids) != 2 || r.ticketJobs(other) != "0" {
+		t.Errorf("%d checks, %s ticket updates", len(checks.ids), r.ticketJobs(other))
+	}
+	if out := r.act(p, "report_fix", withConfirmation(args, id)); !strings.Contains(out, `"reported":2`) || !maps.Equal(leftOut(out), want) {
+		t.Errorf("what became of it: %.900s", out)
 	}
 }
 
@@ -528,7 +653,7 @@ func TestMCP_AFixTheRulesRefuseIsNotAsked(t *testing.T) {
 	r.fixNeedsNote(20)
 	id := r.inProgress(r.assetIn, p.id.String())
 	out := r.act(p, "report_fix", map[string]any{"finding_ids": []string{id}, "note": "short"})
-	if strings.Contains(out, "confirmation_required") || !strings.Contains(out, "at least 20 characters") || !strings.Contains(out, "finding number 1") {
+	if strings.Contains(out, "confirmation_required") || !strings.Contains(out, "at least 20 characters") {
 		t.Errorf("a note that is too short: %.600s", out)
 	}
 	if n := r.one(`SELECT count(*)::text FROM mcp_action_confirmations WHERE user_id = $1`, p.id.String()); n != "0" {

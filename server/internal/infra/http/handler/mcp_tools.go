@@ -261,9 +261,9 @@ func (h *MCPHandler) buildTools() []mcpTool {
 		},
 		{
 			Name: "finding_stats",
-			Description: "Counts of this organization's findings you can see. " + mcpFindingStatsNote +
-				"Counts the same findings as list_active_cves: kev_open equals the open_kev_findings " +
-				"total of list_active_cves.",
+			Description: "Counts of the findings you can see. " + mcpFindingStatsNote +
+				"The same findings as list_active_cves: kev_open equals its open_kev_findings " +
+				"total.",
 			InputSchema:  json.RawMessage(`{"type":"object","properties":{}}`),
 			RequiredPerm: string(permission.FindingsRead),
 			call:         h.toolFindingStats,
@@ -591,38 +591,49 @@ func (h *MCPHandler) listFindingsAsPage(ctx context.Context, tenantID string, a 
 // applications may not read.
 func (h *MCPHandler) queryFindings(ctx context.Context, tenantID string, a findingListArgs) (finding.FindingListPage, *filterspec.Spec, error) {
 	var none finding.FindingListPage
-	q, err := a.values()
-	if err != nil {
-		return none, nil, err
-	}
-	spec, err := filterspec.ParseValues(q, vulnerability.FindingFields, filterspec.Options{Unknown: filterspec.UnknownStrict, NoAliases: true,
-		Has: func(p string) bool { return middleware.HasPermission(ctx, p) }})
-	if err != nil {
-		return none, spec, filterInputError(err)
-	}
-	if spec, err = h.withSavedView(ctx, tenantID, spec, a.View); err != nil {
-		return none, spec, err
-	}
-	if spec, err = withMCPFilter(ctx, tenantID, querylang.Findings, vulnerability.FindingFields, spec, a.Filter); err != nil {
-		return none, spec, err
-	}
-	if err := tooManyConditions(spec); err != nil {
-		return none, spec, err
-	}
-	if err := h.filtersByWhatIsSent(ctx, spec, false); err != nil {
-		return none, spec, err
-	}
-	aiTLPs, err := h.aiAllowedTLPs(ctx, tenantID)
+	spec, caller, err := h.findingQuery(ctx, tenantID, a)
 	if err != nil {
 		return none, spec, err
 	}
-	caller := h.filterCaller(ctx, tenantID)
-	caller.PentestAIAllowTLP = aiTLPs
 	res, err := h.findings.ListFindingsBySpec(ctx, caller, spec)
 	if err != nil {
 		return none, spec, filterInputError(err)
 	}
 	return res, spec, nil
+}
+
+// findingQuery is the filter of the arguments and who asks. The caller leaves
+// out what AI applications may not read.
+func (h *MCPHandler) findingQuery(ctx context.Context, tenantID string, a findingListArgs) (*filterspec.Spec, finding.FilterCaller, error) {
+	var none finding.FilterCaller
+	q, err := a.values()
+	if err != nil {
+		return nil, none, err
+	}
+	spec, err := filterspec.ParseValues(q, vulnerability.FindingFields, filterspec.Options{Unknown: filterspec.UnknownStrict, NoAliases: true,
+		Has: func(p string) bool { return middleware.HasPermission(ctx, p) }})
+	if err != nil {
+		return spec, none, filterInputError(err)
+	}
+	if spec, err = h.withSavedView(ctx, tenantID, spec, a.View); err != nil {
+		return spec, none, err
+	}
+	if spec, err = withMCPFilter(ctx, tenantID, querylang.Findings, vulnerability.FindingFields, spec, a.Filter); err != nil {
+		return spec, none, err
+	}
+	if err := tooManyConditions(spec); err != nil {
+		return spec, none, err
+	}
+	if err := h.filtersByWhatIsSent(ctx, spec, false); err != nil {
+		return spec, none, err
+	}
+	aiTLPs, err := h.aiAllowedTLPs(ctx, tenantID)
+	if err != nil {
+		return spec, none, err
+	}
+	caller := h.filterCaller(ctx, tenantID)
+	caller.PentestAIAllowTLP = aiTLPs
+	return spec, caller, nil
 }
 
 func (h *MCPHandler) listFindings(ctx context.Context, tenantID string, a findingListArgs) (map[string]any, error) {

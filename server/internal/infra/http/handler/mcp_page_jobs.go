@@ -139,12 +139,6 @@ var pageJobs = []pageJob{ //nolint:gochecknoglobals // fixed table
 		text: "No tool shows a secret. A person who may see it opens the finding on the page Findings.",
 	},
 	{
-		acts:   words("change lower raise set edit reduce increase đổi hạ nâng sửa"),
-		things: words("severity mức"),
-		state:  jobNotBuilt, path: pageFindings,
-		text: "No tool changes a severity yet. The user opens the finding on the page Findings.",
-	},
-	{
 		acts:    words("invite add remove delete mời thêm xóa"),
 		things:  words("member user colleague people viên dùng"),
 		between: words("team organization thành nhân người"),

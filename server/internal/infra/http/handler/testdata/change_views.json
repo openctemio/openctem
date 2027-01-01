@@ -1116,5 +1116,186 @@
     {"id": "new-21", "name": "Task 21", "fields": [{"name": "findings", "type": "number", "new": {"value": "3"}}]}
    ]
   }
+ },
+ {
+  "name": "pairs, both findings of each",
+  "shown": true,
+  "view": {
+   "act": "finding.duplicate",
+   "kind": "finding",
+   "count": 2,
+   "undo": "no",
+   "follows": [
+    "moves"
+   ],
+   "examples": [
+    {
+     "id": "a",
+     "name": "Record a",
+     "severity": "high",
+     "status": "new",
+     "place": "443/tcp",
+     "into": {
+      "id": "b",
+      "name": "Record b",
+      "severity": "high",
+      "status": "new",
+      "place": "443/tcp"
+     }
+    },
+    {
+     "id": "c",
+     "name": "Record c",
+     "severity": "high",
+     "status": "new",
+     "place": "443/tcp",
+     "into": {
+      "id": "b",
+      "name": "Record b",
+      "severity": "high",
+      "status": "new",
+      "place": "443/tcp"
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "a pair without the one that stays",
+  "shown": false,
+  "view": {
+   "act": "finding.duplicate",
+   "kind": "finding",
+   "count": 1,
+   "undo": "no",
+   "follows": [
+    "moves"
+   ],
+   "examples": [
+    {
+     "id": "a",
+     "name": "Record a",
+     "severity": "high",
+     "status": "new",
+     "place": "443/tcp"
+    }
+   ]
+  }
+ },
+ {
+  "name": "a pair that is not shown",
+  "shown": false,
+  "view": {
+   "act": "finding.duplicate",
+   "kind": "finding",
+   "count": 2,
+   "undo": "no",
+   "follows": [
+    "moves"
+   ],
+   "examples": [
+    {
+     "id": "a",
+     "name": "Record a",
+     "severity": "high",
+     "status": "new",
+     "place": "443/tcp",
+     "into": {
+      "id": "b",
+      "name": "Record b",
+      "severity": "high",
+      "status": "new",
+      "place": "443/tcp"
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "a pair of one finding",
+  "shown": false,
+  "view": {
+   "act": "finding.duplicate",
+   "kind": "finding",
+   "count": 1,
+   "undo": "no",
+   "follows": [
+    "moves"
+   ],
+   "examples": [
+    {
+     "id": "a",
+     "name": "Record a",
+     "severity": "high",
+     "status": "new",
+     "place": "443/tcp",
+     "into": {
+      "id": "a",
+      "name": "Record a",
+      "severity": "high",
+      "status": "new",
+      "place": "443/tcp"
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "the one that stays has no name",
+  "shown": false,
+  "view": {
+   "act": "finding.duplicate",
+   "kind": "finding",
+   "count": 1,
+   "undo": "no",
+   "follows": [
+    "moves"
+   ],
+   "examples": [
+    {
+     "id": "a",
+     "name": "Record a",
+     "severity": "high",
+     "status": "new",
+     "place": "443/tcp",
+     "into": {
+      "id": "b",
+      "name": "",
+      "severity": "high",
+      "status": "new",
+      "place": "443/tcp"
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "a second finding beside another change",
+  "shown": false,
+  "view": {
+   "act": "finding.retest",
+   "kind": "finding",
+   "count": 1,
+   "undo": "no",
+   "follows": [
+    "moves"
+   ],
+   "examples": [
+    {
+     "id": "a",
+     "name": "Record a",
+     "severity": "high",
+     "status": "new",
+     "place": "443/tcp",
+     "into": {
+      "id": "b",
+      "name": "Record b",
+      "severity": "high",
+      "status": "new",
+      "place": "443/tcp"
+     }
+    }
+   ]
+  }
  }
 ]

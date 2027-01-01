@@ -23,7 +23,7 @@ import {
   type McpConfirmation,
 } from '../api/confirmations'
 import { isRequestId } from '../api/consent'
-import { type ChangeView, MISSING, parseChange } from '../lib/change-view'
+import { type ChangeView, MISSING, PAIRS, parseChange } from '../lib/change-view'
 import { ChangeCard } from './change-card'
 import { describeFix, FixChanged, FixSummary } from './confirm-fix'
 import { RecordChoices, useRecordChoices } from './record-choices'
@@ -262,7 +262,11 @@ export function ConfirmView({ id }: { id: string | null }) {
             {busy && <Loader2 className="size-4 animate-spin" aria-hidden />}
             {picks && choices.records
               ? t('mcp.confirm.confirmSome', 'Confirm {count}', { count: choices.chosen.length })
-              : (action?.press ?? t('mcp.confirm.confirm', 'Confirm'))}
+              : (action?.press ??
+                // A list is long: what the press does stands on the button too.
+                (change?.act === PAIRS
+                  ? t(`mcp.change.act.${change.act}`, undefined, { count: change.count })
+                  : t('mcp.confirm.confirm', 'Confirm')))}
           </Button>
         )}
       </EntryActions>
@@ -369,13 +373,15 @@ function Outcome({ item }: { item: McpConfirmation }) {
   return (
     <Message
       title={
-        outcome === 'done'
-          ? t('mcp.confirm.done', 'Done')
-          : outcome === 'partly'
-            ? t('mcp.confirm.partly', 'Partly done')
-            : outcome === 'nothing_changed'
-              ? t('mcp.confirm.nothingChanged', 'Nothing changed')
-              : t('mcp.confirm.notDone', 'It did not work')
+        outcome === 'done' && counts.asked && !counts.done
+          ? t('mcp.confirm.waits', 'Waiting for approval')
+          : outcome === 'done'
+            ? t('mcp.confirm.done', 'Done')
+            : outcome === 'partly'
+              ? t('mcp.confirm.partly', 'Partly done')
+              : outcome === 'nothing_changed'
+                ? t('mcp.confirm.nothingChanged', 'Nothing changed')
+                : t('mcp.confirm.notDone', 'It did not work')
       }
       text={t('mcp.confirm.resultDesc', '{client} can see the result.', { client })}
       icon={outcome === 'done' ? 'ok' : outcome === 'nothing_changed' ? 'no' : 'warn'}

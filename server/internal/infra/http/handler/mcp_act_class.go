@@ -23,6 +23,8 @@ const (
 	toolNameUndoChange           = "undo_change"
 	toolNameRequestRetest        = "request_retest"
 	toolNameSaveTasks            = "save_tasks"
+	toolNameMarkDuplicate        = "mark_duplicate"
+	toolNameRequestSeverity      = "request_severity"
 )
 
 // mcpActClasses is the class of every tool that changes data, reviewed here and
@@ -36,12 +38,15 @@ var mcpActClasses = map[string]actClass{ //nolint:gochecknoglobals // the one re
 	toolNameWithdrawRequest:      actWork,
 	toolNameUndoChange:           actWork,
 	toolNameDraftPentestFinding:  actWork,
+	toolNameRequestSeverity:      actWork,
 	// A fix claim queues a check that reaches the target.
 	toolNameReportFix: actOther,
 	// A check reaches the target.
 	toolNameRequestRetest: actOther,
 	// Work on tasks, not on findings: counted with the changes of an hour.
 	toolNameSaveTasks: actOther,
+	// A merge cannot be put back.
+	toolNameMarkDuplicate: actOther,
 }
 
 func classOfAct(tool string) actClass { return mcpActClasses[tool] }

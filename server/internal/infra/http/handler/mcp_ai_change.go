@@ -25,6 +25,7 @@ var mcpRecordedChanges = map[string]string{
 	// Recorded when the call decides; a call that files a request changes no
 	// field of the finding and so leaves no row.
 	toolNameProposeFindingStatus: argJustification,
+	toolNameRequestSeverity:      argReason,
 }
 
 // mcpUnrecordedChanges are the other changing tools, each with the reason
@@ -36,6 +37,7 @@ var mcpUnrecordedChanges = map[string]string{
 	toolNameSaveTasks:           "saves remediation tasks, which have their own history with the person and the application; no field of a finding changes",
 	toolNameUndoChange:          "puts recorded values back and marks that record; an undo is not undone",
 	toolNameRequestRetest:       "asks for a check, which has its own record with the person and the application; asking changes no field of a finding",
+	toolNameMarkDuplicate:       "always waits for a person, and a merge cannot be put back; the history of both findings names the person and the application",
 }
 
 // argNote and argJustification are why, in report_fix and in

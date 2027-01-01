@@ -793,6 +793,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		if svc.MoveFollowers != nil {
 			mcpHandler.SetFindingStatusTool(svc.Vulnerability, svc.MoveFollowers)
 			mcpHandler.SetUndoTool(svc.Vulnerability)
+			mcpHandler.SetSeverityTool(svc.Vulnerability)
 			if svc.FindingActions != nil {
 				mcpHandler.SetFindingAssigners(svc.Vulnerability, svc.FindingActions)
 			}
@@ -804,6 +805,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		if svc.Retest != nil {
 			mcpHandler.SetRetestTool(svc.Retest)
 		}
+		mcpHandler.SetDuplicateTool(svc.Vulnerability)
 		mcpConnections.SetPresser(mcpHandler)
 		setMCPChangeQuota(mcpHandler, deps.RedisClient, log)
 		setMCPCallCounters(mcpHandler, middleware.NewRedisAuthRateLimitBackend(deps.RedisClient, log), log)
