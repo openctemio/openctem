@@ -51,6 +51,12 @@ describe('MarkFixedDialog result', () => {
     expect(document.body.textContent).not.toMatch(/\b(notified|is told|will be told)\b/)
   })
 
+  it('counts waiting re-checks apart from the ones nothing re-checks', () => {
+    renderDialog(result({ updated: 5, validations_queued: 2, validations_waiting: 3 }))
+    expect(screen.getByText(/3 re-checks wait and run by themselves/)).toBeInTheDocument()
+    expect(screen.queryByText(/Awaiting verification/)).not.toBeInTheDocument()
+  })
+
   it('says a queued re-check closes the finding, without the review step', () => {
     renderDialog(result({ updated: 2, validations_queued: 2 }))
     expect(screen.getByText('2 findings claimed fixed.')).toBeInTheDocument()

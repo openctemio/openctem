@@ -90,6 +90,10 @@ func isNetworkAddressable(t asset.AssetType) bool {
 	return networkAddressableTypes[asset.CanonicalPair(t, "").Type]
 }
 
+// NetworkAddressable reports whether a plain re-check can probe this asset
+// type.
+func NetworkAddressable(t asset.AssetType) bool { return isNetworkAddressable(t) }
+
 // RunService turns "validate this finding" into a dispatched validation job.
 // It resolves the finding's asset into a Target, picks an executor kind via the
 // Selector against the fleet's available kinds, and hands the job to the

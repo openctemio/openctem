@@ -5,10 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 
 	"github.com/openctemio/openctem/server/internal/app/finding"
+	retestapp "github.com/openctemio/openctem/server/internal/app/retest"
 	savedviewapp "github.com/openctemio/openctem/server/internal/app/savedview"
 	"github.com/openctemio/openctem/server/internal/app/validation"
 	"github.com/openctemio/openctem/server/internal/infra/http/filterquery"
@@ -22,11 +25,11 @@ import (
 	"github.com/openctemio/openctem/server/pkg/pagination"
 )
 
-// ValidationRunner dispatches a CTEM Stage-4 validation job for a finding and
-// returns the command ID it was queued under. Implemented by
-// *validation.RunService.
+// ValidationRunner dispatches a CTEM Stage-4 validation job for a finding,
+// under the retest limits, and returns the command ID it was queued under.
+// Implemented by *retest.ProofOfFix.
 type ValidationRunner interface {
-	ValidateFinding(ctx context.Context, tenantID, findingID shared.ID) (shared.ID, error)
+	ValidateNow(ctx context.Context, tenantID, findingID shared.ID) (shared.ID, error)
 }
 
 // FindingActionsHandler handles closed-loop finding lifecycle operations.
@@ -782,7 +785,7 @@ func (h *FindingActionsHandler) RequestValidation(w http.ResponseWriter, r *http
 	}
 
 	ctx := validation.WithRequester(r.Context(), middleware.GetUserID(r.Context()))
-	cmdID, err := h.validationRunner.ValidateFinding(ctx, tid, fid)
+	cmdID, err := h.validationRunner.ValidateNow(ctx, tid, fid)
 	if err != nil {
 		h.handleError(w, err)
 		return
@@ -833,7 +836,17 @@ func (h *FindingActionsHandler) AssignToOwners(w http.ResponseWriter, r *http.Re
 // --- Helpers ---
 
 func (h *FindingActionsHandler) handleError(w http.ResponseWriter, err error) {
+	var soon *retestapp.TooSoonError
+	var busy *retestapp.AssetBusyError
 	switch {
+	case errors.As(err, &soon):
+		w.Header().Set("Retry-After", strconv.Itoa(max(1, int(time.Until(soon.RetryAt).Seconds()))))
+		apierror.FromCode(apierror.CodeRecheckTooSoon).
+			WithParams(apierror.Params{"time": soon.RetryAt.UTC().Format("15:04 UTC")}).WriteJSON(w)
+		return
+	case errors.As(err, &busy):
+		apierror.FromCode(apierror.CodeRecheckAssetBusy).WriteJSON(w)
+		return
 	case errors.Is(err, shared.ErrQueryTimeout):
 		// Counted and logged by the repository (by read name, no values).
 		apierror.QueryTimeout("The findings query took too long; narrow the search or the filters").WriteJSON(w)

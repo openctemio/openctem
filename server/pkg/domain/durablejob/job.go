@@ -20,6 +20,10 @@ const (
 	KindInvitationEmail  Kind = "invitation_email"
 	// KindCIRejudge re-judges the CI runs a final decision may reopen.
 	KindCIRejudge Kind = "ci_rejudge"
+	// KindFindingRecheck is a fix report whose check is not queued yet. The
+	// subject is the finding. No job worker claims it: the retest scheduler
+	// does (server/internal/app/retest/held.go).
+	KindFindingRecheck Kind = "finding_recheck"
 )
 
 // Job is a job to queue. SubjectID is the finding or invitation it is
@@ -72,6 +76,16 @@ func WithEnqueue(ctx context.Context, jobs ...Job) context.Context {
 // FromContext returns the jobs WithEnqueue put on ctx.
 func FromContext(ctx context.Context) []Job {
 	jobs, _ := ctx.Value(ctxKey{}).([]Job)
+	return jobs
+}
+
+// FindingRecheckJobs are the markers of findings reported fixed, written with
+// the status change so a fix report is never left without its check.
+func FindingRecheckJobs(tenantID shared.ID, findingIDs []shared.ID) []Job {
+	jobs := make([]Job, 0, len(findingIDs))
+	for _, id := range findingIDs {
+		jobs = append(jobs, Job{Kind: KindFindingRecheck, TenantID: tenantID, SubjectID: id})
+	}
 	return jobs
 }
 
