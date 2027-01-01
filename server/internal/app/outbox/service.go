@@ -22,6 +22,7 @@ import (
 	outboxdom "github.com/openctemio/openctem/server/pkg/domain/outbox"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	emailpkg "github.com/openctemio/openctem/server/pkg/email"
+	"github.com/openctemio/openctem/server/pkg/httpsec"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/weblink"
 )
@@ -357,9 +358,13 @@ func (s *Service) finishPass(ctx context.Context, p *entryPass, now time.Time) e
 			continue
 		}
 		result := s.sendToIntegration(ctx, intg, entry, delivery)
-		if result.Status == notificationStatusSuccess {
+		switch {
+		case result.Status == notificationStatusSuccess:
 			d.RecordSuccess(now, result.MessageID)
-		} else {
+		case strings.Contains(result.Error, httpsec.ErrRouteHeld.Error()):
+			// The clients report a failed request as text.
+			d.Postpone(now, result.Error)
+		default:
 			d.RecordFailure(now, result.Error)
 		}
 	}

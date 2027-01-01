@@ -29,9 +29,11 @@ const (
 )
 
 // unansweredCodes are the failures that say nothing about the login: the
-// service did not answer, answered 5xx, or asked to wait.
+// service did not answer, answered 5xx, asked to wait, or the network did
+// not let the platform reach it.
 var unansweredCodes = []apierror.Code{
 	apierror.CodeIntegrationUnreachable, apierror.CodeIntegrationUpstreamError, apierror.CodeIntegrationRateLimited,
+	apierror.CodeIntegrationNetworkRefused,
 }
 
 // ConnectionRetryStore lists and claims connections due for another test.

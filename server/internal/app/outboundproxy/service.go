@@ -56,6 +56,26 @@ const (
 	ModeConsole = "console"
 )
 
+// States of the saved setting.
+const (
+	StateOK = "ok"
+	// StatePasswordsUnreadable: the proxy passwords cannot be read; the
+	// proxies that sign in are on hold.
+	StatePasswordsUnreadable = "passwords_unreadable" //nolint:gosec // G101: a state name
+	// StateInvalid: the stored value cannot be used; what it sent through a
+	// proxy is on hold.
+	StateInvalid = "invalid"
+	// StateNotReadYet: the server has not read the setting since it started.
+	StateNotReadYet = "not_read_yet"
+)
+
+// A first read that fails is tried again every startRetry for startPeriod,
+// then every RefreshInterval.
+const (
+	defaultStartRetry = time.Second
+	startPeriod       = time.Minute
+)
+
 // Errors.
 var (
 	ErrNoActor     = errors.New("an outbound connections change needs an administrator")
@@ -118,6 +138,9 @@ type ProxyView struct {
 	URL         string
 	Username    string
 	PasswordSet bool
+	// DecidesByName: on this server the proxy refused an address and accepted
+	// the name, and is asked by name.
+	DecidesByName bool
 }
 
 // ClassView is one destination class.
@@ -147,10 +170,17 @@ type View struct {
 	Classes       []ClassView
 	// Environment are the proxies of the server environment (read only).
 	Environment map[string]string
-	// StoredInvalid: the stored value no longer passes the checks; the
-	// environment's routes apply.
+	// EnvironmentWarnings are the ignored entries of the server's NO_PROXY,
+	// empty when the console setting is in force.
+	EnvironmentWarnings []httpsec.EnvWarning
+	// StoredInvalid: the stored value cannot be used; connections it sent
+	// through a proxy are on hold.
 	StoredInvalid bool
-	Meta          consolesetting.Meta
+	// State says whether the saved setting can be used (State constants).
+	State string
+	// HeldClasses are the destination types on hold on this server.
+	HeldClasses []httpsec.Class
+	Meta        consolesetting.Meta
 }
 
 // Service reads, changes, tests and applies the setting.
@@ -162,12 +192,22 @@ type Service struct {
 	apply     func(*httpsec.Routes)
 	probe     func(ctx context.Context, r *httpsec.Routes, c httpsec.Class, platform bool, url string) (httpsec.ProbeResult, error)
 
+	// envWarnings reads what was ignored in the server environment.
+	envWarnings func() []httpsec.EnvWarning
+
 	applyMu    sync.Mutex
 	generation uint64
-	invalid    bool
+	state      string
+	// read: the setting was read at least once.
+	read bool
+	// version and held describe the setting in force.
+	version int
+	held    []httpsec.Class
 	// applied is the stored value last applied (JSON): an unchanged value
 	// is not compiled again, so pooled connections survive a refresh.
 	applied string
+	// startRetry is how often the first read is tried again.
+	startRetry time.Duration
 }
 
 func storedKey(st stored) string {
@@ -181,11 +221,15 @@ func NewService(repo platformsetting.Repository, encryptor crypto.Encryptor, rec
 		log = logger.NewNop()
 	}
 	return &Service{store: consolesetting.NewStore[stored](repo, SettingKey), encryptor: encryptor, recorder: recorder,
-		log: log.With("component", "outbound_connections"), apply: httpsec.SetRoutes, probe: httpsec.ProbeRoute}
+		log: log.With("component", "outbound_connections"), apply: httpsec.SetRoutes, probe: httpsec.ProbeRoute,
+		envWarnings: httpsec.EnvironmentWarnings, state: StateOK, startRetry: defaultStartRetry}
 }
 
 // SetApplier replaces the guard hook (tests).
 func (s *Service) SetApplier(f func(*httpsec.Routes)) { s.apply = f }
+
+// SetEnvironmentWarnings replaces the reading of the environment (tests).
+func (s *Service) SetEnvironmentWarnings(f func() []httpsec.EnvWarning) { s.envWarnings = f }
 
 // SetProber replaces the connection test (tests).
 func (s *Service) SetProber(f func(context.Context, *httpsec.Routes, httpsec.Class, bool, string) (httpsec.ProbeResult, error)) {
@@ -243,6 +287,11 @@ func (s *Service) compile(st stored) (*httpsec.Routes, error) {
 // Get returns the setting.
 func (s *Service) Get(ctx context.Context) (View, error) {
 	st, m, err := s.store.Fresh(ctx)
+	if errors.Is(err, consolesetting.ErrUndecodable) {
+		v := s.view(stored{Mode: ModeConsole}, m)
+		v.State, v.StoredInvalid = StateInvalid, true
+		return v, nil
+	}
 	if err != nil {
 		return View{}, err
 	}
@@ -265,10 +314,19 @@ func (s *Service) view(st stored, m consolesetting.Meta) View {
 		ProxyLookup: nonNil(st.ProxyLookup), CABundle: st.CABundle, Environment: httpsec.EnvironmentRoutes().ProxyAddresses(),
 		Proxies: make([]ProxyView, 0, len(st.Proxies)), Meta: m}
 	s.applyMu.Lock()
-	v.StoredInvalid = s.invalid
+	v.State = s.state
 	s.applyMu.Unlock()
+	v.StoredInvalid = v.State != StateOK
+	v.HeldClasses = inForce.HeldClasses()
+	if v.HeldClasses == nil {
+		v.HeldClasses = []httpsec.Class{}
+	}
+	if mode != ModeConsole {
+		v.EnvironmentWarnings = s.envWarnings()
+	}
 	for _, p := range st.Proxies {
-		v.Proxies = append(v.Proxies, ProxyView{ID: p.ID, URL: p.URL, Username: p.Username, PasswordSet: pwSet[p.ID]})
+		v.Proxies = append(v.Proxies, ProxyView{ID: p.ID, URL: p.URL, Username: p.Username, PasswordSet: pwSet[p.ID],
+			DecidesByName: inForce.Source() == httpsec.RouteSourceConsole && inForce.DecidesByName(p.ID)})
 	}
 	if st.CABundle != "" {
 		if _, infos, err := httpsec.ParseCABundle([]byte(st.CABundle)); err == nil {
@@ -310,9 +368,14 @@ func (s *Service) next(prev stored, in Input) (stored, map[string]bool, error) {
 		return stored{}, nil, ErrBadMode
 	}
 	prevPW, err := s.passwords(prev)
-	if err != nil {
-		// A broken stored password must still be replaceable.
+	unreadable := err != nil
+	if unreadable {
+		// A broken stored password must still be replaceable, but is never
+		// dropped without being asked for.
 		prevPW = map[string]string{}
+		if p := needsPassword(in); p != "" {
+			return stored{}, nil, &InvalidError{Reason: fmt.Sprintf("proxy %q: the saved password cannot be read. Enter the password of this proxy again", p)}
+		}
 	}
 	st := stored{Mode: in.Mode, Default: strings.TrimSpace(in.Default), Routes: map[string]string{},
 		NoProxy: trimList(in.NoProxy), ProxyLookup: trimList(in.ProxyLookup), CABundle: strings.TrimSpace(in.CABundle)}
@@ -327,6 +390,9 @@ func (s *Service) next(prev stored, in Input) (stored, map[string]bool, error) {
 		if v != "" && v != httpsec.RouteDefault {
 			st.Routes[c] = v
 		}
+	}
+	if i := slices.IndexFunc(st.NoProxy, httpsec.IsAddressDashRange); i >= 0 {
+		return stored{}, nil, &InvalidError{Reason: fmt.Sprintf("reach directly: %q is not an address or a range such as 10.0.0.0/24", st.NoProxy[i])}
 	}
 	pw := map[string]string{}
 	changed := map[string]bool{}
@@ -360,12 +426,28 @@ func (s *Service) next(prev stored, in Input) (stored, map[string]bool, error) {
 			return stored{}, nil, fmt.Errorf("encrypt proxy passwords: %w", err)
 		}
 		st.CredentialsEncrypted = enc
+	} else if unreadable && in.Mode == ModeEnvironment {
+		st.CredentialsEncrypted = prev.CredentialsEncrypted
 	}
 	// Checked whatever the mode, so a saved draft is always usable.
 	if _, err := httpsec.CompileRoutes(settings(st, pw)); err != nil {
 		return stored{}, nil, &InvalidError{Reason: err.Error()}
 	}
 	return st, changed, nil
+}
+
+// needsPassword names a proxy of a console change that signs in and brings no
+// password; "" when none does.
+func needsPassword(in Input) string {
+	if in.Mode != ModeConsole {
+		return ""
+	}
+	for _, p := range in.Proxies {
+		if strings.TrimSpace(p.Username) != "" && p.Password == "" && !p.ClearPassword {
+			return strings.TrimSpace(p.ID)
+		}
+	}
+	return ""
 }
 
 func trimList(in []string) []string {
@@ -390,8 +472,12 @@ func (s *Service) Update(ctx context.Context, actor *admin.AdminUser, in Input, 
 		return View{}, err
 	}
 	prev, _, err := s.store.Fresh(ctx)
-	if err != nil {
+	switch {
+	case errors.Is(err, consolesetting.ErrUndecodable):
 		prev = stored{}
+	case err != nil:
+		// Saving over a value that was not read would lose its passwords.
+		return View{}, err
 	}
 	next, pwChanged, err := s.next(prev, in)
 	if err != nil {
@@ -408,7 +494,7 @@ func (s *Service) Update(ctx context.Context, actor *admin.AdminUser, in Input, 
 		return View{}, err
 	}
 	s.generation++
-	s.invalid = false
+	s.state, s.read, s.version, s.held = StateOK, true, m.Version, nil
 	s.applied = storedKey(next)
 	s.apply(routes)
 	s.applyMu.Unlock()
@@ -526,50 +612,132 @@ func proxyEndpoint(raw string) string {
 	return u.Scheme + "://" + net.JoinHostPort(strings.ToLower(u.Hostname()), port)
 }
 
-// Refresh reloads the stored setting into the guard. A stored value that no
-// longer passes the checks falls back to the environment's routes (fail
-// closed to the operator's bootstrap value, never to a half-read table); an
-// unreadable store keeps the routes in force.
+// Hold says whether the setting in force refuses connections: its state, the
+// stored version and the destination types on hold.
+func (s *Service) Hold() (state string, version int, held []httpsec.Class) {
+	s.applyMu.Lock()
+	defer s.applyMu.Unlock()
+	return s.state, s.version, slices.Clone(s.held)
+}
+
+// holdAll is the table of a setting of which nothing is known.
+func holdAll() *httpsec.Routes {
+	return httpsec.HeldRoutes(httpsec.RouteSettings{Default: "held"})
+}
+
+// evaluate builds the routes of a stored value as far as it can be used. What
+// cannot be used is held, never sent another way. The routes are nil (the
+// server environment's) only when the value says so.
+func (s *Service) evaluate(st stored) (*httpsec.Routes, string, error) {
+	switch st.Mode {
+	case "", ModeEnvironment:
+		return nil, StateOK, nil
+	case ModeConsole:
+	default:
+		return holdAll(), StateInvalid, ErrBadMode
+	}
+	pw, perr := s.passwords(st)
+	rs := settings(st, pw)
+	if perr != nil {
+		for _, p := range st.Proxies {
+			if p.Username != "" {
+				rs.Held = append(rs.Held, p.ID)
+			}
+		}
+	}
+	r, err := httpsec.CompileRoutes(rs)
+	if err != nil {
+		return httpsec.HeldRoutes(settings(st, nil)), StateInvalid, err
+	}
+	if len(rs.Held) > 0 {
+		return r, StatePasswordsUnreadable, perr
+	}
+	return r, StateOK, nil
+}
+
+// Refresh reloads the stored setting into the guard. A store that cannot be
+// read keeps the routes in force.
 func (s *Service) Refresh(ctx context.Context) error {
 	s.applyMu.Lock()
 	gen := s.generation
 	s.applyMu.Unlock()
-	st, _, err := s.store.Fresh(ctx)
-	if err != nil {
+	st, m, err := s.store.Fresh(ctx)
+	undecodable := errors.Is(err, consolesetting.ErrUndecodable)
+	if err != nil && !undecodable {
 		return err
 	}
 	key := storedKey(st)
+	if undecodable {
+		key = fmt.Sprintf("undecodable:%d", m.Version)
+	}
 	s.applyMu.Lock()
 	same := key == s.applied
 	s.applyMu.Unlock()
 	if same {
 		return nil
 	}
-	routes, cerr := s.compile(st)
+	var routes *httpsec.Routes
+	var state string
+	var cerr error
+	if undecodable {
+		routes, state, cerr = holdAll(), StateInvalid, err
+	} else {
+		routes, state, cerr = s.evaluate(st)
+	}
 	s.applyMu.Lock()
 	defer s.applyMu.Unlock()
 	if s.generation != gen {
 		return nil
 	}
-	s.applied = key
 	if cerr != nil {
-		if !s.invalid {
-			s.log.Error("stored outbound connections are invalid; the server environment's routes apply", "error", logger.SanitizeError(cerr))
-		}
-		s.invalid = true
-		s.apply(nil)
-		return nil
+		s.log.Error("the saved outbound connections cannot be used; connections through the proxy are on hold",
+			"state", state, "version", m.Version, "error", logger.SanitizeError(cerr))
 	}
-	s.invalid = false
+	s.applied, s.state, s.read, s.version = key, state, true, m.Version
+	s.held = nil
+	if routes != nil {
+		s.held = routes.HeldClasses()
+	}
 	s.apply(routes)
 	return nil
+}
+
+// holdUntilRead refuses outbound connections until the setting has been read:
+// before that the server does not know which way they may go.
+func (s *Service) holdUntilRead() {
+	s.applyMu.Lock()
+	defer s.applyMu.Unlock()
+	if !s.read {
+		routes := holdAll()
+		s.state, s.held = StateNotReadYet, routes.HeldClasses()
+		s.apply(routes)
+	}
+}
+
+func (s *Service) hasRead() bool {
+	s.applyMu.Lock()
+	defer s.applyMu.Unlock()
+	return s.read
 }
 
 // Start applies the stored setting now and then every RefreshInterval until
 // ctx ends.
 func (s *Service) Start(ctx context.Context) {
+	s.holdUntilRead()
 	s.refreshOnce(ctx)
 	safego.Go(s.log, "outbound-connections:refresh-loop", func() {
+		tick := func() {
+			// A panic in one tick must not end the refresh.
+			_ = safego.Run(s.log, "outbound-connections:refresh", func() { s.refreshOnce(ctx) })
+		}
+		for end := time.Now().Add(startPeriod); !s.hasRead() && time.Now().Before(end); {
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(s.startRetry):
+				tick()
+			}
+		}
 		t := time.NewTicker(RefreshInterval)
 		defer t.Stop()
 		for {
@@ -577,8 +745,7 @@ func (s *Service) Start(ctx context.Context) {
 			case <-ctx.Done():
 				return
 			case <-t.C:
-				// A panic in one tick must not end the refresh.
-				_ = safego.Run(s.log, "outbound-connections:refresh", func() { s.refreshOnce(ctx) })
+				tick()
 			}
 		}
 	})

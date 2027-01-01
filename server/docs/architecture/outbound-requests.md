@@ -160,9 +160,24 @@ the names the proxy may look up and the CA bundle. A change needs
 `platform.settings.network`, a fresh step-up and a reason; it is audited
 critical (passwords recorded as changed or not, the CA bundle by subject and
 SHA-256) and every administrator is told. The saving server applies it at
-once, the others within the console cache bound; a stored value that no longer
-decrypts or validates falls back to the environment's routes and the page says
-so. The page's Test sends one GET through a class's route (saved or draft
+once, the others within the console cache bound. A saved value that cannot be
+used never turns into another way out:
+
+| What cannot be used | What happens |
+|---|---|
+| The proxy passwords do not decrypt (a changed `APP_ENCRYPTION_KEY`) | connections through a proxy that has a user name are held; direct routes, private addresses, reach-directly names and proxies without a user name go on |
+| The saved value does not decode or validate | every connection of a kind not set to Directly is held (all of them when the value cannot be read at all) |
+| The setting has not been read since start (the database is not answering) | outbound connections are held and the read is retried every second for the first minute |
+| The setting was read before and the database is now away | the routes in force stay |
+
+A held connection is refused with its own error, not sent directly and not
+through the environment's proxy. Held notifications wait without using a try.
+The outbound connections page and System status say so, and the platform
+administrators are told once per saved version. `server doctor` reports the
+same for the server's key. E-mail is not affected. To end the hold, enter the
+password again and save, or choose the server settings.
+
+The page's Test sends one GET through a class's route (saved or draft
 settings) and reports `httpsec.ClassifyEgress`'s code, never the body,
 addresses or credentials. A test needs no step-up, so in a draft a saved
 proxy password is reused only when the proxy keeps its saved scheme, host and
@@ -172,20 +187,43 @@ it carries its own.
 The environment's routes: `OPENCTEM_EGRESS_PROXY` / `OPENCTEM_EGRESS_NO_PROXY`,
 else the standard `HTTPS_PROXY` / `NO_PROXY`, read once at start-up; the
 deprecated `OPENCTEM_HTTPSEC_FEED_PROXY` routes `public_data` only, when neither
-is set. A malformed value stops the start, and the refusal never repeats the
-password.
+is set. A malformed value of the platform's own variables stops the start,
+and the refusal never repeats the password.
+
+The standard variables are read as other tools read them, so a server's usual
+settings never stop the start by themselves (`egress_env.go`):
+
+| `NO_PROXY` / `no_proxy` entry | Read as |
+|---|---|
+| name, `.suffix`, `*.suffix`, address, CIDR | as on the Reach directly list |
+| `*` | every destination direct, with a warning (the proxy is then unused) |
+| `10.*`, `192.168.*`, `192.168.1.*` | the `/8`, `/16` or `/24` range |
+| `host:8443`, `[v6]:443` | that port only |
+| a name with `_` | that name |
+| anything else (`<local>`, a dash range), entries after the first 100 | skipped, with a warning |
+
+`OPENCTEM_EGRESS_NO_PROXY` and the console list refuse all but the first row.
+A skipped entry opens nothing: the destination is judged like any other.
+Warnings are logged at start and shown in `environment_warnings` of
+`GET /api/v1/admin/settings/outbound-connections` while the server settings
+are in force. `HTTPS_PROXY` / `https_proxy` without a scheme is read as
+`http://`; a value that still is not a proxy address stops the start, so the
+server never goes out directly where a proxy was asked for.
 
 | Rule | Why |
 |---|---|
+| The check made when an address is saved uses the same decision as the request (`httpsec.CheckDestination`, with the destination class and options of the client that will connect) | an address that is accepted is one that can be called, and one that can be called is accepted |
 | Before a request goes to a proxy: a dangerous name or a blocked address literal is refused; the name is resolved locally and any blocked answer refuses it | the proxy must never be a way into a range the direct dial refuses (metadata, loopback, platform services, closed private ranges) |
 | A private address, or a name with a private local answer (a range the installation opened), goes direct | internal services never leave through the proxy, and need no Reach directly entry |
-| A name the server cannot resolve goes to the proxy only for a platform-chosen client, or when it is a known public service of the class (`httpsec.KnownServices`) or on the administrator's list of names the proxy may look up (that list does not count for `PublicOnlyHTTPClient`); otherwise it is refused as unresolvable (`ProxyLookupError`, which an organization sees as "does not resolve") | the proxy may resolve names inside networks the server cannot see; an organization member must not reach them through a name only the proxy knows |
+| A name the server cannot resolve goes to the proxy only for a platform-chosen client, or, for an `https` address, when it is a known public service of the class (`httpsec.KnownServices`; for object storage also the Amazon S3 host names) or on the administrator's list of names the proxy may look up (that list does not count for `PublicOnlyHTTPClient`); otherwise it is refused as unresolvable (`ProxyLookupError`, which an organization sees as "does not resolve") | the proxy may resolve names inside networks the server cannot see; an organization member must not reach them through a name only the proxy knows |
 | A name the server resolves to public addresses is pinned: the proxy is asked to connect to the first checked address (`CONNECT 203.0.113.10:443`, SOCKS5 by address), never to the name; TLS server name, certificate check and the `Host` header keep the name. Only the allowed unresolvable names above go to the proxy by name | the proxy cannot resolve a tenant-chosen name (webhook, tracker, import URL) again to an internal address (rebinding, split-horizon DNS) and so bypass the guard |
 | Every proxied request is a tunnel (CONNECT), plain `http://` destinations too; the proxy must allow CONNECT to the destination port | one pinned path; no absolute-form request the proxy would resolve itself |
 | Reach directly entries (host, `.suffix`, address, CIDR) and loopback names take the guarded direct dial | internal mirrors and services |
 | The proxy itself may be on a private address; loopback, link-local, metadata and platform service addresses are refused | it is the operator's own setting; the never-reachable list stays |
 | TLS is end to end (CONNECT); the CA bundle, when set, is trusted on proxied connections only, beside the system roots | a TLS-inspecting proxy needs it; direct connections never trust a custom root |
-| A proxy's refusal of CONNECT is `ProxyRefusedError` (407: sign-in), a proxy that cannot be reached is `ProxyUnreachableError`; `httpsec.ClassifyEgress` names the problem for administrators | set-up problems are told apart from the destination's |
+| A proxy that answers 403 to an address is asked once more by name, only when the destination could have gone by name had the server not resolved it (the rows above). When that works, this server asks that proxy by name for 10 minutes, or until the routes change; the page shows "This proxy decides by name" | many proxies allow by name and refuse every address; no destination that may not go by name ever does |
+| A proxy's refusal of CONNECT is `ProxyRefusedError` (407: sign-in), a proxy that cannot be reached is `ProxyUnreachableError`; `httpsec.ClassifyEgress` names the problem for administrators, and tells apart a proxy that only offers a Windows sign-in (NTLM or Kerberos, `proxy_auth_windows`) | set-up problems are told apart from the destination's |
+| What a proxy answers to CONNECT is never read as the service's answer: a connection test reports that the platform's network did not allow the connection and that the token was not checked (`INTEGRATION_NETWORK_REFUSED`), and a proxy 5xx or an unreachable proxy reports the service as unreachable | nobody replaces a good token because of a proxy |
 | Errors through a proxy lose the proxy password; logs show `scheme://host:port` only | credentials stay out of logs and stored statuses |
 | Each class counts outcomes on this server (`httpsec.EgressStatus`: last success, last failure and its problem, counts over 24 hours) | an outbound path that stopped working is visible |
 | Signatures do not change: bundles are verified against the pinned root key whatever path delivered them | the proxy is a transport, never a trust anchor |

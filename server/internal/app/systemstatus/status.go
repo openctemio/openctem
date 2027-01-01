@@ -126,6 +126,16 @@ type Version struct {
 	Check   *VersionCheck `json:"check,omitempty"`
 }
 
+// Outbound is set while saved outbound connections cannot be used and the
+// connections through the proxy are on hold.
+type Outbound struct {
+	// State: passwords_unreadable, invalid or not_read_yet.
+	State string `json:"state"`
+	// Version of the stored setting; 0 when it was not read.
+	Version     int      `json:"version"`
+	HeldClasses []string `json:"held_classes"`
+}
+
 // Snapshot is GET /api/v1/admin/system.
 type Snapshot struct {
 	Services     []Service     `json:"services"`
@@ -133,6 +143,7 @@ type Snapshot struct {
 	Backup       Backup        `json:"backup"`
 	Certificates []Certificate `json:"certificates"`
 	Version      Version       `json:"version"`
+	Outbound     *Outbound     `json:"outbound,omitempty"`
 	// Level is the worst level of any check.
 	Level     int       `json:"level"`
 	CheckedAt time.Time `json:"checked_at"`
@@ -188,8 +199,10 @@ type Deps struct {
 	// VersionCheck returns the version-check result; nil: not wired.
 	VersionCheck func(ctx context.Context) (VersionCheck, error)
 	RunningVer   func() (version, channel string)
-	HTTP         *http.Client
-	Now          func() time.Time
+	// Outbound returns nil while nothing is on hold; nil func: not wired.
+	Outbound func() *Outbound
+	HTTP     *http.Client
+	Now      func() time.Time
 }
 
 // Collector builds snapshots.
@@ -243,6 +256,9 @@ func (c *Collector) Collect(ctx context.Context) Snapshot {
 	s.Backup = c.backup(now)
 	s.Certificates = c.certificates(now)
 	s.Version = c.version(ctx)
+	if c.d.Outbound != nil {
+		s.Outbound = c.d.Outbound()
+	}
 
 	s.Level = s.maxLevel()
 	return s
@@ -259,6 +275,9 @@ func (s Snapshot) maxLevel() int {
 		up(v.Level)
 	}
 	up(s.Backup.Level)
+	if s.Outbound != nil {
+		up(LevelWarning)
+	}
 	for _, ce := range s.Certificates {
 		up(ce.Level)
 	}

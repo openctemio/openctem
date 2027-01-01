@@ -21,6 +21,8 @@ func TestClassifyConnFailure(t *testing.T) {
 		err  error
 		want apierror.Code
 	}{
+		{"held", fmt.Errorf("get: %w", httpsec.ErrRouteHeld), apierror.CodeIntegrationNetworkRefused},
+		{"held, as text", errors.New("send request failed: " + httpsec.ErrRouteHeld.Error()), apierror.CodeIntegrationNetworkRefused},
 		{"no credentials", fmt.Errorf("resolve: %w", integrationdom.ErrNoCredentials), apierror.CodeIntegrationNoCredentials},
 		{"unreadable (service)", ErrCredentialsUnreadable, apierror.CodeIntegrationCredentialsUnreadable},
 		{"unreadable (domain)", integrationdom.ErrCredentialsUnreadable, apierror.CodeIntegrationCredentialsUnreadable},

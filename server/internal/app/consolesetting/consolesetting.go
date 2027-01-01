@@ -58,6 +58,9 @@ func CheckReason(reason string) (string, error) {
 	return reason, nil
 }
 
+// ErrUndecodable marks a stored value that cannot be read as its type.
+var ErrUndecodable = errors.New("the stored setting does not decode")
+
 // Meta describes the stored row: nothing stored is the zero value.
 type Meta struct {
 	Stored    bool
@@ -119,11 +122,12 @@ func (s *Store[T]) Fresh(ctx context.Context) (T, Meta, error) {
 	if err != nil {
 		return zero, Meta{}, err
 	}
+	m := Meta{Stored: true, Version: row.Version, Source: row.Source, UpdatedAt: row.UpdatedAt, UpdatedBy: row.UpdatedBy}
 	var v T
 	if err := json.Unmarshal(row.Value, &v); err != nil {
-		return zero, Meta{}, fmt.Errorf("decode %s: %w", s.key, err)
+		// The row is there: its version says which value could not be read.
+		return zero, m, errors.Join(ErrUndecodable, fmt.Errorf("decode %s: %w", s.key, err))
 	}
-	m := Meta{Stored: true, Version: row.Version, Source: row.Source, UpdatedAt: row.UpdatedAt, UpdatedBy: row.UpdatedBy}
 	s.remember(v, m)
 	return v, m, nil
 }

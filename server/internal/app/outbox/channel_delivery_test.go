@@ -49,6 +49,8 @@ type fakeClient struct {
 	fail map[string]bool
 	sent *[]sentMsg
 	url  string
+	// failWith replaces the refusal text.
+	failWith string
 }
 
 type sentMsg struct {
@@ -61,7 +63,11 @@ func (c *fakeClient) Send(_ context.Context, m notificationclient.Message) (*not
 	if c.fail[c.url] {
 		// The HTTP clients report a refused delivery this way, not as an
 		// error.
-		return &notificationclient.SendResult{Success: false, Error: "webhook returned status 503"}, nil
+		text := "webhook returned status 503"
+		if c.failWith != "" {
+			text = c.failWith
+		}
+		return &notificationclient.SendResult{Success: false, Error: text}, nil
 	}
 	if c.url == "" {
 		return nil, errors.New("no URL")
@@ -86,6 +92,8 @@ type harness struct {
 	notif  *fakeNotifRepo
 	fail   map[string]bool
 	sent   []sentMsg
+	// failWith is the text a failing channel answers with.
+	failWith string
 }
 
 func newHarness(chs ...*integration.IntegrationWithNotification) *harness {
@@ -99,7 +107,7 @@ func newHarness(chs ...*integration.IntegrationWithNotification) *harness {
 		func(s string) (string, error) { return s, nil },
 		slog.New(slog.NewTextHandler(io.Discard, nil)))
 	h.svc.newClient = func(cfg notificationclient.Config) (notificationclient.Client, error) {
-		return &fakeClient{fail: h.fail, sent: &h.sent, url: cfg.WebhookURL}, nil
+		return &fakeClient{fail: h.fail, sent: &h.sent, url: cfg.WebhookURL, failWith: h.failWith}, nil
 	}
 	return h
 }

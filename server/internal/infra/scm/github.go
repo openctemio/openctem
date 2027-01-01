@@ -24,7 +24,7 @@ type GitHubClient struct {
 }
 
 // NewGitHubClient creates a new GitHub client.
-// SECURITY: validates user-supplied BaseURL via httpsec.ValidateURL to
+// SECURITY: validates user-supplied BaseURL via httpsec.CheckDestination to
 // prevent SSRF (e.g. attacker setting BaseURL=http://169.254.169.254/...
 // to read AWS IMDS metadata via TestConnection). The httpClient also
 // uses httpsec.SafeHTTPClient whose dialer rejects loopback / private
@@ -32,7 +32,7 @@ type GitHubClient struct {
 func NewGitHubClient(config Config) (*GitHubClient, error) {
 	baseURL := "https://api.github.com"
 	if config.BaseURL != "" && config.BaseURL != "https://github.com" {
-		if _, err := httpsec.ValidateURL(config.BaseURL); err != nil {
+		if _, err := httpsec.CheckDestinationOnSave(config.BaseURL, httpsec.ForClass(httpsec.ClassSourceControl)); err != nil {
 			return nil, fmt.Errorf("invalid base_url: %w", err)
 		}
 		// For GitHub Enterprise, construct the API URL
@@ -53,8 +53,7 @@ func (c *GitHubClient) TestConnection(ctx context.Context) (*ConnectionTestResul
 	// Get authenticated user
 	user, err := c.GetUser(ctx)
 	if err != nil {
-		result.Message = authenticationFailed
-		result.Cause = errors.Join(ErrAuthFailed, err)
+		result.Message, result.Cause = connectionTestFailure(err)
 		return result, nil
 	}
 	result.User = user

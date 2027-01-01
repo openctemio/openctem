@@ -995,6 +995,8 @@ export interface AdminSystem {
   }
   level: number
   checked_at: string
+  /** the saved outbound setting, when the server reports it */
+  outbound?: { state: OutboundState; version: number; held_classes?: string[] }
 }
 
 /** One row of GET /admin/configuration (RFC-022 revision 22). Secrets come back as is_set only. */
@@ -1392,6 +1394,8 @@ export interface OutboundProxy {
   url: string
   username?: string
   password_set: boolean
+  /** refused an address and accepted the name, on the answering server */
+  decides_by_name?: boolean
 }
 
 /** Why an outbound request failed, for administrators. */
@@ -1402,11 +1406,16 @@ export type OutboundProblem =
   | 'blocked'
   | 'proxy_unreachable'
   | 'proxy_auth'
+  | 'proxy_auth_windows'
   | 'proxy_refused'
   | 'tls_untrusted'
   | 'timeout'
   | 'unreachable'
   | 'failed'
+  | 'held'
+
+/** Whether the saved outbound setting can be used; anything but ok holds traffic. */
+export type OutboundState = 'ok' | 'passwords_unreadable' | 'invalid' | 'not_read_yet'
 
 /** One destination type: its route and recent outcomes on the answering server. */
 export interface OutboundClass {
@@ -1440,7 +1449,12 @@ export interface OutboundConnectionsSettings extends SettingChange {
   classes: OutboundClass[]
   /** the server environment's proxies by id */
   environment: Record<string, string>
+  /** ignored entries of the server's NO_PROXY; empty in console mode */
+  environment_warnings?: { variable: string; entry: string; reason: string }[]
   stored_invalid: boolean
+  state?: OutboundState
+  /** destination types on hold because the saved setting cannot be used */
+  held_classes?: string[]
   refresh_seconds: number
   max_proxies: number
   version: number

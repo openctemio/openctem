@@ -34,7 +34,7 @@ func openPrivateRange(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = httpsec.SetConsolePrivateCIDRs(before) })
 	// The installation's own policy now reaches the range.
-	if _, err := httpsec.ValidateURL("https://10.1.2.3/scope.txt"); err != nil {
+	if _, err := httpsec.CheckDestination(t.Context(), "https://10.1.2.3/scope.txt"); err != nil {
 		t.Fatalf("the opened range is not open for the installation: %v", err)
 	}
 }

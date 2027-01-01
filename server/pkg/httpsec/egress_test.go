@@ -131,11 +131,11 @@ func TestRoutesPerClass(t *testing.T) {
 
 func TestEnvRoutes(t *testing.T) {
 	env := func(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
-	r, err := EnvRoutesFrom(env(nil))
+	r, _, err := EnvRoutesFrom(env(nil))
 	if err != nil || r != nil {
 		t.Fatalf("empty env: %v %v", r, err)
 	}
-	r, err = EnvRoutesFrom(env(map[string]string{"HTTPS_PROXY": "http://envuser:envpw@proxy.example.com:3128", "NO_PROXY": "git.example.com"}))
+	r, _, err = EnvRoutesFrom(env(map[string]string{"HTTPS_PROXY": "http://envuser:envpw@proxy.example.com:3128", "NO_PROXY": "git.example.com"}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -145,15 +145,15 @@ func TestEnvRoutes(t *testing.T) {
 	if u := r.routeFor(ClassAI).url; u.User == nil || u.User.Username() != "envuser" {
 		t.Fatalf("credentials lost: %v", u.Redacted())
 	}
-	r, _ = EnvRoutesFrom(env(map[string]string{EnvEgressProxy: "http://a.example.com:1", "HTTPS_PROXY": "http://b.example.com:2"}))
+	r, _, _ = EnvRoutesFrom(env(map[string]string{EnvEgressProxy: "http://a.example.com:1", "HTTPS_PROXY": "http://b.example.com:2"}))
 	if r.routeFor(ClassOther).display != "http://a.example.com:1" {
 		t.Fatal("OPENCTEM_EGRESS_PROXY must win over HTTPS_PROXY")
 	}
-	r, _ = EnvRoutesFrom(env(map[string]string{EnvFeedProxy: "https://feed-proxy.example.com:8443"}))
+	r, _, _ = EnvRoutesFrom(env(map[string]string{EnvFeedProxy: "https://feed-proxy.example.com:8443"}))
 	if r.routeFor(ClassPublicData) == nil || r.routeFor(ClassNotifications) != nil {
 		t.Fatal("the legacy feed proxy routes public data only")
 	}
-	if _, err := EnvRoutesFrom(env(map[string]string{"HTTPS_PROXY": "ftp://user:topsecret@proxy.example.com"})); err == nil || strings.Contains(err.Error(), "topsecret") {
+	if _, _, err := EnvRoutesFrom(env(map[string]string{"HTTPS_PROXY": "ftp://user:topsecret@proxy.example.com"})); err == nil || strings.Contains(err.Error(), "topsecret") {
 		t.Fatalf("bad env proxy: %v", err)
 	}
 	if err := ValidateEnvRoutes(env(map[string]string{EnvFeedProxy: "socks4://proxy.example.com"})); err == nil {
@@ -173,7 +173,7 @@ func decide(t *testing.T, r *Routes, d guardedDialer, opts clientOptions, raw st
 	if port == "" {
 		port = map[string]string{"http": "80", "https": "443"}[u.Scheme]
 	}
-	dec, err := decideRoute(context.Background(), net.JoinHostPort(u.Hostname(), port), d, opts, r)
+	dec, err := planDestination(context.Background(), u.Scheme, u.Hostname(), port, d, opts, r)
 	if err != nil || dec.direct {
 		return "", err
 	}
@@ -275,7 +275,7 @@ func TestProxiedTransportDialPolicy(t *testing.T) {
 		return inner(ctx, network, addr)
 	}
 	r := mainProxy(t, "http://10.1.2.3:3128")
-	tr := buildProxiedTransport(newGuardedTransport(d), d, clientOptions{class: ClassOther}, r, r.routeFor(ClassOther))
+	tr := buildProxiedTransport(newGuardedTransport(d), d, clientOptions{class: ClassOther}, r, r.routeFor(ClassOther), "https")
 	if c, err := tr.DialContext(context.Background(), "tcp", "203.0.113.60:443"); err != nil {
 		t.Fatalf("tunnel through the private proxy refused: %v", err)
 	} else {
@@ -439,7 +439,7 @@ func TestCABundleScopedToProxiedRoutes(t *testing.T) {
 		t.Fatalf("CA info %+v", infos)
 	}
 	base := newGuardedTransport(defaultDialer)
-	tr := buildProxiedTransport(base, defaultDialer, clientOptions{class: ClassOther}, r, r.routeFor(ClassOther))
+	tr := buildProxiedTransport(base, defaultDialer, clientOptions{class: ClassOther}, r, r.routeFor(ClassOther), "https")
 	if tr.TLSClientConfig == nil || tr.TLSClientConfig.RootCAs == nil {
 		t.Fatal("proxied transport does not trust the bundle")
 	}

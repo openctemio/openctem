@@ -39,8 +39,8 @@ func TestBypass_AddressForms(t *testing.T) {
 		if !IsIPBlocked(ip) {
 			t.Errorf("%s is reachable; it must be refused", s)
 		}
-		if _, err := ValidateURL("http://[" + s + "]/"); err == nil && strings.Contains(s, ":") {
-			t.Errorf("http://[%s]/ passed ValidateURL", s)
+		if _, err := CheckDestination(context.Background(), "http://["+s+"]/"); err == nil && strings.Contains(s, ":") {
+			t.Errorf("http://[%s]/ passed CheckDestination", s)
 		}
 	}
 	for _, s := range []string{"93.184.215.14", "2606:2800:21f:cb07:6820:80da:af6b:8b2c", "8.8.8.8"} {
@@ -95,8 +95,8 @@ func TestBypass_UserinfoAndParsing(t *testing.T) {
 		"http://[::ffff:127.0.0.1]/",
 		"http://0/",
 	} {
-		if _, err := ValidateURL(raw); err == nil {
-			t.Errorf("%s passed ValidateURL", raw)
+		if _, err := CheckDestination(context.Background(), raw); err == nil {
+			t.Errorf("%s passed CheckDestination", raw)
 		}
 	}
 }
@@ -109,8 +109,8 @@ func TestBypass_Schemes(t *testing.T) {
 		"ldap://example.com/", "unix:///var/run/docker.sock", "jar:http://example.com/a!/", "netdoc:///etc/passwd",
 		"ws://example.com/", "git://example.com/repo", "ssh://git@example.com/repo",
 	} {
-		if _, err := ValidateURL(raw); err == nil {
-			t.Errorf("%s passed ValidateURL", raw)
+		if _, err := CheckDestination(context.Background(), raw); err == nil {
+			t.Errorf("%s passed CheckDestination", raw)
 		}
 		u, _ := url.Parse(raw)
 		if u == nil {
@@ -218,8 +218,8 @@ func TestBypass_ErrorsNameNoAddress(t *testing.T) {
 	if strings.Contains(err.Error(), dns.conn.LocalAddr().String()) || strings.Contains(err.Error(), "lookup") {
 		t.Fatalf("lookup failure names the resolver: %v", err)
 	}
-	if _, err := ValidateURL("http://[::ffff:10.9.8.7]/"); err == nil || strings.Contains(err.Error(), "10.9.8.7") {
-		t.Fatalf("ValidateURL refusal names the address: %v", err)
+	if _, err := CheckDestination(context.Background(), "http://[::ffff:10.9.8.7]/"); err == nil || strings.Contains(err.Error(), "10.9.8.7") {
+		t.Fatalf("CheckDestination refusal names the address: %v", err)
 	}
 }
 

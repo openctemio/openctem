@@ -554,10 +554,10 @@ func (s *SSOService) resolveProvider(ctx context.Context, tenantID, orgSlug stri
 
 // newOIDCClient is the token verifier for sign-in and logout tokens: the
 // shared core (pkg/oidc) over the SSRF-safe client, with every URL checked
-// by httpsec.ValidateURL before it is dialed.
+// by httpsec.CheckDestination before it is dialed.
 func newOIDCClient(httpClient *http.Client) *oidc.Client {
 	return oidc.NewClient(httpClient, func(raw string) error {
-		_, err := httpsec.ValidateURL(raw)
+		_, err := httpsec.CheckDestinationOnSave(raw, httpsec.ForClass(httpsec.ClassIdentity))
 		return err
 	})
 }

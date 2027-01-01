@@ -80,10 +80,10 @@ func TestIsIPBlocked_NamedPrivateRanges(t *testing.T) {
 			t.Errorf("IsIPBlocked(%s) = %v, want %v", ip, got, blocked)
 		}
 	}
-	if err := ValidateHost(context.Background(), "10.20.1.5:25"); err != nil {
+	if err := resolveHostErr(context.Background(), "10.20.1.5:25"); err != nil {
 		t.Errorf("named range refused: %v", err)
 	}
-	if err := ValidateHost(context.Background(), "10.30.1.5:25"); err == nil {
+	if err := resolveHostErr(context.Background(), "10.30.1.5:25"); err == nil {
 		t.Error("private address outside the named ranges admitted")
 	}
 	if got := strings.Join(AllowedPrivateCIDRs(), ","); got != "10.20.0.0/16,fd00:ec2::/32" {

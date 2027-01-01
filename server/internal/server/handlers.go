@@ -1498,7 +1498,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		if deps.RedisClient != nil {
 			ping = deps.RedisClient.Ping
 		}
-		sys := newSystemCollector(cfg, deps.DB.DB, ping, svc.VersionCheck)
+		sys := newSystemCollector(cfg, deps.DB.DB, ping, svc.VersionCheck, svc.OutboundProxy)
 		handlers.AdminSystem = handler.NewAdminSystemHandler(sys.Collect)
 	}
 	if handlers.AdminKeys == nil {
@@ -2461,7 +2461,7 @@ func newCIRunService(cfg *config.Config, repos *Repositories, svc *Services, log
 		return nil
 	}
 	verifier := oidc.NewClient(httpsec.SafeHTTPClient(10*time.Second, httpsec.ForClass(httpsec.ClassIdentity)), func(raw string) error {
-		_, err := httpsec.ValidateURL(raw)
+		_, err := httpsec.CheckDestinationOnSave(raw, httpsec.ForClass(httpsec.ClassIdentity))
 		return err
 	})
 	var audit cirunapp.Auditor

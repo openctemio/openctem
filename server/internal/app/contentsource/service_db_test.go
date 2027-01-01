@@ -236,7 +236,7 @@ func newEnv(t *testing.T) *env {
 // default one (tests wrap them to inject failures).
 func (e *env) service(repo dom.Repository, packs app.PackStore) *app.Service {
 	svc := app.NewService(repo, packs, e.lim, e.enc, nil, logger.NewNop())
-	svc.SetFetcher(e.git.fetch, func(string) (bool, error) { return e.private, nil })
+	svc.SetFetcher(e.git.fetch, func(context.Context, string) (bool, error) { return e.private, nil })
 	svc.SetClock(func() time.Time { return e.clock })
 	return svc
 }

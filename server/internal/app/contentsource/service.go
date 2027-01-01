@@ -69,7 +69,7 @@ type Service struct {
 	now     func() time.Time
 	jitter  func() float64
 	fetch   func(context.Context, fetchers.GitRequest) (*fetchers.GitSnapshot, error)
-	private func(rawURL string) (bool, error)
+	private func(ctx context.Context, rawURL string) (bool, error)
 
 	modules     ModuleGuard
 	syncing     sync.Map // source id -> struct{}: one sync per source per process
@@ -97,7 +97,7 @@ func NewService(repo dom.Repository, packs PackStore, lim Limits, enc Encryptor,
 
 // SetFetcher replaces how a source is fetched and how a private host is
 // recognized (tests; a different transport).
-func (s *Service) SetFetcher(fetch func(context.Context, fetchers.GitRequest) (*fetchers.GitSnapshot, error), private func(string) (bool, error)) {
+func (s *Service) SetFetcher(fetch func(context.Context, fetchers.GitRequest) (*fetchers.GitSnapshot, error), private func(context.Context, string) (bool, error)) {
 	if fetch != nil {
 		s.fetch = fetch
 	}
@@ -261,7 +261,7 @@ func (s *Service) syncFloor(ctx context.Context, tenantID shared.ID) (int, error
 // has the private_git feature. The SSRF guard decides which private ranges
 // are reachable at all.
 func (s *Service) checkHost(ctx context.Context, tenantID shared.ID, rawURL string) error {
-	private, err := s.private(rawURL)
+	private, err := s.private(ctx, rawURL)
 	if err != nil {
 		s.logger.Info("rule source host refused", "error", logger.SanitizeError(err))
 		return shared.NewDomainError("VALIDATION", hostRefusal(err, rawURL), shared.ErrValidation)

@@ -30,6 +30,7 @@ import type {
   OutboundConnectionsInput,
   OutboundConnectionsSettings,
   OutboundProblem,
+  OutboundState,
   OutboundTestResult,
 } from '../types'
 import {
@@ -59,6 +60,7 @@ interface ProxyRow {
   username: string
   password: string
   passwordSet: boolean
+  decidesByName?: boolean
   /** The saved address: a test sends the saved password only there. */
   savedUrl: string
   clear: boolean
@@ -91,6 +93,8 @@ export function problemText(p: OutboundProblem | undefined, t: TFn): string {
   switch (p) {
     case 'ok':
       return t('admin.outbound.problem.ok', 'Connected.')
+    case 'held':
+      return t('admin.outbound.problem.held', 'On hold: the saved settings cannot be used.')
     case 'dns':
       return t(
         'admin.outbound.problem.dns',
@@ -115,6 +119,11 @@ export function problemText(p: OutboundProblem | undefined, t: TFn): string {
       return t(
         'admin.outbound.problem.proxyAuth',
         'The proxy asks for a sign-in. Check the user name and password.'
+      )
+    case 'proxy_auth_windows':
+      return t(
+        'admin.outbound.problem.proxyAuthWindows',
+        'The proxy asks for a Windows sign-in (NTLM or Kerberos). The platform can only send a user name and password.'
       )
     case 'proxy_refused':
       return t(
@@ -147,6 +156,45 @@ interface OutboundConnectionsPanelProps {
   onSaved: () => void
 }
 
+/** What the server ignored in its own NO_PROXY, as one quiet note. */
+function EnvironmentWarnings({
+  warnings,
+  t,
+}: {
+  warnings: NonNullable<OutboundConnectionsSettings['environment_warnings']>
+  t: TFn
+}) {
+  if (warnings.length === 0) return null
+  const variable = warnings[0].variable
+  const everything = warnings.some((w) => w.entry === '*')
+  const ignored = warnings.filter((w) => w.entry !== '*').map((w) => w.entry)
+  return (
+    <div className="space-y-1 text-cap text-muted-foreground">
+      {everything && (
+        <p>
+          {t(
+            'admin.outbound.envEverything',
+            '{variable} on the server is *, so the proxy is not used',
+            { variable }
+          )}
+        </p>
+      )}
+      {ignored.length > 0 && (
+        <>
+          <p>
+            {t(
+              'admin.outbound.envIgnored',
+              'Ignored on the server: {count, plural, one {# entry} other {# entries}} of {variable} not understood',
+              { count: ignored.length, variable }
+            )}
+          </p>
+          <p className="font-mono break-all">{ignored.join(', ')}</p>
+        </>
+      )}
+    </div>
+  )
+}
+
 /**
  * Settings -> Outbound connections: how the platform reaches outside
  * services. One main choice (server settings, direct, or a proxy); routes per
@@ -171,6 +219,7 @@ export function OutboundConnectionsPanel({
       username: p.username ?? '',
       password: '',
       passwordSet: p.password_set,
+      decidesByName: p.decides_by_name,
       savedUrl: p.url,
       clear: false,
     }))
@@ -207,6 +256,14 @@ export function OutboundConnectionsPanel({
   const [nextKey, setNextKey] = useState(initial.rows.length + 1)
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
+  const [advancedOpen, setAdvancedOpen] = useState(false)
+  const [focusKey, setFocusKey] = useState<number | null>(null)
+  const passwordId = (key: number) => `${id}-password-${key}`
+  useEffect(() => {
+    if (focusKey === null) return
+    document.getElementById(`${id}-password-${focusKey}`)?.focus()
+    setFocusKey(null)
+  }, [focusKey, id])
 
   const reset = useCallback(() => {
     setChoice(initial.choice)
@@ -241,6 +298,19 @@ export function OutboundConnectionsPanel({
     JSON.stringify({ choice, rows, routes, noProxy, lookup, ca }) !==
     JSON.stringify(JSON.parse(savedDraft))
 
+  // A saved password that cannot be read is not reported as set, so the rows
+  // that need one again are those with a user name and nothing typed.
+  const needsPassword = (r: ProxyRow) =>
+    settings.state === 'passwords_unreadable' &&
+    r.username.trim() !== '' &&
+    r.password === '' &&
+    !r.clear
+  const enterPassword = () => {
+    const row = rows.find(needsPassword)
+    if (!row) return
+    if (row.id !== MAIN) setAdvancedOpen(true)
+    setFocusKey(row.key)
+  }
   const main = rows.find((r) => r.id === MAIN)
   const extras = rows.filter((r) => r.id !== MAIN)
   const update = (key: number, patch: Partial<ProxyRow>) =>
@@ -315,19 +385,21 @@ export function OutboundConnectionsPanel({
 
   return (
     <>
-      {settings.stored_invalid && (
-        <Alert>
-          <AlertTriangle className="size-4" aria-hidden />
-          <AlertTitle>
-            {t('admin.outbound.invalidTitle', 'The saved settings are not used')}
-          </AlertTitle>
-          <AlertDescription>
-            {t(
-              'admin.outbound.invalidDesc',
-              'They no longer pass the checks, so the server settings apply until you save again.'
-            )}
-          </AlertDescription>
-        </Alert>
+      {settings.state && settings.state !== 'ok' && (
+        <HeldBanner
+          state={settings.state}
+          heldClasses={settings.held_classes ?? []}
+          onEnterPassword={canEdit ? enterPassword : undefined}
+          onUseServerSettings={
+            canEdit
+              ? () => {
+                  setChoice('environment')
+                  setConfirmOpen(true)
+                }
+              : undefined
+          }
+          t={t}
+        />
       )}
 
       <SettingsSection
@@ -389,14 +461,22 @@ export function OutboundConnectionsPanel({
               </Label>
             </div>
           </RadioGroup>
-          {choice === 'proxy' && main && (
-            <ProxyFields row={main} canEdit={canEdit} onChange={(p) => update(main.key, p)} t={t} />
+          <EnvironmentWarnings warnings={settings.environment_warnings ?? []} t={t} />
+          {main && (choice === 'proxy' || needsPassword(main)) && (
+            <ProxyFields
+              row={main}
+              canEdit={canEdit}
+              onChange={(p) => update(main.key, p)}
+              passwordId={passwordId(main.key)}
+              passwordNeeded={needsPassword(main)}
+              t={t}
+            />
           )}
           {formError && <p className="text-body text-destructive">{formError}</p>}
         </SettingsBlock>
       </SettingsSection>
 
-      <Collapsible>
+      <Collapsible open={advancedOpen} onOpenChange={setAdvancedOpen}>
         <CollapsibleTrigger asChild>
           <Button variant="ghost" className="-ms-3 gap-1.5">
             <ChevronDown className="size-4" aria-hidden />
@@ -481,7 +561,14 @@ export function OutboundConnectionsPanel({
                       </Button>
                     )}
                   </div>
-                  <ProxyFields row={r} canEdit={canEdit} onChange={(p) => update(r.key, p)} t={t} />
+                  <ProxyFields
+                    row={r}
+                    canEdit={canEdit}
+                    onChange={(p) => update(r.key, p)}
+                    passwordId={passwordId(r.key)}
+                    passwordNeeded={needsPassword(r)}
+                    t={t}
+                  />
                 </div>
               ))}
             </SettingsBlock>
@@ -504,7 +591,7 @@ export function OutboundConnectionsPanel({
             title={t('admin.outbound.lookupTitle', 'Names the proxy may look up')}
             hint={t(
               'admin.outbound.lookupHint',
-              'Names only the proxy can look up, besides well-known services, one per line.'
+              'One per line, including names a proxy allows by name.'
             )}
             value={lookup}
             onChange={setLookup}
@@ -571,11 +658,15 @@ function ProxyFields({
   row,
   canEdit,
   onChange,
+  passwordId,
+  passwordNeeded,
   t,
 }: {
   row: ProxyRow
   canEdit: boolean
   onChange: (p: Partial<ProxyRow>) => void
+  passwordId: string
+  passwordNeeded: boolean
   t: TFn
 }) {
   const id = useId()
@@ -608,10 +699,13 @@ function ProxyFields({
         />
       </div>
       <div className="space-y-1.5 sm:col-span-2">
-        <Label htmlFor={`${id}-pw`}>{t('admin.outbound.proxyPassword', 'Password')}</Label>
+        <Label htmlFor={passwordId}>{t('admin.outbound.proxyPassword', 'Password')}</Label>
         <div className="flex items-center gap-2">
           <Input
-            id={`${id}-pw`}
+            id={passwordId}
+            required={passwordNeeded}
+            aria-invalid={passwordNeeded || undefined}
+            aria-describedby={passwordNeeded ? `${passwordId}-needed` : undefined}
             type="password"
             value={row.password}
             onChange={(e) => onChange({ password: e.target.value, clear: false })}
@@ -629,6 +723,11 @@ function ProxyFields({
             </Button>
           )}
         </div>
+        {passwordNeeded && (
+          <p id={`${passwordId}-needed`} className="text-cap text-destructive">
+            {t('admin.outbound.held.passwordNeeded', 'Enter the password again.')}
+          </p>
+        )}
         {moved && (
           <p className="text-cap text-muted-foreground">
             {t(
@@ -638,7 +737,87 @@ function ProxyFields({
           </p>
         )}
       </div>
+      {row.decidesByName && row.url.trim() === row.savedUrl && (
+        <p className="text-cap text-muted-foreground sm:col-span-3">
+          {t('admin.outbound.decidesByName', 'This proxy decides by name.')}
+        </p>
+      )}
     </div>
+  )
+}
+
+/** The saved setting cannot be used: what is affected and the two ways out. */
+function HeldBanner({
+  state,
+  heldClasses,
+  onEnterPassword,
+  onUseServerSettings,
+  t,
+}: {
+  state: Exclude<OutboundState, 'ok'>
+  heldClasses: string[]
+  onEnterPassword?: () => void
+  onUseServerSettings?: () => void
+  t: TFn
+}) {
+  const reason = {
+    passwords_unreadable: t(
+      'admin.outbound.held.passwords',
+      'The saved proxy password cannot be read, usually because the server’s encryption key changed.'
+    ),
+    invalid: t(
+      'admin.outbound.held.invalid',
+      'The saved settings cannot be read or no longer pass the checks.'
+    ),
+    not_read_yet: t(
+      'admin.outbound.held.notReadYet',
+      'This server has not read the saved settings yet. It tries again by itself.'
+    ),
+  }[state]
+  const fix =
+    state === 'passwords_unreadable'
+      ? t('admin.outbound.held.passwordsFix', 'Enter the password again and save.')
+      : state === 'invalid'
+        ? t('admin.outbound.held.invalidFix', 'Save them again, or use the server settings.')
+        : ''
+  return (
+    <Alert variant="destructive" data-testid="outbound-held">
+      <AlertTriangle className="size-4" aria-hidden />
+      <AlertTitle>
+        {heldClasses.length > 0
+          ? t('admin.outbound.held.title', 'Outbound connections are on hold')
+          : t('admin.outbound.held.unusableTitle', 'Saved outbound settings cannot be used')}
+      </AlertTitle>
+      <AlertDescription className="space-y-2">
+        <p>
+          {[
+            reason,
+            heldClasses.length > 0
+              ? t('admin.outbound.held.affected', 'Affected: {classes}.', {
+                  classes: heldClasses.map((c) => classLabel(c, t)).join(', '),
+                })
+              : '',
+            fix,
+          ]
+            .filter(Boolean)
+            .join(' ')}
+        </p>
+        {state !== 'not_read_yet' && (onEnterPassword || onUseServerSettings) && (
+          <div className="flex flex-wrap gap-2">
+            {state === 'passwords_unreadable' && onEnterPassword && (
+              <Button size="sm" onClick={onEnterPassword}>
+                {t('admin.outbound.held.enterPassword', 'Enter password')}
+              </Button>
+            )}
+            {onUseServerSettings && (
+              <Button size="sm" variant="outline" onClick={onUseServerSettings}>
+                {t('admin.outbound.held.useServer', 'Use the server settings')}
+              </Button>
+            )}
+          </div>
+        )}
+      </AlertDescription>
+    </Alert>
   )
 }
 
@@ -727,7 +906,9 @@ function StatusSection({
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-medium">{classLabel(c.class, t)}</span>
                     <Badge variant="outline" className="[overflow-wrap:anywhere]">
-                      {c.in_force || t('admin.outbound.route.direct', 'Directly')}
+                      {settings.held_classes?.includes(c.class)
+                        ? t('admin.system.outboundHeld', 'On hold')
+                        : c.in_force || t('admin.outbound.route.direct', 'Directly')}
                     </Badge>
                   </div>
                   <p className="text-cap text-muted-foreground">
