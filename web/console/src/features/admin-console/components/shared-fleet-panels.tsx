@@ -394,6 +394,8 @@ export function SharedFleetPanel({ note }: { note?: ReactNode } = {}) {
           description={<p>{t(actionText[acting.action].desc)}</p>}
           confirmLabel={t(actionText[acting.action].confirm)}
           destructive={acting.action !== 'resume'}
+          rideWindow
+          fillReason
           requireCode
           onConfirm={async (proof) => {
             await actOnSharedSensor(acting.sensor.id, acting.action, proof)

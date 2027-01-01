@@ -91,7 +91,7 @@ export interface WebExtension {
 
 /** A console sidebar row (same fields as the console's own rows). */
 export interface ExtensionConsoleNavItem {
-  /** i18nKey of the console section the row joins, e.g. `admin.nav.group.security`. */
+  /** i18nKey of the console section the row joins, e.g. `admin.nav.group.system`. */
   section: string
   /** Grant key that must be on for the installation, or the row is not shown. */
   grant: string

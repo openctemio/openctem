@@ -2,7 +2,7 @@
 
 An installation holds a few dozen keys, secrets, certificates and signature
 roots. Most are created or derived automatically; a few are set by the
-installer. The platform console's **Settings > General > Keys and trust** page lists
+installer. The platform console's **Settings > Advanced > Keys and certificates** page lists
 them in one place, read-only: what each one is for, where it comes from, its
 public identifier, when it expires and how many sensors depend on it.
 
@@ -15,7 +15,7 @@ is in [encryption-key-rotation.md](../deployment/encryption-key-rotation.md).
 | Part | State |
 |---|---|
 | `GET /api/v1/admin/keys` (read-only inventory) | shipped |
-| Console page Settings > General > Keys and trust (read-only) | shipped |
+| Console page Settings > Advanced > Keys and certificates (read-only) | shipped |
 | Expiry alerts for the key set, CAs, IdP certificates | planned |
 | Rotate, revoke, download a pin from the page | planned |
 

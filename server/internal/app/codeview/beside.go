@@ -1,4 +1,4 @@
-package findingdetails
+package codeview
 
 import (
 	"regexp"
@@ -36,9 +36,9 @@ var (
 	publicMark = regexp.MustCompile("(?:^|[\\s\"'`=:(,])((?:AKIA|ASIA|gh[pousr]_|github_pat_|glpat-|xox[abeprs]-|xapp-|[srp]k_(?:live|test)_|AIza|ya29\\.))$")
 )
 
-// onlyMasks takes away what stands beside each mask of s. A public beginning
+// OnlyMasks takes away what stands beside each mask of s. A public beginning
 // such as "ghp_" stays. Every mask gets the same length.
-func onlyMasks(s string) string {
+func OnlyMasks(s string) string {
 	lines := strings.Split(s, "\n")
 	for i, line := range lines {
 		if maskRE.MatchString(line) {
