@@ -114,8 +114,12 @@ func (r *OrganizationStatusRepository) Unsuspend(ctx context.Context, tenantID s
 // IsActiveOwner reports whether userID is an active owner of tenantID (the
 // effective role, as the membership gates read it) with an active account.
 func (r *OrganizationStatusRepository) IsActiveOwner(ctx context.Context, tenantID, userID shared.ID) (bool, error) {
+	return isActiveOwner(ctx, r.db, tenantID, userID)
+}
+
+func isActiveOwner(ctx context.Context, exec executor, tenantID, userID shared.ID) (bool, error) {
 	var ok bool
-	err := r.db.QueryRowContext(ctx, `
+	err := exec.QueryRowContext(ctx, `
 		SELECT EXISTS (
 			SELECT 1 FROM tenant_members m
 			JOIN v_user_effective_role ver ON ver.user_id = m.user_id AND ver.tenant_id = m.tenant_id

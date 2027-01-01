@@ -12,6 +12,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/aievidence"
 	"github.com/openctemio/openctem/server/internal/app/aipolicy"
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
+	"github.com/openctemio/openctem/server/internal/app/codeview/codeviewtest"
 	"github.com/openctemio/openctem/server/pkg/aimask"
 	"github.com/openctemio/openctem/server/pkg/domain/audit"
 	evidencedom "github.com/openctemio/openctem/server/pkg/domain/evidence"
@@ -55,6 +56,13 @@ func (s storedEvidence) CountForAI(context.Context, shared.ID, shared.ID) (int, 
 	return 1, s.err
 }
 
+// evidenceOf is the evidence service where no file holds a leaked secret.
+func evidenceOf(repo *fakeMaskingRepo) *aievidence.Service {
+	e := aievidence.NewService(storedEvidence{}, repo)
+	e.SetSecretPlaces(codeviewtest.Places{})
+	return e
+}
+
 var ownEvidence = EvidenceInput{Connection: string(tenant.AIConnectionOwn), Provider: string(tenant.LLMProviderOpenAICompatible), BaseURL: ownURL, Version: confirmed.Version}
 
 func evidencePrompt(t *testing.T, s *MaskingService, tid shared.ID, f *vulnerability.Finding, conn tenant.AIConnection, class aipolicy.Class) string {
@@ -73,7 +81,7 @@ func evidencePrompt(t *testing.T, s *MaskingService, tid shared.ID, f *vulnerabi
 func TestEvidence_SwitchOfOneConnection(t *testing.T) {
 	ctx := context.Background()
 	s, repo, _, tid, f, notice := realDataFixture(t, ownModel())
-	s.SetEvidence(aievidence.NewService(storedEvidence{}, repo), repo)
+	s.SetEvidence(evidenceOf(repo), repo)
 	conn, actx := *repo.conn, auditapp.AuditContext{ActorID: shared.NewID().String()}
 	want := func(when string, c tenant.AIConnection, class aipolicy.Class, sent bool) {
 		t.Helper()
@@ -168,7 +176,7 @@ func TestEvidence_NotOffered(t *testing.T) {
 		t.Errorf("not wired: %v", err)
 	}
 	s, repo, settings, tid, _, _ := realDataFixture(t, ownModel())
-	s.SetEvidence(aievidence.NewService(storedEvidence{}, repo), repo)
+	s.SetEvidence(evidenceOf(repo), repo)
 	set := settings.rows[tid]
 	set.Provider = ""
 	settings.rows[tid] = set

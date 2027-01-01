@@ -359,7 +359,7 @@ const coreSettingsNav: SettingsNavGroup[] = [
         module: 'ai_triage',
         keywords: ['ai', 'llm', 'triage', 'consent', 'opt in', 'provider', 'data', 'privacy'],
         anchors: [
-          { id: 'ai-triage', title: 'AI triage', keywords: ['turn on', 'enable'] },
+          { id: 'ai-triage', title: 'AI check', keywords: ['turn on', 'enable', 'triage'] },
           {
             id: 'ai-source',
             title: 'AI source',
@@ -372,7 +372,7 @@ const coreSettingsNav: SettingsNavGroup[] = [
           },
           {
             id: 'ai-auto-triage',
-            title: 'Automatic triage',
+            title: 'Automatic check',
             keywords: ['auto', 'severity', 'delay'],
           },
           {

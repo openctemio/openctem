@@ -54,8 +54,8 @@ in the activity panel.
   outline, named "Approve {status} request"), so the header's main action stays the
   one filled button; everyone else reads it. The buttons are cosmetic: the API decides
   who may cancel or approve.
-- **AI triage is opt-in and permission-aware.** The header button shows only to a
-  user who may run it (`ai_triage:trigger`) in an organization that turned AI triage
+- **The AI check is opt-in and permission-aware.** The header button shows only to a
+  user who may run it (`ai_triage:trigger`) in an organization that turned the AI check
   on (Settings > AI). Without `ai_triage:read` the page sends no AI triage request
   and shows no error. The "AI analysis" section on Overview is read from the finding's
   own AI triage endpoint (`/findings/{id}/ai-triage`), so it stays after newer
@@ -115,7 +115,7 @@ The page is built from the detail kit (`docs/ui-style-contract.md`, "Detail page
 Findings > CVE-2024-21538                          (top bar breadcrumb)
 
 [Vulnerability] [CVE-2024-21538] [CWE-1333]                        <  2 of 27  >
-cross-spawn ReDoS vulnerability          [...] [Re-verify] [AI triage] [main action]
+cross-spawn ReDoS vulnerability          [...] [Re-verify] [AI check] [main action]
 Overview | Evidence 4 | Validation 2 | Remediation | Related | Details
 ------------------------------------------------------------------------------
 [!] SLA breached: 143 days overdue                   Status     [New v]
@@ -138,7 +138,7 @@ Proof of fix                                         Found by   SCA, npm-audit
 
 - **Header** (`FindingHeader` on `DetailPageHeader`): type and identifier chips, the place in the list the
   finding was opened from ("2 of 27" links back to that list; previous and next, also `k` and `j`), the title,
-  one main action, two secondary ones (Re-verify, AI triage) and a More menu (Copy link, Copy finding ID,
+  one main action, two secondary ones (Re-verify, AI check) and a More menu (Copy link, Copy finding ID,
   Add to task when it is not the main action, Create ticket, Mark as duplicate). Where the verification plan
   says a safe check cannot run (a file in a repository, a secret, a closed finding), Re-verify stands in More,
   off, with the plan's reason. Who found it is said once,

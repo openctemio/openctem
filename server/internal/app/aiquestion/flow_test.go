@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/openctemio/openctem/server/internal/app/aipolicy"
+	"github.com/openctemio/openctem/server/internal/app/codeview/codeviewtest"
 	"github.com/openctemio/openctem/server/pkg/aimask"
 	"github.com/openctemio/openctem/server/pkg/domain/aicheck"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
@@ -41,6 +42,7 @@ func withFlow(t *testing.T, commit string, flows ...[]vulnerability.DataFlowStep
 		all = append(all, vulnerability.DataFlow{Index: i, CommitSHA: commit, Steps: steps})
 	}
 	in.Finding.SetDataFlows(all)
+	in.Hidden = codeviewtest.Loaded(t, nil, in.Finding) // the flows name more files
 	return in
 }
 
@@ -201,7 +203,7 @@ func many(n int, path string) (out []vulnerability.DataFlowStep) {
 // cut is said.
 func TestFlow_Long(t *testing.T) {
 	in := withFlow(t, scanned, many(100, "a"))
-	flow := FlowOf(in.Finding)
+	flow := FlowOf(in.Finding, in.Hidden)
 	size := len(flow.Steps)
 	for _, c := range flow.Code {
 		size += len(c.Text) + flowPieceCost
@@ -264,6 +266,7 @@ func TestFlow_SeveralWaysStepWithoutCode(t *testing.T) {
 			in.Finding.SetSnippet("open(name)")
 			in.Finding.SetContextSnippet("func a() {\nbefore()\nopen(name)\nafter_it()\nb()\n}")
 			in.Finding.SetContextStartLine(9)
+			in.Hidden = codeviewtest.Loaded(t, nil, in.Finding)
 			q := ask(t, in)
 			require.Contains(t, q.User, quote)
 			require.Equal(t, tc.sent, q.FalsePositivePossible)

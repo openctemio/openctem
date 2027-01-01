@@ -5,35 +5,30 @@ import (
 
 	"github.com/openctemio/ctis/v2"
 
-	"github.com/openctemio/openctem/server/pkg/codesecret"
+	"github.com/openctemio/openctem/server/internal/app/codeview"
 	evidencedom "github.com/openctemio/openctem/server/pkg/domain/evidence"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 )
 
-// A finding's code is masked when it is read (codesecret.Mask), whatever wrote
-// it. The stored text stays as it is, so these return copies.
+// A finding's code is read through codeview: credentials are masked, and code
+// beside a leaked secret is masked as strictly as the secret itself. The stored
+// text stays as it is, so these return copies.
 
-func readableLocation(l vulnerability.FindingLocation) vulnerability.FindingLocation {
-	l.Snippet = codesecret.Mask(l.Snippet, l.Path)
-	l.ContextSnippet = codesecret.Mask(l.ContextSnippet, l.Path)
-	return l
-}
-
-func readableLocations(ls []vulnerability.FindingLocation) []vulnerability.FindingLocation {
+func readableLocations(code codeview.Reader, ls []vulnerability.FindingLocation) []vulnerability.FindingLocation {
 	out := slices.Clone(ls)
 	for i := range out {
-		out[i] = readableLocation(out[i])
+		out[i] = code.Location(out[i])
 	}
 	return out
 }
 
-func readableStacks(sts []vulnerability.StackTrace) []vulnerability.StackTrace {
+func readableStacks(code codeview.Reader, sts []vulnerability.StackTrace) []vulnerability.StackTrace {
 	out := slices.Clone(sts)
 	for i := range out {
 		out[i].Frames = slices.Clone(out[i].Frames)
 		for k, fr := range out[i].Frames {
 			if fr.Location != nil {
-				l := readableLocation(*fr.Location)
+				l := code.Location(*fr.Location)
 				out[i].Frames[k].Location = &l
 			}
 		}
@@ -41,10 +36,10 @@ func readableStacks(sts []vulnerability.StackTrace) []vulnerability.StackTrace {
 	return out
 }
 
-func readableAttachments(as []vulnerability.Attachment) []vulnerability.Attachment {
+func readableAttachments(code codeview.Reader, as []vulnerability.Attachment) []vulnerability.Attachment {
 	out := slices.Clone(as)
 	for i := range out {
-		out[i].Regions = readableLocations(out[i].Regions)
+		out[i].Regions = readableLocations(code, out[i].Regions)
 	}
 	return out
 }
@@ -81,8 +76,8 @@ func hideOtherSecretCode(resp *FindingResponse) {
 
 // readableDataFlow is a finding's data flow for a reader; a secret finding's
 // has its code and words hidden like the lines around the secret.
-func readableDataFlow(f *vulnerability.Finding) *DataFlowResponse {
-	resp := convertDataFlowsToResponse(f.DataFlows())
+func readableDataFlow(f *vulnerability.Finding, hidden codeview.Hidden) *DataFlowResponse {
+	resp := convertDataFlowsToResponse(codeview.For(f, hidden), f.DataFlows())
 	if resp == nil || !isSecretFinding(f) {
 		return resp
 	}
@@ -110,14 +105,28 @@ func readableDataFlow(f *vulnerability.Finding) *DataFlowResponse {
 }
 
 // readableEvidence hides what the masking on receipt left in a stored item
-// (evidencedom.Shown) and masks the code of a file excerpt. sum is the hash of
-// the item that is returned.
-func readableEvidence(it evidencedom.Item) (out evidencedom.Item, sum string) {
+// (evidencedom.Shown) and reads the code in it as the code of f. Without f no
+// code goes out. sum is the hash of the item that is returned.
+func readableEvidence(it evidencedom.Item, f *vulnerability.Finding, hidden codeview.Hidden) (out evidencedom.Item, sum string) {
 	it = evidencedom.Shown(it)
+	var code codeview.Reader
+	if f != nil {
+		code = codeview.For(f, hidden)
+	}
 	if it.File != nil {
-		f := *it.File
-		f.Snippet = codesecret.Mask(f.Snippet, f.Path)
-		it.File = &f
+		file := *it.File
+		file.Snippet = code.Text(file.Path, file.StartLine, file.Snippet)
+		it.File = &file
+	}
+	// The output of a tool over a file can quote its lines.
+	if f == nil || f.FilePath() != "" {
+		it.Text = code.Text("", 0, it.Text)
+		it.Command = code.Text("", 0, it.Command)
+		extracted := slices.Clone(it.Extracted)
+		for i, x := range extracted {
+			extracted[i] = code.Text("", 0, x)
+		}
+		it.Extracted = extracted
 	}
 	return evidencedom.ReadableItem(it)
 }

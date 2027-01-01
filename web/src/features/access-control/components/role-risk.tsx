@@ -31,7 +31,10 @@ const RISK_ICON: Record<RoleRisk, typeof Shield> = {
 
 /** Areas known to the dictionaries; anything else is shown humanized. */
 const KNOWN_AREAS = new Set([
+  'ai_access',
+  'ai_connections',
   'ai_knowledge',
+  'ai_settings',
   'ai_triage',
   'ai_work',
   'assets',
