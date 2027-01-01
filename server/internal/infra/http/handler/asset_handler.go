@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/netip"
 	"net/url"
@@ -2065,7 +2066,8 @@ func (h *AssetHandler) UpdateRepository(w http.ResponseWriter, r *http.Request) 
 // @Tags         Assets
 // @Produce      json
 // @Security     BearerAuth
-// @Param        id   path      string  true  "Asset ID"
+// @Param        id    path      string              true   "Asset ID"
+// @Param        body  body      AssetStatusRequest  false  "Reason"
 // @Success      200  {object}  AssetResponse
 // @Failure      400  {object}  map[string]string
 // @Failure      401  {object}  map[string]string
@@ -2081,19 +2083,24 @@ func (h *AssetHandler) Activate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	reason, ok := statusReason(w, r)
+	if !ok {
+		return
+	}
+
 	// ActivateAsset now enforces tenant isolation internally
 	before, err := h.service.GetAsset(r.Context(), tenantID, id)
 	if err != nil {
 		h.handleServiceError(w, err)
 		return
 	}
-	a, err := h.service.ActivateAsset(r.Context(), tenantID, id)
+	a, err := h.service.ActivateAsset(r.Context(), tenantID, id,
+		assetapp.StatusChangeBy{ActorID: middleware.GetUserID(r.Context()), Reason: reason})
 	if err != nil {
 		h.handleServiceError(w, err)
 		return
 	}
-	h.auditAsset(r, auditdom.ActionAssetStatusChanged, a.ID().String(), a.Name(), "Asset status changed",
-		map[string]any{"from": before.Status().String(), "to": a.Status().String()})
+	h.auditStatusChange(r, before, a, reason)
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
@@ -2106,7 +2113,8 @@ func (h *AssetHandler) Activate(w http.ResponseWriter, r *http.Request) {
 // @Tags         Assets
 // @Produce      json
 // @Security     BearerAuth
-// @Param        id   path      string  true  "Asset ID"
+// @Param        id    path      string              true   "Asset ID"
+// @Param        body  body      AssetStatusRequest  false  "Reason"
 // @Success      200  {object}  AssetResponse
 // @Failure      400  {object}  map[string]string
 // @Failure      401  {object}  map[string]string
@@ -2122,19 +2130,24 @@ func (h *AssetHandler) Deactivate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	reason, ok := statusReason(w, r)
+	if !ok {
+		return
+	}
+
 	// DeactivateAsset now enforces tenant isolation internally
 	before, err := h.service.GetAsset(r.Context(), tenantID, id)
 	if err != nil {
 		h.handleServiceError(w, err)
 		return
 	}
-	a, err := h.service.DeactivateAsset(r.Context(), tenantID, id)
+	a, err := h.service.DeactivateAsset(r.Context(), tenantID, id,
+		assetapp.StatusChangeBy{ActorID: middleware.GetUserID(r.Context()), Reason: reason})
 	if err != nil {
 		h.handleServiceError(w, err)
 		return
 	}
-	h.auditAsset(r, auditdom.ActionAssetStatusChanged, a.ID().String(), a.Name(), "Asset status changed",
-		map[string]any{"from": before.Status().String(), "to": a.Status().String()})
+	h.auditStatusChange(r, before, a, reason)
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
@@ -2147,7 +2160,8 @@ func (h *AssetHandler) Deactivate(w http.ResponseWriter, r *http.Request) {
 // @Tags         Assets
 // @Produce      json
 // @Security     BearerAuth
-// @Param        id   path      string  true  "Asset ID"
+// @Param        id    path      string              true   "Asset ID"
+// @Param        body  body      AssetStatusRequest  false  "Reason"
 // @Success      200  {object}  AssetResponse
 // @Failure      400  {object}  map[string]string
 // @Failure      401  {object}  map[string]string
@@ -2163,29 +2177,68 @@ func (h *AssetHandler) Archive(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	reason, ok := statusReason(w, r)
+	if !ok {
+		return
+	}
+
 	// ArchiveAsset now enforces tenant isolation internally
 	before, err := h.service.GetAsset(r.Context(), tenantID, id)
 	if err != nil {
 		h.handleServiceError(w, err)
 		return
 	}
-	a, err := h.service.ArchiveAsset(r.Context(), tenantID, id)
+	a, err := h.service.ArchiveAsset(r.Context(), tenantID, id,
+		assetapp.StatusChangeBy{ActorID: middleware.GetUserID(r.Context()), Reason: reason})
 	if err != nil {
 		h.handleServiceError(w, err)
 		return
 	}
-	h.auditAsset(r, auditdom.ActionAssetStatusChanged, a.ID().String(), a.Name(), "Asset status changed",
-		map[string]any{"from": before.Status().String(), "to": a.Status().String()})
+	h.auditStatusChange(r, before, a, reason)
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
 	_ = json.NewEncoder(w).Encode(toAssetResponse(a))
 }
 
+// AssetStatusRequest is the optional body of a single status change.
+type AssetStatusRequest struct {
+	// Reason is kept in the asset's history and in the audit log.
+	Reason string `json:"reason" validate:"max=500"`
+}
+
+// statusReason reads the optional body of a single status change. On a body
+// that is not valid JSON it writes the refusal and returns false.
+func statusReason(w http.ResponseWriter, r *http.Request) (string, bool) {
+	var req AssetStatusRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
+		apierror.BadRequest("Invalid JSON body").WriteJSON(w)
+		return "", false
+	}
+	return req.Reason, true
+}
+
+// auditStatusChange records the change of one asset.
+func (h *AssetHandler) auditStatusChange(r *http.Request, before, after *asset.Asset, reason string) {
+	//nolint:goconst // metadata keys, as in the other audit entries
+	metadata := map[string]any{"from": before.Status().String(), "to": after.Status().String()}
+	h.auditAsset(r, auditdom.ActionAssetStatusChanged, after.ID().String(), after.Name(), "Asset status changed", withReason(metadata, reason))
+}
+
+// withReason adds the reason of a status change, when there is one.
+func withReason(metadata map[string]any, reason string) map[string]any {
+	if reason = strings.TrimSpace(reason); reason != "" {
+		metadata["reason"] = reason
+	}
+	return metadata
+}
+
 // AssetBulkStatusRequest represents a bulk asset status update request.
 type AssetBulkStatusRequest struct {
 	AssetIDs []string `json:"asset_ids" validate:"required,min=1,max=100,dive,uuid"`
 	Status   string   `json:"status" validate:"required,oneof=active inactive archived"`
+	// Reason is kept in the history of each asset and in the audit log.
+	Reason string `json:"reason" validate:"max=500"`
 }
 
 // AssetBulkStatusResponse represents a bulk asset status update response.
@@ -2230,6 +2283,7 @@ func (h *AssetHandler) BulkUpdateStatus(w http.ResponseWriter, r *http.Request) 
 	input := assetapp.BulkUpdateAssetStatusInput{
 		AssetIDs: req.AssetIDs,
 		Status:   req.Status,
+		By:       assetapp.StatusChangeBy{ActorID: middleware.GetUserID(r.Context()), Reason: req.Reason},
 	}
 
 	result, err := h.service.BulkUpdateAssetStatus(r.Context(), tenantID, input)
@@ -2238,7 +2292,8 @@ func (h *AssetHandler) BulkUpdateStatus(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	h.auditAsset(r, auditdom.ActionAssetBulkStatusChanged, "", "", "Bulk asset status change",
-		map[string]any{"status": req.Status, "asset_ids": req.AssetIDs, "updated": result.Updated, "failed": result.Failed})
+		//nolint:goconst // metadata keys, as in the other audit entries
+		withReason(map[string]any{"status": req.Status, "asset_ids": req.AssetIDs, "updated": result.Updated, "failed": result.Failed}, req.Reason))
 
 	resp := AssetBulkStatusResponse{
 		Updated: result.Updated,

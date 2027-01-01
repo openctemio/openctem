@@ -26,13 +26,14 @@ const (
 	RecordPentestRetest       Record = "pentest_retests"
 	RecordNotification        Record = "notifications"
 	RecordNotificationOutbox  Record = "notification_outbox"
+	RecordAssetStateChange    Record = "asset_state_history"
 )
 
 // Records lists every labeled record.
 var Records = []Record{ //nolint:gochecknoglobals // fixed list
 	RecordFindingActivity, RecordFindingComment, RecordFindingApproval, RecordSeverityRequest, RecordFindingRetest,
 	RecordRemediationTask, RecordRemediationEvent, RecordScanRun, RecordScanApprovalRequest, RecordPentestRetest,
-	RecordNotification, RecordNotificationOutbox, RecordFindingAIResult,
+	RecordNotification, RecordNotificationOutbox, RecordFindingAIResult, RecordAssetStateChange,
 }
 
 // Known reports whether r is a labeled record.

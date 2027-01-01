@@ -365,6 +365,7 @@ asset_state_history.new_value
 asset_state_history.old_value
 asset_state_history.reason
 asset_state_history.source
+asset_state_history.via_id
 asset_technologies.cpe
 asset_technologies.product_id
 asset_technologies.vendor

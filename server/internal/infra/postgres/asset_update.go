@@ -194,7 +194,9 @@ func (r *AssetRepository) Update(ctx context.Context, a *asset.Asset) error {
 		SELECT tags FROM done
 	`
 	var tags []string
-	err = r.db.QueryRowContext(ctx, query, args...).Scan(pq.Array(&tags))
+	// The statement writes the history: for an AI agent or an API key WriteRow
+	// gives it the transaction that carries the label.
+	err = r.db.WriteRow(ctx, query, args...).Scan(pq.Array(&tags))
 	if errors.Is(err, sql.ErrNoRows) {
 		if len(expected) > 0 {
 			// Gone, or changed by someone else since this copy was loaded.

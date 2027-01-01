@@ -2611,28 +2611,43 @@ func (r *AssetRepository) BatchUpdateRiskScores(ctx context.Context, tenantID sh
 	return nil
 }
 
-// BulkUpdateStatus atomically updates the status of multiple assets in a single SQL statement.
-func (r *AssetRepository) BulkUpdateStatus(ctx context.Context, tenantID shared.ID, assetIDs []shared.ID, status asset.Status) (int64, error) {
+// BulkUpdateStatus sets the status of assets and writes one state history entry
+// for each asset whose status changes, in one statement. The rows are locked in
+// id order, so the old status an entry names is the one that was replaced and
+// two bulk changes cannot block each other.
+func (r *AssetRepository) BulkUpdateStatus(ctx context.Context, tenantID shared.ID, assetIDs []shared.ID, status asset.Status, by asset.StatusChangeRecord) (int64, error) {
 	if len(assetIDs) == 0 {
 		return 0, nil
 	}
-
 	ids := make([]string, 0, len(assetIDs))
 	for _, id := range assetIDs {
 		ids = append(ids, id.String())
 	}
+	var changedBy any
+	if by.ChangedBy != nil {
+		changedBy = by.ChangedBy.String()
+	}
 
-	query := `
-		UPDATE assets
-		SET status = $1, updated_at = NOW()
-		WHERE tenant_id = $2 AND id = ANY($3::uuid[]) AND deleted_at IS NULL
-	`
-
-	result, err := r.db.ExecContext(ctx, query, status.String(), tenantID.String(), pq.Array(ids))
+	// A caller that is not a user (an AI agent) is not a person to name: the
+	// lookup leaves changed_by empty and the row's label says who it was.
+	result, err := r.db.ExecContext(ctx, `
+		WITH before AS (
+			SELECT id, tenant_id, status FROM assets
+			WHERE tenant_id = $2 AND id = ANY($3::uuid[]) AND deleted_at IS NULL
+			ORDER BY id FOR UPDATE
+		), history AS (
+			INSERT INTO asset_state_history (tenant_id, asset_id, change_type, field, old_value, new_value, reason, source, changed_by)
+			SELECT tenant_id, id, $4, 'status', status, $1::varchar, NULLIF($5::text, ''), $6,
+			       (SELECT u.id FROM users u WHERE u.id = $7::uuid)
+			FROM before WHERE status IS DISTINCT FROM $1::varchar
+		)
+		UPDATE assets a SET status = $1::varchar, updated_at = NOW()
+		FROM before b WHERE a.id = b.id AND a.tenant_id = b.tenant_id`,
+		status.String(), tenantID.String(), pq.Array(ids),
+		string(asset.StateChangeStatusChanged), by.Reason, string(asset.ChangeSourceManual), changedBy)
 	if err != nil {
 		return 0, fmt.Errorf("bulk update status: %w", err)
 	}
-
 	return result.RowsAffected()
 }
 

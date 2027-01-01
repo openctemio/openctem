@@ -27,7 +27,7 @@ var errUnlabeledWrite = errors.New("an AI agent's change must run in a transacti
 // and those with a trigger that writes one, directly or through other
 // functions and triggers. TestViaLabel_GuardFollowsTheSchema keeps it equal to
 // the schema.
-var labelGuarded = nameSet(`audit_logs finding_activities finding_comments finding_status_approvals
+var labelGuarded = nameSet(`asset_state_history audit_logs finding_activities finding_comments finding_status_approvals
 	finding_severity_requests finding_retests remediation_tasks remediation_task_events scan_runs
 	scan_approval_requests pentest_retests notifications notification_outbox
 	finding_ai_results findings finding_evidence pentest_campaign_members repository_branches finding_branch_occurrences`) //nolint:gochecknoglobals // fixed list

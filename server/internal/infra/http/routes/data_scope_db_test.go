@@ -284,7 +284,8 @@ func newDSHarness(t *testing.T) *dsHarness {
 	// relationships, relationship suggestions, dedup reviews.
 	relRepo := postgres.NewAssetRelationshipRepository(db)
 	svcHandler := handler.NewAssetServiceHandler(postgres.NewAssetServiceRepository(db), assetRepo, v, log).SetDataScope(enforcer)
-	historyHandler := handler.NewAssetStateHistoryHandler(postgres.NewAssetStateHistoryRepository(db), assetRepo, v, log).SetDataScope(enforcer)
+	historyHandler := handler.NewAssetStateHistoryHandler(postgres.NewAssetStateHistoryRepository(db), assetRepo, v, log).SetDataScope(enforcer).
+		SetViaLabels(postgres.NewViaLabelRepository(db))
 	relSvc := asset.NewAssetRelationshipService(relRepo, assetRepo, log)
 	relSvc.SetDataScope(enforcer)
 	relSvc.SetGraphReader(relRepo)

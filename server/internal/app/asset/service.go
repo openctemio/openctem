@@ -1914,101 +1914,92 @@ func truncateTagQuery(v string) string {
 	return v
 }
 
+// maxStatusReason is the longest reason a status change stores.
+const maxStatusReason = 500
+
+// StatusChangeBy says who changes a status and why. ActorID is the caller of
+// the request, empty for a key that belongs to nobody.
+type StatusChangeBy struct {
+	ActorID string
+	Reason  string
+}
+
+// record is the domain form; it refuses a reason that is too long.
+func (b StatusChangeBy) record() (assetdom.StatusChangeRecord, error) {
+	rec := assetdom.StatusChangeRecord{Reason: strings.TrimSpace(b.Reason)}
+	if utf8.RuneCountInString(rec.Reason) > maxStatusReason {
+		return rec, fmt.Errorf("%w: the reason is longer than %d characters", shared.ErrValidation, maxStatusReason)
+	}
+	if id, err := shared.IDFromString(b.ActorID); err == nil && !id.IsZero() {
+		rec.ChangedBy = &id
+	}
+	return rec, nil
+}
+
 // ActivateAsset activates an asset.
 // Security: Requires tenantID to prevent cross-tenant activation.
-func (s *AssetService) ActivateAsset(ctx context.Context, tenantID, assetID string) (*assetdom.Asset, error) {
-	parsedTenantID, err := shared.IDFromString(tenantID)
-	if err != nil {
-		return nil, fmt.Errorf("%w: invalid tenant id format", shared.ErrValidation)
-	}
-
-	parsedID, err := shared.IDFromString(assetID)
-	if err != nil {
-		return nil, fmt.Errorf("%w: invalid id format", shared.ErrValidation)
-	}
-
-	a, err := s.repo.GetByID(ctx, parsedTenantID, parsedID)
-	if err != nil {
-		return nil, err
-	}
-
-	oldStatus := a.Status().String()
-	if until, ok := s.reactivationPause(ctx, parsedTenantID); ok && a.Status() != assetdom.StatusActive {
-		if p := a.LifecyclePausedUntil(); p == nil || p.Before(until) {
-			a.SnoozeLifecycle(time.Until(until))
-		}
-	}
-	a.Activate()
-
-	if err := s.repo.Update(ctx, a); err != nil {
-		return nil, fmt.Errorf("failed to activate asset: %w", err)
-	}
-
-	s.recordStateChange(ctx, assetdom.RecordFieldChange(parsedTenantID, parsedID, assetdom.StateChangeStatusChanged, "status", oldStatus, a.Status().String(), assetdom.ChangeSourceManual, nil))
-	s.kickScope(parsedTenantID, oldStatus, a.Status().String())
-	s.logger.Info("asset activated", "id", assetID)
-	return a, nil
+func (s *AssetService) ActivateAsset(ctx context.Context, tenantID, assetID string, by StatusChangeBy) (*assetdom.Asset, error) {
+	return s.setAssetStatus(ctx, tenantID, assetID, by, (*assetdom.Asset).Activate)
 }
 
 // DeactivateAsset deactivates an asset.
 // Security: Requires tenantID to prevent cross-tenant deactivation.
-func (s *AssetService) DeactivateAsset(ctx context.Context, tenantID, assetID string) (*assetdom.Asset, error) {
-	parsedTenantID, err := shared.IDFromString(tenantID)
-	if err != nil {
-		return nil, fmt.Errorf("%w: invalid tenant id format", shared.ErrValidation)
-	}
-
-	parsedID, err := shared.IDFromString(assetID)
-	if err != nil {
-		return nil, fmt.Errorf("%w: invalid id format", shared.ErrValidation)
-	}
-
-	a, err := s.repo.GetByID(ctx, parsedTenantID, parsedID)
-	if err != nil {
-		return nil, err
-	}
-
-	oldStatus := a.Status().String()
-	a.Deactivate()
-
-	if err := s.repo.Update(ctx, a); err != nil {
-		return nil, fmt.Errorf("failed to deactivate asset: %w", err)
-	}
-
-	s.recordStateChange(ctx, assetdom.RecordFieldChange(parsedTenantID, parsedID, assetdom.StateChangeStatusChanged, "status", oldStatus, a.Status().String(), assetdom.ChangeSourceManual, nil))
-	s.kickScope(parsedTenantID, oldStatus, a.Status().String())
-	s.logger.Info("asset deactivated", "id", assetID)
-	return a, nil
+func (s *AssetService) DeactivateAsset(ctx context.Context, tenantID, assetID string, by StatusChangeBy) (*assetdom.Asset, error) {
+	return s.setAssetStatus(ctx, tenantID, assetID, by, (*assetdom.Asset).Deactivate)
 }
 
 // ArchiveAsset archives an asset.
 // Security: Requires tenantID to prevent cross-tenant archival.
-func (s *AssetService) ArchiveAsset(ctx context.Context, tenantID, assetID string) (*assetdom.Asset, error) {
+func (s *AssetService) ArchiveAsset(ctx context.Context, tenantID, assetID string, by StatusChangeBy) (*assetdom.Asset, error) {
+	return s.setAssetStatus(ctx, tenantID, assetID, by, (*assetdom.Asset).Archive)
+}
+
+// setAssetStatus changes the status of one asset with the statement of the
+// bulk change, so both leave the same history entry.
+func (s *AssetService) setAssetStatus(ctx context.Context, tenantID, assetID string, by StatusChangeBy, move func(*assetdom.Asset)) (*assetdom.Asset, error) {
 	parsedTenantID, err := shared.IDFromString(tenantID)
 	if err != nil {
 		return nil, fmt.Errorf("%w: invalid tenant id format", shared.ErrValidation)
 	}
-
 	parsedID, err := shared.IDFromString(assetID)
 	if err != nil {
 		return nil, fmt.Errorf("%w: invalid id format", shared.ErrValidation)
+	}
+	rec, err := by.record()
+	if err != nil {
+		return nil, err
 	}
 
 	a, err := s.repo.GetByID(ctx, parsedTenantID, parsedID)
 	if err != nil {
 		return nil, err
 	}
+	oldStatus, wasActive := a.Status().String(), a.Status() == assetdom.StatusActive
+	move(a)
 
-	oldStatus := a.Status().String()
-	a.Archive()
-
-	if err := s.repo.Update(ctx, a); err != nil {
-		return nil, fmt.Errorf("failed to archive asset: %w", err)
+	// A person who sets an asset active again is not overruled the next day:
+	// pause its lifecycle, as the bulk change does. Before the status changes,
+	// because only an asset that is not active yet is paused.
+	if a.Status() == assetdom.StatusActive && !wasActive && s.lifecycleRepo != nil {
+		if until, ok := s.reactivationPause(ctx, parsedTenantID); ok {
+			if err := s.lifecycleRepo.PauseReactivated(ctx, parsedTenantID, []shared.ID{parsedID}, until); err != nil {
+				return nil, err
+			}
+			if p := a.LifecyclePausedUntil(); p == nil || p.Before(until) {
+				a.SnoozeLifecycle(time.Until(until))
+			}
+		}
 	}
 
-	s.recordStateChange(ctx, assetdom.RecordFieldChange(parsedTenantID, parsedID, assetdom.StateChangeStatusChanged, "status", oldStatus, a.Status().String(), assetdom.ChangeSourceManual, nil))
+	n, err := s.repo.BulkUpdateStatus(ctx, parsedTenantID, []shared.ID{parsedID}, a.Status(), rec)
+	if err != nil {
+		return nil, fmt.Errorf("failed to change asset status: %w", err)
+	}
+	if n == 0 { // removed since it was read
+		return nil, shared.ErrNotFound
+	}
 	s.kickScope(parsedTenantID, oldStatus, a.Status().String())
-	s.logger.Info("asset archived", "id", assetID)
+	s.logger.Info("asset status changed", "id", assetID, "status", a.Status().String())
 	return a, nil
 }
 
@@ -2016,6 +2007,7 @@ func (s *AssetService) ArchiveAsset(ctx context.Context, tenantID, assetID strin
 type BulkUpdateAssetStatusInput struct {
 	AssetIDs []string
 	Status   string // "active", "inactive", "archived"
+	By       StatusChangeBy
 }
 
 // BulkAssetStatusResult represents the result of a bulk asset status operation.
@@ -2027,7 +2019,7 @@ type BulkAssetStatusResult struct {
 
 // BulkUpdateAssetStatus atomically updates the status of multiple assets.
 // Security: Requires tenantID to prevent cross-tenant status changes.
-// Uses a single SQL UPDATE with IN clause for atomicity.
+// One statement changes the assets and writes their history entries.
 func (s *AssetService) BulkUpdateAssetStatus(ctx context.Context, tenantID string, input BulkUpdateAssetStatusInput) (*BulkAssetStatusResult, error) {
 	parsedTenantID, err := shared.IDFromString(tenantID)
 	if err != nil {
@@ -2042,6 +2034,11 @@ func (s *AssetService) BulkUpdateAssetStatus(ctx context.Context, tenantID strin
 	parsedStatus, err := assetdom.ParseStatus(input.Status)
 	if err != nil {
 		return nil, fmt.Errorf("%w: invalid status '%s', must be one of: active, inactive, archived", shared.ErrValidation, input.Status)
+	}
+
+	rec, err := input.By.record()
+	if err != nil {
+		return nil, err
 	}
 
 	// Parse and validate all IDs first
@@ -2086,7 +2083,7 @@ func (s *AssetService) BulkUpdateAssetStatus(ctx context.Context, tenantID strin
 	}
 
 	// Atomic bulk update - single SQL statement
-	updated, err := s.repo.BulkUpdateStatus(ctx, parsedTenantID, validIDs, parsedStatus)
+	updated, err := s.repo.BulkUpdateStatus(ctx, parsedTenantID, validIDs, parsedStatus, rec)
 	if err != nil {
 		return nil, fmt.Errorf("failed to bulk update status: %w", err)
 	}

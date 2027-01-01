@@ -253,8 +253,8 @@ func (m *HandlerMockRepository) BatchUpdateRiskScores(_ context.Context, _ share
 	return nil
 }
 
-func (m *HandlerMockRepository) BulkUpdateStatus(_ context.Context, _ shared.ID, _ []shared.ID, _ asset.Status) (int64, error) {
-	return 0, nil
+func (m *HandlerMockRepository) BulkUpdateStatus(_ context.Context, _ shared.ID, ids []shared.ID, _ asset.Status, _ asset.StatusChangeRecord) (int64, error) {
+	return int64(len(ids)), nil
 }
 
 func (m *HandlerMockRepository) GetAggregateStats(_ context.Context, _ shared.ID, _ asset.AccessScope, _, _, _ []string, _ string, _ []string, _ string, _ ...string) (*asset.AggregateStats, error) {
