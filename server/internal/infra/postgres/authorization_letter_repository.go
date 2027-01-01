@@ -108,12 +108,80 @@ func (r *AuthorizationLetterRepository) Revoke(ctx context.Context, tenantID, id
 	return scope.ErrLetterRevoked
 }
 
-// CountEntries counts the scope entries naming the letter.
+// activeLetterEntry is the entries a letter's end or revocation stops.
+const activeLetterEntry = `status = 'active' AND (expires_at IS NULL OR expires_at > now())`
+
+// CountEntries counts the active scope entries naming the letter.
 func (r *AuthorizationLetterRepository) CountEntries(ctx context.Context, tenantID, id shared.ID) (int, error) {
 	var n int
-	if err := r.db.QueryRowContext(ctx, `SELECT count(*) FROM scope_targets WHERE tenant_id = $1 AND letter_id = $2`,
-		tenantID.String(), id.String()).Scan(&n); err != nil {
+	if err := r.db.QueryRowContext(ctx, `SELECT count(*) FROM scope_targets WHERE tenant_id = $1 AND letter_id = $2
+		AND `+activeLetterEntry, tenantID.String(), id.String()).Scan(&n); err != nil {
 		return 0, fmt.Errorf("count letter entries: %w", err)
 	}
 	return n, nil
+}
+
+// CountEntriesByLetter counts the active entries of each of the tenant's letters.
+func (r *AuthorizationLetterRepository) CountEntriesByLetter(ctx context.Context, tenantID shared.ID) (map[shared.ID]int, error) {
+	rows, err := r.db.QueryContext(ctx, `SELECT letter_id, count(*) FROM scope_targets
+		WHERE tenant_id = $1 AND letter_id IS NOT NULL AND `+activeLetterEntry+` GROUP BY letter_id`, tenantID.String())
+	if err != nil {
+		return nil, fmt.Errorf("count entries by letter: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	out := map[shared.ID]int{}
+	for rows.Next() {
+		var (
+			raw string
+			n   int
+		)
+		if err := rows.Scan(&raw, &n); err != nil {
+			return nil, fmt.Errorf("count entries by letter: %w", err)
+		}
+		id, err := shared.IDFromString(raw)
+		if err != nil {
+			return nil, fmt.Errorf("count entries by letter: %w", err)
+		}
+		out[id] = n
+	}
+	return out, rows.Err()
+}
+
+// ListExpiryNoticeDue lists letters whose 30 or 7 day notice is due. It spans
+// tenants (background sweep); each row carries its tenant.
+func (r *AuthorizationLetterRepository) ListExpiryNoticeDue(ctx context.Context, now time.Time, limit int) ([]*scope.Letter, error) {
+	first := now.Add(scope.LetterNoticeFirstDays * 24 * time.Hour)
+	last := now.Add(scope.LetterNoticeLastDays * 24 * time.Hour)
+	rows, err := r.db.QueryContext(ctx, `SELECT `+letterColumns+` FROM authorization_letters
+		WHERE revoked_at IS NULL AND valid_from <= $1 AND valid_until > $1 AND valid_until <= $2
+		  AND (expiry_notice_days IS NULL OR (expiry_notice_days > $4 AND valid_until <= $3))
+		ORDER BY valid_until LIMIT $5`, now, first, last, scope.LetterNoticeLastDays, limit)
+	if err != nil {
+		return nil, fmt.Errorf("list letters that end soon: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []*scope.Letter
+	for rows.Next() {
+		l, err := scanLetter(rows)
+		if err != nil {
+			return nil, fmt.Errorf("list letters that end soon: %w", err)
+		}
+		out = append(out, l)
+	}
+	return out, rows.Err()
+}
+
+// MarkExpiryNoticed records the notice level once.
+func (r *AuthorizationLetterRepository) MarkExpiryNoticed(ctx context.Context, tenantID, id shared.ID, days int) (bool, error) {
+	res, err := r.db.ExecContext(ctx, `UPDATE authorization_letters SET expiry_notice_days = $3
+		WHERE tenant_id = $1 AND id = $2 AND (expiry_notice_days IS NULL OR expiry_notice_days > $3)`,
+		tenantID.String(), id.String(), days)
+	if err != nil {
+		return false, fmt.Errorf("record letter expiry notice: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("record letter expiry notice: %w", err)
+	}
+	return n == 1, nil
 }

@@ -177,3 +177,47 @@ func (ls *LetterService) Revoke(ctx context.Context, tenantID, id, by shared.ID)
 	}
 	return l, nil
 }
+
+// EntryCounts is how many active entries name each of the tenant's letters.
+func (ls *LetterService) EntryCounts(ctx context.Context, tenantID shared.ID) (map[shared.ID]int, error) {
+	return ls.repo.CountEntriesByLetter(ctx, tenantID)
+}
+
+// NotifyExpiring tells administrators about letters that end within 30 days,
+// and again within 7, once each. The level is recorded before the notice goes
+// out, so a letter is never announced twice.
+func (ls *LetterService) NotifyExpiring(ctx context.Context, now time.Time, batch int) (int, error) {
+	if ls == nil || ls.repo == nil || ls.notify == nil {
+		return 0, nil
+	}
+	due, err := ls.repo.ListExpiryNoticeDue(ctx, now, batch)
+	if err != nil {
+		return 0, err
+	}
+	sent := 0
+	for _, l := range due {
+		level := scopedom.LetterNoticeFirstDays
+		left := l.ValidUntil.Sub(now)
+		if left <= scopedom.LetterNoticeLastDays*24*time.Hour {
+			level = scopedom.LetterNoticeLastDays
+		}
+		n, err := ls.repo.CountEntries(ctx, l.TenantID, l.ID)
+		if err != nil {
+			return sent, err
+		}
+		first, err := ls.repo.MarkExpiryNoticed(ctx, l.TenantID, l.ID, level)
+		if err != nil {
+			return sent, err
+		}
+		if !first {
+			continue
+		}
+		// Whole days left, rounded up: a letter that ends tonight says 1.
+		days := int((left + 24*time.Hour - time.Nanosecond) / (24 * time.Hour))
+		ls.notify(ctx, l.TenantID, "Authorization letter ends soon",
+			fmt.Sprintf("%s: ends in %s. Scope entries that stop then: %d", l.Title, notifymsg.Counted(days, "day", "days"), n),
+			notificationdom.Msg("scope.letter_expiring", "letter", l.Title, "days", days, "count", n))
+		sent++
+	}
+	return sent, nil
+}

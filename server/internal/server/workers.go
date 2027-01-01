@@ -721,6 +721,13 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 			log.With("controller", "api-key-expiry-notice")))
 	}
 
+	// Authorization letters that end soon: administrators are told 30 and 7
+	// days before.
+	if svc.ScopeLetters != nil {
+		w.ControllerManager.Register(controller.NewScopeLetterExpiryNoticeController(svc.ScopeLetters, time.Hour, 200,
+			log.With("controller", "scope-letter-expiry-notice")))
+	}
+
 	// Proxy pools in use that nobody said where they lead: people who may
 	// change them are told once.
 	if svc.ProxyPool != nil {

@@ -533,6 +533,8 @@
   "serverText.scope.exclusions_to_confirm.title": "{count} loại trừ phạm vi cần xác nhận",
   "serverText.scope.expiry.permanent": "vĩnh viễn",
   "serverText.scope.expiry.until": "đến {expires_at}",
+  "serverText.scope.letter_expiring.body": "{letter}: còn {days} ngày. Số mục phạm vi sẽ ngừng khi đó: {count}",
+  "serverText.scope.letter_expiring.title": "Thư ủy quyền sắp hết hạn",
   "serverText.scope.letter_revoked.body": "{letter}: {count} mục phạm vi nêu thư này không còn cho phép quét",
   "serverText.scope.letter_revoked.title": "Thư ủy quyền đã bị thu hồi",
   "serverText.scope.pattern_replaced.body": "{target_type} {pattern} đã thay {old_pattern} (thêm {added}; bỏ {removed}). Lý do: {reason}",

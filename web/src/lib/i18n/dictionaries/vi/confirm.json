@@ -276,6 +276,7 @@
   "confirm.keepEditing": "Tiếp tục chỉnh sửa",
   "confirm.keepRunning": "Tiếp tục chạy",
   "confirm.letter.revokeButton": "Thu hồi thư",
+  "confirm.letter.revokeCount": "Số mục phạm vi ngừng ngay: {n}",
   "confirm.letter.revokeDesc": "Các mục phạm vi tham chiếu thư này ngừng cho phép quét chủ động ngay lập tức. Thư đã thu hồi không thể khôi phục; hãy tải lên một thư mới.",
   "confirm.letter.revokeTitle": "Thu hồi thư ủy quyền \"{name}\"?",
   "confirm.linkedAsset.unlinkDesc": "Tài sản không còn nhận bối cảnh kinh doanh (và mức độ quan trọng) từ {target}. Bản thân tài sản không thay đổi và bạn có thể liên kết lại sau.",
