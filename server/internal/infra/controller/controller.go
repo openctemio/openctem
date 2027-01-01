@@ -22,6 +22,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/openctemio/openctem/server/internal/infra/dbtrace"
 	"github.com/openctemio/openctem/server/internal/safego"
 	"github.com/openctemio/openctem/server/pkg/domain/controllerlease"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -360,6 +361,8 @@ func (m *Manager) reconcileOnce(ctx context.Context, c Controller) bool {
 // deterministic panic crash-looped every replica; now the controller runs
 // again on its next tick.
 func (m *Manager) reconcileRecovered(ctx context.Context, c Controller) (count int, err error) {
+	// Names the controller on the line of a slow database call.
+	ctx = dbtrace.WithJob(ctx, c.Name())
 	var rerr error
 	if perr := safego.Run(m.logger, "controller:"+c.Name(), func() { count, rerr = c.Reconcile(ctx) }); perr != nil {
 		return 0, perr

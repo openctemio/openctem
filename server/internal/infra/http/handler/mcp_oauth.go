@@ -347,8 +347,8 @@ type consentRequestResponse struct {
 	// Changes is what the organization does with a change: at_once, ask
 	// (before every change) or read_only.
 	Changes string `json:"changes" enums:"at_once,ask,read_only"`
-	// AsksAlready: the application asks before each change whatever is chosen
-	// here, because an earlier connection of it was set to.
+	// AsksAlready: the person's last connection of the application asks before
+	// each change; the page starts with that box ticked.
 	AsksAlready bool `json:"asks_already"`
 	// Work is the kinds of work the person may let the application take; null
 	// when the organization or the person's role allows none.
@@ -425,9 +425,10 @@ type approveConsentRequest struct {
 	// AccessLevel is the chosen one of access_levels. Missing: every scope the
 	// page listed as granted. One that was not offered is refused.
 	AccessLevel string `json:"access_level"`
-	// AskBeforeChanges makes the application ask the person before each
-	// change. Default false: it makes changes at once.
-	AskBeforeChanges bool `json:"ask_before_changes"`
+	// AskBeforeChanges: true makes the application ask the person before
+	// each change, false lets it make changes at once. Missing: as the
+	// person's last connection of this application, at once without one.
+	AskBeforeChanges *bool `json:"ask_before_changes,omitempty"`
 	// Kinds of work (check, fix_steps) the person ticked. Absent: what they
 	// agreed to before stays.
 	Kinds []string `json:"kinds"`
@@ -521,7 +522,7 @@ func (h *MCPOAuthHandler) GetConsentRequest(w http.ResponseWriter, r *http.Reque
 
 // ApproveConsent serves POST /api/v1/oauth/requests/{id}/approve.
 // @Summary      Allow an AI application to connect
-// @Description  Records the signed-in user's approval in the session's organization and returns the address the browser goes to: the application's registered redirect URI with a single-use authorization code, the state and the issuer. Scopes the user holds nothing for are not granted. The optional body field kinds names the work the person agrees to give the application; without it, what they agreed to before stays. The connection reads what the person may read, checked at every call; for a person whose role reads all organization data the approval needs a fresh step-up. The body field full_data is ignored. The optional body field finding_details lets it read descriptions, places and evidence of findings, only while the organization allows that for this application. When wide_read_available was true, mcp:read is granted only with the optional body field wide_read set to true. The optional body field access_level is one of the offered access_levels and gives only its scopes; read also takes no work, whatever was agreed before. The connection makes changes at once in the person's name; with the optional body field ask_before_changes set to true it asks before each one. For a terminal sign-in (device flow) redirect_to is empty, the terminal receives its tokens when it next polls. Approving always needs a recent sign-in. Audited.
+// @Description  Records the signed-in user's approval in the session's organization and returns the address the browser goes to: the application's registered redirect URI with a single-use authorization code, the state and the issuer. Scopes the user holds nothing for are not granted. The optional body field kinds names the work the person agrees to give the application; without it, what they agreed to before stays. The connection reads what the person may read, checked at every call; for a person whose role reads all organization data the approval needs a fresh step-up. The body field full_data is ignored. The optional body field finding_details lets it read descriptions, places and evidence of findings, only while the organization allows that for this application. When wide_read_available was true, mcp:read is granted only with the optional body field wide_read set to true. The optional body field access_level is one of the offered access_levels and gives only its scopes; read also takes no work, whatever was agreed before. The connection makes changes in the person's name. The optional body field ask_before_changes set to true makes it ask before each one and false does not; absent, the choice of the person's last connection of this application is kept. For a terminal sign-in (device flow) redirect_to is empty, the terminal receives its tokens when it next polls. Approving always needs a recent sign-in. Audited.
 // @Tags         MCP
 // @Produce      json
 // @Security     BearerAuth

@@ -272,7 +272,8 @@ panic ([ApiPanics](#apipanics)).
 p95 latency above 2 s for 15 minutes. Check database load
 ([PostgresLongTransaction](#postgreslongtransaction),
 [ApiDbPoolSaturated](#apidbpoolsaturated)), host CPU and memory, and the slow
-request lines in the API log (`slow request`).
+lines in the API log (`slow http request`, `slow database call`; see
+[logging](../development/logging.md#slow-requests-and-slow-database-calls)).
 
 ### ApiPanics
 

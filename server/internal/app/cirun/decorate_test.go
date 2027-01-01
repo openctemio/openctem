@@ -535,7 +535,7 @@ func TestCommentModeAndScanFailure(t *testing.T) {
 		t.Fatalf("check = %+v", c)
 	}
 	comment := buildComment(run, v, "https://c/r", "<!-- m -->", commitFailures{})
-	if strings.Count(comment, "(not blocking)") != 1 || !strings.Contains(comment, "Weak hash") {
+	if _, also, ok := strings.Cut(comment, "#### Also new"); !ok || !strings.Contains(also, "Weak hash") || strings.Contains(also, "SQLi") {
 		t.Fatalf("comment = %s", comment)
 	}
 
@@ -545,7 +545,8 @@ func TestCommentModeAndScanFailure(t *testing.T) {
 	if got := conclusion(scan); got != "action_required" {
 		t.Fatalf("scan failure only = %s", got)
 	}
-	if !strings.Contains(checkTitle(scan), "Action required") || !strings.Contains(buildComment(run, scan, "u", "m", commitFailures{}), "Action required") {
+	if checkTitle(scan) != "Not checked: the code scan failed" ||
+		!strings.Contains(buildComment(run, scan, "u", "m", commitFailures{}), "could not check this change") {
 		t.Fatalf("title = %s", checkTitle(scan))
 	}
 	both := &Verdict{GateVerdict: cirun.GateVerdict{Verdict: cirun.VerdictFail, Reasons: append(scan.Reasons,

@@ -169,7 +169,9 @@ export function EventRow({ item }: { item: ActivityEventItem }) {
           <span className="me-2">{item.summary}</span> <ActivityTime at={item.at} />
         </p>
         {item.detail && (
-          <div className="mt-0.5 text-xs break-words text-muted-foreground">{item.detail}</div>
+          <div className="mt-0.5 text-xs break-words whitespace-pre-line text-muted-foreground">
+            {item.detail}
+          </div>
         )}
       </div>
     </div>

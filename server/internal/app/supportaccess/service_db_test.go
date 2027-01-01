@@ -32,7 +32,7 @@ type captureMailer struct {
 	sent []sentMail
 }
 
-func (m *captureMailer) NotifySupportAccess(_ context.Context, email, _, subject, body string) {
+func (m *captureMailer) NotifySupportAccess(_ context.Context, _, email, _, subject, body string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.sent = append(m.sent, sentMail{email, subject, body})
