@@ -207,7 +207,6 @@ export function SplitDialog({
   useEffect(() => {
     if (open) {
       setTitle(task.title)
-      setDescription(task.description ?? '')
       setOwner(null)
       setConsent(false)
     }
@@ -335,6 +334,7 @@ export function EditTaskDialog({
   useEffect(() => {
     if (open) {
       setTitle(task.title)
+      setDescription(task.description ?? '')
       setOwner(null)
       setDate(task.deadline ? task.deadline.slice(0, 10) : '')
       setConsent(false)

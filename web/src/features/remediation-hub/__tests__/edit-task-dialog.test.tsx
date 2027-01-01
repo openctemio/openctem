@@ -89,6 +89,21 @@ describe('EditTaskDialog', () => {
     expect(onSave).toHaveBeenCalledWith({ description: 'Ask the payments team first' })
   })
 
+  it('shows the description the task has now when it is opened again', () => {
+    const dialog = (open: boolean, description: string) => (
+      <EditTaskDialog
+        task={{ ...task, description }}
+        open={open}
+        onOpenChange={() => {}}
+        onSave={() => {}}
+      />
+    )
+    const view = render(dialog(true, 'First note'))
+    view.rerender(dialog(false, 'First note'))
+    view.rerender(dialog(true, 'Second note'))
+    expect(screen.getByLabelText('Description')).toHaveValue('Second note')
+  })
+
   it('changes and clears the date', async () => {
     const { onSave, user } = setup()
     const date = screen.getByLabelText('Deadline')
