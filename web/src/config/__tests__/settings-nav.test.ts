@@ -374,7 +374,7 @@ const PAGES_BEFORE: [string, string, string | string[] | undefined, string | und
   ['approvals', '/settings/approvals', Permission.SettingsRead, undefined],
   ['finding-lifecycle', '/settings/finding-lifecycle', Permission.FindingsRead, 'findings'],
   ['branch-status', '/settings/branch-status', Permission.SettingsRead, undefined],
-  ['leaked-credentials', '/settings/leaked-credentials', Permission.TeamUpdate, undefined],
+  ['leaked-credentials', '/settings/leaked-credentials', Permission.TeamUpdate, 'credentials'],
   ['sla-policies', '/settings/sla-policies', Permission.SLARead, 'sla'],
   ['pentest-methodology', '/settings/pentest', Permission.PentestRead, 'pentest'],
   ['risk-scoring', '/settings/risk-scoring', Permission.TeamUpdate, undefined],

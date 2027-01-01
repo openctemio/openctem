@@ -916,7 +916,7 @@
   "settings.desc.emerging-threats": "Khi nào và bằng cách nào các CVE mới hoặc mới bị khai thác sẽ cảnh báo bạn.",
   "settings.desc.finding-lifecycle": "Trạng thái con, bước chuyển và yêu cầu của từng bước theo cách của tổ chức bạn.",
   "settings.desc.import-mappings": "Chuyển bản xuất CSV, JSON hoặc XML thành phát hiện và tài sản.",
-  "settings.desc.leaked-credentials": "Khóa tìm thấy có được kiểm không và bí mật nhập vào có được giữ không.",
+  "settings.desc.leaked-credentials": "Có giữ lại mật khẩu, token và khóa bị lộ được nhập vào hay không.",
   "settings.desc.license-policy": "Gói của bạn được dùng giấy phép mã nguồn mở nào, và giấy phép nào sẽ mở phát hiện.",
   "settings.desc.limits": "Các giới hạn áp dụng cho tổ chức này và mức tổ chức đang dùng.",
   "settings.desc.mcp": "Cho phép trợ lý AI làm việc với dữ liệu qua MCP; phê duyệt ứng dụng.",

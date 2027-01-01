@@ -702,7 +702,7 @@ vars:
     group: "Organizations and scope guardrails"
     type: bool
     default: "false"
-    description: "`true` forbids every organization to check whether keys found in source code still work (Settings > Leaked credentials shows the switch as turned off by the server administrator). It can only forbid: the check stays off until an organization's owner turns it on. A value that is not true or false stops the server at startup."
+    description: "`true` forbids every organization to check whether keys found in source code still work (the check is not in any release yet). It can only forbid: the check stays off until an organization's owner turns it on. A value that is not true or false stops the server at startup."
   - name: KEYCLOAK_BASE_URL
     component: api
     group: "Single sign-on and social login"

@@ -134,6 +134,8 @@ func TestOverview_UnreadableModeIsNotOff(t *testing.T) {
 // default and only "on" reads as changed from it; a server that forbids it
 // shows off, set by the platform, whatever the organization stored.
 func TestSwitches_LeakedKeyCheck(t *testing.T) {
+	keyCheckListed = true
+	defer func() { keyCheckListed = false }()
 	now := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
 	s := tenant.DefaultSettings()
 	for _, want := range []string{"off", "on"} {
@@ -162,5 +164,15 @@ func TestSwitches_LeakedKeyCheck(t *testing.T) {
 	}
 	if sw := switchByID(t, o.Switches, SwitchLeakedKeyCheck); sw.State != "off" || sw.Tightened || sw.Source != SwitchSourcePlatform {
 		t.Errorf("forbidden by the server: %+v", sw)
+	}
+}
+
+// No scan checks a key yet, so the overview does not offer the switch.
+func TestSwitches_LeakedKeyCheckNotListedYet(t *testing.T) {
+	now := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
+	for _, sw := range Switches(tenant.DefaultSettings(), nil, false, "", nil, now) {
+		if sw.ID == SwitchLeakedKeyCheck {
+			t.Errorf("listed: %+v", sw)
+		}
 	}
 }

@@ -192,9 +192,11 @@ works. No scan checks a key yet; this is the switch
   off still works. Code that acts on the setting reads
   `TenantService.KeyCheckOn`, which answers false when forbidden or when the
   organization cannot be read.
-- The switch is on Settings > Leaked credentials (not behind the credentials
-  module: code scans find keys either way). The security overview shows the
-  value and links there.
+- The console does not show the switch until a scan can check a key
+  (`KEY_CHECK_SHOWN` in the web, `keyCheckListed` in the security overview).
+  Then it is on Settings > Leaked credentials, not behind the credentials
+  module (code scans find keys either way), and the security overview shows
+  the value and links there.
 
 ## Threat model
 

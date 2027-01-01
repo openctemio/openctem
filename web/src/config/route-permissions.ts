@@ -18,6 +18,7 @@
  * - Exact matches take precedence over wildcards
  */
 
+import { KEY_CHECK_SHOWN } from './key-check'
 import { Permission } from '@/lib/permissions/constants'
 import { Module } from './modules.generated'
 
@@ -775,10 +776,12 @@ export const routePermissions: Record<string, RoutePermissionConfig> = {
   '/settings/vulnerability-matching': {
     permission: Permission.TeamUpdate,
   },
-  // Leaked keys and credentials: owners and admins. Not behind the credentials
-  // module: code scans find keys whether or not that module is on.
+  // Leaked keys and credentials: owners and admins. With the key check shown
+  // the page is not behind the credentials module: code scans find keys
+  // whether or not that module is on.
   '/settings/leaked-credentials': {
     permission: Permission.TeamUpdate,
+    module: KEY_CHECK_SHOWN ? undefined : Module.Credentials,
   },
   // Emerging-threat alert policy: owners and admins.
   '/settings/emerging-threats': {

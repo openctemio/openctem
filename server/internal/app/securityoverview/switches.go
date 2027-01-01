@@ -241,6 +241,10 @@ func itoa(n int) string {
 	return string(b[i:])
 }
 
+// keyCheckListed lists the leaked key check among the switches. Off until a
+// scan can check a key: a switch that changes nothing is not offered.
+var keyCheckListed = false
+
 // Switches lists the tightening switches of an organization from its
 // settings, its result policy (stored, mode; resultMode "" when unknown) and
 // the last audited change of each setting (nil: none known). scan is the scan
@@ -255,6 +259,9 @@ func Switches(s tenant.Settings, scan *ScanMode, resultStored bool, resultMode s
 		return sw
 	}
 	for _, sp := range switchSpecs {
+		if sp.id == SwitchLeakedKeyCheck && !keyCheckListed {
+			continue
+		}
 		state, tight := sp.read(s, now)
 		sw := Switch{ID: sp.id, Group: sp.group, State: state, Tightened: tight, Link: sp.link}
 		if sp.id == SwitchScanApproval && scan != nil {

@@ -24,8 +24,8 @@ organization has to choose that.
   administrators are told. No key value is in the entry or the notice.
 - R6. The server can forbid it for every organization and can never turn it on
   for one.
-- R7. The console shows the switch with its read-only and forbidden states and
-  asks before turning it on.
+- R7. The console switch has read-only and forbidden states and asks before
+  turning on. The console does not show it until a scan can check a key.
 
 ## Acceptance
 
@@ -37,7 +37,7 @@ organization has to choose that.
 | R4 | `TestKeyCheckOwnerOnly`, `TestKeyCheckNeedsStepUp` (`internal/infra/http/routes`) |
 | R5 | `TestKeyCheckToggleAuditedAndOwnersTold` (`internal/app/tenant`) |
 | R6 | `TestInstallForbidWins`, `TestInstallCannotEnableForTenant` (`internal/app/tenant`), `TestLeakedKeyCheckDisabledValue` (`internal/config`) |
-| R7 | `web/src/features/credentials/components/__tests__/key-check-settings.test.tsx` |
+| R7 | `web/src/features/credentials/components/__tests__/key-check-settings.test.tsx`, `key-check-hidden.test.tsx`, `TestSwitches_LeakedKeyCheckNotListedYet` |
 
 ## Security
 
