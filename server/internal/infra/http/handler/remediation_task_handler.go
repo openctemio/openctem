@@ -56,7 +56,8 @@ type TaskPlaceResponse struct {
 	Line      int    `json:"line,omitempty"`
 	Assets    int    `json:"assets"`
 	Files     int    `json:"files,omitempty"`
-	// SampleKey: every finding looks like a sample key. A hint for people.
+	// SampleKey: every finding looks like a sample key. A hint for people:
+	// REST carries it, MCP answers do not.
 	SampleKey bool `json:"sample_key,omitempty"`
 }
 
