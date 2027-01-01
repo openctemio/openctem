@@ -367,7 +367,7 @@ var mcpFindingListSchema = `{"type":"object","properties":{` +
 	`"reviewer":{"type":"string","description":"who checks it: me, nobody, or a person's id"},` +
 	`"triaged_by":{"type":"string","description":"who made the last triage decision: me, or a person's id"},` +
 	`"source":{"type":"string","description":"e.g. sca,sast,dast,secret,iac,container,pentest"},` +
-	`"practice":{"type":"string","description":"comma list of aspm|infra|external|cloud|compliance|offensive|identity|runtime|other (the program that triages it); compliance = benchmark check results"},` +
+	`"practice":{"type":"string","description":"comma list of aspm|infra|external|cloud|compliance|offensive|identity|runtime|other; compliance = benchmark check results"},` +
 	`"exclude_practice":{"type":"string","description":"comma list of practices to leave out, e.g. compliance"},` +
 	`"compliance_result":{"type":"string","description":"comma list of pass|fail|manual|not_applicable|error|unknown"},` +
 	`"informational":{"type":"boolean","description":"only severity info or none; false leaves them out"},` +
@@ -388,7 +388,7 @@ var mcpFindingListSchema = `{"type":"object","properties":{` +
 	`"updated_after":{"type":"string","description":"updated since. To poll for changes also send out_of_scope=include, or ones that came while their asset was out of scope are missed"},` +
 	`"updated_before":{"type":"string"},` +
 	`"out_of_scope":{"type":"string","description":"findings whose asset is not ours, retired or archived: exclude (default), only or include (marked asset_out_of_scope)"},` +
-	`"sort":{"type":"string","description":"field, - prefix for descending (e.g. -epss_score); fields: ` +
+	`"sort":{"type":"string","description":"field, - prefix for descending; fields: ` +
 	strings.Join(vulnerability.FindingFields.SortableFields(nil), ", ") + `; most overdue first is open_sla_deadline; default priority, severity, newest"},` +
 	`"page":{"type":"integer","description":"from 1"},` +
 	`"limit":{"type":"integer","description":"rows per page (default 25, max 100)"}}}`

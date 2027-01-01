@@ -72,8 +72,8 @@ func (h *MCPHandler) buildProposalTools() []mcpTool {
 			"findings that offer this move as an approval request accept it. One pending request per finding; pentest " +
 			"findings are reviewed in their campaign instead.",
 		InputSchema: json.RawMessage(`{"type":"object","properties":{` +
-			`"finding_id":{"type":"string","format":"uuid","description":"finding UUID"},` +
-			`"status":{"type":"string","enum":["false_positive","accepted"],"description":"the proposed status"},` +
+			`"finding_id":{"type":"string","format":"uuid"},` +
+			`"status":{"type":"string","enum":["false_positive","accepted"]},` +
 			`"closure_reason":{"type":"string","description":"why: for false_positive one of component_not_present, vulnerable_code_not_present, vulnerable_code_not_in_execute_path, vulnerable_code_cannot_be_controlled_by_adversary, inline_mitigations_already_exist, detection_error, test_or_example_code; for accepted one of risk_accepted, compensating_control, wont_fix, no_fix_available"},` +
 			`"justification":{"type":"string","description":"the evidence and reasoning a person reads (plain text, at most 2000 characters)"},` +
 			`"expires_at":{"type":"string","format":"date-time","description":"accepted only: when the accepted risk ends (RFC 3339); the organization's policy caps it"},` + mcpConfirmationArg + `},` +

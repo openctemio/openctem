@@ -10,4 +10,5 @@ SET LOCAL lock_timeout = '5s';
 ALTER TABLE mcp_ai_changes
     ADD COLUMN IF NOT EXISTS team_added_id uuid REFERENCES groups(id) ON DELETE SET NULL;
 
+-- lock-ok(index): the table is new in the previous release and no row has the new column yet, so the build only reads a small table
 CREATE INDEX IF NOT EXISTS idx_mcp_ai_changes_team ON mcp_ai_changes (team_added_id) WHERE team_added_id IS NOT NULL;

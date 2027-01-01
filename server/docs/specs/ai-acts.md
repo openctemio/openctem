@@ -178,7 +178,8 @@ person choose and asking inside the application are planned.
 
 - **R26.** A change to a finding that an application makes at once (`update_findings`, `report_fix`, and a
   `propose_finding_status` decision applied at once, R11d) is recorded with what puts
-  it back: the status, the reason for closing, the end of an acceptance, the assignee, the team it was given to and the tags, each before and after; the
+  it back: the status, the reason for closing, the end of an acceptance, the assignee, the team it was given to and the tags,
+  each before and after; the
   person, the connection, the run, and the reason or note with e-mail addresses and secrets masked. A change the person confirmed
   on the page is their own and is not recorded.
   A call that lists its changes leaves one record for each finding it changed, with that finding's own reason; a finding
