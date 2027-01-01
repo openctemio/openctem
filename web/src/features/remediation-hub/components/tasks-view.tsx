@@ -461,7 +461,7 @@ export function TasksView({ defaultView = 'open' }: { defaultView?: TaskView }) 
               error={error}
               onRetry={() => void mutate()}
             />
-          ) : !isLoading && tasks.length === 0 && !filtered ? (
+          ) : !isLoading && !data?.total && !filtered ? (
             nothingYet
           ) : (
             <DndContext sensors={sensors} onDragEnd={(e) => void onDragEnd(e)}>
