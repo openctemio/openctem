@@ -64,7 +64,7 @@ func myWorkTool(h *MCPHandler) mcpTool {
 		// Whoever may read findings or campaigns has work here; each part
 		// checks its own permission and module.
 		RequiredPerm: string(permission.FindingsRead),
-		OrPerm:       string(permission.PentestCampaignsRead),
+		OrPerms:      []string{string(permission.PentestCampaignsRead)},
 		call:         h.toolMyWork,
 	}
 }

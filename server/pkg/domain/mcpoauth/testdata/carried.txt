@@ -1,7 +1,7 @@
 # What the two wide scopes of an AI application carry (TestWideScopesArePinned).
 # A person still needs each permission at the moment of the call, and the kind of work decides whether it asks.
-mcp:read ai_knowledge:read
-mcp:read ai_triage:read
+mcp:read ai:knowledge:read
+mcp:read ai:runs:read
 mcp:read assets:components:read
 mcp:read assets:groups:read
 mcp:read assets:read

@@ -665,6 +665,39 @@ checked.
 gate call; a claim with only commands that are not re-checked makes none. Each refusal is
 logged (`SECURITY: ... at claim`) with the refusal codes.
 
+**Web paths.** A web job's `web_scope` is read again at the claim, from the
+exclusions that hold now. It only narrows: paths and limits are added or
+tightened, never removed. The new scope is stored on the pending command
+before it is handed out. A job that now needs a confined sensor
+(`net.confined@1`) is stored with that requirement and waits for one. A scope
+that cannot be read withholds the job; a web scope the platform refuses to
+create fails it.
+
+## Running jobs
+
+An exclusion added or widened while a job runs applies to that job too
+(`internal/app/command/scope_stop.go`, controller `scan-exclusion-stop`,
+every 30 seconds). The pass looks at probing jobs a sensor holds whose tenant
+has an active exclusion newer than the claim, and runs the same gate on them.
+
+- A job with a target an exclusion now covers, or a web job whose path scope
+  would now be narrower, is taken back: it returns to the queue, deferred two
+  minutes, and the next claim hands it out without the excluded targets (a
+  job with none left ends with `SCOPE_CHANGED`).
+- The sensor learns it from the next heartbeat: the command is listed in
+  `cancel_command_ids`, as for any command the sensor no longer holds.
+- What the sensor already found is not lost. A report sent for the taken-back
+  job is stored as a late result; results for the targets left out are applied
+  under the current out-of-scope rule, so an excluded asset the organization
+  already has is stored and hidden, and no new excluded asset is created.
+- Only exclusions stop running work. Other scope changes apply at the next
+  claim.
+
+Limits: the stop is per job, so the targets that stay in scope are scanned
+again, and it takes effect within one heartbeat. A sensor that does not act on
+`cancel_command_ids` finishes its run; its report is refused for the taken-back
+command and is kept only if the sensor resends it as a late report.
+
 ## Act scope: who may scan what
 
 Decision D9 limits scan targets to what the actor may

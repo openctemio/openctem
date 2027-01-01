@@ -24,9 +24,9 @@ decides:
 | Re-run | Attempt evidence | Outcome (`reason_code`) | Finding |
 |---|---|---|---|
 | matched | any | `still_vulnerable` (`matched`) | open: unchanged · `resolved` → `confirmed` (regression) · `fix_applied` → `in_progress`; validation `reproducible`, observation `present` |
-| no match | request to the finding's endpoint, answered 1xx–4xx except 401/403/407/429, with no edge marker | `confirmed_fixed` (`not_matched`) | status unchanged, validation `not_reproducible` ("verified fixed — awaiting confirmation"); → `resolved` (`fixed` / `retest`) only with `settings.retest.auto_resolve` (on when never saved; a saved `false` keeps every confirmed fix waiting) and when the organization's closing mode closes a verified retest (`auto`; `review` records a Ready to close proposal, `off` keeps it); `resolved` stays |
+| no match | request to the finding's endpoint, answered 1xx–4xx except 401/403/407/429, with no edge marker | `confirmed_fixed` (`not_matched`); a 4xx is a weak fix (below) | status unchanged, validation `not_reproducible` ("verified fixed — awaiting confirmation"); → `resolved` (`fixed` / `retest`) only with `settings.retest.auto_resolve` (on when never saved; a saved `false` keeps every confirmed fix waiting) and when the organization's closing mode closes a verified retest (`auto`; `review` records a Ready to close proposal, `off` keeps it); `resolved` stays |
 | no match | any answer carrying a CDN or WAF challenge or block marker (a vendor header or error page), or a throttle with a vendor marker | `inconclusive` (`edge_blocked`), never a fix | unchanged |
-| no match | origin 401 / 403 (no edge marker), exposure-class platform template, second sighting (the previous completed retest, at least an hour earlier, was the same origin refusal) | `confirmed_fixed` (`access_denied`), "access now denied by the server" | as for any confirmed fix |
+| no match | origin 401 / 403 (no edge marker), exposure-class platform template, second sighting (the previous completed retest, at least an hour earlier, was the same origin refusal) | `confirmed_fixed` (`access_denied`), "access now denied by the server" | a weak fix (below): never closed without a person |
 | no match | origin 401 / 403, exposure-class template, first sighting, or less than an hour after the first | `inconclusive` (`access_denied`) | unchanged |
 | no match | origin 401 / 403, any other class | `inconclusive` (`access_denied`), "access denied: cannot confirm the fix" | unchanged |
 | no match | answered 429 (no edge marker) | `inconclusive` (`blocked`) | unchanged |
@@ -73,8 +73,8 @@ platform template the class comes from the template's own tags (such as
 finding's last sighting in `findings.template_exposure`. It is never read
 from the finding's own tags, which a user can edit, and it is not recorded
 for an organization's own rules or a custom retest check. A server that
-refuses the request has then removed what was exposed: that is a fix once
-seen twice, on two consecutive retests of the same check at least an hour
+refuses the request has then removed what was exposed: that is a fix (a weak
+one, see below) once seen twice, on two consecutive retests of the same check at least an hour
 apart, both answered by the origin (an edge-marked answer in between is not a
 refusal and resets the count; the reachability probe is not a second
 sighting). The earlier refusal counts only when it is at most 14 days old and
@@ -84,6 +84,18 @@ never does, whatever tags it carries. For every other class a refusal may only m
 reached the vulnerable code, so it stays inconclusive. The classification
 needs no new
 data from the sensor: the evidence it already reports carries the response.
+
+**Weak fixes.** A protection layer that is not recognised answers a refusal
+like any server does, so some confirmed fixes could also be a block. These are
+never closed by the platform alone: where the retest would have closed the
+finding, it records a Ready to close proposal for a person (`review` mode and a
+saved `auto_resolve` off behave as for any fix, `off` records nothing). Weak
+are a non-match answered with any 4xx, and the two origin refusals of an
+exposure-class check. The one 4xx that is not weak is an exposure-class check
+answered 404 or 410: removing the exposed page is the fix. A 2xx or 3xx answer
+is not weak. What this cannot tell apart: a block page answered 200 or a
+redirect without a recognised marker, and a layer that answers 404 or 410 for
+an exposed page.
 
 A tool that retests gives an unverifiable item a reason code (sdk-go
 `tool.VerdictCode`: `template_not_found`, `excluded_by_policy`,
