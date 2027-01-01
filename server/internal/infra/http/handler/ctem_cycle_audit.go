@@ -53,7 +53,7 @@ func (h *CTEMCycleHandler) auditCycle(r *http.Request, action auditdom.Action, c
 // cycleValues is what a create or an edit can set.
 func cycleValues(c ctemcycle.Record) map[string]any {
 	return map[string]any{
-		"name": c.Name, fieldDescription: c.Description,
+		fieldName: c.Name, fieldDescription: c.Description,
 		"start_date": c.StartDate, "end_date": c.EndDate, "charter": c.Charter,
 	}
 }
