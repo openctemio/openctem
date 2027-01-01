@@ -15,7 +15,8 @@ import (
 // openFigureColumns are the columns of vulnerability.OpenFigures, and the
 // unclassified-or-P3 part of the work, over a read of open findings. Every
 // surface that says the open count selects these, so the figures cannot drift
-// apart. openFigureTargets scans them.
+// apart. The scan in GetOpenFigures
+// names the same fields in the same order.
 func openFigureColumns() string {
 	var (
 		inScope = "NOT asset_out_of_scope"
@@ -32,10 +33,6 @@ func openFigureColumns() string {
 		count(work+overdue) + ", " +
 		count(info+overdue) + ", " +
 		count(work+" AND COALESCE(priority_class, 'P3') = 'P3'")
-}
-
-func openFigureTargets(o *vulnerability.OpenFigures, p3Work *int) []any {
-	return []any{&o.Work, &o.Informational, &o.Held, &o.NotSeenLately, &o.Overdue, &o.InformationalOverdue, p3Work}
 }
 
 // GetOpenFigures counts the open findings of the tenant, or of the assets in a
@@ -58,8 +55,9 @@ func (r *DashboardRepository) GetOpenFigures(ctx context.Context, tenantID share
 			COUNT(*) FILTER (WHERE asset_out_of_scope AND ` + vulnerability.NotHeldSQL("verification_state") + `)
 		FROM findings
 		WHERE tenant_id = $1 AND NOT branch_only` + findingExcl(ctx, "asset_id") + ` AND ` + inScope("asset_id") + ` AND ` + vulnerability.OpenStatusSQL("status") + kept
-	targets := append(openFigureTargets(o, &p3Work), &o.OutOfScope)
-	if err := r.db.QueryRowContext(ctx, query, args...).Scan(targets...); err != nil {
+	// openFigureColumns, then the out-of-scope count.
+	if err := r.db.QueryRowContext(ctx, query, args...).Scan(&o.Work, &o.Informational, &o.Held,
+		&o.NotSeenLately, &o.Overdue, &o.InformationalOverdue, &p3Work, &o.OutOfScope); err != nil {
 		return nil, fmt.Errorf("open findings figures: %w", err)
 	}
 	if err := r.openCountingChange(ctx, tenantID, o); err != nil {
