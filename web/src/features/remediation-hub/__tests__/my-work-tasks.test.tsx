@@ -4,7 +4,7 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 
 const perms = { read: true }
 const search = { value: '' }
@@ -17,6 +17,11 @@ const useFindingQueue = vi.fn((_p?: string, _s?: string, _enabled?: boolean) => 
   mutate: vi.fn(),
 }))
 
+const swrMutate = vi.fn()
+vi.mock('swr', async (orig) => ({
+  ...(await orig<object>()),
+  useSWRConfig: () => ({ mutate: swrMutate }),
+}))
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace }),
   useSearchParams: () => new URLSearchParams(search.value),
@@ -98,7 +103,7 @@ describe('My Work tasks tab', () => {
     expect(queueCall?.[0]).toMatchObject({
       mine: true,
       sort: 'deadline',
-      states: ['open', 'in_progress', 'verifying', 'on_hold'],
+      states: ['open', 'in_progress', 'verifying'],
     })
     expect(screen.getByRole('link', { name: /View all tasks/ })).toHaveAttribute(
       'href',
@@ -115,6 +120,24 @@ describe('My Work tasks tab', () => {
     tasksResult.data = { data: [], total: 0, page: 1, per_page: 15 }
     render(<MyWorkPage />)
     expect(screen.getByText('No open tasks')).toBeInTheDocument()
+  })
+
+  it('counts the tasks to do, not the ones on hold, in the tab and in the list', () => {
+    search.value = 'tab=tasks'
+    render(<MyWorkPage />)
+    for (const [f] of useTasks.mock.calls) {
+      expect((f as { states: string[] }).states).toEqual(['open', 'in_progress', 'verifying'])
+    }
+  })
+
+  it('reloads the tasks with the rest of the page', () => {
+    search.value = 'tab=tasks'
+    render(<MyWorkPage />)
+    fireEvent.click(screen.getByRole('button', { name: /refresh/i }))
+    expect(swrMutate).toHaveBeenCalled()
+    const matches = swrMutate.mock.calls[0][0] as (key: unknown) => boolean
+    expect(matches('/api/v1/remediation/tasks?page=1')).toBe(true)
+    expect(matches('/api/v1/findings?page=1')).toBe(false)
   })
 
   it('has no Tasks tab and no task query without remediation read', () => {

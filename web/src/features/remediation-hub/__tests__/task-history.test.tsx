@@ -16,8 +16,13 @@ const events = Array.from({ length: 14 }, (_, i) => ({
 }))
 
 vi.mock('@/hooks/use-near-viewport', () => ({ useNearViewport: () => true }))
+const timeline = vi.hoisted(() => ({ error: undefined as unknown, retry: vi.fn() }))
 vi.mock('../api/use-remediation-hub', () => ({
-  useTaskTimeline: () => ({ data: { data: events } }),
+  useTaskTimeline: () => ({
+    data: timeline.error ? undefined : { data: events },
+    error: timeline.error,
+    mutate: timeline.retry,
+  }),
 }))
 vi.mock('../api/use-owner-names', () => ({
   useOwnerLabels: () => ({ user: () => undefined, group: () => undefined }),
@@ -27,6 +32,20 @@ vi.mock('../components/task-query-panel', () => ({ TaskQueryPanel: () => null })
 import { TaskHistory, TIMELINE_SHOWN } from '../components/task-history'
 
 describe('TaskHistory', () => {
+  it('says a timeline that could not be read and offers to try again', () => {
+    timeline.error = new Error('500')
+    try {
+      render(
+        <TaskHistory task={{ id: 't', version: 1 } as never} writable={false} onChanged={() => {}} />
+      )
+      expect(screen.getByText(/the task's timeline/)).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: /try again|retry/i }))
+      expect(timeline.retry).toHaveBeenCalled()
+    } finally {
+      timeline.error = undefined
+    }
+  })
+
   it('shows the first events and the rest on request', () => {
     render(
       <TaskHistory task={{ id: 't', version: 1 } as never} writable={false} onChanged={() => {}} />

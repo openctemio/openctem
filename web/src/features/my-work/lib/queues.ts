@@ -65,6 +65,24 @@ export function parseTab(raw: string | null, available: readonly MyWorkTab[]): M
   return hit ?? available[0] ?? 'assigned'
 }
 
+/**
+ * The tab My Work opens when the address names none: the first one, in tab
+ * order, with something in it. A count that could not be read counts as
+ * "may have items". Undefined while a count that decides it is on its way.
+ */
+export function firstTabWithItems(
+  available: readonly MyWorkTab[],
+  counts: Record<MyWorkTab, number | undefined>,
+  pending: Record<MyWorkTab, boolean>
+): MyWorkTab | undefined {
+  for (const tab of available) {
+    if (pending[tab]) return undefined
+    const count = counts[tab]
+    if (count === undefined || count > 0) return tab
+  }
+  return parseTab(null, available)
+}
+
 /** The quick view of a key, when the API returned it. */
 export function viewOf(
   views: readonly QuickView[] | undefined,
