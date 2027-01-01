@@ -55,7 +55,7 @@ func (s *AuthService) SessionProof(ctx context.Context, userID, tenantID shared.
 	if sess.AuthMethod().IsFederated() {
 		return mfa.ProofNone, nil
 	}
-	enrolled, err := s.enrolled(ctx, userID)
+	enrolled, err := s.factorCounts(ctx, userID, tenantID, sess.SecondStepLimited())
 	if err != nil {
 		return "", err
 	}
@@ -65,12 +65,15 @@ func (s *AuthService) SessionProof(ctx context.Context, userID, tenantID shared.
 	return mfa.ProofNone, nil
 }
 
-func (s *AuthService) enrolled(ctx context.Context, userID shared.ID) (bool, error) {
+// factorCounts reports whether the account has an authenticator that counts in
+// the organization. limited: the session's second step used one that counted
+// only in some organizations.
+func (s *AuthService) factorCounts(ctx context.Context, userID, tenantID shared.ID, limited bool) (bool, error) {
 	f, err := s.mfaRepo.GetFactor(ctx, userID)
 	if err != nil && !errors.Is(err, mfa.ErrFactorNotFound) {
 		return false, fmt.Errorf("load mfa factor: %w", err)
 	}
-	return f != nil && f.Enabled, nil
+	return f.CountsFor(limited, tenantID), nil
 }
 
 // ConnectionAllowed reports whether a connection approved with proof meets
@@ -98,7 +101,7 @@ func (s *AuthService) ConnectionAllowed(ctx context.Context, userID, tenantID sh
 	if proof != mfa.ProofUnknown {
 		return proofMeets(proof, false, sec), nil
 	}
-	if enrolled, err := s.enrolled(ctx, userID); err != nil || enrolled {
+	if enrolled, err := s.factorCounts(ctx, userID, tenantID, false); err != nil || enrolled {
 		return enrolled, err
 	}
 	u, err := s.userRepo.GetByID(ctx, userID)

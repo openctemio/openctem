@@ -538,7 +538,9 @@ func TestAtOnce_IsStored(t *testing.T) {
 // signIns answers when the person signed in last.
 type signIns struct{ at time.Time }
 
-func (s signIns) RecentAuthAt(context.Context, string, string) (time.Time, error) { return s.at, nil }
+func (s signIns) RecentAuthAt(context.Context, string, string, string) (time.Time, error) {
+	return s.at, nil
+}
 
 type stepRules struct{ p stepup.Policy }
 

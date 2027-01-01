@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/openctemio/openctem/server/pkg/domain/mfa"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
 // Fresh authenticator code errors.
@@ -18,9 +19,11 @@ var (
 // action that needs proof of presence with the second factor itself, not
 // only a recent sign-in (an owner approving their own scope entry). A
 // password does not do; a code is accepted once (the factor's step
-// advances), and a wrong code counts towards the account lockout. It answers
+// advances), and a wrong code counts towards the account lockout. tenantID is
+// the organization of the action (empty: an act outside any organization): an
+// authenticator that does not count there is none. It answers
 // ErrTOTPNotEnrolled, ErrAccountLocked or ErrStepUpFailed.
-func (s *AuthService) VerifyFreshTOTP(ctx context.Context, userID, code string) error {
+func (s *AuthService) VerifyFreshTOTP(ctx context.Context, userID, tenantID, code string) error {
 	if !s.mfaEnabled() {
 		return ErrTOTPNotEnrolled
 	}
@@ -37,6 +40,13 @@ func (s *AuthService) VerifyFreshTOTP(ctx context.Context, userID, code string) 
 	}
 	if err != nil {
 		return err
+	}
+	counts := f.AccountWide()
+	if tid, perr := shared.IDFromString(tenantID); perr == nil {
+		counts = f.CountsIn(tid)
+	}
+	if !counts {
+		return ErrTOTPNotEnrolled
 	}
 	ok, err := s.checkTOTP(ctx, f, code)
 	if err != nil {

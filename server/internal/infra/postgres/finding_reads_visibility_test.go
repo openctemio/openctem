@@ -232,6 +232,10 @@ func TestFindingReads_DetectorSeesTheFixedReads(t *testing.T) {
 //
 // Entries are only removed, never added without review.
 var findingReadsReviewed = map[string]string{
+	"FindingRepository.ScreenCandidates":                       "system: the daily job that holds open findings a refused answer supports; nothing is returned to anybody",
+	"findingHeldCountSQL":                                      "counts under the WHERE of its callers, the finding list and its count, which carries the visibility rule of the person",
+	"aiChecks":                                                 "by id: what an AI concluded about findings the caller has read as the person (a page of the list, one finding, or the one a comment goes on)",
+	"currentAIResult":                                          "writer: the standing conclusion of the finding a comment goes on, which the handler read as the person; decides whether the new one takes its place",
 	"FindingRepository.SecretPlaces":                           "lines leaked secrets were reported on, used only to hide code; no finding reaches a reader",
 	"FindingRepository.MoveReviewers":                          "writer: sets the reviewer of findings the service has read as the person (never a pentest finding), and returns the ids it moved out of those given",
 	"lockAIChangeFindings":                                     "writer: the values before a change of the findings its caller names and the person may change, kept for the record; nothing is returned to anybody",
@@ -479,6 +483,7 @@ var findingReadsReviewed = map[string]string{
 	"FindingRepository.MarkDuplicateTargetsSeen":               "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"FindingRepository.NoteAssumedPath":                        "system: writes the 'path taken as direct' timeline note at ingest; tenant-scoped, no viewer, no finding is returned to a person",
 	"FindingRepository.NoteNotRechecked":                       "system: writes the 'not rechecked' timeline note at ingest; tenant-scoped, no viewer, no finding is returned to a person",
+	"FindingRepository.NoteSeenBehindBlockPage":                "system: writes the 'seen behind a block page' timeline note at ingest; tenant-scoped, no viewer, no finding is returned to a person",
 	"FindingRepository.hostScopes":                             "system: closing at ingest asks where the host of each candidate is (internal, public or not known); tenant-scoped, returns that per finding id to the ingest, nothing to a person",
 	"FindingRepository.MatchVEXDocument":                       "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"FindingRepository.MergeStaleKey":                          "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",

@@ -28,7 +28,7 @@ import (
 // from such a session would let the provider bind an authenticator to the
 // account, so an account without one is told how to get it.
 func (s *AuthService) organizationSessionChallenge(ctx context.Context, sess *sessiondom.Session, u *userdom.User, ip, ua string) (*MFAChallengeInfo, error) {
-	enrolled, err := s.enrolled(ctx, u.ID())
+	enrolled, err := s.factorCounts(ctx, u.ID(), sess.IDPTenantID(), false)
 	if err != nil {
 		return nil, err
 	}
@@ -66,10 +66,15 @@ func (s *AuthService) continuedSession(ctx context.Context, c *mfa.Challenge) (*
 
 // continueWithOwnFactor ends from and opens the session that follows it, with
 // the proof of the account's own factor. It opens nothing else: the time of
-// the sign-in, its end and the provider's own proof stay as they were, and an
-// action that asks for a step-up still does.
-func (s *AuthService) continueWithOwnFactor(ctx context.Context, u *userdom.User, from *sessiondom.Session, method, ip, ua string) (*LoginResult, error) {
-	res, err := s.completeLogin(ctx, u, ip, ua, from)
+// the sign-in, its end and the provider's own proof stay as they were. The
+// code typed here is no step-up: a recent sign-in at the provider goes on to
+// the new session as it was (carryProviderStepUp), and nothing else does.
+func (s *AuthService) continueWithOwnFactor(ctx context.Context, u *userdom.User, from *sessiondom.Session, method, ip, ua string, limited bool) (*LoginResult, error) {
+	res, err := s.completeLogin(ctx, u, ip, ua, from, func(next *sessiondom.Session) {
+		if limited {
+			next.SetSecondStepLimited(true)
+		}
+	})
 	if errors.Is(err, sessiondom.ErrConnectionOff) || errors.Is(err, sessiondom.ErrSessionRevoked) {
 		// Turned off, or from ended, meanwhile: the person signs in again.
 		return nil, ErrMFAChallengeInvalid
@@ -79,6 +84,7 @@ func (s *AuthService) continueWithOwnFactor(ctx context.Context, u *userdom.User
 	}
 	// Storing the new session ended from with its refresh tokens.
 	markSessionRevoked(ctx, s.revocations, s.revocationTTL(), from.ID().String(), s.logger.Error)
+	s.carryProviderStepUp(ctx, from, res.SessionID, u.ID())
 	s.audit(ctx, auditapp.AuditContext{
 		TenantID: from.IDPTenantID().String(), ActorID: u.ID().String(), ActorEmail: u.Email(),
 		ActorIP: ip, UserAgent: ua, SessionID: res.SessionID,
@@ -92,9 +98,13 @@ func (s *AuthService) continueWithOwnFactor(ctx context.Context, u *userdom.User
 
 // ownFactorProvenInPlace reports whether the person proved the account's own
 // second factor for this session, and still has it on.
-func (s *AuthService) ownFactorProvenInPlace(ctx context.Context, sess *sessiondom.Session, userID shared.ID) (bool, error) {
+func (s *AuthService) ownFactorProvenInPlace(ctx context.Context, sess *sessiondom.Session, userID shared.ID, tenantID string) (bool, error) {
 	if sess.OwnFactorAt().IsZero() || s.mfaRepo == nil {
 		return false, nil
 	}
-	return s.enrolled(ctx, userID)
+	tid, err := shared.IDFromString(tenantID)
+	if err != nil {
+		return false, nil //nolint:nilerr // no organization: nothing was proven for it
+	}
+	return s.factorCounts(ctx, userID, tid, sess.SecondStepLimited())
 }

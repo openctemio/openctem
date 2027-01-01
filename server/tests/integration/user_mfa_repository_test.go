@@ -47,7 +47,7 @@ func TestUserMFARepository(t *testing.T) {
 	if _, err := repo.GetFactor(ctx, userID); err == nil {
 		t.Fatal("expected ErrFactorNotFound before setup")
 	}
-	if ok, err := repo.Activate(ctx, userID, 1, nil); err != nil || ok {
+	if ok, err := repo.Activate(ctx, userID, "", 1, nil); err != nil || ok {
 		t.Fatalf("activate without pending secret must be a no-op: ok=%v err=%v", ok, err)
 	}
 	if err := repo.SavePendingSecret(ctx, userID, "enc-secret"); err != nil {
@@ -56,7 +56,7 @@ func TestUserMFARepository(t *testing.T) {
 	if ok, _ := repo.AdvanceStep(ctx, userID, 100); ok {
 		t.Fatal("a pending (not enabled) factor must not accept codes")
 	}
-	ok, err := repo.Activate(ctx, userID, 100, []string{"h1", "h2", "h3"})
+	ok, err := repo.Activate(ctx, userID, "enc-secret", 100, []string{"h1", "h2", "h3"})
 	if err != nil || !ok {
 		t.Fatalf("Activate: ok=%v err=%v", ok, err)
 	}

@@ -27,7 +27,7 @@ type linkProofSessions struct {
 	marks int
 }
 
-func (s *linkProofSessions) RecentAuthAt(_ context.Context, sid, _ shared.ID) (time.Time, error) {
+func (s *linkProofSessions) RecentAuthAt(_ context.Context, sid, _ shared.ID, _ shared.ID) (time.Time, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if !s.live[sid.String()] {
@@ -36,7 +36,7 @@ func (s *linkProofSessions) RecentAuthAt(_ context.Context, sid, _ shared.ID) (t
 	return time.Now(), nil
 }
 
-func (s *linkProofSessions) MarkStepUp(context.Context, shared.ID, shared.ID, time.Time) (bool, error) {
+func (s *linkProofSessions) MarkStepUp(context.Context, shared.ID, shared.ID, shared.ID, time.Time) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.marks++
@@ -46,7 +46,13 @@ func (s *linkProofSessions) MarkStepUp(context.Context, shared.ID, shared.ID, ti
 func (s *linkProofSessions) signIn() string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	sid := shared.NewID().String()
+	// A session that just signed in has its row, as in the database.
+	row, err := session.New(shared.NewID(), "link-proof", "203.0.113.7", "test", time.Hour)
+	if err != nil {
+		panic(err)
+	}
+	s.sessions[row.ID().String()] = row
+	sid := row.ID().String()
 	s.live[sid] = true
 	return sid
 }
@@ -200,6 +206,6 @@ func TestLinkProof(t *testing.T) {
 	}
 }
 
-func (*linkProofSessions) SpendRecentAuth(context.Context, shared.ID, shared.ID, time.Time) (bool, error) {
+func (*linkProofSessions) SpendRecentAuth(context.Context, shared.ID, shared.ID, shared.ID, time.Time) (bool, error) {
 	return false, nil
 }

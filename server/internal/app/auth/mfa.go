@@ -200,6 +200,9 @@ type MFAStatus struct {
 	// the page sets the factor up with the session step
 	// (POST /auth/mfa/enroll/session, within minutes of signing in).
 	EnrollThroughSession bool `json:"enroll_through_session,omitempty"`
+	// CompanySetup is true when this session may set the factor up with an
+	// emailed or setup code in place of a password.
+	CompanySetup bool `json:"company_setup,omitempty"`
 }
 
 // MFASetupTokenTTL is how long after a pending secret was last shown the same
@@ -219,6 +222,9 @@ type MFASetup struct {
 	// the next start it shows the same one. Not part of the JSON form: the
 	// handlers put it where page scripts do not see it.
 	SetupToken string `json:"-"`
+	// Existing: the account already has an authenticator; its code adds it to
+	// this organization and no new secret is shown (company_factor.go).
+	Existing bool `json:"existing,omitempty"`
 }
 
 // VerifyMFAInput is the second login step.
@@ -243,6 +249,7 @@ type CompleteMFAEnrollmentInput struct {
 // second step and the /users/me/2fa endpoints report ErrMFAUnavailable.
 func (s *AuthService) SetMFA(repo mfa.Repository, encryptor crypto.Encryptor, issuer string) {
 	s.mfaRepo = repo
+	s.companyFactors, _ = repo.(mfa.CompanyRepository)
 	s.mfaEncryptor = encryptor
 	if strings.TrimSpace(issuer) == "" {
 		issuer = DefaultMFAIssuer
@@ -452,9 +459,12 @@ func (s *AuthService) VerifyMFALogin(ctx context.Context, input VerifyMFAInput) 
 
 	s.recordLoginSuccess(ctx, u)
 	if continued != nil {
-		return s.continueWithOwnFactor(ctx, u, continued, method, input.IPAddress, input.UserAgent)
+		return s.continueWithOwnFactor(ctx, u, continued, method, input.IPAddress, input.UserAgent, f.OrganizationOnly)
 	}
-	return s.completeLogin(ctx, u, input.IPAddress, input.UserAgent, nil)
+	return s.completeLogin(ctx, u, input.IPAddress, input.UserAgent, nil, func(next *sessiondom.Session) {
+		// Recorded at sign-in: it does not follow the authenticator later.
+		next.SetSecondStepLimited(f.OrganizationOnly)
+	})
 }
 
 // BeginMFAEnrollmentFromChallenge issues a secret to a user who was sent to
@@ -539,6 +549,14 @@ func (s *AuthService) GetMFAStatus(ctx context.Context, userID string) (*MFAStat
 		st.Supported = false
 		return st, nil
 	}
+	if err := s.fillMFAStatus(ctx, u, st); err != nil {
+		return nil, err
+	}
+	return st, nil
+}
+
+// fillMFAStatus adds who requires a factor and what the account has.
+func (s *AuthService) fillMFAStatus(ctx context.Context, u *userdom.User, st *MFAStatus) error {
 	names, graceDue := s.mfaRequirements(ctx, u.ID())
 	required := len(names) > 0
 	st.RequiredByOrganization = required
@@ -555,18 +573,18 @@ func (s *AuthService) GetMFAStatus(ctx context.Context, userID string) (*MFAStat
 	}
 	f, err := s.mfaRepo.GetFactor(ctx, u.ID())
 	if err != nil && !errors.Is(err, mfa.ErrFactorNotFound) {
-		return nil, err
+		return err
 	}
 	if f != nil && f.Enabled {
 		st.Enabled = true
 		st.EnabledAt = f.EnabledAt
 		codes, err := s.mfaRepo.ListUnusedRecoveryCodes(ctx, u.ID())
 		if err != nil {
-			return nil, err
+			return err
 		}
 		st.RecoveryCodesRemaining = len(codes)
 	}
-	return st, nil
+	return nil
 }
 
 // BeginMFASetup generates a new secret for the signed-in user. It does not
@@ -663,6 +681,9 @@ func (s *AuthService) DisableMFA(ctx context.Context, actx auditapp.AuditContext
 	}
 	if holders.Any() {
 		return s.refuseMFADisableByPolicy(ctx, actx, u.ID(), u.Email(), holders)
+	}
+	if err := s.accountActsAllowed(ctx, u.ID(), actx.SessionID); err != nil {
+		return err
 	}
 	ok, err := s.checkTOTPOrRecovery(ctx, f, code)
 	if err != nil {
@@ -991,7 +1012,7 @@ func (s *AuthService) mfaSatisfied(ctx context.Context, sess *sessiondom.Session
 	if err != nil && !errors.Is(err, mfa.ErrFactorNotFound) {
 		return fmt.Errorf("failed to load mfa factor: %w", err)
 	}
-	if f != nil && f.Enabled {
+	if f.CountsFor(sess.SecondStepLimited(), tid) {
 		return nil
 	}
 	s.logger.Warn("blocked session without 2FA from 2FA-required tenant",
@@ -1033,7 +1054,9 @@ func (s *AuthService) mfaUser(ctx context.Context, userID string) (*userdom.User
 	return u, nil
 }
 
-func (s *AuthService) newPendingSecret(ctx context.Context, u *userdom.User) (*MFASetup, error) {
+// first: the account has no active authenticator, and the secret is saved only
+// while that stays true.
+func (s *AuthService) newPendingSecret(ctx context.Context, u *userdom.User, first bool) (*MFASetup, error) {
 	secret, err := totp.GenerateSecret()
 	if err != nil {
 		return nil, err
@@ -1042,7 +1065,15 @@ func (s *AuthService) newPendingSecret(ctx context.Context, u *userdom.User) (*M
 	if err != nil {
 		return nil, fmt.Errorf("encrypt mfa secret: %w", err)
 	}
-	if err := s.mfaRepo.SavePendingSecret(ctx, u.ID(), enc); err != nil {
+	if first {
+		saved, err := s.mfaRepo.SaveFirstPendingSecret(ctx, u.ID(), enc)
+		if err != nil {
+			return nil, err
+		}
+		if !saved {
+			return nil, ErrMFAAlreadyEnabled
+		}
+	} else if err := s.mfaRepo.SavePendingSecret(ctx, u.ID(), enc); err != nil {
 		return nil, err
 	}
 	return s.setupOf(secret, u)
@@ -1074,7 +1105,7 @@ func (s *AuthService) beginSetup(ctx context.Context, u *userdom.User, f *mfa.Fa
 			return s.setupOf(secret, u)
 		}
 	}
-	return s.newPendingSecret(ctx, u)
+	return s.newPendingSecret(ctx, u, f == nil || !f.Enabled)
 }
 
 // pendingSecretShownTo returns the pending secret of f when setupToken is its
@@ -1117,7 +1148,7 @@ func (s *AuthService) activatePending(ctx context.Context, u *userdom.User, code
 	if err != nil {
 		return nil, err
 	}
-	activated, err := s.mfaRepo.Activate(ctx, u.ID(), step, hashes)
+	activated, err := s.mfaRepo.Activate(ctx, u.ID(), f.PendingSecretEncrypted, step, hashes)
 	if err != nil {
 		return nil, err
 	}

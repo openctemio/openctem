@@ -413,3 +413,146 @@ func TestFindingMerge_ComplianceStateFollowsSurvivor(t *testing.T) {
 		t.Fatalf("the history lost its row: %d", n)
 	}
 }
+
+// A merge ends the results of the finding that goes and keeps them as history
+// on the one that stays, whose own result ends only when the other finding
+// brings something its AI did not know.
+func TestApproveAndMerge_KeepsAIResults(t *testing.T) {
+	const (
+		person   = `INSERT INTO finding_comments (id, tenant_id, finding_id, author_id, content, created_at) VALUES (uuid_generate_v7(), $1, $2, $3, 'behind a VPN', $4)`
+		evidence = `INSERT INTO finding_evidence (tenant_id, finding_id, kind, origin, content, content_sha256, rule_id)
+			VALUES ($1, $2, 'http', 'detection', '{}', uuid_generate_v7()::text, $3)`
+		check = `INSERT INTO finding_retests (id, tenant_id, finding_id, trigger, status, outcome, prior_status, template_id, target, deadline_at, completed_at)
+			VALUES (uuid_generate_v7(), $1, $2, 'manual', 'completed', 'still_vulnerable', 'new', 'tpl', 'https://a.example', $3::timestamptz, $3::timestamptz)`
+	)
+	for _, c := range []struct {
+		name   string
+		brings func(f *aiMerge) // what the finding that goes has
+		stays  string           // why the result of the other one ended
+	}{
+		{"nothing new", func(*aiMerge) {}, ""},
+		{"an older comment", func(f *aiMerge) { f.exec(person, f.tenant.String(), f.loser, f.user.String(), f.at(-1)) }, ""},
+		{"a newer comment", func(f *aiMerge) { f.exec(person, f.tenant.String(), f.loser, f.user.String(), f.at(1)) }, "person_wrote"},
+		{"the same rule", func(f *aiMerge) {
+			f.exec(evidence, f.tenant.String(), f.survivor, "rule-1")
+			f.exec(evidence, f.tenant.String(), f.loser, "rule-1")
+		}, ""},
+		{"another rule", func(f *aiMerge) {
+			f.exec(evidence, f.tenant.String(), f.survivor, "rule-1")
+			f.exec(evidence, f.tenant.String(), f.loser, "rule-2")
+		}, "evidence_changed"},
+		{"an older check", func(f *aiMerge) { f.exec(check, f.tenant.String(), f.loser, f.at(-1)) }, ""},
+		{"a newer check", func(f *aiMerge) { f.exec(check, f.tenant.String(), f.loser, f.at(1)) }, "rechecked"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newAIMerge(t)
+			c.brings(f)
+			one, two := f.label("app-1", "One"), f.label("app-2", "Two")
+			ends := map[string]string{
+				f.result(f.survivor, "real", one, 0): c.stays,
+				// Newer, of another application.
+				f.result(f.loser, "duplicate", two, 2): "replaced",
+			}
+			// History of the finding that goes moves as it is.
+			f.exec(`INSERT INTO finding_ai_results (tenant_id, finding_id, source, result, via_id, ended_at, ended_why)
+				SELECT $1::uuid, $2::uuid, 'comment', 'duplicate', set_config('openctem.via_label', $3, true)::uuid, now(), 'earlier_stays'`,
+				f.tenant.String(), f.loser, one)
+			f.merge()
+			f.wantEnds(ends)
+		})
+	}
+	t.Run("one piece of work about both", func(t *testing.T) {
+		f := newAIMerge(t)
+		run, via := shared.NewID().String(), f.label("app-1", "One")
+		f.exec(`INSERT INTO ai_runs (id, tenant_id, use_case, kind, subject_type, subject_id, status) VALUES ($1, $2, 'triage', 'triage.v1', 'finding', $3, 'completed')`,
+			run, f.tenant.String(), f.survivor)
+		ends := map[string]string{f.result(f.survivor, "real", via, 0): "", f.result(f.loser, "real", via, 0): "replaced"}
+		f.exec(`UPDATE finding_ai_results SET source = 'work', run_id = $2, turn = 1 WHERE tenant_id = $1`, f.tenant.String(), run)
+		f.merge()
+		f.wantEnds(ends)
+	})
+}
+
+// When the two findings of a merge had opposite results, the one that stays
+// says that they contradict each other.
+func TestAICheckMergeOpposite(t *testing.T) {
+	for _, c := range []struct {
+		survivor, loser string
+		disputed        bool
+	}{
+		{"real", "false_positive", true},
+		{"false_positive", "real", true},
+		{"fix_holds", "fix_fails", true},
+		{"real", "real", false},
+		{"real", "duplicate", false},
+		{"duplicate", "false_positive", false},
+	} {
+		t.Run(c.survivor+" and "+c.loser, func(t *testing.T) {
+			f := newAIMerge(t)
+			kept := f.result(f.survivor, c.survivor, f.label("app-1", "One"), 0)
+			gone := f.result(f.loser, c.loser, f.label("app-2", "Two"), 2)
+			f.merge()
+			f.wantEnds(map[string]string{kept: "", gone: "replaced"})
+			want := 0
+			if c.disputed {
+				want = 1
+			}
+			if n := f.count(`SELECT count(*) FROM finding_ai_results WHERE id = $1 AND disputes`, kept); n != want {
+				t.Errorf("disputed = %d, want %d", n, want)
+			}
+		})
+	}
+}
+
+// aiMerge is two findings that are merged: survivor stays, loser goes.
+type aiMerge struct {
+	*mergeFixture
+	survivor, loser string
+	now             time.Time
+}
+
+func newAIMerge(t *testing.T) *aiMerge {
+	t.Helper()
+	f := &aiMerge{mergeFixture: newMergeFixture(t, "merge-ai-results"), now: time.Now().Add(-24 * time.Hour)}
+	old := f.now.Add(-24 * time.Hour)
+	f.survivor = f.composite(f.away, "base-ai", "new", old).String()
+	f.loser = f.composite(f.keep, "base-ai", "new", old.Add(time.Hour)).String()
+	return f
+}
+
+// at is hours after the result of the survivor.
+func (f *aiMerge) at(hours int) time.Time { return f.now.Add(time.Duration(hours) * time.Hour) }
+
+func (f *aiMerge) exec(q string, args ...any) {
+	f.t.Helper()
+	if _, err := f.db.ExecContext(context.Background(), q, args...); err != nil {
+		f.t.Fatalf("%s: %v", q, err)
+	}
+}
+
+func (f *aiMerge) label(ref, name string) string {
+	f.t.Helper()
+	id := shared.NewID().String()
+	f.exec(`INSERT INTO via_labels (id, tenant_id, kind, person_id, ref, name, fingerprint) VALUES ($1::uuid, $2, 'connected', $3, $4, $5, sha256($1::text::bytea))`,
+		id, f.tenant.String(), f.user.String(), ref, name)
+	return id
+}
+
+func (f *aiMerge) result(finding, result, via string, hours int) string {
+	f.t.Helper()
+	id := shared.NewID().String()
+	f.exec(`INSERT INTO finding_ai_results (id, tenant_id, finding_id, source, result, known_by, via_id, created_at)
+		SELECT $1::uuid, $2::uuid, $3::uuid, 'comment', $4, 'code', set_config('openctem.via_label', $5, true)::uuid, $6::timestamptz`,
+		id, f.tenant.String(), finding, result, via, f.at(hours))
+	return id
+}
+
+func (f *aiMerge) wantEnds(ends map[string]string) {
+	f.t.Helper()
+	for id, want := range ends {
+		if n := f.count(`SELECT count(*) FROM finding_ai_results WHERE id = $1 AND finding_id = $2 AND COALESCE(ended_why, '') = $3`,
+			id, f.survivor, want); n != 1 {
+			f.t.Errorf("result %s is not on the finding that stays, ended %q", id, want)
+		}
+	}
+}

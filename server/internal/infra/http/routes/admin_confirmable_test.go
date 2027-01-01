@@ -182,6 +182,7 @@ var neverConfirmable = []string{
 	"console.elevate", "webauthn.register", "recovery_codes.generate",
 	"settings.signup", "settings.email_relay", "settings.console_mfa",
 	"platform_idp.update", "platform_idp.delete", "platform_user.mfa_reset",
+	"platform_user.setup_code",
 	"organization.owner_email_change", "organization.purge", "approval.approve",
 	"settings.captcha", "settings.region", "settings.auth_mfa", "settings.organization_setup",
 	"settings.scope_blocked_names", "settings.scope_name_exception",
@@ -190,6 +191,10 @@ var neverConfirmable = []string{
 	"settings.vulnfeed_sources", "settings.feed_freshness", "settings.alerts",
 	"settings.ai", "settings.ai_internal", "settings.ai_org_policy", "settings.social_login",
 	"organization.sso_lock", "organization.sso_unlock", "organization.sso_turn_off",
+	// Who is an administrator, what they hold or how they sign in.
+	"admin.provision", "admin.promote", "admin.update", "admin.delete",
+	"admin.reset_credentials", "admin.break_glass_test", "admin.idp_unbind",
+	"platform_role.assign", "platform_role.revoke", "webauthn.remove",
 }
 
 func confirmTarget(action, id string) (target string) {

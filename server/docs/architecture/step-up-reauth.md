@@ -103,6 +103,21 @@ The full route lists, core and moved, are `stepUpCoreRoutes` and
 - The state lives on the server, on one session row. It is not a token claim
   or a client flag, so it cannot be replayed from another browser, another
   session of the same user, or by another user naming the session id.
+- **A step-up stands where it was made.** While the account's authenticator
+  counts only in some organizations
+  ([two-factor](user-two-factor-authentication.md)), `sessions.step_up_at` is
+  accepted only for the organization in `sessions.step_up_tenant_id`: the one
+  the step-up acted on, or the provider's organization for a provider sign-in
+  stamp. A step-up made outside any organization serves acts on the account
+  only. Every reader and writer names the organization acted on (the request's,
+  or the one set with `stepup.ActingOn`, as the MCP consent does); a test
+  lists the callers. For other accounts the column is NULL and nothing changes.
+  One exception: a person without a password, where the authenticator does not
+  count, is asked to sign in again and nothing else, so a fresh sign-in at the
+  session's own provider counts there (`step_up_by_provider`). A code or
+  password given in another organization never does.
+  When such a sign-in is followed by the account's own code in place (a new
+  session), the sign-in's proof goes with it unchanged, spent or not.
 
 ## Flow
 

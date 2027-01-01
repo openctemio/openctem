@@ -74,6 +74,14 @@ func (r *chainAuditRepo) ListChainEntries(_ context.Context, tenantID shared.ID,
 	out := make([]audit.ChainEntry, 0, len(r.chain))
 	for _, e := range r.chain {
 		if e.TenantID == tenantID && e.ChainPosition > afterPosition {
+			// The audit row comes with the entry, as the join does: only the
+			// chain's own organization.
+			if log, ok := r.logs[e.AuditLogID]; ok && log.TenantID() != nil && *log.TenantID() == tenantID {
+				e.Source = &audit.ChainSource{
+					Action: log.Action().String(), ResourceType: log.ResourceType().String(),
+					ResourceID: log.ResourceID(), Result: log.Result().String(), LoggedAt: log.Timestamp(),
+				}
+			}
 			out = append(out, e)
 		}
 		if limit > 0 && len(out) == limit {

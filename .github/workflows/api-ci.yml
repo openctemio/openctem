@@ -450,6 +450,11 @@ jobs:
       - name: Backup restore (real Postgres, partitioned tables)
         run: bash deploy/backup.restore.test.sh
 
+      # The bundled PostgreSQL started with the compose file's settings: its
+      # log holds no values, and backup.sh writes no statement to it.
+      - name: Database log (real Postgres, compose settings)
+        run: bash deploy/postgres-log.test.sh
+
       - name: Gateway Routing (production compose renders)
         working-directory: server/deploy
         run: |
