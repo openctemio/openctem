@@ -202,6 +202,9 @@ type mcpTool struct {
 	// permission: a permission is often wider than the act. The strictest
 	// counts, so a kind that asks is asked for (aiact.DecideAct).
 	Acts []aiact.Group
+	// alsoActs names the kinds of work one call does beyond the tool's own:
+	// they count like Acts, for this call only.
+	alsoActs func(ctx context.Context, tenantID string, args json.RawMessage) ([]aiact.Group, error)
 	// Also are permissions needed besides RequiredPerm, all of them; more
 	// names the ones that depend on the arguments, for example on how many
 	// records are named; one of more can be "a or b" (eitherPermission).
@@ -637,6 +640,7 @@ func (h *MCPHandler) toolsCall(w http.ResponseWriter, r *http.Request, req jsonr
 
 	run := func(ctx context.Context) ([]byte, *mcpError) { return h.callTool(ctx, tenantID, tool, p.Arguments) }
 	if tool.changes() {
+		ctx, r = withDecisionNote(ctx, r)
 		res, checked := h.beforeAct(r, tool, tenantID, p.Arguments)
 		if checked == nil {
 			isErr, _ := res["isError"].(bool)

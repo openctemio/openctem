@@ -522,6 +522,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 
 	// Vulnerability handler with user and asset services for enrichment
 	vulnHandler := handler.NewVulnerabilityHandler(svc.Vulnerability, v, log)
+	vulnHandler.SetSecretPlaces(repos.Finding)
 	vulnHandler.SetUserService(svc.User)
 	vulnHandler.SetViaLabels(repos.ViaLabel)
 	vulnHandler.SetAssetService(svc.Asset)
@@ -667,7 +668,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		// The scope notice names the organization's asset total only to a
 		// person whose role reads all of it in the web console.
 		mcpHandler.SetFullDataRoles(svc.DataScope)
-		mcpHandler.SetFindingDetails(findingdetails.NewService(repos.FindingEvidence, repos.FindingComment, repos.FindingActivity), cfg.MCP.DetailsPerHour)
+		mcpHandler.SetFindingDetails(findingDetails(repos), cfg.MCP.DetailsPerHour)
 		mcpAuth = apiKeyAuth.Handler
 	}
 	aiTriageHandler := handler.NewAITriageHandler(svc.AITriage, log)
@@ -888,6 +889,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		FindingRetestCheck: handler.NewFindingRetestCheckHandler(svc.RetestCheck, log),
 		FindingEvidenceItems: func() *handler.FindingEvidenceItemsHandler {
 			h := handler.NewFindingEvidenceItemsHandler(svc.Evidence, log)
+			h.SetCodeSources(repos.Finding, repos.Finding)
 			if svc.Pentest != nil {
 				h.SetPentestGate(svc.Pentest) // a pentest finding's evidence follows its campaign's rules
 			}
@@ -1392,6 +1394,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		handlers.OrganizationGate = svc.OrganizationGate
 	}
 	wireSignInLock(&handlers, repos, svc, deps.DB, log)
+	wireOrganizationSSO(&handlers, svc, deps.DB, log)
 	handlers.AdminSuspension = handler.NewAdminSuspensionHandler(svc.Suspension,
 		newPlatformUserService(repos, svc, cfg, deps.DB, log), log)
 	handlers.AdminSuspension.SetOrganizationDeletion(svc.OrgDeletion)
@@ -2309,6 +2312,7 @@ func newIngestReceiptHandler(cfg *config.Config, repos *Repositories, svc *Servi
 // enforcer when the upload is imported.
 func newFindingImportService(cfg *config.Config, repos *Repositories, svc *Services, log *logger.Logger) *findingimport.Service {
 	imp := findingimport.NewService(svc.Ingest, repos.Finding, repos.IngestReceipt, ingest.ParseVEXMode(cfg.Ingest.VEX), log)
+	imp.SetVEXRequestGuard(svc.Vulnerability)
 	imp.SetClosureSettings(svc.Tenant) // A full-coverage upload closes under the organization's closing mode
 	var audit findingimport.Auditor
 	if svc.Audit != nil {
@@ -2512,8 +2516,9 @@ func newCIRunService(cfg *config.Config, repos *Repositories, svc *Services, log
 	if svc.ImportMapping != nil {
 		ciSvc.SetMappingResolver(svc.ImportMapping)
 	}
-	ciSvc.SetUploadQueue(svc.IngestQueue, findingimport.NewService(svc.Ingest, repos.Finding, repos.IngestReceipt,
-		ingest.ParseVEXMode(cfg.Ingest.VEX), log))
+	imp := findingimport.NewService(svc.Ingest, repos.Finding, repos.IngestReceipt, ingest.ParseVEXMode(cfg.Ingest.VEX), log)
+	imp.SetVEXRequestGuard(svc.Vulnerability)
+	ciSvc.SetUploadQueue(svc.IngestQueue, imp)
 	return ciSvc
 }
 
@@ -2910,4 +2915,12 @@ func newRemediationCampaignHandler(svc *exposure.RemediationCampaignService, db 
 	h := handler.NewRemediationCampaignHandler(svc, log)
 	h.SetMemberNamer(postgres.NewScopeActorRepository(db))
 	return h
+}
+
+// findingDetails is the service behind the parts of one finding an AI
+// application may ask for.
+func findingDetails(repos *Repositories) *findingdetails.Service {
+	s := findingdetails.NewService(repos.FindingEvidence, repos.FindingComment, repos.FindingActivity)
+	s.SetSecretPlaces(repos.Finding)
+	return s
 }

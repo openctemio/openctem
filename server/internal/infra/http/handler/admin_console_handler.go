@@ -16,6 +16,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/admin"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/httpsec"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/password"
 )
@@ -62,7 +63,7 @@ func consoleFailureKey(ip string) string {
 	if ip == "" {
 		return ""
 	}
-	return "console:" + ip
+	return "console:" + httpsec.NetworkKey(ip)
 }
 
 // NewAdminConsoleHandler creates the handler. cookieSecure mirrors

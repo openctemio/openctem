@@ -185,7 +185,7 @@ func toFindingDTO(f *vulnerability.Finding, assetName string, whole bool) mcpFin
 		}(),
 		KEV:             f.IsInKEV(),
 		EPSSScore:       f.EPSSScore(),
-		SLAStatus:       string(f.SLAStatus()),
+		SLAStatus:       string(f.ReportedSLAStatus()),
 		SLADeadline:     f.SLADeadline(),
 		FirstDetectedAt: f.FirstDetectedAt(),
 		AssetOutOfScope: f.AssetOutOfScope(),

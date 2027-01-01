@@ -97,7 +97,7 @@ export default function AdminAnnouncementsPage() {
     <Main>
       <PageStack>
         <PageHeader
-          title={t('admin.nav.announcements', 'Announcements')}
+          title={t('admin.nav.announcements', 'Maintenance notices')}
           description={t(
             'admin.ann.description',
             'Notices every signed-in user sees as a banner while they are active: planned maintenance, warnings.'

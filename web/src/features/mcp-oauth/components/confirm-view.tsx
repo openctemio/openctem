@@ -242,7 +242,7 @@ export function ConfirmView({ id }: { id: string | null }) {
             onClick={() => void decide((shown) => approveConfirmation(shown.id, shown.digest))}
           >
             {busy && <Loader2 className="size-4 animate-spin" aria-hidden />}
-            {t('mcp.confirm.confirm', 'Confirm')}
+            {action?.press ?? t('mcp.confirm.confirm', 'Confirm')}
           </Button>
         )}
       </EntryActions>
@@ -413,9 +413,26 @@ interface DescribedAction {
   /** What the application concluded, in the reader's language. */
   result?: string
   needs?: string
+  /** What the button says, where "Confirm" would not tell what the press does. */
+  press?: string
 }
 
 type Translate = ReturnType<typeof useTranslation>['t']
+
+/** A press that applies the decision, or one that only files a request. */
+function pressLabel(code: string, t: Translate): string | undefined {
+  switch (code) {
+    case 'mcp.decide_finding_status.false_positive':
+      return t('mcp.confirm.markFalsePositiveNow', 'Mark as false positive now')
+    case 'mcp.decide_finding_status.accepted':
+      return t('mcp.confirm.acceptRiskNow', 'Accept the risk now')
+    case 'mcp.propose_finding_status.false_positive':
+    case 'mcp.propose_finding_status.accepted':
+      return t('mcp.confirm.sendRequest', 'Send a request')
+    default:
+      return undefined
+  }
+}
 
 const FIELDS = ['finding_id', 'finding', 'severity', 'content', 'client_visible', 'result', 'needs']
 
@@ -424,6 +441,8 @@ const CODES = new Set([
   'mcp.add_finding_comment',
   'mcp.propose_finding_status.false_positive',
   'mcp.propose_finding_status.accepted',
+  'mcp.decide_finding_status.false_positive',
+  'mcp.decide_finding_status.accepted',
   'mcp.withdraw_request.false_positive',
   'mcp.withdraw_request.accepted',
   'mcp.draft_pentest_finding',
@@ -465,6 +484,7 @@ function describeAction(
     lead,
     content: p.content,
     clientVisible: p.client_visible,
+    press: pressLabel(item.summary_code, t),
     result: result || undefined,
     needs: needed.join(', ') || undefined,
   }

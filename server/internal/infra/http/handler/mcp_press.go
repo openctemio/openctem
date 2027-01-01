@@ -137,6 +137,8 @@ func (h *MCPHandler) Press(r *http.Request, tenantID, userID, id shared.ID, dige
 	if ctx, err = h.mayPress(ctx, v, tool); err != nil {
 		return nil, h.pressStopped(r, v, err)
 	}
+	// stillAsShown marks a pressed decision page that still holds.
+	ctx, _ = withDecisionNote(ctx, r.WithContext(ctx))
 	tier, err := h.pressCheck(ctx, v, tool)
 	if err != nil {
 		return nil, h.pressStopped(r, v, err)
@@ -245,6 +247,10 @@ func (h *MCPHandler) stillAsShown(ctx context.Context, v *mcpoauthapp.Confirmati
 		return err
 	}
 	if p.Digest() == v.ViewDigest {
+		// The pressed page says the decision is applied, and is the page of now.
+		if n := decisionNoteOf(ctx); n != nil && p.Message != nil && strings.HasPrefix(p.Message.Code, decideFindingStatusCode) {
+			n.confirmedNow = true
+		}
 		return nil
 	}
 	view, err := h.confirmer.ReplaceConfirmation(ctx, v, p)

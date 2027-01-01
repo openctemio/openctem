@@ -232,7 +232,7 @@ export function AITriageButton({
       return (
         <>
           <AlertCircle className="h-4 w-4 me-2" />
-          {retryLabel ?? t('findings.aiTriage.button.retry', 'Retry AI triage')}
+          {retryLabel ?? t('findings.aiTriage.button.retry', 'Retry AI check')}
         </>
       )
     }
@@ -240,7 +240,7 @@ export function AITriageButton({
     return (
       <>
         {aiIcon}
-        {t('findings.aiTriage.button.label', 'AI triage')}
+        {t('findings.aiTriage.button.label', 'AI check')}
       </>
     )
   }

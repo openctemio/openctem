@@ -355,7 +355,7 @@ var seedOverrides = map[string]func(s *schemaSeeder) map[string]any{
 		id := shared.NewID().String()
 		mustExecTx(s.t, s.tx, `INSERT INTO users (id, email, name, kind, service_tenant_id) VALUES ($1, $2, 'FK Delete AI agent', 'service', $3)`,
 			id, "fkdel-ai-"+id+"@example.test", s.tenantID)
-		return map[string]any{"user_id": id, "attest_due_at": "2027-01-01T00:00:00Z"}
+		return map[string]any{"user_id": id, "attest_due_at": "tomorrow"}
 	},
 	"ai_runs": func(s *schemaSeeder) map[string]any {
 		return map[string]any{"ai_agent_id": s.rows["ai_agents"]["user_id"], "kind": "triage.v1"}

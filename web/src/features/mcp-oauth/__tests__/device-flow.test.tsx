@@ -67,9 +67,6 @@ describe('device code helpers', () => {
   })
   it('builds snippets for this instance with the terminal client id', () => {
     const s = buildSnippets('https://ctem.example/api/v1/mcp')
-    expect(s.sshForward).toContain(
-      `claude mcp add-json openctem '{"type":"http","url":"https://ctem.example/api/v1/mcp","oauth":{"callbackPort":33418,"scopes":"mcp:read mcp:write"}}'`
-    )
     expect(s.deviceBridge).toContain('--device-code')
     expect(s.deviceBridge).toContain(TERMINAL_CLIENT_ID)
     expect(JSON.parse(s.deviceBridgeJson).mcpServers.openctem.args).toContain(
@@ -149,6 +146,9 @@ describe('ConsentView for a terminal sign-in', () => {
         const url = String(input)
         if (url.endsWith('/approve')) {
           return new Response(JSON.stringify({ redirect_to: '' }), { status: 200 })
+        }
+        if (url.endsWith('/me/ai-access')) {
+          return new Response(JSON.stringify({ role: 'use', can_change: false }), { status: 200 })
         }
         return new Response(JSON.stringify(deviceConsent), { status: 200 })
       })

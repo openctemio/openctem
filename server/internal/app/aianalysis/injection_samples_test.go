@@ -12,6 +12,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/aibundle"
 	"github.com/openctemio/openctem/server/internal/app/aipolicy"
 	"github.com/openctemio/openctem/server/internal/app/aiprompt/injectiontest"
+	"github.com/openctemio/openctem/server/internal/app/codeview/codeviewtest"
 	"github.com/openctemio/openctem/server/pkg/aimask"
 	aidom "github.com/openctemio/openctem/server/pkg/domain/aianalysis"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -124,7 +125,7 @@ func sampleBundle(t *testing.T, c injectiontest.Case) (*vulnerability.Finding, *
 	if _, err := rand.Read(key); err != nil {
 		t.Fatal(err)
 	}
-	in := aibundle.Input{TenantID: tenantID, Finding: f, Ceiling: aipolicy.ClassRestricted, Policy: aimask.FullPolicy(), RunKey: key,
+	in := aibundle.Input{TenantID: tenantID, Finding: f, Ceiling: aipolicy.ClassRestricted, Policy: aimask.FullPolicy(), RunKey: key, Hidden: codeviewtest.Loaded(t, nil, f),
 		Asset: &aibundle.Asset{Name: c.Get(injectiontest.AssetName, "portal"), Type: "domain", Criticality: "high"}}
 	if text := c.Get(injectiontest.Knowledge, ""); text != "" {
 		in.Knowledge = []aibundle.Excerpt{{Ordinal: 1, Title: "Handbook", Body: text, Updated: "2026-01-01"}}

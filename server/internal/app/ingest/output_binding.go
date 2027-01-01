@@ -50,6 +50,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/sensorresult"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/stage"
+	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
 // ToolContractSource reads a sensor's current manifest, where tools ported
@@ -313,7 +314,7 @@ func (sp *contractSplit) anyHeld() bool {
 func (s *Service) bindOutputTypes(ctx context.Context, agt *sensor.Sensor, tenantID shared.ID, binding Binding,
 	report *ctis.Report, opts Options,
 ) (kept *ctis.Report, held, lost int) {
-	kept, held, lost, _, _ = s.bindOutputTypesFlagged(ctx, agt, tenantID, binding, report, opts)
+	kept, held, lost, _, _, _ = s.bindOutputTypesFlagged(ctx, agt, tenantID, binding, report, opts)
 	return kept, held, lost
 }
 
@@ -322,7 +323,7 @@ func (s *Service) bindOutputTypes(ctx context.Context, agt *sensor.Sensor, tenan
 func (s *Service) bindOutputTypesHolds(ctx context.Context, agt *sensor.Sensor, tenantID shared.ID, binding Binding,
 	report *ctis.Report, opts Options,
 ) (kept *ctis.Report, held, lost int, holds *contractHolds) {
-	kept, held, lost, holds, _ = s.bindOutputTypesFlagged(ctx, agt, tenantID, binding, report, opts)
+	kept, held, lost, holds, _, _ = s.bindOutputTypesFlagged(ctx, agt, tenantID, binding, report, opts)
 	return kept, held, lost, holds
 }
 
@@ -331,7 +332,7 @@ func (s *Service) bindOutputTypesHolds(ctx context.Context, agt *sensor.Sensor, 
 // flagged, contract_mismatch.go); nil when nothing.
 func (s *Service) bindOutputTypesFlagged(ctx context.Context, agt *sensor.Sensor, tenantID shared.ID, binding Binding,
 	report *ctis.Report, opts Options,
-) (kept *ctis.Report, held, lost int, holds *contractHolds, flagged *contractMismatch) {
+) (kept *ctis.Report, held, lost int, holds *contractHolds, flagged *contractMismatch, err error) {
 	if report != nil && binding.Kind != BindingCommand {
 		// Only a command binds a report to a capability; a claim alone
 		// never drives capability-specific handling.
@@ -339,7 +340,7 @@ func (s *Service) bindOutputTypesFlagged(ctx context.Context, agt *sensor.Sensor
 	}
 	if (binding.Kind != BindingCommand && binding.Kind != BindingLate) || report == nil ||
 		(len(report.Assets) == 0 && len(report.Findings) == 0 && len(report.Dependencies) == 0 && len(report.Endpoints) == 0) {
-		return report, 0, 0, nil, nil
+		return report, 0, 0, nil, nil, nil
 	}
 	tool := binding.Tool
 	if tool == "" && report.Tool != nil {
@@ -357,7 +358,7 @@ func (s *Service) bindOutputTypesFlagged(ctx context.Context, agt *sensor.Sensor
 	setReportCapability(report, boundCapability(rules, cmp.Or(binding.StepCapability, reportCapability(report)), tool))
 	s.checkCapabilityContract(ctx, agt, tenantID, tool, report)
 	if rules.empty() {
-		return report, 0, 0, nil, nil // no contract: a tool the catalog does not know, without a declaration
+		return report, 0, 0, nil, nil, nil // no contract: a tool the catalog does not know, without a declaration
 	}
 	sp := splitByContract(report, rules)
 	if sp.anyHeld() {
@@ -377,7 +378,7 @@ func (s *Service) bindOutputTypesFlagged(ctx context.Context, agt *sensor.Sensor
 		}
 	}
 	if !sp.anyHeld() {
-		return report, 0, 0, nil, flagged
+		return report, 0, 0, nil, flagged, nil
 	}
 	mode := s.ResultPolicy(ctx, tenantID).Mode
 	event := auditapp.NewSuccessEvent(audit.ActionSensorResultsQuarantined, audit.ResourceTypeSensor, agt.ID.String()).
@@ -405,27 +406,12 @@ func (s *Service) bindOutputTypesFlagged(ctx context.Context, agt *sensor.Sensor
 		s.auditAsync(auditapp.AuditContext{TenantID: tenantID.String()},
 			event.WithMessage(fmt.Sprintf("Sensor report applied with %d asset(s), %d finding(s) and %d dependency(ies) its tool does not produce (warn mode)",
 				sp.heldCount(), sp.heldFindings, sp.heldDependencies)))
-		return report, 0, 0, nil, flagged
+		return report, 0, 0, nil, flagged, nil
 	}
 
-	quarantineID, again := "", false
-	if s.results != nil {
-		payload, err := json.Marshal(sp.held)
-		if err == nil {
-			item := &sensorresult.Item{
-				TenantID: tenantID, SensorID: agt.ID, SensorType: string(s.sensorTypeOf(ctx, agt)),
-				Protocol: sensorresult.ProtocolV2, Route: opts.Route, ReportID: reportIDOf(ctx),
-				Reason: sensorresult.ReasonOutOfContract, Payload: payload,
-				AssetsCount: len(sp.held.Assets), FindingsCount: len(sp.held.Findings), ToolName: tool,
-			}
-			if err = s.results.Create(ctx, item, s.resultLimits); err == nil {
-				quarantineID, again = item.ID.String(), item.Again
-			}
-		}
-		if err != nil {
-			s.logger.Warn("out-of-contract output dropped: it could not be quarantined",
-				"sensor_id", agt.ID.String(), "tenant_id", tenantID.String(), "error", err)
-		}
+	quarantineID, again, err := s.holdForReview(ctx, agt, tenantID, sp, sensorresult.ReasonOutOfContract, tool, opts.Route)
+	if err != nil {
+		return nil, 0, 0, nil, nil, err
 	}
 	metrics.SensorUnsolicitedResultsTotal.WithLabelValues("out_of_contract_quarantined").Inc()
 	s.logger.Info("sensor report: output types its tool does not produce were held for review",
@@ -441,7 +427,44 @@ func (s *Service) bindOutputTypesFlagged(ctx context.Context, agt *sensor.Sensor
 	}
 	holds = &contractHolds{assetRefs: sp.heldAssetRefs, findings: sp.heldFindingIdx, lost: quarantineID == ""}
 	if quarantineID == "" {
-		return sp.kept, 0, sp.heldFindings, holds, flagged
+		return sp.kept, 0, sp.heldFindings, holds, flagged, nil
 	}
-	return sp.kept, sp.heldFindings, 0, holds, flagged
+	return sp.kept, sp.heldFindings, 0, holds, flagged, nil
+}
+
+// holdForReview stores the items the binding took out. A store that cannot
+// be reached is not a verdict on them: the error asks for the whole report to
+// run again, before any of it is applied, so nothing is lost and the store
+// recognizes what it already holds. The one refusal it reports instead is a
+// full quarantine: id is then empty, and the caller counts the items as not
+// kept and says so.
+func (s *Service) holdForReview(ctx context.Context, agt *sensor.Sensor, tenantID shared.ID, sp *contractSplit,
+	reason sensorresult.Reason, tool, route string,
+) (id string, again bool, err error) {
+	if s.results == nil {
+		return "", false, nil
+	}
+	payload, err := json.Marshal(sp.held)
+	if err != nil {
+		return "", false, fmt.Errorf("encode held results: %w", err)
+	}
+	item := &sensorresult.Item{
+		TenantID: tenantID, SensorID: agt.ID, SensorType: string(s.sensorTypeOf(ctx, agt)),
+		Protocol: sensorresult.ProtocolV2, Route: route, ReportID: reportIDOf(ctx),
+		Reason: reason, Payload: payload,
+		AssetsCount: len(sp.held.Assets), FindingsCount: len(sp.held.Findings), ToolName: tool,
+	}
+	err = s.results.Create(ctx, item, s.resultLimits)
+	switch {
+	case err == nil:
+		return item.ID.String(), item.Again, nil
+	case errors.Is(err, sensorresult.ErrFull):
+		s.logger.Warn("held sensor output was not kept: the results quarantine is full",
+			"sensor_id", agt.ID.String(), "tenant_id", tenantID.String(), "reason", string(reason))
+		return "", false, nil
+	}
+	s.logger.Warn("held sensor output could not be stored; the report is retried",
+		"sensor_id", agt.ID.String(), "tenant_id", tenantID.String(), "reason", string(reason),
+		"error", logger.SanitizeError(err))
+	return "", false, retryLater("held results", err)
 }

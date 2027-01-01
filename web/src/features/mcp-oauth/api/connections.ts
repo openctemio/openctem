@@ -36,12 +36,14 @@ export interface McpConnection {
   asks_first?: boolean
 }
 
-interface McpConnectionList {
+export interface McpConnectionList {
   data: McpConnection[]
   /** What the organization lets AI do with a comment; only in a person's own list. */
   comments?: 'run' | 'ask' | 'never'
   /** What the organization does with a change; only in a person's own list. */
   changes?: 'at_once' | 'ask' | 'read_only'
+  /** The newest sign-in the person allowed in the last hour that never arrived; only in their own list. */
+  not_received?: { client_name: string; allowed_at: string }
 }
 
 export interface McpScopeInfo {

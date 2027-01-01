@@ -4,6 +4,8 @@
  * keeps the two equal. Never a key or a token in a command.
  */
 
+import { SERVER_NAME } from './server-name'
+
 export const APPLICATION_IDS = [
   'claude-code',
   'claude-app',
@@ -84,12 +86,15 @@ export interface SetupCode {
   update?: string
   removeSkills?: string
   removeConnection?: string
+  /** Takes only the entry away, to add it with other settings. */
+  removeEntry?: string
 }
 
 /**
  * What an application asks for when its settings can name it: whatever the
- * person may do. On the sign-in page the person gives that or less. Without it
- * an application asks for the advertised scopes, which only read.
+ * person may do. On the sign-in page the person gives that or less. An
+ * application whose settings name nothing asks for the advertised scopes: the
+ * read scopes and mcp:write.
  */
 export const ASKED_SCOPES = ['mcp:read', 'mcp:write'] as const
 
@@ -98,17 +103,31 @@ export function claudeCodeSettings(url: string, oauth: { callbackPort?: number }
   return `'${JSON.stringify({ type: 'http', url, oauth: { ...oauth, scopes: ASKED_SCOPES.join(' ') } })}'`
 }
 
+/**
+ * Where OpenCode waits for the end of the sign-in. It signs in only with an id
+ * that the organization registered with this address.
+ */
+export const OPENCODE_RETURN_ADDRESS = 'http://127.0.0.1:19876/mcp/oauth/callback'
+
 const COPY_SKILLS = ['mkdir -p ~/.agents/skills', 'cp -R skills/. ~/.agents/skills/'].join('\n')
 
-/** The code of every application for the MCP endpoint at url. */
-export function buildSetup(url: string): Record<ApplicationId, SetupCode> {
+/**
+ * The code of every application for the MCP endpoint at url; clientId is the
+ * one registered for OpenCode, name what the application calls this server.
+ */
+export function buildSetup(
+  url: string,
+  clientId = 'CLIENT_ID',
+  name = SERVER_NAME
+): Record<ApplicationId, SetupCode> {
+  const removeFromClaude = `claude mcp remove --scope user ${name}`
   const lines = (...l: string[]) => l.join('\n')
   const json = (v: unknown) => JSON.stringify(v, null, 2)
   return {
     'claude-code': {
       connect: lines(
-        `claude mcp add-json --scope user openctem ${claudeCodeSettings(url)}`,
-        'claude mcp login openctem'
+        `claude mcp add-json --scope user ${name} ${claudeCodeSettings(url)}`,
+        `claude mcp login ${name}`
       ),
       skills: lines('claude plugin marketplace add ./', 'claude plugin install openctem@openctem'),
       update: 'claude plugin update openctem@openctem',
@@ -116,33 +135,31 @@ export function buildSetup(url: string): Record<ApplicationId, SetupCode> {
         'claude plugin uninstall openctem@openctem',
         'claude plugin marketplace remove openctem'
       ),
-      removeConnection: lines(
-        'claude mcp logout openctem',
-        'claude mcp remove --scope user openctem'
-      ),
+      removeConnection: lines(`claude mcp logout ${name}`, removeFromClaude),
+      removeEntry: removeFromClaude,
     },
     'claude-app': {},
     codex: {
-      connect: `codex mcp add openctem --url ${url}`,
+      connect: `codex mcp add ${name} --url ${url}`,
       skills: lines('codex plugin marketplace add ./', 'codex plugin add openctem@openctem'),
       update: 'codex plugin add openctem@openctem',
       removeSkills: lines(
         'codex plugin remove openctem@openctem',
         'codex plugin marketplace remove openctem'
       ),
-      removeConnection: 'codex mcp remove openctem',
+      removeConnection: `codex mcp remove ${name}`,
     },
     cursor: {
-      config: json({ mcpServers: { openctem: { url } } }),
+      config: json({ mcpServers: { [name]: { url } } }),
       skills: COPY_SKILLS,
     },
     vscode: {
-      config: json({ mcpServers: { openctem: { type: 'http', url, tools: ['*'] } } }),
+      config: json({ mcpServers: { [name]: { type: 'http', url, tools: ['*'] } } }),
       update: '/plugin update openctem',
       removeSkills: '/plugin uninstall openctem',
     },
     'copilot-cli': {
-      connect: `copilot mcp add --transport http openctem ${url}`,
+      connect: `copilot mcp add --transport http ${name} ${url}`,
       skills: lines(
         'copilot plugin marketplace add ./',
         'copilot plugin install openctem@openctem'
@@ -151,24 +168,27 @@ export function buildSetup(url: string): Record<ApplicationId, SetupCode> {
         'copilot plugin uninstall openctem@openctem',
         'copilot plugin marketplace remove openctem'
       ),
-      removeConnection: 'copilot mcp remove openctem',
+      removeConnection: `copilot mcp remove ${name}`,
     },
     gemini: {
       // Its command cannot name what to ask for.
       config: json({
-        mcpServers: { openctem: { httpUrl: url, oauth: { enabled: true, scopes: ASKED_SCOPES } } },
+        mcpServers: { [name]: { httpUrl: url, oauth: { enabled: true, scopes: ASKED_SCOPES } } },
       }),
       skills: 'gemini extensions install .',
       update: 'gemini extensions update openctem',
       removeSkills: 'gemini extensions uninstall openctem',
-      removeConnection: 'gemini mcp remove --scope user openctem',
+      removeConnection: `gemini mcp remove --scope user ${name}`,
     },
     opencode: {
-      connect: lines(`opencode mcp add openctem --url ${url}`, 'opencode mcp auth openctem'),
+      config: json({
+        mcp: { [name]: { type: 'remote', url, oauth: { clientId } } },
+      }),
+      connect: `opencode mcp auth ${name}`,
       skills: COPY_SKILLS,
-      removeConnection: 'opencode mcp logout openctem',
+      removeConnection: `opencode mcp logout ${name}`,
     },
-    kiro: { connect: `kiro-cli mcp add --name openctem --url ${url}` },
+    kiro: { connect: `kiro-cli mcp add --name ${name} --url ${url}` },
     goose: { skills: COPY_SKILLS },
     other: { skills: COPY_SKILLS },
     own: {},
