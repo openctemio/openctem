@@ -54,7 +54,7 @@ func TestAssetCoverage_BusyKeepsRefusals(t *testing.T) {
 		}
 	}
 	var unrechecked int
-	if err := g.r.db.QueryRow(`SELECT count(*) FROM asset_coverage WHERE tenant_id = $1 AND capability = 'resolve.dns'
+	if err := g.r.db.QueryRowContext(t.Context(), `SELECT count(*) FROM asset_coverage WHERE tenant_id = $1 AND capability = 'resolve.dns'
 		AND state = 'blocked' AND (next_due_at IS NULL OR next_due_at <= now())`, a.tenant.String()).Scan(&unrechecked); err != nil {
 		t.Fatal(err)
 	}
