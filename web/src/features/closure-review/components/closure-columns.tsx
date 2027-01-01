@@ -121,7 +121,8 @@ export function closureColumns<T extends ClosureRow>(
     },
     {
       id: 'asset',
-      meta: meta({ kind: 'asset', dropOrder: 1, label: label.asset }),
+      // The machine or repository is always shown.
+      meta: meta({ kind: 'asset', label: label.asset }),
       header: label.asset,
       enableSorting: false,
       cell: ({ row }) =>
@@ -138,7 +139,7 @@ export function closureColumns<T extends ClosureRow>(
       // The phone card and Display > Columns keep it below that frame.
       meta: meta({
         kind: 'text',
-        dropOrder: 4,
+        dropOrder: 1,
         label: opts.methodLabel,
       }),
       header: opts.methodLabel,

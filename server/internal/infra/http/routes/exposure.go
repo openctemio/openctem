@@ -569,6 +569,12 @@ func registerVulnerabilityRoutes(
 		r.DELETE("/", h.EndKeptOpen, middleware.Require(permission.FindingsVerify))
 	}, tenantMiddlewares...)
 
+	// The close waiting on one finding, shown on its page. Deciding it stays
+	// with closure-review/decide (findings:verify).
+	router.Group("/api/v1/findings/{id}/closure-proposal", func(r Router) {
+		r.GET("/", h.GetClosureProposal, middleware.Require(permission.FindingsRead))
+	}, tenantMiddlewares...)
+
 	// Approval management routes - tenant from JWT token
 	router.Group("/api/v1/approvals", func(r Router) {
 		r.GET("/", h.ListApprovals, middleware.Require(permission.FindingsRead))

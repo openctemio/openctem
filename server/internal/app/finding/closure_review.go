@@ -266,6 +266,31 @@ func (s *VulnerabilityService) ReopenAutoClosedNotFixed(ctx context.Context, ten
 	return nil
 }
 
+// ClosureProposalOfFinding returns the close waiting for a person on one
+// finding, or nil. The finding is read first (else not found), and the
+// proposal under the same rules as the list and the decision.
+func (s *VulnerabilityService) ClosureProposalOfFinding(ctx context.Context, tenantID, findingID string) (*vulnerability.FindingClosureProposal, error) {
+	f, err := s.workableFinding(ctx, tenantID, findingID)
+	if err != nil {
+		return nil, err
+	}
+	return s.waitingClose(ctx, f)
+}
+
+// waitingClose is the pending proposal of a finding the caller was already
+// checked for, or nil (also when the store keeps none).
+func (s *VulnerabilityService) waitingClose(ctx context.Context, f *vulnerability.Finding) (*vulnerability.FindingClosureProposal, error) {
+	repo, ok := s.findingRepo.(vulnerability.ClosureProposalRepository)
+	if !ok {
+		return nil, nil
+	}
+	_, scope, err := s.closureScope(ctx, f.TenantID().String())
+	if err != nil {
+		return nil, err
+	}
+	return repo.ClosureProposalOfFinding(ctx, f.TenantID(), scope, f.ID())
+}
+
 // KeptOpen returns the choice that keeps a finding open, or nil. The finding
 // must be in the caller's data scope (else not found).
 func (s *VulnerabilityService) KeptOpen(ctx context.Context, tenantID, findingID string) (*vulnerability.KeptOpen, error) {

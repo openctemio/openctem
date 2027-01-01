@@ -843,6 +843,28 @@ export interface KeptOpen {
   note?: string
 }
 
+/** The close waiting for a person on one finding. */
+export interface FindingClosureProposal {
+  id: string
+  method: string
+  tool: string
+  evidence_at: string
+  /** Looks in a row that did not find it; absent when unknown. */
+  looks?: number | null
+  clean_since: string
+  /** How often it was seen again after a proposed closing. */
+  came_back: number
+}
+
+export function useClosureProposal(findingId: string | undefined) {
+  const { currentTenant } = useTenant()
+  return useSWR<{ proposal: FindingClosureProposal | null }>(
+    currentTenant && findingId ? `/api/v1/findings/${findingId}/closure-proposal` : null,
+    get,
+    defaultConfig
+  )
+}
+
 /** Who keeps a finding open (null when nobody does, or a scan found it again since). */
 export function useKeptOpen(findingId: string | undefined) {
   const { currentTenant } = useTenant()

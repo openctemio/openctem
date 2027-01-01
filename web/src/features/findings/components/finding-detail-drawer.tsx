@@ -66,6 +66,7 @@ import { FindingTurnLine } from './finding-turn'
 import { FindingWhyItMatters } from './detail/finding-why-it-matters'
 import { FindingApprovalBand } from './detail/finding-approval-band'
 import { FindingDecisionReviewBand } from './detail/finding-decision-review-band'
+import { FindingCloseBand } from './detail/finding-close-band'
 import { FindingKeptOpenBand } from './detail/finding-kept-open-band'
 import { FindingOutOfScopeBand } from './detail/finding-out-of-scope-band'
 import { FindingFixCard } from './detail/finding-fix-card'
@@ -439,6 +440,7 @@ export function FindingDetailDrawer({
             <FindingOutOfScopeBand finding={detail} />
             <FindingApprovalBand findingId={detail.id} />
             <FindingDecisionReviewBand findingId={detail.id} />
+            <FindingCloseBand findingId={detail.id} status={detail.status} />
             <FindingKeptOpenBand findingId={detail.id} />
             <FindingAssetLiveness assetId={asset?.id} />
             <FindingWhyItMatters finding={detail} compact />

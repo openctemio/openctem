@@ -171,6 +171,16 @@ func TestBuildVerificationPlan_Methods(t *testing.T) {
 		}
 	})
 
+	// A clean scan already opened a close for a person: the method must not
+	// read as unavailable.
+	t.Run("a close waits for a person: covered scan available, with the reason", func(t *testing.T) {
+		p := buildVerificationPlan(verificationPlanInput{Status: "confirmed", Source: "dast", Severity: vulnerability.SeverityCritical,
+			AssetType: host, AssetActive: true, CoverageMode: "enforce", CloseWaiting: true})
+		if m := planMethod(t, p, VerifyMethodCoveredScan); !m.Available || m.Reason != VerifyReasonCloseWaits {
+			t.Errorf("covered scan with a close waiting = %+v", m)
+		}
+	})
+
 	t.Run("closed finding: nothing to run", func(t *testing.T) {
 		p := buildVerificationPlan(verificationPlanInput{Status: "resolved", Source: "dast", Severity: vulnerability.SeverityHigh,
 			AssetType: host, AssetActive: true, RetestKnown: true, RetestAvailable: true})
