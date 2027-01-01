@@ -68,7 +68,7 @@ func (fx *fixture) plainFindings(n, perAsset int) []shared.ID {
 	return ids
 }
 
-func (fx *fixture) count(q string, args ...any) int {
+func (fx *fixture) rows(q string, args ...any) int {
 	fx.t.Helper()
 	var n int
 	if err := fx.db.QueryRow(q, args...).Scan(&n); err != nil {
@@ -78,15 +78,15 @@ func (fx *fixture) count(q string, args ...any) int {
 }
 
 func (fx *fixture) checks() int {
-	return fx.count(`SELECT count(*) FROM commands WHERE tenant_id = $1 AND type = 'validate'`, fx.tenant.String())
+	return fx.rows(`SELECT count(*) FROM commands WHERE tenant_id = $1 AND type = 'validate'`, fx.tenant.String())
 }
 
 func (fx *fixture) checksOf(f shared.ID) int {
-	return fx.count(`SELECT count(*) FROM commands WHERE tenant_id = $1 AND payload->>'finding_id' = $2`, fx.tenant.String(), f.String())
+	return fx.rows(`SELECT count(*) FROM commands WHERE tenant_id = $1 AND payload->>'finding_id' = $2`, fx.tenant.String(), f.String())
 }
 
 func (fx *fixture) waiting() int {
-	return fx.count(`SELECT count(*) FROM durable_jobs WHERE tenant_id = $1 AND kind = 'finding_recheck'`, fx.tenant.String())
+	return fx.rows(`SELECT count(*) FROM durable_jobs WHERE tenant_id = $1 AND kind = 'finding_recheck'`, fx.tenant.String())
 }
 
 // later moves everything an hour into the past and finishes the checks: the
@@ -255,7 +255,7 @@ func TestRetestDB_RefusedTemplateCheckWaits(t *testing.T) {
 	}
 	fx.later()
 	r.tick()
-	if n := fx.count(`SELECT count(*) FROM finding_retests WHERE tenant_id = $1`, fx.tenant.String()); n != 5 || fx.waiting() != 0 {
+	if n := fx.rows(`SELECT count(*) FROM finding_retests WHERE tenant_id = $1`, fx.tenant.String()); n != 5 || fx.waiting() != 0 {
 		t.Fatalf("retests %d, waiting %d, want 5 and 0", n, fx.waiting())
 	}
 }

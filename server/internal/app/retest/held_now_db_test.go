@@ -17,15 +17,15 @@ func TestRetestDB_ValidateNowLimits(t *testing.T) {
 	ids := fx.plainFindings(4, 4)
 	ctx := context.Background()
 	for _, id := range ids[:3] {
-		if _, err := r.proof.ValidateNow(ctx, fx.tid, id); err != nil {
+		if _, err := r.proof.ValidateNow(ctx, fx.tenant, id); err != nil {
 			t.Fatalf("check now: %v", err)
 		}
 	}
-	_, err := r.proof.ValidateNow(ctx, fx.tid, ids[0])
+	_, err := r.proof.ValidateNow(ctx, fx.tenant, ids[0])
 	if !errors.Is(err, retestdom.ErrRateLimited) || !strings.Contains(err.Error(), "try again after ") {
 		t.Fatalf("again at once: %v", err)
 	}
-	_, err = r.proof.ValidateNow(ctx, fx.tid, ids[3])
+	_, err = r.proof.ValidateNow(ctx, fx.tenant, ids[3])
 	if !errors.Is(err, retestdom.ErrRateLimited) || !strings.Contains(err.Error(), "asset") {
 		t.Fatalf("fourth on one asset: %v", err)
 	}
