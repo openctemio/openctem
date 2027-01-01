@@ -72,9 +72,10 @@ func (h turnOnRoutes) number(q string, args ...any) int {
 	return n
 }
 
+// locked reports a pause of the signed-in person's own checks.
 func (h turnOnRoutes) locked(userID string) bool {
 	h.t.Helper()
-	return h.number(`SELECT count(*) FROM users WHERE id = $1 AND locked_until > NOW()`, userID) == 1
+	return h.number(`SELECT count(*) FROM sign_in_doors WHERE user_id = $1 AND kind = 'signed_in' AND locked_until > NOW()`, userID) == 1
 }
 
 // lockOut sends the wrong proof until the account is locked.

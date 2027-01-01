@@ -125,7 +125,7 @@ describe('Admin console sign-in (its own, no tenant session)', () => {
 
   // server/docs/specs/sign-in-with-the-right-password.md, R8.
   it.each([
-    [false, 'or reset your password.'],
+    [false, 'or reset it.'],
     [true, 'or ask your administrator for a reset link.'],
   ])('says after a refusal that failures pause sign-in (no email: %s)', async (noEmail, end) => {
     stubLocation('')
@@ -133,7 +133,7 @@ describe('Admin console sign-in (its own, no tenant session)', () => {
     signIn.mockRejectedValueOnce(new AdminApiError('Wrong email or password', 401))
     await signInWith('ops@acme.io', 'nope')
     const hint = await screen.findByTestId('sign-in-pause-hint')
-    expect(hint).toHaveTextContent('After several failures, sign-in pauses for a while')
+    expect(hint).toHaveTextContent('Several failures pause even the right password')
     expect(hint).toHaveTextContent(end)
     emailUnavailable.mockReturnValue(false)
   })
