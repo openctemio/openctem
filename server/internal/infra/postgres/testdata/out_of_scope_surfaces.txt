@@ -235,6 +235,7 @@ internal/infra/postgres/finding_old_report.go:FindingRepository.FindingsSeenLate
 internal/infra/postgres/finding_package_fix.go:FindingRepository.ListPackageFixSiblings	pending: work queues, scores and asset counts
 internal/infra/postgres/finding_page_facts.go:pageFactsSQL	counts the marked duplicates the reader may see, those on out-of-scope assets too: the filter is compiled without the defaults
 internal/infra/postgres/finding_page_facts.go:pageSQL	reads the rows of a page the caller has just read, by id: the list decided whether out-of-scope assets are in it
+internal/infra/postgres/finding_pentest_client_view.go:pentestClientViewSQL	reads findings the caller was already allowed to open, by id: whether out-of-scope assets are in them was decided then
 internal/infra/postgres/finding_pentest_duplicate.go:FindingRepository.SetPentestDuplicate	a pentest campaign's own findings: they stay visible inside the campaign
 internal/infra/postgres/finding_practice_columns.go:findingPracticeConflictSQL	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_rekey.go:FindingRekeyRepository.Holders	keeps records: matches or changes findings by key, shows and counts none
