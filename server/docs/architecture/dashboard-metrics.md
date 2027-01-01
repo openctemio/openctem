@@ -29,6 +29,16 @@ class). The `informational` filter of the findings list uses it. A test
 (`TestOpenFindingQueriesSeparateInformational`) fails when a query over open
 findings neither applies it nor records why it does not.
 
+## Counts on assets, groups and business units
+
+`GET /assets` rows, `GET /assets/stats`, asset groups and business units carry
+`work_count` and `informational_count` beside `finding_count`
+(`findings_total`, `total_findings`). The split uses the definition above.
+Held findings are not open and are in no count. Compliance results are in
+neither part; where `finding_count` includes them (an asset row), the two parts
+add up to less than it. The asset filters `has_findings` and `finding_count`
+leave held findings out, as the row does.
+
 ## Finding stats (`GET /dashboard/stats`)
 
 | Field | Formula |

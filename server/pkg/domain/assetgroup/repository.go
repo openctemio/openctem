@@ -216,12 +216,15 @@ func (f Filter) WithHasFindings(hasFindings bool) Filter {
 
 // Stats represents aggregated statistics for asset groups.
 type Stats struct {
-	Total            int64
-	ByEnvironment    map[Environment]int64
-	ByCriticality    map[Criticality]int64
-	TotalAssets      int64
-	TotalFindings    int64
-	AverageRiskScore float64
+	Total         int64
+	ByEnvironment map[Environment]int64
+	ByCriticality map[Criticality]int64
+	TotalAssets   int64
+	TotalFindings int64
+	// WorkCount and InformationalCount are the two parts of the open figure.
+	WorkCount          int64
+	InformationalCount int64
+	AverageRiskScore   float64
 	// FindingsAsOf is set when the finding counts lag: the time of the oldest
 	// finding change they do not contain yet.
 	FindingsAsOf *time.Time

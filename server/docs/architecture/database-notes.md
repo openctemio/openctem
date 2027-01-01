@@ -32,7 +32,7 @@ FROM assets a
 **Which findings count:** only open findings (`vulnerability.OpenStatusSQL`)
 on the default branch. The risk score uses the same counts.
 
-**The index behind the counts:** `idx_findings_asset_open_cover` holds the open
+**The index behind the counts:** `idx_findings_asset_open_parts` holds the open
 findings of an asset (`status` open, not `branch_only`) with every column the
 asset list, the asset figures and the attack-path graph count by. They read
 that index and not the `findings` table. When one of these counts reads

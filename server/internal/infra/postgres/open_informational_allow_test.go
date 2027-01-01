@@ -20,7 +20,6 @@ const (
 	openFixtime     = "fix times of closed findings, not a count of open ones"
 	openOutofscope  = "counts out-of-scope findings, which are said on their own line"
 	openSnapshotRun = "decides which organizations are due and runs daySnapshotSQL; it counts nothing itself"
-	openNotyet      = "counts every open finding; not yet moved to the one definition"
 	openBucounters  = "stored business-unit counters of every open finding; the screens read ScopedFindingCounts"
 	openHasany      = "asset filter or flag for having any open finding: an asset with only informational findings does have findings"
 	openPosture     = "exposure points by severity; informational severities carry no points"
@@ -41,19 +40,15 @@ var openWithoutInformational = map[string]string{
 	"internal/infra/http/handler/assistant_finding_tools.go:MCPHandler.sessionFindingStats":                           openMcpdefault,
 	"internal/infra/http/handler/assistant_finding_tools.go:applyListDefault":                                         openMcpdefault,
 	"internal/infra/http/handler/mcp_my_work.go:MCPHandler.workFindings":                                              openMcplist,
-	"internal/infra/postgres/asset_group_repository.go:groupFindingCounts":                                            openNotyet,
 	"internal/infra/postgres/asset_merge_plan.go:assetMergeSpecialRefs":                                               openRecord,
 	"internal/infra/postgres/asset_merge_plan.go:mergeDashboardFacts":                                                 openRecord,
-	"internal/infra/postgres/asset_repository.go:AssetRepository.GetAggregateStats":                                   openNotyet,
 	"internal/infra/postgres/asset_repository.go:AssetRepository.ListAllNodes":                                        openAsset,
 	"internal/infra/postgres/asset_repository.go:AssetRepository.buildWhereClause":                                    openHasany,
-	"internal/infra/postgres/asset_repository.go:AssetRepository.selectQuery":                                         openNotyet,
 	"internal/infra/postgres/asset_risk_queue_repository.go:AssetRiskQueueRepository.RefreshRollups":                  openAsset,
 	"internal/infra/postgres/asset_risk_queue_repository.go:AssetRiskQueueRepository.TopContributors":                 openAsset,
 	"internal/infra/postgres/asset_technology_software.go:AssetTechnologyRepository.OpenSoftwareFindings":             openCve,
 	"internal/infra/postgres/branch_repository.go:branchPresenceCTE":                                                  openRecord,
 	"internal/infra/postgres/business_unit_repository.go:BusinessUnitRepository.RecalculateCounts":                    openBucounters,
-	"internal/infra/postgres/business_unit_repository.go:BusinessUnitRepository.ScopedFindingCounts":                  openNotyet,
 	"internal/infra/postgres/cve_exposure_list_repository.go:FindingRepository.cveListDetails":                        openCve,
 	"internal/infra/postgres/cve_exposure_list_repository.go:cveListStatement":                                        openCve,
 	"internal/infra/postgres/cve_exposure_repository.go:FindingRepository.ListCVEExposureAssets":                      openCve,

@@ -579,6 +579,8 @@ func (r *AssetRepository) selectQuery(ctx context.Context) string {
 			   COALESCE(fc.finding_high_x, 0) as finding_high_x,
 			   COALESCE(fc.finding_medium_x, 0) as finding_medium_x,
 			   COALESCE(fc.finding_low_x, 0) as finding_low_x,
+			   COALESCE(fc.work_count, 0) as work_count,
+			   COALESCE(fc.informational_count, 0) as informational_count,
 			   a.description, a.tags, a.properties,
 			   a.provider, a.external_id, a.classification, a.sync_status, a.last_synced_at, a.sync_error,
 			   a.discovery_source, a.discovery_tool, a.discovered_at,
@@ -608,7 +610,10 @@ func (r *AssetRepository) selectQuery(ctx context.Context) string {
 				COUNT(*) FILTER (WHERE f.severity = 'critical' AND ` + exploitSignalClause + `) as finding_critical_x,
 				COUNT(*) FILTER (WHERE f.severity = 'high' AND ` + exploitSignalClause + `) as finding_high_x,
 				COUNT(*) FILTER (WHERE f.severity = 'medium' AND ` + exploitSignalClause + `) as finding_medium_x,
-				COUNT(*) FILTER (WHERE f.severity = 'low' AND ` + exploitSignalClause + `) as finding_low_x
+				COUNT(*) FILTER (WHERE f.severity = 'low' AND ` + exploitSignalClause + `) as finding_low_x,
+				-- the two parts of the open figure (compliance is in neither)
+				COUNT(*) FILTER (WHERE ` + vulnerability.WorkSQL("f.severity", "f.priority_class") + notComplianceExcl("f") + `) as work_count,
+				COUNT(*) FILTER (WHERE ` + vulnerability.InformationalSQL("f.severity", "f.priority_class") + notComplianceExcl("f") + `) as informational_count
 			FROM findings f
 			WHERE f.asset_id = a.id AND f.tenant_id = a.tenant_id AND ` + vulnerability.OpenStatusSQL("f.status") + ` AND ` + vulnerability.NotHeldSQL("f.verification_state") + ` AND NOT f.branch_only
 			  AND ` + pentestVisibilityCond(ctx, "f", "a.tenant_id") + `
@@ -936,6 +941,8 @@ func (r *AssetRepository) doScan(scan func(dest ...any) error) (*asset.Asset, er
 		findingHighX    int
 		findingMediumX  int
 		findingLowX     int
+		workCount       int
+		infoCount       int
 		description     sql.NullString
 		tags            pq.StringArray
 		properties      []byte
@@ -983,6 +990,7 @@ func (r *AssetRepository) doScan(scan func(dest ...any) error) (*asset.Asset, er
 		&scope, &exposure, &riskScore, &findingCount,
 		&findingCritical, &findingHigh, &findingMedium, &findingLow, &findingInfo,
 		&findingCritX, &findingHighX, &findingMediumX, &findingLowX,
+		&workCount, &infoCount,
 		&description, &tags, &properties,
 		&provider, &externalID, &classification, &syncStatus, &lastSyncedAt, &syncError,
 		&discoverySource, &discoveryTool, &discoveredAt,
@@ -1034,6 +1042,9 @@ func (r *AssetRepository) doScan(scan func(dest ...any) error) (*asset.Asset, er
 		HighExploitable:     findingHighX,
 		MediumExploitable:   findingMediumX,
 		LowExploitable:      findingLowX,
+
+		Work:          workCount,
+		Informational: infoCount,
 	})
 	a.RememberLoaded(properties)
 
@@ -1391,9 +1402,9 @@ func (r *AssetRepository) buildWhereClause(filter asset.Filter) (string, []any) 
 	// row (a data-integrity bug) can never flip this filter for someone else.
 	if filter.HasFindings != nil {
 		if *filter.HasFindings {
-			conditions = append(conditions, "EXISTS (SELECT 1 FROM findings f WHERE f.asset_id = a.id AND f.tenant_id = a.tenant_id AND "+vulnerability.OpenStatusSQL("f.status")+" AND NOT f.branch_only)")
+			conditions = append(conditions, "EXISTS (SELECT 1 FROM findings f WHERE f.asset_id = a.id AND f.tenant_id = a.tenant_id AND "+vulnerability.OpenStatusSQL("f.status")+" AND "+vulnerability.NotHeldSQL("f.verification_state")+" AND NOT f.branch_only)")
 		} else {
-			conditions = append(conditions, "NOT EXISTS (SELECT 1 FROM findings f WHERE f.asset_id = a.id AND f.tenant_id = a.tenant_id AND "+vulnerability.OpenStatusSQL("f.status")+" AND NOT f.branch_only)")
+			conditions = append(conditions, "NOT EXISTS (SELECT 1 FROM findings f WHERE f.asset_id = a.id AND f.tenant_id = a.tenant_id AND "+vulnerability.OpenStatusSQL("f.status")+" AND "+vulnerability.NotHeldSQL("f.verification_state")+" AND NOT f.branch_only)")
 		}
 	}
 
@@ -2856,7 +2867,9 @@ finding_counts AS (
   -- Open findings only (vulnerability.OpenStatusSQL): the same set as each
   -- row's finding_count and the has_findings filter, so "N with findings"
   -- and the findings total agree with the list.
-  SELECT f.asset_id, COUNT(*)::bigint AS cnt
+  SELECT f.asset_id, COUNT(*)::bigint AS cnt,
+    COUNT(*) FILTER (WHERE `+vulnerability.WorkSQL("f.severity", "f.priority_class")+notComplianceExcl("f")+`)::bigint AS work,
+    COUNT(*) FILTER (WHERE `+vulnerability.InformationalSQL("f.severity", "f.priority_class")+notComplianceExcl("f")+`)::bigint AS informational
   FROM findings f
   WHERE f.tenant_id = $1 AND f.asset_id IN (SELECT id FROM filtered) AND NOT f.branch_only
     AND `+vulnerability.OpenStatusSQL("f.status")+` AND `+vulnerability.NotHeldSQL("f.verification_state")+`
@@ -2870,6 +2883,10 @@ SELECT category, key, value FROM (
   SELECT 'with_findings',         '',                                  (SELECT COUNT(*)::float8 FROM finding_counts)
   UNION ALL
   SELECT 'findings_total',        '',                                  (SELECT COALESCE(SUM(cnt), 0)::float8 FROM finding_counts)
+  UNION ALL
+  SELECT 'work_count',            '',                                  (SELECT COALESCE(SUM(work), 0)::float8 FROM finding_counts)
+  UNION ALL
+  SELECT 'informational_count',   '',                                  (SELECT COALESCE(SUM(informational), 0)::float8 FROM finding_counts)
   UNION ALL
   SELECT 'high_risk',             '',                                  COUNT(*)::float8 FROM filtered WHERE risk_score >= 70
   UNION ALL
@@ -2973,6 +2990,10 @@ SELECT category, key, value FROM (
 			stats.WithFindings = int(value)
 		case "findings_total":
 			stats.FindingsTotal = int(value)
+		case "work_count":
+			stats.WorkCount = int(value)
+		case "informational_count":
+			stats.InformationalCount = int(value)
 		case "high_risk":
 			stats.HighRiskCount = int(value)
 		case "asset_type":

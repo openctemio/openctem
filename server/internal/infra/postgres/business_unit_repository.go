@@ -337,13 +337,15 @@ func (r *BusinessUnitRepository) ScopedFindingCounts(ctx context.Context, tenant
 	members := unitMembersSQL(` AND bua.business_unit_id = ANY($2::uuid[])`+cond) + ` bua
 		  JOIN assets a ON a.id = bua.asset_id AND a.tenant_id = $1 AND a.deleted_at IS NULL` + programAssetExcl(ctx, "a.")
 	query := `
-		SELECT bua.business_unit_id, SUM(s.finding_count), COALESCE(SUM(s.finding_count) FILTER (WHERE s.severity = 'critical'), 0)
+		SELECT bua.business_unit_id, SUM(s.finding_count), COALESCE(SUM(s.finding_count) FILTER (WHERE s.severity = 'critical'), 0),
+		       COALESCE(SUM(s.finding_count) FILTER (WHERE ` + vulnerability.InformationalSQL("s.severity", "s.priority_class") + `), 0)
 		  FROM ` + members + `
 		  JOIN dash_asset_state s ON s.tenant_id = $1 AND s.asset_id = bua.asset_id AND s.lens = 'open' AND ` + factViewerCond(ctx, "s", "$1", scope) + `
 		 GROUP BY 1`
 	if !built {
 		query = `
-		SELECT bua.business_unit_id, COUNT(*), COUNT(*) FILTER (WHERE f.severity = 'critical')
+		SELECT bua.business_unit_id, COUNT(*), COUNT(*) FILTER (WHERE f.severity = 'critical'),
+		       COUNT(*) FILTER (WHERE ` + vulnerability.InformationalSQL("f.severity", "f.priority_class") + `)
 		  FROM ` + members + `
 		  JOIN findings f ON f.asset_id = bua.asset_id AND f.tenant_id = $1 AND NOT f.branch_only AND NOT f.asset_out_of_scope
 		   AND ` + vulnerability.OpenStatusSQL("f.status") + ` AND ` + vulnerability.NotHeldSQL("f.verification_state") + notComplianceExcl("f") + `
@@ -358,7 +360,7 @@ func (r *BusinessUnitRepository) ScopedFindingCounts(ctx context.Context, tenant
 	for rows.Next() {
 		var raw string
 		var c businessunit.FindingCounts
-		if err := rows.Scan(&raw, &c.Open, &c.Critical); err != nil {
+		if err := rows.Scan(&raw, &c.Open, &c.Critical, &c.Informational); err != nil {
 			return nil, false, fmt.Errorf("count the findings of business units: %w", err)
 		}
 		id, err := shared.IDFromString(raw)
