@@ -54,13 +54,16 @@ func (c *capturedNotifications) Notify(_ context.Context, p notificationdom.Noti
 	return nil
 }
 
-func (c *capturedNotifications) NotifySSOChangePending(_ context.Context, ownerEmail, _, _, summary string) {
+func (c *capturedNotifications) NotifySSOChangePending(_ context.Context, _, ownerEmail, _, _, summary string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.emails = append(c.emails, ownerEmail+"|"+summary)
 }
 
-func (c *capturedNotifications) NotifySSOConnectionChanged(context.Context, string, string, string, auth.ConnectionChange) {
+func (c *capturedNotifications) NotifySSODraftWaiting(context.Context, string, string, string, string, string, string) {
+}
+
+func (c *capturedNotifications) NotifySSOConnectionChanged(context.Context, string, string, string, string, auth.ConnectionChange) {
 }
 
 func (c *capturedNotifications) reset() {

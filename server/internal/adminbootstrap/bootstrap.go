@@ -637,6 +637,17 @@ func signInAccount(ctx context.Context, tx *sql.Tx, st planStep) (userID, temp s
 	return st.existing.UserID, temp, err
 }
 
+// clearSignInPauses ends the account's sign-in pauses. It runs before the
+// account row is written: a sign-in try locks them in that order.
+func clearSignInPauses(ctx context.Context, tx *sql.Tx, userID string) error {
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE sign_in_doors SET failures = 0, locked_until = NULL, updated_at = NOW() WHERE user_id = $1`,
+		userID); err != nil {
+		return fmt.Errorf("clear sign-in pauses: %w", err)
+	}
+	return nil
+}
+
 // resetAccount gives a console-only account a new temporary password and ends
 // every other way in: second factor, linked identities, sessions, a waiting
 // reset link. A lock or suspension ends too, or the password would not help.
@@ -645,11 +656,15 @@ func resetAccount(ctx context.Context, tx *sql.Tx, userID string) (string, error
 	if err != nil {
 		return "", err
 	}
+	if err := clearSignInPauses(ctx, tx, userID); err != nil {
+		return "", err
+	}
 	res, err := tx.ExecContext(ctx, `
 		UPDATE users
 		   SET password_hash = $2, auth_provider = 'local', status = 'active', email_verified = TRUE,
 		       failed_login_attempts = 0, locked_until = NULL,
 		       password_reset_token = NULL, password_reset_expires_at = NULL,
+		       mail_reset_token = NULL, mail_reset_expires_at = NULL, mail_reset_sent_at = NULL,
 		       credentials_changed_at = clock_timestamp(), updated_at = NOW()
 		 WHERE id = $1 AND kind = 'person'`, userID, hash)
 	if err != nil {

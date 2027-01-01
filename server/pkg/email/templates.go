@@ -19,6 +19,12 @@ const (
 	TemplatePasswordReset Template = "password_reset"
 	// TemplatePasswordChanged is the password changed notification template.
 	TemplatePasswordChanged Template = "password_changed"
+	// TemplateSetupCode carries the code that proves a mailbox while an
+	// authenticator app is set up.
+	TemplateSetupCode Template = "setup_code"
+	// TemplateSetupCodeIssued tells an owner that the platform console issued
+	// a set-up code. It never carries the code.
+	TemplateSetupCodeIssued Template = "setup_code_issued"
 	// TemplateWelcome is the welcome email template.
 	TemplateWelcome Template = "welcome"
 	// TemplateTeamInvitation is the team invitation template.
@@ -128,6 +134,25 @@ type PasswordChangedData struct {
 	ChangedAt string
 	IPAddress string
 	AppName   string
+	Branding
+	Lang
+}
+
+// SetupCodeData holds data for the authenticator set-up code.
+type SetupCodeData struct {
+	Organization string
+	Code         string
+	AppName      string
+	Branding
+	Lang
+}
+
+// SetupCodeIssuedData holds data for the notice of a set-up code issued from
+// the platform console.
+type SetupCodeIssuedData struct {
+	Account      string
+	Organization string
+	AppName      string
 	Branding
 	Lang
 }
@@ -285,6 +310,19 @@ func (e *TemplateEngine) registerTemplates() {
 	e.templates[TemplatePasswordChanged] = &templateDef{
 		subject:  func(l string, _ any) string { return Text(l, "pwchanged.subject") },
 		bodyTmpl: bodyTemplate("password_changed", passwordChangedTemplate),
+	}
+	e.templates[TemplateSetupCode] = &templateDef{
+		subject: func(l string, d any) string {
+			// The code is in the body only: subjects show on lock screens
+			// and in mail logs.
+			c, _ := d.(SetupCodeData)
+			return Text(l, "setupCode.subject", c.AppName)
+		},
+		bodyTmpl: bodyTemplate("setup_code", setupCodeTemplate),
+	}
+	e.templates[TemplateSetupCodeIssued] = &templateDef{
+		subject:  func(l string, _ any) string { return Text(l, "setupCodeIssued.subject") },
+		bodyTmpl: bodyTemplate("setup_code_issued", setupCodeIssuedTemplate),
 	}
 	e.templates[TemplateWelcome] = &templateDef{
 		subject: func(l string, d any) string {
@@ -517,6 +555,67 @@ const passwordResetTemplate = `<!DOCTYPE html>
 
         <div class="footer">
             <p>{{t .Locale "common.sentTo" .Email}}</p>
+            <p>{{t .Locale "common.copyright" .AppName}}</p>
+            {{footer .Locale .Branding}}
+        </div>
+    </div>
+</body>
+</html>`
+
+const setupCodeTemplate = `<!DOCTYPE html>
+<html lang="{{lang .Locale}}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px; }
+        .container { background: #ffffff; border-radius: 8px; padding: 40px; border: 1px solid #e0e0e0; }
+        .header { text-align: center; margin-bottom: 30px; }
+        .code { font-size: 28px; font-weight: bold; letter-spacing: 6px; color: #0A1628; text-align: center; margin: 20px 0; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            {{template "brandHeader" .AppName}}
+        </div>
+
+        <h2>{{t .Locale "setupCode.heading"}}</h2>
+
+        <p class="code">{{.Code}}</p>
+
+        <p>{{t .Locale "setupCode.body" .Organization}}</p>
+
+        <div class="footer">
+            <p>{{t .Locale "common.copyright" .AppName}}</p>
+            {{footer .Locale .Branding}}
+        </div>
+    </div>
+</body>
+</html>`
+
+const setupCodeIssuedTemplate = `<!DOCTYPE html>
+<html lang="{{lang .Locale}}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px; }
+        .container { background: #ffffff; border-radius: 8px; padding: 40px; border: 1px solid #e0e0e0; }
+        .header { text-align: center; margin-bottom: 30px; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            {{template "brandHeader" .AppName}}
+        </div>
+
+        <h2>{{t .Locale "setupCodeIssued.heading"}}</h2>
+
+        <p>{{t .Locale "setupCodeIssued.body" .Account .Organization}}</p>
+
+        <div class="footer">
             <p>{{t .Locale "common.copyright" .AppName}}</p>
             {{footer .Locale .Branding}}
         </div>

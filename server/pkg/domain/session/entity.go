@@ -45,8 +45,11 @@ type Session struct {
 	// ownFactorAt: when the person proved the account's own second factor for
 	// a session an organization's identity provider issued. Zero: not proven.
 	ownFactorAt time.Time
-	createdAt   time.Time
-	updatedAt   time.Time
+	// secondStepLimited: the second step of this session used an
+	// authenticator that counted only in some organizations.
+	secondStepLimited bool
+	createdAt         time.Time
+	updatedAt         time.Time
 }
 
 // MFAEvidence reports whether the identity provider proved a second factor
@@ -64,6 +67,14 @@ func (s *Session) OwnFactorAt() time.Time { return s.ownFactorAt }
 // SetOwnFactorAt records it, before the session is persisted.
 func (s *Session) SetOwnFactorAt(at time.Time) { s.ownFactorAt = at }
 
+// SecondStepLimited reports a session whose second step used an authenticator
+// that counted only in some organizations. It is recorded at sign-in and never
+// derived from the account's present state.
+func (s *Session) SecondStepLimited() bool { return s.secondStepLimited }
+
+// SetSecondStepLimited records it, before the session is persisted.
+func (s *Session) SetSecondStepLimited(v bool) { s.secondStepLimited = v }
+
 // ContinueFederation makes s the continuation of from, the same sign-in at the
 // same identity provider: method, issuing organization and connection, the provider's session
 // for its logout, and its proof of a second factor. It is as old as from and
@@ -76,6 +87,7 @@ func (s *Session) ContinueFederation(from *Session) {
 	s.idpConnectionID = from.idpConnectionID
 	s.idpIssuer, s.idpSID, s.idpSub = from.idpIssuer, from.idpSID, from.idpSub
 	s.mfaEvidence = from.mfaEvidence
+	s.secondStepLimited = from.secondStepLimited
 	s.createdAt = from.createdAt
 	if from.expiresAt.Before(s.expiresAt) {
 		s.expiresAt = from.expiresAt

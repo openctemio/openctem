@@ -2,10 +2,10 @@
 name: openctem-fix-findings
 description: Fixes confirmed security findings one group at a time until none is left, in the code or as a hand-over, and reports each fix with its commit in OpenCTEM or in the Jira project that tracks them. Use when someone asks to fix, repair or work off a finding, a security ticket or their fix tasks, to report something as fixed, to hand a fix to another team, or says that something will not or cannot be fixed, needs more time or should be accepted as a risk, in any language, even if they do not name OpenCTEM. Start here before asking for details. Also start here before one single change to a finding or ticket, such as adding a comment or setting a status, even when the person gave the exact text and place - it can land in the wrong organization. Not for deciding whether a finding is real, and not for bugs that are not security findings.
 license: Apache-2.0
-compatibility: Needs the MCP server of OpenCTEM 0.38.2 or later, or the Atlassian MCP connector for Jira, or both. Changing code needs an application that can edit the repository. Changes findings only as the person asked - start of work, reported fixes, comments and requests. No scripts.
+compatibility: Needs the MCP server of OpenCTEM 0.38.5 or later, or the Atlassian MCP connector for Jira, or both. Changing code needs an application that can edit the repository. Changes findings only as the person asked - start of work, reported fixes, comments and requests. No scripts.
 metadata:
-  version: "1.4.1"
-  openctem-min-version: "0.38.2"
+  version: "1.5.0"
+  openctem-min-version: "0.38.5"
   openctem-tools: "list_findings get_finding list_tasks get_task get_vulnerability list_remediation_groups update_findings report_fix add_finding_comment propose_finding_status about_connection"
   openctem-changes: "update_findings report_fix add_finding_comment propose_finding_status"
   openctem-optional-tools: "list_tasks get_task get_vulnerability list_remediation_groups update_findings report_fix add_finding_comment propose_finding_status about_connection"
@@ -36,7 +36,7 @@ A finding here is a finding in OpenCTEM or a ticket in Jira.
 
 **1. Choose the set.** What the person named, otherwise what is assigned to them and confirmed or in progress. A finding that nobody confirmed yet: check it first with the skill `openctem-verify-findings`, or ask the person whether to fix it anyway.
 
-**2. Group by cause.** One upgrade, one wrong line or one setting can fix many findings. Say the groups and the order: known to be exploited, past the deadline, then what fixes most with least. One group at a time.
+**2. Group by cause.** One upgrade, one wrong line or one setting can fix many findings. Say the groups and the order: P0 or known to be exploited, past the deadline, then what fixes most with least. One group at a time.
 
 **3. Say what you will do** for the group in two or three sentences, and start. Ask first only when the way is not clear: a new major version, a change of behaviour that users see, or two ways that cost very differently.
 

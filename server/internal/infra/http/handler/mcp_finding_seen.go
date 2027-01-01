@@ -188,7 +188,7 @@ func (h *MCPHandler) seeFindings(ctx context.Context, tenantID string, ids []sha
 	case len(parts) > 0 && !middleware.IsDelegatedCredential(ctx):
 		return nil, nil, toolInputError{"description, location, evidence, comments and history are for connected applications"}
 	case !middleware.HasPermission(ctx, string(permission.FindingsRead)):
-		return nil, nil, fmt.Errorf("%w: %s", shared.ErrForbidden, sayMissing(ctx, false, string(permission.FindingsRead)))
+		return nil, nil, fmt.Errorf("%w: %s", shared.ErrForbidden, sayMissing(ctx, string(permission.FindingsRead)))
 	}
 	found, err := h.findings.GetFindingsWithScope(ctx, tenantID, ids, actingUser(ctx), callerIsAdmin(ctx))
 	if err != nil {
@@ -201,7 +201,11 @@ func (h *MCPHandler) seeFindings(ctx context.Context, tenantID string, ids []sha
 	assets := h.assetsOf(ctx, tenantID, out)
 	var details map[shared.ID]findingdetails.Details
 	if len(open) > 0 {
-		if details, err = h.details.Read(ctx, open, parts, connectionOf(ctx), sourcesOf(assets)); err != nil {
+		sources := sourcesOf(assets)
+		if slices.Contains(parts, findingdetails.PartEvidence) {
+			h.confirmSources(ctx, tenantID, open, sources)
+		}
+		if details, err = h.details.Read(ctx, open, parts, connectionOf(ctx), sources); err != nil {
 			h.logger.Error("mcp: details of findings", "findings", len(open), "error", err)
 			details = nil
 		}
@@ -367,6 +371,32 @@ func sourcesOf(assets map[shared.ID]*assetdom.Asset) findingdetails.Sources {
 	return out
 }
 
+// confirmSources marks the repositories of the findings that the organization
+// confirmed and the person may see, all in one go. When that cannot be read they
+// stay what they are without it: a claim of a report.
+func (h *MCPHandler) confirmSources(ctx context.Context, tenantID string, open []*vulnerability.Finding, sources findingdetails.Sources) {
+	names := map[shared.ID]string{}
+	for _, f := range open {
+		if s := sources[f.AssetID()]; s.Repository && findingdetails.InCode(f) {
+			names[f.AssetID()] = s.Name
+		}
+	}
+	tid, err := shared.IDFromString(tenantID)
+	if h.repositories == nil || len(names) == 0 || err != nil {
+		return
+	}
+	confirmed, err := h.repositories.Confirmed(ctx, tid, names)
+	if err != nil {
+		h.logger.Warn("mcp: confirmed repositories", "error", logger.SanitizeError(err))
+		return
+	}
+	for id, r := range confirmed {
+		s := sources[id]
+		s.Confirmed = &r
+		sources[id] = s
+	}
+}
+
 // turnsOf says whose turn each finding is that is not kept back, in one read.
 // When that fails there is no answer rather than one with a wrong turn.
 func (h *MCPHandler) turnsOf(ctx context.Context, tenantID string, seen map[shared.ID]findingSeen) (map[shared.ID]vulnerability.FindingTurn, error) {
@@ -396,9 +426,26 @@ func (h *MCPHandler) findingFacts(ctx context.Context, tenantID string, f *vulne
 		name = a.Name()
 	}
 	whole := h.wholeAddresses(ctx, f)
-	dto := mcpFindingDetail{toFindingDTO(f, name, whole), toFindingTarget(f, a, whole), toFindingFacts(f)}
+	dto := mcpFindingDetail{mcpFindingDTO: toFindingDTO(f, name, whole),
+		mcpFindingTarget: toFindingTarget(f, a, whole), mcpFindingFacts: toFindingFacts(f)}
+	dto.NotSeenNote, dto.HeldNote = mcpFlagNotes(f)
 	dto.ConsoleURL = h.findingURL(ctx, tenantID, dto.ID)
+	dto.SLACorrection = h.slaCorrectionOf(ctx, f)
 	return dto
+}
+
+// slaCorrectionOf reads the correction of a finding's deadline; f is one the
+// caller has already been let see.
+func (h *MCPHandler) slaCorrectionOf(ctx context.Context, f *vulnerability.Finding) *FindingSLACorrectionResponse {
+	if h.work.SLAClock == nil || f.SLADeadline() == nil {
+		return nil
+	}
+	c, err := h.work.SLAClock.SLAClock(ctx, f.TenantID(), f.ID())
+	if err != nil {
+		h.logger.Debug("mcp sla correction: clock read failed", "error", logger.SanitizeError(err))
+		return nil
+	}
+	return slaCorrectionResponse(c, f)
 }
 
 // fitFinding puts facts and details together in at most limit bytes. All texts

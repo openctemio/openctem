@@ -253,17 +253,17 @@ function useGroupHint(g: RefusalGroup): string {
     case 'sensorPrivate':
       return t(
         'scans.groups.sensorPrivateHint',
-        "Ask the host's owner to run this command on the sensor's host, then check again. An older sensor needs an update first."
+        "Ask the host's owner to run this on the sensor's host, then check again."
       )
     case 'sensorNew':
       return t(
         'scans.groups.sensorNewHint',
-        'The sensors of this zone are new and only look, they do not scan. Open the sensor and allow scanning.'
+        "Open one of this zone's new sensors and allow it to scan."
       )
     case 'zoneChoice':
       return t(
         'scans.groups.zoneChoiceHint',
-        'Several sites use this address range. Pick the scan zone for this scan.'
+        'Several sites use this address range, so pick the scan zone for this scan.'
       )
     case 'unresolved':
       return t(

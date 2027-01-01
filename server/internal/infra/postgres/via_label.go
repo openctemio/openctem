@@ -30,12 +30,12 @@ var errUnlabeledWrite = errors.New("an AI agent's change must run in a transacti
 var labelGuarded = nameSet(`audit_logs finding_activities finding_comments finding_status_approvals
 	finding_severity_requests finding_retests remediation_tasks remediation_task_events scan_runs
 	scan_approval_requests pentest_retests notifications notification_outbox
-	findings finding_evidence pentest_campaign_members repository_branches finding_branch_occurrences`) //nolint:gochecknoglobals // fixed list
+	finding_ai_results findings finding_evidence pentest_campaign_members repository_branches finding_branch_occurrences`) //nolint:gochecknoglobals // fixed list
 
 // labelGuardedFuncs are the database functions a statement can call that write
 // one of those tables, directly or through another function. The same test
 // keeps it equal to the schema.
-var labelGuardedFuncs = nameSet(`audit_chain_prune_prefix finding_evidence_bump_version
+var labelGuardedFuncs = nameSet(`audit_chain_prune_prefix end_finding_ai_results finding_evidence_bump_version
 	flag_single_person_decision_review promote_branch_only_findings refresh_branch_finding_counts`) //nolint:gochecknoglobals // fixed list
 
 func nameSet(names string) map[string]bool {

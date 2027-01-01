@@ -95,7 +95,7 @@ Base: `/api/v1/organization/settings/sso`, group built with `buildTokenTenantMid
 
 `setup.reason` is `set_by_platform` or `locked`; `setup.locked` is `{at, reason}` and never names a person. `turn_on.way` is only sent to an owner (section 9). SAML and Okta connections are listed too; an owner may disconnect them, not change them. `set_by` is `organization` when the row's last turn-on came through this API, else `platform`.
 
-`review` answers the draft's real values, `prepared_by` with role, the test, `replaces` (old `client_id`, or null), `members`, `sso_required`, `new_people` (`domains`, `role`; empty means nobody new) and `seen`. `seen` is the SHA-256 of all of these in a fixed order, except the member count. The server works it out again at turn-on.
+`review` answers the draft's real values, `prepared_by` with role, the test, `replaces` (old `client_id`, or null), `kept` (null without a replaced connection, else its `domains`, `auto_provision`, `role` and `on`, which turning on leaves as they are, except that the connection is on afterwards), `members`, `sso_required`, `new_people` (`domains`, `role`; empty means nobody new) and `seen`. `seen` is the SHA-256 of all of these in a fixed order, except the member count. The server works it out again at turn-on.
 
 Provider rules:
 
@@ -189,7 +189,7 @@ The daily sweep (`internal/infra/controller/sso_secret_expiry.go`) deletes draft
 
 **Microsoft.** The directory id is pinned as today. The test needs `xms_edov`, as a sign-in does.
 
-**New people.** At review the server looks for proved domains of the organization that admit new people by themselves (`jitProvisioningAllowed`, `sso.go:1034`); for Google only `hd` itself. With one or more, the review lists them with the role and the connection stores `auto_provision = true`. With none it stores false and the review says nobody new gets in. This is for a new connection, whose `default_role` is `viewer`; a replaced one keeps its own values. A later domain change follows its own rules.
+**New people.** At review the server looks for proved domains of the organization that admit new people by themselves (`jitProvisioningAllowed`, `sso.go:1034`); for Google only `hd` itself. With one or more, the review lists them with the role and the connection stores `auto_provision = true`. With none it stores false and the review says nobody new gets in. This is for a new connection, whose `default_role` is `viewer`. A replaced one keeps its own values: the review shows them under `kept`, and lists as new people every domain the kept connection admits, not only the tested workspace's. A later domain change follows its own rules.
 
 **Turn-on transaction**, in this order:
 
@@ -197,7 +197,7 @@ The daily sweep (`internal/infra/controller/sso_secret_expiry.go`) deletes draft
 2. Lock the draft row; compare `revision`; check the test and its age, and the secret's date.
 3. Read the actor's membership `FOR SHARE` and run the SQL of `IsActiveOwner` (`organization_status_repository.go:116`) in this transaction.
 4. Refuse when a platform proposal for this provider waits (`idp_create`, or `idp_update` of this connection).
-5. Work out the review again and compare `seen`.
+5. Work out the review again and compare `seen`. Who the connection would admit, whether a Google Workspace is the same one and whether there is room are asked right before the transaction, so the transaction waits for no second database connection. Inside it only those answers are given: if the replaced connection or the number of connections is no longer what was asked about, it refuses with `DRAFT_CHANGED`.
 6. An existing connection for the provider: same directory (Microsoft) or same workspace domain (Google), else `OTHER_DIRECTORY`. For Google it is the same workspace when `googleWorkspaceDomainRefusal` would let `hd` in through the existing row. No connection: check the plan's room.
 7. New: insert, with `issuer_url` null and the provider's default scopes. Existing: change only `client_id`, secret, expiry date, `is_active = true` and `set_up_by_organization_at`. Its domains, admission and role stay as they were, and the review shows them, so changing a secret never opens or closes the door for anybody.
 8. Delete the draft.
@@ -251,3 +251,7 @@ A failed notice never undoes the change; it is logged.
 | `platform`, with `reason` | as the row above, but the emailed code cannot be used: `no_mail`, `address`, `other_organization`, `not_confirmed` | ownlast, then ownapp, owndone |
 
 There is no `another_owner`. `another_owner_can` is a yes or no that adds one quiet line to the review; no owner is named. `GetMFAStatus.Supported` cannot decide this: it looks at the account and says yes for a company Microsoft account that `SessionMFAChallenge` then refuses (`mfa.go:521`, `:839`). PR 2a makes it look at the session too. Everything else is in section 12b.
+
+## Known limits
+
+- A session opened through one organization's connection opens another organization when that one trusts the first, and also when the account has no sign-in of its own (no password, no social sign-in and no authenticator that counts there). Such an account was made through the first organization's connection and admitted by the second.

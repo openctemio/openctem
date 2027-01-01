@@ -828,7 +828,9 @@ the platform admin console (RFC-022); on the tenant plane they do not exist:
   here) (`/api/v1/admin/shared-sensors`, `internal/app/sensor/shared_fleet.go`,
   `postgres/shared_fleet_repository.go`). Any administrator: the instance
   sensors, queued and running jobs per tool lane, per-organization counts
-  (queued, running, completed and failed in 24 hours) and job metadata. The
+  (queued, running, completed and failed in 24 hours), job metadata, and what
+  a sensor registered (`/{sensor_id}/manifest`, `/{sensor_id}/config-report`,
+  [spec](../specs/shared-sensor-manifest.md)). The
   read model names its columns, so a job row never carries the payload,
   result or error text. A job's targets and logs: `POST
   /jobs/{job_id}/view`, super or ops admin, reason, rate-limited, high admin

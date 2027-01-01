@@ -23,16 +23,16 @@ func TestStepUp(t *testing.T) {
 	t.Run("password account without TOTP needs the password", func(t *testing.T) {
 		h := newMFAHarness(t)
 		uid := h.seedUser(t, "p@example.com").String()
-		if m, _ := h.svc.StepUpMethodFor(ctx, uid); m != authapp.StepUpPassword {
+		if m, _ := h.svc.StepUpMethodFor(ctx, uid, ""); m != authapp.StepUpPassword {
 			t.Fatalf("method %q", m)
 		}
-		if err := h.svc.VerifyStepUp(ctx, uid, "", authapp.StepUpProof{}); !errors.Is(err, authapp.ErrStepUpRequired) {
+		if err := h.svc.VerifyStepUp(ctx, uid, "", "", authapp.StepUpProof{}); !errors.Is(err, authapp.ErrStepUpRequired) {
 			t.Fatalf("no proof: %v", err)
 		}
-		if err := h.svc.VerifyStepUp(ctx, uid, "", authapp.StepUpProof{Password: "wrong-password"}); !errors.Is(err, authapp.ErrStepUpFailed) {
+		if err := h.svc.VerifyStepUp(ctx, uid, "", "", authapp.StepUpProof{Password: "wrong-password"}); !errors.Is(err, authapp.ErrStepUpFailed) {
 			t.Fatalf("wrong password: %v", err)
 		}
-		if err := h.svc.VerifyStepUp(ctx, uid, "", authapp.StepUpProof{Password: mfaTestPassword}); err != nil {
+		if err := h.svc.VerifyStepUp(ctx, uid, "", "", authapp.StepUpProof{Password: mfaTestPassword}); err != nil {
 			t.Fatalf("right password: %v", err)
 		}
 	})
@@ -43,20 +43,20 @@ func TestStepUp(t *testing.T) {
 		uid := id.String()
 		secret, recovery := h.enroll(t, id)
 		h.forgetLastStep(id)
-		if m, _ := h.svc.StepUpMethodFor(ctx, uid); m != authapp.StepUpTOTP {
+		if m, _ := h.svc.StepUpMethodFor(ctx, uid, ""); m != authapp.StepUpTOTP {
 			t.Fatalf("method %q", m)
 		}
-		if err := h.svc.VerifyStepUp(ctx, uid, "", authapp.StepUpProof{Password: mfaTestPassword}); !errors.Is(err, authapp.ErrStepUpRequired) {
+		if err := h.svc.VerifyStepUp(ctx, uid, "", "", authapp.StepUpProof{Password: mfaTestPassword}); !errors.Is(err, authapp.ErrStepUpRequired) {
 			t.Fatalf("password instead of TOTP: %v", err)
 		}
-		if err := h.svc.VerifyStepUp(ctx, uid, "", authapp.StepUpProof{TOTP: recovery[0]}); !errors.Is(err, authapp.ErrStepUpFailed) {
+		if err := h.svc.VerifyStepUp(ctx, uid, "", "", authapp.StepUpProof{TOTP: recovery[0]}); !errors.Is(err, authapp.ErrStepUpFailed) {
 			t.Fatalf("recovery code: %v", err)
 		}
 		code := currentCode(t, secret)
-		if err := h.svc.VerifyStepUp(ctx, uid, "", authapp.StepUpProof{TOTP: code}); err != nil {
+		if err := h.svc.VerifyStepUp(ctx, uid, "", "", authapp.StepUpProof{TOTP: code}); err != nil {
 			t.Fatalf("valid code: %v", err)
 		}
-		if err := h.svc.VerifyStepUp(ctx, uid, "", authapp.StepUpProof{TOTP: code}); !errors.Is(err, authapp.ErrStepUpFailed) {
+		if err := h.svc.VerifyStepUp(ctx, uid, "", "", authapp.StepUpProof{TOTP: code}); !errors.Is(err, authapp.ErrStepUpFailed) {
 			t.Fatalf("replayed code: %v", err)
 		}
 	})
@@ -66,7 +66,7 @@ func TestStepUp(t *testing.T) {
 		uid := h.seedUser(t, "l@example.com").String()
 		var err error
 		for range 20 {
-			err = h.svc.VerifyStepUp(ctx, uid, "", authapp.StepUpProof{Password: "wrong-password"})
+			err = h.svc.VerifyStepUp(ctx, uid, "", "", authapp.StepUpProof{Password: "wrong-password"})
 			if errors.Is(err, authapp.ErrAccountLocked) {
 				break
 			}
@@ -74,7 +74,7 @@ func TestStepUp(t *testing.T) {
 		if !errors.Is(err, authapp.ErrAccountLocked) {
 			t.Fatalf("no lockout after repeated failures: %v", err)
 		}
-		if err := h.svc.VerifyStepUp(ctx, uid, "", authapp.StepUpProof{Password: mfaTestPassword}); err == nil {
+		if err := h.svc.VerifyStepUp(ctx, uid, "", "", authapp.StepUpProof{Password: mfaTestPassword}); err == nil {
 			t.Fatal("a locked account passed step-up")
 		}
 	})
@@ -87,11 +87,11 @@ func TestVerifySessionStepUp_OpensTheWindowOnlyForAnAcceptedProof(t *testing.T) 
 	h, sess := newLinkProofHarness(t)
 	uid, sid := h.seedUser(t, "p@example.com").String(), sess.signIn()
 	for name, proof := range map[string]authapp.StepUpProof{"no proof": {}, "wrong password": {Password: "wrong-password"}} {
-		if opened, err := h.svc.VerifySessionStepUp(ctx, uid, sid, proof); err == nil || opened || sess.marks != 0 {
+		if opened, err := h.svc.VerifySessionStepUp(ctx, uid, sid, "", proof); err == nil || opened || sess.marks != 0 {
 			t.Fatalf("%s: %v, window opened %d times", name, err, sess.marks)
 		}
 	}
-	if opened, err := h.svc.VerifySessionStepUp(ctx, uid, sid, authapp.StepUpProof{Password: mfaTestPassword}); err != nil || !opened || sess.marks != 1 {
+	if opened, err := h.svc.VerifySessionStepUp(ctx, uid, sid, "", authapp.StepUpProof{Password: mfaTestPassword}); err != nil || !opened || sess.marks != 1 {
 		t.Fatalf("right password: %v, window opened %d times, want 1", err, sess.marks)
 	}
 }
@@ -103,7 +103,7 @@ type providerAsked struct {
 	ago time.Duration
 }
 
-func (s providerAsked) RecentAuthAt(context.Context, shared.ID, shared.ID) (time.Time, error) {
+func (s providerAsked) RecentAuthAt(context.Context, shared.ID, shared.ID, shared.ID) (time.Time, error) {
 	return time.Now().Add(-s.ago), nil
 }
 
@@ -133,7 +133,7 @@ func TestStepUp_SilentProviderSignInIsNoProof(t *testing.T) {
 			}
 			sess.SetAuthMethod(session.AuthMethodSSO)
 			h.sessions.sessions[sess.ID().String()] = sess
-			err = svc.VerifyStepUp(ctx, u.ID().String(), sess.ID().String(), authapp.StepUpProof{})
+			err = svc.VerifyStepUp(ctx, u.ID().String(), sess.ID().String(), "", authapp.StepUpProof{})
 			if !errors.Is(err, c.want) {
 				t.Fatalf("got %v, want %v", err, c.want)
 			}

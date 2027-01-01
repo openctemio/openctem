@@ -29,7 +29,7 @@ type oneTimeCodes struct {
 	valid map[string]bool
 }
 
-func (c *oneTimeCodes) VerifyFreshTOTP(_ context.Context, _, code string) error {
+func (c *oneTimeCodes) VerifyFreshTOTP(_ context.Context, _, _, code string) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if !c.valid[code] {
