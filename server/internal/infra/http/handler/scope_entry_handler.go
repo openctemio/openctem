@@ -10,16 +10,15 @@ import (
 	"net/http"
 	"strings"
 
-	notificationdom "github.com/openctemio/openctem/server/pkg/domain/attribution"
-	"github.com/openctemio/openctem/server/pkg/domain/notification"
-
 	"github.com/go-chi/chi/v5"
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	scopeapp "github.com/openctemio/openctem/server/internal/app/scope"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
+	"github.com/openctemio/openctem/server/pkg/domain/attribution"
 	"github.com/openctemio/openctem/server/pkg/domain/audit"
+	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
 	"github.com/openctemio/openctem/server/pkg/domain/scangov"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
