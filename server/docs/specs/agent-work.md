@@ -44,7 +44,7 @@ to 34).
 
 - **R17.** The giver, or an administrator of the organization, can stop work. For everybody else it does not exist. Stopping twice changes nothing.
 - **R18.** Work ends at once when the last live sign-in of the agent is disconnected, when the person leaves the organization, and when they take the tick away. A sign-in that ran out does not end work: the person may sign in again.
-- **R19.** Normally within a minute, under heavy load within a few, work ends when its finding was closed, deleted, left scope or became one that stays with people (R10); when the person can no longer open the finding, or the agent's connection cannot; and when the person lost one of the three permissions giving needs (`findings:read`, `ai_triage:trigger`, `ai_work:take`) or can no longer use AI ([ai-access-list.md](ai-access-list.md)). When that cannot be read, the work stays until the next check. It ends whether or not the agent ever asks. This only tidies up: every use of the work asks for the rights again. When there is too much to check at once, the next check goes on where the last one stopped. After 7 days without a sign of the agent it ends without an answer.
+- **R19.** Normally within a minute, under heavy load within a few, work ends when its finding was closed, deleted, left scope or became one that stays with people (R10); when the person can no longer open the finding, or the agent's connection cannot; and when the person lost one of the three permissions giving needs (`findings:read`, `ai:work:assign`, `ai:work:assign_own`) or can no longer use AI ([ai-access-list.md](ai-access-list.md)). When that cannot be read, the work stays until the next check. It ends whether or not the agent ever asks. This only tidies up: every use of the work asks for the rights again. When there is too much to check at once, the next check goes on where the last one stopped. After 7 days without a sign of the agent it ends without an answer.
 - **R20.** Whoever may open a finding sees which agents were given it and how that stands. A reason that says something about the giver's rights is shown to the giver only. The work is not among the AI runs that are read by their id or listed on the finding.
 - **R32.** Every end is in the audit log once, with its cause, whoever or whatever ended it, and with the person when one stopped it. A stop is stored first and its entry is written right after, never without the stop. The other entries come normally within a minute, under heavy load within a few. An entry that cannot be written is tried again each time and holds back no other. The entry about a giving names the findings, twenty at most, and how many there were.
 - **R33.** With the AI triage module off, nothing is given and an agent describes nothing. What was given can still be read and stopped.
@@ -70,7 +70,7 @@ to 34).
 17. **Stop** (R17): a colleague and another organization get 404, the giver and an administrator can.
 18. **Disconnect** (R18): with a second sign-in of the same application the work stays; when that one ends too, so does the work, and the agreement is gone.
 19. **The sweep** (R19): work on a finding that was closed, deleted, or left scope, and of a person who left, ends with its reason. After 7 days without a sign of the agent it failed with no answer; work of an agent that showed up two hours ago stays, however old it is.
-35. **A right is gone** (R19): the asset is taken from the person, their role loses `ai_work:take`, `ai_triage:trigger` or `findings:read`, or they are taken off the list of who can use AI. The agent never asks. Within a minute the work ends with `no_access`, and a colleague can give the finding to their agent.
+35. **A right is gone** (R19): the asset is taken from the person, their role loses `ai:work:assign_own`, `ai:work:assign` or `findings:read`, or they are taken off the list of who can use AI. The agent never asks. Within a minute the work ends with `no_access`, and a colleague can give the finding to their agent.
 36. **It became a pentest finding** (R19): the work ends.
 37. **Blocked for the platform** (R8): the open work of the application ends in the same moment, that of other applications stays.
 38. **Every end is recorded** (R32): stopping, unticking, disconnecting, leaving, closing, leaving scope, deleting, giving way and switching off leave one entry each, with the cause and without the note.
@@ -85,7 +85,7 @@ to 34).
 
 ## Permissions and isolation
 
-- Who may do it: giving needs `findings:read`, `ai_triage:trigger` and `ai_work:take`; every role that may ask AI about a finding has the last one. The person must also be on the list of who can use AI, owners and administrators too; otherwise 403 `AI_ACCESS_REQUIRED`. Agreeing and listing one's own agents: any member, for their own connections, with a recent sign-in when the organization asks for one. Browser sessions only: an API key and an agent's own token are refused.
+- Who may do it: giving needs `findings:read`, `ai:work:assign` and `ai:work:assign_own`; every role that may ask AI about a finding has the last one. The person must also be on the list of who can use AI, owners and administrators too; otherwise 403 `AI_ACCESS_REQUIRED`. Agreeing and listing one's own agents: any member, for their own connections, with a recent sign-in when the organization asks for one. Browser sessions only: an API key and an agent's own token are refused.
 - Data scope: checked in sets, as the finding list does, for the person and for the connection.
 - Another organization: 404 for a finding and for work; an agent connected in one organization does not exist in another.
 - What could be abused, and what stops it:
@@ -99,7 +99,7 @@ to 34).
 
 ## Data
 
-- Migration: tables `ai_run_handoffs` and `mcp_connection_work`; column `ai_runs.independent` (constant default, no rewrite); the index for one run in flight is rebuilt concurrently in two halves, and the older one goes only when both are valid; permission `ai_work:take`. A trigger on `mcp_oauth_grants` runs only when a grant is revoked.
+- Migration: tables `ai_run_handoffs` and `mcp_connection_work`; column `ai_runs.independent` (constant default, no rewrite); the index for one run in flight is rebuilt concurrently in two halves, and the older one goes only when both are valid; permission `ai:work:assign_own`. A trigger on `mcp_oauth_grants` runs only when a grant is revoked.
 - Going back: undoing the migrations is refused while work is open, before anything of agent work is taken away; newer migrations are already undone by then. Starting the older version on the newer schema is not refused: the work stays open, and the older version's own AI check of those findings is refused.
 - Existing data: unchanged. No connection has agreed to anything, so nothing can be given until a person ticks a kind.
 - Size: at most 1,000 open pieces of work for each connection.

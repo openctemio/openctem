@@ -51,6 +51,7 @@ import {
   SCIM_TOKEN_LIFETIME_DAYS,
   type ScimToken,
 } from '@/features/scim-tokens/types/scim-token.types'
+import { useCopied } from '@/hooks/use-copied'
 import { copyToClipboard } from '@/lib/clipboard'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import { toast } from 'sonner'
@@ -183,12 +184,11 @@ function GenerateTokenDialog({
 
 function RevealTokenDialog({ value, onClose }: { value: string; onClose: () => void }) {
   const { t: tr } = useTranslation()
-  const [copied, setCopied] = useState(false)
+  const { copied, markCopied } = useCopied(1500)
   async function copy() {
     const ok = await copyToClipboard(value)
     if (ok) {
-      setCopied(true)
-      setTimeout(() => setCopied(false), 1500)
+      markCopied()
     } else {
       toast.error(tr('settings.keys.copyFailed', 'Copy failed'))
     }
@@ -236,7 +236,7 @@ function RevealTokenDialog({ value, onClose }: { value: string; onClose: () => v
 function ScimEndpointCard() {
   const { t: tr } = useTranslation()
   const [baseURL, setBaseURL] = useState('')
-  const [copied, setCopied] = useState(false)
+  const { copied, markCopied } = useCopied(1500)
   useEffect(() => {
     if (typeof window !== 'undefined') {
       setBaseURL(`${window.location.origin}/scim/v2`)
@@ -245,8 +245,7 @@ function ScimEndpointCard() {
   async function copy() {
     const ok = await copyToClipboard(baseURL)
     if (ok) {
-      setCopied(true)
-      setTimeout(() => setCopied(false), 1500)
+      markCopied()
     } else {
       toast.error(tr('settings.keys.copyFailed', 'Copy failed'))
     }

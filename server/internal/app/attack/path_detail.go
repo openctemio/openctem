@@ -55,8 +55,8 @@ const (
 	PathBasisEPSS     = "epss"
 	PathBasisKEV      = "kev"
 	PathBasisSeverity = "severity"
-	// PathBasisAssumed is a step with no open finding: the relationship alone
-	// is taken to allow it, at weight 1.
+	// PathBasisAssumed is a step with no open finding: only the relationship
+	// says it can be taken, so it has no weight.
 	PathBasisAssumed = "assumed"
 )
 
@@ -105,7 +105,8 @@ type PathEdge struct {
 }
 
 // AttackPath is one route, entry point first, target last (node keys).
-// Likelihood is the product of the node weights; nil when a step is hidden.
+// Likelihood is the product of the node weights; nil when a step is hidden or
+// has no open finding.
 type AttackPath struct {
 	Nodes      []string `json:"nodes"`
 	Length     int      `json:"length"`
@@ -369,11 +370,12 @@ func entriesByDistance(dist map[string]int, public func(string) bool) ([]string,
 }
 
 // stepWeight returns the likelihood of the step onto an asset whose open
-// findings are f, and the basis that set it.
-func stepWeight(f vulnerability.AssetPathFindings) (float64, string) {
+// findings are f, and the basis that set it. The weight is nil when no finding
+// says how likely the step is.
+func stepWeight(f vulnerability.AssetPathFindings) (*float64, string) {
 	l := f.Lead
 	if l == nil {
-		return 1, PathBasisAssumed
+		return nil, PathBasisAssumed
 	}
 	w, basis := vulnerability.PathSeverityWeight(l.Severity), PathBasisSeverity
 	if l.KEV && vulnerability.PathWeightKEV > w {
@@ -382,13 +384,13 @@ func stepWeight(f vulnerability.AssetPathFindings) (float64, string) {
 	if l.EPSS != nil && *l.EPSS > w {
 		w, basis = *l.EPSS, PathBasisEPSS
 	}
-	return w, basis
+	return &w, basis
 }
 
 // assemblePathDetail turns routes into the response: nodes keyed in order of
 // first appearance, edges with the routes that use them, routes ranked by
-// length then likelihood (top pathShowCap), and choke points over the shown
-// routes. visible holds the asset ids the caller may see.
+// length, then fewer steps of unknown weight, then likelihood (top
+// pathShowCap), and choke points over the shown routes. visible holds the asset ids the caller may see.
 func assemblePathDetail(
 	target string,
 	routes []route,
@@ -397,30 +399,39 @@ func assemblePathDetail(
 	visible map[string]bool,
 	findings map[string]vulnerability.AssetPathFindings,
 ) *PathDetail {
-	weight := func(id string) (float64, string) { return stepWeight(findings[id]) }
-
-	// Rank: shorter, then more likely. A hidden step's findings are never
-	// read, so it counts as 1 here and the route's likelihood is withheld.
+	// Rank: shorter, then fewer steps whose weight is unknown (no open finding,
+	// or hidden: its findings are never read), then more likely over the known
+	// steps.
 	type scored struct {
-		r route
-		p float64
+		r       route
+		p       float64
+		unknown int
 	}
 	sc := make([]scored, len(routes))
 	for i, r := range routes {
-		p := 1.0
+		x := scored{r: r, p: 1}
 		for _, id := range r.nodes {
+			var w *float64
 			if visible[id] {
-				w, _ := weight(id)
-				p *= w
+				w, _ = stepWeight(findings[id])
 			}
+			if w == nil {
+				x.unknown++
+				continue
+			}
+			x.p *= *w
 		}
-		sc[i] = scored{r, p}
+		sc[i] = x
 	}
 	sort.SliceStable(sc, func(i, j int) bool {
-		if len(sc[i].r.nodes) != len(sc[j].r.nodes) {
-			return len(sc[i].r.nodes) < len(sc[j].r.nodes)
+		a, b := sc[i], sc[j]
+		if len(a.r.nodes) != len(b.r.nodes) {
+			return len(a.r.nodes) < len(b.r.nodes)
 		}
-		return sc[i].p > sc[j].p
+		if a.unknown != b.unknown {
+			return a.unknown < b.unknown
+		}
+		return a.p > b.p
 	})
 	if len(sc) > pathShowCap {
 		sc = sc[:pathShowCap]
@@ -466,7 +477,6 @@ func assemblePathDetail(
 	breaks := map[string]int{}
 	for pi, s := range sc {
 		ap := AttackPath{Nodes: make([]string, len(s.r.nodes)), Length: len(s.r.nodes) - 1}
-		hidden := false
 		prev, prevKey := "", ""
 		for i, id := range s.r.nodes {
 			role := PathRoleHop
@@ -481,7 +491,6 @@ func assemblePathDetail(
 			addEdge(prev, id, prevKey, k, pi)
 			prev, prevKey = id, k
 			if !visible[id] {
-				hidden = true
 				continue
 			}
 			if f := findings[id]; f.Lead != nil {
@@ -493,7 +502,7 @@ func assemblePathDetail(
 				}
 			}
 		}
-		if !hidden {
+		if s.unknown == 0 {
 			p := s.p
 			ap.Likelihood = &p
 		}
@@ -501,8 +510,9 @@ func assemblePathDetail(
 	}
 
 	d.ChokePoints = rankChokePoints(breaks, keys, func(id string) float64 {
-		w, _ := weight(id)
-		return w
+		// A choke point has a lead finding, so its weight is known.
+		w, _ := stepWeight(findings[id])
+		return *w
 	})
 	return d
 }
@@ -519,7 +529,7 @@ func pathNode(key, role string, visible bool, a *asset.AssetNode, f vulnerabilit
 	n.AssetID, n.Name, n.AssetType = a.ID, a.Name, a.AssetType
 	n.Exposure, n.Criticality, n.IsCrownJewel = a.Exposure, a.Criticality, a.IsCrownJewel
 	n.OpenFindings, n.KEVFindings = f.OpenCount, f.KEVCount
-	n.Weight, n.Basis = &w, basis
+	n.Weight, n.Basis = w, basis
 	if l := f.Lead; l != nil {
 		n.Finding = &PathFinding{ID: l.ID, Title: l.Title, CVEID: l.CVEID, Severity: l.Severity, EPSS: l.EPSS, KEV: l.KEV}
 	}

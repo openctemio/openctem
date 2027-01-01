@@ -19,6 +19,7 @@ import { Permission, usePermissions } from '@/lib/permissions'
 import { safeHref } from '@/lib/safe-href'
 
 import { useCIRuns, useRepositoryGateSettings } from '../api/use-ci'
+import { CICloseRefusal } from './ci-close-refusal'
 import { VerdictBadge } from './ci-runs-view'
 
 /** Where a repository's runs are listed. */
@@ -68,42 +69,48 @@ function SummaryCard({ repositoryAssetId }: { repositoryAssetId: string }) {
             <Skeleton className="h-5 w-1/3" />
           </div>
         ) : (
-          <DetailFieldGrid>
-            <DetailField label={t('assets.repository.ci.lastRun', 'Last run')}>
-              {run ? (
-                <span className="flex flex-wrap items-center gap-2">
-                  <VerdictBadge
-                    verdict={run.verdict}
-                    wouldFail={run.would_fail}
-                    status={run.status}
-                  />
-                  <RelativeTime date={run.evaluated_at ?? run.created_at} />
-                </span>
-              ) : (
-                <span className="text-muted-foreground">
-                  {t('assets.repository.ci.noRuns', 'No runs yet')}
-                </span>
-              )}
-            </DetailField>
-            <DetailField label={t('assets.repository.ci.gate', 'Gate')}>
-              <span className="flex flex-wrap items-center gap-2">
-                {mode === 'enforce' || mode === 'warn' ? (
-                  <span>
-                    {mode === 'enforce'
-                      ? t('assets.repository.ci.gateBlocks', 'Blocks pull requests')
-                      : t('assets.repository.ci.gateWarns', 'Warns only')}
+          <div className="space-y-3">
+            <DetailFieldGrid>
+              <DetailField label={t('assets.repository.ci.lastRun', 'Last run')}>
+                {run ? (
+                  <span className="flex flex-wrap items-center gap-2">
+                    <VerdictBadge
+                      verdict={run.verdict}
+                      wouldFail={run.would_fail}
+                      status={run.status}
+                    />
+                    <RelativeTime date={run.evaluated_at ?? run.created_at} />
                   </span>
                 ) : (
                   <span className="text-muted-foreground">
-                    {t('assets.repository.ci.gateUnknown', 'Not available')}
+                    {t('assets.repository.ci.noRuns', 'No runs yet')}
                   </span>
                 )}
-                <Link href={GATE_SETTINGS_HREF} className="text-primary hover:underline">
-                  {t('assets.repository.ci.gateChange', 'Change gate')}
-                </Link>
-              </span>
-            </DetailField>
-          </DetailFieldGrid>
+              </DetailField>
+              <DetailField label={t('assets.repository.ci.gate', 'Gate')}>
+                <span className="flex flex-wrap items-center gap-2">
+                  {mode === 'enforce' || mode === 'warn' ? (
+                    <span>
+                      {mode === 'enforce'
+                        ? t('assets.repository.ci.gateBlocks', 'Blocks pull requests')
+                        : t('assets.repository.ci.gateWarns', 'Warns only')}
+                    </span>
+                  ) : (
+                    <span className="text-muted-foreground">
+                      {t('assets.repository.ci.gateUnknown', 'Not available')}
+                    </span>
+                  )}
+                  <Link href={GATE_SETTINGS_HREF} className="text-primary hover:underline">
+                    {t('assets.repository.ci.gateChange', 'Change gate')}
+                  </Link>
+                </span>
+              </DetailField>
+            </DetailFieldGrid>
+            {/* A pull request run never closes: saying so on every card is noise. */}
+            {run && run.close_refusal !== 'not_a_push' && (
+              <CICloseRefusal reason={run.close_refusal} />
+            )}
+          </div>
         )}
       </CardContent>
     </Card>

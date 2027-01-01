@@ -104,7 +104,7 @@ before the CSRF check of pages, which stays as it is for every other request.
 | `mcp:findings.work` (write) | `findings:status`, `findings:assign`, `findings:triage`, `findings:bulk_update`, `findings:severity`, `findings:remediation:write`, `findings:verify`; obtained like the comment scope. Deleting, approving and scanning are not on it. `mcp:work` did not grow by it: a connection made before this scope existed works on findings only after its person connects it again |
 | `mcp:read` | whatever the person may read, apart from administration and secrets; the list is pinned in `pkg/domain/mcpoauth/testdata/carried.txt`. Beside a narrower read scope the person may leave it out at consent (`wide_read` in the approve body, [agent-tools.md](../specs/agent-tools.md) R11a) |
 | `mcp:write` (write) | whatever the person may change, apart from administration, approvals, secrets and starting the organization's own AI; same list; offered up front (see Discovery), so the person chooses it at consent. Deleting for good and widening the scan scope always ask ([ai-acts.md](../specs/ai-acts.md)). An existing connection has it only after its person allows it |
-| `mcp:work.take` (write) | `ai_work:take`; never granted because an application asks for it: it is on a connection while its person agrees to a kind of work ([spec](../specs/agent-work.md)) |
+| `mcp:work.take` (write) | `ai:work:assign_own`; never granted because an application asks for it: it is on a connection while its person agrees to a kind of work ([spec](../specs/agent-work.md)) |
 | `mcp:pentest.draft` (write) | `pentest:findings:write`; obtained like the comment scope; saves pentest drafts another campaign member confirms (below) |
 
 A test fails when an MCP tool or prompt needs a permission no scope covers.
@@ -434,7 +434,7 @@ approve and stay behind `any_client`.
 | Who | Where | API |
 |---|---|---|
 | Everyone | Settings, You, My connected AI apps (`/settings/me/connected-apps`) | `GET /api/v1/mcp-access/my-connections`, `DELETE /api/v1/mcp-access/my-connections/{id}`, `POST` and `DELETE /api/v1/mcp-access/my-connections/{id}/ask-first` |
-| Owners and administrators | Settings, Outside AI apps (MCP) (`/settings/mcp`), tabs Applications, Connections and Policy: approved publishers, waiting requests, registered applications, every connection of the organization with the person, and the policy | `GET /api/v1/mcp-access/connections`, `DELETE /api/v1/mcp-access/connections/{id}` (`ai_connections:manage`; the address of others only for owners and administrators) |
+| Owners and administrators | Settings, Outside AI apps (MCP) (`/settings/mcp`), tabs Applications, Connections and Policy: approved publishers, waiting requests, registered applications, every connection of the organization with the person, and the policy | `GET /api/v1/mcp-access/connections`, `DELETE /api/v1/mcp-access/connections/{id}` (`ai:connections:manage`; the address of others only for owners and administrators) |
 | Platform administrators | Console, System, AI applications (`/admin/system/ai-applications`): every client with active connections and organization counts (no tenant data); block or unblock (ops_admin+, audited `mcp_client.blocked` / `mcp_client.unblocked`) | `GET /api/v1/admin/mcp-clients` (`page`, `per_page`, `q`, `blocked`), `POST /api/v1/admin/mcp-clients/{id}/block`, `…/unblock` |
 
 A row shows the application, where it is published (or that the
@@ -503,7 +503,7 @@ connection may do and never adds a right.
 | Facts of an act | records, dismissal, Critical and recoverable are stated by the caller (`aiact.Facts`); what is not stated keeps the question on our page |
 | Always asks | deleting for good, and what can widen what is scanned (`attack_surface:scope:write`, `attack_surface:programs:write`) |
 | Where it asks about a reported fix | a page that shows what follows it and refuses when the findings changed since |
-| Limit | For each application and person, counted in Redis: 50,000 changed records a day; changes other than work on findings (`mcpActClasses`) also 100 an hour and 500 a day. A refusal gives `retry_after_seconds`. When they cannot be counted nothing is changed |
+| Limit | For each application and person, counted in Redis: 50,000 changed records a day; changes other than work on findings (`mcpActClasses`) also 100 an hour and 500 a day. A refusal gives `retry_after_seconds`. When they cannot be counted nothing is changed. Changes that wait for a confirmation (where the person or the organization asks for one, and what always asks) have their own: 10 waiting and 20 unanswered or refused in an hour (one the person approved counts as a change instead), for each application, person and organization, counted in `mcp_action_confirmations` over all its connections. The refusal links the ones that wait and says when the first of them ends. Asking again for a change that waits gives the same confirmation; when what it shows has changed or less than 2 minutes are left, a new one takes its place |
 | Afterwards | history and audit name the person and the application; the person gets one notice (`mcp.acted`) with the counts of what was done in quick succession |
 
 ## Write tools and confirmation (shipped)

@@ -170,6 +170,7 @@
   "mcp.change.follows.ai_budget": "Dùng ngân sách AI của bạn",
   "mcp.change.follows.automations": "Chạy các tự động hóa của bạn",
   "mcp.change.follows.checks": "Kiểm tra lại trên mục tiêu",
+  "mcp.change.follows.closes": "Nếu kiểm tra không còn thấy lỗi, có thể tự đóng là đã sửa",
   "mcp.change.follows.notifies": "Báo cho những người liên quan",
   "mcp.change.follows.scan": "Gửi lưu lượng tới mục tiêu",
   "mcp.change.follows.tickets": "Cập nhật các phiếu việc liên kết",

@@ -90,6 +90,16 @@ rights, and an organization, or a person for one application, switches asking on
 - **R8i.** With both in one entry the status comes first. Both are checked before anything is written; when one cannot be done,
   neither is. They are one record (R26, R22). When the owner goes away between the two writes, the status stays and the answer is
   `partly_done`, with the reason in `not_assigned`.
+- **R8j.** `request_retest` asks for a re-check of 1 to 50 findings. It is the "Retest now" button of the console: the same right,
+  checks, waiting time, limits of checks that run, scope and history. The platform takes the check and the target from the finding;
+  a call names neither, and one that does is refused. A finding the person may not open refuses the whole call as `not_found`, and
+  nothing starts. Every other finding answers for itself: started, or not started because a check of it `running` already (that one is
+  named, and no second one starts), it was checked a moment ago (`too_soon`), too many checks run (`busy`), the scope does not let its
+  target be checked (`out_of_scope`), no sensor can do it now (`no_sensor`), nothing can check it by itself (`no_check`), or its status
+  (`not_in_this_status`). Asking changes no status. A clean check can close the finding with no further question, where the
+  organization lets checks do that, so the answer says it first, and the page says it where it asks. It needs a connection that was
+  allowed "Work for you" (`mcp:write`) or "Work on findings for you" (`mcp:findings.work`), and counts as a scan for the
+  organization's choice.
 - **R9.** `report_fix` never closes a finding. The finding stays open as "fix applied" until a check or a person confirms the fix.
 - **R10.** `withdraw_request` withdraws a pending request of the person, filed by this application, in the console or through
   another application, at once. The finding does not change.
@@ -122,13 +132,24 @@ rights, and an organization, or a person for one application, switches asking on
   (`mcpActClasses`); a tool that is not in it is in the second class, and a test fails for it.
   - Work on findings that can be put back (status changes, comments, asking for an approval, withdrawing a request) is not
     counted by the changes of an hour and a day, so a list of thousands of findings can be worked through.
-  - Every other change (a reported fix, which queues a check against the target, a pentest draft) is limited to 100 an hour and
+  - Every other change (a reported fix, which queues a check against the target, a check asked for, a pentest draft) is limited to 100 an hour and
     500 a day for one application.
   - Both count records: at most 50,000 changed records a day, however they are grouped into calls. A call that would pass
     the limit is refused whole.
   - A refusal over a limit is `rate_limited`, retryable, with `retry_after_seconds`; its text says to wait and go on.
   A repeated call changes nothing a second time: the same comment through the same application within ten
   minutes is the first one, also when two calls cross.
+- **R12a.** An application has at most 10 changes waiting for one person to confirm, and at most 20 unanswered or refused in an hour, over all
+  its connections in the organization. Then no confirmation is stored, and the refusal says how many wait,
+  where the person answers each, when the first of them ends and how long to wait. One that was answered or
+  expired no longer waits; one that was refused or expired still counts for the hour, and one the person approved does not: it is a
+  change, which R12 limits. A change that runs at once waits for nobody and is not counted here.
+  (`TestConfirmations_WaitingLimit`, `TestConfirmations_HourLimit`, `TestConfirmations_LimitHoldsWhenCallsCross`)
+- **R12b.** Asking again for a change that waits (same connection, tool and arguments) gives the same confirmation with the time that is left:
+  no new place and no second log entry. When what the page would show has changed, or less than 2 minutes are left, the earlier
+  confirmation ends and a new one takes its place; the earlier one still counts for the hour.
+  (`TestConfirmations_AskingAgainIsTheSameRequest`, `TestConfirmations_ARequestAboutToEndIsReplaced`,
+  `TestConfirmations_CallsThatCrossShareOneRequest`)
 
 ### Where a change is confirmed
 
@@ -184,8 +205,8 @@ person choose and asking inside the application are planned.
   names the run; the application cannot.
 - **R24.** A record stays when its finding or its person is deleted; the reference becomes empty. It goes with its organization.
 - **R25.** Every tool that changes something is either recorded or listed in `mcp_ai_change.go` with the reason: a comment changes
-  no field, a withdrawn request leaves the finding as it is, a new pentest draft has no earlier value. A call that only files a
-  request changes no field, so it leaves no record.
+  no field, a withdrawn request leaves the finding as it is, a new pentest draft has no earlier value, a check asked for has its
+  own record and changes no field. A call that only files a request changes no field, so it leaves no record.
 
 Only the record exists. Nothing reads it yet: no page, API or undo.
 
@@ -219,6 +240,9 @@ Only the record exists. Nothing reads it yet: no page, API or undo.
 3d. **Every linked ticket** (R8a): given a finding linked to a GitHub issue, or to a tracker that only gets the results of checks, then
    the page says "Updates the linked tickets". Given a tracker that does neither, it does not. Given a finding with both links, or
    in a remediation task with a ticket, each counts by itself.
+3e. **A check asked for** (R8j): given five findings of which one is out of the scope and one was checked five minutes ago, then three
+   checks start in the person's name and the answer names the other two and why. Asked again while they run, it names the running
+   checks and starts none.
 4. **Read only** (R3): when the organization chooses it, then the next call that changes something is refused, also in a running
    conversation. Reading goes on. A save that names no choice is refused and "Read only" stays.
 5. **Ask before every change** (R3): then a comment returns a page to confirm, and nothing is written before that.
@@ -248,6 +272,9 @@ Only the record exists. Nothing reads it yet: no page, API or undo.
 
 - `update_findings` needs `findings:status`, or `findings:fix_apply` to start a fix of one's own.
   An entry that assigns needs `findings:assign` (R8h).
+- `request_retest` needs `findings:verify`, which also stands for closing: the tool only asks for a check, takes no status, target or
+  check from the call, and reads each finding with the person's data scope first. What is left: an AI that was misled can use up the
+  checks an organization may run at once (20) and send the check's traffic to targets in its scope.
 - `report_fix` needs `findings:fix_apply`; `withdraw_request` needs `findings:write` or `findings:request`; a comment needs
   `findings:comment`. API keys cannot change anything.
 - The setting needs `settings:write` to change and is of one organization.
@@ -302,6 +329,8 @@ Only the record exists. Nothing reads it yet: no page, API or undo.
 | 3b | `TestMCP_ACampaignClosedToAIStopsAConfirmation`, `confirm-view.test.tsx` |
 | 3c | `TestMCP_AFixTheRulesRefuseIsNotAsked` |
 | 3d | `TestMCP_ThePageNamesTheTicketsOfEachProvider` |
+| 3e | `TestRequestRetestScopeRateRunning`, `TestRequestMany_SaysWhyAndNamesTheRunningRetest`, `TestMCP_RequestRetestEqualsTheConsole`, `TestMCP_RequestRetestStaysInItsLimits` |
+| R8j | `TestRequestRetest_SaysThatACleanCheckCanClose`, `TestRequestRetest_AsksWithWhatFollows`, `TestRequestRetest_HostileArguments`, `TestRequestRetest_NeedsAConnectionThatWasAllowedIt` |
 | R12 | `TestMCP_ARepeatedCommentIsStoredOnce` |
 | R8c | `TestMCP_WhatFollowsAFixDoesNotEndWithTheCall` |
 | R8a | `TestMCP_AFixSaysHowManyAreChecked` |

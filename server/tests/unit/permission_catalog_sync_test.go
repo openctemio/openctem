@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/openctemio/openctem/server/pkg/domain/aiperm"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 )
 
@@ -205,7 +206,11 @@ func goRegistryPermissionIDs() map[string]bool {
 }
 
 func TestPermissionCatalog_GoMatchesDBSeed(t *testing.T) {
-	db := seededPermissionIDs(t)
+	// The stored ids still use the previous names of the AI permissions.
+	db := map[string]string{}
+	for id, loc := range seededPermissionIDs(t) {
+		db[aiperm.Canonical(id)] = loc
+	}
 	code := goRegistryPermissionIDs()
 
 	var inCodeNotDB, inDBNotCode []string

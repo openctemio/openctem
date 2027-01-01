@@ -25,7 +25,7 @@ which automation starts afterwards, how often, and with whose rights.
   fail. A person can always ask, and automatic triage of new findings is not counted.
 - **R4. With the rights of its person.** Who builds or publishes the step needs both permissions too. The step acts as the owner of the automation, or as
   the person who started it by hand. That person needs `findings:write` and
-  `ai_triage:trigger`, the finding in their data scope and its campaign open to them: when
+  `ai:work:assign`, the finding in their data scope and its campaign open to them: when
   the step asks, right before the call, and when the result is used. Not then: the step is
   refused, the run ends (`requester_gone`), or the result stays a suggestion
   (`requester_rights`). Rights that cannot be read never count as given. A colleague who

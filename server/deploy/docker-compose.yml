@@ -394,6 +394,9 @@ services:
     environment:
       APP_NAME: openctem
       APP_ENV: ${APP_ENV:-production}
+      # The console shows the command of this kind of install when the
+      # platform cannot download the threat feeds itself.
+      OPENCTEM_INSTALL_KIND: compose
       SERVER_HOST: 0.0.0.0
       SERVER_PORT: 8080
       # The console API on its own internal listener (plain HTTP on the stack's
