@@ -1559,6 +1559,7 @@ modules.parent_module_id
 modules.release_status
 modules.updated_at
 name_resolutions.zone_id
+new_asset_pending.run_id
 notification_events.aggregate_id
 notification_events.aggregate_type
 notification_events.body

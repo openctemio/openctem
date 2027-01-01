@@ -261,6 +261,9 @@ mcp_oauth_grants
 mcp_oauth_requests
 name_resolutions
 nav_pins
+new_asset_pending
+new_asset_windows
+notification_assets
 notification_events
 notification_group_items
 notification_groups
