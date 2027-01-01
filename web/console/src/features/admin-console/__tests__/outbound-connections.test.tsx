@@ -196,3 +196,63 @@ describe('outbound connections', () => {
     expect(problemText('proxy_auth_windows', (_key, fallback) => fallback)).toContain('NTLM')
   })
 })
+
+describe('a saved proxy that cannot be used', () => {
+  const held: OutboundConnectionsSettings = {
+    ...settings,
+    mode: 'console',
+    default: 'main',
+    proxies: [
+      {
+        id: 'main',
+        url: 'http://proxy.example.com:3128',
+        username: 'svc',
+        password_set: false,
+      },
+    ],
+    state: 'passwords_unreadable',
+    held_classes: ['ai', 'source_control'],
+  }
+
+  it('says what is on hold and marks the password as needed', async () => {
+    render(<OutboundConnectionsPanel settings={held} canEdit onSaved={() => {}} />)
+    const banner = screen.getByTestId('outbound-held')
+    expect(banner).toHaveTextContent('Outbound connections are on hold')
+    expect(banner).toHaveTextContent('Affected: AI providers, Code hosting')
+    const pw = screen.getByLabelText('Password')
+    expect(pw).toBeRequired()
+    expect(pw).toHaveAttribute('aria-invalid', 'true')
+    await userEvent.click(within(banner).getByRole('button', { name: 'Enter password' }))
+    expect(pw).toHaveFocus()
+    await userEvent.type(pw, 'again')
+    expect(pw).not.toHaveAttribute('aria-invalid', 'true')
+  })
+
+  it('goes back to the server settings with a reason', async () => {
+    render(<OutboundConnectionsPanel settings={held} canEdit onSaved={() => {}} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Use the server settings' }))
+    const dialog = screen.getByRole('alertdialog')
+    const buttons = within(dialog).getAllByRole('button')
+    await userEvent.type(within(dialog).getByLabelText('Reason'), 'key changed')
+    await userEvent.click(buttons[buttons.length - 1])
+    expect(saveOutboundConnections).toHaveBeenCalledWith(
+      expect.objectContaining({ mode: 'environment', reason: 'key changed', version: 3 })
+    )
+  })
+
+  it('has no buttons for a person who cannot change it, and nothing when usable', () => {
+    const { rerender } = render(
+      <OutboundConnectionsPanel settings={held} canEdit={false} onSaved={() => {}} />
+    )
+    expect(screen.getByTestId('outbound-held')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Enter password' })).toBeNull()
+    rerender(
+      <OutboundConnectionsPanel
+        settings={{ ...settings, state: 'ok', held_classes: [] }}
+        canEdit
+        onSaved={() => {}}
+      />
+    )
+    expect(screen.queryByTestId('outbound-held')).toBeNull()
+  })
+})

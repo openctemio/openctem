@@ -110,6 +110,7 @@ const (
 	EgressTLSUntrusted     EgressProblem = "tls_untrusted"
 	EgressTimeout          EgressProblem = "timeout"
 	EgressUnreachable      EgressProblem = "unreachable"
+	EgressHeld             EgressProblem = "held"
 	EgressFailed           EgressProblem = "failed"
 )
 
@@ -122,6 +123,8 @@ func ClassifyEgress(err error) EgressProblem {
 	var refused *ProxyRefusedError
 	var unreachable *ProxyUnreachableError
 	switch {
+	case errors.Is(err, ErrRouteHeld):
+		return EgressHeld
 	case errors.As(err, &lookup):
 		return EgressLookupNotAllowed
 	case errors.As(err, &refused):

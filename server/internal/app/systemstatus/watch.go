@@ -96,6 +96,8 @@ func (t told) at(now time.Time) told {
 
 type watchState struct {
 	Checks map[string]told `json:"checks,omitempty"`
+	// OutboundTold is the stored outbound setting whose hold was told.
+	OutboundTold int `json:"outbound_told,omitempty"`
 }
 
 // logged is the last log line of a check; each process writes its own.
@@ -146,8 +148,10 @@ func (w *Watcher) Interval() time.Duration { return w.interval }
 func (w *Watcher) Reconcile(ctx context.Context) (int, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	checks := w.publish(w.c.Collect(ctx))
-	r := run{w: w, now: w.now().UTC(), prev: w.memory.Load(ctx).Checks, next: map[string]told{}}
+	snap := w.c.Collect(ctx)
+	checks := w.publish(snap)
+	mem := w.memory.Load(ctx)
+	r := run{w: w, now: w.now().UTC(), prev: mem.Checks, next: map[string]told{}}
 	n := 0
 	for _, ck := range checks {
 		if ck.level > LevelOK || ck.unreadable {
@@ -155,7 +159,11 @@ func (w *Watcher) Reconcile(ctx context.Context) (int, error) {
 		}
 		r.handle(ctx, ck)
 	}
-	w.memory.Save(ctx, watchState{Checks: r.next})
+	told := r.tellHold(ctx, snap.Outbound, mem.OutboundTold)
+	if snap.Outbound != nil {
+		n++
+	}
+	w.memory.Save(ctx, watchState{Checks: r.next, OutboundTold: told})
 	return n, nil
 }
 
@@ -290,6 +298,25 @@ func (r *run) evaluate(ctx context.Context, ck check, tell bool) {
 		return
 	}
 	m.SentLevel, m.SentAt = ck.level, r.now
+}
+
+// tellHold tells once per stored version that outbound connections are on
+// hold, and returns the version told. A setting that is not read yet has no
+// version and is not told.
+func (r *run) tellHold(ctx context.Context, o *Outbound, last int) int {
+	if o == nil || o.Version == 0 || o.Version == last || r.w.n == nil || r.stop {
+		return last
+	}
+	const subject = "[WARNING] Outbound connections are on hold"
+	const body = "<p>The saved outbound connections cannot be used, so connections that go through the proxy are on hold.</p>" +
+		"<p>Open Outbound connections in the platform console to repair the setting.</p>"
+	if err := r.w.n.DeliverAdmins(ctx, subject, body); err != nil {
+		if !errors.Is(err, adminnotice.ErrNoChannel) {
+			r.w.log.Warn("system check message not delivered; it is tried again", "alert", "system_mail", "check", "outbound", "error", err)
+		}
+		return last
+	}
+	return o.Version
 }
 
 func levelWord(level int) string {

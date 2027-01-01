@@ -100,12 +100,16 @@ type OutboundConnectionsResponse struct {
 	// EnvironmentWarnings: ignored entries of the server's NO_PROXY; empty
 	// when the console setting is in force.
 	EnvironmentWarnings []OutboundEnvWarning `json:"environment_warnings"`
-	// StoredInvalid: the saved value no longer passes the checks; the server
-	// environment's proxy applies.
-	StoredInvalid  bool `json:"stored_invalid"`
-	RefreshSeconds int  `json:"refresh_seconds"`
-	MaxProxies     int  `json:"max_proxies"`
-	Version        int  `json:"version"`
+	// StoredInvalid: the saved value cannot be used; connections it sends
+	// through a proxy are on hold.
+	StoredInvalid bool `json:"stored_invalid"`
+	// State: ok, passwords_unreadable, invalid or not_read_yet.
+	State string `json:"state"`
+	// HeldClasses: the destination types on hold on the answering server.
+	HeldClasses    []string `json:"held_classes"`
+	RefreshSeconds int      `json:"refresh_seconds"`
+	MaxProxies     int      `json:"max_proxies"`
+	Version        int      `json:"version"`
 	SettingChange
 }
 
@@ -177,10 +181,14 @@ func formatTime(t time.Time) string {
 func (h *AdminPlatformSettingsHandler) outboundResponse(r *http.Request, v outboundproxy.View) OutboundConnectionsResponse {
 	out := OutboundConnectionsResponse{Mode: v.Mode, InForceSource: v.InForceSource, Default: v.Default, NoProxy: v.NoProxy,
 		ProxyLookup: v.ProxyLookup, CABundle: v.CABundle, Environment: v.Environment, StoredInvalid: v.StoredInvalid,
+		State: v.State, HeldClasses: make([]string, 0, len(v.HeldClasses)),
 		RefreshSeconds: int(outboundproxy.RefreshInterval.Seconds()), MaxProxies: httpsec.MaxRouteProxies,
 		Version: v.Meta.Version, Proxies: make([]OutboundProxy, 0, len(v.Proxies)),
 		CACerts: make([]OutboundCACert, 0, len(v.CACerts)), Classes: make([]OutboundClass, 0, len(v.Classes)),
 		SettingChange: h.change(r.Context(), v.Meta.UpdatedAt, v.Meta.UpdatedBy)}
+	for _, c := range v.HeldClasses {
+		out.HeldClasses = append(out.HeldClasses, string(c))
+	}
 	out.EnvironmentWarnings = make([]OutboundEnvWarning, 0, len(v.EnvironmentWarnings))
 	for _, w := range v.EnvironmentWarnings {
 		out.EnvironmentWarnings = append(out.EnvironmentWarnings, OutboundEnvWarning(w))

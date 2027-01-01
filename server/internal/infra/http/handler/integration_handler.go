@@ -2397,5 +2397,5 @@ func publicStatusText(s string) string {
 func isProxyFailure(err error) bool {
 	var refused *httpsec.ProxyRefusedError
 	var unreachable *httpsec.ProxyUnreachableError
-	return errors.As(err, &refused) || errors.As(err, &unreachable)
+	return errors.As(err, &refused) || errors.As(err, &unreachable) || errors.Is(err, httpsec.ErrRouteHeld)
 }

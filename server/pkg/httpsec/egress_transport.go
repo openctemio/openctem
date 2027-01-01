@@ -183,6 +183,9 @@ const proxyConnectTimeout = 30 * time.Second
 // well), SOCKS5 CONNECT for a socks5 proxy. Only the proxy's own address may
 // be private (proxyDial).
 func dialThroughProxy(ctx context.Context, proxyDial guardedDialer, routes *Routes, p *routeProxy, target string) (net.Conn, error) {
+	if p.held {
+		return nil, ErrRouteHeld
+	}
 	if p.url.Scheme == schemeSOCKS5 {
 		return dialSOCKS5(ctx, proxyDial, p, target)
 	}

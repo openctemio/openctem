@@ -193,6 +193,10 @@ type RouteSettings struct {
 	// Source names where the settings come from ("console", "environment").
 	Source string
 
+	// Held are the IDs of proxies whose traffic is held: never sent, and
+	// never sent another way.
+	Held []string
+
 	// noProxyRead marks a list read from the standard NO_PROXY.
 	noProxyRead bool
 }
@@ -224,6 +228,7 @@ type routeProxy struct {
 	url     *url.URL // with credentials
 	addr    string   // host:port the transport dials
 	display string   // scheme://host:port, no credentials
+	held    bool     // see RouteSettings.Held
 	// byNameUntil (Unix seconds): the proxy refused an address and accepted
 	// the name; until then it is asked by name. Kept with the route table, so
 	// a change of the routes forgets it.
@@ -497,6 +502,11 @@ func CompileRoutes(s RouteSettings) (*Routes, error) {
 	for _, p := range s.Proxies {
 		if err := r.addProxy(p); err != nil {
 			return nil, err
+		}
+	}
+	for _, id := range s.Held {
+		if p := r.proxies[id]; p != nil {
+			p.held = true
 		}
 	}
 	if err := r.compileClassRoutes(s.Default, s.Routes); err != nil {

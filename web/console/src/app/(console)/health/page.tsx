@@ -2,6 +2,7 @@
 
 import { useDocsHref } from '@/context/brand-provider'
 import { useMemo, useState, type ReactNode } from 'react'
+import Link from 'next/link'
 import type { ColumnDef } from '@tanstack/react-table'
 import { Info } from 'lucide-react'
 import { Main } from '@/components/layout'
@@ -271,6 +272,20 @@ function HostSections({ s, o }: { s: AdminSystem; o?: AdminOperations }) {
                 </Row>
               )
             })}
+            {s.outbound && s.outbound.state !== 'ok' && (
+              <Row label={t('admin.system.outbound', 'Outbound connections')}>
+                <Link href="/system/outbound-connections">
+                  <TonePill
+                    tone="destructive"
+                    label={
+                      s.outbound.held_classes?.length
+                        ? t('admin.system.outboundHeld', 'On hold')
+                        : t('admin.system.outboundUnusable', 'Cannot be used')
+                    }
+                  />
+                </Link>
+              </Row>
+            )}
           </dl>
         </Section>
 

@@ -160,9 +160,24 @@ the names the proxy may look up and the CA bundle. A change needs
 `platform.settings.network`, a fresh step-up and a reason; it is audited
 critical (passwords recorded as changed or not, the CA bundle by subject and
 SHA-256) and every administrator is told. The saving server applies it at
-once, the others within the console cache bound; a stored value that no longer
-decrypts or validates falls back to the environment's routes and the page says
-so. The page's Test sends one GET through a class's route (saved or draft
+once, the others within the console cache bound. A saved value that cannot be
+used never turns into another way out:
+
+| What cannot be used | What happens |
+|---|---|
+| The proxy passwords do not decrypt (a changed `APP_ENCRYPTION_KEY`) | connections through a proxy that has a user name are held; direct routes, private addresses, reach-directly names and proxies without a user name go on |
+| The saved value does not decode or validate | every connection of a kind not set to Directly is held (all of them when the value cannot be read at all) |
+| The setting has not been read since start (the database is not answering) | outbound connections are held and the read is retried every second for the first minute |
+| The setting was read before and the database is now away | the routes in force stay |
+
+A held connection is refused with its own error, not sent directly and not
+through the environment's proxy. Held notifications wait without using a try.
+The outbound connections page and System status say so, and the platform
+administrators are told once per saved version. `server doctor` reports the
+same for the server's key. E-mail is not affected. To end the hold, enter the
+password again and save, or choose the server settings.
+
+The page's Test sends one GET through a class's route (saved or draft
 settings) and reports `httpsec.ClassifyEgress`'s code, never the body,
 addresses or credentials. A test needs no step-up, so in a draft a saved
 proxy password is reused only when the proxy keeps its saved scheme, host and

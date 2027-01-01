@@ -343,6 +343,11 @@ credentials; both come from the [recovery kit](recovery-kit.md#restore-on-a-new-
 `.env` from `backup.sh`'s `env.tar.gz`), then run the three commands above.
 PostgreSQL replays WAL to the end of the archive on start.
 
+With another `APP_ENCRYPTION_KEY` the server starts, but a saved proxy password
+cannot be read: connections through that proxy are held, not sent directly
+([outbound requests](../architecture/outbound-requests.md)). Enter the password
+again in the console under System > Outbound connections.
+
 ### Point in time (undo a bad delete or migration)
 
 Pick a moment just before the damage, in UTC, then:

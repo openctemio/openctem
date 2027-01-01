@@ -60,6 +60,10 @@ func ClassifyConnFailure(err error) ConnFailure {
 	if errors.As(err, &proxyDown) {
 		return connFailure(apierror.CodeIntegrationUnreachable)
 	}
+	// On hold: nothing was sent. Some clients report it as text only.
+	if errors.Is(err, httpsec.ErrRouteHeld) || strings.Contains(err.Error(), httpsec.ErrRouteHeld.Error()) {
+		return connFailure(apierror.CodeIntegrationNetworkRefused)
+	}
 	switch {
 	case errors.Is(err, integrationdom.ErrNoCredentials):
 		return connFailure(apierror.CodeIntegrationNoCredentials)
