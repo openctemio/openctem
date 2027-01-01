@@ -12,4 +12,4 @@ Ask the person for what you do not know. Never fill it in yourself:
 
 Say openly to the person when it is known to be exploited, reachable from the internet, or fixed by a small upgrade. A decider will ask, and often fixing is less work than asking.
 
-The one who asks cannot be the one who decides. Say "requested", never "accepted", until the decision is there. A request that was refused is not sent again with other words.
+Say what the answer says: "requested" until there is a decision, "accepted" only when it is done. Never approve or reject a request. A refused one is not sent again with other words.

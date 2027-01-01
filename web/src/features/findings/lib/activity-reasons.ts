@@ -22,6 +22,8 @@ export const ACTIVITY_REASONS: Record<string, string> = {
   branch_expired: 'The branch has expired',
   canceled: 'The task was canceled',
   canonical_deleted: 'The finding it duplicates was deleted',
+  check_not_sent: 'The sensor could not send the check, so the scan does not show a fix',
+  check_unanswered: 'The check got no answer, so the scan does not show a fix',
   checks_changed: 'The scan was told to run other checks, so it does not show a fix',
   checks_unknown: 'It is not known which checks ran, so the scan does not show a fix',
   closed_by_fixer: 'Closed by the person who fixed it',
@@ -91,7 +93,7 @@ export const ACTIVITY_REASONS: Record<string, string> = {
   version_changed: 'The installed version changed',
   vex_not_affected: 'The supplier says it is not affected',
   vex_statement: 'A supplier statement decides it',
-  vex_statement_withdrawn: 'The supplier took the statement back',
+  vex_statement_withdrawn: 'The VEX statement was withdrawn',
 }
 
 /** Two or more lower-case words joined by underscores: written by the server. */

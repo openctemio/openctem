@@ -27,8 +27,35 @@ var _ ssochange.Repository = (*SSOChangeRepository)(nil)
 
 const ssoChangeColumns = `
 	id, tenant_id, kind, target_id, payload, COALESCE(secret_encrypted, ''), status,
-	requested_by_admin, requested_by_email, created_at, expires_at, decided_at, decided_by
+	requested_by_admin, requested_by_email, created_at, expires_at, decided_at, decided_by,
+	COALESCE(closed_reason, '')
 `
+
+// closeWaitingChanges closes the changes of one connection that wait for an owner,
+// as part of the transaction that turns it off or removes it: one of them could
+// turn it on again. An empty connectionID is the organization's SAML connection. A
+// first SAML configuration that waits is no change of a connection and stays.
+//
+// Call it before holding the organization's row: Approve takes the two in this order.
+func closeWaitingChanges(ctx context.Context, tx *sql.Tx, tenantID, connectionID string, reason ssochange.ClosedReason) (int, error) {
+	res, err := tx.ExecContext(ctx, `
+		UPDATE sso_pending_changes c
+		   SET status = 'superseded', decided_at = NOW(), secret_encrypted = NULL, closed_reason = $3
+		 WHERE c.tenant_id = $1 AND c.status = 'pending'
+		   AND ((c.kind = 'idp_update' AND c.target_id = NULLIF($2::text, '')::uuid)
+		        OR (c.kind = 'saml_config' AND EXISTS (
+		                SELECT 1 FROM saml_providers p
+		                 WHERE p.tenant_id = $1 AND ($2::text = '' OR p.id = NULLIF($2::text, '')::uuid))))`,
+		tenantID, connectionID, string(reason))
+	if err != nil {
+		return 0, fmt.Errorf("close the waiting changes of a sign-in connection: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return 0, fmt.Errorf("close the waiting changes of a sign-in connection: %w", err)
+	}
+	return int(n), nil
+}
 
 // Create stores c and supersedes any earlier pending change for the same
 // organization, kind and target, so an owner never approves a stale proposal
@@ -116,7 +143,9 @@ func (r *SSOChangeRepository) List(ctx context.Context, tenantID shared.ID, pend
 // either both happen or neither does, and two owners approving at once cannot
 // both apply it (the claim is a conditional UPDATE on status = 'pending').
 // A change that would stop the last working connection while single sign-on
-// is required is refused with identityprovider.ErrLastConnection and waits on.
+// is required is refused with identityprovider.ErrLastConnection and waits on,
+// and so is any change of a connection while the organization's sign-in is
+// locked (ssolock.ErrLocked).
 func (r *SSOChangeRepository) Approve(ctx context.Context, tenantID, id, decidedBy shared.ID, write ssochange.LiveWrite) error {
 	return r.db.Transaction(ctx, func(tx *sql.Tx) error {
 		if err := decideSSOChange(ctx, tx, tenantID, id, decidedBy, ssochange.StatusApproved); err != nil {
@@ -127,21 +156,23 @@ func (r *SSOChangeRepository) Approve(ctx context.Context, tenantID, id, decided
 			if write.SAML.TenantID() != tenantID {
 				return fmt.Errorf("%w: saml config belongs to another organization", shared.ErrValidation)
 			}
-			return keepLastConnection(ctx, tx, tenantID.String(), func() error {
+			return keepLastConnection(ctx, tx, tenantID.String(), unlessLocked(ctx, tx, tenantID.String(), func() error {
 				return upsertSAMLProvider(ctx, tx, write.SAML)
-			})
+			}))
 		case write.IdPCreate != nil:
 			if write.IdPCreate.TenantID() != tenantID.String() {
 				return fmt.Errorf("%w: identity provider belongs to another organization", shared.ErrValidation)
 			}
-			return createIdentityProvider(ctx, tx, write.IdPCreate)
+			return keepLastConnection(ctx, tx, tenantID.String(), unlessLocked(ctx, tx, tenantID.String(), func() error {
+				return createIdentityProvider(ctx, tx, write.IdPCreate)
+			}))
 		case write.IdPUpdate != nil:
 			if write.IdPUpdate.TenantID() != tenantID.String() {
 				return fmt.Errorf("%w: identity provider belongs to another organization", shared.ErrValidation)
 			}
-			return keepLastConnection(ctx, tx, tenantID.String(), func() error {
+			return keepLastConnection(ctx, tx, tenantID.String(), unlessLocked(ctx, tx, tenantID.String(), func() error {
 				return updateIdentityProvider(ctx, tx, write.IdPUpdate)
-			})
+			}))
 		case write.DomainJIT != nil:
 			if write.DomainJIT.TenantID() != tenantID {
 				return fmt.Errorf("%w: domain belongs to another organization", shared.ErrValidation)
@@ -210,14 +241,14 @@ type ssoChangeScanner interface {
 
 func scanSSOChange(s ssoChangeScanner) (*ssochange.Change, error) {
 	var (
-		idStr, tenantStr, kind, status, email, secret string
-		target, requestedBy, decidedBy                sql.NullString
-		payload                                       []byte
-		createdAt, expiresAt                          time.Time
-		decidedAt                                     sql.NullTime
+		idStr, tenantStr, kind, status, email, secret, closed string
+		target, requestedBy, decidedBy                        sql.NullString
+		payload                                               []byte
+		createdAt, expiresAt                                  time.Time
+		decidedAt                                             sql.NullTime
 	)
 	if err := s.Scan(&idStr, &tenantStr, &kind, &target, &payload, &secret, &status,
-		&requestedBy, &email, &createdAt, &expiresAt, &decidedAt, &decidedBy); err != nil {
+		&requestedBy, &email, &createdAt, &expiresAt, &decidedAt, &decidedBy, &closed); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, err
 		}
@@ -242,6 +273,7 @@ func scanSSOChange(s ssoChangeScanner) (*ssochange.Change, error) {
 		RequestedByEmail: email,
 		CreatedAt:        createdAt,
 		ExpiresAt:        expiresAt,
+		ClosedReason:     ssochange.ClosedReason(closed),
 	}
 	if requestedBy.Valid {
 		if aid, err := shared.IDFromString(requestedBy.String); err == nil {

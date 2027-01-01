@@ -122,6 +122,8 @@ export type AuditAction =
   | 'finding.triaged'
   | 'finding.assigned'
   | 'finding.unassigned'
+  | 'finding.reviewer_set'
+  | 'finding.reviewer_cleared'
   | 'finding.commented'
   | 'finding.bulk_updated'
   | 'finding.duplicate_marked'
@@ -323,6 +325,8 @@ export interface AuditLog {
   tenant_id?: string
   actor_id?: string
   actor_email: string
+  /** The platform administrator of a support session, whom an owner gave access. */
+  actor_name?: string
   actor_ip?: string
   action: AuditAction
   resource_type: AuditResourceType
@@ -357,6 +361,7 @@ const ACTION_LABEL_OVERRIDES: Record<string, string> = {
   'member.offboarded': 'Member removed from the organization',
   'mcp_grant.details_removed': 'Details of findings taken from an AI application',
   'mcp_grant.details_limit_reached': 'AI applications read as many findings as allowed in an hour',
+  'mcp_grant.reach_widened': 'MCP connection now reads what its person reads',
   'ai_settings.real_data_allowed': 'Real data allowed for your AI model',
   'ai_settings.real_data_stopped': 'AI model masked again',
   'ai_settings.real_secrets_allowed': 'Secret values allowed for your AI model',
@@ -370,6 +375,17 @@ const ACTION_LABEL_OVERRIDES: Record<string, string> = {
   'ai_check.stopped': 'AI check stopped',
   'ai_check.taken_over': 'AI check taken over',
   'ai_check.finished': 'AI check finished',
+  'ai_settings.auto_triage_updated': 'Automatic AI check settings updated',
+  'ai_triage.budget_exhausted': 'AI check budget exhausted',
+  'ai_triage.bulk_requested': 'AI check requested for several findings',
+  'ai_triage.canceled': 'AI check canceled',
+  'ai_triage.completed': 'AI check completed',
+  'ai_triage.failed': 'AI check failed',
+  'ai_triage.needs_review': 'AI check needs review',
+  'ai_triage.rate_limited': 'AI check rate limited',
+  'ai_triage.requested': 'AI check requested',
+  'ai_triage.started': 'AI check started',
+  'ai_triage.token_limit_exceeded': 'AI check token limit exceeded',
   'ai_triage.answer_looked': 'Looked at an AI answer',
   'ai_triage.queue_continued': 'AI work continued',
   'ai_triage.queue_paused': 'AI work paused',
@@ -455,6 +471,10 @@ const ACTION_LABEL_OVERRIDES: Record<string, string> = {
   'asset.owner_disputed': 'Owner said an asset is not theirs',
   'tenant.work_email_updated': 'Personal email setting updated',
   'tenant.owner_confirmation_updated': 'Owner confirmation settings updated',
+  'sso.owner_setup_changed': 'Owners setting up sign-in changed',
+  'sso.connection_turned_off': 'Sign-in connection turned off by the platform',
+  'sso.locked': 'Sign-in connections locked by the platform',
+  'sso.unlocked': 'Sign-in connections unlocked by the platform',
   'integration.disconnected': 'Integration disconnected, history kept',
   'platform.setting_changed': 'Setting changed by a platform administrator',
 }

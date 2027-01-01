@@ -25,6 +25,10 @@ import (
 //	/admin/alert-destinations      any admin   test and seen: super_admin
 //	/admin/settings/auth-mfa       any admin   PUT: super_admin + fresh step-up + reason
 //	                                           (critical audit, admins told)
+//	/admin/settings/organization-setup  any admin  PUT: platform owner + fresh step-up + reason
+//	                                           (critical audit, admins told, every
+//	                                           organization's log); keep: platform
+//	                                           owner, no step-up (nothing opens)
 //	/admin/settings/email-relay    any admin   PUT: super_admin + fresh step-up + reason
 //	                                           (critical audit, admins told)
 //	/admin/settings/leaked-secret-storage  any admin   PUT: super_admin + fresh step-up
@@ -119,6 +123,13 @@ func registerAdminPlatformSettingsRoutes(router Router, h Handlers, adminMiddlew
 	router.Group("/api/v1/admin/settings/auth-mfa", func(r Router) {
 		r.GET("/", on(mfaFloor, ps.GetMFAFloor))
 		r.PUT("/", on(mfaFloor, ps.UpdateMFAFloor), freshStepUp("settings.auth_mfa"))
+	}, adminMiddlewares...)
+	// Keeping the setting opens nothing, so only a change asks for a code.
+	orgSetup := ps.OrganizationSetup != nil
+	router.Group("/api/v1/admin/settings/organization-setup", func(r Router) {
+		r.GET("/", on(orgSetup, ps.GetOrganizationSetup))
+		r.PUT("/", on(orgSetup, ps.UpdateOrganizationSetup), freshStepUp("settings.organization_setup"))
+		r.POST("/keep", on(orgSetup, ps.KeepOrganizationSetup))
 	}, adminMiddlewares...)
 	emailRelay := ps.EmailRelay != nil
 	router.Group("/api/v1/admin/settings/email-relay", func(r Router) {

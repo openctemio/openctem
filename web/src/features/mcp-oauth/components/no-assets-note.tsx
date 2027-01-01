@@ -9,7 +9,7 @@ import { useTranslation } from '@/context/i18n-provider'
 interface NoAssetsNoteProps {
   /** What would see nothing: a key about to be made, or a connection. */
   of: 'key' | 'connection'
-  /** The person's role may allow all organization data at sign-in. */
+  /** The person's role reads all organization data. */
   fullData: boolean
   /** The person may change teams; others are told whom to ask. */
   canJoin: boolean
@@ -42,10 +42,7 @@ export function NoAssetsNote({ of, fullData, canJoin, onSignIn }: NoAssetsNotePr
           <p className="text-muted-foreground">
             {t('mcp.reach.noTeam', 'You are in no team that has assets.')}{' '}
             {fullData &&
-              t(
-                'mcp.reach.roleNote',
-                'Your role sees every asset, but an AI does not get that by itself.'
-              )}
+              t('mcp.reach.roleNote', 'Your role sees every asset, but an API key does not.')}
           </p>
         </div>
       </div>
@@ -73,7 +70,7 @@ export function NoAssetsNote({ of, fullData, canJoin, onSignIn }: NoAssetsNotePr
         <p className="text-muted-foreground ps-6 text-xs">
           {t(
             'mcp.reach.browserHint',
-            'Signing in with the browser can allow all organization data, for up to 7 days.'
+            'Signing in with the browser lets it read what you can read.'
           )}
         </p>
       )}

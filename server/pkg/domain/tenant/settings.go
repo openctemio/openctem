@@ -207,6 +207,17 @@ type GeneralSettings struct {
 	Website  string `json:"website"`  // Company website URL
 }
 
+// Location is the organization's time zone, UTC when none is set or the stored
+// name is unknown.
+func (g GeneralSettings) Location() *time.Location {
+	if isValidTimezone(g.Timezone) {
+		if loc, err := time.LoadLocation(g.Timezone); err == nil {
+			return loc
+		}
+	}
+	return time.UTC
+}
+
 // SecuritySettings contains security-related configuration.
 type SecuritySettings struct {
 	// SSO itself is configured per organization by the platform administrator

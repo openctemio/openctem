@@ -150,7 +150,7 @@ func (s *Service) closeCIDefaultBranch(ctx context.Context, in CIRunCoverage, re
 		RepositoryID: in.RepositoryID, ToolName: tool, Sources: t.Sources, RunID: in.RunID, PipelineID: in.PipelineID,
 	})
 	if err != nil {
-		s.logger.Warn("ci run coverage: candidate query failed", "run_id", in.RunID.String(), "error", err)
+		s.logCoverageFailure("ci run coverage: candidate query failed", err, "run_id", in.RunID.String())
 		return
 	}
 	out.KeptOpenOnBranch += kept

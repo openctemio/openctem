@@ -35,6 +35,7 @@ import {
 import { useCrownJewels } from '@/features/crown-jewels/api/use-crown-jewels'
 import { CRITICALITY_DOT_COLORS } from '@/lib/criticality-colors'
 import { ASSET_CRITICALITY_LEVELS, CRITICALITY_LABELS } from '@/lib/criticality'
+import { formatPercent } from '@/lib/format-metric'
 
 type TFn = ReturnType<typeof useTranslation>['t']
 
@@ -212,7 +213,7 @@ export default function BusinessImpactPage() {
     const total = assetStats.total || 1
     return ASSET_CRITICALITY_LEVELS.map((level) => {
       const count = assetStats.byCriticality[level] || 0
-      return { level, count, percentage: Math.round((count / total) * 100) }
+      return { level, count, percentage: (count / total) * 100 }
     })
   }, [assetStats])
 
@@ -333,7 +334,7 @@ export default function BusinessImpactPage() {
                       <span className="text-sm font-semibold tabular-nums">
                         {count}{' '}
                         <span className="text-xs font-normal text-muted-foreground">
-                          ({percentage}%)
+                          ({formatPercent(percentage)})
                         </span>
                       </span>
                     </div>

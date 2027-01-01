@@ -91,6 +91,7 @@ func registerMCPConnectionRoutes(router Router, h *handler.MCPConnectionsHandler
 		r.GET("/", h.ListMine)
 		r.DELETE("/{id}", h.RevokeMine)
 		r.POST("/{id}/scoped", h.ScopeMine)
+		r.POST("/{id}/person-reach", h.WidenMine, requireStepUpSensitive())
 		r.POST("/{id}/without-details", h.StopMyDetails)
 		r.POST("/{id}/ask-first", h.AskFirstMine)
 		// Allowing it not to ask is part of what approving the connection
@@ -112,6 +113,7 @@ func registerMCPConnectionRoutes(router Router, h *handler.MCPConnectionsHandler
 	// belongs to, in their browser session.
 	router.Group("/api/v1/mcp-access/confirmations", func(r Router) {
 		r.GET("/{id}", h.GetConfirmation)
+		r.GET("/{id}/records", h.GetConfirmationRecords)
 		r.POST("/{id}/approve", h.ApproveConfirmation)
 		r.POST("/{id}/deny", h.DenyConfirmation)
 	}, tenantMiddlewares...)

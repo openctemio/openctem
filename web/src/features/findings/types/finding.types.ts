@@ -259,6 +259,8 @@ export interface AffectedAsset {
 
 /** The package an SCA finding is about (detail page only). */
 export interface FindingComponent {
+  /** The package's page: /components/{packageId}. */
+  packageId?: string
   name: string
   version: string
   ecosystem: string
@@ -432,6 +434,8 @@ export type ActivityType =
   | 'severity_changed'
   | 'assigned'
   | 'unassigned'
+  | 'reviewer_set'
+  | 'reviewer_cleared'
   | 'comment'
   | 'internal_note'
   | 'evidence_added'
@@ -525,6 +529,16 @@ export const ACTIVITY_TYPE_CONFIG: Record<
     label: 'Unassigned',
     icon: 'user-minus',
     color: 'text-gray-400',
+  },
+  reviewer_set: {
+    label: 'Reviewer set',
+    icon: 'user-plus',
+    color: 'text-success',
+  },
+  reviewer_cleared: {
+    label: 'Reviewer cleared',
+    icon: 'user-minus',
+    color: 'text-muted-foreground',
   },
   comment: {
     label: 'Comment',
@@ -713,6 +727,12 @@ export interface Finding {
   discoveredAt: string
   /** When it was closed (any closed status, not only resolved). */
   resolvedAt?: string
+  /** The person who closed it, by id: never shown; empty for a machine. */
+  resolvedBy?: string
+  /** Who checks it; absent when nobody does (or for a reader who may not know). */
+  reviewer?: { id: string; name: string; able: boolean }
+  /** The last triage decision a person made; absent while the finding is new. */
+  triage?: { id: string; name: string; at?: string; decision?: string; via?: ApiVia }
   /** When an accepted risk ends and the finding reopens (accepted only). */
   acceptanceExpiresAt?: string
   /** Why it is closed (lib/closure.ts); absent while open. */
@@ -1387,6 +1407,11 @@ export interface ApiApproval {
    * themselves (POST /approvals/{id}/self-approve re-checks everything).
    */
   self_approval_available?: boolean
+  /**
+   * The caller asked through their own AI connection and the organization lets
+   * one person decide: they may approve it themselves with the normal approve.
+   */
+  own_decision_available?: boolean
 }
 
 /** What an approver weighs at a glance (approval queue rows). */

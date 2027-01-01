@@ -9,16 +9,9 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table'
 import { useTranslation } from '@/context/i18n-provider'
-import { ErrorState } from '@/features/shared'
+import type { ColumnDef } from '@tanstack/react-table'
+import { DataTable, ErrorState } from '@/features/shared'
 import type { ModuleEntitlement } from '@/lib/api/generated'
 import { deleteModuleDeny, putModuleDeny, useTenantModuleEntitlements } from '../api/use-limits'
 import { AdminConfirmDialog, type AdminConfirmProof } from './admin-confirm-dialog'
@@ -72,6 +65,82 @@ export function OrganizationModulesPanel({ tenantId, canManage }: OrganizationMo
     return l ? t(l[0], l[1]) : state
   }
 
+  type Row = (typeof rows)[number]
+  const columns: ColumnDef<Row>[] = [
+    {
+      accessorKey: 'name',
+      header: t('admin.modules.col.module', 'Module'),
+      meta: { kind: 'name', primary: true },
+      cell: ({ row }) => <span className="font-medium">{row.original.name}</span>,
+    },
+    {
+      accessorKey: 'state',
+      header: t('admin.modules.col.state', 'State'),
+      meta: { kind: 'status', cardFact: true },
+      cell: ({ row }) => {
+        const m = row.original
+        const until = m.read_only_until || (m.state === 'denied' ? m.expires_at : undefined)
+        return (
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge variant={m.entitled ? 'secondary' : 'outline'}>{stateLabel(m.state)}</Badge>
+            {until && (
+              <span className="text-cap text-muted-foreground">
+                {t('admin.modules.until', 'until {date}', { date: formatDate(new Date(until)) })}
+              </span>
+            )}
+          </div>
+        )
+      },
+    },
+    {
+      accessorKey: 'reason',
+      header: t('admin.modules.col.reason', 'Reason'),
+      meta: { kind: 'text', cardFact: true },
+      cell: ({ row }) => (
+        <span className="block max-w-xs truncate text-muted-foreground">
+          {row.original.origin === 'control_plane'
+            ? t('limits.console.origin.setByService', 'Set by the service operator')
+            : row.original.reason}
+        </span>
+      ),
+    },
+  ]
+  if (canManage) {
+    columns.push({
+      id: 'actions',
+      meta: { kind: 'decisions' },
+      header: () => <span className="sr-only">{t('common.table.actionsColumn', 'Actions')}</span>,
+      cell: ({ row }) => {
+        const m = row.original
+        if (m.origin === 'control_plane') return null
+        return (
+          <div className="flex justify-end gap-1">
+            {m.state === 'denied' || m.state === 'grace' ? (
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                onClick={() => setAction({ module: m, kind: 'allow' })}
+                aria-label={t('admin.modules.allowAria', 'Allow {name} again', {
+                  name: m.name ?? '',
+                })}
+              >
+                <RotateCcw className="size-4" />
+              </Button>
+            ) : (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setAction({ module: m, kind: 'deny' })}
+              >
+                {t('admin.modules.deny', 'Deny')}
+              </Button>
+            )}
+          </div>
+        )
+      },
+    })
+  }
+
   return (
     <Card>
       <CardHeader>
@@ -84,80 +153,16 @@ export function OrganizationModulesPanel({ tenantId, canManage }: OrganizationMo
         </CardDescription>
       </CardHeader>
       <CardContent>
-        <div>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>{t('admin.modules.col.module', 'Module')}</TableHead>
-                <TableHead>{t('admin.modules.col.state', 'State')}</TableHead>
-                <TableHead>{t('admin.modules.col.reason', 'Reason')}</TableHead>
-                {canManage && (
-                  <TableHead className="text-end">
-                    {t('admin.modules.col.change', 'Change')}
-                  </TableHead>
-                )}
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {rows.map((m) => (
-                <TableRow key={m.module}>
-                  <TableCell className="font-medium">{m.name}</TableCell>
-                  <TableCell>
-                    <Badge variant={m.entitled ? 'secondary' : 'outline'}>
-                      {stateLabel(m.state)}
-                    </Badge>
-                    {m.expires_at && m.state === 'denied' && (
-                      <span className="text-muted-foreground ms-2 text-xs">
-                        {t('admin.modules.until', 'until {date}', {
-                          date: formatDate(new Date(m.expires_at)),
-                        })}
-                      </span>
-                    )}
-                    {m.read_only_until && (
-                      <span className="text-muted-foreground ms-2 text-xs">
-                        {t('admin.modules.until', 'until {date}', {
-                          date: formatDate(new Date(m.read_only_until)),
-                        })}
-                      </span>
-                    )}
-                  </TableCell>
-                  <TableCell className="text-muted-foreground max-w-xs truncate text-sm">
-                    {m.origin === 'control_plane'
-                      ? t('limits.console.origin.setByService', 'Set by the service operator')
-                      : m.reason}
-                  </TableCell>
-                  {canManage && (
-                    <TableCell>
-                      <div className="flex justify-end gap-1">
-                        {m.origin === 'control_plane' ? null : m.state === 'denied' ||
-                          m.state === 'grace' ? (
-                          <Button
-                            variant="ghost"
-                            size="icon-sm"
-                            onClick={() => setAction({ module: m, kind: 'allow' })}
-                            aria-label={t('admin.modules.allowAria', 'Allow {name} again', {
-                              name: m.name ?? '',
-                            })}
-                          >
-                            <RotateCcw className="size-4" />
-                          </Button>
-                        ) : (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => setAction({ module: m, kind: 'deny' })}
-                          >
-                            {t('admin.modules.deny', 'Deny')}
-                          </Button>
-                        )}
-                      </div>
-                    </TableCell>
-                  )}
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
+        <DataTable
+          columns={columns}
+          data={rows}
+          getRowId={(m) => m.module ?? ''}
+          showToolbar={false}
+          showSearch={false}
+          showColumnToggle={false}
+          showSelectionCount={false}
+          pageSize={100}
+        />
         {!canManage && (
           <p className="mt-3 text-sm text-muted-foreground">
             {t(
@@ -271,6 +276,7 @@ function ModuleActionDialog({
         kind === 'deny' ? t('admin.modules.deny', 'Deny') : t('admin.modules.allow', 'Allow again')
       }
       destructive={kind === 'deny'}
+      rideWindow
       requireCode
       canSubmit={!expiryBad}
       onConfirm={confirm}

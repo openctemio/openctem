@@ -40,6 +40,7 @@ import {
   FINDINGS_FIXED_STATUSES,
   FINDINGS_OPEN_STATUSES,
 } from '@/features/findings/lib/list-defaults'
+import { formatPercent } from '@/lib/format-metric'
 
 /** The dimensions the Findings page groups by (the groups API's group_by). */
 export const GROUP_BY_DIMENSIONS: GroupByDimension[] = [
@@ -267,7 +268,7 @@ export function GroupStatusSummary({ stats }: { stats: FindingGroupStats }) {
         >
           <span className="block h-full rounded-full bg-success" style={{ width: `${pct}%` }} />
         </span>
-        {t('findings.groupsTable.verifiedPct', '{pct}% verified', { pct: pct.toFixed(0) })}
+        {t('findings.groupsTable.verifiedPct', '{pct} verified', { pct: formatPercent(pct) })}
       </span>
     </span>
   )

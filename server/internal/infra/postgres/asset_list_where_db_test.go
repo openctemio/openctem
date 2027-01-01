@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/openctemio/openctem/server/internal/testdb"
 	"github.com/openctemio/openctem/server/pkg/domain/asset"
 	"github.com/openctemio/openctem/server/pkg/domain/assetlist"
 	"github.com/openctemio/openctem/server/pkg/domain/attribution"
@@ -402,6 +403,11 @@ func TestAssetListWhere_CountCap(t *testing.T) {
 	if _, err := db.ExecContext(ctx, `INSERT INTO assets (id, tenant_id, name, asset_type, criticality, status, scope, exposure)
 		SELECT uuid_generate_v7(), $1, 'cap-' || g || '.example.com', 'subdomain', 'low', 'active', 'external', 'public'
 		FROM generate_series(1, $2) g`, tenant.String(), asset.CountCap+5); err != nil {
+		t.Fatal(err)
+	}
+	// Without statistics on the new rows a busy server can pick a plan that
+	// runs into the read's time limit.
+	if _, err := testdb.OpenMigrator(t).ExecContext(ctx, `ANALYZE assets`); err != nil {
 		t.Fatal(err)
 	}
 	w, err := filterspec.Compile(&filterspec.Spec{}, assetlist.Fields, filterspec.SystemActor(tenant, "count cap test"))

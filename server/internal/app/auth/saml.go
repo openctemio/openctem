@@ -48,6 +48,8 @@ func samlValidationErr(msg string) error { return fmt.Errorf("%w: %s", shared.Er
 // The SP URLs (entity id / ACS / metadata) are derived from the request host so
 // they always match the deployment.
 type SAMLService struct {
+	leaving *LeavingGate // nil shows no page (SetLeavingGate)
+
 	repo       samldom.Repository
 	tenantRepo tenantdom.Repository
 	sso        *SSOService
@@ -78,6 +80,9 @@ type SAMLConfigInput struct {
 	DefaultRole    string
 	AutoProvision  bool
 	Enabled        bool
+	// EnabledUnchanged: the change does not turn an existing connection on or
+	// off, whatever Enabled says. Set on a change that waits for an owner.
+	EnabledUnchanged bool
 }
 
 // ActiveSAMLConnection implements SAMLConnectionLookup: the tenant's connection
@@ -146,9 +151,16 @@ func (s *SAMLService) BuildConfig(ctx context.Context, tenantID shared.ID, in SA
 	// administrator reserved one (its addresses may already be registered at
 	// the IdP), else a new one. Building never writes.
 	var id shared.ID
+	unchanged := false
 	if existing, err := s.repo.GetByTenant(ctx, tenantID); err == nil && existing != nil {
-		id = existing.ID()
+		if in.EnabledUnchanged {
+			in.Enabled = existing.Enabled()
+		}
+		id, unchanged = existing.ID(), existing.Enabled() == in.Enabled
 	} else {
+		if in.EnabledUnchanged {
+			return nil, samldom.ErrNotFound // it was removed: an edit does not bring it back
+		}
 		// Only the first SAML configuration adds a connection.
 		if err := s.sso.requireRoomForConnection(ctx, tenantID); err != nil {
 			return nil, err
@@ -164,7 +176,19 @@ func (s *SAMLService) BuildConfig(ctx context.Context, tenantID shared.ID, in SA
 		}
 	}
 	return samldom.Reconstruct(id, tenantID, in.IDPEntityID, in.IDPSSOURL, in.IDPCertificate,
-		in.AllowedDomains, role, in.AutoProvision, in.Enabled, time.Now().UTC(), time.Now().UTC()), nil
+		in.AllowedDomains, role, in.AutoProvision, in.Enabled, time.Now().UTC(), time.Now().UTC()).WithEnabledUnchanged(unchanged), nil
+}
+
+// enabled reports whether the tenant's SAML connection is on; false without one.
+func (s *SAMLService) enabled(ctx context.Context, tenantID shared.ID) (bool, error) {
+	p, err := s.repo.GetByTenant(ctx, tenantID)
+	if errors.Is(err, samldom.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return p != nil && p.Enabled(), nil
 }
 
 // DeleteConfig removes the tenant's SAML config.
@@ -325,6 +349,19 @@ func expiryCertificate(certs []*x509.Certificate, now time.Time) *x509.Certifica
 	return latest
 }
 
+// SAMLLogin is the start of a SAML sign-in: where the browser goes next and the
+// request ID to bind the answer to, or the page to show first.
+type SAMLLogin struct {
+	RedirectURL string
+	RequestID   string
+	// Leave is set, and everything else empty, when the person first has to
+	// see where the browser goes. No sign-in has started then.
+	Leave *LeavingPage
+	// Leaving is set when that page was shown; the caller keeps it in an
+	// HttpOnly cookie until the answer (LeftAfter).
+	Leaving string
+}
+
 // Login starts an SP-initiated SAML login (RFC-009 9e). It returns the IdP
 // redirect URL (carrying the deflate+base64 AuthnRequest) and the request ID,
 // which the caller stores in a short-lived cookie so the ACS can bind the
@@ -333,14 +370,21 @@ func expiryCertificate(certs []*x509.Certificate, now time.Time) *x509.Certifica
 // forceAuthn asks the IdP to authenticate the user again (step-up
 // re-authentication); the ACS then refuses an assertion whose AuthnInstant
 // is not fresh.
-func (s *SAMLService) Login(ctx context.Context, key, baseURL string, forceAuthn bool) (redirectURL, requestID string, err error) {
-	sp, _, err := s.resolveServiceProvider(ctx, key, baseURL)
+func (s *SAMLService) Login(ctx context.Context, key, baseURL string, forceAuthn bool, in LeavingInput) (*SAMLLogin, error) {
+	sp, rc, err := s.resolveServiceProvider(ctx, key, baseURL)
 	if err != nil {
-		return "", "", err
+		return nil, err
+	}
+	leaving, err := s.leaving.decide(ctx, samlLeavingConnection(rc.tenant, rc.cfg), in)
+	if err != nil {
+		return nil, err
+	}
+	if leaving.page != nil {
+		return &SAMLLogin{Leave: leaving.page}, nil
 	}
 	authnReq, err := sp.MakeAuthenticationRequest(sp.IDPMetadata.IDPSSODescriptors[0].SingleSignOnServices[0].Location, saml.HTTPRedirectBinding, saml.HTTPPostBinding)
 	if err != nil {
-		return "", "", fmt.Errorf("build authn request: %w", err)
+		return nil, fmt.Errorf("build authn request: %w", err)
 	}
 	// NameIDPolicy without a Format (unspecified): the identity provider
 	// uses the NameID format its application is configured with. The
@@ -357,9 +401,9 @@ func (s *SAMLService) Login(ctx context.Context, key, baseURL string, forceAuthn
 	// used to carry has no business in the IdP's logs.
 	u, err := authnReq.Redirect("", sp)
 	if err != nil {
-		return "", "", fmt.Errorf("build redirect: %w", err)
+		return nil, fmt.Errorf("build redirect: %w", err)
 	}
-	return u.String(), authnReq.ID, nil
+	return &SAMLLogin{RedirectURL: u.String(), RequestID: authnReq.ID, Leaving: leaving.shown}, nil
 }
 
 // ACS validates an IdP SAML response and completes the federated login. The
@@ -426,9 +470,16 @@ func (s *SAMLService) ACS(ctx context.Context, key, baseURL string, r *http.Requ
 		s.logger.Warn("saml login matched by email: the identity provider sends no persistent NameID; set it to Persistent",
 			"connection", cfg.ID().String())
 	}
+	// Again, right before anything is written for the person: it may have been
+	// turned off while they were at the provider.
+	if now, err := s.repo.GetByIDUnscoped(ctx, cfg.ID()); err != nil {
+		return nil, ErrSAMLNotConfigured
+	} else if !now.Enabled() {
+		return nil, ErrSAMLDisabled
+	}
 	verified := time.Now()
 	res, err := s.sso.completeFederatedLogin(ctx, tenantAndCfg.tenant, email, name, cfg.DefaultRole(), cfg.AutoProvision(),
-		federatedBinding{authTime: authAt, mfa: samlMFAEvidence(assertion)},
+		federatedBinding{authTime: authAt, mfa: samlMFAEvidence(assertion), connection: cfg.ID()},
 		identity, legacySubject)
 	if err != nil {
 		return nil, s.sso.refuseSignIn(ctx, tenantAndCfg.tenant, verified, err)

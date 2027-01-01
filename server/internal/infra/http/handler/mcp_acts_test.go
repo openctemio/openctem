@@ -9,6 +9,7 @@ import (
 	"time"
 
 	mcpoauthapp "github.com/openctemio/openctem/server/internal/app/mcpoauth"
+	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/internal/infra/redis"
 	"github.com/openctemio/openctem/server/pkg/domain/aiact"
 	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
@@ -25,7 +26,7 @@ func TestEveryChangeCanBeAsked(t *testing.T) {
 			continue
 		}
 		n++
-		if way := aiact.DecideAct(aiact.Settings{}, tool.actPerm(), tool.Acts...); way == aiact.WayNever {
+		if way := aiact.DecideAct(aiact.Settings{}, tool.actPerm(), aiact.Facts{}, tool.Acts...); way == aiact.WayNever {
 			t.Errorf("%s: no kind of work allows %s", tool.Name, tool.actPerm())
 		}
 		if (tool.prepare == nil) == (tool.plan == nil) || !slices.Contains(schemaProperties(tool.InputSchema), "confirmation_id") {
@@ -104,20 +105,23 @@ func TestChangesOfOneApplicationHaveALimit(t *testing.T) {
 	p := func(client string) *mcpoauthapp.Principal {
 		return &mcpoauthapp.Principal{TenantID: "t", UserID: "u", ClientID: client}
 	}
+	spend := func(ctx context.Context, p *mcpoauthapp.Principal) *mcpError {
+		return h.spendAct(context.WithValue(ctx, middleware.MCPPrincipalKey, p), p.TenantID, p.UserID)
+	}
 	for i := range MCPActsPerHour {
-		if e := h.spendAct(ctx, p("a")); e != nil {
+		if e := spend(ctx, p("a")); e != nil {
 			t.Fatalf("change %d: %+v", i+1, e)
 		}
 	}
-	if e := h.spendAct(ctx, p("a")); e == nil || e.Code != mcpErrRateLimited || !strings.Contains(e.Message, "nothing was changed") {
+	if e := spend(ctx, p("a")); e == nil || e.Code != mcpErrRateLimited || !strings.Contains(e.Message, "nothing was changed") {
 		t.Errorf("one more than the limit: %+v", e)
 	}
-	if e := h.spendAct(ctx, p("b")); e != nil {
+	if e := spend(ctx, p("b")); e != nil {
 		t.Errorf("another application: %+v", e)
 	}
 	// What cannot be counted does not run.
 	h.SetActLimits(brokenCounter{}, brokenCounter{})
-	if e := h.spendAct(ctx, p("c")); e == nil || e.Code != mcpErrUnavailable {
+	if e := spend(ctx, p("c")); e == nil || e.Code != mcpErrUnavailable {
 		t.Errorf("no counter: %+v", e)
 	}
 }

@@ -19,7 +19,8 @@ func TestToFindingSourcesResponse(t *testing.T) {
 		{Channel: "upload", Tool: "openvas", Values: vulnerability.SourceRecordValues{Severity: "critical",
 			Interop: vulnerability.InteropData{Native: &vulnerability.InteropNative{Severity: "8.1"}}}},
 	}
-	full := toFindingSourcesResponse(recs, true)
+	_, _, code := placeless(t)
+	full := toFindingSourcesResponse(recs, true, code)
 	if len(full.Data) != 2 || full.Data[0].Sensor == nil || full.Data[0].Sensor.Name != "dc1" || !full.Data[0].Primary {
 		t.Fatalf("with sensors:read: %+v", full.Data)
 	}
@@ -36,11 +37,11 @@ func TestToFindingSourcesResponse(t *testing.T) {
 	if v := fields["vendor_severity"]; len(v) != 2 || v[0] != "3" || v[1] != "8.1" {
 		t.Errorf("vendor severity difference = %v", v)
 	}
-	bare := toFindingSourcesResponse(recs, false)
+	bare := toFindingSourcesResponse(recs, false, code)
 	if bare.Data[0].Sensor != nil {
 		t.Error("sensor shown without sensors:read")
 	}
-	if empty := toFindingSourcesResponse(nil, true); empty.Data == nil || empty.Differences == nil {
+	if empty := toFindingSourcesResponse(nil, true, code); empty.Data == nil || empty.Differences == nil {
 		t.Error("empty answer must be [] not null")
 	}
 }

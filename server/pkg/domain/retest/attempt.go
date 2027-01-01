@@ -4,7 +4,6 @@ import (
 	"encoding/base64"
 	"net/http"
 	"net/url"
-	"sort"
 	"strconv"
 	"strings"
 
@@ -92,50 +91,41 @@ func classifyEdge(r *evidence.HTTPResponse) edgeprotect.Verdict {
 	return edgeprotect.Classify(r.Status, h, "", body)
 }
 
-// endpointKey is a URL reduced to what identifies an endpoint: scheme, host,
-// port (default ports dropped), path, and the sorted parameter names. Values
-// are not compared: a token in the query differs between runs and is masked.
+// endpointKey is a URL reduced to what identifies an endpoint (Endpoint.key).
 func endpointKey(raw string) (string, bool) {
-	u, err := url.Parse(strings.TrimSpace(raw))
-	if err != nil || u.Host == "" {
+	e, ok := ReadEndpoint(raw)
+	if !ok {
 		return "", false
 	}
-	scheme := strings.ToLower(u.Scheme)
-	host := strings.ToLower(u.Hostname())
-	port := u.Port()
-	if (scheme == "https" && port == "443") || (scheme == "http" && port == "80") {
-		port = ""
-	}
-	path := u.EscapedPath()
-	if path == "" {
-		path = "/"
-	}
-	names := make([]string, 0)
-	for k := range u.Query() {
-		names = append(names, k)
-	}
-	sort.Strings(names)
-	return scheme + "://" + host + ":" + port + path + "?" + strings.Join(names, "&"), true
+	return e.key(), true
 }
 
 // DisplayURL is a URL safe for a reason or a ticket: no userinfo, and query
 // values replaced by "…" (a token in a URL must not reach Jira).
 func DisplayURL(raw string) string {
-	u, err := url.Parse(strings.TrimSpace(raw))
-	if err != nil || u.Host == "" {
+	e, ok := ReadEndpoint(raw)
+	if !ok {
+		return displayUnreadable(raw)
+	}
+	shown := e.Origin() + e.Path
+	if len(e.Params) > 0 {
+		shown += "?" + strings.Join(e.Params, "=…&") + "=…"
+	}
+	return shown
+}
+
+// displayUnreadable shows a URL ReadEndpoint refused (and a relative one, as a
+// redirect may give) without the user name and the query of an absolute one.
+func displayUnreadable(raw string) string {
+	raw = strings.TrimSpace(raw)
+	scheme, rest, absolute := strings.Cut(raw, "://")
+	if !absolute {
 		return evidence.RedactText(raw)
 	}
-	u.User = nil
-	u.Fragment = ""
-	if q := u.Query(); len(q) > 0 {
-		names := make([]string, 0, len(q))
-		for k := range q {
-			names = append(names, k+"=…")
-		}
-		sort.Strings(names)
-		u.RawQuery = strings.Join(names, "&")
+	if i := strings.IndexAny(rest, "?#"); i >= 0 {
+		rest = rest[:i] + "?…"
 	}
-	return u.String()
+	return evidence.RedactText(scheme + "://" + rest[strings.LastIndex(rest, "@")+1:])
 }
 
 // decideNotMatched turns a re-run that did not match into an outcome, from
@@ -180,8 +170,26 @@ func decideNotMatched(a Attempt, matchedAt string, reached bool, unreachableDeta
 		return Verdict{Outcome: OutcomeInconclusive, Code: ReasonServerError,
 			Reason: shown + " answered " + strconv.Itoa(a.Status) + ": a server error proves nothing about the fix"}
 	}
-	return Verdict{Outcome: OutcomeConfirmedFixed, Code: ReasonNotMatched,
+	v := Verdict{Outcome: OutcomeConfirmedFixed, Code: ReasonNotMatched,
 		Reason: shown + " answered " + strconv.Itoa(a.Status) + " and the check did not match"}
+	if refusalMayBeBlock(a.Status, cls) {
+		v.Weak = true
+		v.Reason += weakNote
+	}
+	return v
+}
+
+// weakNote ends the reason of a weak confirmed fix.
+const weakNote = ". The server refused the request, which a block can also do, so a person has to confirm the fix"
+
+// refusalMayBeBlock: an unrecognized protection layer answers a refusal of its
+// own choosing, so a 4xx is no proof by itself. The exception is an exposed
+// page, file or panel answering 404 or 410: removing it is the fix.
+func refusalMayBeBlock(status int, cls Class) bool {
+	if status < 400 || status >= 500 {
+		return false
+	}
+	return !cls.Exposure || (status != 404 && status != 410)
 }
 
 // redirectsToSamePath: the redirect keeps the request's own path (a switch of
@@ -218,7 +226,8 @@ func edgeLabel(v edgeprotect.Verdict) string {
 // decideAccessDenied settles an origin 401 or 403 (no edge marker). For an
 // exposure class check (an exposed page, document or panel) the server now
 // refusing the request is the fix, once it is seen twice: on two consecutive
-// retests at least MinDenialGap apart, both answered by the origin.
+// retests at least MinDenialGap apart, both answered by the origin. A
+// protection layer without a marker answers the same way, so that fix is weak.
 // For any other class a refusal says nothing about the weakness, because the
 // check may simply have been refused before reaching the vulnerable code.
 func decideAccessDenied(a Attempt, shown string, cls Class) Verdict {
@@ -228,8 +237,8 @@ func decideAccessDenied(a Attempt, shown string, cls Class) Verdict {
 			Reason: shown + " answered " + status + ": access denied: cannot confirm the fix"}
 	}
 	if cls.PriorAccessDenied {
-		return Verdict{Outcome: OutcomeConfirmedFixed, Code: ReasonAccessDenied,
-			Reason: shown + " answered " + status + ": access now denied by the server"}
+		return Verdict{Outcome: OutcomeConfirmedFixed, Code: ReasonAccessDenied, Weak: true,
+			Reason: shown + " answered " + status + ": access now denied by the server" + weakNote}
 	}
 	return Verdict{Outcome: OutcomeInconclusive, Code: ReasonAccessDenied,
 		Reason: shown + " answered " + status + ": access denied by the server; the next retest confirms the fix if it is denied again"}

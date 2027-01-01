@@ -275,7 +275,7 @@
   "sensors.contentPolicy.schedule.description": "Tần suất sensor kiểm tra nội dung mới. Nội dung cũ hơn tuổi tối đa sẽ được làm mới ở lần kiểm tra kế tiếp, và sensor hiển thị là suy giảm cho đến khi đó.",
   "sensors.contentPolicy.schedule.title": "Lịch làm mới",
   "sensors.contentPolicy.sourceNote": "Nguồn nội dung (registry, bản sao (mirror), thư mục cục bộ cho máy chủ air-gapped) được cấu hình trên từng máy chủ sensor, không bao giờ ở đây, nên nền tảng không thể chỉ sensor tới nội dung khác.",
-  "sensors.contentSection.ageMeter": "Tuổi bằng {percent}% giới hạn",
+  "sensors.contentSection.ageMeter": "Tuổi bằng {percent} giới hạn",
   "sensors.contentSection.alreadyQueued": "Yêu cầu làm mới nội dung cho {name} đã được xếp hàng.",
   "sensors.contentSection.built": "dựng cách đây {age}",
   "sensors.contentSection.cannotRefresh": "Sensor này không tự quản lý nội dung nên không thể làm mới. Hãy nâng cấp sensor.",

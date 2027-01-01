@@ -166,6 +166,35 @@ that only must not be scanned is in scope here. The filter `turn=check,fix,appro
 list, its filter language, the exports and `list_findings`. No list filters by it on its own.
 Spec: [reviewer-and-fixer.md](../specs/reviewer-and-fixer.md).
 
+## Who checks it, and who decided last
+
+`assigned_to` is the person who fixes a finding. `reviewer` is the person who decides whether it is real and whether the fix holds,
+or nobody. It is a responsibility, not a lock and not a right: everybody who may decide still may, and the reviewer sees nothing
+they could not see before.
+
+- Taking a free place needs `findings:verify`. Giving it to somebody else needs `findings:assign` as well. Everybody can let go of
+  their own. Freeing somebody else's place or taking it from them needs `findings:verify`, and `findings:assign` as well while that
+  person can still check the finding. Without `replace: true` such a taken place answers 409 `REVIEWER_TAKEN` with the name. When the place changed at the very moment, `REVIEWER_MOVED`: try again.
+- The person must be an active member who holds `findings:verify` and can open the finding without being its assignee. A refusal says
+  one sentence for all these cases.
+- An empty place is filled by the first decision of a person who holds `findings:verify`: confirming, asking for or making a false
+  positive, an accepted risk or a duplicate, accepting or refusing the answer of an AI, accepting or rejecting a fix, "Keep open".
+  What an application or API key decides by a standing permission is its person's decision and fills nothing, because nobody looked; a
+  press by the person does. Asking an AI fills nothing; `reviewer_ai` names the person whose AI works on the finding now.
+- `able: false` marks a reviewer who left or may no longer verify; on the single finding also one who can no longer open it. Their
+  place is free to take.
+- Pentest findings have their tester and reviewer in the campaign and take none here.
+- Routes: `PUT` and `DELETE /findings/{id}/reviewer`, `GET /findings/{id}/possible-reviewers`, `POST /findings/bulk/reviewer`,
+  `POST /findings/bulk/by-filter/reviewer`. A bulk change sends the new reviewer one notice.
+- Each change is on the timeline (`reviewer_set`, `reviewer_cleared`) and in the audit log (`finding.reviewer_set`,
+  `finding.reviewer_cleared`). It does not change `row_version`, so an open page is not refused because of it.
+
+`triaged_by`, `triaged_at` and `triage_decision` say who made the last triage decision, which can be another person than the reviewer;
+`triage_via` names the AI or API key that made it for them. They are read from the timeline, so decisions from before the upgrade count
+where the history names a person and the decision. Two limits: an AI answer refused before the upgrade is not recognised as a
+decision, and the upgrade makes nobody a reviewer. A finding with the status New sends none of them, also when it was decided before
+and came back: the timeline keeps the old decision. The filters and the count follow the same rule.
+
 ## Flow
 
 Checked against the code of v0.19.1 and develop on 2026-11-05. Person moves
@@ -1080,7 +1109,9 @@ organization's cap) and timeline entry in one transaction
 facts with the finding locked), audited `finding_approval.single_person_decided`.
 A member without `findings:approve` still files a pending request, and so does
 a delegated credential (an API key or an MCP access token) whatever its
-permissions: the one person who decides is a person in their own session. Only a
+permissions: the one person who decides is a person, in their own session or
+pressing Confirm for their own AI connection
+([mcp-authorization.md](mcp-authorization.md#deciding-through-a-connection)). Only a
 person's own request on one finding, or each finding of that person's bulk
 dismiss (`POST /findings/bulk-dismissals`, evaluated finding by finding exactly
 like that request; [findings-bulk-by-filter.md](findings-bulk-by-filter.md#bulk-dismiss)),

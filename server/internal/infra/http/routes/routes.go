@@ -386,6 +386,8 @@ type Handlers struct {
 	// AdminSuspension: Console > Organizations suspend / lift, and
 	// Console > Users block / unblock.
 	AdminSuspension *handler.AdminSuspensionHandler
+	// AdminSignInLock: turn off a sign-in connection at once, and unlock.
+	AdminSignInLock *handler.AdminSignInLockHandler
 	// AdminSignup: Console > Settings > Sign-up (the sign-up policy).
 	AdminSignup *handler.AdminSignupHandler
 	// AdminSignupEvents: Console > Customers > Sign-ups (the sign-up feed and
@@ -439,6 +441,9 @@ type Handlers struct {
 	// SSOChange lists and decides admin-console SSO changes that wait for an
 	// owner's approval (RFC-022). nil if SAML/SSO is not initialized.
 	SSOChange *handler.SSOChangeHandler
+	// OrganizationSSO is an organization's own view of its sign-in
+	// connections; nil without a database.
+	OrganizationSSO *handler.OrganizationSSOHandler
 	// SupportAccess is the organization side of support access (RFC-063):
 	// grants, revocation, the active list. nil if not initialized.
 	SupportAccess *handler.SupportAccessHandler
@@ -517,6 +522,8 @@ func Register(
 	permCache *accesscontrol.PermissionCacheService,
 	permVersion *accesscontrol.PermissionVersionService,
 ) {
+	setReadSlots(cfg.Database.MaxOpenConns)
+
 	// Pick the membership reader: cache when available, repo otherwise.
 	if membershipReader == nil {
 		membershipReader = tenantRepo
@@ -844,6 +851,7 @@ func Register(
 	registerEmergingThreatSettingsRoutes(router, h.Tenant, authMiddleware, userSync)
 	registerAPIKeySettingsRoutes(router, h.Tenant, authMiddleware, userSync)
 	registerAIAccessRoutes(router, h.AIAccess, authMiddleware, userSync)
+	registerOrganizationSSORoutes(router, h.OrganizationSSO, authMiddleware, userSync, log)
 	registerAISettingsRoutes(router, h.AISettings, h.AIMasking, authMiddleware, userSync)
 	registerEmergingThreatRoutes(router, h.EmergingThreat, authMiddleware, userSync, h.ModuleGate.RequireModule(moduledom.ModuleThreatIntel))
 	registerLicensePolicySettingsRoutes(router, h.Tenant, authMiddleware, userSync)

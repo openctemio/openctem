@@ -356,6 +356,11 @@ func (s *VulnerabilityService) RequestGroupException(ctx context.Context, in Gro
 	if err := store.CreateBatch(ctx, b, members); err != nil {
 		return nil, err
 	}
+	asked := make([]*vulnerability.Finding, 0, len(plans))
+	for _, p := range plans {
+		asked = append(asked, p.f)
+	}
+	s.firstDecision(ctx, in.TenantID, in.RequestedBy.String(), asked)
 	if preview.DecidedAlone {
 		return s.decideGroupAlone(ctx, store, in, b, plans, preview)
 	}
@@ -461,8 +466,12 @@ func (s *VulnerabilityService) decideGroupAlone(ctx context.Context, store batch
 // Keys of an approval activity decided alone.
 const (
 	activityApprovedByKey = "approved_by"
-	activityBatchIDKey    = "batch_id"
-	activityTierKey       = "tier"
+	// Keys of a decision's timeline entry.
+	activityClosureReasonKey = "closure_reason"
+	activitySinglePersonKey  = "single_person"
+	activityRequestedViaKey  = "requested_via"
+	activityBatchIDKey       = "batch_id"
+	activityTierKey          = "tier"
 	// activityRequestedStatusKey names the status asked for.
 	activityRequestedStatusKey = "requested_status"
 )

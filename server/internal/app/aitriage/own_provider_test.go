@@ -12,7 +12,6 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
-	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
 type orgPolicyStub struct{ allow bool }
@@ -24,12 +23,15 @@ type memBudget struct {
 	mu    sync.Mutex
 	limit int64
 	used  map[shared.ID]int64
+	// own counts the tokens of calls with the organization's own key.
+	own      map[shared.ID]int64
+	ownLimit int64
 }
 
 func (m *memBudget) GetOrCreate(_ context.Context, id shared.ID, start, end time.Time, _ int64) (*BudgetRow, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return &BudgetRow{TenantID: id, PeriodStart: start, PeriodEnd: end, TokenLimit: m.limit, TokensUsed: m.used[id]}, nil
+	return &BudgetRow{TenantID: id, PeriodStart: start, PeriodEnd: end, TokenLimit: m.limit, TokensUsed: m.used[id], OwnUsed: m.own[id], OwnLimit: m.ownLimit}, nil
 }
 
 func (m *memBudget) IncrementUsed(_ context.Context, id shared.ID, _ time.Time, d int64) (int64, error) {
@@ -38,6 +40,16 @@ func (m *memBudget) IncrementUsed(_ context.Context, id shared.ID, _ time.Time, 
 	m.used[id] += d
 	return m.used[id], nil
 }
+func (m *memBudget) IncrementOwnUsed(_ context.Context, id shared.ID, _ time.Time, d int64) (int64, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.own == nil {
+		m.own = map[shared.ID]int64{}
+	}
+	m.own[id] += d
+	return m.own[id], nil
+}
+
 func (m *memBudget) UpdateLastWarnSent(context.Context, shared.ID, time.Time, int64) error {
 	return nil
 }
@@ -81,36 +93,6 @@ func TestAITriage_OwnProviderPolicy(t *testing.T) {
 	require.Equal(t, "fake", res.LLMProvider(), "the result records the provider")
 	require.Equal(t, "fake-model", res.LLMModel(), "the result records the model")
 	require.Equal(t, 1, h.llm.calls)
-}
-
-// The monthly cap counts an organization's tokens whichever key pays for
-// them.
-func TestAITriage_MonthlyCapAppliesToOwnProvider(t *testing.T) {
-	ctx := context.Background()
-	for name, mode := range map[string]tenant.AIMode{"platform": tenant.AIModePlatform, "own": tenant.AIModeBYOK} {
-		t.Run(name, func(t *testing.T) {
-			h := newEgressHarness(t)
-			h.ai.s.Mode, h.ai.s.Provider, h.ai.s.APIKey = mode, tenant.LLMProviderOpenAI, "ciphertext"
-			mem := &memBudget{limit: 2000, used: map[shared.ID]int64{}}
-			h.svc.SetBudgetService(NewBudgetService(mem, BudgetServiceConfig{Enabled: true, DefaultTokensPerMonth: 2000}, logger.NewNop()))
-			f := h.finding(t, vulnerability.FindingSourceDAST, nil)
-
-			resp, err := h.svc.RequestTriage(ctx, TriageRequest{TenantID: h.tenantID.String(), FindingID: f.ID().String(), TriageType: "manual"})
-			require.NoError(t, err)
-			rid := shared.MustIDFromString(resp.JobID)
-			require.NoError(t, h.svc.ProcessTriage(ctx, rid, h.tenantID, f.ID()))
-			require.Equal(t, int64(20), mem.used[h.tenantID], "tokens are counted in %s mode", name)
-
-			// A month's allowance already used: refused before the call.
-			mem.used[h.tenantID] = 5000
-			calls := h.llm.calls
-			row := h.pendingRow(t, f)
-			err = h.svc.ProcessTriage(aitriagedom.WithRetriesLeft(ctx, true), row.ID(), h.tenantID, f.ID())
-			require.ErrorIs(t, err, aitriagedom.ErrTriageFailed)
-			require.Equal(t, FailBudgetExhausted, row.ErrorMessage())
-			require.Equal(t, calls, h.llm.calls, "no call past the cap")
-		})
-	}
 }
 
 func (m *memBudget) SetLimit(context.Context, shared.ID, *int64, shared.ID) error { return nil }

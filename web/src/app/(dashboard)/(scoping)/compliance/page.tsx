@@ -14,6 +14,7 @@ import {
   DataTable,
   DataTableColumnHeader,
   DataTableRowActions,
+  EmptyCell,
   EmptyState,
   DetailField,
   DetailFieldGrid,
@@ -66,7 +67,6 @@ import {
 } from '@/features/compliance/api/use-compliance-api'
 import { mutate as swrMutate } from '@/lib/swr-mutate'
 import { exportToCsv } from '@/hooks/use-csv-export'
-import { frameworkMissing } from '@/features/compliance/lib/framework-missing'
 import { RegisterCapNote } from '@/features/shared/components/register-cap-note'
 import { useUrlFilter } from '@/hooks/use-url-param'
 import { Tag } from '@/components/ui/tag'
@@ -75,6 +75,7 @@ import {
   CheckCircleGlyph,
   HalfCircleGlyph,
   RingDotGlyph,
+  DashedCircleGlyph,
   SlashedCircleGlyph,
   type StatusGlyph,
 } from '@/components/ui/status-glyphs'
@@ -95,7 +96,7 @@ interface ControlRow {
   description: string
   category: string
   status: ControlStatus
-  priority: Priority
+  priority?: Priority // nobody chose one: none is shown
   owner: string
   dueDate?: string
   evidenceCount: number
@@ -107,20 +108,21 @@ interface ControlRow {
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
+/** Without an assessment, or with a state unknown here, nobody has said how the control stands. */
 function mapAssessmentStatus(s: string | undefined): ControlStatus {
   if (s === 'implemented') return 'implemented'
   if (s === 'partial') return 'partial'
   if (s === 'not_implemented') return 'not_implemented'
   if (s === 'not_applicable') return 'not_applicable'
-  return 'not_implemented'
+  return 'not_assessed'
 }
 
-function mapAssessmentPriority(p: string | undefined): Priority {
+function mapAssessmentPriority(p: string | undefined): Priority | undefined {
   if (p === 'critical') return 'critical'
   if (p === 'high') return 'high'
   if (p === 'medium') return 'medium'
   if (p === 'low') return 'low'
-  return 'medium'
+  return undefined
 }
 
 type Translate = ReturnType<typeof useTranslation>['t']
@@ -135,6 +137,8 @@ function statusLabel(t: Translate, status: ControlStatus): string {
       return t('scoping.compliance.filter.notImplemented', 'Not implemented')
     case 'not_applicable':
       return t('scoping.compliance.card.notApplicable', 'N/A')
+    case 'not_assessed':
+      return t('scoping.compliance.filter.notAssessed', 'Not assessed')
   }
 }
 
@@ -154,13 +158,15 @@ function priorityLabel(t: Translate, priority: Priority): string {
 /**
  * Control status on the shared workflow tones (research/247 section 4): not
  * implemented is open work, partial is in progress, implemented is done and
- * not applicable is closed.
+ * not applicable is closed. A control nobody assessed is waiting for a first
+ * look.
  */
 const CONTROL_STATUS_TONE: Record<ControlStatus, { tone: StatusTone; icon: StatusGlyph }> = {
   not_implemented: { tone: 'open', icon: RingDotGlyph },
   partial: { tone: 'progress', icon: HalfCircleGlyph },
   implemented: { tone: 'resolved', icon: CheckCircleGlyph },
   not_applicable: { tone: 'closed', icon: SlashedCircleGlyph },
+  not_assessed: { tone: 'triage', icon: DashedCircleGlyph },
 }
 
 function ControlStatusBadge({ status }: { status: ControlStatus }) {
@@ -179,8 +185,9 @@ const CONTROL_PRIORITY_LEVEL: Record<Priority, 1 | 2 | 3 | 4> = {
   low: 1,
 }
 
-function ControlPriorityTag({ priority }: { priority: Priority }) {
+function ControlPriorityTag({ priority }: { priority?: Priority }) {
   const { t } = useTranslation()
+  if (!priority) return <EmptyCell title={t('scoping.compliance.priority.notSet', 'Not set')} />
   return (
     <Tag
       variant="plain"
@@ -208,12 +215,10 @@ function FrameworkCard({
   // Nothing assessed yet: no score. "0% compliant" with 0 of 103 controls
   // assessed read as a failed audit.
   const assessed = implemented + partial + notImpl + notApplicable
-  // A control nobody has assessed is listed as "Not implemented" on the
-  // Controls tab, so it counts as missing here too: the card and the list
-  // give one number.
-  const missing = frameworkMissing({ total, implemented, partial, notApplicable })
-  const score =
-    assessed > 0 && total > 0 ? Math.round(((implemented + partial * 0.5) / total) * 100) : null
+  // Missing is what somebody found missing. A control nobody has assessed is
+  // counted on its own, as the Controls tab lists it.
+  const notAssessed = Math.max(total - assessed, 0)
+  const score = assessed > 0 && total > 0 ? ((implemented + partial * 0.5) / total) * 100 : null
   const counts = [
     {
       key: 'implemented',
@@ -224,8 +229,13 @@ function FrameworkCard({
     {
       key: 'missing',
       label: t('scoping.compliance.card.missing', 'Missing'),
-      value: missing,
+      value: notImpl,
       danger: true,
+    },
+    {
+      key: 'notAssessed',
+      label: t('scoping.compliance.filter.notAssessed', 'Not assessed'),
+      value: notAssessed,
     },
     { key: 'na', label: t('scoping.compliance.card.notApplicable', 'N/A'), value: notApplicable },
   ]
@@ -336,7 +346,7 @@ export default function CompliancePage() {
 
   const [formData, setFormData] = useState({
     status: 'partial' as ControlStatus,
-    priority: 'medium' as Priority,
+    priority: '' as Priority | '',
     owner: '',
     dueDate: '',
     notes: '',
@@ -358,7 +368,7 @@ export default function CompliancePage() {
     error: controlsError,
     mutate: retryControls,
   } = useFrameworkControls(controlsFrameworkId)
-  // Without the assessments every control would read "Not implemented", so
+  // Without the assessments every control would read "Not assessed", so
   // the list waits for them and shows their error as its own.
   const {
     data: assessmentsData,
@@ -391,7 +401,7 @@ export default function CompliancePage() {
         title: c.title,
         description: c.description,
         category: c.category,
-        status: a ? mapAssessmentStatus(a.status) : 'not_implemented',
+        status: mapAssessmentStatus(a?.status),
         priority: mapAssessmentPriority(a?.priority),
         owner: a?.owner ?? '',
         dueDate: a?.due_date,
@@ -434,7 +444,7 @@ export default function CompliancePage() {
       await updateAssessment({
         framework_id: editRequirement.frameworkId,
         status: formData.status,
-        priority: formData.priority,
+        priority: formData.priority || undefined,
         owner: formData.owner || undefined,
         notes: formData.notes || undefined,
         due_date: formData.dueDate || undefined,
@@ -451,7 +461,7 @@ export default function CompliancePage() {
     }
   }
 
-  // Without the assessments every row would be written as "Not implemented".
+  // Without the assessments every row would be written as "Not assessed".
   const exportReady =
     activeTab === 'frameworks' ? !!frameworksData : !!controlsData && !!assessmentsData
 
@@ -482,17 +492,15 @@ export default function CompliancePage() {
           },
           {
             header: t('scoping.compliance.card.missing', 'Missing'),
-            accessor: (f) =>
-              frameworkMissing({
-                total: f.stats?.TotalControls ?? f.total_controls,
-                implemented: f.stats?.Implemented ?? 0,
-                partial: f.stats?.Partial ?? 0,
-                notApplicable: f.stats?.NotApplicable ?? 0,
-              }),
+            accessor: (f) => f.stats?.NotImplemented ?? 0,
           },
           {
             header: t('scoping.compliance.card.notApplicable', 'N/A'),
             accessor: (f) => f.stats?.NotApplicable ?? 0,
+          },
+          {
+            header: t('scoping.compliance.filter.notAssessed', 'Not assessed'),
+            accessor: (f) => f.stats?.NotAssessed ?? '',
           },
         ],
         'compliance-frameworks',
@@ -522,7 +530,7 @@ export default function CompliancePage() {
         },
         {
           header: t('scoping.compliance.column.priority', 'Priority'),
-          accessor: (r) => priorityLabel(t, r.priority),
+          accessor: (r) => (r.priority ? priorityLabel(t, r.priority) : ''),
         },
         { header: t('scoping.compliance.column.owner', 'Owner'), accessor: (r) => r.owner },
         {
@@ -546,7 +554,7 @@ export default function CompliancePage() {
   const openEdit = (req: ControlRow) => {
     setFormData({
       status: req.status,
-      priority: req.priority,
+      priority: req.priority ?? '',
       owner: req.owner,
       dueDate: req.dueDate ? req.dueDate.split('T')[0] : '',
       notes: req.notes || '',
@@ -694,6 +702,10 @@ export default function CompliancePage() {
             label: t('scoping.compliance.filter.notImplemented', 'Not implemented'),
           },
           { value: 'not_applicable', label: t('scoping.compliance.card.notApplicable', 'N/A') },
+          {
+            value: 'not_assessed',
+            label: t('scoping.compliance.filter.notAssessed', 'Not assessed'),
+          },
         ]}
         onChange={(v) => setSelectedStatus(v || 'all')}
       />
@@ -948,6 +960,7 @@ export default function CompliancePage() {
                       <SelectItem value="not_applicable">
                         {statusLabel(t, 'not_applicable')}
                       </SelectItem>
+                      <SelectItem value="not_assessed">{statusLabel(t, 'not_assessed')}</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
@@ -960,7 +973,9 @@ export default function CompliancePage() {
                     onValueChange={(v) => setFormData({ ...formData, priority: v as Priority })}
                   >
                     <SelectTrigger id="control-priority">
-                      <SelectValue />
+                      <SelectValue
+                        placeholder={t('scoping.compliance.priority.notSet', 'Not set')}
+                      />
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="critical">{priorityLabel(t, 'critical')}</SelectItem>

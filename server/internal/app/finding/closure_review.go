@@ -183,6 +183,7 @@ func (s *VulnerabilityService) DecideClosureProposals(ctx context.Context, in De
 		return vulnerability.ClosureDecisionResult{}, err
 	}
 	s.auditClosureDecision(ctx, tid, in, action, fmt.Sprintf(msg, len(res.Applied)), res)
+	s.firstDecisionOn(ctx, tid, in.ActorID, res.Findings...)
 	return res, nil
 }
 
@@ -268,7 +269,7 @@ func (s *VulnerabilityService) ReopenAutoClosedNotFixed(ctx context.Context, ten
 // KeptOpen returns the choice that keeps a finding open, or nil. The finding
 // must be in the caller's data scope (else not found).
 func (s *VulnerabilityService) KeptOpen(ctx context.Context, tenantID, findingID string) (*vulnerability.KeptOpen, error) {
-	f, err := s.scopedFinding(ctx, tenantID, findingID)
+	f, err := s.workableFinding(ctx, tenantID, findingID)
 	if err != nil {
 		return nil, err
 	}

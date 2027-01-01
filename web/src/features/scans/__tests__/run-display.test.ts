@@ -80,7 +80,7 @@ describe('scanRunCounts', () => {
       []
     )
     expect(c.partial).toBe(2)
-    expect(c.successRate).toBe(88) // (5 + 2) / (5 + 2 + 1), not 5 / 10
+    expect(c.successRate).toBe(87.5) // (5 + 2) / (5 + 2 + 1), not 5 / 10
   })
 
   const sum = (c: ReturnType<typeof scanRunCounts>) =>
