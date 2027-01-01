@@ -962,24 +962,129 @@ func (r *AutomationRunRepository) LatestOutcomes(ctx context.Context, tenantID, 
 	return out, rows.Err()
 }
 
-// FailStaleRuns implements automation.StaleRunReaper. The open steps of the
-// runs it ends fail with them, in the same statement.
-func (r *AutomationRunRepository) FailStaleRuns(ctx context.Context, before time.Time, reason string) (int64, error) {
-	var n int64
-	err := r.db.QueryRowContext(ctx, `
-		WITH stale AS (
-			UPDATE automation_runs
-			   SET status = 'failed', error_message = $2, completed_at = NOW()
-			 WHERE status IN ('pending', 'running') AND created_at < $1
-			RETURNING id
-		), steps AS (
-			UPDATE automation_run_steps
-			   SET status = 'failed', error_message = $2, error_code = 'RUN_INTERRUPTED', completed_at = NOW()
-			 WHERE automation_run_id IN (SELECT id FROM stale) AND status IN ('pending', 'running')
-		)
-		SELECT COUNT(*) FROM stale`, before, reason).Scan(&n)
-	if err != nil {
-		return 0, fmt.Errorf("failed to end stale workflow runs: %w", err)
+// continuedKey marks in a run's context that it was continued once after
+// its server stopped.
+const continuedKey = "continued_after_restart"
+
+// outsideStepRunning is true for a run (alias r) with a step under way that
+// changes something outside the run: it may or may not have happened.
+const outsideStepRunning = `EXISTS (SELECT 1 FROM automation_run_steps s
+	WHERE s.automation_run_id = r.id AND s.status = 'running' AND s.node_type IN ('action', 'notification'))`
+
+// endRunsSQL fails the runs of the CTE picked (id, reason) with their open
+// steps, and counts them.
+const endRunsSQL = `, ended AS (
+		UPDATE automation_runs r
+		   SET status = 'failed', error_message = p.reason, completed_at = NOW()
+		  FROM picked p WHERE r.id = p.id
+		RETURNING r.id, p.reason
+	), steps AS (
+		UPDATE automation_run_steps s
+		   SET status = 'failed', error_message = e.reason, error_code = 'RUN_INTERRUPTED', completed_at = NOW()
+		  FROM ended e WHERE s.automation_run_id = e.id AND s.status IN ('pending', 'running')
+	)
+	SELECT COUNT(*) FROM ended`
+
+// RecoverRuns implements automation.RunRecovery. Each statement locks the
+// runs it picks and skips those another server holds.
+func (r *AutomationRunRepository) RecoverRuns(ctx context.Context, in automation.RecoverRunsInput) (automation.RecoveredRuns, error) {
+	var out automation.RecoveredRuns
+
+	// Interrupted runs that must not go on.
+	var interrupted int64
+	if err := r.db.QueryRowContext(ctx, `
+		WITH picked AS (
+			SELECT r.id, CASE WHEN `+outsideStepRunning+` THEN $2::text ELSE $3::text END AS reason
+			  FROM automation_runs r
+			 WHERE r.status = 'running' AND COALESCE(r.started_at, r.created_at) < $1
+			   AND (COALESCE(r.context ->> '`+continuedKey+`', '') = 'true' OR `+outsideStepRunning+`)
+			   FOR UPDATE OF r SKIP LOCKED
+		)`+endRunsSQL, in.StartedBefore, in.UnsafeReason, in.RepeatReason).Scan(&interrupted); err != nil {
+		return out, fmt.Errorf("end interrupted runs: %w", err)
 	}
-	return n, nil
+
+	// The others go on from their last finished step: a trigger or condition
+	// step under way changed nothing and runs again.
+	if err := r.db.QueryRowContext(ctx, `
+		WITH picked AS (
+			SELECT r.id FROM automation_runs r
+			 WHERE r.status = 'running' AND COALESCE(r.started_at, r.created_at) < $1
+			   AND COALESCE(r.context ->> '`+continuedKey+`', '') <> 'true' AND NOT `+outsideStepRunning+`
+			   FOR UPDATE OF r SKIP LOCKED
+		), waiting AS (
+			UPDATE automation_runs r
+			   SET status = 'pending',
+			       context = CASE WHEN jsonb_typeof(r.context) = 'object' THEN r.context ELSE '{}'::jsonb END
+			           || jsonb_build_object('`+continuedKey+`', true)
+			  FROM picked p WHERE r.id = p.id
+			RETURNING r.id
+		), steps AS (
+			UPDATE automation_run_steps s SET status = 'pending', started_at = NULL
+			  FROM waiting w WHERE s.automation_run_id = w.id AND s.status = 'running'
+		)
+		SELECT COUNT(*) FROM waiting`, in.StartedBefore).Scan(&out.Continued); err != nil {
+		return out, fmt.Errorf("continue interrupted runs: %w", err)
+	}
+
+	// Runs that waited too long to start now. One a publisher let go past its
+	// change cap, or one already under way, keeps its own age and is left.
+	var expired int64
+	if err := r.db.QueryRowContext(ctx, `
+		WITH picked AS (
+			SELECT r.id, $2::text AS reason FROM automation_runs r
+			 WHERE r.status = 'pending' AND r.created_at < $1 AND r.started_at IS NULL
+			   FOR UPDATE OF r SKIP LOCKED
+		)`+endRunsSQL, in.PendingBefore, in.ExpiredReason).Scan(&expired); err != nil {
+		return out, fmt.Errorf("end expired runs: %w", err)
+	}
+	out.Failed = interrupted + expired
+	return out, nil
+}
+
+// WaitingRuns implements automation.RunRecovery.
+func (r *AutomationRunRepository) WaitingRuns(ctx context.Context, before time.Time, limit int) ([]automation.RunRef, error) {
+	rows, err := r.db.QueryContext(ctx, `SELECT tenant_id, id FROM automation_runs
+		WHERE status = 'pending' AND created_at < $1 ORDER BY created_at, id LIMIT $2`, before, limit)
+	if err != nil {
+		return nil, fmt.Errorf("list waiting runs: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []automation.RunRef
+	for rows.Next() {
+		var tenant, id string
+		if err := rows.Scan(&tenant, &id); err != nil {
+			return nil, fmt.Errorf("list waiting runs: %w", err)
+		}
+		var ref automation.RunRef
+		if ref.TenantID, err = shared.IDFromString(tenant); err != nil {
+			return nil, err
+		}
+		if ref.ID, err = shared.IDFromString(id); err != nil {
+			return nil, err
+		}
+		out = append(out, ref)
+	}
+	return out, rows.Err()
+}
+
+// ClaimPending implements automation.RunClaimer.
+func (r *AutomationRunRepository) ClaimPending(ctx context.Context, tenantID, runID shared.ID, startedAt time.Time) (bool, error) {
+	res, err := r.db.ExecContext(ctx, `UPDATE automation_runs SET status = 'running', started_at = $3
+		WHERE tenant_id = $1 AND id = $2 AND status = 'pending'`, tenantID.String(), runID.String(), startedAt)
+	if err != nil {
+		return false, fmt.Errorf("claim run: %w", err)
+	}
+	n, _ := res.RowsAffected()
+	return n == 1, nil
+}
+
+// FailPending implements automation.RunClaimer.
+func (r *AutomationRunRepository) FailPending(ctx context.Context, tenantID, runID shared.ID, reason string) (bool, error) {
+	res, err := r.db.ExecContext(ctx, `UPDATE automation_runs SET status = 'failed', error_message = $3, completed_at = NOW()
+		WHERE tenant_id = $1 AND id = $2 AND status = 'pending'`, tenantID.String(), runID.String(), reason)
+	if err != nil {
+		return false, fmt.Errorf("fail waiting run: %w", err)
+	}
+	n, _ := res.RowsAffected()
+	return n == 1, nil
 }

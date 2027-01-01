@@ -22,15 +22,15 @@ import (
 //
 // Solution: per-tenant rolling-window cap on top-class emissions.
 // Once the cap is hit, additional classifications at that class are:
-//   - still RECORDED (class unchanged, reason kept, audit-logged as
-//     "throttled" — the classification decision is NOT altered)
-//   - but the DOWNSTREAM side effects (notification, ticket creation,
-//     priority-queue fast-lane) are SUPPRESSED until the window
-//     re-opens
+//   - still RECORDED (class unchanged, reason kept: the classification
+//     decision is NOT altered)
+//   - and still PUBLISHED, marked as part of a burst: the notification
+//     outbox tells them in a summary (a count and a link to the list),
+//     never one message each
 //
-// This is the minimum anti-flap without hiding signal. Operators see
-// the accurate count on the dashboard; only the operational firehose
-// is dampened.
+// The inbox stays quiet and nothing is lost. The summary lives in the
+// database (outbox entries and notification groups), so it survives a
+// restart. The budget itself is counted per process.
 
 // PriorityFloodConfig tunes the guard. Zero values take documented
 // defaults.
@@ -41,8 +41,8 @@ type PriorityFloodConfig struct {
 	// humans, so flooding there is the acute failure mode.
 	ProtectedClass vulnerability.PriorityClass
 	// MaxPerHour is the ceiling of newly-classified findings at the
-	// protected class per tenant per rolling hour at which we start
-	// suppressing downstream side effects. Default 50 — chosen
+	// protected class per tenant per rolling hour that get a message of
+	// their own. Default 50 — chosen
 	// because a single tenant realistically cannot action more than
 	// ~50 of the top class per hour.
 	MaxPerHour int
@@ -51,7 +51,7 @@ type PriorityFloodConfig struct {
 }
 
 // PriorityFloodGuard is per-process in-memory. A future iteration
-// moves it to Redis for cross-replica dedup; as long as there is ONE
+// could share the budget across processes; as long as there is ONE
 // background worker doing classification (the sweep controller),
 // in-memory is sufficient.
 type PriorityFloodGuard struct {
@@ -76,15 +76,15 @@ func NewPriorityFloodGuard(cfg PriorityFloodConfig) *PriorityFloodGuard {
 
 // ErrPriorityFloodSuppressed is returned by ShouldFanOut when the
 // tenant has already consumed its rolling budget. Classification is
-// NOT reverted; only downstream side effects are skipped.
-var ErrPriorityFloodSuppressed = errors.New("tenant priority flood budget exceeded; downstream fan-out suppressed")
+// NOT reverted and nothing is dropped: the caller tells the event in a
+// summary instead of on its own.
+var ErrPriorityFloodSuppressed = errors.New("tenant priority flood budget exceeded; no message of its own")
 
-// ShouldFanOut reports whether the downstream side effects (Jira,
-// outbox, fast-lane queue) should run for a newly-classified finding
-// at the guard's protected class.
+// ShouldFanOut reports whether a newly-classified finding at the guard's
+// protected class gets a message of its own.
 //
 // Returns (true, nil) under budget — record AND fire.
-// Returns (false, ErrPriorityFloodSuppressed) over budget — record only.
+// Returns (false, ErrPriorityFloodSuppressed) over budget — summarize.
 //
 // A classification that is NOT the protected class short-circuits
 // immediately and the budget is not charged.

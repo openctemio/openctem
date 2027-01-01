@@ -3,6 +3,7 @@ package routes
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"strings"
 	"testing"
@@ -72,15 +73,22 @@ func TestDashboardStats_FollowTheViewer_DB(t *testing.T) {
 			t.Errorf("%s counts = %+v, want 2 assets and 2 findings", who.name, s)
 		}
 	}
-	// With dashboards:org:view the restricted member sees the totals, and
-	// the breakdowns under 5 are left out (both are 2 here).
+	// With dashboards:org:view the restricted member sees the totals. A count
+	// by severity is kept as it is; asset types under 5 are folded (2 here).
 	perms := append(append([]string{}, dsMemberPerms...), permission.DashboardsOrgView.String())
 	s := get(req(h.memberA.String(), false, perms))
 	if s.AssetCount != 2 || s.FindingCount != 2 {
 		t.Errorf("restricted member with dashboards:org:view = %+v, want the organization totals", s)
 	}
-	if len(s.FindingsBySeverity) != 0 || len(s.AssetsByType) != 0 {
-		t.Errorf("breakdowns under the k-floor shown to a restricted viewer: %+v", s)
+	severities := 0
+	for _, n := range s.FindingsBySeverity {
+		severities += n
+	}
+	if severities != 2 || s.FindingsBySeverity["other"] != 0 {
+		t.Errorf("severity is a fixed scale and is never folded: %+v", s.FindingsBySeverity)
+	}
+	if !maps.Equal(s.AssetsByType, map[string]int{}) {
+		t.Errorf("small asset types shown to a restricted viewer: %+v", s.AssetsByType)
 	}
 
 	// Fail-closed organization: a member without a group counts nothing.

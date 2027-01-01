@@ -1,6 +1,7 @@
 package postgres
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -3314,7 +3315,8 @@ func (r *FindingRepository) CountByAssetID(ctx context.Context, tenantID, assetI
 
 // KEVCriticalCountsByAsset returns, per asset, the number of OPEN findings that
 // are in CISA-KEV and that are critical severity, in total and without pentest
-// findings. Used by exposure-chain analysis to identify which assets are worth
+// findings. Findings seen on a feature branch only, held for a check or on an
+// out-of-scope asset do not count. Used by exposure-chain analysis to identify which assets are worth
 // reaching in an attack path. Tenant-scoped, and the same for every caller: the
 // result is cached for the organization and must be narrowed before a person
 // sees it (PentestCountsByAsset).
@@ -3332,6 +3334,7 @@ func (r *FindingRepository) KEVCriticalCountsByAsset(ctx context.Context, tenant
 			-- "fix marked, NOT yet verified" — such a KEV/critical finding is
 			-- still a live exposure and must stay on the attack path.
 			AND ` + vulnerability.OpenStatusSQL("status") + ` AND ` + vulnerability.NotHeldSQL("verification_state") + `
+			AND NOT branch_only AND NOT asset_out_of_scope
 			-- A version-based match below the likely threshold is a
 			-- potential vulnerability, not an attack-path hop.
 			AND NOT (tool_name = 'version-match' AND COALESCE(last_seen_tool, tool_name) = 'version-match'
@@ -3368,12 +3371,13 @@ func (r *FindingRepository) KEVCriticalCountsByAsset(ctx context.Context, tenant
 func (r *FindingRepository) PentestCountsByAsset(ctx context.Context, tenantID shared.ID) (map[string]vulnerability.PentestAssetCounts, error) {
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT f.asset_id,
-			COUNT(*) FILTER (WHERE NOT f.branch_only),
+			COUNT(*),
 			COUNT(*) FILTER (WHERE f.is_in_kev),
 			COUNT(*) FILTER (WHERE f.severity = 'critical')
 		FROM findings f
 		WHERE f.tenant_id = $1 AND f.source = 'pentest' AND f.asset_id IS NOT NULL
 			AND `+vulnerability.OpenStatusSQL("f.status")+` AND `+vulnerability.NotHeldSQL("f.verification_state")+`
+			AND NOT f.branch_only AND NOT f.asset_out_of_scope
 			AND `+findingViewerCond(ctx, "f", "$1", nil)+`
 		GROUP BY f.asset_id`, tenantID.String())
 	if err != nil {
@@ -4583,7 +4587,11 @@ func (r *FindingRepository) enrichOnce(ctx context.Context, tenantID shared.ID, 
 		return 0, nil, err
 	}
 
-	allArgs := make([][]interface{}, 0, len(existing))
+	// Rows are written in one of two shapes: with their documents (metadata
+	// and remediation), or without them when the sighting changed neither. A
+	// statement that does not name those columns does not rewrite them and
+	// does not run the triggers that watch them.
+	var withDocs, withoutDocs [][]interface{}
 	fpByID := make(map[string]string, len(existing))
 	moved := make(map[string]string) // finding id -> package version it is linked to now
 	for _, f := range existing {
@@ -4592,6 +4600,10 @@ func (r *FindingRepository) enrichOnce(ctx context.Context, tenantID shared.ID, 
 			continue
 		}
 		linked := f.ComponentID()
+		before, docErr := enrichDocuments(f)
+		if docErr != nil {
+			return 0, nil, fmt.Errorf("failed to read documents of %s: %w", f.Fingerprint(), docErr)
+		}
 		f.EnrichFrom(newData)
 		if now := f.ComponentID(); now != nil && (linked == nil || *linked != *now) {
 			moved[f.ID().String()] = now.String()
@@ -4600,35 +4612,31 @@ func (r *FindingRepository) enrichOnce(ctx context.Context, tenantID shared.ID, 
 		if argErr != nil {
 			return 0, nil, fmt.Errorf("failed to collect enrich args for %s: %w", f.Fingerprint(), argErr)
 		}
-		allArgs = append(allArgs, args)
+		after, docErr := enrichDocuments(f)
+		if docErr != nil {
+			return 0, nil, fmt.Errorf("failed to read documents of %s: %w", f.Fingerprint(), docErr)
+		}
+		if bytes.Equal(before, after) {
+			for i, col := range enrichColumnDefs {
+				if enrichDocumentColumns[col.name] {
+					args[i] = nil // not written, so not sent
+				}
+			}
+			withoutDocs = append(withoutDocs, args)
+		} else {
+			withDocs = append(withDocs, args)
+		}
 		fpByID[f.ID().String()] = f.Fingerprint()
 	}
-	if len(allArgs) == 0 {
+	if len(fpByID) == 0 {
 		return 0, nil, nil
 	}
 
-	landed := make(map[string]bool, len(allArgs))
-	err = forEachStatementChunk(len(allArgs), enrichColumnsPerRow, 0, enrichBatchChunkSize, func(start, end int) error {
-		chunk := allArgs[start:end]
-		flatArgs := make([]interface{}, 0, len(chunk)*enrichColumnsPerRow)
-		for _, row := range chunk {
-			flatArgs = append(flatArgs, row...)
-		}
-		rows, execErr := tx.QueryContext(ctx, buildBatchEnrichQuery(len(chunk)), flatArgs...)
-		if execErr != nil {
-			return fmt.Errorf("failed to batch update enriched findings: %w", execErr)
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var id string
-			if scanErr := rows.Scan(&id); scanErr != nil {
-				return fmt.Errorf("enriched finding id: %w", scanErr)
-			}
-			landed[id] = true
-		}
-		return rows.Err()
-	})
-	if err != nil {
+	landed := make(map[string]bool, len(fpByID))
+	if err := writeEnriched(ctx, tx, withDocs, false, landed); err != nil {
+		return 0, nil, err
+	}
+	if err := writeEnriched(ctx, tx, withoutDocs, true, landed); err != nil {
 		return 0, nil, err
 	}
 
@@ -4648,6 +4656,53 @@ func (r *FindingRepository) enrichOnce(ctx context.Context, tenantID shared.ID, 
 	}
 	sort.Strings(lost)
 	return int64(len(landed)), lost, nil
+}
+
+// enrichDocumentColumns are the columns enrichDocuments reads: a re-sighting
+// that changes neither leaves them out of its UPDATE.
+var enrichDocumentColumns = map[string]bool{"metadata": true, "remediation": true}
+
+// enrichDocuments is the finding's documents in one canonical form (sorted
+// keys), to tell whether a merge changed them.
+func enrichDocuments(f *vulnerability.Finding) ([]byte, error) {
+	raw, err := json.Marshal([]any{f.Metadata(), f.Remediation()})
+	if err != nil {
+		return nil, err
+	}
+	var doc any
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	if err := dec.Decode(&doc); err != nil {
+		return nil, err
+	}
+	return json.Marshal(doc)
+}
+
+// writeEnriched writes merged rows in chunks and records the ids written.
+func writeEnriched(ctx context.Context, tx *sql.Tx, args [][]interface{}, keepDocs bool, landed map[string]bool) error {
+	if len(args) == 0 {
+		return nil
+	}
+	return forEachStatementChunk(len(args), enrichColumnsPerRow, 0, enrichBatchChunkSize, func(start, end int) error {
+		chunk := args[start:end]
+		flatArgs := make([]interface{}, 0, len(chunk)*enrichColumnsPerRow)
+		for _, row := range chunk {
+			flatArgs = append(flatArgs, row...)
+		}
+		rows, execErr := tx.QueryContext(ctx, buildBatchEnrichQuery(len(chunk), keepDocs), flatArgs...)
+		if execErr != nil {
+			return fmt.Errorf("failed to batch update enriched findings: %w", execErr)
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var id string
+			if scanErr := rows.Scan(&id); scanErr != nil {
+				return fmt.Errorf("enriched finding id: %w", scanErr)
+			}
+			landed[id] = true
+		}
+		return rows.Err()
+	})
 }
 
 // movePackageLinks links the findings whose product was reported with another
@@ -4784,7 +4839,10 @@ func enrichTypeDetails(f *vulnerability.Finding) any {
 //	AS d(id, tenant_id, title, description, ...)
 //	WHERE f.id = d.id AND f.tenant_id = d.tenant_id AND f.row_version = d.row_version
 //	RETURNING f.id
-func buildBatchEnrichQuery(rowCount int) string {
+//
+// With keepDocs the SET list leaves out enrichDocumentColumns; their places in
+// VALUES stay (NULL), so the parameter order is the same.
+func buildBatchEnrichQuery(rowCount int, keepDocs bool) string {
 	colCount := len(enrichColumnDefs)
 	var sb strings.Builder
 
@@ -4796,10 +4854,13 @@ func buildBatchEnrichQuery(rowCount int) string {
 
 	// SET clause: the columns after the WHERE columns (id, tenant_id, row_version)
 	for i := enrichWhereColumns; i < colCount; i++ {
+		col := enrichColumnDefs[i].name
+		if keepDocs && enrichDocumentColumns[col] {
+			continue
+		}
 		if i > enrichWhereColumns {
 			sb.WriteString(", ")
 		}
-		col := enrichColumnDefs[i].name
 		if col == "severity" {
 			// The AI agent's override stands; the row's current override is
 			// read here, not the one loaded before the merge.

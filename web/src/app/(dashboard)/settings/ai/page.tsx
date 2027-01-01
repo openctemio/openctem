@@ -255,6 +255,7 @@ export default function AISettingsPage() {
                   isLoading={config.isLoading}
                   error={config.error}
                   onRetry={() => void config.mutate()}
+                  canEdit={canEdit}
                 />
                 <AIMaskingSection canEdit={canEdit} />
               </PageStack>

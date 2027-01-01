@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Badge } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
+import { formatRate } from '@/lib/format-metric'
 import type { RemediationSuggestion } from '../api/types'
 import { useOwnerNames } from '../api/use-owner-names'
 import { fixSteps } from '../lib/hub'
@@ -112,11 +113,11 @@ export const SuggestionCard = forwardRef<HTMLDivElement, SuggestionCardProps>(
               )}
               <span
                 title={t(`remediationHub.confidence.${band}`, undefined, {
-                  pct: Math.round(s.confidence * 100),
+                  pct: formatRate(s.confidence),
                 })}
               >
                 {t(`remediationHub.confidenceShort.${band}`, undefined, {
-                  pct: Math.round(s.confidence * 100),
+                  pct: formatRate(s.confidence),
                 })}
               </span>
             </div>

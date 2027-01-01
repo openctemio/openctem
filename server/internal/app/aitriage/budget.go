@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
@@ -17,6 +18,11 @@ var (
 	// its monthly limit. Callers MUST fail the triage call without
 	// invoking the LLM.
 	ErrBudgetExceeded = errors.New("ai-triage monthly token budget exceeded")
+
+	// ErrOwnLimitReached refuses a call with the organization's own key that
+	// would pass the stopping point the organization set. It is also an
+	// ErrBudgetExceeded.
+	ErrOwnLimitReached = fmt.Errorf("%w: the organization's own monthly stop", ErrBudgetExceeded)
 
 	// ErrBudgetUnavailable is returned when the budget repository
 	// cannot answer (DB down, Redis down): always for a call nobody asked
@@ -42,6 +48,14 @@ type BudgetStatus struct {
 	// SetByAdmin: a platform administrator set the limit for the organization.
 	SetByAdmin bool
 
+	// Limit and Used above count the platform's key. These are the
+	// organization's own key: what it used, the stop the organization set
+	// (0: none), and whether it uses its own key now (for display only; a call
+	// takes its payer from the settings its provider was built from).
+	OwnUsed  int64
+	OwnLimit int64
+	OwnKey   bool
+
 	// NeedsWarn is true when the current run (or the pre-check) has
 	// crossed warn_threshold_pct and no warn event has been emitted
 	// yet for the period. The service queries this when deciding
@@ -66,6 +80,9 @@ type BudgetStatus struct {
 type BudgetRepository interface {
 	GetOrCreate(ctx context.Context, tenantID shared.ID, periodStart time.Time, periodEnd time.Time, defaultLimit int64) (*BudgetRow, error)
 	IncrementUsed(ctx context.Context, tenantID shared.ID, periodStart time.Time, delta int64) (int64, error)
+	// IncrementOwnUsed is IncrementUsed for the count of the organization's
+	// own key.
+	IncrementOwnUsed(ctx context.Context, tenantID shared.ID, periodStart time.Time, delta int64) (int64, error)
 	UpdateLastWarnSent(ctx context.Context, tenantID shared.ID, periodStart time.Time, used int64) error
 	UpdateLastBlockSent(ctx context.Context, tenantID shared.ID, periodStart time.Time, used int64) error
 	// SetLimit stores the monthly tokens an administrator gives an organization;
@@ -88,6 +105,9 @@ type BudgetRow struct {
 	BlockThresholdPct int // service default when stored as 0
 	LastWarnSentUsed  int64
 	LastBlockSentUsed int64
+	OwnUsed           int64
+	OwnLimit          int64 // 0 == none
+	OwnKey            bool
 }
 
 // BudgetServiceConfig controls the service-layer defaults and the
@@ -142,61 +162,72 @@ func (s *BudgetService) Enabled() bool { return s != nil && s.cfg.Enabled }
 // past block_threshold_pct. The check uses the CURRENT tokens_used;
 // actual usage is recorded post-call via Record.
 //
+// payer says whose key the call uses. The platform's limit holds only for the
+// platform's key; a call with the organization's own key is refused only at the
+// stop the organization set, whether or not the platform enforces its limit.
+//
 // asked says that a person asked for this call and waits for it. When the
 // counter cannot be read, such a call goes on (unless Strict): a person makes
 // few of them. A call the platform starts on its own is refused, because
 // without a counter nothing else ends the spending.
-//
-// Phase 1: returns nil unconditionally when cfg.Enabled == false.
-func (s *BudgetService) Check(ctx context.Context, tenantID shared.ID, estimatedTokens int, asked bool) error {
-	if !s.cfg.Enabled {
+func (s *BudgetService) Check(ctx context.Context, tenantID shared.ID, payer tenant.AIPayer, estimatedTokens int, asked bool) error {
+	own := payer == tenant.AIPayerOrganization
+	if !own && !s.cfg.Enabled {
 		return nil
 	}
 	if s.repo == nil {
+		if !s.cfg.Enabled {
+			return nil
+		}
 		return s.repoUnavailable("repo=nil", asked)
 	}
 	row, err := s.fetchOrInitRow(ctx, tenantID)
 	if err != nil {
 		return s.repoUnavailable(err.Error(), asked)
 	}
-	if row.TokenLimit == 0 { // unlimited
-		return nil
+	used, blockAt, exceeded := row.TokensUsed, int64(0), ErrBudgetExceeded
+	switch {
+	case own:
+		used, blockAt, exceeded = row.OwnUsed, row.OwnLimit, ErrOwnLimitReached
+	case row.TokenLimit > 0:
+		blockAt = s.blockAt(row)
 	}
-	blockAt := s.blockAt(row)
-	if row.TokensUsed+int64(estimatedTokens) >= blockAt {
+	if blockAt > 0 && used+int64(estimatedTokens) >= blockAt {
 		return fmt.Errorf("%w: tenant=%s used=%d estimated=%d block_at=%d",
-			ErrBudgetExceeded, tenantID, row.TokensUsed, estimatedTokens, blockAt)
+			exceeded, tenantID, used, estimatedTokens, blockAt)
 	}
 	return nil
 }
 
 // Record is invoked AFTER the LLM call with the actual token count
 // from the provider response (prompt + completion). It atomically
-// increments tokens_used and detects threshold crossings.
+// increments the payer's count: the platform's only while the platform
+// enforces its limit, the organization's own always.
 //
-// Phase 1: no-op when cfg.Enabled == false. When enabled but repo
-// fails, we log loud and return the error — caller decides to swallow
-// or surface. Default handling in service.go is to log and continue
+// When the repo fails, we log loud and return the error — caller decides to
+// swallow or surface. Default handling in service.go is to log and continue
 // (the LLM already ran, so we've already spent the tokens; refusing
 // to record would just make the next tenant less accurately billed).
-func (s *BudgetService) Record(ctx context.Context, tenantID shared.ID, tokens int) error {
-	if !s.cfg.Enabled {
+func (s *BudgetService) Record(ctx context.Context, tenantID shared.ID, payer tenant.AIPayer, tokens int) error {
+	own := payer == tenant.AIPayerOrganization
+	if s.repo == nil || tokens <= 0 || (!own && !s.cfg.Enabled) {
 		return nil
 	}
-	if s.repo == nil || tokens <= 0 {
-		return nil
+	increment := s.repo.IncrementUsed
+	if own {
+		increment = s.repo.IncrementOwnUsed
 	}
 	periodStart := currentPeriodStart(time.Now())
-	newUsed, err := s.repo.IncrementUsed(ctx, tenantID, periodStart, int64(tokens))
+	_, err := increment(ctx, tenantID, periodStart, int64(tokens))
 	if errors.Is(err, ErrNoBudgetRow) {
 		// The call was checked in one month and answered in the next.
 		if _, err = s.repo.GetOrCreate(ctx, tenantID, periodStart, currentPeriodEnd(periodStart), s.cfg.DefaultTokensPerMonth); err == nil {
-			newUsed, err = s.repo.IncrementUsed(ctx, tenantID, periodStart, int64(tokens))
+			_, err = increment(ctx, tenantID, periodStart, int64(tokens))
 		}
 	}
 	if err != nil {
 		s.log.Error("budget increment failed",
-			"tenant_id", tenantID, "tokens", tokens, "error", err)
+			"tenant_id", tenantID, "payer", payer, "tokens", tokens, "error", err)
 		return fmt.Errorf("budget record: %w", err)
 	}
 	// Threshold-crossing notifications handled by a follow-up phase —
@@ -205,7 +236,6 @@ func (s *BudgetService) Record(ctx context.Context, tenantID shared.ID, tokens i
 	// emit a single notification idempotently. Phase 1 does not
 	// emit them because the notification catalogue entry isn't wired
 	// yet (RFC-008 §3.4).
-	_ = newUsed
 	return nil
 }
 
@@ -237,6 +267,9 @@ func (s *BudgetService) Status(ctx context.Context, tenantID shared.ID) (*Budget
 		Limit:       row.TokenLimit,
 		Used:        row.TokensUsed,
 		SetByAdmin:  row.SetByAdmin,
+		OwnUsed:     row.OwnUsed,
+		OwnLimit:    row.OwnLimit,
+		OwnKey:      row.OwnKey,
 	}
 	if row.TokenLimit > 0 {
 		st.BlockAt = s.blockAt(row)

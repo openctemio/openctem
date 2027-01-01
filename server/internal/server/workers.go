@@ -484,9 +484,13 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 	}
 	w.ControllerManager.Register(jobRecovery)
 
-	// Automation runs a restart left pending or running end as failed (on
-	// start and every 15 minutes), so they stop holding the active-run cap.
-	w.ControllerManager.Register(controller.NewAutomationRunReaper(repos.WorkflowRun, 0, log))
+	// Automation runs a restart left pending or running go on from their last
+	// finished step, or end failed with the reason (on start and every minute).
+	var runner controller.RunContinuer
+	if svc.WorkflowExecutor != nil {
+		runner = svc.WorkflowExecutor
+	}
+	w.ControllerManager.Register(controller.NewAutomationRunReaper(repos.WorkflowRun, runner, log))
 	// Simulate runs are kept 30 days, live runs 180 (RFC-125).
 	w.ControllerManager.Register(controller.NewAutomationRunRetention(repos.WorkflowDelivery, log))
 
@@ -513,6 +517,13 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 	if svc.Command != nil && repos.ScanWindowPolicy != nil {
 		w.ControllerManager.Register(controller.NewScanWindowClosingController(
 			svc.Command, repos.ScanWindowPolicy, time.Minute, log.With("controller", "scan-window-closing")))
+	}
+
+	// Exclusions reach running work: a job an exclusion now covers is
+	// stopped and goes back to the queue without it.
+	if svc.Command != nil {
+		w.ControllerManager.Register(controller.NewScanExclusionStopController(
+			svc.Command, 30*time.Second, log.With("controller", "scan-exclusion-stop")))
 	}
 
 	// Stalled run repair (research/62 SG-10): a run whose chained step waits
@@ -634,6 +645,8 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 	if svc.VEX != nil {
 		w.ControllerManager.Register(controller.NewVEXStatementExpiryController(
 			svc.VEX, log.With("controller", "vex-statement-expiry")))
+		w.ControllerManager.Register(controller.NewVEXRequestCleanupController(
+			svc.VEX, log.With("controller", "vex-request-cleanup")))
 	}
 
 	// Rule sources: scheduled, requested and webhook syncs; snapshot collection.

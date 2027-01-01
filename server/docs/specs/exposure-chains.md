@@ -41,6 +41,9 @@ Server
 - **R4** Places are ordered by the sum of the scores of the targets they count, then by name.
 - **R5** Counts and places cover every target the reader may see, also when the list of chains is cut at 100.
 - **R6** Counts, targets and lead findings use only findings the reader may open.
+  A finding makes a target, or enables a step, only when it is not branch-only, not held for a
+  new check and not out of scope; an archived or inactive asset is not part of a path
+  (`internal/infra/postgres/attack_path_data_db_test.go`).
 - **R7** A step outside the reader's data scope stays `{"hidden": true}`. It is never marked under R1 and is never a
   place. The response does not say that two chains share a hidden step.
 - **R8** The summary gives what an empty page needs: the number of Internet-facing assets and of assets with an open

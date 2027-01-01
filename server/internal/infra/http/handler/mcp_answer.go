@@ -24,17 +24,24 @@ const (
 
 // The states of an answer. There are no others.
 const (
-	answerDone           = "done"
+	answerDone = "done"
+	// answerPartlyDone: some records were changed and some were not. It is
+	// never "done": an assistant may read only the state.
+	answerPartlyDone     = "partly_done"
 	answerWaiting        = "waiting"
 	answerRefused        = "refused"
 	answerNothingChanged = "nothing_changed"
 	answerUnknown        = "unknown"
 )
 
+// nextAfterPart is the step after a change that was made only in part.
+const nextAfterPart = "Read the records that were left before you call anything again, and tell the user which ones they are."
+
 const (
 	sayNotDone    = "NOT DONE. "
 	sayNotDoneYet = "NOT DONE YET. "
 	sayDone       = "Done. "
+	sayPartlyDone = "DONE ONLY IN PART. "
 	sayMaybeDone  = "This may be done already. "
 )
 
@@ -74,7 +81,9 @@ func errorHead(code string) (state, say string) {
 		return answerUnknown, sayMaybeDone + "Read the current state before you try again."
 	case mcpErrUnavailable, mcpErrInternal:
 		return answerNothingChanged, sayNotDone + "Nothing was changed. You can try again."
-	case mcpErrRateLimited, mcpErrTooOften:
+	case mcpErrRateLimited:
+		return answerNothingChanged, sayNotDone + "A limit was reached. Wait, then go on with the rest."
+	case mcpErrTooOften:
 		return answerNothingChanged, sayNotDone + "There were too many calls. Try again later."
 	default:
 		return answerNothingChanged, sayNotDone + "The server could not complete this call."
@@ -128,7 +137,7 @@ func waitingAsks(a *actProposal) (asks map[string]any, words string) {
 		for _, f := range v.Fields {
 			// Only a status of the platform's own list is repeated; other
 			// values can be text that people wrote.
-			if s, err := vulnerability.ParseFindingStatus(f.New.Value); f.Name == argStatus && kind == changeKindFinding && err == nil {
+			if s, err := vulnerability.ParseFindingStatus(f.New.Value); f.Name == argStatus && kind == changeKindFinding && act != actAssign && err == nil {
 				to = s.String()
 			}
 		}

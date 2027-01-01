@@ -4,6 +4,7 @@
 
 - File, line, the recorded lines, the rule.
 - The code itself, if you have the repository here. Check first that it is the right repository and that the line still holds what was recorded. The line may have moved.
+- Fetch a repository only when `code_access.fetch` is there: your organization confirmed it. The name in the finding alone is only a claim of a report. Without that field, fetch only as `repository.md` says.
 - Without the repository you have only the recorded lines. That is enough only when they show the whole way from the input to the dangerous call.
 
 ## Follow the value

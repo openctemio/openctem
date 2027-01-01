@@ -246,6 +246,21 @@ services:
   # because on a fresh database the migrator does not exist yet.
   db-check:
     image: ${MIGRATIONS_IMAGE:-ghcr.io/openctemio/migrations}:${API_VERSION:-${OPENCTEM_VERSION:?OPENCTEM_VERSION is not set (run ./setup.sh, or set it in .env)}}
+    # A migrations image older than this file has no `check` command; the
+    # wrapper then says what to do (API_VERSION or MIGRATIONS_IMAGE pinned).
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        out=$$(openctem-migrate "$$@" 2>&1) && rc=0 || rc=$$?
+        printf '%s\n' "$$out"
+        case "$$out" in
+          *'unknown command "check"'*)
+            echo "db-check: the migrations image is older than this compose file and cannot check the database." >&2
+            echo "db-check: remove the API_VERSION or MIGRATIONS_IMAGE override from .env, or run that release's own docker-compose.yml." >&2 ;;
+        esac
+        exit "$$rc"
+      - db-check
     command:
       - "-path=/migrations"
       - "-database"
@@ -379,6 +394,9 @@ services:
     environment:
       APP_NAME: openctem
       APP_ENV: ${APP_ENV:-production}
+      # The console shows the command of this kind of install when the
+      # platform cannot download the threat feeds itself.
+      OPENCTEM_INSTALL_KIND: compose
       SERVER_HOST: 0.0.0.0
       SERVER_PORT: 8080
       # The console API on its own internal listener (plain HTTP on the stack's
@@ -702,7 +720,9 @@ services:
   # This one-shot job gives the bundled Postgres and Redis certificates from a
   # private CA kept in the datastore-tls volume (the API verifies Redis against
   # it). Using managed Postgres/Redis instead: set DB_HOST/REDIS_HOST (and
-  # REDIS_TLS_CA_FILE if their CA is not public) and drop these services.
+  # REDIS_TLS_CA_FILE if their CA is not public). Keep these services in the
+  # file (other services depend on them); they start and stay unused.
+  # backup.sh backs up and restores the database DB_HOST names.
   datastore-tls:
     image: ${POSTGRES_IMAGE:-postgres}:${POSTGRES_VERSION:-17} # only for its openssl
     entrypoint: ["/bin/sh", "-c"]

@@ -59,6 +59,28 @@ describe('FeedFreshnessBanner', () => {
     )
   })
 
+  it('says whom to ask and where the steps are when nothing was ever loaded', async () => {
+    vi.mocked(get).mockResolvedValue({ stale: true, reasons: ['data_stale'] })
+    renderIt(<FeedFreshnessBanner />)
+    const banner = await screen.findByRole('alert')
+    expect(banner).toHaveTextContent('Ask your platform administrator to load it.')
+    expect(screen.getByRole('link', { name: 'Setup guide' })).toHaveAttribute(
+      'href',
+      'https://docs.openctem.io/operations/vulnerability-feed-setup/'
+    )
+  })
+
+  it('does not send anyone to the setup steps when data is only old', async () => {
+    vi.mocked(get).mockResolvedValue({
+      stale: true,
+      reasons: ['data_stale'],
+      stale_since: threeDaysAgo(),
+    })
+    renderIt(<FeedFreshnessBanner />)
+    await screen.findByRole('alert')
+    expect(screen.queryByRole('link')).toBeNull()
+  })
+
   it('names the data that is missing, in plain words', async () => {
     vi.mocked(get).mockResolvedValue({
       stale: true,

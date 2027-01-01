@@ -2,6 +2,7 @@
 
 import { useTranslation } from '@/context/i18n-provider'
 import { MetricStrip, type MetricStripItem } from '@/features/shared'
+import { formatPercent } from '@/lib/format-metric'
 import type { ThreatModelDetail } from '../types'
 
 interface CoverageStatsProps {
@@ -15,12 +16,11 @@ interface CoverageStatsProps {
  */
 export function CoverageStats({ model }: CoverageStatsProps) {
   const { t } = useTranslation()
-  const coverage = Math.round(model.coverage_pct)
   const items: MetricStripItem[] = [
     {
       key: 'coverage',
       label: t('threatModel.stats.coverage', 'Coverage'),
-      value: `${coverage}%`,
+      value: formatPercent(model.coverage_pct),
       hint: t('threatModel.stats.addressed', '{done} of {total} addressed', {
         done: model.threats_mitigated + model.threats_covered,
         total: model.threats_total,

@@ -9,6 +9,7 @@ import (
 
 	"github.com/openctemio/openctem/server/internal/app/apikey"
 	"github.com/openctemio/openctem/server/internal/app/audit"
+	"github.com/openctemio/openctem/server/pkg/domain/aiperm"
 
 	"github.com/go-chi/chi/v5"
 
@@ -116,6 +117,7 @@ func (h *APIKeyHandler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	req.Scopes = aiperm.CanonicalAll(req.Scopes)
 	if err := h.validator.Validate(req); err != nil {
 		h.handleValidationError(w, err)
 		return

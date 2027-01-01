@@ -38,6 +38,7 @@ import { useUrlFilter } from '@/hooks/use-url-param'
 import { useSheetListNav, useSheetParam } from '@/hooks/use-sheet-param'
 import { useSearchQuery } from '@/hooks/use-search-query'
 import { formatDate } from '@/lib/app-locale'
+import { formatPercent } from '@/lib/format-metric'
 import type { RemediationTask } from '../api/types'
 import { type TaskListFilters, useTasks } from '../api/use-remediation-hub'
 import { useOwnerLabels } from '../api/use-owner-names'
@@ -524,22 +525,22 @@ export function RunningShare({
       </span>
     )
   }
-  const pct = Math.min(100, Math.round((running / total) * 100))
+  const pct = Math.min(100, (running / total) * 100)
   const label = t('remediationHub.plan.runningShare', undefined, {
     rank,
-    pct,
+    pct: formatPercent(pct),
     points: running,
     total,
   })
   return (
     <div data-slot="plan-running" className="flex w-full min-w-0 flex-col justify-center gap-1">
-      <span className="text-xs leading-4 tabular-nums">{`${pct}%`}</span>
+      <span className="text-xs leading-4 tabular-nums">{formatPercent(pct)}</span>
       <div
         role="meter"
         aria-label={label}
         aria-valuemin={0}
         aria-valuemax={100}
-        aria-valuenow={pct}
+        aria-valuenow={Math.round(pct)}
         title={label}
         className="bg-muted h-1 w-full overflow-hidden rounded-full"
       >

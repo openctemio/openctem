@@ -117,7 +117,8 @@ var mcpToolTwins = map[string]mcpTwin{
 	"add_finding_comment":    {routes: []string{"POST /api/v1/findings/{id}/comments"}},
 	"propose_finding_status": {routes: []string{"POST /api/v1/findings/{id}/approvals"}},
 	"report_fix":             {routes: []string{"POST /api/v1/findings/actions/fix-applied"}},
-	"update_findings":        {routes: []string{"PATCH /api/v1/findings/{id}/status"}},
+	"update_findings": {routes: []string{"PATCH /api/v1/findings/{id}/status", "POST /api/v1/findings/{id}/assign", "POST /api/v1/findings/{id}/unassign",
+		"POST /api/v1/findings/actions/assign-to-owners"}, byPart: true},
 	"save_tasks": {routes: []string{"POST /api/v1/remediation/tasks", "PATCH /api/v1/remediation/tasks/{task_id}",
 		"POST /api/v1/remediation/tasks/{task_id}/members", "POST /api/v1/remediation/moves"}, partial: []string{pFindings}},
 	"withdraw_request":      {routes: []string{"POST /api/v1/approvals/{id}/cancel"}},
@@ -157,13 +158,14 @@ func newFullMCP() *MCPHandler {
 	h := newTestMCPWithPentest(&fakeFindingReader{}, &fakePentestReader{})
 	h.SetAssetContext(&fakeAssetCtx{}, "https://openctem.example")
 	h.SetScopeCheck(&scopeFake{}, &scopeFake{}, &scopeFake{})
-	h.SetWriteTools(&fakeConfirmer{approved: map[string]string{}}, &fakeCommenter{})
+	h.SetWriteTools(&fakeConfirmer{}, &fakeCommenter{})
 	h.SetProposalTools(&fakeApprovalRequester{}, "https://openctem.example")
 	h.SetPentestDraftTool(&fakeDrafter{}, "https://openctem.example")
 	h.SetAIAgentWork(nil)
 	h.SetFindingStatusTool(fakeActs{}, fakeActs{})
 	h.SetTaskWriter(MCPTaskServices{Tasks: fakeTaskWriter{}, Groups: fakeTaskGroups{}, Keys: fakeKeys{}})
-	h.SetActTools(MCPActServices{Fixes: fakeActs{}, Requests: fakeActs{}, Labels: fakeActs{}, Notifier: fakeActs{}})
+	h.SetFindingAssigners(fakeActs{}, fakeActs{})
+	h.SetActTools(MCPActServices{Fixes: fakeActs{}, Requests: fakeActs{}, Notifier: fakeActs{}})
 	for _, setup := range mcpAreaSetups {
 		setup(h)
 	}
@@ -192,6 +194,24 @@ func (fakeActs) UpdateFindingStatus(context.Context, string, string, finding.Upd
 	return nil, shared.ErrNotFound
 }
 
+func (fakeActs) AssignFinding(context.Context, string, string, string, string) (*vulnerability.Finding, error) {
+	return nil, shared.ErrNotFound
+}
+
+func (fakeActs) UnassignFinding(context.Context, string, string, string) (*vulnerability.Finding, error) {
+	return nil, shared.ErrNotFound
+}
+
+func (fakeActs) AssigneeVisible(context.Context, string, string) bool { return false }
+
+func (fakeActs) PlanOwnerAssignment(context.Context, string, string, string, vulnerability.FindingStatus) (*finding.OwnerAssignment, error) {
+	return nil, shared.ErrNotFound
+}
+
+func (fakeActs) AssignToAssetOwner(context.Context, string, string, string) (*finding.OwnerAssignment, error) {
+	return nil, shared.ErrNotFound
+}
+
 func (fakeActs) TicketsFollow(context.Context, shared.ID, []*vulnerability.Finding, []*vulnerability.Finding) (bool, error) {
 	return false, nil
 }
@@ -202,9 +222,6 @@ func (fakeActs) AutomationsFollow(context.Context, shared.ID, []*vulnerability.F
 
 func (fakeActs) CancelApproval(context.Context, finding.CancelApprovalInput) (*vulnerability.Approval, error) {
 	return nil, shared.ErrNotFound
-}
-func (fakeActs) RequestFiledBy(context.Context, shared.ID, shared.ID, shared.ID, string) (bool, error) {
-	return false, nil
 }
 func (fakeActs) Notify(context.Context, notificationdom.NotificationParams) error { return nil }
 
@@ -225,16 +242,16 @@ func TestMCPToolsAndPromptsMatchTheirRESTRoutes(t *testing.T) {
 	for _, tool := range h.tools {
 		tools[tool.Name] = true
 		twin := mcpToolTwins[tool.Name]
-		if tool.OrPerm != "" {
-			twin.partial = append(slices.Clone(twin.partial), tool.OrPerm)
+		if len(tool.OrPerms) > 0 {
+			twin.partial = append(slices.Clone(twin.partial), tool.OrPerms...)
 			// Either opens the tool, so a route that needs one of them always
 			// would be stricter than its tool.
 			for _, key := range twin.routes {
 				if twin.byPart {
 					break
 				}
-				if need := gates[key].Permissions; slices.Contains(need, tool.OrPerm) || slices.Contains(need, tool.RequiredPerm) {
-					t.Errorf("tool %s takes %s or %s, its route %s needs %v", tool.Name, tool.RequiredPerm, tool.OrPerm, key, need)
+				if need := gates[key].Permissions; slices.ContainsFunc(need, func(p string) bool { return slices.Contains(tool.perms(), p) }) {
+					t.Errorf("tool %s takes any of %v, its route %s needs %v", tool.Name, tool.perms(), key, need)
 				}
 			}
 		}

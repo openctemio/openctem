@@ -17,6 +17,7 @@ import (
 
 	"github.com/openctemio/openctem/server/internal/app/aievidence"
 	"github.com/openctemio/openctem/server/internal/app/aipolicy"
+	"github.com/openctemio/openctem/server/internal/app/codeview"
 	evidencedom "github.com/openctemio/openctem/server/pkg/domain/evidence"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
@@ -186,6 +187,11 @@ func (m memory) ForAI(_ context.Context, _ shared.ID, ids []shared.ID) (map[shar
 	return out, nil
 }
 
+// SecretPlaces: the cases of the set hold no leaked secret.
+func (m memory) SecretPlaces(context.Context, shared.ID, []codeview.File) ([]codeview.Place, error) {
+	return nil, nil
+}
+
 func (m memory) CountForAI(context.Context, shared.ID, shared.ID) (int, error) {
 	return len(m.rec.Items), nil
 }
@@ -247,7 +253,9 @@ func (c Case) Build(ctx context.Context) (Question, error) {
 	}
 	conn := tenant.AIConnection{ID: tenant.AIConnectionPlatform}
 	store := memory{conn: conn, rec: rec}
-	ev, err := aievidence.NewService(store, store).ForFinding(ctx, f, conn, aipolicy.ClassRestricted, []string{"app.example.com"})
+	evidence := aievidence.NewService(store, store)
+	evidence.SetSecretPlaces(store)
+	ev, err := evidence.ForFinding(ctx, f, conn, aipolicy.ClassRestricted, []string{"app.example.com"})
 	if err != nil {
 		return fail(err)
 	}

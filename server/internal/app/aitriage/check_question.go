@@ -10,6 +10,7 @@ import (
 
 	"github.com/openctemio/openctem/server/internal/app/aipolicy"
 	"github.com/openctemio/openctem/server/internal/app/aiquestion"
+	"github.com/openctemio/openctem/server/internal/app/codeview"
 	"github.com/openctemio/openctem/server/internal/infra/llm"
 	"github.com/openctemio/openctem/server/internal/metrics"
 	"github.com/openctemio/openctem/server/pkg/aimask"
@@ -85,12 +86,12 @@ func (s *AITriageService) readEvidence(ctx context.Context, f *vulnerability.Fin
 	return s.evidence.ForQuestion(ctx, f, conn, ceiling, hosts)
 }
 
-func (s *AITriageService) questionOf(ctx context.Context, f *vulnerability.Finding, ceiling aipolicy.Class, conn tenant.AIConnection, m *aimask.Masker) (*aiquestion.Question, QuestionEvidence, error) {
+func (s *AITriageService) questionOf(ctx context.Context, f *vulnerability.Finding, ceiling aipolicy.Class, conn tenant.AIConnection, m *aimask.Masker, leaks codeview.Hidden) (*aiquestion.Question, QuestionEvidence, error) {
 	e, err := s.readEvidence(ctx, f, ceiling, conn)
 	if err != nil {
 		return nil, e, err
 	}
-	q, err := aiquestion.New(aiquestion.Input{Finding: f, Ceiling: ceiling, Masker: m, Evidence: e.Texts, Notes: e.Notes,
+	q, err := aiquestion.New(aiquestion.Input{Finding: f, Ceiling: ceiling, Masker: m, Hidden: leaks, Evidence: e.Texts, Notes: e.Notes,
 		Suspicious: e.Suspicious, Parameter: e.Parameter, Enough: e.Enough})
 	if err == nil {
 		q.Until(ctx)
@@ -105,12 +106,12 @@ type checkedCall func(system, prompt string) (*llm.CompletionResponse, error)
 // answerCheck asks a question of a check, twice for a dangerous finding, and
 // stores the answer before the run counts as completed.
 func (s *AITriageService) answerCheck(ctx context.Context, run *aitriagedom.TriageResult, f *vulnerability.Finding, ceiling aipolicy.Class,
-	conn tenant.AIConnection, m *aimask.Masker, provider llm.Provider, send checkedCall, fail func(string) error) error {
+	conn tenant.AIConnection, m *aimask.Masker, leaks codeview.Hidden, provider llm.Provider, send checkedCall, fail func(string) error) error {
 	if s.verdicts == nil {
 		s.logger.Error("AI check: question not asked", "error", errNoVerdicts)
 		return fail(FailInternal)
 	}
-	q, _, err := s.questionOf(ctx, f, ceiling, conn, m)
+	q, _, err := s.questionOf(ctx, f, ceiling, conn, m, leaks)
 	if errors.Is(err, aiquestion.ErrNothingToSend) {
 		return s.failTriage(ctx, run, FailNothingToSend)
 	}
@@ -141,12 +142,12 @@ func (s *AITriageService) answerCheck(ctx context.Context, run *aitriagedom.Tria
 	if a.Verdict != aicheck.CannotTell && aicheck.AskTwice(string(f.Severity()), f.IsInKEV()) {
 		// The same question again: nothing in it tells of the first answer. It is
 		// built anew, so that it is masked by the setting as it is now.
-		again, _, err := s.newTriageMasker(ctx, run.TenantID(), f, ceiling, conn)
+		again, now, err := s.newTriageMasker(ctx, run.TenantID(), f, ceiling, conn)
 		if err != nil {
 			s.logger.Error("AI check: masking not available for the second question", "error", err, "result_id", run.ID().String())
 			return fail(FailInternal)
 		}
-		q2, _, err := s.questionOf(ctx, f, ceiling, conn, again)
+		q2, _, err := s.questionOf(ctx, f, ceiling, conn, again, now.Hidden)
 		if err != nil {
 			s.logger.Error("AI check: second question not built", "error", err, "result_id", run.ID().String())
 			return fail(FailInternal)
@@ -190,12 +191,12 @@ func (s *AITriageService) groundFor(ctx context.Context, f *vulnerability.Findin
 		return nil, aitriagedom.NotFiledNoEvidence
 	}
 	// Masked by the setting as it is now.
-	m, _, err := s.newTriageMasker(ctx, f.TenantID(), f, ceiling, conn)
+	m, in, err := s.newTriageMasker(ctx, f.TenantID(), f, ceiling, conn)
 	if err != nil {
 		s.logger.Error("AI triage: masking not available for the evidence", "error", err, "finding_id", f.ID().String())
 		return nil, aitriagedom.NotFiledNoAnswer
 	}
-	q, _, err := s.questionOf(ctx, f, ceiling, conn, m)
+	q, _, err := s.questionOf(ctx, f, ceiling, conn, m, in.Hidden)
 	if errors.Is(err, aiquestion.ErrNothingToSend) {
 		return nil, aitriagedom.NotFiledNoEvidence
 	}
@@ -311,11 +312,11 @@ func (s *AITriageService) describe(ctx context.Context, tenantID shared.ID, f *v
 	} else if err != nil {
 		return it, err
 	}
-	m, _, err := s.maskerWithKey(ctx, tenantID, f, ceiling, conn, make([]byte, aimask.KeySize))
+	m, in, err := s.maskerWithKey(ctx, tenantID, f, ceiling, conn, make([]byte, aimask.KeySize))
 	if err != nil {
 		return it, err
 	}
-	q, e, err := s.questionOf(ctx, f, ceiling, conn, m)
+	q, e, err := s.questionOf(ctx, f, ceiling, conn, m, in.Hidden)
 	if errors.Is(err, aiquestion.ErrNothingToSend) {
 		it.LeftOut = aicheck.LeftOutNothing
 		return it, nil
@@ -424,7 +425,7 @@ func (s *AITriageService) PlaceForCheck(ctx context.Context, tenantID shared.ID)
 		return p, err
 	}
 	if s.budget != nil {
-		if err := s.budget.Check(ctx, tenantID, 1, false); errors.Is(err, ErrBudgetExceeded) {
+		if err := s.budget.Check(ctx, tenantID, a.settings.Payer(), 1, false); errors.Is(err, ErrBudgetExceeded) {
 			p.Held = aicheck.HeldBudget
 		} else if err != nil {
 			return p, err
@@ -467,7 +468,7 @@ func (s *AITriageService) smallQuestion(ctx context.Context, tenantID shared.ID)
 		return said, false, err
 	}
 	if s.budget != nil {
-		if err := s.budget.Check(ctx, tenantID, probeTokens, false); errors.Is(err, ErrBudgetExceeded) {
+		if err := s.budget.Check(ctx, tenantID, a.settings.Payer(), probeTokens, false); errors.Is(err, ErrBudgetExceeded) {
 			return said, false, nil
 		} else if err != nil {
 			return said, false, err
@@ -480,7 +481,7 @@ func (s *AITriageService) smallQuestion(ctx context.Context, tenantID shared.ID)
 	call, done := context.WithTimeout(llm.Background(ctx, probeWait), smallTime(provider))
 	defer done()
 	res, err := provider.Complete(call, llm.TestRequest())
-	s.recordTokens(ctx, tenantID, res)
+	s.recordTokens(ctx, tenantID, a.settings.Payer(), res)
 	if ctx.Err() != nil { // the server stops
 		return said, false, ctx.Err()
 	}
@@ -500,15 +501,30 @@ func (s *AITriageService) smallQuestion(ctx context.Context, tenantID shared.ID)
 }
 
 // Month is what the organization can still use of its month; nil without a limit.
+// On its own key that is its own stop.
 func (s *AITriageService) Month(ctx context.Context, tenantID shared.ID) (*aicheck.Month, error) {
-	if !s.budget.Enabled() {
+	if s.budget == nil {
+		return nil, nil
+	}
+	settings, err := s.loadAISettings(ctx, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	own := settings.Payer() == tenant.AIPayerOrganization
+	if !own && !s.budget.Enabled() {
 		return nil, nil
 	}
 	st, err := s.budget.Status(ctx, tenantID)
-	if err != nil || st == nil || st.Limit == 0 {
+	if err != nil || st == nil {
 		return nil, err
 	}
-	return &aicheck.Month{Left: max(st.BlockAt-st.Used, 0), RenewsAt: st.PeriodEnd}, nil
+	switch {
+	case own && st.OwnLimit > 0:
+		return &aicheck.Month{Left: max(st.OwnLimit-st.OwnUsed, 0), RenewsAt: st.PeriodEnd, Own: true}, nil
+	case !own && st.Limit > 0:
+		return &aicheck.Month{Left: max(st.BlockAt-st.Used, 0), RenewsAt: st.PeriodEnd}, nil
+	}
+	return nil, nil
 }
 
 // savedAt is when the connection was last saved, with its key.

@@ -49,7 +49,6 @@ type FindingActivityResponse struct {
 	ActorID        *string                `json:"actor_id,omitempty"`
 	ActorType      string                 `json:"actor_type"`
 	ActorName      string                 `json:"actor_name,omitempty"`
-	ActorEmail     string                 `json:"actor_email,omitempty"`
 	Changes        map[string]interface{} `json:"changes"`
 	Source         string                 `json:"source,omitempty"`
 	SourceMetadata map[string]interface{} `json:"source_metadata,omitempty"`
@@ -72,8 +71,7 @@ func toFindingActivityResponse(a *vulnerability.FindingActivity) FindingActivity
 		ActivityType:   string(a.ActivityType()),
 		ActorID:        actorID,
 		ActorType:      string(a.ActorType()),
-		ActorName:      a.ActorName(),
-		ActorEmail:     a.ActorEmail(),
+		ActorName:      vulnerability.ShownPersonName(a.ActorName()),
 		Changes:        activity.ShownChanges(a),
 		Source:         string(a.Source()),
 		SourceMetadata: a.SourceMetadata(),

@@ -8,9 +8,11 @@ import (
 
 	"github.com/openctemio/openctem/server/internal/app/aibundle"
 	"github.com/openctemio/openctem/server/internal/app/aipolicy"
+	"github.com/openctemio/openctem/server/internal/app/codeview/codeviewtest"
 	"github.com/openctemio/openctem/server/internal/infra/llm"
 	"github.com/openctemio/openctem/server/pkg/aimask"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 )
 
@@ -33,8 +35,8 @@ type budget struct {
 	used int
 }
 
-func (b *budget) Check(context.Context, shared.ID, int, bool) error { return b.err }
-func (b *budget) Record(_ context.Context, _ shared.ID, n int) error {
+func (b *budget) Check(context.Context, shared.ID, tenant.AIPayer, int, bool) error { return b.err }
+func (b *budget) Record(_ context.Context, _ shared.ID, _ tenant.AIPayer, n int) error {
 	b.used += n
 	return nil
 }
@@ -55,7 +57,7 @@ func request(t *testing.T, set func(*vulnerability.Finding)) Request {
 	if set != nil {
 		set(f)
 	}
-	return Request{TenantID: f.TenantID(), Finding: f, Ceiling: aipolicy.ClassRestricted, Masker: m, FalsePositive: true}
+	return Request{TenantID: f.TenantID(), Finding: f, Ceiling: aipolicy.ClassRestricted, Masker: m, FalsePositive: true, Hidden: codeviewtest.Loaded(t, nil, f)}
 }
 
 // Nothing a person or a page wrote reaches the second question.

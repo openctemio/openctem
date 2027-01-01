@@ -35,6 +35,18 @@ export function isOwnApproval(
   return !!currentUserId && !!approval.requested_by && approval.requested_by === currentUserId
 }
 
+/**
+ * The viewer may not decide this request because it is their own. Their own
+ * request made through an AI connection is theirs to decide where the server
+ * says so.
+ */
+export function mustWaitForAnother(
+  approval: Pick<ApiApproval, 'requested_by' | 'own_decision_available'>,
+  currentUserId: string | undefined
+): boolean {
+  return isOwnApproval(approval, currentUserId) && !approval.own_decision_available
+}
+
 /** Who made a request, for the inbox's Requester column. */
 export type ApprovalRequester =
   | { kind: 'you' }

@@ -15,6 +15,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/joinrequest"
 	"github.com/openctemio/openctem/server/pkg/domain/limits"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/ssolock"
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 )
 
@@ -162,7 +163,8 @@ func (r *TenantRepository) UpdateProfile(ctx context.Context, t *tenant.Tenant) 
 //
 // Turning on the single sign-on requirement needs a working connection in the
 // same transaction, so nobody removes the last one meanwhile
-// (keepLastConnection).
+// (keepLastConnection). It is refused with ssolock.ErrLocked while the
+// organization's sign-in is locked.
 func (r *TenantRepository) UpdateSettingsSection(
 	ctx context.Context, id shared.ID, section string, expected any, expectedPresent bool, next any,
 ) error {
@@ -202,6 +204,15 @@ func (r *TenantRepository) UpdateSettingsSection(
 		}
 		if rows != 1 || !turnsOnSSO {
 			return nil
+		}
+		// The update above holds the organization's row, as turning a connection
+		// off does.
+		locked, err := signInLocked(ctx, tx, id.String())
+		if err != nil {
+			return err
+		}
+		if locked {
+			return ssolock.ErrLocked
 		}
 		working, err := workingConnections(ctx, tx, id.String())
 		if err != nil {

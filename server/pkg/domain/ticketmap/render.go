@@ -271,9 +271,9 @@ func shapeValue(r Row, v Value, schema FieldSchema, fm *FieldMeta, opt RenderOpt
 			return nil, false, noNote
 		}
 		if schema.Type == "datetime" {
-			return v.Time.UTC().Format("2006-01-02T15:04:05.000-0700"), true, noNote
+			return v.Time.Format("2006-01-02T15:04:05.000-0700"), true, noNote
 		}
-		return v.Time.UTC().Format(time.DateOnly), true, noNote
+		return v.Time.Format(time.DateOnly), true, noNote
 	case shapeUser:
 		if v.User == nil {
 			if tr.FallbackAccount != "" {

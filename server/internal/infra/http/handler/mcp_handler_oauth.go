@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"slices"
+	"strconv"
 
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
@@ -53,10 +54,14 @@ func (h *MCPHandler) writeScopeChallenge(w http.ResponseWriter, r *http.Request,
 		`", resource_metadata="`+h.resourceMetadata+`", error_description="this call needs another permission"`)
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusForbidden)
+	where := ""
+	if name := organizationNameOf(r.Context()); name != "" {
+		where = " Organization: " + strconv.Quote(name) + "."
+	}
 	_ = json.NewEncoder(w).Encode(jsonrpcResponse{
 		JSONRPC: "2.0", ID: id,
 		Error: &jsonrpcError{Code: rpcInsufficientScope, Message: "insufficient scope: " + mcpoauth.Join(needed) + ". The user has this right; only this connection does not carry it. " +
-			connectAgainWith + mcpoauth.Join(needed) + "."},
+			connectAgainWith + mcpoauth.Join(needed) + "." + where},
 	})
 	return true
 }

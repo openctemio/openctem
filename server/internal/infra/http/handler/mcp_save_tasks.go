@@ -85,7 +85,6 @@ const (
 	leftInTask    = "in_task"
 	leftHasTicket = "has_ticket"
 	leftCampaign  = "campaign_refused"
-	leftClosed    = "closed"
 )
 
 func (h *MCPHandler) saveTasksTool() mcpTool {

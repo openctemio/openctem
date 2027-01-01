@@ -57,7 +57,7 @@
   "remediationCampaigns.detail.due": "Due",
   "remediationCampaigns.detail.emptyDescription": "Add open tasks, or create a task from findings and choose this campaign.",
   "remediationCampaigns.detail.emptyTitle": "This campaign has no tasks yet",
-  "remediationCampaigns.detail.findingsLine": "{closed} of {total, plural, one {# finding} other {# findings}} closed ({pct} %), {verified} verified",
+  "remediationCampaigns.detail.findingsLine": "{closed} of {total, plural, one {# finding} other {# findings}} closed ({pct}), {verified} verified",
   "remediationCampaigns.detail.hiddenTasks.one": "1 task of this campaign is outside your data scope and is not listed.",
   "remediationCampaigns.detail.hiddenTasks.other": "{count, plural, one {# task} other {# tasks}} of this campaign are outside your data scope and are not listed.",
   "remediationCampaigns.detail.jira": "Jira",
