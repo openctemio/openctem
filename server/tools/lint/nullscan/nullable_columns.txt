@@ -2191,6 +2191,8 @@ sensors.sdk_version
 sensors.sensor_build_time
 sensors.sensor_commit
 sensors.sensor_product
+sensors.silent_alarm_at
+sensors.silent_notice_at
 sensors.status
 sensors.status_message
 sensors.tenant_id
