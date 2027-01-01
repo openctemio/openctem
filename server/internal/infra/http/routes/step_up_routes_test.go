@@ -241,7 +241,7 @@ var stepUpMovedRoutes = []string{
 	// Audit export, deleting a service account or a key, leaving an
 	// organization.
 	"GET /api/v1/audit-logs/export",
-	"GET /api/v1/organization/access-review/{id}/export.csv",
+	"GET /api/v1/organization/access-reviews/{id}/export",
 	"DELETE /api/v1/service-accounts/{id}",
 	"DELETE /api/v1/service-accounts/{id}/api-keys/{id}",
 	"DELETE /api/v1/api-keys/{id}",

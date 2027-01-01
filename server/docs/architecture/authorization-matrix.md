@@ -3334,7 +3334,7 @@ re-score it.
 
 ## Access review
 
-`/api/v1/organization/access-review/*` needs the owner or administrator role
+`/api/v1/organization/access-reviews/*` needs the owner or administrator role
 **and** `team:members:read` / `team:members:write`; API keys are refused; the
 CSV export also needs a recent sign-in. Nobody decides their own row, and the
 review never changes access ([access-review.md](access-review.md)).

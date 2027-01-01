@@ -14,7 +14,7 @@ decides their own row.
 
 ## API
 
-All under `/api/v1/organization/access-review`; the organization is the
+All under `/api/v1/organization/access-reviews`; the organization is the
 session's.
 
 | Method | Path | What |
@@ -23,7 +23,7 @@ session's.
 | POST | `/` | start; 409 while one is open |
 | POST | `/current/decisions` | keep up to 100 rows |
 | POST | `/current/finish` | freeze the result |
-| GET | `/{id}/export.csv` | a finished result; recent sign-in (step-up), rate limited, audited |
+| GET | `/{id}/export` | a finished result; recent sign-in (step-up), rate limited, audited |
 
 ## Rows and flags
 

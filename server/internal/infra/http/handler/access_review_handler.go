@@ -21,6 +21,12 @@ import (
 	"github.com/openctemio/openctem/server/pkg/safetext"
 )
 
+// The two groups of an open review's rows.
+const (
+	groupToCheck   = "to_check"
+	groupUnchanged = "unchanged"
+)
+
 // AccessReviewHandler serves the review of who has access to the
 // organization. The organization is always the session's.
 type AccessReviewHandler struct {
@@ -181,14 +187,14 @@ func accessReviewJSON(w http.ResponseWriter, status int, v any) {
 // @Failure      400  {object}  apierror.Error
 // @Failure      403  {object}  apierror.Error
 // @Security     BearerAuth
-// @Router       /organization/access-review/current [get]
+// @Router       /organization/access-reviews/current [get]
 func (h *AccessReviewHandler) Current(w http.ResponseWriter, r *http.Request) {
 	rv, ok := h.reviewer(w, r)
 	if !ok {
 		return
 	}
 	group := r.URL.Query().Get("group")
-	if group != "" && group != "to_check" && group != "unchanged" {
+	if group != "" && group != groupToCheck && group != groupUnchanged {
 		apierror.BadRequest("group is to_check or unchanged").WriteJSON(w)
 		return
 	}
@@ -200,7 +206,7 @@ func (h *AccessReviewHandler) Current(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	page, err := h.svc.Current(r.Context(), rv, group != "unchanged", after)
+	page, err := h.svc.Current(r.Context(), rv, group != groupUnchanged, after)
 	if err != nil {
 		h.fail(w, err)
 		return
@@ -236,7 +242,7 @@ func (h *AccessReviewHandler) Current(w http.ResponseWriter, r *http.Request) {
 // @Failure      403  {object}  apierror.Error
 // @Failure      409  {object}  apierror.Error
 // @Security     BearerAuth
-// @Router       /organization/access-review [post]
+// @Router       /organization/access-reviews [post]
 func (h *AccessReviewHandler) Start(w http.ResponseWriter, r *http.Request) {
 	rv, ok := h.reviewer(w, r)
 	if !ok {
@@ -262,7 +268,7 @@ func (h *AccessReviewHandler) Start(w http.ResponseWriter, r *http.Request) {
 // @Failure      403  {object}  apierror.Error
 // @Failure      409  {object}  apierror.Error
 // @Security     BearerAuth
-// @Router       /organization/access-review/current/decisions [post]
+// @Router       /organization/access-reviews/current/decisions [post]
 func (h *AccessReviewHandler) Decide(w http.ResponseWriter, r *http.Request) {
 	rv, ok := h.reviewer(w, r)
 	if !ok {
@@ -303,7 +309,7 @@ func (h *AccessReviewHandler) Decide(w http.ResponseWriter, r *http.Request) {
 // @Failure      403  {object}  apierror.Error
 // @Failure      409  {object}  apierror.Error
 // @Security     BearerAuth
-// @Router       /organization/access-review/current/finish [post]
+// @Router       /organization/access-reviews/current/finish [post]
 func (h *AccessReviewHandler) Finish(w http.ResponseWriter, r *http.Request) {
 	rv, ok := h.reviewer(w, r)
 	if !ok {
@@ -332,7 +338,7 @@ func (h *AccessReviewHandler) Finish(w http.ResponseWriter, r *http.Request) {
 // @Failure      404  {object}  apierror.Error
 // @Failure      409  {object}  apierror.Error
 // @Security     BearerAuth
-// @Router       /organization/access-review/{id}/export.csv [get]
+// @Router       /organization/access-reviews/{id}/export [get]
 func (h *AccessReviewHandler) Export(w http.ResponseWriter, r *http.Request) {
 	rv, ok := h.reviewer(w, r)
 	if !ok {

@@ -26,7 +26,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
-const accessReviewBase = "/api/v1/organization/access-review"
+const accessReviewBase = "/api/v1/organization/access-reviews"
 
 type arHarness struct {
 	*grbHarness
@@ -128,7 +128,7 @@ func (h *arHarness) rows(c arCaller) map[string]handler.AccessReviewRow {
 func (h *arHarness) userOf(member string) string {
 	h.t.Helper()
 	var id string
-	if err := h.db.QueryRow(`SELECT coalesce((SELECT user_id FROM tenant_members WHERE id = $1), $1)`, member).Scan(&id); err != nil {
+	if err := h.db.QueryRowContext(context.Background(), `SELECT coalesce((SELECT user_id FROM tenant_members WHERE id = $1), $1)`, member).Scan(&id); err != nil {
 		h.t.Fatal(err)
 	}
 	return id
@@ -160,7 +160,7 @@ func (h *arHarness) keep(c arCaller, rows ...handler.AccessReviewRow) []string {
 func (h *arHarness) accessOf() string {
 	h.t.Helper()
 	var s string
-	if err := h.db.QueryRow(`SELECT concat_ws('|',
+	if err := h.db.QueryRowContext(context.Background(), `SELECT concat_ws('|',
 		(SELECT string_agg(concat(user_id, role, status), ',' ORDER BY user_id) FROM tenant_members WHERE tenant_id = $1),
 		(SELECT string_agg(concat(user_id, role_id), ',' ORDER BY user_id, role_id) FROM user_roles WHERE tenant_id = $1))`,
 		h.tenant.String()).Scan(&s); err != nil {
@@ -171,7 +171,7 @@ func (h *arHarness) accessOf() string {
 
 func (h *arHarness) audits(action string) []string {
 	h.t.Helper()
-	rows, err := h.db.Query(`SELECT metadata::text FROM audit_logs WHERE tenant_id = $1 AND action = $2`,
+	rows, err := h.db.QueryContext(context.Background(), `SELECT metadata::text FROM audit_logs WHERE tenant_id = $1 AND action = $2`,
 		h.tenant.String(), action)
 	if err != nil {
 		h.t.Fatal(err)
@@ -184,6 +184,9 @@ func (h *arHarness) audits(action string) []string {
 			h.t.Fatal(err)
 		}
 		out = append(out, s)
+	}
+	if err := rows.Err(); err != nil {
+		h.t.Fatal(err)
 	}
 	return out
 }
@@ -199,7 +202,7 @@ func TestAccessReview_OnlyOwnerAndAdministrator(t *testing.T) {
 		{http.MethodPost, "/"},
 		{http.MethodPost, "/current/decisions"},
 		{http.MethodPost, "/current/finish"},
-		{http.MethodGet, "/" + id + "/export.csv"},
+		{http.MethodGet, "/" + id + "/export"},
 	}
 	for _, who := range []arCaller{{h.member, h.tenant, "member"}, {h.outsider, h.tenant, "viewer"}, {h.lead, h.tenant, "member"}} {
 		for _, c := range calls {
@@ -297,7 +300,7 @@ func TestAccessReview_Decisions(t *testing.T) {
 		t.Errorf("deciding a finished review = %d, want 409", code)
 	}
 	var hash string
-	if err := h.db.QueryRow(`SELECT result_hash FROM access_reviews WHERE id = $1`, done.Review.ID).Scan(&hash); err != nil {
+	if err := h.db.QueryRowContext(context.Background(), `SELECT result_hash FROM access_reviews WHERE id = $1`, done.Review.ID).Scan(&hash); err != nil {
 		t.Fatal(err)
 	}
 	finished := h.audits("access_review.finished")
@@ -331,7 +334,7 @@ func TestAccessReview_Export(t *testing.T) {
 	if code, body := h.do(h.asOwner(), http.MethodPost, "/", "", &started); code != http.StatusCreated {
 		t.Fatalf("start: %d %s", code, body)
 	}
-	path := "/" + started.ID + "/export.csv"
+	path := "/" + started.ID + "/export"
 	if code, _ := h.do(h.asOwner(), http.MethodGet, path, "", nil); code != http.StatusConflict {
 		t.Errorf("export of an open review = %d, want 409", code)
 	}
@@ -357,7 +360,7 @@ func TestAccessReview_Export(t *testing.T) {
 	// Erasing a person blanks the stored name and address, not the result.
 	var before, after string
 	q := `SELECT result_hash FROM access_reviews WHERE id = $1`
-	if err := h.db.QueryRow(q, started.ID).Scan(&before); err != nil {
+	if err := h.db.QueryRowContext(context.Background(), q, started.ID).Scan(&before); err != nil {
 		t.Fatal(err)
 	}
 	h.exec(`UPDATE tenant_members SET status = 'offboarded' WHERE user_id = $1`, h.member.String())
@@ -369,7 +372,7 @@ func TestAccessReview_Export(t *testing.T) {
 	if strings.Contains(csv, "1+1") || !strings.Contains(csv, "Erased person") {
 		t.Errorf("after erasure:\n%s", csv)
 	}
-	if err := h.db.QueryRow(q, started.ID).Scan(&after); err != nil {
+	if err := h.db.QueryRowContext(context.Background(), q, started.ID).Scan(&after); err != nil {
 		t.Fatal(err)
 	}
 	if before != after {
@@ -393,7 +396,7 @@ func TestAccessReview_Export(t *testing.T) {
 // export: a stale sign-in is refused once the organization turns it on.
 func TestAccessReview_ExportNeedsFreshSignIn(t *testing.T) {
 	h := newARHarness(t, steppedUpAt(time.Now().Add(-24*time.Hour)), withSensitiveOn)
-	code, body := h.do(h.asOwner(), http.MethodGet, "/"+shared.NewID().String()+"/export.csv", "", nil)
+	code, body := h.do(h.asOwner(), http.MethodGet, "/"+shared.NewID().String()+"/export", "", nil)
 	if code != http.StatusForbidden || !strings.Contains(body, "STEP_UP_REQUIRED") {
 		t.Errorf("export without a fresh sign-in = %d %s", code, body)
 	}

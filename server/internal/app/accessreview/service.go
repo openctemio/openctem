@@ -54,8 +54,8 @@ func (s *Service) record(ctx context.Context, rv Reviewer, action auditdom.Actio
 	for k, v := range meta {
 		ev = ev.WithMetadata(k, v)
 	}
-	// The audit service logs its own failure.
-	_ = s.audit.LogEvent(ctx, rv.Audit, ev)
+	// A nil logger is the one on the context.
+	auditapp.RecordOrWarn(ctx, nil, s.audit, rv.Audit, ev)
 }
 
 // Reviewer is who reads or decides.

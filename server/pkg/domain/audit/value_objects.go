@@ -1218,6 +1218,7 @@ func (a Action) Category() string {
 	case ActionMemberAdded, ActionMemberRemoved, ActionMemberRoleChanged, ActionOwnerRoleDriftRemoved,
 		ActionMemberSuspended, ActionMemberReactivated, ActionMemberOffboarded, ActionMemberDataErased,
 		ActionMemberAccessChanged,
+		ActionAccessReviewStarted, ActionAccessReviewDecided, ActionAccessReviewFinished, ActionAccessReviewExported,
 		ActionMemberOwnershipTransferRequested, ActionMemberOwnershipTransferred,
 		ActionMemberOwnershipTransferCanceled, ActionMemberOwnershipTransferDeclined,
 		ActionMemberOwnershipTransferExpired,

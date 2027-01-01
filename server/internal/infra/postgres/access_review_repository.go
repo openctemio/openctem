@@ -372,10 +372,11 @@ func (r *AccessReviewRepository) Subjects(ctx context.Context, tenantID shared.I
 	out := []accessreview.Subject{}
 	byUser := map[string]int{}
 	rows, err := r.q.QueryContext(ctx, `
-		SELECT tm.id, tm.user_id, u.name, u.email, u.kind = 'service', tm.role, tm.status, tm.kind = 'external',
+		SELECT tm.id, tm.user_id, u.name, u.email, u.kind = 'service', ver.role, tm.status, tm.kind = 'external',
 		       u.last_login_at, coalesce(tm.joined_at, u.created_at)
 		FROM tenant_members tm
 		JOIN users u ON u.id = tm.user_id
+		JOIN v_user_effective_role ver ON ver.tenant_id = tm.tenant_id AND ver.user_id = tm.user_id
 		WHERE tm.tenant_id = $1 AND tm.status <> 'offboarded'
 		  AND ($2::uuid[] IS NULL OR tm.user_id = ANY($2))
 		  AND ($3::uuid IS NULL OR NOT EXISTS (SELECT 1 FROM access_review_items i
