@@ -36,6 +36,8 @@ func (e *startEffects) AfterStatusMoves(ctx context.Context, _ shared.ID, actor 
 	return 0
 }
 
+func (e *startEffects) AfterAssigned(context.Context, string, []*vulnerability.Finding) {}
+
 // startRepo notes for which findings each write queues ticket pushes, and
 // fails the write of one finding.
 type startRepo struct {
