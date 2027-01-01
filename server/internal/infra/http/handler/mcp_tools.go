@@ -775,7 +775,7 @@ func (h *MCPHandler) findingAsset(ctx context.Context, tenantID string, f *vulne
 // mcpFindingStatsNote tells a model which states each figure of finding_stats
 // counts, so a count of every state is never repeated as the open one.
 const mcpFindingStatsNote = "open and open_by_severity count open findings only, and open_by_severity adds up " +
-	"to open: use them to say how many are open, in all or of one severity. kev_open, epss_high_open and " +
+	"to open: use them to say how many are open. kev_open, epss_high_open and " +
 	"sla_breached (past the deadline) count open findings too. total, by_severity_all_states and by_status " +
 	"count every state, closed included, and each adds up to total. resolved counts status resolved only: " +
 	"false positives, accepted risks, duplicates, drafts and findings in review are neither open nor resolved. " +
