@@ -397,6 +397,7 @@
   "auditLog.action.finding.severity_changed": "Finding severity changed",
   "auditLog.action.finding.severity_request_closed": "Finding severity request closed",
   "auditLog.action.finding.severity_requested": "Finding severity change requested",
+  "auditLog.action.finding.sla_corrected": "SLA deadlines corrected",
   "auditLog.action.finding.status_changed": "Finding status changed",
   "auditLog.action.finding.tags_changed": "Finding tags changed",
   "auditLog.action.finding.ticket_linked": "Finding ticket linked",

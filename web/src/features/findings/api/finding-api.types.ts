@@ -969,4 +969,6 @@ export interface ApiSlaBasis {
   earlier?: boolean
   /** The date is later than the window from the clock start: counted again. */
   later?: boolean
+  /** The date was put back after a fault of the platform had moved it. */
+  correction?: { bug: string; from: string; to: string; at: string }
 }
