@@ -370,7 +370,8 @@ describe('refusals that need a sensor or a zone choice, in Vietnamese', () => {
       const remove = within(remedies).getByRole('button', { name: /đích/i })
       expect(remove.className).not.toContain('bg-primary')
       expect(remedies.lastElementChild).toBe(remove)
-      expect(within(group).queryByRole('button', { name: /vùng quét/i })).not.toBeInTheDocument()
+      // Not the group header, whose title names the zones: only the buttons under it.
+      expect(within(remedies).queryByRole('button', { name: /vùng quét/i })).not.toBeInTheDocument()
     }
   })
 })
