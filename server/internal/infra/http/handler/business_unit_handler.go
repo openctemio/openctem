@@ -232,13 +232,16 @@ type BUResponse struct {
 	ParentID      *string `json:"parent_id"`
 	// Null when not counted: every figure with figures=none, the finding
 	// counts also while they are not counted yet or could not be read.
-	AssetCount           *int      `json:"asset_count"`
-	FindingCount         *int      `json:"finding_count"`
-	AvgRiskScore         *float64  `json:"avg_risk_score"`
-	CriticalFindingCount *int      `json:"critical_finding_count"`
-	Tags                 []string  `json:"tags"`
-	CreatedAt            time.Time `json:"created_at"`
-	UpdatedAt            time.Time `json:"updated_at"`
+	AssetCount           *int     `json:"asset_count"`
+	FindingCount         *int     `json:"finding_count"`
+	AvgRiskScore         *float64 `json:"avg_risk_score"`
+	CriticalFindingCount *int     `json:"critical_finding_count"`
+	// The two parts of finding_count; null when findings are not counted.
+	WorkCount          *int      `json:"work_count"`
+	InformationalCount *int      `json:"informational_count"`
+	Tags               []string  `json:"tags"`
+	CreatedAt          time.Time `json:"created_at"`
+	UpdatedAt          time.Time `json:"updated_at"`
 }
 
 func toBUResp(bu *businessunit.BusinessUnit) BUResponse {
@@ -261,6 +264,9 @@ func toBUResp(bu *businessunit.BusinessUnit) BUResponse {
 	if bu.FindingsCounted() {
 		open, critical := bu.FindingCount(), bu.CriticalFindingCount()
 		resp.FindingCount, resp.CriticalFindingCount = &open, &critical
+		informational := bu.InformationalCount()
+		work := open - informational
+		resp.WorkCount, resp.InformationalCount = &work, &informational
 	}
 	return resp
 }

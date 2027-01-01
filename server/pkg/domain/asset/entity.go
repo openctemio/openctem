@@ -24,6 +24,11 @@ type FindingSeverityCounts struct {
 	HighExploitable     int
 	MediumExploitable   int
 	LowExploitable      int
+
+	// The two parts of the open figure: the findings to work on and the
+	// informational ones. Compliance results are in neither.
+	Work          int
+	Informational int
 }
 
 // rename is a change of the name that is not stored yet.

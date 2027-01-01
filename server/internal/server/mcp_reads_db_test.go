@@ -296,6 +296,38 @@ func TestMCP_KnowledgeOfThePersonsFolders(t *testing.T) {
 	}
 }
 
+// finding_stats counts as every MCP findings tool does: without the findings
+// of a campaign kept from AI, so no difference tells how many it has.
+func TestMCP_OpenBlockLeavesOutCampaignsKeptFromAI(t *testing.T) {
+	r := newMCPPermRig(t)
+	check := func(step string, want float64) {
+		t.Helper()
+		text, got := r.read("finding_stats", nil, readFindings)
+		work, _ := at(got, "open", "work").(float64)
+		informational, _ := at(got, "open", "informational").(float64)
+		var split float64
+		bySeverity, _ := at(got, "open_by_severity").(map[string]any)
+		for _, n := range bySeverity {
+			v, _ := n.(float64)
+			split += v
+		}
+		if work+informational != want || split != want {
+			t.Errorf("%s: open block %v+%v, by severity %v, want %v: %.900s", step, work, informational, split, want, text)
+		}
+	}
+	check("a campaign AI may read", 2)
+	r.exec(`UPDATE pentest_campaigns SET ai_assistants_disabled = true WHERE id = $1`, r.campaign)
+	check("AI assistants turned off for the campaign", 1)
+
+	// The list may be narrowed by any filter, so it carries no count of the
+	// whole organization.
+	for _, args := range []map[string]any{nil, {"severity": "critical"}, {"updated_after": "2020-01-01T00:00:00Z"}} {
+		if text, _ := r.read("list_findings", args, readFindings); strings.Contains(text, `"not_seen_lately"`) {
+			t.Errorf("list_findings %v has the open block: %.900s", args, text)
+		}
+	}
+}
+
 func TestMCP_FiguresAreThoseOfThePages(t *testing.T) {
 	r := newMCPPermRig(t)
 	all := []string{"summary", "mttr", "velocity", "trend", "process", "program", "data_quality"}
@@ -306,8 +338,13 @@ func TestMCP_FiguresAreThoseOfThePages(t *testing.T) {
 		}
 	}
 	figures := at(got, "untrusted_data", "figures")
-	if at(figures, "summary", "findings_total") != 1.0+1.0 { // findingIn and the pentest of their campaign
+	work, _ := at(figures, "summary", "open", "work").(float64)
+	informational, _ := at(figures, "summary", "open", "informational").(float64)
+	if work+informational != 2 { // findingIn and the pentest of their campaign
 		t.Errorf("open findings of the member: %.1500s", text)
+	}
+	if at(figures, "summary", "findings_total") != nil {
+		t.Errorf("a second open count beside open.work: %.1500s", text)
 	}
 	if v, ok := at(figures, "summary").(map[string]any); !ok || v["mttr_critical_hours"] != nil {
 		t.Errorf("a time to fix without a fix: %.900s", text)

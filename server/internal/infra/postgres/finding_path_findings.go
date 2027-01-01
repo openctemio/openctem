@@ -55,7 +55,7 @@ func (r *FindingRepository) AttackPathFindings(ctx context.Context, tenantID sha
 			SELECT DISTINCT ON (asset_id) asset_id, id, COALESCE(title, '') AS title,
 				COALESCE(cve_id, '') AS cve_id, severity, epss_score, is_in_kev
 			FROM open_f
-			WHERE severity NOT IN ('info', 'none')
+			WHERE severity NOT IN ` + vulnerability.InformationalSeveritiesSQL + `
 				-- A step is named by an exposure of today only; the counts above
 				-- keep every open finding.
 				AND ` + vulnerability.NotHeldSQL("verification_state") + `

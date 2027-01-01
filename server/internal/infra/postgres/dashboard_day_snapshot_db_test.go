@@ -419,3 +419,34 @@ func TestDaySnapshot_UTCDay_DB(t *testing.T) {
 		t.Errorf("%d rows on 31 December UTC, want 15", len(rows))
 	}
 }
+
+// A stored day says how many of its open findings were informational.
+func TestDaySnapshot_InformationalApart_DB(t *testing.T) {
+	ctx := context.Background()
+	db := openGroupsDB(t)
+	repo := NewDashboardFactsRepository(&DB{DB: db})
+	tenant, other := seedTestTenant(ctx, t, db), seedTestTenant(ctx, t, db)
+	asset, foreign := seedOwnedAsset(ctx, t, db, tenant, nil), seedOwnedAsset(ctx, t, db, other, nil)
+	add := func(of shared.ID, on *shared.ID, severity, class string) {
+		seedFactFinding(ctx, t, db, of, factFinding{asset: on, severity: severity, priority: class, status: "confirmed",
+			slaStatus: "not_applicable", source: "sca", detectedAgo: "2 days"})
+	}
+	add(tenant, &asset, "info", "")
+	add(tenant, &asset, "info", "P3")
+	add(tenant, &asset, "info", "P1") // ranked by exploitation: work
+	add(tenant, &asset, "high", "P3")
+	add(other, &foreign, "info", "")
+	now := time.Now().UTC()
+	factsBuilt(ctx, t, repo, tenant)
+	writeDay(ctx, t, repo, tenant, now)
+
+	var open, informational int
+	if err := db.QueryRowContext(ctx, `SELECT SUM(open_count), SUM(informational) FROM dash_open_day
+		WHERE tenant_id = $1 AND day = $2::date AND subject_kind = 'organization'`,
+		tenant.String(), now.Format(time.DateOnly)).Scan(&open, &informational); err != nil {
+		t.Fatal(err)
+	}
+	if open != 4 || informational != 2 {
+		t.Errorf("open %d informational %d, want 4 and 2", open, informational)
+	}
+}

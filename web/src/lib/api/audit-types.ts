@@ -414,6 +414,7 @@ const ACTION_LABEL_OVERRIDES: Record<string, string> = {
   'ci_trust_config.new_repositories_decided': 'CI trust new repositories decided',
   'ci_trust_config.repository_auto_approved': 'CI trust project accepted automatically',
   'scope_target.provider_kept': 'Provider shared addresses kept in scope',
+  'findings.open_work_recounted': 'Past open counts split into work and informational',
   'web_endpoints.backfilled': 'Web endpoints recorded from findings',
   'scope_target.provider_moved': 'Provider shared addresses moved out of scope',
   'finding.bulk_updated': 'Findings bulk updated',

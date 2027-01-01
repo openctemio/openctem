@@ -148,6 +148,7 @@ import {
 } from '@/features/findings/api/use-quick-views'
 import {
   QUICK_VIEW_LABELS,
+  INFORMATIONAL_ONLY,
   INFORMATIONAL_PARAM,
   defaultHidesInformational,
   informationalHidden,
@@ -159,6 +160,7 @@ import {
   quickViewLabelKey,
   type QuickViewKey,
 } from '@/features/findings/lib/quick-views'
+import { findingsCountLabel } from '@/features/findings/lib/count-label'
 import { InformationalChip } from '@/features/findings/components/informational-chip'
 import {
   startSession as startTriageSession,
@@ -258,7 +260,10 @@ import { OutOfScopeBadge } from '@/features/shared/components/out-of-scope-badge
 import { OutOfScopeChip } from '@/features/shared/components/out-of-scope-chip'
 import { ScopeChangeChip } from '@/features/scope/components/scope-change-chip'
 import { outOfScopeView, withOutOfScope } from '@/features/shared/lib/out-of-scope'
-import { useOutOfScopeFindings } from '@/features/findings/api/use-findings-count'
+import {
+  useCappedFindingsCount,
+  useOutOfScopeFindings,
+} from '@/features/findings/api/use-findings-count'
 import { SLA_STATUS_LABELS, type SLAStatus } from '@/features/repositories/types/repository.types'
 import { SlaDueChip } from '@/features/sla/components/sla-due-chip'
 import {
@@ -841,6 +846,8 @@ function FindingsContent() {
     !hideInfo &&
     searchParams.get(INFORMATIONAL_PARAM) === 'true' &&
     defaultHidesInformational(searchParams, includeInformational)
+  // `informational=only`: the list the second number of the open findings card opens.
+  const informationalOnly = searchParams.get(INFORMATIONAL_PARAM) === INFORMATIONAL_ONLY
   // Findings on out-of-scope assets are left out unless the URL asks for them.
   const scopeView = outOfScopeView(searchParams)
   const setHideInfo = useCallback(
@@ -850,6 +857,11 @@ function FindingsContent() {
       ),
     [includeInformational]
   )
+  const showEveryFinding = useCallback(() => {
+    const next = new URLSearchParams(window.location.search)
+    next.delete(INFORMATIONAL_PARAM)
+    replaceUrlSearch(next)
+  }, [])
   const [filterSheetOpen, setFilterSheetOpen] = useState(false)
   const [markFixedGroup, setMarkFixedGroup] = useState<FindingGroup | null>(null)
   const [ticketFinding, setTicketFinding] = useState<Finding | null>(null)
@@ -1111,6 +1123,7 @@ function FindingsContent() {
     if (noOwnerActive) filters.no_owner = true
     if (severities.length > 0) filters.severities = severities
     if (hideInfo) filters.informational = false
+    if (informationalOnly) filters.informational = true
     if (scopeView !== 'exclude') filters.out_of_scope = scopeView
     if (savedId) filters.view = savedId
     if (!savedId || rawLens) filters.state = lens
@@ -1163,6 +1176,7 @@ function FindingsContent() {
     noOwnerActive,
     severities,
     hideInfo,
+    informationalOnly,
     scopeView,
     statuses,
     sourceFilter,
@@ -2041,9 +2055,10 @@ function FindingsContent() {
     setTurnParam([])
     setSourceFilter([])
     // Filters the page does not draw itself: every one of them goes.
-    if (unownedParams.length > 0) {
+    if (unownedParams.length > 0 || informationalOnly) {
       const next = new URLSearchParams(window.location.search)
       for (const k of unownedParams) next.delete(k)
+      if (informationalOnly) next.delete(INFORMATIONAL_PARAM)
       replaceUrlSearch(next)
     }
     setMineFilter('false')
@@ -2245,11 +2260,22 @@ function FindingsContent() {
   const totalCapped = findingsResponse?.total_capped === true
   // The pager offers only pages the server answers (beyond that: narrow the filter).
   const reachable = reachableRows(total)
-  const totalLabel = totalCapped
-    ? t('findings.view.totalCapped', '{count}+ findings', { count: formatNumber(total) })
-    : t('findings.view.total', '{count, plural, one {# finding} other {# findings}}', {
-        count: total,
-      })
+  // A list that shows informational findings says how many of its rows they are.
+  const informationalInList = useCappedFindingsCount(
+    { ...listFilters, informational: true },
+    urlSettled &&
+      !groupBy &&
+      !verifyView &&
+      !listForbidden &&
+      !hideInfo &&
+      apiFilters.informational === undefined &&
+      total > 0
+  )
+  const totalLabel = findingsCountLabel(
+    t,
+    { total, capped: totalCapped },
+    apiFilters.informational === undefined && !hideInfo ? informationalInList : undefined
+  )
 
   // Dismiss acts on the checked rows, or on every finding the filter selects
   // (with the count the user saw; the server refuses a changed one).
@@ -2990,6 +3016,10 @@ function FindingsContent() {
                   ? undefined
                   : activeQuickView?.informational_hidden
             }
+            only={informationalOnly}
+            onShowAll={showEveryFinding}
+            // A severity pick decides what is shown: nothing to say or to hide then.
+            inList={severities.length === 0 ? informationalInList : undefined}
             onChange={setHideInfo}
           />
           <ScopeChangeChip onApplied={handleScopeApplied} />

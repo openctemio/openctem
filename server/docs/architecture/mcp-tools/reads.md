@@ -23,6 +23,13 @@ All of them read as the person the connection belongs to. Except `get_vulnerabil
 | `list_ai_questions` | `findings:read` | `ai_triage` | `GET /findings/ai-triage/requests` |
 | `list_leaked_accounts` | `findings:credentials:read` | `credentials` | `GET /credentials/identities`, `/credentials/stats` |
 
+`get_program_figures` and `finding_stats` answer with `open`, the
+[open block](../dashboard-metrics.md#the-open-block): say the open work, and the
+informational findings beside it. `finding_stats` leaves the findings of
+campaigns kept from AI out of the block; when the block cannot be counted it
+answers without it, `open` being the plain number. `list_findings` does not
+carry the block. `get_program_figures` does not send `findings_total`.
+
 `list_active_cves` is the short form of `list_vulnerabilities`; both read the same list.
 
 ## What is left out

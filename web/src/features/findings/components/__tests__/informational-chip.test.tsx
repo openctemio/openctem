@@ -112,4 +112,37 @@ describe('InformationalChip', () => {
     )
     expect(container).toBeEmptyDOMElement()
   })
+
+  it('says on screen how many informational rows the list holds', () => {
+    const onChange = vi.fn()
+    render(
+      <InformationalChip
+        filters={{}}
+        hidden={false}
+        shownForView={false}
+        inList={{ total: 54, capped: false }}
+        onChange={onChange}
+      />
+    )
+    expect(screen.getByTestId('informational-chip')).toHaveTextContent('Including 54 informational')
+    fireEvent.click(screen.getByRole('button', { name: 'Hide' }))
+    expect(onChange).toHaveBeenCalledWith(true)
+  })
+
+  it('names an informational-only list and offers every finding', () => {
+    const onShowAll = vi.fn()
+    render(
+      <InformationalChip
+        filters={{ informational: true }}
+        hidden={false}
+        shownForView={false}
+        only
+        onShowAll={onShowAll}
+        onChange={vi.fn()}
+      />
+    )
+    expect(screen.getByTestId('informational-chip')).toHaveTextContent('Informational only')
+    fireEvent.click(screen.getByRole('button', { name: 'Show all' }))
+    expect(onShowAll).toHaveBeenCalled()
+  })
 })
