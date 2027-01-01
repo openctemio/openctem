@@ -162,6 +162,7 @@
   "findings.activity.reason.second_look_sample": "Picked for a second look",
   "findings.activity.reason.secret_not_observed": "The secret was not seen in this scan",
   "findings.activity.reason.seen_again": "Seen again shortly after it was closed automatically",
+  "findings.activity.reason.seen_behind_block_page": "Seen only behind a block page or rate limit; not reopened",
   "findings.activity.reason.seen_in_older_commit": "Seen in a scan of an older commit",
   "findings.activity.reason.sla_policy_changed": "The deadline policy changed",
   "findings.activity.reason.source_mitigated": "The source reports it as fixed",

@@ -162,6 +162,7 @@
   "findings.activity.reason.second_look_sample": "Được chọn để xem lại",
   "findings.activity.reason.secret_not_observed": "Không thấy bí mật này trong lượt quét",
   "findings.activity.reason.seen_again": "Thấy lại ngay sau khi được tự động đóng",
+  "findings.activity.reason.seen_behind_block_page": "Chỉ thấy sau trang chặn hoặc giới hạn tần suất; không mở lại",
   "findings.activity.reason.seen_in_older_commit": "Thấy trong lượt quét một commit cũ hơn",
   "findings.activity.reason.sla_policy_changed": "Chính sách hạn xử lý đã đổi",
   "findings.activity.reason.source_mitigated": "Nguồn báo là đã khắc phục",
