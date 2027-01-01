@@ -271,11 +271,6 @@ func (s *Service) sharedSubject(ctx context.Context, a *sensordom.Sensor) gateSu
 		return gateSubject{closed: true}
 	}
 	subj.grant = g
-	if s.contracts != nil {
-		if v, err := s.contracts.CurrentManifest(ctx, nil, a.ID); err == nil && v != nil {
-			subj.manifest = &v.Manifest
-		}
-	}
 	return subj
 }
 

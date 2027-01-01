@@ -2,7 +2,9 @@ package postgres
 
 // Sensor config reports (research/26, migration 001061): the latest
 // sanitized report per sensor and the sensor's pointer to it. Every query
-// is scoped to the sensor's tenant.
+// is scoped to the sensor's tenant. A shared sensor's row has no tenant:
+// only the write matches it (IS NOT DISTINCT FROM); the tenant reads compare
+// with =, which never matches NULL.
 
 import (
 	"context"
@@ -22,7 +24,7 @@ var (
 )
 
 // SaveConfigReport implements sensor.ConfigReportStore.
-func (r *SensorRepository) SaveConfigReport(ctx context.Context, tenantID, sensorID shared.ID, rep *sensor.ConfigReport,
+func (r *SensorRepository) SaveConfigReport(ctx context.Context, tenantID *shared.ID, sensorID shared.ID, rep *sensor.ConfigReport,
 	digest, health string, at time.Time) (bool, bool, error) {
 	doc, err := json.Marshal(rep)
 	if err != nil {
@@ -40,7 +42,7 @@ func (r *SensorRepository) SaveConfigReport(ctx context.Context, tenantID, senso
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	// The pointer, for an active sensor of the tenant only. The sensor
+	// The pointer, for an active sensor of the tenant (or shared) only. The sensor
 	// holds this report now, so its heartbeat digest is this one too until
 	// the next heartbeat says otherwise.
 	res, err := tx.ExecContext(ctx, `
@@ -49,8 +51,8 @@ func (r *SensorRepository) SaveConfigReport(ctx context.Context, tenantID, senso
 		    config_health = $4,
 		    config_heartbeat_digest = $3,
 		    updated_at = NOW()
-		WHERE id = $1 AND tenant_id = $2 AND status = 'active'
-	`, sensorID.String(), tenantID.String(), digest, health)
+		WHERE id = $1 AND tenant_id IS NOT DISTINCT FROM $2::uuid AND status = 'active'
+	`, sensorID.String(), nullTenant(tenantID), digest, health)
 	if err != nil {
 		return false, false, fmt.Errorf("failed to point sensor at its config report: %w", err)
 	}
@@ -61,16 +63,16 @@ func (r *SensorRepository) SaveConfigReport(ctx context.Context, tenantID, senso
 	var stored string
 	err = tx.QueryRowContext(ctx, `
 		SELECT digest FROM sensor_config_reports
-		WHERE sensor_id = $1 AND tenant_id = $2
+		WHERE sensor_id = $1 AND tenant_id IS NOT DISTINCT FROM $2::uuid
 		FOR UPDATE
-	`, sensorID.String(), tenantID.String()).Scan(&stored)
+	`, sensorID.String(), nullTenant(tenantID)).Scan(&stored)
 	switch {
 	case err == nil && stored == digest:
 		// Same report: only the time it was last received moves.
 		if _, err := tx.ExecContext(ctx, `
 			UPDATE sensor_config_reports SET received_at = $3
-			WHERE sensor_id = $1 AND tenant_id = $2
-		`, sensorID.String(), tenantID.String(), at); err != nil {
+			WHERE sensor_id = $1 AND tenant_id IS NOT DISTINCT FROM $2::uuid
+		`, sensorID.String(), nullTenant(tenantID), at); err != nil {
 			return false, false, fmt.Errorf("failed to touch sensor config report: %w", err)
 		}
 		if err := tx.Commit(); err != nil {
@@ -95,8 +97,8 @@ func (r *SensorRepository) SaveConfigReport(ctx context.Context, tenantID, senso
 		    report = EXCLUDED.report,
 		    observed_at = EXCLUDED.observed_at,
 		    received_at = EXCLUDED.received_at
-		WHERE sensor_config_reports.tenant_id = EXCLUDED.tenant_id
-	`, sensorID.String(), tenantID.String(), digest, health, counts.Fail+counts.Error, counts.Warn,
+		WHERE sensor_config_reports.tenant_id IS NOT DISTINCT FROM EXCLUDED.tenant_id
+	`, sensorID.String(), nullTenant(tenantID), digest, health, counts.Fail+counts.Error, counts.Warn,
 		string(doc), observed, at); err != nil {
 		return false, false, fmt.Errorf("failed to store sensor config report: %w", err)
 	}
@@ -108,15 +110,29 @@ func (r *SensorRepository) SaveConfigReport(ctx context.Context, tenantID, senso
 
 // GetConfigReport implements sensor.ConfigReportStore.
 func (r *SensorRepository) GetConfigReport(ctx context.Context, tenantID, sensorID shared.ID) (*sensor.StoredConfigReport, error) {
+	return scanConfigReport(r.db.QueryRowContext(ctx, `
+		SELECT digest, health, report, received_at
+		FROM sensor_config_reports
+		WHERE sensor_id = $1 AND tenant_id = $2
+	`, sensorID.String(), tenantID.String()))
+}
+
+// GetSharedConfigReport implements sensor.ConfigReportStore.
+func (r *SensorRepository) GetSharedConfigReport(ctx context.Context, sensorID shared.ID) (*sensor.StoredConfigReport, error) {
+	return scanConfigReport(r.db.QueryRowContext(ctx, `
+		SELECT cr.digest, cr.health, cr.report, cr.received_at
+		FROM sensor_config_reports cr
+		JOIN sensors s ON s.id = cr.sensor_id AND s.scope = 'instance' AND s.tenant_id IS NULL
+		WHERE cr.sensor_id = $1 AND cr.tenant_id IS NULL
+	`, sensorID.String()))
+}
+
+func scanConfigReport(row *sql.Row) (*sensor.StoredConfigReport, error) {
 	var (
 		out sensor.StoredConfigReport
 		doc []byte
 	)
-	err := r.db.QueryRowContext(ctx, `
-		SELECT digest, health, report, received_at
-		FROM sensor_config_reports
-		WHERE sensor_id = $1 AND tenant_id = $2
-	`, sensorID.String(), tenantID.String()).Scan(&out.Digest, &out.Health, &doc, &out.ReceivedAt)
+	err := row.Scan(&out.Digest, &out.Health, &doc, &out.ReceivedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, shared.ErrNotFound
 	}

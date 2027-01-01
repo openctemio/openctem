@@ -2,7 +2,7 @@
 
 import { useTranslation } from '@/context/i18n-provider'
 import { cn } from '@/lib/utils'
-import { CopyableValue } from '@console/features/sso/components/copyable-value'
+import { CopyableValue } from '@/components/copyable-value'
 import type { VerifiedDomainInstructions } from '../types/verified-domain.types'
 
 /**

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/openctemio/openctem/server/pkg/domain/mfa"
 	sessiondom "github.com/openctemio/openctem/server/pkg/domain/session"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	tenantdom "github.com/openctemio/openctem/server/pkg/domain/tenant"
@@ -33,26 +32,27 @@ func (s *AuthService) secondFactorProven(ctx context.Context, sess *sessiondom.S
 			if sess.MFAEvidence() {
 				return true, nil
 			}
-			return s.ownFactorProvenInPlace(ctx, sess, userID)
+			return s.ownFactorProvenInPlace(ctx, sess, userID, tenantID)
 		}
 		fed, mfaOK := s.assuranceAt(ctx, sess, userID, tenantID)
 		return fed && mfaOK, nil
 	}
-	return s.ownSecondFactorProven(ctx, sess, userID)
+	return s.ownSecondFactorProven(ctx, sess, userID, tenantID)
 }
 
 // ownSecondFactorProven reports whether a password session went through the
-// account's own second factor. A federated session never did: no identity
-// provider's word stands in for the account's own factor.
-func (s *AuthService) ownSecondFactorProven(ctx context.Context, sess *sessiondom.Session, userID shared.ID) (bool, error) {
+// account's own second factor, one that counts in the organization tenantID.
+// A federated session never did: no identity provider's word stands in for the
+// account's own factor.
+func (s *AuthService) ownSecondFactorProven(ctx context.Context, sess *sessiondom.Session, userID shared.ID, tenantID string) (bool, error) {
 	if sess.AuthMethod().IsFederated() || s.mfaRepo == nil {
 		return false, nil
 	}
-	f, err := s.mfaRepo.GetFactor(ctx, userID)
-	if err != nil && !errors.Is(err, mfa.ErrFactorNotFound) {
-		return false, fmt.Errorf("failed to load mfa factor: %w", err)
+	tid, err := shared.IDFromString(tenantID)
+	if err != nil {
+		return false, nil //nolint:nilerr // no organization: nothing was proven for it
 	}
-	return f != nil && f.Enabled, nil
+	return s.factorCounts(ctx, userID, tid, sess.SecondStepLimited())
 }
 
 // enforcePersonalPolicy applies the organization's personal-account policy to
@@ -96,10 +96,10 @@ func (s *AuthService) enforcePersonalPolicy(ctx context.Context, sess *sessiondo
 // session in through a named exception: the member is on the list, the
 // exception has not expired, and the session proved the account's own second
 // factor (password and factor; another organization's provider does not count).
-func (s *AuthService) ssoExceptionAllows(ctx context.Context, sess *sessiondom.Session, sec tenantdom.SecuritySettings) bool {
+func (s *AuthService) ssoExceptionAllows(ctx context.Context, sess *sessiondom.Session, sec tenantdom.SecuritySettings, tenantID string) bool {
 	if !sec.HasSSOException(sess.UserID().String(), time.Now().UTC()) {
 		return false
 	}
-	ok, err := s.ownSecondFactorProven(ctx, sess, sess.UserID())
+	ok, err := s.ownSecondFactorProven(ctx, sess, sess.UserID(), tenantID)
 	return err == nil && ok
 }

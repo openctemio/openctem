@@ -44,7 +44,7 @@ func TestCredentialChangeEndsConnectionsByItself(t *testing.T) {
 		"password": {change: func(h *harness, u shared.ID) error { return users(h).UpdatePasswordHash(ctx, u, "new-hash") }},
 		"two-factor on": {
 			prepare: func(h *harness, u shared.ID) error { h.exec(enroll, u.String()); return nil },
-			change:  func(h *harness, u shared.ID) error { _, err := factors(h).Activate(ctx, u, 1, nil); return err },
+			change:  func(h *harness, u shared.ID) error { _, err := factors(h).Activate(ctx, u, "x", 1, nil); return err },
 		},
 		"authenticator replaced": {
 			prepare: func(h *harness, u shared.ID) error {
@@ -52,7 +52,10 @@ func TestCredentialChangeEndsConnectionsByItself(t *testing.T) {
 				h.exec(`UPDATE user_mfa SET enabled = true WHERE user_id = $1`, u.String())
 				return nil
 			},
-			change: func(h *harness, u shared.ID) error { _, err := factors(h).ReplaceActive(ctx, u, 1, nil); return err },
+			change: func(h *harness, u shared.ID) error {
+				_, err := factors(h).ReplaceActive(ctx, u, "x", 1, nil)
+				return err
+			},
 		},
 		"two-factor off": {
 			prepare: func(h *harness, u shared.ID) error {

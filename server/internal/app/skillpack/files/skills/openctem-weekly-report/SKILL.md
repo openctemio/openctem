@@ -4,7 +4,7 @@ description: Writes a short report on how the security work of an organization o
 license: Apache-2.0
 compatibility: Needs the MCP server of OpenCTEM 0.38.2 or later, or the Atlassian MCP connector for Jira, or both. Reads only. No scripts, no internet access.
 metadata:
-  version: "1.1.2"
+  version: "1.2.0"
   openctem-min-version: "0.38.2"
   openctem-tools: "get_program_figures finding_stats list_findings compliance_posture about_connection"
   openctem-optional-tools: "get_program_figures finding_stats compliance_posture about_connection"
@@ -51,7 +51,7 @@ Give a reader who has two minutes the state, the change and the decisions. Every
 | Question | Arguments instead |
 |---|---|
 | Past the deadline | `"sla_status": "exceeded,overdue"` |
-| New in the period, and urgent | `"created_after": "2026-01-23T00:00:00Z", "severity": "critical,high"` |
+| New in the period, and urgent | `"created_after": "2026-01-23T00:00:00Z", "filter": "priority=P0 OR kev=true"` |
 | Reported fixed, nobody checked | `"status": "fix_applied"` |
 | Risk accepted | `"status": "accepted", "state": "dispositioned"` |
 

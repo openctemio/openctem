@@ -87,6 +87,7 @@ describe('Administrators page', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.mocked(usePlatformRoleAssignments).mockReturnValue(swr(undefined))
+    vi.mocked(usePlatformRoles).mockReturnValue(swr(undefined))
   })
 
   it('shows every role a person holds, and the base role until they are read', () => {

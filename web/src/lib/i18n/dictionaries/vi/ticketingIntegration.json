@@ -153,7 +153,7 @@
   "ticketingIntegration.issueTypes.epicFields": "Epic của chiến dịch dùng các trường có sẵn (tóm tắt, mô tả, nhãn).",
   "ticketingIntegration.issueTypes.kind.epic": "Chiến dịch (epic)",
   "ticketingIntegration.issueTypes.kind.finding": "Phát hiện",
-  "ticketingIntegration.issueTypes.kind.task": "Tác vụ khắc phục",
+  "ticketingIntegration.issueTypes.kind.task": "Công việc khắc phục",
   "ticketingIntegration.issueTypes.loadFailed": "Không đọc được các loại phiếu của dự án này từ Jira.",
   "ticketingIntegration.issueTypes.loading": "Đang tải loại phiếu…",
   "ticketingIntegration.issueTypes.mapFields": "Ánh xạ trường và trạng thái",

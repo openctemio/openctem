@@ -121,9 +121,14 @@ type LeadBulkResponse struct {
 func toLeadResponse(l *exploration.Lead) LeadResponse {
 	out := LeadResponse{ID: l.ID.String(), Type: l.Type, State: string(l.State), Capability: l.Action.Capability,
 		Tier: int(l.Tier), ReasonCode: l.ReasonCode, Rationale: l.Rationale, Origin: string(l.Origin),
-		Likelihood: string(l.Likelihood), Score: l.Score, ScoreInputs: l.ScoreInputs, BlockedReason: l.BlockedReason,
+		Likelihood: string(l.Likelihood), Score: l.Score, ScoreInputs: l.ScoreInputs,
 		Attempts: l.Attempts, NextAttemptAt: l.NextAttemptAt, ApprovedAt: l.ApprovedAt, CreatedAt: l.CreatedAt,
 		UpdatedAt: l.UpdatedAt, ClosedAt: l.ClosedAt}
+	// A lead being retried keeps its reason while it is open again; it is
+	// shown only while the lead is blocked.
+	if l.State == exploration.StateBlocked {
+		out.BlockedReason = l.BlockedReason
+	}
 	if l.SubjectAssetID != nil {
 		out.SubjectAssetID = l.SubjectAssetID.String()
 	}

@@ -425,3 +425,14 @@ func registerOwnerConfirmationSettingsRoutes(router Router, h *handler.TenantHan
 		r.PUT("/", h.UpdateOwnerConfirmationSettings, middleware.RequireAdmin(), middleware.Require(permission.SettingsWrite))
 	}, buildTokenTenantMiddlewares(authMiddleware, userSyncMiddleware)...)
 }
+
+// The second person settings: every matter a second person can be asked for.
+func registerSecondPersonRoutes(router Router, h *handler.TenantHandler, authMiddleware, userSyncMiddleware Middleware) {
+	if h == nil {
+		return
+	}
+	router.Group("/api/v1/organization/settings/second-person", func(r Router) {
+		r.GET("/", h.GetSecondPersonSettings, middleware.Require(permission.SettingsRead))
+		r.PATCH("/", h.UpdateSecondPersonSettings, middleware.RequireAdmin(), middleware.Require(permission.SettingsWrite), requireStepUp())
+	}, buildTokenTenantMiddlewares(authMiddleware, userSyncMiddleware)...)
+}

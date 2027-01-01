@@ -132,10 +132,8 @@ const (
 
 	// EventTypeSLAWarning fires when the SLA escalation controller flags a
 	// finding as approaching its remediation deadline (the pre-breach warning).
-	// Emitted at severity "medium", which is below the default severity filter
-	// (critical, high), so it is registered as a selectable/opt-in type but NOT
-	// added to DefaultEnabledEventTypes — an operator enables it and widens the
-	// severity filter to receive it.
+	// Default-on. The severity filter does not apply to it (see
+	// SeverityFilterApplies): its "medium" is the urgency of the deadline.
 	EventTypeSLAWarning EventType = "sla_warning"
 
 	// Approval events (risk-acceptance / status-change approvals on findings)
@@ -346,6 +344,10 @@ func DefaultEnabledEventTypes() []EventType {
 		// of having an SLA. Enqueued at severity "high", so it also clears the
 		// default severity filter (critical, high).
 		EventTypeSLABreach,
+		// The warning before that deadline: the last moment it can still be met.
+		EventTypeSLAWarning,
+		// A scanner that is gone stops the work it does without any other sign.
+		EventTypeSensorOffline,
 
 		// Emitted only when an assignment rule has its "notify group" option
 		// switched on — the operator opted in at the rule. Leaving it off by
@@ -435,7 +437,7 @@ func SeverityFilterApplies(eventType EventType) bool {
 		return false
 	// sensor.offline is about the platform's own scanners, not a finding: its
 	// severity is a constant chosen by the sensor-health controller. The
-	// operator opts in through the event-type list.
+	// event-type list is the switch.
 	case EventTypeSensorOffline:
 		return false
 	// The CI signals carry a constant severity chosen by the CI alert job,
@@ -445,9 +447,8 @@ func SeverityFilterApplies(eventType EventType) bool {
 		EventTypeCISecretFound:
 		return false
 	// sla_warning is stamped "medium" by the SLA warning adapter as the urgency
-	// of an approaching deadline, whatever the finding's severity. It is opt-in
-	// (not default-on), and under the default critical+high filter every one
-	// was dropped, so opting in delivered nothing.
+	// of an approaching deadline, whatever the finding's severity: under the
+	// default critical+high filter every one would be dropped.
 	case EventTypeSLAWarning:
 		return false
 	// The weekly digest is a summary with a fixed "info" severity.

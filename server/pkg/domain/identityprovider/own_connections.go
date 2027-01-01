@@ -18,6 +18,8 @@ type OwnConnection struct {
 	ClientID    string
 	Domains     []string
 	On          bool
+	// ByOrganization: the organization's own owner turned it on last.
+	ByOrganization bool
 	// ClientSecretExpiresOn is the day entered for it; nil: not known.
 	ClientSecretExpiresOn *time.Time
 }

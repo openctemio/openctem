@@ -1162,7 +1162,13 @@ change.
 
 | Event | Emitted by | When |
 |---|---|---|
-| `sensor.offline` | `SensorHealthController` (`internal/infra/controller/sensor_health.go`) | A tenant sensor's health goes `online` -> `offline` (no heartbeat for 90s). Once per transition: a sensor that stays offline is not re-announced on later ticks; one that reconnects and drops again is a new event. Severity `high`. Opt-in (not in the defaults). |
+| `sensor.offline` | `SensorHealthController` (`internal/infra/controller/sensor_health.go`) | A tenant sensor's health goes `online` -> `offline` (no heartbeat for 90s). Once per transition: a sensor that stays offline is not re-announced on later ticks; one that reconnects and drops again is a new event. Severity `high`. On by default, like `sla_warning`: a channel whose event list the product wrote got both at upgrade, an edited list is unchanged. |
+
+Independently of any channel, a sensor silent for more than 24 hours gives
+the organization's owners and administrators one in-app notice (naming the
+checks it paused) and one when it is heard again, and the platform
+administrators the counts only. See
+[silent sensor notices](../specs/silent-sensor-notices.md).
 
 The same transition writes the `sensor.disconnected` audit event. Platform
 sensors (no tenant) produce neither. `sensor.error` exists in the `event_types`

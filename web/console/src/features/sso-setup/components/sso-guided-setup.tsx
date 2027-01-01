@@ -37,7 +37,7 @@ import {
 import { createSamlAddress } from '@console/features/saml/lib/saml-metadata'
 import { SamlConfigForm, SSO_WRITE } from '@console/features/saml/components/saml-config-form'
 import { useOrgIdentityProviders } from '@console/features/sso/api/use-org-identity-providers'
-import { CopyableValue } from '@console/features/sso/components/copyable-value'
+import { CopyableValue } from '@/components/copyable-value'
 import { IdentityProvidersPanel } from '@console/features/sso/components/identity-providers-panel'
 import { PendingSSOChangesNotice } from '@console/features/sso-approvals/components/pending-sso-changes-notice'
 import {
