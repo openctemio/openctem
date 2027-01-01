@@ -375,7 +375,7 @@ var mcpFindingListSchema = `{"type":"object","properties":{` +
 	`"practice":{"type":"string","description":"comma list of aspm|infra|external|cloud|compliance|offensive|identity|runtime|other; compliance = benchmark check results"},` +
 	`"exclude_practice":{"type":"string","description":"comma list of practices to leave out, e.g. compliance"},` +
 	`"compliance_result":{"type":"string","description":"comma list of pass|fail|manual|not_applicable|error|unknown"},` +
-	`"informational":{"type":"boolean","description":"only informational (info or none, not P0-P2); false leaves them out"},` +
+	`"informational":{"type":"boolean","description":"info/none, not P0-P2; false leaves them out"},` +
 	`"ai_checked":{"type":"boolean","description":"an AI concluded something that still holds (ai_check); false: the others"},` +
 	`"search":{"type":"string","description":"free text over title, rule, CVE, asset name and, where details are allowed, the file; for a host use asset_name"},` +
 	`"asset_id":{"type":"string","description":"comma list of asset UUIDs"},` +
