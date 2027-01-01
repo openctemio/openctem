@@ -52,7 +52,7 @@ export function SelfServiceLimitsForm({ defaults, canEdit, onSaved }: SelfServic
   const initial = useMemo(() => toValues(defaults), [defaults])
   const [values, setValues] = useState<Values>(initial)
   const [confirmOpen, setConfirmOpen] = useState(false)
-  const rc = useReasonAndCode(confirmOpen)
+  const rc = useReasonAndCode(confirmOpen, { rideWindow: true })
   const [busy, setBusy] = useState(false)
   const codeId = useId()
 
@@ -76,7 +76,7 @@ export function SelfServiceLimitsForm({ defaults, canEdit, onSaved }: SelfServic
       await saveSelfServiceLimits({
         limits,
         version: defaults.version ?? 0,
-        totp_code: rc.code.trim(),
+        totp_code: rc.submitCode,
       })
       setConfirmOpen(false)
       toast.success(t('limits.console.defaults.saved', 'Default limits saved'))

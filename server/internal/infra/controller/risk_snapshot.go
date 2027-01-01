@@ -83,10 +83,9 @@ func (c *RiskSnapshotController) Reconcile(ctx context.Context) (int, error) {
 				COUNT(*) FILTER(WHERE priority_class = 'P1' AND ` + openSQL + `) AS p1,
 				COUNT(*) FILTER(WHERE priority_class = 'P2' AND ` + openSQL + `) AS p2,
 				COUNT(*) FILTER(WHERE priority_class = 'P3' AND ` + openSQL + `) AS p3,
-				CASE WHEN COUNT(*) FILTER(WHERE sla_deadline IS NOT NULL AND ` + openSQL + `) = 0 THEN 100
-					ELSE COUNT(*) FILTER(WHERE sla_status NOT IN ('exceeded','overdue') AND sla_deadline IS NOT NULL AND ` + openSQL + `)
-						* 100.0 / NULLIF(COUNT(*) FILTER(WHERE sla_deadline IS NOT NULL AND ` + openSQL + `), 0)
-				END AS sla_pct,
+				-- No open finding has a deadline: there is no figure (NULL), not 100.
+				COUNT(*) FILTER(WHERE sla_status NOT IN ('exceeded','overdue') AND sla_deadline IS NOT NULL AND ` + openSQL + `)
+					* 100.0 / NULLIF(COUNT(*) FILTER(WHERE sla_deadline IS NOT NULL AND ` + openSQL + `), 0) AS sla_pct,
 				MIN(priority_version) FILTER(WHERE ` + openSQL + `) AS priority_version
 			FROM findings WHERE NOT branch_only AND NOT asset_out_of_scope` + currentFiguresOnly + ` GROUP BY tenant_id
 		),
@@ -120,7 +119,7 @@ func (c *RiskSnapshotController) Reconcile(ctx context.Context) (int, error) {
 			t.id, $1::date,
 			COALESCE(a.avg_risk, 0), COALESCE(a.max_risk, 0),
 			COALESCE(f.open_count, 0), COALESCE(f.closed_today, 0),
-			COALESCE(e.active_count, 0), COALESCE(f.sla_pct, 100),
+			COALESCE(e.active_count, 0), f.sla_pct,
 			m.mttr_c, m.mttr_h, m.mttr_m, m.mttr_l,
 			COALESCE(f.p0, 0), COALESCE(f.p1, 0), COALESCE(f.p2, 0), COALESCE(f.p3, 0),
 			COALESCE(a.ownership_pct, 0), a.risk_version, f.priority_version, ` + strconv.Itoa(dashboard.OpenRuleCurrent) + `, NOW()

@@ -8,6 +8,7 @@ import (
 
 	"github.com/openctemio/openctem/server/internal/app/aibundle"
 	"github.com/openctemio/openctem/server/internal/app/aipolicy"
+	"github.com/openctemio/openctem/server/internal/app/codeview/codeviewtest"
 	"github.com/openctemio/openctem/server/internal/infra/llm"
 	"github.com/openctemio/openctem/server/pkg/aimask"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -56,7 +57,7 @@ func request(t *testing.T, set func(*vulnerability.Finding)) Request {
 	if set != nil {
 		set(f)
 	}
-	return Request{TenantID: f.TenantID(), Finding: f, Ceiling: aipolicy.ClassRestricted, Masker: m, FalsePositive: true}
+	return Request{TenantID: f.TenantID(), Finding: f, Ceiling: aipolicy.ClassRestricted, Masker: m, FalsePositive: true, Hidden: codeviewtest.Loaded(t, nil, f)}
 }
 
 // Nothing a person or a page wrote reaches the second question.

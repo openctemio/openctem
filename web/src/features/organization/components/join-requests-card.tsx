@@ -26,7 +26,7 @@ import {
 /**
  * Members > Requests (api RFC-104): people with a verified address on one of
  * the organization's domains who asked to join. Owners and admins approve
- * (as viewer or member; nobody becomes an administrator by request) or
+ * (as viewer, Remediator or member; nobody becomes an administrator by request) or
  * reject. Hidden when there is nothing waiting.
  */
 export function JoinRequestsCard({
@@ -144,7 +144,7 @@ export function JoinRequestsCard({
             desc={t(
               'confirm.joinRequest.desc',
               '{email} becomes a member of this organization now, as {role}, and can see what that role allows. You can change the role or remove them later.',
-              { email: req?.email ?? '', role }
+              { email: req?.email ?? '', role: t(`settings.domains.role.${role}`) }
             )}
             confirmText={t('confirm.joinRequest.confirm', 'Approve request')}
             handleConfirm={async () => {

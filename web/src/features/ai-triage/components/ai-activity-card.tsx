@@ -87,7 +87,7 @@ export function AIActivityCard() {
             title={t('settings.ai.activity.emptyTitle', 'No AI activity yet')}
             description={t(
               'settings.ai.activity.empty',
-              'When AI triage runs or these settings change, it is listed here.'
+              'When an AI check runs or these settings change, it is listed here.'
             )}
           />
         ) : (

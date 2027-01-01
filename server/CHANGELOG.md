@@ -8,6 +8,709 @@ with images, checksums and upgrade commands, are on
 
 Unreleased changes are kept one file per change in [`changelog.d/`](changelog.d/README.md) and folded in here at release.
 
+## v0.38.6 (2026-12-31)
+
+### Upgrade notes
+
+#### Before you upgrade
+
+- **Fixed: the v0.38.5 images could not be published**: upgrade from v0.38.4 or older directly to this version.
+
+### Fixed: the v0.38.5 images could not be published
+
+- v0.38.5 was tagged but has no images and no release: the database migration image had grown past its size limit, and the release stopped there. This version holds everything planned for v0.38.5. The limits for the migration and server images now leave room for the next releases.
+- **Upgrade note:** upgrade from v0.38.4 or older directly to this version.
+- Docs: none (release packaging, no change in how the product works)
+
+## v0.38.5 (2026-12-31)
+
+### Upgrade notes
+
+#### Before you upgrade
+
+- **Security: platform administrators can turn a sign-in connection off at once**: the migration adds the table `tenant_sso_locks` and the empty columns `sessions.idp_connection_id` and `sso_pending_changes.closed_reason`. The API does not need to stop. Sessions opened before the upgrade do not know their connection, so they end with any connection of their organization. Finish the update of every API instance before you rely on the lock, and do not turn a connection off without the lock while the update runs. An instance of the older version can still turn a connection on: after the update, the console names it on a locked organization; turn it off again.
+- **Fixed: a good backup is no longer reported as failed**: an existing installation may still have the root-owned directory. Run the `sudo chown` command the backup (or `./install.sh`) prints, once.
+- **Fixed: a feed relay sensor is recognised as one**: if you added a `feed.relay@1` row to the `capabilities` table as a temporary measure, it does no harm; you can delete it with `DELETE FROM capabilities WHERE name='feed.relay@1' AND tenant_id IS NULL;`.
+- **Fixed: a full code scan that nothing would run is no longer accepted**: a script that calls this route gets 409 where it got 202. No migration and no change to stored data.
+- **Fixed: a feed relay sensor is recognised as one**: no action. A relay that is already enrolled works from its next heartbeat. One whose token expired more than 24 hours earlier is listed in Feed delivery: tick it and save.
+
+#### Database migrations
+
+- Changed: Confirm carries the change of an AI application out (`agent-press.md`)
+- Added: a record of what AI applications change at once (`ai-change-record.md`)
+- Fixed: code beside a leaked secret is masked (`code-beside-a-secret.md`)
+- Fixed: dashboard figures follow a changed closure reason (`cve-figure-marks.md`)
+- Fixed: people can join by their domain as Remediator (`join-request-remediator.md`)
+- Security: platform administrators can turn a sign-in connection off at once (`sign-in-connection-off-at-once.md`)
+- Fixed: SLA deadlines, breach notices and dates (`sla-dates-and-alerts.md`)
+- Added: an AI application can change up to 200 findings in one call (`update-many-findings.md`)
+
+#### Finding identity and fingerprint changes
+
+- Fixed: machines nobody named no longer share one asset (`generic-host-names.md`)
+
+#### API contract changes
+
+- Changed: Confirm carries the change of an AI application out (`agent-press.md`)
+- Added: a record of what AI applications change at once (`ai-change-record.md`)
+- Fixed: code beside a leaked secret is masked (`code-beside-a-secret.md`)
+- Changed: the findings list no longer waits behind slow figures (`findings-list-own-places.md`)
+- Fixed: a full code scan that nothing would run is no longer accepted (`full-scan-request-not-available.md`)
+- Changed: `get_guide` gives the whole guide in one answer (`get-guide-one-answer.md`)
+- Fixed: people can join by their domain as Remediator (`join-request-remediator.md`)
+- Changed: the way to connect an AI application from your own list (`mcp-connect-from-own-list.md`)
+- Fixed: the steps for OpenCode lead to a working sign-in (`mcp-opencode-client-id.md`)
+- Added: connect an AI application that runs on another machine (`mcp-other-machine.md`)
+- Fixed: connecting an AI application when you belong to several organizations (`mcp-right-organization.md`)
+- Added: an organization reads and disconnects its own sign-in (`organization-sees-its-sign-in.md`)
+- Security: platform administrators can turn a sign-in connection off at once (`sign-in-connection-off-at-once.md`)
+- Fixed: SLA deadlines, breach notices and dates (`sla-dates-and-alerts.md`)
+- Added: an AI application can change up to 200 findings in one call (`update-many-findings.md`)
+
+### Security: platform administrators can turn a sign-in connection off at once
+
+- When an organization's directory may be taken over, a platform administrator with the sign-in
+  permission can turn one connection off without waiting for an owner. The console shows first how
+  many people are signed out, how many may be left without a way in, and how many owners still get
+  in. Sessions started with that connection, or with one that was removed, end at once. It needs a reason and a fresh code, is
+  recorded in both audit logs, and every owner is told. The organization's log says "platform
+  administrator", not who; the platform's own log does.
+- The organization stays locked until the platform administrator unlocks it: nobody can add or
+  turn on a connection, or approve such a change (409 `SSO_LOCKED`). An organization with no
+  connection that is on can be locked by itself. Unlocking names the lock it removes.
+- Directory provisioning (SCIM) pauses while an organization is locked: every request is answered
+  503 with `Retry-After`, so the directory tries again after unlocking. The directory sync page says that it is paused.
+- Saving a connection, or approving a waiting change, turns the connection on only when that is part
+  of the change. The summary of a waiting SAML change says when the connection stays off.
+  Turning a connection off, or removing it, also closes its changes that wait for an owner. The
+  owners' page and the console show them for 7 days with the reason.
+- The owners' page and the console describe a waiting change in the reader's language.
+- **Upgrade note:** the migration adds the table `tenant_sso_locks` and the empty columns
+  `sessions.idp_connection_id` and `sso_pending_changes.closed_reason`. The API does not need to stop. Sessions opened before the upgrade
+  do not know their connection, so they end with any connection of their organization. Finish the
+  update of every API instance before you rely on the lock, and do not turn a connection off
+  without the lock while the update runs. An instance of the older version can still turn a
+  connection on: after the update, the console names it on a locked organization; turn it off again.
+- Docs: server/docs/architecture/sso-authentication.md
+
+### Security: the web build uses a glob release without the known faults
+
+- The web app's build tools use `glob` 15.0.20 (was 14.0.9), which fixes CVE-2026-162270 and CVE-2026-162268. The package is only used while the web app is built.
+
+Docs: none (build dependency only, no behaviour change)
+
+### Added: a record of what AI applications change at once
+
+- Each change to a finding that a connected AI application makes without a
+  confirmation is now recorded with the values before and after, the person, the
+  connection and the reason. When the record cannot be written, the finding does
+  not change.
+- Nothing shows or undoes these records yet.
+- A migration adds the table `mcp_ai_changes`.
+- Docs: server/docs/specs/ai-acts.md, server/docs/architecture/mcp-authorization.md
+
+### Added: from a package to its findings and back
+
+- On a component's Where used tab, the number of open findings opens those findings.
+- On a finding, the affected package opens the component's page.
+Docs: none (a link between two existing pages)
+
+### Added: a finding shows who checks it and who triaged it
+
+- The finding page and drawer have a Reviewer row ("Nobody yet" without one) and a "Who did what" group with the last
+  triage decision, its date, and the AI it went through, always with the person. The turn line and list rows name the
+  reviewer while the finding waits for their check.
+- A finding closed by a retest or by a covering scan says so.
+- The timeline no longer writes an e-mail address or an id where a name is missing; it reads "Former member".
+- Docs: server/docs/specs/reviewer-and-fixer.md
+
+### Added: connect an AI application that runs on another machine
+
+- Settings, Outside AI apps (MCP), Connect asks where the application runs. For a virtual machine, a machine over SSH or a container, the steps begin with a check of that machine, and the sign-in is brought back by hand or over SSH.
+- For Claude Code the ways to sign in stand side by side: paste the address (also inside a Claude that already runs), through SSH, on that machine itself, or with a code.
+- The permission page says it too, where the browser goes back to its own computer: the next page does not load, and its address goes into the terminal.
+- Run from start to end with Claude Code 2.1.358, Codex 0.180.0 and OpenCode 1.19.6. The page says so for every application it was not tried with.
+- In several organizations, the steps ask which one you connect and name each connection after it, for example `openctem-example-org`, so that one does not replace the other.
+- When **Allow** cannot be pressed on the permission page, the page says why and who can change it.
+- "It does not connect?" begins with "You pressed Allow, but the application still waits".
+- Where the public address has no https, the page says to put https in front of the installation.
+- **Test connection** says when you allowed an application and it never received the answer. Only the person who allowed it sees this.
+- API: `GET /api/v1/mcp-access/my-connections` gains `not_received`.
+- Docs: server/docs/how-to/connect-your-ai-over-mcp.md
+
+### Added: an organization reads and disconnects its own sign-in
+
+- Organization settings show each sign-in connection, its domains and how many members can sign in through it. Owners and administrators can read it; a client secret or certificate key is never returned.
+- An owner can disconnect or remove a connection with their authenticator code, or their password when the account has no code. Sessions opened through it end and every owner is told.
+- The last connection cannot be removed while the organization requires it, nor one that is an owner's only way to sign in.
+- New API: `GET /api/v1/organization/settings/sso`, `GET .../connections/{id}/removal`, `POST .../connections/{id}/disconnect`. Browser sessions only for writes.
+- Members who are not administrators no longer see the single sign-on note on the sign-in settings page.
+- Docs: server/docs/specs/organization-sign-in-own-provider.md
+
+### Added: an AI application can change up to 200 findings in one call
+
+- `update_findings` takes `changes: [{finding_id, status, reason}]`: each finding with its own status and reason. It confirms findings as real or starts work on them, as before. The earlier shape for one finding still works.
+- A list is done only where the change is made at once. It needs `findings:bulk_update` and counts as "many at once": where the person is asked first, or the organization asks for or forbids that kind, nothing changes and the answer says to send one finding in each call.
+- Every finding is checked on its own (rights, data scope, lifecycle). One that cannot change is named with its reason and the others change; the call then answers `partly_done`.
+- An application can work through a long list of findings without being stopped: status changes, comments and asking for an approval no longer count against the 100 changes an hour and 500 a day. They are bounded by 50,000 changed records a day and the request budget. Every other change keeps those limits.
+- A refusal over a limit says how long to wait (`retry_after_seconds`) and is marked retryable.
+- The people concerned get one notice for a list, not one for each finding.
+- Docs: server/docs/specs/ai-acts.md, server/docs/architecture/mcp-server.md
+
+### Changed: Confirm carries the change of an AI application out
+
+- Where a change waits for you, pressing Confirm is enough: OpenCTEM makes the change itself and the page says what became of it. You no longer go back and tell the application to call again.
+- If something changed since the page opened, nothing is done: the page shows the change as it is now and marks what differs, for you to confirm again. It runs with the rights the application has at that moment, once, also when you close the page.
+- Every call of an application that changes something uses the rights the person has at that moment. If they cannot be read, nothing is changed.
+- "See all" lists every record of a change, not only findings.
+- A change made only in part answers `partly_done` and starts with "DONE ONLY IN PART".
+- A change that needs a sign-in always waits for you, and follows your organization's rules for confirming your identity.
+- At most 10 changes of one application wait for you at a time. Once you answered one, its page shows the result and no longer what it was about. Erasing an account removes them all.
+- For applications: `waiting` also covers a change that is being made, and has `poll_after_seconds`. The code `used` is gone: a call with a `confirmation_id` returns the stored result and never runs anything.
+- `POST /api/v1/mcp-access/confirmations/{id}/approve` needs the `digest` of the confirmation and answers with its result (200, was 204).
+- Upgrade: a migration adds columns to one small table. A change that waits for you during the upgrade has to be asked for again.
+- Docs: server/docs/specs/agent-press.md, server/docs/architecture/mcp-authorization.md, server/docs/architecture/mcp-server.md
+
+### Changed: the findings list no longer waits behind slow figures
+
+- With many findings, the figures of a page (counts, quick views, dashboards) take seconds, and the findings list waited in the same line: 4 requests at a time for each organization. The list now has 4 places of its own.
+- Lists and figures of all organizations together use at most 60 % of the server's database connections (`DB_MAX_OPEN_CONNS`), and figures at most half of that. The rest of the product keeps its connections, however many people open slow pages. When every place is taken, a request waits and then gets the same answer as before (503, try again in 5 seconds).
+- Docs: server/docs/configuration/environment-variables.md (DB_MAX_OPEN_CONNS)
+
+### Changed: `get_guide` gives the whole guide in one answer
+
+- One call with the name of a guide returns the instructions and the files the job reads, so an application no longer asks for them one by one.
+- For `openctem-verify-findings` that includes every kind of finding; the new argument `kinds` narrows it to up to 4 kinds. Asking for one file with `file` works as before.
+- Docs: server/docs/how-to/connect-your-ai-over-mcp.md
+
+### Changed: the guides for AI applications say what follows a check
+
+- `get_guide` and the downloads hold version 2.5.0 of the skills (was 2.0.0). After a list of findings was checked, the application names the one thing to do next, the most urgent first, and asks once. Giving findings to people is proposed, never done by itself.
+- `get_guide` with `openctem-verify-findings` holds that table of what follows each result in the same answer, so no second call is needed. The whole answer is about 47 KB.
+- A list is worked through to the end, without a question between two parts. A finding that an AI application checked earlier is not checked again when a scan has only seen it again.
+- The repository of a code finding is looked for only in the folder the person works in or names, and is only read while findings are checked.
+- Docs: the rule on what always waits for the person now says the same everywhere: deleting for good, and widening what may be scanned. This was so already; one page still named more.
+- Docs: server/docs/how-to/verify-a-finding-with-an-agent.md, server/docs/specs/agent-tools.md, server/docs/specs/agent-skills.md, server/docs/architecture/mcp-server.md
+
+### Changed: the way to connect an AI application from your own list
+
+- Settings, My connected AI apps, has the action **Connect an AI app** for everyone who may open that page. While connecting is switched off, or you are not on the list of who can use AI, it says so instead.
+- Docs: server/docs/how-to/connect-your-ai-over-mcp.md
+
+### Changed: the findings list opens faster for members who see many assets
+
+- A member limited to part of the organization waited while the database sorted every finding they may see. When more than 10,000 findings match, the first 80 pages of 25 in the default order, or sorted by priority with the most urgent first, now come from the list's own order. Other sorts and later pages are as before. Who sees which findings does not change, and shorter lists are read as before.
+- Docs: none (no setting to change)
+
+### Fixed: saving an asset no longer undoes what a scan stored in the meantime
+
+- Editing, activating or synchronizing an asset wrote back every value it had read. A last seen time, risk score, exposure or property stored in between was lost. Now only what was changed is written, property by property.
+- Docs: server/docs/specs/asset-two-editors.md
+
+### Fixed: the person a finding is assigned to can work on it
+
+- A person who sees a finding only because it is assigned to them now gets an answer for its details: verification plan, comments, evidence notes, review flags, "Kept open" state, approval policy and duplicate candidates. Before, these answered "not found" although the finding itself and its possible status moves opened.
+- They can also change its status (one finding at a time, as they already could in bulk), ask for a false positive or an accepted risk (also in bulk dismiss), add evidence, react to comments and edit or delete their own comment. Their role still decides which moves.
+- Being assigned never opens the asset or its other findings. Deleting, marking a duplicate, assigning, `POST /verify`, the verify and reject-fix actions, group approval and removing evidence still need the asset.
+- Bulk dismiss: a finding held only as its assignee that needs a second person is left out as "needs an approver: ask on the finding itself" (`needs_own_request`), because a group approval needs the asset.
+- Docs: server/docs/architecture/authorization-matrix.md (Data scope, "Being assigned grants view of the assigned item")
+
+### Fixed: the backup overlay no longer backs up an empty database
+
+With `DB_HOST` naming a database outside the compose file, the pgBackRest
+overlay backed up the bundled, unused PostgreSQL. Its `backup` service now does
+not start and says why.
+
+Docs: server/docs/deployment/backup-and-restore.md
+
+### Fixed: a good backup is no longer reported as failed
+
+- `./backup.sh` run by a user other than root could end "backup: FAILED" with a
+  complete backup, because Docker had created `server/deploy/backup-status`
+  owned by root. `setup.sh` and `install.sh` now create it before the first start.
+- When only the status cannot be written, the run now ends OK with a warning
+  that says so.
+- **Upgrade note:** an existing installation may still have the root-owned
+  directory. Run the `sudo chown` command the backup (or `./install.sh`) prints,
+  once.
+- Docs: server/docs/deployment/backup-and-restore.md
+
+### Fixed: the progress of a remediation campaign is a rounded number
+
+- A campaign's page reads "17 of 55 findings closed (31%)", as its list does, not "(30.909090909090907 %)".
+- Docs: none (one number)
+
+### Fixed: code beside a leaked secret is masked
+
+- Code beside a leaked secret is masked as strictly as the secret itself: in the console and the API, in tickets, in what the platform's AI reads and in what connected applications read. In a file a secret scanner reported, and in the own file of a hard-coded credential finding, every line of code keeps only what stands clear of a hidden value, or reads `[line hidden]`. The same holds for the labels and messages of data flow steps and for the command and extracted values of evidence.
+- A leaked-secret finding still shows its own stored lines, with the value hidden, and hides the lines of the other secrets reported in that file.
+- When the check for leaked secrets cannot run, the code is left out. `get_finding` says `code_not_checked`.
+- Migration `20261231101000_finding_secret_places_index` adds an index on secret findings. It is built without blocking writes.
+- Docs: none (masking of existing views; no setting, request or page changes)
+
+### Fixed: importing a package list, and the first day of the Components page
+
+- A file in an unknown format or an unsupported SPDX version is refused in the reader's language.
+- An empty Components page offers all three ways to get data: a sensor, CI/CD, and a file. Each is shown to people who may use it.
+Docs: none (clearer refusals and an empty page that names the ways to get data)
+
+### Fixed: a component page that cannot be read has a way on
+
+- When a component's page cannot be read it offers Retry and the way back to the list.
+- The dependency graph shows a package's own name. A long group used to push the name out of the box.
+Docs: none (error state and drawing fix, no change to what users configure)
+
+### Fixed: plain defects in the platform console
+
+- The copy button of a new platform sensor's enrollment token copies the whole line, variable name included.
+- Read-only settings pages say which role or permission is needed.
+- Lists on the access requests, organization modules, audit chain, support view and user sessions pages use the shared table, so they work on a phone.
+- "Needs attention" counts the platform sensors that are not online and no longer lists the same outage twice.
+- "Refresh dashboard data" moved to the organization page's header.
+- An administrator without the users permission no longer gets a failed request on the users page, and a SAML setup page without a public address no longer requests the metadata of one.
+- The Alerts page no longer repeats "Alerts reach nobody" above its own list, and the overview's recent activity lists changes only.
+- One name for the platform owner role in both languages, the Vietnamese menu has no two rows with the same name, and an organization's Members tab and heading agree.
+- Docs: server/docs/architecture/platform-console.md, server/docs/specs/alerts-and-incidents.md
+
+### Fixed: the Maven upgrade text can be pasted
+
+- The upgrade text on a finding's page writes the group and the artifact apart when the package name comes as `group/artifact`. Before, the group was empty and the artifact held both, which breaks a build. Without a known group the page offers no text to copy.
+Docs: none (corrects the copied text, no new step)
+
+### Fixed: dashboard figures follow a changed closure reason
+
+- A change of only the closure reason or the creation date of a finding now
+  refreshes the dashboard figures of its asset (migration
+  `cve_figure_marks`).
+- The same migration records which findings changed in ways the prepared
+  Vulnerabilities figures will need. Nothing reads these records yet. It adds
+  triggers and one empty column (`findings.fix_known`) and changes no data; the
+  API can stay up during the upgrade.
+- An import that sees a finding again no longer rewrites its remediation and
+  metadata when they did not change.
+- Docs: none (internal preparation; the dashboard figures are described as before)
+
+### Fixed: an older pinned image now says what to do
+
+With `API_VERSION` or `MIGRATIONS_IMAGE` pinned to a release older than the
+compose file, the stack stopped at `db-check` with only
+`unknown command "check"`. The job now also says to remove the override, or to
+use that release's own `docker-compose.yml`.
+
+Docs: server/docs/deployment/docker.md
+
+### Fixed: an exception that covers no finding names no approvals
+
+- Request an exception on a remediation task: when no finding can be covered, the dialog says why each one is left out. It also said ": 0 approvals needed" and "Another approver decides. Eligible approvers: 0."
+- Docs: server/docs/architecture/remediation-tasks.md
+
+### Fixed: a feed relay sensor is recognised as one
+
+- The platform dropped the `feed.relay@1` capability a relay sensor reports, so no relay could be
+  chosen in Feed delivery, a relay token never set one up and the sensor's requests for work were
+  refused. The same applied to the `analyze.*` capabilities of an analysis sensor.
+- A relay that was retired or deleted can be unticked in Feed delivery and no longer blocks saving.
+- `./openctem relay-command` prints the published address, including a port other than 443.
+- **Upgrade note:** no action. A relay that is already enrolled works from its next heartbeat. One
+  whose token expired more than 24 hours earlier is listed in Feed delivery: tick it and save.
+- **Upgrade note:** if you added a `feed.relay@1` row to the `capabilities` table as a temporary
+  measure, it does no harm; you can delete it with
+  `DELETE FROM capabilities WHERE name='feed.relay@1' AND tenant_id IS NULL;`.
+- Docs: https://docs.openctem.io/operations/feed-relay-guide/
+
+### Fixed: relay mode did not fetch the SSVC values
+
+- In relay mode the server now asks the relay sensor for the SSVC file of the
+  vulnerability feed. Before, the file was never requested, so the SSVC values
+  stayed empty and the feed status reported that the side data was not applied.
+- When one side data file is refused, the log now says that the side data was
+  not fully applied and names the file. It said that KEV and EPSS were not
+  applied, also when they had been.
+- Docs: none (the documented behaviour now works)
+
+### Fixed: a full code scan that nothing would run is no longer accepted
+
+- `POST /api/v1/ci/code-scanning/repositories/{id}/baseline` marked branches as `queued` for a full scan, but nothing runs such a scan yet, so they stayed queued. It now answers 409 with the code `CODE_SCAN_START_NOT_AVAILABLE` and says to run a pipeline on the default branch instead. It changes nothing and writes no audit entry.
+- Branches that were marked read as before the request in `GET /api/v1/ci/code-scanning/repositories` and `/repositories/{id}`: `done` when a full scan was completed, else `none`.
+- The API reference says that the schedule of these settings is stored and that no full scan runs on it yet.
+- **Upgrade note:** a script that calls this route gets 409 where it got 202. No migration and no change to stored data.
+- Docs: server/docs/architecture/code-scanning.md, server/docs/rfcs/RFC-091-code-scanning-baseline.md
+
+### Fixed: machines nobody named no longer share one asset
+
+- Hosts that report the name of their image, such as `localhost`, `ubuntu` or `raspberrypi`, all landed on one asset with the findings of every one. A second machine, known by another address or another machine id, now gets an asset of its own, for example `ubuntu#10.0.0.6`, and takes its real name as soon as a report has one.
+- Exclusions and scope entries for the name or the address apply to it as before.
+- Assets that already collected several machines are not split. The number of assets can grow with the next reports, and new ones count toward the asset limit. No migration.
+- Docs: server/docs/architecture/asset-identity-resolution.md, server/docs/specs/generic-host-names.md
+
+### Fixed: people can join by their domain as Remediator
+
+- Asking to join an organization by e-mail domain failed when the domain asked for approval and gave the role Remediator, and so did approving a join request as Remediator. Both work now.
+- The upgrade widens one check on the join request table, without blocking writes. Going back to the previous release turns join requests that hold Remediator into Viewer.
+- Docs: server/docs/architecture/user-onboarding.md
+
+### Fixed: the steps for OpenCode lead to a working sign-in
+
+- The commands shown for OpenCode under Settings, Outside AI apps (MCP), Connect ended with "Incompatible auth server: does not support dynamic client registration". The steps now use a client id that an administrator registers once, with the return address shown there.
+- Docs: server/docs/how-to/connect-your-ai-over-mcp.md
+
+### Fixed: connecting an AI application when you belong to several organizations
+
+- A fresh sign-in from an AI application no longer loses the connection request and lands on the home page after you pick an organization.
+- An organization that will not open now says why on the page, with the one step that changes it. The consent page names the organization on its button and on the last page.
+- Confirmation links open the organization the change belongs to. Every tool answer and the connection's opening text name the organization, and `about_connection` says whether the connection may change data.
+- The page for a terminal's code lets you choose the organization before you enter the code.
+- Connect an app and the how-to say what one connection reaches.
+- Docs: server/docs/how-to/connect-your-ai-over-mcp.md
+
+### Fixed: a component without findings is no longer called safe
+
+- The components list and a component's page say "No open findings" and "None known" where they said "None" and "No open risk". Having no findings can also mean that nothing has checked the package yet.
+Docs: none (wording only, no behaviour change)
+
+### Fixed: every tab row is the one shared tab strip
+
+- Page tabs, in-page tabs, detail sheet tabs, wizard steps, the account pages row on a phone and the pentest finding section row now share one strip: one row that swipes sideways on a phone with an edge fade and keeps the open tab in view, and on a mouse or trackpad a scroll button at an edge with hidden tabs.
+- The scroll buttons now sit beside the strip instead of over it, so they never cover the last visible tab.
+- Page tabs (for example Attack surface and Assets) now show those scroll buttons too; before, tabs past the edge of a desktop window could not be reached with a mouse.
+- Detail sheet tabs no longer fold into a "More" menu on a narrow screen; they stay in the one swipe row.
+- The console organization page and a few in-page tab rows lost a second scroller wrapped around their tabs.
+- Docs: none (layout fix of existing tab rows, no new behaviour to document)
+
+### Fixed: removed rights end at once also when a later step fails
+
+- Taking a role from a member, or replacing their roles, clears their cached permissions as soon as the change is stored, before the service account keys they made are revoked.
+- A team is no longer deleted or switched on or off when its member list cannot be read; the request fails and can be repeated.
+- A team membership that reached its end date clears the member's cached permissions also when removing the membership failed.
+
+Docs: server/docs/architecture/authorization-matrix.md
+
+### Fixed: the platform sensors page leads to feed delivery and keeps its row menus whole
+
+- A table no longer cuts the row menu at its right edge: the actions column is never narrower than the buttons drawn in it.
+- A sensor that can bring the vulnerability data is labelled "Feed relay". While delivery is Direct, one line links to Feed delivery, for administrators who may read it.
+- When no vulnerability data has been loaded, the notice in the application says to ask the platform administrator and links the setup steps.
+- Shorter lines on the platform sensors page, and a smaller empty block for scan zones.
+- Docs: https://docs.openctem.io/operations/vulnerability-feed-setup/
+
+### Fixed: signing in without a connection
+
+- When the server cannot be reached, the sign-in page says so and keeps the email address, instead of the "Authentication error" page. The step for the authenticator code stays open too.
+- When the API is down or restarting, signing in says "The service is not available right now. Try again in a few minutes." instead of "Sign-in failed".
+- "Back to sign in" works without a connection and on the error page, and the backup codes of a new authenticator stay on the screen until the sign-in is finished.
+- Docs: none (wording only)
+
+### Fixed: SLA deadlines, breach notices and dates
+
+- A held finding past its deadline is reported overdue.
+- A deadline moved later is announced again when it passes.
+- Breach and at-risk notices use the policy of the finding's practice and skip assets that are out of scope.
+- Changing a governing policy's known exploited cap recalculates open findings; changes that cannot move a date no longer do.
+- The known exploited cap applies to reopened and published pentest findings.
+- Ticket dates use the organization's time zone.
+- The risk trend records no SLA figure for a day with no deadlines instead of 100%.
+- The finding page no longer names a number of days for a date that was counted again.
+
+Docs: docs/architecture/sla-escalation.md, docs/architecture/dashboard-metrics.md
+
+### Fixed: an unknown dependency reads as unknown
+
+- On a component's Where used tab, a package whose report does not say how it got there no longer reads "Declared directly by the project" or "Runtime". The page says "Unknown" and why.
+Docs: none (wording only, no behaviour change)
+
+### Fixed: a VEX request can be approved, and ends with its statement
+
+- A false positive a VEX statement asks for on a finding in progress, or with a claimed fix, can now be approved. Before, the request was made and every approval was refused. The organization's finding lifecycle, the second person and the recent sign-in apply as before, and the same change asked for by a person is still refused there.
+- Where the organization's finding lifecycle has no move to a false positive, a VEX statement no longer makes a request nobody could approve. The finding still shows the statement.
+- A VEX statement that is deleted, ends or no longer covers a finding closes its waiting request, with "The VEX statement was withdrawn" on the finding's timeline. A request another statement still supports stays and names that statement. Decided requests are not touched.
+- A daily job closes the waiting requests of statements deleted before this release.
+- API: the answers of the VEX statement routes count the closed requests in `applied.withdrawn`.
+- Docs: server/docs/architecture/software-components.md
+
+## v0.38.4 (2026-12-31)
+
+### Upgrade notes
+
+#### Before you upgrade
+
+- **Security: organization dashboards name only what the reader can open**: people who hold `dashboards:org:view` or `dashboards:org:manage` and have a limited data scope, or lack `findings:read`, `remediation:read` or `attack_surface:paths:read`, see fewer names than before. No role or permission changes, and no data changes.
+- **Security: owners are told when their organization's sign-in changes**: the migration adds at most one row to `platform_settings`. The API does not need to stop.
+- **Behaviour change: an organization's log no longer names platform administrators**: a program that collects this log through the API or the export now gets `platform-admin` as `actor_email` and no `actor_id` or address for these entries. `actor_name` is new, the last column of the CSV, and is filled in for support sessions. Rules that match `platform-admin:`, `console:` or `support:` have to match `platform-admin` and the action. Stored entries and the hash chain do not change.
+- **Behaviour change: an organization's log no longer names platform administrators**: the search of the audit log gets a new index, built while the platform keeps working: about 25 seconds and 11 MB for a million entries. The older one is dropped afterwards. A server of the earlier version that still runs then searches more slowly. If the update is cut off while it builds the index, start it again: it removes the unfinished `idx_audit_logs_words` and builds it once more. If it says that PostgreSQL still builds that index, wait for the end of that first. If it stops at migration 20261230014503, it was cut off while it dropped the older index: run `openctem-migrate force -1`, then start the update again.
+- **Fixed: a report no longer waits for ever when the server stops at the wrong moment**: no action. Reports left behind like this are marked as lost at the first start. Those that last changed more than 30 days ago are not saved any more; their raw data is kept 30 more days from that start and is then deleted. There is no page or command to save such a report. To keep the raw data longer, make a backup of the database within those 30 days, and keep the encryption key with it.
+
+#### Behaviour changes, removals and deprecations
+
+- Behaviour change: an organization on its own AI key is no longer under the platform's monthly token limit (`ai-own-key-no-platform-limit.md`)
+- Behaviour change: an organization's log no longer names platform administrators (`organization-log-names-no-administrator.md`)
+
+#### Database migrations
+
+- Changed: AI applications: one decision that knows where a change is confirmed (`ai-change-mode.md`)
+- Changed: AI applications make changes at once by default (`ai-changes-at-once.md`)
+- Behaviour change: an organization on its own AI key is no longer under the platform's monthly token limit (`ai-own-key-no-platform-limit.md`)
+- Fixed: a report no longer waits for ever when the server stops at the wrong moment (`dead-job-report-state.md`)
+- Added: a finding has a reviewer beside the person who fixes it (`finding-reviewer.md`)
+- Behaviour change: an organization's log no longer names platform administrators (`organization-log-names-no-administrator.md`)
+- Security: owners are told when their organization's sign-in changes (`organization-sign-in-setup-switch.md`)
+- Fixed: an old package list no longer replaces a newer one (`package-list-times.md`)
+- Fixed: the check before an upgrade asks a database only for the tables it has (`upgrade-check-new-tables.md`)
+- Added: an upgrade says how many old unfinished sensor reports it found (`upgrade-check-unfinished-reports.md`)
+
+#### API contract changes
+
+- Changed: AI applications: one decision that knows where a change is confirmed (`ai-change-mode.md`)
+- Changed: AI applications make changes at once by default (`ai-changes-at-once.md`)
+- Behaviour change: an organization on its own AI key is no longer under the platform's monthly token limit (`ai-own-key-no-platform-limit.md`)
+- Added: a finding has a reviewer beside the person who fixes it (`finding-reviewer.md`)
+- Changed: connected AI applications are told what happened (`mcp-answers-say-state.md`)
+- Fixed: a confirmation for an AI application no longer runs out right after you give it (`mcp-confirmation-lasts-from-press.md`)
+- Fixed: an AI application can sort findings by SLA status (`mcp-sort-words.md`)
+- Behaviour change: an organization's log no longer names platform administrators (`organization-log-names-no-administrator.md`)
+- Security: owners are told when their organization's sign-in changes (`organization-sign-in-setup-switch.md`)
+
+### Security: Small groups are folded on dashboards
+
+- Dashboards show a restricted viewer no group of 1 to 4 where the group names
+  something (a team, asset, source, campaign and the like): small groups are
+  counted in "Other", and a matrix row that still has a small cell shows only
+  its total. Fixed scales such as severity, SLA state and age are never folded.
+  Rate or duration rows built on fewer than 5 items are left out, and rows cut
+  by a widget's row limit are counted in "Other" for everyone.
+  - Docs: server/docs/specs/dashboard-names-by-viewer.md
+
+### Security: organization dashboards name only what the reader can open
+
+- Totals on organization dashboards are unchanged and equal for everyone.
+- The names in their lists (findings, assets, fix titles, campaigns, attack paths) are now limited, per reader, to items that reader can open. Without the permission for a metric a reader gets its totals only.
+- A limited widget carries `names_limited: true`; it never says how much was left out.
+- **Upgrade note:** people who hold `dashboards:org:view` or `dashboards:org:manage` and have a limited data scope, or lack `findings:read`, `remediation:read` or `attack_surface:paths:read`, see fewer names than before. No role or permission changes, and no data changes.
+- Docs: server/docs/architecture/dashboards.md
+
+### Security: owners are told when their organization's sign-in changes
+
+- Every active owner of an organization now gets a notice in the app and a mail when a sign-in
+  connection is added, changed, turned on or off, or removed, whoever did it. An owner's decision
+  on a change the platform administrator proposed is now also in the platform's audit log.
+- The API has a new platform setting, `/api/v1/admin/settings/organization-setup`: whether
+  organization owners may set up their own sign-in. It has no effect yet; the owners' settings
+  come in a later release. An upgraded installation that has an organization keeps it off until a
+  platform administrator answers.
+- **Upgrade note:** the migration adds at most one row to `platform_settings`. The API does not
+  need to stop.
+- Docs: server/docs/architecture/sso-authentication.md
+
+### Behaviour change: an organization on its own AI key is no longer under the platform's monthly token limit
+
+- Calls with the organization's own AI provider key, or on its own AI worker, are never refused for the platform's monthly number and are no longer counted against it. They are counted apart.
+- The organization may set its own monthly stop in Settings > AI > Limits; empty or 0 means none, which is the state after the upgrade. An organization that relied on the platform's number to cap the spend of its own key sets that stop now. At the stop, AI work waits; it never switches to the platform key.
+- Calls on the platform's AI are unchanged. In the console, the budget of an organization on its own key says it does not apply.
+- Upgrade: one migration adds two columns and copies the tokens already used this month by organizations on their own key to the new count. No downtime; the platform's count is not changed.
+- Docs: server/docs/architecture/ai-triage.md (Cost controls), server/docs/architecture/limits.md, server/docs/architecture/ai-assistant.md
+
+### Behaviour change: an organization's log no longer names platform administrators
+
+- An organization reads "Platform administrator" for everything an administrator
+  of the platform did, sign-in, first owner, audit chain and console pages
+  included, and for entries from before the upgrade. Entries of support access
+  keep the administrator's name, because an owner chose that person. The e-mail
+  address, id, network address and browser are left out of the list, the detail,
+  the export, the API, the sensor timeline and the security overview, and searching
+  for them finds nothing. E-mails and notifications about these events do not name
+  the person. The platform's own log still does.
+- **Upgrade note:** a program that collects this log through the API or the export
+  now gets `platform-admin` as `actor_email` and no `actor_id` or address for these
+  entries. `actor_name` is new, the last column of the CSV, and is filled in for
+  support sessions. Rules that match `platform-admin:`, `console:` or `support:` have to
+  match `platform-admin` and the action. Stored entries and the hash chain do not
+  change.
+- **Upgrade note:** the search of the audit log gets a new index, built while the
+  platform keeps working: about 25 seconds and 11 MB for a million entries. The older
+  one is dropped afterwards. A server of the earlier version that still runs then
+  searches more slowly. If the update is cut off while it builds the index, start it
+  again: it removes the unfinished `idx_audit_logs_words` and builds it once more. If
+  it says that PostgreSQL still builds that index, wait for the end of that first. If
+  it stops at migration 20261230014503, it was cut off while it dropped the older
+  index: run `openctem-migrate force -1`, then start the update again.
+- Docs: server/docs/architecture/platform-console.md
+
+### Added: a finding has a reviewer beside the person who fixes it
+
+- A finding names its `reviewer`, who decides whether it is real and whether the fix holds. Whoever may verify takes a free finding;
+  giving it to somebody else also needs the right to assign. The first decision fills an empty place. Being the reviewer gives no
+  access. One finding, up to 1,000 chosen findings and up to 10,000 that a filter
+  selects can be changed; many findings send one notice. More than 500 chosen ones need `operator_approved: true`, and they count
+  against the same hourly limit as an assignment.
+- Findings also say who made the last triage decision: `triaged_by`, `triaged_at` and `triage_decision`, read from the history, so
+  earlier decisions count too. An AI answer refused before the upgrade is not recognised, and nobody becomes a reviewer by it.
+- New filters `reviewer`, `reviewer_id`, `triaged_by` and `triaged_by_id` for the list, its filter language, the exports and the MCP
+  tool `list_findings`. The inbox summary counts what waits for your check (`to_review`), and its total counts each finding once.
+- An AI application is told no names of people: in the MCP tools `reviewer` and `triaged_by` say `me`, `somebody else` or
+  `nobody`. The finding's page shows the names.
+- Every finding a bulk change leaves alone now has a `code` beside the sentence, by ids (status, assignee, reviewer, "mark fixed")
+  and by filter. `POST /findings/bulk/assign` returns `rows` like the others.
+- Upgrade: adds three empty columns and one index to findings, without blocking.
+- Docs: server/docs/architecture/finding-status-lifecycle.md, server/docs/architecture/findings-bulk-by-filter.md
+
+### Added: an upgrade says how many old unfinished sensor reports it found
+
+- Before it changes anything, the upgrade counts the sensor reports that were left unfinished more than 30 days ago. This version marks them as lost at its first start and keeps their raw data 30 more days. When there are none it says nothing.
+- Docs: none (one line in the output of the upgrade; the change itself has its own entry, "a report no longer waits for ever when the server stops at the wrong moment")
+
+### Changed: AI applications: one decision that knows where a change is confirmed
+
+- The decision about changes made through a connected AI application now takes a
+  change mode for each connection, a fixed list of what no setting moves off the
+  OpenCTEM page, and the organization's choice as the limit.
+- No setting, page or API changes the mode yet: where an act asks, it asks on the
+  OpenCTEM page.
+- A migration adds two columns to the connections table with those defaults.
+- Docs: server/docs/specs/ai-acts.md
+
+### Changed: AI applications make changes at once by default
+
+- A connected AI application now makes the changes its person may make at once:
+  comments, requests, assigning, reported fixes, statuses, severities, tasks,
+  pentest drafts and results, assets, scans, changing many at once and sending
+  data out. The person opens no page and presses nothing.
+- This also holds for applications connected before this release, unless their
+  person had switched asking on.
+- To be asked again: an administrator chooses "Ask before every change" or "Read
+  only", or sets one kind of work to "Ask" or "Never", under Settings, AI, "When
+  AI has to ask". A person ticks "Ask me before each change" when they connect an
+  application, or switches "Ask before each change" on under My connected AI apps.
+  A choice an organization stored before keeps its meaning.
+- Deleting for good and widening what is scanned still ask. Approving, secrets
+  and administration are still not possible. Rights, data scope, lifecycle
+  rules, the limits of 100 changes an hour and 500 a day, audit and history are
+  as before.
+- A migration adds one column, `mcp_oauth_requests.ask_first`.
+- Docs: server/docs/specs/ai-acts.md
+
+### Changed: connected AI applications are told what happened
+
+- Every answer of an MCP tool that changes something starts with `state` and a
+  sentence the assistant can repeat; anything not carried out starts with
+  "NOT DONE". The fields that were there before are unchanged.
+- A confirmation that cannot be used says which reason it is and what to do
+  next; `get_status` adds `state`, `say` and the link. The error codes
+  `waiting`, `refused`, `expired`, `used` and `different_arguments` take the
+  place of most `not_confirmed` answers.
+- A change cut off midway (time out, fault) answers `outcome_unknown`, not
+  retryable: read the current state first. A read cut off says nothing was
+  changed.
+- A tool name that does not exist is answered as a tool result (`unknown_tool`)
+  that names the nearest tool the person can use, not as a protocol error.
+- With no filter, `finding_stats` counts for a connected person what
+  `list_findings` lists: informational findings and compliance checks are not
+  in `open`; `left_out` and `say` give their number.
+- An answer that was cut, moved or past the end says so in `say`: a `limit` over
+  the most, a page after the last one, a `since` older than 90 days in
+  `my_work`, and the systems of `get_threat` that are not listed.
+- Docs: server/docs/architecture/mcp-server.md, server/docs/architecture/mcp-authorization.md
+
+### Changed: The skills are added by name
+
+- The page Settings, Outside AI apps (MCP) shows for Claude Code, Codex, Copilot CLI and others the commands that get the skills from their public repository, `openctemio/skills`, with no account and nothing to download. The download stays under them, for a computer without internet access.
+- The page no longer says that the skills only read. They show an application how to check assets and CVEs, verify and fix findings and plan the day, with no rights of their own.
+- Docs: server/docs/how-to/connect-your-ai-over-mcp.md, server/docs/specs/agent-skills.md, server/docs/architecture/mcp-server.md
+
+### Fixed: backup and restore use an external database
+
+With `DB_HOST` naming a database outside the compose file, `backup.sh` dumped
+the bundled, empty PostgreSQL and reported success. It now dumps, verifies and
+restores the database the installation uses, and a dump without OpenCTEM tables
+fails the run. Backups taken this way by an earlier release hold no data: take a
+new one after upgrading.
+
+Docs: server/docs/deployment/backup-and-restore.md
+
+### Fixed: a report no longer waits for ever when the server stops at the wrong moment
+
+- When the server stopped just after it gave up on a sensor's results, or while it was finishing them, the report stayed "queued" or "processing" for ever, and a scan step waiting for it did not go on. The server now looks every 10 minutes for such reports, marks them as not saved and, for 30 days after their last change, tries them again like any other failed report.
+- A run that says a report could not be saved now also says that the server keeps the raw data for 30 days.
+- **Upgrade note:** no action. Reports left behind like this are marked as lost at the first start. Those that last changed more than 30 days ago are not saved any more; their raw data is kept 30 more days from that start and is then deleted. There is no page or command to save such a report. To keep the raw data longer, make a backup of the database within those 30 days, and keep the encryption key with it.
+- Migration `20261230012216_stranded_report_kept`: one nullable column on ingest_reports, no table rewrite.
+- Docs: server/docs/specs/lost-report-on-its-run.md, server/docs/specs/failed-report-runs-again.md
+
+### Fixed: a confirmation for an AI application no longer runs out right after you give it
+
+- A request to confirm an action of a connected AI application now waits 15 minutes for your answer. Once you confirm, the application has 5 minutes to carry it out, counted from your press. Before, both came out of the same 5 minutes counted from when the application asked, so a late press could be refused a few seconds later.
+- It still works once, for exactly that action and connection.
+- Docs: server/docs/architecture/mcp-authorization.md
+
+### Fixed: an AI application can sort findings by SLA status
+
+- `list_findings` over MCP accepts the names it shows elsewhere as a sort: `sla_status` puts the most overdue open findings first, and `cvss`, `epss`, `kev`, `priority`, `first_seen`, `last_seen`, `created` and `updated` work too. They were refused.
+- Docs: none (the tool's own description names them)
+
+### Fixed: an old package list no longer replaces a newer one
+
+- A package list (SBOM, scan, CI run) is now stored with the time it was made as
+  well as the time of its import. A list that is older than the last one of the
+  same source and file changes nothing there, and the import says so. Before, an
+  old SBOM imported today brought back packages that were already upgraded.
+- A list that gives no time is taken as before. A date in the future is not
+  believed.
+- The preview of an SBOM import already says that the list is older, before
+  anything is written.
+- The import of an SBOM says when the list was made and whether the file calls
+  itself complete: only a complete list can prove that a package is gone.
+  When a list that is not complete leaves a package out, nothing proves it gone
+  until the next complete list.
+- Two lists of the same asset at the same time now always end with the newer one.
+- An import and a merge or removal of the same asset wait for each other; before,
+  one of the two could fail with a deadlock.
+- Migration `20261229054917_package_list_times`: one empty column on
+  `asset_software` and one new table; no existing row is changed.
+- Docs: server/docs/architecture/software-components.md
+
+### Fixed: words and numbers on the permission pages
+
+- The role drawer shows the same permission count as the role list, and says
+  how many belong to features that are not available here.
+- Role sheets show feature names in your language, and the search matches the
+  name shown.
+- Empty lists in the access report read "None" in your language instead of
+  "none", and the note about a disabled member is translated.
+- Routing rule conditions show asset types and severities as words.
+- The "AI work" permission area has a proper name.
+- Vietnamese uses one word each for false positive and two-factor.
+
+Docs: none (wording and a count on existing screens)
+
+### Fixed: a re-check goes to the address the finding was seen on
+
+- A re-check of a web finding whose URL has an unusual path (a percent sign that is no escape) was sent to the bare host. On a host that answers on both http and https the tool could check the other one, and the fix was never confirmed. The re-check now reads the address from the finding's own detection evidence, else from its recorded web service and port.
+- The re-check's run and timeline entry say where the address came from (`endpoint_source`: `recorded`, `evidence`, `service` or `asset`). When no usable address was recorded, the reason says so, and a check that finds nothing does not confirm a fix.
+- Docs: none (the public docs do not describe how a re-check picks its address)
+
+### Fixed: a share, a control, a Splunk test and two dialogs say what is true
+
+- A share below 100% never reads "100%": from 99.5 up it is ">99%", as it is "<1%" at the other end.
+  Every page now writes shares with one function, so 21 late findings of 50,000 no longer stand
+  beside "100%". An EPSS score that would round to 0.0% or 100.0% reads "<0.1%" or ">99.9%".
+- Compliance: a control nobody has assessed is "Not assessed", with no priority, in the list, the
+  filter, the framework cards and the export. It was shown, filtered and exported as "Not
+  implemented" with a "Medium" priority. **For scripts that read the export of controls:** the
+  "Status" column keeps its name and has the new value "Not assessed", and "Priority" is empty when
+  nobody chose one. In the export of frameworks, "Missing" now counts only controls assessed as not
+  implemented, and a last column "Not assessed" has the others.
+- Event forwarding: a test event says "delivered" only when Splunk took it. When Splunk was not
+  reached the page shows why.
+- A custom capability can be made from any name: accents are removed and words are joined with
+  hyphens ("Năng lực thử" is `nang-luc-thu`). The form made names with underscores, which were always
+  refused. A name that is not accepted is now marked at its field before it is sent.
+- Request an exception: a long finding title no longer makes the dialog wider than the screen, and
+  while the preview loads the button says that it is checking.
+- Open-source licenses: on a phone a long license is written in full instead of being cut off.
+- Docs: web/docs/ui-style-contract.md
+
+### Fixed: the check before an upgrade asks a database only for the tables it has
+
+- Before an upgrade counted how the new priority model changes your findings, it read tables that an older database does not have yet. The upgrade went on, but the database wrote error lines to its log. The check now asks first which tables exist, and says that there is nothing to check beforehand when one is missing. When the tables exist but cannot be read, it still says that the count failed.
+- Docs: server/docs/architecture/scoring-versions.md
+
 ## v0.38.3 (2026-12-30)
 
 ### Upgrade notes

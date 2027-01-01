@@ -192,6 +192,8 @@ func (r *AccountDeletionRepository) EraseAccount(ctx context.Context, userID sha
 			  WHERE user_id = $1 AND status <> 'revoked'`,
 			// The console's sign-up feed no longer links to the person.
 			`UPDATE signup_events SET user_id = NULL WHERE user_id = $1`,
+			// What AI applications asked or did for the person holds text about findings.
+			`DELETE FROM mcp_action_confirmations WHERE user_id = $1`,
 		} {
 			if _, err := tx.ExecContext(ctx, q, userID.String()); err != nil {
 				return fmt.Errorf("erase account: %w", err)

@@ -1,11 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import { buildHealthTiles, PLATFORM_SENSORS_URL, schemaDate } from '../lib/installation-health'
 import { resolveNamedVars } from '../lib/named-vars'
-import { buildSystemAttention } from '../lib/attention'
+import { buildAttention, buildSystemAttention, mergeAttention } from '../lib/attention'
 import type { AdminOverview, AdminSystem } from '../types'
 
 function overview(sensors = { total: 3, online: 3, offline: 0 }, schema = {}): AdminOverview {
   return {
+    organizations: { total: 0, without_owner: 0, without_owner_sample: [] },
+    security: {
+      break_glass_sign_ins_7d: 0,
+      failed_admin_actions_24h: 0,
+      break_glass_tests_overdue: 0,
+    },
     platform: {
       schema_version: 20261102020530,
       schema_shipped: 20261102020530,
@@ -141,6 +147,22 @@ describe('system attention copy', () => {
       title: 'No sensor of any organization or the platform is online',
     })
     expect(items.some((i) => i.id === 'service-down-sensors')).toBe(false)
+  })
+
+  it('shows one row when every sensor is offline', () => {
+    const merged = mergeAttention(
+      buildAttention(overview({ total: 4, online: 0, offline: 1 }), 'readonly'),
+      buildSystemAttention(system())
+    ).map((i) => i.id)
+    expect(merged).toContain('sensors-all-offline')
+    expect(merged).not.toContain('platform-sensors-offline')
+  })
+
+  it('counts the sensors that are not online from the figure the strip shows', () => {
+    const row = buildAttention(overview({ total: 4, online: 0, offline: 1 }), 'readonly').find(
+      (i) => i.id === 'platform-sensors-offline'
+    )
+    expect(row?.vars).toMatchObject({ offline: 4, total: 4 })
   })
 
   it('reports volumes of one filesystem once, naming them all', () => {

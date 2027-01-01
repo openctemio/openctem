@@ -61,7 +61,9 @@ func (r *MCPOAuthRepository) DeleteOrganizationClient(ctx context.Context, tenan
 
 // PurgeForPlatform implements mcpoauth.ClientRepository: deletes what is past
 // any use. Authorization requests a day after they ended (a code presented
-// again later is then simply unknown), tokens once expired (a rotated
+// again later is then simply unknown), changes that were not carried out the
+// same, the others after mcpoauth.ChangeKept (their arguments after a day),
+// tokens once expired (a rotated
 // refresh token is kept until then, so its reuse is still detected), grants
 // 30 days after they were revoked or expired, dynamically registered clients
 // unused for 30 days, and metadata-document clients with no connection that
@@ -73,7 +75,9 @@ func (r *MCPOAuthRepository) PurgeForPlatform(ctx context.Context, now time.Time
 		arg time.Time
 	}{
 		{`DELETE FROM mcp_oauth_requests WHERE expires_at < $1`, now.Add(-24 * time.Hour)},
-		{`DELETE FROM mcp_action_confirmations WHERE expires_at < $1`, now.Add(-24 * time.Hour)},
+		{`DELETE FROM mcp_action_confirmations WHERE expires_at < $1 AND status <> 'used'`, now.Add(-24 * time.Hour)},
+		{`UPDATE mcp_action_confirmations SET args = NULL WHERE expires_at < $1 AND args IS NOT NULL`, now.Add(-24 * time.Hour)},
+		{`DELETE FROM mcp_action_confirmations WHERE expires_at < $1`, now.Add(-mcpoauth.ChangeKept - time.Hour)},
 		{`DELETE FROM mcp_oauth_tokens WHERE expires_at < $1`, now},
 		{`DELETE FROM mcp_oauth_grants WHERE COALESCE(revoked_at, expires_at) < $1`, now.Add(-30 * 24 * time.Hour)},
 		{`DELETE FROM mcp_oauth_clients c WHERE c.kind = 'dynamic' AND c.blocked_at IS NULL AND c.created_at < $1

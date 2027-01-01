@@ -260,6 +260,8 @@ export interface AffectedAsset {
 
 /** The package an SCA finding is about (detail page only). */
 export interface FindingComponent {
+  /** The package's page: /components/{packageId}. */
+  packageId?: string
   name: string
   version: string
   ecosystem: string
@@ -1408,6 +1410,11 @@ export interface ApiApproval {
    * themselves (POST /approvals/{id}/self-approve re-checks everything).
    */
   self_approval_available?: boolean
+  /**
+   * The caller asked through their own AI connection and the organization lets
+   * one person decide: they may approve it themselves with the normal approve.
+   */
+  own_decision_available?: boolean
 }
 
 /** What an approver weighs at a glance (approval queue rows). */

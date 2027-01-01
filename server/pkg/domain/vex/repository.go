@@ -45,9 +45,21 @@ type Repository interface {
 	// WriteEffects applies the effects (each guarded by its OldStatus) and
 	// records a status_changed activity for each status move and opens a
 	// pending false positive approval request for each RequestFalsePositive
-	// effect. Returns the ids whose status moved and the ids a request was
-	// opened for.
-	WriteEffects(ctx context.Context, tenantID shared.ID, effects []Effect) (moved, requested []shared.ID, err error)
+	// effect. A waiting request a statement made is settled with the effect,
+	// as SettleRequests does.
+	WriteEffects(ctx context.Context, tenantID shared.ID, effects []Effect, force InForce) (EffectResult, error)
+
+	// UnbackedRequests returns the waiting requests of any tenant whose
+	// statement is gone, has ended, says something else or is not the one the
+	// finding carries, ordered by id after the given id, at most limit (a
+	// background job).
+	UnbackedRequests(ctx context.Context, now time.Time, after shared.ID, limit int) ([]WaitingRequest, error)
+	// SettleRequests settles these waiting requests of the tenant without
+	// touching the findings: closed as withdrawn when the statement that
+	// governs the finding does not back it, else it names that statement. The
+	// statements are read in the transaction that writes. Returns the findings
+	// whose request was closed.
+	SettleRequests(ctx context.Context, tenantID shared.ID, requests []shared.ID, force InForce) ([]shared.ID, error)
 
 	// ResolveProduct returns the package product a tenant's statement can
 	// name for a package URL identity: the tenant's own product first, then

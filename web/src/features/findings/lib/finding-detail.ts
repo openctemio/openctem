@@ -417,6 +417,7 @@ export function toFindingDetail(api: ApiFinding): FindingDetail {
 
     component: c
       ? {
+          packageId: c.package_id || undefined,
           name: c.name,
           version: c.version,
           ecosystem: c.ecosystem,

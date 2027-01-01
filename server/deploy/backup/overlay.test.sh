@@ -81,6 +81,27 @@ render badret BACKUP_TARGET=local BACKUP_RETENTION_FULL=0 > /dev/null && bad "re
 # The rendered file must not be world readable in the real container: render-conf.sh sets umask 027 and mode 0640.
 grep -q 'chmod 0640 "$conf"' "$here/render-conf.sh" && ok "conf mode is 0640" || bad "conf mode"
 
+# A database outside the compose file (DB_HOST): the backup service covers only
+# the bundled PostgreSQL, so it must not start. Run the compose file's own
+# wrapper with a stub for the image's entrypoint.
+mkdir -p "$tmp/guard/bin"
+awk '/^  backup:/{s=1;next} s&&/^  [a-z]/{exit} s&&/^      - \|$/{b=1;next} b&&/^      - /{exit} b&&/^    [a-z_]+:/{exit} b' \
+	"$here/../docker-compose.backup.yml" | sed -e 's/^        //' -e 's/\$\$/$/g' > "$tmp/guard/wrapper.sh"
+printf '%s\n' '#!/bin/sh' 'echo "started $*"' > "$tmp/guard/bin/backup-entrypoint.sh"
+chmod +x "$tmp/guard/bin/backup-entrypoint.sh"
+guard() { # guard <DB_HOST> <command>
+	rc=0
+	env -i PATH="$tmp/guard/bin:$PATH" DB_HOST="$1" bash -c "$(cat "$tmp/guard/wrapper.sh")" backup-entrypoint "$2" > "$tmp/guard/out" 2>&1 || rc=$?
+}
+[ -s "$tmp/guard/wrapper.sh" ] && ok "the backup service has the wrapper" || bad "no wrapper on the backup service"
+guard db.example.test scheduler
+[ "$rc" != 0 ] && ! grep -q started "$tmp/guard/out" && grep -q 'db\.example\.test' "$tmp/guard/out" && grep -q 'docs/deployment/backup-and-restore.md' "$tmp/guard/out" \
+	&& ok "external database: the service does not start, and says why and where to read" || bad "external database: rc=$rc $(cat "$tmp/guard/out")"
+guard postgres scheduler
+[ "$rc" = 0 ] && grep -qx 'started scheduler' "$tmp/guard/out" && ok "bundled database: the service starts" || bad "bundled database: rc=$rc $(cat "$tmp/guard/out")"
+guard db.example.test restore
+[ "$rc" = 0 ] && grep -qx 'started restore' "$tmp/guard/out" && ok "restore and other commands stay usable" || bad "restore was refused: $(cat "$tmp/guard/out")"
+
 # Compose: every target variant validates, and the base stack has no backup service.
 if command -v docker > /dev/null && docker compose version > /dev/null 2>&1; then
 	deploy="$(cd "$here/.." && pwd)"
@@ -95,6 +116,8 @@ if command -v docker > /dev/null && docker compose version > /dev/null 2>&1; the
 	done
 	docker compose --env-file "$envf" -f "$deploy/docker-compose.yml" -f "$deploy/docker-compose.backup.yml" config -q 2> /dev/null \
 		&& bad "the overlay without BACKUP_TARGET was accepted" || ok "the overlay without BACKUP_TARGET is refused"
+	BACKUP_TARGET=local DB_HOST=db.example.test docker compose --env-file "$envf" -f "$deploy/docker-compose.yml" -f "$deploy/docker-compose.backup.yml" config 2> /dev/null \
+		| awk '/^  backup:/{s=1;next} s&&/^  [a-z]/{exit} s' | grep -q 'DB_HOST: db.example.test' && ok "the backup service is given the database host" || bad "the backup service does not get DB_HOST"
 	cfg="$(BACKUP_TARGET=s3 docker compose --env-file "$envf" -f "$deploy/docker-compose.yml" -f "$deploy/docker-compose.backup.yml" config 2> /dev/null)"
 	grep -q 'cipher-pass\|BACKUP_CIPHER' <<< "$cfg" && bad "a secret appears in the compose config" || ok "no secret in the compose config"
 else

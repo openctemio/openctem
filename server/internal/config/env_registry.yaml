@@ -250,7 +250,7 @@ vars:
     group: "Database (PostgreSQL)"
     type: int
     default: "25"
-    description: "Maximum open connections in the API's pool."
+    description: "Maximum open connections in the API's pool. Findings lists and heavy figure reads of all organizations together use at most 60 % of it, and figures at most half of that; further requests wait, then get 503."
   - name: DB_NAME
     component: api
     group: "Database (PostgreSQL)"

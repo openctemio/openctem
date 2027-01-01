@@ -18,11 +18,12 @@ import (
 // fakeAIPolicy is the organization's MCP policy.
 type fakeAIPolicy struct {
 	maxTLP string
+	acts   map[string]string // what the organization chose for changes
 	err    error
 }
 
 func (f fakeAIPolicy) MCPPolicy(context.Context, shared.ID) (tenantdom.MCPSettings, error) {
-	return tenantdom.MCPSettings{MaxTLP: f.maxTLP}, f.err
+	return tenantdom.MCPSettings{MaxTLP: f.maxTLP, Acts: f.acts}, f.err
 }
 
 func campaignAt(t *testing.T, tlp pentestdom.TLP, aiOff bool) *pentestdom.Campaign {
@@ -153,11 +154,11 @@ func (r *restrictedLister) ListMemberCampaigns(ctx context.Context, q compliance
 func TestMCP_AddFindingComment_RestrictedCampaign(t *testing.T) {
 	pr := &fakePentestReader{campaign: campaignAt(t, pentestdom.TLPRed, false)}
 	h := newTestMCPWithPentest(&fakeFindingReader{finding: makePentestFinding(t)}, pr)
-	conf := &fakeConfirmer{approved: map[string]string{}}
+	conf := &fakeConfirmer{}
 	h.SetWriteTools(conf, &fakeCommenter{})
 	text, isErr := resultText(wtRequest(t, h, true, []string{"findings:read", "findings:comment"},
 		`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"add_finding_comment","arguments":{"finding_id":"`+wtFinding+`","content":"note"}}}`))
-	if !isErr || errorCode(t, text) != mcpErrCampaignRestricted || conf.requests != 0 {
-		t.Fatalf("restricted comment: %v %s (confirmations %d)", isErr, text, conf.requests)
+	if !isErr || errorCode(t, text) != mcpErrCampaignRestricted || len(conf.rows) != 0 {
+		t.Fatalf("restricted comment: %v %s (confirmations %d)", isErr, text, len(conf.rows))
 	}
 }

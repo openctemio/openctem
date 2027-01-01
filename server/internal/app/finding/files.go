@@ -41,8 +41,8 @@ func (s *VulnerabilityService) authorizeFindingView(ctx context.Context, tenantI
 // finding outside the caller's data scope the error is a not-found error. The
 // caller checks the permission to read or to change.
 //
-// SECURITY: a change takes what an evidence note takes (the asset in scope), not
-// what opens the finding: being its assignee reads the files only.
+// SECURITY: changing an uploaded file takes the asset in scope. Being the
+// finding's assignee reads its files; it does not upload or remove them.
 func (s *VulnerabilityService) AuthorizeFindingFiles(ctx context.Context, tenantID, findingID, userID string, isAdmin, write bool) (bool, error) {
 	tid, err := shared.IDFromString(tenantID)
 	if err != nil {

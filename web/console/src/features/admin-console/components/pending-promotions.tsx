@@ -68,6 +68,8 @@ export function PendingPromotions({ enabled }: { enabled: boolean }) {
         confirmLabel={t('admin.pendingPromotions.withdraw', 'Withdraw')}
         reasonPlaceholder={t('admin.pendingPromotions.withdrawReason', 'Sent to the wrong person')}
         destructive
+        rideWindow
+        fillReason
         requireCode
         onConfirm={confirm}
       />

@@ -219,6 +219,23 @@ type Branch struct {
 	LastFullScanTrigger string
 }
 
+// WithoutRequest returns the branch as it was before somebody asked for a
+// full scan. Nothing runs such a request yet, so its mark would stay for
+// ever: the state is that of the last completed full scan, and a trigger
+// without a scan is left out.
+func (b Branch) WithoutRequest() Branch {
+	if b.BaselineState == BaselineQueued {
+		b.BaselineState = BaselineNone
+		if b.BaselineAt != nil {
+			b.BaselineState = BaselineDone
+		}
+	}
+	if b.LastFullScanAt == nil {
+		b.LastFullScanTrigger = ""
+	}
+	return b
+}
+
 // HasBaseline reports whether the branch has a completed full scan.
 func (b Branch) HasBaseline() bool { return b.BaselineState == BaselineDone && b.BaselineCommit != "" }
 
