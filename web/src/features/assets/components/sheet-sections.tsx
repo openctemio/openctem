@@ -150,7 +150,7 @@ export function TimelineSection({
           </DetailField>
         )}
         {updatedAt && updatedAt !== createdAt && (
-          <DetailField label={t('assets.sheetSections.updated', 'Updated')}>
+          <DetailField label={t('assets.sheetSections.updated', 'Last written by the system')}>
             {fmt(updatedAt)}
           </DetailField>
         )}
