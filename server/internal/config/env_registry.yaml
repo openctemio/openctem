@@ -447,12 +447,18 @@ vars:
     type: int
     default: "100"
     description: "Identical records per second always written before sampling starts."
+  - name: LOG_SLOW_DB_CALL_MS
+    component: api
+    group: "Logging"
+    type: int
+    default: "2000"
+    description: "A database call that takes this many milliseconds or longer is logged as `slow database call` with the function that made it, without statement text. At most 20 lines a minute. `0` turns it off."
   - name: LOG_SLOW_REQUEST_SECONDS
     component: api
     group: "Logging"
     type: int
-    default: "5"
-    description: "A request slower than this is logged at WARN as `slow http request`. `0` turns it off."
+    default: "2"
+    description: "A request slower than this is logged at WARN as `slow http request`, with its route and its database calls and time. Downloads and streams are left out. `0` turns it off."
   - name: APP_ENCRYPTION_KEY
     component: api
     group: "Encryption keys"

@@ -20,6 +20,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/tenant"
 	"github.com/openctemio/openctem/server/internal/config"
 	"github.com/openctemio/openctem/server/internal/extensionhost"
+	"github.com/openctemio/openctem/server/internal/infra/dbtrace"
 	"github.com/openctemio/openctem/server/internal/infra/http"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/internal/infra/http/routes"
@@ -231,7 +232,9 @@ func run() int {
 	// ==========================================================================
 	// Infrastructure
 	// ==========================================================================
-	db, err := postgres.New(&cfg.Database)
+	// Slow database calls, of every pool, share one limit on log lines.
+	slowCalls := postgres.WithTracer(dbtrace.NewTracer(log, time.Duration(cfg.Log.SlowDBCallMillis)*time.Millisecond))
+	db, err := postgres.New(&cfg.Database, slowCalls)
 	if err != nil {
 		log.Error("failed to connect to database", "error", err)
 		return 1
@@ -246,7 +249,7 @@ func run() int {
 	// administrator or a console session.
 	adminDB := db
 	if acfg := cfg.Database.AdminConfig(); acfg != nil {
-		adminDB, err = postgres.New(acfg)
+		adminDB, err = postgres.New(acfg, slowCalls)
 		if err != nil {
 			log.Error("failed to connect to the database as DB_ADMIN_USER", "error", err)
 			return 1
@@ -257,7 +260,7 @@ func run() int {
 	// Ingest writes (assets, findings, components, branches) go through
 	// their own pool (DB_INGEST_MAX_CONNS): a burst of uploads cannot take
 	// the connections the API's requests need.
-	ingestDB, err := postgres.New(cfg.Database.IngestConfig())
+	ingestDB, err := postgres.New(cfg.Database.IngestConfig(), slowCalls)
 	if err != nil {
 		log.Error("failed to open the ingest database pool", "error", err)
 		return 1

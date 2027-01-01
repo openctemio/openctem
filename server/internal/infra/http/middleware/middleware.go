@@ -15,6 +15,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/openctemio/openctem/server/internal/config"
+	"github.com/openctemio/openctem/server/internal/infra/dbtrace"
 	"github.com/openctemio/openctem/server/internal/metrics"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/logger"
@@ -110,6 +111,11 @@ type LoggerConfig struct {
 	// SlowRequestThreshold logs requests slower than this as warnings
 	// Set to 0 to disable slow request logging
 	SlowRequestThreshold time.Duration
+
+	// SlowByDesign marks requests that are long on purpose (streams, long
+	// polls): they are never logged as slow. Downloads and event streams are
+	// recognised by their response headers.
+	SlowByDesign func(*http.Request) bool
 }
 
 // DefaultLoggerConfig returns default logging configuration.
@@ -127,7 +133,7 @@ func DefaultLoggerConfig() LoggerConfig {
 			"/api/v1/ws", // WebSocket - skip to preserve http.Hijacker support
 		},
 		SkipSuccessful:       false,
-		SlowRequestThreshold: 5 * time.Second,
+		SlowRequestThreshold: 2 * time.Second,
 	}
 }
 
@@ -160,7 +166,11 @@ func LoggerWithConfig(log *logger.Logger, cfg LoggerConfig) func(http.Handler) h
 			// (401/403) or failed request can be attributed.
 			ctx, principal := withRequestPrincipal(r.Context())
 
-			next.ServeHTTP(wrapped, r.WithContext(ctx))
+			// The database work under this request, for its log line.
+			ctx, db := dbtrace.WithStats(ctx, GetRequestID(ctx))
+			served := r.WithContext(ctx)
+
+			next.ServeHTTP(wrapped, served)
 
 			duration := time.Since(start)
 
@@ -173,8 +183,11 @@ func LoggerWithConfig(log *logger.Logger, cfg LoggerConfig) func(http.Handler) h
 			attrs := []any{
 				"method", r.Method,
 				"path", logger.SanitizeText(RedactPath(r.URL.Path)), // decoded: may carry %0A
+				"route", routeLabel(served),
 				"status", wrapped.statusCode,
 				"duration", duration,
+				"db", db.Duration(),
+				"db_calls", db.Calls(),
 				"request_id", GetRequestID(r.Context()),
 				"remote_addr", r.RemoteAddr,
 				// The address the audit log and the per-address limits use
@@ -189,13 +202,32 @@ func LoggerWithConfig(log *logger.Logger, cfg LoggerConfig) func(http.Handler) h
 				log.Error("http request", attrs...)
 			case wrapped.statusCode >= 400:
 				log.Warn("http request", attrs...)
-			case cfg.SlowRequestThreshold > 0 && duration > cfg.SlowRequestThreshold:
-				log.Warn("slow http request", attrs...)
+			case cfg.SlowRequestThreshold > 0 && duration > cfg.SlowRequestThreshold &&
+				!slowByDesign(cfg, served, wrapped.Header()):
+				// The route says which page; the path would add its ids.
+				log.Warn("slow http request", withoutPath(attrs)...)
 			default:
 				log.Info("http request", attrs...)
 			}
 		})
 	}
+}
+
+func slowByDesign(cfg LoggerConfig, r *http.Request, response http.Header) bool {
+	return response.Get("Content-Disposition") != "" ||
+		strings.HasPrefix(response.Get("Content-Type"), "text/event-stream") ||
+		(cfg.SlowByDesign != nil && cfg.SlowByDesign(r))
+}
+
+// withoutPath drops the "path" pair of a list of log attributes.
+func withoutPath(attrs []any) []any {
+	out := make([]any, 0, len(attrs))
+	for i := 0; i+1 < len(attrs); i += 2 {
+		if attrs[i] != "path" {
+			out = append(out, attrs[i], attrs[i+1])
+		}
+	}
+	return out
 }
 
 // maxLoggedUserAgent bounds the User-Agent written to the request log.
