@@ -158,6 +158,14 @@ func (s *AuditService) actorEmail(ctx context.Context, actx AuditContext) string
 	return s.actors.ActorEmail(ctx, id)
 }
 
+// BuildEntry is the entry LogEvent would store now, not stored: for a writer
+// that stores it in the transaction of the change or queues it there. It reads
+// what it needs from ctx (address, request, API key, agent), so it must be
+// called while the event happens.
+func (s *AuditService) BuildEntry(ctx context.Context, actx AuditContext, event AuditEvent) (*auditdom.AuditLog, error) {
+	return s.newLog(ctx, actx, event, s.actorEmail(ctx, actx))
+}
+
 // newLog is the entry of an event, with what the request says about it.
 func (s *AuditService) newLog(ctx context.Context, actx AuditContext, event AuditEvent, email string) (*auditdom.AuditLog, error) {
 	log, err := auditdom.NewAuditLog(

@@ -8,6 +8,7 @@ package integration
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"maps"
@@ -16,7 +17,6 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
-	"time"
 
 	"github.com/lib/pq"
 	"github.com/openctemio/ctis/v2"
@@ -159,13 +159,31 @@ func (g *infoMatchRig) rerunColumns() map[string][]rerunColumn {
 	return tables
 }
 
-// footprint is what an organization's rows add up to, column by column.
+// writeOneOfEach writes the audit entries of the rich report's intake and
+// fails, by name, when one is missing or there twice.
+func (g *infoMatchRig) writeOneOfEach(tn v2Tenant) {
+	g.t.Helper()
+	g.writeEntries(tn)
+	for _, action := range []string{"sensor.results_quarantined", "ingest.completed"} {
+		if n := g.countEntries(tn, action); n != 1 {
+			g.t.Fatalf("%d entries %s, want 1; the log has %+v", n, action, g.entries(tn))
+		}
+	}
+}
+
+// footprint is what an organization's rows add up to, column by column, all
+// tables at the same moment.
 func (g *infoMatchRig) footprint(tables map[string][]rerunColumn, tn v2Tenant) map[string]string {
 	g.t.Helper()
+	tx, err := g.db.BeginTx(g.t.Context(), &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
+	if err != nil {
+		g.t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
 	out := map[string]string{}
 	for table, cols := range tables {
 		var found bool
-		if err := g.db.QueryRowContext(g.t.Context(), "SELECT EXISTS (SELECT 1 FROM "+pq.QuoteIdentifier(table)+" WHERE tenant_id = $1)", tn.tenant.String()).Scan(&found); err != nil {
+		if err := tx.QueryRowContext(g.t.Context(), "SELECT EXISTS (SELECT 1 FROM "+pq.QuoteIdentifier(table)+" WHERE tenant_id = $1)", tn.tenant.String()).Scan(&found); err != nil {
 			g.t.Fatalf("%s: %v", table, err)
 		}
 		if !found {
@@ -176,7 +194,7 @@ func (g *infoMatchRig) footprint(tables map[string][]rerunColumn, tn v2Tenant) m
 			exprs[i], ptrs[i] = cols[i].expr, &vals[i]
 		}
 		q := "SELECT " + strings.Join(exprs, ", ") + " FROM " + pq.QuoteIdentifier(table) + " WHERE tenant_id = $1"
-		if err := g.db.QueryRowContext(g.t.Context(), q, tn.tenant.String()).Scan(ptrs...); err != nil {
+		if err := tx.QueryRowContext(g.t.Context(), q, tn.tenant.String()).Scan(ptrs...); err != nil {
 			g.t.Fatalf("%s: %v", table, err)
 		}
 		for i, v := range vals {
@@ -269,6 +287,7 @@ func TestInfoMatchRerun_LeavesWhatOneRunLeaves(t *testing.T) {
 		if err := g.svc.WaitBackground(t.Context()); err != nil {
 			t.Fatal(err)
 		}
+		g.writeOneOfEach(tn)
 		return g.footprint(tables, tn), [3]int32{n.discovered.Load(), n.exposed.Load(), n.findings.Load()}
 	}
 	clean, cleanCalls := run(nil, nil)
@@ -312,9 +331,9 @@ func TestInfoMatchRerun_LeavesWhatOneRunLeaves(t *testing.T) {
 	}
 }
 
-// The process stops while the audit event of an ingest is being written: the
-// event is in the database afterwards.
-func TestIngestStop_AuditEventUnderWayIsWritten(t *testing.T) {
+// The audit log cannot be written while an ingest ends and the process stops:
+// the ingest does not wait, and its entry is there afterwards.
+func TestIngestStop_AuditEntryFollows(t *testing.T) {
 	g, _ := newRerunRig(t, &flakyFindings{})
 	tn := g.newTenant("nuclei")
 	j := g.job(tn)
@@ -330,30 +349,15 @@ func TestIngestStop_AuditEventUnderWayIsWritten(t *testing.T) {
 	if _, err := g.sendRich(j); err != nil {
 		t.Fatalf("ingest: %v", err)
 	}
-	events := func() (n int) {
-		if err := g.db.QueryRowContext(t.Context(), `SELECT count(*) FROM audit_logs WHERE tenant_id = $1`, tn.tenant.String()).Scan(&n); err != nil {
-			t.Fatal(err)
-		}
-		return n
-	}
-	if n := events(); n != 0 {
-		t.Fatalf("%d events before the stop: the test holds nothing back", n)
-	}
-	stopped := make(chan struct{})
-	go func() {
-		defer close(stopped)
-		g.svc.StopBackground(t.Context())
-	}()
-	select {
-	case <-stopped:
-		t.Fatal("the stop did not wait for the event")
-	case <-time.After(200 * time.Millisecond):
-	}
+	g.svc.StopBackground(t.Context())
 	if err := hold.Rollback(); err != nil {
 		t.Fatal(err)
 	}
-	<-stopped
-	if n := events(); n == 0 {
-		t.Fatal("the event is lost")
+	if got := g.entries(tn); len(got) != 0 {
+		t.Fatalf("%d entries before the worker ran: the test holds nothing back", len(got))
+	}
+	g.writeEntries(tn)
+	if n := g.countEntries(tn, "ingest.completed"); n != 1 {
+		t.Fatalf("%d entries of the ingest, want 1", n)
 	}
 }

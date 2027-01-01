@@ -359,7 +359,14 @@ values and finding titles, which a viewer who can only read sensors must not
 see (`routes/scanning.go`).
 
 Accept and discard are audited (`sensor.results_accepted`,
-`sensor.results_discarded`).
+`sensor.results_discarded`), each in the transaction that changes the item's
+status. An accept applies the report first. When the item then cannot be
+closed, it stays pending with `applied: yes`, the answer is 409
+`HELD_RESULT_STORED_NOT_CLOSED`, and the next accept only closes it. After an
+accept that did not finish (`applied: possibly`) the next one applies the report
+again but reopens nothing that was closed since the first. A discard keeps what
+was stored, and its entry says so
+([spec](../specs/intake-audit-entries.md)).
 
 In the web app the review is the **Held results** tab on the Sensors page
 (shown with `sensors:write`, with the number of waiting reports): each report

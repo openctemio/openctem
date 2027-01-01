@@ -3245,6 +3245,9 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// serializes concurrent appends. Without this, ingest.completed /
 	// ingest.partial_success rows land in audit_logs unchained.
 	s.Ingest.SetAuditService(s.Audit)
+	// Its entries are queued with what they record and written by a worker, so
+	// intake never waits for an organization's audit chain.
+	s.Ingest.SetAuditQueue(postgres.NewDurableJobRepository(&postgres.DB{DB: deps.DB}))
 	// Wire IP correlation for host dedup (RFC-001)
 	// System defaults; per-tenant overrides come from tenant settings at ingest time
 	s.Ingest.SetCorrelator(ingest.NewAssetCorrelator(repos.Asset, log, ingest.CorrelationConfig{

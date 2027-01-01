@@ -399,6 +399,8 @@ type CoverageOutcome struct {
 	// stay open because a protected branch still has them open (fixed on
 	// the default branch, still on a release line).
 	KeptOpenOnBranch int
+	// resolveAudited: the closing queued its audit entry in its transaction.
+	resolveAudited bool
 }
 
 // notRecheckedRepo is implemented by the postgres finding repository.
@@ -709,13 +711,17 @@ func (s *Service) EvaluateCommandCoverage(ctx context.Context, tenantID, command
 		if len(out.Proposed) > 0 {
 			metrics.FindingsCoverageAutoResolve.WithLabelValues(string(mode), "proposed").Add(float64(len(out.Proposed)))
 		}
-		resolved, err := repo.ResolveCoverageStale(ctx, tenantID, stale)
+		cctx, audited := s.withClosingEntry(ctx, tenantID, func(ids []shared.ID) auditapp.AuditEvent {
+			return coverageEvent(commandID, d.query, out, open, audit.ActionIngestCoverageAutoResolved, ids, "resolved")
+		})
+		resolved, err := repo.ResolveCoverageStale(cctx, tenantID, stale)
 		if err != nil {
 			s.logger.Warn("coverage auto-resolve failed", append(logArgs, "error", err)...)
 			return out
 		}
 		out.Resolved = resolved
 		MarkToolStopped(ctx, s.findingRepo, s.logger, tenantID, d.query.ToolName, resolved)
+		out.resolveAudited = audited && len(resolved) > 0
 		metrics.FindingsCoverageAutoResolve.WithLabelValues(string(mode), "resolved").Add(float64(len(resolved)))
 		s.logger.Info("coverage auto-resolve: resolved findings", append(logArgs, "resolved", len(resolved), "proposed", len(out.Proposed))...)
 	}
@@ -844,13 +850,17 @@ func (s *Service) evaluateRepoCoverage(ctx context.Context, tenantID, commandID 
 		if len(out.Proposed) > 0 {
 			metrics.FindingsCoverageAutoResolve.WithLabelValues("repository", "proposed").Add(float64(len(out.Proposed)))
 		}
-		resolved, err := repo.ResolveRepoCoverageStale(ctx, tenantID, stale)
+		cctx, audited := s.withClosingEntry(ctx, tenantID, func(ids []shared.ID) auditapp.AuditEvent {
+			return coverageEvent(commandID, d.query, out, open, audit.ActionIngestCoverageAutoResolved, ids, "resolved")
+		})
+		resolved, err := repo.ResolveRepoCoverageStale(cctx, tenantID, stale)
 		if err != nil {
 			s.logger.Warn("repository auto-resolve failed", append(logArgs, "error", err)...)
 			return out
 		}
 		out.Resolved = resolved
 		MarkToolStopped(ctx, s.findingRepo, s.logger, tenantID, d.query.ToolName, resolved)
+		out.resolveAudited = audited && len(resolved) > 0
 		metrics.FindingsCoverageAutoResolve.WithLabelValues("repository", "resolved").Add(float64(len(resolved)))
 		metrics.FindingsAutoResolved.
 			WithLabelValues().Add(float64(len(resolved)))
@@ -904,29 +914,32 @@ func (s *Service) auditCoverageAutoResolve(ctx context.Context, tenantID, comman
 			return
 		}
 	}
+	if out.resolveAudited && action == audit.ActionIngestCoverageAutoResolved {
+		return // queued with the closing
+	}
 	s.writeCoverageAudit(ctx, tenantID, commandID, q, out, open, action, ids, decision)
 }
 
 func (s *Service) writeCoverageAudit(ctx context.Context, tenantID, commandID shared.ID, q ingestreport.CoverageQuery, out CoverageOutcome, open int,
 	action audit.Action, ids []shared.ID, decision string) {
-	listed := make([]string, 0, min(len(ids), maxAuditedFindingIDs))
-	for i, id := range ids {
-		if i == maxAuditedFindingIDs {
-			break
-		}
-		listed = append(listed, id.String())
+	event := coverageEvent(commandID, q, out, open, action, ids, decision)
+	if err := s.writeIngestAuditLog(ctx, auditapp.AuditContext{TenantID: tenantID.String()}, event); err != nil {
+		s.logger.Warn("failed to write coverage auto-resolve audit log", "command_id", commandID.String(), "error", err)
 	}
+}
+
+// coverageEvent is the entry of one evaluation about ids.
+func coverageEvent(commandID shared.ID, q ingestreport.CoverageQuery, out CoverageOutcome, open int,
+	action audit.Action, ids []shared.ID, decision string) auditapp.AuditEvent {
 	event := auditapp.NewSuccessEvent(action, audit.ResourceTypeIngest, commandID.String())
 	event.ResourceName = q.ToolName
 	event.Message = "coverage-scoped auto-resolve"
 	event.Metadata = map[string]any{
-		"mode": string(out.Mode), "decision": decision, "held": out.Held, "tool_name": q.ToolName, "profile_id": q.ProfileID,
+		auditMode: string(out.Mode), "decision": decision, "held": out.Held, vaKeyToolName: q.ToolName, "profile_id": q.ProfileID,
 		"covered_assets": len(q.AssetIDs), "open": open, "count": len(ids),
 		"template_drift": len(out.TemplateDrift), "not_observed": len(out.NotObserved), "proposed": len(out.Proposed),
-		auditFindingIDs: listed, auditFindingIDsTruncated: len(ids) > maxAuditedFindingIDs,
+		auditFindingIDs: auditedIDs(ids), auditFindingIDsTruncated: len(ids) > maxAuditedFindingIDs,
 		"kept_open_on_branch": out.KeptOpenOnBranch,
 	}
-	if err := s.writeIngestAuditLog(ctx, auditapp.AuditContext{TenantID: tenantID.String()}, event); err != nil {
-		s.logger.Warn("failed to write coverage auto-resolve audit log", "command_id", commandID.String(), "error", err)
-	}
+	return event
 }

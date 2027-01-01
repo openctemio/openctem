@@ -32,6 +32,8 @@ const (
 	evidenceBranch  = "branch"
 	evidenceScanner = "scanner"
 	evidenceTool    = "tool"
+	// auditMode is the audit metadata key of the mode a closing ran in.
+	auditMode = "mode"
 	// auditFindingIDs is the audit metadata key listing the finding ids.
 	auditFindingIDs = "finding_ids"
 	// auditFindingIDsTruncated says the listed ids were cut.

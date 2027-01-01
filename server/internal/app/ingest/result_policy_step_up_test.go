@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
+	"github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/sensorresult"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
@@ -15,7 +16,7 @@ type savingPolicyStore struct {
 	saved int
 }
 
-func (s *savingPolicyStore) SavePolicy(_ context.Context, p *sensorresult.Policy) error {
+func (s *savingPolicyStore) SavePolicy(_ context.Context, p *sensorresult.Policy, _ *audit.AuditLog) error {
 	s.saved++
 	s.policy = *p
 	return nil

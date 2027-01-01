@@ -41,6 +41,7 @@
   "errors.DRAFT_EXISTS": "A setup for this provider is already being prepared. Open it instead. Nothing changed.",
   "errors.FORBIDDEN": "You do not have permission to do this.",
   "errors.FULL_DATA_ACCESS_REQUIRED": "This changes findings of the whole organization, so it needs a role with access to all data.",
+  "errors.HELD_RESULT_STORED_NOT_CLOSED": "The report was stored, but the item could not be closed. Accept it again.",
   "errors.IDEMPOTENCY_KEY_REUSED": "This idempotency key was already used for a different request.",
   "errors.INTEGRATION_AUTH_FAILED": "The service refused the API token. Check it, or create a new one, and test again.",
   "errors.INTEGRATION_AUTH_FAILED.action": "Update API token",

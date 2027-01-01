@@ -159,6 +159,8 @@ type Service struct {
 	// vantage records the sensors' own DNS answers (vantage.go).
 	vantage scanzone.VantageWriter
 	results sensorresult.Repository
+	// auditQueue keeps the audit entries of intake (audit_entries.go).
+	auditQueue AuditQueue
 	// release is the progress of the out-of-contract release sweeps
 	// (quarantine_release.go).
 	release releaseState
@@ -431,6 +433,7 @@ func (s *Service) SetAssetExposureProjector(p AssetExposureProjector) {
 //
 //nolint:cyclop,gocognit // Ingestion dispatches to multiple processors with validation
 func (s *Service) Ingest(ctx context.Context, agt *sensor.Sensor, input Input) (*Output, error) {
+	ctx = withIntakeName(ctx)
 	// Validate sensor context
 	if err := s.validateSensor(agt); err != nil {
 		return nil, err
@@ -564,6 +567,10 @@ func (s *Service) Ingest(ctx context.Context, agt *sensor.Sensor, input Input) (
 	// resolves anything either.
 	unsolicitedMayResolve := binding.Kind != BindingEdge && binding.Kind != BindingLate && (binding.Kind != BindingUnsolicited ||
 		s.unsolicitedMode(ctx, agt, tenantID) == sensorresult.ModeWarn)
+	// From here on the intake stores: first the entry that says so.
+	if ctx, err = s.beginIntake(ctx, agt, tenantID, report, reportID); err != nil {
+		return nil, err
+	}
 	// Output-type binding (research/27 G12): a command-bound report may
 	// carry only the asset types its tool produces or takes.
 	sentFindings := len(report.Findings)
@@ -621,6 +628,7 @@ func (s *Service) Ingest(ctx context.Context, agt *sensor.Sensor, input Input) (
 	// applied (no asset, no finding); the receipt counts every finding it
 	// sent as source_retired, so the refusal is never silent.
 	if s.refuseRetiredSource(ctx, agt, tenantID, binding, opts, reportID, report, output) {
+		s.endIntake(ctx)
 		return output, nil
 	}
 	// Web endpoints (and legacy discovered_url assets) go to the web surface
@@ -839,7 +847,7 @@ func (s *Service) Ingest(ctx context.Context, agt *sensor.Sensor, input Input) (
 
 	// Step 2c: Process findings using batch operations (if findingRepo is available)
 	if s.findingRepo != nil && len(report.Findings) > 0 {
-		if err := s.findingProcessor.processBatch(ctx, agt, tenantID, report, assetMap, tenantRules, output, cveMap,
+		if err := s.findingProcessor.processBatch(withClosingResource(ctx, closingResource(binding, reportID)), agt, tenantID, report, assetMap, tenantRules, output, cveMap,
 			opts.RequireAssetForFindings, scope, sourceIdentity(agt, binding, opts, report)); err != nil {
 			s.logger.Error("failed to process findings batch", "error", err)
 			// Continue with partial results
@@ -862,7 +870,7 @@ func (s *Service) Ingest(ctx context.Context, agt *sensor.Sensor, input Input) (
 
 	// What a hostname-scoped command's report named outside its targets was
 	// dropped above (job_bound.go): count and audit it once.
-	s.reportOutsideJob(agt, tenantID, binding, report, output)
+	s.reportOutsideJob(ctx, agt, tenantID, binding, report, output)
 
 	// Step 2d: takeover-template findings confirm open dangling CNAMEs
 	// (RFC-036 P1); command-bound reports only. Best-effort.
@@ -948,6 +956,7 @@ func (s *Service) Ingest(ctx context.Context, agt *sensor.Sensor, input Input) (
 
 	// Step 6: Create audit log for ingestion
 	s.createIngestAuditLog(ctx, agt, tenantID, report, output)
+	s.endIntake(ctx)
 
 	return output, nil
 }
@@ -1312,14 +1321,10 @@ func (s *Service) createIngestAuditLog(ctx context.Context, agt *sensor.Sensor, 
 		Metadata:     metadata,
 	}
 
-	// Persist asynchronously so ingest does not block on the audit write.
-	//
-	// Concurrency: LogEvent takes the shared AuditService.chainMu before
-	// reading prev_hash and appending, so concurrent ingests for the same
-	// tenant are serialized exactly like synchronous request-path audit
-	// events. Detached from the request's deadline — the audit must outlive
-	// the request, and keeps its values (the label of an API key) — but
-	// capped so a stalled DB cannot pin the goroutine.
+	if s.queueEntry(ctx, actx, event) {
+		return // written with the end of the intake
+	}
+	// Without a queue (tests): written beside the ingest.
 	s.background("ingest:audit-log", func() {
 		auditCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
@@ -1341,6 +1346,9 @@ func (s *Service) createIngestAuditLog(ctx context.Context, agt *sensor.Sensor, 
 // the row either way (trigger audit_log_chain_append), but the fallback
 // skips the service's actor and API-key attribution, so it still warns.
 func (s *Service) writeIngestAuditLog(ctx context.Context, actx auditapp.AuditContext, event auditapp.AuditEvent) error {
+	if s.queueEntry(ctx, actx, event) {
+		return nil
+	}
 	if s.auditSvc != nil {
 		return s.auditSvc.LogEvent(ctx, actx, event)
 	}

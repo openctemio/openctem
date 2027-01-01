@@ -222,12 +222,16 @@ func (p *FindingProcessor) applySourceMitigations(ctx context.Context, tenantID 
 	}
 	var closed []shared.ID
 	if len(closeIDs) > 0 {
-		closed, err = repo.ResolveSourceMitigated(ctx, tenantID, tool, items, false, closeIDs)
+		cctx, audited := p.closingContext(ctx, tenantID, func(ids []shared.ID) auditapp.AuditEvent {
+			return sourceResolveEvent(audit.ActionIngestSourceResolved, closingResourceOf(ctx), tool, mode, ids, len(items), len(propose))
+		})
+		closed, err = repo.ResolveSourceMitigated(cctx, tenantID, tool, items, false, closeIDs)
 		if err != nil {
 			p.logger.Warn("source-asserted resolve failed", "tenant_id", tenantID.String(), "tool", logValue(tool), "error", err)
 			addError(output, "source-asserted resolve failed")
 			return
 		}
+		output.sourceResolveAudited = audited && len(closed) > 0
 	}
 	MarkToolStopped(ctx, p.repo, p.logger, tenantID, tool, closed)
 	output.SourceResolveIDs = append(output.SourceResolveIDs, closed...)
@@ -240,36 +244,31 @@ func (p *FindingProcessor) applySourceMitigations(ctx context.Context, tenantID 
 // resolve closed (enforce) or would have closed (dry_run), with the count the
 // organization's closing mode proposed to a person instead.
 func (s *Service) auditSourceResolve(ctx context.Context, tenantID shared.ID, binding Binding, tool string, out *Output) {
-	if (len(out.SourceResolveIDs) == 0 && out.FindingsSourceProposed == 0) || (s.auditSvc == nil && s.auditRepo == nil) {
+	if (len(out.SourceResolveIDs) == 0 && out.FindingsSourceProposed == 0) || out.sourceResolveAudited || (s.auditSvc == nil && s.auditRepo == nil) {
 		return
 	}
 	action := audit.ActionIngestSourceResolved
 	if out.SourceResolveMode != SourceResolveEnforce {
 		action = audit.ActionIngestSourceResolveDryRun
 	}
-	ids := out.SourceResolveIDs
-	listed := make([]string, 0, min(len(ids), maxAuditedFindingIDs))
-	for i, id := range ids {
-		if i == maxAuditedFindingIDs {
-			break
-		}
-		listed = append(listed, id.String())
+	event := sourceResolveEvent(action, closingResource(binding, out.ReportID), tool, out.SourceResolveMode,
+		out.SourceResolveIDs, out.FindingsSourceMitigated, out.FindingsSourceProposed)
+	if err := s.writeIngestAuditLog(ctx, auditapp.AuditContext{TenantID: tenantID.String()}, event); err != nil {
+		s.logger.Warn("failed to write source-asserted resolve audit log", "error", err)
 	}
-	resource := out.ReportID
-	if binding.CommandID != nil {
-		resource = binding.CommandID.String()
-	}
+}
+
+// sourceResolveEvent is the entry of source-asserted resolve about ids.
+func sourceResolveEvent(action audit.Action, resource, tool string, mode SourceResolveMode, ids []shared.ID, mitigated, proposed int) auditapp.AuditEvent {
 	event := auditapp.NewSuccessEvent(action, audit.ResourceTypeIngest, resource)
 	event.ResourceName = logValue(tool)
 	event.Message = "source-asserted resolve: the source reported these findings mitigated"
 	event.Metadata = map[string]any{
-		"mode": string(out.SourceResolveMode), "tool_name": logValue(tool), "count": len(ids),
-		"mitigated_rows": out.FindingsSourceMitigated, "proposed": out.FindingsSourceProposed,
-		auditFindingIDs: listed, auditFindingIDsTruncated: len(ids) > maxAuditedFindingIDs,
+		auditMode: string(mode), vaKeyToolName: logValue(tool), vaKeyCount: len(ids),
+		"mitigated_rows": mitigated, "proposed": proposed,
+		auditFindingIDs: auditedIDs(ids), auditFindingIDsTruncated: len(ids) > maxAuditedFindingIDs,
 	}
-	if err := s.writeIngestAuditLog(ctx, auditapp.AuditContext{TenantID: tenantID.String()}, event); err != nil {
-		s.logger.Warn("failed to write source-asserted resolve audit log", "error", err)
-	}
+	return event
 }
 
 // sourceResolvable keeps the mitigations a bound report may close on its

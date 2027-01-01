@@ -30,6 +30,7 @@ package ingest
 // repositories, cloud resources) are left to the other checks.
 
 import (
+	"context"
 	"fmt"
 	"net/netip"
 	"strings"
@@ -263,7 +264,7 @@ func recordOutsideTargets(output *Output, ref string, chunk bool) bool {
 
 // reportOutsideJob counts, logs and audits what a command-bound report
 // recorded outside its command's targets, and what the cap refused.
-func (s *Service) reportOutsideJob(agt *sensor.Sensor, tenantID shared.ID, binding Binding, report *ctis.Report, output *Output) {
+func (s *Service) reportOutsideJob(ctx context.Context, agt *sensor.Sensor, tenantID shared.ID, binding Binding, report *ctis.Report, output *Output) {
 	if output == nil || agt == nil {
 		return
 	}
@@ -312,5 +313,5 @@ func (s *Service) reportOutsideJob(agt *sensor.Sensor, tenantID shared.ID, bindi
 	if binding.CommandID != nil {
 		event = event.WithMetadata("command_id", binding.CommandID.String())
 	}
-	s.auditAsync(auditapp.AuditContext{TenantID: tenantID.String()}, event)
+	s.auditAsync(ctx, auditapp.AuditContext{TenantID: tenantID.String()}, event)
 }

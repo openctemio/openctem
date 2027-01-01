@@ -88,6 +88,55 @@ func (r *AuditRepository) Create(ctx context.Context, log *audit.AuditLog) error
 	return nil
 }
 
+// CreateOnce stores an entry a durable job kept. An entry with the same id is
+// already there: nothing is written. The actor's account may have been deleted
+// meanwhile: the entry keeps its id and address, as every older entry of the
+// account does (audit_logs has no foreign key). audit.ErrEntryRefused says that the content cannot be stored.
+func (r *AuditRepository) CreateOnce(ctx context.Context, log *audit.AuditLog) error {
+	var changes any
+	if log.Changes() != nil {
+		raw, err := json.Marshal(log.Changes())
+		if err != nil {
+			return errors.Join(audit.ErrEntryRefused, err)
+		}
+		changes = raw
+	}
+	metadata, err := json.Marshal(log.Metadata())
+	if err != nil {
+		return errors.Join(audit.ErrEntryRefused, err)
+	}
+	_, err = r.db.ExecContext(ctx, `
+		INSERT INTO audit_logs (
+			id, tenant_id, actor_id, actor_email, actor_ip, actor_agent,
+			action, resource_type, resource_id, resource_name,
+			changes, result, severity, message, metadata,
+			request_id, session_id, logged_at
+		)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
+		ON CONFLICT (id) DO NOTHING`,
+		log.ID().String(), nullableID(log.TenantID()), nullableID(log.ActorID()), nullString(log.ActorEmail()),
+		nullString(log.ActorIP()), nullString(log.ActorUserAgent()), log.Action().String(), log.ResourceType().String(),
+		nullString(log.ResourceID()), nullString(log.ResourceName()), changes, log.Result().String(), log.Severity().String(),
+		nullString(log.Message()), metadata, nullString(log.RequestID()), nullString(log.SessionID()), log.Timestamp())
+	if err == nil {
+		return nil
+	}
+	// Data exception, constraint, program limit: the content's own fault.
+	if class := sqlStateClass(err); class == "22" || class == "23" || class == "54" {
+		return errors.Join(audit.ErrEntryRefused, err)
+	}
+	return fmt.Errorf("failed to create audit log: %w", err)
+}
+
+// sqlStateClass is the first two characters of a database error's code.
+func sqlStateClass(err error) string {
+	var pqErr *pq.Error
+	if errors.As(err, &pqErr) && len(pqErr.Code) >= 2 {
+		return string(pqErr.Code[:2])
+	}
+	return ""
+}
+
 // auditInsertColumns is the number of parameters per audit row.
 const auditInsertColumns = 18
 

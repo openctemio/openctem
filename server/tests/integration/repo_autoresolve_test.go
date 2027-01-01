@@ -163,7 +163,7 @@ func TestRepoAutoResolve_UploadsAndV1NeverClose(t *testing.T) {
 	// The tenant accepts reports without a command (warn mode), so the v1
 	// report is applied: the point is that it still closes nothing.
 	p := sensorresult.Policy{TenantID: tid, Mode: sensorresult.ModeWarn}
-	if err := rr.results.SavePolicy(context.Background(), &p); err != nil {
+	if err := rr.results.SavePolicy(context.Background(), &p, nil); err != nil {
 		t.Fatal(err)
 	}
 	v1 := &sensor.Sensor{ID: rr.tn.sensor, TenantID: &tid, Type: sensor.SensorTypeWorker, Status: sensor.SensorStatusActive}

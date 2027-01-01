@@ -535,13 +535,18 @@ func (s *Service) ReevaluateMitigated(ctx context.Context, tenantID, commandID s
 	}
 	closeIDs, propose, _ := s.splitByClosureDecision(ctx, tenantID, fixed, vulnerability.ClosureMethodSourceReported)
 	s.proposeVA(ctx, tenantID, commandID, tool, propose, vulnerability.ClosureMethodSourceReported)
-	closed, err := s.vaStore.ResolveVerified(ctx, tenantID, tool, vaevidence.TriggerMitigated, closeIDs)
+	cctx, audited := s.withClosingEntry(ctx, tenantID, func(ids []shared.ID) auditapp.AuditEvent {
+		return vaClosedEvent(commandID, tool, vaevidence.TriggerMitigated, ids, len(propose))
+	})
+	closed, err := s.vaStore.ResolveVerified(cctx, tenantID, tool, vaevidence.TriggerMitigated, closeIDs)
 	if err != nil {
 		s.logger.Warn("mitigated findings not closed", "tenant_id", tenantID.String(), "error", logger.SanitizeError(err))
 		return 0
 	}
 	MarkToolStopped(ctx, s.findingRepo, s.logger, tenantID, tool, closed)
-	s.auditVAClosed(ctx, tenantID, commandID, tool, vaevidence.TriggerMitigated, closed, len(propose))
+	if !audited || len(closed) == 0 {
+		s.auditVAClosed(ctx, tenantID, commandID, tool, vaevidence.TriggerMitigated, closed, len(propose))
+	}
 	return len(closed)
 }
 
@@ -661,13 +666,19 @@ func (s *Service) evaluateVARescan(ctx context.Context, tenantID, commandID shar
 	default:
 		closeIDs, proposed, _ := s.splitByClosureDecision(ctx, tenantID, ev.fixed, vulnerability.ClosureMethodCoveredScan)
 		out.Proposed = s.proposeClosures(ctx, tenantID, commandID, cov, q, proposed, false, vulnerability.ClosureMethodCoveredScan)
-		closed, err := s.vaStore.ResolveVerified(ctx, tenantID, tool, vaevidence.TriggerRescan, closeIDs)
+		cctx, queued := s.withClosingEntry(ctx, tenantID, func(ids []shared.ID) auditapp.AuditEvent {
+			return vaClosedEvent(commandID, tool, vaevidence.TriggerRescan, ids, len(out.Proposed))
+		})
+		closed, err := s.vaStore.ResolveVerified(cctx, tenantID, tool, vaevidence.TriggerRescan, closeIDs)
 		if err != nil {
 			s.logger.Warn("rescan evidence: closing failed", "command_id", commandID.String(), "error", logger.SanitizeError(err))
 			return out
 		}
 		out.Resolved = closed
 		MarkToolStopped(ctx, s.findingRepo, s.logger, tenantID, tool, closed)
+		if queued && len(closed) > 0 {
+			return out // the entry is queued with the closing
+		}
 	}
 	s.auditVAClosed(ctx, tenantID, commandID, tool, vaevidence.TriggerRescan, out.Resolved, len(out.Proposed))
 	return out
@@ -682,23 +693,22 @@ func (s *Service) auditVAClosed(ctx context.Context, tenantID, commandID shared.
 	if s.auditSvc == nil && s.auditRepo == nil {
 		return
 	}
-	listed := make([]string, 0, min(len(closed), maxAuditedFindingIDs))
-	for i, id := range closed {
-		if i == maxAuditedFindingIDs {
-			break
-		}
-		listed = append(listed, id.String())
+	event := vaClosedEvent(commandID, tool, trig, closed, proposed)
+	if err := s.writeIngestAuditLog(ctx, auditapp.AuditContext{TenantID: tenantID.String()}, event); err != nil {
+		s.logger.Warn("failed to write evidence close audit log", "error", err)
 	}
+}
+
+// vaClosedEvent is the entry of the findings closed by evidence.
+func vaClosedEvent(commandID shared.ID, tool string, trig vaevidence.Trigger, closed []shared.ID, proposed int) auditapp.AuditEvent {
 	event := auditapp.NewSuccessEvent(audit.ActionIngestSourceResolved, audit.ResourceTypeIngest, commandID.String())
 	event.ResourceName = logValue(tool)
 	event.Message = "findings closed by evidence: a host check proved the check ran and did not find them"
 	event.Metadata = map[string]any{
 		"trigger": trig.Name(), vaKeyToolName: logValue(tool), vaKeyCount: len(closed), vaKeyProposed: proposed,
-		auditFindingIDs: listed, auditFindingIDsTruncated: len(closed) > maxAuditedFindingIDs,
+		auditFindingIDs: auditedIDs(closed), auditFindingIDsTruncated: len(closed) > maxAuditedFindingIDs,
 	}
-	if err := s.writeIngestAuditLog(ctx, auditapp.AuditContext{TenantID: tenantID.String()}, event); err != nil {
-		s.logger.Warn("failed to write evidence close audit log", "error", err)
-	}
+	return event
 }
 
 // vaCheckedNames lists the inventory names the checks cover: each machine's

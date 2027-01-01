@@ -1239,6 +1239,13 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 	w.ControllerManager.Register(controller.NewAssetPortsController(postgres.NewAssetPortRepository(&postgres.DB{DB: deps.DB}), 0,
 		log.With("controller", "asset-ports")))
 
+	// The audit entries of report intake, queued with what they record
+	// (docs/specs/intake-audit-entries.md).
+	w.ControllerManager.Register(controller.NewAuditEntriesController(
+		postgres.NewDurableJobRepository(&postgres.DB{DB: deps.DB}),
+		jobs.AuditEntryHandler(postgres.NewAuditRepository(&postgres.DB{DB: deps.DB}), log), 0,
+		log.With("controller", "audit-entries")))
+
 	// Durable jobs: ticket status sync and invitation e-mails, queued in the
 	// transaction of the change that needs them.
 	if svc != nil {
