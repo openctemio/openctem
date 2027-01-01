@@ -47,6 +47,8 @@ export interface SuppressionRule {
   expires_at?: string | null
   created_at: string
   updated_at: string
+  /** A stored rule that no criterion narrows; a new one is refused. */
+  covers_everything?: boolean
   /**
    * Set when the platform gave the rule an end it did not have (rules made
    * before an end was required); cleared when someone edits the rule.

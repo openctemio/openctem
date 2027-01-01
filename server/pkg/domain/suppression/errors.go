@@ -18,6 +18,10 @@ var (
 	ErrInvalidCriteria   = errors.New("invalid suppression criteria")
 	ErrSuppressionExists = errors.New("finding already suppressed by this rule")
 
+	// ErrRuleCoversEverything: no criterion narrows the rule
+	// (docs/specs/suppression-rule-criteria.md).
+	ErrRuleCoversEverything = fmt.Errorf("%w: the rule would cover every finding: name a rule ID, a path or an asset", shared.ErrValidation)
+
 	// ErrSelfApproval: the requester tried to approve their own rule while
 	// another person could approve it (owner decision B16).
 	ErrSelfApproval = fmt.Errorf("%w: a suppression rule must be approved by someone other than its requester", shared.ErrForbidden)

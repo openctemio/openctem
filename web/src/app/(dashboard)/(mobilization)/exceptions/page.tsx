@@ -458,6 +458,11 @@ export default function ExceptionsPage() {
               <span className="truncate font-medium" title={row.original.name}>
                 {row.original.name}
               </span>
+              {row.original.covers_everything && (
+                <Badge variant="outline" className="shrink-0">
+                  {t('exceptions.page.coversEverythingBadge', 'Covers everything')}
+                </Badge>
+              )}
               {row.original.review_flagged_at && (
                 <Badge variant="outline" className="shrink-0">
                   {t('exceptions.page.reviewBadge', 'Review')}
@@ -752,6 +757,11 @@ export default function ExceptionsPage() {
                 facts={
                   <>
                     <SuppressionStatusBadge status={r.status} />
+                    {r.covers_everything && (
+                      <Badge variant="outline">
+                        {t('exceptions.page.coversEverythingBadge', 'Covers everything')}
+                      </Badge>
+                    )}
                     {r.review_flagged_at && (
                       <Badge variant="outline">{t('exceptions.page.reviewBadge', 'Review')}</Badge>
                     )}
