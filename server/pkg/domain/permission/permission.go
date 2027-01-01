@@ -18,7 +18,11 @@
 //   - assets:read
 package permission
 
-import "slices"
+import (
+	"slices"
+
+	"github.com/openctemio/openctem/server/pkg/domain/aiperm"
+)
 
 // Permission represents a granular permission for a specific action on a resource.
 type Permission string
@@ -501,32 +505,33 @@ const (
 // =============================================================================
 
 const (
-	// AI Triage permissions (ai_triage:*)
-	AITriageRead    Permission = "ai_triage:read"
-	AITriageTrigger Permission = "ai_triage:trigger"
+	// AI permissions (ai:*). The database still holds the earlier names
+	// (pkg/domain/aiperm).
+	AITriageRead    Permission = "ai:runs:read"
+	AITriageTrigger Permission = "ai:work:assign"
 	// AIWorkTake lets an AI agent the person connected take the work that person
 	// gives it. The person agrees to the kinds of work on the connection first.
-	AIWorkTake Permission = "ai_work:take"
+	AIWorkTake Permission = "ai:work:assign_own"
 
 	// AIKnowledgeRead views the knowledge sources AI agents may retrieve
 	// (names, state, counts; never the text).
-	AIKnowledgeRead Permission = "ai_knowledge:read"
+	AIKnowledgeRead Permission = "ai:knowledge:read"
 	// AIKnowledgeManage adds, approves, rejects, disables and deletes
 	// knowledge, and previews what an AI agent would retrieve. AI agents
 	// never hold it.
-	AIKnowledgeManage Permission = "ai_knowledge:manage"
+	AIKnowledgeManage Permission = "ai:knowledge:manage"
 
 	// Managing AI (docs/specs/ai-rights.md). Only people hold these (PersonOnly).
 	// AISettingsRead sees how AI is set up, never the key of the provider.
-	AISettingsRead Permission = "ai_settings:read"
+	AISettingsRead Permission = "ai:settings:read"
 	// AISettingsLimit pauses AI, turns parts of it off and lowers limits. What
 	// loosens stays with owners and administrators.
-	AISettingsLimit Permission = "ai_settings:limit"
+	AISettingsLimit Permission = "ai:settings:limit"
 	// AIAccessManage changes the list of who can use AI, up to the level its
 	// holder has on it, never for themselves.
-	AIAccessManage Permission = "ai_access:manage"
+	AIAccessManage Permission = "ai:access:manage"
 	// AIConnectionsManage sees, ends and narrows the AI connections of everyone.
-	AIConnectionsManage Permission = "ai_connections:manage"
+	AIConnectionsManage Permission = "ai:connections:manage"
 )
 
 // AllPermissions returns all defined permissions.
@@ -641,7 +646,7 @@ func (p Permission) IsValid() bool {
 
 // ParsePermission parses a string to a Permission.
 func ParsePermission(s string) (Permission, bool) {
-	p := Permission(s)
+	p := Permission(aiperm.Canonical(s))
 	return p, p.IsValid()
 }
 

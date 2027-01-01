@@ -81,6 +81,16 @@ Steady answers
 - **R19.** A temporary sign-in pause on an account does not end an administrator's open console session. Suspending,
   deactivating or removing the account ends it on the next request.
 
+Limits by address
+
+- **R22.** A limit counted by address takes an IPv4 address as it is, also when written as IPv4-mapped IPv6, and an IPv6
+  address as its /64. The failures that ask for the security check are counted the same way. Logs and audit entries keep
+  the address itself.
+- **R23.** A sign-in that succeeds does not count against the login limit of its address, and a correct second step does
+  not count against that address either. The slot is taken before the check and given back after it, so tries sent at
+  the same time are still limited: more than the limit of correct sign-ins at one instant can still be asked to wait.
+  Without the shared store each replica counts the same way by itself.
+
 Finding the cause
 
 - **R13.** The service log line of a refused sign-in says why, as a fixed code (`wrong_password`, `account_locked`,
@@ -162,6 +172,8 @@ address.
     ends with a space. A password that is accepted never shows it.
 18. **Open console session** (R19): a pause on the account leaves the session working; suspending or deactivating the
     account ends it on the next request.
+19. **Office behind one address** (R23): 50 correct sign-ins in a minute all succeed; with and without the shared store.
+20. **One IPv6 network** (R22): six wrong tries from two addresses of one /64 are limited; another /64 is not.
 
 ## Permissions and isolation
 
@@ -215,6 +227,8 @@ address.
 | R14 | `internal/infra/http/routes`: `TestAdminPlatformUser_FailedSignIns_DB`; `web/console`: `failed-sign-ins.test.tsx` |
 | R16 | `TestHold_*`, `TestRefusedSignIn_SameWorkForEveryAddress_DB`, `TestRefusedSignIn_RightPassword_DB`, `TestRefusedSignIn_AfterTheCheck_DB`, `TestRefusedSignIn_CountedBeforeTheWait_DB`, `TestStart_RefusalAfterTheRightPasswordWaits`, `TestSignInAnswers_PastTheLock_DB` |
 | R17 | `TestSignUp_SameWorkForEveryAddress_DB`, `TestSignUp_ControlCharacterInName_DB`, `TestSignUpAnswers_SameForUnusualFields_DB`, `TestSubmit_Refusals` |
+| R22 | `pkg/httpsec`: `TestNetworkKey`; `internal/infra/http/middleware`: `TestSignInLimit_IPv6NetworkIsOneAddress` |
+| R23 | `TestSignInLimit_*`; `internal/infra/http/routes`: `TestConsoleSignInBudget_CorrectSignInsDoNotCount_DB` |
 | R18 | `TestSignUp_AtTheSameMoment_DB`, `TestSignUpAnswers_AtTheSameMoment_DB` |
 | R19 | `internal/server`: `TestConsoleSession_FollowsTheAccount_DB` |
 

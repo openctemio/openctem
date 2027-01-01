@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/openctemio/openctem/server/pkg/domain/aiperm"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
@@ -127,7 +128,7 @@ func Reconstruct(
 		description: description,
 		keyHash:     keyHash,
 		keyPrefix:   keyPrefix,
-		scopes:      scopes,
+		scopes:      aiperm.CanonicalAll(scopes),
 		rateLimit:   rateLimit,
 		status:      status,
 		expiresAt:   expiresAt,
@@ -211,7 +212,7 @@ func (k *APIKey) SetDescription(desc string) {
 }
 
 func (k *APIKey) SetScopes(scopes []string) {
-	k.scopes = scopes
+	k.scopes = aiperm.CanonicalAll(scopes)
 	k.updatedAt = time.Now()
 }
 

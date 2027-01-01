@@ -1,9 +1,9 @@
 'use client'
 
-import { useState } from 'react'
 import { Check, Copy } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
+import { useCopied } from '@/hooks/use-copied'
 import { copyToClipboard } from '@/lib/clipboard'
 import { useTranslation } from '@/context/i18n-provider'
 
@@ -24,7 +24,7 @@ export function CopyableValue({
   caption?: string
 }) {
   const { t } = useTranslation()
-  const [copied, setCopied] = useState(false)
+  const { copied, markCopied } = useCopied(1500)
   return (
     <div className="min-w-0 space-y-1">
       <Label className="text-cap text-muted-foreground">
@@ -45,8 +45,7 @@ export function CopyableValue({
           aria-label={t('admin.copyableUrl.copy', 'Copy {label}', { label })}
           onClick={async () => {
             await copyToClipboard(value)
-            setCopied(true)
-            setTimeout(() => setCopied(false), 1500)
+            markCopied()
           }}
         >
           {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}

@@ -34,15 +34,15 @@ vi.mock('../../api/use-roles', async (orig) => {
   })
   const modules = [
     aiModule('ai_triage', [
-      perm('ai_triage:read', true),
-      perm('ai_triage:trigger'),
-      perm('ai_work:take'),
-      perm('ai_knowledge:read', true),
-      perm('ai_knowledge:manage'),
-      perm('ai_settings:read', true),
-      perm('ai_settings:limit'),
-      perm('ai_access:manage'),
-      perm('ai_connections:manage'),
+      perm('ai:runs:read', true),
+      perm('ai:work:assign'),
+      perm('ai:work:assign_own'),
+      perm('ai:knowledge:read', true),
+      perm('ai:knowledge:manage'),
+      perm('ai:settings:read', true),
+      perm('ai:settings:limit'),
+      perm('ai:access:manage'),
+      perm('ai:connections:manage'),
     ]),
     aiModule('findings', [perm('findings:write')]),
   ]
@@ -95,7 +95,7 @@ beforeEach(() => {
 
 describe('the AI group of the role editor', () => {
   it('shows three parts, one row per permission, the list notice and the footer', async () => {
-    await open(['ai_triage:trigger'])
+    await open(['ai:work:assign'])
     const group = screen.getByTestId('ai-permissions')
     expect(
       within(group)
@@ -146,7 +146,7 @@ describe('the AI group of the role editor', () => {
 
   it('keeps AI permissions removable when the AI module is off', async () => {
     enabled.ids = ['findings']
-    const user = await open(['ai_triage:trigger', 'findings:write'])
+    const user = await open(['ai:work:assign', 'findings:write'])
     expect(box('Giao phát hiện cho AI')).toBeChecked()
     // Held ones and the management ones stay; the rest of the group does not.
     expect(box('Chọn ai được dùng AI')).toBeInTheDocument()

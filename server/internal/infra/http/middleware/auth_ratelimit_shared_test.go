@@ -56,6 +56,20 @@ func (c *fakeCounter) Allow(_ context.Context, key string) (*redisinfra.Middlewa
 	return &redisinfra.MiddlewareRateLimitResult{Allowed: true, Remaining: c.limit - s.counts[k], ResetAt: time.Now().Add(time.Minute)}, nil
 }
 
+// Refund gives back the slot of one allowed request.
+func (c *fakeCounter) Refund(_ context.Context, key, _ string) error {
+	s := c.store
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.fail {
+		return errors.New("redis: connection refused")
+	}
+	if k := c.name + ":" + key; s.counts[k] > 0 {
+		s.counts[k]--
+	}
+	return nil
+}
+
 func newSharedRL(t *testing.T, store middleware.AuthRateLimitBackend, scope string) *middleware.AuthRateLimiter {
 	t.Helper()
 	rl := middleware.NewDistributedAuthRateLimiter(middleware.DefaultAuthRateLimitConfig(), nil, store, scope)

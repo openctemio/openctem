@@ -65,7 +65,7 @@ describe('AITriageButton', () => {
     hasModule = true
     inCheck = undefined
     result = null
-    perms = ['ai_triage:read', 'ai_triage:trigger']
+    perms = ['ai:runs:read', 'ai:work:assign']
     config = { isEnabled: true }
     connected = false
   })
@@ -83,8 +83,8 @@ describe('AITriageButton', () => {
   })
 
   it.each([
-    ['the work is not readable', ['ai_triage:read', 'ai_triage:trigger'], undefined],
-    ['without ai_triage:read', ['ai_triage:trigger'], 'c1'],
+    ['the work is not readable', ['ai:runs:read', 'ai:work:assign'], undefined],
+    ['without ai:runs:read', ['ai:work:assign'], 'c1'],
   ])('says why it does not ask, without a link (%s)', async (_n, granted, check_id) => {
     perms = granted
     inCheck = { at_it: false, state: 'on_hold', reason: 'model_away', check_id }
@@ -112,8 +112,8 @@ describe('AITriageButton', () => {
     expect(container).toBeEmptyDOMElement()
   })
 
-  it('renders nothing without the ai_triage:trigger permission', () => {
-    perms = ['ai_triage:read']
+  it('renders nothing without the ai:work:assign permission', () => {
+    perms = ['ai:runs:read']
     const { container } = render(<AITriageButton findingId="f1" />)
     expect(container).toBeEmptyDOMElement()
   })
