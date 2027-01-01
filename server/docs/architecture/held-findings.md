@@ -73,6 +73,19 @@ An origin's own error page served through the edge is not an edge page and is no
 that matches on status codes alone there needs a comparison with a random path of the same shape (`soft_404`,
 sensor side).
 
+## A blocked sighting does not reopen
+
+A closed finding is reopened when a scan sees it again. A result whose own evidence the match screen holds with
+`edge_block_page` or `throttled_response` is not such a sighting: the scanner read the edge's or the limiter's
+answer, not the application's (`internal/app/ingest/blocked_sighting.go`).
+
+- The finding keeps its status. The sighting is recorded like any other (last seen, scan, evidence).
+- Its timeline gets one entry per report, reason `seen_behind_block_page` with the hold codes.
+- A later clean sighting reopens it as usual. When one report names the finding several times, one clean result
+  is enough.
+
+`target_throttled` and `timing_based` do not change reopening.
+
 ## When a hold is released
 
 A later run that sights a held finding again releases it (`unchecked`, `hold_reasons` empty):

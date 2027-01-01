@@ -76,6 +76,7 @@ export const ACTIVITY_REASONS: Record<string, string> = {
   second_look_sample: 'Picked for a second look',
   secret_not_observed: 'The secret was not seen in this scan',
   seen_again: 'Seen again shortly after it was closed automatically',
+  seen_behind_block_page: 'Seen only behind a block page or rate limit; not reopened',
   seen_in_older_commit: 'Seen in a scan of an older commit',
   sla_policy_changed: 'The deadline policy changed',
   source_mitigated: 'The source reports it as fixed',
