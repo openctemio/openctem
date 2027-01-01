@@ -9,8 +9,8 @@ invented data.
 A button has a pale edge and a field a clear one. Both sit on the card surface,
 and only a floating layer casts a shadow.
 
-| Light                                                                  | Dark                                                                 |
-| ---------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| Light                                                                 | Dark                                                                |
+| --------------------------------------------------------------------- | ------------------------------------------------------------------- |
 | ![Calm buttons, light](../images/visual-style/calm-buttons-light.png) | ![Calm buttons, dark](../images/visual-style/calm-buttons-dark.png) |
 
 **Use it** for every button and field, through the shared kit.
@@ -29,8 +29,8 @@ light, one step brighter in dark), `--input` for fields (3:1).
 A list is one card on the page, with a pale frame and lighter lines between the
 rows. The header and the pinned columns have the colour of the rows.
 
-| Light                                                                  | Dark                                                                 |
-| ---------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| Light                                                                 | Dark                                                                |
+| --------------------------------------------------------------------- | ------------------------------------------------------------------- |
 | ![List surface, light](../images/visual-style/list-surface-light.png) | ![List surface, dark](../images/visual-style/list-surface-dark.png) |
 
 **Use it** for every list of objects, through the shared data table.
@@ -51,8 +51,8 @@ Labels in a list row are small and quiet: a fill or an edge, never both, with
 space between them. The eye lands on a pale violet P0 and a pale red overdue
 date.
 
-| Light                                                            | Dark                                                           |
-| ---------------------------------------------------------------- | -------------------------------------------------------------- |
+| Light                                                           | Dark                                                          |
+| --------------------------------------------------------------- | ------------------------------------------------------------- |
 | ![Row chips, light](../images/visual-style/row-chips-light.png) | ![Row chips, dark](../images/visual-style/row-chips-dark.png) |
 
 **Use it** for every value that labels an object in a row or a card, through the
