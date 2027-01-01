@@ -1240,6 +1240,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		handlers.Exposure.SetItemsView(svc.ActiveGate)
 	}
 	handlers.Scope.SetHiddenPrograms(svc.BountyProgram)
+	handlers.ScanWorkflow.SetRunPrograms(svc.BountyProgram)
 	if svc.Scan != nil && svc.ActiveGate != nil {
 		handlers.Scope.SetDryRun(svc.Scan, svc.ActiveGate)
 		handlers.Scope.SetNotDecidedReader(svc.ActiveGate)

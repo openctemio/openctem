@@ -109,3 +109,19 @@ describe('the count of what waits for approval', () => {
     await waitFor(() => expect(tile(/^Waiting/)).toHaveTextContent('Not measured'))
   })
 })
+
+describe('a reader limited to part of the organization', () => {
+  it('is told the inventory figures are their part', async () => {
+    exclusions = { data: [], total: 0, status_counts: {} }
+    api.get.mockImplementation(async (url: string) => {
+      if (url.includes('/scope/stats'))
+        return { scoped: true, inventory_in_scope: 1, inventory_not_covered: 0 }
+      if (url.includes('/scope/exclusions')) return exclusions
+      return { data: [], total: 5, status_counts: { active: 5 } }
+    })
+    show()
+    await waitFor(() =>
+      expect(tile(/^In scope/)).toHaveTextContent('Covers 1 known asset in your part')
+    )
+  })
+})

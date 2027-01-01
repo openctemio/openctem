@@ -31,13 +31,16 @@ import (
 //   - scope_drift_size     COUNT(external-surface assets: domain, subdomain, ip_address,
 //     certificate) first seen in window, not deleted, not rejected (RFC-036 §6.9)
 //
-// A cycle measures its own scope (scope_assets = the snapshot's size): once
-// it has a scope snapshot (taken when it is activated), the finding metrics (mttr_hours, findings_opened,
-// findings_resolved, p_class_churn, validation_coverage, p0/p1_resolved) count
-// only findings on the snapshot's assets. A cycle without a snapshot keeps
-// counting the whole organization. scope_drift_size is new surface outside
-// any snapshot by definition, and the risk snapshot metrics are daily
-// organization totals; both stay organization-wide.
+// A cycle measures its own scope: the finding metrics (mttr_hours,
+// findings_opened, findings_resolved, p_class_churn, validation_coverage,
+// p0/p1_resolved) count only findings on the assets of the snapshot taken when
+// the cycle was activated (scope_assets = how many). A cycle with an empty
+// snapshot has no figures at all: it never borrows the organization's. Whether
+// a cycle is limited to services is read from its charter, and for such a cycle
+// the open P0/P1 backlog is counted on its assets too. scope_drift_size (new
+// surface outside any snapshot) and the risk scores (daily organization
+// totals) exist only for the whole organization; see
+// ctemcycle.OrganizationWideKeys.
 type CTEMCycleMetricsRepository struct {
 	db *DB
 }
@@ -86,14 +89,18 @@ func (r *CTEMCycleMetricsRepository) Compute(
 	tid := tenantID.String()
 	out := ctemcycle.CycleMetricSet{}
 
-	// scope narrows the finding metrics to the cycle's snapshot ($4 is the
-	// cycle id in each of those queries).
-	scope, err := r.scopeOf(ctx, cycleID)
+	scope, err := r.scopeOf(ctx, tenantID, cycleID)
 	if err != nil {
 		return nil, err
 	}
 	cid := cycleID.String()
 	out[ctemcycle.MetricScopeAssets] = float64(scope.assets)
+	if scope.services {
+		out[ctemcycle.MetricServiceScoped] = 1
+	}
+	if scope.assets == 0 {
+		return out, nil
+	}
 
 	// mttr_hours — mean hours from first detection (the earlier of
 	// first_detected_at and created_at) to resolution, for
@@ -217,49 +224,86 @@ func (r *CTEMCycleMetricsRepository) Compute(
 	if err := r.computeRiskSnapshotMetrics(ctx, tid, start, end, out); err != nil {
 		return nil, err
 	}
+	// The daily snapshot counts the organization's backlog; a cycle limited to
+	// services counts its own.
+	if scope.services {
+		if err := r.computeOpenAtClose(ctx, tid, start, end, cid, scope, out); err != nil {
+			return nil, err
+		}
+	}
 
 	return out, nil
 }
 
-// cycleScope is the "row is in the cycle's snapshot" predicate of the finding
-// metrics. Every query passes the cycle id as $4; without a snapshot the
-// predicate only references it, so the whole organization is counted.
+// computeOpenAtClose counts the P0/P1 findings on the cycle's assets that were
+// open at the end of the window, with the daily risk snapshot's definition of
+// an open finding (no held, compliance or program-only findings).
+func (r *CTEMCycleMetricsRepository) computeOpenAtClose(
+	ctx context.Context, tid string, start, end time.Time, cid string, scope cycleScope, out ctemcycle.CycleMetricSet,
+) error {
+	open := "(" + vulnerability.OpenStatusSQL("status") + " AND " + vulnerability.NotHeldSQL("verification_state") + ")"
+	var p0, p1 int64
+	if err := r.db.QueryRowContext(ctx, `
+		SELECT COUNT(*) FILTER (WHERE priority_class = 'P0'),
+		       COUNT(*) FILTER (WHERE priority_class = 'P1')
+		  FROM findings
+		 WHERE tenant_id = $1 AND NOT branch_only AND NOT asset_out_of_scope
+		   AND practice <> '`+string(vulnerability.PracticeCompliance)+`'
+		   AND NOT EXISTS (SELECT 1 FROM assets pa
+		                    WHERE pa.tenant_id = findings.tenant_id AND pa.id = findings.asset_id AND pa.program_only)
+		   AND $2::timestamptz <= $3::timestamptz AND created_at < $3
+		   AND (`+open+` OR resolved_at >= $3)`+scope.asset("asset_id")+`
+	`, tid, start, end, cid).Scan(&p0, &p1); err != nil {
+		return fmt.Errorf("compute p0/p1 open at close: %w", err)
+	}
+	out[ctemcycle.MetricP0OpenAtClose] = float64(p0)
+	out[ctemcycle.MetricP1OpenAtClose] = float64(p1)
+	return nil
+}
+
+// cycleScope is what a cycle measures: whether its charter limits it to
+// services, and the assets of its snapshot. Every finding query passes the
+// cycle id as $4.
 type cycleScope struct {
-	snapshot bool
+	services bool
 	assets   int64
 }
 
-// noSnapshotPred keeps $4 referenced (its type known) when nothing narrows.
-const noSnapshotPred = " AND $4::uuid IS NOT NULL"
-
 // asset narrows on an asset id column. col is a code constant, never input.
 func (c cycleScope) asset(col string) string {
-	if !c.snapshot {
-		return noSnapshotPred
-	}
 	return " AND " + col + " IN (SELECT s.asset_id FROM ctem_cycle_scope_snapshots s WHERE s.cycle_id = $4::uuid)"
 }
 
 // finding narrows through a finding id column, for rows that carry no asset
 // of their own (priority changes). The finding must be the tenant's ($1).
 func (c cycleScope) finding(col string) string {
-	if !c.snapshot {
-		return noSnapshotPred
-	}
 	return " AND EXISTS (SELECT 1 FROM findings sf WHERE sf.id = " + col +
 		" AND sf.tenant_id = $1" + c.asset("sf.asset_id") + ")"
 }
 
-// scopeOf counts the cycle's scope snapshot (the cycle is already known to
-// be the tenant's: window checked it).
-func (r *CTEMCycleMetricsRepository) scopeOf(ctx context.Context, cycleID shared.ID) (cycleScope, error) {
-	var n int64
+// scopeOf reads the cycle's charter scope and counts its snapshot.
+func (r *CTEMCycleMetricsRepository) scopeOf(ctx context.Context, tenantID, cycleID shared.ID) (cycleScope, error) {
+	var (
+		n       int64
+		charter []byte
+	)
 	if err := r.db.QueryRowContext(ctx,
-		`SELECT COUNT(*) FROM ctem_cycle_scope_snapshots WHERE cycle_id = $1`,
-		cycleID.String()).Scan(&n); err != nil {
-		return cycleScope{}, fmt.Errorf("cycle snapshot count: %w", err)
+		`SELECT (SELECT COUNT(DISTINCT s.asset_id) FROM ctem_cycle_scope_snapshots s WHERE s.cycle_id = c.id),
+		        COALESCE(c.charter, '{}'::jsonb)
+		   FROM ctem_cycles c WHERE c.id = $1 AND c.tenant_id = $2`,
+		cycleID.String(), tenantID.String()).Scan(&n, &charter); err != nil {
+		return cycleScope{}, fmt.Errorf("cycle scope: %w", err)
 	}
-	return cycleScope{snapshot: n > 0, assets: n}, nil
+	return cycleScope{services: serviceScoped(charter), assets: n}, nil
+}
+
+// serviceScoped reports whether a stored charter limits its cycle to services.
+func serviceScoped(charter []byte) bool {
+	var c map[string]any
+	if json.Unmarshal(charter, &c) != nil {
+		return false
+	}
+	return ctemcycle.ServiceScoped(c)
 }
 
 // computeRiskSnapshotMetrics reads the tenant's daily risk_snapshots to
@@ -473,6 +517,7 @@ func (r *CTEMCycleMetricsRepository) ListClosedForTenant(
 	const q = `
 		SELECT c.id,
 		       c.name,
+		       COALESCE(c.charter, '{}'::jsonb),
 		       COALESCE(c.closed_at, c.updated_at) AS closed_at,
 		       m.metric_type,
 		       m.value::double precision,
@@ -480,6 +525,8 @@ func (r *CTEMCycleMetricsRepository) ListClosedForTenant(
 		  FROM ctem_cycles c
 		  JOIN ctem_cycle_metrics m ON m.cycle_id = c.id
 		 WHERE c.tenant_id = $1 AND c.status = 'closed'
+		   -- a cycle with no assets has no figures to trend or to score
+		   AND EXISTS (SELECT 1 FROM ctem_cycle_scope_snapshots s WHERE s.cycle_id = c.id)
 		 ORDER BY closed_at ASC, c.id, m.computed_at DESC
 	`
 	rows, err := r.db.QueryContext(ctx, q, tenantID.String())
@@ -496,8 +543,9 @@ func (r *CTEMCycleMetricsRepository) ListClosedForTenant(
 			idStr, name, metricType string
 			closedAt, computedAt    time.Time
 			value                   float64
+			charter                 []byte
 		)
-		if err := rows.Scan(&idStr, &name, &closedAt, &metricType, &value, &computedAt); err != nil {
+		if err := rows.Scan(&idStr, &name, &charter, &closedAt, &metricType, &value, &computedAt); err != nil {
 			return nil, fmt.Errorf("scan closed cycle metric: %w", err)
 		}
 		cm, ok := byID[idStr]
@@ -507,10 +555,11 @@ func (r *CTEMCycleMetricsRepository) ListClosedForTenant(
 				return nil, fmt.Errorf("parse cycle id: %w", perr)
 			}
 			cm = &ctemcycle.CycleMetrics{
-				CycleID:  cid,
-				Name:     name,
-				ClosedAt: closedAt,
-				Metrics:  make(map[string]float64),
+				CycleID:       cid,
+				Name:          name,
+				ClosedAt:      closedAt,
+				ServiceScoped: serviceScoped(charter),
+				Metrics:       make(map[string]float64),
 			}
 			byID[idStr] = cm
 			order = append(order, idStr)

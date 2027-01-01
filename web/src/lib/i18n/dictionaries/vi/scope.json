@@ -963,6 +963,7 @@
   "scope.view.change": "Thay đổi",
   "scope.view.in": "Trong phạm vi",
   "scope.view.inCovers": "Bao phủ {count} tài sản đã biết",
+  "scope.view.inCoversPart": "Bao phủ {count} tài sản đã biết trong phần của bạn",
   "scope.view.inHint": "Chúng tôi kiểm tra những mục này.",
   "scope.view.out": "Ngoài phạm vi",
   "scope.view.outHint": "Luôn được ưu tiên: không lượt quét mới nào bắt đầu, lượt đang chạy vẫn có thể chạy hết.",
@@ -970,6 +971,7 @@
   "scope.view.undecidedEmpty": "Không còn gì cần quyết định",
   "scope.view.undecidedEmptyHint": "Mọi tài sản tìm thấy đều đã ở trong hoặc ngoài phạm vi.",
   "scope.view.undecidedHint": "Đã tìm thấy, không thuộc danh sách nào.",
+  "scope.view.undecidedPartHint": "Đã tìm thấy trong phần của bạn, không thuộc danh sách nào.",
   "scope.view.waiting": "Đang chờ duyệt",
   "scope.view.waitingHint": "Thay đổi cần người khác duyệt."
 }

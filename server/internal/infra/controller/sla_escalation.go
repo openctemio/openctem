@@ -239,6 +239,9 @@ type SLAEscalationController struct {
 	// overdueMail queues e-mail to the people the breached findings are
 	// assigned to. Nil → none.
 	overdueMail OverdueMailQueue
+	// overdue tells people in the app about the overdue findings they may
+	// see. Nil → nobody.
+	overdue *overdueNotices
 }
 
 // OverdueMailQueue queues work e-mail about findings of one organization that
@@ -292,6 +295,9 @@ func (c *SLAEscalationController) Reconcile(ctx context.Context) (int, error) {
 	}
 	if _, err := c.runPasses(ctx, warningSelectUpdateQuery, c.publishWarnings); err != nil {
 		c.logger.Warn("sla warning pass failed", "error", err)
+	}
+	if err := c.tellOverdue(ctx); err != nil {
+		c.logger.Warn("overdue notices failed", "error", logger.SanitizeError(err))
 	}
 	return total, nil
 }

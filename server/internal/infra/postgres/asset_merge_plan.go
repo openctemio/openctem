@@ -137,6 +137,12 @@ var assetMergeRefs = []mergeRef{
 	// One enrichment request per asset (RFC-075): the kept asset's request wins.
 	{table: "asset_enrichment_requests", column: "asset_id", tenantCol: "tenant_id", idCol: "ctid",
 		keys: []mergeKey{{}}},
+	// The assets a notice stands for, and those waiting for the next new-asset
+	// notice: the kept asset's own entry wins.
+	{table: "notification_assets", column: "asset_id", tenantCol: "tenant_id", idCol: "ctid",
+		keys: []mergeKey{{cols: []string{"notification_id"}}}},
+	{table: "new_asset_pending", column: "asset_id", tenantCol: "tenant_id", idCol: "ctid",
+		keys: []mergeKey{{}}},
 	// One rescore-queue row per asset: the kept asset's row wins (its score
 	// is recomputed once the merged findings move to it).
 	{table: "asset_risk_queue", column: "asset_id", tenantCol: "tenant_id", idCol: "ctid",

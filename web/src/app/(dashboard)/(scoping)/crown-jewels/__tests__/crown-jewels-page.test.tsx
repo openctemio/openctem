@@ -18,6 +18,10 @@ vi.mock('@/features/crown-jewels/api/use-crown-jewels', () => ({
   useDesignateCrownJewel: () => ({ trigger: designate, isMutating: false }),
   useUndesignateCrownJewel: () => ({ trigger: vi.fn(), isMutating: false }),
 }))
+let scoped = false
+vi.mock('@/features/scoping/api', () => ({
+  useScopingSummary: () => ({ data: { scoped } }),
+}))
 vi.mock('@/lib/permissions', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/permissions')>()),
   useHasPermission: () => canWrite,
@@ -54,6 +58,7 @@ const asset = {
 describe('crown jewels page', () => {
   beforeEach(() => {
     canWrite = true
+    scoped = false
     hookState = { data: { data: [asset], total: 1 }, isLoading: false }
     allAssetsCalls.length = 0
     reload.mockClear()
@@ -85,6 +90,14 @@ describe('crown jewels page', () => {
     expect(screen.queryByRole('button', { name: 'Actions for Payments DB' })).toBeNull()
     expect(screen.getByRole('button', { name: 'View details' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull()
+  })
+
+  it("says an empty register is only the reader's part when they are limited", () => {
+    scoped = true
+    hookState = { data: { data: [], total: 0 }, isLoading: false }
+    render(<CrownJewelsPage />)
+    expect(screen.getAllByText('No crown jewels in your part').length).toBeGreaterThan(0)
+    expect(screen.queryByText('No crown jewels yet')).toBeNull()
   })
 
   it('shows an error with retry instead of the empty state when the load fails', async () => {

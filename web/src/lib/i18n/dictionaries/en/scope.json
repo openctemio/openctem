@@ -963,6 +963,7 @@
   "scope.view.change": "Change",
   "scope.view.in": "In scope",
   "scope.view.inCovers": "Covers {count, plural, one {# known asset} other {# known assets}}",
+  "scope.view.inCoversPart": "Covers {count, plural, one {# known asset} other {# known assets}} in your part",
   "scope.view.inHint": "We test these.",
   "scope.view.out": "Out of scope",
   "scope.view.outHint": "Always wins: no new scan starts, one that is already running may still finish.",
@@ -970,6 +971,7 @@
   "scope.view.undecidedEmpty": "Nothing to decide",
   "scope.view.undecidedEmptyHint": "Every found asset is in scope or out of scope.",
   "scope.view.undecidedHint": "Found, in neither list.",
+  "scope.view.undecidedPartHint": "Found in your part, in neither list.",
   "scope.view.waiting": "Waiting",
   "scope.view.waitingHint": "Changes that need another person."
 }

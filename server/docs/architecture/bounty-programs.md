@@ -62,7 +62,13 @@ paste / CSV ──► bountyprogram.ParseScope ──► items (in / out / not s
                                                                    └─ never for program-only targets
                                    │
               scan_run_scope_snapshots ──► scope_snapshots (sha256, body)
+              scan_run_scope_decisions: why each target was or was not scanned
 ```
+
+A run also keeps, per decision and rule, its targets with the true counts and a
+bounded list of names, read through
+`GET /api/v1/scan-runs/{id}/scope-decisions` in the caller's data scope
+([spec](../specs/why-a-scan-was-allowed.md)).
 
 ## Rules of the model
 

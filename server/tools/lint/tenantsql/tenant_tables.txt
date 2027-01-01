@@ -13,6 +13,7 @@ ai_check_mails
 ai_check_opened
 ai_check_questions
 ai_checks
+ai_connection_refusals
 ai_knowledge_chunks
 ai_knowledge_documents
 ai_knowledge_drafts
@@ -260,6 +261,9 @@ mcp_oauth_grants
 mcp_oauth_requests
 name_resolutions
 nav_pins
+new_asset_pending
+new_asset_windows
+notification_assets
 notification_events
 notification_group_items
 notification_groups
@@ -316,6 +320,7 @@ scan_approval_requests
 scan_profiles
 scan_run_log_hosts
 scan_run_logs
+scan_run_scope_decisions
 scan_run_scope_snapshots
 scan_run_stage_plans
 scan_run_targets
@@ -363,6 +368,7 @@ sensor_tool_settings
 sensors
 settings
 signup_events
+sla_overdue_notices
 sla_policies
 software_product_aliases
 software_products
