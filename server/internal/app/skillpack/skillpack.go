@@ -29,8 +29,12 @@ const ZipRoot = "openctem-skills"
 
 const skillFile = "SKILL.md"
 
-// commonFiles are read by every run of a job, so the guide holds them.
-var commonFiles = []string{"references/working-rules.md", "references/openctem-tools.md", "references/openctem.md"}
+// commonFiles are read by every run of a job, so the guide holds them, where
+// the skill has them. Small models open a file they are only sent to in about
+// one run of four, so what decides the next step is here and not left out.
+var commonFiles = []string{
+	"references/working-rules.md", "references/openctem-tools.md", "references/openctem.md", "references/next-step.md",
+}
 
 const (
 	// kindSkill is the one skill with a file for each kind of finding.

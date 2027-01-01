@@ -31,7 +31,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { useTranslation } from '@/context/i18n-provider'
-import { ReasonAndCodeFields, useReasonAndCode } from './step-up-code-hint'
+import { isCodeRefusal, ReasonAndCodeFields, useReasonAndCode } from './step-up-code-hint'
 import { AdminApiError } from '@console/lib/admin-api/client'
 import {
   createInstanceScanZone,
@@ -160,13 +160,15 @@ function ZoneDialog({
   const [sensors, setSensors] = useState((zone?.sensor_ids ?? []).join('\n'))
   const [orgs, setOrgs] = useState((zone?.organization_ids ?? []).join('\n'))
   // Mounted only while the dialog is open, so it starts empty every time.
-  const rc = useReasonAndCode(true)
+  const rc = useReasonAndCode(true, { rideWindow: true, fillReason: true })
   const [busy, setBusy] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const ready =
-    name.trim() !== '' && lines(ranges).length > 0 && rc.reasonOk && rc.code.trim().length >= 6
+  // A key alone does not confirm here: a code, or the open window.
+  const codeGiven = rc.codeHidden || rc.code.trim().length >= 6
+
+  const ready = name.trim() !== '' && lines(ranges).length > 0 && rc.reasonOk && codeGiven
 
   const run = async (action: () => Promise<unknown>) => {
     setBusy(true)
@@ -182,6 +184,7 @@ function ZoneDialog({
           : t('admin.instanceZones.saveFailed')
       )
       // A code is good for one request: whatever came back, type a new one.
+      if (isCodeRefusal(e)) rc.revealCode()
       rc.setCode('')
     } finally {
       setBusy(false)
@@ -191,7 +194,7 @@ function ZoneDialog({
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
-    const confirm = { reason: rc.reason.trim(), totp_code: rc.code.trim() }
+    const confirm = { reason: rc.reason.trim(), totp_code: rc.submitCode }
     void run(async () => {
       const body = {
         name: name.trim(),
@@ -216,7 +219,7 @@ function ZoneDialog({
   const remove = () => {
     if (!zone) return undefined
     return run(() =>
-      deleteInstanceScanZone(zone.id, { reason: rc.reason.trim(), totp_code: rc.code.trim() })
+      deleteInstanceScanZone(zone.id, { reason: rc.reason.trim(), totp_code: rc.submitCode })
     )
   }
 
@@ -292,7 +295,7 @@ function ZoneDialog({
                 type="button"
                 variant="destructive"
                 className="me-auto"
-                disabled={busy || !rc.reasonOk || rc.code.trim().length < 6}
+                disabled={busy || !rc.reasonOk || (!rc.codeHidden && rc.code.trim().length < 6)}
                 onClick={() => setConfirmDelete(true)}
               >
                 {t('admin.instanceZones.delete')}

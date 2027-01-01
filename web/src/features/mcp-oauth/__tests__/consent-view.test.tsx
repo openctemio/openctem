@@ -19,16 +19,25 @@ vi.mock('@/context/tenant-provider', () => ({ useTenant: () => tenant }))
 
 let own: { role: string; can_change: boolean; ask?: string[] } | undefined
 let ownError: Error | undefined
+// The read ended without an answer and without an error.
+let accessSettled = false
 const readOwn = vi.fn()
 const changeAccess = vi.fn()
 vi.mock('@/features/ai-access/api/use-ai-access', () => ({
   useOwnAccess: () => ({
     data: own,
     error: ownError,
-    isLoading: own === undefined && !ownError,
+    isLoading: own === undefined && !ownError && !accessSettled,
     mutate: readOwn,
   }),
   useChangeAccess: () => changeAccess,
+}))
+let mayOpenGuide = true
+let canTurnOn = false
+vi.mock('@/lib/permissions', async (original) => ({
+  ...(await original<typeof import('@/lib/permissions')>()),
+  useHasPermission: () => mayOpenGuide,
+  useCanMutate: () => canTurnOn,
 }))
 vi.mock('@/hooks/use-my-user-id', () => ({ useMyUserId: () => 'me' }))
 
@@ -97,6 +106,9 @@ describe('ConsentView', () => {
     assign.mockReset()
     own = { role: 'use', can_change: false }
     ownError = undefined
+    accessSettled = false
+    mayOpenGuide = true
+    canTurnOn = false
   })
   afterEach(() => vi.unstubAllGlobals())
 
@@ -163,9 +175,9 @@ describe('ConsentView', () => {
     it('says that reading only takes no work, and lists that work at the other levels', async () => {
       serve({ access_levels: levels, access_level: 'all', work: { agreed: true } })
       render(<ConsentView requestId={REQUEST_ID} />)
-      expect(await screen.findByText('Take work you give, report back')).toBeInTheDocument()
+      expect(await screen.findByText('Give work to own AI app')).toBeInTheDocument()
       fireEvent.click(screen.getByRole('radio', { name: 'Read only' }))
-      expect(screen.queryByText('Take work you give, report back')).toBeNull()
+      expect(screen.queryByText('Give work to own AI app')).toBeNull()
       expect(screen.getByText(/takes no work/)).toBeInTheDocument()
     })
 
@@ -177,7 +189,7 @@ describe('ConsentView', () => {
         work: { agreed: true },
       })
       render(<ConsentView requestId={REQUEST_ID} />)
-      expect(await screen.findAllByText('Take work you give, report back')).toHaveLength(1)
+      expect(await screen.findAllByText('Give work to own AI app')).toHaveLength(1)
       expect(screen.queryByText('(not allowed by your organization)')).toBeNull()
     })
 
@@ -625,6 +637,112 @@ describe('ConsentView', () => {
     render(<ConsentView requestId={REQUEST_ID} />)
     expect(await screen.findByText('AI assistants are turned off')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Request access' })).toBeNull()
+    expect(screen.getByText(/An administrator can turn them on\./)).toBeVisible()
+    expect(screen.queryByRole('link', { name: 'Turn on in Policy' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Allow for Acme' })).toBeDisabled()
+  })
+
+  it('leads who may turn AI assistants on to the setting', async () => {
+    canTurnOn = true
+    fetchFn.mockImplementationOnce(
+      async () =>
+        new Response(JSON.stringify({ ...consent, blocked: 'mcp_disabled' }), { status: 200 })
+    )
+    render(<ConsentView requestId={REQUEST_ID} />)
+    expect(await screen.findByRole('link', { name: 'Turn on in Policy' })).toHaveAttribute(
+      'href',
+      '/settings/mcp?tab=policy'
+    )
+  })
+
+  // Every way the four answers of the server can meet: either Allow can be
+  // pressed, or exactly one reason stands on the page.
+  describe('Allow, or one reason', () => {
+    const REASONS = [
+      /AI assistants are turned off/,
+      /has not approved this application/,
+      /You cannot use AI yet/,
+      /Couldn't load your AI access/,
+      /allows none of what this application asks for/,
+      /asks for nothing you can allow here/,
+    ]
+    const some = consent.scopes
+    const none = some.map((s) => ({ ...s, granted: false }))
+    const READ = [{ level: 'read', scopes: [some[0].scope] }]
+    // A request that names no scope: the server lists what it offers.
+    const offered = (given: (write: boolean) => boolean) =>
+      ['assets.read', 'findings.read', 'pentest.read', 'read', 'tasks.read', 'write'].map((s) => ({
+        scope: `mcp:${s}`,
+        title: s,
+        write: s === 'write',
+        granted: given(s === 'write'),
+        not_allowed: false,
+      }))
+    const EVERY = [
+      { level: 'all', scopes: ['mcp:read', 'mcp:write'] },
+      { level: 'read', scopes: ['mcp:read'] },
+    ]
+    const cases = [undefined, 'mcp_disabled', 'client_not_allowed', 'device_flow_disabled'].flatMap(
+      (blocked) =>
+        ['use', 'work', 'none', 'unread', 'unknown'].flatMap((access) =>
+          [
+            { scopes: some },
+            { scopes: some, access_levels: READ, access_level: 'read' },
+            { scopes: none },
+            { scopes: [] },
+            { scopes: [], work: { agreed: false } },
+            { scopes: [], work: { agreed: true } },
+            { scopes: offered(() => true), access_levels: EVERY, access_level: 'all' },
+            { scopes: offered(() => true), access_levels: EVERY, access_level: 'read' },
+            { scopes: offered((write) => !write) },
+            { scopes: offered(() => false) },
+          ].flatMap((asked) => ['code', 'device'].map((flow) => ({ blocked, access, asked, flow })))
+        )
+    )
+
+    it.each(cases)('$blocked $access $asked $flow', async ({ blocked, access, asked, flow }) => {
+      own = ['use', 'work', 'none'].includes(access)
+        ? { role: access, can_change: false }
+        : undefined
+      ownError = access === 'unread' ? new TypeError('Failed to fetch') : undefined
+      accessSettled = access === 'unknown'
+      fetchFn.mockImplementationOnce(
+        async () => new Response(JSON.stringify({ ...consent, ...asked, blocked, flow }))
+      )
+      const { container } = render(<ConsentView requestId={REQUEST_ID} />)
+      await screen.findByRole('button', { name: 'Cancel' })
+      const allow = screen.queryByRole('button', { name: 'Allow for Acme' })
+      const text = container.textContent ?? ''
+      const said = REASONS.filter((r) => r.test(text))
+      expect(said).toHaveLength(allow && !allow.hasAttribute('disabled') ? 0 : 1)
+    })
+  })
+
+  describe('none of what it asks for', () => {
+    const NONE = /allows none of what this application asks for\. Ask an administrator\./
+    const nothing = { ...consent, scopes: consent.scopes.map((s) => ({ ...s, granted: false })) }
+    const answer = (body: unknown) =>
+      fetchFn.mockImplementationOnce(async () => new Response(JSON.stringify(body)))
+
+    it('says why Allow cannot be pressed and whom to ask', async () => {
+      answer(nothing)
+      render(<ConsentView requestId={REQUEST_ID} />)
+      expect(await screen.findByText(NONE)).toBeVisible()
+      expect(screen.getByRole('button', { name: 'Allow for Acme' })).toBeDisabled()
+    })
+
+    it('is not said while something can be allowed', async () => {
+      render(<ConsentView requestId={REQUEST_ID} />)
+      expect(await screen.findByRole('button', { name: 'Allow for Acme' })).toBeEnabled()
+      expect(screen.queryByText(NONE)).toBeNull()
+    })
+
+    it('is not said beside another reason', async () => {
+      answer({ ...nothing, blocked: 'mcp_disabled' })
+      render(<ConsentView requestId={REQUEST_ID} />)
+      expect(await screen.findByText('AI assistants are turned off')).toBeVisible()
+      expect(screen.queryByText(NONE)).toBeNull()
+    })
   })
 
   it('is translated', async () => {
@@ -762,6 +880,31 @@ describe('ConsentView', () => {
     expect(await screen.findByText(name)).toBeInTheDocument()
   })
 
+  it.each([
+    ['en', 'Propose false positives and accepted risks'],
+    ['vi', 'Đề xuất dương tính giả và chấp nhận rủi ro'],
+  ] as const)(
+    'names the propose scope without promising who decides (%s)',
+    async (locale, name) => {
+      const propose = {
+        scope: 'mcp:findings.propose',
+        title: 'x',
+        write: true,
+        granted: true,
+        not_allowed: false,
+      }
+      fetchFn.mockImplementationOnce(
+        async () => new Response(JSON.stringify({ ...consent, scopes: [propose] }), { status: 200 })
+      )
+      render(
+        <I18nProvider locale={locale}>
+          <ConsentView requestId={REQUEST_ID} />
+        </I18nProvider>
+      )
+      expect(await screen.findByText(name)).toBeInTheDocument()
+    }
+  )
+
   it('says nothing more about a scope that is not granted', async () => {
     const no = (scope: string) => ({
       scope,
@@ -801,6 +944,81 @@ describe('ConsentView', () => {
     )
     render(<ConsentView requestId={REQUEST_ID} />)
     expect(await screen.findByRole('button', { name: 'Allow for Acme' })).toBeDisabled()
+  })
+
+  describe('the way back to an application on another machine', () => {
+    const ask = { name: 'Is the application on another machine?' }
+    const show = async (change: object) => {
+      fetchFn.mockImplementationOnce(
+        async () => new Response(JSON.stringify({ ...consent, ...change }), { status: 200 })
+      )
+      render(<ConsentView requestId={REQUEST_ID} />)
+      return screen.findByRole('button', { name: 'Allow for Acme' })
+    }
+
+    it.each([
+      ['http://localhost:8765/callback', 'localhost'],
+      ['http://127.0.0.1:33418/callback', '127.0.0.1'],
+      ['http://[::1]:33418/callback', '::1'],
+    ])('stands folded above the buttons for %s', async (redirect_uri, redirect_host) => {
+      const allow = await show({ redirect_uri, redirect_host })
+      const line = screen.getByRole('button', ask)
+      expect(line).toHaveAttribute('aria-expanded', 'false')
+      expect(line.compareDocumentPosition(allow) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      expect(screen.queryByText(/does not load/)).toBeNull()
+      fireEvent.click(line)
+      expect(screen.getByText(/The next page does not load. That is right./)).toBeVisible()
+      expect(screen.getByText(/Copy the whole address of that page.*within 1 minute/)).toBeVisible()
+      expect(screen.getByText(/Send that address to nobody/)).toBeVisible()
+    })
+
+    it('leads to every way to sign in, and keeps this request open', async () => {
+      await show({})
+      fireEvent.click(screen.getByRole('button', ask))
+      const link = screen.getByRole('link', { name: /Other ways to sign in/ })
+      expect(link).toHaveAttribute('href', '/settings/mcp?machine=other&signin=paste')
+      expect(link).toHaveAttribute('target', '_blank')
+    })
+
+    it('has no link for who may not open that page', async () => {
+      mayOpenGuide = false
+      await show({})
+      fireEvent.click(screen.getByRole('button', ask))
+      expect(screen.queryByRole('link', { name: /Other ways to sign in/ })).toBeNull()
+    })
+
+    it.each([
+      [
+        'a page on the web',
+        { redirect_uri: 'https://app.example/cb', redirect_host: 'app.example' },
+      ],
+      [
+        'a name that only begins like it',
+        {
+          redirect_uri: 'http://localhost.example.com/cb',
+          redirect_host: 'localhost.example.com',
+          loopback_only: false,
+        },
+      ],
+      [
+        'an application opened by its own link',
+        { redirect_uri: 'editor://localhost/cb', redirect_host: 'localhost' },
+      ],
+      [
+        'an address and a host that differ',
+        { redirect_uri: 'https://app.example/cb?at=localhost', redirect_host: 'localhost' },
+      ],
+      ['no address', { redirect_uri: '', redirect_host: 'localhost' }],
+      ['a terminal with a code', { flow: 'device' }],
+    ])('says nothing for %s', async (_, change) => {
+      await show(change)
+      expect(screen.queryByRole('button', ask)).toBeNull()
+    })
+
+    it('says nothing where Allow cannot be pressed', async () => {
+      await show({ blocked: 'client_not_allowed' })
+      expect(screen.queryByRole('button', ask)).toBeNull()
+    })
   })
 })
 
