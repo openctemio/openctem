@@ -963,6 +963,7 @@ finding_activities.message
 finding_activities.source
 finding_activities.source_metadata
 finding_activities.via_id
+finding_ai_results.answers_id
 finding_ai_results.comment_id
 finding_ai_results.detail
 finding_ai_results.ended_at
@@ -970,8 +971,10 @@ finding_ai_results.ended_why
 finding_ai_results.judged
 finding_ai_results.judged_at
 finding_ai_results.judged_by
+finding_ai_results.known_by
 finding_ai_results.mcp_grant_id
 finding_ai_results.model
+finding_ai_results.new_evidence
 finding_ai_results.run_id
 finding_ai_results.triage_id
 finding_ai_results.turn

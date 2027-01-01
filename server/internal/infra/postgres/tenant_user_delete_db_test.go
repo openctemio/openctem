@@ -347,7 +347,7 @@ var seedOverrides = map[string]func(s *schemaSeeder) map[string]any{
 	// A current result written with a comment (its CHECKs tie source to what
 	// it points at, and a judgement to its time).
 	"finding_ai_results": func(*schemaSeeder) map[string]any {
-		return map[string]any{"source": "comment", "run_id": nil, "turn": nil, "triage_id": nil, "result": "real", "needs": "{}",
+		return map[string]any{"source": "comment", "run_id": nil, "turn": nil, "triage_id": nil, "result": "real", "known_by": "code", "needs": "{}",
 			"detail": nil, "ended_at": nil, "ended_why": nil, "judged": nil, "judged_by": nil, "judged_at": nil}
 	},
 	// An AI agent is the AI profile of a service account of the same organization.

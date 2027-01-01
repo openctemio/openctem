@@ -490,8 +490,7 @@ function describeAction(
   const needed = Array.isArray(needs)
     ? needs.map((n) => codeText(t, locale, 'mcp.ai_need', n))
     : [null]
-  const knownBy =
-    p.known_by === undefined ? '' : codeText(t, locale, 'mcp.ai_known_by', p.known_by)
+  const knownBy = p.known_by === undefined ? '' : codeText(t, locale, 'mcp.ai_known_by', p.known_by)
   const newEvidence =
     p.new_evidence === undefined ? '' : codeText(t, locale, 'mcp.ai_new_evidence', p.new_evidence)
   if (!lead || result === null || knownBy === null || newEvidence === null) return null

@@ -139,19 +139,16 @@ describe('ConfirmView', () => {
     { result: 'real', known_by: 'guess' },
     { result: 'real', new_evidence: 'rumour' },
     { known_by: 'code' },
-  ])(
-    'offers no Confirm for a conclusion it does not know: %j',
-    async (extra) => {
-      const params = { ...pending.summary_params, ...extra }
-      fetchFn.mockImplementationOnce(
-        async () =>
-          new Response(JSON.stringify({ ...pending, summary_params: params }), { status: 200 })
-      )
-      render(<ConfirmView id={ID} />)
-      expect(await screen.findByText('Desk Assistant wants to make a change')).toBeInTheDocument()
-      expect(screen.queryByRole('button', { name: 'Confirm' })).toBeNull()
-    }
-  )
+  ])('offers no Confirm for a conclusion it does not know: %j', async (extra) => {
+    const params = { ...pending.summary_params, ...extra }
+    fetchFn.mockImplementationOnce(
+      async () =>
+        new Response(JSON.stringify({ ...pending, summary_params: params }), { status: 200 })
+    )
+    render(<ConfirmView id={ID} />)
+    expect(await screen.findByText('Desk Assistant wants to make a change')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Confirm' })).toBeNull()
+  })
 
   it('shows bidi and zero-width characters in the comment as visible escapes, never applied', async () => {
     const tricky = {
