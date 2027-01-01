@@ -86,6 +86,33 @@ Users (`openctem.sysusers`): `openctem` (API), `openctem-signer` (signer,
 primary group `openctem` for the socket only), `openctem-web` (web and
 console), `openctem-gateway`. None has a shell or a home directory.
 
+None of these accounts may have the id 999: the sensor container runs as uid
+and gid 999, so a host file readable by 999 is readable by a sensor that
+mounts it. New installs get fixed ids (971 to 974). An account that already
+exists keeps its id, and `systemd-sysusers` picks another one when a fixed id
+is taken, so check:
+
+```bash
+for a in openctem openctem-signer openctem-web openctem-gateway; do
+  id "$a" | grep -E '[=]999\(' && echo "$a uses id 999: change it"
+done
+getent group openctem openctem-web openctem-gateway | awk -F: '$3 == 999 { print $1 " has group id 999: change it" }'
+```
+
+To change one (here the group `openctem`; `usermod -u` does the same for a
+user), stop the services, give it a free id and hand over its files, then
+start them again:
+
+```bash
+sudo systemctl stop 'openctem-*'
+sudo groupmod -g 971 openctem
+sudo find /etc/openctem /var/lib/openctem /var/lib/openctem-signer /var/cache/openctem \
+  -xdev -gid 999 -exec chgrp -h openctem {} +
+```
+
+Change only the files of these directories: other files with id 999 on the
+host may be the sensor's own.
+
 ## 3. Configure
 
 ```bash

@@ -3,7 +3,7 @@ import { StrictMode } from 'react'
 import { render, screen, waitFor } from '@testing-library/react'
 
 const perms = vi.hoisted(() => ({ granted: new Set<string>() }))
-const panel = vi.hoisted(() => ({ props: [] as { initialCode?: string }[] }))
+const panel = vi.hoisted(() => ({ props: [] as { initialCode?: string; purpose?: string }[] }))
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }))
 vi.mock('@/lib/permissions', () => ({
@@ -12,7 +12,7 @@ vi.mock('@/lib/permissions', () => ({
 }))
 vi.mock('@/lib/api/sensor-hooks', () => ({ useSensor: () => ({ data: undefined }) }))
 vi.mock('../sensor-pairing-steps', () => ({
-  EnterCodePanel: (p: { initialCode?: string }) => {
+  EnterCodePanel: (p: { initialCode?: string; purpose?: string }) => {
     panel.props.push(p)
     return <div data-testid="enter-code">{p.initialCode ?? 'no code'}</div>
   },
@@ -67,5 +67,29 @@ describe('ActivateSensor', () => {
     render(<ActivateSensor />)
     expect(screen.queryByTestId('enter-code')).toBeNull()
     expect(screen.getByText(/permission to pair sensors/i)).toBeInTheDocument()
+  })
+})
+
+// A setup page may open /activate for a purpose. The link only changes what
+// the review proposes; it never approves and never names the profile.
+describe('ActivateSensor opened for a purpose', () => {
+  beforeEach(() => {
+    panel.props = []
+    perms.granted = new Set(['sensors:pair'])
+  })
+
+  it('passes the known purpose to the review and cleans the address', async () => {
+    window.history.replaceState(null, '', '/activate?code=k7qm-4ztd&for=external-scanning')
+    render(<ActivateSensor />)
+    expect(await screen.findByTestId('enter-code')).toHaveTextContent('K7QM-4ZTD')
+    expect(panel.props.at(-1)?.purpose).toBe('external-scanning')
+    await waitFor(() => expect(window.location.search).toBe(''))
+  })
+
+  it('drops a purpose it does not know, and a profile named by the link', async () => {
+    window.history.replaceState(null, '', '/activate?for=collector:edge_sync&grant_profile=x')
+    render(<ActivateSensor />)
+    await screen.findByTestId('enter-code')
+    expect(panel.props.at(-1)?.purpose).toBeUndefined()
   })
 })
