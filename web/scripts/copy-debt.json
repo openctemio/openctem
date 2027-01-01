@@ -13,9 +13,9 @@
     "auditline": 15,
     "clauses": 2,
     "failedTo": 6,
-    "length": 150,
+    "length": 147,
     "restates": 18,
-    "sentences": 147,
+    "sentences": 143,
     "threedots": 4,
     "verifyline": 2,
     "viLength": 1
@@ -83,7 +83,7 @@
   "auth": {
     "failedTo": 1,
     "length": 9,
-    "please": 2,
+    "please": 1,
     "restates": 3,
     "sentences": 12,
     "threedots": 4,
@@ -204,10 +204,10 @@
     "emdash": 7,
     "failedTo": 24,
     "jargon": 1,
-    "length": 60,
+    "length": 59,
     "please": 4,
     "restates": 5,
-    "sentences": 47,
+    "sentences": 46,
     "threedots": 14,
     "viLength": 3
   },
@@ -243,7 +243,7 @@
   },
   "mcp": {
     "jargon": 1,
-    "length": 30,
+    "length": 26,
     "sentences": 26
   },
   "myWork": {
@@ -435,15 +435,14 @@
   },
   "settings": {
     "auditline": 7,
-    "clauses": 1,
     "emdash": 2,
     "failedTo": 1,
-    "length": 62,
+    "length": 60,
     "restates": 2,
-    "sentences": 89,
+    "sentences": 86,
     "success": 2,
     "threedots": 3,
-    "verifyline": 2,
+    "verifyline": 1,
     "viLength": 2
   },
   "siemIntegration": {
