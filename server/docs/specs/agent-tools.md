@@ -99,7 +99,7 @@ it happens, and what keeps it that way. The tools of each area come with their o
 1. **Found** (R5, R8). A person asks to withdraw a request. `find_tools` answers `withdraw_request` first with `run_with: change_with`.
 2. **Not hinted at** (R5, R7). Someone who may not read pentests looks for campaigns: `find_tools` names none, and `read_with` answers
    `list_campaigns` as it answers a name that does not exist.
-2a. **Not possible here** (R5a). Asked for "run a scan" or "tạo task khắc phục và giao cho một người", `find_tools` says that no tool does this,
+2a. **Not possible here** (R5a). Asked for "run a scan" or "create a task to fix this and give it to someone", in English or Vietnamese, `find_tools` says that no tool does this,
    names the page, and brings no tools. Asked to "approve this request", it says the same to a person with the right and to one without.
    Asked to "export my findings to Excel", it names the link to give.
 3. **No way around** (R6). `read_with` with `withdraw_request` changes nothing and says to use `change_with`, which then asks as always.
