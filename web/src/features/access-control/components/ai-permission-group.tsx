@@ -162,7 +162,10 @@ function AIListNotice({ roleId }: { roleId?: string }) {
         ) : undefined
       }
     >
-      {t('org.aiRights.listNotice', 'Holders of this role must also be on the Who can use AI list.')}
+      {t(
+        'org.aiRights.listNotice',
+        'Holders of this role must also be on the Who can use AI list.'
+      )}
       {missing > 0 &&
         ' ' +
           t('org.aiRights.missing', '{count} of {all} who hold this role are not on it.', {

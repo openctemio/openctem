@@ -10,7 +10,7 @@ const TONE = {
 
 /**
  * A notice with the one thing to do about it: the button stands at the end of the
- * line, and under the text, as wide as the notice, on a phone.
+ * line, and under the text on a phone.
  */
 export function NoticeRow({
   tone = 'info',
@@ -29,7 +29,7 @@ export function NoticeRow({
         {title && <AlertTitle>{title}</AlertTitle>}
         <AlertDescription className="text-foreground">{children}</AlertDescription>
       </div>
-      {action && <div className="shrink-0 max-sm:[&>*]:w-full">{action}</div>}
+      {action && <div className="shrink-0">{action}</div>}
     </Alert>
   )
 }

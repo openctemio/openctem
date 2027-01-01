@@ -83,7 +83,7 @@ hidden tab.
 
 One sentence about the page and, at its end, the one button that deals with it:
 "3 people have a role that lets them give findings to AI but are not on this
-list. See 3 people". On a phone the button stands under the text, full width.
+list. See 3 people". On a phone the button stands under the text.
 
 | Light                                                            | Dark                                                           |
 | ---------------------------------------------------------------- | -------------------------------------------------------------- |

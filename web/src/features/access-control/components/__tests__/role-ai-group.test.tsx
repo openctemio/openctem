@@ -55,6 +55,10 @@ vi.mock('../../api/use-roles', async (orig) => {
 vi.mock('@/features/integrations/api/use-tenant-modules', () => ({
   useTenantModules: () => ({ moduleIds: enabled.ids, isLoading: false }),
 }))
+vi.mock('@/lib/permissions', async (orig) => ({
+  ...(await orig<typeof import('@/lib/permissions')>()),
+  useHasPermission: () => false,
+}))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
 globalThis.ResizeObserver ??= class {
