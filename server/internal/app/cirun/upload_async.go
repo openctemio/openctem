@@ -43,8 +43,9 @@ type UploadQueue interface {
 	Admit(ctx context.Context, tenantID shared.ID) error
 	Commit(ctx context.Context, job *ingestjob.Job, admit func() error) (*ingestjob.Job, bool, error)
 	Get(ctx context.Context, tenantID, id shared.ID, kind ingestjob.Kind) (*ingestjob.Job, error)
-	Wait(ctx context.Context, tenantID, id shared.ID, kind ingestjob.Kind, wait time.Duration) (*ingestjob.Job, error)
 	SourceState(ctx context.Context, tenantID shared.ID, kind ingestjob.Kind, sourceRef string) (pending int, dead []string, err error)
+	// Unfinished lists the sources' upload jobs that are not finished.
+	Unfinished(ctx context.Context, kind ingestjob.Kind, sources []ingestjob.SourceKey) ([]ingestjob.Unfinished, error)
 	Parts(ctx context.Context, job *ingestjob.Job) ([]ingestqueue.OpenedPart, error)
 	Done(ctx context.Context, job *ingestjob.Job) error
 }
@@ -275,7 +276,28 @@ func (s *Service) UploadStatus(ctx context.Context, run *cirun.Run, uploadID sha
 	if s.uploads == nil {
 		return nil, ErrUploadsUnavailable
 	}
-	job, err := s.uploads.Wait(ctx, run.TenantID, uploadID, ingestjob.KindCIResults, min(wait, ingestqueue.MaxWait))
+	job, err := s.runUpload(ctx, run, uploadID)
+	if err != nil {
+		return nil, err
+	}
+	if wait > 0 && !job.Status().IsTerminal() {
+		source := ingestjob.SourceKey{TenantID: run.TenantID, SourceRef: run.ID.String()}
+		switch err := s.awaitUploads(ctx, source, job.ID(), min(wait, ingestqueue.MaxWait)); {
+		case err == nil:
+			if job, err = s.runUpload(ctx, run, uploadID); err != nil {
+				return nil, err
+			}
+		case !errors.Is(err, ErrUploadsPending):
+			return nil, err
+		}
+	}
+	return &UploadReceipt{UploadID: job.ID(), Status: ingestqueue.StatusOf(job), ErrorCode: job.PublicError(),
+		Result: uploadResultOf(job)}, nil
+}
+
+// runUpload reads the run's upload job.
+func (s *Service) runUpload(ctx context.Context, run *cirun.Run, uploadID shared.ID) (*ingestjob.Job, error) {
+	job, err := s.uploads.Get(ctx, run.TenantID, uploadID, ingestjob.KindCIResults)
 	if errors.Is(err, shared.ErrNotFound) {
 		return nil, cirun.ErrRunNotFound
 	}
@@ -285,8 +307,7 @@ func (s *Service) UploadStatus(ctx context.Context, run *cirun.Run, uploadID sha
 	if job.SourceRef() != run.ID.String() {
 		return nil, cirun.ErrRunNotFound
 	}
-	return &UploadReceipt{UploadID: job.ID(), Status: ingestqueue.StatusOf(job), ErrorCode: job.PublicError(),
-		Result: uploadResultOf(job)}, nil
+	return job, nil
 }
 
 func uploadResultOf(job *ingestjob.Job) *UploadResult {
@@ -300,13 +321,11 @@ func uploadResultOf(job *ingestjob.Job) *UploadResult {
 	return &r
 }
 
-// uploadWaitStep is how often the gate reads the run's upload state.
-var uploadWaitStep = 250 * time.Millisecond
-
 // waitForUploads waits up to the configured bound for the run's uploads to
-// be applied and returns the error code of each that failed for good. Uploads still pending
-// after the wait are ErrUploadsPending: the verdict is never computed over
-// part of the run's results.
+// be applied and returns the error code of each that failed for good. Uploads
+// still pending after the wait, or when no more calls may wait, are
+// ErrUploadsPending: the verdict is never computed over part of the run's
+// results.
 func (s *Service) waitForUploads(ctx context.Context, run *cirun.Run) ([]string, error) {
 	if s.uploads == nil {
 		return nil, nil
@@ -315,25 +334,42 @@ func (s *Service) waitForUploads(ctx context.Context, run *cirun.Run) ([]string,
 	if dl, ok := ctx.Deadline(); ok && dl.Add(-2*time.Second).Before(deadline) {
 		deadline = dl.Add(-2 * time.Second)
 	}
+	source := ingestjob.SourceKey{TenantID: run.TenantID, SourceRef: run.ID.String()}
 	for {
-		pending, dead, err := s.uploads.SourceState(ctx, run.TenantID, ingestjob.KindCIResults, run.ID.String())
+		pending, dead, err := s.uploads.SourceState(ctx, run.TenantID, ingestjob.KindCIResults, source.SourceRef)
 		if err != nil {
 			return nil, fmt.Errorf("read the run's uploads: %w", err)
 		}
 		if pending == 0 {
 			return dead, nil
 		}
-		if !s.now().Before(deadline) {
+		left := deadline.Sub(s.now())
+		if left <= 0 {
 			return nil, ErrUploadsPending
 		}
-		t := time.NewTimer(uploadWaitStep)
-		select {
-		case <-ctx.Done():
-			t.Stop()
-			return nil, ErrUploadsPending
-		case <-t.C:
+		if err := s.awaitUploads(ctx, source, shared.ID{}, left); err != nil {
+			return nil, err
 		}
 	}
+}
+
+// awaitUploads waits until the run's upload job (zero: all of them) is
+// finished. ErrUploadsPending: not within wait, or no more calls may wait.
+func (s *Service) awaitUploads(ctx context.Context, source ingestjob.SourceKey, job shared.ID, wait time.Duration) error {
+	w, ok := s.waits.join(ctx, s.uploads, source, job)
+	if !ok {
+		return ErrUploadsPending
+	}
+	defer s.waits.leave(w)
+	t := time.NewTimer(wait)
+	defer t.Stop()
+	select {
+	case <-w.done:
+		return nil
+	case <-t.C:
+	case <-ctx.Done():
+	}
+	return ErrUploadsPending
 }
 
 // ProcessUploadJob applies a queued upload (the ingest worker, kind

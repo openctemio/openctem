@@ -35,6 +35,7 @@ func ingestMiddlewareChain(
 		chain = append(chain, rateLimiter.Middleware())
 	}
 	if concurrency != nil {
+		concurrency.ShareTurns(rateLimiter)
 		chain = append(chain, concurrency.Middleware())
 	}
 	return append(chain, bodyLimit, decompress)

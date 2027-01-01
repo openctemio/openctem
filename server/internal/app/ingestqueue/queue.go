@@ -213,6 +213,14 @@ func (q *Queue) SourceState(ctx context.Context, tenantID shared.ID, kind ingest
 	return q.jobs.SourceState(ctx, tenantID, kind, sourceRef)
 }
 
+// Unfinished lists the unfinished upload jobs of the sources.
+func (q *Queue) Unfinished(ctx context.Context, kind ingestjob.Kind, sources []ingestjob.SourceKey) ([]ingestjob.Unfinished, error) {
+	if err := q.ready(); err != nil {
+		return nil, err
+	}
+	return q.jobs.Unfinished(ctx, kind, sources)
+}
+
 // OpenedPart is one part of an upload, opened.
 type OpenedPart struct {
 	Part int

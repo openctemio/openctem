@@ -187,6 +187,7 @@ type Service struct {
 	units           BusinessUnits
 	audit           Auditor
 	alerts          AdminAlerter
+	waits           *uploadWaits
 	cfg             Config
 	log             *logger.Logger
 	now             func() time.Time
@@ -255,7 +256,7 @@ func NewService(d Deps, cfg Config, log *logger.Logger) *Service {
 		log = logger.NewNop()
 	}
 	return &Service{repo: d.Repo, verifier: d.Verifier, assets: d.Assets, branches: d.Branches, baseline: d.Baseline,
-		ingester: d.Ingester, units: d.Units, audit: d.Audit, alerts: d.Alerts, cfg: cfg, log: log.With("service", "cirun"), now: time.Now}
+		ingester: d.Ingester, units: d.Units, audit: d.Audit, alerts: d.Alerts, waits: newUploadWaits(log), cfg: cfg, log: log.With("service", "cirun"), now: time.Now}
 }
 
 // SetClock replaces the clock (tests).
@@ -645,6 +646,12 @@ func (s *Service) checkOwnerPin(ctx context.Context, tenantID shared.ID, cfg *ci
 // that provider's mapping and completed with the job's hints where the
 // provider signs nothing (cirun.Claims.ApplyHints).
 func (s *Service) verify(ctx context.Context, raw string, configs []cirun.TrustConfig, hints cirun.Hints) (*oidc.WorkloadToken, cirun.Claims, error) {
+	return s.verifyWith(ctx, raw, configs, hints, false)
+}
+
+// verifyWith is verify; with cachedOnly it makes no network request.
+func (s *Service) verifyWith(ctx context.Context, raw string, configs []cirun.TrustConfig, hints cirun.Hints,
+	cachedOnly bool) (*oidc.WorkloadToken, cirun.Claims, error) {
 	if s.verifier == nil {
 		return nil, cirun.Claims{}, errors.New("no token verifier")
 	}
@@ -683,7 +690,7 @@ func (s *Service) verify(ctx context.Context, raw string, configs []cirun.TrustC
 			tried[key] = true
 			tok, err := s.verifier.VerifyWorkloadToken(ctx, raw, oidc.WorkloadExpectations{Issuer: c.Issuer, Audience: aud,
 				NormalizeAudience: cirun.NormalizeAudience,
-				JTIOptional:       cirun.JTIOptional(c.Provider), Keys: keys})
+				JTIOptional:       cirun.JTIOptional(c.Provider), Keys: keys, CachedOnly: cachedOnly})
 			if err != nil {
 				lastErr = err
 				switch {

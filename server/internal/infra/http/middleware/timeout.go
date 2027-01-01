@@ -252,6 +252,17 @@ func (tw *timeoutWriter) SetWriteDeadline(t time.Time) error {
 	return http.NewResponseController(tw.ResponseWriter).SetWriteDeadline(t)
 }
 
+// SetReadDeadline bounds the reading of the request body
+// (http.ResponseController).
+func (tw *timeoutWriter) SetReadDeadline(t time.Time) error {
+	tw.mu.Lock()
+	defer tw.mu.Unlock()
+	if tw.expiredLocked() {
+		return context.DeadlineExceeded
+	}
+	return http.NewResponseController(tw.ResponseWriter).SetReadDeadline(t)
+}
+
 // Hijack implements http.Hijacker interface to support WebSocket connections.
 func (tw *timeoutWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
 	if hijacker, ok := tw.ResponseWriter.(http.Hijacker); ok {
