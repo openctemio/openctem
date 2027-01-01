@@ -277,8 +277,7 @@ func (f FindingFacts) StaysWithPeople() bool {
 
 // PeopleSources are the sources whose findings stay with people.
 func PeopleSources() []vulnerability.FindingSource {
-	return []vulnerability.FindingSource{vulnerability.FindingSourcePentest, vulnerability.FindingSourceBugBounty, vulnerability.FindingSourceRedTeam,
-		vulnerability.FindingSourceIncident, vulnerability.FindingSourceThreatIntel}
+	return vulnerability.PeopleSources()
 }
 
 // Refused is the code a finding is refused with, or "".

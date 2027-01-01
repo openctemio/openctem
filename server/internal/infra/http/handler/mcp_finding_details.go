@@ -27,6 +27,7 @@ import (
 // mcpDetailsReader builds the details of findings the person may read.
 type mcpDetailsReader interface {
 	Read(ctx context.Context, findings []*vulnerability.Finding, parts []findingdetails.Part, connection shared.ID, sources findingdetails.Sources) (map[shared.ID]findingdetails.Details, error)
+	CommentText(ctx context.Context, f *vulnerability.Finding, comment, connection shared.ID) (text string, author shared.ID, suspicious bool, err error)
 }
 
 // defaultDetailsPerHour is how many findings a person may read with details in

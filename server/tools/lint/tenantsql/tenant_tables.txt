@@ -192,6 +192,7 @@ exposure_events
 exposures
 failure_breakers
 finding_activities
+finding_ai_results
 finding_approval_digest_sent
 finding_branch_occurrences
 finding_bulk_dismissals

@@ -47,6 +47,10 @@ func someDetails() findingdetails.Details {
 	}
 }
 
+func (d *detailsFake) CommentText(context.Context, *vulnerability.Finding, shared.ID, shared.ID) (string, shared.ID, bool, error) {
+	return "", shared.ID{}, false, nil
+}
+
 func detailsHandler(t *testing.T, source vulnerability.FindingSource) (*MCPHandler, *fakeFindingReader, *detailsFake) {
 	t.Helper()
 	f, err := vulnerability.NewFinding(shared.MustIDFromString(detailsTenant), shared.NewID(), source, "tool", vulnerability.SeverityHigh, "m")

@@ -637,7 +637,7 @@ they are written in their own repository and change there.
 | Run | the run of the connection's last record when it is less than 30 minutes old, else a new one; one writer at a time per connection (advisory lock) |
 
 What the platform does after the change (checks, ticket sync, automations) is
-not part of the record. Specification: [`../specs/ai-acts.md`](../specs/ai-acts.md), R21 to R25.
+not part of the record. Specification: [`../specs/ai-acts.md`](../specs/ai-acts.md), R22 to R26.
 
 ## How an answer says what happened (shipped)
 

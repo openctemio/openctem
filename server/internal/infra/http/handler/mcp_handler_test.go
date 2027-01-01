@@ -58,6 +58,8 @@ type fakeFindingReader struct {
 	// set, when set, is what GetFindingsWithScope knows; setReads counts it.
 	set      map[shared.ID]*vulnerability.Finding
 	setReads int
+	// aiChecks is what FindingAIChecks answers.
+	aiChecks map[shared.ID]vulnerability.FindingAICheck
 }
 
 func (f *fakeFindingReader) ListFindings(_ context.Context, in findingapp.ListFindingsInput) (pagination.Result[*vulnerability.Finding], error) {
@@ -75,6 +77,10 @@ func (f *fakeFindingReader) ListFindingsBySpec(_ context.Context, c findingapp.F
 }
 func (f *fakeFindingReader) FindingPeople(context.Context, string, []*vulnerability.Finding) (map[shared.ID]vulnerability.FindingPeople, error) {
 	return nil, nil
+}
+
+func (f *fakeFindingReader) FindingAIChecks(context.Context, string, []*vulnerability.Finding) (map[shared.ID]vulnerability.FindingAICheck, error) {
+	return f.aiChecks, nil
 }
 
 func (f *fakeFindingReader) FindingTurns(_ context.Context, _ string, findings []*vulnerability.Finding) (map[shared.ID]vulnerability.FindingTurn, error) {
