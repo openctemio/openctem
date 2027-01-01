@@ -5,6 +5,9 @@
 # RECOVERY_KIT_CMD names a real recovery-kit command to use in place of the
 # stub's pretend one (TestBackupScript_WithTheRealCommand runs it that way).
 set -euo pipefail
+# Each case says which database it means (in its .env). A DB_HOST of the shell
+# that runs these tests (CI sets one) would mean another one to backup.sh.
+unset DB_HOST
 src="$(cd "$(dirname "$0")" && pwd)/backup.sh"
 pass=0 failed=0
 ok() { echo "ok:   $1"; pass=$((pass + 1)); }
