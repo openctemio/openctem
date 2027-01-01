@@ -768,11 +768,7 @@ func (h *ContentCatalogHandler) PutSettings(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	// Turning the second person off is the owner's alone.
-	if !req.RequireApproval && !middleware.IsOwner(r.Context()) {
-		apierror.Forbidden("Only an organization owner can turn the second person for content installs off").WriteJSON(w)
-		return
-	}
-	s, err := h.service.PutSettings(r.Context(), tid, req.RequireApproval, buildScanZoneAuditContext(r))
+	s, err := h.service.PutSettings(r.Context(), tid, req.RequireApproval, middleware.IsOwner(r.Context()), buildScanZoneAuditContext(r))
 	if err != nil {
 		h.handleError(w, err)
 		return

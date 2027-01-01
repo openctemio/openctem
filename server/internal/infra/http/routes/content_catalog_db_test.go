@@ -417,6 +417,13 @@ func TestContentCatalog_DB(t *testing.T) {
 		}
 	})
 
+	// Saving "off" where nothing is on lowers nothing, so it needs no owner.
+	t.Run("off where approval is off", func(t *testing.T) {
+		if code, body := h.a1(http.MethodPut, "/settings", map[string]any{"require_approval": false}); code != http.StatusOK || body["require_approval"] != false {
+			t.Fatalf("saving off while off: %d %v", code, body)
+		}
+	})
+
 	t.Run("install, dependencies, license acknowledgement", func(t *testing.T) {
 		code, body := h.a1(http.MethodPost, "/installs", map[string]any{"package_id": "acme/extra-rules", "version": "1.0.0", "acknowledge_license": true})
 		if code != http.StatusUnprocessableEntity || !strings.Contains(fmt.Sprint(body), "openctem/sast-rules") {
