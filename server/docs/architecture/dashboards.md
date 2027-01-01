@@ -40,6 +40,12 @@ scope; stored snapshots are only the history behind a trend line.
   that rule keep their count (`risk_snapshots.open_rule` is NULL); the first
   day of the new rule carries `open_rule_changed` and the Program health chart
   marks it. The spec is [figures agree](../specs/figures-agree.md).
+- A stored day also keeps `findings_open_work`, the part of `findings_open`
+  that is not informational ([dashboard metrics](dashboard-metrics.md#open-findings-and-informational-findings)).
+  `findings_open` itself is never rewritten. A day written before has no work
+  figure and the trend returns null for it, unless it was recounted: such a
+  point carries `recounted` and `recounted_on`. `dash_open_day.informational`
+  is filled for days written from the upgrade on.
 - "How many more or fewer are open" has one source, the daily facts
   (`net_open_delta`): the net change of `flow.new_vs_fixed`, the weekly brief
   and `open_change` of the executive summary, which Program health shows. It is

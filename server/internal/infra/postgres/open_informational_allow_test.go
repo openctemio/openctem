@@ -20,7 +20,6 @@ const (
 	openFixtime     = "fix times of closed findings, not a count of open ones"
 	openOutofscope  = "counts out-of-scope findings, which are said on their own line"
 	openSnapshotRun = "decides which organizations are due and runs daySnapshotSQL; it counts nothing itself"
-	openUnsplit     = "stores one open total; findings_open keeps its meaning"
 	openNotyet      = "counts every open finding; not yet moved to the one definition"
 	openBucounters  = "stored business-unit counters of every open finding; the screens read ScopedFindingCounts"
 	openHasany      = "asset filter or flag for having any open finding: an asset with only informational findings does have findings"
@@ -36,7 +35,6 @@ const (
 var openWithoutInformational = map[string]string{
 	"internal/app/finding/asset_risk_governance.go:AssetRiskGovernance.simulate":                                      openRules,
 	"internal/app/finding/priority_preview.go:PriorityClassificationService.PreviewOwnershipFloor":                    openRules,
-	"internal/infra/controller/risk_snapshot.go:RiskSnapshotController.Reconcile":                                     openUnsplit,
 	"internal/infra/controller/sla_escalation.go:breachSelectUpdateQuery":                                             openDeadline,
 	"internal/infra/controller/sla_escalation.go:warningSelectUpdateQuery":                                            openDeadline,
 	"internal/infra/http/handler/assistant_asset_tools.go:MCPHandler.sessionAssetFindings":                            openMcplist,
@@ -66,7 +64,6 @@ var openWithoutInformational = map[string]string{
 	"internal/infra/postgres/dashboard_ctem_repository.go:DashboardWidgetRepository.CrownJewels":                      openJewels,
 	"internal/infra/postgres/dashboard_day_snapshot.go:DashboardFactsRepository.DaySnapshotsDueForPlatform":           openSnapshotRun,
 	"internal/infra/postgres/dashboard_day_snapshot.go:DashboardFactsRepository.WriteDaySnapshot":                     openSnapshotRun,
-	"internal/infra/postgres/dashboard_day_snapshot.go:daySnapshotSQL":                                                openUnsplit,
 	"internal/infra/postgres/dashboard_repository.go:DashboardRepository.GetAllStats":                                 openTotal,
 	"internal/infra/postgres/dashboard_repository.go:DashboardRepository.GetProcessMetrics":                           openProcess,
 	"internal/infra/postgres/dashboard_widget_repository.go:DashboardWidgetRepository.CountOpen":                      openWidget,

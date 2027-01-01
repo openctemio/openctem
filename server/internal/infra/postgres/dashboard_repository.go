@@ -572,7 +572,8 @@ func (r *DashboardRepository) GetRiskTrend(ctx context.Context, tenantID shared.
 	}
 	query := `
 		SELECT snapshot_date, risk_score_avg, findings_open, sla_compliance_pct,
-			p0_open, p1_open, p2_open, p3_open, risk_version, priority_version, open_rule
+			p0_open, p1_open, p2_open, p3_open, risk_version, priority_version, open_rule,
+			findings_open_work, work_recounted_at
 		FROM risk_snapshots
 		WHERE tenant_id = $1 AND snapshot_date >= ` + sqlday.Today + ` - $2::int
 		ORDER BY snapshot_date ASC
@@ -588,9 +589,10 @@ func (r *DashboardRepository) GetRiskTrend(ctx context.Context, tenantID shared.
 	for rows.Next() {
 		var p module.RiskTrendPoint
 		var d time.Time
-		var rv, pv, rule sql.NullInt64
+		var rv, pv, rule, work sql.NullInt64
+		var recountedAt sql.NullTime
 		if err := scanNullAsZero(rows, &d, &p.RiskScoreAvg, &p.FindingsOpen, &p.SLACompliancePct,
-			&p.P0Open, &p.P1Open, &p.P2Open, &p.P3Open, &rv, &pv, &rule); err != nil {
+			&p.P0Open, &p.P1Open, &p.P2Open, &p.P3Open, &rv, &pv, &rule, &work, &recountedAt); err != nil {
 			return nil, fmt.Errorf("scan risk trend: %w", err)
 		}
 		p.Date = d.Format("2006-01-02")
@@ -602,8 +604,19 @@ func (r *DashboardRepository) GetRiskTrend(ctx context.Context, tenantID shared.
 			v := pv.Int64
 			p.PriorityVersion = &v
 		}
-		p.OpenRuleChanged = len(points) > 0 && rule.Int64 != lastRule
-		lastRule = rule.Int64
+		// A later rule that only stores the work apart is no step in
+		// findings_open, so it is not marked.
+		counted := min(rule.Int64, dashboard.OpenRuleHeldLeftOut)
+		p.OpenRuleChanged = len(points) > 0 && counted != lastRule
+		lastRule = counted
+		if work.Valid {
+			v := int(work.Int64)
+			p.FindingsOpenWork = &v
+			if recountedAt.Valid {
+				p.Recounted = true
+				p.RecountedOn = recountedAt.Time.UTC().Format(time.DateOnly)
+			}
+		}
 		points = append(points, p)
 	}
 	if err := rows.Err(); err != nil {

@@ -402,6 +402,13 @@ type RiskTrendPoint struct {
 	// after days counted with an older one: a step here comes from the
 	// counting, not from the findings (docs/specs/figures-agree.md).
 	OpenRuleChanged bool `json:"open_rule_changed,omitempty"`
+	// FindingsOpenWork is the part of FindingsOpen that is not informational;
+	// nil when it is not known for the day.
+	FindingsOpenWork *int `json:"findings_open_work"`
+	// Recounted is true when FindingsOpenWork was recounted later from finding
+	// history, on RecountedOn, and not counted on the day.
+	Recounted   bool   `json:"recounted"`
+	RecountedOn string `json:"recounted_on,omitempty"`
 }
 
 // ScoringChangeMarker is a scoring model or settings change shown on a trend

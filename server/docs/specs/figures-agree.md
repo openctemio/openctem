@@ -179,7 +179,10 @@ rows stay in the daily facts, each with its own days:
 - `open_change_known_since` there, and `change_known_since` on a dashboard widget:
   the time from which the change is complete, only when the period began before it.
 - The CSV of the Executive summary has both as rows; empty when it cannot be told.
-- `GET /dashboard/risk-trend`: a point adds `open_rule_changed`.
+- `GET /dashboard/risk-trend`: a point adds `open_rule_changed`,
+  `findings_open_work` (null when unknown), `recounted` and `recounted_on`.
+  `open_rule` 3 stores the work apart and is not marked: `findings_open` counts
+  as under rule 2.
 - `flow.new_vs_fixed`: `totals` and `previous_totals` add `net`, `reopened`,
   `held` and `released`. `brief.weekly`: the change adds the chips `reopened`,
   `held`, `released` and `closed_otherwise`.
