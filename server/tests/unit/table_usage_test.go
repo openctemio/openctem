@@ -39,6 +39,10 @@ import (
 // tableUsageAllowlist: a table without a reader or a writer -> why it is still
 // there and the date (YYYY-MM-DD) by which it is dropped, or used.
 var tableUsageAllowlist = map[string]struct{ expires, reason string }{
+	"campaign_work_item_events": {
+		expires: "2027-06-30",
+		reason:  "history of each change to a campaign job, written with the change so that nothing is lost; the job page that shows it is a later part of the campaign jobs plan",
+	},
 	"exposures": {
 		expires: "2027-02-28",
 		reason: "replaced by exposure_events, which has a copy of every row (copy_old_exposures); servers up to v0.36.3 still update it " +

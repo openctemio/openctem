@@ -292,6 +292,7 @@ func (r *CampaignJobRepository) Findings(ctx context.Context, ref campaignjob.Re
 	}
 	args := []any{ref.TenantID.String(), ref.CampaignID.String(), pq.Array(ids)}
 	visible, args := findingVisibleCond(ctx, "f", "$1", scope, args)
+	//nolint:gosec // G202: visible is a predicate built here; every value is a parameter
 	rows, err := r.db.QueryContext(ctx, `SELECT l.work_item_id, l.finding_id, COALESCE(`+visible+`, false)
 		FROM campaign_work_item_findings l
 		JOIN campaign_work_items w ON w.id = l.work_item_id AND w.tenant_id = $1
@@ -445,14 +446,6 @@ func (r *CampaignJobRepository) UserHoldsPermission(ctx context.Context, tenantI
 		LEFT JOIN v_user_effective_role ver ON ver.tenant_id = m.tenant_id AND ver.user_id = m.user_id
 		WHERE m.tenant_id = $1 AND m.user_id = $2 AND u.kind = 'person' AND `+effectiveHolderSQL("$3")+`)`,
 		tenantID.String(), userID.String(), permission)
-}
-
-// GroupHasCampaignRole reports whether the group is on the Test campaign's
-// team with one of the roles.
-func (r *CampaignJobRepository) GroupHasCampaignRole(ctx context.Context, ref campaignjob.Ref, groupID shared.ID, roles []string) (bool, error) {
-	return r.exists(ctx, `SELECT EXISTS (SELECT 1 FROM pentest_campaign_group_grants
-		WHERE tenant_id = $1 AND campaign_id = $2 AND group_id = $3 AND role = ANY($4))`,
-		ref.TenantID.String(), ref.CampaignID.String(), groupID.String(), pq.Array(roles))
 }
 
 // GroupInTenant reports whether the group is the organization's.

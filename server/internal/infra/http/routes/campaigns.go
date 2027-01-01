@@ -33,6 +33,6 @@ func registerCampaignRoutes(router Router, h *handler.CampaignsHandler, authMidd
 		// moves their job's state. Every other change is refused in the service.
 		r.PATCH("/{id}/work-items/{wid}", h.UpdateJob, read)
 		r.POST("/{id}/work-items/{wid}/findings", h.LinkJobFindings, write)
-		r.DELETE("/{id}/work-items/{wid}/findings/{findingId}", h.UnlinkJobFinding, write)
+		r.DELETE("/{id}/work-items/{wid}/findings/{finding_id}", h.UnlinkJobFinding, write)
 	}, tenantMiddlewares...)
 }

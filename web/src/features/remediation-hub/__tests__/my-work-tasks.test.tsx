@@ -40,6 +40,7 @@ vi.mock('@/features/findings/api/use-quick-views', () => ({
 vi.mock('@/features/my-work/api/use-my-work', () => ({
   useFindingQueue: (p?: string, s?: string, e?: boolean) => useFindingQueue(p, s, e),
   useApprovalQueue: () => ({ data: { data: [], total: 0 }, mutate: vi.fn() }),
+  useAssignedChecklists: () => ({ data: { data: [], total: 0 }, mutate: vi.fn() }),
 }))
 
 // The header's "Assets I own" reads the asset list; this file is about the tasks tab.

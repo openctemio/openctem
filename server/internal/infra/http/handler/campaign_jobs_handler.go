@@ -218,11 +218,11 @@ func (h *CampaignsHandler) jobError(w http.ResponseWriter, err error) {
 		apierror.NotFound("Finding").WriteJSON(w)
 	case errors.Is(err, shared.ErrNotFound): //errmap:ok unknown and hidden answer alike
 		apierror.NotFound("Job").WriteJSON(w)
-	case errors.Is(err, campaignjob.ErrVersion):
+	case errors.Is(err, campaignjob.ErrVersion): //errmap:ok says what to do next
 		apierror.Conflict("the job was changed by someone else; reload it and try again").WriteJSON(w)
-	case errors.Is(err, shared.ErrForbidden):
+	case errors.Is(err, shared.ErrForbidden): //errmap:ok the service words the refusal
 		apierror.Forbidden(validationMessage(err)).WriteJSON(w)
-	case errors.Is(err, shared.ErrValidation):
+	case errors.Is(err, shared.ErrValidation): //errmap:ok the service words the refusal
 		apierror.BadRequest(validationMessage(err)).WriteJSON(w)
 	default:
 		h.logger.Error("campaign job request failed", "error", err)
@@ -252,7 +252,7 @@ func (h *CampaignsHandler) ListJobs(w http.ResponseWriter, r *http.Request) {
 	}
 	q := r.URL.Query()
 	page, err := h.jobs.List(r.Context(), a, campaignID, campaignjobapp.ListInput{
-		State: q.Get("state"), Assignee: q.Get("assignee"), Overdue: q.Get("overdue") == "true", Cursor: q.Get("cursor"),
+		State: q.Get("state"), Assignee: q.Get("assignee"), Overdue: q.Get("overdue") == queryParamTrue, Cursor: q.Get("cursor"),
 	})
 	if err != nil {
 		h.jobError(w, err)
@@ -440,6 +440,9 @@ func (h *CampaignsHandler) LinkJobFindings(w http.ResponseWriter, r *http.Reques
 		apierror.BadRequest("Invalid request body").WriteJSON(w)
 		return
 	}
+	if !requestIDs(w, "finding_ids", &req.FindingIDs, campaignjob.MaxFindings) {
+		return
+	}
 	c, j, err := h.jobs.Link(r.Context(), a, campaignID, jobID, req.FindingIDs)
 	if err != nil {
 		h.jobError(w, err)
@@ -454,12 +457,12 @@ func (h *CampaignsHandler) LinkJobFindings(w http.ResponseWriter, r *http.Reques
 // @Produce      json
 // @Param        id         path  string  true  "Campaign ID"
 // @Param        wid        path  string  true  "Job ID"
-// @Param        findingId  path  string  true  "Finding ID"
+// @Param        finding_id path  string  true  "Finding ID"
 // @Success      200  {object}  CampaignJob
 // @Failure      403  {object}  apierror.Error
 // @Failure      404  {object}  apierror.Error
 // @Security     BearerAuth
-// @Router       /campaigns/{id}/work-items/{wid}/findings/{findingId} [delete]
+// @Router       /campaigns/{id}/work-items/{wid}/findings/{finding_id} [delete]
 func (h *CampaignsHandler) UnlinkJobFinding(w http.ResponseWriter, r *http.Request) {
 	a, campaignID, ok := h.jobActor(w, r)
 	if !ok {
@@ -469,7 +472,7 @@ func (h *CampaignsHandler) UnlinkJobFinding(w http.ResponseWriter, r *http.Reque
 	if !ok {
 		return
 	}
-	findingID, ok := jobParam(w, r, "findingId", "Finding")
+	findingID, ok := jobParam(w, r, "finding_id", "Finding")
 	if !ok {
 		return
 	}
