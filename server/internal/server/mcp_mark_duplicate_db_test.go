@@ -149,7 +149,7 @@ func TestMCP_MarkDuplicateTakesFiftyLongPairs(t *testing.T) {
 	long := strings.Repeat("\U00020000", 200)
 	seed := func() string {
 		id := r.seedFinding(r.tenantA, r.assetIn)
-		r.exec(`UPDATE findings SET title = $2, file_path = $2 WHERE id = $1`, id, long)
+		r.exec(`UPDATE findings SET title = $2, file_path = $3 WHERE id = $1`, id, long, long)
 		return id
 	}
 	pairs := [][2]string{}
