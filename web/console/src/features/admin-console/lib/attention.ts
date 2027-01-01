@@ -438,6 +438,31 @@ export function buildSystemAttention(
       })
       continue
     }
+    if (svc.name === 'content_packs') {
+      // Sensors keep what they hold: updates wait, scans do not.
+      const missing = svc.code === 'missing_files'
+      items.push({
+        id: 'content-packs-files',
+        severity: 'warning',
+        titleKey: missing
+          ? 'admin.attention.contentFiles.title'
+          : 'admin.attention.contentFilesUnread.title',
+        title: missing
+          ? 'Files of content packs are missing'
+          : 'The files of content packs could not be checked',
+        detailKey: missing
+          ? 'admin.attention.contentFiles.detail'
+          : 'admin.attention.contentFilesUnread.detail',
+        detail: missing
+          ? '{count, plural, one {Sensors cannot fetch # pack} other {Sensors cannot fetch # packs}}. Upload the same content again, or restore the file storage from a backup.'
+          : 'The platform does not know whether sensors can fetch every pack.',
+        vars: { count: svc.detail ?? 0 },
+        href: '/health',
+        actionKey: 'admin.attention.inspect',
+        action: 'Inspect',
+      })
+      continue
+    }
     items.push({
       id: `service-down-${svc.name}`,
       severity: 'critical',

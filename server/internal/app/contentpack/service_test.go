@@ -14,6 +14,7 @@ import (
 	"time"
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
+	"github.com/openctemio/openctem/server/pkg/domain/attachment"
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
 	dom "github.com/openctemio/openctem/server/pkg/domain/contentpack"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -50,6 +51,34 @@ func (m *memRepo) CreateBlob(_ context.Context, b *dom.Blob) (bool, error) {
 	}
 	c := *b
 	m.blobs[k] = &c
+	return true, nil
+}
+
+func (m *memRepo) MarkBlobMissing(_ context.Context, tid shared.ID, d, key string, at time.Time) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return markMissing(m.blobs[tid.String()+"|"+d], key, at)
+}
+
+func (m *memRepo) RestoreBlob(_ context.Context, tid shared.ID, d, oldKey, newKey string) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return restoreMissing(m.blobs[tid.String()+"|"+d], oldKey, newKey)
+}
+
+func markMissing(b *dom.Blob, key string, at time.Time) (bool, error) {
+	if b == nil || b.StorageKey != key || b.MissingSince != nil {
+		return false, nil
+	}
+	b.MissingSince = &at
+	return true, nil
+}
+
+func restoreMissing(b *dom.Blob, oldKey, newKey string) (bool, error) {
+	if b == nil || b.StorageKey != oldKey {
+		return false, nil
+	}
+	b.StorageKey, b.MissingSince = newKey, nil
 	return true, nil
 }
 
@@ -146,11 +175,15 @@ type memStore struct {
 	mu      sync.Mutex
 	objects map[string][]byte // tenant/key
 	uploads int
+	down    error // every upload and download fails with it
 }
 
 func (s *memStore) Upload(_ context.Context, tenantID, filename, _ string, r io.Reader) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.down != nil {
+		return "", s.down
+	}
 	data, err := io.ReadAll(r)
 	if err != nil {
 		return "", err
@@ -164,9 +197,12 @@ func (s *memStore) Upload(_ context.Context, tenantID, filename, _ string, r io.
 func (s *memStore) Download(_ context.Context, tenantID, key string) (io.ReadCloser, string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.down != nil {
+		return nil, "", s.down
+	}
 	d, ok := s.objects[tenantID+"/"+key]
 	if !ok {
-		return nil, "", errors.New("not found")
+		return nil, "", attachment.ErrNotFound
 	}
 	return io.NopCloser(bytes.NewReader(d)), "application/x-tar", nil
 }

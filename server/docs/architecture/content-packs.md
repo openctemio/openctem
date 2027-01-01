@@ -68,6 +68,11 @@ Ingest stays in the API process, owner decision 2026-10-08. A separate process w
 
 Reading an archive back re-checks it against its digest. Tampered storage returns 500 and is never served.
 
+**Files that are gone.** When the stored archive no longer exists (a lost volume, a deleted object), the read answers 404 and the platform records since when. Other packs are served as before.
+- The console's Health page and the system watch show how many packs in use are affected, of the platform and of all organizations together, without naming any. Each check looks again at up to 20 of them and clears those that are back.
+- Uploading the same content again, under any free version, puts the archive back for every pack of that organization (or of the platform) that uses it.
+- A storage that does not answer is never recorded as lost files. An upload or a download then fails with 503 `FILE_STORAGE_UNAVAILABLE` and says that the storage does not answer; nothing is stored.
+
 ## Rule source snapshots
 
 A [rule source](content-sources.md) sync stores each snapshot as a pack of

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/openctemio/openctem/server/internal/app/adminnotice"
+	contentpackapp "github.com/openctemio/openctem/server/internal/app/contentpack"
 	"github.com/openctemio/openctem/server/internal/app/platformalert"
 	"github.com/openctemio/openctem/server/internal/app/platformemail"
 	"github.com/openctemio/openctem/server/internal/app/systemstatus"
@@ -49,8 +50,8 @@ func systemCollectorConfig(cfg *config.Config) systemstatus.Config {
 }
 
 // newSystemCollector wires the System page (RFC-114) to the API's own reads.
-// pingRedis may be nil.
-func newSystemCollector(cfg *config.Config, db *sql.DB, pingRedis func(ctx context.Context) error, vc *versioncheck.Service) *systemstatus.Collector {
+// pingRedis and packs may be nil.
+func newSystemCollector(cfg *config.Config, db *sql.DB, pingRedis func(ctx context.Context) error, vc *versioncheck.Service, packs *contentpackapp.PlatformService) *systemstatus.Collector {
 	d := systemstatus.Deps{
 		PingDB: db.PingContext,
 		DatabaseSize: func(ctx context.Context) (int64, error) {
@@ -77,6 +78,9 @@ func newSystemCollector(cfg *config.Config, db *sql.DB, pingRedis func(ctx conte
 			v := version.Get()
 			return v.Version, v.Channel
 		},
+	}
+	if packs != nil {
+		d.MissingContentFiles = packs.MissingFiles
 	}
 	if vc != nil {
 		d.VersionCheck = func(ctx context.Context) (systemstatus.VersionCheck, error) {

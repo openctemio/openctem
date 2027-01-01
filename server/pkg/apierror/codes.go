@@ -95,6 +95,7 @@ var registry = map[Code]Spec{
 
 	// Codes call sites already send (ad hoc before the registry).
 	CodeContentSigningUnavailable: {http.StatusServiceUnavailable, "Content signing is not available right now."},
+	CodeFileStorageUnavailable:    {http.StatusServiceUnavailable, "The file storage does not answer. Try again in a minute; if it keeps failing, tell your administrator."},
 	CodeContentRefused:            {http.StatusUnprocessableEntity, "This content was refused."},
 	CodeContentBundleRefused:      {http.StatusUnprocessableEntity, "This content bundle was refused."},
 	CodeTicketEgressRefused:       {http.StatusForbidden, "The organization's data policy does not allow sending this to the ticketing service."},
@@ -183,6 +184,7 @@ const (
 	CodeIntegrationEmailSignInNoTLS      Code = "INTEGRATION_EMAIL_SIGN_IN_NO_TLS"
 
 	CodeContentSigningUnavailable Code = "CONTENT_SIGNING_UNAVAILABLE"
+	CodeFileStorageUnavailable    Code = "FILE_STORAGE_UNAVAILABLE"
 	CodeContentRefused            Code = "CONTENT_REFUSED"
 	CodeContentBundleRefused      Code = "CONTENT_BUNDLE_REFUSED"
 	CodeTicketEgressRefused       Code = "TICKET_EGRESS_REFUSED"

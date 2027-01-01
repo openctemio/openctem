@@ -154,7 +154,8 @@ The console unlocks for 30 minutes with the smallest role of the
 administrator's own that holds the permission.
 
 The Overview's "Needs attention" list includes the installation's own state
-from the Health page: a service that does not answer, a volume below 20%
+from the Health page: a service that does not answer, content packs whose files
+are missing (warning), a volume below 20%
 (warning) or 10% (critical) free, a failed, stale or unreported backup, a
 certificate close to expiry, and a newer release (a warning when it fixes
 security advisories). It also lists background jobs that stopped or reported

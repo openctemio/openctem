@@ -93,3 +93,78 @@ func TestContentPackRepository_TenantIsolation(t *testing.T) {
 		t.Fatal("deleted a blob a pack uses")
 	}
 }
+
+// The record of a lost archive is the organization's own row, is written
+// once, and the operator's view lists it only while an active pack needs it.
+func TestContentPackRepository_MissingFiles_DB(t *testing.T) {
+	sqlDB := openSensorDB(t)
+	ctx := context.Background()
+	repo, platform := NewContentPackRepository(&DB{DB: sqlDB}), NewPlatformContentPackRepository(&DB{DB: sqlDB})
+	tenantA, tenantB := seedTestTenant(ctx, t, sqlDB), seedTestTenant(ctx, t, sqlDB)
+	digest := "sha256:" + strings.Repeat("cd", 32)
+	var packA *contentpack.Pack
+	for _, tid := range []shared.ID{tenantA, tenantB} {
+		if _, err := repo.CreateBlob(ctx, &contentpack.Blob{TenantID: tid, Digest: digest, SizeBytes: 1, FileCount: 1, StorageKey: "k", CreatedAt: time.Now()}); err != nil {
+			t.Fatal(err)
+		}
+		p := testPack(tid, "w", "1", digest)
+		if err := repo.Create(ctx, p); err != nil {
+			t.Fatal(err)
+		}
+		if tid == tenantA {
+			packA = p
+		}
+	}
+	listed := func(tid shared.ID) bool {
+		t.Helper()
+		files, total, err := platform.MissingFiles(ctx, 1000)
+		if err != nil || total < len(files) {
+			t.Fatalf("missing files: %d of %d, %v", len(files), total, err)
+		}
+		for _, f := range files {
+			if f.TenantID == tid && f.Digest == digest && f.StorageKey == "k" {
+				return true
+			}
+		}
+		return false
+	}
+	at := time.Now().UTC()
+	if first, err := repo.MarkBlobMissing(ctx, tenantA, digest, "k", at); err != nil || !first {
+		t.Fatalf("first mark: %v %v", first, err)
+	}
+	if first, err := repo.MarkBlobMissing(ctx, tenantA, digest, "k", at.Add(time.Hour)); err != nil || first {
+		t.Fatalf("second mark: %v %v", first, err)
+	}
+	// SECURITY: organization B's copy of the same digest is untouched.
+	if b, err := repo.GetBlob(ctx, tenantB, digest); err != nil || b.MissingSince != nil {
+		t.Fatalf("organization B: %+v %v", b, err)
+	}
+	if !listed(tenantA) || listed(tenantB) {
+		t.Fatal("the operator's list is not exactly organization A's pack")
+	}
+	if ok, err := repo.RestoreBlob(ctx, tenantA, digest, "older", "new"); err != nil || ok {
+		t.Fatalf("restore over a key that moved: %v %v", ok, err)
+	}
+	if err := platform.ClearMissing(ctx, contentpack.MissingFile{TenantID: tenantA, Digest: digest, StorageKey: "k"}); err != nil {
+		t.Fatal(err)
+	}
+	if listed(tenantA) {
+		t.Fatal("still listed after the files came back")
+	}
+	// A revoked pack is not delivered any more, so its files are not missed.
+	if _, err := repo.MarkBlobMissing(ctx, tenantA, digest, "k", at); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.Revoke(ctx, tenantA, packA.ID, nil, "r", at); err != nil {
+		t.Fatal(err)
+	}
+	if listed(tenantA) {
+		t.Fatal("a revoked pack's files are listed as missing")
+	}
+	if ok, err := repo.RestoreBlob(ctx, tenantA, digest, "k", "new"); err != nil || !ok {
+		t.Fatalf("restore: %v %v", ok, err)
+	}
+	if b, err := repo.GetBlob(ctx, tenantA, digest); err != nil || b.StorageKey != "new" || b.MissingSince != nil {
+		t.Fatalf("restored: %+v %v", b, err)
+	}
+}

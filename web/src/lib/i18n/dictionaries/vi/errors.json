@@ -39,6 +39,7 @@
   "errors.DISCOVERY_RUN_TOO_SOON": "Giai đoạn này vừa được chạy chưa đầy một phút trước. Hãy thử lại sau ít phút.",
   "errors.DRAFT_CHANGED": "Vừa có người thay đổi thiết lập này. Hãy tải lại và kiểm tra lại. Chưa có gì thay đổi.",
   "errors.DRAFT_EXISTS": "Đã có một thiết lập đang được chuẩn bị cho nhà cung cấp này. Hãy mở thiết lập đó. Chưa có gì thay đổi.",
+  "errors.FILE_STORAGE_UNAVAILABLE": "Kho lưu tệp không phản hồi. Thử lại sau một phút; nếu vẫn lỗi, hãy báo quản trị viên.",
   "errors.FORBIDDEN": "Bạn không có quyền thực hiện thao tác này.",
   "errors.FULL_DATA_ACCESS_REQUIRED": "Thao tác này thay đổi phát hiện của toàn tổ chức nên cần một vai trò được truy cập mọi dữ liệu.",
   "errors.IDEMPOTENCY_KEY_REUSED": "Khóa idempotency này đã được dùng cho một yêu cầu khác.",

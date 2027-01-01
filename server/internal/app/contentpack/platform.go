@@ -242,7 +242,7 @@ func (s *PlatformService) ingestLocked(ctx context.Context, in PlatformInput, r 
 func (s *PlatformService) storeBlob(ctx context.Context, arc *dom.Archive) (*dom.Blob, error) {
 	b, err := s.repo.GetBlob(ctx, arc.Digest)
 	if err == nil {
-		return b, nil
+		return s.restoreBlob(ctx, b, arc)
 	}
 	if !errors.Is(err, dom.ErrNotFound) {
 		return nil, err
@@ -250,7 +250,7 @@ func (s *PlatformService) storeBlob(ctx context.Context, arc *dom.Archive) (*dom
 	name := strings.TrimPrefix(arc.Digest, "sha256:") + ".tar"
 	key, err := s.store.Upload(ctx, platformNamespace, name, "application/x-tar", bytes.NewReader(arc.Canonical))
 	if err != nil {
-		return nil, fmt.Errorf("store content pack: %w", err)
+		return nil, storageError("store content pack", err)
 	}
 	b = &dom.Blob{Digest: arc.Digest, SizeBytes: arc.Size(), FileCount: len(arc.Files), StorageKey: key, CreatedAt: s.now().UTC()}
 	created, err := s.repo.CreateBlob(ctx, b)
@@ -263,6 +263,43 @@ func (s *PlatformService) storeBlob(ctx context.Context, arc *dom.Archive) (*dom
 		}
 		return s.repo.GetBlob(ctx, arc.Digest)
 	}
+	return b, nil
+}
+
+// restoreBlob puts the archive back when the stored blob has lost its file;
+// otherwise the blob stays as it is.
+func (s *PlatformService) restoreBlob(ctx context.Context, b *dom.Blob, arc *dom.Archive) (*dom.Blob, error) {
+	gone, err := archiveGone(ctx, s.store, platformNamespace, b.StorageKey)
+	if err != nil {
+		return nil, err
+	}
+	if !gone {
+		if b.MissingSince != nil {
+			if _, err := s.repo.RestoreBlob(ctx, b.Digest, b.StorageKey, b.StorageKey); err != nil {
+				return nil, err
+			}
+		}
+		return b, nil
+	}
+	name := strings.TrimPrefix(arc.Digest, "sha256:") + ".tar"
+	key, err := s.store.Upload(ctx, platformNamespace, name, "application/x-tar", bytes.NewReader(arc.Canonical))
+	if err != nil {
+		return nil, storageError("store content pack", err)
+	}
+	restored, err := s.repo.RestoreBlob(ctx, b.Digest, b.StorageKey, key)
+	if err != nil || !restored {
+		// A concurrent upload restored it first (or the row failed): ours is
+		// unused.
+		if derr := s.store.Delete(ctx, platformNamespace, key); derr != nil {
+			s.logger.Warn("failed to delete an unused content pack object", "error", derr)
+		}
+		if err != nil {
+			return nil, err
+		}
+		return s.repo.GetBlob(ctx, b.Digest)
+	}
+	b.StorageKey, b.MissingSince = key, nil
+	s.logger.Info("missing content pack files restored", "digest", b.Digest)
 	return b, nil
 }
 
@@ -340,20 +377,36 @@ func (s *PlatformService) Archive(ctx context.Context, id string) (*dom.Platform
 	if err != nil {
 		return nil, nil, err
 	}
-	rc, _, err := s.store.Download(ctx, platformNamespace, b.StorageKey)
+	data, err := readArchive(ctx, s.store, platformNamespace, b.StorageKey, b.SizeBytes)
 	if err != nil {
-		return nil, nil, fmt.Errorf("read content pack: %w", err)
+		if errors.Is(err, dom.ErrFilesMissing) {
+			s.noteMissing(ctx, p, b)
+		}
+		return nil, nil, err
 	}
-	defer rc.Close()
-	data, err := io.ReadAll(io.LimitReader(rc, b.SizeBytes+1))
-	if err != nil {
-		return nil, nil, fmt.Errorf("read content pack: %w", err)
+	if b.MissingSince != nil {
+		if _, err := s.repo.RestoreBlob(ctx, b.Digest, b.StorageKey, b.StorageKey); err != nil {
+			s.logger.Warn("content pack files are back but still recorded as missing", "pack_id", p.ID.String(), "error", err)
+		}
 	}
 	if _, err := dom.ReadPlatformCanonical(data, p.Digest); err != nil {
 		s.logger.Error("stored platform content pack does not match its digest", "pack_id", p.ID.String())
 		return nil, nil, fmt.Errorf("%w: stored content pack is corrupt", shared.ErrInternal)
 	}
 	return p, data, nil
+}
+
+// noteMissing records, once, that a pack's archive is gone, so the platform
+// administrator sees it (the Health page) and the log says it one time.
+func (s *PlatformService) noteMissing(ctx context.Context, p *dom.PlatformPack, b *dom.Blob) {
+	first, err := s.repo.MarkBlobMissing(ctx, b.Digest, b.StorageKey, s.now().UTC())
+	if err != nil {
+		s.logger.Warn("missing content pack files not recorded", "pack_id", p.ID.String(), "error", err)
+	}
+	if first {
+		s.logger.Error("the files of a platform content pack are missing from the storage; upload the same content again to restore them",
+			"pack_id", p.ID.String(), "digest", b.Digest)
+	}
 }
 
 // SigningKey is the platform content-signing public key (base64) and id.
