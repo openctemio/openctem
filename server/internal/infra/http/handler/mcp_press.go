@@ -294,7 +294,7 @@ func (h *MCPHandler) runAct(ctx context.Context, r *http.Request, v *mcpoauthapp
 	var res *ActResult
 	if tool.carry == nil {
 		res = &ActResult{Outcome: outcomeDone}
-		text, terr := h.callTool(ctx, v.TenantID.String(), tool, v.Args)
+		text, terr := h.callTool(withShownChange(ctx, v.SummaryParams), v.TenantID.String(), tool, v.Args)
 		switch {
 		case terr != nil && terr.ran:
 			text = nil // the change was made; only its answer cannot be given

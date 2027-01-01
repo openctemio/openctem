@@ -34,9 +34,11 @@ rights, and an organization, or a person for one application, switches asking on
 ### Saying "fixed", withdrawing, commenting
 
 - **R8.** `report_fix` says that 1 to 200 findings are fixed, with a note and optionally a commit. The rules are those of the
-  console: each is in progress, and is assigned to the person or their group, or is on an asset they own. One that is not refuses
-  the whole call. What the platform's rules or the organization's lifecycle refuse, for example a note that is too short, is refused
-  with that reason before the person is asked.
+  console: each is in progress, and is assigned to the person or their group, or is on an asset they own. What the platform's rules or
+  the organization's lifecycle refuse, for example a note that is too short, is refused before the person is asked.
+  The findings that fit are reported. Each other one stays as it is and comes back in `left_out` with the reason: `not_found`
+  (also for one the person may not open and one of another organization), `not_yours`, `not_in_progress` or `rule`; the answer then
+  is `partly_done`. When none fits, nothing changes and the answer is an error with the reasons.
 - **R8a.** It is recorded at once, unless the organization or the person asked to be asked. Then it waits on one page: how many,
   their severities, ten examples, "See all", the note, and what follows, only where it applies: "Checks these findings on their
   targets", "Updates the linked tickets", "Starts your automations"; until the person confirms, nothing changes. Either way the
@@ -46,7 +48,9 @@ rights, and an organization, or a person for one application, switches asking on
   Tickets are named for each linked provider: a GitHub issue changes with its finding wherever GitHub is connected; a ticket of
   another tracker where its connection moves tickets, or writes the result of a check on them and one of these findings is checked;
   and the ticket of the remediation task a finding is in, which is told the state of the task whatever the connection is set to.
-- **R8b.** Rights and the rules are read when the act runs. Where it waited for the person, the set is fixed when the application asks. If a finding has another status or severity since, is no longer the
+- **R8b.** Rights and the rules are read when the act runs. Where it waited for the person, the set is fixed when the application asks: the page shows
+  what is reported and, as a second list with the reasons, what stays as it is. What the page said stays is never reported by that
+  press, also when it fits by then, and what follows is said for the reported ones only. One the person may not open is only counted there. If a finding has another status or severity since, is no longer the
   person's, is no longer allowed by the rules, or something more would follow, then nothing is done and the page shows the change as it is now
   ([agent-press](agent-press.md)). A request that was answered or has expired says so first, whatever changed.
   One whose pentest campaign was closed to AI applications since is refused with that reason. When the platform itself fails, the
@@ -304,6 +308,11 @@ Only the record exists. Nothing reads it yet: no page, API or undo.
    entry, then it is not confirmed either.
 2e. **Kinds of work** (R8h): given an organization that lets AI assign but not change a status, then `me` runs and `asset_owner` is
    refused.
+2f. **What fits is reported** (R8): given 30 findings in progress of which one is somebody else's and one is closed, then 28 are
+   reported and the answer names the other two with `not_yours` and `not_in_progress`. Given only such findings, then nothing changes
+   and the answer is an error.
+2g. **The set of the page** (R8b): given a page with two findings to report and three that stay, when those three fit by the time
+   the person confirms, then only the two are reported.
 3a. **Fixed after a yes** (R8a, R8c): given a person who asks to be asked and a reported fix, then the finding, the checks and the
    ticket queue are unchanged until they confirm and start once after it. A refused or expired confirmation starts nothing. Confirming twice starts them once.
 3b. **Changed meanwhile** (R8b): given 3 findings of which one was reopened or got another severity after the page opened, when the
@@ -428,6 +437,8 @@ Only the record exists. Nothing reads it yet: no page, API or undo.
 |---|---|
 | 1 | `TestMCP_ReportFixEqualsTheConsole` |
 | 2 | `TestMCP_ReportFixIsForOnesOwnWork`, `TestMCP_WithdrawRunsOnlyForWhatTheApplicationFiled` |
+| 2f, R8 | `TestMCP_AFixIsReportedForWhatFits` |
+| 2g, R8b | `TestMCP_AConfirmedFixIsTheSetOfThePage`, `TestReportFix_ThePressReportsOnlyWhatWasShown`, `confirm-view.test.tsx` |
 | 2a | `TestMCP_AssignEqualsTheConsole`, `TestMCP_AssignReadsTheRightOfNow` |
 | 2b | `TestMCP_AssignToTheOwnerOfTheAsset` |
 | 2c | `TestMCP_AssignStartsWorkAsTheConsole` |

@@ -323,6 +323,52 @@ describe('ConfirmView', () => {
     expect(screen.queryByRole('button', { name: /Show more|See all/ })).toBeNull()
   })
 
+  const withLeft = (left_out: unknown, left_examples: unknown) => ({
+    ...fix,
+    summary_params: { ...fix.summary_params, left_out, left_examples },
+  })
+  const waits = { id: 'w1', title: 'Waits for work', severity: 'low', why: 'not_in_progress' }
+
+  it('shows what stays as it is, with the reason, beside what is reported', async () => {
+    const more = ['o1', 'o2', 'o3', 'o4', 'o5']
+    answers(
+      withLeft({ not_in_progress: ['w1'], not_yours: more, not_found: ['x1', 'x2'] }, [waits]),
+      (url) => {
+        const asked = new URL(url, 'http://x').searchParams.get('id')?.split(',') ?? []
+        expect(asked).not.toContain('x1')
+        const data = asked.map((id) => ({ id, title: `loaded ${id}`, severity: 'high' }))
+        return new Response(JSON.stringify({ data }), { status: 200 })
+      }
+    )
+    render(<ConfirmView id={ID} />)
+    expect(
+      await screen.findByText('Desk Assistant wants to report 60 findings as fixed')
+    ).toBeInTheDocument()
+    const part = screen.getByRole('region', { name: '8 findings stay as they are' })
+    expect(part).toHaveTextContent('Waits for work')
+    expect(part).toHaveTextContent('Not in progress')
+    expect(part).toHaveTextContent('2 not found, or not yours to open')
+    expect(screen.getByRole('list', { name: 'Findings' })).not.toHaveTextContent('Waits for work')
+    expect(screen.getByRole('button', { name: 'Confirm' })).toBeEnabled()
+    fireEvent.click(screen.getByRole('button', { name: 'See all 6' }))
+    const list = screen.getByRole('list', { name: 'Findings that stay as they are' })
+    await waitFor(() => expect(list.children).toHaveLength(6))
+    expect(list).toHaveTextContent('loaded o5Not yours to report')
+  })
+
+  it.each([
+    ['a reason it does not know', { asleep: ['w1'] }, [waits]],
+    ['a finding on both lists', { not_yours: [ids[0]] }, []],
+    ['a name that is not on the list', { not_yours: ['o1'] }, [waits]],
+    ['a list without its names', { not_yours: ['o1'] }, undefined],
+    ['an empty list', {}, []],
+  ])('does not offer Confirm with %s', async (_, left, examples) => {
+    answers(withLeft(left, examples), () => new Response(null, { status: 500 }))
+    render(<ConfirmView id={ID} />)
+    expect(await screen.findByText(/cannot show the change in full/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Confirm' })).toBeNull()
+  })
+
   it('says when other people would read the comment now', async () => {
     const comment = {
       ...pending,
