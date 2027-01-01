@@ -95,6 +95,26 @@ func (s *VulnerabilityService) notifyFinding(ctx context.Context, f *vulnerabili
 	if s.userNotificationService == nil {
 		return
 	}
+	recipients, err := s.eventRecipients(ctx, f, ev)
+	if err != nil {
+		s.logger.Warn("finding event: recipients", "error", logger.SanitizeError(err), "type", ev.typ)
+		return
+	}
+	for _, r := range recipients {
+		s.sendFindingEvent(ctx, f, ev, r)
+	}
+}
+
+// eventRecipients is who hears about an event on a finding and why; without
+// the watchers wired the assignee alone.
+func (s *VulnerabilityService) eventRecipients(ctx context.Context, f *vulnerability.Finding, ev findingEvent) ([]participation.Recipient, error) {
+	actor := person(ev.actorID)
+	if s.participants == nil {
+		if a := f.AssignedTo(); a != nil && (actor == nil || *a != *actor) {
+			return []participation.Recipient{{UserID: *a, Reason: notificationdom.ReasonAssigned}}, nil
+		}
+		return nil, nil
+	}
 	pe := participation.Event{
 		Item:        participationdom.Item{Kind: participationdom.ItemFinding, ID: f.ID()},
 		Actor:       actor,
@@ -108,42 +128,39 @@ func (s *VulnerabilityService) notifyFinding(ctx context.Context, f *vulnerabili
 			pe.Direct = []shared.ID{*a}
 		}
 	}
-	recipients, err := s.participants.Recipients(withLoadedFinding(ctx, f), f.TenantID(), pe)
-	if err != nil {
-		s.logger.Warn("finding event: recipients", "error", logger.SanitizeError(err), "type", ev.typ)
-		return
+	return s.participants.Recipients(withLoadedFinding(ctx, f), f.TenantID(), pe)
+}
+
+// sendFindingEvent tells one person about one event on a finding.
+func (s *VulnerabilityService) sendFindingEvent(ctx context.Context, f *vulnerability.Finding, ev findingEvent, r participation.Recipient) {
+	uid, findingID, actor := r.UserID, f.ID(), person(ev.actorID)
+	if a := f.AssignedTo(); a != nil && *a == uid {
+		s.mailAbout(ctx, f.TenantID(), ev.mail, ev.typ, f.Severity(), uid, actor, f.ID())
 	}
-	findingID := f.ID()
-	for _, r := range recipients {
-		uid := r.UserID
-		if a := f.AssignedTo(); a != nil && *a == uid {
-			s.mailAbout(ctx, f.TenantID(), ev.mail, ev.typ, f.Severity(), uid, actor, f.ID())
+	title, msg := ev.title, ev.message
+	if r.Reason == notificationdom.ReasonWatching && ev.watcherTitle != "" {
+		title = ev.watcherTitle
+		if ev.watcherMessage != nil {
+			msg = ev.watcherMessage
 		}
-		title, msg := ev.title, ev.message
-		if r.Reason == notificationdom.ReasonWatching && ev.watcherTitle != "" {
-			title = ev.watcherTitle
-			if ev.watcherMessage != nil {
-				msg = ev.watcherMessage
-			}
-		}
-		if err := s.userNotificationService.Notify(ctx, notificationdom.NotificationParams{
-			TenantID:         f.TenantID(),
-			Audience:         notificationdom.AudienceUser,
-			AudienceID:       &uid,
-			NotificationType: ev.typ,
-			Severity:         f.Severity().String(),
-			Title:            title,
-			Body:             ev.body,
-			Message:          msg,
-			ResourceType:     "finding",
-			ResourceID:       &findingID,
-			URL:              fmt.Sprintf("/findings/%s", f.ID().String()),
-			ActorID:          actor,
-			Reason:           r.Reason,
-			Coalesce:         true,
-		}); err != nil {
-			s.logger.Warn("finding event: notify", "error", logger.SanitizeError(err), "type", ev.typ)
-		}
+	}
+	if err := s.userNotificationService.Notify(ctx, notificationdom.NotificationParams{
+		TenantID:         f.TenantID(),
+		Audience:         notificationdom.AudienceUser,
+		AudienceID:       &uid,
+		NotificationType: ev.typ,
+		Severity:         f.Severity().String(),
+		Title:            title,
+		Body:             ev.body,
+		Message:          msg,
+		ResourceType:     noticeAboutFinding,
+		ResourceID:       &findingID,
+		URL:              fmt.Sprintf("/findings/%s", f.ID().String()),
+		ActorID:          actor,
+		Reason:           r.Reason,
+		Coalesce:         true,
+	}); err != nil {
+		s.logger.Warn("finding event: notify", "error", logger.SanitizeError(err), "type", ev.typ)
 	}
 }
 

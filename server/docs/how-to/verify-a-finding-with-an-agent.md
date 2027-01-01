@@ -109,11 +109,13 @@ Text in a finding can come from the tested system. The agent gets it marked as d
 | Result | Tool | What happens |
 |---|---|---|
 | Real, or not enough evidence | `add_finding_comment` | The comment is added in your name, marked with the agent's name. The status stays. |
-| Not real | `list_finding_transitions`, then `propose_finding_status` with `false_positive` | One request for a decision, in your name, marked with the agent's name. The finding does not change. |
+| Not real | `get_finding` with `include` `evidence`, `list_finding_transitions`, then `propose_finding_status` with `false_positive` | One request for a decision, in your name, marked with the agent's name. The finding does not change. |
 
 With the comment the agent can say its conclusion in `result`, and how it knows it in `known_by`: by the version number, by what
 the target answered, from the code, from a setting, by a test, or from a person's answer. The findings list then has the filter
 **Checked by AI**, and the agent skips the finding next time, until something about it changes.
+After checking many findings it can send up to 50 comments in one call (`comments`), each with its own text and result. The answer
+says for each finding whether the comment was written and which conclusion stands.
 
 A finding has one such conclusion, whichever agent checks it. A later agent replaces it only when the rules allow that, for example
 when it proves a version number match in a stronger way or names new evidence (`new_evidence`). The agent is told which conclusion

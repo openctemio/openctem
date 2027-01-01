@@ -42,6 +42,7 @@
   "easmReview.overview.oldest": "oldest",
   "easmReview.overview.risksHint": "Open external exposures, most severe first",
   "easmReview.overview.waiting": "Found, not yet decided",
+  "easmReview.overview.waitingReview": "{count, plural, one {# more exposure on assets waiting for review} other {# more exposures on assets waiting for review}}",
   "easmReview.reason.assertedRoot": "Under a domain you listed, not verified",
   "easmReview.reason.certificateSan": "Named in a TLS certificate",
   "easmReview.reason.matchesScope": "Covered by a scope entry",

@@ -1,7 +1,7 @@
 import type { Sensor } from '@/lib/api/sensor-types'
 import type { ScanZone } from '@/lib/api/scan-zone-types'
 
-import { dispatchTools, hasReportedTools } from './capabilities'
+import { dispatchTools, hasReportedTools, sustainedOverload } from './capabilities'
 import { contentCheckSummary, msg } from './content'
 import { configHealthNeedsAttention } from './config-report'
 import { postureIssues } from './posture'
@@ -49,6 +49,7 @@ export interface HealthCheck {
     | 'setup'
     | 'posture'
     | 'storage'
+    | 'overload'
   label: string
   /** A stable reason where the issue title needs to tell two apart. */
   code?: 'tools_not_reported'
@@ -620,6 +621,22 @@ export function sensorHealthChecks(
             'Takes no new jobs: its local storage is full{reason}. Free disk space on the sensor host or raise its store quota; it resumes on its own.',
             { reason: reason ? ` (${reason})` : '' }
           ),
+    })
+  }
+
+  // A host overloaded for a while: the platform hands it no new job.
+  const overloadedFor = sustainedOverload(sensor)
+  if (overloadedFor !== null) {
+    checks.push({
+      key: 'overload',
+      label: msg(tr, 'sensors.checks.label.overload', 'Host load'),
+      status: 'warning',
+      text: msg(
+        tr,
+        'sensors.checks.overload.sustained',
+        'The host has been overloaded for {duration}. New jobs wait until it has room. Stop other programs on the host, or add a sensor.',
+        { duration: formatDurationShort(overloadedFor) }
+      ),
     })
   }
 

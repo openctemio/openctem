@@ -65,6 +65,9 @@ func (h *MCPHandler) SetFindingDetails(r mcpDetailsReader, perHour int) {
 		perHour = defaultDetailsPerHour
 	}
 	h.details = r
+	if h.readMarks == nil {
+		h.readMarks = newMemoryReadMarks()
+	}
 	h.detailsReads = &hourWindow{limit: perHour, open: map[string]windowCount{}}
 }
 

@@ -32,7 +32,7 @@ it happens, and what keeps it that way. The tools of each area come with their o
 - **R5a.** `find_tools` never lets an application believe that a job can be done because some tool shares a word with it. When no tool does the
   job and the job is in a fixed table, it answers `state`, `page` and `text` and brings no tool. `page_only`: the job stays with a person on
   purpose (deciding a request, changing the scope, deleting, starting a scan, passing the gate). `not_built`: no tool does it yet (creating a
-  task or a ticket, reading scans). `page` is the link, `text` says what the person does there.
+  ticket, reading scans). `page` is the link, `text` says what the person does there.
 - **R5b.** The table is in one place (`mcp_page_jobs.go`), has at most 30 rows and is the same for everybody: it says nothing about rights.
   A tool that comes to do such a job takes its place by its own words, without an edit of the table.
 - **R5c.** A tool that exists and is neither offered nor one of R7a is not hinted at: outside the table the answer is that of a server without the tool, and a
@@ -107,7 +107,7 @@ it happens, and what keeps it that way. The tools of each area come with their o
 1. **Found** (R5, R8). A person asks to withdraw a request. `find_tools` answers `withdraw_request` first with `run_with: change_with`.
 2. **Not hinted at** (R5, R7). Someone who may not read pentests looks for campaigns: `find_tools` names none, and `read_with` answers
    `list_campaigns` as it answers a name that does not exist.
-2a. **Not possible here** (R5a). Asked for "run a scan" or "create a task to fix this and give it to someone", in English or Vietnamese, `find_tools` says that no tool does this,
+2a. **Not possible here** (R5a). Asked for "run a scan" or "create a ticket for this finding", in English or Vietnamese, `find_tools` says that no tool does this,
    names the page, and brings no tools. Asked to "approve this request", it says the same to a person with the right and to one without.
    Asked to "export my findings to Excel", it names the link to give.
 3. **No way around** (R6). `read_with` with `withdraw_request` changes nothing and says to use `change_with`, which then asks as always.

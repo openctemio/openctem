@@ -117,7 +117,7 @@ describe('external attack surface', () => {
     render(<Page />)
     expect(screen.getByRole('link', { name: /Expiring certificates/ })).toHaveAttribute(
       'href',
-      '/exposures?q=certificate'
+      '/attack-surface/exposures?category=certificates&state=active&monitoring=all'
     )
   })
 

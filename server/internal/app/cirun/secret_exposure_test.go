@@ -111,8 +111,7 @@ func TestSecretExposure_JoinsAnExistingRotationTask(t *testing.T) {
 	}
 }
 
-func TestSecretExposure_DoesNotPageForDeadGenericForkSuppressedOrClosed(t *testing.T) {
-	no := false
+func TestSecretExposure_DoesNotPageForGenericForkSuppressedOrClosed(t *testing.T) {
 	run := secretRun()
 	suppressed := secretFinding("aws-access-token", hexFP, nil)
 	suppressed.Suppressed = true
@@ -121,10 +120,9 @@ func TestSecretExposure_DoesNotPageForDeadGenericForkSuppressedOrClosed(t *testi
 	notSecret := secretFinding("aws-access-token", hexFP, nil)
 	notSecret.FindingType = "vulnerability"
 	for name, f := range map[string]cirun.RunFinding{
-		"validated false": secretFinding("aws-access-token", hexFP, &no),
-		"generic rule":    secretFinding("generic-api-key", hexFP, nil),
-		"password rule":   secretFinding("hardcoded-password", hexFP, nil),
-		"suppressed":      suppressed, "closed": closed, "not a secret": notSecret,
+		"generic rule":  secretFinding("generic-api-key", hexFP, nil),
+		"password rule": secretFinding("hardcoded-password", hexFP, nil),
+		"suppressed":    suppressed, "closed": closed, "not a secret": notSecret,
 	} {
 		p := newFakePromoter()
 		n := NewSecretExposure(p, newFakeRotationTasks(), logger.NewNop()).Raise(context.Background(), run, []cirun.RunFinding{f}, time.Time{}, nil)
@@ -139,6 +137,17 @@ func TestSecretExposure_DoesNotPageForDeadGenericForkSuppressedOrClosed(t *testi
 	if n := NewSecretExposure(p, newFakeRotationTasks(), logger.NewNop()).Raise(context.Background(), &fork,
 		[]cirun.RunFinding{secretFinding("aws-access-token", hexFP, nil)}, time.Time{}, nil); n != 0 || len(p.promoted) != 0 {
 		t.Fatal("a fork run raised a secret")
+	}
+}
+
+// A key its issuer refused is still told: validity does not lower a secret.
+func TestSecretExposure_RefusedSecretStillPages(t *testing.T) {
+	no := false
+	p := newFakePromoter()
+	f := secretFinding("aws-access-token", hexFP, &no)
+	n := NewSecretExposure(p, newFakeRotationTasks(), logger.NewNop()).Raise(context.Background(), secretRun(), []cirun.RunFinding{f}, time.Time{}, nil)
+	if n != 1 || !p.promoted[f.ID] {
+		t.Fatalf("new secrets = %d promoted = %v, want the refused key told", n, p.promoted)
 	}
 }
 

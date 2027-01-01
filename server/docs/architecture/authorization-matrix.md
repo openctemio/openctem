@@ -2242,6 +2242,9 @@ results an out-of-scope id is reported exactly like an unknown id.
 - **Indirect lists:** the resolved scope is pushed into SQL as
   `asset_id IN (SELECT asset_id FROM user_accessible_assets WHERE user_id = $u AND tenant_id = $t)`
   (index `(user_id, asset_id)`), built once in `postgres.dataScopeCond`.
+  A read of all links of a component looks each asset up instead
+  (`filterspec.ScopeProbeSQL`), the same rule in a form that stays fast on a
+  database without statistics; a test compares the two.
 - **Only an active principal has scope** (member lifecycle, RFC-050,
   migration 001044). `user_accessible_assets` holds rows only for an ACTIVE
   membership of an ACTIVE account: every refresh function is gated by
@@ -3331,6 +3334,13 @@ re-score it.
 | `compliance:reports:read` | No compliance report API; the page is a redirect. |
 | `findings:policies:*` | The policies module was retired (000215) without ever having routes. |
 | `settings:billing:read`, `settings:billing:write` | No billing API or page. |
+
+## Access review
+
+`/api/v1/organization/access-reviews/*` needs the owner or administrator role
+**and** `team:members:read` / `team:members:write`; API keys are refused; the
+CSV export also needs a recent sign-in. Nobody decides their own row, and the
+review never changes access ([access-review.md](access-review.md)).
 
 ## Team role bindings
 

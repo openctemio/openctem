@@ -5,9 +5,9 @@ package cirun
 // finding at once instead of staying hidden as seen only on a branch.
 // Removing it from the branch does not close it, because history keeps it.
 //
-// Which secrets (cirun.RunFinding.SecretPages): not validated false, and not
-// matched by a generic or heuristic rule. A hard-coded password hit does not
-// page. A fork never gets here (its run records nothing as exposure), nor
+// Which secrets (cirun.RunFinding.SecretPages): not matched by a generic or
+// heuristic rule, whatever was said about the key's validity. A hard-coded
+// password hit does not page. A fork never gets here (its run records nothing as exposure), nor
 // does a request whose changes are not known to be the repository's own
 // (request_origin.go).
 //

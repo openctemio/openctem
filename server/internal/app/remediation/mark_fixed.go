@@ -70,8 +70,10 @@ type MarkFixedResult struct {
 	Skipped             int
 	Failed              int
 	ValidationsQueued   int
-	Rows                []finding.BulkRowResult
-	Task                *remediationdom.Task
+	// ValidationsWaiting re-checks are held back by a limit and run later.
+	ValidationsWaiting int
+	Rows               []finding.BulkRowResult
+	Task               *remediationdom.Task
 }
 
 // ErrMarkFixedUnavailable: the finding bulk path is not wired.
@@ -172,12 +174,13 @@ func (s *TaskService) MarkFixed(ctx context.Context, in MarkFixedInput, actx aud
 		// Reported once, as waiting.
 		out.WaitingConfirmation, out.Confirmers = res.Waiting, res.Confirmers
 		out.Skipped -= res.Waiting
+		out.ValidationsWaiting = res.ValidationsWaiting
 	}
 	// A report that changed nothing is not on the task's timeline.
 	if out.Updated > 0 {
 		if err := s.repo.RecordFixClaim(ctx, in.TenantID, in.TaskID, in.ActorID, map[string]any{
 			"updated": out.Updated, "skipped": out.Skipped, "failed": out.Failed, "waiting_confirmation": out.WaitingConfirmation,
-			"validations_queued": out.ValidationsQueued, "note": clipNote(note),
+			"validations_queued": out.ValidationsQueued, "validations_waiting": out.ValidationsWaiting, "note": clipNote(note),
 		}); err != nil {
 			return nil, err
 		}
@@ -189,7 +192,8 @@ func (s *TaskService) MarkFixed(ctx context.Context, in MarkFixedInput, actx aud
 		WithResourceName(t.Title).
 		WithMessage(fmt.Sprintf("Remediation task %q marked fixed: %d finding(s) claimed fixed, %d already claimed, %d refused, %d waiting to be confirmed, %d re-check(s) queued",
 			t.Title, out.Updated, out.Skipped, out.Failed, out.WaitingConfirmation, out.ValidationsQueued)).
-		WithMetadata("updated", out.Updated).WithMetadata("failed", out.Failed).WithMetadata("validations_queued", out.ValidationsQueued)
+		WithMetadata("updated", out.Updated).WithMetadata("failed", out.Failed).WithMetadata("validations_queued", out.ValidationsQueued).
+		WithMetadata("validations_waiting", out.ValidationsWaiting)
 	if in.Source != "" {
 		ev = ev.WithMetadata("source", in.Source)
 	}

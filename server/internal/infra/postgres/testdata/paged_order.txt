@@ -16,6 +16,7 @@ unique	internal/infra/postgres/certificate_read_repository.go CertificateReadRep
 unique	internal/infra/postgres/compliance_check_read.go ComplianceCheckRepository.ListControlAssets	CASE s.result WHEN 'fail' THEN 0 WHEN 'manual' THEN 1 WHEN 'error' THEN 2 WHEN 'not_applicable' THEN 3 ELSE 4 END, a.name, s.asset_id	one row per asset for a control
 unique	internal/infra/postgres/compliance_check_read.go ComplianceCheckRepository.ListControls	count(*) FILTER (WHERE s.result = 'fail') DESC, count(*) FILTER (WHERE s.result = 'manual') DESC, count(*) FILTER (WHERE s.result = 'error') DESC, s.control_id	grouped by control_id
 unique	internal/infra/postgres/compliance_control_repository.go ComplianceControlRepository.ListByFramework	sort_order ASC, control_id ASC	control_id is unique in a framework
+unique	internal/infra/postgres/component_repository.go listPackageVulnerabilities	min(...) NULLS LAST, kev DESC, cvss DESC NULLS LAST, assets DESC, vuln	grouped by the vulnerability
 unique	internal/infra/postgres/component_repository.go listPackages	run time	packageOrder ends with the id in every case
 unique	internal/infra/postgres/content_catalog_repository.go ContentCatalogRepository.ListPackages	package_id	SELECT DISTINCT package_id
 unique	internal/infra/postgres/exposure_items_repository.go ExposureRepository.ListItems	run time	compiled filter: the id is always the last key (pkg/filterspec)
@@ -67,7 +68,6 @@ open	internal/infra/postgres/automation_run_repository.go AutomationRunRepositor
 open	internal/infra/postgres/branch_repository.go BranchRepository.List	run time
 open	internal/infra/postgres/capability_repository.go CapabilityRepository.List	sort_order ASC, display_name ASC
 open	internal/infra/postgres/compliance_framework_repository.go ComplianceFrameworkRepository.List	is_system DESC, name ASC
-open	internal/infra/postgres/component_repository.go ComponentRepository.ListVulnerabilities	agg.sev_rank, (agg.kev OR v.cisa_kev_date_added IS NOT NULL) DESC, COALESCE(agg.cvss, v.cvss_score, 0) DESC, agg.assets DESC
 open	internal/infra/postgres/component_repository.go ComponentRepository.listUsages	run time
 open	internal/infra/postgres/finding_group_repository.go FindingRepository.groupByAsset	COUNT(*) DESC
 open	internal/infra/postgres/finding_group_repository.go FindingRepository.groupByComponent	COUNT(*) DESC

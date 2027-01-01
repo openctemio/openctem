@@ -180,6 +180,9 @@ func (p pagePeople) complete(f *vulnerability.FindingPageFacts) {
 	if x := f.Closed; x != nil {
 		p.actor(&x.By)
 	}
+	if x := f.LastChange; x != nil {
+		p.actor(&x.By)
+	}
 }
 
 // actor puts today's name on a person. One without an account is a former

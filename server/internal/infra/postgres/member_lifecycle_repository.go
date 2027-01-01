@@ -808,6 +808,9 @@ func (r *MemberLifecycleRepository) ErasePersonalData(ctx context.Context, tenan
 		userID.String(), label, ErasedEmail(userID)); err != nil {
 		return fmt.Errorf("anonymise user: %w", err)
 	}
+	if err := forgetAccessReviewCopies(ctx, tx, userID, label); err != nil {
+		return err
+	}
 	if _, err = tx.ExecContext(ctx, `DELETE FROM user_mfa WHERE user_id = $1`, userID.String()); err != nil {
 		return fmt.Errorf("remove second factor: %w", err)
 	}

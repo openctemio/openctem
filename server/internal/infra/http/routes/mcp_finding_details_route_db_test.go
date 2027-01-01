@@ -92,7 +92,8 @@ func TestMCPSettings_EachPageChangesItsOwnPart_DB(t *testing.T) {
 		},
 		"asking": func() error {
 			want.ActsMode, want.Acts = "ask_all", map[string]string{"comment": []string{"run", "ask"}[step%2]}
-			_, err := svc.UpdateAIActs(ctx, org, want.ActsMode, want.Acts, by)
+			want.ActsLimits = map[string]int{"outside": step}
+			_, err := svc.UpdateAIActs(ctx, org, want.ActsMode, want.Acts, want.ActsLimits, by)
 			return err
 		},
 	}

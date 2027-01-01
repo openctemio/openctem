@@ -66,7 +66,7 @@ func TestEASMSummaryRepository(t *testing.T) {
 	seedExposure(ctx, t, db, tenant, api, "subdomain_discovered", "info", "active")
 	seedExposure(ctx, t, db, tenant, nil, "subdomain_discovered", "info", "active") // verified domain without an asset
 	seedExposure(ctx, t, db, tenant, root, "certificate_expired", "medium", "resolved")
-	seedExposure(ctx, t, db, tenant, root, "credential_leaked", "critical", "active")      // not an EASM type
+	seedExposure(ctx, t, db, tenant, root, "identity_mfa_gap", "critical", "active")       // nothing produces it
 	seedExposure(ctx, t, db, tenant, notOurs, "certificate_expired", "critical", "active") // rejected asset
 	seedExposure(ctx, t, db, other, nil, "certificate_expiring", "critical", "active")
 	if _, err := db.ExecContext(ctx, `
@@ -106,8 +106,8 @@ func TestEASMSummaryRepository(t *testing.T) {
 	if d.NewSince7d != 1 || d.NewSince30d != 1 || d.NewSinceCycle != 1 || d.CycleStart == nil {
 		t.Errorf("new = 7d %d 30d %d cycle %d (%v)", d.NewSince7d, d.NewSince30d, d.NewSinceCycle, d.CycleStart)
 	}
-	if d.OpenBySeverity["high"] != 1 || d.OpenBySeverity["info"] != 2 || d.OpenBySeverity["critical"] != 0 || d.OpenBySeverity["medium"] != 0 {
-		t.Errorf("open by severity = %v (resolved, non-EASM and other-tenant rows must not count)", d.OpenBySeverity)
+	if d.OpenBySeverity["high"] != 1 || d.OpenBySeverity["info"] != 1 || d.WaitingReview != 1 || d.OpenBySeverity["critical"] != 0 || d.OpenBySeverity["medium"] != 0 {
+		t.Errorf("open by severity = %v, waiting %d (resolved, unproduced, waiting-asset and other-tenant rows must not count)", d.OpenBySeverity, d.WaitingReview)
 	}
 	if len(d.TopRisks) != 1 || d.TopRisks[0].Type != "certificate_expiring" || d.TopRisks[0].AssetName == nil || *d.TopRisks[0].AssetName != "www.acme.com" {
 		t.Errorf("top risks = %+v", d.TopRisks)

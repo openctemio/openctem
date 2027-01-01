@@ -704,9 +704,9 @@ func Evaluate(in GateInput) GateVerdict {
 			lines = append(lines, findingLine{r: r, f: f})
 		}
 		note := func(r GateReason) { lines = append(lines, findingLine{r: r, f: f}) }
-		// A secret in the code fails whatever its age and severity, unless it
-		// is known to be dead or only a heuristic rule matched it (SecretPages):
-		// those follow the policy like any finding.
+		// A secret in the code fails whatever its age and severity, unless only
+		// a heuristic rule matched it (SecretPages): that one follows the policy
+		// like any finding.
 		if f.SecretPages() {
 			// A new secret always blocks. One already open on the baseline
 			// branch blocks the default branch, and is a note on any other

@@ -9,7 +9,6 @@
 import { useMemo, useState } from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
 import {
-  AlertTriangle,
   ArrowLeft,
   Boxes,
   ChevronRight,
@@ -86,13 +85,14 @@ import {
   FixPill,
   KevPill,
   LicenseList,
+  LicenseViolationChip,
   RelationshipPill,
   SeverityCountsCell,
   useScopeLabel,
 } from './component-cells'
+import { UpgradeAdvice } from './upgrade-advice'
 import { DependencyGraphView } from './dependency-graph'
 import { VexStatementsPanel } from './vex-statements-panel'
-import { EmptyCell } from '@/features/shared/components/empty-cell'
 import { formatEpssScore } from '@/lib/epss'
 
 type Tab = 'versions' | 'assets' | 'vulnerabilities' | 'vex'
@@ -160,12 +160,7 @@ export function ComponentDetailView({ id }: { id: string }) {
     )
   }
 
-  const total = pkg
-    ? pkg.vulnerabilities.critical +
-      pkg.vulnerabilities.high +
-      pkg.vulnerabilities.medium +
-      pkg.vulnerabilities.low
-    : 0
+  const total = pkg?.open_vulnerabilities ?? 0
   const metrics: MetricStripItem[] = [
     {
       key: 'versions',
@@ -190,6 +185,12 @@ export function ComponentDetailView({ id }: { id: string }) {
       value: total,
       tone: total ? 'warning' : 'default',
       detail: pkg ? <SeverityCountsCell counts={pkg.vulnerabilities} /> : undefined,
+    },
+    {
+      key: 'findings',
+      onClick: () => setTabParam('assets'),
+      label: t('components.col.findings', 'Open findings'),
+      value: pkg?.open_findings ?? 0,
     },
     {
       key: 'kev',
@@ -254,6 +255,7 @@ export function ComponentDetailView({ id }: { id: string }) {
                         +{pkg.licenses.length - 3}
                       </span>
                     )}
+                    <LicenseViolationChip count={pkg.license_violations} />
                     <KevPill count={pkg.kev} />
                     <FixPill available={pkg.fix_available} />
                   </div>
@@ -275,6 +277,16 @@ export function ComponentDetailView({ id }: { id: string }) {
 
         {/* metric-error-ok: every figure comes from the loaded package; a failed read returned the error state above */}
         <MetricStrip loading={isLoading && !pkg} items={metrics} />
+        {!!pkg?.not_in_use_findings && (
+          <Button
+            variant="link"
+            size="inline"
+            className="justify-start whitespace-normal text-start"
+            onClick={() => setTabParam('vulnerabilities')}
+          >
+            <NotInUseText count={pkg.not_in_use_findings} />
+          </Button>
+        )}
 
         <Tabs value={tab} onValueChange={setTabParam}>
           <TabsList>
@@ -371,8 +383,7 @@ function VersionsTable({
         meta: { kind: 'text' },
         header: t('components.col.upgrade', 'Upgrade to'),
         enableSorting: false,
-        cell: ({ row }) =>
-          row.original.upgrade ? <UpgradeValue upgrade={row.original.upgrade} /> : <EmptyCell />,
+        cell: ({ row }) => <UpgradeAdvice advice={row.original.upgrade} />,
       },
       {
         id: 'license',
@@ -461,10 +472,7 @@ function VersionsTable({
                 {
                   key: 'upgrade',
                   label: t('components.col.upgrade', 'Upgrade to'),
-                  // The same value as the table cell: the version, "Major
-                  // version" and "fixes some findings" are facts the phone
-                  // keeps too.
-                  value: <UpgradeValue upgrade={v.upgrade} />,
+                  value: <UpgradeAdvice advice={v.upgrade} />,
                 },
               ]
             : []),
@@ -481,36 +489,26 @@ function VersionsTable({
   // The shared table: phone cards below md (a six-column table cut its
   // headers at phone width), no toolbar (nothing to search or arrange).
   return (
-    <DataTable
-      columns={columns}
-      data={versions}
-      mobileRow={mobileRow}
-      getRowId={(v) => v.id}
-      showToolbar={false}
-      showSearch={false}
-      showColumnToggle={false}
-      pageSize={25}
-    />
-  )
-}
-
-/** The upgrade a version can take: its version, a major-version mark and whether it fixes every finding. */
-function UpgradeValue({ upgrade }: { upgrade: NonNullable<ComponentVersion['upgrade']> }) {
-  const { t } = useTranslation()
-  return (
-    <span className="inline-flex flex-wrap items-center gap-1.5">
-      <code className="font-mono text-sm">{upgrade.version}</code>
-      {upgrade.breaking && (
-        <SignalChip icon={AlertTriangle}>
-          {t('components.upgrade.breaking', 'Major version')}
-        </SignalChip>
+    <div className="space-y-2">
+      <DataTable
+        columns={columns}
+        data={versions}
+        mobileRow={mobileRow}
+        getRowId={(v) => v.id}
+        showToolbar={false}
+        showSearch={false}
+        showColumnToggle={false}
+        pageSize={25}
+      />
+      {versions.some((v) => v.upgrade) && (
+        <p className="text-xs text-muted-foreground">
+          {t(
+            'components.upgrade.basis',
+            'Based on the fixes that were published, not on affected version ranges.'
+          )}
+        </p>
       )}
-      {!upgrade.complete && (
-        <span className="text-xs text-muted-foreground">
-          {t('components.upgrade.partial', 'fixes some findings')}
-        </span>
-      )}
-    </span>
+    </div>
   )
 }
 
@@ -641,6 +639,11 @@ function UsagesTable({
   )
 }
 
+/** The open findings of a use, with the conditions its number has: vulnerabilities, none held for checking. */
+function usageFindingsHref(u: ComponentUsage): string {
+  return `${technologyFindingsHref(u.asset_id, [u.version_id])}&finding_type=vulnerability&verification_state_not=held`
+}
+
 function UsageRow({
   usage: u,
   open,
@@ -695,7 +698,7 @@ function UsageRow({
         <TableCell className="tabular-nums">
           {u.open_findings > 0 ? (
             <Link
-              href={technologyFindingsHref(u.asset_id, [u.version_id])}
+              href={usageFindingsHref(u)}
               className="font-medium underline underline-offset-4"
               aria-label={t(
                 'components.usages.openFindings',
@@ -799,6 +802,16 @@ function AssetGraph({ usage }: { usage: ComponentUsage }) {
   return <DependencyGraphView graph={graph} focusVersionId={usage.version_id} />
 }
 
+/** Findings that are still open where the package is gone. */
+function NotInUseText({ count }: { count: number }) {
+  const { t } = useTranslation()
+  return t(
+    'components.notInUse.findings',
+    '{count, plural, one {# finding} other {# findings}} still open on assets that no longer use this package, re-check needed',
+    { count }
+  )
+}
+
 function VulnerabilitiesTable({ id }: { id: string }) {
   const { t } = useTranslation()
   const [page, setPage] = useState(1)
@@ -854,18 +867,18 @@ function VulnerabilitiesTable({ id }: { id: string }) {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {(data?.data ?? []).map((v) => (
-                <TableRow key={v.vulnerability_id}>
+              {(data?.data ?? []).map((v, i) => (
+                <TableRow key={v.vulnerability_id || v.advisory_id || i}>
                   <TableCell>
                     {v.vulnerability_id ? (
                       <Link
                         href={`/findings?vulnerability_id=${encodeURIComponent(v.vulnerability_id)}`}
                         className="font-medium hover:underline"
                       >
-                        {v.cve_id || v.title}
+                        {v.cve_id || v.advisory_id || v.title}
                       </Link>
                     ) : (
-                      <span className="font-medium">{v.cve_id || v.title}</span>
+                      <span className="font-medium">{v.cve_id || v.advisory_id || v.title}</span>
                     )}
                     <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                       {v.cvss_score != null && <span>CVSS {v.cvss_score.toFixed(1)}</span>}
@@ -885,7 +898,14 @@ function VulnerabilitiesTable({ id }: { id: string }) {
                     {v.fixed_versions.join(', ') || '—'}
                   </TableCell>
                   <TableCell className="tabular-nums">{v.affected_assets_count}</TableCell>
-                  <TableCell className="tabular-nums">{v.open_finding_count}</TableCell>
+                  <TableCell className="tabular-nums">
+                    {v.open_finding_count}
+                    {v.not_in_use_findings > 0 && (
+                      <p className="text-xs text-muted-foreground">
+                        <NotInUseText count={v.not_in_use_findings} />
+                      </p>
+                    )}
+                  </TableCell>
                   <TableCell className="text-xs">{v.vex_status || '—'}</TableCell>
                 </TableRow>
               ))}

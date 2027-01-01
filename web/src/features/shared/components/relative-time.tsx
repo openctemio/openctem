@@ -23,6 +23,8 @@ interface RelativeTimeProps {
   past?: boolean
   /** Hover text of the empty cell ("Never", "Not yet"); default "Not recorded". */
   emptyTitle?: string
+  /** `false`: no hover text, where a tooltip around the time already says it. */
+  hint?: boolean
   className?: string
 }
 
@@ -36,6 +38,20 @@ function withinLastMinute(d: Date, addSuffix: boolean, past: boolean): boolean {
   return addSuffix && (past ? age < 60_000 : age >= 0 && age < 60_000)
 }
 
+type Translate = ReturnType<typeof useTranslation>['t']
+
+/** The words `RelativeTime` writes, for a sentence that holds the time. */
+export function relativeTimeText(
+  d: Date,
+  locale: ReturnType<typeof useTranslation>['locale'],
+  t: Translate,
+  { addSuffix = true, past = false }: { addSuffix?: boolean; past?: boolean } = {}
+): string {
+  return withinLastMinute(d, addSuffix, past)
+    ? t('common.justNow', 'just now')
+    : formatDistanceToNow(d, { addSuffix, locale: dateFnsLocaleFor(locale) })
+}
+
 /**
  * Muted relative timestamp ("3 days ago", "3 ngày trước") with the absolute
  * date and time on hover, both in the console language. The language comes
@@ -46,6 +62,7 @@ export function RelativeTime({
   addSuffix = true,
   past = false,
   emptyTitle,
+  hint = true,
   className,
 }: RelativeTimeProps) {
   const { locale, t } = useTranslation()
@@ -60,13 +77,15 @@ export function RelativeTime({
       />
     )
   }
-  const text = withinLastMinute(d, addSuffix, past)
-    ? t('common.justNow', 'just now')
-    : formatDistanceToNow(d, { addSuffix, locale: dateFnsLocaleFor(locale) })
+  const text = relativeTimeText(d, locale, t, { addSuffix, past })
   return (
     // Size and colour come from the surrounding line (one size per line of
     // metadata, research/244); the absolute time is the tooltip.
-    <time className={className} dateTime={d.toISOString()} title={formatAbsoluteTime(d, locale)}>
+    <time
+      className={className}
+      dateTime={d.toISOString()}
+      title={hint ? formatAbsoluteTime(d, locale) : undefined}
+    >
       {text}
     </time>
   )

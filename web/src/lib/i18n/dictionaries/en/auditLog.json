@@ -834,6 +834,7 @@
   "auditLog.action.tenant.idle_reactivated": "Organization idle reactivated",
   "auditLog.action.tenant.idle_read_only": "Organization idle read only",
   "auditLog.action.tenant.idle_reminded": "Organization idle reminded",
+  "auditLog.action.tenant.leaked_key_check_changed": "Leaked key checking turned on or off",
   "auditLog.action.tenant.license_policy_updated": "Organization license policy updated",
   "auditLog.action.tenant.modules_updated": "Organization modules updated",
   "auditLog.action.tenant.owner_confirmation_updated": "Owner confirmation settings updated",

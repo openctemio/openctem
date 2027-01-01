@@ -69,7 +69,7 @@ describe('EASMOverview', () => {
     // on the link, so the two numbers never disagree.
     expect(screen.getByRole('link', { name: 'All exposures' })).toHaveAttribute(
       'href',
-      '/exposures'
+      '/attack-surface/exposures?surface=true&monitoring=all'
     )
     expect(screen.queryByRole('link', { name: /All 7 open/ })).toBeNull()
   })
@@ -127,6 +127,25 @@ describe('EASMOverview', () => {
     expect(exposureTypeLabel('not_a_type')).toBe('not a type')
   })
 
+  it('translates a type that has no label of its own', () => {
+    const t = (key: string, fallback?: string) =>
+      key === 'exposures.eventType.ssl_issue' ? 'Sự cố TLS' : (fallback ?? key)
+    expect(exposureTypeLabel('ssl_issue', t)).toBe('Sự cố TLS')
+  })
+
+  it('says how many exposures wait for review, with the queue one link away', async () => {
+    api.get.mockResolvedValue({
+      ...summary,
+      exposures: { ...summary.exposures, waiting_review: 3 },
+    })
+    wrap(<EASMOverview />)
+    expect(
+      await screen.findByRole('link', {
+        name: '3 more exposures on assets waiting for review',
+      })
+    ).toHaveAttribute('href', '/attack-surface/review')
+  })
+
   it('shows the same issue on many assets as one row, the rest one link away', async () => {
     api.get.mockResolvedValue({
       ...summary,
@@ -153,7 +172,7 @@ describe('EASMOverview', () => {
     ).toHaveLength(1)
     expect(within(card).getByRole('link', { name: '+9 more' })).toHaveAttribute(
       'href',
-      '/exposures?q=Redis%20reachable%20from%20the%20internet%20without%20authentication%20(port%206379%2Ftcp)'
+      '/attack-surface/exposures?surface=true&monitoring=all&q=Redis%20reachable%20from%20the%20internet%20without%20authentication%20(port%206379%2Ftcp)'
     )
   })
 })

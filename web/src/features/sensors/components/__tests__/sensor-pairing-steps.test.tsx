@@ -610,3 +610,59 @@ describe('EnterCodePanel', () => {
     })
   })
 })
+
+// A sensor being set up to bring in the results of an outside sensor: the
+// review proposes that role, says what it allows, and leaves it changeable.
+describe('approval for the external-scanning purpose', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    perms.granted = new Set(['sensors:pair', 'sensors:approve', 'sensors:grant:widen'])
+    api.approve.mockResolvedValue({ ...pendingView(), status: 'approved', sensor_id: 's1' })
+  })
+
+  const review = (purpose?: 'external-scanning') => (
+    <PairingReview
+      view={pendingView({ mode: 'forward', trust_eligible: true }) as never}
+      code="K7QM4ZTD"
+      onApproved={onApproved}
+      onDone={onClose}
+      purpose={purpose}
+    />
+  )
+
+  async function approveIt(user: ReturnType<typeof userEvent.setup>) {
+    await pick(user)
+    await user.type(screen.getByLabelText('Authentication code'), '123456')
+    await user.click(screen.getByRole('button', { name: /^approve into acme$/i }))
+    await waitFor(() => expect(api.approve).toHaveBeenCalledTimes(1))
+    return api.approve.mock.calls[0][1] as { grant_profile: string }
+  }
+
+  it('proposes collector:edge_sync and says what it allows', async () => {
+    const user = userEvent.setup()
+    render(review('external-scanning'))
+    expect(await screen.findByTestId('approval-proposed-role')).toHaveTextContent(
+      /no scan.*no credentials/i
+    )
+    expect(screen.getByTestId('grant-profile')).toHaveTextContent(/collector/i)
+    expect(api.approve).not.toHaveBeenCalled()
+    expect((await approveIt(user)).grant_profile).toBe('collector:edge_sync')
+  })
+
+  it('lets the approver change the proposed role', async () => {
+    const user = userEvent.setup()
+    render(review('external-scanning'))
+    await user.click(await screen.findByTestId('grant-profile'))
+    await user.click(await screen.findByRole('option', { name: /endpoint/i }))
+    expect(screen.queryByTestId('approval-proposed-role')).toBeNull()
+    expect((await approveIt(user)).grant_profile).toBe('endpoint-agent')
+  })
+
+  it('proposes nothing when opened from anywhere else', async () => {
+    const user = userEvent.setup()
+    render(review())
+    await screen.findByTestId('approval-starts-passive')
+    expect(screen.queryByTestId('approval-proposed-role')).toBeNull()
+    expect((await approveIt(user)).grant_profile).toBe('internal-network-scanner')
+  })
+})

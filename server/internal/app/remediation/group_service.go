@@ -170,3 +170,63 @@ func closedStatusStrings() []string {
 	}
 	return out
 }
+
+// OpenGroupFindings returns the open findings of a group the caller may see.
+func (s *GroupService) OpenGroupFindings(ctx context.Context, tenantID shared.ID, key string) ([]shared.ID, error) {
+	scope, err := s.dataScope.Resolve(ctx, tenantID)
+	if err != nil {
+		return nil, fmt.Errorf("resolve data scope: %w", err)
+	}
+	return s.keys.OpenFindingIDs(ctx, tenantID, key, closedStatusStrings(), scope)
+}
+
+// ListGroupsWork is ListGroups with how far the work on each group is.
+// freeOnly counts only findings that are in no task.
+func (s *GroupService) ListGroupsWork(ctx context.Context, tenantID shared.ID, freeOnly bool) ([]remediationdom.GroupWork, error) {
+	reader, ok := s.keys.(remediationdom.GroupWorkReader)
+	if !ok {
+		return nil, fmt.Errorf("remediation groups: the work on them cannot be read")
+	}
+	scope, err := s.dataScope.Resolve(ctx, tenantID)
+	if err != nil {
+		return nil, fmt.Errorf("resolve data scope: %w", err)
+	}
+	return reader.ListGroupsWork(ctx, tenantID, closedStatusStrings(), scope, freeOnly)
+}
+
+// GroupOwners says whose assets the findings of the groups named by keys are
+// on, within what the caller may see.
+func (s *GroupService) GroupOwners(ctx context.Context, tenantID shared.ID, keys []string, freeOnly bool) (map[string][]remediationdom.GroupOwner, error) {
+	reader, ok := s.keys.(remediationdom.GroupWorkReader)
+	if !ok {
+		return nil, fmt.Errorf("remediation groups: the work on them cannot be read")
+	}
+	scope, err := s.dataScope.Resolve(ctx, tenantID)
+	if err != nil {
+		return nil, fmt.Errorf("resolve data scope: %w", err)
+	}
+	return reader.GroupOwners(ctx, tenantID, keys, closedStatusStrings(), scope, freeOnly)
+}
+
+// TicketKeys returns, for the findings that have an active tracker issue of
+// their own, its key. The caller has checked that the findings are theirs to
+// see.
+func (s *GroupService) TicketKeys(ctx context.Context, tenantID shared.ID, findingIDs []shared.ID) (map[shared.ID]string, error) {
+	reader, ok := s.keys.(remediationdom.GroupWorkReader)
+	if !ok {
+		return nil, fmt.Errorf("remediation groups: the issues of findings cannot be read")
+	}
+	if len(findingIDs) == 0 {
+		return map[shared.ID]string{}, nil
+	}
+	return reader.TicketKeys(ctx, tenantID, findingIDs)
+}
+
+// OwnerName is the name of a member or a team of the organization.
+func (s *GroupService) OwnerName(ctx context.Context, tenantID, id shared.ID, team bool) (string, error) {
+	reader, ok := s.keys.(remediationdom.GroupWorkReader)
+	if !ok {
+		return "", fmt.Errorf("remediation groups: owners cannot be read")
+	}
+	return reader.OwnerName(ctx, tenantID, id, team)
+}

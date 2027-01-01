@@ -109,7 +109,7 @@ func (s findingSeen) leftOutNames() []string {
 	for _, l := range s.LeftOut {
 		name := l.Part
 		switch name {
-		case "advice", "closing_note":
+		case partAdvice, partClosingNote:
 			name = string(findingdetails.PartDescription)
 		case detailFieldRequest, detailFieldResponse, detailFieldOutput, detailFieldPackage, detailFieldCode, detailFieldAround, detailFieldFlow,
 			"secret_match", "secret_lines", "secret_rule":
@@ -249,6 +249,7 @@ func (h *MCPHandler) seeFindings(ctx context.Context, tenantID string, ids []sha
 			delete(out, id)
 			continue
 		}
+		whole := details[s.finding.ID()]
 		// Counted here, so that one that comes later is not counted twice.
 		if s.refusal == "" && len(parts) > 0 {
 			if s.wait = h.countDetails(ctx, id); s.wait > 0 {
@@ -258,6 +259,12 @@ func (h *MCPHandler) seeFindings(ctx context.Context, tenantID string, ids []sha
 			}
 		}
 		detailsNoteFrom(ctx).add(id, d)
+		if s.refusal == "" && s.wait == 0 && slices.Contains(parts, findingdetails.PartEvidence) {
+			if !read {
+				whole = d
+			}
+			h.markEvidenceRead(ctx, tenantID, s.finding, whole, d)
+		}
 		// Of what goes out, so after fitFinding.
 		s.LeftOut, s.Suspicious, s.codeAccess = d.LeftOut, d.Suspicious, d.CodeAccess()
 		s.Details = seenFull
@@ -520,7 +527,7 @@ func shortTexts(d findingdetails.Details, runes int) findingdetails.Details {
 // eachText returns a copy of d with every text but the place replaced.
 func eachText(d findingdetails.Details, f func(name, s string) string) findingdetails.Details {
 	d.LeftOut = slices.Clone(d.LeftOut)
-	d.Description, d.Advice, d.ClosingNote = f("description", d.Description), f("advice", d.Advice), f("closing_note", d.ClosingNote)
+	d.Description, d.Advice, d.ClosingNote = f("description", d.Description), f(partAdvice, d.Advice), f(partClosingNote, d.ClosingNote)
 	if d.Evidence != nil {
 		e := findingdetails.Texts{Request: f(detailFieldRequest, d.Evidence.Request), Response: f(detailFieldResponse, d.Evidence.Response),
 			Output: f(detailFieldOutput, d.Evidence.Output), Package: f(detailFieldPackage, d.Evidence.Package), Code: f(detailFieldCode, d.Evidence.Code)}

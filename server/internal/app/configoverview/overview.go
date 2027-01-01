@@ -170,6 +170,7 @@ var serverSettings = []serverSetting{
 	{env: "RATE_LIMIT_ENABLED", group: GroupInstance, value: func(c *config.Config) string { return boolText(c.RateLimit.Enabled) }},
 	{env: "LOG_LEVEL", group: GroupInstance, planned: true, value: func(c *config.Config) string { return c.Log.Level }},
 	{env: "VERSION_CHECK_ENABLED", group: GroupUpdates, value: func(c *config.Config) string { return boolText(c.Worker.VersionCheckEnabled) }},
+	{env: "LEAKED_KEY_CHECK_DISABLED", group: GroupScanning, value: func(c *config.Config) string { return boolText(c.LeakedKeyCheckDisabled) }},
 }
 
 // envAliases: rows that stand for several variables report environment when

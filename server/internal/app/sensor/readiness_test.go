@@ -244,3 +244,43 @@ func TestBuildReadiness_HostItemsWaitForTheFirstReport(t *testing.T) {
 		t.Error("ready before the first heartbeat")
 	}
 }
+
+// An internal-network step is optional while no zone of the sensor holds a
+// private range: the sensor runs every job it is given. The state and Ready
+// stay as they were, only the mark differs.
+func TestBuildReadiness_OptionalInternalSteps(t *testing.T) {
+	no := false
+	for _, c := range []struct {
+		name              string
+		zones             []string
+		private, networks bool
+		networksState     string
+	}{
+		{"no zone", nil, true, true, ReadyStateBlocked},
+		{"public zone only", []string{"203.0.113.0/24"}, true, false, ReadyStateOK},
+		{"zone with private ranges", []string{"10.0.0.0/16"}, false, false, ReadyStateOK},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s := readySensor()
+			s.LocalPolicy = &sensordom.LocalPolicyReport{State: "absent", AllowPrivate: &no}
+			in := ReadinessInput{Sensor: s, Grant: internalGrant(s, sensordom.TrustTrusted), ZonesKnown: true, ScopeKnown: true}
+			if c.zones != nil {
+				in.Zones = []*scanzone.Zone{zoneOf(s, c.zones...)}
+			}
+			r := BuildReadiness(in, nil)
+			got := items(r)
+			p, n := got[ReadyPrivate], got[ReadyNetworks]
+			if p.State != ReadyStateBlocked || n.State != c.networksState || r.Ready {
+				t.Fatalf("private %s, networks %s, ready %v", p.State, n.State, r.Ready)
+			}
+			if p.Optional != c.private || n.Optional != c.networks {
+				t.Fatalf("optional: private %v networks %v, want %v %v", p.Optional, n.Optional, c.private, c.networks)
+			}
+			for _, it := range r.Items {
+				if it.Optional && it.Key != ReadyPrivate && it.Key != ReadyNetworks {
+					t.Errorf("%s marked optional", it.Key)
+				}
+			}
+		})
+	}
+}

@@ -20,6 +20,7 @@ import {
   PlugZap,
   ShieldAlert,
   TimerReset,
+  Undo2,
   Unplug,
   type LucideIcon,
 } from 'lucide-react'
@@ -71,6 +72,7 @@ const KIND_ICON: Record<ChangeKind, LucideIcon> = {
   exposure_new: ShieldAlert,
   port_opened: PlugZap,
   host_added: Globe,
+  host_returned: Undo2,
   domain_expiring: CalendarClock,
   cert_expiring: TimerReset,
   cert_changed: Award,
@@ -101,6 +103,8 @@ function useKindLabel() {
         return t('attackSurface.kind.port_opened', 'Port opened')
       case 'host_added':
         return t('attackSurface.kind.host_added', 'New host')
+      case 'host_returned':
+        return t('attackSurface.kind.host_returned', 'Came back')
       case 'domain_expiring':
         return t('attackSurface.kind.domain_expiring', 'Domain expiring or expired')
       case 'cert_expiring':
@@ -126,7 +130,7 @@ function ChangeDetail({ change }: { change: EASMChange }) {
   // The exposures list has no detail route: open it on this exposure's title.
   const exposureHref =
     change.exposure_id && change.new
-      ? `/exposures?state=all&q=${encodeURIComponent(change.new)}`
+      ? `/attack-surface/exposures?state=all&monitoring=all&q=${encodeURIComponent(change.new)}`
       : undefined
   return (
     <div className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">

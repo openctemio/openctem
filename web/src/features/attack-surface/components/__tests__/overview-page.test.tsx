@@ -88,7 +88,7 @@ describe('attack surface overview', () => {
     )
     expect(screen.getByRole('link', { name: /^Open external exposures/ })).toHaveAttribute(
       'href',
-      '/exposures'
+      '/attack-surface/exposures?surface=true&monitoring=all'
     )
     const waiting = screen.getByRole('link', { name: /^Waiting for a decision/ })
     expect(waiting).toHaveAttribute('href', '/attack-surface/review')

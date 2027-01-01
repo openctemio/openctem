@@ -20,10 +20,11 @@ vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: (...a: unknown[]) => toastError(...a) },
 }))
 
-const finding = (id: string, title: string, status = 'new') => ({
+const finding = (id: string, title: string, status = 'new', severity = 'high') => ({
   id,
   title,
   status,
+  severity,
   tool_name: 'semgrep',
   message: title,
 })
@@ -44,7 +45,15 @@ describe('MarkDuplicateDialog', () => {
   })
 
   it('lists other findings on the same asset only', () => {
-    render(<MarkDuplicateDialog findingId="self" assetId="asset-1" open onOpenChange={vi.fn()} />)
+    render(
+      <MarkDuplicateDialog
+        findingId="self"
+        assetId="asset-1"
+        severity="high"
+        open
+        onOpenChange={vi.fn()}
+      />
+    )
     expect(screen.getByText('Original SQL injection')).toBeInTheDocument()
     expect(screen.queryByText('This finding')).not.toBeInTheDocument()
     expect(screen.queryByText('Already folded')).not.toBeInTheDocument()
@@ -55,7 +64,13 @@ describe('MarkDuplicateDialog', () => {
 
   it('does not fetch while closed', () => {
     render(
-      <MarkDuplicateDialog findingId="self" assetId="asset-1" open={false} onOpenChange={vi.fn()} />
+      <MarkDuplicateDialog
+        findingId="self"
+        assetId="asset-1"
+        severity="high"
+        open={false}
+        onOpenChange={vi.fn()}
+      />
     )
     expect(mockUseFindings.mock.calls[0][1]).toMatchObject({ enabled: false })
   })
@@ -68,6 +83,7 @@ describe('MarkDuplicateDialog', () => {
       <MarkDuplicateDialog
         findingId="self"
         assetId="asset-1"
+        severity="high"
         open
         onOpenChange={onOpenChange}
         onMarked={onMarked}
@@ -89,6 +105,7 @@ describe('MarkDuplicateDialog', () => {
       <MarkDuplicateDialog
         findingId="self"
         assetId="asset-1"
+        severity="high"
         open
         onOpenChange={vi.fn()}
         onMarked={onMarked}
@@ -98,5 +115,40 @@ describe('MarkDuplicateDialog', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Mark as duplicate' }))
     expect(toastError).toHaveBeenCalled()
     expect(onMarked).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['low', true],
+    ['none', true],
+    ['high', false],
+    ['critical', false],
+  ])('keeps the more severe one when a %s finding is picked', async (severity, swapped) => {
+    mockUseFindings.mockReturnValue({
+      data: { data: [finding('other', 'The other one', 'confirmed', severity)] },
+      isLoading: false,
+    })
+    mockTrigger.mockResolvedValue({})
+    const onMarked = vi.fn()
+    render(
+      <MarkDuplicateDialog
+        findingId="self"
+        assetId="asset-1"
+        severity="high"
+        open
+        onOpenChange={vi.fn()}
+        onMarked={onMarked}
+      />
+    )
+    await userEvent.click(screen.getByText('The other one'))
+    expect(screen.queryByText(/less severe than this one/) !== null).toBe(swapped)
+    await userEvent.click(
+      screen.getByRole('button', {
+        name: swapped ? 'Keep the more severe one' : 'Mark as duplicate',
+      })
+    )
+    expect(mockTrigger).toHaveBeenCalledWith(
+      swapped ? { duplicate_id: 'other' } : { duplicate_of_id: 'other' }
+    )
+    expect(onMarked).toHaveBeenCalledWith(swapped ? 'self' : 'other')
   })
 })

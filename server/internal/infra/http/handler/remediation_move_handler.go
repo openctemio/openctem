@@ -309,6 +309,7 @@ type RemediationMarkFixedResponse struct {
 	Skipped             int                     `json:"skipped"`
 	Failed              int                     `json:"failed"`
 	ValidationsQueued   int                     `json:"validations_queued"`
+	ValidationsWaiting  int                     `json:"validations_waiting"`
 	Rows                []finding.BulkRowResult `json:"rows"`
 	Task                RemediationTaskResponse `json:"task"`
 }
@@ -361,5 +362,5 @@ func (h *RemediationTaskHandler) Resolve(w http.ResponseWriter, r *http.Request)
 		confirmers = []string{}
 	}
 	writeJSON(w, http.StatusOK, RemediationMarkFixedResponse{Updated: res.Updated, WaitingConfirmation: res.WaitingConfirmation, Confirmers: confirmers, Skipped: res.Skipped, Failed: res.Failed,
-		ValidationsQueued: res.ValidationsQueued, Rows: rows, Task: toRemediationTaskResp(res.Task)})
+		ValidationsQueued: res.ValidationsQueued, ValidationsWaiting: res.ValidationsWaiting, Rows: rows, Task: toRemediationTaskResp(res.Task)})
 }

@@ -406,13 +406,12 @@ who can. The organization's channels that subscribe to `ci.secret_found` get
 it either way. Notices of the same repository within ten minutes are added
 into the person's unread one. The audit entry is `ci_run.secrets_found`.
 
-Which secrets page, for the gate and for this notice: the finding is a secret, it
-is not validated false, and its rule is not on the allowlist of known generic or
-heuristic scanner rule ids (matched exactly, never by substring).
-"Validated false" comes only from a validation the platform ran itself: the
-validity an uploaded report claims is ignored, because a fork pull request
-could otherwise mark a live secret dead and switch off blocking and rotation.
-A hard-coded password
+Which secrets page, for the gate and for this notice: the finding is a secret
+and its rule is not on the allowlist of known generic or heuristic scanner rule
+ids (matched exactly, never by substring). Validity does not lower it: a key its
+issuer refused pages like an unchecked one and counts in the notice. What an
+uploaded report claims about a check (valid, revoked, when) is kept only as the
+report's claim. A hard-coded password
 hit therefore does not block every pipeline and sends no notice; it follows
 the policy's severity and modes like any finding. Everything else blocks.
 

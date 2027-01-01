@@ -41,6 +41,7 @@ import {
 import { actorDisplayName } from '@/features/shared/components/actor-name'
 import { ViaLine } from '@/features/shared/components/via-line'
 import { AIProposalBadge } from '../ai-proposal-badge'
+import { AIReadNote } from '../ai-read-note'
 import { closureReasonLabel } from '../../lib/closure'
 import { useApprovalDecision } from '../approval-decision'
 import { ChangedSinceRequest } from '../changed-since-request'
@@ -210,6 +211,7 @@ function PendingRequest({
         <>
           {/* The line above marks it once the request carries its label. */}
           {!approval.via && <AIProposalBadge approval={approval} />}
+          <AIReadNote approval={approval} />
           <ChangedSinceRequest changes={approval.changed_since_request} className="block" />
         </>
       }

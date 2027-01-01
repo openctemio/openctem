@@ -6,6 +6,7 @@ import (
 
 	compliancecheckapp "github.com/openctemio/openctem/server/internal/app/compliancecheck"
 
+	reviewapp "github.com/openctemio/openctem/server/internal/app/accessreview"
 	selectionapp "github.com/openctemio/openctem/server/internal/app/assetselection"
 	inboxapp "github.com/openctemio/openctem/server/internal/app/inbox"
 	navpinapp "github.com/openctemio/openctem/server/internal/app/navpin"
@@ -619,7 +620,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 
 	// Finding actions handler with the CTEM Stage-4 validation runner wired.
 	findingActionsHandler := handler.NewFindingActionsHandler(svc.FindingActions, log)
-	findingActionsHandler.SetValidationRunner(svc.ValidationRun)
+	findingActionsHandler.SetValidationRunner(svc.ProofOfFix)
 	findingActionsHandler.SetSavedViews(svc.SavedView)
 
 	// Validation handler + coverage KPI reader.
@@ -684,6 +685,10 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		// person whose role reads all of it in the web console.
 		mcpHandler.SetFullDataRoles(svc.DataScope)
 		mcpHandler.SetFindingDetails(findingDetails(repos, log), cfg.MCP.DetailsPerHour)
+		// Shared, so that an evidence read on one replica counts on another.
+		if deps.RedisClient != nil {
+			mcpHandler.SetReadMarks(mcpReadMarks{client: deps.RedisClient})
+		}
 		mcpAuth = apiKeyAuth.Handler
 	}
 	aiTriageHandler := handler.NewAITriageHandler(svc.AITriage, log)
@@ -787,15 +792,23 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		}
 		if svc.MoveFollowers != nil {
 			mcpHandler.SetFindingStatusTool(svc.Vulnerability, svc.MoveFollowers)
+			mcpHandler.SetUndoTool(svc.Vulnerability)
+			mcpHandler.SetSeverityTool(svc.Vulnerability)
 			if svc.FindingActions != nil {
 				mcpHandler.SetFindingAssigners(svc.Vulnerability, svc.FindingActions)
 			}
 		}
+		if svc.RemediationTask != nil {
+			mcpHandler.SetTaskWriter(handler.MCPTaskServices{Tasks: svc.RemediationTask, Groups: svc.RemediationGroup,
+				Keys: postgres.NewIdempotencyKeyRepository(deps.DB)})
+		}
 		if svc.Retest != nil {
 			mcpHandler.SetRetestTool(svc.Retest)
 		}
+		mcpHandler.SetDuplicateTool(svc.Vulnerability)
 		mcpConnections.SetPresser(mcpHandler)
-		setMCPActLimits(mcpHandler, middleware.NewRedisAuthRateLimitBackend(deps.RedisClient, log), log)
+		setMCPChangeQuota(mcpHandler, deps.RedisClient, log)
+		setMCPCallCounters(mcpHandler, middleware.NewRedisAuthRateLimitBackend(deps.RedisClient, log), log)
 		if svc.Pentest != nil {
 			mcpHandler.SetPentestDraftTool(svc.Pentest, mcpDiscovery.Endpoints.Issuer)
 		}
@@ -823,6 +836,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		MCPSkills:             handler.NewMCPSkillsHandler(log),
 		MCPClients:            mcpClients,
 		AIAgentWork:           aiAgentWork,
+		AIUndo:                handler.NewAIUndoHandler(svc.Vulnerability, log),
 		APIKeyAuth:            apiKeyAuth,
 		// Health
 		Health: handler.NewHealthHandler(
@@ -1067,7 +1081,9 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		APIKey: handler.NewAPIKeyHandler(svc.APIKey, v, log),
 
 		// AI Triage (always initialized - handler returns 503 if service is nil)
-		AIAccess:    handler.NewAIAccessHandler(svc.AIAccess, log),
+		AIAccess: handler.NewAIAccessHandler(svc.AIAccess, log),
+		AccessReview: handler.NewAccessReviewHandler(reviewapp.NewService(
+			postgres.NewAccessReviewRepository(&postgres.DB{DB: deps.DB.DB}), svc.Audit), log),
 		AITriage:    aiTriageHandler,
 		AICheck:     aiCheckHandler(svc, vulnHandler, log),
 		AIAnalysis:  aiAnalysisHandler(svc.AIAnalysis, svc.AIExecutor, svc.AIKnowledge, log),
@@ -1396,6 +1412,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 			floor = svc.Tenant
 		}
 		overview.SetPlatformPolicies(scans, floor)
+		overview.SetKeyCheckForbidden(cfg.LeakedKeyCheckDisabled)
 		handlers.SecurityOverview = handler.NewSecurityOverviewHandler(overview, log)
 	}
 	if svc.IdleWorkspaces != nil {

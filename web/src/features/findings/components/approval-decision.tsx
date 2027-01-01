@@ -26,6 +26,7 @@ import { closureReasonLabel } from '../lib/closure'
 import { FINDING_STATUS_CONFIG, type ApiApproval } from '../types'
 import { ApprovalFindingSummary } from './approval-finding-summary'
 import { AIProposalBadge } from './ai-proposal-badge'
+import { AIReadNote } from './ai-read-note'
 
 type Translate = ReturnType<typeof useTranslation>['t']
 
@@ -206,6 +207,7 @@ export function useApprovalDecision({
             )}
             {acceptanceEnd}
             <AIProposalBadge approval={target} withHint />
+            <AIReadNote approval={target} />
           </div>
         )}
       </ConfirmDialog>
@@ -232,6 +234,7 @@ export function useApprovalDecision({
               </p>
               {acceptanceEnd}
               <AIProposalBadge approval={target} withHint />
+              <AIReadNote approval={target} />
             </div>
           )
         }

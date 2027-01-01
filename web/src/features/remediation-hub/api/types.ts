@@ -282,6 +282,8 @@ export interface MarkFixedResult {
   /** Findings left New (a report never confirms one) and who can confirm them. */
   waiting_confirmation?: number
   confirmers?: string[]
+  /** Re-checks held back by a limit; the platform runs them later. */
+  validations_waiting?: number
   rows: { finding_id: string; outcome: string; reason: string; code?: string }[]
   task: RemediationTask
 }

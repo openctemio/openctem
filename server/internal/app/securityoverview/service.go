@@ -137,7 +137,13 @@ type Service struct {
 	scans   ScanModeReader
 	floor   MFAFloorApplier
 	now     func() time.Time
+	// keyCheckForbidden: the server forbids checking leaked keys.
+	keyCheckForbidden bool
 }
+
+// SetKeyCheckForbidden tells the overview that the server forbids checking
+// whether leaked keys still work, so its switch shows off.
+func (s *Service) SetKeyCheckForbidden(forbidden bool) { s.keyCheckForbidden = forbidden }
 
 // SetSwitchSources wires the last-change reader and the sensor result
 // policy reader of the switches (nil: listed without them).
@@ -221,8 +227,22 @@ func (s *Service) Get(ctx context.Context, tenantID shared.ID) (*Overview, error
 			scan = &ScanMode{Mode: m, Source: src}
 		}
 		out.Switches = Switches(*settings, scan, stored, mode, changes, now)
+		if s.keyCheckForbidden {
+			forbidKeyCheck(out.Switches)
+		}
 	}
 	return out, nil
+}
+
+// forbidKeyCheck shows the leaked key check as the server's ban leaves it:
+// off, set by the platform.
+func forbidKeyCheck(switches []Switch) {
+	for i := range switches {
+		if switches[i].ID == SwitchLeakedKeyCheck {
+			switches[i] = Switch{ID: SwitchLeakedKeyCheck, Group: switches[i].Group, State: "off",
+				Source: SwitchSourcePlatform, Link: switches[i].Link}
+		}
+	}
 }
 
 func intp(n int) *int { return &n }

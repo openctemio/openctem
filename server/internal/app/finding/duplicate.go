@@ -68,7 +68,7 @@ func (s *VulnerabilityService) MarkDuplicateOf(ctx context.Context, in MarkDupli
 	if err := s.assertFindingScope(ctx, canon); err != nil {
 		return nil, err
 	}
-	if err := vulnerability.CheckMarkDuplicate(duplicateCandidate(dup), duplicateCandidate(canon)); err != nil {
+	if err := CheckMarkDuplicate(dup, canon); err != nil {
 		return nil, err
 	}
 
@@ -82,8 +82,14 @@ func (s *VulnerabilityService) MarkDuplicateOf(ctx context.Context, in MarkDupli
 	return s.findingRepo.GetByID(ctx, tenantID, canonID)
 }
 
+// CheckMarkDuplicate says whether dup may be marked a duplicate of canon, by
+// the rules MarkDuplicateOf applies.
+func CheckMarkDuplicate(dup, canon *vulnerability.Finding) error {
+	return vulnerability.CheckMarkDuplicate(duplicateCandidate(dup), duplicateCandidate(canon))
+}
+
 func duplicateCandidate(f *vulnerability.Finding) vulnerability.DuplicateCandidate {
-	return vulnerability.DuplicateCandidate{ID: f.ID(), AssetID: f.AssetID(), Status: f.Status(), Source: f.Source()}
+	return vulnerability.DuplicateCandidate{ID: f.ID(), AssetID: f.AssetID(), Status: f.Status(), Source: f.Source(), Severity: f.Severity()}
 }
 
 func (s *VulnerabilityService) auditDuplicateMarked(ctx context.Context, in MarkDuplicateInput, dup, canon *vulnerability.Finding) {

@@ -16,6 +16,9 @@ import (
 // The results of an AI check for the person who reads them.
 
 const (
+	// closedStatusesSQL are the finding statuses that need no action.
+	closedStatusesSQL = `('resolved', 'false_positive', 'accepted', 'duplicate')`
+
 	// aiCheckGroupKey is the same for findings of one group.
 	aiCheckGroupKey = `encode(sha256(convert_to(jsonb_build_array(COALESCE(c.tool, ''), COALESCE(c.check_name, ''), c.parameter, c.verdict,
 		CASE WHEN c.verdict = 'cannot_tell' THEN COALESCE(c.why, '') ELSE '' END)::text, 'UTF8')), 'hex')`

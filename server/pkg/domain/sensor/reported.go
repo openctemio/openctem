@@ -162,10 +162,14 @@ const prefixAnalyze = "analyze."
 // makes it known without one.
 const ToolReachProbe = "reach-probe"
 
+// ToolEdgeSync is the relay service of a sensor that carries sealed objects
+// for an outside sensor. Like the reach probe it has no tool catalog row.
+const ToolEdgeSync = "edge_sync"
+
 // sensorServiceTools are the built-in tools a sensor reports that the
 // platform knows without a tool catalog row. Without this, Sanitize drops
 // the tool from every report and the manifest logs it as "unknown-tool".
-var sensorServiceTools = []string{ToolReachProbe}
+var sensorServiceTools = []string{ToolReachProbe, ToolEdgeSync}
 
 // sensorWideCapabilities are the capabilities a sensor reports for itself,
 // whatever its tools, that the platform gates something on. Sanitize keeps only
