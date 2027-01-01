@@ -157,6 +157,8 @@ func TestApproveAndMerge_MovesEveryReference(t *testing.T) {
 		`INSERT INTO relationship_suggestions (tenant_id, source_asset_id, target_asset_id, relationship_type, reason) VALUES ($1,$2,$3,'depends_on','r')`, // loop
 		`INSERT INTO asset_relationships (tenant_id, source_asset_id, target_asset_id, relationship_type) VALUES ($1,$5,$2,'depends_on')`,
 		`UPDATE assets SET parent_id = $2 WHERE id = $6`,
+		`INSERT INTO new_asset_pending (tenant_id, asset_id, queued_at) VALUES ($1,$2,NOW())`,
+		`INSERT INTO new_asset_pending (tenant_id, asset_id, queued_at) VALUES ($1,$3,NOW())`, // conflict
 	}
 	// The seeds share one set of ids; they are inlined as literals because
 	// each statement uses a different subset.
@@ -177,6 +179,12 @@ func TestApproveAndMerge_MovesEveryReference(t *testing.T) {
 	exec(`INSERT INTO asset_software (id, tenant_id, asset_id, product_id, software_version_id, location, source, confidence, relationship)
 		VALUES ($1,$2,$3,$4,$5,'/m','package',100,'transitive')`, newID("link2"), T, M, ids["prod"], ids["comp2"])
 	exec(`INSERT INTO asset_software_edges (tenant_id, asset_id, parent_id, child_id) VALUES ($1,$2,$3,$4)`, T, M, ids["link1"], ids["link2"])
+	// A notice about the merged asset alone, and one about both.
+	for _, n := range []string{"notice", "noticeBoth"} {
+		exec(`INSERT INTO notifications (id, tenant_id, audience, notification_type, title) VALUES ($1,$2,'all','asset_discovered','n')`, newID(n), T)
+		exec(`INSERT INTO notification_assets (notification_id, asset_id, tenant_id, position) VALUES ($1,$2,$3,0)`, ids[n], M, T)
+	}
+	exec(`INSERT INTO notification_assets (notification_id, asset_id, tenant_id, position) VALUES ($1,$2,$3,1)`, ids["noticeBoth"], K, T)
 	exec(`INSERT INTO pentest_campaigns (tenant_id, name, asset_ids) VALUES ($1,'pc',$2)`, T, pq.Array([]string{M, O}))
 	// Dashboard facts of both assets (derived data: rebuilt from the moved
 	// findings by the facts loop).
@@ -264,6 +272,8 @@ func TestApproveAndMerge_MovesEveryReference(t *testing.T) {
 		`SELECT count(*) FROM asset_software_edges WHERE asset_id = $1`:                                                            1,
 		`SELECT count(*) FROM relationship_suggestions WHERE source_asset_id = $1`:                                                 1, // loop dropped
 		`SELECT count(*) FROM asset_relationships WHERE target_asset_id = $1`:                                                      1,
+		`SELECT count(*) FROM new_asset_pending WHERE asset_id = $1`:                                                               1,
+		`SELECT count(*) FROM notification_assets WHERE asset_id = $1`:                                                             2, // one in each notice
 		`SELECT count(*) FROM assets WHERE parent_id = $1`:                                                                         1,
 		`SELECT count(*) FROM pentest_campaigns WHERE $1::uuid = ANY(asset_ids)`:                                                   1,
 		`SELECT count(*) FROM repository_branches WHERE repository_id = $1`:                                                        2, // main + feature
