@@ -229,6 +229,9 @@ type mcpTool struct {
 	// check refuses a call that cannot be read before it is counted against
 	// any limit.
 	check func(args json.RawMessage) error
+	// require refuses a call that needs something done first, before it is
+	// counted or a person is asked; nil: nothing.
+	require func(ctx context.Context, tenantID string, args json.RawMessage) *mcpError
 	// records is how many records a call changes, for the daily limit; one
 	// when nil.
 	records func(args json.RawMessage) int
@@ -362,6 +365,8 @@ type MCPHandler struct {
 	// details backs include of get_finding (SetFindingDetails).
 	details      mcpDetailsReader
 	detailsReads *hourWindow
+	// readMarks: which connection read the evidence of which finding (SetReadMarks).
+	readMarks MCPReadMarks
 	// aiAgentWork backs the tools of a connected agent (SetAIAgentWork).
 	aiAgentWork mcpAIAgentWork
 }

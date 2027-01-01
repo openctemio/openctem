@@ -685,6 +685,10 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		// person whose role reads all of it in the web console.
 		mcpHandler.SetFullDataRoles(svc.DataScope)
 		mcpHandler.SetFindingDetails(findingDetails(repos, log), cfg.MCP.DetailsPerHour)
+		// Shared, so that an evidence read on one replica counts on another.
+		if deps.RedisClient != nil {
+			mcpHandler.SetReadMarks(mcpReadMarks{client: deps.RedisClient})
+		}
 		mcpAuth = apiKeyAuth.Handler
 	}
 	aiTriageHandler := handler.NewAITriageHandler(svc.AITriage, log)

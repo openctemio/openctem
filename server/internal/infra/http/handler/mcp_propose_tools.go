@@ -70,7 +70,7 @@ func (h *MCPHandler) buildProposalTools() []mcpTool {
 			"the user's name (status proposed) that you cannot decide; nothing changes until a person decides it. " +
 			"Either way it is marked as made through this AI application. Use list_finding_transitions first: only " +
 			"findings that offer this move as an approval request accept it. One pending request per finding; pentest " +
-			"findings are reviewed in their campaign instead.",
+			"findings are reviewed in their campaign instead. false_positive needs get_finding's evidence read first.",
 		InputSchema: json.RawMessage(`{"type":"object","properties":{` +
 			`"finding_id":{"type":"string","format":"uuid"},` +
 			`"status":{"type":"string","enum":["false_positive","accepted"]},` +
@@ -83,6 +83,7 @@ func (h *MCPHandler) buildProposalTools() []mcpTool {
 		OrPerms:      []string{string(permission.FindingsRequest)},
 		ActPerm:      string(permission.FindingsRequest),
 		Propose:      true,
+		require:      h.evidenceFirst,
 		prepare:      h.prepareProposeFindingStatus,
 		alsoActs:     h.decisionActs,
 		call:         h.toolProposeFindingStatus,
@@ -190,10 +191,14 @@ func (h *MCPHandler) toolProposeFindingStatus(ctx context.Context, tenantID stri
 	if err != nil {
 		return nil, err
 	}
-	if _, err := h.proposalFinding(ctx, tenantID, a.FindingID); err != nil {
+	f, err := h.proposalFinding(ctx, tenantID, a.FindingID)
+	if err != nil {
 		return nil, err
 	}
 	in := ownDecisionInput(ctx, tenantID, a, proposalClientName(p.ClientName, p.ClientID))
+	if a.Status == string(vulnerability.FindingStatusFalsePositive) {
+		in.AIRead = h.aiReadOf(ctx, tenantID, f)
+	}
 	if n := decisionNoteOf(ctx); n != nil && (n.atOnce || n.confirmedNow) {
 		now, err := h.decidesNow(ctx, tenantID, a)
 		if err != nil {

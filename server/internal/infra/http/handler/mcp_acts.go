@@ -208,6 +208,11 @@ func (h *MCPHandler) beforeAct(r *http.Request, tool *mcpTool, tenantID string, 
 	if way != aiact.WayRun && way != aiact.WayAsk {
 		return toolErrorResult(actOffError()), nil
 	}
+	if tool.require != nil {
+		if terr := tool.require(ctx, tenantID, canonical); terr != nil {
+			return toolErrorResult(*terr), nil
+		}
+	}
 	if tool.check != nil {
 		if err := tool.check(canonical); err != nil {
 			return toolErrorResult(classifyMCPError(err)), nil

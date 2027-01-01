@@ -1351,6 +1351,11 @@ export interface ApiApproval {
    * show it as plain text only.
    */
   requested_via?: string
+  /**
+   * What that application had read of the finding's evidence when it asked
+   * for a false positive.
+   */
+  ai_read?: 'read' | 'read_suspicious' | 'none_stored' | 'not_available' | 'unknown'
   /** The AI agent, application or API key that made the request, and for whom. */
   via?: ApiVia
   justification: string

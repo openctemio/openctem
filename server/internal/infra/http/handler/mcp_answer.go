@@ -71,6 +71,8 @@ func errorHead(code string) (state, say string) {
 		return answerRefused, sayNotDone + "Your organization has this feature off."
 	case mcpErrConnectionRequired:
 		return answerRefused, sayNotDone + "This needs an application that a person connected."
+	case mcpErrEvidenceFirst:
+		return answerNothingChanged, sayNotDone + "The evidence of this finding was not read first."
 	case mcpErrNotFound:
 		return answerNothingChanged, sayNotDone + "There is no such item, or you cannot see it."
 	case mcpErrInvalidArgument:
