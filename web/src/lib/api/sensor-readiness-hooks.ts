@@ -41,6 +41,8 @@ export interface ReadinessItem {
   state: ReadinessState
   count?: number
   fix?: ReadinessFix
+  /** Needed only to scan internal networks, and no zone asks for that today. */
+  optional?: boolean
 }
 
 export interface SensorReadiness {

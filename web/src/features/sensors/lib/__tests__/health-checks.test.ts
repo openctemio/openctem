@@ -331,7 +331,7 @@ describe('sensorHealthChecks', () => {
         sensor({
           config_health: 'attention',
           posture: {
-            local_policy: 'absent_legacy',
+            local_policy: 'unknown',
             platform_pin: 'none',
             network_enforced: null,
             unhardened: ['policy_none'],
@@ -341,7 +341,7 @@ describe('sensorHealthChecks', () => {
       )
     )
     expect(c.setup).toMatchObject({ status: 'warning' })
-    expect(c.posture).toMatchObject({ status: 'warning', text: 'No local policy' })
+    expect(c.posture).toMatchObject({ status: 'warning', text: 'Too old to follow rules set on its host' })
     expect(byKey(sensorHealthChecks(sensor({ config_health: 'ok' }), ctx)).setup).toBeUndefined()
   })
 })

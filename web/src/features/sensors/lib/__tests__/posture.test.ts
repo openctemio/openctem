@@ -46,9 +46,7 @@ describe('postureIssues', () => {
       'bearer_key',
     ])
     expect(issues[0].fix).toBe('Pin the platform CA with SENSOR_CA_FINGERPRINT.')
-    expect(issues[1].fix).toBe(
-      'Install a local policy (the Local policy tab of the install commands).'
-    )
+    expect(issues[1].fix).toBe('Update the sensor.')
     expect(issues[2].fix).toContain('SENSOR_SANDBOX_NETWORK=required and the seccomp profile')
   })
 
