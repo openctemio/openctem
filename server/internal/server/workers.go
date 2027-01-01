@@ -1154,9 +1154,6 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 	if svc != nil && svc.Notification != nil && svc.DataScope != nil && svc.Role != nil {
 		slaEscalation.SetOverdueNotices(svc.Notification, svc.DataScope, svc.Role)
 	}
-	if svc != nil && svc.Notification != nil && svc.DataScope != nil && svc.Role != nil {
-		slaEscalation.SetOverdueNotices(svc.Notification, svc.DataScope, svc.Role)
-	}
 	w.ControllerManager.Register(slaEscalation)
 
 	// Asset risk score freshness: drain the rescore queue that database
