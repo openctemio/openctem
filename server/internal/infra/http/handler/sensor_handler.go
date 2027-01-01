@@ -22,6 +22,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/scanzone"
 	"github.com/openctemio/openctem/server/pkg/domain/sensor"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/validator"
 )
@@ -1431,7 +1432,7 @@ func sensorResponseAt(a *sensor.Sensor, policy sensor.HealthPolicy, now time.Tim
 		resp.PausedAt = rfc3339Ptr(a.PausedAt)
 		resp.PausedUntil = rfc3339Ptr(a.PausedUntil)
 		resp.PauseReason = a.PauseReason
-		resp.PausedByName = a.PausedByName
+		resp.PausedByName = vulnerability.ShownPersonName(a.PausedByName)
 	}
 	return resp
 }

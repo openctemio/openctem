@@ -76,7 +76,7 @@ no end time and nobody can see why it was done.
 `POST /api/v1/sensors/{id}/pause` with `{"until": "<RFC 3339>", "reason":
 "..."}`, both optional; `POST /api/v1/sensors/{id}/resume`. The sensor answer
 has `paused_at`, `paused_until`, `pause_reason`, `paused_by_name` while it is
-paused. The heartbeat of a paused sensor answers as usual with no waiting
+paused. A name that is an e-mail address is returned as the part before the `@`. The heartbeat of a paused sensor answers as usual with no waiting
 work. Disable and enable stay in the API and mean "stop at once".
 
 ## Out of scope

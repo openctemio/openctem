@@ -421,6 +421,14 @@ future (`POST /api/v1/sensors/{id}/pause`, `/resume`; spec
 - **End time.** The condition reads the database clock, so work resumes on
   time with no background job. The `sensor-pause-expiry` job (every minute)
   clears the columns and writes `sensor.resumed`.
+- **A long pause.** Reports a sensor makes on its own (not for a job it was
+  given) wait in its outbox on its host and are sent after the resume; each
+  `503` only delays the next try, and nothing waiting is dropped for age. The
+  outbox holds 1 GiB (`SENSOR_OUTBOX_MAX_BYTES`), and at most half of the free
+  disk. What is lost: once unsent reports fill it, new ones are not stored; a
+  sensor whose outbox is not on a persistent volume loses the waiting ones when
+  its container is recreated; a one-shot (CI) run has no outbox unless
+  `SENSOR_OUTBOX=on`, so its push fails.
 - **Waiting tasks** that only a paused sensor could run wait the usual
   unclaimed time; placement and the run's message name the pause.
 - **Shared sensors** are paused from the console with the same columns.
