@@ -83,6 +83,7 @@ var tablesUsedIndirectly = map[string]string{
 	// The INSERT answers whether the row was there.
 	"easm_alert_throttle":          "internal/infra/postgres/easm_alert_repository.go",
 	"finding_approval_digest_sent": "internal/infra/postgres/finding_approval_repository.go",
+	"session_organization_marks":   "internal/infra/postgres/session_organization_marks.go",
 	"tracker_history_imports":      "internal/infra/postgres/tracker_history_repository.go",
 	"work_email_due_sent":          "internal/infra/postgres/work_mail_repository.go",
 }

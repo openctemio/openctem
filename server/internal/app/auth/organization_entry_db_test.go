@@ -66,22 +66,23 @@ func (w *entryWorld) person(t *testing.T) *userdom.User {
 	t.Cleanup(func() {
 		for _, q := range []string{`DELETE FROM audit_logs WHERE actor_id = $1`, `DELETE FROM refresh_tokens WHERE user_id = $1`,
 			`DELETE FROM sessions WHERE user_id = $1`, `DELETE FROM tenant_members WHERE user_id = $1`, `DELETE FROM users WHERE id = $1`} {
-			_, _ = w.db.Exec(q, u.ID().String())
+			_, _ = w.db.ExecContext(w.ctx, q, u.ID().String())
 		}
 	})
 	return u
 }
 
+// organization is a new organization that the first member created.
 func (w *entryWorld) organization(t *testing.T, requireSSO bool, members ...*userdom.User) string {
 	t.Helper()
-	org, err := tenantdom.NewTenant("Entry org", "entry-"+shared.NewID().String()[24:], shared.NewID().String())
+	org, err := tenantdom.NewTenant("Entry org", "entry-"+shared.NewID().String()[24:], members[0].ID().String())
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := w.orgs.Create(w.ctx, org); err != nil {
 		t.Fatalf("create organization: %v", err)
 	}
-	t.Cleanup(func() { _, _ = w.db.Exec(`DELETE FROM tenants WHERE id = $1`, org.ID().String()) })
+	t.Cleanup(func() { _, _ = w.db.ExecContext(w.ctx, `DELETE FROM tenants WHERE id = $1`, org.ID().String()) })
 	w.requireSSO(t, org.ID().String(), requireSSO)
 	for _, u := range members {
 		m, err := tenantdom.NewMembership(u.ID(), org.ID(), tenantdom.RoleMember, nil)
@@ -97,7 +98,7 @@ func (w *entryWorld) organization(t *testing.T, requireSSO bool, members ...*use
 
 func (w *entryWorld) requireSSO(t *testing.T, orgID string, on bool) {
 	t.Helper()
-	if _, err := w.db.Exec(`UPDATE tenants SET settings = jsonb_set(COALESCE(settings, '{}'), '{security}',
+	if _, err := w.db.ExecContext(w.ctx, `UPDATE tenants SET settings = jsonb_set(COALESCE(settings, '{}'), '{security}',
 		COALESCE(settings->'security', '{}') || jsonb_build_object('sso_enforced', $2::boolean)) WHERE id = $1`, orgID, on); err != nil {
 		t.Fatalf("save the organization's sign-in rule: %v", err)
 	}
@@ -149,7 +150,7 @@ func (w *entryWorld) refresh(rt, orgID string) (string, error) {
 func (w *entryWorld) want(t *testing.T, what, action, orgID, sessionID string, want int) {
 	t.Helper()
 	var got int
-	if err := w.db.QueryRow(`SELECT count(*) FROM audit_logs WHERE action = $1 AND tenant_id = $2 AND session_id = $3`,
+	if err := w.db.QueryRowContext(w.ctx, `SELECT count(*) FROM audit_logs WHERE action = $1 AND tenant_id = $2 AND session_id = $3`,
 		action, orgID, sessionID).Scan(&got); err != nil {
 		t.Fatal(err)
 	}
@@ -208,14 +209,14 @@ func TestOrganizationEntered_OncePerSession(t *testing.T) {
 	}
 	w.want(t, "a token for it afterwards", entered, orgB, sid, 1)
 
-	var email, ip, agent, method, resource string
-	if err := w.db.QueryRow(`SELECT actor_email, host(actor_ip::inet), actor_agent, metadata->>'method', resource_id
+	var email, ip, browser, method, resource string
+	if err := w.db.QueryRowContext(w.ctx, `SELECT actor_email, host(actor_ip::inet), actor_agent, metadata->>'method', resource_id
 		FROM audit_logs WHERE action = $1 AND tenant_id = $2 AND session_id = $3`, entered, orgA, sid).
-		Scan(&email, &ip, &agent, &method, &resource); err != nil {
+		Scan(&email, &ip, &browser, &method, &resource); err != nil {
 		t.Fatal(err)
 	}
-	if email != u.Email() || ip != "192.0.2.44" || agent != "Test browser" || method != "password" || resource != u.ID().String() {
-		t.Fatalf("entry = %q %q %q %q %q", email, ip, agent, method, resource)
+	if email != u.Email() || ip != "192.0.2.44" || browser != "Test browser" || method != "password" || resource != u.ID().String() {
+		t.Fatalf("entry = %q %q %q %q %q", email, ip, browser, method, resource)
 	}
 
 	// Another sign-in is another entry; requests that arrive together are one.
@@ -261,7 +262,7 @@ func TestEntryRefused_OnlyForMembers(t *testing.T) {
 	w.want(t, "a refused member", refused, org, sid, 1)
 	w.want(t, "a refused member did not enter", entered, org, sid, 0)
 	var reason, result, severity string
-	if err := w.db.QueryRow(`SELECT metadata->>'reason', result, severity FROM audit_logs WHERE action = $1 AND tenant_id = $2 AND session_id = $3`,
+	if err := w.db.QueryRowContext(w.ctx, `SELECT metadata->>'reason', result, severity FROM audit_logs WHERE action = $1 AND tenant_id = $2 AND session_id = $3`,
 		refused, org, sid).Scan(&reason, &result, &severity); err != nil {
 		t.Fatal(err)
 	}
@@ -280,7 +281,7 @@ func TestEntryRefused_OnlyForMembers(t *testing.T) {
 		t.Fatal("a stranger's request was let in")
 	}
 	var n int
-	if err := w.db.QueryRow(`SELECT count(*) FROM audit_logs WHERE tenant_id = $1 AND actor_id = $2`, org, stranger.ID().String()).Scan(&n); err != nil {
+	if err := w.db.QueryRowContext(w.ctx, `SELECT count(*) FROM audit_logs WHERE tenant_id = $1 AND actor_id = $2`, org, stranger.ID().String()).Scan(&n); err != nil {
 		t.Fatal(err)
 	}
 	if n != 0 {
