@@ -366,10 +366,15 @@ func (run *csvImport) add(line int, record []string) {
 	run.batch = append(run.batch, row)
 }
 
-// addTags puts the row's tags on the asset; false refuses the row.
+// addTags puts the row's tags on the asset; false refuses the row. Tags are
+// separated by ";" or, in a cell without one, by ",".
 func (run *csvImport) addTags(line int, a *assetdom.Asset, cell string) bool {
 	var raw []string
-	for _, t := range strings.Split(cell, ";") {
+	sep := ";"
+	if !strings.Contains(cell, sep) {
+		sep = ","
+	}
+	for _, t := range strings.Split(cell, sep) {
 		if t = strings.TrimSpace(t); t != "" {
 			raw = append(raw, t)
 		}
