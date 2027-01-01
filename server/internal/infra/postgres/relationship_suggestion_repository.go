@@ -7,6 +7,9 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/lib/pq"
+
+	"github.com/openctemio/openctem/server/pkg/domain/asset"
 	"github.com/openctemio/openctem/server/pkg/domain/relationship"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/pagination"
@@ -27,9 +30,9 @@ func (r *RelationshipSuggestionRepository) Create(ctx context.Context, s *relati
 	query := `
 		INSERT INTO relationship_suggestions (
 			id, tenant_id, source_asset_id, target_asset_id,
-			relationship_type, reason, confidence, status, created_at
+			relationship_type, reason, confidence, status, created_at, origin
 		)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 	`
 
 	_, err := r.db.ExecContext(ctx, query,
@@ -42,6 +45,7 @@ func (r *RelationshipSuggestionRepository) Create(ctx context.Context, s *relati
 		s.Confidence(),
 		s.Status(),
 		s.CreatedAt(),
+		s.Origin(),
 	)
 	if err != nil {
 		if isUniqueViolation(err) {
@@ -62,9 +66,9 @@ func (r *RelationshipSuggestionRepository) CreateBatch(ctx context.Context, sugg
 	query := `
 		INSERT INTO relationship_suggestions (
 			id, tenant_id, source_asset_id, target_asset_id,
-			relationship_type, reason, confidence, status, created_at
+			relationship_type, reason, confidence, status, created_at, origin
 		)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 		ON CONFLICT (tenant_id, source_asset_id, target_asset_id, relationship_type) DO NOTHING
 	`
 
@@ -92,6 +96,7 @@ func (r *RelationshipSuggestionRepository) CreateBatch(ctx context.Context, sugg
 			s.Confidence(),
 			s.Status(),
 			s.CreatedAt(),
+			s.Origin(),
 		)
 		if execErr != nil {
 			return created, fmt.Errorf("failed to insert suggestion: %w", execErr)
@@ -114,7 +119,7 @@ func (r *RelationshipSuggestionRepository) GetByID(ctx context.Context, tenantID
 	query := `
 		SELECT id, tenant_id, source_asset_id, target_asset_id,
 		       relationship_type, reason, confidence, status,
-		       reviewed_by, reviewed_at, created_at
+		       reviewed_by, reviewed_at, created_at, origin
 		FROM relationship_suggestions
 		WHERE tenant_id = $1 AND id = $2
 	`
@@ -148,8 +153,8 @@ func (r *RelationshipSuggestionRepository) ListPending(ctx context.Context, tena
 	countQuery := fmt.Sprintf(`
 		SELECT COUNT(*)
 		FROM relationship_suggestions rs
-		LEFT JOIN assets sa ON rs.source_asset_id = sa.id
-		LEFT JOIN assets ta ON rs.target_asset_id = ta.id
+		LEFT JOIN assets sa ON sa.tenant_id = rs.tenant_id AND sa.id = rs.source_asset_id
+		LEFT JOIN assets ta ON ta.tenant_id = rs.tenant_id AND ta.id = rs.target_asset_id
 		WHERE %s`, where)
 	var total int64
 	if err := r.db.QueryRowContext(ctx, countQuery, args...).Scan(&total); err != nil {
@@ -164,12 +169,12 @@ func (r *RelationshipSuggestionRepository) ListPending(ctx context.Context, tena
 	query := fmt.Sprintf(`
 		SELECT rs.id, rs.tenant_id, rs.source_asset_id, rs.target_asset_id,
 		       rs.relationship_type, rs.reason, rs.confidence, rs.status,
-		       rs.reviewed_by, rs.reviewed_at, rs.created_at,
+		       rs.reviewed_by, rs.reviewed_at, rs.created_at, rs.origin,
 		       COALESCE(sa.name, ''), COALESCE(sa.asset_type, ''),
 		       COALESCE(ta.name, ''), COALESCE(ta.asset_type, '')
 		FROM relationship_suggestions rs
-		LEFT JOIN assets sa ON rs.source_asset_id = sa.id
-		LEFT JOIN assets ta ON rs.target_asset_id = ta.id
+		LEFT JOIN assets sa ON sa.tenant_id = rs.tenant_id AND sa.id = rs.source_asset_id
+		LEFT JOIN assets ta ON ta.tenant_id = rs.tenant_id AND ta.id = rs.target_asset_id
 		WHERE %s
 		ORDER BY rs.confidence DESC, rs.created_at DESC
 		LIMIT $%d OFFSET $%d
@@ -251,64 +256,156 @@ func (r *RelationshipSuggestionRepository) DeleteByAssetID(ctx context.Context, 
 	return nil
 }
 
-// DeletePending removes all pending suggestions for a tenant (used before re-scan).
-func (r *RelationshipSuggestionRepository) DeletePending(ctx context.Context, tenantID shared.ID) error {
-	_, err := r.db.ExecContext(ctx,
-		`DELETE FROM relationship_suggestions WHERE tenant_id = $1 AND status = 'pending'`,
-		tenantID.String(),
-	)
+// ReplaceGenerated replaces the platform generator's pending suggestions of
+// the given types with the ones given, in one transaction. A suggestion of
+// another origin or type, and every one a person decided or changed, stays; no
+// suggestion is added for a pair a person has already decided on.
+func (r *RelationshipSuggestionRepository) ReplaceGenerated(ctx context.Context, tenantID shared.ID, types []string, suggestions []*relationship.Suggestion) (int, error) {
+	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
-		return fmt.Errorf("failed to delete pending suggestions: %w", err)
+		return 0, fmt.Errorf("failed to begin transaction: %w", err)
 	}
-	return nil
+	defer func() { _ = tx.Rollback() }()
+
+	if _, err := tx.ExecContext(ctx, `
+		DELETE FROM relationship_suggestions
+		WHERE tenant_id = $1 AND status = 'pending' AND origin = $2
+		  AND relationship_type = ANY($3) AND reviewed_at IS NULL`,
+		tenantID.String(), relationship.OriginPlatform, pq.Array(types),
+	); err != nil {
+		return 0, fmt.Errorf("failed to remove generated suggestions: %w", err)
+	}
+
+	stmt, err := tx.PrepareContext(ctx, `
+		INSERT INTO relationship_suggestions (
+			id, tenant_id, source_asset_id, target_asset_id,
+			relationship_type, reason, confidence, status, created_at, origin
+		)
+		SELECT $1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::varchar, $6::text, $7::numeric, $8::varchar, $9::timestamptz, $10::varchar
+		WHERE NOT EXISTS (
+			SELECT 1 FROM relationship_suggestions
+			WHERE tenant_id = $2::uuid AND source_asset_id = $3::uuid AND target_asset_id = $4::uuid
+			  AND reviewed_at IS NOT NULL
+		)
+		ON CONFLICT (tenant_id, source_asset_id, target_asset_id, relationship_type) DO NOTHING`)
+	if err != nil {
+		return 0, fmt.Errorf("failed to prepare statement: %w", err)
+	}
+	defer func() { _ = stmt.Close() }()
+
+	created := 0
+	for _, s := range suggestions {
+		if s.TenantID() != tenantID {
+			return 0, fmt.Errorf("%w: suggestion of another organization", shared.ErrValidation)
+		}
+		result, err := stmt.ExecContext(ctx,
+			s.ID().String(), s.TenantID().String(), s.SourceAssetID().String(), s.TargetAssetID().String(),
+			s.RelationshipType(), s.Reason(), s.Confidence(), s.Status(), s.CreatedAt(), s.Origin(),
+		)
+		if err != nil {
+			return 0, fmt.Errorf("failed to insert suggestion: %w", err)
+		}
+		if n, _ := result.RowsAffected(); n > 0 {
+			created++
+		}
+	}
+
+	if err := tx.Commit(); err != nil {
+		return 0, fmt.Errorf("failed to commit transaction: %w", err)
+	}
+	return created, nil
 }
 
-// ApproveAll marks all pending suggestions as approved and returns them.
-func (r *RelationshipSuggestionRepository) ApproveAll(ctx context.Context, tenantID, reviewerID shared.ID, scope *shared.DataScope) ([]*relationship.Suggestion, error) {
-	now := time.Now().UTC()
-
-	scopeCond, args := pairInScopeCond("source_asset_id", "target_asset_id", scope,
-		[]any{tenantID.String(), reviewerID.String(), now})
+// AllPending returns every pending suggestion the scope sees, with the asset
+// names, for a bulk approval.
+func (r *RelationshipSuggestionRepository) AllPending(ctx context.Context, tenantID shared.ID, scope *shared.DataScope) ([]*relationship.Suggestion, error) {
+	scopeCond, args := pairInScopeCond("rs.source_asset_id", "rs.target_asset_id", scope, []any{tenantID.String()})
 	//nolint:gosec // G202: scopeCond is built from fixed SQL and numbered placeholders
 	query := `
-		UPDATE relationship_suggestions
-		SET status = 'approved', reviewed_by = $2, reviewed_at = $3
-		WHERE tenant_id = $1 AND status = 'pending' AND ` + scopeCond + `
-		RETURNING id, tenant_id, source_asset_id, target_asset_id,
-		          relationship_type, reason, confidence, status,
-		          reviewed_by, reviewed_at, created_at
-	`
+		SELECT rs.id, rs.tenant_id, rs.source_asset_id, rs.target_asset_id,
+		       rs.relationship_type, rs.reason, rs.confidence, rs.status,
+		       rs.reviewed_by, rs.reviewed_at, rs.created_at, rs.origin,
+		       COALESCE(sa.name, ''), COALESCE(sa.asset_type, ''),
+		       COALESCE(ta.name, ''), COALESCE(ta.asset_type, '')
+		FROM relationship_suggestions rs
+		LEFT JOIN assets sa ON sa.tenant_id = rs.tenant_id AND sa.id = rs.source_asset_id
+		LEFT JOIN assets ta ON ta.tenant_id = rs.tenant_id AND ta.id = rs.target_asset_id
+		WHERE rs.tenant_id = $1 AND rs.status = 'pending' AND ` + scopeCond + `
+		ORDER BY rs.confidence DESC, rs.created_at DESC`
 
 	rows, err := r.db.QueryContext(ctx, query, args...)
 	if err != nil {
-		return nil, fmt.Errorf("failed to approve all suggestions: %w", err)
+		return nil, fmt.Errorf("failed to list pending suggestions: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 
 	suggestions := make([]*relationship.Suggestion, 0)
 	for rows.Next() {
-		s, scanErr := r.scanSuggestion(rows)
-		if scanErr != nil {
-			return nil, fmt.Errorf("failed to scan approved suggestion: %w", scanErr)
+		s, err := r.scanSuggestionWithAssets(rows)
+		if err != nil {
+			return nil, fmt.Errorf("failed to scan suggestion: %w", err)
 		}
 		suggestions = append(suggestions, s)
 	}
-	if err = rows.Err(); err != nil {
-		return nil, fmt.Errorf("failed to iterate approved suggestions: %w", err)
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("failed to iterate suggestions: %w", err)
 	}
-
 	return suggestions, nil
 }
 
-// UpdateRelationshipType updates only the relationship_type of a pending suggestion.
-func (r *RelationshipSuggestionRepository) UpdateRelationshipType(ctx context.Context, tenantID, id shared.ID, relType string) error {
+// ApproveWithRelationship marks a pending suggestion approved and creates its
+// relationship in one transaction: either both happen or neither. A
+// relationship that already exists counts as created.
+func (r *RelationshipSuggestionRepository) ApproveWithRelationship(ctx context.Context, s *relationship.Suggestion, rel *asset.Relationship) error {
+	if rel.TenantID() != s.TenantID() {
+		return fmt.Errorf("%w: relationship of another organization", shared.ErrValidation)
+	}
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("failed to begin transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	// The update comes first: it locks the row against a second approval.
+	result, err := tx.ExecContext(ctx, `
+		UPDATE relationship_suggestions
+		SET status = $3, reviewed_by = $4, reviewed_at = $5
+		WHERE tenant_id = $1 AND id = $2 AND status = 'pending' AND relationship_type = $6`,
+		s.TenantID().String(), s.ID().String(), s.Status(), nullIDPtr(s.ReviewedBy()), s.ReviewedAt(), s.RelationshipType(),
+	)
+	if err != nil {
+		return fmt.Errorf("failed to update suggestion status: %w", err)
+	}
+	rowsAffected, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("failed to get rows affected: %w", err)
+	}
+	if rowsAffected == 0 {
+		return relationship.ErrSuggestionNotPending
+	}
+
+	if err := insertRelationshipIfAbsent(ctx, tx, rel); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("failed to commit transaction: %w", err)
+	}
+	return nil
+}
+
+// UpdateRelationshipType changes the type of a pending suggestion and records
+// who did it, so a later generation keeps the person's choice.
+func (r *RelationshipSuggestionRepository) UpdateRelationshipType(ctx context.Context, tenantID, id shared.ID, relType string, reviewerID shared.ID) error {
 	query := `
 		UPDATE relationship_suggestions
-		SET relationship_type = $3
+		SET relationship_type = $3, reviewed_by = $4, reviewed_at = NOW()
 		WHERE tenant_id = $1 AND id = $2 AND status = 'pending'
 	`
-	result, err := r.db.ExecContext(ctx, query, tenantID.String(), id.String(), relType)
+	result, err := r.db.ExecContext(ctx, query, tenantID.String(), id.String(), relType, reviewerID.String())
 	if err != nil {
+		if isUniqueViolation(err) {
+			return fmt.Errorf("%w: a suggestion of this type already exists for these assets", shared.ErrConflict)
+		}
 		return fmt.Errorf("failed to update suggestion relationship type: %w", err)
 	}
 	rowsAffected, err := result.RowsAffected()
@@ -343,12 +440,13 @@ func (r *RelationshipSuggestionRepository) scanSuggestion(row suggestionScanner)
 		reviewedByStr sql.NullString
 		reviewedAt    *time.Time
 		createdAt     time.Time
+		origin        string
 	)
 
 	err := row.Scan(
 		&id, &tenantID, &sourceAssetID, &targetAssetID,
 		&relType, &reason, &confidence, &status,
-		&reviewedByStr, &reviewedAt, &createdAt,
+		&reviewedByStr, &reviewedAt, &createdAt, &origin,
 	)
 	if err != nil {
 		return nil, err
@@ -360,7 +458,7 @@ func (r *RelationshipSuggestionRepository) scanSuggestion(row suggestionScanner)
 		reviewedBy = &parsedID
 	}
 
-	return relationship.ReconstituteSuggestion(
+	s := relationship.ReconstituteSuggestion(
 		shared.MustIDFromString(id),
 		shared.MustIDFromString(tenantID),
 		shared.MustIDFromString(sourceAssetID),
@@ -372,7 +470,9 @@ func (r *RelationshipSuggestionRepository) scanSuggestion(row suggestionScanner)
 		reviewedBy,
 		reviewedAt,
 		createdAt,
-	), nil
+	)
+	s.SetOrigin(origin)
+	return s, nil
 }
 
 // scanSuggestionWithAssets scans a suggestion row that includes JOINed asset name/type columns.
@@ -384,13 +484,14 @@ func (r *RelationshipSuggestionRepository) scanSuggestionWithAssets(row suggesti
 		reviewedByStr                              sql.NullString
 		reviewedAt                                 *time.Time
 		createdAt                                  time.Time
+		origin                                     string
 		srcName, srcType, tgtName, tgtType         string
 	)
 
 	err := row.Scan(
 		&id, &tenantID, &sourceAssetID, &targetAssetID,
 		&relType, &reason, &confidence, &status,
-		&reviewedByStr, &reviewedAt, &createdAt,
+		&reviewedByStr, &reviewedAt, &createdAt, &origin,
 		&srcName, &srcType, &tgtName, &tgtType,
 	)
 	if err != nil {
@@ -411,6 +512,7 @@ func (r *RelationshipSuggestionRepository) scanSuggestionWithAssets(row suggesti
 		relType, reason, confidence, status,
 		reviewedBy, reviewedAt, createdAt,
 	)
+	s.SetOrigin(origin)
 	s.SetAssetInfo(srcName, srcType, tgtName, tgtType)
 	return s, nil
 }

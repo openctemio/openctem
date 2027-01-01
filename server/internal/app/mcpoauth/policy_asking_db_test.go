@@ -30,6 +30,11 @@ func policyWithout(removed ...mcpoauthdom.Scope) tenantdom.MCPSettings {
 	return p
 }
 
+// containing lists the scopes that allow sc: itself and the wider ones.
+func containing(sc mcpoauthdom.Scope) []mcpoauthdom.Scope {
+	return slices.DeleteFunc(mcpoauthdom.AllScopes(), func(x mcpoauthdom.Scope) bool { return !mcpoauthdom.Contains(x, sc) })
+}
+
 func TestARemovedScopeKeepsWhatThePersonDecidedAboutAsking(t *testing.T) {
 	for name, c := range map[string]struct {
 		asked   string
@@ -104,14 +109,53 @@ func TestARemovedScopeKeepsWhatThePersonDecidedAboutAsking(t *testing.T) {
 			}
 			check("removed, the person says do not ask", true)
 
-			// With its own scope removed too, the act is not possible at all.
-			e.policies[e.tenant] = policyWithout(c.removed, c.own)
+			// With its own scope and every wider one removed too, the act is not
+			// possible at all.
+			e.policies[e.tenant] = policyWithout(containing(c.own)...)
 			p, err := e.principal(tok.AccessToken)
 			if err != nil {
 				t.Fatal(err)
 			}
 			if slices.Contains(p.Permissions, c.keeps) {
 				t.Errorf("own scope removed too: still holds %s", c.keeps)
+			}
+		})
+	}
+}
+
+// A scope taken off the list whose acts a wider listed scope still covers: the
+// connection goes on acting, and it asks when its person switched that on.
+func TestARemovedScopeUnderAWiderOneStillActs(t *testing.T) {
+	list := policyWithout(append(containing(mcpoauthdom.ScopeFindingsComment), mcpoauthdom.ScopeFindingsWork)...)
+	list.Scopes = append(list.Scopes, string(mcpoauthdom.ScopeWrite))
+	for asked, may := range map[string]string{
+		"mcp:findings.comment": "findings:comment",
+		"mcp:work":             "findings:comment",
+		"mcp:findings.work":    "findings:status",
+	} {
+		t.Run(asked, func(t *testing.T) {
+			e := newFullDataEnv(t)
+			tenant, owner := shared.MustIDFromString(e.tenant), e.member(e.tenant, "owner")
+			tok, oerr := e.exchange(e.approve(owner, e.tenant, authorizeQuery(map[string]string{"scope": asked})), verifier, nil)
+			if oerr != nil {
+				t.Fatal(oerr)
+			}
+			e.policies[e.tenant] = list
+			for _, ask := range []bool{false, true} {
+				p, err := e.principal(tok.AccessToken)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !slices.Contains(p.Permissions, may) {
+					t.Errorf("the wider listed scope does not give the connection %s", may)
+				}
+				conns, err := e.svc.ListConnections(t.Context(), tenant, &owner)
+				if err != nil || len(conns) != 1 || conns[0].AsksFirst != ask || p.RunsAtOnce == ask {
+					t.Errorf("switched on %v: runs at once %v; the page says %+v %v", ask, p.RunsAtOnce, conns, err)
+				}
+				if err := e.svc.SetAskFirst(t.Context(), tenant, shared.MustIDFromString(p.GrantID), owner, true, mcpoauth.Actor{}); err != nil {
+					t.Fatal(err)
+				}
 			}
 		})
 	}
