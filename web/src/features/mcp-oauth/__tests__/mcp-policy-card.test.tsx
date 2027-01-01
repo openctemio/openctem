@@ -186,8 +186,8 @@ describe('MCP policy card', () => {
         /^Work on findings/,
       ])
         locked(box(name), reason)
-      expect(box(/^Take work/)).toBeEnabled()
-      expect(box(/^Take work/)).not.toBeChecked()
+      expect(box(/^Give work/)).toBeEnabled()
+      expect(box(/^Give work/)).not.toBeChecked()
       // A wide right to change says nothing about reading.
       expect(box(/^Read assets/)).toBeEnabled()
 
@@ -230,8 +230,8 @@ describe('MCP policy card', () => {
 
     it('names every right in Vietnamese, taking work included', () => {
       show([], 'vi')
-      expect(screen.getByText('Nhận việc bạn giao và báo lại kết quả')).toBeInTheDocument()
-      expect(screen.queryByText(/Take work/)).toBeNull()
+      expect(screen.getByText('Giao việc cho ứng dụng AI của mình')).toBeInTheDocument()
+      expect(screen.queryByText(/Give work|Take work/)).toBeNull()
     })
   })
 
