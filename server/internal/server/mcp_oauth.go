@@ -12,6 +12,7 @@ import (
 	sensorapp "github.com/openctemio/openctem/server/internal/app/sensor"
 	"github.com/openctemio/openctem/server/internal/config"
 	"github.com/openctemio/openctem/server/internal/infra/http/handler"
+	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/internal/infra/http/routes"
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
 	"github.com/openctemio/openctem/server/internal/infra/redis"
@@ -178,16 +179,18 @@ func (r mcpPolicyReader) MCPPolicy(ctx context.Context, tenantID shared.ID) (ten
 	return *p, nil
 }
 
-// MCPPolicyAndName is MCPPolicy with the organization's name, from one read.
-func (r mcpPolicyReader) MCPPolicyAndName(ctx context.Context, tenantID shared.ID) (tenantdom.MCPSettings, string, error) {
+// MCPPolicyAndName is MCPPolicy with the organization's name and the language
+// it writes in, from one read.
+func (r mcpPolicyReader) MCPPolicyAndName(ctx context.Context, tenantID shared.ID) (tenantdom.MCPSettings, string, string, error) {
 	if r.tenants == nil {
-		return tenantdom.MCPSettings{}, "", nil
+		return tenantdom.MCPSettings{}, "", "", nil
 	}
 	t, err := r.tenants.GetTenant(ctx, tenantID.String())
 	if err != nil {
-		return tenantdom.MCPSettings{}, "", err
+		return tenantdom.MCPSettings{}, "", "", err
 	}
-	return t.TypedSettings().MCP, t.Name(), nil
+	settings := t.TypedSettings()
+	return settings.MCP, t.Name(), settings.General.WriteLanguage(), nil
 }
 
 // redisReplayCache remembers DPoP proof ids (RFC 9449 §11.1) with SETNX, so a
@@ -232,4 +235,23 @@ func setMCPChangeQuota(h *handler.MCPHandler, client *redis.Client, log *logger.
 		return
 	}
 	h.SetChangeQuota(redis.NewQuota(client))
+}
+
+// setMCPCallCounters counts refused keys and requests for more access in
+// redis. Without redis each replica counts on its own.
+func setMCPCallCounters(h *handler.MCPHandler, backend middleware.AuthRateLimitBackend, log *logger.Logger) {
+	if backend == nil {
+		return
+	}
+	if refused, err := backend.Counter("mcp-key-refused", 1, handler.MCPKeyRefusedWindow); err != nil {
+		log.Warn("MCP: refused keys are counted per process", "error", err.Error())
+	} else {
+		h.SetKeyRefusedLimit(refused)
+	}
+	challenges, err := backend.Counter("mcp-challenge", 1, handler.MCPChallengeWait)
+	if err != nil {
+		log.Warn("MCP: requests for more access are counted per process", "error", err.Error())
+		return
+	}
+	h.SetChallengeLimit(challenges)
 }

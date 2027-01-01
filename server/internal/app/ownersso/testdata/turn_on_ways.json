@@ -1,0 +1,16 @@
+{
+  "code": { "way": "code" },
+  "code_mail": { "way": "code", "first": "mail" },
+  "code_mail_sign_in": { "way": "code", "first": "mail", "sign_in_first": true },
+  "code_no_mail": { "way": "code", "first": "mail", "reason": "no_mail" },
+  "code_address": { "way": "code", "first": "mail", "reason": "address" },
+  "code_not_confirmed": { "way": "code", "first": "mail", "reason": "not_confirmed" },
+  "set_up_password": { "way": "set_up", "first": "password" },
+  "set_up_sign_in": { "way": "set_up", "first": "sign_in" },
+  "set_up_mail": { "way": "set_up", "first": "mail" },
+  "set_up_mail_sign_in": { "way": "set_up", "first": "mail", "sign_in_first": true },
+  "platform_no_mail": { "way": "platform", "reason": "no_mail" },
+  "platform_address": { "way": "platform", "reason": "address" },
+  "platform_not_confirmed": { "way": "platform", "reason": "not_confirmed" },
+  "platform_other_organization": { "way": "platform", "reason": "other_organization" }
+}

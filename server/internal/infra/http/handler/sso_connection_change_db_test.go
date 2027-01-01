@@ -41,9 +41,14 @@ func (c *connectionNotices) Notify(_ context.Context, p notificationdom.Notifica
 	return nil
 }
 
-func (c *connectionNotices) NotifySSOConnectionChanged(context.Context, string, string, string, auth.ConnectionChange) {
+func (c *connectionNotices) NotifySSODraftWaiting(context.Context, string, string, string, string, string, string) {
 }
-func (c *connectionNotices) NotifySSOChangePending(context.Context, string, string, string, string) {}
+
+func (c *connectionNotices) NotifySSOConnectionChanged(context.Context, string, string, string, string, auth.ConnectionChange) {
+}
+
+func (c *connectionNotices) NotifySSOChangePending(context.Context, string, string, string, string, string) {
+}
 
 // A connection the platform removes, and one an owner approves, tells the
 // organization's active owners and nobody else, and is in both audit logs.

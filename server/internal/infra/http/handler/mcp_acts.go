@@ -34,17 +34,17 @@ type mcpPolicyKey struct{}
 // is read for each request, so a change holds from the next call.
 func (h *MCPHandler) withActs(ctx context.Context, tenantID string) (context.Context, error) {
 	if h.policies == nil {
-		return h.withOrganizationName(ctx, tenantID, ""), nil // the defaults
+		return h.withOrganization(ctx, tenantID, "", ""), nil // the defaults
 	}
 	tid, err := shared.IDFromString(tenantID)
 	if err != nil {
 		return ctx, err
 	}
-	p, name, err := h.readPolicy(ctx, tid)
+	p, name, language, err := h.readPolicy(ctx, tid)
 	if err != nil {
 		return ctx, err
 	}
-	ctx = h.withOrganizationName(ctx, tenantID, name)
+	ctx = h.withOrganization(ctx, tenantID, name, language)
 	return middleware.WithAIAgentLimit(context.WithValue(ctx, mcpPolicyKey{}, p), p.AIActs().BlocksReading), nil
 }
 
@@ -67,14 +67,8 @@ func (t *mcpTool) actPerm() string {
 // changes something. args are the canonical arguments; nil asks for the way
 // of the tool in general, as the tool list needs it.
 func actWay(ctx context.Context, tool *mcpTool, args json.RawMessage) aiact.Way {
-	acts := tool.Acts
-	if tool.list && args != nil && tool.count(args) > 1 {
-		acts = append(slices.Clone(acts), aiact.GroupBulk)
-	}
-	perms := []string{tool.actPerm()}
-	if tool.actPerms != nil {
-		perms = tool.actPerms(args)
-	}
+	acts := tool.actsOfCall(args)
+	perms := tool.permsOfCall(args)
 	ways := make([]aiact.Way, len(perms))
 	for i, p := range perms {
 		ways[i] = aiact.DecideAct(mcpPolicyOf(ctx).AIActs(), p, aiact.Facts{}, acts...)
@@ -94,6 +88,22 @@ func actWay(ctx context.Context, tool *mcpTool, args json.RawMessage) aiact.Way 
 		return aiact.WayAsk
 	}
 	return way
+}
+
+// actsOfCall are the kinds of work of a call: those of the tool, and many at
+// once for a list of several records.
+func (t *mcpTool) actsOfCall(args json.RawMessage) []aiact.Group {
+	if t.list && args != nil && t.count(args) > 1 {
+		return append(slices.Clone(t.Acts), aiact.GroupBulk)
+	}
+	return t.Acts
+}
+
+func (t *mcpTool) permsOfCall(args json.RawMessage) []string {
+	if t.actPerms != nil {
+		return t.actPerms(args)
+	}
+	return []string{t.actPerm()}
 }
 
 // count is how many records a call of the tool changes.
@@ -154,16 +164,15 @@ func (h *MCPHandler) beforeAct(r *http.Request, tool *mcpTool, tenantID string, 
 					hint = " " + tool.moreHint
 				}
 				return toolErrorResult(mcpError{Code: mcpErrPermissionDenied,
-					Message: "this call needs one more permission with these arguments. " + sayMissing(ctx, true, perm) + hint + mcpPolicyDecision()}), nil
+					Message: "this call needs one more permission with these arguments. " + sayMissing(ctx, perm) + hint + mcpPolicyDecision()}), nil
 			}
 		}
 	}
 	way, records := actWay(ctx, tool, canonical), tool.count(canonical)
-	// There is no page yet where the person confirms several records.
-	if tool.list && records > 1 && way != aiact.WayRun {
-		return toolErrorResult(mcpError{Code: mcpErrInvalidArgument, Message: "several records in one call are only done where the change is made " +
-			"at once. Here the user is asked first, or your organization does not let AI change many at once, so nothing was changed. " +
-			"Send one record in each call."}), nil
+	if tool.list && records > 1 && way != aiact.WayRun && way != aiact.WayAsk {
+		if text := h.manyRefused(ctx, tool, tenantID, canonical); text != "" {
+			return toolErrorResult(mcpError{Code: mcpErrInvalidArgument, Message: text}), nil
+		}
 	}
 	switch id := args["confirmation_id"].(type) {
 	case nil:
@@ -174,7 +183,7 @@ func (h *MCPHandler) beforeAct(r *http.Request, tool *mcpTool, tenantID string, 
 	default: // it asked about an earlier change; never run this one instead
 		return toolErrorResult(mcpError{Code: mcpErrInvalidArgument, Message: "confirmation_id must be text"}), nil
 	}
-	more, way, err := h.callWay(ctx, tool, tenantID, canonical)
+	judged, way, err := h.callWay(ctx, tool, tenantID, canonical)
 	if err != nil {
 		h.logger.Warn("mcp acts: judge the call", "tool", tool.Name, "error", logger.SanitizeError(err))
 		return toolErrorResult(classifyMCPError(err)), nil
@@ -188,14 +197,14 @@ func (h *MCPHandler) beforeAct(r *http.Request, tool *mcpTool, tenantID string, 
 		}
 	}
 	if way == aiact.WayAsk {
-		return h.confirmAct(r, p, tool, tenantID, args, canonical), nil // what the person presses is not counted
+		return h.confirmAct(r, p, tool, tenantID, args, canonical, askCause(ctx, judged, canonical)), nil // what the person presses is not counted
 	}
 	low, terr := h.spendChange(ctx, p, tool, records)
 	if terr != nil {
 		return toolErrorResult(*terr), nil
 	}
 	if n := decisionNoteOf(ctx); n != nil {
-		n.atOnce = more
+		n.atOnce = judged != tool
 	}
 	return nil, func(ctx context.Context) ([]byte, *mcpError) {
 		// Nobody is asked about this call, so nobody looks: what it changes
@@ -206,18 +215,19 @@ func (h *MCPHandler) beforeAct(r *http.Request, tool *mcpTool, tenantID string, 
 }
 
 // callWay is actWay for one call, with the kinds of work these arguments add
-// (tool.alsoActs). more reports whether the call adds any.
-func (h *MCPHandler) callWay(ctx context.Context, tool *mcpTool, tenantID string, args json.RawMessage) (more bool, way aiact.Way, err error) {
+// (tool.alsoActs). judged is the tool the call was decided as: tool itself
+// unless the call adds a kind.
+func (h *MCPHandler) callWay(ctx context.Context, tool *mcpTool, tenantID string, args json.RawMessage) (judged *mcpTool, way aiact.Way, err error) {
 	if tool.alsoActs == nil {
-		return false, actWay(ctx, tool, args), nil
+		return tool, actWay(ctx, tool, args), nil
 	}
 	groups, err := tool.alsoActs(ctx, tenantID, args)
 	if err != nil || len(groups) == 0 {
-		return false, actWay(ctx, tool, args), err
+		return tool, actWay(ctx, tool, args), err
 	}
 	t := *tool
 	t.Acts = slices.Concat(tool.Acts, groups)
-	return true, actWay(ctx, &t, args), nil
+	return &t, actWay(ctx, &t, args), nil
 }
 
 // actOffError is the refusal of an act the organization keeps from AI.

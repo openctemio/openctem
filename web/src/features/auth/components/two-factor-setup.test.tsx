@@ -48,6 +48,15 @@ describe('TwoFactorSetup heading', () => {
     ).toBeInTheDocument()
   })
 
+  // Sent here by the turn-on of an organization's own sign-in: the organization
+  // does not have to require two-factor, so the page must not say it does.
+  it('gives the turn-on as the reason when the person comes from it', async () => {
+    start.mockResolvedValue({ success: true, purpose: 'enroll' })
+    render(<TwoFactorSetup next="/settings/sign-in?turn_on=11111111-1111-4111-8111-111111111111" />)
+    expect(await screen.findByText(/Changing how people sign in needs a code/)).toBeInTheDocument()
+    expect(screen.queryByText(/Your organization now requires/)).toBeNull()
+  })
+
   it('Cancel is not a dead end: no alert, a way to start again and a way to the account', async () => {
     start.mockResolvedValue({ success: true, purpose: 'verify' })
     render(<TwoFactorSetup />)

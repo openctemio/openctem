@@ -20,7 +20,7 @@ type stubRecentAuth struct {
 	calls []string
 }
 
-func (s *stubRecentAuth) RecentAuthAt(_ context.Context, userID, sessionID string) (time.Time, error) {
+func (s *stubRecentAuth) RecentAuthAt(_ context.Context, userID, sessionID string, _ string) (time.Time, error) {
 	s.calls = append(s.calls, userID+"/"+sessionID)
 	return s.at, s.err
 }

@@ -70,7 +70,7 @@ The page also says that a change is no longer as shown, but cannot show how it i
 - What could be abused, and what stops it. An application that rewrites its request after the person read it: arguments are stored and the
   press names the version. A page in another site that presses: same-origin and CSRF checks, as for every write. Rights kept by a
   stale page: read again at the press, together with whether the connection still stands: a new password ends it. A flood of proposals: at
-  most 10 wait, and the limits of changes for each application count when one runs.
+  most 10 wait, and what the person presses is their own act, so the limits of changes for an application do not count it.
 - Audit: the confirmation, the call of the tool with its result, and a stopped press with its reason.
 
 ## Data
@@ -85,6 +85,8 @@ The page also says that a change is no longer as shown, but cannot show how it i
 - `POST /api/v1/mcp-access/confirmations/{id}/approve` takes `{"digest"}` and answers the confirmation with `result`. `409` codes:
   `CONFIRMATION_CHANGED` (with the change as it is now), `CONFIRMATION_ENDED`, `CONFIRMATION_RESTRICTED`. `403 STEP_UP_REQUIRED`.
 - `GET /api/v1/mcp-access/confirmations/{id}/records` answers every record of a waiting change.
+- `GET /api/v1/mcp-access/confirmations/{id}` has `own_setting_asks: true` when the person's own "Ask before each change" is
+  the only reason for asking; the page then links to that switch ([AI acts](ai-acts.md), R8m).
 - A tool has `plan` (work the change out) and `carry` (make it for exactly the planned records).
 
 ## Out of scope

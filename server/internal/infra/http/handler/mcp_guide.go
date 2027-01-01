@@ -209,6 +209,10 @@ func (h *MCPHandler) toolAboutConnection(ctx context.Context, tenantID string, r
 			meta["change_limits"] = limits
 		}
 	}
+	general := org.TypedSettings().General
+	if language := general.WriteLanguage(); language != "" {
+		meta["write_language"] = language
+	}
 	return untrustedResult(names, meta), nil
 }
 
