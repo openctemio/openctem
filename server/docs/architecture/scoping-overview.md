@@ -15,12 +15,20 @@ scan:
 1. no scope entry in effect: "Add what you own" (Scope);
 2. no crown jewel: "Mark what matters most" (Crown jewels);
 3. no active cycle: open the planned or reviewed cycle, else "Start a cycle"
-   (only with `ctem:cycles:write`; `/cycles?new=1` opens the create dialog);
+   (`/cycles?new=1` opens the create dialog);
 4. services without linked assets: "Link assets to N services";
 5. crown jewels without a threat model: "Check threats for N crown jewels";
 6. crown jewels without an owner: "Give N crown jewels an owner";
-7. otherwise "Scoping is set up", with the cycle as the link. The cycle detail page links
-attacker profiles to a cycle and needs to list and unlink them.
+7. otherwise "Scoping is set up", with the cycle as the link.
+
+A step the reader may not do is not offered (rule 1 needs
+`attack_surface:scope:write`, 2 and 5 `assets:write`, 3
+`ctem:cycles:write`, 4 `ctem:business_services:write`, 6
+`team:groups:write`). For a reader limited to part of the organization
+(`scoped: true`) rule 2 never applies, because no crown jewel in their part
+does not mean the organization has none, and their figures read "in your
+part". When the reader is limited, or a rule was passed over, rule 7 reads
+"Nothing needs you".
 
 | Where | What |
 |---|---|
@@ -35,13 +43,21 @@ attacker profiles to a cycle and needs to list and unlink them.
 
 Permission `assets:read`. No module gate: like the Program Health scorecards it
 only counts what the tenant's registers already hold, and a disabled module
-shows up as zeros rather than as an error. Tenant-wide: no data scope is
-applied, the same as Program Health (the dashboard endpoints take no user).
+shows up as zeros rather than as an error.
+
+For a member limited to scope rows, the asset, crown jewel, business service
+and business unit figures count only what they may see, and the response says
+`"scoped": true`. The boundary, attacker profile, threat model total and cycle
+figures (including `active_cycle.scope_assets`) count the organization.
+`GET /api/v1/scope/stats` carries the same `scoped` field for its inventory
+and coverage figures. A screen that shows a scoped figure labels it "in your
+part" and never shows it as the organization's.
 
 One SQL statement (scalar subqueries over CTEs); no per-row calls.
 
 ```json
 {
+  "scoped": false,
   "active_cycle": {
     "id": "7aa859d2-...", "name": "Q3 external", "status": "active",
     "start_date": "2026-10-01T00:00:00Z", "end_date": "2026-12-31T00:00:00Z",

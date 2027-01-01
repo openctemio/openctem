@@ -95,15 +95,24 @@ export function ScopingOverview() {
   const { data, error, isLoading, mutate } = useScopingSummary()
   const allowed = useNavItemAccess()
   const moduleOn = useCallback((module: string) => allowed({ module }), [allowed])
+  // A step the reader may not do is not offered; the server stays the gate.
+  const scope = useHasPermission(Permission.ScopeWrite)
+  const assets = useHasPermission(Permission.AssetsWrite)
+  const services = useHasPermission(Permission.BusinessServicesWrite)
+  const owners = useHasPermission(Permission.GroupsWrite)
+  const may = useMemo(
+    () => ({ scope, assets, services, owners }),
+    [scope, assets, services, owners]
+  )
   const rows = useMemo(
-    () => (data ? visibleReadiness(readinessRows(data, t), moduleOn) : []),
-    [data, moduleOn, t]
+    () => (data ? visibleReadiness(readinessRows(data, t, may), moduleOn) : []),
+    [data, moduleOn, t, may]
   )
   // Starting a cycle creates one, which needs the write permission.
   const canStartCycle = useHasPermission(Permission.CTEMCyclesWrite)
   const step = useMemo(
-    () => (data ? nextStep(data, t, moduleOn, canStartCycle) : null),
-    [data, t, moduleOn, canStartCycle]
+    () => (data ? nextStep(data, t, moduleOn, canStartCycle, may) : null),
+    [data, t, moduleOn, canStartCycle, may]
   )
   const tiles = useMemo(
     () => (data ? scopingTiles(data, t, locale, moduleOn) : []),
