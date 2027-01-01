@@ -347,8 +347,8 @@ type consentRequestResponse struct {
 	// Changes is what the organization does with a change: at_once, ask
 	// (before every change) or read_only.
 	Changes string `json:"changes" enums:"at_once,ask,read_only"`
-	// AsksAlready: the application asks before each change whatever is chosen
-	// here, because an earlier connection of it was set to.
+	// AsksAlready: the person's last connection of the application asks before
+	// each change; the page starts with that box ticked.
 	AsksAlready bool `json:"asks_already"`
 	// Work is the kinds of work the person may let the application take; null
 	// when the organization or the person's role allows none.
@@ -425,9 +425,10 @@ type approveConsentRequest struct {
 	// AccessLevel is the chosen one of access_levels. Missing: every scope the
 	// page listed as granted. One that was not offered is refused.
 	AccessLevel string `json:"access_level"`
-	// AskBeforeChanges makes the application ask the person before each
-	// change. Default false: it makes changes at once.
-	AskBeforeChanges bool `json:"ask_before_changes"`
+	// AskBeforeChanges: true makes the application ask the person before
+	// each change, false lets it make changes at once. Missing: as the
+	// person's last connection of this application, at once without one.
+	AskBeforeChanges *bool `json:"ask_before_changes,omitempty"`
 	// Kinds of work (check, fix_steps) the person ticked. Absent: what they
 	// agreed to before stays.
 	Kinds []string `json:"kinds"`

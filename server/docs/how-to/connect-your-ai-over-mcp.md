@@ -123,6 +123,9 @@ When a change to many findings waits for you, the page lists them with a tick bo
 confirms. Findings that are critical or known to be exploited, and would close without a fix, start unticked. A finding you
 leave unticked is not changed, and the result says it was not chosen.
 
+When you connect the same application again, the box on the sign-in page starts as your last connection of it was. Tick or
+clear it: what the page shows when you allow it is what counts. Older connections keep their own setting.
+
 An application whose settings name nothing asks for what OpenCTEM offers, which includes `mcp:write`, so you get the same choice.
 A connection never gets more by itself: one that was allowed for reading only, for example with an earlier command of this page,
 keeps reading only and shows no tool that changes something. To change that, remove the connection and add it again:

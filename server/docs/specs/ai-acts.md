@@ -140,9 +140,13 @@ rights, and an organization, or a person for one application, switches asking on
   none. It is audited and holds from the next call. What the organization decided stays the limit: where it asks before every
   change, the page says so and there is nothing to switch.
 - **R11b.** An application asks only when its person switched that on. A connection made before this rule, on which the person
-  never decided, makes changes at once, whatever write scope it has. An application that is connected again goes on asking if its
-  last connection, or any that still works, was set to ask. An application that registers itself anew is a new one to the
-  platform: the choice does not follow it, and the consent page offers it again.
+  never decided, makes changes at once, whatever write scope it has. An application that is connected again follows the last
+  connection the same person made with it in the same organization, ended or not: the consent page starts with "Ask me before
+  each change" as that one was, and what the page shows when the person allows it is what is stored, ticked or cleared. A page
+  that says nothing about it (no box, or a page opened before this rule) keeps that choice. When it cannot be read, the approval
+  is refused. Older connections have no say and are not changed. The audit entry of the approval holds the new choice and the
+  one before. An application that registers itself anew is a new one to the platform: the choice does not follow it, and the
+  consent page offers it again.
 - **R11c.** The choice covers every change of that application. Filing a request is not one: it decides nothing.
 - **R11e.** A change that runs without asking is the person's decision, but nobody looked at the finding: it fills no reviewer's
   place and leaves one that is set. A press for the change fills an empty place. The history and the audit record name the person
@@ -355,8 +359,10 @@ Only the record exists. Nothing reads it yet: no page, API or undo.
    they run at once again.
 10. **Not somebody else's** (R11a): another person, an administrator, another organization, an API key and the application itself
    cannot change it. Where the organization asks before every change, switching it off changes nothing.
-11. **Connected again** (R11b): given a connection set to ask, when the application is connected again, then it asks. Given one set
-   not to ask, then the new one follows what the person allows now.
+11. **Connected again** (R11b): given a last connection set to ask, when the application is connected again, then the box is
+    ticked and the new one asks; cleared on the page, it does not, and the older one still does. Given a last connection set not
+    to ask and an older one that asks, then the new one does not ask. Given another person's or another organization's
+    connection, then it changes nothing.
 12a. **A stored choice keeps its meaning** (R3, R20): given an organization that asks before every change, or allows none, or set
     one kind to ask, when the installation is upgraded, then every act it kept still asks or is refused.
 12b. **The fixed list** (R18): given a connection whose mode is `none`, then an export, a delete of a finding, joining a bug bounty
@@ -478,7 +484,7 @@ Only the record exists. Nothing reads it yet: no page, API or undo.
 | R11e | `TestMCP_AnUnaskedChangeTakesNoReviewersPlace` |
 | 4, 5 | `TestMCP_TheOrganizationDecidesWhenAIAsks`, `ai-acts-form.test.tsx` |
 | 8a | `TestMCP_ACommentForTheClientIsNeverSilent`, `TestMCP_AConfirmedCommentKeepsItsAudience`, `TestAddFindingComment_PentestVisibility` |
-| 8, 9, 10, 11, 13 | `TestMCP_AskingIsSwitchedOn`, `TestMCP_APersonDecidesWhenAnApplicationAsks`, `TestAskFirstIsForThePersonOfTheConnection`, `TestAskingChosenAtConsent`, `consent-view.test.tsx` |
+| 8, 9, 10, 11, 13 | `TestMCP_AskingIsSwitchedOn`, `TestMCP_APersonDecidesWhenAnApplicationAsks`, `TestAskFirstIsForThePersonOfTheConnection`, `TestAskingChosenAtConsent`, `TestAskFirstFollowsTheLastConnection`, `TestTheConsentPageMayStopAsking`, `TestAskFirstIsKeptWhenThePageSaysNothing`, `TestAskFirstIgnoresOtherPeopleAndOrganizations`, `TestAnUnreadableLastChoiceRefusesTheApproval`, `consent-view.test.tsx` |
 | 3 | `TestTakingGivenWorkRunsOrNot` |
 | 6 | `TestDecide`, `TestEveryChangeRunsAtOnceByDefault`, `TestMCP_AChangeRunsAtOnce`, `TestMCP_TheChoiceIsForAdministrators` |
 | 7 | `TestEveryPermissionHasOneGroup`, `TestEveryChangeCanBeAsked` |
