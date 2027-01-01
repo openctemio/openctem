@@ -65,7 +65,7 @@ func TestMCP_AnOwnDecision(t *testing.T) {
 }
 
 // A decision applied at once leaves the record of the change it made; a
-// request, and a decision the person pressed, leave none (R21, R22).
+// request, and a decision the person pressed, leave none (R26, R22).
 func TestAIChange_AnOwnDecisionAtOnce(t *testing.T) {
 	r := newMCPRequestRig(t)
 	r.exec(`UPDATE tenants SET settings = jsonb_set(COALESCE(settings, '{}'), '{finding_approvals}',
