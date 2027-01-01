@@ -117,7 +117,7 @@ func withReview(confirmed, review []notification.NoticeAsset) Text {
 	rlist, rmore := names(review)
 	n, r := len(confirmed), len(review)
 	return Text{
-		Title: fmt.Sprintf("%s on the internet, %s to review",
+		Title: fmt.Sprintf("%s, %s to review",
 			notifymsg.Counted(n, "new asset", "new assets"), notifymsg.Count(r)),
 		Body: fmt.Sprintf("Newly reachable from the internet: %s. Waiting for review before they count as yours: %s.",
 			listText(list, more), listText(rlist, rmore)),
