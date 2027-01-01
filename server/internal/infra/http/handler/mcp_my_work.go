@@ -47,8 +47,8 @@ const (
 const mcpMyWorkDescription = "What is waiting for the user, in one answer: counts (findings related to them, due within three days, decisions " +
 	"to make, their own requests, accepted risks that end soon, remediation tasks), the first findings by deadline, their " +
 	"requests open or decided since the given time, requests they may decide, their tasks, and their active " +
-	"pentest campaigns with the next action, and changes: findings related to them on which something happened since, " +
-	"oldest first (what names the kinds, where history may be read). left counts what nobody took further among all findings they see, with " +
+	"pentest campaigns with the next action, and changes: findings related to them that changed since, " +
+	"oldest first (what names the kinds, where history may be read). left counts what nobody took further among all they see, with " +
 	"the list_findings arguments for each. With changes_more call again with changes_after. Send the cursor of the last answer as since. " +
 	"not_included names parts this connection may not read. page and limit apply to campaigns." + mcpUntrustedHint
 

@@ -219,8 +219,9 @@ rights, and an organization, or a person for one application, switches asking on
   - A person who follows several of the findings gets one notice for the call, with the number of them they may read; who follows one
     gets the notice of a single comment. Comments are told in the application only: no e-mail and no message to a channel.
   - A comment that a pentest campaign's client would read is not written from a list. It goes alone, with that audience named (R11).
-  - Where the person or the organization wants to be asked, or the organization does not let AI change many at once, a list is refused and
-    the application sends one comment in each call, so that each has its own page. A list of one comment is a single comment.
+  - Where the person or the organization wants to be asked, or the organization does not let AI change many at once, a list is refused
+    and the application sends one comment in each call, so that each has its own page. Where the answer has a link, it gives the user that
+    link and stops; it does not collect links. A list of one comment is a single comment.
 
 ### Where a change is confirmed
 

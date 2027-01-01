@@ -153,7 +153,7 @@ func (s *VulnerabilityService) sendFindingEvent(ctx context.Context, f *vulnerab
 		Title:            title,
 		Body:             ev.body,
 		Message:          msg,
-		ResourceType:     "finding",
+		ResourceType:     noticeAboutFinding,
 		ResourceID:       &findingID,
 		URL:              fmt.Sprintf("/findings/%s", f.ID().String()),
 		ActorID:          actor,

@@ -52,7 +52,7 @@ func (f *fakeSeverities) ChangeFindingSeverity(_ context.Context, in finding.Cha
 func severityTool(t *testing.T, to vulnerability.Severity, waits bool) (*MCPHandler, *fakeSeverities, *fakeConfirmer, string) {
 	t.Helper()
 	f := makeScannerFinding(t)
-	h, conf := newTestMCP(&fakeFindingReader{set: map[shared.ID]*vulnerability.Finding{f.ID(): f}}), &fakeConfirmer{}
+	h, conf := newTestMCP(&fakeFindingReader{finding: f, set: map[shared.ID]*vulnerability.Finding{f.ID(): f}}), &fakeConfirmer{}
 	s := &fakeSeverities{plan: finding.SeverityPlan{Finding: f, To: to, Waits: waits, Nothing: to == f.Severity()}}
 	h.SetWriteTools(conf, &fakeCommenter{})
 	h.SetSeverityTool(s)

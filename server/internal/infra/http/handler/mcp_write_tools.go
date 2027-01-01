@@ -134,7 +134,7 @@ func (h *MCPHandler) buildWriteTools() []mcpTool {
 			`"needs":{"type":"array","items":{"type":"string","enum":["` + strings.Join(vulnerability.AINeedNames(), `","`) + `"]},"description":"what is missing, with needs_person and not_enough_data"},` +
 			`"known_by":{"type":"string","enum":["` + strings.Join(vulnerability.AIKnownByNames(), `","`) + `"],"description":"how you know; required with real, false_positive, fix_*"},` +
 			`"new_evidence":{"type":"string","enum":["` + strings.Join(vulnerability.AINewEvidenceNames(), `","`) + `"],"description":"what the earlier result lacked"},` +
-			`"comments":{"type":"array","maxItems":50,"items":{"type":"object"},"description":"instead of the fields above: one object per finding, without visibility"},` +
+			`"comments":{"type":"array","maxItems":50,"items":{"type":"object"},"description":"instead of the fields above: one per finding, without visibility"},` +
 			mcpConfirmationArg + `}}`),
 		RequiredPerm: string(permission.FindingsComment),
 		Write:        true,
@@ -200,6 +200,11 @@ func readCommentArgs(raw json.RawMessage) (addCommentArgs, error) {
 	return a, nil
 }
 
+// msgCommentsAlone refuses a list where the user would have to confirm it. It
+// must not lead to a row of links.
+const msgCommentsAlone = "a list of comments cannot be confirmed in one step, so nothing was written. Send one comment in each call. " +
+	"Where the answer has a link, give the user that link and stop. Do not collect links."
+
 // parseAddCommentArgs reads a call about one finding.
 func parseAddCommentArgs(raw json.RawMessage) (addCommentArgs, error) {
 	a, err := readCommentArgs(raw)
@@ -207,7 +212,7 @@ func parseAddCommentArgs(raw json.RawMessage) (addCommentArgs, error) {
 		return a, err
 	}
 	if len(a.Comments) > 0 {
-		return a, toolInputError{"send one finding in each call"}
+		return a, toolInputError{msgCommentsAlone}
 	}
 	err = a.check()
 	return a, err

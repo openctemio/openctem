@@ -154,7 +154,7 @@ func (h *MCPHandler) writeComments(ctx context.Context, tenantID string, comment
 	if notReached > 0 {
 		say += fmt.Sprintf(sayNotReached, notReached)
 	}
-	return answered(map[string]any{"done": len(done), fieldListChanged: done, fieldListUnchanged: left}, state, say)
+	return answered(map[string]any{fieldDone: len(done), fieldListChanged: done, fieldListUnchanged: left}, state, say)
 }
 
 // listBudget says when a list stops starting changes, clearly before the

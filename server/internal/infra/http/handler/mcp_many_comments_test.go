@@ -209,7 +209,7 @@ func TestManyComments_AreCountedAndAskedAsSingleOnes(t *testing.T) {
 	}
 
 	b.asks = true
-	if _, text, isErr := b.call(t, commentPerms, commentsArgs(rows...)); !isErr || !strings.Contains(text, "one record in each call") || b.conf.asked() != 0 {
+	if _, text, isErr := b.call(t, commentPerms, commentsArgs(rows...)); !isErr || !strings.Contains(text, "Send one comment in each call") || !strings.Contains(text, "Do not collect links") || b.conf.asked() != 0 {
 		t.Errorf("asking, a list: %s", text)
 	}
 	if _, text, isErr := b.call(t, commentPerms, commentsArgs(rows[0])); isErr || b.conf.asked() != 1 || !strings.Contains(text, statusConfirmationRequired) {

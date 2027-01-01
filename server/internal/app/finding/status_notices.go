@@ -16,6 +16,9 @@ import (
 
 type statusNoticesKey struct{}
 
+// noticeAboutFinding is the kind of thing a notice opens.
+const noticeAboutFinding = "finding"
+
 // gatheredNotices holds the moves, assignments, severity requests and comments
 // of one list, made one by one, until each person can be told once about all
 // of them.
@@ -212,7 +215,7 @@ func (s *VulnerabilityService) tellCommented(ctx context.Context, comments []gat
 			Title:            "New comments on " + notifymsg.Counted(len(list), "finding", "findings"),
 			Body:             first.f.Title(),
 			Message:          notification.Msg("finding.comments_added", "count", len(list), "finding", first.f.Title()),
-			ResourceType:     "finding",
+			ResourceType:     noticeAboutFinding,
 			URL:              "/findings/" + first.f.ID().String(),
 			ActorID:          person(first.ev.actorID),
 			Reason:           first.reason,
