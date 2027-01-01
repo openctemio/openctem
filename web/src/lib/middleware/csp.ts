@@ -103,7 +103,7 @@ export function buildCsp(options: CspOptions): string {
  * would carry the build's value; a computed key is read at run time, so the
  * deployment's value applies.
  */
-function runtimeEnv(key: string): string | undefined {
+export function runtimeEnv(key: string): string | undefined {
   return process.env[key]
 }
 

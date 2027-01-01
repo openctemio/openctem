@@ -65,6 +65,17 @@ func (r *fakeMFARepo) SavePendingSecret(_ context.Context, userID shared.ID, enc
 	return nil
 }
 
+func (r *fakeMFARepo) SaveFirstPendingSecret(ctx context.Context, userID shared.ID, enc string) (bool, error) {
+	r.mu.Lock()
+	f, ok := r.factors[userID.String()]
+	enabled := ok && f.Enabled
+	r.mu.Unlock()
+	if enabled {
+		return false, nil
+	}
+	return true, r.SavePendingSecret(ctx, userID, enc)
+}
+
 func (r *fakeMFARepo) RenewPendingSecret(_ context.Context, userID shared.ID, enc string) (bool, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -77,7 +88,7 @@ func (r *fakeMFARepo) RenewPendingSecret(_ context.Context, userID shared.ID, en
 	return true, nil
 }
 
-func (r *fakeMFARepo) Activate(_ context.Context, userID shared.ID, step int64, hashes []string) (bool, error) {
+func (r *fakeMFARepo) Activate(_ context.Context, userID shared.ID, _ string, step int64, hashes []string) (bool, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	f, ok := r.factors[userID.String()]
@@ -95,7 +106,7 @@ func (r *fakeMFARepo) Activate(_ context.Context, userID shared.ID, step int64, 
 	return true, nil
 }
 
-func (r *fakeMFARepo) ReplaceActive(_ context.Context, userID shared.ID, step int64, hashes []string) (bool, error) {
+func (r *fakeMFARepo) ReplaceActive(_ context.Context, userID shared.ID, _ string, step int64, hashes []string) (bool, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	f, ok := r.factors[userID.String()]

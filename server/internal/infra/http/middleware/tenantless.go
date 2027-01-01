@@ -42,6 +42,7 @@ var tenantlessRoutes = []string{
 	"DELETE /api/v1/users/me/sessions",
 	"DELETE /api/v1/users/me/sessions/{sessionId}",
 	"GET /api/v1/users/me/2fa",
+	"POST /api/v1/me/2fa/email-code",
 	"POST /api/v1/users/me/2fa/setup",
 	"POST /api/v1/users/me/2fa/enable",
 	"POST /api/v1/users/me/2fa/disable",

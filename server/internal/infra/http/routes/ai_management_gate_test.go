@@ -73,6 +73,7 @@ var aiManagementRoutes = map[string]string{
 	"PATCH /api/v1/organization/settings/ai/access":                     "ai:access:manage",
 	"GET /api/v1/organization/settings/ai/access/candidates":            "ai:access:manage",
 	"GET /api/v1/organization/settings/ai/access/recent-users":          "ai:access:manage",
+	"GET /api/v1/organization/settings/ai/access/not-listed":            "ai:access:manage",
 	"GET /api/v1/mcp-access/settings":                                   "ai:settings:read",
 	"PUT /api/v1/mcp-access/settings":                                   "",
 	"POST /api/v1/mcp-access/settings/finding-details":                  "",

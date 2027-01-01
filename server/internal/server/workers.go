@@ -263,6 +263,23 @@ func registerHeldResultRelease(m *controller.Manager, svc *Services, cfg *config
 		log.With("controller", "sensor-result-auto-release")))
 }
 
+// secondPersonSettleInterval is how often a "second person" turn-off whose
+// time has come is written down and told to the organization. Reads already
+// apply it on time; this is only the notice and the stored value.
+const secondPersonSettleInterval = 5 * time.Minute
+
+func registerSecondPersonSettle(m *controller.Manager, svc *Services, log *logger.Logger) {
+	if svc.Tenant == nil {
+		return
+	}
+	m.Register(controller.NewPurgeController("second-person-settle", secondPersonSettleInterval,
+		func(ctx context.Context) (int64, error) {
+			n, err := svc.Tenant.SettleSecondPerson(ctx, time.Now())
+			return int64(n), err
+		},
+		log.With("controller", "second-person-settle")))
+}
+
 // signerLedgerSyncInterval is how often the job signer's ledger is narrowed
 // to the database (RFC-040 P2).
 const signerLedgerSyncInterval = 10 * time.Minute
@@ -704,8 +721,12 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 	}
 	// Client secrets of OIDC identity providers: the same notices.
 	if svc.SSO != nil {
-		w.ControllerManager.Register(controller.NewSSOSecretExpiryController(
-			svc.SSO, 6*time.Hour, log.With("controller", "sso-secret-expiry")))
+		expiry := controller.NewSSOSecretExpiryController(
+			svc.SSO, 6*time.Hour, log.With("controller", "sso-secret-expiry"))
+		if svc.SignInDrafts != nil {
+			expiry.SweepDraftsWith(svc.SignInDrafts)
+		}
+		w.ControllerManager.Register(expiry)
 	}
 
 	// External members' access end dates (RFC-058): an expired membership is
@@ -791,6 +812,7 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 		approvalExpiry.SetOverdueRequests(repos.FindingApproval)
 	}
 	w.ControllerManager.Register(approvalExpiry)
+	registerSecondPersonSettle(w.ControllerManager, svc, log)
 	// The daily digest of finding requests waiting for each approver.
 	if svc.Vulnerability != nil {
 		w.ControllerManager.Register(controller.NewApprovalDigestController(svc.Vulnerability,
@@ -950,8 +972,17 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 	// platform administrators. It changes nothing.
 	if deps.DB != nil {
 		sys := newSystemCollector(cfg, deps.DB, deps.PingRedis, svc.VersionCheck)
-		w.ControllerManager.Register(systemstatus.NewWatcher(sys, adminDeliverer(svc), settingsRepo(repos),
-			cfg.System.WatchInterval, log))
+		watcher := systemstatus.NewWatcher(sys, adminDeliverer(svc), settingsRepo(repos),
+			cfg.System.WatchInterval, log)
+		// Sensors silent for a day: each organization's administrators are told
+		// in the app, the platform administrators get counts.
+		if repos.Sensor != nil && repos.MemberLifecycle != nil && svc.Notification != nil {
+			watcher.SetSilentSensors(repos.Sensor, repos.MemberLifecycle, svc.Notification)
+			if svc.AssetCoverage != nil {
+				svc.AssetCoverage.SetSensorNotices(repos.Sensor)
+			}
+		}
+		w.ControllerManager.Register(watcher)
 	}
 
 	// Certificate-Transparency discovery — daily, fail-open, PUBLIC-data
@@ -1033,6 +1064,12 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 				DNSFollowUp: dnsFollowUp(svc.EASMDNS),
 			},
 		))
+	}
+
+	if svc.CertExpiry != nil {
+		svc.CertExpiry.SetModuleGuard(svc.Module) // skip tenants without the attack-surface module
+		w.ControllerManager.Register(controller.NewCertificateExpiryController(
+			svc.CertExpiry, 0, log.With("controller", "certificate-expiry")))
 	}
 
 	// EASM DNS-only checks — daily, fail-open, passive (RFC-036 P1): dangling
@@ -1378,6 +1415,14 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 	if svc.Evidence != nil {
 		w.ControllerManager.Register(controller.NewEvidenceRetentionController(
 			svc.Evidence, time.Hour, log.With("controller", "finding-evidence-retention")))
+	}
+
+	// Stored findings screened with the match screen's rules
+	// (held-findings.md, "Stored findings").
+	if repos.Finding != nil && repos.Tenant != nil {
+		w.ControllerManager.Register(controller.NewStoredFindingScreenController(
+			ingest.NewStoredScreen(repos.Finding, repos.Tenant, log.With("component", "stored-finding-screen")),
+			0, log.With("controller", "stored-finding-screen")))
 	}
 
 	// Attachment retention: evidence of deleted findings/campaigns after

@@ -171,8 +171,8 @@ func (r *UserRepository) GetByEmailVerificationToken(ctx context.Context, token 
 func (r *UserRepository) GetByPasswordResetToken(ctx context.Context, token string) (*user.User, error) {
 	query := fmt.Sprintf(`
 		SELECT %s FROM users
-		WHERE password_reset_token = $1
-		  AND password_reset_expires_at > NOW()
+		WHERE (password_reset_token = $1 AND password_reset_expires_at > NOW())
+		   OR (mail_reset_token = $1 AND mail_reset_expires_at > NOW())
 	`, userColumns)
 
 	row := r.db.QueryRowContext(ctx, query, token)
@@ -187,13 +187,17 @@ func (r *UserRepository) GetByPasswordResetToken(ctx context.Context, token stri
 	return u, nil
 }
 
-// ConsumePasswordResetToken clears the reset token in one conditional UPDATE
-// (single use under concurrency, CWE-640).
+// ConsumePasswordResetToken spends a reset link, handed over or sent by
+// e-mail, and ends every other reset link of the account in the same
+// conditional UPDATE (single use under concurrency, CWE-640).
 func (r *UserRepository) ConsumePasswordResetToken(ctx context.Context, id shared.ID, tokenHash string) (bool, error) {
 	res, err := r.db.ExecContext(ctx, `
 		UPDATE users
-		SET password_reset_token = NULL, password_reset_expires_at = NULL
-		WHERE id = $1 AND password_reset_token = $2 AND password_reset_expires_at > NOW()
+		SET password_reset_token = NULL, password_reset_expires_at = NULL,
+		    mail_reset_token = NULL, mail_reset_expires_at = NULL, mail_reset_sent_at = NULL
+		WHERE id = $1
+		  AND ((password_reset_token = $2 AND password_reset_expires_at > NOW())
+		    OR (mail_reset_token = $2 AND mail_reset_expires_at > NOW()))
 	`, id.String(), tokenHash)
 	if err != nil {
 		return false, fmt.Errorf("failed to consume reset token: %w", err)
@@ -219,7 +223,11 @@ func (r *UserRepository) Update(ctx context.Context, u *user.User) error {
 		    preferences = $8, last_login_at = $9, updated_at = $10,
 		    auth_provider = $11, email_verified = $12,
 		    email_verification_token = $13, email_verification_expires_at = $14,
-		    password_reset_token = $15, password_reset_expires_at = $16
+		    password_reset_token = $15, password_reset_expires_at = $16,
+		    -- A link mailed to the old address ends when the address changes.
+		    mail_reset_token = CASE WHEN lower(email) = lower($3::varchar) THEN mail_reset_token END,
+		    mail_reset_expires_at = CASE WHEN lower(email) = lower($3::varchar) THEN mail_reset_expires_at END,
+		    mail_reset_sent_at = CASE WHEN lower(email) = lower($3::varchar) THEN mail_reset_sent_at END
 		WHERE id = $1
 	`
 	// password_hash, failed_login_attempts and locked_until are not written
@@ -378,6 +386,7 @@ func (r *UserRepository) RecordSuccessfulLogin(ctx context.Context, id shared.ID
 func (r *UserRepository) UpdatePasswordHash(ctx context.Context, id shared.ID, hash string) error {
 	res, err := r.db.ExecContext(ctx,
 		`UPDATE users SET password_hash = $2, failed_login_attempts = 0, locked_until = NULL,
+			mail_reset_token = NULL, mail_reset_expires_at = NULL, mail_reset_sent_at = NULL,
 			credentials_changed_at = clock_timestamp(), updated_at = NOW() WHERE id = $1`, id.String(), hash)
 	if err != nil {
 		return fmt.Errorf("update password hash: %w", err)

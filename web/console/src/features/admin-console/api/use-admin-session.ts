@@ -118,18 +118,35 @@ export function adminChangePassword(currentPassword: string, newPassword: string
   })
 }
 
+/** One action the unlock code also confirms, bound to what it acts on. */
+export interface ElevateConfirm {
+  action: string
+  target: string
+  /** The dialog's random value; the action is sent with it again. */
+  nonce: string
+}
+
 /**
  * Elevates the console session to `role` (not above the administrator's own)
  * for `minutes` (15-60), with a reason and a fresh code.
  */
-export async function adminElevate(role: string, minutes: number, reason: string, code = '') {
+export async function adminElevate(
+  role: string,
+  minutes: number,
+  reason: string,
+  code = '',
+  confirm?: ElevateConfirm,
+  /** What the confirmed action is called, for the security key dialog. */
+  confirmLabel = ''
+) {
   // The code typed in the elevate dialog rides in the step-up header, so the
   // route confirms it at once and no second dialog opens. Without one (a
   // security key confirms), the route refuses and the step-up dialog asks.
   const res = await adminFetch<{ role: string; elevated_until: string }>('/auth/elevate', {
     method: 'POST',
-    body: { role, minutes, reason },
+    body: { role, minutes, reason, ...(confirm ? { confirm } : {}) },
     stepUpCode: code || undefined,
+    ...(confirm ? { unlock: { ...confirm, minutes, label: confirmLabel } } : {}),
   })
   // The changes made under this unlock start from its reason.
   rememberUnlockReason(reason, res.elevated_until)

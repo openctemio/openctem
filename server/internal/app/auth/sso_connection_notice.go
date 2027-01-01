@@ -9,6 +9,7 @@ import (
 	samldom "github.com/openctemio/openctem/server/pkg/domain/samlprovider"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/ssochange"
+	"github.com/openctemio/openctem/server/pkg/safetext"
 	"github.com/openctemio/openctem/server/pkg/weblink"
 )
 
@@ -122,6 +123,8 @@ func (s *SSOChangeService) ConnectionChanged(ctx context.Context, c ConnectionCh
 		return
 	}
 	ctx = context.WithoutCancel(ctx)
+	c.Name = safetext.Name(c.Name)
+	c.Reason = safetext.SingleLine(c.Reason, safetext.MaxInlineRunes)
 	owners, err := s.owners.ListActiveOwners(ctx, c.TenantID)
 	if err != nil {
 		s.logger.Error("list owners for a sign-in connection change", "tenant_id", c.TenantID.String(), "error", err)
@@ -135,7 +138,7 @@ func (s *SSOChangeService) ConnectionChanged(ctx context.Context, c ConnectionCh
 	orgName := c.TenantID.String()
 	if s.tenants != nil {
 		if t, terr := s.tenants.GetByID(ctx, c.TenantID); terr == nil && t != nil {
-			orgName = t.Name()
+			orgName = safetext.Name(t.Name())
 		}
 	}
 
@@ -177,7 +180,7 @@ func (s *SSOChangeService) ConnectionChanged(ctx context.Context, c ConnectionCh
 		}
 		if s.mailer != nil && o.Email != "" {
 			c.CanUsePassword = o.CanUsePassword
-			s.mailer.NotifySSOConnectionChanged(ctx, o.Email, o.Name, orgName, c)
+			s.mailer.NotifySSOConnectionChanged(ctx, o.Email, safetext.Name(o.Name), orgName, c)
 		}
 	}
 }

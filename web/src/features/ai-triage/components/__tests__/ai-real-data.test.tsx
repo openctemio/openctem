@@ -124,6 +124,26 @@ describe('AIRealData', () => {
     for (const s of screen.getAllByRole('switch')) expect(s).toBeDisabled()
   })
 
+  // API docs: specs/ai-rights.md, R2
+  it('lets somebody who may only lower limits turn it off, never on', async () => {
+    const limited = (over: Partial<AIMaskingConnection>) => (
+      <AIRealData
+        connection={{ ...own, ...over }}
+        canEdit={false}
+        canStop
+        onSaved={saved}
+        onChanged={changed}
+      />
+    )
+    const { rerender } = render(limited({}))
+    expect(screen.getByRole('switch', { name: 'Send real data to this model' })).toBeDisabled()
+    rerender(limited({ real_data: true }))
+    expect(screen.getByRole('switch', { name: 'Secret values too' })).toBeDisabled()
+    await userEvent.click(screen.getByRole('switch', { name: 'Send real data to this model' }))
+    await waitFor(() => expect(stop).toHaveBeenCalledExactlyOnceWith('data'))
+    expect(allow).not.toHaveBeenCalled()
+  })
+
   // API docs: specs/ai-internal-platform-model.md
   const platform: Partial<AIMaskingConnection> = {
     id: 'platform',

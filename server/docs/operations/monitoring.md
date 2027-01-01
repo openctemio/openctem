@@ -873,6 +873,11 @@ meanwhile do not count: a standing warning is sent once more.
 | Sensors | - | every sensor offline for 2 minutes |
 | A check that gave a value before | no value for 10 minutes | - |
 
+One sensor silent for more than 24 hours is reported to the platform
+administrators once (counts only, no organization or sensor names) and once
+when it is heard again; see
+[silent sensor notices](../specs/silent-sensor-notices.md).
+
 Metrics: `openctem_system_storage_free_ratio{volume}`,
 `openctem_system_storage_level{volume}`, `openctem_system_database_bytes`,
 `openctem_system_backup_age_seconds`, `openctem_system_backup_level`,

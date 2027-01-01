@@ -11,6 +11,7 @@
 //	                                                  outbound webhook signing secrets
 //	  integration_scm_extensions.webhook_secret_encrypted (bytea of the text)
 //	  tenant_identity_providers.client_secret_encrypted  organization SSO
+//	  tenant_sso_drafts.client_secret_encrypted       organization SSO being prepared
 //	  platform_identity_provider.client_secret_encrypted platform admin IdP
 //	  admin_idp_login_states.code_verifier_encrypted  in-flight admin IdP logins
 //	  admin_credentials.mfa_secret_encrypted          admin console TOTP
@@ -270,6 +271,7 @@ var registry = []location{
 	jsonField{table: "integrations", pk: "id", col: "metadata", path: []string{"signing_secret_previous_encrypted"}},
 	textCol{table: "integration_scm_extensions", pk: "integration_id", col: "webhook_secret_encrypted", bytea: true},
 	textCol{table: "tenant_identity_providers", pk: "id", col: "client_secret_encrypted"},
+	textCol{table: "tenant_sso_drafts", pk: "id", col: "client_secret_encrypted"},
 	textCol{table: "platform_identity_provider", pk: "id", col: "client_secret_encrypted"},
 	textCol{table: "admin_idp_login_states", pk: "state_hash", col: "code_verifier_encrypted"},
 	textCol{table: "admin_credentials", pk: "admin_id", col: "mfa_secret_encrypted"},
