@@ -243,6 +243,8 @@
   "serverText.finding.bulk_dismiss.announced.title": "{count, plural, one {# finding marked} other {# findings marked}} {status} by one person in one action",
   "serverText.finding.comment_added.body": "{comment}",
   "serverText.finding.comment_added.title": "New comment on a finding",
+  "serverText.finding.comments_added.body": "{finding}",
+  "serverText.finding.comments_added.title": "{count, plural, one {New comment on # finding} other {New comments on # findings}}",
   "serverText.finding.display_title": "{title} on {target}",
   "serverText.finding.material_change.ended.body": "Changes since the decision: {changes}.",
   "serverText.finding.material_change.ended.title": "Risk acceptance ended: the finding changed",

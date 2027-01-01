@@ -2,10 +2,13 @@ package finding
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/openctemio/openctem/server/internal/app/integration"
+	"github.com/openctemio/openctem/server/internal/app/participation"
 	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
+	participationdom "github.com/openctemio/openctem/server/pkg/domain/participation"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/logger"
@@ -127,5 +130,82 @@ func TestAssignedNotices_OneFinding(t *testing.T) {
 	}
 	if len(repo.got) != 1 || *repo.got[0].AudienceID() != owner || repo.got[0].ResourceID() == nil {
 		t.Fatalf("notices = %+v, want one to the owner about the finding", repo.got)
+	}
+}
+
+// watchersOf answers the watchers of each finding, never the actor.
+type watchersOf struct {
+	watch   map[shared.ID][]shared.ID
+	started int
+}
+
+func (w *watchersOf) AutoWatch(context.Context, shared.ID, participationdom.Item, shared.ID, participationdom.Reason) {
+	w.started++
+}
+
+func (w *watchersOf) Recipients(_ context.Context, _ shared.ID, ev participation.Event) ([]participation.Recipient, error) {
+	var out []participation.Recipient
+	for _, id := range w.watch[ev.Item.ID] {
+		if ev.Actor == nil || *ev.Actor != id {
+			out = append(out, participation.Recipient{UserID: id, Reason: notificationdom.ReasonWatching})
+		}
+	}
+	return out, nil
+}
+
+// Comments on many findings in one call: who follows many of them hears once,
+// who follows one hears as about a single comment, and the author watches each.
+func TestGatheredComments_OnePerPerson(t *testing.T) {
+	repo, w := &storedNotices{}, &watchersOf{watch: map[shared.ID][]shared.ID{}}
+	s := &VulnerabilityService{logger: logger.NewNop(), participants: w,
+		userNotificationService: integration.NewNotificationService(repo, nil, logger.NewNop())}
+	tenant, author, many, one := shared.NewID(), shared.NewID(), shared.NewID(), shared.NewID()
+	comment := func(ctx context.Context, watchers ...shared.ID) *vulnerability.Finding {
+		f, err := vulnerability.NewFinding(tenant, shared.NewID(), vulnerability.FindingSourceSCA, "trivy", vulnerability.SeverityHigh, "x")
+		if err != nil {
+			t.Fatal(err)
+		}
+		w.watch[f.ID()] = watchers
+		s.tellComment(ctx, f, findingEvent{actorID: author.String(), typ: notificationdom.TypeFindingComment, title: "New comment on a finding",
+			body: "b", message: notificationdom.Msg("finding.comment_added", "comment", "b"), actorWatches: participationdom.ReasonCommented})
+		return f
+	}
+
+	ctx, send := GatherStatusNotices(context.Background())
+	ctx, cancel := context.WithCancel(ctx)
+	first := comment(ctx, many, author)
+	for range 48 {
+		comment(ctx, many)
+	}
+	last := comment(ctx, one, many)
+	if len(repo.got) != 0 || w.started != 50 {
+		t.Fatalf("%d notices before the list ended, the author watches %d", len(repo.got), w.started)
+	}
+	cancel()
+	send()
+	if len(repo.got) != 2 {
+		t.Fatalf("%d notices, want one for each of two people", len(repo.got))
+	}
+	for _, n := range repo.got {
+		switch *n.AudienceID() {
+		case many:
+			if m := n.Message(); m == nil || m.Code != "finding.comments_added" || m.Params["count"] != 50 || n.Title() != "New comments on 50 findings" ||
+				n.NotificationType() != notificationdom.TypeFindingComment || n.ResourceID() != nil || !strings.HasPrefix(n.URL(), "/findings/"+first.ID().String()) {
+				t.Errorf("many: %q %+v %s", n.Title(), m, n.URL())
+			}
+		case one:
+			if m := n.Message(); m == nil || m.Code != "finding.comment_added" || n.ResourceID() == nil || *n.ResourceID() != last.ID() {
+				t.Errorf("one: %q %+v", n.Title(), m)
+			}
+		default:
+			t.Errorf("told %s", n.AudienceID())
+		}
+	}
+
+	// A comment alone is told at once.
+	repo.got = nil
+	comment(context.Background(), one)
+	if len(repo.got) != 1 {
+		t.Errorf("alone: %d notices", len(repo.got))
 	}
 }

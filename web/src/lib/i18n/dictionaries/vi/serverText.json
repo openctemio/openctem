@@ -243,6 +243,8 @@
   "serverText.finding.bulk_dismiss.announced.title": "{count} phát hiện được một người đánh dấu {status} trong một thao tác",
   "serverText.finding.comment_added.body": "{comment}",
   "serverText.finding.comment_added.title": "Bình luận mới về một phát hiện",
+  "serverText.finding.comments_added.body": "{finding}",
+  "serverText.finding.comments_added.title": "Bình luận mới về {count} phát hiện",
   "serverText.finding.display_title": "{title} trên {target}",
   "serverText.finding.material_change.ended.body": "Thay đổi kể từ quyết định: {changes}.",
   "serverText.finding.material_change.ended.title": "Chấp nhận rủi ro đã kết thúc: phát hiện đã thay đổi",

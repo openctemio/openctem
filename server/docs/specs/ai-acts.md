@@ -188,6 +188,8 @@ rights, and an organization, or a person for one application, switches asking on
     leaves the others. Sending the list again writes nothing twice (R12).
   - A call that is not well formed is refused whole before anything is written, and the refusal names the finding: an unknown field, a result
     without its `needs` or `known_by`, a finding named twice, hidden characters, more than 50.
+  - A person who follows several of the findings gets one notice for the call, with the number of them they may read; who follows one
+    gets the notice of a single comment. Comments are told in the application only: no e-mail and no message to a channel.
   - A comment that a pentest campaign's client would read is not written from a list. It goes alone, with that audience named (R11).
   - Where the person or the organization wants to be asked, or the organization does not let AI change many at once, a list is refused and
     the application sends one comment in each call, so that each has its own page. A list of one comment is a single comment.
@@ -418,6 +420,8 @@ Only the record exists. Nothing reads it yet: no page, API or undo.
     current. A newer last seen time changes nothing.
 26. **Sixteen in one call** (R12c): given 16 findings of which one is outside the person's data scope, when the application sends 16 comments
     with results in one call, then 15 are written, each with its own result, and the other is answered as not found.
+26a. **One notice** (R12c): given a person who follows 13 findings, when one call comments on all of them, then the person has one new
+    notice that says 13. When the same call comes again, then there is no second one.
 27. **The client is not reached by a list** (R12c, R11): given a person who is the client of a campaign, when a list has a comment on its
     finding, then that comment is not written, the answer says to send it alone, and the others are written.
 
@@ -505,6 +509,7 @@ Only the record exists. Nothing reads it yet: no page, API or undo.
 | 3h, R8m | `TestCheckMarkDuplicate`, `TestMarkDuplicate_OffersTheOtherDirection`, `TestMarkDuplicate_KeepsTheMoreSevereOne`, `TestMarkDuplicateOf_RepositoryRechecksUnderLock`, `mark-duplicate-dialog.test.tsx` |
 | R12 | `TestMCP_ARepeatedCommentIsStoredOnce` |
 | R12c, 26 | `TestManyComments_EachOnItsOwn`, `TestManyComments_RefusedWhole`, `TestManyComments_AreCountedAndAskedAsSingleOnes`, `TestManyComments_AnswerInTime`, `TestMCP_ManyCommentsInOneCall` |
+| R12c, 26a | `internal/app/finding`: `TestGatheredComments_OnePerPerson`; `TestManyComments_AnswerInTime`, `TestMCP_ManyCommentsInOneCall` |
 | R12c, 27 | `TestManyComments_NeverToAClient` |
 | R8c | `TestMCP_WhatFollowsAFixDoesNotEndWithTheCall` |
 | R8a | `TestMCP_AFixSaysHowManyAreChecked` |

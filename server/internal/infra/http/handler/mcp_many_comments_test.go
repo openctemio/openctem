@@ -234,7 +234,15 @@ func TestManyComments_AnswerInTime(t *testing.T) {
 	for _, id := range b.ids {
 		rows = append(rows, commentEntry(id, "note", ""))
 	}
+	var timed, sent bool
+	b.h.gatherNotices = func(ctx context.Context) (context.Context, func()) {
+		_, timed = ctx.Deadline()
+		return ctx, func() { sent = true }
+	}
 	out, text, _ := b.call(t, commentPerms, commentsArgs(rows...))
+	if timed || !sent {
+		t.Errorf("notices: under the time limit %t, sent %t", timed, sent)
+	}
 	if len(c.added) != 3 || strings.Count(text, leftNotReached) != 2 || out["state"] != answerPartlyDone || !strings.Contains(text, "Send those again") {
 		t.Errorf("%d written: %s", len(c.added), text)
 	}

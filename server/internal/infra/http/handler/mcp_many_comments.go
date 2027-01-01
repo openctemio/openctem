@@ -11,6 +11,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/openctemio/openctem/server/internal/app/finding"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
@@ -100,9 +101,15 @@ func parseComments(raw json.RawMessage) ([]addCommentArgs, error) {
 // writeComments writes each comment of a list on its own: one that cannot be
 // written leaves the others, and every finding named is in the answer.
 func (h *MCPHandler) writeComments(ctx context.Context, tenantID string, comments []addCommentArgs) map[string]any {
-	over := h.listBudget(ctx)
-	// A started comment is finished even when the application hangs up.
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), statusListTimeout)
+	gather, over := h.gatherNotices, h.listBudget(ctx)
+	if gather == nil {
+		gather = finding.GatherStatusNotices
+	}
+	// A started comment is finished even when the application hangs up. People
+	// hear once about the list, after it and on a context without its limit.
+	ctx, send := gather(context.WithoutCancel(ctx))
+	defer send()
+	ctx, cancel := context.WithTimeout(ctx, statusListTimeout)
 	defer cancel()
 	done, left := []map[string]any{}, []statusUnchanged{}
 	notReached, earlier, disputed := 0, 0, 0

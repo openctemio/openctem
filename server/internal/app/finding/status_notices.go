@@ -4,24 +4,33 @@ import (
 	"context"
 	"sync"
 
+	"github.com/openctemio/openctem/server/internal/app/participation"
 	"github.com/openctemio/openctem/server/internal/app/workmail"
 	"github.com/openctemio/openctem/server/pkg/domain/notification"
 	participationdom "github.com/openctemio/openctem/server/pkg/domain/participation"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/logger"
+	"github.com/openctemio/openctem/server/pkg/notifymsg"
 )
 
 type statusNoticesKey struct{}
 
-// gatheredNotices holds the moves and assignments of one list, made one by
-// one, until each person can be told once about all of them.
+// gatheredNotices holds the moves, assignments and comments of one list, made
+// one by one, until each person can be told once about all of them.
 type gatheredNotices struct {
 	mu       sync.Mutex
 	service  *VulnerabilityService
 	actorID  string
 	changes  []statusChange
 	assigned []*vulnerability.Finding // each with its new assignee
+	comments []findingNotice
+}
+
+// findingNotice is one event and the finding it happened to.
+type findingNotice struct {
+	f  *vulnerability.Finding
+	ev findingEvent
 }
 
 func gatheredFrom(ctx context.Context) *gatheredNotices {
@@ -43,8 +52,15 @@ func (g *gatheredNotices) addAssigned(s *VulnerabilityService, actorID string, a
 	g.assigned = append(g.assigned, assigned...)
 }
 
-// GatherStatusNotices holds back the notices of the status moves and the
-// assignments made with the returned context. send then tells each person
+func (g *gatheredNotices) addComment(s *VulnerabilityService, c findingNotice) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.service, g.actorID = s, c.ev.actorID
+	g.comments = append(g.comments, c)
+}
+
+// GatherStatusNotices holds back the notices of the status moves, assignments
+// and comments made with the returned context. send then tells each person
 // once about everything; the audit, the timeline and every other effect are
 // not held back. All of it must be one person's, in one organization. A list
 // inside a list is told with the outer one.
@@ -61,14 +77,15 @@ func GatherStatusNotices(ctx context.Context) (context.Context, func()) {
 			// What was done is told, also when the caller has gone.
 			g.service.tellGathered(context.WithoutCancel(ctx), g)
 		}
-		g.changes, g.assigned = nil, nil
+		g.changes, g.assigned, g.comments = nil, nil, nil
 	}
 }
 
 // tellGathered sends the notices of one list. Somebody who was given findings
 // hears that, with the number of their other findings that moved; everybody
-// else hears about the moves.
+// else hears about the moves. Comments have their own notice, as alone.
 func (s *VulnerabilityService) tellGathered(ctx context.Context, g *gatheredNotices) {
+	s.tellCommented(ctx, g.comments)
 	if len(g.assigned) == 1 && len(g.changes) == 0 {
 		s.notifyFinding(ctx, g.assigned[0], assignedEvent(g.assigned[0], g.actorID, workmail.KindAssigned))
 		return
@@ -120,6 +137,74 @@ func (s *VulnerabilityService) tellGathered(ctx context.Context, g *gatheredNoti
 		})
 	}
 	s.sendStatusDigests(ctx, actor, digests, movedOrder)
+}
+
+// tellComment tells about one comment, or keeps it for the list it is part of.
+// Its author watches the finding either way.
+func (s *VulnerabilityService) tellComment(ctx context.Context, f *vulnerability.Finding, ev findingEvent) {
+	g := gatheredFrom(ctx)
+	if g == nil {
+		s.notifyFinding(ctx, f, ev)
+		return
+	}
+	s.autoWatchFinding(ctx, f.TenantID(), f.ID(), person(ev.actorID), ev.actorWatches)
+	g.addComment(s, findingNotice{f, ev})
+}
+
+// tellCommented tells each person once about the comments of a list. Who hears
+// about a comment is decided for each finding, so the count holds only those
+// the person may read. One comment is told as if it had been written alone.
+func (s *VulnerabilityService) tellCommented(ctx context.Context, comments []findingNotice) {
+	if s.userNotificationService == nil {
+		return
+	}
+	type heard struct {
+		findingNotice
+		reason string
+	}
+	theirs := map[shared.ID][]heard{}
+	var order []shared.ID
+	for _, c := range comments {
+		recipients, err := s.eventRecipients(ctx, c.f, c.ev)
+		if err != nil {
+			s.logger.Warn("comments of a list: recipients", "error", logger.SanitizeError(err))
+			continue
+		}
+		for _, r := range recipients {
+			if theirs[r.UserID] == nil {
+				order = append(order, r.UserID)
+			}
+			theirs[r.UserID] = append(theirs[r.UserID], heard{c, r.Reason})
+		}
+	}
+	for _, uid := range order {
+		list := theirs[uid]
+		first := list[0]
+		if len(list) == 1 {
+			s.sendFindingEvent(ctx, first.f, first.ev, participation.Recipient{UserID: uid, Reason: first.reason})
+			continue
+		}
+		findings := make([]*vulnerability.Finding, len(list))
+		for i, c := range list {
+			findings[i] = c.f
+		}
+		if err := s.userNotificationService.Notify(ctx, notification.NotificationParams{
+			TenantID:         first.f.TenantID(),
+			Audience:         notification.AudienceUser,
+			AudienceID:       &uid,
+			NotificationType: first.ev.typ,
+			Severity:         highestSeverity(findings).String(),
+			Title:            "New comments on " + notifymsg.Counted(len(list), "finding", "findings"),
+			Body:             first.f.Title(),
+			Message:          notification.Msg("finding.comments_added", "count", len(list), "finding", first.f.Title()),
+			ResourceType:     "finding",
+			URL:              "/findings/" + first.f.ID().String(),
+			ActorID:          person(first.ev.actorID),
+			Reason:           first.reason,
+		}); err != nil {
+			s.logger.Warn("comments of a list: notify", "error", logger.SanitizeError(err))
+		}
+	}
 }
 
 // firstReadable is the finding a notice about several names: the first one
