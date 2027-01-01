@@ -93,6 +93,16 @@ describe('FindingCloseBand', () => {
     expect(screen.queryByText(/will close it/)).not.toBeInTheDocument()
   })
 
+  it('lets the band fill its box, so the buttons end at its padding', () => {
+    perms = ['findings:verify']
+    proposal = waiting()
+    render(<FindingCloseBand findingId="f1" />)
+    const row = screen.getByRole('button', { name: 'Close' }).parentElement!.parentElement!
+    // The body is muted text, which the base layer stops at the reading
+    // measure: a row with buttons must opt out of it.
+    expect(row.parentElement).toHaveClass('max-w-none')
+  })
+
   it('says who closes it to who may not', () => {
     proposal = waiting()
     render(<FindingCloseBand findingId="f1" />)
