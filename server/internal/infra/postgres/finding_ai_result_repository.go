@@ -93,7 +93,7 @@ func (r *FindingRepository) AIChecks(ctx context.Context, tenantID shared.ID, id
 	for rows.Next() {
 		var id, result string
 		var c vulnerability.FindingAICheck
-		if err := rows.Scan(&id, &result, pq.Array(&c.Needs), &c.At, &c.Current, &c.Differs); err != nil {
+		if err := rows.Scan(&id, &result, pq.Array(&c.Needs), &c.At, &c.Current, &c.Disputed); err != nil {
 			return nil, fmt.Errorf("read an AI result: %w", err)
 		}
 		fid, err := shared.IDFromString(id)

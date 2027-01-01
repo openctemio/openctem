@@ -154,7 +154,7 @@ func (a *addCommentArgs) takeConclusion() error {
 		}
 		return nil
 	}
-	c, err := vulnerability.NewAIConclusion(a.Result, a.Needs)
+	c, err := vulnerability.NewAIConclusion(a.Result, a.Needs, "", "")
 	if err != nil {
 		return toolInputError{strings.TrimPrefix(err.Error(), shared.ErrValidation.Error()+": ")}
 	}

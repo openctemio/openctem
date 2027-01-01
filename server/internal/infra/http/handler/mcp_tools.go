@@ -127,12 +127,12 @@ type mcpAICheck struct {
 	At     time.Time `json:"at"`
 	// Current is false when the finding changed since: check it again.
 	Current bool `json:"current"`
-	// Differs: applications disagree about it.
-	Differs bool `json:"differs,omitempty"`
+	// Disputed: results contradict each other about it.
+	Disputed bool `json:"disputed"`
 }
 
 func toMCPAICheck(c vulnerability.FindingAICheck) *mcpAICheck {
-	return &mcpAICheck{Result: string(c.Result), Needs: c.Needs, At: c.At, Current: c.Current, Differs: c.Differs}
+	return &mcpAICheck{Result: string(c.Result), Needs: c.Needs, At: c.At, Current: c.Current, Disputed: c.Disputed}
 }
 
 // What an application is told of a person a finding names: never an id and
