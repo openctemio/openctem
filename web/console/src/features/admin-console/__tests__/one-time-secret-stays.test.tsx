@@ -34,6 +34,7 @@ vi.mock('../api/use-admin-session', async () => {
       }
     },
     adminLogout: vi.fn(),
+    useRefreshAdminSession: () => vi.fn(),
   }
 })
 vi.mock('@/features/auth/actions/local-auth-actions', () => ({ localLogoutAction: vi.fn() }))

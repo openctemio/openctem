@@ -235,3 +235,28 @@ describe('glossary vocabulary (server/docs/glossary.md)', () => {
     })
   }
 })
+
+/**
+ * Two things people call a task: fix work (remediation task, "công việc") and
+ * sensor work ("tác vụ"). A remediation text that says "tác vụ" names the other
+ * one.
+ */
+describe('remediation tasks are "công việc" in Vietnamese', () => {
+  const REMEDIATION = /^(remediation\w*|emergingThreats|findingApprovals|ticketMapping|vulnPage)\./
+
+  it('in the dictionaries about remediation tasks', () => {
+    const hits = Object.entries(DICTS.vi).filter(
+      ([k, v]) => REMEDIATION.test(k) && /tác vụ/i.test(v)
+    )
+    expect(hits).toEqual([])
+  })
+
+  it('wherever the English text says remediation task or fix task', () => {
+    const hits = Object.entries(DICTS.en)
+      .filter(
+        ([k, v]) => /\b(remediation|fix) tasks?\b/i.test(v) && /tác vụ/i.test(DICTS.vi[k] ?? '')
+      )
+      .map(([k]) => `${k}: ${DICTS.vi[k]}`)
+    expect(hits).toEqual([])
+  })
+})

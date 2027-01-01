@@ -57,9 +57,13 @@
   \set app_idle_in_transaction_timeout 60s
 \endif
 
--- Keep the passwords below out of the server log whatever log_statement says.
+-- Keep the passwords below out of the server log whatever log_statement says,
+-- also when a command fails, and keep this session's commands out of statement
+-- statistics: pg_stat_statements records a role command as written.
 SET log_statement = 'none';
 SET log_min_duration_statement = -1;
+SET pg_stat_statements.track_utility = off;
+SET log_min_error_statement = 'panic';
 SET client_min_messages = warning;
 
 SELECT set_config('openctem.app_user', :'app_user', false),

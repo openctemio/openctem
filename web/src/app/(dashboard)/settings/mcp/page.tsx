@@ -29,7 +29,6 @@ import { McpOffNotice } from '@/features/mcp-oauth/components/mcp-off-notice'
 import { McpStatusStrip } from '@/features/mcp-oauth/components/mcp-status-strip'
 import { OrgClientsCard } from '@/features/mcp-oauth/components/org-clients-card'
 import { UnverifiedAppsCard } from '@/features/mcp-oauth/components/unverified-apps-card'
-import { serverNameFor } from '@/features/mcp-oauth/lib/server-name'
 import { PageHeader, PageStack } from '@/features/shared'
 import { useDisplayUser } from '@/hooks/use-display-user'
 import { useUrlFilter } from '@/hooks/use-url-param'
@@ -88,8 +87,8 @@ export default function MCPSettingsPage() {
   const connect = (
     <ConnectPanel
       orgName={currentTenant?.name ?? ''}
-      serverName={serverNameFor(currentTenant, tenants)}
-      severalOrganizations={tenants.length > 1}
+      organizations={tenants}
+      currentOrgId={currentTenant?.id}
       canWriteKeys={canWriteKeys}
       canReadClients={canReadPolicy}
       canRegister={canRegister}

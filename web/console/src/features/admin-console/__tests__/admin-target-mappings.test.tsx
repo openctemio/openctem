@@ -38,7 +38,10 @@ vi.mock('../api/use-target-mappings', async (importOriginal) => {
     useTargetMappingStats: vi.fn(),
   }
 })
-vi.mock('../components/admin-console-shell', () => ({ useAdmin: vi.fn() }))
+vi.mock('../components/admin-console-shell', () => ({
+  useAdmin: vi.fn(),
+  useAdminOrNull: () => null,
+}))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
 globalThis.ResizeObserver ??= class {

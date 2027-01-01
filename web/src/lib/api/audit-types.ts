@@ -352,11 +352,15 @@ export interface AuditLog {
  * "SSO change requested"). Sentence case, like every console label.
  */
 const ACTION_LABEL_OVERRIDES: Record<string, string> = {
+  'asset_relationship.suggestion_dismissed': 'Relationship suggestion dismissed',
+  'asset_relationship.suggestion_updated': 'Relationship suggestion type changed',
+  'asset_relationship.suggestions_generated': 'Relationship suggestions generated',
   'ai_settings.evidence_allowed': 'AI model gets what scanners recorded',
   'ai_settings.loosening_refused': 'Loosening AI settings refused',
   'ai_settings.evidence_stopped': 'AI model no longer gets what scanners recorded',
   'mcp_settings.details_on': 'AI applications may read details of findings',
   'mcp_settings.details_off': 'AI applications no longer read details of findings',
+  'mcp.key_refused': 'MCP API key refused at another address',
   'mcp_grant.details_allowed': 'Details of findings allowed for an AI application',
   'member.offboarded': 'Member removed from the organization',
   'mcp_grant.details_removed': 'Details of findings taken from an AI application',

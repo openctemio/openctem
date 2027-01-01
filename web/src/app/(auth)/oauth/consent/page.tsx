@@ -3,7 +3,7 @@ import type { Metadata } from 'next'
 import { StepUpDialogHost } from '@/components/step-up-dialog'
 import { PermissionProvider } from '@/context/permission-provider'
 import { TenantProvider } from '@/context/tenant-provider'
-import { ConsentView } from '@/features/mcp-oauth/components/consent-view'
+import { ConsentLink } from '@/features/mcp-oauth/components/consent-link'
 import { serverTranslator } from '@/lib/server-translator'
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -32,7 +32,7 @@ export default async function ConsentPage({ searchParams }: ConsentPageProps) {
       <div data-entry-width="wide" className="contents">
         {/* Outside the app shell: the links to the settings need the person's rights. */}
         <PermissionProvider>
-          <ConsentView requestId={requestId} />
+          <ConsentLink requestId={requestId} />
         </PermissionProvider>
       </div>
       {/* Approving a publisher from here needs a recent sign-in. */}

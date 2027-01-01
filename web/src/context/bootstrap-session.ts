@@ -114,10 +114,10 @@ export const ANNOUNCEMENTS_URL = '/api/v1/announcements'
 export const EASM_SUGGESTIONS_COUNT_URL = '/api/v1/easm/suggestions?view=count'
 
 /**
- * The finding approvals waiting for a decision (the Approvals sidebar badge):
- * `status_counts.pending` of the approvals list, under the caller's data scope.
+ * The approvals this person can decide (the Approvals sidebar badge):
+ * `to_decide` of their review queue, under their data scope.
  */
-export const PENDING_APPROVALS_COUNT_URL = '/api/v1/approvals?status=pending&page=1&per_page=1'
+export const PENDING_APPROVALS_COUNT_URL = '/api/v1/approvals?queue=review&page=1&per_page=1'
 
 /**
  * The Ready to close queue (pending closure proposals under the caller's data
@@ -160,7 +160,7 @@ export async function seedSessionCache(data: BootstrapSessionData): Promise<void
       total: data.badges.pending_approvals,
       page: 1,
       per_page: 1,
-      status_counts: { pending: data.badges.pending_approvals },
+      to_decide: data.badges.pending_approvals,
     })
   if (typeof data.badges?.ready_to_close === 'number')
     seed(READY_TO_CLOSE_COUNT_URL, {
