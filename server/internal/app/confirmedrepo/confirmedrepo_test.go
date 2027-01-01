@@ -125,6 +125,8 @@ func TestConfirmed(t *testing.T) {
 			w.groups[tenant] = []scmapp.GitLabConnection{{Host: "git.example.com/gitlab", GroupPath: "team", Status: scmapp.StatusActive}}
 		}, "https://git.example.com/gitlab/team/shop.git", gitlab},
 		{"a repository entry", "git.example.com/team/shop", in(scopedom.TargetTypeRepository, "git.example.com/team/*", false), "https://git.example.com/team/shop.git", ""},
+		{"a host that only sounds like GitLab", "gitlab.evil.example/team/shop", in(scopedom.TargetTypeRepository, "gitlab.evil.example/team/*", false), "https://gitlab.evil.example/team/shop.git", ""},
+		{"the public host without a connection", "github.com/acme/shop", in(scopedom.TargetTypeRepository, "github.com/acme/*", false), "https://github.com/acme/shop.git", ""},
 		{"an entry for the host only", "git.example.com/team/shop", in(scopedom.TargetTypeDomain, "git.example.com", false), "", ""},
 		{"an entry of a program", "git.example.com/team/shop", in(scopedom.TargetTypeRepository, "git.example.com/team/*", true), "", ""},
 		{"a checked run", "git.example.com/team/shop", func(w *world) {
