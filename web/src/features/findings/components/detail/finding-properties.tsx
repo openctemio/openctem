@@ -534,7 +534,7 @@ export function FindingProperties({
           {finding.observation === 'stale' && (
             <PropertyRow label={t('findings.properties.observation', 'Observation')}>
               <span>
-                {t('findings.observation.stale', 'Stale: not reported lately, not fixed')}
+                {t('findings.observation.stale', 'Not seen in recent scans. This does not mean it is fixed')}
               </span>
             </PropertyRow>
           )}

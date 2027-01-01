@@ -60,7 +60,7 @@ export const ACTIVITY_REASONS: Record<string, string> = {
   not_found_on_rescan: 'A new scan no longer found it',
   not_in_full_coverage_import: 'The complete import no longer contains it',
   not_in_scan_file: 'The scan file no longer contains it',
-  not_observed: 'The software is no longer seen on the asset',
+  not_observed: 'Not seen in recent scans. This does not mean it is fixed',
   primary_not_open: 'The finding it was linked to is no longer open',
   primary_not_seen: 'The finding it was linked to is no longer seen',
   priority_raised: 'The priority went up',

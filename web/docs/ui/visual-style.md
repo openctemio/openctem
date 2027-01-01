@@ -171,3 +171,33 @@ sidebar) or to filter a list.
 `src/features/mcp-oauth/lib/use-organization-choice.ts`.
 
 **Held by** `src/features/mcp-oauth/__tests__/device-organization.test.tsx`.
+
+## Not seen since
+
+An open finding that later checks no longer report. It never reads as fixed or
+over.
+
+| Light                                                           | Dark                                                          |
+| --------------------------------------------------------------- | ------------------------------------------------------------- |
+| ![Not seen since, light](../images/visual-style/not-seen-light.png) | ![Not seen since, dark](../images/visual-style/not-seen-dark.png) |
+
+**Use it** on a finding's row (table and phone card) and in its page header, as
+an outline chip with the date of the last sighting. A known exploited or P0
+finding also gets one warning band in the page and drawer that asks for a
+retest; the button shows only to someone who may verify, where a retest can
+run.
+
+**Do not use it** on a closed finding, and do not lower priority, deadline or
+severity styling because of it.
+
+**Words**: "Not seen since {date}", then "This does not mean it is fixed". Never
+"gone", "resolved" or "no longer present".
+
+**Component and tokens**: `NotSeenChip` in
+`src/features/findings/components/cells/not-seen-chip.tsx` (`Badge` outline),
+`FindingNotSeenBand` in
+`src/features/findings/components/detail/finding-not-seen-band.tsx`
+(`DetailCallout` warning tone); the rule is in
+`src/features/findings/lib/not-seen.ts`.
+
+**Held by** `src/features/findings/components/detail/__tests__/finding-not-seen-band.test.tsx`.

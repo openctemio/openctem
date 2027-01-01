@@ -247,6 +247,7 @@ import { ExploitSignals } from '@/features/findings/components/exploit-signals'
 import { listQuery, writeListContext } from '@/features/findings/lib/list-context'
 import { FindingAssetCell } from '@/features/findings/components/cells/finding-asset-cell'
 import { DuplicatesChip } from '@/features/findings/components/cells/duplicates-chip'
+import { NotSeenChip } from '@/features/findings/components/cells/not-seen-chip'
 import { FindingTitleCell } from '@/features/findings/components/cells/finding-title-cell'
 import { FindingWhyCell } from '@/features/findings/components/cells/finding-why-cell'
 import { FindingRowId } from '@/features/findings/components/cells/finding-row-id'
@@ -474,6 +475,8 @@ function transformApiToUiFinding(api: ApiFinding): Finding {
     // When api.data_flow is present (detail view), use full data
     hasDataFlow: api.has_data_flow || false,
     branchOnly: api.branch_only || false,
+    observation: api.observation,
+    lastSeenAt: api.last_seen_at,
     assetOutOfScope: api.asset_out_of_scope || false,
     assetOutOfScopeKind: api.asset?.out_of_scope_kind,
     dataFlow: mapDataFlow(api.data_flow),
@@ -1817,6 +1820,7 @@ function FindingsContent() {
                       ruleId={row.original.ruleId}
                     />
                     <DuplicatesChip count={row.original.duplicatesMarked} interactive={false} />
+                    <NotSeenChip finding={row.original} interactive={false} />
                     {row.original.branchOnly && <BranchOnlyBadge />}
                     <OutOfScopeBadge
                       hidden={row.original.assetOutOfScope}
