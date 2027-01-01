@@ -205,15 +205,18 @@ function DecisionGroupRow({ group, rule }: { group: Group; rule?: Rule }) {
               className={cn('h-4 w-4 shrink-0 transition-transform', open && 'rotate-90')}
               aria-hidden
             />
-            <ToneChip
-              tone={allowed ? 'neutral' : 'caution'}
-              label={
-                allowed
-                  ? t('scans.why.scanned', 'Allowed')
-                  : t('scans.why.notAllowed', 'Not allowed')
-              }
-            />
-            <span className="min-w-0 flex-1 break-words text-sm">{title()}</span>
+            {/* On a phone the chip sits above the title, so a long pattern keeps its width. */}
+            <span className="flex min-w-0 flex-1 flex-col items-start gap-1 sm:flex-row sm:items-center sm:gap-2">
+              <ToneChip
+                tone={allowed ? 'neutral' : 'caution'}
+                label={
+                  allowed
+                    ? t('scans.why.scanned', 'Allowed')
+                    : t('scans.why.notAllowed', 'Not allowed')
+                }
+              />
+              <span className="min-w-0 max-w-full break-words text-sm sm:flex-1">{title()}</span>
+            </span>
             <span className="shrink-0 text-sm font-semibold tabular-nums">
               {formatNumber(count)}
             </span>
