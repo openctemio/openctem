@@ -8,7 +8,6 @@ globalThis.ResizeObserver ??= class {
   disconnect() {}
 } as unknown as typeof ResizeObserver
 
-const ASSET_ID = '019feab9-1111-7222-8333-444455556666'
 const routerPush = vi.fn()
 
 const ROWS = [
@@ -38,7 +37,8 @@ vi.mock('swr', () => ({
   useSWRConfig: () => ({ mutate: vi.fn() }),
 }))
 
-vi.mock('@/features/findings/api/use-findings-api', () => ({
+vi.mock('@/features/findings/api/use-findings-api', async (orig) => ({
+  ...(await orig<typeof import('@/features/findings/api/use-findings-api')>()),
   useFindingApi: () => ({ data: undefined }),
   useFindingsApi: () => ({
     data: { data: ROWS, total: 1, page: 1, per_page: 20 },

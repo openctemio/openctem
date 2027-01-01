@@ -10,7 +10,9 @@ describe('notSeenSince', () => {
   })
 
   it('is absent while the finding is seen, and once it is closed', () => {
-    expect(notSeenSince({ observation: 'present', status: 'new', lastSeenAt: seen })).toBeUndefined()
+    expect(
+      notSeenSince({ observation: 'present', status: 'new', lastSeenAt: seen })
+    ).toBeUndefined()
     for (const status of ['resolved', 'false_positive', 'accepted', 'duplicate'] as const) {
       expect(notSeenSince({ observation: 'stale', status, lastSeenAt: seen })).toBeUndefined()
     }

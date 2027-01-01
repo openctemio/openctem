@@ -52,7 +52,7 @@ function RetestButton({ findingId }: { findingId: string }) {
   const retest = useRetestControl(findingId)
   const [open, setOpen] = useState(false)
   if (!retest.retestable) return null
-  const { label, title } = retestButtonText(t, retest.strategy, retest.check?.name, undefined)
+  const { label } = retestButtonText(t, retest.strategy, retest.check?.template_name, undefined)
   return (
     <>
       <Button size="sm" variant="outline" disabled={retest.busy} onClick={() => setOpen(true)}>

@@ -248,6 +248,7 @@ import { listQuery, writeListContext } from '@/features/findings/lib/list-contex
 import { FindingAssetCell } from '@/features/findings/components/cells/finding-asset-cell'
 import { DuplicatesChip } from '@/features/findings/components/cells/duplicates-chip'
 import { NotSeenChip } from '@/features/findings/components/cells/not-seen-chip'
+import { notSeenSince } from '@/features/findings/lib/not-seen'
 import { FindingTitleCell } from '@/features/findings/components/cells/finding-title-cell'
 import { FindingWhyCell } from '@/features/findings/components/cells/finding-why-cell'
 import { FindingRowId } from '@/features/findings/components/cells/finding-row-id'
@@ -1820,7 +1821,6 @@ function FindingsContent() {
                       ruleId={row.original.ruleId}
                     />
                     <DuplicatesChip count={row.original.duplicatesMarked} interactive={false} />
-                    <NotSeenChip finding={row.original} interactive={false} />
                     {row.original.branchOnly && <BranchOnlyBadge />}
                     <OutOfScopeBadge
                       hidden={row.original.assetOutOfScope}
@@ -1840,6 +1840,12 @@ function FindingsContent() {
                       </Tooltip>
                     )}
                   </>
+                }
+                // On the second line, so the title keeps its width.
+                markers={
+                  notSeenSince(row.original) ? (
+                    <NotSeenChip finding={row.original} interactive={false} />
+                  ) : undefined
                 }
               />
             </div>
