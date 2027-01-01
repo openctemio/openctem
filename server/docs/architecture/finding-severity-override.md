@@ -36,6 +36,9 @@ in the caller's data scope, otherwise 404).
   severity. The people who may approve are told in-app,
   once for a list, with a link to the findings list (`pending_severity_change=true`).
 - **Restore**: ends the override; the reported severity applies again.
+- A person, an API key and a connected application are saved the same way, in one
+  transaction, so the change carries the label of the key or application
+  ([labels](via-label.md)).
 
 The answer is the finding with its recomputed `priority_class`,
 `priority_class_reason`, `sla_deadline`, `source_severity`,
