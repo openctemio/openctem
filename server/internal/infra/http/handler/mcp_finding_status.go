@@ -79,6 +79,9 @@ const (
 	leftChanged      = "changed_meanwhile"
 )
 
+// What the tools that take several findings answer to an id that is none.
+const mcpFindingIDsNotUUIDs = "finding_ids must be finding UUIDs"
+
 func (h *MCPHandler) updateFindingsTool() mcpTool {
 	return mcpTool{
 		Name: "update_findings",
@@ -292,21 +295,21 @@ func whyBlocked(d findinglifecycle.Decision) string {
 	return strings.Join(why, " ")
 }
 
-// followsMove is what else a move of f starts.
-func (h *MCPHandler) followsMove(ctx context.Context, tenantID string, f *vulnerability.Finding) ([]string, error) {
+// followsMove is what else a move of the findings starts.
+func (h *MCPHandler) followsMove(ctx context.Context, tenantID string, moved []*vulnerability.Finding) ([]string, error) {
 	tid, err := shared.IDFromString(tenantID)
 	if err != nil {
 		return nil, err
 	}
-	one, out := []*vulnerability.Finding{f}, []string{}
-	tickets, err := h.moveFollows.TicketsFollow(ctx, tid, one, nil)
+	out := []string{}
+	tickets, err := h.moveFollows.TicketsFollow(ctx, tid, moved, nil)
 	if err != nil {
 		return nil, err
 	}
 	if tickets {
 		out = append(out, fixParamTickets)
 	}
-	automations, err := h.moveFollows.AutomationsFollow(ctx, tid, one)
+	automations, err := h.moveFollows.AutomationsFollow(ctx, tid, moved)
 	if err != nil {
 		return nil, err
 	}
@@ -332,7 +335,7 @@ func (h *MCPHandler) planFindingStatus(ctx context.Context, tenantID string, raw
 	var fields []ChangeField
 	if step.moves {
 		act, to = "finding.status", a.Status
-		if follows, err = h.followsMove(ctx, tenantID, f); err != nil {
+		if follows, err = h.followsMove(ctx, tenantID, []*vulnerability.Finding{f}); err != nil {
 			return Change{}, err
 		}
 	}

@@ -893,7 +893,7 @@ func TestMCP_TheChoiceIsForAdministrators(t *testing.T) {
 		t.Errorf("a fixer changes the choice: %d", code)
 	}
 	code, body := r.call(admin.web, http.MethodGet, url, nil)
-	if code != http.StatusOK || !strings.Contains(body, `"mode":"normal"`) || !strings.Contains(body, `"group":"comment"`) || strings.Contains(body, `"group":"scans"`) {
+	if code != http.StatusOK || !strings.Contains(body, `"mode":"normal"`) || !strings.Contains(body, `"group":"comment"`) || !strings.Contains(body, `"group":"scans"`) || strings.Contains(body, `"group":"export"`) {
 		t.Fatalf("read: %d %.900s", code, body)
 	}
 	// A save that says no mode must not end "Read only".
