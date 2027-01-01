@@ -255,7 +255,7 @@ func sentPlace(t *testing.T, source vulnerability.FindingSource, path string) st
 	if source == vulnerability.FindingSourceSecret { // its evidence names the file again, and reads nothing stored apart
 		parts = append(parts, findingdetails.PartEvidence)
 	}
-	sent, err := findingdetails.NewService(nil, nil, nil).Read(t.Context(), []*vulnerability.Finding{f}, parts, shared.ID{})
+	sent, err := findingdetails.NewService(nil, nil, nil).Read(t.Context(), []*vulnerability.Finding{f}, parts, shared.ID{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

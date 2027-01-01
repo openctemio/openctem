@@ -134,6 +134,9 @@ type RateLimitResult struct {
 
 	// RetryAt is when the client should retry (only set when not allowed).
 	RetryAt time.Time
+
+	// ID names the slot an allowed request took, for Refund.
+	ID string
 }
 
 // NewRateLimiter creates a new distributed rate limiter.
@@ -229,6 +232,9 @@ func (rl *RateLimiter) Allow(ctx context.Context, key string) (*RateLimitResult,
 		Remaining: remaining,
 		ResetAt:   resetAt,
 	}
+	if allowed {
+		rateLimitResult.ID = requestID
+	}
 
 	// Record metrics
 	DefaultMetrics.RecordRateLimitResult(rl.keyPrefix, allowed)
@@ -243,6 +249,18 @@ func (rl *RateLimiter) Allow(ctx context.Context, key string) (*RateLimitResult,
 	}
 
 	return rateLimitResult, nil
+}
+
+// Refund gives back the slot Allow took for key: id is that result's ID.
+// Refunding a slot that is gone does nothing.
+func (rl *RateLimiter) Refund(ctx context.Context, key, id string) error {
+	if key == "" || id == "" {
+		return errors.New("key and id are required")
+	}
+	if err := rl.client.client.ZRem(ctx, rl.buildKey(key), id).Err(); err != nil {
+		return fmt.Errorf("rate limit refund: %w", err)
+	}
+	return nil
 }
 
 // Status returns the current rate limit status without consuming a token.
@@ -374,6 +392,7 @@ type MiddlewareRateLimitResult struct {
 	Remaining int
 	ResetAt   time.Time
 	RetryAt   time.Time
+	ID        string
 }
 
 // NewMiddlewareAdapter creates an adapter for use with the HTTP middleware.
@@ -393,7 +412,13 @@ func (a *MiddlewareAdapter) Allow(ctx context.Context, key string) (*MiddlewareR
 		Remaining: result.Remaining,
 		ResetAt:   result.ResetAt,
 		RetryAt:   result.RetryAt,
+		ID:        result.ID,
 	}, nil
+}
+
+// Refund gives back the slot of one allowed request.
+func (a *MiddlewareAdapter) Refund(ctx context.Context, key, id string) error {
+	return a.limiter.Refund(ctx, key, id)
 }
 
 // AllowN consumes n requests, all of them or none.

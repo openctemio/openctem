@@ -197,6 +197,8 @@ flowchart TD
   `auto_resolve` on also passes the closing mode (method `retest_verified`,
   `internal/app/retest/closing_mode.go`): `auto` resolves, `review` records a
   Ready to close proposal, `off` keeps the finding open and proposes nothing.
+  A weak fix, one a block could also produce, is proposed even under `auto`
+  ([continuous-retest.md](continuous-retest.md), "Weak fixes").
   Every status a retest moves writes a `finding.status_changed` audit row in
   the settle transaction (high when it closes a critical, P0 or KEV finding).
 - A source's own "mitigated" state (`internal/app/ingest/source_resolve.go`,

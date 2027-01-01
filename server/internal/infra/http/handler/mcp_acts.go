@@ -16,11 +16,13 @@ import (
 	"sync"
 	"time"
 
+	"github.com/openctemio/openctem/server/internal/app/finding"
 	mcpoauthapp "github.com/openctemio/openctem/server/internal/app/mcpoauth"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/internal/infra/redis"
 	"github.com/openctemio/openctem/server/pkg/brand"
 	"github.com/openctemio/openctem/server/pkg/domain/aiact"
+	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 	"github.com/openctemio/openctem/server/pkg/logger"
@@ -81,7 +83,18 @@ func actWay(ctx context.Context, tool *mcpTool, args json.RawMessage) aiact.Way 
 	if tool.list && args != nil && tool.count(args) > 1 {
 		acts = append(slices.Clone(acts), aiact.GroupBulk)
 	}
-	way := aiact.DecideAct(mcpPolicyOf(ctx).AIActs(), tool.actPerm(), aiact.Facts{}, acts...)
+	perms := []string{tool.actPerm()}
+	if tool.actPerms != nil {
+		perms = tool.actPerms(args)
+	}
+	ways := make([]aiact.Way, len(perms))
+	for i, p := range perms {
+		ways[i] = aiact.DecideAct(mcpPolicyOf(ctx).AIActs(), p, aiact.Facts{}, acts...)
+	}
+	way := aiact.Strictest(ways...)
+	if args == nil { // some call of it is possible where one kind is
+		way = aiact.Loosest(ways...)
+	}
 	if way == aiact.WayRun && tool.signIn != nil {
 		return aiact.WayAsk // only a person can sign in, on our page
 	}
@@ -147,9 +160,9 @@ func (h *MCPHandler) beforeAct(r *http.Request, tool *mcpTool, tenantID string, 
 	}
 	if tool.more != nil {
 		for _, perm := range tool.more(canonical) {
-			if !middleware.HasPermission(ctx, perm) {
+			if !holds(ctx, perm) {
 				hint := ""
-				if tool.moreHint != "" {
+				if tool.moreHint != "" && perm == string(permission.FindingsBulkUpdate) {
 					hint = " " + tool.moreHint
 				}
 				return toolErrorResult(mcpError{Code: mcpErrPermissionDenied,
@@ -173,6 +186,11 @@ func (h *MCPHandler) beforeAct(r *http.Request, tool *mcpTool, tenantID string, 
 	default: // it asked about an earlier change; never run this one instead
 		return toolErrorResult(mcpError{Code: mcpErrInvalidArgument, Message: "confirmation_id must be text"}), nil
 	}
+	more, way, err := h.callWay(ctx, tool, tenantID, canonical)
+	if err != nil {
+		h.logger.Warn("mcp acts: judge the call", "tool", tool.Name, "error", logger.SanitizeError(err))
+		return toolErrorResult(classifyMCPError(err)), nil
+	}
 	if way != aiact.WayRun && way != aiact.WayAsk {
 		return toolErrorResult(actOffError()), nil
 	}
@@ -187,7 +205,29 @@ func (h *MCPHandler) beforeAct(r *http.Request, tool *mcpTool, tenantID string, 
 	if terr := h.spendChange(ctx, p.TenantID, p.UserID, tool, records); terr != nil {
 		return toolErrorResult(*terr), nil
 	}
-	return nil, func(ctx context.Context) ([]byte, *mcpError) { return h.runRecorded(ctx, tenantID, tool, canonical) }
+	if n := decisionNoteOf(ctx); n != nil {
+		n.atOnce = more
+	}
+	return nil, func(ctx context.Context) ([]byte, *mcpError) {
+		// Nobody is asked about this call, so nobody looks: what it changes
+		// takes no reviewer's place, whatever the tool.
+		return h.runRecorded(finding.WithoutAsking(ctx), tenantID, tool, canonical)
+	}
+}
+
+// callWay is actWay for one call, with the kinds of work these arguments add
+// (tool.alsoActs). more reports whether the call adds any.
+func (h *MCPHandler) callWay(ctx context.Context, tool *mcpTool, tenantID string, args json.RawMessage) (more bool, way aiact.Way, err error) {
+	if tool.alsoActs == nil {
+		return false, actWay(ctx, tool, args), nil
+	}
+	groups, err := tool.alsoActs(ctx, tenantID, args)
+	if err != nil || len(groups) == 0 {
+		return false, actWay(ctx, tool, args), err
+	}
+	t := *tool
+	t.Acts = slices.Concat(tool.Acts, groups)
+	return true, actWay(ctx, &t, args), nil
 }
 
 // actOffError is the refusal of an act the organization keeps from AI.

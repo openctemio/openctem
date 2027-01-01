@@ -137,6 +137,8 @@ func (h *MCPHandler) Press(r *http.Request, tenantID, userID, id shared.ID, dige
 	if ctx, err = h.mayPress(ctx, v, tool); err != nil {
 		return nil, h.pressStopped(r, v, err)
 	}
+	// stillAsShown marks a pressed decision page that still holds.
+	ctx, _ = withDecisionNote(ctx, r.WithContext(ctx))
 	tier, err := h.pressCheck(ctx, v, tool)
 	if err != nil {
 		return nil, h.pressStopped(r, v, err)
@@ -191,7 +193,7 @@ func (h *MCPHandler) mayPress(ctx context.Context, v *mcpoauthapp.ConfirmationVi
 	if terr := h.toolGate(ctx, tenantID, tool); terr != nil {
 		return nil, cmp.Or(ctx.Err(), errPressEnded) // out of time says nothing about the connection
 	}
-	if tool.more != nil && slices.ContainsFunc(tool.more(v.Args), func(p string) bool { return !middleware.HasPermission(ctx, p) }) {
+	if tool.more != nil && slices.ContainsFunc(tool.more(v.Args), func(p string) bool { return !holds(ctx, p) }) {
 		return nil, errPressEnded
 	}
 	if way := actWay(ctx, tool, v.Args); way != aiact.WayRun && way != aiact.WayAsk {
@@ -245,6 +247,10 @@ func (h *MCPHandler) stillAsShown(ctx context.Context, v *mcpoauthapp.Confirmati
 		return err
 	}
 	if p.Digest() == v.ViewDigest {
+		// The pressed page says the decision is applied, and is the page of now.
+		if n := decisionNoteOf(ctx); n != nil && p.Message != nil && strings.HasPrefix(p.Message.Code, decideFindingStatusCode) {
+			n.confirmedNow = true
+		}
 		return nil
 	}
 	view, err := h.confirmer.ReplaceConfirmation(ctx, v, p)
