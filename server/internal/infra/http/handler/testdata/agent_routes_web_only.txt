@@ -438,7 +438,6 @@
 /api/v1/findings/{id}/retest-check PUT not-yet
 /api/v1/findings/{id}/retest-check/approve POST not-yet
 /api/v1/findings/{id}/retest-check/test POST not-yet
-/api/v1/findings/{id}/retests POST not-yet
 /api/v1/findings/{id}/reviewer DELETE because a person decides who checks the work; an AI application may not choose or remove the reviewer of a finding
 /api/v1/findings/{id}/reviewer PUT because a person decides who checks the work; an AI application may not choose or remove the reviewer of a finding
 /api/v1/findings/{id}/severity PATCH not-yet

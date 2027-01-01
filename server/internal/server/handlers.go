@@ -772,6 +772,9 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 				mcpHandler.SetFindingAssigners(svc.Vulnerability, svc.FindingActions)
 			}
 		}
+		if svc.Retest != nil {
+			mcpHandler.SetRetestTool(svc.Retest)
+		}
 		mcpConnections.SetPresser(mcpHandler)
 		setMCPActLimits(mcpHandler, middleware.NewRedisAuthRateLimitBackend(deps.RedisClient, log), log)
 		if svc.Pentest != nil {
@@ -1221,6 +1224,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	handlers.Scope.SetHiddenPrograms(svc.BountyProgram)
 	if svc.Scan != nil && svc.ActiveGate != nil {
 		handlers.Scope.SetDryRun(svc.Scan, svc.ActiveGate)
+		handlers.Scope.SetNotDecidedReader(svc.ActiveGate)
 	}
 	handlers.Tool.SetAuditService(svc.Audit)
 	// Configuration changes audited with a before/after diff.

@@ -14,7 +14,7 @@
 |---|---|---|---|
 | Never scan a name, address, range, URL or path, whoever owns it | **Exclusion** (Scoping > Out of scope > Add, or the inventory's bulk **Mark out of scope > Exclude**) | scope write; in the Strict scan approval mode it waits for an exclusion approver other than you | Wins over every scope entry and every setting. Scans leave the target out, and ranges are cut around it. |
 | Say an asset is not your organization's | **Not ours** (asset Ownership tab, the inventory's bulk **Mark out of scope > Not ours**, or the addresses card on Attack surface > Suggestions) | assets write | The asset (and names under a rejected name) is never actively scanned and never suggested again. Undo forgets the decision. |
-| Stop scanning something that is in scope | Remove or deactivate its **scope entry** (Scoping > In scope) | scope delete / approve | Unclassified assets may still get low-impact checks (section 4); add an exclusion to stop those too. |
+| Stop scanning something that is in scope | Remove or deactivate its **scope entry** (Scoping > In scope) | scope delete / approve | Unclassified assets may still be checked (section 4); add an exclusion to stop those too. |
 | Keep an asset in the inventory but out of sight | **Archive** (inventory) | assets write | Hides it from the default list; it does not change scanning. |
 
 Every exclusion has a **kind**: *Do not scan* (the default: yours, but must
@@ -236,6 +236,12 @@ is under none of your domains; a name that resolves only through a wildcard
 DNS record is held until someone confirms it (`wildcard_only`); a scan that names it reports the refusal `guardrailed`. Set the setting to **Off** for
 passive only, or to **Full** for the scan's own intensity (still
 guardrailed). The Strict scan approval mode always means Off.
+
+**Low-impact** is lighter only on the shared platform sensors of the hosted
+service. On your own sensors, and on every sensor of a self-hosted install, it
+works like **Full**. `GET /api/v1/scope/settings` reports what really applies
+in `not_decided_scans` (`own_sensors`, and `platform_sensors` where they are
+judged apart), and the Scope pages say the same.
 
 A port scan of a name reaches only the web ports (80, 443, 8080, 8443) while
 an address the name resolves to is not in scope and may not be probed on its

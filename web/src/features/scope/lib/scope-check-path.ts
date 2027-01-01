@@ -71,7 +71,7 @@ export type CheckPathInput = Pick<ApiScopeCheckResult, 'allowed' | 'code' | 'via
 
 /**
  * The path for one answer. `undecidedLabel` is what a target in neither list
- * gets under the organization's setting ("Not decided: light checks only").
+ * gets under the organization's setting ("Not decided: full checks").
  */
 export function checkPath(r: CheckPathInput, t: Translate, undecidedLabel: string): CheckPath {
   const labels: Record<CheckStepKey, string> = {
@@ -100,7 +100,9 @@ export function checkPath(r: CheckPathInput, t: Translate, undecidedLabel: strin
         text:
           r.via?.kind === 'internal'
             ? t('scope.path.private', 'Private address, sent through its scan zone')
-            : pattern || t('scope.path.anEntry', 'A scope entry'),
+            : r.via?.kind === 'undecided'
+              ? t('scope.check.via.undecided', 'Not decided: allowed by your setting')
+              : pattern || t('scope.path.anEntry', 'A scope entry'),
       },
       {
         key: 'proof',

@@ -503,7 +503,7 @@ connection may do and never adds a right.
 | Facts of an act | records, dismissal, Critical and recoverable are stated by the caller (`aiact.Facts`); what is not stated keeps the question on our page |
 | Always asks | deleting for good, and what can widen what is scanned (`attack_surface:scope:write`, `attack_surface:programs:write`) |
 | Where it asks about a reported fix | a page that shows what follows it and refuses when the findings changed since |
-| Limit | For each application and person, counted in Redis: 50,000 changed records a day; changes other than work on findings (`mcpActClasses`) also 100 an hour and 500 a day. A refusal gives `retry_after_seconds`. When they cannot be counted nothing is changed |
+| Limit | For each application and person, counted in Redis: 50,000 changed records a day; changes other than work on findings (`mcpActClasses`) also 100 an hour and 500 a day. A refusal gives `retry_after_seconds`. When they cannot be counted nothing is changed. Changes that wait for a confirmation (where the person or the organization asks for one, and what always asks) have their own: 10 waiting and 20 unanswered or refused in an hour (one the person approved counts as a change instead), for each application, person and organization, counted in `mcp_action_confirmations` over all its connections. The refusal links the ones that wait and says when the first of them ends. Asking again for a change that waits gives the same confirmation; when what it shows has changed or less than 2 minutes are left, a new one takes its place |
 | Afterwards | history and audit name the person and the application; the person gets one notice (`mcp.acted`) with the counts of what was done in quick succession |
 
 ## Write tools and confirmation (shipped)

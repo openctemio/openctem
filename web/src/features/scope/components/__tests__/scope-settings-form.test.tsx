@@ -198,6 +198,7 @@ describe('ScopeSettingsForm', () => {
             ...settings,
             unclassified_scans: 'low_impact',
             unclassified_scans_effective: 'low_impact',
+            not_decided_scans: { own_sensors: 'full', platform_sensors: 'low_impact' },
           } as typeof settings
         }
       />
@@ -217,6 +218,27 @@ describe('ScopeSettingsForm', () => {
         expect.objectContaining({ unclassified_scans: 'full' })
       )
     )
+  })
+
+  it('says Low-impact works like Full where the server judges every sensor alike', async () => {
+    const user = userEvent.setup()
+    wrap(
+      <ScopeSettingsForm
+        settings={
+          {
+            ...settings,
+            unclassified_scans: 'low_impact',
+            unclassified_scans_effective: 'low_impact',
+            not_decided_scans: { own_sensors: 'full' },
+          } as typeof settings
+        }
+      />
+    )
+    await user.click(screen.getByRole('button', { name: /^Advanced/ }))
+    expect(
+      screen.getByText(/On this installation Low-impact works the same as Full\./)
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/common ports at a low rate/)).not.toBeInTheDocument()
   })
 
   it('sets what happens to addresses your names resolve to (research/425)', async () => {
