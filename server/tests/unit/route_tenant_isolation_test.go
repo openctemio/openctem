@@ -181,6 +181,8 @@ var tenantIsolationRegistry = map[string]isolationDecl{ //nolint:gochecknoglobal
 // TestName" (a cross-organization test that exists) or "scope: <why an id
 // alone is safe>".
 var tenantIsolationRoutes = map[string]string{ //nolint:gochecknoglobals // registry
+	"POST /api/v1/sensors/{id}/pause":                          "test: TestSensorPauseRoutes_DB",
+	"POST /api/v1/sensors/{id}/resume":                         "test: TestSensorPauseRoutes_DB",
 	"POST /api/v1/mcp-access/my-connections/{id}/person-reach": "test: TestMCP_ReadAsMeIsOnlyTheirOwn",
 	"POST /api/v1/mcp-access/my-connections/{id}/ask-first":    "test: TestMCP_APersonDecidesWhenAnApplicationAsks",
 	"DELETE /api/v1/mcp-access/my-connections/{id}/ask-first":  "test: TestMCP_APersonDecidesWhenAnApplicationAsks",

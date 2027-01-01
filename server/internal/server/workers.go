@@ -728,6 +728,12 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 			log.With("controller", "proxy-pool-reach-notice")))
 	}
 
+	// Sensor pauses with an end time: cleared and recorded within a minute.
+	if svc.Sensor != nil {
+		w.ControllerManager.Register(controller.NewSensorPauseExpiryController(svc.Sensor, time.Minute, 200,
+			log.With("controller", "sensor-pause-expiry")))
+	}
+
 	// Team memberships with an end date (RFC-050 W22): removed within a minute.
 	if svc.Group != nil {
 		w.ControllerManager.Register(controller.NewTeamMembershipExpiryController(svc.Group, time.Minute, 200,

@@ -47,6 +47,7 @@ func sharedSensorConditions(alias string) string {
 	return alias + `.scope = 'instance' AND ` + alias + `.tenant_id IS NULL
 			  AND ` + alias + `.status = 'active'
 			  AND ` + alias + `.identity_cloned_at IS NULL
+			  AND ` + sensorNotPausedSQL(alias) + `
 			  AND ` + alias + `.accepts_unzoned_jobs
 			  AND '` + command.CapabilitySharedIsolation + `' = ANY(COALESCE(` + alias + `.reported_capabilities, ARRAY[]::text[]))
 			  AND (` + commandToolSQL + ` IS NULL OR ` + commandToolSQL + ` = ANY(` + sensorDispatchTools(alias) + `))

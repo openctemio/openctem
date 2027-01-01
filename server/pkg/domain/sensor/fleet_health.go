@@ -336,13 +336,13 @@ func (st State) TakesJobs() bool {
 	return st == StateOnline || st == StateDegraded || st == StateLate
 }
 
-// CanTakeJobs reports whether the sensor takes new work at now: its state
-// takes jobs and it is not a one-shot (CI) sensor, which only runs the job it
+// CanTakeJobs reports whether the sensor takes new work at now: it is not
+// paused, its state takes jobs and it is not a one-shot (CI) sensor, which only runs the job it
 // was started for. The health policy does not change the answer (it only
 // tells online from degraded and stale from offline), so the default one is
 // used.
 func (a *Sensor) CanTakeJobs(now time.Time) bool {
-	return !a.IsOneShot() && a.AssessHealth(now, DefaultHealthPolicy()).State.TakesJobs()
+	return !a.IsPaused(now) && !a.IsOneShot() && a.AssessHealth(now, DefaultHealthPolicy()).State.TakesJobs()
 }
 
 func hasReason(rs []HealthReason, code HealthReasonCode) bool {

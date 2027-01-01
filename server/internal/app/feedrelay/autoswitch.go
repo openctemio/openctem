@@ -139,7 +139,7 @@ func (s *Service) readyHostRelay(ctx context.Context, m feedSetting, now time.Ti
 			continue
 		}
 		sn, err := s.sensors.GetByID(ctx, id)
-		if err != nil || !eligible(sn) || sn.WorkRefused() || sn.LastSeenAt == nil || now.Sub(*sn.LastSeenAt) > relayOffline {
+		if err != nil || !eligible(sn) || sn.IsPaused(now) || sn.WorkRefused() || sn.LastSeenAt == nil || now.Sub(*sn.LastSeenAt) > relayOffline {
 			continue
 		}
 		return &h, sn.Name

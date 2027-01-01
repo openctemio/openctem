@@ -39,6 +39,15 @@ func (f *fakeFleet) SetSharedSensorStatusForPlatform(context.Context, shared.ID,
 	return nil
 }
 
+func (f *fakeFleet) PauseSharedSensorForPlatform(context.Context, shared.ID, string, string) error {
+	f.writes++
+	return nil
+}
+func (f *fakeFleet) ResumeSharedSensorForPlatform(context.Context, shared.ID) error {
+	f.writes++
+	return nil
+}
+
 type fakeLogs struct{ calls int }
 
 func (l *fakeLogs) ListForCommand(context.Context, shared.ID, shared.ID, int) (commandlog.Page, error) {

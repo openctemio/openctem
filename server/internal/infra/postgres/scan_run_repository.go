@@ -1079,7 +1079,12 @@ func (r *ScanRunRepository) AbortUnclaimedRunsReporting(ctx context.Context, sch
 			       EXISTS (SELECT 1 FROM commands
 			         WHERE commands.tenant_id = pr.tenant_id AND commands.payload->>'scan_run_id' = pr.id::text
 			           AND commands.status = 'pending'
-			           AND ` + stoppedClaimingSQL() + `) AS stopped_claiming
+			           AND ` + stoppedClaimingSQL() + `) AS stopped_claiming,
+			       -- the only sensor that could take it is paused
+			       EXISTS (SELECT 1 FROM commands
+			         WHERE commands.tenant_id = pr.tenant_id AND commands.payload->>'scan_run_id' = pr.id::text
+			           AND commands.status = 'pending'
+			           AND ` + onlyPausedSQL() + `) AS only_paused
 			FROM scan_runs pr
 			WHERE pr.status IN ('pending', 'running')
 			  AND pr.started_at IS NOT NULL
@@ -1112,6 +1117,8 @@ func (r *ScanRunRepository) AbortUnclaimedRunsReporting(ctx context.Context, sch
 			                ELSE (k.after_seconds / 60)::text || 'm' END
 			        || CASE WHEN k.withheld IS NOT NULL
 			                THEN ' — ' || ` + withheldTextSQL("k.withheld") + `
+			                WHEN k.only_paused
+			                THEN ' — ` + onlyPausedHint + `'
 			                WHEN k.stopped_claiming
 			                THEN ' — ` + stoppedClaimingHint + `'
 			                ELSE ' — check that a sensor with this scanner is online (and in the right zone)' END

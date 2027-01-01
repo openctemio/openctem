@@ -234,6 +234,14 @@ type SensorResponse struct {
 	Capabilities  []string `json:"capabilities"`
 	ExecutionMode string   `json:"execution_mode"`
 	Status        string   `json:"status"` // Admin-controlled: active, disabled, revoked
+	// The pause, present only while the sensor is paused: it takes no new
+	// jobs, its running jobs finish. paused_until is when it starts again by
+	// itself (absent: until resumed); paused_by_name is absent when a
+	// platform administrator paused it or the person was deleted.
+	PausedAt     *string `json:"paused_at,omitempty"`
+	PausedUntil  *string `json:"paused_until,omitempty"`
+	PauseReason  string  `json:"pause_reason,omitempty"`
+	PausedByName string  `json:"paused_by_name,omitempty"`
 	// Health is automatic: stored by heartbeats and the heartbeat ladder.
 	Health        string         `json:"health" enums:"unknown,online,late,stale,offline,error"`
 	StatusMessage string         `json:"status_message,omitempty"`
@@ -1419,6 +1427,12 @@ func sensorResponseAt(a *sensor.Sensor, policy sensor.HealthPolicy, now time.Tim
 		resp.ConfigHealth = &h
 	}
 
+	if a.IsPaused(now) {
+		resp.PausedAt = rfc3339Ptr(a.PausedAt)
+		resp.PausedUntil = rfc3339Ptr(a.PausedUntil)
+		resp.PauseReason = a.PauseReason
+		resp.PausedByName = a.PausedByName
+	}
 	return resp
 }
 

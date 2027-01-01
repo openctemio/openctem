@@ -235,6 +235,8 @@ R5 POST /api/v1/scope/targets/{id}/deactivate
 R5 POST /api/v1/sensors/{id}/activate
 R5 POST /api/v1/sensors/{id}/deactivate
 R5 POST /api/v1/sensors/{id}/regenerate-key
+R5 POST /api/v1/sensors/{id}/pause
+R5 POST /api/v1/sensors/{id}/resume
 R5 POST /api/v1/tenants/{tenant}/invitations/{invitationId}/resend
 R5 POST /api/v1/tenants/{tenant}/settings/modules/reset
 R5 POST /api/v1/tenants/{tenant}/settings/modules/validate

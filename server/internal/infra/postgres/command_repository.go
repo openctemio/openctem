@@ -142,7 +142,7 @@ func sensorWhere(ready string, tenantID shared.ID, sensorID *shared.ID, capabili
 	if sensorID != nil {
 		where += " AND (commands.sensor_id = $2 OR commands.sensor_id IS NULL) AND " + zoneClaimPredicate("$2") +
 			" AND " + toolClaimPredicate("$2") + " AND " + refusedByPredicate("$2") + " AND " + failedOnPredicate("$2") + " AND " + featureClaimPredicate("$2") +
-			" AND " + identityNotClonedPredicate("$2")
+			" AND " + identityNotClonedPredicate("$2") + " AND " + sensorNotPausedPredicate("$2")
 		args = append(args, sensorID.String())
 	} else {
 		// No sensor identity: nothing pinned, no zone membership and no tools
@@ -485,6 +485,7 @@ func (r *CommandRepository) ClaimForSensor(ctx context.Context, tenantID, comman
 		  AND ` + failedOnPredicate("$3") + `
 		  AND ` + featureClaimPredicate("$3") + `
 		  AND ` + identityNotClonedPredicate("$3") + `
+		  AND ` + sensorNotPausedPredicate("$3") + `
 		  AND ` + scheduledDuePredicate + `
 		  AND ` + runOpenPredicate + `
 		  AND ` + hostFreePredicate + `

@@ -21,10 +21,11 @@ import (
 // claimPeerSQL selects the sensors of tenant $1 that a claim may leave work
 // to: organization sensors (never a shared one, never another tenant's),
 // active and reachable, other than the claimer $2.
-const claimPeerSQL = `sensors p
+var claimPeerSQL = `sensors p
 		WHERE p.tenant_id = $1 AND p.id <> $2
 		  AND p.scope = 'organization'
 		  AND p.status = 'active'
+		  AND ` + sensorNotPausedSQL("p") + `
 		  AND p.health IN ` + sensorDispatchableHealthSQL
 
 // sensorLoadColumnsSQL is the load of the sensor aliased alias: free slots

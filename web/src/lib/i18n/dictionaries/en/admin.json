@@ -2857,6 +2857,7 @@
   "admin.sharedFleet.rowActions": "Actions for the sensor {name}",
   "admin.sharedFleet.status.active": "Active",
   "admin.sharedFleet.status.disabled": "Paused",
+  "admin.sharedFleet.status.paused": "Paused",
   "admin.sharedFleet.status.revoked": "Retired",
   "admin.sharedFleet.statusFilter": "Filter by status",
   "admin.sharedFleet.targets": "Targets",

@@ -1325,6 +1325,35 @@ func (s *AuditService) LogSensorDeactivated(ctx context.Context, actx AuditConte
 	return s.LogEvent(ctx, actx, event)
 }
 
+// LogSensorPaused logs a sensor being paused: no new work until until, or
+// until someone resumes it.
+func (s *AuditService) LogSensorPaused(ctx context.Context, actx AuditContext, sensorID, sensorName string, until *time.Time, reason string) error {
+	event := NewSuccessEvent(auditdom.ActionSensorPaused, auditdom.ResourceTypeSensor, sensorID).
+		WithResourceName(sensorName).
+		WithSeverity(auditdom.SeverityMedium).
+		WithMessage(fmt.Sprintf("Sensor '%s' paused", sensorName)).
+		WithMetadata("reason", reason)
+	if until != nil {
+		event = event.WithMetadata("paused_until", until.UTC().Format(time.RFC3339))
+	}
+	return s.LogEvent(ctx, actx, event)
+}
+
+// LogSensorResumed logs the end of a pause, by a person or because its time
+// ran out.
+func (s *AuditService) LogSensorResumed(ctx context.Context, actx AuditContext, sensorID, sensorName string, byTime bool) error {
+	how := "resumed"
+	if byTime {
+		how = "resumed: the pause ran out"
+	}
+	event := NewSuccessEvent(auditdom.ActionSensorResumed, auditdom.ResourceTypeSensor, sensorID).
+		WithResourceName(sensorName).
+		WithSeverity(auditdom.SeverityMedium).
+		WithMessage(fmt.Sprintf("Sensor '%s' %s", sensorName, how)).
+		WithMetadata("by_time", byTime)
+	return s.LogEvent(ctx, actx, event)
+}
+
 // LogSensorRevoked logs a sensor revocation event.
 func (s *AuditService) LogSensorRevoked(ctx context.Context, actx AuditContext, sensorID, sensorName, reason string) error {
 	event := NewSuccessEvent(auditdom.ActionSensorRevoked, auditdom.ResourceTypeSensor, sensorID).

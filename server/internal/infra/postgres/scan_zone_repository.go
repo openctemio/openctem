@@ -457,6 +457,7 @@ func (r *ScanZoneRepository) RoutableSensors(ctx context.Context, tenantID share
 		WHERE zs.tenant_id = $1
 		  AND zs.zone_id = ANY($2::uuid[])
 		  AND s.status = 'active'
+		  AND `+sensorNotPausedSQL("s")+`
 		  AND s.health IN `+sensorDispatchableHealthSQL+`
 		  AND s.last_seen_at IS NOT NULL
 		  AND `+sensorKeyUsableSQL("s")+`
@@ -590,6 +591,7 @@ func (r *ScanZoneRepository) Coverage(ctx context.Context, tenantID shared.ID) (
 		        JOIN sensors s ON s.id = zs.sensor_id AND s.tenant_id = zs.tenant_id
 		        WHERE zs.tenant_id = z.tenant_id AND zs.zone_id = z.id
 		          AND s.status = 'active' AND s.health IN `+sensorDispatchableHealthSQL+`
+		          AND `+sensorNotPausedSQL("s")+`
 		          AND `+sensorKeyUsableSQL("s")+`),
 		       (SELECT count(*) FROM addrs ad
 		        WHERE EXISTS (SELECT 1 FROM unnest(z.ranges) AS r(c) WHERE ad.ip <<= r.c))

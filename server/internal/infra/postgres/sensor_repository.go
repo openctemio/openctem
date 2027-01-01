@@ -260,6 +260,11 @@ func (r *SensorRepository) Update(ctx context.Context, a *sensor.Sensor) error {
 		    execution_mode = $6, max_concurrent_jobs = $7,
 		    status = $8, status_message = $9,
 		    health = CASE WHEN $10 THEN 'offline' ELSE health END,
+		    -- disabling or revoking ends a pause: it is a stop of its own
+		    paused_at = CASE WHEN $10 THEN NULL ELSE paused_at END,
+		    paused_until = CASE WHEN $10 THEN NULL ELSE paused_until END,
+		    pause_reason = CASE WHEN $10 THEN NULL ELSE pause_reason END,
+		    paused_by = CASE WHEN $10 THEN NULL ELSE paused_by END,
 		    metadata = $11, labels = $12, config = $13,
 		    updated_at = $14
 		WHERE id = $1 AND (status <> 'revoked' OR $8 = 'revoked')`,
@@ -715,6 +720,7 @@ func (r *SensorRepository) FindAvailableWithTool(ctx context.Context, tenantID s
 			WHERE tenant_id = $1
 			  AND scope = 'organization'
 			  AND status = 'active'
+			  AND ` + sensorNotPausedSQL("sensors") + `
 			  AND health IN ` + sensorDispatchableHealthSQL + `
 			  AND last_seen_at IS NOT NULL
 			  AND ` + sensorFreeSlotsSQL("sensors") + ` > 0
@@ -739,6 +745,7 @@ func (r *SensorRepository) FindAvailableWithTool(ctx context.Context, tenantID s
 		WHERE tenant_id = $1
 		  AND scope = 'organization'
 		  AND status = 'active'
+		  AND ` + sensorNotPausedSQL("sensors") + `
 		  AND health IN ` + sensorDispatchableHealthSQL + `
 		  AND last_seen_at IS NOT NULL
 		  AND $2 = ANY(` + sensorDispatchTools("sensors") + `)
@@ -770,6 +777,7 @@ func (r *SensorRepository) FindAvailableWithCapacity(ctx context.Context, tenant
 		WHERE tenant_id = $1
 		  AND scope = 'organization'
 		  AND status = 'active'
+		  AND ` + sensorNotPausedSQL("sensors") + `
 		  AND health IN ` + sensorDispatchableHealthSQL + `
 		  AND last_seen_at IS NOT NULL
 		  AND (execution_mode = 'daemon' OR type IN ('worker', 'collector'))
@@ -873,7 +881,9 @@ func (r *SensorRepository) selectQuery() string {
 		       reported_local_store, local_store_reported_at,
 		       config_report_digest, config_health, config_heartbeat_digest,
 		       ` + sensorActiveKeySQL("sensors") + ` AS active_key, auth_kind,
-		       ` + sensorManifestPostureSQL("sensors") + ` AS manifest_posture
+		       ` + sensorManifestPostureSQL("sensors") + ` AS manifest_posture,
+		       paused_at, paused_until, pause_reason, paused_by,
+		       (SELECT u.name FROM users u WHERE u.id = sensors.paused_by) AS paused_by_name
 		FROM sensors
 	`
 }
@@ -1049,6 +1059,11 @@ func (r *SensorRepository) scanSensorRow(row sensorRowScanner) (*sensor.Sensor, 
 		configHBDigest   sql.NullString
 		activeKey        []byte
 		manifestPosture  []byte
+		pausedAt         sql.NullTime
+		pausedUntil      sql.NullTime
+		pauseReason      sql.NullString
+		pausedBy         sql.NullString
+		pausedByName     sql.NullString
 	)
 
 	err := scanNullAsZero(row,
@@ -1137,6 +1152,11 @@ func (r *SensorRepository) scanSensorRow(row sensorRowScanner) (*sensor.Sensor, 
 		&activeKey,
 		&authKind,
 		&manifestPosture,
+		&pausedAt,
+		&pausedUntil,
+		&pauseReason,
+		&pausedBy,
+		&pausedByName,
 	)
 
 	if err != nil {
@@ -1156,6 +1176,7 @@ func (r *SensorRepository) scanSensorRow(row sensorRowScanner) (*sensor.Sensor, 
 	a.Status = sensor.SensorStatus(status)
 	a.Health = sensor.SensorHealth(health)
 	a.Capabilities = capabilities
+	applyPause(a, pausedAt, pausedUntil, pauseReason, pausedBy, pausedByName)
 
 	if description.Valid {
 		a.Description = description.String
@@ -1309,6 +1330,7 @@ func (r *SensorRepository) GetAvailableToolsForTenant(ctx context.Context, tenan
 		WHERE tenant_id = $1
 		  AND scope = 'organization'
 		  AND status = 'active'
+		  AND ` + sensorNotPausedSQL("sensors") + `
 		  AND health IN ` + sensorDispatchableHealthSQL + `
 		  AND last_seen_at IS NOT NULL
 		ORDER BY tool_name
@@ -1344,6 +1366,7 @@ func (r *SensorRepository) HasSensorForTool(ctx context.Context, tenantID shared
 			WHERE tenant_id = $1
 			  AND scope = 'organization'
 			  AND status = 'active'
+			  AND ` + sensorNotPausedSQL("sensors") + `
 			  AND health IN ` + sensorDispatchableHealthSQL + `
 			  AND last_seen_at IS NOT NULL
 			  AND $2 = ANY(` + sensorDispatchTools("sensors") + `)
@@ -1368,6 +1391,7 @@ func (r *SensorRepository) GetAvailableCapabilitiesForTenant(ctx context.Context
 		WHERE tenant_id = $1
 		  AND scope = 'organization'
 		  AND status = 'active'
+		  AND ` + sensorNotPausedSQL("sensors") + `
 		  AND health IN ` + sensorDispatchableHealthSQL + `
 		  AND last_seen_at IS NOT NULL
 		ORDER BY capability_name
@@ -1471,7 +1495,8 @@ func (r *SensorRepository) GetSensorsOfflineSince(ctx context.Context, since tim
 // offer: no sensor id, name, host, address, version, count, capacity or load,
 // and no other tenant's jobs. The job counts are the tenant's own.
 func (r *SensorRepository) PlatformScanningSummary(ctx context.Context, tenantID shared.ID) (*sensor.PlatformScanningSummary, error) {
-	const online = `status = 'active' AND health IN ` + sensorDispatchableHealthSQL + ` AND last_seen_at IS NOT NULL`
+	online := `status = 'active' AND health IN ` + sensorDispatchableHealthSQL + ` AND last_seen_at IS NOT NULL AND ` +
+		sensorNotPausedSQL("sensors")
 	out := &sensor.PlatformScanningSummary{Regions: []sensor.PlatformRegionState{}, Tools: []string{}}
 
 	rows, err := r.db.QueryContext(ctx, `
@@ -1612,6 +1637,7 @@ func (r *SensorRepository) HasSensorForCapability(ctx context.Context, tenantID 
 			WHERE tenant_id = $1
 			  AND scope = 'organization'
 			  AND status = 'active'
+			  AND ` + sensorNotPausedSQL("sensors") + `
 			  AND health IN ` + sensorDispatchableHealthSQL + `
 			  AND last_seen_at IS NOT NULL
 			  AND $2 = ANY(effective_capabilities)

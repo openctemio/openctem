@@ -16,6 +16,8 @@
   "sensors.activity.audit.key_regenerated": "Đã xoay vòng khóa API",
   "sensors.activity.audit.key_renewal_refused": "Từ chối gia hạn khóa API (khóa đã bị thu hồi)",
   "sensors.activity.audit.key_renewed": "Đã gia hạn khóa API",
+  "sensors.activity.audit.paused": "Đã tạm dừng sensor",
+  "sensors.activity.audit.resumed": "Sensor đã chạy lại",
   "sensors.activity.audit.revoked": "Đã thu hồi quyền truy cập",
   "sensors.activity.audit.updated": "Đã thay đổi cài đặt sensor",
   "sensors.activity.byActor": "Bởi {actor}",

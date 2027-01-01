@@ -210,7 +210,7 @@ func helpState(in stateInput) State {
 // unusableReason says why a relay sensor cannot be used ("" when it can, or
 // when it is too new to tell).
 func (s *Service) unusableReason(sn *sensor.Sensor) string {
-	if sn.Status != sensor.SensorStatusActive {
+	if sn.Status != sensor.SensorStatusActive || sn.IsPaused(s.cfg.Now()) {
 		return ReasonPaused
 	}
 	if sn.HasCapability(Capability) || s.awaitingReport(sn) {

@@ -332,6 +332,9 @@ func (s *Service) sensorPlacement(ctx context.Context, tenantID shared.ID, cmd *
 		if sn.Status != sensordom.SensorStatusActive {
 			sp.Reasons = append(sp.Reasons, commanddom.PlacementInactive)
 		}
+		if sn.IsPaused(now) {
+			sp.Reasons = append(sp.Reasons, commanddom.PlacementPaused)
+		}
 		if !sensorReachable(sn.Health) {
 			sp.Reasons = append(sp.Reasons, commanddom.PlacementOffline)
 		}

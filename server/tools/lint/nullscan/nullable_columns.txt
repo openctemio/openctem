@@ -2165,6 +2165,10 @@ sensors.network_rx_mbps
 sensors.network_tx_mbps
 sensors.outbox_reported_at
 sensors.outbox_stats
+sensors.pause_reason
+sensors.paused_at
+sensors.paused_by
+sensors.paused_until
 sensors.process_started_at
 sensors.protocol_binding
 sensors.protocol_client

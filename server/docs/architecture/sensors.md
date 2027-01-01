@@ -402,6 +402,29 @@ Code: `pkg/domain/sensor/local_store.go` (`ParseLocalStoreReport`,
 (`sensorPlacement`), `internal/infra/http/handler/sensor_handler.go`
 (`SensorLocalStoreResponse`); migration `sensor_local_store`.
 
+## Pausing a sensor
+
+Pausing is a rest; disabling and revoking are stops. `status` stays `active`:
+a paused sensor is one with `paused_at` set and `paused_until` empty or in the
+future (`POST /api/v1/sensors/{id}/pause`, `/resume`; spec
+[sensor-pause](../specs/sensor-pause.md)).
+
+- **No new work.** Every query that picks a sensor or hands out a job uses one
+  condition (`postgres/sensor_pause.go`, `sensorNotPausedSQL`);
+  `TestSensorPause_EveryDispatchPathFiltersPaused` lists the files that must.
+- **Running work finishes.** Nothing is taken back: leases renew on the
+  heartbeat and results are accepted as for any active sensor. Results that
+  name no job are answered `503` (retry later) while paused, unless they belong
+  to the job the sensor ran last.
+- **The heartbeat** answers as usual with no pending work. No new word is sent,
+  so released sensors need no change.
+- **End time.** The condition reads the database clock, so work resumes on
+  time with no background job. The `sensor-pause-expiry` job (every minute)
+  clears the columns and writes `sensor.resumed`.
+- **Waiting tasks** that only a paused sensor could run wait the usual
+  unclaimed time; placement and the run's message name the pause.
+- **Shared sensors** are paused from the console with the same columns.
+
 ## Fleet health (Sensors page)
 
 `GET /api/v1/sensors`, `GET /api/v1/sensors/{id}` and `GET /api/v1/sensors/stats`
@@ -835,9 +858,10 @@ the platform admin console (RFC-022); on the tenant plane they do not exist:
   audit row written before the data is read (`shared_sensor.job_viewed`).
   Organization names in the queue and job lists only for super and ops
   admins. Pause, resume, retire: super admin, reason, route-level step-up,
-  critical audit row written before the status change (no row, no change) (`shared_sensor.paused|resumed|retired`); the status update is
+  critical audit row written before the change (no row, no change) (`shared_sensor.paused|resumed|retired`); the update is
   guarded by `scope = 'instance'` and a retired sensor cannot be resumed
-  (409). Pause leaves held jobs to finish (drain); retire is a revoke.
+  (409). Pause is the [pause](#pausing-a-sensor) of any sensor: held jobs
+  finish; retire is a revoke.
 - **Egress addresses.** Console > Scanning > Platform scanning, "Egress
   addresses" (`GET/PUT /api/v1/admin/settings/shared-sensors/egress`,
   `platform_settings['shared_sensors_egress']`): IP addresses or CIDR ranges

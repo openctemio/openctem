@@ -2857,6 +2857,7 @@
   "admin.sharedFleet.rowActions": "Thao tác cho sensor {name}",
   "admin.sharedFleet.status.active": "Đang hoạt động",
   "admin.sharedFleet.status.disabled": "Tạm dừng",
+  "admin.sharedFleet.status.paused": "Tạm dừng",
   "admin.sharedFleet.status.revoked": "Đã ngừng sử dụng",
   "admin.sharedFleet.statusFilter": "Lọc theo trạng thái",
   "admin.sharedFleet.targets": "Đích",

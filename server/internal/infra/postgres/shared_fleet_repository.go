@@ -41,7 +41,9 @@ const sharedJobTool = `COALESCE(NULLIF(c.payload->>'scanner', ''), NULLIF(c.payl
 // ListSharedSensors returns every instance sensor, newest first.
 func (r *SharedFleetRepository) ListSharedSensors(ctx context.Context) ([]sensorapp.SharedFleetSensor, error) {
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT s.id, s.name, COALESCE(s.region, ''), s.status, COALESCE(s.health, ''), COALESCE(s.version, ''),
+		SELECT s.id, s.name, COALESCE(s.region, ''),
+		       CASE WHEN s.status = 'active' AND NOT `+sensorNotPausedSQL("s")+` THEN 'paused' ELSE s.status END,
+		       COALESCE(s.health, ''), COALESCE(s.version, ''),
 		       COALESCE(`+sensorDispatchTools("s")+`, '{}'::text[]),
 		       (SELECT count(*) FROM commands ac
 		         WHERE ac.sensor_id = s.id
@@ -260,10 +262,41 @@ func (r *SharedFleetRepository) GetSharedSensorStateForPlatform(ctx context.Cont
 // retired. Shared sensors have no tenant: the guard is scope = 'instance'.
 func (r *SharedFleetRepository) SetSharedSensorStatusForPlatform(ctx context.Context, id shared.ID, status, message string) error {
 	res, err := r.db.ExecContext(ctx, `
-		UPDATE sensors SET status = $2, status_message = $3, updated_at = $4
+		UPDATE sensors SET status = $2, status_message = $3, updated_at = $4,
+		       paused_at = NULL, paused_until = NULL, pause_reason = NULL, paused_by = NULL
 		WHERE id = $1 AND scope = 'instance' AND status <> 'revoked'`, id.String(), status, message, time.Now().UTC())
 	if err != nil {
 		return fmt.Errorf("set shared sensor status: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return sensorapp.ErrSharedSensorRetired
+	}
+	return nil
+}
+
+// PauseSharedSensorForPlatform pauses an instance sensor. The administrator
+// is no user of an organization, so paused_by stays empty; the admin audit
+// row names them.
+func (r *SharedFleetRepository) PauseSharedSensorForPlatform(ctx context.Context, id shared.ID, reason, message string) error {
+	return r.changeSharedSensor(ctx, `
+		UPDATE sensors
+		SET status = 'active', status_message = $3, pause_reason = NULLIF(left($2, 200), ''),
+		    paused_at = CASE WHEN `+sensorNotPausedSQL("sensors")+` THEN NOW() ELSE paused_at END,
+		    paused_until = NULL, paused_by = NULL, updated_at = NOW()
+		WHERE id = $1 AND scope = 'instance' AND status <> 'revoked'`, id.String(), reason, message)
+}
+
+// ResumeSharedSensorForPlatform ends the pause of an instance sensor.
+func (r *SharedFleetRepository) ResumeSharedSensorForPlatform(ctx context.Context, id shared.ID) error {
+	return r.changeSharedSensor(ctx, `
+		UPDATE sensors SET status = 'active', status_message = '', `+clearPauseSQL+`
+		WHERE id = $1 AND scope = 'instance' AND status <> 'revoked'`, id.String())
+}
+
+func (r *SharedFleetRepository) changeSharedSensor(ctx context.Context, query string, args ...any) error {
+	res, err := r.db.ExecContext(ctx, query, args...)
+	if err != nil {
+		return fmt.Errorf("change shared sensor: %w", err)
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		return sensorapp.ErrSharedSensorRetired
