@@ -72,14 +72,25 @@ with a Show action. N comes from the quick view's `informational_hidden` when
 the list is exactly that view, else from one count request with the list's
 filter and `informational=true`. Show applies to the current view only and offers to save
 the choice as the member's preference. The "Hide informational" switch in the
-filter panel reflects the same state.
+filter panel reflects the same state. A list that shows informational findings
+says how many of its rows they are: "30 findings, including 20 informational".
+`informational=only` in the address lists informational findings alone.
+
+The dashboard, Reports and Program health show one "Open findings" card: the
+work, "Plus N informational", how many of the work were not seen lately and how
+many findings are held for a check. A line with zero is left out. Each number
+links to the list with that total. For 30 days after the change the card says
+that informational findings are now counted apart, until dismissed. The trend on
+Program health draws the work, can add informational findings as a second line,
+and says how many earlier days are not drawn because their count was never split.
 
 A dashboard figure counted from the dashboard facts (the KPI strip, the
-CTEM loop, the exposure flow) includes informational findings, whatever its
-priority or SLA filter. Its link to the findings list therefore carries
-`informational=true`, so the list total equals the figure; a link that names a
-severity carries no `informational`, because the severity already decides. The
-"Within SLA" tile opens the findings within their SLA
+CTEM loop, the exposure flow) counts the work: informational findings are left
+out, unless the figure is filtered or grouped by severity. Its link to the
+findings list carries `informational=false`, or `informational=true` for a
+figure grouped by severity, so the list total equals the figure; a link that
+names a severity carries no `informational`, because the severity already
+decides. The "Within SLA" tile opens the findings within their SLA
 (`sla_status=on_track,warning`), the list its percentage counts.
 
 ## Security

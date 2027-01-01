@@ -187,6 +187,8 @@ rows stay in the daily facts, each with its own days:
   `held` and `released`. `brief.weekly`: the change adds the chips `reopened`,
   `held`, `released` and `closed_otherwise`.
 - Dashboard: "3 fewer open: 6 found, 2 fixed, 7 closed another way".
+- Dashboard, Reports and Program health: the "Open findings" card, one component
+  ([console](../architecture/findings-work-views.md#console)).
 - Program health, under the chart: "Counted differently from (date): findings held
   for a check, benchmark checks and private program assets no longer count as open.
   Earlier days keep their count."
@@ -218,4 +220,5 @@ rows stay in the daily facts, each with its own days:
 | R7 | `TestChangeKnownSince`, `TestFiguresAgree_DB`, web `widget-view-items.test.tsx`, `program-health-view.test.tsx` |
 | R8 | `internal/infra/postgres` `TestMergedFindingsKeepTheirDays_DB`, `TestMergeTakesOverAnAcceptance_DB`, web `finding-activity-vi.test.ts`, `tests/integration` `TestLocationMerge_SkipsAndReopen` (`-down gives back the periods`), `TestFindingMergeCoversEveryFindingReference` |
 | R9 | `TestOpenFigures_EqualTheListsTheyLinkTo`, `TestExecutiveSummary_InformationalIsNotWork` |
+| R9 | web `open-findings-card.test.tsx`, `count-label.test.ts`, `page-request-informational.test.ts`, `trend-points.test.ts` |
 | R5 | web `insights/executive/__tests__/page.test.tsx` |

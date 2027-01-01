@@ -119,6 +119,7 @@ describe('informational findings in the work views', () => {
 
   it('reads an explicit choice first, but a severity pick always shows them', () => {
     expect(informationalHidden('informational=true', false)).toBe(false)
+    expect(informationalHidden('informational=only', false)).toBe(false)
     expect(informationalHidden('state=all&informational=false', false)).toBe(true)
     expect(informationalHidden('severity=info&informational=false', false)).toBe(false)
   })

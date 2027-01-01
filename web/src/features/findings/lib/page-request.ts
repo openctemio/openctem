@@ -2,7 +2,7 @@ import type { FindingApiFilters } from '../api/finding-api.types'
 import { NON_FILTER_PARAMS } from '../filters/model'
 import { FINDINGS_LIST_HIDDEN_STATUSES } from './list-defaults'
 import { PRACTICE_PARAM, parsePracticeView, practiceViewParams } from './practice'
-import { INFORMATIONAL_PARAM, informationalHidden } from './quick-views'
+import { INFORMATIONAL_ONLY, INFORMATIONAL_PARAM, informationalHidden } from './quick-views'
 import { parseFindingLens } from './state-lens'
 
 /**
@@ -26,6 +26,7 @@ export function findingsPageRequest(
     ...(search.get('status') ? {} : { exclude_statuses: [...FINDINGS_LIST_HIDDEN_STATUSES] }),
     ...(search.get('q')?.trim() ? { search: search.get('q')!.trim() } : {}),
     ...practiceViewParams(parsePracticeView(search.get(PRACTICE_PARAM))),
+    ...(search.get(INFORMATIONAL_PARAM) === INFORMATIONAL_ONLY ? { informational: true } : {}),
     ...(informationalHidden(search, includeInformational) ? { informational: false } : {}),
     extra,
   }

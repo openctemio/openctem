@@ -161,6 +161,13 @@ const CONTRACT = {
 } as const
 
 describe('Findings list filters', () => {
+  it('asks for informational findings alone from an informational=only address', () => {
+    openAt('?informational=only')
+    render(<FindingsPage />)
+    expect(listCalls.at(-1)).toMatchObject({ informational: true })
+    expect(screen.getByTestId('informational-chip')).toHaveTextContent('Informational only')
+  })
+
   it('asks for no filter contract when the URL holds only page-owned filters', () => {
     openAt('?severity=high&status=new&is_in_kev=true&pending_approval=true')
     render(<FindingsPage />)

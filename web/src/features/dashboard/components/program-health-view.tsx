@@ -77,7 +77,13 @@ import {
 import { ShieldCheck, Lock } from 'lucide-react'
 import { useTranslation } from '@/context/i18n-provider'
 import { ChangeKnownNote } from '@/components/dashboard-kit/change-known-note'
-import { orderedOpenPoints, type OpenPoint } from '@/features/dashboard/lib/trend-points'
+import { Checkbox } from '@/components/ui/checkbox'
+import { OpenFindingsCard } from './open-findings-card'
+import {
+  orderedOpenPoints,
+  type OpenPoint,
+  unsplitDays,
+} from '@/features/dashboard/lib/trend-points'
 
 // ============================================
 // LINKS
@@ -89,7 +95,7 @@ import { orderedOpenPoints, type OpenPoint } from '@/features/dashboard/lib/tren
 export const PROGRAM_HEALTH_LINKS = {
   p0Open: '/findings?state=open&priority_class=P0',
   p0Fixed: '/findings?state=fixed&priority_class=P0',
-  pastSla: '/findings?state=open&sla_status=overdue,exceeded',
+  pastSla: '/findings?state=open&sla_status=overdue,exceeded&informational=false',
   open: '/findings?state=open',
   noOwner: '/assets/attention/no-owner',
   validation: '/validation',
@@ -181,8 +187,12 @@ export function ProgramHealthView() {
   const openPoints = useMemo(() => {
     const points = orderedOpenPoints(riskTrend ?? [])
     if (!summary || summary.scoped) return summary?.scoped ? [] : points
+    // Today is counted live, the same figures as the card above.
+    const today = summary.open
+      ? { open: summary.open.work, informational: summary.open.informational }
+      : { open: summary.findings_total }
     return points.length > 0
-      ? [...points.slice(0, -1), { ...points[points.length - 1], open: summary.findings_total }]
+      ? [...points.slice(0, -1), { ...points[points.length - 1], ...today }]
       : points
   }, [riskTrend, summary])
   // The dashboard's own net change for the same period. The stored days are not
@@ -196,6 +206,7 @@ export function ProgramHealthView() {
     !summary.open_change
   const trendDelta = noFindings ? null : (summary?.open_change ?? null)
 
+  const unsplit = useMemo(() => unsplitDays(riskTrend ?? []), [riskTrend])
   const windowLabel = t(`insights.period.window.d${period}`, `${period} days`)
 
   const view = useMemo(() => {
@@ -572,6 +583,12 @@ export function ProgramHealthView() {
           />
         ) : (
           <>
+            <OpenFindingsCard
+              tenantId={tenantId ?? ''}
+              open={summary?.open}
+              neverFound={noFindings}
+            />
+
             <div className="grid gap-page lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
               {view.completion === null ? (
                 <OverviewAnswer
@@ -590,6 +607,7 @@ export function ProgramHealthView() {
                 >
                   <ExposureTrend
                     points={openPoints}
+                    unsplit={unsplit}
                     loading={trendLoading}
                     locale={locale}
                     t={t}
@@ -617,6 +635,7 @@ export function ProgramHealthView() {
                 >
                   <ExposureTrend
                     points={openPoints}
+                    unsplit={unsplit}
                     loading={trendLoading}
                     locale={locale}
                     t={t}
@@ -662,21 +681,32 @@ type Translate = ReturnType<typeof useTranslation>['t']
  */
 function ExposureTrend({
   points,
+  unsplit,
   loading,
   locale,
   t,
   windowLabel,
 }: {
   points: OpenPoint[]
+  /** Stored days left out because they were never split. */
+  unsplit: number
   loading: boolean
   locale: string
   t: Translate
   windowLabel: string
 }) {
+  const [showInformational, setShowInformational] = useState(true)
   if (loading) return <Skeleton className="mt-2 h-32 w-full" />
   if (points.length < 2) return null
   const title = t('insights.programHealth.chartTitle', 'Exposure over time')
   const changes = points.filter((p) => p.ruleChanged)
+  const hasInformational = points.some((p) => (p.informational ?? 0) > 0)
+  const informationalName = t('insights.programHealth.informationalSeries', 'Informational')
+  // The latest day a stored split was counted from the history.
+  const recountedOn = points.reduce(
+    (last, p) => ((p.recountedOn ?? '') > last ? p.recountedOn! : last),
+    ''
+  )
   return (
     <div className="mt-2 min-w-0">
       <p className="text-sm text-muted-foreground">
@@ -710,9 +740,47 @@ function ExposureTrend({
               fill="var(--viz-cat-1)"
               fillOpacity={0.15}
             />
+            {hasInformational && showInformational && (
+              <Area
+                type="monotone"
+                dataKey="informational"
+                name={informationalName}
+                stroke="var(--muted-foreground)"
+                strokeWidth={1}
+                strokeDasharray="4 3"
+                fill="none"
+              />
+            )}
           </AreaChart>
         </ResponsiveContainer>
       </div>
+      {hasInformational && (
+        <label className="mt-1 flex min-h-9 w-fit items-center gap-2 text-xs text-muted-foreground">
+          <Checkbox
+            checked={showInformational}
+            onCheckedChange={(v) => setShowInformational(v === true)}
+          />
+          {t('insights.programHealth.showInformational', 'Show informational (dashed line)')}
+        </label>
+      )}
+      {recountedOn && (
+        <p className="mt-1 text-xs text-muted-foreground">
+          {t(
+            'insights.programHealth.recounted',
+            'Earlier days were counted again from the finding history on {date}.',
+            { date: formatTickDate(recountedOn, locale) }
+          )}
+        </p>
+      )}
+      {unsplit > 0 && (
+        <p className="mt-1 text-xs text-muted-foreground">
+          {t(
+            'insights.programHealth.unsplit',
+            'Stored days that do not keep informational findings apart are not drawn: {count}.',
+            { count: formatCount(unsplit, locale) }
+          )}
+        </p>
+      )}
       {changes.map((p) => (
         <p key={p.date} className="mt-1 text-xs text-muted-foreground">
           {t(
@@ -728,6 +796,7 @@ function ExposureTrend({
           <tr>
             <th scope="col">{t('insights.programHealth.colDate', 'Date')}</th>
             <th scope="col">{t('insights.programHealth.chartSeries', 'Open findings')}</th>
+            {hasInformational && <th scope="col">{informationalName}</th>}
           </tr>
         </thead>
         <tbody>
@@ -735,6 +804,7 @@ function ExposureTrend({
             <tr key={p.date}>
               <td>{formatTickDate(p.date, locale)}</td>
               <td>{formatCount(p.open, locale)}</td>
+              {hasInformational && <td>{formatCount(p.informational ?? 0, locale)}</td>}
             </tr>
           ))}
         </tbody>

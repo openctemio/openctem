@@ -153,7 +153,7 @@ describe('ProgramHealthView', () => {
     const hrefs = rows.map((r) => r.getAttribute('href'))
     expect(rows.length).toBeLessThanOrEqual(5)
     expect(hrefs).toContain('/findings?state=open&priority_class=P0')
-    expect(hrefs).toContain('/findings?state=open&sla_status=overdue,exceeded')
+    expect(hrefs).toContain('/findings?state=open&sla_status=overdue,exceeded&informational=false')
     expect(hrefs).toContain('/assets/attention/no-owner')
     expect(screen.getAllByText('Off track').length).toBeGreaterThan(0)
   })
