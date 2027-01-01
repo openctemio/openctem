@@ -12,8 +12,11 @@ import (
 // Metadata is and which scopes to ask for. Quotes and backslashes cannot
 // occur in either value (both are built from a validated origin and the
 // fixed scope table).
-func MCPBearerChallenge(e mcpoauth.Endpoints) string {
-	return `Bearer resource_metadata="` + e.ResourceMetadata + `", scope="` +
+func MCPBearerChallenge(e mcpoauth.Endpoints) string { return mcpChallengeFor(e.ResourceMetadata) }
+
+// mcpChallengeFor is that value for one address's metadata.
+func mcpChallengeFor(metadata string) string {
+	return `Bearer resource_metadata="` + metadata + `", scope="` +
 		mcpoauth.Join(mcpoauth.OfferedScopes()) + `"`
 }
 

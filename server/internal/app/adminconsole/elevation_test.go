@@ -8,6 +8,7 @@ import (
 
 	"github.com/openctemio/openctem/server/pkg/domain/admin"
 	"github.com/openctemio/openctem/server/pkg/domain/platformauthz"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
 // A session elevates to a role no higher than the administrator's own, for
@@ -36,12 +37,12 @@ func TestElevation(t *testing.T) {
 		"too long":                     {string(admin.AdminRoleOpsAdmin), 90, "Support case 4411 follow-up", ErrElevationDuration},
 		"no reason":                    {string(admin.AdminRoleOpsAdmin), 30, "fix", ErrElevationReason},
 	} {
-		if _, err := h.svc.Elevate(ctx, h.admin, sess, tc.role, time.Duration(tc.minutes)*time.Minute, tc.reason, client); !errors.Is(err, tc.want) {
+		if _, err := h.svc.Elevate(ctx, h.admin, sess, tc.role, time.Duration(tc.minutes)*time.Minute, tc.reason, nil, client); !errors.Is(err, tc.want) {
 			t.Errorf("%s: %v, want %v", name, err, tc.want)
 		}
 	}
 
-	until, err := h.svc.Elevate(ctx, h.admin, sess, string(admin.AdminRoleSuperAdmin), 30*time.Minute, "Rotate the platform IdP secret, ticket 77", client)
+	until, err := h.svc.Elevate(ctx, h.admin, sess, string(admin.AdminRoleSuperAdmin), 30*time.Minute, "Rotate the platform IdP secret, ticket 77", nil, client)
 	if err != nil || !until.Equal(h.clock.Add(30*time.Minute)) {
 		t.Fatalf("elevate: %v %v", until, err)
 	}
@@ -72,7 +73,7 @@ func TestElevationNeverAboveOwnRole(t *testing.T) {
 	_ = h.admin.UpdateRole(admin.AdminRoleOpsAdmin)
 	_, token := h.enroll(t)
 	_, sess, _ := h.svc.AuthenticateSession(ctx, token)
-	if _, err := h.svc.Elevate(ctx, h.admin, sess, string(admin.AdminRoleSuperAdmin), 30*time.Minute, "Need super for a moment, ticket 9", client); !errors.Is(err, ErrElevationRole) {
+	if _, err := h.svc.Elevate(ctx, h.admin, sess, string(admin.AdminRoleSuperAdmin), 30*time.Minute, "Need super for a moment, ticket 9", nil, client); !errors.Is(err, ErrElevationRole) {
 		t.Fatalf("ops to super: %v", err)
 	}
 	h.admin.ActAs(admin.AdminRoleSuperAdmin)
@@ -96,7 +97,7 @@ func TestElevationFailsClosedWhenAuditIsUnavailable(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.audit.fail = true
-	_, err = h.svc.Elevate(ctx, h.admin, sess, string(admin.AdminRoleSuperAdmin), 30*time.Minute, "Rotate the platform IdP secret, ticket 77", client)
+	_, err = h.svc.Elevate(ctx, h.admin, sess, string(admin.AdminRoleSuperAdmin), 30*time.Minute, "Rotate the platform IdP secret, ticket 77", nil, client)
 	if !errors.Is(err, ErrAuditUnavailable) {
 		t.Fatalf("elevate with a failing audit log: %v, want ErrAuditUnavailable", err)
 	}
@@ -115,7 +116,7 @@ func TestElevationByPlatformRole(t *testing.T) {
 	ctx := context.Background()
 	_, token := h.enroll(t)
 	_, sess, _ := h.svc.AuthenticateSession(ctx, token)
-	if _, err := h.svc.Elevate(ctx, h.admin, sess, string(platformauthz.RoleSupport), 30*time.Minute, "Customer sign-in case 512", client); err != nil {
+	if _, err := h.svc.Elevate(ctx, h.admin, sess, string(platformauthz.RoleSupport), 30*time.Minute, "Customer sign-in case 512", nil, client); err != nil {
 		t.Fatalf("owner as support: %v", err)
 	}
 	_, sess, _ = h.svc.AuthenticateSession(ctx, token)
@@ -128,12 +129,34 @@ func TestElevationByPlatformRole(t *testing.T) {
 
 	_ = h.admin.UpdateRole(admin.AdminRoleReadonly)
 	h.admin.SetPlatformAccess([]platformauthz.RoleKey{platformauthz.RoleViewer, platformauthz.RoleSupport}, nil)
-	if _, err := h.svc.Elevate(ctx, h.admin, sess, string(platformauthz.RoleSupport), 30*time.Minute, "Customer sign-in case 513", client); err != nil {
+	if _, err := h.svc.Elevate(ctx, h.admin, sess, string(platformauthz.RoleSupport), 30*time.Minute, "Customer sign-in case 513", nil, client); err != nil {
 		t.Fatalf("support holder as support: %v", err)
 	}
 	for _, target := range []string{"platform_admin", "ops_admin", "super_admin", "operator", "platform_viewer"} {
-		if _, err := h.svc.Elevate(ctx, h.admin, sess, target, 30*time.Minute, "Customer sign-in case 514", client); !errors.Is(err, ErrElevationRole) {
+		if _, err := h.svc.Elevate(ctx, h.admin, sess, target, 30*time.Minute, "Customer sign-in case 514", nil, client); !errors.Is(err, ErrElevationRole) {
 			t.Errorf("support holder as %s: %v, want ErrElevationRole", target, err)
 		}
 	}
+}
+
+// The audit row of an unlock that also confirms an action names both.
+func TestElevate_ConfirmIsAudited(t *testing.T) {
+	h := newHarness(t)
+	ctx := context.Background()
+	_, token := h.enroll(t)
+	_, sess, _ := h.svc.AuthenticateSession(ctx, token)
+	target := shared.NewID().String()
+	if _, err := h.svc.Elevate(ctx, h.admin, sess, string(admin.AdminRoleSuperAdmin), 30*time.Minute, "Suspend for abuse, ticket 80",
+		&admin.StepUpConfirmation{Action: "organization.suspend", Target: target, NonceHash: "ab"}, client); err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range h.audit.entries {
+		if e.Action == ActionElevated {
+			if e.RequestBody["confirm_action"] != "organization.suspend" || e.RequestBody["confirm_target"] != target {
+				t.Fatalf("audit row: %v", e.RequestBody)
+			}
+			return
+		}
+	}
+	t.Fatal("no elevation audit row")
 }

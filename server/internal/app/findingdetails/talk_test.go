@@ -42,6 +42,10 @@ func (s said) NewestComments(_ context.Context, _ shared.ID, ids []shared.ID, fr
 	return out, s.err
 }
 
+func (s said) Comment(context.Context, shared.ID, shared.ID, shared.ID, shared.ID) (*vulnerability.CommentNote, error) {
+	return nil, s.err
+}
+
 func (s said) NewestSteps(_ context.Context, _ shared.ID, ids []shared.ID, types []vulnerability.ActivityType, _ int) (map[shared.ID]vulnerability.NewestSteps, error) {
 	s.note(ids)
 	if len(types) == 0 {

@@ -55,3 +55,4 @@
     - VulnFeedImportController
     - FeedRelayController
     - VEXStatementExpiryController
+    - StoredFindingScreenController

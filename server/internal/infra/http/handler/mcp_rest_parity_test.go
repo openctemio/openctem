@@ -106,7 +106,7 @@ var mcpToolTwins = map[string]mcpTwin{
 	"list_tasks": {routes: []string{"GET /api/v1/remediation/tasks"}},
 	"get_task": {routes: []string{"GET /api/v1/remediation/tasks/{task_id}", "GET /api/v1/remediation/tasks/{task_id}/members",
 		"GET /api/v1/remediation/tasks/{task_id}/ticket-links"}, partial: []string{pFindings}},
-	"get_status":             {routes: []string{rFinding + "/approvals"}},
+	"get_status":             {routes: []string{rFinding + "/approvals", rFinding + "/retests"}},
 	"get_campaign":           {routes: []string{rCampaign, rCampaign + "/members"}},
 	"campaign_report_stats":  {routes: []string{rCampaign + "/stats"}},
 	"list_campaign_findings": {routes: []string{rCampFinds}},
@@ -155,7 +155,7 @@ func assetSectionRoutes() []string {
 func newFullMCP() *MCPHandler {
 	h := newTestMCPWithPentest(&fakeFindingReader{}, &fakePentestReader{})
 	h.SetAssetContext(&fakeAssetCtx{}, "https://openctem.example")
-	h.SetScopeCheck(&scopeFake{}, &scopeFake{}, &scopeFake{})
+	h.SetScopeCheck(&scopeFake{}, &scopeFake{}, &scopeFake{}, &scopeFake{})
 	h.SetWriteTools(&fakeConfirmer{}, &fakeCommenter{})
 	h.SetProposalTools(&fakeApprovalRequester{}, "https://openctem.example")
 	h.SetPentestDraftTool(&fakeDrafter{}, "https://openctem.example")
