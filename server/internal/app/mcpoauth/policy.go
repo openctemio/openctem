@@ -85,20 +85,16 @@ func (s *Service) blockedReason(p tenantdom.MCPSettings, c mcpoauth.Client, tena
 }
 
 // allowsScope reports whether the policy lets members grant sc: the listed
-// scopes, or every scope when none are listed (the organization narrows it by
-// listing the ones it allows). A write scope only lets an assistant ask: each
-// write still runs after the person confirms it in the web console, within
-// that person's own permissions.
+// scopes and the narrower ones inside them (mcpoauth.Contains), or every scope
+// when none are listed (the organization narrows it by listing the ones it
+// allows). It decides what may be used and never adds a scope to a connection.
+// What runs stays within the person's own permissions, and whether a change
+// asks first is a choice of the person and of the organization (aiact).
 func allowsScope(p tenantdom.MCPSettings, sc mcpoauth.Scope) bool {
 	if len(p.Scopes) == 0 {
 		return true
 	}
-	for _, x := range p.Scopes {
-		if x == string(sc) {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(p.Scopes, func(x string) bool { return mcpoauth.Contains(mcpoauth.Scope(x), sc) })
 }
 
 // allowedScopes filters scopes by the policy.

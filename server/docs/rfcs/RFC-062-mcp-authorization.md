@@ -286,7 +286,7 @@ Settings, "Outside AI apps (MCP)" (owner or administrator, with step-up):
 | `enabled` | on | off: every MCP request of the organization is refused and no consent can be given |
 | `clients` | `verified` | `verified`: only pre-registered clients and metadata documents whose host is in `client_hosts`; `any`: any client, unverified ones marked |
 | `client_hosts` | platform default list | host names allowed for metadata documents |
-| `scopes` | every scope (amended 2026-12-17; it was the read scopes) | the scopes the organization's users may grant; a list narrows it |
+| `scopes` | every scope (amended 2026-12-17; it was the read scopes) | the scopes the organization's users may grant; a list narrows it. A listed scope also allows the narrower ones inside it (amended 2026-12-30): `mcp:read` every reading scope, `mcp:work` commenting and proposing, `mcp:write` those, `mcp:work`, `mcp:findings.work` and pentest drafts |
 | `api_keys` | on | off: `oct_` keys are refused on the MCP endpoint (still usable on the REST API) |
 | `refresh_days` | 90 | absolute refresh lifetime, 1–90 |
 | `require_dpop` | off | on: token requests without DPoP are refused |
@@ -447,7 +447,7 @@ organization.
 | # | Decision |
 |---|---|
 | MA1 | The API is the authorization server; issuer = `APP_URL`; an `oauth` gateway plane. |
-| MA2 | One resource, `${APP_URL}/api/v1/mcp`; the organization is chosen at consent, not in the URL. |
+| MA2 | One resource, `${APP_URL}/api/v1/mcp`; the organization is chosen at consent, not in the URL. Amended 2026-12-31: each organization also has its own resource, `${APP_URL}/api/v1/mcp/o/<id>`, so that one client can hold several organizations side by side ([mcp-authorization.md](../architecture/mcp-authorization.md#identifiers)). |
 | MA3 | Grant types: `authorization_code` and `refresh_token`; amended 2026-11-01: plus the device authorization grant (§6a, MA27). |
 | MA4 | The person authenticates with the existing sign-in; the organization's SSO and MFA rules apply through the normal organization switch. |
 | MA5 | Consent on every authorization; `prompt=none` refused. |

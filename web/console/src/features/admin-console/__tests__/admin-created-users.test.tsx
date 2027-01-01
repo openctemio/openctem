@@ -152,10 +152,11 @@ describe('CreateFirstOwnerDialog', () => {
     await user.click(screen.getByRole('button', { name: /^create owner$/i }))
 
     await waitFor(() =>
-      expect(createOrganizationUser).toHaveBeenCalledWith('t1', {
-        email: 'olivia@acme.test',
-        name: 'Olivia',
-      })
+      expect(createOrganizationUser).toHaveBeenCalledWith(
+        't1',
+        { email: 'olivia@acme.test', name: 'Olivia' },
+        undefined
+      )
     )
     expect(await screen.findByTestId('setup-link')).toHaveTextContent('token=owner-tok')
     expect(onCreated).toHaveBeenCalled()

@@ -69,8 +69,10 @@ var tenantIsolationRegistry = map[string]isolationDecl{ //nolint:gochecknoglobal
 		"TestCrossOrg_Matrix_Untraced", "TestCrossOrg_WebSocket_BoundToItsOrganization"}, "detail, status, assign, severity, delete, bulk by id and by filter, evidence items, live channels"},
 	"/api/v1/assets": {isoTested, []string{"TestCrossOrg_Matrix_Detail", "TestCrossOrg_Matrix_Bulk", "TestCrossOrg_Matrix_Untraced"},
 		"detail, update, archive, delete, bulk status and sync, scan-window evaluation of asset ids"},
-	"/api/v1/scans":                 {isoTested, []string{"TestCrossOrg_Matrix_Bulk", "TestCrossOrg_Matrix_Detail", "TestCrossOrg_Matrix_RunsApprovalsWebhooks"}, "detail, bulk lifecycle, runs of a scan"},
-	"/api/v1/scan-runs":             {isoTested, []string{"TestCrossOrg_Matrix_RunsApprovalsWebhooks"}, "run detail, tasks, stages, events, map, outputs, cancel"},
+	"/api/v1/scans":     {isoTested, []string{"TestCrossOrg_Matrix_Bulk", "TestCrossOrg_Matrix_Detail", "TestCrossOrg_Matrix_RunsApprovalsWebhooks"}, "detail, bulk lifecycle, runs of a scan"},
+	"/api/v1/scan-runs": {isoTested, []string{"TestCrossOrg_Matrix_RunsApprovalsWebhooks"}, "run detail, tasks, stages, events, map, outputs, cancel"},
+	"/api/v1/mcp/o": {isoTested, []string{"TestMCPAPIKeyAtOwnAddress", "TestTokenIsGoodAtItsOwnAddressOnly", "TestOwnAddressGrantOfAnotherOrganization"},
+		"the {key} is the organization itself; a key or token of another organization is refused like an unknown one"},
 	"/api/v1/asset-groups":          {isoTested, []string{"TestCrossOrg_Matrix_Bulk", "TestCrossOrg_Matrix_Detail"}, "detail, bulk update and delete"},
 	"/api/v1/scope":                 {isoTested, []string{"TestCrossOrg_Matrix_Bulk"}, "bulk delete of targets and exclusions"},
 	"/api/v1/remediation":           {isoTested, []string{"TestCrossOrg_Matrix_Detail", "TestCrossOrg_Matrix_Bulk", "TestCrossOrg_Matrix_RunsApprovalsWebhooks"}, "tasks, suggestions (approve, bulk approve), exception preview"},
@@ -158,6 +160,7 @@ var tenantIsolationRegistry = map[string]isolationDecl{ //nolint:gochecknoglobal
 	"/api/v1/workflows":               {isoSQL, nil, sqlHow},
 
 	// --- none: not organization data -------------------------------------------------
+	"/.well-known/oauth-protected-resource/api/v1/mcp/o": {isoNone, nil, "public OAuth metadata built from the address asked for; it reads no organization, so it answers the same for any well-formed id"},
 	"/api/v1/admin":                  {isoNone, nil, "platform-admin realm (RFC-022): accounts in no organization; it addresses organizations by id by design"},
 	"/api/v1/auth":                   {isoNone, nil, "authentication flows of the caller's own account and sessions"},
 	"/api/v1/brand":                  {isoNone, nil, "instance brand, no tenant data"},
@@ -181,11 +184,14 @@ var tenantIsolationRegistry = map[string]isolationDecl{ //nolint:gochecknoglobal
 // TestName" (a cross-organization test that exists) or "scope: <why an id
 // alone is safe>".
 var tenantIsolationRoutes = map[string]string{ //nolint:gochecknoglobals // registry
-	"GET /api/v1/asset-groups/{id}/breakdown":                  "test: TestCrossOrg_Matrix_Detail",
-	"POST /api/v1/mcp-access/my-connections/{id}/person-reach": "test: TestMCP_ReadAsMeIsOnlyTheirOwn",
-	"POST /api/v1/mcp-access/my-connections/{id}/ask-first":    "test: TestMCP_APersonDecidesWhenAnApplicationAsks",
-	"DELETE /api/v1/mcp-access/my-connections/{id}/ask-first":  "test: TestMCP_APersonDecidesWhenAnApplicationAsks",
-	"GET /api/v1/mcp-access/confirmations/{id}/records":        "test: TestMCP_ConfirmationRecords",
+	"GET /api/v1/asset-groups/{id}/breakdown": "test: TestCrossOrg_Matrix_Detail",
+	// Each organization's own MCP address.
+	"POST /api/v1/mcp/o/{key}":                                     "test: TestMCPAPIKeyAtOwnAddress",
+	"GET /.well-known/oauth-protected-resource/api/v1/mcp/o/{key}": "scope: public metadata that echoes the address asked for and reads no organization",
+	"POST /api/v1/mcp-access/my-connections/{id}/person-reach":     "test: TestMCP_ReadAsMeIsOnlyTheirOwn",
+	"POST /api/v1/mcp-access/my-connections/{id}/ask-first":        "test: TestMCP_APersonDecidesWhenAnApplicationAsks",
+	"DELETE /api/v1/mcp-access/my-connections/{id}/ask-first":      "test: TestMCP_APersonDecidesWhenAnApplicationAsks",
+	"GET /api/v1/mcp-access/confirmations/{id}/records":            "test: TestMCP_ConfirmationRecords",
 	// Knowledge files: every route answers 404 for another organization's file.
 	"DELETE /api/v1/ai/knowledge/files/{id}":                    "test: TestKnowledgeFileRoutes_DB",
 	"DELETE /api/v1/ai/knowledge/files/{id}/draft":              "test: TestKnowledgeFileRoutes_DB",

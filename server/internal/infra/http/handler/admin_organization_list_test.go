@@ -33,12 +33,15 @@ func TestAdminOrganizationListFilterParams(t *testing.T) {
 		query string
 		want  int
 		owner string
+		ai    bool
 	}{
-		{"", http.StatusOK, ""},
-		{"owner=none", http.StatusOK, admin.OrganizationOwnerNone},
-		{"owner=present", http.StatusOK, admin.OrganizationOwnerPresent},
-		{"owner=maybe", http.StatusBadRequest, ""},
-		{"owner=none'--", http.StatusBadRequest, ""},
+		{"", http.StatusOK, "", false},
+		{"owner=none", http.StatusOK, admin.OrganizationOwnerNone, false},
+		{"owner=present", http.StatusOK, admin.OrganizationOwnerPresent, false},
+		{"owner=maybe", http.StatusBadRequest, "", false},
+		{"owner=none'--", http.StatusBadRequest, "", false},
+		{"ai=refused", http.StatusOK, "", true},
+		{"ai=all", http.StatusBadRequest, "", false},
 	}
 	for _, c := range cases {
 		reader := &recordingOrgReader{}
@@ -48,7 +51,7 @@ func TestAdminOrganizationListFilterParams(t *testing.T) {
 		if rec.Code != c.want {
 			t.Fatalf("%q: status %d, want %d (%s)", c.query, rec.Code, c.want, rec.Body.String())
 		}
-		if c.want == http.StatusOK && reader.got.Owner != c.owner {
+		if c.want == http.StatusOK && (reader.got.Owner != c.owner || reader.got.AIRefused != c.ai) {
 			t.Fatalf("%q: filter %+v", c.query, reader.got)
 		}
 	}

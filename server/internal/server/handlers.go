@@ -250,6 +250,14 @@ func withReadiness(h *handler.ScanWorkflowHandler, scans *scanapp.Service) *hand
 	return h
 }
 
+// findingDetails builds the reader of a finding's details for an application.
+func findingDetails(repos *Repositories, log *logger.Logger) *findingdetails.Service {
+	s := findingdetails.NewService(repos.FindingEvidence, repos.FindingComment, repos.FindingActivity)
+	s.SetFlows(repos.DataFlow, log)
+	s.SetSecretPlaces(repos.Finding)
+	return s
+}
+
 // NewHandlers creates all HTTP handlers.
 func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	cfg := deps.Config
@@ -668,7 +676,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		// The scope notice names the organization's asset total only to a
 		// person whose role reads all of it in the web console.
 		mcpHandler.SetFullDataRoles(svc.DataScope)
-		mcpHandler.SetFindingDetails(findingDetails(repos), cfg.MCP.DetailsPerHour)
+		mcpHandler.SetFindingDetails(findingDetails(repos, log), cfg.MCP.DetailsPerHour)
 		mcpAuth = apiKeyAuth.Handler
 	}
 	aiTriageHandler := handler.NewAITriageHandler(svc.AITriage, log)
@@ -1726,6 +1734,13 @@ func newPlatformCASource(cfg *config.Config, log *logger.Logger) *sensor.Platfor
 	if !src.Configured() {
 		return src
 	}
+	src.SetNotice(func(warn bool, msg string) {
+		if warn {
+			log.Warn("platform CA", "detail", logger.SanitizeValue(msg))
+			return
+		}
+		log.Info("platform CA", "detail", logger.SanitizeValue(msg))
+	})
 	ca, err := src.Get()
 	switch {
 	case errors.Is(err, sensor.ErrCAFileHasPrivateKey):
@@ -1737,6 +1752,9 @@ func newPlatformCASource(cfg *config.Config, log *logger.Logger) *sensor.Platfor
 	case err != nil:
 		log.Warn("PLATFORM_CA_CERT_FILE is not usable yet; it is read again when it changes",
 			"path", logger.SanitizeValue(src.Path()), "error", logger.SanitizeError(err))
+	case ca == nil:
+		log.Info("PLATFORM_CA_CERT_FILE names no certificate to offer; sensors verify the platform with their system trust store",
+			"path", logger.SanitizeValue(src.Path()))
 	default:
 		for _, c := range ca.Certs {
 			log.Info("platform CA certificate", "common_name", logger.SanitizeValue(c.CommonName),
@@ -2913,12 +2931,4 @@ func newRemediationCampaignHandler(svc *exposure.RemediationCampaignService, db 
 	h := handler.NewRemediationCampaignHandler(svc, log)
 	h.SetMemberNamer(postgres.NewScopeActorRepository(db))
 	return h
-}
-
-// findingDetails is the service behind the parts of one finding an AI
-// application may ask for.
-func findingDetails(repos *Repositories) *findingdetails.Service {
-	s := findingdetails.NewService(repos.FindingEvidence, repos.FindingComment, repos.FindingActivity)
-	s.SetSecretPlaces(repos.Finding)
-	return s
 }
