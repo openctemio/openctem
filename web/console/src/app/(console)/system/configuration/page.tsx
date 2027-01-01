@@ -42,7 +42,7 @@ export default function ConfigurationPage() {
     <Main>
       <PageStack width="form">
         <PageHeader
-          title={t('admin.nav.configuration', 'Configuration')}
+          title={t('admin.nav.configuration', 'All settings')}
           description={t(
             'admin.config.description',
             'Every setting of this installation: what you change here (applied at once) and what the server configuration sets (needs a restart). Secrets are never shown, only whether they are set.'

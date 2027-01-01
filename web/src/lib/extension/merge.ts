@@ -89,19 +89,47 @@ export function mergeSettingsGroups(
   return out
 }
 
-/** Appends extension rows whose grant is on to the console sections, found by their i18nKey. */
+/**
+ * Console sections that no longer exist, and the section that took their rows
+ * (the same promise as MOVED_SETTINGS_GROUPS).
+ */
+const MOVED_CONSOLE_SECTIONS: Readonly<Record<string, string>> = {
+  'admin.nav.group.security': 'admin.nav.group.system',
+  'admin.nav.group.monitoring': 'admin.nav.group.system',
+  'admin.nav.settings.notifications': 'admin.nav.settings.common',
+  'admin.nav.settings.signIn': 'admin.nav.settings.common',
+  'admin.nav.settings.organizations': 'admin.nav.settings.common',
+  'admin.nav.settings.ai': 'admin.nav.settings.common',
+  'admin.nav.settings.general': 'admin.nav.settings.occasional',
+  'admin.nav.settings.scanning': 'admin.nav.settings.occasional',
+}
+
+/**
+ * Appends extension rows whose grant is on to the console sections, found by
+ * their i18nKey. `movedAddresses` are the old addresses that redirect: a row
+ * on one of them could never be reached.
+ */
 export function mergeConsoleNav<
   S extends { i18nKey?: string; items: I[] },
   I extends { url: string },
->(sections: S[], extra: readonly ExtensionConsoleNavItem[], isGrantOn: GrantCheck): S[] {
+>(
+  sections: S[],
+  extra: readonly ExtensionConsoleNavItem[],
+  isGrantOn: GrantCheck,
+  movedAddresses: Readonly<Record<string, string>> = {}
+): S[] {
   const rows = extra.filter((r) => isGrantOn(r.grant))
   if (rows.length === 0) return sections
   const out = sections.map((s) => ({ ...s, items: [...s.items] }))
   const urls = new Set(out.flatMap((s) => s.items.map((i) => i.url)))
   for (const { section, item } of rows) {
-    const target = out.find((s) => s.i18nKey === section)
+    const key = MOVED_CONSOLE_SECTIONS[section] ?? section
+    const target = out.find((s) => s.i18nKey === key)
     if (!target) throw new Error(`extension: console section "${section}" does not exist`)
     if (urls.has(item.url)) throw new Error(`extension: console row ${item.url} already exists`)
+    if (Object.prototype.hasOwnProperty.call(movedAddresses, item.url)) {
+      throw new Error(`extension: console row ${item.url} is an address that redirects`)
+    }
     urls.add(item.url)
     target.items.push(item as unknown as I)
   }
