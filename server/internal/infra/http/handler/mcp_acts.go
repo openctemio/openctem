@@ -176,7 +176,7 @@ func (h *MCPHandler) beforeAct(r *http.Request, tool *mcpTool, tenantID string, 
 					hint = " " + tool.moreHint
 				}
 				return toolErrorResult(mcpError{Code: mcpErrPermissionDenied,
-					Message: "this call needs one more permission with these arguments. " + sayMissing(ctx, true, perm) + hint + mcpPolicyDecision()}), nil
+					Message: "this call needs one more permission with these arguments. " + sayMissing(ctx, perm) + hint + mcpPolicyDecision()}), nil
 			}
 		}
 	}

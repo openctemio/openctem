@@ -198,12 +198,12 @@ func TestUpdateFindings_NeedsAConnectionThatWasAllowedIt(t *testing.T) {
 	}{
 		{mcpoauth.ScopeWrite, nil, true, ""},
 		{mcpoauth.ScopeFindingsWork, nil, true, ""},
-		{mcpoauth.ScopeWork, nil, false, "allows mcp:write"},
+		{mcpoauth.ScopeWork, nil, false, "allows mcp:findings.work"},
 		{mcpoauth.ScopeWork, []string{"mcp:work", "mcp:findings.work"}, false, "allows mcp:findings.work"},
 		{mcpoauth.ScopeWork, []string{"mcp:work"}, false, "their organization does not let"},
 		// The wider scope on the list allows it too.
 		{mcpoauth.ScopeFindingsWork, []string{"mcp:write"}, true, ""},
-		{mcpoauth.ScopeWork, []string{"mcp:write"}, false, "allows mcp:write"},
+		{mcpoauth.ScopeWork, []string{"mcp:write"}, false, "allows mcp:findings.work"},
 		// Allowed once, and taken off the organization's list since.
 		{mcpoauth.ScopeFindingsWork, []string{"mcp:work"}, false, "their organization does not let"},
 	} {

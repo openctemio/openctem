@@ -402,7 +402,7 @@ result guard too, since it can quote a name people wrote.
 | `invalid_argument` | a missing or malformed argument, an unknown status or severity; the message names it |
 | `not_found` | the item does not exist **or** the caller may not read it (one answer, so existence is never confirmed) |
 | `forbidden` | the campaign role does not allow the action |
-| `permission_denied` | the credential lacks the tool's permission (OAuth connections also get an `insufficient_scope` step-up challenge) |
+| `permission_denied` | the credential lacks the tool's permission (when only the scopes of an OAuth connection are missing, the first call gets an `insufficient_scope` challenge instead) |
 | `module_disabled` | the organization has the tool's module off |
 | `waiting` | the person has not answered yet, or the change is being made; `retryable: true`, with `poll_after_seconds` and `link` beside `error` |
 | `refused`, `expired`, `different_arguments` | nothing was done: the person refused, did not answer in time, or the `confirmation_id` was given for other arguments |

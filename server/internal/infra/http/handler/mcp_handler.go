@@ -333,6 +333,8 @@ type MCPHandler struct {
 	keyRefused      ActCounter
 	actRecords      RecordCounter
 	acts            MCPActServices
+	// challenges counts the scopes an application was told to ask for.
+	challenges ActCounter
 	// signIns and signInRules are SetSignInCheck.
 	signIns     middleware.RecentAuthChecker
 	signInRules middleware.StepUpPolicyProvider
@@ -423,6 +425,7 @@ func NewMCPHandler(
 		unknownNames: newTenantRateLimiter(mcpUnknownNamePerMinute, mcpUnknownNameBurst),
 		actHour:      newMemoryActCounter(MCPActsPerHour, time.Hour),
 		actDay:       newMemoryActCounter(MCPActsPerDay, 24*time.Hour),
+		challenges:   newMemoryActCounter(1, MCPChallengeWait),
 		keyRefused:   newMemoryActCounter(1, MCPKeyRefusedWindow),
 		actRecords:   newMemoryActCounter(MCPActRecordsPerDay, 24*time.Hour),
 	}
@@ -585,13 +588,13 @@ func (h *MCPHandler) toolsListResult(ctx context.Context) map[string]any {
 	tenantID := middleware.GetTenantID(ctx)
 	for i := range h.tools {
 		t := &h.tools[i]
-		if (!t.inList() && !h.wholeList) || !h.offered(ctx, tenantID, t) {
+		if (!t.inList() && !h.wholeList) || !h.listed(ctx, tenantID, t) {
 			continue
 		}
 		entry := map[string]any{
-			"name":        t.Name,
-			"description": t.Description,
-			"inputSchema": t.InputSchema,
+			"name":           t.Name,
+			fieldDescription: t.Description,
+			"inputSchema":    t.InputSchema,
 		}
 		// Every tool is closed-world (it reads or writes this organization's
 		// data only). Of the listed ones only change_with can stand for a tool
@@ -654,10 +657,10 @@ func (h *MCPHandler) toolsCall(w http.ResponseWriter, r *http.Request, req jsonr
 	// caller of the registry runs (toolGate); MCP adds the scope challenge.
 	if terr := h.toolGate(ctx, tenantID, tool); terr != nil {
 		h.auditToolCall(r, tenantID, tool, p.Arguments, auditdom.ResultDenied, true, 0)
-		if terr.Code == mcpErrPermissionDenied && len(tool.lacks(ctx)) > 0 && h.writeScopeChallenge(w, r, req.ID, tool.Write, slices.Concat(tool.perms(), tool.Also)...) {
+		if terr.Code == mcpErrPermissionDenied && h.writeScopeChallenge(w, r, req.ID, h.scopesThatHelp(ctx, tool), tool.sayMissing(ctx)) {
 			return nil
 		}
-		if runner {
+		if runner && !h.askable(ctx, tenantID, tool) {
 			terr = notRunnable()
 		}
 		return toolErrorResult(*terr)
@@ -776,12 +779,7 @@ func (h *MCPHandler) toolGate(ctx context.Context, tenantID string, tool *mcpToo
 			e := actOffError()
 			return &e
 		}
-		if len(tool.lacks(ctx)) == 0 {
-			return &mcpError{Code: mcpErrPermissionDenied,
-				Message: "this connection may not run this tool. " + sayNoScope(ctx, tool.Scopes) + mcpPolicyDecision()}
-		}
-		return &mcpError{Code: mcpErrPermissionDenied,
-			Message: "this connection may not run this tool. " + sayMissing(ctx, tool.changesData(), tool.lacks(ctx)...) + mcpPolicyDecision()}
+		return &mcpError{Code: mcpErrPermissionDenied, Message: "this connection may not run this tool. " + tool.sayMissing(ctx) + mcpPolicyDecision()}
 	}
 	return nil
 }

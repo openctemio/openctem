@@ -872,33 +872,44 @@ describe('ConsentView', () => {
   })
 
   it.each([
-    ['en', 'Add comments to findings'],
-    ['vi', 'Thêm bình luận vào phát hiện'],
-  ] as const)('names the comment scope without promising a question (%s)', async (locale, name) => {
-    const comment = {
-      scope: 'mcp:findings.comment',
-      title: 'x',
-      write: true,
-      granted: true,
-      not_allowed: false,
+    ['en', 'mcp:findings.comment', 'Add comments to findings'],
+    ['vi', 'mcp:findings.comment', 'Thêm bình luận vào phát hiện'],
+  ] as const)(
+    'names what is asked for without promising a question (%s, %s)',
+    async (locale, scope, name) => {
+      const line = {
+        scope,
+        title: 'x',
+        write: true,
+        granted: true,
+        not_allowed: false,
+      }
+      fetchFn.mockImplementationOnce(
+        async () => new Response(JSON.stringify({ ...consent, scopes: [line] }), { status: 200 })
+      )
+      render(
+        <I18nProvider locale={locale}>
+          <ConsentView requestId={REQUEST_ID} />
+        </I18nProvider>
+      )
+      expect(await screen.findByText(name)).toBeInTheDocument()
     }
-    fetchFn.mockImplementationOnce(
-      async () => new Response(JSON.stringify({ ...consent, scopes: [comment] }), { status: 200 })
-    )
-    render(
-      <I18nProvider locale={locale}>
-        <ConsentView requestId={REQUEST_ID} />
-      </I18nProvider>
-    )
-    expect(await screen.findByText(name)).toBeInTheDocument()
-  })
+  )
 
   it.each([
-    ['en', 'Propose false positives and accepted risks'],
-    ['vi', 'Đề xuất dương tính giả và chấp nhận rủi ro'],
+    [
+      'en',
+      'Propose false positives and accepted risks',
+      'It can also withdraw your own proposals.',
+    ],
+    [
+      'vi',
+      'Đề xuất dương tính giả và chấp nhận rủi ro',
+      'Ứng dụng cũng rút lại được đề xuất của chính bạn.',
+    ],
   ] as const)(
-    'names the propose scope without promising who decides (%s)',
-    async (locale, name) => {
+    'names the propose scope and the withdrawal without promising who decides (%s)',
+    async (locale, name, withdrawal) => {
       const propose = {
         scope: 'mcp:findings.propose',
         title: 'x',
@@ -915,6 +926,7 @@ describe('ConsentView', () => {
         </I18nProvider>
       )
       expect(await screen.findByText(name)).toBeInTheDocument()
+      expect(screen.getByText(withdrawal)).toBeInTheDocument()
     }
   )
 
