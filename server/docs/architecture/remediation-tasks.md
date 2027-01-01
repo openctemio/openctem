@@ -179,6 +179,7 @@ this reader.
 |---|---|
 | `GET /api/v1/remediation/tasks` | `findings:remediation:read` |
 | `POST /api/v1/remediation/tasks` | `findings:remediation:write` |
+| `POST /api/v1/remediation/tasks/bulk` | `findings:remediation:write` |
 | `GET /api/v1/remediation/tasks/{task_id}` | `findings:remediation:read` |
 | `PATCH /api/v1/remediation/tasks/{task_id}` | `findings:remediation:write` |
 | `GET /api/v1/remediation/tasks/{task_id}/members` | `findings:remediation:read` + `findings:read` |
@@ -196,6 +197,9 @@ inside the transaction that reads or changes the task, under a lock on the task 
 split, mark fixed (the open findings it claims are the ones at that version), exception requests (a preview may omit
 it), query re-run and pause/resume of auto include (`POST .../query/run` and `.../query/auto` take a JSON body with
 `version`). Only the platform's own background work (reconcile, auto include, auto-join) runs without one.
+
+The list's views (`view=decide|doing|done`), urgency order with its reason (`why_urgent`), filters, search by place
+and the bulk change are specified in [the remediation list](../specs/remediation-list.md).
 
 ## Where a task is (`place`)
 
@@ -513,6 +517,9 @@ are in the `myWork` dictionary (en, vi).
 - `server/migrations/*_remediation_tasks.up.sql`, `*_remediation_task_activity_type*.sql` (finding activity type)
 - `server/pkg/domain/remediation/task.go`, `task_repository.go`
 - `server/internal/infra/postgres/remediation_task_repository.go`, `remediation_claim.go` (claim conflicts)
+- The list: `server/pkg/domain/remediation/list.go`, `server/internal/infra/postgres/remediation_task_urgency.go`,
+  `server/internal/app/remediation/tasks_bulk.go`, `server/internal/infra/http/handler/remediation_task_list.go`,
+  `server/tests/integration/remediation_list_test.go`, `remediation_bulk_test.go`, `remediation_list_perf_test.go`
 - `server/pkg/domain/remediation/claim.go`, `server/internal/app/remediation/claims.go`
 - `server/internal/app/remediation/tasks.go`, `owner_access.go` (owner candidates and the owner access rule),
   `server/internal/infra/postgres/remediation_owner_access_repository.go`,
