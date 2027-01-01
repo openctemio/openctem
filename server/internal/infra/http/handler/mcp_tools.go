@@ -238,11 +238,11 @@ func (h *MCPHandler) buildTools() []mcpTool {
 	return append([]mcpTool{
 		{
 			Name: "list_findings",
-			Description: "List this tenant's findings you can see, with the findings list's filters and order. " +
+			Description: "Findings you can see, with the list's filters and order. " +
 				"Comma lists are OR within a filter; filters are ANDed; filter takes " +
 				"the search box syntax for anything else. Without filters a connected application gets " +
 				"open ones, no compliance checks and usually no informational ones; left_out counts the rest: state=closed, " +
-				"practice=compliance or severity=info shows them. Paged: page and limit, with total and next_page; total stops at 10,000 (total_capped). A finding is one issue on one asset with its own " +
+				"practice=compliance or severity=info shows them. Paged by page and limit; total stops at 10,000 (total_capped). A finding is one issue on one asset with its own " +
 				"status: one CVE can be false_positive on one asset and new on another." + mcpUntrustedHint,
 			InputSchema:  json.RawMessage(mcpFindingListSchema),
 			RequiredPerm: string(permission.FindingsRead),

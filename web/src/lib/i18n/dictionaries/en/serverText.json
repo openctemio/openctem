@@ -235,6 +235,8 @@
   "serverText.finding.assigned.title": "You have been assigned: {finding}",
   "serverText.finding.assigned_many.body": "{finding}",
   "serverText.finding.assigned_many.title": "You have been assigned {count, plural, one {# finding} other {# findings}}",
+  "serverText.finding.assigned_many_moved.body": "{finding}. {moved, plural, one {# other finding} other {# other findings}} of yours changed status.",
+  "serverText.finding.assigned_many_moved.title": "You have been assigned {count, plural, one {# finding} other {# findings}}",
   "serverText.finding.assigned_watcher.body": "{message}",
   "serverText.finding.assigned_watcher.title": "Finding assigned: {finding}",
   "serverText.finding.bulk_dismiss.announced.body": "Decided alone under the organization's approval level: {decided}; sent for approval: {grouped}; skipped: {skipped}. Review them under Findings.",

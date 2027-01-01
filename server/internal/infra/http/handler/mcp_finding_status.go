@@ -339,12 +339,14 @@ func (h *MCPHandler) planFindingStatus(ctx context.Context, tenantID string, raw
 	var fields []ChangeField
 	if step.moves {
 		act, to = "finding.status", a.Status
-		if follows, err = h.followsMove(ctx, tenantID, []*vulnerability.Finding{f}); err != nil {
-			return Change{}, err
-		}
 	}
 	if step.owner != nil && step.owner.StartsWork {
 		to = vulnerability.FindingStatusInProgress.String()
+	}
+	if to != "" {
+		if follows, err = h.followsMove(ctx, tenantID, []*vulnerability.Finding{f}); err != nil {
+			return Change{}, err
+		}
 	}
 	undo := undoYes
 	if to != "" {

@@ -75,7 +75,11 @@ rights, and an organization, or a person for one application, switches asking on
   - `me` and `none` do what the assignment on the finding's page does. `me` takes a finding from somebody else, as the page does.
   - `asset_owner` does what "Assign to asset owners" of the console does, through the same function: the primary person, else the
     secondary person, else the team that owns the asset. It takes only an open finding that nobody has. Work starts on a
-    confirmed finding where the lifecycle lets it; a new finding stays new. Nobody is told, as in the console.
+    confirmed finding where the lifecycle lets it; a new finding stays new.
+    Work that starts this way has what follows any start: the linked tickets and the automations. The page to confirm says so
+    (R8a). An assignment that moves nothing has none of it.
+  - A person who gets findings hears once about the whole call, also when some of them started or others of theirs moved, and
+    not when they gave the findings to themselves. Watchers hear once about the moves.
   - No name, e-mail address or id of a person is taken: an application is not told who the people are.
   - A finding of a pentest is refused, for all three values, and the answer says it is assigned in its campaign. This is stricter
     than the console's action for many findings, on purpose.
@@ -100,6 +104,14 @@ rights, and an organization, or a person for one application, switches asking on
   organization lets checks do that, so the answer says it first, and the page says it where it asks. It needs a connection that was
   allowed "Work for you" (`mcp:write`) or "Work on findings for you" (`mcp:findings.work`), and counts as a scan for the
   organization's choice.
+- **R8k.** `get_status` with kind `retest` says what became of 1 to 50 re-checks (`ids`, each `retest_id` of R8j). Each one is `running`,
+  `fixed` (the check proved that the finding is gone), `still_there` or `could_not_check`, with `finished_at`, the reason as a code
+  that `why` says in words, and the status of its finding now. Only the proof of R8j's check is `fixed`: one that did not find it and
+  cannot show that it looked in the right place is `could_not_check`, and one that found it at another address of the same target is
+  `still_there`. Each finding is opened with the person's rights. One that the person may not open, one of another organization, one
+  of a campaign that is kept away from AI applications and one that does not exist are all `not_found`, and say nothing else. The text
+  a sensor wrote is not sent. `left_running` counts those that still run, and `poll_after_seconds` says when to ask again: 60, or 300
+  when the newest of them has run for ten minutes. When none runs there is no time to ask again. Asking changes nothing.
 - **R8l.** `mark_duplicate` folds findings into others that are the same problem: 1 to 50 pairs in one call, each with the finding
   that becomes the duplicate (`finding_id`) and the one that stays (`duplicate_of`). It is "Mark as duplicate" of the console: the
   same right, rules and history.
@@ -343,6 +355,10 @@ Only the record exists. Nothing reads it yet: no page, API or undo.
 3e. **A check asked for** (R8j): given five findings of which one is out of the scope and one was checked five minutes ago, then three
    checks start in the person's name and the answer names the other two and why. Asked again while they run, it names the running
    checks and starts none.
+3f. **What became of the checks** (R8k): given 50 checks of which one is of another organization, one is of a finding out of the person's
+   sight and one does not exist, then those three give the same `not_found` and the others their result. Given checks that run, that
+   proved the fix, that found it again, that could prove nothing and that ended without an answer, then each says so, and the time to
+   ask again is there only while one runs.
 3g. **Duplicates** (R8l): given three pairs, when an application marks them where everything runs at once, then the person is still
    asked, once, and sees both findings of each pair. After the press each of the three is a duplicate of its original, which has
    its comments, and the history names the person and the application.
@@ -416,6 +432,7 @@ Only the record exists. Nothing reads it yet: no page, API or undo.
 - `request_retest` needs `findings:verify`, which also stands for closing: the tool only asks for a check, takes no status, target or
   check from the call, and reads each finding with the person's data scope first. What is left: an AI that was misled can use up the
   checks an organization may run at once (20) and send the check's traffic to targets in its scope.
+- `get_status` needs `findings:read`, as the list of checks on the page does, for every kind (R8k).
 - `mark_duplicate` needs `findings:triage`. Both findings of a pair are read with the person's data scope, campaign and AI limits
   before the page is made, again at the press, and the merge checks the rules once more with both rows locked. What is left: an AI
   that was misled can ask for a wrong merge; the person sees both findings before it happens.
@@ -482,6 +499,8 @@ Only the record exists. Nothing reads it yet: no page, API or undo.
 | 3d | `TestMCP_ThePageNamesTheTicketsOfEachProvider` |
 | 3e | `TestRequestRetestScopeRateRunning`, `TestRequestMany_SaysWhyAndNamesTheRunningRetest`, `TestMCP_RequestRetestEqualsTheConsole`, `TestMCP_RequestRetestStaysInItsLimits` |
 | R8j | `TestRequestRetest_SaysThatACleanCheckCanClose`, `TestRequestRetest_AsksWithWhatFollows`, `TestRequestRetest_HostileArguments`, `TestRequestRetest_NeedsAConnectionThatWasAllowedIt` |
+| R8k | `TestRetestStatus_EveryEnding`, `TestRetestStatus_WhenToAskAgain`, `TestRetestStatus_Arguments`, `TestRetestStatus_SendsNoSensorText`, `TestRequestRetest_SaysWhereToAsk` |
+| 3f | `TestRetestStatus_NotFoundSaysNothing`, `TestMCP_StatusOfRetests` |
 | 3g, R8l | `TestMarkDuplicate_FiftyPairsInOnePress`, `TestMCP_MarkDuplicateTakesFiftyLongPairs`, `change-pairs.test.tsx`, `TestMCP_MarkDuplicateEqualsTheConsole`, `TestMCP_MarkDuplicateStaysInItsLimits`, `TestMarkDuplicate_AlwaysAsksOnceForTheWholeList`, `TestMarkDuplicate_RefusesPairsThatDoNotFit`, `TestMarkDuplicate_HostileArguments`, `change-card.test.tsx` |
 | 3h, R8m | `TestCheckMarkDuplicate`, `TestMarkDuplicate_OffersTheOtherDirection`, `TestMarkDuplicate_KeepsTheMoreSevereOne`, `TestMarkDuplicateOf_RepositoryRechecksUnderLock`, `mark-duplicate-dialog.test.tsx` |
 | R12 | `TestMCP_ARepeatedCommentIsStoredOnce` |

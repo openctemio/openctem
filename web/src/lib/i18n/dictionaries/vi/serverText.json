@@ -235,6 +235,8 @@
   "serverText.finding.assigned.title": "Bạn được giao: {finding}",
   "serverText.finding.assigned_many.body": "{finding}",
   "serverText.finding.assigned_many.title": "Bạn được giao {count} phát hiện",
+  "serverText.finding.assigned_many_moved.body": "{finding}. {moved} phát hiện khác của bạn đổi trạng thái.",
+  "serverText.finding.assigned_many_moved.title": "Bạn được giao {count} phát hiện",
   "serverText.finding.assigned_watcher.body": "{message}",
   "serverText.finding.assigned_watcher.title": "Phát hiện đã được giao: {finding}",
   "serverText.finding.bulk_dismiss.announced.body": "Quyết định một mình theo mức phê duyệt của tổ chức: {decided}; gửi để phê duyệt: {grouped}; bỏ qua: {skipped}. Xem lại trong mục Phát hiện.",
