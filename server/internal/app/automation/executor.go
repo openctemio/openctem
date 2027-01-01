@@ -75,7 +75,9 @@ type WorkflowExecutor struct {
 	maxConcurrentPerTenant int                      // Max concurrent runs per tenant
 	tenantSlots            map[string]chan struct{} // Per-tenant run slots
 	tenantMu               sync.Mutex               // Guards tenantSlots
-	maxQueueWait           time.Duration            // How long a run waits for a slot
+	// held counts the runs this server has queued or running (tenantMu).
+	held         map[shared.ID]int
+	maxQueueWait time.Duration // How long a run waits for a slot
 }
 
 // WorkflowExecutorConfig holds configuration for the executor.
@@ -303,8 +305,8 @@ func (e *WorkflowExecutor) ExecuteWithTenant(ctx context.Context, runID shared.I
 
 	// Start the run
 	run.Start()
-	if err := e.runRepo.Update(execCtx, run); err != nil {
-		return fmt.Errorf("failed to start run: %w", err)
+	if err := e.claimRun(execCtx, run); err != nil {
+		return err
 	}
 
 	// Create execution context
@@ -337,6 +339,8 @@ func (e *WorkflowExecutor) ExecuteWithTenant(ctx context.Context, runID shared.I
 			}
 		}
 	}
+	// The counts of a continued run include the steps it finished before.
+	run.CompletedNodes, run.FailedNodes = stepCounts(run.NodeRuns)
 
 	// Execute the workflow graph
 	err = e.executeGraph(execCtx, workflowExecCtx)
@@ -348,6 +352,39 @@ func (e *WorkflowExecutor) ExecuteWithTenant(ctx context.Context, runID shared.I
 		return nil // waiting for a publisher, not a failure
 	}
 	return err
+}
+
+// claimRun stores the start of a pending run. With more than one server, only
+// the one that takes it executes it.
+func (e *WorkflowExecutor) claimRun(ctx context.Context, run *automationdom.Run) error {
+	claimer, ok := e.runRepo.(automationdom.RunClaimer)
+	if !ok {
+		if err := e.runRepo.Update(ctx, run); err != nil {
+			return fmt.Errorf("failed to start run: %w", err)
+		}
+		return nil
+	}
+	claimed, err := claimer.ClaimPending(ctx, run.TenantID, run.ID, *run.StartedAt)
+	if err != nil {
+		return fmt.Errorf("failed to start run: %w", err)
+	}
+	if !claimed {
+		return fmt.Errorf("run is not in pending state")
+	}
+	return nil
+}
+
+// stepCounts returns how many steps completed and how many failed.
+func stepCounts(steps []*automationdom.NodeRun) (completed, failed int) {
+	for _, s := range steps {
+		switch s.Status {
+		case automationdom.NodeRunStatusCompleted:
+			completed++
+		case automationdom.NodeRunStatusFailed:
+			failed++
+		}
+	}
+	return completed, failed
 }
 
 // errRunCanceled stops an execution whose run was canceled.
@@ -1143,6 +1180,7 @@ func (e *WorkflowExecutor) ExecuteAsync(runID shared.ID) {
 // SEC-WF12: Includes panic recovery to prevent resource leaks.
 func (e *WorkflowExecutor) ExecuteAsyncWithTenant(runID shared.ID, tenantID shared.ID) {
 	tenantKey := tenantID.String()
+	e.hold(runID, 1)
 
 	safego.Go(safego.With(e.logger, "run_id", runID), "workflow_run", func() {
 		// SEC-WF12: Track acquired resources for cleanup
@@ -1161,8 +1199,10 @@ func (e *WorkflowExecutor) ExecuteAsyncWithTenant(runID shared.ID, tenantID shar
 			if tenantSlot != nil {
 				<-tenantSlot
 			}
+			e.hold(runID, -1)
 		}()
 
+		ctx := context.Background()
 		deadline := time.NewTimer(e.maxQueueWait)
 		defer deadline.Stop()
 
@@ -1176,7 +1216,7 @@ func (e *WorkflowExecutor) ExecuteAsyncWithTenant(runID shared.ID, tenantID shar
 			case <-deadline.C:
 				e.logger.Warn("workflow run not started: no free tenant slot in time",
 					"run_id", runID, "tenant_id", tenantKey, "max_per_tenant", e.maxConcurrentPerTenant)
-				e.failRun(runID, fmt.Sprintf("not started: waited %s for a free slot (at most %d runs at once per organization)",
+				e.failWaiting(ctx, tenantID, runID, fmt.Sprintf("not started: waited %s for a free slot (at most %d runs at once per organization)",
 					e.maxQueueWait, e.maxConcurrentPerTenant))
 				return
 			}
@@ -1189,11 +1229,10 @@ func (e *WorkflowExecutor) ExecuteAsyncWithTenant(runID shared.ID, tenantID shar
 		case <-deadline.C:
 			e.logger.Warn("workflow run not started: no free slot in time",
 				"run_id", runID, "max_concurrent", e.maxConcurrentRuns)
-			e.failRun(runID, fmt.Sprintf("not started: waited %s for a free slot", e.maxQueueWait))
+			e.failWaiting(ctx, tenantID, runID, fmt.Sprintf("not started: waited %s for a free slot", e.maxQueueWait))
 			return
 		}
 
-		ctx := context.Background()
 		if err := e.ExecuteWithTenant(ctx, runID, tenantID); err != nil {
 			e.logger.Error("async workflow execution failed", "run_id", runID, "error", logger.SanitizeError(err))
 		}
@@ -1212,7 +1251,45 @@ func (e *WorkflowExecutor) tenantSlot(tenantKey string) chan struct{} {
 	return slot
 }
 
-// failRun marks a run that never started as failed (best effort).
+// ContinueIfIdle executes a waiting run unless this server already has it
+// queued or running (run recovery).
+func (e *WorkflowExecutor) ContinueIfIdle(tenantID, runID shared.ID) {
+	e.tenantMu.Lock()
+	busy := e.held[runID] > 0
+	e.tenantMu.Unlock()
+	if !busy {
+		e.ExecuteAsyncWithTenant(runID, tenantID)
+	}
+}
+
+// hold counts the goroutines of this server that have the run.
+func (e *WorkflowExecutor) hold(runID shared.ID, delta int) {
+	e.tenantMu.Lock()
+	defer e.tenantMu.Unlock()
+	if e.held == nil {
+		e.held = map[shared.ID]int{}
+	}
+	if e.held[runID] += delta; e.held[runID] <= 0 {
+		delete(e.held, runID)
+	}
+}
+
+// failWaiting fails a run this server could not start in time, unless another
+// server took it meanwhile.
+func (e *WorkflowExecutor) failWaiting(ctx context.Context, tenantID, runID shared.ID, reason string) {
+	claimer, ok := e.runRepo.(automationdom.RunClaimer)
+	if !ok {
+		e.failRun(runID, reason)
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	if _, err := claimer.FailPending(ctx, tenantID, runID, reason); err != nil {
+		e.logger.Error("mark workflow run failed", "run_id", runID.String(), "error", logger.SanitizeError(err))
+	}
+}
+
+// failRun marks a run as failed (best effort).
 func (e *WorkflowExecutor) failRun(runID shared.ID, reason string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()

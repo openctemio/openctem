@@ -98,6 +98,7 @@ describe('Console organizations list', () => {
     expect(state.queries.at(-1)).toEqual({
       search: '',
       owner: '',
+      ai: '',
       status: '',
       page: 1,
       perPage: 25,

@@ -444,3 +444,23 @@ func TestNotificationGroups_BatchFoldAndKEV_DB(t *testing.T) {
 		t.Fatalf("group counts %+v", g)
 	}
 }
+
+// A request that may not go alone, first in a batch, does not take away the
+// known-exploited urgency of the ones after it.
+func TestNotificationGroups_KEVAfterSummaryOnly_DB(t *testing.T) {
+	f := newGroupFixture(t, openSensorDB(t))
+	quiet := f.finding(t, f.tenant, f.asset, "P0")
+	kev := f.finding(t, f.tenant, f.asset, "P1")
+	mustExec(t, f.db, `UPDATE findings SET is_in_kev = true WHERE tenant_id = $1 AND id = $2`, f.tenant.String(), kev.String())
+	req := func(id shared.ID, atOnce bool) outbox.GroupAddRequest {
+		return outbox.GroupAddRequest{TenantID: f.tenant, IntegrationID: f.intg, Key: "finding_priority_escalated",
+			Window: 2 * time.Minute, Item: groupItem(id, "high"), UrgentAtOnce: atOnce}
+	}
+	res, err := f.repo.AddBatch(f.ctx, []outbox.GroupAddRequest{req(quiet, false), req(kev, true)}, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res[0].SendAlone || !res[1].SendAlone {
+		t.Fatalf("only the KEV finding goes alone: %+v", res)
+	}
+}

@@ -82,7 +82,7 @@ func TestLookupJobRoutes(t *testing.T) {
 	ctl := handler.NewSensorControlV2Handler(handler.NewIngestHandler(ingestSvc, sensorSvc, log), nil, nil, log)
 	repo := postgres.NewLookupJobRepository(db)
 	signer := &recordingSigner{}
-	svc := lookupjob.NewService(lookupjob.Config{Signer: signer, Timeout: 20 * time.Second, Poll: 50 * time.Millisecond}, repo, log)
+	svc := lookupjob.NewService(lookupjob.Config{Signer: signer, Timeout: 20 * time.Second, Poll: 50 * time.Millisecond}, repo, postgres.NewSensorRepository(db), log)
 	ctl.SetLookupJobs(handler.NewLookupJobHandler(svc, log))
 	receiver := ingest.NewV2Receiver(postgres.NewIngestReportRepository(db), postgres.NewIngestJobRepository(db),
 		postgres.NewIngestJobRepository(db), postgres.NewCommandRepository(db), protov2.DefaultLimits(), 100, log)
@@ -172,6 +172,35 @@ func TestLookupJobRoutes(t *testing.T) {
 	if !svc.Available(ctx, ctlookup.Capability) {
 		t.Fatal("not available with an online platform sensor")
 	}
+
+	// A grant that does not allow lookups counts at once.
+	narrow := func(value sql.NullString) {
+		t.Helper()
+		for _, id := range []shared.ID{ctSensor.ID, other.ID} {
+			if _, err := sqldb.ExecContext(ctx, `UPDATE sensor_grants SET capabilities = $2::text[] WHERE sensor_id = $1 AND tenant_id IS NULL`,
+				id.String(), value); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	narrow(sql.NullString{String: "{sast}", Valid: true})
+	mine, err := sensorRepo.GetByID(ctx, ctSensor.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := svc.Next(ctx, mine); !errors.Is(err, lookupjob.ErrNotEligible) {
+		t.Fatalf("next with a narrowed grant: %v", err)
+	}
+	// Other test sensors in this database may still serve lookups.
+	var served int
+	if err := sqldb.QueryRowContext(ctx, `SELECT count(*) FROM sensors WHERE tenant_id IS NULL AND scope = 'instance' AND status = 'active'
+		AND id NOT IN ($1, $2) AND $3 = ANY(effective_capabilities)`, ctSensor.ID.String(), other.ID.String(), ctlookup.Capability).Scan(&served); err != nil {
+		t.Fatal(err)
+	}
+	if served == 0 && svc.Available(ctx, ctlookup.Capability) {
+		t.Fatal("available although no grant allows it")
+	}
+	narrow(sql.NullString{})
 	if code, _ := do(ctKey, http.MethodGet, "/lookups/next", nil); code != http.StatusNoContent {
 		t.Fatalf("idle next: %d, want 204", code)
 	}
