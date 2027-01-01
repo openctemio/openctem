@@ -11,7 +11,7 @@ import (
 	"unicode"
 
 	"github.com/openctemio/openctem/server/internal/app/aiprompt"
-	"github.com/openctemio/openctem/server/pkg/domain/cirun"
+	"github.com/openctemio/openctem/server/internal/app/confirmedrepo"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 )
@@ -28,6 +28,9 @@ type Source struct {
 	// Repository: the asset is a code repository; Name is then its name.
 	Repository bool
 	Name       string
+	// Confirmed is set when the organization confirmed the repository and the
+	// reader may see the asset. nil says neither which of both is missing.
+	Confirmed *confirmedrepo.Repository
 }
 
 // Sources are the assets that could be read, by asset id.
@@ -39,8 +42,8 @@ type Around struct {
 	Text      string `json:"text"`
 }
 
-// The values of CodeAccess. The server chooses them; no text of a report is
-// ever one of them.
+// The fixed values of CodeAccess. The server chooses them; no text of a report
+// is ever one of them.
 const (
 	RecordedAround = "around"
 	RecordedLine   = "line"
@@ -56,6 +59,10 @@ const (
 	sayNotInRepository = "This was not scanned from a repository. Only what is recorded can be read."
 	sayNotPinned       = "The commit of the scan is not known. Use a file only if it holds the recorded line."
 	sayLeftOut         = "Lines of code are recorded and are not in this answer; left_out says why."
+	sayClaim           = "The repository in this finding is only a claim of a report."
+	sayReadAt          = "Read it with a tool you already have for this host, at this commit."
+	sayRead            = "Read it with a tool you already have for this host."
+	saySteps           = "If nothing reads it, get_guide has the steps in repository.md."
 	sayNotEnough       = "If you cannot read the code elsewhere: not enough data."
 )
 
@@ -69,7 +76,27 @@ type CodeAccess struct {
 	Also     []string `json:"also,omitempty"`
 	Pinned   bool     `json:"pinned"`
 	WhyNone  string   `json:"why_none,omitempty"`
-	Say      string   `json:"say,omitempty"`
+	// Fetch and Source are there only for a repository the organization
+	// confirmed (internal/app/confirmedrepo).
+	Fetch  *CodeFetch  `json:"fetch,omitempty"`
+	Source *CodeSource `json:"source,omitempty"`
+	Say    string      `json:"say,omitempty"`
+}
+
+// CodeFetch is one commit of a confirmed repository. The skills read this name.
+type CodeFetch struct {
+	URL    string `json:"url"`
+	Commit string `json:"commit"`
+}
+
+// CodeSource says where the code is on its code host.
+type CodeSource struct {
+	// Provider is that of the organization's Git connection, absent when it has
+	// none to this host: never guessed.
+	Provider string `json:"provider,omitempty"`
+	Host     string `json:"host"`
+	Project  string `json:"project"`
+	WebURL   string `json:"web_url,omitempty"`
 }
 
 // codeFacts is what CodeAccess needs beside the texts that go out.
@@ -83,6 +110,10 @@ type codeFacts struct {
 	pinned bool
 	// wholeFlow: every step of every data flow was built with its code.
 	wholeFlow bool
+	// claimed: a repository is named and not confirmed for this reader.
+	claimed bool
+	fetch   *CodeFetch
+	source  *CodeSource
 }
 
 // CodeAccess is nil when the evidence was not built or the finding is not in
@@ -92,11 +123,12 @@ func (d Details) CodeAccess() *CodeAccess {
 	if c == nil {
 		return nil
 	}
-	a := &CodeAccess{Pinned: c.pinned}
+	a := &CodeAccess{Pinned: c.pinned, Fetch: c.fetch, Source: c.source}
 	if c.named {
 		a.Also = []string{AlsoClone, AlsoOwnGit}
 	}
 	if c.dependency {
+		a.Say = strings.Join(c.sayWhere(), " ")
 		return a
 	}
 	a.Complete = new(bool)
@@ -125,11 +157,25 @@ func (d Details) CodeAccess() *CodeAccess {
 	if !c.pinned && a.WhyNone != WhyNotInRepository {
 		say = append(say, sayNotPinned)
 	}
+	say = append(say, c.sayWhere()...)
 	if a.Recorded == RecordedNone {
 		say = append(say, sayNotEnough)
 	}
 	a.Say = strings.Join(say, " ")
 	return a
+}
+
+// sayWhere says how the repository can be read, or that it is only a claim.
+func (c *codeFacts) sayWhere() []string {
+	switch {
+	case c.fetch != nil:
+		return []string{sayReadAt, saySteps}
+	case c.source != nil:
+		return []string{sayRead, saySteps}
+	case c.claimed:
+		return []string{sayClaim}
+	}
+	return nil
 }
 
 func (d Details) linesLeftOut() bool {
@@ -140,20 +186,73 @@ func (d Details) partLeftOut(parts ...string) bool {
 	return slices.ContainsFunc(d.LeftOut, func(l LeftOut) bool { return slices.Contains(parts, l.Part) })
 }
 
-func factsOf(f *vulnerability.Finding, sources Sources) *codeFacts {
-	c := &codeFacts{}
+// InCode reports whether CodeAccess is given for f: a finding in code or a
+// dependency that is no leaked secret.
+func InCode(f *vulnerability.Finding) bool {
+	known, _ := codeKind(f)
+	return known && !leakedSecret(f)
+}
+
+func codeKind(f *vulnerability.Finding) (known, dependency bool) {
 	switch f.Source() {
 	case vulnerability.FindingSourceSAST, vulnerability.FindingSourceSARIF, vulnerability.FindingSourceIaC:
+		return true, false
 	case vulnerability.FindingSourceSCA, vulnerability.FindingSourceSCATool, vulnerability.FindingSourceContainer:
-		c.dependency = true
-	default:
+		return true, true
+	}
+	return false, false
+}
+
+func factsOf(f *vulnerability.Finding, sources Sources) *codeFacts {
+	known, dependency := codeKind(f)
+	if !known {
 		return nil
 	}
-	src, known := sources[f.AssetID()]
-	c.pinned = commitOf(f) != ""
-	c.elsewhere = known && !src.Repository && f.LastSeenCommit() == "" && f.LastSeenBranch() == ""
-	c.named = src.Repository && repositoryName(src.Name) != "" && openable(f.FilePath())
+	c := &codeFacts{dependency: dependency}
+	src, read := sources[f.AssetID()]
+	commit := commitOf(f)
+	c.pinned = commit != ""
+	c.elsewhere = read && !src.Repository && f.LastSeenCommit() == "" && f.LastSeenBranch() == ""
+	// Nobody is sent to a file that holds secrets by its name.
+	if !src.Repository || repositoryName(src.Name) == "" || holdsSecrets(f.FilePath()) {
+		return c
+	}
+	c.named = openable(f.FilePath())
+	c.locate(src.Confirmed, f, commit)
 	return c
+}
+
+// locate says where the code is, once the organization confirmed the repository.
+// The host and the project come from there, the commit, file and line from the
+// report: what is not clean of them is left out.
+func (c *codeFacts) locate(r *confirmedrepo.Repository, f *vulnerability.Finding, commit string) {
+	if r == nil {
+		c.claimed = true
+		return
+	}
+	c.source = &CodeSource{Provider: r.Provider.String(), Host: r.Server(), Project: r.Project()}
+	if commit == "" || !c.named {
+		return
+	}
+	c.source.WebURL = r.WebURL(commit, f.FilePath(), f.StartLine())
+	if url := r.CloneURL(); url != "" {
+		c.fetch = &CodeFetch{URL: url, Commit: commit}
+	}
+}
+
+// secretFileRE are names of files that are there to hold secrets.
+var secretFileRE = regexp.MustCompile(`(?i)(?:^|/)(?:` +
+	`\.env(?:\.[^/]*)?|[^/]+\.env|\.envrc|` +
+	`[^/]*\.(?:pem|key|p12|pfx|pkcs12|jks|keystore|kdbx?|ppk|asc|tfvars|tfstate)(?:\.(?:bak|backup|old|orig|enc))?|` +
+	`id_(?:rsa|dsa|ecdsa|ed25519)[^/]*|` +
+	`\.(?:netrc|npmrc|pypirc|pgpass|htpasswd|git-credentials|dockercfg|vault-token)|_netrc|kubeconfig|` +
+	`\.(?:ssh|aws|gnupg)/.*|\.docker/config\.json|` +
+	`(?:credentials?|secrets?|passwords?)(?:\.(?:json|ya?ml|toml|ini|txt|xml|csv|properties|conf|cfg|enc))?` +
+	`)$`)
+
+// holdsSecrets reports whether the name of a file says that it holds secrets.
+func holdsSecrets(path string) bool {
+	return secretFileRE.MatchString(strings.ReplaceAll(path, `\`, "/"))
 }
 
 // openable reports whether an application may be asked to open the path in its
@@ -167,11 +266,7 @@ func openable(path string) bool {
 	})
 }
 
-var (
-	commitRE   = regexp.MustCompile(`^(?:[0-9a-f]{40}|[0-9a-f]{64})$`)
-	repoHostRE = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]*$`)
-	repoPathRE = regexp.MustCompile(`^[a-z0-9._~-]+(?:/[a-z0-9._~-]+)+$`)
-)
+var commitRE = regexp.MustCompile(`^(?:[0-9a-f]{40}|[0-9a-f]{64})$`)
 
 func commitOf(f *vulnerability.Finding) string {
 	if c := f.LastSeenCommit(); commitRE.MatchString(c) {
@@ -183,22 +278,11 @@ func commitOf(f *vulnerability.Finding) string {
 // repositoryName is host/owner/name, built from the parts of the asset's name:
 // never a user, password, port or query. "" when the name is not one.
 func repositoryName(name string) string {
-	if i := strings.IndexAny(name, "?#"); i >= 0 {
-		name = name[:i]
+	a, ok := confirmedrepo.ParseName(name)
+	if out := a.Name(); ok && clean(out) == out {
+		return out
 	}
-	// Without a scheme or a user, the first segment is a host only with a dot.
-	if first, _, _ := strings.Cut(name, "/"); !strings.ContainsAny(first, ".:@") {
-		return ""
-	}
-	host, path := cirun.RepositoryFromURL(name)
-	if !repoHostRE.MatchString(host) || !repoPathRE.MatchString(path) {
-		return ""
-	}
-	out := host + "/" + path
-	if clean(out) != out {
-		return ""
-	}
-	return out
+	return ""
 }
 
 // place adds to a location in code where that code is.

@@ -101,6 +101,21 @@ func tierRank(t Tier) int {
 	}
 }
 
+type actingOnKey struct{}
+
+// ActingOn returns ctx for an act on tenantID, where that is not the
+// organization of the request (one chosen on a consent screen). A step-up
+// stands where it was made, so the gate must be told where the act lands.
+func ActingOn(ctx context.Context, tenantID string) context.Context {
+	return context.WithValue(ctx, actingOnKey{}, tenantID)
+}
+
+// ActedOn returns the organization set by ActingOn, or "".
+func ActedOn(ctx context.Context) string {
+	id, _ := ctx.Value(actingOnKey{}).(string)
+	return id
+}
+
 // TieredGate is a shared.RecentAuthGate that also checks a tier other than
 // critical (middleware.RecentAuthGate).
 type TieredGate interface {

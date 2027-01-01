@@ -398,6 +398,18 @@ func (a *Authority) CoversRepository(name string) (Via, bool) {
 	return Via{}, false
 }
 
+// OwnRepository reports whether the organization named the repository as its
+// own: an entry of CoversRepository that belongs to no bug-bounty program, whose
+// repositories are another organization's.
+func (a *Authority) OwnRepository(name string) bool {
+	if a == nil {
+		return false
+	}
+	return slices.ContainsFunc(a.targets, func(t *scopedom.Target) bool {
+		return t != nil && !t.IsProgramEntry() && t.TargetType() == scopedom.TargetTypeRepository && a.coversForm(t, name)
+	})
+}
+
 // CoversAt is Covers for a probe of the given tier (RFC-054 §4.2 step 6): an
 // entry covers only when its max_tier is at or above tier. As in Covers, a
 // verified domain never authorizes; it only proves.

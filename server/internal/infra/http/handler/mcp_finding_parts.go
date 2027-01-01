@@ -38,7 +38,8 @@ import (
 // MCPWorkReaders are the services behind the parts of a finding and my_work.
 // Every method is tenant-scoped; ListTasks and the queues also apply the
 // caller's data scope. ListFindingApprovals, List and FindingLinks do not:
-// they are called only for a finding the caller already read.
+// they are called only for a finding the caller already read. Neither does
+// ListByIDs: what it returns is opened as the caller before it is answered.
 type MCPWorkReaders struct {
 	Approvals mcpApprovalReader
 	Retests   mcpRetestReader
@@ -46,6 +47,8 @@ type MCPWorkReaders struct {
 	Tasks     mcpTaskReader
 	Inbox     mcpInboxReader
 	Changes   mcpChangeReader
+	// SLAClock tells a corrected deadline; left nil the block is left out.
+	SLAClock FindingSLAClockReader
 }
 
 type mcpApprovalReader interface {
@@ -56,6 +59,9 @@ type mcpApprovalReader interface {
 
 type mcpRetestReader interface {
 	List(ctx context.Context, tenantID, findingID shared.ID, limit int) ([]*retestdom.Retest, error)
+	// ListByIDs returns the retests of the tenant among ids. It applies no
+	// data scope: the caller opens each finding as the person.
+	ListByIDs(ctx context.Context, tenantID shared.ID, ids []shared.ID) ([]*retestdom.Retest, error)
 }
 
 type mcpTicketReader interface {
@@ -234,6 +240,8 @@ type mcpFindingFacts struct {
 	CWE           []string   `json:"cwe,omitempty"`
 	CVSSScore     *float64   `json:"cvss_score,omitempty"`
 	CVSSVector    string     `json:"cvss_vector,omitempty"`
+	// SLACorrection: the deadline was put back after a fault of the platform.
+	SLACorrection *FindingSLACorrectionResponse `json:"sla_correction,omitempty"`
 }
 
 func toFindingFacts(f *vulnerability.Finding) mcpFindingFacts {
@@ -275,6 +283,9 @@ type mcpFindingDetail struct {
 	mcpFindingDTO
 	mcpFindingTarget
 	mcpFindingFacts
+	// NotSeenNote and HeldNote say not_seen_since and held in words.
+	NotSeenNote string `json:"not_seen_note,omitempty"`
+	HeldNote    string `json:"held_note,omitempty"`
 }
 
 func (h *MCPHandler) toolGetFinding(ctx context.Context, tenantID string, raw json.RawMessage) (any, error) {
@@ -325,7 +336,42 @@ func (h *MCPHandler) toolGetFinding(ctx context.Context, tenantID string, raw js
 		}
 		seen.Finding["parts"] = parts
 	}
-	return untrustedResult(seen.Finding, seen.meta()), nil
+	meta := seen.meta()
+	if err := h.addAICheck(ctx, tenantID, seen, len(details) > 0, meta); err != nil {
+		return nil, err
+	}
+	return untrustedResult(seen.Finding, meta), nil
+}
+
+// addAICheck puts the current AI result of the finding into meta, as codes. Its
+// words (why, and who wrote them) go into the finding's untrusted part, and
+// only to a caller that would get the comment they are. counted: this call
+// already counted the finding as read with details.
+func (h *MCPHandler) addAICheck(ctx context.Context, tenantID string, seen findingSeen, counted bool, meta map[string]any) error {
+	f := seen.finding
+	checks, err := h.findings.FindingAIChecks(ctx, tenantID, []*vulnerability.Finding{f})
+	if err != nil {
+		return err
+	}
+	c, ok := checks[f.ID()]
+	if !ok {
+		return nil
+	}
+	meta["ai_check"] = toMCPAICheck(c)
+	if seen.refusal != "" || c.CommentID.IsZero() {
+		return nil
+	}
+	why, author, suspicious, err := h.details.CommentText(ctx, f, c.CommentID, connectionOf(ctx))
+	if err != nil {
+		h.logger.Warn("mcp: words of an AI result", "error", logger.SanitizeError(err))
+		return nil
+	}
+	if why == "" || !counted && h.countDetails(ctx, f.ID()) > 0 {
+		return nil
+	}
+	detailsNoteFrom(ctx).addText(f.ID(), "ai_check_why", "", suspicious)
+	seen.Finding["ai_check"] = map[string]any{"why": why, "by": mcpWho(author.String(), actingUser(ctx))}
+	return nil
 }
 
 var errPartNotAvailable = errors.New("not available on this server")

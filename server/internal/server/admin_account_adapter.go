@@ -91,7 +91,7 @@ func (d adminAccountDirectory) PromotionAccountByID(ctx context.Context, userID 
 // app (auth.VerifyFreshTOTP: a code once, never a password or a recovery
 // code, a wrong one counts toward the account lockout).
 func (d adminAccountDirectory) VerifyAccountCode(ctx context.Context, userID shared.ID, code string) error {
-	err := d.auth.VerifyFreshTOTP(ctx, userID.String(), code)
+	err := d.auth.VerifyFreshTOTP(ctx, userID.String(), "", code)
 	switch {
 	case err == nil:
 		return nil

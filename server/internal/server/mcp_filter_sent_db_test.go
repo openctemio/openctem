@@ -4,6 +4,7 @@ package server
 // (docs/specs/mcp-finding-details.md, R32 to R35), over the real endpoint.
 
 import (
+	"net/url"
 	"slices"
 	"strings"
 	"testing"
@@ -30,8 +31,11 @@ func toldApart(known, rest string, ask func(text string) string) string {
 	return rest
 }
 
-// quietly is an answer without what the caller typed itself.
-func quietly(out, typed string) string { return strings.ReplaceAll(out, typed, "") }
+// quietly is an answer without what the caller typed itself, as it is and as it
+// stands in the link of the list (console_url).
+func quietly(out, typed string) string {
+	return strings.NewReplacer(typed, "", url.QueryEscape(typed), "").Replace(out)
+}
 
 // asker calls tools as the person's application, over a new connection every
 // few calls: one connection may not ask that often.

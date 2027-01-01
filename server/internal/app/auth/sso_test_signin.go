@@ -72,6 +72,9 @@ const (
 	SSOTestDetailMissing   = "missing"
 	SSOTestDetailMalformed = "malformed"
 	SSOTestDetailOther     = "other"
+	// Which part of a refused client was not accepted.
+	SSOTestDetailSecret = "secret"
+	SSOTestDetailApp    = "app"
 )
 
 var (
@@ -87,10 +90,32 @@ var (
 )
 
 // tokenEndpointError is a refusal of the provider's token endpoint. code is
-// one of the standard OAuth error codes, "" for anything else.
+// one of the standard OAuth error codes, "" for anything else; detail says which
+// part of the client was refused, when the provider's error number does.
 type tokenEndpointError struct {
-	code  string
-	cause error
+	code   string
+	detail string
+	cause  error
+}
+
+// refusedClientDetail reads the error number of Microsoft that says whether the
+// secret or the application was not accepted. None of the provider's text is
+// kept.
+func refusedClientDetail(body []byte) string {
+	var e struct {
+		Description string `json:"error_description"`
+	}
+	if json.Unmarshal(body, &e) != nil {
+		return ""
+	}
+	switch number, _, _ := strings.Cut(e.Description, ":"); number {
+	case "AADSTS7000215":
+		return SSOTestDetailSecret
+	case "AADSTS700016":
+		return SSOTestDetailApp
+	default:
+		return ""
+	}
 }
 
 func (e *tokenEndpointError) Error() string {
@@ -199,6 +224,10 @@ type ssoTestRecord struct {
 	Nonce           string   `json:"nonce,omitempty"`
 	CodeVerifier    string   `json:"code_verifier,omitempty"`
 	BindingHash     string   `json:"binding_hash,omitempty"`
+	// DraftID and DraftRevision name the stored setup under test
+	// (sso_draft_test_signin.go); empty for values that were typed.
+	DraftID       string `json:"draft_id,omitempty"`
+	DraftRevision int    `json:"draft_revision,omitempty"`
 }
 
 // ssoStoredResult is a result with its owner, so only the administrator who
@@ -206,6 +235,7 @@ type ssoTestRecord struct {
 type ssoStoredResult struct {
 	TenantID    string        `json:"tenant_id"`
 	RequesterID string        `json:"requester_id"`
+	DraftID     string        `json:"draft_id,omitempty"`
 	Result      SSOTestResult `json:"result"`
 }
 
@@ -236,6 +266,16 @@ func (s *SSOService) StartProviderTest(ctx context.Context, tenantID shared.ID, 
 		return nil, err
 	}
 
+	return s.openProviderTest(ctx, app, ssoTestRecord{
+		TenantID: tenantID.String(), RequesterID: requesterID, Provider: in.Provider,
+		ClientID: in.ClientID, SecretEncrypted: secret, Directory: in.TenantIdentifier,
+		Scopes: scopes, AllowedDomains: in.AllowedDomains, RedirectURI: redirectURI,
+	})
+}
+
+// openProviderTest stores the values under a one-time token and marks the test
+// as waiting.
+func (s *SSOService) openProviderTest(ctx context.Context, app string, rec ssoTestRecord) (*SSOTestStart, error) {
 	testID, err := randomToken(16)
 	if err != nil {
 		return nil, err
@@ -244,18 +284,14 @@ func (s *SSOService) StartProviderTest(ctx context.Context, tenantID shared.ID, 
 	if err != nil {
 		return nil, err
 	}
-	rec := ssoTestRecord{
-		TestID: testID, TenantID: tenantID.String(), RequesterID: requesterID, Provider: in.Provider,
-		ClientID: in.ClientID, SecretEncrypted: secret, Directory: in.TenantIdentifier,
-		Scopes: scopes, AllowedDomains: in.AllowedDomains, RedirectURI: redirectURI,
-	}
+	rec.TestID = testID
 	if err := putTestJSON(ctx, s.tests, ssoTestLinkPrefix+hashTestToken(token), rec, samlTestLinkTTL); err != nil {
 		return nil, err
 	}
 	if err := s.putTestResult(ctx, rec, SSOTestResult{Status: SSOTestPending}); err != nil {
 		return nil, err
 	}
-	return &SSOTestStart{TestID: testID, URL: app + SSOTestPath + in.Provider, Token: token,
+	return &SSOTestStart{TestID: testID, URL: app + SSOTestPath + rec.Provider, Token: token,
 		ExpiresAt: time.Now().Add(samlTestLinkTTL).UTC()}, nil
 }
 
@@ -345,11 +381,13 @@ func (s *SSOService) BeginProviderTest(ctx context.Context, provider, token stri
 }
 
 // resolved is the tested configuration as a sign-in resolves a saved one. It
-// admits nobody new.
+// admits nobody new. A draft has no typed workspace domain: any Workspace
+// account passes its test, and that account's domain is what is stored.
 func (rec ssoTestRecord) resolved(secret string) *resolvedProvider {
 	return &resolvedProvider{
 		provider: identityproviderdom.Provider(rec.Provider), clientID: rec.ClientID, clientSecret: secret,
 		tenantIdentifier: rec.Directory, scopes: rec.Scopes, allowedDomains: rec.AllowedDomains, source: "test",
+		anyWorkspace: rec.DraftID != "",
 	}
 }
 
@@ -367,9 +405,12 @@ func (s *SSOService) CompleteProviderTest(ctx context.Context, in SSOTestCallbac
 	if !ok || rec.Provider != in.Provider {
 		return ErrSSOTestLinkInvalid
 	}
-	res := s.runProviderTest(ctx, rec, in)
+	res, workspace := s.runProviderTest(ctx, rec, in)
 	now := time.Now().UTC()
 	res.CheckedAt = &now
+	if rec.DraftID != "" {
+		res = s.recordDraftTest(ctx, rec, res, workspace)
+	}
 	s.logger.Info("identity provider sign-in test finished", "provider", rec.Provider, "tenant_id", rec.TenantID,
 		"status", res.Status, "reason", res.Reason, "detail", res.Detail)
 	return s.putTestResult(ctx, rec, res)
@@ -377,9 +418,10 @@ func (s *SSOService) CompleteProviderTest(ctx context.Context, in SSOTestCallbac
 
 // runProviderTest runs the checks of a sign-in on the tested values and stops
 // before anything is read from or written to accounts.
-func (s *SSOService) runProviderTest(ctx context.Context, rec ssoTestRecord, in SSOTestCallback) SSOTestResult {
-	failed := func(reason, detail string) SSOTestResult {
-		return SSOTestResult{Status: SSOTestFailed, Reason: reason, Detail: detail}
+// workspace is the Google Workspace of the account that passed.
+func (s *SSOService) runProviderTest(ctx context.Context, rec ssoTestRecord, in SSOTestCallback) (res SSOTestResult, workspace string) {
+	failed := func(reason, detail string) (SSOTestResult, string) {
+		return SSOTestResult{Status: SSOTestFailed, Reason: reason, Detail: detail}, ""
 	}
 	if !bindingMatches(in.BrowserBinding, rec.BindingHash) {
 		return failed(SSOTestReasonOtherBrowser, "")
@@ -409,7 +451,7 @@ func (s *SSOService) runProviderTest(ctx context.Context, rec ssoTestRecord, in 
 	if err != nil {
 		return failed(ssoTestReasonOf(err))
 	}
-	res := SSOTestResult{Status: SSOTestPassed, Email: got.info.Email, Name: got.info.Name}
+	res = SSOTestResult{Status: SSOTestPassed, Email: got.info.Email, Name: got.info.Name}
 	if at := strings.LastIndex(res.Email, "@"); at >= 0 {
 		res.Domain = strings.ToLower(res.Email[at+1:])
 	}
@@ -418,7 +460,10 @@ func (s *SSOService) runProviderTest(ctx context.Context, rec ssoTestRecord, in 
 			res.DomainVerified = &v
 		}
 	}
-	return res
+	if got.rp.provider == identityproviderdom.ProviderGoogleWorkspace {
+		workspace = strings.ToLower(strings.TrimSpace(got.claims.HD))
+	}
+	return res, workspace
 }
 
 // ssoTestReasonOf names the reason and detail of a refused redemption.
@@ -426,7 +471,7 @@ func ssoTestReasonOf(err error) (reason, detail string) {
 	var refused *tokenEndpointError
 	switch {
 	case errors.As(err, &refused) && (refused.code == "invalid_client" || refused.code == "unauthorized_client"):
-		return SSOTestReasonClientRefused, ""
+		return SSOTestReasonClientRefused, refused.detail
 	case errors.Is(err, ErrSSOExchangeFailed):
 		return SSOTestReasonExchangeFailed, ""
 	case errors.Is(err, ErrEmailUnverifiedAtIDP):
@@ -476,12 +521,35 @@ func ssoTestTokenDetail(err error) string {
 func (s *SSOService) putTestResult(ctx context.Context, rec ssoTestRecord, res SSOTestResult) error {
 	res.TestID = rec.TestID
 	return putTestJSON(ctx, s.tests, ssoTestResultPrefix+rec.TestID,
-		ssoStoredResult{TenantID: rec.TenantID, RequesterID: rec.RequesterID, Result: res}, samlTestResultTTL)
+		ssoStoredResult{TenantID: rec.TenantID, RequesterID: rec.RequesterID, DraftID: rec.DraftID, Result: res},
+		samlTestResultTTL)
 }
 
 // ProviderTestResult returns a result to the administrator who started the
 // test, in the same organization; anything else reads as not found.
 func (s *SSOService) ProviderTestResult(ctx context.Context, tenantID shared.ID, requesterID, testID string) (*SSOTestResult, error) {
+	stored, err := s.storedTestResult(ctx, tenantID, requesterID, testID)
+	if err != nil {
+		return nil, err
+	}
+	return &stored.Result, nil
+}
+
+// DraftTestResult is ProviderTestResult for a test of a stored draft, and says
+// which draft. A test of typed values is not found here.
+func (s *SSOService) DraftTestResult(ctx context.Context, tenantID shared.ID, requesterID, testID string) (*SSOTestResult, shared.ID, error) {
+	stored, err := s.storedTestResult(ctx, tenantID, requesterID, testID)
+	if err != nil {
+		return nil, shared.ID{}, err
+	}
+	draftID, err := shared.IDFromString(stored.DraftID)
+	if err != nil {
+		return nil, shared.ID{}, ErrSSOTestNotFound
+	}
+	return &stored.Result, draftID, nil
+}
+
+func (s *SSOService) storedTestResult(ctx context.Context, tenantID shared.ID, requesterID, testID string) (*ssoStoredResult, error) {
 	if !isTestID(testID) || requesterID == "" {
 		return nil, ErrSSOTestNotFound
 	}
@@ -494,5 +562,5 @@ func (s *SSOService) ProviderTestResult(ctx context.Context, tenantID shared.ID,
 		stored.TenantID != tenantID.String() || stored.RequesterID != requesterID {
 		return nil, ErrSSOTestNotFound
 	}
-	return &stored.Result, nil
+	return &stored, nil
 }

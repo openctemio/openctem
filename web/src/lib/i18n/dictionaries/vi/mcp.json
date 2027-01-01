@@ -286,6 +286,7 @@
   "mcp.connections.disconnectDesc": "Ứng dụng mất quyền truy cập ngay lập tức. Muốn dùng lại, hãy kết nối lại từ ứng dụng.",
   "mcp.connections.disconnectFailed": "Không ngắt kết nối được ứng dụng",
   "mcp.connections.disconnectTitle": "Ngắt kết nối {name}?",
+  "mcp.connections.disconnectTitleOf": "Ngắt {app} của {name}?",
   "mcp.connections.disconnected": "Đã ngắt kết nối {name}",
   "mcp.connections.emptyTitle": "Chưa có ứng dụng nào được kết nối",
   "mcp.connections.endsOn": "kết thúc {date}",

@@ -37,7 +37,7 @@ var _ identityprovider.UsageReader = (*ConnectionUsageRepository)(nil)
 // too many people who may lose access: an identity counts for the connection
 // asked about whatever bound it, and as another way in only when an
 // organization's sign-on bound it.
-const connectionUsageSQL = `
+var connectionUsageSQL = `
 WITH conn AS (
 	SELECT p.id, NULL::uuid AS scope, ` + workingOIDCSQL + ` AS working,
 	       CASE p.provider
@@ -67,7 +67,7 @@ WITH conn AS (
 	 WHERE m.tenant_id = $1 AND m.status = 'active' AND (m.expires_at IS NULL OR m.expires_at > now())
 	 GROUP BY m.user_id, u.password_hash
 ), owner AS MATERIALIZED (
-	SELECT r.user_id, COALESCE(f.enabled, FALSE) AS two_factor
+	SELECT r.user_id, COALESCE(f.enabled AND ` + factorCountsSQL("f", "$1") + `, FALSE) AS two_factor
 	  FROM user_roles r LEFT JOIN user_mfa f ON f.user_id = r.user_id
 	 WHERE r.tenant_id = $1 AND r.role_id = $6
 ), way AS (
