@@ -52,7 +52,7 @@ func newInboxHarness(t *testing.T) *inboxHarness {
 	router := infrahttp.NewChiRouter()
 	registerVulnerabilityRoutes(router, handler.NewVulnerabilityHandler(vulnSvc, validator.New(), log), nil, nil, nil, auth, nil)
 	registerRemediationTaskRoutes(router, handler.NewRemediationTaskHandler(tasks, log), nil, auth, nil, passthrough, log)
-	registerInboxRoutes(router, handler.NewInboxHandler(inboxapp.NewService(vulnSvc, tasks, nil), log), auth, nil)
+	registerInboxRoutes(router, handler.NewInboxHandler(inboxapp.NewService(vulnSvc, tasks, nil).WithChecklists(postgres.NewPentestCampaignChecklistRepository(db)), log), auth, nil)
 
 	ds.srv.Close()
 	ds.srv = httptest.NewServer(router.(interface{ Handler() http.Handler }).Handler())
@@ -238,6 +238,10 @@ func TestInboxSummary_CountsEqualTheirLists(t *testing.T) {
 			"tasks":          inboxTaskList,
 			"ready_to_close": "/api/v1/findings/closure/proposals?per_page=1",
 		}
+		// The caller with every permission also counts checklists.
+		if _, ok := sum.Queues["checklists"]; ok {
+			lists["checklists"] = "/api/v1/me/inbox/checklists"
+		}
 		if len(sum.Queues) != len(lists) {
 			t.Errorf("%s queues = %v, want every one of %d", c.name, sum.Queues, len(lists))
 		}
@@ -253,7 +257,7 @@ func TestInboxSummary_CountsEqualTheirLists(t *testing.T) {
 		}
 		q := sum.Queues
 		// Nobody in this seed both fixes and checks one finding.
-		if want := q["assigned"] + q["review"] + q["requested"] + q["expiring"] + q["tasks"] + q["ready_to_close"] + q["to_review"]; sum.Total != want {
+		if want := q["assigned"] + q["review"] + q["requested"] + q["expiring"] + q["tasks"] + q["ready_to_close"] + q["to_review"] + q["checklists"]; sum.Total != want {
 			t.Errorf("%s total = %d, want %d (%v)", c.name, sum.Total, want, q)
 		}
 	}

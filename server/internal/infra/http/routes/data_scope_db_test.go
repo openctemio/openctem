@@ -278,7 +278,7 @@ func newDSHarness(t *testing.T) *dsHarness {
 	inboxVuln.SetApprovalRepository(postgres.NewFindingApprovalRepository(db))
 	inboxTasks := appremediation.NewTaskService(postgres.NewRemediationTaskRepository(db), log)
 	inboxTasks.SetDataScope(enforcer)
-	registerInboxRoutes(router, handler.NewInboxHandler(inboxapp.NewService(inboxVuln, inboxTasks, nil), log), auth, nil)
+	registerInboxRoutes(router, handler.NewInboxHandler(inboxapp.NewService(inboxVuln, inboxTasks, nil).WithChecklists(postgres.NewPentestCampaignChecklistRepository(db)), log), auth, nil)
 
 	// Asset sub-resources outside /assets/<uuid>: services, state history,
 	// relationships, relationship suggestions, dedup reviews.

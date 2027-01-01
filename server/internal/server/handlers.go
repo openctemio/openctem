@@ -2915,7 +2915,11 @@ func newInboxService(svc *Services) *inboxapp.Service {
 	if svc.ModuleGate != nil {
 		modules = svc.ModuleGate
 	}
-	return inboxapp.NewService(svc.Vulnerability, tasks, modules)
+	inbox := inboxapp.NewService(svc.Vulnerability, tasks, modules)
+	if svc.PentestChecklists != nil {
+		inbox.WithChecklists(svc.PentestChecklists)
+	}
+	return inbox
 }
 
 // newMCPWorkReaders are the services behind the parts of a finding and

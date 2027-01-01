@@ -60,18 +60,21 @@ test(
 
     const qv = await apiGet<QuickViews>(page, '/api/v1/findings/quick-views')
     const view = (key: string) => qv.views.find((v) => v.key === key)!
+    // Assigned to me also counts the checklist rows above its findings.
+    const checklists = await apiGet<{ total: number }>(page, '/api/v1/me/inbox/checklists')
     for (const [tab, key] of [
       [/Assigned to me/, 'my_queue'],
       [/My team/, 'my_team'],
       [/Acceptances expiring/, 'my_accepted_expiring'],
     ] as const) {
       const count = await tabCount(page, tab)
-      expect(count, `${key} tab count`).toBe(view(key).count)
+      const rows = key === 'my_queue' ? checklists.total : 0
+      expect(count, `${key} tab count`).toBe(view(key).count + rows)
       const list = await apiGet<{ total: number }>(
         page,
         `/api/v1/findings?${view(key).params}&per_page=1`
       )
-      expect(list.total, `${key} list total`).toBe(count)
+      expect(list.total, `${key} list total`).toBe(count - rows)
     }
 
     const queue = await apiGet<{ queue_counts: { review: number; requested: number } }>(

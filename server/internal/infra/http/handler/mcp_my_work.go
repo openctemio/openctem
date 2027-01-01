@@ -45,11 +45,14 @@ const (
 )
 
 const mcpMyWorkDescription = "What is waiting for the user, in one answer: counts (findings related to them, due within three days, decisions " +
-	"to make, their own requests, accepted risks that end soon, remediation tasks), the first findings by deadline, their " +
+	"to make, their own requests, accepted risks that end soon, remediation tasks, fixes ready to close, and checklists: the number of " +
+	"checklists of open pentest campaigns with items assigned to them that have no result, where their campaign role lets them record one (lead or tester); a count only, without the campaigns or items), " +
+	"the first findings by deadline, their " +
 	"requests that are open or were decided since the given time, requests they may decide, their tasks, and their active " +
 	"pentest campaigns with the next action, and changes: the findings related to them on which something happened since then, " +
 	"oldest first (what names the kinds, where history may be read). With changes_more call again with changes_after. Each row has a link. Send the cursor of the last answer as since to see " +
-	"what was decided in between. not_included names parts this connection may not read. page and limit apply to campaigns." + mcpUntrustedHint
+	"what was decided in between. It covers findings, finding status requests, remediation tasks and pentest campaigns; compliance " +
+	"assessments, other approvals and work kept outside OpenCTEM are not in it. not_included names parts this connection may not read. page and limit apply to campaigns." + mcpUntrustedHint
 
 const mcpMyWorkSchema = `{"type":"object","properties":{` +
 	`"since":{"type":"string","description":"RFC 3339 time, e.g. the cursor of the last answer: requests decided since then (default 7 days, at most 90)"},` +
@@ -218,7 +221,8 @@ func (h *MCPHandler) workWaiting(ctx context.Context, tenantID, user string, out
 	}
 	q := sum.Queues
 	out.meta["waiting"] = InboxQueuesResponse{Assigned: q.Assigned, Team: q.Team, DueSoon: q.DueSoon, Review: q.Review,
-		Requested: q.Requested, Expiring: q.Expiring, Tasks: q.Tasks, ReadyToClose: q.ReadyToClose, ToReview: q.ToReview}
+		Requested: q.Requested, Expiring: q.Expiring, Tasks: q.Tasks, ReadyToClose: q.ReadyToClose, ToReview: q.ToReview,
+		Checklists: q.Checklists}
 	if sum.Total != nil {
 		out.meta["waiting_total"] = *sum.Total
 	}
