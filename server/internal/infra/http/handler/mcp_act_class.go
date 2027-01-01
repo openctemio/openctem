@@ -38,8 +38,8 @@ var mcpActClasses = map[string]actClass{ //nolint:gochecknoglobals // the one re
 	toolNameDraftPentestFinding: actOther,
 	// A check reaches the target.
 	toolNameRequestRetest: actOther,
-	// Tasks can be changed or cancelled again; nothing is sent anywhere.
-	toolNameSaveTasks: actWork,
+	// Work on tasks, not on findings: counted with the changes of an hour.
+	toolNameSaveTasks: actOther,
 }
 
 func classOfAct(tool string) actClass { return mcpActClasses[tool] }

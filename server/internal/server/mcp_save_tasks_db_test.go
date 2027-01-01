@@ -5,12 +5,15 @@ package server
 // routes. Real router, OAuth tokens, services and database.
 
 import (
+	"context"
 	"encoding/json"
+	"github.com/openctemio/openctem/server/internal/infra/redis"
 	"net/http"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
 	remediationdom "github.com/openctemio/openctem/server/pkg/domain/remediation"
@@ -388,5 +391,76 @@ func TestMCP_SaveTasksManyAtOnceCanBeAsked(t *testing.T) {
 	}
 	if out := r.act(r.p, "save_tasks", tasksOf(one(r.free))); confirmationID(out) != "" || r.taskCount() == before {
 		t.Errorf("one finding did not run at once: %.700s", out)
+	}
+}
+
+// actTally counts the records of the changes of an application, up to limit.
+type actTally struct{ n, limit int }
+
+func (c *actTally) AllowN(_ context.Context, _ string, n int) (*redis.MiddlewareRateLimitResult, error) {
+	if c.n+n > c.limit {
+		return &redis.MiddlewareRateLimitResult{Remaining: c.limit - c.n, RetryAt: time.Now().Add(time.Hour)}, nil
+	}
+	c.n += n
+	return &redis.MiddlewareRateLimitResult{Allowed: true}, nil
+}
+
+// A task made from a group counts the findings it takes for the day, not one.
+func TestMCP_SaveTasksCountsWhatItAdds(t *testing.T) {
+	r := newTaskRig(t)
+	group := tasksOf(map[string]any{"group": taskKey})
+	before := r.taskCount()
+	tally := &actTally{limit: 1}
+	r.handlers.MCP.SetActRecordLimit(tally)
+	if got, out := r.save(r.p, group); got.State != "refused" || !strings.Contains(out, "rate_limited") || r.taskCount() != before {
+		t.Fatalf("two findings with room for one: %.900s", out)
+	}
+	tally.n, tally.limit = 0, 100
+	if got, out := r.save(r.p, group); got.State != "done" || tally.n != 2 {
+		t.Fatalf("counted %d, want 2: %.900s", tally.n, out)
+	}
+}
+
+// An account whose name is its address is shown without the address; giving
+// the whole name still finds it.
+func TestMCP_SaveTasksShowsNoAddressAsAName(t *testing.T) {
+	r := newTaskRig(t)
+	r.exec(`UPDATE users SET name = 'pat@corp.example' WHERE id = $1`, r.p.id.String())
+	list := r.act(r.p, "list_remediation_groups", map[string]any{})
+	if !strings.Contains(list, `"pat"`) || strings.Contains(list, "@corp.example") {
+		t.Errorf("groups: %.900s", list)
+	}
+	other := r.person(r.tenantA, r.slugA, "member", mcpoauth.ScopeRead)
+	r.exec(`UPDATE users SET name = 'sam@one.example' WHERE id = $1`, other.id.String())
+	second := r.person(r.tenantA, r.slugA, "member", mcpoauth.ScopeRead)
+	r.exec(`UPDATE users SET name = 'sam@two.example' WHERE id = $1`, second.id.String())
+	_, out := r.save(r.p, tasksOf(map[string]any{"title": "x", "finding_ids": []string{r.free}, "assignee": "sam"}))
+	if !strings.Contains(out, "candidates") || !strings.Contains(out, other.id.String()) || strings.Contains(out, ".example") {
+		t.Errorf("two with one name: %.900s", out)
+	}
+	r.asking(r.p)
+	out = r.act(r.p, "save_tasks", tasksOf(map[string]any{"title": "x", "finding_ids": []string{r.free}, "assignee": "pat@corp.example"}))
+	id := confirmationID(out)
+	if id == "" {
+		t.Fatalf("not asked: %.900s", out)
+	}
+	code, card := r.call(r.p.web, http.MethodGet, "/api/v1/mcp/confirmations/"+id, nil)
+	if code != http.StatusOK || !strings.Contains(card, `"pat"`) || strings.Contains(card, "pat@corp.example") {
+		t.Errorf("the card: %d %.1500s", code, card)
+	}
+}
+
+// The name of a group can be the title of a leaked secret: a task made from
+// it takes the shown name.
+func TestMCP_SaveTasksTakesTheShownGroupName(t *testing.T) {
+	r := newTaskRig(t)
+	const secret = "AKIAIOSFODNN7EXAMPLE"
+	r.exec(`UPDATE finding_remediation_keys SET title = $2 WHERE remediation_key = $1`, taskKey, "Secret "+secret+" in config")
+	got, out := r.save(r.p, tasksOf(map[string]any{"group": taskKey}))
+	if got.State != "done" {
+		t.Fatalf("%.900s", out)
+	}
+	if title := r.one(`SELECT title FROM remediation_tasks WHERE id = $1`, got.Tasks[0].ID); strings.Contains(title, secret) {
+		t.Errorf("stored title: %s", title)
 	}
 }

@@ -63,7 +63,7 @@ func (h *MCPHandler) toolListRemediationGroups(ctx context.Context, tenantID str
 	}
 	tid, err := shared.IDFromString(tenantID)
 	if err != nil {
-		return nil, toolInputError{"invalid tenant"}
+		return nil, toolInputError{msgInvalidTenant}
 	}
 	groups, err := h.groups.ListGroupsWork(ctx, tid, a.WithoutTask)
 	if err != nil {
@@ -116,12 +116,12 @@ func ownersOf(list []remediationdom.GroupOwner, ids *int) (owners []mcpGroupOwne
 			team = o.GroupID.String()
 		}
 		if len(owners) < maxShownOwners {
-			owners = append(owners, mcpGroupOwner{UserID: user, TeamID: team, Name: o.Name, Findings: o.Findings})
+			owners = append(owners, mcpGroupOwner{UserID: user, TeamID: team, Name: shownOwner(o.Name, user == ""), Findings: o.Findings})
 		}
 		if len(o.Free) == 0 || len(split) == maxShownOwners {
 			continue
 		}
-		part := mcpGroupPart{Assignee: user, Team: team, Name: o.Name, Findings: len(o.Free)}
+		part := mcpGroupPart{Assignee: user, Team: team, Name: shownOwner(o.Name, user == ""), Findings: len(o.Free)}
 		for _, id := range o.Free[:min(len(o.Free), *ids)] {
 			part.FindingIDs = append(part.FindingIDs, id.String())
 		}

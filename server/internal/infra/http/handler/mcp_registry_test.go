@@ -31,6 +31,10 @@ var mcpWriteToolAllowlist = map[string]string{
 	"report_fix": "findings:fix_apply; OAuth person only; 1 to 200 findings, in progress, the person's own (BulkFixApplied checks assignee, group, owner); " +
 		"always confirmed in the web page, and only while it is as shown; " +
 		"never closes: fix_applied stays open until verified; the person is told; hidden characters rejected",
+	"save_tasks": "findings:remediation:write and findings:read, through the task service of the task routes (data scope, owner rule, history); " +
+		"OAuth person only; runs at once unless the person or organization asks to be asked; at most 20 tasks and 500 findings a call; " +
+		"findings out of sight answer not found; gives nobody more reach (an owner who cannot open the findings is refused); " +
+		"sends nothing to a tracker; hidden characters rejected",
 	"update_findings": "findings:status, or findings:fix_apply for starting one's own fix, as the REST route; findings:assign for who works on it (the caller, nobody, or the owner of the asset: never a person the application names); a connection with mcp:write or mcp:findings.work only; " +
 		"OAuth person only; one finding, to confirmed or in_progress (UpdateFindingStatus decides); always confirmed in the web page, and only while it is as shown; " +
 		"never closes, dismisses or reopens; hidden characters rejected",

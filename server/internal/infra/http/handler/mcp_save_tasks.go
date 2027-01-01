@@ -89,7 +89,7 @@ const (
 
 func (h *MCPHandler) saveTasksTool() mcpTool {
 	return mcpTool{
-		Name: toolNameSaveTasks,
+		Name: "save_tasks",
 		Description: "Create or change up to 20 remediation tasks: one task is one fix for one owner. Give each a group from " +
 			"list_remediation_groups or finding_ids, an assignee or a team, and a due date. A finding already in a task or with " +
 			"its own issue is left out and named. Use preview to see the result first. Use this, not a tracker connector: " +
@@ -187,6 +187,7 @@ func parseSaveTasks(raw json.RawMessage) (saveTasksArgs, error) {
 			return a, toolInputError{fmt.Sprintf("task %d has a field this tool does not take, or one of the wrong type", i+1)}
 		}
 		if err := t.check(); err != nil {
+			//errmap:ok check names arguments in its own words, for the model that sent them
 			return a, toolInputError{fmt.Sprintf("task %d: %s", i+1, err.Error())}
 		}
 		explicit += len(t.ids) + len(t.addIDs) + len(t.dropIDs)
@@ -254,7 +255,7 @@ func (t *taskArgs) check() error {
 		name string
 		in   []string
 		out  *[]shared.ID
-	}{{"finding_ids", t.FindingIDs, &t.ids}, {"add_finding_ids", t.Add, &t.addIDs}, {"remove_finding_ids", t.Remove, &t.dropIDs}} {
+	}{{argFindingIDs, t.FindingIDs, &t.ids}, {"add_finding_ids", t.Add, &t.addIDs}, {"remove_finding_ids", t.Remove, &t.dropIDs}} {
 		for _, s := range list.in {
 			id, err := shared.IDFromString(s)
 			if err != nil {
@@ -272,7 +273,7 @@ func (t *taskArgs) check() error {
 		}
 		t.due = due
 	}
-	for name, v := range map[string]*string{"title": t.Title, "description": t.Description, "note": &t.Note} {
+	for name, v := range map[string]*string{"title": t.Title, fieldDescription: t.Description, "note": &t.Note} {
 		if v == nil {
 			continue
 		}
@@ -406,7 +407,8 @@ func (h *MCPHandler) resolveNewTask(ctx context.Context, tid shared.ID, tenantID
 			if i < 0 {
 				return shared.ErrNotFound
 			}
-			p.title = safetext.SingleLine(groups[i].Title, remediationdom.MaxTaskTitle)
+			// The name of a group can be the title of a leaked secret.
+			p.title = safetext.SingleLine(findingdetails.SecretTitle(groups[i].Title), remediationdom.MaxTaskTitle)
 		}
 	}
 	var err error
@@ -424,7 +426,7 @@ func (h *MCPHandler) resolveTaskChange(ctx context.Context, tid shared.ID, tenan
 	}
 	p.task = task
 	if p.title == "" {
-		p.title = task.Title
+		p.title = taskTitle(task)
 	}
 	switch {
 	case task.Version != a.Version:
@@ -468,6 +470,15 @@ func (h *MCPHandler) resolveTaskChange(ctx context.Context, tid shared.ID, tenan
 	return h.taskWork.Tasks.CheckOwner(ctx, tid, user, team, newOwnerOf, p.add)
 }
 
+// shownOwner is the name of an owner as an answer carries it: never a
+// person's address.
+func shownOwner(name string, team bool) string {
+	if team {
+		return name
+	}
+	return vulnerability.ShownPersonName(name)
+}
+
 // resolveTaskOwner turns "me", an id or a name into the owner of the task.
 func (h *MCPHandler) resolveTaskOwner(ctx context.Context, tid shared.ID, p *taskPlan) error {
 	given, team := p.args.Assignee, false
@@ -482,9 +493,11 @@ func (h *MCPHandler) resolveTaskOwner(ctx context.Context, tid shared.ID, p *tas
 	}
 	id, err := shared.IDFromString(given)
 	if err == nil {
-		if p.ownerName, err = h.taskWork.Groups.OwnerName(ctx, tid, id, team); err != nil {
+		name, err := h.taskWork.Groups.OwnerName(ctx, tid, id, team)
+		if err != nil {
 			return err
 		}
+		p.ownerName = shownOwner(name, team)
 	} else {
 		found, err := h.taskWork.Tasks.FindOwners(ctx, tid, given)
 		if err != nil {
@@ -496,12 +509,12 @@ func (h *MCPHandler) resolveTaskOwner(ctx context.Context, tid shared.ID, p *tas
 		}
 		switch len(found) {
 		case 1:
-			id, p.ownerName = found[0].ID, found[0].Name
+			id, p.ownerName = found[0].ID, shownOwner(found[0].Name, team)
 		case 0:
 			return toolInputError{"no member or team has that name; check the name or give the id"}
 		default:
 			for _, c := range found {
-				p.candidates = append(p.candidates, map[string]any{"id": c.ID.String(), fieldName: c.Name})
+				p.candidates = append(p.candidates, map[string]any{"id": c.ID.String(), fieldName: shownOwner(c.Name, team)})
 			}
 			return toolInputError{"more than one has that name; ask the user which one and give its id from candidates"}
 		}
@@ -699,7 +712,7 @@ func (h *MCPHandler) drySaveTasks(ctx context.Context, tenantID string, raw json
 	}
 	tid, err := shared.IDFromString(tenantID)
 	if err != nil {
-		return nil, false, toolInputError{"invalid tenant"}
+		return nil, false, toolInputError{msgInvalidTenant}
 	}
 	claim, _, replay, err := h.requestClaim(ctx, tid, a, raw)
 	if err != nil || replay != nil {
@@ -727,7 +740,7 @@ func (h *MCPHandler) toolSaveTasks(ctx context.Context, tenantID string, raw jso
 	}
 	tid, err := shared.IDFromString(tenantID)
 	if err != nil {
-		return nil, toolInputError{"invalid tenant"}
+		return nil, toolInputError{msgInvalidTenant}
 	}
 	claim, fingerprint, replay, err := h.requestClaim(ctx, tid, a, raw)
 	if err != nil || replay != nil {
@@ -737,6 +750,14 @@ func (h *MCPHandler) toolSaveTasks(ctx context.Context, tenantID string, raw jso
 	if err != nil {
 		h.releaseClaim(ctx, claim)
 		return nil, err
+	}
+	// The call was counted by what it names. A group names one and takes many:
+	// count the rest before anything is written.
+	if extra := groupRecords(plans); !a.preview && extra > 0 {
+		if terr := h.spendRecords(ctx, tenantID, actingUser(ctx), extra); terr != nil {
+			h.releaseClaim(ctx, claim)
+			return answered(map[string]any{"error": terr}, answerRefused, sayNotDone+terr.Message), nil
+		}
 	}
 	tasks := make([]savedTask, len(plans))
 	for i, p := range plans {
@@ -762,6 +783,18 @@ func (h *MCPHandler) toolSaveTasks(ctx context.Context, tenantID string, raw jso
 		h.logger.Warn("mcp save_tasks: keep answer", "error", err)
 	}
 	return out, nil
+}
+
+// groupRecords is how many records the tasks made from a group write beyond
+// the one savedRecords counts for each.
+func groupRecords(plans []*taskPlan) int {
+	n := 0
+	for _, p := range plans {
+		if p.args.Group != "" && p.writes() {
+			n += max(len(p.add)-1, 0)
+		}
+	}
+	return n
 }
 
 // applyTask writes one task and fills its answer.
@@ -910,7 +943,7 @@ func (h *MCPHandler) planSaveTasks(ctx context.Context, tenantID string, raw jso
 	}
 	tid, err := shared.IDFromString(tenantID)
 	if err != nil {
-		return Change{}, toolInputError{"invalid tenant"}
+		return Change{}, toolInputError{msgInvalidTenant}
 	}
 	plans, err := h.resolveTasks(ctx, tid, tenantID, a)
 	if err != nil {

@@ -640,7 +640,6 @@
 /api/v1/remediation/campaigns/{id}/status PATCH not-yet
 /api/v1/remediation/campaigns/{id}/tasks POST not-yet
 /api/v1/remediation/campaigns/{id}/tasks/{task_id} DELETE not-yet
-/api/v1/remediation/moves POST not-yet
 /api/v1/remediation/moves/preview POST not-yet
 /api/v1/remediation/suggestions GET not-yet
 /api/v1/remediation/suggestions/approve POST not-yet
@@ -652,14 +651,10 @@
 /api/v1/remediation/suggestions/{id}/members GET not-yet
 /api/v1/remediation/suggestions/{id}/reject POST not-yet
 /api/v1/remediation/suggestions/{id}/reopen POST not-yet
-/api/v1/remediation/tasks POST not-yet
-/api/v1/remediation/tasks/owner-candidates GET not-yet
 /api/v1/remediation/tasks/query POST not-yet
 /api/v1/remediation/tasks/query/preview POST not-yet
-/api/v1/remediation/tasks/{task_id} PATCH not-yet
 /api/v1/remediation/tasks/{task_id}/exception POST not-yet
 /api/v1/remediation/tasks/{task_id}/exception/preview POST not-yet
-/api/v1/remediation/tasks/{task_id}/members POST not-yet
 /api/v1/remediation/tasks/{task_id}/merges POST not-yet
 /api/v1/remediation/tasks/{task_id}/owner-candidates GET not-yet
 /api/v1/remediation/tasks/{task_id}/participants GET not-yet

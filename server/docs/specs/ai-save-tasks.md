@@ -19,6 +19,8 @@ tasks, with the same rights and rules as the console.
 - **R6.** Changes are made at once unless the person or the organization asks. Where asked, one confirmation covers the whole call. Several tasks, a group or several findings are also "many at once".
 - **R7.** The history of a task names the person and the application.
 - **R8.** `list_remediation_groups` says per group `in_task`, `with_ticket`, `not_confirmed`, up to five owners and a suggested split by owner; `without_task` lists only groups with findings in no task.
+- **R9.** For the daily record limit a call counts the findings it names; a task made from a group counts the findings it takes. A call that does not fit writes nothing.
+- **R10.** A person whose account name is an address is shown by the part before the @. A task made from a group takes the group name as it is shown, so a secret in it is not copied.
 
 ## Acceptance scenarios
 
@@ -43,7 +45,7 @@ tasks, with the same rights and rules as the console.
 - Who may do it: `findings:remediation:write` and `findings:read`, module `remediation`, a connection that may write.
 - Data scope: only findings the person sees are counted, named or taken.
 - Another organization: not found.
-- What could be abused, and what stops it: text in a finding may try to make the application create or reassign tasks; the call cannot exceed the person's rights, send anything out, delete anything or widen anyone's access, and it counts against the daily record limit.
+- What could be abused, and what stops it: text in a finding may try to make the application create or reassign tasks; the call cannot exceed the person's rights, send anything out, delete anything or widen anyone's access, and each call is one of the 100 changes an hour and 500 a day of the application, and the findings it puts in or takes out count against the daily record limit.
 - Audit: the task events of the REST routes, with the application's name.
 
 ## Data
@@ -70,6 +72,8 @@ One tool, not in the tool list: `find_tools` finds it. The confirmation page sho
 
 | Requirement | Test |
 |---|---|
+| R9 | `TestMCP_SaveTasksCountsWhatItAdds` |
+| R10 | `TestMCP_SaveTasksShowsNoAddressAsAName`, `TestMCP_SaveTasksTakesTheShownGroupName` |
 | R1, R3, R7 | `TestMCP_SaveTasksFromAGroup`, `TestMCP_SaveTasksChanges`, `TestMCP_SaveTasksStaysInItsLimits` |
 | R2 | `TestMCP_SaveTasksStaysInItsLimits` |
 | R4 | `TestMCP_SaveTasksFromAGroup`, `TestMCP_SaveTasksRepeatedRequest` |
