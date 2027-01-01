@@ -111,6 +111,8 @@ var adminRoutePermissions = map[string]platformauthz.Permission{
 	"GET /api/v1/admin/shared-sensors/":                                      platformauthz.SensorsRead,
 	"GET /api/v1/admin/shared-sensors/jobs":                                  platformauthz.SensorsRead,
 	"GET /api/v1/admin/shared-sensors/queue":                                 platformauthz.SensorsRead,
+	"GET /api/v1/admin/shared-sensors/{sensor_id}/config-report":             platformauthz.SensorsRead,
+	"GET /api/v1/admin/shared-sensors/{sensor_id}/manifest":                  platformauthz.SensorsRead,
 	"GET /api/v1/admin/signup-events/":                                       platformauthz.TenantsRead,
 	"GET /api/v1/admin/signup-events/daily":                                  platformauthz.TenantsRead,
 	"GET /api/v1/admin/support/grants":                                       platformauthz.SupportAccess,

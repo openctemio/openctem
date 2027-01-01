@@ -301,8 +301,10 @@ session, no permission). `public`: a sign-in step before a session exists.
 | `GET /api/v1/admin/shared-sensors/jobs` | `platform.sensors.read` |
 | `POST /api/v1/admin/shared-sensors/jobs/{job_id}/view` | `platform.sensors.jobs.read` |
 | `GET /api/v1/admin/shared-sensors/queue` | `platform.sensors.read` |
+| `GET /api/v1/admin/shared-sensors/{sensor_id}/config-report` | `platform.sensors.read` |
 | `POST /api/v1/admin/shared-sensors/{sensor_id}/disable` | `platform.sensors.manage` |
 | `POST /api/v1/admin/shared-sensors/{sensor_id}/enable` | `platform.sensors.manage` |
+| `GET /api/v1/admin/shared-sensors/{sensor_id}/manifest` | `platform.sensors.read` |
 | `POST /api/v1/admin/shared-sensors/{sensor_id}/revoke` | `platform.sensors.manage` |
 | `GET /api/v1/admin/signup-events/` | `platform.tenants.read` |
 | `GET /api/v1/admin/signup-events/daily` | `platform.tenants.read` |

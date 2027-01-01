@@ -46,10 +46,17 @@ Two parts of a manifest are deliberately not used for a shared sensor:
 
 A change of either is a decision of its own.
 
+## Console reads
+
+- **R7.** An administrator with `platform.sensors.read` reads a shared sensor's current
+  manifest and its config report on
+  `GET /api/v1/admin/shared-sensors/{sensor_id}/manifest` and `/config-report`. The answers are
+  those of the organization's sensor page, so a setting's value is never in them. A sensor of an
+  organization is `404` here.
+
 ## Not in this change
 
-Showing the stored manifest and report to the installation's administrator: a console route
-and page, with the same sensor read permission and masking as the organization's page.
+The console page that shows them.
 
 ## Threat model
 
