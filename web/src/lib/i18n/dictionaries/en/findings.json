@@ -1604,7 +1604,7 @@
   "findings.header.reverifyConfirmButton": "Run safe check",
   "findings.header.reverifyConfirmDesc": "A safe check sends a request to the finding's target now. The result is recorded as evidence and never changes the status.",
   "findings.header.reverifyConfirmTitle": "Check reachability for \"{title}\" now?",
-  "findings.header.reverifyFailed": "Failed to queue the reachability check",
+  "findings.header.reverifyFailed": "Could not queue the reachability check",
   "findings.header.reverifyQueued": "Reachability check queued",
   "findings.header.reverifyQueuedDesc": "The result is recorded as evidence. A reachability check never changes the status; use Retest to confirm a fix.",
   "findings.header.reverifyUnavailable": "A safe check cannot run on this finding.",

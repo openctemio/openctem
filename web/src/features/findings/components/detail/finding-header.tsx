@@ -153,7 +153,7 @@ export function FindingHeader({
       toast.error(
         getErrorMessage(
           error,
-          t('findings.header.reverifyFailed', 'Failed to queue the reachability check')
+          t('findings.header.reverifyFailed', 'Could not queue the reachability check')
         )
       )
     }
