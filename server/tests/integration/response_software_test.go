@@ -96,6 +96,9 @@ func (g responseRig) software(tn v2Tenant, origin string) []string {
 		}
 		out = append(out, s)
 	}
+	if err := rows.Err(); err != nil {
+		g.t.Fatal(err)
+	}
 	return out
 }
 

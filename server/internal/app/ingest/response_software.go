@@ -35,6 +35,7 @@ const (
 	maxResponseBodyRead = 64 << 10
 
 	generatorName = "generator"
+	metaNameAttr  = "name"
 )
 
 // softwareHeaders are the response headers that state server software.
@@ -279,7 +280,7 @@ func generators(resp *ctis.EvidenceResponse) []string {
 			var name, content string
 			for _, at := range t.Attr {
 				switch at.Key {
-				case "name":
+				case metaNameAttr:
 					name = at.Val
 				case "content":
 					content = at.Val
