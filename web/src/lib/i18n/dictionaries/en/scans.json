@@ -1873,7 +1873,7 @@
   "scans.groups.searchPlaceholder": "Search asset groups…",
   "scans.groups.sensorNew": "{count, plural, one {# target waits for a sensor that may scan} other {# targets wait for a sensor that may scan}}",
   "scans.groups.sensorNewHint": "The sensors of this zone are new and only look, they do not scan. Open the sensor and allow scanning.",
-  "scans.groups.sensorPrivate": "{count, plural, one {# internal target; the sensor's host does not allow internal scans yet} other {# internal targets; the sensor's host does not allow internal scans yet}}",
+  "scans.groups.sensorPrivate": "{count, plural, one {# internal target} other {# internal targets}}; the sensor's host does not allow internal scans yet",
   "scans.groups.sensorPrivateCommand": "Command for the sensor host",
   "scans.groups.sensorPrivateHint": "Ask the host's owner to run this command on the sensor's host, then check again. An older sensor needs an update first.",
   "scans.groups.setUpZone": "Set up a scan zone",
