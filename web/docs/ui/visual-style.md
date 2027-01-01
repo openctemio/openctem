@@ -78,3 +78,50 @@ volume. Do not thicken a line to make the light easier to see.
 hidden tab.
 
 **Held by** `src/components/dashboard-kit/__tests__/flow-wires.test.tsx`.
+
+## Notice with one action
+
+One sentence about the page and, at its end, the one button that deals with it:
+"3 people have a role that lets them give findings to AI but are not on this
+list. See 3 people". On a phone the button stands under the text, full width.
+
+| Light                                                            | Dark                                                           |
+| ---------------------------------------------------------------- | -------------------------------------------------------------- |
+| ![Notice, light](../images/visual-style/notice-action-light.png) | ![Notice, dark](../images/visual-style/notice-action-dark.png) |
+
+**Use it** when two settings only work together and one of them is missing, or when
+something is stopped for everybody. Say how many it concerns; the button opens
+exactly those, none ticked. Blue says "worth knowing", amber says "stopped now".
+
+**Do not use it** when nothing is missing: at zero there is no notice. Do not name or
+count people for somebody who may not see them; they get the sentence alone. Not
+for the result of a click (that is a toast), and not with two buttons.
+
+**Component and tokens**: `NoticeRow` in
+`src/features/shared/components/notice-row.tsx`, on `--info` or `--warning`.
+
+**Held by** `src/features/ai-access/components/__tests__/access-page.test.tsx`.
+
+## Permissions of one subject in a role
+
+Permissions that belong to one subject stand together, whatever module the server
+keeps them in, in three parts: use it, its knowledge, manage it. Each has a name in
+plain words and one line that says what it lets a person do.
+
+| Light                                                                     | Dark                                                                    |
+| ------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| ![AI in a role, light](../images/visual-style/permission-group-light.png) | ![AI in a role, dark](../images/visual-style/permission-group-dark.png) |
+
+**Use it** for a subject whose permissions somebody chooses together, as for AI. If
+the role alone is not enough, the notice above stands first in the group. The last
+line says what stays with owners and administrators.
+
+**Do not use it** for a subject with one or two permissions, and never show the
+code of a permission. One the page does not know stands under "Manage": it is never
+left out.
+
+**Component**: `AIPermissionGroup` in
+`src/features/access-control/components/ai-permission-group.tsx`. The same list
+without checkboxes says what a role holds.
+
+**Held by** `src/features/access-control/components/__tests__/ai-permission-group.test.tsx`.
