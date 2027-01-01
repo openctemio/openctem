@@ -174,30 +174,24 @@ sidebar) or to filter a list.
 
 ## Not seen since
 
-An open finding that later checks no longer report. It never reads as fixed or
-over.
+An open finding that later checks no longer report, never shown as fixed.
 
 | Light                                                           | Dark                                                          |
 | --------------------------------------------------------------- | ------------------------------------------------------------- |
 | ![Not seen since, light](../images/visual-style/not-seen-light.png) | ![Not seen since, dark](../images/visual-style/not-seen-dark.png) |
 
-**Use it** on a finding's row (table and phone card) and in its page header, as
-an outline chip with the date of the last sighting. A known exploited or P0
-finding also gets one warning band in the page and drawer that asks for a
-retest; the button shows only to someone who may verify, where a retest can
-run.
+**Use it** on a finding's row and page header, as an outline chip with the date
+of the last sighting. A known exploited or P0 finding also gets one warning band
+that asks for a retest (its button only for who may verify, where one can run).
 
-**Do not use it** on a closed finding, and do not lower priority, deadline or
-severity styling because of it.
-
-**Words**: "Not seen since {date}", then "This does not mean it is fixed". Never
-"gone", "resolved" or "no longer present".
+**Do not use it** on a closed finding, or to lower priority, deadline or
+severity styling. **Words**: "Not seen since {date}", "This does not mean it is
+fixed"; never "gone", "resolved" or "no longer present".
 
 **Component and tokens**: `NotSeenChip` in
-`src/features/findings/components/cells/not-seen-chip.tsx` (`Badge` outline),
+`src/features/findings/components/cells/not-seen-chip.tsx`,
 `FindingNotSeenBand` in
-`src/features/findings/components/detail/finding-not-seen-band.tsx`
-(`DetailCallout` warning tone); the rule is in
-`src/features/findings/lib/not-seen.ts`.
+`src/features/findings/components/detail/finding-not-seen-band.tsx`; the rule is
+in `src/features/findings/lib/not-seen.ts`.
 
 **Held by** `src/features/findings/components/detail/__tests__/finding-not-seen-band.test.tsx`.
