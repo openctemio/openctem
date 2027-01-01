@@ -421,6 +421,7 @@ func scanCTEMCycle(scanner interface{ Scan(dest ...any) error }) (ctemcycle.Reco
 	if c.Charter == nil {
 		c.Charter = map[string]any{}
 	}
+	c.Charter = ctemcycle.ReadableCharter(c.Charter)
 	return c, nil
 }
 
