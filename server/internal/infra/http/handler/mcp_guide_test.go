@@ -66,7 +66,12 @@ func TestGetGuide_FileStillWorks(t *testing.T) {
 	}
 }
 
-const verifyGuide = "openctem-verify-findings"
+const (
+	verifyGuide = "openctem-verify-findings"
+	fixGuide    = "openctem-fix-findings"
+	// repositoryFile says how to read the code of a finding.
+	repositoryFile = "references/repository.md"
+)
 
 // The kinds of finding and the file each one adds.
 var guideKinds = []struct{ kind, file string }{
@@ -119,7 +124,7 @@ func TestGetGuide_OneAnswerHoldsAllCommonFiles(t *testing.T) {
 	for _, s := range skillpack.Default.Skills {
 		guide := guideText(t, h, `{"name":"`+s.Name+`"}`)
 		for _, f := range s.Files {
-			in := slices.Contains(common, f) || s.Name == verifyGuide && slices.ContainsFunc(guideKinds,
+			in := slices.Contains(common, f) || s.Name == fixGuide && f == repositoryFile || s.Name == verifyGuide && slices.ContainsFunc(guideKinds,
 				func(k struct{ kind, file string }) bool { return k.file == f })
 			if in && !strings.Contains(guide, section(t, s.Name, f)) {
 				t.Errorf("%s: %s is not in the answer", s.Name, f)
@@ -200,7 +205,38 @@ func TestGetGuide_KindsAddTheirFiles(t *testing.T) {
 	}
 }
 
-// Four kinds, whichever they are, stay under what an application reads whole.
+// Small models open a file they are only sent to in about one run of four. So
+// the steps for reading a repository come with the answer where the job needs
+// them: for findings in code and configuration, and for a fix. With every kind
+// they do not fit (maxGuideBytes).
+func TestGuide_CodeCarriesTheRepositorySteps(t *testing.T) {
+	h := newFullMCP()
+	for args, in := range map[string]bool{
+		`{"name":"` + verifyGuide + `","kinds":["code"]}`:                 true,
+		`{"name":"` + verifyGuide + `","kinds":["configuration"]}`:        true,
+		`{"name":"` + verifyGuide + `","kinds":["configuration","code"]}`: true,
+		`{"name":"` + fixGuide + `"}`:                                     true,
+		`{"name":"` + verifyGuide + `"}`:                                  false,
+		`{"name":"` + verifyGuide + `","kinds":["code","web"]}`:           false,
+		`{"name":"` + verifyGuide + `","kinds":["secret"]}`:               false,
+	} {
+		skill := verifyGuide
+		if strings.Contains(args, fixGuide) {
+			skill = fixGuide
+		}
+		text, isErr := guideCall(t, h, true, nil, "get_guide", args)
+		guide := guideText(t, h, args)
+		if isErr || strings.Contains(guide, section(t, skill, repositoryFile)) != in || slices.Contains(notIncluded(guide), repositoryFile) == in {
+			t.Errorf("%s: the steps are in the answer: %v, want %v", args, !in, in)
+		}
+		t.Logf("%s: %d bytes", args, len(text))
+		if len(text) >= maxGuideBytes {
+			t.Errorf("%s: %d bytes, under %d wanted", args, len(text), maxGuideBytes)
+		}
+	}
+}
+
+// Up to four kinds, whichever they are, stay under what an application reads whole.
 func TestGetGuide_LargestAnswerFits(t *testing.T) {
 	h := newFullMCP()
 	largest, which := 0, ""
@@ -212,7 +248,7 @@ func TestGetGuide_LargestAnswerFits(t *testing.T) {
 				kinds = append(kinds, guideKinds[i].kind)
 			}
 		}
-		if len(kinds) != 4 {
+		if len(kinds) == 0 || len(kinds) > 4 {
 			continue
 		}
 		list, _ := json.Marshal(kinds)
