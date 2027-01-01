@@ -1577,6 +1577,8 @@
   "findings.header.reverifyUnavailable": "A safe check cannot run on this finding.",
   "findings.header.thisView": "This view",
   "findings.header.triage": "Triage",
+  "findings.heldCount.count": "{count, plural, one {# finding is} other {# findings are}} held for a check.",
+  "findings.heldCount.show": "Show them",
   "findings.hideInformational": "Hide informational",
   "findings.hideInformational.hint": "Leave out info findings. The work views hide them by default; change it under Account, Preferences.",
   "findings.identity.algo.compliance": "Compliance control",

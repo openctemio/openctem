@@ -66,11 +66,11 @@ func TestFindingsList_DuplicatesMarkedFollowScope(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, _, yes, err := postgres.NewFindingRepository(&postgres.DB{DB: h.db}).ListWhereMarked(t.Context(), w, pagination.New(1, 20), false)
+		_, _, notes, err := postgres.NewFindingRepository(&postgres.DB{DB: h.db}).ListWhereNoted(t.Context(), w, pagination.New(1, 20), false, true)
 		if err != nil {
 			t.Fatal(err)
 		}
-		return yes
+		return notes.Marked
 	}
 	before, knew := answer(), marked()
 	// Both duplicates of FA live on asset B, outside memberA's scope.

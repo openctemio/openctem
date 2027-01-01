@@ -1577,6 +1577,8 @@
   "findings.header.reverifyUnavailable": "Không thể chạy kiểm tra an toàn trên phát hiện này.",
   "findings.header.thisView": "Chế độ xem này",
   "findings.header.triage": "Phân loại",
+  "findings.heldCount.count": "{count, plural, other {# phát hiện đang tạm giữ để kiểm tra.}}",
+  "findings.heldCount.show": "Xem",
   "findings.hideInformational": "Ẩn mức thông tin",
   "findings.hideInformational.hint": "Bỏ qua các phát hiện mức thông tin. Các chế độ xem công việc ẩn chúng theo mặc định; thay đổi trong Tài khoản, Tùy chọn.",
   "findings.identity.algo.compliance": "Kiểm soát tuân thủ",

@@ -64,6 +64,10 @@ func (f *fakeFindingReader) ListFindings(_ context.Context, in findingapp.ListFi
 	f.gotTenant = in.TenantID
 	return pagination.NewResult([]*vulnerability.Finding{}, 0, pagination.Pagination{Page: 1, PerPage: 25}), nil
 }
+func (f *fakeFindingReader) CountHeldBySpec(context.Context, findingapp.FilterCaller, *filterspec.Spec) (int64, error) {
+	return 0, nil
+}
+
 func (f *fakeFindingReader) ListFindingsBySpec(_ context.Context, c findingapp.FilterCaller, spec *filterspec.Spec) (findingapp.FindingListPage, error) {
 	f.gotTenant, f.gotScopeUser, f.gotIsAdmin = c.TenantID, c.UserID, c.IsAdmin
 	f.gotListCaller, f.gotListSpec = c, spec

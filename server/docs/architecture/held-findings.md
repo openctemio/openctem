@@ -150,3 +150,10 @@ Holding and releasing change an asset's risk inputs, so the findings update trig
 - `finding_verification_state_risk_trigger` recreates the asset risk trigger (short lock, no scan).
 
 Measured on a synthetic dataset (one tenant with 1M findings, 1 % held): see the pull request that shipped it.
+
+## Counts
+
+A held finding stays in the findings list and in its totals. The list answer also carries `held_count`, how many of
+the matching findings are held for a check, and the console shows it above the rows with a link to them; the MCP
+`list_findings` tool reports the same figure in `meta.held_for_a_check`. The one difference is the asset list's
+`has_findings` filter, which follows the asset's finding count: both leave held findings out.

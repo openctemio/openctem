@@ -667,6 +667,8 @@ export interface ApiFindingListResponse {
   links?: PaginationLinks
   /** With count=capped: more findings match than `total` (10,000) says. */
   total_capped?: boolean
+  /** How many of the matching findings are held for a check. Absent when none. */
+  held_count?: number
   /** Present with include=practice_counts (use-practice-counts.ts). */
   practice_counts?: ApiPracticeCounts
   /** With out_of_scope=only: how many findings each reason hides. */
