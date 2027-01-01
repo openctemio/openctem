@@ -517,7 +517,7 @@ func (h *MCPHandler) initializeResult() map[string]any {
 			"remediation groups (solution families), compliance posture, assets, and " +
 			"the pentest campaigns the person is a member of (start with list_campaigns or my_work). " +
 			"Prompts draft pentest report sections from the same findings the delivered report uses. " +
-			"Not every tool is in the list: find_tools finds more, for scans, tickets, tasks, reports, scope and pentest. A tool named in a " +
+			"Not every tool is in the list: find_tools finds more, for tasks, retests, reports, scope and pentest. A tool named in a " +
 			"guide that is not in your list runs with read_with or change_with. " +
 			"A tool that changes data does it at once, in the person's name: use it only for what the person asked for. " +
 			"Only where the person or their organization wants to be asked does it answer confirmation_required with a link " +
