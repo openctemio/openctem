@@ -1,7 +1,7 @@
 'use client'
 
 import { useTranslation } from '@/context/i18n-provider'
-import { useState, type FormEvent } from 'react'
+import { useState, type ComponentProps, type FormEvent } from 'react'
 import { Loader2, UserPlus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -25,6 +25,22 @@ import type { AdminCreatedOrganizationUser, AdminOwnerInvitation } from '../type
 import { OwnerInvitationSentNotice } from './owner-invitation'
 import { UnlockFields, useUnlockAndConfirm } from './unlock-and-confirm'
 
+/** The button that opens the dialog, in the header or on the invitation. */
+export function CreateFirstOwnerButton({
+  changeInvitee = false,
+  ...props
+}: { changeInvitee?: boolean } & ComponentProps<typeof Button>) {
+  const { t } = useTranslation()
+  return (
+    <Button size="sm" variant={changeInvitee ? 'outline' : 'default'} {...props}>
+      <UserPlus className="me-2 size-4" />
+      {changeInvitee
+        ? t('admin.ownerInvitation.changeInvitee', 'Change invitee')
+        : t('admin.createFirstOwnerDialog.createFirstOwner', 'Create first owner')}
+    </Button>
+  )
+}
+
 /**
  * Create the FIRST owner of an organization that has none (RFC-022 rev. 5).
  * That is the only user the platform console may create in an organization:
@@ -43,6 +59,8 @@ export function CreateFirstOwnerDialog({
   onCreated,
   changeInvitee = false,
   emailDelivery,
+  open: openProp,
+  onOpenChange,
 }: {
   tenantId: string
   /** Named in the reason filled for a read-only session. */
@@ -52,11 +70,24 @@ export function CreateFirstOwnerDialog({
   changeInvitee?: boolean
   /** False: the installation cannot send email (nothing is sent; links are handed over). */
   emailDelivery?: boolean
+  /**
+   * Set by a page whose own list changes on success: the page holds the
+   * buttons, and this dialog stays mounted until the administrator closes it.
+   * Unset: the dialog has its own button.
+   */
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
 }) {
   const noEmail = emailDelivery === false
   const { t } = useTranslation()
 
-  const [open, setOpen] = useState(false)
+  const [ownOpen, setOwnOpen] = useState(false)
+  const controlled = openProp !== undefined
+  const open = controlled ? openProp : ownOpen
+  const setOpen = (next: boolean) => {
+    setOwnOpen(next)
+    onOpenChange?.(next)
+  }
   const [email, setEmail] = useState('')
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
@@ -120,14 +151,11 @@ export function CreateFirstOwnerDialog({
 
   return (
     <Dialog open={open} onOpenChange={(next) => (next ? setOpen(true) : close())}>
-      <DialogTrigger asChild>
-        <Button size="sm" variant={changeInvitee ? 'outline' : 'default'}>
-          <UserPlus className="me-2 size-4" />
-          {changeInvitee
-            ? t('admin.ownerInvitation.changeInvitee', 'Change invitee')
-            : t('admin.createFirstOwnerDialog.createFirstOwner', 'Create first owner')}
-        </Button>
-      </DialogTrigger>
+      {!controlled && (
+        <DialogTrigger asChild>
+          <CreateFirstOwnerButton changeInvitee={changeInvitee} />
+        </DialogTrigger>
+      )}
       <DialogContent size="sm">
         {invited ? (
           <>

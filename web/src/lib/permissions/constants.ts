@@ -367,15 +367,15 @@ export const Permission = {
   // ===========================================
   // AI TRIAGE MODULE
   // ===========================================
-  AITriageRead: 'ai_triage:read',
-  AITriageTrigger: 'ai_triage:trigger',
-  AIWorkTake: 'ai_work:take',
-  AIKnowledgeRead: 'ai_knowledge:read',
-  AIKnowledgeManage: 'ai_knowledge:manage',
-  AISettingsRead: 'ai_settings:read',
-  AISettingsLimit: 'ai_settings:limit',
-  AIAccessManage: 'ai_access:manage',
-  AIConnectionsManage: 'ai_connections:manage',
+  AITriageRead: 'ai:runs:read',
+  AITriageTrigger: 'ai:work:assign',
+  AIWorkTake: 'ai:work:assign_own',
+  AIKnowledgeRead: 'ai:knowledge:read',
+  AIKnowledgeManage: 'ai:knowledge:manage',
+  AISettingsRead: 'ai:settings:read',
+  AISettingsLimit: 'ai:settings:limit',
+  AIAccessManage: 'ai:access:manage',
+  AIConnectionsManage: 'ai:connections:manage',
 
   // ===========================================
   // CTEM MODULE (RFC-004 + RFC-005)

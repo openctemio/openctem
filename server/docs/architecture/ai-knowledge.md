@@ -23,8 +23,8 @@ not knowledge; they reach the model through the bundle.
 
 ## Console
 
-`/settings/ai/knowledge` (`web/src/features/ai-knowledge`) needs `ai_knowledge:read`; every change needs
-`ai_knowledge:manage`, checked by the server. The folder tree, the editor (CodeMirror, loaded only on this page), the
+`/settings/ai/knowledge` (`web/src/features/ai-knowledge`) needs `ai:knowledge:read`; every change needs
+`ai:knowledge:manage`, checked by the server. The folder tree, the editor (CodeMirror, loaded only on this page), the
 comparison and the saving of drafts are in `web/src/components/document-workspace` and know nothing about knowledge.
 Text that could not be saved is kept in the browser per organization and person (`unsaved-copy.ts`).
 
@@ -109,18 +109,18 @@ model call and the cited flags after.
 
 | Route | Permission |
 |---|---|
-| `GET /api/v1/ai/knowledge/sources`, `GET .../sources/{id}` | `ai_knowledge:read` (without `manage`: only approved sources open to the caller, with the documents in use) |
-| `POST .../sources`, `PATCH .../sources/{id}`, `POST .../sources/{id}/reject`, `.../disable`, `.../documents`, `DELETE .../documents/{id}`, `POST .../preview` | `ai_knowledge:manage` |
-| `GET .../files`, `GET .../files/{id}`, `GET .../files/{id}/versions/{version_id}`, `GET .../sources/{id}/readers` | `ai_knowledge:read` (without `manage`: only text in use) |
-| `POST .../files`, `PUT`, `DELETE .../files/{id}/draft`, `POST .../files/{id}/draft` (restore a version), `POST .../files/{id}/versions` (send), `POST .../files/{id}/reject`, `PATCH` (rename or move), `DELETE .../files/{id}` | `ai_knowledge:manage` |
-| `POST .../files/{id}/approve` | `ai_knowledge:manage` + re-verification when the organization requires it |
-| `DELETE .../sources/{id}`, `POST .../sources/{id}/approve` | `ai_knowledge:manage` + re-verification when the organization requires it |
+| `GET /api/v1/ai/knowledge/sources`, `GET .../sources/{id}` | `ai:knowledge:read` (without `manage`: only approved sources open to the caller, with the documents in use) |
+| `POST .../sources`, `PATCH .../sources/{id}`, `POST .../sources/{id}/reject`, `.../disable`, `.../documents`, `DELETE .../documents/{id}`, `POST .../preview` | `ai:knowledge:manage` |
+| `GET .../files`, `GET .../files/{id}`, `GET .../files/{id}/versions/{version_id}`, `GET .../sources/{id}/readers` | `ai:knowledge:read` (without `manage`: only text in use) |
+| `POST .../files`, `PUT`, `DELETE .../files/{id}/draft`, `POST .../files/{id}/draft` (restore a version), `POST .../files/{id}/versions` (send), `POST .../files/{id}/reject`, `PATCH` (rename or move), `DELETE .../files/{id}` | `ai:knowledge:manage` |
+| `POST .../files/{id}/approve` | `ai:knowledge:manage` + re-verification when the organization requires it |
+| `DELETE .../sources/{id}`, `POST .../sources/{id}/approve` | `ai:knowledge:manage` + re-verification when the organization requires it |
 | `GET /api/v1/ai/runs/{id}` | unchanged; adds `retrieval_mode` and `knowledge[]` |
 
 All under the AI triage module gate. Audit actions `ai_knowledge.*`.
 
-Members hold `ai_knowledge:read`. `aiknowledge.Source.ForMembers` decides with visibility what somebody without
-`ai_knowledge:manage` reads: a restricted source only when it names a team they are in. The names of the excerpts an
+Members hold `ai:knowledge:read`. `aiknowledge.Source.ForMembers` decides with visibility what somebody without
+`ai:knowledge:manage` reads: a restricted source only when it names a team they are in. The names of the excerpts an
 analysis used follow the same rule. A person's own AI search reads no restricted source at all.
 
 ## Who approves

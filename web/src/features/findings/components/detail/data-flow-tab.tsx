@@ -1,5 +1,6 @@
 'use client'
 
+import { useCopied } from '@/hooks/use-copied'
 import { toDisplayText } from '@/lib/untrusted-text'
 import { Badge } from '@/components/ui/badge'
 import { Separator } from '@/components/ui/separator'
@@ -75,11 +76,10 @@ function LocationIcon({ type }: { type: DataFlowLocationType }) {
 }
 
 function useCopyToClipboard() {
-  const [copied, setCopied] = useState(false)
+  const { copied, markCopied } = useCopied(2000)
   const copy = async (text: string) => {
     await copyToClipboard(text)
-    setCopied(true)
-    setTimeout(() => setCopied(false), 2000)
+    markCopied()
   }
   return { copied, copy }
 }
