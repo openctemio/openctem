@@ -16,7 +16,9 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/validation"
 	"github.com/openctemio/openctem/server/pkg/domain/accesscontrol"
 	"github.com/openctemio/openctem/server/pkg/domain/asset"
+	"github.com/openctemio/openctem/server/pkg/domain/durablejob"
 	"github.com/openctemio/openctem/server/pkg/domain/group"
+	retestdom "github.com/openctemio/openctem/server/pkg/domain/retest"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/logger"
@@ -242,8 +244,16 @@ func (s *FindingActionsService) autoQueueValidations(ctx context.Context, tenant
 	if s.autoValidator == nil || len(findingIDs) == 0 {
 		return 0
 	}
-	queued := 0
-	for _, fid := range findingIDs {
+	// Every report is marked first, so none is lost when a limit, the cap of
+	// this batch or a restart keeps its check from starting now.
+	holder, _ := s.autoValidator.(fixReportHolder)
+	if holder != nil {
+		if err := holder.Hold(ctx, tenantID, findingIDs); err != nil {
+			s.logger.Warn("proof-of-fix re-checks not marked", "tenant_id", tenantID.String(), "error", err)
+		}
+	}
+	queued, held := 0, 0
+	for i, fid := range findingIDs {
 		if queued >= maxAutoValidations {
 			s.logger.Info("proof-of-fix auto-validation capped",
 				"tenant_id", tenantID.String(), "cap", maxAutoValidations,
@@ -258,7 +268,16 @@ func (s *FindingActionsService) autoQueueValidations(ctx context.Context, tenant
 			if errors.Is(err, validation.ErrNoValidationSensor) {
 				s.logger.Info("proof-of-fix auto-validation skipped: no validation-capable sensor online",
 					"tenant_id", tenantID.String(), "pending", len(findingIDs)-queued)
+				if holder != nil {
+					if err := holder.Release(ctx, tenantID, findingIDs[i:]); err != nil {
+						s.logger.Warn("proof-of-fix markers not removed", "tenant_id", tenantID.String(), "error", err)
+					}
+				}
 				break
+			}
+			if errors.Is(err, retestdom.ErrRateLimited) {
+				held++ // it waits and starts later
+				continue
 			}
 			// Non-network assets are the common, expected case — don't log noise.
 			if !errors.Is(err, validation.ErrNotNetworkAddressable) {
@@ -269,7 +288,34 @@ func (s *FindingActionsService) autoQueueValidations(ctx context.Context, tenant
 		}
 		queued++
 	}
+	if held > 0 {
+		s.logger.Info("proof-of-fix re-checks wait for the limits",
+			"tenant_id", tenantID.String(), "queued", queued, "waiting", held)
+	}
 	return queued
+}
+
+// fixReportHolder is an AutoValidator that keeps a fix report until its check
+// is queued (retest.ProofOfFix).
+type fixReportHolder interface {
+	Hold(ctx context.Context, tenantID shared.ID, ids []shared.ID) error
+	Release(ctx context.Context, tenantID shared.ID, ids []shared.ID) error
+	Waiting(ctx context.Context, tenantID shared.ID, ids []shared.ID) (int, error)
+}
+
+// WaitingChecks counts the findings of ids whose re-check was held back and
+// starts later by itself.
+func (s *FindingActionsService) WaitingChecks(ctx context.Context, tenantID shared.ID, ids []shared.ID) int {
+	holder, ok := s.autoValidator.(fixReportHolder)
+	if !ok || len(ids) == 0 {
+		return 0
+	}
+	n, err := holder.Waiting(ctx, tenantID, ids)
+	if err != nil {
+		s.logger.Warn("count waiting re-checks", "tenant_id", tenantID.String(), "error", err)
+		return 0
+	}
+	return n
 }
 
 // --- Group View ---
@@ -384,6 +430,9 @@ type BulkFixAppliedResult struct {
 	ByCVE             map[string]int `json:"by_cve,omitempty"`
 	AssetsAffected    int            `json:"assets_affected"`
 	ValidationsQueued int            `json:"validations_queued"` // proof-of-fix safe-check re-checks auto-dispatched
+	// ValidationsWaiting counts the re-checks a limit held back; they are run
+	// later by the platform.
+	ValidationsWaiting int `json:"validations_waiting"`
 }
 
 // afterFixTimeout bounds what follows a stored claim.
@@ -490,7 +539,12 @@ func (s *FindingActionsService) BulkFixApplied(
 	// One status-guarded write (still in_progress), with the timeline entry
 	// in the same transaction. A finding that moved on since it was read is
 	// not claimed: counted as failed, so the caller can retry.
-	moved, err := moveStatusBatch(s.ticketSyncCtx(personActionCtx(ctx, "fix_applied", uid, input.Note), tid, claimIDs), s.findingRepo, tid, claimIDs,
+	writeCtx := s.ticketSyncCtx(personActionCtx(ctx, "fix_applied", uid, input.Note), tid, claimIDs)
+	if s.autoValidator != nil {
+		// The marker of each re-check commits with the fix report.
+		writeCtx = durablejob.WithEnqueue(writeCtx, durablejob.FindingRecheckJobs(tid, claimIDs)...)
+	}
+	moved, err := moveStatusBatch(writeCtx, s.findingRepo, tid, claimIDs,
 		[]vulnerability.FindingStatus{vulnerability.FindingStatusInProgress}, vulnerability.FindingStatusFixApplied, input.Note, &uid, vulnerability.Closure{})
 	if err != nil {
 		return nil, fmt.Errorf("failed to mark findings fix applied: %w", err)
@@ -514,6 +568,7 @@ func (s *FindingActionsService) BulkFixApplied(
 	defer cancel()
 	result.ValidationsQueued = s.afterMoves(after, tid, uid.String(),
 		movesOf(fixedIDs, func(shared.ID) vulnerability.FindingStatus { return vulnerability.FindingStatusInProgress }, vulnerability.FindingStatusFixApplied))
+	result.ValidationsWaiting = s.WaitingChecks(after, tid, fixedIDs)
 
 	return result, nil
 }

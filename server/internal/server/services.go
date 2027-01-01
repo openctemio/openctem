@@ -1055,6 +1055,8 @@ type Services struct {
 
 	// ValidationRun dispatches validation (safe-check) jobs for findings.
 	ValidationRun *validation.RunService
+	// ProofOfFix runs re-checks of a fix report under the retest limits.
+	ProofOfFix *retestapp.ProofOfFix
 
 	// Threat Actor Intelligence
 	ThreatActor *threat.ActorService
@@ -1756,6 +1758,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// resolves) queues a proof-of-fix re-check per finding, like the
 	// dedicated fix-applied action.
 	s.Vulnerability.SetProofOfFixQueuer(s.FindingActions.QueueProofOfFix)
+	s.Vulnerability.SetProofOfFixWaiting(s.FindingActions.WaitingChecks)
 	// One path for the side effects of a status change (finding actions, VEX).
 	s.FindingActions.SetStatusEffects(s.Vulnerability)
 	s.VEX.SetStatusEffects(s.Vulnerability)
@@ -3473,6 +3476,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// re-check, whose verdict never resolves on a reachability probe.
 	proofOfFix := retestapp.NewProofOfFix(s.Retest, s.ValidationRun)
 	s.FindingActions.SetAutoValidator(proofOfFix)
+	s.ProofOfFix = proofOfFix
 
 	// B3 wire: when a Jira "Done" webhook arrives and the
 	// finding transitions to fix_applied, automatically trigger a

@@ -111,6 +111,10 @@ var registry = map[Code]Spec{
 	CodeDiscoveryBudgetSpent:       {http.StatusConflict, "Today's coverage budget is used up. Try again tomorrow."},
 	CodeDiscoveryRunTooSoon:        {http.StatusTooManyRequests, "This stage was run less than a minute ago. Try again shortly."},
 
+	// One plain re-check of one finding, refused by a retest limit.
+	CodeRecheckTooSoon:   {http.StatusTooManyRequests, "This finding was checked a few minutes ago. Try again after {time}."},
+	CodeRecheckAssetBusy: {http.StatusTooManyRequests, "Checks of this asset are already running. Try again when one finishes."},
+
 	// Scan trigger: the scan was found, something it uses was not.
 	CodePipelineNotFound:      {http.StatusNotFound, "This scan's workflow was not found: it may have been deleted. Edit the scan and choose another workflow."},
 	CodeScanDependencyMissing: {http.StatusNotFound, "Something this scan uses was not found, for example the tool of a workflow step. Check the scan and its workflow, then run it again."},
@@ -214,6 +218,8 @@ const (
 	CodeDiscoveryCoverageOff      Code = "DISCOVERY_COVERAGE_OFF"
 	CodeDiscoveryBudgetSpent      Code = "DISCOVERY_BUDGET_SPENT"
 	CodeDiscoveryRunTooSoon       Code = "DISCOVERY_RUN_TOO_SOON"
+	CodeRecheckTooSoon            Code = "RECHECK_TOO_SOON"
+	CodeRecheckAssetBusy          Code = "RECHECK_ASSET_BUSY"
 	// CodePipelineNotFound: a workflow scan's workflow is gone, or is not
 	// one the scan's organization may run.
 	CodePipelineNotFound Code = "PIPELINE_NOT_FOUND"

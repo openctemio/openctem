@@ -87,6 +87,8 @@
   "errors.QUERY_TIMEOUT": "This took too long to answer. Narrow the filter or search and try again.",
   "errors.RATE_LIMIT_EXCEEDED": "Too many requests. Wait a moment and try again.",
   "errors.REAUTH_REQUIRED": "For your security, sign in again to set up two-factor authentication.",
+  "errors.RECHECK_ASSET_BUSY": "Checks of this asset are already running. Try again when one finishes.",
+  "errors.RECHECK_TOO_SOON": "This finding was checked a few minutes ago. Try again after {time}.",
   "errors.RELEASE_FEED_TOO_LARGE": "The file is larger than the release feed limit.",
   "errors.RETEST_NOT_AVAILABLE": "This finding cannot be retested automatically. The retest panel says why.",
   "errors.RETEST_NO_CHECK_SENSOR": "No online sensor of your organization can run custom retest checks. Update a sensor, then retest.",

@@ -87,6 +87,8 @@
   "errors.QUERY_TIMEOUT": "Truy vấn mất quá nhiều thời gian. Thu hẹp bộ lọc hoặc từ khóa rồi thử lại.",
   "errors.RATE_LIMIT_EXCEEDED": "Quá nhiều yêu cầu. Đợi một lát rồi thử lại.",
   "errors.REAUTH_REQUIRED": "Vì lý do bảo mật, hãy đăng nhập lại để thiết lập xác thực hai lớp.",
+  "errors.RECHECK_ASSET_BUSY": "Đang có kiểm tra chạy trên tài sản này. Hãy thử lại khi một kiểm tra kết thúc.",
+  "errors.RECHECK_TOO_SOON": "Phát hiện này vừa được kiểm tra vài phút trước. Hãy thử lại sau {time}.",
   "errors.RELEASE_FEED_TOO_LARGE": "Tệp lớn hơn giới hạn của nguồn phát hành.",
   "errors.RETEST_NOT_AVAILABLE": "Không thể tự động kiểm tra lại phát hiện này. Bảng kiểm tra lại cho biết lý do.",
   "errors.RETEST_NO_CHECK_SENSOR": "Không có sensor trực tuyến nào của tổ chức bạn chạy được phép kiểm tra lại tùy chỉnh. Hãy cập nhật một sensor rồi kiểm tra lại.",

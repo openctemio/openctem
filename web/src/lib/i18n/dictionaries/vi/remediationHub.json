@@ -185,6 +185,7 @@
   "remediationHub.markFixed.hint": "Chỉ báo sửa được phát hiện trên tài sản bạn sở hữu; các phát hiện khác được liệt kê kèm lý do.",
   "remediationHub.markFixed.nextRecheck": "{count, plural, =1 {Đã xếp hàng một lần kiểm tra lại: phát hiện đóng khi lần kiểm tra đó đạt.} other {Đã xếp hàng # lần kiểm tra lại: mỗi phát hiện chỉ đóng khi lần kiểm tra của chính nó đạt.}}",
   "remediationHub.markFixed.nextReview": "{count, plural, =1 {Không có kiểm tra tự động cho phát hiện này: nó chờ trong mục Chờ xác minh của Phát hiện cho đến khi người có quyền xác minh làm việc đó.} other {Không có kiểm tra tự động cho # phát hiện: chúng chờ trong mục Chờ xác minh của Phát hiện cho đến khi người có quyền xác minh làm việc đó.}}",
+  "remediationHub.markFixed.nextWaiting": "{count, plural, =1 {Một lần kiểm tra lại đang chờ và sẽ tự chạy.} other {# lần kiểm tra lại đang chờ và sẽ tự chạy.}}",
   "remediationHub.markFixed.note": "Đã làm gì",
   "remediationHub.markFixed.notePlaceholder": "ví dụ: đã nâng cấp lên 4.2.30 và triển khai",
   "remediationHub.markFixed.openAwaitingVerification": "Mở Chờ xác minh",
