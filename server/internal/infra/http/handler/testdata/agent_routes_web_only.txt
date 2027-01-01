@@ -331,7 +331,6 @@
 /api/v1/exposures/{id}/start-progress POST not-yet
 /api/v1/finding-sources GET not-yet
 /api/v1/findings POST not-yet
-/api/v1/findings/actions/assign-to-owners POST not-yet
 /api/v1/findings/actions/reject-fix POST not-yet
 /api/v1/findings/actions/verify POST not-yet
 /api/v1/findings/ai-checks GET not-yet
@@ -399,7 +398,6 @@
 /api/v1/findings/{id}/ai/analyze POST not-yet
 /api/v1/findings/{id}/ai/runs GET not-yet
 /api/v1/findings/{id}/approvals/policy GET not-yet
-/api/v1/findings/{id}/assign POST not-yet
 /api/v1/findings/{id}/assignable GET not-yet
 /api/v1/findings/{id}/bounty-report PUT not-yet
 /api/v1/findings/{id}/classify PATCH not-yet
@@ -457,7 +455,6 @@
 /api/v1/findings/{id}/ticket-links/{link_id} DELETE not-yet
 /api/v1/findings/{id}/ticket-options GET not-yet
 /api/v1/findings/{id}/ticket-route GET not-yet
-/api/v1/findings/{id}/unassign POST not-yet
 /api/v1/findings/{id}/validate POST not-yet
 /api/v1/findings/{id}/verification GET not-yet
 /api/v1/findings/{id}/verify POST not-yet

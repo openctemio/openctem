@@ -40,7 +40,10 @@ const show = (selected: string[], roleId?: string) =>
           icon: '',
           display_order: 1,
           is_active: true,
-          permissions: [permission(Permission.AITriageTrigger), permission(Permission.AISettingsRead)],
+          permissions: [
+            permission(Permission.AITriageTrigger),
+            permission(Permission.AISettingsRead),
+          ],
         } as never
       }
       selected={selected}

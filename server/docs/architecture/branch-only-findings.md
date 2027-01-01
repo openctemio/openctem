@@ -301,6 +301,32 @@ it closes what it proved fixed, only when all of these hold:
   upload was applied, no scanner or capability failed and every sighting was
   recorded (not over the run's findings cap).
 
+When a condition fails, the reason is stored on the run
+(`ci_runs.close_refusal`, migration `20261231130000_ci_run_close_refusal`),
+returned as `close_refusal` by `GET /api/v1/ci/runs` and `/ci/runs/{id}` to
+whoever may read the run, and shown with the next step in the run detail and
+on the repository's CI/CD card (the card leaves `not_a_push` out). It is one
+of the codes below, never free text, so it says nothing about another
+repository or organization. A run judged before the column existed has none.
+
+| Code | The run closes nothing because |
+|---|---|
+| `not_verified` | it did not exchange a token a trust configuration admitted |
+| `not_a_push` | it is a pull or merge request, a fork, or names no branch |
+| `no_pipeline` | it belongs to no pipeline |
+| `branch_not_counting` | its branch is neither the default nor protected |
+| `scan_failures` | a scanner or capability failed |
+| `uploads_not_applied` | an accepted upload was not applied |
+| `findings_over_cap` | it reported more findings than a run records |
+| `no_reports` | it has no applied report or names no tool |
+| `coverage_gap` | a report was not explicitly full, or dropped an item |
+| `lookup_failed` | the platform could not read what it needs to decide |
+| `no_one_default_branch` | the repository has no default branch or several |
+
+The reason covers the run as a whole. A run that may close can still leave a
+finding open for the per-finding rules below (another tool or workflow, changed
+rules, the closing mode, the blinding guard); those are not in this field.
+
 Then, per tool the run declared (`ingest.Service.EvaluateCIRunCoverage`),
 and only for the finding sources that tool's reports covered in this run
 (`ci_runs.tools[].sources`: the report's source and each finding's, from
