@@ -4,6 +4,7 @@ import (
 	"context"
 	"sort"
 	"testing"
+	"time"
 
 	"github.com/openctemio/ctis/v2"
 
@@ -164,8 +165,8 @@ func TestRecordSoftware_ScopeAndSink(t *testing.T) {
 		{ID: "c", Technologies: []ctis.Technology{{Name: "nginx", Version: "1.22.0"}}}, // not in the map
 	}}
 	scope := &alterScope{allowed: map[shared.ID]bool{allowed: true}}
-	s.recordSoftware(context.Background(), shared.NewID(), scope, report, map[string]shared.ID{"a": allowed, "b": denied}, nil)
-	s.recordSoftware(context.Background(), shared.NewID(), scope, report, map[string]shared.ID{"a": allowed, "b": denied}, nil)
+	s.recordSoftware(context.Background(), shared.NewID(), scope, report, map[string]shared.ID{"a": allowed, "b": denied}, nil, time.Time{})
+	s.recordSoftware(context.Background(), shared.NewID(), scope, report, map[string]shared.ID{"a": allowed, "b": denied}, nil, time.Time{})
 
 	if repo.curated != 1 {
 		t.Errorf("curated written %d times", repo.curated)
@@ -196,7 +197,7 @@ func TestRecordSoftware_Caps(t *testing.T) {
 		report.Assets = append(report.Assets, ctis.Asset{ID: ref, Technologies: techs})
 		assetMap[ref] = shared.NewID()
 	}
-	s.recordSoftware(context.Background(), shared.NewID(), &alterScope{all: true}, report, assetMap, nil)
+	s.recordSoftware(context.Background(), shared.NewID(), &alterScope{all: true}, report, assetMap, nil, time.Time{})
 	per := map[shared.ID]int{}
 	for _, l := range repo.links {
 		per[l.AssetID]++
@@ -209,6 +210,10 @@ func TestRecordSoftware_Caps(t *testing.T) {
 	if len(repo.links) != maxSoftwarePerReport || counts[len(counts)-1] != maxSoftwarePerAsset {
 		t.Fatalf("links %d, max per asset %d", len(repo.links), counts[len(counts)-1])
 	}
+}
+
+func (f *fakeSoftwareRepo) KnownVersions(context.Context, shared.ID, []shared.ID) ([]software.KnownVersion, error) {
+	return nil, nil
 }
 
 func (f *fakeSoftwareRepo) ListAssetLinks(context.Context, shared.ID, shared.ID) ([]software.AssetLink, error) {

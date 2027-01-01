@@ -180,6 +180,7 @@ type AuthService struct {
 
 	// Two-factor authentication (see mfa.go). nil mfaRepo = 2FA off.
 	mfaRepo          mfa.Repository
+	companyFactors   mfa.CompanyRepository
 	mfaEncryptor     crypto.Encryptor
 	mfaIssuer        string
 	recoveryHasher   *password.Hasher
@@ -203,6 +204,11 @@ type AuthService struct {
 	// managed by an organization's SSO (managed_sign_in.go).
 	orgSignIns     OrganizationSignInStore
 	platformAdmins PlatformAdminLookup
+	// An owner who signs in only through the company (company_factor.go).
+	identities   IdentityLister
+	setupMailer  SetupCodeMailer
+	ownerNotices SSOChangeInAppNotifier
+	ownerLister  SAMLCertOwners
 }
 
 // LapsedDomainChecker reports whether an email domain was verified for SSO by
@@ -925,8 +931,10 @@ func (s *AuthService) Login(ctx context.Context, input LoginInput) (result *Logi
 
 // completeLogin opens the session for an authenticated user (password, or
 // password plus second factor) and returns the global refresh token and the
-// user's memberships.
-func (s *AuthService) completeLogin(ctx context.Context, u *userdom.User, ipAddress, userAgent string, prepare func(*sessiondom.Session)) (*LoginResult, error) {
+// user's memberships. from, when given, is the session of an organization's provider
+// that the new one continues with the account's own factor just proven: it ends in the
+// same step (session.ErrSessionRevoked when it ended meanwhile).
+func (s *AuthService) completeLogin(ctx context.Context, u *userdom.User, ipAddress, userAgent string, from *sessiondom.Session, prepare ...func(*sessiondom.Session)) (*LoginResult, error) {
 	// Backstop for the second-factor steps: no session for a break-glass account.
 	if refuseBreakGlass(ctx, s.breakGlassGate, s.logger, u, "login_completion") {
 		return nil, ErrInvalidCredentials
@@ -936,13 +944,16 @@ func (s *AuthService) completeLogin(ctx context.Context, u *userdom.User, ipAddr
 	if err != nil {
 		return nil, fmt.Errorf("failed to count active sessions: %w", err)
 	}
+	if from != nil {
+		activeCount-- // it makes room itself
+	}
 	if activeCount >= s.config.MaxActiveSessions {
 		// Auto-revoke the oldest session to make room for new one
 		oldestSession, err := s.sessionRepo.GetOldestActiveByUserID(ctx, u.ID())
 		if err != nil {
 			return nil, fmt.Errorf("failed to get oldest session: %w", err)
 		}
-		if oldestSession != nil {
+		if oldestSession != nil && (from == nil || oldestSession.ID() != from.ID()) {
 			if err := oldestSession.Revoke(); err != nil {
 				s.logger.Error("failed to revoke oldest session", "error", err)
 			} else if err := s.sessionRepo.Update(ctx, oldestSession); err != nil {
@@ -1024,8 +1035,12 @@ func (s *AuthService) completeLogin(ctx context.Context, u *userdom.User, ipAddr
 		return nil, fmt.Errorf("failed to create session: %w", err)
 	}
 
-	if prepare != nil {
-		prepare(sess)
+	if from != nil {
+		sess.ContinueFederation(from)
+		sess.SetOwnFactorAt(time.Now().UTC())
+	}
+	for _, f := range prepare {
+		f(sess)
 	}
 	if err := s.sessionRepo.Create(ctx, sess); err != nil {
 		return nil, fmt.Errorf("failed to save session: %w", err)
@@ -1129,7 +1144,7 @@ func (s *AuthService) enforceSSOPolicy(ctx context.Context, sess *sessiondom.Ses
 	if role == string(tenantdom.RoleOwner) {
 		return s.admitBreakGlassOwner(ctx, sess, t, mode)
 	}
-	if ssoEnforcementDenied(method, role, sec.SSOEnforced) && !s.ssoExceptionAllows(ctx, sess, sec) {
+	if ssoEnforcementDenied(method, role, sec.SSOEnforced) && !s.ssoExceptionAllows(ctx, sess, sec, t.ID().String()) {
 		// Log the parsed tenant id (a CodeQL-recognized barrier) + the parsed
 		// user id; omit the raw role string to keep no user-derived value in the
 		// log entry (CWE-117). The blocked event is fully identified by tenant+user.
@@ -1159,10 +1174,10 @@ func (s *AuthService) SetBreakGlassNotifier(n BreakGlassNotifier) { s.breakGlass
 // (password AND factor), and records it: an audit entry and a notice to the
 // organization's administrators. An owner without a factor is refused: a
 // phished password alone must not open an organization whose point is "IdP
-// only". Enabling Require SSO needs an owner with a factor, so a correctly
-// configured organization always has a way in.
+// only". Enabling Require SSO needs an owner with a factor and, when that
+// factor counts only in some organizations, a password of their own.
 func (s *AuthService) admitBreakGlassOwner(ctx context.Context, sess *sessiondom.Session, t *tenantdom.Tenant, mode admitMode) error {
-	proven, err := s.ownSecondFactorProven(ctx, sess, sess.UserID())
+	proven, err := s.ownSecondFactorProven(ctx, sess, sess.UserID(), t.ID().String())
 	if err != nil {
 		return fmt.Errorf("failed to verify owner second factor: %w", err)
 	}
@@ -1249,8 +1264,10 @@ func (s *AuthService) CreateInvitedAccount(ctx context.Context, email, name stri
 	return &InvitedAccount{User: u, SetupToken: token, ExpiresAt: expiresAt}, nil
 }
 
-// AccountActive reports whether the user can still sign in (active and not
-// locked). The admin console checks it on every request.
+// AccountActive reports whether the account is active: not suspended,
+// deactivated or removed. The admin console checks it on every request. A
+// temporary sign-in pause does not count: it limits new password tries, and a
+// session that is already open stays open (R19).
 func (s *AuthService) AccountActive(ctx context.Context, userID shared.ID) (bool, error) {
 	u, err := s.userRepo.GetByID(ctx, userID)
 	if err != nil {
@@ -1259,7 +1276,7 @@ func (s *AuthService) AccountActive(ctx context.Context, userID shared.ID) (bool
 		}
 		return false, err
 	}
-	return u.CanLogin(), nil
+	return u.IsActive(), nil
 }
 
 // RefreshSessionIdentity is the signed-in user behind a refresh token and how
@@ -1553,8 +1570,8 @@ func (s *AuthService) Logout(ctx context.Context, sessionID string) error {
 		return fmt.Errorf("failed to get session: %w", err)
 	}
 
-	// Revoke session
-	if err := sess.Revoke(); err != nil {
+	// Revoke session. One that is over already may still have tokens to end.
+	if err := sess.Revoke(); err != nil && !errors.Is(err, sessiondom.ErrSessionRevoked) {
 		return fmt.Errorf("failed to revoke session: %w", err)
 	}
 
@@ -2087,6 +2104,10 @@ type ForgotPasswordResult struct {
 	Token string // Reset token (should be sent via email in production)
 }
 
+// passwordResetResendWait is how long after a reset link was e-mailed no new
+// one is made at the person's own request.
+const passwordResetResendWait = 15 * time.Minute
+
 // ForgotPassword initiates a password reset.
 func (s *AuthService) ForgotPassword(ctx context.Context, input ForgotPasswordInput) (*ForgotPasswordResult, error) {
 	email := strings.TrimSpace(strings.ToLower(input.Email))
@@ -2150,17 +2171,32 @@ func (s *AuthService) ForgotPassword(ctx context.Context, input ForgotPasswordIn
 		return nil, fmt.Errorf("failed to generate reset token: %w", err)
 	}
 
-	expiresAt := time.Now().Add(s.config.PasswordResetDuration)
-	// Store only the hash at rest; the raw token is emailed to the user.
-	u.SetPasswordResetToken(crypto.HashToken(token), expiresAt)
-
-	if err := s.userRepo.Update(ctx, u); err != nil {
-		return nil, fmt.Errorf("failed to update user: %w", err)
+	// Store only the hash at rest; the raw token is emailed to the user. A
+	// person who asks again while the last mail is recent gets no new one, so
+	// asking cannot end a link already sent or fill the mailbox (R20). An
+	// administrator's send is not held back.
+	now := time.Now()
+	var unlessSentAfter time.Time
+	if !input.ByAdministrator {
+		unlessSentAfter = now.Add(-passwordResetResendWait)
+	}
+	stored, err := s.userRepo.ClaimMailResetLink(ctx, u.ID(), crypto.HashToken(token), now.Add(s.config.PasswordResetDuration), unlessSentAfter)
+	if err != nil {
+		return nil, fmt.Errorf("failed to store reset token: %w", err)
+	}
+	if !stored {
+		return &ForgotPasswordResult{}, nil
 	}
 
 	s.logger.Info("password reset requested", "user_id", u.ID().String())
 
 	return &ForgotPasswordResult{Token: token}, nil
+}
+
+// ReleaseResetLink withdraws a link ForgotPassword returned whose mail could
+// not be sent, so the person can ask again at once.
+func (s *AuthService) ReleaseResetLink(ctx context.Context, token string) error {
+	return s.userRepo.ReleaseMailResetLink(ctx, crypto.HashToken(token))
 }
 
 // ResetPasswordInput represents the input for password reset.
@@ -2180,7 +2216,9 @@ type ResetPasswordInput struct {
 // ResetPassword resets a user's password using the reset token.
 func (s *AuthService) ResetPassword(ctx context.Context, input ResetPasswordInput) error {
 	// Tokens are stored hashed at rest; look up by hash of the raw token.
+	storedHash := ""
 	u, err := s.lookupByTokenWithPaddedFallback(input.Token, func(h string) (*userdom.User, error) {
+		storedHash = h
 		return s.userRepo.GetByPasswordResetToken(ctx, h)
 	})
 	if err != nil {
@@ -2194,8 +2232,10 @@ func (s *AuthService) ResetPassword(ctx context.Context, input ResetPasswordInpu
 		return fmt.Errorf("failed to get user: %w", err)
 	}
 
-	// Check if token is expired
-	if u.PasswordResetExpiresAt() != nil && time.Now().After(*u.PasswordResetExpiresAt()) {
+	// Check if token is expired. The lookup holds a mailed link to its own
+	// expiry; this is for the handed-over one.
+	if t := u.PasswordResetToken(); t != nil && *t == storedHash &&
+		u.PasswordResetExpiresAt() != nil && time.Now().After(*u.PasswordResetExpiresAt()) {
 		return ErrInvalidResetToken
 	}
 
@@ -2224,16 +2264,15 @@ func (s *AuthService) ResetPassword(ctx context.Context, input ResetPasswordInpu
 	// A first password (an administrator's setup link) is a set, not a
 	// change: no "your password was changed" notice for it.
 	firstPassword := u.PasswordHash() == nil
+	// A first password on an account that was already signing in adds a way
+	// in, so the account is told.
+	accountInUse := u.LastLoginAt() != nil
 
 	// Security: Clear reset token FIRST to prevent race condition reuse (CWE-640).
 	// If two concurrent requests use the same token, the first clears it and
 	// the second will fail at GetByPasswordResetToken (token no longer exists).
 	// The clear is one conditional UPDATE on the stored hash: of two
 	// concurrent submits of the same link exactly one proceeds.
-	storedHash := ""
-	if t := u.PasswordResetToken(); t != nil {
-		storedHash = *t
-	}
 	consumed, err := s.userRepo.ConsumePasswordResetToken(ctx, u.ID(), storedHash)
 	if err != nil {
 		return fmt.Errorf("failed to clear reset token: %w", err)
@@ -2279,12 +2318,48 @@ func (s *AuthService) ResetPassword(ctx context.Context, input ResetPasswordInpu
 		WithResourceName(u.Email()).
 		WithMessage(message).
 		WithMetadata("via", via))
-	if !firstPassword && s.securityNotifier != nil {
+	if (!firstPassword || accountInUse) && s.securityNotifier != nil {
 		s.securityNotifier.NotifyPasswordChanged(ctx, u.Email(), u.Name(), input.IPAddress)
+	}
+	if firstPassword && accountInUse {
+		s.tellFirstPassword(ctx, u)
 	}
 
 	s.logger.Info("password reset completed", "user_id", u.ID().String())
 	return nil
+}
+
+// tellFirstPassword puts the notice of a first password in the app, in each
+// of the account's organizations, for the account alone.
+func (s *AuthService) tellFirstPassword(ctx context.Context, u *userdom.User) {
+	if s.ownerNotices == nil || s.tenantRepo == nil {
+		return
+	}
+	memberships, err := s.tenantRepo.GetUserMemberships(ctx, u.ID())
+	if err != nil {
+		s.logger.Error("list organizations for a first password notice", "user_id", u.ID().String(), "error", logger.SanitizeError(err))
+		return
+	}
+	uid := u.ID()
+	for _, m := range memberships {
+		tenantID, err := shared.IDFromString(m.TenantID)
+		if err != nil {
+			continue
+		}
+		if err := s.ownerNotices.Notify(ctx, notificationdom.NotificationParams{
+			TenantID:         tenantID,
+			Audience:         notificationdom.AudienceUser,
+			AudienceID:       &uid,
+			NotificationType: notificationdom.TypeSystemAlert,
+			Title:            "Your account now has a password",
+			Body:             "If this was not you, contact your administrator at once.",
+			Message:          notificationdom.Msg("account.first_password"),
+			Severity:         notificationdom.SeverityMedium,
+			ResourceType:     "user",
+		}); err != nil {
+			s.logger.Error("notify of a first password", "tenant_id", tenantID.String(), "error", logger.SanitizeError(err))
+		}
+	}
 }
 
 // Why a sign-in was refused, beside userdom.FailedLoginWrongPassword. For the
@@ -2380,6 +2455,9 @@ func (s *AuthService) ChangePassword(ctx context.Context, userID string, input C
 	if err := s.passwordHasher.Verify(input.CurrentPassword, *passwordHash); err != nil {
 		s.recordPasswordFailure(ctx, u)
 		return ErrPasswordMismatch
+	}
+	if err := s.accountActsAllowed(ctx, u.ID(), input.CurrentSessionID); err != nil {
+		return err
 	}
 
 	// Validate new password

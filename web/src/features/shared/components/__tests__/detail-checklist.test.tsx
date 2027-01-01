@@ -53,6 +53,7 @@ describe('DetailChipList', () => {
   it('lists chips with their meta and data attributes', () => {
     render(
       <DetailChipList
+        empty="None"
         label="Tools"
         chips={[
           { key: 'nuclei', label: 'nuclei', meta: <span>3.3.0</span>, data: { tool: 'nuclei' } },
@@ -66,9 +67,9 @@ describe('DetailChipList', () => {
     expect(screen.getByText('trivy')).toHaveClass('text-muted-foreground')
   })
 
-  it('says none when empty', () => {
-    render(<DetailChipList label="Tools" chips={[]} />)
-    expect(screen.getByText('none')).toBeInTheDocument()
+  it('says what it is given when empty', () => {
+    render(<DetailChipList empty="None" label="Tools" chips={[]} />)
+    expect(screen.getByText('None')).toBeInTheDocument()
   })
 })
 

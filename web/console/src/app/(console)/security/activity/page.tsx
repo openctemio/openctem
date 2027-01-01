@@ -219,7 +219,7 @@ export default function AdminActivityPage() {
     <Main>
       <PageStack>
         <PageHeader
-          title={t('admin.nav.activity', 'Admin activity')}
+          title={t('admin.nav.activity', 'Activity')}
           description={t(
             'admin.activity.description',
             'Every action taken by platform administrators, including sign-ins and refused attempts.'
@@ -272,7 +272,7 @@ export default function AdminActivityPage() {
             </Button>
           }
           entries={entries}
-          caption={t('admin.nav.activity', 'Admin activity')}
+          caption={t('admin.nav.activity', 'Activity')}
           isLoading={isLoading && !data}
           isRefreshing={isValidating && !!data}
           error={error}

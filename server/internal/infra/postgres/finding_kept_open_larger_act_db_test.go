@@ -173,7 +173,7 @@ func TestKeepOpen_StatementNotedOnce_DB(t *testing.T) {
 	write := func() {
 		t.Helper()
 		for range 3 {
-			if _, _, err := repo.WriteEffects(t.Context(), f.tenant, []vex.Effect{{FindingID: id, OldStatus: "new", HeldByKeepOpen: true}}); err != nil {
+			if _, err := repo.WriteEffects(t.Context(), f.tenant, []vex.Effect{{FindingID: id, OldStatus: "new", HeldByKeepOpen: true}}, vex.InForce{Now: time.Now()}); err != nil {
 				t.Fatal(err)
 			}
 		}

@@ -37,7 +37,7 @@ import {
 import { createSamlAddress } from '@console/features/saml/lib/saml-metadata'
 import { SamlConfigForm, SSO_WRITE } from '@console/features/saml/components/saml-config-form'
 import { useOrgIdentityProviders } from '@console/features/sso/api/use-org-identity-providers'
-import { CopyableValue } from '@console/features/sso/components/copyable-value'
+import { CopyableValue } from '@/components/copyable-value'
 import { IdentityProvidersPanel } from '@console/features/sso/components/identity-providers-panel'
 import { PendingSSOChangesNotice } from '@console/features/sso-approvals/components/pending-sso-changes-notice'
 import {
@@ -59,6 +59,7 @@ import {
   type SSOMethod,
 } from '../lib/sso-setup'
 import { useStepStateLabel } from './step-state-label'
+import { SignInLockNotice } from '@console/features/sso-lock/components/sign-in-lock-notice'
 
 interface SSOGuidedSetupProps {
   org: AdminOrganization
@@ -80,6 +81,11 @@ export function SSOGuidedSetup({ org, canManage, onChanged }: SSOGuidedSetupProp
 
   const samlInUse = saml && saml.idp_entity_id.trim() ? samlVendorOf(saml.idp_entity_id) : ''
   const oidcInUse = (providers ?? []).length > 0
+  // Unknown until both are read: locking by itself is offered only when none is on.
+  const connectionOn =
+    saml === undefined || providers === undefined
+      ? undefined
+      : !!saml?.enabled || providers.some((p) => p.is_active)
   const inUseTag = <Badge variant="secondary">{t('admin.ssoSetup.inUse', 'In use')}</Badge>
   // Picking a SAML provider reserves the sign-in address when there is none:
   // one audited write, on the click only (never when the page is viewed).
@@ -126,6 +132,13 @@ export function SSOGuidedSetup({ org, canManage, onChanged }: SSOGuidedSetupProp
           )}
         </p>
       )}
+      <SignInLockNotice
+        tenantId={org.id}
+        organization={org.name}
+        canManage={canManage}
+        connectionOn={connectionOn}
+        onChanged={onChanged}
+      />
       <PendingSSOChangesNotice tenantId={org.id} appUrl={appUrl || sp?.base_url} />
       <Card>
         <CardHeader>
@@ -172,6 +185,7 @@ export function SSOGuidedSetup({ org, canManage, onChanged }: SSOGuidedSetupProp
               {isSamlMethod(method) ? (
                 <SamlConfigForm
                   tenantId={org.id}
+                  organization={org.name}
                   tenantSlug={org.slug}
                   vendor={method}
                   canManage={canManage}
@@ -182,6 +196,7 @@ export function SSOGuidedSetup({ org, canManage, onChanged }: SSOGuidedSetupProp
               ) : (
                 <OidcStep
                   tenantId={org.id}
+                  organization={org.name}
                   canManage={canManage}
                   ownerCount={org.owner_count}
                   onChanged={onChanged}
@@ -240,11 +255,13 @@ function methodHint(m: SSOMethod, t: Translate): string {
 /** OIDC: register the app at the provider, then enter its details (one panel per provider). */
 function OidcStep({
   tenantId,
+  organization,
   canManage,
   ownerCount,
   onChanged,
 }: {
   tenantId: string
+  organization: string
   canManage: boolean
   ownerCount: number
   onChanged: () => void
@@ -275,7 +292,12 @@ function OidcStep({
             'An owner of the organization approves the change before it takes effect.'
           )}
       </p>
-      <IdentityProvidersPanel tenantId={tenantId} canManage={canManage} onChanged={onChanged} />
+      <IdentityProvidersPanel
+        tenantId={tenantId}
+        organization={organization}
+        canManage={canManage}
+        onChanged={onChanged}
+      />
     </GuidedStep>
   )
 }

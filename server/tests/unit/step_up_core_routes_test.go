@@ -36,6 +36,8 @@ var stepUpCoreRoutes = map[string]string{
 	"POST /api/v1/tenants/{tenant}/settings/sso/changes/{changeId}/approve": "installs who can sign in",
 	"PUT /api/v1/organization/settings/domains/{domain_id}/signup-policy":   "decides who may join and who must use SSO",
 	"PUT /api/v1/scim-tokens/group-mappings":                                "decides which role a directory group's members get",
+	// Turning off the rules that ask a second person.
+	"PATCH /api/v1/organization/settings/second-person/": "removes the second person from decisions",
 	// Where scan traffic goes: a pool is a possible interception point for all of it.
 	"POST /api/v1/proxy-pools/":                              "creates a pool every scan can be routed through",
 	"PATCH /api/v1/proxy-pools/{id}":                         "changes a pool or the organization default path",
@@ -55,6 +57,12 @@ var stepUpCoreRoutes = map[string]string{
 	"POST /api/v1/organization/settings/ai/masking/real-data/secrets": "lets secret values leave for the organization's AI model",
 	"POST /api/v1/organization/settings/ai/masking/evidence":          "lets what scanners recorded leave for the organization's AI model",
 	"POST /api/v1/mcp-access/settings/finding-details":                "lets details and evidence of findings leave to connected AI applications",
+	// Preparing the organization's own sign-in connection.
+	"POST /api/v1/organization/settings/sso/drafts":                   "prepares who may sign in to the organization",
+	"PUT /api/v1/organization/settings/sso/drafts/{draft_id}":         "changes a prepared sign-in connection",
+	"DELETE /api/v1/organization/settings/sso/drafts/{draft_id}":      "discards a prepared sign-in connection",
+	"POST /api/v1/organization/settings/sso/drafts/{draft_id}/tests":  "sends the stored client secret to the provider",
+	"POST /api/v1/organization/settings/sso/drafts/{draft_id}/reject": "returns a prepared sign-in connection",
 	// Long-lived credentials for the API.
 	"POST /api/v1/api-keys/":                      "mints a personal API key that outlives the session",
 	"POST /api/v1/service-accounts/{id}/api-keys": "mints a service-account API key that outlives the session",
@@ -66,6 +74,13 @@ var stepUpCoreRoutes = map[string]string{
 	"POST /api/v1/organization/trusts/{trust_id}/approve": "accepts a trust from another organization",
 	"DELETE /api/v1/organization/trusts/{trust_id}":       "ends a trust",
 	"POST /api/v1/organization/support-access/grants":     "lets a platform support administrator into the organization",
+}
+
+// stepUpProofInBody are the acts that carry their proof (a typed code) in the
+// request body and check it themselves, so no step-up window stands in for it.
+var stepUpProofInBody = []string{
+	"POST /api/v1/organization/settings/sso/drafts/{draft_id}/turn-on",
+	"POST /api/v1/organization/settings/sso/connections/{id}/disconnect",
 }
 
 // stepUpMovedToSensitive is every route that was critical before the
@@ -187,6 +202,20 @@ func TestStepUp_CriticalTierIsExactlyTheCore(t *testing.T) {
 	for key := range stepUpCoreRoutes {
 		if !found[key] {
 			t.Errorf("%s: in the critical core but not mounted with requireStepUp()", key)
+		}
+	}
+}
+
+func TestStepUp_ProofInBodyRoutes(t *testing.T) {
+	tier := map[string]string{}
+	for _, r := range parseRoutes(t) {
+		tier[r.method+" "+r.path] = r.stepUpTier
+	}
+	for _, key := range stepUpProofInBody {
+		if got, ok := tier[key]; !ok {
+			t.Errorf("%s: not registered", key)
+		} else if got != "" {
+			t.Errorf("%s: carries its proof in the body, but is also behind the %q step-up window", key, got)
 		}
 	}
 }

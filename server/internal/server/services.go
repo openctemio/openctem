@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/openctemio/openctem/server/internal/app/ownersso"
+
 	aiagentworkapp "github.com/openctemio/openctem/server/internal/app/aiagentwork"
 	aicheckapp "github.com/openctemio/openctem/server/internal/app/aicheck"
 	ailimitapp "github.com/openctemio/openctem/server/internal/app/ailimit"
@@ -134,6 +136,7 @@ import (
 	lifecycleapp "github.com/openctemio/openctem/server/internal/app/lifecycle"
 	lookupjobapp "github.com/openctemio/openctem/server/internal/app/lookupjob"
 	onboardingapp "github.com/openctemio/openctem/server/internal/app/onboarding"
+	"github.com/openctemio/openctem/server/internal/app/organizationsetup"
 	orgtrustapp "github.com/openctemio/openctem/server/internal/app/orgtrust"
 	"github.com/openctemio/openctem/server/internal/app/outbox"
 	"github.com/openctemio/openctem/server/internal/app/platformai"
@@ -836,6 +839,7 @@ type Services struct {
 	// ScopeGuardrails are the operator's scope guardrails (RFC-054 §8).
 	ScopeGuardrails  scopedom.Guardrails
 	EASMDNS          *easmdnsapp.Service
+	CertExpiry       *certmonitorapp.ExpirySweep
 	DomainExpiry     *domainexpiry.Service
 	EASMSweep        *easmapp.SweepService
 	CredentialImport *integration.CredentialImportService
@@ -1229,6 +1233,8 @@ type Services struct {
 	// console setting over the environment); nil without the settings store.
 	VulnFeedSources *vulnfeedsources.Service
 	PlatformMFA     *platformmfa.Service
+	// OrganizationSetup is whether owners set up their own sign-in.
+	OrganizationSetup *organizationsetup.Service
 	// TenantAI is the organizations' AI settings (consent, source, own provider).
 	TenantAI *tenantai.Service
 	// AIMasking is the organization's AI masking policy and its preview.
@@ -1253,6 +1259,10 @@ type Services struct {
 	// RefusedSignIns is what an administrator reads about an address that
 	// cannot sign in.
 	RefusedSignIns *refusedsigninapp.Service
+
+	// SignInDrafts records tests of the sign-in setups organizations prepare
+	// and sweeps the stale ones.
+	SignInDrafts *ownersso.Service
 	// Plans and limits.
 	Entitlement *entitlementapp.Service
 	// PlatformChanges writes an administrator's change to the organization's log.
@@ -1445,6 +1455,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// The user service lets AddMember enforce Security.AllowedDomains and lets
 	// the suspend/reactivate notifier resolve the recipient.
 	s.Tenant.SetUserService(s.User)
+	s.Tenant.SetSecondPersonStore(postgres.NewSecondPersonRepository(&postgres.DB{DB: deps.DB}))
 	// A suspended organization takes no new member: accepting its invitation
 	// is refused before anything changes.
 	s.Tenant.SetOrganizationGate(s.OrganizationGate)
@@ -1831,6 +1842,10 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	s.CertMonitor.SetDomainSources(repos.VerifiedDomain, repos.ScopeTarget)
 	// Stored CT exposures follow their host to its own asset (research/22 P0-9).
 	s.CertMonitor.SetRelinker(repos.Exposure)
+	s.CertMonitor.SetExpiryResolver(repos.EASMDNS)
+	// A daily step judges stored end dates: a host not read again must not
+	// stay "expiring soon" after its date.
+	s.CertExpiry = certmonitorapp.NewExpirySweep(repos.Exposure, repos.Exposure, repos.ExposureStateHistory, easmExposures, repos.EASMDNS)
 	// Excluded names are neither queried nor discovered (RFC-042 F16).
 	s.CertMonitor.SetExclusions(s.Scope)
 	s.CertMonitor.SetStateStore(repos.CTMonitorState)
@@ -2253,6 +2268,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	s.Evidence = evidenceapp.NewService(repos.FindingEvidence, s.Encryptor, s.Tenant, repos.FindingActivity, s.Audit, log)
 	s.Evidence.SetDailyCap(cfg.Ingest.EvidenceDailyCap) // 0 = built-in per-tenant default
 	s.Retest.SetEvidenceStore(s.Evidence)
+	s.Retest.SetDetectionURLs(repos.FindingEvidence)
 	if s.Pentest != nil {
 		s.Pentest.SetEvidenceState(s.Evidence)       // a write-up records the evidence version it was written against
 		s.Pentest.SetManualEvidenceStore(s.Evidence) // recorded request/responses: masked, secrets encrypted
@@ -2310,6 +2326,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	s.RemediationSuggest.SetDataScope(s.DataScope)
 	s.RemediationSuggest.SetAuditLogger(s.Audit)
 	s.RemediationSuggest.SetTasks(s.RemediationTask)
+	s.RemediationSuggest.SetSecretPlaces(repos.Finding)
 	// Keys derived by older key rules are derived again before a run uses them.
 	s.RemediationSuggest.SetKeyRederiver(remediationKeys)
 	s.BusinessUnit = asset.NewBusinessUnitService(repos.BusinessUnit, repos.Asset, log)
@@ -2395,7 +2412,10 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		s.AIMasking = tenantai.NewMaskingService(repos.TenantAISettings, s.Vulnerability, repos.Asset, repos.Tenant,
 			aibundle.NewBuilder(aiEgress), s.Audit, log)
 		s.AIMasking.SetConnections(aiSettings, repos.TenantAISettings)
-		s.AIMasking.SetEvidence(aievidence.NewService(repos.FindingEvidence, repos.TenantAISettings), repos.TenantAISettings)
+		s.AIMasking.SetSecretPlaces(repos.Finding)
+		maskingEvidence := aievidence.NewService(repos.FindingEvidence, repos.TenantAISettings)
+		maskingEvidence.SetSecretPlaces(repos.Finding)
+		s.AIMasking.SetEvidence(maskingEvidence, repos.TenantAISettings)
 		s.AIMasking.SetKnownExploited(repos.ThreatIntel.KEV())
 		s.AIMasking.SetOwnNames(postgres.NewOwnNamesRepository(&postgres.DB{DB: deps.DB}))
 		if s.Tenant != nil {
@@ -2621,12 +2641,26 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	s.GitHubTicket.SetWorkItemFindingLister(repos.Finding)
 	s.GitHubTicket.SetEgressGate(ticketEgress)
 
+	// Dates written to a tracker are the organization's calendar days.
+	orgZone := func(ctx context.Context, tenantID shared.ID) *time.Location {
+		t, err := repos.Tenant.GetByID(ctx, tenantID)
+		if err != nil {
+			log.Warn("organization time zone not read, ticket dates are in UTC", "tenant_id", tenantID.String(), "error", err)
+			return time.UTC
+		}
+		return t.TypedSettings().General.Location()
+	}
+	s.JiraSync.SetTimezoneResolver(orgZone)
+	if s.TicketMapping != nil {
+		s.TicketMapping.SetTimezoneResolver(orgZone)
+	}
 	// The data flow of a code finding, in the organization's language, for
 	// every ticket writer.
 	orgLanguage := auth.NewRepoEmailLocaleResolver(nil, repos.Tenant, log)
 	ticketFlows := ticketing.NewDataFlows(repos.DataFlow, cfg.SMTP.BaseURL, func(ctx context.Context, tenantID shared.ID) string {
 		return orgLanguage.LocaleForUser(ctx, "", tenantID.String())
 	}, log)
+	ticketFlows.SetSecretPlaces(repos.Finding)
 	s.JiraSync.SetDataFlows(ticketFlows)
 	s.GitHubTicket.SetDataFlows(ticketFlows)
 	if s.TicketMapping != nil {
@@ -2941,7 +2975,9 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		// A scan job's targets pass the dispatch gate again when a sensor
 		// claims it: scope can change while it waits in the queue. Until
 		// the scan service exists the gate refuses (fail closed).
-		command.WithScopeRecheck(probeGate)}
+		command.WithScopeRecheck(probeGate),
+		// A web job's path scope is read again at claim and while it runs.
+		command.WithWebScopeRefresh(webJobGuard)}
 	if s.ScanIdentity != nil {
 		// The platform's scan identification headers merge under the
 		// organization's in every job's http_policy.
@@ -3202,6 +3238,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// Source-asserted resolve (Tenable.sc mitigated rows, RFC-047; default dry_run).
 	s.Ingest.SetSourceResolveMode(ingest.ParseSourceResolveMode(cfg.Ingest.SourceResolve))
 	s.Ingest.SetVEXMode(ingest.ParseVEXMode(cfg.Ingest.VEX))
+	s.Ingest.SetVEXRequestGuard(s.Vulnerability)
 	// Ingest audit events are tenant-scoped, so they must go through the SAME
 	// audit service instance as every other tenant-scoped event: LogEvent also
 	// extends the per-tenant tamper-evident hash chain, and its chainMu is what
@@ -3584,6 +3621,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		s.AITriage.SetAnswers(postgres.NewAIAnswers(&postgres.DB{DB: deps.DB}))
 		checks := postgres.NewAIChecks(&postgres.DB{DB: deps.DB})
 		evidence := aievidence.NewService(repos.FindingEvidence, repos.TenantAISettings)
+		evidence.SetSecretPlaces(repos.Finding)
 		s.AITriage.SetDataFlows(repos.DataFlow)
 		s.AITriage.SetCheckQuestions(checks, checkEvidence{allowed: evidence, evidence: evidence, parameter: checks})
 		s.AIChecks = aicheckapp.NewEngine(checks, requesterRights, checkQuestions{s.AITriage}, checkQuestions{s.AITriage}, log)
@@ -4495,6 +4533,10 @@ func (s *Services) InitAuthServices(cfg *config.Config, repos *Repositories, log
 	}
 	s.SAML.SetCertExpiryAlerts(repos.SAMLProvider, repos.Tenant, s.Notification)
 	s.SSO.SetSecretExpiryAlerts(repos.IdentityProvider, repos.Tenant, s.Notification)
+	// An owner who signs in only through the company sets up an authenticator
+	// (the code mail is wired in main once the email service exists).
+	s.Auth.SetIdentityStore(repos.UserIdentity)
+	s.Auth.SetCompanySetupNotices(s.Notification, repos.Tenant)
 
 	// A platform administrator's SAML / identity-provider change waits for an
 	// owner of the organization; owners are told in-app (and by email, wired

@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/lib/pq"
+
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/software"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnmatch"
@@ -469,8 +471,8 @@ func writeHistoryRow(ctx context.Context, tx *sql.Tx, tenantID, assetID, product
 	_, err := tx.ExecContext(ctx, `
 		INSERT INTO asset_software (tenant_id, asset_id, product_id, software_version_id, location,
 			port, transport, source, evidence, confidence, first_seen_at, last_seen_at,
-			version_state, evidence_class, sightings, streak, streak_since, superseded_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
+			version_state, evidence_class, sightings, streak, streak_since, superseded_at, observed_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
 		ON CONFLICT ON CONSTRAINT uq_asset_software DO UPDATE SET
 			port = COALESCE(EXCLUDED.port, asset_software.port),
 			transport = COALESCE(EXCLUDED.transport, asset_software.transport),
@@ -478,10 +480,14 @@ func writeHistoryRow(ctx context.Context, tx *sql.Tx, tenantID, assetID, product
 			first_seen_at = EXCLUDED.first_seen_at, last_seen_at = EXCLUDED.last_seen_at, gone_at = NULL,
 			version_state = EXCLUDED.version_state, evidence_class = EXCLUDED.evidence_class,
 			sightings = EXCLUDED.sightings, streak = EXCLUDED.streak, streak_since = EXCLUDED.streak_since,
-			superseded_at = EXCLUDED.superseded_at, updated_at = now()`,
+			superseded_at = EXCLUDED.superseded_at,
+			-- A sighting without a time does not undo an earlier one (NULL is ignored).
+			observed_at = GREATEST(asset_software.observed_at, EXCLUDED.observed_at),
+			updated_at = now()`,
 		tenantID.String(), assetID.String(), productID.String(), row.VersionID.String(), location,
 		port, transport, l.Source, clipStr(l.Evidence, software.MaxEvidenceLen), row.Confidence,
-		row.FirstSeen, row.LastSeen, string(row.State), string(row.Class), row.Sightings, streak, streakSince, superseded)
+		row.FirstSeen, row.LastSeen, string(row.State), string(row.Class), row.Sightings, streak, streakSince, superseded,
+		listTimeArg(l.StatedAt))
 	if err != nil {
 		return fmt.Errorf("asset software: %w", err)
 	}
@@ -528,6 +534,50 @@ func (r *SoftwareRepository) ListAssetLinks(ctx context.Context, tenantID, asset
 		l.ID, l.ProductID, l.VersionID = shared.MustIDFromString(id), shared.MustIDFromString(pid), shared.MustIDFromString(vid)
 		l.Class = software.EvidenceClass(class)
 		out = append(out, l)
+	}
+	return out, rows.Err()
+}
+
+// KnownVersions reads the versions the assets already have (see
+// software.Repository). A private alias a public one shadows is left out, so
+// a name means here what Resolve would make of it.
+func (r *SoftwareRepository) KnownVersions(ctx context.Context, tenantID shared.ID, assetIDs []shared.ID) ([]software.KnownVersion, error) {
+	if len(assetIDs) == 0 {
+		return nil, nil
+	}
+	ids := make([]string, len(assetIDs))
+	for i, id := range assetIDs {
+		ids[i] = id.String()
+	}
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT s.asset_id, v.raw, v.qualifier, s.gone_at,
+		       ARRAY(SELECT a.value FROM software_product_aliases a
+		              WHERE a.product_id = s.product_id AND a.kind = 'name'
+		                AND (a.tenant_id IS NULL OR (a.tenant_id = $1 AND NOT EXISTS (
+		                     SELECT 1 FROM software_product_aliases g
+		                      WHERE g.tenant_id IS NULL AND g.kind = a.kind AND g.value = a.value))))
+		  FROM asset_software s
+		  JOIN software_versions v ON v.id = s.software_version_id
+		 WHERE s.tenant_id = $1 AND s.asset_id = ANY($2::uuid[]) AND s.location = ''
+		   AND s.source <> 'package' AND s.superseded_at IS NULL
+		 LIMIT 10000`, tenantID.String(), pq.Array(ids))
+	if err != nil {
+		return nil, fmt.Errorf("known software versions: %w", err)
+	}
+	defer rows.Close()
+	var out []software.KnownVersion
+	for rows.Next() {
+		var k software.KnownVersion
+		var assetID string
+		var gone sql.NullTime
+		if err := rows.Scan(&assetID, &k.Raw, &k.Qualifier, &gone, pq.Array(&k.Names)); err != nil {
+			return nil, fmt.Errorf("scan known software version: %w", err)
+		}
+		if k.AssetID, err = shared.IDFromString(assetID); err != nil {
+			return nil, fmt.Errorf("asset id: %w", err)
+		}
+		k.GoneAt = gone.Time
+		out = append(out, k)
 	}
 	return out, rows.Err()
 }

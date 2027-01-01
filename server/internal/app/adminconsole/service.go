@@ -218,7 +218,8 @@ type AccountDirectory interface {
 	// self-registration, possibly an attacker who guessed the email) owns its
 	// password and would become the administrator.
 	CreateInvitedAccount(ctx context.Context, email, name string, ttl time.Duration) (userID shared.ID, inv Invitation, err error)
-	// AccountActive reports whether the linked account can still sign in.
+	// AccountActive reports whether the linked account is active (not suspended,
+	// deactivated or removed); a temporary sign-in pause keeps it active.
 	AccountActive(ctx context.Context, userID shared.ID) (bool, error)
 	// ChangePassword changes the account's password after checking the current
 	// one, and ends all of its /login sessions.
@@ -575,11 +576,14 @@ func (s *Service) ConfirmProtected(ctx context.Context, a *admin.AdminUser, sess
 		if fresh {
 			// A security-key confirmation given just now for this action,
 			// spent by it.
-			ok, err := s.console.ConsumeSessionFreshStepUp(ctx, sess.ID, purpose, now.Add(-admin.FreshStepUpWindow))
+			ok, bound, err := s.console.ConsumeSessionFreshStepUp(ctx, sess.ID, purpose, admin.StepUpTarget(ctx), now.Add(-admin.FreshStepUpWindow))
 			if err != nil {
 				return err
 			}
 			if ok {
+				if bound {
+					admin.RecordPaidByUnlock(ctx)
+				}
 				if admin.FreshStepUpOpensWindow(ctx) {
 					s.openStepUpWindow(ctx, sess, now)
 				}
@@ -706,8 +710,8 @@ func (s *Service) AuthenticateSession(ctx context.Context, token string) (*admin
 	return a, sess, nil
 }
 
-// accountActive reports whether the administrator's linked account can still
-// sign in. Suspending or deactivating the account ends console access on the
+// accountActive reports whether the administrator's linked account is still
+// active. Suspending or deactivating the account ends console access on the
 // next request, not when the console session expires. An unlinked
 // administrator has no way in.
 func (s *Service) accountActive(ctx context.Context, a *admin.AdminUser) bool {
@@ -807,6 +811,19 @@ type ProvisionInput struct {
 	// Reason is the provisioner's reason (trimmed, may be empty); the audit
 	// row keeps it.
 	Reason string
+	// PlatformRole, when set, gives the new administrator a platform role in the same
+	// request: they are stored together, or nobody is created.
+	PlatformRole NewAdminRole
+}
+
+// NewAdminRole is the platform role a new administrator is created with.
+type NewAdminRole interface {
+	// Check runs before anything is written, with the administrator about to
+	// be created; an error creates nobody.
+	Check(ctx context.Context, a *admin.AdminUser) error
+	// Create stores the administrator, links their sign-in account and gives
+	// the role in one transaction.
+	Create(ctx context.Context, a *admin.AdminUser, userID shared.ID) error
 }
 
 // Provision makes a new platform administrator by invitation (super admin
@@ -843,18 +860,16 @@ func (s *Service) Provision(ctx context.Context, actor *admin.AdminUser, in Prov
 			return nil, err
 		}
 	}
+	if in.PlatformRole != nil {
+		if err := in.PlatformRole.Check(ctx, a); err != nil {
+			return nil, err
+		}
+	}
 	userID, inv, err := s.accounts.CreateInvitedAccount(ctx, a.Email(), a.Name(), AdminInvitationTTL)
 	if err != nil {
 		return nil, fmt.Errorf("create sign-in account: %w", err)
 	}
-	if err := s.admins.Create(ctx, a); err != nil {
-		return nil, err
-	}
-	if err := s.admins.LinkUser(ctx, a.ID(), userID); err != nil {
-		// Compensate: do not leave an unlinked administrator behind.
-		if derr := s.admins.Delete(ctx, a.ID()); derr != nil {
-			s.log.Error("remove unlinked administrator", "error", derr)
-		}
+	if err := s.storeNewAdmin(ctx, a, userID, in.PlatformRole); err != nil {
 		return nil, err
 	}
 
@@ -904,6 +919,25 @@ func (s *Service) Provision(ctx context.Context, actor *admin.AdminUser, in Prov
 	}
 	s.NotifyRosterChange(ctx, actor, RosterAdminAdded, summary, client)
 	return out, nil
+}
+
+// storeNewAdmin writes the administrator and the link to their sign-in
+// account, with their platform role when one was asked for.
+func (s *Service) storeNewAdmin(ctx context.Context, a *admin.AdminUser, userID shared.ID, role NewAdminRole) error {
+	if role != nil {
+		return role.Create(ctx, a, userID)
+	}
+	if err := s.admins.Create(ctx, a); err != nil {
+		return err
+	}
+	if err := s.admins.LinkUser(ctx, a.ID(), userID); err != nil {
+		// Compensate: do not leave an unlinked administrator behind.
+		if derr := s.admins.Delete(ctx, a.ID()); derr != nil {
+			s.log.Error("remove unlinked administrator", "error", derr)
+		}
+		return err
+	}
+	return nil
 }
 
 // ResetCredentials removes another administrator's second factor and ends

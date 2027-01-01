@@ -76,7 +76,7 @@ func (f *fakeMaskingInputs) MaskerInput(_ context.Context, tenantID shared.ID, f
 	if f.err != nil {
 		return aibundle.Input{}, f.err
 	}
-	in := aibundle.Input{TenantID: tenantID, Finding: fd, Ceiling: ceiling, Policy: f.policy, RunKey: key, OrgNames: []string{f.org}}
+	in := aibundle.Input{TenantID: tenantID, Finding: fd, Ceiling: ceiling, Policy: f.policy, RunKey: key, OrgNames: []string{f.org}, Hidden: noLeaks(fd)}
 	if f.then != nil {
 		f.then(f)
 	}

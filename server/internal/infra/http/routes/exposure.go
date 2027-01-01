@@ -286,13 +286,14 @@ func registerVulnerabilityRoutes(
 	// Finding routes - tenant from JWT token
 	router.Group("/api/v1/findings", func(r Router) {
 		// Read operations
-		// Under the heavy-read limiter like stats and groups: every page runs
-		// an exact count and may run a search.
-		r.GET("/", h.ListFindings, middleware.Require(permission.FindingsRead), heavyReads.Middleware())
+		// Limited, because a page counts its matches and may run a search, but
+		// with slots of its own: it does not wait behind the figures.
+		r.GET("/", h.ListFindings, middleware.Require(permission.FindingsRead), listReads.Middleware())
 
 		// Stats endpoint (must be before /{id} to avoid route conflicts)
 		r.GET("/stats", h.GetFindingStats, middleware.Require(permission.FindingsRead), heavyReads.Middleware())
 		// The list's quick views with the caller's counts (one scoped statement).
+		r.GET("/reviewer-counts", h.GetFindingReviewerCounts, middleware.Require(permission.FindingsRead), heavyReads.Middleware())
 		r.GET("/quick-views", h.FindingQuickViews, middleware.Require(permission.FindingsRead), heavyReads.Middleware())
 
 		// The FilterDocument form of the list (RFC-048): read-only, same
@@ -322,6 +323,11 @@ func registerVulnerabilityRoutes(
 			middleware.RequireAll(permission.FindingsBulkUpdate, permission.FindingsStatus), requireStepUpWhenClosing())
 		r.POST("/bulk/by-filter/assignee", h.BulkAssignFindingsByFilter,
 			middleware.RequireAll(permission.FindingsBulkUpdate, permission.FindingsAssign))
+		// Who checks them. Giving or taking from somebody needs
+		// findings:assign as well: the service asks, for each finding.
+		r.POST("/bulk/reviewer", h.BulkSetFindingReviewer, middleware.RequireAll(permission.FindingsBulkUpdate, permission.FindingsVerify))
+		r.POST("/bulk/by-filter/reviewer", h.BulkSetFindingReviewerByFilter,
+			middleware.RequireAll(permission.FindingsBulkUpdate, permission.FindingsVerify))
 		// Bulk "Dismiss" (false positive / accepted risk): each finding under
 		// the single-request approval policy, a group for the rest, step-up
 		// above 25 decided alone in the service; undo by its creator.
@@ -390,6 +396,12 @@ func registerVulnerabilityRoutes(
 		r.GET("/{id}/assignable", h.ListAssignableMembers, middleware.Require(permission.FindingsAssign))
 		r.POST("/{id}/assign", h.AssignFinding, middleware.Require(permission.FindingsAssign), handler.FindingIfMatch)
 		r.POST("/{id}/unassign", h.UnassignFinding, middleware.Require(permission.FindingsAssign), handler.FindingIfMatch)
+
+		// Who checks the finding. Letting go of one's own place needs no more
+		// than reading it; the service asks for the rest.
+		r.GET("/{id}/possible-reviewers", h.ListPossibleReviewers, middleware.RequireAll(permission.FindingsVerify, permission.FindingsAssign))
+		r.PUT("/{id}/reviewer", h.SetFindingReviewer, middleware.Require(permission.FindingsVerify))
+		r.DELETE("/{id}/reviewer", h.ClearFindingReviewer, middleware.Require(permission.FindingsRead))
 
 		// Classification and severity
 		// Re-scoring is its own permission (findings:severity), so the person
@@ -729,7 +741,7 @@ func registerAITriageRoutes(
 	router.DELETE("/api/v1/findings/ai-triage/requests", h.CancelRequests,
 		with(middleware.RequireAll(permission.FindingsWrite, permission.AITriageTrigger))...)
 
-	// The queue. ai_settings:limit pauses it, in one press and without a code;
+	// The queue. ai:settings:limit pauses it, in one press and without a code;
 	// the service leaves continuing to owners and administrators.
 	router.GET("/api/v1/organization/settings/ai/queue", h.GetQueue,
 		with(middleware.RequireAny(permission.AISettingsRead, permission.AISettingsLimit))...)

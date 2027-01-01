@@ -10,10 +10,12 @@ package ingest
 
 import (
 	"context"
+	"net/http"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/openctemio/contract/edgeprotect"
 	"github.com/openctemio/ctis/v2"
 
 	"github.com/openctemio/openctem/server/pkg/domain/asset"
@@ -32,7 +34,8 @@ type SetReconciler interface {
 var dnsResolverTools = []string{"dnsx", "massdns", "puredns", "shuffledns"}
 
 // techFingerprintTools report every technology they detect on the asset:
-// their report is the whole set for that asset.
+// their report is the whole set for that asset, when they read its page
+// (pageRead).
 var techFingerprintTools = []string{"httpx", "wappalyzer", "webanalyze", "whatweb"}
 
 func toolIn(name string, list []string) bool {
@@ -44,11 +47,35 @@ func toolIn(name string, list []string) bool {
 	return false
 }
 
-// setCoverageFor is what an observation of attr from this report covered.
-// Only an active check by a tool that reports the whole set covers it; any
-// other report (an import, a feed, a tool that sees part of a set) only
-// adds sightings, which leave through the TTL.
-func setCoverageFor(attr asset.SetAttribute, kind asset.SourceKind, tool string, report *ctis.Report, b Binding) asset.SetCoverage {
+// pageRead reports whether the HTTP probe read the asset's page: a 2xx
+// answer that is not a block, challenge or rate limit page. An error answer
+// or a block page shows none of the application's technologies, so their
+// absence from it means nothing.
+func pageRead(a *ctis.Asset) bool {
+	if a.Technical == nil || a.Technical.HTTP == nil {
+		return false
+	}
+	h := a.Technical.HTTP
+	if h.StatusCode < http.StatusOK || h.StatusCode >= http.StatusMultipleChoices {
+		return false
+	}
+	hdr := http.Header{}
+	if h.WebServer != "" {
+		hdr.Set("Server", h.WebServer)
+	}
+	switch edgeprotect.Classify(h.StatusCode, hdr, h.Title, nil).State {
+	case edgeprotect.Challenged, edgeprotect.Blocked, edgeprotect.RateLimited:
+		return false
+	}
+	return true
+}
+
+// setCoverageFor is what an observation of attr of the report asset a
+// covered. Only an active check by a tool that reports the whole set covers
+// it; any other report (an import, a feed, a tool that sees part of a set,
+// a probe that did not read the page) only adds sightings, which leave
+// through the TTL.
+func setCoverageFor(attr asset.SetAttribute, kind asset.SourceKind, tool string, report *ctis.Report, a *ctis.Asset, b Binding) asset.SetCoverage {
 	sightings := asset.SetCoverage{Mode: asset.CoverageSightings}
 	if kind != asset.SourceKindScan {
 		return sightings
@@ -59,7 +86,7 @@ func setCoverageFor(attr asset.SetAttribute, kind asset.SourceKind, tool string,
 			return asset.SetCoverage{Mode: asset.CoverageFull}
 		}
 	case asset.SetAttrTechnologies:
-		if toolIn(tool, techFingerprintTools) {
+		if toolIn(tool, techFingerprintTools) && pageRead(a) {
 			return asset.SetCoverage{Mode: asset.CoverageFull}
 		}
 	case asset.SetAttrOpenPorts:
@@ -151,10 +178,10 @@ func (s *Service) recordSets(ctx context.Context, tenantID shared.ID, scope *alt
 			continue
 		}
 		if ips, ok := ipAddressesOf(a); ok {
-			add(id, asset.SetAttrIPAddresses, ips, setCoverageFor(asset.SetAttrIPAddresses, src.kind, tool, report, b), nil)
+			add(id, asset.SetAttrIPAddresses, ips, setCoverageFor(asset.SetAttrIPAddresses, src.kind, tool, report, a, b), nil)
 		}
 		if techs, ok := technologiesOf(a); ok {
-			add(id, asset.SetAttrTechnologies, techs, setCoverageFor(asset.SetAttrTechnologies, src.kind, tool, report, b), nil)
+			add(id, asset.SetAttrTechnologies, techs, setCoverageFor(asset.SetAttrTechnologies, src.kind, tool, report, a, b), nil)
 		}
 		if host := reportHost(a); host != "" && a.Type == ctis.AssetTypeIPAddress {
 			ports := portsByHost[host]
@@ -162,7 +189,7 @@ func (s *Service) recordSets(ctx context.Context, tenantID shared.ID, scope *alt
 			for _, p := range ports {
 				elems = append(elems, strconv.Itoa(p.Port)+"/"+p.Transport)
 			}
-			cov := setCoverageFor(asset.SetAttrOpenPorts, src.kind, tool, report, b)
+			cov := setCoverageFor(asset.SetAttrOpenPorts, src.kind, tool, report, a, b)
 			if len(ports) >= maxPortsPerHost {
 				cov = asset.SetCoverage{Mode: asset.CoverageSightings} // truncated: not the whole set
 			}

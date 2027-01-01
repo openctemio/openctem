@@ -45,6 +45,7 @@ func narrowCIRun(r CIRunResponse, findings bool) CIRunResponse {
 		Tools: knownTools(r.Tools), ScanFailures: r.ScanFailures, Status: r.Status, Verdict: r.Verdict,
 		EvaluatedAt: r.EvaluatedAt, WouldFail: r.WouldFail, Override: narrowOverride(r.Override),
 		ReportsCount: r.ReportsCount, FindingsCount: r.FindingsCount, CreatedAt: r.CreatedAt,
+		CloseRefusal: r.CloseRefusal,
 	}
 	if r.VerdictDetail != nil {
 		out.VerdictDetail = narrowVerdict(r.VerdictDetail, findings)

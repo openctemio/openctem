@@ -158,22 +158,29 @@ func (a *oauthApp) tool(name string, args map[string]any) toolAnswer {
 func (a *oauthApp) comment(finding, text, how string) toolAnswer {
 	t := a.r.t
 	t.Helper()
+	// The person asks to be asked, for this comment only.
+	asking := func(on bool) {
+		a.r.exec(`UPDATE mcp_oauth_grants SET ask_first = $1 WHERE user_id = $2`, on, a.person.id.String())
+	}
+	asking(true)
+	defer asking(false)
 	args := map[string]any{"finding_id": finding, "content": text}
 	first := a.tool("add_finding_comment", args)
 	id := first.str("confirmation_id")
-	if first.str("status") != "confirmation_required" || id == "" || !strings.HasSuffix(first.str("confirmation_url"), "/mcp/confirm/"+id) {
+	if first.str("status") != "confirmation_required" || id == "" || !strings.HasSuffix(first.str("confirmation_url"), "/mcp/confirm/"+id+"?org="+a.r.tenantA.String()) {
 		t.Fatalf("comment: %.400s", first.text)
 	}
 	if n := a.comments(finding, text); n != "0" {
 		t.Fatalf("%s comments before the person answered", n)
 	}
-	if code, body := a.r.call(a.person.web, http.MethodPost, "/api/v1/mcp-access/confirmations/"+id+"/"+how, nil); code != http.StatusNoContent {
+	if code, body := a.r.decide(a.person, id, how); code >= 300 {
 		t.Fatalf("%s: %d %.300s", how, code, body)
 	}
+	written := a.comments(finding, text)
 	args["confirmation_id"] = id
 	done := a.tool("add_finding_comment", args)
-	if again := a.tool("add_finding_comment", args); !again.failed || !strings.Contains(again.text, "not_confirmed") {
-		t.Errorf("one confirmation used twice: %.300s", again.text)
+	if again := a.tool("add_finding_comment", args); again.text != done.text || a.comments(finding, text) != written {
+		t.Errorf("asking what became of it: %.300s, then %.300s; %s comments, then %s", done.text, again.text, written, a.comments(finding, text))
 	}
 	return done
 }
@@ -240,6 +247,14 @@ func TestVerifyAFindingWithAnApplication(t *testing.T) {
 		}
 		if out := app.tool("check_scope", map[string]any{"target": "https://elsewhere.example.net/", "intensity": "active"}); out.str("decision") != "refused" {
 			t.Errorf("out of scope: %.400s", out.text)
+		}
+	})
+
+	t.Run("a comment is added at once", func(t *testing.T) {
+		id := r.findingAt("Verbose error page", "https://shop.example.com/err")
+		out := app.tool("add_finding_comment", map[string]any{"finding_id": id, "content": "checked"})
+		if out.failed || out.str("confirmation_id") != "" || app.comments(id, "checked") != "1" || status(id) != "confirmed" {
+			t.Errorf("comment: %.300s, %s comments, finding %s", out.text, app.comments(id, "checked"), status(id))
 		}
 	})
 

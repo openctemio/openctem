@@ -6,10 +6,13 @@ package server
 import (
 	"context"
 	"database/sql"
+	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/openctemio/openctem/server/internal/app/feedrelay"
+	"github.com/openctemio/openctem/server/internal/app/feedstatus"
 	"github.com/openctemio/openctem/server/internal/app/vulnfeed"
 	"github.com/openctemio/openctem/server/internal/config"
 	"github.com/openctemio/openctem/server/internal/infra/http/handler"
@@ -35,6 +38,13 @@ func newFeedRelayService(cfg *config.Config, db *sql.DB, repos *Repositories, s 
 	if sock := cfg.SensorConfig.SignerSocket; sock != "" {
 		fc.Signer = signerclient.NewClient(sock, cfg.SensorConfig.SignerTimeout)
 	}
+	// Read at use: the limits service may be built after the relay.
+	fc.AgeLimit = func(ctx context.Context) time.Duration {
+		if s.FeedLimits == nil {
+			return feedstatus.StaleAfterVulnfeed
+		}
+		return s.FeedLimits.Limits(ctx).Bundle()
+	}
 	repo := postgres.NewFeedRelayRoundRepository(&postgres.DB{DB: db})
 	return feedrelay.NewService(fc, repo, repo, repos.Sensor, repos.PlatformSetting, s.SettingRecorder, log)
 }
@@ -57,6 +67,7 @@ func registerRelayFeeds(cfg *config.Config, svc *Services, im *vulnfeed.Importer
 			vf.Origin = svc.VulnFeedSources.RelayOrigin
 		}
 		r.AddFeed(vf)
+		svc.FeedRelay.SetDirectDelivery(im)
 	}
 	if svc.VersionCheck != nil && svc.VersionCheck.Configured() {
 		r.AddFeed(&feedrelay.VersionCheck{Service: svc.VersionCheck, URL: cfg.Worker.VersionCheckURL})
@@ -79,5 +90,7 @@ func newFeedRelayHandler(svc *Services, log *logger.Logger) *handler.FeedRelayHa
 	if svc == nil || svc.FeedRelay == nil {
 		return nil
 	}
-	return handler.NewFeedRelayHandler(svc.FeedRelay, log)
+	h := handler.NewFeedRelayHandler(svc.FeedRelay, log)
+	h.SetInstallKind(os.Getenv("OPENCTEM_INSTALL_KIND"))
+	return h
 }

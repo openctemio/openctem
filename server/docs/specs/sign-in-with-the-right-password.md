@@ -78,6 +78,18 @@ Steady answers
   note of a request for access.
 - **R18.** Sign-ups of one address at the same moment make one account and send one mail; every one of them gets the usual
   answer.
+- **R19.** A temporary sign-in pause on an account does not end an administrator's open console session. Suspending,
+  deactivating or removing the account ends it on the next request.
+
+Limits by address
+
+- **R22.** A limit counted by address takes an IPv4 address as it is, also when written as IPv4-mapped IPv6, and an IPv6
+  address as its /64. The failures that ask for the security check are counted the same way. Logs and audit entries keep
+  the address itself.
+- **R23.** A sign-in that succeeds does not count against the login limit of its address, and a correct second step does
+  not count against that address either. The slot is taken before the check and given back after it, so tries sent at
+  the same time are still limited: more than the limit of correct sign-ins at one instant can still be asked to wait.
+  Without the shared store each replica counts the same way by itself.
 
 Finding the cause
 
@@ -87,6 +99,20 @@ Finding the cause
   [refused sign-ins stay visible](refused-sign-ins-stay-visible.md).
 - **R14.** The console's user page shows, beside Unlock and Reset link: locked until, the failures that still count, and
   when and why the last counted one happened.
+
+Reset links
+
+- **R20.** A reset link sent by e-mail is kept apart from the link an administrator hands over and from a set-password
+  link: asking by e-mail replaces neither. For 15 minutes after a mail, asking again sends nothing and keeps the mailed
+  link. After that a new mail replaces the earlier mailed link. A link a platform administrator sends is not held back.
+  A mail that could not be sent withdraws its link, so asking again sends at once. The answer to the person asking is
+  the same every time and for every address.
+- **R21.** A completed reset ends every reset link of the account. Changing the password, changing the e-mail address,
+  and deleting or erasing the account end the mailed link.
+
+Given an account with an administrator's link, when its owner or anyone else asks for a reset ten times in 15 minutes,
+then one mail is sent and both links work; using one ends the other. Tests: `TestResetLink_*`,
+`TestForgotPassword_AFailedSendDoesNotStartTheWait_DB`, `TestPasswordReset_AFailedSendWithdrawsTheLink`.
 
 ## Decisions
 
@@ -158,6 +184,10 @@ address.
     administrator without access to users gets 403 as today.
 17. **Refused with a space** (R15): a password typed with a space at the end is refused, then the sign-in page says that it
     ends with a space. A password that is accepted never shows it.
+18. **Open console session** (R19): a pause on the account leaves the session working; suspending or deactivating the
+    account ends it on the next request.
+19. **Office behind one address** (R23): 50 correct sign-ins in a minute all succeed; with and without the shared store.
+20. **One IPv6 network** (R22): six wrong tries from two addresses of one /64 are limited; another /64 is not.
 
 ## Permissions and isolation
 
@@ -211,7 +241,10 @@ address.
 | R14 | `internal/infra/http/routes`: `TestAdminPlatformUser_FailedSignIns_DB`; `web/console`: `failed-sign-ins.test.tsx` |
 | R16 | `TestHold_*`, `TestRefusedSignIn_SameWorkForEveryAddress_DB`, `TestRefusedSignIn_RightPassword_DB`, `TestRefusedSignIn_AfterTheCheck_DB`, `TestRefusedSignIn_CountedBeforeTheWait_DB`, `TestStart_RefusalAfterTheRightPasswordWaits`, `TestSignInAnswers_PastTheLock_DB` |
 | R17 | `TestSignUp_SameWorkForEveryAddress_DB`, `TestSignUp_ControlCharacterInName_DB`, `TestSignUpAnswers_SameForUnusualFields_DB`, `TestSubmit_Refusals` |
+| R22 | `pkg/httpsec`: `TestNetworkKey`; `internal/infra/http/middleware`: `TestSignInLimit_IPv6NetworkIsOneAddress` |
+| R23 | `TestSignInLimit_*`; `internal/infra/http/routes`: `TestConsoleSignInBudget_CorrectSignInsDoNotCount_DB` |
 | R18 | `TestSignUp_AtTheSameMoment_DB`, `TestSignUpAnswers_AtTheSameMoment_DB` |
+| R19 | `internal/server`: `TestConsoleSession_FollowsTheAccount_DB` |
 
 In a real Chromium, its own password manager log shows which field it takes as the account and which as the new password,
 for each form. The question it then asks the person is drawn by the browser itself and is checked by hand, as are other

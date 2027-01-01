@@ -1016,6 +1016,14 @@ migration `notification_grouping`):
    a burst reaches its group in seconds (measured: 5,000 raises absorbed in
    about 20 s on a test database and sent as 2 messages).
 
+**Escalations over the flood budget.** Past 50 moves to P0 per organization
+per hour (per server process), `PriorityFloodGuard` does not drop the rest:
+their events carry `notification_group_only`, so a channel that takes
+`finding_priority_escalated` tells them in a grouped message only (a count and
+a link that opens those findings), also when grouping or "urgent at once" is
+set otherwise for it. A long flood makes a summary at most every 15 minutes.
+Priority changes open no ticket by themselves.
+
 **The grouped message** (`notifymsg.BuildGroup`):
 
 ```
@@ -1151,7 +1159,13 @@ change.
 
 | Event | Emitted by | When |
 |---|---|---|
-| `sensor.offline` | `SensorHealthController` (`internal/infra/controller/sensor_health.go`) | A tenant sensor's health goes `online` -> `offline` (no heartbeat for 90s). Once per transition: a sensor that stays offline is not re-announced on later ticks; one that reconnects and drops again is a new event. Severity `high`. Opt-in (not in the defaults). |
+| `sensor.offline` | `SensorHealthController` (`internal/infra/controller/sensor_health.go`) | A tenant sensor's health goes `online` -> `offline` (no heartbeat for 90s). Once per transition: a sensor that stays offline is not re-announced on later ticks; one that reconnects and drops again is a new event. Severity `high`. On by default, like `sla_warning`: a channel whose event list the product wrote got both at upgrade, an edited list is unchanged. |
+
+Independently of any channel, a sensor silent for more than 24 hours gives
+the organization's owners and administrators one in-app notice (naming the
+checks it paused) and one when it is heard again, and the platform
+administrators the counts only. See
+[silent sensor notices](../specs/silent-sensor-notices.md).
 
 The same transition writes the `sensor.disconnected` audit event. Platform
 sensors (no tenant) produce neither. `sensor.error` exists in the `event_types`

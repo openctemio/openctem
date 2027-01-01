@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { SectionTabs, iconsFit, stripIconsAllowed } from '../section-tabs'
 import { Shield, User, Clock } from 'lucide-react'
 import { ASSETS_SECTION_TABS } from '@/config/section-tabs'
@@ -25,8 +25,14 @@ describe('SectionTabs', () => {
     // never wrap and never fold into a More menu.
     expect(nav).toHaveClass('overflow-x-auto')
     expect(nav).toHaveAttribute('data-tab-strip')
-    expect(screen.queryByText('More')).toBeNull()
+    // The layout checks find route tabs by this: nav[data-slot="page-tabs"].
     expect(nav).toHaveAttribute('data-slot', 'page-tabs')
+    expect(screen.queryByText('More')).toBeNull()
+    // The same frame as in-page tabs: scroll buttons at a cut edge on a mouse.
+    const frame = nav.closest('[data-slot="tab-strip-frame"]')
+    expect(frame).not.toBeNull()
+    expect(frame?.querySelectorAll('[data-strip-scroll]')).toHaveLength(2)
+    expect(frame?.parentElement).toHaveAttribute('data-slot', 'page-tabs')
     expect(screen.getAllByRole('link')).toHaveLength(3)
   })
 
@@ -121,6 +127,71 @@ describe('SectionTabs', () => {
     expect(container.querySelectorAll('[data-slot=tab-icon]')).toHaveLength(0)
     expect(warn).toHaveBeenCalled()
     warn.mockRestore()
+  })
+})
+
+describe('SectionTabs between sibling pages', () => {
+  // A 300px row of 500px of tabs. A shown scroll button takes 32px from the
+  // strip, and the browser never lets a row scroll past its end.
+  const scrolled = new WeakMap<Element, number>()
+  const width = (el: HTMLElement) =>
+    300 - (el.dataset.fadeStart === 'true' ? 32 : 0) - (el.dataset.fadeEnd === 'true' ? 32 : 0)
+  const geometry: Record<string, PropertyDescriptor> = {
+    clientWidth: {
+      get(this: HTMLElement) {
+        return this.tagName === 'NAV' ? width(this) : 0
+      },
+    },
+    scrollWidth: {
+      get(this: HTMLElement) {
+        return this.tagName === 'NAV' ? 500 : 0
+      },
+    },
+    scrollLeft: {
+      get(this: HTMLElement) {
+        return scrolled.get(this) ?? 0
+      },
+      set(this: HTMLElement, x: number) {
+        scrolled.set(this, Math.min(Math.max(x, 0), 500 - width(this)))
+      },
+    },
+    // Not in the test DOM; revealing the current tab calls it.
+    scrollBy: {
+      value(this: HTMLElement, to: ScrollToOptions) {
+        this.scrollLeft += to.left ?? 0
+      },
+    },
+  }
+
+  beforeEach(() => {
+    for (const [name, descriptor] of Object.entries(geometry))
+      Object.defineProperty(HTMLElement.prototype, name, { configurable: true, ...descriptor })
+    return () => {
+      // The real ones live on Element.prototype; these shadow them for one test.
+      for (const name of Object.keys(geometry)) Reflect.deleteProperty(HTMLElement.prototype, name)
+    }
+  })
+
+  it('starts the next page where the row was left, scroll buttons and all', () => {
+    const kept = [
+      { label: 'One', href: '/kept' },
+      { label: 'Two', href: '/kept/two' },
+    ]
+    pathname = '/kept'
+    const first = render(<SectionTabs tabs={kept} label="Kept" />)
+    const before = screen.getByRole('navigation', { name: 'Kept' })
+    before.dataset.fadeStart = 'true'
+    before.dataset.fadeEnd = 'true'
+    before.scrollLeft = 250
+    fireEvent.scroll(before)
+    first.unmount()
+
+    pathname = '/kept/two'
+    render(<SectionTabs tabs={kept} label="Kept" />)
+    const after = screen.getByRole('navigation', { name: 'Kept' })
+    expect(after.scrollLeft).toBe(250)
+    expect(after).toHaveAttribute('data-fade-start', 'true')
+    expect(after).toHaveAttribute('data-fade-end', 'true')
   })
 })
 

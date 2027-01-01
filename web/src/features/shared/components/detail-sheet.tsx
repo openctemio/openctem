@@ -520,8 +520,8 @@ export interface DetailChipListProps {
   chips: DetailChip[]
   /** Accessible name of the list ("Tools"). */
   label: string
-  /** What to show when there are none. */
-  empty?: React.ReactNode
+  /** What to show when there are none, in the reader's language. */
+  empty: React.ReactNode
   className?: string
   /** Chips shown before "Show N more" (default `DETAIL_CHIP_LIMIT`). */
   limit?: number
@@ -536,7 +536,7 @@ export const DETAIL_CHIP_LIMIT = 12
 export function DetailChipList({
   chips,
   label,
-  empty = 'none',
+  empty,
   className,
   limit = DETAIL_CHIP_LIMIT,
 }: DetailChipListProps) {

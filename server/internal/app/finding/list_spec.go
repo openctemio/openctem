@@ -94,17 +94,26 @@ func (s *VulnerabilityService) FilterActor(ctx context.Context, c FilterCaller) 
 // filterActor resolves c's data scope with e. It fails closed: a member's
 // read with no enforcer wired, or a failed scope lookup, is an error.
 func filterActor(ctx context.Context, e *datascope.Enforcer, c FilterCaller) (filterspec.Actor, error) {
+	actor, _, err := filterActorKind(ctx, e, c)
+	return actor, err
+}
+
+// filterActorKind is filterActor, and says whether the caller has all data of
+// the organization: not when a private program is hidden from them, and not
+// when the scope is missing or was not decided.
+func filterActorKind(ctx context.Context, e *datascope.Enforcer, c FilterCaller) (_ filterspec.Actor, allData bool, _ error) {
 	tenantID, err := shared.IDFromString(c.TenantID)
 	if err != nil {
-		return filterspec.Actor{}, fmt.Errorf("%w: invalid tenant id format", shared.ErrValidation)
+		return filterspec.Actor{}, false, fmt.Errorf("%w: invalid tenant id format", shared.ErrValidation)
 	}
 	var userID shared.ID
 	if c.UserID != "" {
 		if userID, err = shared.IDFromString(c.UserID); err != nil {
-			return filterspec.Actor{}, fmt.Errorf("%w: invalid acting user", shared.ErrValidation)
+			return filterspec.Actor{}, false, fmt.Errorf("%w: invalid acting user", shared.ErrValidation)
 		}
 	}
 	var scope *shared.DataScope
+	kind := datascope.ResolutionNone
 	switch {
 	case c.UserID == "":
 		// Every caller of this path is a request. A caller with no user is
@@ -114,22 +123,23 @@ func filterActor(ctx context.Context, e *datascope.Enforcer, c FilterCaller) (fi
 		scope = &shared.DataScope{TenantID: tenantID}
 	case !c.IsAdmin:
 		if e == nil {
-			return filterspec.Actor{}, errors.New("data scope enforcer not configured")
+			return filterspec.Actor{}, false, errors.New("data scope enforcer not configured")
 		}
 		// An API key never inherits its holder's full-data role.
-		scope, err = e.ResolveFor(ctx, tenantID, datascope.Caller{UserID: c.UserID, IsAdmin: false, APIKey: c.APIKey})
+		scope, kind, err = e.ResolveForKind(ctx, tenantID, datascope.Caller{UserID: c.UserID, IsAdmin: false, APIKey: c.APIKey})
 	case e != nil:
 		// An administrator is not narrowed to scope rows, but private
 		// program assets stay hidden unless they are an owner or a member
 		// (RFC-065 §15.3).
-		scope, err = e.ResolveFor(ctx, tenantID, datascope.Caller{UserID: c.UserID, IsAdmin: true, IsOwner: e.CallerOf(ctx).IsOwner, APIKey: c.APIKey})
+		scope, kind, err = e.ResolveForKind(ctx, tenantID, datascope.Caller{UserID: c.UserID, IsAdmin: true, IsOwner: e.CallerOf(ctx).IsOwner, APIKey: c.APIKey})
 	}
 	if err != nil {
-		return filterspec.Actor{}, fmt.Errorf("resolve data scope: %w", err)
+		return filterspec.Actor{}, false, fmt.Errorf("resolve data scope: %w", err)
 	}
-	return filterspec.UserActor(filterspec.UserActorInput{
+	actor, err := filterspec.UserActor(filterspec.UserActorInput{
 		TenantID: tenantID, UserID: userID, IsAdmin: c.IsAdmin, Scope: scope, Has: c.Has,
 	})
+	return actor, kind == datascope.ResolutionUnrestricted, err
 }
 
 // ListFindingsBySpec lists findings for a decoded filter, as the caller. A
@@ -181,10 +191,33 @@ func (s *VulnerabilityService) CountOutOfScopeReasonsBySpec(ctx context.Context,
 	return repo.CountOutOfScopeReasons(ctx, where)
 }
 
+type findingHeldRepo interface {
+	CountHeldWhere(ctx context.Context, w *filterspec.Where) (int64, error)
+}
+
+// CountHeldBySpec says how many of the findings a decoded filter selects are
+// held for a check, as the caller: the WHERE of the list.
+func (s *VulnerabilityService) CountHeldBySpec(ctx context.Context, c FilterCaller, spec *filterspec.Spec) (int64, error) {
+	repo, ok := s.findingRepo.(findingHeldRepo)
+	if !ok {
+		return 0, errNoFindingWhereRepo
+	}
+	actor, err := s.FilterActor(ctx, c)
+	if err != nil {
+		return 0, err
+	}
+	where, err := compileFor(c, spec, actor)
+	if err != nil {
+		return 0, err
+	}
+	return repo.CountHeldWhere(ctx, where)
+}
+
 // findingPageFactsRepo reads what a list shows of its findings beside their own
 // rows, for the whole page in one statement.
 type findingPageFactsRepo interface {
-	FindingPageFactsWhere(ctx context.Context, w *filterspec.Where, tenantID shared.ID, ids []shared.ID) (map[shared.ID]vulnerability.FindingPageFacts, error)
+	ListWhereNoted(ctx context.Context, w *filterspec.Where, page pagination.Pagination, capped, marked bool) (pagination.Result[*vulnerability.Finding], bool, vulnerability.FindingListNotes, error)
+	FindingPageFactsWhere(ctx context.Context, w *filterspec.Where, tenantID shared.ID, ids []shared.ID, marked bool) (map[shared.ID]vulnerability.FindingPageFacts, error)
 }
 
 // FindingListPage is one page of the findings list.
@@ -192,19 +225,26 @@ type FindingListPage struct {
 	pagination.Result[*vulnerability.Finding]
 	// TotalCapped: more findings match than Total says.
 	TotalCapped bool
+	// HeldCount is how many of all the findings the filter selects are held
+	// for a check.
+	HeldCount int64
 }
 
 // FindingRowFacts is what a list row says beside the finding's own fields.
 type FindingRowFacts struct {
 	Turn       vulnerability.FindingTurn
 	Duplicates int
+	People     vulnerability.FindingPeople
 }
 
 // ListFindingsWithFactsBySpec is ListFindingsBySpec plus, per listed finding,
-// whose turn it is and how many findings marked as its duplicates the caller
+// whose turn it is, who it names (FindingPeople) and how many findings marked as its duplicates the caller
 // can read. The count is compiled with the same actor as the list (tenant, data
 // scope, private programs, pentest membership), so a duplicate on an asset
-// outside the caller's scope is neither shown nor counted. One extra
+// outside the caller's scope is neither shown nor counted. For a caller
+// with all data it is asked for only when a finding of the page has a marked
+// duplicate at all; for everybody else always, or the time of the answer would
+// tell of duplicates they cannot read. One extra
 // statement whatever the page size, for all facts together. With capped the
 // total stops at vulnerability.FindingCountCap.
 func (s *VulnerabilityService) ListFindingsWithFactsBySpec(ctx context.Context, c FilterCaller, spec *filterspec.Spec, capped bool) (FindingListPage, map[shared.ID]FindingRowFacts, error) {
@@ -213,7 +253,7 @@ func (s *VulnerabilityService) ListFindingsWithFactsBySpec(ctx context.Context, 
 	if !ok {
 		return empty, nil, errNoFindingWhereRepo
 	}
-	actor, err := s.FilterActor(ctx, c)
+	actor, allData, err := filterActorKind(ctx, s.dataScope, c)
 	if err != nil {
 		return empty, nil, err
 	}
@@ -222,15 +262,27 @@ func (s *VulnerabilityService) ListFindingsWithFactsBySpec(ctx context.Context, 
 		return empty, nil, err
 	}
 	page, result := pagination.New(spec.Page, spec.PerPage), FindingListPage{}
-	if capped {
+	facts, ok := s.findingRepo.(findingPageFactsRepo)
+	marked := true
+	switch {
+	case ok:
+		// marked goes to the next read and nowhere else, and only somebody
+		// with all data is looked for. What remains: the time can tell them of
+		// a duplicate in a pentest campaign they are not in.
+		var notes vulnerability.FindingListNotes
+		result.Result, result.TotalCapped, notes, err = facts.ListWhereNoted(ctx, where, page, capped, allData)
+		result.HeldCount = notes.Held
+		if allData {
+			marked = notes.Marked
+		}
+	case capped:
 		result.Result, result.TotalCapped, err = repo.ListWhereCapped(ctx, where, page)
-	} else {
+	default:
 		result.Result, err = repo.ListWhere(ctx, where, page)
 	}
 	if err != nil {
 		return empty, nil, err
 	}
-	facts, ok := s.findingRepo.(findingPageFactsRepo)
 	if !ok {
 		return result, nil, nil
 	}
@@ -247,14 +299,14 @@ func (s *VulnerabilityService) ListFindingsWithFactsBySpec(ctx context.Context, 
 		ids = append(ids, f.ID())
 	}
 	// Without the facts there is no list, rather than one with a wrong turn.
-	read, err := facts.FindingPageFactsWhere(ctx, visible, tid, ids)
+	read, err := facts.FindingPageFactsWhere(ctx, visible, tid, ids, marked)
 	if err != nil {
 		return empty, nil, err
 	}
 	out := make(map[shared.ID]FindingRowFacts, len(result.Data))
 	for _, f := range result.Data {
 		x := read[f.ID()]
-		out[f.ID()] = FindingRowFacts{Turn: f.Turn(x.FindingTurnSignals), Duplicates: x.Duplicates}
+		out[f.ID()] = FindingRowFacts{Turn: f.Turn(x.FindingTurnSignals), Duplicates: x.Duplicates, People: x.FindingPeople}
 	}
 	return result, out, nil
 }
@@ -506,7 +558,8 @@ func (s *VulnerabilityService) CountQuickViews(ctx context.Context, c FilterCall
 }
 
 // CountQuickViewsOf is CountQuickViews for the named views only (nil: every
-// view), in display order; an unknown key is ignored. The Inbox summary
+// view but those counted on request), in display order; an unknown key is
+// ignored. The Inbox summary
 // counts its four finding queues this way: the same params and the same
 // compile path as the quick views, without the facets it does not show.
 func (s *VulnerabilityService) CountQuickViewsOf(ctx context.Context, c FilterCaller, includeInformational bool, keys []string) ([]QuickViewCount, error) {

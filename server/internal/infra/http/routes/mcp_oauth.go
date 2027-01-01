@@ -83,7 +83,7 @@ func registerMCPSettingsRoutes(router Router, h *handler.MCPSettingsHandler, aut
 
 // registerMCPConnectionRoutes mounts the connected applications of RFC-062
 // §12: everyone sees and ends their own connections;
-// ai_connections:manage sees, ends and narrows every one of the organization. API keys
+// ai:connections:manage sees, ends and narrows every one of the organization. API keys
 // are refused (APIKeyRouteDenied: /api/v1/mcp-access).
 func registerMCPConnectionRoutes(router Router, h *handler.MCPConnectionsHandler, authMiddleware, userSyncMiddleware Middleware) {
 	tenantMiddlewares := buildTokenTenantMiddlewares(authMiddleware, userSyncMiddleware)
@@ -113,6 +113,7 @@ func registerMCPConnectionRoutes(router Router, h *handler.MCPConnectionsHandler
 	// belongs to, in their browser session.
 	router.Group("/api/v1/mcp-access/confirmations", func(r Router) {
 		r.GET("/{id}", h.GetConfirmation)
+		r.GET("/{id}/records", h.GetConfirmationRecords)
 		r.POST("/{id}/approve", h.ApproveConfirmation)
 		r.POST("/{id}/deny", h.DenyConfirmation)
 	}, tenantMiddlewares...)

@@ -112,10 +112,12 @@ func (h *VulnerabilityHandler) writeFindingList(w http.ResponseWriter, r *http.R
 	}
 
 	data := make([]FindingResponse, len(result.Data))
+	hidden := h.codeHidden(r.Context(), result.Data...)
 	for i, f := range result.Data {
 		x := facts[f.ID()]
-		data[i] = toFindingResponse(f)
+		data[i] = toFindingResponse(f, hidden)
 		data[i].Turn, data[i].DuplicatesMarked = string(x.Turn), x.Duplicates
+		data[i].FindingPeopleResponse = toFindingPeople(x.People)
 	}
 	// Show the asset name instead of an opaque UUID.
 	h.enrichFindingsWithAssetInfo(r.Context(), middleware.MustGetTenantID(r.Context()), data)
@@ -129,7 +131,7 @@ func (h *VulnerabilityHandler) writeFindingList(w http.ResponseWriter, r *http.R
 		PerPage:    result.PerPage,
 		TotalPages: result.TotalPages,
 		Links:      NewPaginationLinks(r, result.Page, result.PerPage, result.TotalPages),
-	}, TotalCapped: result.TotalCapped}
+	}, TotalCapped: result.TotalCapped, HeldCount: result.HeldCount}
 	if practiceCounts {
 		response.PracticeCounts = h.listPracticeCounts(r.Context(), r, spec, capped)
 	}

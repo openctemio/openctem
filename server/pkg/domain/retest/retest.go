@@ -147,6 +147,9 @@ type Verdict struct {
 	// OtherPaths are the other URLs the check matched at (display form, a
 	// few), set with OutcomeStillExposedElsewhere.
 	OtherPaths []string
+	// Weak marks an OutcomeConfirmedFixed that a block could also produce (a
+	// refusal status): a person confirms it, it never closes a finding alone.
+	Weak bool
 }
 
 // inconclusive is a Verdict without a conclusion.
@@ -178,6 +181,9 @@ var (
 	ErrInFlight = fmt.Errorf("%w: a retest of this finding is already in progress", shared.ErrConflict)
 	// ErrRateLimited: a per-finding cooldown or an in-flight cap was hit.
 	ErrRateLimited = errors.New("retest rate limit")
+	// ErrTooSoon is the ErrRateLimited of one finding: its last retest was
+	// asked for less than the cooldown ago.
+	ErrTooSoon = fmt.Errorf("%w", ErrRateLimited)
 	// ErrNoSensor: no sensor that can re-check the finding is online (no
 	// retest handler for its tool, nor a nuclei validation sensor).
 	ErrNoSensor = fmt.Errorf("%w: no sensor that can retest this finding is online for this tenant", shared.ErrValidation)
@@ -208,6 +214,9 @@ type Retest struct {
 	// finding's rule id for a tool retest.
 	TemplateID string
 	Target     string
+	// EndpointSource says where Target was read from. It is not stored with
+	// the retest: the run's subject and the timeline entry carry it.
+	EndpointSource EndpointSource
 	// Method is how the retest re-checks (MethodTool, MethodValidate,
 	// MethodVersion). Stored since migration 003529; older rows leave it
 	// empty and it follows from the check command's type.

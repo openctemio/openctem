@@ -40,6 +40,7 @@ import { useCanMutate } from '@/lib/permissions'
 import { TriageLockedNote } from '../triage-locked-note'
 import { AssigneeSelect } from '../assignee-select'
 import { FindingPeople } from './finding-people'
+import { FindingWhoDid, StepActor } from './finding-who-did'
 import { PriorityClassBadge } from '../priority-class-badge'
 import { findingAssetTypeLabel } from '../../lib/finding-asset-type'
 import { userTags } from '../../lib/finding-display'
@@ -125,6 +126,21 @@ export function ClosedStateRow({ finding, status }: { finding: FindingDetail; st
     </span>
   ) : null
 
+  // Who closed it, as the server says; without that, only what the finding
+  // itself says of a machine.
+  const closedBy = finding.steps?.closed?.by
+  const fixedBy = finding.steps?.fix_reported?.by
+  const sameAsFix = closedBy?.kind === 'person' && !!closedBy.id && closedBy.id === fixedBy?.id
+  const who = closedBy ? (
+    <span className="block text-xs text-muted-foreground" data-slot="finding-closed-by">
+      <StepActor actor={closedBy} />
+      {sameAsFix && (
+        <span className="block">
+          {t('findings.whoDid.sameAsFix', 'Same person who reported the fix')}
+        </span>
+      )}
+    </span>
+  ) : null
   if (status === 'accepted') {
     const until = formatDate(finding.acceptanceExpiresAt, locale)
     return (
@@ -140,6 +156,7 @@ export function ClosedStateRow({ finding, status }: { finding: FindingDetail; st
             </span>
           )}
           {on}
+          {who}
           {note}
         </span>
       </PropertyRow>
@@ -163,10 +180,21 @@ export function ClosedStateRow({ finding, status }: { finding: FindingDetail; st
             </span>
           )}
           {on}
+          {who}
         </span>
       </PropertyRow>
     )
   }
+  // Why a machine closed it, only where the way it was proven says so. A
+  // retest resolve carries the person who asked for the retest.
+  const automatic =
+    status !== 'resolved'
+      ? null
+      : finding.verification === 'retest'
+        ? t('findings.properties.closedByRetest', 'Automatic, because the retest passed')
+        : finding.verification === 'covered_scan' && !finding.resolvedBy
+          ? t('findings.properties.closedByScan', 'Automatic, because a scan no longer found it')
+          : null
   const label =
     status === 'false_positive'
       ? t('findings.properties.markedFalsePositive', 'Marked false positive')
@@ -179,6 +207,10 @@ export function ClosedStateRow({ finding, status }: { finding: FindingDetail; st
         <span className="tabular-nums">
           {closedOn || <span className="text-muted-foreground">-</span>}
         </span>
+        {who}
+        {!who && automatic && (
+          <span className="block text-xs break-words text-muted-foreground">{automatic}</span>
+        )}
         {note}
       </span>
     </PropertyRow>
@@ -310,7 +342,11 @@ export function FindingProperties({
               />
               {/* After a status change the turn is the old one until the finding is read again. */}
               {triage.status === finding.status && (
-                <FindingTurnLine turn={finding.turn} className="mt-0.5" />
+                <FindingTurnLine
+                  turn={finding.turn}
+                  reviewer={finding.reviewer}
+                  className="mt-0.5"
+                />
               )}
               {/* A locked control says why, once (status, severity and assignee). */}
               {locked && <TriageLockedNote className="mt-0.5 block" />}
@@ -372,7 +408,13 @@ export function FindingProperties({
           </PropertyRow>
         )}
       </PropertyGroup>
-      <FindingPeople findingId={finding.id} assignee={assigneeNode} />
+      <FindingPeople
+        findingId={finding.id}
+        assignee={assigneeNode}
+        showReviewer={finding.source !== 'pentest'}
+        reviewer={finding.reviewer}
+      />
+      <FindingWhoDid triage={finding.triage} steps={finding.steps} historyLink={!hideTriage} />
 
       {/* Phone: the state rows stay visible, the rest is one tap away. */}
       <PropertyFold
@@ -454,6 +496,19 @@ export function FindingProperties({
                 {t('findings.properties.scansCount', '{count} scans', {
                   count: finding.occurrenceCount ?? 0,
                 })}
+              </span>
+            </PropertyRow>
+          )}
+          {(finding.seenAgainCount ?? 0) > 0 && (
+            <PropertyRow
+              label={t('findings.properties.seenAgainAfterClose', 'Seen again after closing')}
+            >
+              <span className="tabular-nums" data-testid="seen-again-after-close">
+                {t(
+                  'findings.properties.seenAgainTimes',
+                  '{count, plural, one {# time} other {# times}}',
+                  { count: finding.seenAgainCount ?? 0 }
+                )}
               </span>
             </PropertyRow>
           )}

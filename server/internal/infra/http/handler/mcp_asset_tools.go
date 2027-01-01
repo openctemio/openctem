@@ -100,10 +100,9 @@ func (h *MCPHandler) buildAssetTools() []mcpTool {
 	return []mcpTool{
 		{
 			Name: "search_assets",
-			Description: "Search the assets you can see, as the console's inventory: free text over name and " +
-				"description, an IP or CIDR (assets inside it), a CVE (assets with an open finding of it), and filters " +
-				"type, exposure, criticality, internet_facing, monitoring_state, scope_status, owner_id (user or group), " +
-				"technology, has_findings, and filter in the search box syntax for every other inventory field " +
+			Description: "Search the assets you can see: free text over name and " +
+				"description, an IP or CIDR (assets inside it), a CVE (assets with an open finding of it), the other " +
+				"arguments, and filter in the search box syntax for every other inventory field " +
 				"(domain, port, tag, liveness, last_seen...). Riskiest first, paged; each row has a console_url." + mcpUntrustedHint,
 			InputSchema: json.RawMessage(`{"type":"object","properties":{` +
 				`"filter":{"type":"string","description":"` + mcpFilterHint + `, e.g. type=subdomain domain=example.com last_seen<7d"},` +
@@ -125,13 +124,13 @@ func (h *MCPHandler) buildAssetTools() []mcpTool {
 		},
 		{
 			Name: "get_asset",
-			Description: "One asset as the console's asset page shows it, by asset_id or exact name. sections " +
-				"(default all): overview (identity and attributes), findings (open findings by severity and the top " +
-				"ones by priority, with ids), coverage (per capability: last run, gaps and causes), ports (open " +
+			Description: "One asset, by asset_id or exact name. sections " +
+				"(default all): overview (identity and attributes), findings (open ones by severity and the top " +
+				"ones, with ids), coverage (per capability: last run, gaps and causes), ports (open " +
 				"ports and services of the addresses it resolves to), lineage (how it was discovered, parents), " +
 				"changes (recent attribute changes), owners (teams, and whether a person is the primary owner; people are " +
-				"not named), technologies. Each section is the asset page endpoint's own data; a section " +
-				"you may not read says so. console_url links the page." + mcpUntrustedHint,
+				"not named), technologies. A section you may not read says " +
+				"so. console_url links the page." + mcpUntrustedHint,
 			InputSchema: json.RawMessage(`{"type":"object","properties":{` +
 				`"asset_id":{"type":"string","format":"uuid"},` +
 				`"name":{"type":"string","description":"exact asset name, when the id is not known"},` +
@@ -547,8 +546,12 @@ func (h *MCPHandler) assetFindingsSection(ctx context.Context, tenantID, assetID
 		dto.ConsoleURL = h.findingURL(ctx, tenantID, dto.ID)
 		top = append(top, dto)
 	}
-	return map[string]any{
+	section := map[string]any{
 		"open": stats.OpenCount, "open_by_severity": severityCounts(stats.OpenBySeverity), "kev_open": stats.KevOpen,
 		"top": top, "more": list.Total > int64(len(top)),
 	}
+	if hasFindingFlags(top) {
+		section["flags_note"] = mcpFlagsNote
+	}
+	return section
 }

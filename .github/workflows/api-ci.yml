@@ -444,6 +444,11 @@ jobs:
       - name: Backup restore (real Postgres, partitioned tables)
         run: bash deploy/backup.restore.test.sh
 
+      # The bundled PostgreSQL started with the compose file's settings: its
+      # log holds no values, and backup.sh writes no statement to it.
+      - name: Database log (real Postgres, compose settings)
+        run: bash deploy/postgres-log.test.sh
+
       - name: Gateway Routing (production compose renders)
         working-directory: server/deploy
         run: |
@@ -478,10 +483,10 @@ jobs:
 
       # The shards of the DB-backed jobs cover every package and every
       # top-level test of a split package exactly once. 8: full tier,
-      # 6: fast tier, 3: api-pg-compat.yml.
+      # 6: fast tier, 12: api-pg-compat.yml (its SHARDS).
       - name: Test shards cover every test
         run: |
-          bash ../.github/scripts/go-shard.sh check 8 6 3
+          bash ../.github/scripts/go-shard.sh check 8 6 12
           bash ../.github/scripts/go-shard.test.sh
           bash ../.github/scripts/go-affected.test.sh
 

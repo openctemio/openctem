@@ -2,10 +2,23 @@
 
 Short instructions that show an AI application how to finish the daily work with security findings: check every one until none is left, fix them, look into a system, write the report. They say which tool to ask, in which order, which evidence a judgement needs, when to stop, and what stays with a person. They are plain text in the open [Agent Skills](https://agentskills.io/specification) format, without scripts.
 
+## Quick start
+
+In Claude Code, from any folder:
+
+```sh
+claude plugin marketplace add openctemio/skills
+claude plugin install openctem@openctem
+```
+
+Then [connect your OpenCTEM](#install). Codex, Copilot and other applications are there too.
+
+## The skills
+
 | Skill | You say, for example | May change |
 |---|---|---|
 | `openctem-my-work-today` | "What needs me today?" | Nothing |
-| `openctem-verify-findings` | "Check all findings assigned to me until none is left" | Comments, confirmations, requests |
+| `openctem-verify-findings` | "Check all findings assigned to me until none is left" | Comments, confirmed findings, requests |
 | `openctem-fix-findings` | "Fix my findings in this repository" | Your code, comments, reported fixes, requests |
 | `openctem-check-cve` | "Do we have CVE-2026-0001?" | Nothing |
 | `openctem-check-assets` | "What is shop.example.com, and was it scanned?" | Nothing |
@@ -19,15 +32,23 @@ You can write in any language. The answer comes in yours.
 
 | Connected | What works |
 |---|---|
-| [OpenCTEM](https://docs.openctem.io) 0.38.2 or later | Everything, with the evidence of scans, the inventory, the coverage and the approvals |
+| [OpenCTEM](https://docs.openctem.io) 0.38.2 or later, and 0.38.5 to check and fix findings | Everything, with the evidence of scans, the inventory, the coverage and the approvals |
 | Only Jira, through the MCP connector of Atlassian | The work on tickets: check, fix, write up, report. There is no scan evidence, no inventory and no scope check behind a ticket, so "not enough data" comes more often |
 | Both | OpenCTEM holds the truth about a finding and nothing is written twice. Tickets that OpenCTEM does not know are done in Jira |
 
 For Jira every project has its own names for statuses, types and fields. Say "Set it up for our Jira project" once: the skill `openctem-setup` reads the names, asks you what they mean, and writes one small file, `ctem-config.json`.
 
+## More than one organization
+
+One connection to OpenCTEM is one organization. If you work for several, connect each one, and name the organization in your request. Without a name the skills tell the application to answer a question for each organization apart, and to ask you before a change.
+
+One connection to Jira can see several sites. Keep one settings file for each organization, each in its own folder or project. It holds the OpenCTEM organization, the Jira site and the project that belong together, so that the application does not have to guess.
+
+The skills lower the risk of a change in the wrong place, they do not remove it: for a short request an application often starts no skill. Read the name of the organization in the answer.
+
 ## What an application may do
 
-A skill gives no rights. OpenCTEM and Jira decide for every call what the application may see and change: at most what you may do yourself, and less if you chose so when you connected it. Closing a finding, a false positive and an accepted risk are decided by people.
+A skill gives no rights. OpenCTEM and Jira decide for every call what the application may see and change: at most what you may do yourself, and less if you chose so when you connected it. A change you ask for is made at once, in your name. OpenCTEM says when somebody has to approve it. The application never approves a request.
 
 Applications make mistakes. Read a result before you act on it, above all a "false positive".
 
@@ -43,9 +64,9 @@ You need two things: the connection to your OpenCTEM, and this folder. Only Jira
 
 - **Your address.** Wherever `https://openctem.example.com` stands below, put the address of your own OpenCTEM. Keep the ending `/api/v1/mcp`.
 - **Sign-in.** Your browser opens OpenCTEM. You sign in, choose what the application may read, and allow it. There is no key to copy. If the page says that the application is not allowed, an administrator allows it under Settings, Outside AI apps (MCP).
-- **This folder.** The commands below run in this folder, the one with `manifest.json`. Keep it: some applications read the skills from here.
+- **This folder.** Commands with `./` run in this folder, the one with `manifest.json`. Keep it: some applications read the skills from here.
 
-"Tried" means that we ran the commands for the skills and for adding the address with that version. "Not tried" means that they follow the documentation of the application. The sign-in was not part of the trial.
+"Tried" means that we ran the commands for the skills and for adding the address with that version. "Not tried" means that they follow the documentation of the application. For Codex and Copilot CLI the trial added the skills from the folder; adding them by name follows their documentation. The sign-in was not part of the trial, except for OpenCode.
 
 | Application | Tried |
 |---|---|
@@ -66,12 +87,16 @@ You need two things: the connection to your OpenCTEM, and this folder. Only Jira
 ```sh
 claude mcp add-json --scope user openctem '{"type":"http","url":"https://openctem.example.com/api/v1/mcp","oauth":{"scopes":"mcp:read mcp:write"}}'
 claude mcp login openctem
-claude plugin marketplace add ./
+claude plugin marketplace add openctemio/skills
 claude plugin install openctem@openctem
 ```
 
-- The first command works in bash, zsh and PowerShell 7.3 or later. `mcp:read mcp:write` asks for whatever you may do yourself. On the sign-in page you choose that or less, down to reading only. Deleting, scanning, sending data out and changing many at once still wait for you.
-- Update: replace this folder with the new one, then `claude plugin update openctem@openctem`.
+The last two commands add the skills. They work in any folder and need no account.
+
+- The first command works in bash, zsh and PowerShell 7.3 or later. `mcp:read mcp:write` asks for whatever you may do yourself. On the sign-in page you choose that or less, down to reading only. A change you ask for is made at once. Only deleting for good and widening what is scanned wait for you. You can have every change ask you first.
+- A very long list, and the application cannot wait for a limit of the server: put `/loop` before your sentence, for example `/loop Check all findings assigned to me until none is left`. It goes on while the session is open.
+- Update: `claude plugin marketplace update openctem`, then `claude plugin update openctem@openctem`.
+- Without internet access, or from the zip file: open a terminal in the folder with `manifest.json` and use `claude plugin marketplace add ./` instead. "Marketplace file not found" means that you are in another folder.
 - Remove the skills: `claude plugin uninstall openctem@openctem` and `claude plugin marketplace remove openctem`.
 - Connected it before? It may do less than you: to change that, remove the connection, then add it again.
 - Remove the connection: `claude mcp logout openctem` and `claude mcp remove --scope user openctem`.
@@ -88,12 +113,13 @@ claude plugin install openctem@openctem
 
 ```sh
 codex mcp add openctem --url https://openctem.example.com/api/v1/mcp
-codex plugin marketplace add ./
+codex plugin marketplace add openctemio/skills
 codex plugin add openctem@openctem
 ```
 
-- `codex mcp add` opens the sign-in page, for reading only. To let it do what you may do, or to sign in again later, run `codex mcp login openctem --scopes mcp:read,mcp:write`.
-- Update: replace this folder with the new one, then run the last command again.
+- `codex mcp add` opens the sign-in page, where you choose how much it may do. To sign in again later, run `codex mcp login openctem --scopes mcp:read,mcp:write`.
+- Update: `codex plugin marketplace upgrade openctem`, then run the last command again.
+- From the zip file or without internet: in the folder with `manifest.json`, use `codex plugin marketplace add ./` instead.
 - Remove the skills: `codex plugin remove openctem@openctem` and `codex plugin marketplace remove openctem`.
 - Remove the connection: `codex mcp remove openctem`.
 
@@ -115,12 +141,12 @@ Copilot CLI:
 
 ```sh
 copilot mcp add --transport http openctem https://openctem.example.com/api/v1/mcp
-copilot plugin marketplace add ./
+copilot plugin marketplace add openctemio/skills
 copilot plugin install openctem@openctem
 ```
 
-- It asks for reading only.
-- Update: replace this folder with the new one.
+- Update: `copilot plugin update openctem`.
+- From the zip file or without internet: in the folder with `manifest.json`, use `copilot plugin marketplace add ./` instead.
 - Remove the skills: `copilot plugin uninstall openctem@openctem` and `copilot plugin marketplace remove openctem`.
 - Remove the connection: `copilot mcp remove openctem`.
 
@@ -159,10 +185,18 @@ Then start `gemini` and type `/mcp auth openctem` to sign in. If the sign-in is 
 
 ### OpenCode
 
-```sh
-opencode mcp add openctem --url https://openctem.example.com/api/v1/mcp
-opencode mcp auth openctem
-```
+1. Ask an administrator to register OpenCode under Settings, Outside AI apps (MCP), Applications, with the return address `http://127.0.0.1:19876/mcp/oauth/callback`, and to give you the client id.
+2. Add this to `~/.config/opencode/opencode.jsonc`, with that id in place of `CLIENT_ID`.
+
+   ```json
+   {"mcp": {"openctem": {"type": "remote", "url": "https://openctem.example.com/api/v1/mcp", "oauth": {"clientId": "CLIENT_ID"}}}}
+   ```
+
+3. Sign in.
+
+   ```sh
+   opencode mcp auth openctem
+   ```
 
 Then [copy the skills](#copy-the-skills) to `~/.agents/skills`.
 
@@ -193,7 +227,9 @@ Any application that reads Agent Skills and connects to an MCP server over HTTP 
 1. Add an MCP server with the address `https://openctem.example.com/api/v1/mcp` and the transport "streamable HTTP". The application must support the OAuth sign-in of MCP; it finds the sign-in page by itself.
 2. [Copy the skills](#copy-the-skills) to the folder the application reads. Many read `~/.agents/skills` for all your work, or `.agents/skills` in a project. An application that installs plugins may take this folder as a whole: `plugin.json` follows the open [Agent Plugins](https://agent-plugins.org) format.
 3. If it wants one skill per file, pack each folder in `skills/` as a zip file.
-4. If nothing can be installed, tell the application to call the tool `get_guide` first. The connection gives it the same instructions, always of the version of your OpenCTEM. It also offers them as MCP prompts.
+4. If nothing can be installed, tell the application to call the tool `get_guide` first. The connection gives it the same instructions, always of the version of your OpenCTEM. It also offers them as MCP prompts. Put this into the instructions of the application, for example its `AGENTS.md`:
+
+   > One OpenCTEM connection is one organization. Call about_connection before the first answer or change and name the organization. Several connections: keep them apart, and ask me which one before a change. If the organization is not the one I named or we used before, change nothing and ask.
 
 - Update and remove: see [Copy the skills](#copy-the-skills).
 

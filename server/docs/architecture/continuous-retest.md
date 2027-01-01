@@ -24,9 +24,9 @@ decides:
 | Re-run | Attempt evidence | Outcome (`reason_code`) | Finding |
 |---|---|---|---|
 | matched | any | `still_vulnerable` (`matched`) | open: unchanged · `resolved` → `confirmed` (regression) · `fix_applied` → `in_progress`; validation `reproducible`, observation `present` |
-| no match | request to the finding's endpoint, answered 1xx–4xx except 401/403/407/429, with no edge marker | `confirmed_fixed` (`not_matched`) | status unchanged, validation `not_reproducible` ("verified fixed — awaiting confirmation"); → `resolved` (`fixed` / `retest`) only with `settings.retest.auto_resolve` (on when never saved; a saved `false` keeps every confirmed fix waiting) and when the organization's closing mode closes a verified retest (`auto`; `review` records a Ready to close proposal, `off` keeps it); `resolved` stays |
+| no match | request to the finding's endpoint, answered 1xx–4xx except 401/403/407/429, with no edge marker | `confirmed_fixed` (`not_matched`); a 4xx is a weak fix (below) | status unchanged, validation `not_reproducible` ("verified fixed — awaiting confirmation"); → `resolved` (`fixed` / `retest`) only with `settings.retest.auto_resolve` (on when never saved; a saved `false` keeps every confirmed fix waiting) and when the organization's closing mode closes a verified retest (`auto`; `review` records a Ready to close proposal, `off` keeps it); `resolved` stays |
 | no match | any answer carrying a CDN or WAF challenge or block marker (a vendor header or error page), or a throttle with a vendor marker | `inconclusive` (`edge_blocked`), never a fix | unchanged |
-| no match | origin 401 / 403 (no edge marker), exposure-class platform template, second sighting (the previous completed retest, at least an hour earlier, was the same origin refusal) | `confirmed_fixed` (`access_denied`), "access now denied by the server" | as for any confirmed fix |
+| no match | origin 401 / 403 (no edge marker), exposure-class platform template, second sighting (the previous completed retest, at least an hour earlier, was the same origin refusal) | `confirmed_fixed` (`access_denied`), "access now denied by the server" | a weak fix (below): never closed without a person |
 | no match | origin 401 / 403, exposure-class template, first sighting, or less than an hour after the first | `inconclusive` (`access_denied`) | unchanged |
 | no match | origin 401 / 403, any other class | `inconclusive` (`access_denied`), "access denied: cannot confirm the fix" | unchanged |
 | no match | answered 429 (no edge marker) | `inconclusive` (`blocked`) | unchanged |
@@ -73,8 +73,8 @@ platform template the class comes from the template's own tags (such as
 finding's last sighting in `findings.template_exposure`. It is never read
 from the finding's own tags, which a user can edit, and it is not recorded
 for an organization's own rules or a custom retest check. A server that
-refuses the request has then removed what was exposed: that is a fix once
-seen twice, on two consecutive retests of the same check at least an hour
+refuses the request has then removed what was exposed: that is a fix (a weak
+one, see below) once seen twice, on two consecutive retests of the same check at least an hour
 apart, both answered by the origin (an edge-marked answer in between is not a
 refusal and resets the count; the reachability probe is not a second
 sighting). The earlier refusal counts only when it is at most 14 days old and
@@ -84,6 +84,18 @@ never does, whatever tags it carries. For every other class a refusal may only m
 reached the vulnerable code, so it stays inconclusive. The classification
 needs no new
 data from the sensor: the evidence it already reports carries the response.
+
+**Weak fixes.** A protection layer that is not recognised answers a refusal
+like any server does, so some confirmed fixes could also be a block. These are
+never closed by the platform alone: where the retest would have closed the
+finding, it records a Ready to close proposal for a person (`review` mode and a
+saved `auto_resolve` off behave as for any fix, `off` records nothing). Weak
+are a non-match answered with any 4xx, and the two origin refusals of an
+exposure-class check. The one 4xx that is not weak is an exposure-class check
+answered 404 or 410: removing the exposed page is the fix. A 2xx or 3xx answer
+is not weak. What this cannot tell apart: a block page answered 200 or a
+redirect without a recognised marker, and a layer that answers 404 or 410 for
+an exposed page.
 
 A tool that retests gives an unverifiable item a reason code (sdk-go
 `tool.VerdictCode`: `template_not_found`, `excluded_by_policy`,
@@ -206,9 +218,30 @@ RetestScheduler (controller, every minute, every replica)
 
 ## Target: the origin, never the matched-at URL
 
-The re-run's input is the origin (`scheme://host[:port]`) of the finding's
-matched-at URL when its host is the asset's host, else the asset name
-(`retest.ResolveTarget`). A template appends its own path to the input
+The re-run's input is an origin (`scheme://host[:port]`), so a host that
+answers on 80 and 443 is checked where the finding was seen. It is read from
+the first of these that names the asset's own host
+(`internal/app/retest/endpoint.go`):
+
+| Source (`endpoint_source`) | Read from | A re-run that finds nothing |
+|---|---|---|
+| `recorded` | the finding's matched-at URL | can confirm the fix |
+| `evidence` | the request in its newest detection evidence, on the finding's port (nuclei only) | can confirm the fix |
+| `service` | its recorded service `http` or `https` and port (nuclei only) | `inconclusive`: the path is not known |
+| `asset` | the asset's name: no scheme or port is known | `inconclusive`, and the reason says no usable endpoint was recorded |
+
+The run's `subject.endpoint_source` and the `retest_completed` timeline entry
+say which one it was. The target then passes the scope gate like any other; a
+refused target refuses the retest and nothing is sent.
+
+These URLs hold text of the tested system, so one reader
+(`retestdom.ReadEndpoint`) reads them for aiming, comparing and showing. It
+refuses a URL whose host or port has a backslash, a percent sign, a space, a
+second `@` or a control character. The path may hold a percent sign that is no
+escape (`/%%32`, which some checks request on purpose): it is compared byte for
+byte.
+
+A template appends its own path to the input
 (`{{BaseURL}}/wp-admin/js/theme.js`); with the matched-at URL as the input the
 re-run requested `/wp-admin/js/theme.js/wp-admin/js/theme.js`, got a 404 and
 reported "did not match", which settled as `fixed`. Migration 001175 voided

@@ -186,7 +186,7 @@ func TestApplyVEXNotAffected_DB(t *testing.T) {
 		{Fingerprint: foreignFP, AssetID: otherAsset.String(), Resolution: reason},
 	}
 
-	ids, err := repo.ApplyVEXNotAffected(ctx, f.tenant, "trivy", items, true)
+	ids, err := repo.ApplyVEXNotAffected(ctx, f.tenant, "trivy", items, nil, true)
 	if err != nil {
 		t.Fatalf("dry run: %v", err)
 	}
@@ -197,7 +197,7 @@ func TestApplyVEXNotAffected_DB(t *testing.T) {
 		t.Fatalf("dry run changed the status to %q", got)
 	}
 
-	ids, err = repo.ApplyVEXNotAffected(ctx, f.tenant, "trivy", items, false)
+	ids, err = repo.ApplyVEXNotAffected(ctx, f.tenant, "trivy", items, nil, false)
 	if err != nil {
 		t.Fatalf("enforce: %v", err)
 	}
@@ -225,7 +225,7 @@ func TestApplyVEXNotAffected_DB(t *testing.T) {
 		}
 	}
 	// Idempotent: a second run requests nothing more (one pending request).
-	if ids, _ := repo.ApplyVEXNotAffected(ctx, f.tenant, "trivy", items, false); len(ids) != 0 {
+	if ids, _ := repo.ApplyVEXNotAffected(ctx, f.tenant, "trivy", items, nil, false); len(ids) != 0 {
 		t.Errorf("second run requested %v", ids)
 	}
 }

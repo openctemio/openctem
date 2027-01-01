@@ -37,6 +37,7 @@ func (h *MCPHandler) callTool(ctx context.Context, tenantID string, tool *mcpToo
 		//errmap:ok a sentence of strictArgs that names the argument to correct
 		return nil, &mcpError{Code: mcpErrInvalidArgument, Message: err.Error()}
 	}
+	defer interrupted(tool, args, &terr)
 	defer h.recoverCall(tool.Name, &terr)
 	return h.execTool(ctx, tenantID, tool, args)
 }
@@ -47,6 +48,16 @@ func (h *MCPHandler) recoverCall(name string, terr **mcpError) {
 	if r := recover(); r != nil {
 		h.logger.Error("mcp call panicked", "name", name, "panic", logger.SanitizeError(fmt.Errorf("%v", r)), "stack", string(debug.Stack()))
 		*terr = &mcpError{Code: mcpErrInternal, Message: mcpInternalText, Retryable: true}
+	}
+}
+
+// interrupted turns a failure that says nothing about the outcome into
+// "unknown" for a tool that changes something: it had started. Use it with
+// defer, registered before recoverCall so that it sees a panic's error.
+func interrupted(tool *mcpTool, args json.RawMessage, terr **mcpError) {
+	if e := *terr; e != nil && !e.ran && tool.changes() && (e.Code == mcpErrInternal || e.Code == mcpErrUnavailable || e.Code == mcpErrResultTooLarge) {
+		u := writeInterrupted(args)
+		*terr = &u
 	}
 }
 
@@ -114,7 +125,7 @@ func strictArgs(tool *mcpTool, raw json.RawMessage) (map[string]any, json.RawMes
 		if key == "id" && oldID != "" {
 			key = oldID
 		}
-		if !slices.Contains(names, key) {
+		if !slices.Contains(names, key) && !slices.Contains(tool.oldArgs, key) {
 			return nil, nil, unknownArgument(key, names)
 		}
 		if _, dup := args[key]; dup {
@@ -131,6 +142,11 @@ func strictArgs(tool *mcpTool, raw json.RawMessage) (map[string]any, json.RawMes
 	}
 	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
 		return nil, nil, malformed
+	}
+	if tool.normalize != nil {
+		if err := tool.normalize(args); err != nil {
+			return nil, nil, err
+		}
 	}
 	canonical, err := json.Marshal(args)
 	if err != nil {
@@ -241,6 +257,15 @@ func auditArgument(key string, raw json.RawMessage) any {
 	}
 	if s, ok := v.(string); ok && mcpAuditHashedArgs[key] {
 		return hashAuditTarget(s)
+	}
+	if list, ok := v.([]any); ok && key == argChanges {
+		// the findings named, never the reasons
+		ids := make([]any, 0, len(list))
+		for _, c := range list {
+			m, _ := c.(map[string]any)
+			ids = append(ids, m[argFindingID])
+		}
+		v, key = ids, argFindingIDs
 	}
 	if ids, ok := v.([]any); ok && mcpAuditIDLists[key] {
 		first := make([]any, 0, mcpAuditMaxList)

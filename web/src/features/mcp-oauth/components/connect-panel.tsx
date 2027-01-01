@@ -18,14 +18,20 @@ import {
 import { Skeleton } from '@/components/ui/skeleton'
 import { useTranslation } from '@/context/i18n-provider'
 import { EmptyState } from '@/features/shared/components/empty-state'
+import {
+  OrganizationChooser,
+  type ChooserOrganization,
+} from '@/features/tenant/components/organization-chooser'
 import { useUrlFilter } from '@/hooks/use-url-param'
 import { cn } from '@/lib/utils'
 
 import type { McpStatus } from '../api/connections'
+import { connectionName } from '../lib/connection-name'
 import { describeInstallation } from '../lib/installation'
 import { ClientSetup } from './client-setup'
 import { InstallationAddress } from './installation-address'
 import { JobWay } from './job-way'
+import { useMachine } from './machine-choice'
 import { McpKeyDialog } from './mcp-key-dialog'
 import { NotOnAIList } from './not-on-ai-list'
 import { OwnWay } from './own-way'
@@ -51,6 +57,13 @@ interface ConnectPanelProps {
   statusLoading?: boolean
   /** Opens another tab; absent for a person who has only this one. */
   onOpenTab?: (tab: 'applications' | 'policy') => void
+  /**
+   * The person's organizations. With more than one, the page asks which one to
+   * connect and gives its own address; the session stays where it is.
+   */
+  organizations?: ChooserOrganization[]
+  /** The organization the session is in. */
+  currentOrgId?: string
 }
 
 /**
@@ -68,8 +81,11 @@ export function ConnectPanel({
   status,
   statusLoading = false,
   onOpenTab,
+  organizations = [],
+  currentOrgId,
 }: ConnectPanelProps) {
   const { t } = useTranslation()
+  const [picked, setPicked] = useState<string | null>(null)
   const [urlWay, setWay] = useUrlFilter('way', 'app')
   const way = WAYS.includes(urlWay as Way) ? (urlWay as Way) : 'app'
   const mcpOff = status?.enabled === false
@@ -86,16 +102,38 @@ export function ConnectPanel({
     document.getElementById('mcp-trouble')?.scrollIntoView({ block: 'nearest' })
   }
 
+  // From "the application still waits" straight to the sign-in for another machine.
+  const [, setMachine] = useMachine()
+  const [signInAgain, setSignInAgain] = useState(0)
+  const toOtherMachine = () => {
+    setMachine('other')
+    setSignInAgain((n) => n + 1)
+  }
+
   const [origin, setOrigin] = useState('')
   useEffect(() => {
     setOrigin(window.location.origin)
+    // A link that names a way to sign in leads straight to that step.
+    if (new URLSearchParams(window.location.search).has('signin')) setSignInAgain(1)
   }, [])
-  const installation = describeInstallation(status, origin)
-  const { endpoint, signIn } = installation
+  const shared = describeInstallation(status, origin)
+  const { signIn } = shared
+  // A job without a person signs in with a key of this organization at the
+  // shared address.
+  const several = organizations.length > 1 && signIn && way !== 'job'
+  const chosen = several ? organizations.find((o) => o.id === (picked ?? currentOrgId)) : undefined
+  const installation = chosen
+    ? { ...shared, endpoint: `${shared.endpoint}/o/${chosen.id}` }
+    : shared
+  const { endpoint } = installation
+  const connection = chosen ? connectionName(chosen, organizations) : undefined
+  // Registering and the settings belong to the organization of the session.
+  const here = !chosen || chosen.id === currentOrgId
+  const shownName = chosen?.name ?? orgName
   const ways: Record<Way, string> = {
-    app: t('mcp.way.app', 'In a ready-made AI application'),
-    own: t('mcp.way.own', 'In your own AI agent'),
-    job: t('mcp.way.job', 'In a job without a person'),
+    app: t('mcp.way.app', 'A ready-made AI application'),
+    own: t('mcp.way.own', 'Your own AI agent'),
+    job: t('mcp.way.job', 'A job without a person'),
   }
 
   // Whoever may read the settings learns what to change; a member, whom to ask.
@@ -104,7 +142,7 @@ export function ConnectPanel({
     offReason = installation.address.startsWith('http://')
       ? t(
           'mcp.signInOff.http',
-          'The public address of this installation is {address}. The platform administrator must change it to https.',
+          'The public address is {address}. AI applications sign in only over https. The platform administrator must put https in front of {product} and change the address.',
           { address: installation.address }
         )
       : t(
@@ -121,6 +159,7 @@ export function ConnectPanel({
       entry={troubleState.entry}
       onChange={(open, entry) => setTrouble({ open, entry })}
       onOpenTab={onOpenTab}
+      onOtherMachine={way === 'job' ? undefined : toOtherMachine}
     />
   )
   let steps: ReactNode
@@ -138,11 +177,21 @@ export function ConnectPanel({
   } else if (way === 'app') {
     steps = (
       <ClientSetup
+        signInAgain={signInAgain}
         installation={installation}
-        toReconnect={status?.to_reconnect}
-        access={{ orgName, canReadClients, canRegister, onRegister: () => setRegisterOpen(true) }}
-        mcpOff={mcpOff}
+        toReconnect={here ? status?.to_reconnect : undefined}
+        access={{
+          orgName: shownName,
+          canReadClients: here && canReadClients,
+          canRegister: here && canRegister,
+          onRegister: () => setRegisterOpen(true),
+        }}
+        mcpOff={here && mcpOff}
+        connection={connection}
+        organization={chosen?.name}
+        codeAllowed={!here || status?.device_flow_allowed !== false}
         onTrouble={showTrouble}
+        onOtherMachine={toOtherMachine}
       >
         {trouble}
       </ClientSetup>
@@ -160,15 +209,18 @@ export function ConnectPanel({
             )}
             {way === 'own' ? (
               <OwnWay
+                key={signInAgain}
+                startAtSignIn={signInAgain > 0}
                 endpoint={endpoint}
-                orgName={orgName}
+                orgName={shownName}
                 status={status}
-                mcpOff={mcpOff}
-                canReadClients={canReadClients}
-                canRegister={canRegister}
-                canJoin={canJoin}
+                mcpOff={here && mcpOff}
+                canReadClients={here && canReadClients}
+                canRegister={here && canRegister}
+                canJoin={here && canJoin}
                 onRegister={() => setRegisterOpen(true)}
                 onTrouble={showTrouble}
+                onOtherMachine={toOtherMachine}
               />
             ) : (
               <JobWay
@@ -192,7 +244,7 @@ export function ConnectPanel({
       <NotOnAIList />
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <Label htmlFor="mcp-way" className="text-muted-foreground font-normal">
-          {t('mcp.way.title', 'Where does your AI run?')}
+          {t('mcp.way.title', 'What do you want to connect?')}
         </Label>
         <Select value={way} onValueChange={setWay}>
           <SelectTrigger id="mcp-way" className="max-md:w-full">
@@ -207,6 +259,31 @@ export function ConnectPanel({
           </SelectContent>
         </Select>
       </div>
+
+      {several && (
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <span className="text-muted-foreground text-sm">
+              {t('mcp.connect.organization', 'Organization')}
+            </span>
+            <div className="w-full min-w-0 md:w-72">
+              <OrganizationChooser
+                organizations={organizations}
+                value={chosen?.id ?? ''}
+                currentId={currentOrgId ?? null}
+                onChange={setPicked}
+                fallbackName={orgName}
+              />
+            </div>
+          </div>
+          <p className="text-muted-foreground text-sm">
+            {t(
+              'mcp.connect.ownConnection',
+              'Each organization is its own connection. To add another, choose it and do the steps again.'
+            )}
+          </p>
+        </div>
+      )}
 
       {steps}
 

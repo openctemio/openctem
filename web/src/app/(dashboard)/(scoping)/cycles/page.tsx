@@ -38,6 +38,7 @@ import { toast } from 'sonner'
 import { CyclePolicyCard, summarizeEvaluation, type CtemCycle } from '@/features/cycles'
 import { CycleStatusBadge } from '@/features/cycles/components/cycle-status-badge'
 import { useTranslation } from '@/context/i18n-provider'
+import { formatPercent } from '@/lib/format-metric'
 
 // Feed-forward "lessons" callout: the muted card tone, no accent colour.
 const LESSONS_CALLOUT_CLASS = 'rounded-lg border bg-muted/40 p-3'
@@ -218,7 +219,7 @@ export default function CtemCyclesPage() {
               {summary}
               {ev?.completion_rate !== undefined && (
                 <span className="ms-1.5 text-xs text-muted-foreground">
-                  {Math.round(ev.completion_rate)}%
+                  {formatPercent(ev.completion_rate)}
                 </span>
               )}
             </Link>

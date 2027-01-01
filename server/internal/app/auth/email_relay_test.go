@@ -85,17 +85,19 @@ func TestAccountSecurityMail_NeverUsesOrganizationRelay(t *testing.T) {
 	s.NotifyRecoveryCodeUsed(ctx, "u@example.com", "U", "192.0.2.1", 3)
 	s.NotifyPasswordChanged(ctx, "u@example.com", "U", "192.0.2.1")
 	s.NotifySSOChangePending(ctx, "o@example.com", "O", "Org", "summary")
+	s.NotifySSOConnectionChanged(ctx, "o@example.com", "O", "Org", ConnectionChange{Action: ConnectionRemoved, Provider: ConnectionProviderSAML})
+	s.NotifySSODraftWaiting(ctx, "o@example.com", "O", "Org", "P", "entra_id")
 	s.NotifySAMLCertificateExpiry(ctx, "o@example.com", "O", "subject", "message")
 	s.NotifySupportAccess(ctx, "o@example.com", "O", "subject", "message")
 	s.NotifyOwnershipTransfer(ctx, "o@example.com", "O", "subject", "message")
 	s.NotifyEmailRelayStopped(ctx, "o@example.com", "O", "subject", "message")
 
 	deadline := time.Now().Add(3 * time.Second)
-	for platform.count() < 13 && time.Now().Before(deadline) {
+	for platform.count() < 15 && time.Now().Before(deadline) {
 		time.Sleep(10 * time.Millisecond)
 	}
-	if got := platform.count(); got != 13 {
-		t.Fatalf("platform relay carried %d of 13 account mails", got)
+	if got := platform.count(); got != 15 {
+		t.Fatalf("platform relay carried %d of 15 account mails", got)
 	}
 	if relay.lookups() != 0 {
 		t.Fatalf("account security mail consulted the organization relay %d times", relay.lookups())
@@ -152,9 +154,12 @@ func TestAccountSetupLink_NeverUsesOrganizationRelay(t *testing.T) {
 func TestEmailService_EveryMailMethodIsClassified(t *testing.T) {
 	accountSecurity := []string{
 		"NotifyEmailRelayStopped", "NotifyIdentityLinked", "NotifyIdentityUnlinked", "NotifyMFADisabled", "NotifyMFAEnabled", "NotifyMFAReplaced", "NotifyOwnershipTransfer", "NotifyPasswordChanged",
-		"NotifyRecoveryCodeUsed", "NotifySAMLCertificateExpiry", "NotifySSOChangePending", "NotifySupportAccess",
+		"NotifyRecoveryCodeUsed", "NotifySAMLCertificateExpiry", "NotifySSOChangePending", "NotifySSOConnectionChanged", "NotifySSODraftWaiting", "NotifySupportAccess",
 		"SendDomainManagedEmail", "SendPasswordChangedEmail", "SendPasswordResetEmail", "SendVerificationEmail",
 		"SendWelcomeEmail",
+		// A code that sets up an authenticator, and the notice that the
+		// console issued one: account mail.
+		"SendSetupCodeEmail", "SendSetupCodeIssuedEmail",
 		// A set-password link is a credential: platform relay only.
 		"SendAccountSetupEmail",
 		// The same set-password link, worded for the first owner of an

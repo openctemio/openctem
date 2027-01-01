@@ -209,6 +209,11 @@ export const userEndpoints = {
   me: () => `${API_BASE.USERS}/me`,
 
   /**
+   * Ask for a code by email, to set up or replace an authenticator
+   */
+  twoFactorEmailCode: () => '/api/v1/me/2fa/email-code',
+
+  /**
    * Update current user's profile
    */
   updateMe: () => `${API_BASE.USERS}/me`,
@@ -506,7 +511,7 @@ export const tenantEndpoints = {
 
   /**
    * Requests to join by a verified email domain (api RFC-104): owners and
-   * admins list, approve (viewer or member) and reject.
+   * admins list, approve (viewer, Remediator or member) and reject.
    */
   joinRequests: () => '/api/v1/organization/join-requests',
   approveJoinRequest: (id: string) => `/api/v1/organization/join-requests/${id}/approve`,

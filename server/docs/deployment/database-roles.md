@@ -61,8 +61,12 @@ psql "postgres://postgres@db-host:5432/openctem" -v ON_ERROR_STOP=1 \
 
 `app_user` and `migrator_user` default to `openctem_app` and
 `openctem_migrator`. A password variable left empty keeps the role's current
-password. The script turns statement logging off for its own session, so the
-passwords do not reach the server log.
+password. For its own session the script turns statement logging off, also for
+a failing command (`log_min_error_statement = panic`), and keeps its commands
+out of statement statistics (`pg_stat_statements.track_utility = off`), so the
+passwords are recorded in neither. A role command you type by hand is recorded
+as written: set the same first, or use `\password` in `psql`, which sends only
+the hash.
 
 It is idempotent. It:
 
@@ -297,8 +301,8 @@ The live order is:
      (`testdb.PrivateDatabase`, the sensor-rename upgrade test, the bootstrap
      test) need CREATEDB, so they use `DATABASE_ADMIN_URL` (the superuser).
 - Workflow **API PostgreSQL Compatibility** (`api-pg-compat.yml`) repeats steps 1 to 4 on
-  PostgreSQL **16 and 18** (the DB-backed packages in three shards each): nightly, on a push to
-  `develop` that changes a migration, this script or the PostgreSQL repositories, and by hand.
+  PostgreSQL **16 and 18** (the DB-backed packages in 12 shards each): nightly, on a pull request that
+  changes this script's directory (`deploy/postgres/`) or the workflow, and by hand.
   PostgreSQL 17 stays the version the whole suite runs on for every pull request.
 - `deploy/postgres/least_privilege_test.go` (runs when `DATABASE_ADMIN_URL` or `DATABASE_URL` is a superuser):
   - creates a scratch database and bootstraps it;

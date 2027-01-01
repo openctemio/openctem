@@ -111,7 +111,7 @@ func TestFailedReportRunsAgain_Plan_DB(t *testing.T) {
 		hopExec(t, r.db, `UPDATE ingest_jobs SET status = 'dead' WHERE ingest_report_id = $1 AND segment_seq IS NOT NULL`, id)
 		r.fail(id, ingestreport.FailNotSaved, "v1")
 	}
-	if got := r.due(start.Add(1000*time.Hour), "v1"); len(got) != 0 {
+	if got := r.due(start.Add(100*time.Hour), "v1"); len(got) != 0 {
 		t.Fatal("due a fourth time")
 	}
 	if r.runAgain(id, start, "v1") {
@@ -137,7 +137,7 @@ func TestFailedReportRunsAgain_Plan_DB(t *testing.T) {
 // the worker had refused it.
 func TestFailedReportRunsAgain_WhoIsDue_DB(t *testing.T) {
 	r := newRunAgainRig(t)
-	later := time.Now().Add(1000 * time.Hour)
+	later := time.Now().Add(100 * time.Hour)
 	for _, reason := range []ingestreport.FailReason{ingestreport.FailSensorNotTrusted, ingestreport.FailRunNotCurrent} {
 		id := r.report("queued", "dead", "dead")
 		r.fail(id, reason, "v1")

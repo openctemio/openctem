@@ -34,6 +34,8 @@ type Link struct {
 	// ObservedAt is when the source saw it (the report time, never later
 	// than now); zero means now.
 	ObservedAt time.Time
+	// StatedAt is the time the source itself stated; zero without one.
+	StatedAt time.Time
 }
 
 // LinkResult says what a write changed.
@@ -75,6 +77,18 @@ type AssetLink struct {
 // MaxAssetLinks bounds one asset's software list.
 const MaxAssetLinks = 1000
 
+// KnownVersion is one product version an asset already has.
+type KnownVersion struct {
+	AssetID shared.ID
+	// Names are the name aliases that resolve to the product for this
+	// tenant.
+	Names     []string
+	Raw       string
+	Qualifier string
+	// GoneAt is when the link was ended, zero while it is current.
+	GoneAt time.Time
+}
+
 // Repository is the catalog and the per-tenant links. Every method that
 // takes a tenant reads global rows and that tenant's private rows only, and
 // writes private rows only for that tenant.
@@ -98,4 +112,8 @@ type Repository interface {
 	// ListAssetLinks returns the asset's established links (not superseded,
 	// not candidates), newest first, at most MaxAssetLinks.
 	ListAssetLinks(ctx context.Context, tenantID, assetID shared.ID) ([]AssetLink, error)
+	// KnownVersions returns the versions the tenant's assets have by a
+	// link without a location (a web page's software), ended ones
+	// included, superseded ones not. It writes nothing.
+	KnownVersions(ctx context.Context, tenantID shared.ID, assetIDs []shared.ID) ([]KnownVersion, error)
 }

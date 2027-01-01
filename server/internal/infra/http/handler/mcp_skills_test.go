@@ -378,7 +378,7 @@ func (c *skillTextCheck) call(name string, args map[string]any) {
 	}
 	raw, _ := json.Marshal(args)
 	if name == toolReadWith || name == toolChangeWith {
-		if _, _, err := c.h.unwrapRunner(name, raw); err != nil {
+		if _, _, err := c.h.unwrapRunner(skillCallContext(), wtTenant, name, raw); err != nil {
 			c.bad("call %s %s: %s", name, raw, err.Message)
 		}
 		inner, _ := args["tool"].(string)
@@ -571,7 +571,7 @@ func TestSkillFormatCheck_FindsEachMistake(t *testing.T) {
 		"long first sentence": {"description: Lists", "description: " + strings.Repeat("Lists ", 40), "first sentence"},
 		"long description":    {"description: Lists", "description: " + strings.Repeat("Lists. ", 160), "allowed are 1 to 1024"},
 		"another license":     {"license: Apache-2.0", "license: MIT", "license is"},
-		"no version":          {`version: "2.0.0"`, `version: "one"`, "is not x.y.z"},
+		"no version":          {`  version: "`, `  version: "x`, "is not x.y.z"},
 		"not ASCII":           {"# What needs me today", "# What needs me today \u2026", "plain ASCII"},
 		"placeholder":         {"# What needs me today", "# What needs $1 today", "placeholder"},
 		"a command":           {"```json", "```bash", "nothing to run"},

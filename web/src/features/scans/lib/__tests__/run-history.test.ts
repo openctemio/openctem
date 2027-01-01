@@ -40,7 +40,7 @@ describe('summarizeRuns', () => {
     expect(s.blocked).toBe(14)
     expect(s.canceled).toBe(1)
     expect(s.live).toBe(1)
-    expect(s.rate).toBe(19)
+    expect(s.rate).toBe(18.75)
   })
 
   it('has no rate below the minimum number of counted runs', () => {

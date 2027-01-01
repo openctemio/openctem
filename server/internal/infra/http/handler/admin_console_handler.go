@@ -12,10 +12,12 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/adminapproval"
 	"github.com/openctemio/openctem/server/internal/app/adminconsole"
 	"github.com/openctemio/openctem/server/internal/app/auth"
+	"github.com/openctemio/openctem/server/internal/app/platformrole"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/admin"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/httpsec"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/password"
 )
@@ -44,6 +46,10 @@ type AdminConsoleHandler struct {
 	// handler serves (a new super admin, security keys off, the
 	// administrators' identity provider removed or relaxed).
 	approvals approvalGate
+
+	// roles and second give a new administrator a platform role.
+	roles  *platformrole.Service
+	second secondApprovalSwitch
 }
 
 // WithApprovals wires the four-eyes gate.
@@ -62,7 +68,7 @@ func consoleFailureKey(ip string) string {
 	if ip == "" {
 		return ""
 	}
-	return "console:" + ip
+	return "console:" + httpsec.NetworkKey(ip)
 }
 
 // NewAdminConsoleHandler creates the handler. cookieSecure mirrors
@@ -110,6 +116,9 @@ type AdminProvisionRequest struct {
 	// Reason (optional, 1 to 1000 characters after trimming) is kept in the
 	// audit record and in the four-eyes gate's record.
 	Reason string `json:"reason,omitempty"`
+	// PlatformRole, when set, also gives the new administrator this platform
+	// role (needs platform:roles:assign and a reason of 10 to 500 characters).
+	PlatformRole string `json:"platform_role,omitempty"`
 }
 
 // AdminChangePasswordRequest changes the signed-in administrator's password.
@@ -251,14 +260,15 @@ func (h *AdminConsoleHandler) Login(w http.ResponseWriter, r *http.Request) {
 
 // Provision handles POST /api/v1/admin/administrators (super admin).
 // @Summary Make someone a platform administrator
-// @Description Creates a local account for the email (an email that already has an account is refused) with no password, and emails the new administrator a single-use set-password link valid for 24 hours. No password is ever returned. Without platform e-mail the link is returned once, only for a non-super role or while four-eyes approvals are off; a new super admin is refused while approvals are on. An optional reason is kept in the audit record.
+// @Description Creates a local account for the email (an email that already has an account is refused) with no password, and emails the new administrator a single-use set-password link valid for 24 hours. No password is ever returned. Without platform e-mail the link is returned once, only for a non-super role or while four-eyes approvals are off; a new super admin is refused while approvals are on. An optional reason is kept in the audit record. platform_role gives the new administrator an additional platform role in the same request (needs platform.roles.assign and a reason of 10 to 500 characters); when the role cannot be given, nobody is created.
 // @Tags Admin Users
 // @Accept json
 // @Produce json
 // @Param request body AdminProvisionRequest true "Administrator"
 // @Success 201 {object} AdminProvisionResponse
 // @Failure 400 {object} apierror.Error "Bad Request"
-// @Failure 409 {object} apierror.Error "Already an administrator, the email has an account, or a new super admin needs e-mail delivery while approvals are on"
+// @Failure 403 {object} apierror.Error "Fresh step-up required, or the caller may not give this role"
+// @Failure 409 {object} apierror.Error "Already an administrator, the email has an account, or a new super admin needs e-mail delivery while approvals are on, or the role needs a second approval (ROLE_NEEDS_APPROVAL)"
 // @Security BearerAuth
 // @Router /admin/administrators [post]
 func (h *AdminConsoleHandler) Provision(w http.ResponseWriter, r *http.Request) {
@@ -279,6 +289,12 @@ func (h *AdminConsoleHandler) Provision(w http.ResponseWriter, r *http.Request) 
 	if !role.IsValid() {
 		apierror.BadRequest("role must be super_admin, ops_admin or readonly").WriteJSON(w)
 		return
+	}
+	var extra *newAdminRole
+	if req.PlatformRole != "" {
+		if extra, ok = h.newRole(w, r, actor, role, req.BreakGlass, req.PlatformRole, reason); !ok {
+			return
+		}
 	}
 	// While approvals are on, a new super admin is invited by e-mail only: with
 	// no e-mail the link would reach the person who asked, who could then sign
@@ -308,14 +324,21 @@ func (h *AdminConsoleHandler) Provision(w http.ResponseWriter, r *http.Request) 
 			return
 		}
 	}
-	res, err := h.svc.Provision(r.Context(), actor, adminconsole.ProvisionInput{
+	in := adminconsole.ProvisionInput{
 		Email: req.Email, Name: req.Name, Role: role, BreakGlass: req.BreakGlass, Reason: reason,
 		// A grant that is not the single-admin fallback means approvals are on.
 		ApprovalsActive: grant != nil && !grant.SingleAdmin,
-	}, clientInfo(r))
+	}
+	if extra != nil {
+		in.PlatformRole = extra
+	}
+	res, err := h.svc.Provision(r.Context(), actor, in, clientInfo(r))
 	if err != nil {
 		releaseSecondApproval(r, h.approvals, actor, grant)
 		switch {
+		case errors.Is(err, errAnswered):
+		case errors.Is(err, platformrole.ErrAuditUnavailable), errors.Is(err, platformrole.ErrUnknownRole):
+			writePlatformRoleError(w, err, h.logger)
 		case errors.Is(err, admin.ErrAdminAlreadyExists), errors.Is(err, admin.ErrUserAlreadyAdmin):
 			apierror.Conflict("This person is already a platform administrator").WriteJSON(w)
 		case errors.Is(err, adminconsole.ErrInvitationNeedsEmail):
@@ -468,6 +491,22 @@ type AdminElevateRequest struct {
 	Minutes int `json:"minutes"`
 	// Reason (10 to 500 characters) is kept in the audit log.
 	Reason string `json:"reason"`
+	// Confirm also confirms one action with this unlock, so no second code is
+	// asked for it: once, within one minute, for that target only.
+	Confirm *AdminElevateConfirm `json:"confirm,omitempty"`
+}
+
+// AdminElevateConfirm names the action an unlock also confirms.
+type AdminElevateConfirm struct {
+	// Action is organization.suspend, organization.unsuspend,
+	// organization.owner_create, organization.owner_setup_link,
+	// platform_user.reset_link, platform_user.mark_verified or settings.email.
+	Action string `json:"action"`
+	// Target is the organization or user id, or "settings" for settings.email.
+	Target string `json:"target"`
+	// Nonce is a random value of 32 to 128 hex characters the caller holds.
+	// The confirmed request must send it in X-Admin-Confirm.
+	Nonce string `json:"nonce"`
 }
 
 // AdminElevateResponse says until when the session acts as the role.
@@ -478,13 +517,13 @@ type AdminElevateResponse struct {
 
 // Elevate handles POST /api/v1/admin/auth/elevate.
 // @Summary Elevate the console session for a while
-// @Description Administrators act as read-only until they elevate: a role no higher than their own (ops_admin or super_admin), for 15 to 60 minutes, with a reason; the route takes step-up. Audited at high severity.
+// @Description Administrators act as read-only until they elevate: a role no higher than their own (ops_admin or super_admin), for 15 to 60 minutes, with a reason; the route takes step-up. An optional confirm also confirms one listed action on one target, once, for one minute, for the request that sends the same nonce in X-Admin-Confirm; the requested role must hold its permission. Audited at high severity.
 // @Tags Admin Auth
 // @Accept json
 // @Produce json
 // @Param request body AdminElevateRequest true "Elevation"
 // @Success 200 {object} AdminElevateResponse
-// @Failure 400 {object} apierror.Error "Bad role, duration or reason"
+// @Failure 400 {object} apierror.Error "Bad role, duration or reason, or a confirm the server does not accept (nothing is granted)"
 // @Failure 503 {object} apierror.Error "AUDIT_UNAVAILABLE: the elevation audit row could not be written, so nothing was granted"
 // @Router /admin/auth/elevate [post]
 func (h *AdminConsoleHandler) Elevate(w http.ResponseWriter, r *http.Request) {
@@ -495,10 +534,10 @@ func (h *AdminConsoleHandler) Elevate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	until, err := h.svc.Elevate(r.Context(), actor, middleware.GetAdminSession(r.Context()), req.Role,
-		time.Duration(req.Minutes)*time.Minute, req.Reason, clientInfo(r))
+		time.Duration(req.Minutes)*time.Minute, req.Reason, admin.StepUpConfirmationFrom(r.Context()), clientInfo(r))
 	if err != nil {
 		switch {
-		case errors.Is(err, adminconsole.ErrElevationRole), errors.Is(err, adminconsole.ErrElevationDuration), errors.Is(err, adminconsole.ErrElevationReason):
+		case errors.Is(err, adminconsole.ErrElevationRole), errors.Is(err, adminconsole.ErrElevationDuration), errors.Is(err, adminconsole.ErrElevationReason), errors.Is(err, adminconsole.ErrElevationConfirm):
 			apierror.BadRequest(strings.TrimPrefix(err.Error(), "validation error: ")).WriteJSON(w)
 		case errors.Is(err, admin.ErrSessionNotFound):
 			apierror.Unauthorized("console session required").WriteJSON(w)

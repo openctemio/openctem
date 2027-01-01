@@ -29,8 +29,12 @@ export interface BarVizProps {
 
 /** The rows to draw: ordinal results keep every key; others fold past the slot count. */
 export function barRows(result: CategoryResult, otherLabel: string): CategoryRow[] {
-  if (result.ordinal) return result.rows
-  return foldOther(result.rows, CATEGORICAL_SLOTS, (value) => ({
+  if (result.ordinal || result.rows.length <= CATEGORICAL_SLOTS) return result.rows
+  // An "other" row already in the figures joins the fold: one "Other" row.
+  const rows = [...result.rows].sort(
+    (a, b) => Number(a.key === 'other') - Number(b.key === 'other')
+  )
+  return foldOther(rows, CATEGORICAL_SLOTS, (value) => ({
     key: 'other',
     label: otherLabel,
     value,

@@ -31,7 +31,9 @@ type fakeStarter struct {
 	refuse map[string]string // target -> code
 	later  map[string]bool   // targets deferred to a later batch
 	busy   map[string]bool
-	fail   map[string]error // capability -> refusal of the whole batch
+	// asked records the targets of the calls a busy capability got.
+	asked map[string][]string
+	fail  map[string]error // capability -> refusal of the whole batch
 	// never: targets whose scan windows never open; a batch holding one is
 	// refused with the error that lists them.
 	never map[string]bool
@@ -47,7 +49,16 @@ func (f *fakeStarter) StartCoverage(_ context.Context, in scanapp.CoverageInput)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.busy[in.Capability] {
-		return nil, scanapp.ErrCoverageBusy
+		if f.asked != nil {
+			f.asked[in.Capability] = append([]string(nil), in.Targets...)
+		}
+		res := &scanapp.CoverageResult{}
+		for _, t := range in.Targets {
+			if code, ok := f.refuse[t]; ok {
+				res.Refused = append(res.Refused, scanapp.RefusedTarget{Target: t, Code: code})
+			}
+		}
+		return res, scanapp.ErrCoverageBusy
 	}
 	f.calls[in.Capability] = append(f.calls[in.Capability], in.Targets...)
 	if f.depths != nil {

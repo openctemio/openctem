@@ -8,6 +8,7 @@ import (
 
 	mcpoauthapp "github.com/openctemio/openctem/server/internal/app/mcpoauth"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/stepup"
 	"github.com/openctemio/openctem/server/pkg/safetext"
 )
 
@@ -76,11 +77,24 @@ type ChangeView struct {
 type Change struct {
 	View  ChangeView
 	Items []ChangeItem
+	// Left names the records of View.LeftOut for the application, which
+	// named them itself.
+	Left []ChangeResult
+	// SignIn is the sign-in rule that these records need, besides signIn of
+	// the tool; "": none.
+	SignIn stepup.Tier
 }
 
 // ChangeItem is one record of a change. Values are data, never sentences.
 type ChangeItem struct {
-	ID     string        `json:"id"`
+	// ID is the record's; a record that is created has a name of its own
+	// here, such as "new".
+	ID string `json:"id"`
+	// Name and Severity are for the list of all records.
+	Name     string `json:"name,omitempty"`
+	Severity string `json:"severity,omitempty"`
+	// Asks: this one becomes a request that a second person decides.
+	Asks   bool          `json:"asks,omitempty"`
 	Fields []ChangeField `json:"fields,omitempty"`
 }
 
@@ -172,7 +186,7 @@ var changeSeverities = strings.Fields(`critical high medium low info none`)
 var changeFieldTypes = strings.Fields(`text person group status severity date tags reason choice number`)
 
 // changeFollows is every consequence a card can name.
-var changeFollows = strings.Fields(`checks tickets automations scan notifies ai_budget`)
+var changeFollows = strings.Fields(`checks closes tickets automations scan notifies ai_budget`)
 
 // message is what the record of a proposal keeps: the English text and the
 // view. A view that says too little for a person to decide is refused.
@@ -215,6 +229,42 @@ func (v ChangeValue) text() string {
 	return v.Value
 }
 
+// addCounts adds b to a, in the order of changeCounts.
+func addCounts(a, b []ChangeCount) []ChangeCount {
+	n := map[string]int{}
+	for _, c := range slices.Concat(a, b) {
+		n[c.What] += c.Count
+	}
+	var out []ChangeCount
+	for _, what := range changeCounts {
+		if n[what] > 0 {
+			out = append(out, ChangeCount{What: what, Count: n[what]})
+			delete(n, what)
+		}
+	}
+	for what, count := range n { // check refuses it
+		out = append(out, ChangeCount{What: what, Count: count})
+	}
+	return out
+}
+
+// check: the records of the card and those of the change are the same.
+func (c Change) check() error {
+	ids := itemIDs(c.Items)
+	seen := map[string]bool{}
+	for i, id := range ids {
+		if id == "" || seen[id] || (len(c.View.IDs) > 0 && !slices.Contains(c.View.IDs, id)) {
+			return fmt.Errorf("%w: the change cannot be shown to the person who confirms it: a record is not on the card", shared.ErrValidation)
+		}
+		seen[id] = true
+		c.Items[i].Name = safetext.SingleLine(c.Items[i].Name, maxChangeName)
+	}
+	if len(ids) != c.View.Count {
+		return fmt.Errorf("%w: the change cannot be shown to the person who confirms it: the records do not add up", shared.ErrValidation)
+	}
+	return nil
+}
+
 func (v ChangeView) check() error {
 	bad := func(what string) error {
 		return fmt.Errorf("%w: the change cannot be shown to the person who confirms it: %s", shared.ErrValidation, what)
@@ -253,8 +303,8 @@ func (v ChangeView) check() error {
 		return err
 	}
 	// Everything must be readable by the person: all records as examples, or
-	// the rest of them by their ids, which the card loads for findings.
-	if v.Count > len(v.Examples) && (len(v.IDs) == 0 || v.Kind != changeKindFinding) {
+	// the rest of them by their ids, which "See all" lists.
+	if v.Count > len(v.Examples) && len(v.IDs) == 0 {
 		return bad("not every record can be opened")
 	}
 	// Values that differ from record to record are all on the card.
@@ -337,11 +387,13 @@ func (v ChangeView) cleaned() ChangeView {
 // with the case, and what to do there. path is a page of the console; it
 // grants nothing to whoever holds the link.
 func (h *MCPHandler) handOver(tenantID, path, todo string) map[string]any {
-	return map[string]any{
+	page := h.consoleURL(path, tenantID)
+	return answered(map[string]any{
 		argStatus: "person_needed",
-		fieldURL:  h.consoleURL(path, tenantID),
+		fieldURL:  page,
+		fieldLink: page,
 		"todo":    todo,
 		answerNext: "Only the user can do this. Give them the link and say what is there to decide. " +
 			"Do not say that it is done; read it again later.",
-	}
+	}, answerWaiting, sayNotDoneYet+"Only the user can do this, on the page in link.")
 }

@@ -22,7 +22,7 @@ func TestTriagePrompt_LinkBesideASecret(t *testing.T) {
 	}
 	s := &AITriageService{}
 	prompt := func(text string) string {
-		p, _, _ := s.buildTriagePromptSafe(finding(text), aipolicy.ClassRestricted, nil, known{})
+		p, _, _ := s.buildTriagePromptSafe(finding(text), aipolicy.ClassRestricted, nil, known{hidden: noLeaks(finding(text))})
 		return p
 	}
 	linksample.Check(t, prompt)

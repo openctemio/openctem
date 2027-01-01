@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { EmptyState, NameAndChips } from '@/features/shared'
 import { cn } from '@/lib/utils'
+import { formatPercent } from '@/lib/format-metric'
 import { ChevronRight, ScanSearch } from 'lucide-react'
 import type { ThreatModelSummary } from '../types'
 import { formatDateTime } from '../lib/format-date'
@@ -38,7 +39,6 @@ export function ExistingModels({ models, selectedId, onOpen }: ExistingModelsPro
         ) : (
           <ul className="divide-y">
             {models.map((m) => {
-              const coverage = Math.round(m.coverage_pct)
               return (
                 <li key={m.id}>
                   <button
@@ -82,8 +82,8 @@ export function ExistingModels({ models, selectedId, onOpen }: ExistingModelsPro
                             )}
                           </Badge>
                           <span className="text-muted-foreground min-w-24 text-end text-sm whitespace-nowrap tabular-nums">
-                            {t('threatModel.existing.covered', '{pct}% covered', {
-                              pct: coverage,
+                            {t('threatModel.existing.covered', '{pct} covered', {
+                              pct: formatPercent(m.coverage_pct),
                             })}
                           </span>
                         </>

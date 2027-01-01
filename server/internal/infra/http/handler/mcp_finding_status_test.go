@@ -64,7 +64,7 @@ func statusTool(t *testing.T, moves ...findinglifecycle.Decision) (*MCPHandler, 
 	m := &fakeMover{moved: f}
 	h := newTestMCP(&fakeFindingReader{finding: f})
 	h.findings = moveReader{&fakeFindingReader{finding: f}, moves}
-	h.SetWriteTools(&fakeConfirmer{approved: map[string]string{}}, &fakeCommenter{})
+	h.SetWriteTools(&fakeConfirmer{}, &fakeCommenter{})
 	h.SetFindingStatusTool(m, m)
 	return h, m, f.ID().String()
 }
@@ -74,7 +74,7 @@ func working(scope mcpoauth.Scope) *mcpoauthapp.Principal {
 }
 
 func statusArgs(id, status, reason string) json.RawMessage {
-	b, _ := json.Marshal(updateFindingsArgs{FindingIDs: []string{id}, Status: status, Reason: reason})
+	b, _ := json.Marshal(updateFindingsArgs{Changes: []findingChange{{FindingID: id, Status: status, Reason: reason}}})
 	return b
 }
 
@@ -155,52 +155,22 @@ func TestUpdateFindings_Refuses(t *testing.T) {
 	h, _, id := statusTool(t, ok...)
 	ctx := connectionWith(t, working(mcpoauth.ScopeWrite), nil, "findings:status")
 	for name, raw := range map[string]string{
-		"none": `{"status":"confirmed"}`, "two": `{"status":"confirmed","finding_ids":["` + id + `","` + wtFinding + `"]}`, "no id": `{"status":"confirmed","finding_ids":["x"]}`,
-		"hidden text": `{"status":"confirmed","finding_ids":["` + id + `"],"reason":"a\u202eb"}`,
+		"none": `{"changes":[]}`, "no id": `{"changes":[{"finding_id":"x","status":"confirmed"}]}`,
+		"hidden text": `{"changes":[{"finding_id":"` + id + `","status":"confirmed","reason":"a\u202eb"}]}`,
+		"twice":       `{"changes":[{"finding_id":"` + id + `","status":"confirmed"},{"finding_id":"` + id + `","status":"in_progress"}]}`,
 	} {
 		if _, err := h.planFindingStatus(ctx, wtTenant, json.RawMessage(raw), nil); err == nil {
 			t.Errorf("%s is accepted", name)
 		}
 	}
-}
-
-// A confirmed change that is no longer what the page showed does not run.
-func TestUpdateFindings_OnlyAsShown(t *testing.T) {
-	h, m, id := statusTool(t, moveTo(vulnerability.FindingStatusConfirmed))
-	ctx := connectionWith(t, working(mcpoauth.ScopeWrite), nil, "findings:status")
-	c, err := h.planFindingStatus(ctx, wtTenant, statusArgs(id, "confirmed", ""), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	shown := func(edit func(*ChangeView)) map[string]any {
-		v := c.View
-		v.Fields = []ChangeField{{Name: "status", Type: "status", Old: []ChangeValue{{Value: "new"}}, New: ChangeValue{Value: "confirmed"}}}
-		v.Examples = []ChangeRecord{v.Examples[0]}
-		edit(&v)
-		_, msg, err := v.message()
-		if err != nil {
-			t.Fatal(err)
+	tool := h.toolNamed("update_findings")
+	for name, raw := range map[string]string{
+		"two in the earlier shape": `{"status":"confirmed","finding_ids":["` + id + `","` + wtFinding + `"]}`,
+		"both shapes":              `{"status":"confirmed","finding_ids":["` + id + `"],"changes":[]}`,
+	} {
+		if _, _, err := strictArgs(tool, json.RawMessage(raw)); err == nil {
+			t.Errorf("%s is accepted", name)
 		}
-		return msg.Params
-	}
-	same := func(*ChangeView) {}
-	if got, err := h.findingStatusChanged(ctx, wtTenant, shown(same)); err != nil || got != nil {
-		t.Fatalf("nothing changed: %+v %v", got, err)
-	}
-	if got, err := h.findingStatusChanged(ctx, wtTenant, shown(func(v *ChangeView) { v.Fields[0].Old[0].Value = "in_progress" })); err != nil || got == nil ||
-		got.Findings[0].Reason != changeStatus || got.Findings[0].Now != "new" {
-		t.Errorf("another status: %+v %v", got, err)
-	}
-	m.tickets = true
-	if got, err := h.findingStatusChanged(ctx, wtTenant, shown(same)); err != nil || got == nil || len(got.Follows) != 1 || got.Follows[0] != "tickets" {
-		t.Errorf("a ticket follows now: %+v %v", got, err)
-	}
-	h.findings = &fakeFindingReader{scopeErr: shared.ErrNotFound}
-	if got, err := h.findingStatusChanged(ctx, wtTenant, shown(same)); err != nil || got == nil || got.Findings[0].Reason != changeGone {
-		t.Errorf("out of sight: %+v %v", got, err)
-	}
-	if _, err := h.findingStatusChanged(ctx, wtTenant, map[string]any{}); err == nil {
-		t.Error("a change that names no finding is as shown")
 	}
 }
 
@@ -220,6 +190,9 @@ func TestUpdateFindings_NeedsAConnectionThatWasAllowedIt(t *testing.T) {
 		{mcpoauth.ScopeWork, nil, false, "allows mcp:write"},
 		{mcpoauth.ScopeWork, []string{"mcp:work", "mcp:findings.work"}, false, "allows mcp:findings.work"},
 		{mcpoauth.ScopeWork, []string{"mcp:work"}, false, "their organization does not let"},
+		// The wider scope on the list allows it too.
+		{mcpoauth.ScopeFindingsWork, []string{"mcp:write"}, true, ""},
+		{mcpoauth.ScopeWork, []string{"mcp:write"}, false, "allows mcp:write"},
 		// Allowed once, and taken off the organization's list since.
 		{mcpoauth.ScopeFindingsWork, []string{"mcp:work"}, false, "their organization does not let"},
 	} {
@@ -231,34 +204,56 @@ func TestUpdateFindings_NeedsAConnectionThatWasAllowedIt(t *testing.T) {
 	}
 }
 
-// SECURITY: a status can move tickets and start automations, so it waits for
-// one press also on a connection whose comments run at once, and whatever the
-// organization chose for this kind of work.
-func TestUpdateFindings_WaitsWhereCommentsRunAtOnce(t *testing.T) {
-	scopes := []mcpoauth.Scope{mcpoauth.ScopeWork, mcpoauth.ScopeFindingsWork}
-	never := false
-	for name, g := range map[string]mcpoauth.Grant{"nothing chosen": {}, "the person chose no questions": {AskFirst: &never}} {
-		if g.AsksFirst(scopes) {
-			t.Fatalf("%s: comments ask first, so this test shows nothing", name)
+// The organization's list names "mcp:write" and not "mcp:findings.work": a
+// connection that asked for the narrower one changes a status, and asks first
+// when its person switched that on.
+func TestUpdateFindings_UnderAListWithTheWiderScope(t *testing.T) {
+	for _, atOnce := range []bool{true, false} {
+		h, m, id := statusTool(t, moveTo(vulnerability.FindingStatusConfirmed))
+		p := working(mcpoauth.ScopeFindingsWork)
+		p.GrantID, p.TenantID, p.UserID, p.RunsAtOnce = wtGrant, wtTenant, wtUser, atOnce
+		ctx := connectionWith(t, p, []string{"mcp:read", "mcp:write"}, "findings:status")
+		tool, args := h.toolNamed("update_findings"), statusArgs(id, "confirmed", "why")
+		if e := h.toolGate(ctx, wtTenant, tool); e != nil || !h.offered(ctx, wtTenant, tool) {
+			t.Fatalf("the tool is not there: %+v", e)
 		}
-		for setting, pol := range map[string]tenant.MCPSettings{
-			"the default": {}, "a run stored for status": {Acts: map[string]string{string(aiact.GroupStatus): string(aiact.WayRun)}},
-		} {
-			h, m, id := statusTool(t, moveTo(vulnerability.FindingStatusConfirmed))
-			p := &mcpoauthapp.Principal{HeldAll: true, Scopes: scopes, RunsAtOnce: !g.AsksFirst(scopes)}
-			ctx := connectionWith(t, p, nil, "findings:status", "findings:comment")
-			ctx = context.WithValue(ctx, mcpPolicyKey{}, pol)
-			tool := h.toolNamed("update_findings")
-			if way, err := h.actWay(ctx, wtTenant, tool, statusArgs(id, "confirmed", "why")); err != nil || way != aiact.WayAsk {
-				t.Errorf("%s, %s: %v %v", name, setting, way, err)
-			}
-			if way, err := h.actWay(ctx, wtTenant, h.toolNamed("add_finding_comment"), json.RawMessage(`{"finding_id":"`+id+`","content":"x"}`)); err != nil || way != aiact.WayRun {
-				t.Errorf("%s, %s: a comment: %v %v", name, setting, way, err)
-			}
-			res, _, answered := h.beforeAct(httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/v1/mcp", nil), tool, wtTenant, statusArgs(id, "confirmed", "why"))
-			if !answered || res == nil || m.calls != 0 {
-				t.Errorf("%s, %s: answered %v, %d moves, %v", name, setting, answered, m.calls, res)
-			}
+		if _, run := h.beforeAct(httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/v1/mcp", nil), tool, wtTenant, args); (run != nil) != atOnce || m.calls != 0 {
+			t.Errorf("at once %v: runs %v, %d moves", atOnce, run != nil, m.calls)
+		}
+		if _, err := h.toolFindingStatus(ctx, wtTenant, args); err != nil || m.calls != 1 || m.in.Status != "confirmed" {
+			t.Errorf("carried out: %v, %d moves, %+v", err, m.calls, m.in)
+		}
+	}
+}
+
+// A status, which can move tickets and start automations, is changed at once
+// by default, as a comment is. The person for one application, or the
+// organization, switches asking on; then nothing moves before the press.
+func TestUpdateFindings_AsksOnlyWhereSwitchedOn(t *testing.T) {
+	scopes := []mcpoauth.Scope{mcpoauth.ScopeWork, mcpoauth.ScopeFindingsWork}
+	yes, never := true, false
+	for _, c := range []struct {
+		name string
+		g    mcpoauth.Grant
+		pol  tenant.MCPSettings
+		want aiact.Way
+	}{
+		{"nothing chosen", mcpoauth.Grant{}, tenant.MCPSettings{}, aiact.WayRun},
+		{"the person chose no questions", mcpoauth.Grant{AskFirst: &never}, tenant.MCPSettings{}, aiact.WayRun},
+		{"the person asks", mcpoauth.Grant{AskFirst: &yes}, tenant.MCPSettings{}, aiact.WayAsk},
+		{"the organization asks for all", mcpoauth.Grant{}, tenant.MCPSettings{ActsMode: string(aiact.ModeAskAll)}, aiact.WayAsk},
+		{"the organization asks for status", mcpoauth.Grant{}, tenant.MCPSettings{Acts: map[string]string{string(aiact.GroupStatus): string(aiact.WayAsk)}}, aiact.WayAsk},
+	} {
+		h, m, id := statusTool(t, moveTo(vulnerability.FindingStatusConfirmed))
+		p := &mcpoauthapp.Principal{GrantID: wtGrant, TenantID: wtTenant, UserID: wtUser, HeldAll: true, Scopes: scopes, RunsAtOnce: !c.g.AsksFirst()}
+		ctx := connectionWith(t, p, nil, "findings:status", "findings:comment")
+		ctx = context.WithValue(ctx, mcpPolicyKey{}, c.pol)
+		tool := h.toolNamed("update_findings")
+		args := statusArgs(id, "confirmed", "why")
+		way := actWay(ctx, tool, args)
+		res, run := h.beforeAct(httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/v1/mcp", nil), tool, wtTenant, args)
+		if asks := c.want == aiact.WayAsk; way != c.want || (run == nil) != asks || (asks && res == nil) || m.calls != 0 {
+			t.Errorf("%s: way %v, runs %t, %d moves, %v", c.name, way, run != nil, m.calls, res)
 		}
 	}
 }

@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -10,10 +11,13 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/auth"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
+	"github.com/openctemio/openctem/server/pkg/domain/admin"
 	"github.com/openctemio/openctem/server/pkg/domain/audit"
 	identityproviderdom "github.com/openctemio/openctem/server/pkg/domain/identityprovider"
+	samldom "github.com/openctemio/openctem/server/pkg/domain/samlprovider"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/ssochange"
+	"github.com/openctemio/openctem/server/pkg/domain/ssolock"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
@@ -24,14 +28,64 @@ import (
 // SSOChangeHandler serves the pending-change list to the admin console and
 // the list/approve/reject endpoints to the organization's owners.
 type SSOChangeHandler struct {
-	svc    *auth.SSOChangeService
-	audit  *auditsvc.AuditService
-	logger *logger.Logger
+	svc   *auth.SSOChangeService
+	audit *auditsvc.AuditService
+	// platform is the administrators' audit log (optional).
+	platform admin.AuditLogRepository
+	locks    SignInLocks
+	logger   *logger.Logger
 }
+
+// SignInLocks reads whether an organization's sign-in connections are locked.
+type SignInLocks interface {
+	Get(ctx context.Context, tenantID shared.ID) (*ssolock.Lock, error)
+}
+
+// SetLocks also says, with the changes, whether approving one is locked.
+func (h *SSOChangeHandler) SetLocks(l SignInLocks) { h.locks = l }
 
 // NewSSOChangeHandler creates the handler.
 func NewSSOChangeHandler(svc *auth.SSOChangeService, auditSvc *auditsvc.AuditService, log *logger.Logger) *SSOChangeHandler {
 	return &SSOChangeHandler{svc: svc, audit: auditSvc, logger: log.With("handler", "sso_change")}
+}
+
+// SetPlatformLog also records an owner's decision in the administrators' audit
+// log: the change was theirs.
+func (h *SSOChangeHandler) SetPlatformLog(repo admin.AuditLogRepository) { h.platform = repo }
+
+// ssoChangeRequestedBy names the administrator who proposed a change, in both
+// audit logs.
+const ssoChangeRequestedBy = "requested_by"
+
+// logPlatform records the decision; the change is already decided, so the write
+// outlives the request and a failure is logged, not returned.
+func (h *SSOChangeHandler) logPlatform(r *http.Request, c *ssochange.Change, approve bool) {
+	if h.platform == nil {
+		return
+	}
+	action := "organization.sso_change_rejected"
+	if approve {
+		action = "organization.sso_change_approved"
+	}
+	body := map[string]any{
+		"change_id":          c.ID.String(),
+		"change_kind":        string(c.Kind),
+		ssoChangeRequestedBy: c.RequestedByEmail,
+	}
+	if u := middleware.GetLocalUser(r.Context()); u != nil {
+		body["decided_by_owner"] = u.ID().String()
+	}
+	entry := admin.NewAuditLogBuilder(nil, action).
+		Resource("tenant", &c.TenantID, "").
+		Request(r.Method, r.URL.Path, body).
+		Context(middleware.ClientIP(r), r.UserAgent()).
+		High().Build()
+	entry.AdminEmail = "organization-owner"
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 5*time.Second)
+	defer cancel()
+	if err := h.platform.Create(ctx, entry); err != nil {
+		h.logger.Error("failed to write sso change to the platform audit log", "error", err)
+	}
 }
 
 // SSOChangeResponse is a pending (or decided) SSO change. It never carries a
@@ -56,11 +110,27 @@ type SSOChangeResponse struct {
 	ExpiresAt   string  `json:"expires_at"`
 	DecidedAt   *string `json:"decided_at,omitempty"`
 	DecidedBy   string  `json:"decided_by,omitempty"`
+	// ClosedReason is why the change was closed without a decision.
+	ClosedReason string `json:"closed_reason,omitempty" enums:"connection_turned_off,connection_removed"`
 }
 
 // SSOChangeListResponse lists SSO changes, newest first.
 type SSOChangeListResponse struct {
 	Changes []SSOChangeResponse `json:"changes"`
+	// Closed are the changes that were closed in the last 7 days because their
+	// connection was turned off or removed. Not sent with status=all, which has them
+	// in changes.
+	Closed []SSOChangeResponse `json:"closed,omitempty"`
+	// Lock is set while a platform administrator keeps the sign-in connections
+	// locked: no change of a connection can be approved.
+	Lock *SSOChangeLock `json:"lock,omitempty"`
+}
+
+// SSOChangeLock is why and since when the sign-in connections are locked. It does
+// not say which administrator did it.
+type SSOChangeLock struct {
+	At     string `json:"at"`
+	Reason string `json:"reason"`
 }
 
 func toSSOChangeResponse(c *ssochange.Change) SSOChangeResponse {
@@ -73,6 +143,8 @@ func toSSOChangeResponse(c *ssochange.Change) SSOChangeResponse {
 		Payload:   c.Payload,
 		CreatedAt: c.CreatedAt.UTC().Format(time.RFC3339),
 		ExpiresAt: c.ExpiresAt.UTC().Format(time.RFC3339),
+
+		ClosedReason: string(c.ClosedReason),
 	}
 	if len(resp.Payload) == 0 {
 		resp.Payload = json.RawMessage("{}")
@@ -106,6 +178,28 @@ func (h *SSOChangeHandler) writeList(w http.ResponseWriter, r *http.Request, ten
 	out := SSOChangeListResponse{Changes: make([]SSOChangeResponse, 0, len(changes))}
 	for _, c := range changes {
 		out.Changes = append(out.Changes, toSSOChangeResponse(c))
+	}
+	if pendingOnly {
+		closed, err := h.svc.Closed(r.Context(), tenantID)
+		if err != nil {
+			h.logger.Error("list closed sso changes failed", "error", err)
+			apierror.InternalServerError("failed to list SSO changes").WriteJSON(w)
+			return
+		}
+		for _, c := range closed {
+			out.Closed = append(out.Closed, toSSOChangeResponse(c))
+		}
+	}
+	if h.locks != nil {
+		lock, err := h.locks.Get(r.Context(), tenantID)
+		if err != nil {
+			h.logger.Error("read the sign-in lock failed", "error", err)
+			apierror.InternalServerError("failed to list SSO changes").WriteJSON(w)
+			return
+		}
+		if lock != nil {
+			out.Lock = &SSOChangeLock{At: lock.LockedAt.UTC().Format(time.RFC3339), Reason: lock.Reason}
+		}
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -216,7 +310,7 @@ func (h *SSOChangeHandler) decide(w http.ResponseWriter, r *http.Request, approv
 	event := auditsvc.NewSuccessEvent(action, audit.ResourceTypeSSOChange, c.ID.String()).
 		WithMessage(message+auth.DescribeSSOChange(c)).
 		WithMetadata("kind", string(c.Kind)).
-		WithMetadata("requested_by", c.RequestedByEmail)
+		WithMetadata(ssoChangeRequestedBy, c.RequestedByEmail)
 	if c.TargetID != "" {
 		event = event.WithMetadata("target_id", c.TargetID)
 	}
@@ -235,6 +329,7 @@ func (h *SSOChangeHandler) decide(w http.ResponseWriter, r *http.Request, approv
 			h.logger.Error("failed to write sso change audit event", "error", aerr)
 		}
 	}
+	h.logPlatform(r, c, approve)
 	writeJSON(w, http.StatusOK, toSSOChangeResponse(c))
 }
 
@@ -250,13 +345,17 @@ func (h *SSOChangeHandler) writeDecideError(w http.ResponseWriter, err error) {
 	case errors.Is(err, ssochange.ErrExpired):
 		apierror.New(http.StatusGone, "SSO_CHANGE_EXPIRED", "This SSO change has expired; ask the administrator to submit it again").WriteJSON(w)
 	case errors.Is(err, ssochange.ErrNotPending):
-		apierror.Conflict("This SSO change was already decided or replaced by a newer one").WriteJSON(w)
+		apierror.Conflict("This SSO change was already decided, replaced by a newer one, or closed").WriteJSON(w)
 	case errors.Is(err, identityproviderdom.ErrAlreadyExists):
 		apierror.Conflict("An identity provider of this type already exists for this organization").WriteJSON(w)
 	case errors.Is(err, identityproviderdom.ErrLastConnection):
 		apierror.FromCode(apierror.CodeLastSSOConnection).WriteJSON(w)
+	case errors.Is(err, ssolock.ErrLocked):
+		apierror.FromCode(apierror.CodeSSOLocked).WriteJSON(w)
 	case errors.Is(err, identityproviderdom.ErrNotFound):
 		apierror.Conflict("The identity provider this change updates no longer exists").WriteJSON(w)
+	case errors.Is(err, samldom.ErrNotFound):
+		apierror.Conflict("The SAML connection this change updates no longer exists").WriteJSON(w)
 	case errors.Is(err, shared.ErrValidation), errors.Is(err, identityproviderdom.ErrInvalidConfig):
 		apierror.BadRequest("The proposed SSO configuration is no longer valid").WriteJSON(w)
 	default:

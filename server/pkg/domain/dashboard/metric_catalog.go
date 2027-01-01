@@ -116,6 +116,29 @@ const (
 	DimAssetGroup    Dimension = "asset_group"
 )
 
+// dimensionNamesGroup says, for every dimension, whether its values name a
+// group (a team, a person, an asset, a campaign, a tag, a source, a business
+// unit and the like) rather than a step of a fixed scale or a flag. Only a
+// named group is folded on an organization dashboard. A new dimension needs
+// its entry here.
+var dimensionNamesGroup = map[Dimension]bool{
+	DimSeverity:      false,
+	DimPriorityClass: false,
+	DimSource:        true,
+	DimSLAState:      false,
+	DimAgeBand:       false,
+	DimKEV:           false,
+	DimReachable:     false,
+	DimAssetGroup:    true,
+}
+
+// NamesGroup reports whether the dimension's values name a group. An unknown
+// dimension is treated as naming one.
+func (d Dimension) NamesGroup() bool {
+	named, ok := dimensionNamesGroup[d]
+	return named || !ok
+}
+
 // Polarity says which direction of a change is good, so a delta is colored
 // by meaning ("down is good" for open counts), never by sign.
 type Polarity string

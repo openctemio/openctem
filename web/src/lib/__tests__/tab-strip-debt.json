@@ -1,0 +1,5 @@
+{
+  "components/ui/markdown-editor.tsx": 2,
+  "features/ai-knowledge/components/knowledge-workspace.tsx": 2,
+  "features/findings/components/lifecycle/lifecycle-schemes.tsx": 2
+}

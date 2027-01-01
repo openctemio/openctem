@@ -12,6 +12,7 @@
 
 import { EmptyCell } from '@/features/shared/components/empty-cell'
 import { useCallback, useMemo, useState, type ReactNode } from 'react'
+import Link from '@/components/link'
 import type { ColumnDef } from '@tanstack/react-table'
 import { Info, ListChecks, Server } from 'lucide-react'
 import { toast } from 'sonner'
@@ -29,6 +30,7 @@ import {
 } from '@/components/ui/dialog'
 import { useTranslation } from '@/context/i18n-provider'
 import { useListParams } from '@/hooks/use-list-params'
+import { useUrlFilter } from '@/hooks/use-url-param'
 import {
   DataTable,
   DataTableRowActions,
@@ -50,6 +52,8 @@ import {
   type SharedJobDetail,
   type SharedSensorAction,
 } from '@console/features/admin-console/api/use-shared-fleet'
+import { useFeedRelay } from '@console/features/admin-console/api/use-feed-relay'
+import { THREAT_INTEL_STATUS_URL } from '@console/features/admin-console/components/feed-freshness-banner'
 import { useAdmin } from '@console/features/admin-console/components/admin-console-shell'
 import {
   TypedAdminConfirmDialog,
@@ -70,6 +74,31 @@ const JOB_STATUSES = [
 ]
 
 /**
+ * The sensors that bring the vulnerability data: designated in Feed delivery,
+ * or able to be, and running no scan tools.
+ */
+function relayIds(
+  sensors: SharedFleetSensor[],
+  relay: ReturnType<typeof useFeedRelay>['data']
+): Set<string> {
+  if (!relay) return new Set()
+  const able = new Set([
+    ...relay.sensor_ids,
+    ...relay.candidates.filter((c) => c.eligible).map((c) => c.id),
+  ])
+  return new Set(sensors.filter((s) => s.tools.length === 0 && able.has(s.id)).map((s) => s.id))
+}
+
+function RelayBadge() {
+  const { t } = useTranslation()
+  return (
+    <Badge variant="outline" className="shrink-0">
+      {t('admin.sharedFleet.relayBadge', 'Feed relay')}
+    </Badge>
+  )
+}
+
+/**
  * The fleet as the page's list: its title row (name, one count, and an info
  * mark for `note` when there is one), the table, then the one line on what
  * pausing and retiring do.
@@ -79,6 +108,21 @@ export function SharedFleetPanel({ note }: { note?: ReactNode } = {}) {
   const me = useAdmin()
   const isSuper = adminHas(me, 'platform.sensors.manage')
   const fleet = useSharedFleet()
+  // ?status=offline: the sensors behind the "not online" figure of the overview.
+  const [state, setState] = useUrlFilter('status', '')
+  const offlineOnly = state === 'offline'
+  // Read only for someone who may open Feed delivery; nobody else is told
+  // how the installation gets its data.
+  const relay = useFeedRelay(adminHas(me, 'platform.settings.read')).data
+  const sensors = fleet.data?.sensors
+  const shown = offlineOnly
+    ? (sensors ?? []).filter((s) => s.status !== 'revoked' && s.health !== 'online')
+    : (sensors ?? [])
+  const relays = useMemo(() => relayIds(sensors ?? [], relay), [sensors, relay])
+  const offerRelay =
+    relay?.mode === 'direct' &&
+    !relay.locked &&
+    !!sensors?.some((s) => relays.has(s.id) && s.status === 'active' && s.health === 'online')
   const [acting, setActing] = useState<{
     sensor: SharedFleetSensor
     action: SharedSensorAction
@@ -129,13 +173,21 @@ export function SharedFleetPanel({ note }: { note?: ReactNode } = {}) {
           label: t('admin.sharedFleet.col.sensor'),
         },
         cell: ({ row }) => {
-          const region = row.original.region || t('admin.sharedFleet.noRegion')
+          const isRelay = relays.has(row.original.id)
+          // A relay row has its badge to show: no "No region" filler beside it.
+          // Short of room, a region gives way long before the name does.
+          const region = row.original.region || (isRelay ? '' : t('admin.sharedFleet.noRegion'))
           return (
             <div className="flex min-w-0 items-baseline gap-2">
               <span className="truncate font-medium" title={row.original.name}>
                 {row.original.name}
               </span>
-              <span className="shrink-0 text-cap text-muted-foreground">{region}</span>
+              {region && (
+                <span className="min-w-0 shrink-[999] truncate text-cap text-muted-foreground">
+                  {region}
+                </span>
+              )}
+              {isRelay && <RelayBadge />}
             </div>
           )
         },
@@ -228,7 +280,7 @@ export function SharedFleetPanel({ note }: { note?: ReactNode } = {}) {
         cell: ({ row }) => fleetMenu(row.original),
       },
     ],
-    [t, fleetMenu]
+    [t, fleetMenu, relays]
   )
 
   const actionText: Record<
@@ -263,7 +315,7 @@ export function SharedFleetPanel({ note }: { note?: ReactNode } = {}) {
       <div className="flex min-w-0 flex-col gap-3" data-testid="sensors-fleet">
         <DataTable
           columns={sensorColumns}
-          data={fleet.data?.sensors ?? []}
+          data={shown}
           caption={t('admin.sharedFleet.fleetTitle')}
           // The name, the count and the shared-scanning info mark (beside the
           // count, never alone at the row's end) share the Display menu's row.
@@ -274,11 +326,11 @@ export function SharedFleetPanel({ note }: { note?: ReactNode } = {}) {
               title={t('admin.sharedFleet.fleetTitle')}
               count={
                 <ListCount
-                  total={fleet.data?.sensors?.length ?? 0}
+                  total={shown.length}
                   loading={!fleet.data && !fleet.error}
                   failed={!!fleet.error && 'said-below'}
                   label={t('admin.sharedFleet.total', undefined, {
-                    count: fleet.data?.sensors?.length ?? 0,
+                    count: shown.length,
                   })}
                 />
               }
@@ -307,6 +359,19 @@ export function SharedFleetPanel({ note }: { note?: ReactNode } = {}) {
             />
           }
           getRowId={(s) => s.id}
+          isFiltered={offlineOnly}
+          onClearFilters={() => setState('')}
+          toolbarStart={
+            <FilterSelect<'offline'>
+              label={t('admin.sharedFleet.filterState', 'State')}
+              value={offlineOnly ? 'offline' : ''}
+              foldLabel
+              onChange={setState}
+              options={[
+                { value: 'offline', label: t('admin.sharedFleet.offlineOnly', 'Not online') },
+              ]}
+            />
+          }
           error={fleet.error}
           onRetry={() => void fleet.mutate()}
           errorTitle={t('admin.sharedFleet.fleetTitle')}
@@ -315,11 +380,26 @@ export function SharedFleetPanel({ note }: { note?: ReactNode } = {}) {
           showSearch={false}
           showSelectionCount={false}
           // A phone card with fixed slots, not the automatic label/value card.
-          mobileRow={(s) => <SharedFleetMobileCard sensor={s} actions={fleetMenu(s)} />}
+          mobileRow={(s) => (
+            <SharedFleetMobileCard sensor={s} actions={fleetMenu(s)} relay={relays.has(s.id)} />
+          )}
           emptyState={{
             nothingYet: <EmptyState icon={Server} title={t('admin.sharedFleet.noSensors')} />,
+            noMatch: {
+              title: t('admin.sharedFleet.noneOffline', 'No sensor matches this filter'),
+            },
           }}
         />
+        {offerRelay && (
+          <p className="text-body">
+            <Link href={THREAT_INTEL_STATUS_URL} className="underline underline-offset-4">
+              {t(
+                'admin.sharedFleet.relayHint',
+                'This sensor can bring the vulnerability data: choose Relay in Feed delivery.'
+              )}
+            </Link>
+          </p>
+        )}
         <p className="text-body text-muted-foreground">{t('admin.sharedFleet.fleetDesc')}</p>
       </div>
 
@@ -337,6 +417,8 @@ export function SharedFleetPanel({ note }: { note?: ReactNode } = {}) {
           description={<p>{t(actionText[acting.action].desc)}</p>}
           confirmLabel={t(actionText[acting.action].confirm)}
           destructive={acting.action !== 'resume'}
+          rideWindow
+          fillReason
           requireCode
           onConfirm={async (proof) => {
             await actOnSharedSensor(acting.sensor.id, acting.action, proof)
@@ -367,8 +449,11 @@ export function SharedFleetPanel({ note }: { note?: ReactNode } = {}) {
 export function SharedFleetMobileCard({
   sensor,
   actions,
+  relay = false,
 }: {
   sensor: SharedFleetSensor
+  /** It brings the vulnerability data (`Feed relay`). */
+  relay?: boolean
   /** The row menu, the same one the table row has. */
   actions?: ReactNode
 }) {
@@ -393,6 +478,7 @@ export function SharedFleetMobileCard({
               {t(`admin.sharedFleet.health.${sensor.health}`, sensor.health)}
             </Badge>
           )}
+          {relay && <RelayBadge />}
         </div>
         <MetaLine
           className="items-center"

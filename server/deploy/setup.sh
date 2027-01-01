@@ -212,6 +212,16 @@ chmod 600 "$tmp"
 mv "$tmp" "$env_file"
 trap - EXIT
 
+# Where backup.sh writes its status and the API reads it: created now, by this
+# user, so that Docker does not create it owned by root at the first start.
+status_dir="$(env_get "$env_file" BACKUP_STATUS_DIR)"
+status_dir="${status_dir:-./backup-status}"
+[[ "$status_dir" == /* ]] || status_dir="$here/${status_dir#./}"
+if [[ ! -d "$status_dir" ]]; then
+  mkdir -p "$status_dir" && chmod 0755 "$status_dir"
+  [[ "$(id -u)" -ne 0 ]] || chown --reference="$here" "$status_dir"
+fi
+
 # The bundled shared sensor's local policy (docker-compose.sensor.yml): a
 # copy of the example the operator edits; never overwritten.
 if [[ ! -e "$here/sensor/sensor-policy.yaml" && -f "$here/sensor/sensor-policy.example.yaml" ]]; then

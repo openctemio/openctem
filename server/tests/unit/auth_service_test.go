@@ -187,6 +187,21 @@ func (m *mockAuthUserRepo) GetByPasswordResetToken(_ context.Context, token stri
 	return nil, shared.ErrNotFound
 }
 
+// ClaimMailResetLink keeps the link in the same place as a handed-over one;
+// the separation and the wait are the database's (reset_link_db_test.go).
+func (m *mockAuthUserRepo) ClaimMailResetLink(_ context.Context, id shared.ID, tokenHash string, expiresAt, _ time.Time) (bool, error) {
+	m.updateCalls++
+	if m.updateErr != nil {
+		return false, m.updateErr
+	}
+	u, ok := m.users[id.String()]
+	if !ok {
+		return false, nil
+	}
+	u.SetPasswordResetToken(tokenHash, expiresAt)
+	return true, nil
+}
+
 func (m *mockAuthUserRepo) ConsumePasswordResetToken(_ context.Context, id shared.ID, tokenHash string) (bool, error) {
 	u, ok := m.users[id.String()]
 	if !ok || u.PasswordResetToken() == nil || *u.PasswordResetToken() != tokenHash {
@@ -499,6 +514,9 @@ type mockAuthSessionRepo struct {
 	updateCalls        int
 	revokeAllCalls     int
 	deleteExpiredCalls int
+
+	// endedMeanwhile: a session ends between the read and the write that continues it.
+	endedMeanwhile bool
 }
 
 func newMockAuthSessionRepo() *mockAuthSessionRepo {
@@ -511,6 +529,13 @@ func (m *mockAuthSessionRepo) Create(_ context.Context, s *session.Session) erro
 	m.createCalls++
 	if m.createErr != nil {
 		return m.createErr
+	}
+	// As the repository: the session it continues ends with it, or there is none.
+	if from := s.Continues(); !from.IsZero() {
+		old := m.sessions[from.String()]
+		if m.endedMeanwhile || old == nil || old.Revoke() != nil {
+			return session.ErrSessionRevoked
+		}
 	}
 	m.sessions[s.ID().String()] = s
 	return nil
@@ -1873,9 +1898,11 @@ func TestAuthService_Logout(t *testing.T) {
 		_ = sess.Revoke()
 		deps.sessionRepo.sessions[sess.ID().String()] = sess
 
-		err := svc.Logout(context.Background(), sess.ID().String())
-		if err == nil {
-			t.Fatal("expected error when revoking already-revoked session")
+		if err := svc.Logout(context.Background(), sess.ID().String()); err != nil {
+			t.Fatalf("signing out of an ended session: %v", err)
+		}
+		if deps.rtRepo.revokeBySessionCalls != 1 || deps.sessionRepo.updateCalls != 1 {
+			t.Errorf("%d refresh token calls, %d saves; want 1 and 1", deps.rtRepo.revokeBySessionCalls, deps.sessionRepo.updateCalls)
 		}
 	})
 }
@@ -3152,3 +3179,5 @@ func (m *mockAuthUserRepo) UpdateProfile(ctx context.Context, u *user.User) erro
 func (m *mockAuthUserRepo) UpdatePreferences(ctx context.Context, u *user.User) error {
 	return m.Update(ctx, u)
 }
+
+func (m *mockAuthUserRepo) ReleaseMailResetLink(context.Context, string) error { return nil }

@@ -214,6 +214,9 @@ migrated, the stack stops at the `db-check` one-shot, before any right is
 granted: `docker compose logs db-check` says so, and nothing was changed. Start
 the newer release again, or restore the backup taken before the upgrade.
 
+An `API_VERSION` or `MIGRATIONS_IMAGE` pinned to a release older than the
+compose file also stops at `db-check`; its log says to remove the override.
+
 Choose a moment without a running backup or long report. Compose stops the old
 API before the migrations start, so nobody is served while a migration waits for
 a busy table. If the migrations stop, run the upgrade again when the table is
@@ -239,6 +242,32 @@ If a migration fails midway, `openctem-migrate` marks the database dirty and
 the API refuses to start. Recovery is in the
 [runbook](safe-deploy-and-migrations.md#dirty-migration-recovery). Never set
 `SKIP_SCHEMA_CHECK=true` in production.
+
+### Database log
+
+The bundled PostgreSQL writes its errors to `docker compose logs postgres`.
+The compose file keeps values out of those lines:
+
+- `log_error_verbosity=terse`: no `DETAIL`, `HINT`, `QUERY` or `CONTEXT`
+  lines, which can hold the values of a row.
+- `log_parameter_max_length=0` and `log_parameter_max_length_on_error=0`: no
+  statement parameters.
+- `log_line_prefix='%m [%p] %u %a %e '`: time, process, role, application
+  name and error code on every line.
+
+A first error line can still quote one value
+(`invalid input syntax for type uuid: "..."`).
+
+Slow statements are not logged unless you ask for it. To log each statement
+that takes 2 seconds or longer, set `PG_LOG_SLOW_MS=2000` in `.env` and run
+`docker compose up -d postgres` (this restarts the database). The line holds
+the statement text without parameter values; a statement typed by hand keeps
+the values written in it, so decide first who may read this log.
+`backup.sh`, the off-host backup service and the role scripts are left out.
+
+A PostgreSQL you manage yourself (`DB_HOST`) keeps its own settings: set the
+four settings above, and `log_min_duration_statement` if you want slow
+statements, in its configuration.
 
 ### Platform console
 

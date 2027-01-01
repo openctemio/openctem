@@ -568,8 +568,12 @@ func (s *Service) Ingest(ctx context.Context, agt *sensor.Sensor, input Input) (
 	// carry only the asset types its tool produces or takes.
 	sentFindings := len(report.Findings)
 	sent := report
-	report, findingsHeld, findingsLost, holds, mismatched := s.bindOutputTypesFlagged(ctx, agt, tenantID, binding, report, opts)
+	report, findingsHeld, findingsLost, holds, mismatched, err := s.bindOutputTypesFlagged(ctx, agt, tenantID, binding, report, opts)
+	if err != nil {
+		return nil, err
+	}
 	outOfContract := sentFindings - len(report.Findings)
+	packagesHeld := len(report.Dependencies) < len(sent.Dependencies)
 	// Which channel reported the findings is the platform's to say, from
 	// the principal: a sensor's metadata.source_type is ignored, so it can
 	// never file its findings as a person's or an integration's.
@@ -641,6 +645,7 @@ func (s *Service) Ingest(ctx context.Context, agt *sensor.Sensor, input Input) (
 		// A trusted collector reports the tenant's own inventory systems.
 		sourceKind = asset.SourceKindIntegration
 	}
+	packagesSeenAt := statedPackageTime(report, binding, time.Now())
 	clampReportTimestamp(report, binding, time.Now())
 	observedAt := reportObservedAt(report, time.Now())
 	if opts.RanAgain {
@@ -697,11 +702,14 @@ func (s *Service) Ingest(ctx context.Context, agt *sensor.Sensor, input Input) (
 	// prioritized on the assets' criticality and exposure.
 	src := attributeSource{kind: sourceKind, name: sourceName, run: sourceRun}
 	s.recordAttributes(ctx, tenantID, scope, src, observedAt, report, assetMap)
-	written := s.recordSets(ctx, tenantID, scope, src, observedAt, report, binding, assetMap)
+	// What the findings' responses say the assets run joins the
+	// technologies, for versions the inventory already holds.
+	seen, restored := s.withResponseSoftware(ctx, tenantID, scope, src, report, assetMap)
+	written := s.recordSets(ctx, tenantID, scope, src, observedAt, seen, binding, assetMap)
 	s.settleProviderAnswers(ctx, tenantID, scope, written, output)
 	// What each asset was fingerprinted with (RFC-112), after the sets
 	// decided which technologies the asset shows.
-	s.recordTechnologies(ctx, tenantID, scope, src, observedAt, report, assetMap)
+	s.recordTechnologies(ctx, tenantID, scope, src, observedAt, seen, assetMap)
 	s.recordDetectionRules(ctx, tenantID, scope, binding, detections, assetMap, observedAt)
 	if binding.Kind == BindingTrusted && sourceKind == asset.SourceKindImport {
 		s.holdImportCandidates(ctx, tenantID, scope, report, assetMap, output)
@@ -754,14 +762,26 @@ func (s *Service) Ingest(ctx context.Context, agt *sensor.Sensor, input Input) (
 	inventory := s.inventoryModes(ctx, agt, binding, report, assetMap, tenantRules, output)
 
 	// Step 1d: the software the assets run (RFC-066). Best-effort.
-	s.recordSoftware(ctx, tenantID, scope, report, assetMap, inventory)
+	s.recordSoftware(ctx, tenantID, scope, seen, assetMap, inventory, packagesSeenAt)
+	// A restored version changes what the version matches rest on.
+	if len(restored) > 0 && s.software.sink != nil {
+		s.software.sink.SoftwareChanged(tenantID, restored)
+	}
 
 	// Step 2: Process dependencies/components (SBOM)
 	if s.compRepo != nil && s.componentProcessor != nil && len(report.Dependencies) > 0 {
 		if err := s.componentProcessor.ProcessBatch(ctx, tenantID, report, assetMap,
-			PackageChannel(!agt.ID.IsZero() && binding.Kind != BindingCIRun, string(report.Metadata.Channel)), packageRules{modes: inventory, addOnly: opts.AddPackagesOnly || opts.RanAgain}, output); err != nil {
+			PackageChannel(!agt.ID.IsZero() && binding.Kind != BindingCIRun, string(report.Metadata.Channel)), packageRules{modes: inventory, addOnly: opts.AddPackagesOnly || opts.RanAgain,
+				observedAt: packagesSeenAt, complete: completePackageLists(report, binding, packagesHeld, inventory)}, output); err != nil {
 			s.logger.Error("failed to process components batch", "error", err)
 			// Continue with partial results
+		}
+		if output.retryErr != nil {
+			// A package list the store could not take for now: finishing the
+			// report would leave the asset with its old list.
+			s.logger.Warn("package write hit a transient store error; the report is retried",
+				"report_id", reportID, "error", logger.SanitizeError(output.retryErr))
+			return nil, retryLater("packages", output.retryErr)
 		}
 	}
 

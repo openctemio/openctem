@@ -122,6 +122,8 @@ export type AuditAction =
   | 'finding.triaged'
   | 'finding.assigned'
   | 'finding.unassigned'
+  | 'finding.reviewer_set'
+  | 'finding.reviewer_cleared'
   | 'finding.commented'
   | 'finding.bulk_updated'
   | 'finding.duplicate_marked'
@@ -350,11 +352,15 @@ export interface AuditLog {
  * "SSO change requested"). Sentence case, like every console label.
  */
 const ACTION_LABEL_OVERRIDES: Record<string, string> = {
+  'asset_relationship.suggestion_dismissed': 'Relationship suggestion dismissed',
+  'asset_relationship.suggestion_updated': 'Relationship suggestion type changed',
+  'asset_relationship.suggestions_generated': 'Relationship suggestions generated',
   'ai_settings.evidence_allowed': 'AI model gets what scanners recorded',
   'ai_settings.loosening_refused': 'Loosening AI settings refused',
   'ai_settings.evidence_stopped': 'AI model no longer gets what scanners recorded',
   'mcp_settings.details_on': 'AI applications may read details of findings',
   'mcp_settings.details_off': 'AI applications no longer read details of findings',
+  'mcp.key_refused': 'MCP API key refused at another address',
   'mcp_grant.details_allowed': 'Details of findings allowed for an AI application',
   'member.offboarded': 'Member removed from the organization',
   'mcp_grant.details_removed': 'Details of findings taken from an AI application',
@@ -373,6 +379,17 @@ const ACTION_LABEL_OVERRIDES: Record<string, string> = {
   'ai_check.stopped': 'AI check stopped',
   'ai_check.taken_over': 'AI check taken over',
   'ai_check.finished': 'AI check finished',
+  'ai_settings.auto_triage_updated': 'Automatic AI check settings updated',
+  'ai_triage.budget_exhausted': 'AI check budget exhausted',
+  'ai_triage.bulk_requested': 'AI check requested for several findings',
+  'ai_triage.canceled': 'AI check canceled',
+  'ai_triage.completed': 'AI check completed',
+  'ai_triage.failed': 'AI check failed',
+  'ai_triage.needs_review': 'AI check needs review',
+  'ai_triage.rate_limited': 'AI check rate limited',
+  'ai_triage.requested': 'AI check requested',
+  'ai_triage.started': 'AI check started',
+  'ai_triage.token_limit_exceeded': 'AI check token limit exceeded',
   'ai_triage.answer_looked': 'Looked at an AI answer',
   'ai_triage.queue_continued': 'AI work continued',
   'ai_triage.queue_paused': 'AI work paused',
@@ -412,6 +429,7 @@ const ACTION_LABEL_OVERRIDES: Record<string, string> = {
   'finding.issue_unlinked': 'Finding taken out of a same-issue group',
   'finding.bounty_report_changed': 'Finding bug-bounty report changed',
   'finding.keep_open_ended': 'Finding no longer kept open',
+  'finding.sla_corrected': 'SLA deadlines corrected',
   'finding.severity_changed': 'Finding severity changed',
   'finding.severity_requested': 'Finding severity change requested',
   'finding.severity_request_closed': 'Finding severity request closed',
@@ -458,6 +476,16 @@ const ACTION_LABEL_OVERRIDES: Record<string, string> = {
   'asset.owner_disputed': 'Owner said an asset is not theirs',
   'tenant.work_email_updated': 'Personal email setting updated',
   'tenant.owner_confirmation_updated': 'Owner confirmation settings updated',
+  'sso.owner_setup_changed': 'Owners setting up sign-in changed',
+  'sso.connection_turned_off': 'Sign-in connection turned off by the platform',
+  'auth.setup_code_requested': 'Setup code requested by email',
+  'platform_user.setup_code_issued': 'Setup code issued',
+  'sso.draft_saved': 'Sign-in setup saved',
+  'sso.draft_tested': 'Sign-in setup tested',
+  'sso.draft_sent_back': 'Sign-in setup sent back',
+  'sso.draft_discarded': 'Sign-in setup discarded',
+  'sso.locked': 'Sign-in connections locked by the platform',
+  'sso.unlocked': 'Sign-in connections unlocked by the platform',
   'integration.disconnected': 'Integration disconnected, history kept',
   'platform.setting_changed': 'Setting changed by a platform administrator',
 }

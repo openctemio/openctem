@@ -6,6 +6,7 @@
  */
 export const PAGE_FILTER_FIELDS: readonly string[] = [
   'acceptance_expires_at',
+  'ai_checked',
   'asset_criticality',
   'asset_crown_jewel',
   'asset_group_id',
@@ -50,6 +51,8 @@ export const PAGE_FILTER_FIELDS: readonly string[] = [
   'resolved_at',
   'resolved_by',
   'retired_source_only',
+  'reviewer',
+  'reviewer_id',
   'seen_by_channel',
   'seen_by_scan_id',
   'seen_by_sensor_id',
@@ -60,6 +63,8 @@ export const PAGE_FILTER_FIELDS: readonly string[] = [
   'source',
   'state',
   'status',
+  'triaged_by',
+  'triaged_by_id',
   'turn',
   'updated_at',
   'validation',

@@ -83,7 +83,7 @@ decision calls the endpoint the finding page calls, with the shown
 - Exit after decisions shows the session's receipt (counts and the outcome
   of each finding) before going back to the list.
 - The finding's latest AI triage shows as an advisory card (only with the
-  AI triage module and `ai_triage:read`, one more read per finding). When it
+  AI triage module and `ai:runs:read`, one more read per finding). When it
   suggests a false positive, "Apply suggestion" opens the false-positive
   request with the model's reason as the note; the person picks the reason,
   edits and sends it. AI never writes.

@@ -36,6 +36,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/admin"
 	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/ssolock"
 	userdom "github.com/openctemio/openctem/server/pkg/domain/user"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
@@ -57,6 +58,12 @@ func (c *capturedNotifications) NotifySSOChangePending(_ context.Context, ownerE
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.emails = append(c.emails, ownerEmail+"|"+summary)
+}
+
+func (c *capturedNotifications) NotifySSODraftWaiting(context.Context, string, string, string, string, string) {
+}
+
+func (c *capturedNotifications) NotifySSOConnectionChanged(context.Context, string, string, string, auth.ConnectionChange) {
 }
 
 func (c *capturedNotifications) reset() {
@@ -289,6 +296,69 @@ func TestAdminSSOChange_RequiresOwnerApproval_DB(t *testing.T) {
 		}
 		if c, _ := decide("approve", org, owner, id); c != http.StatusConflict {
 			t.Fatalf("approve after reject: status %d, want 409", c)
+		}
+	})
+
+	t.Run("a change closed with its connection says why, apart from those that wait", func(t *testing.T) {
+		org := newOrg()
+		owner := addMember(org, "owner")
+		_, body := putSAML(org, testCertPEM(t, "first"))
+		if c, b := decide("approve", org, owner, body["id"].(string)); c != http.StatusOK {
+			t.Fatalf("approve: %d (%v)", c, b)
+		}
+		_, body = putSAML(org, testCertPEM(t, "second"))
+		id, _ := body["id"].(string)
+		var connection string
+		if err := raw.QueryRowContext(ctx, `SELECT id FROM saml_providers WHERE tenant_id = $1`, org.String()).Scan(&connection); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := postgres.NewSSOLockRepository(pg).TurnOff(ctx, ssolock.TurnOff{TenantID: org, ConnectionID: connection,
+			Reason: "directory taken over", By: adminID, At: time.Now()}); err != nil {
+			t.Fatal(err)
+		}
+		rec := httptest.NewRecorder()
+		decideH.AdminList(rec, adminReq(http.MethodGet, org, nil, nil))
+		var list SSOChangeListResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil {
+			t.Fatal(err)
+		}
+		if len(list.Changes) != 0 || len(list.Closed) != 1 || list.Closed[0].ID != id || list.Closed[0].ClosedReason != "connection_turned_off" {
+			t.Errorf("list %s", rec.Body)
+		}
+		if c, b := decide("approve", org, owner, id); c != http.StatusConflict {
+			t.Errorf("approve a closed change: %d (%v), want 409", c, b)
+		}
+	})
+
+	t.Run("a form opened before the connection was turned off leaves it off", func(t *testing.T) {
+		org := newOrg()
+		owner := addMember(org, "owner")
+		_, body := putSAML(org, testCertPEM(t, "on"))
+		if c, b := decide("approve", org, owner, body["id"].(string)); c != http.StatusOK {
+			t.Fatalf("approve: %d (%v)", c, b)
+		}
+		if _, err := raw.ExecContext(ctx, `UPDATE saml_providers SET enabled = false WHERE tenant_id = $1`, org.String()); err != nil {
+			t.Fatal(err)
+		}
+		cert := testCertPEM(t, "renewed")
+		rec := httptest.NewRecorder()
+		samlH.SetConfig(rec, adminReq(http.MethodPut, org, map[string]any{
+			"idp_entity_id": "https://idp.example/entity", "idp_sso_url": "https://idp.example/sso",
+			"idp_certificate": cert, "enabled": true, "enabled_unchanged": true,
+		}, nil))
+		var change SSOChangeResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &change); err != nil || rec.Code != http.StatusAccepted {
+			t.Fatalf("save: %d %s", rec.Code, rec.Body)
+		}
+		if !strings.Contains(change.Summary, "the connection is off and stays off") {
+			t.Errorf("summary %q", change.Summary)
+		}
+		if c, b := decide("approve", org, owner, change.ID); c != http.StatusOK {
+			t.Fatalf("approve: %d (%v)", c, b)
+		}
+		var on bool
+		if err := raw.QueryRowContext(ctx, `SELECT enabled FROM saml_providers WHERE tenant_id = $1`, org.String()).Scan(&on); err != nil || on || liveCert(org) != cert {
+			t.Errorf("on %v, %v; the new certificate must be saved and the connection stay off", on, err)
 		}
 	})
 

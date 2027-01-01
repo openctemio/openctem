@@ -31,7 +31,7 @@ sequenceDiagram
   end
   participant F as Finding commands (as the AI agent)
   U->>H: POST /api/v1/findings/{id}/ai/analyze {kind, ai_agent_id}
-  H->>H: module gate, AITriageRateLimiter,<br/>RequireAll(findings:read, ai_triage:trigger), data-scope guard
+  H->>H: module gate, AITriageRateLimiter,<br/>RequireAll(findings:read, ai:work:assign), data-scope guard
   H->>S: AssertViewer(tenant, viewer, finding)
   H->>E: Analyze(trigger on_demand, triggered_by viewer)
   E->>E: analyze.LookupKind (single-shot), TemplateFor,<br/>findings.GetByID(tenant, id)
@@ -118,7 +118,7 @@ effective = preset permissions
 The AI agent does what both it and the person may do, whichever is less. The accountable people keep
 answering for the agent (without one it pauses), but their rights add nothing to the run.
 
-- **Asking** needs `findings:read`, `findings:comment` and `ai_triage:trigger`, because the result is
+- **Asking** needs `findings:read`, `findings:comment` and `ai:work:assign`, because the result is
   written on the finding. Without them: 403, nothing is sent, no run is recorded, and the agent is not paused.
   Only a signed-in person asks: an API key is read-only and an MCP token works on the MCP endpoint only.
 - **Before the answer is applied** the person and the agent are resolved again
@@ -387,14 +387,14 @@ levels.
 
 | Route | Gate |
 |---|---|
-| `GET /api/v1/ai/agents`, `GET /api/v1/ai/agents/{id}` | `ai_triage:read` |
+| `GET /api/v1/ai/agents`, `GET /api/v1/ai/agents/{id}` | `ai:runs:read` |
 | `POST /api/v1/ai/agents`, `DELETE /{id}`, `PUT /{id}/owners`, `PUT /{id}/preset`, `PUT /{id}/executor`, `POST /{id}/reactivate` | `service_accounts:manage` + re-verification when the organization requires it |
 | `POST /api/v1/ai/agents/{id}/disable` | `service_accounts:manage` |
-| `POST /api/v1/ai/agents/{id}/suspend` | `ai_triage:read`; an accountable person or `service_accounts:manage` |
-| `POST /api/v1/ai/agents/{id}/attest` | `ai_triage:read` + re-verification when the organization requires it; an accountable person or an administrator |
-| `GET /api/v1/ai/runs/{id}` | `findings:read` + `ai_triage:read`; not for work given to a connected agent (404); the subject in the caller's scope and, for a pentest finding, on the team of its campaign (not its client) |
-| `GET /api/v1/findings/{id}/ai/runs` | `findings:read`, the same checks. Without `ai_triage:read` what was sent and what it cost is left out. Each run names its AI agent (`ai_agent_name`); the finding's runs are also a part of the finding page view |
-| `POST /api/v1/findings/{id}/ai/analyze` | `findings:read` + `ai_triage:trigger`, rate-limited; the finding in the caller's scope; the AI agent acts within its own principal |
+| `POST /api/v1/ai/agents/{id}/suspend` | `ai:runs:read`; an accountable person or `service_accounts:manage` |
+| `POST /api/v1/ai/agents/{id}/attest` | `ai:runs:read` + re-verification when the organization requires it; an accountable person or an administrator |
+| `GET /api/v1/ai/runs/{id}` | `findings:read` + `ai:runs:read`; not for work given to a connected agent (404); the subject in the caller's scope and, for a pentest finding, on the team of its campaign (not its client) |
+| `GET /api/v1/findings/{id}/ai/runs` | `findings:read`, the same checks. Without `ai:runs:read` what was sent and what it cost is left out. Each run names its AI agent (`ai_agent_name`); the finding's runs are also a part of the finding page view |
+| `POST /api/v1/findings/{id}/ai/analyze` | `findings:read` + `ai:work:assign`, rate-limited; the finding in the caller's scope; the AI agent acts within its own principal |
 
 ## Tests
 

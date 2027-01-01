@@ -13,8 +13,6 @@ internal/app/finding/verification_checklist.go:VerificationChecklistService.find
 internal/app/ingest/service.go:Service.Ingest	what one report or asset record holds
 internal/app/rekey/rekey.go:collectLeakedSecrets	keeps records: matches or changes findings by key, shows and counts none
 internal/app/tenantai/real_data.go:MaskingService.allow	not a query: the words of an audit entry
-internal/infra/controller/sla_escalation.go:breachSelectUpdateQuery	pending: service deadlines
-internal/infra/controller/sla_escalation.go:warningSelectUpdateQuery	pending: service deadlines
 internal/infra/http/handler/compensating_control_handler.go:CompensatingControlHandler.LinkFindings	reads findings somebody already named by id
 internal/infra/http/routes/exposure.go:registerVulnerabilityRoutes	not a read of findings of its own
 internal/infra/postgres/ai_check_groups.go:aiAskedAs	the name of the asset an answer was given about, only to take it out of the text
@@ -23,6 +21,7 @@ internal/infra/postgres/ai_check_reads.go:AIChecks.AtIt	one named finding; its a
 internal/infra/postgres/ai_check_repository.go:AIChecks.KeepVerdict	keeps the name of the asset of one finding with its verdict; shows and counts none
 internal/infra/postgres/ai_check_repository.go:AIChecks.WeakParameter	reads a finding somebody already named by id
 internal/infra/postgres/approval_batch_repository.go:FindingApprovalRepository.BatchMembers	a decision on a named finding; its asset's scope does not change it
+internal/infra/postgres/approval_batch_repository.go:FindingApprovalRepository.countBatchesToDecide	a decision on a named finding; its asset's scope does not change it
 internal/infra/postgres/approval_batch_repository.go:FindingApprovalRepository.ListBatches	a decision on a named finding; its asset's scope does not change it
 internal/infra/postgres/asset_group_repository.go:AssetGroupRepository.GetGroupAssets	pending: work queues, scores and asset counts
 internal/infra/postgres/asset_group_repository.go:AssetGroupRepository.GetGroupFindings	pending: work queues, scores and asset counts
@@ -82,7 +81,7 @@ internal/infra/postgres/ctem_cycle_metrics_repository.go:cycleScope.finding	narr
 internal/infra/postgres/cve_exposure_list_repository.go:cveListStatement	the caller compiles the filter with vulnerability.WithFindingDefaults
 internal/infra/postgres/cve_exposure_repository.go:scopedFindingsCTE	pending: exposures and related objects
 internal/infra/postgres/dashboard_ticket_repository.go:ticketIssues	pending: dashboards and reports
-internal/infra/postgres/data_flow_repository.go:DataFlowRepository.GetDataFlowsWithLocations	keeps records: matches or changes findings by key, shows and counts none
+internal/infra/postgres/data_flow_repository.go:DataFlowRepository.GetDataFlowsForFindings	reads findings somebody already named by id
 internal/infra/postgres/data_flow_repository.go:DataFlowRepository.moveTraces	write at intake: bound to the organization, on rows the same report just matched, returns nothing
 internal/infra/postgres/data_flow_repository.go:DataFlowRepository.replaceOne	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/data_flow_repository.go:DataFlowRepository.storedTraceHashes	keeps records: matches or changes findings by key, shows and counts none
@@ -125,6 +124,8 @@ internal/infra/postgres/exposure_repository.go:ExposureRepository.selectQuery	pe
 internal/infra/postgres/finding_acceptance_expiry.go:FindingAcceptanceExpiryRepository.ExpireStaleRequests	a decision on a named finding; its asset's scope does not change it
 internal/infra/postgres/finding_acceptance_expiry.go:FindingAcceptanceExpiryRepository.ListDue	a decision on a named finding; its asset's scope does not change it
 internal/infra/postgres/finding_acceptance_expiry.go:FindingAcceptanceExpiryRepository.endAcceptance	a decision on a named finding; its asset's scope does not change it
+internal/infra/postgres/finding_ai_result_repository.go:aiChecksSQL	reads findings somebody already named by id
+internal/infra/postgres/finding_ai_result_repository.go:currentAIResult	a decision on a named finding; its asset's scope does not change it
 internal/infra/postgres/finding_alias_rekey.go:FindingIssueLinkRepository.aliasCandidates	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_alias_rekey.go:FindingIssueLinkRepository.rekeyAlias	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_alias_rekey.go:keyHolder	keeps records: matches or changes findings by key, shows and counts none
@@ -138,6 +139,8 @@ internal/infra/postgres/finding_approval_repository.go:approvalQueueCond	a decis
 internal/infra/postgres/finding_approval_repository.go:approvalWhere	a decision on a named finding; its asset's scope does not change it
 internal/infra/postgres/finding_approval_repository.go:findingIsPentestTx	a decision on a named finding; its asset's scope does not change it
 internal/infra/postgres/finding_approval_repository.go:recheckSinglePerson	a decision on a named finding; its asset's scope does not change it
+internal/infra/postgres/finding_approval_repository.go:refuseDecidedFalsePositive	a decision on a named finding; its asset's scope does not change it
+internal/infra/postgres/finding_blocked_sighting.go:seenBehindBlockPageQuery	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_branch_only.go:FindingRepository.BranchOnlyIDs	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_branch_only.go:FindingRepository.PromoteBranchOnlyByFingerprints	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_ci_coverage.go:FindingRepository.AutoFixBranchOccurrencesNotInRun	pending: outputs: gate, exports, software and compliance
@@ -189,6 +192,7 @@ internal/infra/postgres/finding_group_repository.go:FindingRepository.groupByCom
 internal/infra/postgres/finding_group_repository.go:FindingRepository.groupByField	the caller compiles the filter with vulnerability.WithFindingDefaults
 internal/infra/postgres/finding_group_repository.go:FindingRepository.groupByOwner	the caller compiles the filter with vulnerability.WithFindingDefaults
 internal/infra/postgres/finding_group_repository.go:FindingRepository.groupByRule	the caller compiles the filter with vulnerability.WithFindingDefaults
+internal/infra/postgres/finding_held_count.go:findingHeldCountSQL	the caller compiles the filter with vulnerability.WithFindingDefaults
 internal/infra/postgres/finding_hold.go:FindingRepository.IsHeld	a decision on a named finding; its asset's scope does not change it
 internal/infra/postgres/finding_human_resolved.go:FindingRepository.DefaultBranchResolvedFingerprints	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_human_resolved.go:FindingRepository.HumanResolvedFingerprints	keeps records: matches or changes findings by key, shows and counts none
@@ -229,8 +233,8 @@ internal/infra/postgres/finding_network_path.go:FindingRepository.NoteAssumedPat
 internal/infra/postgres/finding_network_path.go:FindingRepository.hostScopes	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_old_report.go:FindingRepository.FindingsSeenLater	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_package_fix.go:FindingRepository.ListPackageFixSiblings	pending: work queues, scores and asset counts
-internal/infra/postgres/finding_page_facts.go:FindingRepository.FindingPageFactsWhere	the caller compiles the filter with vulnerability.WithFindingDefaults
-internal/infra/postgres/finding_path_findings.go:FindingRepository.AttackPathFindings	pending: exposures and related objects
+internal/infra/postgres/finding_page_facts.go:pageFactsSQL	counts the marked duplicates the reader may see, those on out-of-scope assets too: the filter is compiled without the defaults
+internal/infra/postgres/finding_page_facts.go:pageSQL	reads the rows of a page the caller has just read, by id: the list decided whether out-of-scope assets are in it
 internal/infra/postgres/finding_pentest_duplicate.go:FindingRepository.SetPentestDuplicate	a pentest campaign's own findings: they stay visible inside the campaign
 internal/infra/postgres/finding_practice_columns.go:findingPracticeConflictSQL	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_rekey.go:FindingRekeyRepository.Holders	keeps records: matches or changes findings by key, shows and counts none
@@ -266,13 +270,11 @@ internal/infra/postgres/finding_repository.go:FindingRepository.DeleteByScanID	k
 internal/infra/postgres/finding_repository.go:FindingRepository.ExistsByFingerprint	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_repository.go:FindingRepository.ExistsByIDs	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_repository.go:FindingRepository.FingerprintsOpenOnBranch	keeps records: matches or changes findings by key, shows and counts none
-internal/infra/postgres/finding_repository.go:FindingRepository.KEVCriticalCountsByAsset	pending: work queues, scores and asset counts
 internal/infra/postgres/finding_repository.go:FindingRepository.List	shared reader: the page and stats queries carry the caller's compiled filter; the older FindingFilter reads take ids or a campaign
 internal/infra/postgres/finding_repository.go:FindingRepository.ListAffectedAssetsByVulnerabilityID	pending: work queues, scores and asset counts
 internal/infra/postgres/finding_repository.go:FindingRepository.ListIDsByWorkItemURI	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_repository.go:FindingRepository.ListOpenFindingAssetIDs	pending: work queues, scores and asset counts
 internal/infra/postgres/finding_repository.go:FindingRepository.MarkDuplicateTargetsSeen	keeps records: matches or changes findings by key, shows and counts none
-internal/infra/postgres/finding_repository.go:FindingRepository.PentestCountsByAsset	pending: work queues, scores and asset counts
 internal/infra/postgres/finding_repository.go:FindingRepository.PentestFindingPublishedToClient	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_repository.go:FindingRepository.PentestFindingsNotPublishedToClient	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_repository.go:FindingRepository.StoredFindingStates	keeps records: matches or changes findings by key, shows and counts none
@@ -286,6 +288,8 @@ internal/infra/postgres/finding_repository_component_cves.go:FindingRepository.L
 internal/infra/postgres/finding_retest_path.go:FindingRetestRepository.NetworkPath	reads findings somebody already named by id
 internal/infra/postgres/finding_retest_repository.go:FindingRetestRepository.ListAutoCandidates	pending: work queues, scores and asset counts
 internal/infra/postgres/finding_retest_repository.go:FindingRetestRepository.Settle	pending: work queues, scores and asset counts
+internal/infra/postgres/finding_reviewer_repository.go:FindingRepository.MoveReviewers	changes the reviewer of findings the caller has just read, by id, shows and counts none
+internal/infra/postgres/finding_reviewer_repository.go:inheritReviewer	keeps records: a merge carries the reviewer over, shows and counts none
 internal/infra/postgres/finding_rule_facts.go:FindingRepository.NewestIDs	the test of an assignment rule: a rule assigns a finding whatever the scope of its asset, so its test looks at the same ones
 internal/infra/postgres/finding_rule_facts.go:FindingRepository.RuleFacts	reads findings somebody already named by id
 internal/infra/postgres/finding_rules_changed.go:FindingRepository.reopenKeptOccurrences	keeps records: matches or changes findings by key, shows and counts none
@@ -303,7 +307,9 @@ internal/infra/postgres/finding_spec_repository.go:FindingRepository.CountWhere	
 internal/infra/postgres/finding_spec_repository.go:FindingRepository.IDsWhere	the caller compiles the filter with vulnerability.WithFindingDefaults
 internal/infra/postgres/finding_spec_repository.go:cappedFacetsSQL	the caller compiles the filter with vulnerability.WithFindingDefaults
 internal/infra/postgres/finding_spec_repository.go:findingCountSQL	the caller compiles the filter with vulnerability.WithFindingDefaults
+internal/infra/postgres/finding_spec_repository.go:findingWindowWhere	the caller compiles the filter with vulnerability.WithFindingDefaults
 internal/infra/postgres/finding_spec_repository.go:slaBreakdownSelect	the caller compiles the filter with vulnerability.WithFindingDefaults
+internal/infra/postgres/finding_spec_repository.go:withMarked	asks whether a listed finding has a marked duplicate, on whatever asset; shows and counts none
 internal/infra/postgres/finding_taint_source.go:DataFlowRepository.changedTaintSources	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_template_provenance.go:FindingRepository.RuleProvenance	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_template_provenance.go:FindingRepository.TemplateBaseline	keeps records: matches or changes findings by key, shows and counts none
@@ -447,6 +453,7 @@ internal/infra/postgres/va_evidence_repository.go:VAEvidenceRepository.OpenFindi
 internal/infra/postgres/va_evidence_repository.go:VAEvidenceRepository.PendingMitigated	reads findings somebody already named by id
 internal/infra/postgres/vex_statement_repository.go:findingRefSelect	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/vex_statement_repository.go:noteStatementHeldByKeepOpen	keeps records: matches or changes findings by key, shows and counts none
+internal/infra/postgres/vex_statement_requests.go:VEXStatementRepository.UnbackedRequests	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/via_label_read.go:ViaLabelRepository.ContributorsOf	reads findings somebody already named by id
 internal/infra/postgres/via_label_read.go:clientRowSQL	who may read one record; lists and counts no findings
 internal/infra/postgres/via_label_read.go:clientTaskSQL	who may read one record; lists and counts no findings
@@ -473,3 +480,8 @@ pkg/domain/assetlist/fields.go:openFindingCountSQL	pending: work queues, scores 
 pkg/domain/assetlist/fields.go:openFindingsSQL	pending: work queues, scores and asset counts
 pkg/domain/campaignaccess/campaignaccess.go:HiddenFindingsSQL	the findings a reader may not see: one left out here would be shown to them
 pkg/querylang/pgsql/match.go:RenderMatch	not a read of findings of its own
+internal/infra/postgres/finding_ai_change.go:lockAIChangeFindings	writer: the record of a change keeps every finding the write changes, in scope or not; nothing is listed or counted
+internal/infra/postgres/finding_ai_change.go:insertAIChanges	writer: the record of a change keeps every finding the write changes, in scope or not; nothing is listed or counted
+internal/infra/postgres/finding_secret_places.go:secretPlacesSQL	keeps them: a secret of any finding hides the code beside it, out of scope or not
+internal/tools/slacorrect/apply.go:revert	a stored date that is wrong is put right on every finding, in scope or not; the operator gets counts only
+internal/tools/slacorrect/plan.go:candidateSQL	a stored date that is wrong is put right on every finding, in scope or not; the operator gets counts only

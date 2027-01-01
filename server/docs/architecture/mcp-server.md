@@ -9,12 +9,12 @@ OpenCTEM exposes a **Model Context Protocol** server so an AI client (a
 desktop or IDE assistant, or any MCP host) can read an organization's CTEM
 data and the pentest campaigns of the signed-in person, and draft report
 sections from them. It reuses the tenant-scoped read services: no new data
-path. Six tools write. `add_finding_comment` and `withdraw_request` run at once
-or after the person confirms the exact action in the web UI: the person decides
-that for each application, within what the organization allows
-([ai-acts.md](../specs/ai-acts.md)); a comment that a pentest client reads
-always asks. `report_fix` and `update_findings` always ask. `propose_finding_status` and
-`draft_pentest_finding` create a proposal that another person decides. None of
+path. Tools that change something run at once, in the person's name. They ask
+the person to confirm the exact action in the web UI only where the organization
+or the person switched asking on, and for deleting for good and widening the
+scan scope ([ai-acts.md](../specs/ai-acts.md)). `propose_finding_status` and
+`draft_pentest_finding` create a proposal that another person decides (a person's own false positive or accepted risk: see
+[Deciding through a connection](mcp-authorization.md#deciding-through-a-connection)). None of
 them runs with an API key.
 
 ## Endpoint
@@ -87,13 +87,13 @@ their own page: [what the read tools send](mcp-tools/reads.md).
 
 | Tool | Permission | Returns |
 |---|---|---|
-| `list_findings` | `findings:read` | the findings list (GET /findings) as the caller: `view` (a saved view, [read.md](mcp-tools/read.md)), `severity`, `status`, `state`, `turn` (who the finding waits for: `check`, `fix`, `approver`, `platform`), `source`, `search`, `asset_id`, `cve`, `kev`, `min_epss`, `priority_class`, `sla_status`, `assignee` (`me` or a user id), `created_after/before`, `updated_after/before`, `out_of_scope` (`exclude` by default, `only`, `include`), `sort`, paged; parsed by the list's own parser (unknown values refused); `status_note`. For a connected application the page's default filters apply where nothing was set, and `left_out` counts the rest (not for keys, nor with `updated_after`). `total` stops at 10,000: `total_capped` and `total_note` say so, `left_out_capped` names the capped counts of `left_out` |
-| `get_finding` (`finding_id`, `include`) | `findings:read` (part `task`: also `findings:remediation:read` and the remediation module) | one finding with its deadline, closing reason, scanner, last sighting, CWE, CVSS, `console_url`, `target` (where it can be tested) and `target_protocol` (`unknown` when the scanner named none); the target is absent for a finding in code, for no single place on the network and for an address over 250 characters ([rules](../specs/verify-a-finding.md#the-target-field)); `include` adds `priority`, `moves`, `requests`, `retests`, `ticket`, `task`. `description`, `location`, `evidence`, `comments` and `history` come only when that is allowed ([details of a finding](#details-of-a-finding)). `left_out` names each part that did not come, with the reason |
+| `list_findings` | `findings:read` | the findings list (GET /findings) as the caller: `view` (a saved view, [read.md](mcp-tools/read.md)), `severity`, `status`, `state`, `turn` (who the finding waits for: `check`, `fix`, `approver`, `platform`), `reviewer` (`me`, `nobody` or a user id), `triaged_by` (`me` or a user id), `ai_checked` (an AI concluded something about the finding as it is now; each row says it in `ai_check`), `source`, `search`, `asset_id`, `cve`, `kev`, `min_epss`, `priority_class`, `sla_status`, `assignee` (`me` or a user id), `created_after/before`, `updated_after/before`, `out_of_scope` (`exclude` by default, `only`, `include`), `sort`, paged; parsed by the list's own parser (unknown values refused); `status_note`. For a connected application the page's default filters apply where nothing was set, and `left_out` counts the rest (not for keys, nor with `updated_after`). `total` stops at 10,000: `total_capped` and `total_note` say so, `left_out_capped` names the capped counts of `left_out`. `console_url` opens the Findings page with the same filter; a file is exported there ([R5d](../specs/agent-tools.md)) |
+| `get_finding` (`finding_id`, `include`) | `findings:read` (part `task`: also `findings:remediation:read` and the remediation module) | one finding with its deadline, closing reason, scanner, last sighting, CWE, CVSS, `console_url`, `reviewer` and `triaged_by` (`me`, `somebody else` or `nobody`, never a name or an id; `list_findings` says them too), `triaged_at`, `triage_decision`, `sla_correction` (only after a [platform fault's deadline was put back](priority-explainability.md#deadlines-a-platform-fault-moved)), `target` (where it can be tested) and `target_protocol` (`unknown` when the scanner named none); the target is absent for a finding in code, for no single place on the network and for an address over 250 characters ([rules](../specs/verify-a-finding.md#the-target-field)); `include` adds `priority`, `moves`, `requests`, `retests`, `ticket`, `task`. `description`, `location`, `evidence`, `comments` and `history` come only when that is allowed ([details of a finding](#details-of-a-finding)). `left_out` names each part that did not come, with the reason |
 | `list_saved_views` | `findings:read` | the person's saved views of the Findings page ([read.md](mcp-tools/read.md)) |
 | `list_tasks` | `findings:remediation:read` (remediation module) | remediation tasks, soonest deadline first, paged: `assignee` (`me` by default with the caller's groups, or `all`), `state` (unfinished by default), `overdue`, `search`; `hidden_findings` counts what the caller may not see |
 | `get_task` (`task_id`) | `findings:remediation:read` (remediation module; its findings also `findings:read`) | one task with its tickets and its findings, paged. Description and notes are named in `left_out` |
-| `get_status` (`kind`, `id`) | `findings:read` | what became of a decision request (`request`) or of a confirmation of this connection (`confirmation`), with `poll_after_seconds` |
-| `finding_stats` | `findings:read` | over the findings list's compiled filter. Open findings only: `open`, `open_by_severity` (adds up to `open`), `kev_open`, `epss_high_open`, `sla_breached`. Every state, closed included: `total`, `by_severity_all_states` and `by_status` (each adds up to `total`). `resolved` is status resolved only. `info` is informational, severity `none` included |
+| `get_status` (`kind`, `id` or `ids`) | `findings:read` | what became of a decision request (`request`), of a confirmation of this connection (`confirmation`, with the result once the person confirmed) or of 1 to 50 re-checks (`retest` with `ids`: running, fixed, still there, could not check; [R8k](../specs/ai-acts.md)), with `poll_after_seconds` while there is something to wait for |
+| `finding_stats` | `findings:read` | over the findings list's compiled filter. Open findings only: `open`, `open_by_severity` (adds up to `open`), `kev_open`, `epss_high_open`, `sla_breached`. Every state, closed included: `total`, `by_severity_all_states` and `by_status` (each adds up to `total`). `resolved` is status resolved only. `info` is informational, severity `none` included. For a connected person a call with no filter counts what `list_findings` lists (the Findings page defaults: open, without informational findings and compliance checks); `left_out` counts the open ones of each and `say` states them |
 | `list_active_cves` | `findings:read` | one row per CVE named on an open finding in scope, riskiest first (the vulnerabilities list read); `catalog_status` (`in catalog` / `not in catalog`), `open_kev_findings` per row and in total |
 | `explain_finding_priority` (`finding_id`) | `findings:read` | priority explanation (KEV/EPSS/reachability) |
 | `list_finding_transitions` (`finding_id`) | `findings:read` | the status moves this connection may make on the finding: allowed or not, how (direct, an approval request), the inputs it needs or the reason codes (`missing_permission`: the person lacks the right; `connection_lacks_right`, `organization_limits_ai`, `only_on_the_page`: the person has it and may use it at `console_url`); `status`, `finding_id` and `pending_request` (a request that waits for its decision; until then no other can be made) beside it |
@@ -105,24 +105,25 @@ their own page: [what the read tools send](mcp-tools/reads.md).
 | `get_asset` (`asset_id` or exact `name`) | `assets:read` | the asset page: `sections` overview, findings (open by severity, top 10 by priority), coverage, ports, lineage, changes, owners, technologies; each section is its REST endpoint's own response, and a section the caller may not read carries only an error code |
 | `compliance_posture` | `compliance:frameworks:read` | framework/control posture |
 | `list_campaigns` | `pentest:campaigns:read` | the person's campaigns, newest first: role, phase, TLP, dates, counts, next action; `phase`, `role`, `search`, `include_archived` filters, paged |
-| `my_work` (`since`, `changes_after`) | `findings:read` or `pentest:campaigns:read`; each part checks its own | what waits for the person: the Inbox counts (`waiting`), findings by deadline, open and decided requests, requests to decide, tasks, active pentest campaigns with the next action (paged). `not_included` names parts the connection may not read, and its note which of them the person may read themselves; `cursor` goes back as `since`; `changes` are the person's findings on which something happened ([read.md](mcp-tools/read.md)) |
+| `my_work` (`since`, `changes_after`) | `findings:read` or `pentest:campaigns:read`; each part checks its own | what waits for the person: the Inbox counts (`waiting`), findings by deadline, open and decided requests, requests to decide, tasks, active pentest campaigns with the next action (paged). Requests to decide follow the person's `findings:approve`, which no connection carries: the application reads them, the person decides them on the page. `not_included` names parts the connection may not read, and its note which of them the person may read themselves; `cursor` goes back as `since`; `changes` are the person's findings on which something happened ([read.md](mcp-tools/read.md)) |
 | `get_campaign` (`campaign_id`) | `pentest:campaigns:read` | campaign context: scope, rules of engagement, methodology, objectives, team (names and roles), TLP, phase |
 | `list_campaign_findings` | `pentest:findings:read` | a campaign's findings with report fields; `severity`, `status`, `search` filters and `page`/`limit` paging |
 | `get_pentest_finding` (`finding_id`) | `pentest:findings:read` | one pentest finding; evidence as counts only |
 | `list_retests` | `pentest:retests:read` | a campaign's retests, newest first, paged |
 | `list_finding_templates` | `pentest:templates:read` | the finding template library |
 | `campaign_report_stats` | `pentest:campaigns:read` | working counts (drafts and findings under review included) |
-| `add_finding_comment` (write) | `findings:comment` | an internal comment ([when it asks](../specs/ai-acts.md)) |
-| `report_fix` (write) | `findings:fix_apply` | says that 1 to 200 findings in progress are fixed (`finding_ids`, `note`, `commit`). The person always confirms it on a page that shows the findings and what follows ([R8](../specs/ai-acts.md)); they stay open as `fix_applied` until the fix is checked. For the person's own findings, their group's and those on assets they own |
-| `update_findings` (write) | `findings:status`, or `findings:fix_apply` to start a fix of one's own | confirms one finding as real, or starts work on it (`finding_ids`, `status`, `reason`). The person always confirms it on a page ([R8d](../specs/ai-acts.md)). Needs a connection with `mcp:write` or `mcp:findings.work` |
-| `withdraw_request` (write) | `findings:write` or `findings:request` | withdraws a pending request of the person; at once when the same application filed it, otherwise after the person confirms it |
+| `add_finding_comment` (write) | `findings:comment` | an internal comment ([when it asks](../specs/ai-acts.md)), with `result`, `known_by`, `needs` and `new_evidence` also what the application concluded; a finding has one current conclusion and the answer says which one stands ([R27 to R31](../specs/ai-acts.md#what-an-ai-concluded)); the status does not change |
+| `report_fix` (write) | `findings:fix_apply` | says that 1 to 200 findings in progress are fixed (`finding_ids`, `note`, `commit`). Where the person is asked, the page shows the findings and what follows ([R8](../specs/ai-acts.md)); they stay open as `fix_applied` until the fix is checked. For the person's own findings, their group's and those on assets they own |
+| `update_findings` (write) | `findings:status`, or `findings:fix_apply` to start a fix of one's own; `findings:assign` for `assignee` | confirms findings as real, starts work on them, or says who works on them: up to 200 in one call, each with its own reason (`changes`: `finding_id`, `status`, `assignee`, `reason`; [R8d to R8i](../specs/ai-acts.md)). `assignee` is `me`, `none` or `asset_owner`, never a person by name; the answer does not say who has a finding. More than one needs `findings:bulk_update` and a change made at once. The earlier shape for one finding (`finding_ids`, `status`, `reason`) still works. Needs a connection with `mcp:write` or `mcp:findings.work` |
+| `request_retest` (write, found with `find_tools`) | `findings:verify` | asks for a re-check of 1 to 50 findings (`finding_ids`), as "Retest now" does; answers for each one whether a check started, and why not; a clean check can close the finding ([R8j](../specs/ai-acts.md)) |
+| `withdraw_request` (write) | `findings:write` or `findings:request` | withdraws a pending request of the person, wherever it was filed |
 | `draft_pentest_finding` (proposal) | `pentest:findings:write` | a pentest finding saved as a draft in a campaign the person may add to; another campaign member confirms it ([RFC-062 §10a](../rfcs/RFC-062-mcp-authorization.md)) |
-| `get_guide` (`name`, `file`) | none | the guides (the skills below), one guide, or one of the files it names; text built into the server, the same for every organization |
+| `get_guide` (`name`, `kinds`, `file`) | none | the guides (the skills below), one whole guide, or one of the files it names; text built into the server, the same for every organization |
 | `about_connection` | none | the organization's and the person's name, how the connection signed in, whose data it reads ([fields](#what-the-connection-sees)), the server version; no e-mail address, no ids, never another organization |
-| `find_tools` | none | up to five tools for a job, best first, with their arguments and the runner; only tools this connection can run now |
+| `find_tools` | none | up to five tools for a job, best first, with their arguments and the runner; only tools this connection can run now. For a job that no tool does: `state` (`page_only` or `not_built`), `page` and `text`, the same for everybody ([R5a](../specs/agent-tools.md)) |
 | `read_with`, `change_with` | those of the named tool | the answer of the named tool |
 | `describe_agent` (`skills`, `version`) | none | a connected agent says which kinds of work it can do; it gives nothing until the person agrees ([spec](../specs/agent-work.md)). Connections a person made only, never an API key |
-| `propose_finding_status` (proposal) | `findings:write` or `findings:request` | a false-positive or accepted-risk request in the person's name, which another person decides; `already_so`, without a request, for a finding that already is a false positive ([RFC-062 §10a](../rfcs/RFC-062-mcp-authorization.md)) |
+| `propose_finding_status` (proposal) | `findings:write` or `findings:request` | a false-positive or accepted-risk request in the person's name; the person's own decision is applied after their press where one person may decide ([Deciding through a connection](mcp-authorization.md#deciding-through-a-connection)); `already_so`, without a request, for a finding that already is a false positive ([RFC-062 §10a](../rfcs/RFC-062-mcp-authorization.md)) |
 
 Tools that took `id` take `campaign_id` or `finding_id` like the others; `id`
 is still accepted.
@@ -315,7 +316,7 @@ A trigger on `mcp_oauth_grants` ends the work in the transaction that ends the
 last live sign-in, whichever way that happens. `agent-work-sweep` runs every
 minute for the rest: findings that were closed, deleted, left scope or became
 pentest findings, people who left or lost the right to the finding,
-`findings:read`, `ai_triage:trigger` or `ai_work:take`, applications the policy switched off, and work whose agent
+`findings:read`, `ai:work:assign` or `ai:work:assign_own`, applications the policy switched off, and work whose agent
 gave no sign for 7 days. It has no signed-in caller, so it asks the data scope
 and the permissions for each person by name. Blocking an application for the
 whole platform ends its work in the same transaction. The sweep writes
@@ -363,11 +364,10 @@ to instruct the model. Every tool whose result carries free text returns it
 under `untrusted_data`, next to a fixed `notice` that tells the model to treat
 it as data, the same rule the prompts state in their DATA message; ids,
 paging and the caller's role sit beside it. The tool descriptions and the
-server `instructions` say so too. What such text could still talk an AI into
-without a question is small: a comment that members see with the application's
-mark, a request another person decides, or taking back a request the same
-application filed. Everything else needs the person's confirmation outside the
-AI client.
+server `instructions` say so too. Such text can still mislead an AI into a
+wrong change that the person has the right to make. The history names the
+person and the application, and limits apply
+([ai-acts.md](../specs/ai-acts.md#permissions-and-isolation)).
 
 **Result guard.** One guard (`handler/mcp_guard.go`) runs on every tool result
 and every prompt DATA message, so a new tool cannot forget it:
@@ -398,14 +398,23 @@ result guard too, since it can quote a name people wrote.
 
 | Code | When |
 |---|---|
+| `unknown_tool` | no tool of that name; a tool result, `say` and `next` name the nearest tool this connection may call |
 | `invalid_argument` | a missing or malformed argument, an unknown status or severity; the message names it |
 | `not_found` | the item does not exist **or** the caller may not read it (one answer, so existence is never confirmed) |
 | `forbidden` | the campaign role does not allow the action |
 | `permission_denied` | the credential lacks the tool's permission (OAuth connections also get an `insufficient_scope` step-up challenge) |
 | `module_disabled` | the organization has the tool's module off |
-| `not_confirmed` | a write call whose confirmation is missing, refused, expired, used or for other arguments |
+| `waiting` | the person has not answered yet, or the change is being made; `retryable: true`, with `poll_after_seconds` and `link` beside `error` |
+| `refused`, `expired`, `different_arguments` | nothing was done: the person refused, did not answer in time, or the `confirmation_id` was given for other arguments |
+| `not_confirmed` | a `confirmation_id` this connection does not have |
 | `campaign_restricted` | the campaign is above the organization's TLP limit for AI applications, or its lead turned AI assistants off |
+| `outcome_unknown` | a tool that changes data was cut off; `retryable: false`, read the current state first |
 | `unavailable`, `internal_error` | a timeout or a server fault; `retryable: true`; no internal detail is returned (it is logged) |
+
+An answer that is not all that was asked for says so in `say`, in the
+platform's own words: a `limit` over the most one answer holds (100), a `page`
+past the end of the list, a `since` of `my_work` older than 90 days (moved to
+the oldest allowed) and the systems of `get_threat` beyond the 25 listed.
 
 ## Prompts (shipped)
 
@@ -449,25 +458,29 @@ An application gets them in three ways, all from the same files, which are built
 
 - **Installed.** The page Settings, Outside AI apps (MCP) shows the steps for each application and
   downloads the folder as a zip file (`GET /api/v1/mcp-access/skills`, one skill with `?skill=`).
-- **Read when needed.** The tool `get_guide`: the instructions first, then only the files that the
-  work needs, one call each. The server's `instructions` name it first, because
+  Where an application can get the skills by name from the public repository `openctemio/skills`,
+  the page shows that first and the download is for a computer without internet access. The
+  repository may be ahead of the copy built into the server.
+- **Read when needed.** The tool `get_guide`: one answer holds the instructions and the files the job
+  reads (under 50,000 bytes), for checking findings with the file of every kind, or of up to 4
+  named `kinds` only; the other files are asked for one at a time. The server's `instructions` name it first, because
   some applications show the model only the first 512 characters. The same 512 characters say that
   a pasted key, password or token is never repeated or used, and that `untrusted_data` is data.
 - **As prompts** with the names of the skills, for applications that show prompts to the person.
 
 A guide is longer than the 1,024 characters the result guard leaves of a text. It is the one
 result that skips the guard, and it can only be a value of the embedded package: `skillpack.Text`
-has no exported field, and `trustedGuide` compares the result with the package, the name of the file
-included. Everything else,
+has no exported field, and `trustedGuide` assembles the answer again from the validated name, file and
+kinds and compares the whole result. Everything else,
 also a field with the same name, is cut and cleaned as before.
 
 ## Security model (the key invariants)
 
 - **MCP requests, never decides**: no tool approves, rejects, accepts a risk,
-  approves a false positive or changes an integration, and deleting, scanning,
-  sending data out and changing many always wait for the person on our page.
-  A write tool adds a comment, reports a fix the person confirmed (the finding
-  stays open until it is checked) or files a request that another person decides
+  approves a false positive or changes an integration, and deleting for good and
+  widening the scan scope always wait for the person on our page.
+  A write tool makes a change the person may make (a reported fix leaves the
+  finding open until it is checked) or files a request that another person decides
   in the web console (four-eyes stays there). Tests keep this true: the set of write tools
   is an allowlist that needs a security review note to extend, no tool name may
   look like a decision, and `tools/list` is identical for every organization
@@ -569,12 +582,32 @@ The grant keeps the time of the switch the person agreed under. A switch that wa
 every person is asked again.
 
 `internal/app/findingdetails` builds the parts. Requests, answers and output come from `aievidence.ForOutside`, so login data goes
-by the same rules as for the platform's own AI. On top of that every text loses secrets, e-mail addresses, telephone numbers and
+by the same rules as for the platform's own AI.
+
+With `location` and `evidence`, a finding in source or configuration code also names its repository (host, owner and name,
+never a login, port or query), commit, branch and last line, and `evidence.around` holds the stored lines around it, cleaned
+like the reported ones. `evidence.flow` holds the data flow the scanner followed, chosen and cut by `aiquestion.FlowOf` like
+the one the platform's own AI reads, only for the commit of the finding; the flows of a set are read together in two
+tenant-filtered queries. `code_access`, beside `untrusted_data`, says how much code is in the answer
+(`recorded`: `flow`, `around`, `line` or `none`), whether every step of the flow has its code (`complete`), whether the commit is known (`pinned`), where else to read (`also`: a clone or
+the person's own Git access, only for a path that is safe to open) and, without lines, why (`why_none`) and a fixed
+sentence. No lines means not enough data, never a false positive. It is absent for secrets and kinds that are not shared.
+
+`code_access` holds fixed values, with two exceptions for a repository the organization confirmed
+(`internal/app/confirmedrepo`: a Git connection, a checked CI run or a repository entry of the scope) and whose asset the
+person may see: `fetch` (clone address and commit) and `source` (provider, host, project and the page of the file). Any
+other repository is called a claim of a report.
+
+On top of that every text loses secrets, e-mail addresses, telephone numbers and
 the form of Markdown links, and addresses lose user, password, query values and fragment. A leaked secret
 gives its rule, place, facts and the lines around it with the value hidden, and texts about it only where the value could be
 recognized in them (`findingdetails/secret.go`).
 Pentest, red team, bug bounty, incident and threat intelligence findings give nothing here, and neither does a kind that has no line in the table `kinds`. Host names stay readable, and no rule finds everything: that is why
 the switch is off by default.
+
+Changes: work on findings that can be put back is not counted by the 100 an hour and 500 a day of other changes; every change
+counts its records, at most 50,000 a day for an application and person. A refusal over a limit carries `retry_after_seconds`. A list of `update_findings` stops starting changes after 20 seconds, or two thirds of the time the request has left, so that it answers before the request times out; findings not reached are `not_reached`.
+One list of `update_findings` tells each person concerned once. See [MCP authorization](mcp-authorization.md).
 
 A person reads at most 3,600 findings with details in an hour, all connections together (`MCP_FINDING_DETAILS_PER_HOUR`).
 Each API process counts for itself: with several processes the limit, and the audit entry about it, apply to each one, so set the number

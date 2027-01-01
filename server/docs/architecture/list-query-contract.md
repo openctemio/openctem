@@ -131,8 +131,21 @@ person: its latest approved request for that status has `single_person` or
 `self_approved`; [finding-status-lifecycle.md](finding-status-lifecycle.md#approval-levels-false-positive-and-risk-acceptance)).
 The findings list offers it in Add filter as "Decided by one person".
 
+Field added for what an AI checked: `ai_checked` (boolean; an AI application concluded something about the finding and nothing changed
+since, [ai-acts.md](../specs/ai-acts.md#what-an-ai-concluded)). `false` also holds findings whose result ended, and those
+with a reported fix that no AI looked at. Findings that stay with
+people (pentest, bug bounty, red team, incident, threat intelligence) are never checked. The findings list offers it in Add filter as
+"Checked by AI".
+At 300,000 findings with 100,000 checked, page 1 takes 1 ms for `true` and 55 ms for `false`, the count 54 and 65 ms; with every
+finding checked the count for `false` takes 1.9 seconds. The condition stays `EXISTS`: as `IN` that count did not end within a minute.
+
 Field added for whose turn it is: `turn` (any of `check`, `fix`, `approver`, `platform`; computed,
 [finding-status-lifecycle.md](finding-status-lifecycle.md#whose-turn-it-is)).
+
+Fields added for who checks a finding: `reviewer` (`me`, `nobody`), `reviewer_id` (any of), `triaged_by` (`me`), `triaged_by_id`
+(any of; who made the last triage decision). `reviewer=nobody` includes a reviewer who left or may no longer verify. The numbers beside
+them come from `GET /findings/reviewer-counts`, and the quick views `to_review` and `to_review_free` are counted only when
+`GET /findings/quick-views?views=` names them.
 
 Fields added for the dashboard's closure quality widget
 ([dashboards](dashboards.md#closure-quality-campaigns-and-detection-quality)):

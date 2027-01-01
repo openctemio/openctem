@@ -262,8 +262,11 @@ const (
 	ActionFindingVerified      Action = "finding.verified"
 	ActionFindingAssigned      Action = "finding.assigned"
 	ActionFindingUnassigned    Action = "finding.unassigned"
-	ActionFindingCommented     Action = "finding.commented"
-	ActionFindingBulkUpdated   Action = "finding.bulk_updated"
+	// Who checks the finding (docs/specs/reviewer-and-fixer.md).
+	ActionFindingReviewerSet     Action = "finding.reviewer_set"
+	ActionFindingReviewerCleared Action = "finding.reviewer_cleared"
+	ActionFindingCommented       Action = "finding.commented"
+	ActionFindingBulkUpdated     Action = "finding.bulk_updated"
 	// Ready to close: a person confirmed or dismissed proposed closes, or
 	// reopened a finding the platform closed by itself ("not fixed").
 	ActionFindingClosureConfirmed  Action = "finding.closure_confirmed"
@@ -353,6 +356,9 @@ const (
 	// tenant's duplicate repository assets together: counts, and the run id.
 	// One entry per tenant per run.
 	ActionAssetsMerged Action = "assets.merged"
+	// ActionFindingSLACorrected records one run of the sla-correct command on
+	// a tenant: deadlines put back (or a run reverted), counts and the run id.
+	ActionFindingSLACorrected Action = "finding.sla_corrected"
 	// ActionWebEndpointsBackfilled records one run of the refingerprint
 	// command recording the endpoints a tenant's open findings prove
 	// (-finding-endpoints): counts and the run id. One entry per tenant per
@@ -415,8 +421,14 @@ const (
 	ActionAuthMFARecoveryCodeUsed         Action = "auth.mfa_recovery_code_used"
 	ActionAuthMFARecoveryCodesRegenerated Action = "auth.mfa_recovery_codes_regenerated"
 	ActionAuthMFAReplaced                 Action = "auth.mfa_replaced"
-	ActionAuthSessionRevoked              Action = "auth.session_revoked"
-	ActionAuthPasswordChanged             Action = "auth.password_changed"
+	// ActionAuthSetupCodeRequested: an owner asked for a two-factor setup code
+	// by mail, sent or refused. The code is never recorded.
+	ActionAuthSetupCodeRequested Action = "auth.setup_code_requested"
+	// ActionPlatformUserSetupCodeIssued: a two-factor setup code handed out
+	// from the console, recorded in the organization it is for.
+	ActionPlatformUserSetupCodeIssued Action = "platform_user.setup_code_issued"
+	ActionAuthSessionRevoked          Action = "auth.session_revoked"
+	ActionAuthPasswordChanged         Action = "auth.password_changed"
 	// A social sign-in identity (Google, GitHub, Microsoft) was linked to or
 	// unlinked from the account: by the person from Account > Security or
 	// after signing in to the account. Older rows may carry how=automatic from a
@@ -648,6 +660,19 @@ const (
 	ActionSSOChangeRequested Action = "sso.change_requested"
 	ActionSSOChangeApproved  Action = "sso.change_approved"
 	ActionSSOChangeRejected  Action = "sso.change_rejected"
+	// ActionSSOOwnerSetupChanged: the platform administrator changed whether
+	// owners may set up their organization's sign-in.
+	ActionSSOOwnerSetupChanged Action = "sso.owner_setup_changed"
+	// An organization's own sign-in setup, before it is turned on.
+	ActionSSODraftSaved     Action = "sso.draft_saved"
+	ActionSSODraftTested    Action = "sso.draft_tested"
+	ActionSSODraftSentBack  Action = "sso.draft_sent_back"
+	ActionSSODraftDiscarded Action = "sso.draft_discarded"
+	// A platform administrator turned a sign-in connection off at once, locked
+	// the sign-in setup, or let connections be changed again.
+	ActionSSOConnectionTurnedOff Action = "sso.connection_turned_off"
+	ActionSSOLocked              Action = "sso.locked"
+	ActionSSOUnlocked            Action = "sso.unlocked"
 	// Trusted organizations (RFC-058): recorded in both organizations' logs.
 	ActionSSOTrustRequested Action = "sso.trust_requested"
 	ActionSSOTrustAccepted  Action = "sso.trust_accepted"
@@ -988,6 +1013,10 @@ const (
 	// it reads the same gated pentest data a tools/call does.
 	ActionMCPPromptGotten Action = "mcp.prompt_gotten"
 
+	// ActionMCPKeyRefused records an API key of this organization presented
+	// at another organization's own MCP address.
+	ActionMCPKeyRefused Action = "mcp.key_refused"
+
 	// ActionAuditChainRebaselined records an admin re-signing the tenant's
 	// tamper-evident audit hash-chain (POST /audit-logs/rebaseline). The
 	// overwritten hashes are archived in audit_chain_rebaseline_entries.
@@ -1050,14 +1079,14 @@ func (a Action) IsValid() bool {
 		ActionComponentCreated, ActionComponentUpdated, ActionComponentDeleted,
 		ActionVulnerabilityCreated, ActionVulnerabilityUpdated, ActionVulnerabilityDeleted,
 		ActionFindingCreated, ActionFindingUpdated, ActionFindingDeleted, ActionFindingStatusChanged,
-		ActionFindingTriaged, ActionFindingVerified, ActionFindingAssigned, ActionFindingUnassigned, ActionFindingCommented, ActionFindingBulkUpdated,
+		ActionFindingTriaged, ActionFindingVerified, ActionFindingAssigned, ActionFindingUnassigned, ActionFindingReviewerSet, ActionFindingReviewerCleared, ActionFindingCommented, ActionFindingBulkUpdated,
 		ActionFindingClosureConfirmed, ActionFindingClosureDismissed, ActionFindingAutoCloseReopened, ActionFindingKeepOpenEnded,
 		ActionFindingEvidenceAdded, ActionFindingEvidenceDeleted, ActionFindingEvidenceUpdated, ActionFindingProofOverridden, ActionFindingRemediationStepAdded,
 		ActionFindingTicketLinked, ActionFindingTicketUnlinked,
 		ActionFindingRetestRequested, ActionFindingEvidenceRevealed, ActionFindingVerificationChecklistUpdated, ActionFindingClassified, ActionFindingTagsChanged,
 		ActionFindingRetestCheckSaved, ActionFindingRetestCheckRemoved, ActionFindingRetestCheckApproved,
 		ActionFindingCommentReactionRemoved, ActionFindingCommentEdited, ActionFindingCommentDeleted, ActionFindingDuplicateMarked, ActionFindingLocationChanged, ActionFindingIssueUnlinked, ActionFindingBountyReportChanged,
-		ActionFindingsRefingerprinted, ActionFindingsReclassified, ActionAssetsMerged, ActionWebEndpointsBackfilled,
+		ActionFindingsRefingerprinted, ActionFindingsReclassified, ActionAssetsMerged, ActionFindingSLACorrected, ActionWebEndpointsBackfilled,
 		ActionFindingSeverityChanged, ActionFindingSeverityRequested, ActionFindingSeverityRequestClosed,
 		ActionBranchCreated, ActionBranchUpdated, ActionBranchDeleted, ActionBranchScanned, ActionBranchSetDefault,
 		ActionSLAPolicyCreated, ActionSLAPolicyUpdated, ActionSLAPolicyDeleted,
@@ -1065,7 +1094,7 @@ func (a Action) IsValid() bool {
 		ActionScanStarted, ActionScanCompleted, ActionScanFailed,
 		ActionAuthLogin, ActionAuthLogout, ActionAuthRegister, ActionAuthFailed, ActionPermissionDenied, ActionTokenRevoked,
 		ActionAuthMFAEnabled, ActionAuthMFADisabled, ActionAuthMFAReset, ActionAuthMFAFailed, ActionAuthMFARecoveryCodeUsed,
-		ActionAuthMFARecoveryCodesRegenerated, ActionAuthMFAReplaced, ActionAuthSessionRevoked, ActionAuthPasswordChanged,
+		ActionAuthMFARecoveryCodesRegenerated, ActionAuthMFAReplaced, ActionAuthSetupCodeRequested, ActionPlatformUserSetupCodeIssued, ActionAuthSessionRevoked, ActionAuthPasswordChanged,
 		ActionAuthStepUp, ActionAuthStepUpFailed, ActionAuthIdentityLinked, ActionAuthIdentityUnlinked,
 		ActionSettingsUpdated, ActionDataExported, ActionDataImported,
 		ActionSensorCreated, ActionSensorUpdated, ActionSensorDeleted,
@@ -1101,8 +1130,10 @@ func (a Action) IsValid() bool {
 		ActionSSOBreakGlassUsed,
 		ActionSSOVerifiedDomainJITChanged, ActionSSOVerifiedDomainSignupPolicyChanged,
 		ActionMemberJoinedByDomain, ActionJoinRequestCreated, ActionJoinRequestApproved, ActionJoinRequestRejected,
-		ActionSSOChangeRequested, ActionSSOChangeApproved, ActionSSOChangeRejected,
+		ActionSSOChangeRequested, ActionSSOChangeApproved, ActionSSOChangeRejected, ActionSSOOwnerSetupChanged,
+		ActionSSOConnectionTurnedOff, ActionSSOLocked, ActionSSOUnlocked,
 		ActionSSOTrustRequested, ActionSSOTrustAccepted, ActionSSOTrustUpdated, ActionSSOTrustRevoked,
+		ActionSSODraftSaved, ActionSSODraftTested, ActionSSODraftSentBack, ActionSSODraftDiscarded,
 		ActionSCIMGroupMappingsUpdated,
 		ActionCapabilityCreated, ActionCapabilityUpdated, ActionCapabilityDeleted,
 		ActionToolCreated, ActionToolUpdated, ActionToolDeleted, ActionToolCapabilitiesSet,
@@ -1167,7 +1198,7 @@ func (a Action) IsValid() bool {
 		ActionRemediationCampaignCreated, ActionRemediationCampaignUpdated,
 		ActionRemediationCampaignStatusChanged, ActionRemediationCampaignDeleted, ActionRemediationCampaignMigrated,
 		ActionRemediationCampaignEpicDone,
-		ActionMCPToolCalled, ActionMCPPromptGotten, ActionAssistantToolCalled,
+		ActionMCPToolCalled, ActionMCPPromptGotten, ActionMCPKeyRefused, ActionAssistantToolCalled,
 		ActionAuditChainRebaselined, ActionAuditLogExported:
 		return true
 	}
@@ -1204,7 +1235,7 @@ func (a Action) Category() string {
 	case ActionVulnerabilityCreated, ActionVulnerabilityUpdated, ActionVulnerabilityDeleted:
 		return "vulnerability"
 	case ActionFindingCreated, ActionFindingUpdated, ActionFindingDeleted, ActionFindingStatusChanged,
-		ActionFindingTriaged, ActionFindingVerified, ActionFindingAssigned, ActionFindingUnassigned, ActionFindingCommented, ActionFindingBulkUpdated,
+		ActionFindingTriaged, ActionFindingVerified, ActionFindingAssigned, ActionFindingUnassigned, ActionFindingReviewerSet, ActionFindingReviewerCleared, ActionFindingCommented, ActionFindingBulkUpdated,
 		ActionFindingClosureConfirmed, ActionFindingClosureDismissed, ActionFindingAutoCloseReopened, ActionFindingKeepOpenEnded,
 		ActionFindingEvidenceAdded, ActionFindingEvidenceDeleted, ActionFindingEvidenceUpdated, ActionFindingProofOverridden, ActionFindingRemediationStepAdded,
 		ActionFindingTicketLinked, ActionFindingTicketUnlinked,
@@ -1221,7 +1252,7 @@ func (a Action) Category() string {
 		return "scan"
 	case ActionAuthLogin, ActionAuthLogout, ActionAuthRegister, ActionAuthFailed, ActionPermissionDenied, ActionTokenRevoked,
 		ActionAuthMFAEnabled, ActionAuthMFADisabled, ActionAuthMFAReset, ActionAuthMFAFailed, ActionAuthMFARecoveryCodeUsed,
-		ActionAuthMFARecoveryCodesRegenerated, ActionAuthMFAReplaced, ActionAuthSessionRevoked, ActionAuthPasswordChanged,
+		ActionAuthMFARecoveryCodesRegenerated, ActionAuthMFAReplaced, ActionAuthSetupCodeRequested, ActionPlatformUserSetupCodeIssued, ActionAuthSessionRevoked, ActionAuthPasswordChanged,
 		ActionAuthStepUp, ActionAuthStepUpFailed, ActionAuthIdentityLinked, ActionAuthIdentityUnlinked:
 		return "security"
 	case ActionSettingsUpdated:
@@ -1310,7 +1341,7 @@ func (a Action) Category() string {
 		ActionRemediationCampaignStatusChanged, ActionRemediationCampaignDeleted, ActionRemediationCampaignMigrated,
 		ActionRemediationCampaignEpicDone:
 		return "remediation_campaign"
-	case ActionMCPToolCalled, ActionMCPPromptGotten:
+	case ActionMCPToolCalled, ActionMCPPromptGotten, ActionMCPKeyRefused:
 		return "mcp"
 	case ActionAssistantToolCalled:
 		return "assistant"
@@ -1320,8 +1351,10 @@ func (a Action) Category() string {
 		ActionSSOIdentityProviderCreated, ActionSSOIdentityProviderUpdated, ActionSSOIdentityProviderDeleted,
 		ActionSSOVerifiedDomainAdded, ActionSSOVerifiedDomainVerified, ActionSSOVerifiedDomainDeleted,
 		ActionSSOVerifiedDomainJITChanged, ActionSSOBreakGlassUsed,
-		ActionSSOChangeRequested, ActionSSOChangeApproved, ActionSSOChangeRejected,
+		ActionSSOChangeRequested, ActionSSOChangeApproved, ActionSSOChangeRejected, ActionSSOOwnerSetupChanged,
+		ActionSSOConnectionTurnedOff, ActionSSOLocked, ActionSSOUnlocked,
 		ActionSSOTrustRequested, ActionSSOTrustAccepted, ActionSSOTrustUpdated, ActionSSOTrustRevoked,
+		ActionSSODraftSaved, ActionSSODraftTested, ActionSSODraftSentBack, ActionSSODraftDiscarded,
 		ActionSCIMGroupMappingsUpdated:
 		return "sso"
 	}
@@ -1515,7 +1548,8 @@ func SeverityForAction(a Action) Severity {
 		ActionSSOIdentityProviderCreated, ActionSSOIdentityProviderUpdated, ActionSSOIdentityProviderDeleted,
 		ActionSSOVerifiedDomainAdded, ActionSSOVerifiedDomainVerified, ActionSSOVerifiedDomainDeleted,
 		ActionSSOVerifiedDomainJITChanged,
-		ActionSSOChangeRequested, ActionSSOChangeApproved, ActionSSOChangeRejected,
+		ActionSSOChangeRequested, ActionSSOChangeApproved, ActionSSOChangeRejected, ActionSSOOwnerSetupChanged,
+		ActionSSOConnectionTurnedOff, ActionSSOLocked, ActionSSOUnlocked,
 		ActionSCIMGroupMappingsUpdated,
 		ActionUserSuspended, ActionUserDeactivated,
 		ActionAuthMFADisabled, ActionAuthMFAReset, ActionAuthMFAFailed, ActionAuthMFARecoveryCodeUsed,
@@ -1555,7 +1589,7 @@ func SeverityForAction(a Action) Severity {
 
 	// Medium - important changes
 	case ActionUserCreated, ActionUserActivated,
-		ActionAuthMFAEnabled, ActionAuthMFARecoveryCodesRegenerated, ActionAuthMFAReplaced, ActionAuthSessionRevoked, ActionAuthPasswordChanged,
+		ActionAuthMFAEnabled, ActionAuthMFARecoveryCodesRegenerated, ActionAuthMFAReplaced, ActionAuthSetupCodeRequested, ActionPlatformUserSetupCodeIssued, ActionAuthSessionRevoked, ActionAuthPasswordChanged,
 		ActionAuthStepUp,
 		ActionTenantCreated, ActionTenantUpdated, ActionTenantModulesUpdated,
 		ActionTenantRiskScoringUpdated, ActionTenantRiskScoresRecalculated, ActionTenantAssetSourceUpdated,
@@ -1564,7 +1598,7 @@ func SeverityForAction(a Action) Severity {
 		ActionAssetProviderAddressesMoved, ActionAssetProviderAddressesRestored,
 		ActionAssetLifecycleSnoozed, ActionAssetLifecycleUnsnoozed, ActionAssetAttributionDecided,
 		ActionAssetAttributionAutoConfirmed, ActionAssetAttributionChildrenLinked,
-		ActionAssetCreateMerged, ActionAssetGovernedTagsChanged, ActionFindingsRefingerprinted, ActionFindingsReclassified, ActionAssetsMerged, ActionWebEndpointsBackfilled,
+		ActionAssetCreateMerged, ActionAssetGovernedTagsChanged, ActionFindingsRefingerprinted, ActionFindingsReclassified, ActionAssetsMerged, ActionFindingSLACorrected, ActionWebEndpointsBackfilled,
 		ActionAssetBulkStatusChanged, ActionAssetBulkTagsChanged, ActionAssetKeptHidden, ActionAssetCrownJewelChanged, ActionAssetImported, ActionAssetRenamed,
 		ActionMemberAdded, ActionInvitationAccepted,
 		ActionCampaignCreated, ActionCampaignUpdated, ActionCampaignStatusChanged,
@@ -1592,6 +1626,7 @@ func SeverityForAction(a Action) Severity {
 		ActionScannerTemplateDeprecated, ActionScannerTemplateDeleted,
 		ActionRuleSourceCreated, ActionRuleSourceUpdated, ActionRuleSourceDeleted,
 		ActionRuleOverrideCreated, ActionRuleOverrideUpdated, ActionRuleOverrideDeleted,
+		ActionSSODraftSaved, ActionSSODraftDiscarded,
 		ActionIngestFailed, ActionIngestPartialSuccess:
 		return SeverityMedium
 

@@ -44,6 +44,7 @@ import { useFindingTriage } from '../hooks/use-finding-triage'
 import { findingDescription, isTriageLocked, toFindingDetail } from '../lib/finding-detail'
 import { displayTitle } from '../lib/finding-display'
 import { closureReasonLabel } from '../lib/closure'
+import { activityReasonText } from '../lib/activity-reasons'
 import {
   APPROVAL_STATUS_CONFIG,
   FINDING_STATUS_CONFIG,
@@ -67,6 +68,7 @@ import { FindingApprovalBand } from './detail/finding-approval-band'
 import { FindingDecisionReviewBand } from './detail/finding-decision-review-band'
 import { FindingKeptOpenBand } from './detail/finding-kept-open-band'
 import { FindingOutOfScopeBand } from './detail/finding-out-of-scope-band'
+import { FindingHeldBand } from './detail/finding-held-band'
 import { FindingFixCard } from './detail/finding-fix-card'
 import { FindingTaskBand } from '@/features/remediation-hub/components/finding-task-band'
 import { FindingAssetName } from './detail/finding-asset-name'
@@ -388,7 +390,11 @@ export function FindingDetailDrawer({
                 />
                 {listNav && !taskNav && <DrawerListNav nav={listNav} />}
                 {triage.status === detail.status && (
-                  <FindingTurnLine turn={detail.turn} className="basis-full" />
+                  <FindingTurnLine
+                    turn={detail.turn}
+                    reviewer={detail.reviewer}
+                    className="basis-full"
+                  />
                 )}
                 {locked && <TriageLockedNote className="basis-full" />}
               </>
@@ -432,6 +438,7 @@ export function FindingDetailDrawer({
               </nav>
             )}
             <FindingOutOfScopeBand finding={detail} />
+            <FindingHeldBand finding={detail} />
             <FindingApprovalBand findingId={detail.id} />
             <FindingDecisionReviewBand findingId={detail.id} />
             <FindingKeptOpenBand findingId={detail.id} />
@@ -526,7 +533,10 @@ export function FindingDetailDrawer({
                           <p className="line-clamp-2 text-destructive">
                             {t('findings.drawer.reason', 'Reason:')}{' '}
                             <span dir="auto" className="[unicode-bidi:isolate]">
-                              {toDisplayText(a.rejection_reason, 500)}
+                              {/* The platform closes a request with a reason code. */}
+                              {(a.status === 'canceled' &&
+                                activityReasonText(a.rejection_reason, t)) ||
+                                toDisplayText(a.rejection_reason, 500)}
                             </span>
                           </p>
                         )}

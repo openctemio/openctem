@@ -34,10 +34,10 @@ export function AIButtonNotice({
   if (!settings.enabled) {
     reasons.push(
       canEdit
-        ? t('settings.ai.noButton.off', 'AI triage is off. Turn it on below.')
+        ? t('settings.ai.noButton.off', 'AI check is off. Turn it on below.')
         : t(
             'settings.ai.noButton.offReader',
-            'AI triage is off. An owner or administrator turns it on.'
+            'AI check is off. An owner or administrator turns it on.'
           )
     )
   }
@@ -78,11 +78,19 @@ export function AIButtonNotice({
       )
     )
   }
+  if (config.reason === 'own_limit_reached') {
+    reasons.push(
+      t(
+        'settings.ai.noButton.ownLimit',
+        'Your organization’s own monthly AI limit is used up. Change it under Limits, or wait for next month.'
+      )
+    )
+  }
   if (!canTrigger) {
     reasons.push(
       t(
         'settings.ai.noButton.role',
-        'Your role does not include starting AI triage. Ask an administrator for it.'
+        'Your role does not include giving findings to AI. Ask an administrator for it.'
       )
     )
   }
@@ -92,7 +100,7 @@ export function AIButtonNotice({
     <Alert role="status" aria-labelledby={titleId}>
       <AlertTriangle className="h-4 w-4" aria-hidden />
       <AlertTitle id={titleId}>
-        {t('settings.ai.noButton.title', 'AI triage button is not shown')}
+        {t('settings.ai.noButton.title', 'AI check button is not shown')}
       </AlertTitle>
       <AlertDescription>
         {reasons.map((text) => (

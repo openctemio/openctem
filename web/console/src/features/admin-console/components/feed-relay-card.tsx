@@ -313,7 +313,10 @@ export function FeedRelayCard({ canEdit }: { canEdit: boolean }) {
   const sensorName = (id?: string) =>
     (id && names.get(id)) || t('admin.feedRelay.unknownSensor', 'A sensor that is no longer listed')
   const eligible = data.candidates.filter((c) => c.eligible)
-  const ineligible = data.candidates.filter((c) => !c.eligible)
+  // A chosen relay that is no longer offered (retired, disabled, deleted)
+  // stays listed with a checkbox, so that it can be unticked.
+  const chosenNotOffered = data.sensor_ids.filter((id) => !eligible.some((c) => c.id === id))
+  const ineligible = data.candidates.filter((c) => !c.eligible && !chosenNotOffered.includes(c.id))
   const samePick =
     picked.length === data.sensor_ids.length && picked.every((id) => data.sensor_ids.includes(id))
   const dirty = mode !== data.mode || (mode === 'relay' && !samePick)
@@ -536,6 +539,28 @@ export function FeedRelayCard({ canEdit }: { canEdit: boolean }) {
                 <legend className="font-medium">
                   {t('admin.feedRelay.pickTitle', 'Relay sensors (one to three)')}
                 </legend>
+                {chosenNotOffered.length > 0 && (
+                  <ul className="space-y-1.5" data-testid="feed-relay-unusable">
+                    {chosenNotOffered.map((id) => {
+                      const c = data.candidates.find((x) => x.id === id)
+                      return (
+                        <li key={id} className="flex flex-wrap items-center gap-2">
+                          <Checkbox
+                            id={`${groupId}-${id}`}
+                            checked={picked.includes(id)}
+                            onCheckedChange={(v) => toggle(id, v === true)}
+                          />
+                          <Label htmlFor={`${groupId}-${id}`}>{sensorName(id)}</Label>
+                          <span className="text-muted-foreground" data-reason={c?.reason}>
+                            {c
+                              ? ineligibleReasonText(c.reason, c.min_version, t)
+                              : t('admin.feedRelay.untickGone', 'Untick to remove it.')}
+                          </span>
+                        </li>
+                      )
+                    })}
+                  </ul>
+                )}
                 {eligible.length === 0 ? (
                   <p className="text-muted-foreground">
                     {t(
@@ -618,7 +643,7 @@ export function FeedRelayCard({ canEdit }: { canEdit: boolean }) {
           <p className="text-muted-foreground">
             {t(
               'admin.feedRelay.offlineHint',
-              'No sensor can reach the feeds? A super admin can switch to direct above, or load a signed offline feed bundle on the server.'
+              'No sensor can reach the feeds? A platform owner can switch to direct above, or load a signed offline feed bundle on the server.'
             )}{' '}
             <SafeExternalLink
               href={AIRGAP_GUIDE}

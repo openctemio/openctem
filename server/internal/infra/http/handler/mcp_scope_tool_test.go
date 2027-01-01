@@ -8,13 +8,15 @@ import (
 	"strings"
 	"testing"
 
+	scansvc "github.com/openctemio/openctem/server/internal/app/scan"
 	"github.com/openctemio/openctem/server/pkg/domain/bountyprogram"
 	scopedom "github.com/openctemio/openctem/server/pkg/domain/scope"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
 // scopeFake is the scope data of tenants: entries per tenant, program
-// exclusions and memberships, and an injectable failure.
+// exclusions and memberships, what the scan gate refuses, and injectable
+// failures.
 type scopeFake struct {
 	targets  map[string][]*scopedom.Target
 	excl     []bountyprogram.Exclusion
@@ -22,6 +24,16 @@ type scopeFake struct {
 	private  []shared.ID // private programs of the tenant
 	failList error
 	failProg error
+	gate     map[string]string // target -> the gate's refusal code
+	failGate error
+}
+
+func (f *scopeFake) DryRunTargets(_ context.Context, in scansvc.DryRunInput) ([]scansvc.DryRunResult, error) {
+	if f.failGate != nil {
+		return nil, f.failGate
+	}
+	code := f.gate[in.Targets[0]]
+	return []scansvc.DryRunResult{{Target: in.Targets[0], Allowed: code == "", Code: code}}, nil
 }
 
 func (f *scopeFake) ListActiveTargets(_ context.Context, tenant string) ([]*scopedom.Target, error) {
@@ -78,7 +90,7 @@ const otherTenant = "018f5a1e-0000-7000-8000-0000000000ee"
 func newScopeHandler(t *testing.T, f *scopeFake) *MCPHandler {
 	t.Helper()
 	h := newTestMCPWithPentest(&fakeFindingReader{}, &fakePentestReader{})
-	h.SetScopeCheck(f, f, f)
+	h.SetScopeCheck(f, f, f, f)
 	return h
 }
 
@@ -271,6 +283,43 @@ func TestCheckScope_LookupErrorRefuses(t *testing.T) {
 	for _, args := range []string{`{"target":"a.bounty.example","program_id":"` + prog.String() + `"}`, `{"target":"a.bounty.example"}`, `{"target":"a.nobody.example"}`} {
 		if d, _, _ := checkScope(t, h, scopePerms, args); d.Decision != scopeRefused || d.Reasons[0] != scopeReasonLookupFailed {
 			t.Fatalf("program lookup error must refuse, the same for every target: %+v", d)
+		}
+	}
+}
+
+// The scan gate takes an answer away, whatever the entries and program rules
+// say, and never gives one.
+func TestCheckScope_ScanGateRefuses(t *testing.T) {
+	prog := shared.NewID()
+	user, _ := shared.IDFromString(wtUser)
+	f := &scopeFake{members: map[string][]shared.ID{user.String(): {prog}}, targets: map[string][]*scopedom.Target{wtTenant: {
+		scopeEntry(t, wtTenant, "*.acme.example", scopedom.TierActive, nil),
+		scopeEntry(t, wtTenant, "*.bounty.example", scopedom.TierActive, &prog),
+	}}, gate: map[string]string{
+		"pay.acme.example": scopedom.RefusalExcluded, "pay.bounty.example": scopedom.RefusalExcluded,
+		"pay.nobody.example": scopedom.RefusalExcluded, "old.acme.example": scopedom.RefusalRejected,
+		"lan.acme.example": scopedom.RefusalInvalidTarget, "free.nobody.example": scopedom.RefusalNoEntry,
+	}}
+	h := newScopeHandler(t, f)
+	h.scopeLimiter = newTenantRateLimiter(6000, 100)
+	for args, want := range map[string]string{
+		`{"target":"pay.acme.example"}`:                                        scopedom.RefusalExcluded,
+		`{"target":"pay.bounty.example","program_id":"` + prog.String() + `"}`: scopedom.RefusalExcluded,
+		`{"target":"pay.nobody.example"}`:                                      scopedom.RefusalExcluded,
+		`{"target":"old.acme.example"}`:                                        scopedom.RefusalRejected,
+		`{"target":"lan.acme.example"}`:                                        scopedom.RefusalInvalidTarget,
+		`{"target":"free.nobody.example"}`:                                     scopeReasonNotDecided,
+		`{"target":"und.nobody.example"}`:                                      scopeReasonNotDecided,
+	} {
+		if d, text, _ := checkScope(t, h, scopePerms, args); d.Decision != scopeRefused || d.Via != nil || !slices.Equal(d.Reasons, []string{want}) {
+			t.Errorf("%s: %s, want refused %s", args, text, want)
+		}
+	}
+	f.failGate = errors.New("db down")
+	for _, args := range []string{`{"target":"app.acme.example"}`, `{"target":"und.nobody.example"}`} {
+		d, text, isErr := checkScope(t, h, scopePerms, args)
+		if isErr || d.Decision != scopeRefused || !slices.Equal(d.Reasons, []string{scopeReasonLookupFailed}) || strings.Contains(text, "db down") {
+			t.Errorf("gate error must refuse: %s", text)
 		}
 	}
 }

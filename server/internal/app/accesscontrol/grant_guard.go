@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/openctemio/openctem/server/pkg/domain/aiperm"
 	groupdom "github.com/openctemio/openctem/server/pkg/domain/group"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	roledom "github.com/openctemio/openctem/server/pkg/domain/role"
@@ -83,7 +84,7 @@ func (s *RoleService) loadGrantActor(ctx context.Context, tid roledom.ID, actorI
 		return grantActor{}, fmt.Errorf("load actor permissions: %w", err)
 	}
 	for _, p := range perms {
-		a.perms[p] = true
+		a.perms[aiperm.Canonical(p)] = true
 	}
 	return a, nil
 }

@@ -47,6 +47,7 @@ type fakeFindingReader struct {
 	gotListSpec   *filterspec.Spec
 	listTotal     int64
 	listCapped    bool
+	listData      []*vulnerability.Finding
 	gotCVESpec    *filterspec.Spec
 	gotCVEOpts    vulnerability.CVEListOptions
 	// scopeErr, when set, is returned by the scoped read paths so tests can
@@ -58,12 +59,18 @@ type fakeFindingReader struct {
 	// set, when set, is what GetFindingsWithScope knows; setReads counts it.
 	set      map[shared.ID]*vulnerability.Finding
 	setReads int
+	// aiChecks is what FindingAIChecks answers.
+	aiChecks map[shared.ID]vulnerability.FindingAICheck
 }
 
 func (f *fakeFindingReader) ListFindings(_ context.Context, in findingapp.ListFindingsInput) (pagination.Result[*vulnerability.Finding], error) {
 	f.gotTenant = in.TenantID
 	return pagination.NewResult([]*vulnerability.Finding{}, 0, pagination.Pagination{Page: 1, PerPage: 25}), nil
 }
+func (f *fakeFindingReader) CountHeldBySpec(context.Context, findingapp.FilterCaller, *filterspec.Spec) (int64, error) {
+	return 0, nil
+}
+
 func (f *fakeFindingReader) ListFindingsBySpec(_ context.Context, c findingapp.FilterCaller, spec *filterspec.Spec) (findingapp.FindingListPage, error) {
 	f.gotTenant, f.gotScopeUser, f.gotIsAdmin = c.TenantID, c.UserID, c.IsAdmin
 	f.gotListCaller, f.gotListSpec = c, spec
@@ -71,8 +78,16 @@ func (f *fakeFindingReader) ListFindingsBySpec(_ context.Context, c findingapp.F
 		return findingapp.FindingListPage{}, f.scopeErr
 	}
 	return findingapp.FindingListPage{TotalCapped: f.listCapped,
-		Result: pagination.NewResult([]*vulnerability.Finding{}, f.listTotal, pagination.Pagination{Page: spec.Page, PerPage: spec.PerPage})}, nil
+		Result: pagination.NewResult(f.listData, f.listTotal, pagination.Pagination{Page: spec.Page, PerPage: spec.PerPage})}, nil
 }
+func (f *fakeFindingReader) FindingPeople(context.Context, string, []*vulnerability.Finding) (map[shared.ID]vulnerability.FindingPeople, error) {
+	return nil, nil
+}
+
+func (f *fakeFindingReader) FindingAIChecks(context.Context, string, []*vulnerability.Finding) (map[shared.ID]vulnerability.FindingAICheck, error) {
+	return f.aiChecks, nil
+}
+
 func (f *fakeFindingReader) FindingTurns(_ context.Context, _ string, findings []*vulnerability.Finding) (map[shared.ID]vulnerability.FindingTurn, error) {
 	out := map[shared.ID]vulnerability.FindingTurn{}
 	for _, x := range findings {
@@ -319,8 +334,12 @@ func TestMCP_UnknownToolIsError(t *testing.T) {
 	h := newTestMCP(&fakeFindingReader{})
 	body := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"drop_tables","arguments":{}}}`
 	_, resp := doRPC(t, h, "tenant-a", body)
-	if resp.Error == nil {
-		t.Fatal("expected an error for an unknown tool")
+	var res struct {
+		IsError bool `json:"isError"`
+	}
+	_ = json.Unmarshal(resp.Result, &res)
+	if resp.Error != nil || !res.IsError {
+		t.Fatalf("expected an error result for an unknown tool: %+v %s", resp.Error, resp.Result)
 	}
 }
 

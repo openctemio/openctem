@@ -397,17 +397,21 @@ type InstanceObserver interface {
 
 // ConfigReportStore is implemented by a sensor repository that keeps
 // sensors' config reports (config_report.go). Every read and write is
-// scoped to the sensor's tenant.
+// scoped to the sensor's tenant. A shared sensor has no tenant: its report
+// is stored with none, and no tenant-scoped read returns it.
 type ConfigReportStore interface {
 	// SaveConfigReport stores r as the latest report of an active sensor of
-	// tenantID, points the sensor at digest with its health rollup and
+	// tenantID (nil: a shared sensor), points the sensor at digest with its health rollup and
 	// records digest as the one the sensor now holds. When digest is the
 	// stored one only received_at moves (changed false). saved is false
-	// when no active sensor of the tenant matched.
-	SaveConfigReport(ctx context.Context, tenantID, sensorID shared.ID, r *ConfigReport, digest, health string, at time.Time) (saved, changed bool, err error)
+	// when no such active sensor matched.
+	SaveConfigReport(ctx context.Context, tenantID *shared.ID, sensorID shared.ID, r *ConfigReport, digest, health string, at time.Time) (saved, changed bool, err error)
 	// GetConfigReport returns the stored report; ErrNotFound when the
 	// tenant's sensor has none.
 	GetConfigReport(ctx context.Context, tenantID, sensorID shared.ID) (*StoredConfigReport, error)
+	// GetSharedConfigReport returns the stored report of a shared sensor,
+	// for the console; ErrNotFound when it has none or is not shared.
+	GetSharedConfigReport(ctx context.Context, sensorID shared.ID) (*StoredConfigReport, error)
 }
 
 // ConfigCheckLister is implemented by a sensor repository that can read one
