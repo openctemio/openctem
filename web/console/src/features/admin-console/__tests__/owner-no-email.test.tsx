@@ -164,7 +164,12 @@ describe('Users tab without email', () => {
     await user.type(screen.getByLabelText('Reason'), 'The owner lost the first link')
     await user.click(screen.getByRole('button', { name: /create link/i }))
     await waitFor(() =>
-      expect(issueOwnerSetupLink).toHaveBeenCalledWith('u1', 't1', 'The owner lost the first link')
+      expect(issueOwnerSetupLink).toHaveBeenCalledWith(
+        'u1',
+        't1',
+        'The owner lost the first link',
+        undefined
+      )
     )
     expect(await screen.findByTestId('one-time-link')).toHaveTextContent(
       'https://app.example.com/set-password#token=tok'

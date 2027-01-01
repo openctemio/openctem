@@ -322,6 +322,7 @@ type MCPHandler struct {
 	// withdraw_request (SetActTools).
 	policies        mcpAIPolicyReader
 	actHour, actDay ActCounter
+	keyRefused      ActCounter
 	actRecords      RecordCounter
 	acts            MCPActServices
 	// signIns and signInRules are SetSignInCheck.
@@ -412,6 +413,7 @@ func NewMCPHandler(
 		unknownNames: newTenantRateLimiter(mcpUnknownNamePerMinute, mcpUnknownNameBurst),
 		actHour:      newMemoryActCounter(MCPActsPerHour, time.Hour),
 		actDay:       newMemoryActCounter(MCPActsPerDay, 24*time.Hour),
+		keyRefused:   newMemoryActCounter(1, MCPKeyRefusedWindow),
 		actRecords:   newMemoryActCounter(MCPActRecordsPerDay, 24*time.Hour),
 	}
 	h.tools = slices.Concat(h.buildTools(), h.buildGuideTools(), h.buildFinderTools())
@@ -424,6 +426,38 @@ func NewMCPHandler(
 // outcome). Nil-safe: when unset, tool calls run identically minus the audit.
 func (h *MCPHandler) SetAuditService(svc *auditapp.AuditService) {
 	h.audit = svc
+}
+
+// MCPKeyRefusedWindow is how long one audit entry stands for further tries of
+// the same key at another organization's address.
+const MCPKeyRefusedWindow = time.Hour
+
+// SetKeyRefusedLimit sets the counter that keeps those entries to one per
+// window across replicas. Without it the handler counts in memory.
+func (h *MCPHandler) SetKeyRefusedLimit(c ActCounter) { h.keyRefused = c }
+
+// KeyAtOtherAddress records, in the key's own organization, that an API key
+// was presented at another organization's address. One entry a window for a
+// key, whatever addresses it tries. The other organization is not named.
+func (h *MCPHandler) KeyAtOtherAddress(r *http.Request) {
+	ctx := r.Context()
+	keyID, tenantID := middleware.GetAPIKeyID(ctx), middleware.GetTenantID(ctx)
+	if h.audit == nil || keyID == "" || tenantID == "" {
+		return
+	}
+	// A counter that cannot be read must not lose the entry.
+	res, err := h.keyRefused.Allow(ctx, keyID)
+	if err != nil {
+		h.logger.Warn("mcp: count refused key", "error", logger.SanitizeError(err))
+	} else if !res.Allowed {
+		return
+	}
+	event := auditapp.NewDeniedEvent(auditdom.ActionMCPKeyRefused, auditdom.ResourceTypeAPIKey, keyID, "another_organization_address").
+		WithSeverity(auditdom.SeverityMedium).
+		WithMessage("API key refused at the MCP address of another organization").
+		WithMetadata("api_key_id", keyID).
+		WithMetadata("api_key_prefix", middleware.GetAPIKeyPrefix(ctx))
+	auditapp.RecordOrWarn(ctx, h.logger, h.audit, mcpAuditContext(r, tenantID), event)
 }
 
 // ServeHTTP handles a single JSON-RPC 2.0 request over HTTP POST. The tenant is

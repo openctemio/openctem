@@ -4,6 +4,9 @@ import (
 	"encoding/json"
 	"net/http"
 
+	"github.com/go-chi/chi/v5"
+
+	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/brand"
 	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
 	"github.com/openctemio/openctem/server/pkg/dpop"
@@ -35,6 +38,18 @@ type protectedResourceMetadata struct {
 	DPoPBoundAccessTokensRequired bool     `json:"dpop_bound_access_tokens_required"`
 }
 
+// ServeOwn answers GET on the well-known location of one organization's own
+// address: the same document, naming that address. Any well-formed id is
+// answered and nothing is looked up, so it tells nothing about who exists.
+func (h *MCPResourceMetadataHandler) ServeOwn(w http.ResponseWriter, r *http.Request) {
+	tenantID, ok := mcpoauth.ParseAddressKey(chi.URLParam(r, "key"))
+	if !ok {
+		apierror.NotFound("Page").WriteJSON(w)
+		return
+	}
+	h.serve(w, h.endpoints.ResourceFor(tenantID))
+}
+
 // Serve answers GET on both well-known locations: the one with the MCP path
 // inserted and the root fallback. The document is public, static and holds
 // no tenant data, so any origin may read it (browser-based MCP clients).
@@ -43,13 +58,17 @@ type protectedResourceMetadata struct {
 // client derived the metadata URL from; both locations describe the same
 // single resource.
 func (h *MCPResourceMetadataHandler) Serve(w http.ResponseWriter, _ *http.Request) {
+	h.serve(w, h.endpoints.Resource)
+}
+
+func (h *MCPResourceMetadataHandler) serve(w http.ResponseWriter, resource string) {
 	scopes := mcpoauth.OfferedScopes()
 	names := make([]string, len(scopes))
 	for i, s := range scopes {
 		names[i] = string(s)
 	}
 	doc := protectedResourceMetadata{
-		Resource:                      h.endpoints.Resource,
+		Resource:                      resource,
 		AuthorizationServers:          []string{h.endpoints.Issuer},
 		ScopesSupported:               names,
 		BearerMethodsSupported:        []string{"header"},

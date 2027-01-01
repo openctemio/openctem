@@ -447,7 +447,7 @@ organization.
 | # | Decision |
 |---|---|
 | MA1 | The API is the authorization server; issuer = `APP_URL`; an `oauth` gateway plane. |
-| MA2 | One resource, `${APP_URL}/api/v1/mcp`; the organization is chosen at consent, not in the URL. |
+| MA2 | One resource, `${APP_URL}/api/v1/mcp`; the organization is chosen at consent, not in the URL. Amended 2026-12-31: each organization also has its own resource, `${APP_URL}/api/v1/mcp/o/<id>`, so that one client can hold several organizations side by side ([mcp-authorization.md](../architecture/mcp-authorization.md#identifiers)). |
 | MA3 | Grant types: `authorization_code` and `refresh_token`; amended 2026-11-01: plus the device authorization grant (§6a, MA27). |
 | MA4 | The person authenticates with the existing sign-in; the organization's SSO and MFA rules apply through the normal organization switch. |
 | MA5 | Consent on every authorization; `prompt=none` refused. |
