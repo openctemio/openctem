@@ -124,6 +124,8 @@ internal/infra/postgres/exposure_repository.go:ExposureRepository.selectQuery	pe
 internal/infra/postgres/finding_acceptance_expiry.go:FindingAcceptanceExpiryRepository.ExpireStaleRequests	a decision on a named finding; its asset's scope does not change it
 internal/infra/postgres/finding_acceptance_expiry.go:FindingAcceptanceExpiryRepository.ListDue	a decision on a named finding; its asset's scope does not change it
 internal/infra/postgres/finding_acceptance_expiry.go:FindingAcceptanceExpiryRepository.endAcceptance	a decision on a named finding; its asset's scope does not change it
+internal/infra/postgres/finding_ai_result_repository.go:aiChecksSQL	reads findings somebody already named by id
+internal/infra/postgres/finding_ai_result_repository.go:currentAIResult	a decision on a named finding; its asset's scope does not change it
 internal/infra/postgres/finding_alias_rekey.go:FindingIssueLinkRepository.aliasCandidates	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_alias_rekey.go:FindingIssueLinkRepository.rekeyAlias	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_alias_rekey.go:keyHolder	keeps records: matches or changes findings by key, shows and counts none

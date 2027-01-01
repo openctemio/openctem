@@ -1305,6 +1305,7 @@
   "findings.filter.edit": "Sửa bộ lọc {filter}",
   "findings.filter.editTitle": "Sửa bộ lọc {field}",
   "findings.filter.field.acceptance_expires_at": "Hết hạn chấp nhận rủi ro",
+  "findings.filter.field.ai_checked": "AI đã kiểm tra",
   "findings.filter.field.asset_criticality": "Mức độ quan trọng của tài sản",
   "findings.filter.field.asset_domain": "Tên miền",
   "findings.filter.field.asset_group_id": "Nhóm tài sản",

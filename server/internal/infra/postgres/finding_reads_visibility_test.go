@@ -232,6 +232,8 @@ func TestFindingReads_DetectorSeesTheFixedReads(t *testing.T) {
 //
 // Entries are only removed, never added without review.
 var findingReadsReviewed = map[string]string{
+	"aiChecks":                                                 "by id: what an AI concluded about findings the caller has read as the person (a page of the list, one finding, or the one a comment goes on)",
+	"currentAIResult":                                          "writer: the standing conclusion of the finding a comment goes on, which the handler read as the person; decides whether the new one takes its place",
 	"FindingRepository.SecretPlaces":                           "lines leaked secrets were reported on, used only to hide code; no finding reaches a reader",
 	"FindingRepository.MoveReviewers":                          "writer: sets the reviewer of findings the service has read as the person (never a pentest finding), and returns the ids it moved out of those given",
 	"lockAIChangeFindings":                                     "writer: the values before a change of the findings its caller names and the person may change, kept for the record; nothing is returned to anybody",
