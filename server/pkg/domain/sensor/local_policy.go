@@ -296,7 +296,7 @@ func (r *LocalPolicyReport) RefusesPrivate() bool {
 
 // PrivateTargetsHostHint tells an operator how a sensor's host allows
 // private targets.
-const PrivateTargetsHostHint = "the host owner sets SENSOR_ALLOW_PRIVATE_TARGETS=1 for the sensor and restarts it"
+const PrivateTargetsHostHint = "the host owner runs: sudo touch /etc/openctem/allow-private; an older sensor needs SENSOR_ALLOW_PRIVATE_TARGETS=1 and a restart"
 
 // LocalPolicyFileHint tells an operator where a sensor's local policy is
 // edited: the file the multi-sensor install writes per sensor, or the

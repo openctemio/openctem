@@ -111,7 +111,6 @@
   "features/scanner-templates/components/scanner-templates-section.tsx": 2,
   "features/scm-connections/components/edit-connection-dialog.tsx": 4,
   "features/scm-connections/schemas/scm-connection.schema.ts": 6,
-  "features/shared/components/detail-checklist.tsx": 2,
   "features/shared/components/detail-sheet.tsx": 1,
   "features/shared/components/multi-select.tsx": 1,
   "features/shared/components/section-tabs.tsx": 1,

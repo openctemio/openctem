@@ -36,6 +36,7 @@ import { Can, Permission } from '@/lib/permissions'
 import { safeInternalHref } from '@/lib/safe-href'
 import { cn } from '@/lib/utils'
 import { VerifyDomainDialog } from '@/features/attack-surface/components/easm-verify-domain-dialog'
+import { Snippet } from '@/features/sensors/components/sensor-install-snippets'
 import {
   groupRefusals,
   internalAddressOf,
@@ -46,6 +47,9 @@ import {
 } from '../../lib/refusal-groups'
 import { intensityForTier, type ProbeTier } from '../../lib/scan-intensity'
 import { formatNumber } from '@/lib/app-locale'
+
+/** The command a sensor host's owner runs to allow internal targets. */
+const ALLOW_PRIVATE_COMMAND = 'sudo touch /etc/openctem/allow-private'
 
 /** Examples shown before "Show all". */
 export const GROUP_EXAMPLES = 5
@@ -187,6 +191,16 @@ function useGroupTitle(g: RefusalGroup): string {
         '{count} resolve to private addresses outside every scan zone',
         vars
       )
+    case 'sensorPrivate':
+      return t(
+        'scans.groups.sensorPrivate',
+        "{count} internal targets; the sensor's host does not allow internal scans yet",
+        vars
+      )
+    case 'sensorNew':
+      return t('scans.groups.sensorNew', '{count} targets wait for a sensor that may scan', vars)
+    case 'zoneChoice':
+      return t('scans.groups.zoneChoice', '{count} targets are in more than one scan zone', vars)
     case 'unresolved':
       return t('scans.groups.unresolved', '{count} do not resolve in DNS', vars)
     case 'entry':
@@ -235,6 +249,21 @@ function useGroupHint(g: RefusalGroup): string {
       return t(
         'scans.groups.zoneHint',
         'No scan zone covers this private range: add a zone and put the sensor that can reach it in it.'
+      )
+    case 'sensorPrivate':
+      return t(
+        'scans.groups.sensorPrivateHint',
+        "Ask the host's owner to run this command on the sensor's host, then check again. An older sensor needs an update first."
+      )
+    case 'sensorNew':
+      return t(
+        'scans.groups.sensorNewHint',
+        'The sensors of this zone are new and only look, they do not scan. Open the sensor and allow scanning.'
+      )
+    case 'zoneChoice':
+      return t(
+        'scans.groups.zoneChoiceHint',
+        'Several sites use this address range. Pick the scan zone for this scan.'
       )
     case 'unresolved':
       return t(
@@ -294,6 +323,20 @@ function GroupSection({
   const bodyId = `refusal-group-${group.key.replace(/[^a-z0-9]/gi, '-')}`
   const zonesHref = safeInternalHref('/sensors?tab=zones')
   const scopeHref = safeInternalHref('/scope')
+  // The sensor the server named in its fix (the caller's own sensor).
+  const sensorId =
+    group.kind === 'sensorPrivate' || group.kind === 'sensorNew'
+      ? group.results
+          .flatMap((r) => r.fixes ?? [])
+          .find((f) => f.action === 'allow_private_targets' || f.action === 'trust_sensor')?.id
+      : undefined
+  const sensorHref = sensorId
+    ? safeInternalHref(`/sensors?sensor=${encodeURIComponent(sensorId)}`)
+    : undefined
+  // Removing targets is never the suggested step where the sensor or the zone
+  // is what has to change.
+  const needsSetup =
+    group.kind === 'sensorPrivate' || group.kind === 'sensorNew' || group.kind === 'zoneChoice'
 
   // The server's remedies the form can act on here, in its order; remove is
   // always possible, so it is kept (last) even when the answer predates it.
@@ -317,7 +360,7 @@ function GroupSection({
   if (!remedies.some((r) => r.action === 'remove')) remedies.push({ action: 'remove', domains: [] })
 
   const remedyButton = (r: GroupRemedy, i: number) => {
-    const primary = i === 0
+    const primary = i === 0 && !(needsSetup && r.action === 'remove')
     const common = {
       type: 'button' as const,
       size: 'sm' as const,
@@ -415,7 +458,18 @@ function GroupSection({
                 : t('scans.groups.showAll', 'Show all {count}', { count: group.results.length })}
             </Button>
           )}
+          {group.kind === 'sensorPrivate' && (
+            <Snippet
+              text={ALLOW_PRIVATE_COMMAND}
+              label={t('scans.groups.sensorPrivateCommand', 'Command for the sensor host')}
+            />
+          )}
           <div className="flex flex-wrap items-center gap-2 pt-1" data-testid="refusal-remedies">
+            {sensorHref && (
+              <Button asChild type="button" size="sm">
+                <Link href={sensorHref}>{t('scans.groups.openSensor', 'Open the sensor')}</Link>
+              </Button>
+            )}
             {remedies.flatMap((r, i) => remedyButton(r, i))}
             {group.kind === 'entry' && group.code === 'entry_pending' && group.rule?.id ? (
               <ScopePendingEntry

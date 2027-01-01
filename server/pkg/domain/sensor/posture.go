@@ -78,9 +78,10 @@ const (
 // Reasons a sensor is unhardened (SensorPosture.Unhardened), also the "kind"
 // label of openctem_sensors_unhardened. A closed set.
 const (
-	// UnhardenedPolicyNone: no local policy and none required (a legacy
-	// install), or a sensor that runs but never reported one (an SDK that
-	// ignores local policies).
+	// UnhardenedPolicyNone: a sensor that runs but never reported a local
+	// policy status (too old to read one: its SDK ignores local policies).
+	// A sensor that reports it has no policy and is not required to have
+	// one follows the platform's signed scope and is not unhardened.
 	UnhardenedPolicyNone = "policy_none"
 	// UnhardenedPinNone: the sensor's HTTPS client trusts the system trust
 	// store instead of a pinned platform CA.
@@ -241,7 +242,7 @@ func DerivePosture(in PostureInput) SensorPosture {
 		out.NetworkEnforced = &v
 		out.ToolsUnconfined = p.Sandbox.Unconfined
 	}
-	if out.LocalPolicy == PostureLocalPolicyAbsentLegacy || (out.LocalPolicy == PostureLocalPolicyUnknown && in.Seen) {
+	if out.LocalPolicy == PostureLocalPolicyUnknown && in.Seen {
 		out.Unhardened = append(out.Unhardened, UnhardenedPolicyNone)
 	}
 	if out.PlatformPin == PlatformPinNone {

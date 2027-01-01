@@ -76,6 +76,8 @@ function checkTitle(check: HealthCheck, state: ReturnType<typeof sensorState>, t
       return m('posture', 'Runs unhardened')
     case 'storage':
       return m('storage', 'Not taking new jobs: storage full')
+    case 'overload':
+      return m('overload', 'Host overloaded')
     default:
       return check.label
   }

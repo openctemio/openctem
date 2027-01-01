@@ -27,6 +27,11 @@ through the page and gate it belongs to.
 - Private-network items apply when the grant may scan any network
   (`target_network = any` with scan jobs) or the sensor is in a zone with a
   private range; an internet-only sensor reads `not_applicable`.
+- An open (`blocked` or `unknown`) item carries `optional: true` when only
+  internal scans need it: `private_targets` while no zone of the sensor has a
+  private range, `networks` while the sensor is in no zone. `state` and
+  `ready` do not change. The console shows such a step quietly, after the
+  others; New scan (blockers only) does not.
 - `private_targets` says what the sensor reports, with or without a local
   policy: its answer joins the host's switch and the policy. It is `unknown`
   only for an older sensor that has no local policy and does not report it.
@@ -60,5 +65,5 @@ The sensor sheet (overview), the end of Add sensor (once approved) and New
 scan (review step, the sensors of the chosen zone, blockers only).
 
 The scan dry run keeps its own refusals with fixes; the codes
-`zone_sensor_new` and `zone_sensor_no_private` (planned) will name the same
+`zone_sensor_new` and `zone_sensor_no_private` name the same
 causes there.

@@ -259,3 +259,9 @@ func TestLocalPolicySummary_MissingTargetsAllowIsNoList(t *testing.T) {
 		t.Fatalf("sanitized targets_allow = %d, want 0", got.Summary.TargetsAllow)
 	}
 }
+
+func TestPrivateTargetsHostHintNamesTheHostCommand(t *testing.T) {
+	if !strings.Contains(PrivateTargetsHostHint, "sudo touch /etc/openctem/allow-private") {
+		t.Fatalf("hint = %q", PrivateTargetsHostHint)
+	}
+}
