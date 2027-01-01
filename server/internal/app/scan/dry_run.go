@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/openctemio/openctem/server/internal/app/actscope"
+	"github.com/openctemio/openctem/server/internal/app/scope"
 	"github.com/openctemio/openctem/server/pkg/domain/scan"
 	scopedom "github.com/openctemio/openctem/server/pkg/domain/scope"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -302,6 +303,9 @@ func (s *Service) dryRunResults(ctx context.Context, in DryRunInput, routing *Dr
 	if err != nil {
 		return nil, err
 	}
+	if err := s.exclusionFirst(ctx, in.TenantID, dispatchAssets, res); err != nil {
+		return nil, err
+	}
 	for _, t := range res.Excluded {
 		set(t, func(r *DryRunResult) {
 			r.Code, r.Reason = scopedom.RefusalExcluded, scopedom.RefusalMessages[scopedom.RefusalExcluded]
@@ -486,4 +490,60 @@ func (s *Service) decideDryRunRouting(ctx context.Context, in DryRunInput, check
 		return
 	}
 	routing.RunsOn, routing.Reason = RoutingWaits, RoutingReasonNoTenantSensor
+}
+
+// exclusionFirst answers a private target no scan zone covers with the
+// exclusion that holds it, when one does: target validation refuses it before
+// exclusions are read, and "add a zone" would change nothing. The target stays
+// refused; only the reason the check gives changes.
+func (s *Service) exclusionFirst(ctx context.Context, tenantID shared.ID, assets map[string]DispatchAsset, res *DispatchTargets) error {
+	var candidates []scope.ExclusionCandidate
+	var targets []string
+	byID := map[shared.ID]string{}
+	for _, rt := range res.Refused {
+		if rt.Code != scopedom.RefusalZoneNone {
+			continue
+		}
+		values := []string{rt.Target}
+		if a, ok := assetOf(foldAssets(assets), rt.Target); ok {
+			values = append(values, a.AlsoMatch...)
+		}
+		id := shared.NewID()
+		candidates = append(candidates, scope.ExclusionCandidate{ID: id, Values: values})
+		byID[id] = rt.Target
+		targets = append(targets, rt.Target)
+	}
+	if len(candidates) == 0 {
+		return nil
+	}
+	excluded, err := s.scopeExclusions.ExcludedTargets(ctx, tenantID.String(), candidates)
+	if err != nil {
+		return fmt.Errorf("scope exclusion check failed: %w", err)
+	}
+	byName, err := s.excludedByName(ctx, tenantID, targets)
+	if err != nil {
+		return err
+	}
+	held := map[string]bool{}
+	for id, t := range byID {
+		if excluded[id] {
+			held[t] = true
+		} else if refs := byName[t]; len(refs) > 0 {
+			held[t] = true
+			if res.Derived == nil {
+				res.Derived = map[string][]scopedom.RuleRef{}
+			}
+			res.Derived[t] = refs
+		}
+	}
+	kept := res.Refused[:0:0]
+	for _, rt := range res.Refused {
+		if held[rt.Target] {
+			res.Excluded = append(res.Excluded, rt.Target)
+			continue
+		}
+		kept = append(kept, rt)
+	}
+	res.Refused = kept
+	return nil
 }

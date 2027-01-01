@@ -281,6 +281,9 @@ does not refuse them by itself.
 
 ## 6. Check what was left out
 
+- **Is this in scope?** A target inside an active exclusion is answered with
+  the exclusion, even when it also has no scan zone. The steps after the
+  deciding one read "Not checked".
 - **Before a scan starts**: the scan preview lists the targets exclusions
   would leave out, with the matching rule.
 - **After it ran**: the run page shows "N targets left out by exclusions",

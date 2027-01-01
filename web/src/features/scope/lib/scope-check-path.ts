@@ -149,7 +149,7 @@ export function checkPath(r: CheckPathInput, t: Translate, undecidedLabel: strin
       key,
       label: labels[key],
       state: 'skip',
-      text: t('scope.path.notReached', 'Not reached'),
+      text: t('scope.path.notReached', 'Not checked'),
     }
   })
   // "Runs on" only matters for private targets: leave it out unless it stopped.
