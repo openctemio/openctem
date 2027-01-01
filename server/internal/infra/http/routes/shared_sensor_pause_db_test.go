@@ -13,6 +13,7 @@ import (
 
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	protov2 "github.com/openctemio/openctem/server/pkg/sensorproto/v2"
 )
 
 func TestSharedSensorPause_RunningJobFinishes(t *testing.T) {
@@ -69,7 +70,7 @@ func TestSharedSensorPause_RunningJobFinishes(t *testing.T) {
 	if tenant, n := h.reportTenant(a.id, rid); n == 0 || tenant != h.tenantID {
 		t.Fatalf("the report of a paused sensor: %d stored for %q", n, tenant)
 	}
-	resp, raw = h.call(a.key, http.MethodPost, base+"/complete", []byte(`{"result":{"tool":"semgrep","findings":0}}`))
+	resp, raw = h.call(a.key, http.MethodPost, base+"/complete", map[string]any{"result": map[string]any{"tool": "semgrep", "findings": 0}}, protov2.HeaderLeaseEpoch, "3")
 	h.want(resp, raw, http.StatusOK, "")
 
 	// Resumed, it takes the waiting job.
