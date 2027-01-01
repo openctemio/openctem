@@ -11,7 +11,7 @@
 import { useSettleSignal } from '@/features/shared/components/settle-group'
 import { useState } from 'react'
 import Link from '@/components/link'
-import { Globe, Settings2, ShieldCheck } from 'lucide-react'
+import { ArrowRight, Globe, Settings2, ShieldCheck } from 'lucide-react'
 import { useTranslation } from '@/context/i18n-provider'
 import { Button } from '@/components/ui/button'
 import { safeHref } from '@/lib/safe-href'
@@ -212,12 +212,16 @@ export function EASMTopRisks() {
         )}
         {!error && waitingReview > 0 && (
           <p className="pt-3 text-sm" data-testid="easm-waiting-review">
-            <Link href={EASM_REVIEW_HREF} className="text-primary hover:underline">
+            <Link
+              href={EASM_REVIEW_HREF}
+              className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+            >
               {t(
                 'easmReview.overview.waitingReview',
                 '{count, plural, one {# more exposure on assets waiting for review} other {# more exposures on assets waiting for review}}',
                 { count: waitingReview }
               )}
+              <ArrowRight className="size-4 shrink-0 rtl:rotate-180" aria-hidden />
             </Link>
           </p>
         )}
