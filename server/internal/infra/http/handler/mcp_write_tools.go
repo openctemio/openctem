@@ -104,8 +104,11 @@ const (
 // The conclusion of an application on a comment: arguments, summary values and
 // answer.
 const (
-	argCommentResult = "result"
-	argCommentNeeds  = "needs"
+	argCommentResult      = "result"
+	argCommentNeeds       = "needs"
+	argCommentKnownBy     = "known_by"
+	argCommentNewEvidence = "new_evidence"
+	fieldCommentKept      = "result_kept"
 )
 
 // summaryParamSeverity names the finding severity in a confirmation summary's values.
@@ -126,6 +129,8 @@ func (h *MCPHandler) buildWriteTools() []mcpTool {
 			`"visibility":{"type":"string","enum":["team","client"],"description":"pentest findings: team (default) or client"},` +
 			`"result":{"type":"string","enum":["` + strings.Join(vulnerability.AIResultNames(), `","`) + `"],"description":"your conclusion, content is why; not for pentest, bug bounty, red team, incident or threat intelligence findings"},` +
 			`"needs":{"type":"array","items":{"type":"string","enum":["` + strings.Join(vulnerability.AINeedNames(), `","`) + `"]},"description":"what is missing; required with needs_person and not_enough_data"},` +
+			`"known_by":{"type":"string","enum":["` + strings.Join(vulnerability.AIKnownByNames(), `","`) + `"],"description":"how you know; required with real, false_positive, fix_holds, fix_fails"},` +
+			`"new_evidence":{"type":"string","enum":["` + strings.Join(vulnerability.AINewEvidenceNames(), `","`) + `"],"description":"what an earlier result did not have, when yours differs"},` +
 			mcpConfirmationArg + `},"required":["finding_id","content"]}`),
 		RequiredPerm: string(permission.FindingsComment),
 		Write:        true,
@@ -139,22 +144,29 @@ type addCommentArgs struct {
 	FindingID  string `json:"finding_id"`
 	Content    string `json:"content"`
 	Visibility string `json:"visibility"`
-	// Result and Needs are what the application concluded, checked in
-	// conclusion.
-	Result     string   `json:"result"`
-	Needs      []string `json:"needs"`
-	conclusion *vulnerability.AIConclusion
+	// Result and what comes with it are what the application concluded,
+	// checked in conclusion.
+	Result      string   `json:"result"`
+	Needs       []string `json:"needs"`
+	KnownBy     string   `json:"known_by"`
+	NewEvidence string   `json:"new_evidence"`
+	conclusion  *vulnerability.AIConclusion
 }
 
-// takeConclusion checks result and needs.
+// takeConclusion checks the result with what comes with it.
 func (a *addCommentArgs) takeConclusion() error {
 	if a.Result == "" {
-		if len(a.Needs) > 0 {
+		switch {
+		case len(a.Needs) > 0:
 			return toolInputError{"needs goes with result"}
+		case a.KnownBy != "":
+			return toolInputError{"known_by goes with result"}
+		case a.NewEvidence != "":
+			return toolInputError{"new_evidence goes with result"}
 		}
 		return nil
 	}
-	c, err := vulnerability.NewAIConclusion(a.Result, a.Needs, "", "")
+	c, err := vulnerability.NewAIConclusion(a.Result, a.Needs, a.KnownBy, a.NewEvidence)
 	if err != nil {
 		return toolInputError{strings.TrimPrefix(err.Error(), shared.ErrValidation.Error()+": ")}
 	}
@@ -165,7 +177,7 @@ func (a *addCommentArgs) takeConclusion() error {
 // refusedOn refuses a conclusion on a finding that stays with people.
 func (a *addCommentArgs) refusedOn(f *vulnerability.Finding) error {
 	if a.conclusion != nil && !f.TakesAIResult() {
-		return toolInputError{"this kind of finding takes no result of an AI application; write the comment without result and needs"}
+		return toolInputError{"this kind of finding takes no result of an AI application; write the comment without result, needs, known_by and new_evidence"}
 	}
 	return nil
 }
@@ -246,6 +258,14 @@ func (h *MCPHandler) prepareAddFindingComment(ctx context.Context, tenantID stri
 	if c := a.conclusion; c != nil {
 		msg.Params[argCommentResult] = string(c.Result)
 		summary += "\n\nConclusion of the application: " + string(c.Result)
+		if c.KnownBy != "" {
+			msg.Params[argCommentKnownBy] = string(c.KnownBy)
+			summary += "\nKnown by: " + string(c.KnownBy)
+		}
+		if c.NewEvidence != "" {
+			msg.Params[argCommentNewEvidence] = c.NewEvidence
+			summary += "\nNew evidence: " + c.NewEvidence
+		}
 		if len(c.Needs) > 0 {
 			msg.Params[argCommentNeeds] = c.Needs
 			summary += "\nStill needed: " + strings.Join(c.Needs, ", ")
@@ -341,9 +361,42 @@ func (h *MCPHandler) toolAddFindingComment(ctx context.Context, tenantID string,
 	say := "The comment is on the finding."
 	if a.conclusion != nil {
 		out[argCommentResult] = string(a.conclusion.Result)
-		say = "The comment and your result are on the finding. Its status did not change."
+		say = sayAIOutcome(a.conclusion, c.AIOutcome(), out)
 	}
 	return answered(out, answerDone, sayDone+say), nil
+}
+
+// sayAIOutcome puts into out what became of the conclusion n and words it. A
+// result that did not take the earlier one's place is no error: said as one, an
+// application would call again with evidence it does not have.
+func sayAIOutcome(n *vulnerability.AIConclusion, o *vulnerability.AIOutcome, out map[string]any) string {
+	yours := "The comment and your result are on the finding. Its status did not change."
+	if o == nil {
+		return yours
+	}
+	out[fieldCommentKept], out["disputed"] = o.Kept, o.Disputed
+	say := yours
+	if o.Kept != "yours" && o.Current != nil {
+		cur := toMCPAICheck(*o.Current)
+		out["current"] = cur
+		switch o.Kept {
+		case "same":
+			say = "An earlier check gave the same result. Your comment is added."
+		case "earlier":
+			of := cur.Result
+			if cur.KnownBy != "" {
+				of += ", " + cur.KnownBy
+			}
+			say = "Your comment is added. The earlier result stays: " + of + ", of " + cur.At.UTC().Format(time.DateOnly) + "."
+			if n.NewEvidence == "" || n.NewEvidence == "misread" {
+				say += " Yours names no evidence that it did not have."
+			}
+		}
+	}
+	if o.Disputed {
+		say += " The two results contradict each other. A person decides."
+	}
+	return say
 }
 
 // confirmAct stores the change and answers where the person confirms it.

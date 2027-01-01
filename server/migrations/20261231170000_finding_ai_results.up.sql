@@ -1,7 +1,7 @@
 -- What an AI concluded about a finding, whichever AI it was: an application a
 -- person connected, work handed to it, or the built-in AI
--- (docs/specs/ai-acts.md, R27 to R33). Rows are added and ended, never
--- rewritten. A row changes nothing of its finding.
+-- (docs/specs/ai-acts.md, R27 to R33). A finding has one current conclusion.
+-- Rows are added and ended, never deleted. A row changes nothing of its finding.
 SET LOCAL lock_timeout = '2s';
 
 CREATE TABLE finding_ai_results (
@@ -15,6 +15,10 @@ CREATE TABLE finding_ai_results (
     triage_id    uuid         NULL REFERENCES ai_triage_results (id) ON DELETE CASCADE,
     result       varchar(24)  NOT NULL,
     needs        text[]       NOT NULL DEFAULT '{}',
+    known_by     varchar(12)  NULL,
+    new_evidence varchar(16)  NULL,
+    answers_id   uuid         NULL,
+    disputes     boolean      NOT NULL DEFAULT false,
     why          varchar(1000) NULL,
     detail       jsonb        NULL,
     via_id       uuid         NULL,
@@ -27,6 +31,9 @@ CREATE TABLE finding_ai_results (
     judged_by    uuid         NULL REFERENCES users (id) ON DELETE SET NULL,
     judged_at    timestamptz  NULL,
     CONSTRAINT pk_finding_ai_results PRIMARY KEY (id),
+    CONSTRAINT uq_finding_ai_results_id_tenant UNIQUE (id, tenant_id),
+    CONSTRAINT fk_finding_ai_results_answers FOREIGN KEY (answers_id, tenant_id) REFERENCES finding_ai_results (id, tenant_id)
+        ON DELETE SET NULL (answers_id),
     CONSTRAINT fk_finding_ai_results_finding FOREIGN KEY (finding_id, tenant_id) REFERENCES findings (id, tenant_id) ON DELETE CASCADE,
     CONSTRAINT fk_finding_ai_results_run FOREIGN KEY (run_id, tenant_id) REFERENCES ai_runs (id, tenant_id) ON DELETE SET NULL (run_id),
     CONSTRAINT fk_finding_ai_results_via FOREIGN KEY (via_id, tenant_id) REFERENCES via_labels (id, tenant_id),
@@ -40,15 +47,21 @@ CREATE TABLE finding_ai_results (
     CONSTRAINT chk_finding_ai_results_result CHECK (result IN
         ('real', 'false_positive', 'duplicate', 'needs_person', 'not_enough_data', 'fix_holds', 'fix_fails')),
     CONSTRAINT chk_finding_ai_results_needs CHECK (
-        needs <@ ARRAY['repository_access', 'sign_in', 'live_test', 'owner_answer', 'policy_decision', 'newer_scan', 'other']
-        AND cardinality(needs) <= 7
+        needs <@ ARRAY['repository_access', 'sign_in', 'live_test', 'owner_answer', 'policy_decision', 'newer_scan', 'package_build', 'other']
+        AND cardinality(needs) <= 8
         AND (cardinality(needs) > 0 OR result NOT IN ('needs_person', 'not_enough_data'))),
+    CONSTRAINT chk_finding_ai_results_known_by CHECK (
+        (known_by IS NULL OR known_by IN ('version', 'response', 'code', 'setting', 'test', 'person'))
+        AND (known_by IS NOT NULL OR result IN ('duplicate', 'needs_person', 'not_enough_data'))
+        AND (known_by IS NULL OR result NOT IN ('needs_person', 'not_enough_data'))),
+    CONSTRAINT chk_finding_ai_results_new_evidence CHECK (
+        new_evidence IS NULL OR new_evidence IN ('code', 'test', 'package_build', 'vendor_notice', 'person_answer', 'misread')),
     CONSTRAINT chk_finding_ai_results_detail CHECK (
         detail IS NULL OR (jsonb_typeof(detail) = 'object' AND octet_length(detail::text) <= 16384)),
     CONSTRAINT chk_finding_ai_results_ended CHECK (
         (ended_at IS NULL) = (ended_why IS NULL)
         AND (ended_why IS NULL OR ended_why IN ('replaced', 'evidence_changed', 'severity_changed', 'reopened', 'fix_reported',
-            'person_wrote', 'rechecked', 'withdrawn', 'not_right'))),
+            'person_wrote', 'rechecked', 'withdrawn', 'not_right', 'agrees', 'earlier_stays'))),
     CONSTRAINT chk_finding_ai_results_judged CHECK (
         (judged IS NULL) = (judged_at IS NULL)
         AND (judged IS NOT NULL OR judged_by IS NULL)
@@ -60,6 +73,10 @@ COMMENT ON COLUMN finding_ai_results.source IS
     'comment: a comment with a result; work: work handed in (ai_runs); platform: the built-in AI (ai_triage_results).';
 COMMENT ON COLUMN finding_ai_results.turn IS 'The turn of the piece of work. It stays when the run is gone.';
 COMMENT ON COLUMN finding_ai_results.needs IS 'What is missing for a decision; required for needs_person and not_enough_data.';
+COMMENT ON COLUMN finding_ai_results.known_by IS 'How the AI knows it: by the version alone, or by something stronger.';
+COMMENT ON COLUMN finding_ai_results.new_evidence IS 'What it has that the result it answers did not have.';
+COMMENT ON COLUMN finding_ai_results.answers_id IS 'The result that was current when this one came.';
+COMMENT ON COLUMN finding_ai_results.disputes IS 'This result and what stands contradict each other; a person decides.';
 COMMENT ON COLUMN finding_ai_results.why IS 'The reason in the words of the AI. Empty for a comment, which is the reason.';
 COMMENT ON COLUMN finding_ai_results.detail IS 'quotes, missing and fix_steps, masked before they are stored.';
 COMMENT ON COLUMN finding_ai_results.via_id IS
@@ -71,11 +88,11 @@ COMMENT ON COLUMN finding_ai_results.ended_at IS 'When it stopped being about th
 COMMENT ON COLUMN finding_ai_results.judged IS 'What a person said of it in the console.';
 
 CREATE INDEX idx_finding_ai_results_finding ON finding_ai_results (tenant_id, finding_id, created_at DESC);
-CREATE INDEX idx_finding_ai_results_current ON finding_ai_results (tenant_id, finding_id) INCLUDE (result) WHERE ended_at IS NULL;
-CREATE UNIQUE INDEX ux_finding_ai_results_current_via ON finding_ai_results (tenant_id, finding_id, via_id)
-    WHERE ended_at IS NULL AND via_id IS NOT NULL;
-CREATE UNIQUE INDEX ux_finding_ai_results_current_platform ON finding_ai_results (tenant_id, finding_id)
-    WHERE ended_at IS NULL AND source = 'platform';
+-- One current result for each finding, whoever wrote it. It also serves the
+-- list's "checked by AI" filter.
+CREATE UNIQUE INDEX ux_finding_ai_results_current ON finding_ai_results (tenant_id, finding_id) INCLUDE (result)
+    WHERE ended_at IS NULL;
+CREATE INDEX idx_finding_ai_results_answers ON finding_ai_results (answers_id) WHERE answers_id IS NOT NULL;
 -- One piece of work may answer for several findings. When two of them are
 -- merged, both answers are on one finding, and one of them has ended.
 CREATE UNIQUE INDEX ux_finding_ai_results_run ON finding_ai_results (run_id, turn, finding_id)
@@ -126,6 +143,15 @@ BEGIN
     IF why IS NOT NULL THEN
         PERFORM end_finding_ai_results(NEW.tenant_id, NEW.id, why);
     END IF;
+    -- A person who sets the status has decided what the results contradicted
+    -- each other about. An application (via_label) and a platform writer
+    -- (openctem.transition) are not a person.
+    IF OLD.status IS DISTINCT FROM NEW.status
+        AND COALESCE(current_setting('openctem.via_label', true), '') = ''
+        AND COALESCE(current_setting('openctem.transition', true), '') = '' THEN
+        UPDATE finding_ai_results SET disputes = false
+         WHERE tenant_id = NEW.tenant_id AND finding_id = NEW.id AND disputes;
+    END IF;
     RETURN NULL;
 END;
 $$;
@@ -133,6 +159,23 @@ CREATE TRIGGER trg_findings_end_ai_results AFTER UPDATE OF status, severity, sni
     WHEN (OLD.status IS DISTINCT FROM NEW.status OR OLD.severity IS DISTINCT FROM NEW.severity
         OR OLD.snippet IS DISTINCT FROM NEW.snippet OR OLD.context_snippet IS DISTINCT FROM NEW.context_snippet)
     EXECUTE FUNCTION end_ai_results_of_changed_finding();
+
+-- A version match is about one version. Another version, another affected
+-- range or another check that confirmed it is another question.
+CREATE FUNCTION end_ai_results_of_changed_version() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path = public, pg_temp
+    AS $$
+BEGIN
+    PERFORM end_finding_ai_results(NEW.tenant_id, NEW.id, 'evidence_changed');
+    RETURN NULL;
+END;
+$$;
+CREATE TRIGGER trg_findings_version_end_ai_results AFTER UPDATE OF metadata ON findings FOR EACH ROW
+    WHEN (OLD.metadata->'version_match'->'version' IS DISTINCT FROM NEW.metadata->'version_match'->'version'
+        OR OLD.metadata->'version_match'->'range' IS DISTINCT FROM NEW.metadata->'version_match'->'range'
+        OR OLD.metadata->'version_match'->'confirmed_by' IS DISTINCT FROM NEW.metadata->'version_match'->'confirmed_by')
+    EXECUTE FUNCTION end_ai_results_of_changed_version();
 
 -- Seen again by the same rule is no news, whatever the time or the response
 -- body. Another rule or another kind of proof is.

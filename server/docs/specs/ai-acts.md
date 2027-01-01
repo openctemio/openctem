@@ -197,16 +197,46 @@ Only the record exists. Nothing reads it yet: no page, API or undo.
 ### What an AI concluded
 
 - **R27.** With a comment an application may say what it concluded: `real`, `false_positive`, `duplicate`, `needs_person`,
-  `not_enough_data`, `fix_holds` or `fix_fails`. For `needs_person` and `not_enough_data` it also says what is missing, from a
-  fixed list. The comment is the reason. It needs no other right than the comment.
+  `not_enough_data`, `fix_holds` or `fix_fails`. For `needs_person` and `not_enough_data` it also says what is missing
+  (`needs`), from a fixed list. The comment is the reason. It needs no other right than the comment.
+  - With `real`, `false_positive`, `fix_holds` and `fix_fails` it says how it knows (`known_by`), the strongest way that applies:
+    `version` (a recorded version in a range, also one a banner gave), `response` (what the target answered), `code`, `setting`
+    (the recorded configuration), `test` (a check made for this question) or `person` (somebody with knowledge said it). It is
+    optional with `duplicate` and refused with the two others. It is the word of the application.
+  - When its result differs from an earlier one it may name what the earlier one did not have (`new_evidence`): `code`, `test`,
+    `package_build`, `vendor_notice`, `person_answer`, or `misread` when the earlier one read the same facts wrong. A scan is not
+    among them: what a scan finds ends a result by itself (R30).
+  - A result of "not enough data" names a fact that is missing. The age of a finding changes no result.
 - **R28.** A result is an opinion. It changes nothing of the finding: no status, severity, assignee, deadline, ticket or
   automation. A result without a named application is refused.
-- **R29.** A finding has at most one current result of each application of a person: a newer one ends the older one, which is kept.
-  A renamed application is still the same one. The same comment repeated within ten minutes is one result (R12); the same words with
-  another result are a new comment, and so are the same words with the same result once the first result has ended.
+- **R29.** A finding has at most one current result, whoever wrote it: this application, another one, or later the built-in AI.
+  E is the current result that still holds, N the new one. "Decided" is every result except `needs_person` and `not_enough_data`.
+
+  | E | N | N names new evidence | What stands | Disputed |
+  |---|---|---|---|---|
+  | none, or it no longer holds | any | not needed | N | no |
+  | the same result | not known in a stronger way | any | E | as before |
+  | the same result, by `version` | known another way | any | N | as before |
+  | `real` or `fix_fails` | the other of the two | not needed | N | as before |
+  | undecided | decided | not needed | N | no |
+  | undecided | the other undecided one | yes / no | N / E | no |
+  | `real` or `fix_fails` | undecided | yes / no | N / E | no |
+  | `real` or `fix_fails` | `false_positive` or `fix_holds` | yes / no | N / E | yes, both times |
+  | `false_positive` or `fix_holds` | any other result | yes / no | N / E | yes, both times |
+  | `real` or `fix_fails` | `duplicate` | not needed | N | no |
+  | `duplicate` | any other result | yes / no | N / E | no |
+
+  `misread` counts as no new evidence, so it never replaces a decided result. While a fix is reported, a result about the
+  finding before the fix does not take the place of one about the fix (R30c). A result that does not stand is kept with its
+  comment. A result that was replaced is kept too. The application is told which of the two stands (`result_kept`: `yours`,
+  `same` or `earlier`, and `disputed`). The same call repeated within ten minutes is one comment and gets the same answer (R12);
+  the same words with another result, another `known_by` or other evidence are a new comment.
+- **R29a.** A dispute is for a person. It ends when a person judges the result, writes a comment or changes the status, and when
+  the result ends (R30). A judgement of `right` cannot be replaced by an AI: a different result is kept beside it, and disputed
+  only when it names new evidence.
 - **R30.** A result ends when something about the finding changes that the application did not know: the severity, the code excerpt,
-  a detection by another rule or with another kind of proof, a check that gave an answer, a comment by a person, the finding was
-  reopened, or a fix was reported. A new sighting by the same rule does not end it, nor does a comment of an application. The
+  a detection by another rule or with another kind of proof, another recorded version, affected range or confirming check of a
+  version match, a check that gave an answer, a comment by a person, the finding was reopened, or a fix was reported. A new sighting by the same rule does not end it, nor does a comment of an application. The
   reason is kept with the ended result. A result whose comment is edited ends; one whose comment is deleted is not shown any more.
 - **R30a.** Of the status changes only "reopened" and "fix reported" end a result. Confirming, starting work and closing do not:
   they usually follow from the result. If they ended it, an application that says `real` and then confirms the finding, or says
@@ -215,8 +245,10 @@ Only the record exists. Nothing reads it yet: no page, API or undo.
 - **R30c.** While a fix is reported, the question is whether the fix holds. Then only `fix_holds`, `fix_fails`, `needs_person` and
   `not_enough_data` count as a current result, also when another one was stored after the report by an application that read the
   finding before it. When the finding goes back to work, the others count again.
-- **R31.** `list_findings` shows the newest result as `ai_check`: `result`, `needs`, `at`, `current` (false once it ended, and as R30c says) and
-  `differs` (current results of several applications disagree). It names no application and no person. The filter `ai_checked` is
+- **R31.** `list_findings` and `get_finding` show the result as `ai_check`: `result`, `known_by`, `needs`, `at`, `current` (false
+  once it ended, and as R30c says) and `disputed`. Without a current result it is the last one that stood; one that never stood is
+  not shown. It names no application and no person. `get_finding` adds the comment of the result (`why`) and who wrote it (`by`,
+  as `me` or `somebody else`), as untrusted data and only when the answer may also hold the comments. The filter `ai_checked` is
   on the Findings page, in saved views, exports and the tools: true lists findings with a current result, false all others, also
   those whose result ended. It narrows what the caller sees and never widens it.
 - **R32.** Findings of pentests, bug bounty programs, red teams, incidents and threat intelligence take no result: their readers are
@@ -225,7 +257,8 @@ Only the record exists. Nothing reads it yet: no page, API or undo.
 - **R33.** When two findings are merged, the results of both are kept on the finding that stays. Those of the finding that goes end as
   replaced: they are about a finding that is gone, and "this is a duplicate" is not true of the one that stays. The results of the
   finding that stays end too when the other one brings something they did not know: a newer comment by a person, a newer check that
-  gave an answer, or a detection by another rule or with another kind of proof.
+  gave an answer, or a detection by another rule or with another kind of proof. When the current result of the finding that goes
+  contradicts the one of the finding that stays, the latter becomes disputed.
 
 ## Acceptance scenarios
 
@@ -299,12 +332,19 @@ Only the record exists. Nothing reads it yet: no page, API or undo.
 19. **Stays with people** (R32): given a pentest or bug bounty finding, when the application sends a result, then it is refused, no
     comment is stored and nobody is asked.
 20. **Merged** (R33): given a finding with `duplicate` that is merged into one with `real`, then the finding that stays has both, `real`
-    is current and `duplicate` ended. When the one that goes has a newer comment by a person, then `ai_checked=false` lists the
+    is current and `duplicate` ended. When the one that goes had `false_positive`, then the result of the one that stays is
+    disputed. When the one that goes has a newer comment by a person, then `ai_checked=false` lists the
     finding that stays again.
 21. **Late for the fix** (R30c): given a finding whose fix was reported, when an application stores `real`, then `ai_checked=false` still
     lists it. When one stores `fix_holds`, then not.
 22. **Checked again** (R29): given a result that ended two minutes ago, when the application sends the same comment and result again,
     then the finding has a new current result.
+23. **One result** (R29): given a finding with `real` by `version`, when another application says `not_enough_data` without new
+    evidence, then `real` stands and both comments are there. With `package_build` the second one stands.
+24. **Two that contradict** (R29, R29a): given a finding with `real`, when an application says `false_positive`, then `ai_check`
+    is disputed with and without new evidence, the status is unchanged, and a person's judgement ends the dispute.
+25. **Another version** (R30): given a checked version match, when the recorded version changes, then the result is no longer
+    current. A newer last seen time changes nothing.
 
 ## Permissions and isolation
 
@@ -347,8 +387,9 @@ Only the record exists. Nothing reads it yet: no page, API or undo.
 - `mcp_ai_changes`: one row for each finding a call changed at once (R26). References to the finding and to persons become
   empty when those are deleted. Rows are kept; no purge removes them yet.
 - `mcp_ai_changes.team_added_id`: the team a finding was given to by the change. It is written in the transaction that gives it.
-- One table, `finding_ai_results`: one row for each result, with the comment it came with, the label of the application, when and why
-  it ended, and what a person said of it. The database ends a result in the transaction of the change that makes it old, whoever makes
+- One table, `finding_ai_results`: one row for each result, with how it is known, what it names as new evidence, the result it
+  answered, whether the two contradict each other, the comment it came with, the label of the application, when and why it ended,
+  and what a person said of it. At most one row of a finding has not ended. The database ends a result in the transaction of the change that makes it old, whoever makes
   the change. The table also has room for results of work handed to an application and of the platform's own AI (planned). An
   organization's rows go with it, a finding's rows with the finding.
 - The organization's choice is part of the organization's settings, beside its policy for AI applications. An organization that
@@ -401,7 +442,13 @@ Only the record exists. Nothing reads it yet: no page, API or undo.
 | 14 | `TestAICheckResultNeverMovesFinding`, `TestCommentWithAResult`, `TestAIConclusion`, `confirm-view.test.tsx` |
 | 15 | `TestAICheckStaysCurrentOnSameSighting`, `TestAICheckGoesStale` |
 | 16, 17 | `TestAICheckOutlivesWhatFollows` |
-| R29, 22 | `TestAICheckOnePerApplication` |
+| 22 | `TestAICheckOneCurrentPerFinding` |
+| R27 | `TestNewAIConclusionKnownBy`, `confirm-view.test.tsx` |
+| R29, 23 | `TestSettleAIResult`, `TestAICheckOneCurrentPerFinding`, `TestAICheckNewEvidenceReplaces`, `TestAICheckUndecidedDoesNotBlock`, `TestAICheckRepeatedCallIsOneComment`, `TestAICheckTwoAtOnce`, `TestAICheckNeverShowsOneThatDidNotStand` |
+| R29a, 24 | `TestAICheckContradictionIsDisputed` |
+| 25 | `TestAICheckEndsWhenVersionChanges` |
+| R31 | `TestGetFindingHasAICheck` |
+| R33 | `TestAICheckMergeOpposite` |
 | 21 | `TestAICheckOfReportedFix`, `TestFindingsList_AIChecked` |
 | 18 | `TestFindingsList_AIChecked` |
 | 19 | `TestAICheckRefusedOnFindingsThatStayWithPeople`, `TestCommentWithAResult` |
@@ -412,7 +459,7 @@ Only the record exists. Nothing reads it yet: no page, API or undo.
 - A person chooses the mode of each of their applications, with a confirmation that it is them.
 - With `none`, acts that ask today run without the question, within limits per day, listed and reversible.
 - With `app`, the question is asked inside the application.
-- The finding page shows the result, and a person says whether it is right.
+- The finding page shows the result, a person says whether it is right, and a disputed one is listed with what waits for a person.
 - Results of work handed to an application and of the platform's own AI are stored the same way.
 
 ## Out of scope

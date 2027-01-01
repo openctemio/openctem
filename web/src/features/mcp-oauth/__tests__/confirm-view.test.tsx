@@ -115,7 +115,31 @@ describe('ConfirmView', () => {
     expect(text('mcp-confirm-needs')).toBe('Still needed: a live test, an answer from the owner')
   })
 
-  it.each([{ result: 'ok_to_close' }, { result: 7 }, { result: 'needs_person', needs: ['x'] }])(
+  it('says how the application knows and what is new', async () => {
+    const summary_params = {
+      ...pending.summary_params,
+      result: 'false_positive',
+      known_by: 'setting',
+      new_evidence: 'vendor_notice',
+    }
+    fetchFn.mockImplementationOnce(
+      async () => new Response(JSON.stringify({ ...pending, summary_params }), { status: 200 })
+    )
+    render(<ConfirmView id={ID} />)
+    await screen.findByRole('button', { name: 'Confirm' })
+    const text = (slot: string) => document.querySelector(`[data-slot="${slot}"]`)?.textContent
+    expect(text('mcp-confirm-known-by')).toBe('Known by: a setting')
+    expect(text('mcp-confirm-new-evidence')).toBe('New evidence: a notice of the vendor')
+  })
+
+  it.each([
+    { result: 'ok_to_close' },
+    { result: 7 },
+    { result: 'needs_person', needs: ['x'] },
+    { result: 'real', known_by: 'guess' },
+    { result: 'real', new_evidence: 'rumour' },
+    { known_by: 'code' },
+  ])(
     'offers no Confirm for a conclusion it does not know: %j',
     async (extra) => {
       const params = { ...pending.summary_params, ...extra }

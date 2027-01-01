@@ -122,9 +122,10 @@ type mcpFindingDTO struct {
 
 // mcpAICheck is an opinion beside the finding: its status does not follow it.
 type mcpAICheck struct {
-	Result string    `json:"result"`
-	Needs  []string  `json:"needs,omitempty"`
-	At     time.Time `json:"at"`
+	Result  string    `json:"result"`
+	KnownBy string    `json:"known_by,omitempty"`
+	Needs   []string  `json:"needs"`
+	At      time.Time `json:"at"`
 	// Current is false when the finding changed since: check it again.
 	Current bool `json:"current"`
 	// Disputed: results contradict each other about it.
@@ -132,7 +133,8 @@ type mcpAICheck struct {
 }
 
 func toMCPAICheck(c vulnerability.FindingAICheck) *mcpAICheck {
-	return &mcpAICheck{Result: string(c.Result), Needs: c.Needs, At: c.At, Current: c.Current, Disputed: c.Disputed}
+	return &mcpAICheck{Result: string(c.Result), KnownBy: string(c.KnownBy), Needs: append([]string{}, c.Needs...), At: c.At,
+		Current: c.Current, Disputed: c.Disputed}
 }
 
 // What an application is told of a person a finding names: never an id and

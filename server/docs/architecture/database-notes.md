@@ -313,11 +313,16 @@ Migration `agent_work`; see [the spec](../specs/agent-work.md).
 ## AI result functions
 
 Migration `finding_ai_results`; see [the spec](../specs/ai-acts.md#what-an-ai-concluded). Each ends the current rows of
-`finding_ai_results` of a finding (`ended_at`, `ended_why`) in the transaction of the change; none changes a finding.
+`finding_ai_results` of a finding (`ended_at`, `ended_why`) in the transaction of the change; none changes a finding. A finding
+has at most one row that has not ended (`ux_finding_ai_results_current`); Go decides which one under an advisory lock of the
+finding (`vulnerability.SettleAIResult`).
 
 - `end_finding_ai_results(tenant, finding, why)` - does the update for the others.
 - `end_ai_results_of_changed_finding()` - `trg_findings_end_ai_results`, when severity, excerpt or status changed: `severity_changed`,
-  `evidence_changed`, `reopened`, `fix_reported`. Other moves of the status end nothing.
+  `evidence_changed`, `reopened`, `fix_reported`. Other moves of the status end nothing. A change of status by a person (no
+  `openctem.via_label` and no `openctem.transition`) also clears `disputes` on the finding's rows.
+- `end_ai_results_of_changed_version()` - `trg_findings_version_end_ai_results`, when `metadata->'version_match'` has another
+  `version`, `range` or `confirmed_by`: `evidence_changed`.
 - `end_ai_results_of_new_evidence()` - `trg_finding_evidence_end_ai_results`, a detection by a rule or of a kind the finding did not have.
 - `end_ai_results_of_rechecked_finding()` - `trg_finding_retests_end_ai_results`, a retest that gave an answer.
 - `end_ai_results_of_comment()` - `trg_finding_comments_end_ai_results`, a comment with no application label. A transaction that sets
