@@ -102,7 +102,7 @@ type auditRow struct{ resourceID, name, resourceType, severity, actor string }
 // entries returns the audit rows of one action recorded for a tenant.
 func (f *deleteAuditFixture) entries(t *testing.T, tenant string, action auditdom.Action) []auditRow {
 	t.Helper()
-	rows, err := f.db.Query(`SELECT resource_id, COALESCE(resource_name,''), resource_type, severity, COALESCE(actor_id::text,'')
+	rows, err := f.db.QueryContext(context.Background(), `SELECT COALESCE(resource_id,''), COALESCE(resource_name,''), resource_type, severity, COALESCE(actor_id::text,'')
 		FROM audit_logs WHERE tenant_id=$1 AND action=$2 ORDER BY resource_id`, tenant, string(action))
 	if err != nil {
 		t.Fatalf("query audit: %v", err)

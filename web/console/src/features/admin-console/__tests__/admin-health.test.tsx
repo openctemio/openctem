@@ -153,8 +153,41 @@ describe('Health page', () => {
     expect(screen.getByText(/No backup has reported yet/)).toBeInTheDocument()
   })
 
-  it('offers no action: no button changes the host', () => {
+  it('has a place for each thing the overview links to', () => {
     state.data = system()
+    const { container } = render(<AdminHealthPage />)
+    for (const id of ['services', 'storage', 'backup', 'certificates']) {
+      expect(container.querySelector(`#${id}`), id).not.toBeNull()
+    }
+  })
+
+  it('says what to run when a disk is low or no backup has run', () => {
+    state.data = system({ backup: { reported: false, level: 0 } })
+    const { container } = render(<AdminHealthPage />)
+    const storage = container.querySelector('#storage') as HTMLElement
+    expect(storage).toHaveTextContent('docker system df')
+    const backup = container.querySelector('#backup') as HTMLElement
+    expect(backup).toHaveTextContent('./backup.sh backup')
+    expect(backup).toHaveTextContent('Waiting for the first result.')
+  })
+
+  it('shows no command while the disk and the backup are fine', () => {
+    const fine = system()
+    state.data = system({
+      storage: { ...fine.storage, volumes: [{ ...fine.storage.volumes[0], level: 0 }] },
+      backup: { ...fine.backup, level: 0 },
+    })
+    const { container } = render(<AdminHealthPage />)
+    expect(container).not.toHaveTextContent('docker system df')
+    expect(container).not.toHaveTextContent('./backup.sh')
+  })
+
+  it('offers no action: no button changes the host', () => {
+    const fine = system()
+    state.data = system({
+      storage: { ...fine.storage, volumes: [{ ...fine.storage.volumes[0], level: 0 }] },
+      backup: { ...fine.backup, level: 0 },
+    })
     render(<AdminHealthPage />)
     // A long description may offer "Show more" (it only reveals text); no
     // other button may exist.

@@ -62,6 +62,13 @@ and the organization is queued for the version matcher. A gone link is not curre
   fixed without proof;
 - a later sighting of the same version clears `gone_at`; the matcher makes the finding present again.
 
+**Only a page the probe read removes anything.** The list of an HTTP probe (`httpx`, `wappalyzer`,
+`webanalyze`, `whatweb`) is the whole set only when its report asset states a 2xx status and the
+answer is not a block, challenge or rate limit page (`pageRead`, `internal/app/ingest/attribute_sets.go`).
+A 404, 403, 5xx, redirect, block page or a report without a status adds what it saw and removes
+nothing. The check uses the status, title and server header only, so a challenge page that answers
+200 with an ordinary title is not recognised.
+
 A version change (PHP 7.4 to 8.3) is not gone: the new version supersedes the old link through the
 version history, and the matcher closes what the new version is not affected by as fixed through the
 organization's closing mode, and moves what it still is affected by to the new version (evidence and

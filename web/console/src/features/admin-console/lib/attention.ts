@@ -61,9 +61,9 @@ export function buildAttention(
       detail:
         'Migration {version} is marked dirty. Fix it and re-run the migrations before the next deploy.',
       vars: { version: p.schema_version },
-      href: '/health',
-      actionKey: 'admin.attention.inspect',
-      action: 'Inspect',
+      href: '/health#schema',
+      actionKey: 'admin.attention.seeSchema',
+      action: 'See how to fix',
     })
   } else if (p.schema_known && p.schema_shipped > 0 && p.schema_version < p.schema_shipped) {
     items.push({
@@ -74,9 +74,9 @@ export function buildAttention(
       detailKey: 'admin.attention.schemaBehind.detail',
       detail: 'Applied {applied}, this release ships {shipped}. Run the migrations.',
       vars: { applied: p.schema_version, shipped: p.schema_shipped },
-      href: '/health',
-      actionKey: 'admin.attention.inspect',
-      action: 'Inspect',
+      href: '/health#schema',
+      actionKey: 'admin.attention.seeSchema',
+      action: 'See how to fix',
     })
   } else if (p.schema_known && p.schema_shipped > 0 && p.schema_version > p.schema_shipped) {
     items.push({
@@ -87,9 +87,9 @@ export function buildAttention(
       detailKey: 'admin.attention.schemaAhead.detail',
       detail: 'Applied {applied}, this release ships {shipped}. Was the API rolled back?',
       vars: { applied: p.schema_version, shipped: p.schema_shipped },
-      href: '/health',
-      actionKey: 'admin.attention.inspect',
-      action: 'Inspect',
+      href: '/health#schema',
+      actionKey: 'admin.attention.seeSchema',
+      action: 'See how to fix',
     })
   }
 
@@ -232,9 +232,9 @@ export function buildAttention(
         offline: p.platform_sensors.total - p.platform_sensors.online,
         total: p.platform_sensors.total,
       },
-      href: PLATFORM_SENSORS_URL,
-      actionKey: 'admin.attention.inspect',
-      action: 'Inspect',
+      href: `${PLATFORM_SENSORS_URL}?status=offline`,
+      actionKey: 'admin.attention.seeSensors',
+      action: 'View sensors',
     })
   }
 
@@ -248,9 +248,9 @@ export function buildAttention(
       detail:
         '{count, plural, one {# run is} other {# runs are}} more than 10 minutes past their deadline: the timeout controller may be stopped.',
       vars: { count: p.scan_runs_past_deadline },
-      href: '/health',
-      actionKey: 'admin.attention.inspect',
-      action: 'Inspect',
+      href: '/health?tab=work#scan-runs-past-deadline',
+      actionKey: 'admin.attention.seeWork',
+      action: 'View stuck work',
     })
   }
 
@@ -264,15 +264,14 @@ export function buildAttention(
       detail:
         '{count, plural, one {# notification} other {# notifications}} failed every retry and were not delivered.',
       vars: { count: p.outbox_dead },
-      href: '/health',
-      actionKey: 'admin.attention.inspect',
-      action: 'Inspect',
+      href: '/health?tab=work#outbox-dead',
+      actionKey: 'admin.attention.seeWork',
+      action: 'View stuck work',
     })
   }
 
   const aiRefused = p.ai_automations_owner_refused ?? 0
   if (aiRefused > 0) {
-    // No link: the fix is on the automation's page in the organization.
     items.push({
       id: 'ai-automations-refused',
       severity: 'warning',
@@ -282,6 +281,9 @@ export function buildAttention(
       detail:
         '{count, plural, one {# live automation needs} other {# live automations need}} an owner with permission; an administrator of the organization fixes this on its page.',
       vars: { count: aiRefused },
+      href: '/organizations?ai=refused',
+      actionKey: 'admin.attention.seeOrganizations',
+      action: 'View organizations',
     })
   }
 
@@ -298,9 +300,9 @@ export function buildAttention(
         count: p.commands_pending,
         minutes: Math.floor(p.command_oldest_pending_seconds / 60),
       },
-      href: '/health',
-      actionKey: 'admin.attention.inspect',
-      action: 'Inspect',
+      href: '/health?tab=work#commands-waiting',
+      actionKey: 'admin.attention.seeWork',
+      action: 'View stuck work',
     })
   }
 
@@ -324,8 +326,8 @@ export function buildJobAttention(
         '{count, plural, one {# job} other {# jobs}} stopped or reported errors since the server started.',
       vars: { count: failing.length },
       href: '/health?tab=jobs',
-      actionKey: 'admin.attention.inspect',
-      action: 'Inspect',
+      actionKey: 'admin.attention.seeJobs',
+      action: 'View jobs',
     },
   ]
 }
@@ -346,8 +348,8 @@ export function buildLeakedFieldsAttention(
         '{count, plural, one {# account holds} other {# accounts hold}} extra fields in clear text in the database.',
       vars: { count: fields.accounts },
       href: '/system/leaked-credentials#leaked-clear-fields',
-      actionKey: 'admin.attention.inspect',
-      action: 'Inspect',
+      actionKey: 'admin.attention.seeEncrypt',
+      action: 'See how to encrypt',
     },
   ]
 }
@@ -364,8 +366,8 @@ export function buildFeedAttention(freshness: { stale: boolean } | undefined): A
       detailKey: 'admin.attention.feedsStale.detail',
       detail: 'Users may not see new vulnerabilities.',
       href: '/system/vulnerability-data',
-      actionKey: 'admin.attention.inspect',
-      action: 'Inspect',
+      actionKey: 'admin.attention.seeSources',
+      action: 'View sources',
     },
   ]
 }
@@ -384,8 +386,8 @@ export function buildAlertAttention(
       detailKey: 'admin.attention.alertsUnreached.detail',
       detail: 'Every alert destination is off or not working.',
       href: '/system/alerts',
-      actionKey: 'admin.attention.inspect',
-      action: 'Inspect',
+      actionKey: 'admin.attention.fixAlerts',
+      action: 'Fix alerts',
     },
   ]
 }
@@ -401,7 +403,10 @@ function levelSeverity(level: number): AttentionSeverity {
  * to expiry, and a newer release. Without these the overview could look calm
  * while a volume was at 8% free. Everything links to the page that explains it.
  */
-export function buildSystemAttention(sys: AdminSystem): AttentionItem[] {
+export function buildSystemAttention(
+  sys: AdminSystem,
+  platformSensorTotal?: number
+): AttentionItem[] {
   const items: AttentionItem[] = []
 
   for (const svc of sys.services) {
@@ -417,9 +422,19 @@ export function buildSystemAttention(sys: AdminSystem): AttentionItem[] {
         detailKey: 'admin.attention.sensorsAllOffline.detail',
         detail:
           'Every sensor, of the organizations and of the platform, stopped reporting: scans and feeds wait until one is back.',
-        href: '/health',
-        actionKey: 'admin.attention.inspect',
-        action: 'Inspect',
+        // Without platform sensors their list is empty; the stuck work is
+        // what an administrator can act on.
+        ...(platformSensorTotal === 0
+          ? {
+              href: '/health?tab=work',
+              actionKey: 'admin.attention.seeWork',
+              action: 'View stuck work',
+            }
+          : {
+              href: `${PLATFORM_SENSORS_URL}?status=offline`,
+              actionKey: 'admin.attention.seeSensors',
+              action: 'View sensors',
+            }),
       })
       continue
     }
@@ -431,9 +446,9 @@ export function buildSystemAttention(sys: AdminSystem): AttentionItem[] {
       detailKey: 'admin.attention.serviceDown.detail',
       detail: '{name} does not answer its health check.',
       vars: { name: svc.name },
-      href: '/health',
-      actionKey: 'admin.attention.inspect',
-      action: 'Inspect',
+      href: '/health#services',
+      actionKey: 'admin.attention.seeServices',
+      action: 'View services',
     })
   }
 
@@ -460,9 +475,9 @@ export function buildSystemAttention(sys: AdminSystem): AttentionItem[] {
         percent: Math.round(vol.free_ratio * 100),
       },
       named: [{ var: 'name', keyPrefix: 'admin.system.volume.', values: vols.map((v) => v.name) }],
-      href: '/health',
-      actionKey: 'admin.attention.inspect',
-      action: 'Inspect',
+      href: '/health#storage',
+      actionKey: 'admin.attention.freeSpace',
+      action: 'See how to free space',
     })
   }
 
@@ -477,9 +492,9 @@ export function buildSystemAttention(sys: AdminSystem): AttentionItem[] {
             title: 'The last backup failed',
             detailKey: 'admin.attention.backupFailed.detail',
             detail: 'Check the backup job on the host before data is at risk.',
-            href: '/health',
-            actionKey: 'admin.attention.inspect',
-            action: 'Inspect',
+            href: '/health#backup',
+            actionKey: 'admin.attention.showCommand',
+            action: 'Show the command',
           }
         : {
             id: 'backup-stale',
@@ -489,9 +504,9 @@ export function buildSystemAttention(sys: AdminSystem): AttentionItem[] {
             detailKey: 'admin.attention.backupStale.detail',
             detail: 'The last successful backup finished {hours} hours ago.',
             vars: { hours: hours ?? '?' },
-            href: '/health',
-            actionKey: 'admin.attention.inspect',
-            action: 'Inspect',
+            href: '/health#backup',
+            actionKey: 'admin.attention.showCommand',
+            action: 'Show the command',
           }
     )
   } else if (!sys.backup.reported) {
@@ -502,9 +517,9 @@ export function buildSystemAttention(sys: AdminSystem): AttentionItem[] {
       title: 'Backups are not reported',
       detailKey: 'admin.attention.backupUnknown.detail',
       detail: 'The console cannot tell whether this installation is backed up.',
-      href: '/health',
-      actionKey: 'admin.attention.inspect',
-      action: 'Inspect',
+      href: '/health#backup',
+      actionKey: 'admin.attention.showCommand',
+      action: 'Show the command',
     })
   }
 
@@ -520,9 +535,10 @@ export function buildSystemAttention(sys: AdminSystem): AttentionItem[] {
         detail: '{name} expires in {days} days.',
         vars: { name: cert.name, days: days ?? '?' },
         named: [{ var: 'name', keyPrefix: 'admin.system.cert.', values: [cert.name] }],
-        href: '/health',
-        actionKey: 'admin.attention.inspect',
-        action: 'Inspect',
+        href:
+          cert.name === 'sensor-ca' ? '/system/keys-and-trust#sensor_ca' : '/health#certificates',
+        actionKey: 'admin.attention.seeCertificate',
+        action: 'View certificate',
       })
     }
   }

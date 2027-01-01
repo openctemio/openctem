@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"slices"
 	"testing"
 
 	automationsvc "github.com/openctemio/openctem/server/internal/app/automation"
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
+	"github.com/openctemio/openctem/server/pkg/domain/admin"
 	automationdom "github.com/openctemio/openctem/server/pkg/domain/automation"
 	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -55,6 +57,16 @@ func TestWorkflowOwnerMayNotAskTheAI_DB(t *testing.T) {
 		return n
 	}
 	before := count()
+	// The console's organization list filtered to the same refusals.
+	listed := func(tenantID string) bool {
+		t.Helper()
+		orgs, _, err := postgres.NewAdminOrganizationRepository(&postgres.DB{DB: f.raw}).
+			ListOrganizations(f.ctx, admin.OrganizationFilter{AIRefused: true, Search: f.slug(tenantID), Limit: 5})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return slices.ContainsFunc(orgs, func(o *admin.Organization) bool { return o.ID.String() == tenantID })
+	}
 	wf := f.create(`[{"node_key":"t","node_type":"trigger","name":"t","config":{"trigger_type":"finding_created"}},
 		{"node_key":"a","node_type":"action","name":"Ask","config":{"action_type":"trigger_ai_triage","action_config":{}}}]`,
 		`[{"source_node_key":"t","target_node_key":"a"}]`)
@@ -83,12 +95,18 @@ func TestWorkflowOwnerMayNotAskTheAI_DB(t *testing.T) {
 	if p := problem(); p != (WorkflowOwnerProblem{}) || count() != before {
 		t.Fatalf("an administrator owns it: %+v, %d counted", p, count()-before)
 	}
+	if listed(f.tenantA) || listed(f.tenantB) {
+		t.Fatal("nothing is refused yet, an organization is listed")
+	}
 
 	// The rule as it was before: owned by the operator, without the permission.
 	f.exec(`UPDATE automations SET created_by = $2 WHERE id = $1`, wf, f.operator)
 	want := WorkflowOwnerProblem{Reason: "lacks_permission", Permission: "ai:work:assign", NodeKey: "a", StepName: "Ask"}
 	if p := problem(); p != want || count() != before+1 {
 		t.Fatalf("problem = %+v, %d counted", p, count()-before)
+	}
+	if !listed(f.tenantA) || listed(f.tenantB) {
+		t.Fatalf("listed: A=%v B=%v, want only A", listed(f.tenantA), listed(f.tenantB))
 	}
 	for range 2 {
 		if s := f.execute(f.eventRun(wf, f.fIn).ID); s != "failed" {
@@ -141,4 +159,14 @@ func TestWorkflowOwnerMayNotAskTheAI_DB(t *testing.T) {
 	if err != nil || got.OwnerRefusedAt != nil {
 		t.Fatalf("mark = %+v %v", got, err)
 	}
+}
+
+// slug is the organization's slug, to search the console list for it.
+func (f *wfDB) slug(tenantID string) string {
+	f.t.Helper()
+	var slug string
+	if err := f.raw.QueryRowContext(f.ctx, `SELECT slug FROM tenants WHERE id = $1`, tenantID).Scan(&slug); err != nil {
+		f.t.Fatal(err)
+	}
+	return slug
 }
