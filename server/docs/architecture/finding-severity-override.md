@@ -33,7 +33,8 @@ in the caller's data scope, otherwise 404).
   they hold `findings:approve`, the level allows it, they do not own the asset)
   it applies at once; otherwise it becomes a **pending request** (202) in
   `finding_severity_requests`, one per finding, and the finding keeps its
-  severity. The people who may approve are told in-app.
+  severity. The people who may approve are told in-app,
+  once for a list, with a link to the findings list (`pending_severity_change=true`).
 - **Restore**: ends the override; the reported severity applies again.
 
 The answer is the finding with its recomputed `priority_class`,

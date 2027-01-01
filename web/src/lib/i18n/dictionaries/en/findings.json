@@ -1333,6 +1333,7 @@
   "findings.filter.field.out_of_scope": "Out of scope",
   "findings.filter.field.p0_by_scoring_change": "Became P0 in scoring change",
   "findings.filter.field.pending_approval": "Pending approval",
+  "findings.filter.field.pending_severity_change": "Severity change pending",
   "findings.filter.field.priority_class": "Priority",
   "findings.filter.field.related_to": "Related to",
   "findings.filter.field.resolved_at": "Closed",

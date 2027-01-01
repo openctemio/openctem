@@ -268,6 +268,8 @@
   "serverText.finding.reviewer_many.title": "You check {count, plural, one {# finding} other {# findings}}",
   "serverText.finding.severity_request.requested.body": "{finding}: {previous_severity} to {requested_severity}",
   "serverText.finding.severity_request.requested.title": "Severity change waiting for approval",
+  "serverText.finding.severity_request.requested_many.body": "{finding}",
+  "serverText.finding.severity_request.requested_many.title": "{count, plural, one {# severity change} other {# severity changes}} waiting for approval",
   "serverText.finding.signal.epss_crossed": "exploit prediction score crossed its threshold",
   "serverText.finding.signal.exploit_validated": "exploit validated",
   "serverText.finding.signal.exposure_raised": "exposure raised",

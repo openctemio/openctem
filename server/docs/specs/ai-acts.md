@@ -323,6 +323,10 @@ person choose and asking inside the application are planned.
   agree, the undo files their request and answers `waiting_for_approval`: the severity stays, and the change is marked undone only
   when the request is approved, in the same transaction. Rejected, cancelled or expired, the change can be taken back again. While
   another severity request of the finding is open, the answer is `severity_request_open` and nothing is done.
+  The reason of this request is fixed ("Undo of a change an AI application made"), so the shortest length the approval policy
+  asks of a written reason is not applied to it. Everything else of the policy is: who may decide, how many, and by when.
+- **R42.** However many changes one undo takes back, each approver gets one notice for the requests it files, with their number
+  and a link to the findings that wait (`pending_severity_change=true`). They count only the requests they may decide.
 
 ## Acceptance scenarios
 
@@ -533,6 +537,7 @@ person choose and asking inside the application are planned.
 | R37 | `TestUndo_OtherTenantIs404`, `TestUndo_AnotherConnectionIsRefused`, `TestUndo_EachChangeHasItsOwnResult` |
 | R40, 28 | `TestUndoSeverity_TheOverrideComesBackExactly` |
 | R41, 29 | `TestUndoSeverity_ARaiseWaitsForTheSecondPerson`, `TestUndoSeverity_LeavesWhatItMayNotTouch` |
+| R42 | `TestUndoSeverity_OneNoticeForEachApprover`, `TestSeverityAsks_OneNoticeForEachApprover` |
 | R38 | `TestUndo_ConcurrentHasOneWinner` |
 | R39 | `TestUndo_TheToolTakesBackItsOwnChanges`, `TestUndo_AnOwnDecision` |
 | Each rule number is used once | `TestAIActsRuleNumbersAreUnique` |

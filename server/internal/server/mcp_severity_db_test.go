@@ -174,6 +174,55 @@ func TestUndoSeverity_ARaiseWaitsForTheSecondPerson(t *testing.T) {
 	}
 }
 
+// Taking back several raises sends each approver one notice, from the page and
+// from the tool, and its link lists exactly the findings that wait.
+func TestUndoSeverity_OneNoticeForEachApprover(t *testing.T) {
+	r := newMCPRequestRig(t)
+	r.approvals("all")
+	p := r.person(r.tenantA, r.slugA, "member", writeScopes...)
+	second := r.person(r.tenantA, r.slugA, "admin", writeScopes...)
+	notices := func() string {
+		return r.one(`SELECT COALESCE(string_agg(concat_ws('|', message_code, message_params->>'count', url), ';'), '')
+			FROM notifications WHERE tenant_id = $1 AND audience_id = $2 AND notification_type = 'finding_approval'`, r.tenantA.String(), second.id.String())
+	}
+	const link = "/findings?pending_severity_change=true&state=all"
+
+	for _, how := range []string{"page", "tool"} {
+		r.exec(`DELETE FROM notifications WHERE tenant_id = $1`, r.tenantA.String())
+		var ids, changes []string
+		run := ""
+		for range 3 {
+			id := r.withSeverity(p, "medium")
+			r.severityCall(p, id, "critical")
+			rec := r.recordOf(id)
+			ids, changes, run = append(ids, id), append(changes, rec.id), rec.run
+		}
+		if how == "page" {
+			// One run holds them all.
+			r.exec(`UPDATE mcp_ai_changes SET run_id = $1 WHERE id = ANY($2::uuid[])`, run, "{"+strings.Join(changes, ",")+"}")
+			if code, got := r.undo(p.web, run, changes...); code != http.StatusOK || got[changes[0]].Result != "waiting_for_approval" {
+				t.Fatalf("undo: %d %+v", code, got)
+			}
+		} else {
+			r.act(p, "undo_change", map[string]any{"change_ids": changes})
+		}
+		if got := notices(); got != "finding.severity_request.requested_many|3|"+link {
+			t.Errorf("%s: notices %q", how, got)
+		}
+		code, body := r.call(second.web, http.MethodGet, "/api/v1/findings?pending_severity_change=true&state=all&per_page=100", nil)
+		for _, id := range ids {
+			if code != http.StatusOK || !strings.Contains(body, id) {
+				t.Errorf("%s: %s is not behind the link: %d", how, id, code)
+			}
+			req, _ := r.severityRequest(id)
+			r.decideSeverity(second, id, req, "approve")
+		}
+		if _, body := r.call(second.web, http.MethodGet, "/api/v1/findings?pending_severity_change=true&state=all", nil); strings.Contains(body, ids[0]) {
+			t.Errorf("%s: a decided request is still listed", how)
+		}
+	}
+}
+
 // The override comes back exactly: none where none stood, also when the
 // scanners changed their mind since; the earlier one where one stood, also
 // when it says the same as the scanners.

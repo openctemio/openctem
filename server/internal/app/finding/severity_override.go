@@ -342,9 +342,14 @@ func (s *VulnerabilityService) requestSeverityChange(ctx context.Context, f *vul
 }
 
 // notifySeverityApprovers tells the people the policy lets decide the
-// request (in-app; never the requester or an owner of the asset).
+// request (in-app; never the requester or an owner of the asset). Within a
+// list it waits for the end of the list (GatherStatusNotices).
 func (s *VulnerabilityService) notifySeverityApprovers(ctx context.Context, f *vulnerability.Finding, req *vulnerability.SeverityRequest, eligible []shared.ID) {
 	if s.approvalInApp == nil {
+		return
+	}
+	if g := gatheredFrom(ctx); g != nil {
+		g.addSeverityAsk(s, severityAsk{f: f, req: req, eligible: eligible})
 		return
 	}
 	title := "Severity change waiting for approval"
@@ -364,6 +369,51 @@ func (s *VulnerabilityService) notifySeverityApprovers(ctx context.Context, f *v
 			Severity: notificationdom.SeverityMedium, ResourceType: "finding", ResourceID: &fid, URL: url,
 		}); err != nil {
 			s.logger.Warn("severity request: in-app notification", "error", logger.SanitizeError(err))
+		}
+	}
+}
+
+// severityAsk is one severity request and who may decide it.
+type severityAsk struct {
+	f        *vulnerability.Finding
+	req      *vulnerability.SeverityRequest
+	eligible []shared.ID
+}
+
+// severityInboxURL lists the findings whose severity change waits.
+const severityInboxURL = "/findings?pending_severity_change=true&state=all"
+
+// tellSeverityAsks tells each approver once about the requests of one list
+// they may decide.
+func (s *VulnerabilityService) tellSeverityAsks(ctx context.Context, asks []severityAsk) {
+	mine := map[shared.ID][]severityAsk{}
+	var order []shared.ID
+	for _, a := range asks {
+		for _, uid := range a.eligible {
+			if a.req.RequestedBy != nil && uid == *a.req.RequestedBy {
+				continue
+			}
+			if mine[uid] == nil {
+				order = append(order, uid)
+			}
+			mine[uid] = append(mine[uid], a)
+		}
+	}
+	for _, uid := range order {
+		first, count := mine[uid][0], len(mine[uid])
+		if count == 1 {
+			s.notifySeverityApprovers(ctx, first.f, first.req, []shared.ID{uid})
+			continue
+		}
+		user, name := uid, findingNameText(first.f)
+		if err := s.approvalInApp.Notify(ctx, notificationdom.NotificationParams{
+			TenantID: first.f.TenantID(), Audience: notificationdom.AudienceUser, AudienceID: &user,
+			NotificationType: notificationdom.TypeFindingApproval,
+			Title:            fmt.Sprintf("%d severity changes waiting for approval", count), Body: name,
+			Message:  notificationdom.Msg("finding.severity_request.requested_many", "count", count, "finding", name),
+			Severity: notificationdom.SeverityMedium, ResourceType: "finding", URL: severityInboxURL,
+		}); err != nil {
+			s.logger.Warn("severity requests: in-app notification", "error", logger.SanitizeError(err))
 		}
 	}
 }
