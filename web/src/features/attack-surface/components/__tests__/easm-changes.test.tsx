@@ -137,7 +137,7 @@ describe('EASMChanges', () => {
   it('links the exposure title and uses the shared severity badge', async () => {
     wrap(<EASMChanges />)
     const link = await screen.findByRole('link', { name: 'Dangling CNAME' })
-    expect(link).toHaveAttribute('href', '/exposures?state=all&q=Dangling%20CNAME')
+    expect(link).toHaveAttribute('href', '/attack-surface/exposures?state=all&monitoring=all&q=Dangling%20CNAME')
     expect(screen.getByText('Medium')).toBeInTheDocument()
   })
 

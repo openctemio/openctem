@@ -33,6 +33,9 @@ type SummaryData struct {
 	OpenBySeverity     map[string]int
 	OpenByType         map[string]int
 	TopRisks           []RiskRow
+	// WaitingReview: open exposures on assets nobody has decided yet; in
+	// none of the figures above.
+	WaitingReview int
 	CTWatched          int
 	CTFailing          int
 	CTOldestSuccess    *time.Time
@@ -122,6 +125,9 @@ type ExposureBlock struct {
 	Open       int            `json:"open"`
 	BySeverity map[string]int `json:"by_severity"`
 	ByType     []TypeCount    `json:"by_type"`
+	// WaitingReview counts the open exposures on assets waiting for a
+	// decision (needs_review, candidate). They are not part of Open.
+	WaitingReview int `json:"waiting_review"`
 }
 
 // TypeCount is one exposure type's open count.
@@ -207,6 +213,7 @@ func build(d *SummaryData, now time.Time) *Summary {
 	}
 
 	out.Exposures.BySeverity = map[string]int{}
+	out.Exposures.WaitingReview = d.WaitingReview
 	for sev, n := range d.OpenBySeverity {
 		out.Exposures.BySeverity[sev] = n
 		out.Exposures.Open += n

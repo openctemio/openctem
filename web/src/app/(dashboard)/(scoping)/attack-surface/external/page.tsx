@@ -120,9 +120,10 @@ const PAGE_SIZES = [20, 50, 100]
 /** The order of the list, and of its CSV. */
 const LIST_SORT = '-risk_score'
 
-// The exposures list has no event-type URL filter: it opens on a search for
-// certificates, open ones first.
-const CERT_EXPOSURES_HREF = '/exposures?q=certificate'
+// The list behind the figure: the certificate category holds exactly the two
+// certificate types it counts.
+const CERT_EXPOSURES_HREF =
+  '/attack-surface/exposures?category=certificates&state=active&monitoring=all'
 
 const TYPE_VALUES = [
   'domain',

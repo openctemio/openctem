@@ -548,6 +548,7 @@ export function EASMExposureItems() {
       monitoring: DEFAULT_MONITORING_PARAM,
       primary: '',
       asset: '',
+      surface: '',
       view: 'list',
     },
   })
@@ -562,6 +563,7 @@ export function EASMExposureItems() {
         monitoring: urlFilters.monitoring,
         primary: urlFilters.primary,
         asset: urlFilters.asset,
+        surface: urlFilters.surface,
       }),
     [searchTerm, urlFilters]
   )
@@ -701,6 +703,18 @@ export function EASMExposureItems() {
         removeLabel={removeLabel(labels.category(c))}
       />
     )),
+    ...(filters.onSurface
+      ? [
+          <RemovableFilterChip
+            key="surface"
+            text={t('attackSurface.exposures.chip.surface', 'External attack surface only')}
+            onRemove={() => setFilter('surface', '')}
+            removeLabel={removeLabel(
+              t('attackSurface.exposures.chip.surface', 'External attack surface only')
+            )}
+          />,
+        ]
+      : []),
     ...(filters.primaryOnly
       ? [
           <RemovableFilterChip
@@ -781,7 +795,7 @@ export function EASMExposureItems() {
         onClearAll={
           chips.length > 1
             ? () => {
-                for (const name of ['severity', 'category', 'primary', 'asset'] as const)
+                for (const name of ['severity', 'category', 'primary', 'asset', 'surface'] as const)
                   setFilter(name, '')
               }
             : undefined
