@@ -479,6 +479,7 @@
   "auditLog.action.lifecycle_sub_status.archived": "Lifecycle sub status archived",
   "auditLog.action.lifecycle_sub_status.created": "Lifecycle sub status created",
   "auditLog.action.lifecycle_sub_status.updated": "Lifecycle sub status updated",
+  "auditLog.action.mcp.key_refused": "MCP API key refused at another address",
   "auditLog.action.mcp.prompt_gotten": "MCP prompt gotten",
   "auditLog.action.mcp.tool_called": "MCP tool called",
   "auditLog.action.mcp_access_request.approved": "MCP access request approved",
