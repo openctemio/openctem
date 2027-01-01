@@ -350,9 +350,18 @@ func TestClassify_ReachedFromInternet(t *testing.T) {
 	}
 }
 
-type countChanges struct{ n int }
+// countChanges counts the changes published as messages of their own (n) and
+// the ones over the flood budget, which only a summary carries (summarized).
+type countChanges struct{ n, summarized int }
 
-func (c *countChanges) Publish(context.Context, PriorityChangeEvent) error { c.n++; return nil }
+func (c *countChanges) Publish(_ context.Context, ev PriorityChangeEvent) error {
+	if ev.Burst {
+		c.summarized++
+		return nil
+	}
+	c.n++
+	return nil
+}
 
 type kevAll struct{}
 
@@ -367,7 +376,7 @@ func (kevAll) GetByCVEIDs(_ context.Context, ids []string) (map[string]KEVData, 
 // A new model announces nothing per finding, P0 included: the summary does.
 func TestModelChange_OneSummary(t *testing.T) {
 	tenant := shared.NewID()
-	run := func(ctx context.Context) int {
+	run := func(ctx context.Context) (int, int) {
 		svc := newClassifySvc()
 		svc.epssRepo, svc.kevRepo = emptyEPSS{}, kevAll{}
 		svc.SetReachabilityOracle(&fakeReachOracle{set: map[string]bool{}})
@@ -391,14 +400,14 @@ func TestModelChange_OneSummary(t *testing.T) {
 		if got := *fs[199].PriorityClass(); got != vulnerability.PriorityP0 {
 			t.Fatalf("class %s, want P0", got)
 		}
-		return pub.n
+		return pub.n, pub.summarized
 	}
 	quiet := WithCoalescedChangeEvents(t.Context())
-	if n := run(scoring.WithModelChange(quiet, scoring.ModelChange{ID: 3, At: time.Now()})); n != 0 {
+	if n, s := run(scoring.WithModelChange(quiet, scoring.ModelChange{ID: 3, At: time.Now()})); n != 0 || s != 0 {
 		t.Errorf("a new model sent %d messages for 200 new P0, want none beside the summary", n)
 	}
-	if n := run(quiet); n != 50 {
-		t.Errorf("a change of the organization's settings sent %d messages, want the 50 of the flood guard", n)
+	if n, s := run(quiet); n != 50 || s != 150 {
+		t.Errorf("a change of the organization's settings sent %d messages and %d to a summary, want the 50 of the flood guard and 150", n, s)
 	}
 }
 

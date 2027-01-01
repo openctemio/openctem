@@ -14,6 +14,7 @@ import (
 
 	"github.com/lib/pq"
 
+	"github.com/openctemio/openctem/server/internal/app/bountyprogram"
 	"github.com/openctemio/openctem/server/internal/app/commandlog"
 	"github.com/openctemio/openctem/server/internal/app/datascope"
 	runlogapp "github.com/openctemio/openctem/server/internal/app/runlog"
@@ -79,6 +80,10 @@ func newRunNamesFixture(t *testing.T) *runNamesFixture {
 	wh.SetRunLog(runlogapp.NewService(postgres.NewRunLogRepository(db), nil))
 	wh.SetTaskLogs(commandlog.NewService(postgres.NewCommandLogRepository(db)))
 	wh.SetScopeSnapshots(postgres.NewScopeSnapshotRepository(db))
+	programs := bountyprogram.NewService(postgres.NewBountyProgramRepository(db), keys, log)
+	programs.SetOwnerCheck(middleware.IsOwner)
+	wh.SetRunPrograms(programs)
+	wh.SetUserNames(postgres.NewUserRepository(db))
 	registerScanWorkflowRoutes(h.router, wh, auth, nil, nil)
 
 	scans := scanapp.NewService(postgres.NewScanRepository(db), nil, postgres.NewAssetGroupRepository(db), postgres.NewScanRunRepository(db),

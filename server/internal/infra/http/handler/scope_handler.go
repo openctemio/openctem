@@ -714,6 +714,9 @@ type ScopeStatsResponse struct {
 	// InventoryInternal counts internal names and private addresses
 	// (zone-gated), left out of both.
 	InventoryInternal int64 `json:"inventory_internal"`
+	// Scoped is true when the inventory figures and the coverage count only
+	// the caller's part of the organization.
+	Scoped bool `json:"scoped"`
 }
 
 // =============================================================================
@@ -1885,6 +1888,7 @@ func (h *ScopeHandler) GetStats(w http.ResponseWriter, r *http.Request) {
 		InventoryExcluded:       stats.Inventory.Excluded,
 		InventoryNotCovered:     stats.Inventory.NotCovered(),
 		InventoryInternal:       stats.Inventory.Internal,
+		Scoped:                  stats.Scoped,
 	}
 
 	w.Header().Set("Content-Type", "application/json")

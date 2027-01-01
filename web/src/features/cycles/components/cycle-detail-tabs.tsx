@@ -319,7 +319,7 @@ export function CycleScopeTab({ cycle }: { cycle: CtemCycle }) {
       emptyMessage={t('scoping.cycleTabs.scopeEmpty', 'Nothing was frozen into scope')}
       emptyDescription={t(
         'scoping.cycleTabs.scopeEmptyHint',
-        'The snapshot is empty. The in-scope services had no linked assets when the cycle was activated.'
+        'This cycle has no assets, so it has no figures of its own.'
       )}
     />
   )
@@ -493,6 +493,10 @@ export function CycleOutcomeTab({ cycle, onSaved }: { cycle: CtemCycle; onSaved:
             evaluation={cycle.charter_evaluation}
             scopeNarrower={cycleScopeIsNarrower(cycle.charter)}
           />
+        ) : cycle.no_assets ? (
+          <p className="text-sm text-muted-foreground">
+            {t('scoping.outcome.noAssets', 'The cycle has no assets')}
+          </p>
         ) : (
           <p className="text-sm text-muted-foreground">
             {t(

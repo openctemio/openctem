@@ -92,6 +92,7 @@ func (s *Service) suggestImageLinks(ctx context.Context, run *cirun.Run, image s
 		if err != nil {
 			continue
 		}
+		sg.SetOrigin(relationship.OriginCI)
 		suggestions = append(suggestions, sg)
 	}
 	if len(suggestions) == 0 {

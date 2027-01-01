@@ -90,13 +90,23 @@ export function formatThreshold(c: CriterionEvaluation): string {
   return `${symbol} ${formatCriterionValue(c.threshold, c.unit)}`
 }
 
+/** Reasons the platform gives about the scope itself, worded by the catalog. */
+const SCOPE_REASON_KEYS: Record<string, string> = {
+  'the cycle has no assets': 'scoping.outcome.noAssets',
+  'measured on the whole organization, not on the services in this cycle':
+    'scoping.outcome.organizationOnly',
+}
+
 /**
  * One-line explanation under a criterion: the measured value against the
  * interpreted target, or why it could not be measured.
  */
 export function describeCriterion(c: CriterionEvaluation, t?: Translate): string {
   if (c.outcome === 'not_measurable' || c.actual === undefined) {
-    if (c.reason) return capitalize(c.reason)
+    if (c.reason) {
+      const key = SCOPE_REASON_KEYS[c.reason]
+      return key && t ? t(key, capitalize(c.reason)) : capitalize(c.reason)
+    }
     return t ? t('scoping.outcome.notMeasured', 'Could not be measured') : 'Could not be measured'
   }
   const target = formatThreshold(c)

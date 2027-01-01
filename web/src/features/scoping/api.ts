@@ -37,6 +37,8 @@ export interface ScopingSummary {
   attacker_profiles: { total: number }
   threat_models: { total: number; crown_jewels_covered: number }
   cycles: { total: number }
+  /** The asset, crown jewel, service and unit figures count only the reader's part. */
+  scoped?: boolean
 }
 
 export const SCOPING_SUMMARY_URL = '/api/v1/scoping/summary'

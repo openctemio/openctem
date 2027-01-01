@@ -681,6 +681,8 @@ export interface ApprovalListResponse {
   self_approval_available?: boolean
   /** With `?queue=`: the pending count of each personal queue (My Work). */
   queue_counts?: { review: number; requested: number }
+  /** With queue=review: what waits for the caller's decision. */
+  to_decide?: number
 }
 
 /** The approved request after a sole member's own approval. */

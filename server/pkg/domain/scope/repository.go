@@ -175,6 +175,9 @@ type Stats struct {
 	// Inventory is the coverage breakdown behind Coverage, counted over the
 	// assets the caller may see.
 	Inventory InventoryCoverage `json:"inventory"`
+	// Scoped is true when Inventory and Coverage count only the assets the
+	// caller may see.
+	Scoped bool `json:"scoped"`
 }
 
 // InventoryCoverage is how much of the internet-facing inventory the active

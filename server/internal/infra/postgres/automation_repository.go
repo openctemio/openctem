@@ -822,15 +822,13 @@ func (r *AutomationRepository) ClearOwnerRefused(ctx context.Context, tenantID, 
 	return nil
 }
 
-// CountAIAutomationsRefused counts the live automations of the whole installation that
-// ask the AI and whose owner may not: no active member, or without findings:write or
-// ai:work:assign. For the operator's checks; it returns a number and no names.
-func CountAIAutomationsRefused(ctx context.Context, q interface {
-	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
-}) (int, error) {
-	var n int
-	err := q.QueryRowContext(ctx, `
-		SELECT count(*)
+// aiRefusedAutomations selects the live automations that ask the AI and whose
+// owner may not: no active member, or without findings:write or
+// ai:work:assign. One rule for the operator's count and for the console's
+// organization list; the caller puts its SELECT in front. write and ask are the
+// placeholder numbers of the two values of aiRefusedAutomationArgs.
+func aiRefusedAutomations(write, ask int) string {
+	return fmt.Sprintf(`
 		FROM automations a
 		JOIN automation_versions v ON v.id = a.published_version_id AND v.tenant_id = a.tenant_id
 		WHERE a.is_active AND a.mode = 'live'
@@ -844,14 +842,31 @@ func CountAIAutomationsRefused(ctx context.Context, q interface {
 		                    JOIN role_permissions rp ON rp.role_id = ur.role_id
 		                    JOIN permissions p ON p.id = rp.permission_id AND p.is_active
 		                    WHERE ur.tenant_id = a.tenant_id AND ur.user_id = a.created_by
-		                      AND rp.permission_id = ANY($1::text[]))
+		                      AND rp.permission_id = ANY($%d::text[]))
 		            AND EXISTS (SELECT 1 FROM v_user_role_grants ur
 		                    JOIN role_permissions rp ON rp.role_id = ur.role_id
 		                    JOIN permissions p ON p.id = rp.permission_id AND p.is_active
 		                    WHERE ur.tenant_id = a.tenant_id AND ur.user_id = a.created_by
-		                      AND rp.permission_id = ANY($2::text[])))))`,
+		                      AND rp.permission_id = ANY($%d::text[])))))`, write, ask)
+}
+
+// aiRefusedAutomationArgs are the stored spellings of the two permissions an
+// owner needs, in the order aiRefusedAutomations takes their placeholders.
+func aiRefusedAutomationArgs() []any {
+	return []any{
 		pq.Array(aiperm.Spellings(permission.FindingsWrite.String())),
-		pq.Array(aiperm.Spellings(permission.AITriageTrigger.String()))).Scan(&n)
+		pq.Array(aiperm.Spellings(permission.AITriageTrigger.String())),
+	}
+}
+
+// CountAIAutomationsRefused counts the live automations of the whole installation that
+// ask the AI and whose owner may not: no active member, or without findings:write or
+// ai:work:assign. For the operator's checks; it returns a number and no names.
+func CountAIAutomationsRefused(ctx context.Context, q interface {
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}) (int, error) {
+	var n int
+	err := q.QueryRowContext(ctx, `SELECT count(*)`+aiRefusedAutomations(1, 2), aiRefusedAutomationArgs()...).Scan(&n)
 	if err != nil {
 		return 0, fmt.Errorf("count automations whose owner may not ask the AI: %w", err)
 	}

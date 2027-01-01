@@ -65,6 +65,11 @@ func TestCTEMCycleMetricsHandler_LazyAndTrend(t *testing.T) {
 	).Scan(&cycleID); err != nil {
 		t.Fatalf("seed cycle: %v", err)
 	}
+	if _, err := raw.ExecContext(ctx,
+		`INSERT INTO ctem_cycle_scope_snapshots (cycle_id, asset_id) VALUES ($1,$2)`,
+		cycleID, assetID.String()); err != nil {
+		t.Fatalf("seed snapshot: %v", err)
+	}
 	// One finding opened AND resolved within the window so metrics are non-zero.
 	if _, err := raw.ExecContext(ctx,
 		`INSERT INTO findings

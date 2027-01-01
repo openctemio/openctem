@@ -75,6 +75,7 @@ import {
   type ProtectionLevel,
   type DataClassification,
 } from '@/features/crown-jewels'
+import { useScopingSummary } from '@/features/scoping/api'
 import {
   useCrownJewels,
   useAllAssets,
@@ -305,6 +306,10 @@ export default function CrownJewelsPage() {
     })
   }, [crownJewels, filterExposure, filterType, searchQuery])
 
+  // A reader limited to part of the organization: every figure here counts
+  // their part only, and an empty register is not the organization's.
+  const scoped = !!useScopingSummary().data?.scoped
+  const partHint = scoped ? t('crownJewels.part.hint', 'in your part') : undefined
   const exposedOnly = filterExposure === 'exposed'
   const whyScore = viewJewel?.businessImpactScore ?? 0
   const whyLevel = whyScore >= 67 ? 'high' : whyScore >= 34 ? 'moderate' : 'limited'
@@ -313,6 +318,7 @@ export default function CrownJewelsPage() {
       key: 'total',
       label: t('crownJewels.metric.total', 'Crown jewels'),
       value: stats.total,
+      hint: partHint,
       onClick: () => {
         setFilterExposure('all')
         setFilterType('all')
@@ -324,6 +330,7 @@ export default function CrownJewelsPage() {
       key: 'exposed',
       label: t('crownJewels.metric.exposed', 'Internet-exposed'),
       value: stats.exposed,
+      hint: partHint,
       tone: 'danger',
       onClick: () => setFilterExposure(exposedOnly ? 'all' : 'exposed'),
       active: exposedOnly,
@@ -653,17 +660,24 @@ export default function CrownJewelsPage() {
                 </Button>
               }
               emptyMessage={
-                crownJewels.length === 0
-                  ? t('crownJewels.empty.none', 'No crown jewels yet')
-                  : t('crownJewels.empty.noMatch', 'No crown jewels match')
+                crownJewels.length > 0
+                  ? t('crownJewels.empty.noMatch', 'No crown jewels match')
+                  : scoped
+                    ? t('crownJewels.empty.part', 'No crown jewels in your part')
+                    : t('crownJewels.empty.none', 'No crown jewels yet')
               }
               emptyDescription={
-                crownJewels.length === 0
-                  ? t(
-                      'crownJewels.empty.noneDesc',
-                      'Designate a critical asset as a crown jewel to track it here.'
-                    )
-                  : t('crownJewels.empty.noMatchDesc', 'Try adjusting your search or filters.')
+                crownJewels.length > 0
+                  ? t('crownJewels.empty.noMatchDesc', 'Try adjusting your search or filters.')
+                  : scoped
+                    ? t(
+                        'crownJewels.empty.partDesc',
+                        'Crown jewels outside the assets you can see are not shown.'
+                      )
+                    : t(
+                        'crownJewels.empty.noneDesc',
+                        'Designate a critical asset as a crown jewel to track it here.'
+                      )
               }
               onRowClick={(jewel) => setViewJewel(jewel)}
             />

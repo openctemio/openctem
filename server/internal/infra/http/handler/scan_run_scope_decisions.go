@@ -19,7 +19,6 @@ import (
 
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
-	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	scanrundom "github.com/openctemio/openctem/server/pkg/domain/scanrun"
 	scopedom "github.com/openctemio/openctem/server/pkg/domain/scope"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -51,8 +50,10 @@ type RunScopeDecisionRule struct {
 	LetterID     string `json:"letter_id,omitempty"`
 	LetterSHA256 string `json:"letter_sha256,omitempty"`
 	// ApprovedBy holds the names of the people who approved the entry.
-	ApprovedBy []string   `json:"approved_by,omitempty"`
-	ApprovedAt *time.Time `json:"approved_at,omitempty"`
+	ApprovedBy []string `json:"approved_by,omitempty"`
+	// UnnamedApprovers counts the approvers who have no name.
+	UnnamedApprovers int        `json:"unnamed_approvers,omitempty"`
+	ApprovedAt       *time.Time `json:"approved_at,omitempty"`
 	// Withheld: the caller may not see what the rule says.
 	Withheld bool `json:"withheld,omitempty"`
 }
@@ -209,12 +210,18 @@ func (h *ScanWorkflowHandler) discloseDecisions(ctx context.Context, tenantID sh
 	}
 
 	names := h.approverNames(ctx, body.Rules)
-	readsScope := middleware.HasPermission(ctx, permission.ScopeRead.String())
+	access, err := h.programAccess(ctx, tenantID)
+	if err != nil {
+		return err
+	}
 	for _, rule := range body.Rules {
 		out := RunScopeDecisionRule{ID: rule.ID}
 		switch {
 		// An exclusion is the organization's scope configuration.
-		case excluded[rule.ID] && !readsScope,
+		case excluded[rule.ID] && !access.readsScope,
+			// An entry of a program the caller may not read, and without
+			// scope:read any entry but of their own programs.
+			!excluded[rule.ID] && !access.mayRead(rule.ProgramID),
 			hiddenAsset(rule.Pattern, visible),
 			// A program's entry says what a private program covers.
 			rule.ProgramID != "" && scope != nil && !namedUnder[rule.ID]:
@@ -223,8 +230,11 @@ func (h *ScanWorkflowHandler) discloseDecisions(ctx context.Context, tenantID sh
 			out.TargetType, out.Pattern, out.MaxTier, out.Source = rule.TargetType, rule.Pattern, rule.MaxTier, rule.Source
 			out.ProgramID, out.LetterID, out.LetterSHA256, out.ApprovedAt = rule.ProgramID, rule.LetterID, rule.LetterSHA256, rule.ApprovedAt
 			for _, id := range rule.ApprovedBy {
-				if n := names[id]; n != "" {
+				switch n, found := names[id]; {
+				case n != "":
 					out.ApprovedBy = append(out.ApprovedBy, n)
+				case found:
+					out.UnnamedApprovers++
 				}
 			}
 		}
@@ -233,8 +243,8 @@ func (h *ScanWorkflowHandler) discloseDecisions(ctx context.Context, tenantID sh
 	return nil
 }
 
-// approverNames resolves the approvers of the rules; a failed lookup leaves
-// them unnamed.
+// approverNames resolves the approvers of the rules, "" for one without a
+// name; a failed lookup leaves them out.
 func (h *ScanWorkflowHandler) approverNames(ctx context.Context, rules []scopedom.DecisionRule) map[string]string {
 	out := map[string]string{}
 	var ids []shared.ID
@@ -259,11 +269,8 @@ func (h *ScanWorkflowHandler) approverNames(ctx context.Context, rules []scopedo
 		if u == nil {
 			continue
 		}
-		name := u.Name()
-		if name == "" {
-			name = u.Email()
-		}
-		out[u.ID().String()] = name
+		// Never the e-mail address: a person without a name is counted.
+		out[u.ID().String()] = strings.TrimSpace(u.Name())
 	}
 	return out
 }
