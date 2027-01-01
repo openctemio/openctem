@@ -188,10 +188,9 @@ func TestRebaselineChain_SystemChainReadsItsRows(t *testing.T) {
 	if err != nil || rep.Counts.SourceMissing != 0 {
 		t.Fatalf("classify: %+v err=%v", rep, err)
 	}
-	_, err = svc.RebaselineChain(ctx, auditdom.SystemChainTenantID, auditapp.AuditContext{})
-	// Other tests share this chain and may have left breaks in it: then the
-	// rebaseline must refuse.
-	if allowed := rep.RebaselineAllowed(); allowed != (err == nil) {
-		t.Fatalf("rebaseline allowed = %v, err = %v, counts %+v", allowed, err, rep.Counts)
+	// Other tests share this chain and may have left broken links in it: those
+	// are signed again too. Only a missing source row is refused.
+	if _, err := svc.RebaselineChain(ctx, auditdom.SystemChainTenantID, auditapp.AuditContext{}); err != nil {
+		t.Fatalf("rebaseline: %v (counts %+v)", err, rep.Counts)
 	}
 }
