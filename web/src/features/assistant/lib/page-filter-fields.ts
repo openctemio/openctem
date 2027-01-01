@@ -6,6 +6,7 @@
  */
 export const PAGE_FILTER_FIELDS: readonly string[] = [
   'acceptance_expires_at',
+  'ai_checked',
   'asset_criticality',
   'asset_crown_jewel',
   'asset_group_id',

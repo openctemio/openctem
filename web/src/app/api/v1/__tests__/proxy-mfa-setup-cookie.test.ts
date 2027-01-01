@@ -1,8 +1,8 @@
 /**
  * @vitest-environment node
  *
- * The setup token cookie goes to the API only on the two calls that start an
- * authenticator setup, and the cookie the API sets comes back to the browser.
+ * The setup token cookie goes to the API only on the calls that start or finish
+ * an authenticator setup, and the cookie the API sets comes back to the browser.
  */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { cookies } from 'next/headers'
@@ -57,14 +57,26 @@ const call = (path: string) =>
   )
 const sentCookie = () => (fetchMock.mock.calls[0][1].headers as Headers).get('Cookie') ?? ''
 
-it.each(['users/me/2fa/setup', 'me/2fa/replacement/start'])('goes to %s', async (path) => {
+const DRAFT = 'organization/settings/sso/drafts/01a2cf2a-0090-73d0-9771-30ab0effbb71'
+
+it.each([
+  'users/me/2fa/setup',
+  'me/2fa/replacement/start',
+  // The first code from the new authenticator is checked against the secret
+  // this browser was shown.
+  'me/2fa/replacement/complete',
+  `${DRAFT}/turn-on`,
+])('goes to %s', async (path) => {
   const res = await call(path)
   expect(sentCookie()).toContain(`${mfaSetupCookieName()}=tok-1`)
   expect(res.headers.getSetCookie().join()).toContain(`${mfaSetupCookieName()}=tok-2`)
 })
 
-it.each(['users/me/2fa/enable', 'findings'])('does not go to %s', async (path) => {
-  await call(path)
-  expect(sentCookie()).toContain('refresh_token=rt')
-  expect(sentCookie()).not.toContain('mfa_setup')
-})
+it.each(['users/me/2fa/enable', 'findings', 'organization/settings/sso/drafts', `${DRAFT}/tests`])(
+  'does not go to %s',
+  async (path) => {
+    await call(path)
+    expect(sentCookie()).toContain('refresh_token=rt')
+    expect(sentCookie()).not.toContain('mfa_setup')
+  }
+)

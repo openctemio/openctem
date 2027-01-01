@@ -177,6 +177,7 @@ func (r *AccountDeletionRepository) EraseAccount(ctx context.Context, userID sha
 			    password_hash = NULL, credentials_changed_at = clock_timestamp(), keycloak_id = NULL,
 			    email_verification_token = NULL, email_verification_expires_at = NULL,
 			    password_reset_token = NULL, password_reset_expires_at = NULL,
+			    mail_reset_token = NULL, mail_reset_expires_at = NULL, mail_reset_sent_at = NULL,
 			    status = 'inactive', erased_at = NOW(), updated_at = NOW()
 			WHERE id = $1 AND erased_at IS NULL`,
 			userID.String(), label, ErasedEmail(userID)); err != nil {

@@ -62,3 +62,11 @@ export function issuePlatformUserResetLink(id: string, reason: string) {
     body: { reason },
   })
 }
+
+/** An owner's one-time code to set up an authenticator. Returned once; never stored. */
+export function issuePlatformUserSetupCode(id: string, tenantId: string) {
+  return adminFetch<{ code: string; expires_at: string }>(
+    `/platform-users/${encodeURIComponent(id)}/setup-code`,
+    { method: 'POST', body: { tenant_id: tenantId } }
+  )
+}

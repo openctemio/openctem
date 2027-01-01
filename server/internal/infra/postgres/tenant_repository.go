@@ -1154,7 +1154,7 @@ func (r *TenantRepository) SearchMembersWithUserInfo(ctx context.Context, tenant
 			u.email, u.name, u.avatar_url, COALESCE(m.status, 'active') as status, u.last_login_at,
 			CASE
 				WHEN u.auth_provider <> 'local' THEN 'idp'
-				WHEN EXISTS (SELECT 1 FROM user_mfa f WHERE f.user_id = m.user_id AND f.enabled) THEN 'enabled'
+				WHEN EXISTS (SELECT 1 FROM user_mfa f WHERE f.user_id = m.user_id AND f.enabled AND `+factorCountsSQL("f", "m.tenant_id")+`) THEN 'enabled'
 				ELSE 'disabled'
 			END as mfa_status,
 			(u.auth_provider = 'local' AND u.password_hash IS NULL AND u.last_login_at IS NULL) AS pending_setup,

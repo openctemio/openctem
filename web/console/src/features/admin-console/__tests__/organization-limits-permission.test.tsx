@@ -7,10 +7,22 @@ import { act, render, screen } from '@testing-library/react'
  * module deny (`platform.tenants.limits.write`): the Billing role holds it and
  * nothing else that writes.
  */
-const admin = vi.hoisted(() => ({ permissions: [] as string[] }))
+const admin = vi.hoisted(() => ({
+  permissions: [] as string[],
+  max: undefined as string[] | undefined,
+  status: 'active',
+}))
 vi.mock('../components/admin-console-shell', () => ({
-  useAdmin: () => ({ role: 'readonly', permissions: admin.permissions }),
-  useAdminOrNull: () => ({ role: 'readonly', permissions: admin.permissions }),
+  useAdmin: () => ({
+    role: 'readonly',
+    permissions: admin.permissions,
+    max_permissions: admin.max,
+  }),
+  useAdminOrNull: () => ({
+    role: 'readonly',
+    permissions: admin.permissions,
+    max_permissions: admin.max,
+  }),
 }))
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn() }),
@@ -24,7 +36,7 @@ vi.mock('@/hooks/use-url-param', async (orig) => ({
 vi.mock('../api/use-admin-organizations', async (orig) => ({
   ...(await orig<typeof import('../api/use-admin-organizations')>()),
   useOrganization: () => ({
-    data: { id: 't1', name: 'Example Corp', slug: 'example-corp', status: 'active' },
+    data: { id: 't1', name: 'Example Corp', slug: 'example-corp', status: admin.status },
     isLoading: false,
     mutate: vi.fn(),
   }),
@@ -46,8 +58,8 @@ vi.mock('../components/organization-modules-panel', () => ({
 const { default: AdminOrganizationPage } =
   await import('@console/app/(console)/organizations/[tenantId]/page')
 
-async function open(permissions: string[]) {
-  admin.permissions = permissions
+async function open(permissions: string[], max?: string[], status = 'active') {
+  Object.assign(admin, { permissions, max, status })
   await act(async () => {
     render(
       <Suspense>
@@ -72,5 +84,18 @@ describe('the Limits tab of an organization', () => {
     for (const name of ['limits', 'ai budget', 'modules']) {
       expect(await screen.findByText(`${name}: read only`)).toBeInTheDocument()
     }
+  })
+})
+
+describe('suspension from a read-only session', () => {
+  it('is offered to one who may unlock it', async () => {
+    await open(['platform.tenants.read'], ['platform.tenants.lifecycle'], 'suspended')
+    expect(await screen.findByRole('button', { name: 'Lift suspension' })).toBeInTheDocument()
+  })
+
+  it('is not offered to one whose role could never do it', async () => {
+    await open(['platform.tenants.read'], ['platform.tenants.read'], 'suspended')
+    await screen.findByRole('heading', { name: 'Example Corp' })
+    expect(screen.queryByRole('button', { name: 'Lift suspension' })).toBeNull()
   })
 })
