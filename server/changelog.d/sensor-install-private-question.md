@@ -1,4 +1,4 @@
-### Documentation: the sensor install script asks about private networks
+### Changed: the sensor install script asks about private networks
 
 - The sensor install specification records that the script asks the host's
   owner once whether the host may scan private networks. The behaviour ships
