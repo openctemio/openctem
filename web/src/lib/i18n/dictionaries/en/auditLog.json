@@ -426,6 +426,7 @@
   "auditLog.action.finding_approval.settings_changed": "Finding approval settings changed",
   "auditLog.action.finding_approval.signed": "Finding approval signed",
   "auditLog.action.finding_approval.single_person_decided": "Finding approval single person decided",
+  "auditLog.action.findings.open_work_recounted": "Past open counts split into work and informational",
   "auditLog.action.findings.reclassified": "Findings reclassified",
   "auditLog.action.findings.refingerprinted": "Findings refingerprinted",
   "auditLog.action.group.created": "Group created",

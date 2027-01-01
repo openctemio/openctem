@@ -341,6 +341,10 @@ const (
 	// command re-keying a tenant's findings to the current identity recipe:
 	// counts re-keyed and merged, and the run id. One entry per tenant per run.
 	ActionFindingsRefingerprinted Action = "findings.refingerprinted"
+	// ActionFindingsOpenWorkRecounted records one run of the open-work-recount
+	// command filling or emptying the recounted work of stored trend days: the
+	// number of days, and the run. One entry per tenant per run.
+	ActionFindingsOpenWorkRecounted Action = "findings.open_work_recounted"
 	// ActionFindingsReclassified records one run of the refingerprint
 	// command moving a tenant's informational template-scan findings to
 	// exposures (closure reason reclassified_exposure, never fixed): the
@@ -1061,7 +1065,7 @@ func (a Action) IsValid() bool {
 		ActionFindingRetestRequested, ActionFindingEvidenceRevealed, ActionFindingVerificationChecklistUpdated, ActionFindingClassified, ActionFindingTagsChanged,
 		ActionFindingRetestCheckSaved, ActionFindingRetestCheckRemoved, ActionFindingRetestCheckApproved,
 		ActionFindingCommentReactionRemoved, ActionFindingCommentEdited, ActionFindingCommentDeleted, ActionFindingDuplicateMarked, ActionFindingLocationChanged, ActionFindingIssueUnlinked, ActionFindingBountyReportChanged,
-		ActionFindingsRefingerprinted, ActionFindingsReclassified, ActionAssetsMerged, ActionWebEndpointsBackfilled,
+		ActionFindingsRefingerprinted, ActionFindingsReclassified, ActionFindingsOpenWorkRecounted, ActionAssetsMerged, ActionWebEndpointsBackfilled,
 		ActionFindingSeverityChanged, ActionFindingSeverityRequested, ActionFindingSeverityRequestClosed,
 		ActionBranchCreated, ActionBranchUpdated, ActionBranchDeleted, ActionBranchScanned, ActionBranchSetDefault,
 		ActionSLAPolicyCreated, ActionSLAPolicyUpdated, ActionSLAPolicyDeleted,
@@ -1215,7 +1219,7 @@ func (a Action) Category() string {
 		ActionFindingTicketLinked, ActionFindingTicketUnlinked,
 		ActionFindingRetestRequested, ActionFindingEvidenceRevealed, ActionFindingVerificationChecklistUpdated, ActionFindingClassified, ActionFindingTagsChanged, ActionFindingCommentReactionRemoved, ActionFindingCommentEdited, ActionFindingCommentDeleted, ActionFindingDuplicateMarked, ActionFindingLocationChanged, ActionFindingIssueUnlinked, ActionFindingBountyReportChanged,
 		ActionFindingRetestCheckSaved, ActionFindingRetestCheckRemoved, ActionFindingRetestCheckApproved,
-		ActionFindingsRefingerprinted, ActionFindingsReclassified,
+		ActionFindingsRefingerprinted, ActionFindingsReclassified, ActionFindingsOpenWorkRecounted,
 		ActionFindingSeverityChanged, ActionFindingSeverityRequested, ActionFindingSeverityRequestClosed:
 		return "finding"
 	case ActionSavedViewCreated, ActionSavedViewUpdated, ActionSavedViewDeleted:
@@ -1570,7 +1574,7 @@ func SeverityForAction(a Action) Severity {
 		ActionAssetProviderAddressesMoved, ActionAssetProviderAddressesRestored,
 		ActionAssetLifecycleSnoozed, ActionAssetLifecycleUnsnoozed, ActionAssetAttributionDecided,
 		ActionAssetAttributionAutoConfirmed, ActionAssetAttributionChildrenLinked,
-		ActionAssetCreateMerged, ActionAssetGovernedTagsChanged, ActionFindingsRefingerprinted, ActionFindingsReclassified, ActionAssetsMerged, ActionWebEndpointsBackfilled,
+		ActionAssetCreateMerged, ActionAssetGovernedTagsChanged, ActionFindingsRefingerprinted, ActionFindingsReclassified, ActionFindingsOpenWorkRecounted, ActionAssetsMerged, ActionWebEndpointsBackfilled,
 		ActionAssetBulkStatusChanged, ActionAssetBulkTagsChanged, ActionAssetKeptHidden, ActionAssetCrownJewelChanged, ActionAssetImported, ActionAssetRenamed,
 		ActionMemberAdded, ActionInvitationAccepted,
 		ActionCampaignCreated, ActionCampaignUpdated, ActionCampaignStatusChanged,

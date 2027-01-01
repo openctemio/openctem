@@ -9,6 +9,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/tools/compliancechecks"
 	"github.com/openctemio/openctem/server/internal/tools/findingpractice"
 	"github.com/openctemio/openctem/server/internal/tools/findingsourcebackfill"
+	"github.com/openctemio/openctem/server/internal/tools/openworkrecountcmd"
 	"github.com/openctemio/openctem/server/internal/tools/provideraddrcmd"
 	"github.com/openctemio/openctem/server/internal/tools/receiptreattribute"
 	"github.com/openctemio/openctem/server/internal/tools/recoverykit"
@@ -35,6 +36,7 @@ var tools = map[string]func(){
 	"compliance-checks":       compliancechecks.Main,
 	"provider-addresses":      provideraddrcmd.Main,
 	"recovery-kit":            recoverykit.Main,
+	"open-work-recount":       openworkrecountcmd.Main,
 }
 
 // toolFor returns the command named by argv0, or nil for the server.

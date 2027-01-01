@@ -128,6 +128,8 @@ ARG BUILD_TIME=""
 #                          existed (a dry run by default, aggregates only)
 #     finding-source-backfill  gives findings stored before per-source
 #                          records one record each (a dry run by default)
+#     open-work-recount    fills the non-informational part of stored trend
+#                          days (a dry run by default; -undo reverses a run)
 #     compliance-checks    moves compliance findings stored before check state
 #                          to it (a dry run by default, aggregates only)
 #     provider-addresses   one-time move of provider shared addresses into
@@ -185,7 +187,7 @@ RUN echo 'openctem:x:1000:1000:openctem:/app:/sbin/nologin' >> /out/etc/passwd \
  && chmod 0770 /out/signer-run \
  && chmod 0755 /out/signer-pub \
  && mkdir -p /out/tool-links \
- && for t in bootstrap-admin refingerprint repomerge ci-trust-scope-plan asset-canonical receipt-reattribute finding-practice finding-source-backfill compliance-checks provider-addresses recovery-kit; do ln -s server /out/tool-links/$t; done
+ && for t in bootstrap-admin refingerprint repomerge ci-trust-scope-plan asset-canonical receipt-reattribute finding-practice finding-source-backfill compliance-checks provider-addresses recovery-kit open-work-recount; do ln -s server /out/tool-links/$t; done
 
 # -----------------------------------------------------------------------------
 # Production stage

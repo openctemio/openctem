@@ -46,6 +46,18 @@ scope; stored snapshots are only the history behind a trend line.
   figure and the trend returns null for it, unless it was recounted: such a
   point carries `recounted` and `recounted_on`. `dash_open_day.informational`
   is filled for days written from the upgrade on.
+- Older days get their work only when an operator asks for it, with
+  `open-work-recount` in the API container. It previews by default and prints,
+  per organization, the days to recount, the days whose total recounted from
+  history differs from the stored one, and the days left blank. `-apply` writes
+  `findings_open_work` and `work_recounted_at` and prints the run;
+  `-undo <run> -apply` empties exactly those days. The count is the open
+  findings now minus the net change of every later day, so it uses each
+  finding's current severity and priority. A day before the finding history, or
+  whose work would be larger than its stored count, stays blank. Days counted
+  under an older open rule are reported: their informational part also holds
+  what that rule still counted (held, compliance and private program findings).
+  Run it after the dashboard facts have caught up with ingest.
 - "How many more or fewer are open" has one source, the daily facts
   (`net_open_delta`): the net change of `flow.new_vs_fixed`, the weekly brief
   and `open_change` of the executive summary, which Program health shows. It is
