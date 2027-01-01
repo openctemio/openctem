@@ -847,6 +847,8 @@ describe('ConsentView', () => {
     expect(screen.getByText(/you chose this for your last connection/)).toBeInTheDocument()
     fireEvent.click(askBox())
     expect(askBox()).not.toBeChecked()
+    // The note says why the box is on, so it goes when the box is cleared.
+    expect(screen.queryByText(/you chose this for your last connection/)).toBeNull()
     expect((await approvedBody())?.ask_before_changes).toBe(false)
   })
 

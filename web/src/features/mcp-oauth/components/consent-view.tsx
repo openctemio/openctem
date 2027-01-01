@@ -192,7 +192,18 @@ export function ConsentView({ requestId }: ConsentViewProps) {
         setError(refusalText(e, t('mcp.consent.failed', 'Could not complete the request.')))
       }
     },
-    [requestId, validId, findingDetails, asksWideRead, wideRead, level, offersAsking, asksEach, t, refusalText]
+    [
+      requestId,
+      validId,
+      findingDetails,
+      asksWideRead,
+      wideRead,
+      level,
+      offersAsking,
+      asksEach,
+      t,
+      refusalText,
+    ]
   )
 
   const ask = async () => {
@@ -618,13 +629,15 @@ export function ConsentView({ requestId }: ConsentViewProps) {
                   onCheckedChange={(v) => setAskEach(v === true)}
                   disabled={deciding !== null}
                   className="mt-0.5"
-                  aria-describedby={request.asks_already ? 'consent-ask-each-desc' : undefined}
+                  aria-describedby={
+                    request.asks_already && asksEach ? 'consent-ask-each-desc' : undefined
+                  }
                 />
                 <div className="space-y-1">
                   <label htmlFor="consent-ask-each" className="text-sm font-medium">
                     {t('mcp.consent.askEach', 'Ask me before each change')}
                   </label>
-                  {request.asks_already && (
+                  {request.asks_already && asksEach && (
                     <p id="consent-ask-each-desc" className="text-xs text-muted-foreground">
                       {t(
                         'mcp.consent.asksAlready',
