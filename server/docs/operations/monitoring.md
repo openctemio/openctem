@@ -385,7 +385,7 @@ hours, EPSS 36 hours), `newest_record_old` (the newest CVE in the corpus is
 older than 12 hours), `import_refused` or `import_failing` (the bundle or a
 feed import is refused or keeps failing), `volume_low` (far fewer CVEs than usual for the weekday in each of the last two
 24-hour windows). The administrators also get an e-mail and every
-user sees a banner while data is stale. Open System, Threat intelligence in
+user sees a banner while data is stale. Open Scanning, Vulnerability data in
 the platform console: the line at the top opens to the feed and the cause. For
 `data_stale` on the bundle with a clean import, the publisher has not released
 recently: check the newest release of the bundle repository. In relay mode

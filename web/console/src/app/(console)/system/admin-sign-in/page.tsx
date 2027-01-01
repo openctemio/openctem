@@ -21,7 +21,7 @@ export default function AdminSignInPage() {
   const isSuper = adminHas(me, 'platform.identity.manage')
   const { data, error, isLoading, mutate } = usePlatformIdP(isSuper)
   const { data: admins } = useAdminUsers(1, isSuper)
-  const title = t('admin.nav.adminSignIn', 'Admin sign-in')
+  const title = t('admin.nav.adminSignIn', 'Administrator sign-in')
 
   if (!isSuper) {
     return (

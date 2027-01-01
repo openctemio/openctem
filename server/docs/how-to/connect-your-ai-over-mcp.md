@@ -228,6 +228,9 @@ These steps follow what the server does. They have not been tried with a particu
    ```
 4. **Fill in the settings of the AI:** the address and the header `Authorization: Bearer $OPENCTEM_KEY`.
 
+A key never gets the details of a finding, so no address, recorded request or line of code from the platform. A job that
+checks a code finding reads the code from its own checkout.
+
 An organization can turn off API keys for MCP under **Policy**. The page then says so instead of showing steps.
 
 ## Changing many findings

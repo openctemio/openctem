@@ -89,7 +89,7 @@ export function AutoAssignDialog({ open, onOpenChange, onSuccess }: AutoAssignDi
       title={t('findings.autoAssign.title', 'Assign unassigned findings to their asset owners?')}
       desc={t(
         'findings.autoAssign.description',
-        'Each finding goes to the primary owner of its asset, else the secondary owner, else the owning team. Work starts on confirmed findings given to a person: linked tickets and automations follow. Findings with no owner stay in the No owner list.'
+        'Findings go to the owner of their asset, and where that starts work, linked tickets and automations follow.'
       )}
       confirmText={
         isSubmitting ? (
