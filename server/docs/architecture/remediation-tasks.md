@@ -351,6 +351,13 @@ In-app notices (`internal/app/remediation/task_notify.go`, wired with `TaskServi
 - Every stored move, split, detach and merge source (`notifyMove`): "Findings left your remediation task" to the
   source owners and "Findings joined your remediation task" to the target owners, with counts and task titles.
 - Auto include additions and suspensions (Tasks from a query, below).
+- Accepting suggestions (one or many at once): each owner of the new tasks, a person or a member of the owner team,
+  gets one notice per request: the task when it is one, a count and a link to their tasks
+  (`/remediation/tasks?view=mine`) when several. The e-mail about own work goes with it.
+- A regression task opened by the background recompute (Mark fixed and regressions, below): its owners, who are the
+  owners of the closed task, are told that fixed findings came back, one notice per person per run.
+
+The last two go to nobody about their own act and count only tasks that person can read (`OwnerReaders`).
 
 A notice names the task and counts, never a finding title; the inbox and the live push show it only to members who
 can read at least one finding of the task (`notificationScopeCond`): in their data scope, and a pentest finding only
@@ -366,7 +373,7 @@ as a member of its campaign (owners and administrators are not narrowed by the c
   reason; the task records a `fix_claimed` timeline entry. Nothing closes: each finding closes on its own
   evidence.
 - A finding of a `done` or `closed_unverified` task that reopens is moved, at the next recompute, into a new
-  task `Regression: <title>` with the same fix, owner, campaign and manual deadline and `regression_of` set;
+  task `Regression: <title>` (one prefix however often it happens) with the same fix, owner, campaign and manual deadline and `regression_of` set;
   the closed task keeps its state (`regressed` timeline entry) and its history.
 
 ## Exception on a task (group exception)
