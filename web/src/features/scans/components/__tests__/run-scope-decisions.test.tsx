@@ -70,7 +70,7 @@ describe('RunScopeDecisions', () => {
     const summary = await screen.findByTestId('scope-decision-summary')
     expect(getMock).toHaveBeenCalledWith('/api/v1/scan-runs/run-1/scope-decisions')
     expect(summary).toHaveTextContent('3 covered by an authorization letter')
-    expect(summary).toHaveTextContent('1 not scanned: excluded')
+    expect(summary).toHaveTextContent('1 not allowed: excluded')
     expect(screen.queryByText('a.example.com')).not.toBeInTheDocument()
 
     const groups = screen.getAllByTestId('scope-decision-group')
@@ -79,6 +79,30 @@ describe('RunScopeDecisions', () => {
     expect(groups[1]).toHaveTextContent('abc123')
     expect(within(groups[1]).getByText('a.example.com')).toBeInTheDocument()
     expect(groups[1]).toHaveTextContent('2 more targets outside your access')
+  })
+
+  it('never says a target of a queued run was scanned', async () => {
+    const decisions = [
+      'in_scope_entry',
+      'in_scope_letter',
+      'no_entry',
+      'undecided',
+      'excluded',
+      'refused',
+    ]
+    getMock.mockResolvedValue(
+      answer({
+        targets: decisions.length,
+        groups: decisions.map((decision) => ({ decision, count: 1 })),
+      })
+    )
+    show()
+    const section = await screen.findByTestId('run-scope-decisions')
+    expect(section).not.toHaveTextContent(/scanned/i)
+    const groups = screen.getAllByTestId('scope-decision-group')
+    expect(within(groups[0]).getByText('Allowed')).toBeInTheDocument()
+    expect(within(groups[5]).getByText('Not allowed')).toBeInTheDocument()
+    expect(section).toHaveTextContent('allowed with no scope entry')
   })
 
   it('counts an approver without a name instead of showing anything else', async () => {
