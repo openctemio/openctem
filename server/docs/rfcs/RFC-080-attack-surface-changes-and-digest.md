@@ -22,7 +22,8 @@ second time: the feed is a read model over the three records.
 
 | Kind | Read from |
 |---|---|
-| `host_added` | state history `appeared` / `recovered` of a domain, subdomain, address or other internet-facing asset |
+| `host_added` | state history `appeared` of a domain, subdomain, address or other internet-facing asset |
+| `host_returned` | state history `recovered` of the same: a host that was gone and answers again |
 | `host_removed` | state history `disappeared` of the same |
 | `port_opened` / `port_closed` | timeline `open_ports` added / removed; state history of internet-facing `service` assets |
 | `cert_changed` | state history `appeared` of a `certificate` asset (issued, rotated, newly served) |
