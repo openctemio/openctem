@@ -985,7 +985,7 @@ choice afterwards).
   target branch was never scanned are one line per kind and a link; their
   number is given only while the verdict lists every finding. A secret the pull
   request adds is named by its kind and place; an exception's reason is left
-  out. The upload result tells the job which results are decided, not how or
+  out. The verdict's `markdown` is built from that same copy. The upload result tells the job which results are decided, not how or
   by which rule (`cirun.JobUpload`). The decision, the kinds of reasons and the summary's counts do not change, so the
   job's exit code does not either. The visibility is the code host's answer
   when posting (GitHub: the pull request; GitLab: the project), else the

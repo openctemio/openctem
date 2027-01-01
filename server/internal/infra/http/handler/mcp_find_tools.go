@@ -12,7 +12,9 @@ import (
 	"golang.org/x/text/transform"
 	"golang.org/x/text/unicode/norm"
 
+	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/domain/aiact"
+	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
 )
 
 // Finding a tool instead of listing it (docs/specs/agent-tools.md). A tool in
@@ -144,9 +146,39 @@ func (h *MCPHandler) offered(ctx context.Context, tenantID string, t *mcpTool) b
 		way := actWay(ctx, t, nil)
 		return way != aiact.WayNever
 	case t.Runner:
-		return slices.ContainsFunc(h.tools, func(o mcpTool) bool { return o.changes() && !o.inList() && h.offered(ctx, tenantID, &o) })
+		return slices.ContainsFunc(h.tools, func(o mcpTool) bool { return o.changes() && !o.inList() && h.listed(ctx, tenantID, &o) })
 	}
 	return true
+}
+
+// askable reports whether the caller could use t, which changes something, if
+// the person allowed this connection one more scope: everything else that
+// offered asks for is there. Calling it then answers with that question. It
+// keeps an application that was connected to read only from never learning that
+// more is possible. A connection made with a code typed on another device has
+// no browser to ask in, so it is told nothing new.
+func (h *MCPHandler) askable(ctx context.Context, tenantID string, t *mcpTool) bool {
+	p := middleware.GetMCPPrincipal(ctx)
+	if p == nil || p.Flow == mcpoauth.FlowDevice || !t.changes() || !h.moduleEnabled(ctx, tenantID, t.Module, true) ||
+		t.Write && !h.writeToolsUsable(ctx) || len(h.scopesThatHelp(ctx, t)) == 0 {
+		return false
+	}
+	way := actWay(ctx, t, nil)
+	return way != aiact.WayNever
+}
+
+// listed reports whether the caller is shown t.
+func (h *MCPHandler) listed(ctx context.Context, tenantID string, t *mcpTool) bool {
+	return h.offered(ctx, tenantID, t) || h.askable(ctx, tenantID, t)
+}
+
+// describe is the text of a tool find_tools brings. The list keeps the plain
+// text: its size is limited, and a call says the same.
+func (h *MCPHandler) describe(ctx context.Context, tenantID string, t *mcpTool) string {
+	if h.askable(ctx, tenantID, t) {
+		return t.Description + " Not allowed for this connection yet: a call changes nothing and asks the user to allow it."
+	}
+	return t.Description
 }
 
 func (h *MCPHandler) toolFindTools(ctx context.Context, tenantID string, raw json.RawMessage) (any, error) {
@@ -161,7 +193,7 @@ func (h *MCPHandler) toolFindTools(ctx context.Context, tenantID string, raw jso
 	}
 	var can []*mcpTool
 	for i := range h.tools {
-		if t := &h.tools[i]; !isFinderTool(t.Name) && h.offered(ctx, tenantID, t) {
+		if t := &h.tools[i]; !isFinderTool(t.Name) && h.listed(ctx, tenantID, t) {
 			can = append(can, t)
 		}
 	}
@@ -175,7 +207,7 @@ func (h *MCPHandler) toolFindTools(ctx context.Context, tenantID string, raw jso
 	found := rankTools(can, a.Job)
 	out := make([]map[string]any, 0, maxToolsFound)
 	for _, t := range found[:min(len(found), maxToolsFound)] {
-		e := map[string]any{fieldName: t.Name, fieldDescription: t.Description, "input_schema": t.InputSchema, "run_with": t.Name}
+		e := map[string]any{fieldName: t.Name, fieldDescription: h.describe(ctx, tenantID, t), "input_schema": t.InputSchema, "run_with": t.Name}
 		if !t.inList() {
 			e["run_with"] = toolReadWith
 			if t.changesData() {

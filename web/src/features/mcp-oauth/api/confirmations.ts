@@ -34,6 +34,8 @@ export interface McpConfirmation {
   summary_code?: string
   /** Typed values of summary_code; which ones depends on the code. */
   summary_params?: Record<string, unknown>
+  /** The server asked only because of the person's own "Ask before each change". */
+  own_setting_asks?: boolean
 }
 
 const base = (id: string) => `/api/v1/mcp-access/confirmations/${encodeURIComponent(id)}`
@@ -114,12 +116,14 @@ export async function denyConfirmation(id: string): Promise<Decision> {
 export async function approveConfirmation(
   id: string,
   digest: string,
+  /** The records ticked, where the person picks; all of them otherwise. */
+  records?: string[],
   signedIn = false
 ): Promise<Decision> {
   const r = await csrfFetch(`${base(id)}/approve`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ digest }),
+    body: JSON.stringify({ digest, records }),
   }).catch(() => null)
   if (r?.ok) return { made: (await r.json()) as McpConfirmation }
   if (r?.status === 404) return { error: 'not_open' }
@@ -128,7 +132,7 @@ export async function approveConfirmation(
   if (r?.status === 403 && e.code === STEP_UP_REQUIRED_CODE) {
     if (signedIn || !(await requestStepUp(stepUpPromptOf(e.details as Record<string, unknown>))))
       return { error: 'sign_in' }
-    return approveConfirmation(id, digest, true)
+    return approveConfirmation(id, digest, records, true)
   }
   if (r?.status === 409) {
     if (e.code === 'CONFIRMATION_RESTRICTED') return { error: 'restricted' }

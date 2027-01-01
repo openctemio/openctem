@@ -165,7 +165,7 @@ describe('describeApiError', () => {
       params: { until: until.toISOString() },
     })
     const msg = describeApiError(err, tEn).message
-    expect(msg).toContain('Too many attempts on this account. Try again after')
+    expect(msg).toContain('Too many wrong tries. Try again after')
     expect(msg).toContain(formatLockedUntil(until.toISOString()) as string)
     expect(describeApiError(new ApiClientError('x', 'ACCOUNT_LOCKED', 403), tEn).message).toBe(
       'This account is locked after too many failed attempts. Try again later or reset your password.'

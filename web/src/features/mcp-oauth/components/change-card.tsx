@@ -43,11 +43,14 @@ export function ChangeCard({
   view,
   before,
   loadRecords,
+  choices,
 }: {
   view: ChangeView
   before?: ChangeView
   /** Every record of the change, for "See all". */
   loadRecords: () => Promise<ChangeRecord[]>
+  /** The list the person picks from, in place of the list of records. */
+  choices?: ReactNode
 }) {
   const { t } = useTranslation()
   const differs = (of: (v: ChangeView) => unknown) =>
@@ -67,12 +70,14 @@ export function ChangeCard({
         kind={view.kind}
         changed={(f) => differs((v) => v.fields?.find((x) => x.name === f.name))}
       />
-      <Records
-        key={view.ids?.join() ?? ''}
-        view={view}
-        load={loadRecords}
-        changed={differs((v) => [v.ids, v.examples])}
-      />
+      {choices ?? (
+        <Records
+          key={view.ids?.join() ?? ''}
+          view={view}
+          load={loadRecords}
+          changed={differs((v) => [v.ids, v.examples])}
+        />
+      )}
       {list && (
         <Button asChild variant="outline" size="sm">
           <Link href={list} target="_blank">
@@ -223,7 +228,7 @@ function useValueText(kind: string) {
   }
 }
 
-function Fields({
+export function Fields({
   fields,
   kind,
   changed,

@@ -211,6 +211,8 @@ export function useMcpLabels() {
       switch (scope) {
         case MCP_READ_SCOPE:
           return [t('mcp.scope.read.limitDesc', 'Not included: administration and secrets.')]
+        case MCP_PROPOSE_SCOPE:
+          return [t('mcp.scope.propose.hint', 'It can also withdraw your own proposals.')]
         case MCP_WORK_SCOPE:
           return [t('mcp.scope.work.hint', 'It can also take back your own requests.')]
         case MCP_FINDINGS_WORK_SCOPE:
