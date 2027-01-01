@@ -210,3 +210,31 @@ func TestUndo_FollowsTheKindsOfWhatItPutsBack(t *testing.T) {
 		}
 	}
 }
+
+// An account may be named by its address: undo names the person without it,
+// in the answer and in the history.
+func TestUndo_ANameThatIsAnAddressIsNotShown(t *testing.T) {
+	r := newMCPRequestRig(t)
+	p := r.person(r.tenantA, r.slugA, "member", writeScopes...)
+	mate, other := r.person(r.tenantA, r.slugA, "member").id.String(), r.person(r.tenantA, r.slugA, "member")
+	r.exec(`UPDATE users SET name = 'mate.person@example.com' WHERE id = $1`, mate)
+	r.exec(`UPDATE users SET name = 'other.person@example.com' WHERE id = $1`, other.id.String())
+	taken := r.ownedFinding(p, "new")
+	dropped := r.ownedFinding(p, "new")
+	r.exec(`UPDATE findings SET assigned_to = $2 WHERE id = $1`, dropped, mate)
+	r.maySee(mate, dropped)
+	a, b := r.assigned(p, "me", taken), r.assigned(p, "none", dropped)
+	r.maySee(other.id.String(), taken)
+	if code, body := r.call(other.web, http.MethodPost, "/api/v1/findings/"+taken+"/assign", map[string]any{"user_id": other.id.String()}); code != http.StatusOK {
+		t.Fatalf("person assigns: %d %s", code, body)
+	}
+
+	_, got := r.undo(p.web, a.run, a.id, b.id)
+	if got[a.id].ChangedBy != "other.person" {
+		t.Errorf("changed by %q", got[a.id].ChangedBy)
+	}
+	if name := r.one(`SELECT changes->>'assignee_name' FROM finding_activities
+		WHERE finding_id = $1 AND activity_type = 'assigned' ORDER BY created_at DESC LIMIT 1`, dropped); name != "mate.person" {
+		t.Errorf("the history names %q", name)
+	}
+}
