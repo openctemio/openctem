@@ -235,6 +235,8 @@ func (h *CTEMCycleHandler) Update(w http.ResponseWriter, r *http.Request) {
 // The transition, the activation stamp and the scope snapshot are one
 // transaction in the repository: a cycle is never active without its
 // snapshot, and a failed snapshot leaves it in planning with a visible error.
+//
+// A scope that holds no asset is refused with 409 CYCLE_NO_ASSETS.
 func (h *CTEMCycleHandler) Activate(w http.ResponseWriter, r *http.Request) {
 	const notPlanning = "cycle not found or not in planning status"
 	tid, id, ok := h.tenantAndCycle(w, r, notInStatus(notPlanning))

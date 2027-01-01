@@ -39,6 +39,8 @@ export interface MetricTrendPoint {
   closed_at: string
   /** null when the cycle has no sample (MTTR of a cycle that remediated nothing). */
   value: number | null
+  /** The cycle is limited to services, but this figure is the organization's. */
+  organization_wide?: boolean
 }
 
 /** One closed cycle with its latest metric values — ctemcycle.CycleMetrics. */
