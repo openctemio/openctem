@@ -219,6 +219,9 @@ func run() int {
 		log.Info("outbound requests go through a proxy from the server environment until the console setting is saved",
 			"routes", strings.Join(routed, ","))
 	}
+	for _, w := range httpsec.EnvironmentWarnings() {
+		log.Warn("proxy setting of the server environment", "variable", w.Variable, "entry", w.Entry, "reason", w.Reason)
+	}
 	if cidrs := httpsec.AllowedPrivateCIDRs(); len(cidrs) > 0 {
 		log.Warn("outbound requests may reach these private ranges for every tenant ("+httpsec.EnvAllowPrivateCIDRs+")",
 			"cidrs", strings.Join(cidrs, ","))

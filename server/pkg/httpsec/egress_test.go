@@ -131,11 +131,11 @@ func TestRoutesPerClass(t *testing.T) {
 
 func TestEnvRoutes(t *testing.T) {
 	env := func(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
-	r, err := EnvRoutesFrom(env(nil))
+	r, _, err := EnvRoutesFrom(env(nil))
 	if err != nil || r != nil {
 		t.Fatalf("empty env: %v %v", r, err)
 	}
-	r, err = EnvRoutesFrom(env(map[string]string{"HTTPS_PROXY": "http://envuser:envpw@proxy.example.com:3128", "NO_PROXY": "git.example.com"}))
+	r, _, err = EnvRoutesFrom(env(map[string]string{"HTTPS_PROXY": "http://envuser:envpw@proxy.example.com:3128", "NO_PROXY": "git.example.com"}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -145,15 +145,15 @@ func TestEnvRoutes(t *testing.T) {
 	if u := r.routeFor(ClassAI).url; u.User == nil || u.User.Username() != "envuser" {
 		t.Fatalf("credentials lost: %v", u.Redacted())
 	}
-	r, _ = EnvRoutesFrom(env(map[string]string{EnvEgressProxy: "http://a.example.com:1", "HTTPS_PROXY": "http://b.example.com:2"}))
+	r, _, _ = EnvRoutesFrom(env(map[string]string{EnvEgressProxy: "http://a.example.com:1", "HTTPS_PROXY": "http://b.example.com:2"}))
 	if r.routeFor(ClassOther).display != "http://a.example.com:1" {
 		t.Fatal("OPENCTEM_EGRESS_PROXY must win over HTTPS_PROXY")
 	}
-	r, _ = EnvRoutesFrom(env(map[string]string{EnvFeedProxy: "https://feed-proxy.example.com:8443"}))
+	r, _, _ = EnvRoutesFrom(env(map[string]string{EnvFeedProxy: "https://feed-proxy.example.com:8443"}))
 	if r.routeFor(ClassPublicData) == nil || r.routeFor(ClassNotifications) != nil {
 		t.Fatal("the legacy feed proxy routes public data only")
 	}
-	if _, err := EnvRoutesFrom(env(map[string]string{"HTTPS_PROXY": "ftp://user:topsecret@proxy.example.com"})); err == nil || strings.Contains(err.Error(), "topsecret") {
+	if _, _, err := EnvRoutesFrom(env(map[string]string{"HTTPS_PROXY": "ftp://user:topsecret@proxy.example.com"})); err == nil || strings.Contains(err.Error(), "topsecret") {
 		t.Fatalf("bad env proxy: %v", err)
 	}
 	if err := ValidateEnvRoutes(env(map[string]string{EnvFeedProxy: "socks4://proxy.example.com"})); err == nil {

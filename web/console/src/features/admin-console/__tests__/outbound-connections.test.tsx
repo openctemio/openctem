@@ -63,6 +63,26 @@ async function confirmWithReason(reason: string) {
 }
 
 describe('outbound connections', () => {
+  it('says which entries of the server NO_PROXY are ignored', () => {
+    const warnings = [
+      { variable: 'NO_PROXY', entry: '<local>', reason: 'not understood' },
+      { variable: 'NO_PROXY', entry: '10.0.0.1-10.0.0.9', reason: 'not understood' },
+    ]
+    const { rerender } = render(
+      <OutboundConnectionsPanel
+        settings={{ ...settings, environment_warnings: warnings }}
+        canEdit
+        onSaved={() => {}}
+      />
+    )
+    expect(
+      screen.getByText('2 entries of NO_PROXY on the server were not understood and are ignored')
+    ).toBeInTheDocument()
+    expect(screen.getByText('<local>, 10.0.0.1-10.0.0.9')).toBeInTheDocument()
+    rerender(<OutboundConnectionsPanel settings={settings} canEdit onSaved={() => {}} />)
+    expect(screen.queryByText(/were not understood/)).not.toBeInTheDocument()
+  })
+
   it('is listed in the console navigation', () => {
     const urls = adminNav.flatMap((g) => g.items.map((i) => i.url))
     expect(urls).toContain('/system/outbound-connections')

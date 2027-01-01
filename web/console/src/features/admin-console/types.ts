@@ -1432,6 +1432,8 @@ export interface OutboundConnectionsSettings extends SettingChange {
   classes: OutboundClass[]
   /** the server environment's proxies by id */
   environment: Record<string, string>
+  /** ignored entries of the server's NO_PROXY; empty in console mode */
+  environment_warnings?: { variable: string; entry: string; reason: string }[]
   stored_invalid: boolean
   refresh_seconds: number
   max_proxies: number

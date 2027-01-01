@@ -306,6 +306,7 @@ var optionalServiceSetters = map[string]string{
 	"Outbox.SetClientFactory":               "test seam: replaces the provider client constructor; production uses the client factory",
 	"FeedWatch.SetClock":                    "test seam: replaces the clock; production uses time.Now",
 	"PrivateDestinations.SetApplier":        "test seam: replaces the guard hook; production applies through httpsec.SetConsolePrivateCIDRs",
+	"OutboundProxy.SetEnvironmentWarnings":  "test seam: replaces the environment reading; production uses httpsec.EnvironmentWarnings",
 	"OutboundProxy.SetApplier":              "test seam: replaces the guard hook; production applies through httpsec.SetRoutes",
 	"PlatformCaptcha.SetSecretChecker":      "test seam: replaces the question to the CAPTCHA service; production asks Turnstile over the guarded client",
 	"OutboundProxy.SetProber":               "test seam: replaces the connection test; production uses httpsec.ProbeRoute",

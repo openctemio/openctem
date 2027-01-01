@@ -188,6 +188,9 @@ type RouteSettings struct {
 	CABundle []byte
 	// Source names where the settings come from ("console", "environment").
 	Source string
+
+	// noProxyRead marks a list read from the standard NO_PROXY.
+	noProxyRead bool
 }
 
 // Route sources.
@@ -251,9 +254,9 @@ const (
 )
 
 func init() {
-	r, err := EnvRoutesFrom(os.Getenv)
+	r, warnings, err := EnvRoutesFrom(os.Getenv)
 	if err == nil {
-		envRoutes = r
+		envRoutes, envWarnings = r, warnings
 	}
 	// A refused env value routes nothing (fail closed to direct, guarded
 	// dials); config validation refuses to start on it (ValidateEnvRoutes).
@@ -265,7 +268,12 @@ func init() {
 // with OPENCTEM_EGRESS_NO_PROXY (else NO_PROXY / no_proxy); the legacy
 // OPENCTEM_HTTPSEC_FEED_PROXY routes the public data class when set. nil when
 // nothing is set.
-func EnvRoutesFrom(getenv func(string) string) (*Routes, error) {
+//
+// The product's own variables are read strictly. The standard variables are
+// read as other tools read them: HTTPS_PROXY may leave out http://, and an
+// entry of NO_PROXY that is not understood is skipped and reported in the
+// warnings.
+func EnvRoutesFrom(getenv func(string) string) (*Routes, []EnvWarning, error) {
 	first := func(keys ...string) (string, string) {
 		for _, k := range keys {
 			if v := strings.TrimSpace(getenv(k)); v != "" {
@@ -275,26 +283,34 @@ func EnvRoutesFrom(getenv func(string) string) (*Routes, error) {
 		return "", ""
 	}
 	mainKey, mainURL := first(EnvEgressProxy, "HTTPS_PROXY", "https_proxy")
-	_, noProxy := first(EnvEgressNoProxy, "NO_PROXY", "no_proxy")
+	noProxyKey, noProxy := first(EnvEgressNoProxy, "NO_PROXY", "no_proxy")
 	feedURL := strings.TrimSpace(getenv(EnvFeedProxy))
 	feedNoProxy := strings.TrimSpace(getenv(EnvFeedNoProxy))
 	if mainURL == "" && feedURL == "" {
-		return nil, nil
+		return nil, nil, nil
 	}
 	s := RouteSettings{Source: RouteSourceEnvironment, Routes: map[Class]string{}}
+	var warnings []EnvWarning
 	if mainURL != "" {
+		if mainKey != EnvEgressProxy && !strings.Contains(mainURL, "://") {
+			mainURL = "http://" + mainURL
+		}
 		p, err := proxyFromURL("main", mainURL)
 		if err != nil {
-			return nil, fmt.Errorf("%s: %w", mainKey, err)
+			return nil, nil, fmt.Errorf("%s: %w", mainKey, err)
 		}
 		s.Proxies = append(s.Proxies, p)
 		s.Default = "main"
 		s.NoProxy = splitList(noProxy)
+		if noProxyKey != EnvEgressNoProxy {
+			s.NoProxy, warnings = readNoProxy(noProxyKey, s.NoProxy)
+			s.noProxyRead = true
+		}
 	}
 	if feedURL != "" && mainURL == "" {
 		p, err := proxyFromURL("feed", feedURL)
 		if err != nil {
-			return nil, fmt.Errorf("%s: %w", EnvFeedProxy, err)
+			return nil, nil, fmt.Errorf("%s: %w", EnvFeedProxy, err)
 		}
 		s.Proxies = append(s.Proxies, p)
 		s.Routes[ClassPublicData] = "feed"
@@ -306,16 +322,16 @@ func EnvRoutesFrom(getenv func(string) string) (*Routes, error) {
 		if mainURL == "" {
 			key = EnvFeedProxy
 		}
-		return nil, fmt.Errorf("%s: %w", key, err)
+		return nil, nil, fmt.Errorf("%s: %w", key, err)
 	}
-	return r, nil
+	return r, warnings, nil
 }
 
 // ValidateEnvRoutes checks the environment's route settings without applying
 // them (config validation refuses to start on a value the clients would
 // ignore).
 func ValidateEnvRoutes(getenv func(string) string) error {
-	_, err := EnvRoutesFrom(getenv)
+	_, _, err := EnvRoutesFrom(getenv)
 	return err
 }
 
@@ -324,7 +340,7 @@ func proxyFromURL(id, raw string) (RouteProxy, error) {
 	u, err := url.Parse(raw)
 	if err != nil {
 		// url.Parse quotes the input, which may hold a password.
-		return RouteProxy{}, errors.New("not a URL")
+		return RouteProxy{}, errors.New("not a proxy address; write it as http://host:port")
 	}
 	p := RouteProxy{ID: id}
 	if u.User != nil {
@@ -478,7 +494,7 @@ func CompileRoutes(s RouteSettings) (*Routes, error) {
 	if err := r.compileClassRoutes(s.Default, s.Routes); err != nil {
 		return nil, err
 	}
-	if err := r.compileLists(s.NoProxy, s.ProxyLookup); err != nil {
+	if err := r.compileLists(s.NoProxy, s.ProxyLookup, s.noProxyRead); err != nil {
 		return nil, err
 	}
 	if len(s.CABundle) > 0 {
@@ -564,9 +580,10 @@ func (r *Routes) compileClassRoutes(defaultID string, routes map[Class]string) e
 }
 
 // compileLists checks the reach-directly and proxy-lookup lists.
-func (r *Routes) compileLists(noProxy, lookup []string) error {
+// read: noProxy was already checked entry by entry (readNoProxy).
+func (r *Routes) compileLists(noProxy, lookup []string, read bool) error {
 	for _, e := range noProxy {
-		if err := checkNoProxyEntry(strings.ToLower(strings.TrimSpace(e))); err != nil {
+		if err := checkNoProxyEntry(strings.ToLower(strings.TrimSpace(e))); err != nil && !read {
 			return fmt.Errorf("reach directly: %w", err)
 		}
 	}

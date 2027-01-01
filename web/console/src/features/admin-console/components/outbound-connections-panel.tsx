@@ -147,6 +147,51 @@ interface OutboundConnectionsPanelProps {
   onSaved: () => void
 }
 
+/** What the server ignored in its own NO_PROXY, as one quiet note. */
+function EnvironmentWarnings({
+  warnings,
+  t,
+}: {
+  warnings: NonNullable<OutboundConnectionsSettings['environment_warnings']>
+  t: TFn
+}) {
+  if (warnings.length === 0) return null
+  const variable = warnings[0].variable
+  const everything = warnings.some((w) => w.entry === '*')
+  const ignored = warnings.filter((w) => w.entry !== '*').map((w) => w.entry)
+  return (
+    <div className="space-y-1 text-cap text-muted-foreground">
+      {everything && (
+        <p>
+          {t(
+            'admin.outbound.envEverything',
+            '{variable} on the server is *, so the proxy is not used',
+            { variable }
+          )}
+        </p>
+      )}
+      {ignored.length > 0 && (
+        <>
+          <p>
+            {ignored.length === 1
+              ? t(
+                  'admin.outbound.envIgnoredOne',
+                  '1 entry of {variable} on the server was not understood and is ignored',
+                  { variable }
+                )
+              : t(
+                  'admin.outbound.envIgnored',
+                  '{count} entries of {variable} on the server were not understood and are ignored',
+                  { count: ignored.length, variable }
+                )}
+          </p>
+          <p className="font-mono break-all">{ignored.join(', ')}</p>
+        </>
+      )}
+    </div>
+  )
+}
+
 /**
  * Settings -> Outbound connections: how the platform reaches outside
  * services. One main choice (server settings, direct, or a proxy); routes per
@@ -389,6 +434,7 @@ export function OutboundConnectionsPanel({
               </Label>
             </div>
           </RadioGroup>
+          <EnvironmentWarnings warnings={settings.environment_warnings ?? []} t={t} />
           {choice === 'proxy' && main && (
             <ProxyFields row={main} canEdit={canEdit} onChange={(p) => update(main.key, p)} t={t} />
           )}

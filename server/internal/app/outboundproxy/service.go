@@ -147,6 +147,9 @@ type View struct {
 	Classes       []ClassView
 	// Environment are the proxies of the server environment (read only).
 	Environment map[string]string
+	// EnvironmentWarnings are the ignored entries of the server's NO_PROXY,
+	// empty when the console setting is in force.
+	EnvironmentWarnings []httpsec.EnvWarning
 	// StoredInvalid: the stored value no longer passes the checks; the
 	// environment's routes apply.
 	StoredInvalid bool
@@ -161,6 +164,9 @@ type Service struct {
 	log       *logger.Logger
 	apply     func(*httpsec.Routes)
 	probe     func(ctx context.Context, r *httpsec.Routes, c httpsec.Class, platform bool, url string) (httpsec.ProbeResult, error)
+
+	// envWarnings reads what was ignored in the server environment.
+	envWarnings func() []httpsec.EnvWarning
 
 	applyMu    sync.Mutex
 	generation uint64
@@ -181,11 +187,15 @@ func NewService(repo platformsetting.Repository, encryptor crypto.Encryptor, rec
 		log = logger.NewNop()
 	}
 	return &Service{store: consolesetting.NewStore[stored](repo, SettingKey), encryptor: encryptor, recorder: recorder,
-		log: log.With("component", "outbound_connections"), apply: httpsec.SetRoutes, probe: httpsec.ProbeRoute}
+		log: log.With("component", "outbound_connections"), apply: httpsec.SetRoutes, probe: httpsec.ProbeRoute,
+		envWarnings: httpsec.EnvironmentWarnings}
 }
 
 // SetApplier replaces the guard hook (tests).
 func (s *Service) SetApplier(f func(*httpsec.Routes)) { s.apply = f }
+
+// SetEnvironmentWarnings replaces the reading of the environment (tests).
+func (s *Service) SetEnvironmentWarnings(f func() []httpsec.EnvWarning) { s.envWarnings = f }
 
 // SetProber replaces the connection test (tests).
 func (s *Service) SetProber(f func(context.Context, *httpsec.Routes, httpsec.Class, bool, string) (httpsec.ProbeResult, error)) {
@@ -267,6 +277,9 @@ func (s *Service) view(st stored, m consolesetting.Meta) View {
 	s.applyMu.Lock()
 	v.StoredInvalid = s.invalid
 	s.applyMu.Unlock()
+	if mode != ModeConsole || v.StoredInvalid {
+		v.EnvironmentWarnings = s.envWarnings()
+	}
 	for _, p := range st.Proxies {
 		v.Proxies = append(v.Proxies, ProxyView{ID: p.ID, URL: p.URL, Username: p.Username, PasswordSet: pwSet[p.ID]})
 	}
@@ -327,6 +340,9 @@ func (s *Service) next(prev stored, in Input) (stored, map[string]bool, error) {
 		if v != "" && v != httpsec.RouteDefault {
 			st.Routes[c] = v
 		}
+	}
+	if i := slices.IndexFunc(st.NoProxy, httpsec.IsAddressDashRange); i >= 0 {
+		return stored{}, nil, &InvalidError{Reason: fmt.Sprintf("reach directly: %q is not an address or a range such as 10.0.0.0/24", st.NoProxy[i])}
 	}
 	pw := map[string]string{}
 	changed := map[string]bool{}

@@ -172,8 +172,28 @@ it carries its own.
 The environment's routes: `OPENCTEM_EGRESS_PROXY` / `OPENCTEM_EGRESS_NO_PROXY`,
 else the standard `HTTPS_PROXY` / `NO_PROXY`, read once at start-up; the
 deprecated `OPENCTEM_HTTPSEC_FEED_PROXY` routes `public_data` only, when neither
-is set. A malformed value stops the start, and the refusal never repeats the
-password.
+is set. A malformed value of the platform's own variables stops the start,
+and the refusal never repeats the password.
+
+The standard variables are read as other tools read them, so a server's usual
+settings never stop the start by themselves (`egress_env.go`):
+
+| `NO_PROXY` / `no_proxy` entry | Read as |
+|---|---|
+| name, `.suffix`, `*.suffix`, address, CIDR | as on the Reach directly list |
+| `*` | every destination direct, with a warning (the proxy is then unused) |
+| `10.*`, `192.168.*`, `192.168.1.*` | the `/8`, `/16` or `/24` range |
+| `host:8443`, `[v6]:443` | that port only |
+| a name with `_` | that name |
+| anything else (`<local>`, a dash range), entries after the first 100 | skipped, with a warning |
+
+`OPENCTEM_EGRESS_NO_PROXY` and the console list refuse all but the first row.
+A skipped entry opens nothing: the destination is judged like any other.
+Warnings are logged at start and shown in `environment_warnings` of
+`GET /api/v1/admin/settings/outbound-connections` while the server settings
+are in force. `HTTPS_PROXY` / `https_proxy` without a scheme is read as
+`http://`; a value that still is not a proxy address stops the start, so the
+server never goes out directly where a proxy was asked for.
 
 | Rule | Why |
 |---|---|

@@ -68,6 +68,15 @@ type OutboundCACert struct {
 	SHA256   string `json:"sha256"`
 }
 
+// OutboundEnvWarning is an entry of the server's NO_PROXY that was not
+// understood.
+type OutboundEnvWarning struct {
+	Variable string `json:"variable"`
+	// Entry: as written; "(hidden)" when it holds a sign-in.
+	Entry  string `json:"entry"`
+	Reason string `json:"reason"`
+}
+
 // OutboundConnectionsResponse is the setting.
 type OutboundConnectionsResponse struct {
 	// Mode: environment (the server environment's proxy applies) or console.
@@ -84,6 +93,9 @@ type OutboundConnectionsResponse struct {
 	Classes     []OutboundClass  `json:"classes"`
 	// Environment: the proxies of the server environment by id (read only).
 	Environment map[string]string `json:"environment"`
+	// EnvironmentWarnings: ignored entries of the server's NO_PROXY; empty
+	// when the console setting is in force.
+	EnvironmentWarnings []OutboundEnvWarning `json:"environment_warnings"`
 	// StoredInvalid: the saved value no longer passes the checks; the server
 	// environment's proxy applies.
 	StoredInvalid  bool `json:"stored_invalid"`
@@ -165,6 +177,10 @@ func (h *AdminPlatformSettingsHandler) outboundResponse(r *http.Request, v outbo
 		Version: v.Meta.Version, Proxies: make([]OutboundProxy, 0, len(v.Proxies)),
 		CACerts: make([]OutboundCACert, 0, len(v.CACerts)), Classes: make([]OutboundClass, 0, len(v.Classes)),
 		SettingChange: h.change(r.Context(), v.Meta.UpdatedAt, v.Meta.UpdatedBy)}
+	out.EnvironmentWarnings = make([]OutboundEnvWarning, 0, len(v.EnvironmentWarnings))
+	for _, w := range v.EnvironmentWarnings {
+		out.EnvironmentWarnings = append(out.EnvironmentWarnings, OutboundEnvWarning(w))
+	}
 	for _, p := range v.Proxies {
 		out.Proxies = append(out.Proxies, OutboundProxy{ID: p.ID, URL: p.URL, Username: p.Username, PasswordSet: p.PasswordSet})
 	}
