@@ -13,9 +13,10 @@ import (
 // missingRecheck bounds the archives one MissingFiles call looks for again.
 const missingRecheck = 20
 
-// storageError is a read or a write the file storage failed.
+// storageError is a read or a write the file storage failed. What it said is
+// for the log only: a caller answers with the registered code.
 func storageError(doing string, err error) error {
-	return fmt.Errorf("%w: %s: %w", dom.ErrStorageUnavailable, doing, err)
+	return errors.Join(dom.ErrStorageUnavailable, fmt.Errorf("%s: %w", doing, err))
 }
 
 // readArchive reads a stored archive of at most size bytes. An archive that

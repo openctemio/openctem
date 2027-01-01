@@ -734,6 +734,7 @@ content_install_requests.target_row_id
 content_installs.installed_by
 content_installs.previous_row_id
 content_installs.updated_by
+content_pack_blobs.missing_since
 content_packages.content_pack_id
 content_packages.created_by
 content_packages.platform_pack_id
@@ -1685,6 +1686,7 @@ personal_organizations.settled_at
 personal_organizations.tenant_id
 platform_announcements.created_by
 platform_announcements.ends_at
+platform_content_pack_blobs.missing_since
 platform_content_packs.revoke_reason
 platform_content_packs.revoked_at
 platform_content_packs.source_digest
