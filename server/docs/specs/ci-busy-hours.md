@@ -46,7 +46,7 @@ address in one minute are all admitted and waiting costs one query loop.
   at once `503 INGEST_PENDING` with `Retry-After`; a further upload status
   call gets the current status at once. A run with nothing pending gets its
   verdict without waiting.
-- **R9.** A failed query of the shared loop fails no waiting call: it is
+- **R9.** A failed or panicking query of the shared loop fails no waiting call: it is
   asked again at the next step, and each call ends at its own deadline as
   still pending.
 - **R10.** No organization sees another's state through the shared loop.
@@ -106,5 +106,5 @@ per server and do not use Redis.
 | R6 | `routes.TestCIRun_PollsOfManyRunsBehindOneAddress` |
 | R7 | `cirun.TestGateWait_OneQueryLoopForManyWaiters` |
 | R8 | `cirun.TestEvaluate_SecondWaiterOfARunAnswersAtOnce`, `TestEvaluate_WaitersNeverExceedTheirShare`, `TestUploadStatus_OverShareAnswersAtOnce` |
-| R9 | `cirun.TestGateWait_FailedQueryIsAskedAgain` |
+| R9 | `cirun.TestGateWait_FailedQueryIsAskedAgain`, `TestGateWait_PanickingQueryIsAskedAgain` |
 | R10 | `cirun.TestGateWait_TenantSeesOnlyItsRun`, `postgres.TestUnfinishedUploadsStayInTheirOrganization` |

@@ -22,6 +22,8 @@ type waitQueue struct {
 	jobs    map[shared.ID]*ingestjob.Job
 	// fail is how many of the next shared queries fail.
 	fail atomic.Int32
+	// panics is how many of the next shared queries panic.
+	panics atomic.Int32
 }
 
 func newWaitQueue() *waitQueue {
@@ -50,6 +52,9 @@ func (q *waitQueue) SourceState(_ context.Context, tenantID shared.ID, _ ingestj
 
 func (q *waitQueue) Unfinished(_ context.Context, _ ingestjob.Kind, sources []ingestjob.SourceKey) ([]ingestjob.Unfinished, error) {
 	q.queries.Add(1)
+	if q.panics.Add(-1) >= 0 {
+		panic("query panicked")
+	}
 	if q.fail.Add(-1) >= 0 {
 		return nil, errors.New("query failed")
 	}
@@ -212,5 +217,28 @@ func TestGateWait_FailedQueryIsAskedAgain(t *testing.T) {
 	}()
 	if _, err := s.waitForUploads(context.Background(), run); err != nil {
 		t.Fatalf("got %v, want the verdict", err)
+	}
+}
+
+// A panic in the shared query does not stop the process or the loop: the
+// query is asked again and the waiting call is answered.
+func TestGateWait_PanickingQueryIsAskedAgain(t *testing.T) {
+	q := newWaitQueue()
+	q.panics.Store(1)
+	s := waitService(q, 2*time.Second)
+	run := waitRun(shared.NewID())
+	source := ingestjob.SourceKey{TenantID: run.TenantID, SourceRef: run.ID.String()}
+	go func() {
+		time.Sleep(400 * time.Millisecond) // after the panicked query
+		q.finish(source)
+	}()
+	if _, err := s.waitForUploads(context.Background(), run); err != nil {
+		t.Fatalf("got %v, want the verdict", err)
+	}
+	// The next call is answered too.
+	next := waitRun(run.TenantID)
+	q.finish(ingestjob.SourceKey{TenantID: next.TenantID, SourceRef: next.ID.String()})
+	if _, err := s.waitForUploads(context.Background(), next); err != nil {
+		t.Fatalf("after the panic: %v", err)
 	}
 }

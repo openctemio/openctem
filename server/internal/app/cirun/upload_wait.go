@@ -6,6 +6,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/openctemio/openctem/server/internal/safego"
 	"github.com/openctemio/openctem/server/pkg/domain/ingestjob"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
@@ -20,6 +21,9 @@ const (
 	// uploadQueryTimeout bounds one query of the shared loop.
 	uploadQueryTimeout = 5 * time.Second
 )
+
+// uploadWaitTask names the shared loop in the panic log and metric.
+const uploadWaitTask = "cirun_upload_wait"
 
 // uploadWaitStep is how often the shared loop reads the uploads' state.
 var uploadWaitStep = 250 * time.Millisecond
@@ -57,7 +61,8 @@ func (u *uploadWaits) join(ctx context.Context, q UploadQueue, source ingestjob.
 	if !u.looping {
 		u.looping = true
 		// The loop serves every waiting call: it outlives this one.
-		go u.loop(context.WithoutCancel(ctx), q)
+		base := context.WithoutCancel(ctx)
+		safego.Go(u.log, uploadWaitTask, func() { u.loop(base, q) })
 	}
 	return w, true
 }
@@ -81,50 +86,89 @@ func (u *uploadWaits) remove(w *uploadWaiter) {
 }
 
 // loop reads the state of everything waited for in one query per step, and
-// ends when nothing waits. A failed query fails no call: it is asked again at
-// the next step, and each call ends at its own deadline.
+// ends when nothing waits. A failed or panicking step fails no call: it is
+// asked again at the next step, and each call ends at its own deadline.
 func (u *uploadWaits) loop(base context.Context, q UploadQueue) {
+	ended := false
+	defer func() {
+		// Left any other way, the next call must start a new loop.
+		if !ended {
+			u.mu.Lock()
+			u.looping = false
+			u.mu.Unlock()
+		}
+	}()
 	t := time.NewTicker(uploadWaitStep)
 	defer t.Stop()
 	failing := false
 	for range t.C {
-		u.mu.Lock()
-		if len(u.waiting) == 0 {
-			u.looping = false
-			u.mu.Unlock()
-			return
+		// One log line per streak of failures.
+		log := u.log
+		if failing {
+			log = nil
 		}
-		asked := make([]*uploadWaiter, 0, len(u.waiting))
-		sources := make([]ingestjob.SourceKey, 0, len(u.waiting))
-		for k, w := range u.waiting {
-			asked, sources = append(asked, w), append(sources, k)
-		}
-		u.mu.Unlock()
-
-		ctx, cancel := context.WithTimeout(base, uploadQueryTimeout)
-		open, err := q.Unfinished(ctx, ingestjob.KindCIResults, sources)
-		cancel()
-		if err != nil {
-			if !failing {
-				u.log.Warn("could not read the uploads waited for", "error", err)
-			}
+		var err error
+		if safego.Run(log, uploadWaitTask, func() { ended, err = u.step(base, q) }) != nil {
 			failing = true
 			continue
 		}
-		failing = false
-
-		u.mu.Lock()
-		for _, w := range asked {
-			stillOpen := slices.ContainsFunc(open, func(o ingestjob.Unfinished) bool {
-				return o.Source == w.source && (w.job.IsZero() || o.ID == w.job)
-			})
-			// A call that already left is not in the map any more.
-			if stillOpen || u.waiting[w.source] != w {
-				continue
-			}
-			u.remove(w)
-			close(w.done)
+		if ended {
+			return
 		}
-		u.mu.Unlock()
+		if err != nil && !failing {
+			u.log.Warn("could not read the uploads waited for", "error", err)
+		}
+		failing = err != nil
+	}
+}
+
+// step asks once for everything waited for and wakes the calls whose uploads
+// are finished. ended: nothing waits, and the loop is marked as stopped.
+func (u *uploadWaits) step(base context.Context, q UploadQueue) (ended bool, err error) {
+	asked, sources := u.snapshot()
+	if len(asked) == 0 {
+		return true, nil
+	}
+	ctx, cancel := context.WithTimeout(base, uploadQueryTimeout)
+	defer cancel()
+	open, err := q.Unfinished(ctx, ingestjob.KindCIResults, sources)
+	if err != nil {
+		return false, err
+	}
+	u.wake(asked, open)
+	return false, nil
+}
+
+// snapshot lists the waiting calls; with none, it marks the loop as stopped
+// in the same critical section, so no call can join a loop that is ending.
+func (u *uploadWaits) snapshot() ([]*uploadWaiter, []ingestjob.SourceKey) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if len(u.waiting) == 0 {
+		u.looping = false
+		return nil, nil
+	}
+	asked := make([]*uploadWaiter, 0, len(u.waiting))
+	sources := make([]ingestjob.SourceKey, 0, len(u.waiting))
+	for k, w := range u.waiting {
+		asked, sources = append(asked, w), append(sources, k)
+	}
+	return asked, sources
+}
+
+// wake ends the wait of the asked calls with nothing left open.
+func (u *uploadWaits) wake(asked []*uploadWaiter, open []ingestjob.Unfinished) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	for _, w := range asked {
+		stillOpen := slices.ContainsFunc(open, func(o ingestjob.Unfinished) bool {
+			return o.Source == w.source && (w.job.IsZero() || o.ID == w.job)
+		})
+		// A call that already left is not in the map any more.
+		if stillOpen || u.waiting[w.source] != w {
+			continue
+		}
+		u.remove(w)
+		close(w.done)
 	}
 }

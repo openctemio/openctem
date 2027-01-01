@@ -54,13 +54,19 @@ func TestCIExchange_SlowOverBudgetBodiesAreBounded(t *testing.T) {
 			}()
 		}
 	}
+	// Every request ends up either held in its read or answered.
+	settled := func(sent int32) {
+		for deadline := time.Now().Add(10 * time.Second); reading.Load()+refused.Load() < sent && time.Now().Before(deadline); {
+			time.Sleep(10 * time.Millisecond)
+		}
+	}
 	flood("198.51.100.40", 300)
-	time.Sleep(300 * time.Millisecond)
+	settled(300)
 	if n := reading.Load(); n != 150 {
 		t.Errorf("one address: %d bodies read at once, want 150", n)
 	}
 	flood("198.51.100.41", 300)
-	time.Sleep(300 * time.Millisecond)
+	settled(600)
 	if n := reading.Load(); n != 200 {
 		t.Errorf("server: %d bodies read at once, want 200", n)
 	}
@@ -138,6 +144,40 @@ func TestCIExchange_SlowOverBudgetBodyHasADeadline(t *testing.T) {
 	}
 	if canceled.Load() {
 		t.Fatal("the read deadline stayed and canceled the handler's request")
+	}
+}
+
+// A read deadline that expires cancels the request's context. The answer is
+// still the handler's, not the request timeout's.
+func TestTimeout_BodyReadDeadlineKeepsTheHandlersAnswer(t *testing.T) {
+	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := http.NewResponseController(w).SetReadDeadline(time.Now().Add(200 * time.Millisecond)); err != nil {
+			t.Error(err)
+		}
+		_, _ = io.ReadAll(r.Body)
+		time.Sleep(200 * time.Millisecond) // the handler answers a little later
+		w.WriteHeader(http.StatusTooManyRequests)
+	})
+	srv := httptest.NewServer(middleware.TimeoutWithStreams(30*time.Second,
+		func(*http.Request) time.Duration { return 0 }, logger.NewNop())(next))
+	t.Cleanup(srv.Close)
+
+	conn, err := (&net.Dialer{}).DialContext(t.Context(), "tcp", strings.TrimPrefix(srv.URL, "http://"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close() }()
+	if _, err := io.WriteString(conn, "POST / HTTP/1.1\r\nHost: x\r\nContent-Length: 100\r\n\r\nabc"); err != nil {
+		t.Fatal(err)
+	}
+	_ = conn.SetReadDeadline(time.Now().Add(3 * time.Second))
+	res, err := http.ReadResponse(bufio.NewReader(conn), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = res.Body.Close()
+	if res.StatusCode != http.StatusTooManyRequests {
+		t.Fatalf("got %d, want 429", res.StatusCode)
 	}
 }
 
