@@ -221,6 +221,60 @@ describe('SensorReadinessChecklist', () => {
     }
   })
 
+  const internalOnly = [
+    { key: 'online', state: 'ok' },
+    {
+      key: 'private_targets',
+      state: 'blocked',
+      optional: true,
+      fix: { action: 'enable_private', allowed: true, host_line: 'sudo touch /x' },
+    },
+    {
+      key: 'networks',
+      state: 'blocked',
+      optional: true,
+      fix: { action: 'add_zone', allowed: true },
+    },
+    { key: 'scope', state: 'ok' },
+  ]
+  const rowsShown = () =>
+    screen.getAllByRole('listitem').map((li) => li.getAttribute('data-testid'))
+
+  it('shows an optional internal step quietly, last, with its fix', () => {
+    api.readiness = readiness(internalOnly)
+    render(<SensorReadinessChecklist sensorId="s1" />)
+    expect(rowsShown()).toEqual([
+      'readiness-online',
+      'readiness-scope',
+      'readiness-private_targets',
+      'readiness-networks',
+    ])
+    for (const key of ['private_targets', 'networks']) {
+      const row = screen.getByTestId(`readiness-${key}`)
+      expect(row.querySelector('.text-warning')).toBeNull()
+      expect(row).toHaveTextContent('Only needed to scan internal networks')
+      expect(row).not.toHaveTextContent('Not done yet')
+    }
+    expect(screen.getByText('sudo touch /x')).toBeInTheDocument()
+    expect(screen.getByRole('link')).toHaveAttribute('href', expect.stringContaining('tab=zones'))
+  })
+
+  it('keeps an optional step a blocker where a scan needs it, and without the mark', () => {
+    api.readiness = readiness(internalOnly)
+    const { unmount } = render(<SensorReadinessChecklist sensorId="s1" blockersOnly />)
+    expect(rowsShown()).toEqual(['readiness-private_targets', 'readiness-networks'])
+    const blocked = screen.getByTestId('readiness-networks')
+    expect(blocked.querySelector('.text-warning')).not.toBeNull()
+    expect(blocked).not.toHaveTextContent('Only needed')
+    unmount()
+    // An API without the mark reads as before.
+    api.readiness = readiness([{ key: 'networks', state: 'blocked' }])
+    render(<SensorReadinessChecklist sensorId="s1" />)
+    const row = screen.getByTestId('readiness-networks')
+    expect(row.querySelector('.text-warning')).not.toBeNull()
+    expect(row).toHaveTextContent('Not done yet')
+  })
+
   it('says when nothing blocks it', () => {
     api.readiness = readiness([{ key: 'online', state: 'ok' }], true)
     render(<SensorReadinessChecklist sensorId="s1" />)

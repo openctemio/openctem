@@ -181,6 +181,21 @@ describe('summarizeFleet', () => {
     expect(s.attentionKinds).toEqual(['preflight', 'posture'])
   })
 
+  it('does not count sensors that follow the platform scope with no host policy', () => {
+    const oneLine = () =>
+      sensor({
+        posture: {
+          local_policy: 'absent_legacy',
+          platform_pin: 'fingerprint',
+          network_enforced: true,
+          unhardened: [],
+        },
+      })
+    const s = summarizeFleet([oneLine(), oneLine(), oneLine()], NOW, undefined, channel)
+    expect(s.needsAttention).toBe(0)
+    expect(s.attentionKinds).toEqual([])
+  })
+
   it('needs attention: enabled sensors not connected, with a health reason or below the minimum', () => {
     const s = summarizeFleet(fleet(), NOW, undefined, channel)
     // dmz (outbox backlog), k8s-scanner-b (stale) and branch-hn-01 (offline,

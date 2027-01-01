@@ -2771,8 +2771,10 @@ decisions Q3 revised, Q10, Q12, 2026-10-08).
   digest is `sensors.manifest_digest`, read in the same query with a
   correlated lookup on the `(sensor_id, digest)` index, the manifest's tenant
   matching the sensor's), and `unhardened`, the reasons, in order:
-  - `policy_none`: `absent_legacy`, or `unknown` for a sensor that has
-    connected (an SDK that ignores local policies);
+  - `policy_none`: `unknown` for a sensor that has connected (too old to
+    read a local policy: its SDK ignores one). `absent_legacy` (no policy
+    and none required) is not a reason: the sensor follows the platform's
+    signed scope, which is the default install;
   - `pin_none`: `platform_pin` is `none`;
   - `jobs_unsigned`: `signed_jobs` is `off`: the sensor checks no job
     signature, so it trusts every job and refuses jobs that need platform
@@ -2796,8 +2798,8 @@ decisions Q3 revised, Q10, Q12, 2026-10-08).
   one derivation, used by the API and the metric.
 - **Console.** An "Unhardened" warning tag on the Sensors list rows, the phone
   cards and the detail header (the title lists the fixes), and a Security
-  posture block in the detail sheet with one fix per reason: install a local
-  policy (the Local policy tab of the install commands), pin the platform CA
+  posture block in the detail sheet with one fix per reason: update a
+  sensor that is too old to read a local policy, pin the platform CA
   with `SENSOR_CA_FINGERPRINT`, run the sensor on Linux with the sandbox (or
   acknowledge running tools unconfined with `SENSOR_SANDBOX=off`), run with
   `SENSOR_SANDBOX_NETWORK=required` and the seccomp profile, pair again for a
