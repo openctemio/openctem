@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
+	"github.com/openctemio/openctem/server/pkg/domain/aiperm"
 
 	"github.com/openctemio/openctem/server/pkg/domain/audit"
 	groupdom "github.com/openctemio/openctem/server/pkg/domain/group"
@@ -250,6 +251,8 @@ func validateCustomRoleShape(slug string, hierarchyLevel int) error {
 // CreateRole creates a new custom role for a tenant.
 func (s *RoleService) CreateRole(ctx context.Context, input CreateRoleInput, createdBy string, actx auditapp.AuditContext) (*roledom.Role, error) {
 	s.logger.Info("creating role", "name", input.Name, "tenant_id", input.TenantID)
+	// Current names, each once, before any check.
+	input.Permissions = aiperm.CanonicalAll(input.Permissions)
 
 	tenantID, err := roledom.ParseID(input.TenantID)
 	if err != nil {
@@ -444,6 +447,7 @@ type UpdateRoleInput struct {
 
 // UpdateRole updates a role.
 func (s *RoleService) UpdateRole(ctx context.Context, tenantID, roleID string, input UpdateRoleInput, actx auditapp.AuditContext) (*roledom.Role, error) {
+	input.Permissions = aiperm.CanonicalAll(input.Permissions)
 	id, err := roledom.ParseID(roleID)
 	if err != nil {
 		return nil, fmt.Errorf("%w: invalid role id format", shared.ErrValidation)
@@ -829,7 +833,8 @@ type AssignRoleInput struct {
 // fix lead, fixer, viewer) is the membership's role: it changes only through the member's role
 // (PATCH /api/v1/tenants/{tenant}/members/{id}) and ownership transfer, so the
 // membership label and the role set can never disagree. The owner role is
-// never granted by a role assignment at all.
+// never granted by a role assignment at all. A service account has no team
+// role: AssignRole and RemoveRole accept roledom.IsServiceAccountRoleID for it.
 var ErrSystemRoleViaRoles = fmt.Errorf("%w: the owner, admin, member, fix lead, fixer and viewer roles are the member's team role; change it on the Members page (PATCH /api/v1/tenants/{tenant}/members/{id}), and use Transfer ownership to hand over ownership", shared.ErrValidation)
 
 // refuseSystemRole rejects a system role id on the Roles API paths.
@@ -856,7 +861,8 @@ func (s *RoleService) AssignRole(ctx context.Context, input AssignRoleInput, ass
 	if err != nil {
 		return fmt.Errorf("%w: invalid role id format", shared.ErrValidation)
 	}
-	if err := refuseSystemRole(rid); err != nil {
+	builtIn, err := s.allowSystemRole(ctx, tid, uid, rid)
+	if err != nil {
 		return err
 	}
 
@@ -908,8 +914,8 @@ func (s *RoleService) AssignRole(ctx context.Context, input AssignRoleInput, ass
 		assignedByID = &id
 	}
 
-	if err := s.roleRepo.AssignRole(ctx, tid, uid, rid, assignedByID); err != nil {
-		return fmt.Errorf("failed to assign role: %w", err)
+	if err := s.storeRole(ctx, tid, uid, rid, assignedByID, builtIn); err != nil {
+		return err
 	}
 
 	// Invalidate user's permissions to trigger real-time sync
@@ -946,7 +952,8 @@ func (s *RoleService) RemoveRole(ctx context.Context, tenantID, userID, roleID s
 	if err != nil {
 		return fmt.Errorf("%w: invalid role id format", shared.ErrValidation)
 	}
-	if err := refuseSystemRole(rid); err != nil {
+	builtIn, err := s.allowSystemRole(ctx, tid, uid, rid)
+	if err != nil {
 		return err
 	}
 
@@ -970,19 +977,16 @@ func (s *RoleService) RemoveRole(ctx context.Context, tenantID, userID, roleID s
 	}
 
 	hadManage := s.holdsServiceAccountsManage(ctx, tid, uid)
-	if err := s.roleRepo.RemoveRole(ctx, tid, uid, rid); err != nil {
-		if errors.Is(err, roledom.ErrUserRoleNotFound) {
-			return fmt.Errorf("%w: user does not have this role", shared.ErrValidation)
-		}
-		return fmt.Errorf("failed to remove role: %w", err)
+	if err := s.deleteRole(ctx, tid, uid, rid, builtIn); err != nil {
+		return err
 	}
+	// Before anything that can still fail: the change is stored, so the old
+	// permissions must not be served from the cache.
+	s.invalidateUserPermissions(ctx, tenantID, userID)
 	revoked, err := s.revokeKeysIfManageLost(ctx, tid, uid, hadManage, actx.ActorID)
 	if err != nil {
 		return err
 	}
-
-	// Invalidate user's permissions to trigger real-time sync
-	s.invalidateUserPermissions(ctx, tenantID, userID)
 
 	s.logger.Info("role removed", "tenant_id", tenantID, "user_id", userID, "role_id", roleID)
 
@@ -1128,13 +1132,13 @@ func (s *RoleService) setUserRoles(ctx context.Context, input SetUserRolesInput,
 	if err := s.roleRepo.SetUserRoles(ctx, tid, uid, roleIDs, assignedByID); err != nil {
 		return fmt.Errorf("failed to set user roles: %w", err)
 	}
+	// Before anything that can still fail: the change is stored, so the old
+	// permissions must not be served from the cache.
+	s.invalidateUserPermissions(ctx, input.TenantID, input.UserID)
 	revoked, err := s.revokeKeysIfManageLost(ctx, tid, uid, hadManage, assignedBy)
 	if err != nil {
 		return err
 	}
-
-	// Invalidate user's permissions to trigger real-time sync
-	s.invalidateUserPermissions(ctx, input.TenantID, input.UserID)
 
 	s.logger.Info("user roles updated", "tenant_id", input.TenantID, "user_id", input.UserID, "roles", input.RoleIDs)
 	for _, r := range granted {

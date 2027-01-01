@@ -297,6 +297,7 @@ func TestServices_EachServiceConstructedOnce(t *testing.T) {
 // must be wired: the services nil-guard their collaborators, so an unwired
 // setter is a feature that silently never runs.
 var optionalServiceSetters = map[string]string{
+	"Vulnerability.SetReviewer":             "request operation (gives or frees the reviewer of a finding), no collaborator; called by the finding reviewer handler",
 	"Module.SetPlatformModules":             "no module is platform-scoped yet; unwired, a platform-scoped module is off for every organization (fail closed) until the installation switch is wired with the first such module",
 	"aiQueue.SetPaused":                     "stores a pause, no collaborator; the AI triage service calls it for an administrator",
 	"AIChecks.SetClock":                     "test seam: replaces the clock; production uses time.Now",

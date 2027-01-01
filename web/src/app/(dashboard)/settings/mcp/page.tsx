@@ -1,5 +1,7 @@
 'use client'
 
+import { useEffect } from 'react'
+
 import { Main } from '@/components/layout'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -25,6 +27,7 @@ import { McpOffNotice } from '@/features/mcp-oauth/components/mcp-off-notice'
 import { McpStatusStrip } from '@/features/mcp-oauth/components/mcp-status-strip'
 import { OrgClientsCard } from '@/features/mcp-oauth/components/org-clients-card'
 import { UnverifiedAppsCard } from '@/features/mcp-oauth/components/unverified-apps-card'
+import { serverNameFor } from '@/features/mcp-oauth/lib/server-name'
 import { PageHeader, PageStack } from '@/features/shared'
 import { useUrlFilter } from '@/hooks/use-url-param'
 import { Permission, useCanMutate, useHasPermission } from '@/lib/permissions'
@@ -41,11 +44,14 @@ export default function MCPSettingsPage() {
   const [urlTab, setUrlTab] = useUrlFilter('tab', 'connect')
   const [, setWay] = useUrlFilter('way', '')
   const canWriteKeys = useHasPermission(Permission.ApiKeysWrite)
-  const { currentTenant } = useTenant()
+  const { currentTenant, tenants, loadTenants } = useTenant()
+  useEffect(() => {
+    loadTenants()
+  }, [loadTenants])
   const isOrgAdmin = currentTenant?.role === 'owner' || currentTenant?.role === 'admin'
-  // The policy and the clients are read with ai_settings:read, the members'
+  // The policy and the clients are read with ai:settings:read, the members'
   // requests by owners and administrators, the connections of everybody with
-  // ai_connections:manage (API gate).
+  // ai:connections:manage (API gate).
   const canReadPolicy = useHasPermission(Permission.AISettingsRead)
   const canSeeConnections = useHasPermission(Permission.AIConnectionsManage)
   const canStopDetails = useCanMutate('DELETE /api/v1/mcp-access/settings/finding-details')
@@ -78,6 +84,8 @@ export default function MCPSettingsPage() {
   const connect = (
     <ConnectPanel
       orgName={currentTenant?.name ?? ''}
+      serverName={serverNameFor(currentTenant, tenants)}
+      severalOrganizations={tenants.length > 1}
       canWriteKeys={canWriteKeys}
       canReadClients={canReadPolicy}
       canRegister={canRegister}

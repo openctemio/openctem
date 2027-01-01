@@ -7,6 +7,7 @@ import (
 
 	"github.com/lib/pq"
 
+	"github.com/openctemio/openctem/server/pkg/domain/aiperm"
 	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
 	"github.com/openctemio/openctem/server/pkg/domain/mfa"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
@@ -24,9 +25,26 @@ func NewMFAAccessRepository(db *DB) *MFAAccessRepository { return &MFAAccessRepo
 
 var _ mfa.AccessRepository = (*MFAAccessRepository)(nil)
 
+// aboveMemberCTE lists the users of organization $1 whose roles, direct or
+// through a team, are above the built-in member role
+// (permission.IsAboveMember). $3 and $4 are aboveMemberArgs.
+const aboveMemberCTE = `above AS (
+			SELECT DISTINCT ur.user_id
+			  FROM v_user_role_grants ur JOIN roles r ON r.id = ur.role_id
+			 WHERE ur.tenant_id = $1
+			   AND (r.id = ANY($3::uuid[]) OR r.has_full_data_access OR EXISTS (
+			        SELECT 1 FROM role_permissions rp JOIN permissions p ON p.id = rp.permission_id AND p.is_active
+			         WHERE rp.role_id = r.id AND rp.permission_id = ANY($4)))
+		)`
+
+func aboveMemberArgs() (adminRoles, permissions any) {
+	return pq.Array([]string{role.OwnerRoleID.String(), role.AdminRoleID.String()}), pq.Array(aiperm.SpellingsAll(permission.AboveMemberPermissions()))
+}
+
 // WithoutFactor implements mfa.AccessRepository. One statement for any number
 // of members: who is above the member role comes with it.
 func (r *MFAAccessRepository) WithoutFactor(ctx context.Context, tenantID shared.ID) (connections, keys []mfa.Access, err error) {
+	adminRoles, permissions := aboveMemberArgs()
 	rows, err := r.db.QueryContext(ctx, `
 		WITH access AS (
 			SELECT 'connection' AS kind, g.id, g.user_id, g.second_factor AS proof
@@ -38,14 +56,7 @@ func (r *MFAAccessRepository) WithoutFactor(ctx context.Context, tenantID shared
 			  FROM api_keys k
 			 WHERE k.tenant_id = $1 AND k.user_id IS NOT NULL AND k.status IN ('active', 'suspended')
 			   AND (k.expires_at IS NULL OR k.expires_at > NOW())
-		), above AS (
-			SELECT DISTINCT ur.user_id
-			  FROM v_user_role_grants ur JOIN roles r ON r.id = ur.role_id
-			 WHERE ur.tenant_id = $1
-			   AND (r.id = ANY($3::uuid[]) OR r.has_full_data_access OR EXISTS (
-			        SELECT 1 FROM role_permissions rp JOIN permissions p ON p.id = rp.permission_id AND p.is_active
-			         WHERE rp.role_id = r.id AND rp.permission_id = ANY($4)))
-		)
+		), `+aboveMemberCTE+`
 		SELECT a.kind, a.id, a.user_id, a.proof, COALESCE(ver.role, ''), u.password_hash IS NOT NULL, COALESCE(u.auth_provider, ''), ab.user_id IS NOT NULL
 		  FROM access a
 		  JOIN users u ON u.id = a.user_id
@@ -53,8 +64,7 @@ func (r *MFAAccessRepository) WithoutFactor(ctx context.Context, tenantID shared
 		  LEFT JOIN above ab ON ab.user_id = a.user_id
 		 WHERE a.proof <> ''
 		    OR NOT EXISTS (SELECT 1 FROM user_mfa f WHERE f.user_id = a.user_id AND f.enabled)
-		 ORDER BY a.id`, tenantID.String(), mfa.ProofFactor,
-		pq.Array([]string{role.OwnerRoleID.String(), role.AdminRoleID.String()}), pq.Array(permission.AboveMemberPermissions()))
+		 ORDER BY a.id`, tenantID.String(), mfa.ProofFactor, adminRoles, permissions)
 	if err != nil {
 		return nil, nil, fmt.Errorf("list access without a second factor: %w", err)
 	}

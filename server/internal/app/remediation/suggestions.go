@@ -22,9 +22,9 @@ import (
 	"time"
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
+	"github.com/openctemio/openctem/server/internal/app/codeview"
 	"github.com/openctemio/openctem/server/internal/app/datascope"
 	"github.com/openctemio/openctem/server/internal/app/outbox"
-	"github.com/openctemio/openctem/server/pkg/codesecret"
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/integration"
 	moduledom "github.com/openctemio/openctem/server/pkg/domain/module"
@@ -54,14 +54,19 @@ type SuggestionService struct {
 	modules   ModuleGuard
 	tasks     *TaskService
 	keys      KeyRederiver
-	logger    *logger.Logger
-	now       func() time.Time
+	// places says where the leaked secrets are. nil: no code goes.
+	places codeview.Places
+	logger *logger.Logger
+	now    func() time.Time
 }
 
 // NewSuggestionService creates the service.
 func NewSuggestionService(repo remediationdom.SuggestionRepository, log *logger.Logger) *SuggestionService {
 	return &SuggestionService{repo: repo, logger: log, now: func() time.Time { return time.Now().UTC() }}
 }
+
+// SetSecretPlaces wires the look-up of where the leaked secrets are.
+func (s *SuggestionService) SetSecretPlaces(p codeview.Places) { s.places = p }
 
 // SetDataScope wires the data-scope enforcer.
 func (s *SuggestionService) SetDataScope(e *datascope.Enforcer) { s.dataScope = e }
@@ -294,10 +299,27 @@ func (s *SuggestionService) Members(ctx context.Context, tenantID, id shared.ID,
 	if err != nil {
 		return res, err
 	}
+	// Fix code quotes the file it changes: it is checked against the leaked
+	// secrets of those files, read once for the page. When that fails, none of
+	// it goes out.
+	var files []codeview.File
+	for i := range res.Data {
+		if m := &res.Data[i]; m.FixCode != "" {
+			files = append(files, codeview.File{AssetID: assetOf(m), Path: m.FilePath})
+		}
+	}
+	var leaks codeview.Hidden
+	if len(files) > 0 {
+		if leaks, err = codeview.LoadFiles(ctx, s.places, tenantID, files); err != nil {
+			s.logger.Warn("fix code left out: not checked for leaked secrets", "suggestion_id", id.String(), "error", err)
+		}
+	}
 	for i := range res.Data {
 		m := &res.Data[i]
 		m.Recommendation = memberText(m.Recommendation, remediationdom.MaxMemberRecommendation)
-		m.FixCode = memberText(codesecret.Mask(m.FixCode, m.FilePath), remediationdom.MaxMemberFixCode)
+		code := codeview.ForSubject(codeview.Subject{AssetID: assetOf(m), FilePath: m.FilePath,
+			Credential: codeview.StoredCredential(m.CWEIDs)}, leaks)
+		m.FixCode = memberText(code.Text(m.FilePath, 0, m.FixCode), remediationdom.MaxMemberFixCode)
 		if len(m.LocationTargets) > remediationdom.MaxMemberTargets {
 			m.LocationTargets = m.LocationTargets[:remediationdom.MaxMemberTargets]
 		}
@@ -306,6 +328,14 @@ func (s *SuggestionService) Members(ctx context.Context, tenantID, id shared.ID,
 		}
 	}
 	return res, nil
+}
+
+// assetOf is the member's asset, zero when it has none.
+func assetOf(m *remediationdom.SuggestionMember) shared.ID {
+	if m.AssetID == nil {
+		return shared.ID{}
+	}
+	return *m.AssetID
 }
 
 // memberText is scanner text made safe to show: secret shapes redacted,

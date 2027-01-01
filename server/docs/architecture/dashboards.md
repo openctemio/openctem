@@ -95,7 +95,7 @@ stored in one table (`user_dashboards.kind`):
   members gained it through a custom role, naming them. `dashboards:org:manage`
   is granted to owner and admin.
 - **Full-data grade.** Organization dashboards show organization-wide numbers
-  and the names in their lists, so `dashboards:org:view` counts like full data
+  (names in their lists follow the reader, see "Scope and isolation"), so `dashboards:org:view` counts like full data
   access (`permission.IsFullDataGrade`): a role holding it is privileged, an
   outside member holding it needs a second factor at sign-in, and binding such a
   role to a team is owner-only with a recent sign-in.
@@ -550,7 +550,7 @@ reduced motion) and marks the change. Every figure is a link of at least
 44 px on a phone. Part-to-whole bars are `stacked-bar.tsx`; a test keeps
 the kit to one component per pattern (`shared-patterns.test.ts`).
 
-### Story widgets: levers, weekly brief, KPI strip
+### Story widgets: levers, weekly brief, key figures
 
 Three metrics tell the dashboard's story above the fold. Like every widget
 they are computed by the refresher into the snapshot (never on open), read
@@ -584,10 +584,13 @@ total). Code: `internal/app/dashboard/widgets/levers.go`, `brief.go`,
   and past their SLA (or the KEV open count when there are none); `quiet` when
   nothing applies. No generated text.
 - **`exposure.kpis`** (shape `kpis`, viz `kpi`): P0-P1 open, KEV open, within
-  SLA, median time to fix and discovery coverage in one strip, each computed
+  SLA, median time to fix and discovery coverage in one card, each computed
   by the same code path as its single-figure metric; a figure that cannot be
-  measured is `not_measured` with its reason, never 0. Rendered with the
-  shared `MetricStrip`.
+  measured is `not_measured` with its reason, never 0. A tile may carry
+  `parts`: P0 and P1 (one grouped read of the same facts, so they add up to
+  the tile), the findings past their SLA and the assets without a scan in the
+  coverage window. The card leads with a tile that has a split and shows past
+  SLA as a count.
 
 Permissions on a personal read: the widgets need `findings:read`; without
 `assets:read` the parts read from the coverage ledger are removed on the way
@@ -915,8 +918,20 @@ permission mask and the data scope apply as for every widget. Without a gate
   of `dashboards:org:view` still follows their own scope, so its figures
   equal their findings list.
 - **Organization** reads compute the whole organization (findings without
-  an asset included), pentest findings counted; list rows (finding titles)
-  apply the viewer's campaign membership.
+  an asset included), pentest findings counted. Totals are the same for every
+  reader; names follow the reader. Every data, refresh and home read leaves
+  through one exit that filters a copy of the stored result:
+  list rows apply the viewer's campaign membership; a viewer with a limited
+  data scope gets only rows on assets they can see now (one visibility query
+  per read, rows without an asset left out), no fix titles, and only the
+  campaigns their own campaign list returns; without the metric's permission
+  (`findings:read`, `remediation:read`, `attack_surface:paths:read`) there are
+  no names at all, and without `findings:read` no out-of-scope count. Such a
+  widget carries `names_limited: true`, whether or not anything was left out,
+  and never a count of what was. The catalog fields `needs` (a permission every
+  reader must hold) and `about_person` (refused on organization dashboards)
+  apply at the same exit; a new metric kind must say whether it carries names
+  (`org_names_test.go`).
 - Every read leaves out findings on program-only and soft-deleted assets,
   like every dashboard read.
 - Results are stored per dashboard (see "Snapshots and refresh"): a
@@ -935,7 +950,8 @@ permission mask and the data scope apply as for every widget. Without a gate
   without scope rows and an administrator; another tenant's and unpublished
   findings never show; organization reads, 403 without the permission, 404
   outside the audience and for another person's dashboard; preview refusals;
-  measured SLA and time to fix), `internal/app/dashboard/widgets` unit tests.
+  measured SLA and time to fix), `dashboard_org_names_db_test.go` (names on an
+  organization dashboard follow the reader, totals do not), `internal/app/dashboard/widgets` unit tests.
 
 ## Snapshots and refresh
 
@@ -1138,7 +1154,10 @@ AFTER triggers append `(tenant_id, asset_id, reasons)` to
 | Table | Trigger | Reason bit |
 |---|---|---|
 | `findings` | insert and delete: statement-level over the transition table, one row per distinct asset | 1 |
-| `findings` | update: statement-level over the old and new transition tables; marks the findings whose fact inputs changed (status, severity, priority_class, sla_status, sla_deadline, source, is_in_kev, is_reachable, first_detected_at, pentest_campaign_id, asset_id, branch_only, asset_out_of_scope, epss_score, resolved_at, last_reopened_at), and the old asset of a moved finding | 1 |
+| `findings` | update: statement-level over the old and new transition tables; marks the findings whose fact inputs changed (status, severity, priority_class, sla_status, sla_deadline, source, is_in_kev, is_reachable, first_detected_at, pentest_campaign_id, asset_id, branch_only, asset_out_of_scope, epss_score, resolved_at, last_reopened_at, practice, verification_state, closure_reason, created_at), and the old asset of a moved finding | 1 |
+| `findings` | the same update trigger, for findings with a CVE: cve_id, cvss_score, exploit_available, and whether the row says a fix is known | 64 |
+| `findings` | the same update trigger, for findings with a CVE: last_seen_at | 128 |
+| `finding_remediation_keys`, `remediation_task_members` | insert, delete, and update of the finding (for members also role and left_at), statement-level; marks the asset of the finding when it has a CVE | 64 |
 | `assets` | insert, delete, update of asset_type, criticality, status, is_crown_jewel, exposure, is_internet_accessible, deleted_at, program_only, environment, and going out of scope or back | 2 |
 | `asset_group_members` | insert, update, delete (statement-level) | 4 |
 | `asset_owners` | insert, update, delete (statement-level) | 8 |
@@ -1156,8 +1175,8 @@ data) and marks the kept asset, so the facts loop recomputes it from the
 findings it received (`mergeDashboardFacts` in
 `internal/infra/postgres/asset_merge_plan.go`).
 
-Updates that change no fact input (a re-sighting moving `last_seen_at`)
-insert nothing. On `findings` all three triggers are statement-level, so a
+Updates that change no fact input insert nothing. A re-sighting that moves
+`last_seen_at` of a finding with a CVE leaves one 128 mark per asset. On `findings` all three triggers are statement-level, so a
 bulk change of 10,000 findings on one asset writes one queue row, not
 10,000. A row-level update trigger limited to the input columns was measured
 as the alternative: free on re-sightings but 11-13 % slower on bulk status
@@ -1169,6 +1188,13 @@ constantly and those updates must cost nothing.
 Reasons 2, 4 and 8 do not change F1-F3 (they hold no asset attributes); they
 tell the snapshot refresher that a published asset-group scope or an asset
 attribute it groups by changed.
+
+Bits 64 and 128 belong to the prepared CVE figures
+([spec](../specs/prepared-cve-figures.md)). Nothing reads them yet: the facts
+refresh claims and drops them without recomputing. The views
+`dash_figure_inputs` and `cve_figure_inputs` list the columns each set of
+figures is computed from; a test writes every one of them alone and expects a
+mark, and another refuses code outside tests that switches triggers off.
 
 ### The dirty queue: no lost marks, no waiting
 

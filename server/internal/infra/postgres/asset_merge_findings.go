@@ -185,6 +185,9 @@ var findingMergeKeptRefs = map[string]string{
 	// (docs/specs/figures-agree.md). A move would count those days wrong, and
 	// two lasting holds would collide.
 	"finding_open_gaps.finding_id": "kept on the tombstone; the days it was counted as open are its own",
+	// The record of a change names the values that finding had before it. On
+	// the survivor they would put back a status it never had.
+	"mcp_ai_changes.finding_id": "kept on the tombstone; the values the change replaced are that finding's own",
 }
 
 // FindingMergeReferenceHandling returns "table.column" for every reference to
@@ -463,6 +466,9 @@ func mergeFindingInto(ctx context.Context, tx *sql.Tx, tenantID, survivorID, los
 		WHERE s.id = $1 AND s.tenant_id = $3 AND l.id = $2 AND l.tenant_id = $3`,
 		survivorID, loserID, tenantID); err != nil {
 		return fmt.Errorf("inherit finding state: %w", err)
+	}
+	if err := inheritReviewer(ctx, tx, tenantID, survivorID, loserID); err != nil {
+		return err
 	}
 
 	if err := settleLoserPendingRetest(ctx, tx, tenantID, survivorID, loserID); err != nil {

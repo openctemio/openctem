@@ -27,9 +27,11 @@ const settings: {
 }
 
 let impactState: {
-  impact?: { connections: number; api_keys: number }
+  impact?: { connections: number; api_keys: number; people?: object }
   isError: boolean
 } = { isError: false }
+const refetchImpact = vi.fn()
+let twoFactorStatus: object = {}
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }))
 vi.mock('@/context/tenant-provider', () => ({ useTenant: () => ({ currentTenant: { id: 't1' } }) }))
@@ -45,8 +47,25 @@ vi.mock('@/lib/permissions', async (importOriginal) => ({
 vi.mock('../../api/use-tenant-settings', () => ({
   useTenantSettings: () => ({ settings, isLoading: false, isError: false, mutate: vi.fn() }),
   useUpdateSecuritySettings: () => ({ updateSecuritySettings: update, isUpdating: false }),
-  useTwoFactorImpact: () => impactState,
+  useTwoFactorImpact: () => ({ ...impactState, mutate: refetchImpact }),
 }))
+vi.mock('@/features/account/api/use-security', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/features/account/api/use-security')>()),
+  useTwoFactorStatus: () => ({ status: twoFactorStatus, isLoading: false, mutate: vi.fn() }),
+}))
+vi.mock('@/features/account/components/two-factor-card', () => ({
+  EnableTwoFactorDialog: ({ open, onClose }: { open: boolean; onClose: () => void }) =>
+    open ? (
+      <div>
+        <p>own set-up</p>
+        <button onClick={onClose}>finish set-up</button>
+      </div>
+    ) : null,
+}))
+vi.mock('@/features/auth/components/mfa-session-step', () => ({
+  MfaSessionStep: () => <p>session set-up</p>,
+}))
+vi.mock('@/hooks/use-display-user', () => ({ useDisplayUser: () => ({ email: 'a@example.com' }) }))
 vi.mock('../last-changed', () => ({ LastChanged: () => null }))
 vi.mock('../personal-accounts-card', () => ({
   PersonalAccountsCard: () => <div id="personal-accounts" />,
@@ -62,10 +81,11 @@ let ssoChanges: { id: string }[] = []
 vi.mock('@/features/sso-approvals/api/use-sso-changes', () => ({
   useSSOChanges: () => ({ data: { changes: ssoChanges } }),
 }))
-vi.mock('@/features/sso/components/sso-managed-by-platform', () => ({
-  SsoManagedNotice: () => null,
+vi.mock('@/features/organization-sso', () => ({
+  OrganizationSSOSection: () => null,
 }))
 
+import { ApiClientError } from '@/lib/api/error-handler'
 import { SignInSettings, TAB_FIELDS, SIGN_IN_FIELDS } from '../sign-in-settings'
 
 function open(search = '', hash = '') {
@@ -281,71 +301,187 @@ describe('Settings › Sign-in', () => {
     expect(screen.getByLabelText('Allowed email domains')).toBeDisabled()
   })
 
-  describe('what a two-factor rule ends', () => {
+  describe('a stricter two-factor rule', () => {
     const base = { ...settings.security }
+    const people = {
+      covered: 299,
+      set_up: 73,
+      by_provider: 12,
+      to_do: 214,
+      cannot: 3,
+      you_to_do: false,
+    }
     beforeEach(() => {
       settings.security = { ...base, mfa_required: false, mfa_required_for_admins: false }
-      impactState = { impact: { connections: 3, api_keys: 2 }, isError: false }
+      impactState = { impact: { connections: 6, api_keys: 4, people }, isError: false }
+      twoFactorStatus = { supported: true, enabled: false }
+      refetchImpact.mockReset()
     })
     afterEach(() => {
       settings.security = base
     })
-    const save = async () => userEvent.setup().click(screen.getByRole('button', { name: /^Save/ }))
+    const click = (name: string | RegExp) =>
+      userEvent.setup().click(screen.getByRole('button', { name }))
+    /** Turns the rule on and presses Save: the dialog opens. */
+    const ask = async (label = 'Require for everyone') => {
+      const view = open()
+      await userEvent.setup().click(screen.getByLabelText(label))
+      await click(/^Save/)
+      return { view, dialog: screen.getByRole('alertdialog') }
+    }
 
-    it('says nothing until the rule is turned on, then shows both numbers', async () => {
-      open()
-      expect(screen.queryByTestId('two-factor-impact')).toBeNull()
-      await userEvent.setup().click(screen.getByLabelText('Require for everyone'))
-      const box = screen.getByTestId('two-factor-impact')
-      expect(box).toHaveTextContent('Saving ends 3 AI connections of members without two-factor.')
-      expect(box).toHaveTextContent('Also revoke their 2 API keys.')
-    })
-
-    it('keeps the API keys unless the box is ticked', async () => {
-      open()
-      await userEvent.setup().click(screen.getByLabelText('Require for everyone'))
-      await save()
+    it('asks once, with the people it touches, and saves only after the answer', async () => {
+      const { dialog } = await ask()
+      expect(dialog).toHaveAccessibleName('Require two-factor for everyone?')
+      expect(dialog).toHaveTextContent('214 of 299 people')
+      expect(dialog).toHaveTextContent('12 people sign in through your identity provider.')
+      expect(dialog).toHaveTextContent('3 of the 214. They have no password here')
+      expect(dialog).toHaveTextContent('6 AI connections of members without two-factor end now.')
+      expect(update).not.toHaveBeenCalled()
+      await click('Require')
+      await vi.waitFor(() => expect(update).toHaveBeenCalledTimes(1))
+      expect(update.mock.calls[0][0]).toMatchObject({ mfa_required: true })
       expect(update.mock.calls[0][0]).not.toHaveProperty('revoke_api_keys_without_factor')
+      await vi.waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
     })
 
-    it('revokes the API keys when the box is ticked', async () => {
+    it('says nothing about it on the page itself, and Cancel keeps the change', async () => {
       open()
-      const user = userEvent.setup()
-      await user.click(screen.getByLabelText('Require for everyone'))
-      await user.click(screen.getByLabelText(/Also revoke their 2 API keys/))
-      await save()
+      await userEvent.setup().click(screen.getByLabelText('Require for everyone'))
+      expect(screen.queryByText(/AI connections/)).toBeNull()
+      await click(/^Save/)
+      await click('Cancel')
+      expect(update).not.toHaveBeenCalled()
+      expect(screen.getByLabelText('Require for everyone')).toBeChecked()
+    })
+
+    it('opens the people who have to act in Members, in a new tab', async () => {
+      await ask()
+      const link = screen.getByRole('link', { name: 'See the people' })
+      expect(link).toHaveAttribute(
+        'href',
+        '/settings/members?two_factor=to_do&rule=everyone&sso_require_mfa_evidence=false'
+      )
+      expect(link).toHaveAttribute('target', '_blank')
+    })
+
+    it('asks about owners and administrators when only they are covered', async () => {
+      const { dialog } = await ask('Require for owners and administrators')
+      expect(dialog).toHaveAccessibleName('Require two-factor for owners and administrators?')
+      expect(screen.getByRole('link', { name: 'See the people' }).getAttribute('href')).toContain(
+        'rule=admins'
+      )
+    })
+
+    it('revokes the API keys only when the box is ticked', async () => {
+      await ask()
+      await userEvent.setup().click(screen.getByLabelText(/Also revoke their 4 API keys/))
+      await click('Require')
+      await vi.waitFor(() => expect(update).toHaveBeenCalledTimes(1))
       expect(update.mock.calls[0][0]).toMatchObject({ revoke_api_keys_without_factor: true })
     })
 
-    it('says what happens while the numbers are loading, in one notice read once', async () => {
-      impactState = { isError: false }
-      const view = open()
-      await userEvent.setup().click(screen.getByLabelText('Require for everyone'))
-      const box = screen.getByTestId('two-factor-impact')
-      expect(box).toHaveTextContent('Saving ends the AI connections of members without two-factor.')
-      expect(box).not.toHaveTextContent(/Could not count them/)
-      expect(box).toHaveAttribute('role', 'status')
-      expect(box).toHaveAttribute('aria-busy', 'true')
-      // The number fills the same notice: nothing is added or announced twice.
-      impactState = { impact: { connections: 3, api_keys: 2 }, isError: false }
-      view.rerender(<SignInSettings />)
-      expect(screen.getByTestId('two-factor-impact')).toBe(box)
-      expect(box).toHaveAttribute('aria-busy', 'false')
-      expect(box.textContent?.match(/Saving ends/g)).toHaveLength(1)
+    it('says so when nobody has to act', async () => {
+      impactState = {
+        impact: {
+          connections: 0,
+          api_keys: 0,
+          people: { ...people, set_up: 299, by_provider: 0, to_do: 0, cannot: 0 },
+        },
+        isError: false,
+      }
+      const { dialog } = await ask()
+      expect(dialog).toHaveTextContent('Everybody it covers already has it.')
+      expect(dialog).not.toHaveTextContent('Have to set it up')
+      expect(screen.queryByRole('checkbox', { name: /API key/ })).toBeNull()
     })
 
-    it('says nothing when the rule ends nothing', async () => {
-      impactState = { impact: { connections: 0, api_keys: 0 }, isError: false }
-      open()
-      await userEvent.setup().click(screen.getByLabelText('Require for everyone'))
-      expect(screen.queryByTestId('two-factor-impact')).toBeNull()
-    })
-
-    it('still says what happens when the numbers cannot be read', async () => {
+    it('can be saved when the people could not be counted', async () => {
       impactState = { isError: true }
+      const { dialog } = await ask()
+      expect(dialog).toHaveTextContent('Could not count the people. Saving still works.')
+      expect(dialog).toHaveTextContent('AI connections of members without two-factor end now.')
+      await click('Try again')
+      expect(refetchImpact).toHaveBeenCalledTimes(1)
+      await click('Require')
+      await vi.waitFor(() => expect(update).toHaveBeenCalledTimes(1))
+    })
+
+    it('waits for the numbers before it can be confirmed', async () => {
+      impactState = { isError: false }
+      await ask()
+      expect(screen.getByRole('button', { name: 'Require' })).toBeDisabled()
+    })
+
+    it("asks for the owner's own second factor first, in place, and keeps the change", async () => {
+      impactState = {
+        impact: { connections: 0, api_keys: 0, people: { ...people, you_to_do: true } },
+        isError: false,
+      }
+      const { dialog, view } = await ask()
+      expect(dialog).toHaveTextContent('You have no second factor yet. Set yours up first.')
+      expect(screen.getByRole('button', { name: 'Require' })).toBeDisabled()
+      await click('Set up now')
+      expect(screen.getByText('own set-up')).toBeInTheDocument()
+      impactState = { impact: { connections: 0, api_keys: 0, people }, isError: false }
+      await click('finish set-up')
+      expect(refetchImpact).toHaveBeenCalled()
+      view.rerender(<SignInSettings />)
+      expect(update).not.toHaveBeenCalled()
+      await click('Require')
+      await vi.waitFor(() => expect(update).toHaveBeenCalledTimes(1))
+    })
+
+    it('uses the signed-in step for an account without a password', async () => {
+      twoFactorStatus = { supported: true, enabled: false, enroll_through_session: true }
+      impactState = {
+        impact: { connections: 0, api_keys: 0, people: { ...people, you_to_do: true } },
+        isError: false,
+      }
+      await ask()
+      await click('Set up now')
+      expect(screen.getByText('session set-up')).toBeInTheDocument()
+    })
+
+    it('does not offer a set-up to somebody whose identity provider owns the second factor', async () => {
+      twoFactorStatus = { supported: false, enabled: false }
+      impactState = {
+        impact: { connections: 0, api_keys: 0, people: { ...people, you_to_do: true } },
+        isError: false,
+      }
+      const { dialog } = await ask()
+      expect(dialog).toHaveTextContent(/Sign in again through your identity provider/)
+      expect(screen.queryByRole('button', { name: 'Set up now' })).toBeNull()
+    })
+
+    it("shows the server's refusal in the dialog when the owner has none", async () => {
+      impactState = { isError: true }
+      update.mockRejectedValueOnce(
+        new ApiClientError('refused', 'TWO_FACTOR_SET_UP_YOURS_FIRST', 409)
+      )
+      const { dialog } = await ask()
+      await click('Require')
+      await vi.waitFor(() =>
+        expect(dialog).toHaveTextContent('You have no second factor yet. Set yours up first.')
+      )
+      expect(screen.getByRole('button', { name: 'Require' })).toBeDisabled()
+    })
+
+    it('shows one dialog with both parts when another change is weaker', async () => {
+      settings.security = { ...settings.security, ip_whitelist: ['10.0.0.0/8'] }
       open()
       await userEvent.setup().click(screen.getByLabelText('Require for everyone'))
-      expect(screen.getByTestId('two-factor-impact')).toHaveTextContent(/Could not count them/)
+      fireEvent.change(screen.getByLabelText('IP allowlist'), { target: { value: '' } })
+      await click(/^Save/)
+      const dialogs = screen.getAllByRole('alertdialog')
+      expect(dialogs).toHaveLength(1)
+      expect(dialogs[0]).toHaveAccessibleName('Change the sign-in rules?')
+      expect(dialogs[0]).toHaveTextContent(
+        /Stricter.*214 of 299 people.*Weaker.*allowlist is emptied/
+      )
+      expect(dialogs[0]).toHaveTextContent('The owner and administrators are told.')
+      await click('Save')
+      await vi.waitFor(() => expect(update).toHaveBeenCalledTimes(1))
     })
   })
 })

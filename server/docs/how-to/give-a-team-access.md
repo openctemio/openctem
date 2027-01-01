@@ -49,6 +49,34 @@ privileged permission. Because anyone added to it gets that access:
   falls under your two-factor rules for outside members;
 - owner and administrator are never granted through a team.
 
+To let a service account see a team's assets, open the account in **Settings,
+Service accounts** and choose **Add to team**. The line under **Access** says how
+many assets it sees; its keys read those and no others.
+
+## Permissions for AI
+
+A role's AI permissions are in one group, **AI**, in three parts. Tick them one
+by one: the group has no box that ticks everything, and "All read" and "All
+write" leave **Managing AI** and other powerful permissions alone.
+
+| Part | Permission | Key |
+|---|---|---|
+| Using AI | Give findings to AI | `ai:work:assign` |
+| Using AI | Give work to their own AI app | `ai:work:assign_own` |
+| Using AI | See what AI read and what it cost | `ai:runs:read` |
+| Knowledge for AI | Read AI knowledge | `ai:knowledge:read` |
+| Knowledge for AI | Add and approve AI knowledge | `ai:knowledge:manage` |
+| Managing AI | See AI settings | `ai:settings:read` |
+| Managing AI | Pause AI and lower its limits | `ai:settings:limit` |
+| Managing AI | Choose who can use AI | `ai:access:manage` |
+| Managing AI | See and end people's AI connections | `ai:connections:manage` |
+
+Whoever holds the role must also be on the **Who can use AI** list. Giving work
+to their own AI app also needs "Give findings to AI". Turning AI on, choosing
+the provider and the data that is sent stays with owners and administrators.
+With the AI module off, a role's AI permissions stay visible so that they can
+still be removed.
+
 ## 4. Updates and limits
 
 - When a preset's template changes, the team shows **Update available** with the

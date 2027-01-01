@@ -367,15 +367,15 @@ export const Permission = {
   // ===========================================
   // AI TRIAGE MODULE
   // ===========================================
-  AITriageRead: 'ai_triage:read',
-  AITriageTrigger: 'ai_triage:trigger',
-  AIWorkTake: 'ai_work:take',
-  AIKnowledgeRead: 'ai_knowledge:read',
-  AIKnowledgeManage: 'ai_knowledge:manage',
-  AISettingsRead: 'ai_settings:read',
-  AISettingsLimit: 'ai_settings:limit',
-  AIAccessManage: 'ai_access:manage',
-  AIConnectionsManage: 'ai_connections:manage',
+  AITriageRead: 'ai:runs:read',
+  AITriageTrigger: 'ai:work:assign',
+  AIWorkTake: 'ai:work:assign_own',
+  AIKnowledgeRead: 'ai:knowledge:read',
+  AIKnowledgeManage: 'ai:knowledge:manage',
+  AISettingsRead: 'ai:settings:read',
+  AISettingsLimit: 'ai:settings:limit',
+  AIAccessManage: 'ai:access:manage',
+  AIConnectionsManage: 'ai:connections:manage',
 
   // ===========================================
   // CTEM MODULE (RFC-004 + RFC-005)
@@ -449,6 +449,30 @@ export const ADMIN_ONLY_PERMISSIONS: readonly string[] = [
   Permission.SensorsGrantWiden,
   Permission.SensorsRevoke,
   Permission.CIWrite,
+]
+
+/**
+ * Permissions that recruit people, hand out roles, read stored secrets or
+ * reconfigure the organization. No bulk button of the role editor ticks them.
+ * Mirrors server/pkg/domain/permission/privileged.go.
+ */
+export const PRIVILEGED_PERMISSIONS: readonly string[] = [
+  Permission.MembersInvite,
+  Permission.MembersWrite,
+  Permission.ServiceAccountsManage,
+  Permission.GroupsWrite,
+  Permission.GroupsMembers,
+  Permission.GroupsAssets,
+  Permission.RolesWrite,
+  Permission.RolesDelete,
+  Permission.RolesAssign,
+  Permission.ApiKeysWrite,
+  Permission.SecretStoreRead,
+  Permission.SecretStoreWrite,
+  Permission.IntegrationsManage,
+  Permission.ScmConnectionsWrite,
+  Permission.SettingsWrite,
+  Permission.AIAccessManage,
 ]
 
 /**
@@ -837,8 +861,8 @@ export const PermissionLabels: Partial<Record<PermissionString, string>> = {
   [Permission.ThreatIntelWrite]: 'Manage Threat Intel',
 
   // AI Triage
-  [Permission.AITriageRead]: 'View AI Triage',
-  [Permission.AITriageTrigger]: 'Trigger AI Triage',
+  [Permission.AITriageRead]: 'See what AI read and what it cost',
+  [Permission.AITriageTrigger]: 'Give findings to AI',
   [Permission.AIWorkTake]: 'Give Work to Own AI Agents',
   [Permission.AIKnowledgeRead]: 'View AI Knowledge',
   [Permission.AIKnowledgeManage]: 'Manage AI Knowledge',

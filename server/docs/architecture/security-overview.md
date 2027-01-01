@@ -97,11 +97,16 @@ of 500, without loading the result in memory.
   end with `{"truncated":true}` in that case.
 - Columns: `time` (RFC 3339 UTC), `action`, `severity`, `result`, `actor_id`,
   `actor_email`, `resource_type`, `resource_id`, `resource_name`, `ip`,
-  `request_id`, `changes`, `message`, `metadata`. In CSV `changes` and `metadata`
+  `request_id`, `changes`, `message`, `metadata`, `actor_name`. In CSV `changes` and `metadata`
   are JSON strings; in JSON lines they are JSON values. `actor_email` is the
   address stored on the row, or, for a row written with only the actor's id, the
   address of that user at read time (the list, the detail and the export all
   name who acted; only a row with no actor id reads as the system).
+- An entry of a platform administrator says `platform-admin` in `actor_email`, and
+  `actor_id` and `ip` are empty, for old entries too. `actor_name` is filled in only
+  for a support session, whose administrator an owner chose. A program that collects
+  the export or reads the API gets the same
+  ([spec](../specs/organization-log-names-no-administrator.md)).
 - CSV cells that start with `=`, `+`, `-`, `@`, tab or carriage return get a
   leading apostrophe (the one rule all CSV exports use).
 - File name: `audit-log-<organization>-<UTC time>.<csv|jsonl>`, as an attachment.
@@ -190,6 +195,8 @@ at that setting and outlines it.
 ## Service accounts and the keys minted for them
 
 A service account is an organization-owned identity (a `users` row of kind `service`) that never signs in and acts only through `oct_` API keys. A key carries at most what the account holds, and the account never holds an owner or administrator role or full data access, directly or through a team.
+
+Its roles and teams are changed in its drawer (**Settings, Service accounts**), on the routes that change them for people: `team:roles:assign` for roles, `team:groups:members` for teams, and nobody gives a right they do not hold. Besides custom roles it may take the built-in `viewer` and `fixer` (authorization-matrix.md, "One authority for the team role"). A role taken away stops counting for its keys at once. The account of an AI agent is only shown there.
 
 A service-account key also answers to the person who minted it (`api_keys.created_by`). On every request the key is refused (the same "not found" every other failure gives) unless that person is still an active member of the key's organization, with an active account, and holds `service_accounts:manage` now: as an owner or administrator, through a direct role, or through a role bound to an active team they belong to with an unexpired membership. The check reads the role tables directly, not the permission cache, because a team membership ends by the clock and no cache invalidation can signal that. Whatever took the permission away is covered: role removed, role permissions edited, removed from a team, role unbound from a team, team switched off, team membership expired, demotion, suspension, offboarding, removal.
 

@@ -164,6 +164,7 @@ func (fx *fixture) serviceWith(sensors retestapp.SensorAvailability) *retestapp.
 		fx.t.Fatal(err)
 	}
 	svc.SetEvidenceStore(evidenceapp.NewService(postgres.NewFindingEvidenceRepository(fx.pg), cipher, nil, nil, nil, logger.NewNop()))
+	svc.SetDetectionURLs(postgres.NewFindingEvidenceRepository(fx.pg))
 	return svc
 }
 
@@ -879,6 +880,7 @@ func TestRetestDB_OriginAccessDeniedOfExposureNeedsTwoRetests(t *testing.T) {
 		fx.exec(`UPDATE findings SET last_seen_at = last_seen_at - $3::interval, last_reopened_at = last_reopened_at - $3::interval
 			WHERE tenant_id = $1 AND id = $2`, fx.tenant.String(), f.String(), d)
 	}
+	fx.autoResolve(true)
 	exposure := func(f shared.ID) {
 		fx.exec(`UPDATE findings SET template_exposure = true WHERE id = $1`, f.String())
 	}
@@ -894,6 +896,11 @@ func TestRetestDB_OriginAccessDeniedOfExposureNeedsTwoRetests(t *testing.T) {
 	if second.Outcome != retestdom.OutcomeConfirmedFixed || second.ReasonCode != retestdom.ReasonAccessDenied ||
 		!strings.Contains(second.Reason, "access now denied by the server") {
 		t.Fatalf("second retest = %s/%s (%s)", second.Outcome, second.ReasonCode, second.Reason)
+	}
+	// Two refusals can also come from a block: a person confirms.
+	status, _, _ := fx.findingState(f)
+	if proposals, _ := fx.pendingProposals(f); status != "confirmed" || proposals != 1 {
+		t.Fatalf("after two refusals: finding = %s with %d proposals, want confirmed with one", status, proposals)
 	}
 
 	// A user-added tag does not make a finding an exposure class.
@@ -1011,7 +1018,7 @@ func TestRetestDB_SightingAfterCheckBlocksResolve(t *testing.T) {
 		f := fx.newFinding(fx.newAsset(host), "confirmed", "swagger-api")
 		rt := fx.request(svc, f)
 		fx.finishAt(rt.CheckCommandID, map[string]any{"metadata": map[string]any{"outcome": "not_detected", "summary": "re-run",
-			"evidence": map[string]any{"evidence_items": attemptItems("https://shop.example.com/admin", 404)}}}, "10 minutes")
+			"evidence": map[string]any{"evidence_items": attemptItems("https://shop.example.com/admin", 200)}}}, "10 minutes")
 		if sighted != "" {
 			fx.exec(`UPDATE findings SET last_seen_at = NOW() - $2::interval WHERE id = $1`, f.String(), sighted)
 		}
@@ -1094,5 +1101,70 @@ func TestRetestDB_NeverSavedAutoResolveFollowsClosingMode(t *testing.T) {
 	settle(g, "https://review.example.com/admin")
 	if status, _, _ := fx.findingState(g); status != "confirmed" {
 		t.Errorf("never saved, mode review: finding = %s, want confirmed (proposed, not closed)", status)
+	}
+}
+
+// A refusal can be a block as well as a fix. With auto-resolve on it records
+// one proposal for a person; only an answer a block does not give closes.
+func TestRetestDB_WeakFixIsProposedNeverClosed(t *testing.T) {
+	cases := []struct {
+		name     string
+		status   int
+		exposure bool
+		closes   bool
+	}{
+		{"not found", 404, false, false},
+		{"not acceptable exposure", 406, true, false},
+		{"ok", 200, false, true},
+		{"removed exposed page", 404, true, true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			fx := newFixture(t)
+			svc := fx.service()
+			fx.autoResolve(true)
+			f := fx.newFinding(fx.asset, "confirmed", "tpl-weak")
+			if c.exposure {
+				fx.exec(`UPDATE findings SET template_exposure = true WHERE id = $1`, f.String())
+			}
+			rt := fx.request(svc, f)
+			fx.finishAttempt(rt.CheckCommandID, "not_detected", "https://shop.example.com/admin", c.status)
+			fx.finish(rt.ReachCommandID, "detected", "target answered")
+			svc.OnCommandFinished(context.Background(), fx.tenant, *rt.ReachCommandID)
+
+			got := fx.retest(rt.ID)
+			if got.Outcome != retestdom.OutcomeConfirmedFixed {
+				t.Fatalf("retest = %s/%s (%s)", got.Outcome, got.ReasonCode, got.Reason)
+			}
+			status, _, _ := fx.findingState(f)
+			proposals, _ := fx.pendingProposals(f)
+			if c.closes {
+				if status != "resolved" || proposals != 0 {
+					t.Fatalf("finding = %s with %d proposals, want resolved", status, proposals)
+				}
+				return
+			}
+			if status != "confirmed" || proposals != 1 {
+				t.Fatalf("finding = %s with %d proposals, want confirmed with one proposal", status, proposals)
+			}
+		})
+	}
+}
+
+// The organization's mode still decides what a weak fix does: off records
+// nothing.
+func TestRetestDB_WeakFixKeepsClosingModeOff(t *testing.T) {
+	fx := newFixture(t)
+	svc := fx.service()
+	fx.autoResolve(true)
+	fx.closingMode("off")
+	f := fx.newFinding(fx.asset, "confirmed", "tpl-weak-off")
+	rt := fx.request(svc, f)
+	fx.finishAttempt(rt.CheckCommandID, "not_detected", "https://shop.example.com/admin", 404)
+	fx.finish(rt.ReachCommandID, "detected", "target answered")
+	svc.OnCommandFinished(context.Background(), fx.tenant, *rt.ReachCommandID)
+	status, _, _ := fx.findingState(f)
+	if proposals, _ := fx.pendingProposals(f); status != "confirmed" || proposals != 0 {
+		t.Fatalf("mode off: finding = %s with %d proposals", status, proposals)
 	}
 }

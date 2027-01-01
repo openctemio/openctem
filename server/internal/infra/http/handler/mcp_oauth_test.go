@@ -44,9 +44,8 @@ func TestConsentErrorFullData(t *testing.T) {
 		want int
 		code string
 	}{
-		"stale session":  {fmt.Errorf("gate: %w", middleware.ErrStepUpRequired), http.StatusForbidden, "STEP_UP_REQUIRED"},
-		"no step-up":     {mcpoauthapp.ErrFullDataStepUp, http.StatusForbidden, "STEP_UP_UNAVAILABLE"},
-		"no full access": {mcpoauthapp.ErrFullDataNotAllowed, http.StatusForbidden, ""},
+		"stale session": {fmt.Errorf("gate: %w", middleware.ErrStepUpRequired), http.StatusForbidden, "STEP_UP_REQUIRED"},
+		"no step-up":    {mcpoauthapp.ErrFullDataStepUp, http.StatusForbidden, "STEP_UP_UNAVAILABLE"},
 	} {
 		rec := httptest.NewRecorder()
 		h.consentError(rec, tc.err)

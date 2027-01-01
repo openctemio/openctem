@@ -28,10 +28,7 @@ describe('who reads a folder', () => {
   it.each([
     ['Everyone', { visibility: 'organization', data_class: 'internal', team_ids: [] }],
     // A sensitive folder open to everybody is not: the server gives it to its managers only.
-    [
-      'Managers',
-      { visibility: 'organization', data_class: 'restricted', team_ids: [] },
-    ],
+    ['Managers', { visibility: 'organization', data_class: 'restricted', team_ids: [] }],
     ['2 teams', { visibility: 'teams', data_class: 'restricted', team_ids: ['a', 'b'] }],
     ['Only some teams', { visibility: 'teams', data_class: 'internal', team_ids: [] }],
   ] as const)('%s', (want, s) =>

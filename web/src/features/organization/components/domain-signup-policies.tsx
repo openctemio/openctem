@@ -142,12 +142,12 @@ function DomainCard({
         ? t(
             'confirm.domainPolicy.joinAuto',
             'Anyone with an address on {domain} joins at once, as {role}.',
-            { domain: domain.domain, role: value.join_role }
+            { domain: domain.domain, role: t(`settings.domains.role.${value.join_role}`) }
           )
         : t(
             'confirm.domainPolicy.joinApproval',
             'Anyone with an address on {domain} can ask to join, as {role}.',
-            { domain: domain.domain, role: value.join_role }
+            { domain: domain.domain, role: t(`settings.domains.role.${value.join_role}`) }
           )
     )
   if (before.block_new_workspaces && !value.block_new_workspaces)

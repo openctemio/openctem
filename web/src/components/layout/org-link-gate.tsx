@@ -16,6 +16,10 @@
  * the page in the selected organization, which answers with the same
  * "not found" as before: nothing tells the two cases apart.
  *
+ * When the organization refuses the switch (its own sign-in rule), a page
+ * with `refused` says why in its place; without it the page renders in the
+ * selected organization.
+ *
  * The parameter is removed from the address once handled, so a later manual
  * switch on the same page is not undone.
  */
@@ -28,7 +32,18 @@ import { useTranslation } from '@/context/i18n-provider'
 import { devLog } from '@/lib/logger'
 import { ORG_LINK_PARAM, withoutOrgParam } from '@/lib/org-link'
 
-export function OrgLinkGate({ children }: { children: React.ReactNode }) {
+interface Refusal {
+  organization: { id: string; name: string; slug: string }
+  code?: string
+}
+
+export function OrgLinkGate({
+  children,
+  refused,
+}: {
+  children: React.ReactNode
+  refused?: (refusal: Refusal) => React.ReactNode
+}) {
   const searchParams = useSearchParams()
   const pathname = usePathname()
   const router = useRouter()
@@ -40,6 +55,7 @@ export function OrgLinkGate({ children }: { children: React.ReactNode }) {
   // request is handled (the address may still carry it for a moment).
   const [handled, setHandled] = React.useState<string | null>(null)
   const startedRef = React.useRef<string | null>(null)
+  const [refusal, setRefusal] = React.useState<Refusal | null>(null)
 
   const pending = requested !== null && handled !== requested
 
@@ -81,6 +97,7 @@ export function OrgLinkGate({ children }: { children: React.ReactNode }) {
       })
       .catch((err: unknown) => {
         devLog.error('[OrgLinkGate] organization switch failed:', err)
+        setRefusal({ organization: target, code: (err as { code?: string }).code })
       })
       .finally(finish)
   }, [
@@ -111,5 +128,6 @@ export function OrgLinkGate({ children }: { children: React.ReactNode }) {
       </div>
     )
   }
+  if (refusal && refused) return <>{refused(refusal)}</>
   return <>{children}</>
 }

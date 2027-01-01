@@ -108,6 +108,8 @@ export interface ApiDataFlow {
 /** The package an SCA finding is about, as embedded in GET /findings/{id}. */
 export interface ApiFindingComponent {
   id: string
+  /** The package across its versions: /components/{package_id}. */
+  package_id?: string
   name: string
   version: string
   ecosystem: string
@@ -335,6 +337,12 @@ export interface ApiFinding {
   validation?: 'reproducible' | 'not_reproducible'
   resolved_at?: string
   resolved_by?: string
+  /** Who checks the finding, and who triaged it last (server/docs/specs/reviewer-and-fixer.md). */
+  reviewer?: { id: string; name: string; able: boolean }
+  triaged_by?: { id: string; name: string }
+  triaged_at?: string
+  triage_decision?: string
+  triage_via?: ApiVia
   assigned_to?: string
   assigned_to_user?: {
     id: string
@@ -926,4 +934,6 @@ export interface ApiSlaBasis {
   last_restart_trigger?: string
   expected_deadline?: string
   earlier?: boolean
+  /** The date is later than the window from the clock start: counted again. */
+  later?: boolean
 }

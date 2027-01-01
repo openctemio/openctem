@@ -5,10 +5,25 @@ import userEvent from '@testing-library/user-event'
 import { actOnSharedSensor } from '../api/use-shared-fleet'
 import { SharedFleetMobileCard, SharedFleetPanel } from '../components/shared-fleet-panels'
 
-const state = vi.hoisted(() => ({ role: 'readonly' as string, extra: 0 }))
+const state = vi.hoisted(() => ({
+  role: 'readonly' as string,
+  permissions: undefined as string[] | undefined,
+  extra: 0,
+  tools: ['nuclei', 'httpx'] as string[],
+  health: 'online' as string,
+  region: 'eu' as string,
+  relay: undefined as unknown,
+}))
+const useFeedRelay = vi.hoisted(() => vi.fn())
 vi.mock('../components/admin-console-shell', () => ({
-  useAdmin: () => ({ role: state.role }),
+  useAdmin: () => ({ role: state.role, permissions: state.permissions }),
   useAdminOrNull: () => ({ role: state.role }),
+}))
+vi.mock('../api/use-feed-relay', () => ({
+  useFeedRelay: (enabled: boolean) => {
+    useFeedRelay(enabled)
+    return { data: enabled ? state.relay : undefined }
+  },
 }))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 vi.mock('../api/use-shared-fleet', async (orig) => ({
@@ -22,11 +37,11 @@ vi.mock('../api/use-shared-fleet', async (orig) => ({
         {
           id: 's1',
           name: 'shared-eu-1',
-          region: 'eu',
+          region: state.region,
           status: 'active',
-          health: 'online',
+          health: state.health,
           version: 'v1.2.3',
-          tools: ['nuclei', 'httpx'],
+          tools: state.tools,
           current_jobs: 1,
           max_jobs: 4,
           created_at: '2026-10-01T00:00:00Z',
@@ -56,6 +71,11 @@ beforeEach(() => {
   vi.clearAllMocks()
   state.role = 'readonly'
   state.extra = 0
+  state.permissions = undefined
+  state.tools = ['nuclei', 'httpx']
+  state.health = 'online'
+  state.region = 'eu'
+  state.relay = undefined
 })
 
 describe('SharedFleetPanel', () => {
@@ -88,6 +108,98 @@ describe('SharedFleetPanel', () => {
     // The same typed confirmation as before: nothing is sent until it is filled.
     expect(await screen.findByRole('dialog')).toBeInTheDocument()
     expect(actOnSharedSensor).not.toHaveBeenCalled()
+  })
+})
+
+describe('a feed relay sensor', () => {
+  const relay = (over: Record<string, unknown> = {}) => ({
+    mode: 'direct',
+    sensor_ids: [],
+    sensors: [],
+    candidates: [{ id: 's1', name: 'shared-eu-1', status: 'active', eligible: true }],
+    ...over,
+  })
+  const hint = () =>
+    screen.queryByRole('link', {
+      name: 'This sensor can bring the vulnerability data: choose Relay in Feed delivery.',
+    })
+  const panel = (over: Record<string, unknown> = {}) => {
+    state.tools = []
+    state.relay = relay(over)
+    return render(<SharedFleetPanel />)
+  }
+
+  it('is labelled, and while delivery is Direct one line leads to Feed delivery', () => {
+    panel()
+    expect(screen.getByText('Feed relay')).toBeInTheDocument()
+    expect(hint()).toHaveAttribute('href', '/system/vulnerability-data')
+  })
+
+  it('keeps the name in view: a region gives way first, and no filler for none', () => {
+    panel()
+    expect(screen.getByText('eu')).toHaveClass('shrink-[999]', 'truncate')
+    state.region = ''
+    panel()
+    expect(screen.queryByText('No region')).toBeNull()
+  })
+
+  it('a designated one is labelled too, and Relay mode asks for nothing', () => {
+    panel({ mode: 'relay', sensor_ids: ['s1'], candidates: [] })
+    expect(screen.getByText('Feed relay')).toBeInTheDocument()
+    expect(hint()).toBeNull()
+  })
+
+  it('asks for nothing when the mode is locked', () => {
+    panel({ locked: 'bundle_dir' })
+    expect(hint()).toBeNull()
+  })
+
+  it('asks for nothing while the sensor is offline', () => {
+    state.health = 'offline'
+    panel()
+    expect(screen.getByText('Feed relay')).toBeInTheDocument()
+    expect(hint()).toBeNull()
+  })
+
+  it('is not a sensor with tools, nor one that may not relay', () => {
+    state.relay = relay()
+    const view = render(<SharedFleetPanel />)
+    expect(screen.queryByText('Feed relay')).toBeNull()
+    expect(hint()).toBeNull()
+    view.unmount()
+    panel({ candidates: [{ id: 's1', eligible: false, reason: 'relay_off' }] })
+    expect(screen.queryByText('Feed relay')).toBeNull()
+    expect(hint()).toBeNull()
+  })
+
+  it('says nothing to someone who may not read Feed delivery, and does not ask', () => {
+    state.permissions = []
+    panel()
+    expect(useFeedRelay).toHaveBeenCalledWith(false)
+    expect(useFeedRelay).not.toHaveBeenCalledWith(true)
+    expect(screen.queryByText('Feed relay')).toBeNull()
+    expect(hint()).toBeNull()
+  })
+
+  it('has the label on a phone card', () => {
+    render(
+      <SharedFleetMobileCard
+        sensor={{
+          id: 's2',
+          name: 'relay-1',
+          region: 'ap',
+          version: '',
+          status: 'active',
+          health: 'online',
+          tools: [],
+          current_jobs: 0,
+          max_jobs: 0,
+          created_at: '2026-10-01T00:00:00Z',
+        }}
+        relay
+      />
+    )
+    expect(screen.getByText('Feed relay')).toBeInTheDocument()
   })
 })
 

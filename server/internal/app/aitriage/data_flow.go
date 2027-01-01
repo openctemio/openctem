@@ -8,6 +8,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/aipolicy"
 	"github.com/openctemio/openctem/server/internal/app/aiprompt"
 	"github.com/openctemio/openctem/server/internal/app/aiquestion"
+	"github.com/openctemio/openctem/server/internal/app/codeview"
 	"github.com/openctemio/openctem/server/pkg/aimask"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
@@ -37,8 +38,8 @@ func (s *AITriageService) readDataFlows(ctx context.Context, tenantID shared.ID,
 
 // writeDataFlow writes the data flow, masked and fenced, and returns the platform's
 // own notes on it, and whether a text gives orders.
-func writeDataFlow(b *strings.Builder, fence aiprompt.Fence, f *vulnerability.Finding, m *aimask.Masker, allow func(aipolicy.Field) bool) (notes []string, orders bool) {
-	flow := aiquestion.FlowOf(f)
+func writeDataFlow(b *strings.Builder, fence aiprompt.Fence, f *vulnerability.Finding, leaks codeview.Hidden, m *aimask.Masker, allow func(aipolicy.Field) bool) (notes []string, orders bool) {
+	flow := aiquestion.FlowOf(f, leaks)
 	blocks := flow.Blocks(m)
 	if len(blocks)+len(flow.Notes) == 0 || !allow(aipolicy.FieldFindingFlow) {
 		return nil, false

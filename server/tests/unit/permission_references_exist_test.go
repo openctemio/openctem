@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/openctemio/openctem/server/internal/testneed"
+	"github.com/openctemio/openctem/server/pkg/domain/aiperm"
 	"github.com/openctemio/openctem/server/pkg/domain/module"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
@@ -198,7 +199,7 @@ func TestPermissionReferences_WebConstantsAreRegistered(t *testing.T) {
 	for _, line := range strings.Split(src[start:start+end], "\n") {
 		if m := webPermissionValue.FindStringSubmatch(line); m != nil {
 			n++
-			if !reg[m[1]] {
+			if !reg[aiperm.Canonical(m[1])] { // the web may still send a previous name
 				missing = append(missing, strings.TrimSpace(line))
 			}
 		}

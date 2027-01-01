@@ -578,7 +578,8 @@ func gapHostKey(s string) string {
 // is edge_blocked (edge_challenged when the sensor says challenged),
 // rate_floor is rate_limited, breaker_open is unreachable and
 // proxy_unavailable is sensor_network_fault (the platform's side). slots_full
-// (the sensor's own per-host connection limit stayed full) and budget are
+// (the sensor's own per-host connection limit stayed full), checks_unanswered
+// (too many checks got no answer to list them) and budget are
 // unfinished: not covered, and not the target's doing. A reason
 // this package does not know is unfinished: never covered.
 func (g resultGaps) verdict(target string) (Verdict, bool) {
@@ -616,6 +617,9 @@ func (g resultGaps) verdict(target string) (Verdict, bool) {
 	case scanrun.GapReasonSlotsFull:
 		return Verdict{Kind: VerdictFailed, Outcome: OutcomeUnfinished,
 			Error: "the sensor's connection limit for the host stayed full, so part of it was not scanned"}, true
+	case scanrun.GapReasonChecksUnanswered:
+		return Verdict{Kind: VerdictFailed, Outcome: OutcomeUnfinished,
+			Error: "many checks got no answer from the host"}, true
 	case scanrun.GapReasonNoCandidates:
 		return Verdict{Kind: VerdictFailed, Outcome: OutcomeUnfinished,
 			Error: "no candidate was left to request on the origin"}, true

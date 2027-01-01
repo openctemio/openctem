@@ -36,7 +36,7 @@ func TestWideScopesFollowTheKindsOfWork(t *testing.T) {
 func TestOnlyTheseAreCarriedForANarrowerAct(t *testing.T) {
 	var got []string
 	for _, p := range permission.AllPermissions() {
-		if aiact.DecideAct(aiact.Settings{}, string(p)) == aiact.WayNever && !NeverOverMCP(string(p)) {
+		if aiact.DecideAct(aiact.Settings{}, string(p), aiact.Facts{}) == aiact.WayNever && !NeverOverMCP(string(p)) {
 			got = append(got, string(p))
 		}
 	}
@@ -50,7 +50,7 @@ func TestOnlyTheseAreCarriedForANarrowerAct(t *testing.T) {
 // today's or a later one, and that scope does give it.
 func TestOwnScopeOnly_IsOnItsScopeAndNoOther(t *testing.T) {
 	want := map[permission.Permission][]Scope{
-		"ai_work:take": {"mcp:work.take"},
+		"ai:work:assign_own": {"mcp:work.take"},
 	}
 	for _, p := range permission.AllPermissions() {
 		if aiact.OwnScopeOnly(string(p)) != (want[p] != nil) {

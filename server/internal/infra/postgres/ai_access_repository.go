@@ -10,6 +10,8 @@ import (
 	"github.com/lib/pq"
 
 	"github.com/openctemio/openctem/server/pkg/domain/aiaccess"
+	"github.com/openctemio/openctem/server/pkg/domain/aiperm"
+	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
@@ -130,7 +132,8 @@ var aiGiversSQL = `(
 	SELECT a.user_id FROM ` + aiAccessAdminsSQL + ` a
 	UNION
 	SELECT v.user_id FROM v_user_role_grants v JOIN role_permissions rp ON rp.role_id = v.role_id
-	WHERE v.tenant_id = $1 AND rp.permission_id = 'ai_triage:trigger')`
+	WHERE v.tenant_id = $1 AND rp.permission_id IN ('` +
+	strings.Join(aiperm.Spellings(permission.AITriageTrigger.String()), "','") + `'))`
 
 // aiListedSQL is everybody of the tenant $1 who is on the list, by any way.
 const aiListedSQL = `(

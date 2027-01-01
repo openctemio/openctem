@@ -115,6 +115,11 @@ Consequences:
   attempts), so fields the caller did not send keep the concurrent value.
 - The organization profile (name, slug, description, logo URL) is written by
   `UpdateProfile`, which never touches `settings`.
+- A name saved for a new organization or a rename may not hold characters nobody
+  sees: direction controls, zero-width characters, line breaks, soft hyphens,
+  fillers, variation selectors. Joiners are allowed between letters of a script
+  that needs them and between emoji, variation selectors directly behind an emoji.
+  Existing names stay and never stop another change (`checkName` in `pkg/domain/tenant`).
 
 ## Optimistic concurrency for clients: ETag / If-Match
 
@@ -263,7 +268,7 @@ user. The time zone is split by purpose: the organization's for schedules,
 the viewer's for display.
 
 The `/settings/integrations/saml` and `/verified-domains` explainer pages
-redirect (308) to Authentication, which carries the same "SSO is configured by
-your platform administrator" card. Modules "Remove my changes" says what the
+redirect (308) to Sign-in, whose Single sign-on section lists the organization's
+connections and, when it has none, says to contact the platform administrator. Modules "Remove my changes" says what the
 server does: it deletes your per-module overrides, so modules follow your
 bundles again (a module outside them turns off).

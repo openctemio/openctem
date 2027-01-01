@@ -58,7 +58,7 @@ import (
 )
 
 // Capability is what a relay sensor reports.
-const Capability = "feed.relay@1"
+const Capability = sensor.CapabilityFeedRelay
 
 // ModeKey is the setting: the feed category of the outbound connections
 // registry (research/381), holding the mode (direct, the default, or relay)
@@ -351,7 +351,11 @@ func (s *Service) Update(ctx context.Context, actor *admin.AdminUser, mode strin
 	if mode == ModeRelay && s.cfg.Locked != "" {
 		return Settings{}, ErrLocked
 	}
-	ids, err := s.validSensors(ctx, sensorIDs)
+	current, _, err := s.setting.Fresh(ctx)
+	if err != nil {
+		return Settings{}, err
+	}
+	ids, err := s.validSensors(ctx, sensorIDs, current.SensorIDs)
 	if err != nil {
 		return Settings{}, err
 	}
@@ -383,9 +387,25 @@ func (s *Service) Update(ctx context.Context, actor *admin.AdminUser, mode strin
 	return s.Get(ctx)
 }
 
-// validSensors checks the designation: at most MaxRelays distinct active
-// platform sensors that report feed.relay@1. Canonical ids come back.
-func (s *Service) validSensors(ctx context.Context, raw []string) ([]string, error) {
+// gone reports whether the designated sensor id can never relay again: it was
+// deleted or retired, or it is not a platform sensor.
+func (s *Service) gone(ctx context.Context, id shared.ID) (bool, error) {
+	sn, err := s.sensors.GetByID(ctx, id)
+	if errors.Is(err, shared.ErrNotFound) {
+		return true, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return !sn.IsShared() || sn.TenantID != nil || sn.Status == sensor.SensorStatusRevoked, nil
+}
+
+// validSensors checks the designation: at most MaxRelays distinct platform
+// sensors. A sensor added to the list must be active and report
+// feed.relay@1. One already on it (current) that is gone is left out, so it
+// never blocks a save; one that only cannot serve now stays. Canonical ids
+// come back.
+func (s *Service) validSensors(ctx context.Context, raw, current []string) ([]string, error) {
 	out := make([]string, 0, len(raw))
 	for _, r := range raw {
 		id, err := shared.IDFromString(strings.TrimSpace(r))
@@ -395,7 +415,20 @@ func (s *Service) validSensors(ctx context.Context, raw []string) ([]string, err
 		if slices.Contains(out, id.String()) {
 			continue
 		}
+		if slices.Contains(current, id.String()) {
+			gone, err := s.gone(ctx, id)
+			if err != nil {
+				return nil, err
+			}
+			if !gone {
+				out = append(out, id.String())
+			}
+			continue
+		}
 		sn, err := s.sensors.GetByID(ctx, id)
+		if err != nil && !errors.Is(err, shared.ErrNotFound) {
+			return nil, err
+		}
 		if err != nil || !eligible(sn) {
 			return nil, ErrInvalid
 		}

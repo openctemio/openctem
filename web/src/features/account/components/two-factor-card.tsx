@@ -333,7 +333,8 @@ function SaveCodesConfirm({
   )
 }
 
-function EnableTwoFactorDialog({
+/** Set-up for an account with a password. This session stays signed in. */
+export function EnableTwoFactorDialog({
   open,
   email,
   onClose,
