@@ -479,6 +479,7 @@
   "auditLog.action.lifecycle_sub_status.archived": "Đã lưu trữ trạng thái con",
   "auditLog.action.lifecycle_sub_status.created": "Đã tạo trạng thái con",
   "auditLog.action.lifecycle_sub_status.updated": "Đã cập nhật trạng thái con",
+  "auditLog.action.mcp.key_refused": "Khóa API bị từ chối ở địa chỉ MCP khác",
   "auditLog.action.mcp.prompt_gotten": "Ứng dụng MCP đã lấy một lời nhắc",
   "auditLog.action.mcp.tool_called": "Ứng dụng MCP đã gọi một công cụ",
   "auditLog.action.mcp_access_request.approved": "Đã duyệt yêu cầu truy cập MCP",

@@ -102,6 +102,19 @@ export function ConsentView({ requestId }: ConsentViewProps) {
 
   const validId = isRequestId(requestId)
   const unavailable = t('mcp.consent.unavailable', 'This request is no longer available.')
+  const otherOrganization = t(
+    'mcp.consent.otherOrganization',
+    'You cannot open the organization of this address. Get the right address on the Connect an app page'
+  )
+  // The server's sentence; for the address of another organization, our own.
+  const refusalText = useCallback(
+    (e: unknown, fallback: string) => {
+      if (!(e instanceof ConsentError)) return fallback
+      if (e.code === 'organization_mismatch') return otherOrganization
+      return e.message || fallback
+    },
+    [otherOrganization]
+  )
 
   // Read the request in the session's current organization; again after a
   // switch, since what is granted depends on the organization.
@@ -124,7 +137,7 @@ export function ConsentView({ requestId }: ConsentViewProps) {
         setLevel(r.access_level ?? '')
       })
       .catch((e: unknown) => {
-        if (!cancelled) setError(e instanceof ConsentError && e.message ? e.message : unavailable)
+        if (!cancelled) setError(refusalText(e, unavailable))
       })
       .finally(() => {
         if (!cancelled) setLoading(false)
@@ -132,7 +145,7 @@ export function ConsentView({ requestId }: ConsentViewProps) {
     return () => {
       cancelled = true
     }
-  }, [requestId, validId, tenantId, reload, unavailable])
+  }, [requestId, validId, tenantId, reload, unavailable, refusalText])
 
   const asksWideRead = request?.wide_read_available === true
 
@@ -170,14 +183,10 @@ export function ConsentView({ requestId }: ConsentViewProps) {
           else await refreshSession({ force: true })
           return
         }
-        setError(
-          e instanceof ConsentError && e.message
-            ? e.message
-            : t('mcp.consent.failed', 'Could not complete the request.')
-        )
+        setError(refusalText(e, t('mcp.consent.failed', 'Could not complete the request.')))
       }
     },
-    [requestId, validId, findingDetails, asksWideRead, wideRead, level, askEach, t]
+    [requestId, validId, findingDetails, asksWideRead, wideRead, level, askEach, t, refusalText]
   )
 
   const ask = async () => {
@@ -321,16 +330,38 @@ export function ConsentView({ requestId }: ConsentViewProps) {
           <h2 id="consent-org" className="text-sm font-medium">
             {t('mcp.consent.organization', 'Organization')}
           </h2>
-          <OrganizationChooser
-            organizations={tenants}
-            value={refused?.id ?? tenantId}
-            currentId={tenantId}
-            fallbackName={orgName}
-            notes={notes}
-            onChange={(id) => void choose(id)}
-            disabled={isSwitching || deciding !== null}
-          />
-          {tenants.length > 1 && !refused && (
+          {request.organization_fixed ? (
+            <>
+              <div className="bg-muted rounded-md border px-3 py-2">
+                {/* No list to choose from: only the name. */}
+                <OrganizationChooser
+                  organizations={[]}
+                  value={tenantId}
+                  currentId={tenantId}
+                  fallbackName={orgName}
+                  onChange={() => {}}
+                />
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {t(
+                  'mcp.consent.addressOrganization',
+                  'The address you gave {client} belongs to this organization.',
+                  { client: request.client_name }
+                )}
+              </p>
+            </>
+          ) : (
+            <OrganizationChooser
+              organizations={tenants}
+              value={refused?.id ?? tenantId}
+              currentId={tenantId}
+              fallbackName={orgName}
+              notes={notes}
+              onChange={(id) => void choose(id)}
+              disabled={isSwitching || deciding !== null}
+            />
+          )}
+          {!request.organization_fixed && tenants.length > 1 && !refused && (
             <p className="text-xs text-muted-foreground">
               {t(
                 'mcp.consent.seesOnly',
