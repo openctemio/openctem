@@ -137,7 +137,7 @@ func (r *FindingRetestRepository) RecordNotChecked(ctx context.Context, tenantID
 			return err
 		}
 		return insertRetestActivity(ctx, tx, tenantID, findingID, vulnerability.ActivityRetestCompleted, nil,
-			map[string]any{"outcome": string(retest.OutcomeInconclusive), "reason": reason, "moved": false},
+			map[string]any{"outcome": string(retest.OutcomeInconclusive), "reason": reason, "moved": false}, //nolint:goconst // keys of the timeline entry
 			vulnerability.SourceAuto)
 	})
 }

@@ -71,7 +71,7 @@ func (fx *fixture) plainFindings(n, perAsset int) []shared.ID {
 func (fx *fixture) rows(q string, args ...any) int {
 	fx.t.Helper()
 	var n int
-	if err := fx.db.QueryRow(q, args...).Scan(&n); err != nil {
+	if err := fx.db.QueryRowContext(context.Background(), q, args...).Scan(&n); err != nil {
 		fx.t.Fatalf("%s: %v", q, err)
 	}
 	return n
@@ -232,7 +232,7 @@ func TestRetestDB_WaitingCheckGivesUp(t *testing.T) {
 		t.Fatalf("waiting %d, checks %d, want 0 and 3", fx.waiting(), fx.checks())
 	}
 	var reason string
-	if err := fx.db.QueryRow(`SELECT changes->>'reason' FROM finding_activities
+	if err := fx.db.QueryRowContext(context.Background(), `SELECT changes->>'reason' FROM finding_activities
 		WHERE tenant_id = $1 AND finding_id = $2 AND activity_type = 'retest_completed'`,
 		fx.tenant.String(), ids[3].String()).Scan(&reason); err != nil {
 		t.Fatalf("not-checked activity: %v", err)
