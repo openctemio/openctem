@@ -320,6 +320,7 @@ var findingReadsReviewed = map[string]string{
 	"CIRunRepository.SetGateBaseline":                          "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"cycleScope.finding":                                       "narrowing predicate inside CTEMCycleMetricsRepository.Compute: it only limits that count to the cycle's assets",
 	"CTEMCycleMetricsRepository.Compute":                       "follow-up: organization cycle counts computed lazily and stored, read by any ctem_cycles:read holder",
+	"CTEMCycleMetricsRepository.computeOpenAtClose":            "part of Compute: the open P0 and P1 counts of the same stored cycle figures",
 	"ClearLegacySecretFingerprints":                            "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"ComplianceCheckRepository.ListControlAssets":              "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"ComplianceCheckRepository.ListControls":                   "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",

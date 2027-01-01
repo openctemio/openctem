@@ -33,6 +33,8 @@ export interface AuthorizationLetter {
   created_at: string
   revoked_at?: string
   revoked_by?: LetterActorRef
+  /** Active scope entries that name the letter (list only). */
+  entry_count?: number
 }
 
 export interface LetterUploadInput {

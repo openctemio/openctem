@@ -9,12 +9,13 @@ import { ScopeOnboarding, proofStepText } from '../scope-onboarding'
 
 describe('ScopeOnboarding', () => {
   it('shows the three steps and says what found assets get meanwhile', () => {
-    render(<ScopeOnboarding canAdd onAdd={() => {}} />)
+    render(<ScopeOnboarding notDecided="Not decided: full checks" canAdd onAdd={() => {}} />)
     expect(screen.getAllByRole('listitem')).toHaveLength(3)
     expect(screen.getByText('Paste what you own')).toBeInTheDocument()
     expect(screen.getByText('Check the impact')).toBeInTheDocument()
     expect(screen.getByText('Done')).toBeInTheDocument()
-    expect(screen.getByText(/Not decided: light checks only/)).toBeInTheDocument()
+    expect(screen.getByText(/found assets are Not decided: full checks\./)).toBeInTheDocument()
+    expect(screen.queryByText(/light checks/)).not.toBeInTheDocument()
     expect(screen.queryByText(/refused/i)).not.toBeInTheDocument()
   })
 

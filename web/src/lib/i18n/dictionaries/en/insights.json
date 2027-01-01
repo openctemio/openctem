@@ -116,6 +116,7 @@
   "insights.maturity.title": "CTEM maturity",
   "insights.maturity.trends.description.one": "Each metric across {count} closed cycle, oldest to newest.",
   "insights.maturity.trends.description.other": "Each metric across {count, plural, one {# closed cycle} other {# closed cycles}}, oldest to newest.",
+  "insights.maturity.trends.organizationWide": "Whole organization",
   "insights.maturity.trends.sparkline": "{metric} trend",
   "insights.maturity.trends.title": "Metric trends",
   "insights.maturity.weight": "weight",

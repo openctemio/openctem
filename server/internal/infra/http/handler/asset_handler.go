@@ -2339,11 +2339,14 @@ type AssetStatsResponse struct {
 	ByTypeSubType map[string]int `json:"by_type_sub_type"`
 	ByStatus      map[string]int `json:"by_status"`
 	ByCriticality map[string]int `json:"by_criticality"`
-	ByScope       map[string]int `json:"by_scope"`
-	ByExposure    map[string]int `json:"by_exposure"`
-	WithFindings  int            `json:"with_findings"`
-	RiskScoreAvg  float64        `json:"risk_score_avg"`
-	FindingsTotal int            `json:"findings_total"`
+	// CrownJewelsByCriticality: crown jewels counted under their own
+	// criticality. A crown jewel counts as critical whatever that rating is.
+	CrownJewelsByCriticality map[string]int `json:"crown_jewels_by_criticality,omitempty"`
+	ByScope                  map[string]int `json:"by_scope"`
+	ByExposure               map[string]int `json:"by_exposure"`
+	WithFindings             int            `json:"with_findings"`
+	RiskScoreAvg             float64        `json:"risk_score_avg"`
+	FindingsTotal            int            `json:"findings_total"`
 	// The two parts of the open figure.
 	WorkCount          int                       `json:"work_count"`
 	InformationalCount int                       `json:"informational_count"`
@@ -2396,28 +2399,30 @@ func (h *AssetHandler) GetStats(w http.ResponseWriter, r *http.Request) {
 	}
 
 	stats := AssetStatsResponse{
-		Total:                aggStats.Total,
-		ByType:               aggStats.ByType,
-		BySubType:            aggStats.BySubType,
-		ByTypeSubType:        aggStats.ByTypeSubType,
-		ByStatus:             aggStats.ByStatus,
-		ByCriticality:        aggStats.ByCriticality,
-		ByScope:              aggStats.ByScope,
-		ByExposure:           aggStats.ByExposure,
-		WithFindings:         aggStats.WithFindings,
-		FindingsTotal:        aggStats.FindingsTotal,
-		WorkCount:            aggStats.WorkCount,
-		InformationalCount:   aggStats.InformationalCount,
-		HighRiskCount:        aggStats.HighRiskCount,
-		RiskScoreAvg:         aggStats.RiskScoreAvg,
-		MetadataCounts:       aggStats.MetadataCounts,
-		ByDataClassification: aggStats.ByDataClassification,
-		ByEnvironment:        aggStats.ByEnvironment,
-		ByProvider:           aggStats.ByProvider,
-		ByInternetFacing:     aggStats.ByInternetFacing,
-		ByHasOwner:           aggStats.ByHasOwner,
-		ByControlPlane:       aggStats.ByControlPlane,
-		ByBusinessUnit:       aggStats.ByBusinessUnit,
+		Total:         aggStats.Total,
+		ByType:        aggStats.ByType,
+		BySubType:     aggStats.BySubType,
+		ByTypeSubType: aggStats.ByTypeSubType,
+		ByStatus:      aggStats.ByStatus,
+		ByCriticality: aggStats.ByCriticality,
+
+		CrownJewelsByCriticality: aggStats.CrownJewelsByCriticality,
+		ByScope:                  aggStats.ByScope,
+		ByExposure:               aggStats.ByExposure,
+		WithFindings:             aggStats.WithFindings,
+		FindingsTotal:            aggStats.FindingsTotal,
+		WorkCount:                aggStats.WorkCount,
+		InformationalCount:       aggStats.InformationalCount,
+		HighRiskCount:            aggStats.HighRiskCount,
+		RiskScoreAvg:             aggStats.RiskScoreAvg,
+		MetadataCounts:           aggStats.MetadataCounts,
+		ByDataClassification:     aggStats.ByDataClassification,
+		ByEnvironment:            aggStats.ByEnvironment,
+		ByProvider:               aggStats.ByProvider,
+		ByInternetFacing:         aggStats.ByInternetFacing,
+		ByHasOwner:               aggStats.ByHasOwner,
+		ByControlPlane:           aggStats.ByControlPlane,
+		ByBusinessUnit:           aggStats.ByBusinessUnit,
 	}
 
 	w.Header().Set("Content-Type", "application/json")

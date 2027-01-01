@@ -183,7 +183,7 @@ export default function ScopePage() {
   // share a label ("Covers n known assets" under In scope).
   const stats = useScopeStatsApi()
   const inventory = stats.data as
-    (typeof stats.data & { inventory_not_covered?: number }) | undefined
+    (typeof stats.data & { inventory_not_covered?: number; scoped?: boolean }) | undefined
   const covered = inventory?.inventory_in_scope
   const undecidedCount = inventory?.inventory_not_covered
   const metrics: MetricStripItem[] = [
@@ -192,13 +192,19 @@ export default function ScopePage() {
       label: t('scope.view.in', 'In scope'),
       value: inEntries ?? (inUnknown ? notMeasured : ''),
       hint:
-        typeof covered === 'number'
-          ? t(
-              'scope.view.inCovers',
-              'Covers {count, plural, one {# known asset} other {# known assets}}',
-              { count: covered }
-            )
-          : undefined,
+        typeof covered !== 'number'
+          ? undefined
+          : inventory?.scoped
+            ? t(
+                'scope.view.inCoversPart',
+                'Covers {count, plural, one {# known asset} other {# known assets}} in your part',
+                { count: covered }
+              )
+            : t(
+                'scope.view.inCovers',
+                'Covers {count, plural, one {# known asset} other {# known assets}}',
+                { count: covered }
+              ),
       description: t('scope.view.inHint', 'We test these.'),
       onClick: () => selectView('in'),
       active: view === 'in',
@@ -221,7 +227,9 @@ export default function ScopePage() {
         typeof undecidedCount === 'number' || stats.isLoading
           ? (undecidedCount ?? '')
           : notMeasured,
-      description: t('scope.view.undecidedHint', 'Found, in neither list.'),
+      description: inventory?.scoped
+        ? t('scope.view.undecidedPartHint', 'Found in your part, in neither list.')
+        : t('scope.view.undecidedHint', 'Found, in neither list.'),
       onClick: () => selectView('undecided'),
       active: view === 'undecided',
     },
@@ -239,13 +247,7 @@ export default function ScopePage() {
         ] satisfies MetricStripItem[])
       : []),
   ]
-  const undecided = notDecidedText(
-    t,
-    notDecidedMode(
-      (settings as { unclassified_scans_effective?: string } | undefined)
-        ?.unclassified_scans_effective
-    )
-  )
+  const undecided = notDecidedText(t, notDecidedMode(settings))
 
   const addLabel = isRequest
     ? t('scope.entry.titleRequest', 'Request access')
@@ -341,6 +343,7 @@ export default function ScopePage() {
             onPagination={onPagination}
             emptyAction={
               <ScopeOnboarding
+                notDecided={undecided.label}
                 activeProof={settings?.active_proof}
                 canAdd={canAdd}
                 onAdd={() => setAddOpen(true)}

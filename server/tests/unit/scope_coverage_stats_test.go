@@ -51,6 +51,29 @@ func TestScopeStats_CoverageUsesTheCallersDataScope(t *testing.T) {
 	}
 }
 
+// The figures say whether they cover only the caller's part.
+func TestScopeStats_SaysWhenTheFiguresAreTheCallersPart(t *testing.T) {
+	tenantID, user := shared.NewID(), shared.NewID()
+	for name, c := range map[string]struct {
+		ds   *shared.DataScope
+		want bool
+	}{
+		"member limited to scope rows": {&shared.DataScope{TenantID: tenantID, UserID: user}, true},
+		"administrator":                {&shared.DataScope{TenantID: tenantID, UserID: user, Unrestricted: true}, false},
+		"no user":                      {nil, false},
+	} {
+		svc, _, _, _ := newTestScopeService()
+		svc.SetCoverage(&recordingCoverage{}, fixedDataScope{ds: c.ds})
+		stats, err := svc.GetStats(context.Background(), tenantID.String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if stats.Scoped != c.want {
+			t.Errorf("%s: scoped = %v, want %v", name, stats.Scoped, c.want)
+		}
+	}
+}
+
 // Without a data scope resolver, or when it fails, nothing is counted: a
 // restricted caller must never get tenant-wide numbers.
 func TestScopeStats_CoverageFailsClosed(t *testing.T) {

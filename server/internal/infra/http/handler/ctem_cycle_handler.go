@@ -15,7 +15,6 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/validation"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/google/uuid"
 
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
@@ -55,8 +54,8 @@ type cycleAuditWriter interface {
 	LogEvent(ctx context.Context, actx auditapp.AuditContext, event auditapp.AuditEvent) error
 }
 
-// WithAudit records the audited cycle actions (a close that overrides a
-// failed coverage check). Without it such an override is refused.
+// WithAudit records the cycle's writes. A close that overrides a failed
+// coverage check is refused without it.
 func (h *CTEMCycleHandler) WithAudit(a cycleAuditWriter) *CTEMCycleHandler {
 	h.audit = a
 	return h
@@ -151,7 +150,10 @@ func (h *CTEMCycleHandler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 	charterJSON, err := charterObject(req.Charter)
 	if err != nil {
-		apierror.BadRequest("invalid charter JSON").WriteJSON(w)
+		writeCharterErr(w, err)
+		return
+	}
+	if !cycleDates(w, req.StartDate, req.EndDate) {
 		return
 	}
 	tid, ok := h.tenant(w, r)
@@ -172,6 +174,7 @@ func (h *CTEMCycleHandler) Create(w http.ResponseWriter, r *http.Request) {
 		apierror.WriteServiceError(w, h.logger, err, cycleResource)
 		return
 	}
+	h.auditCycle(r, auditdom.ActionCTEMCycleCreated, rec.ID, rec.Name, cycleCreation(rec))
 	writeJSON(w, http.StatusCreated, h.cycleResponse(rec))
 }
 
@@ -196,7 +199,10 @@ func (h *CTEMCycleHandler) Update(w http.ResponseWriter, r *http.Request) {
 
 	charterJSON, err := charterObject(req.Charter)
 	if err != nil {
-		apierror.BadRequest("invalid charter JSON").WriteJSON(w)
+		writeCharterErr(w, err)
+		return
+	}
+	if !cycleDates(w, req.StartDate, req.EndDate) {
 		return
 	}
 	const notPlanning = "cycle not found or not in planning status"
@@ -205,6 +211,11 @@ func (h *CTEMCycleHandler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	before, err := h.repo.Get(r.Context(), tid, id)
+	if err != nil {
+		h.writeStatusErr(w, err, notPlanning)
+		return
+	}
 	rec, err := h.repo.Update(r.Context(), tid, id, ctemcycle.UpdateInput{
 		Name: req.Name, Description: description, StartDate: req.StartDate, EndDate: req.EndDate, Charter: charterJSON,
 	})
@@ -212,6 +223,7 @@ func (h *CTEMCycleHandler) Update(w http.ResponseWriter, r *http.Request) {
 		h.writeStatusErr(w, err, notPlanning)
 		return
 	}
+	h.auditCycle(r, auditdom.ActionCTEMCycleUpdated, rec.ID, rec.Name, cycleEdit(before, rec))
 	writeJSON(w, http.StatusOK, h.cycleResponse(rec))
 }
 
@@ -235,6 +247,8 @@ func (h *CTEMCycleHandler) Update(w http.ResponseWriter, r *http.Request) {
 // The transition, the activation stamp and the scope snapshot are one
 // transaction in the repository: a cycle is never active without its
 // snapshot, and a failed snapshot leaves it in planning with a visible error.
+//
+// A scope that holds no asset is refused with 409 CYCLE_NO_ASSETS.
 func (h *CTEMCycleHandler) Activate(w http.ResponseWriter, r *http.Request) {
 	const notPlanning = "cycle not found or not in planning status"
 	tid, id, ok := h.tenantAndCycle(w, r, notInStatus(notPlanning))
@@ -245,11 +259,7 @@ func (h *CTEMCycleHandler) Activate(w http.ResponseWriter, r *http.Request) {
 
 	var inScopeServices []string
 	rec, scopedRows, err := h.repo.Activate(r.Context(), tid, id, func(charter map[string]any) []string {
-		charterRaw, err := json.Marshal(charter)
-		if err != nil {
-			return nil
-		}
-		valid, dropped := partitionServiceIDs(extractInScopeServices(charterRaw))
+		valid, dropped := ctemcycle.ServiceIDs(charter)
 		if len(dropped) > 0 {
 			// Charters written before the service picker stored names, not IDs.
 			// One non-UUID entry used to fail the whole ::uuid[] cast, so the
@@ -271,6 +281,14 @@ func (h *CTEMCycleHandler) Activate(w http.ResponseWriter, r *http.Request) {
 			"cycle_id", cycleID, "error", logger.SanitizeError(err))
 		apierror.InternalServerError("The scope snapshot could not be taken, so the cycle was not activated. Try again.").WriteJSON(w)
 		return
+	case errors.Is(err, ctemcycle.ErrNoServiceAssets):
+		apierror.New(http.StatusConflict, CodeCycleNoAssets,
+			"The services in scope have no assets, so the cycle was not activated. Link assets to the services or change the scope, then try again.").WriteJSON(w)
+		return
+	case ctemcycle.IsNoAssets(err):
+		apierror.New(http.StatusConflict, CodeCycleNoAssets,
+			"There are no assets to include, so the cycle was not activated. Add assets, then try again.").WriteJSON(w)
+		return
 	case err != nil:
 		h.writeStatusErr(w, err, notPlanning)
 		return
@@ -281,54 +299,15 @@ func (h *CTEMCycleHandler) Activate(w http.ResponseWriter, r *http.Request) {
 		"scope_mode", scopeModeLabel(inScopeServices),
 		"services_in_scope", len(inScopeServices),
 	)
+	h.auditCycle(r, auditdom.ActionCTEMCycleActivated, rec.ID, rec.Name,
+		cycleStatusChange("planning", "active").SetAfter("assets_in_scope", scopedRows))
 
 	writeJSON(w, http.StatusOK, h.cycleResponse(rec))
-}
-
-// extractInScopeServices reads Charter.in_scope_services from raw JSONB.
-// Returns nil on any parse failure so the caller falls back to the "all
-// assets" snapshot path rather than activating with an empty scope.
-func extractInScopeServices(raw []byte) []string {
-	if len(raw) == 0 {
-		return nil
-	}
-	var charter struct {
-		InScopeServices []string `json:"in_scope_services"`
-	}
-	if err := json.Unmarshal(raw, &charter); err != nil {
-		return nil
-	}
-	// Filter out empty strings defensively.
-	out := make([]string, 0, len(charter.InScopeServices))
-	for _, s := range charter.InScopeServices {
-		if s != "" {
-			out = append(out, s)
-		}
-	}
-	return out
 }
 
 // maxLoggedServiceIDs bounds how many skipped charter entries a log line
 // carries.
 const maxLoggedServiceIDs = 10
-
-// partitionServiceIDs splits charter in_scope_services into entries that
-// parse as UUIDs (usable in the snapshot's ::uuid[] filter) and the rest.
-// When no valid entry remains, the caller falls back to the all-assets
-// snapshot, exactly as for an empty list.
-func partitionServiceIDs(ids []string) (valid, invalid []string) {
-	valid = make([]string, 0, len(ids))
-	for _, s := range ids {
-		// Canonical form only: uuid.Parse also takes "urn:uuid:..." which
-		// Postgres rejects, and that would fail the whole insert again.
-		if _, err := uuid.Parse(s); err != nil || len(s) != 36 {
-			invalid = append(invalid, s)
-			continue
-		}
-		valid = append(valid, s)
-	}
-	return valid, invalid
-}
 
 func capStrings(ss []string, n int) []string {
 	if len(ss) > n {
@@ -356,6 +335,7 @@ func (h *CTEMCycleHandler) StartReview(w http.ResponseWriter, r *http.Request) {
 		h.writeStatusErr(w, err, notActive)
 		return
 	}
+	h.auditCycle(r, auditdom.ActionCTEMCycleReviewStarted, rec.ID, rec.Name, cycleStatusChange("active", "review"))
 	writeJSON(w, http.StatusOK, h.cycleResponse(rec))
 }
 
@@ -461,6 +441,7 @@ func (h *CTEMCycleHandler) Close(w http.ResponseWriter, r *http.Request) {
 		h.writeStatusErr(w, err, notReview)
 		return
 	}
+	h.auditCycle(r, auditdom.ActionCTEMCycleClosed, rec.ID, rec.Name, cycleStatusChange("review", "closed"))
 	c := h.cycleResponse(rec)
 	// Best-effort: compute & persist the cycle metrics now that the
 	// window [activated_at, closed_at] is final, and judge each charter
@@ -493,11 +474,18 @@ func (h *CTEMCycleHandler) UpdateScopeRefinement(w http.ResponseWriter, r *http.
 	if !ok {
 		return
 	}
+	before, err := h.repo.Get(r.Context(), tid, id)
+	if err != nil {
+		h.writeStatusErr(w, err, notReviewOrClosed)
+		return
+	}
 	rec, err := h.repo.SetScopeRefinementNotes(r.Context(), tid, id, req.ScopeRefinementNotes)
 	if err != nil {
 		h.writeStatusErr(w, err, notReviewOrClosed)
 		return
 	}
+	h.auditCycle(r, auditdom.ActionCTEMCycleScopeNotesUpdated, rec.ID, rec.Name,
+		auditdom.NewChanges().Set(auditCycleScopeNotes, cycleNotes(before), cycleNotes(rec)))
 	writeJSON(w, http.StatusOK, h.withVisibleEvaluation(r.Context(), tid.String(), h.cycleResponse(rec)))
 }
 
@@ -584,10 +572,16 @@ func (h *CTEMCycleHandler) LinkProfile(w http.ResponseWriter, r *http.Request) {
 			profileIDs = append(profileIDs, pid)
 		}
 	}
+	before, err := h.linkedProfileIDs(r.Context(), tid, id)
+	if err != nil {
+		apierror.WriteServiceError(w, h.logger, err, cycleResource)
+		return
+	}
 	if err := h.repo.LinkProfiles(r.Context(), tid, id, profileIDs); err != nil {
 		apierror.WriteServiceError(w, h.logger, err, cycleResource)
 		return
 	}
+	h.auditProfiles(r, auditdom.ActionCTEMCycleProfilesLinked, tid, id, before)
 
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -643,12 +637,18 @@ func (h *CTEMCycleHandler) UnlinkProfile(w http.ResponseWriter, r *http.Request)
 		apierror.NotFound("attacker profile not found").WriteJSON(w)
 		return
 	}
+	before, err := h.linkedProfileIDs(r.Context(), tid, id)
+	if err != nil {
+		apierror.WriteServiceError(w, h.logger, err, cycleResource)
+		return
+	}
 	// The repository's delete reaches the link only through a cycle of
 	// this tenant, whatever the check above said.
 	if err := h.repo.UnlinkProfile(r.Context(), tid, id, profileID); err != nil {
 		apierror.WriteServiceError(w, h.logger, err, cycleResource)
 		return
 	}
+	h.auditProfiles(r, auditdom.ActionCTEMCycleProfileUnlinked, tid, id, before)
 
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -737,13 +737,26 @@ func (h *CTEMCycleHandler) cycleResponse(rec ctemcycle.Record) CTEMCycleResponse
 	if rec.EvaluationUndecodable {
 		h.logger.Warn("ctem cycle: undecodable charter_evaluation", "cycle_id", sanitizeLogField(rec.ID))
 	}
+	serviceScoped := ctemcycle.ServiceScoped(rec.Charter)
+	noAssets := cycleHasNoAssets(rec)
 	return CTEMCycleResponse{
+		ScopeKind: ctemcycle.ScopeKind(rec.Charter), ScopeAssets: rec.ScopeAssets, NoAssets: noAssets,
 		ID: rec.ID, Name: rec.Name, Description: rec.Description, Status: rec.Status,
 		StartDate: rec.StartDate, EndDate: rec.EndDate, Charter: rec.Charter,
 		ClosedBy: rec.ClosedBy, ClosedAt: rec.ClosedAt, CreatedBy: rec.CreatedBy,
-		CreatedAt: rec.CreatedAt, UpdatedAt: rec.UpdatedAt, CharterEvaluation: rec.CharterEvaluation,
+		CreatedAt: rec.CreatedAt, UpdatedAt: rec.UpdatedAt,
+		CharterEvaluation: rec.CharterEvaluation.View(serviceScoped, noAssets),
 	}
 }
+
+// cycleHasNoAssets reports an activated cycle whose snapshot is empty.
+func cycleHasNoAssets(rec ctemcycle.Record) bool {
+	return rec.Status != "planning" && rec.ScopeAssets == 0
+}
+
+// CodeCycleNoAssets: an activation was refused because the cycle would have
+// no assets.
+const CodeCycleNoAssets apierror.Code = "CYCLE_NO_ASSETS"
 
 // CodeCoverageCheckFailed: a close was refused because the validation
 // coverage check could not run; the client may retry with an override.
@@ -767,15 +780,7 @@ func (h *CTEMCycleHandler) auditCloseOverride(r *http.Request, cycleID, reason s
 		WithMessage("Cycle closed although its validation coverage check could not run").
 		WithMetadata("reason", reason).
 		WithSeverity(auditdom.SeverityHigh)
-	actx := auditapp.AuditContext{
-		TenantID:   middleware.GetTenantID(r.Context()),
-		ActorID:    middleware.GetUserID(r.Context()),
-		ActorEmail: auditActorEmail(r.Context()),
-		ActorIP:    getClientIP(r),
-		UserAgent:  r.UserAgent(),
-		RequestID:  middleware.GetRequestID(r.Context()),
-	}
-	if err := h.audit.LogEvent(r.Context(), actx, event); err != nil {
+	if err := h.audit.LogEvent(r.Context(), cycleAuditContext(r), event); err != nil {
 		h.logger.Error("ctem cycle close override: audit", "cycle_id", sanitizeLogField(cycleID), "error", logger.SanitizeError(err))
 		return false
 	}
@@ -802,7 +807,25 @@ func charterObject(c map[string]any) ([]byte, error) {
 	if c == nil {
 		return []byte("{}"), nil
 	}
+	if field := ctemcycle.InvalidCharterField(c); field != "" {
+		return nil, charterFieldError(field)
+	}
 	return json.Marshal(c)
+}
+
+// charterFieldError names the charter field whose value has the wrong shape.
+// The name is one of ours, never request text.
+type charterFieldError string
+
+func (e charterFieldError) Error() string { return "charter field has the wrong type: " + string(e) }
+
+func writeCharterErr(w http.ResponseWriter, err error) {
+	var field charterFieldError
+	if errors.As(err, &field) {
+		apierror.BadRequest("charter field has the wrong type: " + string(field)).WriteJSON(w)
+		return
+	}
+	apierror.BadRequest("invalid charter JSON").WriteJSON(w)
 }
 
 // ─── Request/Response Types ───
@@ -850,6 +873,14 @@ type CTEMCycleResponse struct {
 	// criterion (met / unmet / not_measurable, with the measured value).
 	// Absent until the cycle is closed with at least one criterion.
 	CharterEvaluation *ctemcycle.CharterEvaluation `json:"charter_evaluation,omitempty"`
+	// ScopeKind is "services" when the charter limits the cycle to business
+	// services, else "organization".
+	ScopeKind string `json:"scope_kind"`
+	// ScopeAssets is how many assets the cycle's snapshot holds.
+	ScopeAssets int64 `json:"scope_assets"`
+	// NoAssets marks an activated cycle with an empty snapshot: it has no
+	// figures.
+	NoAssets bool `json:"no_assets,omitempty"`
 }
 
 // CTEMScopeSnapshotResponse is the JSON response for a scope snapshot entry.

@@ -346,7 +346,7 @@ func (r *DashboardRepository) durationMetric(ctx context.Context, query, name st
 // charter_evaluation.completion_rate is read only when it is a JSON number.
 var cycleCompletionQuery = `
 	WITH due AS (
-		SELECT c.status, c.closed_at, c.end_date, c.charter_evaluation
+		SELECT c.id, c.status, c.closed_at, c.end_date, c.charter_evaluation
 		FROM ctem_cycles c
 		WHERE c.tenant_id = $1
 			AND c.end_date IS NOT NULL
@@ -361,7 +361,9 @@ var cycleCompletionQuery = `
 			OR closed_at >= (end_date + 1)::timestamp AT TIME ZONE 'UTC')),
 		COUNT(*) FILTER (WHERE status <> 'closed'),
 		AVG((charter_evaluation->>'completion_rate')::float8) FILTER (WHERE status = 'closed'
-			AND jsonb_typeof(charter_evaluation->'completion_rate') = 'number')
+			AND jsonb_typeof(charter_evaluation->'completion_rate') = 'number'
+			-- a cycle with no assets met nothing
+			AND EXISTS (SELECT 1 FROM ctem_cycle_scope_snapshots s WHERE s.cycle_id = due.id))
 	FROM due
 `
 

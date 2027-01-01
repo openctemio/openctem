@@ -354,6 +354,12 @@ export interface AuditLog {
 const ACTION_LABEL_OVERRIDES: Record<string, string> = {
   'ci_run.secrets_found': 'CI run found new secrets',
   'tenant.leaked_key_check_changed': 'Leaked key checking turned on or off',
+  'compliance.assessment_updated': 'Control assessment updated',
+  'compliance.finding_mapped': 'Finding mapped to a control',
+  'compliance.finding_unmapped': 'Finding removed from a control',
+  'ctem_cycle.profile_unlinked': 'Attacker profile removed from a CTEM cycle',
+  'ctem_cycle.profiles_linked': 'Attacker profiles linked to a CTEM cycle',
+  'ctem_cycle.updated': 'CTEM cycle edited',
   'asset_relationship.suggestion_dismissed': 'Relationship suggestion dismissed',
   'asset_relationship.suggestion_updated': 'Relationship suggestion type changed',
   'asset_relationship.suggestions_generated': 'Relationship suggestions generated',

@@ -27,6 +27,7 @@ import en_assistant from './en/assistant.json'
 import en_attackSurface from './en/attackSurface.json'
 import en_brand from './en/brand.json'
 import en_businessContext from './en/businessContext.json'
+import en_businessServices from './en/businessServices.json'
 import en_easmReview from './en/easmReview.json'
 import en_threatIntel from './en/threatIntel.json'
 import en_toolSources from './en/toolSources.json'
@@ -149,6 +150,7 @@ export const enNamespaces: Record<string, Dictionary> = {
   attackSurface: en_attackSurface,
   brand: en_brand,
   businessContext: en_businessContext,
+  businessServices: en_businessServices,
   easmReview: en_easmReview,
   threatIntel: en_threatIntel,
   toolSources: en_toolSources,

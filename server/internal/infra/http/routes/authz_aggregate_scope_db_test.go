@@ -25,8 +25,20 @@ func TestAuthz170F2_ScopingSummary_TenantWideCounts(t *testing.T) {
 	var s struct {
 		CrownJewels struct{ Total int } `json:"crown_jewels"`
 		Assets      struct{ Total int } `json:"assets"`
+		Scoped      bool                `json:"scoped"`
 	}
 	_ = json.Unmarshal([]byte(body), &s)
+	if !s.Scoped {
+		t.Errorf("scoped member: scoped=false, so the zero reads as the organization's: %.200s", body)
+	}
+	status, body = h.do(h.owner, true, http.MethodGet, "/api/v1/scoping/summary", nil)
+	var o struct {
+		Scoped *bool `json:"scoped"`
+	}
+	_ = json.Unmarshal([]byte(body), &o)
+	if status != http.StatusOK || o.Scoped == nil || *o.Scoped {
+		t.Errorf("owner: status %d, scoped must be present and false: %.200s", status, body)
+	}
 	if s.Assets.Total != 1 || s.CrownJewels.Total != 0 {
 		t.Errorf("scoped member (1 asset in scope, 0 crown jewels) sees assets.total=%d crown_jewels.total=%d", s.Assets.Total, s.CrownJewels.Total)
 	}

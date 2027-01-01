@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { SWRConfig } from 'swr'
 
 import { I18nProvider } from '@/context/i18n-provider'
@@ -91,5 +92,28 @@ describe('a unit whose findings are not counted', () => {
     expect(screen.getByText(/^6,?400$/)).toBeTruthy()
     expect(screen.getByText('Not known yet')).toBeTruthy()
     expect(screen.queryByText(/None found|None known|No open risk/)).toBeNull()
+  })
+
+  it('prints a unit risk score with one decimal on its sheet', async () => {
+    getMock.mockResolvedValue({
+      data: [
+        {
+          id: 'b1',
+          name: 'Payments',
+          criticality: 'high',
+          asset_count: 3,
+          finding_count: 2,
+          critical_finding_count: 1,
+          avg_risk_score: 45.083333333333336,
+        },
+      ],
+      total: 1,
+    })
+    const user = userEvent.setup()
+    renderPage('en')
+    await user.click(await screen.findByText('Payments'))
+    const sheet = await screen.findByRole('dialog')
+    expect(sheet).toHaveTextContent('45.1 / 100')
+    expect(sheet).not.toHaveTextContent('45.083')
   })
 })

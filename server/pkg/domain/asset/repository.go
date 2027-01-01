@@ -244,9 +244,12 @@ type AggregateStats struct {
 	ByTypeSubType map[string]int
 	ByStatus      map[string]int
 	ByCriticality map[string]int
-	ByScope       map[string]int
-	ByExposure    map[string]int
-	WithFindings  int
+	// CrownJewelsByCriticality counts the crown jewels under their own
+	// criticality. A crown jewel counts as critical whatever that rating is.
+	CrownJewelsByCriticality map[string]int
+	ByScope                  map[string]int
+	ByExposure               map[string]int
+	WithFindings             int
 	// WorkCount and InformationalCount are the two parts of the open figure.
 	WorkCount          int
 	InformationalCount int

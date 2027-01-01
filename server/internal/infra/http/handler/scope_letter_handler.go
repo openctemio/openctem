@@ -48,6 +48,8 @@ type AuthorizationLetterResponse struct {
 	CreatedAt  time.Time  `json:"created_at"`
 	RevokedAt  *time.Time `json:"revoked_at,omitempty"`
 	RevokedBy  *ActorRef  `json:"revoked_by,omitempty"`
+	// EntryCount is how many active scope entries name the letter (list only).
+	EntryCount *int `json:"entry_count,omitempty"`
 }
 
 func toLetterResponse(l *scopedom.Letter) AuthorizationLetterResponse {
@@ -181,9 +183,17 @@ func (h *ScopeLetterHandler) List(w http.ResponseWriter, r *http.Request) {
 		h.writeError(w, err)
 		return
 	}
+	counts, err := h.svc.EntryCounts(r.Context(), tenantID)
+	if err != nil {
+		h.writeError(w, err)
+		return
+	}
 	out := make([]AuthorizationLetterResponse, 0, len(list))
 	for _, l := range list {
-		out = append(out, toLetterResponse(l))
+		item := toLetterResponse(l)
+		n := counts[l.ID]
+		item.EntryCount = &n
+		out = append(out, item)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"data": out})
 }

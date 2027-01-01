@@ -1676,6 +1676,10 @@ export const scanRunEndpoints = {
    */
   stages: (runId: string) => `/api/v1/scan-runs/${encodeURIComponent(runId)}/stages`,
 
+  /** Why the run was allowed to scan its targets. */
+  scopeDecisions: (runId: string) =>
+    `/api/v1/scan-runs/${encodeURIComponent(runId)}/scope-decisions`,
+
   /** A run's timeline: every change of its tasks, oldest first (research/62 P0-4). */
   events: (runId: string) => `/api/v1/scan-runs/${encodeURIComponent(runId)}/events`,
   /** What each task sent to each host, a page of hosts at a time. */

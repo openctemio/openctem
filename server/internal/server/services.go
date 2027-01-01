@@ -2356,6 +2356,8 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		repos.ComplianceAssessment, repos.ComplianceMapping, log,
 	)
 	s.Compliance.SetFindingRepository(repos.Finding)
+	s.Compliance.SetAudit(s.Audit)
+	s.Compliance.SetDataScope(s.DataScope)
 
 	// AI triage: always built, so an organization's own key works and the
 	// platform provider can be turned on in the console without a restart.

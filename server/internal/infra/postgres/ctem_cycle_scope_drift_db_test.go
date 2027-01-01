@@ -53,6 +53,7 @@ func TestCTEMCycleMetrics_ScopeDrift(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	seedSnapshot(ctx, t, raw, cycleID, seedTestAsset(ctx, t, raw, tenant))
 	cid, _ := shared.IDFromString(cycleID)
 	m, err := NewCTEMCycleMetricsRepository(&DB{DB: raw}).Compute(ctx, tenant, cid)
 	if err != nil {

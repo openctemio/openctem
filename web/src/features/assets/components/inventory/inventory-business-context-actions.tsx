@@ -39,6 +39,7 @@ import {
 } from '@/features/business-units/api/use-business-units'
 import {
   DEPENDENCY_TYPES,
+  dependencyLabel,
   linkServiceAsset,
   useBusinessServiceOptions,
   type DependencyType,
@@ -259,7 +260,7 @@ export function InventoryBusinessContextActions({
                     <SelectContent>
                       {DEPENDENCY_TYPES.map((d) => (
                         <SelectItem key={d.value} value={d.value}>
-                          {d.label}
+                          {dependencyLabel(d.value, t)}
                         </SelectItem>
                       ))}
                     </SelectContent>

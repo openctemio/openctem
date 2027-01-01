@@ -47,7 +47,6 @@
   "features/assets/types/asset.types.ts": 48,
   "features/assets/types/relationship.types.ts": 44,
   "features/attack-surface/components/easm-review-queue.tsx": 2,
-  "features/business-services/components/business-service-assets.tsx": 4,
   "features/business-units/components/business-unit-assets.tsx": 3,
   "features/business-units/schemas/business-unit.schema.ts": 10,
   "features/capabilities/components/create-capability-dialog.tsx": 1,

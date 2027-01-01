@@ -1632,6 +1632,7 @@
 /api/v1/scan-runs/{id}/log GET none: open
 /api/v1/scan-runs/{id}/map GET none: open
 /api/v1/scan-runs/{id}/outputs GET none: open
+/api/v1/scan-runs/{id}/scope-decisions GET none: open
 /api/v1/scan-runs/{id}/scope-snapshot GET none: open
 /api/v1/scan-runs/{id}/stages GET none: open
 /api/v1/scan-runs/{id}/tasks GET none: open

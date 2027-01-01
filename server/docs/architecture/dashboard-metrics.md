@@ -99,6 +99,10 @@ answer is about its filter.
 | `counted_this_way_since` | when an organization that existed before rule 3 was upgraded; absent for a newer one |
 | `before.total` | `work` plus `informational`, the single figure as it was counted before; present for 90 days after the upgrade, and only with informational findings |
 
+On the Business impact page a crown jewel is counted as critical whatever its own
+rating (`crown_jewels_by_criticality` of the asset statistics says how many are
+rated lower). The asset keeps its own rating; inventory filters read that one.
+
 `GET /dashboard/mttr-analytics` follows the same rule: `overall_hours`,
 `overall_median_hours` and `overall_p90_hours` are null when nothing was
 remediated, and a severity or priority bucket with no remediated finding is
