@@ -150,7 +150,7 @@ func (h *CTEMCycleHandler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 	charterJSON, err := charterObject(req.Charter)
 	if err != nil {
-		apierror.BadRequest("invalid charter JSON").WriteJSON(w)
+		writeCharterErr(w, err)
 		return
 	}
 	if !cycleDates(w, req.StartDate, req.EndDate) {
@@ -199,7 +199,7 @@ func (h *CTEMCycleHandler) Update(w http.ResponseWriter, r *http.Request) {
 
 	charterJSON, err := charterObject(req.Charter)
 	if err != nil {
-		apierror.BadRequest("invalid charter JSON").WriteJSON(w)
+		writeCharterErr(w, err)
 		return
 	}
 	if !cycleDates(w, req.StartDate, req.EndDate) {
@@ -807,7 +807,25 @@ func charterObject(c map[string]any) ([]byte, error) {
 	if c == nil {
 		return []byte("{}"), nil
 	}
+	if field := ctemcycle.InvalidCharterField(c); field != "" {
+		return nil, charterFieldError(field)
+	}
 	return json.Marshal(c)
+}
+
+// charterFieldError names the charter field whose value has the wrong shape.
+// The name is one of ours, never request text.
+type charterFieldError string
+
+func (e charterFieldError) Error() string { return "charter field has the wrong type: " + string(e) }
+
+func writeCharterErr(w http.ResponseWriter, err error) {
+	var field charterFieldError
+	if errors.As(err, &field) {
+		apierror.BadRequest("charter field has the wrong type: " + string(field)).WriteJSON(w)
+		return
+	}
+	apierror.BadRequest("invalid charter JSON").WriteJSON(w)
 }
 
 // ─── Request/Response Types ───
