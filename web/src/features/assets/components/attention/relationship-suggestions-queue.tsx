@@ -297,7 +297,7 @@ export function RelationshipSuggestionsQueue() {
           false,
           t(
             'assets.suggestions.toast.approvedPartly',
-            '{approved} created, {failed} not created and still pending: {names}',
+            '{approved} created, {failed} still pending: {names}',
             { approved: result.count, failed: result.failed_count, names }
           )
         )

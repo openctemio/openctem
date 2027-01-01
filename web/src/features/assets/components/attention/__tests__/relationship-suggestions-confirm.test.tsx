@@ -102,9 +102,7 @@ describe('Relationship suggestions: approving asks first', () => {
     const dialog = await screen.findByRole('alertdialog')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Approve 1 suggestion' }))
     expect(
-      await screen.findByText(
-        '2 created, 1 not created and still pending: shop.example.com → 192.0.2.20'
-      )
+      await screen.findByText('2 created, 1 still pending: shop.example.com → 192.0.2.20')
     ).toBeInTheDocument()
     expect(screen.queryByText('All relationships created')).not.toBeInTheDocument()
   })
