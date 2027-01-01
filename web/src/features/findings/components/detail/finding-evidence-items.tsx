@@ -46,6 +46,7 @@ import { cn } from '@/lib/utils'
 import type { EvidenceItem } from '@/lib/api/generated'
 import {
   revealEvidence,
+  revealFindingText,
   type FindingEvidenceItem,
   type RevealPurpose,
 } from '../../api/use-finding-evidence-items'
@@ -57,8 +58,10 @@ import {
   kindLabel,
   partMatched,
   placeholdersOf,
+  placeholdersOfText,
   rawRequestText,
   rawResponseText,
+  secretName,
   segmentBody,
   splitPlaceholders,
   substitute,
@@ -102,6 +105,116 @@ function useReveal(): RevealContextValue {
   const ctx = React.useContext(RevealContext)
   if (!ctx) throw new Error('useReveal outside an evidence item')
   return ctx
+}
+
+/**
+ * Values revealed for one subject (an item, a text): shown for a minute, kept
+ * in this state only, dropped when the subject changes.
+ */
+function useRevealState(
+  subject: string,
+  fetchValues: (placeholders: string[], purpose: RevealPurpose) => Promise<Record<string, string>>,
+  available: boolean,
+  revealable: string[]
+): RevealContextValue {
+  const { t } = useTranslation()
+  const canReveal = useHasPermission(Permission.EvidenceReveal)
+  const [state, setState] = React.useState<RevealState>({ values: {}, until: 0 })
+
+  // Re-mask when the reveal window ends, and never carry values to another item.
+  React.useEffect(() => {
+    if (!state.until) return
+    const timer = window.setTimeout(
+      () => setState({ values: {}, until: 0 }),
+      Math.max(0, state.until - Date.now())
+    )
+    return () => window.clearTimeout(timer)
+  }, [state.until])
+  React.useEffect(() => setState({ values: {}, until: 0 }), [subject])
+
+  const reveal = React.useCallback(
+    async (placeholders: string[], purpose: RevealPurpose) => {
+      try {
+        const values = await fetchValues(placeholders, purpose)
+        if (purpose === 'view') {
+          setState((s) => ({
+            values: { ...s.values, ...values },
+            until: Date.now() + DEFAULT_MASK_AFTER_MS,
+          }))
+          toast.info(
+            t(
+              'findings.evidenceItems.revealedToast',
+              'Value revealed for 60 seconds. This access is recorded in the audit log.'
+            )
+          )
+        }
+        return values
+      } catch (err) {
+        toast.error(
+          getErrorMessage(
+            err,
+            t('findings.evidenceItems.revealFailed', 'Could not reveal the value')
+          )
+        )
+        return null
+      }
+    },
+    [fetchValues, t]
+  )
+
+  return React.useMemo<RevealContextValue>(
+    () => ({
+      canReveal,
+      available,
+      revealable: new Set(revealable),
+      values: state.values,
+      reveal,
+    }),
+    [canReveal, available, revealable, state.values, reveal]
+  )
+}
+
+/**
+ * The values the API hid in a finding's written text, one chip each, under
+ * the text. Shows nothing when nothing is hidden.
+ */
+export function HiddenTextValues({ findingId, text }: { findingId: string; text: string }) {
+  const placeholders = React.useMemo(() => placeholdersOfText(text), [text])
+  if (placeholders.length === 0) return null
+  return <HiddenValueChips findingId={findingId} text={text} placeholders={placeholders} />
+}
+
+function HiddenValueChips({
+  findingId,
+  text,
+  placeholders,
+}: {
+  findingId: string
+  text: string
+  placeholders: string[]
+}) {
+  const { t } = useTranslation()
+  const ctx = useRevealState(
+    `${findingId} ${text}`,
+    React.useCallback((p, purpose) => revealFindingText(findingId, p, purpose), [findingId]),
+    true,
+    placeholders
+  )
+  return (
+    <RevealContext.Provider value={ctx}>
+      <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
+        <span className="text-muted-foreground">
+          {t(
+            'findings.evidenceItems.hiddenInText',
+            'Hidden in this text (values of 4 or more characters)'
+          )}
+        </span>
+        {placeholders.map((p) => (
+          <SecretChip key={p} placeholder={p} />
+        ))}
+      </div>
+    </RevealContext.Provider>
+  )
 }
 
 export interface FindingEvidenceItemsProps {
@@ -168,60 +281,17 @@ function EvidenceItemCard({
 }) {
   const { t } = useTranslation()
   const kindName = useKindLabel()
-  const canReveal = useHasPermission(Permission.EvidenceReveal)
-  const [state, setState] = React.useState<RevealState>({ values: {}, until: 0 })
   const item = record.item as EvidenceItem
-
-  // Re-mask when the reveal window ends, and never carry values to another item.
-  React.useEffect(() => {
-    if (!state.until) return
-    const timer = window.setTimeout(
-      () => setState({ values: {}, until: 0 }),
-      Math.max(0, state.until - Date.now())
-    )
-    return () => window.clearTimeout(timer)
-  }, [state.until])
-  React.useEffect(() => setState({ values: {}, until: 0 }), [record.id])
-
-  const reveal = React.useCallback(
-    async (placeholders: string[], purpose: RevealPurpose) => {
-      try {
-        const values = await revealEvidence(findingId, record.id ?? '', placeholders, purpose)
-        if (purpose === 'view') {
-          setState((s) => ({
-            values: { ...s.values, ...values },
-            until: Date.now() + DEFAULT_MASK_AFTER_MS,
-          }))
-          toast.info(
-            t(
-              'findings.evidenceItems.revealedToast',
-              'Value revealed for 60 seconds. This access is recorded in the audit log.'
-            )
-          )
-        }
-        return values
-      } catch (err) {
-        toast.error(
-          getErrorMessage(
-            err,
-            t('findings.evidenceItems.revealFailed', 'Could not reveal the value')
-          )
-        )
-        return null
-      }
-    },
-    [findingId, record.id, t]
-  )
-
-  const ctx = React.useMemo<RevealContextValue>(
-    () => ({
-      canReveal,
-      available: record.secrets_available ?? false,
-      revealable: new Set(record.revealable ?? []),
-      values: state.values,
-      reveal,
-    }),
-    [canReveal, record.secrets_available, record.revealable, state.values, reveal]
+  const itemId = record.id ?? ''
+  const revealable = record.revealable
+  const ctx = useRevealState(
+    itemId,
+    React.useCallback(
+      (p, purpose) => revealEvidence(findingId, itemId, p, purpose),
+      [findingId, itemId]
+    ),
+    record.secrets_available ?? false,
+    React.useMemo(() => revealable ?? [], [revealable])
   )
 
   const label = item.label || [record.tool_name, record.rule_id].filter(Boolean).join(' ')
@@ -682,8 +752,7 @@ function SecretChip({ placeholder }: { placeholder: string }) {
   const { canReveal, available, revealable, values, reveal } = useReveal()
   const { copied, markCopied } = useCopied(1500)
   const value = values[placeholder]
-  const kind = placeholder.slice('«secret:'.length, placeholder.indexOf('#'))
-  const n = placeholder.slice(placeholder.indexOf('#') + 1, -1)
+  const { kind, id } = secretName(placeholder)
   const revealableHere = canReveal && available && revealable.has(placeholder)
 
   if (kind === NO_VALUE_KIND) {
@@ -757,14 +826,14 @@ function SecretChip({ placeholder }: { placeholder: string }) {
     >
       <Lock className="h-3 w-3 shrink-0" aria-hidden />
       <span>
-        {kind} #{n}
+        {kind} {id}
       </span>
       {revealableHere && (
         <button
           type="button"
           onClick={() => void reveal([placeholder], 'view')}
           className="inline-flex items-center gap-0.5 font-medium text-foreground hover:underline"
-          aria-label={t('findings.evidenceItems.revealAria', 'Reveal {kind} #{n}', { kind, n })}
+          aria-label={t('findings.evidenceItems.revealAria', 'Reveal {kind} {id}', { kind, id })}
         >
           <Eye className="h-3 w-3 shrink-0" aria-hidden />
           {t('findings.evidenceItems.reveal', 'Reveal')}

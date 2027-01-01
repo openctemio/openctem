@@ -422,6 +422,7 @@
 /api/v1/findings/{id}/evidence-items/{item_id}/reveal POST not-yet
 /api/v1/findings/{id}/evidence/notes GET not-yet
 /api/v1/findings/{id}/evidence/notes/{noteId} DELETE not-yet
+/api/v1/findings/{id}/hidden-text/reveal POST because a hidden value is shown only to a person who just signed in again, as for evidence
 /api/v1/findings/{id}/identity GET not-yet
 /api/v1/findings/{id}/imports GET not-yet
 /api/v1/findings/{id}/issue-links GET not-yet

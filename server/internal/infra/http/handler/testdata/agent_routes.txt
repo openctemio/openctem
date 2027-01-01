@@ -945,6 +945,7 @@
 /api/v1/findings/{id}/evidence-items/{item_id}/reveal POST none: browser
 /api/v1/findings/{id}/evidence/notes GET none: open
 /api/v1/findings/{id}/evidence/notes/{noteId} DELETE none: open
+/api/v1/findings/{id}/hidden-text/reveal POST none: browser
 /api/v1/findings/{id}/identity GET none: open
 /api/v1/findings/{id}/imports GET none: browser
 /api/v1/findings/{id}/issue-links GET none: open

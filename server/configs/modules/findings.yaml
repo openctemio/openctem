@@ -40,6 +40,7 @@
     - IdleToolClosureController
     - PriorityAuditRetentionController
     - EvidenceRetentionController
+    - FindingTextChecksController
     - AttachmentRetentionController
     - AttachmentScanController
     - ReportFileMigrationController

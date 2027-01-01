@@ -253,6 +253,35 @@ func (h *FindingEvidenceItemsHandler) Reveal(w http.ResponseWriter, r *http.Requ
 		apierror.NotFound("Evidence").WriteJSON(w)
 		return
 	}
+	h.reveal(w, r, evidenceapp.RevealInput{TenantID: tenantID, FindingID: findingID, EvidenceID: itemID}, h.service.Reveal)
+}
+
+// RevealText handles POST /api/v1/findings/{id}/hidden-text/reveal.
+// @Summary      Reveal values hidden in a finding's text
+// @Description  Returns the plaintext of the requested placeholders of the finding's description, proof of concept, steps to reproduce, impact and remediation. The gates are those of an evidence reveal: findings:evidence:reveal, the finding in the caller's data scope, and a recent sign-in (step-up; API keys cannot). Rate limited; every reveal is audited (finding.evidence_revealed) and shown on the finding's timeline. The response is never cached.
+// @Tags         Findings
+// @Accept       json
+// @Produce      json
+// @Param        id    path      string                 true  "Finding ID"
+// @Param        body  body      RevealEvidenceRequest  true  "Placeholders to reveal"
+// @Success      200  {object}  RevealEvidenceResponse
+// @Failure      400  {object}  apierror.Error
+// @Failure      403  {object}  apierror.Error
+// @Failure      404  {object}  apierror.Error
+// @Failure      429  {object}  apierror.Error
+// @Failure      503  {object}  apierror.Error
+// @Security     BearerAuth
+// @Router       /findings/{id}/hidden-text/reveal [post]
+func (h *FindingEvidenceItemsHandler) RevealText(w http.ResponseWriter, r *http.Request) {
+	tenantID, findingID, ok := h.ids(w, r)
+	if !ok {
+		return
+	}
+	h.reveal(w, r, evidenceapp.RevealInput{TenantID: tenantID, FindingID: findingID}, h.service.RevealText)
+}
+
+func (h *FindingEvidenceItemsHandler) reveal(w http.ResponseWriter, r *http.Request, in evidenceapp.RevealInput,
+	do func(context.Context, evidenceapp.RevealInput) (map[string]string, error)) {
 	var req RevealEvidenceRequest
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10))
 	dec.DisallowUnknownFields()
@@ -260,14 +289,11 @@ func (h *FindingEvidenceItemsHandler) Reveal(w http.ResponseWriter, r *http.Requ
 		apierror.BadRequest("Invalid request body").WriteJSON(w)
 		return
 	}
-	in := evidenceapp.RevealInput{
-		TenantID: tenantID, FindingID: findingID, EvidenceID: itemID,
-		Placeholders: req.Placeholders, Purpose: req.Purpose, Audit: h.auditContext(r),
-	}
+	in.Placeholders, in.Purpose, in.Audit = req.Placeholders, req.Purpose, h.auditContext(r)
 	if uid, err := shared.IDFromString(middleware.GetUserID(r.Context())); err == nil {
 		in.ActorID = &uid
 	}
-	values, err := h.service.Reveal(r.Context(), in)
+	values, err := do(r.Context(), in)
 	if err != nil {
 		h.writeError(w, err)
 		return

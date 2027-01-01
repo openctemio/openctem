@@ -53,6 +53,7 @@ var stepUpCoreRoutes = map[string]string{
 	// Revealing a stored secret.
 	"POST /api/v1/credentials/{id}/reveal":                            "returns a leaked credential in clear text",
 	"POST /api/v1/findings/{id}/evidence-items/{item_id}/reveal":      "returns a stored evidence secret in clear text",
+	"POST /api/v1/findings/{id}/hidden-text/reveal":                   "returns a secret of a pentest write-up in clear text",
 	"POST /api/v1/organization/settings/ai/masking/real-data":         "lets unmasked finding data leave for the organization's AI model",
 	"POST /api/v1/organization/settings/ai/masking/real-data/secrets": "lets secret values leave for the organization's AI model",
 	"POST /api/v1/organization/settings/ai/masking/evidence":          "lets what scanners recorded leave for the organization's AI model",

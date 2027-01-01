@@ -13,6 +13,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/logger"
+	"github.com/openctemio/openctem/server/pkg/pentesttext"
 )
 
 // The side effects of a finding status change, in one place. Every route
@@ -190,8 +191,8 @@ func (s *VulnerabilityService) afterStatusChange(ctx context.Context, tenantID s
 				actorID: actorID,
 				typ:     notification.TypeFindingStatusChange,
 				title:   fmt.Sprintf("Finding status changed: %s → %s", statusLabel(c.old.String()), statusLabel(newStatus.String())),
-				body:    c.f.Message(),
-				message: notification.Msg("finding.status_changed", "old_finding_status", c.old.String(), "finding_status", newStatus.String(), "message", c.f.Message()),
+				body:    pentesttext.Message(c.f),
+				message: notification.Msg("finding.status_changed", "old_finding_status", c.old.String(), "finding_status", newStatus.String(), "message", pentesttext.Message(c.f)),
 				// The feed hides status changes from pentest clients (they may
 				// not see the old status the title names), so the notice does too.
 				teamOnly:     isPentest(c.f),

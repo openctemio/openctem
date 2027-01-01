@@ -182,6 +182,7 @@ func (r *FindingRepository) Create(ctx context.Context, finding *vulnerability.F
 		}
 		return fmt.Errorf("failed to create finding: %w", err)
 	}
+	r.noteTextCheck(ctx, finding, metadata)
 
 	return nil
 }
@@ -1458,6 +1459,7 @@ func (r *FindingRepository) Update(ctx context.Context, finding *vulnerability.F
 	if finding.HasRowVersion() {
 		finding.RestoreRowVersion(finding.RowVersion() + 1)
 	}
+	r.noteTextCheck(ctx, finding, metadata)
 
 	return nil
 }
@@ -3826,10 +3828,12 @@ func (r *FindingRepository) buildWhereClause(filter vulnerability.FindingFilter)
 
 	// Full-text search across title, description, and file path. The service
 	// sets this from the ?search= param; previously it was silently ignored.
+	// A description people wrote by hand counts only where nothing in it is
+	// hidden on read: a match would tell that a value is there.
 	if filter.Search != nil && *filter.Search != "" {
 		conditions = append(conditions, fmt.Sprintf(
-			"(title ILIKE $%d OR description ILIKE $%d OR file_path ILIKE $%d)",
-			argIndex, argIndex, argIndex))
+			"(title ILIKE $%d OR %s OR file_path ILIKE $%d)",
+			argIndex, vulnerability.DescriptionMatchSQL(placeholder(argIndex), "findings.tenant_id"), argIndex))
 		args = append(args, wrapLikePattern(*filter.Search))
 		argIndex++
 	}

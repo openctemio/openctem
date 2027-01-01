@@ -322,6 +322,9 @@ internal/infra/postgres/finding_template_provenance.go:FindingRepository.RulePro
 internal/infra/postgres/finding_template_provenance.go:FindingRepository.TemplateBaseline	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_template_provenance.go:FindingRepository.TemplateDriftedFindings	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_template_sightings.go:FindingRepository.TemplateSightingSensors	what one report or asset record holds
+internal/infra/postgres/finding_text_check.go:FindingRepository.CheckTextsForPlatform	keeps records: matches or changes findings by key, shows and counts none
+internal/infra/postgres/finding_text_check.go:FindingRepository.checkTextsForPlatform	keeps records: matches or changes findings by key, shows and counts none
+internal/infra/postgres/finding_text_check.go:FindingRepository.noteTextCheck	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_vex_document.go:FindingRepository.MatchVEXDocument	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_vex_document.go:insertVEXFalsePositiveRequests	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_web_location.go:webLocationSQL	keeps records: matches or changes findings by key, shows and counts none

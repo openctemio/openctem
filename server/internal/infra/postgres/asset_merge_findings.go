@@ -167,6 +167,8 @@ var findingMergeKeptRefs = map[string]string{
 	// the tombstone closes (duplicate) inside its task; the survivor keeps
 	// its own task, or is proposed for one.
 	"remediation_task_members.finding_id": "kept on the tombstone; the duplicate closes in its task, the survivor keeps its own",
+	// The check is of the loser's own text; the survivor has its own.
+	"finding_text_checks.finding_id": "kept on the tombstone; it describes that finding's text",
 	// Link keys and same-issue links describe the finding they were derived
 	// from; tombstones are never link candidates, and the survivor's own are
 	// derived again on its next sighting or by the link backfill.

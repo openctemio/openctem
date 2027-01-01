@@ -33,6 +33,7 @@ import (
 	moduledom "github.com/openctemio/openctem/server/pkg/domain/module"
 	remediationdom "github.com/openctemio/openctem/server/pkg/domain/remediation"
 	"github.com/openctemio/openctem/server/pkg/pagination"
+	"github.com/openctemio/openctem/server/pkg/pentesttext"
 
 	"github.com/prometheus/client_golang/prometheus"
 
@@ -2266,6 +2267,11 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// Finding evidence (docs/architecture/finding-evidence.md): secret values
 	// are sealed with the platform key (re-keyed by cmd/rekey).
 	s.Evidence = evidenceapp.NewService(repos.FindingEvidence, s.Encryptor, s.Tenant, repos.FindingActivity, s.Audit, log)
+	s.Evidence.SetFindings(repos.Finding)
+	s.Evidence.SetCampaignTeam(s.DataScope)
+	if err := pentesttext.SetSecret(cfg.Encryption.Key); err != nil {
+		return nil, fmt.Errorf("pentest text: %w", err)
+	}
 	s.Evidence.SetDailyCap(cfg.Ingest.EvidenceDailyCap) // 0 = built-in per-tenant default
 	s.Retest.SetEvidenceStore(s.Evidence)
 	s.Retest.SetDetectionURLs(repos.FindingEvidence)

@@ -84,6 +84,62 @@ so the finding shows as stale, never the other way round. A finding's
 evidence version is read under the tenant and the caller's campaign access
 (a non-member gets 404 and no version).
 
+### Written text of a pentest finding
+
+People paste whole requests into the description, the proof of concept, the
+steps to reproduce, the impact and the remediation, so those texts hold cookies
+and tokens too. The stored text stays as written. `pkg/pentesttext` is the one
+place it is read through, for the sources `pentest`, `bug_bounty` and
+`red_team`:
+
+- The finding and pentest APIs, the CSV export, the reports, tickets, MCP, the
+  assistant, AI triage and notifications show `«secret:kind__mark#n»` in place
+  of a value. Header names, addresses, parameter names and the lines around it
+  stay.
+- The mark is five letters of a keyed hash of the finding and the value, with a
+  key derived from `APP_ENCRYPTION_KEY`. A placeholder therefore names one
+  value: it stays the same when the text around it changes, it says nothing
+  about another finding, and once somebody replaces the value it names nothing.
+- A value shorter than four characters is not hidden: replacing it would change
+  other words too. The finding form and the list of hidden values under a text
+  say so.
+- E-mail addresses are shown as in evidence: `***@example.com`. They cannot be
+  revealed.
+- A text the detector cannot check is held back, never shown as stored.
+- Saving puts the values and addresses back from the stored text. This needs
+  `If-Match`. Refused with 400: a placeholder the finding does not have (never
+  had, or someone replaced the value meanwhile, even when the save names the
+  newest version), one moved to where its value would be shown, and a
+  `***@example.com` in a changed text that could be one of several addresses.
+  Whether a placeholder stands where its value is hidden is decided with random
+  values in place of the hidden ones, so a refused save, which leaves no trace,
+  answers a guess typed elsewhere in the text the same, right or wrong.
+- A value is hidden wherever it stands in the finding, with the same placeholder.
+  An editor who saves a guess therefore sees whether it was the hidden value.
+  Such a save is a new version of the finding on its timeline, and the guess
+  stands in the text the team reads.
+- `POST /api/v1/findings/{id}/hidden-text/reveal` returns values behind the same
+  permission, step-up, limit and audit as evidence. The client of the campaign
+  gets 404, also on a finding published to them.
+- `findings.message` of a new pentest finding is its title. Old rows hold a copy
+  of the description: code masks it, lists built in SQL show the title.
+- Search and the `description` filter leave out a description that has a hidden
+  value or address, since a match would tell that it is there. Other
+  descriptions and all titles are searched. A save records in
+  `finding_text_checks` whether the description hides something, with a digest of
+  the text it checked. No record, or one of another text, counts as hiding. The
+  search asks the function `finding_text_is_open`, never a subquery: that would
+  take the parallel plan away from every search. The
+  `finding-text-checks` controller (every 15 minutes) checks what no save did:
+  older, imported and merged findings. After a change of the rules that hide
+  values, raise `textCheckRules` so every text is checked again. The function builds the
+  digest of `TextDigestSQL` itself: another part of the text needs a new
+  migration for the function.
+- `tools/lint/pentesttext` fails when a function that is not in its allowlist
+  reads the stored text.
+
+Not covered: report files, notifications, tickets and messages made before.
+
 ### Recorded request/responses
 
 A request/response a person records on a finding goes through the same
@@ -218,6 +274,7 @@ server storage, before deleting.
 | `GET /api/v1/findings/{id}/evidence-items[?retest_id=]` | `findings:read` + data scope; masked items, newest first (25), with `curl` built from the masked request, `revealable` placeholders and `secrets_available`; `Cache-Control: no-store` |
 | `PATCH /api/v1/findings/{id}/evidence-items/{item_id}` `{role?, position?}` | `findings:write` + data scope; an item of that finding only (404 otherwise); audited (`finding.evidence_updated`) and on the timeline. A pentest finding also needs the campaign's evidence-write rule (member role, tester ownership, campaign not completed) |
 | `PUT /api/v1/findings/{id}/evidence-items/order` `{item_ids[1..25]}` | as above; the listed items take positions 0..n-1, the others follow; every id must be an item of the finding |
+| `POST /api/v1/findings/{id}/hidden-text/reveal` `{placeholders[≤50], purpose}` | the same gates; values hidden in a pentest finding's written text (see "Written text") |
 | `POST /api/v1/findings/{id}/evidence-items/{item_id}/reveal` `{placeholders[≤50], purpose: view\|copy\|copy_curl}` | `findings:evidence:reveal` + data scope + 30-per-user burst (one per 2 s) + step-up; `{values, mask_after_seconds: 60}`, `Cache-Control: no-store`; 410 once the values expired |
 | `GET/PUT /api/v1/organization/settings/evidence` | owner/admin |
 

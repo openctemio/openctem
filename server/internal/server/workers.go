@@ -1420,6 +1420,9 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 	// Scanner output retention: plugin output of findings closed more than
 	// 365 days ago is dropped (research 24 P0-2, owner decision C9).
 	if repos.Finding != nil {
+		// Which handwritten findings hide a value: a search leaves out the
+		// description of those (finding-evidence.md).
+		w.ControllerManager.Register(controller.NewFindingTextChecksController(repos.Finding))
 		w.ControllerManager.Register(controller.NewScannerOutputRetentionController(
 			repos.Finding,
 			&controller.ScannerOutputRetentionConfig{

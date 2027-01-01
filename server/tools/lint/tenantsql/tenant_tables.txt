@@ -223,6 +223,7 @@ finding_severity_requests
 finding_sightings
 finding_source_records
 finding_status_approvals
+finding_text_checks
 finding_verification_checklists
 finding_web_locations
 findings

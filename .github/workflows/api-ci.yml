@@ -400,6 +400,11 @@ jobs:
       - name: Security Gates (raw membership role guard)
         run: go test ./tools/lint/rawrole/... -count=1
 
+      # No new reader of a finding's written text past pkg/pentesttext
+      # (allowlist.txt names the functions that were checked).
+      - name: Security Gates (finding text reader guard)
+        run: go test ./tools/lint/pentesttext/... -count=1
+
       # No new err.Error(), lower error text or entity id in a response
       # message, stored status or audit message (shrink-only baseline;
       # docs/architecture/error-responses.md).

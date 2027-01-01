@@ -13,6 +13,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
+	"github.com/openctemio/openctem/server/pkg/pentesttext"
 	"github.com/openctemio/openctem/server/pkg/safetext"
 )
 
@@ -98,6 +99,12 @@ func (h *VulnerabilityHandler) GetFindingSources(w http.ResponseWriter, r *http.
 		h.logger.Error("finding sources: list", "finding_id", f.ID().String(), "error", err)
 		apierror.InternalServerError("could not read what each source reported").WriteJSON(w)
 		return
+	}
+	for i := range recs { // a handwritten finding's record copies its text
+		v := &recs[i].Values
+		for _, s := range []*string{&v.Description, &v.Message, &v.Snippet, &v.Recommendation} {
+			*s = pentesttext.Copy(f, *s)
+		}
 	}
 	resp := toFindingSourcesResponse(recs, middleware.HasPermission(ctx, string(permission.SensorsRead)),
 		codeview.For(f, h.codeHidden(ctx, f)))
