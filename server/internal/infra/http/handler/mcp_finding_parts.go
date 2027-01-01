@@ -98,7 +98,7 @@ const (
 )
 
 const mcpGetFindingDescription = "Get one finding by its ID: title, severity, status, priority, deadline, closing reason, scanner, when it was last seen, CWE, " +
-	"CVSS and a link to its page. sla_correction is there when a fault of the platform had moved the deadline and it was put back. " +
+	"CVSS and a link to its page. " +
 	"target is where it can be tested (target_protocol: the scheme or the protocol the scanner named, unknown when it named " +
 	"none); with target_incomplete parts of the address are left out: it is not the address to test, ask the person for it; no target when it is in code, not one place on the network, or too long to send whole: ask the person, do not " +
 	"guess. include adds " +

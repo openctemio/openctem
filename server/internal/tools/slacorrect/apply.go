@@ -206,7 +206,7 @@ func announce(ctx context.Context, db *sql.DB, tr *TenantReport, runID string) e
 	if err := record(ctx, db, tr.TenantID, runID, counts); err != nil {
 		return err
 	}
-	body := fmt.Sprintf("%d SLA deadlines were set back to their earlier date after a fault of the platform. "+
+	body := fmt.Sprintf("%d SLA deadlines were set back to the date they had before a fault of the platform moved them. "+
 		"Each finding's history shows the change. %d of the open ones are still overdue.", tr.Applied, tr.OverdueAfter)
 	if _, err := db.ExecContext(ctx, noticeSQL, tr.TenantID, "SLA deadlines corrected", body); err != nil {
 		return fmt.Errorf("notify administrators: %w", err)
