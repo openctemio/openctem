@@ -469,7 +469,7 @@ func TestEmailCode_TwoUsesAtOnce(t *testing.T) {
 }
 
 // A second click on "add this organization" sends a code already used: it is
-// refused without counting towards the lockout.
+// refused without counting as a wrong one.
 func TestAddOrganization_ReplayedCodeIsNoFailure(t *testing.T) {
 	f := newCompanyFixture(t)
 	u := f.companyUser()
@@ -489,7 +489,7 @@ func TestAddOrganization_ReplayedCodeIsNoFailure(t *testing.T) {
 	if _, err := f.enable(u, sb, "", code); !errors.Is(err, ErrMFACodeInvalid) {
 		t.Fatalf("replayed code: %v", err)
 	}
-	if n := f.count(`SELECT failed_login_attempts FROM users WHERE id = $1`, u.ID().String()); n != 0 {
+	if n := f.count(`SELECT COALESCE(sum(failures), 0) FROM sign_in_doors WHERE user_id = $1`, u.ID().String()); n != 0 {
 		t.Fatalf("counted %d failures", n)
 	}
 }
@@ -561,4 +561,49 @@ func TestConsoleReset_CompanyAccountThatLostBoth(t *testing.T) {
 	if got := f.factor(u); !got.CountsIn(tn.ID()) || got.AccountWide() {
 		t.Fatalf("set up again: %+v", got)
 	}
+}
+
+// The right password, or the right setup code, never clears the wrong
+// authenticator codes: five of those pause every check of the person, however
+// often the other proof was right in between.
+func TestOwnChecks_RightFirstProofKeepsWrongCodes_DB(t *testing.T) {
+	five := func(t *testing.T, f *companyFixture, try func() error) {
+		t.Helper()
+		f.svc.config.MaxLoginAttempts, f.svc.config.LockoutDuration = 5, 15*time.Minute
+		for i := range 5 {
+			if err := try(); !errors.Is(err, ErrMFACodeInvalid) {
+				t.Fatalf("wrong code %d: %v", i+1, err)
+			}
+		}
+		var locked *AccountLockedError
+		if err := try(); !errors.As(err, &locked) {
+			t.Fatalf("sixth try: %v, want paused", err)
+		}
+	}
+	t.Run("password", func(t *testing.T) {
+		f := newCompanyFixture(t)
+		u := f.companyUser()
+		tn := f.org(u, tenantdom.RoleOwner, true)
+		f.setUp(u, f.session(u, tn.ID(), time.Minute))
+		f.givePassword(u)
+		five(t, f, func() error {
+			_, err := f.svc.BeginMFAReplacement(f.ctx, u.ID().String(), reviewPassword, "000000-nope", "")
+			return err
+		})
+	})
+	t.Run("setup code", func(t *testing.T) {
+		f := newCompanyFixture(t)
+		u := f.companyUser()
+		tn := f.org(u, tenantdom.RoleOwner, true)
+		f.setUp(u, f.session(u, tn.ID(), time.Minute))
+		s := f.session(u, tn.ID(), time.Minute)
+		code, err := f.send(u, s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		five(t, f, func() error {
+			_, err := f.svc.ReplaceMFAForSession(f.ctx, f.actx(u, s), u.ID().String(), "", SetupProof{EmailCode: code}, "000000-nope", "")
+			return err
+		})
+	})
 }

@@ -342,10 +342,11 @@ func (h *LocalAuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 	}
 
 	result, err := h.authService.Login(r.Context(), auth.LoginInput{
-		Email:     req.Email,
-		Password:  req.Password,
-		IPAddress: ipAddress,
-		UserAgent: userAgent,
+		Email:       req.Email,
+		Password:    req.Password,
+		IPAddress:   ipAddress,
+		UserAgent:   userAgent,
+		DeviceToken: h.deviceToken(r),
 	})
 	if err != nil {
 		if h.loginFailures != nil && errors.Is(err, auth.ErrInvalidCredentials) {
@@ -407,6 +408,7 @@ func (h *LocalAuthHandler) writeLoginSuccess(w http.ResponseWriter, r *http.Requ
 	expiresIn := int64(h.authConfig.RefreshTokenDuration.Seconds())
 
 	// Set refresh token as httpOnly cookie (XSS protection)
+	setSignInDeviceCookie(w, signInDeviceCookie, result.DeviceToken, h.cookieConfig.Secure)
 	SetRefreshTokenCookie(w, result.RefreshToken, result.ExpiresAt, h.cookieConfig)
 
 	// Generate and set CSRF token (readable by JavaScript for double-submit pattern)
@@ -1237,6 +1239,11 @@ func (h *LocalAuthHandler) ResendVerification(w http.ResponseWriter, r *http.Req
 	})
 }
 
+// deviceToken is the request's known-browser cookie, or "".
+func (h *LocalAuthHandler) deviceToken(r *http.Request) string {
+	return setupTokenFromCookie(r, signInDeviceCookie, h.cookieConfig.Secure)
+}
+
 // ResetPasswordRequest is the request body for password reset.
 type ResetPasswordRequest struct {
 	Token       string `json:"token" validate:"required"`
@@ -1272,18 +1279,22 @@ func (h *LocalAuthHandler) ResetPassword(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
+	device := ""
 	if err := h.authService.ResetPassword(r.Context(), auth.ResetPasswordInput{
-		Token:         req.Token,
-		NewPassword:   req.NewPassword,
-		RevokeAPIKeys: req.RevokeAPIKeys,
-		Email:         req.Email,
-		IPAddress:     getClientIP(r),
-		UserAgent:     r.UserAgent(),
+		Token:          req.Token,
+		NewPassword:    req.NewPassword,
+		RevokeAPIKeys:  req.RevokeAPIKeys,
+		Email:          req.Email,
+		IPAddress:      getClientIP(r),
+		UserAgent:      r.UserAgent(),
+		DeviceToken:    h.deviceToken(r),
+		NewDeviceToken: &device,
 	}); err != nil {
 		h.handleAuthError(w, err)
 		return
 	}
 
+	setSignInDeviceCookie(w, signInDeviceCookie, device, h.cookieConfig.Secure)
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
 	json.NewEncoder(w).Encode(map[string]string{

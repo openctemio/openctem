@@ -128,6 +128,9 @@ type ClientInfo struct {
 	// authenticator secret that waits for its first code (a cookie, set by
 	// the two sign-in routes only). Never recorded.
 	SetupToken string
+	// DeviceToken is the browser's known-browser cookie: it says which count
+	// a password try goes into. Never recorded.
+	DeviceToken string
 }
 
 // SetupTokenTTL is how long the same browser may be shown the secret of an
@@ -202,15 +205,14 @@ type AccountDirectory interface {
 	// locked account admin.ErrAccountLocked. Only a local password account
 	// can pass: an organization's SSO never authenticates an administrator.
 	VerifyPassword(ctx context.Context, email, password string, client ClientInfo) (*SignedInUser, error)
-	// RecordPasswordSuccess resets the account's failed sign-in counter. The
-	// console calls it only after the account is confirmed an active, unlocked
-	// administrator.
-	RecordPasswordSuccess(ctx context.Context, userID shared.ID)
-	// RecordPasswordFailure counts a refused sign-in toward the account's
-	// lockout. The console calls it when a correct password is still refused
-	// (the organization requires the identity provider), so the refusal can
-	// neither clear nor dodge the lockout.
-	RecordPasswordFailure(ctx context.Context, userID shared.ID)
+	// RecordSignIn records a sign-in that passed every step and returns the
+	// browser's new known-browser cookie. Never called at the password step.
+	RecordSignIn(ctx context.Context, userID shared.ID, client ClientInfo) string
+	// RecordPasswordFailure counts a refused sign-in like a wrong password.
+	// The console calls it when a correct password is still refused (the
+	// organization requires the identity provider), so the refusal cannot be
+	// told from a wrong one.
+	RecordPasswordFailure(ctx context.Context, userID shared.ID, client ClientInfo)
 	// CreateInvitedAccount creates a new local account with no password and a
 	// single-use set-password token valid for ttl (see invitation.go). It
 	// returns admin.ErrEmailHasAccount when the email already has an account:
@@ -325,7 +327,7 @@ func (s *Service) start(ctx context.Context, email, password string, client Clie
 		if errors.Is(err, admin.ErrIdPSignInRequired) {
 			// A refused sign-in is a failure: it counts toward the lockout
 			// and never clears it.
-			s.accounts.RecordPasswordFailure(ctx, u.UserID)
+			s.accounts.RecordPasswordFailure(ctx, u.UserID, client)
 			s.record(ctx, a, ActionLoginFailed, client, "identity provider sign-in required")
 			// The caller sees the same answer as a wrong password: a distinct
 			// refusal would tell a guesser the password was right. The sign-in
@@ -335,7 +337,6 @@ func (s *Service) start(ctx context.Context, email, password string, client Clie
 		}
 		return nil, checked, err
 	}
-	s.accounts.RecordPasswordSuccess(ctx, u.UserID)
 	result, err = s.beginSecondFactor(ctx, a, admin.AuthMethodPassword, client)
 	return result, checked, err
 }
@@ -517,6 +518,15 @@ func (s *Service) VerifyMFAWithAccountCode(ctx context.Context, pendingToken, co
 		s.record(ctx, a, ActionMFAEnrolled, client, "")
 	}
 	return s.completeSecondFactor(ctx, sess, a, client, "")
+}
+
+// RememberSignIn records a finished console sign-in of a and returns the
+// browser's new known-browser cookie, or "" when there is none to set.
+func (s *Service) RememberSignIn(ctx context.Context, a *admin.AdminUser, client ClientInfo) string {
+	if s == nil || a == nil || a.UserID() == nil {
+		return ""
+	}
+	return s.accounts.RecordSignIn(ctx, *a.UserID(), client)
 }
 
 // StepUp re-confirms the signed-in administrator with a fresh code from the
