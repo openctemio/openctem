@@ -172,6 +172,16 @@ describe('ReadyToCloseList', () => {
     )
   })
 
+  it('lists the columns under Display, so a column that gave way can be shown', async () => {
+    api.get.mockResolvedValue({ data: [proposal], total: 1, page: 1, per_page: 20, total_pages: 1 })
+    wrap(<ReadyToCloseList {...listProps} />)
+    await screen.findAllByText('Exposed admin panel')
+    await userEvent.click(screen.getByRole('button', { name: 'Display: density and columns' }))
+    for (const name of ['Why it can close', 'Tool', 'Scanned', 'Scan']) {
+      expect(await screen.findByRole('menuitemcheckbox', { name })).toBeInTheDocument()
+    }
+  })
+
   it('offers no decision without findings:verify', async () => {
     perms.allowed = new Set()
     api.get.mockResolvedValue({ data: [proposal], total: 1, page: 1, per_page: 20, total_pages: 1 })
