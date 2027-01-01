@@ -157,7 +157,8 @@ func (f *fakeConfirmer) PrincipalOfConnection(ctx context.Context, tenantID, use
 	if perms == nil {
 		perms = []string{"findings:read", "findings:comment", "findings:write", "findings:request", "findings:assign", "findings:status"}
 	}
-	return &mcpoauthapp.Principal{GrantID: grantID.String(), TenantID: tenantID.String(), UserID: userID.String(), ClientID: "c1", ClientName: "Desk", Permissions: perms, Held: f.held}, nil
+	return &mcpoauthapp.Principal{GrantID: grantID.String(), TenantID: tenantID.String(), UserID: userID.String(), ClientID: "c1", ClientName: "Desk",
+		Scopes: []mcpoauth.Scope{mcpoauth.ScopeWrite}, Permissions: perms, Held: f.held}, nil
 }
 
 // webSession is a request of the person's browser: an administrator, whose

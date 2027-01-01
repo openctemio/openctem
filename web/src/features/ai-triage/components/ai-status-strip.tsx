@@ -77,7 +77,7 @@ export function AIStatusStrip({
   const items: MetricStripItem[] = [
     {
       key: 'triage',
-      label: t('settings.ai.status.triage', 'AI triage'),
+      label: t('settings.ai.status.triage', 'AI check'),
       value: on ? t('settings.ai.status.on', 'On') : t('settings.ai.status.off', 'Off'),
       onClick: () => onTab('provider'),
     },
@@ -108,7 +108,7 @@ export function AIStatusStrip({
     },
     {
       key: 'auto',
-      label: t('settings.ai.status.auto', 'Automatic triage'),
+      label: t('settings.ai.status.auto', 'Automatic check'),
       value: !config
         ? notRead
         : config.autoTriageEnabled

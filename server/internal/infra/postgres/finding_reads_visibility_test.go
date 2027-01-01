@@ -232,7 +232,10 @@ func TestFindingReads_DetectorSeesTheFixedReads(t *testing.T) {
 //
 // Entries are only removed, never added without review.
 var findingReadsReviewed = map[string]string{
+	"FindingRepository.SecretPlaces":                           "lines leaked secrets were reported on, used only to hide code; no finding reaches a reader",
 	"FindingRepository.MoveReviewers":                          "writer: sets the reviewer of findings the service has read as the person (never a pentest finding), and returns the ids it moved out of those given",
+	"lockAIChangeFindings":                                     "writer: the values before a change of the findings its caller names and the person may change, kept for the record; nothing is returned to anybody",
+	"recordAIChange":                                           "writer: stores the values before and after of the findings the write changed; nothing is returned to anybody",
 	"inheritReviewer":                                          "writer: a merge carries the reviewer of the finding that goes over to the one that stays; nothing is shown",
 	"withMarked":                                               "system: whether a finding of the page has a marked duplicate, for a caller with all data only; decides the next statement and is shown to nobody",
 	"pageSQL":                                                  "by id: the reviewer, source and status of a page the caller has just read, for the facts of that page",
@@ -595,6 +598,8 @@ var findingReadsReviewed = map[string]string{
 	"VEXStatementRepository.CandidateFindings":                 "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"VEXStatementRepository.FindingsByFingerprints":            "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"VEXStatementRepository.FindingsWithStatement":             "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
+	"VEXStatementRepository.UnbackedRequests":                  "system: the daily job, across tenants; returns ids only, each settled in its own tenant",
+	"governingStatements":                                      "system: the statement that stands behind a waiting VEX request, by finding id in the transaction that closes it; shows none to a person",
 	"WorkItemSubscriptionRepository.AssetOwners":               "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"accessReport":                     "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"activePrimaryRowsInTx":            "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
@@ -645,6 +650,7 @@ var findingReadsReviewed = map[string]string{
 	"packagesCTE":                      "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"pickArchiveBatch":                 "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"raiseDecisionReview":              "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
+	"refuseDecidedFalsePositive":       "reads only the status of the finding a decision names, inside its write, after the caller's access was checked",
 	"recheckSinglePerson":              "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"reclassifiedToRestore":            "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"recordEPSSHistory":                "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",

@@ -46,11 +46,16 @@ import { useApprovalDecision } from '../approval-decision'
 import { ChangedSinceRequest } from '../changed-since-request'
 import { FindingSelfApproveDialog } from '../finding-self-approve-dialog'
 import { approvalWaitReasons, needsApprovalLevel } from '../../lib/approval-why'
-import { approvalRequester, canCancelApproval, isOwnApproval } from '../../lib/approvals'
+import {
+  approvalRequester,
+  canCancelApproval,
+  isOwnApproval,
+  mustWaitForAnother,
+} from '../../lib/approvals'
 import { FINDING_STATUS_CONFIG, type ApiApproval, type FindingStatus } from '../../types'
 
 const ACTOR_LABELS: Record<string, string> = {
-  ai_triage: 'AI triage',
+  ai_triage: 'AI check',
   vex: 'VEX statement',
   ticket: 'Linked ticket',
 }
@@ -171,7 +176,7 @@ function PendingRequest({
   // this way and checks it again.
   const maySelfApprove = canApprove && approval.self_approval_available === true
   const mayCancel = canWrite && canCancelApproval(approval, currentUserId)
-  const mayDecide = canApprove && !isOwnApproval(approval, currentUserId) && !approval.batch_id
+  const mayDecide = canApprove && !mustWaitForAnother(approval, currentUserId) && !approval.batch_id
   const cfg = FINDING_STATUS_CONFIG[approval.requested_status as FindingStatus]
   const target = cfg ? t(cfg.labelKey, cfg.label) : approval.requested_status
 

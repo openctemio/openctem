@@ -305,7 +305,7 @@ export function SensorInstallSnippets({
       {productPicker}
       <Tabs value={active} onValueChange={(v) => setFormat(v as SnippetFormat)}>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <TabsList className="no-scrollbar max-w-full overflow-x-auto">
+          <TabsList>
             {FORMATS.filter((f) => formats.includes(f.key)).map((f) => (
               <TabsTrigger key={f.key} value={f.key}>
                 {formatLabel(f)}

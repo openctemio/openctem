@@ -115,7 +115,7 @@ func notIncluded(guide string) []string {
 // One call holds the instructions and every file that all runs of the job read.
 func TestGetGuide_OneAnswerHoldsAllCommonFiles(t *testing.T) {
 	h := newFullMCP()
-	common := []string{"references/working-rules.md", "references/openctem-tools.md", "references/openctem.md"}
+	common := []string{"references/working-rules.md", "references/openctem-tools.md", "references/openctem.md", "references/next-step.md"}
 	for _, s := range skillpack.Default.Skills {
 		guide := guideText(t, h, `{"name":"`+s.Name+`"}`)
 		for _, f := range s.Files {
@@ -134,6 +134,12 @@ func TestGetGuide_OneAnswerHoldsAllCommonFiles(t *testing.T) {
 	}
 }
 
+// maxGuideBytes is the most one answer may be. It is a choice, not a limit of
+// the protocol: the whole of openctem-verify-findings, with every kind and what
+// follows each result, is 47,282 bytes with version 2.5.0 of the skills. The
+// rest is room for small changes; for more, shorten the text first.
+const maxGuideBytes = 50000
+
 // An application calls before it has seen a finding, so it names no kind: the
 // one answer then holds the files of all of them.
 func TestGetGuide_NoKindsHoldsEveryKind(t *testing.T) {
@@ -150,8 +156,8 @@ func TestGetGuide_NoKindsHoldsEveryKind(t *testing.T) {
 			}
 		}
 		t.Logf("%s: %d bytes", args, len(text))
-		if len(text) >= 40000 {
-			t.Errorf("%s: %d bytes, under 40000 wanted", args, len(text))
+		if len(text) >= maxGuideBytes {
+			t.Errorf("%s: %d bytes, under %d wanted", args, len(text), maxGuideBytes)
 		}
 	}
 }
@@ -224,8 +230,8 @@ func TestGetGuide_LargestAnswerFits(t *testing.T) {
 		}
 	}
 	t.Logf("largest answer: %d bytes (%s)", largest, which)
-	if largest >= 40000 {
-		t.Errorf("%s answers %d bytes, under 40000 wanted", which, largest)
+	if largest >= maxGuideBytes {
+		t.Errorf("%s answers %d bytes, under %d wanted", which, largest, maxGuideBytes)
 	}
 }
 
