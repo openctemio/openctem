@@ -54,6 +54,7 @@ type SessionRevoker interface {
 // ResetIssuer issues a password reset token (the forgot-password flow).
 type ResetIssuer interface {
 	ForgotPassword(ctx context.Context, input auth.ForgotPasswordInput) (*auth.ForgotPasswordResult, error)
+	ReleaseResetLink(ctx context.Context, token string) error
 }
 
 // MFAResetter turns off an account's second factor and ends its sessions.
@@ -172,7 +173,16 @@ func (s *Service) SendPasswordReset(ctx context.Context, id shared.ID) error {
 		// lost its verified owner): nothing was issued.
 		return fmt.Errorf("%w: no reset link can be sent to this address", shared.ErrConflict)
 	}
-	return s.mailer.SendPasswordResetEmail(ctx, u.Email(), u.Name(), res.Token, s.durations.PasswordReset, "")
+	if err := s.mailer.SendPasswordResetEmail(ctx, u.Email(), u.Name(), res.Token, s.durations.PasswordReset, ""); err != nil {
+		// An unsent link must not hold back the person's own request.
+		releaseCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		defer cancel()
+		if rerr := s.resets.ReleaseResetLink(releaseCtx, res.Token); rerr != nil {
+			s.log.Error("failed to withdraw the unsent password reset link", "error", logger.SanitizeError(rerr))
+		}
+		return err
+	}
+	return nil
 }
 
 // ResendVerification emails a fresh verification link to an unverified

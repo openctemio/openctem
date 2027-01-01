@@ -119,6 +119,10 @@ func (m *findingActUserRepo) GetByPasswordResetToken(_ context.Context, _ string
 	return nil, nil
 }
 
+func (m *findingActUserRepo) ClaimMailResetLink(_ context.Context, _ shared.ID, _ string, _, _ time.Time) (bool, error) {
+	return true, nil
+}
+
 func (m *findingActUserRepo) ConsumePasswordResetToken(_ context.Context, _ shared.ID, _ string) (bool, error) {
 	return true, nil
 }
@@ -1480,6 +1484,8 @@ func (m *findingActUserRepo) UpdateProfile(ctx context.Context, u *user.User) er
 func (m *findingActUserRepo) UpdatePreferences(ctx context.Context, u *user.User) error {
 	return m.Update(ctx, u)
 }
+
+func (m *findingActUserRepo) ReleaseMailResetLink(context.Context, string) error { return nil }
 
 // An entry written before addresses left the timeline still holds one; no
 // answer built from it does.

@@ -88,6 +88,7 @@
 /server/internal/infra/postgres/sso_*.go @0xmanhnv
 /server/internal/infra/postgres/user_identity_*.go @0xmanhnv
 /server/internal/infra/postgres/user_sso_*.go @0xmanhnv
+/server/internal/infra/postgres/user_mail_reset*.go @0xmanhnv
 /server/internal/infra/postgres/verified_domain_*.go @0xmanhnv
 /server/internal/infra/postgres/session_repository.go @0xmanhnv
 /server/internal/infra/postgres/refresh_token_*.go @0xmanhnv
@@ -116,6 +117,7 @@
 /server/migrations/*_user_identit* @0xmanhnv
 /server/migrations/*_verified_domain_* @0xmanhnv
 /server/migrations/*_refresh_token_* @0xmanhnv
+/server/migrations/*_mail_reset_* @0xmanhnv
 # tenant-isolation
 /server/internal/app/datascope/** @0xmanhnv
 /server/internal/app/actscope/** @0xmanhnv
