@@ -1361,6 +1361,10 @@ func (s *Service) settle(ctx context.Context, rt *retestdom.Retest, v retestdom.
 	decision := ""
 	if autoResolve && outcome == retestdom.OutcomeConfirmedFixed {
 		decision = s.closureDecision(ctx, rt.TenantID, rt.FindingID)
+		// A fix a block could also produce is never closed without a person.
+		if v.Weak && decision == closureDecisionClose {
+			decision = closureDecisionPropose
+		}
 		autoResolve = decision == closureDecisionClose
 		changes["closure_decision"] = decision
 	}

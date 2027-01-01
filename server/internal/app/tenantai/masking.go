@@ -14,8 +14,8 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/aiprompt"
 	"github.com/openctemio/openctem/server/internal/app/aiquestion"
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
+	"github.com/openctemio/openctem/server/internal/app/codeview"
 	"github.com/openctemio/openctem/server/pkg/aimask"
-	"github.com/openctemio/openctem/server/pkg/codesecret"
 	assetdom "github.com/openctemio/openctem/server/pkg/domain/asset"
 	"github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -65,6 +65,10 @@ type OwnNames interface {
 // looks like a host is masked.
 func (s *MaskingService) SetOwnNames(o OwnNames) { s.ownNames = o }
 
+// SetSecretPlaces wires the look-up of where the leaked secrets are. Without it
+// no code goes to a model.
+func (s *MaskingService) SetSecretPlaces(p codeview.Places) { s.places = p }
+
 // KnownExploited reads the catalog of known exploited vulnerabilities.
 type KnownExploited interface {
 	GetByCVEID(ctx context.Context, cveID string) (*threatintel.KEVEntry, error)
@@ -91,9 +95,11 @@ type MaskingService struct {
 	evidenceStore tenant.AIEvidenceRepository
 	notifier      LooseningNotifier
 	ownNames      OwnNames
-	exploited     KnownExploited
-	log           *logger.Logger
-	now           func() time.Time
+	// places says where the leaked secrets are (codeview). nil: no code.
+	places    codeview.Places
+	exploited KnownExploited
+	log       *logger.Logger
+	now       func() time.Time
 }
 
 // NewMaskingService builds the service. findings, assets and tenants may be
@@ -418,12 +424,19 @@ func (s *MaskingService) maskerInput(ctx context.Context, tid shared.ID, f *vuln
 		return aibundle.Input{}, err
 	}
 	bin.Ransomware = s.usedByRansomware(ctx, f)
+	// The code is checked against the leaked secrets of its files. A failed
+	// read stops the run: no code goes out unchecked.
+	if s.places != nil {
+		if bin.Hidden, err = codeview.Load(ctx, s.places, []*vulnerability.Finding{f}); err != nil {
+			return aibundle.Input{}, fmt.Errorf("masking: code not checked for leaked secrets: %w", err)
+		}
+	}
 	// The code of a secret finding goes to no model, so nothing in it is looked up.
 	secret := f.FindingType() == vulnerability.FindingTypeSecret || f.Source() == vulnerability.FindingSourceSecret
 	if secret || s.ownNames == nil || policy.Real || ceiling != aipolicy.ClassRestricted {
 		return bin, nil
 	}
-	if names := codeNames(f); len(names) > 0 {
+	if names := codeNames(f, bin.Hidden); len(names) > 0 {
 		own, known, err := s.ownNames.OwnNames(ctx, tid, names)
 		switch {
 		case err != nil: // more is masked, nothing is lost
@@ -437,9 +450,10 @@ func (s *MaskingService) maskerInput(ctx context.Context, tid shared.ID, f *vuln
 
 // codeNames are the names in the lines of code a question can hold: the finding's own
 // and those of its data flow.
-func codeNames(f *vulnerability.Finding) []string {
-	names := aimask.CodeNames(aiprompt.CleanStored(codesecret.Mask(f.Snippet()+"\n"+f.ContextSnippet(), f.FilePath()), f.FilePath()).Text, f.FilePath())
-	for _, c := range aiquestion.FlowOf(f).Code {
+func codeNames(f *vulnerability.Finding, leaks codeview.Hidden) []string {
+	code := codeview.For(f, leaks)
+	names := aimask.CodeNames(aiprompt.CleanStored(code.Snippet()+"\n"+code.Context(), f.FilePath()).Text, f.FilePath())
+	for _, c := range aiquestion.FlowOf(f, leaks).Code {
 		names = append(names, aimask.CodeNames(aiprompt.CleanStored(c.Text, c.File).Text, c.File)...)
 	}
 	slices.Sort(names)

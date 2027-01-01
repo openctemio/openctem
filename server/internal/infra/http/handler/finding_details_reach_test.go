@@ -25,7 +25,7 @@ func TestKeptDetails_ReadWithTheFindingOnly(t *testing.T) {
 		}
 		return strings.Contains(string(raw), "KEPT-VALUE")
 	}
-	resp := toFindingResponse(f)
+	resp := toFindingResponse(f, noSecrets(t, f))
 	if !holds(resp) {
 		t.Error("a reader of the finding does not get the kept details")
 	}

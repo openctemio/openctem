@@ -378,7 +378,10 @@ func (s *GroupService) DeleteGroup(ctx context.Context, groupID string, actx aud
 
 	// The bindings and memberships go with the team: read the members first,
 	// then drop their cached permissions.
-	members := s.activeMemberIDs(ctx, g)
+	members, err := s.activeMemberIDs(ctx, g)
+	if err != nil {
+		return err
+	}
 
 	if err := s.repo.Delete(ctx, g.TenantID(), id); err != nil {
 		return err
