@@ -44,6 +44,7 @@ const (
 	// Texts of the evidence that are named in more than one place.
 	detailFieldAround   = "around"
 	detailFieldCode     = "code"
+	detailFieldFlow     = "flow"
 	detailFieldOutput   = "output"
 	detailFieldPackage  = "package"
 	detailFieldRequest  = "request"
@@ -110,7 +111,7 @@ func (s findingSeen) leftOutNames() []string {
 		switch name {
 		case "advice", "closing_note":
 			name = string(findingdetails.PartDescription)
-		case detailFieldRequest, detailFieldResponse, detailFieldOutput, detailFieldPackage, detailFieldCode, detailFieldAround,
+		case detailFieldRequest, detailFieldResponse, detailFieldOutput, detailFieldPackage, detailFieldCode, detailFieldAround, detailFieldFlow,
 			"secret_match", "secret_lines", "secret_rule":
 			name = string(findingdetails.PartEvidence)
 		}
@@ -481,6 +482,7 @@ func eachText(d findingdetails.Details, f func(name, s string) string) findingde
 				e.Around = &a
 			}
 		}
+		e.Flow = eachFlowText(d.Evidence.Flow, f)
 		d.Evidence = &e
 		if e == (findingdetails.Texts{}) {
 			d.Evidence = nil
@@ -502,4 +504,22 @@ func eachText(d findingdetails.Details, f func(name, s string) string) findingde
 	}
 	d.Comments = comments
 	return d
+}
+
+// eachFlowText is eachText for a data flow: a piece of code without text and a
+// flow without anything left go.
+func eachFlowText(flow *findingdetails.DataFlow, f func(name, s string) string) *findingdetails.DataFlow {
+	if flow == nil {
+		return nil
+	}
+	out := findingdetails.DataFlow{Steps: f(detailFieldFlow, flow.Steps), Notes: flow.Notes}
+	for _, c := range flow.Code {
+		if c.Text = f(detailFieldFlow, c.Text); c.Text != "" {
+			out.Code = append(out.Code, c)
+		}
+	}
+	if out.Steps == "" && len(out.Code) == 0 {
+		return nil
+	}
+	return &out
 }
