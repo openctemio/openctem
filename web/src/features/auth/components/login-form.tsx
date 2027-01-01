@@ -191,6 +191,8 @@ export function LoginForm({
   // loads, the block keeps its place (SocialProviderButtons).
   const { data: authProviders, error: authProvidersError } = useAuthProviders()
   const emailUnavailable = useEmailUnavailable()
+  // Without email there is no reset to ask for: the administrator hands one out.
+  const lockHintKey = emailUnavailable ? 'auth.login.lockHintNoEmail' : 'auth.login.lockHint'
 
   // Check for error from OAuth/SSO callback
   // Only a known code's message is shown, never the raw parameter: a crafted
@@ -399,7 +401,7 @@ export function LoginForm({
       setFailure(t('auth.login.emailNotVerified', 'Your email address is not verified yet.'))
     } else if (result.code === 'CAPTCHA_REQUIRED') {
       setCaptchaRequired(true)
-      setFailure(`${t('auth.login.captchaRequired')} ${t('auth.login.lockHint')}`)
+      setFailure(`${t('auth.login.captchaRequired')} ${t(lockHintKey)}`)
     } else {
       const text = authErrorText(
         result.code,
@@ -410,9 +412,7 @@ export function LoginForm({
       if (result.code === 'INVALID_CREDENTIALS') setPasswordRefused(true)
       // Every account's refusal says it, so it tells nobody whether this one is
       // locked, and the person with the right password learns why it may fail.
-      setFailure(
-        result.code === 'INVALID_CREDENTIALS' ? `${text} ${t('auth.login.lockHint')}` : text
-      )
+      setFailure(result.code === 'INVALID_CREDENTIALS' ? `${text} ${t(lockHintKey)}` : text)
     }
   }
 

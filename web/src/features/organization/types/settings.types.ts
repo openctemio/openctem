@@ -17,6 +17,8 @@ import type {
 export interface GeneralSettings {
   timezone: string
   language: string
+  /** The language the organization chose, absent when it chose none. */
+  write_language?: string
   industry: string
   website: string
 }
@@ -469,11 +471,17 @@ export const VALID_TIMEZONES = [
 
 export const VALID_LANGUAGES = [
   { value: 'en', label: 'English' },
-  { value: 'vi', label: 'Tieng Viet' },
-  { value: 'ja', label: 'Japanese' },
-  { value: 'ko', label: 'Korean' },
-  { value: 'zh', label: 'Chinese' },
+  { value: 'vi', label: 'Tiếng Việt' },
+  { value: 'ja', label: '日本語' },
+  { value: 'ko', label: '한국어' },
+  { value: 'zh', label: '中文' },
 ] as const
+
+/**
+ * The languages the field offers: those the interface and the mail are written
+ * in. A stored one outside this list is still shown by its name.
+ */
+export const OFFERED_LANGUAGES = ['en', 'vi'] as const
 
 export const VALID_INDUSTRIES = [
   { value: 'technology', label: 'Technology' },

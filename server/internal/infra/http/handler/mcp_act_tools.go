@@ -11,7 +11,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
-	"slices"
 	"time"
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
@@ -19,7 +18,6 @@ import (
 	mcpoauthapp "github.com/openctemio/openctem/server/internal/app/mcpoauth"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
-	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
 	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -222,25 +220,4 @@ func noticeCount(m *notificationdom.Message, key string) int {
 		}
 	}
 	return 0
-}
-
-// scopesToAskFor names the scopes that would let the caller use perm. For a
-// tool that changes something itself (write) it is the widest the
-// organization offers, so the person allows once; for every other tool, and
-// where none is offered, the narrower ones.
-func scopesToAskFor(offered []string, perm string, write bool) []mcpoauth.Scope {
-	all := mcpoauth.ScopesFor(perm)
-	wide := []mcpoauth.Scope{mcpoauth.ScopeWrite, mcpoauth.ScopeFindingsWork, mcpoauth.ScopeWork}
-	if write {
-		for _, s := range wide {
-			if slices.Contains(all, s) && (len(offered) == 0 || slices.Contains(offered, string(s))) {
-				return []mcpoauth.Scope{s}
-			}
-		}
-	}
-	narrow := slices.DeleteFunc(slices.Clone(all), func(s mcpoauth.Scope) bool { return s == mcpoauth.ScopeRead || slices.Contains(wide, s) })
-	if len(narrow) == 0 {
-		return all // a kind of work that has no scope of its own
-	}
-	return narrow
 }

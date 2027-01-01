@@ -120,7 +120,8 @@ Prefixes the API owns: `APP_`, `BRAND_`, `SERVER_`, `DB_`, `REDIS_`, `LOG_`, `AU
 | `LOG_SAMPLING_ENABLED` | bool | `false` |  |  | Sample repeated log records (same level and message) to bound log volume. |
 | `LOG_SAMPLING_RATE` | float | `0.1` |  |  | Fraction (0.0 to 1.0) of records kept above the threshold. |
 | `LOG_SAMPLING_THRESHOLD` | int | `100` |  |  | Identical records per second always written before sampling starts. |
-| `LOG_SLOW_REQUEST_SECONDS` | int | `5` |  |  | A request slower than this is logged at WARN as `slow http request`. `0` turns it off. |
+| `LOG_SLOW_DB_CALL_MS` | int | `2000` |  |  | A database call that takes this many milliseconds or longer is logged as `slow database call` with the function that made it, without statement text. At most 20 lines a minute. `0` turns it off. |
+| `LOG_SLOW_REQUEST_SECONDS` | int | `2` |  |  | A request slower than this is logged at WARN as `slow http request`, with its route and its database calls and time. Downloads and streams are left out. `0` turns it off. |
 
 ### Encryption keys
 
@@ -146,10 +147,10 @@ Prefixes the API owns: `APP_`, `BRAND_`, `SERVER_`, `DB_`, `REDIS_`, `LOG_`, `AU
 | `AUTH_EMAIL_VERIFICATION_DURATION` | duration | `24h` |  |  | Lifetime of an email verification link. |
 | `AUTH_JWT_ISSUER` | string | `api` |  |  | `iss` claim of issued tokens. |
 | `AUTH_JWT_SECRET` | string | empty |  | yes | HMAC secret that signs session tokens. Unset: derived from `APP_ENCRYPTION_KEY` (HKDF, 64 bytes), so rotating the encryption key also signs every user out; set it (at least 64 characters in production: `openssl rand -hex 64`) to rotate the two independently. Changing it signs every user out. |
-| `AUTH_LOCKOUT_DURATION` | duration | `15m` |  |  | How long the first lock of an account lasts. Each further run of `AUTH_MAX_LOGIN_ATTEMPTS` failures doubles it, up to 24 hours. |
+| `AUTH_LOCKOUT_DURATION` | duration | `15m` |  |  | How long the first pause after wrong sign-in tries lasts. Each further run of `AUTH_MAX_LOGIN_ATTEMPTS` failures doubles it, up to 24 hours. The count shared by places never used for a sign-in pauses four times as long. |
 | `AUTH_MAX_ACTIVE_SESSIONS` | int | `10` |  |  | Concurrent sessions per user. |
 | `AUTH_MFA_FLOOR` | string | empty |  |  | Default of the console setting auth.mfa (the lowest two-factor requirement of every organization, which an organization may only raise) until a super admin stores a value: `none`, `admins` (owners, administrators and members holding a privileged role) or `everyone`. Unset: `admins`. An installation that already had users when this setting shipped keeps `none` until its operator raises it (a seeded row); a managed service (`MANAGED_SERVICE=true`) ignores that seed. People get 14 days (existing members) or 7 days (new accounts) before sign-in is gated; creating API keys, sensor tokens and integration secrets needs a second factor from the start. |
-| `AUTH_MAX_LOGIN_ATTEMPTS` | int | `5` |  |  | Failed sign-ins before the account is locked. This many failures age away for each 24 hours without a failure or a lock. |
+| `AUTH_MAX_LOGIN_ATTEMPTS` | int | `5` |  |  | Failed tries from one browser or network before sign-in from it pauses. Places never used for a sign-in share four times this number. One run of failures ages away for each 24 hours without a failure or a pause. |
 | `AUTH_PASSWORD_MIN_LENGTH` | int | `12` |  |  | Minimum password length. At least 6; at least 8 in production. |
 | `AUTH_PASSWORD_REQUIRE_LOWERCASE` | bool | `true` |  |  | Require a lowercase letter. |
 | `AUTH_PASSWORD_REQUIRE_NUMBER` | bool | `true` |  |  | Require a digit. |

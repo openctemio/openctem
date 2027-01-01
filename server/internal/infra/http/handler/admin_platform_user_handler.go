@@ -108,6 +108,10 @@ type AdminPlatformUserResponse struct {
 	LockedUntil   *time.Time `json:"locked_until,omitempty"`
 	// FailedLogins are the failures that still count towards a lock.
 	FailedLogins int `json:"failed_logins"`
+	// Places (a browser, a network, the code step, own checks) paused on their
+	// own, and when the last of them opens again.
+	PausedPlaces int        `json:"paused_places"`
+	PausedUntil  *time.Time `json:"paused_until,omitempty"`
 	// The last counted failure; a try during a lock is not counted. The
 	// reason is wrong_password or wrong_code, absent when neither fits.
 	LastFailedLoginAt     *time.Time `json:"last_failed_login_at,omitempty"`
@@ -224,6 +228,7 @@ func toPlatformUserResponse(s postgres.PlatformUserSummary, now time.Time) Admin
 		ID: s.ID, Email: s.Email, Name: s.Name, Status: s.Status, AuthProvider: s.AuthProvider,
 		EmailVerified: s.EmailVerified, Locked: s.LockedUntil != nil && s.LockedUntil.After(now),
 		LockedUntil: s.LockedUntil, FailedLogins: s.FailedLogins,
+		PausedPlaces: s.PausedPlaces, PausedUntil: s.PausedUntil,
 		LastFailedLoginAt: s.LastFailedLoginAt, LastFailedLoginReason: s.LastFailedLoginReason, LastLoginAt: s.LastLoginAt,
 		CreatedAt: s.CreatedAt, Memberships: s.Memberships, MFAEnabled: s.MFAEnabled,
 		IsPlatformAdmin: s.IsPlatformAdmin, Erased: s.Erased,
