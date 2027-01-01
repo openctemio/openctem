@@ -19,6 +19,13 @@ import {
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { useTranslation } from '@/context/i18n-provider'
 import { useTenant } from '@/context/tenant-provider'
 import { useAppHost } from '@/hooks/use-app-origin'
@@ -44,6 +51,7 @@ import {
 import { TimezoneSelect } from '@/features/scans/components/timezone-select'
 import { DashboardDataCard } from './dashboard-data-card'
 import { DeleteOrganizationItem } from './delete-organization'
+import { OFFERED_LANGUAGES, VALID_LANGUAGES } from '../types/settings.types'
 import {
   StorageConfigSection,
   type StorageConfigHandle,
@@ -58,7 +66,7 @@ const TAB_SECTION: Record<string, string> = {
 
 const EMPTY_GENERAL: GeneralSettingsValues = {
   timezone: 'UTC',
-  language: 'en',
+  language: '',
   industry: '',
   website: '',
 }
@@ -67,6 +75,13 @@ const EMPTY_GENERAL: GeneralSettingsValues = {
 const ORG_FIELDS = ['name', 'slug', 'website', 'timezone'] as const
 type OrgField = (typeof ORG_FIELDS)[number]
 type FieldErrors = Partial<Record<OrgField, string>>
+
+/** The select's value for "no language chosen" (an item cannot be ''). */
+const NOT_CHOSEN = 'none'
+
+/** A language by its own name; an unknown code as it is. */
+const languageName = (code: string) =>
+  VALID_LANGUAGES.find((l) => l.value === code)?.label ?? code
 
 /** An http or https address with a host, as the Website field takes. */
 function isWebAddress(value: string): boolean {
@@ -146,7 +161,7 @@ export function GeneralSettings() {
   const savedGeneral = useMemo<GeneralSettingsValues>(
     () => ({
       timezone: settings?.general.timezone || 'UTC',
-      language: settings?.general.language || 'en',
+      language: settings?.general.write_language || '',
       industry: settings?.general.industry || '',
       website: settings?.general.website || '',
     }),
@@ -227,6 +242,7 @@ export function GeneralSettings() {
       if (general.website !== savedGeneral.website) out.push(t('org.general.website', 'Website'))
       if (general.timezone !== savedGeneral.timezone)
         out.push(t('org.general.timezone', 'Time zone'))
+      if (plan.general.language) out.push(t('org.general.language', 'Language'))
     }
     if (plan.branding) out.push(t('org.general.logo', 'Logo'))
     if (storage.dirty) out.push(t('org.general.tab.storage', 'File storage'))
@@ -361,6 +377,12 @@ export function GeneralSettings() {
     logoDraft === null ? undefined : safeImageSrc(logoDraft ?? (branding.logo_data || logoSrc))
   const hasLogo = logoDraft === undefined && Boolean(logoSrc || currentTenant?.logo_url)
   const savedName = currentTenant?.name || ''
+  const notChosen = t('org.general.languageNotChosen', 'Not chosen')
+  // The offered languages, and the stored one when it is not among them.
+  const languages: string[] = [...OFFERED_LANGUAGES]
+  if (savedGeneral.language && !languages.includes(savedGeneral.language)) {
+    languages.push(savedGeneral.language)
+  }
 
   return (
     <SettingsPage title={title} description={description} readOnly={!canUpdateTenant}>
@@ -540,6 +562,48 @@ export function GeneralSettings() {
                 }
               </SettingsField>
             </div>
+            <SettingsField
+              id="org-language"
+              label={t('org.general.language', 'Language')}
+              hint={t(
+                'org.general.languageHelp',
+                'What AI writes here, and mail to people who have not chosen a language.'
+              )}
+            >
+              {(control) =>
+                canUpdateTenant ? (
+                  <Select
+                    value={general.language || NOT_CHOSEN}
+                    onValueChange={(value) =>
+                      setGeneral((g) => ({
+                        ...g,
+                        language: value === NOT_CHOSEN ? '' : value,
+                      }))
+                    }
+                  >
+                    <SelectTrigger {...control} className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {/* A choice once saved is not taken back. */}
+                      {!savedGeneral.language && (
+                        <SelectItem value={NOT_CHOSEN}>{notChosen}</SelectItem>
+                      )}
+                      {languages.map((code) => (
+                        <SelectItem key={code} value={code}>
+                          {languageName(code)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                ) : (
+                  <SettingsValue
+                    {...control}
+                    value={general.language ? languageName(general.language) : notChosen}
+                  />
+                )
+              }
+            </SettingsField>
           </SettingsFieldGrid>
           <OrganizationRegion slug={currentTenant?.slug} />
         </SettingsBlock>

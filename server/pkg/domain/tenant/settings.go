@@ -202,6 +202,9 @@ type GeneralSettings struct {
 	Language string `json:"language"` // e.g., "en", "vi"
 	Industry string `json:"industry"` // e.g., "technology", "finance", "healthcare"
 	Website  string `json:"website"`  // Company website URL
+	// LanguageChosen says that somebody set Language. The stored default "en"
+	// without it is not a choice. The server sets it; no request carries it.
+	LanguageChosen bool `json:"language_chosen,omitempty"`
 }
 
 // Location is the organization's time zone, UTC when none is set or the stored
@@ -950,6 +953,15 @@ func (s *GeneralSettings) Validate() error {
 		}
 	}
 	return nil
+}
+
+// WriteLanguage is the code of the language people and AI applications write
+// stored text in, and "" when the organization has not chosen one.
+func (s *GeneralSettings) WriteLanguage() string {
+	if s.Language == "" || !isValidLanguage(s.Language) || s.Language == "en" && !s.LanguageChosen {
+		return ""
+	}
+	return s.Language
 }
 
 // Validate validates security settings.
