@@ -94,7 +94,7 @@
   "queryFields.findings.fixed_on_branch_id": "Mã định danh của nhánh đã sửa phát hiện",
   "queryFields.findings.fixed_on_default_open_on_protected": "Đã sửa ở nhánh mặc định, còn mở ở một nhánh được bảo vệ",
   "queryFields.findings.id": "Mã định danh của chính phát hiện này",
-  "queryFields.findings.informational": "Mức info hoặc không có: không SLA, ưu tiên thấp nhất",
+  "queryFields.findings.informational": "Mức info hoặc không có, và không phải P0, P1, P2: không SLA, ưu tiên thấp nhất",
   "queryFields.findings.is_in_kev": "Nằm trong danh sách đã bị khai thác",
   "queryFields.findings.is_reachable": "Đoạn mã có lỗ hổng có thể được gọi tới",
   "queryFields.findings.kev_past_due": "Bị khai thác đã biết và đã quá hạn CISA",

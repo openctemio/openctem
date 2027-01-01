@@ -259,7 +259,7 @@ const slaBreakdownSelect = `
 		COUNT(*) FILTER (WHERE sla_status IN ('exceeded','overdue') AND severity = 'high'),
 		COUNT(*) FILTER (WHERE sla_status IN ('exceeded','overdue') AND severity = 'medium'),
 		COUNT(*) FILTER (WHERE sla_status IN ('exceeded','overdue') AND severity = 'low'),
-		COUNT(*) FILTER (WHERE sla_status IN ('exceeded','overdue') AND severity IN ('info','none'))
+		COUNT(*) FILTER (WHERE sla_status IN ('exceeded','overdue') AND severity IN ` + vulnerability.InformationalSeveritiesSQL + `)
 	FROM findings
 `
 

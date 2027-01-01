@@ -351,7 +351,7 @@ var mcpFindingListSchema = `{"type":"object","properties":{` +
 	`"practice":{"type":"string","description":"comma list of aspm|infra|external|cloud|compliance|offensive|identity|runtime|other; compliance = benchmark check results"},` +
 	`"exclude_practice":{"type":"string","description":"comma list of practices to leave out, e.g. compliance for vulnerabilities only"},` +
 	`"compliance_result":{"type":"string","description":"comma list of pass|fail|manual|not_applicable|error|unknown (benchmark check result)"},` +
-	`"informational":{"type":"boolean","description":"only informational findings (severity info or none), or false for none of them"},` +
+	`"informational":{"type":"boolean","description":"only informational findings (severity info or none, not P0 to P2), or false for none of them"},` +
 	`"search":{"type":"string","description":"free text over title, rule, CVE and asset name, and the file where details of findings are allowed; for a host use asset_name"},` +
 	`"asset_id":{"type":"string","description":"comma list of asset UUIDs"},` +
 	`"asset_type":{"type":"string","description":"comma list of asset types, e.g. domain,subdomain,repository"},` +

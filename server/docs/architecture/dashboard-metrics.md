@@ -16,6 +16,19 @@ what the figures mean.
   in-review finding), outside branch-only findings, and follows the viewer's
   data scope and the pentest member-visibility rule.
 
+## Open findings and informational findings
+
+A finding is **informational** when its severity is info or none and its
+priority is not P0, P1 or P2. An info or none finding that is exploited
+(P0 to P2) is work, not informational. An informational finding is still open:
+nothing is closed, deleted or hidden from the record.
+
+The definition is written once (`vulnerability.InformationalSQL` and
+`Finding.CountsAsInformational`, which a test compares over every severity and
+class). The `informational` filter of the findings list uses it. A test
+(`TestOpenFindingQueriesSeparateInformational`) fails when a query over open
+findings neither applies it nor records why it does not.
+
 ## Finding stats (`GET /dashboard/stats`)
 
 | Field | Formula |

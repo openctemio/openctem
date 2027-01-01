@@ -347,7 +347,7 @@ func (r *DashboardRepository) GetFindingTrend(ctx context.Context, tenantID shar
 				COUNT(*) FILTER (WHERE f.severity = 'high') AS high,
 				COUNT(*) FILTER (WHERE f.severity = 'medium') AS medium,
 				COUNT(*) FILTER (WHERE f.severity = 'low') AS low,
-				COUNT(*) FILTER (WHERE f.severity IN ('info', 'none')) AS info
+				COUNT(*) FILTER (WHERE f.severity IN `+vulnerability.InformationalSeveritiesSQL+`) AS info
 			FROM findings f
 			WHERE f.tenant_id = $1
 				AND f.created_at >= `+sqlday.Start("date_trunc('month', "+sqlday.Now+") - ($2::int - 1) * interval '1 month'")+`
@@ -1022,7 +1022,7 @@ func (r *DashboardRepository) GetMTTRAnalytics(ctx context.Context, tenantID sha
 			AVG(hrs) FILTER(WHERE severity = 'high'),
 			AVG(hrs) FILTER(WHERE severity = 'medium'),
 			AVG(hrs) FILTER(WHERE severity = 'low'),
-			AVG(hrs) FILTER(WHERE severity IN ('info', 'none')),
+			AVG(hrs) FILTER(WHERE severity IN ` + vulnerability.InformationalSeveritiesSQL + `),
 			AVG(hrs) FILTER(WHERE priority_class = 'P0'),
 			AVG(hrs) FILTER(WHERE priority_class = 'P1'),
 			AVG(hrs) FILTER(WHERE priority_class = 'P2'),

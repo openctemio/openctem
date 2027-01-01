@@ -79,7 +79,7 @@ func (r *FindingRemediationKeyRepository) ListGroups(ctx context.Context, tenant
 		       COUNT(*) FILTER (WHERE f.severity = 'high')::int AS high,
 		       COUNT(*) FILTER (WHERE f.severity = 'medium')::int AS medium,
 		       COUNT(*) FILTER (WHERE f.severity = 'low')::int AS low,
-		       COUNT(*) FILTER (WHERE f.severity IN ('info', 'none'))::int AS info
+		       COUNT(*) FILTER (WHERE f.severity IN ` + vulnerability.InformationalSeveritiesSQL + `)::int AS info
 		FROM finding_remediation_keys frk
 		JOIN findings f ON f.id = frk.finding_id AND f.tenant_id = frk.tenant_id
 		WHERE frk.tenant_id = $1
