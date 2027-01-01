@@ -29,7 +29,7 @@ import (
 // connectionOf accepts every access token as p.
 type connectionOf struct{ p *mcpoauthapp.Principal }
 
-func (c *connectionOf) AuthenticateAccessToken(context.Context, string, string, mcpoauthapp.DPoPRequest) (*mcpoauthapp.Principal, error) {
+func (c *connectionOf) AuthenticateAccessToken(context.Context, string, string, *shared.ID, mcpoauthapp.DPoPRequest) (*mcpoauthapp.Principal, error) {
 	return c.p, nil
 }
 

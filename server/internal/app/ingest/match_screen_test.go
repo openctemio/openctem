@@ -115,10 +115,11 @@ func TestScreenMatch(t *testing.T) {
 			}},
 		},
 		{
-			name: "origin's own 403 page through the edge is not an edge page",
+			name: "origin's own 403 page through the edge is not an edge page, and still only a refusal",
 			finding: ctis.Finding{EvidenceItems: []ctis.EvidenceItem{
 				httpEvidence(403, originForbiddenBody, "Server", "cloudflare", "Cf-Ray", "0-EXA"),
 			}},
+			want: []string{vulnerability.HoldRefusedResponse},
 		},
 		{
 			name:    "clean application answer",
@@ -142,6 +143,7 @@ func TestScreenMatch(t *testing.T) {
 				e.HTTP.Response.BodyEncoding = ctis.BodyEncodingBase64
 				return e
 			}()}},
+			want: []string{vulnerability.HoldRefusedResponse},
 		},
 	}
 	for _, tt := range tests {
@@ -201,7 +203,7 @@ func TestBuildFinding_HoldsMatchOnEdgeChallenge(t *testing.T) {
 	assert.Len(t, screenHeld([]*vulnerability.Finding{f}), 1)
 
 	clean := *cf
-	clean.EvidenceItems = []ctis.EvidenceItem{httpEvidence(401, "", "Www-Authenticate", `Basic realm="JBoss JMX Console"`)}
+	clean.EvidenceItems = []ctis.EvidenceItem{httpEvidence(200, "<title>JBoss JMX Console</title>")}
 	f2, err := p.buildFinding(context.Background(), shared.NewID(), assetID, nil, shared.NewID(), report, &clean, fp, base, nil)
 	require.NoError(t, err)
 	assert.False(t, f2.IsHeld(), "a match on the application's own answer is not held")

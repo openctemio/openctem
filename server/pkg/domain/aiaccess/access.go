@@ -99,6 +99,24 @@ type Entry struct {
 	AddedAt             time.Time
 	// GivesFindings: the role of the person lets them give findings to AI.
 	GivesFindings bool
+	// Roles are the roles of a person, those through a group included, without the
+	// entry on this list itself. By name.
+	Roles []Role
+}
+
+// Role names one role of a person.
+type Role struct {
+	ID         shared.ID
+	Name, Slug string
+	System     bool // built in
+}
+
+// NotListed is who could use AI for more and is not on the list. Total counts all
+// of them, People are the first MaxAtOnce by name. Holders, when one role was
+// asked for, is how many people who may act now hold it.
+type NotListed struct {
+	People         []Entry
+	Total, Holders int
 }
 
 // Page is one page of the list. Total counts the lines the filter finds, People
@@ -140,6 +158,9 @@ type Repository interface {
 	// Lately is who used AI in the last 30 days, may be given it and cannot use it
 	// now; who used it last comes first. At most MaxAtOnce.
 	Lately(ctx context.Context, tenant shared.ID) ([]Entry, error)
+	// NotListed is who may act now and is not on the list: whose role lets them
+	// give findings to AI, or, with a role, everybody who holds that role.
+	NotListed(ctx context.Context, tenant shared.ID, role *shared.ID) (NotListed, error)
 	// Candidates are the people who may hold a level and the active groups, on the
 	// list or not, that the search finds: groups first, then by name. total is how
 	// many there are beyond limit.

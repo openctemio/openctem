@@ -490,8 +490,14 @@ func TestMemberLifecycle_EraseAnonymisesAndKeepsReferences(t *testing.T) {
 	if _, err := f.db.ExecContext(ctx, `UPDATE findings SET created_by = $1 WHERE id = $2 AND tenant_id = $3`, uid, f.findingID.String(), tid); err != nil {
 		t.Fatalf("set created_by: %v", err)
 	}
+	if _, err := f.db.ExecContext(ctx, `INSERT INTO sign_in_doors (user_id, kind, door_key) VALUES ($1, 'network', '\\x01')`, uid); err != nil {
+		t.Fatalf("sign-in row: %v", err)
+	}
 	if err := f.svc.EraseMemberPersonalData(ctx, f.mshipID.String(), f.ownerCtx()); err != nil {
 		t.Fatalf("erase: %v", err)
+	}
+	if got := f.count(t, `SELECT COUNT(*) FROM sign_in_doors WHERE user_id = $1`, uid); got != 0 {
+		t.Error("erase left the account's sign-in rows")
 	}
 	var name, email, status string
 	var erased sql.NullTime

@@ -236,6 +236,8 @@
   "common.notWaiting": "Not waiting for a decision",
   "common.nothingToExport": "No data to export",
   "common.oneTimeGuard.cancel": "Keep open",
+  "common.oneTimeGuard.code.desc": "It is shown only once, so copy it before you close this window.",
+  "common.oneTimeGuard.code.title": "Close without copying?",
   "common.oneTimeGuard.confirm": "Close anyway",
   "common.oneTimeGuard.key.desc": "The key is shown once. If you close this window without copying it, you must make a new key.",
   "common.oneTimeGuard.key.title": "Close without copying the key?",

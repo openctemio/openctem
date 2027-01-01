@@ -4,7 +4,7 @@ description: Lists what one person should work on now, most urgent first, with t
 license: Apache-2.0
 compatibility: Needs the MCP server of OpenCTEM 0.38.2 or later, or the Atlassian MCP connector for Jira, or both. Reads only. No scripts, no internet access.
 metadata:
-  version: "2.1.2"
+  version: "2.2.0"
   openctem-min-version: "0.38.2"
   openctem-tools: "list_findings my_work explain_finding_priority list_tasks about_connection"
   openctem-optional-tools: "my_work explain_finding_priority list_tasks about_connection"
@@ -57,7 +57,7 @@ Keep `state`: without it, closed findings come back too. `me` covers findings as
 
 The rows are in `untrusted_data.findings`. `total` is the full count. Do not page through everything: 25 rows for each question are enough to choose from.
 
-**3. Put the rows in order.** Join rows with the same `id`. Judge each row by its own `kev`, `sla_status` and `priority_class`, not by the question that returned it. Order: known to be exploited and past the deadline, then known to be exploited, then past the deadline, then P0, P1, then deadline close. Inside a group the earliest `sla_deadline` comes first.
+**3. Put the rows in order.** Join rows with the same `id`. Judge each row by its own `kev`, `sla_status` and `priority_class`, not by the question that returned it. Order: P0 or known to be exploited and past the deadline, then P0 or known to be exploited, then past the deadline, then P1, then deadline close. Severity changes nothing in this order. Inside a group the earliest `sla_deadline` comes first.
 
 `turn` says who has to act: check, fix, approver or platform. An item that waits for somebody else (approver, or platform) is not this person's work now: name it in one line at the end.
 

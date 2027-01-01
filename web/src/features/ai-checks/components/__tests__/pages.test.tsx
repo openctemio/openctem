@@ -142,6 +142,7 @@ describe('the list of AI work with nothing in it', () => {
       [questions('needs_look')]: { data: [], counts: none, total: 0, page: 1, per_page: 25 },
       [list]: { data: rows, total: rows.length, page: 1, per_page: 25, total_pages: 1 },
       '/api/v1/findings/ai-triage/config': config,
+      '/api/v1/mcp-access/my-connections': { data: [] },
     })
     show(<AIWorkListPage />)
   }

@@ -61,8 +61,12 @@ psql "postgres://postgres@db-host:5432/openctem" -v ON_ERROR_STOP=1 \
 
 `app_user` and `migrator_user` default to `openctem_app` and
 `openctem_migrator`. A password variable left empty keeps the role's current
-password. The script turns statement logging off for its own session, so the
-passwords do not reach the server log.
+password. For its own session the script turns statement logging off, also for
+a failing command (`log_min_error_statement = panic`), and keeps its commands
+out of statement statistics (`pg_stat_statements.track_utility = off`), so the
+passwords are recorded in neither. A role command you type by hand is recorded
+as written: set the same first, or use `\password` in `psql`, which sends only
+the hash.
 
 It is idempotent. It:
 

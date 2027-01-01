@@ -80,11 +80,15 @@ type mcpFindingReader interface {
 	// filter, as the caller, with a total that stops at 10,000: list_findings
 	// reads it.
 	ListFindingsBySpec(ctx context.Context, c finding.FilterCaller, spec *filterspec.Spec) (finding.FindingListPage, error)
+	// CountHeldBySpec counts the held findings the same filter selects.
+	CountHeldBySpec(ctx context.Context, c finding.FilterCaller, spec *filterspec.Spec) (int64, error)
 	// FindingTurns says whose turn each finding is; the findings come from a
 	// read as the caller.
 	FindingTurns(ctx context.Context, tenantID string, findings []*vulnerability.Finding) (map[shared.ID]vulnerability.FindingTurn, error)
 	// FindingPeople says who checks each finding and who decided last.
 	FindingPeople(ctx context.Context, tenantID string, findings []*vulnerability.Finding) (map[shared.ID]vulnerability.FindingPeople, error)
+	// FindingAIChecks says what an AI last concluded about each finding.
+	FindingAIChecks(ctx context.Context, tenantID string, findings []*vulnerability.Finding) (map[shared.ID]vulnerability.FindingAICheck, error)
 	// GetFindingWithScope enforces the caller's data-scope + pentest membership
 	// (never the admin-bypass GetFinding).
 	GetFindingWithScope(ctx context.Context, tenantID, findingID, actingUserID string, isAdmin bool) (*vulnerability.Finding, error)
@@ -215,6 +219,10 @@ type mcpTool struct {
 	// normalize turns a call into the one shape, before its digest.
 	oldArgs   []string
 	normalize func(args map[string]any) error
+	// byRecord: the person may confirm some records of a change and leave the
+	// rest. Only a tool whose carry changes exactly the items it is given may
+	// set it; never a permanent deletion or a wider scope.
+	byRecord bool
 	// check refuses a call that cannot be read before it is counted against
 	// any limit.
 	check func(args json.RawMessage) error
@@ -303,6 +311,7 @@ type MCPHandler struct {
 	// check_scope (SetScopeCheck).
 	scopeTargets  scopeauth.Targets
 	scopeRoots    scopeauth.Roots
+	scopeGate     mcpScopeGate
 	scopePrograms mcpProgramMembers
 	scopeLimiter  *tenantRateLimiter
 	// unknownNames bounds the audit entries of calls that name no tool.
@@ -321,8 +330,11 @@ type MCPHandler struct {
 	// withdraw_request (SetActTools).
 	policies        mcpAIPolicyReader
 	actHour, actDay ActCounter
+	keyRefused      ActCounter
 	actRecords      RecordCounter
 	acts            MCPActServices
+	// challenges counts the scopes an application was told to ask for.
+	challenges ActCounter
 	// signIns and signInRules are SetSignInCheck.
 	signIns     middleware.RecentAuthChecker
 	signInRules middleware.StepUpPolicyProvider
@@ -341,6 +353,8 @@ type MCPHandler struct {
 	// organizations and people back about_connection (SetIdentity).
 	organizations mcpOrganizationReader
 	people        mcpPersonReader
+	// repositories backs code_access.source (SetConfirmedRepositories).
+	repositories mcpConfirmedRepositories
 	// details backs include of get_finding (SetFindingDetails).
 	details      mcpDetailsReader
 	detailsReads *hourWindow
@@ -411,6 +425,8 @@ func NewMCPHandler(
 		unknownNames: newTenantRateLimiter(mcpUnknownNamePerMinute, mcpUnknownNameBurst),
 		actHour:      newMemoryActCounter(MCPActsPerHour, time.Hour),
 		actDay:       newMemoryActCounter(MCPActsPerDay, 24*time.Hour),
+		challenges:   newMemoryActCounter(1, MCPChallengeWait),
+		keyRefused:   newMemoryActCounter(1, MCPKeyRefusedWindow),
 		actRecords:   newMemoryActCounter(MCPActRecordsPerDay, 24*time.Hour),
 	}
 	h.tools = slices.Concat(h.buildTools(), h.buildGuideTools(), h.buildFinderTools())
@@ -423,6 +439,38 @@ func NewMCPHandler(
 // outcome). Nil-safe: when unset, tool calls run identically minus the audit.
 func (h *MCPHandler) SetAuditService(svc *auditapp.AuditService) {
 	h.audit = svc
+}
+
+// MCPKeyRefusedWindow is how long one audit entry stands for further tries of
+// the same key at another organization's address.
+const MCPKeyRefusedWindow = time.Hour
+
+// SetKeyRefusedLimit sets the counter that keeps those entries to one per
+// window across replicas. Without it the handler counts in memory.
+func (h *MCPHandler) SetKeyRefusedLimit(c ActCounter) { h.keyRefused = c }
+
+// KeyAtOtherAddress records, in the key's own organization, that an API key
+// was presented at another organization's address. One entry a window for a
+// key, whatever addresses it tries. The other organization is not named.
+func (h *MCPHandler) KeyAtOtherAddress(r *http.Request) {
+	ctx := r.Context()
+	keyID, tenantID := middleware.GetAPIKeyID(ctx), middleware.GetTenantID(ctx)
+	if h.audit == nil || keyID == "" || tenantID == "" {
+		return
+	}
+	// A counter that cannot be read must not lose the entry.
+	res, err := h.keyRefused.Allow(ctx, keyID)
+	if err != nil {
+		h.logger.Warn("mcp: count refused key", "error", logger.SanitizeError(err))
+	} else if !res.Allowed {
+		return
+	}
+	event := auditapp.NewDeniedEvent(auditdom.ActionMCPKeyRefused, auditdom.ResourceTypeAPIKey, keyID, "another_organization_address").
+		WithSeverity(auditdom.SeverityMedium).
+		WithMessage("API key refused at the MCP address of another organization").
+		WithMetadata("api_key_id", keyID).
+		WithMetadata("api_key_prefix", middleware.GetAPIKeyPrefix(ctx))
+	auditapp.RecordOrWarn(ctx, h.logger, h.audit, mcpAuditContext(r, tenantID), event)
 }
 
 // ServeHTTP handles a single JSON-RPC 2.0 request over HTTP POST. The tenant is
@@ -470,7 +518,7 @@ func (h *MCPHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.logger.Warn("mcp: organization policy", "error", logger.SanitizeError(err))
 		const msg = "the organization's settings could not be read; try again"
 		if req.Method == "tools/call" { // a result, so that the model reads why
-			named := h.withOrganizationName(r.Context(), tenantID, "")
+			named := h.withOrganization(r.Context(), tenantID, "", "")
 			h.writeResult(w, req.ID, nameOrganization(named, toolErrorResult(mcpError{Code: mcpErrInternal, Message: msg, Retryable: true})))
 			return
 		}
@@ -522,7 +570,7 @@ func (h *MCPHandler) initializeResult() map[string]any {
 			"remediation groups (solution families), compliance posture, assets, and " +
 			"the pentest campaigns the person is a member of (start with list_campaigns or my_work). " +
 			"Prompts draft pentest report sections from the same findings the delivered report uses. " +
-			"Not every tool is in the list: find_tools finds more, for scans, tickets, tasks, reports, scope and pentest. A tool named in a " +
+			"Not every tool is in the list: find_tools finds more, for tasks, retests, reports, scope and pentest. A tool named in a " +
 			"guide that is not in your list runs with read_with or change_with. " +
 			"A tool that changes data does it at once, in the person's name: use it only for what the person asked for. " +
 			"Only where the person or their organization wants to be asked does it answer confirmation_required with a link " +
@@ -540,13 +588,13 @@ func (h *MCPHandler) toolsListResult(ctx context.Context) map[string]any {
 	tenantID := middleware.GetTenantID(ctx)
 	for i := range h.tools {
 		t := &h.tools[i]
-		if (!t.inList() && !h.wholeList) || !h.offered(ctx, tenantID, t) {
+		if (!t.inList() && !h.wholeList) || !h.listed(ctx, tenantID, t) {
 			continue
 		}
 		entry := map[string]any{
-			"name":        t.Name,
-			"description": t.Description,
-			"inputSchema": t.InputSchema,
+			"name":           t.Name,
+			fieldDescription: t.Description,
+			"inputSchema":    t.InputSchema,
 		}
 		// Every tool is closed-world (it reads or writes this organization's
 		// data only). Of the listed ones only change_with can stand for a tool
@@ -609,10 +657,10 @@ func (h *MCPHandler) toolsCall(w http.ResponseWriter, r *http.Request, req jsonr
 	// caller of the registry runs (toolGate); MCP adds the scope challenge.
 	if terr := h.toolGate(ctx, tenantID, tool); terr != nil {
 		h.auditToolCall(r, tenantID, tool, p.Arguments, auditdom.ResultDenied, true, 0)
-		if terr.Code == mcpErrPermissionDenied && len(tool.lacks(ctx)) > 0 && h.writeScopeChallenge(w, r, req.ID, tool.Write, slices.Concat(tool.perms(), tool.Also)...) {
+		if terr.Code == mcpErrPermissionDenied && h.writeScopeChallenge(w, r, req.ID, h.scopesThatHelp(ctx, tool), tool.sayMissing(ctx)) {
 			return nil
 		}
-		if runner {
+		if runner && !h.askable(ctx, tenantID, tool) {
 			terr = notRunnable()
 		}
 		return toolErrorResult(*terr)
@@ -731,12 +779,7 @@ func (h *MCPHandler) toolGate(ctx context.Context, tenantID string, tool *mcpToo
 			e := actOffError()
 			return &e
 		}
-		if len(tool.lacks(ctx)) == 0 {
-			return &mcpError{Code: mcpErrPermissionDenied,
-				Message: "this connection may not run this tool. " + sayNoScope(ctx, tool.Scopes) + mcpPolicyDecision()}
-		}
-		return &mcpError{Code: mcpErrPermissionDenied,
-			Message: "this connection may not run this tool. " + sayMissing(ctx, tool.changesData(), tool.lacks(ctx)...) + mcpPolicyDecision()}
+		return &mcpError{Code: mcpErrPermissionDenied, Message: "this connection may not run this tool. " + tool.sayMissing(ctx) + mcpPolicyDecision()}
 	}
 	return nil
 }

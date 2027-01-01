@@ -80,10 +80,10 @@ func (c *pageConfirmer) ReplaceConfirmation(ctx context.Context, v *mcpoauthapp.
 	return c.f.ReplaceConfirmation(ctx, v, a)
 }
 
-func (c *pageConfirmer) ClaimConfirmation(ctx context.Context, v *mcpoauthapp.ConfirmationView, actor mcpoauthapp.Actor) error {
+func (c *pageConfirmer) ClaimConfirmation(ctx context.Context, v *mcpoauthapp.ConfirmationView, actor mcpoauthapp.Actor, chosen ...string) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return c.f.ClaimConfirmation(ctx, v, actor)
+	return c.f.ClaimConfirmation(ctx, v, actor, chosen...)
 }
 
 func (c *pageConfirmer) SaveConfirmationResult(ctx context.Context, tenantID, id shared.ID, result json.RawMessage) error {
@@ -146,7 +146,7 @@ func (s dbApprovalSettings) GetFindingApprovalSettings(ctx context.Context, tena
 
 type anyCodeTOTP struct{}
 
-func (anyCodeTOTP) VerifyFreshTOTP(context.Context, string, string) error { return nil }
+func (anyCodeTOTP) VerifyFreshTOTP(context.Context, string, string, string) error { return nil }
 
 // ownPerson is a signed-in person with their rights and what their connection
 // was granted.

@@ -49,6 +49,8 @@ latest_only() { # latest_only FILE PARENT V
       norm='s/^([[:space:]]+latest:[[:space:]]*)v[0-9]+\.[0-9]+\.[0-9]+/\1vX/;s/^([[:space:]]+digest:[[:space:]]*)sha256:[0-9a-f]{64}$/\1sha256:X/' ;;
     server/deploy/docker-compose.sensor.yml | server/deploy/docker-compose.relay-sensor.yml | server/deploy/docker-compose.tenable-connector.yml | web/src/features/ci-runners/lib/ci.ts)
       norm='s/v[0-9]+\.[0-9]+\.[0-9]+/vX/g' ;;
+    server/deploy/openctem) # a script: the sensor default line only
+      norm='s/^([[:space:]]*ver="\$\{ver:-)v[0-9]+\.[0-9]+\.[0-9]+\}"$/\1vX}"/' ;;
     *) return 1 ;;
   esac
   cmp -s <(git show "$2:$f" 2>/dev/null | sed -E "$norm") <(git show "$3:$f" 2>/dev/null | sed -E "$norm")

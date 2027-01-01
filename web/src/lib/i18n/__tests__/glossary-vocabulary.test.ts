@@ -13,6 +13,9 @@ import { join } from 'node:path'
 
 const DICT = join(__dirname, '..', 'dictionaries')
 
+// Palette search words are typed, never shown, so they carry the older words too.
+const TYPED = 'search words a person types to find the page, never shown'
+
 type Lang = 'en' | 'vi'
 interface Rule {
   lang: Lang
@@ -57,6 +60,10 @@ const RULES: Rule[] = [
         why: 'the Azure/Entra field is named Directory (Tenant) ID',
       },
       {
+        key: 'settings.ssoSetup.directoryId',
+        why: 'the Azure/Entra field is named Directory (tenant) ID',
+      },
+      {
         key: 'admin.internalZones.recommend',
         why: 'multi-tenant is the deployment model of a public cloud, not our organization',
       },
@@ -64,6 +71,7 @@ const RULES: Rule[] = [
         key: 'scans.ci.refusal.legacy_audienceFix',
         why: 'quotes the literal audience string openctem:tenant:<id> that old CI snippets send',
       },
+      { key: 'admin.nav.organizations.words', why: TYPED },
     ],
     catches: 'Track a new group for this tenant.',
     spares: 'Track a new group for this organization.',
@@ -85,6 +93,9 @@ const RULES: Rule[] = [
         key: 'admin.identityProvidersPanel.workspaceDomain',
         why: 'the Google Workspace domain field',
       },
+      { key: 'admin.orgSignIn.onDesc', why: 'names the Google Workspace identity provider' },
+      { key: 'settings.ssoSetup.review.domain', why: 'the Google Workspace domain' },
+      { key: 'settings.ssoSetup.row.add', why: 'names the Google Workspace identity provider' },
       { key: 'admin.ssoSetup.hint.oidc', why: 'names the Google Workspace identity provider' },
       { key: 'admin.ssoSetup.method.google', why: 'the Google Workspace identity provider' },
       {
@@ -113,7 +124,10 @@ const RULES: Rule[] = [
     lang: 'vi',
     pattern: /cảm biến/i,
     use: 'sensor',
-    allowKeys: [],
+    allowKeys: [
+      { key: 'admin.nav.platformSensors.words', why: TYPED },
+      { key: 'admin.search.action.addSensor.words', why: TYPED },
+    ],
     catches: 'Đã tạo cảm biến',
     spares: 'Đã tạo sensor',
   },
@@ -174,7 +188,7 @@ const RULES: Rule[] = [
     lang: 'vi',
     pattern: /\b(passkeys?|heartbeats?|terminal|seeds?|break-glass|ticketing|e-mail)\b/i,
     use: 'the words in server/docs/glossary.md, Vietnamese words (khóa truy cập, tín hiệu kết nối, cửa sổ dòng lệnh, điểm khởi đầu, tài khoản khẩn cấp, quản lý phiếu, email)',
-    allowKeys: [],
+    allowKeys: [{ key: 'admin.nav.securityKeys.words', why: TYPED }],
     catches: 'Dùng khóa bảo mật hoặc passkey',
     spares: 'Dùng khóa bảo mật hoặc khóa truy cập',
   },
@@ -234,4 +248,29 @@ describe('glossary vocabulary (server/docs/glossary.md)', () => {
       }
     })
   }
+})
+
+/**
+ * Two things people call a task: fix work (remediation task, "công việc") and
+ * sensor work ("tác vụ"). A remediation text that says "tác vụ" names the other
+ * one.
+ */
+describe('remediation tasks are "công việc" in Vietnamese', () => {
+  const REMEDIATION = /^(remediation\w*|emergingThreats|findingApprovals|ticketMapping|vulnPage)\./
+
+  it('in the dictionaries about remediation tasks', () => {
+    const hits = Object.entries(DICTS.vi).filter(
+      ([k, v]) => REMEDIATION.test(k) && /tác vụ/i.test(v)
+    )
+    expect(hits).toEqual([])
+  })
+
+  it('wherever the English text says remediation task or fix task', () => {
+    const hits = Object.entries(DICTS.en)
+      .filter(
+        ([k, v]) => /\b(remediation|fix) tasks?\b/i.test(v) && /tác vụ/i.test(DICTS.vi[k] ?? '')
+      )
+      .map(([k]) => `${k}: ${DICTS.vi[k]}`)
+    expect(hits).toEqual([])
+  })
 })

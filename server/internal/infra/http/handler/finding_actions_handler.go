@@ -224,6 +224,7 @@ func (h *FindingActionsHandler) findingGroupsRoute() filterquery.Route {
 // @Param  triaged_by  query  string  false  "triaged by equals"  Enums(me)
 // @Param  triaged_by_id  query  []string  false  "triaged by id: any of (comma list)"  collectionFormat(csv)
 // @Param  decided_alone  query  boolean  false  "decided alone equals"
+// @Param  ai_checked  query  boolean  false  "ai checked equals"
 // @Param  via  query  string  false  "AI agent (any: any AI agent; a label id: that AI agent or API key) equals"
 // @Param  acceptance_expires_at_gte  query  string  false  "acceptance expires at at least (RFC 3339, YYYY-MM-DD, -P30D ago or P30D ahead)"
 // @Param  acceptance_expires_at_lte  query  string  false  "acceptance expires at at most (RFC 3339, YYYY-MM-DD, -P30D ago or P30D ahead)"
@@ -438,6 +439,7 @@ func (h *FindingActionsHandler) ListFindingGroups(w http.ResponseWriter, r *http
 // @Param  triaged_by  query  string  false  "triaged by equals"  Enums(me)
 // @Param  triaged_by_id  query  []string  false  "triaged by id: any of (comma list)"  collectionFormat(csv)
 // @Param  decided_alone  query  boolean  false  "decided alone equals"
+// @Param  ai_checked  query  boolean  false  "ai checked equals"
 // @Param  via  query  string  false  "AI agent (any: any AI agent; a label id: that AI agent or API key) equals"
 // @Param  acceptance_expires_at_gte  query  string  false  "acceptance expires at at least (RFC 3339, YYYY-MM-DD, -P30D ago or P30D ahead)"
 // @Param  acceptance_expires_at_lte  query  string  false  "acceptance expires at at most (RFC 3339, YYYY-MM-DD, -P30D ago or P30D ahead)"

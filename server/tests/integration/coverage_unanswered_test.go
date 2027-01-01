@@ -89,8 +89,10 @@ func TestCoverage_AConfinedSensorClosesOnlyWhatAWebCheckFound(t *testing.T) {
 		"an unknown directory":       {template: "something/x.yaml", reason: "checks_unknown"},
 		"no path":                    {reason: "checks_unknown"},
 		"another port, not confined": {template: "network/x.yaml", open: true},
-		// The sensor lists what it did not send, and this check is not on it.
-		"told, a web check":            {template: "http/x.yaml", runLog: `{"checks_not_run":[]}`},
+		// The sensor lists what it did not send, and this check is not on it:
+		// a web check must also be on the list of what ran.
+		"told, a web check":            {template: "http/x.yaml", runLog: `{"checks_not_run":[]}`, reason: "checks_unknown"},
+		"told, a web check that ran":   {template: "http/x.yaml", runLog: `{"checks":["high-template"],"checks_not_run":[]}`},
 		"told, another port":           {template: "network/x.yaml", runLog: `{"checks_not_run":[]}`, reason: "check_not_sent"},
 		"told, a certificate check":    {template: "ssl/x.yaml", runLog: `{"checks_not_run":[]}`, reason: "check_not_sent"},
 		"told, a name check":           {template: "dns/x.yaml", runLog: `{"checks_not_run":[]}`, reason: "check_not_sent"},

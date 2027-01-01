@@ -212,6 +212,10 @@ func TestRecordSoftware_Caps(t *testing.T) {
 	}
 }
 
+func (f *fakeSoftwareRepo) KnownVersions(context.Context, shared.ID, []shared.ID) ([]software.KnownVersion, error) {
+	return nil, nil
+}
+
 func (f *fakeSoftwareRepo) ListAssetLinks(context.Context, shared.ID, shared.ID) ([]software.AssetLink, error) {
 	return nil, nil
 }

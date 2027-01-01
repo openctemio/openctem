@@ -142,6 +142,32 @@ func (r *FindingRetestRepository) ListByFinding(ctx context.Context, tenantID, f
 	return out, rows.Err()
 }
 
+// ListByIDs returns the tenant's retests among ids, in no order.
+func (r *FindingRetestRepository) ListByIDs(ctx context.Context, tenantID shared.ID, ids []shared.ID) ([]*retest.Retest, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	want := make([]string, 0, len(ids))
+	for _, id := range ids {
+		want = append(want, id.String())
+	}
+	rows, err := r.db.QueryContext(ctx, `SELECT `+findingRetestColumns+` FROM finding_retests
+		WHERE tenant_id = $1 AND id = ANY($2::uuid[])`, tenantID.String(), pq.Array(want))
+	if err != nil {
+		return nil, fmt.Errorf("list retests: %w", err)
+	}
+	defer rows.Close()
+	var out []*retest.Retest
+	for rows.Next() {
+		rt, err := scanRetest(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, rt)
+	}
+	return out, rows.Err()
+}
+
 // A plain re-check (a "validate" command about a finding) counts against the
 // same cooldown and in-flight limits as a retest. A retest's own commands and
 // an attack simulation's are not plain re-checks.

@@ -1,6 +1,7 @@
 #!/bin/sh
 # OpenCTEM gateway entrypoint: check the settings, export the internal CA's
-# root certificate for sensors (TLS mode `internal`), then run Caddy.
+# root certificate for sensors (TLS mode `internal`; in the other modes, list
+# that root so the API does not offer a copy left behind), then run Caddy.
 #
 # Portable: the same Caddyfile and script serve the Compose `gateway` service
 # and an image that runs the API, the web UI and Caddy together. Paths and
@@ -345,8 +346,38 @@ export_root_ca() {
 	fi
 }
 
-if [ "$mode" = internal ] && [ -d "$ca_dir" ]; then
-	export_root_ca &
+# Outside the internal mode, the root an earlier internal mode exported stays in
+# the CA directory, and the API would still name it as the platform's CA. Write
+# the SHA-256 of this gateway's own root next to it: the API leaves the listed
+# certificate out and keeps any other certificate (the operator's own CA). The
+# list can only remove from what the API names. The CA file is never changed.
+exclude="$ca_dir/platform-ca-exclude.sha256"
+list_own_root() {
+	src="$data_dir/caddy/pki/authorities/local/root.crt"
+	[ -e "$src" ] || return 0
+	body=""
+	if [ -r "$src" ] && [ "$(grep -c -e '-----BEGIN ' "$src")" = 1 ]; then
+		body="$(sed -n '/^-----BEGIN CERTIFICATE-----/,/^-----END CERTIFICATE-----/p' "$src" | sed '1d;$d' | tr -d '\r')"
+	fi
+	if [ -z "$body" ] || ! printf '%s\n' "$body" | base64 -d >/dev/null 2>&1; then
+		echo "openctem-gateway: $exclude not written: $src is not one readable certificate" >&2
+		return 0
+	fi
+	sum="$(printf '%s\n' "$body" | base64 -d | sha256sum)"
+	sum="${sum%% *}"
+	[ "$(cat "$exclude" 2>/dev/null)" != "$sum" ] || return 0
+	if ! { printf '%s\n' "$sum" >"$exclude.tmp" && chmod 0644 "$exclude.tmp" && mv -f "$exclude.tmp" "$exclude"; }; then
+		echo "openctem-gateway: $exclude not written: $ca_dir is not writable" >&2
+	fi
+}
+
+if [ -d "$ca_dir" ]; then
+	if [ "$mode" = internal ]; then
+		rm -f "$exclude" || echo "openctem-gateway: cannot remove $exclude: the internal CA root will not be offered to sensors" >&2
+		export_root_ca &
+	else
+		list_own_root
+	fi
 fi
 
 if [ "$#" -gt 0 ]; then

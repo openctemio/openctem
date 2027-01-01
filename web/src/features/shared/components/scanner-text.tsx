@@ -95,17 +95,23 @@ const MARKDOWN_COMPONENTS: Components = {
   hr: () => <hr className="border-border" />,
 }
 
+/** A paragraph of text the scanner wrapped itself: its line ends are spaces. */
+const WRAPPED_COMPONENTS: Components = {
+  ...MARKDOWN_COMPONENTS,
+  p: ({ children }) => <p>{children}</p>,
+}
+
 /** Keeps the link text and drops every URL that is not http(s) or mailto. */
 function urlTransform(url: string): string {
   return /^(?:https?:|mailto:)/i.test(url.trim()) ? url : ''
 }
 
-function Prose({ text }: { text: string }) {
+function Prose({ text, wrapped }: { text: string; wrapped?: boolean }) {
   return (
     <div className="space-y-2 text-read [overflow-wrap:anywhere]" dir="auto">
       <Markdown
         remarkPlugins={REMARK_PLUGINS}
-        components={MARKDOWN_COMPONENTS}
+        components={wrapped ? WRAPPED_COMPONENTS : MARKDOWN_COMPONENTS}
         urlTransform={urlTransform}
       >
         {toDisplayBlock(text)}
@@ -144,9 +150,14 @@ export interface ScannerTextProps {
    * or a card where the text is one section among many.
    */
   preview?: boolean
+  /**
+   * The text was wrapped at a column by whoever wrote it (a scanner's
+   * description): a single line end does not break the line.
+   */
+  wrapped?: boolean
 }
 
-export function ScannerText({ text, className, preview }: ScannerTextProps) {
+export function ScannerText({ text, className, preview, wrapped }: ScannerTextProps) {
   const { t } = useTranslation()
   const [open, setOpen] = React.useState(false)
   const blocks = React.useMemo(() => segmentScannerText(text), [text])
@@ -159,7 +170,11 @@ export function ScannerText({ text, className, preview }: ScannerTextProps) {
         data-collapsed={long && !open ? '' : undefined}
       >
         {blocks.map((b, i) =>
-          b.kind === 'prose' ? <Prose key={i} text={b.text} /> : <CodeBlock key={i} block={b} />
+          b.kind === 'prose' ? (
+            <Prose key={i} text={b.text} wrapped={wrapped} />
+          ) : (
+            <CodeBlock key={i} block={b} />
+          )
         )}
       </div>
       {long && (

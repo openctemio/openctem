@@ -203,6 +203,10 @@ func (h *MCPHandler) toolAboutConnection(ctx context.Context, tenantID string, r
 	meta["may_change_data"] = slices.ContainsFunc(h.tools, func(t mcpTool) bool {
 		return t.changes() && h.offered(ctx, tenantID, &t)
 	})
+	general := org.TypedSettings().General
+	if language := general.WriteLanguage(); language != "" {
+		meta["write_language"] = language
+	}
 	return untrustedResult(names, meta), nil
 }
 
