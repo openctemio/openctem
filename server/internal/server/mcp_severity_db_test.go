@@ -50,7 +50,7 @@ func (r *mcpPermRig) severityRequest(finding string) (id, asks string) {
 
 func (r *mcpPermRig) decideSeverity(p mcpPerson, finding, request, how string) {
 	r.t.Helper()
-	code, body := r.call(p.web, http.MethodPost, "/api/v1/findings/"+finding+"/severity-requests/"+request+"/"+how, map[string]any{"note": "checked with the owner of the service"})
+	code, body := r.call(p.web, http.MethodPost, "/api/v1/findings/"+finding+"/severity-requests/"+request+"/"+how, map[string]any{"reason": "checked with the owner of the service"})
 	if code != http.StatusOK {
 		r.t.Fatalf("%s: %d %.400s", how, code, body)
 	}
@@ -79,7 +79,7 @@ func TestRequestSeverity_RaiseAppliesLoweringWaits(t *testing.T) {
 		id := r.withSeverity(who, "high")
 		out := r.severityCall(who, id, "low")
 		if r.severity(id) != scannerSays("high") || !strings.Contains(out, `"waiting"`) || !strings.Contains(out, "The severity has not changed") ||
-			strings.Contains(out, "change_id") || r.recordOf(id).id != "" {
+			strings.Contains(out, "change_id") || r.one(`SELECT count(*)::text FROM mcp_ai_changes WHERE finding_id = $1`, id) != "0" {
 			t.Fatalf("lowering: %s: %.600s", r.severity(id), out)
 		}
 		req, asks := r.severityRequest(id)
@@ -185,7 +185,7 @@ func TestUndoSeverity_OneNoticeForEachApprover(t *testing.T) {
 		return r.one(`SELECT COALESCE(string_agg(concat_ws('|', message_code, message_params->>'count', url), ';'), '')
 			FROM notifications WHERE tenant_id = $1 AND audience_id = $2 AND notification_type = 'finding_approval'`, r.tenantA.String(), second.id.String())
 	}
-	const link = "/findings?pending_severity_change=true&state=all"
+	link := "/findings?org=" + r.tenantA.String() + "&pending_severity_change=true&state=all"
 
 	for _, how := range []string{"page", "tool"} {
 		r.exec(`DELETE FROM notifications WHERE tenant_id = $1`, r.tenantA.String())

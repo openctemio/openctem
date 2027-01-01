@@ -25,10 +25,6 @@ import (
 // request.
 const SubjectTypeSeverityRequest = "severity_request"
 
-type severityExecer interface {
-	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
-}
-
 // severityDecisionSQL writes the effective severity, its provenance and what
 // was recomputed from it. A manual priority override stands. The SLA
 // deadline is the one computed in memory from the row just read (the
@@ -50,7 +46,7 @@ const severityDecisionSQL = `
 	  AND ($19::bigint IS NULL OR row_version = $19)
 	RETURNING row_version`
 
-func saveSeverityDecision(ctx context.Context, x severityExecer, f *vulnerability.Finding, expected vulnerability.Severity) error {
+func saveSeverityDecision(ctx context.Context, tx *sql.Tx, f *vulnerability.Finding, expected vulnerability.Severity) error {
 	p := f.SeverityProvenance()
 	var reason sql.NullString
 	if p.OverriddenAt != nil {
@@ -64,7 +60,7 @@ func saveSeverityDecision(ctx context.Context, x severityExecer, f *vulnerabilit
 		wantVersion = sql.NullInt64{Int64: want, Valid: true}
 	}
 	var newVersion int64
-	err := x.QueryRowContext(ctx, severityDecisionSQL,
+	err := tx.QueryRowContext(ctx, severityDecisionSQL,
 		f.TenantID().String(), f.ID().String(),
 		f.Severity().String(), nullString(string(p.Source)), reason, nullID(p.OverriddenBy), nullTime(p.OverriddenAt),
 		nullPriorityClass(f.PriorityClass()), nullString(f.PriorityClassReason()),
@@ -85,17 +81,14 @@ func saveSeverityDecision(ctx context.Context, x severityExecer, f *vulnerabilit
 	return nil
 }
 
-// SaveSeverityDecision implements vulnerability.SeverityWriter. With
+// SaveSeverityDecision implements vulnerability.SeverityWriter. It always
+// writes in a transaction: only there can the change carry the label of the
+// application or API key that made it (docs/architecture/via-label.md). With
 // extendSLA the write runs in a transaction marked as an explicit SLA
 // decision (openctem.sla_restart), the one way past the tighten-only guard.
 func (r *FindingRepository) SaveSeverityDecision(ctx context.Context, f *vulnerability.Finding, expected vulnerability.Severity, extendSLA bool) error {
 	if err := aianalysis.RefuseAssist(ctx); err != nil {
 		return err
-	}
-	_, byAI := vulnerability.AIChangeFrom(ctx)
-	_, undoing := vulnerability.AIUndoFrom(ctx)
-	if !extendSLA && !byAI && !undoing {
-		return saveSeverityDecision(ctx, r.db, f, expected)
 	}
 	return r.db.Transaction(ctx, func(tx *sql.Tx) error {
 		if extendSLA {
