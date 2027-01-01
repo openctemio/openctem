@@ -154,7 +154,7 @@ func assetSectionRoutes() []string {
 func newFullMCP() *MCPHandler {
 	h := newTestMCPWithPentest(&fakeFindingReader{}, &fakePentestReader{})
 	h.SetAssetContext(&fakeAssetCtx{}, "https://openctem.example")
-	h.SetScopeCheck(&scopeFake{}, &scopeFake{}, &scopeFake{})
+	h.SetScopeCheck(&scopeFake{}, &scopeFake{}, &scopeFake{}, &scopeFake{})
 	h.SetWriteTools(&fakeConfirmer{}, &fakeCommenter{})
 	h.SetProposalTools(&fakeApprovalRequester{}, "https://openctem.example")
 	h.SetPentestDraftTool(&fakeDrafter{}, "https://openctem.example")
