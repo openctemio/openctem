@@ -182,17 +182,11 @@ function EnvironmentWarnings({
       {ignored.length > 0 && (
         <>
           <p>
-            {ignored.length === 1
-              ? t(
-                  'admin.outbound.envIgnoredOne',
-                  '1 entry of {variable} on the server was not understood and is ignored',
-                  { variable }
-                )
-              : t(
-                  'admin.outbound.envIgnored',
-                  '{count} entries of {variable} on the server were not understood and are ignored',
-                  { count: ignored.length, variable }
-                )}
+            {t(
+              'admin.outbound.envIgnored',
+              'Ignored on the server: {count, plural, one {# entry} other {# entries}} of {variable} not understood',
+              { count: ignored.length, variable }
+            )}
           </p>
           <p className="font-mono break-all">{ignored.join(', ')}</p>
         </>

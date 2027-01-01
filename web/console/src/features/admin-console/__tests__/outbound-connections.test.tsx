@@ -76,11 +76,11 @@ describe('outbound connections', () => {
       />
     )
     expect(
-      screen.getByText('2 entries of NO_PROXY on the server were not understood and are ignored')
+      screen.getByText('Ignored on the server: 2 entries of NO_PROXY not understood')
     ).toBeInTheDocument()
     expect(screen.getByText('<local>, 10.0.0.1-10.0.0.9')).toBeInTheDocument()
     rerender(<OutboundConnectionsPanel settings={settings} canEdit onSaved={() => {}} />)
-    expect(screen.queryByText(/were not understood/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/not understood/)).not.toBeInTheDocument()
   })
 
   it('is listed in the console navigation', () => {
@@ -193,7 +193,9 @@ describe('outbound connections', () => {
       />
     )
     expect(screen.getByText('This proxy decides by name.')).toBeInTheDocument()
-    expect(problemText('proxy_auth_windows', (_key, fallback) => fallback)).toContain('NTLM')
+    expect(problemText('proxy_auth_windows', (_key, fallback) => String(fallback))).toContain(
+      'NTLM'
+    )
   })
 })
 

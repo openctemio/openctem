@@ -1,9 +1,10 @@
 package validator
 
 import (
-	"github.com/openctemio/openctem/server/pkg/httpsec"
 	"strings"
 	"testing"
+
+	"github.com/openctemio/openctem/server/pkg/httpsec"
 )
 
 func TestValidateWebhookURL(t *testing.T) {

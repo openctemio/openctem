@@ -148,7 +148,7 @@ func checkDestination(ctx context.Context, rawURL string, d guardedDialer, opts 
 		return nil, fmt.Errorf("invalid URL: %w", err)
 	}
 	scheme := strings.ToLower(parsed.Scheme)
-	if scheme != "http" && scheme != schemeHTTPS {
+	if scheme != schemeHTTP && scheme != schemeHTTPS {
 		return nil, fmt.Errorf("unsupported scheme: %s (only http/https allowed)", parsed.Scheme)
 	}
 	host := parsed.Hostname()

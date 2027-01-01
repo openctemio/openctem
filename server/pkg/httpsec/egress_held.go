@@ -15,7 +15,7 @@ var ErrRouteHeld = errors.New("outbound connections are on hold: the saved proxy
 // connect directly, and a destination on the reach-directly list, still do;
 // every other connection is refused with ErrRouteHeld.
 func HeldRoutes(s RouteSettings) *Routes {
-	held := &routeProxy{id: "held", url: &url.URL{Scheme: "http", Host: "held.invalid:80"},
+	held := &routeProxy{id: "held", url: &url.URL{Scheme: schemeHTTP, Host: "held.invalid:80"},
 		addr: "held.invalid:80", held: true}
 	r := &Routes{source: RouteSourceConsole, proxies: map[string]*routeProxy{}, routes: map[Class]*routeProxy{}}
 	defaultDirect := s.Default == "" || s.Default == RouteDirect

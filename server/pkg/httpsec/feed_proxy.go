@@ -19,6 +19,7 @@ const (
 )
 
 const (
+	schemeHTTP   = "http"
 	schemeHTTPS  = "https"
 	schemeSOCKS5 = "socks5"
 )
