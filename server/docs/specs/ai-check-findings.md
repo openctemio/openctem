@@ -423,9 +423,9 @@ stored requests than were sent, the question says so.
 
 ## Permissions and isolation
 
-- Start, judge, continue, stop: `ai_triage:trigger` with `findings:write` and `findings:bulk_update`; the
+- Start, judge, continue, stop: `ai:work:assign` with `findings:write` and `findings:bulk_update`; the
   person who started it. Pause and stop also: owners and administrators. Reading: the person who
-  started it, and owners and administrators, with `ai_triage:read`. Deciding: as a dismissal of
+  started it, and owners and administrators, with `ai:runs:read`. Deciding: as a dismissal of
   several findings. No API key and no AI agent starts, judges or decides.
 - Another organization, or a check of somebody else: 404.
 - What could be abused, and what stops it:

@@ -22,7 +22,7 @@ const (
 // ("" leaves it out, as an older sensor does).
 func (fx *fixture) finishWithDigest(cmd *shared.ID, outcome, digest string) {
 	fx.t.Helper()
-	ev := map[string]any{"address": "https://shop.example.com/admin", "evidence_items": attemptItems("https://shop.example.com/admin", 404)}
+	ev := map[string]any{"address": "https://shop.example.com/admin", "evidence_items": attemptItems("https://shop.example.com/admin", 200)}
 	if digest != "" {
 		ev["template_digest"] = digest
 	}

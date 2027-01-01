@@ -95,7 +95,7 @@ export function LegalSettingsForm({ settings, canEdit, onSaved }: LegalSettingsF
   const id = useId()
   const [form, setForm] = useState<FormState>(() => toForm(settings))
   const [confirmOpen, setConfirmOpen] = useState(false)
-  const rc = useReasonAndCode(confirmOpen)
+  const rc = useReasonAndCode(confirmOpen, { rideWindow: true })
   const [busy, setBusy] = useState(false)
 
   // The saved values: on load, after a save and on Discard.
@@ -134,7 +134,7 @@ export function LegalSettingsForm({ settings, canEdit, onSaved }: LegalSettingsF
       await saveLegalSettings({
         ...form,
         version: settings.version ?? 0,
-        totp_code: rc.code.trim(),
+        totp_code: rc.submitCode,
       })
       setConfirmOpen(false)
       toast.success(t('admin.legal.saved', 'Legal settings saved'))
