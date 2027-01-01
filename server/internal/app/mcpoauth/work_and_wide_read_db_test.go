@@ -53,7 +53,7 @@ func TestApproveChoice_WorkAndWideReadTogether(t *testing.T) {
 	)
 	yes, no := true, false
 	on, off := []aiagentwork.Kind{aiagentwork.KindCheck}, []aiagentwork.Kind{}
-	all := []string{"findings:read", "assets:read", "ai_work:take"}
+	all := []string{"findings:read", "assets:read", "ai:work:assign_own"}
 	every := append(slices.Clone(all), "findings:comment", "findings:status")
 	for _, c := range []struct {
 		name, asked string
@@ -77,7 +77,7 @@ func TestApproveChoice_WorkAndWideReadTogether(t *testing.T) {
 		{name: "an older page answers neither", asked: wideAndNarrow, held: all, before: on, offered: true, want: []string{findings, work}},
 		{name: "work agreed before stays, reading is taken away", asked: wideAndNarrow, held: all, before: on, read: &no, offered: true, want: []string{findings, work}},
 		{name: "work is not narrower reading", asked: wide, held: all, kinds: on, want: []string{wide, work}},
-		{name: "work is all the person can give", asked: wideAndNarrow, held: []string{"ai_work:take"}, kinds: on, read: &yes, want: []string{work}},
+		{name: "work is all the person can give", asked: wideAndNarrow, held: []string{"ai:work:assign_own"}, kinds: on, read: &yes, want: []string{work}},
 
 		{name: "reading only, with work ticked", asked: everyday, held: every, kinds: on, level: mcpoauth.AccessRead, want: []string{wide}},
 		{name: "reading only, with work agreed before", asked: everyday, held: every, before: on, level: mcpoauth.AccessRead, want: []string{wide}},

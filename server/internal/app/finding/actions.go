@@ -510,7 +510,7 @@ func (s *FindingActionsService) BulkFixApplied(
 	// notification, ticket sync and a proof-of-fix re-check (a fix claim is
 	// verified, not trusted). Best effort; never affects the result above.
 	// The claim is stored, so they do not end with the request that made it.
-	after, cancel := context.WithTimeout(context.WithoutCancel(ctx), afterFixTimeout)
+	after, cancel := context.WithTimeout(vulnerability.WithoutAIChange(context.WithoutCancel(ctx)), afterFixTimeout)
 	defer cancel()
 	result.ValidationsQueued = s.afterMoves(after, tid, uid.String(),
 		movesOf(fixedIDs, func(shared.ID) vulnerability.FindingStatus { return vulnerability.FindingStatusInProgress }, vulnerability.FindingStatusFixApplied))
@@ -1089,6 +1089,10 @@ func (s *FindingActionsService) AutoAssignToOwners(
 	// The organization's lifecycle decides whether assigning starts work.
 	cands, candsErr := s.lifecycleCandidates(ctx, tid)
 
+	// Each person hears once about everything this gives them.
+	ctx, sendNotices := GatherStatusNotices(ctx)
+	defer sendNotices()
+
 	const batchSize = 100
 	// pagination.New is (page, perPage) — page is 1-based. Iterate by page;
 	// the prior (batchSize, offset) call clamped perPage and pinned OFFSET to
@@ -1107,6 +1111,8 @@ func (s *FindingActionsService) AutoAssignToOwners(
 		}
 
 		teams := make([]*accesscontrol.FindingGroupAssignment, 0)
+		var moves []vulnerability.StatusMove
+		var given []*vulnerability.Finding
 		for _, f := range findings.Data {
 			// Skip already assigned, and closed findings (the filter
 			// excludes them; a row that closed meanwhile is skipped too).
@@ -1116,8 +1122,20 @@ func (s *FindingActionsService) AutoAssignToOwners(
 			userID, groupID, level := chains[f.AssetID()].Pick()
 			switch {
 			case userID != nil:
-				if s.assignToOwner(ctx, f, *userID, aid, level, cands, candsErr, result) {
-					result.ByOwner[userID.String()]++
+				started, err := s.assignToOwner(ctx, f, *userID, aid, level, cands, candsErr)
+				if err != nil {
+					s.logger.Warn("failed to assign finding", "finding_id", f.ID(), "error", err)
+					continue
+				}
+				given = append(given, f)
+				result.ByOwner[userID.String()]++
+				result.Assigned++
+				if level == accesscontrol.AssigneeSecondary {
+					result.Secondary++
+				}
+				if started {
+					result.Started++
+					moves = append(moves, workStarted(f))
 				}
 			case groupID != nil:
 				fga, err := accesscontrol.NewFindingGroupAssignment(tid, f.ID(), *groupID, nil)
@@ -1130,6 +1148,9 @@ func (s *FindingActionsService) AutoAssignToOwners(
 				result.Unassigned++
 			}
 		}
+		// The page's moves together, like one bulk status change.
+		s.afterMoves(ctx, tid, assignerID, moves)
+		s.afterAssigned(ctx, assignerID, given)
 		if len(teams) > 0 {
 			// A finding already routed to that team is left as it is
 			// (ON CONFLICT DO NOTHING) and still counts: it is with the team.
@@ -1177,21 +1198,21 @@ func (s *FindingActionsService) loadAssigneeChains(ctx context.Context, tenantID
 }
 
 // assignToOwner gives the finding to a user owner (the primary or, without
-// one, the secondary) and writes the timeline entry. False when nothing was
-// saved.
+// one, the secondary), starts work where that is due, and writes the timeline
+// entry. An error means nothing was saved. The write queues the finding's own
+// ticket pushes; the caller hands the move of started work to afterMoves.
 func (s *FindingActionsService) assignToOwner(
 	ctx context.Context, f *vulnerability.Finding, userID, assignerID shared.ID, level string,
-	cands []lc.Candidate, candsErr error, result *AutoAssignToOwnersResult,
-) bool {
+	cands []lc.Candidate, candsErr error,
+) (started bool, err error) {
 	if err := f.Assign(userID, assignerID); err != nil {
-		return false
+		return false, err
 	}
 
 	// Work starts on a confirmed finding (confirmed → in_progress is
 	// a lifecycle edge). A new finding is not triaged by assigning it,
 	// so it stays new; no other status is changed.
-	started := false
-	if f.Status() == vulnerability.FindingStatusConfirmed && s.lifecycleLetsWorkStart(ctx, cands, candsErr, f, assignerID) {
+	if s.assigningStartsWork(ctx, cands, candsErr, f, assignerID) {
 		if err := f.TransitionStatus(vulnerability.FindingStatusInProgress, "", nil); err != nil {
 			s.logger.Warn("failed to start work on an assigned finding", "finding_id", f.ID(), "error", err)
 		} else {
@@ -1210,24 +1231,36 @@ func (s *FindingActionsService) assignToOwner(
 	if started {
 		msg += ": work started"
 	}
+	// Per finding: a write queues every push its context carries.
+	if started && len(f.WorkItemURIs()) > 0 {
+		ctx = s.ticketSyncCtx(ctx, f.TenantID(), []shared.ID{f.ID()})
+	}
 	moveCtx := vulnerability.WithStatusTransition(ctx, vulnerability.StatusTransition{
 		Source: "auto_assign", Reason: reason, ActorType: "user", ActorID: assignerID.String(),
 		Message: msg,
 		Changes: map[string]any{"assigned_to": userID.String()},
 	})
 	if err := s.findingRepo.Update(moveCtx, f); err != nil {
-		s.logger.Warn("failed to assign finding", "finding_id", f.ID(), "error", err)
-		return false
+		return false, err
 	}
+	return started, nil
+}
 
-	result.Assigned++
-	if level == accesscontrol.AssigneeSecondary {
-		result.Secondary++
+// afterAssigned tells the people findings were given to.
+func (s *FindingActionsService) afterAssigned(ctx context.Context, assignerID string, given []*vulnerability.Finding) {
+	if s.statusEffects != nil && len(given) > 0 {
+		s.statusEffects.AfterAssigned(ctx, assignerID, given)
 	}
-	if started {
-		result.Started++
-	}
-	return true
+}
+
+// workStarted is the move assignToOwner makes when it starts work on f.
+func workStarted(f *vulnerability.Finding) vulnerability.StatusMove {
+	return vulnerability.StatusMove{FindingID: f.ID(), Old: vulnerability.FindingStatusConfirmed, New: vulnerability.FindingStatusInProgress}
+}
+
+// assigningStartsWork reports whether giving f to a person starts work on it.
+func (s *FindingActionsService) assigningStartsWork(ctx context.Context, cands []lc.Candidate, candsErr error, f *vulnerability.Finding, assigner shared.ID) bool {
+	return f.Status() == vulnerability.FindingStatusConfirmed && s.lifecycleLetsWorkStart(ctx, cands, candsErr, f, assigner)
 }
 
 // --- Validation helpers ---

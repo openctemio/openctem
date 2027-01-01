@@ -214,6 +214,7 @@ session, no permission). `public`: a sign-in step before a session exists.
 | `POST /api/v1/admin/platform-users/{user_id}/password-reset` | `platform.users.support` |
 | `POST /api/v1/admin/platform-users/{user_id}/reset-link` | `platform.users.credentials` |
 | `POST /api/v1/admin/platform-users/{user_id}/revoke-sessions` | `platform.users.support` |
+| `POST /api/v1/admin/platform-users/{user_id}/setup-code` | `platform.users.credentials` |
 | `POST /api/v1/admin/platform-users/{user_id}/setup-link` | `platform.tenants.owner_bootstrap` |
 | `POST /api/v1/admin/platform-users/{user_id}/unblock` | `platform.users.support` |
 | `POST /api/v1/admin/platform-users/{user_id}/unlock` | `platform.users.support` |
@@ -301,8 +302,10 @@ session, no permission). `public`: a sign-in step before a session exists.
 | `GET /api/v1/admin/shared-sensors/jobs` | `platform.sensors.read` |
 | `POST /api/v1/admin/shared-sensors/jobs/{job_id}/view` | `platform.sensors.jobs.read` |
 | `GET /api/v1/admin/shared-sensors/queue` | `platform.sensors.read` |
+| `GET /api/v1/admin/shared-sensors/{sensor_id}/config-report` | `platform.sensors.read` |
 | `POST /api/v1/admin/shared-sensors/{sensor_id}/disable` | `platform.sensors.manage` |
 | `POST /api/v1/admin/shared-sensors/{sensor_id}/enable` | `platform.sensors.manage` |
+| `GET /api/v1/admin/shared-sensors/{sensor_id}/manifest` | `platform.sensors.read` |
 | `POST /api/v1/admin/shared-sensors/{sensor_id}/revoke` | `platform.sensors.manage` |
 | `GET /api/v1/admin/signup-events/` | `platform.tenants.read` |
 | `GET /api/v1/admin/signup-events/daily` | `platform.tenants.read` |
@@ -349,6 +352,8 @@ session, no permission). `public`: a sign-in step before a session exists.
 | `GET /api/v1/admin/tenants/{tenantId}/shared-sensors` | `platform.tenants.read` |
 | `PUT /api/v1/admin/tenants/{tenantId}/shared-sensors` | `platform.tenants.scan_policy.write` |
 | `GET /api/v1/admin/tenants/{tenantId}/sso/changes` | `platform.tenants.read` |
+| `GET /api/v1/admin/tenants/{tenantId}/sso/connections/{connection_id}/turn-off` | `platform.tenants.read` |
+| `POST /api/v1/admin/tenants/{tenantId}/sso/connections/{connection_id}/turn-off` | `platform.tenants.sso.write` |
 | `GET /api/v1/admin/tenants/{tenantId}/sso/enforcement` | `platform.tenants.read` |
 | `PUT /api/v1/admin/tenants/{tenantId}/sso/enforcement` | `platform.tenants.sso.write` |
 | `POST /api/v1/admin/tenants/{tenantId}/sso/entra-directory` | `platform.tenants.sso.write` |
@@ -359,6 +364,8 @@ session, no permission). `public`: a sign-in step before a session exists.
 | `DELETE /api/v1/admin/tenants/{tenantId}/sso/identity-providers/{id}` | `platform.tenants.sso.write` |
 | `GET /api/v1/admin/tenants/{tenantId}/sso/identity-providers/{id}` | `platform.tenants.read` |
 | `PUT /api/v1/admin/tenants/{tenantId}/sso/identity-providers/{id}` | `platform.tenants.sso.write` |
+| `GET /api/v1/admin/tenants/{tenantId}/sso/lock` | `platform.tenants.read` |
+| `POST /api/v1/admin/tenants/{tenantId}/sso/lock` | `platform.tenants.sso.write` |
 | `DELETE /api/v1/admin/tenants/{tenantId}/sso/saml` | `platform.tenants.sso.write` |
 | `GET /api/v1/admin/tenants/{tenantId}/sso/saml` | `platform.tenants.read` |
 | `PUT /api/v1/admin/tenants/{tenantId}/sso/saml` | `platform.tenants.sso.write` |
@@ -367,6 +374,7 @@ session, no permission). `public`: a sign-in step before a session exists.
 | `POST /api/v1/admin/tenants/{tenantId}/sso/saml/address` | `platform.tenants.sso.write` |
 | `POST /api/v1/admin/tenants/{tenantId}/sso/saml/idp-metadata` | `platform.tenants.sso.write` |
 | `GET /api/v1/admin/tenants/{tenantId}/sso/saml/sp-metadata` | `platform.tenants.read` |
+| `POST /api/v1/admin/tenants/{tenantId}/sso/unlock` | `platform.tenants.sso.write` |
 | `GET /api/v1/admin/tenants/{tenantId}/sso/verified-domains` | `platform.tenants.read` |
 | `POST /api/v1/admin/tenants/{tenantId}/sso/verified-domains` | `platform.tenants.sso.write` |
 | `DELETE /api/v1/admin/tenants/{tenantId}/sso/verified-domains/{id}` | `platform.tenants.sso.write` |

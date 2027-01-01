@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -59,7 +60,7 @@ var adminWriteInventory = map[string]struct {
 	// The caller's own console factors.
 	"POST /api/v1/admin/auth/webauthn/credentials/options": {stepUpRoute, "adds a sign-in factor"},
 	"POST /api/v1/admin/auth/webauthn/credentials":         {routine, "completes the ceremony its step-up options call opened in this session (single use)"},
-	"PATCH /api/v1/admin/auth/webauthn/credentials/{id}":   {routine, "renames the caller's own key; audited"},
+	"PATCH /api/v1/admin/auth/webauthn/credentials/{id}":   {stepUpRoute, "renames the caller's own key"},
 	"DELETE /api/v1/admin/auth/webauthn/credentials/{id}":  {stepUpRoute, "removes a sign-in factor"},
 	"POST /api/v1/admin/auth/recovery-codes":               {stepUpRoute, "replaces the caller's recovery codes"},
 	"PUT /api/v1/admin/settings/console-mfa/":              {stepUpRoute, "who may sign in to the console, and how"},
@@ -123,6 +124,11 @@ var adminWriteInventory = map[string]struct {
 	"DELETE /api/v1/admin/tenants/{tenantId}/limits/{key}":                   {stepUpRoute, "removing a limit lifts an abuse control"},
 	"PUT /api/v1/admin/tenants/{tenantId}/idle/policy":                       {stepUpRoute, "can put an organization in read-only mode"},
 	"POST /api/v1/admin/access-requests/{id}/reject":                         {routine, "refuses a request; nothing is created"},
+
+	// Turning a sign-in connection off at once.
+	"POST /api/v1/admin/tenants/{tenantId}/sso/lock":                                 {stepUpRoute, "ends sessions and stops every change of a sign-in connection; fresh code, reason, critical audit"},
+	"POST /api/v1/admin/tenants/{tenantId}/sso/unlock":                               {stepUpRoute, "lets owners change sign-in connections again; fresh code, reason, critical audit"},
+	"POST /api/v1/admin/tenants/{tenantId}/sso/connections/{connection_id}/turn-off": {stepUpRoute, "ends sessions and stops a sign-in connection; fresh code, reason, critical audit"},
 
 	// Platform settings and trust.
 	"PUT /api/v1/admin/settings/signup/":                                     {stepUpRoute, "sign-up mode"},
@@ -213,6 +219,7 @@ var adminWriteInventory = map[string]struct {
 	"POST /api/v1/admin/platform-users/{user_id}/reset-link":          {stepUpRoute, "shows a one-hour reset link once, only without email; super_admin, reason, audited"},
 	"POST /api/v1/admin/platform-users/{user_id}/mark-verified":       {stepUpRoute, "marks an email verified, only without email; super_admin, reason, audited"},
 	"POST /api/v1/admin/platform-users/{user_id}/mfa/reset":           {stepUpRoute, "turns off a user's second factor; super_admin, reason, second approval, audited"},
+	"POST /api/v1/admin/platform-users/{user_id}/setup-code":          {stepUpRoute, "shows a one-hour authenticator setup code once; super_admin, reason, audited"},
 }
 
 // inventorySessions authenticates every request as one verified super admin.
@@ -332,22 +339,101 @@ func TestFactorRoutesDemandFreshStepUp(t *testing.T) {
 		{"POST", "/api/v1/admin/tenants/" + shared.NewID().String() + "/users", "organization.owner_create"},
 		{"POST", "/api/v1/admin/tenants/" + shared.NewID().String() + "/suspend", "organization.suspend"},
 		{"POST", "/api/v1/admin/tenants/" + shared.NewID().String() + "/unsuspend", "organization.unsuspend"},
+		{"POST", "/api/v1/admin/tenants/" + shared.NewID().String() + "/sso/lock", "organization.sso_lock"},
+		{"POST", "/api/v1/admin/tenants/" + shared.NewID().String() + "/sso/unlock", "organization.sso_unlock"},
+		{"POST", "/api/v1/admin/tenants/" + shared.NewID().String() + "/sso/connections/" + shared.NewID().String() + "/turn-off", "organization.sso_turn_off"},
 		{"POST", "/api/v1/admin/tenants/" + shared.NewID().String() + "/purge", "organization.purge"},
 		// Account credentials: a reset link handed to the administrator, an
 		// email marked verified without the person, a second factor removed.
 		{"POST", "/api/v1/admin/platform-users/" + shared.NewID().String() + "/reset-link", "platform_user.reset_link"},
 		{"POST", "/api/v1/admin/platform-users/" + shared.NewID().String() + "/mark-verified", "platform_user.mark_verified"},
 		{"POST", "/api/v1/admin/platform-users/" + shared.NewID().String() + "/mfa/reset", "platform_user.mfa_reset"},
+		// Who is an administrator, what they may do, and how they sign in: a
+		// code each time, never the window another action opened.
+		{"DELETE", "/api/v1/admin/auth/webauthn/credentials/" + shared.NewID().String(), "webauthn.remove"},
+		{"POST", "/api/v1/admin/administrators/", "admin.provision"},
+		{"POST", "/api/v1/admin/administrators/promotions", "admin.promote"},
+		{"PATCH", "/api/v1/admin/users/" + shared.NewID().String(), "admin.update"},
+		{"DELETE", "/api/v1/admin/users/" + shared.NewID().String(), "admin.delete"},
+		{"POST", "/api/v1/admin/users/" + shared.NewID().String() + "/reset-credentials", "admin.reset_credentials"},
+		{"POST", "/api/v1/admin/users/" + shared.NewID().String() + "/break-glass-test", "admin.break_glass_test"},
+		{"DELETE", "/api/v1/admin/users/" + shared.NewID().String() + "/idp-binding", "admin.idp_unbind"},
+		{"POST", "/api/v1/admin/users/" + shared.NewID().String() + "/platform-roles", "platform_role.assign"},
+		{"DELETE", "/api/v1/admin/users/" + shared.NewID().String() + "/platform-roles/security_admin", "platform_role.revoke"},
+		{"POST", "/api/v1/admin/platform-users/" + shared.NewID().String() + "/setup-code", "platform_user.setup_code"},
 	} {
 		req := httptest.NewRequest(c.method, c.path, strings.NewReader(`{}`))
 		req.AddCookie(&http.Cookie{Name: middleware.AdminSessionCookie, Value: "s"})
 		req.AddCookie(&http.Cookie{Name: middleware.AdminCSRFCookie, Value: "c"})
 		req.Header.Set(middleware.CSRFHeaderName, middleware.AdminCSRFToken("s"))
-		handler.ServeHTTP(httptest.NewRecorder(), req)
+		func() {
+			// A route that does not ask reaches a zero-value handler, which
+			// may panic.
+			defer func() { _ = recover() }()
+			handler.ServeHTTP(httptest.NewRecorder(), req)
+		}()
 		got, asked := fresh[c.purpose]
 		if !asked || !got {
 			t.Errorf("%s %s (%s): fresh check asked=%v fresh=%v", c.method, c.path, c.purpose, asked, got)
 		}
+	}
+}
+
+// riddenOnWindow are the only writes on administrators and their sign-in that
+// the step-up window covers: both only take access away or withdraw a request.
+var riddenOnWindow = map[string]bool{
+	"console.session_end":    true,
+	"admin.promotion_cancel": true,
+	// Changes a label on the caller's own key, nothing about sign-in.
+	"webauthn.rename": true,
+}
+
+// A write on administrators, their roles, their sign-in factors or their
+// sessions asks for a code each time. A new route there fails this test until it
+// asks each time, or is listed above with the reason.
+func TestAdministratorSignInRoutesNeverRideTheWindow(t *testing.T) {
+	prefixes := []string{
+		"/api/v1/admin/administrators",
+		"/api/v1/admin/users",
+		"/api/v1/admin/auth/webauthn/credentials",
+		"/api/v1/admin/auth/recovery-codes",
+		"/api/v1/admin/console-sessions",
+		"/api/v1/admin/platform-idp",
+	}
+	router, purposes, fresh := inventoryRouterFresh(t)
+	handler := router.Handler()
+	n := 0
+	for _, key := range adminWrites(t, router) {
+		entry := adminWriteInventory[key]
+		method, path, _ := strings.Cut(key, " ")
+		if entry.class != stepUpRoute || !slices.ContainsFunc(prefixes, func(p string) bool { return strings.HasPrefix(path, p) }) {
+			continue
+		}
+		path = strings.NewReplacer("{id}", shared.NewID().String(), "{role}", "security_admin",
+			"{console_session_id}", shared.NewID().String()).Replace(path)
+		before := len(*purposes)
+		req := httptest.NewRequestWithContext(context.Background(), method, path, strings.NewReader(`{}`))
+		req.AddCookie(&http.Cookie{Name: middleware.AdminSessionCookie, Value: "s"})
+		req.AddCookie(&http.Cookie{Name: middleware.AdminCSRFCookie, Value: "c"})
+		req.Header.Set(middleware.CSRFHeaderName, middleware.AdminCSRFToken("s"))
+		func() {
+			// A route that does not ask reaches a zero-value handler, which
+			// may panic.
+			defer func() { _ = recover() }()
+			handler.ServeHTTP(httptest.NewRecorder(), req)
+		}()
+		if len(*purposes) == before {
+			t.Errorf("%s: no step-up asked", key)
+			continue
+		}
+		n++
+		purpose := (*purposes)[len(*purposes)-1]
+		if !fresh[purpose] && !riddenOnWindow[purpose] {
+			t.Errorf("%s (%s) rides the step-up window: use freshStepUp", key, purpose)
+		}
+	}
+	if n < 15 {
+		t.Fatalf("only %d administrator sign-in writes found", n)
 	}
 }
 

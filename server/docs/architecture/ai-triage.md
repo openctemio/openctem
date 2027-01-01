@@ -1,5 +1,8 @@
 # AI triage
 
+The console calls this the **AI check**. Code, API paths,
+permission keys, the module id and audit event names keep `ai_triage`.
+
 AI triage asks a language model for an advisory reading of one finding:
 severity assessment, exploitability, business impact, false-positive
 likelihood and remediation steps. The result is a suggestion for a person;
@@ -10,7 +13,7 @@ Status: shipped. Planned work is listed at the end. Design and decisions:
 
 > The sub-modules `ai_triage.bulk`, `.auto`, `.workflow`, `.byok`, `.agent` and
 > `.custom_prompts` were removed (migration 20261028153739). The feature is gated by
-> the `ai_triage` module and the `ai_triage:*` permissions only. Model output is
+> the `ai_triage` module and the AI triage permissions (`ai:work:assign`, `ai:runs:read`) only. Model output is
 > a suggestion stored on the triage result; the service never writes a
 > finding's severity or priority (guarded by `no_human_free_change_test.go`).
 
@@ -34,7 +37,7 @@ Status: shipped. Planned work is listed at the end. Design and decisions:
 - **Upgrade**: migration 003140 keeps AI triage on for organizations that
   already had a triage result (`enabled_by = upgrade`, one audit row
   `ai_settings.opt_in_migrated` each); every other organization starts off.
-- **Members**: the AI triage button (`ai_triage:trigger` and
+- **Members**: the AI triage button (`ai:work:assign` and
   `findings:write`); bulk also needs `findings:bulk_update`. Everybody, owners and
   administrators too, must also stand on the
   [list of who can use AI](authorization-matrix.md#who-can-use-ai).
@@ -42,10 +45,13 @@ Status: shipped. Planned work is listed at the end. Design and decisions:
 `GET /api/v1/findings/ai-triage/config` tells the web UI whether the button
 works (`is_enabled`) and, when not, why: `not_enabled` (an organization
 administrator turns it on in Settings > AI), `platform_not_configured` (a
-platform administrator sets up a provider in the console) or
-`budget_exhausted`. `platform_configured` says whether the platform has an AI
+platform administrator sets up a provider in the console),
+`budget_exhausted` (the platform's monthly tokens are used up) or
+`own_limit_reached` (the organization's own stop for its own key is used up). `platform_configured` says whether the platform has an AI
 provider, also while the organization has not opted in, so that Settings > AI
-can name every reason the button is missing. It also returns the month's platform token use and limit.
+can name every reason the button is missing. It also returns the month's token use and limit of whoever pays:
+`monthly_token_limit` and `tokens_used_this_month` are the platform's figures,
+or, with `token_payer: "organization"`, the organization's own (limit 0: none).
 
 ## Web UI
 
@@ -57,7 +63,7 @@ can name every reason the button is missing. It also returns the month's platfor
   source (Platform AI, Own provider, Off) with the own provider's form
   (write-only key, Test connection). Use cases: the per-use-case mode and
   data class ceiling ([AI use cases](ai-use-cases.md)). Features: automatic triage, AI agents.
-  Knowledge (with `ai_knowledge:read`). Limits and data: the month's token use
+  Knowledge (with `ai:knowledge:read`). Limits and data: the month's token use
   against the limit, a link to the TLP policy, data masking. Activity (with
   `audit:read` and the audit module): the latest AI events from the audit log.
   Read-only for anyone who may not change it; a notice when no provider is set up.
@@ -68,7 +74,7 @@ can name every reason the button is missing. It also returns the month's platfor
   the installation (a platform administrator sets it up in the console), or
   the monthly allowance used up. A refused request (for example
   `AI_POLICY_RESTRICTED`) and a failed triage show a translated message for
-  their code; one toast per run. After a failure it reads "Retry AI triage"
+  their code; one toast per run. After a failure it reads "Retry AI check"
   and always asks the model.
 - The Overview tab and the AI card of triage mode keep the last completed answer while a newer
   run waits, runs or has failed (`last_answer` in `GET /findings/{id}/ai-triage`).
@@ -88,14 +94,23 @@ can name every reason the button is missing. It also returns the month's platfor
   started it in a person's name
   (`budget_unavailable`; a queued triage is tried again) and a person's request
   goes on, unless `AI_TRIAGE_BUDGET_STRICT` is on. The
-  cap counts every organization's tokens, with the platform key or its own.
-  This is deliberate: an organization on its own provider is also stopped at
-  the cap, so an administrator can use it as a spend limit on the organization's
-  own account. A platform administrator sets it for one organization in the
+  cap counts only calls the platform pays for. A platform administrator sets it for one organization in the
   console (Organizations, the organization, Limits;
   `/api/v1/admin/tenants/{tenantId}/ai-budget`, table `ai_budget_limits`); it
   holds from the next request to the AI and in the months after. Without it the
   installation's default applies.
+- **An organization's own key or own AI worker** (the payer is the
+  organization): the platform's monthly limit does not apply. Its tokens are
+  counted apart (`ai_triage_budgets.own_tokens_used`) and do not raise the
+  platform's figure. The organization may set its own monthly stop
+  (`tenant_ai_settings.own_monthly_tokens`, 0 = none, the default) in
+  Settings > AI > Limits, with the same right as the other AI settings; a change
+  is audited (`own_monthly_tokens`). At the stop, calls are refused with
+  `own_limit_reached` (the assistant: `ASSISTANT_OWN_LIMIT_USED`), and nothing
+  switches to the platform key. The payer is taken from the same settings the
+  provider connection of a call is built from, so a change of source during a
+  run does not move its tokens. In the console the organization's budget answers
+  `own_provider: true`: the number does not apply.
 - Provider rate limit: `AI_RATE_LIMIT_RPM` per provider key, and each
   organization's own bucket in front of the platform key's
   (`AI_RATE_LIMIT_TENANT_RPM`, default 20), so one organization cannot starve
@@ -112,7 +127,7 @@ Checked against the code of v0.19.1 and develop on 2026-11-05 (no change
 between them in this area).
 
 Entry points: `POST /api/v1/findings/{id}/ai-triage` (the button;
-`ai_triage:trigger` + `findings:write`), the workflow action
+`ai:work:assign` + `findings:write`), the workflow action
 `trigger_ai_triage`, auto-triage of new findings (organization setting) and
 `POST /api/v1/findings/ai-triage` for up to 100 findings (also
 `findings:bulk_update`; the older `/ai-triage/bulk` is deprecated, sunset
@@ -133,7 +148,7 @@ sequenceDiagram
     participant M as LLM provider (pkg/httpsec client)
   end
   U->>H: POST /api/v1/findings/{id}/ai-triage
-  H->>H: module gate ai_triage,<br/>RequireAll(findings:write, ai_triage:trigger), data-scope guard
+  H->>H: module gate ai_triage,<br/>RequireAll(findings:write, ai:work:assign), data-scope guard
   H->>S: RequestTriage
   S->>S: loadAISettings: EffectiveMode not disabled, ownProviderBlocked,<br/>platformReady, requireTriageOn (use case not off)
   S->>S: findingRepo.GetByID(tenant, id), checkEgress (aipolicy),<br/>refuseUnrequested (bug bounty needs a person)
@@ -367,8 +382,8 @@ claims a run, so nothing is claimed that cannot be sent.
   `DELETE /findings/ai-triage/requests` (all of one's own),
   `DELETE /findings/{id}/ai-triage/waiting` (for everybody; owner or administrator).
   A run that started is not canceled. A run others joined goes on for them.
-- **Who looks after AI** (`ai_settings:read` or `ai_settings:limit`, to pause
-  `ai_settings:limit`, to continue an owner or administrator): `GET` and `PUT /organization/settings/ai/queue` show what
+- **Who looks after AI** (`ai:settings:read` or `ai:settings:limit`, to pause
+  `ai:settings:limit`, to continue an owner or administrator): `GET` and `PUT /organization/settings/ai/queue` show what
   waits and runs by lane, the longest wait, the places and the marked findings (including hidden ones),
   and pause or continue the organization's AI work. A pause also tells people who
   ask the assistant.
@@ -393,7 +408,7 @@ Spec: [ai-question-results.md](../specs/ai-question-results.md).
 - **Who reads an answer**: whoever may open the finding, with `findings:read`, as the
   comment of a colleague. The client of a pentest campaign gets none of it
   (`Enforcer.AssertAIAnswer`, in lists `aiAnswerVisibleCond`). What was sent and what it
-  cost needs `ai_triage:read`.
+  cost needs `ai:runs:read`.
 - **Whose AI**: the person who asked first is responsible for the run. The answer
   (`given_by`), the list and the audit entry name them. An AI is never an assignee.
 - **What it was made with**: just before each call the run keeps that person and their name
@@ -490,7 +505,7 @@ web, network or cloud finding the answer and its evidence are shown, and a perso
 files the request.
 
 The person who asked is checked again right before that request is filed: an
-active member with `findings:write` and `ai_triage:trigger`, the finding in their
+active member with `findings:write` and `ai:work:assign`, the finding in their
 data scope, its pentest campaign open to them. If that no longer holds, or cannot
 be read, nothing is filed: the result stays a suggestion and the card says why
 (`not_filed`: `requester_rights`, `rights_not_checked`). A pentest finding never
@@ -643,7 +658,7 @@ Entra ID are not supported yet. Such a key can expire: runs then stop with
   is sent once more without it, and later ones leave it out. Our instructions
   and the masking are never left out.
 - **Models that think first** ([ai-local-model.md](../specs/ai-local-model.md)). The
-  thinking is never part of the answer and counts toward the monthly limit. After the first
+  thinking is never part of the answer and counts toward the monthly tokens. After the first
   such answer the model gets 6,000 tokens more for each. When it is not clear where the
   thinking ends, there is no answer.
 - **JSON in a code fence** is read when the fence is the whole answer.
@@ -745,7 +760,7 @@ it).
 `GET/PUT /api/v1/organization/settings/ai` and `POST .../test`:
 
 - GET returns the settings and the key as `{set, last4, updated_at,
-  updated_by}`; the key is never returned. Needs `ai_settings:read`.
+  updated_by}`; the key is never returned. Needs `ai:settings:read`.
 - PUT is a partial change (consent, source, provider, base URL, model, key:
   omit to keep, `""` to remove; `sign_in`; `headers`, see Extra headers; `max_parallel`,
   `calls_per_minute` and `answer_seconds`, 0 for the default). Needs owner or administrator,
@@ -762,7 +777,7 @@ it).
   saves it, the platform defaults apply (`AI_AUTO_TRIAGE_DEFAULT_ENABLED`,
   `AI_AUTO_TRIAGE_DEFAULT_SEVERITIES`, `AI_AUTO_TRIAGE_DELAY`); a save writes
   every key, so an explicit "off" wins over a default that is on. Read with
-  `ai_settings:read` or `ai_settings:limit`; changed with `ai_settings:limit`, by whoever is no
+  `ai:settings:read` or `ai:settings:limit`; changed with `ai:settings:limit`, by whoever is no
   owner or administrator only to tighten (`403 AI_LOOSENING_ADMIN`). A loosening (turning
   it on, or adding a severity while on) needs re-verification when the organization requires it (`403
   STEP_UP_REQUIRED`, asked by the service), is audited high
@@ -814,9 +829,10 @@ Rules that keep it safe:
   AI_OWN_PROVIDER_NOT_ALLOWED`; a job of an organization already on its own
   provider fails with `provider_not_configured` and never falls back to the
   platform key.
-- Consent, the AI data-egress policy (TLP, campaign opt-out), the monthly cap
-  and the per-organization rate bucket apply the same way whichever source
-  pays; each result records the provider and the model.
+- Consent, the AI data-egress policy (TLP, campaign opt-out) and the
+  per-organization rate bucket apply the same way whichever source pays; each
+  result records the provider and the model. The monthly tokens do not: see
+  [Cost controls](#cost-controls).
 
 ## Keys
 

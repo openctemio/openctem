@@ -7,6 +7,7 @@
 import { twoFactorSetupHref, welcomeNoticeHref } from '@/lib/auth/refresh-failure'
 import { ACCOUNT_ONLY_PAGES, CONTINUE_PATH, ACCOUNT_HOME_PATH } from '@/lib/middleware/config'
 import { validateRedirectUrl } from '@/lib/redirect'
+import { selectTenantHref } from '@/lib/select-tenant-href'
 
 import { isInvitationReturnTo } from './self-register'
 import type { Landing } from './sign-in-landing'
@@ -41,7 +42,7 @@ export function landingHref(landing: Landing, rawNext: string | null | undefined
       return next
     case 'choose':
       // An invitation needs no organization: accepting it opens the new one.
-      return isInvitationReturnTo(next) ? next : '/select-tenant'
+      return isInvitationReturnTo(next) ? next : selectTenantHref(next)
     case 'two_factor':
       return twoFactorSetupHref(next, landing.tenantId)
     case 'account':

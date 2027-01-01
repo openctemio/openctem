@@ -183,17 +183,31 @@ func (c *Controller) systemCtx(tenantID shared.ID) auditapp.AuditContext {
 	return auditapp.AuditContext{TenantID: tenantID.String(), ActorEmail: "exploration-controller"}
 }
 
+// metaWasBlocked keeps, on the audit row of a lead that leaves a block, the
+// reason it was blocked for.
+const metaWasBlocked = "was_blocked"
+
+// leaveBlock clears the block reason of a lead that moved anywhere but back to
+// blocked, and records it in meta.
+func leaveBlock(l *exploration.Lead, meta map[string]any) {
+	if l.State != exploration.StateBlocked && l.BlockedReason != "" {
+		meta[metaWasBlocked] = l.BlockedReason
+		l.BlockedReason = ""
+	}
+}
+
 // move changes a lead's state, saves it (compare and set) and audits it.
 func (c *Controller) move(ctx context.Context, l *exploration.Lead, to exploration.LeadState, meta map[string]any) error {
 	from := l.State
 	if err := l.Move(to, c.now()); err != nil {
 		return err
 	}
-	if err := c.repo.SaveLead(ctx, l); err != nil {
-		return err
-	}
 	if meta == nil {
 		meta = map[string]any{}
+	}
+	leaveBlock(l, meta)
+	if err := c.repo.SaveLead(ctx, l); err != nil {
+		return err
 	}
 	meta["from"] = string(from)
 	meta["to"] = string(to)
@@ -202,15 +216,31 @@ func (c *Controller) move(ctx context.Context, l *exploration.Lead, to explorati
 }
 
 // block moves a lead to blocked with a reason; recheck 0 leaves it blocked
-// until a person acts.
+// until a person acts. A retried lead that is blocked again for the reason it
+// already carries is saved without an audit row: nothing changed, and the row
+// of the first block says why it waits.
 func (c *Controller) block(ctx context.Context, l *exploration.Lead, reason string, recheck time.Duration) error {
-	l.BlockedReason = covdom.Clip(reason, exploration.MaxBlocked)
+	reason = covdom.Clip(reason, exploration.MaxBlocked)
+	same := reason == l.BlockedReason
+	l.BlockedReason = reason
 	l.NextAttemptAt = nil
 	if recheck > 0 {
 		t := c.now().Add(recheck)
 		l.NextAttemptAt = &t
 	}
+	if same {
+		return c.save(ctx, l, exploration.StateBlocked)
+	}
 	return c.move(ctx, l, exploration.StateBlocked, map[string]any{metaReason: l.BlockedReason})
+}
+
+// save changes a lead's state and saves it without an audit row: only for a
+// retry of a block, which ends where it started.
+func (c *Controller) save(ctx context.Context, l *exploration.Lead, to exploration.LeadState) error {
+	if err := l.Move(to, c.now()); err != nil {
+		return err
+	}
+	return c.repo.SaveLead(ctx, l)
 }
 
 func (c *Controller) recheckBlocked(ctx context.Context, tenantID shared.ID) (int, error) {
@@ -224,8 +254,10 @@ func (c *Controller) recheckBlocked(ctx context.Context, tenantID shared.ID) (in
 		if l.NextAttemptAt == nil || l.NextAttemptAt.After(now) {
 			continue
 		}
-		l.NextAttemptAt, l.BlockedReason = nil, ""
-		if err := c.move(ctx, l, exploration.StateOpen, map[string]any{metaReason: "recheck"}); err != nil && !errors.Is(err, exploration.ErrStale) {
+		// An open lead with a reason is one being retried: what the retry
+		// does is audited (another reason, a run, any other state).
+		l.NextAttemptAt = nil
+		if err := c.save(ctx, l, exploration.StateOpen); err != nil && !errors.Is(err, exploration.ErrStale) {
 			return n, err
 		}
 		n++
@@ -431,7 +463,7 @@ func (c *Controller) dispatchOne(ctx context.Context, l *exploration.Lead, subj 
 		}
 	}
 	l.Attempts++
-	l.BlockedReason, l.NextAttemptAt = "", nil
+	l.NextAttemptAt = nil
 	return true, c.move(ctx, l, exploration.StateRunning, map[string]any{"run_id": runID.String(), "target": target})
 }
 

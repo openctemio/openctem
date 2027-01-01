@@ -14,7 +14,7 @@ admin console and the organization settings.
 
 ## API server
 
-Read by the API server at start-up (`server`). The server refuses to start when a variable under one of its prefixes is a likely misspelling of a listed name, or when a typed value does not parse; `server -check-config` runs the same checks without starting.
+Read by the API server at start-up (`server`). The server refuses to start when a variable under one of its prefixes is a likely misspelling of a listed name, or when a typed value does not parse; `server -check-config` runs the same checks without starting, including for a setting of a removed feature that is still set.
 
 Prefixes the API owns: `APP_`, `BRAND_`, `SERVER_`, `DB_`, `REDIS_`, `LOG_`, `AUTH_`, `SSO_`, `OAUTH_`, `KEYCLOAK_`, `CORS_`, `RATE_LIMIT_`, `SMTP_`, `STORAGE_`, `SENSOR_`, `INGEST_`, `SCOPE_`, `CERT_MONITOR_`, `EASM_`, `ASSET_`, `ADMIN_AUDIT_`, `ADMIN_SESSION_`, `AUDIT_`, `METRICS_`, `MCP_`, `AI_`, `WORKER_`, `PROGRAMFEED_`, `VULNFEED_`, `CAPTCHA_`, `SIGNER_`, `OPENCTEM_HTTPSEC_`, `TENANT_`, `INVITATION_`, `SELF_SERVICE_`, `INTERNAL_API_`, `ACCOUNT_PORTAL_`, `VERSION_CHECK_`, `SYSTEM_`.
 
@@ -77,7 +77,7 @@ Prefixes the API owns: `APP_`, `BRAND_`, `SERVER_`, `DB_`, `REDIS_`, `LOG_`, `AU
 | `DB_JIT_ENABLED` | bool | `false` |  |  | PostgreSQL JIT for the API's sessions. Off by default because request-path queries pay the JIT compile cost without benefiting from it. |
 | `DB_INGEST_MAX_CONNS` | int | `8` |  |  | Connections of the ingest pool, apart from the API's pool: the asset and finding writes of the ingest worker (CI results, imports, sensor reports) use it, so a burst of uploads cannot take the connections the API's requests need. All are kept idle. |
 | `DB_MAX_IDLE_CONNS` | int | same as `DB_MAX_OPEN_CONNS` |  |  | Maximum idle connections kept in the pool. Defaults to `DB_MAX_OPEN_CONNS`: a smaller value makes every burst of requests close and reopen connections (a TCP and SCRAM handshake and a new server process each). |
-| `DB_MAX_OPEN_CONNS` | int | `25` |  |  | Maximum open connections in the API's pool. |
+| `DB_MAX_OPEN_CONNS` | int | `25` |  |  | Maximum open connections in the API's pool. Findings lists and heavy figure reads of all organizations together use at most 60 % of it, and figures at most half of that; further requests wait, then get 503. |
 | `DB_NAME` | string | `openctem` |  |  | Database name. |
 | `DB_ADMIN_PASSWORD` | string | empty |  | yes | Password of `DB_ADMIN_USER`. Required when `DB_ADMIN_USER` is set; must differ from `DB_PASSWORD`. |
 | `DB_ADMIN_USER` | string | empty |  |  | Role the platform console's identity tables (administrators, console sessions and credentials, the platform identity provider) are written with, through a second small pool. The least-privilege bootstrap (`admin_user`) creates it and takes write on those tables away from `DB_USER`. Unset: one role, as before. |
@@ -336,6 +336,7 @@ Prefixes the API owns: `APP_`, `BRAND_`, `SERVER_`, `DB_`, `REDIS_`, `LOG_`, `AU
 |---|---|---|---|---|---|
 | `VERSION_CHECK_ENABLED` | bool | `true` |  |  | Daily version check: one anonymous download of the signed release feed (no instance id, version or counts), compared with the running version on the instance; the platform console shows newer and security releases. `false` stops the download; offline import in the console still works. See `docs/architecture/version-check.md`. |
 | `VERSION_CHECK_URL` | url | `https://github.com/openctemio/openctem/releases/latest/download/openctem-releases.json` |  |  | Where the version check reads the signed release feed (https only). Point it at an internal mirror if needed; the signature, not the host, is trusted. A mirror on a private address also needs the private egress allowlist. |
+| `OPENCTEM_INSTALL_KIND` | string | empty |  |  | How the platform was installed: the console uses it to show the matching command when the platform cannot download the threat feeds itself. Set by the Compose file (`compose`) and the install kit (`kit`). Unset or any other value: the console shows both commands. |
 | `CERT_MONITOR_ENABLED` | bool | `true` |  |  | Certificate Transparency discovery sweep (passive, public data). The platform makes no CT request itself: each domain is a lookup job (`lookup.ct@1`) that a platform (instance-scope) sensor answers, so the sweep runs only while such a sensor is connected and otherwise reports `needs_platform_sensor`. The CT sources and the optional Cert Spotter key are that sensor's settings (`SENSOR_CT_*`). Certificate Transparency names still reach the inventory through the passive subdomain discovery that runs on sensors. |
 | `CERT_MONITOR_INTERVAL` | duration | `24h` |  |  | How often the CT sweep runs. |
 | `CERT_MONITOR_MAX_DOMAINS_PER_RUN` | int | `50` |  |  | Domains of one organization queried per sweep; the rest rotate in on later runs. |
@@ -614,6 +615,7 @@ Read by `server/deploy/docker-compose.yml` from its `.env` file.
 | `PG_MAX_WAL_SIZE` | string | `2GB` |  |  | PostgreSQL `max_wal_size` of the bundled database. |
 | `PG_SHM_SIZE` | string | `256m` |  |  | Size of `/dev/shm` of the bundled database container, shared by parallel queries. |
 | `PG_TOAST_COMPRESSION` | string | `lz4` |  |  | Compression of large values (jsonb, text) in the bundled database: `lz4` or `pglz`. |
+| `PG_LOG_SLOW_MS` | string | `-1` |  |  | Log each statement of the bundled database that takes this many milliseconds or longer, without parameter values. `-1` is off. |
 | `API_VERSION` | string | `OPENCTEM_VERSION` |  |  | Per-image tag override. Leave unset. |
 | `UI_VERSION` | string | `OPENCTEM_VERSION` |  |  | Per-image tag override. Leave unset. |
 | `CONSOLE_VERSION` | string | `OPENCTEM_VERSION` |  |  | Per-image tag override. Leave unset. |

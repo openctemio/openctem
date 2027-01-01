@@ -46,10 +46,36 @@ describe('slaWhyLines', () => {
     expect(lines.at(-1)).toMatch(/^Earlier than this window/)
   })
 
+  it('says when a fault of the platform had moved the date', () => {
+    const lines = slaWhyLines(
+      {
+        ...base,
+        correction: {
+          bug: 'version-match-cap-2026-11',
+          from: '2026-10-24T00:00:00Z',
+          to: '2026-11-03T00:00:00Z',
+          at: '2027-01-05T00:00:00Z',
+        },
+      },
+      { priorityClass: 'P2' },
+      t,
+      fmt
+    )
+    expect(lines.at(-1)).toBe(
+      'Put back on 2027-01-05: a fault of the platform had moved this date to 2026-10-24.'
+    )
+  })
+
   it('says when there is no SLA, and names the platform defaults', () => {
     expect(slaWhyLines({ ...base, basis: 'none', policy_scope: 'platform' }, {}, t, fmt)).toEqual([
       'No deadline: informational findings get no SLA under the platform defaults (no SLA policy is set up).',
     ])
+  })
+
+  it('names no number of days when the date was counted again', () => {
+    const lines = slaWhyLines({ ...base, days: 5, later: true }, { priorityClass: 'P1' }, t, fmt)
+    expect(lines[0]).toBe('This date was set again after a change.')
+    expect(lines.join(' ')).not.toContain('5 days')
   })
 
   it('uses severity when no class window applies', () => {

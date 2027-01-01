@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/openctemio/openctem/server/internal/app/datascope"
+	"github.com/openctemio/openctem/server/pkg/domain/dashboard"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
@@ -181,29 +182,13 @@ type DashboardService struct {
 	logger    *logger.Logger
 }
 
-// dashboardKFloor: in organization totals shown to a restricted viewer, a
-// breakdown bucket counting fewer than this many items is left out, so a
-// total does not single out an asset the viewer cannot see.
-const dashboardKFloor = 5
-
 // countScope decides whose data the dashboard counts through the
 // enforcer's ViewerScope: nil (the whole organization) for an unrestricted
 // viewer or a restricted viewer holding dashboards:org:view, else the
-// viewer's scope. aggregated is true in the second case (apply the k-floor).
+// viewer's scope. aggregated is true in the second case (fold small groups).
 // An unwired enforcer fails closed (datascope.ErrNotConfigured).
 func (s *DashboardService) countScope(ctx context.Context, tenantID shared.ID) (scope *shared.DataScope, aggregated bool, err error) {
 	return s.dataScope.ViewerScope(ctx, tenantID)
-}
-
-// kFloor drops breakdown buckets under dashboardKFloor.
-func kFloor(m map[string]int) map[string]int {
-	out := make(map[string]int, len(m))
-	for k, v := range m {
-		if v >= dashboardKFloor {
-			out[k] = v
-		}
-	}
-	return out
 }
 
 // withFindingViewer records who reads the findings behind the dashboard
@@ -233,7 +218,7 @@ func (s *DashboardService) GetStats(ctx context.Context, tenantID shared.ID) (*D
 	ctx = s.withFindingViewer(ctx)
 	// Owner decision D6: the counts follow the viewer. A restricted viewer
 	// counts their own scope, unless they hold dashboards:org:view (then
-	// organization totals with the k-floor on breakdowns).
+	// organization totals with small breakdown groups folded).
 	countScope, aggregated, err := s.countScope(ctx, tenantID)
 	if err != nil {
 		return nil, fmt.Errorf("resolve data scope: %w", err)
@@ -278,11 +263,8 @@ func (s *DashboardService) GetStats(ctx context.Context, tenantID shared.ID) (*D
 		unavailable = append(unavailable, PartFindingTrend)
 	}
 	if aggregated {
-		all.Assets.ByType = kFloor(all.Assets.ByType)
-		all.Assets.BySubType = kFloor(all.Assets.BySubType)
-		all.Assets.ByStatus = kFloor(all.Assets.ByStatus)
-		all.Findings.BySeverity = kFloor(all.Findings.BySeverity)
-		all.Findings.ByStatus = kFloor(all.Findings.ByStatus)
+		all.Assets.ByType = dashboard.FoldSmallGroups(all.Assets.ByType)
+		all.Assets.BySubType = dashboard.FoldSmallGroups(all.Assets.BySubType)
 	}
 
 	return &DashboardStats{
@@ -390,14 +372,15 @@ func (s *DashboardService) GetRiskTrend(ctx context.Context, tenantID shared.ID,
 
 // RiskTrendPoint represents a single point in a risk trend time-series.
 type RiskTrendPoint struct {
-	Date             string  `json:"date"`
-	RiskScoreAvg     float64 `json:"risk_score_avg"`
-	FindingsOpen     int     `json:"findings_open"`
-	SLACompliancePct float64 `json:"sla_compliance_pct"`
-	P0Open           int     `json:"p0_open"`
-	P1Open           int     `json:"p1_open"`
-	P2Open           int     `json:"p2_open"`
-	P3Open           int     `json:"p3_open"`
+	Date         string  `json:"date"`
+	RiskScoreAvg float64 `json:"risk_score_avg"`
+	FindingsOpen int     `json:"findings_open"`
+	// SLACompliancePct is nil on a day when no open finding had a deadline.
+	SLACompliancePct *float64 `json:"sla_compliance_pct"`
+	P0Open           int      `json:"p0_open"`
+	P1Open           int      `json:"p1_open"`
+	P2Open           int      `json:"p2_open"`
+	P3Open           int      `json:"p3_open"`
 	// Scoring versions the day's numbers were computed with (the oldest
 	// among the scores counted); nil = before versions.
 	RiskVersion     *int64 `json:"risk_version,omitempty"`

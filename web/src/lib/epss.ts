@@ -32,14 +32,22 @@ function floorTo(v: number, digits: number): string {
   return (Math.floor(v * f + 1e-9) / f).toFixed(digits)
 }
 
-/** EPSS score (0–1 probability) as a percentage: 0.97565 → "97.6%". */
+/**
+ * EPSS score (0–1 probability) as a percentage: 0.97565 → "97.6%". A chance
+ * that would round to none or to certain says so: "<0.1%", ">99.9%".
+ */
 export function formatEpssScore(
   score: Maybe,
   digits = 1,
   placeholder: string = EPSS_PLACEHOLDER
 ): string {
   if (!isNum(score)) return placeholder
-  return `${(clamp(score, 0, 1) * 100).toFixed(digits)}%`
+  const pct = clamp(score, 0, 1) * 100
+  const step = 10 ** -digits
+  const text = pct.toFixed(digits)
+  if (pct > 0 && Number(text) === 0) return `<${step.toFixed(digits)}%`
+  if (pct < 100 && Number(text) === 100) return `>${(100 - step).toFixed(digits)}%`
+  return `${text}%`
 }
 
 /**

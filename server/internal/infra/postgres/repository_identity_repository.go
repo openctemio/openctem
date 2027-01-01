@@ -150,8 +150,14 @@ func (r *RepositoryIdentityRepository) StampRepositoryIdentity(ctx context.Conte
 		return fmt.Errorf("begin: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	// Two jobs at once: the second waits here and then sees the entry.
-	if err := tx.QueryRowContext(ctx, known+` FOR UPDATE OF r`, args...).Scan(&stored); errors.Is(err, sql.ErrNoRows) {
+	// Jobs at once take the repository's row in turn. The comparison is a
+	// statement of its own after the lock: the one that waited for the lock
+	// reads the history as it was before it waited.
+	if _, err := tx.ExecContext(ctx, `SELECT 1 FROM asset_repositories r JOIN assets a ON a.id = r.asset_id
+		WHERE a.tenant_id = $1 AND r.asset_id = $2 FOR UPDATE OF r`, tenantID.String(), assetID.String()); err != nil {
+		return fmt.Errorf("lock repository: %w", err)
+	}
+	if err := tx.QueryRowContext(ctx, known, args...).Scan(&stored); errors.Is(err, sql.ErrNoRows) {
 		return nil
 	} else if err != nil {
 		return fmt.Errorf("compare repository id: %w", err)

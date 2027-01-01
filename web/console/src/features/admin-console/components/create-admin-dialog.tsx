@@ -30,7 +30,7 @@ import {
 } from '@/components/ui/select'
 import { copyToClipboard } from '@/lib/clipboard'
 import { provisionAdministrator, requestAdminPromotion } from '../api/use-admin-users'
-import { assignPlatformRole, usePlatformRoles } from '../api/use-platform-roles'
+import { usePlatformRoles } from '../api/use-platform-roles'
 import { useEmailSettings } from '../api/use-email-settings'
 import { AdminApiError } from '@console/lib/admin-api/client'
 import { isSecondApprovalNeeded } from '@console/lib/admin-api/second-approval'
@@ -62,13 +62,6 @@ export const ADMIN_ROLE_OPTIONS: {
   },
 ]
 
-/** What became of the additional role that was chosen with the invitation. */
-interface RoleGift {
-  key: string
-  /** not_asked: it needs a second approval, and none was asked for (yet). */
-  result: 'giving' | 'given' | 'asked' | 'not_asked' | 'not_given'
-}
-
 /**
  * Invite someone as a platform administrator. They are e-mailed a single-use
  * link to choose their own password; no password is ever shown. Without
@@ -86,10 +79,9 @@ export function CreateAdminDialog({ onCreated }: { onCreated: () => void }) {
   const [open, setOpen] = useState(false)
   const [email, setEmail] = useState('')
   const [name, setName] = useState('')
-  // A base role, or an additional one: that person starts as read-only and is
-  // given the role right after the account exists.
+  // A base role, or an additional one: that person starts as read-only and gets
+  // the role in the same request.
   const [role, setRole] = useState<string>('readonly')
-  const [roleGift, setRoleGift] = useState<RoleGift | null>(null)
   const [breakGlass, setBreakGlass] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -98,6 +90,8 @@ export function CreateAdminDialog({ onCreated }: { onCreated: () => void }) {
     link?: string
     emailed: boolean
     failed: boolean
+    /** The additional role given with the account. */
+    roleKey?: string
   } | null>(null)
   const [copied, setCopied] = useState(false)
   // The email has an account: offer to promote it instead.
@@ -133,7 +127,6 @@ export function CreateAdminDialog({ onCreated }: { onCreated: () => void }) {
     setEmail('')
     setName('')
     setRole('readonly')
-    setRoleGift(null)
     setBreakGlass(false)
     setError(null)
     setCreated(null)
@@ -184,32 +177,16 @@ export function CreateAdminDialog({ onCreated }: { onCreated: () => void }) {
     }
   }
 
-  // The invitation and its one-time link are on screen by now: whatever comes
-  // of the role is said there, and never hides them.
-  const giveRole = async (adminId: string, key: string, linkOnScreen: boolean) => {
-    setRoleGift({ key, result: 'giving' })
-    try {
-      await assignPlatformRole(adminId, key, reason.trim(), {
-        keepPage: linkOnScreen,
-        onSent: () => setRoleGift({ key, result: 'asked' }),
-      })
-      setRoleGift({ key, result: 'given' })
-      onCreated()
-    } catch (err) {
-      setRoleGift({ key, result: isSecondApprovalNeeded(err) ? 'not_asked' : 'not_given' })
-    }
-  }
-
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
-    if (extraRole && !reason.trim()) {
-      setReasonError(t('admin.createAdminDialog.reasonRequired', 'Enter a reason.'))
+    // A role is given for a reason the server keeps: ten characters at least.
+    if (extraRole && reason.trim().length < 10) {
+      setReasonError(t('admin.confirm.reasonHint', undefined, { min: 10 }))
       focusFirstInvalid(e.currentTarget)
       return
     }
     setBusy(true)
     setError(null)
-    setRoleGift(null)
     try {
       const res = await provisionAdministrator({
         email: email.trim(),
@@ -217,15 +194,16 @@ export function CreateAdminDialog({ onCreated }: { onCreated: () => void }) {
         // A break-glass account must be able to fix anything.
         role: breakGlass ? 'super_admin' : baseRole,
         break_glass: breakGlass,
+        ...(extraRole && { platform_role: extraRole.key, reason: reason.trim() }),
       })
       setCreated({
         email: res.admin.email,
         link: res.invitation_url,
         emailed: res.invitation_emailed,
         failed: !!res.invitation_failed,
+        roleKey: extraRole?.key,
       })
       onCreated()
-      if (extraRole) await giveRole(res.admin.id, extraRole.key, !!res.invitation_url)
     } catch (err) {
       if (isSecondApprovalNeeded(err)) {
         makeWay()
@@ -233,6 +211,14 @@ export function CreateAdminDialog({ onCreated }: { onCreated: () => void }) {
       }
       if (err instanceof AdminApiError && err.code === 'EMAIL_HAS_ACCOUNT' && !breakGlass) {
         setOfferPromotion(true)
+        return
+      }
+      if (err instanceof AdminApiError && err.code === 'ROLE_NEEDS_APPROVAL' && extraRole) {
+        setError(
+          t('admin.createAdminDialog.roleNeedsApproval', undefined, {
+            role: roleName(t, extraRole.key),
+          })
+        )
         return
       }
       setError(
@@ -246,14 +232,7 @@ export function CreateAdminDialog({ onCreated }: { onCreated: () => void }) {
   }
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        if (next) setOpen(true)
-        // The answer about the role must land on this administrator.
-        else if (roleGift?.result !== 'giving') close()
-      }}
-    >
+    <Dialog open={open} onOpenChange={(next) => (next ? setOpen(true) : close())}>
       <DialogTrigger asChild>
         <Button size="sm">
           <Plus className="me-2 size-4" />
@@ -439,14 +418,14 @@ export function CreateAdminDialog({ onCreated }: { onCreated: () => void }) {
                 <dd className="min-w-0 break-words">
                   <BreakText>{created.email}</BreakText>
                 </dd>
-                {roleGift && (
+                {created.roleKey && (
                   <>
                     <dt className="text-muted-foreground">
                       {t('admin.createAdminDialog.role', 'Role')}
                     </dt>
                     <dd role="status">
-                      {t(`admin.createAdminDialog.roleGift.${roleGift.result}`, undefined, {
-                        role: roleName(t, roleGift.key),
+                      {t('admin.createAdminDialog.roleGift.given', undefined, {
+                        role: roleName(t, created.roleKey),
                       })}
                     </dd>
                   </>
@@ -482,9 +461,7 @@ export function CreateAdminDialog({ onCreated }: { onCreated: () => void }) {
               </dl>
             </DialogBody>
             <DialogFooter>
-              <Button onClick={close} disabled={roleGift?.result === 'giving'}>
-                {t('admin.createAdminDialog.done', 'Done')}
-              </Button>
+              <Button onClick={close}>{t('admin.createAdminDialog.done', 'Done')}</Button>
             </DialogFooter>
           </>
         ) : (
@@ -567,7 +544,7 @@ export function CreateAdminDialog({ onCreated }: { onCreated: () => void }) {
                     </Label>
                     <Textarea
                       id="adm-role-reason"
-                      maxLength={1000}
+                      maxLength={500}
                       rows={2}
                       value={reason}
                       onChange={(e) => {
@@ -595,7 +572,7 @@ export function CreateAdminDialog({ onCreated }: { onCreated: () => void }) {
                     <p className="text-xs text-muted-foreground">
                       {t(
                         'admin.createAdminDialog.aLocalSuperAdminFor',
-                        'A local super admin for when the identity provider is down: never bound to it, allowed to use its password when the IdP is required, and every sign-in alerts all administrators. Keep its credentials offline and test it at least every 90 days.'
+                        'A local platform owner for when the identity provider is down: never bound to it, allowed to use its password when the IdP is required, and every sign-in alerts all administrators. Keep its credentials offline and test it at least every 90 days.'
                       )}
                     </p>
                   </div>

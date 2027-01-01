@@ -85,6 +85,11 @@ const (
 	// suggestions (one entry per approval request; a bulk approval carries
 	// the number of relationships it created).
 	ActionAssetRelationshipApproved Action = "asset_relationship.approved"
+	// Decisions on suggestions that make no edge: they still decide which
+	// edges there will be.
+	ActionAssetRelationshipSuggestionDismissed  Action = "asset_relationship.suggestion_dismissed"
+	ActionAssetRelationshipSuggestionUpdated    Action = "asset_relationship.suggestion_updated"
+	ActionAssetRelationshipSuggestionsGenerated Action = "asset_relationship.suggestions_generated"
 )
 
 var _ = registerActions("asset_relationship", map[Action]Severity{
@@ -92,6 +97,10 @@ var _ = registerActions("asset_relationship", map[Action]Severity{
 	ActionAssetRelationshipCreated:  SeverityLow,
 	ActionAssetRelationshipUpdated:  SeverityLow,
 	ActionAssetRelationshipApproved: SeverityLow,
+
+	ActionAssetRelationshipSuggestionDismissed:  SeverityLow,
+	ActionAssetRelationshipSuggestionUpdated:    SeverityLow,
+	ActionAssetRelationshipSuggestionsGenerated: SeverityLow,
 })
 
 // ActionAssetDuplicateMerged is recorded once per asset a duplicate

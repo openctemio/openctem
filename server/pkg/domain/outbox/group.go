@@ -22,6 +22,11 @@ const AggregateNotificationGroup = "notification_group"
 // MetaGroupID is the metadata key naming the group an entry delivers.
 const MetaGroupID = "notification_group_id"
 
+// MetaGroupOnly is the metadata key of an event that is only ever told as
+// part of a group's summary, never on its own, whatever the channel's
+// grouping settings say (the events of a flood past its budget).
+const MetaGroupOnly = "notification_group_only"
+
 // Group limits.
 const (
 	// GroupEarlyFlushItems sends a group before its window ends once it

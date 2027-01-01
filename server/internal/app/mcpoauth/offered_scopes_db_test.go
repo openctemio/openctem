@@ -28,8 +28,12 @@ func (h *harness) offeredGrants(user shared.ID) int {
 // allowPreselected presses Allow on the page as it was shown.
 func (h *harness) allowPreselected(id, user shared.ID, view *mcpoauth.ConsentView) *mcpoauth.TokenResponse {
 	h.t.Helper()
+	choice := mcpoauth.Choice{Level: view.AccessLevel}
+	if view.WideReadAvailable {
+		choice.WideRead = &view.WideRead
+	}
 	to, err := h.svc.ApproveChoice(context.Background(), id, user, shared.MustIDFromString(h.tenant),
-		mcpoauth.Choice{Level: view.AccessLevel}, mcpoauth.Actor{})
+		choice, mcpoauth.Actor{})
 	if err != nil {
 		h.t.Fatal(err)
 	}
@@ -154,8 +158,8 @@ func TestConsent_PolicyScopeListStillLimits(t *testing.T) {
 	if len(view.AccessLevels) != 0 {
 		t.Fatalf("levels %v", view.AccessLevels)
 	}
-	if tok := h.allowPreselected(id, user, view); tok.Scope != "mcp:read" {
-		t.Fatalf("the connection has %q, want mcp:read", tok.Scope)
+	if tok := h.allowPreselected(id, user, view); tok.Scope != mcpoauthdom.Join(mcpoauthdom.ReadScopes()) {
+		t.Fatalf("the connection has %q, want reading only: mcp:read and what is inside it", tok.Scope)
 	}
 }
 

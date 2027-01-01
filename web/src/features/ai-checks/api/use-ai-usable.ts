@@ -11,7 +11,8 @@ import type { AIConfig } from '@/features/ai-triage/types/ai-triage.types'
 import { useModuleEnabled } from '@/features/integrations/api/use-tenant-modules'
 
 /** Findings can be given to the AI. A used-up month only makes the work wait. */
-const usable = (c?: AIConfig) => c?.isEnabled === true || c?.reason === 'budget_exhausted'
+const usable = (c?: AIConfig) =>
+  c?.isEnabled === true || c?.reason === 'budget_exhausted' || c?.reason === 'own_limit_reached'
 
 export function useAIUsable(): boolean {
   const moduleOn = useModuleEnabled('ai_triage')

@@ -32,6 +32,7 @@ import (
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
 	sessiondom "github.com/openctemio/openctem/server/pkg/domain/session"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
 // Purposes of a sign-in method change, recorded in the audit event.
@@ -70,7 +71,7 @@ var _ LinkProofVerifier = (*AuthService)(nil)
 // LinkProofMethod returns StepUpTOTP or StepUpPassword, or "" for an account
 // that has neither.
 func (s *AuthService) LinkProofMethod(ctx context.Context, userID string) (StepUpMethod, error) {
-	m, err := s.StepUpMethodFor(ctx, userID)
+	m, err := s.StepUpMethodFor(ctx, userID, "")
 	if err != nil {
 		return stepUpNothingNeeded, err
 	}
@@ -89,10 +90,13 @@ func (s *AuthService) VerifyLinkProof(ctx context.Context, actx auditapp.AuditCo
 		return stepUpNothingNeeded, ErrLinkProofUnavailable
 	}
 	// Only a live session of this user may spend a code or a password.
-	if _, err := st.RecentAuthAt(ctx, sid, uid); err != nil {
+	if _, err := st.RecentAuthAt(ctx, sid, uid, shared.ID{}); err != nil {
 		if errors.Is(err, sessiondom.ErrSessionNotFound) {
 			return stepUpNothingNeeded, ErrLinkProofUnavailable
 		}
+		return stepUpNothingNeeded, err
+	}
+	if err := s.accountActsAllowed(ctx, uid, sessionID); err != nil {
 		return stepUpNothingNeeded, err
 	}
 	method, err := s.LinkProofMethod(ctx, userID)
@@ -105,7 +109,7 @@ func (s *AuthService) VerifyLinkProof(ctx context.Context, actx auditapp.AuditCo
 	if (method == StepUpTOTP && proof.TOTP == "") || (method == StepUpPassword && proof.Password == "") {
 		return method, ErrLinkProofRequired
 	}
-	err = s.VerifyStepUp(ctx, userID, sessionID, proof)
+	err = s.VerifyStepUp(ctx, userID, sessionID, "", proof)
 	switch {
 	case err == nil:
 		s.audit(ctx, actx, auditapp.NewSuccessEvent(auditdom.ActionAuthStepUp, auditdom.ResourceTypeUser, userID).

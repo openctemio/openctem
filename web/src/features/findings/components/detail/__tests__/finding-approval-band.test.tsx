@@ -220,7 +220,7 @@ describe('FindingApprovalBand', () => {
     expect(lines).toHaveLength(3)
     expect(lines[0]).toMatch(/^Requested by An Nguyen /)
     expect(lines[1]).toMatch(/^Requested by Former member /)
-    expect(lines[2]).toMatch(/^Requested by AI triage /)
+    expect(lines[2]).toMatch(/^Requested by AI check /)
   })
 
   it('says whose AI agent asked, and when nobody gave it the work', () => {

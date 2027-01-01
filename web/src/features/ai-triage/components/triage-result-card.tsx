@@ -21,6 +21,7 @@ import {
 import type { AITriageResult, Exploitability } from '../types'
 import { EXPLOITABILITY_CONFIG, EFFORT_CONFIG } from '../types'
 import { formatDateTime } from '@/lib/app-locale'
+import { formatRate } from '@/lib/format-metric'
 
 interface TriageResultCardProps {
   result: AITriageResult
@@ -62,14 +63,14 @@ export function TriageResultCard({ result, className }: TriageResultCardProps) {
             <Bot className="h-12 w-12 text-muted-foreground mb-4 animate-pulse" />
             <h3 className="mb-2 text-section">
               {result.status === 'pending'
-                ? t('findings.aiTriage.card.pendingTitle', 'Triage pending')
+                ? t('findings.aiTriage.card.pendingTitle', 'Check pending')
                 : t('findings.aiTriage.card.analyzingTitle', 'Analyzing finding...')}
             </h3>
             <p className="text-sm text-muted-foreground">
               {result.status === 'pending'
                 ? t(
                     'findings.aiTriage.card.pendingBody',
-                    'AI triage has been queued and will start shortly.'
+                    'The AI check has been queued and will start shortly.'
                   )
                 : t(
                     'findings.aiTriage.card.analyzingBody',
@@ -90,7 +91,7 @@ export function TriageResultCard({ result, className }: TriageResultCardProps) {
           <div className="flex flex-col items-center justify-center py-8 text-center">
             <XCircle className="h-12 w-12 text-destructive mb-4" />
             <h3 className="mb-2 text-section">
-              {t('findings.aiTriage.card.failedTitle', 'Triage failed')}
+              {t('findings.aiTriage.card.failedTitle', 'Check failed')}
             </h3>
             <p className="text-sm text-muted-foreground mb-4">
               {triageFailureMessage(t, result.errorCode, result.llmModel)}
@@ -108,7 +109,7 @@ export function TriageResultCard({ result, className }: TriageResultCardProps) {
         <div className="flex items-center justify-between">
           <CardTitle className="flex items-center gap-2">
             <Bot className="h-5 w-5" />
-            {t('findings.aiTriage.card.title', 'AI triage analysis')}
+            {t('findings.aiTriage.card.title', 'AI check result')}
           </CardTitle>
           <div className="flex items-center gap-2">
             <AIBadge source="ai_builtin" />
@@ -200,7 +201,7 @@ export function TriageResultCard({ result, className }: TriageResultCardProps) {
               <span
                 className={cn('text-sm font-medium', getFPColor(result.falsePositiveLikelihood))}
               >
-                {Math.round(result.falsePositiveLikelihood * 100)}%
+                {formatRate(result.falsePositiveLikelihood)}
               </span>
             )}
           </div>

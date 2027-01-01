@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/openctemio/openctem/server/pkg/domain/aiperm"
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 )
 
@@ -32,7 +33,9 @@ var personOnly = []Permission{AISettingsRead, AISettingsLimit, AIAccessManage, A
 
 // PersonOnly reports whether only a person may hold p, whatever a role or a stored
 // scope says.
-func PersonOnly(p string) bool { return slices.Contains(personOnly, Permission(p)) }
+func PersonOnly(p string) bool {
+	return slices.Contains(personOnly, Permission(aiperm.Canonical(p)))
+}
 
 // fullDataGrade are permissions treated like full data access: whoever holds
 // one sees organization-wide data outside their own scope. Organization
@@ -72,7 +75,7 @@ func IsPrivilegedRole(perms []string, fullData bool) bool {
 	}
 	for _, p := range perms {
 		for _, q := range privilegedPermissions {
-			if p == string(q) {
+			if aiperm.Canonical(p) == string(q) {
 				return true
 			}
 		}
@@ -93,7 +96,7 @@ func IsAboveMember(perms []string, fullData bool) bool {
 	}
 	above := AboveMemberPermissions()
 	for _, p := range perms {
-		if slices.Contains(above, p) {
+		if slices.Contains(above, aiperm.Canonical(p)) {
 			return true
 		}
 	}
@@ -136,10 +139,10 @@ func GainsStepUpGrade(oldPerms []string, oldFull bool, newPerms []string, newFul
 	}
 	had := make(map[string]bool, len(oldPerms))
 	for _, p := range oldPerms {
-		had[p] = true
+		had[aiperm.Canonical(p)] = true
 	}
 	for _, p := range newPerms {
-		if had[p] {
+		if had[aiperm.Canonical(p)] {
 			continue
 		}
 		if IsApprovePermission(p) || IsPrivilegedRole([]string{p}, false) {

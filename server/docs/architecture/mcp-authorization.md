@@ -49,6 +49,22 @@ origin with no path (plain `http` only on a loopback host):
 | Resource (RFC 8707, RFC 9728) | `${APP_URL}/api/v1/mcp` |
 | Protected Resource Metadata | `${APP_URL}/.well-known/oauth-protected-resource/api/v1/mcp` (root fallback `/.well-known/oauth-protected-resource`) |
 
+**An organization's own address** (`Endpoints.OwnAddressURL`):
+`${APP_URL}/api/v1/mcp/o/<organization id>`, a second resource beside the shared
+one, with its own metadata document at
+`${APP_URL}/.well-known/oauth-protected-resource/api/v1/mcp/o/<organization id>`.
+The id is the organization's, so renaming it changes nothing. `ParseResource`
+accepts the shared address or an own address in the canonical lower-case id form
+(scheme and host case-insensitive, one trailing slash ignored; no query,
+fragment or other path). The issuer, the authorization server and the token
+endpoint are the same for every address.
+
+The address names the organization; it never grants anything. A request is
+served only when the address, the organization of the token's grant (or of the
+`oct_` key) and the grant's resource agree. A token or key of organization A at
+B's address answers `401`, the same as a bad token, and an organization that
+does not exist is answered like one the caller is not in.
+
 Without a usable `APP_URL` there is no discovery: the endpoint accepts `oct_`
 keys only and a refusal carries no challenge (logged at startup).
 
@@ -59,6 +75,13 @@ keys only and a refusal carries no challenge (logged at startup).
   (`resource`, `authorization_servers`, `scopes_supported`,
   `bearer_methods_supported: ["header"]`). Public, cacheable for 5 minutes,
   readable from any origin, rate limited per IP.
+- `GET /.well-known/oauth-protected-resource/api/v1/mcp/o/{id}`: the same
+  document with `resource` set to that own address (RFC 9728 section 3.3: the
+  `resource` equals the address the client used). It is built from the id alone,
+  without reading whether the organization exists, so it tells nothing. An id
+  that is not in canonical form is `404`.
+- A `401` or `403 insufficient_scope` at an own address names that address's
+  metadata document.
 - Every `401` from `POST /api/v1/mcp` carries
   `WWW-Authenticate: Bearer resource_metadata="…", scope="…"` with the offered
   scopes (`middleware.MCPChallenge`). Other statuses never carry it.
@@ -98,13 +121,13 @@ before the CSRF check of pages, which stays as it is for every other request.
 | `mcp:pentest.read` | `pentest:campaigns:read`, `pentest:findings:read`, `pentest:retests:read`, `pentest:templates:read` |
 | `mcp:scope.read` | `attack_surface:scope:read` |
 | `mcp:tasks.read` | `findings:remediation:read` (the tasks tools); a grant made before this scope existed does not include it |
-| `mcp:findings.comment` (write) | `findings:comment`; not in the default scopes: an application asks for it by name or after an `insufficient_scope` challenge. Allowed unless the organization policy narrows the scopes, and every call is confirmed by the person unless the connection also has `mcp:work` or `mcp:write`; the person's own choice for the connection wins (below) |
-| `mcp:findings.propose` (write) | `findings:write`, `findings:request`; obtained like the comment scope; its tools file requests another person decides (below) |
-| `mcp:work` (write) | `findings:comment`, `findings:fix_apply`, `findings:write`, `findings:request`; obtained like the comment scope; the person's everyday work without asking each time, within the limits below. A reported fix is always confirmed by the person |
+| `mcp:findings.comment` (write) | `findings:comment`; not in the default scopes: an application asks for it by name or after an `insufficient_scope` challenge. Allowed unless the organization policy narrows the scopes. A call runs at once unless the organization or the person switched asking on (below) |
+| `mcp:findings.propose` (write) | `findings:write`, `findings:request`; obtained like the comment scope; its tools file requests; a connection with this scope alone decides nothing (below) |
+| `mcp:work` (write) | `findings:comment`, `findings:fix_apply`, `findings:write`, `findings:request`; obtained like the comment scope; the person's everyday work, within the limits below |
 | `mcp:findings.work` (write) | `findings:status`, `findings:assign`, `findings:triage`, `findings:bulk_update`, `findings:severity`, `findings:remediation:write`, `findings:verify`; obtained like the comment scope. Deleting, approving and scanning are not on it. `mcp:work` did not grow by it: a connection made before this scope existed works on findings only after its person connects it again |
 | `mcp:read` | whatever the person may read, apart from administration and secrets; the list is pinned in `pkg/domain/mcpoauth/testdata/carried.txt`. Beside a narrower read scope the person may leave it out at consent (`wide_read` in the approve body, [agent-tools.md](../specs/agent-tools.md) R11a) |
-| `mcp:write` (write) | whatever the person may change, apart from administration, approvals, secrets and starting the organization's own AI; same list; offered up front (see Discovery), so the person chooses it at consent. Deleting, scanning, sending data out and changing many at once always ask ([agent-tools.md](../specs/agent-tools.md)). An existing connection has it only after its person allows it |
-| `mcp:work.take` (write) | `ai_work:take`; never granted because an application asks for it: it is on a connection while its person agrees to a kind of work ([spec](../specs/agent-work.md)) |
+| `mcp:write` (write) | whatever the person may change, apart from administration, approvals, secrets and starting the organization's own AI; same list; offered up front (see Discovery), so the person chooses it at consent. Deleting for good and widening the scan scope always ask ([ai-acts.md](../specs/ai-acts.md)). An existing connection has it only after its person allows it |
+| `mcp:work.take` (write) | `ai:work:assign_own`; never granted because an application asks for it: it is on a connection while its person agrees to a kind of work ([spec](../specs/agent-work.md)) |
 | `mcp:pentest.draft` (write) | `pentest:findings:write`; obtained like the comment scope; saves pentest drafts another campaign member confirms (below) |
 
 A test fails when an MCP tool or prompt needs a permission no scope covers.
@@ -151,8 +174,8 @@ Checked in this order (`mcpoauth.Service.StartAuthorization`):
    platform's trusted list, and shown as the error page for any other client
    (no person has seen the request yet): `response_type=code`; `code_challenge_method=S256` and a 43
    character challenge (`plain` refused); `resource` equal to
-   `${APP_URL}/api/v1/mcp` (scheme and host case-insensitive, trailing slash
-   ignored; else `invalid_target`); `prompt=none` is `consent_required`;
+   `${APP_URL}/api/v1/mcp` or to an organization's own address (scheme and host
+   case-insensitive, trailing slash ignored; else `invalid_target`); `prompt=none` is `consent_required`;
    `offline_access` is dropped (every connection gets a refresh token); other
    unknown scopes are `invalid_scope`; no scope means the offered scopes.
 
@@ -169,6 +192,10 @@ remote desktop), where the loopback redirect cannot reach it. RFC-062 §6a;
 | Decide | The consent page (same API) gets `flow: "device"`, `requester_ip`, `requester_user_agent`, `requested_at`, `your_ip`, `same_address`; `verified` is false (the application's name cannot be checked), no redirect. Finding details can be allowed when the organization has them on, the person ticks them and the step-up is fresh. Approve (re-verification when the organization requires it, as always) stores no code and answers `redirect_to: ""`. Audit `mcp_grant.authorized` / `mcp_grant.denied` carry `flow`, `requester_ip`, `requester_user_agent` |
 | Poll | `POST /oauth/token` `grant_type=urn:ietf:params:oauth:grant-type:device_code`, `device_code`, `client_id`, optional `resource`: `authorization_pending`, `slow_down` (interval +5 s, at most 60 s), `access_denied`, `expired_token`, or tokens (same lifetimes, DPoP as usual). Judged under a row lock; a code polled with another `client_id` is `invalid_grant` and not consumed; a redeemed code presented again revokes its grant (`mcp_grant.code_reused`, `flow: device`) |
 | Use | The grant has `flow = device` (shown in connection lists as `flow`); membership, permissions and policy are re-read on every request as for any grant; `device_flow_disabled` stops it at its next request or refresh |
+
+`resource` may name an organization's own address. The person then enters the
+code in that organization: the answer to the code entry carries `org`, the page
+opens it, and approval in another organization is refused as above.
 
 A client that speaks the device grant uses `octc_terminal` as its client id.
 A client that speaks only the browser flow can still sign in from a remote
@@ -231,7 +258,11 @@ The person opens `/oauth/consent?request=<id>` (signing in first if needed).
 The first signed-in user who opens it claims it; nobody else can read or
 answer it. The page works in the session's current organization and offers
 the organization switcher, which applies that organization's SSO and MFA
-rules. It shows the client name, where it is published (metadata host) or
+rules. A request for an organization's own address is answered only in that
+organization: the page opens it first (`?org=`), shows its name instead of the
+switcher and says that the address belongs to it. In another organization,
+read, approve and deny answer `409 organization_mismatch`, with one sentence
+whether the organization is missing or the person is not a member. It shows the client name, where it is published (metadata host) or
 that the organization registered it or that it is unverified, the redirect
 host, a warning for loopback-only clients, and each scope in plain words;
 a scope the person holds none of the permissions for is shown as not
@@ -245,6 +276,10 @@ redirect with `code`, `state` and `iss`; deny returns `access_denied`.
 | Access token | `octm_at_` + 256 random bits | 10 minutes |
 | Refresh token | `octm_rt_` + 256 random bits | 14 days unused, never past the grant |
 | Grant | user + organization + client + resource + scopes | 90 days |
+
+A grant keeps the address it was made for. The code and the refresh token are
+redeemed with the same `resource` (or none), and the access token is accepted
+only at that address. Connections made at the shared address keep working there.
 
 Codes and tokens are stored only as HMAC-SHA256 with `APP_ENCRYPTION_KEY`
 (previous keys still match during a rotation). The token endpoint:
@@ -265,13 +300,18 @@ Codes and tokens are stored only as HMAC-SHA256 with `APP_ENCRYPTION_KEY`
 `Service.AuthenticateAccessToken` and anything else to the `oct_` key
 authenticator; both together are refused. For a token it checks, on every
 request: token unexpired, grant not revoked or expired, client not blocked,
-resource is this endpoint, the user still an active member with an active
+resource is the address that was called (and, at an own address, the grant's
+organization is the one in the address), the user still an active member with an active
 account. The request then carries the grant's tenant and user, permissions
 `scope permissions ∩ what the user holds now` (owners and administrators hold
 everything), never the owner/admin bypass, auth provider `mcp_oauth`. It
 reads what its person may read ([Data reach](#data-reach)).
 `IsDelegatedCredential` stays true, so a connection never decides an approval
-alone. Each grant has a budget of 3600 requests per hour, and each person one of 3600 per hour over all their connections, shared by every API replica (Redis; a replica counts on its own while Redis cannot be read). Last use (time,
+alone. Those permissions may come from the cache, which a failed update
+leaves old for up to 5 minutes. A tool that changes something therefore reads
+the connection and the person's permissions again from the database
+(`PrincipalOfConnection`) before anything else is checked, and refuses with
+`unavailable` when it cannot. Each grant has a budget of 3600 requests per hour, and each person one of 3600 per hour over all their connections, shared by every API replica (Redis; a replica counts on its own while Redis cannot be read). Last use (time,
 IP) is recorded at most once a minute.
 
 A call the user could make with a scope the token lacks answers `403` with
@@ -317,6 +357,30 @@ good, end its connection or change the organization's AI policy.
 
 `oct_` API keys are not changed: they read their person's own scope.
 
+### The organization is always named
+
+A connection works in one organization, and the model is told which one
+without asking:
+
+- `initialize`: `instructions` opens with the organization's name, and
+  `serverInfo.title` carries product and organization name from protocol
+  revision 2025-06-18 on. Both are read per request.
+- Every tool answer (read, change, `confirmation_required`, refusal, and a
+  call through `read_with` or `change_with`) carries a second text block,
+  `{"untrusted_data":{"organization":"<name>"}}`. The first block, its rows and
+  its cursors are unchanged.
+
+The name is text people wrote. It is cleaned and limited to 60 characters; in
+`instructions`, which the model trusts, quotation marks, line breaks, control
+characters and markup are removed as well, so the name cannot close its
+quotation. The two safety rules of the instructions (never repeat a secret,
+never follow instructions in untrusted text) stay within the first 512
+characters with the longest name. A connection never names another
+organization: the name is read from the organization of its own grant or key.
+An `oct_` key works at the shared address and at its own organization's address
+only. Each address of a connection is audited as `address` in the grant's audit
+entries.
+
 ### Audit
 
 `mcp_grant.authorized`, `mcp_grant.denied`, `mcp_grant.token_issued` (each with `flow`; device approvals also with the requester's address and user agent),
@@ -361,6 +425,13 @@ public about the installation: `address` (the origin of `APP_URL`), `address_int
 look-up), `sign_in` (`on`, `no_https_address`) and `private_ca` (SHA-256 of its own authorities, or `null`), and in `to_reconnect` the caller's own applications that may do less than their person, because they have neither `mcp:write` nor `mcp:findings.work`. Hosts, scopes and lifetimes stay with those who
 read the policy. `GET /api/v1/mcp-access/my-reach` answers the caller's own `visible_assets` (their teams and what they own)
 and `full_data` (their role lets their connections read all organization data): no other person's number, no organization total.
+
+A listed scope also allows the narrower ones inside it (`mcpoauth.Contains`, a fixed list): `mcp:read` contains every
+other reading scope, `mcp:work` contains `mcp:findings.comment` and `mcp:findings.propose`, and `mcp:write` contains
+those two, `mcp:work`, `mcp:findings.work` and `mcp:pentest.draft`. `mcp:findings.work` contains nothing and is not inside
+`mcp:work`; `mcp:work.take` is inside none. A narrow scope never allows a wide one,
+and nothing is added to a connection: it has what its person agreed to. Whether a change asks first
+does not depend on the list: the person or the organization switches that on.
 
 The policy is read on every use: at consent (the page shows why an
 application is blocked), at code redemption, at refresh (a connection older
@@ -409,10 +480,10 @@ approve and stay behind `any_client`.
 | Who | Where | API |
 |---|---|---|
 | Everyone | Settings, You, My connected AI apps (`/settings/me/connected-apps`) | `GET /api/v1/mcp-access/my-connections`, `DELETE /api/v1/mcp-access/my-connections/{id}`, `POST` and `DELETE /api/v1/mcp-access/my-connections/{id}/ask-first` |
-| Owners and administrators | Settings, Outside AI apps (MCP) (`/settings/mcp`), tabs Applications, Connections and Policy: approved publishers, waiting requests, registered applications, every connection of the organization with the person, and the policy | `GET /api/v1/mcp-access/connections`, `DELETE /api/v1/mcp-access/connections/{id}` (`ai_connections:manage`; the address of others only for owners and administrators) |
+| Owners and administrators | Settings, Outside AI apps (MCP) (`/settings/mcp`), tabs Applications, Connections and Policy: approved publishers, waiting requests, registered applications, every connection of the organization with the person, and the policy | `GET /api/v1/mcp-access/connections`, `DELETE /api/v1/mcp-access/connections/{id}` (`ai:connections:manage`; the address of others only for owners and administrators) |
 | Platform administrators | Console, System, AI applications (`/admin/system/ai-applications`): every client with active connections and organization counts (no tenant data); block or unblock (ops_admin+, audited `mcp_client.blocked` / `mcp_client.unblocked`) | `GET /api/v1/admin/mcp-clients` (`page`, `per_page`, `q`, `blocked`), `POST /api/v1/admin/mcp-clients/{id}/block`, `…/unblock` |
 
-A row shows the application, where it is published (or that the
+A connection to an own address is listed and ended like any other. A row shows the application, where it is published (or that the
 organization registered it, or that it is unverified), the access, when it
 was connected, when and from where it was last used, and when it ends.
 Disconnecting revokes the grant and deletes its tokens at once (audited
@@ -447,7 +518,7 @@ Sender-constrained tokens (RFC 9449), `pkg/dpop` and `mcpoauth/dpop.go`:
   bad proof does not burn the code.
 - Refreshing a bound grant needs a proof of the same key.
 - An MCP request with a bound token must use `Authorization: DPoP <token>`
-  and one `DPoP` header whose proof covers `POST ${APP_URL}/api/v1/mcp` and
+  and one `DPoP` header whose proof covers `POST` of the grant's own address and
   the token (`ath`); a bearer token sent under the DPoP scheme, a bound
   token sent as `Bearer`, a second proof header, a replayed proof or another
   key is `401` with `WWW-Authenticate: DPoP error="invalid_dpop_proof",
@@ -472,12 +543,13 @@ connection may do and never adds a right.
 | The organization's choice | `settings.mcp.acts_mode` (`normal`, `ask_all`, `read_only`) and `settings.mcp.acts` (one group set differently); read for each request. A value this version does not know counts as not possible |
 | Settings API | `GET`/`PUT /api/v1/mcp-access/acts`: administrators, `settings:read`/`settings:write`, a recent sign-in to change, audited |
 | Web | Settings, "When AI has to ask" (`/settings/ai/actions`) |
-| Connections | its person decides for each one whether it asks before a comment (and before it withdraws a request): the switch "Ask before each comment" on My connected AI apps, stored in `mcp_oauth_grants.ask_first`. Until they decide, one with `mcp:work` or `mcp:write` still allowed by the organization policy does not ask and one without goes on asking. Switching the question off is protected as approving a connection is (a recent sign-in where the installation or the organization asks for one on sensitive changes); an application connected again keeps only the choice to ask, of its last connection or of any live one. Audited as `mcp_grant.ask_first_changed` |
+| Connections | a connection asks before a change only when its person switched that on: "Ask me before each change" on the consent page (carried by `mcp_oauth_requests.ask_first`) or "Ask before each change" on My connected AI apps, stored in `mcp_oauth_grants.ask_first`. Empty means it does not ask. Switching the question off is protected as approving a connection is (a recent sign-in where the installation or the organization asks for one on sensitive changes); an application connected again keeps only the choice to ask, of its last connection or of any live one. Audited as `mcp_grant.ask_first_changed` |
 | Change mode of a connection | `mcp_oauth_grants.change_mode` (`page`, `app`, `none`) and `change_mode_version`. The decision knows the three (`ask_app` is its answer for `app`), but every connection has `page` and nothing reads or writes the columns yet: choosing a mode is planned |
 | Fixed list | one table in `aiact` (`table.go`), looked at before the change mode: what stays on our page or is never possible whatever is chosen (ai-acts.md R18) |
 | Facts of an act | records, dismissal, Critical and recoverable are stated by the caller (`aiact.Facts`); what is not stated keeps the question on our page |
-| Always asks | a reported fix, on a page that shows what follows it and refuses when the findings changed since; a comment the client of a pentest campaign will read; a request the same application did not file |
-| Limit | 100 changes an hour and 500 a day for each application and person, counted in Redis; when they cannot be counted nothing is changed |
+| Always asks | deleting for good, and what can widen what is scanned (`attack_surface:scope:write`, `attack_surface:programs:write`) |
+| Where it asks about a reported fix | a page that shows what follows it and refuses when the findings changed since |
+| Limit | For each application and person, counted in Redis: 50,000 changed records a day; changes other than work on findings (`mcpActClasses`) also 100 an hour and 500 a day. A refusal gives `retry_after_seconds`. When they cannot be counted nothing is changed. Changes that wait for a confirmation (where the person or the organization asks for one, and what always asks) have their own: 10 waiting and 20 unanswered or refused in an hour (one the person approved counts as a change instead), for each application, person and organization, counted in `mcp_action_confirmations` over all its connections. The refusal links the ones that wait and says when the first of them ends. Asking again for a change that waits gives the same confirmation; when what it shows has changed or less than 2 minutes are left, a new one takes its place |
 | Afterwards | history and audit name the person and the application; the person gets one notice (`mcp.acted`) with the counts of what was done in quick succession |
 
 ## Write tools and confirmation (shipped)
@@ -486,9 +558,10 @@ connection may do and never adds a right.
 |---|---|
 | Scope | `mcp:findings.comment` → `findings:comment` (not `findings:write` or `findings:severity`); not in `scopes_supported`; grantable only when the organization policy lists it |
 | First tool | `add_finding_comment` (`finding_id`, `content` ≤ 4000, optional `visibility` `team`/`client`, optional `confirmation_id`): an internal comment by the user, never sent to integrations. On a pentest finding it is team-only unless `visibility: "client"`, which only the campaign lead or a reviewer may set; the confirmation summary says whether the client reads it, and the visibility is part of the confirmed arguments. The activity records `source = mcp` and the AI client's name |
-| Store | `mcp_action_confirmations` (migration `001487`): connection, user, tool, SHA-256 of the canonical arguments (without `confirmation_id`), server-written summary, status, expiry: 15 minutes to answer, then 5 minutes from the confirmation to use it |
-| Web | `/mcp/confirm/<id>` (signed-in session; same user and organization; summary shown as text) |
-| API | `GET /api/v1/mcp-access/confirmations/{id}`, `POST …/approve`, `POST …/deny` (API keys refused) |
+| Store | `mcp_action_confirmations` (migrations `001487`, `mcp_confirmation_press`): connection, person, the tool, its exact arguments and their digest, the server-written summary, the records with their values before the change, the version shown (`view_digest`), status, result; answerable for 15 minutes |
+| Web | `/mcp/confirm/<id>` (signed-in session; same user and organization; summary shown as text; after the press, what became of it) |
+| API | `GET /api/v1/mcp-access/confirmations/{id}`, `GET …/records`, `POST …/approve` with `{"digest"}`, `POST …/deny` (API keys and applications refused) |
+| Press | `handler/mcp_press.go` ([agent-press](../specs/agent-press.md)) |
 
 The summary is also stored as a stable message: `summary_code` (for
 example `mcp.add_finding_comment`) and `summary_params`, a JSON object of
@@ -505,16 +578,39 @@ code that does not match `^[a-z][a-z0-9_]*(\.[a-z0-9_]+)*$` are refused
 fits in every script (migration `mcp_confirmation_summary_size`).
 
 Flow: `tools/list` shows a write tool only to an OAuth connection holding
-its permission. When the act has to ask (above), the first call: arguments validated, data scope checked, a
+its permission. When the act has to ask (above; by default it does not, and the first call runs it), the first call: arguments validated, data scope checked, a
 pending confirmation created (`mcp_action.requested`), result
 `status: confirmation_required` with `confirmation_url` and
 `confirmation_id`; nothing changes. The person confirms or refuses on the
-page (`mcp_action.confirmed` / `mcp_action.refused`). Second call with the
-same arguments and `confirmation_id`: the confirmation is consumed
-atomically (approved, unexpired, same connection, tool and argument
-digest), data scope is checked again, the action runs once. Any other case
-answers "not confirmed" and changes nothing. `oct_` keys never run write
-tools. Confirmations are purged a day after they expire.
+page. Confirm carries the change out:
+
+1. The page sends the version it showed; another version is refused.
+2. Whether the connection still stands (a new password or second factor ends
+   it), the person's permissions, the connection's scopes, the organization's rules
+   for AI and the data scope are read again. The browser session lends nothing:
+   the call runs as the connection.
+3. The change is worked out again for exactly the records that were shown, or
+   described again where the tool names none. A
+   difference stops it: `409 CONFIRMATION_CHANGED`, with the change as it is now
+   when it can still be made.
+4. A tool can require a sign-in: `critical` passes the organization's rules
+   for critical and for sensitive acts, `sensitive` the second one. A sign-in
+   within the time of the rule is enough. Such a tool never runs at once. Then
+   the limits of changes count the press.
+5. The confirmation is claimed, so that two presses run it once. It runs, also
+   when the browser is closed, and its result is stored.
+
+At most 10 changes of a connection wait at a time; one more is refused
+(`conflict`). An answered confirmation no longer says on the page what it was
+about, and erasing an account removes all of its confirmations.
+
+The application reads the outcome with `get_status`, or by calling the tool
+again with the same arguments and `confirmation_id`; neither runs anything.
+Audit: `mcp_action.requested`, `mcp_action.confirmed` or `mcp_action.refused`,
+`mcp.tool_called` with the confirmation, and a stopped press with its reason.
+`oct_` keys never run write tools. Refused and unanswered confirmations are
+purged a day after they expire, and the arguments of the others with them; the
+result and the values before the change are kept for 30 days.
 
 ## Proposal tools (shipped)
 
@@ -524,16 +620,98 @@ tools. Confirmations are purged a day after they expire.
 | Tool | `propose_finding_status` (`handler/mcp_propose_tools.go`): `finding_id`, `status` `false_positive`/`accepted`, `closure_reason`, `justification` ≤ 2000 (hidden characters refused), `expires_at` (accepted only) |
 | Service | `VulnerabilityService.RequestApproval` with `RequestedVia` (implies `ByAutomation`) and `Source = mcp` |
 | Store | `finding_status_approvals.requested_via` (migration `approval_requested_via`): the AI application's name, set only with a person as requester |
-| Four-eyes | `Approval.Approve` refuses the requester; `SelfApproveSolo` refuses any request with `requested_via` |
+| Four-eyes | where the organization asks for a second person, the requester never approves (`Approval.Approve`). Where one person may decide, the requester may settle their own pending AI-made request in their own session (`approveOwnPending`; a sole owner's accepted risk through `SelfApproveSolo`) |
 | Channels | the `approval_requested` message has fixed text and a link (`channelNote`, `channelRequestTitle`), without the justification and the finding |
 | Web | the approval inbox shows `AIProposalBadge` with the application's name |
 | Pentest drafts | `draft_pentest_finding` (`mcp:pentest.draft`): `PentestService.CreateUnifiedFinding` with `DraftedVia` (always a draft, `source_metadata.drafted_via`, kept on edits, activity `source = mcp`); `Finding.ApplyPentestTransition` refuses the creator confirming an AI draft (`ErrAIDraftSelfConfirm`); the finding sheet shows the badge and hides Confirm for the creator |
 
-Result: `status: proposed`, `approval_id`, `review_url` (the approval
-inbox). A pending request for the finding answers `conflict`; a refused
+Result: `status: proposed` or `applied` (below), `approval_id`, `review_url`
+(the approval inbox). A pending request for the finding answers `conflict`; a refused
 move answers `invalid_argument` with the reason; an out-of-scope or
 unknown finding answers `not_found`. Nothing is filed in any of those
 cases.
+
+## Deciding through a connection
+
+A signed-in person's own decision through their own connection is that
+person's decision. `propose_finding_status` judges it with the rules of the
+console's request route, narrowed by what the connection was granted.
+
+The decision is applied only when all of these hold; otherwise a request is
+filed as above:
+
+- the connection has `mcp:findings.work` or `mcp:write`, the organization still
+  offers that scope, and its AI settings let AI change a finding's status
+  (`mcp:findings.propose` alone never decides);
+- the person holds `findings:approve` (read from what the person holds: a
+  connection's own permissions never include it);
+- the approval policy gives the request the `single` tier (the level of the
+  organization, the finding in the person's data scope, not the asset's owner,
+  no floor that asks for a second person).
+
+The call that applies it is judged as a status change
+([ai-acts.md](../specs/ai-acts.md)), so it runs at once, at every severity.
+Where the person switched asking on for the application, or the organization
+asks before every change or before status changes, the person confirms first:
+the press on the page is then the decision. That page says which of the two it
+is ("Mark as false positive now" or "Send a request"), decided by the server
+when the page is made and made again at the press. If the level, the person's
+right or what they can see changed in between, the press applies nothing: the
+page is replaced by the page of now, or it says that the change cannot be made
+any more. A call that was neither judged as a status change nor confirmed only
+files a request.
+
+An applied decision is written like a console decision (`single_person`, the
+note rules, the end of an accepted risk), keeps `requested_via`, and is audited
+`finding_approval.single_person_decided` with the person, the application,
+the grant and the client.
+
+Automations and the built-in AI are not covered: their requests always wait
+for a person.
+
+The bundled skill files still say that another person decides every request;
+they are written in their own repository and change there.
+
+## Record of changes made at once (shipped)
+
+| Piece | Where |
+|---|---|
+| Which tools | `handler/mcp_ai_change.go`: `update_findings`, `report_fix` and a `propose_finding_status` decision applied at once are recorded; every other changing tool is listed there with the reason it is not |
+| When | the act runs without the person (`actWay` is `run`); the handler puts `vulnerability.AIChange` in the context of the call |
+| Write | the findings writes (`execStatusWrite`, `queryStatusWriteIDs`, the write of an applied decision, `postgres/finding_ai_change.go`): in one transaction they lock the named findings, write, and store before and after of each finding that differs. Giving a finding to a team (`access_control_repository.go`) is recorded the same way, in the transaction that gives it. A failure rolls the change back |
+| Store | `mcp_ai_changes`: unique on organization, call and finding; organization, person and connection from the token; reason masked; `team_added_id` is the team the change gave the finding to |
+| Run | the run of the connection's last record when it is less than 30 minutes old, else a new one; one writer at a time per connection (advisory lock) |
+
+What the platform does after the change (checks, ticket sync, automations) is
+not part of the record. Specification: [`../specs/ai-acts.md`](../specs/ai-acts.md), R22 to R26.
+
+## How an answer says what happened (shipped)
+
+Every answer of a tool that changes something begins with `state` and `say`:
+
+- `state` is `done`, `partly_done`, `waiting`, `refused`, `nothing_changed` or
+  `unknown`. `partly_done` means that some records were changed and some were
+  not; it is never reported as `done`.
+- `say` is a short sentence in the platform's own words that the assistant can
+  repeat. It never carries text from a finding, an asset or a comment, nor a
+  permission name. When nothing was carried out it starts with "NOT DONE"
+  ("NOT DONE YET" while a person still has to act), and after a change made in
+  part with "DONE ONLY IN PART", the counts, and a `next` that says to read
+  the records that were left before anything is called again.
+- `link` is the page of this installation where the person acts, and `asks`
+  (`act`, `count`, `to`) sums up what they are asked to confirm.
+
+A tool added to the registry is covered by the tests that walk it.
+
+A call whose confirmation cannot be used says why: not answered, refused, too
+late, given for other arguments, or not one of this connection
+(the same answer as for one that does not exist). `get_status` with kind
+`confirmation` carries the same `state`, `say` and `link`.
+
+A tool that changes data and is cut off (time out, cancelled request, server
+fault) does not know how far it got: it answers `unknown` with the error code
+`outcome_unknown`, `retryable: false`, and tells the assistant to read the
+current state first. A read that is cut off says that nothing was changed.
 
 ## Planned
 

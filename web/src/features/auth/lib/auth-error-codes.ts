@@ -46,6 +46,10 @@ export const AUTH_ERROR_CODES = [
   'MFA_NO_OWN_SIGN_IN',
   'SSO_BREAK_GLASS_NEEDS_MFA',
   'MFA_ALREADY_ENABLED',
+  'SETUP_CODE_INVALID',
+  'SETUP_CODE_NEEDED',
+  'SETUP_CODE_LIMIT',
+  'MFA_COUNTS_ELSEWHERE',
   'MFA_NOT_ENABLED',
   'MFA_NO_PENDING_SETUP',
   'MFA_UNAVAILABLE',
@@ -119,11 +123,23 @@ export const AUTH_ERROR_CODES = [
   // and recovery route with it (429). Without it here the form said only
   // "Sign-in failed", which reads like a wrong password.
   'RATE_LIMIT_EXCEEDED',
+  // Not in the API's auth table: the API did not answer (signInRefusal).
+  'SERVICE_UNAVAILABLE',
 ] as const
 
 export type AuthErrorCode = (typeof AUTH_ERROR_CODES)[number]
 
 const KNOWN: ReadonlySet<string> = new Set(AUTH_ERROR_CODES)
+
+/** The request did not reach the web server (answer-or-unreachable.ts). */
+export const UNREACHABLE = 'UNREACHABLE'
+
+/** The web server answered, the API behind it did not. */
+export const SERVICE_UNAVAILABLE: AuthErrorCode = 'SERVICE_UNAVAILABLE'
+
+export function isAuthErrorCode(code: string | undefined | null): code is AuthErrorCode {
+  return !!code && KNOWN.has(code)
+}
 
 /** The console's text for a sign-in code; undefined for any other value. */
 export function describeAuthCode(
@@ -154,6 +170,9 @@ export function authErrorText(
   fallback: string,
   vars?: Parameters<Translate>[2]
 ): string {
+  if (code === UNREACHABLE) {
+    return t('errors.network', 'Could not reach the server. Check your connection and try again.')
+  }
   return describeAuthCode(code, t, vars) ?? fallback
 }
 

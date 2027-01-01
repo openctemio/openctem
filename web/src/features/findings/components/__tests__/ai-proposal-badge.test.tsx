@@ -5,7 +5,7 @@ import { AIProposalBadge } from '../ai-proposal-badge'
 describe('AIProposalBadge', () => {
   it('marks a request proposed by AI triage, with the review hint on demand', () => {
     render(<AIProposalBadge approval={{ requested_by_actor: 'ai_triage' }} withHint />)
-    expect(screen.getByText('Proposed by AI triage')).toBeInTheDocument()
+    expect(screen.getByText('Proposed by AI check')).toBeInTheDocument()
     expect(screen.getByText(/not a decision/)).toBeInTheDocument()
   })
 

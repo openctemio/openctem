@@ -15,6 +15,13 @@
 -- =============================================================================
 \echo '>>> Setting up test environment...'
 
+-- The role command below carries a password: keep this session's commands out
+-- of the server log and out of statement statistics (needs a superuser).
+SET log_statement = 'none';
+SET log_min_duration_statement = -1;
+SET pg_stat_statements.track_utility = off;
+SET log_min_error_statement = 'panic';
+
 DO $$
 BEGIN
     -- Create non-superuser for testing (superusers bypass RLS)
@@ -24,6 +31,11 @@ BEGIN
     END IF;
 END
 $$;
+
+RESET log_statement;
+RESET log_min_duration_statement;
+RESET pg_stat_statements.track_utility;
+RESET log_min_error_statement;
 
 GRANT CONNECT ON DATABASE openctem TO rls_test_user;
 GRANT USAGE ON SCHEMA public TO rls_test_user;

@@ -134,9 +134,10 @@ func newHarness(t *testing.T) *harness {
 			clientID:  {ClientID: clientID, Kind: mcpoauthdom.ClientKindMetadataDocument, Name: "Desk Assistant", RedirectURIs: []string{redirect}},
 			otherCIMD: {ClientID: otherCIMD, Kind: mcpoauthdom.ClientKindMetadataDocument, Name: "Other", RedirectURIs: []string{otherRedir}},
 		},
-		Members:     apikey.NewMembershipChecker(postgres.NewTenantRepository(db), postgres.NewUserRepository(db), nil),
-		Permissions: h.held,
-		Policies:    h.policies,
+		Members:       apikey.NewMembershipChecker(postgres.NewTenantRepository(db), postgres.NewUserRepository(db), nil),
+		Permissions:   h.held,
+		PermissionsDB: h.held,
+		Policies:      h.policies,
 		// The default policy admits verified clients only: the platform
 		// vouches for both test hosts.
 		TrustedClientHosts: []string{"assistant.example", "https://other.example"},
@@ -253,7 +254,7 @@ func (h *harness) refresh(rt string, extra map[string]string) (*mcpoauth.TokenRe
 }
 
 func (h *harness) principal(at string) (*mcpoauth.Principal, error) {
-	return h.svc.AuthenticateAccessToken(context.Background(), at, "198.51.100.1", mcpoauth.DPoPRequest{Scheme: "Bearer", Method: "POST"})
+	return h.svc.AuthenticateAccessToken(context.Background(), at, "198.51.100.1", nil, mcpoauth.DPoPRequest{Scheme: "Bearer", Method: "POST"})
 }
 
 func TestFullFlowBindsTenantUserAndIntersectsPermissions(t *testing.T) {

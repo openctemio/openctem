@@ -15,6 +15,10 @@ same limits to cap each organization, in neutral words.
 
 Limits are capacity caps, not a security boundary.
 
+The monthly AI tokens are not one of these limits. The platform's figure applies
+only to calls on the platform's AI; an organization on its own AI key has only
+the stop it sets itself, if any ([ai-triage.md, Cost controls](ai-triage.md#cost-controls)).
+
 ## The one service
 
 `internal/app/entitlement.Service` answers every question about limits and

@@ -47,12 +47,31 @@ const SESSION_ENDING = new Set(['/auth/logout', '/auth/password'])
  * is the form's to correct (see stepUpRequest).
  */
 export const ADMIN_STEP_UP_HEADER = 'X-Admin-Step-Up'
+const ADMIN_CONFIRM_HEADER = 'X-Admin-Confirm'
 export const ADMIN_STEP_UP_REQUIRED = 'ADMIN_STEP_UP_REQUIRED'
+/**
+ * In place of a code (`totp_code` or `stepUpCode`): the form left its code
+ * field out because the session's step-up window is open. No code is sent,
+ * and a refusal goes back to the form, which then shows the field; the
+ * step-up dialog does not open over it.
+ */
+export const STEP_UP_IN_WINDOW = 'window'
 export const ADMIN_FORM_STEP_UP_REQUIRED = 'STEP_UP_REQUIRED'
 export const WEBAUTHN_REQUIRED = 'WEBAUTHN_REQUIRED'
 export const FACTOR_ENROLLMENT_REQUIRED = 'FACTOR_ENROLLMENT_REQUIRED'
 /** Confirmations asked for one action before giving up. */
 const STEP_UP_ATTEMPTS = 3
+
+/** The one action a confirmation asked while unlocking also covers. */
+export interface AdminUnlockConfirm {
+  action: string
+  target: string
+  nonce: string
+  /** How long the unlock lasts. */
+  minutes: number
+  /** What the action is called on screen. */
+  label: string
+}
 
 /** What the step-up dialog is asked for. */
 export interface AdminStepUpRequest {
@@ -72,6 +91,8 @@ export interface AdminStepUpRequest {
   action?: string
   /** The API's refusal of the previous code, if any. */
   problem?: string
+  /** The request unlocks the session and covers one action with it. */
+  unlock?: AdminUnlockConfirm
 }
 
 /** A code to send in the header, or a security-key step-up that already passed. */
@@ -212,6 +233,10 @@ export interface AdminFetchInit {
   signal?: AbortSignal
   /** For the approval dialog, should the action need one; never sent. */
   approval?: AdminApprovalContext
+  /** The value of the unlock that confirmed this action (X-Admin-Confirm). */
+  confirmNonce?: string
+  /** For the security key dialog of an unlock that covers an action. */
+  unlock?: AdminUnlockConfirm
 }
 
 /**
@@ -294,6 +319,10 @@ export async function adminFetch<T>(path: string, init: AdminFetchInit = {}): Pr
   let request = init
   let code = init.stepUpCode ?? bodyStepUpCode(init.body)
   let codeOwner: 'none' | 'caller' | 'dialog' = code ? 'caller' : 'none'
+  if (code === STEP_UP_IN_WINDOW) {
+    code = undefined
+    request = { ...init, stepUpCode: undefined, body: withoutBodyCode(init.body) }
+  }
   // The sign-in steps and the key step-up itself never ask for a step-up.
   const canPrompt =
     !SIGN_IN_PATHS.has(path) &&
@@ -314,7 +343,7 @@ export async function adminFetch<T>(path: string, init: AdminFetchInit = {}): Pr
       const prompt = stepUpPrompt
       const ask = canPrompt && attempt <= STEP_UP_ATTEMPTS ? stepUpRequest(err, codeOwner) : null
       if (!ask || !prompt) throw err
-      const answer = await prompt(ask)
+      const answer = await prompt(request.unlock ? { ...ask, unlock: request.unlock } : ask)
       if (!answer) throw err
       if (answer.kind === 'code') {
         code = answer.code
@@ -344,6 +373,7 @@ async function adminRequest<T>(
     const csrf = sessionCsrf ?? readCookie(PAGE_CSRF_COOKIE)
     if (csrf) headers['X-CSRF-Token'] = csrf
     if (stepUpCode) headers[ADMIN_STEP_UP_HEADER] = stepUpCode
+    if (init.confirmNonce) headers[ADMIN_CONFIRM_HEADER] = init.confirmNonce
   }
   if ((method === 'GET' || method === 'HEAD') && isBackgroundRead()) {
     headers[ADMIN_BACKGROUND_HEADER] = '1'

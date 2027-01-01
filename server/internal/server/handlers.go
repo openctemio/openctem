@@ -48,6 +48,7 @@ import (
 	authapp "github.com/openctemio/openctem/server/internal/app/auth"
 	"github.com/openctemio/openctem/server/internal/app/compliance"
 	"github.com/openctemio/openctem/server/internal/app/configoverview"
+	"github.com/openctemio/openctem/server/internal/app/confirmedrepo"
 	"github.com/openctemio/openctem/server/internal/app/integration"
 	"github.com/openctemio/openctem/server/internal/app/platformrole"
 	"github.com/openctemio/openctem/server/internal/app/sensor"
@@ -250,6 +251,14 @@ func withReadiness(h *handler.ScanWorkflowHandler, scans *scanapp.Service) *hand
 	return h
 }
 
+// findingDetails builds the reader of a finding's details for an application.
+func findingDetails(repos *Repositories, log *logger.Logger) *findingdetails.Service {
+	s := findingdetails.NewService(repos.FindingEvidence, repos.FindingComment, repos.FindingActivity)
+	s.SetFlows(repos.DataFlow, log)
+	s.SetSecretPlaces(repos.Finding)
+	return s
+}
+
 // NewHandlers creates all HTTP handlers.
 func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	cfg := deps.Config
@@ -309,6 +318,8 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	// On the console pool: the app role may not read the approvals.
 	adminApprovalRepo := postgres.NewAdminApprovalRepository(adminDBOf(repos, deps.DB))
 	adminApprovals := adminapproval.NewService(adminApprovalRepo, repos.Admin, repos.AdminAuditLog, log)
+	// The administrator routes and the roles routes share one roles service.
+	platformRoles := platformrole.NewService(postgres.NewPlatformRoleRepository(adminDBOf(repos, deps.DB)), repos.Admin, platformRoleRoster{adminConsoleSvc}, log)
 	adminApprovals.SetNotifier(adminConsoleSvc)
 	adminApprovals.SetOwnerSince(adminApprovalRepo.PlatformOwnerSinceBefore)
 	if svc.UserProvisioning != nil {
@@ -522,6 +533,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 
 	// Vulnerability handler with user and asset services for enrichment
 	vulnHandler := handler.NewVulnerabilityHandler(svc.Vulnerability, v, log)
+	vulnHandler.SetSecretPlaces(repos.Finding)
 	vulnHandler.SetUserService(svc.User)
 	vulnHandler.SetViaLabels(repos.ViaLabel)
 	vulnHandler.SetAssetService(svc.Asset)
@@ -530,6 +542,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		vulnHandler.SetFindingApprovalSettings(svc.Tenant)
 		vulnHandler.SetBranchStaleAfterReader(svc.Tenant)
 	}
+	tenantHandler.SetApprovalChangeAnnouncer(vulnHandler.AnnounceApprovalChange)
 	vulnHandler.SetComponentService(svc.Component)
 	vulnHandler.SetSavedViews(svc.SavedView)
 	// Compliance check reads (posture, controls, a control's assets, a
@@ -667,7 +680,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		// The scope notice names the organization's asset total only to a
 		// person whose role reads all of it in the web console.
 		mcpHandler.SetFullDataRoles(svc.DataScope)
-		mcpHandler.SetFindingDetails(findingdetails.NewService(repos.FindingEvidence, repos.FindingComment, repos.FindingActivity), cfg.MCP.DetailsPerHour)
+		mcpHandler.SetFindingDetails(findingDetails(repos, log), cfg.MCP.DetailsPerHour)
 		mcpAuth = apiKeyAuth.Handler
 	}
 	aiTriageHandler := handler.NewAITriageHandler(svc.AITriage, log)
@@ -709,9 +722,12 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 			mcpSettings.SetActGroups(mcpHandler.ActGroups)
 		}
 	}
-	if mcpHandler != nil && svc.Scope != nil {
-		// check_scope answers from the same scope authority a scan asks.
-		mcpHandler.SetScopeCheck(svc.Scope, postgres.NewVerifiedDomainNameRepository(deps.DB), svc.BountyProgram)
+	if mcpHandler != nil && svc.Scope != nil && svc.Scan != nil {
+		// check_scope answers from the same scope authority and gate a scan asks.
+		mcpHandler.SetScopeCheck(svc.Scope, postgres.NewVerifiedDomainNameRepository(deps.DB), svc.BountyProgram, svc.Scan)
+	}
+	if mcpHandler != nil && svc.Scope != nil && repos.IntegrationSCMExt != nil && repos.SCMApp != nil && repos.CIRun != nil && svc.DataScope != nil {
+		mcpHandler.SetConfirmedRepositories(confirmedRepositories(cfg, deps.DB, repos, svc))
 	}
 	mcpDiscovery := newMCPDiscovery(cfg, log)
 	if mcpHandler != nil {
@@ -726,6 +742,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		mcpHandler.SetAssetFacts(handler.MCPAssetFacts{Technologies: repos.AssetTechnology, Owners: repos.AccessControl})
 		work := newMCPWorkReaders(svc)
 		work.Changes = repos.FindingActivity
+		work.SLAClock = repos.FindingSLARestart
 		mcpHandler.SetWorkReaders(work, webBase)
 		if svc.SavedView != nil {
 			mcpHandler.SetSavedViews(svc.SavedView)
@@ -763,12 +780,18 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		// the person behind an OAuth connection.
 		mcpHandler.SetProposalTools(svc.Vulnerability, mcpDiscovery.Endpoints.Issuer)
 		if svc.FindingActions != nil && svc.Notification != nil && repos.ViaLabel != nil {
-			mcpHandler.SetActTools(handler.MCPActServices{Fixes: svc.FindingActions, Requests: svc.Vulnerability, Labels: repos.ViaLabel, Notifier: svc.Notification})
+			mcpHandler.SetActTools(handler.MCPActServices{Fixes: svc.FindingActions, Requests: svc.Vulnerability, Notifier: svc.Notification})
 		}
 		if svc.MoveFollowers != nil {
 			mcpHandler.SetFindingStatusTool(svc.Vulnerability, svc.MoveFollowers)
+			if svc.FindingActions != nil {
+				mcpHandler.SetFindingAssigners(svc.Vulnerability, svc.FindingActions)
+			}
 		}
-		mcpConnections.SetConfirmationCheck(mcpHandler.ConfirmationChanged)
+		if svc.Retest != nil {
+			mcpHandler.SetRetestTool(svc.Retest)
+		}
+		mcpConnections.SetPresser(mcpHandler)
 		setMCPActLimits(mcpHandler, middleware.NewRedisAuthRateLimitBackend(deps.RedisClient, log), log)
 		if svc.Pentest != nil {
 			mcpHandler.SetPentestDraftTool(svc.Pentest, mcpDiscovery.Endpoints.Issuer)
@@ -873,6 +896,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		FindingActions: findingActionsHandler,
 		FindingRetest: func() *handler.FindingRetestHandler {
 			h := handler.NewFindingRetestHandler(svc.Retest, log)
+			h.SetPeople(repos.User)
 			if svc.Pentest != nil {
 				h.SetManualRetestSource(svc.Pentest) // pentest testers' retests join the history
 			}
@@ -882,6 +906,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		FindingRetestCheck: handler.NewFindingRetestCheckHandler(svc.RetestCheck, log),
 		FindingEvidenceItems: func() *handler.FindingEvidenceItemsHandler {
 			h := handler.NewFindingEvidenceItemsHandler(svc.Evidence, log)
+			h.SetCodeSources(repos.Finding, repos.Finding)
 			if svc.Pentest != nil {
 				h.SetPentestGate(svc.Pentest) // a pentest finding's evidence follows its campaign's rules
 			}
@@ -952,8 +977,8 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 			return h
 		}(),
 		// SCIM requests also need SCIM to be available for the organization (a loss
-		// keeps it during the read-only grace).
-		SCIMAuth: middleware.SCIMAuthWithFeature(svc.SCIMToken, svc.Entitlement),
+		// keeps it during the read-only grace), and stop while its sign-in is locked.
+		SCIMAuth: middleware.SCIMAuthWithFeature(svc.SCIMToken, scimLocks(deps.DB), svc.Entitlement),
 
 		// Scanning & ScanRuns
 		ScanProfile:         handler.NewScanProfileHandler(svc.ScanProfile, v, log),
@@ -1108,13 +1133,12 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		AdminDestinationTestLimiter: middleware.NewAdminMappingRateLimiter(middleware.AdminMappingRateLimitConfig{WriteRequestsPerMin: 10}, log),
 		// Searching and opening accounts: generous for a person, a wall for a script.
 		AdminDirectoryReadLimiter: middleware.NewAdminMappingRateLimiter(middleware.AdminMappingRateLimitConfig{WriteRequestsPerMin: 120}, log),
-		AdminConsole:              handler.NewAdminConsoleHandler(adminConsoleSvc, cfg.Auth.CookieSecure, log).WithApprovals(adminApprovals),
-		AccountPromotion:          handler.NewAccountPromotionHandler(adminConsoleSvc, log),
-		AdminApproval:             handler.NewAdminApprovalHandler(adminApprovals, log),
-		AdminPlatformRole: handler.NewAdminPlatformRoleHandler(platformrole.NewService(
-			postgres.NewPlatformRoleRepository(adminDBOf(repos, deps.DB)), repos.Admin,
-			platformRoleRoster{adminConsoleSvc}, log), log).WithApprovals(adminApprovals).WithSecondApprovalSetting(svc.SecondApproval),
-		AdminAuditChain: handler.NewAdminAuditChainHandler(svc.Audit, adminConsoleSvc, repos.AdminAuditLog, repos.AdminOrg, log).WithApprovals(adminApprovals),
+		AdminConsole: handler.NewAdminConsoleHandler(adminConsoleSvc, cfg.Auth.CookieSecure, log).
+			WithApprovals(adminApprovals).WithPlatformRoles(platformRoles, svc.SecondApproval),
+		AccountPromotion:  handler.NewAccountPromotionHandler(adminConsoleSvc, log),
+		AdminApproval:     handler.NewAdminApprovalHandler(adminApprovals, log),
+		AdminPlatformRole: handler.NewAdminPlatformRoleHandler(platformRoles, log).WithApprovals(adminApprovals).WithSecondApprovalSetting(svc.SecondApproval),
+		AdminAuditChain:   handler.NewAdminAuditChainHandler(svc.Audit, adminConsoleSvc, repos.AdminAuditLog, repos.AdminOrg, log).WithApprovals(adminApprovals),
 		AdminAuthMiddleware: middleware.NewAdminAuthMiddleware(adminConsoleSvc, log).WithElevation(cfg.AdminElevationRequired).
 			WithPlatformRoles(postgres.NewPlatformRoleRepository(adminDBOf(repos, deps.DB))),
 		AdminStepUp: middleware.AdminStepUpFunc(func(ctx context.Context, a *admin.AdminUser, sess *admin.Session, code, purpose string, c middleware.AdminStepUpClient) error {
@@ -1385,6 +1409,8 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	if svc.OrganizationGate != nil {
 		handlers.OrganizationGate = svc.OrganizationGate
 	}
+	wireSignInLock(&handlers, repos, svc, deps.DB, log)
+	wireOrganizationSSO(&handlers, svc, deps.DB, cfg.SMTP.BaseURL, cfg.Auth.CookieSecure, log)
 	handlers.AdminSuspension = handler.NewAdminSuspensionHandler(svc.Suspension,
 		newPlatformUserService(repos, svc, cfg, deps.DB, log), log)
 	handlers.AdminSuspension.SetOrganizationDeletion(svc.OrgDeletion)
@@ -1652,6 +1678,10 @@ func wireStepUpGate(handlers *routes.Handlers, svc *Services, policies middlewar
 	if svc.Scope != nil {
 		svc.Scope.SetStepUpGate(gate)
 	}
+	if handlers.MCP != nil {
+		// Changes of an AI application that need a new sign-in to confirm.
+		handlers.MCP.SetSignInCheck(checker, policies)
+	}
 	if svc.Vulnerability != nil {
 		// Approvals whose policy tier needs a recent re-authentication.
 		svc.Vulnerability.SetStepUpGate(gate)
@@ -1711,6 +1741,13 @@ func newPlatformCASource(cfg *config.Config, log *logger.Logger) *sensor.Platfor
 	if !src.Configured() {
 		return src
 	}
+	src.SetNotice(func(warn bool, msg string) {
+		if warn {
+			log.Warn("platform CA", "detail", logger.SanitizeValue(msg))
+			return
+		}
+		log.Info("platform CA", "detail", logger.SanitizeValue(msg))
+	})
 	ca, err := src.Get()
 	switch {
 	case errors.Is(err, sensor.ErrCAFileHasPrivateKey):
@@ -1722,6 +1759,9 @@ func newPlatformCASource(cfg *config.Config, log *logger.Logger) *sensor.Platfor
 	case err != nil:
 		log.Warn("PLATFORM_CA_CERT_FILE is not usable yet; it is read again when it changes",
 			"path", logger.SanitizeValue(src.Path()), "error", logger.SanitizeError(err))
+	case ca == nil:
+		log.Info("PLATFORM_CA_CERT_FILE names no certificate to offer; sensors verify the platform with their system trust store",
+			"path", logger.SanitizeValue(src.Path()))
 	default:
 		for _, c := range ca.Certs {
 			log.Info("platform CA certificate", "common_name", logger.SanitizeValue(c.CommonName),
@@ -2298,6 +2338,7 @@ func newIngestReceiptHandler(cfg *config.Config, repos *Repositories, svc *Servi
 // enforcer when the upload is imported.
 func newFindingImportService(cfg *config.Config, repos *Repositories, svc *Services, log *logger.Logger) *findingimport.Service {
 	imp := findingimport.NewService(svc.Ingest, repos.Finding, repos.IngestReceipt, ingest.ParseVEXMode(cfg.Ingest.VEX), log)
+	imp.SetVEXRequestGuard(svc.Vulnerability)
 	imp.SetClosureSettings(svc.Tenant) // A full-coverage upload closes under the organization's closing mode
 	var audit findingimport.Auditor
 	if svc.Audit != nil {
@@ -2501,8 +2542,9 @@ func newCIRunService(cfg *config.Config, repos *Repositories, svc *Services, log
 	if svc.ImportMapping != nil {
 		ciSvc.SetMappingResolver(svc.ImportMapping)
 	}
-	ciSvc.SetUploadQueue(svc.IngestQueue, findingimport.NewService(svc.Ingest, repos.Finding, repos.IngestReceipt,
-		ingest.ParseVEXMode(cfg.Ingest.VEX), log))
+	imp := findingimport.NewService(svc.Ingest, repos.Finding, repos.IngestReceipt, ingest.ParseVEXMode(cfg.Ingest.VEX), log)
+	imp.SetVEXRequestGuard(svc.Vulnerability)
+	ciSvc.SetUploadQueue(svc.IngestQueue, imp)
 	return ciSvc
 }
 
@@ -2570,11 +2612,8 @@ func bootstrapSession(cfg *config.Config, svc *Services, h routes.Handlers) hand
 	if svc.Vulnerability != nil {
 		vulns := svc.Vulnerability
 		boot.PendingApprovalCount = func(ctx context.Context, tenantID shared.ID) (int, error) {
-			page, err := vulns.ListApprovals(ctx, tenantID.String(), string(vulnerability.ApprovalStatusPending), "", 1, 1)
-			if err != nil {
-				return 0, err
-			}
-			return int(page.StatusCounts[vulnerability.ApprovalStatusPending]), nil
+			// Only asked for a person with findings:approve.
+			return vulns.CountApprovalsToDecide(ctx, tenantID.String(), middleware.GetUserID(ctx), true)
 		}
 		boot.ReadyToCloseCount = func(ctx context.Context, tenantID shared.ID) (int, error) {
 			return vulns.CountClosureProposals(ctx, tenantID.String())
@@ -2899,4 +2938,16 @@ func newRemediationCampaignHandler(svc *exposure.RemediationCampaignService, db 
 	h := handler.NewRemediationCampaignHandler(svc, log)
 	h.SetMemberNamer(postgres.NewScopeActorRepository(db))
 	return h
+}
+
+// confirmedRepositories says which repositories are the organization's own.
+func confirmedRepositories(cfg *config.Config, db *postgres.DB, repos *Repositories, svc *Services) *confirmedrepo.Service {
+	app := "github.com"
+	if u, err := url.Parse(cfg.GitHubApp.WebURL); err == nil && u.Host != "" {
+		app = u.Host
+	}
+	return confirmedrepo.New(confirmedrepo.Sources{
+		Connections: repos.IntegrationSCMExt, Apps: repos.SCMApp, Pipelines: repos.CIRun,
+		Scope: svc.Scope, Roots: postgres.NewVerifiedDomainNameRepository(db), Visible: svc.DataScope, AppHost: app,
+	})
 }

@@ -14,7 +14,7 @@ import (
 )
 
 // GetAssigneeChainsByAssetIDs implements accesscontrol.Repository. One row per
-// asset and owner kind (the earliest named one): a user owner counts only as
+// asset and owner kind (the earliest named one, and whether there are more): a user owner counts only as
 // an active member of the tenant, a group owner only as an active group of
 // the tenant. Assets of another tenant return nothing.
 func (r *AccessControlRepository) GetAssigneeChainsByAssetIDs(ctx context.Context, tenantID shared.ID, assetIDs []shared.ID) (map[shared.ID]accesscontrol.AssigneeChain, error) {
@@ -29,7 +29,8 @@ func (r *AccessControlRepository) GetAssigneeChainsByAssetIDs(ctx context.Contex
 
 	const query = `
 		SELECT DISTINCT ON (ao.asset_id, ao.ownership_type, ao.user_id IS NULL)
-			ao.asset_id::text, COALESCE(ao.ownership_type, ''), ao.user_id::text, ao.group_id::text
+			ao.asset_id::text, COALESCE(ao.ownership_type, ''), ao.user_id::text, ao.group_id::text,
+			count(*) OVER (PARTITION BY ao.asset_id, ao.ownership_type, ao.user_id IS NULL) > 1
 		FROM asset_owners ao
 		JOIN assets a ON a.id = ao.asset_id AND a.tenant_id = $2
 		LEFT JOIN tenant_members tm ON tm.user_id = ao.user_id AND tm.tenant_id = $2 AND tm.status = 'active'
@@ -49,7 +50,8 @@ func (r *AccessControlRepository) GetAssigneeChainsByAssetIDs(ctx context.Contex
 	for rows.Next() {
 		var assetStr, kind string
 		var userStr, groupStr *string
-		if err := rows.Scan(&assetStr, &kind, &userStr, &groupStr); err != nil {
+		var several bool
+		if err := rows.Scan(&assetStr, &kind, &userStr, &groupStr, &several); err != nil {
 			return nil, fmt.Errorf("failed to scan asset owner chain: %w", err)
 		}
 		assetID, err := shared.IDFromString(assetStr)
@@ -65,9 +67,9 @@ func (r *AccessControlRepository) GetAssigneeChainsByAssetIDs(ctx context.Contex
 				return nil, fmt.Errorf("failed to parse user ID: %w", err)
 			}
 			if primary {
-				c.PrimaryUser = &id
+				c.PrimaryUser, c.Several.PrimaryUser = &id, several
 			} else {
-				c.SecondaryUser = &id
+				c.SecondaryUser, c.Several.SecondaryUser = &id, several
 			}
 		case groupStr != nil:
 			id, err := shared.IDFromString(*groupStr)
@@ -75,9 +77,9 @@ func (r *AccessControlRepository) GetAssigneeChainsByAssetIDs(ctx context.Contex
 				return nil, fmt.Errorf("failed to parse group ID: %w", err)
 			}
 			if primary {
-				c.PrimaryGroup = &id
+				c.PrimaryGroup, c.Several.PrimaryGroup = &id, several
 			} else {
-				c.SecondaryGroup = &id
+				c.SecondaryGroup, c.Several.SecondaryGroup = &id, several
 			}
 		}
 		result[assetID] = c

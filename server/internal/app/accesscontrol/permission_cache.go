@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/openctemio/openctem/server/internal/infra/redis"
+	"github.com/openctemio/openctem/server/pkg/domain/aiperm"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	roledom "github.com/openctemio/openctem/server/pkg/domain/role"
 	"github.com/openctemio/openctem/server/pkg/logger"
@@ -254,7 +255,7 @@ func (s *PermissionCacheService) HasPermission(ctx context.Context, tenantID, us
 		return false, err
 	}
 
-	return slices.Contains(permissions, permission), nil
+	return aiperm.Contains(permissions, permission), nil
 }
 
 // HasAnyPermission checks if a user has any of the specified permissions.
@@ -266,11 +267,11 @@ func (s *PermissionCacheService) HasAnyPermission(ctx context.Context, tenantID,
 
 	permSet := make(map[string]bool, len(userPerms))
 	for _, p := range userPerms {
-		permSet[p] = true
+		permSet[aiperm.Canonical(p)] = true
 	}
 
 	for _, p := range permissions {
-		if permSet[p] {
+		if permSet[aiperm.Canonical(p)] {
 			return true, nil
 		}
 	}
@@ -286,11 +287,11 @@ func (s *PermissionCacheService) HasAllPermissions(ctx context.Context, tenantID
 
 	permSet := make(map[string]bool, len(userPerms))
 	for _, p := range userPerms {
-		permSet[p] = true
+		permSet[aiperm.Canonical(p)] = true
 	}
 
 	for _, p := range permissions {
-		if !permSet[p] {
+		if !permSet[aiperm.Canonical(p)] {
 			return false, nil
 		}
 	}

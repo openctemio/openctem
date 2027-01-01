@@ -239,7 +239,7 @@ func decodeKnowledgeBody(w http.ResponseWriter, r *http.Request, limit int64, v 
 // ListSources handles GET /api/v1/ai/knowledge/sources.
 //
 // @Summary      List AI knowledge sources
-// @Description  The organization's knowledge sources for AI agents, with approval state and counts. Without ai_knowledge:manage: the approved ones open to the caller, with the documents in use.
+// @Description  The organization's knowledge sources for AI agents, with approval state and counts. Without ai:knowledge:manage: the approved ones open to the caller, with the documents in use.
 // @Tags         AI
 // @Produce      json
 // @Success      200  {object}  AIKnowledgeSourceListResponse
@@ -265,7 +265,7 @@ func (h *AIKnowledgeHandler) ListSources(w http.ResponseWriter, r *http.Request)
 // GetSource handles GET /api/v1/ai/knowledge/sources/{id}.
 //
 // @Summary      Get an AI knowledge source
-// @Description  Without ai_knowledge:manage only an approved source open to the caller, with the documents in use; else 404.
+// @Description  Without ai:knowledge:manage only an approved source open to the caller, with the documents in use; else 404.
 // @Tags         AI
 // @Produce      json
 // @Param        id path string true "Source ID"

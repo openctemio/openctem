@@ -85,7 +85,7 @@ import {
   type SizingColumn,
   END_FILLER,
 } from './column-sizing'
-import { measureColumns } from './measure-columns'
+import { drawnControlsWidths, measureColumns } from './measure-columns'
 import {
   ariaSort,
   columnKind,
@@ -2052,6 +2052,30 @@ export function DataTable<TData, TValue>({
     actionsEmpty,
     isLoading,
   ])
+
+  // The row's controls are never drawn wider than their column, whatever the
+  // copy above measured (drawnControlsWidths). Checked after every render and
+  // when a cell draws on its own; a column only ever grows here.
+  const holdControls = React.useCallback(() => {
+    const root = tableWrapRef.current
+    if (!root) return
+    const drawn = drawnControlsWidths(root)
+    if (drawn.size === 0) return
+    setNaturalWidths((prev) => {
+      const short = [...drawn].filter(([id, need]) => need > (prev.get(id) ?? 0))
+      return short.length === 0 ? prev : new Map([...prev, ...short])
+    })
+  }, [])
+  React.useLayoutEffect(() => {
+    if (contentSizing && !phoneCards) holdControls()
+  })
+  React.useEffect(() => {
+    const root = tableWrapRef.current
+    if (!contentSizing || phoneCards || !root || typeof MutationObserver === 'undefined') return
+    const observer = new MutationObserver(holdControls)
+    observer.observe(root, { childList: true, subtree: true })
+    return () => observer.disconnect()
+  }, [contentSizing, phoneCards, holdControls])
 
   // After every render: does any row of the page draw an action? (A page's
   // actions cell returns nothing for a row that has none.) It has no

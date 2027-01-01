@@ -20,6 +20,7 @@ import { AnswerStands } from '@/features/ai-triage/components/answer-stands'
 import { AnswerNotes } from '@/features/ai-triage/components/answer-notes'
 import { useModuleEnabled } from '@/features/integrations/api/use-tenant-modules'
 import { toDisplayText } from '@/lib/untrusted-text'
+import { formatRate } from '@/lib/format-metric'
 
 /** From this likelihood the card suggests a false positive request. */
 export const AI_FP_SUGGESTION_MIN = 0.6
@@ -35,7 +36,7 @@ export function TriageAiCard({
   onApplyFalsePositive: () => void
 }) {
   const { t } = useTranslation()
-  // No request without the module (and the hook sends none without ai_triage:read).
+  // No request without the module (and the hook sends none without ai:runs:read).
   const enabled = useModuleEnabled('ai_triage')
   const { data: latest } = useLiveTriage(enabled ? findingId : null)
   const { answer: data, failedTry } = shownTriage(latest)
@@ -82,8 +83,8 @@ export function TriageAiCard({
           {suggestsFp
             ? t(
                 'findings.triageMode.ai.suggestsFp',
-                'Suggests: request false positive ({likelihood}% likely).',
-                { likelihood: Math.round(fpLikelihood * 100) }
+                'Suggests: request false positive ({likelihood} likely).',
+                { likelihood: formatRate(fpLikelihood) }
               )
             : t(
                 'findings.triageMode.ai.suggestsReal',

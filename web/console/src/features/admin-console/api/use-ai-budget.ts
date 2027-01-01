@@ -15,6 +15,8 @@ export interface AIBudget {
   enforced: boolean
   /** The first moment of the next month, in UTC. */
   resets_at: string
+  /** The organization calls AI with its own key: the monthly number does not apply to it. */
+  own_provider?: boolean
 }
 
 const key = (tenantId: string) => `/tenants/${encodeURIComponent(tenantId)}/ai-budget`

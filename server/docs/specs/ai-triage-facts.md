@@ -3,6 +3,8 @@
 - Status: Building
 - Design: [ai-triage.md](../architecture/ai-triage.md)
 - Builds on: [ai-check-findings.md](ai-check-findings.md), [ai-reachability-facts.md](ai-reachability-facts.md)
+- Also read by connected applications: the stored code of a finding leaves through
+  [the details of a finding](mcp-finding-details.md) under its switch, consent and rights.
 
 ## Problem
 

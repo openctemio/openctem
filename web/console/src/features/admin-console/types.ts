@@ -28,6 +28,8 @@ export interface AdminIdentity {
   elevated_until?: string
   /** The platform role the session is elevated as (absent: not elevated). */
   elevated_as?: string
+  /** Until when requests that ride the step-up window need no code (validate only; absent: closed). */
+  step_up_until?: string
   /** Platform roles held (RFC-134). */
   roles?: string[]
   /** Platform permissions the session acts with now. */
@@ -312,6 +314,11 @@ export function adminCanElevate(admin: AdminIdentity | null | undefined): boolea
     return admin.max_permissions.some((p) => !now.includes(p))
   }
   return admin.role === 'readonly' && (admin.max_role ?? admin.role) !== 'readonly'
+}
+
+/** A read-only session that could unlock platform permission p. */
+export function adminMayUnlock(admin: AdminIdentity | null | undefined, p: string): boolean {
+  return !adminHas(admin, p) && adminCanElevate(admin) && adminMayHave(admin, p)
 }
 
 /** The built-in platform roles, in display order (RFC-134). */

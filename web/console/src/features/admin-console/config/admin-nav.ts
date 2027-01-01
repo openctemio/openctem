@@ -8,6 +8,7 @@ import {
   Activity,
   Fingerprint,
   Gauge,
+  LogIn,
   History,
   Inbox,
   MonitorSmartphone,
@@ -36,6 +37,8 @@ import { extension } from '@extension/console'
 
 import { assertCompatible, mergeConsoleNav } from '@/lib/extension/merge'
 import { isGrantOn } from '@/lib/extension/grants'
+
+import { MOVED_CONSOLE_ADDRESSES } from './moved-addresses'
 
 export interface AdminNavItem {
   /** English label; also the i18n fallback. */
@@ -70,13 +73,11 @@ export interface AdminNavSection {
 }
 
 /**
- * Console navigation (RFC-022). The main sidebar: Overview, then four groups
- * by what an operator is doing: Customers (organizations, people and what
- * they are told), Sensors and scanning (what the platform runs and ships),
- * Security and audit (what administrators did, who they are, what may
- * connect), Monitoring (is the installation healthy and current), then one
- * Settings entry. Instance-wide settings sit in the settings rail, grouped
- * by subject. Only pages that exist are listed: add an item together with
+ * Console navigation (RFC-022). The main sidebar: Overview, then Customers
+ * (organizations, people and what they are told), Scanning (what the platform
+ * runs) and System (health, administrators, what they did), then one Settings
+ * entry. Instance-wide settings sit in the settings rail, grouped by how often
+ * they are needed. Only pages that exist are listed: add an item together with
  * its page, never ahead of it. The command palette indexes every item.
  */
 const coreAdminNav: AdminNavSection[] = [
@@ -112,7 +113,7 @@ const coreAdminNav: AdminNavSection[] = [
         keywords: ['accounts', 'people', 'locked', 'sessions', 'support'],
       },
       {
-        title: 'Access requests',
+        title: 'Requests',
         i18nKey: 'admin.nav.access-requests',
         url: '/requests',
         icon: Inbox,
@@ -134,7 +135,7 @@ const coreAdminNav: AdminNavSection[] = [
         keywords: ['support', 'grant', 'case', 'help', 'troubleshoot', 'read-only'],
       },
       {
-        title: 'Announcements',
+        title: 'Maintenance notices',
         i18nKey: 'admin.nav.announcements',
         url: '/system/announcements',
         icon: Megaphone,
@@ -143,7 +144,7 @@ const coreAdminNav: AdminNavSection[] = [
     ],
   },
   {
-    title: 'Sensors and scanning',
+    title: 'Scanning',
     i18nKey: 'admin.nav.group.scanning',
     items: [
       {
@@ -167,118 +168,20 @@ const coreAdminNav: AdminNavSection[] = [
         ],
       },
       {
-        title: 'Target mappings',
-        i18nKey: 'admin.nav.targetMappings',
-        url: '/scanning/target-mappings',
-        icon: Waypoints,
-        keywords: ['asset types', 'scanner'],
-      },
-      {
-        title: 'Content packs',
-        i18nKey: 'admin.nav.contentPacks',
-        url: '/system/content-packs',
-        icon: Package,
-        keywords: ['templates', 'nuclei', 'semgrep', 'wordlists', 'channels', 'signing'],
-      },
-      {
-        title: 'Content catalog',
-        i18nKey: 'admin.nav.contentCatalog',
-        url: '/scanning/content-catalog',
-        icon: Library,
-        keywords: [
-          'catalog',
-          'packages',
-          'bundle',
-          'import',
-          'revoke',
-          'rules',
-          'sensors',
-          'signed',
-        ],
-      },
-      {
-        title: 'Threat intelligence',
-        i18nKey: 'admin.nav.threatIntel',
-        url: '/system/threat-intel',
+        title: 'Vulnerability data',
+        i18nKey: 'admin.nav.vulnerabilityData',
+        url: '/system/vulnerability-data',
         icon: Radar,
-        keywords: ['epss', 'kev', 'feeds', 'sync'],
+        keywords: ['threat intelligence', 'epss', 'kev', 'feeds', 'sync'],
       },
     ],
   },
   {
-    title: 'Security and audit',
-    i18nKey: 'admin.nav.group.security',
+    title: 'System',
+    i18nKey: 'admin.nav.group.system',
     items: [
       {
-        title: 'Admin activity',
-        i18nKey: 'admin.nav.activity',
-        url: '/security/activity',
-        icon: History,
-        keywords: ['audit', 'logs', 'system logs', 'history'],
-      },
-      {
-        title: 'Approvals',
-        i18nKey: 'admin.nav.approvals',
-        url: '/security/approvals',
-        icon: UserCheck,
-        permission: 'platform.approvals.read',
-        keywords: ['four-eyes', 'second approval', 'approve', 'dual control'],
-      },
-      {
-        title: 'Administrators',
-        i18nKey: 'admin.nav.administrators',
-        url: '/security/administrators',
-        icon: UserCog,
-        permission: 'platform.admins.read',
-        keywords: ['admins', 'break-glass', 'roster'],
-      },
-      {
-        title: 'Sessions',
-        i18nKey: 'admin.nav.sessions',
-        url: '/security/sessions',
-        icon: MonitorSmartphone,
-        permission: 'platform.admins.read',
-        keywords: ['signed in', 'console sessions', 'sign out', 'devices'],
-      },
-      {
-        title: 'Roles',
-        i18nKey: 'admin.nav.roles',
-        url: '/security/roles',
-        icon: UserCog,
-        permission: 'platform.roles.read',
-        keywords: [
-          'platform roles',
-          'permissions',
-          'rbac',
-          'support',
-          'operator',
-          'auditor',
-          'billing',
-        ],
-      },
-      {
-        title: 'AI applications',
-        i18nKey: 'admin.nav.aiApplications',
-        url: '/system/ai-applications',
-        icon: Bot,
-        keywords: ['mcp', 'oauth', 'clients', 'connected apps'],
-      },
-      {
-        title: 'My security keys',
-        i18nKey: 'admin.nav.securityKeys',
-        url: '/security/keys',
-        icon: Fingerprint,
-        hideInSidebar: true,
-        keywords: ['passkey', 'webauthn', 'fido2', 'two-factor', 'backup codes', 'mfa'],
-      },
-    ],
-  },
-  {
-    title: 'Monitoring',
-    i18nKey: 'admin.nav.group.monitoring',
-    items: [
-      {
-        title: 'Health',
+        title: 'System health',
         i18nKey: 'admin.nav.health',
         url: '/health',
         icon: Activity,
@@ -307,76 +210,82 @@ const coreAdminNav: AdminNavSection[] = [
         icon: ArrowUpCircle,
         keywords: ['version', 'upgrade', 'release', 'security advisory', 'update check'],
       },
-    ],
-  },
-  {
-    title: 'General',
-    i18nKey: 'admin.nav.settings.general',
-    rail: 'settings',
-    items: [
       {
-        title: 'Configuration',
-        i18nKey: 'admin.nav.configuration',
-        url: '/system/configuration',
-        icon: SlidersHorizontal,
-        keywords: ['settings', 'environment', 'restart', 'secrets', 'source', 'env'],
+        title: 'Administrators',
+        i18nKey: 'admin.nav.administrators',
+        url: '/security/administrators',
+        icon: UserCog,
+        permission: 'platform.admins.read',
+        keywords: ['admins', 'break-glass', 'roster'],
       },
       {
-        title: 'Keys and trust',
-        i18nKey: 'admin.nav.keysAndTrust',
-        url: '/system/keys-and-trust',
-        icon: KeyRound,
-        permission: 'platform.settings.read',
+        title: 'Roles',
+        i18nKey: 'admin.nav.roles',
+        url: '/security/roles',
+        icon: UserCog,
+        permission: 'platform.roles.read',
         keywords: [
-          'keys',
-          'certificates',
-          'signing',
-          'encryption key',
-          'certificate authority',
-          'ca',
-          'expiry',
-          'fingerprint',
-          'trust',
-          'saml',
+          'platform roles',
+          'permissions',
+          'rbac',
+          'support',
+          'operator',
+          'auditor',
+          'billing',
         ],
       },
       {
-        title: 'Private networks',
-        i18nKey: 'admin.nav.privateNetworks',
-        url: '/system/private-networks',
-        icon: Network,
-        keywords: [
-          'private',
-          'network',
-          'cidr',
-          'egress',
-          'gitlab',
-          'internal',
-          'ssrf',
-          'rfc 1918',
-        ],
+        title: 'Sessions',
+        i18nKey: 'admin.nav.sessions',
+        url: '/security/sessions',
+        icon: MonitorSmartphone,
+        permission: 'platform.admins.read',
+        keywords: ['signed in', 'console sessions', 'sign out', 'devices'],
       },
       {
-        title: 'Outbound connections',
-        i18nKey: 'admin.nav.outboundConnections',
-        url: '/system/outbound-connections',
-        icon: Network,
-        keywords: ['proxy', 'outbound', 'egress', 'https_proxy', 'firewall', 'internet', 'ca'],
+        title: 'Approvals',
+        i18nKey: 'admin.nav.approvals',
+        url: '/security/approvals',
+        icon: UserCheck,
+        permission: 'platform.approvals.read',
+        keywords: ['four-eyes', 'second approval', 'approve', 'dual control'],
       },
       {
-        title: 'Legal',
-        i18nKey: 'admin.nav.legal',
-        url: '/system/legal',
-        icon: Scale,
-        keywords: ['terms', 'privacy', 'security.txt', 'contact', 'policy'],
+        title: 'Activity',
+        i18nKey: 'admin.nav.activity',
+        url: '/security/activity',
+        icon: History,
+        keywords: ['audit', 'logs', 'system logs', 'history'],
+      },
+      {
+        title: 'My security keys',
+        i18nKey: 'admin.nav.securityKeys',
+        url: '/security/keys',
+        icon: Fingerprint,
+        hideInSidebar: true,
+        keywords: ['passkey', 'webauthn', 'fido2', 'two-factor', 'backup codes', 'mfa'],
       },
     ],
   },
   {
-    title: 'Sign-in and sign-up',
-    i18nKey: 'admin.nav.settings.signIn',
+    title: 'Everyday',
+    i18nKey: 'admin.nav.settings.common',
     rail: 'settings',
     items: [
+      {
+        title: 'Email',
+        i18nKey: 'admin.nav.email',
+        url: '/system/email',
+        icon: Mail,
+        keywords: ['smtp', 'mail', 'invitations', 'notifications', 'sender'],
+      },
+      {
+        title: 'Alerts',
+        i18nKey: 'admin.nav.alerts',
+        url: '/system/alerts',
+        icon: BellRing,
+        keywords: ['webhook', 'paging', 'chat', 'notifications', 'monitoring'],
+      },
       {
         title: 'Sign-up',
         i18nKey: 'admin.nav.signUp',
@@ -392,27 +301,19 @@ const coreAdminNav: AdminNavSection[] = [
         keywords: ['google', 'github', 'microsoft', 'oauth', 'sign-in', 'sso'],
       },
       {
+        title: 'Sign-in',
+        i18nKey: 'admin.nav.signIn',
+        url: '/system/sign-in',
+        icon: LogIn,
+        keywords: ['organizations', 'single sign-on', 'sso', 'owners'],
+      },
+      {
         title: 'CAPTCHA',
         i18nKey: 'admin.nav.captcha',
         url: '/system/captcha',
         icon: ShieldQuestion,
         keywords: ['turnstile', 'bots', 'abuse', 'sign-up', 'brute force'],
       },
-      {
-        title: 'Admin sign-in',
-        i18nKey: 'admin.nav.adminSignIn',
-        url: '/system/admin-sign-in',
-        icon: KeyRound,
-        permission: 'platform.identity.manage',
-        keywords: ['identity provider', 'idp', 'sso', 'oidc'],
-      },
-    ],
-  },
-  {
-    title: 'Organizations',
-    i18nKey: 'admin.nav.settings.organizations',
-    rail: 'settings',
-    items: [
       {
         title: 'Limits',
         i18nKey: 'admin.nav.limits',
@@ -434,19 +335,41 @@ const coreAdminNav: AdminNavSection[] = [
         icon: KeyRound,
         keywords: ['credentials', 'leak', 'breach', 'password', 'secret', 'store', 'privacy'],
       },
-    ],
-  },
-  {
-    title: 'Scanning',
-    i18nKey: 'admin.nav.settings.scanning',
-    rail: 'settings',
-    items: [
       {
         title: 'Scan approval',
         i18nKey: 'admin.nav.scanApproval',
         url: '/system/scan-approval',
         icon: ShieldCheck,
         keywords: ['scan', 'approval', 'governance', 'second approver', 'policy', 'scope'],
+      },
+      {
+        title: 'AI provider',
+        i18nKey: 'admin.nav.aiProvider',
+        url: '/system/ai-provider',
+        icon: BrainCircuit,
+        keywords: ['ai', 'llm', 'triage', 'api key', 'model'],
+      },
+      {
+        title: 'AI applications',
+        i18nKey: 'admin.nav.aiApplications',
+        url: '/system/ai-applications',
+        icon: Bot,
+        keywords: ['mcp', 'oauth', 'clients', 'connected apps'],
+      },
+    ],
+  },
+  {
+    title: 'When needed',
+    i18nKey: 'admin.nav.settings.occasional',
+    rail: 'settings',
+    items: [
+      {
+        title: 'Administrator sign-in',
+        i18nKey: 'admin.nav.adminSignIn',
+        url: '/system/admin-sign-in',
+        icon: KeyRound,
+        permission: 'platform.identity.manage',
+        keywords: ['identity provider', 'idp', 'sso', 'oidc'],
       },
       {
         title: 'Scan identification',
@@ -474,40 +397,98 @@ const coreAdminNav: AdminNavSection[] = [
           'anomaly',
         ],
       },
+      {
+        title: 'Private networks',
+        i18nKey: 'admin.nav.privateNetworks',
+        url: '/system/private-networks',
+        icon: Network,
+        keywords: [
+          'private',
+          'network',
+          'cidr',
+          'egress',
+          'gitlab',
+          'internal',
+          'ssrf',
+          'rfc 1918',
+        ],
+      },
+      {
+        title: 'Outbound connections',
+        i18nKey: 'admin.nav.outboundConnections',
+        url: '/system/outbound-connections',
+        icon: Network,
+        keywords: ['proxy', 'outbound', 'egress', 'https_proxy', 'firewall', 'internet', 'ca'],
+      },
+      {
+        title: 'Legal and contact',
+        i18nKey: 'admin.nav.legal',
+        url: '/system/legal',
+        icon: Scale,
+        keywords: ['terms', 'privacy', 'security.txt', 'contact', 'policy'],
+      },
     ],
   },
   {
-    title: 'Notifications',
-    i18nKey: 'admin.nav.settings.notifications',
+    title: 'Advanced',
+    i18nKey: 'admin.nav.settings.advanced',
     rail: 'settings',
     items: [
       {
-        title: 'Email',
-        i18nKey: 'admin.nav.email',
-        url: '/system/email',
-        icon: Mail,
-        keywords: ['smtp', 'mail', 'invitations', 'notifications', 'sender'],
+        title: 'Content packs',
+        i18nKey: 'admin.nav.contentPacks',
+        url: '/system/content-packs',
+        icon: Package,
+        keywords: ['templates', 'nuclei', 'semgrep', 'wordlists', 'channels', 'signing'],
       },
       {
-        title: 'Alerts',
-        i18nKey: 'admin.nav.alerts',
-        url: '/system/alerts',
-        icon: BellRing,
-        keywords: ['webhook', 'paging', 'chat', 'notifications', 'monitoring'],
+        title: 'Content catalog',
+        i18nKey: 'admin.nav.contentCatalog',
+        url: '/scanning/content-catalog',
+        icon: Library,
+        keywords: [
+          'catalog',
+          'packages',
+          'bundle',
+          'import',
+          'revoke',
+          'rules',
+          'sensors',
+          'signed',
+        ],
       },
-    ],
-  },
-  {
-    title: 'AI',
-    i18nKey: 'admin.nav.settings.ai',
-    rail: 'settings',
-    items: [
       {
-        title: 'AI provider',
-        i18nKey: 'admin.nav.aiProvider',
-        url: '/system/ai-provider',
-        icon: BrainCircuit,
-        keywords: ['ai', 'llm', 'triage', 'api key', 'model'],
+        title: 'Target mappings',
+        i18nKey: 'admin.nav.targetMappings',
+        url: '/scanning/target-mappings',
+        icon: Waypoints,
+        keywords: ['asset types', 'scanner'],
+      },
+      {
+        title: 'Keys and certificates',
+        i18nKey: 'admin.nav.keysAndTrust',
+        url: '/system/keys-and-trust',
+        icon: KeyRound,
+        permission: 'platform.settings.read',
+        keywords: [
+          'keys',
+          'certificates',
+          'signing',
+          'encryption key',
+          'certificate authority',
+          'ca',
+          'expiry',
+          'fingerprint',
+          'trust',
+          'saml',
+        ],
+      },
+      {
+        title: 'All settings',
+        i18nKey: 'admin.nav.configuration',
+        url: '/system/configuration',
+        icon: SlidersHorizontal,
+        keywords: ['settings', 'environment', 'restart', 'secrets', 'source', 'env'],
       },
     ],
   },
@@ -519,5 +500,6 @@ assertCompatible('extension @extension/console', extension.apiVersion)
 export const adminNav: AdminNavSection[] = mergeConsoleNav(
   coreAdminNav,
   extension.navItems,
-  isGrantOn
+  isGrantOn,
+  MOVED_CONSOLE_ADDRESSES
 )

@@ -44,7 +44,7 @@ import { ceilingHint, ceilingName } from '../lib/setting-words'
 
 const USE_CASE_FALLBACK: Record<AIUseCase, { name: string; produces: string }> = {
   triage: {
-    name: 'Triage',
+    name: 'AI check',
     produces: 'A verdict (real issue, likely false positive, needs information) and a severity.',
   },
   remediation: { name: 'Remediation steps', produces: 'Steps to fix the finding.' },
@@ -275,6 +275,14 @@ export function AIUseCasesSection({
                           </SelectContent>
                         </Select>
                         <p className="text-sm text-muted-foreground">{ceilingHint(t, d.ceiling)}</p>
+                        {d.ceiling === 'restricted' && (
+                          <p className="text-sm text-muted-foreground">
+                            {t(
+                              'settings.ai.useCases.restrictedSpreads',
+                              'Answers can repeat texts from sensitive knowledge folders to everybody who may read the finding.'
+                            )}
+                          </p>
+                        )}
                         {it.restricted_offered === false && (
                           <p className="text-sm text-muted-foreground">
                             {t(

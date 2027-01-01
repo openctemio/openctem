@@ -21,6 +21,7 @@ import { Button } from '@/components/ui/button'
 import { useTranslation } from '@/context/i18n-provider'
 import type { RunMap, RunMapNode } from '@/lib/api/generated'
 import { cn } from '@/lib/utils'
+import { formatPercent } from '@/lib/format-metric'
 import {
   compactCount,
   egressRefusedText,
@@ -563,8 +564,10 @@ function StepCard({
             role="progressbar"
             aria-valuemin={0}
             aria-valuemax={100}
-            aria-valuenow={progress}
-            aria-valuetext={t('scans.flow.progress', undefined, { percent: progress })}
+            aria-valuenow={Math.round(progress)}
+            aria-valuetext={t('scans.flow.progress', undefined, {
+              percent: formatPercent(progress),
+            })}
             className="block h-1.5 overflow-hidden rounded-full bg-muted"
           >
             <span className={cn('block h-full', style.bar)} style={{ width: `${progress}%` }} />

@@ -17,12 +17,19 @@ export const PLATFORM_USER_SEARCH_MIN = 3
  * Accounts newest first in one state, optionally narrowed to those whose
  * email or name contains q (or whose id is q). Every view is audited.
  */
-export function usePlatformUsers(q: string, state: PlatformUserState, page = 1, perPage = 25) {
+export function usePlatformUsers(
+  q: string,
+  state: PlatformUserState,
+  page = 1,
+  perPage = 25,
+  /** False: the role may not list accounts, so nothing is asked. */
+  enabled = true
+) {
   const term = q.trim()
   const params = new URLSearchParams({ state, page: String(page), per_page: String(perPage) })
   if (term.length >= PLATFORM_USER_SEARCH_MIN) params.set('q', term)
   const key =
-    term.length === 0 || term.length >= PLATFORM_USER_SEARCH_MIN
+    enabled && (term.length === 0 || term.length >= PLATFORM_USER_SEARCH_MIN)
       ? `/platform-users?${params}`
       : null
   return useSWR<PlatformUserList>(key, adminFetcher, { keepPreviousData: true })
@@ -54,4 +61,12 @@ export function issuePlatformUserResetLink(id: string, reason: string) {
     method: 'POST',
     body: { reason },
   })
+}
+
+/** An owner's one-time code to set up an authenticator. Returned once; never stored. */
+export function issuePlatformUserSetupCode(id: string, tenantId: string) {
+  return adminFetch<{ code: string; expires_at: string }>(
+    `/platform-users/${encodeURIComponent(id)}/setup-code`,
+    { method: 'POST', body: { tenant_id: tenantId } }
+  )
 }

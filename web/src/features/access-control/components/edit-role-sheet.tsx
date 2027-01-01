@@ -38,9 +38,13 @@ import {
   Eraser,
   Save,
 } from 'lucide-react'
+import { AI_MODULE_ID, AI_SEARCH_NAMES } from '@/features/access-control/lib/ai-permissions'
+import { permissionName } from '@/lib/permissions/permission-name'
+import { AIPermissionGroup } from './ai-permission-group'
 import {
   permissionDisplayDescription,
   permissionDisplayName,
+  permissionMatches,
 } from '@/features/access-control/lib/permission-text'
 import { cn } from '@/lib/utils'
 import { getErrorMessage } from '@/lib/api/error-handler'
@@ -82,6 +86,7 @@ export function EditRoleSheet({ role, open, onOpenChange, onSuccess }: EditRoleS
     {
       forCustomRole: true,
       enabled: useOpenedOnce(open),
+      heldPermissions: role?.permissions,
     }
   )
 
@@ -128,17 +133,12 @@ export function EditRoleSheet({ role, open, onOpenChange, onSuccess }: EditRoleS
     return permissionModules
       .map((module) => ({
         ...module,
-        permissions: module.permissions.filter(
-          (p) =>
-            p.name.toLowerCase().includes(query) ||
-            p.id.toLowerCase().includes(query) ||
-            p.description?.toLowerCase().includes(query)
-        ),
+        permissions: module.permissions.filter((p) => permissionMatches(t, p, query)),
       }))
       .filter(
         (module) => module.permissions.length > 0 || module.name.toLowerCase().includes(query)
       )
-  }, [permissionModules, searchQuery])
+  }, [permissionModules, searchQuery, t])
 
   // Toggle module expansion
   const toggleModule = (moduleId: string) => {
@@ -461,6 +461,20 @@ export function EditRoleSheet({ role, open, onOpenChange, onSuccess }: EditRoleS
                           getModuleSelectionState(module)
                         const isExpanded = expandedModules.has(module.id) || searchQuery.length > 0
 
+                        if (module.id === AI_MODULE_ID) {
+                          return (
+                            <AIPermissionGroup
+                              key={module.id}
+                              module={module}
+                              selected={form.permissions}
+                              onToggle={togglePermission}
+                              open={isExpanded}
+                              onOpenChange={() => toggleModule(module.id)}
+                              roleId={role?.id}
+                            />
+                          )
+                        }
+
                         return (
                           <Collapsible
                             key={module.id}
@@ -645,7 +659,9 @@ export function EditRoleSheet({ role, open, onOpenChange, onSuccess }: EditRoleS
                                     'hover:opacity-80 transition-opacity'
                                   )}
                                 >
-                                  <span>{perm?.name || permId.split(':')[1]}</span>
+                                  <span>
+                                    {perm ? permissionDisplayName(t, perm) : permId.split(':')[1]}
+                                  </span>
                                   <X className="h-2.5 w-2.5" />
                                 </button>
                               )
@@ -708,7 +724,12 @@ export function EditRoleSheet({ role, open, onOpenChange, onSuccess }: EditRoleS
         handleConfirm={handleUpdate}
       >
         {addedPermissions.length > 0 && (
-          <ConfirmSample names={addedPermissions} total={addedPermissions.length} />
+          <ConfirmSample
+            names={addedPermissions.map((id) =>
+              id in AI_SEARCH_NAMES ? permissionName(id, t) : id
+            )}
+            total={addedPermissions.length}
+          />
         )}
       </ConfirmDialog>
     </Sheet>

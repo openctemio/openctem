@@ -152,8 +152,8 @@ back to the database, rate limits fall back to per-replica memory, see below).
 
 ## Authentication rate limits
 
-The public sign-in surface is rate limited per client IP (and, for the second
-login step, per challenge). The budgets are counted in Redis, so every API
+The public sign-in surface is rate limited per client address (and, for the second
+login step, per challenge). An address is an IPv4 address or an IPv6 /64. The budgets are counted in Redis, so every API
 replica spends the same budget: with in-memory limits a client spread across N
 replicas would get N times the budget.
 
@@ -169,6 +169,11 @@ replicas would get N times the budget.
 | `step-up:login` | `POST /auth/step-up` | 5/min per IP |
 | `console:login`, `console:password`, `console:token` | admin console `/admin/auth/session`, `/admin/auth/mfa` / `/password` / `/idp/start`, `/idp/callback` | 5/min, 3/min, 20/min per IP |
 | `invitation:token` | `/invitations/lookup`, `/accept`, `/decline`, `/accept-with-refresh` (token in the body), and the deprecated `/invitations/{token}/...` aliases | 20/min per IP |
+
+A correct sign-in does not count: `/auth/login`, `/auth/mfa/verify`,
+`/auth/mfa/enroll/confirm` and the console's `/login`, `/mfa`,
+`/webauthn/session` and `/recovery` take a slot before the check and give it
+back after a 2xx answer (the per-challenge count stays).
 
 `/auth/providers` is not in these buckets: it is a config read the UI makes on
 many screens and uses the general API limiter (`RATE_LIMIT_*`), so reading it
