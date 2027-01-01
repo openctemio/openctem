@@ -133,7 +133,7 @@ func (h *MCPHandler) buildWriteTools() []mcpTool {
 			`"needs":{"type":"array","items":{"type":"string","enum":["` + strings.Join(vulnerability.AINeedNames(), `","`) + `"]},"description":"what is missing, with needs_person and not_enough_data"},` +
 			`"known_by":{"type":"string","enum":["` + strings.Join(vulnerability.AIKnownByNames(), `","`) + `"],"description":"how you know; required with real, false_positive, fix_*"},` +
 			`"new_evidence":{"type":"string","enum":["` + strings.Join(vulnerability.AINewEvidenceNames(), `","`) + `"],"description":"what the earlier result lacked"},` +
-			`"comments":{"type":"array","maxItems":50,"items":{"type":"object"},"description":"instead of the fields above: one object for each finding, with those fields except visibility"},` +
+			`"comments":{"type":"array","maxItems":50,"items":{"type":"object"},"description":"instead of the fields above: one object per finding, without visibility"},` +
 			mcpConfirmationArg + `}}`),
 		RequiredPerm: string(permission.FindingsComment),
 		Write:        true,

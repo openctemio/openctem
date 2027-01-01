@@ -257,9 +257,9 @@ func (h *MCPHandler) buildTools() []mcpTool {
 		},
 		{
 			Name: "finding_stats",
-			Description: "Counts of this organization's findings you can see. " + mcpFindingStatsNote +
-				"Counts the same findings as list_active_cves: kev_open equals the open_kev_findings " +
-				"total of list_active_cves.",
+			Description: "Counts of the findings you can see. " + mcpFindingStatsNote +
+				"The same findings as list_active_cves: kev_open equals its open_kev_findings " +
+				"total.",
 			InputSchema:  json.RawMessage(`{"type":"object","properties":{}}`),
 			RequiredPerm: string(permission.FindingsRead),
 			call:         h.toolFindingStats,
