@@ -33,7 +33,6 @@ import type {
   DismissReason,
   FindingConflict,
   RemediationSuggestion,
-  SuggestionKind,
 } from '../api/types'
 import {
   type ApproveBody,
