@@ -257,6 +257,20 @@ Ask your AI to check up to 50 findings again. The platform runs the check that f
 The result comes later. A clean check can close a finding as fixed without another question, where your organization lets checks
 do that. See [AI acts](../specs/ai-acts.md), R8j.
 
+## Remediation tasks
+
+Ask your AI to turn findings into tasks ("group the open critical findings and give each team its fixes"). It reads the fix
+groups, which say how many findings are already in a task, have their own issue or are not confirmed, and who owns the assets.
+Then it creates or changes up to 20 tasks in one call, each with a title or a fix group, findings, an assignee or a team, and a
+due date. It needs your right to manage remediation tasks, and it sees only the findings you see.
+
+- A finding is in one task. One that is already in a task, has its own issue, is closed or belongs to a pentest campaign is
+  left out, and the answer names it.
+- Ask it to preview first to see the result without saving anything.
+- Nothing is sent to your tracker.
+- A task is not given to a person who could not open all of its findings; nobody gains access this way.
+- Where you chose to be asked, one confirmation covers the whole call.
+
 ## Without the skills installed
 
 The application asks the server for the guide of a job with the tool `get_guide`, and one answer holds what it needs:
