@@ -18,6 +18,13 @@ const api = vi.hoisted(() => ({
   toast: vi.fn(),
 }))
 
+vi.mock('@/context/permission-provider', () => ({
+  usePermissions: () => ({ hasPermission: () => true }),
+}))
+vi.mock('@/hooks/use-display-user', () => ({ useDisplayUser: () => ({ id: 'me' }) }))
+vi.mock('../api/use-owner-access', () => ({
+  useOwnerCandidates: () => ({ data: undefined, error: undefined }),
+}))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: api.push }) }))
 vi.mock('sonner', () => ({ toast: { success: api.toast, error: vi.fn() } }))
 vi.mock('swr', () => ({
