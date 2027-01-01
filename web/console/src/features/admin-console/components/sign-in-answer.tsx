@@ -42,13 +42,13 @@ function words(t: Translate, a: SignInAnswerData): { title: string; next: string
     case 'locked':
       return {
         title: a.locked_until
-          ? t('admin.users.why.locked', 'Locked until {time} after several wrong tries', {
+          ? t('admin.users.why.locked', 'New places are refused until {time}', {
               time: lockEnd(a.locked_until),
             })
-          : t('admin.users.why.lockedNoTime', 'Locked after several wrong tries'),
+          : t('admin.users.why.lockedNoTime', 'New places are refused'),
         next: t(
           'admin.users.why.lockedNext',
-          'Until then, sign-ins from places this person has not used are refused. Wait, unlock the account, or give the person a reset link.'
+          'Browsers and networks this person has used before still work. Wait, unlock the account, or give the person a reset link.'
         ),
       }
     case 'uses_provider':

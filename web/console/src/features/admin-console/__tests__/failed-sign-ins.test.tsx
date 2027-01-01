@@ -9,7 +9,7 @@ import type { PlatformUserDetail } from '@console/features/admin-console/types'
 describe('FailedSignIns', () => {
   const ago = new Date(Date.now() - 3 * 60 * 1000).toISOString()
 
-  it('shows the count, until when the account is locked, and the last counted failure', () => {
+  it('shows the count, until when new places are refused, and the last counted failure', () => {
     const until = new Date(Date.now() + 10 * 60 * 1000).toISOString()
     render(
       <FailedSignIns
@@ -23,7 +23,9 @@ describe('FailedSignIns', () => {
       />
     )
     expect(screen.getByText('5')).toBeInTheDocument()
-    expect(screen.getByText(/locked until/)).toBeInTheDocument()
+    expect(
+      screen.getByText(/^New places are refused until .*\d:\d\d.*still work\.$/)
+    ).toBeInTheDocument()
     expect(screen.getByTestId('last-failure')).toHaveTextContent(/Last counted failure/)
     expect(screen.getByTestId('last-failure')).toHaveTextContent(/wrong password/)
   })

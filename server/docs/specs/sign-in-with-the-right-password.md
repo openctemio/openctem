@@ -52,24 +52,26 @@ Choosing and typing a password
   also in that form. Both checks always run, whether the account exists or not and whether the first one matched. It
   counts as one try. The length rules and the 72-byte limit apply to the stored form. Every existing password keeps
   working.
-- **R8.** Every refused password on the sign-in page says that several failures stop sign-in for a while, also with the
-  right password, also when the security check is asked for. The text is the same for every address.
+- **R8.** Every refused password on both sign-in pages says that several failures pause sign-in for a while, also with
+  the right password, and what to do: wait, use a browser used before, or reset the password. Where the server sends no
+  email it names the administrator instead of a reset. The tenant page says it also when the security check is asked
+  for. The text is the same for every address.
 
 Lockout (decision D1)
 
 - **R9.** Failures age: each 24 hours without a failure or a lock take away one run of failures
   (`AUTH_MAX_LOGIN_ATTEMPTS`, 5). A completed sign-in, a new password or an unlock still clears them all.
-- **R10.** A try during a lock neither counts, nor moves the end of the lock, nor delays the ageing, with a wrong or a
-  right password alike. Ageing, counting and locking are one statement on the database's clock.
-- **R11.** Every password that was checked while the account was open counts, also when a parallel try locks the account
-  first.
-- **R12.** Wrong password, locked account and unknown address keep the same answer. For an account, locked and wrong do
-  the same work: one check, the same statement on the account's row, one audit entry.
+- **R10.** A try during a pause neither counts, nor moves the end of the pause, nor delays the ageing, with a wrong or a
+  right password alike. Ageing, counting and pausing are one statement on the database's clock.
+- **R11.** A try is counted before it is answered, and only an accepted try is answered as checked (R27). A right answer
+  gives its count back.
+- **R12.** Wrong password, paused place and unknown address keep the same answer. For an account, paused and wrong do the
+  same work: one password check, the same statements, one audit entry. An unknown address writes nothing on an account.
 
 Steady answers
 
 - **R16.** Every refused password sign-in, on `/login` and on the console, answers no sooner than 100 ms after the password
-  check ended: unknown address, no local password, wrong password, locked, not active, and a right password refused later.
+  check ended: unknown address, no local password, wrong password, paused, not active, and a right password refused later.
   A sign-up does the same for a new and an existing address. Counting and the audit entry come before the wait, so the
   next try meets the new count. The wait holds no database connection and ends with the request. A completed sign-in is
   not delayed. When the database needs longer than that, the difference shows again.
@@ -115,9 +117,9 @@ Finding the cause
   `unknown_account`, `no_password`), with the account's id when there is one and without the address. The code is in the
   log only: no answer to the person signing in and no metric carries it. What an administrator reads instead is in
   [refused sign-ins stay visible](refused-sign-ins-stay-visible.md).
-- **R14.** The console's user page shows, beside Unlock and Reset link: locked until, the failures that still count, and
-  when and why the last counted one happened, and how many places are paused and until when. Unlock is offered for a
-  paused place too.
+- **R14.** The console's user page shows, beside Unlock and Reset link: until when new places are refused, the shared
+  count of failures that still count, when and why the last counted one happened, and how many places are paused and
+  until when. Unlock is offered for a paused place too.
 
 ## Decisions
 
@@ -132,6 +134,10 @@ locks are long.
 | **C. 24 quiet hours take away one run of 5 (decided)** | 5 a day, plus 5 once for each lock level | The same, except after several locks in a row, which take a day each |
 
 C keeps today's limit, because a day of waiting earns 5 guesses and a day of the longest lock does too.
+
+Each place counts by this rule (R24), so a known place allows 5 tries before its first pause. Unknown places share one
+count of 20 (R25), with a first pause of 1 hour that doubles, and 24 quiet hours take away one run of 20: in the long run
+about 20 checked guesses a day from unknown places, and none of them stops a known place.
 
 Tries during a lock are not counted. The password of a locked account is refused whatever it is, so such
 a try tells a guesser nothing and counting it protects nothing. It only makes the lock longer for the person who tries
@@ -173,19 +179,19 @@ address.
 7. **Two forms of one password** (R7): chosen in one Unicode form, it signs in from the other, and the reverse. A
    password stored before the change signs in as typed then. One that is over 72 bytes only in the longer form is
    accepted.
-8. **Same work** (R7, R12): the number of checks depends only on what was typed. A wrong password and a locked account,
-   with a wrong or the right password, run the same statements, and each writes the account's row.
+8. **Same work** (R7, R12): the number of checks depends only on what was typed. A wrong password and a paused place,
+   with a wrong or the right password, run the same statements.
 9. **Old mistakes** (R9): given 4 failures and 24 quiet hours, then one more does not lock. After 23 hours it does.
 10. **Several locks** (R9): given 10 failures, 24 hours after the lock 5 still count, and the 10th failure locks for 30
     minutes.
-11. **During a lock** (R10, R12): ten tries, wrong and right, leave the end of the lock and the count as they were. Each
-    answers `INVALID_CREDENTIALS` and is audited.
-12. **After the lock** (R10): the right password signs in.
-13. **Parallel guesses** (R11): 20 guesses at the same moment on an open account count as 20.
-14. **Codes** (R9, R10): wrong second-factor and step-up codes follow the same rule.
+11. **During a pause** (R10, R12): ten tries, wrong and right, leave the end of the pause and the count as they were.
+    Each answers `INVALID_CREDENTIALS` and is audited.
+12. **After the pause** (R10): the right password signs in.
+13. **Parallel guesses** (R11, R27): of 20 tries at the same moment, no more than the limit are answered as checked.
+14. **Codes** (R9, R10, R25): wrong second-factor and step-up codes pause by the same rule, in their own counts.
 15. **Log** (R13): the line says `wrong_password` or `account_locked` with the id, `unknown_account` without one, and
     never the address. The answer and the metric are the same for all three.
-16. **Console** (R14): a locked account shows until when, the count, and the last failure with its reason. An
+16. **Console** (R14): an account with a pause shows until when, the count, and the last failure with its reason. An
     administrator without access to users gets 403 as today.
 17. **Refused with a space** (R15): a password typed with a space at the end is refused, then the sign-in page says that it
     ends with a space. A password that is accepted never shows it.
@@ -197,9 +203,12 @@ address.
 ## Permissions and isolation
 
 - Who: no new permission. The console page stays with platform administrators, and views stay audited.
-- An account belongs to no organization: nothing of this is shown to an organization's administrators.
-- What could be abused: see D1 and D2. Somebody who knows an address can still lock its owner out for a while, as today;
-  the reset link is the way back in.
+- An account belongs to no organization, and `sign_in_doors` has no organization id: nothing of this is shown to an
+  organization's administrators.
+- What could be abused: see D1 and D2. Somebody who knows an address can pause sign-in from places its owner has not
+  used, not from the ones used before (R24, R25); a reset link works also then.
+- Places are stored only as keyed hashes, and their rows are bounded (R25, R28). The browser cookie signs nobody in
+  (R26).
 - Audit: refusals as today.
 
 ## Data
@@ -222,7 +231,11 @@ address.
   your typing method and type it again."
 - Space: "This password starts or ends with a space. If you did not mean to type it, remove it."
 - Caps Lock: "Caps Lock is on."
-- Sign-in refusal, added line: "Several failures pause sign-in, even with the right password: wait a while, or reset it."
+- Sign-in refusal, added line: "After several failures, sign-in pauses for a while, even with the right password. Wait,
+  use a browser you have signed in with before, or reset your password." Without email the last part is "or ask your
+  administrator for a reset link."
+- After "Forgot password": "If this address has an account, a link is on its way. If you asked a few minutes ago, use the
+  link you already have."
 
 ## Out of scope
 
@@ -244,7 +257,7 @@ address.
 | R8 | `web`: `login-form.test.tsx` |
 | R9 | `internal/app/auth`: `TestSignInLockout_FailuresAge_DB`; `pkg/domain/user`: `TestCountingFailures` |
 | R10 | `TestSignInLockout_TriesDuringALock_DB` |
-| R11 | `internal/infra/postgres`: `TestUserCredentials_DB` (parallel failures) |
+| R11 | `TestSignInLimit_ParallelTries_DB` |
 | R12 | `TestSignInLockout_SameWorkForLockedAndWrong_DB` |
 | R13 | `TestRefusedSignIn_LogsTheReasonWithoutTheAddress_DB` |
 | R14 | `internal/infra/http/routes`: `TestAdminPlatformUser_FailedSignIns_DB`, `TestAdminPlatformUsers_PausedPlace_DB`; `internal/app/auth`: `TestSignInPlaces_DirectorySeesEveryPlace_DB`; `web/console`: `failed-sign-ins.test.tsx` |

@@ -22,6 +22,17 @@ describe('forgot password', () => {
     expect(screen.getByRole('button', { name: /send reset link/i })).toBeInTheDocument()
   })
 
+  it('says after sending that a link asked for a few minutes ago still serves', async () => {
+    vi.mocked(useEmailUnavailable).mockReturnValue(false)
+    vi.mocked(forgotPasswordAction).mockResolvedValueOnce({ success: true, message: 'ok' })
+    render(<ForgotPasswordPage />)
+    fireEvent.change(screen.getByLabelText(/email/i), { target: { value: 'a@example.com' } })
+    fireEvent.click(screen.getByRole('button', { name: /send reset link/i }))
+    expect(
+      await screen.findByText(/If you asked a few minutes ago, use the link you already have/)
+    ).toBeInTheDocument()
+  })
+
   it('does not promise an email when the server cannot send one', () => {
     vi.mocked(useEmailUnavailable).mockReturnValue(true)
     render(<ForgotPasswordPage />)
