@@ -19,7 +19,6 @@ import (
 
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
-	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	scanrundom "github.com/openctemio/openctem/server/pkg/domain/scanrun"
 	scopedom "github.com/openctemio/openctem/server/pkg/domain/scope"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -209,12 +208,18 @@ func (h *ScanWorkflowHandler) discloseDecisions(ctx context.Context, tenantID sh
 	}
 
 	names := h.approverNames(ctx, body.Rules)
-	readsScope := middleware.HasPermission(ctx, permission.ScopeRead.String())
+	access, err := h.programAccess(ctx, tenantID)
+	if err != nil {
+		return err
+	}
 	for _, rule := range body.Rules {
 		out := RunScopeDecisionRule{ID: rule.ID}
 		switch {
 		// An exclusion is the organization's scope configuration.
-		case excluded[rule.ID] && !readsScope,
+		case excluded[rule.ID] && !access.readsScope,
+			// An entry of a program the caller may not read, and without
+			// scope:read any entry but of their own programs.
+			!excluded[rule.ID] && !access.mayRead(rule.ProgramID),
 			hiddenAsset(rule.Pattern, visible),
 			// A program's entry says what a private program covers.
 			rule.ProgramID != "" && scope != nil && !namedUnder[rule.ID]:

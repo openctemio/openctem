@@ -61,6 +61,10 @@ says plainly that it cannot.
 - Data scope: names outside it are not sent; the count of hidden names is. The
   pattern of a rule is withheld when it is the name of an asset the caller may
   not see. Exclusion patterns need `scope:read`.
+- Programs: an entry of a private program is read only by its members who
+  accepted its terms, as in the scope views; without `scope:read` only the
+  entries of the caller's own programs are read. The scope snapshot follows
+  the same rule and is answered whole or not at all.
 - Another organization: 404.
 - What could be abused, and what stops it: reading target names one is not
   scoped to (filtered on the server); a large run exhausting storage (R3); a
@@ -108,3 +112,4 @@ not listed.
 | R4 | internal/app/scan TestRecordScopeSnapshot; routes TestRunScopeDecisions_DB |
 | R5 | routes TestRunScopeDecisions_DB |
 | R6 | routes TestRunScopeDecisions_DB; postgres TestScopeDecisionsNameVisibility |
+| Programs | routes TestRunScopePrivateProgram_DB |
