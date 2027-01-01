@@ -76,9 +76,7 @@ describe('Pause dialog', () => {
     expect(within(dialog).getByRole('radio', { name: 'When I resume it' })).toBeChecked()
     // Said before anyone confirms: a long pause can lose the sensor's own reports.
     expect(
-      within(dialog).getByText(
-        'Its own reports wait on its host and are lost past 1 GiB.'
-      )
+      within(dialog).getByText('Its own reports wait on its host and are lost past 1 GiB.')
     ).toBeInTheDocument()
 
     await user.type(
