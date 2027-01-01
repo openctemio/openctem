@@ -24,6 +24,7 @@ import {
 } from 'lucide-react'
 import { useState, useMemo, useCallback } from 'react'
 import { toast } from 'sonner'
+import { useCopied } from '@/hooks/use-copied'
 import { mutate as globalMutate } from '@/lib/swr-mutate'
 import { copyToClipboard } from '@/lib/clipboard'
 import { usePermissions } from '@/context/permission-provider'
@@ -68,7 +69,7 @@ const EFFORT_CONFIG: Record<string, { label: string; color: string }> = {
 
 export function RemediationTab({ remediation, finding }: RemediationTabProps) {
   const { t } = useTranslation()
-  const [copiedCode, setCopiedCode] = useState(false)
+  const { copied: copiedCode, markCopied } = useCopied(2000)
 
   const { hasPermission } = usePermissions()
   const canWrite = hasPermission('findings:write')
@@ -85,8 +86,7 @@ export function RemediationTab({ remediation, finding }: RemediationTabProps) {
 
   const handleCopyCode = async (code: string) => {
     await copyToClipboard(code)
-    setCopiedCode(true)
-    setTimeout(() => setCopiedCode(false), 2000)
+    markCopied()
   }
 
   const handleAddStep = useCallback(async () => {

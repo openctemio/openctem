@@ -15,7 +15,7 @@ account that already exists. It is never weaker than the dedicated path.
 | Threat | Why it matters | Control |
 | --- | --- | --- |
 | Someone registered the address first (self-registration) and owns the account | The dedicated path refuses existing accounts for this reason | The address must be verified (only its inbox owner could do that), and acceptance needs the e-mailed single-use link, the account's own sign-in and a fresh two-step code. A registrant without the inbox cannot accept |
-| A super admin's session is stolen and used to promote an attacker's account | One session must not be able to add an administrator alone | Super admin only (`admins.manage`), route step-up, a required reason, the four-eyes approval for a super admin role, the target must accept, and every other administrator is told at once |
+| A super admin's session is stolen and used to promote an attacker's account | One session must not be able to add an administrator alone | Super admin only (`admins.manage`), fresh step-up, a required reason, the four-eyes approval for a super admin role, the target must accept, and every other administrator is told at once |
 | The everyday account is phished later | An everyday login is more exposed than a dedicated one | Console access still needs the console's own second factor; for a promoted administrator the identity provider's MFA claim never replaces it, the first console enrolment also needs a code from the account's own authenticator, and every console sign-in tells the other administrators |
 | An organization's SSO reaches platform powers | Organization IdPs are controlled by tenants | Unchanged: the console never accepts an organization's SSO (only the local password or the platform's own identity provider, then the console second factor) |
 | Inbox-only attacker races the first console enrolment (reset password, enrol the console factor first) | On the dedicated path whoever opens the set-password link first enrols | For a promoted administrator the first enrolment (and any enrolment after a credentials reset) needs a fresh code from the account's own authenticator, which an inbox-only attacker does not have |
@@ -29,7 +29,7 @@ account that already exists. It is never weaker than the dedicated path.
    account the console offers "Promote existing account" (the dedicated path
    stays the first choice).
 2. `POST /api/v1/admin/administrators/promotions` `{email, role, reason}`,
-   route step-up `admin.promote`, permission `admins.manage`. A super admin
+   fresh step-up `admin.promote`, permission `admins.manage`. A super admin
    role also needs another super admin's approval
    (`admin.promote_super_admin`, target `user:<id>`): an approval for a new
    dedicated account (`email:` target) never covers a promotion.

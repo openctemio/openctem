@@ -24,6 +24,7 @@ vi.mock('@console/features/admin-console/components/admin-console-shell', () => 
 }))
 vi.mock('@console/features/admin-console/components/create-organization-dialog', () => ({
   CreateOrganizationDialog: () => <button type="button">Create organization</button>,
+  CreateOrganizationBlocked: () => null,
 }))
 vi.mock('@console/features/admin-console/api/use-admin-organizations', () => ({
   useOrganizations: (query: Record<string, unknown>) => {
@@ -98,6 +99,7 @@ describe('Console organizations list', () => {
     expect(state.queries.at(-1)).toEqual({
       search: '',
       owner: '',
+      ai: '',
       status: '',
       page: 1,
       perPage: 25,

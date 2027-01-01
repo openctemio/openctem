@@ -11,7 +11,7 @@ interface EmptyStateProps {
   /** Small muted icon above the title. Optional. */
   icon?: LucideIcon
   /** What is empty, in plain words ("No service accounts yet"). */
-  title: string
+  title: ReactNode
   /** One line: why it is empty or what to do next. */
   description?: ReactNode
   /**
@@ -153,7 +153,7 @@ function EmptyBlock({
 }: {
   kind?: 'empty' | 'no-results'
   icon?: LucideIcon
-  title: string
+  title: ReactNode
   description?: ReactNode
   action?: ReactNode
   /** Where the action shows (`headerIconBelow`). */

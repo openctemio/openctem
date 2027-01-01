@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/lib/pq"
+
 	"github.com/openctemio/openctem/server/pkg/domain/mfa"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
@@ -29,18 +31,28 @@ var _ mfa.Repository = (*UserMFARepository)(nil)
 func (r *UserMFARepository) GetFactor(ctx context.Context, userID shared.ID) (*mfa.Factor, error) {
 	const q = `
 		SELECT COALESCE(secret_encrypted, ''), COALESCE(pending_secret_encrypted, ''),
-		       pending_created_at, enabled, enabled_at, last_used_step
+		       pending_created_at, enabled, enabled_at, last_used_step, organization_only,
+		       ARRAY(SELECT o.tenant_id::text FROM user_mfa_organizations o WHERE o.user_id = user_mfa.user_id)
 		FROM user_mfa WHERE user_id = $1`
 	f := mfa.Factor{UserID: userID}
 	var pendingAt, enabledAt sql.NullTime
+	var organizations []string
 	err := r.db.QueryRowContext(ctx, q, userID.String()).Scan(
 		&f.SecretEncrypted, &f.PendingSecretEncrypted, &pendingAt, &f.Enabled, &enabledAt, &f.LastUsedStep,
+		&f.OrganizationOnly, pq.Array(&organizations),
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, mfa.ErrFactorNotFound
 	}
 	if err != nil {
 		return nil, fmt.Errorf("get user mfa: %w", err)
+	}
+	for _, o := range organizations {
+		tid, err := shared.IDFromString(o)
+		if err != nil {
+			return nil, fmt.Errorf("get user mfa: %w", err)
+		}
+		f.Organizations = append(f.Organizations, tid)
 	}
 	if pendingAt.Valid {
 		t := pendingAt.Time
@@ -68,6 +80,27 @@ func (r *UserMFARepository) SavePendingSecret(ctx context.Context, userID shared
 	return nil
 }
 
+// SaveFirstPendingSecret stores a pending secret only while no authenticator
+// is enabled.
+func (r *UserMFARepository) SaveFirstPendingSecret(ctx context.Context, userID shared.ID, secretEncrypted string) (bool, error) {
+	res, err := r.db.ExecContext(ctx, `
+		INSERT INTO user_mfa (user_id, pending_secret_encrypted, pending_created_at, updated_at)
+		VALUES ($1, $2, NOW(), NOW())
+		ON CONFLICT (user_id) DO UPDATE SET
+		    pending_secret_encrypted = EXCLUDED.pending_secret_encrypted,
+		    pending_created_at = NOW(),
+		    updated_at = NOW()
+		WHERE NOT user_mfa.enabled`, userID.String(), secretEncrypted)
+	if err != nil {
+		return false, fmt.Errorf("save pending mfa secret: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("save pending mfa secret: %w", err)
+	}
+	return n == 1, nil
+}
+
 // RenewPendingSecret restarts the time of a pending secret that is still the
 // given one. The comparison in the statement keeps a concurrent start or
 // confirmation from being undone.
@@ -87,70 +120,67 @@ func (r *UserMFARepository) RenewPendingSecret(ctx context.Context, userID share
 }
 
 // Activate promotes the pending secret and replaces the recovery codes.
-func (r *UserMFARepository) Activate(ctx context.Context, userID shared.ID, step int64, codeHashes []string) (bool, error) {
-	activated := false
-	err := r.db.Transaction(ctx, func(tx *sql.Tx) error {
-		res, err := tx.ExecContext(ctx, `
-			UPDATE user_mfa SET
-			    secret_encrypted = pending_secret_encrypted,
-			    pending_secret_encrypted = NULL,
-			    pending_created_at = NULL,
-			    enabled = TRUE,
-			    enabled_at = NOW(),
-			    last_used_step = $2,
-			    updated_at = NOW()
-			WHERE user_id = $1 AND pending_secret_encrypted IS NOT NULL`,
-			userID.String(), step)
-		if err != nil {
-			return fmt.Errorf("activate mfa: %w", err)
-		}
-		n, err := res.RowsAffected()
-		if err != nil {
-			return fmt.Errorf("activate mfa: %w", err)
-		}
-		if n == 0 {
-			return nil
-		}
-		if err := replaceRecoveryCodesTx(ctx, tx, userID, codeHashes); err != nil {
-			return err
-		}
-		if err := markCredentialsChanged(ctx, tx, userID); err != nil {
-			return err
-		}
-		activated = true
-		return nil
+func (r *UserMFARepository) Activate(ctx context.Context, userID shared.ID, pending string, step int64, codeHashes []string) (bool, error) {
+	return r.promote(ctx, userID, pending, false, false, step, codeHashes, func(tx *sql.Tx) error {
+		return clearFactorOrganizations(ctx, tx, userID)
 	})
-	if err != nil {
-		return false, err
-	}
-	return activated, nil
 }
 
 // ReplaceActive promotes the pending secret of an enabled factor (a new
 // authenticator) and replaces the recovery codes. The old secret stops working
 // in the same statement.
-func (r *UserMFARepository) ReplaceActive(ctx context.Context, userID shared.ID, step int64, codeHashes []string) (bool, error) {
-	replaced := false
+func (r *UserMFARepository) ReplaceActive(ctx context.Context, userID shared.ID, pending string, step int64, codeHashes []string) (bool, error) {
+	return r.promote(ctx, userID, pending, true, false, step, codeHashes, nil)
+}
+
+// promote makes the pending secret the one the code was checked against, $4,
+// the active one and, when it changed the row, stores the recovery codes and
+// records the credential change. replace swaps the secret of an enabled
+// authenticator, otherwise the first one is turned on. $3 is whether it counts
+// only in listed organizations: such a one is never written over an active
+// authenticator, and a replacement keeps the limit only with $3.
+func (r *UserMFARepository) promote(ctx context.Context, userID shared.ID, pending string, replace, limited bool, step int64,
+	codeHashes []string, then func(*sql.Tx) error) (bool, error) {
+	query := `
+		UPDATE user_mfa SET
+		    secret_encrypted = pending_secret_encrypted,
+		    pending_secret_encrypted = NULL,
+		    pending_created_at = NULL,
+		    enabled = TRUE,
+		    enabled_at = NOW(),
+		    last_used_step = $2,
+		    organization_only = $3,
+		    updated_at = NOW()
+		WHERE user_id = $1 AND pending_secret_encrypted = $4 AND (NOT $3 OR NOT enabled)`
+	if replace {
+		query = `
+		UPDATE user_mfa SET
+		    secret_encrypted = pending_secret_encrypted,
+		    pending_secret_encrypted = NULL,
+		    pending_created_at = NULL,
+		    enabled_at = NOW(),
+		    last_used_step = $2,
+		    organization_only = organization_only AND $3,
+		    updated_at = NOW()
+		WHERE user_id = $1 AND enabled AND pending_secret_encrypted = $4`
+	}
+	done := false
 	err := r.db.Transaction(ctx, func(tx *sql.Tx) error {
-		res, err := tx.ExecContext(ctx, `
-			UPDATE user_mfa SET
-			    secret_encrypted = pending_secret_encrypted,
-			    pending_secret_encrypted = NULL,
-			    pending_created_at = NULL,
-			    enabled_at = NOW(),
-			    last_used_step = $2,
-			    updated_at = NOW()
-			WHERE user_id = $1 AND enabled AND pending_secret_encrypted IS NOT NULL`,
-			userID.String(), step)
+		res, err := tx.ExecContext(ctx, query, userID.String(), step, limited, pending)
 		if err != nil {
-			return fmt.Errorf("replace mfa secret: %w", err)
+			return fmt.Errorf("activate mfa: %w", err)
 		}
 		n, err := res.RowsAffected()
 		if err != nil {
-			return fmt.Errorf("replace mfa secret: %w", err)
+			return fmt.Errorf("activate mfa: %w", err)
 		}
 		if n == 0 {
 			return nil
+		}
+		if then != nil {
+			if err := then(tx); err != nil {
+				return err
+			}
 		}
 		if err := replaceRecoveryCodesTx(ctx, tx, userID, codeHashes); err != nil {
 			return err
@@ -158,13 +188,20 @@ func (r *UserMFARepository) ReplaceActive(ctx context.Context, userID shared.ID,
 		if err := markCredentialsChanged(ctx, tx, userID); err != nil {
 			return err
 		}
-		replaced = true
+		done = true
 		return nil
 	})
 	if err != nil {
 		return false, err
 	}
-	return replaced, nil
+	return done, nil
+}
+
+func clearFactorOrganizations(ctx context.Context, tx *sql.Tx, userID shared.ID) error {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM user_mfa_organizations WHERE user_id = $1`, userID.String()); err != nil {
+		return fmt.Errorf("clear mfa organizations: %w", err)
+	}
+	return nil
 }
 
 // Disable removes the factor and every recovery code.
@@ -175,6 +212,9 @@ func (r *UserMFARepository) Disable(ctx context.Context, userID shared.ID) error
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM user_mfa WHERE user_id = $1`, userID.String()); err != nil {
 			return fmt.Errorf("delete mfa factor: %w", err)
+		}
+		if err := clearFactorOrganizations(ctx, tx, userID); err != nil {
+			return err
 		}
 		return markCredentialsChanged(ctx, tx, userID)
 	})
@@ -373,6 +413,10 @@ func (r *UserMFARepository) DeleteExpiredChallenges(ctx context.Context) (int64,
 	res, err := r.db.ExecContext(ctx, `DELETE FROM user_mfa_challenges WHERE expires_at < NOW() - INTERVAL '1 hour'`)
 	if err != nil {
 		return 0, fmt.Errorf("delete expired mfa challenges: %w", err)
+	}
+	// Proof codes are kept for a day: the send limit counts them.
+	if _, err := r.db.ExecContext(ctx, `DELETE FROM user_proof_codes WHERE expires_at < NOW() - INTERVAL '24 hours'`); err != nil {
+		return 0, fmt.Errorf("delete expired proof codes: %w", err)
 	}
 	return res.RowsAffected()
 }

@@ -663,7 +663,13 @@ func (s *Service) startBatch(ctx context.Context, tenantID shared.ID, capability
 	}
 	res, err := s.starter.StartCoverage(ctx, in)
 	if errors.Is(err, scanapp.ErrCoverageBusy) {
-		return 0, nil // the previous batch is still running: back-pressure
+		// The previous batch is still running: back-pressure. The targets the
+		// gate refused are blocked now, so the next pass does not offer them
+		// again.
+		if res == nil || len(res.Refused) == 0 {
+			return 0, nil
+		}
+		return 0, s.blockRefused(ctx, tenantID, capability, byTarget, res.Refused)
 	}
 	if err != nil {
 		// What the exclusions leave out could not be read: nothing is known
@@ -711,17 +717,7 @@ func (s *Service) startBatch(ctx context.Context, tenantID shared.ID, capability
 		}
 		return 0, s.notStarted(ctx, tenantID, capability, due, every, err)
 	}
-	blocked := map[shared.ID]string{}
-	for _, r := range res.Refused {
-		code := r.Code
-		if code == "" {
-			code = "refused"
-		}
-		for _, id := range byTarget[strings.ToLower(strings.TrimSpace(r.Target))] {
-			blocked[id] = code
-		}
-	}
-	if err := s.planner.MarkBlocked(ctx, tenantID, capability, blocked, BlockedRecheck); err != nil {
+	if err := s.blockRefused(ctx, tenantID, capability, byTarget, res.Refused); err != nil {
 		return 0, err
 	}
 	if res.RunID == nil {
@@ -739,4 +735,20 @@ func (s *Service) startBatch(ctx context.Context, tenantID shared.ID, capability
 		return 0, fmt.Errorf("record queued coverage: %w", err)
 	}
 	return len(kept), nil
+}
+
+// blockRefused blocks the pairs of the targets the gate refused, with its
+// code, until BlockedRecheck.
+func (s *Service) blockRefused(ctx context.Context, tenantID shared.ID, capability string, byTarget map[string][]shared.ID, refused []scanapp.RefusedTarget) error {
+	blocked := map[shared.ID]string{}
+	for _, r := range refused {
+		code := r.Code
+		if code == "" {
+			code = "refused"
+		}
+		for _, id := range byTarget[strings.ToLower(strings.TrimSpace(r.Target))] {
+			blocked[id] = code
+		}
+	}
+	return s.planner.MarkBlocked(ctx, tenantID, capability, blocked, BlockedRecheck)
 }

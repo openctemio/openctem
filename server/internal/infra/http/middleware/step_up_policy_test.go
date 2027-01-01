@@ -76,13 +76,13 @@ type sessionProofs struct {
 	spent time.Time
 }
 
-func (s *sessionProofs) RecentAuthAt(context.Context, string, string) (time.Time, error) {
+func (s *sessionProofs) RecentAuthAt(context.Context, string, string, string) (time.Time, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.at, nil
 }
 
-func (s *sessionProofs) SpendRecentAuth(_ context.Context, _, _ string, notBefore time.Time) (bool, error) {
+func (s *sessionProofs) SpendRecentAuth(_ context.Context, _, _ string, _ string, notBefore time.Time) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.at.Before(notBefore) || !s.spent.Before(s.at) {

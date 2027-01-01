@@ -288,7 +288,7 @@ func (h *MCPHandler) buildPentestDraftTool() mcpTool {
 			"member (a reviewer or the lead) must confirm it: the user cannot confirm a draft their AI application wrote. " +
 			"Call list_campaign_findings first to avoid duplicates: a finding with the same title in the campaign " +
 			"answers conflict. Who may add depends on the campaign phase (testers while testing, reviewers while " +
-			"reporting). Write plain text; hidden characters are refused.",
+			"reporting). Write Markdown, no HTML. The title is one line.",
 		InputSchema: json.RawMessage(`{"type":"object","properties":{` +
 			`"campaign_id":{"type":"string","format":"uuid","description":"campaign UUID (see list_campaigns)"},` +
 			`"title":{"type":"string","description":"short title"},` +

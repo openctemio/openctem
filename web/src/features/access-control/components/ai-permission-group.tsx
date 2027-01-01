@@ -2,16 +2,23 @@
 
 import { ChevronRight } from 'lucide-react'
 
+import Link from '@/components/link'
 import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { useTranslation } from '@/context/i18n-provider'
-import { Permission } from '@/lib/permissions/constants'
+import { useNotListed } from '@/features/ai-access/api/use-ai-access'
+import { NoticeRow } from '@/features/shared/components/notice-row'
+import { Permission, useHasPermission } from '@/lib/permissions'
 import { cn } from '@/lib/utils'
 
 import { AI_PARTS } from '../lib/ai-permissions'
 import { permissionDisplayDescription, permissionDisplayName } from '../lib/permission-text'
 import type { PermissionModule, Permission as PermissionRow } from '../types'
+
+/** With one of these a person uses AI, once they are on the list too. */
+const USES_AI: readonly string[] = [Permission.AITriageTrigger, Permission.AIWorkTake]
 
 interface AIPermissionGroupProps {
   /** The AI module of the role editor, already narrowed by the search. */
@@ -20,6 +27,8 @@ interface AIPermissionGroupProps {
   onToggle: (permissionId: string) => void
   open: boolean
   onOpenChange: () => void
+  /** A role that exists: the notice says how many of its people are not on the list. */
+  roleId?: string
 }
 
 /**
@@ -32,6 +41,7 @@ export function AIPermissionGroup({
   onToggle,
   open,
   onOpenChange,
+  roleId,
 }: AIPermissionGroupProps) {
   const { t } = useTranslation()
   const byId = new Map(module.permissions.map((p) => [p.id, p]))
@@ -111,12 +121,11 @@ export function AIPermissionGroup({
           </button>
         </CollapsibleTrigger>
         <CollapsibleContent>
-          <p className="mx-3 mb-3 rounded-md bg-info/10 p-3 text-sm">
-            {t(
-              'org.aiRights.listNotice',
-              'Holders of this role must also be on the Who can use AI list.'
-            )}
-          </p>
+          <div className="mx-3 mb-3">
+            <AIListNotice
+              roleId={USES_AI.some((id) => selected.includes(id)) ? roleId : undefined}
+            />
+          </div>
           {parts.map((part) => (
             <section key={part.id} className="border-t p-3">
               {part.title && <h4 className="mb-3 text-sm font-semibold">{part.title}</h4>}
@@ -132,5 +141,37 @@ export function AIPermissionGroup({
         </CollapsibleContent>
       </div>
     </Collapsible>
+  )
+}
+
+/** Using AI needs the list too. The number is for whoever may choose who is on it. */
+function AIListNotice({ roleId }: { roleId?: string }) {
+  const { t } = useTranslation()
+  const chooses = useHasPermission(Permission.AIAccessManage)
+  const { data } = useNotListed(chooses && !!roleId, roleId)
+  const missing = data?.total ?? 0
+  return (
+    <NoticeRow
+      action={
+        roleId && missing > 0 ? (
+          <Button asChild variant="outline" size="sm">
+            <Link href={`/settings/ai/access?missing=${encodeURIComponent(roleId)}`}>
+              {t('org.aiRights.seeWho', 'See who')}
+            </Link>
+          </Button>
+        ) : undefined
+      }
+    >
+      {t(
+        'org.aiRights.listNotice',
+        'Holders of this role must also be on the Who can use AI list.'
+      )}
+      {missing > 0 &&
+        ' ' +
+          t('org.aiRights.missing', '{count} of {all} who hold this role are not on it.', {
+            count: missing,
+            all: data?.holders ?? missing,
+          })}
+    </NoticeRow>
   )
 }

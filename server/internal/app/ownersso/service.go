@@ -20,6 +20,7 @@ import (
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/identityprovider"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/ssodraft"
 	"github.com/openctemio/openctem/server/pkg/domain/ssolock"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
@@ -51,8 +52,12 @@ type Store interface {
 
 // Proofs is the typed proof of the person (*authapp.AuthService).
 type Proofs interface {
-	StepUpMethodFor(ctx context.Context, userID string) (authapp.StepUpMethod, error)
+	StepUpMethodFor(ctx context.Context, userID, tenantID string) (authapp.StepUpMethod, error)
 	StepUp(ctx context.Context, actx auditapp.AuditContext, userID, sessionID string, proof authapp.StepUpProof) (time.Time, error)
+	CompanySetupFor(ctx context.Context, userID, sessionID, tenantID string) (*authapp.CompanySetup, error)
+	SignInConnection(ctx context.Context, userID, sessionID string) (connection, organization shared.ID, err error)
+	AnotherOwnerHasCode(ctx context.Context, tenantID, userID string) (bool, error)
+	EnableMFAWithProof(ctx context.Context, actx auditapp.AuditContext, userID, sessionID string, proof authapp.SetupProof, setupToken, code string) (codes []string, activated bool, err error)
 }
 
 // SetupSwitch is the platform switch that lets owners set sign-in up.
@@ -80,6 +85,12 @@ type Owners interface {
 	ConnectionChanged(ctx context.Context, c authapp.ConnectionChange)
 }
 
+// DraftNotices tells people about a prepared setup (*authapp.SSOChangeService).
+type DraftNotices interface {
+	DraftWaiting(ctx context.Context, n authapp.DraftNotice)
+	DraftSentBack(ctx context.Context, n authapp.DraftNotice)
+}
+
 // OrganizationLog is the organization's audit log.
 type OrganizationLog interface {
 	LogEvent(ctx context.Context, actx auditapp.AuditContext, event auditapp.AuditEvent) error
@@ -89,6 +100,7 @@ type OrganizationLog interface {
 // OrganizationLog and SocialSignIns may be nil.
 type Deps struct {
 	Store           Store
+	Drafts          ssodraft.Repository
 	Usage           identityprovider.UsageReader
 	Proofs          Proofs
 	Setup           SetupSwitch
@@ -97,7 +109,40 @@ type Deps struct {
 	Sockets         Sockets
 	Owners          Owners
 	OrganizationLog OrganizationLog
+	Notices         DraftNotices
 	SocialSignIns   func() (google, microsoft, github bool)
+
+	// What the draft operations need.
+	TurnOns    ssodraft.TurnOnStore
+	Tester     DraftTester
+	Sealer     Sealer
+	Admissions Admissions
+	// AppURL is the public address of the app; return addresses are built from it.
+	AppURL string
+}
+
+// DraftTester runs test sign-ins of drafts (*authapp.SSOService).
+type DraftTester interface {
+	StartDraftTest(ctx context.Context, tenantID shared.ID, requesterID, appURL string, draftID shared.ID, revision int) (*authapp.SSOTestStart, error)
+	DraftTestResult(ctx context.Context, tenantID shared.ID, requesterID, testID string) (*authapp.SSOTestResult, shared.ID, error)
+}
+
+// Sealer encrypts a client secret before it is stored (crypto.Encryptor).
+type Sealer interface {
+	EncryptString(plaintext string) (string, error)
+}
+
+// Admissions says who a connection would let in, with the rules sign-in itself
+// uses (*authapp.SSOService).
+type Admissions interface {
+	// NewPeople answers the domains whose people would get in without being
+	// invited, and their role. replaced is nil for a new connection.
+	NewPeople(ctx context.Context, tenantID shared.ID, replaced *ssodraft.Replaced, workspaceDomain string) (domains []string, role string, err error)
+	// SameWorkspace reports whether the connection already lets the Google
+	// Workspace in.
+	SameWorkspace(ctx context.Context, tenantID shared.ID, replaced *ssodraft.Replaced, workspaceDomain string) (bool, error)
+	// RoomForConnection refuses a connection the plan has no room for.
+	RoomForConnection(ctx context.Context, tenantID shared.ID) error
 }
 
 // Service reads and disconnects an organization's sign-in connections.
@@ -109,6 +154,17 @@ type Service struct {
 // NewService builds the service.
 func NewService(d Deps, log *logger.Logger) *Service {
 	return &Service{d: d, log: log.With("service", "organization-sso")}
+}
+
+// audit records an act that already happened; a failed entry is logged and does
+// not undo it.
+func (s *Service) audit(ctx context.Context, actx auditapp.AuditContext, event auditapp.AuditEvent) {
+	if s.d.OrganizationLog == nil {
+		return
+	}
+	if err := s.d.OrganizationLog.LogEvent(ctx, actx, event); err != nil {
+		s.log.Error("could not write the audit entry of a sign-in change", "action", string(event.Action), "error", err)
+	}
 }
 
 // Overview answers the sign-in settings of the actor's organization. The
@@ -131,13 +187,21 @@ func (s *Service) Overview(ctx context.Context, a Actor) (*Overview, error) {
 		if err != nil {
 			return nil, err
 		}
-		out.Connections = append(out.Connections, Connection{
-			ID: c.ID.String(), Provider: c.Provider, Name: c.Name, DirectoryID: c.DirectoryID, ClientID: c.ClientID,
-			Domains: c.Domains, On: c.On, SetBy: SetByPlatform, CanSignIn: u.CanSignIn, Members: u.Members,
-			ClientSecretExpiresOn: c.ClientSecretExpiresOn,
-		})
+		out.Connections = append(out.Connections, connectionView(c, u))
 	}
-	return out, nil
+	return out, s.draftOverview(ctx, a, out)
+}
+
+func connectionView(c identityprovider.OwnConnection, u identityprovider.ConnectionUsage) Connection {
+	setBy := SetByPlatform
+	if c.ByOrganization {
+		setBy = SetByOrganization
+	}
+	return Connection{
+		ID: c.ID.String(), Provider: c.Provider, Name: c.Name, DirectoryID: c.DirectoryID, ClientID: c.ClientID,
+		Domains: c.Domains, On: c.On, SetBy: setBy, CanSignIn: u.CanSignIn, Members: u.Members,
+		ClientSecretExpiresOn: c.ClientSecretExpiresOn,
+	}
 }
 
 // setup says whether the organization may set sign-in up: the platform switch
@@ -227,6 +291,9 @@ func (s *Service) Disconnect(ctx context.Context, a Actor, connectionID shared.I
 	d.SocialGoogle, d.SocialMicrosoft, d.SocialGitHub = s.social()
 	// Everything that refuses anyway refuses before a code is spent.
 	if err := s.d.Store.Check(ctx, d); err != nil {
+		if errors.Is(err, organizationsetup.ErrSetByPlatform) {
+			return nil, ErrSetByPlatform
+		}
 		return nil, err
 	}
 	method, err := s.typedProof(ctx, a, proof, actx)
@@ -234,6 +301,9 @@ func (s *Service) Disconnect(ctx context.Context, a Actor, connectionID shared.I
 		return nil, err
 	}
 	removed, err := s.d.Store.Disconnect(ctx, d)
+	if errors.Is(err, organizationsetup.ErrSetByPlatform) {
+		return nil, ErrSetByPlatform
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -265,17 +335,19 @@ func (s *Service) Disconnect(ctx context.Context, a Actor, connectionID shared.I
 	return out, nil
 }
 
-// typedProof checks what the person typed: an authenticator code, or the
-// password of an account without one. A recent sign-in at a provider never
+// typedProof checks what the person typed: an authenticator code that counts
+// in this organization, or the password of an account without one. A recent sign-in at a provider never
 // counts, whatever the organization's policy.
 func (s *Service) typedProof(ctx context.Context, a Actor, proof authapp.StepUpProof, actx auditapp.AuditContext) (authapp.StepUpMethod, error) {
-	method, err := s.d.Proofs.StepUpMethodFor(ctx, a.UserID.String())
+	method, err := s.d.Proofs.StepUpMethodFor(ctx, a.UserID.String(), a.TenantID.String())
 	if err != nil {
 		return method, err
 	}
 	if method != authapp.StepUpTOTP && method != authapp.StepUpPassword {
 		return method, authapp.ErrStepUpUnavailable
 	}
+	// The organization acted on: its authenticator is the one that counts.
+	actx.TenantID = a.TenantID.String()
 	_, err = s.d.Proofs.StepUp(ctx, actx, a.UserID.String(), a.SessionID, proof)
 	return method, err
 }

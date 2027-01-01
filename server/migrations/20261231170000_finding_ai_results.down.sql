@@ -1,0 +1,16 @@
+SET LOCAL lock_timeout = '2s';
+DROP TRIGGER IF EXISTS trg_finding_comments_delete_ai_result ON finding_comments;
+DROP TRIGGER IF EXISTS trg_finding_comments_edit_ai_result ON finding_comments;
+DROP TRIGGER IF EXISTS trg_finding_comments_end_ai_results ON finding_comments;
+DROP TRIGGER IF EXISTS trg_finding_retests_end_ai_results ON finding_retests;
+DROP TRIGGER IF EXISTS trg_finding_evidence_end_ai_results ON finding_evidence;
+DROP TRIGGER IF EXISTS trg_findings_version_end_ai_results ON findings;
+DROP TRIGGER IF EXISTS trg_findings_end_ai_results ON findings;
+DROP FUNCTION IF EXISTS end_ai_result_of_changed_comment();
+DROP FUNCTION IF EXISTS end_ai_results_of_comment();
+DROP FUNCTION IF EXISTS end_ai_results_of_rechecked_finding();
+DROP FUNCTION IF EXISTS end_ai_results_of_new_evidence();
+DROP FUNCTION IF EXISTS end_ai_results_of_changed_version();
+DROP FUNCTION IF EXISTS end_ai_results_of_changed_finding();
+DROP FUNCTION IF EXISTS end_finding_ai_results(uuid, uuid, text);
+DROP TABLE IF EXISTS finding_ai_results;

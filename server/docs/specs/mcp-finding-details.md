@@ -34,7 +34,7 @@ Unlike the AI inside the platform, we do not know which model or company reads t
   | Kind | `description` (with advice) | `location` | `evidence` |
   |---|---|---|---|
   | Web, outside surface, network, host | yes | address | request and answer, output |
-  | Code, infrastructure code | yes | file, lines, and where stored: repository, commit, branch | lines of code and the lines around them (`around`), output; `code_access` says what there is |
+  | Code, infrastructure code | yes | file, lines, and where stored: repository, commit, branch | lines of code, the lines around them (`around`) and the data flow (`flow`), output; `code_access` says what there is |
   | Dependency, container | yes | file, address | package, installed and repaired version |
   | Leaked secret | R40 | file, line | R36 to R39: the lines with the value hidden; never the recorded texts |
   | Pentest | no | no | never; the answer names `get_pentest_finding` |
@@ -68,6 +68,23 @@ Unlike the AI inside the platform, we do not know which model or company reads t
 - **R25.** It works for a set of up to 50 findings, and the number of queries does not grow with ordinary findings. A finding the person cannot open is not in the answer, and the caller cannot tell it from one that does not exist. All findings of one answer together are at most 192 KB. Those that do not fit any more come later: whole findings and not cut ones, in the order they were asked for; the tool says that more follow, and they are counted when they go. In a set, a finding over the limit of R17 comes without details, `too_many_reads`; `get_finding` alone answers `rate_limited`.
 - **R26.** For each finding it says `full` (every part asked for came whole, or nothing is stored of it) or `limited`, and what is missing and why. The caller may ask for a smaller size; the title, state and other facts always come.
 - **R27.** When no details can be had, `details_help` says who can change it: an owner or administrator (`off`, `unverified_application`), the person (`not_consented`), or connecting an application (`api_key`).
+
+**The data flow**
+
+- **R43.** With `evidence`, a finding in source or configuration code whose scanner reported a data flow also gives `flow`: the steps, the pieces of code they go through (file, label, text) and notes of the platform. The choice and the limits are those of the AI inside the platform ([ai-triage-facts.md](ai-triage-facts.md)); every text is then cleaned like the other lines of code, before it is cut.
+- **R44.** Only a flow of the commit the finding was last seen in goes; another one is left out as `other_commit`. `code_access` says `flow` when its code is in the answer, and `complete` only when every step of every flow has its code and nothing was cut or removed. A flow that is not complete is not enough data to call a finding a false positive.
+- **R45.** The flows of a set of findings are read together, in two queries. When they cannot be read, `flow` is left out as `unavailable` and the rest of the answer comes. None is read for a leaked secret or for a kind that is not shared.
+
+**Where to read the code**
+
+The repository named in a finding can come from any report that was sent in. Nobody is pointed to it until the organization itself confirmed it.
+
+- **R46.** `code_access.source` names the host and the project of the repository, `code_access.fetch` its clone address and the commit of the scan. Both come only for a repository the organization confirmed and whose asset the person may see. One function decides (`internal/app/confirmedrepo`): a connected Git connection whose organization, group or account holds it; a CI pipeline whose identity a trust that still stands checked, from a run that was not of a fork; or a repository entry in the scope. An entry for the host alone is not enough, and neither is one of a bug-bounty program. A GitHub App installed on selected repositories only confirms none.
+- **R47.** Not confirmed, not visible and not readable are one answer: neither field, and the sentence "The repository in this finding is only a claim of a report."
+- **R48.** `provider` is that of the organization's Git connection to the same server. Without one it is absent, never guessed from the host, and `web_url` is absent with it.
+- **R49.** `web_url` is built on the server, each part escaped. Commit, file and line come from the report: one that is not clean leaves out `web_url`. Without a clean file or a full commit there is no `fetch` either; `source` stays.
+- **R50.** Neither field comes for a leaked secret, nor for a file whose name says that it holds secrets (`.env`, a private key, a credential file); `also` is absent for such a file.
+- **R51.** The lookup is one for the whole set of an answer, and only when `evidence` was asked. When it fails, every repository is a claim.
 
 **Leaked secrets**
 
@@ -171,4 +188,5 @@ be seen that the value is hidden in it.
 | R34, R35 | `internal/server`: `TestSentSQL_NeverMatchesWhatIsNotSent` |
 | R36 to R41 | `internal/app/findingdetails`: `TestSecret_*`, `FuzzSecret_NoPartOfTheValueLeaves` |
 | R36 to R42 | `internal/server`: `TestMCP_LeakedSecretForAConnectedApplication`, `TestMCP_ALeakedSecretIsNotFoundByItsValue` |
+| R46 to R51 | `internal/app/confirmedrepo`; `internal/app/findingdetails`: `TestCodeAccess_*`; `internal/infra/http/handler`: `TestCodeAccess_SourceOnlyForConfirmedRepository`; `internal/infra/postgres`: `TestCIVerifiedRepositories` |
 | R1, R10, R13, R18, R25 | `internal/server`: `TestMCP_EvidenceOfAFindingForAConnectedApplication`, `TestFindingsWithScope_ASetSeesWhatOneReadSees` |

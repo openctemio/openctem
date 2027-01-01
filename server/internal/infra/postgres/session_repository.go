@@ -16,7 +16,8 @@ const (
 	sessionColumnsToStatus = `id, user_id, access_token_hash, ip_address, user_agent,
 	device_fingerprint, expires_at, last_activity_at, `
 	sessionColumnsFromMethod = `, auth_method,
-	idp_issuer, idp_sid, idp_sub, idp_tenant_id, created_at, updated_at, mfa_evidence, own_factor_at, idp_connection_id`
+	idp_issuer, idp_sid, idp_sub, idp_tenant_id, created_at, updated_at, mfa_evidence, own_factor_at, idp_connection_id,
+	second_step_limited`
 	sessionColumns = sessionColumnsToStatus + `status` + sessionColumnsFromMethod
 )
 
@@ -60,8 +61,8 @@ func insertSession(ctx context.Context, exec executor, s *session.Session) error
 			id, user_id, access_token_hash, ip_address, user_agent,
 			device_fingerprint, expires_at, last_activity_at, status, auth_method,
 			idp_issuer, idp_sid, idp_sub, idp_tenant_id, created_at, updated_at, mfa_evidence, own_factor_at,
-			idp_connection_id
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)`
+			idp_connection_id, second_step_limited
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)`
 
 	_, err := exec.ExecContext(ctx, query,
 		s.ID().String(),
@@ -83,6 +84,7 @@ func insertSession(ctx context.Context, exec executor, s *session.Session) error
 		s.MFAEvidence(),
 		sql.NullTime{Time: s.OwnFactorAt(), Valid: !s.OwnFactorAt().IsZero()},
 		nullIDValue(s.IDPConnectionID()),
+		s.SecondStepLimited(),
 	)
 	if err != nil {
 		return err
@@ -346,6 +348,7 @@ func (r *SessionRepository) scanSession(row *sql.Row) (*session.Session, error) 
 		&fields.mfaEvidence,
 		&fields.ownFactorAt,
 		&fields.idpConnectionID,
+		&fields.secondStepLimited,
 	)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -380,6 +383,7 @@ func (r *SessionRepository) scanSessionFromRows(rows *sql.Rows) (*session.Sessio
 		&fields.mfaEvidence,
 		&fields.ownFactorAt,
 		&fields.idpConnectionID,
+		&fields.secondStepLimited,
 	)
 	if err != nil {
 		return nil, err
@@ -415,6 +419,7 @@ func (r *SessionRepository) reconstructSession(f sessionScanFields) *session.Ses
 	}
 	sess.SetMFAEvidence(f.mfaEvidence)
 	sess.SetOwnFactorAt(f.ownFactorAt.Time)
+	sess.SetSecondStepLimited(f.secondStepLimited)
 	return sess
 }
 
@@ -439,18 +444,34 @@ type sessionScanFields struct {
 	mfaEvidence       bool
 	ownFactorAt       sql.NullTime
 	idpConnectionID   uuid.NullUUID
+	secondStepLimited bool
 }
 
 // MarkStepUp records that userID re-authenticated at `at` inside sessionID
-// (step-up, docs/architecture/step-up-reauth.md). Only an active, unexpired
-// session that belongs to userID is marked; false means there was none. One that is
+// (step-up, docs/architecture/step-up-reauth.md), acting on tenantID (zero: on
+// the account). Only an active, unexpired session that belongs to userID is
+// marked; false means there was none. While the account's authenticator counts
+// only in some organizations, the stamp stands for tenantID alone. One that is
 // over because its organization is locked is none, here and below.
 // Sessions are not tenant-scoped: the session id and its owner are the key.
-func (r *SessionRepository) MarkStepUp(ctx context.Context, sessionID, userID shared.ID, at time.Time) (bool, error) {
+func (r *SessionRepository) MarkStepUp(ctx context.Context, sessionID, userID, tenantID shared.ID, at time.Time) (bool, error) {
+	return r.markStepUp(ctx, sessionID, userID, tenantID, at, false)
+}
+
+// MarkProviderStepUp is MarkStepUp for a fresh sign-in at the session's
+// identity provider, which tenantID owns.
+func (r *SessionRepository) MarkProviderStepUp(ctx context.Context, sessionID, userID, tenantID shared.ID, at time.Time) (bool, error) {
+	return r.markStepUp(ctx, sessionID, userID, tenantID, at, true)
+}
+
+func (r *SessionRepository) markStepUp(ctx context.Context, sessionID, userID, tenantID shared.ID, at time.Time, byProvider bool) (bool, error) {
 	res, err := r.db.ExecContext(ctx, `
-		UPDATE sessions SET step_up_at = $3, updated_at = NOW()
+		UPDATE sessions SET step_up_at = $3, step_up_by_provider = $5, updated_at = NOW(),
+			step_up_tenant_id = CASE WHEN EXISTS (
+				SELECT 1 FROM user_mfa m WHERE m.user_id = sessions.user_id AND m.enabled AND m.organization_only
+			) THEN $4::uuid END
 		WHERE id = $1 AND user_id = $2 AND status = 'active' AND expires_at > NOW() AND NOT (`+outlivedConnectionSQL+`)`,
-		sessionID.String(), userID.String(), at)
+		sessionID.String(), userID.String(), at, tenantID.String(), byProvider)
 	if err != nil {
 		return false, err
 	}
@@ -461,12 +482,93 @@ func (r *SessionRepository) MarkStepUp(ctx context.Context, sessionID, userID sh
 	return n == 1, nil
 }
 
+// CarryProviderStepUp moves to session toID, which follows the revoked session
+// fromID of the same person and the same provider, the proof of the sign-in at
+// that provider: its time and whether it was spent, unchanged. Only a proof
+// stampSeen could let through elsewhere goes on (made by the session's own
+// provider, for an account without a password). It is one statement that locks
+// the old row and clears it, so a proof reaches one session only; false means
+// there was none.
+func (r *SessionRepository) CarryProviderStepUp(ctx context.Context, fromID, toID, userID shared.ID) (bool, error) {
+	res, err := r.db.ExecContext(ctx, `
+		WITH o AS (
+			SELECT id, idp_tenant_id, step_up_at, step_up_tenant_id, step_up_by_provider,
+				step_up_spent_at, idp_auth_time_stated
+			FROM sessions AS s
+			WHERE id = $1 AND user_id = $3 AND status = 'revoked'
+				AND step_up_by_provider AND step_up_tenant_id = idp_tenant_id
+				AND NOT EXISTS (SELECT 1 FROM users u WHERE u.id = s.user_id
+					AND u.auth_provider = 'local' AND u.password_hash IS NOT NULL)
+			FOR UPDATE
+		), moved AS (
+			UPDATE sessions AS n SET step_up_at = o.step_up_at, step_up_tenant_id = o.step_up_tenant_id,
+				step_up_by_provider = o.step_up_by_provider, step_up_spent_at = o.step_up_spent_at,
+				idp_auth_time_stated = o.idp_auth_time_stated, updated_at = NOW()
+			FROM o
+			WHERE n.id = $2 AND n.user_id = $3 AND n.status = 'active' AND n.idp_tenant_id = o.idp_tenant_id
+			RETURNING o.id AS from_id
+		)
+		UPDATE sessions SET step_up_at = NULL, step_up_tenant_id = NULL, step_up_by_provider = NULL,
+			step_up_spent_at = NULL, updated_at = NOW()
+		WHERE id IN (SELECT from_id FROM moved)`,
+		fromID.String(), toID.String(), userID.String())
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+	return n == 1, nil
+}
+
+// MarkProviderAuthStated records that the session's identity provider said
+// when it authenticated the person.
+func (r *SessionRepository) MarkProviderAuthStated(ctx context.Context, sessionID, userID shared.ID) error {
+	_, err := r.db.ExecContext(ctx, `UPDATE sessions SET idp_auth_time_stated = TRUE WHERE id = $1 AND user_id = $2`,
+		sessionID.String(), userID.String())
+	return err
+}
+
+// ProviderAuthStated reports what MarkProviderAuthStated recorded.
+func (r *SessionRepository) ProviderAuthStated(ctx context.Context, sessionID, userID shared.ID) (bool, error) {
+	var stated bool
+	err := r.db.QueryRowContext(ctx, `SELECT idp_auth_time_stated FROM sessions WHERE id = $1 AND user_id = $2`,
+		sessionID.String(), userID.String()).Scan(&stated)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	return stated, err
+}
+
+// stampSeen is whether the session's step-up counts for an act on the
+// organization in $3 (the nil UUID: on the account). It does where it was
+// made. One exception: a person without a password, whose authenticator does
+// not count there, is asked to sign in again and nothing else, so a fresh
+// sign-in at the session's own provider counts. A password account is what
+// isPasswordAccount says; "counts for the account" is factorForAccount.
+const stampSeen = `(step_up_tenant_id IS NULL OR step_up_tenant_id = $3 OR (
+			step_up_by_provider AND step_up_tenant_id = idp_tenant_id AND auth_method IN ('sso', 'saml')
+			AND NOT EXISTS (SELECT 1 FROM users u WHERE u.id = sessions.user_id
+				AND u.auth_provider = 'local' AND u.password_hash IS NOT NULL)
+			AND EXISTS (SELECT 1 FROM user_mfa m WHERE m.user_id = sessions.user_id AND m.enabled AND m.organization_only)
+			AND CASE WHEN $3::uuid <> '00000000-0000-0000-0000-000000000000'::uuid THEN
+				NOT EXISTS (SELECT 1 FROM user_mfa_organizations o WHERE o.user_id = sessions.user_id AND o.tenant_id = $3::uuid)
+			ELSE
+				NOT EXISTS (SELECT 1 FROM user_mfa_organizations o WHERE o.user_id = sessions.user_id)
+				OR EXISTS (SELECT 1 FROM tenant_members tm WHERE tm.user_id = sessions.user_id
+					AND COALESCE(tm.status, 'active') IN ('active', 'suspended')
+					AND NOT EXISTS (SELECT 1 FROM user_mfa_organizations o
+						WHERE o.user_id = tm.user_id AND o.tenant_id = tm.tenant_id))
+			END))`
+
 // recentAuthExpr is the moment of the session's latest proof of identity
-// (RecentAuthAt).
+// (RecentAuthAt) for an act on the organization in $3. A step-up that does
+// not count there (stampSeen) is not seen.
 const recentAuthExpr = `CASE
 			WHEN auth_method IN ('sso', 'saml') AND idp_tenant_id IS NOT NULL
-				THEN COALESCE(step_up_at, 'epoch'::timestamptz)
-			ELSE GREATEST(created_at, COALESCE(step_up_at, created_at))
+				THEN COALESCE(CASE WHEN ` + stampSeen + ` THEN step_up_at END, 'epoch'::timestamptz)
+			ELSE GREATEST(created_at, COALESCE(CASE WHEN ` + stampSeen + ` THEN step_up_at END, created_at))
 		END`
 
 // SpendRecentAuth spends the session's latest proof of identity for an
@@ -475,13 +577,13 @@ const recentAuthExpr = `CASE
 // own timestamp is what is recorded, so the clocks of the API and the
 // database never let a proof be spent twice, and a concurrent second spend of
 // the same proof finds the row already updated and fails.
-func (r *SessionRepository) SpendRecentAuth(ctx context.Context, sessionID, userID shared.ID, notBefore time.Time) (bool, error) {
+func (r *SessionRepository) SpendRecentAuth(ctx context.Context, sessionID, userID, tenantID shared.ID, notBefore time.Time) (bool, error) {
 	res, err := r.db.ExecContext(ctx, `
 		UPDATE sessions SET step_up_spent_at = `+recentAuthExpr+`
 		WHERE id = $1 AND user_id = $2 AND status = 'active' AND expires_at > NOW() AND NOT (`+outlivedConnectionSQL+`)
-			AND `+recentAuthExpr+` >= $3
+			AND `+recentAuthExpr+` >= $4
 			AND (step_up_spent_at IS NULL OR step_up_spent_at < `+recentAuthExpr+`)`,
-		sessionID.String(), userID.String(), notBefore)
+		sessionID.String(), userID.String(), tenantID.String(), notBefore)
 	if err != nil {
 		return false, err
 	}
@@ -500,13 +602,13 @@ func (r *SessionRepository) SpendRecentAuth(ctx context.Context, sessionID, user
 // creation does not count, since the provider may have signed the user in
 // silently. session.ErrSessionNotFound when the session is not an active,
 // unexpired session of userID.
-func (r *SessionRepository) RecentAuthAt(ctx context.Context, sessionID, userID shared.ID) (time.Time, error) {
+func (r *SessionRepository) RecentAuthAt(ctx context.Context, sessionID, userID, tenantID shared.ID) (time.Time, error) {
 	var at time.Time
 	err := r.db.QueryRowContext(ctx, `
 		SELECT `+recentAuthExpr+`
 		FROM sessions
 		WHERE id = $1 AND user_id = $2 AND status = 'active' AND expires_at > NOW() AND NOT (`+outlivedConnectionSQL+`)`,
-		sessionID.String(), userID.String()).Scan(&at)
+		sessionID.String(), userID.String(), tenantID.String()).Scan(&at)
 	if errors.Is(err, sql.ErrNoRows) {
 		return time.Time{}, session.ErrSessionNotFound
 	}

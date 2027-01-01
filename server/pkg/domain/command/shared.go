@@ -1,5 +1,7 @@
 package command
 
+import "github.com/openctemio/openctem/server/pkg/domain/sensor"
+
 // Shared jobs (docs/rfcs/RFC-100-shared-sensors.md): commands queued for the
 // instance's shared sensors (is_platform_job). Only a shared sensor claims
 // them, through the shared claim path; an organization sensor never does.
@@ -13,4 +15,4 @@ const PayloadKeyPreferredRegion = "preferred_region"
 // sdk-go shared isolation profile). It is matched against what the sensor
 // reported, never against an administrator's list: a shared sensor that
 // does not report it is handed no shared job.
-const CapabilitySharedIsolation = "shared.isolation@1"
+const CapabilitySharedIsolation = sensor.CapabilitySharedIsolation

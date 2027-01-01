@@ -66,8 +66,9 @@ Paging loses nothing: a page behind row 10,000 is already refused.
 
 ## Out of scope
 
-- The figures above the list and the quick views. They count everything and need prepared figures, a spec of their own.
-  When they run out of time the list still shows.
+- The figures above the list. They count everything and need prepared figures, a spec of their own. When they run
+  out of time the list still shows. The quick views accept `count=capped` themselves
+  ([Findings work views](../architecture/findings-work-views.md#capped-counts)).
 
 ## Tests
 

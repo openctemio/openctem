@@ -150,6 +150,7 @@ var legacyMinimumTier = map[string]admin.AdminRole{
 	"POST /api/v1/admin/platform-users/{user_id}/mark-verified":              admin.AdminRoleSuperAdmin,
 	"POST /api/v1/admin/platform-users/{user_id}/mfa/reset":                  admin.AdminRoleSuperAdmin,
 	"POST /api/v1/admin/platform-users/{user_id}/reset-link":                 admin.AdminRoleSuperAdmin,
+	"POST /api/v1/admin/platform-users/{user_id}/setup-code":                 admin.AdminRoleSuperAdmin,
 	"PUT /api/v1/admin/settings/auth-mfa/":                                   admin.AdminRoleSuperAdmin,
 	"PUT /api/v1/admin/settings/organization-setup/":                         admin.AdminRoleSuperAdmin,
 	"PUT /api/v1/admin/settings/scope-blocked-names/":                        admin.AdminRoleSuperAdmin,
@@ -389,14 +390,15 @@ func TestUnelevatedOwnerReadsOnly(t *testing.T) {
 }
 
 // Credential actions on a platform user (reset link, mark verified, two-factor
-// reset) are the owner's alone: account support and the admin role, which hold
-// platform.users.support, are refused on all three.
+// reset, setup code) are the owner's alone: account support and the admin role, which hold
+// platform.users.support, are refused on all four.
 func TestCredentialActionsNeedTheCredentialsPermission(t *testing.T) {
 	router, _ := inventoryRouter(t)
 	keys := []string{
 		"POST /api/v1/admin/platform-users/{user_id}/reset-link",
 		"POST /api/v1/admin/platform-users/{user_id}/mark-verified",
 		"POST /api/v1/admin/platform-users/{user_id}/mfa/reset",
+		"POST /api/v1/admin/platform-users/{user_id}/setup-code",
 	}
 	routes := map[string]bool{}
 	for _, k := range consoleRoutes(router) {
@@ -423,5 +425,30 @@ func TestCredentialActionsNeedTheCredentialsPermission(t *testing.T) {
 	}
 	if !platformauthz.RolePermissions(platformauthz.RoleOwner).Has(platformauthz.UsersCredentials) {
 		t.Fatal("the owner holds the credentials permission")
+	}
+}
+
+// An administrator without the sensor read permission cannot read what a
+// shared sensor registered.
+func TestSharedSensorReadsNeedTheSensorReadPermission(t *testing.T) {
+	router, _ := inventoryRouter(t)
+	routes := map[string]bool{}
+	for _, k := range consoleRoutes(router) {
+		routes[k] = true
+	}
+	h := routerAs(t, admin.AdminRoleReadonly, []platformauthz.RoleKey{}, false)
+	for _, k := range []string{
+		"GET /api/v1/admin/shared-sensors/{sensor_id}/manifest",
+		"GET /api/v1/admin/shared-sensors/{sensor_id}/config-report",
+	} {
+		if !routes[k] {
+			t.Fatalf("route %q is not registered", k)
+		}
+		if adminRoutePermissions[k] != platformauthz.SensorsRead {
+			t.Fatalf("%s needs %s, got %s", k, platformauthz.SensorsRead, adminRoutePermissions[k])
+		}
+		if code := callConsole(h, k); code != http.StatusForbidden {
+			t.Errorf("%s without a role: %d, want 403", k, code)
+		}
 	}
 }

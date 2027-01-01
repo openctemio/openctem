@@ -84,7 +84,7 @@ func TestWorkflowRunGuards_DB(t *testing.T) {
 		}
 	})
 
-	t.Run("reaper ends only stale open runs, with their steps", func(t *testing.T) {
+	t.Run("recovery ends only stale open runs, with their steps", func(t *testing.T) {
 		wf := mkWF(tenant)
 		stale := mkRun(tenant, wf, "running", "manual", nil, 2*time.Hour, "")
 		waiting := mkRun(tenant, wf, "pending", "manual", nil, 3*time.Hour, "")
@@ -97,12 +97,15 @@ func TestWorkflowRunGuards_DB(t *testing.T) {
 		exec(`INSERT INTO automation_run_steps (id, automation_run_id, node_id, node_key, node_type, status) VALUES ($1, $2, $3, 'a', 'action', 'completed')`,
 			doneStep.String(), done.String(), node.String())
 
-		n, err := repo.FailStaleRuns(ctx, time.Now().Add(-time.Hour), "interrupted")
+		res, err := repo.RecoverRuns(ctx, automation.RecoverRunsInput{
+			StartedBefore: time.Now().Add(-time.Hour), PendingBefore: time.Now().Add(-time.Hour),
+			UnsafeReason: "unsafe", RepeatReason: "again", ExpiredReason: "expired",
+		})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if n < 2 {
-			t.Fatalf("ended %d runs, want at least the two stale ones", n)
+		if res.Failed < 2 {
+			t.Fatalf("ended %d runs, want at least the two stale ones", res.Failed)
 		}
 		status := func(table string, id shared.ID) string {
 			var s string

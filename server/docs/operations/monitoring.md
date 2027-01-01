@@ -272,7 +272,8 @@ panic ([ApiPanics](#apipanics)).
 p95 latency above 2 s for 15 minutes. Check database load
 ([PostgresLongTransaction](#postgreslongtransaction),
 [ApiDbPoolSaturated](#apidbpoolsaturated)), host CPU and memory, and the slow
-request lines in the API log (`slow request`).
+lines in the API log (`slow http request`, `slow database call`; see
+[logging](../development/logging.md#slow-requests-and-slow-database-calls)).
 
 ### ApiPanics
 
@@ -872,6 +873,11 @@ meanwhile do not count: a standing warning is sent once more.
 | Service (Redis, web app, gateway) | - | no answer for 2 minutes |
 | Sensors | - | every sensor offline for 2 minutes |
 | A check that gave a value before | no value for 10 minutes | - |
+
+One sensor silent for more than 24 hours is reported to the platform
+administrators once (counts only, no organization or sensor names) and once
+when it is heard again; see
+[silent sensor notices](../specs/silent-sensor-notices.md).
 
 Metrics: `openctem_system_storage_free_ratio{volume}`,
 `openctem_system_storage_level{volume}`, `openctem_system_database_bytes`,

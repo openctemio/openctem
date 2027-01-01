@@ -237,7 +237,7 @@ describe('AutomationLifecycleBar', () => {
         mode: 'live',
         owner_problem: {
           reason: 'lacks_permission',
-          permission: 'ai_triage:trigger',
+          permission: 'ai:work:assign',
           node_key: 'a',
           step_name: 'Ask',
         },
@@ -245,7 +245,7 @@ describe('AutomationLifecycleBar', () => {
     )
     const notice = screen.getByTestId('owner-problem')
     expect(notice).toHaveTextContent('The step "Ask" does not run')
-    expect(notice).not.toHaveTextContent('ai_triage:trigger')
+    expect(notice).not.toHaveTextContent('ai:work:assign')
     expect(notice).toHaveTextContent('An administrator can give the owner this permission')
   })
 
