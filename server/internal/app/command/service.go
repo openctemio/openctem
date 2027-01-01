@@ -1016,7 +1016,7 @@ func (s *Service) Fail(ctx context.Context, input FailInput) (*commanddom.Comman
 	msg := connectorFailureText(cmd.Type, raw)
 	if msg != raw && input.Infra != nil {
 		infra := *input.Infra
-		infra.Evidence = nil
+		infra.Evidence = commanddom.FailureEvidence{}
 		input.Infra = &infra
 	}
 	// A task the platform asked to stop as stalled that stopped with
