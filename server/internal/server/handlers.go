@@ -529,6 +529,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		vulnHandler.SetFindingApprovalSettings(svc.Tenant)
 		vulnHandler.SetBranchStaleAfterReader(svc.Tenant)
 	}
+	tenantHandler.SetApprovalChangeAnnouncer(vulnHandler.AnnounceApprovalChange)
 	vulnHandler.SetComponentService(svc.Component)
 	vulnHandler.SetSavedViews(svc.SavedView)
 	// Compliance check reads (posture, controls, a control's assets, a

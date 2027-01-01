@@ -36,6 +36,8 @@ var stepUpCoreRoutes = map[string]string{
 	"POST /api/v1/tenants/{tenant}/settings/sso/changes/{changeId}/approve": "installs who can sign in",
 	"PUT /api/v1/organization/settings/domains/{domain_id}/signup-policy":   "decides who may join and who must use SSO",
 	"PUT /api/v1/scim-tokens/group-mappings":                                "decides which role a directory group's members get",
+	// Turning off the rules that ask a second person.
+	"PATCH /api/v1/organization/settings/second-person/": "removes the second person from decisions",
 	// Where scan traffic goes: a pool is a possible interception point for all of it.
 	"POST /api/v1/proxy-pools/":                              "creates a pool every scan can be routed through",
 	"PATCH /api/v1/proxy-pools/{id}":                         "changes a pool or the organization default path",

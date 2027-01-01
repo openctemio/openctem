@@ -263,6 +263,23 @@ func registerHeldResultRelease(m *controller.Manager, svc *Services, cfg *config
 		log.With("controller", "sensor-result-auto-release")))
 }
 
+// secondPersonSettleInterval is how often a "second person" turn-off whose
+// time has come is written down and told to the organization. Reads already
+// apply it on time; this is only the notice and the stored value.
+const secondPersonSettleInterval = 5 * time.Minute
+
+func registerSecondPersonSettle(m *controller.Manager, svc *Services, log *logger.Logger) {
+	if svc.Tenant == nil {
+		return
+	}
+	m.Register(controller.NewPurgeController("second-person-settle", secondPersonSettleInterval,
+		func(ctx context.Context) (int64, error) {
+			n, err := svc.Tenant.SettleSecondPerson(ctx, time.Now())
+			return int64(n), err
+		},
+		log.With("controller", "second-person-settle")))
+}
+
 // signerLedgerSyncInterval is how often the job signer's ledger is narrowed
 // to the database (RFC-040 P2).
 const signerLedgerSyncInterval = 10 * time.Minute
@@ -778,6 +795,7 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 		approvalExpiry.SetOverdueRequests(repos.FindingApproval)
 	}
 	w.ControllerManager.Register(approvalExpiry)
+	registerSecondPersonSettle(w.ControllerManager, svc, log)
 	// The daily digest of finding requests waiting for each approver.
 	if svc.Vulnerability != nil {
 		w.ControllerManager.Register(controller.NewApprovalDigestController(svc.Vulnerability,

@@ -893,6 +893,13 @@ instead).
   (`internal/app/finding/approval_digest.go`). Muting the digest type in the
   notification preferences opts out of both.
 
+### Which matters ask for a second person
+
+One read and one save cover every matter a second person can be asked for,
+`/api/v1/organization/settings/second-person`
+([spec](../specs/second-person-settings.md)). Turning a rule off or lowering it
+is the owner's alone and takes effect 24 hours later.
+
 ### Approval policy
 
 Every false-positive and accepted-risk request is evaluated by the approval

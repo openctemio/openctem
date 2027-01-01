@@ -303,18 +303,9 @@ func (s *Service) PutSettings(ctx context.Context, tenantID shared.ID, requireAp
 		return nil, err
 	}
 	now := s.now().UTC()
-	st := &dom.Settings{RequireApproval: requireApproval, UpdatedBy: actorID(actx), UpdatedAt: &now}
-	switch {
-	case requireApproval:
-		// on: immediate, no pending switch-off
-	case before.ApprovalRequired(now) && before.ApprovalOffAt != nil:
-		// already switching off: keep the earlier time
-		st.RequireApproval, st.ApprovalOffAt = true, before.ApprovalOffAt
-	case before.ApprovalRequired(now):
-		at := now.Add(dom.ApprovalOffDelay)
-		st.RequireApproval, st.ApprovalOffAt = true, &at
-	}
-	if err := s.repo.PutSettings(ctx, tenantID, st); err != nil {
+	st := before.Chosen(requireApproval, now)
+	st.UpdatedBy, st.UpdatedAt = actorID(actx), &now
+	if err := s.repo.PutSettings(ctx, tenantID, &st); err != nil {
 		return nil, err
 	}
 	ev := auditapp.NewSuccessEvent(auditdom.ActionContentCatalogSettings, auditdom.ResourceTypeContentPackage, tenantID.String()).
@@ -329,7 +320,7 @@ func (s *Service) PutSettings(ctx context.Context, tenantID shared.ID, requireAp
 		ev = ev.WithMessage(fmt.Sprintf("Content catalog approval set to %t", requireApproval))
 	}
 	s.logAudit(ctx, actx, ev)
-	return st, nil
+	return &st, nil
 }
 
 // noticeApprovalOff tells the organization's owners and administrators

@@ -177,6 +177,23 @@ func (s *Settings) ApprovalRequired(now time.Time) bool {
 	return s.RequireApproval && (s.ApprovalOffAt == nil || now.Before(*s.ApprovalOffAt))
 }
 
+// Chosen is the approval option after choosing require at now: turning it
+// on applies at once and cancels a waiting switch-off; turning it off waits
+// ApprovalOffDelay, and choosing off again keeps the time already running.
+// Who saved and when are left for the caller.
+func (s Settings) Chosen(require bool, now time.Time) Settings {
+	switch {
+	case require:
+		return Settings{RequireApproval: true}
+	case s.ApprovalRequired(now) && s.ApprovalOffAt != nil:
+		return Settings{RequireApproval: true, ApprovalOffAt: s.ApprovalOffAt}
+	case s.ApprovalRequired(now):
+		at := now.Add(ApprovalOffDelay).UTC()
+		return Settings{RequireApproval: true, ApprovalOffAt: &at}
+	}
+	return Settings{}
+}
+
 // ImportBatch is a verified bundle to store in one transaction.
 type ImportBatch struct {
 	KeySetVersion        uint64

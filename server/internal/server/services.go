@@ -1445,6 +1445,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// The user service lets AddMember enforce Security.AllowedDomains and lets
 	// the suspend/reactivate notifier resolve the recipient.
 	s.Tenant.SetUserService(s.User)
+	s.Tenant.SetSecondPersonStore(postgres.NewSecondPersonRepository(&postgres.DB{DB: deps.DB}))
 	// A suspended organization takes no new member: accepting its invitation
 	// is refused before anything changes.
 	s.Tenant.SetOrganizationGate(s.OrganizationGate)

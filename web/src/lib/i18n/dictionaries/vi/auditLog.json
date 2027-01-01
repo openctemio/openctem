@@ -705,6 +705,7 @@
   "auditLog.action.scope_target.self_approved": "Người phụ trách đã tự duyệt mục tiêu phạm vi",
   "auditLog.action.scope_target.t2_downgraded": "Đã hạ mục tiêu xuống mức cần duyệt thấp hơn",
   "auditLog.action.scope_target.updated": "Đã cập nhật mục tiêu phạm vi",
+  "auditLog.action.second_person.settings_changed": "Cài đặt người thứ hai đã thay đổi",
   "auditLog.action.secret.delivered": "Đã gửi thông tin bí mật cho sensor",
   "auditLog.action.secret.refused": "Đã từ chối gửi thông tin bí mật",
   "auditLog.action.security.cross_tenant_access": "Chặn truy cập dữ liệu của tổ chức khác",
