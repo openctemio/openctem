@@ -24,6 +24,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/openctemio/openctem/server/internal/app/outbox"
+	"github.com/openctemio/openctem/server/internal/safego"
 	"github.com/openctemio/openctem/server/pkg/domain/asset"
 	"github.com/openctemio/openctem/server/pkg/domain/assetnoticequeue"
 	"github.com/openctemio/openctem/server/pkg/domain/edgeaddr"
@@ -185,7 +186,8 @@ func (n *Notifier) Start(ctx context.Context) {
 	}
 	ctx, n.cancel = context.WithCancel(ctx)
 	n.done = make(chan struct{})
-	go func(done chan struct{}) {
+	done := n.done
+	safego.Go(n.logger, "asset-discovery:sweep", func() {
 		defer close(done)
 		t := time.NewTicker(sweepEvery)
 		defer t.Stop()
@@ -194,10 +196,10 @@ func (n *Notifier) Start(ctx context.Context) {
 			case <-ctx.Done():
 				return
 			case <-t.C:
-				n.Flush(ctx)
+				_ = safego.Run(n.logger, "asset-discovery:tick", func() { n.Flush(ctx) })
 			}
 		}
-	}(n.done)
+	})
 }
 
 // Stop ends the sweep. Queued assets stay queued.
