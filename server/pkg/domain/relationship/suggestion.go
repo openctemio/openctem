@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/openctemio/openctem/server/pkg/domain/asset"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/pagination"
 )
@@ -17,6 +18,15 @@ const (
 	SuggestionDismissed = "dismissed"
 )
 
+// Suggestion origins: who made a suggestion.
+const (
+	OriginPlatform = "platform"
+	OriginCI       = "ci"
+)
+
+// ErrSuggestionNotPending is returned when a suggestion was decided before.
+var ErrSuggestionNotPending = fmt.Errorf("%w: suggestion is not pending", shared.ErrValidation)
+
 // Suggestion represents a suggested relationship between two assets.
 type Suggestion struct {
 	id               shared.ID
@@ -27,6 +37,7 @@ type Suggestion struct {
 	reason           string
 	confidence       float64
 	status           string
+	origin           string
 	reviewedBy       *shared.ID
 	reviewedAt       *time.Time
 	createdAt        time.Time
@@ -72,6 +83,7 @@ func NewSuggestion(
 		reason:           reason,
 		confidence:       confidence,
 		status:           SuggestionPending,
+		origin:           OriginPlatform,
 		createdAt:        now,
 	}, nil
 }
@@ -157,19 +169,30 @@ type SuggestionRepository interface {
 	Create(ctx context.Context, s *Suggestion) error
 	CreateBatch(ctx context.Context, suggestions []*Suggestion) (int, error)
 	GetByID(ctx context.Context, tenantID, id shared.ID) (*Suggestion, error)
-	// ListPending, CountPending and ApproveAll take the caller's data scope:
+	// ListPending, CountPending and AllPending take the caller's data scope:
 	// a non-nil scope keeps only suggestions whose source AND target asset
 	// are in it (nil = every suggestion of the tenant).
 	ListPending(ctx context.Context, tenantID shared.ID, search string, page pagination.Pagination, scope *shared.DataScope) (pagination.Result[*Suggestion], error)
+	AllPending(ctx context.Context, tenantID shared.ID, scope *shared.DataScope) ([]*Suggestion, error)
 	UpdateStatus(ctx context.Context, s *Suggestion) error
 	CountPending(ctx context.Context, tenantID shared.ID, scope *shared.DataScope) (int64, error)
 	DeleteByAssetID(ctx context.Context, tenantID, assetID shared.ID) error
-	DeletePending(ctx context.Context, tenantID shared.ID) error
-	ApproveAll(ctx context.Context, tenantID, reviewerID shared.ID, scope *shared.DataScope) ([]*Suggestion, error)
-	UpdateRelationshipType(ctx context.Context, tenantID, id shared.ID, relType string) error
+	// ReplaceGenerated replaces the platform generator's pending suggestions
+	// of the given types; decisions and other origins stay.
+	ReplaceGenerated(ctx context.Context, tenantID shared.ID, types []string, suggestions []*Suggestion) (int, error)
+	// ApproveWithRelationship approves a pending suggestion and creates its
+	// relationship in one transaction.
+	ApproveWithRelationship(ctx context.Context, s *Suggestion, rel *asset.Relationship) error
+	UpdateRelationshipType(ctx context.Context, tenantID, id shared.ID, relType string, reviewerID shared.ID) error
 }
 
 // Errors.
 var (
 	ErrSuggestionNotFound = fmt.Errorf("%w: suggestion not found", shared.ErrNotFound)
 )
+
+// Origin is who made the suggestion.
+func (s *Suggestion) Origin() string { return s.origin }
+
+// SetOrigin records who made the suggestion.
+func (s *Suggestion) SetOrigin(origin string) { s.origin = origin }

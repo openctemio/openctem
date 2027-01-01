@@ -71,6 +71,7 @@ var mcpReachLines = map[string][]string{
 	"propose_finding_status":   {"finding_id"},
 	"read_with":                {},
 	"report_fix":               {"finding_id"},
+	"request_retest":           {"finding_id"},
 	"search_assets":            {},
 	"search_knowledge":         {},
 	"undo_change":              {"change_id"},
@@ -298,7 +299,7 @@ func TestMCP_EveryToolReadsWhatItsPersonReads(t *testing.T) {
 					if name == "get_status" {
 						one = map[string]any{"kind": "finding", "id": id}
 					}
-					if name == "update_findings" {
+					if name == "update_findings" || name == "request_retest" {
 						one["finding_ids"] = []string{id}
 					}
 					if name == "undo_change" {

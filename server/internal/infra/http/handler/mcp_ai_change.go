@@ -34,6 +34,7 @@ var mcpUnrecordedChanges = map[string]string{
 	toolNameWithdrawRequest:     "withdraws a request that waits for a person; the finding does not change",
 	toolNameDraftPentestFinding: "creates a new draft; there is no earlier value to put back",
 	toolNameUndoChange:          "puts recorded values back and marks that record; an undo is not undone",
+	toolNameRequestRetest:       "asks for a check, which has its own record with the person and the application; asking changes no field of a finding",
 }
 
 // argNote and argJustification are why, in report_fix and in

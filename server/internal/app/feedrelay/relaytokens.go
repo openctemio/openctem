@@ -57,6 +57,8 @@ type RelayToken struct {
 	ID        string    `json:"id"`
 	ExpiresAt time.Time `json:"expires_at"`
 	Reason    string    `json:"reason,omitempty"`
+	// IssuedAt is zero for a token issued by an earlier release.
+	IssuedAt time.Time `json:"issued_at,omitzero"`
 }
 
 // pendingTokens returns the relay tokens, the legacy bootstrap token
@@ -70,14 +72,17 @@ func pendingTokens(m feedSetting) []RelayToken {
 }
 
 // RegisterRelayToken records a relay token in the feed delivery setting.
-// When the setting was never written (a new installation) it is created in
-// relay mode; an existing setting keeps its mode and designated sensors.
-// It reports whether it created the setting (relay mode seeded).
-func RegisterRelayToken(ctx context.Context, settings platformsetting.Repository, tok RelayToken, now time.Time) (bool, error) {
+// When the setting was never written and the vulnerability feed was never
+// delivered (a new installation) it is created in relay mode; when the feed
+// was delivered before, the installation reaches it, and the setting is
+// created in direct mode. An existing setting keeps its mode and designated
+// sensors. It reports whether it seeded relay mode.
+func RegisterRelayToken(ctx context.Context, settings platformsetting.Repository, tok RelayToken, delivered bool, now time.Time) (bool, error) {
 	if _, err := shared.IDFromString(tok.ID); err != nil {
 		return false, ErrInvalid
 	}
 	tok.Reason = printable(tok.Reason, maxReasonLen)
+	tok.IssuedAt = now.UTC()
 	store := consolesetting.NewStore[feedSetting](settings, ModeKey)
 	store.SetClock(func() time.Time { return now })
 	for range 5 {
@@ -85,8 +90,12 @@ func RegisterRelayToken(ctx context.Context, settings platformsetting.Repository
 		if err != nil {
 			return false, err
 		}
-		if !meta.Stored {
+		seed := !meta.Stored && !delivered
+		switch {
+		case seed:
 			m = feedSetting{Mode: ModeRelay}
+		case !meta.Stored:
+			m = feedSetting{Mode: ModeDirect}
 		}
 		list := pendingTokens(m)
 		if slices.ContainsFunc(list, func(t RelayToken) bool { return t.ID == tok.ID }) {
@@ -101,7 +110,7 @@ func RegisterRelayToken(ctx context.Context, settings platformsetting.Repository
 		if errors.Is(err, platformsetting.ErrVersionConflict) {
 			continue
 		}
-		return err == nil && !meta.Stored, err
+		return err == nil && seed, err
 	}
 	return false, platformsetting.ErrVersionConflict
 }
@@ -129,7 +138,12 @@ func (s *Service) designatePending(ctx context.Context, now time.Time) {
 		return
 	}
 	pending := pendingTokens(m)
-	next := feedSetting{Mode: m.Mode, SensorIDs: slices.Clone(m.SensorIDs), OverLimit: slices.Clone(m.OverLimit)}
+	// Everything the setting holds is carried over: an administrator's
+	// choice and the origin of the relays included.
+	next := m
+	next.SensorIDs, next.OverLimit = slices.Clone(m.SensorIDs), slices.Clone(m.OverLimit)
+	next.HostRelays = slices.Clone(m.HostRelays)
+	next.BootstrapToken, next.RelayTokens = "", nil
 	// Converting a legacy bootstrap token alone is no change: a write
 	// restarts the offline alert's grace.
 	changed := false
@@ -151,6 +165,7 @@ func (s *Service) designatePending(ctx context.Context, now time.Time) {
 	if !changed {
 		return
 	}
+	next.HostRelays = designatedOnly(next.HostRelays, next.SensorIDs)
 	if _, err := s.setting.Put(ctx, next, meta.Version, shared.ID{}); err != nil {
 		s.logger.Warn("feed relay: designate relay sensors", "error", logger.SanitizeError(err))
 		return
@@ -188,7 +203,11 @@ func (s *Service) resolveToken(ctx context.Context, t RelayToken, next *feedSett
 	sn, err := s.sensors.GetByID(ctx, *id)
 	// eligible: an active platform (instance, no tenant) sensor that
 	// reports feed.relay@1. An organization's sensor never relays.
-	if err != nil || !eligible(sn) {
+	ok := false
+	if err == nil {
+		ok, err = s.mayRelay(ctx, sn)
+	}
+	if err != nil || !ok {
 		if past(eligibleGrace) {
 			s.logger.Warn("feed relay: the sensor of a relay token never became a relay", "token_id", t.ID, "sensor_id", id.String())
 			return false, nil, ""
@@ -197,6 +216,7 @@ func (s *Service) resolveToken(ctx context.Context, t RelayToken, next *feedSett
 	}
 	sid := id.String()
 	if slices.Contains(next.SensorIDs, sid) {
+		recordHostRelay(next, sid, t)
 		return false, nil, ""
 	}
 	if len(next.SensorIDs) >= MaxRelays {
@@ -220,6 +240,7 @@ func (s *Service) resolveToken(ctx context.Context, t RelayToken, next *feedSett
 		return false, nil, sid
 	}
 	next.SensorIDs = append(next.SensorIDs, sid)
+	recordHostRelay(next, sid, t)
 	next.OverLimit = slices.DeleteFunc(next.OverLimit, func(o string) bool { return o == sid })
 	return false, &designation{sensorID: sid, tokenID: t.ID, reason: t.Reason}, ""
 }

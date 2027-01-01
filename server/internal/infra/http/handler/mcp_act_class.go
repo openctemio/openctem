@@ -21,6 +21,7 @@ const (
 	toolNameReportFix            = "report_fix"
 	toolNameDraftPentestFinding  = "draft_pentest_finding"
 	toolNameUndoChange           = "undo_change"
+	toolNameRequestRetest        = "request_retest"
 )
 
 // mcpActClasses is the class of every tool that changes data, reviewed here and
@@ -36,6 +37,8 @@ var mcpActClasses = map[string]actClass{ //nolint:gochecknoglobals // the one re
 	// A fix claim queues a check that reaches the target.
 	toolNameReportFix:           actOther,
 	toolNameDraftPentestFinding: actOther,
+	// A check reaches the target.
+	toolNameRequestRetest: actOther,
 }
 
 func classOfAct(tool string) actClass { return mcpActClasses[tool] }

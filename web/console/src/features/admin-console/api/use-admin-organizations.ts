@@ -20,15 +20,19 @@ export interface OrganizationQuery {
   owner?: '' | 'none' | 'present'
   /** The platform status; '' for every organization. */
   status?: '' | 'active' | 'suspended' | 'pending_deletion'
+  /** refused: has a live automation whose owner may not ask the AI. */
+  ai?: '' | 'refused'
   page?: number
   perPage?: number
 }
 
-function listPath({ search, owner, status, page = 1, perPage = 25 }: OrganizationQuery): string {
+function listPath(query: OrganizationQuery): string {
+  const { search, owner, status, ai, page = 1, perPage = 25 } = query
   const q = new URLSearchParams({ page: String(page), per_page: String(perPage) })
   if (search?.trim()) q.set('search', search.trim())
   if (owner) q.set('owner', owner)
   if (status) q.set('status', status)
+  if (ai) q.set('ai', ai)
   return `/tenants?${q.toString()}`
 }
 

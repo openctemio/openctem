@@ -250,6 +250,14 @@ func withReadiness(h *handler.ScanWorkflowHandler, scans *scanapp.Service) *hand
 	return h
 }
 
+// findingDetails builds the reader of a finding's details for an application.
+func findingDetails(repos *Repositories, log *logger.Logger) *findingdetails.Service {
+	s := findingdetails.NewService(repos.FindingEvidence, repos.FindingComment, repos.FindingActivity)
+	s.SetFlows(repos.DataFlow, log)
+	s.SetSecretPlaces(repos.Finding)
+	return s
+}
+
 // NewHandlers creates all HTTP handlers.
 func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	cfg := deps.Config
@@ -668,7 +676,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		// The scope notice names the organization's asset total only to a
 		// person whose role reads all of it in the web console.
 		mcpHandler.SetFullDataRoles(svc.DataScope)
-		mcpHandler.SetFindingDetails(findingDetails(repos), cfg.MCP.DetailsPerHour)
+		mcpHandler.SetFindingDetails(findingDetails(repos, log), cfg.MCP.DetailsPerHour)
 		mcpAuth = apiKeyAuth.Handler
 	}
 	aiTriageHandler := handler.NewAITriageHandler(svc.AITriage, log)
@@ -772,6 +780,9 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 			if svc.FindingActions != nil {
 				mcpHandler.SetFindingAssigners(svc.Vulnerability, svc.FindingActions)
 			}
+		}
+		if svc.Retest != nil {
+			mcpHandler.SetRetestTool(svc.Retest)
 		}
 		mcpConnections.SetPresser(mcpHandler)
 		setMCPActLimits(mcpHandler, middleware.NewRedisAuthRateLimitBackend(deps.RedisClient, log), log)
@@ -2586,11 +2597,8 @@ func bootstrapSession(cfg *config.Config, svc *Services, h routes.Handlers) hand
 	if svc.Vulnerability != nil {
 		vulns := svc.Vulnerability
 		boot.PendingApprovalCount = func(ctx context.Context, tenantID shared.ID) (int, error) {
-			page, err := vulns.ListApprovals(ctx, tenantID.String(), string(vulnerability.ApprovalStatusPending), "", 1, 1)
-			if err != nil {
-				return 0, err
-			}
-			return int(page.StatusCounts[vulnerability.ApprovalStatusPending]), nil
+			// Only asked for a person with findings:approve.
+			return vulns.CountApprovalsToDecide(ctx, tenantID.String(), middleware.GetUserID(ctx), true)
 		}
 		boot.ReadyToCloseCount = func(ctx context.Context, tenantID shared.ID) (int, error) {
 			return vulns.CountClosureProposals(ctx, tenantID.String())
@@ -2915,12 +2923,4 @@ func newRemediationCampaignHandler(svc *exposure.RemediationCampaignService, db 
 	h := handler.NewRemediationCampaignHandler(svc, log)
 	h.SetMemberNamer(postgres.NewScopeActorRepository(db))
 	return h
-}
-
-// findingDetails is the service behind the parts of one finding an AI
-// application may ask for.
-func findingDetails(repos *Repositories) *findingdetails.Service {
-	s := findingdetails.NewService(repos.FindingEvidence, repos.FindingComment, repos.FindingActivity)
-	s.SetSecretPlaces(repos.Finding)
-	return s
 }

@@ -1016,6 +1016,14 @@ migration `notification_grouping`):
    a burst reaches its group in seconds (measured: 5,000 raises absorbed in
    about 20 s on a test database and sent as 2 messages).
 
+**Escalations over the flood budget.** Past 50 moves to P0 per organization
+per hour (per server process), `PriorityFloodGuard` does not drop the rest:
+their events carry `notification_group_only`, so a channel that takes
+`finding_priority_escalated` tells them in a grouped message only (a count and
+a link that opens those findings), also when grouping or "urgent at once" is
+set otherwise for it. A long flood makes a summary at most every 15 minutes.
+Priority changes open no ticket by themselves.
+
 **The grouped message** (`notifymsg.BuildGroup`):
 
 ```
