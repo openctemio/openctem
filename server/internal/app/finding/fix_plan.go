@@ -171,9 +171,16 @@ func notStarted(status vulnerability.FindingStatus) bool {
 }
 
 // ownTaskFindings are the findings of a live remediation task whose assignee
-// is uid, or whose team has uid. None for an API key.
+// is uid, or whose team has uid. None for an API key, nor for a connection
+// that does not follow its person's rights.
 func (s *FindingActionsService) ownTaskFindings(ctx context.Context, tid, uid shared.ID, findings []*vulnerability.Finding) map[shared.ID]bool {
 	own := map[shared.ID]bool{}
+	if s.dataScope == nil {
+		return own
+	}
+	if c := s.dataScope.CallerOf(ctx); c.APIKey && !c.FollowsPerson {
+		return own
+	}
 	s.addTaskOwners(ctx, tid, uid, findings, own)
 	return own
 }

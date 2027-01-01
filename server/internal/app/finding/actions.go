@@ -1350,7 +1350,9 @@ func (s *FindingActionsService) FixAppliers(ctx context.Context, tenantID, userI
 	for _, f := range findings {
 		out[f.ID()] = s.canMarkFixApplied(userID, groupIDSet, findingGroupMap, owned, f)
 	}
-	s.addTaskOwners(ctx, tenantID, userID, findings, out)
+	if s.dataScope != nil && !s.dataScope.CallerOf(ctx).APIKey {
+		s.addTaskOwners(ctx, tenantID, userID, findings, out)
+	}
 	return out
 }
 
@@ -1358,13 +1360,13 @@ func (s *FindingActionsService) FixAppliers(ctx context.Context, tenantID, userI
 // is an active member of the team that owns, the live task holding the
 // finding. It is computed per call (nothing stored), so it ends when the
 // owner changes, the finding leaves the task, the task closes or the
-// membership ends. A lookup failure narrows, never widens; an API key never
-// qualifies (it is no person).
+// membership ends. A lookup failure narrows, never widens. The callers decide
+// which delegated credentials count as the person.
 func (s *FindingActionsService) addTaskOwners(ctx context.Context, tenantID, userID shared.ID, findings []*vulnerability.Finding, out map[shared.ID]bool) {
 	if s.dataScope == nil {
 		return
 	}
-	if c := s.dataScope.CallerOf(ctx); c.APIKey || (c.UserID != "" && c.UserID != userID.String()) {
+	if c := s.dataScope.CallerOf(ctx); c.UserID != "" && c.UserID != userID.String() {
 		return
 	}
 	var rest []shared.ID

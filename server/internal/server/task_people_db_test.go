@@ -26,20 +26,22 @@ func (r *mcpPermRig) taskVersion(task string) int {
 	return v
 }
 
-// readsFinding is every way p reads the finding: the API, its list and the
-// MCP tool.
-func (r *mcpPermRig) readsFinding(p mcpPerson, finding string) map[string]bool {
+// readsFinding is every way p reads the finding: the API, its list, the task's
+// findings and the MCP tool.
+func (r *mcpPermRig) readsFinding(p mcpPerson, task, finding string) map[string]bool {
 	r.t.Helper()
 	code, _ := r.call(p.web, http.MethodGet, "/api/v1/findings/"+finding, nil)
 	list, body := r.call(p.web, http.MethodGet, "/api/v1/findings?per_page=100", nil)
 	if list != http.StatusOK {
 		r.t.Fatalf("list findings: %d %.300s", list, body)
 	}
+	of, members := r.call(p.web, http.MethodGet, "/api/v1/remediation/tasks/"+task+"/members", nil)
 	app := r.act(p, "get_finding", map[string]any{"finding_id": finding})
 	return map[string]bool{
-		"api":  code == http.StatusOK,
-		"list": strings.Contains(body, finding),
-		"mcp":  !strings.Contains(app, "not_found"),
+		"api":     code == http.StatusOK,
+		"list":    strings.Contains(body, finding),
+		"members": of == http.StatusOK && strings.Contains(members, finding),
+		"mcp":     strings.Contains(app, finding) && !strings.Contains(app, "not_found"),
 	}
 }
 
@@ -81,13 +83,16 @@ func TestAccessThroughATaskEndsWithTheTask(t *testing.T) {
 				r.exec(`INSERT INTO group_members (group_id, user_id) VALUES ($1, $2)`, team, p.id.String())
 				r.exec(`UPDATE remediation_tasks SET assignee_user_id = NULL, assignee_group_id = $2 WHERE id = $1`, task, team)
 			}
-			for way, ok := range r.readsFinding(p, finding) {
-				if !ok {
+			// The relation opens the finding itself and the task's findings; the
+			// general list stays the asset scope's.
+			held := r.readsFinding(p, task, finding)
+			for _, way := range []string{"api", "members"} {
+				if !held[way] {
 					t.Fatalf("while the task is theirs, %s refuses the finding", way)
 				}
 			}
 			c.end(p, task, team)
-			for way, ok := range r.readsFinding(p, finding) {
+			for way, ok := range r.readsFinding(p, task, finding) {
 				if ok {
 					t.Errorf("after the task was %s, %s still reads the finding", name, way)
 				}
@@ -175,6 +180,7 @@ func TestFindingTimelineNamesPeopleWithoutAddresses(t *testing.T) {
 	if strings.Contains(body, address) {
 		t.Errorf("the API timeline carries an address: %.900s", body)
 	}
+	r.allowDetails(r.tenantA, reader)
 	app := r.act(reader, "get_finding", map[string]any{"finding_id": r.findingIn, "include": []string{"history", "comments"}})
 	if !strings.Contains(app, "parts") || strings.Contains(app, address) {
 		t.Errorf("the MCP history: %.900s", app)
@@ -204,6 +210,18 @@ func TestMCP_ReportFixNeverConfirms(t *testing.T) {
 	}
 	if n := confirmEntries(); n != "0" {
 		t.Errorf("%s entries confirm the finding in the fixer's name", n)
+	}
+
+	// A connection that does not follow its person is not the assignee, as an
+	// API key is not.
+	other := r.seedFinding(r.tenantA, r.assetIn)
+	r.exec(`INSERT INTO remediation_task_members (tenant_id, task_id, finding_id, role, join_source)
+		VALUES ($1, $2, $3, 'primary', 'manual')`, r.tenantA.String(), task, other)
+	before := r.statusOf(other)
+	r.exec(`UPDATE mcp_oauth_grants SET reach_follows_person = false, full_data = false WHERE user_id = $1`, p.id.String())
+	out = r.confirmed(p, "report_fix", map[string]any{"finding_ids": []string{other}, "note": "patched"})
+	if got := r.statusOf(other); got != before {
+		t.Errorf("a narrow connection reported through the task: %s, %.600s", got, out)
 	}
 }
 
@@ -345,7 +363,8 @@ func TestGivingWorkConfirmsOnlyWithTheRight(t *testing.T) {
 	if who != member.id.String() {
 		t.Errorf("confirmed in the name of %s, want the person who gave the work", who)
 	}
-	code, body = r.call(fixer.web, http.MethodPost, base+"/resolve", map[string]any{"note": "patched"})
+	code, body = r.call(fixer.web, http.MethodPost, base+"/resolve",
+		map[string]any{"version": r.taskVersion(task), "note": "patched"})
 	if code != http.StatusOK || r.statusOf(finding) != "fix_applied" {
 		t.Errorf("the fixer reports it: %d %s %.400s", code, r.statusOf(finding), body)
 	}

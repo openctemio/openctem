@@ -450,7 +450,15 @@ func httpDataScopeCaller(ctx context.Context) datascope.Caller {
 		IsAdmin: middleware.ReadsAsAdmin(ctx),
 		IsOwner: middleware.ReadsAsOwner(ctx),
 		APIKey:  middleware.ReadsOnOwnScope(ctx),
+
+		FollowsPerson: followsPerson(ctx),
 	}
+}
+
+// followsPerson reports an MCP connection that follows its person's rights.
+func followsPerson(ctx context.Context) bool {
+	p := middleware.GetMCPPrincipal(ctx)
+	return p != nil && p.FollowsPerson && middleware.GetAuthProvider(ctx) == middleware.AuthProviderMCPOAuth
 }
 
 // scanOwnerActivity answers for a scan's owner with the rule for every stored
