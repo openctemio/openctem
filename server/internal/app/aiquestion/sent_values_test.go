@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/openctemio/openctem/server/internal/app/aipolicy"
+	"github.com/openctemio/openctem/server/internal/app/codeview/codeviewtest"
 	"github.com/openctemio/openctem/server/pkg/aimask"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/safetext"
@@ -86,6 +87,7 @@ func TestRead_KeepsNoValueThatWasSent(t *testing.T) {
 				}
 				in := Input{Finding: finding(t, vulnerability.FindingSourceDAST, "title", "text", ""), Ceiling: aipolicy.ClassRestricted, Masker: masker}
 				put(&in, c.in)
+				in.Hidden = codeviewtest.Loaded(t, nil, in.Finding)
 				q, err := New(in)
 				if err != nil {
 					t.Fatal(err)

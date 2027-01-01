@@ -8,7 +8,7 @@ import AISettingsPage from '../page'
 const { router } = vi.hoisted(() => ({ router: { replace: vi.fn(), push: vi.fn() } }))
 
 let canEdit = true
-let perms: string[] = ['ai_knowledge:read', 'audit:read']
+let perms: string[] = ['ai:knowledge:read', 'audit:read']
 const base = {
   enabled: false,
   source: 'platform',
@@ -113,7 +113,7 @@ describe('Settings > AI', () => {
     assistant = asking
     reason = 'not_enabled'
     platformConfigured = true
-    perms = ['ai_knowledge:read', 'audit:read', 'ai_triage:trigger']
+    perms = ['ai:knowledge:read', 'audit:read', 'ai:work:assign']
     limit = 0
     used = 0
     window.history.replaceState(null, '', '/settings/ai')
@@ -124,9 +124,9 @@ describe('Settings > AI', () => {
     render(<AISettingsPage />)
     expect(screen.getByText(/no finding content is sent/)).toBeInTheDocument()
     expect(screen.getByText('What is sent')).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('switch', { name: /Turn on AI triage/ }))
+    await userEvent.click(screen.getByRole('switch', { name: /Turn on AI check/ }))
     expect(update).not.toHaveBeenCalled()
-    expect(screen.getByText('Turn on AI triage?')).toBeInTheDocument()
+    expect(screen.getByText('Turn on AI check?')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Turn on' }))
     await waitFor(() => expect(update).toHaveBeenCalledWith({ enabled: true }))
   })
@@ -136,7 +136,7 @@ describe('Settings > AI', () => {
     reason = undefined
     update.mockResolvedValue({ ...base, enabled: false })
     render(<AISettingsPage />)
-    await userEvent.click(screen.getByRole('switch', { name: /Turn on AI triage/ }))
+    await userEvent.click(screen.getByRole('switch', { name: /Turn on AI check/ }))
     await waitFor(() => expect(update).toHaveBeenCalledWith({ enabled: false }))
   })
 
@@ -144,25 +144,25 @@ describe('Settings > AI', () => {
     settings = { ...base, enabled: true, enabled_at: '2026-10-19T00:00:00Z', enabled_by: 'upgrade' }
     reason = undefined
     render(<AISettingsPage />)
-    expect(screen.getByText(/used AI triage before this setting existed/)).toBeInTheDocument()
+    expect(screen.getByText(/used AI check before this setting existed/)).toBeInTheDocument()
   })
 
   it('is read-only for someone who may not change it', () => {
     canEdit = false
     render(<AISettingsPage />)
-    expect(screen.getByRole('switch', { name: /Turn on AI triage/ })).toBeDisabled()
+    expect(screen.getByRole('switch', { name: /Turn on AI check/ })).toBeDisabled()
     expect(screen.getByText(/Only owners and administrators/)).toBeInTheDocument()
   })
 
   describe('says why the AI triage button is missing', () => {
-    const title = 'AI triage button is not shown'
+    const title = 'AI check button is not shown'
     const on = { ...base, enabled: true, enabled_at: '2026-10-19T00:00:00Z' }
 
     it('names both reasons when AI is off and no provider is set up', () => {
       platformConfigured = false
       render(<AISettingsPage />)
       const notice = screen.getByRole('status', { name: title })
-      expect(notice).toHaveTextContent('AI triage is off. Turn it on below.')
+      expect(notice).toHaveTextContent('AI check is off. Turn it on below.')
       expect(notice).toHaveTextContent('No AI provider is set up.')
       expect(screen.getByRole('button', { name: /Source/ })).toHaveTextContent('Not set up')
       expect(screen.getByRole('button', { name: /Source/ })).not.toHaveTextContent('Platform AI')
@@ -181,14 +181,14 @@ describe('Settings > AI', () => {
       render(<AISettingsPage />)
       const notice = screen.getByRole('status', { name: title })
       expect(notice).toHaveTextContent(text)
-      expect(notice).not.toHaveTextContent('AI triage is off.')
+      expect(notice).not.toHaveTextContent('AI check is off.')
     })
 
     it('tells a reader who turns it on', () => {
       canEdit = false
       render(<AISettingsPage />)
       expect(screen.getByRole('status', { name: title })).toHaveTextContent(
-        'AI triage is off. An owner or administrator turns it on.'
+        'AI check is off. An owner or administrator turns it on.'
       )
     })
 
@@ -198,7 +198,7 @@ describe('Settings > AI', () => {
       perms = []
       render(<AISettingsPage />)
       expect(screen.getByRole('status', { name: title })).toHaveTextContent(
-        'Your role does not include starting AI triage.'
+        'Your role does not include giving findings to AI.'
       )
     })
 
@@ -374,11 +374,11 @@ describe('Settings > AI', () => {
       settings = own
       open()
       await userEvent.type(screen.getByLabelText('Model'), '-large')
-      await userEvent.click(screen.getByRole('switch', { name: /Turn on AI triage/ }))
+      await userEvent.click(screen.getByRole('switch', { name: /Turn on AI check/ }))
       await waitFor(() => expect(settings.enabled).toBe(false))
       expect(update).toHaveBeenCalledWith({ enabled: false })
       await waitFor(() =>
-        expect(screen.getByRole('switch', { name: /Turn on AI triage/ })).not.toBeChecked()
+        expect(screen.getByRole('switch', { name: /Turn on AI check/ })).not.toBeChecked()
       )
       expect(screen.getByLabelText('Model')).toHaveValue('m-large')
       expect(bar()).toBeInTheDocument()

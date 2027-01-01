@@ -16,6 +16,7 @@ import {
   SettingsBlock,
   SettingsSection,
 } from '@/features/shared'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -38,7 +39,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { KeyRound, Plus, Ban, Copy, Check, ShieldCheck, RefreshCw } from 'lucide-react'
+import { KeyRound, Plus, Ban, Copy, Check, ShieldCheck, RefreshCw, PauseCircle } from 'lucide-react'
 import {
   useScimTokens,
   useCreateScimToken,
@@ -50,6 +51,7 @@ import {
   SCIM_TOKEN_LIFETIME_DAYS,
   type ScimToken,
 } from '@/features/scim-tokens/types/scim-token.types'
+import { useCopied } from '@/hooks/use-copied'
 import { copyToClipboard } from '@/lib/clipboard'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import { toast } from 'sonner'
@@ -57,7 +59,7 @@ import { usePermissions } from '@/lib/permissions'
 import { ScimGroupRoles } from '@/features/scim-tokens/components/scim-group-roles'
 import { useTranslation } from '@/context/i18n-provider'
 import { ExtensionSlot } from '@/lib/extension/slot'
-import { formatDate } from '@/lib/app-locale'
+import { formatDate, formatDateTime } from '@/lib/app-locale'
 import { BreakText } from '@/features/shared/components/break-text'
 
 function scimOwnerOnlyReason(tr: ReturnType<typeof useTranslation>['t']): string {
@@ -182,12 +184,11 @@ function GenerateTokenDialog({
 
 function RevealTokenDialog({ value, onClose }: { value: string; onClose: () => void }) {
   const { t: tr } = useTranslation()
-  const [copied, setCopied] = useState(false)
+  const { copied, markCopied } = useCopied(1500)
   async function copy() {
     const ok = await copyToClipboard(value)
     if (ok) {
-      setCopied(true)
-      setTimeout(() => setCopied(false), 1500)
+      markCopied()
     } else {
       toast.error(tr('settings.keys.copyFailed', 'Copy failed'))
     }
@@ -235,7 +236,7 @@ function RevealTokenDialog({ value, onClose }: { value: string; onClose: () => v
 function ScimEndpointCard() {
   const { t: tr } = useTranslation()
   const [baseURL, setBaseURL] = useState('')
-  const [copied, setCopied] = useState(false)
+  const { copied, markCopied } = useCopied(1500)
   useEffect(() => {
     if (typeof window !== 'undefined') {
       setBaseURL(`${window.location.origin}/scim/v2`)
@@ -244,8 +245,7 @@ function ScimEndpointCard() {
   async function copy() {
     const ok = await copyToClipboard(baseURL)
     if (ok) {
-      setCopied(true)
-      setTimeout(() => setCopied(false), 1500)
+      markCopied()
     } else {
       toast.error(tr('settings.keys.copyFailed', 'Copy failed'))
     }
@@ -561,6 +561,19 @@ export default function ScimTokensPage() {
           </div>
         ) : (
           <>
+            {data?.paused_since && (
+              <Alert>
+                <PauseCircle className="size-4" />
+                <AlertTitle>{tr('settings.scim.paused', 'Directory sync is paused')}</AlertTitle>
+                <AlertDescription>
+                  {tr(
+                    'settings.scim.pausedWhat',
+                    'Since {at}. Your platform administrator has locked sign-in, so no change from your identity provider arrives until it is unlocked. People who leave are not removed automatically meanwhile. Tokens and group roles can still be changed.',
+                    { at: formatDateTime(new Date(data.paused_since)) }
+                  )}
+                </AlertDescription>
+              </Alert>
+            )}
             <ScimEndpointCard />
 
             <div>

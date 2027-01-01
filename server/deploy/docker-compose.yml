@@ -238,6 +238,49 @@ services:
     logging: *default-logging
 
   # ---------------------------------------------------------------------------
+  # Refuses a database a newer release migrated (a downgrade), before anything
+  # touches it: db-roles re-grants rights with this release's rules on every
+  # table and function, which would undo what a newer release restricted, and
+  # migrate's own refusal comes after it. It reads the applied migrations and
+  # changes nothing; it runs this release's migrations image, as the superuser
+  # because on a fresh database the migrator does not exist yet.
+  db-check:
+    image: ${MIGRATIONS_IMAGE:-ghcr.io/openctemio/migrations}:${API_VERSION:-${OPENCTEM_VERSION:?OPENCTEM_VERSION is not set (run ./setup.sh, or set it in .env)}}
+    # A migrations image older than this file has no `check` command; the
+    # wrapper then says what to do (API_VERSION or MIGRATIONS_IMAGE pinned).
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        out=$$(openctem-migrate "$$@" 2>&1) && rc=0 || rc=$$?
+        printf '%s\n' "$$out"
+        case "$$out" in
+          *'unknown command "check"'*)
+            echo "db-check: the migrations image is older than this compose file and cannot check the database." >&2
+            echo "db-check: remove the API_VERSION or MIGRATIONS_IMAGE override from .env, or run that release's own docker-compose.yml." >&2 ;;
+        esac
+        exit "$$rc"
+      - db-check
+    command:
+      - "-path=/migrations"
+      - "-database"
+      - "postgres://${DB_SUPERUSER:-${DB_USER:-openctem}}@${DB_HOST:-postgres}:${DB_PORT:-5432}/${DB_NAME:-openctem}?sslmode=${DB_SSLMODE:-require}"
+      - "check"
+    environment:
+      PGPASSWORD: ${DB_SUPERUSER_PASSWORD:-${DB_PASSWORD:?DB_PASSWORD is required}}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - openctem
+    restart: "no"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    logging: *default-logging
+
+  # ---------------------------------------------------------------------------
   # Least-privilege roles (D-6, docs/deployment/database-roles.md). When
   # DB_MIGRATE_USER is set, this one-shot job connects as the Postgres
   # superuser and (re)applies postgres/least-privilege-roles.sql: the migrator
@@ -290,6 +333,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      db-check:
+        condition: service_completed_successfully
     networks:
       - openctem
     restart: "no"
@@ -349,6 +394,9 @@ services:
     environment:
       APP_NAME: openctem
       APP_ENV: ${APP_ENV:-production}
+      # The console shows the command of this kind of install when the
+      # platform cannot download the threat feeds itself.
+      OPENCTEM_INSTALL_KIND: compose
       SERVER_HOST: 0.0.0.0
       SERVER_PORT: 8080
       # The console API on its own internal listener (plain HTTP on the stack's
@@ -672,7 +720,9 @@ services:
   # This one-shot job gives the bundled Postgres and Redis certificates from a
   # private CA kept in the datastore-tls volume (the API verifies Redis against
   # it). Using managed Postgres/Redis instead: set DB_HOST/REDIS_HOST (and
-  # REDIS_TLS_CA_FILE if their CA is not public) and drop these services.
+  # REDIS_TLS_CA_FILE if their CA is not public). Keep these services in the
+  # file (other services depend on them); they start and stay unused.
+  # backup.sh backs up and restores the database DB_HOST names.
   datastore-tls:
     image: ${POSTGRES_IMAGE:-postgres}:${POSTGRES_VERSION:-17} # only for its openssl
     entrypoint: ["/bin/sh", "-c"]

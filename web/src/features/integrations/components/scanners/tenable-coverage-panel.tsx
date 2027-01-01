@@ -29,6 +29,7 @@ import { formatDateSafe } from '@/lib/format-date'
 import { Can, Permission } from '@/lib/permissions'
 import { toDisplayText } from '@/lib/untrusted-text'
 import { useTranslation } from '@/context/i18n-provider'
+import { formatPercent } from '@/lib/format-metric'
 
 type Translate = ReturnType<typeof useTranslation>['t']
 
@@ -209,7 +210,7 @@ export function TenableCoveragePanel({
       value: isLoading
         ? '…'
         : freshness && freshness.total_scannable > 0
-          ? `${freshness.coverage_percent.toFixed(1)}%`
+          ? formatPercent(freshness.coverage_percent)
           : notEnough,
       hint: freshness
         ? t(

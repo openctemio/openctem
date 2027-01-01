@@ -37,16 +37,17 @@ const (
 	ScopeTasksRead Scope = "mcp:tasks.read"
 	// ScopeFindingsComment lets a write tool add comments to findings
 	// (findings:comment, never findings:severity or findings:write). Each
-	// one asks the person first unless the connection runs at once
-	// (Grant.AsksFirst), so the title does not promise it.
+	// one is added at once unless asking is on (Grant.AsksFirst, aiact), so
+	// the title does not promise either.
 	// Never offered up front: only through an insufficient_scope challenge,
 	// and only when the organization allows it.
 	ScopeFindingsComment Scope = "mcp:findings.comment"
 	// ScopeFindingsPropose lets a proposal tool file a false-positive or
 	// accepted-risk request in the person's name (findings:write or
 	// findings:request, as the REST request route; the token carries only
-	// what the person holds). The request decides nothing:
-	// another person approves it, never the person it was filed for. Like
+	// what the person holds). A connection with this scope alone decides
+	// nothing: it files a request. Who may approve it follows the
+	// organization's approval level. Like
 	// every write scope it is only granted through an insufficient_scope
 	// challenge, and only when the organization allows it.
 	ScopeFindingsPropose Scope = "mcp:findings.propose"
@@ -59,7 +60,7 @@ const (
 	// out (aiact.Carried).
 	ScopeRead Scope = "mcp:read"
 	// ScopeWorkTake lets the application take the work its person gives it
-	// (ai_work:take). It is on a connection exactly as long as the person
+	// (ai:work:assign_own). It is on a connection exactly as long as the person
 	// agreed to a kind of work, whether the application asked for it or not
 	// (docs/specs/agent-work.md).
 	ScopeWorkTake Scope = "mcp:work.take"
@@ -124,7 +125,7 @@ var catalog = map[Scope]scopeInfo{ //nolint:gochecknoglobals // fixed scope tabl
 	},
 	ScopeFindingsPropose: {
 		perms: []permission.Permission{permission.FindingsWrite, permission.FindingsRequest},
-		title: "Propose false positives and accepted risks, each decided by another person",
+		title: "Propose false positives and accepted risks",
 		write: true,
 	},
 	ScopePentestDraft: {
@@ -153,12 +154,12 @@ var catalog = map[Scope]scopeInfo{ //nolint:gochecknoglobals // fixed scope tabl
 			// Only to ask for a re-check: no tool under this scope closes a finding.
 			permission.FindingsVerify,
 		},
-		title: "Work on findings for you: confirm, assign, change severity, create fix tasks and ask for a re-check. It asks you each time unless you allow otherwise",
+		title: "Work on findings for you: confirm, assign, change severity, create fix tasks and ask for a re-check",
 		write: true,
 	},
 	ScopeWrite: {
 		perms: carried(false),
-		title: "Work for you: the changes you may make yourself, apart from administration, approvals, secrets and starting your organization's AI. Deleting, scanning, sending data out and changing many at once always wait for you",
+		title: "Work for you: the changes you may make yourself, apart from administration, approvals, secrets and starting your organization's AI. Deleting for good and widening what may be scanned always wait for you",
 		write: true,
 	},
 	ScopeScopeRead: {

@@ -22,7 +22,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/url"
 	"strings"
 	"time"
 	"unicode"
@@ -224,6 +223,7 @@ type Service struct {
 	policy        Policy
 	closure       closuremode.SettingsReader
 	evidence      EvidenceStore
+	detections    DetectionURLs
 	runs          RunRecorder
 	checks        CheckSource
 	versions      VersionEvidence
@@ -313,7 +313,8 @@ func (s *Service) Request(ctx context.Context, in RequestInput) (*retestdom.Rete
 		ID: shared.NewID(), TenantID: in.TenantID, FindingID: f.ID(), AssetID: a.ID(),
 		Trigger: in.Trigger, RequestedBy: in.RequestedBy, Status: retestdom.StatusPending,
 		PriorStatus: f.Status(), TemplateID: c.rule, Target: c.target, Method: method,
-		DeadlineAt: now.Add(Deadline), CreatedAt: now,
+		EndpointSource: c.source,
+		DeadlineAt:     now.Add(Deadline), CreatedAt: now,
 	}
 	if method == retestdom.MethodVersion {
 		// A fingerprint scan is a whole scan run: it gets a longer deadline.
@@ -561,6 +562,8 @@ type candidate struct {
 	// activeCheck: the version-match finding's CVE template runs instead of
 	// the version re-check.
 	activeCheck bool
+	// source says where target was read from ("" for a version re-check).
+	source EndpointSource
 	// pin is the sensor the retest command is addressed to (methodFor).
 	pin *shared.ID
 }
@@ -678,7 +681,7 @@ func (s *Service) eligible(ctx context.Context, tenantID, findingID shared.ID, m
 	if c.strategy.Kind == StrategyVersionRecheck && !c.activeCheck {
 		c.target = fingerprintTarget(a.Name(), c.link)
 	} else {
-		c.target = ResolveTarget(f.FilePath(), a.Name())
+		c.target, c.source = s.targetOf(ctx, tenantID, f, c.tool, a.Name())
 	}
 	if c.target == "" {
 		return c, ineligible(ReasonAssetNoAddress, fmt.Errorf("%w: the asset has no address", retestdom.ErrNotEligible))
@@ -844,7 +847,7 @@ func (s *Service) checkLimits(ctx context.Context, tenantID, findingID, assetID 
 		return err
 	}
 	if last != nil && s.now().Sub(*last) < Cooldown {
-		return fmt.Errorf("%w: this finding was retested less than %d minutes ago", retestdom.ErrRateLimited, int(Cooldown.Minutes()))
+		return fmt.Errorf("%w: this finding was retested less than %d minutes ago", retestdom.ErrTooSoon, int(Cooldown.Minutes()))
 	}
 	n, err := s.store.CountPendingForAsset(ctx, tenantID, assetID)
 	if err != nil {
@@ -996,7 +999,8 @@ func (s *Service) trySettle(ctx context.Context, rt *retestdom.Retest, force boo
 	if rt.Method == retestdom.MethodVersion {
 		return s.trySettleVersion(ctx, rt, force)
 	}
-	matchedAt := s.matchedAt(ctx, rt)
+	matchedAt, source := s.matchedAt(ctx, rt)
+	rt.EndpointSource = source
 	checkedAt := s.checkCompletedAt(ctx, rt)
 	cls := s.settleClass(ctx, rt, checkedAt)
 	if rt.CheckID != nil {
@@ -1024,6 +1028,7 @@ func (s *Service) trySettle(ctx context.Context, rt *retestdom.Retest, force boo
 		if rt.CheckID != nil {
 			v = s.applyCheck(ctx, rt, v, tr.TemplateDigest)
 		} else {
+			v = explainSource(v, matchedAt, source, rt.Target)
 			v = s.applyDrift(ctx, rt, v, tr.TemplateDigest, false)
 		}
 		s.storeAttempt(ctx, rt, tr.Evidence, tr.TemplateDigest)
@@ -1042,6 +1047,7 @@ func (s *Service) trySettle(ctx context.Context, rt *retestdom.Retest, force boo
 	if !(checkDone && reachDone) && v.Outcome == retestdom.OutcomeInconclusive && v.Code == retestdom.ReasonNoResult {
 		v.Reason = "no sensor result before the deadline"
 	}
+	v = explainSource(v, matchedAt, source, rt.Target)
 	v = s.applyDrift(ctx, rt, v, check.TemplateDigest, true)
 	s.storeAttempt(ctx, rt, check.Evidence, check.TemplateDigest)
 	rt.SensorID = s.checkSensor(ctx, rt)
@@ -1115,16 +1121,6 @@ func CheckEndpoint(target, path string) string {
 		path = "/"
 	}
 	return strings.TrimRight(target, "/") + path
-}
-
-// matchedAt is the finding's recorded endpoint (its matched-at URL), "" when
-// it has none or cannot be read: then no attempt can prove the endpoint.
-func (s *Service) matchedAt(ctx context.Context, rt *retestdom.Retest) string {
-	f, err := s.findings.GetByID(ctx, rt.TenantID, rt.FindingID)
-	if err != nil || f == nil {
-		return ""
-	}
-	return f.FilePath()
 }
 
 // settleClass is what the settlement needs to know about the finding: whether
@@ -1336,6 +1332,9 @@ func (s *Service) settle(ctx context.Context, rt *retestdom.Retest, v retestdom.
 	if rt.Method != "" {
 		changes["method"] = rt.Method
 	}
+	if rt.EndpointSource != "" {
+		changes["endpoint_source"] = string(rt.EndpointSource)
+	}
 	if len(v.OtherPaths) > 0 {
 		// The other paths the check matched at (outcome still_exposed_elsewhere):
 		// kept on the activity so a person can open a finding for each.
@@ -1362,6 +1361,10 @@ func (s *Service) settle(ctx context.Context, rt *retestdom.Retest, v retestdom.
 	decision := ""
 	if autoResolve && outcome == retestdom.OutcomeConfirmedFixed {
 		decision = s.closureDecision(ctx, rt.TenantID, rt.FindingID)
+		// A fix a block could also produce is never closed without a person.
+		if v.Weak && decision == closureDecisionClose {
+			decision = closureDecisionPropose
+		}
 		autoResolve = decision == closureDecisionClose
 		changes["closure_decision"] = decision
 	}
@@ -1455,37 +1458,6 @@ func activitySource(t retestdom.Trigger) vulnerability.ActivitySource {
 	default:
 		return vulnerability.SourceScheduled
 	}
-}
-
-// ResolveTarget picks what the template re-run targets: the origin
-// (scheme://host[:port]) of the finding's recorded matched-at URL when its
-// host is the asset's own host, else the asset's name. A finding can never
-// point a retest at a host that is not its asset.
-//
-// It is the origin, never the matched-at URL itself: a template builds its
-// request from the input ({{BaseURL}}/wp-admin/js/theme.js), so re-running it
-// with the matched-at URL as the input requests the path twice
-// (/wp-admin/js/theme.js/wp-admin/js/theme.js), gets a 404 and reads as
-// "did not match" whether or not the issue is fixed. The origin keeps the
-// scheme and port the detection used.
-func ResolveTarget(matchedAt, assetName string) string {
-	assetName = strings.TrimSpace(assetName)
-	matchedAt = strings.TrimSpace(matchedAt)
-	if matchedAt == "" || !strings.Contains(matchedAt, "://") {
-		return assetName
-	}
-	u, err := url.Parse(matchedAt)
-	if err != nil || u.Hostname() == "" {
-		return assetName
-	}
-	if !strings.EqualFold(u.Hostname(), hostOf(assetName)) {
-		return assetName
-	}
-	scheme := strings.ToLower(u.Scheme)
-	if scheme != "http" && scheme != "https" {
-		return assetName
-	}
-	return scheme + "://" + strings.ToLower(u.Host)
 }
 
 // hostOf returns the host part of an asset name (a bare host, host:port or URL).

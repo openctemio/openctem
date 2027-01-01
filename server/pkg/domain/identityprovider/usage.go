@@ -13,6 +13,10 @@ type UsageQuery struct {
 	ConnectionID string
 
 	SocialGoogle, SocialMicrosoft, SocialGitHub bool
+
+	// AsIfNotRequired counts as if the organization did not require single
+	// sign-on, so a member's password is a way in.
+	AsIfNotRequired bool
 }
 
 // ConnectionUsage says, in numbers only, what removing a connection means for
@@ -27,6 +31,10 @@ type ConnectionUsage struct {
 	CanSignIn     int // have an identity this connection accepts
 	MayLoseAccess int // of those, have no other known way into the organization
 	OwnersStillIn int // owners who get in without this connection
+	Owners        int // active owners
+
+	// Required: the organization requires single sign-on now.
+	Required bool
 }
 
 // UsageReader counts what removing a connection means. ErrNotFound when the

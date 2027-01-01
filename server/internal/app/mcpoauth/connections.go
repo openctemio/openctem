@@ -33,14 +33,16 @@ type ConnectionView struct {
 	LastUsedAt *time.Time
 	LastUsedIP string
 	ExpiresAt  time.Time
-	// FullData: the connection may read all organization data (while its
-	// person keeps a full-data role).
+	// FullData: the connection reads all organization data now.
 	FullData bool
+	// FollowsPerson: the connection reads what its person may read; false
+	// for one that reads only the data given to them directly.
+	FollowsPerson bool
 	// FindingDetails: the connection reads the details of findings now.
 	FindingDetails bool
 	// Flow: "device" for a connection a terminal made with a user code.
 	Flow mcpoauth.Flow
-	// AsksFirst: the application asks its person before each comment.
+	// AsksFirst: the application asks its person before each change.
 	AsksFirst bool
 }
 
@@ -81,6 +83,21 @@ func (s *Service) MyReach(ctx context.Context, tenantID, userID shared.ID) (Reac
 	return out, nil
 }
 
+// unreceivedFor is how long a sign-in that never arrived is worth a word.
+const unreceivedFor = time.Hour
+
+// LastUnreceived returns the newest sign-in the person allowed in the
+// organization that the application never collected, nil when there is none. It
+// answers for the caller only, never for a person named in a request.
+func (s *Service) LastUnreceived(ctx context.Context, tenantID, userID shared.ID) (*mcpoauth.Unreceived, error) {
+	store, err := s.connectionStore()
+	if err != nil {
+		return nil, err
+	}
+	now := s.now()
+	return store.LastUnreceived(ctx, tenantID, userID, now.Add(-unreceivedFor), now)
+}
+
 // ListConnections returns the organization's active connections; only the
 // caller's own when userID is set.
 func (s *Service) ListConnections(ctx context.Context, tenantID shared.ID, userID *shared.ID) ([]ConnectionView, error) {
@@ -97,6 +114,15 @@ func (s *Service) ListConnections(ctx context.Context, tenantID shared.ID, userI
 	if err != nil {
 		s.log.Warn("mcp oauth: read policy for the connections", "error", err.Error())
 	}
+	roles := map[shared.ID]bool{}
+	wide := func(userID shared.ID) bool {
+		v, ok := roles[userID]
+		if !ok {
+			v = s.holdsFullDataNow(ctx, tenantID, userID)
+			roles[userID] = v
+		}
+		return v
+	}
 	out := make([]ConnectionView, 0, len(list))
 	for _, c := range list {
 		g := c.Grant
@@ -104,9 +130,10 @@ func (s *Service) ListConnections(ctx context.Context, tenantID shared.ID, userI
 			ID: g.ID.String(), ClientName: g.Client.Name, ClientID: g.Client.ClientID, ClientKind: g.Client.Kind,
 			ClientHost: clientHost(g.Client), UserID: g.UserID.String(), UserName: c.UserName, UserEmail: c.UserEmail,
 			Scopes: g.Scopes, CreatedAt: g.CreatedAt, LastUsedAt: g.LastUsedAt, LastUsedIP: g.LastUsedIP, ExpiresAt: g.ExpiresAt,
-			FullData:       g.FullData,
+			FullData:       g.ReadsAsPerson() && wide(g.UserID),
+			FollowsPerson:  g.ReadsAsPerson(),
 			FindingDetails: err == nil && s.detailsAccess(pol, g.Client, tenantID, g.Flow, g.FindingDetails) == DetailsAllowed,
-			Flow:           g.Flow, AsksFirst: err != nil || g.AsksFirst(allowedScopes(pol, g.Scopes)),
+			Flow:           g.Flow, AsksFirst: g.AsksFirst(),
 		})
 	}
 	return out, nil
@@ -187,6 +214,51 @@ func (s *Service) RevokeConnection(ctx context.Context, tenantID, grantID, actor
 	return nil
 }
 
+// ErrNothingToWiden: the person sees no more than what is given to them
+// directly, so there is nothing to let a connection read.
+var ErrNothingToWiden = fmt.Errorf("%w: you already read only the data given to you directly", shared.ErrConflict)
+
+// WidenConnection lets a connection made before it could follow its person
+// read what they may read. Only the person themselves, never an administrator
+// for another, with a fresh step-up, and audited.
+func (s *Service) WidenConnection(ctx context.Context, tenantID, grantID, actorID shared.ID, actor Actor) error {
+	store, err := s.connectionStore()
+	if err != nil {
+		return err
+	}
+	g, err := store.GetGrant(ctx, tenantID, grantID)
+	if err != nil {
+		return err
+	}
+	if g.UserID != actorID || g.RevokedAt != nil || !g.ExpiresAt.After(s.now()) {
+		return mcpoauth.ErrNotFound
+	}
+	if g.ReadsAsPerson() {
+		return nil
+	}
+	if !s.holdsFullDataNow(ctx, tenantID, actorID) {
+		return ErrNothingToWiden
+	}
+	if err := s.stepUpForReach(ctx, actorID); err != nil {
+		return err
+	}
+	changed, err := s.repo.SetGrantFollowsPerson(ctx, tenantID, g.ID)
+	if err != nil {
+		return fmt.Errorf("widen connection: %w", err)
+	}
+	if !changed {
+		return nil
+	}
+	s.logAudit(ctx, tenantID.String(), actorID.String(), actor,
+		auditapp.NewSuccessEvent(auditdom.ActionMCPReachWidened, auditdom.ResourceTypeMCPGrant, g.ID.String()).
+			WithResourceName(g.Client.Name).
+			WithMessage("MCP connection to "+g.Client.Name+" now reads what its person may read").
+			WithMetadata("client_id", g.Client.ClientID).
+			WithMetadata("client_host", clientHost(g.Client)).
+			WithMetadata("user_id", g.UserID.String()))
+	return nil
+}
+
 // ScopeConnection turns a connection that may read all organization data
 // back into one that reads only its person's own data scope; the tokens stay
 // valid. A person may change only their own (asAdmin false); an organization
@@ -217,8 +289,17 @@ func (s *Service) CommentWay(ctx context.Context, tenantID shared.ID) (aiact.Way
 	return aiact.Decide(p.AIActs(), string(permission.FindingsComment)), nil
 }
 
+// ChangeRule is what the organization does with a change.
+func (s *Service) ChangeRule(ctx context.Context, tenantID shared.ID) (aiact.ChangeRule, error) {
+	p, err := s.policy(ctx, tenantID)
+	if err != nil {
+		return aiact.ChangesNever, err
+	}
+	return p.AIActs().ChangeRule(), nil
+}
+
 // SetAskFirst stores whether an application asks its person before each
-// comment (docs/specs/ai-acts.md, R11a). Only the person of the connection
+// change (docs/specs/ai-acts.md, R11a). Only the person of the connection
 // may decide it: for everybody else, administrators included, and for an
 // ended connection it is not found.
 func (s *Service) SetAskFirst(ctx context.Context, tenantID, grantID, actorID shared.ID, ask bool, actor Actor) error {
@@ -241,13 +322,10 @@ func (s *Service) SetAskFirst(ctx context.Context, tenantID, grantID, actorID sh
 	if !changed {
 		return nil
 	}
-	// The entry says what the application did until now, so under the policy of
-	// now; with an unreadable policy its requests were refused: it asked.
-	pol, perr := s.policy(ctx, tenantID)
-	askedBefore := perr != nil || g.AsksFirst(allowedScopes(pol, g.Scopes))
-	msg := g.Client.Name + " no longer asks before each comment"
+	askedBefore := g.AsksFirst()
+	msg := g.Client.Name + " no longer asks before each change"
 	if ask {
-		msg = g.Client.Name + " asks before each comment"
+		msg = g.Client.Name + " asks before each change"
 	}
 	s.logAudit(ctx, tenantID.String(), actorID.String(), actor,
 		auditapp.NewSuccessEvent(auditdom.ActionMCPAskFirstChanged, auditdom.ResourceTypeMCPGrant, g.ID.String()).
@@ -263,7 +341,7 @@ func (s *Service) SetAskFirst(ctx context.Context, tenantID, grantID, actorID sh
 // downgradeGrant sets a full-data grant back to scoped and audits it. A grant
 // that is not full-data is left alone.
 func (s *Service) downgradeGrant(ctx context.Context, g *mcpoauth.Grant, actorID shared.ID, reason string, actor Actor) error {
-	if !g.FullData || g.RevokedAt != nil {
+	if !g.ReadsAsPerson() || g.RevokedAt != nil {
 		return nil
 	}
 	changed, err := s.repo.SetGrantScoped(ctx, g.TenantID, g.ID)

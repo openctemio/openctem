@@ -28,6 +28,8 @@ export interface AdminIdentity {
   elevated_until?: string
   /** The platform role the session is elevated as (absent: not elevated). */
   elevated_as?: string
+  /** Until when requests that ride the step-up window need no code (validate only; absent: closed). */
+  step_up_until?: string
   /** Platform roles held (RFC-134). */
   roles?: string[]
   /** Platform permissions the session acts with now. */

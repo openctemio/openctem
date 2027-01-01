@@ -127,7 +127,7 @@ const KINDS =
   )
 const TYPES = 'text person group status severity date tags reason choice number'.split(' ')
 
-const MISSING = '\u0000'
+export const MISSING = '\u0000'
 
 /**
  * The change of a stored message, or null when a value is missing, unknown,
@@ -157,7 +157,7 @@ export function parseChange(
     (severities.length > 0 && severities.reduce((a, b) => a + b, 0) !== v.count) ||
     (v.undo === 'days' && !v.undo_days) ||
     // Every record can be read: here, or with "See all".
-    (examples < v.count && !(v.kind === 'finding' && v.ids)) ||
+    (examples < v.count && !v.ids) ||
     // Values that differ from record to record are all on the card.
     (examples < v.count && v.examples?.some((e) => e.fields?.length)) ||
     !knows(`act.${v.act}`) ||

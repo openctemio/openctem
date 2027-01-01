@@ -34,6 +34,8 @@ type Link struct {
 	// ObservedAt is when the source saw it (the report time, never later
 	// than now); zero means now.
 	ObservedAt time.Time
+	// StatedAt is the time the source itself stated; zero without one.
+	StatedAt time.Time
 }
 
 // LinkResult says what a write changed.

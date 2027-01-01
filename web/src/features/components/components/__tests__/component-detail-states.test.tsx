@@ -10,6 +10,7 @@ globalThis.ResizeObserver ??= class {
 
 type R = Record<string, unknown>
 const s: {
+  detail: R
   versions: R
   usages: R
   vulns: R
@@ -17,7 +18,16 @@ const s: {
   graph: R
   usageCalls: R[]
   vulnCalls: R[]
-} = { versions: {}, usages: {}, vulns: {}, paths: {}, graph: {}, usageCalls: [], vulnCalls: [] }
+} = {
+  detail: {},
+  versions: {},
+  usages: {},
+  vulns: {},
+  paths: {},
+  graph: {},
+  usageCalls: [],
+  vulnCalls: [],
+}
 const mutate = vi.fn()
 
 const pkg = {
@@ -69,7 +79,7 @@ const vuln = (over: R) => ({
 })
 
 vi.mock('../../api/hooks', () => ({
-  useComponent: () => ({ data: pkg, error: undefined, isLoading: false }),
+  useComponent: () => ({ data: pkg, error: undefined, isLoading: false, mutate, ...s.detail }),
   useComponentVersions: () => ({
     versions: [],
     error: undefined,
@@ -105,6 +115,7 @@ vi.mock('../dependency-graph', () => ({ DependencyGraphView: () => <div>graph</d
 import { ComponentDetailView } from '../component-detail-view'
 
 beforeEach(() => {
+  s.detail = {}
   s.versions = {}
   s.usages = {}
   s.vulns = {}
@@ -117,6 +128,18 @@ beforeEach(() => {
 })
 
 describe('component detail states', () => {
+  it('offers a retry and the way back when the package cannot be read', async () => {
+    s.detail = { data: undefined, error: new Error('boom') }
+    render(<ComponentDetailView id="p1" />)
+    expect(screen.getByText(/couldn't load the component/i)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'All components' })).toHaveAttribute(
+      'href',
+      '/components'
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(mutate).toHaveBeenCalled()
+  })
+
   // UX-068: the breadcrumb ends with the package's name, not "Details".
   it('names the package in the breadcrumb', () => {
     render(<ComponentDetailView id="p1" />)
@@ -146,6 +169,24 @@ describe('component detail states', () => {
     render(<ComponentDetailView id="p1" />)
     expect(screen.getByText('Not used on any asset you can see')).toBeInTheDocument()
   })
+
+  it.each([
+    ['direct', 'runtime', /^Declared directly by the project/, 'Runtime'],
+    ['transitive', 'development', /^Brought in by another package/, 'Development'],
+    ['unknown', undefined, /^Unknown: the report does not say/, 'Unknown'],
+  ])(
+    'says how a %s package without a recorded path got here',
+    async (relationship, scope, text, scopeText) => {
+      window.history.replaceState(null, '', '/components/p1?tab=assets')
+      s.usages = { data: { data: [{ ...usage, relationship, scope }], total: 1 } }
+      s.paths = { paths: [] }
+      render(<ComponentDetailView id="p1" />)
+      expect(screen.getAllByRole('cell', { name: scopeText }).length).toBeGreaterThan(0)
+      await userEvent.click(screen.getByRole('button', { name: /how this package is brought in/i }))
+      expect(screen.getByText(text)).toBeInTheDocument()
+      if (relationship !== 'direct') expect(screen.queryByText(/Declared directly/)).toBeNull()
+    }
+  )
 
   it('shows an error in the dependency graph dialog instead of loading forever', async () => {
     window.history.replaceState(null, '', '/components/p1?tab=assets')
@@ -216,6 +257,19 @@ describe('component detail states', () => {
     expect(screen.getByText('Against license rules')).toBeInTheDocument()
     pkg.not_in_use_findings = 0
     pkg.license_violations = 0
+  })
+
+  it('links the open findings of a use to that list', () => {
+    window.history.replaceState(null, '', '/components/p1?tab=assets')
+    s.usages = { data: { data: [usage], total: 1, total_pages: 1 } }
+    render(<ComponentDetailView id="p1" />)
+    const href = screen
+      .getByRole('link', { name: '1 open finding on web-app' })
+      .getAttribute('href')!
+    const q = new URL(href, 'http://localhost').searchParams
+    expect(q.get('asset_id')).toBe('a1')
+    expect(q.get('component_id')).toBe('v1')
+    expect(q.get('status')).toBe('new,confirmed,in_progress,fix_applied')
   })
 
   it('hides the Latest version tile when there is no package health data', () => {

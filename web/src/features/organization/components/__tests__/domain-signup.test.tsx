@@ -134,7 +134,7 @@ describe('JoinRequestsCard', () => {
     // Approving gives a person access: the dialog names who and as what.
     const dialog = await screen.findByRole('alertdialog')
     expect(dialog).toHaveTextContent('Let Bob join?')
-    expect(dialog).toHaveTextContent('as viewer')
+    expect(dialog).toHaveTextContent('as Viewer')
     expect(api.approveJoinRequest).not.toHaveBeenCalled()
     await user.click(screen.getByRole('button', { name: 'Approve request' }))
     await waitFor(() => expect(api.approveJoinRequest).toHaveBeenCalledWith('r1', 'viewer'))
@@ -147,5 +147,28 @@ describe('JoinRequestsCard', () => {
     } as never)
     const { container } = render(<JoinRequestsCard canManage />)
     expect(container).toBeEmptyDOMElement()
+  })
+
+  it('names Remediator as the pages do, not by its stored key', async () => {
+    vi.mocked(api.useJoinRequests).mockReturnValue({
+      requests: [
+        {
+          id: 'r2',
+          email: 'ann@acme.example',
+          name: 'Ann',
+          email_verified: true,
+          requested_role: 'fixer',
+          requested_at: '2026-10-15T09:00:00Z',
+          expires_at: '2026-11-14T09:00:00Z',
+        },
+      ],
+      error: undefined,
+      isLoading: false,
+      mutate: vi.fn(),
+    } as never)
+    const user = userEvent.setup()
+    render(<JoinRequestsCard canManage />)
+    await user.click(screen.getByRole('button', { name: 'Approve' }))
+    expect(await screen.findByRole('alertdialog')).toHaveTextContent('as Remediator')
   })
 })

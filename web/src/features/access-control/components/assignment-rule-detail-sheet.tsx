@@ -53,6 +53,7 @@ import {
 import { useCanMutate } from '@/lib/permissions'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { useTranslation } from '@/context/i18n-provider'
+import { useRuleConditionValue } from '@/features/access-control/lib/rule-condition-words'
 
 interface AssignmentRuleDetailSheetProps {
   ruleId: string | null
@@ -70,6 +71,7 @@ export function AssignmentRuleDetailSheet({
   onDelete,
 }: AssignmentRuleDetailSheetProps) {
   const { t } = useTranslation()
+  const conditionValue = useRuleConditionValue()
   const { assignmentRule, isLoading, isError, mutate } = useAssignmentRule(open ? ruleId : null)
   const { updateAssignmentRule, isUpdating } = useUpdateAssignmentRule(open ? ruleId : null)
   const { deleteAssignmentRule, isDeleting } = useDeleteAssignmentRule(open ? ruleId : null)
@@ -440,7 +442,7 @@ export function AssignmentRuleDetailSheet({
                         <span className="flex flex-wrap gap-1">
                           {(Array.isArray(value) ? value : [value]).map((v) => (
                             <Badge key={String(v)} variant="outline" className="text-xs">
-                              {String(v)}
+                              {conditionValue(key, String(v))}
                             </Badge>
                           ))}
                         </span>

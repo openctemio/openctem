@@ -7,6 +7,7 @@ import (
 
 	aiagentworkapp "github.com/openctemio/openctem/server/internal/app/aiagentwork"
 	"github.com/openctemio/openctem/server/internal/app/apikey"
+	"github.com/openctemio/openctem/server/internal/app/datascope"
 	mcpoauthapp "github.com/openctemio/openctem/server/internal/app/mcpoauth"
 	sensorapp "github.com/openctemio/openctem/server/internal/app/sensor"
 	"github.com/openctemio/openctem/server/internal/config"
@@ -121,14 +122,20 @@ func newMCPOAuthService(d *routes.MCPDiscovery, deps *HandlerDeps, log *logger.L
 		// Codes and tokens are stored as HMAC-SHA256 with the application
 		// key; tokens hashed under a previous key keep working during a
 		// rotation.
-		Pepper:       cfg.Encryption.Key,
-		OldPeppers:   cfg.Encryption.PreviousKeys,
-		Fetcher:      mcpoauthapp.NewHTTPMetadataFetcher(),
-		Members:      apikey.NewMembershipChecker(repos.Tenant, repos.User, svc.OrganizationGate),
-		Permissions:  apikey.NewHolderPermissions(repos.Tenant, svc.PermCache),
-		AIAccess:     svc.AIAccess,
-		FullData:     fullData,
-		Reach:        reach,
+		Pepper:      cfg.Encryption.Key,
+		OldPeppers:  cfg.Encryption.PreviousKeys,
+		Fetcher:     mcpoauthapp.NewHTTPMetadataFetcher(),
+		Members:     apikey.NewMembershipChecker(repos.Tenant, repos.User, svc.OrganizationGate),
+		Permissions: apikey.NewHolderPermissions(repos.Tenant, svc.PermCache),
+		// A press makes a change: it reads the role tables, not the cache.
+		PermissionsDB: apikey.NewHolderPermissions(repos.Tenant, rolePermissionSource{repos.Role}),
+		AIAccess:      svc.AIAccess,
+		FullData:      fullData,
+		Reach:         reach,
+		Roles: mcpoauthapp.TeamRoles{
+			Admin: datascope.MembershipAdminLookup(repos.Tenant),
+			Owner: datascope.MembershipOwnerLookup(repos.Tenant),
+		},
 		Audit:        audit,
 		Logger:       log,
 		Policies:     policies,
@@ -157,6 +164,7 @@ func newMCPOAuthService(d *routes.MCPDiscovery, deps *HandlerDeps, log *logger.L
 type mcpPolicyReader struct {
 	tenants interface {
 		GetMCPSettings(ctx context.Context, tenantID string) (*tenantdom.MCPSettings, error)
+		GetTenant(ctx context.Context, tenantID string) (*tenantdom.Tenant, error)
 	}
 }
 
@@ -169,6 +177,18 @@ func (r mcpPolicyReader) MCPPolicy(ctx context.Context, tenantID shared.ID) (ten
 		return tenantdom.MCPSettings{}, err
 	}
 	return *p, nil
+}
+
+// MCPPolicyAndName is MCPPolicy with the organization's name, from one read.
+func (r mcpPolicyReader) MCPPolicyAndName(ctx context.Context, tenantID shared.ID) (tenantdom.MCPSettings, string, error) {
+	if r.tenants == nil {
+		return tenantdom.MCPSettings{}, "", nil
+	}
+	t, err := r.tenants.GetTenant(ctx, tenantID.String())
+	if err != nil {
+		return tenantdom.MCPSettings{}, "", err
+	}
+	return t.TypedSettings().MCP, t.Name(), nil
 }
 
 // redisReplayCache remembers DPoP proof ids (RFC 9449 §11.1) with SETNX, so a
@@ -222,4 +242,10 @@ func setMCPActLimits(h *handler.MCPHandler, backend middleware.AuthRateLimitBack
 		return
 	}
 	h.SetActLimits(hour, day)
+	records, err := backend.Counter("mcp-acts-records", handler.MCPActRecordsPerDay, 24*time.Hour)
+	if c, ok := records.(handler.RecordCounter); err == nil && ok {
+		h.SetActRecordLimit(c)
+		return
+	}
+	log.Warn("MCP: changed records are counted per process")
 }

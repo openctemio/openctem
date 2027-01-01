@@ -181,8 +181,10 @@ var tenantIsolationRegistry = map[string]isolationDecl{ //nolint:gochecknoglobal
 // TestName" (a cross-organization test that exists) or "scope: <why an id
 // alone is safe>".
 var tenantIsolationRoutes = map[string]string{ //nolint:gochecknoglobals // registry
-	"POST /api/v1/mcp-access/my-connections/{id}/ask-first":   "test: TestMCP_APersonDecidesWhenAnApplicationAsks",
-	"DELETE /api/v1/mcp-access/my-connections/{id}/ask-first": "test: TestMCP_APersonDecidesWhenAnApplicationAsks",
+	"POST /api/v1/mcp-access/my-connections/{id}/person-reach": "test: TestMCP_ReadAsMeIsOnlyTheirOwn",
+	"POST /api/v1/mcp-access/my-connections/{id}/ask-first":    "test: TestMCP_APersonDecidesWhenAnApplicationAsks",
+	"DELETE /api/v1/mcp-access/my-connections/{id}/ask-first":  "test: TestMCP_APersonDecidesWhenAnApplicationAsks",
+	"GET /api/v1/mcp-access/confirmations/{id}/records":        "test: TestMCP_ConfirmationRecords",
 	// Knowledge files: every route answers 404 for another organization's file.
 	"DELETE /api/v1/ai/knowledge/files/{id}":                    "test: TestKnowledgeFileRoutes_DB",
 	"DELETE /api/v1/ai/knowledge/files/{id}/draft":              "test: TestKnowledgeFileRoutes_DB",
@@ -209,6 +211,10 @@ var tenantIsolationRoutes = map[string]string{ //nolint:gochecknoglobals // regi
 	// (data-scope guard), tested for both the saved table and draft routes.
 	"GET /api/v1/findings/{id}/ticket-options": "test: TestTicketOptions_ScopeAndPermission_DB",
 	"GET /api/v1/findings/{id}/ticket-route":   "test: TestTicketRoutes_FindingRouteScopeAndCreate",
+	// Who checks a finding: another organization's finding answers 404.
+	"PUT /api/v1/findings/{id}/reviewer":           "test: TestReviewer_WhoMayHaveIt_DB",
+	"DELETE /api/v1/findings/{id}/reviewer":        "test: TestReviewer_WhoMayHaveIt_DB",
+	"GET /api/v1/findings/{id}/possible-reviewers": "test: TestReviewer_WhoMayHaveIt_DB",
 	// What became of an invitation's e-mail: another organization's invitation
 	// answers like an unknown one.
 	"GET /api/v1/organization/invitations/{invitation_id}/email": "test: TestGetInvitationEmail_OtherOrganizationLikeUnknown",
@@ -301,11 +307,20 @@ var tenantIsolationRoutes = map[string]string{ //nolint:gochecknoglobals // regi
 	"POST /api/v1/assets/{id}/owner-confirmation":                        "test: TestOwnerConfirmation_Answers",
 	"POST /api/v1/me/memberships/{id}/leave":                             "scope: the id only selects the caller's own membership (GetMembership with the token's user and that organization); any organization the caller is not a member of answers 404 and nothing is read or changed",
 
+	// Turning a sign-in connection off at once.
+	"GET /api/v1/admin/tenants/{tenantId}/sso/lock":                                  "scope: platform console read under the console's tenant scope middleware; the lock is read by the organization in the path",
+	"POST /api/v1/admin/tenants/{tenantId}/sso/lock":                                 "scope: platform console write under the console's tenant scope middleware; it locks that organization and ends its own sessions only (TestLockByItself)",
+	"POST /api/v1/admin/tenants/{tenantId}/sso/unlock":                               "scope: platform console write under the console's tenant scope middleware; it removes that organization's lock only",
+	"GET /api/v1/admin/tenants/{tenantId}/sso/connections/{connection_id}/turn-off":  "test: TestEmergencyOff_CountsAndDefaultsToLocked",
+	"POST /api/v1/admin/tenants/{tenantId}/sso/connections/{connection_id}/turn-off": "test: TestEmergencyOff_CountsAndDefaultsToLocked",
+
 	// Identity provider sign-in test and set-up.
 	"POST /api/v1/admin/tenants/{tenantId}/sso/identity-provider-tests":          "test: TestSSOTest_OnlyRequesterInOrganization",
 	"GET /api/v1/admin/tenants/{tenantId}/sso/identity-provider-tests/{test_id}": "test: TestSSOTest_OnlyRequesterInOrganization",
 	"POST /api/v1/auth/sso-test/{provider}":                                      "test: TestSSOTest_StartRulesAndToken",
 	"GET /api/v1/auth/sso-test/{provider}/callback":                              "test: TestSSOTest_StatesDoNotMix",
+	"GET /api/v1/organization/settings/sso/connections/{id}/removal":             "test: TestSSOSettings_OtherOrganizationsConnection",
+	"POST /api/v1/organization/settings/sso/connections/{id}/disconnect":         "test: TestSSOSettings_OtherOrganizationsConnection",
 	"POST /api/v1/admin/tenants/{tenantId}/sso/entra-directory":                  "scope: platform console route under the console's tenant scope middleware; it reads a public document of a domain and no organization data",
 }
 

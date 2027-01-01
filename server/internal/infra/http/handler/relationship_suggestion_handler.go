@@ -57,6 +57,23 @@ type SuggestionResponse struct {
 	CreatedAt        time.Time  `json:"created_at"`
 }
 
+// ApproveAllResponse is the result of approving every pending suggestion.
+type ApproveAllResponse struct {
+	Status      string                     `json:"status"`
+	Count       int                        `json:"count"`
+	FailedCount int                        `json:"failed_count"`
+	Failed      []FailedSuggestionResponse `json:"failed"`
+}
+
+// FailedSuggestionResponse is a suggestion that stayed pending.
+type FailedSuggestionResponse struct {
+	ID               string `json:"id"`
+	SourceAssetName  string `json:"source_asset_name"`
+	TargetAssetName  string `json:"target_asset_name"`
+	RelationshipType string `json:"relationship_type"`
+	Error            string `json:"error"`
+}
+
 // =============================================================================
 // Handlers
 // =============================================================================
@@ -133,6 +150,17 @@ func (h *RelationshipSuggestionHandler) recordApproved(r *http.Request, suggesti
 	recordConfigAudit(r.Context(), h.audit, h.logger, configAuditContext(r), event)
 }
 
+// record records a decision on suggestions that succeeded.
+func (h *RelationshipSuggestionHandler) record(r *http.Request, action auditdom.Action, suggestionID, message string, meta map[string]any) {
+	event := auditapp.NewSuccessEvent(action, auditdom.ResourceTypeAssetRelationship, suggestionID).
+		WithSeverity(auditdom.SeverityForAction(action)).
+		WithMessage(message)
+	for k, v := range meta {
+		event = event.WithMetadata(k, v)
+	}
+	recordConfigAudit(r.Context(), h.audit, h.logger, configAuditContext(r), event)
+}
+
 // Dismiss handles POST /api/v1/relationships/suggestions/{id}/dismiss
 func (h *RelationshipSuggestionHandler) Dismiss(w http.ResponseWriter, r *http.Request) {
 	tenantID := middleware.MustGetTenantID(r.Context())
@@ -148,6 +176,8 @@ func (h *RelationshipSuggestionHandler) Dismiss(w http.ResponseWriter, r *http.R
 		h.handleServiceError(w, err)
 		return
 	}
+	h.record(r, auditdom.ActionAssetRelationshipSuggestionDismissed, suggestionID,
+		"Relationship suggestion dismissed", nil)
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
@@ -164,16 +194,23 @@ func (h *RelationshipSuggestionHandler) ApproveAll(w http.ResponseWriter, r *htt
 		return
 	}
 
-	count, err := h.service.ApproveAll(r.Context(), tenantID, reviewerID)
+	result, err := h.service.ApproveAll(r.Context(), tenantID, reviewerID)
 	if err != nil {
 		h.handleServiceError(w, err)
 		return
 	}
-	h.recordApproved(r, "", count)
+	h.recordApproved(r, "", result.Approved)
+
+	failed := make([]FailedSuggestionResponse, 0, len(result.Failed))
+	for _, f := range result.Failed {
+		failed = append(failed, FailedSuggestionResponse(f))
+	}
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
-	_ = json.NewEncoder(w).Encode(map[string]any{"status": "approved", "count": count})
+	_ = json.NewEncoder(w).Encode(ApproveAllResponse{
+		Status: "approved", Count: result.Approved, FailedCount: result.FailedCount, Failed: failed,
+	})
 }
 
 // ApproveBatch handles POST /api/v1/relationships/suggestions/approve-batch
@@ -217,6 +254,12 @@ func (h *RelationshipSuggestionHandler) ApproveBatch(w http.ResponseWriter, r *h
 func (h *RelationshipSuggestionHandler) UpdateType(w http.ResponseWriter, r *http.Request) {
 	tenantID := middleware.MustGetTenantID(r.Context())
 	suggestionID := chi.URLParam(r, "id")
+	reviewerID := middleware.GetUserID(r.Context())
+
+	if reviewerID == "" {
+		apierror.Unauthorized("user ID required").WriteJSON(w)
+		return
+	}
 
 	var req struct {
 		RelationshipType string `json:"relationship_type"`
@@ -226,10 +269,14 @@ func (h *RelationshipSuggestionHandler) UpdateType(w http.ResponseWriter, r *htt
 		return
 	}
 
-	if err := h.service.UpdateRelationshipType(r.Context(), tenantID, suggestionID, req.RelationshipType); err != nil {
+	previous, err := h.service.UpdateRelationshipType(r.Context(), tenantID, suggestionID, req.RelationshipType, reviewerID)
+	if err != nil {
 		h.handleServiceError(w, err)
 		return
 	}
+	h.record(r, auditdom.ActionAssetRelationshipSuggestionUpdated, suggestionID,
+		"Relationship suggestion type changed",
+		map[string]any{"previous_type": previous, "new_type": req.RelationshipType})
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
@@ -255,6 +302,9 @@ func (h *RelationshipSuggestionHandler) Generate(w http.ResponseWriter, r *http.
 		h.handleServiceError(w, err)
 		return
 	}
+
+	h.record(r, auditdom.ActionAssetRelationshipSuggestionsGenerated, "",
+		"Relationship suggestions generated", map[string]any{"created_count": count})
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)

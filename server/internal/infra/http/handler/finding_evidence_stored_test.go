@@ -27,7 +27,8 @@ func TestEvidenceAnswer_MasksAStoredRow(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		answer, err := json.Marshal(toEvidenceItemResponse(rec, time.Now()))
+		f, hidden, _ := placeless(t)
+		answer, err := json.Marshal(toEvidenceItemResponse(rec, time.Now(), f, hidden))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -48,7 +49,8 @@ func TestEvidenceAnswer_MasksHeadersAndEchoes(t *testing.T) {
 			Response: &evidencedom.HTTPResponse{Status: 200, Body: `password = "first77 part" ok`},
 		},
 	}}
-	b, err := json.Marshal(toEvidenceItemResponse(rec, time.Now()))
+	f, hidden, _ := placeless(t)
+	b, err := json.Marshal(toEvidenceItemResponse(rec, time.Now(), f, hidden))
 	if err != nil {
 		t.Fatal(err)
 	}

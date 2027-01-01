@@ -57,6 +57,9 @@ func (s *Service) grouping(intg *integration.IntegrationWithNotification, entry 
 	if intg.Notification != nil {
 		g = intg.Notification.Grouping()
 	}
+	if only, _ := md[outboxdom.MetaGroupOnly].(bool); only {
+		g.Enabled, g.UrgentAtOnce = true, false
+	}
 	return g, g.Enabled
 }
 

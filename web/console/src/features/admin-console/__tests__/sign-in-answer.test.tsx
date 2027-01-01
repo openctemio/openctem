@@ -29,7 +29,8 @@ describe('SignInAnswer', () => {
     [
       'locked',
       { locked_until: ago(-10) },
-      /^Locked until \d.* after several wrong tries$/,
+      // With the date too when the lock ends after midnight.
+      /^Locked until .*\d:\d\d.* after several wrong tries$/,
       /unlock/i,
     ],
     ['uses_provider', { auth_provider: 'google' }, /signs in with Google$/, /Google button/],

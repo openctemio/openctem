@@ -257,3 +257,28 @@ export function measureColumns(
   if (!any) return empty
   return { widths, rows: rows.length > 0, uncut }
 }
+
+/**
+ * The room the row's controls take as drawn (px, cell padding included), per
+ * column of buttons. Read from the live cells: a button the copy in
+ * `measureColumns` missed (drawn later by its own cell, or measured while
+ * hidden) must still have its room, or it hangs past the table's edge.
+ */
+export function drawnControlsWidths(root: HTMLElement): Map<string, number> {
+  const out = new Map<string, number>()
+  const cells = root.querySelectorAll<HTMLElement>(
+    'tbody td[data-column-kind="actions"], tbody td[data-column-kind="decisions"]'
+  )
+  cells.forEach((td) => {
+    const id = td.dataset.columnId
+    if (!id) return
+    const content = Array.from(td.querySelectorAll<HTMLElement>('button, a')).reduce(
+      (sum, el) => sum + el.offsetWidth,
+      0
+    )
+    if (content <= 0) return
+    const need = Math.ceil(content + padding(getComputedStyle(td)))
+    if (need > (out.get(id) ?? 0)) out.set(id, need)
+  })
+  return out
+}

@@ -84,6 +84,7 @@ const INCONCLUSIVE_TEXT: Record<string, string> = {
   version_not_observed: 'version not detected',
   excluded_by_policy: 'check not allowed by the sensor policy',
   no_verdict: 'the tool gave no verdict',
+  not_sent: 'this sensor could not send the check',
 }
 
 /**
@@ -114,6 +115,10 @@ const INCONCLUSIVE_HELP: Record<string, { text: string; fix: string }> = {
   error: {
     text: 'The tool could not run this check.',
     fix: 'The finding is unchanged. Verify it by hand, or retest after the sensor is updated.',
+  },
+  not_sent: {
+    text: "This sensor's network protection lets only web checks out, so the target never saw this check.",
+    fix: 'The finding is unchanged. Verify it by hand.',
   },
   template_not_found: {
     text: "The sensor's template set does not include this check, so it could not be run.",
@@ -566,6 +571,13 @@ function RetestLine({
           {meta.label}
         </Badge>
         <RelativeTime date={retest.completed_at ?? retest.created_at} past className="text-xs" />
+        {retest.requested_by_name && (
+          <span className="text-xs break-words text-muted-foreground">
+            {t('findings.retestPanel.askedBy', 'Asked by {name}', {
+              name: toDisplayText(retest.requested_by_name, 100),
+            })}
+          </span>
+        )}
         {retest.trigger === 'auto' && (
           <span className="text-xs text-muted-foreground">
             {t('findings.retestPanel.auto', 'auto')}

@@ -43,7 +43,7 @@ it happens, and what keeps it that way. The tools of each area come with their o
   of the day they allowed it.
 - **R10.** The permissions of both scopes are pinned in a file that a test compares. Giving a role another permission widens neither scope.
 - **R11.** No existing connection gains them: the person allows them on the consent page. That page says in plain words what always waits for
-  the person: deleting, scanning, sending data out and changing many at once. An organization can leave the scope out, or allow reading only.
+  the person: deleting for good and widening what may be scanned. An organization can leave the scope out, or allow reading only.
   The policy page says the same about both scopes, and promises no confirmation for acts that run at once. Nor does the consent page:
   with "Everyday work" or "Work for you" granted, it names what the organization allows at once as the exception.
 - **R11a.** An application that follows the 401 of the MCP endpoint asks for every read scope, "Read for you" with it. When it asks for
@@ -53,15 +53,17 @@ it happens, and what keeps it that way. The tools of each area come with their o
   once, so no call widens them. The next sign-in of the same application starts from this person's last answer. Nothing else is
   asked: the scopes that change something keep their own rules.
 - **R11b.** An organization that leaves "Read for you" out gives less, and the sign-in goes on with the rest.
-- **R12.** Deleting, scanning, sending data out and changing many always ask. No setting lowers that.
+- **R12.** Deleting for good and widening what may be scanned always ask. No setting lowers that. Every other change, also scanning,
+  sending data out and changing many at once, runs or asks as the organization and the person chose
+  ([ai-acts](ai-acts.md), R3 and R4).
 - **R13.** Three permissions that also stand for a decision or a secret are carried for one narrower act each: asking for a retest
   (`findings:verify`), asking to change what may be tested (`attack_surface:scope:write`), and the names and counts of leaked accounts
   (`findings:credentials:read`). A tool that does not name that act is refused. For each of the three a test calls the tools
   with hostile arguments: none closes a finding, changes the scope or returns a password.
-- **R13a.** Starting the organization's own AI (`ai_triage:trigger`) is carried by no scope: it spends the organization's AI budget, so only a
+- **R13a.** Starting the organization's own AI (`ai:work:assign`) is carried by no scope: it spends the organization's AI budget, so only a
   signed-in person starts it. A tool for it needs its own change, with the page that shows the estimate and checks the budget, and a new
   consent for every connection made before.
-- **R13b.** Taking work a person gave their application (`ai_work:take`) is carried by its own scope, `mcp:work.take`, and by no other:
+- **R13b.** Taking work a person gave their application (`ai:work:assign_own`) is carried by its own scope, `mcp:work.take`, and by no other:
   whoever allowed `mcp:write` did not allow it with that. Every permission is named in one of two lists, carried by a wide scope or
   left out, so a new one is decided by a person and never slips in.
 - **R14.** A tool can belong to several kinds of work; the strictest counts. It can need several permissions, and more of them for some
@@ -120,7 +122,7 @@ it happens, and what keeps it that way. The tools of each area come with their o
 `not-yet` in `testdata/agent_routes_web_only.txt` means that a tool is owed. These come next, in this order, each together with its
 routes or soon after them. A change asks or runs by the same table as every other one (`aiact`), and a read follows what the person may see.
 
-1. **Reviewer of a finding:** set and clear it, for one finding and for many (many at once always asks), and who could review it.
+1. **Reviewer of a finding:** set and clear it, for one finding and for many, and who could review it.
 2. **Who contributed** to a finding.
 3. **Questions on a finding:** ask, answer, take back, and who can be asked.
 
@@ -138,6 +140,6 @@ routes or soon after them. A change asks or runs by the same table as every othe
 | R11a | mcpoauth `TestWideRead_IsGrantedOnlyWhenChosen`, `TestWideRead_AnswerCannotBeChanged`, `TestWideRead_StartsFromTheLastAnswer`, `TestWideRead_TerminalSignIn`; web `consent-view.test.tsx` |
 | R11b | mcpoauth `TestPolicyWithoutTheBroadReadingStillSignsIn`, `TestWideRead_NotOfferedWhereItWouldGiveNothing` |
 | R12, R14 | aiact `TestDecideAct`, handler `TestMCPCanRequestButNeverApprove` |
-| R13 | mcpoauth `TestOnlyTheseAreCarriedForANarrowerAct`; the hostile calls come with the tools that use the three |
+| R13 | mcpoauth `TestOnlyTheseAreCarriedForANarrowerAct`; for `findings:verify` handler `TestRequestRetest_HostileArguments` and `TestMCP_RequestRetestStaysInItsLimits`; the hostile calls for the other two come with their tools |
 | R13b | mcpoauth `TestOwnScopeOnly_IsOnItsScopeAndNoOther`, `TestEveryPermissionIsInOrOut` |
 | R15 to R19 | handler `TestChangeView_Message`, `TestChangeView_RefusesWhatCannotBeShown`, `TestChangeActsHaveWords`; web `change-card.test.tsx` |

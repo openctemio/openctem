@@ -9,6 +9,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -229,5 +230,28 @@ func TestSensorActivity_MergedTimeline_DB(t *testing.T) {
 	if got := list(sensor.ActivityQuery{TenantID: otherTenant, SensorID: sid, Categories: all, IncludeAudit: true, Limit: 50}); len(got) != 1 ||
 		got[0].Actor != "x@other.test" {
 		t.Errorf("other tenant: %s", keys(got))
+	}
+}
+
+// The timeline of a sensor says that the platform did something, not who.
+func TestSensorActivity_NamesNoAdministrator_DB(t *testing.T) {
+	db := openSensorDB(t)
+	ctx := context.Background()
+	tid := seedTestTenant(ctx, t, db)
+	sid := seedSensor(ctx, t, db, tid, "online", nil, "nuclei", 0)
+	t.Cleanup(func() {
+		_, _ = db.ExecContext(context.Background(), `DELETE FROM audit_logs WHERE tenant_id = $1`, tid.String())
+	})
+	if _, err := db.ExecContext(ctx, `INSERT INTO audit_logs (id, tenant_id, actor_email, action, resource_type, resource_id, result, severity, message, changes, logged_at)
+		VALUES ($1, $2, 'platform-admin:ann@example.com', 'sensor.updated', 'sensor', $3, 'success', 'low', 'Paused by ann@example.com', '{"after":{"by":"ann@example.com"}}', now())`,
+		shared.NewID().String(), tid.String(), sid.String()); err != nil {
+		t.Fatal(err)
+	}
+	items, err := NewSensorEventRepository(&DB{DB: db}).ListActivity(ctx, sensor.ActivityQuery{TenantID: tid, SensorID: sid, Categories: sensor.AllCategories(), IncludeAudit: true})
+	if err != nil || len(items) != 1 {
+		t.Fatalf("%d items, %v", len(items), err)
+	}
+	if got := fmt.Sprintf("%+v", items[0]); strings.Contains(got, "ann@") || items[0].Actor != "platform-admin" {
+		t.Errorf("timeline: %s", got)
 	}
 }

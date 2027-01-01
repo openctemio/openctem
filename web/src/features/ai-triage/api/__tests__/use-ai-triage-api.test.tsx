@@ -36,7 +36,7 @@ describe('AI triage read hooks', () => {
   })
 
   it('send no request and raise no error toast without the right to read findings or answers', async () => {
-    perms = ['ai_triage:trigger']
+    perms = ['ai:work:assign']
     renderHook(
       () => {
         useAIConfig()
@@ -73,8 +73,8 @@ describe('AI triage read hooks', () => {
     expect(get).not.toHaveBeenCalled()
   })
 
-  it('read the config and the result with ai_triage:read', async () => {
-    perms = ['ai_triage:read']
+  it('read the config and the result with ai:runs:read', async () => {
+    perms = ['ai:runs:read']
     get.mockResolvedValue({ data: null })
     renderHook(
       () => {

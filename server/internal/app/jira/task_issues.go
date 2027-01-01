@@ -166,7 +166,7 @@ func (s *SyncService) CreateTaskIssue(ctx context.Context, in CreateTaskIssueInp
 			res, err = client.CreateIssue(ctx, CreateIssueInput{
 				ProjectKey:  project,
 				Summary:     taskIssueSummary(text),
-				Description: s.taskIssueDescription(task, text),
+				Description: s.taskIssueDescription(task, text, s.zoneOf(ctx, in.TenantID)),
 				IssueType:   issueType.Name,
 				IssueTypeID: issueType.ID,
 				Labels:      []string{"openctem", "openctem-task"},
@@ -372,6 +372,16 @@ func isPermanent(err error) bool {
 	return errors.As(err, &p) && p.Permanent()
 }
 
+// zoneOf is the organization's time zone, UTC when unknown.
+func (s *SyncService) zoneOf(ctx context.Context, tenantID shared.ID) *time.Location {
+	if s.timezone != nil {
+		if loc := s.timezone(ctx, tenantID); loc != nil {
+			return loc
+		}
+	}
+	return time.UTC
+}
+
 // taskIssueSummary is the issue summary: the task title, one line, capped.
 func taskIssueSummary(text ticketing.TaskText) string {
 	return safetext.SingleLine(safetext.RedactSecrets(text.Title), safetext.MaxTitleRunes)
@@ -380,7 +390,7 @@ func taskIssueSummary(text ticketing.TaskText) string {
 // taskIssueDescription is the issue description: what the task fixes, how
 // many findings, the deadline and a link back. It names no finding (the data
 // level is a summary): the findings are in OpenCTEM, behind its data scope.
-func (s *SyncService) taskIssueDescription(t *remediation.Task, text ticketing.TaskText) string {
+func (s *SyncService) taskIssueDescription(t *remediation.Task, text ticketing.TaskText, loc *time.Location) string {
 	inline := func(v string) string {
 		return safetext.JiraWikiInline(safetext.RedactSecrets(v), safetext.MaxInlineRunes)
 	}
@@ -391,7 +401,7 @@ func (s *SyncService) taskIssueDescription(t *remediation.Task, text ticketing.T
 	}
 	fmt.Fprintf(&b, "*Findings:* %d\n", t.Counts.Total)
 	if t.Deadline != nil {
-		fmt.Fprintf(&b, "*Due:* %s\n", t.Deadline.UTC().Format("2006-01-02"))
+		fmt.Fprintf(&b, "*Due:* %s\n", t.Deadline.In(loc).Format("2006-01-02"))
 	}
 	if desc := strings.TrimSpace(text.Description); desc != "" {
 		b.WriteString("\n")

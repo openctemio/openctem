@@ -25,8 +25,10 @@ import (
 // countedTokens is a budget that only counts.
 type countedTokens struct{ n int }
 
-func (c *countedTokens) Check(context.Context, shared.ID, int, bool) error { return nil }
-func (c *countedTokens) Record(_ context.Context, _ shared.ID, tokens int) error {
+func (c *countedTokens) Check(context.Context, shared.ID, tenant.AIPayer, int, bool) error {
+	return nil
+}
+func (c *countedTokens) Record(_ context.Context, _ shared.ID, _ tenant.AIPayer, tokens int) error {
 	c.n += tokens
 	return nil
 }
@@ -244,7 +246,7 @@ func TestAIRun_StoppedDuringTheSecondQuestion_DB(t *testing.T) {
 // noCounter is a budget whose counter cannot be read.
 type noCounter struct{ countedTokens }
 
-func (*noCounter) Check(_ context.Context, _ shared.ID, _ int, asked bool) error {
+func (*noCounter) Check(_ context.Context, _ shared.ID, _ tenant.AIPayer, _ int, asked bool) error {
 	if asked {
 		return nil
 	}

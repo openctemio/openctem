@@ -37,6 +37,15 @@ type AIConnection struct {
 	Mark string
 }
 
+// Payer is who pays for calls on this connection. An unknown connection counts
+// as the platform's, which has the limit.
+func (c AIConnection) Payer() AIPayer {
+	if c.ID == AIConnectionOwn || c.ID == AIConnectionWorker {
+		return AIPayerOrganization
+	}
+	return AIPayerPlatform
+}
+
 // AIWorkerConnection is the connection of a run on an AI worker.
 func AIWorkerConnection() AIConnection { return AIConnection{ID: AIConnectionWorker} }
 

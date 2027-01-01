@@ -37,6 +37,10 @@ const (
 	// the sensor, the run is partial, the host is not covered and the gap
 	// never holds findings.
 	GapReasonSlotsFull = "slots_full"
+	// GapReasonChecksUnanswered: so many checks got no answer from the host
+	// that the sensor does not list them one by one (run_log.checks_not_run,
+	// docs/architecture/finding-closure.md): the host counts as not covered.
+	GapReasonChecksUnanswered = "checks_unanswered"
 )
 
 // Coverage-gap reasons of path discovery (enumerate.web_paths,
@@ -94,7 +98,8 @@ const ErrCodeCoverageGaps = FailureCoverageGaps
 // stable order (the console has words for each; a test checks it).
 var GapReasons = []string{GapReasonBreakerOpen, GapReasonRateFloor, GapReasonBlocked, GapReasonProxyUnavailable,
 	GapReasonCatchAll, GapReasonAuthWall, GapReasonEdgeProtected, GapReasonThrottled, GapReasonUnstableBaseline,
-	GapReasonBudget, GapReasonHostileResponse, GapReasonProtocol, GapReasonScopeFiltered, GapReasonNoCandidates, GapReasonSlotsFull}
+	GapReasonBudget, GapReasonHostileResponse, GapReasonProtocol, GapReasonScopeFiltered, GapReasonNoCandidates, GapReasonSlotsFull,
+	GapReasonChecksUnanswered}
 
 // NormalizeGapReason returns a known reason and the detail it carries: the
 // path discovery form "scope_filtered:<n>" is the reason scope_filtered with

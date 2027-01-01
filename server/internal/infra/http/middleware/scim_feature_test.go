@@ -103,3 +103,47 @@ func TestSCIMFeatureGateLetsLeaversThrough(t *testing.T) {
 		t.Fatal("usable organization must not be leave-only")
 	}
 }
+
+type scimLocks struct {
+	locked map[shared.ID]bool
+	err    error
+}
+
+func (l scimLocks) Locked(_ context.Context, tenantID shared.ID) (bool, error) {
+	return l.locked[tenantID], l.err
+}
+
+// While sign-in is locked the directory is told to try again later, a leaver's
+// request too. So it is when the lock cannot be read.
+func TestSCIMLockGate(t *testing.T) {
+	locked, open := shared.NewID(), shared.NewID()
+	locks := scimLocks{locked: map[shared.ID]bool{locked: true}}
+	ask := func(locks SCIMLocks, tenant *shared.ID, method string) *httptest.ResponseRecorder {
+		r := httptest.NewRequestWithContext(context.Background(), method, "/scim/v2/Users/"+shared.NewID().String(), nil)
+		if tenant != nil {
+			r = r.WithContext(context.WithValue(r.Context(), scimTenantCtxKey, *tenant))
+		}
+		w := httptest.NewRecorder()
+		SCIMLockGate(locks)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusNoContent)
+		})).ServeHTTP(w, r)
+		return w
+	}
+	for _, method := range []string{http.MethodGet, http.MethodPatch, http.MethodDelete} {
+		if w := ask(locks, &locked, method); w.Code != http.StatusServiceUnavailable || w.Header().Get("Retry-After") == "" {
+			t.Errorf("%s locked: %d, Retry-After %q", method, w.Code, w.Header().Get("Retry-After"))
+		}
+		if w := ask(locks, &open, method); w.Code != http.StatusNoContent {
+			t.Errorf("%s not locked: %d", method, w.Code)
+		}
+		if w := ask(scimLocks{err: errors.New("db down")}, &open, method); w.Code != http.StatusServiceUnavailable || w.Header().Get("Retry-After") == "" {
+			t.Errorf("%s unreadable: %d", method, w.Code)
+		}
+	}
+	if w := ask(locks, nil, http.MethodGet); w.Code != http.StatusUnauthorized {
+		t.Errorf("no organization: %d", w.Code)
+	}
+	if w := ask(nil, &locked, http.MethodGet); w.Code != http.StatusNoContent {
+		t.Errorf("without a lock store: %d", w.Code)
+	}
+}

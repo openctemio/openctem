@@ -60,8 +60,8 @@ vi.mock('@/lib/permissions', async (real) => ({
   ...(await real<typeof import('@/lib/permissions')>()),
   useCanMutate: () => maySet,
   usePermissions: () => ({
-    can: (p: string) => mayGive || p === 'ai_triage:read',
-    hasPermission: (p: string) => mayGive || p === 'ai_triage:read',
+    can: (p: string) => mayGive || p === 'ai:runs:read',
+    hasPermission: (p: string) => mayGive || p === 'ai:runs:read',
   }),
 }))
 vi.mock('@/components/layout', () => ({
@@ -1283,7 +1283,7 @@ describe('findings whose value is hidden', () => {
     expect(only).toHaveAttribute('aria-pressed', 'false')
     await userEvent.click(only)
     await waitFor(() => expect(screen.queryByText('Old cipher')).toBeNull())
-    expect(screen.queryByText('Suggested by AI triage')).toBeNull()
+    expect(screen.queryByText('Suggested by AI check')).toBeNull()
     expect(screen.getAllByText('Password in code').length).toBeGreaterThan(0)
     await userEvent.click(button('Only not asked'))
     expect((await screen.findAllByText('Old cipher')).length).toBeGreaterThan(0)
@@ -1336,7 +1336,7 @@ describe('findings whose value is hidden', () => {
       serve({ [base]: aiCheck({ level }), [`${base}/answer-groups/g1?per_page=100`]: view })
       show(<GroupPage id="c1" groupKey="g1" />)
       expect(await screen.findByText(said)).toBeInTheDocument()
-      expect(screen.queryByText('Suggested by AI triage')).toBeNull()
+      expect(screen.queryByText('Suggested by AI check')).toBeNull()
     }
   )
 
@@ -1367,7 +1367,7 @@ describe('findings whose value is hidden', () => {
     })
     show(<GroupPage id="c1" groupKey="g1" />)
     await waitFor(() => expect(screen.getAllByText(said)).toHaveLength(2))
-    expect(screen.queryByText('Suggested by AI triage')).toBeNull()
+    expect(screen.queryByText('Suggested by AI check')).toBeNull()
   })
 })
 

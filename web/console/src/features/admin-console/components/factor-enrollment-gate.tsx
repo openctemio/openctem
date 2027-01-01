@@ -19,10 +19,13 @@ export function FactorEnrollmentGate({
   admin,
   onChanged,
   onSignOut,
+  onCodesOnScreen,
 }: {
   admin: AdminIdentity
   onChanged: () => void
   onSignOut: () => void
+  /** New backup codes are on screen: keep the gate until they are closed. */
+  onCodesOnScreen: (on: boolean) => void
 }) {
   const { t } = useTranslation()
   return (
@@ -41,7 +44,7 @@ export function FactorEnrollmentGate({
             )}
           </AlertDescription>
         </Alert>
-        <SecurityKeysPanel enrollment onChanged={onChanged} />
+        <SecurityKeysPanel enrollment onChanged={onChanged} onCodesOnScreen={onCodesOnScreen} />
         <div className="flex justify-end">
           <Button variant="ghost" onClick={onSignOut}>
             <LogOut className="me-1.5 size-4" />

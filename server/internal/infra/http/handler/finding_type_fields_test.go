@@ -68,7 +68,7 @@ func TestFindingAnswer_SendsEveryTypeFieldAlone(t *testing.T) {
 	}
 	f.SetLocation("infra/s3.tf", 3, 3, 0, 0)
 	plain := f.TypeDetails()
-	bare := toFindingResponse(f)
+	bare := toFindingResponse(f, noSecrets(t, f))
 	row, dto := toFindingExportRow(bare), toFindingDTO(f, "example", true)
 	base := answerFields(t, bare)
 	for _, tt := range tests {
@@ -77,7 +77,7 @@ func TestFindingAnswer_SendsEveryTypeFieldAlone(t *testing.T) {
 			d := plain
 			tt.set(&d)
 			f.RestoreTypeDetails(d)
-			resp := toFindingResponse(f)
+			resp := toFindingResponse(f, noSecrets(t, f))
 			got := answerFields(t, resp)
 			if got[tt.field] != tt.want {
 				t.Errorf("%s = %v, want %v", tt.field, got[tt.field], tt.want)

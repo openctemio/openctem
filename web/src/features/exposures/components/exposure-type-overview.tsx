@@ -38,6 +38,7 @@ import { useTranslation } from '@/context/i18n-provider'
 import { formatNumber } from '@/lib/app-locale'
 import { useSeverityLabel } from '@/hooks/use-scale-labels'
 import { CHART_AXIS, CHART_GRID, CHART_TOOLTIP_PROPS } from '@/components/charts/chart-defaults'
+import { formatPercent } from '@/lib/format-metric'
 
 export const SEVERITY_LABELS: Record<SeverityLevel, string> = SHARED_SEVERITY_LABELS
 
@@ -388,7 +389,9 @@ export function SeverityShareList({
                 <span className="font-medium tabular-nums">
                   {formatNumber(row.value)} {row.value === 1 ? noun[0] : noun[1]}
                 </span>
-                <span className="text-muted-foreground tabular-nums">{percentage.toFixed(1)}%</span>
+                <span className="text-muted-foreground tabular-nums">
+                  {formatPercent(percentage)}
+                </span>
               </div>
               <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
                 <div

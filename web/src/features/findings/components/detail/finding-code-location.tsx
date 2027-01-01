@@ -13,6 +13,7 @@
 
 import * as React from 'react'
 import { Check, Copy, ExternalLink, FileCode2 } from 'lucide-react'
+import { useCopied } from '@/hooks/use-copied'
 import { useTranslation } from '@/context/i18n-provider'
 import { DetailSection } from '@/features/shared/components/detail-sheet'
 import { copyToClipboard } from '@/lib/clipboard'
@@ -39,9 +40,14 @@ export interface CodeLocation {
   commitSha?: string
   /** A leaked secret: how the lines around it were read, '' when not known. */
   secretLines?: string
+  /** A scan of source code that stored none of its lines. */
+  noLines?: boolean
 }
 
 const isSecret = (f: FindingDetail) => f.source === 'secret' || f.findingType === 'secret'
+
+/** Sources that read source and configuration files. */
+const CODE_SOURCES = new Set(['sast', 'sarif', 'iac'])
 
 export function codeLocationOf(finding: FindingDetail): CodeLocation {
   return {
@@ -57,6 +63,11 @@ export function codeLocationOf(finding: FindingDetail): CodeLocation {
     branch: finding.branch,
     commitSha: finding.secretFacts?.linesCommit ?? finding.commitSha,
     secretLines: isSecret(finding) ? (finding.secretFacts?.lines ?? '') : undefined,
+    noLines:
+      !isSecret(finding) &&
+      CODE_SOURCES.has(finding.source) &&
+      !finding.snippet &&
+      !finding.contextSnippet,
   }
 }
 
@@ -118,7 +129,7 @@ export interface FindingCodeLocationProps {
 
 export function FindingCodeLocation({ location, compact, className }: FindingCodeLocationProps) {
   const { t } = useTranslation()
-  const [copied, setCopied] = React.useState(false)
+  const { copied, markCopied } = useCopied(1500)
   const withContext = !compact && Boolean(location.contextSnippet)
   const secret = location.secretLines !== undefined
   const shown =
@@ -143,10 +154,9 @@ export function FindingCodeLocation({ location, compact, className }: FindingCod
 
   const copy = React.useCallback(async () => {
     if (code && (await copyToClipboard(code))) {
-      setCopied(true)
-      window.setTimeout(() => setCopied(false), 1500)
+      markCopied()
     }
-  }, [code])
+  }, [code, markCopied])
 
   if (!hasCodeLocation(location)) return null
 
@@ -193,6 +203,14 @@ export function FindingCodeLocation({ location, compact, className }: FindingCod
           </div>
         )}
         {secret && !compact && <SecretLinesNote location={location} />}
+        {location.noLines && !compact && (
+          <p className="text-sm text-muted-foreground" data-testid="no-lines-note">
+            {t(
+              'findings.codeLines.notSent',
+              'This scan did not send the lines of code. Scan again to see them.'
+            )}
+          </p>
+        )}
         {code && view && (
           <div className="overflow-hidden rounded-lg border bg-muted/30">
             <div className="flex items-center justify-between border-b bg-muted/50 px-3 py-1.5">

@@ -27,7 +27,6 @@ export interface ApiFindingActivity {
   actor_id?: string
   actor_type: string // user, system, scanner, integration, ai
   actor_name?: string
-  actor_email?: string
   changes: Record<string, unknown>
   source?: string
   source_metadata?: Record<string, unknown>
@@ -72,6 +71,8 @@ function mapActivityType(apiType: string): ActivityType {
     reopened: 'reopened',
     assigned: 'assigned',
     unassigned: 'unassigned',
+    reviewer_set: 'reviewer_set',
+    reviewer_cleared: 'reviewer_cleared',
     triage_updated: 'status_changed',
     false_positive_marked: 'false_positive_marked',
     duplicate_marked: 'duplicate_marked',
@@ -104,8 +105,9 @@ export function mapActivity(api: ApiFindingActivity): Activity {
         ? ('ai' as const)
         : {
             id: api.actor_id || 'unknown',
-            name: api.actor_name || 'Unknown User',
-            email: api.actor_email || '',
+            name: api.actor_name || '',
+            // Addresses are never shown on the timeline, so they are not kept.
+            email: '',
             role: 'analyst' as const,
           }
 
@@ -119,15 +121,16 @@ export function mapActivity(api: ApiFindingActivity): Activity {
 
   // Extract assignment-related fields
   const assigneeName = changes.assignee_name as string | undefined
-  const assigneeEmail = changes.assignee_email as string | undefined
   const assigneeId = changes.assignee_id as string | undefined
   const previousAssigneeName = changes.previous_assignee_name as string | undefined
 
   // Merge all changes + assignment data into metadata for UI consumption
   // This includes AI triage data (severity, risk_score, ai_recommendation, etc.)
+  // The address recorded with an assignment is never shown, so it is not kept.
+  const { assignee_email: _address, ...details } = changes
   const metadata = {
     ...api.source_metadata,
-    ...changes, // Include all changes data (for ai_triage and other activity types)
+    ...details, // Include all changes data (for ai_triage and other activity types)
     // The API's own type: several map to one ActivityType (sla_breach and
     // auto_resolved are both "status_changed"); the feed words them apart.
     activityType: api.activity_type,
@@ -136,7 +139,6 @@ export function mapActivity(api: ApiFindingActivity): Activity {
     actorName: api.actor_name,
     activitySource: api.source,
     assigneeName,
-    assigneeEmail,
     assigneeId,
     previousAssigneeName,
   }

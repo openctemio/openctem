@@ -13,10 +13,11 @@ import (
 
 // reachabilityOracle bridges the attack-surface exposure-chain graph to the
 // priority classifier (close-the-loop): it returns the set of asset IDs sitting
-// on a validated internet→KEV/crown-jewel attack path — the entry points, hops,
-// and targets of the exposure chains. Feeding this into classification makes an
-// internal asset on such a path count as "reachable", so the exposure-chain
-// engine actually drives prioritization instead of being display-only.
+// on a possible internet→KEV/crown-jewel attack path (nothing on it is tested):
+// the entry points, hops, and targets of the exposure chains. Feeding this into
+// classification makes an internal asset on such a path count as "reachable",
+// so the exposure-chain engine actually drives prioritization instead of being
+// display-only.
 //
 // The chains behind the set are the full, uncapped result, cached per tenant by
 // the surface service (shared with the API and threat models); the derived set

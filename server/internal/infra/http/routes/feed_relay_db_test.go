@@ -14,14 +14,18 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/openctemio/openctem/server/internal/app/feedrelay"
 	"github.com/openctemio/openctem/server/internal/app/ingest"
 	"github.com/openctemio/openctem/server/internal/app/sensor"
+	"github.com/openctemio/openctem/server/internal/app/vulnfeed"
 	infrahttp "github.com/openctemio/openctem/server/internal/infra/http"
 	"github.com/openctemio/openctem/server/internal/infra/http/handler"
+	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
 	"github.com/openctemio/openctem/server/internal/testdb"
 	"github.com/openctemio/openctem/server/pkg/crypto"
@@ -200,7 +204,7 @@ func TestFeedRelayRoutes(t *testing.T) {
 
 	// Direct mode: nobody relays; an eligible sensor is told to come back
 	// much later.
-	if code, _, h := doH(relayKey, http.MethodGet, "/feed-relay-rounds/next", nil); code != http.StatusNoContent || h.Get("Retry-After") != "600" {
+	if code, _, h := doH(relayKey, http.MethodGet, "/feed-relay-rounds/next", nil); code != http.StatusNoContent || h.Get("Retry-After") != "60" {
 		t.Fatalf("direct mode: %d %q", code, h.Get("Retry-After"))
 	}
 	actor, _ := admin.NewAdminUser("root@example.com", "Root", admin.AdminRoleSuperAdmin, nil)
@@ -216,8 +220,8 @@ func TestFeedRelayRoutes(t *testing.T) {
 	if code, _ := do(org.APIKey, http.MethodGet, "/feed-relay-rounds/next", nil); code != http.StatusForbidden {
 		t.Errorf("organization sensor: %d, want 403", code)
 	}
-	if code, _, h := doH(otherKey, http.MethodGet, "/feed-relay-rounds/next", nil); code != http.StatusNoContent || h.Get("Retry-After") != "600" {
-		t.Errorf("other platform sensor: %d %q, want 204 600", code, h.Get("Retry-After"))
+	if code, _, h := doH(otherKey, http.MethodGet, "/feed-relay-rounds/next", nil); code != http.StatusNoContent || h.Get("Retry-After") != "60" {
+		t.Errorf("other platform sensor: %d %q, want 204 60", code, h.Get("Retry-After"))
 	}
 	code, raw := do(relayKey, http.MethodGet, "/feed-relay-rounds/next", nil)
 	if code != http.StatusOK {
@@ -297,6 +301,69 @@ func TestFeedRelayRoutes(t *testing.T) {
 	if err != nil || len(st.Sensors) != 1 || st.Sensors[0].BytesToday != 1 || st.Feeds[0].StaleReason != "" {
 		t.Fatalf("status %+v %v", st, err)
 	}
+
+	// The console's status names one state and the kind of install, and
+	// never holds a signer key.
+	svc.SetDirectDelivery(enabledDelivery{})
+	console := handler.NewFeedRelayHandler(svc, log)
+	console.SetInstallKind("compose")
+	rec := httptest.NewRecorder()
+	console.Status(rec, httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/v1/admin/settings/feed-relay", nil))
+	var view handler.FeedRelayStatusResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &view); err != nil {
+		t.Fatalf("status body %s: %v", rec.Body, err)
+	}
+	if rec.Code != http.StatusOK || view.State == "" || view.InstallKind != "compose" {
+		t.Errorf("admin status: %d state %q install %q", rec.Code, view.State, view.InstallKind)
+	}
+	for _, secret := range []string{relayKey, otherKey, "key_hash", "private_key", "signing_key"} {
+		if strings.Contains(rec.Body.String(), secret) {
+			t.Errorf("admin status holds %q", secret)
+		}
+	}
+
+	// Who added a relay, who chose the mode and the relay tokens are the
+	// server's own record: a save that carries one is refused whole.
+	stored := func() (value string, version int) {
+		t.Helper()
+		if err := sqldb.QueryRowContext(ctx,
+			"SELECT value::text, version FROM platform_settings WHERE key = 'egress.mode.feeds'").Scan(&value, &version); err != nil {
+			t.Fatal(err)
+		}
+		return value, version
+	}
+	value, version := stored()
+	save := func(extra string) int {
+		body := fmt.Sprintf(`{"mode":"direct","sensor_ids":[],"expected_version":%d%s}`, version, extra)
+		rec := httptest.NewRecorder()
+		console.Update(rec, httptest.NewRequestWithContext(context.WithValue(ctx, middleware.AdminUserKey, actor),
+			http.MethodPut, "/api/v1/admin/settings/feed-relay", strings.NewReader(body)))
+		return rec.Code
+	}
+	for _, extra := range []string{
+		`,"host_relays":[{"sensor_id":"` + relay.ID.String() + `","token_id":"` + relay.ID.String() + `","issued_at":"2030-01-01T00:00:00Z"}]`,
+		`,"chosen_by":"someone"`,
+		`,"chosen_at":"2000-01-01T00:00:00Z"`,
+		`,"relay_tokens":[{"id":"` + relay.ID.String() + `","expires_at":"2030-01-01T00:00:00Z"}]`,
+	} {
+		if code := save(extra); code != http.StatusBadRequest {
+			t.Errorf("save with %s: %d", extra, code)
+		}
+		if v, n := stored(); v != value || n != version {
+			t.Fatalf("save with %s changed the setting: %s (version %d)", extra, v, n)
+		}
+	}
+	if code := save(""); code != http.StatusOK {
+		t.Errorf("the same save without them: %d", code)
+	}
+}
+
+// enabledDelivery is a direct delivery that is switched on and has nothing
+// else to say.
+type enabledDelivery struct{}
+
+func (enabledDelivery) Delivery(context.Context) (vulnfeed.Delivery, error) {
+	return vulnfeed.Delivery{Enabled: true}, nil
 }
 
 // relayCleanup empties the feed relay state of the scratch test database.
@@ -414,5 +481,113 @@ func TestFeedRelaySpoolStore(t *testing.T) {
 	}
 	if n, err := repo.Prune(ctx, dom.FeedVulnFeed, []string{"zzz"}); err != nil || n != 1 {
 		t.Fatalf("prune %d %v", n, err)
+	}
+}
+
+// relayTokenOf answers that the relay token tok enrolled the sensor id (the
+// pairing row the pairing service writes is its own tests' business).
+type relayTokenOf struct {
+	*postgres.FeedRelayRoundRepository
+	tok, id shared.ID
+}
+
+func (r relayTokenOf) BootstrapSensor(_ context.Context, tok shared.ID) (*shared.ID, error) {
+	if tok != r.tok {
+		return nil, nil
+	}
+	id := r.id
+	return &id, nil
+}
+
+// A relay sensor runs no tool: what it reports is all the platform knows
+// about it. From its heartbeat alone it must become eligible and be handed
+// rounds; an organization's sensor reporting the same must not.
+func TestFeedRelayToolLessSensorReports(t *testing.T) {
+	sqldb := openSharedTestDB(t)
+	ctx := context.Background()
+	db := sqldb
+	log := logger.NewNop()
+	cleanup := func() {
+		for _, q := range relayCleanup {
+			_, _ = sqldb.ExecContext(context.Background(), q)
+		}
+		// A row an operator added by hand must not hide the fault.
+		_, _ = sqldb.ExecContext(context.Background(), `DELETE FROM capabilities WHERE tenant_id IS NULL AND name = 'feed.relay@1'`)
+	}
+	cleanup()
+	t.Cleanup(cleanup)
+
+	h := newCtlHarness(t)
+	sensorRepo := postgres.NewSensorRepository(db)
+	repo := postgres.NewFeedRelayRoundRepository(db)
+	settings := postgres.NewPlatformSettingRepository(db)
+	relay := h.newSharedSensor("tool-less-relay")
+	// No tool and nothing declared: only what it sends is known.
+	if _, err := sqldb.ExecContext(ctx, `UPDATE sensors SET reported_tool_names = '{}', reported_tools = NULL,
+		reported_capabilities = NULL WHERE id = $1`, relay.id); err != nil {
+		t.Fatal(err)
+	}
+	token := shared.NewID()
+	svc := feedrelay.NewService(feedrelay.Config{WorkDir: t.TempDir(), Signer: relaySigner{}},
+		relayTokenOf{repo, token, shared.MustIDFromString(relay.id)}, repo, sensorRepo, settings, nil, log)
+	var imported string
+	svc.AddFeed(relayHeadFeed{imported: &imported})
+	org := h.newLimitedSensor(h.tenantID, "org-tool-less", nil, nil, 1)
+	for _, key := range []string{relay.key, org.key} {
+		resp, raw := h.call(key, http.MethodPost, "/api/v2/sensor/heartbeat",
+			map[string]any{"status": "running", "capabilities": []string{feedrelay.Capability}})
+		h.want(resp, raw, http.StatusOK, "")
+	}
+	for _, id := range []string{relay.id, org.id} {
+		sid, err := shared.IDFromString(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s, err := sensorRepo.GetByID(ctx, sid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Contains(s.Reported.Capabilities, feedrelay.Capability) {
+			t.Fatalf("the reported %s was dropped: %v", feedrelay.Capability, s.Reported.Capabilities)
+		}
+	}
+	cands, err := svc.Candidates(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	offered := map[string]string{}
+	for _, c := range cands {
+		offered[c.Sensor.ID.String()] = c.Reason
+	}
+	if reason, ok := offered[relay.id]; !ok || reason != "" {
+		t.Fatalf("relay not eligible: %q %v", reason, ok)
+	}
+	if _, ok := offered[org.id]; ok {
+		t.Fatal("an organization's sensor was offered as a relay")
+	}
+
+	// A manifest naming it changes nothing for an organization's sensor.
+	h.putManifest(org, map[string]any{"schema": 1, "capabilities": []string{feedrelay.Capability}, "tools": []any{}})
+	if got := h.load(org); !got.HasCapability(feedrelay.Capability) {
+		t.Fatalf("manifest capability dropped: %v", got.EffectiveCapabilities())
+	}
+
+	// Its relay token designates the platform sensor by itself.
+	if _, err := feedrelay.RegisterRelayToken(ctx, settings, feedrelay.RelayToken{ID: token.String(),
+		ExpiresAt: time.Now().Add(time.Hour), Reason: "test"}, false, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Reconcile(ctx); err != nil {
+		t.Fatal(err)
+	}
+	st, err := svc.Status(ctx)
+	if err != nil || len(st.Sensors) != 1 || st.Sensors[0].Sensor.ID.String() != relay.id {
+		t.Fatalf("not designated: %+v %v", st, err)
+	}
+	if next, _, err := svc.Next(ctx, h.load(relay)); err != nil || next == nil {
+		t.Fatalf("no round for the relay: %v", err)
+	}
+	if _, _, err := svc.Next(ctx, h.load(org)); !errors.Is(err, feedrelay.ErrNotRelay) {
+		t.Fatalf("organization sensor asking for a round: %v", err)
 	}
 }

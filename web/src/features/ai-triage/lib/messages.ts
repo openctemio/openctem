@@ -14,7 +14,7 @@ const FAILURES: Record<string, string> = {
   internal_error: 'Something went wrong on our side. Try again later.',
   ai_policy_restricted:
     'Your organization’s AI data policy keeps this finding away from AI (pentest campaign above the TLP limit for AI, or AI turned off for the campaign).',
-  ai_disabled: 'AI triage was turned off for this organization.',
+  ai_disabled: 'AI check was turned off for this organization.',
   provider_not_configured: 'The AI provider is not set up correctly. Contact your administrator.',
   provider_rate_limited: 'The AI service is busy. Try again in a few minutes.',
   provider_auth_failed: 'The AI provider refused the key. Contact your administrator.',
@@ -30,14 +30,16 @@ const FAILURES: Record<string, string> = {
     'The model {model} often leaves out parts of its answers or writes what cannot be read. It is not suited for this work: an administrator has to choose another model.',
   empty_response: 'The AI returned an empty answer. Try again.',
   budget_exhausted: 'This organization used its monthly AI allowance.',
+  own_limit_reached:
+    'Your organization’s own monthly AI limit is used up. It can be changed in Settings > AI.',
   budget_unavailable: 'The AI allowance could not be checked. Try again later.',
   token_limit_exceeded: 'This organization used its monthly AI allowance.',
   enqueue_failed: 'The analysis could not be queued. Try again.',
   stuck_timeout: 'The analysis did not finish in time. Try again.',
   finding_not_available: 'The finding is no longer available.',
-  ai_use_case_off: 'The triage use case was turned off for this organization.',
+  ai_use_case_off: 'The AI check use case was turned off for this organization.',
   nothing_to_send:
-    'Nothing in this finding may be sent to AI under the triage use case’s data setting.',
+    'Nothing in this finding may be sent to AI under the AI check use case’s data setting.',
   waited_too_long: 'The AI model had no free place for a day. Try again.',
   access_denied:
     'The key of the AI connection may not use this model, or a rule of the gateway blocked the request. Contact your administrator.',
@@ -76,7 +78,7 @@ export function triageFailureMessage(t: T, code: string | undefined, model?: str
 /** Request error codes the API answers when AI triage cannot start. */
 const REQUEST_ERRORS: Record<string, string> = {
   AI_DISABLED:
-    'AI triage is turned off for this organization. An organization administrator turns it on in Settings > AI.',
+    'AI check is turned off for this organization. An organization administrator turns it on in Settings > AI.',
   AI_PLATFORM_NOT_CONFIGURED:
     'AI is not set up on this installation. A platform administrator sets up the AI provider in the console.',
   AI_OWN_PROVIDER_NOT_ALLOWED:
@@ -85,7 +87,7 @@ const REQUEST_ERRORS: Record<string, string> = {
     'You are no longer on the list of people who can use AI. Ask an administrator of your organization.',
   AI_POLICY_RESTRICTED: FAILURES.ai_policy_restricted,
   AI_USE_CASE_OFF:
-    'AI triage is turned off for this organization. An owner or administrator turns it on in Settings > AI > Use cases.',
+    'AI check is turned off for this organization. An owner or administrator turns it on in Settings > AI > Use cases.',
   CONFLICT: 'An analysis is already running for this finding.',
   AI_QUEUE_FULL_PERSON:
     'You already have as many requests waiting as one person may have. Wait for some of them, then try again.',
@@ -94,7 +96,7 @@ const REQUEST_ERRORS: Record<string, string> = {
   AI_AGENT_ON_IT: FAILURES.ai_agent_on_it,
   AI_REPEAT_LIMIT:
     'The AI was asked again about this finding three times today, and nothing has changed. The last answer still holds.',
-  RATE_LIMIT_EXCEEDED: 'Too many AI triage requests. Wait a minute and try again.',
+  RATE_LIMIT_EXCEEDED: 'Too many AI check requests. Wait a minute and try again.',
 }
 
 /** The translated message of a refused triage request, or undefined. */
@@ -110,7 +112,7 @@ const NOT_FILED: Record<string, string> = {
   pentest: 'No request was sent: a pentest finding is decided in its campaign.',
   no_evidence: 'No request was sent: the AI found no evidence for a false positive.',
   no_answer: 'No request was sent: the AI could not check the evidence.',
-  ai_off: 'No request was sent: AI triage was turned off while the AI answered.',
+  ai_off: 'No request was sent: AI check was turned off while the AI answered.',
   paused: 'No request was sent: AI was paused by an administrator.',
   switches_not_checked: 'No request was sent: the AI settings could not be checked.',
 }

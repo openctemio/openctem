@@ -212,7 +212,7 @@ func (s *VulnerabilityService) ListFindingTransitions(ctx context.Context, tenan
 	if err != nil {
 		return nil, "", err
 	}
-	if err := s.assertFindingScope(ctx, f); err != nil {
+	if err := s.assertMayWorkOn(ctx, tid, f); err != nil {
 		return nil, "", err
 	}
 	a := transitionActor(ctx, actorID, perms)
@@ -227,6 +227,26 @@ func (s *VulnerabilityService) ListFindingTransitions(ctx context.Context, tenan
 	lf := lifecycleFacts(f, facts[f.ID()])
 	scheme := lc.SelectScheme(cands, lf.ConditionFacts())
 	return lc.AvailableMoves(scheme, lf, lifecycleActor(ctx, a)), f.Status(), nil
+}
+
+// assertMayWorkOn is "may this caller work on this finding" for one finding by
+// id: assertFindingScope (the asset in the data scope, or a fix move by the
+// owner of a task on it) or the finding in findingsMayWorkOn, which adds its
+// assignee. It grants no permission: the role still decides what is done. A
+// pentest finding is its campaign's, and nothing about the asset changes.
+func (s *VulnerabilityService) assertMayWorkOn(ctx context.Context, tenantID shared.ID, f *vulnerability.Finding) error {
+	refused := s.assertFindingScope(ctx, f)
+	if refused == nil || isPentest(f) {
+		return refused
+	}
+	mine, err := s.findingsMayWorkOn(ctx, tenantID, []*vulnerability.Finding{f})
+	if err != nil {
+		return err
+	}
+	if _, ok := mine[f.ID()]; !ok {
+		return refused
+	}
+	return nil
 }
 
 // MaxTransitionEvaluate caps the findings of one dry run (the bulk status cap).
@@ -304,8 +324,11 @@ func (s *VulnerabilityService) EvaluateFindingTransitions(ctx context.Context, t
 	return out, nil
 }
 
-// visibleFindings keeps the findings in the caller's data scope, by id.
-func (s *VulnerabilityService) visibleFindings(ctx context.Context, tenantID shared.ID, findings []*vulnerability.Finding,
+// findingsMayWorkOn keeps, by id, the findings the caller may work on: those
+// on an asset in their data scope and those assigned to them, never one on a
+// private program's asset hidden from them, and a pentest finding only through
+// its campaign. It is the one rule for bulk and for a finding by id.
+func (s *VulnerabilityService) findingsMayWorkOn(ctx context.Context, tenantID shared.ID, findings []*vulnerability.Finding,
 ) (map[shared.ID]*vulnerability.Finding, error) {
 	out := make(map[shared.ID]*vulnerability.Finding, len(findings))
 	if s.dataScope == nil {
@@ -322,8 +345,12 @@ func (s *VulnerabilityService) visibleFindings(ctx context.Context, tenantID sha
 	if err != nil {
 		return nil, fmt.Errorf("failed to resolve data scope: %w", err)
 	}
+	opens, err := campaignFilter(ctx, s.dataScope, tenantID, findings)
+	if err != nil {
+		return nil, err
+	}
 	for _, f := range findings {
-		if inScope(f.AssetID(), f.AssignedTo()) {
+		if inScope(f.AssetID(), f.AssignedTo()) && opens(f) {
 			out[f.ID()] = f
 		}
 	}

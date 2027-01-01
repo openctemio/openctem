@@ -26,7 +26,7 @@ import { ChangePasswordGate } from './change-password-gate'
 import { FactorEnrollmentGate } from './factor-enrollment-gate'
 import { VersionCheckBanner } from './version-check-banner'
 import { FeedFreshnessBanner, FeedFreshnessMark } from './feed-freshness-banner'
-import { AlertsUnreachedBanner, AlertsUnreachedMark } from './alerts-unreached-banner'
+import { AlertsUnreachedMark } from './alerts-unreached-banner'
 import { ElevationRequestContext } from './elevation-request'
 import { SIGN_OUT_UNCONFIRMED } from '@/lib/sign-out-reason'
 import { adminLogout, useAdminSession } from '../api/use-admin-session'
@@ -69,6 +69,9 @@ export function AdminConsoleShell({ children }: { children: ReactNode }) {
   const router = useRouter()
   const { t } = useTranslation()
   const [elevateOpen, setElevateOpen] = useState(false)
+  // New backup codes can be the last thing enrollment needs, and they are
+  // shown once: the gate stays until the administrator closes them.
+  const [codesOnScreen, setCodesOnScreen] = useState(false)
   // A page opened from the sidebar starts at its top (see the hook).
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null)
   usePageTopScrollPadding(scroller)
@@ -136,10 +139,11 @@ export function AdminConsoleShell({ children }: { children: ReactNode }) {
 
   // "Require security keys" holds this administrator on enrollment: only the
   // security-keys page works until they comply.
-  if (admin.factor_enrollment_required) {
+  if (admin.factor_enrollment_required || codesOnScreen) {
     return (
       <FactorEnrollmentGate
         admin={admin}
+        onCodesOnScreen={setCodesOnScreen}
         onChanged={() => void mutate()}
         onSignOut={() => void signOut()}
       />
@@ -235,7 +239,6 @@ export function AdminConsoleShell({ children }: { children: ReactNode }) {
                 )}
                 <VersionCheckBanner />
                 <FeedFreshnessBanner />
-                <AlertsUnreachedBanner />
                 {children}
               </div>
               <AdminStepUpPrompt />

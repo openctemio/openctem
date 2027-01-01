@@ -3,10 +3,12 @@ package mcpoauth_test
 import (
 	"context"
 	"net/url"
+	"slices"
 	"testing"
 
 	"github.com/openctemio/openctem/server/internal/app/mcpoauth"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	tenantdom "github.com/openctemio/openctem/server/pkg/domain/tenant"
 )
 
 // The connection has the level the person chose, and the page starts at
@@ -46,6 +48,44 @@ func TestAccessLevel_IsWhatTheConnectionGets(t *testing.T) {
 				if _, oerr := h.refresh(tok.RefreshToken, map[string]string{"scope": "mcp:read mcp:write"}); oerr == nil {
 					t.Error("a renewal got the wider access back")
 				}
+			}
+		})
+	}
+}
+
+// The page says that nothing can be allowed exactly when allowing is refused:
+// by the person's role, or by the organization's policy.
+func TestConsentPage_OffersWhatApprovalGives(t *testing.T) {
+	for name, tc := range map[string]struct {
+		held   []string
+		policy tenantdom.MCPSettings
+		scope  string
+		want   bool
+	}{
+		"the role allows it":          {held: []string{"findings:read"}, scope: "mcp:findings.read", want: true},
+		"the role has none of it":     {held: []string{"dashboard:read"}, scope: "mcp:findings.read"},
+		"the policy has none of it":   {held: []string{"findings:read"}, policy: tenantdom.MCPSettings{Scopes: []string{"mcp:pentest.read"}}, scope: "mcp:findings.read"},
+		"one of two is allowed":       {held: []string{"findings:read"}, scope: "mcp:findings.read mcp:pentest.read", want: true},
+		"nobody gives administration": {held: []string{"settings:write"}, scope: "mcp:write"},
+		// A request that names no scope is asked for the offered ones.
+		"no scope, some of it theirs":      {held: []string{"findings:read"}, want: true},
+		"no scope, only changes theirs":    {held: []string{"findings:comment"}, want: true},
+		"no scope, nothing of it theirs":   {held: []string{"settings:write"}},
+		"no scope, less by policy":         {held: []string{"findings:read"}, policy: tenantdom.MCPSettings{Scopes: []string{"mcp:findings.read"}}, want: true},
+		"no scope, nothing by policy":      {held: []string{"findings:read"}, policy: tenantdom.MCPSettings{Scopes: []string{"mcp:pentest.read"}}},
+		"no scope, only a refresh token":   {held: []string{"findings:read"}, scope: "offline_access", want: true},
+		"no scope, only changes by policy": {held: []string{"findings:read"}, policy: tenantdom.MCPSettings{Scopes: []string{"mcp:write"}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t)
+			tc.policy.AnyClient = true
+			h.policies[h.tenant] = tc.policy
+			user := h.member(h.tenant, "member", tc.held...)
+			id, view := h.consent(user, h.tenant, tc.scope)
+			offered := slices.ContainsFunc(view.Scopes, func(s mcpoauth.ScopeView) bool { return s.Granted })
+			_, err := h.svc.Approve(context.Background(), id, user, shared.MustIDFromString(h.tenant), mcpoauth.Actor{})
+			if offered != tc.want || (err == nil) != tc.want {
+				t.Errorf("the page offers something: %v, allowing it: %v, want %v for both", offered, err, tc.want)
 			}
 		})
 	}

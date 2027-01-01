@@ -23,8 +23,8 @@ Unlike the AI inside the platform, we do not know which model or company reads t
 **The person and the connection**
 
 - **R5.** The switch alone sends nothing. The person also says yes on the consent page, not ticked in advance. Only a connection approved after the switch was last turned on counts.
-- **R6.** Only a verified application gets details: one the organization registered, or from an approved publisher.
-- **R7.** An `oct_` key and a connection made with a terminal code never get details.
+- **R6.** A sign-in in the browser gets details only for a verified application: one the organization registered, or from an approved publisher.
+- **R7.** An `oct_` key never gets details. A sign-in by device code gets them when the switch is on, the person ticks them on the consent page (which shows the address, program and time and says the application's name cannot be checked) and the step-up is fresh. It is audited like a browser consent.
 
 **What goes**
 
@@ -34,7 +34,7 @@ Unlike the AI inside the platform, we do not know which model or company reads t
   | Kind | `description` (with advice) | `location` | `evidence` |
   |---|---|---|---|
   | Web, outside surface, network, host | yes | address | request and answer, output |
-  | Code, infrastructure code | yes | file, line | lines of code, output |
+  | Code, infrastructure code | yes | file, lines, and where stored: repository, commit, branch | lines of code and the lines around them (`around`), output; `code_access` says what there is |
   | Dependency, container | yes | file, address | package, installed and repaired version |
   | Leaked secret | R40 | file, line | R36 to R39: the lines with the value hidden; never the recorded texts |
   | Pentest | no | no | never; the answer names `get_pentest_finding` |
@@ -57,8 +57,9 @@ Unlike the AI inside the platform, we do not know which model or company reads t
 
 - **R13.** Login data goes first, by the rules of [AI evidence](ai-evidence.md) R4 to R8, with no setting that brings it back. In comments, descriptions and advice, most passwords written in ordinary words are masked, not all: "Password is X", "Password for root is X" (also in Vietnamese), "password changed to X", a quoted value, Markdown marks, a table row. A word of ordinary advice stays ("password is required"); without "is" or ":" only a value with a digit or a symbol counts. A name and password with no password word ("admin / X"), a PIN or a token told in words stay. People must not write passwords into texts.
 - **R14.** Description, advice, address and lines of code pass the same secret filter. E-mail addresses and telephone numbers are masked in every part, before a text is cut: half a number is not recognized any more. User name, password, query values and fragment of an address are removed.
+- **R43.** Code beside a leaked secret is masked as strictly as the secret itself, for every reader of code (the console and the API, tickets, the platform's own AI and connected applications). In a file in which a leaked secret was reported (any status; same organization and asset, paths compared in one normalized form) every line of code keeps only what stands clear of a mask, or reads `[line hidden]`. Line numbers are not compared: two records can come from different commits. A leaked-secret finding is the one exception in its own file: it keeps its own stored lines (the value masked where it was made, the first and last line of a private key, the lines around), masked by pattern, with the lines of every other secret finding of the file hidden where both have line numbers; it never gets the text of another finding, and text of it without line numbers is read the strict way. A finding about a stored credential (CWE 256, 259, 321, 522, 798, or a credential rule with a hidden value) is read that way in its own file, with or without a secret finding. Labels and messages of data flow steps, and the command and extracted values of evidence, are read the same way. When the places of the secrets cannot be read, no code goes out and `left_out` says `code_not_checked`.
 - **R15.** Host names and addresses stay readable. The consent page says so.
-- **R16.** Limits: description 4,000 characters, lines of code 60 and 5,000 bytes, place 1,000 characters, request 3 KB, answer 4,800 bytes, output 3 KB, package 1 KB. The part around the match is kept, a cut is marked. One finding is at most 64 KB of JSON; above that all long texts are shortened to the same length and each is in `left_out` with `cut`, so the answer comes instead of `result_too_large`.
+- **R16.** Limits: description 4,000 characters, lines of code 60 and 5,000 bytes, place 1,000 characters, request 3 KB, lines around the finding 40 and 6 KB (the reported line stays in), branch 200 characters, answer 4,800 bytes, output 3 KB, package 1 KB. The part around the match is kept, a cut is marked. One finding is at most 64 KB of JSON; above that all long texts are shortened to the same length and each is in `left_out` with `cut`, so the answer comes instead of `result_too_large`.
 - **R17.** At most 3,600 findings with details for each person in an organization and hour, a setting, all tools and connections together. Each API process counts for itself, so with several of them the limit applies to each. The hour begins with the first finding and is not a sliding one: 3,600 at its end and 3,600 at the start of the next can follow each other within minutes. A restart of the process begins a new one. Then `rate_limited`, with the time to wait. Checking thousands of findings must be possible, so this bounds the speed of a stolen connection and not its reach: until it is ended it can read 3,600 findings an hour of those the person may open, with their cleaned details. The audit names every finding that went, and reaching the limit is an entry of its own, `mcp_grant.details_limit_reached`, once an hour, with the finding that reaches it and not only when one is refused. The call without these parts still works.
 
 **One place for all tools**
@@ -95,7 +96,7 @@ be seen that the value is hidden in it.
 
 **What people are told**
 
-- **R19.** The consent page has one more line, only when the switch is on and the application is verified. When the switch goes off before the approval, the approval with that line is refused.
+- **R19.** The consent page has one more line, only when the switch is on and the application is verified or signs in by device code. When the switch goes off before the approval, the approval with that line is refused.
 - **R20.** Connected applications shows for each connection whether it reads details. The person and administrators can take that back without ending the connection.
 - **R21.** Turning the switch off counts from the next call. Turning it on again does not bring old connections back.
 - **R22.** Audit: switch on and off, the consent, and for each call the finding, the parts sent and left out and `suspicious`, never a text. Owners and administrators are told when it is turned on.
@@ -111,7 +112,7 @@ be seen that the value is hidden in it.
 6. **Leaked secret** (R9): then the rule, file, line and the lines with the value hidden, a note that says so, and no 4 characters of the value in the answer, the audit or the log. From an older scan: the same facts, the name in front of the value, and that a new scan may bring the lines. Of a password: no description and no comment.
 7. **Campaign** (R11): a finding above the TLP limit, with AI off, and for a person who is no member: `campaign_restricted`, `campaign_restricted`, `not_found`.
 8. **Another organization** (R10): its finding is `not_found`; its switch has no effect here.
-9. **Unverified application, `oct_` key, terminal code** (R6, R7): never details, also with the switch on.
+9. **Unverified browser application, `oct_` key** (R6, R7): never details, also with the switch on. **Device code** (R7): details only with the tick and a fresh step-up.
 10. **Turned off and on again** (R21): none from the next call; still none after turning on, until the person approves again.
 11. **The whole policy is saved** (R4): then the switch is as it was.
 12. **Second factor** (R3): turning on without a fresh one is refused, also where the organization does not ask for it. A key and an MCP token are refused.
@@ -138,7 +139,7 @@ be seen that the value is hidden in it.
 
 ## Permissions and isolation
 
-- Who may do it: reading needs `findings:read`, the switch, the consent and a verified application, all at the time of the call. Turning the switch needs an owner or administrator with `settings:write`.
+- Who may do it: reading needs `findings:read`, the switch, the consent and a verified application (or a device-code sign-in, R7), all at the time of the call. Turning the switch needs an owner or administrator with `settings:write`.
 - Data scope and other organizations: the finding is read with the scope of the person, before any part is built. The switch and the limits belong to the organization of the connection.
 - What could be abused: a stolen token copies findings (R5 to R8 and R17 bound it, the audit shows it); a scanned page steers the application (R18); a login nobody foresaw (R13: what is unsure is left out). Rules cannot find everything, so it is off by default and the consent text says so.
 - Audit: R22.

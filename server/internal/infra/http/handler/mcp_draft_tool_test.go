@@ -39,6 +39,7 @@ const draftArgs = `{"campaign_id":"` + wtCampaign + `","title":"IDOR on /api/ord
 func newDraftHandler(t *testing.T, pr *fakePentestReader) (*MCPHandler, *fakeDrafter) {
 	t.Helper()
 	h := newTestMCPWithPentest(&fakeFindingReader{}, pr)
+	h.confirmer = &fakeConfirmer{}
 	d := &fakeDrafter{}
 	h.SetPentestDraftTool(d, "https://openctem.example")
 	return h, d

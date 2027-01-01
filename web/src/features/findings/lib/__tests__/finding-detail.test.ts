@@ -48,6 +48,7 @@ function crossSpawn(over: Partial<ApiFinding> = {}): ApiFinding {
     is_in_kev: false,
     component: {
       id: 'c',
+      package_id: 'p',
       name: 'cross-spawn',
       version: '7.0.3',
       ecosystem: 'npm',
@@ -387,6 +388,38 @@ describe('fixGuidance', () => {
     expect(upgradeCommands('unknown-eco', 'x', '1')).toEqual([])
   })
 
+  it('writes the Maven group and artifact apart, whichever separator the name has', () => {
+    for (const name of ['org.springframework:spring-web', 'org.springframework/spring-web']) {
+      expect(upgradeCommands('maven', name, '6.0.17')[0].code).toBe(
+        '<dependency>\n  <groupId>org.springframework</groupId>\n  <artifactId>spring-web</artifactId>\n  <version>6.0.17</version>\n</dependency>'
+      )
+    }
+  })
+
+  it('offers no Maven snippet when the group is not known', () => {
+    for (const name of [
+      'spring-web',
+      ':spring-web',
+      '/spring-web',
+      'org.springframework:',
+      'a:b:c',
+    ]) {
+      expect(upgradeCommands('maven', name, '6.0.17')).toEqual([])
+    }
+  })
+
+  it('keeps the slash that belongs to an npm scope or a Go path', () => {
+    expect(upgradeCommands('npm', '@babel/core', '7.26.0', 'direct')[0].code).toBe(
+      'npm install @babel/core@^7.26.0'
+    )
+    expect(upgradeCommands('npm', '@babel/core', '7.26.0', 'transitive')[0].code).toContain(
+      '"@babel/core": "^7.26.0"'
+    )
+    expect(upgradeCommands('go', 'github.com/example/mod/v2', 'v2.3.1')[0].code).toBe(
+      'go get github.com/example/mod/v2@v2.3.1'
+    )
+  })
+
   it('says there is no fix when the advisory lists none', () => {
     const g = fixGuidance(
       toFindingDetail(
@@ -465,5 +498,32 @@ describe('isTriageLocked', () => {
     expect(isTriageLocked('bug_bounty')).toBe(true)
     expect(isTriageLocked('red_team')).toBe(true)
     expect(isTriageLocked('manual', true)).toBe(true)
+  })
+})
+
+describe('toFindingDetail and who did each step', () => {
+  it('invents no step, and never turns a closer id into a name', () => {
+    const d = toFindingDetail(
+      crossSpawn({
+        resolved_at: '2026-10-02T00:00:00Z',
+        resolved_by: '11111111-2222-3333-4444-555555555555',
+      })
+    )
+    expect(d.activities.map((a) => a.type)).toEqual(['created'])
+    expect(JSON.stringify(d.activities)).not.toContain('11111111-2222')
+    expect(d.resolvedBy).toBe('11111111-2222-3333-4444-555555555555')
+  })
+
+  it('takes the reviewer and who triaged from the answer', () => {
+    const d = toFindingDetail(
+      crossSpawn({
+        reviewer: { id: 'u7', name: 'Lan Ng', able: true },
+        triaged_by: { id: 'u8', name: 'Ha Le' },
+        triaged_at: '2026-01-14T12:00:00Z',
+        triage_decision: 'confirmed',
+      })
+    )
+    expect(d.reviewer).toMatchObject({ name: 'Lan Ng' })
+    expect(d.triage).toMatchObject({ name: 'Ha Le', decision: 'confirmed' })
   })
 })
