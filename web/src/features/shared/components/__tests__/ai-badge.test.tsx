@@ -19,7 +19,7 @@ describe('AIBadge (the one shared AI label)', () => {
 
   it('labels each source, as a suggestion or a proposal', () => {
     const { rerender } = render(<AIBadge source="ai_builtin" />)
-    expect(screen.getByTestId('ai-badge')).toHaveTextContent('Suggested by AI triage')
+    expect(screen.getByTestId('ai-badge')).toHaveTextContent('Suggested by AI check')
     rerender(<AIBadge source="ai_application" client="Desk" />)
     expect(screen.getByTestId('ai-badge')).toHaveTextContent('Suggested by AI application: Desk')
     rerender(<AIBadge source="ai_agent" verb="proposed" />)

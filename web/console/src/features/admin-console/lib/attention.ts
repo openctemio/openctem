@@ -365,7 +365,7 @@ export function buildFeedAttention(freshness: { stale: boolean } | undefined): A
       title: 'Vulnerability data is out of date',
       detailKey: 'admin.attention.feedsStale.detail',
       detail: 'Users may not see new vulnerabilities.',
-      href: '/system/threat-intel',
+      href: '/system/vulnerability-data',
       actionKey: 'admin.attention.seeSources',
       action: 'View sources',
     },
