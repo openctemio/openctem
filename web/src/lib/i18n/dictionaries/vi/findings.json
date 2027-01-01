@@ -1481,6 +1481,7 @@
   "findings.fixCard.notConfigured": "Chưa cấu hình",
   "findings.fixCard.openLockfile": "Mở tệp khóa tại dòng này",
   "findings.fixCard.otherLines": "(các nhánh phát hành khác).",
+  "findings.fixCard.planBasis": "Dựa trên các bản sửa đã công bố, không dựa trên khoảng phiên bản bị ảnh hưởng.",
   "findings.fixCard.planComplete": "Nâng cấp lên {version} khắc phục {count} phát hiện trong số đó, tất cả các phát hiện đã có bản vá.",
   "findings.fixCard.planRemaining": "Vẫn còn mở sau lần nâng cấp này",
   "findings.fixCard.planResolvesAll": "Nâng cấp {package} lên {version} khắc phục cả {count} phát hiện đang mở của gói này trên tài sản này.",

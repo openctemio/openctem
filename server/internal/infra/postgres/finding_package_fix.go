@@ -54,7 +54,7 @@ func (r *FindingRepository) ListPackageFixSiblings(ctx context.Context, tenantID
 		}
 		var ownList []string
 		_ = json.Unmarshal(own, &ownList) // not a string list: no scanner copy
-		s.Fixed = vulnerability.MatchedRangeFix(matched, vulnerability.KnownFixes("", "", ownList, catalog, ""))
+		s.Fixed = vulnerability.MergeListedFixes(matched, ownList, catalog)
 		out = append(out, s)
 	}
 	if err := rows.Err(); err != nil {

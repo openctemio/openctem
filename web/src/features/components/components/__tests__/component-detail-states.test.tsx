@@ -40,6 +40,10 @@ const pkg = {
   kev: 0,
   fix_available: false,
   risk_score: 10,
+  open_vulnerabilities: 1,
+  open_findings: 1,
+  license_violations: 0,
+  not_in_use_findings: 0,
   versions_in_use: 2,
   assets: 1,
   direct_links: 1,
@@ -154,6 +158,29 @@ describe('component detail states', () => {
     expect(screen.getByText('No versions in use')).toBeInTheDocument()
   })
 
+  it('says what the upgrade advice is based on, only when there is advice', () => {
+    const v = {
+      id: 'v1',
+      version: '1.2.0',
+      assets: 1,
+      vulnerabilities: { critical: 0, high: 1, medium: 0, low: 0 },
+      kev: 0,
+      open_vulnerabilities: 1,
+      open_findings: 1,
+      fixed_versions: ['1.2.1'],
+      licenses: [],
+      upgrade: { version: '1.2.1', breaking: false, complete: true, open: 1, fixes: 1 },
+    }
+    const basis = /published, not on affected version ranges/
+    s.versions = { versions: [v] }
+    const { unmount } = render(<ComponentDetailView id="p1" />)
+    expect(screen.getByText(basis)).toBeInTheDocument()
+    unmount()
+    s.versions = { versions: [{ ...v, upgrade: undefined }] }
+    render(<ComponentDetailView id="p1" />)
+    expect(screen.queryByText(basis)).not.toBeInTheDocument()
+  })
+
   it('reads the Where used version from the URL and shows an error or empty state', () => {
     window.history.replaceState(null, '', '/components/p1?tab=assets&version=v9')
     s.usages = { error: new Error('boom') }
@@ -227,6 +254,34 @@ describe('component detail states', () => {
     expect(s.vulnCalls.at(-1)).toMatchObject({ page: 1, include_resolved: true })
   })
 
+  it('shows findings on assets that no longer use the package apart from the figures', () => {
+    window.history.replaceState(null, '', '/components/p1?tab=vulnerabilities')
+    pkg.not_in_use_findings = 2
+    pkg.license_violations = 1
+    s.vulns = {
+      data: {
+        data: [
+          vuln({
+            vulnerability_id: '',
+            cve_id: '',
+            advisory_id: 'GHSA-1',
+            open_finding_count: 0,
+            not_in_use_findings: 2,
+          }),
+        ],
+        total: 1,
+      },
+    }
+    render(<ComponentDetailView id="p1" />)
+    const said = /still open on assets that no longer use this package/
+    expect(screen.getByRole('button', { name: said })).toBeInTheDocument()
+    expect(screen.getAllByText(said)).toHaveLength(2)
+    expect(screen.getByText('GHSA-1')).toBeInTheDocument()
+    expect(screen.getByText('Against license rules')).toBeInTheDocument()
+    pkg.not_in_use_findings = 0
+    pkg.license_violations = 0
+  })
+
   it('links the open findings of a use to that list', () => {
     window.history.replaceState(null, '', '/components/p1?tab=assets')
     s.usages = { data: { data: [usage], total: 1, total_pages: 1 } }
@@ -238,6 +293,9 @@ describe('component detail states', () => {
     expect(q.get('asset_id')).toBe('a1')
     expect(q.get('component_id')).toBe('v1')
     expect(q.get('status')).toBe('new,confirmed,in_progress,fix_applied')
+    // The number leaves these out, so the list must too.
+    expect(q.get('finding_type')).toBe('vulnerability')
+    expect(q.get('verification_state_not')).toBe('held')
   })
 
   it('hides the Latest version tile when there is no package health data', () => {
