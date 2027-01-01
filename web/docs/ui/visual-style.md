@@ -8,7 +8,7 @@ repeated here.
 
 A pattern is written here before it is used on a second page, and a change to a
 pattern changes its section in the same pull request. The pictures use invented
-data.
+data. A finding no longer seen has [its own page](not-seen.md).
 
 ## Framed figure
 
