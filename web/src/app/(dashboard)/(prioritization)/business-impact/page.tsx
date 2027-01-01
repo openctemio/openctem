@@ -192,7 +192,19 @@ export default function BusinessImpactPage() {
   // Derived metrics from real data
   const criticalFindings = stats.findings.bySeverity['critical'] || 0
   const highFindings = stats.findings.bySeverity['high'] || 0
-  const criticalAssets = assetStats.byCriticality['critical'] || 0
+  // A crown jewel counts as critical whatever its own rating.
+  const assetsByLevel = useMemo(() => {
+    const counts: Record<string, number> = { ...assetStats.byCriticality }
+    let raised = 0
+    for (const [level, n] of Object.entries(assetStats.crownJewelsByCriticality ?? {})) {
+      if (level === 'critical') continue
+      counts[level] = Math.max((counts[level] ?? 0) - n, 0)
+      raised += n
+    }
+    counts.critical = (counts.critical ?? 0) + raised
+    return { counts, raised }
+  }, [assetStats])
+  const criticalAssets = assetsByLevel.counts.critical
 
   // Crown jewel assets sorted by risk score desc
   const topCrownJewels = useMemo(() => {
@@ -212,10 +224,10 @@ export default function BusinessImpactPage() {
   const criticalityBreakdown = useMemo(() => {
     const total = assetStats.total || 1
     return ASSET_CRITICALITY_LEVELS.map((level) => {
-      const count = assetStats.byCriticality[level] || 0
+      const count = assetsByLevel.counts[level] || 0
       return { level, count, percentage: (count / total) * 100 }
     })
-  }, [assetStats])
+  }, [assetStats.total, assetsByLevel])
 
   // Business units sorted by avg_risk_score desc
   const sortedUnits = useMemo(
@@ -280,12 +292,20 @@ export default function BusinessImpactPage() {
                 key: 'criticalAssets',
                 label: t('prioritization.businessImpact.stat.criticalAssets', 'Critical assets'),
                 value: criticalAssets,
-                hint: t(
-                  'prioritization.businessImpact.stat.highRisk',
-                  '{count} high-risk (score ≥ 70)',
-                  { count: assetStats.highRiskCount }
-                ),
-                href: '/assets?criticalities=critical',
+                hint: assetsByLevel.raised
+                  ? t(
+                      'prioritization.businessImpact.stat.crownRaised',
+                      '{count} of them are crown jewels rated lower',
+                      { count: assetsByLevel.raised }
+                    )
+                  : t(
+                      'prioritization.businessImpact.stat.highRisk',
+                      '{count} high-risk (score ≥ 70)',
+                      { count: assetStats.highRiskCount }
+                    ),
+                // The inventory filter reads the asset's own rating: no link to
+                // a list shorter than the figure.
+                href: assetsByLevel.raised ? undefined : '/assets?criticalities=critical',
               },
             ]}
           />
@@ -304,7 +324,7 @@ export default function BusinessImpactPage() {
                 )}
               </CardDescription>
             </CardHeader>
-            <CardContent className="space-y-4">
+            <CardContent data-testid="criticality-breakdown" className="space-y-4">
               {assetStatsError && !assetStatsLoading ? (
                 <ErrorState
                   title={t(
@@ -323,7 +343,7 @@ export default function BusinessImpactPage() {
                 ))
               ) : (
                 criticalityBreakdown.map(({ level, count, percentage }) => (
-                  <div key={level} className="space-y-2">
+                  <div key={level} className="space-y-2" data-testid={`criticality-${level}`}>
                     <div className="flex items-center justify-between">
                       <span className="flex items-center gap-2 text-sm font-medium">
                         <span

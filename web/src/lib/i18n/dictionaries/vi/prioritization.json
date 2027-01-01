@@ -155,6 +155,7 @@
   "prioritization.businessImpact.stat.assets": "Tài sản",
   "prioritization.businessImpact.stat.critical": "Phát hiện mức nghiêm trọng",
   "prioritization.businessImpact.stat.criticalAssets": "Tài sản mức nghiêm trọng",
+  "prioritization.businessImpact.stat.crownRaised": "{count} trong đó là tài sản trọng yếu được đặt mức thấp hơn",
   "prioritization.businessImpact.stat.cvss": "CVSS trung bình",
   "prioritization.businessImpact.stat.errorTitle": "số liệu tác động nghiệp vụ",
   "prioritization.businessImpact.stat.findings": "{count} phát hiện",

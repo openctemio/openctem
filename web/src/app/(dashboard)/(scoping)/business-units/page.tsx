@@ -103,6 +103,7 @@ import { del } from '@/lib/api/client'
 import { CRITICALITY_DOT_COLORS } from '@/lib/criticality-colors'
 import { CriticalityBadge } from '@/features/assets/components/classification-badges'
 import { CRITICALITY_LABELS, RATED_CRITICALITY_LEVELS } from '@/lib/criticality'
+import { formatRiskScore } from '@/features/shared/types/common.types'
 import { useTranslation } from '@/context/i18n-provider'
 import { confirmName } from '@/lib/confirm-name'
 
@@ -1116,7 +1117,7 @@ export default function BusinessUnitsPage() {
                 />
                 <DetailStat
                   label={t('businessContext.units.sheet.risk', 'Risk score')}
-                  value={viewUnit.riskScore ?? 0}
+                  value={viewUnit.riskScore ? formatRiskScore(viewUnit.riskScore) : 0}
                   caption={
                     viewUnit.riskScore
                       ? undefined

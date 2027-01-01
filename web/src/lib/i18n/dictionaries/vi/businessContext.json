@@ -155,5 +155,13 @@
   "businessContext.units.toast.deleteFailed": "Không xóa được đơn vị kinh doanh.",
   "businessContext.units.toast.deleted": "Đã xóa đơn vị kinh doanh.",
   "businessContext.units.toast.updateFailed": "Không cập nhật được đơn vị kinh doanh.",
-  "businessContext.units.toast.updated": "Đã cập nhật đơn vị kinh doanh."
+  "businessContext.units.toast.updated": "Đã cập nhật đơn vị kinh doanh.",
+  "businessServices.assets.dependencyField": "Cách dịch vụ sử dụng chúng",
+  "businessServices.assets.emptyDescription": "Liên kết các tài sản mà dịch vụ này chạy trên đó để chu kỳ bao gồm chúng.",
+  "businessServices.assets.linkDescription": "Chu kỳ của {service} gồm các tài sản này và dùng mức quan trọng cao hơn trong hai mức.",
+  "businessServices.dependency.authenticates_via": "Xác thực qua",
+  "businessServices.dependency.depends_on": "Phụ thuộc vào",
+  "businessServices.dependency.monitors": "Giám sát",
+  "businessServices.dependency.runs_on": "Chạy trên",
+  "businessServices.dependency.stores_data_in": "Lưu dữ liệu tại"
 }

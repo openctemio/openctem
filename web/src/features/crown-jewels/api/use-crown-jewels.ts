@@ -58,14 +58,12 @@ export function useDesignateCrownJewel() {
       }: {
         arg: {
           assetId: string
-          businessImpactScore: number
           businessImpactNotes: string
         }
       }
     ) =>
       patch(`/api/v1/assets/${arg.assetId}/crown-jewel`, {
         is_crown_jewel: true,
-        business_impact_score: arg.businessImpactScore,
         business_impact_notes: arg.businessImpactNotes,
       })
   )

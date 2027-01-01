@@ -1,6 +1,7 @@
 'use client'
 
 import { useMemo, useState } from 'react'
+import { useTranslation } from '@/context/i18n-provider'
 import { Label } from '@/components/ui/label'
 import {
   Select,
@@ -33,6 +34,7 @@ export function BusinessServiceAssets({
   service: { id: string; name: string }
   onChanged?: () => void
 }) {
+  const { t } = useTranslation()
   const { can } = usePermissions()
   const { data, isLoading, error, mutate } = useBusinessServiceAssets(service.id)
   const [dependency, setDependency] = useState<DependencyType>('runs_on')
@@ -42,9 +44,9 @@ export function BusinessServiceAssets({
         id: l.asset_id,
         name: l.asset_name,
         type: l.asset_type,
-        meta: dependencyLabel(l.dependency_type).toLowerCase(),
+        meta: dependencyLabel(l.dependency_type, t).toLowerCase(),
       })),
-    [data]
+    [data, t]
   )
 
   const refresh = async () => {
@@ -64,13 +66,18 @@ export function BusinessServiceAssets({
       canEdit={can(Permission.BusinessServicesWrite) && can(Permission.PriorityRulesWrite)}
       linkDescription={
         <>
-          A cycle scoped to {service.name} covers these assets, and they take on its criticality
-          when that is higher than their own.
+          {t(
+            'businessServices.assets.linkDescription',
+            'Cycles scoped to {service} cover these assets, using the higher of the two criticality ratings.',
+            { service: service.name }
+          )}
         </>
       }
       linkFields={
         <div className="space-y-2">
-          <Label htmlFor="dependency-type">How the service uses them</Label>
+          <Label htmlFor="dependency-type">
+            {t('businessServices.assets.dependencyField', 'How the service uses them')}
+          </Label>
           <Select value={dependency} onValueChange={(v) => setDependency(v as DependencyType)}>
             <SelectTrigger id="dependency-type" className="w-full">
               <SelectValue />
@@ -78,14 +85,17 @@ export function BusinessServiceAssets({
             <SelectContent>
               {DEPENDENCY_TYPES.map((d) => (
                 <SelectItem key={d.value} value={d.value}>
-                  {d.label}
+                  {dependencyLabel(d.value, t)}
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
         </div>
       }
-      emptyDescription="Link the assets this service runs on so a cycle scoped to it has something to cover."
+      emptyDescription={t(
+        'businessServices.assets.emptyDescription',
+        'Link the assets this service runs on, so its cycles can cover them.'
+      )}
       onLink={async (ids) => {
         const failed = await linkInBatches(ids, (id) =>
           linkServiceAsset(service.id, id, dependency)

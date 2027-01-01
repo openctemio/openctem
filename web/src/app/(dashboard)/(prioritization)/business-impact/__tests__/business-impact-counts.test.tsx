@@ -20,11 +20,17 @@ vi.mock('@/features/dashboard/hooks/use-dashboard-stats', () => ({
   }),
 }))
 const statsQueries: unknown[] = []
+const assetFigures: Record<string, unknown> = {
+  total: 615,
+  withFindings: 4,
+  highRiskCount: 1,
+  byCriticality: { critical: 2 },
+}
 vi.mock('@/features/assets/hooks/use-assets', () => ({
   useAssetStats: (q?: unknown) => {
     statsQueries.push(q)
     return {
-      stats: { total: 615, withFindings: 4, highRiskCount: 1, byCriticality: { critical: 2 } },
+      stats: assetFigures,
       isLoading: false,
     }
   },
@@ -63,6 +69,26 @@ describe('Business impact counts', () => {
   it('counts the assets the inventory lists (its default attribution)', () => {
     render(<BusinessImpactPage />)
     expect(statsQueries.at(-1)).toEqual({ attribution: ['approved'] })
+  })
+
+  it('crown jewel rated medium is counted and shown critical', () => {
+    assetFigures.byCriticality = { critical: 2, medium: 14 }
+    assetFigures.crownJewelsByCriticality = { medium: 3 }
+    try {
+      render(<BusinessImpactPage />)
+      const tile = screen.getByText('Critical assets').closest('[data-slot="metric-tile"]')!
+      expect(tile).toHaveTextContent('5')
+      expect(tile).toHaveTextContent('3 of them are crown jewels rated lower')
+      // The inventory's criticality filter reads the asset's own rating, so a
+      // figure that includes crown jewels must not link to a shorter list.
+      expect(screen.queryByRole('link', { name: /Critical assets/ })).toBeNull()
+      const breakdown = screen.getByTestId('criticality-breakdown')
+      expect(within(breakdown).getByTestId('criticality-critical')).toHaveTextContent('5')
+      expect(within(breakdown).getByTestId('criticality-medium')).toHaveTextContent('11')
+    } finally {
+      assetFigures.byCriticality = { critical: 2 }
+      delete assetFigures.crownJewelsByCriticality
+    }
   })
 
   it('says a unit has no assets instead of "no open risk"', () => {
