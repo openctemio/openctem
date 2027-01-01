@@ -34,6 +34,7 @@ var mcpUnrecordedChanges = map[string]string{
 	toolNameWithdrawRequest:     "withdraws a request that waits for a person; the finding does not change",
 	toolNameDraftPentestFinding: "creates a new draft; there is no earlier value to put back",
 	toolNameSaveTasks:           "saves remediation tasks, which have their own history with the person and the application; no field of a finding changes",
+	toolNameUndoChange:          "puts recorded values back and marks that record; an undo is not undone",
 	toolNameRequestRetest:       "asks for a check, which has its own record with the person and the application; asking changes no field of a finding",
 }
 
@@ -76,7 +77,7 @@ func recordAtOnce(ctx context.Context, tool *mcpTool, args json.RawMessage) (con
 	if p == nil {
 		return ctx, errors.New("record AI change: no connection")
 	}
-	c := vulnerability.AIChange{ClientName: safetext.Truncate(p.ClientName, 255), CallID: shared.NewID()}
+	c := vulnerability.AIChange{ClientName: safetext.Truncate(p.ClientName, 255), CallID: shared.NewID(), Written: &vulnerability.AIWritten{}}
 	var a map[string]json.RawMessage
 	if err := json.Unmarshal(args, &a); err != nil {
 		return ctx, toolInputError{"invalid arguments: expected a JSON object"}
@@ -137,4 +138,27 @@ func recordAtOnce(ctx context.Context, tool *mcpTool, args json.RawMessage) (con
 // maskedReason is the stored form of why a change was made.
 func maskedReason(why string) string {
 	return safetext.Truncate(safetext.MaskEmails(safetext.RedactSecrets(why)), mcpAIReasonLimit)
+}
+
+// writtenChange names the record a call wrote for a finding, for the answer
+// that lets the application take it back.
+func writtenChange(ctx context.Context, finding shared.ID) (change, run string) {
+	c, ok := vulnerability.AIChangeFrom(ctx)
+	if !ok {
+		return "", ""
+	}
+	changeID, runID, ok := c.Written.Of(finding)
+	if !ok {
+		return "", ""
+	}
+	return changeID.String(), runID.String()
+}
+
+// writtenChangeOf is writtenChange for a finding id as a call sent it.
+func writtenChangeOf(ctx context.Context, findingID string) (change, run string) {
+	id, err := shared.IDFromString(findingID)
+	if err != nil {
+		return "", ""
+	}
+	return writtenChange(ctx, id)
 }

@@ -204,6 +204,10 @@ func (h *MCPHandler) mayPress(ctx context.Context, v *mcpoauthapp.ConfirmationVi
 	if tool.more != nil && slices.ContainsFunc(tool.more(v.Args), func(p string) bool { return !holds(ctx, p) }) {
 		return nil, errPressEnded
 	}
+	tool, err = h.withActPerms(ctx, tool, tenantID, v.Args)
+	if err != nil {
+		return nil, err
+	}
 	if way := actWay(ctx, tool, v.Args); way != aiact.WayRun && way != aiact.WayAsk {
 		return nil, errPressEnded
 	}

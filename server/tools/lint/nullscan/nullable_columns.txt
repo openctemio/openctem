@@ -1512,6 +1512,8 @@ mcp_ai_changes.old_acceptance_expires_at
 mcp_ai_changes.old_assignee_id
 mcp_ai_changes.old_closure_reason
 mcp_ai_changes.team_added_id
+mcp_ai_changes.undone_at
+mcp_ai_changes.undone_by
 mcp_ai_changes.user_id
 mcp_connection_work.agreed_at
 mcp_connection_work.declared

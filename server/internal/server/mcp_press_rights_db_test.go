@@ -50,6 +50,15 @@ var rightsKinds = map[string]func(r *mcpPermRig, p mcpPerson, asset string) righ
 		id := r.inProgress(asset, p.id.String())
 		return rightsKind{map[string]any{"finding_ids": []string{id}, "note": "patched"}, func() string { return r.statusOf(id) }}
 	},
+	"undo_change": func(r *mcpPermRig, p mcpPerson, asset string) rightsKind {
+		// A change the person's own connection made at once, as recorded.
+		id := r.seedFinding(r.tenantA, asset)
+		r.exec(`UPDATE findings SET status = 'confirmed' WHERE id = $1`, id)
+		change := r.one(`INSERT INTO mcp_ai_changes (tenant_id, user_id, grant_id, run_id, call_id, finding_id, old_status, new_status)
+			VALUES ($1, $2, $3, $4, $5, $6, 'new', 'confirmed') RETURNING id::text`,
+			r.tenantA.String(), p.id.String(), r.grantOf(p), r.uid(), r.uid(), id)
+		return rightsKind{map[string]any{"change_ids": []string{change}}, func() string { return r.statusOf(id) }}
+	},
 	"propose_finding_status": func(r *mcpPermRig, _ mcpPerson, asset string) rightsKind {
 		id := r.seedFinding(r.tenantA, asset)
 		return rightsKind{map[string]any{"finding_id": id, "status": "false_positive", "closure_reason": "detection_error", "justification": "a test page"}, func() string {

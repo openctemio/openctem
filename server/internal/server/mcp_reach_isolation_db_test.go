@@ -75,6 +75,7 @@ var mcpReachLines = map[string][]string{
 	"request_retest":           {"finding_id"},
 	"search_assets":            {},
 	"search_knowledge":         {},
+	"undo_change":              {"change_id"},
 	"update_findings":          {"finding_id"},
 	"withdraw_request":         {"finding_id"},
 }
@@ -274,6 +275,17 @@ func TestMCP_EveryToolReadsWhatItsPersonReads(t *testing.T) {
 		"threat_id":   {r.seedThreat(r.tenantA, r.cve, r.assetOut)},
 	}
 
+	// Changes another connection made, in both organizations: nobody here may
+	// take them back.
+	change := func(tenant shared.ID, user, finding string) string {
+		id := r.uid()
+		r.exec(`INSERT INTO mcp_ai_changes (id, tenant_id, user_id, grant_id, run_id, call_id, finding_id, old_status, new_status)
+			SELECT $1, $2, $3, $4, $5, $6, id, 'new', status FROM findings WHERE tenant_id = $2 AND id = $7`,
+			id, tenant.String(), user, r.uid(), r.uid(), r.uid(), finding)
+		return id
+	}
+	ids["change_id"] = []string{change(r.tenantA, r.userA.String(), r.findingOut), change(r.tenantB, r.userB.String(), r.findingB), r.uid()}
+
 	// walk calls every tool and refuses any answer that carries a hidden value.
 	// A connection that spent its request budget is made again (a new grant).
 	walk := func(who string, connect func() string, hidden []string) string {
@@ -290,6 +302,9 @@ func TestMCP_EveryToolReadsWhatItsPersonReads(t *testing.T) {
 					}
 					if name == "update_findings" || name == "request_retest" {
 						one["finding_ids"] = []string{id}
+					}
+					if name == "undo_change" {
+						one = map[string]any{"change_ids": []string{id}}
 					}
 					calls = append(calls, one)
 				}
@@ -377,6 +392,12 @@ func TestMCP_EveryToolReadsWhatItsPersonReads(t *testing.T) {
 				t.Errorf("no connection, %s: status %d %.200s", name, status, out)
 			}
 		}
+	}
+
+	var undone int
+	if err := r.db.QueryRowContext(t.Context(), `SELECT count(*) FROM mcp_ai_changes
+		WHERE tenant_id IN ($1, $2) AND undone_at IS NOT NULL`, r.tenantA.String(), r.tenantB.String()).Scan(&undone); err != nil || undone != 0 {
+		t.Errorf("%d changes of another connection were taken back (%v)", undone, err)
 	}
 
 	// Nothing was written to the other organization.

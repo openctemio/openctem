@@ -787,6 +787,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		}
 		if svc.MoveFollowers != nil {
 			mcpHandler.SetFindingStatusTool(svc.Vulnerability, svc.MoveFollowers)
+			mcpHandler.SetUndoTool(svc.Vulnerability)
 			if svc.FindingActions != nil {
 				mcpHandler.SetFindingAssigners(svc.Vulnerability, svc.FindingActions)
 			}
@@ -827,6 +828,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		MCPSkills:             handler.NewMCPSkillsHandler(log),
 		MCPClients:            mcpClients,
 		AIAgentWork:           aiAgentWork,
+		AIUndo:                handler.NewAIUndoHandler(svc.Vulnerability, log),
 		APIKeyAuth:            apiKeyAuth,
 		// Health
 		Health: handler.NewHealthHandler(

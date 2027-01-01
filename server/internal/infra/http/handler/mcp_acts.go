@@ -180,6 +180,11 @@ func (h *MCPHandler) beforeAct(r *http.Request, tool *mcpTool, tenantID string, 
 			}
 		}
 	}
+	tool, err = h.withActPerms(ctx, tool, tenantID, canonical)
+	if err != nil {
+		h.logger.Warn("mcp acts: judge the call", "tool", tool.Name, "error", logger.SanitizeError(err))
+		return toolErrorResult(classifyMCPError(err)), nil
+	}
 	way, records := actWay(ctx, tool, canonical), tool.count(canonical)
 	if tool.list && records > 1 && way != aiact.WayRun && way != aiact.WayAsk {
 		if text := h.manyRefused(ctx, tool, tenantID, canonical); text != "" {
@@ -228,6 +233,21 @@ func (h *MCPHandler) beforeAct(r *http.Request, tool *mcpTool, tenantID string, 
 		// takes no reviewer's place, whatever the tool.
 		return h.runRecorded(finding.WithoutAsking(ctx), tenantID, tool, canonical)
 	}
+}
+
+// withActPerms is tool with the kinds of work of this call, where the stored
+// records say them (tool.actPermsOf). On an error it returns tool as it is.
+func (h *MCPHandler) withActPerms(ctx context.Context, tool *mcpTool, tenantID string, args json.RawMessage) (*mcpTool, error) {
+	if tool.actPermsOf == nil {
+		return tool, nil
+	}
+	perms, err := tool.actPermsOf(ctx, tenantID, args)
+	if err != nil {
+		return tool, err
+	}
+	t := *tool
+	t.actPerms = func(json.RawMessage) []string { return perms }
+	return &t, nil
 }
 
 // callWay is actWay for one call, with the kinds of work these arguments add

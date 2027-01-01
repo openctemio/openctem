@@ -201,6 +201,7 @@ var mcpToolArgs = map[string]any{
 	"list_campaign_findings": campaignFindingsArgs{}, "my_work": myWorkArgs{}, "list_retests": pageArgs{},
 	"list_finding_templates": templateListArgs{}, "draft_pentest_finding": draftPentestArgs{}, "add_finding_comment": addCommentArgs{},
 	"report_fix": reportFixArgs{}, "update_findings": updateFindingsArgs{},
+	"undo_change": undoArgs{},
 }
 
 // A schema names every argument its tool reads: a missing one would be

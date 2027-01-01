@@ -122,6 +122,7 @@ var mcpToolTwins = map[string]mcpTwin{
 	"save_tasks": {routes: []string{"POST /api/v1/remediation/tasks", "PATCH /api/v1/remediation/tasks/{task_id}",
 		"POST /api/v1/remediation/tasks/{task_id}/members", "POST /api/v1/remediation/moves",
 		"GET /api/v1/remediation/tasks/owner-candidates"}},
+	"undo_change":           {routes: []string{"POST /api/v1/ai-work/runs/{id}/undo"}},
 	"withdraw_request":      {routes: []string{"POST /api/v1/approvals/{id}/cancel"}},
 	"draft_pentest_finding": {routes: []string{"POST /api/v1/pentest/campaigns/{id}/findings"}},
 	"get_guide":             {everyone: "text compiled into the server, the same for every organization"},
@@ -165,6 +166,7 @@ func newFullMCP() *MCPHandler {
 	h.SetAIAgentWork(nil)
 	h.SetFindingStatusTool(fakeActs{}, fakeActs{})
 	h.SetTaskWriter(MCPTaskServices{Tasks: fakeTaskWriter{}, Groups: fakeTaskGroups{}, Keys: fakeKeys{}})
+	h.SetUndoTool(fakeActs{})
 	h.SetFindingAssigners(fakeActs{}, fakeActs{})
 	h.SetActTools(MCPActServices{Fixes: fakeActs{}, Requests: fakeActs{}, Notifier: fakeActs{}})
 	for _, setup := range mcpAreaSetups {
@@ -225,6 +227,18 @@ func (fakeActs) CancelApproval(context.Context, finding.CancelApprovalInput) (*v
 	return nil, shared.ErrNotFound
 }
 func (fakeActs) Notify(context.Context, notificationdom.NotificationParams) error { return nil }
+
+func (fakeActs) UndoKinds(context.Context, finding.UndoInput) (status, assign bool, err error) {
+	return true, false, nil
+}
+
+func (fakeActs) UndoAIChanges(context.Context, finding.UndoInput) ([]finding.UndoResult, error) {
+	return nil, shared.ErrNotFound
+}
+
+func (fakeActs) PlanUndo(context.Context, finding.UndoInput) (finding.UndoPlan, finding.UndoResult, error) {
+	return finding.UndoPlan{}, finding.UndoResult{}, shared.ErrNotFound
+}
 
 // TestMCPToolsAndPromptsMatchTheirRESTRoutes: every tool and prompt names its
 // REST routes and asks for what they ask for. A new one without an entry
