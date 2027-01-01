@@ -55,6 +55,18 @@ export function sightingChannelLabel(t: T, channel?: string): string {
   }
 }
 
+/** From where the source reported it: one label per side it was seen from. */
+function scannedFromLabel(t: T, from: string): string {
+  switch (from) {
+    case 'outside':
+      return t('findings.seenBy.from.outside', 'Scanned from the internet')
+    case 'inside':
+      return t('findings.seenBy.from.inside', 'Scanned from inside the network')
+    default:
+      return t('findings.seenBy.from.unknown', 'Not known where this was scanned from')
+  }
+}
+
 const linkClass = 'underline-offset-2 hover:underline'
 
 function SightingRow({ s }: { s: FindingSighting }) {
@@ -102,6 +114,9 @@ function SightingRow({ s }: { s: FindingSighting }) {
     )
   } else if (s.sender === 'platform') {
     meta.push(<span key="shared">{t('findings.seenBy.sharedSensor', 'Platform sensor')}</span>)
+  }
+  for (const from of s.scanned_from ?? []) {
+    meta.push(<span key={`from-${from}`}>{scannedFromLabel(t, from)}</span>)
   }
   meta.push(
     <span key="first">

@@ -546,6 +546,10 @@ type PairingApproveRequest struct {
 	// transaction. Needs sensors:zones:write (403) and a profile that scans
 	// zones; 400 INVALID_RANGES otherwise.
 	Ranges []string `json:"ranges"`
+	// Position is where the new sensor stands: inside (the network it scans)
+	// or outside (on the internet). Omitted leaves it not known, which never
+	// counts as the view from outside. Refused with 400 on a re-pair.
+	Position string `json:"position,omitempty" enums:"inside,outside"`
 }
 
 // Approve godoc
@@ -590,7 +594,7 @@ func (h *SensorPairingHandler) Approve(w http.ResponseWriter, r *http.Request) {
 	v, err := h.svc.Approve(r.Context(), a, id, sensorpairing.ApproveInput{
 		Code: req.Code, Fingerprint: req.Fingerprint, OrganizationID: req.OrganizationID, StepUp: req.StepUp, Name: req.Name,
 		Type: sensordom.SensorType(req.Type), ZoneIDs: zones, Profile: req.GrantProfile, RepairSensorID: req.RepairSensorID,
-		Trusted: req.Trusted, Ranges: req.Ranges,
+		Trusted: req.Trusted, Ranges: req.Ranges, Position: sensordom.Position(req.Position),
 	})
 	if err != nil {
 		h.writeUserError(w, err)

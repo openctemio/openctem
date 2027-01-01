@@ -31,6 +31,7 @@ import type {
   SensorConfigReport,
   SensorCoreAddressesResponse,
   SensorHeartbeatHistoryResponse,
+  SensorPosition,
   SensorProduct,
   SensorSdkStatus,
 } from './sensor-types'
@@ -528,6 +529,11 @@ export function useUpdateSensor(sensorId: string) {
       return put<Sensor>(url, arg)
     }
   )
+}
+
+/** Say where a sensor stands (sensors:write; audited by the API). */
+export function setSensorPosition(sensorId: string, position: SensorPosition): Promise<Sensor> {
+  return put<Sensor>(sensorEndpoints.position(sensorId), { position })
 }
 
 /**

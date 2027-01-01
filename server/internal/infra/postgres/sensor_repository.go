@@ -873,7 +873,7 @@ func (r *SensorRepository) selectQuery() string {
 		       reported_local_store, local_store_reported_at,
 		       config_report_digest, config_health, config_heartbeat_digest,
 		       ` + sensorActiveKeySQL("sensors") + ` AS active_key, auth_kind,
-		       ` + sensorManifestPostureSQL("sensors") + ` AS manifest_posture
+		       ` + sensorManifestPostureSQL("sensors") + ` AS manifest_posture, position
 		FROM sensors
 	`
 }
@@ -1049,6 +1049,7 @@ func (r *SensorRepository) scanSensorRow(row sensorRowScanner) (*sensor.Sensor, 
 		configHBDigest   sql.NullString
 		activeKey        []byte
 		manifestPosture  []byte
+		position         sql.NullString
 	)
 
 	err := scanNullAsZero(row,
@@ -1137,6 +1138,7 @@ func (r *SensorRepository) scanSensorRow(row sensorRowScanner) (*sensor.Sensor, 
 		&activeKey,
 		&authKind,
 		&manifestPosture,
+		&position,
 	)
 
 	if err != nil {
@@ -1271,6 +1273,7 @@ func (r *SensorRepository) scanSensorRow(row sensorRowScanner) (*sensor.Sensor, 
 	a.LocalStore = scanLocalStore(a.ID, localStore, localStoreAt)
 	a.LocalPolicy, a.LocalPolicyReportedAt = scanLocalPolicy(a.ID, localPolicy, localPolicyAt)
 	a.Posture = scanManifestPosture(a.ID, manifestPosture)
+	a.Position = sensor.Position(position.String)
 	a.AuthKind = sensor.AuthKindBearer
 	if authKind.String == string(sensor.AuthKindKeyBound) {
 		a.AuthKind = sensor.AuthKindKeyBound

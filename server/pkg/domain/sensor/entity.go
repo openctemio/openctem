@@ -159,6 +159,9 @@ type Sensor struct {
 	// shared scanning only as an aggregated service
 	// (GET /api/v1/platform/scanning). Fixed at creation.
 	Scope Scope
+	// Position is where the sensor stands, set by a person
+	// (SetPosition of the repository); Update never writes it.
+	Position Position
 
 	// Inline API key: the credential stored on the sensor row itself (the
 	// bootstrap key from creation or admin regeneration). Self-renewal under

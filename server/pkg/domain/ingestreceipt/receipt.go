@@ -328,6 +328,8 @@ type Delta struct {
 	// connector, the platform); empty for a coverage decision, which adds to
 	// the receipt's own counts only.
 	Instance Instance
+	// Vantage says how the repository finds out where the report was made.
+	Vantage Vantage
 	// Reports is 1 for an ingest, 0 for a coverage decision.
 	Reports       int
 	Received      int

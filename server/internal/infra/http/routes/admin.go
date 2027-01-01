@@ -120,7 +120,7 @@ import (
 //	                                            in the body + reason (critical
 //	                                            audit, admins emailed, tenant
 //	                                            admins told)
-//	/admin/shared-sensors     any admin (fleet,  pause/resume/retire: super_admin +
+//	/admin/shared-sensors     any admin (fleet,  pause/resume/retire, position: super_admin +
 //	                          queue, job         step-up + reason (critical audit);
 //	                          metadata)          instance enrollment token:
 //	                                            super_admin + step-up + fresh code
@@ -506,6 +506,7 @@ func registerAdminRoutes(
 				r.POST("/{sensor_id}/disable", f.Pause, stepUp("shared_sensor.pause"))
 				r.POST("/{sensor_id}/enable", f.Resume, stepUp("shared_sensor.resume"))
 				r.POST("/{sensor_id}/revoke", f.Retire, stepUp("shared_sensor.retire"))
+				r.POST("/{sensor_id}/position", f.SetPosition, stepUp("shared_sensor.position"))
 			}
 			if s := h.Sensor; s != nil {
 				r.GET("/{sensor_id}/manifest", s.SharedManifest)

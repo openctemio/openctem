@@ -200,6 +200,7 @@ func registerSensorManagementRoutes(
 		// does. Revoking and deleting stay one click.
 		r.POST("/", h.Create, middleware.Require(permission.SensorsWrite), requireStepUpSensitive(), requireCredentialFactor())
 		r.PUT("/{id}", h.Update, middleware.Require(permission.SensorsWrite), own)
+		r.PUT("/{id}/position", h.SetPosition, middleware.Require(permission.SensorsWrite), own)
 		r.POST("/{id}/regenerate-key", h.RegenerateAPIKey, middleware.Require(permission.SensorsWrite), requireStepUpSensitive(), requireCredentialFactor(), own)
 
 		// Status operations (admin-controlled)

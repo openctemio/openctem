@@ -26,8 +26,10 @@ type InstanceEnrollmentToken struct {
 	CreatedByEmail string
 	CreatedAt      time.Time
 	ExpiresAt      time.Time
-	UsedAt         *time.Time
-	UsedFrom       net.IP
+	// Position is what the shared sensor that enrolls with it gets.
+	Position Position
+	UsedAt   *time.Time
+	UsedFrom net.IP
 }
 
 // InstanceApproval is what approving a token-bound request writes, in one
