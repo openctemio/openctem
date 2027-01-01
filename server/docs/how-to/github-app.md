@@ -207,7 +207,10 @@ Wrong or needs more time? Open the problem and say so there.
   comes from the finding (the scanner's recommendation, or the version a
   library moves to); without one the line has only the link.
 - A secret is named by its kind and place, never by its value, and the fix is
-  always to revoke it.
+  always to revoke it. A value that looks like a credential is also hidden
+  where a tool quotes it in a title, a message or a fix.
+- Older problems that do not fail the check are counted in one line, on a
+  public repository too.
 - The check's title says the outcome: "2 problems must be fixed", "Passed, 2
   problems to look at", "Passed" or "Not checked: the code scan failed".
 - On a public repository (or when it is not known whether it is private)

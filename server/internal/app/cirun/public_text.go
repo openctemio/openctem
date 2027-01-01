@@ -2,9 +2,11 @@ package cirun
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/openctemio/openctem/server/pkg/domain/cirun"
+	"github.com/openctemio/openctem/server/pkg/safetext"
 )
 
 // Everybody can read a public repository's pull requests, checks and job
@@ -44,6 +46,13 @@ func JobVerdict(run *cirun.Run, v *Verdict) *Verdict {
 		shown = publicVerdict(run, v, "")
 	}
 	out := *shown
+	// The job writes the verdict into its log.
+	out.Reasons = slices.Clone(shown.Reasons)
+	for i := range out.Reasons {
+		r := &out.Reasons[i]
+		r.Title, r.Message = safetext.RedactSecrets(r.Title), safetext.RedactSecrets(r.Message)
+		r.Fix = safetext.RedactSecrets(r.Fix)
+	}
 	out.Markdown = commentMarkdown(run, &out, out.Links.Run, commitFailures{})
 	return &out
 }

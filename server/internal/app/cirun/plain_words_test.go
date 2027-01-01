@@ -148,6 +148,16 @@ func TestPlainWordsNeverShowASecret(t *testing.T) {
 	}
 }
 
+// The number of older problems is public, as the summary's numbers are.
+func TestPlainWordsPublicCountsOlderProblems(t *testing.T) {
+	v := storedPlain(t, "fail", "enforce", `{"evaluated":13,"new":1,"pre_existing":12,"blocking":1}`, sqliReason)
+	v.Baseline.Known, v.Baseline.Branch, v.Policy.NewFindingsOnly = true, "main", true
+	posted, markdown := outputs(t, v, "public")
+	for where, got := range map[string]string{"posted": posted, "markdown": markdown} {
+		wantAll(t, where, got, "12 older problems on `main` are not part of this change.")
+	}
+}
+
 // What a public repository's older problems are about stays in the console.
 func TestPlainWordsKeepOldProblemsPrivate(t *testing.T) {
 	old := strings.NewReplacer(`"code"`, `"pre_existing":true,"code"`, "SQL query", "OLDTITLE", "api/user.go", "old/place.go",
@@ -238,5 +248,28 @@ func TestPlainWordsSamples(t *testing.T) {
 		run := publicTextRun(t, shared.NewID(), c.v, "7")
 		run.Visibility, run.CommitSHA = c.visibility, "abc1234def"
 		t.Logf("=== %s ===\n%s", c.name, JobVerdict(&run, c.v).Markdown)
+	}
+}
+
+// A tool may quote a credential in the title, the message or the advice of any
+// finding, not only of a secret finding. No text that leaves shows it.
+func TestPlainWordsHideValuesAToolQuotes(t *testing.T) {
+	value := "AKIA" + "IOSFODNN7EXAMPLE"
+	reason := `{"code":"severity","message":"key ` + value + ` is used","finding_id":"1","title":"Hardcoded key ` + value + `",
+		"severity":"high","rule_id":"r","file":"api/user.go","line":42,"url":"` + plainLink + `","fix":"remove ` + value + `."}`
+	v := storedPlain(t, "fail", "enforce", `{"evaluated":1,"new":1,"blocking":1}`, reason)
+	for _, visibility := range []string{"private", "public"} {
+		posted, markdown := outputs(t, v, visibility)
+		run := publicTextRun(t, shared.NewID(), v, "7")
+		run.Visibility = visibility
+		job, err := json.Marshal(JobVerdict(&run, v))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for where, got := range map[string]string{"posted": posted, "markdown": markdown, "job verdict": string(job)} {
+			if strings.Contains(got, value) {
+				t.Errorf("%s %s shows the value:\n%s", visibility, where, got)
+			}
+		}
 	}
 }

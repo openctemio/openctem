@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/safetext"
 )
 
 // FixAdvice is what a verdict's line says about fixing its finding.
@@ -58,9 +59,9 @@ func (v *GateVerdict) AddFixAdvice(advice map[shared.ID]FixAdvice) {
 		}
 		a := advice[id]
 		if r.Package != "" {
-			r.Through = SanitizeLabel(a.Through, 100)
+			r.Through = SanitizeLabel(safetext.RedactSecrets(a.Through), 100)
 			continue
 		}
-		r.Fix = strings.TrimSpace(SanitizeLabel(a.Recommendation, MaxFixRunes))
+		r.Fix = strings.TrimSpace(SanitizeLabel(safetext.RedactSecrets(a.Recommendation), MaxFixRunes))
 	}
 }

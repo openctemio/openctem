@@ -136,7 +136,7 @@ func checkTitle(v *Verdict) string {
 // heading is the comment's first words after the product's name.
 func (p problems) heading(v *Verdict) string {
 	switch {
-	case p.total == 0 && p.notChecked != "":
+	case p.blocking == 0 && p.notChecked != "":
 		return "could not check this change: " + p.notChecked
 	case p.total == 0 && v.withheld != 0:
 		return "nothing must be fixed"
@@ -192,7 +192,7 @@ func summaryMarkdown(v *Verdict, runURL string) string {
 	if n := v.withheldText(); n != "" {
 		fmt.Fprintf(&b, "%s are not listed here, because %s. [See them in %s](%s)\n\n", n, v.withheldWhy, brand.Name(), runURL)
 	}
-	if old := v.Summary.PreExisting; old > 0 && !v.public && v.Policy.NewFindingsOnly && v.Baseline.Known {
+	if old := v.Summary.PreExisting; old > 0 && v.Policy.NewFindingsOnly && v.Baseline.Known {
 		verb := "are"
 		if old == 1 {
 			verb = "is"

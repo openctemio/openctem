@@ -54,7 +54,8 @@ It is solved when one library takes one line and nothing is left out silently.
   dependency it comes in through. It is read once per verdict, for the run's
   tenant.
 - **R17.** A secret is named by its kind and place, with one fixed sentence on
-  what to do. No title, rule, recommendation or fingerprint from the tool.
+  what to do. No title, rule, recommendation or fingerprint from the tool. A
+  value that looks like a credential is hidden in every other line too.
 - **R18.** Text from a tool or from the code cannot mention anybody, run a
   quick action, add a link, HTML or a hidden character. A link leads only to
   the installation's own address.
@@ -124,6 +125,6 @@ It is solved when one library takes one line and nothing is left out silently.
 | Package and tenant | `TestRunFindingsPackage` |
 | R14, R15 | `TestPlainWordsSayWhatWhereAndHow`, `TestPlainWordsDropTheOldTerms`, `TestPlainWordsTitlesAndWarn` |
 | R16 | `TestAdviceIDs`, `TestAddFixAdvice`, `TestServiceAddsFixAdvice`, `TestCIRunFindingFixAdvice_TenantScoped_DB` |
-| R17 | `TestPlainWordsNeverShowASecret` |
+| R17 | `TestPlainWordsNeverShowASecret`, `TestPlainWordsHideValuesAToolQuotes` |
 | R18 | `TestPlainWordsHostileFix`, `TestCommentTextCannotMentionOrAct` |
 | R19 | `TestPlainWordsKeepOldProblemsPrivate`, `TestPublicRepositoryPosts` |

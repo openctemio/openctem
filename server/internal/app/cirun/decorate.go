@@ -39,6 +39,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/scmapp"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
+	"github.com/openctemio/openctem/server/pkg/safetext"
 	"github.com/openctemio/openctem/server/pkg/weblink"
 )
 
@@ -902,8 +903,10 @@ func code(s string, n int) string {
 }
 
 // plain is s on one line without control or format characters, capped at n
-// runes.
+// runes. Every word of a tool or of the code passes through it, so a
+// credential it quotes is hidden here, before the cut could leave a part.
 func plain(s string, n int) string {
+	s = safetext.RedactSecrets(s)
 	var b strings.Builder
 	count := 0
 	for _, r := range s {
