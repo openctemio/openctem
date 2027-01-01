@@ -125,7 +125,8 @@ func (r *AdminOrganizationRepository) ListOrganizations(ctx context.Context, f a
 		conds = append(conds, fmt.Sprintf("t.status = $%d", len(args)))
 	}
 	if f.AIRefused {
-		conds = append(conds, "EXISTS (SELECT 1 "+aiRefusedAutomations+" AND a.tenant_id = t.id)")
+		args = append(args, aiRefusedAutomationArgs()...)
+		conds = append(conds, "EXISTS (SELECT 1 "+aiRefusedAutomations(len(args)-1, len(args))+" AND a.tenant_id = t.id)")
 	}
 	if !f.IncludeSystem {
 		args = append(args, tenant.SystemTenantID)

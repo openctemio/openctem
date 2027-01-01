@@ -1,7 +1,7 @@
 'use client'
 
-import { useState } from 'react'
 import { Check, Copy } from 'lucide-react'
+import { useCopied } from '@/hooks/use-copied'
 import type { ContentPackagePermissions, ContentPackageVersion } from '@/lib/api/generated'
 import { Badge } from '@/components/ui/badge'
 import { DetailField, DetailFieldGrid } from '@/features/shared'
@@ -108,7 +108,7 @@ export function LicenseSummary({ version }: { version: ContentPackageVersion }) 
 /** A digest or identity in full, with a copy button that says what it copies. */
 export function CopyValue({ value, label }: { value?: string; label: string }) {
   const { t } = useTranslation()
-  const [copied, setCopied] = useState(false)
+  const { copied, markCopied } = useCopied(1500)
   if (!value) return <span className="text-muted-foreground">-</span>
   return (
     <span className="flex min-w-0 items-start gap-1.5">
@@ -120,8 +120,7 @@ export function CopyValue({ value, label }: { value?: string; label: string }) {
         onClick={() => {
           void copyToClipboard(value).then((ok) => {
             if (!ok) return
-            setCopied(true)
-            setTimeout(() => setCopied(false), 1500)
+            markCopied()
           })
         }}
       >

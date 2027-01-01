@@ -88,6 +88,23 @@ security keys shows no code field: the shared step-up dialog then asks for the
 key. The audit row (`console.elevated`, written before the elevation is
 granted) is unchanged.
 
+### When the console asks for a code
+
+The five-minute step-up window is the server's (`admin.StepUpWindow`): a form
+saved on a window route needs no second code inside it. `GET
+/api/v1/admin/auth/validate` answers `step_up_until` while the window is open,
+and the console leaves the code field out of those forms until then. The field
+is a matter of what is shown: `step_up_until` grants nothing, and when the
+server refuses a save after all (the window ended, the session was locked or
+stepped up elsewhere) the field comes back with everything typed kept. Actions
+that need a proof for themselves (suspend and unsuspend, account recovery,
+e-mail, sign-up and security-key settings, organization owner changes) always
+show the field.
+
+The reason of a change made just after unlocking starts with the unlock reason
+and can be edited; the server still requires it. A reason an organization sees
+is never filled in.
+
 The Overview's "Needs attention" list includes the installation's own state
 from the Health page: a service that does not answer, a volume below 20%
 (warning) or 10% (critical) free, a failed, stale or unreported backup, a

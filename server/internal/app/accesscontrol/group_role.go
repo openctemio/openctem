@@ -193,7 +193,7 @@ var ErrTeamGivesAI = fmt.Errorf("%w: whoever is in this team can use AI, so an o
 // mayGiveAI refuses the actor when the team is on the list of who can use AI and
 // they may not change that list: whoever puts person into the team, or switches it
 // on (person nil), gives AI. It asks what the list itself asks: an owner, an
-// administrator, or ai_access:manage within its limits, and, unless recent is
+// administrator, or ai:access:manage within its limits, and, unless recent is
 // false, a recent sign-in where the organization wants one.
 func (s *GroupService) mayGiveAI(ctx context.Context, g *groupdom.Group, actorID string, person *shared.ID, recent bool) error {
 	if s.bindings == nil || s.roles == nil || actorID == "" {

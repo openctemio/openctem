@@ -170,8 +170,26 @@ func decideNotMatched(a Attempt, matchedAt string, reached bool, unreachableDeta
 		return Verdict{Outcome: OutcomeInconclusive, Code: ReasonServerError,
 			Reason: shown + " answered " + strconv.Itoa(a.Status) + ": a server error proves nothing about the fix"}
 	}
-	return Verdict{Outcome: OutcomeConfirmedFixed, Code: ReasonNotMatched,
+	v := Verdict{Outcome: OutcomeConfirmedFixed, Code: ReasonNotMatched,
 		Reason: shown + " answered " + strconv.Itoa(a.Status) + " and the check did not match"}
+	if refusalMayBeBlock(a.Status, cls) {
+		v.Weak = true
+		v.Reason += weakNote
+	}
+	return v
+}
+
+// weakNote ends the reason of a weak confirmed fix.
+const weakNote = ". The server refused the request, which a block can also do, so a person has to confirm the fix"
+
+// refusalMayBeBlock: an unrecognized protection layer answers a refusal of its
+// own choosing, so a 4xx is no proof by itself. The exception is an exposed
+// page, file or panel answering 404 or 410: removing it is the fix.
+func refusalMayBeBlock(status int, cls Class) bool {
+	if status < 400 || status >= 500 {
+		return false
+	}
+	return !cls.Exposure || (status != 404 && status != 410)
 }
 
 // redirectsToSamePath: the redirect keeps the request's own path (a switch of
@@ -208,7 +226,8 @@ func edgeLabel(v edgeprotect.Verdict) string {
 // decideAccessDenied settles an origin 401 or 403 (no edge marker). For an
 // exposure class check (an exposed page, document or panel) the server now
 // refusing the request is the fix, once it is seen twice: on two consecutive
-// retests at least MinDenialGap apart, both answered by the origin.
+// retests at least MinDenialGap apart, both answered by the origin. A
+// protection layer without a marker answers the same way, so that fix is weak.
 // For any other class a refusal says nothing about the weakness, because the
 // check may simply have been refused before reaching the vulnerable code.
 func decideAccessDenied(a Attempt, shown string, cls Class) Verdict {
@@ -218,8 +237,8 @@ func decideAccessDenied(a Attempt, shown string, cls Class) Verdict {
 			Reason: shown + " answered " + status + ": access denied: cannot confirm the fix"}
 	}
 	if cls.PriorAccessDenied {
-		return Verdict{Outcome: OutcomeConfirmedFixed, Code: ReasonAccessDenied,
-			Reason: shown + " answered " + status + ": access now denied by the server"}
+		return Verdict{Outcome: OutcomeConfirmedFixed, Code: ReasonAccessDenied, Weak: true,
+			Reason: shown + " answered " + status + ": access now denied by the server" + weakNote}
 	}
 	return Verdict{Outcome: OutcomeInconclusive, Code: ReasonAccessDenied,
 		Reason: shown + " answered " + status + ": access denied by the server; the next retest confirms the fix if it is denied again"}

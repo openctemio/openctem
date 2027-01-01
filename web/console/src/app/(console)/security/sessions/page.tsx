@@ -290,6 +290,8 @@ export default function AdminSessionsPage() {
             }
             confirmLabel={t('admin.sessions.endConfirm', 'End session')}
             destructive
+            rideWindow
+            fillReason
             requireCode
             onConfirm={async (proof) => {
               await endAdminSession(ending.id, proof)

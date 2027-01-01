@@ -208,7 +208,7 @@ two API replicas on one database.
 
 ## Permissions and isolation
 
-- Who may do it: as today, `ai_triage:trigger` with `findings:write`; several at
+- Who may do it: as today, `ai:work:assign` with `findings:write`; several at
   once also `findings:bulk_update`. Reading a state: whoever may open the finding. Pause,
   cancel of others and the figures: owner or administrator with
   `settings:read` or `settings:write`. The platform's connection: a platform
