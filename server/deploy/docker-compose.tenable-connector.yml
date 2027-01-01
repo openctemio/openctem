@@ -12,10 +12,12 @@
 # only), opens no port, and idles in a few MB of memory. Leave it out with
 # ./install.sh --no-tenable-connector.
 #
-# - It is an organization sensor of the installation's one organization. An
-#   installation with more than one organization never uses it: the console
-#   does not offer "This platform" there and the API refuses it; each
-#   organization connects Tenable.sc through a connector of its own.
+# - It is an organization sensor of one organization: the one the platform
+#   owner chooses in the admin console (platform sensors). An installation with
+#   one organization names it by itself. Every other organization is refused
+#   and connects Tenable.sc through a connector of its own.
+# - Changing the choice: the old connector is revoked at once; run
+#   ./tenable-connector.sh to enroll it again for the chosen organization.
 # - Enrollment: setup.sh writes a single-use token into .env
 #   (TENABLE_CONNECTOR_ENROLLMENT_TOKEN, octe_ and 49 letters or digits).
 #   tenable-connector-enrollment registers its keyed hash once the

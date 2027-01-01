@@ -666,7 +666,7 @@ func TestScheduledSync_TellsOnceWhenTheConnectionStops(t *testing.T) {
 	}
 }
 
-// The refusal that names several organizations tells the same fixed text.
+// The "not offered" refusal tells the same fixed text.
 func TestScheduledSync_StoppedNoticeOnThisPlatform(t *testing.T) {
 	e := newPlatformEnv(t)
 	inbox, _ := wireNotice(e.env)
@@ -679,7 +679,7 @@ func TestScheduledSync_StoppedNoticeOnThisPlatform(t *testing.T) {
 	if _, err := e.svc.Reconcile(context.Background(), e.pintg); err != nil {
 		t.Fatal(err)
 	}
-	e.bundled.err = &bundledconnector.ErrUnavailable{Reason: bundledconnector.ReasonSeveralOrganizations}
+	e.bundled.err = &bundledconnector.ErrUnavailable{Reason: bundledconnector.ReasonNotOffered}
 	scheduledStep(t, e.env, e.pintg)
 	if len(inbox.sent) != 1 || inbox.sent[0].Body != "Open to see how to reconnect." {
 		t.Fatalf("notices %+v", inbox.sent)

@@ -933,8 +933,10 @@ if [[ "$tconn" == yes ]]; then
 		case "$reg" in
 		*"no organization yet"* | *"no active owner yet"*)
 			tconn_state="idle until the organization exists; after creating it run ./install.sh again" ;;
-		*"more than one organization"*)
-			tconn_state="not used: this installation has more than one organization" ;;
+		*"more than one organization"* | *"set to no organization"*)
+			tconn_state="not used: choose its organization in the admin console (platform sensors), then run ./tenable-connector.sh" ;;
+		*"belongs to another organization"*)
+			tconn_state="not used yet: run ./tenable-connector.sh" ;;
 		*)
 			tconn_state="starting"
 			for _ in $(seq 1 12); do

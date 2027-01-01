@@ -3031,6 +3031,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	if repos.PlatformSetting != nil {
 		s.BundledConnector = bundledconnector.NewService(repos.PlatformSetting, repos.SensorPairing, repos.Sensor,
 			repos.SensorGrant, repos.Tenant, s.Audit, log)
+		s.BundledConnector.SetRetirer(bundledconnector.NewRetirer(repos.Command, s.Sensor))
 		s.TenableSC.SetBundledConnector(s.BundledConnector, s.Encryptor)
 		s.TaskSecrets.SetConnectorKeys(s.TenableSC)
 	}

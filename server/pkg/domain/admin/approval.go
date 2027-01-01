@@ -99,6 +99,10 @@ const (
 	// ApprovalPlatformRoleAssign: an administrator is given an additional
 	// platform role (PlatformRoleTarget). Taking one away never needs it.
 	ApprovalPlatformRoleAssign ApprovalAction = "platform_role.assign"
+	// ApprovalTenableConnectorOrganization: an organization is named for the
+	// platform's Tenable.sc connector ("tenant:<id>"). Taking it away never
+	// needs it.
+	ApprovalTenableConnectorOrganization ApprovalAction = "tenable_connector.designate"
 	// ApprovalSecondApprovalOff: the optional second approval of private
 	// network ranges and platform roles is turned off ("off"). Turning it on
 	// never needs it.
@@ -153,7 +157,7 @@ func (a ApprovalAction) ValidTarget(target string) bool {
 		return validOwnerRecoveryTarget(target)
 	case ApprovalSignupOpen:
 		return approvalSignupTarget.MatchString(target)
-	case ApprovalAuditChainRebaseline, ApprovalOrgPurge:
+	case ApprovalAuditChainRebaseline, ApprovalOrgPurge, ApprovalTenableConnectorOrganization:
 		return approvalIDTarget.MatchString(target) && strings.HasPrefix(target, "tenant:")
 	case ApprovalUserMFAReset, ApprovalPromoteSuperAdmin:
 		return approvalIDTarget.MatchString(target) && strings.HasPrefix(target, "user:")
@@ -169,7 +173,7 @@ func (a ApprovalAction) IsValid() bool {
 		ApprovalPlatformIdPChange, ApprovalResetCredentials, ApprovalUserMFAReset, ApprovalPlatformAIDestination,
 		ApprovalPlatformEmailRelay, ApprovalScopeNameException, ApprovalScopeGovernmentRuleOff,
 		ApprovalPromoteSuperAdmin, ApprovalPrivateNetworksOpen, ApprovalPlatformRoleAssign, ApprovalSecondApprovalOff,
-		ApprovalOwnerRecovery:
+		ApprovalOwnerRecovery, ApprovalTenableConnectorOrganization:
 		return true
 	}
 	return false

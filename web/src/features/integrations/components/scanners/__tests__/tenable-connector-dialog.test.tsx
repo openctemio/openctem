@@ -172,7 +172,7 @@ describe('"This platform" that cannot be used', () => {
   it.each([
     ['not_installed', 'Ask the platform administrator to turn it on'],
     ['not_enrolled', 'Ask the platform administrator to run'],
-    ['several_organizations', 'Choose "My own connector"'],
+    ['not_offered', 'Not offered to your organization'],
   ])('is disabled and says what to do (%s)', (reason, text) => {
     state.placement = { platform: { available: false, reason } }
     open()

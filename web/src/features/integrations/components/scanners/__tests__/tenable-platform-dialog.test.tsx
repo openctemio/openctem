@@ -62,7 +62,7 @@ describe('Tenable.sc dialog, "This platform"', () => {
     ['not_installed', "This installation does not run the platform's connector."],
     ['not_enrolled', "The platform's connector has not connected yet."],
     ['offline', "The platform's connector is offline."],
-    ['several_organizations', 'more than one organization'],
+    ['not_offered', 'Not offered to your organization'],
   ])('disables the option and says why (%s)', (reason, text) => {
     state.placement = { platform: { available: false, reason } }
     open()

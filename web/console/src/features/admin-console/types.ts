@@ -670,6 +670,7 @@ export type AdminApprovalAction =
   | 'private_networks.open'
   | 'platform_role.assign'
   | 'second_approval.off'
+  | 'tenable_connector.designate'
 
 export type AdminApprovalStatus =
   'pending' | 'approved' | 'rejected' | 'canceled' | 'expired' | 'used'

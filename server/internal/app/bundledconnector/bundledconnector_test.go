@@ -12,17 +12,22 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/platformsetting"
 	sensordom "github.com/openctemio/openctem/server/pkg/domain/sensor"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
 type memSettings struct {
-	mu sync.Mutex
-	m  map[string]platformsetting.State
+	mu      sync.Mutex
+	m       map[string]platformsetting.State
+	readErr error
 }
 
 func (s *memSettings) Get(_ context.Context, key string) (platformsetting.State, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.readErr != nil {
+		return platformsetting.State{}, s.readErr
+	}
 	st, ok := s.m[key]
 	if !ok {
 		return platformsetting.State{}, platformsetting.ErrNotFound
@@ -94,9 +99,26 @@ func (f *fakeGrants) Update(_ context.Context, g *sensordom.Grant) (bool, error)
 	return true, nil
 }
 
-type fakeOrgs struct{ n int }
+type fakeOrgs struct {
+	rows map[shared.ID]tenant.OrganizationState
+	err  error
+}
 
-func (f *fakeOrgs) CountOrganizations(context.Context) (int, error) { return f.n, nil }
+func (f *fakeOrgs) OrganizationState(_ context.Context, id shared.ID) (tenant.OrganizationState, error) {
+	if f.err != nil {
+		return tenant.OrganizationState{}, f.err
+	}
+	st, ok := f.rows[id]
+	if !ok {
+		return tenant.OrganizationState{}, shared.ErrNotFound
+	}
+	return st, nil
+}
+
+// add creates an active organization.
+func (f *fakeOrgs) add(id shared.ID, name string) {
+	f.rows[id] = tenant.OrganizationState{Name: name, Status: tenant.OrganizationActive}
+}
 
 type fakeAudit struct{ events []auditapp.AuditEvent }
 
@@ -122,8 +144,9 @@ func newRig(t *testing.T) *rig {
 	t.Helper()
 	r := &rig{settings: &memSettings{m: map[string]platformsetting.State{}}, pairings: &fakePairings{enrolled: map[string]shared.ID{}},
 		sensors: &fakeSensors{rows: map[shared.ID]*sensordom.Sensor{}}, grants: &fakeGrants{rows: map[shared.ID]*sensordom.Grant{}},
-		orgs: &fakeOrgs{n: 1}, audit: &fakeAudit{}, tenant: shared.NewID(), token: shared.NewID()}
+		orgs: &fakeOrgs{rows: map[shared.ID]tenant.OrganizationState{}}, audit: &fakeAudit{}, tenant: shared.NewID(), token: shared.NewID()}
 	tid := r.tenant
+	r.orgs.add(tid, "Org A")
 	r.sensor = &sensordom.Sensor{ID: shared.NewID(), TenantID: &tid, Name: "platform-tenable-sc", Status: sensordom.SensorStatusActive}
 	r.sensor.Reported.Tools = []sensordom.ReportedTool{{Name: ToolName, Installed: true}}
 	r.sensors.rows[r.sensor.ID] = r.sensor
@@ -188,32 +211,96 @@ func TestAvailability_Lifecycle(t *testing.T) {
 	}
 }
 
-// SECURITY: "This platform" is refused as soon as the installation has
-// more than one organization, and the connector key gate closes with it.
-func TestAvailability_SeveralOrganizations(t *testing.T) {
-	ctx := context.Background()
-	r := newRig(t)
+// running installs the connector for the rig's organization and designates it.
+func (r *rig) running(t *testing.T) {
+	t.Helper()
 	r.install(t)
 	r.enroll()
+	if _, err := r.svc.Sensor(context.Background(), r.tenant); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// closed fails unless tenantID is refused with reason and gets no key.
+func (r *rig) closed(t *testing.T, tenantID shared.ID, reason string) {
+	t.Helper()
+	if got := r.reason(t, tenantID); got != reason {
+		t.Fatalf("reason %q, want %q", got, reason)
+	}
+	if r.svc.IsBundled(context.Background(), tenantID, r.sensor.ID) {
+		t.Fatal("the key gate is open")
+	}
+}
+
+// SECURITY: only the named organization may use "This platform", and a
+// second organization changes nothing for it.
+func TestNamedOrganization_Only(t *testing.T) {
+	r := newRig(t)
+	r.running(t)
+	other := shared.NewID()
+	r.orgs.add(other, "Org B")
+	if got := r.reason(t, r.tenant); got != "" {
+		t.Fatalf("the named organization with a second one: %q", got)
+	}
+	if !r.svc.IsBundled(context.Background(), r.tenant, r.sensor.ID) {
+		t.Fatal("the named organization lost its key")
+	}
+	r.closed(t, other, ReasonNotOffered)
+}
+
+// SECURITY: a recorded connector that no organization is named for serves
+// nobody, and another token cannot name one once several exist.
+func TestNamedOrganization_NoneNamed(t *testing.T) {
+	r := newRig(t)
+	other := shared.NewID()
+	r.orgs.add(other, "Org B")
+	raw, err := json.Marshal(Setting{TokenID: r.token.String(), TenantID: r.tenant.String(), SensorID: r.sensor.ID.String()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.settings.m[SettingKey] = platformsetting.State{Value: raw, Version: 1, Source: platformsetting.SourceConsole}
+	r.closed(t, r.tenant, ReasonNotOffered)
+	r.closed(t, other, ReasonNotOffered)
+}
+
+// SECURITY: a setting or an organization that cannot be read opens nothing.
+func TestNamedOrganization_Unreadable(t *testing.T) {
+	ctx := context.Background()
+	r := newRig(t)
+	r.running(t)
+	r.orgs.err = errors.New("database is down")
+	if _, err := r.svc.Sensor(ctx, r.tenant); err == nil || r.svc.IsBundled(ctx, r.tenant, r.sensor.ID) {
+		t.Fatal("an unreadable organization opened the connector")
+	}
+	r.orgs.err = nil
+	r.settings.readErr = errors.New("database is down")
+	if _, err := r.svc.Sensor(ctx, r.tenant); err == nil || r.svc.IsBundled(ctx, r.tenant, r.sensor.ID) {
+		t.Fatal("an unreadable setting opened the connector")
+	}
+}
+
+// SECURITY: a suspended or deleted organization gets no key, and its place
+// is not handed to another organization.
+func TestNamedOrganization_SuspendedAndDeleted(t *testing.T) {
+	ctx := context.Background()
+	r := newRig(t)
+	r.running(t)
+	other := shared.NewID()
+	r.orgs.add(other, "Org B")
+
+	r.orgs.rows[r.tenant] = tenant.OrganizationState{Name: "Org A", Status: "suspended"}
+	r.closed(t, r.tenant, ReasonNotOffered)
+	r.orgs.add(r.tenant, "Org A")
 	if !r.svc.IsBundled(ctx, r.tenant, r.sensor.ID) {
-		// Not designated yet: designation happens on the first lookup.
-		if _, err := r.svc.Sensor(ctx, r.tenant); err != nil {
-			t.Fatal(err)
-		}
+		t.Fatal("the resumed organization did not get its connector back")
 	}
-	if !r.svc.IsBundled(ctx, r.tenant, r.sensor.ID) {
-		t.Fatal("the designated connector is not recognized")
-	}
-	r.orgs.n = 2
-	if got := r.reason(t, r.tenant); got != ReasonSeveralOrganizations {
-		t.Fatalf("two organizations: %q", got)
-	}
-	var un *ErrUnavailable
-	if _, err := r.svc.Sensor(ctx, r.tenant); !errors.As(err, &un) || un.Reason != ReasonSeveralOrganizations {
-		t.Fatalf("sensor with two organizations: %v", err)
-	}
-	if r.svc.IsBundled(ctx, r.tenant, r.sensor.ID) {
-		t.Fatal("the key gate stayed open with two organizations")
+
+	delete(r.orgs.rows, r.tenant)
+	r.closed(t, r.tenant, ReasonNotOffered)
+	r.closed(t, other, ReasonNotOffered)
+	err := RegisterToken(ctx, r.settings, other, shared.NewID(), time.Now().Add(time.Hour))
+	if !errors.Is(err, ErrNotNamed) {
+		t.Fatalf("the installer named another organization by itself: %v", err)
 	}
 }
 
@@ -238,7 +325,7 @@ func TestIsBundled_Negatives(t *testing.T) {
 	if r.svc.IsBundled(ctx, r.tenant, second.ID) {
 		t.Fatal("another sensor of the organization")
 	}
-	if got := r.reason(t, other); got != ReasonNotInstalled {
+	if got := r.reason(t, other); got != ReasonNotOffered {
 		t.Fatalf("another organization's availability: %q", got)
 	}
 	var nilSvc *Service

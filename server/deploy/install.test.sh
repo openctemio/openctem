@@ -114,7 +114,7 @@ compose)
 			registered) echo "connector-token: registered the installer's Tenable.sc connector enrollment token 0190, single use, valid until 2027-01-17T00:00:00Z." >&2 ;;
 			noorg) echo "connector-token: no organization yet: create the organization, then run this again" >&2
 				echo "connector-token: nothing registered; the installation's Tenable.sc connector stays idle." >&2 ;;
-			several) echo "connector-token: this installation has more than one organization; \"This platform\" is for a single organization" >&2 ;;
+			several) echo "connector-token: this installation has more than one organization and \"This platform\" is for one of them: choose the organization in the admin console, platform sensors" >&2 ;;
 			fail) echo "connector-token: database: connection refused" >&2; exit 1 ;;
 			esac ;;
 		*bootstrap-admin*) echo "Temporary password: TEMPSECRET-0123456789" ;;
@@ -573,7 +573,7 @@ rm -f "$d/log"
 rc="$(STUB_TCONN=noorg tc "" "$d" --yes)"
 check "connector: rerun keeps it; no organization yet: idle, says what to do" bash -c "[ '$rc' = 0 ] && grep -q 'docker-compose.tenable-connector.yml' '$d/deploy/.env' && grep -q 'idle until the organization exists' '$d/out' && ! grep -q 'restart tenable-connector' '$d/log'"
 rc="$(STUB_TCONN=several tc "" "$d" --yes)"
-check "connector: several organizations: not used, said so" bash -c "[ '$rc' = 0 ] && grep -q 'more than one organization' '$d/out'"
+check "connector: several organizations, none chosen: not used, says where to choose" bash -c "[ '$rc' = 0 ] && grep -q 'choose its organization in the admin console' '$d/out'"
 rc="$(STUB_TCONN=fail tc "" "$d" --yes)"
 check "connector: a failed enrollment step does not fail the install, names the command" bash -c "[ '$rc' = 0 ] && grep -q 'docker compose run --rm tenable-connector-enrollment' '$d/out'"
 rc="$(tc no "$d" --yes)"
