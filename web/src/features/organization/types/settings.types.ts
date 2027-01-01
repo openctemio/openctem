@@ -73,6 +73,10 @@ export interface SecuritySettings {
   tool_http_user_agent?: string
   /** api RFC-060 §4.1: refuse scan tools that skip TLS verification. */
   forbid_tool_insecure_tls?: boolean
+  /** Scans may check whether a key found in source code still works (off by default). */
+  check_leaked_keys?: boolean
+  /** The server forbids that check for every organization (read only). */
+  leaked_key_check_forbidden?: boolean
   /** Scan identification headers of the organization (free names and values). */
   tool_http_headers?: IdentHeader[]
   /** A User-Agent rotation list instead of tool_http_user_agent (at most 200). */
@@ -177,6 +181,7 @@ export interface UpdateSecuritySettingsInput {
   high_risk_second_approver?: boolean
   tool_http_user_agent?: string
   forbid_tool_insecure_tls?: boolean
+  check_leaked_keys?: boolean
   /** Replaces the organization's scan identification headers. */
   tool_http_headers?: IdentHeader[]
   /** Replaces the rotation list ([] none). */

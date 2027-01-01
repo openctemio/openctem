@@ -438,6 +438,9 @@ services:
       # file in the console instead). The URL must be https.
       VERSION_CHECK_ENABLED: ${VERSION_CHECK_ENABLED:-true}
       VERSION_CHECK_URL: ${VERSION_CHECK_URL:-}
+      # true forbids every organization to check whether keys found in source
+      # code still work. It never turns the check on.
+      LEAKED_KEY_CHECK_DISABLED: ${LEAKED_KEY_CHECK_DISABLED:-false}
       # Vulnerability feed (docs.openctem.io/operations/vulnerability-feed-setup).
       # All empty = the defaults: the official signed releases, fetched
       # directly or through the bundled sensor. Set them in .env for an

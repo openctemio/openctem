@@ -941,6 +941,7 @@
   "admin.config.item.ADMIN_PUBLIC_URL": "Địa chỉ trang quản trị",
   "admin.config.item.APP_URL": "Địa chỉ công khai",
   "admin.config.item.AUDIT_RETENTION_DAYS": "Thời gian giữ nhật ký kiểm toán (ngày)",
+  "admin.config.item.LEAKED_KEY_CHECK_DISABLED": "Cấm kiểm tra khóa bị lộ còn dùng được không",
   "admin.config.item.LOG_LEVEL": "Mức ghi log",
   "admin.config.item.MANAGED_SERVICE": "Mặc định cho dịch vụ được quản lý",
   "admin.config.item.OPENCTEM_PLANE": "Phân vùng API",

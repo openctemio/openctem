@@ -4570,6 +4570,10 @@ func (s *Services) InitAuthServices(cfg *config.Config, repos *Repositories, log
 	if s.PlatformMFA != nil {
 		s.Tenant.SetMFAFloorSource(s.PlatformMFA)
 	}
+	s.Tenant.SetKeyCheckForbidden(cfg.LeakedKeyCheckDisabled)
+	if cfg.LeakedKeyCheckDisabled {
+		log.Info("checking whether leaked keys still work is forbidden on this server (LEAKED_KEY_CHECK_DISABLED)")
+	}
 	s.Tenant.SetSessionReader(repos.Session)
 
 	// Member lifecycle (RFC-050): disable / re-enable / offboard / erase run

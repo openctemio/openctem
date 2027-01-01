@@ -97,8 +97,7 @@ func TestSecretExposure_PromotesAndOpensOneRotationTaskPerSecretIdentity(t *test
 	}
 }
 
-func TestSecretExposure_DoesNotPageForDeadGenericForkSuppressedOrClosed(t *testing.T) {
-	no := false
+func TestSecretExposure_DoesNotPageForGenericForkSuppressedOrClosed(t *testing.T) {
 	run := &cirun.Run{ID: shared.NewID(), TenantID: shared.NewID(), RepositoryAssetID: shared.NewID()}
 	suppressed := secretFinding("aws-access-token", hexFP, nil)
 	suppressed.Suppressed = true
@@ -107,10 +106,9 @@ func TestSecretExposure_DoesNotPageForDeadGenericForkSuppressedOrClosed(t *testi
 	notSecret := secretFinding("aws-access-token", hexFP, nil)
 	notSecret.FindingType = "vulnerability"
 	for name, f := range map[string]cirun.RunFinding{
-		"validated false": secretFinding("aws-access-token", hexFP, &no),
-		"generic rule":    secretFinding("generic-api-key", hexFP, nil),
-		"password rule":   secretFinding("hardcoded-password", hexFP, nil),
-		"suppressed":      suppressed, "closed": closed, "not a secret": notSecret,
+		"generic rule":  secretFinding("generic-api-key", hexFP, nil),
+		"password rule": secretFinding("hardcoded-password", hexFP, nil),
+		"suppressed":    suppressed, "closed": closed, "not a secret": notSecret,
 	} {
 		pr, tasks := &fakePromoter{}, newFakeRotationTasks()
 		out := NewSecretExposure(pr, tasks, logger.NewNop()).Raise(context.Background(), run, []cirun.RunFinding{f})
@@ -125,6 +123,18 @@ func TestSecretExposure_DoesNotPageForDeadGenericForkSuppressedOrClosed(t *testi
 	if out := NewSecretExposure(pr, tasks, logger.NewNop()).Raise(context.Background(), &fork,
 		[]cirun.RunFinding{secretFinding("aws-access-token", hexFP, nil)}); len(out) != 0 || len(tasks.created) != 0 || len(pr.promoted) != 0 {
 		t.Fatal("a fork run raised a secret")
+	}
+}
+
+// A key its issuer refused still gets its rotation task.
+func TestSecretExposure_RefusedSecretStillPages(t *testing.T) {
+	no := false
+	run := &cirun.Run{ID: shared.NewID(), TenantID: shared.NewID(), RepositoryAssetID: shared.NewID()}
+	pr, tasks := &fakePromoter{}, newFakeRotationTasks()
+	NewSecretExposure(pr, tasks, logger.NewNop()).Raise(context.Background(), run,
+		[]cirun.RunFinding{secretFinding("aws-access-token", hexFP, &no)})
+	if len(tasks.created) != 1 {
+		t.Fatalf("rotation tasks = %d, want 1", len(tasks.created))
 	}
 }
 

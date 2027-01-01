@@ -1395,6 +1395,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 			floor = svc.Tenant
 		}
 		overview.SetPlatformPolicies(scans, floor)
+		overview.SetKeyCheckForbidden(cfg.LeakedKeyCheckDisabled)
 		handlers.SecurityOverview = handler.NewSecurityOverviewHandler(overview, log)
 	}
 	if svc.IdleWorkspaces != nil {

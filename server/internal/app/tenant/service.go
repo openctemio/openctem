@@ -130,6 +130,9 @@ type TenantService struct {
 	// warning is logged): the never-lock-out guarantee still holds because the
 	// owner is always break-glass exempt at the enforcement gate.
 	ssoPathChecker SSOPathChecker
+	// keyCheckForbidden is the server-wide ban on checking leaked keys
+	// (SetKeyCheckForbidden).
+	keyCheckForbidden bool
 	// mfaFloor is the platform two-factor floor (SetMFAFloorSource).
 	mfaFloor MFAFloorSource
 	// ssoDomains reports whether a tenant holds a domain verified for SSO
@@ -2196,6 +2199,9 @@ type UpdateSecuritySettingsInput struct {
 	// two-factor rule covers who have no second factor. Nil and false keep
 	// them: automation must not stop without a decision.
 	RevokeAPIKeysWithoutFactor bool `json:"revoke_api_keys_without_factor"`
+	// CheckLeakedKeys: see tenantdom.SecuritySettings. Owner only (route
+	// gate), with step-up; refused on while the server forbids it.
+	CheckLeakedKeys *bool `json:"check_leaked_keys"`
 	// StepUp replaces the re-verification policy (all three tiers). Owner
 	// only (route gate), with step-up; critical cannot go below the floor.
 	StepUp *stepup.Policy `json:"step_up"`
@@ -2370,6 +2376,12 @@ func (s *TenantService) SaveSecuritySettings(ctx context.Context, tenantID strin
 		if input.ToolHTTPUserAgent != nil {
 			security.ToolHTTPUserAgent = strings.TrimSpace(*input.ToolHTTPUserAgent)
 		}
+		if input.CheckLeakedKeys != nil {
+			if *input.CheckLeakedKeys && !security.CheckLeakedKeys && s.keyCheckForbidden {
+				return ErrKeyCheckForbidden
+			}
+			security.CheckLeakedKeys = *input.CheckLeakedKeys
+		}
 		if input.ForbidToolInsecureTLS != nil {
 			security.ForbidToolInsecureTLS = *input.ForbidToolInsecureTLS
 		}
@@ -2507,6 +2519,7 @@ func (s *TenantService) SaveSecuritySettings(ctx context.Context, tenantID strin
 	s.auditSensorOptIn(ctx, actx, "allow_sensor_interactsh", before.AllowSensorInteractsh, after.AllowSensorInteractsh)
 	s.auditSensorOptIn(ctx, actx, "allow_sensor_custom_templates", before.AllowSensorCustomTemplates, after.AllowSensorCustomTemplates)
 	s.auditStepUpPolicy(ctx, actx, before.EffectiveStepUp(), after.EffectiveStepUp())
+	s.keyCheckChanged(ctx, tenantID, actx, before.CheckLeakedKeys, after.CheckLeakedKeys)
 	s.notifySecurityLoosened(ctx, tenantID, actx, before, after)
 	ended := s.endAccessFor(ctx, t.ID(), actx, input, before, t.TypedSettings().Security)
 
