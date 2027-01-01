@@ -161,11 +161,14 @@ func (r *FindingRepository) listWhere(ctx context.Context, w *filterspec.Where, 
 	defer func() { _ = tx.Rollback() }()
 
 	var total int64
-	countSQL, dest := findingCountSQL(w.SQL, capped), []any{&total}
-	if notes != nil {
-		countSQL, dest = "SELECT ("+countSQL+"), ("+findingHeldCountSQL(w.SQL)+")", append(dest, &notes.Held)
+	countSQL := findingCountSQL(w.SQL, capped)
+	if notes == nil {
+		err = tx.QueryRowContext(ctx, countSQL, w.Args...).Scan(&total)
+	} else {
+		countSQL = "SELECT (" + countSQL + "), (" + findingHeldCountSQL(w.SQL) + ")"
+		err = tx.QueryRowContext(ctx, countSQL, w.Args...).Scan(&total, &notes.Held)
 	}
-	if err := tx.QueryRowContext(ctx, countSQL, w.Args...).Scan(dest...); err != nil {
+	if err != nil {
 		return empty, false, findingTimeout(ctx, fmt.Errorf("failed to count findings: %w", err))
 	}
 	more := capped && total > vulnerability.FindingCountCap
