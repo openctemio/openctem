@@ -258,7 +258,7 @@ export function ComponentDetailView({ id }: { id: string }) {
                     )}
                     <LicenseViolationChip count={pkg.license_violations} />
                     <KevPill count={pkg.kev} />
-                    <FixPill available={pkg.fix_available} />
+                    {pkg.fix_available && <FixPill available />}
                   </div>
                   {pkg.description && <p>{pkg.description}</p>}
                 </div>

@@ -146,6 +146,21 @@ describe('component detail states', () => {
     expect(crumb.title).toHaveBeenCalledWith('lodash')
   })
 
+  it('shows the fix mark in the header only when there is a fix, never a lone dash', () => {
+    s.detail = { data: { ...pkg, licenses: ['MIT'], fix_available: false } }
+    const { container, unmount } = render(<ComponentDetailView id="p1" />)
+    const header = screen.getByText('pkg:npm/lodash').parentElement as HTMLElement
+    expect(container).toContainElement(header)
+    expect(header).toHaveTextContent('MIT')
+    expect(header).not.toHaveTextContent('\u2014')
+    expect(header).not.toHaveTextContent('Fix available')
+    unmount()
+
+    s.detail = { data: { ...pkg, fix_available: true } }
+    render(<ComponentDetailView id="p1" />)
+    expect(screen.getByText('pkg:npm/lodash').parentElement).toHaveTextContent('Fix available')
+  })
+
   it('shows an error with retry on the Versions tab, then an empty state', async () => {
     s.versions = { error: new Error('boom') }
     const { unmount } = render(<ComponentDetailView id="p1" />)
