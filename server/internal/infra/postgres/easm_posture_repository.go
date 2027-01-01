@@ -18,6 +18,7 @@ import (
 	"github.com/lib/pq"
 
 	"github.com/openctemio/openctem/server/pkg/domain/attribution"
+	"github.com/openctemio/openctem/server/pkg/domain/exposure"
 	"github.com/openctemio/openctem/server/pkg/domain/posture"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/filterspec"
@@ -120,20 +121,22 @@ func postureFactsQuery() string {
 	),
 	ev AS (
 		SELECT COALESCE(e.asset_id, '00000000-0000-0000-0000-000000000000'::uuid) AS asset_id,
-		       ` + catCase + ` AS cat, ` + severityPointsSQL("e.severity") + ` AS pts
+		       ` + catCase + ` AS cat, ` + severityPointsSQL("e.severity") + ` AS pts,
+		       (e.severity = 'critical')::int AS crit
 		FROM exposure_events e
-		WHERE e.tenant_id = $1 AND e.state = 'active' AND e.event_type = ANY($3)
+		WHERE e.tenant_id = $1 AND e.state IN ` + exposure.OpenStatesSQL + ` AND e.event_type = ANY($3)
 		  AND e.source NOT IN (` + postureBridgedSources + `)
 	),
 	evc AS (
 		SELECT asset_id, cat,
 		       CASE WHEN cat = ` + fmt.Sprint(hij) + ` THEN MAX(pts) ELSE SUM(pts) END AS pts,
 		       CASE WHEN cat = ` + fmt.Sprint(hij) + ` THEN (CASE WHEN MAX(pts) > 0 THEN 1 ELSE 0 END)
-		            ELSE COUNT(*) FILTER (WHERE pts > 0) END AS n
+		            ELSE COUNT(*) FILTER (WHERE pts > 0) END AS n,
+		       SUM(crit) AS crit
 		FROM ev GROUP BY asset_id, cat
 	),
 	evp AS (
-		SELECT asset_id, ` + pivot("pts") + `, ` + pivot("n") + ` FROM evc GROUP BY asset_id
+		SELECT asset_id, ` + pivot("pts") + `, ` + pivot("n") + `, ` + pivot("crit") + ` FROM evc GROUP BY asset_id
 	)
 	SELECT s.id, s.name, s.criticality, s.is_crown_jewel, COALESCE(v.pts, 0), COALESCE(v.n, 0), evp.*
 	FROM surface s
@@ -207,7 +210,7 @@ func scanPostureFacts(rows *sql.Rows, total *posture.Sums) ([]postureFact, error
 			f       postureFact
 			crown   bool
 			evAsset sql.NullString
-			ev      [2 * (posture.NumCategories - 1)]sql.NullFloat64
+			ev      [3 * (posture.NumCategories - 1)]sql.NullFloat64
 		)
 		dest := []any{&f.assetID, &f.name, &f.criticality, &crown, &f.points[0], &f.issues[0], &evAsset}
 		for i := range ev {
@@ -219,6 +222,7 @@ func scanPostureFacts(rows *sql.Rows, total *posture.Sums) ([]postureFact, error
 		for i := 1; i < posture.NumCategories; i++ {
 			f.points[i] = ev[i-1].Float64
 			f.issues[i] = int64(ev[posture.NumCategories-1+i-1].Float64)
+			total.Critical[i] += int64(ev[2*(posture.NumCategories-1)+i-1].Float64)
 		}
 		m := posture.Multiplier(f.criticality, crown)
 		f.criticality = posture.EffectiveCriticality(f.criticality, crown)
@@ -281,6 +285,58 @@ func checkPostureWhere(w *filterspec.Where) error {
 		return errors.New("posture filter was not compiled for a tenant")
 	}
 	return nil
+}
+
+// CriticalWhere implements posture.Repository. The exposures are read live,
+// so closing the last critical one lifts the cap before the next refresh.
+// One query drives from them (few) into the facts, so it costs little on a
+// large estate.
+func (r *EASMPostureRepository) CriticalWhere(ctx context.Context, tenantID shared.ID, w *filterspec.Where) ([]posture.CriticalItem, error) {
+	if err := checkPostureWhere(w); err != nil {
+		return nil, err
+	}
+	catCase, types := exposureCategorySQL()
+	cols := make([]string, 0, posture.NumCategories-1)
+	values := make([]string, 0, posture.NumCategories-1)
+	for i, c := range posture.Categories() {
+		if i == 0 {
+			continue // findings do not hold the grade
+		}
+		cols = append(cols, fmt.Sprintf("COUNT(*) FILTER (WHERE %s = %d) AS c%d", catCase, i, i))
+		values = append(values, fmt.Sprintf("('%s', p.%s, p.%s, k.c%d)", c, posturePointCols[i], postureIssueCols[i], i))
+	}
+	//nolint:gosec // G202: registry SQL and constants; values bound
+	q := fmt.Sprintf(`WITH crit AS (
+		SELECT COALESCE(e.asset_id, '00000000-0000-0000-0000-000000000000'::uuid) AS asset_id, %s
+		FROM exposure_events e
+		WHERE e.tenant_id = $%d AND e.severity = 'critical' AND e.state IN %s
+		  AND e.event_type = ANY($%d) AND e.source NOT IN (%s)
+		GROUP BY 1
+	) `, strings.Join(cols, ", "), w.NextArg, exposure.OpenStatesSQL, w.NextArg+1, postureBridgedSources) +
+		`SELECT p.root_domain, p.criticality, p.asset_id, p.asset_name, x.cat, x.pts, x.n, x.crit
+		FROM crit k JOIN easm_posture_assets p ON p.asset_id = k.asset_id
+		CROSS JOIN LATERAL (VALUES ` + strings.Join(values, ", ") + `) AS x(cat, pts, n, crit)
+		WHERE ` + w.SQL + ` AND ` + posture.LiveSQL + ` AND x.crit > 0`
+	args := append(append([]any(nil), w.Args...), tenantID.String(), pq.Array(types))
+	qctx, cancel := context.WithTimeout(ctx, postureReadTimeout)
+	defer cancel()
+	rows, err := r.db.QueryContext(qctx, q, args...)
+	if err != nil {
+		return nil, fmt.Errorf("posture critical: %w", err)
+	}
+	defer rows.Close()
+	var out []posture.CriticalItem
+	for rows.Next() {
+		var c posture.CriticalItem
+		var cat string
+		if err := rows.Scan(&c.RootDomain, &c.Criticality, &c.Item.AssetID, &c.Item.Name, &cat,
+			&c.Item.Points, &c.Item.Issues, &c.Item.Critical); err != nil {
+			return nil, fmt.Errorf("scan posture critical: %w", err)
+		}
+		c.Item.Category = posture.Category(cat)
+		out = append(out, c)
+	}
+	return out, rows.Err()
 }
 
 // GroupsWhere implements posture.Repository.

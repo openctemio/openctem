@@ -145,15 +145,41 @@ export function PostureCategoryList({
   )
 }
 
+/** The open critical exposures: what holds a grade at C. */
+const CRITICAL_EXPOSURES_HREF = '/attack-surface/exposures?severity=critical&monitoring=all'
+
+/**
+ * Why a grade is held at C, linking to the exposures that hold it. Draws
+ * nothing when the grade is not held.
+ */
+export function PostureCapNote({ count, className }: { count?: number; className?: string }) {
+  const { t } = useTranslation()
+  if (!count) return null
+  return (
+    <Link
+      href={CRITICAL_EXPOSURES_HREF}
+      className={cn('text-xs text-primary hover:underline', className)}
+    >
+      {count === 1
+        ? t('dashboardKit.posture.capOne', 'At most C while 1 critical exposure is open')
+        : t('dashboardKit.posture.capMany', 'At most C while {count} critical exposures are open', {
+            count,
+          })}
+    </Link>
+  )
+}
+
 export interface PostureHeadlineProps {
   grade?: string
   score: number
   /** A muted line under the score (surface size, change since last time). */
   caption?: React.ReactNode
+  /** Open critical exposures holding the grade at C. */
+  capCount?: number
 }
 
 /** The grade badge with the score out of 100: the one headline of a posture. */
-export function PostureHeadline({ grade, score, caption }: PostureHeadlineProps) {
+export function PostureHeadline({ grade, score, caption, capCount }: PostureHeadlineProps) {
   return (
     <div className="flex items-center gap-3">
       <PostureGrade grade={grade} score={score} />
@@ -163,6 +189,7 @@ export function PostureHeadline({ grade, score, caption }: PostureHeadlineProps)
           <span className="text-sm font-normal text-muted-foreground">/100</span>
         </span>
         {caption && <span className="text-xs text-muted-foreground">{caption}</span>}
+        <PostureCapNote count={capCount} />
       </div>
     </div>
   )
@@ -189,6 +216,7 @@ export function PostureViz({ result, href }: { result: PostureResult; href?: str
       <PostureHeadline
         grade={result.grade}
         score={result.score}
+        capCount={result.cap_count}
         caption={t('dashboardKit.posture.assets', '{count} surface assets', {
           count: result.assets,
         })}

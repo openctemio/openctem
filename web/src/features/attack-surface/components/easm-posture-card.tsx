@@ -93,6 +93,7 @@ export function EASMPostureCard() {
           <PostureHeadline
             grade={posture.score.grade}
             score={posture.score.score}
+            capCount={posture.score.cap_count}
             caption={
               delta != null && delta !== 0
                 ? delta > 0

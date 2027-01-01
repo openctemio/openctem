@@ -47,6 +47,7 @@ export interface PostureRoot {
   assets: number
   issues: number
   top_category?: string
+  cap_count?: number
 }
 
 export interface PostureResponse {
@@ -59,6 +60,9 @@ export interface PostureResponse {
     grade?: string
     assets: number
     categories: PostureCategoryRow[]
+    /** Why the grade is held at C, and by how many open critical exposures. */
+    cap_reason?: 'open_critical_exposures'
+    cap_count?: number
   }
   previous_score?: number
   previous_grade?: string

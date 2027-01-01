@@ -8,6 +8,7 @@ package routes
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -197,5 +198,46 @@ func TestPosture_DataScopeAndTenant_DB(t *testing.T) {
 	if st, body := h.do(h.owner, true, http.MethodPut, path+"/schedule", map[string]string{"refresh_every": "manual"}); st != http.StatusOK ||
 		!strings.Contains(body, `"refresh_every":"manual"`) || strings.Contains(body, "next_refresh_at") {
 		t.Errorf("manual schedule = %d %s", st, body)
+	}
+}
+
+// The cap counts only the open critical exposures the reader may see: never
+// another tenant's, a deleted or rejected asset's, a finding's projection or,
+// for a scoped member, one outside the scope.
+func TestPosture_CriticalCapScope_DB(t *testing.T) {
+	h := newDSHarness(t)
+	h.seedPosture()
+	tn := h.tenant.String()
+	// Enough clean surface, half of it memberA's, for both reads to grade
+	// above C without the cap.
+	for i := range 200 {
+		id := shared.NewID()
+		h.exec(`INSERT INTO assets (id, tenant_id, name, asset_type, exposure, criticality) VALUES ($1, $2, $3, 'subdomain', 'public', 'medium')`,
+			id.String(), tn, fmt.Sprintf("clean%d.example.com", i))
+		if i%2 == 0 {
+			h.exec(`INSERT INTO user_accessible_assets (user_id, tenant_id, asset_id, ownership_type) VALUES ($1, $2, $3, 'secondary')`,
+				h.memberA.String(), tn, id.String())
+		}
+	}
+	h.exec(`UPDATE exposure_events SET severity = 'critical' WHERE tenant_id = $1 AND event_type = 'credential_leaked' AND asset_id IS NULL`, tn)
+	const path = "/api/v1/attack-surface/posture"
+	if st, body := h.do(h.owner, true, http.MethodPost, path+"/refresh", nil); st != http.StatusOK {
+		t.Fatalf("recalculate = %d %s", st, body)
+	}
+	for _, c := range []struct {
+		name  string
+		user  shared.ID
+		admin bool
+		want  string
+	}{
+		// The takeover and the leaked credential without an asset.
+		{"owner", h.owner, true, `"cap_reason":"open_critical_exposures","cap_count":2`},
+		{"memberA", h.memberA, false, `"cap_reason":"open_critical_exposures","cap_count":1`},
+	} {
+		st, body := h.do(c.user, c.admin, http.MethodGet, path, nil)
+		p := decodePosture(t, body)
+		if st != http.StatusOK || p.Score.Grade != "C" || p.Score.Score != 79 || !strings.Contains(body, c.want) {
+			t.Errorf("%s = %d %s %d, want C 79 and %s in %s", c.name, st, p.Score.Grade, p.Score.Score, c.want, body)
+		}
 	}
 }

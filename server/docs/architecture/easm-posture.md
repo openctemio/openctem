@@ -59,11 +59,15 @@ IP address or certificate, or of any other type marked internet accessible.
 | Category | Issues | Counted |
 |---|---|---|
 | `vulnerabilities` | open, published findings (dashboard fact F1, lens open), pentest findings left out (they stay with their campaign) | per finding |
-| `hijackable_subdomains` | active `dangling_cname`, `dangling_ns`, `subdomain_takeover`, `domain_expired` exposures | one per asset, its worst |
-| `exposed_services` | active `port_open`, `service_detected`, `api_exposed`, `web_interface_exposed`, `mcp_server_exposed` | per exposure |
-| `cloud_storage` | active `bucket_public` | per exposure |
-| `misconfiguration` | active `ssl_issue`, `certificate_expiring`, `certificate_expired`, `email_security_weak`, `header_missing`, `misconfiguration`, `repo_public`, `domain_expiring` | per exposure |
-| `suspicious_activity` | active `credential_leaked`, `lookalike_domain`, `sensitive_data_exposed`, `mail_server_blocklisted` | per exposure |
+| `hijackable_subdomains` | open `dangling_cname`, `dangling_ns`, `subdomain_takeover`, `domain_expired` exposures | one per asset, its worst |
+| `exposed_services` | open `port_open`, `service_detected`, `api_exposed`, `web_interface_exposed`, `mcp_server_exposed` | per exposure |
+| `cloud_storage` | open `bucket_public` | per exposure |
+| `misconfiguration` | open `ssl_issue`, `certificate_expiring`, `certificate_expired`, `email_security_weak`, `header_missing`, `misconfiguration`, `repo_public`, `domain_expiring` | per exposure |
+| `suspicious_activity` | open `credential_leaked`, `lookalike_domain`, `sensitive_data_exposed`, `mail_server_blocklisted` | per exposure |
+
+"Open" exposures are the states of `exposure.OpenStates()` (`active` and
+`in_progress`): starting work on an exposure changes neither the score nor
+the cap.
 
 Exposure events projected from findings (sources `secret_scan` and
 `misconfig_scan`) are left out: the finding already counts. Exposures with
@@ -108,12 +112,33 @@ takes `15 * 10 / (10 + 20) = 5`, score 95, A. One critical vulnerability on
 a medium asset of a 10-asset estate takes `35 * 10 / (10 + 20) = 11.7`,
 score 88, B.
 
+### Critical exposures hold the grade at C
+
+While a surface asset the reader sees has an open **critical** exposure of
+one of the categories above (or, for a reader of the whole organization, a
+critical exposure without an asset), the score is at most **79** and the
+grade at most **C**, whatever the deductions. An accepted, resolved or
+informational exposure does not hold the grade, and findings do not (they
+count through their points only). A grade already below C is left as it is.
+
+The answer says why: `score.cap_reason = open_critical_exposures` and
+`score.cap_count`, per root domain `cap_count`, and the dashboard widget's
+`cap_count`; the web shows "At most C while N critical exposures are open"
+next to the grade, linking to the exposures. The fix plan lists the assets
+that hold the grade first, and the gain figures of categories and
+criticality levels are worked out on the capped score.
+
+The critical exposures are read **live** with the request (not from
+`easm_posture_assets`), so the cap lifts as soon as the last one is resolved
+or accepted. The stored organization grade and score follow at the next
+refresh; figures stored before are not rewritten.
+
 ## Explaining the score
 
 - **Per category**: points, issues, the deduction and the score once every
   issue of the category is fixed.
-- **Fix plan to the next grade**: the (asset, category) items of the read
-  ordered by `points * Max / HalfPerAsset` (score gained per point, which does
+- **Fix plan to the next grade**: the (asset, category) items of the read,
+  those holding the grade first, then ordered by `points * Max / HalfPerAsset` (score gained per point, which does
   not depend on the surface size, so SQL can order them), walked until the
   score reaches the next grade's floor; at most 25 steps from the 200 most
   urgent items. Each step shows the score after it.
@@ -196,7 +221,10 @@ All behind the `attack_surface` module gate. A dashboard widget of
 ## Tests
 
 - `pkg/domain/posture/posture_test.go`: weights, worked examples, monotony,
-  grades, fix plan, reductions, category mapping, root domains.
+  grades, fix plan, reductions, category mapping, root domains;
+  `cap_test.go`: the critical cap.
+- `internal/infra/postgres/easm_posture_cap_db_test.go` (Postgres): open
+  states, accepted and resolved exposures.
 - `internal/app/posture/service_test.go`: budget, failure retry, busy,
   schedules, refresher, scope compiled into the read, fail closed without an
   enforcer.
