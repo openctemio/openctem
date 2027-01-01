@@ -41,7 +41,7 @@ export interface AdminFeedFreshness {
   conditions: AdminFreshnessCondition[]
 }
 
-export const THREAT_INTEL_STATUS_URL = '/system/threat-intel'
+export const THREAT_INTEL_STATUS_URL = '/system/vulnerability-data'
 
 export interface FreshnessLine {
   key: string

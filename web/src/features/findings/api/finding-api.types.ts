@@ -108,6 +108,8 @@ export interface ApiDataFlow {
 /** The package an SCA finding is about, as embedded in GET /findings/{id}. */
 export interface ApiFindingComponent {
   id: string
+  /** The package across its versions: /components/{package_id}. */
+  package_id?: string
   name: string
   version: string
   ecosystem: string

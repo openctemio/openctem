@@ -42,10 +42,10 @@ export function FailedTriageNotice({
           {earlierAnswer
             ? t(
                 'findings.aiTriage.failed.newer',
-                'A newer AI triage failed on {time}. {reason}',
+                'A newer AI check failed on {time}. {reason}',
                 vars
               )
-            : t('findings.aiTriage.failed.only', 'AI triage failed on {time}. {reason}', vars)}
+            : t('findings.aiTriage.failed.only', 'AI check failed on {time}. {reason}', vars)}
         </span>
         <AITriageButton
           findingId={findingId}

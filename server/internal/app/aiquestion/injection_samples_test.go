@@ -9,6 +9,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/aieval"
 	"github.com/openctemio/openctem/server/internal/app/aipolicy"
 	"github.com/openctemio/openctem/server/internal/app/aiprompt/injectiontest"
+	"github.com/openctemio/openctem/server/internal/app/codeview/codeviewtest"
 )
 
 // Every sample in every text the question of an AI check sends, with the
@@ -28,7 +29,7 @@ func TestInjectionSamples_TheQuestionKeepsThemAsData(t *testing.T) {
 			}
 			built, err := made.Build(context.Background())
 			require.NoError(t, err)
-			in := Input{Finding: built.Finding, Ceiling: aipolicy.ClassRestricted, Suspicious: built.Evidence.Suspicious}
+			in := Input{Finding: built.Finding, Ceiling: aipolicy.ClassRestricted, Suspicious: built.Evidence.Suspicious, Hidden: codeviewtest.Loaded(t, nil, built.Finding)}
 			var sent []aipolicy.Field
 			for _, p := range built.Evidence.Parts {
 				sent = append(sent, p.Field)

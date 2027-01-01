@@ -12,6 +12,7 @@ import (
 
 	"github.com/openctemio/openctem/server/internal/app/aipolicy"
 	"github.com/openctemio/openctem/server/internal/app/aiprompt"
+	"github.com/openctemio/openctem/server/internal/app/codeview"
 	"github.com/openctemio/openctem/server/pkg/codesecret"
 	evidencedom "github.com/openctemio/openctem/server/pkg/domain/evidence"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
@@ -32,6 +33,8 @@ const (
 
 type composer struct {
 	e Evidence
+	// code reads the code the records quote.
+	code codeview.Reader
 	// full are the texts before the cut, for the hash.
 	full    []Part
 	ceiling aipolicy.Class
@@ -67,8 +70,8 @@ func (c *composer) apply(s string, edits []edit, at, end int) cleaned {
 }
 
 // compose builds the evidence of one finding from its records.
-func compose(f *vulnerability.Finding, rec evidencedom.ForAI, ceiling aipolicy.Class, hosts []string, personal bool) Evidence {
-	c := &composer{personal: personal, ceiling: ceiling, finding: f, recorded: f.LastSeenAt(), bodies: &bodyCache{kept: map[[2]string]bodyRead{}}}
+func compose(f *vulnerability.Finding, rec evidencedom.ForAI, ceiling aipolicy.Class, hosts []string, personal bool, leaks codeview.Hidden) Evidence {
+	c := &composer{code: codeview.For(f, leaks), personal: personal, ceiling: ceiling, finding: f, recorded: f.LastSeenAt(), bodies: &bodyCache{kept: map[[2]string]bodyRead{}}}
 	c.hidden = hiddenValues(rec, c.bodies)
 	c.values = c.hidden.finder()
 	c.packageFacts(f, rec.Package)
@@ -510,7 +513,7 @@ func (c *composer) output(f *vulnerability.Finding, rec evidencedom.ForAI, excha
 		}
 	}
 	factsCut := c.short
-	raw, file, anchors := toolText(rec, exchange != nil)
+	raw, file, anchors := toolText(c.code, rec, exchange != nil)
 	if strings.TrimSpace(raw) == "" && len(top) == 0 {
 		c.miss(field, ReasonNone)
 		return
@@ -538,7 +541,7 @@ func (c *composer) output(f *vulnerability.Finding, rec evidencedom.ForAI, excha
 // toolText is what the tool wrote about a finding, else the first text recorded
 // of it; file is set when that is lines of a file. anchors are what the records
 // say was found.
-func toolText(rec evidencedom.ForAI, withExchange bool) (raw string, file *evidencedom.File, anchors []string) {
+func toolText(code codeview.Reader, rec evidencedom.ForAI, withExchange bool) (raw string, file *evidencedom.File, anchors []string) {
 	raw = rec.Output
 	for _, r := range rec.Items {
 		if r == nil || r.Item.HTTP != nil || r.Role == evidencedom.RoleBaseline || r.Role == evidencedom.RoleVerification {
@@ -546,7 +549,7 @@ func toolText(rec evidencedom.ForAI, withExchange bool) (raw string, file *evide
 		}
 		anchors = append(anchors, r.Item.Extracted...)
 		if strings.TrimSpace(raw) == "" {
-			raw = itemText(r.Item, withExchange)
+			raw = itemText(code, r.Item, withExchange)
 			file = r.Item.File
 		}
 	}
@@ -560,6 +563,15 @@ func (c *composer) toolBody(raw string, file *evidencedom.File, anchors []string
 	text := c.seen(raw)
 	if file != nil { // a hidden character in a name must not keep its value
 		text = codesecret.Mask(text, file.Path)
+	}
+	// Without lines of a file this is what a tool wrote, which can quote them.
+	if file == nil || file.Snippet == "" {
+		if c.finding.FilePath() != "" {
+			text = c.code.Text("", 0, text)
+		}
+		if file != nil && file.Path != "" {
+			text = c.code.Text(file.Path, 0, text)
+		}
 	}
 	switch {
 	case strings.TrimSpace(raw) == "":
@@ -597,12 +609,12 @@ func (c *composer) removed() Reason {
 	return ""
 }
 
-func itemText(it evidencedom.Item, withExchange bool) string {
+func itemText(code codeview.Reader, it evidencedom.Item, withExchange bool) string {
 	switch {
 	case it.Kind == evidencedom.KindScreenshot, it.Kind == evidencedom.KindCurl && withExchange:
 		return ""
 	case it.File != nil && it.File.Snippet != "":
-		return codesecret.Mask(it.File.Snippet, it.File.Path)
+		return code.Text(it.File.Path, it.File.StartLine, it.File.Snippet)
 	case it.Command != "" && it.Text != "":
 		return "$ " + it.Command + "\n" + it.Text
 	case it.Command != "":
