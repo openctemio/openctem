@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
+	"github.com/openctemio/openctem/server/pkg/domain/aiperm"
 
 	"github.com/openctemio/openctem/server/pkg/domain/audit"
 	groupdom "github.com/openctemio/openctem/server/pkg/domain/group"
@@ -250,6 +251,8 @@ func validateCustomRoleShape(slug string, hierarchyLevel int) error {
 // CreateRole creates a new custom role for a tenant.
 func (s *RoleService) CreateRole(ctx context.Context, input CreateRoleInput, createdBy string, actx auditapp.AuditContext) (*roledom.Role, error) {
 	s.logger.Info("creating role", "name", input.Name, "tenant_id", input.TenantID)
+	// Current names, each once, before any check.
+	input.Permissions = aiperm.CanonicalAll(input.Permissions)
 
 	tenantID, err := roledom.ParseID(input.TenantID)
 	if err != nil {
@@ -444,6 +447,7 @@ type UpdateRoleInput struct {
 
 // UpdateRole updates a role.
 func (s *RoleService) UpdateRole(ctx context.Context, tenantID, roleID string, input UpdateRoleInput, actx auditapp.AuditContext) (*roledom.Role, error) {
+	input.Permissions = aiperm.CanonicalAll(input.Permissions)
 	id, err := roledom.ParseID(roleID)
 	if err != nil {
 		return nil, fmt.Errorf("%w: invalid role id format", shared.ErrValidation)
@@ -976,13 +980,13 @@ func (s *RoleService) RemoveRole(ctx context.Context, tenantID, userID, roleID s
 	if err := s.deleteRole(ctx, tid, uid, rid, builtIn); err != nil {
 		return err
 	}
+	// Before anything that can still fail: the change is stored, so the old
+	// permissions must not be served from the cache.
+	s.invalidateUserPermissions(ctx, tenantID, userID)
 	revoked, err := s.revokeKeysIfManageLost(ctx, tid, uid, hadManage, actx.ActorID)
 	if err != nil {
 		return err
 	}
-
-	// Invalidate user's permissions to trigger real-time sync
-	s.invalidateUserPermissions(ctx, tenantID, userID)
 
 	s.logger.Info("role removed", "tenant_id", tenantID, "user_id", userID, "role_id", roleID)
 
@@ -1128,13 +1132,13 @@ func (s *RoleService) setUserRoles(ctx context.Context, input SetUserRolesInput,
 	if err := s.roleRepo.SetUserRoles(ctx, tid, uid, roleIDs, assignedByID); err != nil {
 		return fmt.Errorf("failed to set user roles: %w", err)
 	}
+	// Before anything that can still fail: the change is stored, so the old
+	// permissions must not be served from the cache.
+	s.invalidateUserPermissions(ctx, input.TenantID, input.UserID)
 	revoked, err := s.revokeKeysIfManageLost(ctx, tid, uid, hadManage, assignedBy)
 	if err != nil {
 		return err
 	}
-
-	// Invalidate user's permissions to trigger real-time sync
-	s.invalidateUserPermissions(ctx, input.TenantID, input.UserID)
 
 	s.logger.Info("user roles updated", "tenant_id", input.TenantID, "user_id", input.UserID, "roles", input.RoleIDs)
 	for _, r := range granted {

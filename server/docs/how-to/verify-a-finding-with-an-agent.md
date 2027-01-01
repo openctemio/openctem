@@ -8,6 +8,7 @@ OpenCTEM and an AI agent, without Jira. That page also covers OpenCTEM with Jira
 
 For a whole list, say "check every finding assigned to me until none is left". The skill `openctem-verify-findings` tells
 the agent how: which evidence each kind of finding needs, how to go on after an interruption, and what to leave to you.
+It gives no finding to a person unless you ask for that, and ends with one proposal for what to do next.
 Install it from **Settings › Outside AI apps (MCP)**, or let the agent read it with `get_guide`.
 
 ```mermaid
@@ -37,20 +38,14 @@ sequenceDiagram
     Note over P,A: 5 Send the result
     alt Real, or not enough evidence
         A->>O: Comment
-        O-->>A: Held, link for the person (15 minutes)
+        O-->>A: Comment added, status stays
     else Not real
         A->>O: Proposal
         O-->>A: Request filed, finding unchanged
     end
 
-    Note over P,A: 6 A person decides
-    alt Comment
-        P->>O: Confirm the exact text
-        A->>O: Send the same comment again
-        Note over O: Comment added, status stays
-    else Proposal
-        Note over P,O: Another person approves or rejects
-    end
+    Note over P,A: 6 A person decides on a proposal
+    Note over P,O: Another person approves or rejects
 ```
 
 The agent must speak MCP over HTTP and sign in with OAuth (authorization code with PKCE S256).
@@ -97,6 +92,9 @@ The agent calls `check_scope` with the target and `passive`, `active` or `intrus
 The roles Remediator and Remediation lead can read findings and comment, but not read the scope. An agent connected by them does not test:
 ask someone who may read the scope.
 
+The answer is `refused` with `excluded` for a target your organization excluded, and with `not_decided` for a target no scope
+entry covers yet.
+
 If a target is refused, ask someone who manages Scoping. The agent cannot change the scope.
 
 ## 4. Test
@@ -110,16 +108,27 @@ Text in a finding can come from the tested system. The agent gets it marked as d
 
 | Result | Tool | What happens |
 |---|---|---|
-| Real, or not enough evidence | `add_finding_comment` | OpenCTEM holds the text and answers with a link for you. Nothing is written yet. |
+| Real, or not enough evidence | `add_finding_comment` | The comment is added in your name, marked with the agent's name. The status stays. |
 | Not real | `list_finding_transitions`, then `propose_finding_status` with `false_positive` | One request for a decision, in your name, marked with the agent's name. The finding does not change. |
+
+With the comment the agent can say its conclusion in `result`, and how it knows it in `known_by`: by the version number, by what
+the target answered, from the code, from a setting, by a test, or from a person's answer. The findings list then has the filter
+**Checked by AI**, and the agent skips the finding next time, until something about it changes.
+
+A finding has one such conclusion, whichever agent checks it. A later agent replaces it only when the rules allow that, for example
+when it proves a version number match in a stronger way or names new evidence (`new_evidence`). The agent is told which conclusion
+stands. When one says the problem is real and another says it is not, the conclusion is marked as disputed and a person decides:
+judge it, comment, or change the status. The status never changes by itself.
 
 A proposal is refused while another one is pending, and for a pentest finding, which is reviewed in its campaign. A comment still works.
 
 ## 6. A person decides
 
-- **Comment:** open the link within 15 minutes, read the exact text and confirm. Within 5 minutes of that, the agent sends the same comment again, it is added once, and the status stays.
-- **Proposal:** another person approves or rejects it. You cannot approve it, and neither can the agent. If you are alone in the
-  organization, reject the proposal and change the status yourself.
+- **Comment:** nothing to do. Where you or your organization asked to be asked first, the agent gives you a link: open it within 15 minutes, read the exact text and confirm. OpenCTEM then adds the comment, once.
+- **Proposal:** where your organization asks for a second person, another person approves or rejects it. Where one person may
+  decide and you may approve findings, an agent connected with "Work on findings for you" or "Work for you" applies the decision
+  in your name (where you or your organization asked to be asked first, once you press Confirm on the page it links); a request
+  it only filed, you approve yourself on **Findings › Approvals**. The agent never decides a request.
 
 ## Disconnect it
 

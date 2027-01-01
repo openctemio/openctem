@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
 import { KeyRound, Lock } from 'lucide-react'
 import { Main } from '@/components/layout'
@@ -52,6 +52,12 @@ export default function KeysAndTrustPage() {
   const items = useMemo(() => sortEntries(data?.items ?? []), [data])
   const [openId, setOpenId] = useState<string | null>(null)
   const open = items.find((e) => e.id === openId) ?? null
+
+  // A link that names an entry (#sensor_ca) opens it once the list is read.
+  useEffect(() => {
+    const id = window.location.hash.slice(1)
+    if (id && items.some((e) => e.id === id)) setOpenId(id)
+  }, [items])
 
   const columns = useMemo<ColumnDef<KeyInventoryEntry>[]>(
     () => [
@@ -146,7 +152,7 @@ export default function KeysAndTrustPage() {
     <Main>
       <PageStack width="form">
         <PageHeader
-          title={t('admin.nav.keysAndTrust', 'Keys and trust')}
+          title={t('admin.nav.keysAndTrust', 'Keys and certificates')}
           description={t(
             'admin.trust.description',
             'Every key, certificate and signature root of this installation: what it is for, where it comes from and when it expires. Only public facts are shown, never a key itself.'
@@ -174,7 +180,7 @@ export default function KeysAndTrustPage() {
             <DataTable
               columns={columns}
               data={items}
-              caption={t('admin.nav.keysAndTrust', 'Keys and trust')}
+              caption={t('admin.nav.keysAndTrust', 'Keys and certificates')}
               getRowId={(e) => e.id}
               error={error}
               onRetry={() => void mutate()}

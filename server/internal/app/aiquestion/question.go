@@ -20,8 +20,8 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/aievidence"
 	"github.com/openctemio/openctem/server/internal/app/aipolicy"
 	"github.com/openctemio/openctem/server/internal/app/aiprompt"
+	"github.com/openctemio/openctem/server/internal/app/codeview"
 	"github.com/openctemio/openctem/server/pkg/aimask"
-	"github.com/openctemio/openctem/server/pkg/codesecret"
 	"github.com/openctemio/openctem/server/pkg/domain/aicheck"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/safetext"
@@ -45,6 +45,9 @@ type Input struct {
 	// Masker is the one of this connection. nil masks everything.
 	Masker   *aimask.Masker
 	Evidence []Text
+	// Hidden is where the leaked secrets of the finding's files are
+	// (codeview.Load). The zero value sends no code.
+	Hidden codeview.Hidden
 	// Notes are the platform's own words on what is missing. No text of a finding.
 	Notes []string
 	// Suspicious: the evidence gives orders or hides characters.
@@ -132,7 +135,7 @@ func New(in Input) (*Question, error) {
 	if len(w.q.sent) == 0 {
 		return nil, ErrNothingToSend
 	}
-	w.q.ValueHidden = !secret && valueHidden(in.Finding, w.lines)
+	w.q.ValueHidden = !secret && codeview.ValueHidden(in.Finding, w.lines)
 	if in.Enough != nil && !secret && !w.q.ValueHidden {
 		w.q.FalsePositivePossible, w.q.Needs = in.Enough(w.code >= fewestLines)
 		if at := slices.Index(w.q.Needs, aipolicy.FieldFindingSnippet); at >= 0 && w.code > 0 {
@@ -209,7 +212,8 @@ func (w *builder) finding() {
 	}
 	// SECURITY: masked as a whole here, so a value over several lines is known
 	// before a part of them is taken.
-	reported, around := codesecret.Mask(f.Snippet(), f.FilePath()), codesecret.Mask(f.ContextSnippet(), f.FilePath())
+	code := codeview.For(f, w.in.Hidden)
+	reported, around := code.Snippet(), code.Context()
 	w.stored(aipolicy.FieldFindingSnippet, "Lines of code", reported, 0)
 	// Lines around other lines than the reported ones say nothing about these.
 	if f.ContextFits() && strings.TrimSpace(around) != strings.TrimSpace(reported) {
@@ -225,7 +229,7 @@ func (w *builder) finding() {
 // flow writes the data flow of the finding. Its lines do not count among those that
 // have to be there for a false positive: they stand in other places.
 func (w *builder) flow() {
-	flow := flowOf(w.in.Finding, aipolicy.Allowed(aipolicy.FieldFindingContext, w.in.Ceiling))
+	flow := flowOf(w.in.Finding, w.in.Hidden, aipolicy.Allowed(aipolicy.FieldFindingContext, w.in.Ceiling))
 	for _, b := range flow.Blocks(w.mask) {
 		w.q.Orders = w.q.Orders || b.Suspicious
 		w.put(aipolicy.FieldFindingFlow, b.Label, b.Shown, b.Masked, b.Evidence)
@@ -239,7 +243,7 @@ func (w *builder) flow() {
 	w.notes, w.wayLeftOut = flow.Notes, flow.WayLeftOut
 }
 
-// stored writes stored lines of code; codesecret.Mask went over the text before.
+// stored writes stored lines of code; codeview went over the text before.
 // SECURITY: this is the one way for them, so the reported lines and the ones
 // around them are masked alike.
 // Stored code can be older than the masking on receipt. at is the line the

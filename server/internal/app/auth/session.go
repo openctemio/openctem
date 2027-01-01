@@ -135,6 +135,9 @@ func (s *SessionService) ListUserSessions(ctx context.Context, userID string, cu
 
 	result := make([]SessionInfo, 0, len(sessions))
 	for _, sess := range sessions {
+		if !sess.IsActive() {
+			continue // over since its organization was locked
+		}
 		info := SessionInfo{
 			ID:             sess.ID().String(),
 			IPAddress:      sess.IPAddress(),
@@ -178,8 +181,8 @@ func (s *SessionService) RevokeSession(ctx context.Context, userID, sessionID st
 		return sessiondom.ErrSessionNotFound
 	}
 
-	// Revoke session
-	if err := sess.Revoke(); err != nil {
+	// Revoke session. One that is over already may still have tokens to end.
+	if err := sess.Revoke(); err != nil && !errors.Is(err, sessiondom.ErrSessionRevoked) {
 		return fmt.Errorf("failed to revoke session: %w", err)
 	}
 
@@ -202,6 +205,14 @@ func (s *SessionService) RevokeSession(ctx context.Context, userID, sessionID st
 
 	s.logger.Info("session revoked", "user_id", userID, "session_id", sessionID)
 	return nil
+}
+
+// SessionsRevoked stops the access tokens of sessions that were ended in the
+// database, now instead of when they expire.
+func (s *SessionService) SessionsRevoked(ctx context.Context, sessionIDs []string) {
+	for _, id := range sessionIDs {
+		markSessionRevoked(ctx, s.revocations, s.revocationTTL, id, s.logger.Error)
+	}
 }
 
 // SetSessionsRevokedHooks wires the hook list shared with AuthService.

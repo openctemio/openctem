@@ -215,6 +215,7 @@ import {
   downloadFindingsExport,
   exportTruncated,
 } from '@/features/findings/api/export-findings'
+import { HeldForCheckCount } from '@/features/findings/components/held-for-check-count'
 import { FindingsEmptyState } from '@/features/findings/components/findings-empty-state'
 import {
   Download,
@@ -247,6 +248,8 @@ import { ExploitSignals } from '@/features/findings/components/exploit-signals'
 import { listQuery, writeListContext } from '@/features/findings/lib/list-context'
 import { FindingAssetCell } from '@/features/findings/components/cells/finding-asset-cell'
 import { DuplicatesChip } from '@/features/findings/components/cells/duplicates-chip'
+import { NotSeenChip } from '@/features/findings/components/cells/not-seen-chip'
+import { notSeenSince } from '@/features/findings/lib/not-seen'
 import { FindingTitleCell } from '@/features/findings/components/cells/finding-title-cell'
 import { FindingWhyCell } from '@/features/findings/components/cells/finding-why-cell'
 import { FindingRowId } from '@/features/findings/components/cells/finding-row-id'
@@ -453,6 +456,7 @@ function transformApiToUiFinding(api: ApiFinding): Finding {
     updatedAt: api.updated_at,
     // SLA tracking
     turn: api.turn,
+    reviewer: api.reviewer,
     slaStatus: api.sla_status,
     slaDeadline: api.sla_deadline,
     slaKevCapped: api.sla_kev_capped,
@@ -473,6 +477,8 @@ function transformApiToUiFinding(api: ApiFinding): Finding {
     // When api.data_flow is present (detail view), use full data
     hasDataFlow: api.has_data_flow || false,
     branchOnly: api.branch_only || false,
+    observation: api.observation,
+    lastSeenAt: api.last_seen_at,
     assetOutOfScope: api.asset_out_of_scope || false,
     assetOutOfScopeKind: api.asset?.out_of_scope_kind,
     dataFlow: mapDataFlow(api.data_flow),
@@ -1364,7 +1370,7 @@ function FindingsContent() {
   // Dismiss (false positive or accepted risk) needs findings:bulk_update and
   // findings:write; who decides alone is the server's call, per finding.
   const canBulkDismiss = canBulkUpdate && hasPermission(Permission.FindingsWrite)
-  // The API asks for the same three, and for ai_triage:read to see the answers.
+  // The API asks for the same three, and for ai:runs:read to see the answers.
   const canGiveToAI =
     aiUsable &&
     canBulkDismiss &&
@@ -1836,6 +1842,12 @@ function FindingsContent() {
                     )}
                   </>
                 }
+                // On the second line, so the title keeps its width.
+                markers={
+                  notSeenSince(row.original) ? (
+                    <NotSeenChip finding={row.original} interactive={false} />
+                  ) : undefined
+                }
               />
             </div>
           )
@@ -1954,7 +1966,11 @@ function FindingsContent() {
         enableSorting: false,
         header: () => t('findings.filter.field.turn', 'Whose turn'),
         cell: ({ row }) => (
-          <FindingTurnPerson turn={row.original.turn} fixer={row.original.assignee} />
+          <FindingTurnPerson
+            turn={row.original.turn}
+            fixer={row.original.assignee}
+            reviewer={row.original.reviewer}
+          />
         ),
       },
       {
@@ -3273,6 +3289,26 @@ function FindingsContent() {
   // and the toolbar never move when it loads; it folds to its heading.
   const benchmarks = showBenchmarks ? <ComplianceBenchmarksPanel /> : undefined
 
+  // Held findings stay listed and counted; this line says how many they are.
+  const heldCount = findingsResponse?.held_count ?? 0
+  const heldField = filterContract?.fields.find((f) => f.name === 'verification_state')
+  const beforeFlatRows =
+    heldCount > 0 ? (
+      <>
+        <HeldForCheckCount
+          count={heldCount}
+          onShow={
+            heldField
+              ? () => replaceUrlSearch(withFilter(searchParams, heldField, 'in', ['held']))
+              : undefined
+          }
+        />
+        {benchmarks}
+      </>
+    ) : (
+      benchmarks
+    )
+
   // The title row and the list.
   const listRegion = (
     <>
@@ -3391,7 +3427,7 @@ function FindingsContent() {
           toolbarStart={toolbarStart}
           toolbarEnd={toolbarEnd}
           toolbarBelow={filterBar}
-          beforeRows={benchmarks}
+          beforeRows={beforeFlatRows}
           getRowId={(f) => f.id}
           manualPagination
           rowCount={countUnknown ? undefined : reachable.rows}

@@ -88,7 +88,7 @@ export default function ValidationOverviewPage() {
 
   const covTotal = coverage?.p0_p1_total ?? 0
   const covValidated = coverage?.p0_p1_validated ?? 0
-  const share = (v: number, n: number) => (n > 0 ? Math.round((v / n) * 100) : 0)
+  const share = (v: number, n: number) => (n > 0 ? (v / n) * 100 : 0)
   const classes = (coverage?.by_priority ?? [])
     .filter((r) => r.priority === 'P0' || r.priority === 'P1')
     .map((r) =>

@@ -187,12 +187,19 @@ func (f *fakeConsole) GetSessionByTokenHash(_ context.Context, h string) (*admin
 	return &cp, nil
 }
 
-func (f *fakeConsole) SetSessionElevation(_ context.Context, id shared.ID, role admin.AdminRole, until *time.Time, _ string) error {
+func (f *fakeConsole) SetSessionElevation(_ context.Context, id shared.ID, role admin.AdminRole, until *time.Time, _ string, confirm *admin.StepUpConfirmation) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for _, s := range f.sessions {
 		if s.ID == id && s.MFAVerified {
 			s.ElevatedRole, s.ElevatedUntil = role, until
+			delete(f.fresh, id)
+			if confirm != nil {
+				if f.fresh == nil {
+					f.fresh = map[shared.ID]freshMark{}
+				}
+				f.fresh[id] = freshMark{action: admin.UnlockMarkAction(confirm.Action), target: admin.BoundStepUpTarget(confirm.Target, confirm.NonceHash), at: confirm.At}
+			}
 			return nil
 		}
 	}
@@ -211,7 +218,7 @@ func (f *fakeConsole) MarkSessionStepUp(_ context.Context, id shared.ID, at time
 	return admin.ErrSessionNotFound
 }
 
-func (f *fakeConsole) MarkSessionFreshStepUp(_ context.Context, id shared.ID, action string, at time.Time) error {
+func (f *fakeConsole) MarkSessionFreshStepUp(_ context.Context, id shared.ID, action, target string, at time.Time) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for _, s := range f.sessions {
@@ -219,7 +226,7 @@ func (f *fakeConsole) MarkSessionFreshStepUp(_ context.Context, id shared.ID, ac
 			if f.fresh == nil {
 				f.fresh = map[shared.ID]freshMark{}
 			}
-			f.fresh[id] = freshMark{action, at}
+			f.fresh[id] = freshMark{action: action, target: target, at: at}
 			return nil
 		}
 	}
@@ -228,20 +235,21 @@ func (f *fakeConsole) MarkSessionFreshStepUp(_ context.Context, id shared.ID, ac
 
 type freshMark struct {
 	action string
+	target string
 	at     time.Time
 }
 
-func (f *fakeConsole) ConsumeSessionFreshStepUp(_ context.Context, id shared.ID, action string, notBefore time.Time) (bool, error) {
+func (f *fakeConsole) ConsumeSessionFreshStepUp(_ context.Context, id shared.ID, action, target string, notBefore time.Time) (bool, bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for _, s := range f.sessions {
 		m, ok := f.fresh[id]
-		if s.ID == id && s.MFAVerified && ok && m.action == action && !m.at.Before(notBefore) {
+		if s.ID == id && s.MFAVerified && ok && admin.FreshMarkPays(action, m.action, m.target, target) && !m.at.Before(notBefore) {
 			delete(f.fresh, id)
-			return true, nil
+			return true, m.action == admin.UnlockMarkAction(action), nil
 		}
 	}
-	return false, nil
+	return false, false, nil
 }
 
 func (f *fakeConsole) TouchSession(_ context.Context, id shared.ID, at time.Time) error {
@@ -365,21 +373,22 @@ type fakeAccounts struct {
 	byEmail   map[string]shared.ID
 	suspended map[string]bool
 	passwords map[string]string // user id -> password
-	resets    int               // RecordPasswordSuccess calls
+	signIns   int               // RecordSignIn calls
 	failures  int               // RecordPasswordFailure calls
 	lockedFor map[string]bool   // sign-in email -> directory reports a locked tenant account
 }
 
-func (f *fakeAccounts) RecordPasswordFailure(_ context.Context, _ shared.ID) {
+func (f *fakeAccounts) RecordPasswordFailure(_ context.Context, _ shared.ID, _ ClientInfo) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.failures++
 }
 
-func (f *fakeAccounts) RecordPasswordSuccess(_ context.Context, _ shared.ID) {
+func (f *fakeAccounts) RecordSignIn(_ context.Context, _ shared.ID, _ ClientInfo) string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.resets++
+	f.signIns++
+	return "known-browser"
 }
 
 // VerifyPassword: sessions maps the email the test signs in with to the
@@ -570,24 +579,27 @@ func TestStartRefusals(t *testing.T) {
 		}
 	})
 
-	t.Run("non-admin, inactive and locked admins never reset the lockout counter", func(t *testing.T) {
+	t.Run("non-admin, inactive and locked admins never record a sign-in", func(t *testing.T) {
 		h := newHarness(t)
 		h.accounts.sessions["member"] = &SignedInUser{UserID: shared.NewID(), Active: true}
 		_, _ = h.svc.Start(ctx, "member", password, client)
 		h.admin.Deactivate()
 		_, _ = h.svc.Start(ctx, refresh, password, client)
-		if h.accounts.resets != 0 {
-			t.Fatalf("lockout counter reset %d times for refused accounts", h.accounts.resets)
+		if h.accounts.signIns != 0 {
+			t.Fatalf("%d sign-ins recorded for refused accounts", h.accounts.signIns)
 		}
 	})
 
-	t.Run("an accepted administrator resets the counter once", func(t *testing.T) {
+	t.Run("the password step records no sign-in, the finished one does", func(t *testing.T) {
 		h := newHarness(t)
 		if _, err := h.svc.Start(ctx, refresh, password, client); err != nil {
 			t.Fatal(err)
 		}
-		if h.accounts.resets != 1 {
-			t.Fatalf("resets = %d, want 1", h.accounts.resets)
+		if h.accounts.signIns != 0 {
+			t.Fatalf("sign-ins = %d after the password step, want 0", h.accounts.signIns)
+		}
+		if got := h.svc.RememberSignIn(ctx, h.admin, client); got != "known-browser" || h.accounts.signIns != 1 {
+			t.Fatalf("remember: %q, sign-ins %d", got, h.accounts.signIns)
 		}
 	})
 

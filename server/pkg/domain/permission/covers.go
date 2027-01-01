@@ -1,5 +1,7 @@
 package permission
 
+import "github.com/openctemio/openctem/server/pkg/domain/aiperm"
+
 // coveredBy names, for a narrow permission, the wider one whose holder can
 // already do everything the narrow one allows.
 var coveredBy = map[Permission]Permission{ //nolint:gochecknoglobals // fixed table
@@ -11,6 +13,7 @@ var coveredBy = map[Permission]Permission{ //nolint:gochecknoglobals // fixed ta
 // wider one, so without this an administrator could not give the narrow one.
 // It is for giving rights; a route names every permission it accepts.
 func Covers(holds func(string) bool, p string) bool {
+	p = aiperm.Canonical(p)
 	if holds(p) {
 		return true
 	}

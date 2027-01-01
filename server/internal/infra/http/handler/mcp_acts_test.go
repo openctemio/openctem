@@ -9,6 +9,7 @@ import (
 	"time"
 
 	mcpoauthapp "github.com/openctemio/openctem/server/internal/app/mcpoauth"
+	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/internal/infra/redis"
 	"github.com/openctemio/openctem/server/pkg/domain/aiact"
 	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
@@ -37,44 +38,40 @@ func TestEveryChangeCanBeAsked(t *testing.T) {
 	}
 }
 
+// The narrowest scope that gives what is missing, among those the organization
+// offers; a wide one on its list stands for the narrower ones inside it.
 func TestScopesToAskFor(t *testing.T) {
-	wide, work, comment := mcpoauth.ScopeWrite, mcpoauth.ScopeWork, mcpoauth.ScopeFindingsComment
+	const comment, work, onFindings, wide = "mcp:findings.comment", "mcp:work", "mcp:findings.work", "mcp:write"
 	for name, c := range map[string]struct {
 		offered []string
-		want    mcpoauth.Scope
+		needs   []string
+		want    string
 	}{
-		"nothing chosen":         {nil, wide},
-		"offered":                {[]string{string(work)}, work},
-		"only the older offered": {[]string{string(comment)}, comment},
+		"a comment":                              {nil, []string{"findings:comment"}, comment},
+		"a comment, only everyday work listed":   {[]string{work}, []string{"findings:comment"}, comment},
+		"a comment, only the wide one listed":    {[]string{wide}, []string{"findings:comment"}, comment},
+		"a request":                              {nil, []string{"findings:write or findings:request"}, "mcp:findings.propose"},
+		"a fix":                                  {nil, []string{"findings:fix_apply"}, work},
+		"a status":                               {nil, []string{"findings:status"}, onFindings},
+		"a status, everyday work listed too":     {[]string{onFindings, work}, []string{"findings:status"}, onFindings},
+		"a status, not offered":                  {[]string{work}, []string{"findings:status"}, ""},
+		"deleting":                               {nil, []string{"findings:delete"}, wide},
+		"a draft":                                {nil, []string{"pentest:findings:write"}, "mcp:pentest.draft"},
+		"reading":                                {nil, []string{"findings:read"}, "mcp:findings.read"},
+		"two rights one scope gives":             {nil, []string{"findings:comment", "findings:fix_apply"}, work},
+		"two rights, a narrow scope for each":    {[]string{comment, onFindings}, []string{"findings:comment", "findings:status"}, comment + " " + onFindings},
+		"two rights, one of them there already":  {nil, []string{"assets:read", "findings:status"}, onFindings},
+		"approving, which no application may do": {nil, []string{"findings:approve"}, ""},
 	} {
-		if got := scopesToAskFor(c.offered, "findings:comment", true); len(got) != 1 || got[0] != c.want {
-			t.Errorf("%s: %v", name, got)
+		ctx := connectionWith(t, &mcpoauthapp.Principal{HeldAll: true}, c.offered, "assets:read")
+		if got := mcpoauth.Join(scopesToAskFor(ctx, c.needs...)); got != c.want {
+			t.Errorf("%s: %q, want %q", name, got, c.want)
 		}
 	}
-	// A request another person decides runs at once with its own, narrower scope.
-	if got := scopesToAskFor(nil, "findings:request", false); len(got) != 1 || got[0] != mcpoauth.ScopeFindingsPropose {
-		t.Errorf("filing a request: %v", got)
-	}
-	// Where the organization keeps "work for you", work on findings has a scope
-	// of its own.
-	for _, c := range []struct {
-		offered []string
-		want    mcpoauth.Scope
-	}{
-		{nil, wide},
-		{[]string{"mcp:findings.work", string(wide)}, wide},
-		{[]string{"mcp:findings.work", string(work)}, "mcp:findings.work"},
-		{[]string{string(wide), string(work)}, wide},
-	} {
-		if got := scopesToAskFor(c.offered, "findings:status", true); len(got) != 1 || got[0] != c.want {
-			t.Errorf("work on findings with %v offered: %v, want %s", c.offered, got, c.want)
-		}
-	}
-	if got := scopesToAskFor(nil, "findings:delete", true); len(got) != 1 || got[0] != wide {
-		t.Errorf("deleting: %v", got)
-	}
-	if got := scopesToAskFor(nil, "findings:read", false); len(got) != 1 || got[0] != mcpoauth.ScopeFindingsRead {
-		t.Errorf("reading: %v", got)
+	// What the person does not hold is not asked for.
+	ctx := connectionWith(t, &mcpoauthapp.Principal{Held: []string{"findings:request"}}, nil)
+	if got := scopesToAskFor(ctx, "findings:status", "findings:write or findings:request"); mcpoauth.Join(got) != "mcp:findings.propose" {
+		t.Errorf("a right the person lacks: %v", got)
 	}
 }
 
@@ -104,20 +101,23 @@ func TestChangesOfOneApplicationHaveALimit(t *testing.T) {
 	p := func(client string) *mcpoauthapp.Principal {
 		return &mcpoauthapp.Principal{TenantID: "t", UserID: "u", ClientID: client}
 	}
+	spend := func(ctx context.Context, p *mcpoauthapp.Principal) *mcpError {
+		return h.spendAct(context.WithValue(ctx, middleware.MCPPrincipalKey, p), p.TenantID, p.UserID)
+	}
 	for i := range MCPActsPerHour {
-		if e := h.spendAct(ctx, p("a")); e != nil {
+		if e := spend(ctx, p("a")); e != nil {
 			t.Fatalf("change %d: %+v", i+1, e)
 		}
 	}
-	if e := h.spendAct(ctx, p("a")); e == nil || e.Code != mcpErrRateLimited || !strings.Contains(e.Message, "nothing was changed") {
+	if e := spend(ctx, p("a")); e == nil || e.Code != mcpErrRateLimited || !strings.Contains(e.Message, "nothing was changed") {
 		t.Errorf("one more than the limit: %+v", e)
 	}
-	if e := h.spendAct(ctx, p("b")); e != nil {
+	if e := spend(ctx, p("b")); e != nil {
 		t.Errorf("another application: %+v", e)
 	}
 	// What cannot be counted does not run.
 	h.SetActLimits(brokenCounter{}, brokenCounter{})
-	if e := h.spendAct(ctx, p("c")); e == nil || e.Code != mcpErrUnavailable {
+	if e := spend(ctx, p("c")); e == nil || e.Code != mcpErrUnavailable {
 		t.Errorf("no counter: %+v", e)
 	}
 }

@@ -10,6 +10,8 @@ import { configure, fireEvent, render, screen, waitFor } from '@testing-library/
 import userEvent from '@testing-library/user-event'
 import { renderTypedEarly, typeInto } from '@/test/__tests__/typed-early'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+
+import en from '@/lib/i18n/dictionaries/en/auth.json'
 import { formatLockedUntil } from '@/lib/api/locked-until'
 
 import { LoginForm } from './login-form'
@@ -276,6 +278,82 @@ describe('LoginForm two-factor step', () => {
     expect(href).not.toHaveBeenCalled()
   })
 
+  it('keeps the form and the email when the server cannot be reached', async () => {
+    loginAction.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    await signIn()
+    expect(await screen.findByTestId('login-notice')).toHaveTextContent(
+      'Could not reach the server. Check your connection and try again.'
+    )
+    expect(screen.getByLabelText('Email')).toHaveValue('qa@acme.io')
+    expect(screen.getByRole('button', { name: /sign in/i })).toBeEnabled()
+  })
+
+  it('says that the service is not available, keeps the email, and does not blame the password', async () => {
+    const outage = { success: false, code: 'SERVICE_UNAVAILABLE', error: 'fetch failed' }
+    const refused = { success: false, code: 'INVALID_CREDENTIALS', error: 'x' }
+    loginAction.mockResolvedValue(outage)
+    const user = await signIn()
+    const press = async (times: number) => {
+      const submit = screen.getByRole('button', { name: /sign in/i })
+      await waitFor(() => expect(submit).toBeEnabled())
+      await user.click(submit)
+      await waitFor(() => expect(loginAction).toHaveBeenCalledTimes(times))
+      await waitFor(() => expect(submit).toBeEnabled())
+      return screen.findByTestId('login-notice')
+    }
+    const sentence = 'The service is not available right now. Try again in a few minutes.'
+    expect(await screen.findByTestId('login-notice')).toHaveTextContent(sentence)
+    expect(screen.getByLabelText('Email')).toHaveValue('qa@acme.io')
+    for (const n of [2, 3, 4]) {
+      const notice = await press(n)
+      expect(notice).toHaveTextContent(sentence)
+      expect(notice).not.toHaveTextContent(en['auth.login.lockHint'])
+    }
+    // A refused password afterwards says so, and no longer speaks of the service.
+    loginAction.mockResolvedValue(refused)
+    const notice = await press(5)
+    expect(notice).not.toHaveTextContent('not available')
+    expect(notice).toHaveTextContent(en['auth.login.lockHint'])
+  })
+
+  it('says it on the code step too and stays there', async () => {
+    loginAction.mockResolvedValueOnce({ success: true, mfaRequired: true, mfaPurpose: 'verify' })
+    verifyMfaAction.mockResolvedValueOnce({ success: false, code: 'SERVICE_UNAVAILABLE' })
+    const user = await signIn()
+    await user.type(await screen.findByLabelText('Authentication code'), '123456')
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'The service is not available right now. Try again in a few minutes.'
+    )
+    expect(screen.getByText('Two-factor authentication')).toBeInTheDocument()
+  })
+
+  // The server accepted the code and the answer was lost: the challenge is
+  // used up, so the next code is refused and the form starts over.
+  it('goes back to the password form when the accepted answer of the code step was lost', async () => {
+    loginAction.mockResolvedValueOnce({ success: true, mfaRequired: true, mfaPurpose: 'verify' })
+    verifyMfaAction
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValueOnce({ success: false, code: 'MFA_CHALLENGE_INVALID', error: 'x' })
+    const user = await signIn()
+    await user.type(await screen.findByLabelText('Authentication code'), '123456')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not reach the server')
+    await user.type(screen.getByLabelText('Authentication code'), '123456')
+    expect(await screen.findByTestId('login-notice')).toHaveTextContent(
+      'Your sign-in verification expired. Sign in again.'
+    )
+    expect(screen.getByLabelText('Email')).toHaveValue('qa@acme.io')
+    expect(screen.getByLabelText('Password')).toHaveValue('')
+  })
+
+  it('stays on the code step when the server cannot be reached', async () => {
+    loginAction.mockResolvedValueOnce({ success: true, mfaRequired: true, mfaPurpose: 'verify' })
+    verifyMfaAction.mockRejectedValueOnce(new TypeError('Load failed'))
+    const user = await signIn()
+    await user.type(await screen.findByLabelText('Authentication code'), '123456')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not reach the server')
+    expect(screen.getByText('Two-factor authentication')).toBeInTheDocument()
+  })
+
   it('accepts a backup code', async () => {
     loginAction.mockResolvedValueOnce({ success: true, mfaRequired: true, mfaPurpose: 'verify' })
     verifyMfaAction.mockResolvedValueOnce({
@@ -377,7 +455,7 @@ describe('LoginForm two-factor step', () => {
     const user = await signIn()
     await user.type(await screen.findByLabelText('Authentication code'), '000000')
     const alert = await screen.findByRole('alert')
-    expect(alert).toHaveTextContent('Too many attempts on this account. Try again after')
+    expect(alert).toHaveTextContent('Too many wrong tries. Try again after')
     expect(alert).toHaveTextContent(formatLockedUntil(until.toISOString()) as string)
     expect(alert).not.toHaveTextContent('SERVER SENTENCE')
   })
@@ -388,7 +466,22 @@ describe('LoginForm two-factor step', () => {
     await signIn()
     const notice = await screen.findByTestId('login-notice')
     expect(notice).toHaveTextContent('Invalid email or password.')
-    expect(notice).toHaveTextContent('Several failures pause sign-in, even with the right password')
+    expect(notice).toHaveTextContent('Several failures pause even the right password:')
+    expect(notice).toHaveTextContent('wait, use your usual browser, or reset it.')
+    loginAction.mockReset()
+  })
+
+  it('names the administrator instead of a reset when the server sends no email', async () => {
+    setAuthProviders({ google: false, github: false, microsoft: false })
+    vi.mocked(useEmailUnavailable).mockReturnValue(true)
+    loginAction.mockResolvedValue({ success: false, code: 'INVALID_CREDENTIALS', error: 'x' })
+    await signIn()
+    const notice = await screen.findByTestId('login-notice')
+    expect(notice).toHaveTextContent(
+      'use your usual browser, or ask your administrator for a reset link.'
+    )
+    expect(notice).not.toHaveTextContent('reset your password')
+    vi.mocked(useEmailUnavailable).mockReturnValue(false)
     loginAction.mockReset()
   })
 
@@ -491,7 +584,7 @@ describe('LoginForm two-factor step', () => {
     loginAction.mockResolvedValue({ success: false, code: 'CAPTCHA_REQUIRED', error: 'x' })
     await signIn()
     expect(await screen.findByTestId('login-notice')).toHaveTextContent(
-      'Several failures pause sign-in'
+      'Several failures pause even the right password'
     )
     loginAction.mockReset()
   })

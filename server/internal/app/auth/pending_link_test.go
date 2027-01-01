@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	sessiondom "github.com/openctemio/openctem/server/pkg/domain/session"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	signupdom "github.com/openctemio/openctem/server/pkg/domain/signup"
 	userdom "github.com/openctemio/openctem/server/pkg/domain/user"
@@ -18,11 +19,16 @@ type authAtSessions struct {
 	err error
 }
 
-func (s *authAtSessions) RecentAuthAt(context.Context, shared.ID, shared.ID) (time.Time, error) {
+// GetByID: a password session, no organization's provider behind it.
+func (s *authAtSessions) GetByID(context.Context, shared.ID) (*sessiondom.Session, error) {
+	return &sessiondom.Session{}, nil
+}
+
+func (s *authAtSessions) RecentAuthAt(context.Context, shared.ID, shared.ID, shared.ID) (time.Time, error) {
 	return s.at, s.err
 }
 
-func (s *authAtSessions) MarkStepUp(context.Context, shared.ID, shared.ID, time.Time) (bool, error) {
+func (s *authAtSessions) MarkStepUp(context.Context, shared.ID, shared.ID, shared.ID, time.Time) (bool, error) {
 	return true, nil
 }
 
@@ -384,6 +390,6 @@ func TestPendingLink_RevokeFailureLinksNothing(t *testing.T) {
 	}
 }
 
-func (*authAtSessions) SpendRecentAuth(context.Context, shared.ID, shared.ID, time.Time) (bool, error) {
+func (*authAtSessions) SpendRecentAuth(context.Context, shared.ID, shared.ID, shared.ID, time.Time) (bool, error) {
 	return false, nil
 }

@@ -27,6 +27,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { FormDialog, FormField, FormStack } from '@/features/shared/components/forms'
 import { useTranslation } from '@/context/i18n-provider'
+import { useUrlFilter } from '@/hooks/use-url-param'
 import { copyToClipboard } from '@/lib/clipboard'
 import type { SharedSensorEnrollmentToken } from '../api/use-scan-policy'
 import { AdminConfirmDialog } from './admin-confirm-dialog'
@@ -48,7 +49,15 @@ export interface SharedSensorEnrollProps {
 
 export function SharedSensorEnroll({ canEdit, onIssue }: SharedSensorEnrollProps) {
   const { t } = useTranslation()
-  const [formOpen, setFormOpen] = useState(false)
+  const [opened, setOpened] = useState(false)
+  // ?add=1 (the console search's "Add sensor") opens the form; it issues nothing.
+  const [requested, setRequested] = useUrlFilter('add', '')
+  // Acting read-only it opens too: the form then offers the elevation.
+  const formOpen = opened || requested === '1'
+  const setFormOpen = (next: boolean) => {
+    setOpened(next)
+    if (!next) setRequested('')
+  }
   const [name, setName] = useState('')
   const [ttl, setTtl] = useState(60)
   const [issued, setIssued] = useState<SharedSensorEnrollmentToken | null>(null)
@@ -90,6 +99,8 @@ export function SharedSensorEnroll({ canEdit, onIssue }: SharedSensorEnrollProps
             'admin.sharedSensorEnroll.reasonPlaceholder',
             'Second scanner for the Hanoi region, change 2231'
           )}
+          rideWindow
+          fillReason
           requireCode
           canSubmit={ttlValid}
           onConfirm={async ({ reason, totp_code }) => {
@@ -165,7 +176,9 @@ export function SharedSensorEnroll({ canEdit, onIssue }: SharedSensorEnrollProps
                   variant="outline"
                   aria-label={t('admin.sharedSensorEnroll.copy')}
                   onClick={async () => {
-                    if (await copyToClipboard(issued.token)) setCopied(true)
+                    // The line as shown: the variable name and the token.
+                    const line = `${SHARED_SENSOR_TOKEN_ENV}=${issued.token}`
+                    if (await copyToClipboard(line)) setCopied(true)
                   }}
                 >
                   {copied ? <Check className="size-4" /> : <Copy className="size-4" />}

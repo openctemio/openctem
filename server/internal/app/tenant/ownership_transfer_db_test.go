@@ -39,7 +39,7 @@ type otMailer struct {
 	sent []string // "email|subject"
 }
 
-func (m *otMailer) NotifyOwnershipTransfer(_ context.Context, email, _, subject, _ string) {
+func (m *otMailer) NotifyOwnershipTransfer(_ context.Context, _, email, _, subject, _ string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.sent = append(m.sent, email+"|"+subject)

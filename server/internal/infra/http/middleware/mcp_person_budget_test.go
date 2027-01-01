@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
+
 	mcpoauthapp "github.com/openctemio/openctem/server/internal/app/mcpoauth"
 	redisinfra "github.com/openctemio/openctem/server/internal/infra/redis"
 	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
@@ -39,10 +41,20 @@ func (s *sharedStore) Allow(_ context.Context, key string) (*redisinfra.Middlewa
 	return &redisinfra.MiddlewareRateLimitResult{Allowed: true, Remaining: s.limit - s.used[key], ResetAt: time.Now().Add(time.Hour)}, nil
 }
 
+// Refund gives one request back.
+func (s *sharedStore) Refund(_ context.Context, key, _ string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.used[key] > 0 {
+		s.used[key]--
+	}
+	return nil
+}
+
 // tokenIsGrantAndUser reads "<grant>.<user>" from the token.
 type tokenIsGrantAndUser struct{}
 
-func (tokenIsGrantAndUser) AuthenticateAccessToken(_ context.Context, raw, _ string, _ mcpoauthapp.DPoPRequest) (*mcpoauthapp.Principal, error) {
+func (tokenIsGrantAndUser) AuthenticateAccessToken(_ context.Context, raw, _ string, _ *shared.ID, _ mcpoauthapp.DPoPRequest) (*mcpoauthapp.Principal, error) {
 	grant, user, _ := strings.Cut(strings.TrimPrefix(raw, mcpoauth.AccessTokenPrefix), ".")
 	return &mcpoauthapp.Principal{GrantID: grant, TenantID: "t", UserID: user}, nil
 }

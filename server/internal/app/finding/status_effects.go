@@ -40,6 +40,8 @@ type StatusEffects interface {
 	// AfterStatusMoves runs the side effects of applied moves and returns
 	// the proof-of-fix re-checks queued.
 	AfterStatusMoves(ctx context.Context, tenantID shared.ID, actorID string, moves []vulnerability.StatusMove) int
+	// AfterAssigned tells the new assignee of each finding, once a person.
+	AfterAssigned(ctx context.Context, actorID string, assigned []*vulnerability.Finding)
 	// Fixers returns who fixed each of ids, as userID sees it.
 	Fixers(ctx context.Context, tenantID, userID shared.ID, ids []shared.ID) (map[shared.ID]Fixer, error)
 }
@@ -150,6 +152,9 @@ func (s *VulnerabilityService) AfterStatusMoves(ctx context.Context, tenantID sh
 // status change and fires nothing.
 func (s *VulnerabilityService) afterStatusChange(ctx context.Context, tenantID shared.ID, actorID string, changes []statusChange) int {
 	s.auditStatusChanges(ctx, tenantID, actorID, changes)
+	gathered := gatheredFrom(ctx)
+	// One of a list is told like a bulk move: once, at the end.
+	alone := len(changes) == 1 && gathered == nil
 	fixClaims := make([]shared.ID, 0)
 	var decided, movedOpen []shared.ID
 	checked := make([]*vulnerability.Finding, 0, len(changes))
@@ -172,7 +177,7 @@ func (s *VulnerabilityService) afterStatusChange(ctx context.Context, tenantID s
 		// Only a change to one finding makes the actor a watcher: a bulk or
 		// group move would subscribe them to every finding it touched.
 		var watches participationdom.Reason
-		if len(changes) == 1 {
+		if alone {
 			watches = participationdom.ReasonStatusChanged
 			if newStatus == vulnerability.FindingStatusFixApplied {
 				watches = participationdom.ReasonFixClaimed
@@ -180,7 +185,7 @@ func (s *VulnerabilityService) afterStatusChange(ctx context.Context, tenantID s
 		}
 		// A batch is told as one summary per person (below), not one notice
 		// per finding.
-		if len(changes) == 1 {
+		if alone {
 			s.notifyFinding(ctx, c.f, findingEvent{
 				actorID: actorID,
 				typ:     notification.TypeFindingStatusChange,
@@ -212,7 +217,10 @@ func (s *VulnerabilityService) afterStatusChange(ctx context.Context, tenantID s
 	if len(decided) > 0 && s.ciRejudge != nil {
 		s.ciRejudge.FindingsDecided(ctx, tenantID, actorID, decided)
 	}
-	if len(changes) > 1 {
+	switch {
+	case gathered != nil:
+		gathered.add(s, actorID, changes)
+	case len(changes) > 1:
 		s.notifyStatusBatch(ctx, actorID, changes)
 	}
 	// A fix claim is verified, not trusted: one proof-of-fix re-check per
@@ -288,12 +296,17 @@ type statusDigest struct {
 // batch, not one per finding. The per-finding timeline and audit entries are
 // written elsewhere and unchanged.
 func (s *VulnerabilityService) notifyStatusBatch(ctx context.Context, actorID string, changes []statusChange) {
+	digests, order := s.statusDigests(ctx, actorID, changes)
+	s.sendStatusDigests(ctx, person(actorID), digests, order)
+}
+
+// statusDigests is who hears about which of the moves, in a stable order.
+func (s *VulnerabilityService) statusDigests(ctx context.Context, actorID string, changes []statusChange) (digests map[shared.ID]*statusDigest, order []shared.ID) {
+	digests = make(map[shared.ID]*statusDigest)
 	if s.userNotificationService == nil {
-		return
+		return digests, nil
 	}
 	actor := person(actorID)
-	digests := make(map[shared.ID]*statusDigest)
-	var order []shared.ID
 	add := func(uid shared.ID, c statusChange, reason string) {
 		d := digests[uid]
 		if d == nil {
@@ -334,9 +347,15 @@ func (s *VulnerabilityService) notifyStatusBatch(ctx context.Context, actorID st
 			add(r.UserID, c, r.Reason)
 		}
 	}
+	return digests, order
+}
+
+func (s *VulnerabilityService) sendStatusDigests(ctx context.Context, actor *shared.ID, digests map[shared.ID]*statusDigest, order []shared.ID) {
 	for _, uid := range order {
 		d := digests[uid]
-		uid := uid
+		if d == nil {
+			continue
+		}
 		title, url := statusDigestText(d)
 		msg := statusDigestMessage(d)
 		if err := s.userNotificationService.Notify(ctx, notification.NotificationParams{

@@ -22,6 +22,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
+	"github.com/openctemio/openctem/server/pkg/weblink"
 )
 
 // MCPOAuthHandler serves the authorization server of the MCP endpoint
@@ -122,7 +123,13 @@ func (h *MCPOAuthHandler) Authorize(w http.ResponseWriter, r *http.Request) {
 		writeOAuthErrorPage(w, aerr)
 		return
 	}
-	target := h.svc.Endpoints().Issuer + mcpConsentPage + "?" + url.Values{"request": {id.String()}}.Encode()
+	endpoints := h.svc.Endpoints()
+	target := endpoints.Issuer + mcpConsentPage + "?" + url.Values{"request": {id.String()}}.Encode()
+	// At an organization's own address the console opens the request in that
+	// organization.
+	if org, ok := endpoints.ParseResource(r.URL.Query().Get("resource")); ok && org != nil {
+		target = weblink.WithOrg(target, org.String())
+	}
 	w.Header().Set("Cache-Control", "no-store")
 	http.Redirect(w, r, target, http.StatusFound)
 }
@@ -295,6 +302,9 @@ type consentRequestResponse struct {
 	// DocumentDate is the day the description was read or compared.
 	DocumentDate string `json:"document_date,omitempty" example:"2026-12-29"`
 	Verified     bool   `json:"verified"`
+	// OrganizationFixed: the address the client was given names the session's
+	// organization, so no other can be chosen.
+	OrganizationFixed bool `json:"organization_fixed,omitempty"`
 	// Blocked is why the organization policy refuses the application
 	// (mcp_disabled, client_not_allowed), or empty.
 	Blocked string `json:"blocked,omitempty"`
@@ -334,6 +344,12 @@ type consentRequestResponse struct {
 	// nobody vouches for.
 	AccessLevels []consentLevelResponse `json:"access_levels,omitempty"`
 	AccessLevel  string                 `json:"access_level,omitempty"`
+	// Changes is what the organization does with a change: at_once, ask
+	// (before every change) or read_only.
+	Changes string `json:"changes" enums:"at_once,ask,read_only"`
+	// AsksAlready: the person's last connection of the application asks before
+	// each change; the page starts with that box ticked.
+	AsksAlready bool `json:"asks_already"`
 	// Work is the kinds of work the person may let the application take; null
 	// when the organization or the person's role allows none.
 	Work      *consentWorkResponse `json:"work"`
@@ -409,6 +425,10 @@ type approveConsentRequest struct {
 	// AccessLevel is the chosen one of access_levels. Missing: every scope the
 	// page listed as granted. One that was not offered is refused.
 	AccessLevel string `json:"access_level"`
+	// AskBeforeChanges: true makes the application ask the person before
+	// each change, false lets it make changes at once. Missing: as the
+	// person's last connection of this application, at once without one.
+	AskBeforeChanges *bool `json:"ask_before_changes,omitempty"`
 	// Kinds of work (check, fix_steps) the person ticked. Absent: what they
 	// agreed to before stays.
 	Kinds []string `json:"kinds"`
@@ -429,6 +449,9 @@ type enterDeviceCodeRequest struct {
 // then shows.
 type enterDeviceCodeResponse struct {
 	RequestID string `json:"request_id"`
+	// Org is the organization of the own address the terminal was given;
+	// absent at the shared address. The consent page opens in it.
+	Org string `json:"org,omitempty"`
 }
 
 // consentCaller reads the signed-in user, their organization and the
@@ -470,7 +493,7 @@ func (h *MCPOAuthHandler) GetConsentRequest(w http.ResponseWriter, r *http.Reque
 	out := consentRequestResponse{
 		ID: view.RequestID, ClientName: view.ClientName, ClientID: view.ClientID, ClientKind: string(view.ClientKind),
 		ClientHost: view.ClientHost, RedirectHost: view.RedirectHost, RedirectURI: view.RedirectURI,
-		LoopbackOnly: view.LoopbackOnly, ExpiresAt: view.ExpiresAt, Verified: view.Verified, Blocked: view.Blocked,
+		LoopbackOnly: view.LoopbackOnly, ExpiresAt: view.ExpiresAt, OrganizationFixed: view.OrganizationFixed, Verified: view.Verified, Blocked: view.Blocked,
 		Requestable: view.Requestable, CanAllow: view.CanAllow, AccessRequested: view.AccessRequested,
 		FullDataAvailable: view.FullDataAvailable, Reach: view.Reach, ReadsAllData: view.ReadsAllData, FindingDetailsAvailable: view.FindingDetailsAvailable,
 		FindingDetailsUnavailable: string(view.FindingDetailsUnavailable),
@@ -487,6 +510,7 @@ func (h *MCPOAuthHandler) GetConsentRequest(w http.ResponseWriter, r *http.Reque
 		out.SameAddress = out.YourIP != "" && out.YourIP == view.RequesterIP
 	}
 	out.AccessLevel = string(view.AccessLevel)
+	out.Changes, out.AsksAlready = string(view.Changes), view.AsksAlready
 	for _, l := range view.AccessLevels {
 		out.AccessLevels = append(out.AccessLevels, consentLevelResponse{Level: string(l.Level), Scopes: strings.Fields(mcpoauth.Join(l.Scopes))})
 	}
@@ -498,7 +522,7 @@ func (h *MCPOAuthHandler) GetConsentRequest(w http.ResponseWriter, r *http.Reque
 
 // ApproveConsent serves POST /api/v1/oauth/requests/{id}/approve.
 // @Summary      Allow an AI application to connect
-// @Description  Records the signed-in user's approval in the session's organization and returns the address the browser goes to: the application's registered redirect URI with a single-use authorization code, the state and the issuer. Scopes the user holds nothing for are not granted. The optional body field kinds names the work the person agrees to give the application; without it, what they agreed to before stays. The connection reads what the person may read, checked at every call; for a person whose role reads all organization data the approval needs a fresh step-up. The body field full_data is ignored. The optional body field finding_details lets it read descriptions, places and evidence of findings, only while the organization allows that for this application. When wide_read_available was true, mcp:read is granted only with the optional body field wide_read set to true. The optional body field access_level is one of the offered access_levels and gives only its scopes; read also takes no work, whatever was agreed before. For a terminal sign-in (device flow) redirect_to is empty, the terminal receives its tokens when it next polls. Approving always needs a recent sign-in. Audited.
+// @Description  Records the signed-in user's approval in the session's organization and returns the address the browser goes to: the application's registered redirect URI with a single-use authorization code, the state and the issuer. Scopes the user holds nothing for are not granted. The optional body field kinds names the work the person agrees to give the application; without it, what they agreed to before stays. The connection reads what the person may read, checked at every call; for a person whose role reads all organization data the approval needs a fresh step-up. The body field full_data is ignored. The optional body field finding_details lets it read descriptions, places and evidence of findings, only while the organization allows that for this application. When wide_read_available was true, mcp:read is granted only with the optional body field wide_read set to true. The optional body field access_level is one of the offered access_levels and gives only its scopes; read also takes no work, whatever was agreed before. The connection makes changes in the person's name. The optional body field ask_before_changes set to true makes it ask before each one and false does not; absent, the choice of the person's last connection of this application is kept. For a terminal sign-in (device flow) redirect_to is empty, the terminal receives its tokens when it next polls. Approving always needs a recent sign-in. Audited.
 // @Tags         MCP
 // @Produce      json
 // @Security     BearerAuth
@@ -532,7 +556,7 @@ func (h *MCPOAuthHandler) ApproveConsent(w http.ResponseWriter, r *http.Request)
 	}
 	to, err := h.svc.ApproveChoice(r.Context(), requestID, userID, tenantID,
 		mcpoauthapp.Choice{FindingDetails: body.FindingDetails, WideRead: body.WideRead,
-			Level: mcpoauthapp.AccessLevel(body.AccessLevel), Work: kinds}, oauthActor(r))
+			Level: mcpoauthapp.AccessLevel(body.AccessLevel), Work: kinds, AskBeforeChanges: body.AskBeforeChanges}, oauthActor(r))
 	if err != nil {
 		h.consentError(w, err)
 		return
@@ -644,8 +668,16 @@ func (h *MCPOAuthHandler) EnterDeviceCode(w http.ResponseWriter, r *http.Request
 		h.consentError(w, err)
 		return
 	}
-	noStoreJSON(w, http.StatusOK, enterDeviceCodeResponse{RequestID: id.String()})
+	resp := enterDeviceCodeResponse{RequestID: id.String()}
+	if org := h.svc.RequestOrganization(ctx, id, userID); org != nil {
+		resp.Org = org.String()
+	}
+	noStoreJSON(w, http.StatusOK, resp)
 }
+
+// codeOrganizationMismatch: the request was made at the own address of an
+// organization the session does not work in.
+const codeOrganizationMismatch = "organization_mismatch"
 
 func (h *MCPOAuthHandler) consentError(w http.ResponseWriter, err error) {
 	if writeStepUpError(w, err) || writeAIAgentWorkError(w, err) {
@@ -674,6 +706,10 @@ func (h *MCPOAuthHandler) consentError(w http.ResponseWriter, err error) {
 		apierror.Forbidden("This application has the name of a member or an AI agent of your organization").WriteJSON(w)
 	case errors.Is(err, mcpoauthapp.ErrPolicy):
 		apierror.Forbidden("Your organization does not allow this application").WriteJSON(w)
+	case errors.Is(err, mcpoauthapp.ErrOrganizationAddress):
+		// SECURITY: one sentence whether or not that organization exists.
+		apierror.New(http.StatusConflict, codeOrganizationMismatch,
+			"You cannot open the organization of this address. Get the right address on the Connect an app page").WriteJSON(w)
 	case errors.Is(err, mcpoauthapp.ErrConsentUnavailable):
 		apierror.NotFound("Authorization request").WriteJSON(w)
 	default:

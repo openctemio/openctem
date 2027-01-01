@@ -52,11 +52,17 @@ const (
 	EndTurnedOff      = "assistant_off"
 	EndNoAccess       = ReasonNoAccess
 	EndBudget         = "budget"
-	EndProvider       = "provider_error"
-	EndRefused        = "provider_refused"
-	EndModel          = "model_not_available"
-	EndUnreadable     = "unreadable_reply"
-	EndInternal       = "internal"
+	// EndOwnBudget: the organization's own monthly stop for its own key.
+	EndOwnBudget = "own_budget"
+	EndProvider  = "provider_error"
+	EndRefused   = "provider_refused"
+	EndModel     = "model_not_available"
+	// EndNoCredit: the organization's own key has no credit left;
+	// EndPlatformNoCredit: the platform's has none. Who can fix it differs.
+	EndNoCredit         = "no_credit"
+	EndPlatformNoCredit = "platform_no_credit"
+	EndUnreadable       = "unreadable_reply"
+	EndInternal         = "internal"
 )
 
 // Run is an accepted question about to be answered.
@@ -364,11 +370,14 @@ func (r *Run) loop(ctx context.Context, history earlier, known map[Ref]Record, e
 			last.Part, last.Cut = true, true
 		}
 
-		reply, err := r.complete(ctx, provider, in, &out)
+		reply, err := r.complete(ctx, provider, conn.Payer(), in, &out)
 		if err != nil {
 			reason := providerReason(err)
+			if reason == EndNoCredit && conn.Payer() == tenant.AIPayerPlatform {
+				reason = EndPlatformNoCredit
+			}
 			o := stop(assistantdom.StatusFailed, reason)
-			if o.status != assistantdom.StatusCanceled && reason != EndBudget {
+			if o.status != assistantdom.StatusCanceled && reason != EndBudget && reason != EndOwnBudget {
 				// A run that ran out of time here was waiting for the provider.
 				o.status, o.answer = assistantdom.StatusFailed, checked{}
 			}
@@ -408,10 +417,10 @@ func (r *Run) loop(ctx context.Context, history earlier, known map[Ref]Record, e
 }
 
 // complete makes one model call inside the organization's budget.
-func (r *Run) complete(ctx context.Context, p llm.Provider, in promptInput, out *outcome) (string, error) {
+func (r *Run) complete(ctx context.Context, p llm.Provider, payer tenant.AIPayer, in promptInput, out *outcome) (string, error) {
 	system, user := in.system(), in.user()
 	if r.s.d.Budget != nil {
-		if err := r.s.d.Budget.Check(ctx, r.conv.TenantID, estimateTokens(system)+estimateTokens(user)+answerTokens, true); err != nil {
+		if err := r.s.d.Budget.Check(ctx, r.conv.TenantID, payer, estimateTokens(system)+estimateTokens(user)+answerTokens, true); err != nil {
 			return "", err
 		}
 	}
@@ -422,7 +431,7 @@ func (r *Run) complete(ctx context.Context, p llm.Provider, in promptInput, out 
 		SystemPrompt: system, UserPrompt: user, MaxTokens: answerTokens, Temperature: 0.1, JSONMode: true,
 	})
 	if res != nil { // a declined question was paid for as well
-		r.spend(ctx, res, out)
+		r.spend(ctx, payer, res, out)
 	}
 	if err != nil {
 		r.s.d.Log.Warn("assistant: model call failed", "provider", p.Name(), "error", logger.SanitizeError(err))
@@ -439,7 +448,7 @@ func (r *Run) complete(ctx context.Context, p llm.Provider, in promptInput, out 
 }
 
 // spend counts the tokens of a call, also when the person has gone.
-func (r *Run) spend(ctx context.Context, res *llm.CompletionResponse, out *outcome) {
+func (r *Run) spend(ctx context.Context, payer tenant.AIPayer, res *llm.CompletionResponse, out *outcome) {
 	out.prompt += res.PromptTokens
 	out.reply += res.CompletionTokens
 	if r.s.d.Budget == nil {
@@ -447,7 +456,7 @@ func (r *Run) spend(ctx context.Context, res *llm.CompletionResponse, out *outco
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
-	if err := r.s.d.Budget.Record(ctx, r.conv.TenantID, res.PromptTokens+res.CompletionTokens); err != nil {
+	if err := r.s.d.Budget.Record(ctx, r.conv.TenantID, payer, res.PromptTokens+res.CompletionTokens); err != nil {
 		r.s.d.Log.Error("assistant: record token use", "error", logger.SanitizeError(err))
 	}
 }
@@ -674,6 +683,9 @@ func refreshReason(err error) string {
 }
 
 func providerReason(err error) string {
+	if errors.Is(err, aitriage.ErrOwnLimitReached) {
+		return EndOwnBudget
+	}
 	if errors.Is(err, aitriage.ErrBudgetExceeded) || errors.Is(err, aitriage.ErrBudgetUnavailable) {
 		return EndBudget
 	}
@@ -682,6 +694,8 @@ func providerReason(err error) string {
 		return EndTimeout
 	case errors.Is(err, llm.ErrModelNotAvailable):
 		return EndModel
+	case errors.Is(err, llm.ErrQuota):
+		return EndNoCredit
 	}
 	for _, no := range declined {
 		if errors.Is(err, no) {
@@ -693,7 +707,7 @@ func providerReason(err error) string {
 
 // declined are the answers of a provider that mean "no", not "not now": to the
 // question, the key, the account or the form of the request.
-var declined = []error{llm.ErrRefused, llm.ErrAuthFailed, llm.ErrAccessDenied, llm.ErrQuota, llm.ErrInputTooLarge, llm.ErrNotSupported}
+var declined = []error{llm.ErrRefused, llm.ErrAuthFailed, llm.ErrAccessDenied, llm.ErrInputTooLarge, llm.ErrNotSupported}
 
 // errNoReply is a model call that ran out of time.
 var errNoReply = errors.New("assistant: no reply in time")

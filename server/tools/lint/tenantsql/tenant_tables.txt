@@ -13,6 +13,7 @@ ai_check_mails
 ai_check_opened
 ai_check_questions
 ai_checks
+ai_connection_refusals
 ai_knowledge_chunks
 ai_knowledge_documents
 ai_knowledge_drafts
@@ -192,6 +193,7 @@ exposure_events
 exposures
 failure_breakers
 finding_activities
+finding_ai_results
 finding_approval_digest_sent
 finding_branch_occurrences
 finding_bulk_dismissals
@@ -252,12 +254,16 @@ lifecycle_schemes
 lifecycle_sub_statuses
 mcp_access_requests
 mcp_action_confirmations
+mcp_ai_changes
 mcp_connection_work
 mcp_oauth_clients
 mcp_oauth_grants
 mcp_oauth_requests
 name_resolutions
 nav_pins
+new_asset_pending
+new_asset_windows
+notification_assets
 notification_events
 notification_group_items
 notification_groups
@@ -361,6 +367,7 @@ sensor_tool_settings
 sensors
 settings
 signup_events
+sla_overdue_notices
 sla_policies
 software_product_aliases
 software_products
@@ -384,6 +391,8 @@ tenant_module_grace
 tenant_modules
 tenant_ownership_transfers
 tenant_sensor_products
+tenant_sso_drafts
+tenant_sso_locks
 tenant_tool_configs
 tenant_tool_settings
 tenant_wordlists
@@ -412,6 +421,8 @@ tools
 tracker_history_imports
 user_accessible_assets
 user_dashboards
+user_mfa_organizations
+user_proof_codes
 user_roles
 va_finding_checks
 va_finding_keys

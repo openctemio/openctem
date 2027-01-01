@@ -2,6 +2,7 @@ package asset
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -70,8 +71,8 @@ func (s *RelationshipSuggestionService) GenerateSuggestions(ctx context.Context,
 		return 0, fmt.Errorf("%w: invalid tenant ID", shared.ErrValidation)
 	}
 
-	// Generating reads every asset of the organization and replaces every
-	// pending suggestion, so it is not something a scoped member may do.
+	// Generating reads every asset of the organization and replaces its
+	// pending suggestions, so it is not something a scoped member may do.
 	scope, err := s.dataScope.Resolve(ctx, parsedTenantID)
 	if err != nil {
 		return 0, fmt.Errorf("resolve data scope: %w", err)
@@ -81,11 +82,6 @@ func (s *RelationshipSuggestionService) GenerateSuggestions(ctx context.Context,
 	}
 
 	s.logger.Info("generating relationship suggestions", "tenant_id", tenantID)
-
-	// Clean up stale pending suggestions before regenerating.
-	if cleanErr := s.suggestionRepo.DeletePending(ctx, parsedTenantID); cleanErr != nil {
-		s.logger.Warn("failed to clean pending suggestions", "error", cleanErr)
-	}
 
 	// Fetch all assets by type using pagination loop to handle large datasets.
 	domains, err := s.fetchAllAssets(ctx, tenantID, assetdom.AssetTypeDomain)
@@ -167,18 +163,20 @@ func (s *RelationshipSuggestionService) GenerateSuggestions(ctx context.Context,
 		suggestions = append(suggestions, suggestion)
 	}
 
-	if len(suggestions) == 0 {
-		s.logger.Info("no suggestions generated", "tenant_id", tenantID)
-		return 0, nil
-	}
-
-	created, err := s.suggestionRepo.CreateBatch(ctx, suggestions)
+	// Runs with no suggestions too: it removes the ones that no longer hold.
+	created, err := s.suggestionRepo.ReplaceGenerated(ctx, parsedTenantID, generatedTypes(), suggestions)
 	if err != nil {
 		return 0, fmt.Errorf("failed to create suggestions: %w", err)
 	}
 
 	s.logger.Info("suggestions generated", "tenant_id", tenantID, "total", len(suggestions), "created", created)
 	return created, nil
+}
+
+// generatedTypes are the relationship types GenerateSuggestions makes; it
+// replaces no pending suggestion of any other type.
+func generatedTypes() []string {
+	return []string{string(assetdom.RelTypeContains), string(assetdom.RelTypeResolvesTo)}
 }
 
 // ListPending returns pending suggestions for a tenant, optionally filtered by search.
@@ -234,138 +232,194 @@ func (s *RelationshipSuggestionService) Approve(ctx context.Context, tenantID, s
 		return fmt.Errorf("%w: invalid reviewer ID", shared.ErrValidation)
 	}
 
-	// Fetch the suggestion
 	suggestion, err := s.getInScope(ctx, parsedTenantID, parsedSuggestionID)
 	if err != nil {
 		return err
 	}
-
 	if suggestion.Status() != relationshipdom.SuggestionPending {
-		return fmt.Errorf("%w: suggestion is not pending", shared.ErrValidation)
+		return relationshipdom.ErrSuggestionNotPending
+	}
+	return s.approve(ctx, suggestion, parsedReviewerID, nil)
+}
+
+// approve checks the pair of asset types and then, in one transaction,
+// creates the relationship and marks the suggestion approved. assets caches
+// the loaded assets across a bulk approval (nil = no cache).
+func (s *RelationshipSuggestionService) approve(ctx context.Context, suggestion *relationshipdom.Suggestion,
+	reviewerID shared.ID, assets map[shared.ID]*assetdom.Asset) error {
+	relType, err := assetdom.ParseRelationshipType(suggestion.RelationshipType())
+	if err != nil {
+		return fmt.Errorf("%w: invalid relationship type in suggestion", shared.ErrValidation)
+	}
+	if err := s.checkPair(ctx, suggestion, relType, assets); err != nil {
+		return err
 	}
 
-	// Create the real relationship
-	relType, parseErr := assetdom.ParseRelationshipType(suggestion.RelationshipType())
-	if parseErr != nil {
-		return fmt.Errorf("invalid relationship type in suggestion: %w", parseErr)
-	}
-
-	rel, relErr := assetdom.NewRelationship(
-		parsedTenantID,
+	rel, err := assetdom.NewRelationship(
+		suggestion.TenantID(),
 		suggestion.SourceAssetID(),
 		suggestion.TargetAssetID(),
 		relType,
 	)
-	if relErr != nil {
-		return fmt.Errorf("failed to create relationship from suggestion: %w", relErr)
+	if err != nil {
+		return fmt.Errorf("failed to create relationship from suggestion: %w", err)
 	}
 	rel.SetDescription(suggestion.Reason())
-	// An approved suggestion is an INFERRED edge a human confirmed — not one drawn
-	// by hand. NewRelationship defaults to manual/medium, laundering the inference
-	// away. Stamp the real provenance (mirrors graph_enrichment).
+	// An approved suggestion is an INFERRED edge a human confirmed, not one
+	// drawn by hand. NewRelationship defaults to manual/medium, which would
+	// launder the inference away.
 	_ = rel.SetDiscoveryMethod(assetdom.DiscoveryInferred)
 	_ = rel.SetConfidence(confidenceFromScore(suggestion.Confidence()))
 
-	if createErr := s.relRepo.Create(ctx, rel); createErr != nil {
-		// If relationship already exists, still mark suggestion as approved
-		if !isAlreadyExists(createErr) {
-			return fmt.Errorf("failed to persist relationship: %w", createErr)
-		}
-		s.logger.Info("relationship already exists, marking suggestion as approved", "suggestion_id", suggestionID)
-	}
-
-	// Mark as approved
-	suggestion.Approve(parsedReviewerID)
-	if updateErr := s.suggestionRepo.UpdateStatus(ctx, suggestion); updateErr != nil {
-		return fmt.Errorf("failed to update suggestion status: %w", updateErr)
-	}
-
-	return nil
+	suggestion.Approve(reviewerID)
+	return s.suggestionRepo.ApproveWithRelationship(ctx, suggestion, rel)
 }
 
-// ApproveAll approves all pending suggestions and creates relationships for each.
-func (s *RelationshipSuggestionService) ApproveAll(ctx context.Context, tenantID, reviewerID string) (int, error) {
+// checkPair applies the rule of a relationship made by hand to a suggestion's
+// two assets. Callers have already checked the data scope.
+func (s *RelationshipSuggestionService) checkPair(ctx context.Context, suggestion *relationshipdom.Suggestion,
+	relType assetdom.RelationshipType, cache map[shared.ID]*assetdom.Asset) error {
+	load := func(id shared.ID) (*assetdom.Asset, error) {
+		if a, ok := cache[id]; ok {
+			return a, nil
+		}
+		a, err := s.assetRepo.GetByID(ctx, suggestion.TenantID(), id)
+		if err != nil {
+			return nil, fmt.Errorf("failed to load asset: %w", err)
+		}
+		if cache != nil {
+			cache[id] = a
+		}
+		return a, nil
+	}
+	source, err := load(suggestion.SourceAssetID())
+	if err != nil {
+		return err
+	}
+	target, err := load(suggestion.TargetAssetID())
+	if err != nil {
+		return err
+	}
+	return checkRelationshipAllowed(relType, source, target)
+}
+
+// maxFailedNamed bounds the failed suggestions a bulk approval names.
+const maxFailedNamed = 100
+
+// FailedApproval is a suggestion a bulk approval could not apply. It is still
+// pending.
+type FailedApproval struct {
+	ID               string
+	SourceAssetName  string
+	TargetAssetName  string
+	RelationshipType string
+	Error            string
+}
+
+// ApproveAllResult counts what a bulk approval did. Failed names at most
+// maxFailedNamed of the FailedCount suggestions.
+type ApproveAllResult struct {
+	Approved    int
+	FailedCount int
+	Failed      []FailedApproval
+}
+
+// ApproveAll approves every pending suggestion the caller can see, each in its
+// own transaction.
+func (s *RelationshipSuggestionService) ApproveAll(ctx context.Context, tenantID, reviewerID string) (ApproveAllResult, error) {
+	var result ApproveAllResult
 	parsedTenantID, err := shared.IDFromString(tenantID)
 	if err != nil {
-		return 0, fmt.Errorf("%w: invalid tenant ID", shared.ErrValidation)
+		return result, fmt.Errorf("%w: invalid tenant ID", shared.ErrValidation)
 	}
 	parsedReviewerID, err := shared.IDFromString(reviewerID)
 	if err != nil {
-		return 0, fmt.Errorf("%w: invalid reviewer ID", shared.ErrValidation)
+		return result, fmt.Errorf("%w: invalid reviewer ID", shared.ErrValidation)
 	}
 
-	// Approve all the caller can see in DB and get the approved suggestions
 	scope, err := s.dataScope.Resolve(ctx, parsedTenantID)
 	if err != nil {
-		return 0, fmt.Errorf("resolve data scope: %w", err)
+		return result, fmt.Errorf("resolve data scope: %w", err)
 	}
-	approved, err := s.suggestionRepo.ApproveAll(ctx, parsedTenantID, parsedReviewerID, scope)
+	pending, err := s.suggestionRepo.AllPending(ctx, parsedTenantID, scope)
 	if err != nil {
-		return 0, fmt.Errorf("failed to approve all suggestions: %w", err)
+		return result, fmt.Errorf("failed to list pending suggestions: %w", err)
 	}
 
-	// Create relationships for each approved suggestion
-	created := 0
-	for _, suggestion := range approved {
-		relType, parseErr := assetdom.ParseRelationshipType(suggestion.RelationshipType())
-		if parseErr != nil {
-			s.logger.Warn("skipping suggestion with invalid relationship type", "suggestion_id", suggestion.ID().String(), "type", suggestion.RelationshipType())
-			continue
-		}
-
-		rel, relErr := assetdom.NewRelationship(
-			parsedTenantID,
-			suggestion.SourceAssetID(),
-			suggestion.TargetAssetID(),
-			relType,
-		)
-		if relErr != nil {
-			s.logger.Warn("failed to create relationship from suggestion", "suggestion_id", suggestion.ID().String(), "error", relErr)
-			continue
-		}
-		rel.SetDescription(suggestion.Reason())
-		// An approved suggestion is an INFERRED edge a human confirmed — not one
-		// drawn by hand. NewRelationship defaults to manual/medium, which laundered
-		// the inference away and made reviewed edges indistinguishable from
-		// hand-drawn ones. Stamp the real provenance (mirrors graph_enrichment).
-		_ = rel.SetDiscoveryMethod(assetdom.DiscoveryInferred)
-		_ = rel.SetConfidence(confidenceFromScore(suggestion.Confidence()))
-
-		if createErr := s.relRepo.Create(ctx, rel); createErr != nil {
-			if !isAlreadyExists(createErr) {
-				s.logger.Warn("failed to persist relationship", "suggestion_id", suggestion.ID().String(), "error", createErr)
+	assets := make(map[shared.ID]*assetdom.Asset)
+	for _, suggestion := range pending {
+		err := s.approve(ctx, suggestion, parsedReviewerID, assets)
+		switch {
+		case err == nil:
+			result.Approved++
+		case errors.Is(err, relationshipdom.ErrSuggestionNotPending):
+			// Decided by someone else in the meantime.
+		default:
+			s.logger.Warn("failed to approve suggestion", "suggestion_id", suggestion.ID().String(), "error", logger.SanitizeError(err))
+			result.FailedCount++
+			if len(result.Failed) < maxFailedNamed {
+				result.Failed = append(result.Failed, FailedApproval{
+					ID:               suggestion.ID().String(),
+					SourceAssetName:  suggestion.SourceAssetName(),
+					TargetAssetName:  suggestion.TargetAssetName(),
+					RelationshipType: suggestion.RelationshipType(),
+					Error:            approvalFailure(err),
+				})
 			}
-			continue
 		}
-		created++
 	}
 
-	s.logger.Info("bulk approved suggestions", "tenant_id", tenantID, "approved", len(approved), "relationships_created", created)
-	return len(approved), nil
+	s.logger.Info("bulk approved suggestions", "tenant_id", tenantID, "approved", result.Approved, "failed", result.FailedCount)
+	return result, nil
 }
 
-// UpdateRelationshipType changes the relationship type of a pending suggestion.
-func (s *RelationshipSuggestionService) UpdateRelationshipType(ctx context.Context, tenantID, suggestionID, relType string) error {
+// approvalFailure is the reason a user is shown: a refused pair says why, any
+// other failure stays in the log.
+func approvalFailure(err error) string {
+	if errors.Is(err, shared.ErrValidation) {
+		return "this relationship type is not allowed between these two assets"
+	}
+	return "the relationship could not be created"
+}
+
+// UpdateRelationshipType changes the relationship type of a pending suggestion
+// and returns the type it had.
+func (s *RelationshipSuggestionService) UpdateRelationshipType(ctx context.Context, tenantID, suggestionID, relType, reviewerID string) (string, error) {
 	parsedTenantID, err := shared.IDFromString(tenantID)
 	if err != nil {
-		return fmt.Errorf("%w: invalid tenant ID", shared.ErrValidation)
+		return "", fmt.Errorf("%w: invalid tenant ID", shared.ErrValidation)
 	}
 	parsedSuggestionID, err := shared.IDFromString(suggestionID)
 	if err != nil {
-		return fmt.Errorf("%w: invalid suggestion ID", shared.ErrValidation)
+		return "", fmt.Errorf("%w: invalid suggestion ID", shared.ErrValidation)
+	}
+	parsedReviewerID, err := shared.IDFromString(reviewerID)
+	if err != nil {
+		return "", fmt.Errorf("%w: invalid reviewer ID", shared.ErrValidation)
 	}
 	if relType == "" {
-		return fmt.Errorf("%w: relationship type is required", shared.ErrValidation)
+		return "", fmt.Errorf("%w: relationship type is required", shared.ErrValidation)
 	}
-	// Validate the relationship type is valid
-	if _, parseErr := assetdom.ParseRelationshipType(relType); parseErr != nil {
-		return fmt.Errorf("%w: invalid relationship type: %s", shared.ErrValidation, relType)
+	parsedType, err := assetdom.ParseRelationshipType(relType)
+	if err != nil {
+		return "", fmt.Errorf("%w: invalid relationship type: %s", shared.ErrValidation, relType)
 	}
-	if _, err := s.getInScope(ctx, parsedTenantID, parsedSuggestionID); err != nil {
-		return err
+	suggestion, err := s.getInScope(ctx, parsedTenantID, parsedSuggestionID)
+	if err != nil {
+		return "", err
+	}
+	if suggestion.Status() != relationshipdom.SuggestionPending {
+		return "", relationshipdom.ErrSuggestionNotPending
+	}
+	if err := s.checkPair(ctx, suggestion, parsedType, nil); err != nil {
+		return "", err
 	}
 
-	return s.suggestionRepo.UpdateRelationshipType(ctx, parsedTenantID, parsedSuggestionID, relType)
+	err = s.suggestionRepo.UpdateRelationshipType(ctx, parsedTenantID, parsedSuggestionID, string(parsedType), parsedReviewerID)
+	if err != nil {
+		return "", err
+	}
+	return suggestion.RelationshipType(), nil
 }
 
 // Dismiss marks a suggestion as dismissed.
@@ -389,7 +443,7 @@ func (s *RelationshipSuggestionService) Dismiss(ctx context.Context, tenantID, s
 	}
 
 	if suggestion.Status() != relationshipdom.SuggestionPending {
-		return fmt.Errorf("%w: suggestion is not pending", shared.ErrValidation)
+		return relationshipdom.ErrSuggestionNotPending
 	}
 
 	suggestion.Dismiss(parsedReviewerID)
@@ -460,11 +514,6 @@ func (s *RelationshipSuggestionService) fetchAllAssets(ctx context.Context, tena
 		Types:    []assetdom.AssetType{assetType},
 	}
 	return assetdom.ListAll(ctx, s.assetRepo, filter, 1000)
-}
-
-// isAlreadyExists checks if an error is an "already exists" error.
-func isAlreadyExists(err error) bool {
-	return err != nil && strings.Contains(err.Error(), "already exists")
 }
 
 // confidenceFromScore maps a suggestion's numeric confidence (0..1) to the

@@ -329,7 +329,10 @@ func (h *LocalAuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 	ipAddress := getClientIP(r)
 	userAgent := r.UserAgent()
 
-	if h.loginNeedsCaptcha(r, ipAddress) {
+	// Failed sign-ins are counted per network; the CAPTCHA answer is checked
+	// against the address itself.
+	network := httpsec.NetworkKey(ipAddress)
+	if h.loginNeedsCaptcha(r, network) {
 		ok, cerr := h.captcha.Verify(r.Context(), strings.TrimSpace(req.CaptchaToken), ipAddress)
 		if cerr != nil || !ok {
 			apierror.New(http.StatusForbidden, CodeCaptchaRequired,
@@ -339,14 +342,15 @@ func (h *LocalAuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 	}
 
 	result, err := h.authService.Login(r.Context(), auth.LoginInput{
-		Email:     req.Email,
-		Password:  req.Password,
-		IPAddress: ipAddress,
-		UserAgent: userAgent,
+		Email:       req.Email,
+		Password:    req.Password,
+		IPAddress:   ipAddress,
+		UserAgent:   userAgent,
+		DeviceToken: h.deviceToken(r),
 	})
 	if err != nil {
 		if h.loginFailures != nil && errors.Is(err, auth.ErrInvalidCredentials) {
-			if rerr := h.loginFailures.Record(r.Context(), ipAddress); rerr != nil {
+			if rerr := h.loginFailures.Record(r.Context(), network); rerr != nil {
 				h.logger.Warn("record failed sign-in", "error", rerr)
 			}
 		}
@@ -404,6 +408,7 @@ func (h *LocalAuthHandler) writeLoginSuccess(w http.ResponseWriter, r *http.Requ
 	expiresIn := int64(h.authConfig.RefreshTokenDuration.Seconds())
 
 	// Set refresh token as httpOnly cookie (XSS protection)
+	setSignInDeviceCookie(w, signInDeviceCookie, result.DeviceToken, h.cookieConfig.Secure)
 	SetRefreshTokenCookie(w, result.RefreshToken, result.ExpiresAt, h.cookieConfig)
 
 	// Generate and set CSRF token (readable by JavaScript for double-submit pattern)
@@ -1134,10 +1139,8 @@ func (h *LocalAuthHandler) ForgotPassword(w http.ResponseWriter, r *http.Request
 // local account) and emails the link, after the response and detached from
 // the request, so neither the lookup nor the email shows in the latency.
 func (h *LocalAuthHandler) sendResetLinkAsync(r *http.Request, email string) {
-	// Without email nothing is issued: a reset token that cannot be sent
-	// would only replace the account's stored link, which is also where an
-	// administrator's one-time setup or reset link lives. Anyone who knows an
-	// address could otherwise void the link an administrator handed over.
+	// Without email nothing is issued: a reset token that cannot be sent is of
+	// no use, and storing it would start the wait before the next mail.
 	// The answer stays the same (anti-enumeration).
 	if !h.EmailDeliveryAvailable() {
 		return
@@ -1162,6 +1165,13 @@ func (h *LocalAuthHandler) sendResetLinkAsync(r *http.Request, email string) {
 				"email", logger.SanitizeValue(email),
 				"error", logger.SanitizeError(err),
 			)
+			// The send may have failed by running out of time, so the
+			// release has its own.
+			releaseCtx, releaseCancel := context.WithTimeout(context.WithoutCancel(r.Context()), 10*time.Second)
+			defer releaseCancel()
+			if rerr := h.authService.ReleaseResetLink(releaseCtx, result.Token); rerr != nil {
+				h.logger.Error("failed to withdraw the unsent password reset link", "error", logger.SanitizeError(rerr))
+			}
 		}
 	})
 }
@@ -1229,6 +1239,11 @@ func (h *LocalAuthHandler) ResendVerification(w http.ResponseWriter, r *http.Req
 	})
 }
 
+// deviceToken is the request's known-browser cookie, or "".
+func (h *LocalAuthHandler) deviceToken(r *http.Request) string {
+	return setupTokenFromCookie(r, signInDeviceCookie, h.cookieConfig.Secure)
+}
+
 // ResetPasswordRequest is the request body for password reset.
 type ResetPasswordRequest struct {
 	Token       string `json:"token" validate:"required"`
@@ -1264,18 +1279,22 @@ func (h *LocalAuthHandler) ResetPassword(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
+	device := ""
 	if err := h.authService.ResetPassword(r.Context(), auth.ResetPasswordInput{
-		Token:         req.Token,
-		NewPassword:   req.NewPassword,
-		RevokeAPIKeys: req.RevokeAPIKeys,
-		Email:         req.Email,
-		IPAddress:     getClientIP(r),
-		UserAgent:     r.UserAgent(),
+		Token:          req.Token,
+		NewPassword:    req.NewPassword,
+		RevokeAPIKeys:  req.RevokeAPIKeys,
+		Email:          req.Email,
+		IPAddress:      getClientIP(r),
+		UserAgent:      r.UserAgent(),
+		DeviceToken:    h.deviceToken(r),
+		NewDeviceToken: &device,
 	}); err != nil {
 		h.handleAuthError(w, err)
 		return
 	}
 
+	setSignInDeviceCookie(w, signInDeviceCookie, device, h.cookieConfig.Secure)
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
 	json.NewEncoder(w).Encode(map[string]string{

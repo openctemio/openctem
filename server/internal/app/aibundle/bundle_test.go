@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/openctemio/openctem/server/internal/app/aipolicy"
+	"github.com/openctemio/openctem/server/internal/app/codeview/codeviewtest"
 	"github.com/openctemio/openctem/server/pkg/aimask"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
@@ -38,7 +39,7 @@ func newFinding(t *testing.T, tenantID shared.ID, src vulnerability.FindingSourc
 func TestBuild_MasksAndWithholds(t *testing.T) {
 	tenantID := shared.NewID()
 	f := newFinding(t, tenantID, vulnerability.FindingSourceDAST)
-	in := Input{TenantID: tenantID, Finding: f, Ceiling: aipolicy.ClassInternal, Policy: aimask.FullPolicy(), RunKey: key(t),
+	in := Input{TenantID: tenantID, Finding: f, Hidden: codeviewtest.Loaded(t, nil, f), Ceiling: aipolicy.ClassInternal, Policy: aimask.FullPolicy(), RunKey: key(t),
 		Asset:    &Asset{Name: "portal.example.com", Type: "domain", Criticality: "high", Identifiers: []string{"10.20.30.40"}},
 		OrgNames: []string{"Acme Corp"}}
 	b, err := NewBuilder(nil).Build(context.Background(), in)
@@ -82,7 +83,7 @@ func TestBuild_RestrictedFieldsAlwaysFullyMasked(t *testing.T) {
 	f := newFinding(t, tenantID, vulnerability.FindingSourceDAST)
 	p := aimask.FullPolicy()
 	p.IPs = false // the organization keeps addresses readable in internal data
-	b, err := NewBuilder(nil).Build(context.Background(), Input{TenantID: tenantID, Finding: f, Ceiling: aipolicy.ClassRestricted, Policy: p, RunKey: key(t)})
+	b, err := NewBuilder(nil).Build(context.Background(), Input{TenantID: tenantID, Finding: f, Hidden: codeviewtest.Loaded(t, nil, f), Ceiling: aipolicy.ClassRestricted, Policy: p, RunKey: key(t)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,7 +110,7 @@ func TestBuild_RestrictedFieldsAlwaysFullyMasked(t *testing.T) {
 func TestBuild_SecretFindingNeverSendsSnippet(t *testing.T) {
 	tenantID := shared.NewID()
 	f := newFinding(t, tenantID, vulnerability.FindingSourceSecret)
-	b, err := NewBuilder(nil).Build(context.Background(), Input{TenantID: tenantID, Finding: f, Ceiling: aipolicy.ClassRestricted, Policy: aimask.FullPolicy(), RunKey: key(t)})
+	b, err := NewBuilder(nil).Build(context.Background(), Input{TenantID: tenantID, Finding: f, Hidden: codeviewtest.Loaded(t, nil, f), Ceiling: aipolicy.ClassRestricted, Policy: aimask.FullPolicy(), RunKey: key(t)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,7 +122,7 @@ func TestBuild_SecretFindingNeverSendsSnippet(t *testing.T) {
 func TestBuild_PentestWithoutPolicyRefused(t *testing.T) {
 	tenantID := shared.NewID()
 	f := newFinding(t, tenantID, vulnerability.FindingSourcePentest)
-	_, err := NewBuilder(nil).Build(context.Background(), Input{TenantID: tenantID, Finding: f, Ceiling: aipolicy.ClassRestricted, Policy: aimask.FullPolicy(), RunKey: key(t)})
+	_, err := NewBuilder(nil).Build(context.Background(), Input{TenantID: tenantID, Finding: f, Hidden: codeviewtest.Loaded(t, nil, f), Ceiling: aipolicy.ClassRestricted, Policy: aimask.FullPolicy(), RunKey: key(t)})
 	if !errors.Is(err, aipolicy.ErrRestricted) {
 		t.Fatalf("want refusal, got %v", err)
 	}

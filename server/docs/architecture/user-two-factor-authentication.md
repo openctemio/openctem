@@ -63,12 +63,15 @@ before stops working ([spec](../specs/authenticator-setup-keeps-its-code.md)).
 - An active secret is never shown again, and a start with an older challenge is refused once 2FA is on.
 - A first setup can be confirmed for one hour after its secret was last shown, a replacement for 15 minutes.
 
-Wrong codes increment `users.failed_login_attempts`. After `AUTH_MAX_LOGIN_ATTEMPTS`
-the account is locked for `AUTH_LOCKOUT_DURATION`, the same lockout as wrong
-passwords; each further run of failures doubles the lock, capped at 24 hours
-(`user.LockoutAfter`). The counter is reset after the second step succeeds, and one run of failures
-ages away for each 24 quiet hours (`user.AgedFailures`,
-[lockout](tenantless-account-space.md#flow)). The
+Wrong codes are counted where they were typed. In a browser or network the person
+has signed in from, they count with that place's wrong passwords. From any other
+place they have one count for the whole account, separate from the count of wrong
+passwords, which only somebody past the first step can reach. A signed-in
+person's checks have their own count. After `AUTH_MAX_LOGIN_ATTEMPTS` a count
+pauses for `AUTH_LOCKOUT_DURATION`, each further run of failures doubles the
+pause up to 24 hours (`user.LockoutAfter`), and one run ages away for each 24
+quiet hours ([sign-in counting](tenantless-account-space.md#flow)). A recovery
+code is used up only by a try that is accepted. The
 `/auth/mfa/*` routes have their own rate-limit buckets (10/min per challenge,
 30/min per IP), counted in Redis so every API replica shares them (see
 [Authentication rate limits](../redis-production-guide.md#authentication-rate-limits)).
@@ -104,7 +107,58 @@ an old password hash. A profile or preferences save from the account page writes
 its own columns only (`UpdateProfile`, `UpdatePreferences`), so a save that read the
 row before a reset link was used, or before the address was verified, cannot put the
 used link back or undo the verification. A wrong code answers `400 MFA_CODE_INVALID`. Federated accounts get
-`supported:false`, and the mutating calls return 400.
+`supported:false`, and the mutating calls return 400, except for the case below.
+
+## Owners who sign in only through a company's identity provider
+
+Such an owner has no password to prove who is asking. They can still set up an
+authenticator:
+
+- **Who.** An active owner of the organization, in a session that
+  organization's own connection issued, with no password and no sign-in method
+  of their own. `GET /users/me/2fa` answers `company_setup:true`.
+- **Proof.** `POST /me/2fa/email-code` mails a 6-digit code to the
+  account's own address (no address is typed): 10 minutes, 5 tries, 5 an hour
+  and 10 a day, bound to the person, organization and session. It needs a
+  sign-in at the provider within the last 10 minutes (`403 REAUTH_REQUIRED`).
+  The code is in the mail's body only, never in the subject. Without mail the
+  answer is `409 SETUP_CODE_NEEDED` with the reason, and a platform
+  administrator issues a code (`POST /admin/platform-users/{user_id}/setup-code`,
+  step-up, reason, audited, shown once, valid 1 hour, usable only in the owner's
+  own session there). A console code may also be issued for an owner who has an
+  authenticator (new phone, second organization): it replaces only the mailed
+  code. The owner and the other owners are told. `setup` takes `email_code` or `setup_code` in place of
+  the password; `enable` needs nothing more than the code from the new app.
+- **Where it counts.** Only in the organizations listed in
+  `user_mfa_organizations` (`user_mfa.organization_only`; no row means
+  nowhere). Everywhere else the account behaves as if it had no authenticator: a
+  demand stays a demand. A sign-in that used it records
+  `sessions.second_step_limited`, which does not change if the authenticator
+  later counts everywhere. Acts on the account itself are refused while the
+  person also belongs to an organization where it does not count
+  (`403 MFA_COUNTS_ELSEWHERE`), and it never opens the console. It counts
+  everywhere once the person sets an authenticator up with their own password:
+  replacing it is accepted with that password and a current or recovery code.
+- **Step-up** (a recent code) is asked for the organization in use, and one
+  made elsewhere, with the password, does not open it there.
+- **When the provider authenticated.** A stated time older than 10 minutes
+  answers `REAUTH_REQUIRED`; a provider that states no time at all answers
+  `SETUP_CODE_NEEDED` with `not_confirmed` after a new sign-in.
+- **A mail that could not be sent** counts towards the daily limit, not the
+  hourly one.
+- **Require single sign-on** counts such an owner as a way in only when the
+  account has a password of its own. Only that switch is refused; the company
+  sign-in stays usable.
+- **Only the checked secret** becomes active; a secret written between the check
+  and the activation does not.
+- **A second organization.** Setup there, after the same proof, answers
+  `{"existing":true}` without a secret; a code from the existing app adds the
+  organization.
+- **Never over an existing authenticator.** New phone: the proof code plus a
+  recovery code or the old app (`/me/2fa/replacement/*`). With both lost, the
+  console reset applies to these accounts.
+- **Told.** Other sessions end, `auth.mfa_enabled` (`via`, `proof`), mail to
+  the account, an in-app notice to the other owners.
 
 ## Organization policy ("Require MFA")
 
@@ -267,6 +321,10 @@ every authenticated request
 
 All three tables cascade on user delete. They are per-user, not tenant data.
 
+`user_mfa_organizations` (where an organization-only authenticator counts) and
+`user_proof_codes` (mailed and console setup codes, stored as a keyed HMAC) cascade with
+the account and the organization.
+
 Without `APP_ENCRYPTION_KEY` (development only) the secret is stored as plaintext, as
 integration credentials are.
 
@@ -284,6 +342,9 @@ integration credentials are.
 | Recovery codes regenerated | `auth.mfa_recovery_codes_regenerated` | |
 | Session signed out from My account | `auth.session_revoked` | |
 | Password changed | `auth.password_changed` | yes (existing template) |
+| First password set on an account that had already signed in | `auth.password_changed` (`via: setup`) | yes, and an in-app notice to the account |
+| Setup code asked for by e-mail | `auth.setup_code_requested` (failure when the limit is reached or sending fails) | the code itself |
+| Setup code issued by a platform administrator | `platform_user.setup_code_issued` | yes, to the owner and the other owners, with an in-app notice |
 
 ## Recovery
 

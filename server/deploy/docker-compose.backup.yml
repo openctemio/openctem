@@ -68,10 +68,26 @@ services:
   backup:
     image: openctem-postgres-backup:${BACKUP_IMAGE_TAG:-${POSTGRES_VERSION:-17}}
     restart: unless-stopped
-    entrypoint: ["backup-entrypoint.sh"]
+    # This overlay reads the bundled PostgreSQL's files. With DB_HOST naming
+    # another database it would back up an empty one, so the service does not
+    # start (restore and pgbackrest commands stay usable).
+    entrypoint:
+      - /bin/bash
+      - -c
+      - |
+        if [ "$${1:-scheduler}" = scheduler ] && [ "$${DB_HOST}" != postgres ]; then
+          echo "backup: this overlay does not start because DB_HOST names $${DB_HOST} and it can only back up the bundled PostgreSQL (see docs/deployment/backup-and-restore.md)." >&2
+          exit 1
+        fi
+        exec backup-entrypoint.sh "$$@"
+      - backup-entrypoint
     command: ["scheduler"]
     environment:
       <<: *backup-env
+      DB_HOST: ${DB_HOST:-postgres}
+      # pgBackRest's own statements wait for a checkpoint: they are not
+      # written to the slow-statement log (PG_LOG_SLOW_MS).
+      PGOPTIONS: -c log_min_duration_statement=-1
       BACKUP_TIME: ${BACKUP_TIME:-02:30}
       BACKUP_FULL_DAY: ${BACKUP_FULL_DAY:-0}
     volumes: *backup-mounts

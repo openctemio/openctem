@@ -50,6 +50,13 @@ func (m *memStore) Assign(_ context.Context, id shared.ID, r platformauthz.RoleK
 	m.held[id.String()] = append(m.held[id.String()], r)
 	return true, nil
 }
+func (m *memStore) CreateWithRole(_ context.Context, a *admin.AdminUser, _ shared.ID, r platformauthz.RoleKey, _ shared.ID, e *admin.AuditLog) error {
+	if err := m.audit(e); err != nil {
+		return err
+	}
+	m.held[a.ID().String()] = append(m.held[a.ID().String()], r)
+	return nil
+}
 func (m *memStore) Revoke(_ context.Context, id shared.ID, r platformauthz.RoleKey, e *admin.AuditLog) (bool, error) {
 	out, found := []platformauthz.RoleKey{}, false
 	for _, k := range m.held[id.String()] {

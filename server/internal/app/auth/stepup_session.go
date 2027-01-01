@@ -34,9 +34,36 @@ var ErrStepUpUnavailable = errors.New("step-up re-authentication unavailable for
 // StepUpSessionStore is the session state step-up needs. The PostgreSQL
 // session repository implements it.
 type StepUpSessionStore interface {
-	MarkStepUp(ctx context.Context, sessionID, userID shared.ID, at time.Time) (bool, error)
-	RecentAuthAt(ctx context.Context, sessionID, userID shared.ID) (time.Time, error)
-	SpendRecentAuth(ctx context.Context, sessionID, userID shared.ID, notBefore time.Time) (bool, error)
+	MarkStepUp(ctx context.Context, sessionID, userID, tenantID shared.ID, at time.Time) (bool, error)
+	RecentAuthAt(ctx context.Context, sessionID, userID, tenantID shared.ID) (time.Time, error)
+	SpendRecentAuth(ctx context.Context, sessionID, userID, tenantID shared.ID, notBefore time.Time) (bool, error)
+}
+
+// providerAuthStore records what the identity provider of a session said
+// about when it authenticated the person. The PostgreSQL session repository
+// implements it; a store without it has no record of either.
+type providerAuthStore interface {
+	MarkProviderStepUp(ctx context.Context, sessionID, userID, tenantID shared.ID, at time.Time) (bool, error)
+	MarkProviderAuthStated(ctx context.Context, sessionID, userID shared.ID) error
+	ProviderAuthStated(ctx context.Context, sessionID, userID shared.ID) (bool, error)
+	CarryProviderStepUp(ctx context.Context, fromID, toID, userID shared.ID) (bool, error)
+}
+
+// carryProviderStepUp keeps the proof of a sign-in at the provider on the
+// session that follows from. Without it the person is asked to sign in again,
+// so a failure does not stop the sign-in.
+func (s *AuthService) carryProviderStepUp(ctx context.Context, from *sessiondom.Session, toID string, userID shared.ID) {
+	st, ok := s.sessionRepo.(providerAuthStore)
+	if !ok {
+		return
+	}
+	id, err := shared.IDFromString(toID)
+	if err == nil {
+		_, err = st.CarryProviderStepUp(ctx, from.ID(), id, userID)
+	}
+	if err != nil {
+		s.logger.Warn("could not keep the provider authentication on the next session", "error", logger.SanitizeError(err))
+	}
 }
 
 // StepUpState tells the client what to ask for and whether the session is
@@ -66,15 +93,26 @@ func parseStepUpIDs(userID, sessionID string) (shared.ID, shared.ID, bool) {
 	return uid, sid, true
 }
 
+// actedOn parses the organization an act is on; "" is an act on the account
+// itself (the zero id).
+func actedOn(tenantID string) (shared.ID, error) {
+	if tenantID == "" {
+		return shared.ID{}, nil
+	}
+	return shared.IDFromString(tenantID)
+}
+
 // RecentAuthAt returns when userID last authenticated in sessionID (sign-in
-// or step-up). ErrStepUpUnavailable when the session cannot be used.
-func (s *AuthService) RecentAuthAt(ctx context.Context, userID, sessionID string) (time.Time, error) {
+// or step-up), as it counts for an act on tenantID ("": on the account).
+// ErrStepUpUnavailable when the session cannot be used.
+func (s *AuthService) RecentAuthAt(ctx context.Context, userID, sessionID, tenantID string) (time.Time, error) {
 	st := s.stepUpStore()
 	uid, sid, ok := parseStepUpIDs(userID, sessionID)
-	if st == nil || !ok {
+	org, oerr := actedOn(tenantID)
+	if st == nil || !ok || oerr != nil {
 		return time.Time{}, ErrStepUpUnavailable
 	}
-	at, err := st.RecentAuthAt(ctx, sid, uid)
+	at, err := st.RecentAuthAt(ctx, sid, uid, org)
 	if errors.Is(err, sessiondom.ErrSessionNotFound) {
 		return time.Time{}, ErrStepUpUnavailable
 	}
@@ -85,23 +123,24 @@ func (s *AuthService) RecentAuthAt(ctx context.Context, userID, sessionID string
 // organization asks for every time (stepup.ModeEveryTime): true once per
 // proof given at or after notBefore. ErrStepUpUnavailable when the session
 // cannot be used.
-func (s *AuthService) SpendRecentAuth(ctx context.Context, userID, sessionID string, notBefore time.Time) (bool, error) {
+func (s *AuthService) SpendRecentAuth(ctx context.Context, userID, sessionID, tenantID string, notBefore time.Time) (bool, error) {
 	st := s.stepUpStore()
 	uid, sid, ok := parseStepUpIDs(userID, sessionID)
-	if st == nil || !ok {
+	org, oerr := actedOn(tenantID)
+	if st == nil || !ok || oerr != nil {
 		return false, ErrStepUpUnavailable
 	}
-	return st.SpendRecentAuth(ctx, sid, uid, notBefore)
+	return st.SpendRecentAuth(ctx, sid, uid, org, notBefore)
 }
 
 // GetStepUpState reports the method the account needs and the open window.
-func (s *AuthService) GetStepUpState(ctx context.Context, userID, sessionID string) (*StepUpState, error) {
-	method, err := s.StepUpMethodFor(ctx, userID)
+func (s *AuthService) GetStepUpState(ctx context.Context, userID, sessionID, tenantID string) (*StepUpState, error) {
+	method, err := s.StepUpMethodFor(ctx, userID, tenantID)
 	if err != nil {
 		return nil, err
 	}
 	state := &StepUpState{Method: method, WindowSeconds: int(StepUpWindow.Seconds())}
-	at, err := s.RecentAuthAt(ctx, userID, sessionID)
+	at, err := s.RecentAuthAt(ctx, userID, sessionID, tenantID)
 	if err != nil {
 		if errors.Is(err, ErrStepUpUnavailable) {
 			return state, nil
@@ -124,18 +163,19 @@ func (s *AuthService) GetStepUpState(ctx context.Context, userID, sessionID stri
 func (s *AuthService) StepUp(ctx context.Context, actx auditapp.AuditContext, userID, sessionID string, proof StepUpProof) (time.Time, error) {
 	st := s.stepUpStore()
 	uid, sid, ok := parseStepUpIDs(userID, sessionID)
-	if st == nil || !ok {
+	org, oerr := actedOn(actx.TenantID)
+	if st == nil || !ok || oerr != nil {
 		return time.Time{}, ErrStepUpUnavailable
 	}
 	// The session must be a live session of this user before a code or
 	// password is spent on it.
-	if _, err := st.RecentAuthAt(ctx, sid, uid); err != nil {
+	if _, err := st.RecentAuthAt(ctx, sid, uid, org); err != nil {
 		if errors.Is(err, sessiondom.ErrSessionNotFound) {
 			return time.Time{}, ErrStepUpUnavailable
 		}
 		return time.Time{}, err
 	}
-	method, err := s.StepUpMethodFor(ctx, userID)
+	method, err := s.StepUpMethodFor(ctx, userID, actx.TenantID)
 	if err != nil {
 		return time.Time{}, err
 	}
@@ -143,7 +183,7 @@ func (s *AuthService) StepUp(ctx context.Context, actx auditapp.AuditContext, us
 		return time.Time{}, ErrStepUpUnavailable
 	}
 
-	if err := s.VerifyStepUp(ctx, userID, sessionID, proof); err != nil {
+	if err := s.VerifyStepUp(ctx, userID, sessionID, actx.TenantID, proof); err != nil {
 		if reason := StepUpFailureReason(err, method); reason != "" {
 			s.audit(ctx, actx, auditapp.NewFailureEvent(auditdom.ActionAuthStepUpFailed, auditdom.ResourceTypeUser, userID, err).
 				WithMessage("Step-up re-authentication failed").
@@ -154,7 +194,7 @@ func (s *AuthService) StepUp(ctx context.Context, actx auditapp.AuditContext, us
 	}
 
 	now := time.Now()
-	marked, err := st.MarkStepUp(ctx, sid, uid, now)
+	marked, err := st.MarkStepUp(ctx, sid, uid, org, now)
 	if err != nil {
 		return time.Time{}, err
 	}
@@ -175,16 +215,17 @@ func (s *AuthService) StepUp(ctx context.Context, actx auditapp.AuditContext, us
 // proof. An identity-provider session proves itself by a recent sign-in,
 // which already is the window; nothing is stamped for it. A window that
 // cannot be opened does not refuse the action the proof was given for.
-func (s *AuthService) VerifySessionStepUp(ctx context.Context, userID, sessionID string, proof StepUpProof) (opened bool, err error) {
-	if err := s.VerifyStepUp(ctx, userID, sessionID, proof); err != nil {
+func (s *AuthService) VerifySessionStepUp(ctx context.Context, userID, sessionID, tenantID string, proof StepUpProof) (opened bool, err error) {
+	if err := s.VerifyStepUp(ctx, userID, sessionID, tenantID, proof); err != nil {
 		return false, err
 	}
-	if method, err := s.StepUpMethodFor(ctx, userID); err != nil || (method != StepUpTOTP && method != StepUpPassword) {
+	if method, err := s.StepUpMethodFor(ctx, userID, tenantID); err != nil || (method != StepUpTOTP && method != StepUpPassword) {
 		return false, nil //nolint:nilerr // the proof was accepted; only the window stays closed
 	}
 	uid, sid, ok := parseStepUpIDs(userID, sessionID)
-	if st := s.stepUpStore(); st != nil && ok {
-		if opened, err = st.MarkStepUp(ctx, sid, uid, time.Now()); err != nil {
+	org, oerr := actedOn(tenantID)
+	if st := s.stepUpStore(); st != nil && ok && oerr == nil {
+		if opened, err = st.MarkStepUp(ctx, sid, uid, org, time.Now()); err != nil {
 			s.logger.Warn("open the step-up window after an approval", "error", logger.SanitizeError(err))
 		}
 	}
@@ -214,11 +255,23 @@ func (s *SSOService) stampProviderAuthentication(ctx context.Context, sess *sess
 	if !ok || authAt.IsZero() {
 		return
 	}
+	stated, records := s.sessionRepo.(providerAuthStore)
+	if records {
+		if err := stated.MarkProviderAuthStated(ctx, sess.ID(), sess.UserID()); err != nil {
+			s.logger.Warn("could not record that the provider stated an authentication time", "error", logger.SanitizeError(err))
+		}
+	}
 	now := time.Now()
 	if authAt.After(now.Add(time.Minute)) || now.Sub(authAt) > StepUpWindow {
 		return
 	}
-	if _, err := st.MarkStepUp(ctx, sess.ID(), sess.UserID(), authAt); err != nil {
-		s.logger.Warn("could not record the provider authentication time on the session", "error", err)
+	var err error
+	if records {
+		_, err = stated.MarkProviderStepUp(ctx, sess.ID(), sess.UserID(), sess.IDPTenantID(), authAt)
+	} else {
+		_, err = st.MarkStepUp(ctx, sess.ID(), sess.UserID(), sess.IDPTenantID(), authAt)
+	}
+	if err != nil {
+		s.logger.Warn("could not record the provider authentication time on the session", "error", logger.SanitizeError(err))
 	}
 }

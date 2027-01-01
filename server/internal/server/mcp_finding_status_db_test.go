@@ -13,8 +13,15 @@ import (
 func TestMCP_UpdateFindingsEqualsTheConsole(t *testing.T) {
 	r := newMCPRequestRig(t)
 	for _, role := range []string{"fixer", "member", "viewer"} {
-		for _, move := range []struct{ from, to string }{{"new", "confirmed"}, {"confirmed", "in_progress"}} {
-			t.Run(role+" "+move.to, func(t *testing.T) {
+		for _, move := range []struct {
+			from, to string
+			asks     bool
+		}{{"new", "confirmed", false}, {"confirmed", "in_progress", false}, {"new", "confirmed", true}, {"confirmed", "in_progress", true}} {
+			name := role + " " + move.to
+			if move.asks {
+				name += " asking first"
+			}
+			t.Run(name, func(t *testing.T) {
 				p := r.person(r.tenantA, r.slugA, role, mcpoauth.ScopeRead, mcpoauth.ScopeWrite)
 				seed := func() string {
 					id := r.seedFinding(r.tenantA, r.assetIn)
@@ -24,11 +31,17 @@ func TestMCP_UpdateFindingsEqualsTheConsole(t *testing.T) {
 				web, app := seed(), seed()
 				code, body := r.call(p.web, http.MethodPatch, "/api/v1/findings/"+web+"/status", map[string]any{"status": move.to})
 				args := map[string]any{"finding_ids": []string{app}, "status": move.to}
-				asked := r.act(p, "update_findings", args)
-				if r.statusOf(app) != move.from {
-					t.Fatalf("moved before the person confirmed: %.400s", asked)
+				var out string
+				if move.asks {
+					r.asking(p)
+					asked := r.act(p, "update_findings", args)
+					if r.statusOf(app) != move.from {
+						t.Fatalf("moved before the person confirmed: %.400s", asked)
+					}
+					out = r.confirmed(p, "update_findings", args)
+				} else if out = r.act(p, "update_findings", args); confirmationID(out) != "" {
+					t.Fatalf("asked, though nobody switched asking on: %.400s", out)
 				}
-				out := r.confirmed(p, "update_findings", args)
 				if got, want := r.statusOf(app), r.statusOf(web); got != want {
 					t.Fatalf("through the application %s, in the console %s (%d %.300s): %.600s", got, want, code, body, out)
 				}
@@ -68,21 +81,56 @@ func TestMCP_UpdateFindingsStaysInItsLimits(t *testing.T) {
 	}
 	id := r.seedFinding(r.tenantA, r.assetIn)
 	r.exec(`UPDATE findings SET status = 'confirmed' WHERE id = $1`, id)
+	r.asking(p)
 	conf := confirmationID(r.act(p, "update_findings", args(id)))
-	if out := r.act(p, "update_findings", withConfirmation(args(id), conf)); !strings.Contains(out, "not_confirmed") || r.statusOf(id) != "confirmed" {
+	if out := r.act(p, "update_findings", withConfirmation(args(id), conf)); !strings.Contains(out, `"code":"waiting"`) || r.statusOf(id) != "confirmed" {
 		t.Errorf("without the press: %.500s", out)
 	}
-	if code, body := r.decide(p, conf, "approve"); code >= 300 {
-		t.Fatalf("%d %s", code, body)
-	}
 	r.exec(`UPDATE findings SET status = 'resolved' WHERE id = $1`, id)
-	if out := r.act(p, "update_findings", withConfirmation(args(id), conf)); !strings.Contains(out, "conflict") || r.statusOf(id) != "resolved" {
-		t.Errorf("closed meanwhile: %.500s", out)
+	if code, body := r.decide(p, conf, "approve"); code != http.StatusConflict || !strings.Contains(body, "CONFIRMATION_CHANGED") || r.statusOf(id) != "resolved" {
+		t.Errorf("closed meanwhile: %d %.500s", code, body)
 	}
 	old := r.person(r.tenantA, r.slugA, "member", workScopes...)
 	mine := r.seedFinding(r.tenantA, r.assetIn)
 	r.exec(`UPDATE findings SET status = 'confirmed', assigned_to = $2 WHERE id = $1`, mine, old.id.String())
-	if out := r.act(old, "update_findings", args(mine)); strings.Contains(out, "confirmation_id") || !strings.Contains(out, "mcp:write") || r.statusOf(mine) != "confirmed" {
+	if out := r.act(old, "update_findings", args(mine)); strings.Contains(out, "confirmation_id") || !strings.Contains(out, "mcp:findings.work") || r.statusOf(mine) != "confirmed" {
 		t.Errorf("a connection for everyday work: %.500s", out)
+	}
+}
+
+// The press carries out only what the page shows. After a change of a finding,
+// of what follows it or of what the person may see, nothing runs.
+func TestMCP_UpdateFindingsIsConfirmedOnlyAsShown(t *testing.T) {
+	r := newMCPRequestRig(t)
+	p := r.person(r.tenantA, r.slugA, "member", mcpoauth.ScopeRead, mcpoauth.ScopeWrite)
+	r.asking(p)
+	for _, c := range []struct {
+		name   string
+		change func(finding, asset string)
+		code   int
+	}{
+		{"severity", func(id, _ string) { r.exec(`UPDATE findings SET severity = 'critical' WHERE id = $1`, id) }, http.StatusConflict},
+		{"out of sight", func(_, asset string) {
+			r.exec(`DELETE FROM user_accessible_assets WHERE user_id = $1 AND asset_id = $2`, p.id.String(), asset)
+		}, http.StatusConflict},
+		{"ticket rule", func(id, _ string) { r.follows(id) }, http.StatusConflict},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			asset := r.seedAsset(r.tenantA)
+			r.exec(`INSERT INTO user_accessible_assets (user_id, tenant_id, asset_id, ownership_type) VALUES ($1, $2, $3, 'secondary')`, p.id.String(), r.tenantA.String(), asset)
+			id := r.seedFinding(r.tenantA, asset)
+			r.exec(`UPDATE findings SET status = 'confirmed', severity = 'high' WHERE id = $1`, id)
+			asked := confirmationID(r.act(p, "update_findings", map[string]any{"finding_ids": []string{id}, "status": "in_progress"}))
+			if asked == "" {
+				t.Fatal("it did not ask")
+			}
+			c.change(id, asset)
+			if code, body := r.decide(p, asked, "approve"); code != c.code {
+				t.Errorf("confirmed after the change: %d %.600s", code, body)
+			}
+			if got := r.statusOf(id); got != "confirmed" || r.ticketJobs(id) != "0" {
+				t.Errorf("the finding was changed: %s, %s ticket updates", got, r.ticketJobs(id))
+			}
+		})
 	}
 }

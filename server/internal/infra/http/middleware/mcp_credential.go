@@ -10,7 +10,7 @@ import (
 	mcpoauthapp "github.com/openctemio/openctem/server/internal/app/mcpoauth"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
-	"github.com/openctemio/openctem/server/pkg/domain/scangov"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
@@ -73,7 +73,7 @@ func (b *mcpPersonBudget) decide(ctx context.Context, userID string) rateDecisio
 // MCPTokenAuthenticator checks an MCP OAuth access token
 // (*mcpoauthapp.Service).
 type MCPTokenAuthenticator interface {
-	AuthenticateAccessToken(ctx context.Context, raw, ip string, dp mcpoauthapp.DPoPRequest) (*mcpoauthapp.Principal, error)
+	AuthenticateAccessToken(ctx context.Context, raw, ip string, called *shared.ID, dp mcpoauthapp.DPoPRequest) (*mcpoauthapp.Principal, error)
 }
 
 // GetMCPPrincipal returns the OAuth principal of the request, or nil when
@@ -116,7 +116,7 @@ func MCPCredentialAuth(apiKeyAuth func(http.Handler) http.Handler, tokens MCPTok
 			if len(proofs) == 1 {
 				dp.Proof = proofs[0]
 			}
-			p, err := tokens.AuthenticateAccessToken(r.Context(), raw, getClientIP(r), dp)
+			p, err := tokens.AuthenticateAccessToken(r.Context(), raw, getClientIP(r), MCPAddress(r.Context()), dp)
 			if err != nil {
 				log.Debug("mcp access token refused", "reason", err.Error())
 				if errors.Is(err, mcpoauthapp.ErrDPoP) {
@@ -134,19 +134,7 @@ func MCPCredentialAuth(apiKeyAuth func(http.Handler) http.Handler, tokens MCPTok
 				writeRateLimited(w, d, "Rate limit exceeded: all of your connected applications share one hourly budget")
 				return
 			}
-			perms := p.Permissions
-			if perms == nil {
-				perms = []string{}
-			}
-			ctx := r.Context()
-			ctx = context.WithValue(ctx, TenantIDKey, p.TenantID)
-			ctx = context.WithValue(ctx, UserIDKey, p.UserID)
-			ctx = context.WithValue(ctx, PermissionsKey, perms)
-			ctx = context.WithValue(ctx, IsAdminKey, false)
-			ctx = context.WithValue(ctx, AuthProviderKey, AuthProviderMCPOAuth)
-			ctx = scangov.WithOrigin(ctx, scangov.OriginMCP)
-			ctx = context.WithValue(ctx, MCPPrincipalKey, p)
-			ctx = withConnectionLabel(ctx, p)
+			ctx := withMCPPrincipal(r.Context(), p)
 			notePrincipal(ctx)
 			if ctxLogger := logger.FromContext(ctx); ctxLogger != nil {
 				ctx = logger.ToContext(ctx, ctxLogger.WithContext(ctx))

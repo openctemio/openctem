@@ -29,12 +29,12 @@ type stampSessionRepo struct {
 	stamps []time.Time
 }
 
-func (r *stampSessionRepo) MarkStepUp(_ context.Context, _, _ shared.ID, at time.Time) (bool, error) {
+func (r *stampSessionRepo) MarkStepUp(_ context.Context, _, _ shared.ID, _ shared.ID, at time.Time) (bool, error) {
 	r.stamps = append(r.stamps, at)
 	return true, nil
 }
 
-func (r *stampSessionRepo) RecentAuthAt(context.Context, shared.ID, shared.ID) (time.Time, error) {
+func (r *stampSessionRepo) RecentAuthAt(context.Context, shared.ID, shared.ID, shared.ID) (time.Time, error) {
 	return time.Time{}, nil
 }
 
@@ -166,6 +166,6 @@ func TestSSOReauth_FlagIsSigned(t *testing.T) {
 	}
 }
 
-func (*stampSessionRepo) SpendRecentAuth(context.Context, shared.ID, shared.ID, time.Time) (bool, error) {
+func (*stampSessionRepo) SpendRecentAuth(context.Context, shared.ID, shared.ID, shared.ID, time.Time) (bool, error) {
 	return false, nil
 }

@@ -79,7 +79,8 @@ const repoPolicy: CIGatePolicy = {
   baseline_secrets_block: true,
   fields: ['fail_on_severity', 'new_findings_only'],
   reason: 'Legacy service, retiring in Q1',
-  expires_at: '2027-01-31T23:59:59Z',
+  // A future end date: the form refuses to write a policy whose date has passed.
+  expires_at: new Date(Date.now() + 90 * 86_400_000).toISOString(),
 }
 
 function fieldsFixture() {

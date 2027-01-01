@@ -25,7 +25,8 @@ import {
 } from '../api/use-admin-organizations'
 import { AdminConfirmDialog } from './admin-confirm-dialog'
 import type { AdminOrganizationUser, AdminOwnerInvitation } from '../types'
-import { CreateFirstOwnerDialog } from './create-first-owner-dialog'
+import { useMayUnlock } from './unlock-and-confirm'
+import { CreateFirstOwnerButton, CreateFirstOwnerDialog } from './create-first-owner-dialog'
 import { OwnerInvitationPanel } from './owner-invitation'
 import { OwnerRecoveryDialog } from './owner-recovery-dialog'
 
@@ -143,10 +144,20 @@ export function OrganizationUsersSection({
     expiresAt?: string
     email: string
   } | null>(null)
+  // The owner dialog shows a one-time link and its own success removes the
+  // button that opened it, so it is mounted here, apart from both buttons.
+  const [ownerDialogOpen, setOwnerDialogOpen] = useState(false)
+  const [changingInvitee, setChangingInvitee] = useState(false)
+  const openOwnerDialog = (change: boolean) => {
+    setChangingInvitee(change)
+    setOwnerDialogOpen(true)
+  }
   const [emailFor, setEmailFor] = useState<AdminOrganizationUser | null>(null)
   const [newEmail, setNewEmail] = useState('')
+  // A read-only session may start these two and unlock from their dialog.
+  const mayUnlockOwner = useMayUnlock('platform.tenants.owner_bootstrap')
   const columns = useUserColumns({
-    onSetupLink: noEmail && canManage ? setLinkFor : undefined,
+    onSetupLink: noEmail && (canManage || mayUnlockOwner) ? setLinkFor : undefined,
     onChangeEmail: canManage
       ? (u) => {
           setNewEmail('')
@@ -168,7 +179,7 @@ export function OrganizationUsersSection({
     (data?.active_owner_count !== undefined
       ? data.active_owner_count === 0
       : !users.some((u) => u.role === 'owner' && u.status === 'active'))
-  const canBootstrap = canManage && !isLoading && !error && !hasOwner
+  const canBootstrap = (canManage || mayUnlockOwner) && !isLoading && !error && !hasOwner
   const invitation = !isLoading && !hasOwner ? ownerInvitation : undefined
   const changed = () => {
     refresh()
@@ -179,12 +190,12 @@ export function OrganizationUsersSection({
     <section className="space-y-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
-          <h2 className="text-section">{t('admin.organizationUsersSection.users', 'Users')}</h2>
+          <h2 className="text-section">{t('admin.organizationUsersSection.users', 'Members')}</h2>
           <p className="text-sm text-muted-foreground">
             {ownersAllSuspended
               ? t(
                   'admin.organizationUsersSection.everyOwnerOfThisOrganization',
-                  'Every owner of this organization is suspended, blocked or erased. Such an owner still owns the organization, so the console cannot create another one; a super admin can recover ownership (with a reason and an authenticator code; the new owner gets a set-password link by email only).'
+                  'Every owner of this organization is suspended, blocked or erased. Such an owner still owns the organization, so the console cannot create another one; a platform owner can recover ownership (with a reason and an authenticator code; the new owner gets a set-password link by email only).'
                 )
               : invitation
                 ? t(
@@ -213,13 +224,7 @@ export function OrganizationUsersSection({
           />
         )}
         {canBootstrap && !invitation && (
-          <CreateFirstOwnerDialog
-            tenantId={tenantId}
-            onCreated={() => {
-              refresh()
-              onChanged?.()
-            }}
-          />
+          <CreateFirstOwnerButton onClick={() => openOwnerDialog(false)} />
         )}
       </div>
       {invitation && (
@@ -230,15 +235,21 @@ export function OrganizationUsersSection({
           onChanged={changed}
           emailDelivery={emailDelivery}
           changeInvitee={
-            canBootstrap ? (
-              <CreateFirstOwnerDialog
-                tenantId={tenantId}
-                changeInvitee
-                emailDelivery={emailDelivery}
-                onCreated={changed}
-              />
+            canManage && canBootstrap ? (
+              <CreateFirstOwnerButton changeInvitee onClick={() => openOwnerDialog(true)} />
             ) : undefined
           }
+        />
+      )}
+      {(canManage || mayUnlockOwner) && (
+        <CreateFirstOwnerDialog
+          tenantId={tenantId}
+          orgName={orgName}
+          changeInvitee={changingInvitee}
+          emailDelivery={emailDelivery}
+          open={ownerDialogOpen}
+          onOpenChange={setOwnerDialogOpen}
+          onCreated={changed}
         />
       )}
       {noEmail && users.some(needsHandOverLink) && (
@@ -256,6 +267,14 @@ export function OrganizationUsersSection({
             'The first link expired before they opened it, ticket 2231'
           )}
           open
+          unlockFor={{
+            action: 'organization.owner_setup_link',
+            target: linkFor.user_id,
+            permission: 'platform.tenants.owner_bootstrap',
+            reason: t('admin.org.users.setupLinkReason', 'Make a new setup link for {email}', {
+              email: linkFor.email,
+            }),
+          }}
           onOpenChange={(next) => !next && setLinkFor(null)}
           title={t('admin.org.users.setupLink', 'New setup link')}
           description={
@@ -268,9 +287,9 @@ export function OrganizationUsersSection({
             </p>
           }
           confirmLabel={t('admin.org.users.setupLinkConfirm', 'Create link')}
-          onConfirm={async ({ reason }) => {
+          onConfirm={async ({ reason, confirmNonce }) => {
             // A bearer secret: straight into the one-time dialog, nowhere else.
-            const res = await issueOwnerSetupLink(linkFor.user_id, tenantId, reason)
+            const res = await issueOwnerSetupLink(linkFor.user_id, tenantId, reason, confirmNonce)
             const link = res.setup_url
             if (!link) {
               toast.error(

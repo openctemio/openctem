@@ -12,7 +12,9 @@ import (
 	"golang.org/x/text/transform"
 	"golang.org/x/text/unicode/norm"
 
+	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/domain/aiact"
+	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
 )
 
 // Finding a tool instead of listing it (docs/specs/agent-tools.md). A tool in
@@ -42,9 +44,9 @@ func (h *MCPHandler) buildFinderTools() []mcpTool {
 	return []mcpTool{
 		{
 			Name: "find_tools",
-			Description: "Find a tool that is not in this list: scans, tickets, tasks, reports, scope, pentest, compliance, imports, deleting " +
-				"and more. Describe the job in a few words, in English or Vietnamese. Use it before saying that something cannot be done.",
-			InputSchema: json.RawMessage(`{"type":"object","properties":{"job":{"type":"string","description":"what the user wants, e.g. stop a scan"}},"required":["job"]}`),
+			Description: "Find a tool that is not in this list: tasks, retests, reports, scope, pentest, compliance and more. " +
+				"Describe the job in a few words, in English or Vietnamese. Use it before saying that something cannot be done.",
+			InputSchema: json.RawMessage(`{"type":"object","properties":{"job":{"type":"string","description":"what the user wants, e.g. list my tasks"}},"required":["job"]}`),
 			call:        h.toolFindTools,
 		},
 		{
@@ -55,8 +57,8 @@ func (h *MCPHandler) buildFinderTools() []mcpTool {
 		},
 		{
 			Name: "change_with",
-			Description: "Run a tool from find_tools that changes something. The user may have to confirm it on a page first; " +
-				"then the answer says so and nothing has changed yet.",
+			Description: "Run a tool from find_tools that changes something, when the user asked for it. It is done at once, unless the " +
+				"user or their organization wants to be asked: then the answer says so and nothing has changed yet.",
 			InputSchema: json.RawMessage(runner),
 			Runner:      true,
 			call:        notDirect,
@@ -67,7 +69,7 @@ func (h *MCPHandler) buildFinderTools() []mcpTool {
 // unwrapRunner turns a call of read_with or change_with into the call it
 // stands for. Everything after it, the checks, the confirmation and the audit
 // entry, is that tool's own.
-func (h *MCPHandler) unwrapRunner(name string, args json.RawMessage) (string, json.RawMessage, *mcpError) {
+func (h *MCPHandler) unwrapRunner(ctx context.Context, tenantID, name string, args json.RawMessage) (string, json.RawMessage, *mcpError) {
 	if name != toolReadWith && name != toolChangeWith {
 		return name, args, nil
 	}
@@ -90,15 +92,20 @@ func (h *MCPHandler) unwrapRunner(name string, args json.RawMessage) (string, js
 		return bad(msgMalformedArgs)
 	}
 	t := h.toolNamed(a.Tool)
-	switch {
-	case t == nil || isFinderTool(a.Tool):
+	if t == nil || isFinderTool(a.Tool) {
 		return name, args, notRunnable()
-	case t.changesData() && name == toolReadWith:
-		return bad(a.Tool + " changes something; run it with " + toolChangeWith)
-	case !t.changesData() && name == toolChangeWith:
-		return bad(a.Tool + " only reads; run it with " + toolReadWith)
 	}
-	return a.Tool, a.Arguments, nil
+	if t.changesData() == (name == toolChangeWith) {
+		return a.Tool, a.Arguments, nil
+	}
+	// Which runner it needs is said only where the connection may run it.
+	if h.toolGate(ctx, tenantID, t) != nil || !h.offered(ctx, tenantID, t) {
+		return name, args, notRunnable()
+	}
+	if t.changesData() {
+		return bad(a.Tool + " changes something; run it with " + toolChangeWith)
+	}
+	return bad(a.Tool + " only reads; run it with " + toolReadWith)
 }
 
 // ListEveryTool puts the tools that find_tools brings in the tool list as
@@ -136,12 +143,42 @@ func (h *MCPHandler) offered(ctx context.Context, tenantID string, t *mcpTool) b
 		(t.Write || t.Runner) && !h.writeToolsUsable(ctx):
 		return false
 	case t.changes():
-		way, _ := h.actWay(ctx, tenantID, t, nil)
+		way := actWay(ctx, t, nil)
 		return way != aiact.WayNever
 	case t.Runner:
-		return slices.ContainsFunc(h.tools, func(o mcpTool) bool { return o.changes() && !o.inList() && h.offered(ctx, tenantID, &o) })
+		return slices.ContainsFunc(h.tools, func(o mcpTool) bool { return o.changes() && !o.inList() && h.listed(ctx, tenantID, &o) })
 	}
 	return true
+}
+
+// askable reports whether the caller could use t, which changes something, if
+// the person allowed this connection one more scope: everything else that
+// offered asks for is there. Calling it then answers with that question. It
+// keeps an application that was connected to read only from never learning that
+// more is possible. A connection made with a code typed on another device has
+// no browser to ask in, so it is told nothing new.
+func (h *MCPHandler) askable(ctx context.Context, tenantID string, t *mcpTool) bool {
+	p := middleware.GetMCPPrincipal(ctx)
+	if p == nil || p.Flow == mcpoauth.FlowDevice || !t.changes() || !h.moduleEnabled(ctx, tenantID, t.Module, true) ||
+		t.Write && !h.writeToolsUsable(ctx) || len(h.scopesThatHelp(ctx, t)) == 0 {
+		return false
+	}
+	way := actWay(ctx, t, nil)
+	return way != aiact.WayNever
+}
+
+// listed reports whether the caller is shown t.
+func (h *MCPHandler) listed(ctx context.Context, tenantID string, t *mcpTool) bool {
+	return h.offered(ctx, tenantID, t) || h.askable(ctx, tenantID, t)
+}
+
+// describe is the text of a tool find_tools brings. The list keeps the plain
+// text: its size is limited, and a call says the same.
+func (h *MCPHandler) describe(ctx context.Context, tenantID string, t *mcpTool) string {
+	if h.askable(ctx, tenantID, t) {
+		return t.Description + " Not allowed for this connection yet: a call changes nothing and asks the user to allow it."
+	}
+	return t.Description
 }
 
 func (h *MCPHandler) toolFindTools(ctx context.Context, tenantID string, raw json.RawMessage) (any, error) {
@@ -156,14 +193,21 @@ func (h *MCPHandler) toolFindTools(ctx context.Context, tenantID string, raw jso
 	}
 	var can []*mcpTool
 	for i := range h.tools {
-		if t := &h.tools[i]; !isFinderTool(t.Name) && h.offered(ctx, tenantID, t) {
+		if t := &h.tools[i]; !isFinderTool(t.Name) && h.listed(ctx, tenantID, t) {
 			can = append(can, t)
 		}
+	}
+	if j := h.pageJobFor(a.Job); j != nil {
+		page := h.consoleURL(j.path, tenantID)
+		if page == "" {
+			page = j.path
+		}
+		return mcpFoundTools{fieldState: j.state, fieldPage: page, detailFieldText: j.text, fieldTools: []map[string]any{}}, nil
 	}
 	found := rankTools(can, a.Job)
 	out := make([]map[string]any, 0, maxToolsFound)
 	for _, t := range found[:min(len(found), maxToolsFound)] {
-		e := map[string]any{fieldName: t.Name, fieldDescription: t.Description, "input_schema": t.InputSchema, "run_with": t.Name}
+		e := map[string]any{fieldName: t.Name, fieldDescription: h.describe(ctx, tenantID, t), "input_schema": t.InputSchema, "run_with": t.Name}
 		if !t.inList() {
 			e["run_with"] = toolReadWith
 			if t.changesData() {
@@ -173,10 +217,14 @@ func (h *MCPHandler) toolFindTools(ctx context.Context, tenantID string, raw jso
 		out = append(out, e)
 	}
 	res := map[string]any{fieldTools: out}
-	if len(out) == 0 {
+	asked := words(a.Job)
+	switch {
+	case len(out) == 0:
 		// Not "it does not exist": it may be a right the person lacks.
 		res[answerNext] = "No tool of this connection fits. Try other words once. Otherwise tell the user that this connection cannot do it, " +
 			"and that a missing permission or a part of the platform that is off may be the reason."
+	case !slices.ContainsFunc(found, func(t *mcpTool) bool { return t.namesMostOf(asked) }):
+		res[answerNext] = sayNearestTools
 	}
 	return mcpFoundTools(res), nil
 }

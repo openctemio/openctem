@@ -177,6 +177,7 @@ func (r *AccountDeletionRepository) EraseAccount(ctx context.Context, userID sha
 			    password_hash = NULL, credentials_changed_at = clock_timestamp(), keycloak_id = NULL,
 			    email_verification_token = NULL, email_verification_expires_at = NULL,
 			    password_reset_token = NULL, password_reset_expires_at = NULL,
+			    mail_reset_token = NULL, mail_reset_expires_at = NULL, mail_reset_sent_at = NULL,
 			    status = 'inactive', erased_at = NOW(), updated_at = NOW()
 			WHERE id = $1 AND erased_at IS NULL`,
 			userID.String(), label, ErasedEmail(userID)); err != nil {
@@ -184,6 +185,7 @@ func (r *AccountDeletionRepository) EraseAccount(ctx context.Context, userID sha
 		}
 		for _, q := range []string{
 			`DELETE FROM user_mfa WHERE user_id = $1`,
+			`DELETE FROM sign_in_doors WHERE user_id = $1`,
 			`DELETE FROM user_identities WHERE user_id = $1`,
 			`UPDATE sessions SET status = 'revoked', updated_at = NOW() WHERE user_id = $1 AND status = 'active'`,
 			`UPDATE refresh_tokens SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL`,
@@ -192,6 +194,8 @@ func (r *AccountDeletionRepository) EraseAccount(ctx context.Context, userID sha
 			  WHERE user_id = $1 AND status <> 'revoked'`,
 			// The console's sign-up feed no longer links to the person.
 			`UPDATE signup_events SET user_id = NULL WHERE user_id = $1`,
+			// What AI applications asked or did for the person holds text about findings.
+			`DELETE FROM mcp_action_confirmations WHERE user_id = $1`,
 		} {
 			if _, err := tx.ExecContext(ctx, q, userID.String()); err != nil {
 				return fmt.Errorf("erase account: %w", err)

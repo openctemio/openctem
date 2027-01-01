@@ -1,5 +1,7 @@
 'use client'
 
+import { useEffect } from 'react'
+
 import { Main } from '@/components/layout'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -8,6 +10,8 @@ import { useTranslation } from '@/context/i18n-provider'
 import { useTenant } from '@/context/tenant-provider'
 import { useAccessRequests } from '@/features/mcp-oauth/api/access-requests'
 import {
+  setAskFirst,
+  useMyConnections,
   revokeOrgConnection,
   scopeOrgConnection,
   stopOrgDetails,
@@ -26,6 +30,7 @@ import { McpStatusStrip } from '@/features/mcp-oauth/components/mcp-status-strip
 import { OrgClientsCard } from '@/features/mcp-oauth/components/org-clients-card'
 import { UnverifiedAppsCard } from '@/features/mcp-oauth/components/unverified-apps-card'
 import { PageHeader, PageStack } from '@/features/shared'
+import { useDisplayUser } from '@/hooks/use-display-user'
 import { useUrlFilter } from '@/hooks/use-url-param'
 import { Permission, useCanMutate, useHasPermission } from '@/lib/permissions'
 
@@ -34,36 +39,44 @@ type TabId = 'connect' | 'applications' | 'connections' | 'policy'
 /**
  * Outside AI apps (MCP): how to connect (everyone), which applications the
  * organization approves, the members' requests, every connection and the
- * policy (owners and administrators; editing needs settings:write and a
- * recent sign-in). The tab is in the URL.
+ * policy, each by the permission the API asks for (docs/specs/ai-rights.md). The tab is in the URL.
  */
 export default function MCPSettingsPage() {
   const { t } = useTranslation()
   const [urlTab, setUrlTab] = useUrlFilter('tab', 'connect')
   const [, setWay] = useUrlFilter('way', '')
   const canWriteKeys = useHasPermission(Permission.ApiKeysWrite)
-  const { currentTenant } = useTenant()
+  const { currentTenant, tenants, loadTenants } = useTenant()
+  useEffect(() => {
+    loadTenants()
+  }, [loadTenants])
   const isOrgAdmin = currentTenant?.role === 'owner' || currentTenant?.role === 'admin'
-  // The policy, clients and requests are read by owners and administrators (API gate).
-  const hasSettingsRead = useHasPermission(Permission.SettingsRead)
-  const canReadPolicy = isOrgAdmin && hasSettingsRead
+  // The policy and the clients are read with ai:settings:read, the members'
+  // requests by owners and administrators, the connections of everybody with
+  // ai:connections:manage (API gate).
+  const canReadPolicy = useHasPermission(Permission.AISettingsRead)
+  const canSeeConnections = useHasPermission(Permission.AIConnectionsManage)
+  const canStopDetails = useCanMutate('DELETE /api/v1/mcp-access/settings/finding-details')
   const canWritePolicy = useCanMutate('PUT /api/v1/mcp-access/settings')
   const canRegister = useCanMutate('POST /api/v1/mcp-access/clients') && canReadPolicy
   const policy = useMcpPolicy(canReadPolicy)
   // For everyone: whether connecting works now, and the address to use.
   const status = useMcpStatus(true)
   const mcpOff = (policy.data ?? status.data)?.enabled === false
-  const requests = useAccessRequests(canReadPolicy)
+  const requests = useAccessRequests(isOrgAdmin)
 
   const available: TabId[] = [
     'connect',
     ...(canReadPolicy ? (['applications'] as const) : []),
-    ...(isOrgAdmin ? (['connections'] as const) : []),
+    ...(canSeeConnections ? (['connections'] as const) : []),
     ...(canReadPolicy ? (['policy'] as const) : []),
   ]
   const tab: TabId = available.includes(urlTab as TabId) ? (urlTab as TabId) : 'connect'
   // Read when their tab opens: no other tab shows them.
   const orgConnections = useOrgConnections(tab === 'connections')
+  // The organization's choice about changes comes with the person's own list.
+  const myConnections = useMyConnections(tab === 'connections')
+  const user = useDisplayUser()
 
   const setTab = setUrlTab
   // After registering an application: its next steps.
@@ -76,6 +89,8 @@ export default function MCPSettingsPage() {
   const connect = (
     <ConnectPanel
       orgName={currentTenant?.name ?? ''}
+      organizations={tenants}
+      currentOrgId={currentTenant?.id}
       canWriteKeys={canWriteKeys}
       canReadClients={canReadPolicy}
       canRegister={canRegister}
@@ -140,7 +155,7 @@ export default function MCPSettingsPage() {
             {available.includes('applications') && (
               <TabsContent value="applications">
                 <PageStack>
-                  <AccessRequestsCard canEdit={canWritePolicy} />
+                  {isOrgAdmin && <AccessRequestsCard canEdit={canWritePolicy} />}
                   {policy.data ? (
                     <ApprovedPublishersCard policy={policy.data} canEdit={canWritePolicy} />
                   ) : (
@@ -169,10 +184,13 @@ export default function MCPSettingsPage() {
                   <CardContent>
                     <ConnectionsList
                       connections={orgConnections.data?.data}
-                      isLoading={orgConnections.isLoading}
+                      isLoading={orgConnections.isLoading || myConnections.isLoading}
                       error={orgConnections.error}
                       onRetry={() => void orgConnections.mutate()}
                       showUser
+                      ownUserId={user?.id ?? ''}
+                      onAskFirst={setAskFirst}
+                      organizationChanges={myConnections.data?.changes}
                       onRevoke={revokeOrgConnection}
                       onScope={scopeOrgConnection}
                       onStopDetails={stopOrgDetails}
@@ -192,7 +210,11 @@ export default function MCPSettingsPage() {
                 {policy.data ? (
                   <PageStack>
                     <McpPolicyCard policy={policy.data} canEdit={canWritePolicy} />
-                    <FindingDetailsCard policy={policy.data} canEdit={canWritePolicy} />
+                    <FindingDetailsCard
+                      policy={policy.data}
+                      canEdit={canWritePolicy}
+                      canStop={canStopDetails}
+                    />
                   </PageStack>
                 ) : (
                   policyLoading

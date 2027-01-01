@@ -117,6 +117,13 @@ func (s *fakeSigner) SignJob(_ context.Context, st jobsign.Statement) (json.RawM
 	return json.RawMessage(`{}`), s.err
 }
 
+// openGrant is a shared sensor grant with no capability limit.
+type openGrant struct{}
+
+func (openGrant) SharedGrantCapabilities(context.Context, shared.ID) ([]string, error) {
+	return nil, nil
+}
+
 func platformSensor(caps ...string) *sensor.Sensor {
 	return &sensor.Sensor{ID: shared.NewID(), Scope: sensor.ScopeInstance, Status: sensor.SensorStatusActive, Capabilities: caps}
 }
@@ -126,7 +133,7 @@ func newSvc(repo *memRepo, signer Signer) *Service {
 	if signer != nil {
 		cfg.Signer = signer
 	}
-	return NewService(cfg, repo, logger.NewNop())
+	return NewService(cfg, repo, openGrant{}, logger.NewNop())
 }
 
 func TestAvailableNeedsASignerAndASensor(t *testing.T) {

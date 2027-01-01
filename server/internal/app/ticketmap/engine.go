@@ -271,7 +271,7 @@ func (s *Service) RenderTaskCreate(ctx context.Context, tenantID, integrationID 
 	if err != nil {
 		return nil, err
 	}
-	values := TaskValues(task, text, members, total, user, s.webBase)
+	values := s.localDates(ctx, tenantID, TaskValues(task, text, members, total, user, s.webBase))
 	r := ticketmapdom.RenderOutbound(p.ObjectKind, v.Spec, values, v.Snapshot, renderOptions(true))
 	if _, ok := r.Fields["summary"]; !ok {
 		return nil, fmt.Errorf("%w: the mapping renders no summary for this task", shared.ErrValidation)
@@ -314,7 +314,8 @@ func (s *Service) findingValues(ctx context.Context, tenantID, findingID shared.
 	if a := f.AssignedTo(); a != nil {
 		user, _ = s.objects.User(ctx, tenantID, *a)
 	}
-	return s.withDataFlow(ctx, f, FindingValues(f, asset, user, s.webBase)), findingState(f), nil
+	values := s.withDataFlow(ctx, f, FindingValues(f, asset, user, s.webBase))
+	return s.localDates(ctx, tenantID, values), findingState(f), nil
 }
 
 // withDataFlow adds the data flow of a code finding to its values.

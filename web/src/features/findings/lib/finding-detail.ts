@@ -115,19 +115,6 @@ function mapActivities(api: ApiFinding): Activity[] {
       createdAt: api.created_at,
     },
   ]
-  if (api.resolved_at) {
-    activities.unshift({
-      id: `act-resolved-${api.id}`,
-      type: 'status_changed',
-      actor: api.resolved_by
-        ? { id: 'resolver', name: api.resolved_by, email: '', role: 'analyst' }
-        : 'system',
-      previousValue: 'in_progress',
-      newValue: 'resolved',
-      content: api.resolution || 'Finding resolved',
-      createdAt: api.resolved_at,
-    })
-  }
   return activities
 }
 
@@ -320,6 +307,20 @@ export function toFindingDetail(api: ApiFinding): FindingDetail {
 
     discoveredAt: api.first_detected_at || api.created_at,
     resolvedAt: api.resolved_at,
+    resolvedBy: api.resolved_by || undefined,
+    reviewer: api.reviewer,
+    triage: api.triaged_by && {
+      ...api.triaged_by,
+      at: api.triaged_at,
+      decision: api.triage_decision,
+      via: api.triage_via,
+    },
+    steps: {
+      fix_reported: api.fix_reported,
+      retest: api.retest,
+      approval: api.approval,
+      closed: api.closed,
+    },
     acceptanceExpiresAt: api.acceptance_expires_at,
     closureReason: api.closure_reason,
     closeNote: api.resolution || undefined,
@@ -352,6 +353,9 @@ export function toFindingDetail(api: ApiFinding): FindingDetail {
     isInKev: api.is_in_kev || !!v?.cisa_kev,
     branchOnly: api.branch_only || false,
     assetOutOfScope: api.asset_out_of_scope || false,
+    seenAgainCount: api.seen_again_count,
+    verificationState: api.verification_state,
+    holdReasons: api.hold_reasons,
     approvalShort: api.approval_short && {
       ruleName: api.approval_short.rule_name,
       has: api.approval_short.has,
@@ -416,6 +420,7 @@ export function toFindingDetail(api: ApiFinding): FindingDetail {
 
     component: c
       ? {
+          packageId: c.package_id || undefined,
           name: c.name,
           version: c.version,
           ecosystem: c.ecosystem,

@@ -184,7 +184,6 @@ export interface ActivityEventData {
     actor_id?: string
     actor_type: string
     actor_name?: string
-    actor_email?: string
     changes?: Record<string, unknown>
     created_at: string
   }

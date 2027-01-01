@@ -12,7 +12,7 @@ import { approvalRequester } from '../lib/approvals'
 
 /** English fallbacks for the platform actors that request changes. */
 export const APPROVAL_ACTOR_LABELS: Record<string, string> = {
-  ai_triage: 'AI triage',
+  ai_triage: 'AI check',
   vex: 'VEX statement',
   ticket: 'Linked ticket',
 }

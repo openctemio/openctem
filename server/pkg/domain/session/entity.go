@@ -32,14 +32,24 @@ type Session struct {
 	// sessions created before it was recorded. Only that organization treats
 	// the session as an SSO sign-in (see AuthMethodFor).
 	idpTenantID shared.ID
+	// idpConnectionID is the sign-in connection of idpTenantID that started this
+	// session: turning it off ends the session. Zero when none did, or when the
+	// session was created before it was recorded.
+	idpConnectionID shared.ID
+	// continues is the session this one replaces: storing it ends that one.
+	// Only on a new session, never stored.
+	continues shared.ID
 	// mfaEvidence: the identity provider proved a second factor for this
 	// sign-in (OIDC amr/acr, SAML AuthnContext). False when it did not say.
 	mfaEvidence bool
 	// ownFactorAt: when the person proved the account's own second factor for
 	// a session an organization's identity provider issued. Zero: not proven.
 	ownFactorAt time.Time
-	createdAt   time.Time
-	updatedAt   time.Time
+	// secondStepLimited: the second step of this session used an
+	// authenticator that counted only in some organizations.
+	secondStepLimited bool
+	createdAt         time.Time
+	updatedAt         time.Time
 }
 
 // MFAEvidence reports whether the identity provider proved a second factor
@@ -57,20 +67,35 @@ func (s *Session) OwnFactorAt() time.Time { return s.ownFactorAt }
 // SetOwnFactorAt records it, before the session is persisted.
 func (s *Session) SetOwnFactorAt(at time.Time) { s.ownFactorAt = at }
 
+// SecondStepLimited reports a session whose second step used an authenticator
+// that counted only in some organizations. It is recorded at sign-in and never
+// derived from the account's present state.
+func (s *Session) SecondStepLimited() bool { return s.secondStepLimited }
+
+// SetSecondStepLimited records it, before the session is persisted.
+func (s *Session) SetSecondStepLimited(v bool) { s.secondStepLimited = v }
+
 // ContinueFederation makes s the continuation of from, the same sign-in at the
-// same identity provider: method, issuing organization, the provider's session
+// same identity provider: method, issuing organization and connection, the provider's session
 // for its logout, and its proof of a second factor. It is as old as from and
-// ends when from would.
+// ends when from would. Storing s ends from, and is refused with
+// ErrSessionRevoked when from ended meanwhile.
 func (s *Session) ContinueFederation(from *Session) {
+	s.continues = from.id
 	s.authMethod = from.authMethod
 	s.idpTenantID = from.idpTenantID
+	s.idpConnectionID = from.idpConnectionID
 	s.idpIssuer, s.idpSID, s.idpSub = from.idpIssuer, from.idpSID, from.idpSub
 	s.mfaEvidence = from.mfaEvidence
+	s.secondStepLimited = from.secondStepLimited
 	s.createdAt = from.createdAt
 	if from.expiresAt.Before(s.expiresAt) {
 		s.expiresAt = from.expiresAt
 	}
 }
+
+// Continues is the session s replaces; zero when none.
+func (s *Session) Continues() shared.ID { return s.continues }
 
 // New creates a new session.
 func New(
@@ -257,6 +282,13 @@ func (s *Session) SetIDPTenant(tenantID shared.ID) {
 // IDPTenantID returns the organization whose identity provider issued this
 // session, or the zero ID when no organization did.
 func (s *Session) IDPTenantID() shared.ID { return s.idpTenantID }
+
+// SetIDPConnection records the sign-in connection of the IDPTenant that started
+// this session, before it is persisted.
+func (s *Session) SetIDPConnection(connectionID shared.ID) { s.idpConnectionID = connectionID }
+
+// IDPConnectionID returns it; zero when unknown or when no connection did.
+func (s *Session) IDPConnectionID() shared.ID { return s.idpConnectionID }
 
 // FederatedFor reports whether this session is an SSO sign-in OF the given
 // organization: federated AND issued by that organization's own identity

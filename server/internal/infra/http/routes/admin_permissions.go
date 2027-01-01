@@ -111,6 +111,8 @@ var adminRoutePermissions = map[string]platformauthz.Permission{
 	"GET /api/v1/admin/shared-sensors/":                                      platformauthz.SensorsRead,
 	"GET /api/v1/admin/shared-sensors/jobs":                                  platformauthz.SensorsRead,
 	"GET /api/v1/admin/shared-sensors/queue":                                 platformauthz.SensorsRead,
+	"GET /api/v1/admin/shared-sensors/{sensor_id}/config-report":             platformauthz.SensorsRead,
+	"GET /api/v1/admin/shared-sensors/{sensor_id}/manifest":                  platformauthz.SensorsRead,
 	"GET /api/v1/admin/signup-events/":                                       platformauthz.TenantsRead,
 	"GET /api/v1/admin/signup-events/daily":                                  platformauthz.TenantsRead,
 	"GET /api/v1/admin/support/grants":                                       platformauthz.SupportAccess,
@@ -194,6 +196,7 @@ var adminRoutePermissions = map[string]platformauthz.Permission{
 	"POST /api/v1/admin/platform-users/{user_id}/mark-verified":              platformauthz.UsersCredentials,
 	"POST /api/v1/admin/platform-users/{user_id}/mfa/reset":                  platformauthz.UsersCredentials,
 	"POST /api/v1/admin/platform-users/{user_id}/reset-link":                 platformauthz.UsersCredentials,
+	"POST /api/v1/admin/platform-users/{user_id}/setup-code":                 platformauthz.UsersCredentials,
 	"POST /api/v1/admin/platform-users/{user_id}/block":                      platformauthz.UsersSupport,
 	"POST /api/v1/admin/platform-users/{user_id}/password-reset":             platformauthz.UsersSupport,
 	"POST /api/v1/admin/platform-users/{user_id}/revoke-sessions":            platformauthz.UsersSupport,
@@ -292,6 +295,13 @@ var adminRoutePermissions = map[string]platformauthz.Permission{
 	"PUT /api/v1/admin/version-check/enabled":                                platformauthz.SettingsGeneralWrite,
 	"GET /api/v1/admin/openapi.yaml":                                         platformauthz.ConsoleRead,
 	"GET /api/v1/admin/docs":                                                 platformauthz.ConsoleRead,
+
+	// Turning a sign-in connection off at once.
+	"GET /api/v1/admin/tenants/{tenantId}/sso/lock":                                  platformauthz.TenantsRead,
+	"POST /api/v1/admin/tenants/{tenantId}/sso/lock":                                 platformauthz.TenantsSSOWrite,
+	"POST /api/v1/admin/tenants/{tenantId}/sso/unlock":                               platformauthz.TenantsSSOWrite,
+	"GET /api/v1/admin/tenants/{tenantId}/sso/connections/{connection_id}/turn-off":  platformauthz.TenantsRead,
+	"POST /api/v1/admin/tenants/{tenantId}/sso/connections/{connection_id}/turn-off": platformauthz.TenantsSSOWrite,
 
 	// Identity provider sign-in test and set-up.
 	"POST /api/v1/admin/tenants/{tenantId}/sso/identity-provider-tests":          platformauthz.TenantsSSOWrite,

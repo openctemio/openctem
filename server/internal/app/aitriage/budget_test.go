@@ -11,6 +11,7 @@ import (
 
 	aitriagedom "github.com/openctemio/openctem/server/pkg/domain/aitriage"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
@@ -57,6 +58,10 @@ func (m *budgetRepoMock) IncrementUsed(_ context.Context, _ shared.ID, _ time.Ti
 	return delta, nil
 }
 
+func (m *budgetRepoMock) IncrementOwnUsed(_ context.Context, _ shared.ID, _ time.Time, delta int64) (int64, error) {
+	return delta, nil
+}
+
 func (m *budgetRepoMock) UpdateLastWarnSent(_ context.Context, _ shared.ID, _ time.Time, _ int64) error {
 	return nil
 }
@@ -74,7 +79,7 @@ func TestBudgetService_Disabled_CheckSkipsRepo(t *testing.T) {
 	repo := &budgetRepoMock{}
 	svc := NewBudgetService(repo, BudgetServiceConfig{Enabled: false}, nopLog())
 
-	if err := svc.Check(context.Background(), newTenantID(), 1000, true); err != nil {
+	if err := svc.Check(context.Background(), newTenantID(), tenant.AIPayerPlatform, 1000, true); err != nil {
 		t.Fatalf("Check() when disabled must return nil, got %v", err)
 	}
 	if repo.incrementCalls != 0 {
@@ -85,7 +90,7 @@ func TestBudgetService_Disabled_CheckSkipsRepo(t *testing.T) {
 func TestBudgetService_Disabled_RecordSkipsRepo(t *testing.T) {
 	repo := &budgetRepoMock{}
 	svc := NewBudgetService(repo, BudgetServiceConfig{Enabled: false}, nopLog())
-	if err := svc.Record(context.Background(), newTenantID(), 500); err != nil {
+	if err := svc.Record(context.Background(), newTenantID(), tenant.AIPayerPlatform, 500); err != nil {
 		t.Fatalf("Record() when disabled must return nil, got %v", err)
 	}
 	if repo.incrementCalls != 0 {
@@ -98,7 +103,7 @@ func TestBudgetService_Disabled_RecordSkipsRepo(t *testing.T) {
 func TestBudgetService_Enabled_UnlimitedPasses(t *testing.T) {
 	repo := &budgetRepoMock{row: &BudgetRow{TokenLimit: 0, TokensUsed: 99999}}
 	svc := NewBudgetService(repo, BudgetServiceConfig{Enabled: true}, nopLog())
-	if err := svc.Check(context.Background(), newTenantID(), 100000, true); err != nil {
+	if err := svc.Check(context.Background(), newTenantID(), tenant.AIPayerPlatform, 100000, true); err != nil {
 		t.Errorf("TokenLimit=0 means unlimited; Check must pass, got %v", err)
 	}
 }
@@ -106,7 +111,7 @@ func TestBudgetService_Enabled_UnlimitedPasses(t *testing.T) {
 func TestBudgetService_Enabled_UnderLimit(t *testing.T) {
 	repo := &budgetRepoMock{row: &BudgetRow{TokenLimit: 1000, TokensUsed: 100, BlockThresholdPct: 100}}
 	svc := NewBudgetService(repo, BudgetServiceConfig{Enabled: true}, nopLog())
-	if err := svc.Check(context.Background(), newTenantID(), 50, true); err != nil {
+	if err := svc.Check(context.Background(), newTenantID(), tenant.AIPayerPlatform, 50, true); err != nil {
 		t.Errorf("100+50 < 1000; Check must pass, got %v", err)
 	}
 }
@@ -115,7 +120,7 @@ func TestBudgetService_Enabled_OverBlockThreshold(t *testing.T) {
 	repo := &budgetRepoMock{row: &BudgetRow{TokenLimit: 1000, TokensUsed: 950, BlockThresholdPct: 100}}
 	svc := NewBudgetService(repo, BudgetServiceConfig{Enabled: true}, nopLog())
 
-	err := svc.Check(context.Background(), newTenantID(), 100, true)
+	err := svc.Check(context.Background(), newTenantID(), tenant.AIPayerPlatform, 100, true)
 	if err == nil {
 		t.Fatal("950+100 >= 1000 should trigger ErrBudgetExceeded")
 	}
@@ -131,7 +136,7 @@ func TestBudgetService_Enabled_RespectsSoftBlockThreshold(t *testing.T) {
 	repo := &budgetRepoMock{row: &BudgetRow{TokenLimit: 1000, TokensUsed: 850, BlockThresholdPct: 90}}
 	svc := NewBudgetService(repo, BudgetServiceConfig{Enabled: true}, nopLog())
 
-	err := svc.Check(context.Background(), newTenantID(), 100, true)
+	err := svc.Check(context.Background(), newTenantID(), tenant.AIPayerPlatform, 100, true)
 	if err == nil {
 		t.Fatal("tokens_used+est=950 >= 1000*90/100=900 should block")
 	}
@@ -146,14 +151,14 @@ func TestBudgetService_RepoError_NonStrict(t *testing.T) {
 	repo := &budgetRepoMock{getErr: errors.New("db blip")}
 	svc := NewBudgetService(repo, BudgetServiceConfig{Enabled: true, Strict: false}, nopLog())
 
-	if err := svc.Check(context.Background(), newTenantID(), 500, true); err != nil {
+	if err := svc.Check(context.Background(), newTenantID(), tenant.AIPayerPlatform, 500, true); err != nil {
 		t.Errorf("a person's request must go on, got %v", err)
 	}
-	if err := svc.Check(context.Background(), newTenantID(), 500, false); !errors.Is(err, ErrBudgetUnavailable) {
+	if err := svc.Check(context.Background(), newTenantID(), tenant.AIPayerPlatform, 500, false); !errors.Is(err, ErrBudgetUnavailable) {
 		t.Errorf("an automatic call must be refused, got %v", err)
 	}
 	// No limit was read, so none may be assumed either.
-	if err := NewBudgetService(nil, BudgetServiceConfig{Enabled: true}, nopLog()).Check(context.Background(), newTenantID(), 500, false); !errors.Is(err, ErrBudgetUnavailable) {
+	if err := NewBudgetService(nil, BudgetServiceConfig{Enabled: true}, nopLog()).Check(context.Background(), newTenantID(), tenant.AIPayerPlatform, 500, false); !errors.Is(err, ErrBudgetUnavailable) {
 		t.Errorf("without a store: %v", err)
 	}
 }
@@ -164,7 +169,7 @@ func TestBudgetService_RepoError_Strict_FailsClosed(t *testing.T) {
 	repo := &budgetRepoMock{getErr: errors.New("db blip")}
 	svc := NewBudgetService(repo, BudgetServiceConfig{Enabled: true, Strict: true}, nopLog())
 
-	err := svc.Check(context.Background(), newTenantID(), 500, true)
+	err := svc.Check(context.Background(), newTenantID(), tenant.AIPayerPlatform, 500, true)
 	if err == nil {
 		t.Fatal("strict mode must fail on repo error")
 	}
@@ -180,7 +185,7 @@ func TestBudgetService_Enabled_RecordPassesDelta(t *testing.T) {
 	repo := &budgetRepoMock{}
 	svc := NewBudgetService(repo, BudgetServiceConfig{Enabled: true}, nopLog())
 
-	if err := svc.Record(context.Background(), newTenantID(), 1234); err != nil {
+	if err := svc.Record(context.Background(), newTenantID(), tenant.AIPayerPlatform, 1234); err != nil {
 		t.Fatalf("Record: %v", err)
 	}
 	if repo.incrementCalls != 1 || repo.incrementDelta != 1234 {
@@ -217,7 +222,7 @@ func TestBudgetService_Record_FirstOfTheMonth(t *testing.T) {
 	repo := &monthRepo{used: map[time.Time]int64{}}
 	svc := NewBudgetService(repo, BudgetServiceConfig{Enabled: true}, nopLog())
 	for range 2 {
-		if err := svc.Record(context.Background(), newTenantID(), 300); err != nil {
+		if err := svc.Record(context.Background(), newTenantID(), tenant.AIPayerPlatform, 300); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -229,8 +234,8 @@ func TestBudgetService_Record_FirstOfTheMonth(t *testing.T) {
 func TestBudgetService_Record_IgnoresNonPositiveTokens(t *testing.T) {
 	repo := &budgetRepoMock{}
 	svc := NewBudgetService(repo, BudgetServiceConfig{Enabled: true}, nopLog())
-	_ = svc.Record(context.Background(), newTenantID(), 0)
-	_ = svc.Record(context.Background(), newTenantID(), -5)
+	_ = svc.Record(context.Background(), newTenantID(), tenant.AIPayerPlatform, 0)
+	_ = svc.Record(context.Background(), newTenantID(), tenant.AIPayerPlatform, -5)
 	if repo.incrementCalls != 0 {
 		t.Errorf("non-positive tokens must not touch repo, got %d calls", repo.incrementCalls)
 	}

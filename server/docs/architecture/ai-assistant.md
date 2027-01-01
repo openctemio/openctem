@@ -96,7 +96,7 @@ person's own request, as server-sent events. There is no job and no worker.
 | `step` | the model is working |
 | `tool` | a tool ran: its name, how many rows it read, or a refusal code |
 | `answer` | the checked answer (`AssistantMessageResponse`) |
-| `error` | `counted`, and a code: `timeout`, `too_many_steps`, `too_many_records`, `canceled`, `session_ended`, `access_changed`, `assistant_off`, `no_ai_access`, `budget`, `provider_error`, `provider_refused`, `model_not_available`, `unreadable_reply`, `internal` |
+| `error` | `counted`, and a code: `timeout`, `too_many_steps`, `too_many_records`, `canceled`, `session_ended`, `access_changed`, `assistant_off`, `no_ai_access`, `budget`, `provider_error`, `provider_refused`, `model_not_available`, `no_credit`, `platform_no_credit`, `unreadable_reply`, `internal` |
 | `done` | the end |
 
 The service (`internal/app/assistant`) holds no repository of findings or
@@ -185,7 +185,7 @@ and an unchecked link or citation must never appear, not even for a moment.
 | Questions of one person | the organization's hourly and daily limits; a question the provider failed is given back |
 | Answers of one conversation | one at a time (409 `ASSISTANT_ANSWER_RUNNING`) |
 | Answers open on one API instance | 3 a person, 100 in all |
-| Tokens of the organization | the monthly AI budget, checked before each call |
+| Tokens of the organization | the monthly tokens of whoever pays (the platform's budget, or the organization's own stop for its own key), checked before each call |
 
 The question counter and the running answers live in Redis (memory without
 Redis). If the counter cannot be read the question is refused (503).

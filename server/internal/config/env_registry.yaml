@@ -250,7 +250,7 @@ vars:
     group: "Database (PostgreSQL)"
     type: int
     default: "25"
-    description: "Maximum open connections in the API's pool."
+    description: "Maximum open connections in the API's pool. Findings lists and heavy figure reads of all organizations together use at most 60 % of it, and figures at most half of that; further requests wait, then get 503."
   - name: DB_NAME
     component: api
     group: "Database (PostgreSQL)"
@@ -447,12 +447,18 @@ vars:
     type: int
     default: "100"
     description: "Identical records per second always written before sampling starts."
+  - name: LOG_SLOW_DB_CALL_MS
+    component: api
+    group: "Logging"
+    type: int
+    default: "2000"
+    description: "A database call that takes this many milliseconds or longer is logged as `slow database call` with the function that made it, without statement text. At most 20 lines a minute. `0` turns it off."
   - name: LOG_SLOW_REQUEST_SECONDS
     component: api
     group: "Logging"
     type: int
-    default: "5"
-    description: "A request slower than this is logged at WARN as `slow http request`. `0` turns it off."
+    default: "2"
+    description: "A request slower than this is logged at WARN as `slow http request`, with its route and its database calls and time. Downloads and streams are left out. `0` turns it off."
   - name: APP_ENCRYPTION_KEY
     component: api
     group: "Encryption keys"
@@ -550,7 +556,7 @@ vars:
     group: "Authentication"
     type: duration
     default: "15m"
-    description: "How long the first lock of an account lasts. Each further run of `AUTH_MAX_LOGIN_ATTEMPTS` failures doubles it, up to 24 hours."
+    description: "How long the first pause after wrong sign-in tries lasts. Each further run of `AUTH_MAX_LOGIN_ATTEMPTS` failures doubles it, up to 24 hours. The count shared by places never used for a sign-in pauses four times as long."
   - name: AUTH_MAX_ACTIVE_SESSIONS
     component: api
     group: "Authentication"
@@ -567,7 +573,7 @@ vars:
     group: "Authentication"
     type: int
     default: "5"
-    description: "Failed sign-ins before the account is locked. This many failures age away for each 24 hours without a failure or a lock."
+    description: "Failed tries from one browser or network before sign-in from it pauses. Places never used for a sign-in share four times this number. One run of failures ages away for each 24 hours without a failure or a pause."
   - name: AUTH_PASSWORD_MIN_LENGTH
     component: api
     group: "Authentication"
@@ -1389,6 +1395,11 @@ vars:
     type: url
     default: "https://github.com/openctemio/openctem/releases/latest/download/openctem-releases.json"
     description: "Where the version check reads the signed release feed (https only). Point it at an internal mirror if needed; the signature, not the host, is trusted. A mirror on a private address also needs the private egress allowlist."
+  - name: OPENCTEM_INSTALL_KIND
+    component: api
+    group: "Discovery feeds and background jobs"
+    type: string
+    description: "How the platform was installed: the console uses it to show the matching command when the platform cannot download the threat feeds itself. Set by the Compose file (`compose`) and the install kit (`kit`). Unset or any other value: the console shows both commands."
   - name: CERT_MONITOR_ENABLED
     component: api
     group: "Discovery feeds and background jobs"
@@ -1963,7 +1974,7 @@ vars:
     component: tool
     group: "Administration tools"
     type: string
-    example: ghcr.io/openctemio/sensor:v0.42.1-relay
+    example: ghcr.io/openctemio/sensor:<version>-relay
     description: "`bootstrap-admin sensor-token -feed-relay -print-run-command`: the sensor's relay image the printed block runs on the relay host (`ghcr.io/openctemio/sensor:<version>-relay`, optionally `@sha256:<digest>`); the `-image` flag overrides it. No default: the printed command needs one of the two. Set by the host wrappers (`./openctem relay-command` passes `-image`, the installer kit's `openctem-relay-command` passes its pinned digest), not by the API."
   - name: RELAY_TLS_CERT
     component: tool
@@ -2534,6 +2545,12 @@ vars:
     type: string
     default: "lz4"
     description: "Compression of large values (jsonb, text) in the bundled database: `lz4` or `pglz`."
+  - name: PG_LOG_SLOW_MS
+    component: compose
+    group: "Docker Compose stack"
+    type: string
+    default: "-1"
+    description: "Log each statement of the bundled database that takes this many milliseconds or longer, without parameter values. `-1` is off."
   - name: API_VERSION
     component: compose
     group: "Docker Compose stack"

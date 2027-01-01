@@ -29,6 +29,8 @@ export type ConsentBlocked = 'mcp_disabled' | 'client_not_allowed' | 'device_flo
 export interface ConsentRequest {
   id: string
   client_name: string
+  /** The application asked at the address of one organization: no other can be chosen. */
+  organization_fixed?: boolean
   client_id: string
   client_kind: ClientKind
   /** Host of the client's metadata document (metadata_document clients). */
@@ -62,6 +64,10 @@ export interface ConsentRequest {
   access_levels?: ConsentAccessLevel[]
   /** Where that choice starts. */
   access_level?: AccessLevel
+  /** What the organization does with a change; unknown values allow none. */
+  changes?: ChangeRule
+  /** The person's last connection of this application asks before each change. */
+  asks_already?: boolean
   /** Work the person can give it; `agreed` when they agreed to some before. */
   work?: { agreed?: boolean } | null
   expires_at: string
@@ -77,6 +83,8 @@ export interface ConsentRequest {
   your_ip?: string
   same_address?: boolean
 }
+
+export type ChangeRule = 'at_once' | 'ask' | 'read_only'
 
 export type AccessLevel = 'all' | 'findings' | 'propose' | 'read'
 
@@ -129,6 +137,8 @@ export interface ConsentChoice {
   /** The answer to "Read for you"; without it the server gives the narrower reading. */
   wideRead?: boolean
   accessLevel?: AccessLevel
+  /** Ask the person before each change; unset keeps the choice of their last connection. */
+  askBeforeChanges?: boolean
 }
 
 async function decide(
@@ -142,6 +152,9 @@ async function decide(
     ...(choice.findingDetails && { finding_details: true }),
     ...(choice.wideRead !== undefined && { wide_read: choice.wideRead }),
     ...(choice.accessLevel && { access_level: choice.accessLevel }),
+    ...(choice.askBeforeChanges !== undefined && {
+      ask_before_changes: choice.askBeforeChanges,
+    }),
   }
   if (Object.keys(body).length > 0) {
     init.headers = { 'Content-Type': 'application/json' }
@@ -178,19 +191,20 @@ export const denyConsent = (id: string) => decide(id, 'deny')
 
 /**
  * Enters the code a terminal shows (device authorization grant) and returns
- * the id of the request the consent page then shows. Every unusable code is
- * the same 404.
+ * the id of the request the consent page then shows, with the organization
+ * when the terminal used the address of one. Every unusable code is the same
+ * 404.
  */
-export async function enterDeviceCode(userCode: string): Promise<string> {
+export async function enterDeviceCode(userCode: string): Promise<{ id: string; org?: string }> {
   const response = await csrfFetch('/api/v1/oauth/device', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ user_code: userCode }),
   })
   if (!response.ok) throw await failure(response)
-  const data = (await response.json()) as { request_id?: string }
+  const data = (await response.json()) as { request_id?: string; org?: string }
   if (!isRequestId(data.request_id)) throw new ConsentError('', 500)
-  return data.request_id
+  return { id: data.request_id, ...(isRequestId(data.org) ? { org: data.org } : {}) }
 }
 
 /**

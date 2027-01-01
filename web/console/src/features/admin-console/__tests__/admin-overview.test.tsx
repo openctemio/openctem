@@ -126,7 +126,7 @@ describe('buildAttention', () => {
     expect(items(2)).toMatchObject([
       { id: 'ai-automations-refused', severity: 'warning', vars: { count: 2 } },
     ])
-    expect(items(2)[0].href).toBeUndefined()
+    expect(items(2)[0].href).toBe('/organizations?ai=refused')
     for (const n of [0, null, undefined]) expect(items(n)).toEqual([])
   })
 
@@ -259,7 +259,7 @@ describe('AttentionQueue', () => {
     const list = screen.getByRole('list', { name: 'Needs attention' })
     expect(within(list).getAllByRole('listitem')).toHaveLength(2)
     expect(screen.getByText(/Acme has no owner/)).toBeInTheDocument()
-    expect(screen.getByText('2 of 3 platform sensors are offline or stale.')).toBeInTheDocument()
+    expect(screen.getByText('2 of 3 platform sensors are not online.')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /Add an owner/ })).toHaveAttribute(
       'href',
       '/organizations/org-1?tab=users'
@@ -340,7 +340,7 @@ describe('AdminCommandMenu', () => {
 
   it('lists only the pages the role can open', async () => {
     await renderMenu('readonly')
-    expect(screen.getByRole('option', { name: /Admin activity/ })).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: /Activity/ })).toBeInTheDocument()
     expect(screen.queryByRole('option', { name: /Administrators/ })).not.toBeInTheDocument()
   })
 

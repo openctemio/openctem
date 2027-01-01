@@ -13,6 +13,7 @@
     - CoverageScheduler
     - OneOffScanArchiveController
     - QueuePriorityController
+    - ScanExclusionStopController
     - ScanRetryController
     - ScanTimeoutController
     - ScanWindowClosingController

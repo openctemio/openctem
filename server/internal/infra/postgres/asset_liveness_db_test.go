@@ -3,8 +3,11 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/lib/pq"
 
 	livenessapp "github.com/openctemio/openctem/server/internal/app/liveness"
 	assetdom "github.com/openctemio/openctem/server/pkg/domain/asset"
@@ -336,4 +339,181 @@ type boundSettings struct{ max int }
 
 func (s boundSettings) GetAssetLifecycleSettings(context.Context, string) (*tenantdom.AssetLifecycleSettings, error) {
 	return &tenantdom.AssetLifecycleSettings{Liveness: &tenantdom.AssetLivenessSettings{MaxGonePerDay: s.max}}, nil
+}
+
+// livenessPageAssets adds n subdomains of the tenant, each with a name that
+// did not resolve once (so a pass reads it again and again), in the order the
+// pass reads them. The ones at the positions in gone also meet the gone rule
+// and have an open finding.
+func livenessPageAssets(ctx context.Context, t *testing.T, db *sql.DB, repo *AssetLivenessRepository, tenant shared.ID, n int, gone ...int) []shared.ID {
+	t.Helper()
+	ids := make([]shared.ID, n)
+	text := make([]string, n)
+	for i := range ids {
+		ids[i] = shared.NewID() // time-sortable: later is read later
+		text[i] = ids[i].String()
+	}
+	mustExec(t, db, `INSERT INTO assets (id, tenant_id, name, asset_type, status)
+		SELECT u.id, $1, 'page-' || u.n || '.example.com', 'subdomain', 'active'
+		FROM unnest($2::uuid[]) WITH ORDINALITY AS u(id, n)`, tenant.String(), pq.Array(text))
+	now := time.Now()
+	observe := func(ids []shared.ID, at time.Time, observer string) {
+		t.Helper()
+		obs := make([]liveness.AssetObservation, 0, len(ids))
+		for _, id := range ids {
+			obs = append(obs, liveness.AssetObservation{AssetID: id, Observation: liveness.Observation{
+				Kind: liveness.KindNXDomain, Observer: observer}})
+		}
+		if _, err := repo.Observe(ctx, tenant, obs, liveness.DefaultThresholds(), at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var due []shared.ID
+	isDue := map[int]bool{}
+	for _, i := range gone {
+		due, isDue[i] = append(due, ids[i]), true
+	}
+	var rest []shared.ID
+	for i, id := range ids {
+		if !isDue[i] {
+			rest = append(rest, id)
+		}
+	}
+	observe(rest, now, "sensor:a")
+	for i, d := range []int{-5, -4, -1} {
+		observe(due, now.Add(time.Duration(d)*24*time.Hour), []string{"sensor:a", "zone:b"}[i%2])
+	}
+	for _, id := range due {
+		mustExec(t, db, `INSERT INTO asset_coverage (tenant_id, asset_id, capability, state, last_outcome, last_attempt_at, last_success_at)
+			VALUES ($1, $2, 'dns.dangling', 'covered', 'ok', now(), now())`, tenant.String(), id.String())
+		mustExec(t, db, `INSERT INTO findings (id, tenant_id, asset_id, source, tool_name, message, severity, status, fingerprint)
+			VALUES ($1, $2, $3, 'dast', 'tool', 'msg', 'high', 'confirmed', $4)`,
+			shared.NewID().String(), tenant.String(), id.String(), "fp-page-"+id.String())
+	}
+	var read int
+	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM asset_liveness WHERE tenant_id = $1
+		AND (state <> 'alive' OR reach_fails > 0 OR dns_fails > 0)`, tenant.String()).Scan(&read); err != nil {
+		t.Fatal(err)
+	}
+	if read != n {
+		t.Fatalf("setup: %d rows for the pass, want %d", read, n)
+	}
+	return ids
+}
+
+// A pass decides every row, not only the first page: the last of more than a
+// page of names that stay not alive can still become gone.
+func TestAssetLivenessReadsPastTheFirstPage(t *testing.T) {
+	db := openSensorDB(t)
+	ctx := context.Background()
+	repo := NewAssetLivenessRepository(&DB{DB: db})
+	tenant := seedTestTenant(ctx, t, db)
+	n := livenessapp.Batch + 1
+	ids := livenessPageAssets(ctx, t, db, repo, tenant, n, n-1)
+
+	svc := livenessapp.NewService(repo, livenessSettings{close: false}, nil, logger.NewNop())
+	dry, err := svc.Preview(ctx, tenant)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if dry.States["gone"] != 1 || dry.WouldCloseFindings != 1 {
+		t.Fatalf("dry run: %+v, want the last name gone and its finding counted", dry)
+	}
+	if _, err := svc.ReconcileTenant(ctx, tenant); err != nil {
+		t.Fatal(err)
+	}
+	var state string
+	if err := db.QueryRowContext(ctx, `SELECT state FROM asset_liveness WHERE tenant_id = $1 AND asset_id = $2`,
+		tenant.String(), ids[n-1].String()).Scan(&state); err != nil {
+		t.Fatal(err)
+	}
+	if state != "gone" {
+		t.Fatalf("the name past the first page is %s, want gone", state)
+	}
+}
+
+// The daily bound counts across the pages of one pass.
+func TestAssetLivenessDailyBoundAcrossPages(t *testing.T) {
+	db := openSensorDB(t)
+	ctx := context.Background()
+	repo := NewAssetLivenessRepository(&DB{DB: db})
+	tenant := seedTestTenant(ctx, t, db)
+	n := 2*livenessapp.Batch + 1 // three pages, one name due on each
+	livenessPageAssets(ctx, t, db, repo, tenant, n, 0, livenessapp.Batch, n-1)
+
+	svc := livenessapp.NewService(repo, boundSettings{max: 2}, nil, logger.NewNop())
+	res, err := svc.ReconcileTenant(ctx, tenant)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Transitions[liveness.StateGone] != 2 || res.GoneHeld != 1 {
+		t.Fatalf("gone %d, held %d, want 2 and 1", res.Transitions[liveness.StateGone], res.GoneHeld)
+	}
+}
+
+// The host of an asset is found through the index on the lower-cased name: it
+// stands alone on an empty copy of the table, so neither the other indexes nor
+// what the shared tables hold decide the plan.
+func TestAssetLivenessHostNameIndexFits_DB(t *testing.T) {
+	db := openSensorDB(t)
+	ctx := context.Background()
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	const index = "idx_assets_host_lower_name"
+	var def string
+	if err := tx.QueryRowContext(ctx, `SELECT pg_get_indexdef($1::regclass)`, "public."+index).Scan(&def); err != nil {
+		t.Fatal(err)
+	}
+	onCopy := strings.Replace(def, " ON public.assets ", " ON pg_temp.assets ", 1)
+	if onCopy == def {
+		t.Fatalf("%s is not on public.assets: %s", index, def)
+	}
+	for _, q := range []string{`CREATE TEMP TABLE assets (LIKE public.assets) ON COMMIT DROP`, onCopy, `SET LOCAL enable_seqscan = off`} {
+		if _, err := tx.ExecContext(ctx, q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	plan := planOf(ctx, t, tx, `SELECT l.asset_id, h.id `+livenessFromSQL+` WHERE l.tenant_id = '`+shared.NewID().String()+`'`)
+	used := false
+	for _, line := range strings.Split(plan, "\n") {
+		if strings.Contains(line, "Index Cond:") && strings.Contains(line, "lower(") {
+			used = true
+		}
+	}
+	if !strings.Contains(plan, index) || !used {
+		t.Errorf("the host is not looked up by %s:\n%s", index, plan)
+	}
+}
+
+// A host name of another organization is never the host of an asset.
+func TestAssetLivenessHostNameOfAnotherOrganization(t *testing.T) {
+	db := openSensorDB(t)
+	ctx := context.Background()
+	repo := NewAssetLivenessRepository(&DB{DB: db})
+	tenant, other := seedTestTenant(ctx, t, db), seedTestTenant(ctx, t, db)
+	add := func(tid shared.ID, name, typ, sub string) shared.ID {
+		t.Helper()
+		id := shared.NewID()
+		mustExec(t, db, `INSERT INTO assets (id, tenant_id, name, asset_type, sub_type, status) VALUES ($1, $2, $3, $4, NULLIF($5, ''), 'active')`,
+			id.String(), tid.String(), name, typ, sub)
+		return id
+	}
+	theirs := add(other, "shared.example.com", "subdomain", "")
+	mustExec(t, db, `INSERT INTO asset_liveness (tenant_id, asset_id, state) VALUES ($1, $2, 'gone')`, other.String(), theirs.String())
+	service := add(tenant, "https://shared.example.com", "service", "http")
+
+	if n, err := repo.AddServicesOfGoneHosts(ctx, tenant); err != nil || n != 0 {
+		t.Fatalf("services of gone hosts: %d, %v, want none", n, err)
+	}
+	mustExec(t, db, `INSERT INTO asset_liveness (tenant_id, asset_id, state) VALUES ($1, $2, 'unreachable')`, tenant.String(), service.String())
+	rows, err := repo.Rows(ctx, tenant, true, shared.ID{}, livenessapp.Batch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 1 || !rows[0].HostID.IsZero() || rows[0].Guards.HostGone {
+		t.Fatalf("rows %+v, want the service without a host", rows)
+	}
 }
