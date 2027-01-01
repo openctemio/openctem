@@ -386,7 +386,8 @@ func TestRemediationList_BackfillOfClosedTasksIsQuiet(t *testing.T) {
 	assert.True(t, strings.HasPrefix(before[0], "done|"), before[0])
 	assert.True(t, strings.HasPrefix(before[1], "closed_unverified|"), before[1])
 	r.svc.SetNotifier(n)
-	r.audit.events = nil
+	au := &ownerAudit{}
+	r.svc.SetAuditLogger(au)
 
 	for filled() < len(ids) {
 		done, err := r.svc.Reconcile(context.Background())
@@ -396,5 +397,5 @@ func TestRemediationList_BackfillOfClosedTasksIsQuiet(t *testing.T) {
 
 	assert.Equal(t, before, snapshot())
 	assert.Empty(t, n.got, "no notice")
-	assert.Empty(t, r.audit.events, "no audit entry")
+	assert.Empty(t, au.events, "no audit entry")
 }
