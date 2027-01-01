@@ -325,7 +325,8 @@ describe('zone refusals of a private range', () => {
 
 describe('refusals that need a sensor or a zone choice, in Vietnamese', () => {
   const refused = (code: string, fix: { action: string; id?: string }): Result => ({
-    target: `${code}.example.com`,
+    // No underscore: the host name must not look like the variable name below.
+    target: `${code.replace(/_/g, '-')}.example.com`,
     allowed: false,
     code,
     message:
