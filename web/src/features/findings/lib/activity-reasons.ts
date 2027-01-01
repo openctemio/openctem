@@ -71,6 +71,7 @@ export const ACTIVITY_REASONS: Record<string, string> = {
   regression_detected_again: 'Found again after it was closed',
   released_by_user: 'A person separated the two findings',
   removed: 'Taken out of the task',
+  held_for_a_check: 'Held for a check: every stored answer refused the request or was a block page',
   rules_changed: 'The rules of the scanner changed, so the scan does not show a fix',
   rules_unknown: 'It is not known which rules ran, so the scan does not show a fix',
   second_look_sample: 'Picked for a second look',

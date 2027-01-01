@@ -1376,6 +1376,14 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 			svc.Evidence, time.Hour, log.With("controller", "finding-evidence-retention")))
 	}
 
+	// Stored findings screened with the match screen's rules
+	// (held-findings.md, "Stored findings").
+	if repos.Finding != nil && repos.Tenant != nil {
+		w.ControllerManager.Register(controller.NewStoredFindingScreenController(
+			ingest.NewStoredScreen(repos.Finding, repos.Tenant, log.With("component", "stored-finding-screen")),
+			0, log.With("controller", "stored-finding-screen")))
+	}
+
 	// Attachment retention: evidence of deleted findings/campaigns after
 	// STORAGE_ORPHAN_GRACE_DAYS, never-linked uploads after
 	// STORAGE_UNLINKED_RETENTION_HOURS (file-storage.md).

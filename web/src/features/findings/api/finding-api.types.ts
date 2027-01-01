@@ -483,6 +483,10 @@ export interface ApiFinding {
   branch_only?: boolean
   /** Its asset is not ours, retired or archived: left out of lists and counts by default. */
   asset_out_of_scope?: boolean
+  /** unchecked, held, verified or not_reproduced; a closed finding never reads held. */
+  verification_state?: string
+  /** Codes behind a hold; empty unless held. */
+  hold_reasons?: string[]
   /** Single finding: an exception matches it, but too few people approved it. */
   approval_short?: { rule_id?: string; rule_name?: string; has: string; needs: string }
   data_flow?: ApiDataFlow // Full data when fetching single finding
