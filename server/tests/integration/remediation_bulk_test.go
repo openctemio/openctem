@@ -83,7 +83,7 @@ func (r *ownerRig) assigned(ids ...shared.ID) int {
 	for i, id := range ids {
 		raw[i] = id.String()
 	}
-	require.NoError(r.t, r.db.QueryRow(`SELECT count(*) FROM remediation_tasks WHERE id = ANY($1::uuid[]) AND assignee_user_id IS NOT NULL`,
+	require.NoError(r.t, r.db.QueryRowContext(context.Background(), `SELECT count(*) FROM remediation_tasks WHERE id = ANY($1::uuid[]) AND assignee_user_id IS NOT NULL`,
 		"{"+strings.Join(raw, ",")+"}").Scan(&n))
 	return n
 }
@@ -170,7 +170,7 @@ func TestRemediationBulk_LimitedPersonAndOtherTenant(t *testing.T) {
 	require.Equal(t, http.StatusOK, code, body)
 	assert.Zero(t, out.Updated)
 	var held int
-	require.NoError(t, r.db.QueryRow(`SELECT count(*) FROM remediation_tasks WHERE tenant_id = $1 AND manual_state = 'on_hold'`, r.tenant.String()).Scan(&held))
+	require.NoError(t, r.db.QueryRowContext(context.Background(), `SELECT count(*) FROM remediation_tasks WHERE tenant_id = $1 AND manual_state = 'on_hold'`, r.tenant.String()).Scan(&held))
 	assert.Zero(t, held)
 }
 

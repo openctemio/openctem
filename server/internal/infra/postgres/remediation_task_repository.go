@@ -292,8 +292,9 @@ func taskListWhere(tenantID shared.ID, f remediation.TaskFilter, visible, client
 		conds = append(conds, "EXISTS (SELECT 1 FROM remediation_task_members fm"+scopeJoin+" WHERE fm.tenant_id = t.tenant_id AND fm.task_id = t.id AND fm.left_at IS NULL AND fm.finding_id = "+p+scoped+")")
 	}
 	if f.View != "" {
-		ss := make([]string, 0)
-		for _, s := range f.View.States() {
+		states := f.View.States()
+		ss := make([]string, 0, len(states))
+		for _, s := range states {
 			ss = append(ss, string(s))
 		}
 		conds = append(conds, "t.state = ANY("+next(pq.StringArray(ss))+"::text[])")

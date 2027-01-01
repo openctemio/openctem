@@ -1538,6 +1538,7 @@
 /api/v1/remediation/suggestions/{id}/reopen POST none: open
 /api/v1/remediation/tasks GET tool: get_finding list_tasks my_work
 /api/v1/remediation/tasks POST none: open
+/api/v1/remediation/tasks/bulk POST none: open
 /api/v1/remediation/tasks/owner-candidates GET none: open
 /api/v1/remediation/tasks/query POST none: open
 /api/v1/remediation/tasks/query/preview POST none: open

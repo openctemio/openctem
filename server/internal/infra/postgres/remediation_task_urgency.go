@@ -65,7 +65,8 @@ func urgencyQuery(ctx context.Context, tenantID shared.ID, f remediation.TaskFil
 	with, join := "", ""
 	if f.Scope != nil || visible != sqlTrue {
 		cond, scoped := taskViewScopeCond("f.asset_id", "f.id", f.Scope, args)
-		args = append(scoped, closedStatusArray())
+		args = scoped
+		args = append(args, closedStatusArray())
 		closed := fmt.Sprintf("$%d", len(args))
 		cond += " AND " + visible
 		// The deadline the reader is shown: their findings', the task's own
@@ -91,7 +92,7 @@ func urgencyQuery(ctx context.Context, tenantID shared.ID, f remediation.TaskFil
 			// reader who sees part of it.
 			cols.rank = "COALESCE(v.rank, " + strconv.Itoa(remediation.RankNothingOpen) + ")"
 			cols.exploited = "COALESCE(v.exploited, false)"
-			cols.blocked = "false"
+			cols.blocked = sqlFalse
 			cols.public = "COALESCE(v.public_repo, false)"
 			cols.deadline = deadline
 			cols.open = "COALESCE(v.open, 0)"
@@ -128,9 +129,7 @@ func (r *RemediationTaskRepository) listByUrgency(ctx context.Context, tenantID 
 			deadline sql.NullTime
 			s        remediation.TaskSignals
 		)
-		t, err := scanTask(func(dest ...any) error {
-			return rows.Scan(append(dest, &rank, &s.Exploited, &s.Blocked, &s.PublicRepo, &deadline, &s.Open)...)
-		})
+		t, err := scanTask(withExtra{sc: rows, extra: []any{&rank, &s.Exploited, &s.Blocked, &s.PublicRepo, &deadline, &s.Open}}.Scan)
 		if err != nil {
 			return nil, fmt.Errorf("scan remediation task: %w", err)
 		}

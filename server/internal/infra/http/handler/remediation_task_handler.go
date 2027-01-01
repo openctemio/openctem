@@ -518,7 +518,7 @@ func (h *RemediationTaskHandler) Create(w http.ResponseWriter, r *http.Request) 
 		dst   **shared.ID
 	}{
 		{"action_id", req.ActionID, &in.ActionID}, {"assignee_user_id", req.AssigneeUserID, &in.AssigneeUserID},
-		{"assignee_group_id", req.AssigneeGroupID, &in.AssigneeGroupID}, {"campaign_id", req.CampaignID, &in.CampaignID},
+		{fieldAssigneeGroupID, req.AssigneeGroupID, &in.AssigneeGroupID}, {"campaign_id", req.CampaignID, &in.CampaignID},
 	} {
 		if *p.dst, err = parseOptID(p.field, p.val); err != nil {
 			h.handleError(w, err)
@@ -685,7 +685,7 @@ type UpdateRemediationTaskRequest struct {
 // confirmOwnerAccess reads the consent flag of a PATCH body (parseTaskUpdate
 // ignores it as a field of the task itself).
 func confirmOwnerAccess(raw map[string]json.RawMessage) bool {
-	return flagOf(raw, "confirm_owner_access")
+	return flagOf(raw, fieldConfirmOwnerAccess)
 }
 
 func flagOf(raw map[string]json.RawMessage, name string) bool {
@@ -697,9 +697,9 @@ func flagOf(raw map[string]json.RawMessage, name string) bool {
 }
 
 var taskUpdateFields = map[string]bool{
-	"version": true, "title": true, "description": true, "assignee_user_id": true, "assignee_group_id": true,
+	"version": true, "title": true, "description": true, "assignee_user_id": true, fieldAssigneeGroupID: true,
 	"deadline": true, "campaign_id": true, "hold": true, "cancel": true, "note": true,
-	"confirm_owner_access": true, "confirm_new": true,
+	fieldConfirmOwnerAccess: true, "confirm_new": true,
 }
 
 func parseTaskUpdate(raw map[string]json.RawMessage) (remediationapp.UpdateTaskInput, error) {
@@ -755,7 +755,7 @@ func parseTaskUpdate(raw map[string]json.RawMessage) (remediationapp.UpdateTaskI
 	if in.AssigneeUserID, err = nullableID("assignee_user_id"); err != nil {
 		return in, err
 	}
-	if in.AssigneeGroupID, err = nullableID("assignee_group_id"); err != nil {
+	if in.AssigneeGroupID, err = nullableID(fieldAssigneeGroupID); err != nil {
 		return in, err
 	}
 	if in.CampaignID, err = nullableID("campaign_id"); err != nil {
@@ -1009,6 +1009,12 @@ func (h *RemediationTaskHandler) auditContext(r *http.Request) audit.AuditContex
 		RequestID:  middleware.GetRequestID(r.Context()),
 	}
 }
+
+// Request fields named in more than one place.
+const (
+	fieldAssigneeGroupID    = "assignee_group_id"
+	fieldConfirmOwnerAccess = "confirm_owner_access"
+)
 
 func (h *RemediationTaskHandler) handleError(w http.ResponseWriter, err error) {
 	var mc *remediation.MoveNeedsConfirmationError

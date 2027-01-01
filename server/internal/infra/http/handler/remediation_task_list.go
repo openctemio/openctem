@@ -115,7 +115,7 @@ type BulkRemediationTaskResult struct {
 }
 
 // bulkChangeFields are the fields a bulk change may carry besides tasks.
-var bulkChangeFields = []string{"assignee_user_id", "assignee_group_id", "deadline", "hold", "note", "confirm_owner_access"}
+var bulkChangeFields = []string{"assignee_user_id", fieldAssigneeGroupID, "deadline", "hold", "note", fieldConfirmOwnerAccess}
 
 func parseBulkTasks(raw map[string]json.RawMessage) (remediationapp.BulkUpdateTasksInput, string) {
 	var in remediationapp.BulkUpdateTasksInput
@@ -146,7 +146,7 @@ func parseBulkTasks(raw map[string]json.RawMessage) (remediationapp.BulkUpdateTa
 		if !slices.Contains(bulkChangeFields, k) {
 			return in, "unknown field " + k
 		}
-		changes = changes || (k != "note" && k != "confirm_owner_access")
+		changes = changes || (k != "note" && k != fieldConfirmOwnerAccess)
 	}
 	if !changes {
 		return in, "nothing to change"
@@ -211,24 +211,33 @@ func (h *RemediationTaskHandler) BulkUpdate(w http.ResponseWriter, r *http.Reque
 	writeJSON(w, http.StatusOK, out)
 }
 
-// bulkFailure words one task's failure without internal detail.
+// bulkFailure words one task's failure without internal detail: the status
+// and sentence are the ones the single-task routes answer.
 func (h *RemediationTaskHandler) bulkFailure(err error) (code, message string) {
+	e := apierror.FromServiceError(err, "remediation task")
+	if e.Status >= http.StatusInternalServerError {
+		h.logger.Error("remediation bulk change failed", "error", logger.SanitizeError(err))
+		return bulkOutcomeFailed, "internal error"
+	}
 	switch {
 	case errors.Is(err, remediation.ErrTaskHiddenMembers):
-		return "hidden_findings", err.Error()
+		code = "hidden_findings"
 	case errors.Is(err, remediation.ErrTaskVersionConflict):
-		return "version_conflict", err.Error()
+		code = "version_conflict"
 	case errors.Is(err, remediation.ErrTaskTerminal):
-		return "task_closed", err.Error()
-	case errors.Is(err, shared.ErrNotFound):
-		return "not_found", notFoundMessage(err)
-	case errors.Is(err, shared.ErrConflict):
-		return "conflict", err.Error()
-	case errors.Is(err, shared.ErrValidation):
-		return "invalid", err.Error()
-	case errors.Is(err, shared.ErrForbidden):
-		return "forbidden", err.Error()
+		code = "task_closed"
+	default:
+		code = bulkCodeByStatus[e.Status]
+		if code == "" {
+			code = bulkOutcomeFailed
+		}
 	}
-	h.logger.Error("remediation bulk change failed", "error", logger.SanitizeError(err))
-	return "failed", "internal error"
+	return code, e.Message
+}
+
+var bulkCodeByStatus = map[int]string{
+	http.StatusNotFound:   "not_found",
+	http.StatusConflict:   "conflict",
+	http.StatusBadRequest: "invalid",
+	http.StatusForbidden:  "forbidden",
 }

@@ -369,7 +369,7 @@ func TestRemediationList_BackfillOfClosedTasksIsQuiet(t *testing.T) {
 		var out []string
 		for _, id := range ids {
 			var s string
-			require.NoError(t, r.db.QueryRow(`SELECT concat_ws('|', t.state, t.version, t.closed_at, t.updated_at,
+			require.NoError(t, r.db.QueryRowContext(context.Background(), `SELECT concat_ws('|', t.state, t.version, t.closed_at, t.updated_at,
 				(SELECT count(*) FROM remediation_task_events e WHERE e.task_id = t.id),
 				(SELECT count(*) FROM remediation_tasks x WHERE x.tenant_id = t.tenant_id))
 				FROM remediation_tasks t WHERE t.id = $1`, id.String()).Scan(&s))
@@ -378,7 +378,7 @@ func TestRemediationList_BackfillOfClosedTasksIsQuiet(t *testing.T) {
 		return out
 	}
 	filled := func() (c int) {
-		require.NoError(t, r.db.QueryRow(`SELECT count(*) FROM remediation_tasks WHERE tenant_id = $1 AND top_priority IS NOT NULL`,
+		require.NoError(t, r.db.QueryRowContext(context.Background(), `SELECT count(*) FROM remediation_tasks WHERE tenant_id = $1 AND top_priority IS NOT NULL`,
 			r.tenant.String()).Scan(&c))
 		return c
 	}

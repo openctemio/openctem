@@ -20,6 +20,7 @@ import (
 
 	"github.com/openctemio/openctem/server/internal/app/datascope"
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
+	"github.com/openctemio/openctem/server/internal/testdb"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
@@ -34,12 +35,15 @@ func TestRemediationListPerf(t *testing.T) {
 	r := newRTRig(t)
 	tenant := r.tenant.String()
 
-	// Seed without triggers: one transaction on one connection.
-	tx, err := r.db.Begin()
+	// Seed without triggers: one transaction on one connection. That, and
+	// the statistics below, need an administrator.
+	admin := testdb.OpenAdmin(t)
+	ctx := context.Background()
+	tx, err := admin.BeginTx(ctx, nil)
 	require.NoError(t, err)
 	exec := func(q string, args ...any) {
 		t.Helper()
-		_, err := tx.Exec(q, args...)
+		_, err := tx.ExecContext(ctx, q, args...)
 		require.NoError(t, err, q)
 	}
 	exec(`SET LOCAL session_replication_role = replica`)
@@ -85,17 +89,20 @@ func TestRemediationListPerf(t *testing.T) {
 	// A running platform has statistics for its tables; a bulk seed has
 	// none until they are analyzed.
 	for _, tb := range []string{"findings", "assets", "asset_repositories", "remediation_tasks", "remediation_task_members"} {
-		r.exec(`ANALYZE ` + tb)
+		_, err := admin.ExecContext(ctx, `ANALYZE `+tb)
+		require.NoError(t, err)
 	}
 	// The recompute fills the columns, as it does on a running platform.
 	ids := []shared.ID{}
-	rows, err := r.db.Query(`SELECT id FROM remediation_tasks WHERE tenant_id = $1`, tenant)
+	rows, err := r.db.QueryContext(ctx, `SELECT id FROM remediation_tasks WHERE tenant_id = $1`, tenant)
 	require.NoError(t, err)
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var id shared.ID
 		require.NoError(t, rows.Scan(&id))
 		ids = append(ids, id)
 	}
+	require.NoError(t, rows.Err())
 	require.NoError(t, rows.Close())
 	start := time.Now()
 	for i := 0; i < len(ids); i += 500 {
@@ -103,7 +110,8 @@ func TestRemediationListPerf(t *testing.T) {
 	}
 	t.Logf("recompute of %d tasks in batches of 500: %s", len(ids), time.Since(start).Round(time.Second))
 	for _, tb := range []string{"findings", "assets", "asset_repositories", "remediation_tasks", "remediation_actions", "remediation_task_members", "user_accessible_assets"} {
-		r.exec(`VACUUM ANALYZE ` + tb)
+		_, err := admin.ExecContext(ctx, `VACUUM ANALYZE `+tb)
+		require.NoError(t, err)
 	}
 
 	// A member with no scope rows of their own: only the pentest rule applies.
@@ -176,10 +184,11 @@ func measureBulk(t *testing.T, r *rtRig) {
 		{"owner already sees them", `split_part(t.title, ' ', 3)::int <= 5000`},
 		{"owner is given access", `split_part(t.title, ' ', 3)::int > 10000`},
 	} {
-		rows, err := r.db.Query(`SELECT t.id, t.version FROM remediation_tasks t WHERE t.tenant_id = $1 AND t.state = 'open'
+		rows, err := r.db.QueryContext(context.Background(), `SELECT t.id, t.version FROM remediation_tasks t WHERE t.tenant_id = $1 AND t.state = 'open'
 			AND t.assignee_user_id IS DISTINCT FROM $2::uuid AND `+c.where+` ORDER BY t.id LIMIT 200`,
 			r.tenant.String(), r.member.String())
 		require.NoError(t, err)
+		defer func() { _ = rows.Close() }()
 		var tasks []map[string]any
 		for rows.Next() {
 			var id string
@@ -187,6 +196,7 @@ func measureBulk(t *testing.T, r *rtRig) {
 			require.NoError(t, rows.Scan(&id, &v))
 			tasks = append(tasks, map[string]any{"id": id, "version": v})
 		}
+		require.NoError(t, rows.Err())
 		require.NoError(t, rows.Close())
 		require.Len(t, tasks, 200)
 		body, err := json.Marshal(map[string]any{"tasks": tasks, "assignee_user_id": r.member.String(), "confirm_owner_access": true})
