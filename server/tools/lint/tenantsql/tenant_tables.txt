@@ -362,6 +362,7 @@ sensor_tool_settings
 sensors
 settings
 signup_events
+sla_overdue_notices
 sla_policies
 software_product_aliases
 software_products

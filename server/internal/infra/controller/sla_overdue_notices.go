@@ -1,0 +1,227 @@
+package controller
+
+// In-app notice of findings past their deadline, to each person who may see
+// them, with or without a notification channel
+// (server/docs/specs/overdue-notices.md).
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+
+	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
+	"github.com/openctemio/openctem/server/pkg/domain/permission"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
+	"github.com/openctemio/openctem/server/pkg/filterspec"
+	"github.com/openctemio/openctem/server/pkg/logger"
+)
+
+// OverdueScope resolves what a stored person may see (*datascope.Enforcer).
+type OverdueScope interface {
+	ForUser(ctx context.Context, tenantID, userID shared.ID) (*shared.DataScope, error)
+}
+
+// OverdueRights says whether a person holds a permission
+// (*accesscontrol.RoleService).
+type OverdueRights interface {
+	HasPermission(ctx context.Context, tenantID, userID, permission string) (bool, error)
+}
+
+// OverdueInbox writes an in-app notice (*integration.NotificationService).
+type OverdueInbox interface {
+	Notify(ctx context.Context, params notificationdom.NotificationParams) error
+}
+
+type overdueNotices struct {
+	inbox  OverdueInbox
+	scope  OverdueScope
+	rights OverdueRights
+}
+
+// SetOverdueNotices wires the in-app notice of overdue findings. Safe after
+// construction and before the controller starts.
+func (c *SLAEscalationController) SetOverdueNotices(inbox OverdueInbox, scope OverdueScope, rights OverdueRights) {
+	c.overdue = &overdueNotices{inbox: inbox, scope: scope, rights: rights}
+}
+
+// overdueNoticeGap is the least time between two of these notices to one
+// person in one organization.
+const overdueNoticeGap = "24 hours"
+
+// overdueNoticeURL is the findings list filtered to missed deadlines.
+const overdueNoticeURL = "/findings?state=open&sla_status=overdue,exceeded"
+
+// overdueForNoticeSQL is the announced breaches that are still open and that
+// the governing SLA policy tells people about. Pentest findings are left out:
+// only their campaign members see them.
+var overdueForNoticeSQL = `
+		FROM findings f` + effectivePolicyJoin + `
+		WHERE f.sla_breach_notified_at IS NOT NULL
+		  AND f.sla_deadline < NOW()
+		  AND COALESCE(pol.escalation_enabled, TRUE)
+		  AND f.source <> 'pentest'
+		  AND f.status <> 'fix_applied'
+		  AND NOT f.branch_only
+		  AND NOT f.asset_out_of_scope
+		  AND ` + vulnerability.OpenStatusSQL("f.status") + `
+		  AND ` + vulnerability.NotHeldSQL("f.verification_state")
+
+// tellOverdue tells, organization by organization, the people whose overdue
+// findings changed. Every read and write carries one organization's id.
+func (c *SLAEscalationController) tellOverdue(ctx context.Context) error {
+	if c.overdue == nil {
+		return nil
+	}
+	tenants, err := c.ids(ctx, `
+		SELECT t.id FROM tenants t
+		WHERE t.status = 'active'
+		  AND (EXISTS (SELECT 1 FROM sla_overdue_notices n WHERE n.tenant_id = t.id)
+		       OR EXISTS (SELECT 1 FROM findings o WHERE o.tenant_id = t.id
+		                  AND o.sla_breach_notified_at IS NOT NULL AND `+vulnerability.OpenStatusSQL("o.status")+`))`)
+	if err != nil {
+		return fmt.Errorf("overdue notice: list organizations: %w", err)
+	}
+	for _, tenantID := range tenants {
+		// Only people who were not told within the gap are looked at.
+		people, err := c.ids(ctx, `
+			SELECT m.user_id FROM tenant_members m
+			WHERE m.tenant_id = $1 AND m.status = 'active'
+			  AND NOT EXISTS (SELECT 1 FROM sla_overdue_notices n WHERE n.tenant_id = m.tenant_id
+			                  AND n.user_id = m.user_id AND n.told_at > NOW() - INTERVAL '`+overdueNoticeGap+`')`,
+			tenantID.String())
+		if err != nil {
+			return fmt.Errorf("overdue notice: list members: %w", err)
+		}
+		for _, userID := range people {
+			if err := c.tellPersonOverdue(ctx, tenantID, userID); err != nil {
+				// One person's failure costs nobody else their notice.
+				c.logger.Warn("overdue notice not written", "tenant_id", tenantID.String(), "error", logger.SanitizeError(err))
+			}
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func (c *SLAEscalationController) ids(ctx context.Context, query string, args ...any) ([]shared.ID, error) {
+	rows, err := c.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var out []shared.ID
+	for rows.Next() {
+		var id shared.ID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
+}
+
+// tellPersonOverdue sends at most one notice: they start having overdue
+// findings, more became overdue since the last notice, or none is left.
+func (c *SLAEscalationController) tellPersonOverdue(ctx context.Context, tenantID, userID shared.ID) error {
+	o := c.overdue
+	allowed, err := o.rights.HasPermission(ctx, tenantID.String(), userID.String(), permission.FindingsRead.String())
+	if err != nil || !allowed {
+		return err
+	}
+	scope, err := o.scope.ForUser(ctx, tenantID, userID)
+	if err != nil {
+		return fmt.Errorf("resolve data scope: %w", err)
+	}
+
+	var told sql.NullTime
+	err = c.db.QueryRowContext(ctx, `SELECT newest_breach_at FROM sla_overdue_notices WHERE tenant_id = $1 AND user_id = $2`,
+		tenantID.String(), userID.String()).Scan(&told)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("read last notice: %w", err)
+	}
+
+	// The same rows the person's findings list shows them.
+	args := []any{tenantID.String(), told}
+	query := `SELECT COUNT(*), COUNT(*) FILTER (WHERE f.sla_breach_notified_at > $2::timestamptz), MAX(f.sla_breach_notified_at)` +
+		overdueForNoticeSQL + ` AND f.tenant_id = $1`
+	if scope != nil {
+		cond, scopeArgs := filterspec.AssigneeScopeSQL("f.asset_id", "f.assigned_to", scope, len(args)+1)
+		query += ` AND ` + cond
+		args = append(args, scopeArgs...)
+	}
+	var total, added int
+	var newest sql.NullTime
+	if err := c.db.QueryRowContext(ctx, query, args...).Scan(&total, &added, &newest); err != nil {
+		return fmt.Errorf("count overdue findings: %w", err)
+	}
+
+	switch {
+	case !told.Valid && total > 0:
+		return c.claimAndTell(ctx, tenantID, userID, overdueNotice(total, 0), `
+			INSERT INTO sla_overdue_notices (tenant_id, user_id, told_at, newest_breach_at)
+			VALUES ($1, $2, NOW(), $3) ON CONFLICT (tenant_id, user_id) DO NOTHING`, newest.Time)
+	case told.Valid && total == 0:
+		return c.claimAndTell(ctx, tenantID, userID, overdueClearedNotice(), `
+			DELETE FROM sla_overdue_notices
+			WHERE tenant_id = $1 AND user_id = $2 AND told_at <= NOW() - INTERVAL '`+overdueNoticeGap+`'`)
+	case told.Valid && added > 0:
+		return c.claimAndTell(ctx, tenantID, userID, overdueNotice(total, added), `
+			UPDATE sla_overdue_notices SET told_at = NOW(), newest_breach_at = $3
+			WHERE tenant_id = $1 AND user_id = $2 AND told_at <= NOW() - INTERVAL '`+overdueNoticeGap+`'`, newest.Time)
+	}
+	return nil
+}
+
+// claimAndTell writes the notice only when claim changed a row, so two
+// replicas never both send it.
+func (c *SLAEscalationController) claimAndTell(ctx context.Context, tenantID, userID shared.ID,
+	p notificationdom.NotificationParams, claim string, extra ...any) error {
+	res, err := c.db.ExecContext(ctx, claim, append([]any{tenantID.String(), userID.String()}, extra...)...)
+	if err != nil {
+		return fmt.Errorf("record overdue notice: %w", err)
+	}
+	if n, err := res.RowsAffected(); err != nil || n == 0 {
+		return err
+	}
+	uid := userID
+	p.TenantID, p.Audience, p.AudienceID = tenantID, notificationdom.AudienceUser, &uid
+	p.NotificationType, p.URL = notificationdom.TypeSLABreach, overdueNoticeURL
+	if err := c.overdue.inbox.Notify(ctx, p); err != nil {
+		// Forget the claim so the next pass tells them.
+		_, ferr := c.db.ExecContext(ctx, `DELETE FROM sla_overdue_notices WHERE tenant_id = $1 AND user_id = $2`,
+			tenantID.String(), userID.String())
+		return errors.Join(err, ferr)
+	}
+	return nil
+}
+
+// overdueNotice names counts only: no finding title or asset name.
+func overdueNotice(total, added int) notificationdom.NotificationParams {
+	title := fmt.Sprintf("%d findings are overdue", total)
+	if total == 1 {
+		title = "1 finding is overdue"
+	}
+	code, body := "sla.overdue", "Their remediation deadline has passed."
+	if added > 0 {
+		code, body = "sla.overdue_more", fmt.Sprintf("Newly overdue since the last notice: %d.", added)
+	}
+	return notificationdom.NotificationParams{
+		Severity: notificationdom.SeverityHigh,
+		Title:    title,
+		Body:     body,
+		Message:  notificationdom.Msg(code, "count", total, "added", added),
+	}
+}
+
+func overdueClearedNotice() notificationdom.NotificationParams {
+	return notificationdom.NotificationParams{
+		Severity: notificationdom.SeverityInfo,
+		Title:    "No overdue findings left",
+		Body:     "None of the findings you can see is past its deadline.",
+		Message:  notificationdom.Msg("sla.overdue_cleared"),
+	}
+}
