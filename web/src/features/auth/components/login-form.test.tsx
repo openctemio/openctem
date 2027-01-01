@@ -478,7 +478,7 @@ describe('LoginForm two-factor step', () => {
     await signIn()
     const notice = await screen.findByTestId('login-notice')
     expect(notice).toHaveTextContent(
-      'use a browser you have signed in with before, or ask your administrator for a reset link.'
+      'use your usual browser, or ask your administrator for a reset link.'
     )
     expect(notice).not.toHaveTextContent('reset your password')
     vi.mocked(useEmailUnavailable).mockReturnValue(false)
