@@ -11,6 +11,7 @@ import (
 
 	"github.com/openctemio/openctem/server/pkg/domain/scanrun"
 	"github.com/openctemio/openctem/server/pkg/domain/scanworkflow"
+	scopedom "github.com/openctemio/openctem/server/pkg/domain/scope"
 	"github.com/openctemio/openctem/server/pkg/domain/stage"
 
 	"github.com/openctemio/openctem/server/internal/app/scope"
