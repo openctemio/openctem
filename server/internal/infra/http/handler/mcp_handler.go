@@ -344,6 +344,8 @@ type MCPHandler struct {
 	gatherNotices func(context.Context) (context.Context, func())
 	// retester backs request_retest (SetRetestTool).
 	retester MCPRetester
+	// severities backs request_severity (SetSeverityTool).
+	severities MCPSeverityChanger
 	// organizations and people back about_connection (SetIdentity).
 	organizations mcpOrganizationReader
 	people        mcpPersonReader

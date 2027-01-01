@@ -456,6 +456,11 @@ describe('ConfirmView', () => {
       { status: 'used', result: { outcome: 'partly', counts: { done: 3, asked: 1, failed: 2 } } },
       ['Partly done', '3 done', '1 waiting for another person to decide', '2 failed'],
     ],
+    [
+      'nothing yet, a second person decides',
+      { status: 'used', result: { outcome: 'done', counts: { asked: 1 } } },
+      ['Waiting for approval', '1 waiting for another person to decide'],
+    ],
     ['none', { status: 'used', result: { outcome: 'failed' } }, ['It did not work']],
     [
       'a sign-in it needed meanwhile',

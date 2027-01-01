@@ -40,6 +40,13 @@ var rightsKinds = map[string]func(r *mcpPermRig, p mcpPerson, asset string) righ
 		id := r.retestable(asset)
 		return rightsKind{map[string]any{"finding_ids": []string{id}}, func() string { return r.retestsOf(id) }}
 	},
+	"request_severity": func(r *mcpPermRig, _ mcpPerson, asset string) rightsKind {
+		id := r.seedFinding(r.tenantA, asset)
+		r.exec(`UPDATE findings SET severity = 'low' WHERE id = $1`, id)
+		return rightsKind{map[string]any{"finding_id": id, "severity": "critical", "reason": "it is on the internet"}, func() string {
+			return r.one(`SELECT severity FROM findings WHERE id = $1`, id)
+		}}
+	},
 	"report_fix": func(r *mcpPermRig, p mcpPerson, asset string) rightsKind {
 		id := r.inProgress(asset, p.id.String())
 		return rightsKind{map[string]any{"finding_ids": []string{id}, "note": "patched"}, func() string { return r.statusOf(id) }}

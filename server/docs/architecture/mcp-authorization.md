@@ -637,7 +637,7 @@ they are written in their own repository and change there.
 
 | Piece | Where |
 |---|---|
-| Which tools | `handler/mcp_ai_change.go`: `update_findings`, `report_fix` and a `propose_finding_status` decision applied at once are recorded; every other changing tool is listed there with the reason it is not |
+| Which tools | `handler/mcp_ai_change.go`: `update_findings`, `report_fix`, `request_severity` and a `propose_finding_status` decision applied at once are recorded; every other changing tool is listed there with the reason it is not |
 | When | the act runs without the person (`actWay` is `run`); the handler puts `vulnerability.AIChange` in the context of the call |
 | Write | the findings writes (`execStatusWrite`, `queryStatusWriteIDs`, the write of an applied decision, `postgres/finding_ai_change.go`): in one transaction they lock the named findings, write, and store before and after of each finding that differs. Giving a finding to a team (`access_control_repository.go`) is recorded the same way, in the transaction that gives it. A failure rolls the change back |
 | Store | `mcp_ai_changes`: unique on organization, call and finding; organization, person and connection from the token; reason masked; `team_added_id` is the team the change gave the finding to |
@@ -652,11 +652,12 @@ not part of the record. Specification: [`../specs/ai-acts.md`](../specs/ai-acts.
 |---|---|
 | Routes | `POST /api/v1/ai-work/runs/{id}/undo` (`handler/ai_undo_handler.go`): the person's signed-in session only, no API key or application token, no module or AI gate. Tool `undo_change` (`handler/mcp_undo.go`): only the changes of the connection that calls it |
 | Which records | those of the caller's organization and person, at most 200 per call, not older than 30 days (`app/finding/ai_undo.go`) |
-| Rights | read again before each finding: the person may still work on it and holds the right that change needs (`findings:assign` for the assignee and team). Through the tool the call is each kind of work it puts back |
+| Rights | read again before each finding: the person may still work on it and holds the right that change needs (`findings:assign` for the assignee and team, `findings:severity` for the severity). Through the tool the call is each kind of work it puts back |
 | What is put back | the recorded status, assignee and tags, and the team that change added, only while the finding still holds what the change left (an acceptance end moved since counts); otherwise it stays. The status takes the acceptance end with it; a decision taken again on a closed finding is not undoable |
+| Severity | `app/finding/ai_undo_severity.go`: the override comes back as it was, none where none stood. Lowering follows the approval policy; where a second person must agree, a severity request with `undo_change_id` is filed and its approval marks the record undone |
 | Write | `vulnerability.WithAIUndo`: the findings write locks the finding, marks the record (`undone_at`, `undone_by`) and writes, in one transaction. A record already marked rolls the write back |
 
-Specification: [`../specs/ai-acts.md`](../specs/ai-acts.md), R34 to R39. The console has no button for it yet.
+Specification: [`../specs/ai-acts.md`](../specs/ai-acts.md), R34 to R41. The console has no button for it yet.
 
 ## How an answer says what happened (shipped)
 

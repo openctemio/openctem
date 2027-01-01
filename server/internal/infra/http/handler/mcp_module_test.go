@@ -40,6 +40,7 @@ func TestMCP_EveryToolAndPromptFollowsTheRegistry(t *testing.T) {
 	h.SetFindingStatusTool(fakeActs{}, fakeActs{})
 	h.SetUndoTool(fakeActs{})
 	h.SetRetestTool(&fakeRetester{})
+	h.SetSeverityTool(&fakeSeverities{})
 	h.SetActTools(MCPActServices{Fixes: fakeActs{}, Requests: fakeActs{}, Notifier: fakeActs{}})
 	seen := map[string]bool{}
 	check := func(name, module string) {

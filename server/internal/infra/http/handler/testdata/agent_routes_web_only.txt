@@ -440,10 +440,9 @@
 /api/v1/findings/{id}/retest-check/test POST not-yet
 /api/v1/findings/{id}/reviewer DELETE because a person decides who checks the work; an AI application may not choose or remove the reviewer of a finding
 /api/v1/findings/{id}/reviewer PUT because a person decides who checks the work; an AI application may not choose or remove the reviewer of a finding
-/api/v1/findings/{id}/severity PATCH not-yet
-/api/v1/findings/{id}/severity-requests/{request_id}/approve POST not-yet
-/api/v1/findings/{id}/severity-requests/{request_id}/cancel POST not-yet
-/api/v1/findings/{id}/severity-requests/{request_id}/reject POST not-yet
+/api/v1/findings/{id}/severity-requests/{request_id}/approve POST because a second person decides about a lower severity; an AI application never approves for them
+/api/v1/findings/{id}/severity-requests/{request_id}/cancel POST because a severity request is approved, rejected and cancelled on the page of its finding
+/api/v1/findings/{id}/severity-requests/{request_id}/reject POST because a second person decides about a lower severity; an AI application never rejects for them
 /api/v1/findings/{id}/sightings GET not-yet
 /api/v1/findings/{id}/source-records GET not-yet
 /api/v1/findings/{id}/story GET not-yet

@@ -341,13 +341,15 @@ function Outcome({ item }: { item: McpConfirmation }) {
   return (
     <Message
       title={
-        outcome === 'done'
-          ? t('mcp.confirm.done', 'Done')
-          : outcome === 'partly'
-            ? t('mcp.confirm.partly', 'Partly done')
-            : outcome === 'nothing_changed'
-              ? t('mcp.confirm.nothingChanged', 'Nothing changed')
-              : t('mcp.confirm.notDone', 'It did not work')
+        outcome === 'done' && counts.asked && !counts.done
+          ? t('mcp.confirm.waits', 'Waiting for approval')
+          : outcome === 'done'
+            ? t('mcp.confirm.done', 'Done')
+            : outcome === 'partly'
+              ? t('mcp.confirm.partly', 'Partly done')
+              : outcome === 'nothing_changed'
+                ? t('mcp.confirm.nothingChanged', 'Nothing changed')
+                : t('mcp.confirm.notDone', 'It did not work')
       }
       text={t('mcp.confirm.resultDesc', '{client} can see the result.', { client })}
       icon={outcome === 'done' ? 'ok' : outcome === 'nothing_changed' ? 'no' : 'warn'}

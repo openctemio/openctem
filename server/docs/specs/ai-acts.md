@@ -108,6 +108,13 @@ rights, and an organization, or a person for one application, switches asking on
   of a campaign that is kept away from AI applications and one that does not exist are all `not_found`, and say nothing else. The text
   a sensor wrote is not sent. `left_running` counts those that still run, and `poll_after_seconds` says when to ask again: 60, or 300
   when the newest of them has run for ten minutes. When none runs there is no time to ask again. Asking changes nothing.
+- **R8l.** `request_severity` changes the severity of one finding, or restores the one the scanners report, with a reason, by the
+  rules of the findings page ([severity override](../architecture/finding-severity-override.md)). A raise applies. What lowers the
+  severity applies only where the page would let this person decide alone: they hold `findings:approve`, the connection may decide
+  for them (R11d) and the approval policy asks for one person. Otherwise it becomes the same request as on the page, `state` is
+  `waiting`, and the answer says first that the severity has not changed. Approving, rejecting and cancelling a request stay on the
+  page. A pentest finding is refused: its severity is changed in its campaign. A change that applies counts as a status change for the
+  organization's choice, and every one counts as work on findings. Found with `find_tools`, not in the tool list.
 - **R9.** `report_fix` never closes a finding. The finding stays open as "fix applied" until a check or a person confirms the fix.
 - **R10.** `withdraw_request` withdraws a pending request of the person, filed by this application, in the console or through
   another application, at once. The finding does not change.
@@ -199,10 +206,10 @@ person choose and asking inside the application are planned.
 
 ### The record of a change
 
-- **R26.** A change to a finding that an application makes at once (`update_findings`, `report_fix`, and a
+- **R26.** A change to a finding that an application makes at once (`update_findings`, `report_fix`, and `request_severity`, and a
   `propose_finding_status` decision applied at once, R11d) is recorded with what puts
-  it back: the status, the reason for closing, the end of an acceptance, the assignee, the team it was given to and the tags,
-  each before and after; the
+  it back: the status, the reason for closing, the end of an acceptance, the assignee, the team it was given to, the tags, and
+  the severity with whether a person's override stood, each before and after; the
   person, the connection, the run, and the reason or note with e-mail addresses and secrets masked. A change the person confirmed
   on the page is their own and is not recorded.
   A call that lists its changes leaves one record for each finding it changed, with that finding's own reason; a finding
@@ -295,19 +302,27 @@ person choose and asking inside the application are planned.
   is not put back.
 - **R36.** Rights are read for each finding when its turn comes: the person may still work on it, and holds `findings:status`
   for a status (`findings:fix_apply` is enough to take back the start or the claim of a fix of their own), `findings:assign`
-  for the assignee and the team, `findings:write` for tags. Any of `findings:status`, `findings:fix_apply` and
-  `findings:assign` lets a person into the call. The former assignee returns only if they may still be assigned, else nobody.
+  for the assignee and the team, `findings:write` for tags, `findings:severity` for the severity. Any of `findings:status`,
+  `findings:fix_apply`, `findings:assign` and `findings:severity` lets a person into the call. The former assignee returns only if they may still be assigned, else nobody.
   Through the tool, an undo is each kind of work it puts back (status, assign): where the organization keeps one of them from
   AI, or asks first, that holds for the undo too, and the page names every value that goes back.
 - **R37.** Each change has its own result, and one that stays leaves the others: `undone`, `already_undone`, `changed`,
   `not_found` (no such record for this caller, another run, another connection through the tool, a finding out of sight: all
   alike), `not_allowed`, `merged` (with the finding that goes on), `deleted`, `too_old`, `not_undoable` (the finding was
-  closed before the change). Through the API, a run with none of the caller's changes among the ids answers 404.
+  closed before the change), `waiting_for_approval` and `severity_request_open` (R41). Through the API, a run with none of the caller's changes among the ids answers 404.
 - **R38.** The record is marked undone, with who and when, in the transaction of the change that puts the values back. Of two
   undos at once, one wins and the other reads `already_undone`. Undo adds to the history and removes nothing, and is not
   itself recorded.
 - **R39.** The answer of `update_findings`, `report_fix` and a `propose_finding_status` decision applied at once names, for
-  each finding it changed and recorded, its `change_id` and the `run_id`.
+  each finding it changed and recorded, its `change_id` and the `run_id`. So does `request_severity` when it applied.
+- **R40.** Taking back a severity change puts the override back as it was. Where none stood before, none stands after: the
+  finding has the severity the scanners report now, also when that changed meanwhile. Where a person's override stood, it stands
+  again with its severity, also when that equals what the scanners report. It is then an override of the person who takes the
+  change back; who set the earlier one, and why, stays in the history.
+- **R41.** Where taking back lowers the severity, the approval policy decides as for any other lowering. When a second person must
+  agree, the undo files their request and answers `waiting_for_approval`: the severity stays, and the change is marked undone only
+  when the request is approved, in the same transaction. Rejected, cancelled or expired, the change can be taken back again. While
+  another severity request of the finding is open, the answer is `severity_request_open` and nothing is done.
 
 ## Acceptance scenarios
 
@@ -399,6 +414,15 @@ person choose and asking inside the application are planned.
 25. **Another version** (R30): given a checked version match, when the recorded version changes, then the result is no longer
     current. A newer last seen time changes nothing.
 
+26. **A raise** (R8l): given a finding of severity medium, when the application of a member sets it to critical, then it is
+    critical, the scanners' medium is kept beside it, and the answer has a `change_id`.
+27. **Lowering waits** (R8l): given a policy that asks for a second person, when an application lowers a severity, then the finding
+    keeps it, one request waits on its page, and the answer says that the severity has not changed.
+28. **Taken back, no override before** (R40): given a raise of a finding without an override, when it is taken back, then the finding
+    has no override, not an override with the old value.
+29. **Taking back a raise waits** (R41): given the same policy, when a raise is taken back, then the finding stays raised until a
+    second person approves, and only then is the change marked undone.
+
 ## Permissions and isolation
 
 - A result needs `findings:comment`, reading it `findings:read`. What a false result can do: hide a finding from a list filtered by
@@ -410,6 +434,9 @@ person choose and asking inside the application are planned.
 - `request_retest` needs `findings:verify`, which also stands for closing: the tool only asks for a check, takes no status, target or
   check from the call, and reads each finding with the person's data scope first. What is left: an AI that was misled can use up the
   checks an organization may run at once (20) and send the check's traffic to targets in its scope.
+- `request_severity` needs `findings:severity` and a connection that may file requests. Lowering hides risk, so it never goes past
+  the approval policy: a requester's application cannot approve, and a change shown as a request is not applied later as a
+  decision. What is left: an AI that was misled can raise a severity at once; the person takes it back (R40).
 - `get_status` needs `findings:read`, as the list of checks on the page does, for every kind (R8k).
 - `report_fix` needs `findings:fix_apply`; `withdraw_request` needs `findings:write` or `findings:request`; a comment needs
   `findings:comment`. API keys cannot change anything.
@@ -442,6 +469,9 @@ person choose and asking inside the application are planned.
   empty when those are deleted. Rows are kept; no purge removes them yet. Two nullable columns, `undone_at` and `undone_by`
   (R38); existing rows are not undone.
 - `mcp_ai_changes.team_added_id`: the team a finding was given to by the change. It is written in the transaction that gives it.
+- `mcp_ai_changes.old_severity`, `new_severity`, `old_severity_override` and `new_severity_override`: nullable, filled only when the
+  change moved the severity or its override.
+- `finding_severity_requests.undo_change_id`: the change a request takes back (R41), empty for every other request.
 - One table, `finding_ai_results`: one row for each result, with how it is known, what it names as new evidence, the result it
   answered, whether the two contradict each other, the comment it came with, the label of the application, when and why it ended,
   and what a person said of it. At most one row of a finding has not ended. The database ends a result in the transaction of the change that makes it old, whoever makes
@@ -474,6 +504,7 @@ person choose and asking inside the application are planned.
 | 3e | `TestRequestRetestScopeRateRunning`, `TestRequestMany_SaysWhyAndNamesTheRunningRetest`, `TestMCP_RequestRetestEqualsTheConsole`, `TestMCP_RequestRetestStaysInItsLimits` |
 | R8j | `TestRequestRetest_SaysThatACleanCheckCanClose`, `TestRequestRetest_AsksWithWhatFollows`, `TestRequestRetest_HostileArguments`, `TestRequestRetest_NeedsAConnectionThatWasAllowedIt` |
 | R8k | `TestRetestStatus_EveryEnding`, `TestRetestStatus_WhenToAskAgain`, `TestRetestStatus_Arguments`, `TestRetestStatus_SendsNoSensorText`, `TestRequestRetest_SaysWhereToAsk` |
+| R8l, 26, 27 | `TestRequestSeverity_RaiseAppliesLoweringWaits`, `TestRequestSeverity_LowersOnlyForWhoMayDecideAlone`, `TestRequestSeverity_AWaitingRequestSaysNothingHasChanged`, `TestRequestSeverity_ThePageSaysThatItWaits`, `TestRequestSeverity_Refuses` |
 | 3f | `TestRetestStatus_NotFoundSaysNothing`, `TestMCP_StatusOfRetests` |
 | R12 | `TestMCP_ARepeatedCommentIsStoredOnce` |
 | R8c | `TestMCP_WhatFollowsAFixDoesNotEndWithTheCall` |
@@ -500,6 +531,8 @@ person choose and asking inside the application are planned.
 | R35, R8f | `TestUndo_TakesBackAnAssignment`, `TestUndo_AnAssignmentChangedSinceStays` |
 | R36 | `TestUndo_ReadsRightsFresh`, `TestUndo_AnAssignmentNeedsTheRightToAssign`, `TestUndo_FollowsTheKindsOfWhatItPutsBack`, `TestUndo_TheConfirmPageShowsEveryValue` |
 | R37 | `TestUndo_OtherTenantIs404`, `TestUndo_AnotherConnectionIsRefused`, `TestUndo_EachChangeHasItsOwnResult` |
+| R40, 28 | `TestUndoSeverity_TheOverrideComesBackExactly` |
+| R41, 29 | `TestUndoSeverity_ARaiseWaitsForTheSecondPerson`, `TestUndoSeverity_LeavesWhatItMayNotTouch` |
 | R38 | `TestUndo_ConcurrentHasOneWinner` |
 | R39 | `TestUndo_TheToolTakesBackItsOwnChanges`, `TestUndo_AnOwnDecision` |
 | Each rule number is used once | `TestAIActsRuleNumbersAreUnique` |

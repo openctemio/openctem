@@ -411,14 +411,17 @@ func carriedAnswer(tool *mcpTool, res *ActResult, id string) json.RawMessage {
 }
 
 // madeInPart takes over from the answer of a tool that it changed only some
-// of the records, so that the page does not say done either.
+// of the records, or none because a second person decides, so that the page
+// does not say done either.
 func (r *ActResult) madeInPart(answer json.RawMessage) {
 	var a struct {
 		State  string         `json:"state"`
 		Counts map[string]int `json:"counts"`
 	}
-	if json.Unmarshal(answer, &a) == nil && a.State == answerPartlyDone {
+	if err := json.Unmarshal(answer, &a); err == nil && a.State == answerPartlyDone {
 		r.Outcome, r.Counts = outcomePartly, a.Counts
+	} else if a.State == answerWaiting { // a second person decides; nothing changed yet
+		r.Counts = a.Counts
 	}
 }
 

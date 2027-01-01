@@ -1080,6 +1080,7 @@ finding_severity_requests.decided_at
 finding_severity_requests.decided_by
 finding_severity_requests.decision_note
 finding_severity_requests.requested_by
+finding_severity_requests.undo_change_id
 finding_severity_requests.via_id
 finding_sightings.first_receipt_id
 finding_sightings.last_command_id
@@ -1507,9 +1508,13 @@ mcp_ai_changes.finding_id
 mcp_ai_changes.new_acceptance_expires_at
 mcp_ai_changes.new_assignee_id
 mcp_ai_changes.new_closure_reason
+mcp_ai_changes.new_severity
+mcp_ai_changes.new_severity_override
 mcp_ai_changes.old_acceptance_expires_at
 mcp_ai_changes.old_assignee_id
 mcp_ai_changes.old_closure_reason
+mcp_ai_changes.old_severity
+mcp_ai_changes.old_severity_override
 mcp_ai_changes.team_added_id
 mcp_ai_changes.undone_at
 mcp_ai_changes.undone_by

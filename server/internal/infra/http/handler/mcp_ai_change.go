@@ -25,6 +25,7 @@ var mcpRecordedChanges = map[string]string{
 	// Recorded when the call decides; a call that files a request changes no
 	// field of the finding and so leaves no row.
 	toolNameProposeFindingStatus: argJustification,
+	toolNameRequestSeverity:      argReason,
 }
 
 // mcpUnrecordedChanges are the other changing tools, each with the reason

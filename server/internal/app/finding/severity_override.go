@@ -66,7 +66,10 @@ type ChangeSeverityInput struct {
 	// CanApprove: the caller holds findings:approve (the policy's single
 	// tier is open only to them).
 	CanApprove bool
-	Audit      audit.AuditContext
+	// RequestOnly: the caller was told that the change waits for a second
+	// person. When it would apply at once by now, it is refused.
+	RequestOnly bool
+	Audit       audit.AuditContext
 }
 
 // SeverityChangeResult is the outcome of a severity change: the finding as it
@@ -81,6 +84,9 @@ type SeverityChangeResult struct {
 // store is not wired.
 var ErrSeverityRequestsUnavailable = fmt.Errorf("%w: severity changes that need approval are not available", shared.ErrNotImplemented)
 
+// ErrSeverityWouldApply: a change meant as a request would apply at once.
+var ErrSeverityWouldApply = fmt.Errorf("%w: this change does not need a second person any more; nothing was changed, ask again", shared.ErrConflict)
+
 // severityWriter is the narrow writer of severity decisions
 // (*postgres.FindingRepository).
 func (s *VulnerabilityService) severityWriter() (vulnerability.SeverityWriter, error) {
@@ -91,10 +97,70 @@ func (s *VulnerabilityService) severityWriter() (vulnerability.SeverityWriter, e
 	return w, nil
 }
 
+// SeverityPlan is what a severity change would do now.
+type SeverityPlan struct {
+	Finding *vulnerability.Finding
+	To      vulnerability.Severity
+	// Nothing: the finding has this severity already.
+	Nothing bool
+	// Waits: the change lowers the severity and the approval policy does not
+	// let this person decide it alone, so it would become a request.
+	Waits bool
+}
+
+// severityJudgement is a checked severity change before anything is written.
+type severityJudgement struct {
+	SeverityPlan
+	actor  shared.ID
+	reason string
+	policy policyEvaluation
+}
+
+// PlanFindingSeverity says what ChangeFindingSeverity would do, without doing
+// it. It refuses what that refuses.
+func (s *VulnerabilityService) PlanFindingSeverity(ctx context.Context, in ChangeSeverityInput) (SeverityPlan, error) {
+	j, err := s.judgeSeverityChange(ctx, in)
+	if err != nil {
+		return SeverityPlan{}, err
+	}
+	return j.SeverityPlan, nil
+}
+
 // ChangeFindingSeverity changes a finding's effective severity: at once for
 // an upgrade or a downgrade the requester may decide alone, otherwise as a
 // pending request.
 func (s *VulnerabilityService) ChangeFindingSeverity(ctx context.Context, in ChangeSeverityInput) (*SeverityChangeResult, error) {
+	if in.Audit.ActorID == "" {
+		in.Audit.ActorID = in.ActorID
+	}
+	j, err := s.judgeSeverityChange(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	f := j.Finding
+	switch {
+	case j.Nothing:
+		return &SeverityChangeResult{Finding: f, Applied: true}, nil
+	case j.Waits:
+		req, err := s.requestSeverityChange(ctx, f, j.To, in.Restore, j.reason, j.actor, j.policy, nil, in.Audit)
+		if err != nil {
+			return nil, err
+		}
+		return &SeverityChangeResult{Finding: f, Request: req}, nil
+	case in.RequestOnly:
+		return nil, ErrSeverityWouldApply
+	}
+	expected := f.Severity()
+	if err := s.applySeverityDecision(ctx, f, j.To, in.Restore, j.reason, j.actor, expected); err != nil {
+		return nil, err
+	}
+	s.recordSeverityChanged(ctx, f, expected, j.reason, j.actor, nil, in.Audit)
+	return &SeverityChangeResult{Finding: f, Applied: true}, nil
+}
+
+// judgeSeverityChange checks a severity change and says whether it applies at
+// once or waits for a second person.
+func (s *VulnerabilityService) judgeSeverityChange(ctx context.Context, in ChangeSeverityInput) (*severityJudgement, error) {
 	f, err := s.getFindingWithTenantCheck(ctx, in.FindingID, in.TenantID)
 	if err != nil {
 		return nil, err
@@ -104,24 +170,20 @@ func (s *VulnerabilityService) ChangeFindingSeverity(ctx context.Context, in Cha
 	if want, ok := vulnerability.ExpectedRowVersion(ctx, f.ID()); ok && f.HasRowVersion() && f.RowVersion() != want {
 		return nil, &vulnerability.FindingConflictError{FindingID: f.ID(), Current: f}
 	}
-	actor, err := shared.IDFromString(in.ActorID)
-	if err != nil {
+	j := &severityJudgement{SeverityPlan: SeverityPlan{Finding: f}}
+	if j.actor, err = shared.IDFromString(in.ActorID); err != nil {
 		return nil, fmt.Errorf("%w: a severity change needs an authenticated person", shared.ErrValidation)
 	}
-	if in.Audit.ActorID == "" {
-		in.Audit.ActorID = in.ActorID
-	}
-	reason, err := vulnerability.NormalizeSeverityReason(in.Reason)
-	if err != nil {
+	if j.reason, err = vulnerability.NormalizeSeverityReason(in.Reason); err != nil {
 		return nil, err
 	}
-	target, err := severityTarget(f, in.Restore, in.Severity)
-	if err != nil {
+	if j.To, err = severityTarget(f, in.Restore, in.Severity); err != nil {
 		return nil, err
 	}
-	if target == f.Severity() && !in.Restore {
+	if j.To == f.Severity() && !in.Restore {
 		// The severity is already this one: nothing to decide.
-		return &SeverityChangeResult{Finding: f, Applied: true}, nil
+		j.Nothing = true
+		return j, nil
 	}
 	if s.severityRequests != nil {
 		pending, err := s.severityRequests.Pending(ctx, f.TenantID(), f.ID())
@@ -132,31 +194,21 @@ func (s *VulnerabilityService) ChangeFindingSeverity(ctx context.Context, in Cha
 			return nil, vulnerability.ErrPendingRequestExists
 		}
 	}
-
-	if vulnerability.IsSeverityDowngrade(f.Severity(), target) {
-		ev, err := s.evaluateFindingRequest(ctx, f, approvalpolicy.KindFalsePositive, actor, false, in.CanApprove)
-		if err != nil {
-			return nil, err
-		}
-		if !ev.result.SinglePerson() {
-			if n := utf8.RuneCountInString(reason); n < ev.result.MinNoteLength {
-				return nil, fmt.Errorf("%w: this change needs a reason of at least %d characters (%s tier)",
-					shared.ErrValidation, ev.result.MinNoteLength, ev.result.Tier)
-			}
-			req, err := s.requestSeverityChange(ctx, f, target, in.Restore, reason, actor, ev, in.Audit)
-			if err != nil {
-				return nil, err
-			}
-			return &SeverityChangeResult{Finding: f, Request: req}, nil
-		}
+	if !vulnerability.IsSeverityDowngrade(f.Severity(), j.To) {
+		return j, nil
 	}
-
-	expected := f.Severity()
-	if err := s.applySeverityDecision(ctx, f, target, in.Restore, reason, actor, expected); err != nil {
+	if j.policy, err = s.evaluateFindingRequest(ctx, f, approvalpolicy.KindFalsePositive, j.actor, false, in.CanApprove); err != nil {
 		return nil, err
 	}
-	s.recordSeverityChanged(ctx, f, expected, reason, actor, nil, in.Audit)
-	return &SeverityChangeResult{Finding: f, Applied: true}, nil
+	if j.policy.result.SinglePerson() {
+		return j, nil
+	}
+	if n := utf8.RuneCountInString(j.reason); n < j.policy.result.MinNoteLength {
+		return nil, fmt.Errorf("%w: this change needs a reason of at least %d characters (%s tier)",
+			shared.ErrValidation, j.policy.result.MinNoteLength, j.policy.result.Tier)
+	}
+	j.Waits = true
+	return j, nil
 }
 
 // severityTarget is the effective severity a change asks for.
@@ -172,6 +224,15 @@ func severityTarget(f *vulnerability.Finding, restore bool, sev string) (vulnera
 		return "", fmt.Errorf("%w: %w", shared.ErrValidation, err)
 	}
 	return target, nil
+}
+
+// setRequestedSeverity applies an approved request to f in memory. A request
+// that takes back a change brings the override back exactly.
+func setRequestedSeverity(f *vulnerability.Finding, req *vulnerability.SeverityRequest, author shared.ID, now time.Time) error {
+	if req.UndoChangeID != nil && !req.Restore {
+		return f.ReinstateSeverityOverride(req.RequestedSeverity, req.Reason, author, now)
+	}
+	return setSeverity(f, req.RequestedSeverity, req.Restore, req.Reason, author, now)
 }
 
 // setSeverity applies the decision to f in memory.
@@ -233,9 +294,10 @@ func (s *VulnerabilityService) recomputePriority(ctx context.Context, f *vulnera
 }
 
 // requestSeverityChange stores a downgrade that waits for approval, records
-// it and tells the people who may approve it.
+// it and tells the people who may approve it. undoes is the change of an AI
+// application it takes back, if any.
 func (s *VulnerabilityService) requestSeverityChange(ctx context.Context, f *vulnerability.Finding, target vulnerability.Severity,
-	restore bool, reason string, actor shared.ID, ev policyEvaluation, actx audit.AuditContext,
+	restore bool, reason string, actor shared.ID, ev policyEvaluation, undoes *shared.ID, actx audit.AuditContext,
 ) (*vulnerability.SeverityRequest, error) {
 	if s.severityRequests == nil {
 		return nil, ErrSeverityRequestsUnavailable
@@ -255,7 +317,7 @@ func (s *VulnerabilityService) requestSeverityChange(ctx context.Context, f *vul
 		RequestedSeverity: target, PreviousSeverity: f.Severity(), Restore: restore,
 		Reason: reason, RequestedBy: &by, Status: vulnerability.ApprovalStatusPending,
 		Tier: string(ev.result.Tier), RequiredApprovals: required,
-		DecideBy: now.Add(within), CreatedAt: now,
+		DecideBy: now.Add(within), CreatedAt: now, UndoChangeID: undoes,
 	}
 	if err := s.severityRequests.Create(ctx, req); err != nil {
 		return nil, err
@@ -417,8 +479,13 @@ func (s *VulnerabilityService) ApproveSeverityRequest(ctx context.Context, in De
 		func(prior []approvalpolicy.Signoff) (bool, error) { return res.Sign(approver, prior) },
 		func(ctx context.Context, tw vulnerability.SeverityWriter) error {
 			// Only the last approval changes the finding.
-			if err := setSeverity(f, req.RequestedSeverity, req.Restore, req.Reason, author, now); err != nil {
+			if err := setRequestedSeverity(f, req, author, now); err != nil {
 				return err
+			}
+			if req.UndoChangeID != nil {
+				ctx = vulnerability.WithAIUndo(ctx, vulnerability.AIUndo{
+					TenantID: f.TenantID(), ChangeID: *req.UndoChangeID, FindingID: f.ID(), ActorID: author,
+				})
 			}
 			return tw.SaveSeverityDecision(ctx, f, req.PreviousSeverity, false)
 		})

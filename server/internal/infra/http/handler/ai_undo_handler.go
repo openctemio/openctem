@@ -119,5 +119,7 @@ func undoRightsOf(ctx context.Context) finding.UndoRights {
 		FixApply: has(permission.FindingsFixApply),
 		Assign:   has(permission.FindingsAssign),
 		Write:    has(permission.FindingsWrite),
+		Severity: has(permission.FindingsSeverity),
+		Approve:  mayDecideSeverity(ctx),
 	}
 }

@@ -40,6 +40,15 @@ The answer is the finding with its recomputed `priority_class`,
 `priority_class_reason`, `sla_deadline`, `source_severity`,
 `severity_override` and `pending_severity_request`.
 
+## Through an AI application
+
+The tool `request_severity` makes the same change for the person who connected
+the application, with the same service and the same policy
+([R8l](../specs/ai-acts.md)). A change that applied is recorded and can be taken
+back for 30 days ([R40, R41](../specs/ai-acts.md)): the override returns to what
+it was, and where that lowers the severity the policy decides again. A request
+that takes a change back names it in `finding_severity_requests.undo_change_id`.
+
 ## Recompute
 
 On an applied change, for an open finding, the service runs the same
@@ -119,6 +128,7 @@ Withdraw (the requester).
 ## Key files
 
 - `server/internal/app/finding/severity_override.go`
+- `server/internal/app/finding/ai_undo_severity.go`, `server/internal/infra/http/handler/mcp_request_severity.go`
 - `server/internal/infra/postgres/finding_severity_override.go`, `finding_severity_columns.go`
 - `server/internal/infra/http/handler/finding_severity_handler.go`
 - `server/internal/app/sla/applier.go` (`RelaxForDecision`)
