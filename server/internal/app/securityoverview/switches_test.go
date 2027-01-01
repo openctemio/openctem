@@ -129,3 +129,38 @@ func TestOverview_UnreadableModeIsNotOff(t *testing.T) {
 		t.Fatal("an unreadable policy must fail the overview, not read as off")
 	}
 }
+
+// The leaked key check is listed with a link to its one switch. Off is the
+// default and only "on" reads as changed from it; a server that forbids it
+// shows off, set by the platform, whatever the organization stored.
+func TestSwitches_LeakedKeyCheck(t *testing.T) {
+	now := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
+	s := tenant.DefaultSettings()
+	for _, want := range []string{"off", "on"} {
+		s.Security.CheckLeakedKeys = want == "on"
+		sw := switchByID(t, Switches(s, nil, false, "", nil, now), SwitchLeakedKeyCheck)
+		if sw.State != want || sw.Tightened != (want == "on") || sw.Source != "" || sw.Link != "/settings/leaked-credentials" {
+			t.Errorf("stored %s: %+v", want, sw)
+		}
+	}
+
+	org, err := tenant.NewTenant("Example", "example", shared.NewID().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored := org.TypedSettings()
+	stored.Security.CheckLeakedKeys = true
+	// Stored on, then forbidden by the server.
+	if err := org.UpdateSecuritySettings(stored.Security); err != nil {
+		t.Fatal(err)
+	}
+	svc := NewService(oneTenant{org}, nil)
+	svc.SetKeyCheckForbidden(true)
+	o, err := svc.Get(context.Background(), org.ID())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sw := switchByID(t, o.Switches, SwitchLeakedKeyCheck); sw.State != "off" || sw.Tightened || sw.Source != SwitchSourcePlatform {
+		t.Errorf("forbidden by the server: %+v", sw)
+	}
+}

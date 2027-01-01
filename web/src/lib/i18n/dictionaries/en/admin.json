@@ -930,6 +930,7 @@
   "admin.config.item.ADMIN_PUBLIC_URL": "Console address",
   "admin.config.item.APP_URL": "Public address",
   "admin.config.item.AUDIT_RETENTION_DAYS": "Audit retention (days)",
+  "admin.config.item.LEAKED_KEY_CHECK_DISABLED": "Forbid checking whether leaked keys work",
   "admin.config.item.LOG_LEVEL": "Log level",
   "admin.config.item.MANAGED_SERVICE": "Managed service defaults",
   "admin.config.item.OPENCTEM_PLANE": "API plane",

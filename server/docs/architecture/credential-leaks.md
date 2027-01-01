@@ -174,6 +174,28 @@ create and ingest endpoints). Values kept before the setting was turned off
 stay until the credential is deleted; the start-up sealing of legacy plaintext
 rows encrypts them as they are.
 
+## Checking whether keys found in code still work
+
+An organization setting, `check_leaked_keys` in the security settings, says
+whether scans may ask a key's issuer whether a key found in source code still
+works. No scan checks a key yet; this is the switch
+(spec: `docs/specs/leaked-key-check.md`).
+
+- Off by default. Only the organization's owner changes it, with
+  `PATCH /api/v1/tenants/{tenant}/settings/security` and a recent second
+  factor. Administrators, members, API keys and AI connections get 403.
+- Every change is audited (`tenant.leaked_key_check_changed`, critical) and
+  the other owners and administrators are told in the app.
+- `LEAKED_KEY_CHECK_DISABLED=true` forbids it for every organization. The
+  server administrator can never turn it on. Turning it on is refused while
+  forbidden; a choice stored before is kept but not in effect, and turning it
+  off still works. Code that acts on the setting reads
+  `TenantService.KeyCheckOn`, which answers false when forbidden or when the
+  organization cannot be read.
+- The switch is on Settings > Leaked credentials (not behind the credentials
+  module: code scans find keys either way). The security overview shows the
+  value and links there.
+
 ## Threat model
 
 - **Cross-tenant correlation** (database reader, insider, backup): fingerprints

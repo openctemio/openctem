@@ -681,11 +681,10 @@ const coreSettingsNav: SettingsNavGroup[] = [
         id: 'leaked-credentials',
         title: 'Leaked credentials',
         menuTitle: 'Leaked credentials',
-        description: 'Whether imported leaked passwords, tokens and keys are kept.',
+        description: 'Whether found keys are checked and imported secrets are kept.',
         url: '/settings/leaked-credentials',
         icon: KeyRound,
         permission: Permission.TeamUpdate,
-        module: 'credentials',
         keywords: [
           'credentials',
           'leak',

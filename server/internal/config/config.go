@@ -106,6 +106,11 @@ type Config struct {
 	// never tenant-overridable.
 	Scope ScopeConfig
 
+	// LeakedKeyCheckDisabled (LEAKED_KEY_CHECK_DISABLED, default false)
+	// forbids every organization to check whether keys found in its source
+	// code still work. It can only forbid: it never turns the check on.
+	LeakedKeyCheckDisabled bool
+
 	// GitHubApp is the deployment's GitHub App that posts CI checks and pull
 	// request comments (RFC-077). Off unless every value is set.
 	GitHubApp GitHubAppConfig
@@ -1663,6 +1668,9 @@ func LoadWithExtensionKeys(extensionKeys []string) (*Config, error) {
 	dbMaxOpen := getEnvInt("DB_MAX_OPEN_CONNS", 25)
 
 	cfg := &Config{
+		// A value that is not a boolean stops startup (checkEnvironment),
+		// so it is never read as "not forbidden".
+		LeakedKeyCheckDisabled: getEnvBool("LEAKED_KEY_CHECK_DISABLED", false),
 		App: AppConfig{
 			Name:   getEnv("APP_NAME", "openctem"),
 			Env:    appEnv(),

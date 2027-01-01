@@ -776,10 +776,10 @@ export const routePermissions: Record<string, RoutePermissionConfig> = {
   '/settings/vulnerability-matching': {
     permission: Permission.TeamUpdate,
   },
-  // Leaked-credential policy (whether secret values are kept): owners and admins.
+  // Leaked keys and credentials: owners and admins. Not behind the credentials
+  // module: code scans find keys whether or not that module is on.
   '/settings/leaked-credentials': {
     permission: Permission.TeamUpdate,
-    module: Module.Credentials,
   },
   // Emerging-threat alert policy: owners and admins.
   '/settings/emerging-threats': {

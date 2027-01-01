@@ -29,6 +29,7 @@ const (
 	SwitchProofToClose       = "findings.proof_to_close"
 	SwitchRetestAutoResolve  = "findings.retest_closes"
 	SwitchVulnMatching       = "findings.vuln_matching"
+	SwitchLeakedKeyCheck     = "findings.leaked_key_check"
 	SwitchScanApproval       = "scanning.scan_approval"
 	SwitchReviewBeforeInv    = "scanning.review_before_inventory"
 	SwitchCIScopeProof       = "scanning.ci_scope_requires_proof"
@@ -160,6 +161,11 @@ var switchSpecs = []switchSpec{
 	{SwitchVulnMatching, SwitchGroupFindings, string(audit.ActionTenantVulnMatchingUpdated), "/settings/vulnerability-matching",
 		func(s tenant.Settings, _ time.Time) (string, bool) {
 			return onOff(s.VulnMatching.Enabled), !s.VulnMatching.Enabled
+		}},
+	// Off by default; "on" is what the organization asked for beyond it.
+	{SwitchLeakedKeyCheck, SwitchGroupFindings, string(audit.ActionTenantKeyCheckChanged), "/settings/leaked-credentials",
+		func(s tenant.Settings, _ time.Time) (string, bool) {
+			return onOff(s.Security.CheckLeakedKeys), s.Security.CheckLeakedKeys
 		}},
 	{SwitchScanApproval, SwitchGroupScanning, string(audit.ActionScanGovernanceModeChanged), "/settings/scanning/scan-approval",
 		func(s tenant.Settings, _ time.Time) (string, bool) {

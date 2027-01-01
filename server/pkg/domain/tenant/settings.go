@@ -309,6 +309,12 @@ type SecuritySettings struct {
 	AllowSensorInteractsh      bool `json:"allow_sensor_interactsh,omitempty"`
 	AllowSensorCustomTemplates bool `json:"allow_sensor_custom_templates,omitempty"`
 
+	// CheckLeakedKeys lets a scan check whether a key found in source code
+	// still works, by asking the key's issuer from the sensor. Off until the
+	// organization's owner turns it on; the server can forbid it but not
+	// turn it on.
+	CheckLeakedKeys bool `json:"check_leaked_keys,omitempty"`
+
 	// ToolHTTPUserAgent and ForbidToolInsecureTLS are the organization's
 	// layer of the tools' HTTP settings (api RFC-060 §4.1): a User-Agent its
 	// sensors' tools send unless a sensor's local policy forces one, and a
