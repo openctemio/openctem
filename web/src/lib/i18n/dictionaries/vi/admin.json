@@ -599,6 +599,7 @@
   "admin.auditAction.platform.deployment_region_set": "Đã đặt khu vực của hệ thống",
   "admin.auditAction.platform.email_settings_changed": "Đã đổi thiết lập email",
   "admin.auditAction.platform.email_tenant_relay_changed": "Đã đổi máy chủ email của các tổ chức",
+  "admin.auditAction.platform.feed_delivery_auto_relay": "Tự chuyển sang nhận dữ liệu qua sensor chuyển tiếp",
   "admin.auditAction.platform.feed_delivery_changed": "Đã đổi cách nhận nguồn dữ liệu",
   "admin.auditAction.platform.feed_freshness_limits_changed": "Đã đổi giới hạn độ cũ của nguồn dữ liệu",
   "admin.auditAction.platform.feed_relay_sensor_designated": "Đã chọn sensor chuyển tiếp khi nó đăng ký",

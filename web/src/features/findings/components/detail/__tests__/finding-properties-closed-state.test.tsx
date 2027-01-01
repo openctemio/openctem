@@ -174,3 +174,44 @@ describe('FindingProperties automatic closure reason', () => {
     expect(screen.queryByText('u-1')).toBeNull()
   })
 })
+
+describe('FindingProperties: who closed it', () => {
+  const at = '2026-11-02T10:00:00Z'
+  const binh = { kind: 'person' as const, id: 'u1', name: 'Tran Binh' }
+
+  it('names who closed it under the date', () => {
+    renderState('resolved', { resolvedAt: at, steps: { closed: { by: binh, at } } })
+    expect(rowValue('Resolved')).toHaveTextContent('Tran Binh')
+  })
+
+  it('says the same person reported the fix and closed it', () => {
+    renderState('resolved', {
+      resolvedAt: at,
+      steps: { closed: { by: binh, at }, fix_reported: { by: binh, at } },
+    })
+    expect(rowValue('Resolved')).toHaveTextContent('Same person who reported the fix')
+  })
+
+  it.each([
+    ['retest', 'Automatic, because the retest passed'],
+    ['covered_scan', 'Automatic, because a scan no longer found it'],
+    ['source', 'Automatic, because its source reports it fixed'],
+    ['vex', 'Automatic, from a VEX statement'],
+    ['import', 'Automatic, from an import'],
+  ] as const)('says why the platform closed it: %s', (reason, words) => {
+    renderState('resolved', {
+      resolvedAt: at,
+      steps: { closed: { by: { kind: 'automatic', reason }, at } },
+    })
+    expect(rowValue('Resolved')).toHaveTextContent(words)
+  })
+
+  it('says nobody recorded who, never guesses', () => {
+    renderState('false_positive', {
+      resolvedAt: at,
+      resolvedBy: 'u9',
+      steps: { closed: { by: { kind: 'unknown' } } },
+    })
+    expect(rowValue('Marked false positive')).toHaveTextContent('Nobody recorded who')
+  })
+})

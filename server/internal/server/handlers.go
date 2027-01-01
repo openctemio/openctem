@@ -770,6 +770,12 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		}
 		if svc.MoveFollowers != nil {
 			mcpHandler.SetFindingStatusTool(svc.Vulnerability, svc.MoveFollowers)
+			if svc.FindingActions != nil {
+				mcpHandler.SetFindingAssigners(svc.Vulnerability, svc.FindingActions)
+			}
+		}
+		if svc.Retest != nil {
+			mcpHandler.SetRetestTool(svc.Retest)
 		}
 		mcpConnections.SetPresser(mcpHandler)
 		setMCPActLimits(mcpHandler, middleware.NewRedisAuthRateLimitBackend(deps.RedisClient, log), log)
@@ -876,6 +882,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		FindingActions: findingActionsHandler,
 		FindingRetest: func() *handler.FindingRetestHandler {
 			h := handler.NewFindingRetestHandler(svc.Retest, log)
+			h.SetPeople(repos.User)
 			if svc.Pentest != nil {
 				h.SetManualRetestSource(svc.Pentest) // pentest testers' retests join the history
 			}
@@ -2581,11 +2588,8 @@ func bootstrapSession(cfg *config.Config, svc *Services, h routes.Handlers) hand
 	if svc.Vulnerability != nil {
 		vulns := svc.Vulnerability
 		boot.PendingApprovalCount = func(ctx context.Context, tenantID shared.ID) (int, error) {
-			page, err := vulns.ListApprovals(ctx, tenantID.String(), string(vulnerability.ApprovalStatusPending), "", 1, 1)
-			if err != nil {
-				return 0, err
-			}
-			return int(page.StatusCounts[vulnerability.ApprovalStatusPending]), nil
+			// Only asked for a person with findings:approve.
+			return vulns.CountApprovalsToDecide(ctx, tenantID.String(), middleware.GetUserID(ctx), true)
 		}
 		boot.ReadyToCloseCount = func(ctx context.Context, tenantID shared.ID) (int, error) {
 			return vulns.CountClosureProposals(ctx, tenantID.String())

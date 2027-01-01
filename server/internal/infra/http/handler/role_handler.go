@@ -13,6 +13,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
+	"github.com/openctemio/openctem/server/pkg/domain/aiperm"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/role"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -380,7 +381,7 @@ func assertCanGrantPermissions(ctx context.Context, requested []string) *apierro
 	for _, p := range middleware.GetPermissions(ctx) {
 		held[p] = true
 	}
-	for _, p := range requested {
+	for _, p := range aiperm.CanonicalAll(requested) {
 		if !permission.Covers(func(q string) bool { return held[q] }, p) {
 			return apierror.Forbidden("cannot grant a permission you do not hold: " + p)
 		}
@@ -404,6 +405,8 @@ func (h *RoleHandler) CreateRole(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Current names, each once, before they are counted or checked.
+	req.Permissions = aiperm.CanonicalAll(req.Permissions)
 	if err := h.validator.Validate(req); err != nil {
 		h.handleValidationError(w, err)
 		return
@@ -505,6 +508,8 @@ func (h *RoleHandler) UpdateRole(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Current names, each once, before they are counted or checked.
+	req.Permissions = aiperm.CanonicalAll(req.Permissions)
 	if err := h.validator.Validate(req); err != nil {
 		h.handleValidationError(w, err)
 		return
@@ -885,6 +890,9 @@ func (h *RoleHandler) GetMyPermissions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Both spellings of the renamed ones: an open tab of the previous web
+	// console compares the old names.
+	permissions = aiperm.WithBothSpellings(permissions)
 	resp := map[string]any{
 		"permissions": permissions,
 		"count":       len(permissions),

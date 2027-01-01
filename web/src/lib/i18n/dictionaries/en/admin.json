@@ -599,6 +599,7 @@
   "admin.auditAction.platform.deployment_region_set": "Region of the installation set",
   "admin.auditAction.platform.email_settings_changed": "Email settings changed",
   "admin.auditAction.platform.email_tenant_relay_changed": "Email servers of organizations changed",
+  "admin.auditAction.platform.feed_delivery_auto_relay": "Feed delivery switched to the relay by itself",
   "admin.auditAction.platform.feed_delivery_changed": "Feed delivery changed",
   "admin.auditAction.platform.feed_freshness_limits_changed": "Age limits of the feeds changed",
   "admin.auditAction.platform.feed_relay_sensor_designated": "Relay sensor chosen when it enrolled",

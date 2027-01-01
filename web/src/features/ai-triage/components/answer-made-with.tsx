@@ -16,7 +16,7 @@ import type { AnswerSettings } from '../types'
 
 /**
  * What an AI answer was made with, on one line that opens (API docs:
- * specs/ai-answer-settings.md). The API sends it only with ai_triage:read and
+ * specs/ai-answer-settings.md). The API sends it only with ai:runs:read and
  * for answers it was kept for; without it nothing renders.
  */
 export function AnswerMadeWith({ settings }: { settings?: AnswerSettings }) {

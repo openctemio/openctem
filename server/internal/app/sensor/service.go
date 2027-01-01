@@ -1318,6 +1318,16 @@ func (s *SensorService) DeleteSensor(ctx context.Context, tenantID, sensorID str
 
 	sensorName := a.Name
 
+	// Stop it authenticating and claiming first, then take back what it
+	// holds: the delete only clears the holder, which would leave that work
+	// waiting for its lease to run out.
+	a.Disable("deleted")
+	if err := s.repo.Update(ctx, a); err != nil {
+		return err
+	}
+	s.releaseCommands(ctx, a, "deleted",
+		commanddom.SensorDeletedRequeuedMessage, commanddom.SensorDeletedFailedMessage, auditCtx)
+
 	if err := s.repo.Delete(ctx, tid, aid); err != nil {
 		return err
 	}
@@ -2019,16 +2029,25 @@ func (s *SensorService) DisableSensor(ctx context.Context, tenantID, sensorID, r
 // failure here cannot undo the revocation; it is logged, and the lease
 // reaper takes the commands back when their lease runs out.
 func (s *SensorService) releaseHeldCommands(ctx context.Context, a *sensordom.Sensor, auditCtx *auditapp.AuditContext) {
-	if s.holders == nil || a == nil || a.TenantID == nil {
+	if a == nil {
 		return
 	}
-	var why, requeueMsg, failMsg string
 	switch a.Status {
 	case sensordom.SensorStatusRevoked:
-		why, requeueMsg, failMsg = "revoked", commanddom.SensorRevokedRequeuedMessage, commanddom.SensorRevokedFailedMessage
+		s.releaseCommands(ctx, a, "revoked",
+			commanddom.SensorRevokedRequeuedMessage, commanddom.SensorRevokedFailedMessage, auditCtx)
 	case sensordom.SensorStatusDisabled:
-		why, requeueMsg, failMsg = "disabled", commanddom.SensorDisabledRequeuedMessage, commanddom.SensorDisabledFailedMessage
-	default:
+		s.releaseCommands(ctx, a, "disabled",
+			commanddom.SensorDisabledRequeuedMessage, commanddom.SensorDisabledFailedMessage, auditCtx)
+	}
+}
+
+// releaseCommands re-queues or fails the commands a holds; why is the word the
+// log and the audit record carry.
+func (s *SensorService) releaseCommands(ctx context.Context, a *sensordom.Sensor, why, requeueMsg, failMsg string,
+	auditCtx *auditapp.AuditContext,
+) {
+	if s.holders == nil || a.TenantID == nil {
 		return
 	}
 	released, err := s.holders.ReleaseHeldBySensor(ctx, *a.TenantID, a.ID, requeueMsg, failMsg)

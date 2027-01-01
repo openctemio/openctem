@@ -240,6 +240,8 @@ func registerAdminRoutes(
 	if h.AdminAuth != nil || h.AdminConsole != nil {
 		consoleRL := newAuthRateLimiter("console")
 		loginRL := consoleRL.LoginMiddleware()
+		// Password and code checks: a correct one does not count.
+		signInRL := consoleRL.SignInMiddleware()
 		// The same chain as every other authenticated console route, so a
 		// super administrator's password, factor and elevation changes are
 		// written ahead too.
@@ -250,15 +252,15 @@ func registerAdminRoutes(
 				r.GET("/validate", h.AdminAuth.Validate, authed)
 			}
 			if h.AdminConsole != nil {
-				r.POST("/login", h.AdminConsole.Login, preSession(crossSite, loginRL)...)
-				r.POST("/mfa", h.AdminConsole.VerifyMFA, preSession(crossSite, loginRL)...)
+				r.POST("/login", h.AdminConsole.Login, preSession(crossSite, signInRL)...)
+				r.POST("/mfa", h.AdminConsole.VerifyMFA, preSession(crossSite, signInRL)...)
 				r.POST("/logout", h.AdminConsole.Logout, preSession(crossSite)...)
 				r.POST("/password", h.AdminConsole.ChangePassword, consoleRL.PasswordMiddleware(), authed)
 				// Security keys and recovery codes (RFC-078). The sign-in steps
 				// share the TOTP step's login bucket and pending cookie.
 				r.POST("/webauthn/session/options", h.AdminConsole.WebAuthnLoginOptions, preSession(crossSite, loginRL)...)
-				r.POST("/webauthn/session", h.AdminConsole.WebAuthnLogin, preSession(crossSite, loginRL)...)
-				r.POST("/recovery", h.AdminConsole.RecoveryLogin, preSession(crossSite, loginRL)...)
+				r.POST("/webauthn/session", h.AdminConsole.WebAuthnLogin, preSession(crossSite, signInRL)...)
+				r.POST("/recovery", h.AdminConsole.RecoveryLogin, preSession(crossSite, signInRL)...)
 				r.GET("/factors", h.AdminConsole.Factors, authed)
 				r.POST("/webauthn/credentials/options", h.AdminConsole.WebAuthnRegisterOptions, authed, freshStepUp("webauthn.register"))
 				r.POST("/webauthn/credentials", h.AdminConsole.WebAuthnRegister, authed)

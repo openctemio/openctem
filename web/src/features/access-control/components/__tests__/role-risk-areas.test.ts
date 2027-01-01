@@ -10,7 +10,17 @@ import { useRoleWords } from '../role-risk'
  * before ":") has a label in both languages, so a role's summary never shows
  * a raw identifier such as "Ai work".
  */
-const SERVER_AREAS = [...new Set(Object.values(Permission).map((p) => p.split(':')[0]))]
+// The AI permissions were renamed to `ai:...`; the server keeps their areas
+// under the earlier families, which have words.
+const AI_AREAS = ['access', 'connections', 'knowledge', 'settings', 'triage', 'work']
+const SERVER_AREAS = [
+  ...new Set([
+    ...Object.values(Permission)
+      .map((p) => p.split(':')[0])
+      .filter((area) => area !== 'ai'),
+    ...AI_AREAS.map((a) => `ai_${a}`),
+  ]),
+]
 
 describe('role summary area labels', () => {
   it('knows the areas the server can send', () => {

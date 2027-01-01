@@ -10,6 +10,7 @@ import (
 
 	"github.com/lib/pq"
 
+	"github.com/openctemio/openctem/server/pkg/domain/aiperm"
 	"github.com/openctemio/openctem/server/pkg/domain/apikey"
 	"github.com/openctemio/openctem/server/pkg/domain/limits"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -63,7 +64,7 @@ func (r *APIKeyRepository) Create(ctx context.Context, key *apikey.APIKey) error
 		key.Description(),
 		key.KeyHash(),
 		key.KeyPrefix(),
-		pq.Array(key.Scopes()),
+		pq.Array(aiperm.StoredAll(key.Scopes())),
 		key.RateLimit(),
 		string(key.Status()),
 		key.ExpiresAt(),
@@ -289,7 +290,7 @@ func (r *APIKeyRepository) Update(ctx context.Context, key *apikey.APIKey) error
 		key.ID().String(),
 		key.Name(),
 		key.Description(),
-		pq.Array(key.Scopes()),
+		pq.Array(aiperm.StoredAll(key.Scopes())),
 		key.RateLimit(),
 		string(key.Status()),
 		key.ExpiresAt(),

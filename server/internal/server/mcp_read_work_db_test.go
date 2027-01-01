@@ -172,6 +172,56 @@ func TestMCP_MyWorkEqualsTheInbox(t *testing.T) {
 	}
 }
 
+// A person who may approve reads through their application the same requests
+// that wait for them on the page, and the application still cannot decide them.
+func TestMCP_MyWorkShowsTheRequestsThePersonMayDecide(t *testing.T) {
+	r := newMCPRequestRig(t)
+	approver := r.person(r.tenantA, r.slugA, "admin", mcpoauth.ScopeFindingsRead)
+	asker := r.person(r.tenantA, r.slugA, "fixer", mcpoauth.ScopeFindingsRead)
+	theirs, own := r.seedFinding(r.tenantA, r.assetIn), r.seedFinding(r.tenantA, r.assetIn)
+	waiting := r.requestBy(asker, theirs)
+	r.exec(`INSERT INTO finding_status_approvals (id, tenant_id, finding_id, requested_status, requested_by, justification, status)
+		VALUES ($1, $2, $3, 'false_positive', $4, 'mine', 'pending')`, r.uid(), r.tenantA.String(), own, approver.id.String())
+
+	type answer struct {
+		NotIncluded []string         `json:"not_included"`
+		Note        string           `json:"to_decide_note"`
+		Waiting     map[string]int64 `json:"waiting"`
+		Data        struct {
+			ToDecide []struct {
+				ID      string `json:"id"`
+				Finding string `json:"finding_id"`
+				URL     string `json:"console_url"`
+			} `json:"to_decide"`
+		} `json:"untrusted_data"`
+	}
+	ask := func(p mcpPerson) (a answer) {
+		t.Helper()
+		_, body := r.appCall(p, "my_work", map[string]any{})
+		if err := json.Unmarshal([]byte(toolText(t, body)), &a); err != nil {
+			t.Fatal(err)
+		}
+		return a
+	}
+	got := ask(approver)
+	if len(got.Data.ToDecide) != 1 || got.Data.ToDecide[0].ID != waiting || got.Data.ToDecide[0].Finding != theirs || got.Data.ToDecide[0].URL == "" {
+		t.Errorf("to_decide: %+v", got.Data.ToDecide)
+	}
+	if got.Waiting["review"] != 1 || got.Note == "" || strings.Contains(strings.Join(got.NotIncluded, ","), "to_decide") {
+		t.Errorf("counts %v, note %q, not_included %v", got.Waiting, got.Note, got.NotIncluded)
+	}
+	if got := ask(asker); len(got.Data.ToDecide) != 0 || got.Note != "" || got.Waiting["review"] != 0 {
+		t.Errorf("a person who may not approve: %+v", got)
+	}
+	// Reading is all: the application's token decides nothing.
+	if code, _ := r.call(approver.app, http.MethodPost, "/api/v1/approvals/"+waiting+"/approve", map[string]any{}); code < 400 {
+		t.Errorf("the application's token approved: %d", code)
+	}
+	if s := r.one(`SELECT status FROM finding_status_approvals WHERE id = $1`, waiting); s != "pending" {
+		t.Errorf("the request is %s", s)
+	}
+}
+
 func TestMCP_ListFindingsCountsWhatThePageLeavesOut(t *testing.T) {
 	r := newMCPRequestRig(t)
 	p := r.person(r.tenantA, r.slugA, "fixer", mcpoauth.ScopeFindingsRead)

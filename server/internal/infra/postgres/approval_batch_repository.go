@@ -15,6 +15,7 @@ import (
 
 	"github.com/openctemio/openctem/server/internal/app/finding"
 	"github.com/openctemio/openctem/server/pkg/domain/approvalpolicy"
+	"github.com/openctemio/openctem/server/pkg/domain/campaignaccess"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/pagination"
@@ -254,6 +255,51 @@ func (r *FindingApprovalRepository) ListBatches(ctx context.Context, tenantID sh
 		return pagination.Result[*vulnerability.ApprovalBatch]{}, fmt.Errorf("list group exceptions: %w", err)
 	}
 	return pagination.NewResult(out, total, page), nil
+}
+
+// countBatchesToDecide counts the pending group exceptions the caller may
+// decide, by the rules of a single request applied to every member finding:
+// not the requester or the giver of the work, not a signer already, not an
+// owner (or, under the policy, the assignee) of a member, every member in
+// their data scope and visible to them.
+func (r *FindingApprovalRepository) countBatchesToDecide(ctx context.Context, tenantID shared.ID, filter vulnerability.ApprovalFilter,
+	scope *shared.DataScope, selfApprove bool,
+) (int64, error) {
+	args := []any{tenantID.String(), filter.CallerID.String()}
+	const caller = "$2::uuid"
+	members := `SELECT 1 FROM finding_status_approvals m JOIN findings f ON f.tenant_id = m.tenant_id AND f.id = m.finding_id
+		WHERE m.tenant_id = b.tenant_id AND m.batch_id = b.id`
+	giver := `EXISTS (SELECT 1 FROM finding_status_approvals m
+		WHERE m.tenant_id = b.tenant_id AND m.batch_id = b.id AND ` + workGiverSQL("m") + ` = ` + caller + `::text)`
+	excluded := caller + ` IN (` + fmt.Sprintf(assetOwnersSQL, "f.asset_id") + `)`
+	if filter.ExcludeAssignee {
+		excluded = "(" + excluded + " OR f.assigned_to = " + caller + ")"
+	}
+	mine := `b.requested_by IS DISTINCT FROM ` + caller + ` AND NOT ` + giver + `
+		AND NOT EXISTS (SELECT 1 FROM approval_signoffs s
+			WHERE s.tenant_id = b.tenant_id AND s.subject_type = 'approval_batch' AND s.subject_id = b.id AND s.user_id = ` + caller + `)
+		AND NOT EXISTS (` + members + ` AND f.asset_id IS NOT NULL AND ` + excluded + `)`
+	if selfApprove {
+		mine = "((" + mine + ") OR b.requested_by = " + caller + " OR " + giver + ")"
+	}
+	where := "b.tenant_id = $1 AND b.status = 'pending' AND b.decide_by > now() AND " + mine
+	if scope != nil {
+		cond, scopeArgs := dataScopeCondAt("f.asset_id", scope, len(args)+1)
+		args = append(args, scopeArgs...)
+		where += ` AND NOT EXISTS (` + members + ` AND NOT (` + cond + `))`
+	}
+	if scope.Restricted() {
+		where += ` AND EXISTS (` + members + `)`
+	}
+	if filter.PentestViewerID != nil {
+		where += ` AND NOT EXISTS (` + members + ` AND f.source = 'pentest' AND NOT (` +
+			campaignaccess.FindingVisibleSQL("f", "$1", caller) + `))`
+	}
+	var n int64
+	if err := r.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM approval_batches b WHERE "+where, args...).Scan(&n); err != nil {
+		return 0, fmt.Errorf("count group exceptions to decide: %w", err)
+	}
+	return n, nil
 }
 
 // BatchMembers lists the member requests of a group exception.

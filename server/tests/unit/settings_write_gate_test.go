@@ -26,16 +26,16 @@ var orgSettingsWritePath = regexp.MustCompile(`^/api/v1/(` +
 // only pauses, lowers or takes away, and gives nobody more AI than they have. What
 // loosens is refused where it is written.
 var aiTighteningWrites = map[string]string{
-	"PUT /api/v1/organization/settings/ai/auto-triage":                  "ai_settings:limit",
-	"PUT /api/v1/organization/settings/ai/use-cases/{use_case}":         "ai_settings:limit",
-	"PUT /api/v1/organization/settings/ai/autonomy":                     "ai_settings:limit",
-	"PUT /api/v1/organization/settings/ai/assistant":                    "ai_settings:limit",
-	"PUT /api/v1/organization/settings/ai/queue":                        "ai_settings:limit",
-	"DELETE /api/v1/organization/settings/ai/masking/real-data":         "ai_settings:limit",
-	"DELETE /api/v1/organization/settings/ai/masking/real-data/secrets": "ai_settings:limit",
-	"DELETE /api/v1/organization/settings/ai/masking/evidence":          "ai_settings:limit",
-	"DELETE /api/v1/mcp-access/settings/finding-details":                "ai_settings:limit",
-	"PATCH /api/v1/organization/settings/ai/access":                     "ai_access:manage",
+	"PUT /api/v1/organization/settings/ai/auto-triage":                  "ai:settings:limit",
+	"PUT /api/v1/organization/settings/ai/use-cases/{use_case}":         "ai:settings:limit",
+	"PUT /api/v1/organization/settings/ai/autonomy":                     "ai:settings:limit",
+	"PUT /api/v1/organization/settings/ai/assistant":                    "ai:settings:limit",
+	"PUT /api/v1/organization/settings/ai/queue":                        "ai:settings:limit",
+	"DELETE /api/v1/organization/settings/ai/masking/real-data":         "ai:settings:limit",
+	"DELETE /api/v1/organization/settings/ai/masking/real-data/secrets": "ai:settings:limit",
+	"DELETE /api/v1/organization/settings/ai/masking/evidence":          "ai:settings:limit",
+	"DELETE /api/v1/mcp-access/settings/finding-details":                "ai:settings:limit",
+	"PATCH /api/v1/organization/settings/ai/access":                     "ai:access:manage",
 }
 
 func TestOrganizationSettingsWritesNeedAdminRole(t *testing.T) {
@@ -71,7 +71,7 @@ func TestOrganizationSettingsWritesNeedAdminRole(t *testing.T) {
 }
 
 // The application-access policy, its clients and the members' requests are
-// read by owners and administrators, or with ai_settings:read; the monitoring settings by those who can
+// read by owners and administrators, or with ai:settings:read; the monitoring settings by those who can
 // run a sweep. A member or viewer holding only settings:read reads none of
 // them. (The route map above lists writes only, so this reads the route
 // source.)
