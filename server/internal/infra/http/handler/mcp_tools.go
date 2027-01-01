@@ -354,11 +354,6 @@ func (h *MCPHandler) buildTools() []mcpTool {
 
 // --- tool executors ----------------------------------------------------------
 
-// mcpPageSchema is the input of a list tool with paging only.
-const mcpPageSchema = `{"type":"object","properties":{` +
-	`"page":{"type":"integer","description":"from 1"},` +
-	`"limit":{"type":"integer","description":"rows per page (default 25, max 100)"}}}`
-
 // mcpFindingListSchema is list_findings' input: the findings list's
 // filters under plain names.
 var mcpFindingListSchema = `{"type":"object","properties":{` +

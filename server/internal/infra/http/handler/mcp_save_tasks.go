@@ -275,7 +275,7 @@ func (t *taskArgs) check() error {
 		}
 		t.due = due
 	}
-	for name, v := range map[string]*string{"title": t.Title, fieldDescription: t.Description, argNote: &t.Note} {
+	for name, v := range map[string]*string{recordTitleField: t.Title, fieldDescription: t.Description, argNote: &t.Note} {
 		if v == nil {
 			continue
 		}
