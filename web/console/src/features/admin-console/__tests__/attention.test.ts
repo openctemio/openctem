@@ -45,6 +45,14 @@ const system = (patch: Partial<AdminSystem> = {}): AdminSystem => ({
   services: [
     { name: 'redis', configured: true, ok: false, latency_ms: 0 },
     { name: 'sensors', configured: true, ok: false, latency_ms: 0 },
+    {
+      name: 'content_packs',
+      configured: true,
+      ok: false,
+      latency_ms: 0,
+      code: 'missing_files',
+      detail: 2,
+    },
   ],
   storage: {
     volumes: [
@@ -119,6 +127,7 @@ describe('needs attention', () => {
   it.each([
     ['schema-dirty', '/health#schema'],
     ['service-down-redis', '/health#services'],
+    ['content-packs-files', '/health#services'],
     ['storage-data', '/health#storage'],
     ['backup-unknown', '/health#backup'],
     ['backup-failed', '/health#backup'],

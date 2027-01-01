@@ -455,9 +455,9 @@ export function buildSystemAttention(
           ? '{count, plural, one {Sensors cannot fetch # pack} other {Sensors cannot fetch # packs}}. Upload the same content again, or restore the file storage from a backup.'
           : 'The platform does not know whether sensors can fetch every pack.',
         vars: { count: svc.detail ?? 0 },
-        href: '/health',
-        actionKey: 'admin.attention.inspect',
-        action: 'Inspect',
+        href: '/health#services',
+        actionKey: 'admin.attention.seeServices',
+        action: 'View services',
       })
       continue
     }

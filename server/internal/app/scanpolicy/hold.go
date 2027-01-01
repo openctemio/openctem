@@ -254,11 +254,11 @@ func (s *Service) tellOnce(ctx context.Context, st HoldStore, h *Hold, key strin
 func holdNote(h Hold, next scangov.Mode, last bool) notificationdom.NotificationParams {
 	day := h.Until.UTC().Format("2006-01-02")
 	code, title := "scanpolicy.hold_started", "Scan approval applies again soon"
-	body := fmt.Sprintf("Your platform administrator can no longer keep scan approval off. The setting your organization chose applies from %s: %s. To use it now, open the scan approval settings.",
+	body := fmt.Sprintf("Your platform administrator can no longer keep scan approval off. From %s, the setting your organization chose applies again. It is %s. To use it now, open the scan approval settings.",
 		day, describeMode(next))
 	if last {
 		code, title = "scanpolicy.hold_ends_soon", "Your scan approval choice applies soon"
-		body = fmt.Sprintf("The scan approval setting your organization chose applies from %s: %s. To use it now or to choose another one, open the scan approval settings.",
+		body = fmt.Sprintf("From %s, the scan approval setting your organization chose applies. It is %s. To use it now or to choose another one, open the scan approval settings.",
 			day, describeMode(next))
 	}
 	return notificationdom.NotificationParams{
