@@ -57,7 +57,7 @@ API (all under `/api/v1/ci/code-scanning`, CI/CD module):
 | `GET /repositories` | read | the repositories in the caller's data scope, each with effective settings, branches and baseline counts |
 | `GET /repositories/{id}` | read | 404 outside the data scope |
 | `PUT /repositories/{id}/settings`, `DELETE …/settings` | write | override or reset to the template; 404 outside the data scope |
-| `POST /repositories/{id}/baseline` | write | sets a new baseline: queues a full scan of every known protected branch; records the default branch first; 409 when none is protected |
+| `POST /repositories/{id}/baseline` | write | starts a full scan of every known protected branch. Not available before phase 3: 409 with the code `CODE_SCAN_START_NOT_AVAILABLE`, nothing is written; 404 outside the data scope |
 
 ## 4. Baseline state
 
@@ -129,7 +129,7 @@ asset and filters on its tenant.
 
 | Phase | Content | State |
 |---|---|---|
-| 1 | Settings, baseline state, re-baseline API | Implemented |
+| 1 | Settings and the baseline columns: the marking only. Nothing runs a full scan or acts on the schedule yet, so a request to start one is refused | Implemented |
 | 2 | ctis `source.Repository`; sdk-go `pkg/source` | In review |
 | 3 | Planner, credential broker, `code_scan` ingest (full-scan reconcile, components), baseline transitions | Designed |
 | 4 | Sensor: code-scan jobs through `pkg/source` | Designed |

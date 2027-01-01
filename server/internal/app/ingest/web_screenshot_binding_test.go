@@ -95,22 +95,22 @@ func TestWebshotReportBindsToStoredHTTPService(t *testing.T) {
 	all := func(shared.ID) bool { return true }
 
 	// Switch on: text and picture.
-	p.recordWebEvidence(ctx, on, report("https://app.example.com"), existing, all)
+	p.recordWebEvidence(ctx, on, report("https://app.example.com"), existing, nil, all)
 	if len(repo.recs) != 1 || repo.recs[0].AssetID != stored.ID().String() || repo.recs[0].TenantID != on.String() ||
 		!repo.recs[0].HasScreenshot() || blobs.n != 1 {
 		t.Fatalf("switch on: %+v blobs %d", repo.recs, blobs.n)
 	}
 	// Switch off: the text only, no file.
 	repo.recs, blobs.n = nil, 0
-	p.recordWebEvidence(ctx, off, report("https://app.example.com"), existing, all)
+	p.recordWebEvidence(ctx, off, report("https://app.example.com"), existing, nil, all)
 	if len(repo.recs) != 1 || repo.recs[0].HasScreenshot() || blobs.n != 0 {
 		t.Fatalf("switch off: %+v blobs %d", repo.recs, blobs.n)
 	}
 	// A service this tenant does not have.
 	repo.recs = nil
-	p.recordWebEvidence(ctx, on, report("https://other-tenant.example.net"), existing, all)
+	p.recordWebEvidence(ctx, on, report("https://other-tenant.example.net"), existing, nil, all)
 	// A service the report may not change.
-	p.recordWebEvidence(ctx, on, report("https://app.example.com"), existing, func(shared.ID) bool { return false })
+	p.recordWebEvidence(ctx, on, report("https://app.example.com"), existing, nil, func(shared.ID) bool { return false })
 	if len(repo.recs) != 0 {
 		t.Fatalf("recorded for an unknown or locked service: %+v", repo.recs)
 	}

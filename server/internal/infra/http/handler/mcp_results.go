@@ -78,6 +78,8 @@ type mcpError struct {
 	Code      string `json:"code"`
 	Message   string `json:"message"`
 	Retryable bool   `json:"retryable"`
+	// RetryAfterSeconds is how long to wait before a call over a limit.
+	RetryAfterSeconds int `json:"retry_after_seconds,omitempty"`
 	// ran: the tool did its work, and only its answer cannot be given.
 	ran bool
 	// say replaces the sentence of the code, and next is the step to take;
@@ -111,9 +113,9 @@ func classifyMCPError(err error) mcpError {
 	var ce *mcpoauth.ConfirmationLimitError
 	switch {
 	case errors.As(err, &le):
-		return mcpError{Code: mcpErrRateLimited, Message: le.Error(), Retryable: true}
+		return mcpError{Code: mcpErrRateLimited, Message: le.Error(), Retryable: true, RetryAfterSeconds: le.seconds}
 	case errors.As(err, &ce):
-		return mcpError{Code: mcpErrRateLimited, Message: confirmationLimitText(ce), say: confirmationLimitSay(ce)}
+		return mcpError{Code: mcpErrRateLimited, Message: confirmationLimitText(ce), Retryable: true, RetryAfterSeconds: waitSeconds(ce.RetryAt), say: confirmationLimitSay(ce)}
 	case errors.Is(err, aiagentwork.ErrDescribedTooOften):
 		return mcpError{Code: mcpErrTooOften, Message: "you described yourself 10 times in an hour; what you said last stays. Call it again only when what you can do changes."}
 	case errors.As(err, &ie):

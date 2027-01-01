@@ -76,6 +76,27 @@ func (a asker) stored() (n int) {
 	return n
 }
 
+// One question about many findings is one change that waits.
+func TestConfirmationLimits_AListIsOneChange(t *testing.T) {
+	h := newHarness(t)
+	a := h.asker(h.member(h.tenant, "owner"), h.tenant)
+	for range mcpoauthdom.MaxWaitingConfirmations {
+		ids := make([]string, 200)
+		for i := range ids {
+			ids[i] = shared.NewID().String()
+		}
+		args := map[string]any{"finding_ids": ids}
+		raw, _ := json.Marshal(args)
+		if _, err := a.svc.RequestConfirmation(t.Context(), mcpoauth.OriginOf(a.p), mcpoauth.Proposal{Tool: "report_fix", Args: raw,
+			ArgsDigest: mcpoauth.ArgsDigest("report_fix", args), Summary: "200 findings are fixed"}, mcpoauth.Actor{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if le := a.refused(); len(le.Waiting) != mcpoauthdom.MaxWaitingConfirmations || le.HourFull {
+		t.Errorf("%+v", le)
+	}
+}
+
 // oldest is the first that ends of those that wait.
 func (a asker) oldest() *mcpoauth.PendingConfirmation {
 	a.h.t.Helper()

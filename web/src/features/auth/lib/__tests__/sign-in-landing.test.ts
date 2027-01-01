@@ -142,7 +142,7 @@ describe('landingHref', () => {
   })
   it('an invited person in several organizations goes to the invitation, not to the picker', () => {
     expect(landingHref({ kind: 'choose' }, '/invitations')).toBe('/invitations')
-    expect(landingHref({ kind: 'choose' }, '/findings')).toBe('/select-tenant')
+    expect(landingHref({ kind: 'choose' }, '/findings')).toBe('/select-tenant?next=%2Ffindings')
     expect(landingHref({ kind: 'choose' }, '//evil.example/invitations')).toBe('/select-tenant')
   })
   it('refused by its one organization: the account space names the reason and the organization', () => {

@@ -52,7 +52,7 @@ import { RequesterCell } from '@/features/findings/components/approval-requester
 import {
   approvalTabCounts,
   canCancelApproval,
-  isOwnApproval,
+  mustWaitForAnother,
 } from '@/features/findings/lib/approvals'
 import { useTranslation } from '@/context/i18n-provider'
 import { cn } from '@/lib/utils'
@@ -387,7 +387,7 @@ export default function ApprovalsPage() {
       }
       const mayCancel = canCancelApproval(approval, currentUserId)
       // The four-eyes rule: someone else decides your own request.
-      const own = isOwnApproval(approval, currentUserId)
+      const own = mustWaitForAnother(approval, currentUserId)
       // Per row from the API; the list-wide flag for an older server.
       const mineSelf =
         approval.self_approval_available === true ||
@@ -883,7 +883,7 @@ export default function ApprovalsPage() {
                             approval.status === 'pending' &&
                             !approval.batch_id &&
                             can(Permission.FindingsApprove) &&
-                            isOwnApproval(approval, currentUserId) ? null : (
+                            mustWaitForAnother(approval, currentUserId) ? null : (
                               <RequesterCell
                                 key="by"
                                 inline

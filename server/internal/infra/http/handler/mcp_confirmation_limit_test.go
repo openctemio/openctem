@@ -26,16 +26,16 @@ func TestMCP_TooManyConfirmationsIsALimit(t *testing.T) {
 		want, not []string
 	}{
 		"waiting": {mcpoauth.ConfirmationLimitError{RetryAt: in, Waiting: waiting(mcpoauth.MaxWaitingConfirmations)},
-			[]string{"10 changes", "already wait", " https://o.example/mcp/confirm/0 ", " https://o.example/mcp/confirm/9 ", "the first ends at 2030-01-01T20:04:05Z", "after the user answers one, or in 4 minutes"}, []string{"in an hour"}},
+			[]string{"10 changes", "already wait", " https://o.example/mcp/confirm/0 ", " https://o.example/mcp/confirm/9 ", "the first ends at 2030-01-01T20:04:05Z", "after the user answers one, or after 240 seconds (4 minutes)"}, []string{"in an hour"}},
 		"hour": {mcpoauth.ConfirmationLimitError{RetryAt: in, HourFull: true},
-			[]string{"20 changes", "in an hour", "Ask again in 4 minutes"}, []string{"waiting", "ends at", "after"}},
+			[]string{"20 changes", "in an hour", "Ask again after a wait of 240 seconds (4 minutes)"}, []string{"waiting", "ends at", "after the user"}},
 		"hour, one waits": {mcpoauth.ConfirmationLimitError{RetryAt: in, HourFull: true, Waiting: waiting(1)},
-			[]string{"in an hour", "1 waiting", "/mcp/confirm/0 ", "after the user confirms one, or in 4 minutes"}, nil},
-		"now": {mcpoauth.ConfirmationLimitError{RetryAt: time.Now(), HourFull: true}, []string{"in 1 minutes"}, nil},
+			[]string{"in an hour", "1 waiting", "/mcp/confirm/0 ", "after the user confirms one, or after 240 seconds (4 minutes)"}, nil},
+		"now": {mcpoauth.ConfirmationLimitError{RetryAt: time.Now(), HourFull: true}, []string{"after a wait of 1 seconds (1 minutes)"}, nil},
 	} {
 		t.Run(name, func(t *testing.T) {
 			e := classifyMCPError(fmt.Errorf("ask: %w", &c.err))
-			if e.Code != mcpErrRateLimited || !strings.Contains(e.Message, "nothing was changed") {
+			if e.Code != mcpErrRateLimited || !strings.Contains(e.Message, "nothing was changed") || !e.Retryable || e.RetryAfterSeconds != waitSeconds(c.err.RetryAt) {
 				t.Errorf("%+v", e)
 			}
 			answer := string(errorAnswer(e))
@@ -45,6 +45,9 @@ func TestMCP_TooManyConfirmationsIsALimit(t *testing.T) {
 			}
 			if !strings.HasPrefix(answer, `{"state":"nothing_changed","say":"NOT DONE. Too many changes `) || !strings.Contains(answer, say) {
 				t.Errorf("the head of the answer: %.300s", answer)
+			}
+			if !strings.Contains(answer, fmt.Sprintf(`"retry_after_seconds":%d`, e.RetryAfterSeconds)) {
+				t.Errorf("the answer does not say how long to wait: %s", answer)
 			}
 			for _, w := range c.want {
 				if !strings.Contains(e.Message, w) {

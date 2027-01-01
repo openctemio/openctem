@@ -70,7 +70,7 @@ func (f *fakeConfirmer) shown() *mcpoauthapp.ConfirmationView { return f.rows[f.
 
 func (f *fakeConfirmer) RequestConfirmation(_ context.Context, o mcpoauthapp.Origin, a mcpoauthapp.Proposal, _ mcpoauthapp.Actor) (*mcpoauthapp.PendingConfirmation, error) {
 	id := f.add(o, a, mcpoauth.ConfirmationPending).String()
-	return &mcpoauthapp.PendingConfirmation{ID: id, URL: f.ConfirmationPage(id), EndsIn: mcpoauth.ConfirmationTTL}, nil
+	return &mcpoauthapp.PendingConfirmation{ID: id, URL: f.ConfirmationPage("", id), EndsIn: mcpoauth.ConfirmationTTL}, nil
 }
 
 func (f *fakeConfirmer) RecordChange(_ context.Context, o mcpoauthapp.Origin, a mcpoauthapp.Proposal) (shared.ID, error) {
@@ -95,7 +95,7 @@ func (f *fakeConfirmer) ConfirmationStatus(ctx context.Context, p *mcpoauthapp.P
 	return &c, nil
 }
 
-func (f *fakeConfirmer) ConfirmationPage(id string) string {
+func (f *fakeConfirmer) ConfirmationPage(_, id string) string {
 	return "https://openctem.example/mcp/confirm/" + id
 }
 
@@ -157,7 +157,8 @@ func (f *fakeConfirmer) PrincipalOfConnection(ctx context.Context, tenantID, use
 	if perms == nil {
 		perms = []string{"findings:read", "findings:comment", "findings:write", "findings:request", "findings:assign", "findings:status"}
 	}
-	return &mcpoauthapp.Principal{GrantID: grantID.String(), TenantID: tenantID.String(), UserID: userID.String(), ClientID: "c1", ClientName: "Desk", Permissions: perms, Held: f.held}, nil
+	return &mcpoauthapp.Principal{GrantID: grantID.String(), TenantID: tenantID.String(), UserID: userID.String(), ClientID: "c1", ClientName: "Desk",
+		Scopes: []mcpoauth.Scope{mcpoauth.ScopeWrite}, Permissions: perms, Held: f.held}, nil
 }
 
 // webSession is a request of the person's browser: an administrator, whose

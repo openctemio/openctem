@@ -164,14 +164,15 @@ func confirmationLimitText(e *mcpoauth.ConfirmationLimitError) string {
 		}
 		fmt.Fprintf(&b, " (the first ends at %s).", e.Waiting[0].ExpiresAt.UTC().Format(time.RFC3339))
 	}
-	first := ""
+	first := " Ask again after a wait of"
 	switch {
 	case !e.HourFull:
-		first = "after the user answers one, or "
+		first = " Ask again after the user answers one, or after"
 	case n > 0:
-		first = "after the user confirms one, or "
+		first = " Ask again after the user confirms one, or after"
 	}
-	fmt.Fprintf(&b, " Ask again %sin %d minutes.", first, waitMinutes(e.RetryAt))
+	wait := waitSeconds(e.RetryAt)
+	fmt.Fprintf(&b, "%s %d seconds (%d minutes).", first, wait, (wait+59)/60)
 	return b.String()
 }
 
@@ -187,7 +188,7 @@ func (h *MCPHandler) answerAgain(ctx context.Context, p *mcpoauthapp.Principal, 
 		h.logger.Warn("mcp confirmation status failed", "error", logger.SanitizeError(err))
 		return toolErrorResult(e)
 	}
-	page := h.confirmer.ConfirmationPage(v.ID.String())
+	page := h.confirmer.ConfirmationPage(v.TenantID.String(), v.ID.String())
 	if v.Tool != tool.Name || v.ArgsDigest != digest {
 		return otherArguments.result(page)
 	}

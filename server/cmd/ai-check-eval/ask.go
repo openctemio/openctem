@@ -10,10 +10,12 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/aipolicy"
 	"github.com/openctemio/openctem/server/internal/app/aiprompt"
 	"github.com/openctemio/openctem/server/internal/app/aiquestion"
+	"github.com/openctemio/openctem/server/internal/app/codeview"
 	"github.com/openctemio/openctem/server/internal/infra/llm"
 	"github.com/openctemio/openctem/server/pkg/aimask"
 	"github.com/openctemio/openctem/server/pkg/codesecret"
 	"github.com/openctemio/openctem/server/pkg/domain/aicheck"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 )
 
@@ -49,7 +51,11 @@ func question(q aieval.Question) (*aiquestion.Question, error) {
 	if err != nil {
 		return nil, err
 	}
-	in := aiquestion.Input{Finding: q.Finding, Masker: masker, Ceiling: aipolicy.ClassRestricted, Notes: q.Evidence.Notes(aipolicy.ClassRestricted),
+	leaks, err := codeview.Load(context.Background(), noSecrets{}, []*vulnerability.Finding{q.Finding})
+	if err != nil {
+		return nil, err
+	}
+	in := aiquestion.Input{Hidden: leaks, Finding: q.Finding, Masker: masker, Ceiling: aipolicy.ClassRestricted, Notes: q.Evidence.Notes(aipolicy.ClassRestricted),
 		Suspicious: q.Evidence.Suspicious || aiprompt.CleanStored(codesecret.Mask(q.Finding.Snippet(), q.Finding.FilePath()), q.Finding.FilePath()).Suspicious,
 		Enough: func(code bool) (bool, []aipolicy.Field) {
 			return q.Evidence.FalsePositivePossible(q.Finding, code)
@@ -58,6 +64,14 @@ func question(q aieval.Question) (*aiquestion.Question, error) {
 		in.Evidence = append(in.Evidence, aiquestion.Text{Field: part.Field, Text: part.Text, Cut: part.Cut})
 	}
 	return aiquestion.New(in)
+}
+
+// noSecrets: the cases of the set are made up, and no leaked secret is stored
+// for them.
+type noSecrets struct{}
+
+func (noSecrets) SecretPlaces(context.Context, shared.ID, []codeview.File) ([]codeview.Place, error) {
+	return nil, nil
 }
 
 // maskerOf masks everything, as for an organization that owns the example

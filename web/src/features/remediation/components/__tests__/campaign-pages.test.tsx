@@ -123,6 +123,20 @@ describe('CampaignDetail', () => {
     )
   })
 
+  it('rounds the share of closed findings', () => {
+    renderDetail(
+      campaign({
+        summary: {
+          ...campaign().summary,
+          findings: 55,
+          closed_findings: 17,
+          progress: (17 / 55) * 100,
+        },
+      })
+    )
+    expect(screen.getByText(/17 of 55 findings closed \(31%\)/)).toBeInTheDocument()
+  })
+
   it('reopens a completed campaign', () => {
     renderDetail(campaign({ status: 'completed' }))
     expect(screen.getByRole('button', { name: 'Reopen' })).toBeInTheDocument()

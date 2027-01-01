@@ -50,7 +50,7 @@ func (b *pressBench) ask(o mcpoauth.Origin, a mcpoauth.Proposal) *mcpoauth.Confi
 	if err != nil {
 		b.t.Fatal(err)
 	}
-	if !strings.HasPrefix(pending.URL, issuer+"/mcp/confirm/") || b.svc.ConfirmationPage(pending.ID) != pending.URL {
+	if !strings.HasPrefix(pending.URL, issuer+"/mcp/confirm/") || b.svc.ConfirmationPage(o.TenantID.String(), pending.ID) != pending.URL {
 		b.t.Errorf("page %q", pending.URL)
 	}
 	v, err := b.svc.GetConfirmation(b.t.Context(), b.tenant, b.alice, shared.MustIDFromString(pending.ID))
