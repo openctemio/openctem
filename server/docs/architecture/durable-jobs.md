@@ -38,6 +38,9 @@ person asks for on one finding (`POST /findings/{id}/validate`) has the first
 two, is answered 429 with the reason, and does not wait. Concurrent batches can
 pass the counts by a few.
 
+The cooldown and the running counts of plain checks read `commands` through
+`idx_commands_validate_finding` and `idx_commands_validate_inflight`.
+
 ## How it works
 
 ```
