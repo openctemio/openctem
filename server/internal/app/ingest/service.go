@@ -702,11 +702,14 @@ func (s *Service) Ingest(ctx context.Context, agt *sensor.Sensor, input Input) (
 	// prioritized on the assets' criticality and exposure.
 	src := attributeSource{kind: sourceKind, name: sourceName, run: sourceRun}
 	s.recordAttributes(ctx, tenantID, scope, src, observedAt, report, assetMap)
-	written := s.recordSets(ctx, tenantID, scope, src, observedAt, report, binding, assetMap)
+	// What the findings' responses say the assets run joins the
+	// technologies, for versions the inventory already holds.
+	seen, restored := s.withResponseSoftware(ctx, tenantID, scope, src, report, assetMap)
+	written := s.recordSets(ctx, tenantID, scope, src, observedAt, seen, binding, assetMap)
 	s.settleProviderAnswers(ctx, tenantID, scope, written, output)
 	// What each asset was fingerprinted with (RFC-112), after the sets
 	// decided which technologies the asset shows.
-	s.recordTechnologies(ctx, tenantID, scope, src, observedAt, report, assetMap)
+	s.recordTechnologies(ctx, tenantID, scope, src, observedAt, seen, assetMap)
 	s.recordDetectionRules(ctx, tenantID, scope, binding, detections, assetMap, observedAt)
 	if binding.Kind == BindingTrusted && sourceKind == asset.SourceKindImport {
 		s.holdImportCandidates(ctx, tenantID, scope, report, assetMap, output)
@@ -759,7 +762,11 @@ func (s *Service) Ingest(ctx context.Context, agt *sensor.Sensor, input Input) (
 	inventory := s.inventoryModes(ctx, agt, binding, report, assetMap, tenantRules, output)
 
 	// Step 1d: the software the assets run (RFC-066). Best-effort.
-	s.recordSoftware(ctx, tenantID, scope, report, assetMap, inventory, packagesSeenAt)
+	s.recordSoftware(ctx, tenantID, scope, seen, assetMap, inventory, packagesSeenAt)
+	// A restored version changes what the version matches rest on.
+	if len(restored) > 0 && s.software.sink != nil {
+		s.software.sink.SoftwareChanged(tenantID, restored)
+	}
 
 	// Step 2: Process dependencies/components (SBOM)
 	if s.compRepo != nil && s.componentProcessor != nil && len(report.Dependencies) > 0 {

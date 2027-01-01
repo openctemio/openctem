@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/lib/pq"
+
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/software"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnmatch"
@@ -532,6 +534,50 @@ func (r *SoftwareRepository) ListAssetLinks(ctx context.Context, tenantID, asset
 		l.ID, l.ProductID, l.VersionID = shared.MustIDFromString(id), shared.MustIDFromString(pid), shared.MustIDFromString(vid)
 		l.Class = software.EvidenceClass(class)
 		out = append(out, l)
+	}
+	return out, rows.Err()
+}
+
+// KnownVersions reads the versions the assets already have (see
+// software.Repository). A private alias a public one shadows is left out, so
+// a name means here what Resolve would make of it.
+func (r *SoftwareRepository) KnownVersions(ctx context.Context, tenantID shared.ID, assetIDs []shared.ID) ([]software.KnownVersion, error) {
+	if len(assetIDs) == 0 {
+		return nil, nil
+	}
+	ids := make([]string, len(assetIDs))
+	for i, id := range assetIDs {
+		ids[i] = id.String()
+	}
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT s.asset_id, v.raw, v.qualifier, s.gone_at,
+		       ARRAY(SELECT a.value FROM software_product_aliases a
+		              WHERE a.product_id = s.product_id AND a.kind = 'name'
+		                AND (a.tenant_id IS NULL OR (a.tenant_id = $1 AND NOT EXISTS (
+		                     SELECT 1 FROM software_product_aliases g
+		                      WHERE g.tenant_id IS NULL AND g.kind = a.kind AND g.value = a.value))))
+		  FROM asset_software s
+		  JOIN software_versions v ON v.id = s.software_version_id
+		 WHERE s.tenant_id = $1 AND s.asset_id = ANY($2::uuid[]) AND s.location = ''
+		   AND s.source <> 'package' AND s.superseded_at IS NULL
+		 LIMIT 10000`, tenantID.String(), pq.Array(ids))
+	if err != nil {
+		return nil, fmt.Errorf("known software versions: %w", err)
+	}
+	defer rows.Close()
+	var out []software.KnownVersion
+	for rows.Next() {
+		var k software.KnownVersion
+		var assetID string
+		var gone sql.NullTime
+		if err := rows.Scan(&assetID, &k.Raw, &k.Qualifier, &gone, pq.Array(&k.Names)); err != nil {
+			return nil, fmt.Errorf("scan known software version: %w", err)
+		}
+		if k.AssetID, err = shared.IDFromString(assetID); err != nil {
+			return nil, fmt.Errorf("asset id: %w", err)
+		}
+		k.GoneAt = gone.Time
+		out = append(out, k)
 	}
 	return out, rows.Err()
 }
