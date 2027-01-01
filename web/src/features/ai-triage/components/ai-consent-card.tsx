@@ -53,8 +53,8 @@ export function AIConsentCard({
       await onSaved(next)
       toast.success(
         on
-          ? t('settings.ai.turnedOn', 'AI triage is on for this organization')
-          : t('settings.ai.turnedOff', 'AI triage is off for this organization')
+          ? t('settings.ai.turnedOn', 'AI check is on for this organization')
+          : t('settings.ai.turnedOff', 'AI check is off for this organization')
       )
     } catch (err) {
       toast.error(getErrorMessage(err))
@@ -67,7 +67,7 @@ export function AIConsentCard({
     settings?.enabled_by === 'upgrade'
       ? t(
           'settings.ai.sinceUpgrade',
-          'On since {date}: your organization used AI triage before this setting existed.',
+          'On since {date}: your organization used AI check before this setting existed.',
           { date: formatDateSafe(settings?.enabled_at) }
         )
       : t('settings.ai.since', 'On since {date}.', { date: formatDateSafe(settings?.enabled_at) })
@@ -77,7 +77,7 @@ export function AIConsentCard({
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <Sparkles className="h-4 w-4" aria-hidden />
-          {t('settings.ai.triageTitle', 'AI triage')}
+          {t('settings.ai.triageTitle', 'AI check')}
         </CardTitle>
         <CardDescription>
           {t(
@@ -91,7 +91,7 @@ export function AIConsentCard({
           <Skeleton className="h-6 w-1/2" />
         ) : error && !settings ? (
           <ErrorState
-            title={t('settings.ai.triageTitle', 'AI triage')}
+            title={t('settings.ai.triageTitle', 'AI check')}
             error={error}
             onRetry={onRetry}
           />
@@ -105,7 +105,7 @@ export function AIConsentCard({
             />
             <div className="space-y-1">
               <Label htmlFor="ai-triage-enabled">
-                {t('settings.ai.toggle', 'Turn on AI triage for this organization')}
+                {t('settings.ai.toggle', 'Turn on AI check for this organization')}
               </Label>
               <p className="text-sm text-muted-foreground">
                 {enabled
@@ -144,7 +144,7 @@ export function AIConsentCard({
       <ConfirmDialog
         open={confirmOpen}
         onOpenChange={setConfirmOpen}
-        title={t('settings.ai.confirmTitle', 'Turn on AI triage?')}
+        title={t('settings.ai.confirmTitle', 'Turn on AI check?')}
         desc={
           settings?.source === 'own'
             ? t(

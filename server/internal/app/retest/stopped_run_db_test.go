@@ -19,7 +19,7 @@ func (fx *fixture) finishStopped(cmd *shared.ID, exitCode int, metadata map[stri
 }
 
 // A stopped re-run never closes a finding, even with auto-resolve on and
-// evidence that the endpoint answered 404 (research/467 F6). The validate
+// evidence that the endpoint answered 200 (research/467 F6). The validate
 // method's per-request path decides before the attempt path, so it is
 // covered too.
 func TestRetestDB_StoppedRunNeverClosesAFinding(t *testing.T) {
@@ -32,8 +32,8 @@ func TestRetestDB_StoppedRunNeverClosesAFinding(t *testing.T) {
 			f := fx.newFinding(fx.asset, "confirmed", "exposed-admin-panel")
 			rt := fx.request(svc, f)
 			fx.finishStopped(rt.CheckCommandID, exitCode, map[string]any{"outcome": "not_detected", "summary": "re-run",
-				"evidence": map[string]any{"evidence_items": attemptItems(at, 404),
-					"requests": []map[string]any{{"url": at, "status": 404}}}})
+				"evidence": map[string]any{"evidence_items": attemptItems(at, 200),
+					"requests": []map[string]any{{"url": at, "status": 200}}}})
 			fx.finish(rt.ReachCommandID, "detected", "target answered")
 			svc.OnCommandFinished(context.Background(), fx.tenant, *rt.ReachCommandID)
 			got := fx.retest(rt.ID)
@@ -52,7 +52,7 @@ func TestRetestDB_StoppedRunNeverClosesAFinding(t *testing.T) {
 			fx.exec(`UPDATE findings SET file_path = 'https://open.example.com/admin' WHERE id = $1`, f.String())
 			rt := fx.request(svc, f)
 			fx.finishStopped(rt.CheckCommandID, exitCode, map[string]any{"retest": map[string]any{"tool": "nuclei", "status": "ok",
-				"verdicts": verdictWithAttempt(f, "fixed", "https://open.example.com/admin", 404)}})
+				"verdicts": verdictWithAttempt(f, "fixed", "https://open.example.com/admin", 200)}})
 			svc.OnCommandFinished(context.Background(), fx.tenant, *rt.CheckCommandID)
 			got := fx.retest(rt.ID)
 			if got.Outcome != retestdom.OutcomeInconclusive {

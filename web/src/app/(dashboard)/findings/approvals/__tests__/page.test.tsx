@@ -720,7 +720,7 @@ describe('ApprovalsPage', () => {
       expect(container.textContent).toContain('You')
       expect(container.textContent).toContain('Lan Requester')
       expect(container.textContent).toContain('Former member')
-      expect(container.textContent).toContain('AI triage')
+      expect(container.textContent).toContain('AI check')
     })
   })
 
