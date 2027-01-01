@@ -340,7 +340,7 @@ describe('AdminCommandMenu', () => {
 
   it('lists only the pages the role can open', async () => {
     await renderMenu('readonly')
-    expect(screen.getByRole('option', { name: /Admin activity/ })).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: /Activity/ })).toBeInTheDocument()
     expect(screen.queryByRole('option', { name: /Administrators/ })).not.toBeInTheDocument()
   })
 
