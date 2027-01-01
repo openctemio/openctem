@@ -33,6 +33,7 @@ const (
 // the places that ask for open findings and rightly do not separate the
 // informational ones, each with why.
 var openWithoutInformational = map[string]string{
+	"pkg/domain/vulnerability/finding_reviewer.go:ReopenSQL": openRecord,
 	"internal/app/finding/asset_risk_governance.go:AssetRiskGovernance.simulate":                                      openRules,
 	"internal/app/finding/priority_preview.go:PriorityClassificationService.PreviewOwnershipFloor":                    openRules,
 	"internal/infra/controller/sla_escalation.go:breachSelectUpdateQuery":                                             openDeadline,
