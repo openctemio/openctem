@@ -225,6 +225,14 @@ func TestRemediationAssigneeReportNeedsEveryFindingInScope_DB(t *testing.T) {
 	h.exec(`INSERT INTO remediation_task_members (tenant_id, task_id, finding_id, role, join_source)
 		VALUES ($1, $2, $3, 'primary', 'manual')`, h.tenant.String(), task.String(), h.finding(h.assetB).String())
 	h.assign(task, &h.memberA, nil)
+	// Holding the task opens its findings, never an asset hidden from the
+	// person (here: of a private program they are not in).
+	program := shared.NewID()
+	h.exec(`INSERT INTO bounty_programs (id, tenant_id, name, terms_sha256, visibility) VALUES ($1, $2, 'ar-p', repeat('a', 64), 'private')`,
+		program.String(), h.tenant.String())
+	h.exec(`UPDATE assets SET program_only = TRUE WHERE id = $1`, h.assetB.String())
+	h.exec(`INSERT INTO asset_program_links (tenant_id, asset_id, program_id, source) VALUES ($1, $2, $3, 'program_manual')`,
+		h.tenant.String(), h.assetB.String(), program.String())
 	if h.canMarkFixed(h.memberA, task) {
 		t.Error("can_mark_fixed = true with a finding outside the caller's scope")
 	}

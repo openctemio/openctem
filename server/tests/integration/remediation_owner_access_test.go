@@ -115,7 +115,9 @@ func TestOwnerCandidates_AssigneeExceptionAndClosedFindings(t *testing.T) {
 	r.exec(`UPDATE findings SET assigned_to = $1 WHERE id = $2`, r.member.String(), r.fB1.String())
 	r.setStatus(r.fB2, "resolved", "")
 	res, err := r.svc.OwnerCandidates(r.adminCtx(), remediationapp.OwnerCandidatesInput{
-		TenantID: r.tenant, FindingIDs: []shared.ID{r.fA, r.fB1, r.fB2}, Query: r.member.String()})
+		TenantID: r.tenant, FindingIDs: []shared.ID{r.fA, r.fB1, r.fB2}, Query: r.member.String(),
+		// The id is in the address, which only a reader of members searches.
+		ReadMembers: true})
 	require.NoError(t, err)
 	require.Len(t, res.Candidates, 1)
 	assert.Zero(t, res.Candidates[0].Findings)
