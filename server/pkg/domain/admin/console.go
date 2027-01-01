@@ -2,6 +2,7 @@ package admin
 
 import (
 	"context"
+	"crypto/subtle"
 	"fmt"
 	"regexp"
 	"time"
@@ -43,6 +44,108 @@ var stepUpAction = regexp.MustCompile(`^[a-z][a-z0-9_.]{0,79}$`)
 // ValidStepUpAction reports whether action has the shape of a protected
 // action's name. An unknown name confirms nothing: it matches no action.
 func ValidStepUpAction(action string) bool { return stepUpAction.MatchString(action) }
+
+// StepUpConfirmation is the one action and target an unlock also confirms:
+// stored with the elevation, spent once within FreshStepUpWindow of At.
+type StepUpConfirmation struct {
+	Action string
+	Target string
+	// NonceHash is the hash of the value the requesting dialog holds; the act
+	// must present that value.
+	NonceHash string
+	At        time.Time
+}
+
+// ElevateAction is the protected action of an unlock. A security-key
+// confirmation for it says which act it also confirms, UnlockProofTarget.
+const ElevateAction = "console.elevate"
+
+// BoundStepUpTarget is the stored target of a confirmation that also needs the
+// requesting dialog's value.
+func BoundStepUpTarget(target, nonceHash string) string { return target + "#" + nonceHash }
+
+// UnlockProofTarget says what an unlock confirms besides itself: "none" for a
+// plain unlock.
+func UnlockProofTarget(c *StepUpConfirmation) string {
+	if c == nil {
+		return "none"
+	}
+	return c.Action + " " + BoundStepUpTarget(c.Target, c.NonceHash)
+}
+
+// UnlockMarkAction is the stored action of the confirmation an unlock gives for
+// an act. It differs from the act's own name so that a server which compares
+// neither target nor value, as an earlier release does, never finds it.
+func UnlockMarkAction(action string) string { return "unlock:" + action }
+
+// FreshMarkPays reports whether the stored confirmation (storedAction,
+// storedTarget) pays for a request for action on target. One given with an
+// unlock, and one for an unlock itself, must name exactly this target. A
+// security-key confirmation of another action names none.
+func FreshMarkPays(action, storedAction, storedTarget, target string) bool {
+	switch storedAction {
+	case UnlockMarkAction(action):
+	case action:
+		if action != ElevateAction {
+			return storedTarget == ""
+		}
+	default:
+		return false
+	}
+	return storedTarget != "" && subtle.ConstantTimeCompare([]byte(storedTarget), []byte(target)) == 1
+}
+
+type paidByUnlockKey struct{}
+
+// WithPaidByUnlockRecord lets the protected-action check record that the
+// confirmation given with an unlock paid for this request.
+func WithPaidByUnlockRecord(ctx context.Context) context.Context {
+	return context.WithValue(ctx, paidByUnlockKey{}, new(bool))
+}
+
+// RecordPaidByUnlock marks the request of ctx as paid by an unlock.
+func RecordPaidByUnlock(ctx context.Context) {
+	if v, ok := ctx.Value(paidByUnlockKey{}).(*bool); ok {
+		*v = true
+	}
+}
+
+// PaidByUnlock reports whether an unlock's confirmation paid for the request.
+func PaidByUnlock(ctx context.Context) bool {
+	v, ok := ctx.Value(paidByUnlockKey{}).(*bool)
+	return ok && *v
+}
+
+type stepUpTargetKey struct{}
+
+// WithStepUpTarget names what the protected action of this request acts on,
+// so a confirmation bound to a target pays only for that one.
+func WithStepUpTarget(ctx context.Context, target string) context.Context {
+	return context.WithValue(ctx, stepUpTargetKey{}, target)
+}
+
+// StepUpTarget is the target of ctx, empty when the route names none.
+func StepUpTarget(ctx context.Context) string {
+	v, _ := ctx.Value(stepUpTargetKey{}).(string)
+	return v
+}
+
+type stepUpConfirmationKey struct{}
+
+// WithStepUpConfirmation carries the confirmation an elevation asked for,
+// after it was checked against the allowlist.
+func WithStepUpConfirmation(ctx context.Context, c StepUpConfirmation) context.Context {
+	return context.WithValue(ctx, stepUpConfirmationKey{}, c)
+}
+
+// StepUpConfirmationFrom returns the checked confirmation of ctx, or nil.
+func StepUpConfirmationFrom(ctx context.Context) *StepUpConfirmation {
+	c, ok := ctx.Value(stepUpConfirmationKey{}).(StepUpConfirmation)
+	if !ok {
+		return nil
+	}
+	return &c
+}
 
 type freshStepUpKey struct{}
 
@@ -206,14 +309,18 @@ type ConsoleRepository interface {
 	// MarkSessionFreshStepUp records a security-key confirmation given for
 	// exactly one action on a verified session. It is separate from the
 	// step-up mark: neither stands for the other. A later one replaces it.
-	MarkSessionFreshStepUp(ctx context.Context, id shared.ID, action string, at time.Time) error
+	// An empty target binds the confirmation to the action alone.
+	MarkSessionFreshStepUp(ctx context.Context, id shared.ID, action, target string, at time.Time) error
 	// ConsumeSessionFreshStepUp atomically clears the session's fresh
-	// confirmation and reports whether it was given for this action no
-	// earlier than notBefore: it can pay for that one action only.
-	ConsumeSessionFreshStepUp(ctx context.Context, id shared.ID, action string, notBefore time.Time) (bool, error)
+	// confirmation when it pays for this request (FreshMarkPays) and was given
+	// no earlier than notBefore: it can pay for that one action only. A
+	// request it does not pay for leaves it unchanged. bound reports that the
+	// spent confirmation named a target.
+	ConsumeSessionFreshStepUp(ctx context.Context, id shared.ID, action, target string, notBefore time.Time) (ok, bound bool, err error)
 	// SetSessionElevation sets (role non-empty) or ends (role empty) the
-	// time-boxed elevation of a verified session.
-	SetSessionElevation(ctx context.Context, id shared.ID, role AdminRole, until *time.Time, reason string) error
+	// time-boxed elevation of a verified session. In the same write it stores
+	// confirm, or clears an earlier fresh confirmation when confirm is nil.
+	SetSessionElevation(ctx context.Context, id shared.ID, role AdminRole, until *time.Time, reason string, confirm *StepUpConfirmation) error
 	DeleteSession(ctx context.Context, id shared.ID) error
 	// DeleteSessionsForAdmin ends every session of one admin.
 	DeleteSessionsForAdmin(ctx context.Context, adminID shared.ID) error

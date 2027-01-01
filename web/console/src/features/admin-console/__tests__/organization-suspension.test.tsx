@@ -61,7 +61,8 @@ describe('Organization suspension', () => {
       expect(setOrganizationSuspended).toHaveBeenCalledWith(
         'o1',
         true,
-        'Abuse report 12: phishing pages'
+        'Abuse report 12: phishing pages',
+        undefined
       )
     )
     await waitFor(() => expect(onDone).toHaveBeenCalled())
@@ -92,7 +93,8 @@ describe('Organization suspension', () => {
       expect(setOrganizationSuspended).toHaveBeenCalledWith(
         'o1',
         false,
-        'Invoice paid, ticket 5521'
+        'Invoice paid, ticket 5521',
+        undefined
       )
     )
   })
