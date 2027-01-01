@@ -14,11 +14,12 @@ import (
 // manifest (the sensor_manifests row whose digest is sensors.manifest_digest),
 // NULL when there is none. One lookup on the (sensor_id, digest) unique index
 // per row, so a list reads it in the same query. The manifest row must belong
-// to the sensor's own tenant.
+// to the sensor's own tenant. A shared sensor has none, so its posture is
+// never read: what it reports about itself gives it nothing.
 func sensorManifestPostureSQL(alias string) string {
 	return `(SELECT m.manifest->'posture' FROM sensor_manifests m
 		  WHERE m.sensor_id = ` + alias + `.id AND m.digest = ` + alias + `.manifest_digest
-		    AND m.tenant_id IS NOT DISTINCT FROM ` + alias + `.tenant_id)`
+		    AND m.tenant_id = ` + alias + `.tenant_id)`
 }
 
 // scanManifestPosture reads the stored posture, sanitized again on read; nil

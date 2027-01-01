@@ -212,9 +212,9 @@ type BootstrapSession struct {
 	// EASMReviewCount is EASMHandler.ReviewCount (nil when the review queue
 	// is not wired).
 	EASMReviewCount func(ctx context.Context, tenantID shared.ID) (int, error)
-	// PendingApprovalCount is the pending count of GET /approvals for the
-	// request's caller (data scope from ctx); nil when approvals are not
-	// wired.
+	// PendingApprovalCount is the number of approvals waiting for the
+	// request's caller to decide (`to_decide` of GET /approvals?queue=review;
+	// data scope from ctx); nil when approvals are not wired.
 	PendingApprovalCount func(ctx context.Context, tenantID shared.ID) (int, error)
 	// ReadyToCloseCount is the total of GET /findings/closure/proposals for
 	// the request's caller (data scope from ctx); nil when not wired.

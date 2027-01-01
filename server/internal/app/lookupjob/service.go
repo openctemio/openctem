@@ -105,6 +105,7 @@ type Config struct {
 type Service struct {
 	cfg    Config
 	repo   lookupjob.Repository
+	grants sensor.SharedGrantReader
 	logger *logger.Logger
 	line   line
 	// answered is when a job was answered last (unix nanoseconds).
@@ -112,7 +113,7 @@ type Service struct {
 }
 
 // NewService creates the service.
-func NewService(cfg Config, repo lookupjob.Repository, log *logger.Logger) *Service {
+func NewService(cfg Config, repo lookupjob.Repository, grants sensor.SharedGrantReader, log *logger.Logger) *Service {
 	if cfg.Timeout <= 0 {
 		cfg.Timeout = DefaultTimeout
 	}
@@ -122,7 +123,7 @@ func NewService(cfg Config, repo lookupjob.Repository, log *logger.Logger) *Serv
 	if cfg.Now == nil {
 		cfg.Now = time.Now
 	}
-	return &Service{cfg: cfg, repo: repo, logger: log.With("service", "lookup_jobs")}
+	return &Service{cfg: cfg, repo: repo, grants: grants, logger: log.With("service", "lookup_jobs")}
 }
 
 // Available reports whether a lookup of capability can be asked now: a job
@@ -254,10 +255,11 @@ type payload struct {
 	Input      json.RawMessage `json:"input"`
 }
 
-// served returns the capabilities sn may serve; nil when it may serve none.
-func served(sn *sensor.Sensor) []string {
+// served returns the capabilities sn may serve, by what it reported and what
+// its grant allows now; nil when it may serve none.
+func (s *Service) served(ctx context.Context, sn *sensor.Sensor) ([]string, error) {
 	if sn == nil || !sn.IsShared() || sn.TenantID != nil || sn.Status != sensor.SensorStatusActive {
-		return nil
+		return nil, nil
 	}
 	var out []string
 	for c := range lookupjob.Tools {
@@ -265,14 +267,25 @@ func served(sn *sensor.Sensor) []string {
 			out = append(out, c)
 		}
 	}
+	if len(out) == 0 {
+		return nil, nil
+	}
+	bound, err := s.grants.SharedGrantCapabilities(ctx, sn.ID)
+	if err != nil {
+		return nil, fmt.Errorf("lookup sensor grant: %w", err)
+	}
+	out = slices.DeleteFunc(out, func(c string) bool { return !sensor.GrantKeepsCapability(bound, c) })
 	slices.Sort(out)
-	return out
+	return out, nil
 }
 
 // Next claims the sensor's next job and signs it. With no job it returns
 // nil and how long the sensor should wait.
 func (s *Service) Next(ctx context.Context, sn *sensor.Sensor) (*Next, time.Duration, error) {
-	caps := served(sn)
+	caps, err := s.served(ctx, sn)
+	if err != nil {
+		return nil, 0, err
+	}
 	if len(caps) == 0 {
 		return nil, 0, ErrNotEligible
 	}
@@ -332,7 +345,11 @@ type Result struct {
 // Done records the outcome of a job the sensor claimed. A job of another
 // sensor, an answered one or an unknown id is ErrClosed (one answer).
 func (s *Service) Done(ctx context.Context, sn *sensor.Sensor, jobID string, res Result) error {
-	if len(served(sn)) == 0 {
+	caps, err := s.served(ctx, sn)
+	if err != nil {
+		return err
+	}
+	if len(caps) == 0 {
 		return ErrNotEligible
 	}
 	id, err := shared.IDFromString(jobID)

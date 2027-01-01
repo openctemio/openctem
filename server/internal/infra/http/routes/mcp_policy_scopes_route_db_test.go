@@ -46,9 +46,10 @@ func (d oneDocument) Fetch(context.Context, string) (*mcpoauth.Client, error) {
 	return &c, nil
 }
 
-// The owner stops "mcp:work" on the settings route: the policy is saved and
-// read back without it, an application that asks for it does not get it, and a
-// connection that has it can no longer use it.
+// The owner stops "mcp:work", and the wider scope that contains it, on the
+// settings route: the policy is saved and read back without them, an
+// application that asks for "mcp:work" does not get it, and a connection that
+// has it can no longer use it.
 func TestMCPPolicyWithoutEverydayWork_Routes_DB(t *testing.T) {
 	var tenants *tenant.TenantService
 	var database *postgres.DB
@@ -114,7 +115,7 @@ func TestMCPPolicyWithoutEverydayWork_Routes_DB(t *testing.T) {
 	}
 	principal := func(tok *mcpoauthapp.TokenResponse) *mcpoauthapp.Principal {
 		t.Helper()
-		p, err := svc.AuthenticateAccessToken(t.Context(), tok.AccessToken, "198.51.100.1", mcpoauthapp.DPoPRequest{Scheme: "Bearer", Method: "POST"})
+		p, err := svc.AuthenticateAccessToken(t.Context(), tok.AccessToken, "198.51.100.1", nil, mcpoauthapp.DPoPRequest{Scheme: "Bearer", Method: "POST"})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -128,25 +129,29 @@ func TestMCPPolicyWithoutEverydayWork_Routes_DB(t *testing.T) {
 
 	var want []string
 	for _, sc := range mcpoauth.AllScopes() {
-		if sc != mcpoauth.ScopeWork {
+		if !mcpoauth.Contains(sc, mcpoauth.ScopeWork) {
 			want = append(want, string(sc))
 		}
 	}
-	body, err := json.Marshal(map[string]any{"enabled": true, "api_keys_allowed": true, "scopes": want})
-	if err != nil {
-		t.Fatal(err)
+	save := func(want []string) {
+		t.Helper()
+		body, err := json.Marshal(map[string]any{"enabled": true, "api_keys_allowed": true, "scopes": want})
+		if err != nil {
+			t.Fatal(err)
+		}
+		const settings = "/api/v1/mcp-access/settings"
+		h.expect(owner, http.MethodPut, settings, string(body), http.StatusOK)
+		var read struct {
+			Scopes []string `json:"scopes"`
+		}
+		if err := json.Unmarshal([]byte(h.expect(owner, http.MethodGet, settings, "", http.StatusOK)), &read); err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(read.Scopes, want) {
+			t.Errorf("read back %v, want %v", read.Scopes, want)
+		}
 	}
-	const settings = "/api/v1/mcp-access/settings"
-	h.expect(owner, http.MethodPut, settings, string(body), http.StatusOK)
-	var read struct {
-		Scopes []string `json:"scopes"`
-	}
-	if err := json.Unmarshal([]byte(h.expect(owner, http.MethodGet, settings, "", http.StatusOK)), &read); err != nil {
-		t.Fatal(err)
-	}
-	if !slices.Equal(read.Scopes, want) {
-		t.Errorf("read back %v, want %v", read.Scopes, want)
-	}
+	save(want)
 
 	if tok := connect("mcp:findings.read mcp:work"); strings.Contains(tok.Scope+" ", "mcp:work ") {
 		t.Errorf("a new connection got %q", tok.Scope)
@@ -156,5 +161,21 @@ func TestMCPPolicyWithoutEverydayWork_Routes_DB(t *testing.T) {
 	}
 	if p := principal(withComment); !p.RunsAtOnce {
 		t.Error("removing a scope made the connection ask")
+	}
+
+	// Only "mcp:work" taken off, with "mcp:write" left on the list: the wider
+	// scope still allows everyday work, so the connection comments again.
+	want = nil
+	for _, sc := range mcpoauth.AllScopes() {
+		if sc != mcpoauth.ScopeWork {
+			want = append(want, string(sc))
+		}
+	}
+	save(want)
+	if tok := connect("mcp:findings.read mcp:work"); !strings.Contains(tok.Scope+" ", "mcp:work ") {
+		t.Errorf("under mcp:write a new connection got %q", tok.Scope)
+	}
+	if p := principal(withComment); !p.RunsAtOnce || !slices.Contains(p.Permissions, "findings:comment") {
+		t.Errorf("under mcp:write: at once %v, %v", p.RunsAtOnce, p.Permissions)
 	}
 }

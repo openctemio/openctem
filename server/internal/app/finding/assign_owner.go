@@ -64,7 +64,11 @@ func (s *FindingActionsService) AssignToAssetOwner(ctx context.Context, tenantID
 		return nil, err
 	}
 	ctx = vulnerability.NarrowAIChange(ctx, fid)
-	return vulnerability.RetryOnFindingConflict(ctx, func() (*OwnerAssignment, error) {
+	ctx, sendNotices := GatherStatusNotices(ctx)
+	defer sendNotices()
+	var moves []vulnerability.StatusMove
+	var given []*vulnerability.Finding
+	to, err := vulnerability.RetryOnFindingConflict(ctx, func() (*OwnerAssignment, error) {
 		f, err := s.unassignedOpenFinding(ctx, tid, fid)
 		if err != nil {
 			return nil, err
@@ -76,6 +80,12 @@ func (s *FindingActionsService) AssignToAssetOwner(ctx context.Context, tenantID
 		}
 		if to.UserID != nil {
 			to.StartsWork, err = s.assignToOwner(ctx, f, *to.UserID, aid, to.level, cands, candsErr)
+			if to.StartsWork {
+				moves = append(moves, workStarted(f))
+			}
+			if err == nil {
+				given = append(given, f)
+			}
 			return to, err
 		}
 		fga, err := accesscontrol.NewFindingGroupAssignment(tid, fid, *to.GroupID, nil)
@@ -86,6 +96,9 @@ func (s *FindingActionsService) AssignToAssetOwner(ctx context.Context, tenantID
 		to.TeamHasIt = n == 0
 		return to, err
 	})
+	s.afterMoves(ctx, tid, assignerID, moves)
+	s.afterAssigned(ctx, assignerID, given)
+	return to, err
 }
 
 func ownerAssignmentIDs(tenantID, assignerID, findingID string) (tid, aid, fid shared.ID, err error) {

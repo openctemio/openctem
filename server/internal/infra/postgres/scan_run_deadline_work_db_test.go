@@ -255,7 +255,8 @@ func TestQueueWaitDoesNotCount(t *testing.T) {
 	if ok, err := repo.ClaimForSensor(ctx, other, theirHolder, theirs.String()); err != nil || !ok {
 		t.Fatalf("foreign holder not claimed: %v %v", ok, err)
 	}
-	if _, err := db.ExecContext(ctx, `UPDATE commands SET status = 'completed' WHERE id = $1`, holder.String()); err != nil {
+	if _, err := db.ExecContext(ctx, `UPDATE commands SET status = 'completed',
+		acknowledged_at = NOW() - INTERVAL '1 hour', completed_at = NOW() - INTERVAL '1 hour' WHERE id = $1`, holder.String()); err != nil {
 		t.Fatal(err)
 	}
 	settle()

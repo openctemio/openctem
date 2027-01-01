@@ -102,7 +102,7 @@ func parseReportFixArgs(raw json.RawMessage) (reportFixArgs, error) {
 	for i, s := range a.FindingIDs {
 		id, err := shared.IDFromString(s)
 		if err != nil {
-			return a, toolInputError{"finding_ids must be finding UUIDs"}
+			return a, toolInputError{mcpFindingIDsNotUUIDs}
 		}
 		a.FindingIDs[i] = id.String()
 		if a.place[id.String()] == 0 {

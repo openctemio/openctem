@@ -44,7 +44,7 @@ type ApproverDirectory interface {
 // authenticator and scopedom.ErrSelfApprovalBadCode for a wrong or reused
 // code; a used code cannot be used again.
 type TOTPVerifier interface {
-	VerifyFreshTOTP(ctx context.Context, userID, code string) error
+	VerifyFreshTOTP(ctx context.Context, userID, tenantID, code string) error
 }
 
 // ApprovalMailer emails approval requests (best effort, asynchronous).
@@ -198,7 +198,7 @@ func (s *Service) SelfApproveTarget(ctx context.Context, targetID, tenantID stri
 	}
 	// No code: the verifier asks for a recent re-verification with any
 	// factor instead (research note 549 OD-11).
-	if err := s.totp.VerifyFreshTOTP(ctx, actor.UserID, strings.TrimSpace(code)); err != nil {
+	if err := s.totp.VerifyFreshTOTP(ctx, actor.UserID, t.TenantID().String(), strings.TrimSpace(code)); err != nil {
 		return nil, err
 	}
 	before := ledgerEntryOf(t, now)

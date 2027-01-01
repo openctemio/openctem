@@ -10,7 +10,11 @@ export function SSOPostureBadges({ org }: { org: AdminOrganization }) {
   const parts = [
     org.saml_enabled && 'SAML',
     org.active_identity_providers > 0 &&
-      `${org.active_identity_providers} OIDC provider${org.active_identity_providers === 1 ? '' : 's'}`,
+      t(
+        'admin.ssoPostureBadges.oidcProviders',
+        '{count, plural, one {# OIDC provider} other {# OIDC providers}}',
+        { count: org.active_identity_providers }
+      ),
   ].filter(Boolean) as string[]
 
   if (parts.length === 0) {

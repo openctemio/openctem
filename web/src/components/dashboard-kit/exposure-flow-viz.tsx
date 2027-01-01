@@ -774,7 +774,7 @@ function FlowChart({ result, scope }: { result: FlowResult; scope?: 'organizatio
         key={o.key}
         to={o.fig.drill}
         className={cn(
-          'grid min-h-11 content-center gap-0.5 px-3 py-2.5 hover:bg-muted/60 focus-visible:bg-muted/60',
+          'grid min-h-11 content-between gap-0.5 px-3 py-2.5 hover:bg-muted/60 focus-visible:bg-muted/60',
           o.key === 'past_sla' ? framedOverdue(o.fig.value > 0) : FRAMED_FIGURE,
           dimClass(active, lit(k)),
           className
@@ -784,7 +784,7 @@ function FlowChart({ result, scope }: { result: FlowResult; scope?: 'organizatio
         data-wire-in={o.sub ? undefined : k}
         {...bind(k)}
       >
-        <span className="truncate text-xs text-muted-foreground">{o.label}</span>{' '}
+        <span className="break-words text-xs text-muted-foreground">{o.label}</span>{' '}
         <span
           className={cn(
             'text-xl font-semibold tabular-nums leading-tight',
@@ -832,9 +832,9 @@ function FlowChart({ result, scope }: { result: FlowResult; scope?: 'organizatio
             {t('dashboardKit.flow.closedIn', 'Closed in {period}', { period: periodLabel })}
           </p>
           <div className="grid grid-cols-3 gap-2">
-            {tile(outcome('fixed'))}
-            {tile(outcome('accepted'))}
-            {tile(outcome('false_positive'))}
+            {tile(outcome('fixed'), 'px-2')}
+            {tile(outcome('accepted'), 'px-2')}
+            {tile(outcome('false_positive'), 'px-2')}
           </div>
         </div>
       ) : (

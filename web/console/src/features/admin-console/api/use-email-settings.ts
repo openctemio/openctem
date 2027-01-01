@@ -16,8 +16,8 @@ export function useEmailSettings() {
  * `version` is the version that was read; `totp_code` is a fresh code from the
  * console authenticator.
  */
-export function saveEmailSettings(input: UpdateEmailSettingsRequest) {
-  return adminFetch<EmailSettingsResponse>(KEY, { method: 'PUT', body: input })
+export function saveEmailSettings(input: UpdateEmailSettingsRequest, confirmNonce?: string) {
+  return adminFetch<EmailSettingsResponse>(KEY, { method: 'PUT', body: input, confirmNonce })
 }
 
 /** Sends a test message to the signed-in administrator's own address (super admin). */

@@ -56,6 +56,16 @@ describe('CodeBlock', () => {
     expect(pre.textContent).toBe(settings)
   })
 
+  it('lets the id at the end of an address break once, so it fits a phone', () => {
+    const url = 'https://ctem.example.com/api/v1/mcp/o/7d1f3a52-0c4e-4b9a-9e63-2f8b5c6d1a07'
+    const settings = `claude mcp add-json openctem '{"type":"http","url":"${url}"}'`
+    const { container } = render(<CodeBlock command>{settings}</CodeBlock>)
+    const pre = container.querySelector('pre')!
+    expect(Math.max(...pieces(pre).map((p) => p.length))).toBeLessThan(30)
+    expect(pieces(pre)).toContain('7d1f3a52-0c4e-4b9a-9e63-')
+    expect(pre.textContent).toBe(settings)
+  })
+
   it('keeps the text of a command as it is copied', () => {
     const { container } = render(<CodeBlock command>{COMMAND}</CodeBlock>)
     expect(container.querySelector('pre')!.textContent).toBe(COMMAND)
