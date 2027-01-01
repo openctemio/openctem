@@ -86,7 +86,7 @@ func TestCompose_ToReviewIsNotCalledNew(t *testing.T) {
 	list[0].ToReview = false
 	mixed := Compose(list)
 	assert.Equal(t, "asset.with_review", mixed.Message.Code)
-	assert.Equal(t, "1 new asset on the internet, 2 to review", mixed.Title)
+	assert.Equal(t, "1 new asset, 2 to review", mixed.Title)
 	assert.Equal(t, 1, mixed.Message.Params["count"])
 	assert.Equal(t, 2, mixed.Message.Params["review"])
 	assert.Equal(t, "h0000.example.com", mixed.Message.Params["names"])
