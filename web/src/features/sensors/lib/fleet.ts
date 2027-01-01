@@ -9,7 +9,7 @@ import { sensorRoleOf } from '@/lib/api/sensor-types'
 import type { ScanZone } from '@/lib/api/scan-zone-types'
 
 import type { Tr } from './format'
-import { dispatchTools, sensorCapacity } from './capabilities'
+import { dispatchTools, sensorCapacity, sustainedOverload } from './capabilities'
 import { configHealthNeedsAttention } from './config-report'
 import { postureIssues } from './posture'
 import { canTakeJobs, sensorState, SENSOR_STATES, type FleetThresholds } from './sensor-state'
@@ -59,6 +59,7 @@ export type AttentionKind =
   | 'preflight'
   | 'posture'
   | 'storage'
+  | 'overloaded'
   | 'refused'
   | 'other'
   | 'error'
@@ -76,6 +77,7 @@ export const ATTENTION_WORDS: Record<AttentionKind, string> = {
   preflight: 'sensors.health.attention.preflight',
   posture: 'sensors.health.attention.posture',
   storage: 'sensors.health.attention.storage',
+  overloaded: 'sensors.health.attention.overloaded',
   refused: 'sensors.health.attention.refused',
   error: 'sensors.health.attention.error',
   other: 'sensors.health.attention.other',
@@ -129,6 +131,7 @@ function attentionKindsOf(
     kinds.push('preflight')
   }
   if (postureIssues(sensor).length > 0) kinds.push('posture')
+  if (sustainedOverload(sensor) !== null) kinds.push('overloaded')
   // Older APIs send no reasons: derive what the page can see itself.
   if (!sensor.health_reasons) {
     if (sensor.outbox_warning) kinds.push('backlog')

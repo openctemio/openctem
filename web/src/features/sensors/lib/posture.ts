@@ -21,9 +21,9 @@ export interface PostureIssue {
 const ISSUES: Record<SensorUnhardenedReason, Omit<PostureIssue, 'reason'>> = {
   policy_none: {
     labelKey: 'sensors.posture.issue.policyNone',
-    label: 'No local policy',
+    label: 'Too old to follow rules set on its host',
     fixKey: 'sensors.posture.fix.policyNone',
-    fix: 'Install a local policy (the Local policy tab of the install commands).',
+    fix: 'Update the sensor.',
   },
   pin_none: {
     labelKey: 'sensors.posture.issue.pinNone',
@@ -94,7 +94,11 @@ export function postureLocalPolicy(sensor: Pick<Sensor, 'posture'>): PostureValu
         tone: 'warn',
       }
     case 'absent_legacy':
-      return { labelKey: 'sensors.posture.policy.absentLegacy', label: 'None', tone: 'warn' }
+      return {
+        labelKey: 'sensors.posture.policy.absentLegacy',
+        label: "Follows the platform's scope",
+        tone: 'muted',
+      }
     default:
       return { labelKey: 'sensors.posture.notReported', label: 'Not reported', tone: 'muted' }
   }
