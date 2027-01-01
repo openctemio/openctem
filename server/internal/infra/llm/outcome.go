@@ -62,7 +62,7 @@ func (p *observedProvider) Complete(ctx context.Context, req CompletionRequest) 
 	if report == nil {
 		return res, err
 	}
-	o := Outcome{Connection: p.conn, Model: p.Provider.Model(), TenantID: p.tenantID}
+	o := Outcome{Connection: p.conn, Model: p.Model(), TenantID: p.tenantID}
 	switch {
 	case err == nil:
 	case errors.Is(err, ErrQuota):
