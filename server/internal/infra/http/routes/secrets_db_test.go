@@ -421,13 +421,25 @@ func TestTaskSecrets_TenantIsolation(t *testing.T) {
 		}
 		f := h.fetchSecrets(keyS, sh.id, job, 3, "k1")
 		if f.resp.StatusCode != 200 || !strings.Contains(f.value(t, "k1"), want) {
-			t.Fatalf("shared sensor on %s: %d", job, f.resp.StatusCode)
+			t.Fatalf("shared sensor on %s: %d, refused: %s", job, f.resp.StatusCode, h.lastRefusal(job))
 		}
 	}
 	// ...and never an organization job it does not hold.
 	if f := h.fetchSecrets(keyS, sh.id, jobA, 3, "k1"); f.resp.StatusCode != http.StatusNotFound {
 		t.Fatalf("shared sensor on an organization job: %d", f.resp.StatusCode)
 	}
+}
+
+// lastRefusal is what the platform logged when it last refused a fetch of job.
+// The sensor only sees command-not-found, so a failing assertion needs it.
+func (h *ctlHarness) lastRefusal(job string) string {
+	lines := strings.Split(h.logs.String(), "\n")
+	for i := len(lines) - 1; i >= 0; i-- {
+		if strings.Contains(lines[i], "task secrets fetch refused") && strings.Contains(lines[i], job) {
+			return lines[i]
+		}
+	}
+	return "no refusal recorded"
 }
 
 // secretsOfCommand reads the grant recorded for cmd's claim.
