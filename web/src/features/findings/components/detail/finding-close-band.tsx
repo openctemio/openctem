@@ -173,6 +173,7 @@ export function FindingCloseBand({
         icon={CircleCheck}
         label={t('findings.closeBand.aria', 'Ready to close')}
         title={closeReason(t, proposal)}
+        fill
       >
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0">
