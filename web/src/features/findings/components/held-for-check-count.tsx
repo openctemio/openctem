@@ -24,7 +24,7 @@ export function HeldForCheckCount({ count, onShow }: { count: number; onShow?: (
         )}
       </span>
       {onShow && (
-        <Button type="button" variant="link" size="sm" className="h-auto p-0" onClick={onShow}>
+        <Button type="button" variant="link" size="inline" onClick={onShow}>
           {t('findings.heldCount.show', 'Show them')}
         </Button>
       )}
