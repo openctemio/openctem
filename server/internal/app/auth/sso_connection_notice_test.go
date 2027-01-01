@@ -32,7 +32,7 @@ type connectionMail struct {
 	names []string
 }
 
-func (m *connectionMail) NotifySSOConnectionChanged(_ context.Context, email, _, _ string, c ConnectionChange) {
+func (m *connectionMail) NotifySSOConnectionChanged(_ context.Context, _, email, _, _ string, c ConnectionChange) {
 	m.to = append(m.to, email)
 	m.names = append(m.names, c.Name)
 }
@@ -97,7 +97,7 @@ type fullMail struct {
 	got map[string]ConnectionChange
 }
 
-func (m *fullMail) NotifySSOConnectionChanged(_ context.Context, email, _, _ string, c ConnectionChange) {
+func (m *fullMail) NotifySSOConnectionChanged(_ context.Context, _, email, _, _ string, c ConnectionChange) {
 	m.got[email] = c
 }
 

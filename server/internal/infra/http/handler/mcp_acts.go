@@ -46,17 +46,17 @@ type mcpPolicyKey struct{}
 // is read for each request, so a change holds from the next call.
 func (h *MCPHandler) withActs(ctx context.Context, tenantID string) (context.Context, error) {
 	if h.policies == nil {
-		return h.withOrganizationName(ctx, tenantID, ""), nil // the defaults
+		return h.withOrganization(ctx, tenantID, "", ""), nil // the defaults
 	}
 	tid, err := shared.IDFromString(tenantID)
 	if err != nil {
 		return ctx, err
 	}
-	p, name, err := h.readPolicy(ctx, tid)
+	p, name, language, err := h.readPolicy(ctx, tid)
 	if err != nil {
 		return ctx, err
 	}
-	ctx = h.withOrganizationName(ctx, tenantID, name)
+	ctx = h.withOrganization(ctx, tenantID, name, language)
 	return middleware.WithAIAgentLimit(context.WithValue(ctx, mcpPolicyKey{}, p), p.AIActs().BlocksReading), nil
 }
 

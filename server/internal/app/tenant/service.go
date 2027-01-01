@@ -2113,6 +2113,7 @@ func (s *TenantService) UpdateGeneralSettings(ctx context.Context, tenantID stri
 		}
 		if input.Language != nil {
 			general.Language = *input.Language
+			general.LanguageChosen = *input.Language != ""
 		}
 		if input.Industry != nil {
 			general.Industry = *input.Industry

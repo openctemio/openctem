@@ -470,7 +470,7 @@ func (h *MCPHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.logger.Warn("mcp: organization policy", "error", logger.SanitizeError(err))
 		const msg = "the organization's settings could not be read; try again"
 		if req.Method == "tools/call" { // a result, so that the model reads why
-			named := h.withOrganizationName(r.Context(), tenantID, "")
+			named := h.withOrganization(r.Context(), tenantID, "", "")
 			h.writeResult(w, req.ID, nameOrganization(named, toolErrorResult(mcpError{Code: mcpErrInternal, Message: msg, Retryable: true})))
 			return
 		}

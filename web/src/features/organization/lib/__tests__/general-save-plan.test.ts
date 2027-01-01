@@ -57,6 +57,37 @@ describe('planGeneralSave', () => {
   })
 })
 
+describe('organization language (study 964)', () => {
+  const unchosen = {
+    ...base,
+    generalForm: { ...base.generalForm, language: '' },
+    savedGeneral: { ...base.savedGeneral, language: '' },
+  }
+
+  it('saving the time zone sends no language, chosen or not', () => {
+    for (const from of [unchosen, base]) {
+      const plan = planGeneralSave({
+        ...from,
+        generalForm: { ...from.generalForm, timezone: 'Asia/Ho_Chi_Minh' },
+      })
+      expect(plan.general).not.toBeNull()
+      expect(plan.general).not.toHaveProperty('language')
+    }
+  })
+
+  it('a picked language is sent, English included', () => {
+    const plan = planGeneralSave({
+      ...unchosen,
+      generalForm: { ...unchosen.generalForm, language: 'en' },
+    })
+    expect(plan.general?.language).toBe('en')
+  })
+
+  it('an organization that chose none has nothing to save', () => {
+    expect(planHasChanges(planGeneralSave(unchosen))).toBe(false)
+  })
+})
+
 describe('organization settings page', () => {
   const src = readFileSync(
     join(process.cwd(), 'src/features/organization/components/general-settings.tsx'),
