@@ -284,7 +284,7 @@ func (h *RemediationCampaignHandler) Create(w http.ResponseWriter, r *http.Reque
 		h.handleError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, toRemediationCampaignResp(*v))
+	h.writeCampaign(w, r, http.StatusCreated, v)
 }
 
 // Get retrieves a campaign.
