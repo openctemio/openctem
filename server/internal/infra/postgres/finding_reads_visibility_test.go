@@ -340,7 +340,7 @@ var findingReadsReviewed = map[string]string{
 	"DashboardWidgetRepository.TicketsByTeam":                  "follow-up: campaign membership rule only; the client role's unpublished-finding exclusion is missing",
 	"DashboardWidgetRepository.TopFix":                         "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"DashboardWidgetRepository.Validation":                     "follow-up: campaign membership rule only; the client role's unpublished-finding exclusion is missing",
-	"DataFlowRepository.GetDataFlowsWithLocations":             "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
+	"DataFlowRepository.GetDataFlowsForFindings":               "by-id read inside the organization: every caller passes findings it has already read with the reader's rights",
 	"DataFlowRepository.changedTaintSources":                   "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"DataFlowRepository.moveTraces":                            "write at intake: bound to the organization, on rows the same report just matched, returns nothing",
 	"DataFlowRepository.replaceOne":                            "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
