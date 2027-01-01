@@ -91,7 +91,7 @@ describe('crown jewels page', () => {
     expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull()
   })
 
-  it('says an empty register is only the reader\'s part when they are limited', () => {
+  it("says an empty register is only the reader's part when they are limited", () => {
     scoped = true
     hookState = { data: { data: [], total: 0 }, isLoading: false }
     render(<CrownJewelsPage />)
