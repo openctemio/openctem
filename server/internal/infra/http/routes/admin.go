@@ -49,7 +49,9 @@ import (
 //	                                            (audited); reset credentials,
 //	                                            break-glass test, IdP unbind:
 //	                                            super_admin + step-up
-//	/admin/administrators     —                 super_admin + step-up (audited)
+//	/admin/administrators     —                 super_admin + fresh step-up
+//	                                            (audited); cancel a promotion:
+//	                                            step-up
 //	/admin/approvals          super_admin       request: super_admin + step-up;
 //	                                            approve: another super_admin
 //	                                            (not break-glass) + fresh
@@ -106,8 +108,8 @@ import (
 //	                                            security-key confirmation)
 //	/admin/auth/factors, webauthn/*, recovery-codes
 //	                          own account only  register (options) and new codes:
-//	                                            fresh step-up; remove: step-up;
-//	                                            rename: session only
+//	                                            fresh step-up; remove: fresh
+//	                                            step-up; rename: step-up
 //	/admin/auth/elevate       —                 start: step-up; end: session only
 //	/admin/support            own grants only   open a session: ops_admin+ named in
 //	                                            a live grant + step-up; reads only
@@ -216,9 +218,10 @@ func registerAdminRoutes(
 		return middleware.RequireAdminStepUp(h.AdminStepUp, purpose)
 	}
 
-	// freshStepUp is for adding or replacing a sign-in factor and turning the
-	// factor policy: a fresh code or a single-use security-key confirmation,
-	// never the session's step-up window.
+	// freshStepUp is for the acts that ask each time: adding, replacing or
+	// removing a sign-in factor, turning the factor policy, and every change to
+	// who is an administrator, what they hold or how they sign in. A fresh code
+	// or a single-use security-key confirmation, never the step-up window.
 	freshStepUp := func(purpose string) Middleware {
 		return withStepUpTarget(purpose, middleware.RequireAdminFreshStepUp(h.AdminStepUp, purpose))
 	}
@@ -261,8 +264,8 @@ func registerAdminRoutes(
 				r.GET("/factors", h.AdminConsole.Factors, authed)
 				r.POST("/webauthn/credentials/options", h.AdminConsole.WebAuthnRegisterOptions, authed, freshStepUp("webauthn.register"))
 				r.POST("/webauthn/credentials", h.AdminConsole.WebAuthnRegister, authed)
-				r.PATCH("/webauthn/credentials/{id}", h.AdminConsole.WebAuthnRename, authed)
-				r.DELETE("/webauthn/credentials/{id}", h.AdminConsole.WebAuthnRemove, authed, stepUp("webauthn.remove"))
+				r.PATCH("/webauthn/credentials/{id}", h.AdminConsole.WebAuthnRename, authed, stepUp("webauthn.rename"))
+				r.DELETE("/webauthn/credentials/{id}", h.AdminConsole.WebAuthnRemove, authed, freshStepUp("webauthn.remove"))
 				r.POST("/recovery-codes", h.AdminConsole.GenerateRecoveryCodes, authed, freshStepUp("recovery_codes.generate"))
 				r.POST("/step-up/webauthn/options", h.AdminConsole.WebAuthnStepUpOptions, authed, stepUpOptionsConfirm)
 				r.POST("/step-up/webauthn", h.AdminConsole.WebAuthnStepUp, consoleRL.LoginMiddleware(), authed)
@@ -588,8 +591,8 @@ func registerAdminRoutes(
 	// (console.admin_provisioned, console.admin_promotion_*).
 	if h.AdminConsole != nil {
 		router.Group("/api/v1/admin/administrators", func(r Router) {
-			r.POST("/", h.AdminConsole.Provision, stepUp("admin.provision"))
-			r.POST("/promotions", h.AdminConsole.RequestPromotion, stepUp("admin.promote"))
+			r.POST("/", h.AdminConsole.Provision, freshStepUp("admin.provision"))
+			r.POST("/promotions", h.AdminConsole.RequestPromotion, freshStepUp("admin.promote"))
 			r.GET("/promotions", h.AdminConsole.ListPromotions)
 			r.DELETE("/promotions/{id}", h.AdminConsole.CancelPromotion, stepUp("admin.promotion_cancel"))
 		}, adminMiddlewares...)
@@ -923,14 +926,14 @@ func registerAdminRoutes(
 	// readonly — could enumerate all admins). Writes are additionally audited.
 	if h.AdminUser != nil {
 		// Every roster write changes an administrator's identity or
-		// privilege: step-up on each, audited.
+		// privilege: its own code on each, audited.
 		var auditUpdate, auditDelete []Middleware
 		if h.AdminAuditMiddleware != nil {
 			auditUpdate = []Middleware{h.AdminAuditMiddleware.AuditAdminUpdate()}
 			auditDelete = []Middleware{h.AdminAuditMiddleware.AuditAdminDelete()}
 		}
 		withAudit := func(purpose string, audit []Middleware) []Middleware {
-			return append([]Middleware{stepUp(purpose)}, audit...)
+			return append([]Middleware{freshStepUp(purpose)}, audit...)
 		}
 		router.Group("/api/v1/admin/users", func(r Router) {
 			r.GET("/", h.AdminUser.List)
@@ -939,15 +942,15 @@ func registerAdminRoutes(
 			r.DELETE("/{id}", h.AdminUser.Delete, withAudit("admin.delete", auditDelete)...)
 			if h.AdminConsole != nil {
 				// The console service writes these audit rows itself.
-				r.POST("/{id}/reset-credentials", h.AdminConsole.ResetCredentials, stepUp("admin.reset_credentials"))
-				r.POST("/{id}/break-glass-test", h.AdminConsole.ConfirmBreakGlassTest, stepUp("admin.break_glass_test"))
-				r.DELETE("/{id}/idp-binding", h.AdminConsole.UnbindIdP, stepUp("admin.idp_unbind"))
+				r.POST("/{id}/reset-credentials", h.AdminConsole.ResetCredentials, freshStepUp("admin.reset_credentials"))
+				r.POST("/{id}/break-glass-test", h.AdminConsole.ConfirmBreakGlassTest, freshStepUp("admin.break_glass_test"))
+				r.DELETE("/{id}/idp-binding", h.AdminConsole.UnbindIdP, freshStepUp("admin.idp_unbind"))
 			}
 			if h.AdminPlatformRole != nil {
 				// Additional platform roles (RFC-134): owner-held permission,
 				// step-up, a reason, audited first, announced.
-				r.POST("/{id}/platform-roles", h.AdminPlatformRole.Assign, stepUp("platform_role.assign"))
-				r.DELETE("/{id}/platform-roles/{role}", h.AdminPlatformRole.Revoke, stepUp("platform_role.revoke"))
+				r.POST("/{id}/platform-roles", h.AdminPlatformRole.Assign, freshStepUp("platform_role.assign"))
+				r.DELETE("/{id}/platform-roles/{role}", h.AdminPlatformRole.Revoke, freshStepUp("platform_role.revoke"))
 			}
 		}, adminMiddlewares...)
 	}

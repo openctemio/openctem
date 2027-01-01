@@ -99,7 +99,11 @@ server refuses a save after all (the window ended, the session was locked or
 stepped up elsewhere) the field comes back with everything typed kept. Actions
 that need a proof for themselves (suspend and unsuspend, account recovery,
 e-mail, sign-up and security-key settings, organization owner changes) always
-show the field.
+show the field. So does every change to who is an administrator, what they
+hold or how they sign in: creating or promoting an administrator, changing or
+deleting one, resetting their credentials, the emergency-access test,
+unbinding the identity provider, giving or taking a platform role and removing
+a security key.
 
 The reason of a change made just after unlocking starts with the unlock reason
 and can be edited; the server still requires it. A reason an organization sees
@@ -714,10 +718,14 @@ its permission in `adminRoutePermissions`, and the generated reference is
 [platform-permissions.md](platform-permissions.md) (`make -C server
 platform-authz-docs`). Security > Roles lists the roles, what each allows and
 who holds them; an owner gives or takes the additional roles (operator,
-support, security auditor, billing) there with a step-up and a reason
+support, security auditor, billing) there with a fresh step-up and a reason
 (`POST /api/v1/admin/users/{id}/platform-roles`,
 `DELETE /api/v1/admin/users/{id}/platform-roles/{role}`), never to themselves
-and never a role with permissions they do not hold. The base role (owner,
+and never a role with permissions they do not hold. New administrator can give
+one additional role in the same request (`platform_role`): both are stored or
+neither is, and both are audited. While second approvals are on, a role that
+needs one cannot be given this way (`409 ROLE_NEEDS_APPROVAL`): create the
+administrator without it, then give it on Roles. The base role (owner,
 admin, read-only) follows the administrator's role on the Administrators page,
 where making an owner needs a second owner. The page warns while fewer than two
 named owners exist. Navigation and actions hide by permission

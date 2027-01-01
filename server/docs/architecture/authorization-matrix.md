@@ -1292,7 +1292,7 @@ session holds a live elevation (`POST /api/v1/admin/auth/elevate {role}`, a
 held, or the tier names `ops_admin` / `super_admin`; `DELETE` ends it); it then
 also acts with that role's permissions. `GET /admin/auth/validate` returns
 `roles`, `permissions` (acting) and `max_permissions`. Additional roles are
-given and taken with `platform.roles.assign` (owner only, step-up, reason,
+given and taken with `platform.roles.assign` (owner only, fresh step-up, reason,
 never to oneself, only roles whose permissions the caller holds); the base role
 follows `admin_users.role`. Reference: `platform-permissions.md` (generated). Elevation never
 rides a step-up window another action opened: it takes a fresh authenticator
@@ -1315,6 +1315,16 @@ authenticator gets `403 STEP_UP_UNAVAILABLE`. Each confirmation is audited
 the sign-in lockout. Every console write is classified in
 `adminWriteInventory` (`routes/admin_step_up_inventory_test.go`): step-up,
 routine (with the reason), or sign-in; CI fails on an unclassified write.
+Some acts never ride that window and ask each time, with a code or a
+security-key confirmation given for them: everything that changes who is a
+platform administrator, what they hold or how they sign in (create, promote,
+change, delete, reset credentials, emergency-access test, identity-provider
+unbind, platform role give and take, security-key removal), besides the
+settings, account-recovery and organization-ownership actions marked "fresh"
+below. Ending another administrator's session, cancelling a pending promotion
+and renaming one's own security key stay on the window: they give nobody
+access. `TestAdministratorSignInRoutesNeverRideTheWindow` fails on a new
+administrator sign-in route that uses the window without being listed there.
 Every write is step-up except the routine ones: an organization's limits and
 idle exemption, rejecting an access request, the e-mail test, announcements,
 threat-intel sync, AI-client blocks and target mappings. Where a row below
@@ -1356,10 +1366,10 @@ empty `owner_emails`. Every member-list view is audited
 | `POST /api/v1/admin/auth/password` | any admin (the only write allowed while `password_change_required`) |
 | `GET /api/v1/admin/auth/idp` | public (enabled + display name of the platform IdP, nothing else) |
 | `POST /api/v1/admin/auth/idp/start`, `/idp/callback` | public (token-exchange rate limit, 20/min; state bound to the `admin_idp` cookie, single use) |
-| `POST /api/v1/admin/administrators` | **super_admin** + **step-up** (audited with the optional reason; `break_glass` audited high). Invitation by e-mail, no password returned; a new super admin also needs a second super admin's approval and, while approvals are on, working platform e-mail |
-| `POST /api/v1/admin/users/{id}/reset-credentials` | **super_admin** + **step-up** + a second super admin's approval (audited with the optional reason; not self) |
-| `POST /api/v1/admin/users/{id}/break-glass-test` | **super_admin** + **step-up** (audited with the optional reason; not the break-glass account itself) |
-| `DELETE /api/v1/admin/users/{id}/idp-binding` | **super_admin** + **step-up** (audited high with the optional reason) |
+| `POST /api/v1/admin/administrators` | **super_admin** + **fresh step-up** (audited with the optional reason; `break_glass` audited high). An optional `platform_role` (with a reason of 10 characters or more) also needs `platform.roles.assign`, is given in the same transaction and audited on its own row; when that role cannot be given nobody is created, and one that would wait for a second approval is refused with `409 ROLE_NEEDS_APPROVAL`. Invitation by e-mail, no password returned; a new super admin also needs a second super admin's approval and, while approvals are on, working platform e-mail |
+| `POST /api/v1/admin/users/{id}/reset-credentials` | **super_admin** + **fresh step-up** + a second super admin's approval (audited with the optional reason; not self) |
+| `POST /api/v1/admin/users/{id}/break-glass-test` | **super_admin** + **fresh step-up** (audited with the optional reason; not the break-glass account itself) |
+| `DELETE /api/v1/admin/users/{id}/idp-binding` | **super_admin** + **fresh step-up** (audited high with the optional reason) |
 | `GET/PUT/DELETE /api/v1/admin/platform-idp` | **super_admin**; writes + a **fresh** authenticator code (never the step-up window); switching it off, no longer requiring it, a new issuer or client, or a newly trusted ACR/AMR value also need a second super admin; audited **critical** with the previous configuration; secret never returned |
 | `GET /api/v1/admin/access-requests` | any admin; a **read-only** administrator gets each requester's address masked (`j***@example.com`) and no note, `redacted: true` |
 | `POST /api/v1/admin/access-requests/{id}/approve`, `/reject` | **ops_admin+** (audited); approve creates the organization with the requester as owner and takes **step-up** |
@@ -1379,8 +1389,8 @@ empty `owner_emails`. Every member-list view is audited
 | `PUT /api/v1/admin/settings/signup-alerts` | **super_admin** + reason + a fresh authenticator code; optimistic version (409); audited **critical**; administrators are emailed |
 | `GET /api/v1/admin/users` | **super_admin** |
 | `GET /api/v1/admin/users/{id}` | **super_admin** |
-| `PATCH /api/v1/admin/users/{id}` | **super_admin** + **step-up** (audited with the optional reason; making or unmaking an active super admin needs a second super admin's approval; deactivating ends their console sessions in the same act) |
-| `DELETE /api/v1/admin/users/{id}` | **super_admin** + **step-up** (audited) |
+| `PATCH /api/v1/admin/users/{id}` | **super_admin** + **fresh step-up** (audited with the optional reason; making or unmaking an active super admin needs a second super admin's approval; deactivating ends their console sessions in the same act) |
+| `DELETE /api/v1/admin/users/{id}` | **super_admin** + **fresh step-up** (audited) |
 | `GET /api/v1/admin/audit-logs` (+ `/stats`, `/{id}`) | any admin (readonly ok); the network address, user agent and request body of a row only for **ops_admin+** (by the administrator's own role), a read-only administrator reads action, actor, time and result |
 | `GET /api/v1/admin/audit-logs/chain` | any admin (readonly ok); the administrators' audit chain state: row positions and ids that do not verify, no row content |
 | `GET /api/v1/admin/target-mappings` (+ `/stats`, `/types`, `/{id}`) | any admin |
@@ -1459,8 +1469,8 @@ password) and `POST /api/v1/admin/auth/mfa` open a console session. Rules:
   the window).
 - **Own factors only.** `GET /auth/factors`; register (`POST
   /auth/webauthn/credentials/options` takes the route-level step-up, the finish
-  call completes that single-use ceremony), rename, remove (step-up) and new
-  recovery codes (step-up). Every query is keyed on the caller's administrator
+  call completes that single-use ceremony), rename (step-up), remove (fresh
+  step-up) and new recovery codes (step-up). Every query is keyed on the caller's administrator
   id. A super admin's reset-credentials removes keys and codes too.
 - **Policy "require security keys"** (`/admin/settings/console-mfa`, super
   admin + a fresh step-up; audited critical with the value before and after). Turning it on needs a configured relying party and an
