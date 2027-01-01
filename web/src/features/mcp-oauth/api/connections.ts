@@ -94,10 +94,11 @@ export const ORG_CONNECTIONS_URL = '/api/v1/mcp-access/connections'
 export const MCP_POLICY_URL = '/api/v1/mcp-access/settings'
 
 /** The signed-in person's connections in the current organization. */
-export function useMyConnections() {
+export function useMyConnections(enabled = true) {
   const { currentTenant } = useTenant()
-  return useSWR<McpConnectionList>(currentTenant ? MY_CONNECTIONS_URL : null, (url: string) =>
-    get<McpConnectionList>(url)
+  return useSWR<McpConnectionList>(
+    currentTenant && enabled ? MY_CONNECTIONS_URL : null,
+    (url: string) => get<McpConnectionList>(url)
   )
 }
 

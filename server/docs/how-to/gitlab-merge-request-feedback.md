@@ -27,9 +27,8 @@ host, a port and a path such as `example.com/gitlab` for a self-managed one), th
 group path and the token, and confirm with the second factor.
 
 - **Host** is the host name, with its port when it is not 443
-  (`gitlab.example.com:8443`); `https://` and a trailing `/` are dropped. A
-  GitLab served under a path (`https://example.com/gitlab`) cannot be
-  connected yet: the host field accepts no path.
+  (`gitlab.example.com:8443`); `https://` and a trailing `/` are dropped. For a
+  GitLab served under a path enter the path too (`example.com/gitlab`).
 - **Group path** is the full path of the group the token belongs to
   (`acme/platform` for a subgroup).
 - The platform calls the GitLab API from its own network through its
@@ -64,6 +63,9 @@ GitLab Ultimate's **status checks** can also require it by name.
 - one note on the merge request, updated in place by later runs of the same
   pipeline. A merge request that is already closed or merged gets no note
   (the commit status still records the verdict); the run's detail says so.
+  The note lists the problems that must be fixed, then the other new ones,
+  each with what it is, where, how to fix it and a link, as in the
+  [GitHub comment](github-app.md#what-the-comment-says).
 
 GitLab's CI ID token of a merge request pipeline names the merge request's
 source branch, not the merge request. OpenCTEM finds the merge request by

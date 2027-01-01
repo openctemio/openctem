@@ -24,7 +24,7 @@ type adminAccountDirectory struct {
 var _ adminconsole.AccountDirectory = adminAccountDirectory{}
 
 func (d adminAccountDirectory) VerifyPassword(ctx context.Context, email, password string, client adminconsole.ClientInfo) (*adminconsole.SignedInUser, error) {
-	u, err := d.auth.VerifyConsolePassword(ctx, email, password, client.IP, client.UserAgent)
+	u, err := d.auth.VerifyConsolePassword(ctx, email, password, client.IP, client.UserAgent, client.DeviceToken)
 	switch {
 	case err == nil:
 	case errors.Is(err, authapp.ErrAccountLocked):
@@ -34,15 +34,15 @@ func (d adminAccountDirectory) VerifyPassword(ctx context.Context, email, passwo
 		// one answer.
 		return nil, admin.ErrInvalidCredentials
 	}
-	return &adminconsole.SignedInUser{UserID: u.ID(), Email: u.Email(), Name: u.Name(), Active: u.CanLogin()}, nil
+	return &adminconsole.SignedInUser{UserID: u.ID(), Email: u.Email(), Name: u.Name(), Active: u.IsActive()}, nil
 }
 
-func (d adminAccountDirectory) RecordPasswordSuccess(ctx context.Context, userID shared.ID) {
-	d.auth.RecordConsolePasswordSuccess(ctx, userID)
+func (d adminAccountDirectory) RecordSignIn(ctx context.Context, userID shared.ID, client adminconsole.ClientInfo) string {
+	return d.auth.RecordConsoleSignIn(ctx, userID, client.IP, client.DeviceToken)
 }
 
-func (d adminAccountDirectory) RecordPasswordFailure(ctx context.Context, userID shared.ID) {
-	d.auth.RecordConsolePasswordFailure(ctx, userID)
+func (d adminAccountDirectory) RecordPasswordFailure(ctx context.Context, userID shared.ID, client adminconsole.ClientInfo) {
+	d.auth.RecordConsolePasswordFailure(ctx, userID, client.IP, client.DeviceToken)
 }
 
 func (d adminAccountDirectory) CreateInvitedAccount(ctx context.Context, email, name string, ttl time.Duration) (shared.ID, adminconsole.Invitation, error) {
@@ -61,7 +61,7 @@ var _ adminconsole.PromotionAccounts = adminAccountDirectory{}
 func toPromotionAccount(u *userdom.User, twoStep bool) *adminconsole.PromotionAccount {
 	return &adminconsole.PromotionAccount{
 		UserID: u.ID(), Email: u.Email(), Name: u.Name(),
-		CanSignIn: u.CanLogin(), EmailVerified: u.EmailVerified(), TwoStepOn: twoStep,
+		CanSignIn: u.IsActive(), EmailVerified: u.EmailVerified(), TwoStepOn: twoStep,
 	}
 }
 

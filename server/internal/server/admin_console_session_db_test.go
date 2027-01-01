@@ -94,6 +94,21 @@ func TestConsoleSession_FollowsTheAccount_DB(t *testing.T) {
 		}
 	})
 
+	// A pause after wrong passwords is anyone's to cause: it does not decide
+	// who may be promoted.
+	t.Run("a temporary sign-in pause does not block promotion", func(t *testing.T) {
+		userID, _ := open(t)
+		exec(t, `UPDATE users SET failed_login_attempts = 20, locked_until = NOW() + INTERVAL '1 hour' WHERE id = $1`, userID)
+		id, err := shared.IDFromString(userID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		a, err := adminAccountDirectory{auth: authSvc}.PromotionAccountByID(ctx, id)
+		if err != nil || !a.CanSignIn {
+			t.Fatalf("promotion account: %+v %v, want able to sign in", a, err)
+		}
+	})
+
 	for name, change := range map[string]string{
 		"a suspended account ends it at once":   `UPDATE users SET status = 'suspended' WHERE id = $1`,
 		"a deactivated account ends it at once": `UPDATE users SET status = 'inactive' WHERE id = $1`,
