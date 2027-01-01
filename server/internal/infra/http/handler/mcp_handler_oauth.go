@@ -29,7 +29,7 @@ func (h *MCPHandler) SetResourceMetadataURL(u string) {
 const MCPChallengeWait = 10 * time.Minute
 
 // SetChallengeLimit sets the counter of challenges: one for each person,
-// organization, application and scope in MCPChallengeWait. Without it the
+// organization, application, address and scope in MCPChallengeWait. Without it the
 // handler counts in memory.
 func (h *MCPHandler) SetChallengeLimit(c ActCounter) { h.challenges = c }
 
@@ -70,7 +70,12 @@ func (h *MCPHandler) writeScopeChallenge(w http.ResponseWriter, r *http.Request,
 		return false
 	}
 	p := middleware.GetMCPPrincipal(ctx)
-	if res, err := h.challenges.Allow(ctx, strings.Join([]string{p.TenantID, p.UserID, p.ClientID, mcpoauth.Join(missing)}, "|")); err != nil || !res.Allowed {
+	// A connection belongs to one address, and so does what it asks for.
+	metadata := h.resourceMetadata
+	if org := middleware.MCPAddress(ctx); org != nil {
+		metadata = mcpoauth.OwnAddressURL(metadata, *org)
+	}
+	if res, err := h.challenges.Allow(ctx, strings.Join([]string{p.TenantID, p.UserID, p.ClientID, mcpoauth.Join(missing), metadata}, "|")); err != nil || !res.Allowed {
 		if err != nil {
 			h.logger.Warn("mcp challenge: count", "error", logger.SanitizeError(err))
 		}
@@ -84,7 +89,7 @@ func (h *MCPHandler) writeScopeChallenge(w http.ResponseWriter, r *http.Request,
 	}
 	slices.Sort(ask)
 	w.Header().Set("WWW-Authenticate", `Bearer error="insufficient_scope", scope="`+mcpoauth.Join(ask)+
-		`", resource_metadata="`+h.resourceMetadata+`", error_description="this call needs another permission"`)
+		`", resource_metadata="`+metadata+`", error_description="this call needs another permission"`)
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusForbidden)
 	where := ""

@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
+
 	mcpoauthapp "github.com/openctemio/openctem/server/internal/app/mcpoauth"
 	infrahttp "github.com/openctemio/openctem/server/internal/infra/http"
 	"github.com/openctemio/openctem/server/internal/infra/http/handler"
@@ -19,7 +21,7 @@ import (
 // fakeTokens accepts one access token and returns a fixed principal.
 type fakeTokens struct{ p *mcpoauthapp.Principal }
 
-func (f fakeTokens) AuthenticateAccessToken(_ context.Context, raw, _ string, _ mcpoauthapp.DPoPRequest) (*mcpoauthapp.Principal, error) {
+func (f fakeTokens) AuthenticateAccessToken(_ context.Context, raw, _ string, _ *shared.ID, _ mcpoauthapp.DPoPRequest) (*mcpoauthapp.Principal, error) {
 	if raw != "octm_at_good" {
 		return nil, mcpoauthapp.ErrInvalidToken
 	}
@@ -142,7 +144,7 @@ func TestConsentAPIRefusesAPIKeys(t *testing.T) {
 
 type dpopTokens struct{}
 
-func (dpopTokens) AuthenticateAccessToken(_ context.Context, _, _ string, dp mcpoauthapp.DPoPRequest) (*mcpoauthapp.Principal, error) {
+func (dpopTokens) AuthenticateAccessToken(_ context.Context, _, _ string, _ *shared.ID, dp mcpoauthapp.DPoPRequest) (*mcpoauthapp.Principal, error) {
 	if dp.Scheme != "DPoP" || dp.Proof != "proof" || dp.Method != http.MethodPost {
 		return nil, mcpoauthapp.ErrDPoP
 	}
