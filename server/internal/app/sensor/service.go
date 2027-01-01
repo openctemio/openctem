@@ -791,7 +791,36 @@ func (s *SensorService) sanitizeReport(ctx context.Context, a *sensordom.Sensor,
 		}
 	}
 	report := in.Sanitize(knownTools, knownCaps)
+	// A shared sensor takes work of any organization, so the list other
+	// features read holds nothing its grant does not allow.
+	if a.IsShared() {
+		bound, ok := s.sharedGrantBound(ctx, a.ID)
+		if !ok {
+			return nil
+		}
+		if bound != nil {
+			report.Capabilities = slices.DeleteFunc(report.Capabilities, func(c string) bool {
+				return !sensordom.GrantKeepsCapability(bound, c)
+			})
+		}
+	}
 	return &report
+}
+
+// sharedGrantBound is false when the grant cannot be read; nothing is stored
+// then.
+func (s *SensorService) sharedGrantBound(ctx context.Context, sensorID shared.ID) ([]string, bool) {
+	r, ok := s.repo.(sensordom.SharedGrantReader)
+	if !ok {
+		return nil, false
+	}
+	bound, err := r.SharedGrantCapabilities(ctx, sensorID)
+	if err != nil {
+		s.logger.Warn("sensor capability report not stored: shared sensor grant unavailable",
+			"sensor_id", sensorID.String(), "error", err)
+		return nil, false
+	}
+	return bound, true
 }
 
 // statusChange is what a heartbeat changed about the sensor's status,

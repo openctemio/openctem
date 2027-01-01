@@ -65,7 +65,7 @@ func TestAssetTechnologies_Ingest(t *testing.T) {
 	probe := func(at time.Time, techs ...any) {
 		t.Helper()
 		g.send(g.tn, "httpx", at, "", ctis.Asset{ID: "d", Type: ctis.AssetTypeDomainName, Value: name,
-			Technologies: techsOf(techs...)})
+			Technologies: techsOf(techs...), Technical: pageRead()})
 	}
 
 	probe(now.Add(-30*time.Minute), "HSTS", "Vercel", "Next.js:13.4.1", "nginx")

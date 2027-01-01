@@ -79,6 +79,9 @@ type OrganizationFilter struct {
 	Status string
 	Limit  int
 	Offset int
+	// AIRefused keeps the organizations with a live automation whose owner
+	// may not ask the AI.
+	AIRefused bool
 }
 
 // OrganizationReader is a platform-level (cross-tenant) read model. It exists
