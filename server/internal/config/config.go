@@ -801,7 +801,8 @@ type LogConfig struct {
 	ErrorSamplingRate float64 // Sample rate for errors, 0.0-1.0 (default: 1.0 = 100%)
 
 	// HTTP logging configuration
-	SlowRequestSeconds int // Log requests slower than this as warnings (default: 5)
+	SlowRequestSeconds int // Log requests slower than this as warnings (default: 2)
+	SlowDBCallMillis   int // Log database calls that take this long (default: 2000, 0 = off)
 }
 
 // AuthProvider represents the authentication provider type.
@@ -1757,7 +1758,8 @@ func LoadWithExtensionKeys(extensionKeys []string) (*Config, error) {
 			SamplingThreshold:  getEnvInt("LOG_SAMPLING_THRESHOLD", 100),    // First 100 identical logs/sec
 			SamplingRate:       getEnvFloat("LOG_SAMPLING_RATE", 0.1),       // Then 10%
 			ErrorSamplingRate:  getEnvFloat("LOG_ERROR_SAMPLING_RATE", 1.0), // Always log errors
-			SlowRequestSeconds: getEnvInt("LOG_SLOW_REQUEST_SECONDS", 5),    // Warn on slow requests
+			SlowRequestSeconds: getEnvInt("LOG_SLOW_REQUEST_SECONDS", 2),    // Warn on slow requests
+			SlowDBCallMillis:   getEnvInt("LOG_SLOW_DB_CALL_MS", 2000),
 		},
 		Auth: AuthConfig{
 			Provider:                  AuthProvider(getEnv("AUTH_PROVIDER", string(AuthProviderLocal))),
@@ -2277,6 +2279,9 @@ func (c *Config) validateLog() error {
 	}
 
 	// Validate slow request threshold
+	if c.Log.SlowDBCallMillis < 0 {
+		return fmt.Errorf("LOG_SLOW_DB_CALL_MS must be non-negative, got %d", c.Log.SlowDBCallMillis)
+	}
 	if c.Log.SlowRequestSeconds < 0 {
 		return fmt.Errorf("LOG_SLOW_REQUEST_SECONDS must be non-negative, got %d", c.Log.SlowRequestSeconds)
 	}

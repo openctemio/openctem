@@ -118,9 +118,11 @@ func (s stubSignIn) VerifyPassword(_ context.Context, email, password string, _ 
 	return &u, nil
 }
 
-func (s stubSignIn) RecordPasswordSuccess(context.Context, shared.ID) {}
+func (s stubSignIn) RecordSignIn(context.Context, shared.ID, adminconsole.ClientInfo) string {
+	return ""
+}
 
-func (s stubSignIn) RecordPasswordFailure(context.Context, shared.ID) {}
+func (s stubSignIn) RecordPasswordFailure(context.Context, shared.ID, adminconsole.ClientInfo) {}
 
 func (s stubSignIn) CreateInvitedAccount(context.Context, string, string, time.Duration) (shared.ID, adminconsole.Invitation, error) {
 	return shared.ID{}, adminconsole.Invitation{}, errors.New("not used")

@@ -105,6 +105,7 @@ func (h *LocalAuthHandler) VerifyMFA(w http.ResponseWriter, r *http.Request) {
 		RecoveryCode: req.RecoveryCode,
 		IPAddress:    getClientIP(r),
 		UserAgent:    r.UserAgent(),
+		DeviceToken:  h.deviceToken(r),
 	})
 	if err != nil {
 		h.handleAuthError(w, err)
@@ -216,10 +217,11 @@ func (h *LocalAuthHandler) ConfirmMFAEnrollment(w http.ResponseWriter, r *http.R
 		return
 	}
 	result, codes, err := h.authService.CompleteMFAEnrollmentFromChallenge(r.Context(), auth.CompleteMFAEnrollmentInput{
-		Token:     req.MFAToken,
-		Code:      req.Code,
-		IPAddress: getClientIP(r),
-		UserAgent: r.UserAgent(),
+		Token:       req.MFAToken,
+		Code:        req.Code,
+		IPAddress:   getClientIP(r),
+		UserAgent:   r.UserAgent(),
+		DeviceToken: h.deviceToken(r),
 	})
 	if err != nil {
 		h.handleAuthError(w, err)

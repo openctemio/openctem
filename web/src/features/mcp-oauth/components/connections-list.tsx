@@ -49,7 +49,12 @@ interface ConnectionsListProps {
   readsAll?: boolean
   /** Stops a connection from reading details of findings; it stays connected. */
   onStopDetails?: (id: string) => Promise<void>
-  /** Decides whether an application asks before each change (the person's own page). */
+  /**
+   * The signed-in person, in a list of several people: the switch is theirs
+   * alone, and every other row says so. Left out where every row is their own.
+   */
+  ownUserId?: string
+  /** Decides whether an application asks before each change (one's own only). */
   onAskFirst?: (id: string, ask: boolean) => Promise<void>
   /** What the organization does with a change; only "at_once" leaves a choice. */
   organizationChanges?: 'at_once' | 'ask' | 'read_only'
@@ -82,6 +87,7 @@ export function ConnectionsList({
   onReadAsMe,
   readsAll = false,
   onStopDetails,
+  ownUserId,
   onAskFirst,
   organizationChanges = 'at_once',
   emptyTitle,
@@ -227,6 +233,18 @@ export function ConnectionsList({
     if (organizationChanges === 'ask')
       return line(
         t('mcp.connections.organizationAsks', 'Your organization asks before each change')
+      )
+    if (ownUserId !== undefined && c.user_id !== ownUserId)
+      return line(
+        c.asks_first
+          ? t(
+              'mcp.connections.asksFirstTheirs',
+              'Asks before each change. Only its person can change this.'
+            )
+          : t(
+              'mcp.connections.runsTheirs',
+              'Does not ask before each change. Only its person can change this.'
+            )
       )
     if (!onAskFirst)
       return c.asks_first ? line(t('mcp.connections.asksFirst', 'Asks before each change')) : null

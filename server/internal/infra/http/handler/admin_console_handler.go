@@ -161,6 +161,7 @@ func clientInfo(r *http.Request) adminconsole.ClientInfo {
 func (h *AdminConsoleHandler) signInClientInfo(r *http.Request) adminconsole.ClientInfo {
 	c := clientInfo(r)
 	c.SetupToken = setupTokenFromCookie(r, adminMFASetupCookie, h.cookieSecure)
+	c.DeviceToken = setupTokenFromCookie(r, adminSignInDeviceCookie, h.cookieSecure)
 	return c
 }
 

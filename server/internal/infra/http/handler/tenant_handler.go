@@ -2326,6 +2326,9 @@ type GeneralSettingsResponse struct {
 	Language string `json:"language"`
 	Industry string `json:"industry"`
 	Website  string `json:"website"`
+	// WriteLanguage is the language the organization chose for stored text,
+	// absent when it chose none.
+	WriteLanguage string `json:"write_language,omitempty"`
 }
 
 // SecuritySettingsResponse represents security settings.
@@ -2414,10 +2417,11 @@ func toSettingsResponse(s *tenant.Settings) SettingsResponse {
 
 	return SettingsResponse{
 		General: GeneralSettingsResponse{
-			Timezone: s.General.Timezone,
-			Language: s.General.Language,
-			Industry: s.General.Industry,
-			Website:  s.General.Website,
+			WriteLanguage: s.General.WriteLanguage(),
+			Timezone:      s.General.Timezone,
+			Language:      s.General.Language,
+			Industry:      s.General.Industry,
+			Website:       s.General.Website,
 		},
 		Security: &SecuritySettingsResponse{
 			SSOEnforced:           s.Security.SSOEnforced,

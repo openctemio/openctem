@@ -23,6 +23,7 @@ import (
 
 	"github.com/openctemio/openctem/server/pkg/domain/mfa"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	userdom "github.com/openctemio/openctem/server/pkg/domain/user"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
@@ -154,8 +155,8 @@ func (s *AuthService) VerifyStepUp(ctx context.Context, userID, sessionID, tenan
 	if err != nil {
 		return ErrStepUpRequired
 	}
-	if u.IsLocked() {
-		return accountLocked(u)
+	if err := s.ownLocked(ctx, u.ID()); err != nil {
+		return err
 	}
 	switch method {
 	case StepUpTOTP:
@@ -179,20 +180,26 @@ func (s *AuthService) VerifyStepUp(ctx context.Context, userID, sessionID, tenan
 			return ErrStepUpSecretUnreadable
 		case err != nil:
 			return err
-		case out == totpReplayed:
-			s.recordCodeFailure(ctx, u)
-			return ErrStepUpCodeReused
-		case out != totpAccepted:
-			s.recordCodeFailure(ctx, u)
-			return ErrStepUpFailed
 		}
-		return nil
+		if err := s.ownTry(ctx, u.ID(), out == totpAccepted, userdom.FailedLoginWrongCode); err != nil {
+			return err
+		}
+		switch out {
+		case totpAccepted:
+			return nil
+		case totpReplayed:
+			return ErrStepUpCodeReused
+		}
+		return ErrStepUpFailed
 	case StepUpPassword:
 		if proof.Password == "" {
 			return ErrStepUpRequired
 		}
-		if err := s.passwordHasher.Verify(proof.Password, *u.PasswordHash()); err != nil {
-			s.recordPasswordFailure(ctx, u)
+		ok, err := s.ownPasswordCheck(ctx, u, proof.Password)
+		if err != nil {
+			return err
+		}
+		if !ok {
 			return ErrStepUpFailed
 		}
 		return nil

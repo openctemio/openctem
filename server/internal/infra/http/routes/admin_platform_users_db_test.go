@@ -32,6 +32,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
 	"github.com/openctemio/openctem/server/pkg/domain/admin"
+	"github.com/openctemio/openctem/server/pkg/jwt"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
@@ -274,4 +275,68 @@ func TestAdminPlatformUsers_Actions(t *testing.T) {
 			t.Fatalf("revoke an administrator: %d %s, want 409", code, body)
 		}
 	})
+}
+
+// A pause of one place only is shown on the account and can be cleared, by a
+// console administrator and nobody else.
+func TestAdminPlatformUsers_PausedPlace_DB(t *testing.T) {
+	h := newPlatformUsersHarness(t)
+	org := h.organization(0)
+	uid, _ := h.supportUser(org)
+	h.exec(`UPDATE users SET failed_login_attempts = 0, locked_until = NULL WHERE id = $1`, uid)
+	h.exec(`INSERT INTO sign_in_doors (user_id, kind, door_key, failures, locked_until, last_failed_at)
+		VALUES ($1, 'browser', '\\x01', 5, now() + interval '15 minutes', now())`, uid)
+	c := h.newAdmin(admin.AdminRoleOpsAdmin)
+	c.autoStepUp = true
+	c.verify()
+
+	detail := func() map[string]any {
+		t.Helper()
+		code, body := c.do(http.MethodGet, "/api/v1/admin/platform-users/"+uid, nil, false)
+		var d map[string]any
+		if err := json.Unmarshal([]byte(body), &d); code != http.StatusOK || err != nil {
+			t.Fatalf("%d %v %s", code, err, body)
+		}
+		return d
+	}
+	d := detail()
+	if d["paused_places"] != float64(1) || d["paused_until"] == nil || d["last_failed_login_at"] == nil {
+		t.Fatalf("a paused place: %v", d)
+	}
+
+	// An organization owner has no way in: the route takes a console session
+	// only.
+	gen := jwt.NewGenerator(jwt.TokenConfig{Secret: "admin-audit-chain-route-test-secret-0123456789", Issuer: "test",
+		AccessTokenDuration: time.Hour, RefreshTokenDuration: time.Hour})
+	tok, err := gen.GenerateTenantScopedAccessToken(uuid.NewString(), "owner@it.test", "Owner", uuid.NewString(),
+		jwt.TenantMembership{TenantID: org, Role: "owner"}, true, 0, "password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodPost,
+		h.srv.URL+"/api/v1/admin/platform-users/"+uid+"/unlock", strings.NewReader(supportReason))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+tok.AccessToken)
+	req.AddCookie(&http.Cookie{Name: middleware.DefaultAccessTokenCookieName, Value: tok.AccessToken})
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusUnauthorized && resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("unlock with an organization owner's token: %d, want refused", resp.StatusCode)
+	}
+	if detail()["paused_places"] != float64(1) {
+		t.Fatal("a refused unlock cleared the pause")
+	}
+
+	if code, body := c.do(http.MethodPost, "/api/v1/admin/platform-users/"+uid+"/unlock", json.RawMessage(supportReason), true); code != http.StatusOK {
+		t.Fatalf("unlock: %d %s", code, body)
+	}
+	if got := detail()["paused_places"]; got != float64(0) {
+		t.Fatalf("paused places after unlock: %v", got)
+	}
 }

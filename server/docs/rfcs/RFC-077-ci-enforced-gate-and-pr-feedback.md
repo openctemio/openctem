@@ -111,13 +111,12 @@ whose commit is not verified (RFC-051 P-4) gets no check.
 ### 3.2 Comments
 
 One summary comment per pull request, found by a hidden marker and updated
-in place: new findings by severity (title, rule, file and line, link), a
-collapsed count of pre-existing findings, the verdict. Inline review
-comments only for new findings in `block` or `comment` mode on lines the
-pull request changed, at most 25 per run, marked with the finding
-fingerprint so a later run does not repeat them and resolves them when the
-finding is gone. Text is built from platform data and escaped; scanner
-messages are truncated; secret values and previews never appear.
+in place. It lists the problems that must be fixed, then the other new ones,
+each with what it is, where, how to fix it and a link, and counts the older
+problems (`docs/specs/ci-gate-reason-lines.md`, R14 and on). The check's
+summary and annotations and the job's `markdown` use the same words. Text is
+built from platform data and escaped; scanner messages are truncated; secret
+values and previews never appear.
 
 ### 3.3 Installation and binding
 
@@ -193,7 +192,7 @@ append-only `ci_run_verdicts`, `tenants.ci_reopen_on_decision`,
 |---|---|---|
 | A | First verdict wins; base-branch baseline; secrets on pull requests (G-4, G-5, G-9) | Implemented |
 | B | Owner id pins and `workflow_refs` rule (G-10) | Implemented |
-| C | SCM app installations, check, summary comment (G-1..G-3) | Implemented; inline review comments open |
+| C | SCM app installations, check, summary comment (G-1..G-3) | Implemented |
 | D | Ungated-merge alert | Implemented for GitHub and GitLab |
 | E | Diff-aware runs in `openctem-ci` (G-6) | Implemented for sast; secrets and dependencies open |
 | F | Policy modes and `.openctem.yml` (G-7, G-8) | Implemented |
