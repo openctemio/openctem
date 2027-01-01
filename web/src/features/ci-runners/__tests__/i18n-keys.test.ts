@@ -4,7 +4,7 @@ import { join } from 'node:path'
 
 import en from '@/lib/i18n/dictionaries/en/scans.json'
 import vi from '@/lib/i18n/dictionaries/vi/scans.json'
-import { REASON_LABEL, REFUSAL_CODES } from '../lib/ci'
+import { CLOSE_REFUSAL_CODES, REASON_LABEL, REFUSAL_CODES } from '../lib/ci'
 import { CAPABILITIES, COVERAGE_STATE_META, SOURCE_KIND_LABEL } from '../lib/coverage'
 import {
   FRESHNESS_LABEL,
@@ -47,6 +47,10 @@ describe('CI/CD i18n keys', () => {
       ...Object.keys(GATE_LABEL).map((k) => `scans.ci.gate.${k}`),
       ...Object.keys(REASON_LABEL).map((k) => `scans.ci.reason.${k}`),
       ...REFUSAL_CODES.flatMap((c) => [`scans.ci.refusal.${c}`, `scans.ci.refusal.${c}Fix`]),
+      ...CLOSE_REFUSAL_CODES.flatMap((c) => [
+        `scans.ci.closeRefusal.${c}`,
+        `scans.ci.closeRefusal.${c}Fix`,
+      ]),
       ...['provider', 'projects', 'snippet', 'waiting'].map((s) => `scans.ci.connect.step.${s}`),
       ...['group', 'direct', 'list'].map((s) => `scans.ci.connect.repo.${s}`),
       ...['protected', 'default', 'all'].map((s) => `scans.ci.connect.branch.${s}`),

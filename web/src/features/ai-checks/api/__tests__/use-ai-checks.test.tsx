@@ -28,10 +28,10 @@ const wrapper = ({ children }: { children: ReactNode }) => (
 describe('AI check hooks', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    perms = ['ai_triage:read']
+    perms = ['ai:runs:read']
   })
 
-  it('ask nothing without ai_triage:read', async () => {
+  it('ask nothing without ai:runs:read', async () => {
     perms = []
     renderHook(() => useAICheck('c1'), { wrapper })
     await new Promise((r) => setTimeout(r, 30))

@@ -45,15 +45,15 @@ func TestAdminPlatformUser_FailedSignIns_DB(t *testing.T) {
 		return a
 	}
 
-	h.exec(`UPDATE users SET failed_login_attempts = 10, locked_until = now() + interval '20 minutes',
+	h.exec(`UPDATE users SET failed_login_attempts = 30, locked_until = now() + interval '20 minutes',
 		last_failed_login_at = now() - interval '10 minutes', last_failed_login_reason = 'wrong_code' WHERE id = $1`, uid)
-	if a := get(); !a.Locked || a.Until == nil || a.Failed != 10 || a.LastAt == nil || a.LastWhy != "wrong_code" {
+	if a := get(); !a.Locked || a.Until == nil || a.Failed != 30 || a.LastAt == nil || a.LastWhy != "wrong_code" {
 		t.Fatalf("a locked account: %+v", a)
 	}
 
-	// A day after the lock ended one run of five has gone.
+	// A day after the lock ended one run of the shared count (20) has gone.
 	h.exec(`UPDATE users SET locked_until = now() - interval '25 hours', last_failed_login_at = now() - interval '26 hours' WHERE id = $1`, uid)
-	if a := get(); a.Locked || a.Failed != 5 {
-		t.Fatalf("a day later: %+v, want 5 failures that still count", a)
+	if a := get(); a.Locked || a.Failed != 10 {
+		t.Fatalf("a day later: %+v, want 10 failures that still count", a)
 	}
 }

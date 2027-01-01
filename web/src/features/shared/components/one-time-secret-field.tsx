@@ -1,11 +1,12 @@
 'use client'
 
-import { useEffect, useId, useState } from 'react'
+import { useId, useState } from 'react'
 import { Check, Copy, Eye, EyeOff } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { useCopied } from '@/hooks/use-copied'
 import { useTranslation } from '@/context/i18n-provider'
 import { copyToClipboard } from '@/lib/clipboard'
 
@@ -26,17 +27,11 @@ export function OneTimeSecretField({ label, value, noun = label }: OneTimeSecret
   const { t } = useTranslation()
   const inputId = useId()
   const [shown, setShown] = useState(false)
-  const [copied, setCopied] = useState(false)
-
-  useEffect(() => {
-    if (!copied) return
-    const t = setTimeout(() => setCopied(false), 2000)
-    return () => clearTimeout(t)
-  }, [copied])
+  const { copied, markCopied } = useCopied(2000)
 
   const handleCopy = async () => {
     if (await copyToClipboard(value)) {
-      setCopied(true)
+      markCopied()
       toast.success(t('common.secret.copied', '{noun} copied to clipboard', { noun }))
     } else {
       toast.error(t('common.secret.copyFailed', 'Could not copy the {noun}', { noun }))

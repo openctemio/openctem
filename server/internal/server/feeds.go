@@ -72,6 +72,7 @@ func newFeedControllers(cfg *config.Config, svc *Services, repos *Repositories, 
 		// Relay mode (RFC-142): the relay working directory is the only origin.
 		if svc.FeedRelay != nil {
 			im.WithRelay(svc.FeedRelay.DirIfRelay(feedrelayVulnFeed))
+			im.WithDeliveryChanged(svc.FeedRelay.DeliveryChangedAt)
 		}
 		f.importer = im
 		// Advisory cards ride the same side manifest (the cards stream).

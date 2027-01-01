@@ -91,7 +91,7 @@ func (h *AISettingsHandler) assistantStore(w http.ResponseWriter, r *http.Reques
 
 // GetAssistant handles GET /api/v1/organization/settings/ai/assistant
 // @Summary      Read the assistant settings
-// @Description  Whether members can ask the in-product assistant, the most sensitive data class sent to the AI provider, whether the text sent is kept with each answer, how long conversations are kept, and the questions one person may ask an hour and a day (0 = unlimited). Needs settings:read, ai_settings:read or ai_settings:limit.
+// @Description  Whether members can ask the in-product assistant, the most sensitive data class sent to the AI provider, whether the text sent is kept with each answer, how long conversations are kept, and the questions one person may ask an hour and a day (0 = unlimited). Needs settings:read, ai:settings:read or ai:settings:limit.
 // @Tags         Tenants
 // @Produce      json
 // @Security     BearerAuth
@@ -112,7 +112,7 @@ func (h *AISettingsHandler) GetAssistant(w http.ResponseWriter, r *http.Request)
 
 // UpdateAssistant handles PUT /api/v1/organization/settings/ai/assistant
 // @Summary      Change the assistant settings
-// @Description  Replaces the assistant settings. Turning the assistant on, raising the data class, keeping the text sent, a longer retention or higher limits needs a recent sign-in (403 STEP_UP_REQUIRED), is audited critical and every owner and administrator is told; the opposite changes apply at once. Data class restricted is accepted only for the organization's own AI provider or a platform model marked as internal (400 AI_RESTRICTED_NEEDS_OWN_PROVIDER), and falls back to internal when the provider, address or model changes. Turning off and lowering needs ai_settings:limit; the rest is for owners and administrators (403 AI_LOOSENING_ADMIN).
+// @Description  Replaces the assistant settings. Turning the assistant on, raising the data class, keeping the text sent, a longer retention or higher limits needs a recent sign-in (403 STEP_UP_REQUIRED), is audited critical and every owner and administrator is told; the opposite changes apply at once. Data class restricted is accepted only for the organization's own AI provider or a platform model marked as internal (400 AI_RESTRICTED_NEEDS_OWN_PROVIDER), and falls back to internal when the provider, address or model changes. Turning off and lowering needs ai:settings:limit; the rest is for owners and administrators (403 AI_LOOSENING_ADMIN).
 // @Tags         Tenants
 // @Accept       json
 // @Produce      json

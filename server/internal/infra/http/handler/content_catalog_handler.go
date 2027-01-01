@@ -746,7 +746,7 @@ func (h *ContentCatalogHandler) Settings(w http.ResponseWriter, r *http.Request)
 
 // PutSettings handles PUT /api/v1/content/settings
 // @Summary      Change content catalog settings
-// @Description  require_approval: every install, update, rollback and uninstall needs a second person. Turning it on is immediate; turning it off takes effect 24 hours later (approval_off_at) and the owners and administrators are notified; turning it on again cancels that. Organization settings permission and a recent sign-in; audited.
+// @Description  require_approval: every install, update, rollback and uninstall needs a second person. Turning it on is immediate; turning it off takes effect 24 hours later (approval_off_at) and the owners and administrators are notified; turning it on again cancels that. Organization settings permission and a recent sign-in; turning it off is for an owner; audited.
 // @Tags         Content Catalog
 // @Accept       json
 // @Produce      json
@@ -767,7 +767,8 @@ func (h *ContentCatalogHandler) PutSettings(w http.ResponseWriter, r *http.Reque
 	if !decodeContentBody(w, r, &req) {
 		return
 	}
-	s, err := h.service.PutSettings(r.Context(), tid, req.RequireApproval, buildScanZoneAuditContext(r))
+	// Turning the second person off is the owner's alone.
+	s, err := h.service.PutSettings(r.Context(), tid, req.RequireApproval, middleware.IsOwner(r.Context()), buildScanZoneAuditContext(r))
 	if err != nil {
 		h.handleError(w, err)
 		return

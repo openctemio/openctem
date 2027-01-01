@@ -143,11 +143,11 @@ type spendOnce struct {
 	spent bool
 }
 
-func (s *spendOnce) RecentAuthAt(context.Context, string, string) (time.Time, error) {
+func (s *spendOnce) RecentAuthAt(context.Context, string, string, string) (time.Time, error) {
 	return s.at, nil
 }
 
-func (s *spendOnce) SpendRecentAuth(_ context.Context, _, _ string, notBefore time.Time) (bool, error) {
+func (s *spendOnce) SpendRecentAuth(_ context.Context, _, _, _ string, notBefore time.Time) (bool, error) {
 	ok := !s.spent && !s.at.Before(notBefore)
 	s.spent = true
 	return ok, nil

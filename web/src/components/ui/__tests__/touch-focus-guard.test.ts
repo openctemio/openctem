@@ -43,6 +43,8 @@ const TYPING_SURFACE_SITES: Record<string, string[]> = {
   'components/ui/command.tsx': ['command-menu'],
   // Password, code or reason that confirms a sensitive action.
   'components/security/step-up-dialog.tsx': ['step-up'],
+  // The code that confirms turning on an organization's own sign-in.
+  'features/organization-sso/setup/turn-on-dialog.tsx': ['step-up'],
   // Typing the name to confirm a destructive action.
   'components/confirm-dialog.tsx': ['type-to-confirm'],
   // The new name of a cloned workflow: the dialog's only field.

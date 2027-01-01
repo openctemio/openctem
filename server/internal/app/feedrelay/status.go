@@ -99,6 +99,19 @@ func CandidateReason(sn *sensor.Sensor) string {
 	return CandidateNoCapability
 }
 
+// candidateReason is CandidateReason with the sensor's current grant: a
+// sensor whose grant leaves relaying out has no such capability.
+func (s *Service) candidateReason(ctx context.Context, sn *sensor.Sensor) (string, error) {
+	if reason := CandidateReason(sn); reason != "" {
+		return reason, nil
+	}
+	ok, err := s.mayRelay(ctx, sn)
+	if err != nil || ok {
+		return "", err
+	}
+	return CandidateNoCapability, nil
+}
+
 // Candidates lists the platform's shared sensors and whether each can
 // relay (never an organization's sensor).
 func (s *Service) Candidates(ctx context.Context) ([]Candidate, error) {
@@ -111,7 +124,11 @@ func (s *Service) Candidates(ctx context.Context) ([]Candidate, error) {
 		if sn == nil || !sn.IsShared() || sn.TenantID != nil {
 			continue
 		}
-		out = append(out, Candidate{Sensor: sn, Reason: CandidateReason(sn)})
+		reason, err := s.candidateReason(ctx, sn)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, Candidate{Sensor: sn, Reason: reason})
 	}
 	return out, nil
 }
@@ -147,9 +164,13 @@ func (s *Service) Status(ctx context.Context) (Status, error) {
 		rs := RelaySensor{ID: id.String()}
 		if sn, err := s.sensors.GetByID(ctx, id); err == nil && sn != nil && sn.IsShared() && sn.TenantID == nil {
 			rs.Sensor = sn
-			rs.CanRelay = eligible(sn)
+			if rs.CanRelay, err = s.mayRelay(ctx, sn); err != nil {
+				return Status{}, err
+			}
 			if !rs.CanRelay {
-				rs.Reason = CandidateReason(sn)
+				if rs.Reason, err = s.candidateReason(ctx, sn); err != nil {
+					return Status{}, err
+				}
 			}
 			rs.Online = rs.CanRelay && sn.LastSeenAt != nil && now.Sub(*sn.LastSeenAt) < relayOffline
 		}

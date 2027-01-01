@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -29,6 +30,17 @@ type fakeRetests struct {
 func (f *fakeRetests) List(context.Context, shared.ID, shared.ID, int) ([]*retestdom.Retest, error) {
 	f.calls++
 	return f.list, f.err
+}
+
+func (f *fakeRetests) ListByIDs(_ context.Context, _ shared.ID, ids []shared.ID) ([]*retestdom.Retest, error) {
+	f.calls++
+	var out []*retestdom.Retest
+	for _, r := range f.list {
+		if slices.Contains(ids, r.ID) {
+			out = append(out, r)
+		}
+	}
+	return out, f.err
 }
 
 func partsFinding(t *testing.T) *vulnerability.Finding {

@@ -88,10 +88,24 @@ export function useDismissSuggestion() {
   })
 }
 
+/** What "approve all" did; the failed suggestions are still pending. */
+export interface ApproveAllResult {
+  status: string
+  count: number
+  failed_count: number
+  failed: {
+    id: string
+    source_asset_name: string
+    target_asset_name: string
+    relationship_type: string
+    error: string
+  }[]
+}
+
 export function useApproveAllSuggestions() {
   const invalidate = useInvalidateSuggestions()
   return useSWRMutation(BASE_URL, async () => {
-    const result = await post(`${BASE_URL}/approve-all`, {})
+    const result = await post<ApproveAllResult>(`${BASE_URL}/approve-all`, {})
     invalidate()
     return result
   })

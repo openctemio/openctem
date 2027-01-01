@@ -107,7 +107,7 @@ type totp struct {
 	calls []string
 }
 
-func (v *totp) VerifyFreshTOTP(_ context.Context, userID, code string) error {
+func (v *totp) VerifyFreshTOTP(_ context.Context, userID, tenantID, code string) error {
 	v.calls = append(v.calls, userID+":"+code)
 	return v.err
 }

@@ -64,7 +64,7 @@ func NewDispositionGate(repo exposuredom.DispositionRepository, audit *auditapp.
 // has no authenticator and exposuredom.ErrDispositionSelfApprovalBadCode for
 // a wrong or reused code.
 type TOTPVerifier interface {
-	VerifyFreshTOTP(ctx context.Context, userID, code string) error
+	VerifyFreshTOTP(ctx context.Context, userID, tenantID, code string) error
 }
 
 // SelfApproval is an owner's explicit approval of their own pending
@@ -283,7 +283,7 @@ func (g *DispositionGate) checkSelfApproval(ctx context.Context, in DispositionI
 	}
 	// No code: the verifier asks for a recent re-verification with any
 	// factor instead (research note 549 OD-11).
-	return g.totp.VerifyFreshTOTP(ctx, in.ActorID.String(), strings.TrimSpace(in.TOTPCode))
+	return g.totp.VerifyFreshTOTP(ctx, in.ActorID.String(), in.TenantID.String(), strings.TrimSpace(in.TOTPCode))
 }
 
 // SelfApprovalAvailable reports whether the user could approve their own

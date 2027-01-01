@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { translate, type TranslateVars } from '@/lib/i18n'
 import { vi as viDict } from '@/lib/i18n/dictionaries/vi'
 import {
@@ -31,6 +33,28 @@ const SERVER_REASONS = [
   'Reachable on internal networks only, not from the internet',
   'Not reachable from attacker perspective',
   'low severity — track and fix opportunistically',
+  'Exploited in the wild (CISA SSVC) and reachable (from 1 entry points)',
+  'Exploited in the wild (CISA SSVC) on crown jewel asset',
+  'Exploited in the wild (CISA SSVC); reachability unknown',
+  "Compliance check: priority from the benchmark level and the asset, never the scanner's severity",
+]
+
+// The notes the classifier adds after the base sentence (same file).
+const SERVER_NOTES = [
+  'floor applied: raised to P1 from P3, in CISA KEV (known exploited)',
+  'floor applied: raised to P1 from P2, in CISA KEV and reproduced by validation',
+  'floor applied: raised to P1 from P2, exploited in the wild (CISA SSVC) and reproduced by validation',
+  'floor applied: raised to P1 from P2, exploited in the wild (CISA SSVC)',
+  'floor applied: raised to P1 from P3, reproduced by validation (proven exploitable)',
+  'raised to P1: public proof-of-concept exploit (CISA SSVC)',
+  'capped at P2 until ownership is confirmed (was P1; asset attribution: needs_review)',
+  'impact raised by CIA rating: integrity=moderate',
+  'raised to P2: no assigned owner (unowned findings cannot be safely deprioritized)',
+  'raised to P1 for business impact (sensitive-data exposure)',
+  'raised to P1 for business impact (compliance impact)',
+  'raised to P1 for business impact (high CIA impact: confidentiality=high)',
+  'compensating control present, not applied: a known-exploited finding stays at P1 or above',
+  'lowered one level to P2 (was P1): compensating control, 40% reduction',
 ]
 
 // The notes EffectiveCriticality adds (server/pkg/domain/asset/business_criticality.go).
@@ -49,6 +73,49 @@ describe('priorityReasonText', () => {
     }
     expect(priorityReasonText('Medium severity, reachable', tVi)).toBe(
       'Mức Trung bình, tiếp cận được.'
+    )
+  })
+
+  it('words every classifier note from the catalog in Vietnamese', () => {
+    for (const note of SERVER_NOTES) {
+      const text = priorityReasonText(note, tVi)
+      expect(text, note).not.toMatch(
+        /findings\.priorityReason|raised|floor|exploit|lowered|control|impact|owner/i
+      )
+    }
+    expect(priorityReasonText(SERVER_NOTES[0], tVi)).toBe(
+      'Nâng từ P3 lên P1: đã bị khai thác thực tế (CISA KEV).'
+    )
+    expect(priorityReasonText(SERVER_NOTES[7])).toBe(
+      "Impact raised by the asset's integrity rating (Medium)."
+    )
+  })
+
+  it('has a sample above for every sentence the classifier writes', () => {
+    const dir = join(process.cwd(), '..', 'server', 'pkg', 'domain', 'vulnerability')
+    const go = ['priority.go', 'priority_compliance.go']
+      .map((f) => readFileSync(join(dir, f), 'utf8'))
+      .join('\n')
+    const written = [
+      ...go.matchAll(/Reason:\s*(?:fmt\.Sprintf\()?"([^"]+)"/g),
+      ...go.matchAll(/Reason \+= (?:fmt\.Sprintf\()?" · ([^"]+)"/g),
+      ...go.matchAll(/\breason :?= (?:fmt\.Sprintf\()?"([^"]+)"/g),
+    ].map((m) => m[1])
+    expect(written.length).toBeGreaterThan(20)
+    const samples = [...SERVER_REASONS, ...SERVER_NOTES]
+    const missing = written.filter((w) => {
+      const shape = w
+        .split(/%(?:\.\d+)?[sdf]|%%/)
+        .map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+        .join('.*')
+      return !samples.some((s) => new RegExp(`^${shape}$`, 'i').test(s))
+    })
+    expect(missing, 'add a sample here and its wording to priority-reason.ts').toEqual([])
+  })
+
+  it('names the rule that set the class', () => {
+    expect(priorityReasonText('Rule: Internet-facing', tVi)).toBe(
+      'Quy tắc ưu tiên: Internet-facing.'
     )
   })
 

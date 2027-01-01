@@ -673,7 +673,7 @@ func (h *AIAnalysisHandler) GetRun(w http.ResponseWriter, r *http.Request) {
 // ListFindingRuns handles GET /api/v1/findings/{id}/ai/runs.
 //
 // @Summary      List a finding's AI runs
-// @Description  Everybody who may open the finding. What was sent and what it cost is left out without ai_triage:read.
+// @Description  Everybody who may open the finding. What was sent and what it cost is left out without ai:runs:read.
 // @Tags         AI
 // @Produce      json
 // @Param        id path string true "Finding ID"

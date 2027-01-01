@@ -142,8 +142,9 @@ func (s *FindingApprovalSettings) SetFPApproval(level string, now time.Time) err
 	if err != nil {
 		return err
 	}
-	s.FPApproval, s.PendingFPApproval, s.PendingFPApprovalAt =
-		setLevel(s.EffectiveFPApproval(now), level, now)
+	stored, pending, at := setLevel(s.EffectiveFPApproval(now), level, now)
+	at = keepRunning(s.PendingFPApproval, s.PendingFPApprovalAt, pending, at, now)
+	s.FPApproval, s.PendingFPApproval, s.PendingFPApprovalAt = stored, pending, at
 	return nil
 }
 
@@ -162,8 +163,9 @@ func (s *FindingApprovalSettings) SetAcceptApproval(level string, now time.Time)
 	if err != nil {
 		return err
 	}
-	s.AcceptApproval, s.PendingAcceptApproval, s.PendingAcceptApprovalAt =
-		setLevel(s.EffectiveAcceptApproval(now), level, now)
+	stored, pending, at := setLevel(s.EffectiveAcceptApproval(now), level, now)
+	at = keepRunning(s.PendingAcceptApproval, s.PendingAcceptApprovalAt, pending, at, now)
+	s.AcceptApproval, s.PendingAcceptApproval, s.PendingAcceptApprovalAt = stored, pending, at
 	return nil
 }
 
@@ -210,6 +212,16 @@ func setLevel(current, next string, now time.Time) (stored, pending string, pend
 	}
 	at := now.Add(FPApprovalLoweringDelay).UTC()
 	return current, next, &at
+}
+
+// keepRunning is the time of a lowering: the one already running when the
+// same lower level still waits, so saving it again neither extends nor
+// shortens it.
+func keepRunning(oldLevel string, oldAt *time.Time, level string, at *time.Time, now time.Time) *time.Time {
+	if level != "" && level == oldLevel && oldAt != nil && now.Before(*oldAt) {
+		return oldAt
+	}
+	return at
 }
 
 // CancelPending drops every waiting lowering (false-positive and risk

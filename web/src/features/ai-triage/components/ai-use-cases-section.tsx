@@ -275,6 +275,14 @@ export function AIUseCasesSection({
                           </SelectContent>
                         </Select>
                         <p className="text-sm text-muted-foreground">{ceilingHint(t, d.ceiling)}</p>
+                        {d.ceiling === 'restricted' && (
+                          <p className="text-sm text-muted-foreground">
+                            {t(
+                              'settings.ai.useCases.restrictedSpreads',
+                              'Answers can repeat texts from sensitive knowledge folders to everybody who may read the finding.'
+                            )}
+                          </p>
+                        )}
                         {it.restricted_offered === false && (
                           <p className="text-sm text-muted-foreground">
                             {t(

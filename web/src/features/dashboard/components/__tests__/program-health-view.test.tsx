@@ -196,7 +196,8 @@ describe('ProgramHealthView', () => {
     }
     render(<ProgramHealthView />)
     expect(screen.queryByText(/-922 open/)).toBeNull()
-    expect(screen.getByText(/922 fewer open than at the start/)).toBeTruthy()
+    const hint = screen.getByText(/^fewer than at the start\. Target:/)
+    expect(hint.closest('[data-slot="metric-value"]')?.firstElementChild?.textContent).toBe('922')
   })
 
   it('takes the change from the summary, never from days counted with an older rule', () => {
@@ -234,6 +235,14 @@ describe('ProgramHealthView', () => {
     }
     render(<ProgramHealthView />)
     expect(screen.getByText(/Complete from Dec 26, 2026/)).toBeInTheDocument()
+  })
+
+  it('shows the trend as a number with its meaning beside it, never a sentence as the figure', () => {
+    summary = { ...idle, data: { ...data, open_change: 36 } }
+    render(<ProgramHealthView />)
+    const hint = screen.getByText(/^more than at the start\. Target:/)
+    expect(hint).toHaveAttribute('data-slot', 'metric-hint')
+    expect(hint.closest('[data-slot="metric-value"]')?.firstElementChild?.textContent).toBe('36')
   })
 
   it('claims no change when the summary has none', () => {

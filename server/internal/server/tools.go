@@ -15,6 +15,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/tools/recoverykit"
 	"github.com/openctemio/openctem/server/internal/tools/refingerprintcmd"
 	"github.com/openctemio/openctem/server/internal/tools/repomerge"
+	"github.com/openctemio/openctem/server/internal/tools/slacorrect"
 )
 
 // The operator commands of the API image are links to this binary, so the
@@ -32,6 +33,7 @@ var tools = map[string]func(){
 	"ci-trust-scope-plan":     citrustscopeplan.Main,
 	"receipt-reattribute":     receiptreattribute.Main,
 	"finding-practice":        findingpractice.Main,
+	"sla-correct":             slacorrect.Main,
 	"finding-source-backfill": findingsourcebackfill.Main,
 	"compliance-checks":       compliancechecks.Main,
 	"provider-addresses":      provideraddrcmd.Main,

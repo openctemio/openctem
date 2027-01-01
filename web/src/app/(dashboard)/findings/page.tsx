@@ -217,6 +217,7 @@ import {
   downloadFindingsExport,
   exportTruncated,
 } from '@/features/findings/api/export-findings'
+import { HeldForCheckCount } from '@/features/findings/components/held-for-check-count'
 import { FindingsEmptyState } from '@/features/findings/components/findings-empty-state'
 import {
   Download,
@@ -1379,7 +1380,7 @@ function FindingsContent() {
   // Dismiss (false positive or accepted risk) needs findings:bulk_update and
   // findings:write; who decides alone is the server's call, per finding.
   const canBulkDismiss = canBulkUpdate && hasPermission(Permission.FindingsWrite)
-  // The API asks for the same three, and for ai_triage:read to see the answers.
+  // The API asks for the same three, and for ai:runs:read to see the answers.
   const canGiveToAI =
     aiUsable &&
     canBulkDismiss &&
@@ -3308,6 +3309,26 @@ function FindingsContent() {
   // and the toolbar never move when it loads; it folds to its heading.
   const benchmarks = showBenchmarks ? <ComplianceBenchmarksPanel /> : undefined
 
+  // Held findings stay listed and counted; this line says how many they are.
+  const heldCount = findingsResponse?.held_count ?? 0
+  const heldField = filterContract?.fields.find((f) => f.name === 'verification_state')
+  const beforeFlatRows =
+    heldCount > 0 ? (
+      <>
+        <HeldForCheckCount
+          count={heldCount}
+          onShow={
+            heldField
+              ? () => replaceUrlSearch(withFilter(searchParams, heldField, 'in', ['held']))
+              : undefined
+          }
+        />
+        {benchmarks}
+      </>
+    ) : (
+      benchmarks
+    )
+
   // The title row and the list.
   const listRegion = (
     <>
@@ -3426,7 +3447,7 @@ function FindingsContent() {
           toolbarStart={toolbarStart}
           toolbarEnd={toolbarEnd}
           toolbarBelow={filterBar}
-          beforeRows={benchmarks}
+          beforeRows={beforeFlatRows}
           getRowId={(f) => f.id}
           manualPagination
           rowCount={countUnknown ? undefined : reachable.rows}
