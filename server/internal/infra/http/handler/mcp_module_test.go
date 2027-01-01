@@ -38,6 +38,7 @@ func TestMCP_EveryToolAndPromptFollowsTheRegistry(t *testing.T) {
 	h.SetAIAgentWork(nil)
 	h.confirmer = &fakeConfirmer{}
 	h.SetFindingStatusTool(fakeActs{}, fakeActs{})
+	h.SetUndoTool(fakeActs{})
 	h.SetRetestTool(&fakeRetester{})
 	h.SetDuplicateTool(&fakeDuplicateMarker{})
 	h.SetActTools(MCPActServices{Fixes: fakeActs{}, Requests: fakeActs{}, Notifier: fakeActs{}})

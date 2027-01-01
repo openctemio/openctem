@@ -414,7 +414,7 @@ func TestStepUp_FailuresLockTheAccountAndAreRateLimited_DB(t *testing.T) {
 		t.Fatalf("locked account: %d %s", code, body)
 	}
 	var locked bool
-	if err := h.db.QueryRowContext(context.Background(), `SELECT locked_until > NOW() FROM users WHERE id = $1`, u.id).Scan(&locked); err != nil || !locked {
+	if err := h.db.QueryRowContext(context.Background(), `SELECT locked_until > NOW() FROM sign_in_doors WHERE user_id = $1 AND kind = 'signed_in'`, u.id).Scan(&locked); err != nil || !locked {
 		t.Fatalf("account not locked: %v %v", locked, err)
 	}
 	if got := h.probe(tok); got != "STEP_UP_REQUIRED" {

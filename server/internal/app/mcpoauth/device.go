@@ -72,8 +72,12 @@ func (s *Service) StartDeviceAuthorization(ctx context.Context, form url.Values,
 	if client.Kind != mcpoauth.ClientKindOrganization {
 		return nil, oauthErr("unauthorized_client", "this client may not use the device grant; use "+mcpoauth.DeviceClientID)
 	}
-	if r := form.Get("resource"); r != "" && !s.isResource(r) {
-		return nil, oauthErr("invalid_target", "resource must be "+s.endpoints.Resource)
+	address := s.endpoints.Resource
+	if r := form.Get("resource"); r != "" {
+		var ok bool
+		if address, ok = s.canonicalResource(r); !ok {
+			return nil, s.wrongResource()
+		}
 	}
 	scopes, perr := mcpoauth.ParseScopes(form.Get("scope"))
 	if perr != nil {
@@ -98,7 +102,7 @@ func (s *Service) StartDeviceAuthorization(ctx context.Context, form url.Values,
 			ID:                 shared.NewID(),
 			Flow:               mcpoauth.FlowDevice,
 			Client:             *client,
-			Resource:           s.endpoints.Resource,
+			Resource:           address,
 			Scopes:             scopes,
 			Status:             mcpoauth.RequestPending,
 			DeviceCodeHash:     s.hash(deviceCode),
@@ -173,8 +177,12 @@ func (s *Service) exchangeDeviceCode(ctx context.Context, form url.Values, dpopP
 	if !strings.HasPrefix(raw, mcpoauth.DeviceCodePrefix) || clientID == "" {
 		return nil, oauthErr("invalid_request", "device_code and client_id are required")
 	}
-	if r := form.Get("resource"); r != "" && !s.isResource(r) {
-		return nil, oauthErr("invalid_target", "resource must be "+s.endpoints.Resource)
+	var address string
+	if r := form.Get("resource"); r != "" {
+		var ok bool
+		if address, ok = s.canonicalResource(r); !ok {
+			return nil, s.wrongResource()
+		}
 	}
 	jkt, perr := s.tokenProof(ctx, dpopProof)
 	if perr != nil {
@@ -207,6 +215,10 @@ func (s *Service) exchangeDeviceCode(ctx context.Context, form url.Values, dpopP
 	}
 	if req.Client.BlockedAt != nil || req.UserID == nil || req.TenantID == nil {
 		return nil, s.spend(ctx, req, invalid)
+	}
+	// The approval stays for a poll naming its own address.
+	if address != "" && address != req.Resource {
+		return nil, otherResource()
 	}
 	return s.issueGrant(ctx, req, jkt, actor, now)
 }

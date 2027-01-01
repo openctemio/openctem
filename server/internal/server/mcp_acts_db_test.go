@@ -259,6 +259,22 @@ func leftOut(out string) map[string]string {
 	return m
 }
 
+// leftWords maps each finding an answer names as left to all it says of it.
+func leftWords(out string) map[string]string {
+	var a struct {
+		LeftOut []map[string]any `json:"left_out"`
+	}
+	_ = json.Unmarshal([]byte(out), &a)
+	m := map[string]string{}
+	for _, l := range a.LeftOut {
+		id, _ := l["finding_id"].(string)
+		delete(l, "finding_id")
+		words, _ := json.Marshal(l)
+		m[id] = string(words)
+	}
+	return m
+}
+
 func TestMCP_AFixIsReportedForWhatFits(t *testing.T) {
 	r := newMCPRequestRig(t)
 	p := r.person(r.tenantA, r.slugA, "fixer", workScopes...)
@@ -287,10 +303,8 @@ func TestMCP_AFixIsReportedForWhatFits(t *testing.T) {
 	if !maps.Equal(leftOut(out), map[string]string{hidden: "not_found", absent: "not_found", r.findingB: "not_found"}) || r.statusOf(mine) != "fix_applied" {
 		t.Errorf("one of four: %.900s", out)
 	}
-	for _, a := range []string{hidden, r.findingB} {
-		if !strings.Contains(out, `{"finding_id":"`+a+`","why":"not_found","message":"`) || strings.Count(out, `"why":"not_found"`) != 3 {
-			t.Errorf("the answer tells %s from an unknown one: %.900s", a, out)
-		}
+	if words := leftWords(out); words[absent] == "" || words[hidden] != words[absent] || words[r.findingB] != words[absent] {
+		t.Errorf("the answer tells them from an unknown one: %v", words)
 	}
 
 	// None fits: an error, and nothing changes.

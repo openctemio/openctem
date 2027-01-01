@@ -32,7 +32,8 @@ did.
 | `LOG_SAMPLING_THRESHOLD` | `100` | First N identical logs per second |
 | `LOG_SAMPLING_RATE` | `0.1` | Sample rate after threshold (0.0-1.0) |
 | `LOG_ERROR_SAMPLING_RATE` | `1.0` | Sample rate for errors (0.0-1.0) |
-| `LOG_SLOW_REQUEST_SECONDS` | `5` | Warn on slow requests |
+| `LOG_SLOW_REQUEST_SECONDS` | `2` | Warn on slow requests |
+| `LOG_SLOW_DB_CALL_MS` | `2000` | Warn on slow database calls |
 
 ### Production Settings
 
@@ -115,13 +116,35 @@ This prevents health checks from flooding logs.
 | 2xx/3xx slow | WARN (if > SlowRequestThreshold) |
 | 2xx/3xx | INFO |
 
-### Slow Request Warning
+### Slow requests and slow database calls
 
-Requests taking longer than `LOG_SLOW_REQUEST_SECONDS` are logged as warnings:
+Every request line carries `route` (the route pattern), `db` (the time its
+database calls took, added up) and `db_calls` (how many statements ran). Calls
+that run at the same time can make `db` longer than `duration`. Waiting for a
+free connection of the pool is not part of `db`.
+
+A request slower than `LOG_SLOW_REQUEST_SECONDS` is logged as a warning. This
+line has no `path`, so no ids:
 
 ```json
-{"level":"WARN","msg":"slow http request","method":"GET","path":"/api/v1/reports","duration":"6.2s","status":200}
+{"level":"WARN","msg":"slow http request","route":"/api/v1/findings","duration":"2.4s","db":"2.1s","db_calls":14,"status":200,"request_id":"..."}
 ```
+
+Downloads (`Content-Disposition`), event streams and the routes with a longer
+time limit are long on purpose and are not logged as slow.
+
+A database call that takes `LOG_SLOW_DB_CALL_MS` or longer, reading its rows
+included, names the function that made it. Work of a background controller has
+`controller` in place of `request_id`.
+
+```json
+{"level":"WARN","msg":"slow database call","caller":"FindingRepository.List","duration":"2.1s","request_id":"..."}
+```
+
+A statement that a time limit stopped is logged as an error,
+`database call stopped`, with `code=57014`. These lines never hold statement
+text or values. At most 20 are written a minute, then one line says how many
+were left out.
 
 ## Sensitive Data Masking
 

@@ -212,7 +212,7 @@ func (h *MCPHandler) fixLeft(ctx context.Context, tenantID string, plan *finding
 		switch {
 		case errors.As(err, new(mcpRestrictedError)):
 			return fixRule, classifyMCPError(err).Message, err
-		case errors.Is(err, shared.ErrNotFound):
+		case errors.Is(err, shared.ErrNotFound): //errmap:ok the reason of one finding of a list, not a status of the answer
 			return mcpErrNotFound, "", err
 		}
 		return "", "", err
@@ -410,7 +410,27 @@ func (h *MCPHandler) toolReportFix(ctx context.Context, tenantID string, raw jso
 		return nil, errFixesMoved
 	}
 	h.tellPerson(ctx, res.Updated, 0)
-	return h.fixReported(tenantID, t.fit, append(stays, t.left...), res), nil
+	out := h.fixReported(tenantID, t.fit, append(stays, t.left...), res)
+	addWrittenChanges(ctx, out, t.fit)
+	return out, nil
+}
+
+// addWrittenChanges names the records of the fix claim in the answer.
+func addWrittenChanges(ctx context.Context, out map[string]any, ids []string) {
+	changes := make([]map[string]string, 0, len(ids))
+	for _, id := range ids {
+		fid, err := shared.IDFromString(id)
+		if err != nil {
+			continue
+		}
+		if change, run := writtenChange(ctx, fid); change != "" {
+			changes = append(changes, map[string]string{argFindingID: id, fieldChangeID: change})
+			out[fieldRunID] = run
+		}
+	}
+	if len(changes) > 0 {
+		out["changes"] = changes
+	}
 }
 
 // fixReported is the answer after the fix of ids was reported as res says;

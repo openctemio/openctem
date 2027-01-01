@@ -44,8 +44,9 @@ func TestMyWorkLeftCountsOnlyVisible(t *testing.T) {
 	// Checked: only the one that waits for a person is left.
 	checked := seed(seen, "new")
 	for finding, result := range map[string][]string{checked: nil, want["waiting_for_input"]: {"owner_answer"}} {
-		args := map[string]any{"finding_id": finding, "content": "why", "result": "real"}
+		args := map[string]any{"finding_id": finding, "content": "why", "result": "real", "known_by": "code"}
 		if result != nil {
+			delete(args, "known_by")
 			args["result"], args["needs"] = "needs_person", result
 		}
 		if out := r.act(p, "add_finding_comment", args); !strings.Contains(out, `"status":"done"`) {
@@ -54,7 +55,7 @@ func TestMyWorkLeftCountsOnlyVisible(t *testing.T) {
 	}
 
 	// An answer about the finding is none about its fix, also when it comes late.
-	if out := r.act(p, "add_finding_comment", map[string]any{"finding_id": want["fix_reported_not_checked"], "content": "late", "result": "real"}); !strings.Contains(out, `"status":"done"`) {
+	if out := r.act(p, "add_finding_comment", map[string]any{"finding_id": want["fix_reported_not_checked"], "content": "late", "result": "real", "known_by": "code"}); !strings.Contains(out, `"status":"done"`) {
 		t.Fatalf("result: %.500s", out)
 	}
 

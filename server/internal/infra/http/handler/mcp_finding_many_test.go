@@ -42,6 +42,8 @@ type manyBench struct {
 	h      *MCPHandler
 	tool   string
 	conf   *fakeConfirmer
+	m      *fakeMover
+	read   manyReader
 	ids    []string
 	moved  []string
 	fails  map[string]error
@@ -79,7 +81,9 @@ func newManyBench(t *testing.T, n int) *manyBench {
 	b.h = newTestMCP(&fakeFindingReader{})
 	b.h.SetWriteTools(b.conf, &fakeCommenter{})
 	b.h.SetFindingStatusTool(moverOf{m, b}, m)
-	b.h.findings = manyReader{moveReader{&fakeFindingReader{finding: m.moved}, []findinglifecycle.Decision{moveTo(vulnerability.FindingStatusConfirmed)}}, findings}
+	b.m = m
+	b.read = manyReader{moveReader{&fakeFindingReader{finding: m.moved}, []findinglifecycle.Decision{moveTo(vulnerability.FindingStatusConfirmed)}}, findings}
+	b.h.findings = b.read
 	return b
 }
 
@@ -180,32 +184,40 @@ func TestUpdateFindings_ManyNeedsBulkPermission(t *testing.T) {
 	}
 }
 
-// Where the person is asked first, or many at once is not for AI, a list does
-// nothing and says to send one finding in each call; one is as before.
-func TestUpdateFindings_ManyOnlyWhereItRunsAtOnce(t *testing.T) {
+// Where the person is asked first, a list waits for them on one page; where
+// many at once is not for AI, it does nothing and says to send one finding in
+// each call.
+func TestUpdateFindings_ManyWhereItDoesNotRunAtOnce(t *testing.T) {
 	for name, c := range map[string]struct {
 		asks bool
 		pol  tenant.MCPSettings
-		one  int // confirmations a single finding still asks for
+		list int // confirmations a list asks for
+		one  int // confirmations a single finding asks for
 	}{
-		"the person asks":                        {asks: true, one: 1},
-		"the organization asks for many at once": {pol: tenant.MCPSettings{Acts: map[string]string{string(aiact.GroupBulk): string(aiact.WayAsk)}}},
+		"the person asks":                        {asks: true, list: 1, one: 1},
+		"the organization asks for many at once": {pol: tenant.MCPSettings{Acts: map[string]string{string(aiact.GroupBulk): string(aiact.WayAsk)}}, list: 1},
 		"the organization keeps many from AI":    {pol: tenant.MCPSettings{Acts: map[string]string{string(aiact.GroupBulk): string(aiact.WayNever)}}},
 	} {
 		b := newManyBench(t, 2)
 		b.asks, b.policy = c.asks, c.pol
-		_, text, isErr := b.call(t, bulkPerms, b.args(b.ids...))
-		if !isErr || !strings.Contains(text, "one record in each call") || len(b.moved) != 0 || b.conf.asked() != 0 {
+		out, text, isErr := b.call(t, bulkPerms, b.args(b.ids...))
+		if len(b.moved) != 0 || b.conf.asked() != c.list {
 			t.Errorf("%s: %s, moved %v, %d confirmations", name, text, b.moved, b.conf.asked())
 		}
-		// naming a confirmation does not get a list through
+		if c.list == 1 && (isErr || out["status"] != statusConfirmationRequired) {
+			t.Errorf("%s: %s", name, text)
+		}
+		if c.list == 0 && (!isErr || !strings.Contains(text, "one record in each call")) {
+			t.Errorf("%s: %s", name, text)
+		}
+		// naming a confirmation that is not of this call does not get a list through
 		withID := strings.TrimSuffix(b.args(b.ids...), "}") + `,"confirmation_id":"` + shared.NewID().String() + `"}`
-		if _, text, isErr := b.call(t, bulkPerms, withID); !isErr || !strings.Contains(text, "one record in each call") || len(b.moved) != 0 {
+		if _, text, isErr := b.call(t, bulkPerms, withID); !isErr || len(b.moved) != 0 {
 			t.Errorf("%s, with an id: %s, moved %v", name, text, b.moved)
 		}
 		// one finding is asked about, or done where only many are held back
 		_, text, _ = b.call(t, bulkPerms, b.args(b.ids[0]))
-		if b.conf.asked() != c.one || len(b.moved) != 1-c.one {
+		if b.conf.asked() != c.list+c.one || len(b.moved) != 1-c.one {
 			t.Errorf("%s, one: %s, moved %v, %d confirmations", name, text, b.moved, b.conf.asked())
 		}
 	}

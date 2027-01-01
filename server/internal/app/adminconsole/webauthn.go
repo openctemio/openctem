@@ -330,10 +330,10 @@ func (s *Service) BeginWebAuthnLogin(ctx context.Context, pendingToken string) (
 	if err != nil {
 		return nil, err
 	}
-	return s.beginAssertion(ctx, a, sess.ID, admin.CeremonyLogin, "")
+	return s.beginAssertion(ctx, a, sess.ID, admin.CeremonyLogin, "", "")
 }
 
-func (s *Service) beginAssertion(ctx context.Context, a *admin.AdminUser, sessionID shared.ID, purpose, action string) (*protocol.CredentialAssertion, error) {
+func (s *Service) beginAssertion(ctx context.Context, a *admin.AdminUser, sessionID shared.ID, purpose, action, target string) (*protocol.CredentialAssertion, error) {
 	u, err := s.loadUser(ctx, a)
 	if err != nil {
 		return nil, err
@@ -345,21 +345,23 @@ func (s *Service) beginAssertion(ctx context.Context, a *admin.AdminUser, sessio
 	if err != nil {
 		return nil, fmt.Errorf("begin webauthn assertion: %w", err)
 	}
-	if err := s.saveCeremony(ctx, sessionID, purpose, action, data); err != nil {
+	if err := s.saveCeremony(ctx, sessionID, purpose, action, target, data); err != nil {
 		return nil, err
 	}
 	return assertion, nil
 }
 
 // ceremony is what is kept between the request and the answer. Action is the
-// protected action a step-up confirms, "" for the step-up window.
+// protected action a step-up confirms, "" for the step-up window. Target is
+// what that confirmation is bound to, "" for the action alone.
 type ceremony struct {
 	webauthn.SessionData
 	Action string `json:"openctem_action,omitempty"`
+	Target string `json:"openctem_target,omitempty"`
 }
 
-func (s *Service) saveCeremony(ctx context.Context, sessionID shared.ID, purpose, action string, data *webauthn.SessionData) error {
-	raw, err := json.Marshal(ceremony{SessionData: *data, Action: action})
+func (s *Service) saveCeremony(ctx context.Context, sessionID shared.ID, purpose, action, target string, data *webauthn.SessionData) error {
+	raw, err := json.Marshal(ceremony{SessionData: *data, Action: action, Target: target})
 	if err != nil {
 		return fmt.Errorf("encode webauthn ceremony: %w", err)
 	}
@@ -381,28 +383,28 @@ func (s *Service) takeCeremony(ctx context.Context, sessionID shared.ID, purpose
 // verifyAssertion checks an assertion against the session's open ceremony
 // and the administrator's own authenticators, and records the use. Every
 // refusal is ErrInvalidAssertion (the cause is logged and audited). It returns
-// the action the request named, if any.
-func (s *Service) verifyAssertion(ctx context.Context, a *admin.AdminUser, sessionID shared.ID, purpose string, body []byte, client ClientInfo) (string, error) {
+// the ceremony, which says what the request named.
+func (s *Service) verifyAssertion(ctx context.Context, a *admin.AdminUser, sessionID shared.ID, purpose string, body []byte, client ClientInfo) (ceremony, error) {
 	data, err := s.takeCeremony(ctx, sessionID, purpose)
 	if err != nil {
 		if errors.Is(err, admin.ErrCeremonyNotFound) {
-			return "", admin.ErrInvalidAssertion
+			return ceremony{}, admin.ErrInvalidAssertion
 		}
-		return "", err
+		return ceremony{}, err
 	}
 	parsed, err := protocol.ParseCredentialRequestResponseBytes(body)
 	if err != nil {
 		s.log.Debug("console webauthn: unparsable assertion", "error", err)
-		return "", admin.ErrInvalidAssertion
+		return ceremony{}, admin.ErrInvalidAssertion
 	}
 	u, err := s.loadUser(ctx, a)
 	if err != nil {
-		return "", err
+		return ceremony{}, err
 	}
 	cred, err := s.webauthn.ValidateLogin(u, data.SessionData, parsed)
 	if err != nil {
 		s.log.Info("console webauthn assertion refused", "admin_id", a.ID().String(), "purpose", purpose, "error", err)
-		return "", admin.ErrInvalidAssertion
+		return ceremony{}, admin.ErrInvalidAssertion
 	}
 	var stored *admin.WebAuthnCredential
 	for _, c := range u.creds {
@@ -412,22 +414,22 @@ func (s *Service) verifyAssertion(ctx context.Context, a *admin.AdminUser, sessi
 		}
 	}
 	if stored == nil {
-		return "", admin.ErrInvalidAssertion
+		return ceremony{}, admin.ErrInvalidAssertion
 	}
 	if cred.Authenticator.CloneWarning {
 		s.recordNote(ctx, a, ActionWebAuthnCounterRegress, client, stored.Name)
-		return "", admin.ErrInvalidAssertion
+		return ceremony{}, admin.ErrInvalidAssertion
 	}
 	ok, err := s.factors.RecordWebAuthnUse(ctx, a.ID(), stored.ID, cred.Authenticator.SignCount, cred.Flags.BackupState, s.now())
 	if err != nil {
-		return "", err
+		return ceremony{}, err
 	}
 	if !ok {
 		// A concurrent assertion moved the counter first, or it went back.
 		s.recordNote(ctx, a, ActionWebAuthnCounterRegress, client, stored.Name)
-		return "", admin.ErrInvalidAssertion
+		return ceremony{}, admin.ErrInvalidAssertion
 	}
-	return data.Action, nil
+	return data, nil
 }
 
 // FinishWebAuthnLogin completes a sign-in with an assertion and opens a
@@ -506,8 +508,9 @@ func (s *Service) completeSecondFactor(ctx context.Context, sess *admin.Session,
 // session. Without an action, the answer opens the step-up window. With one
 // (an action that asks for a fresh proof), the answer confirms that action
 // only: it is tied to this request's challenge, so it cannot be turned into
-// the confirmation of another action.
-func (s *Service) BeginWebAuthnStepUp(ctx context.Context, a *admin.AdminUser, sess *admin.Session, action string) (*protocol.CredentialAssertion, error) {
+// the confirmation of another action. target binds that confirmation further;
+// for an unlock it is admin.UnlockProofTarget, and "" means a plain unlock.
+func (s *Service) BeginWebAuthnStepUp(ctx context.Context, a *admin.AdminUser, sess *admin.Session, action, target string) (*protocol.CredentialAssertion, error) {
 	if !s.WebAuthnEnabled() {
 		return nil, admin.ErrWebAuthnUnavailable
 	}
@@ -517,7 +520,10 @@ func (s *Service) BeginWebAuthnStepUp(ctx context.Context, a *admin.AdminUser, s
 	if action != "" && !admin.ValidStepUpAction(action) {
 		return nil, admin.ErrInvalidStepUpAction
 	}
-	return s.beginAssertion(ctx, a, sess.ID, admin.CeremonyStepUp, action)
+	if action == admin.ElevateAction && target == "" {
+		target = admin.UnlockProofTarget(nil)
+	}
+	return s.beginAssertion(ctx, a, sess.ID, admin.CeremonyStepUp, action, target)
 }
 
 // FinishWebAuthnStepUp verifies the assertion and records what it confirms:
@@ -531,15 +537,15 @@ func (s *Service) FinishWebAuthnStepUp(ctx context.Context, a *admin.AdminUser, 
 	if a == nil || sess == nil || !sess.MFAVerified || sess.AdminID != a.ID() {
 		return admin.ErrStepUpRequired
 	}
-	action, err := s.verifyAssertion(ctx, a, sess.ID, admin.CeremonyStepUp, body, client)
+	asked, err := s.verifyAssertion(ctx, a, sess.ID, admin.CeremonyStepUp, body, client)
 	if err != nil {
 		if errors.Is(err, admin.ErrInvalidAssertion) {
 			s.recordFailure(ctx, a, client, ActionStepUpFailed, "step-up assertion refused")
 		}
 		return err
 	}
-	if action != "" {
-		if err := s.console.MarkSessionFreshStepUp(ctx, sess.ID, action, s.now()); err != nil {
+	if action := asked.Action; action != "" {
+		if err := s.console.MarkSessionFreshStepUp(ctx, sess.ID, action, asked.Target, s.now()); err != nil {
 			return fmt.Errorf("record console fresh step-up: %w", err)
 		}
 		s.recordNote(ctx, a, ActionStepUp, client, "webauthn for "+action)
@@ -580,7 +586,7 @@ func (s *Service) BeginWebAuthnRegistration(ctx context.Context, a *admin.AdminU
 	if err != nil {
 		return nil, fmt.Errorf("begin webauthn registration: %w", err)
 	}
-	if err := s.saveCeremony(ctx, sess.ID, admin.CeremonyRegister, "", data); err != nil {
+	if err := s.saveCeremony(ctx, sess.ID, admin.CeremonyRegister, "", "", data); err != nil {
 		return nil, err
 	}
 	return creation, nil

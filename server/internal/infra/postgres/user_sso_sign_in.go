@@ -22,7 +22,9 @@ func (r *UserRepository) RecordOrganizationSignIn(ctx context.Context, userID, t
 		SET sso_signed_in_at = COALESCE(sso_signed_in_at, NOW()),
 		    sso_tenant_id = COALESCE(sso_tenant_id, $2),
 		    password_reset_token = CASE WHEN password_hash IS NULL THEN NULL ELSE password_reset_token END,
-		    password_reset_expires_at = CASE WHEN password_hash IS NULL THEN NULL ELSE password_reset_expires_at END
+		    password_reset_expires_at = CASE WHEN password_hash IS NULL THEN NULL ELSE password_reset_expires_at END,
+		    mail_reset_token = CASE WHEN password_hash IS NULL THEN NULL ELSE mail_reset_token END,
+		    mail_reset_expires_at = CASE WHEN password_hash IS NULL THEN NULL ELSE mail_reset_expires_at END
 		WHERE id = $1
 	`, userID.String(), tenantID.String())
 	if err != nil {

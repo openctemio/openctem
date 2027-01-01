@@ -96,6 +96,7 @@ type Handlers struct {
 	AIAccess      *handler.AIAccessHandler
 	AITriage      *handler.AITriageHandler      // Always initialized - handles nil service gracefully
 	AIAnalysis    *handler.AIAnalysisHandler    // AI agents and runs; nil = not wired
+	AIUndo        *handler.AIUndoHandler        // undo of changes an application made; nil = not wired
 	AIKnowledge   *handler.AIKnowledgeHandler   // knowledge for AI agents; nil = not wired
 	Dashboard     *handler.DashboardHandler     // nil if not initialized (no database)
 	UserDashboard *handler.UserDashboardHandler // nil if not initialized - per-user customizable dashboards (RFC-021)
@@ -845,6 +846,7 @@ func Register(
 	registerFindingRetestRoutes(router, h.FindingRetest, authMiddleware, userSync)
 	registerFindingRetestCheckRoutes(router, h.FindingRetestCheck, authMiddleware, userSync)
 	registerRetestSettingsRoutes(router, h.Tenant, authMiddleware, userSync)
+	registerSecondPersonRoutes(router, h.Tenant, authMiddleware, userSync)
 	registerClosureSettingsRoutes(router, h.Tenant, authMiddleware, userSync)
 	registerVulnMatchingSettingsRoutes(router, h.Tenant, authMiddleware, userSync)
 	registerEmergingThreatSettingsRoutes(router, h.Tenant, authMiddleware, userSync)
@@ -918,6 +920,7 @@ func Register(
 		h.ModuleGate.RequireModule(moduledom.ModuleAITriage))
 	registerAICheckRoutes(router, h.AICheck, authMiddleware, userSync,
 		h.ModuleGate.RequireModule(moduledom.ModuleAITriage))
+	registerAIUndoRoutes(router, h.AIUndo, authMiddleware, userSync)
 	registerAIAnalysisRoutes(router, h.AIAnalysis, authMiddleware, userSync,
 		h.ModuleGate.RequireModule(moduledom.ModuleAITriage), aiTriageRateLimiter)
 	registerAIKnowledgeRoutes(router, h.AIKnowledge, authMiddleware, userSync,

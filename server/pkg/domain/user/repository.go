@@ -65,11 +65,20 @@ type Repository interface {
 	// GetByPasswordResetToken retrieves a user by password reset token.
 	GetByPasswordResetToken(ctx context.Context, token string) (*User, error)
 
-	// ConsumePasswordResetToken clears the reset token of user id when the
-	// stored (hashed) token is still tokenHash and not expired, in one
-	// conditional UPDATE, and reports whether it did. Of two requests that
-	// present the same link at once, exactly one gets true.
+	// ConsumePasswordResetToken spends the reset link of user id whose stored
+	// (hashed) token is tokenHash and not expired, handed over or sent by
+	// e-mail, and ends the account's other reset links, in one conditional
+	// UPDATE; it reports whether it did. Of two requests that present the same
+	// link at once, exactly one gets true.
 	ConsumePasswordResetToken(ctx context.Context, id shared.ID, tokenHash string) (bool, error)
+
+	// ClaimMailResetLink stores the (hashed) token of a reset link about to be
+	// sent by e-mail and reports whether it did: not while a link sent after
+	// unlessSentAfter is still valid. A zero unlessSentAfter always stores.
+	ClaimMailResetLink(ctx context.Context, id shared.ID, tokenHash string, expiresAt, unlessSentAfter time.Time) (bool, error)
+
+	// ReleaseMailResetLink withdraws a mailed link that could not be sent.
+	ReleaseMailResetLink(ctx context.Context, tokenHash string) error
 
 	// Credential fields are written by these targeted, atomic updates only;
 	// Update never writes them. A whole-row Update from an older snapshot

@@ -25,6 +25,7 @@ import { isSecondApprovalNeeded } from '@console/lib/admin-api/second-approval'
 import { saveEmailSettings, sendTestEmail } from '../api/use-email-settings'
 import { SecretField } from './console-setting-parts'
 import { ReasonAndCodeFields, useReasonAndCode } from './step-up-code-hint'
+import { UnlockFields, useMayUnlock, useUnlockAndConfirm } from './unlock-and-confirm'
 
 export interface EmailSettingsFormProps {
   settings: EmailSettingsResponse
@@ -94,6 +95,21 @@ export function EmailSettingsForm({ settings, canEdit, onSaved }: EmailSettingsF
   const [clearCa, setClearCa] = useState(false)
   const [confirmOpen, setConfirmOpen] = useState(false)
   const rc = useReasonAndCode(confirmOpen)
+  // A read-only session may edit and unlock when it saves. Test e-mail, which
+  // needs the unlock first, stays for unlocked sessions.
+  const mayUnlock = useMayUnlock('platform.settings.email.write')
+  const editable = canEdit || mayUnlock
+  const unlock = useUnlockAndConfirm(
+    confirmOpen,
+    canEdit
+      ? undefined
+      : {
+          action: 'settings.email',
+          target: 'settings',
+          permission: 'platform.settings.email.write',
+          reason: t('admin.email.unlockReason', 'Change the platform email settings'),
+        }
+  )
   const [busy, setBusy] = useState(false)
   const [testing, setTesting] = useState(false)
   const [testResult, setTestResult] = useState<{ ok: boolean; text: string } | null>(null)
@@ -123,26 +139,33 @@ export function EmailSettingsForm({ settings, canEdit, onSaved }: EmailSettingsF
     setBusy(true)
     rc.setCodeError(null)
     try {
-      await saveEmailSettings({
-        enabled: form.enabled,
-        host: form.host.trim(),
-        port: Number(form.port),
-        username: form.username.trim(),
-        // Omitted: keep the stored password.
-        ...(clearPassword ? { password: '' } : password !== '' ? { password } : {}),
-        from: form.from.trim(),
-        from_name: form.fromName.trim(),
-        starttls: form.starttls,
-        // Omitted: keep the stored CA bundle.
-        ...(clearCa ? { ca_pem: '' } : caPem.trim() !== '' ? { ca_pem: caPem.trim() } : {}),
-        version: settings.version ?? 0,
-        totp_code: rc.code.trim(),
-      })
+      const confirmed = await unlock.run(
+        t('admin.email.unlockReason', 'Change the platform email settings')
+      )
+      if (!confirmed) return
+      await saveEmailSettings(
+        {
+          enabled: form.enabled,
+          host: form.host.trim(),
+          port: Number(form.port),
+          username: form.username.trim(),
+          // Omitted: keep the stored password.
+          ...(clearPassword ? { password: '' } : password !== '' ? { password } : {}),
+          from: form.from.trim(),
+          from_name: form.fromName.trim(),
+          starttls: form.starttls,
+          // Omitted: keep the stored CA bundle.
+          ...(clearCa ? { ca_pem: '' } : caPem.trim() !== '' ? { ca_pem: caPem.trim() } : {}),
+          version: settings.version ?? 0,
+          totp_code: unlock.needed ? '' : rc.code.trim(),
+        },
+        confirmed.confirmNonce
+      )
       setConfirmOpen(false)
       toast.success(t('admin.email.saved', 'E-mail settings saved'))
       onSaved()
     } catch (e) {
-      if (e instanceof AdminApiError && e.status === 401) {
+      if (e instanceof AdminApiError && e.status === 401 && !unlock.needed) {
         rc.refuseCode(e.message)
         return
       }
@@ -208,7 +231,7 @@ export function EmailSettingsForm({ settings, canEdit, onSaved }: EmailSettingsF
           {...control}
           value={form[key]}
           onChange={(e) => set(key, e.target.value)}
-          disabled={!canEdit}
+          disabled={!editable}
           {...props}
         />
       )}
@@ -243,7 +266,7 @@ export function EmailSettingsForm({ settings, canEdit, onSaved }: EmailSettingsF
           }
           checked={form.enabled}
           onCheckedChange={(v) => set('enabled', v)}
-          disabled={!canEdit}
+          disabled={!editable}
         />
         <SettingsBlock>
           <SettingsFieldGrid>
@@ -263,7 +286,7 @@ export function EmailSettingsForm({ settings, canEdit, onSaved }: EmailSettingsF
               onChange={setPassword}
               clear={clearPassword}
               onClear={setClearPassword}
-              disabled={!canEdit}
+              disabled={!editable}
             />
             {field('from', t('admin.email.from', 'Sender address'), {
               type: 'email',
@@ -283,7 +306,7 @@ export function EmailSettingsForm({ settings, canEdit, onSaved }: EmailSettingsF
           )}
           checked={form.starttls}
           onCheckedChange={(v) => set('starttls', v)}
-          disabled={!canEdit}
+          disabled={!editable}
         />
         <SettingsBlock>
           <SettingsField
@@ -302,7 +325,7 @@ export function EmailSettingsForm({ settings, canEdit, onSaved }: EmailSettingsF
                   setCaPem(e.target.value)
                   setClearCa(false)
                 }}
-                disabled={!canEdit || clearCa}
+                disabled={!editable || clearCa}
                 rows={4}
                 spellCheck={false}
                 autoComplete="off"
@@ -323,7 +346,7 @@ export function EmailSettingsForm({ settings, canEdit, onSaved }: EmailSettingsF
               )}
             </p>
           )}
-          {settings.ca_set && canEdit && (
+          {settings.ca_set && editable && (
             <label className="flex items-center gap-2 text-dense text-muted-foreground">
               <input
                 type="checkbox"
@@ -366,7 +389,7 @@ export function EmailSettingsForm({ settings, canEdit, onSaved }: EmailSettingsF
           </div>
         )}
       </SettingsSection>
-      {canEdit && (
+      {editable && (
         <SettingsSaveBar
           dirty={dirty}
           saving={busy}
@@ -385,7 +408,7 @@ export function EmailSettingsForm({ settings, canEdit, onSaved }: EmailSettingsF
           'admin.email.confirmDesc',
           'The change applies to every e-mail sent from now on and is recorded in the admin audit log (without the password).'
         )}
-        disabled={!rc.codeOk}
+        disabled={unlock.needed ? !unlock.codeOk : !rc.codeOk}
         isLoading={busy}
         handleConfirm={() => void save()}
         confirmText={
@@ -399,7 +422,11 @@ export function EmailSettingsForm({ settings, canEdit, onSaved }: EmailSettingsF
           )
         }
       >
-        <ReasonAndCodeFields id={`${id}-code`} state={rc} withReason={false} />
+        {unlock.needed ? (
+          <UnlockFields unlock={unlock} withReason />
+        ) : (
+          <ReasonAndCodeFields id={`${id}-code`} state={rc} withReason={false} />
+        )}
       </ConfirmDialog>
     </>
   )

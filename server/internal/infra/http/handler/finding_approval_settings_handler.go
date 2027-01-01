@@ -408,23 +408,27 @@ func (h *VulnerabilityHandler) UpdateFindingApprovalSettings(w http.ResponseWrit
 		h.handleServiceError(w, err, "finding approval settings")
 		return
 	}
-	resp := toFindingApprovalSettingsResponse(after)
+	h.AnnounceApprovalChange(r, tenantID, before, after)
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(toFindingApprovalSettingsResponse(after))
+}
+
+// AnnounceApprovalChange tells owners, administrators and approvers about a
+// change of the finding approval settings, and flags for review the standing
+// decisions one person made that a raised level would now send to a second
+// person (they stand until someone with the approve permission looks again).
+func (h *VulnerabilityHandler) AnnounceApprovalChange(r *http.Request, tenantID string, before, after *tenantdom.FindingApprovalSettings) {
 	title := "Finding approval settings changed"
 	if tenantdom.ApprovalLoweringScheduled(*before, *after) {
 		title = "Finding approvals lowered"
 	}
 	h.service.NotifyApprovalSettingsChanged(r.Context(), tenantID, middleware.GetUserID(r.Context()),
-		title, approvalSettingsChangeNotice(toFindingApprovalSettingsResponse(before), resp))
-	// A level raised now: the standing decisions one person made that the
-	// new level would send to a second person are flagged for review (they
-	// stand until a person with the approve permission looks again).
+		title, approvalSettingsChangeNotice(toFindingApprovalSettingsResponse(before), toFindingApprovalSettingsResponse(after)))
 	now := time.Now()
 	h.reviewDecidedAloneAfterRaise(r, tenantID, vulnerability.FindingStatusFalsePositive,
 		before.EffectiveFPApproval(now), after.EffectiveFPApproval(now))
 	h.reviewDecidedAloneAfterRaise(r, tenantID, vulnerability.FindingStatusAccepted,
 		before.EffectiveAcceptApproval(now), after.EffectiveAcceptApproval(now))
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(resp)
 }
 
 // errApprovalLoweringOwnerOnly marks a change that lowers an approval level

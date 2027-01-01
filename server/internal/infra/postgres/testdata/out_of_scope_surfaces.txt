@@ -58,6 +58,7 @@ internal/infra/postgres/business_unit_repository.go:BusinessUnitRepository.Recal
 internal/infra/postgres/ci_coverage_repository.go:CIRunRepository.RetirePreview	what one report or asset record holds
 internal/infra/postgres/ci_gate_baseline_repository.go:CIRunRepository.SetGateBaseline	pending: outputs: gate, exports, software and compliance
 internal/infra/postgres/ci_run_order.go:seenInOlderCommitQuery	keeps records: matches or changes findings by key, shows and counts none
+internal/infra/postgres/ci_run_repository.go:CIRunRepository.FindingFixAdvice	reads findings somebody already named by id
 internal/infra/postgres/ci_run_repository.go:CIRunRepository.FindingsByFingerprints	pending: outputs: gate, exports, software and compliance
 internal/infra/postgres/ci_run_repository.go:CIRunRepository.RunFindings	pending: outputs: gate, exports, software and compliance
 internal/infra/postgres/ci_run_revision_repository.go:CIRunRepository.RejudgeCommits	pending: outputs: gate, exports, software and compliance
@@ -81,7 +82,7 @@ internal/infra/postgres/ctem_cycle_metrics_repository.go:cycleScope.finding	narr
 internal/infra/postgres/cve_exposure_list_repository.go:cveListStatement	the caller compiles the filter with vulnerability.WithFindingDefaults
 internal/infra/postgres/cve_exposure_repository.go:scopedFindingsCTE	pending: exposures and related objects
 internal/infra/postgres/dashboard_ticket_repository.go:ticketIssues	pending: dashboards and reports
-internal/infra/postgres/data_flow_repository.go:DataFlowRepository.GetDataFlowsWithLocations	keeps records: matches or changes findings by key, shows and counts none
+internal/infra/postgres/data_flow_repository.go:DataFlowRepository.GetDataFlowsForFindings	reads findings somebody already named by id
 internal/infra/postgres/data_flow_repository.go:DataFlowRepository.moveTraces	write at intake: bound to the organization, on rows the same report just matched, returns nothing
 internal/infra/postgres/data_flow_repository.go:DataFlowRepository.replaceOne	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/data_flow_repository.go:DataFlowRepository.storedTraceHashes	keeps records: matches or changes findings by key, shows and counts none
@@ -140,6 +141,7 @@ internal/infra/postgres/finding_approval_repository.go:approvalWhere	a decision 
 internal/infra/postgres/finding_approval_repository.go:findingIsPentestTx	a decision on a named finding; its asset's scope does not change it
 internal/infra/postgres/finding_approval_repository.go:recheckSinglePerson	a decision on a named finding; its asset's scope does not change it
 internal/infra/postgres/finding_approval_repository.go:refuseDecidedFalsePositive	a decision on a named finding; its asset's scope does not change it
+internal/infra/postgres/finding_blocked_sighting.go:seenBehindBlockPageQuery	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_branch_only.go:FindingRepository.BranchOnlyIDs	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_branch_only.go:FindingRepository.PromoteBranchOnlyByFingerprints	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_ci_coverage.go:FindingRepository.AutoFixBranchOccurrencesNotInRun	pending: outputs: gate, exports, software and compliance
@@ -191,6 +193,7 @@ internal/infra/postgres/finding_group_repository.go:FindingRepository.groupByCom
 internal/infra/postgres/finding_group_repository.go:FindingRepository.groupByField	the caller compiles the filter with vulnerability.WithFindingDefaults
 internal/infra/postgres/finding_group_repository.go:FindingRepository.groupByOwner	the caller compiles the filter with vulnerability.WithFindingDefaults
 internal/infra/postgres/finding_group_repository.go:FindingRepository.groupByRule	the caller compiles the filter with vulnerability.WithFindingDefaults
+internal/infra/postgres/finding_held_count.go:findingHeldCountSQL	the caller compiles the filter with vulnerability.WithFindingDefaults
 internal/infra/postgres/finding_hold.go:FindingRepository.IsHeld	a decision on a named finding; its asset's scope does not change it
 internal/infra/postgres/finding_human_resolved.go:FindingRepository.DefaultBranchResolvedFingerprints	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_human_resolved.go:FindingRepository.HumanResolvedFingerprints	keeps records: matches or changes findings by key, shows and counts none
@@ -477,7 +480,11 @@ pkg/domain/asset/entity.go:Asset.CalculateRiskScore	not a read of findings of it
 pkg/domain/assetlist/fields.go:openFindingCountSQL	pending: work queues, scores and asset counts
 pkg/domain/assetlist/fields.go:openFindingsSQL	pending: work queues, scores and asset counts
 pkg/domain/campaignaccess/campaignaccess.go:HiddenFindingsSQL	the findings a reader may not see: one left out here would be shown to them
+pkg/domain/vulnerability/finding_fields.go:RelatedFindingIDsSQL	narrows a compiled filter to the caller's findings; the filter keeps its scope condition
 pkg/querylang/pgsql/match.go:RenderMatch	not a read of findings of its own
 internal/infra/postgres/finding_ai_change.go:lockAIChangeFindings	writer: the record of a change keeps every finding the write changes, in scope or not; nothing is listed or counted
 internal/infra/postgres/finding_ai_change.go:insertAIChanges	writer: the record of a change keeps every finding the write changes, in scope or not; nothing is listed or counted
+internal/infra/postgres/finding_ai_change.go:markUndone	writer: locks the one finding of an undo, in scope or not; nothing is listed or counted
 internal/infra/postgres/finding_secret_places.go:secretPlacesSQL	keeps them: a secret of any finding hides the code beside it, out of scope or not
+internal/tools/slacorrect/apply.go:revert	a stored date that is wrong is put right on every finding, in scope or not; the operator gets counts only
+internal/tools/slacorrect/plan.go:candidateSQL	a stored date that is wrong is put right on every finding, in scope or not; the operator gets counts only

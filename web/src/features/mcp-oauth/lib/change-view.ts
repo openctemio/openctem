@@ -12,6 +12,8 @@ export interface ChangeView {
   ids?: string[]
   by_severity?: Record<string, number>
   examples?: ChangeRecord[]
+  /** Each record has its own values; the person picks which to confirm. */
+  by_record?: boolean
   fields?: ChangeField[]
   asks?: number
   left_out?: ChangeCount[]
@@ -36,6 +38,10 @@ export interface ChangeRecord {
   status?: string
   /** The finding this one is folded into; only in a change that makes pairs. */
   into?: ChangeRecord
+  /** It becomes a request that another person decides. */
+  asks?: boolean
+  /** Why it starts unticked. */
+  careful?: 'exploited' | 'critical'
 }
 
 export interface ChangeField {
@@ -105,6 +111,15 @@ const bySeverity: Check = (v) =>
 
 const side = { severity, place: text, status: text }
 
+const record = shape(
+  { id: text, name: text },
+  {
+    severity,
+    fields: list(field),
+    asks: flag,
+    careful: (v) => v === 'exploited' || v === 'critical',
+  }
+)
 const view = shape(
   { act: text, kind: text, count: amount, undo: (v) => v === 'yes' || v === 'days' || v === 'no' },
   {
@@ -116,6 +131,7 @@ const view = shape(
         { ...side, fields: list(field), into: shape({ id: text, name: text }, side) }
       )
     ),
+    by_record: flag,
     fields: list(field),
     asks: amount,
     left_out: list(counted),
@@ -144,6 +160,28 @@ const KINDS =
 const TYPES = 'text person group status severity date tags reason choice number'.split(' ')
 
 export const MISSING = '\u0000'
+
+const knowsFields = (fields: ChangeField[], t: (key: string, fallback?: string) => string) =>
+  fields.every(
+    (f) => TYPES.includes(f.type) && t(`mcp.change.field.${f.name}`, MISSING) !== MISSING
+  )
+
+/**
+ * The records of a change that the person picks from, or null when they are
+ * not exactly those of the change or one cannot be shown in full.
+ */
+export function parseRecords(
+  records: ChangeRecord[],
+  v: ChangeView,
+  t: (key: string, fallback?: string) => string
+): ChangeRecord[] | null {
+  const ids = new Set(v.ids)
+  if (records.length !== v.count || !list(record)(records)) return null
+  for (const r of records) {
+    if (!ids.delete(r.id) || !r.fields?.length || !knowsFields(r.fields, t)) return null
+  }
+  return records
+}
 
 /**
  * The change of a stored message, or null when a value is missing, unknown,
@@ -177,14 +215,16 @@ export function parseChange(
     (v.undo === 'days' && !v.undo_days) ||
     // Every record can be read: here, or with "See all".
     (examples < v.count && !v.ids) ||
-    // Values that differ from record to record are all on the card.
-    (examples < v.count && v.examples?.some((e) => e.fields?.length)) ||
+    // Values that differ from record to record are all shown: on the card, or
+    // one by one in the list the person ticks.
+    (!v.by_record && examples < v.count && v.examples?.some((e) => e.fields?.length)) ||
+    (v.by_record && !v.ids) ||
     // A pair is only judged with both of its findings in sight.
     (pairs && (examples < v.count || Boolean(v.text))) ||
     !(v.examples ?? []).every(whole) ||
     !knows(`act.${v.act}`) ||
     (v.instead !== undefined && !knows(`act.${v.instead}`)) ||
-    !fields.every((f) => TYPES.includes(f.type) && knows(`field.${f.name}`)) ||
+    !knowsFields(fields, t) ||
     ![...(v.left_out ?? []), ...(v.lost ?? [])].every((c) => knows(`counted.${c.what}`)) ||
     !(v.follows ?? []).every((f) => knows(`follows.${f}`))
   )

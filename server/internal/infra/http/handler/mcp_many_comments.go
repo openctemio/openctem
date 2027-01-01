@@ -11,7 +11,6 @@ import (
 	"slices"
 	"time"
 
-	"github.com/openctemio/openctem/server/internal/app/finding"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
@@ -88,6 +87,7 @@ func parseComments(raw json.RawMessage) ([]addCommentArgs, error) {
 			if _, bad := shared.IDFromString(c.FindingID); bad != nil {
 				return nil, err
 			}
+			//errmap:ok it is the sentence of our own input check, for the application
 			return nil, toolInputError{"the comment on " + c.FindingID + ": " + err.Error() + "; nothing was written"}
 		}
 		if seen[c.FindingID] {
@@ -101,10 +101,7 @@ func parseComments(raw json.RawMessage) ([]addCommentArgs, error) {
 // writeComments writes each comment of a list on its own: one that cannot be
 // written leaves the others, and every finding named is in the answer.
 func (h *MCPHandler) writeComments(ctx context.Context, tenantID string, comments []addCommentArgs) map[string]any {
-	gather, over := h.gatherNotices, h.listBudget(ctx)
-	if gather == nil {
-		gather = finding.GatherStatusNotices
-	}
+	gather, over := h.noticeGatherer(), h.listBudget(ctx)
 	// A started comment is finished even when the application hangs up. People
 	// hear once about the list, after it and on a context without its limit.
 	ctx, send := gather(context.WithoutCancel(ctx))

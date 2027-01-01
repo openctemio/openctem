@@ -35,6 +35,9 @@ var mcpWriteToolAllowlist = map[string]string{
 	"update_findings": "findings:status, or findings:fix_apply for starting one's own fix, as the REST route; findings:assign for who works on it (the caller, nobody, or the owner of the asset: never a person the application names); a connection with mcp:write or mcp:findings.work only; " +
 		"OAuth person only; one finding, to confirmed or in_progress (UpdateFindingStatus decides); always confirmed in the web page, and only while it is as shown; " +
 		"never closes, dismisses or reopens; hidden characters rejected",
+	"undo_change": "findings:status, or findings:fix_apply, as the REST route, and per change the right that change needs, read again for each; " +
+		"a connection with mcp:write or mcp:findings.work only; OAuth person only; only changes this connection made for this person in the last 30 days " +
+		"(UndoAIChanges decides); puts recorded values back only where the finding still holds what the change left",
 	"withdraw_request": "findings:write or findings:request, as the REST route; OAuth person only; the requester's own request (CancelApproval); " +
 		"at once only when this application filed it, else confirmed; the finding does not change; the person is told",
 }

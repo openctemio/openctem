@@ -56,7 +56,7 @@ export default function AdminOverviewPage() {
     () =>
       mergeAttention(
         o ? buildAttention(o, admin) : [],
-        sys ? buildSystemAttention(sys) : [],
+        sys ? buildSystemAttention(sys, o?.platform.platform_sensors.total) : [],
         buildFeedAttention(freshness.data),
         buildJobAttention(operations.data?.controllers),
         buildLeakedFieldsAttention(leakedFields.data),

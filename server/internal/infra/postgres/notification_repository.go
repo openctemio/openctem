@@ -25,9 +25,27 @@ func NewNotificationRepository(db *DB) *NotificationRepository {
 	return &NotificationRepository{db: db}
 }
 
-// Create inserts a new notification.
+// Create inserts a new notification, with its assets when it stands for a
+// list of them.
 func (r *NotificationRepository) Create(ctx context.Context, n *notification.Notification) error {
-	return r.createWith(ctx, r.db, n)
+	if len(n.Assets()) == 0 {
+		return r.createWith(ctx, r.db, n)
+	}
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin notification: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := r.createWith(ctx, tx, n); err != nil {
+		return err
+	}
+	if err := insertNoticeAssets(ctx, tx, n); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit notification: %w", err)
+	}
+	return nil
 }
 
 // execContexter is the part of *sql.DB and *sql.Tx that writes use.
@@ -361,6 +379,10 @@ func (r *NotificationRepository) ListRecipients(ctx context.Context, n *notifica
 		actorID = &s
 	}
 
+	// A notice about a list of assets carries the text of all of them: only
+	// owners get it as stored. Everyone else gets their own (AssetSetViewers).
+	assetSet := n.IsAssetSet()
+
 	// $1 tenant, $2 audience, $3 audience_id, $4 type, $5 severity,
 	// $6 resource_type, $7 resource_id, $8 actor (never told about their own
 	// act by a notice to everyone). A finding or asset notice reaches only
@@ -392,7 +414,7 @@ func (r *NotificationRepository) ListRecipients(ctx context.Context, n *notifica
 				SELECT 1 FROM v_user_effective_role ver
 				WHERE ver.user_id = tm.user_id AND ver.tenant_id = $1
 				  AND ver.role = 'owner')
-			OR ($6::text = 'remediation_task' AND EXISTS (` + taskMemberInScopeSQL("$1", "$7::uuid", `NOT EXISTS (
+			OR (NOT $9::boolean AND $6::text = 'remediation_task' AND EXISTS (` + taskMemberInScopeSQL("$1", "$7::uuid", `NOT EXISTS (
 					SELECT 1 FROM assets ph WHERE ph.id = tf.asset_id AND `+filterspec.HiddenAssetWhereExpr("tm.user_id", "$1")+`)
 				  AND (
 					EXISTS (
@@ -409,7 +431,7 @@ func (r *NotificationRepository) ListRecipients(ctx context.Context, n *notifica
 						WHERE uaa.user_id = tm.user_id AND uaa.tenant_id = $1
 						  AND uaa.asset_id = tf.asset_id))
 				  AND (`+orgAdminSQL("$1", "tm.user_id")+` OR `+vulnerability.FindingMemberVisibilitySQL("tf", "$1", "tm.user_id")+`)`) + `))
-			OR ($6::text IN ('finding', 'asset') AND NOT EXISTS (
+			OR (NOT $9::boolean AND $6::text IN ('finding', 'asset') AND NOT EXISTS (
 				SELECT 1 FROM assets ph
 				WHERE ph.id = ` + notificationAssetExpr("$6::text", "$7::uuid", "$1") + `
 				  AND ` + filterspec.HiddenAssetWhereExpr("tm.user_id", "$1") + `)
@@ -432,7 +454,7 @@ func (r *NotificationRepository) ListRecipients(ctx context.Context, n *notifica
 
 	rows, err := r.db.QueryContext(ctx, query,
 		n.TenantID(), n.Audience(), audienceID, n.NotificationType(), n.Severity(),
-		n.ResourceType(), resourceID, actorID)
+		n.ResourceType(), resourceID, actorID, assetSet)
 	if err != nil {
 		return nil, fmt.Errorf("failed to list notification recipients: %w", err)
 	}
@@ -754,9 +776,16 @@ func notificationScopeCond(scope *shared.DataScope, userExpr string, args []any)
 	cond, scopeArgs := filterspec.AssigneeScopeSQL(notificationAssetExpr("n.resource_type", "n.resource_id", "n.tenant_id"),
 		notificationAssigneeExpr("n.resource_type", "n.resource_id", "n.tenant_id"), scope, len(args)+1)
 	args = append(args, scopeArgs...)
+	// A notice about a list of assets shows when at least one is the
+	// reader's to see; its text is then built from those.
+	setCond, setArgs := filterspec.ScopeSQL("na.asset_id", scope, len(args)+1)
+	args = append(args, setArgs...)
 	taskCond, args := dataScopeCond("tf.asset_id", scope, args)
 	return `(COALESCE(n.resource_type, '') NOT IN ('finding', 'asset', 'remediation_task')` +
-		` OR (n.resource_type IN ('finding', 'asset') AND ` + cond + `)` +
+		` OR (n.resource_type IN ('finding', 'asset') AND NOT ` + assetSetSQL + ` AND ` + cond + `)` +
+		` OR (` + assetSetSQL + ` AND EXISTS (SELECT 1 FROM notification_assets na
+			JOIN assets sa ON sa.id = na.asset_id AND sa.tenant_id = na.tenant_id AND sa.deleted_at IS NULL
+			WHERE na.notification_id = n.id AND na.tenant_id = n.tenant_id AND ` + setCond + `))` +
 		` OR (n.resource_type = 'remediation_task' AND EXISTS (` + taskMemberInScopeSQL("n.tenant_id", "n.resource_id", taskCond+" AND "+readable) + `)))`, args
 }
 

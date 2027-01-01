@@ -50,7 +50,7 @@ func TestSummaryMarkdownSaysHowManyAreNotShown(t *testing.T) {
 	if strings.Contains(got, "not shown") {
 		t.Errorf("everything is shown:\n%s", got)
 	}
-	if !strings.Contains(got, "72 blocking vulnerabilities, worst critical: move to 12\\.3\\.0") {
+	if !strings.Contains(got, "Fix: move pillow to 12\\.3\\.0") {
 		t.Errorf("the library line lacks the version to move to:\n%s", got)
 	}
 }

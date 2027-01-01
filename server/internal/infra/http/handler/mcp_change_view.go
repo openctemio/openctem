@@ -46,6 +46,9 @@ type ChangeView struct {
 	// Examples are at most ten of the records, the worst first, and every
 	// record of changeActPairs.
 	Examples []ChangeRecord `json:"examples,omitempty"`
+	// ByRecord: each record has its own values. The page lists every record
+	// from the items, and the person picks which to confirm.
+	ByRecord bool `json:"by_record,omitempty"`
 	// Fields are what is set, the same for every record.
 	Fields []ChangeField `json:"fields,omitempty"`
 	// Asks is how many of Count become a request that a second person decides.
@@ -97,6 +100,8 @@ type ChangeItem struct {
 	// Asks: this one becomes a request that a second person decides.
 	Asks   bool          `json:"asks,omitempty"`
 	Fields []ChangeField `json:"fields,omitempty"`
+	// Careful says why the record starts unticked: critical or exploited.
+	Careful string `json:"careful,omitempty"`
 }
 
 // ChangeRecord is one record of a change.
@@ -188,7 +193,7 @@ var changeKinds = strings.Fields(`finding task asset scan ticket request retest 
 
 // changeCounts is everything a card can count as left out or lost.
 var changeCounts = strings.Fields(`not_found no_change not_allowed not_yours closed campaign too_many duplicate pending_request no_target findings comments
-	evidence history results assets tasks tickets files schedules`)
+	evidence history results assets tasks tickets files schedules reason_needed changed_meanwhile not_chosen`)
 
 // changeSeverities are the severities a card counts.
 var changeSeverities = strings.Fields(`critical high medium low info none`)
@@ -269,6 +274,9 @@ func (c Change) check() error {
 		}
 		seen[id] = true
 		c.Items[i].Name = safetext.SingleLine(c.Items[i].Name, maxChangeName)
+		if c.View.ByRecord && len(c.Items[i].Fields) == 0 {
+			return fmt.Errorf("%w: the change cannot be shown to the person who confirms it: a record has no values", shared.ErrValidation)
+		}
 	}
 	if len(ids) != c.View.Count {
 		return fmt.Errorf("%w: the change cannot be shown to the person who confirms it: the records do not add up", shared.ErrValidation)
@@ -323,7 +331,7 @@ func (v ChangeView) check() error {
 		return bad("not every record can be opened")
 	}
 	// Values that differ from record to record are all on the card.
-	if v.Count > len(v.Examples) && slices.ContainsFunc(v.Examples, func(e ChangeRecord) bool { return len(e.Fields) > 0 }) {
+	if v.Count > len(v.Examples) && !v.ByRecord && slices.ContainsFunc(v.Examples, func(e ChangeRecord) bool { return len(e.Fields) > 0 }) {
 		return bad("the records get different values, and not all of them are shown")
 	}
 	// A pair is only judged with both of its records in sight.

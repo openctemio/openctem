@@ -140,6 +140,18 @@ describe('installation health strip', () => {
 })
 
 describe('system attention copy', () => {
+  it('does not send a person to an empty list of platform sensors', () => {
+    const row = (total?: number) =>
+      buildSystemAttention(system(), total).find((i) => i.id === 'sensors-all-offline')
+    expect(row(0)).toMatchObject({
+      href: '/health?tab=work',
+      actionKey: 'admin.attention.seeWork',
+    })
+    expect(row(2)?.href).toBe(`${PLATFORM_SENSORS_URL}?status=offline`)
+    // The overview has not answered yet.
+    expect(row()?.href).toBe(`${PLATFORM_SENSORS_URL}?status=offline`)
+  })
+
   it('says no sensor is online instead of calling sensors a service', () => {
     const items = buildSystemAttention(system())
     expect(items.find((i) => i.id === 'sensors-all-offline')).toMatchObject({

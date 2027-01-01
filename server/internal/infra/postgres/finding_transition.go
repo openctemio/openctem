@@ -114,13 +114,15 @@ func clearFindingTransition(ctx context.Context, tx *sql.Tx) error {
 // marked openctem.person_move, so the regression trigger does not count a
 // person moving a finding back from resolved (Undo, a correction). A change an
 // application makes at once is recorded in the same transaction
-// (vulnerability.WithAIChange). Otherwise it runs as is.
+// (vulnerability.WithAIChange), and an undo marks its record there
+// (vulnerability.WithAIUndo). Otherwise it runs as is.
 func (db *DB) execStatusWrite(ctx context.Context, query string, args ...any) (sql.Result, error) {
 	t, platform := vulnerability.StatusTransitionFrom(ctx)
 	person := vulnerability.IsPersonMove(ctx)
 	jobs := len(durablejob.FromContext(ctx)) > 0
 	_, byAI := vulnerability.AIChangeFrom(ctx)
-	if !platform && !person && !jobs && !byAI {
+	undo, undoing := vulnerability.AIUndoFrom(ctx)
+	if !platform && !person && !jobs && !byAI && !undoing {
 		return db.ExecContext(ctx, query, args...)
 	}
 	var res sql.Result
@@ -135,11 +137,24 @@ func (db *DB) execStatusWrite(ctx context.Context, query string, args ...any) (s
 				return fmt.Errorf("mark person move: %w", err)
 			}
 		}
+		if undoing {
+			if err := markUndone(ctx, tx, undo); err != nil {
+				return err
+			}
+		}
 		if err := recordAIChange(ctx, tx, func() (err error) {
 			res, err = tx.ExecContext(ctx, query, args...)
 			return err
 		}); err != nil {
 			return err
+		}
+		if undoing {
+			// A write that changed nothing must not leave the record marked.
+			if n, err := res.RowsAffected(); err != nil {
+				return err
+			} else if n == 0 {
+				return vulnerability.ErrUndoNotApplied
+			}
 		}
 		// Ticket status sync queued with the status it pushes.
 		return enqueueContextJobsTx(ctx, tx, res)

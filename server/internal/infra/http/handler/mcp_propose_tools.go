@@ -223,6 +223,11 @@ func (h *MCPHandler) toolProposeFindingStatus(ctx context.Context, tenantID stri
 		h.auditOwnDecision(ctx, tenantID, approval)
 		out["status"] = "applied"
 		out[answerNext] = "Done: the finding has this status now, decided in the user's name through this application."
+		if fid, err := shared.IDFromString(a.FindingID); err == nil {
+			if change, run := writtenChange(ctx, fid); change != "" {
+				out[fieldChangeID], out[fieldRunID] = change, run
+			}
+		}
 		return answered(out, answerDone, sayDone+"The finding has this status now."), nil
 	}
 	out[answerNext] = "Nothing has changed on the finding. You cannot decide this request. The user's organization " +
@@ -287,7 +292,7 @@ func (h *MCPHandler) buildPentestDraftTool() mcpTool {
 			"member (a reviewer or the lead) must confirm it: the user cannot confirm a draft their AI application wrote. " +
 			"Call list_campaign_findings first to avoid duplicates: a finding with the same title in the campaign " +
 			"answers conflict. Who may add depends on the campaign phase (testers while testing, reviewers while " +
-			"reporting). Write plain text; hidden characters are refused.",
+			"reporting). Write Markdown, no HTML. The title is one line.",
 		InputSchema: json.RawMessage(`{"type":"object","properties":{` +
 			`"campaign_id":{"type":"string","format":"uuid","description":"campaign UUID (see list_campaigns)"},` +
 			`"title":{"type":"string","description":"short title"},` +

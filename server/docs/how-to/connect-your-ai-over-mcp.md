@@ -117,6 +117,18 @@ application under **Settings, You, AI apps**. Your organization can do it for ev
 ask**: ask before every change, read only, or one kind of work set differently. Deleting for good and widening what is scanned
 always ask. Administration, decisions on other people's requests and secrets stay on the pages.
 
+When a change waits for you, the application gets one link and is told to say once who wants to be asked: your own switch, your
+organization, or the kind of change. Where it is your own switch, the confirmation page links to it too. Your own connections
+have the same switch on **Settings, Outside AI apps (MCP)**, tab **Connections**; for somebody else's connection only that
+person changes it.
+
+When a change to many findings waits for you, the page lists them with a tick box each, and the button says how many it
+confirms. Findings that are critical or known to be exploited, and would close without a fix, start unticked. A finding you
+leave unticked is not changed, and the result says it was not chosen.
+
+When you connect the same application again, the box on the sign-in page starts as your last connection of it was. Tick or
+clear it: what the page shows when you allow it is what counts. Older connections keep their own setting.
+
 An application whose settings name nothing asks for what OpenCTEM offers, which includes `mcp:write`, so you get the same choice.
 A connection never gets more by itself: one that was allowed for reading only, for example with an earlier command of this page,
 keeps reading only and shows no tool that changes something. To change that, remove the connection and add it again:
@@ -128,8 +140,9 @@ claude mcp add-json --scope user openctem '{"type":"http","url":"https://opencte
 claude mcp login openctem
 ```
 
-The first command also ends the old connection in OpenCTEM. Without it, the old one stays in the list of your connected
-applications until you disconnect it or it expires.
+The first command also ends the old connection in OpenCTEM, and so does **Clear authentication** before **Authenticate** in
+Claude Code; **Re-authenticate** leaves it. Without one of them, the old one stays in the list of your connected applications
+until you disconnect it or it can no longer be used.
 
 The commands are for bash, zsh and PowerShell 7.3 or later. Codex: `codex mcp login openctem --scopes mcp:read,mcp:write`.
 
@@ -164,19 +177,57 @@ What the applications do was read on 29 December 2026 in Anthropic's
 [network requirements for custom connectors](https://support.claude.com/en/articles/11175166) and
 [network configuration of Claude Code](https://code.claude.com/docs/en/network-config). We have not tried every case.
 
-## If you belong to several organizations
+## Connect several organizations
 
-One connection reaches one organization. The page that asks you to allow the application shows which one. Check the
-name, or choose another, before you press Allow. An organization that needs its own sign-in or two-factor says so on
-that page. On the page that takes a terminal's code, choose the organization before you enter the code.
+Each organization has its own address and its own connection. Your rights, the organization's rules and what the
+application may read apply separately to each.
 
-The application is told the organization's name when it connects and with every answer, whatever you called the
-connection. Ask "which organization is this?" and it calls `about_connection`, which also says whether the connection
-may change data.
+1. Open **Connect an app** and choose your application.
+2. Under **Organization**, choose the organization.
+3. Do the steps shown. The page that opens must say the same organization.
+4. Choose the next organization and repeat. Earlier connections stay.
 
-Claude and Cursor accept an address only once, so they can hold one organization at a time. To change it, disconnect
-the application and connect again. Do not add the same address under two names in Claude Code: some versions mix the
-two up.
+An organization that needs its own sign-in or two-factor says so on the page that asks you to allow the application.
+
+In Claude, name each connector after its organization, for example "OpenCTEM Nova Shop". Claude's Free plan allows one
+custom connector, so it can hold one organization.
+
+In Claude Code, for two organizations everywhere:
+
+```
+claude mcp add-json --scope user openctem-nova-shop '{"type":"http","url":"<address of Nova Shop>","oauth":{"scopes":"mcp:read mcp:write"}}'
+claude mcp login openctem-nova-shop
+claude mcp add-json --scope user openctem-nova-pay '{"type":"http","url":"<address of Nova Pay>","oauth":{"scopes":"mcp:read mcp:write"}}'
+claude mcp login openctem-nova-pay
+```
+
+For one organization per project folder, run the command inside each folder with `--scope local` instead of
+`--scope user`.
+
+In Codex:
+
+```
+codex mcp add openctem-nova-pay --url <address of Nova Pay>
+codex mcp login openctem-nova-pay --scopes mcp:read,mcp:write
+```
+
+### Using them together
+
+You can ask one question about both. The application asks each organization in turn, and every answer names its
+organization. The application itself then holds text from both and could carry it from one to the other. Turn off the
+connections you do not need, or use a separate folder or chat for each organization.
+
+### Questions
+
+| Question | Answer |
+|---|---|
+| Which organization is this connection for? | Ask the application to call `about_connection`. |
+| I connected the wrong one | Open **My connected AI apps**, disconnect it, then connect again from the right address. |
+| My old connection uses the address without an organization | It keeps working for the organization you chose then. |
+| The organization was renamed | The address stays the same. The name you typed in the application does not change by itself. |
+| I left an organization | Its connection stops at once. The others keep working. |
+| An agent on a server signs in once for many people | Everybody then acts with that one person's rights. Let each person connect, or use an API key with few rights, one for each organization. |
+| "You cannot open the organization of this address" | The address is wrong or you are not a member. Copy it again from **Connect an app**. |
 
 ## Your own AI agent
 
@@ -240,9 +291,10 @@ An organization can turn off API keys for MCP under **Policy**. The page then sa
 
 Ask your AI to confirm findings, start work on them or assign them, and it can do up to 200 in one call, each with its own
 reason. It can assign a finding to you, to nobody, or to the owner of its asset; you choose anyone else on the finding's page. This
-needs your right to change many findings at once, and the change being made at once (not asked first). Where you chose to be
-asked, or your organization asks for or forbids many at once, it sends one finding in each call. The answer names every
-finding that was left as it was, with why. See [AI acts](../specs/ai-acts.md), R8e.
+needs your right to change many findings at once. Where you chose to be asked, or your organization asks for many at once,
+nothing changes until you tick and confirm them on one page. Where your organization forbids many at once, the
+application says so: it sends one finding at a time where that runs at once, and stops at the first link where you are asked.
+The answer names every finding that was left as it was, with why. See [AI acts](../specs/ai-acts.md), R8e.
 
 **A very long list.** Status changes, comments and asking for an approval are not limited per hour or per day of calls;
 an application may change 50,000 records a day. Keep in mind:
@@ -251,7 +303,7 @@ an application may change 50,000 records a day. Keep in mind:
 - A list is read by page, up to the first 10,000 matches. Where it filters by the status it changes (for example "new"),
   it reads page 1 again until the list is empty; do not go to page 2.
 - Reading descriptions, locations or evidence is limited to 3,600 findings an hour. A list without them is not.
-- Over a limit the answer is `rate_limited` with `retry_after_seconds`: the application waits and goes on.
+- Over a limit the answer is `rate_limited` with `retry_after_seconds`, over the request budget HTTP 429 with the same field in `details`: the application waits and goes on.
 
 ## Checking a fix again
 

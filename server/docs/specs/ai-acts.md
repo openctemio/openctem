@@ -64,10 +64,10 @@ rights, and an organization, or a person for one application, switches asking on
   it; so is a move that asks for more than a reason. It never closes, dismisses or reopens a finding. It needs a connection that
   was allowed "Work for you" (`mcp:write`) or "Work on findings for you" (`mcp:findings.work`): an older one does not get it
   through a right it has for something else.
-- **R8e.** One call may name up to 200 findings (`changes`), each with its own status and reason. It is taken only where the change
-  is made at once. A list of two or more also needs `findings:bulk_update` and counts as the kind "many at once": where the person
-  is asked, or the organization asks for or forbids that kind, the whole call is refused, nothing changes, and the answer says to
-  send one finding in each call (a single finding is then handled as before). A list stops starting changes after 20 seconds (two thirds of the request time left, if that is less) and names the rest as `not_reached`, to be sent again. Each finding is read and checked on its own, with the
+- **R8e.** One call may name up to 200 findings (`changes`), each with its own status and reason. A list of two or more also
+  needs `findings:bulk_update` and counts as the kind "many at once". Where the change is made at once, it is done in the call.
+  Where the person is asked, or the organization asks for that kind, nothing changes and the person gets one page (R8l). Where
+  the organization forbids that kind, the whole call is refused and the answer says so (R8n). A list done at once stops starting changes after 20 seconds (two thirds of the request time left, if that is less) and names the rest as `not_reached`, to be sent again. Each finding is read and checked on its own, with the
   same rights, data scope and rules as a single one, and is moved only from the status that was checked. One that cannot change
   leaves the others: the answer says `partly_done` (or `nothing_changed`) and names every finding left with its reason.
 - **R8f.** An entry of `changes` may also say who works on the finding, with `assignee` beside `status` or instead of it. One of the
@@ -112,7 +112,24 @@ rights, and an organization, or a person for one application, switches asking on
   of a campaign that is kept away from AI applications and one that does not exist are all `not_found`, and say nothing else. The text
   a sensor wrote is not sent. `left_running` counts those that still run, and `poll_after_seconds` says when to ask again: 60, or 300
   when the newest of them has run for ten minutes. When none runs there is no time to ask again. Asking changes nothing.
-- **R8l.** `mark_duplicate` folds findings into others that are the same problem: 1 to 50 pairs in one call, each with the finding
+- **R8l.** The page of a list shows each finding with its change and a tick box, and one button that says how many it confirms.
+  A finding that is critical or known to be exploited, and would close without a fix, starts unticked. Only ticked findings
+  change; the others are recorded as not chosen. Each ticked one is checked again with the person's rights of that moment and
+  moves only from the status the page showed. The page's request names only findings of the stored change. Deleting for good and
+  widening what is scanned are never taken as a list. The answer after the press gives the counts and names what was not
+  done; `not_assigned` names the findings whose status changed and whose assignee did not.
+- **R8m.** An answer that asks (`confirmation_required`) says who wants the asking, in `asking`: `because`, `say_once` and, where
+  the asking can be switched off, `switch_url`. It tells the application to give one link, say `say_once` once in the
+  conversation, and wait. `because` is `your_setting` (the person's "Ask before each change", switched off in My connected AI
+  apps), `organization` ("When AI has to ask", changed by an administrator) or `always` (no switch is named: deleting for good,
+  widening what is scanned, and other changes no setting lets run). The organization's choice is named where both ask. The server
+  builds the address; no tool changes either setting. The confirmation page shows the link to the person's own switch only where
+  that switch is the only reason.
+- **R8n.** A call that takes several records is one waiting confirmation, never one for each record. Where the organization
+  forbids many at once, the answer names that reason alone. Where one record would run at once, it says to send one record in
+  each call. Where one record would wait for the person, it says to send one, give its link and stop: it never asks for a row of
+  links.
+- **R8o.** `mark_duplicate` folds findings into others that are the same problem: 1 to 50 pairs in one call, each with the finding
   that becomes the duplicate (`finding_id`) and the one that stays (`duplicate_of`). It is "Mark as duplicate" of the console: the
   same right, rules and history.
   - The person is always asked, whatever the organization or the connection chose, because a merge cannot be taken back. One press
@@ -126,7 +143,7 @@ rights, and an organization, or a person for one application, switches asking on
     no chain.
   - When a pair does not fit, the whole call is refused before anybody is asked, and the answer names every such pair and why. A
     finding the person may not open answers as `not_found`, like one that does not exist.
-- **R8m.** A finding is not folded into one of lower severity, in the console, through the API and through an application alike:
+- **R8p.** A finding is not folded into one of lower severity, in the console, through the API and through an application alike:
   the problem would then count as less severe than somebody reported it. "None" counts as informational. Whoever asks for it is
   offered the other direction in the same place, which keeps the more severe one: the dialog of the console with one choice, the
   tool with the pair the other way round, ready to send.
@@ -145,9 +162,13 @@ rights, and an organization, or a person for one application, switches asking on
   none. It is audited and holds from the next call. What the organization decided stays the limit: where it asks before every
   change, the page says so and there is nothing to switch.
 - **R11b.** An application asks only when its person switched that on. A connection made before this rule, on which the person
-  never decided, makes changes at once, whatever write scope it has. An application that is connected again goes on asking if its
-  last connection, or any that still works, was set to ask. An application that registers itself anew is a new one to the
-  platform: the choice does not follow it, and the consent page offers it again.
+  never decided, makes changes at once, whatever write scope it has. An application that is connected again follows the last
+  connection the same person made with it in the same organization, ended or not: the consent page starts with "Ask me before
+  each change" as that one was, and what the page shows when the person allows it is what is stored, ticked or cleared. A page
+  that says nothing about it (no box, or a page opened before this rule) keeps that choice. When it cannot be read, the approval
+  is refused. Older connections have no say and are not changed. The audit entry of the approval holds the new choice and the
+  one before. An application that registers itself anew is a new one to the platform: the choice does not follow it, and the
+  consent page offers it again.
 - **R11c.** The choice covers every change of that application. Filing a request is not one: it decides nothing.
 - **R11e.** A change that runs without asking is the person's decision, but nobody looked at the finding: it fills no reviewer's
   place and leaves one that is set. A press for the change fills an empty place. The history and the audit record name the person
@@ -229,8 +250,8 @@ person choose and asking inside the application are planned.
   campaign is closed to AI applications.
 - **R14.** The person gets a notice when an application said "fixed" or withdrew a request for them. What an
   application does in quick succession is one notice with the counts.
-- **R15.** A wrong "fixed" is undone as in the console: by the check that follows, or by somebody who may verify fixes. An
-  application cannot do it.
+- **R15.** A wrong "fixed" is undone as in the console: by the check that follows, or by somebody who may verify fixes. The
+  application that said it can take it back while the finding still holds what it left (R34).
 
 ### The record of a change
 
@@ -250,8 +271,6 @@ person choose and asking inside the application are planned.
 - **R25.** Every tool that changes something is either recorded or listed in `mcp_ai_change.go` with the reason: a comment changes
   no field, a withdrawn request leaves the finding as it is, a new pentest draft has no earlier value, a check asked for has its
   own record and changes no field. A call that only files a request changes no field, so it leaves no record.
-
-Only the record exists. Nothing reads it yet: no page, API or undo.
 
 ### What an AI concluded
 
@@ -319,6 +338,34 @@ Only the record exists. Nothing reads it yet: no page, API or undo.
   gave an answer, or a detection by another rule or with another kind of proof. When the current result of the finding that goes
   contradicts the one of the finding that stays, the latter becomes disputed.
 
+### Undo
+
+- **R34.** A person takes back, within 30 days, changes an application made at once for them: `POST
+  /api/v1/ai-work/runs/{run}/undo` with 1 to 200 `change_ids`, from their own signed-in session (never an API key or an
+  application), also while AI is switched off; or the tool `undo_change`, for the changes of that same connection only. Somebody
+  else's changes cannot be taken back.
+- **R35.** Only the values of the record are put back, and only where the finding still holds exactly what the change left.
+  Of the teams, only the one this change added is taken off, and only while it is still assigned (R8f); a team a rule or a
+  person put there stays. Otherwise the finding stays as it is and the answer names who changed it since, and when. Undo is the only way back to New.
+  Comments, sent tickets and started checks stay; a linked ticket is told the status again. A lifecycle label within a status
+  is not put back. Only the values are compared: a finding that somebody moved away and later set to the very same value
+  again is not told apart from an untouched one.
+- **R36.** Rights are read for each finding when its turn comes: the person may still work on it, and holds `findings:status`
+  for a status (`findings:fix_apply` is enough to take back the start or the claim of a fix of their own), `findings:assign`
+  for the assignee and the team, `findings:write` for tags. Any of `findings:status`, `findings:fix_apply` and
+  `findings:assign` lets a person into the call. The former assignee returns only if they may still be assigned, else nobody.
+  Through the tool, an undo is each kind of work it puts back (status, assign): where the organization keeps one of them from
+  AI, or asks first, that holds for the undo too, and the page names every value that goes back.
+- **R37.** Each change has its own result, and one that stays leaves the others: `undone`, `already_undone`, `changed`,
+  `not_found` (no such record for this caller, another run, another connection through the tool, a finding out of sight: all
+  alike), `not_allowed`, `merged` (with the finding that goes on), `deleted`, `too_old`, `not_undoable` (the finding was
+  closed before the change). Through the API, a run with none of the caller's changes among the ids answers 404.
+- **R38.** The record is marked undone, with who and when, in the transaction of the change that puts the values back. Of two
+  undos at once, one wins and the other reads `already_undone`. Undo adds to the history and removes nothing, and is not
+  itself recorded.
+- **R39.** The answer of `update_findings`, `report_fix` and a `propose_finding_status` decision applied at once names, for
+  each finding it changed and recorded, its `change_id` and the `run_id`.
+
 ## Acceptance scenarios
 
 1. **Same as the console** (R1, R8): given a finding in progress of a Remediator, a Member and a Viewer, then each gets through the
@@ -361,10 +408,10 @@ Only the record exists. Nothing reads it yet: no page, API or undo.
    sight and one does not exist, then those three give the same `not_found` and the others their result. Given checks that run, that
    proved the fix, that found it again, that could prove nothing and that ended without an answer, then each says so, and the time to
    ask again is there only while one runs.
-3g. **Duplicates** (R8l): given three pairs, when an application marks them where everything runs at once, then the person is still
+3g. **Duplicates** (R8o): given three pairs, when an application marks them where everything runs at once, then the person is still
    asked, once, and sees both findings of each pair. After the press each of the three is a duplicate of its original, which has
    its comments, and the history names the person and the application.
-3h. **The more severe one stays** (R8m): given a High finding and a Low one on the same asset, when the High one is folded into the
+3h. **The more severe one stays** (R8p): given a High finding and a Low one on the same asset, when the High one is folded into the
    Low one, then it is refused, and the dialog and the tool offer to fold the Low one into the High one.
 4. **Read only** (R3): when the organization chooses it, then the next call that changes something is refused, also in a running
    conversation. Reading goes on. A save that names no choice is refused and "Read only" stays.
@@ -383,8 +430,10 @@ Only the record exists. Nothing reads it yet: no page, API or undo.
    they run at once again.
 10. **Not somebody else's** (R11a): another person, an administrator, another organization, an API key and the application itself
    cannot change it. Where the organization asks before every change, switching it off changes nothing.
-11. **Connected again** (R11b): given a connection set to ask, when the application is connected again, then it asks. Given one set
-   not to ask, then the new one follows what the person allows now.
+11. **Connected again** (R11b): given a last connection set to ask, when the application is connected again, then the box is
+    ticked and the new one asks; cleared on the page, it does not, and the older one still does. Given a last connection set not
+    to ask and an older one that asks, then the new one does not ask. Given another person's or another organization's
+    connection, then it changes nothing.
 12a. **A stored choice keeps its meaning** (R3, R20): given an organization that asks before every change, or allows none, or set
     one kind to ask, when the installation is upgraded, then every act it kept still asks or is refused.
 12b. **The fixed list** (R18): given a connection whose mode is `none`, then an export, a delete of a finding, joining a bug bounty
@@ -468,7 +517,8 @@ Only the record exists. Nothing reads it yet: no page, API or undo.
   `change_mode_version` (default 0, counts changes of the mode). Every existing row gets the defaults. Nothing reads or writes
   them yet.
 - `mcp_ai_changes`: one row for each finding a call changed at once (R26). References to the finding and to persons become
-  empty when those are deleted. Rows are kept; no purge removes them yet.
+  empty when those are deleted. Rows are kept; no purge removes them yet. Two nullable columns, `undone_at` and `undone_by`
+  (R38); existing rows are not undone.
 - `mcp_ai_changes.team_added_id`: the team a finding was given to by the change. It is written in the transaction that gives it.
 - One table, `finding_ai_results`: one row for each result, with how it is known, what it names as new evidence, the result it
   answered, whether the two contradict each other, the comment it came with, the label of the application, when and why it ended,
@@ -505,8 +555,8 @@ Only the record exists. Nothing reads it yet: no page, API or undo.
 | R8j | `TestRequestRetest_SaysThatACleanCheckCanClose`, `TestRequestRetest_AsksWithWhatFollows`, `TestRequestRetest_HostileArguments`, `TestRequestRetest_NeedsAConnectionThatWasAllowedIt` |
 | R8k | `TestRetestStatus_EveryEnding`, `TestRetestStatus_WhenToAskAgain`, `TestRetestStatus_Arguments`, `TestRetestStatus_SendsNoSensorText`, `TestRequestRetest_SaysWhereToAsk` |
 | 3f | `TestRetestStatus_NotFoundSaysNothing`, `TestMCP_StatusOfRetests` |
-| 3g, R8l | `TestMarkDuplicate_FiftyPairsInOnePress`, `TestMCP_MarkDuplicateTakesFiftyLongPairs`, `change-pairs.test.tsx`, `TestMCP_MarkDuplicateEqualsTheConsole`, `TestMCP_MarkDuplicateStaysInItsLimits`, `TestMarkDuplicate_AlwaysAsksOnceForTheWholeList`, `TestMarkDuplicate_RefusesPairsThatDoNotFit`, `TestMarkDuplicate_HostileArguments`, `change-card.test.tsx` |
-| 3h, R8m | `TestCheckMarkDuplicate`, `TestMarkDuplicate_OffersTheOtherDirection`, `TestMarkDuplicate_KeepsTheMoreSevereOne`, `TestMarkDuplicateOf_RepositoryRechecksUnderLock`, `mark-duplicate-dialog.test.tsx` |
+| 3g, R8o | `TestMarkDuplicate_FiftyPairsInOnePress`, `TestMCP_MarkDuplicateTakesFiftyLongPairs`, `change-pairs.test.tsx`, `TestMCP_MarkDuplicateEqualsTheConsole`, `TestMCP_MarkDuplicateStaysInItsLimits`, `TestMarkDuplicate_AlwaysAsksOnceForTheWholeList`, `TestMarkDuplicate_RefusesPairsThatDoNotFit`, `TestMarkDuplicate_HostileArguments`, `change-card.test.tsx` |
+| 3h, R8p | `TestCheckMarkDuplicate`, `TestMarkDuplicate_OffersTheOtherDirection`, `TestMarkDuplicate_KeepsTheMoreSevereOne`, `TestMarkDuplicateOf_RepositoryRechecksUnderLock`, `mark-duplicate-dialog.test.tsx` |
 | R12 | `TestMCP_ARepeatedCommentIsStoredOnce` |
 | R12c, 26 | `TestManyComments_EachOnItsOwn`, `TestManyComments_RefusedWhole`, `TestManyComments_AreCountedAndAskedAsSingleOnes`, `TestManyComments_AnswerInTime`, `TestMCP_ManyCommentsInOneCall` |
 | R12c, 26a | `internal/app/finding`: `TestGatheredComments_OnePerPerson`; `TestManyComments_AnswerInTime`, `TestMCP_ManyCommentsInOneCall` |
@@ -514,12 +564,15 @@ Only the record exists. Nothing reads it yet: no page, API or undo.
 | R8c | `TestMCP_WhatFollowsAFixDoesNotEndWithTheCall` |
 | R8a | `TestMCP_AFixSaysHowManyAreChecked` |
 | R13a | `TestMCP_TheTrailOfAFixIsWhole` |
+| R8e, R8l | `TestUpdateFindings_ManyAtOnce`, `TestUpdateFindings_ManyWhereItDoesNotRunAtOnce`, `TestPress_CountsTheTickedRecords`, `TestPress_NoticesGathered`, `confirm-view.test.tsx` |
+| R8m | `TestWhyAsks`, `TestAsking_SaysWhoAsksAndWhereItIsSwitchedOff`, `TestAsking_SwitchOffNoConfirmation`, `TestMCP_ConfirmationSaysWhenTheOwnSwitchAsks`, `confirm-view.test.tsx` |
+| R8n | `TestAsking_200RecordsOneConfirmation`, `TestAsking_ListRefused` |
 | R16 | `TestAIUseCasesSayWhatFollows` |
 | R11d | `TestMCPOwnDecision_DB`, `TestMCPOwnDecisionSoleMember_DB`, `TestMCP_AnOwnDecision`, `confirm-view.test.tsx` |
 | R11e | `TestMCP_AnUnaskedChangeTakesNoReviewersPlace` |
 | 4, 5 | `TestMCP_TheOrganizationDecidesWhenAIAsks`, `ai-acts-form.test.tsx` |
 | 8a | `TestMCP_ACommentForTheClientIsNeverSilent`, `TestMCP_AConfirmedCommentKeepsItsAudience`, `TestAddFindingComment_PentestVisibility` |
-| 8, 9, 10, 11, 13 | `TestMCP_AskingIsSwitchedOn`, `TestMCP_APersonDecidesWhenAnApplicationAsks`, `TestAskFirstIsForThePersonOfTheConnection`, `TestAskingChosenAtConsent`, `consent-view.test.tsx` |
+| 8, 9, 10, 11, 13 | `TestMCP_AskingIsSwitchedOn`, `TestMCP_APersonDecidesWhenAnApplicationAsks`, `TestAskFirstIsForThePersonOfTheConnection`, `TestAskingChosenAtConsent`, `TestAskFirstFollowsTheLastConnection`, `TestTheConsentPageMayStopAsking`, `TestAskFirstIsKeptWhenThePageSaysNothing`, `TestAskFirstIgnoresOtherPeopleAndOrganizations`, `TestAnUnreadableLastChoiceRefusesTheApproval`, `consent-view.test.tsx` |
 | 3 | `TestTakingGivenWorkRunsOrNot` |
 | 6 | `TestDecide`, `TestEveryChangeRunsAtOnceByDefault`, `TestMCP_AChangeRunsAtOnce`, `TestMCP_TheChoiceIsForAdministrators` |
 | 7 | `TestEveryPermissionHasOneGroup`, `TestEveryChangeCanBeAsked` |
@@ -545,6 +598,13 @@ Only the record exists. Nothing reads it yet: no page, API or undo.
 | 18 | `TestFindingsList_AIChecked` |
 | 19 | `TestAICheckRefusedOnFindingsThatStayWithPeople`, `TestCommentWithAResult` |
 | 20 | `TestApproveAndMerge_KeepsAIResults` |
+| R34, R35 | `TestUndo_RestoresStatusReasonAndAssignee`, `TestUndo_KeepsWhatAPersonTouched`, `TestUndo_AnOwnDecision` |
+| R35, R8f | `TestUndo_TakesBackAnAssignment`, `TestUndo_AnAssignmentChangedSinceStays`, `TestUndo_ANameThatIsAnAddressIsNotShown` |
+| R36 | `TestUndo_ReadsRightsFresh`, `TestUndo_AnAssignmentNeedsTheRightToAssign`, `TestUndo_FollowsTheKindsOfWhatItPutsBack`, `TestUndo_TheConfirmPageShowsEveryValue` |
+| R37 | `TestUndo_OtherTenantIs404`, `TestUndo_AnotherConnectionIsRefused`, `TestUndo_EachChangeHasItsOwnResult` |
+| R38 | `TestUndo_ConcurrentHasOneWinner` |
+| R39 | `TestUndo_TheToolTakesBackItsOwnChanges`, `TestUndo_AnOwnDecision` |
+| Each rule number is used once | `TestAIActsRuleNumbersAreUnique` |
 
 ## Planned
 
@@ -557,7 +617,7 @@ Only the record exists. Nothing reads it yet: no page, API or undo.
 ## Out of scope
 
 - Taking a merge of two findings back. The comments, evidence and tickets have moved to the finding that stays; until that can be
-  reversed, `mark_duplicate` always asks first (R8l).
+  reversed, `mark_duplicate` always asks first (R8o).
 - Assigning to a person by name, and telling people about "Assign to asset owners".
 - Closing or dismissing a finding through an AI without a request.
 - Settings for a role, a team or a single agent.

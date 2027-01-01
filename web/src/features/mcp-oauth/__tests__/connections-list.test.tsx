@@ -1,12 +1,14 @@
 import { describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import type { ComponentProps } from 'react'
 
 import { ConnectionsList } from '../components/connections-list'
 import { normalizePublisherHost } from '../lib/use-mcp-labels'
 import type { McpConnection } from '../api/connections'
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
+vi.mock('@/hooks/use-display-user', () => ({ useDisplayUser: () => ({ id: 'me' }) }))
 
 const conn: McpConnection = {
   id: 'g1',
@@ -252,6 +254,57 @@ describe('ConnectionsList', () => {
     expect(screen.getByText('Asks before each change')).toBeInTheDocument()
   })
 
+  describe('in the organization list', () => {
+    const rows: McpConnection[] = [
+      { ...comments, id: 'mine', client_name: 'Mine', user_id: 'me' },
+      { ...comments, id: 'asks', client_name: 'Theirs', user_id: 'u2', asks_first: true },
+      { ...comments, id: 'runs', client_name: 'Other', user_id: 'u3', asks_first: false },
+    ]
+    const org = (more: Partial<ComponentProps<typeof ConnectionsList>> = {}) =>
+      render(
+        <ConnectionsList
+          connections={rows}
+          isLoading={false}
+          showUser
+          ownUserId="me"
+          onAskFirst={vi.fn()}
+          onRevoke={vi.fn()}
+          emptyTitle="none"
+          emptyDescription="none"
+          {...more}
+        />
+      )
+
+    it("has the switch on the viewer's own connection only", async () => {
+      const onAskFirst = vi.fn(async () => {})
+      org({ onAskFirst })
+      expect(screen.getAllByRole('switch')).toHaveLength(1)
+      await userEvent.click(screen.getByRole('switch', { name: 'Ask before each change, Mine' }))
+      expect(onAskFirst).toHaveBeenCalledWith('mine', true)
+    })
+
+    it("says on another person's connection that only they change it", () => {
+      org()
+      expect(
+        screen.getByText('Asks before each change. Only its person can change this.')
+      ).toBeInTheDocument()
+      expect(
+        screen.getByText('Does not ask before each change. Only its person can change this.')
+      ).toBeInTheDocument()
+    })
+
+    it('has no switch at all where the organization asks', () => {
+      org({ organizationChanges: 'ask' })
+      expect(screen.queryByRole('switch')).toBeNull()
+      expect(screen.getAllByText('Your organization asks before each change')).toHaveLength(3)
+    })
+
+    it('gives no switch while the viewer is not known', () => {
+      org({ ownUserId: '' })
+      expect(screen.queryByRole('switch')).toBeNull()
+    })
+  })
+
   it('shows 20 rows, then more on request', async () => {
     const many = Array.from({ length: 23 }, (_, i) => ({
       ...conn,
@@ -272,6 +325,46 @@ describe('ConnectionsList', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Show 3 more' }))
     expect(screen.getAllByRole('listitem')).toHaveLength(23)
     expect(screen.queryByRole('button', { name: /Show \d+ more/ })).toBeNull()
+  })
+
+  describe('the question before disconnecting', () => {
+    const ask = async (c: McpConnection, showUser = true) => {
+      render(
+        <ConnectionsList
+          connections={[c]}
+          isLoading={false}
+          showUser={showUser}
+          onRevoke={vi.fn()}
+          emptyTitle="none"
+          emptyDescription="none"
+        />
+      )
+      await userEvent.click(screen.getByRole('button', { name: 'Actions for Desk Assistant' }))
+      await userEvent.click(await screen.findByRole('menuitem', { name: 'Disconnect' }))
+      return within(await screen.findByRole('alertdialog')).getByRole('heading').textContent
+    }
+
+    it('names the person of somebody else’s connection', async () => {
+      expect(await ask(conn)).toBe('Disconnect Desk Assistant of Alice?')
+    })
+
+    it('uses the address of the row for a person without a name', async () => {
+      expect(await ask({ ...conn, user_name: undefined })).toBe(
+        'Disconnect Desk Assistant of alice@example.com?'
+      )
+    })
+
+    it('names nobody for your own connection', async () => {
+      expect(await ask({ ...conn, user_id: 'me' })).toBe('Disconnect Desk Assistant?')
+    })
+
+    it('names nobody where the row does not', async () => {
+      expect(await ask(conn, false)).toBe('Disconnect Desk Assistant?')
+      cleanup()
+      expect(await ask({ ...conn, user_name: undefined, user_email: undefined })).toBe(
+        'Disconnect Desk Assistant?'
+      )
+    })
   })
 
   it('shows the empty state', () => {

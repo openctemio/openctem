@@ -126,6 +126,12 @@ func (s *Service) Lately(ctx context.Context, tenant shared.ID) ([]aiaccess.Entr
 	return s.repo.Lately(ctx, tenant)
 }
 
+// NotListed is who may give findings to AI by their role, or holds this role, and
+// is not on the list. The caller has checked the permission to change the list.
+func (s *Service) NotListed(ctx context.Context, tenant shared.ID, role *shared.ID) (aiaccess.NotListed, error) {
+	return s.repo.NotListed(ctx, tenant, role)
+}
+
 // ChangeInput gives Level to the subjects Who, or to everything Matching finds
 // when that is still Expected many. None takes them off the list.
 type ChangeInput struct {
