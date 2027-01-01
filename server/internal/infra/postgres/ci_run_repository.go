@@ -1721,7 +1721,7 @@ func (r *CIRunRepository) ActivePrimaryOwnerIDs(ctx context.Context, tenantID, a
 		SELECT gm.user_id
 		FROM o
 		JOIN groups g ON g.id = o.group_id AND g.tenant_id = $1 AND g.is_active
-		JOIN group_members gm ON gm.group_id = g.id`, tenantID.String(), assetID.String())
+		JOIN group_members gm ON gm.group_id = g.id AND (gm.expires_at IS NULL OR gm.expires_at > now())`, tenantID.String(), assetID.String())
 	if err != nil {
 		return nil, fmt.Errorf("primary owner of the asset: %w", err)
 	}

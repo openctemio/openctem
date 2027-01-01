@@ -1355,7 +1355,8 @@ func (r *RemediationTaskRepository) OwnerReaders(ctx context.Context, tenantID s
 			tm.user_id = t.assignee_user_id
 			OR EXISTS (SELECT 1 FROM group_members gm JOIN groups g ON g.id = gm.group_id
 				WHERE g.id = t.assignee_group_id AND g.tenant_id = t.tenant_id AND g.is_active
-				  AND gm.user_id = tm.user_id))
+				  AND gm.user_id = tm.user_id
+				  AND (gm.expires_at IS NULL OR gm.expires_at > now())))
 		JOIN users pu ON pu.id = tm.user_id AND pu.status = 'active'
 		WHERE t.tenant_id = $1 AND t.id = ANY($2::uuid[])
 		  AND tm.status = 'active' AND (tm.expires_at IS NULL OR tm.expires_at > now())

@@ -127,6 +127,20 @@ func TestTaskOwnerNotice_Team(t *testing.T) {
 	assert.Len(t, n.forUser(r.member, r.group), 1)
 }
 
+// A membership that has run out is no membership.
+func TestTaskOwnerNotice_NotToAnExpiredTeamMember(t *testing.T) {
+	r, clicker, n := newNoticeRig(t)
+	r.exec(`INSERT INTO group_members (group_id, user_id, expires_at) VALUES ($1, $2, now() - interval '1 day')`,
+		r.group.String(), r.member.String())
+	r.keyed(r.assetA, djangoKey, "P0")
+	r.run()
+	sg := r.list(r.adminCtx())[0]
+	_, err := r.sug.Accept(r.adminCtx(), remediationapp.AcceptInput{TenantID: r.tenant, ID: sg.ID, Version: sg.Version, ActorID: &clicker,
+		Owners: []remediationapp.PartitionOwner{{Index: 0, GroupID: &r.group}}}, auditapp.AuditContext{})
+	require.NoError(t, err)
+	assert.Empty(t, n.forUser(r.member, r.group))
+}
+
 func TestTaskOwnerNotice_NotToTheActorOrOutsideScope(t *testing.T) {
 	r, clicker, n := newNoticeRig(t)
 	// Self-assigned.
