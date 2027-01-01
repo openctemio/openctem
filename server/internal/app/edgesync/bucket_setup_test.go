@@ -87,6 +87,11 @@ func TestBucketSetup_RefusesWhatCouldBreakOut(t *testing.T) {
 		"bucket newline":      func(r *BucketSetupRequest) { r.Bucket = "abc\nrm" },
 		"region":              func(r *BucketSetupRequest) { r.Region = "$(id)" },
 		"not an AWS region":   func(r *BucketSetupRequest) { r.Region = "auto" },
+		"China partition":     func(r *BucketSetupRequest) { r.Region = "cn-north-1" },
+		"government region":   func(r *BucketSetupRequest) { r.Region = "us-gov-west-1" },
+		"isolated region":     func(r *BucketSetupRequest) { r.Region = "us-iso-east-1" },
+		"isolated region b":   func(r *BucketSetupRequest) { r.Region = "us-isob-east-1" },
+		"isolated region eu":  func(r *BucketSetupRequest) { r.Region = "eu-isoe-west-1" },
 		"path style on AWS":   func(r *BucketSetupRequest) { r.PathStyle = &no },
 		"mailbox":             func(r *BucketSetupRequest) { r.Mailbox = "a b" },
 		"plain http":          func(r *BucketSetupRequest) { r.Endpoint = "http://s3.example.com" },
@@ -123,12 +128,27 @@ func TestBucketSetup_AWSScript(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	run := func(userExists string) (string, error) {
+	// The script is a here-document fed to sh: check both shells' syntax.
+	_, body, _ := strings.Cut(s.CreateScript, "\n")
+	for _, text := range []string{s.CreateScript, strings.TrimSuffix(body, "OPENCTEM_SETUP")} {
+		check := exec.CommandContext(context.Background(), "sh", "-n")
+		check.Stdin = strings.NewReader(text)
+		if out, err := check.CombinedOutput(); err != nil {
+			t.Fatalf("not valid shell: %v %s\n%s", err, out, text)
+		}
+	}
+	// head is what head-bucket answers: an HTTP status.
+	run := func(userExists, head string) (string, error) {
 		dir := t.TempDir()
 		fake := `#!/bin/sh
 case "$1 $2" in
 "sts get-caller-identity") echo 999900001111 ;;
 "iam get-user") exit ` + userExists + ` ;;
+"s3api head-bucket")
+	echo "$1 $2" >> "$FAKE_DIR/calls"
+	[ '` + head + `' = 200 ] && exit 0
+	echo "An error occurred (` + head + `) when calling the HeadBucket operation" >&2
+	exit 254 ;;
 "s3api put-bucket-policy") printf '%s' "$6" > "$FAKE_DIR/policy" ;;
 esac
 echo "$1 $2" >> "$FAKE_DIR/calls"
@@ -152,7 +172,7 @@ echo "$1 $2" >> "$FAKE_DIR/calls"
 		}
 		return string(calls), err
 	}
-	calls, err := run("1")
+	calls, err := run("1", "404")
 	if err != nil {
 		t.Fatalf("script failed: %v %s", err, calls)
 	}
@@ -161,8 +181,16 @@ echo "$1 $2" >> "$FAKE_DIR/calls"
 			t.Errorf("no %s call: %s", c, calls)
 		}
 	}
-	calls, err = run("0")
+	calls, err = run("0", "404")
 	if err == nil || strings.Contains(calls, "create") {
 		t.Errorf("with an existing user: err %v, calls %s", err, calls)
+	}
+	// A bucket that is there, or that cannot be told apart from one, is left
+	// alone: nothing is made, no user either, no rule is overwritten.
+	for _, head := range []string{"200", "403", "301", "500"} {
+		calls, err = run("1", head)
+		if err == nil || strings.Contains(calls, "create") || strings.Contains(calls, "put-") {
+			t.Errorf("head-bucket %s: err %v, calls %s", head, err, calls)
+		}
 	}
 }

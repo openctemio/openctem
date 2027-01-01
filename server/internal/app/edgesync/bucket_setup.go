@@ -107,6 +107,9 @@ func NewBucketSetup(in BucketSetupRequest) (*BucketSetup, error) {
 		if !awsRegionRe.MatchString(in.Region) {
 			return invalid("AWS region")
 		}
+		if otherPartition(in.Region) {
+			return invalid("AWS region: this one is outside the standard AWS partition; give its endpoint instead")
+		}
 		if in.PathStyle != nil {
 			return invalid("path_style without an endpoint")
 		}
@@ -148,6 +151,12 @@ func NewBucketSetup(in BucketSetupRequest) (*BucketSetup, error) {
 	return out, nil
 }
 
+// otherPartition says whether a region's ARNs and addresses differ from the
+// standard ones the texts are written with.
+func otherPartition(region string) bool {
+	return strings.HasPrefix(region, "cn-") || strings.HasPrefix(region, "us-gov-") || strings.Contains(region, "-iso")
+}
+
 // unescapeAngles keeps the placeholder of an unnamed mailbox readable.
 func unescapeAngles(b []byte) string {
 	return strings.NewReplacer(`\u003c`, "<", `\u003e`, ">").Replace(string(b))
@@ -185,7 +194,8 @@ func bucketLifecycle(prefix string) string {
 
 // awsCreateScript creates the bucket, the two users, the policy and the
 // cleanup rule with the person's own rights, and prints the two key pairs in
-// their shell. It stops before making anything when a user already exists.
+// their shell. It stops before making anything when the bucket or a user
+// already exists.
 func awsCreateScript(bucket, region string) string {
 	location := ""
 	if region != "us-east-1" {
@@ -197,6 +207,19 @@ export AWS_PAGER=
 BUCKET='` + bucket + `'
 REGION='` + region + `'
 ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
+# An existing bucket is never touched: its rules would be overwritten.
+if answer=$(aws s3api head-bucket --bucket "$BUCKET" --region "$REGION" 2>&1); then
+  echo "The bucket $BUCKET already exists. Nothing was made. Give a new name." >&2
+  exit 1
+fi
+case $answer in
+  *'(404)'*) ;;
+  *)
+    echo "Could not check that the bucket $BUCKET is new (it may belong to someone else). Nothing was made." >&2
+    printf '%s\n' "$answer" >&2
+    exit 1
+    ;;
+esac
 for u in ` + edgeUser + ` ` + relayUser + `; do
   if aws iam get-user --user-name "$u" >/dev/null 2>&1; then
     echo "The user $u already exists. Nothing was made. Use the policy and make the keys by hand." >&2
