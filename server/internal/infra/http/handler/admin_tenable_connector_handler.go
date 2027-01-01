@@ -65,7 +65,7 @@ func connectorOrganization(o *bundledconnector.Organization) *TenableConnectorOr
 	if o == nil {
 		return nil
 	}
-	return &TenableConnectorOrganization{ID: o.ID.String(), Name: o.Name, Status: string(o.Status)}
+	return &TenableConnectorOrganization{ID: o.ID.String(), Name: o.Name, Status: o.Status}
 }
 
 func (h *AdminPlatformSettingsHandler) platformPlacements(ctx context.Context, org shared.ID) (int, error) {

@@ -69,10 +69,12 @@ describe('Tenable.sc dialog, "This platform"', () => {
     expect(screen.getByText(new RegExp(text))).toBeInTheDocument()
   })
 
-  it('keeps an offline platform selectable and says the sync waits', () => {
+  it('keeps an offline platform selectable and says the sync waits', async () => {
     state.placement = { platform: { available: false, reason: 'offline' } }
+    const user = userEvent.setup()
     open()
     expect(platformRadio()).toBeEnabled()
+    await choosePlatform(user)
     expect(screen.getByText(/You can still save/)).toBeInTheDocument()
   })
 

@@ -240,7 +240,7 @@ func TestTenableConnector_PlacementHidesTheNamedOrganization_DB(t *testing.T) {
 			t.Fatal(err)
 		}
 		version = meta.Version
-		req := httptest.NewRequest(http.MethodGet, "/api/v1/integrations/tenable-sc/placement", nil)
+		req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/api/v1/integrations/tenable-sc/placement", nil)
 		req = req.WithContext(context.WithValue(req.Context(), middleware.TenantIDKey, orgB))
 		rec := httptest.NewRecorder()
 		ih.TenableSCPlacement(rec, req)

@@ -48,7 +48,7 @@ var connectorNotTenable = connectorFailure{"not_tenable_sc", "the answer is not 
 	[]string{"redirect", "malformed JSON", "envelope without", "unexpected response", "unreadable", "answered http", "older than 5.13"}}
 
 // connectorScanParts are the parts of a scan failure that coverage acts on
-// (licence, blocked import, purge, refusal before launch). They stay beside
+// (license, blocked import, purge, refusal before launch). They stay beside
 // the fixed text that replaces the rest.
 var connectorScanParts = regexp.MustCompile(`LICENCE_CAPACITY|IMPORT_BLOCKED|purge_unverified|` + //nolint:misspell // the connector's published wire code
 	`tenable\.sc connector refused the job|scan_result_id=\d{1,12}\b|` +
