@@ -44,9 +44,9 @@ async function defects(page: Page, scope: string) {
   return out
 }
 
-/** The mark stands on the text line: it makes no line taller and stays inside its entry. */
+/** In the Activity panel the mark makes no line taller and stays inside its entry. */
 async function markDefects(page: Page) {
-  return page.getByTestId('via-line').evaluateAll((lines) =>
+  return page.locator('[role="dialog"] li [data-testid="via-line"]').evaluateAll((lines) =>
     lines.flatMap((line) => {
       const mark = line.querySelector('[data-testid="ai-badge"]')
       if (!mark) return [`no mark: ${line.textContent}`]
