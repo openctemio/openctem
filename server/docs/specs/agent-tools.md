@@ -35,7 +35,8 @@ it happens, and what keeps it that way. The tools of each area come with their o
 - **R7.** Through a runner, a name that does not exist and a tool that this connection may not run get the same answer. The one other
   answer is the request for a wider scope, given only when the person holds the permission.
 - **R7a.** A tool that changes something and that the person may use, that the organization offers, and that only this connection does not
-  carry is shown with the words "Not allowed for this connection yet". Calling it changes nothing and asks for the narrowest scope that gives it,
+  carry is shown, by `find_tools` with the words "Not allowed for this connection yet" (`tools/list` keeps the plain description). Calling it
+  changes nothing and asks for the narrowest scope that gives it,
   together with the scopes the connection has. (`TestMCPList_ShowsWhatThePersonCouldAllow`, `TestMCPChallenge_NarrowestScope`,
   `TestMCPChallenge_RepeatsWhatTheConnectionHas`)
 - **R7b.** The same scope is asked for once in ten minutes for a person, organization and application. A call in between answers in words that
@@ -60,7 +61,9 @@ it happens, and what keeps it that way. The tools of each area come with their o
   once, so no call widens them. The next sign-in of the same application starts from this person's last answer. Nothing else is
   asked: the scopes that change something keep their own rules.
 - **R11b.** An organization that leaves "Read for you" out gives less, and the sign-in goes on with the rest.
-- **R12.** Deleting, scanning, sending data out and changing many always ask. No setting lowers that.
+- **R12.** Deleting for good and widening what may be scanned always ask. No setting lowers that. Every other change, also scanning,
+  sending data out and changing many at once, runs or asks as the organization and the person chose
+  ([ai-acts](ai-acts.md), R3 and R4).
 - **R13.** Three permissions that also stand for a decision or a secret are carried for one narrower act each: asking for a retest
   (`findings:verify`), asking to change what may be tested (`attack_surface:scope:write`), and the names and counts of leaked accounts
   (`findings:credentials:read`). A tool that does not name that act is refused. For each of the three a test calls the tools
@@ -127,7 +130,7 @@ it happens, and what keeps it that way. The tools of each area come with their o
 `not-yet` in `testdata/agent_routes_web_only.txt` means that a tool is owed. These come next, in this order, each together with its
 routes or soon after them. A change asks or runs by the same table as every other one (`aiact`), and a read follows what the person may see.
 
-1. **Reviewer of a finding:** set and clear it, for one finding and for many (many at once always asks), and who could review it.
+1. **Reviewer of a finding:** set and clear it, for one finding and for many, and who could review it.
 2. **Who contributed** to a finding.
 3. **Questions on a finding:** ask, answer, take back, and who can be asked.
 

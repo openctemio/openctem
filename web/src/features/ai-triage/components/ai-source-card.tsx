@@ -320,7 +320,7 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
       title: t('settings.ai.source.off', 'Off'),
       desc: t(
         'settings.ai.source.offDesc',
-        'Do not use AI triage, even when it is turned on above.'
+        'Do not use AI check, even when it is turned on above.'
       ),
     },
   ]
@@ -348,7 +348,7 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
             <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
             {t(
               'settings.ai.source.ownBlocked',
-              'The platform no longer allows own providers: AI triage is paused for your organization. Switch to Platform AI or Off.'
+              'The platform no longer allows own providers: AI check is paused for your organization. Switch to Platform AI or Off.'
             )}
           </p>
         )}

@@ -59,7 +59,7 @@ export function PlatformSensorProofForm({
   const id = useId()
   const [value, setValue] = useState(required)
   const [open, setOpen] = useState(false)
-  const rc = useReasonAndCode(open)
+  const rc = useReasonAndCode(open, { rideWindow: true, fillReason: true })
   const [busy, setBusy] = useState(false)
 
   useEffect(() => setValue(required), [required])
@@ -70,7 +70,7 @@ export function PlatformSensorProofForm({
     setBusy(true)
     rc.setCodeError(null)
     try {
-      await onSave(value, rc.reason.trim(), rc.code.trim())
+      await onSave(value, rc.reason.trim(), rc.submitCode)
       setOpen(false)
       toast.success(t(k('saved')))
     } catch (e) {

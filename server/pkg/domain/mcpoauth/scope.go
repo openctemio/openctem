@@ -45,8 +45,9 @@ const (
 	// ScopeFindingsPropose lets a proposal tool file a false-positive or
 	// accepted-risk request in the person's name (findings:write or
 	// findings:request, as the REST request route; the token carries only
-	// what the person holds). The request decides nothing:
-	// another person approves it, never the person it was filed for. Like
+	// what the person holds). A connection with this scope alone decides
+	// nothing: it files a request. Who may approve it follows the
+	// organization's approval level. Like
 	// every write scope it is only granted through an insufficient_scope
 	// challenge, and only when the organization allows it.
 	ScopeFindingsPropose Scope = "mcp:findings.propose"

@@ -268,7 +268,7 @@ user. The time zone is split by purpose: the organization's for schedules,
 the viewer's for display.
 
 The `/settings/integrations/saml` and `/verified-domains` explainer pages
-redirect (308) to Authentication, which carries the same "SSO is configured by
-your platform administrator" card. Modules "Remove my changes" says what the
+redirect (308) to Sign-in, whose Single sign-on section lists the organization's
+connections and, when it has none, says to contact the platform administrator. Modules "Remove my changes" says what the
 server does: it deletes your per-module overrides, so modules follow your
 bundles again (a module outside them turns off).

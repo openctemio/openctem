@@ -117,17 +117,23 @@ func TestMCPList_ShowsWhatThePersonCouldAllow(t *testing.T) {
 		if c.key {
 			p = nil
 		}
-		text, ok := a.list(p)["add_finding_comment"]
-		if ok != c.want || ok && !strings.Contains(text, notYet) {
-			t.Errorf("%s: listed %v, want %v: %s", name, ok, c.want, text)
+		if _, ok := a.list(p)["add_finding_comment"]; ok != c.want {
+			t.Errorf("%s: listed %v, want %v", name, ok, c.want)
 		}
 	}
 	// A tool that only reads is not shown, and what the connection has reads as
 	// before.
 	a := newAsking(t)
 	got := a.list(reader())
-	if _, ok := got["search_assets"]; ok || got["list_findings"] == "" || strings.Contains(got["list_findings"], notYet) {
+	if _, ok := got["search_assets"]; ok || got["list_findings"] == "" {
 		t.Errorf("reading: %v %q", ok, got["list_findings"])
+	}
+	// Its list is never longer than that of a connection with every scope, whose
+	// size TestToolList_IsTheNormalDay limits.
+	for name, text := range got {
+		if text != a.h.toolNamed(name).Description {
+			t.Errorf("%s is listed with another text: %s", name, text)
+		}
 	}
 }
 

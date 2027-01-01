@@ -26,6 +26,8 @@ type RegressionCandidate struct {
 	Severity    string
 	SLADeadline *time.Time
 	SLAStatus   string
+	// InKEV: the CVE is known exploited, so the policy's deadline cap applies.
+	InKEV bool
 }
 
 // RegressionRestart is one deadline to write, with what it replaces.
@@ -34,6 +36,8 @@ type RegressionRestart struct {
 	Deadline         time.Time
 	PreviousDeadline *time.Time
 	PreviousStatus   string
+	// KEVCapped: Deadline is the known exploited cap, shorter than the window.
+	KEVCapped bool
 	// Trigger is what detected the regression: "scan" or "retest".
 	Trigger string
 	// RestartedAt is "now" for the restart (the deadline is computed from it).

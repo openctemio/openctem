@@ -74,7 +74,7 @@ func working(scope mcpoauth.Scope) *mcpoauthapp.Principal {
 }
 
 func statusArgs(id, status, reason string) json.RawMessage {
-	b, _ := json.Marshal(updateFindingsArgs{FindingIDs: []string{id}, Status: status, Reason: reason})
+	b, _ := json.Marshal(updateFindingsArgs{Changes: []findingChange{{FindingID: id, Status: status, Reason: reason}}})
 	return b
 }
 
@@ -155,10 +155,20 @@ func TestUpdateFindings_Refuses(t *testing.T) {
 	h, _, id := statusTool(t, ok...)
 	ctx := connectionWith(t, working(mcpoauth.ScopeWrite), nil, "findings:status")
 	for name, raw := range map[string]string{
-		"none": `{"status":"confirmed"}`, "two": `{"status":"confirmed","finding_ids":["` + id + `","` + wtFinding + `"]}`, "no id": `{"status":"confirmed","finding_ids":["x"]}`,
-		"hidden text": `{"status":"confirmed","finding_ids":["` + id + `"],"reason":"a\u202eb"}`,
+		"none": `{"changes":[]}`, "no id": `{"changes":[{"finding_id":"x","status":"confirmed"}]}`,
+		"hidden text": `{"changes":[{"finding_id":"` + id + `","status":"confirmed","reason":"a\u202eb"}]}`,
+		"twice":       `{"changes":[{"finding_id":"` + id + `","status":"confirmed"},{"finding_id":"` + id + `","status":"in_progress"}]}`,
 	} {
 		if _, err := h.planFindingStatus(ctx, wtTenant, json.RawMessage(raw), nil); err == nil {
+			t.Errorf("%s is accepted", name)
+		}
+	}
+	tool := h.toolNamed("update_findings")
+	for name, raw := range map[string]string{
+		"two in the earlier shape": `{"status":"confirmed","finding_ids":["` + id + `","` + wtFinding + `"]}`,
+		"both shapes":              `{"status":"confirmed","finding_ids":["` + id + `"],"changes":[]}`,
+	} {
+		if _, _, err := strictArgs(tool, json.RawMessage(raw)); err == nil {
 			t.Errorf("%s is accepted", name)
 		}
 	}

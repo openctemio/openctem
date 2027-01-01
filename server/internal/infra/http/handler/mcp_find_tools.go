@@ -172,7 +172,8 @@ func (h *MCPHandler) listed(ctx context.Context, tenantID string, t *mcpTool) bo
 	return h.offered(ctx, tenantID, t) || h.askable(ctx, tenantID, t)
 }
 
-// describe is the text of a tool the caller is shown.
+// describe is the text of a tool find_tools brings. The list keeps the plain
+// text: its size is limited, and a call says the same.
 func (h *MCPHandler) describe(ctx context.Context, tenantID string, t *mcpTool) string {
 	if h.askable(ctx, tenantID, t) {
 		return t.Description + " Not allowed for this connection yet: a call changes nothing and asks the user to allow it."

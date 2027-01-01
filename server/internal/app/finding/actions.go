@@ -510,7 +510,7 @@ func (s *FindingActionsService) BulkFixApplied(
 	// notification, ticket sync and a proof-of-fix re-check (a fix claim is
 	// verified, not trusted). Best effort; never affects the result above.
 	// The claim is stored, so they do not end with the request that made it.
-	after, cancel := context.WithTimeout(context.WithoutCancel(ctx), afterFixTimeout)
+	after, cancel := context.WithTimeout(vulnerability.WithoutAIChange(context.WithoutCancel(ctx)), afterFixTimeout)
 	defer cancel()
 	result.ValidationsQueued = s.afterMoves(after, tid, uid.String(),
 		movesOf(fixedIDs, func(shared.ID) vulnerability.FindingStatus { return vulnerability.FindingStatusInProgress }, vulnerability.FindingStatusFixApplied))

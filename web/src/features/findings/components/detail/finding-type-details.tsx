@@ -12,7 +12,10 @@
  */
 
 import { Globe, KeyRound, Package, Settings2, Wallet } from 'lucide-react'
+import Link from '@/components/link'
 import { useTranslation } from '@/context/i18n-provider'
+import { usePermissionsSafe } from '@/context/permission-provider'
+import { Permission } from '@/lib/permissions'
 import { Badge } from '@/components/ui/badge'
 import {
   DetailField,
@@ -48,6 +51,7 @@ function formatDate(iso: string | undefined, _locale: string) {
 // ---------------------------------------------------------------------------
 
 function PackageSection({ finding }: { finding: FindingDetail }) {
+  const readsComponents = usePermissionsSafe().hasPermission(Permission.ComponentsRead)
   const { t } = useTranslation()
   const c = finding.component
   const name = c?.name || meta(finding, 'package_name', 'component_name')
@@ -60,6 +64,12 @@ function PackageSection({ finding }: { finding: FindingDetail }) {
       : c?.dependencyType === 'transitive'
         ? t('findings.typeDetails.transitive', 'Transitive')
         : c?.dependencyType
+  const pkg = (
+    <Mono>
+      {name}
+      {version && `@${version}`}
+    </Mono>
+  )
   return (
     <DetailSection
       title={t('findings.typeDetails.affectedPackage', 'Affected package')}
@@ -67,10 +77,16 @@ function PackageSection({ finding }: { finding: FindingDetail }) {
     >
       <DetailFieldGrid>
         <DetailField label={t('findings.typeDetails.package', 'Package')}>
-          <Mono>
-            {name}
-            {version && `@${version}`}
-          </Mono>
+          {c?.packageId && readsComponents ? (
+            <Link
+              href={`/components/${encodeURIComponent(c.packageId)}`}
+              className="underline underline-offset-4"
+            >
+              {pkg}
+            </Link>
+          ) : (
+            pkg
+          )}
         </DetailField>
         <DetailField label={t('findings.typeDetails.fixedIn', 'Fixed in')}>
           {fixed.length > 0 ? (

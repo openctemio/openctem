@@ -207,12 +207,13 @@ func (im *Importer) relaySideFiles(dir string, ks *vulnbundle.KeySet, seq uint64
 			out = append(out, m.Files...)
 		}
 	}
-	if im.intel != nil || im.cards != nil {
+	if im.intel != nil || im.cards != nil || im.ssvc != nil {
 		if raw, err := readCapped(dir, vulnbundle.IntelManifestFile, vulnbundle.MaxManifestBytes); err == nil {
 			if m, err := vulnbundle.VerifyIntelManifest(ks, raw, seq, now); err == nil {
 				for _, s := range m.Streams {
 					_, known := intelSources[s.Name]
-					if (known && im.intel != nil) || (s.Name == vulnbundle.IntelStreamCards && im.cards != nil) {
+					if (known && im.intel != nil) || (s.Name == vulnbundle.IntelStreamCards && im.cards != nil) ||
+						(s.Name == vulnbundle.IntelStreamSSVC && im.ssvc != nil) {
 						out = append(out, s.File)
 					}
 				}

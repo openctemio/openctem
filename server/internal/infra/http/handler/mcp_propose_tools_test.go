@@ -36,6 +36,10 @@ func (f *fakeApprovalRequester) RequestApproval(_ context.Context, in finding.Re
 	return a, nil
 }
 
+func (f *fakeApprovalRequester) DecidesAlone(context.Context, finding.RequestApprovalInput) (bool, error) {
+	return false, nil
+}
+
 func makeScannerFinding(t *testing.T) *vulnerability.Finding {
 	t.Helper()
 	f, err := vulnerability.NewFinding(shared.MustIDFromString(wtTenant), shared.NewID(),

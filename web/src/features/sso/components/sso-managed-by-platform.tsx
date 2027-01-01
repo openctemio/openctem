@@ -5,7 +5,7 @@ import { ShieldCheck } from 'lucide-react'
 
 import { Main } from '@/components/layout'
 import { Button } from '@/components/ui/button'
-import { EmptyState, PageHeader, PageStack, SettingsSection } from '@/features/shared'
+import { EmptyState, PageHeader, PageStack } from '@/features/shared'
 import { useTranslation } from '@/context/i18n-provider'
 
 /** One wording for every place that explains where SSO is configured. */
@@ -49,30 +49,5 @@ export function SsoManagedByPlatform({ title, what }: SsoManagedByPlatformProps)
         </div>
       </PageStack>
     </Main>
-  )
-}
-
-/**
- * The same explanation as a section of Settings › Sign-in: that page holds
- * the organization's own sign-in rules, and this says where SSO (SAML/OIDC
- * providers, verified domains, enforcement) is set instead.
- */
-export function SsoManagedNotice() {
-  const { t } = useTranslation()
-  return (
-    <SettingsSection
-      framed
-      id="single-sign-on"
-      title={t('org.sso.title', 'Single sign-on')}
-      description={
-        <>
-          {t('org.sso.managedTitle', SSO_MANAGED_TITLE)}.{' '}
-          {t(
-            'org.sso.noticeText',
-            'Single sign-on (SAML or OIDC), with verified domains, is set up for your organization in the platform administration console. To add or change it, contact your platform administrator.'
-          )}
-        </>
-      }
-    />
   )
 }
