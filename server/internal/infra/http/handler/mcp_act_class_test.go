@@ -28,7 +28,7 @@ func TestActClass_EveryChangingToolHasOne(t *testing.T) {
 			groups = append(slices.Clone(groups), g)
 		}
 		for _, g := range groups {
-			if !slices.Contains([]aiact.Group{aiact.GroupComment, aiact.GroupStatus, aiact.GroupRequest, aiact.GroupFix, aiact.GroupPentestDraft}, g) {
+			if !slices.Contains([]aiact.Group{aiact.GroupComment, aiact.GroupStatus, aiact.GroupRequest, aiact.GroupFix, aiact.GroupTasks, aiact.GroupPentestDraft}, g) {
 				t.Errorf("%s is classed as work on findings and does %q", tool.Name, g)
 			}
 		}

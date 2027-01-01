@@ -250,10 +250,9 @@ internal/infra/postgres/finding_rekey.go:FindingRekeyRepository.TenantsAtVersion
 internal/infra/postgres/finding_rekey.go:FindingRekeyRepository.TenantsBelowVersion	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_rekey.go:FindingRekeyRepository.TenantsToRekey	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_rekey.go:lockKeyHolder	keeps records: matches or changes findings by key, shows and counts none
+internal/infra/postgres/finding_recheck_repository.go:FindingRetestRepository.Hold	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_remediation_key_repository.go:FindingRemediationKeyRepository.CountByKeyInScope	pending: work queues, scores and asset counts
 internal/infra/postgres/finding_remediation_key_repository.go:FindingRemediationKeyRepository.FindingIDsAfter	pending: work queues, scores and asset counts
-internal/infra/postgres/finding_remediation_key_repository.go:FindingRemediationKeyRepository.ListGroups	pending: work queues, scores and asset counts
-internal/infra/postgres/finding_remediation_key_repository.go:FindingRemediationKeyRepository.OpenFindingIDs	pending: work queues, scores and asset counts
 internal/infra/postgres/finding_remediation_key_repository.go:FindingRemediationKeyRepository.SiblingKeySources	pending: work queues, scores and asset counts
 internal/infra/postgres/finding_remediation_key_repository.go:FindingRemediationKeyRepository.TenantsWithFindings	pending: work queues, scores and asset counts
 internal/infra/postgres/finding_remediation_key_repository.go:keySourceSelect	pending: work queues, scores and asset counts

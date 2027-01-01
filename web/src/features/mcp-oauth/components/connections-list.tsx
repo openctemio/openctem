@@ -447,13 +447,13 @@ export function ConnectionsList({
         <Button
           variant="ghost"
           size="sm"
-          className="text-muted-foreground h-auto min-h-9 text-left whitespace-normal"
+          className="max-w-full"
           aria-expanded={open}
           aria-label={`${text}, ${current[0].client_name}`}
           onClick={() => toggle(key)}
         >
           <Chevron aria-hidden />
-          {text}
+          <span className="truncate">{text}</span>
         </Button>
       </li>
     )

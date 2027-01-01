@@ -58,6 +58,7 @@ func (r *FindingRemediationKeyRepository) ListGroupsWork(ctx context.Context, te
 		FROM finding_remediation_keys frk
 		JOIN findings f ON f.id = frk.finding_id AND f.tenant_id = frk.tenant_id` +
 		groupWorkWhere(scopeCond, freeOnly) + `
+		  AND NOT f.asset_out_of_scope
 		GROUP BY frk.remediation_key
 		ORDER BY 3 DESC, 1`
 
@@ -109,6 +110,7 @@ func (r *FindingRemediationKeyRepository) GroupOwners(ctx context.Context, tenan
 			FROM finding_remediation_keys frk
 			JOIN findings f ON f.id = frk.finding_id AND f.tenant_id = frk.tenant_id` +
 		groupWorkWhere(scopeCond, freeOnly) + `
+			  AND NOT f.asset_out_of_scope
 			  AND frk.remediation_key = ANY($3::text[])
 		), owned AS (
 			SELECT key, id, created_at, free, user_id, CASE WHEN user_id IS NULL THEN group_id END AS group_id
