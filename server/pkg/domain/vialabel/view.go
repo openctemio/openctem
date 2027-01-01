@@ -18,6 +18,7 @@ const (
 	RecordFindingApproval     Record = "finding_status_approvals"
 	RecordSeverityRequest     Record = "finding_severity_requests"
 	RecordFindingRetest       Record = "finding_retests"
+	RecordFindingAIResult     Record = "finding_ai_results"
 	RecordRemediationTask     Record = "remediation_tasks"
 	RecordRemediationEvent    Record = "remediation_task_events"
 	RecordScanRun             Record = "scan_runs"
@@ -31,7 +32,7 @@ const (
 var Records = []Record{ //nolint:gochecknoglobals // fixed list
 	RecordFindingActivity, RecordFindingComment, RecordFindingApproval, RecordSeverityRequest, RecordFindingRetest,
 	RecordRemediationTask, RecordRemediationEvent, RecordScanRun, RecordScanApprovalRequest, RecordPentestRetest,
-	RecordNotification, RecordNotificationOutbox,
+	RecordNotification, RecordNotificationOutbox, RecordFindingAIResult,
 }
 
 // Known reports whether r is a labeled record.

@@ -144,7 +144,8 @@ func (r *LookupJobRepository) Purge(ctx context.Context, before time.Time) (int6
 }
 
 // EligibleSensorExists: an active, reachable instance-scope sensor (no
-// organization) reporting the capability, seen since since.
+// organization) reporting the capability and allowed it by its grant, seen
+// since since.
 func (r *LookupJobRepository) EligibleSensorExists(ctx context.Context, capability string, since time.Time) (bool, error) {
 	var ok bool
 	err := r.db.QueryRowContext(ctx, `
@@ -154,7 +155,11 @@ func (r *LookupJobRepository) EligibleSensorExists(ctx context.Context, capabili
 			  AND status = 'active'
 			  AND health IN `+sensorDispatchableHealthSQL+`
 			  AND last_seen_at >= $2
-			  AND $1 = ANY(effective_capabilities))`, capability, since).Scan(&ok)
+			  AND $1 = ANY(effective_capabilities)
+			  AND EXISTS (
+				SELECT 1 FROM sensor_grants g
+				WHERE g.sensor_id = sensors.id AND g.tenant_id IS NULL
+				  AND (g.capabilities IS NULL OR $1 = ANY(g.capabilities))))`, capability, since).Scan(&ok)
 	if err != nil {
 		return false, fmt.Errorf("check lookup sensors: %w", err)
 	}

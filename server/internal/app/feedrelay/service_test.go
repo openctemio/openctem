@@ -328,6 +328,17 @@ func (m memSensors) GetByID(_ context.Context, id shared.ID) (*sensor.Sensor, er
 	return nil, shared.ErrNotFound
 }
 
+// memGrants are the capability grants of the test's shared sensors; a sensor
+// without an entry has an unrestricted grant.
+var memGrants sync.Map
+
+func (m memSensors) SharedGrantCapabilities(_ context.Context, id shared.ID) ([]string, error) {
+	if v, ok := memGrants.Load(id); ok {
+		return v.([]string), nil
+	}
+	return nil, nil
+}
+
 func (m memSensors) List(_ context.Context, f sensor.Filter, _ pagination.Pagination) (pagination.Result[*sensor.Sensor], error) {
 	var out pagination.Result[*sensor.Sensor]
 	for _, s := range m {
@@ -1121,5 +1132,48 @@ func TestDoneSanitizesTheReport(t *testing.T) {
 	}}, rd)
 	if len(out.Files) != 1 || out.Files[0].Code != "xyz" || out.Refused != "ignaturebbadb" {
 		t.Fatalf("%+v", out)
+	}
+}
+
+// The grant in force counts at once: a relay whose grant no longer allows
+// the capability is refused, whatever its stored capability list says.
+func TestANarrowedGrantStopsTheRelay(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	f.relayOn(t)
+	f.tick(t)
+	n, _, err := f.svc.Next(ctx, f.relay)
+	if err != nil || n == nil {
+		t.Fatalf("next: %v %v", n, err)
+	}
+	memGrants.Store(f.relay.ID, []string{"sast"})
+
+	if _, _, err := f.svc.Next(ctx, f.relay); !errors.Is(err, ErrNotRelay) {
+		t.Fatalf("next: %v", err)
+	}
+	if err := f.svc.Done(ctx, f.relay, n.ID, dom.Report{}); !errors.Is(err, ErrNotRelay) {
+		t.Fatalf("done: %v", err)
+	}
+	st, err := f.svc.Status(ctx)
+	if err != nil || len(st.Sensors) != 1 || st.Sensors[0].CanRelay || st.Sensors[0].Reason == "" {
+		t.Fatalf("status: %+v %v", st.Sensors, err)
+	}
+	cands, err := f.svc.Candidates(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range cands {
+		if c.Sensor.ID == f.relay.ID && c.Reason == "" {
+			t.Fatal("still offered as a relay")
+		}
+	}
+	// It cannot be designated again either.
+	cur, _ := f.svc.Get(ctx)
+	if _, err := f.svc.Update(ctx, superAdmin(t), ModeRelay, ids(f.shared2), cur.Version, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	cur, _ = f.svc.Get(ctx)
+	if _, err := f.svc.Update(ctx, superAdmin(t), ModeRelay, ids(f.relay), cur.Version, "", ""); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("designate: %v", err)
 	}
 }

@@ -12,7 +12,6 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/software"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
-	"github.com/openctemio/openctem/server/pkg/domain/vulnmatch"
 )
 
 // FindingRemediationKeyRepository owns the finding_remediation_keys side-table
@@ -308,9 +307,7 @@ func (r *FindingRemediationKeyRepository) keySources(ctx context.Context, q stri
 		// version, and the fix the matching range names ("< 1.20.1").
 		if in.PackageName == "" && vmProduct != "" {
 			in.Ecosystem, in.PackageName, in.InstalledVersion = "cpe", vmProduct, vmVersion
-			if fix := vulnmatch.FixedVersionFromDescription(vmRange); fix != "" {
-				in.FixedVersions = vulnerability.NormalizeFixedVersions(fix, in.FixedVersions)
-			}
+			in.FixedVersions = vulnerability.MatchedRangeFix(vmRange, in.FixedVersions)
 		}
 		out = append(out, ks)
 	}

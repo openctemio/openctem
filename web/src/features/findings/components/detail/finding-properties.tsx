@@ -499,6 +499,19 @@ export function FindingProperties({
               </span>
             </PropertyRow>
           )}
+          {(finding.seenAgainCount ?? 0) > 0 && (
+            <PropertyRow
+              label={t('findings.properties.seenAgainAfterClose', 'Seen again after closing')}
+            >
+              <span className="tabular-nums" data-testid="seen-again-after-close">
+                {t(
+                  'findings.properties.seenAgainTimes',
+                  '{count, plural, one {# time} other {# times}}',
+                  { count: finding.seenAgainCount ?? 0 }
+                )}
+              </span>
+            </PropertyRow>
+          )}
           {(finding.decisionSeenCount ?? 0) > 0 &&
             ['false_positive', 'accepted', 'duplicate'].includes(finding.status) && (
               <PropertyRow label={t('findings.properties.seenSinceDecision', 'Seen again')}>

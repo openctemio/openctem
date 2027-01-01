@@ -2,7 +2,6 @@
 
 import { useTranslation } from '@/context/i18n-provider'
 import { SettingsPage } from '@/features/shared'
-import { useSettingsAnchorHighlight } from '@/hooks/use-settings-anchor-highlight'
 import { useAdmin } from '@console/features/admin-console/components/admin-console-shell'
 import { useLeakedSecretStorage } from '@console/features/admin-console/api/use-platform-settings'
 import { LeakedClearFieldsSection } from '@console/features/admin-console/components/leaked-clear-fields-section'
@@ -17,7 +16,6 @@ import { RoleRequiredNotice } from '@console/features/admin-console/components/r
 export default function LeakedCredentialsSettingsPage() {
   const { t } = useTranslation()
   const me = useAdmin()
-  useSettingsAnchorHighlight() // the overview links to #leaked-clear-fields
   const { data, error, isLoading, mutate } = useLeakedSecretStorage()
   const canEdit = adminHas(me, 'platform.settings.general.write')
   return (

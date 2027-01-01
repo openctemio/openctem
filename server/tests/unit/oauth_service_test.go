@@ -172,6 +172,10 @@ func (m *mockOAuthUserRepo) GetByPasswordResetToken(_ context.Context, _ string)
 	return nil, shared.ErrNotFound
 }
 
+func (m *mockOAuthUserRepo) ClaimMailResetLink(_ context.Context, _ shared.ID, _ string, _, _ time.Time) (bool, error) {
+	return true, nil
+}
+
 func (m *mockOAuthUserRepo) ConsumePasswordResetToken(_ context.Context, _ shared.ID, _ string) (bool, error) {
 	return true, nil
 }
@@ -1182,3 +1186,5 @@ func (m *mockOAuthUserRepo) UpdateProfile(ctx context.Context, u *user.User) err
 func (m *mockOAuthUserRepo) UpdatePreferences(ctx context.Context, u *user.User) error {
 	return m.Update(ctx, u)
 }
+
+func (m *mockOAuthUserRepo) ReleaseMailResetLink(context.Context, string) error { return nil }

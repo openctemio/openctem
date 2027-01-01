@@ -180,7 +180,7 @@ func (d dir) ScanApprovers(context.Context, shared.ID) ([]scangov.Approver, erro
 
 type codeTOTP struct{ used map[string]bool }
 
-func (c *codeTOTP) VerifyFreshTOTP(_ context.Context, user, code string) error {
+func (c *codeTOTP) VerifyFreshTOTP(_ context.Context, user, tenantID, code string) error {
 	if code != "123456" || c.used[user] {
 		return errors.New("bad code")
 	}

@@ -470,6 +470,7 @@ export function EditRoleSheet({ role, open, onOpenChange, onSuccess }: EditRoleS
                               onToggle={togglePermission}
                               open={isExpanded}
                               onOpenChange={() => toggleModule(module.id)}
+                              roleId={role?.id}
                             />
                           )
                         }

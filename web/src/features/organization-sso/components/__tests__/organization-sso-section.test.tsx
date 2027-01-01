@@ -114,7 +114,8 @@ describe('OrganizationSSOSection', () => {
     expect(screen.queryByRole('textbox')).toBeNull()
   })
 
-  it('says there is no connection yet', () => {
+  it('says there is no connection yet, and who adds one where no setup is allowed', () => {
+    data.setup = { allowed: false, reason: 'set_by_platform', locked: null }
     data.connections = []
     render(<OrganizationSSOSection />)
     expect(screen.getByText('No connection yet.')).toBeInTheDocument()
