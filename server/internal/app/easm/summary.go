@@ -35,11 +35,11 @@ type SummaryData struct {
 	TopRisks           []RiskRow
 	// WaitingReview: open exposures on assets nobody has decided yet; in
 	// none of the figures above.
-	WaitingReview int
-	CTWatched          int
-	CTFailing          int
-	CTOldestSuccess    *time.Time
-	CTNeverSucceeded   int
+	WaitingReview    int
+	CTWatched        int
+	CTFailing        int
+	CTOldestSuccess  *time.Time
+	CTNeverSucceeded int
 }
 
 // RiskRow is one group of open exposures on the external surface: every
