@@ -19,6 +19,7 @@ import { useTranslation } from '@/context/i18n-provider'
 import { OneTimeLinkDialog } from '@/components/one-time-link-dialog'
 import { issuePlatformUserResetLink, runPlatformUserAction } from '../api/use-platform-users'
 import { AdminConfirmDialog } from './admin-confirm-dialog'
+import { ownedOrganizations, SetupCodeAction } from './setup-code-action'
 import type { PlatformUserAction, PlatformUserDetail } from '../types'
 
 /**
@@ -258,12 +259,15 @@ export function PlatformUserActions({
     )
   }
 
+  // Behind the same permission as the reset link.
+  const setupCode = isSuperAdmin && !user.blocked && ownedOrganizations(user).length > 0
+
   return (
     <>
       {/* An account these actions cannot change (a platform administrator, an
           erased account) gets no greyed-out buttons: the page says why under
           its title (platformUserUnavailableNote). */}
-      {offered.length > 0 && !unavailable && (
+      {!unavailable && (offered.length > 0 || setupCode) && (
         <div className="flex flex-wrap gap-2">
           {offered.map((a) => (
             <Button key={a.action} size="sm" variant="outline" onClick={() => setOpen(a)}>
@@ -271,6 +275,7 @@ export function PlatformUserActions({
               {t(a.labelKey, a.label)}
             </Button>
           ))}
+          {setupCode && <SetupCodeAction user={user} />}
         </div>
       )}
       {user.blocked && !unavailable && (

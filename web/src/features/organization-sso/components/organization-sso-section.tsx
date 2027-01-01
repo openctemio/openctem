@@ -26,6 +26,7 @@ import { formatDateTime } from '@/lib/app-locale'
 import { useCanMutate, usePermissions } from '@/lib/permissions'
 
 import { useOrganizationSSO } from '../api/use-organization-sso'
+import { OwnSignInSetup } from '../setup/draft-setup'
 import type {
   OrganizationSSO,
   OrganizationSSOConnection,
@@ -150,7 +151,12 @@ export function OrganizationSSOSection() {
           <EmptyState
             card={false}
             title={t('orgSso.none', 'No connection yet.')}
-            description={t('orgSso.noneHow', 'To add one, contact your platform administrator.')}
+            // Where an owner can set one up, the rows below say how.
+            description={
+              data.setup.allowed
+                ? undefined
+                : t('orgSso.noneHow', 'To add one, contact your platform administrator.')
+            }
           />
         </SettingsBlock>
       )}
@@ -201,6 +207,7 @@ export function OrganizationSSOSection() {
           </SettingsRow>
         )
       })}
+      {data && <OwnSignInSetup data={data} isOwner={isOwner()} onChanged={() => void mutate()} />}
       {chosen && (
         <DisconnectSSODialog
           connectionId={chosen.id}

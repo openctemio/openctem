@@ -48,5 +48,6 @@ func (s *AuthService) TwoStepEnabled(ctx context.Context, userID shared.ID) (boo
 	if err != nil {
 		return false, err
 	}
-	return f.Enabled, nil
+	// One that counts only in some organizations does not count at the console.
+	return f.AccountWide(), nil
 }

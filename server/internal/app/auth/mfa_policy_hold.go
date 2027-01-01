@@ -209,7 +209,7 @@ func (s *AuthService) ConfirmMFAReplacement(ctx context.Context, actx auditapp.A
 	if err != nil {
 		return nil, err
 	}
-	replaced, err := s.mfaRepo.ReplaceActive(ctx, u.ID(), step, hashes)
+	replaced, err := s.mfaRepo.ReplaceActive(ctx, u.ID(), f.PendingSecretEncrypted, step, hashes)
 	if err != nil {
 		return nil, err
 	}

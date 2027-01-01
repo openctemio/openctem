@@ -909,12 +909,13 @@ func (r *AuditRepository) ListChainEntries(ctx context.Context, tenantID shared.
 		limit = maxChainEntriesLimit
 	}
 	// The audit row is joined only within the chain's own tenant (or the
-	// tenant-less rows of the system chain), so a version 2 payload can never
-	// be read from another tenant's row.
+	// tenant-less rows of the system chain), so nothing is ever read from
+	// another tenant's row.
 	const q = `
 		SELECT c.audit_log_id, c.tenant_id, c.prev_hash, c.hash, c.chain_position, c.created_at,
 		       c.hash_version,
-		       CASE WHEN c.hash_version = 2 AND l.id IS NOT NULL THEN audit_log_row_payload(l) END
+		       CASE WHEN c.hash_version = 2 AND l.id IS NOT NULL THEN audit_log_row_payload(l) END,
+		       l.id IS NOT NULL, l.action, l.resource_type, l.resource_id, l.result, l.logged_at
 		  FROM audit_log_chain c
 		  LEFT JOIN audit_logs l
 		    ON l.id = c.audit_log_id
@@ -936,12 +937,26 @@ func (r *AuditRepository) ListChainEntries(ctx context.Context, tenantID shared.
 			auditLogID, tid string
 			payload         sql.NullString
 			e               audit.ChainEntry
+			hasSource       bool
+
+			action, resourceType, resourceID, result sql.NullString
+			loggedAt                                 sql.NullTime
 		)
 		if err := rows.Scan(&auditLogID, &tid, &e.PrevHash, &e.Hash, &e.ChainPosition, &e.CreatedAt,
-			&e.HashVersion, &payload); err != nil {
+			&e.HashVersion, &payload,
+			&hasSource, &action, &resourceType, &resourceID, &result, &loggedAt); err != nil {
 			return nil, fmt.Errorf("scan chain entry: %w", err)
 		}
 		e.RowPayload = payload.String
+		if hasSource {
+			e.Source = &audit.ChainSource{
+				Action:       action.String,
+				ResourceType: resourceType.String,
+				ResourceID:   resourceID.String,
+				Result:       result.String,
+				LoggedAt:     loggedAt.Time,
+			}
+		}
 		if id, err := shared.IDFromString(auditLogID); err == nil {
 			e.AuditLogID = id
 		}

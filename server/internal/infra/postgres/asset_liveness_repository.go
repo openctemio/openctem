@@ -275,15 +275,17 @@ var livenessFromSQL = `
 		LIMIT 1) h ON true
 	LEFT JOIN asset_liveness hl ON hl.tenant_id = l.tenant_id AND hl.asset_id = h.id AND h.id <> a.id`
 
-// Rows returns up to limit rows of the tenant a pass re-decides (every row
-// not plainly alive), services or the other assets, with their guards.
-func (r *AssetLivenessRepository) Rows(ctx context.Context, tenantID shared.ID, services bool, limit int) ([]liveness.Row, error) {
+// Rows returns, in asset id order, up to limit rows whose asset id comes after
+// the given one: every row of the tenant not plainly alive, services or the
+// other assets, with their guards.
+func (r *AssetLivenessRepository) Rows(ctx context.Context, tenantID shared.ID, services bool, after shared.ID, limit int) ([]liveness.Row, error) {
 	//nolint:gosec // G202: fixed SQL fragments with numbered placeholders
 	rows, err := r.db.QueryContext(ctx, `SELECT `+livenessCols+`, `+livenessGuardsSQL+livenessFromSQL+`
 		WHERE l.tenant_id = $1 AND (a.asset_type = 'service') = $2
 		  AND (l.state <> 'alive' OR l.reach_fails > 0 OR l.dns_fails > 0)
+		  AND l.asset_id > $3
 		ORDER BY l.asset_id
-		LIMIT $3`, tenantID.String(), services, limit)
+		LIMIT $4`, tenantID.String(), services, after.String(), limit)
 	if err != nil {
 		return nil, fmt.Errorf("list asset liveness: %w", err)
 	}

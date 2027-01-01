@@ -14,7 +14,7 @@ Every step exists; one test has to prove that they work together, from registeri
 
 - **R1.** An administrator registers the agent and gets its client id. The person connects it with their own sign-in: authorization code, PKCE S256, bound to this server.
 - **R2.** A finding the person may not open answers like one that does not exist, to a read, a comment and a request.
-- **R3.** `get_finding` names the target in `target`: the web address the finding was seen at, else the asset with its port. `check_scope` answers for that target what a scan would get. The [target field](#the-target-field) has the rules.
+- **R3.** `get_finding` names the target in `target`: the web address the finding was seen at, else the asset with its port. `check_scope` answers for that target, and refuses whatever the scope check of a scan refuses. The [target field](#the-target-field) has the rules.
 - **R4.** The answer "real" is a comment. It is written once, after the person confirmed that exact text. The status does not change.
 - **R5.** The answer "not real" is one pending request in the person's name that names the agent. The person cannot approve it.
 - **R6.** When a request is pending, or the finding is a pentest finding, a request is refused with the reason. A comment is still possible.
@@ -69,7 +69,7 @@ tools send its description. Secrets are masked there too.
 
 - The agent needs `findings:read`, `scope:read`, `findings:comment` and `findings:request` or `findings:write`, each held by the person now and allowed on the consent page. Remediator and Remediation lead do not hold `scope:read`: they can read findings and comment, `check_scope` is not offered, and the agent does not test for them. No role gets a new right.
 - What could be abused: text in a finding steers the agent. It can then propose or comment, not decide: a person confirms the comment and another person decides the request.
-- `check_scope` answers. The platform cannot stop an agent that runs elsewhere from sending requests: the agent must obey the answer.
+- `check_scope` answers. It is stricter than a scan in one case: a target that no scope entry covers and nothing forbids is `refused` with `not_decided`, although a scan from the organization's own sensor may test it. The platform cannot stop an agent that runs elsewhere from sending requests: the agent must obey the answer.
 
 ## Out of scope
 
@@ -82,7 +82,7 @@ Evidence files, many findings at once, retests, orders sent by the platform.
 | 1 to 8, over HTTP with a plain OAuth client | `internal/server`: `TestVerifyAFindingWithAnApplication` |
 | 12, every tool | `internal/server`: `TestMCP_AnAddressFollowsTheSwitchInEveryAnswer`; `internal/infra/http/handler`: `TestMCP_AddressOfAFinding` |
 | 9 to 11, each kind of target | `internal/infra/http/handler`: `TestMCP_FindingTarget` |
-| Scope decisions one by one | `internal/infra/http/handler`: `TestCheckScope_*` |
+| Scope decisions one by one | `internal/infra/http/handler`: `TestCheckScope_*`; `internal/server`: `TestCheckScopeAnswersLikeTheScanGate` |
 | Same request as in the console, each role; two people | `internal/server`: `TestMCP_RequestThroughAnApplicationEqualsTheWeb`, `TestMCP_RequestKeepsTwoPeopleAndDataScope` |
 | Confirmation expires, belongs to its person, is for those arguments | `internal/app/mcpoauth`: `TestConfirmationFlow`; `internal/infra/http/handler`: `TestWriteToolArgumentsCannotDivergeFromConfirmation` |
 | Hidden characters and secrets in text | `internal/infra/http/handler`: `TestGuardUntrusted_CleansRedactsAndCaps`, `TestMCP_EveryToolResultIsGuarded` |

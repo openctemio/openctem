@@ -180,6 +180,25 @@ func controlSensorForV2(w http.ResponseWriter, r *http.Request) *sensor.Sensor {
 	return s
 }
 
+// namesAnotherSensor reports whether the body of a shared sensor's manifest
+// or config report carries a top-level sensor_id that is not its own. The
+// row written is always the authenticated sensor's; a body that says
+// otherwise is refused rather than stored under this sensor. A body that is
+// not a JSON object is left to the parser.
+func namesAnotherSensor(s *sensor.Sensor, raw []byte) bool {
+	if !s.IsShared() {
+		return false
+	}
+	var body struct {
+		SensorID json.RawMessage `json:"sensor_id"`
+	}
+	if err := json.Unmarshal(raw, &body); err != nil || body.SensorID == nil {
+		return false
+	}
+	var id string
+	return json.Unmarshal(body.SensorID, &id) != nil || id != s.ID.String()
+}
+
 // commandTenant is the tenant a command route of sensor s runs in: an
 // organization sensor's own tenant, or, for a shared sensor, the tenant of
 // the shared job commandID it holds (read from the command; nothing the
@@ -342,7 +361,7 @@ func (h *SensorControlV2Handler) Heartbeat(w http.ResponseWriter, r *http.Reques
 // JSON report (schema 1, at most protov2.MaxConfigReportBytes); it is
 // sanitized, and what was dropped is listed, never an error.
 func (h *SensorControlV2Handler) PutConfigReport(w http.ResponseWriter, r *http.Request) {
-	s := sensorForV2(w, r)
+	s := controlSensorForV2(w, r)
 	if s == nil {
 		return
 	}
@@ -360,6 +379,10 @@ func (h *SensorControlV2Handler) PutConfigReport(w http.ResponseWriter, r *http.
 	}
 	if len(raw) > protov2.MaxConfigReportBytes {
 		protov2.NewProblem(protov2.ProblemContentTooLarge).WithLimit(protov2.MaxConfigReportBytes).Write(w)
+		return
+	}
+	if namesAnotherSensor(s, raw) {
+		protov2.NewProblem(protov2.ProblemScopeDenied).Write(w)
 		return
 	}
 	res, err := h.ingest.sensorService.RegisterConfigReport(r.Context(), s, raw)
@@ -401,7 +424,7 @@ func (h *SensorControlV2Handler) PutConfigReport(w http.ResponseWriter, r *http.
 // sensor.MaxManifestBytes); unknown members and unknown tools or
 // capabilities are ignored and listed, never an error.
 func (h *SensorControlV2Handler) PutManifest(w http.ResponseWriter, r *http.Request) {
-	s := sensorForV2(w, r)
+	s := controlSensorForV2(w, r)
 	if s == nil {
 		return
 	}
@@ -419,6 +442,10 @@ func (h *SensorControlV2Handler) PutManifest(w http.ResponseWriter, r *http.Requ
 	}
 	if len(raw) > sensor.MaxManifestBytes {
 		protov2.NewProblem(protov2.ProblemContentTooLarge).WithLimit(sensor.MaxManifestBytes).Write(w)
+		return
+	}
+	if namesAnotherSensor(s, raw) {
+		protov2.NewProblem(protov2.ProblemScopeDenied).Write(w)
 		return
 	}
 	res, err := h.ingest.sensorService.RegisterManifest(r.Context(), s, raw)
@@ -467,7 +494,7 @@ func (h *SensorControlV2Handler) PutManifest(w http.ResponseWriter, r *http.Requ
 // re-reads when its heartbeat's config_version changes. 404
 // manifest-not-found when it registered none.
 func (h *SensorControlV2Handler) GetManifest(w http.ResponseWriter, r *http.Request) {
-	s := sensorForV2(w, r)
+	s := controlSensorForV2(w, r)
 	if s == nil {
 		return
 	}

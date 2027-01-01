@@ -29,7 +29,7 @@ var _ securityoverview.Counter = (*SecurityOverviewRepository)(nil)
 
 // securityOverviewCountsSQL: $1 tenant, $2 now, $3 key expiry window, $4 unused
 // window, $5 never-used grace (all intervals in seconds).
-const securityOverviewCountsSQL = `
+var securityOverviewCountsSQL = `
 SELECT
 	(SELECT count(*) FROM tenant_members m
 		JOIN users u ON u.id = m.user_id
@@ -37,7 +37,7 @@ SELECT
 		WHERE m.tenant_id = $1 AND COALESCE(m.status, 'active') = 'active' AND u.kind = 'person'
 		  AND COALESCE(ver.role, 'member') IN ('owner', 'admin')
 		  AND u.auth_provider = 'local'
-		  AND NOT EXISTS (SELECT 1 FROM user_mfa f WHERE f.user_id = m.user_id AND f.enabled)),
+		  AND NOT EXISTS (SELECT 1 FROM user_mfa f WHERE f.user_id = m.user_id AND f.enabled AND ` + factorCountsSQL("f", "$1") + `)),
 	(SELECT count(*) FROM tenant_members m
 		JOIN users u ON u.id = m.user_id
 		WHERE m.tenant_id = $1 AND COALESCE(m.status, 'active') = 'active' AND u.kind = 'person'

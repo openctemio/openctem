@@ -308,8 +308,11 @@ func TestAuthenticatorSetupKeepsItsCode_DB(t *testing.T) {
 		if ok, err := mfaRepo.RenewPendingSecret(ctx, u.ID(), seen.PendingSecretEncrypted); err != nil || ok {
 			t.Fatalf("renewed an active secret: %v %v", ok, err)
 		}
-		if s, err := svc.beginSetup(ctx, u, seen, a.SetupToken); err != nil || s.Secret == a.Secret {
-			t.Fatalf("the secret now in use was shown again (%v)", err)
+		if s, err := svc.beginSetup(ctx, u, seen, a.SetupToken); !errors.Is(err, ErrMFAAlreadyEnabled) || s != nil {
+			t.Fatalf("a late start over an active authenticator: %v", err)
+		}
+		if after, err := mfaRepo.GetFactor(ctx, u.ID()); err != nil || after.PendingSecretEncrypted != "" {
+			t.Fatalf("a late start wrote a pending secret: %v", err)
 		}
 
 		// Many page loads of one browser at once agree on one secret.
