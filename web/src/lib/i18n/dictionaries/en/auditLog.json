@@ -712,6 +712,7 @@
   "auditLog.action.scope_target.self_approved": "Scope target self approved",
   "auditLog.action.scope_target.t2_downgraded": "Scope target t2 downgraded",
   "auditLog.action.scope_target.updated": "Scope target updated",
+  "auditLog.action.second_person.settings_changed": "Second person settings changed",
   "auditLog.action.secret.delivered": "Secret delivered",
   "auditLog.action.secret.refused": "Secret refused",
   "auditLog.action.security.cross_tenant_access": "Security cross organization access",
