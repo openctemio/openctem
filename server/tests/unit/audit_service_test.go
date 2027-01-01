@@ -1122,6 +1122,17 @@ func (m *mockAuditRepo) ListChainEntries(_ context.Context, _ shared.ID, afterPo
 		if e.ChainPosition <= afterPosition {
 			continue
 		}
+		// The audit row comes with the entry, as the join does.
+		logs := m.logs
+		if m.chainLogs != nil {
+			logs = m.chainLogs
+		}
+		if log, ok := logs[e.AuditLogID]; ok {
+			e.Source = &audit.ChainSource{
+				Action: log.Action().String(), ResourceType: log.ResourceType().String(),
+				ResourceID: log.ResourceID(), Result: log.Result().String(), LoggedAt: log.Timestamp(),
+			}
+		}
 		out = append(out, e)
 		if limit > 0 && len(out) == limit {
 			break

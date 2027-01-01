@@ -241,6 +241,13 @@ export function ProgramHealthView() {
                 count: formatCount(trendDelta, locale),
               })
 
+    const trendCaption =
+      trendDelta === 0
+        ? t('insights.programHealth.trendSame', 'change since the start.')
+        : (trendDelta ?? 0) < 0
+          ? t('insights.programHealth.trendFewer', 'fewer than at the start.')
+          : t('insights.programHealth.trendMore', 'more than at the start.')
+
     const dgValidated = validation?.downgrade_validated
     const dgPct = validation?.downgrade_pct
     const dgStatus = downgradeState(dgPct, dgValidated)
@@ -435,8 +442,10 @@ export function ProgramHealthView() {
         : {
             key: 'trend',
             label: t('dashboardMetrics.program.exposureTrend', 'Open findings trend'),
-            value: trendDisplay,
-            hint: target(t('insights.programHealth.trendingDown', 'Falling over time')),
+            // The figure is the number; what it counts is its caption, never a
+            // sentence in the figure's size.
+            value: trendDelta === 0 ? 0 : formatCount(Math.abs(trendDelta ?? 0), locale),
+            hint: `${trendCaption} ${target(t('insights.programHealth.trendingDown', 'Falling over time'))}`,
             description: t(
               'dashboardMetrics.program.exposureTrendMeasures',
               'Open findings now vs {window} ago, which should fall after ramp-up',

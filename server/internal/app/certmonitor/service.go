@@ -132,6 +132,9 @@ type TenantLocker interface {
 
 // Service is the CT discovery source.
 type Service struct {
+	// renewed closes the expiry exposures of renewed certificates.
+	renewed ExpiryResolver
+
 	assetRepo    AssetLister
 	exposureRepo ExposureUpserter
 	verified     VerifiedDomainLister
@@ -420,6 +423,7 @@ func (s *Service) MonitorTenant(ctx context.Context, tenantID shared.ID) (int, e
 		rejectedHosts += dropped
 		events = append(events, s.buildEvents(tenantID, f.root, assetsByName, own, d)...)
 	}
+	s.resolveRenewed(ctx, tenantID, found)
 	if len(events) > 0 {
 		if err := s.exposureRepo.BulkUpsert(ctx, events); err != nil {
 			return 0, fmt.Errorf("failed to upsert CT exposures: %w", err)
@@ -686,6 +690,8 @@ type discoveries struct {
 	subdomains []string
 	expiring   []expiringCert
 	expired    []expiringCert
+	// healthy are the hosts whose newest certificate ends beyond the window.
+	healthy []string
 	// promotable are the subdomains fit to become inventory assets: named
 	// exactly (not only through a wildcard) on a certificate that is valid
 	// or lapsed within promoteLookback.
@@ -825,6 +831,8 @@ func (d *discoveries) classifyExpiry(ec expiringCert, now time.Time, window, exp
 		}
 	case !ec.NotAfter.After(now.Add(window)):
 		d.expiring = append(d.expiring, ec)
+	default:
+		d.healthy = append(d.healthy, ec.Host)
 	}
 }
 

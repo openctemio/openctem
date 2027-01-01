@@ -61,6 +61,7 @@
   "queryFields.assets.under": "Thuộc một tên miền, vd. under=example.com",
   "queryFields.assets.updated_at": "Thời điểm bản ghi thay đổi gần nhất",
   "queryFields.findings.acceptance_expires_at": "Thời điểm chấp nhận rủi ro hết hạn",
+  "queryFields.findings.ai_checked": "AI đã có kết luận về phát hiện ở trạng thái hiện tại",
   "queryFields.findings.asset.criticality": "Mức quan trọng của tài sản: critical đến none",
   "queryFields.findings.asset.crown_jewel": "Tài sản là tài sản trọng yếu",
   "queryFields.findings.asset.domain": "Tên miền của tài sản, vd. domain=example.com",

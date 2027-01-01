@@ -26,6 +26,9 @@ var handWrittenStatusListAllowed = map[string]map[string]string{
 		"status NOT IN ('false_positive', 'duplicate')": "a pentest campaign's published findings less those not of the target (publication, not lifecycle; campaignaccess.PublishedToClientSQL does the rest)",
 		"status IN ('confirmed', 'in_progress')":        "the pentest 'being fixed' work bucket next to fix_applied",
 	},
+	"internal/infra/postgres/cve_exposure_repository.go": {
+		"status IN ('confirmed', 'in_progress', 'fix_applied', 'accepted')": "a finding a person took up or accepted the risk of, as proof it is more than a version match: open without new, plus accepted",
+	},
 	"internal/infra/postgres/dashboard_program_metrics.go": {
 		"status NOT IN ('false_positive', 'duplicate')": "mean time to validate population: every real finding, open or closed",
 	},

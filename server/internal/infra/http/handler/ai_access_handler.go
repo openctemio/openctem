@@ -147,6 +147,18 @@ type AIAccessEntry struct {
 	// CanGiveFindings: the role of the person lets them give findings to AI. On the
 	// list only; left out for a group, where it depends on the person.
 	CanGiveFindings *bool `json:"can_give_findings,omitempty"`
+	// Roles are the roles of the person, those through a group included. On the
+	// list only.
+	Roles []AIAccessRole `json:"roles,omitempty"`
+}
+
+// AIAccessRole names a role of a person.
+type AIAccessRole struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Slug string `json:"slug"`
+	// System: a built-in role.
+	System bool `json:"is_system"`
 }
 
 // AIAccessList is a page of the list.
@@ -184,7 +196,7 @@ func aiAccessFilter(search, kind, role string) (aiaccess.Filter, *apierror.Error
 
 // List handles GET /api/v1/organization/settings/ai/access
 // @Summary      List who can use AI
-// @Description  The people and groups that can use AI, groups first, then by name. Who is not in it, directly or through a group, cannot, owners and administrators included. Role use: ask, large work, chat, an own AI application. Role work: also, the AI takes what is assigned to the person. Needs ai_access:manage.
+// @Description  The people and groups that can use AI, groups first, then by name. Who is not in it, directly or through a group, cannot, owners and administrators included. Role use: ask, large work, chat, an own AI application. Role work: also, the AI takes what is assigned to the person. Needs ai:access:manage.
 // @Tags         AI Settings
 // @Produce      json
 // @Security     BearerAuth
@@ -232,6 +244,9 @@ func (h *AIAccessHandler) List(w http.ResponseWriter, r *http.Request) {
 		it := aiAccessEntry(e)
 		if e.Subject.Kind == aiaccess.KindPerson {
 			it.CanGiveFindings = &e.GivesFindings
+			for _, held := range e.Roles {
+				it.Roles = append(it.Roles, AIAccessRole{ID: held.ID.String(), Name: held.Name, Slug: held.Slug, System: held.System})
+			}
 		}
 		out.Data = append(out.Data, it)
 	}
@@ -284,7 +299,7 @@ type AIAccessCandidates struct {
 
 // Candidates handles GET /api/v1/organization/settings/ai/access/candidates
 // @Summary      Search people and groups to give AI
-// @Description  The members and active groups of the organization that can be put on the list of who can use AI, with the role they have now (none when they are not on it). Groups first, then by name; the first 50. Needs ai_access:manage.
+// @Description  The members and active groups of the organization that can be put on the list of who can use AI, with the role they have now (none when they are not on it). Groups first, then by name; the first 50. Needs ai:access:manage.
 // @Tags         AI Settings
 // @Produce      json
 // @Security     BearerAuth
@@ -321,7 +336,7 @@ type AIAccessRecentUsers struct {
 	Data []AIAccessRecentUser `json:"data"`
 }
 
-// AIAccessRecentUser is one of them.
+// AIAccessRecentUser is a person who can be put on the list.
 type AIAccessRecentUser struct {
 	ID     string `json:"id"`
 	Name   string `json:"name"`
@@ -331,7 +346,7 @@ type AIAccessRecentUser struct {
 
 // RecentUsers handles GET /api/v1/organization/settings/ai/access/recent-users
 // @Summary      List who used AI lately and cannot now
-// @Description  The members who used AI in the last 30 days and are not on the list of who can, who used it last first: the people to choose from after an upgrade. At most 1,000. Needs ai_access:manage.
+// @Description  The members who used AI in the last 30 days and are not on the list of who can, who used it last first: the people to choose from after an upgrade. At most 1,000. Needs ai:access:manage.
 // @Tags         AI Settings
 // @Produce      json
 // @Security     BearerAuth
@@ -352,6 +367,56 @@ func (h *AIAccessHandler) RecentUsers(w http.ResponseWriter, r *http.Request) {
 	out := AIAccessRecentUsers{Data: make([]AIAccessRecentUser, len(people))}
 	for i, p := range people {
 		out.Data[i] = AIAccessRecentUser{ID: p.Subject.ID.String(), Name: p.Name, Email: p.Email, Avatar: p.Avatar}
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// AIAccessNotListed is who is not on the list of who can use AI. Data holds the
+// first 1,000 by name.
+type AIAccessNotListed struct {
+	Data  []AIAccessRecentUser `json:"data"`
+	Total int                  `json:"total"`
+	// Holders is how many people hold the role that was asked for.
+	Holders *int `json:"holders,omitempty"`
+}
+
+// NotListed handles GET /api/v1/organization/settings/ai/access/not-listed
+// @Summary      List who is missing on the list of who can use AI
+// @Description  The members whose role lets them give findings to AI and who are not on the list, by name. With role, everybody who holds this role and is not on the list, and how many hold it. Needs ai:access:manage.
+// @Tags         AI Settings
+// @Produce      json
+// @Security     BearerAuth
+// @Param        role  query  string  false  "Only people who hold this role (its id)"
+// @Success      200  {object}  AIAccessNotListed
+// @Failure      400  {object}  apierror.Error
+// @Failure      403  {object}  apierror.Error
+// @Router       /organization/settings/ai/access/not-listed [get]
+func (h *AIAccessHandler) NotListed(w http.ResponseWriter, r *http.Request) {
+	var role *shared.ID
+	if v := r.URL.Query().Get("role"); v != "" {
+		id, err := shared.IDFromString(v)
+		if err != nil {
+			apierror.BadRequest("Invalid role").WriteJSON(w)
+			return
+		}
+		role = &id
+	}
+	tenant, err := shared.IDFromString(middleware.MustGetTenantID(r.Context()))
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	found, err := h.svc.NotListed(r.Context(), tenant, role)
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	out := AIAccessNotListed{Data: make([]AIAccessRecentUser, len(found.People)), Total: found.Total}
+	for i, p := range found.People {
+		out.Data[i] = AIAccessRecentUser{ID: p.Subject.ID.String(), Name: p.Name, Email: p.Email, Avatar: p.Avatar}
+	}
+	if role != nil {
+		out.Holders = &found.Holders
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -390,7 +455,7 @@ type AIAccessCountDetails struct {
 
 // Change handles PATCH /api/v1/organization/settings/ai/access
 // @Summary      Change who can use AI
-// @Description  Gives people and groups the role use or work, or takes them off the list with none: up to 1,000 at once, all or none. Name them in entries, or send matching with the search and the number the person confirmed in expected; 409 AI_ACCESS_COUNT_CHANGED when it finds another number now. Taking a person off does not end what a group gives them. Owners and administrators, on the list or not. Somebody else with ai_access:manage gives at most the role they have (403 AI_ACCESS_LEVEL_TOO_HIGH) and changes neither themselves nor an owner or administrator, nor gives AI to a directory group, their own group or a group with an owner or administrator: one such entry refuses everything (403 AI_ACCESS_NOT_ALLOWED).
+// @Description  Gives people and groups the role use or work, or takes them off the list with none: up to 1,000 at once, all or none. Name them in entries, or send matching with the search and the number the person confirmed in expected; 409 AI_ACCESS_COUNT_CHANGED when it finds another number now. Taking a person off does not end what a group gives them. Owners and administrators, on the list or not. Somebody else with ai:access:manage gives at most the role they have (403 AI_ACCESS_LEVEL_TOO_HIGH) and changes neither themselves nor an owner or administrator, nor gives AI to a directory group, their own group or a group with an owner or administrator: one such entry refuses everything (403 AI_ACCESS_NOT_ALLOWED).
 // @Tags         AI Settings
 // @Accept       json
 // @Produce      json

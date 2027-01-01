@@ -114,7 +114,11 @@ describe('attention links platform problems to Operations', () => {
       generated_at: '2026-10-08T12:00:00Z',
     }
     const items = buildAttention(o, 'readonly')
-    expect(items.map((i) => i.href)).toEqual(['/health', '/health', '/health'])
+    expect(items.map((i) => i.href)).toEqual([
+      '/health#schema',
+      '/health?tab=work#scan-runs-past-deadline',
+      '/health?tab=work#outbox-dead',
+    ])
   })
 })
 

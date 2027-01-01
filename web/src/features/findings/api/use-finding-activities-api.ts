@@ -27,7 +27,6 @@ export interface ApiFindingActivity {
   actor_id?: string
   actor_type: string // user, system, scanner, integration, ai
   actor_name?: string
-  actor_email?: string
   changes: Record<string, unknown>
   source?: string
   source_metadata?: Record<string, unknown>

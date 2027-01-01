@@ -16,6 +16,10 @@ import {
   MFA_SETUP_MAX_AGE_SECONDS,
   mfaSetupCookieName,
 } from '@/features/auth/lib/mfa-setup-cookie'
+import {
+  keepSignInDeviceCookie,
+  signInDeviceHeaders,
+} from '@/features/auth/lib/sign-in-device-cookie'
 import { MFA_CHALLENGE_COOKIE } from '@/features/auth/lib/oauth-cookies'
 import { redirect } from 'next/navigation'
 
@@ -296,6 +300,7 @@ async function backendFetchWithMeta<T>(
   }
 
   const refreshToken = extractRefreshFromSetCookie(response)
+  await keepSignInDeviceCookie(response)
   const data = (await response.json()) as T
   return { data, refreshToken }
 }
@@ -385,6 +390,7 @@ export async function loginAction(input: LoginInput): Promise<LoginResult> {
       LoginBackendResponse | MfaChallengeBackendResponse
     >(authEndpoints.login(), {
       method: 'POST',
+      headers: await signInDeviceHeaders(),
       signal: AbortSignal.timeout(SIGN_IN_TIMEOUT_MS),
       body: JSON.stringify({
         email: input.email,
@@ -729,6 +735,7 @@ export async function verifyMfaAction(input: {
       authEndpoints.mfaVerify(),
       {
         method: 'POST',
+        headers: await signInDeviceHeaders(),
         signal: AbortSignal.timeout(SIGN_IN_TIMEOUT_MS),
         body: JSON.stringify({
           mfa_token: token,
@@ -871,6 +878,7 @@ export async function confirmMfaEnrollmentAction(code: string): Promise<LoginRes
       authEndpoints.mfaEnrollConfirm(),
       {
         method: 'POST',
+        headers: await signInDeviceHeaders(),
         signal: AbortSignal.timeout(SIGN_IN_TIMEOUT_MS),
         body: JSON.stringify({ mfa_token: token, code: code.replace(/\s/g, '') }),
       }
@@ -1398,6 +1406,7 @@ export async function resetPasswordAction(
   try {
     await backendFetch<{ message: string }>(authEndpoints.resetPassword(), {
       method: 'POST',
+      headers: await signInDeviceHeaders(),
       body: JSON.stringify({
         token,
         new_password: newPassword,

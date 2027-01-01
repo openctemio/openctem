@@ -96,6 +96,8 @@ func seedAll(t *testing.T, db *sql.DB, key string) map[string]string {
 		intgID, put("integration_scm_extensions.webhook_secret_encrypted", "scm-hook-secret"))
 	exec(`INSERT INTO tenant_identity_providers (tenant_id, provider, display_name, client_id, client_secret_encrypted)
 		VALUES ($1, 'okta', 'Okta', 'cid', $2)`, tenantID, put("tenant_identity_providers.client_secret_encrypted", "org-sso-secret"))
+	exec(`INSERT INTO tenant_sso_drafts (tenant_id, provider, client_id, client_secret_encrypted)
+		VALUES ($1, 'google_workspace', 'cid', $2)`, tenantID, put("tenant_sso_drafts.client_secret_encrypted", "draft-sso-secret"))
 	exec(`INSERT INTO platform_identity_provider (display_name, issuer, client_id, client_secret_encrypted, redirect_uri,
 		authorization_endpoint, token_endpoint, jwks_uri) VALUES ('IdP', 'https://idp', 'cid', $1, 'https://r', 'https://a', 'https://t', 'https://j')`,
 		put("platform_identity_provider.client_secret_encrypted", "platform-idp-secret"))
@@ -260,6 +262,7 @@ func readAll(t *testing.T, db *sql.DB, key string) map[string]string {
 		"integrations.metadata.signing_secret_previous_encrypted":        `SELECT metadata->>'signing_secret_previous_encrypted' FROM integrations`,
 		"integration_scm_extensions.webhook_secret_encrypted":            `SELECT convert_from(webhook_secret_encrypted, 'UTF8') FROM integration_scm_extensions`,
 		"tenant_identity_providers.client_secret_encrypted":              `SELECT client_secret_encrypted FROM tenant_identity_providers`,
+		"tenant_sso_drafts.client_secret_encrypted":                      `SELECT client_secret_encrypted FROM tenant_sso_drafts`,
 		"platform_identity_provider.client_secret_encrypted":             `SELECT client_secret_encrypted FROM platform_identity_provider`,
 		"admin_idp_login_states.code_verifier_encrypted":                 `SELECT code_verifier_encrypted FROM admin_idp_login_states`,
 		"admin_credentials.mfa_secret_encrypted":                         `SELECT mfa_secret_encrypted FROM admin_credentials`,

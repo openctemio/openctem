@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
+	"github.com/openctemio/openctem/server/pkg/domain/aiperm"
 
 	"github.com/openctemio/openctem/server/pkg/domain/audit"
 	groupdom "github.com/openctemio/openctem/server/pkg/domain/group"
@@ -250,6 +251,8 @@ func validateCustomRoleShape(slug string, hierarchyLevel int) error {
 // CreateRole creates a new custom role for a tenant.
 func (s *RoleService) CreateRole(ctx context.Context, input CreateRoleInput, createdBy string, actx auditapp.AuditContext) (*roledom.Role, error) {
 	s.logger.Info("creating role", "name", input.Name, "tenant_id", input.TenantID)
+	// Current names, each once, before any check.
+	input.Permissions = aiperm.CanonicalAll(input.Permissions)
 
 	tenantID, err := roledom.ParseID(input.TenantID)
 	if err != nil {
@@ -444,6 +447,7 @@ type UpdateRoleInput struct {
 
 // UpdateRole updates a role.
 func (s *RoleService) UpdateRole(ctx context.Context, tenantID, roleID string, input UpdateRoleInput, actx auditapp.AuditContext) (*roledom.Role, error) {
+	input.Permissions = aiperm.CanonicalAll(input.Permissions)
 	id, err := roledom.ParseID(roleID)
 	if err != nil {
 		return nil, fmt.Errorf("%w: invalid role id format", shared.ErrValidation)

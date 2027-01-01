@@ -45,6 +45,7 @@ const ADMIN_COOKIES = [
 const FORWARD_HEADERS = [
   'x-csrf-token',
   'x-admin-step-up',
+  'x-admin-confirm',
   'x-admin-background',
   'x-request-id',
   'user-agent',

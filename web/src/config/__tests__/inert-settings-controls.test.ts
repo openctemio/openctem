@@ -23,11 +23,6 @@ const HIDDEN: Array<{ file: string; text: string; why: string }> = [
     why: 'organization industry has no reader (B6)',
   },
   {
-    file: 'features/organization/components/organization-settings.tsx',
-    text: 'Default language',
-    why: 'organization language has no reader (B6); the time zone moved to General, where alert hours and scan approval read it',
-  },
-  {
     file: 'app/(account)/account/preferences/page.tsx',
     text: 'htmlFor="language"',
     why: 'a second language picker that drove nothing (the user menu picks the language)',

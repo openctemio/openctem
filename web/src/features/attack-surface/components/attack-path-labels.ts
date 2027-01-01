@@ -36,11 +36,20 @@ export function useAttackPathLabels() {
               : ''
     const nodeDescription = (n: PathNode) => {
       if (n.hidden) return ''
-      const step = stepText(n)
+      const text = stepText(n)
+      const step = text
+        ? t('prioritization.attackPath.aria.through', ', through {step}', { step: text })
+        : ''
+      if (n.weight === null) {
+        return t('prioritization.attackPath.aria.nodeUnknown', 'No step weight, {basis}{step}', {
+          basis: basis(n.basis),
+          step,
+        })
+      }
       return t('prioritization.attackPath.aria.node', 'Step weight {weight}, {basis}{step}', {
         weight: formatWeight(n.weight),
         basis: basis(n.basis),
-        step: step ? t('prioritization.attackPath.aria.through', ', through {step}', { step }) : '',
+        step,
       })
     }
     const canvasHelp = t(

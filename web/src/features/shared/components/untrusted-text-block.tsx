@@ -3,6 +3,7 @@
 import * as React from 'react'
 import { Check, Copy } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { useCopied } from '@/hooks/use-copied'
 import { useTranslation } from '@/context/i18n-provider'
 import { copyToClipboard } from '@/lib/clipboard'
 import { TOKEN_CLASSES, tokenize } from '@/lib/code-tokens'
@@ -54,12 +55,8 @@ export function UntrustedTextBlock({
   collapseLines,
 }: UntrustedTextBlockProps) {
   const { t } = useTranslation()
-  const [copied, setCopied] = React.useState(false)
+  const { copied, markCopied } = useCopied(1500)
   const [expanded, setExpanded] = React.useState(false)
-  const timer = React.useRef<number | undefined>(undefined)
-  // A pending reset must not fire after the block is gone (it ran in a torn
-  // down test window and failed the whole run with an unhandled error).
-  React.useEffect(() => () => window.clearTimeout(timer.current), [])
   const shown = React.useMemo(() => toDisplayBlock(text), [text])
   const hidden = React.useMemo(() => hasHiddenCharacters(text.replace(/\r?\n|\t/g, '')), [text])
   const lines = React.useMemo(() => shown.split('\n'), [shown])
@@ -76,9 +73,7 @@ export function UntrustedTextBlock({
 
   const onCopy = async () => {
     if (await copyToClipboard(copyText ?? text)) {
-      setCopied(true)
-      window.clearTimeout(timer.current)
-      timer.current = window.setTimeout(() => setCopied(false), 1500)
+      markCopied()
     }
   }
 

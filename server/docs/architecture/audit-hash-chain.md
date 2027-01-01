@@ -72,6 +72,19 @@ detected.
 rounded to microseconds, as PostgreSQL stores it. These rows stay version 1;
 a rebaseline re-signs each row in its own version.
 
+### How a check reads the chain
+
+Verify, classify and rebaseline walk the chain in pages of `ListChainEntries`.
+One statement returns, for each position, the chain entry, the audit row's
+payload text and, for version 1, its hashed fields. The row is joined within
+the chain's own organization (for the system chain, among the rows without an
+organization), so a check runs one statement per page, not one per entry, and
+never reads another organization's row.
+
+- An entry whose row the join does not find (deleted, or filed under another
+  organization) is reported as `audit_log_missing`.
+- A page that cannot be read is an error. The check fails and reports no break.
+
 ### Append-only
 
 - `INSERT` and `SELECT` are all the API role may do on `audit_logs` and

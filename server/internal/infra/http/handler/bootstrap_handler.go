@@ -23,6 +23,7 @@ import (
 	tenantapp "github.com/openctemio/openctem/server/internal/app/tenant"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
+	"github.com/openctemio/openctem/server/pkg/domain/aiperm"
 	integrationdom "github.com/openctemio/openctem/server/pkg/domain/integration"
 	"github.com/openctemio/openctem/server/pkg/domain/module"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
@@ -170,7 +171,7 @@ type BootstrapResponse struct {
 	SupportAccess *SupportActiveResponse `json:"support_access,omitempty"`
 	// AIConfig is the AI setup summary, as GET /findings/ai-triage/config
 	// returns it (mode, provider, model, availability; never a secret). Only
-	// with findings:read and ai_triage:read and the ai_triage module on.
+	// with findings:read and ai:runs:read and the ai_triage module on.
 	AIConfig any `json:"ai_config,omitempty"`
 	// Assistant is the body of GET /assistant/status: whether the shell shows
 	// the assistant. Only for a person's own session.
@@ -211,9 +212,9 @@ type BootstrapSession struct {
 	// EASMReviewCount is EASMHandler.ReviewCount (nil when the review queue
 	// is not wired).
 	EASMReviewCount func(ctx context.Context, tenantID shared.ID) (int, error)
-	// PendingApprovalCount is the pending count of GET /approvals for the
-	// request's caller (data scope from ctx); nil when approvals are not
-	// wired.
+	// PendingApprovalCount is the number of approvals waiting for the
+	// request's caller to decide (`to_decide` of GET /approvals?queue=review;
+	// data scope from ctx); nil when approvals are not wired.
 	PendingApprovalCount func(ctx context.Context, tenantID shared.ID) (int, error)
 	// ReadyToCloseCount is the total of GET /findings/closure/proposals for
 	// the request's caller (data scope from ctx); nil when not wired.
@@ -481,7 +482,8 @@ func (h *BootstrapHandler) Bootstrap(w http.ResponseWriter, r *http.Request) {
 	// Build response
 	resp := BootstrapResponse{
 		Permissions: BootstrapPermissions{
-			List:    permissions,
+			// Both spellings of the renamed ones (permission_handler.go).
+			List:    aiperm.WithBothSpellings(permissions),
 			Version: permVersion,
 		},
 		Modules:    h.buildModulesResponse(enabledModules, userPermissions, isAdmin),
@@ -675,7 +677,7 @@ func (h *BootstrapHandler) addSession(r *http.Request, resp *BootstrapResponse, 
 		})
 	}
 	// The same gates as GET /findings/ai-triage/config: findings:read and
-	// ai_triage:read, and the ai_triage module on for the tenant.
+	// ai:runs:read, and the ai_triage module on for the tenant.
 	if h.session.AIConfig != nil &&
 		middleware.HasPermission(ctx, permission.FindingsRead.String()) &&
 		middleware.HasPermission(ctx, permission.AITriageRead.String()) &&

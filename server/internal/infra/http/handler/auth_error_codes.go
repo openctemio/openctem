@@ -9,6 +9,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/auth"
 	tenantapp "github.com/openctemio/openctem/server/internal/app/tenant"
 	"github.com/openctemio/openctem/server/pkg/apierror"
+	"github.com/openctemio/openctem/server/pkg/domain/mfa"
 	"github.com/openctemio/openctem/server/pkg/domain/session"
 	tenantdom "github.com/openctemio/openctem/server/pkg/domain/tenant"
 	"github.com/openctemio/openctem/server/pkg/jwt"
@@ -57,6 +58,10 @@ const (
 	codeMFANoOwnSignIn          apierror.Code = "MFA_NO_OWN_SIGN_IN"
 	codeSSOBreakGlassNeedsMFA   apierror.Code = "SSO_BREAK_GLASS_NEEDS_MFA"
 	codeMFAAlreadyEnabled       apierror.Code = "MFA_ALREADY_ENABLED"
+	codeSetupCodeInvalid        apierror.Code = "SETUP_CODE_INVALID"
+	codeSetupCodeNeeded         apierror.Code = "SETUP_CODE_NEEDED"
+	codeSetupCodeLimit          apierror.Code = "SETUP_CODE_LIMIT"
+	codeFactorCountsElsewhere   apierror.Code = "MFA_COUNTS_ELSEWHERE"
 	codeMFANotEnabled           apierror.Code = "MFA_NOT_ENABLED"
 	codeMFANoPendingSetup       apierror.Code = "MFA_NO_PENDING_SETUP"
 	codeMFAUnavailable          apierror.Code = "MFA_UNAVAILABLE"
@@ -171,6 +176,9 @@ var authErrorTable = []authErrorEntry{
 	{e(auth.ErrMFAAlreadyEnabled), http.StatusConflict, codeMFAAlreadyEnabled, "Two-factor authentication is already enabled.", ""},
 	{e(auth.ErrMFANotEnabled), http.StatusBadRequest, codeMFANotEnabled, "Two-factor authentication is not enabled.", ""},
 	{e(auth.ErrMFANoPendingSetup), http.StatusBadRequest, codeMFANoPendingSetup, "Start two-factor setup first.", ""},
+	{e(auth.ErrSetupCodeInvalid), http.StatusBadRequest, codeSetupCodeInvalid, "This code is wrong or has expired.", ""},
+	{e(mfa.ErrProofCodeLimit), http.StatusTooManyRequests, codeSetupCodeLimit, "Too many codes were sent. Try again later.", ""},
+	{e(auth.ErrFactorCountsElsewhere), http.StatusForbidden, codeFactorCountsElsewhere, "Your authenticator counts only in some of your organizations, so it cannot be used to change your account. Set it up again with your password, or ask your platform administrator to reset it.", ""},
 	{e(auth.ErrMFAUnavailable), http.StatusServiceUnavailable, codeMFAUnavailable, "Two-factor authentication is not available on this server.", ""},
 
 	// Sessions and tokens. A malformed, forged or expired refresh JWT (or any

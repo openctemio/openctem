@@ -10,6 +10,11 @@ vi.mock('../api/use-sso-changes', async (orig) => ({
 }))
 vi.mock('@/context/tenant-provider', () => ({ useTenant: () => ({ currentTenant: { id: 't1' } }) }))
 
+const sso = vi.hoisted(() => ({ setup: undefined as Record<string, unknown> | undefined }))
+vi.mock('@/features/organization-sso/api/use-organization-sso', () => ({
+  useOrganizationSSO: () => ({ data: sso.setup ? { setup: sso.setup } : undefined }),
+}))
+
 const change = {
   id: 'c1',
   kind: 'idp_update',
@@ -75,6 +80,32 @@ describe('Sign-in changes that were closed with their connection', () => {
     expect(screen.getByText(text)).toBeInTheDocument()
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
     expect(screen.queryByText('Nothing to approve')).not.toBeInTheDocument()
+  })
+})
+
+describe('A turned-off connection, when an owner may set it up', () => {
+  beforeEach(() => {
+    state.data = {
+      changes: [],
+      closed: [{ ...change, status: 'superseded', closed_reason: 'connection_turned_off' }],
+    }
+    sso.setup = undefined
+  })
+
+  it('points to preparing it again', () => {
+    sso.setup = { allowed: true, reason: null, locked: null }
+    render(<SSOChangeApprovals canDecide />)
+    expect(screen.getByText(/Prepare and test it again to turn it on\./)).toBeInTheDocument()
+    expect(screen.queryByText(/ask your platform administrator/)).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['set by the platform', { allowed: false, reason: 'set_by_platform', locked: null }],
+    ['locked', { allowed: true, reason: null, locked: { at: lock.at, reason: 'x' } }],
+  ])('keeps asking the platform administrator when %s', (_why, setup) => {
+    sso.setup = setup
+    render(<SSOChangeApprovals canDecide />)
+    expect(screen.getByText(/ask your platform administrator/)).toBeInTheDocument()
   })
 })
 

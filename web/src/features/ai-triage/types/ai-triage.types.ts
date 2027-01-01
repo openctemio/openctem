@@ -111,7 +111,7 @@ export interface AITriageResult {
   automatic?: boolean
   /** The automation that asked, for a reader who may open it. */
   rule?: { id: string; name: string }
-  /** What the question was asked with; absent without ai_triage:read and for older answers. */
+  /** What the question was asked with; absent without ai:runs:read and for older answers. */
   settings?: AnswerSettings
   /** The last completed analysis while this one, the latest, is not completed. */
   lastAnswer?: AITriageResult

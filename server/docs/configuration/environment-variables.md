@@ -14,7 +14,7 @@ admin console and the organization settings.
 
 ## API server
 
-Read by the API server at start-up (`server`). The server refuses to start when a variable under one of its prefixes is a likely misspelling of a listed name, or when a typed value does not parse; `server -check-config` runs the same checks without starting.
+Read by the API server at start-up (`server`). The server refuses to start when a variable under one of its prefixes is a likely misspelling of a listed name, or when a typed value does not parse; `server -check-config` runs the same checks without starting, including for a setting of a removed feature that is still set.
 
 Prefixes the API owns: `APP_`, `BRAND_`, `SERVER_`, `DB_`, `REDIS_`, `LOG_`, `AUTH_`, `SSO_`, `OAUTH_`, `KEYCLOAK_`, `CORS_`, `RATE_LIMIT_`, `SMTP_`, `STORAGE_`, `SENSOR_`, `INGEST_`, `SCOPE_`, `CERT_MONITOR_`, `EASM_`, `ASSET_`, `ADMIN_AUDIT_`, `ADMIN_SESSION_`, `AUDIT_`, `METRICS_`, `MCP_`, `AI_`, `WORKER_`, `PROGRAMFEED_`, `VULNFEED_`, `CAPTCHA_`, `SIGNER_`, `OPENCTEM_HTTPSEC_`, `TENANT_`, `INVITATION_`, `SELF_SERVICE_`, `INTERNAL_API_`, `ACCOUNT_PORTAL_`, `VERSION_CHECK_`, `SYSTEM_`.
 
@@ -120,7 +120,8 @@ Prefixes the API owns: `APP_`, `BRAND_`, `SERVER_`, `DB_`, `REDIS_`, `LOG_`, `AU
 | `LOG_SAMPLING_ENABLED` | bool | `false` |  |  | Sample repeated log records (same level and message) to bound log volume. |
 | `LOG_SAMPLING_RATE` | float | `0.1` |  |  | Fraction (0.0 to 1.0) of records kept above the threshold. |
 | `LOG_SAMPLING_THRESHOLD` | int | `100` |  |  | Identical records per second always written before sampling starts. |
-| `LOG_SLOW_REQUEST_SECONDS` | int | `5` |  |  | A request slower than this is logged at WARN as `slow http request`. `0` turns it off. |
+| `LOG_SLOW_DB_CALL_MS` | int | `2000` |  |  | A database call that takes this many milliseconds or longer is logged as `slow database call` with the function that made it, without statement text. At most 20 lines a minute. `0` turns it off. |
+| `LOG_SLOW_REQUEST_SECONDS` | int | `2` |  |  | A request slower than this is logged at WARN as `slow http request`, with its route and its database calls and time. Downloads and streams are left out. `0` turns it off. |
 
 ### Encryption keys
 
@@ -146,10 +147,10 @@ Prefixes the API owns: `APP_`, `BRAND_`, `SERVER_`, `DB_`, `REDIS_`, `LOG_`, `AU
 | `AUTH_EMAIL_VERIFICATION_DURATION` | duration | `24h` |  |  | Lifetime of an email verification link. |
 | `AUTH_JWT_ISSUER` | string | `api` |  |  | `iss` claim of issued tokens. |
 | `AUTH_JWT_SECRET` | string | empty |  | yes | HMAC secret that signs session tokens. Unset: derived from `APP_ENCRYPTION_KEY` (HKDF, 64 bytes), so rotating the encryption key also signs every user out; set it (at least 64 characters in production: `openssl rand -hex 64`) to rotate the two independently. Changing it signs every user out. |
-| `AUTH_LOCKOUT_DURATION` | duration | `15m` |  |  | How long the first lock of an account lasts. Each further run of `AUTH_MAX_LOGIN_ATTEMPTS` failures doubles it, up to 24 hours. |
+| `AUTH_LOCKOUT_DURATION` | duration | `15m` |  |  | How long the first pause after wrong sign-in tries lasts. Each further run of `AUTH_MAX_LOGIN_ATTEMPTS` failures doubles it, up to 24 hours. The count shared by places never used for a sign-in pauses four times as long. |
 | `AUTH_MAX_ACTIVE_SESSIONS` | int | `10` |  |  | Concurrent sessions per user. |
 | `AUTH_MFA_FLOOR` | string | empty |  |  | Default of the console setting auth.mfa (the lowest two-factor requirement of every organization, which an organization may only raise) until a super admin stores a value: `none`, `admins` (owners, administrators and members holding a privileged role) or `everyone`. Unset: `admins`. An installation that already had users when this setting shipped keeps `none` until its operator raises it (a seeded row); a managed service (`MANAGED_SERVICE=true`) ignores that seed. People get 14 days (existing members) or 7 days (new accounts) before sign-in is gated; creating API keys, sensor tokens and integration secrets needs a second factor from the start. |
-| `AUTH_MAX_LOGIN_ATTEMPTS` | int | `5` |  |  | Failed sign-ins before the account is locked. This many failures age away for each 24 hours without a failure or a lock. |
+| `AUTH_MAX_LOGIN_ATTEMPTS` | int | `5` |  |  | Failed tries from one browser or network before sign-in from it pauses. Places never used for a sign-in share four times this number. One run of failures ages away for each 24 hours without a failure or a pause. |
 | `AUTH_PASSWORD_MIN_LENGTH` | int | `12` |  |  | Minimum password length. At least 6; at least 8 in production. |
 | `AUTH_PASSWORD_REQUIRE_LOWERCASE` | bool | `true` |  |  | Require a lowercase letter. |
 | `AUTH_PASSWORD_REQUIRE_NUMBER` | bool | `true` |  |  | Require a digit. |
@@ -336,6 +337,7 @@ Prefixes the API owns: `APP_`, `BRAND_`, `SERVER_`, `DB_`, `REDIS_`, `LOG_`, `AU
 |---|---|---|---|---|---|
 | `VERSION_CHECK_ENABLED` | bool | `true` |  |  | Daily version check: one anonymous download of the signed release feed (no instance id, version or counts), compared with the running version on the instance; the platform console shows newer and security releases. `false` stops the download; offline import in the console still works. See `docs/architecture/version-check.md`. |
 | `VERSION_CHECK_URL` | url | `https://github.com/openctemio/openctem/releases/latest/download/openctem-releases.json` |  |  | Where the version check reads the signed release feed (https only). Point it at an internal mirror if needed; the signature, not the host, is trusted. A mirror on a private address also needs the private egress allowlist. |
+| `OPENCTEM_INSTALL_KIND` | string | empty |  |  | How the platform was installed: the console uses it to show the matching command when the platform cannot download the threat feeds itself. Set by the Compose file (`compose`) and the install kit (`kit`). Unset or any other value: the console shows both commands. |
 | `CERT_MONITOR_ENABLED` | bool | `true` |  |  | Certificate Transparency discovery sweep (passive, public data). The platform makes no CT request itself: each domain is a lookup job (`lookup.ct@1`) that a platform (instance-scope) sensor answers, so the sweep runs only while such a sensor is connected and otherwise reports `needs_platform_sensor`. The CT sources and the optional Cert Spotter key are that sensor's settings (`SENSOR_CT_*`). Certificate Transparency names still reach the inventory through the passive subdomain discovery that runs on sensors. |
 | `CERT_MONITOR_INTERVAL` | duration | `24h` |  |  | How often the CT sweep runs. |
 | `CERT_MONITOR_MAX_DOMAINS_PER_RUN` | int | `50` |  |  | Domains of one organization queried per sweep; the rest rotate in on later runs. |
@@ -614,6 +616,7 @@ Read by `server/deploy/docker-compose.yml` from its `.env` file.
 | `PG_MAX_WAL_SIZE` | string | `2GB` |  |  | PostgreSQL `max_wal_size` of the bundled database. |
 | `PG_SHM_SIZE` | string | `256m` |  |  | Size of `/dev/shm` of the bundled database container, shared by parallel queries. |
 | `PG_TOAST_COMPRESSION` | string | `lz4` |  |  | Compression of large values (jsonb, text) in the bundled database: `lz4` or `pglz`. |
+| `PG_LOG_SLOW_MS` | string | `-1` |  |  | Log each statement of the bundled database that takes this many milliseconds or longer, without parameter values. `-1` is off. |
 | `API_VERSION` | string | `OPENCTEM_VERSION` |  |  | Per-image tag override. Leave unset. |
 | `UI_VERSION` | string | `OPENCTEM_VERSION` |  |  | Per-image tag override. Leave unset. |
 | `CONSOLE_VERSION` | string | `OPENCTEM_VERSION` |  |  | Per-image tag override. Leave unset. |

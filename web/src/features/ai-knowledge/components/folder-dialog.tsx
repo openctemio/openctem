@@ -23,6 +23,7 @@ import { TeamPicker } from '@/features/organization/components/team-picker'
 import { useDiscardPrompt } from '@/features/shared/components/forms'
 import { getErrorMessage } from '@/lib/api/error-handler'
 
+import { restrictedNote } from '../lib/file-state'
 import {
   knowledge,
   type KnowledgeDataClass,
@@ -166,6 +167,9 @@ export function FolderDialog({
                   },
                 ]}
               />
+              {dataClass === 'restricted' && (
+                <p className="text-sm text-muted-foreground">{restrictedNote(t, readers)}</p>
+              )}
             </div>
           </DialogBody>
           <DialogSubmitError message={error} />

@@ -29,6 +29,25 @@ const (
 // only when connection wrote them, and without a word about the others.
 type Comments interface {
 	NewestComments(ctx context.Context, tenantID shared.ID, findings []shared.ID, connection shared.ID, limit int) (map[shared.ID]vulnerability.NewestComments, error)
+	// Comment is one of them under the same rule, nil when it is not.
+	Comment(ctx context.Context, tenantID, finding, comment, connection shared.ID) (*vulnerability.CommentNote, error)
+}
+
+// CommentText is one comment of f as Read gives the comments: "" when it may
+// not leave, or connection may not read it. The caller has checked that the
+// person may read f and that its details may leave.
+func (s *Service) CommentText(ctx context.Context, f *vulnerability.Finding, comment, connection shared.ID) (text string, author shared.ID, suspicious bool, err error) {
+	if s.comments == nil || !Shared(f) || leakedSecret(f) && !recognizable(f) {
+		return "", shared.ID{}, false, nil
+	}
+	n, err := s.comments.Comment(ctx, f.TenantID(), f.ID(), comment, connection)
+	if err != nil || n == nil {
+		return "", shared.ID{}, false, err
+	}
+	b := newBuilder(f)
+	name := string(PartComments)
+	text = b.short(name, b.cleaned(name, n.Content), MaxComment)
+	return text, n.AuthorID, len(b.d.Suspicious) > 0, nil
 }
 
 // Steps reads the newest steps of the history of findings.
