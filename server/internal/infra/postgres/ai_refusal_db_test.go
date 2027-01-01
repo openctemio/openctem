@@ -109,11 +109,58 @@ func TestAIConnectionRefusalNotices_DB(t *testing.T) {
 	}
 
 	// A refusal nobody called into for a week is over: the next one is told.
-	observe(own, llm.RefusalModel)
-	want(3, 2)
-	if _, err := db.ExecContext(ctx, `UPDATE ai_connection_refusals SET last_at = last_at - interval '8 days'`); err != nil {
-		t.Fatal(err)
+	age := func(by string) {
+		t.Helper()
+		if _, err := db.ExecContext(ctx, `UPDATE ai_connection_refusals SET last_at = last_at - $1::interval, noticed_at = noticed_at - $1::interval`, by); err != nil {
+			t.Fatal(err)
+		}
 	}
-	observe(own, llm.RefusalKey)
+
+	// A provider that flaps: no second refusal notice within a day, and so no
+	// second end. A refusal that is still there after a day is told.
+	for range 3 {
+		observe(own, llm.RefusalCredit)
+		observe(own, llm.RefusalNone)
+	}
+	observe(own, llm.RefusalCredit)
+	want(2, 2)
+	age("25 hours")
+	observe(own, llm.RefusalCredit)
+	want(3, 2)
+	observe(own, llm.RefusalNone)
 	want(4, 2)
+
+	// A refusal nobody called into for a week is over: the next one is told.
+	age("25 hours")
+	observe(own, llm.RefusalCredit)
+	want(5, 2)
+	age("8 days")
+	observe(own, llm.RefusalKey)
+	want(6, 2)
+	observe(own, llm.RefusalNone)
+	want(7, 2)
+
+	// A missing model: another model's answer does not end it, so alternating
+	// the two says nothing more.
+	age("25 hours")
+	missing := llm.Outcome{Connection: own.Connection, Model: "model-a", TenantID: own.TenantID}
+	working := llm.Outcome{Connection: own.Connection, Model: "model-b", TenantID: own.TenantID}
+	for range 3 {
+		observe(missing, llm.RefusalModel)
+		observe(working, llm.RefusalNone)
+		age("25 hours")
+	}
+	want(8, 2)
+	observe(missing, llm.RefusalNone)
+	want(9, 2)
+
+	// The platform's ordinary and internal connections do not clear each other.
+	age("25 hours")
+	internal := llm.Outcome{Connection: "platform-internal"}
+	observe(platform, llm.RefusalCredit)
+	want(9, 3)
+	observe(internal, llm.RefusalNone)
+	want(9, 3)
+	observe(platform, llm.RefusalNone)
+	want(9, 4)
 }

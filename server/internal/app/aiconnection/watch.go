@@ -26,19 +26,26 @@ import (
 // refusal after that is told as a new one.
 const QuietEnds = 7 * 24 * time.Hour
 
+// NoticeGap is the least time between two refusal notices about one connection,
+// so a provider that flaps does not flood anybody.
+const NoticeGap = 24 * time.Hour
+
 // settingsPath is where an organization's administrator changes its connection.
 const settingsPath = "/settings/ai?tab=provider"
 
 // Store remembers which connections are refused. A nil tenant is the platform's
-// connection.
+// connection. model is empty for what concerns the whole connection (credit,
+// key) and names the model when only that model is missing.
 type Store interface {
 	// Refused records a refused call and claims the notice: tell is true for
-	// one caller until NotTold gives it back.
-	Refused(ctx context.Context, connection string, tenantID *shared.ID, reason string, now, quietBefore time.Time) (tell bool, err error)
+	// one caller until NotTold gives it back, and never within NoticeGap of the
+	// connection's last notice.
+	Refused(ctx context.Context, connection, model string, tenantID *shared.ID, reason string, now, quietBefore, noticeBefore time.Time) (tell bool, err error)
 	// NotTold gives the claim back: the notice did not reach anybody.
-	NotTold(ctx context.Context, connection string, tenantID *shared.ID) error
-	// Answered forgets the refusal; told says whether anybody heard of it.
-	Answered(ctx context.Context, connection string, tenantID *shared.ID) (told bool, err error)
+	NotTold(ctx context.Context, connection, model string, tenantID *shared.ID) error
+	// Answered ends the refusals of the connection and of the model that
+	// answered; told says whether anybody heard of one.
+	Answered(ctx context.Context, connection, model string, tenantID *shared.ID, now time.Time) (told bool, err error)
 }
 
 // Admins lists an organization's administrators.
@@ -78,7 +85,7 @@ func (w *Watch) Observe(ctx context.Context, o llm.Outcome) {
 		tenantID = &id
 	}
 	if o.Refusal == llm.RefusalNone {
-		told, err := w.store.Answered(ctx, o.Connection, tenantID)
+		told, err := w.store.Answered(ctx, o.Connection, o.Model, tenantID, w.now().UTC())
 		if err != nil {
 			w.log.Warn("clear a refused AI connection", "error", logger.SanitizeError(err))
 			return
@@ -95,7 +102,12 @@ func (w *Watch) Observe(ctx context.Context, o llm.Outcome) {
 		return
 	}
 	now := w.now().UTC()
-	tell, err := w.store.Refused(ctx, o.Connection, tenantID, string(o.Refusal), now, now.Add(-QuietEnds))
+	// Only the same model's answer ends a missing model.
+	model := ""
+	if o.Refusal == llm.RefusalModel {
+		model = o.Model
+	}
+	tell, err := w.store.Refused(ctx, o.Connection, model, tenantID, string(o.Refusal), now, now.Add(-QuietEnds), now.Add(-NoticeGap))
 	if err != nil {
 		w.log.Warn("record a refused AI connection", "error", logger.SanitizeError(err))
 		return
@@ -107,7 +119,7 @@ func (w *Watch) Observe(ctx context.Context, o llm.Outcome) {
 		if !errors.Is(err, adminnotice.ErrNoChannel) {
 			w.log.Warn("AI connection refused, notice not delivered; tried again at the next call", "error", logger.SanitizeError(err))
 		}
-		if err := w.store.NotTold(ctx, o.Connection, tenantID); err != nil {
+		if err := w.store.NotTold(ctx, o.Connection, model, tenantID); err != nil {
 			w.log.Warn("give back the AI connection notice", "error", logger.SanitizeError(err))
 		}
 	}

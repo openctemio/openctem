@@ -21,11 +21,17 @@ const (
 type Outcome struct {
 	// Connection names the connection; it holds no address and no key.
 	Connection string
+	// Model is the model the call named.
+	Model string
 	// TenantID is the organization whose own connection it is, empty for the
 	// platform's.
 	TenantID string
 	Refusal  Refusal
 }
+
+// platformInternalConnection is the platform's provider for a request that may
+// hold real data: what it says does not clear the ordinary one, nor the reverse.
+const platformInternalConnection = "platform-internal"
 
 // outcomeTime bounds what is done with an outcome.
 const outcomeTime = 10 * time.Second
@@ -56,7 +62,7 @@ func (p *observedProvider) Complete(ctx context.Context, req CompletionRequest) 
 	if report == nil {
 		return res, err
 	}
-	o := Outcome{Connection: p.conn, TenantID: p.tenantID}
+	o := Outcome{Connection: p.conn, Model: p.Provider.Model(), TenantID: p.tenantID}
 	switch {
 	case err == nil:
 	case errors.Is(err, ErrQuota):

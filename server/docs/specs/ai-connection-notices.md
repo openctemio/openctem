@@ -11,11 +11,20 @@ are told once when it begins and once when it ends.
   refused question say nothing about the connection and are ignored. The
   connection test in the settings is not counted.
 - **One connection, one state.** The state is kept per connection: an
-  organization's own key or model, the installation's console or environment
-  connection, or the platform budget connection.
+  organization's own key or model, the installation's connection, and the
+  installation's connection for requests that may hold real data. The last two
+  never clear each other.
+- **A missing model is kept per model.** No credit and a refused key concern
+  the whole connection and end at its next answer. A missing model ends only
+  when that same model answers; another model's answer says nothing about it.
+  If the model is changed instead, no end notice is sent and the quiet end
+  below closes the state.
 - **One notice when it begins.** The first refused call claims the notice.
-  Later calls and other replicas send nothing. A changed reason (credit, then
-  key) is a new notice. If delivery fails, the next refused call tries again.
+  Later calls and other replicas send nothing, also when the reason changes
+  from credit to key. If delivery fails, the next refused call tries again.
+- **Once a day at most.** Two refusal notices about one connection are at least
+  24 hours apart. A connection that refuses again within that time is told at
+  its next refused call after it.
 - **One notice when it ends.** The first call the connection answers after a
   notice sends "answers again". Without a notice before, nothing is sent.
 - **Quiet end.** After seven days without a refused call the state is treated
@@ -43,6 +52,7 @@ asking again.
 
 ## Storage
 
-`ai_connection_refusals` holds one row per refusing connection: reason, since,
-last refused call, and whether people were told. The row is removed when the
-connection answers.
+`ai_connection_refusals` holds one row per connection, and one per missing
+model: reason, since, last refused call, whether people were told, when the
+last notice was sent and when it ended. The row stays after the end so the
+once-a-day rule holds.

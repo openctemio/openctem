@@ -14,6 +14,8 @@ type ends struct {
 	err error
 }
 
+func (e ends) Model() string { return "m1" }
+
 func (e ends) Complete(context.Context, CompletionRequest) (*CompletionResponse, error) {
 	return nil, e.err
 }
@@ -44,6 +46,48 @@ func TestOutcome_ReportsWhatConcernsTheConnection(t *testing.T) {
 		if fmt.Sprint(got) != fmt.Sprint(tc.want) {
 			t.Errorf("%s: reported %q, want %q", name, got, tc.want)
 		}
+	}
+}
+
+// A missing model is told per model, so the outcome names it; the platform's
+// connection for real data is its own.
+func TestOutcome_NamesTheModelAndTheInternalConnection(t *testing.T) {
+	f := &Factory{}
+	var got Outcome
+	f.SetOutcome(func(_ context.Context, o Outcome) { got = o })
+	p, _ := f.observed(ends{err: ErrModelNotAvailable}, nil, platformBudgetScope, "")
+	_, _ = p.Complete(context.Background(), CompletionRequest{})
+	if got.Model != "m1" {
+		t.Errorf("model %q, want m1", got.Model)
+	}
+
+	src := &internalSource{mark: "m1", spec: Spec{Provider: ProviderOpenAICompatible, Model: "m", BaseURL: internalModelURL, AllowPrivate: true}}
+	f = NewFactory(config.AITriageConfig{TimeoutSeconds: 1, RateLimitRPM: 60})
+	f.SetPlatformSource(src)
+	name := func(mark string) string {
+		t.Helper()
+		p, err := f.createInternalProvider(platformBudgetScope, "t1", mark)
+		if mark == "" {
+			p, err = f.createPlatformProvider(platformBudgetScope, "t1")
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		for {
+			switch w := p.(type) {
+			case *observedProvider:
+				return w.conn
+			case *placedProvider:
+				p = w.Provider
+			case *rateLimitedProvider:
+				p = w.Provider
+			default:
+				t.Fatalf("%T is not observed", p)
+			}
+		}
+	}
+	if internal, ordinary := name("m1"), name(""); internal == ordinary {
+		t.Errorf("the internal and the ordinary connection are both %q", internal)
 	}
 }
 

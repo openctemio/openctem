@@ -273,7 +273,7 @@ func (f *Factory) createInternalProvider(scope, tenantID, mark string) (Provider
 		p = &internalModelProvider{Provider: p, source: src, mark: mark, spec: spec}
 	}
 	c, _ := f.platformSource.PlatformConnection(ctx)
-	p, err = f.observed(p, err, platformBudgetScope, "")
+	p, err = f.observed(p, err, platformInternalConnection, "")
 	p, err = f.tenantShare(f.rateLimited(p, err, scope, c.PerMinute, spec.Provider))(tenantID, c)
 	// The same connection as the platform's provider without a mark: one count.
 	return f.placed(p, err, scope, tenantID, placesArg(c.Parallel, spec.Provider))
