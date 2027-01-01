@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
@@ -48,8 +50,31 @@ func (h *AssetImportHandler) auditImport(r *http.Request, source string, result 
 		WithMetadata("created", result.AssetsCreated).
 		WithMetadata("updated", result.AssetsUpdated).
 		WithMetadata("skipped", result.AssetsSkipped).
+		WithMetadata("failed", result.RowsFailed).
+		WithMetadata("conflicts", result.ConflictsTotal).
 		WithMetadata("errors", len(result.Errors))
-	actx := auditapp.AuditContext{
+	auditapp.RecordOrWarn(r.Context(), h.logger, h.auditService, importAuditContext(r), event)
+}
+
+// auditImportedUpdate records the change of one existing asset, as an edit of
+// it does (field names only).
+func (h *AssetImportHandler) auditImportedUpdate(r *http.Request, source string, assetID shared.ID, name string, fields []string) {
+	if h.auditService == nil {
+		return
+	}
+	event := auditapp.NewSuccessEvent(auditdom.ActionAssetUpdated, auditdom.ResourceTypeAsset, assetID.String()).
+		WithResourceName(name).
+		WithMessage("Asset updated by an import").
+		WithSeverity(auditdom.SeverityForAction(auditdom.ActionAssetUpdated)).
+		WithMetadata("source", source).
+		WithMetadata("fields", fields)
+	// What was written is recorded even when the caller has gone away.
+	ctx := context.WithoutCancel(r.Context())
+	auditapp.RecordOrWarn(ctx, h.logger, h.auditService, importAuditContext(r), event)
+}
+
+func importAuditContext(r *http.Request) auditapp.AuditContext {
+	return auditapp.AuditContext{
 		TenantID:   middleware.GetTenantID(r.Context()),
 		ActorID:    middleware.GetUserID(r.Context()),
 		ActorEmail: auditActorEmail(r.Context()),
@@ -57,7 +82,6 @@ func (h *AssetImportHandler) auditImport(r *http.Request, source string, result 
 		UserAgent:  r.UserAgent(),
 		RequestID:  middleware.GetRequestID(r.Context()),
 	}
-	auditapp.RecordOrWarn(r.Context(), h.logger, h.auditService, actx, event)
 }
 
 // NewAssetImportHandler creates a new AssetImportHandler.
@@ -71,7 +95,7 @@ const MaxAssetCSVImportBody = 50 << 20
 
 // ImportCSV handles POST /api/v1/assets/import/csv
 // @Summary      Import assets from CSV
-// @Description  Creates assets from a CSV body (at most 50 MB); rows whose asset exists are skipped. An import that runs out of request time answers 503 IMPORT_UNFINISHED with what it wrote; sending the same file again continues. Needs assets:write and assets:import.
+// @Description  Imports assets from a CSV body (at most 50 MB and 100000 rows; a longer file is refused and nothing is written). Columns: name, type, sub_type, description, tags (separated by ;), properties (a JSON object), criticality, owner; other columns are listed in columns_ignored. A row whose asset exists fills its empty description, missing properties and owner and adds its tags; it never writes over a value, and each differing value is listed in conflicts. Every row is counted as created, updated, skipped (nothing to add) or failed. Assets outside the caller's data scope and new assets a scope exclusion covers are not written. An import that runs out of request time answers 503 IMPORT_UNFINISHED with what it wrote; sending the same file again continues. Needs assets:write and assets:import.
 // @Tags         Assets
 // @Accept       text/csv
 // @Produce      json
@@ -95,7 +119,13 @@ func (h *AssetImportHandler) ImportCSV(w http.ResponseWriter, r *http.Request) {
 		}
 		return nil
 	}
-	result, err := h.service.ImportCSVAssetsGuarded(r.Context(), tenantID, r.Body, guard)
+	result, err := h.service.ImportCSVAssetsWith(r.Context(), tenantID, r.Body, asset.ImportOptions{
+		Guard:   guard,
+		ActorID: middleware.GetUserID(r.Context()),
+		Updated: func(assetID shared.ID, name string, fields []string) {
+			h.auditImportedUpdate(r, "csv", assetID, name, fields)
+		},
+	})
 	if err != nil {
 		var tooLarge *http.MaxBytesError
 		if errors.As(err, &tooLarge) {
@@ -122,7 +152,7 @@ func (h *AssetImportHandler) ImportCSV(w http.ResponseWriter, r *http.Request) {
 func writeImportUnfinished(w http.ResponseWriter, result *asset.AssetImportResult) {
 	w.Header().Set("Retry-After", "1")
 	apierror.New(http.StatusServiceUnavailable, apierror.CodeImportUnfinished, fmt.Sprintf(
-		"The import stopped before the end of the file: %d rows handled, %d assets created. Send the same file again to continue.",
-		result.RowsRead, result.AssetsCreated,
+		"The import stopped before the end of the file: %d rows handled, %d assets created, %d updated. Send the same file again to continue.",
+		result.RowsRead, result.AssetsCreated, result.AssetsUpdated,
 	)).WithDetails(result).WriteJSON(w)
 }
