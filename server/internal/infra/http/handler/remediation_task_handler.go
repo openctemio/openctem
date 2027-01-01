@@ -311,7 +311,7 @@ func parseOptID(field, s string) (*shared.ID, error) {
 // @Param        search       query  string  false  "Title search; for a caller who may read findings, also the asset name, file or CVE id of a member finding they may see"
 // @Param        view         query  string  false  "decide (live, nobody assigned; needs findings:remediation:write), doing (live, assigned) or done"
 // @Param        unassigned   query  boolean false  "true keeps tasks with no person and no group"
-// @Param        source       query  string  false  "Comma list of finding sources (sast, sca, secret, ...)"
+// @Param        source       query  string  false  "Comma list of finding sources (sast, sca, secret, ...); needs findings:read (else 403)"
 // @Param        via          query  string  false  "any: tasks any AI agent made or worked on; a label id: tasks of that AI agent or API key"
 // @Param        sort         query  string  false  "urgency (default with view), deadline (default without), risk, updated or created; urgency rows carry why_urgent"
 // @Param        page         query  int     false  "Page number" default(1)

@@ -23,8 +23,9 @@ import (
 const maxListSources = 16
 
 // listViewParams reads view, unassigned and source, and decides what the
-// caller's rights add: place search and why_urgent read findings, and the
-// tab of work waiting for a decision is for those who may decide it.
+// caller's rights add: the source filter, place search and why_urgent read
+// findings, and the tab of work waiting for a decision is for those who may
+// decide it.
 func listViewParams(w http.ResponseWriter, r *http.Request, f *remediation.TaskFilter) bool {
 	q := r.URL.Query()
 	if v := q.Get("view"); v != "" {
@@ -49,7 +50,12 @@ func listViewParams(w http.ResponseWriter, r *http.Request, f *remediation.TaskF
 		}
 		f.Unassigned = b
 	}
+	reads := middleware.HasPermission(r.Context(), permission.FindingsRead.String())
 	if s := q.Get("source"); s != "" {
+		if !reads {
+			apierror.Forbidden("you may not read findings, so you cannot filter by their source").WriteJSON(w)
+			return false
+		}
 		parts := strings.Split(s, ",")
 		if len(parts) > maxListSources {
 			apierror.BadRequest("too many sources").WriteJSON(w)
@@ -64,7 +70,6 @@ func listViewParams(w http.ResponseWriter, r *http.Request, f *remediation.TaskF
 			f.Sources = append(f.Sources, string(src))
 		}
 	}
-	reads := middleware.HasPermission(r.Context(), permission.FindingsRead.String())
 	f.SearchPlaces = reads
 	f.WhyUrgent = reads && f.Sort == remediation.TaskSortUrgency
 	return true

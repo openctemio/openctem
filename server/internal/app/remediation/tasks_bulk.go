@@ -105,7 +105,9 @@ func (s *TaskService) BulkUpdateTasks(ctx context.Context, in BulkUpdateTasksInp
 		out = append(out, res)
 	}
 	slices.SortFunc(handedOver, func(a, b shared.ID) int { return strings.Compare(a.String(), b.String()) })
-	s.tellOwners(ctx, ch.TenantID, handedOver, ch.ActorID, assignedNews)
+	// A task is handed over even when the request was cut off later, so its
+	// new owner is still told.
+	s.tellOwners(context.WithoutCancel(ctx), ch.TenantID, handedOver, ch.ActorID, assignedNews)
 	return out, nil
 }
 

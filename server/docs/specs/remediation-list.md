@@ -13,6 +13,14 @@ Every figure, order key, reason, filter and search result is computed over the f
 scope and pentest campaign membership). A hidden finding changes nothing the reader is told. A task with none of
 their findings is not listed.
 
+Who may not read findings (`findings:read`) still lists tasks, but gets nothing that says what the findings are:
+
+| Asked for | Answer without `findings:read` |
+|---|---|
+| `source=` | `403` |
+| `search=` | matches task and action titles only |
+| `sort=urgency` (the default with `view`) | the rows in urgency order, with no `why_urgent` |
+
 ## Views
 
 `GET /api/v1/remediation/tasks?view=`
@@ -57,7 +65,8 @@ next row (the last row of a page is compared with the first of the next). Equal 
 
 ## Filters and search
 
-- `unassigned=true`, `overdue=true`, `source=` (comma-separated finding sources, at most 16).
+- `unassigned=true`, `overdue=true`, `source=` (comma-separated finding sources, at most 16; needs
+  `findings:read`).
 - `search=` matches the task and action titles. With `findings:read` it also matches the file path, the CVE id and
   the asset name of a task's open or closed member findings.
 
@@ -76,11 +85,15 @@ next row (the last row of a page is compared with the first of the next). Equal 
 - A new owner gets one notice for the whole change.
 - A new owner who cannot see some of the findings needs `confirm_owner_access` and `findings:assign`. Without both,
   the answer is `422` with `details.tasks` and no task changes.
+- The request is not one transaction. If it is cut off (the request timeout, 30 seconds by default, or a closed
+  connection), tasks already changed stay changed, each with its audit entry, and their new owner is still told; the
+  rest are unchanged. Sending the same request again answers `version_conflict` for the tasks that had changed.
 
 ## Limits
 
 The list answers within 300 ms (95th percentile) with 1,000,000 findings and 50,000 tasks, also for a person who
-sees 5,000 of them. Measured by `TestRemediationListPerf` (`REMEDIATION_PERF=1`).
+sees 5,000 of them. Measured by `TestRemediationListPerf` (`REMEDIATION_PERF=1`), which also times a bulk owner
+change of 200 tasks.
 
 ## Requirements and tests
 
@@ -95,6 +108,9 @@ Tests are in `tests/integration`, names start with `TestRemediationList_` or `Te
 | R5. Another organization's tasks are never read or changed | `OtherTenant`, bulk `LimitedPersonAndOtherTenant` |
 | R6. A bulk change gives each task its own result and audit entry, and each new owner one notice | bulk `EachTaskItsOwnResultAndOneNotice`, `Refusals` |
 | R7. No owner gets access to findings without consent; then no task changes | bulk `NoAccessWithoutConsentChangesNothing` |
+| R8. Without `findings:read` the source filter is refused and no reason is given | `SourceNeedsFindingsRead` |
+| R9. A bulk change that is cut off still tells the new owner about what changed | bulk `CutOffStillTellsTheNewOwner` |
+| R10. Filling the new columns of closed tasks notifies nobody and changes no state | `BackfillOfClosedTasksIsQuiet` |
 
 ## Data
 
