@@ -14,6 +14,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { useTranslation } from '@/context/i18n-provider'
+import { roleKey } from '@/lib/role-key'
 import { RelativeTime } from '@/features/shared'
 
 import {
@@ -22,6 +23,11 @@ import {
   useJoinRequests,
   type JoinRole,
 } from '../api/use-domain-signup'
+
+/** The role a request asks for; a server of the previous release gives its old key. */
+function askedRole(request?: { requested_role: string }): JoinRole {
+  return request ? (roleKey(request.requested_role) as JoinRole) : 'viewer'
+}
 
 /**
  * Members > Requests (api RFC-104): people with a verified address on one of
@@ -49,10 +55,7 @@ export function JoinRequestsCard({
     setBusy(id)
     try {
       if (approve) {
-        await approveJoinRequest(
-          id,
-          roles[id] ?? requests.find((r) => r.id === id)?.requested_role ?? 'viewer'
-        )
+        await approveJoinRequest(id, roles[id] ?? askedRole(requests.find((r) => r.id === id)))
         toast.success(t('org.joinRequests.approved'))
       } else {
         await rejectJoinRequest(id)
@@ -92,7 +95,7 @@ export function JoinRequestsCard({
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <Select
-                value={roles[r.id] ?? r.requested_role}
+                value={roles[r.id] ?? askedRole(r)}
                 onValueChange={(v) => setRoles((cur) => ({ ...cur, [r.id]: v as JoinRole }))}
               >
                 <SelectTrigger className="w-36" aria-label={t('org.joinRequests.role')}>
@@ -135,7 +138,7 @@ export function JoinRequestsCard({
       </div>
       {(() => {
         const req = requests.find((r) => r.id === approving)
-        const role = req ? (roles[req.id] ?? req.requested_role) : 'viewer'
+        const role = req ? (roles[req.id] ?? askedRole(req)) : 'viewer'
         return (
           <ConfirmDialog
             open={!!req}

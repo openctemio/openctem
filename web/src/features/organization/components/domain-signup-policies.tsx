@@ -19,6 +19,7 @@ import {
 import { Switch } from '@/components/ui/switch'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { useTranslation } from '@/context/i18n-provider'
+import { roleKey } from '@/lib/role-key'
 import { EmptyState } from '@/features/shared/components/empty-state'
 
 import {
@@ -89,7 +90,7 @@ export function DomainSignupPolicies({ canRead, isOwner }: Props) {
 function toInput(d: DomainSignupPolicy): DomainSignupPolicyInput {
   return {
     join_policy: d.join_policy,
-    join_role: d.join_role,
+    join_role: roleKey(d.join_role) as JoinRole,
     discoverable: d.discoverable,
     sso_required: d.sso_required,
     block_new_workspaces: d.block_new_workspaces,
