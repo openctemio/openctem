@@ -387,6 +387,13 @@ export function FingerprintPicker({
   )
 }
 
+/** The name and role an approval starts with. */
+export interface ApprovalPreset {
+  name?: string
+  profile?: string
+  integration?: string
+}
+
 export function PairingReview({
   view,
   code,
@@ -397,6 +404,7 @@ export function PairingReview({
   onReplaced,
   askedAgain,
   defaultRanges,
+  preset,
 }: {
   view: SensorPairingView
   code?: string
@@ -411,6 +419,8 @@ export function PairingReview({
   onRefresh?: () => Promise<void>
   /** The networks the person named before the install command (Add sensor). */
   defaultRanges?: string[]
+  /** What the caller opened the pairing for: it prefills the approval. */
+  preset?: ApprovalPreset
 }) {
   const { t } = useTranslation()
   const now = useNow(1000)
@@ -558,6 +568,7 @@ export function PairingReview({
           onApproved={onApproved}
           onRejected={onDone}
           defaultRanges={defaultRanges}
+          preset={preset}
         />
       ) : (
         left === 0 && (
@@ -708,6 +719,7 @@ function ApprovalForm({
   onApproved,
   onRejected,
   defaultRanges,
+  preset,
 }: {
   view: SensorPairingView
   code?: string
@@ -719,6 +731,7 @@ function ApprovalForm({
   onApproved: (v: SensorPairingView) => void
   onRejected: () => void
   defaultRanges?: string[]
+  preset?: ApprovalPreset
 }) {
   const { t } = useTranslation()
   const ids = {
@@ -750,11 +763,13 @@ function ApprovalForm({
     view.mode === 'forward' &&
     (view.host_facts?.product || SCANNING_SENSOR) === SCANNING_SENSOR
 
-  const [name, setName] = useState(view.host_facts?.name || view.host_facts?.hostname || '')
+  const [name, setName] = useState(
+    preset?.name || view.host_facts?.name || view.host_facts?.hostname || ''
+  )
   const [type, setType] = useState<SensorType>('worker')
   const [zoneIds, setZoneIds] = useState<string[]>([])
-  const [profile, setProfile] = useState(DEFAULT_GRANT_PROFILE)
-  const [integration, setIntegration] = useState('')
+  const [profile, setProfile] = useState(preset?.profile ?? DEFAULT_GRANT_PROFILE)
+  const [integration, setIntegration] = useState(preset?.integration ?? '')
   const [ranges, setRanges] = useState((defaultRanges ?? []).join(', '))
   // The server's refusal of the networks, shown under that field.
   const [rangesError, setRangesError] = useState<string | null>(null)

@@ -116,8 +116,13 @@ integration metadata.tenable_sync (cursor, counts, license), status connected
 ## Install and grant
 
 The connector is the image `ghcr.io/openctemio/connector-tenable`, run next to
-Tenable.sc and paired like any sensor (README of openctemio/connector-tenable;
-the connector dialog shows the run command). Approve it with the grant profile
+Tenable.sc and paired like any sensor (README of openctemio/connector-tenable).
+In the connector dialog, **Get the command** (needs `sensors:pair`) makes a
+pairing code that lives 10 minutes and shows one `docker run` command with the
+platform's address, the code, its CA pin when the platform has its own CA, and
+the image version the product list states. The same dialog then shows the
+approval panel (key fingerprint, second factor, `sensors:approve`) and selects
+the connector that joined. Approve it with the grant profile
 `scan-connector` (or `scan-connector:tenable_sc` to limit it to that tool):
 job types `connector_sync` and `connector_scan`, tier ceiling T1, no
 credentials, no push ingest, zone-bound like the internal scanner. A sensor at
