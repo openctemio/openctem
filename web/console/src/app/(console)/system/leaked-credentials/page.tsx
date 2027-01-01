@@ -8,6 +8,7 @@ import { useLeakedSecretStorage } from '@console/features/admin-console/api/use-
 import { LeakedClearFieldsSection } from '@console/features/admin-console/components/leaked-clear-fields-section'
 import { LeakedSecretStorageForm } from '@console/features/admin-console/components/leaked-secret-storage-form'
 import { adminHas } from '@console/features/admin-console/types'
+import { RoleRequiredNotice } from '@console/features/admin-console/components/role-required-notice'
 
 /**
  * System -> Leaked credentials: the default of whether imported leaked secret
@@ -29,10 +30,7 @@ export default function LeakedCredentialsSettingsPage() {
       state={error ? 'error' : isLoading || !data ? 'loading' : 'ready'}
       error={error}
       onRetry={() => void mutate()}
-      readOnly={
-        !canEdit &&
-        t('admin.settings.superAdminOnly', 'Only a super admin can change this setting.')
-      }
+      readOnly={!canEdit && <RoleRequiredNotice permission="platform.settings.general.write" />}
     >
       {data && (
         <>

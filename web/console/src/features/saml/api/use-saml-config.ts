@@ -41,6 +41,10 @@ export function useSamlConfig(tenantId: string | null) {
   return useSWR<SamlConfig | null>(
     tenantId ? path(tenantId) : null,
     async (p: string) => {
+      // Without a public API address no connection can have been saved, and
+      // asking for one only fails. Any other answer: ask.
+      const sp = await adminFetch<SpMetadata>(`${p}/sp-metadata`).catch(() => undefined)
+      if (sp && !sp.has_address) return null
       try {
         return await adminFetch<SamlConfig>(p)
       } catch (e) {

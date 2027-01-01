@@ -67,6 +67,7 @@ import en_mcp from './en/mcp.json'
 import en_nav from './en/nav.json'
 import en_networkSeeds from './en/networkSeeds.json'
 import en_org from './en/org.json'
+import en_orgSso from './en/orgSso.json'
 import en_pentest from './en/pentest.json'
 import en_pentestCampaigns from './en/pentestCampaigns.json'
 import en_pentestChecklists from './en/pentestChecklists.json'
@@ -188,6 +189,7 @@ export const enNamespaces: Record<string, Dictionary> = {
   nav: en_nav,
   networkSeeds: en_networkSeeds,
   org: en_org,
+  orgSso: en_orgSso,
   pentest: en_pentest,
   pentestCampaigns: en_pentestCampaigns,
   pentestChecklists: en_pentestChecklists,

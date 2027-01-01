@@ -8,6 +8,7 @@ OpenCTEM and an AI agent, without Jira. That page also covers OpenCTEM with Jira
 
 For a whole list, say "check every finding assigned to me until none is left". The skill `openctem-verify-findings` tells
 the agent how: which evidence each kind of finding needs, how to go on after an interruption, and what to leave to you.
+It gives no finding to a person unless you ask for that, and ends with one proposal for what to do next.
 Install it from **Settings › Outside AI apps (MCP)**, or let the agent read it with `get_guide`.
 
 ```mermaid
@@ -112,8 +113,10 @@ A proposal is refused while another one is pending, and for a pentest finding, w
 ## 6. A person decides
 
 - **Comment:** nothing to do. Where you or your organization asked to be asked first, the agent gives you a link: open it within 15 minutes, read the exact text and confirm. OpenCTEM then adds the comment, once.
-- **Proposal:** another person approves or rejects it. You cannot approve it, and neither can the agent. If you are alone in the
-  organization, reject the proposal and change the status yourself.
+- **Proposal:** where your organization asks for a second person, another person approves or rejects it. Where one person may
+  decide and you may approve findings, an agent connected with "Work on findings for you" or "Work for you" applies the decision
+  in your name (where you or your organization asked to be asked first, once you press Confirm on the page it links); a request
+  it only filed, you approve yourself on **Findings › Approvals**. The agent never decides a request.
 
 ## Disconnect it
 

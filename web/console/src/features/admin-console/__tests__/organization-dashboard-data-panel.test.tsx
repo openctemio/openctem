@@ -24,7 +24,10 @@ vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: (...a: unknown[]) => state.toastError(...a) },
 }))
 
-import { OrganizationDashboardDataPanel } from '../components/organization-dashboard-data-panel'
+import {
+  OrganizationDashboardDataMenu,
+  OrganizationDashboardDataPanel,
+} from '../components/organization-dashboard-data-panel'
 
 const status: AdminDashboardDataStatus = {
   rebuilt_at: '2026-10-18T02:00:00Z',
@@ -46,7 +49,12 @@ describe('OrganizationDashboardDataPanel', () => {
 
   it('shows drift and rebuilds the path organization', async () => {
     state.rebuild.mockResolvedValue({ ...status, pending: true })
-    render(<OrganizationDashboardDataPanel tenantId="t-1" canRebuild />)
+    render(
+      <>
+        <OrganizationDashboardDataMenu tenantId="t-1" canRebuild />
+        <OrganizationDashboardDataPanel tenantId="t-1" canRebuild />
+      </>
+    )
     expect(screen.getByText('4')).toBeTruthy()
     await userEvent.setup().click(screen.getByRole('button', { name: 'Rebuild dashboard data' }))
     expect(state.rebuild).toHaveBeenCalledWith('t-1')
@@ -54,7 +62,7 @@ describe('OrganizationDashboardDataPanel', () => {
 
   it('explains the hourly limit', async () => {
     state.rebuild.mockRejectedValue(new AdminApiError('too many', 429))
-    render(<OrganizationDashboardDataPanel tenantId="t-1" canRebuild />)
+    render(<OrganizationDashboardDataMenu tenantId="t-1" canRebuild />)
     await userEvent.setup().click(screen.getByRole('button', { name: 'Rebuild dashboard data' }))
     await waitFor(() =>
       expect(state.toastError).toHaveBeenCalledWith('Dashboard data can be rebuilt once per hour.')
@@ -62,7 +70,17 @@ describe('OrganizationDashboardDataPanel', () => {
   })
 
   it('read-only administrators see the status only', () => {
-    render(<OrganizationDashboardDataPanel tenantId="t-1" canRebuild={false} />)
+    render(
+      <>
+        <OrganizationDashboardDataMenu tenantId="t-1" canRebuild={false} />
+        <OrganizationDashboardDataPanel tenantId="t-1" canRebuild={false} />
+      </>
+    )
     expect(screen.queryByRole('button', { name: 'Rebuild dashboard data' })).toBeNull()
+  })
+
+  it('leaves the page body without a filled button', () => {
+    render(<OrganizationDashboardDataPanel tenantId="t-1" canRebuild />)
+    expect(screen.queryByRole('button')).toBeNull()
   })
 })

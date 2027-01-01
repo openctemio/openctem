@@ -17,8 +17,8 @@ const TRIGGER: Record<string, [string, string]> = {
   ],
   asset_discovered: ['automations.triggerType.asset_discovered', 'Asset discovered'],
   scan_completed: ['automations.triggerType.scan_completed', 'Scan completed'],
-  ai_triage_completed: ['automations.triggerType.ai_triage_completed', 'AI triage completed'],
-  ai_triage_failed: ['automations.triggerType.ai_triage_failed', 'AI triage failed'],
+  ai_triage_completed: ['automations.triggerType.ai_triage_completed', 'AI check completed'],
+  ai_triage_failed: ['automations.triggerType.ai_triage_failed', 'AI check failed'],
 }
 
 const ACTION: Record<string, [string, string]> = {
@@ -29,7 +29,7 @@ const ACTION: Record<string, [string, string]> = {
   create_ticket: ['automations.actionType.create_ticket', 'Create ticket'],
   update_ticket: ['automations.actionType.update_ticket', 'Update ticket'],
   trigger_scan: ['automations.actionType.trigger_scan', 'Trigger scan'],
-  trigger_ai_triage: ['automations.actionType.trigger_ai_triage', 'Run AI triage'],
+  trigger_ai_triage: ['automations.actionType.trigger_ai_triage', 'Run AI check'],
   request_false_positive: [
     'automations.actionType.request_false_positive',
     'Request false positive',

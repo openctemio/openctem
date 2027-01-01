@@ -227,7 +227,11 @@ export function decideAuth({ pathname, search, cookie }: AuthRequest): AuthDecis
     }
     // The person left the picker's step (for an invitation) without choosing.
     if (awaitsChoice(cookie) && !isNoOrganizationPage(pathname)) {
-      return { type: 'redirect', location: '/select-tenant', clearCookies: [] }
+      return {
+        type: 'redirect',
+        location: withNext('/select-tenant', returnPath(pathname, search)),
+        clearCookies: [],
+      }
     }
     return { type: 'allow' }
   }

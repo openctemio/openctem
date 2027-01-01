@@ -451,10 +451,10 @@ func TestReviewer_FirstDecision_DB(t *testing.T) {
 	f = h.addFindingOnA("new", "rv6")
 	h.losesA(ann)
 	h.exec(`UPDATE findings SET assigned_to = $2 WHERE id = $1`, f.String(), ann.String())
-	// Who sees a finding only as its assignee cannot move its status, so
-	// there is no decision that could fill the place.
-	if code, raw := h.as(ann, http.MethodPatch, f.String()+"/status", map[string]any{"status": "confirmed"}); code != http.StatusNotFound {
-		t.Errorf("the assignee without the asset = %d %s, want 404", code, raw)
+	// The assignee works on the finding without the asset, but the place of
+	// reviewer goes by the asset alone, so deciding this way fills nothing.
+	if code, raw := h.as(ann, http.MethodPatch, f.String()+"/status", map[string]any{"status": "confirmed"}); code != http.StatusOK {
+		t.Errorf("the assignee without the asset = %d %s, want 200", code, raw)
 	}
 	h.wantReviewer("the assignee without the asset", f, shared.ID{})
 }
