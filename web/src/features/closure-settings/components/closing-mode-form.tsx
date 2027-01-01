@@ -99,7 +99,7 @@ export function ClosingModeForm({
         etag
       )
       toast.success(
-        saved.pending_at
+        saved.pending_at || saved.pending_proof_at
           ? t(
               'settings.closing.savedPending',
               'Saved. The change takes effect in 24 hours; owners and administrators were told.'
@@ -139,6 +139,8 @@ export function ClosingModeForm({
   }
 
   const pendingMode = initial.pending_mode
+  const pendingProof = initial.pending_proof_to_close
+  const pendingProofAt = initial.pending_proof_at ? new Date(initial.pending_proof_at) : null
   return (
     <form id={formId} className="space-y-8" onSubmit={save} noValidate>
       {pendingAt && pendingMode && (
@@ -162,6 +164,36 @@ export function ClosingModeForm({
                     'Closing mode {mode}. Until then the current mode stays in force.',
                     { mode: t(`settings.closing.mode.${pendingMode}`, MODE_COPY[pendingMode][0]) }
                   )}
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => void cancelPending()}
+              disabled={canceling}
+            >
+              {canceling && <Loader2 className="h-4 w-4 animate-spin" />}
+              {t('settings.closing.cancelPending', 'Cancel this change')}
+            </Button>
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {pendingProofAt && pendingProof && (
+        <Alert>
+          <Clock className="h-4 w-4" />
+          <AlertTitle>
+            {t('settings.closing.pendingTitle', 'A change takes effect on {when}', {
+              when: whenText(pendingProofAt),
+            })}
+          </AlertTitle>
+          <AlertDescription className="space-y-3">
+            <p>
+              {t(
+                'settings.closing.pendingProofBody',
+                'Proof needed to close: {level}. Until then the current level stays in force.',
+                { level: t(`settings.closing.proof.${pendingProof}`) }
+              )}
             </p>
             <Button
               type="button"

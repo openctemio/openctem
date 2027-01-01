@@ -23,7 +23,7 @@ var (
 	// ErrConfigReportUnavailable: config reports are not stored here.
 	ErrConfigReportUnavailable = errors.New("sensor config report store unavailable")
 	// ErrConfigReportSensorInactive: the sensor was disabled or revoked,
-	// or has no tenant.
+	// or is neither an organization's nor a shared one.
 	ErrConfigReportSensorInactive = fmt.Errorf("%w: sensor is not active", shared.ErrForbidden)
 )
 
@@ -60,7 +60,7 @@ func (s *SensorService) RegisterConfigReport(ctx context.Context, a *sensordom.S
 	if !ok {
 		return nil, ErrConfigReportUnavailable
 	}
-	if a.TenantID == nil {
+	if a.TenantID == nil && !a.IsShared() {
 		return nil, ErrConfigReportSensorInactive
 	}
 	rep, ignored, err := sensordom.SanitizeConfigReport(raw)
@@ -72,7 +72,7 @@ func (s *SensorService) RegisterConfigReport(ctx context.Context, a *sensordom.S
 		return nil, fmt.Errorf("failed to digest sensor config report: %w", err)
 	}
 	health := sensordom.ConfigHealthOf(rep.Checks)
-	saved, changed, err := store.SaveConfigReport(ctx, *a.TenantID, a.ID, rep, digest, health, s.now())
+	saved, changed, err := store.SaveConfigReport(ctx, a.TenantID, a.ID, rep, digest, health, s.now())
 	if err != nil {
 		return nil, fmt.Errorf("failed to store sensor config report: %w", err)
 	}
@@ -126,12 +126,18 @@ func (s *SensorService) ConfigReport(ctx context.Context, tenantID, sensorID str
 	if err != nil {
 		return nil, err
 	}
+	return s.configReportView(ctx, a)
+}
+
+// configReportView builds the checklist of a sensor the caller was already
+// allowed to read.
+func (s *SensorService) configReportView(ctx context.Context, a *sensordom.Sensor) (*ConfigReportView, error) {
 	view := &ConfigReportView{State: ConfigReportStateNone, Health: sensordom.ConfigHealthUnknown,
 		RuntimeKind: "unknown", Checks: []ConfigCheckView{}, Settings: []sensordom.ConfigSetting{}}
 
 	var checks []sensordom.ConfigCheck
-	if store, ok := s.configReportStore(); ok && a.ConfigReportDigest != "" && a.TenantID != nil {
-		stored, err := store.GetConfigReport(ctx, *a.TenantID, a.ID)
+	if store, ok := s.configReportStore(); ok && a.ConfigReportDigest != "" {
+		stored, err := storedConfigReport(ctx, store, a)
 		switch {
 		case err == nil:
 			view.State = ConfigReportStateReported
@@ -192,4 +198,13 @@ func sortConfigChecks(checks []ConfigCheckView) {
 		}
 		return a.Check.ID < b.Check.ID
 	})
+}
+
+// storedConfigReport reads a's report under its own organization, or as a
+// shared sensor's.
+func storedConfigReport(ctx context.Context, store sensordom.ConfigReportStore, a *sensordom.Sensor) (*sensordom.StoredConfigReport, error) {
+	if a.TenantID != nil {
+		return store.GetConfigReport(ctx, *a.TenantID, a.ID)
+	}
+	return store.GetSharedConfigReport(ctx, a.ID)
 }

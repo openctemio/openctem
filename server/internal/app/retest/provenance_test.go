@@ -77,6 +77,9 @@ func (p *pvStore) SetRun(_ context.Context, _, id, runID shared.ID) error {
 func (p *pvStore) GetByID(context.Context, shared.ID, shared.ID) (*retestdom.Retest, error) {
 	return nil, shared.ErrNotFound
 }
+func (p *pvStore) ListByIDs(context.Context, shared.ID, []shared.ID) ([]*retestdom.Retest, error) {
+	return nil, nil
+}
 func (p *pvStore) FindPendingByCommand(context.Context, shared.ID, shared.ID) (*retestdom.Retest, error) {
 	return nil, nil
 }

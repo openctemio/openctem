@@ -233,3 +233,52 @@ func TestDisableSensor_ReleasesLeasedCommands_DB(t *testing.T) {
 		}
 	}
 }
+
+// Deleting a sensor releases what it holds at once, like a revocation; it
+// does not leave the work waiting for its lease to run out.
+func TestDeleteSensor_ReleasesLeasedCommands_DB(t *testing.T) {
+	h := newReleaseHarness(t)
+	ctx := context.Background()
+	a, b := h.sensor(h.tenant), h.sensor(h.tenant)
+	routed := func(host string) map[string]any {
+		return map[string]any{"scan_run_id": shared.NewID().String(), "step_key": "scan", "target": host}
+	}
+	running := h.command(command.CommandTypeScan, routed("10.9.1.1"), nil)
+	plain := h.command(command.CommandTypeScan, map[string]any{"target": "10.9.1.2"}, &a)
+	other := h.command(command.CommandTypeScan, routed("10.9.1.3"), nil)
+	before := []*command.Command{h.hold(a, running, true), h.hold(a, plain, true)}
+	h.hold(b, other, true)
+
+	// Another organization cannot delete the sensor, and nothing moves.
+	if err := h.svc.DeleteSensor(ctx, h.activityHarness.tenant().String(), a.String(), nil); err == nil {
+		t.Fatal("another organization deleted the sensor")
+	}
+	if c := h.get(running); c.Status != command.CommandStatusRunning {
+		t.Fatalf("after the refused delete: %s", c.Status)
+	}
+
+	actor := auditapp.AuditContext{TenantID: h.tenant.String(), ActorEmail: "admin@example.test"}
+	if err := h.svc.DeleteSensor(ctx, h.tenant.String(), a.String(), &actor); err != nil {
+		t.Fatal(err)
+	}
+	if c := h.get(running); c.Status != command.CommandStatusPending || c.SensorID != nil || c.LeaseExpiresAt != nil ||
+		c.DispatchAttempts != 0 || c.ErrorMessage != command.SensorDeletedRequeuedMessage {
+		t.Fatalf("routed: status %s sensor %v lease %v attempts %d msg %q",
+			c.Status, c.SensorID, c.LeaseExpiresAt, c.DispatchAttempts, c.ErrorMessage)
+	}
+	if c := h.get(plain); c.Status != command.CommandStatusFailed || c.LeaseExpiresAt != nil ||
+		c.ErrorMessage != command.SensorDeletedFailedMessage {
+		t.Fatalf("addressed to it: status %s lease %v msg %q", c.Status, c.LeaseExpiresAt, c.ErrorMessage)
+	}
+	if c := h.get(other); c.Status != command.CommandStatusRunning || c.SensorID == nil || *c.SensorID != b {
+		t.Fatalf("another sensor's command changed: %s %v", c.Status, c.SensorID)
+	}
+	// The deleted sensor's late results are refused, and B takes the scan over.
+	for _, c := range before {
+		h.lateResults(a, c)
+	}
+	h.hold(b, running, true)
+	if requeued, failed, who := h.auditRow(a); len(requeued) != 1 || len(failed) != 1 || who != "admin@example.test" {
+		t.Fatalf("audit: requeued %v failed %v actor %q", requeued, failed, who)
+	}
+}

@@ -54,6 +54,19 @@ func (r *SensorGrantRepository) GetShared(ctx context.Context, sensorID shared.I
 	return scanSensorGrant(row)
 }
 
+// SharedGrantCapabilities is what the grant of a shared sensor allows, nil
+// when it does not restrict capabilities. A sensor without a shared grant is
+// an error: the caller bounds a list by it.
+func (r *SensorRepository) SharedGrantCapabilities(ctx context.Context, sensorID shared.ID) ([]string, error) {
+	var caps pq.StringArray
+	if err := r.db.QueryRowContext(ctx, `SELECT g.capabilities
+		FROM sensor_grants g JOIN sensors s ON s.id = g.sensor_id AND s.scope = 'instance' AND s.tenant_id IS NULL
+		WHERE g.tenant_id IS NULL AND g.sensor_id = $1`, sensorID.String()).Scan(&caps); err != nil {
+		return nil, fmt.Errorf("shared sensor grant capabilities: %w", err)
+	}
+	return []string(caps), nil
+}
+
 // Update writes g if the stored version is still g.Version, and bumps it.
 func (r *SensorGrantRepository) Update(ctx context.Context, g *sensordom.Grant) (bool, error) {
 	args := grantArgs(g)

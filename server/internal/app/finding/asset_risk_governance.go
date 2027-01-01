@@ -136,7 +136,7 @@ func (g *AssetRiskGovernance) simulate(ctx context.Context, tenantID shared.ID, 
 			if old == nil {
 				continue
 			}
-			now := classifyContext(rules, fc.pctx).Class
+			now := vulnerability.CapVersionMatch(fc.finding, classifyContext(rules, fc.pctx)).Class
 			if now == *old {
 				continue
 			}

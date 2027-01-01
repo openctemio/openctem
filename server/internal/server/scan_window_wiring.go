@@ -17,8 +17,8 @@ type scanWindowTOTP struct{ auth *auth.AuthService }
 
 var _ scanwindowapp.TOTPVerifier = scanWindowTOTP{}
 
-func (v scanWindowTOTP) VerifyFreshTOTP(ctx context.Context, userID, code string) error {
-	err := v.auth.VerifyFreshTOTP(ctx, userID, code)
+func (v scanWindowTOTP) VerifyFreshTOTP(ctx context.Context, userID, tenantID, code string) error {
+	err := v.auth.VerifyFreshTOTP(ctx, userID, tenantID, code)
 	switch {
 	case err == nil:
 		return nil

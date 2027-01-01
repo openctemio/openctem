@@ -410,6 +410,11 @@ interface DescribedAction {
   lead: string
   content: string
   clientVisible?: boolean
+  /** What the application concluded, in the reader's language. */
+  result?: string
+  needs?: string
+  knownBy?: string
+  newEvidence?: string
   /** What the button says, where "Confirm" would not tell what the press does. */
   press?: string
 }
@@ -431,7 +436,17 @@ function pressLabel(code: string, t: Translate): string | undefined {
   }
 }
 
-const FIELDS = ['finding_id', 'finding', 'severity', 'content', 'client_visible']
+const FIELDS = [
+  'finding_id',
+  'finding',
+  'severity',
+  'content',
+  'client_visible',
+  'result',
+  'needs',
+  'known_by',
+  'new_evidence',
+]
 
 /** The changes this page can show whole; each names what it does in its text. */
 const CODES = new Set([
@@ -470,9 +485,34 @@ function describeAction(
     return null
   const msg = messageOf(item.summary_code, { finding: p.finding, severity: p.severity })
   const lead = msg && hasServerText(t, locale, msg) ? serverText(t, locale, msg, '') : ''
-  if (!lead) return null
-  const press = pressLabel(item.summary_code, t)
-  return { lead, content: p.content, clientVisible: p.client_visible, press }
+  const result = p.result === undefined ? '' : codeText(t, locale, 'mcp.ai_result', p.result)
+  const needs = p.needs === undefined ? [] : p.needs
+  const needed = Array.isArray(needs)
+    ? needs.map((n) => codeText(t, locale, 'mcp.ai_need', n))
+    : [null]
+  const knownBy = p.known_by === undefined ? '' : codeText(t, locale, 'mcp.ai_known_by', p.known_by)
+  const newEvidence =
+    p.new_evidence === undefined ? '' : codeText(t, locale, 'mcp.ai_new_evidence', p.new_evidence)
+  if (!lead || result === null || knownBy === null || newEvidence === null) return null
+  // What comes with a result means nothing without one.
+  if (needed.includes(null) || (!result && (needed.length > 0 || knownBy || newEvidence)))
+    return null
+  return {
+    lead,
+    content: p.content,
+    clientVisible: p.client_visible,
+    press: pressLabel(item.summary_code, t),
+    result: result || undefined,
+    needs: needed.join(', ') || undefined,
+    knownBy: knownBy || undefined,
+    newEvidence: newEvidence || undefined,
+  }
+}
+
+/** The text of one code of a closed list, or null when the page does not know it. */
+function codeText(t: Translate, locale: string, list: string, code: unknown): string | null {
+  const msg = typeof code === 'string' && /^[a-z_]+$/.test(code) && messageOf(`${list}.${code}`, {})
+  return msg && hasServerText(t, locale, msg) ? serverText(t, locale, msg, '') : null
 }
 
 /**
@@ -482,7 +522,8 @@ function describeAction(
  * characters are shown as visible escapes, never applied (toDisplayBlock), so
  * it reads exactly as it is stored.
  */
-function ActionSummary({ lead, content, clientVisible }: DescribedAction) {
+function ActionSummary(action: DescribedAction) {
+  const { lead, content, clientVisible, result, needs, knownBy, newEvidence } = action
   const { t } = useTranslation()
   return (
     <div className="space-y-2" data-slot="mcp-confirm-summary">
@@ -490,6 +531,28 @@ function ActionSummary({ lead, content, clientVisible }: DescribedAction) {
       <pre className={PRE} translate="no" aria-label={t('serverText.mcp.text_label', 'Text')}>
         {toDisplayBlock(content, MAX_TEXT_DISPLAY_CHARS)}
       </pre>
+      {result && (
+        <p className="text-sm font-medium" data-slot="mcp-confirm-result">
+          {t('serverText.mcp.ai_result_line', 'Conclusion of the application: {result}', {
+            result,
+          })}
+        </p>
+      )}
+      {knownBy && (
+        <p className="text-sm" data-slot="mcp-confirm-known-by">
+          {t('serverText.mcp.ai_known_by_line', 'Known by: {how}', { how: knownBy })}
+        </p>
+      )}
+      {newEvidence && (
+        <p className="text-sm" data-slot="mcp-confirm-new-evidence">
+          {t('serverText.mcp.ai_new_evidence_line', 'New evidence: {what}', { what: newEvidence })}
+        </p>
+      )}
+      {needs && (
+        <p className="text-sm" data-slot="mcp-confirm-needs">
+          {t('serverText.mcp.ai_need_line', 'Still needed: {needs}', { needs })}
+        </p>
+      )}
       {clientVisible !== undefined && (
         <p className="text-sm font-medium" data-slot="mcp-confirm-visibility">
           {clientVisible

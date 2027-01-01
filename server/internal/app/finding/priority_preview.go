@@ -77,7 +77,8 @@ func (s *PriorityClassificationService) PreviewOwnershipFloor(ctx context.Contex
 		}
 		contexts, _ := s.enrichAndContextualize(ctx, tenantID, res.Data, pageAssets)
 		for _, fc := range contexts {
-			tallyPreview(out, moves, fc.finding, classifyContext(rules, fc.pctx).Class, deadline, now)
+			c := vulnerability.CapVersionMatch(fc.finding, classifyContext(rules, fc.pctx))
+			tallyPreview(out, moves, fc.finding, c.Class, deadline, now)
 		}
 		if len(res.Data) < previewFindingPage {
 			break

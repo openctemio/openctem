@@ -301,6 +301,7 @@ POST /api/v1/invitations/{}/accept-with-refresh
 POST /api/v1/invitations/{}/decline
 POST /api/v1/iocs
 POST /api/v1/mcp
+POST /api/v1/mcp/o/{}
 POST /api/v1/pentest/campaigns
 POST /api/v1/pentest/campaigns/{}/findings
 POST /api/v1/pentest/campaigns/{}/findings/import

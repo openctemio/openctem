@@ -85,8 +85,11 @@ func (s *Service) RequestAccess(ctx context.Context, requestID, userID, tenantID
 		return nil, ErrAccessRequestsUnavailable
 	}
 	now := s.now()
-	req, err := s.repo.ClaimRequest(ctx, requestID, userID, now)
-	if err != nil || req.Client.BlockedAt != nil {
+	req, err := s.claimInOrganization(ctx, requestID, userID, tenantID, now)
+	if err != nil {
+		return nil, err
+	}
+	if req.Client.BlockedAt != nil {
 		return nil, ErrConsentUnavailable
 	}
 	if ok, err := s.members.IsActiveMember(ctx, tenantID, userID); err != nil || !ok {
@@ -198,8 +201,11 @@ func (s *Service) AllowPublisherFromConsent(ctx context.Context, requestID, user
 	if s.policyWriter == nil {
 		return ErrAccessRequestsUnavailable
 	}
-	req, err := s.repo.ClaimRequest(ctx, requestID, userID, s.now())
-	if err != nil || req.Client.BlockedAt != nil {
+	req, err := s.claimInOrganization(ctx, requestID, userID, tenantID, s.now())
+	if err != nil {
+		return err
+	}
+	if req.Client.BlockedAt != nil {
 		return ErrConsentUnavailable
 	}
 	pol, err := s.policy(ctx, tenantID)
