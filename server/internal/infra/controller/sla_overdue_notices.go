@@ -75,12 +75,15 @@ func (c *SLAEscalationController) tellOverdue(ctx context.Context) error {
 	if c.overdue == nil {
 		return nil
 	}
+	// The ordered scalar subquery is one probe of idx_findings_sla_breach_notified
+	// per organization; an EXISTS reads the findings table instead.
 	tenants, err := c.ids(ctx, `
 		SELECT t.id FROM tenants t
 		WHERE t.status = 'active'
 		  AND (EXISTS (SELECT 1 FROM sla_overdue_notices n WHERE n.tenant_id = t.id)
-		       OR EXISTS (SELECT 1 FROM findings o WHERE o.tenant_id = t.id
-		                  AND o.sla_breach_notified_at IS NOT NULL AND `+vulnerability.OpenStatusSQL("o.status")+`))`)
+		       OR (SELECT o.sla_breach_notified_at FROM findings o WHERE o.tenant_id = t.id
+		           AND o.sla_breach_notified_at IS NOT NULL AND `+vulnerability.OpenStatusSQL("o.status")+`
+		           ORDER BY o.sla_breach_notified_at DESC LIMIT 1) IS NOT NULL)`)
 	if err != nil {
 		return fmt.Errorf("overdue notice: list organizations: %w", err)
 	}

@@ -30,11 +30,13 @@ written, so two servers do not both send it.
 
 ## Cost
 
-A pass reads no finding of an organization in which nobody is due (everybody
-was told within 24 hours). Otherwise it reads the newest announced breach once,
-and counts only for a person who can have news: the members who see the whole
-organization share one count, and a person with a data scope is counted only
-when a breach newer than their last notice exists.
+A pass asks each organization one question of the partial index
+`idx_findings_sla_breach_notified` and reads no other finding of an organization
+in which nobody is due (everybody was told within 24 hours). Otherwise it reads
+the newest announced breach once. The members who see the whole organization
+share one count. A person with a data scope is counted when a breach newer than
+their last notice exists, or when they were never told; otherwise they are only
+asked whether any is left.
 
 ## Tests
 
