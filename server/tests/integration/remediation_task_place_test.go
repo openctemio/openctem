@@ -203,6 +203,7 @@ type counted struct {
 
 // placeQuery keeps the places statement, to log its plan.
 type placeQuery struct {
+	runs atomic.Int64
 	text string
 	args []any
 }
@@ -224,6 +225,7 @@ type countedConn struct {
 func (c countedConn) QueryContext(ctx context.Context, q string, args []driver.NamedValue) (driver.Rows, error) {
 	c.n.Add(1)
 	if strings.HasPrefix(q, "WITH m AS") {
+		c.last.runs.Add(1)
 		c.last.text, c.last.args = q, nil
 		for _, a := range args {
 			c.last.args = append(c.last.args, a.Value)
@@ -270,11 +272,14 @@ func TestRemediationTaskPlace_OneQueryPerPage(t *testing.T) {
 		return n.Load()
 	}
 	with, without := count(readBoth), count(readBoth[:1])
-	assert.Equal(t, int64(1), with-without, "one query for the places of a page")
+	assert.Equal(t, int64(1), last.runs.Load(), "one query for the places of a page")
+	// The other statement resolves what the reader may see: once for a page,
+	// never once for a task.
+	assert.LessOrEqual(t, with-without, int64(2))
 
 	r.exec(`ANALYZE findings`)
 	r.exec(`ANALYZE remediation_task_members`)
-	rows, err := r.db.Query("EXPLAIN (ANALYZE, BUFFERS) "+last.text, last.args...)
+	rows, err := r.db.QueryContext(context.Background(), "EXPLAIN (ANALYZE, BUFFERS) "+last.text, last.args...)
 	require.NoError(t, err)
 	defer func() { _ = rows.Close() }()
 	for rows.Next() {

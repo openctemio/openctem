@@ -244,7 +244,6 @@ export function SplitDialog({
   useEffect(() => {
     if (open) {
       setTitle(task.title)
-      setDescription(task.description ?? '')
       setOwner(null)
       setConsent(false)
       setConfirmNew(false)
@@ -398,6 +397,7 @@ export function EditTaskDialog({
   useEffect(() => {
     if (open) {
       setTitle(task.title)
+      setDescription(task.description ?? '')
       setOwner(null)
       setDate(localDay(task.deadline))
       setConsent(false)
@@ -440,7 +440,9 @@ export function EditTaskDialog({
             />
           </div>
           <div className="space-y-1">
-            <Label htmlFor="edit-task-description">{t('remediationHub.edit.descriptionField')}</Label>
+            <Label htmlFor="edit-task-description">
+              {t('remediationHub.edit.descriptionField')}
+            </Label>
             <Textarea
               id="edit-task-description"
               value={description}

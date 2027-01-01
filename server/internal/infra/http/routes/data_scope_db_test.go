@@ -926,7 +926,7 @@ func (h *dsHarness) seedSubresources() dsSubresources {
 		VALUES ($1, $3, $4, $5, 'depends_on'), ($2, $3, $4, $6, 'depends_on')`,
 		r.relAA.String(), r.relAB.String(), t, a1, a2, b1)
 	h.exec(`INSERT INTO relationship_suggestions (id, tenant_id, source_asset_id, target_asset_id, relationship_type, reason, status)
-		VALUES ($1, $3, $4, $5, 'contains', $7, 'pending'), ($2, $3, $4, $6, 'contains', $8, 'pending')`,
+		VALUES ($1, $3, $4, $5, 'cname_of', $7, 'pending'), ($2, $3, $4, $6, 'cname_of', $8, 'pending')`,
 		r.suggAA.String(), r.suggAB.String(), t, a1, a2, b1, dsMarkerSuggA, dsMarkerSuggB)
 	h.exec(`INSERT INTO asset_dedup_review (id, tenant_id, normalized_name, asset_type, keep_asset_id, keep_asset_name, merge_asset_ids, merge_asset_names, status)
 		VALUES ($1, $3, 'dsa', 'domain', $4, $5, ARRAY[$6]::uuid[], ARRAY[$7], 'pending'),
@@ -1046,7 +1046,7 @@ func TestDataScope_SubresourceByID_OutOfScopeIs404AndUnchanged(t *testing.T) {
 		t.Errorf("relationship A1->B1 changed by an out-of-scope member: exists=%d description=%q", n, desc.String)
 	}
 	_ = h.db.QueryRow(`SELECT status, relationship_type FROM relationship_suggestions WHERE id = $1`, r.suggAB.String()).Scan(&suggStatus, &suggType)
-	if suggStatus.String != "pending" || suggType.String != "contains" {
+	if suggStatus.String != "pending" || suggType.String != "cname_of" {
 		t.Errorf("suggestion A1->B1 changed by an out-of-scope member: %s %s", suggStatus.String, suggType.String)
 	}
 	_ = h.db.QueryRow(`SELECT status FROM asset_dedup_review WHERE id = $1`, r.reviewAB.String()).Scan(&reviewStatus)

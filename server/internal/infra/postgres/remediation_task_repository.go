@@ -562,10 +562,12 @@ func (r *RemediationTaskRepository) createTaskOnce(ctx context.Context, rec *rem
 }
 
 // ActiveTaskByActionKey returns the newest task of the action with this key
-// that still takes members (open or in progress), or nil when there is none.
+// that is not finished (done or canceled), or nil when there is none. A task on
+// hold keeps what is added to it; one waiting to be verified goes back to in
+// progress when a finding joins it (the derived state).
 func (r *RemediationTaskRepository) ActiveTaskByActionKey(ctx context.Context, tenantID shared.ID, actionKey string) (*remediation.Task, error) {
 	q := `SELECT ` + taskSelectCols + taskFrom + `
-		WHERE t.tenant_id = $1 AND a.action_key = $2 AND t.state IN ('open', 'in_progress')
+		WHERE t.tenant_id = $1 AND a.action_key = $2 AND t.state IN ('open', 'in_progress', 'on_hold', 'verifying')
 		ORDER BY t.created_at DESC LIMIT 1`
 	t, err := scanTask(r.db.QueryRowContext(ctx, q, tenantID.String(), actionKey).Scan)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -1343,6 +1345,54 @@ func isRegression(in taskDerivationInput, c remediation.TaskCounts) bool {
 	return closed && c.Total > 0 && c.Closed < c.Total
 }
 
+// regressionTitle names the task of reopened findings: one "Regression: "
+// prefix however often they came back.
+func regressionTitle(source string) string {
+	const prefix = "Regression: "
+	for strings.HasPrefix(source, prefix) {
+		source = strings.TrimPrefix(source, prefix)
+	}
+	return clipTitle(prefix + source)
+}
+
+// OwnerReaders maps each person who owns one of the tasks (its assignee, or a
+// member of its team) to those of the tasks they own and can read: the rule
+// the notices of a task are shown by.
+func (r *RemediationTaskRepository) OwnerReaders(ctx context.Context, tenantID shared.ID, taskIDs []shared.ID) (map[shared.ID][]shared.ID, error) {
+	out := map[shared.ID][]shared.ID{}
+	if len(taskIDs) == 0 {
+		return out, nil
+	}
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT tm.user_id, t.id
+		FROM remediation_tasks t
+		JOIN tenant_members tm ON tm.tenant_id = t.tenant_id AND (
+			tm.user_id = t.assignee_user_id
+			OR EXISTS (SELECT 1 FROM group_members gm JOIN groups g ON g.id = gm.group_id
+				WHERE g.id = t.assignee_group_id AND g.tenant_id = t.tenant_id AND g.is_active
+				  AND gm.user_id = tm.user_id
+				  AND (gm.expires_at IS NULL OR gm.expires_at > now())))
+		JOIN users pu ON pu.id = tm.user_id AND pu.status = 'active'
+		WHERE t.tenant_id = $1 AND t.id = ANY($2::uuid[])
+		  AND tm.status = 'active' AND (tm.expires_at IS NULL OR tm.expires_at > now())
+		  AND (EXISTS (SELECT 1 FROM v_user_effective_role ver
+				WHERE ver.user_id = tm.user_id AND ver.tenant_id = $1 AND ver.role = 'owner')
+			OR `+taskReadableSQL("$1", "tm.user_id", "t.id")+`)
+		ORDER BY tm.user_id, t.created_at, t.id`, tenantID.String(), pq.Array(rtIDStrings(taskIDs)))
+	if err != nil {
+		return nil, fmt.Errorf("read task owners: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var user, task shared.ID
+		if err := rows.Scan(&user, &task); err != nil {
+			return nil, fmt.Errorf("scan task owner: %w", err)
+		}
+		out[user] = append(out[user], task)
+	}
+	return out, rows.Err()
+}
+
 // regressInTx opens a regression task linked to a closed task (same fix,
 // owner, campaign and manual deadline) and moves the reopened findings into
 // it. Returns the new task's id.
@@ -1360,7 +1410,7 @@ func (r *RemediationTaskRepository) regressInTx(ctx context.Context, tx *sql.Tx,
 	if err != nil {
 		return shared.ID{}, fmt.Errorf("read reopened findings: %w", err)
 	}
-	child := &remediation.Task{ID: shared.NewID(), TenantID: tenantID, Title: clipTitle("Regression: " + src.Title)}
+	child := &remediation.Task{ID: shared.NewID(), TenantID: tenantID, Title: regressionTitle(src.Title)}
 	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO remediation_tasks (id, tenant_id, action_id, campaign_id, title, description, assignee_user_id,
 			assignee_group_id, manual_deadline, regression_of, created_by)

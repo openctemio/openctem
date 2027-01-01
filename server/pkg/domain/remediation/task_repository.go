@@ -122,4 +122,8 @@ type TaskRepository interface {
 	// IsTaskAssignee reports whether userID is the assignee of the task or a
 	// current member of its active team.
 	IsTaskAssignee(ctx context.Context, tenantID, taskID, userID shared.ID) (bool, error)
+
+	// OwnerReaders maps each person who owns one of the tasks, directly or
+	// through its team, to those of the tasks they can read.
+	OwnerReaders(ctx context.Context, tenantID shared.ID, taskIDs []shared.ID) (map[shared.ID][]shared.ID, error)
 }

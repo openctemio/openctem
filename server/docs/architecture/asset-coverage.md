@@ -154,7 +154,9 @@ Each pass, per tenant, after reconciling:
    on the tenant's reused ad-hoc scan "Continuous coverage: <capability>"
    (tag `auto-coverage`) with the stage's default tool, and become `queued`.
    While that scan still has an active run the batch waits (one run per
-   capability and tenant at a time: back-pressure). Exploration and the page
+   capability and tenant at a time: back-pressure). Refused targets are
+   blocked in that case too, so the next pass does not offer them again; only
+   the allowed ones wait. Exploration and the page
    monitor start runs on the same scan; each run takes the targets its own
    caller wrote (the trigger uses the scan as built, never a reload by id),
    so a batch never runs, or settles, another caller's targets.

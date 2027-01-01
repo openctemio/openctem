@@ -220,7 +220,7 @@ func registerAdminRoutes(
 	// factor policy: a fresh code or a single-use security-key confirmation,
 	// never the session's step-up window.
 	freshStepUp := func(purpose string) Middleware {
-		return middleware.RequireAdminFreshStepUp(h.AdminStepUp, purpose)
+		return withStepUpTarget(purpose, middleware.RequireAdminFreshStepUp(h.AdminStepUp, purpose))
 	}
 
 	// freshStepUpOpensWindow is freshStepUp for elevating the session, the
@@ -264,11 +264,11 @@ func registerAdminRoutes(
 				r.PATCH("/webauthn/credentials/{id}", h.AdminConsole.WebAuthnRename, authed)
 				r.DELETE("/webauthn/credentials/{id}", h.AdminConsole.WebAuthnRemove, authed, stepUp("webauthn.remove"))
 				r.POST("/recovery-codes", h.AdminConsole.GenerateRecoveryCodes, authed, freshStepUp("recovery_codes.generate"))
-				r.POST("/step-up/webauthn/options", h.AdminConsole.WebAuthnStepUpOptions, authed)
+				r.POST("/step-up/webauthn/options", h.AdminConsole.WebAuthnStepUpOptions, authed, stepUpOptionsConfirm)
 				r.POST("/step-up/webauthn", h.AdminConsole.WebAuthnStepUp, consoleRL.LoginMiddleware(), authed)
 				// Time-boxed elevation: read-only until the session elevates
 				// (a fresh confirmation); ending it is always allowed.
-				r.POST("/elevate", h.AdminConsole.Elevate, authed, freshStepUpOpensWindow("console.elevate"))
+				r.POST("/elevate", h.AdminConsole.Elevate, authed, elevateConfirm, freshStepUpOpensWindow("console.elevate"))
 				r.DELETE("/elevate", h.AdminConsole.EndElevation, authed)
 				// Platform identity provider sign-in (RFC-022 revision 4). Not a
 				// credential-guessing surface (the IdP authenticates, the state is

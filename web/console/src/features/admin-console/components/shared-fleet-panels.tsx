@@ -30,6 +30,7 @@ import {
 } from '@/components/ui/dialog'
 import { useTranslation } from '@/context/i18n-provider'
 import { useListParams } from '@/hooks/use-list-params'
+import { useUrlFilter } from '@/hooks/use-url-param'
 import {
   DataTable,
   DataTableRowActions,
@@ -107,10 +108,16 @@ export function SharedFleetPanel({ note }: { note?: ReactNode } = {}) {
   const me = useAdmin()
   const isSuper = adminHas(me, 'platform.sensors.manage')
   const fleet = useSharedFleet()
+  // ?status=offline: the sensors behind the "not online" figure of the overview.
+  const [state, setState] = useUrlFilter('status', '')
+  const offlineOnly = state === 'offline'
   // Read only for someone who may open Feed delivery; nobody else is told
   // how the installation gets its data.
   const relay = useFeedRelay(adminHas(me, 'platform.settings.read')).data
   const sensors = fleet.data?.sensors
+  const shown = offlineOnly
+    ? (sensors ?? []).filter((s) => s.status !== 'revoked' && s.health !== 'online')
+    : (sensors ?? [])
   const relays = useMemo(() => relayIds(sensors ?? [], relay), [sensors, relay])
   const offerRelay =
     relay?.mode === 'direct' &&
@@ -308,7 +315,7 @@ export function SharedFleetPanel({ note }: { note?: ReactNode } = {}) {
       <div className="flex min-w-0 flex-col gap-3" data-testid="sensors-fleet">
         <DataTable
           columns={sensorColumns}
-          data={fleet.data?.sensors ?? []}
+          data={shown}
           caption={t('admin.sharedFleet.fleetTitle')}
           // The name, the count and the shared-scanning info mark (beside the
           // count, never alone at the row's end) share the Display menu's row.
@@ -319,11 +326,11 @@ export function SharedFleetPanel({ note }: { note?: ReactNode } = {}) {
               title={t('admin.sharedFleet.fleetTitle')}
               count={
                 <ListCount
-                  total={fleet.data?.sensors?.length ?? 0}
+                  total={shown.length}
                   loading={!fleet.data && !fleet.error}
                   failed={!!fleet.error && 'said-below'}
                   label={t('admin.sharedFleet.total', undefined, {
-                    count: fleet.data?.sensors?.length ?? 0,
+                    count: shown.length,
                   })}
                 />
               }
@@ -352,6 +359,19 @@ export function SharedFleetPanel({ note }: { note?: ReactNode } = {}) {
             />
           }
           getRowId={(s) => s.id}
+          isFiltered={offlineOnly}
+          onClearFilters={() => setState('')}
+          toolbarStart={
+            <FilterSelect<'offline'>
+              label={t('admin.sharedFleet.filterState', 'State')}
+              value={offlineOnly ? 'offline' : ''}
+              foldLabel
+              onChange={setState}
+              options={[
+                { value: 'offline', label: t('admin.sharedFleet.offlineOnly', 'Not online') },
+              ]}
+            />
+          }
           error={fleet.error}
           onRetry={() => void fleet.mutate()}
           errorTitle={t('admin.sharedFleet.fleetTitle')}
@@ -365,6 +385,9 @@ export function SharedFleetPanel({ note }: { note?: ReactNode } = {}) {
           )}
           emptyState={{
             nothingYet: <EmptyState icon={Server} title={t('admin.sharedFleet.noSensors')} />,
+            noMatch: {
+              title: t('admin.sharedFleet.noneOffline', 'No sensor matches this filter'),
+            },
           }}
         />
         {offerRelay && (

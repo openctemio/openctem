@@ -254,6 +254,8 @@ type RunFinding struct {
 	AcceptanceExpiresAt *time.Time
 	FirstDetectedAt     *time.Time
 	LastReopenedAt      *time.Time
+	// CreatedAt is when the platform first stored the finding.
+	CreatedAt time.Time
 	// SecretValid is the validation result of a secret finding (nil: not
 	// validated); SecretType its kind; SecretFingerprint the keyed
 	// fingerprint of the secret (the secret's identity across repositories).

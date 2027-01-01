@@ -495,6 +495,7 @@ func orgIDParam(r *http.Request) (shared.ID, bool) {
 // @Param owner query string false "none: no active owner; present: has one" Enums(none, present)
 // @Param status query string false "Platform status" Enums(active, suspended, pending_deletion, purging)
 // @Param include_system query bool false "Also list the internal platform system organization (left out by default)"
+// @Param ai query string false "refused: has a live automation whose owner may not ask the AI" Enums(refused)
 // @Param page query int false "Page (default 1)"
 // @Param per_page query int false "Page size (default 50, max 100)"
 // @Success 200 {object} AdminOrganizationListResponse
@@ -523,6 +524,14 @@ func (h *AdminOrganizationHandler) List(w http.ResponseWriter, r *http.Request) 
 		f.Status = status
 	default:
 		apierror.BadRequest("status must be active, suspended, pending_deletion or purging").WriteJSON(w)
+		return
+	}
+	switch q.Get("ai") {
+	case "":
+	case "refused":
+		f.AIRefused = true
+	default:
+		apierror.BadRequest("ai must be refused").WriteJSON(w)
 		return
 	}
 	switch q.Get("include_system") {
@@ -745,6 +754,12 @@ func (h *AdminOrganizationHandler) CreateUser(w http.ResponseWriter, r *http.Req
 		}
 		if n := len([]rune(strings.TrimSpace(req.Reason))); n < ownerRecoveryReasonMin || n > ownerRecoveryReasonMax {
 			apierror.BadRequest("Give a reason for the owner recovery (10 to 500 characters); it is kept in the audit log.").WriteJSON(w)
+			return
+		}
+		// Owner recovery asks for its own code: a confirmation given with an
+		// unlock does not pay for it.
+		if admin.PaidByUnlock(r.Context()) {
+			apierror.New(http.StatusUnauthorized, codeStepUpRequired, "Enter a code from your authenticator to confirm").WriteJSON(w)
 			return
 		}
 		if !confirmAdminStepUp(w, r, h.stepUp, req.TOTPCode, stepUpPurposeOwnerRecovery, h.logger) {

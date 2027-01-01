@@ -309,10 +309,12 @@ func (s *LeadService) approveOne(ctx context.Context, tenantID shared.ID, p Pers
 	if err := l.Move(exploration.StateOpen, now); err != nil {
 		return err
 	}
+	meta := map[string]any{"from": string(exploration.StateAwaitingApproval)}
+	leaveBlock(l, meta)
 	if err := s.repo.SaveLead(ctx, l); err != nil {
 		return err
 	}
-	recordLead(ctx, s.audit, s.logger, l, audit.ActionExplorationLeadApproved, p.Actx, map[string]any{"from": string(exploration.StateAwaitingApproval)})
+	recordLead(ctx, s.audit, s.logger, l, audit.ActionExplorationLeadApproved, p.Actx, meta)
 	return nil
 }
 
@@ -349,11 +351,12 @@ func (s *LeadService) dismissOne(ctx context.Context, tenantID shared.ID, p Pers
 	if err := l.Move(exploration.StateDismissed, s.now()); err != nil {
 		return err
 	}
+	meta := map[string]any{"from": string(from), metaReason: reason}
+	leaveBlock(l, meta)
 	if err := s.repo.SaveLead(ctx, l); err != nil {
 		return err
 	}
-	recordLead(ctx, s.audit, s.logger, l, audit.ActionExplorationLeadDismissed, p.Actx,
-		map[string]any{"from": string(from), metaReason: reason})
+	recordLead(ctx, s.audit, s.logger, l, audit.ActionExplorationLeadDismissed, p.Actx, meta)
 	return nil
 }
 

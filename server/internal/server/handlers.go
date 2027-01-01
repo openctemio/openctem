@@ -250,6 +250,14 @@ func withReadiness(h *handler.ScanWorkflowHandler, scans *scanapp.Service) *hand
 	return h
 }
 
+// findingDetails builds the reader of a finding's details for an application.
+func findingDetails(repos *Repositories, log *logger.Logger) *findingdetails.Service {
+	s := findingdetails.NewService(repos.FindingEvidence, repos.FindingComment, repos.FindingActivity)
+	s.SetFlows(repos.DataFlow, log)
+	s.SetSecretPlaces(repos.Finding)
+	return s
+}
+
 // NewHandlers creates all HTTP handlers.
 func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	cfg := deps.Config
@@ -668,7 +676,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		// The scope notice names the organization's asset total only to a
 		// person whose role reads all of it in the web console.
 		mcpHandler.SetFullDataRoles(svc.DataScope)
-		mcpHandler.SetFindingDetails(findingDetails(repos), cfg.MCP.DetailsPerHour)
+		mcpHandler.SetFindingDetails(findingDetails(repos, log), cfg.MCP.DetailsPerHour)
 		mcpAuth = apiKeyAuth.Handler
 	}
 	aiTriageHandler := handler.NewAITriageHandler(svc.AITriage, log)
@@ -1727,6 +1735,13 @@ func newPlatformCASource(cfg *config.Config, log *logger.Logger) *sensor.Platfor
 	if !src.Configured() {
 		return src
 	}
+	src.SetNotice(func(warn bool, msg string) {
+		if warn {
+			log.Warn("platform CA", "detail", logger.SanitizeValue(msg))
+			return
+		}
+		log.Info("platform CA", "detail", logger.SanitizeValue(msg))
+	})
 	ca, err := src.Get()
 	switch {
 	case errors.Is(err, sensor.ErrCAFileHasPrivateKey):
@@ -1738,6 +1753,9 @@ func newPlatformCASource(cfg *config.Config, log *logger.Logger) *sensor.Platfor
 	case err != nil:
 		log.Warn("PLATFORM_CA_CERT_FILE is not usable yet; it is read again when it changes",
 			"path", logger.SanitizeValue(src.Path()), "error", logger.SanitizeError(err))
+	case ca == nil:
+		log.Info("PLATFORM_CA_CERT_FILE names no certificate to offer; sensors verify the platform with their system trust store",
+			"path", logger.SanitizeValue(src.Path()))
 	default:
 		for _, c := range ca.Certs {
 			log.Info("platform CA certificate", "common_name", logger.SanitizeValue(c.CommonName),
@@ -2441,6 +2459,12 @@ func newCIRunService(cfg *config.Config, repos *Repositories, svc *Services, log
 	if repos.MemberLifecycle != nil && svc.Email != nil {
 		ciAlerts.SetEmail(repos.MemberLifecycle, svc.Email)
 	}
+	// The one notice of a scan's new secrets goes to the repository's owner,
+	// or to the administrators when no owner can receive it.
+	ciAlerts.SetOwners(repos.CIRun)
+	if repos.Notification != nil {
+		ciAlerts.SetReaders(repos.Notification)
+	}
 	ciSvc := cirunapp.NewService(cirunapp.Deps{
 		Repo:     repos.CIRun,
 		Verifier: verifier,
@@ -2487,8 +2511,9 @@ func newCIRunService(cfg *config.Config, repos *Repositories, svc *Services, log
 	if repos.RepoIdentity != nil {
 		ciSvc.SetRepositoryIdentity(repos.RepoIdentity)
 	}
-	// A secret a run finds on a non-fork branch is an organization finding
-	// with a "Rotate <secret type>" task.
+	// A secret a run finds on a non-fork branch is an organization finding,
+	// and the new ones of a scan are told in one notice.
+	ciSvc.SetSecretNotices(ciAlerts)
 	if repos.RemediationTask != nil {
 		ciSvc.SetSecretExposure(cirunapp.NewSecretExposure(repos.CIRun, repos.RemediationTask, log))
 		if repos.SCMApp != nil && svc.Encryptor != nil {
@@ -2588,11 +2613,8 @@ func bootstrapSession(cfg *config.Config, svc *Services, h routes.Handlers) hand
 	if svc.Vulnerability != nil {
 		vulns := svc.Vulnerability
 		boot.PendingApprovalCount = func(ctx context.Context, tenantID shared.ID) (int, error) {
-			page, err := vulns.ListApprovals(ctx, tenantID.String(), string(vulnerability.ApprovalStatusPending), "", 1, 1)
-			if err != nil {
-				return 0, err
-			}
-			return int(page.StatusCounts[vulnerability.ApprovalStatusPending]), nil
+			// Only asked for a person with findings:approve.
+			return vulns.CountApprovalsToDecide(ctx, tenantID.String(), middleware.GetUserID(ctx), true)
 		}
 		boot.ReadyToCloseCount = func(ctx context.Context, tenantID shared.ID) (int, error) {
 			return vulns.CountClosureProposals(ctx, tenantID.String())
@@ -2917,12 +2939,4 @@ func newRemediationCampaignHandler(svc *exposure.RemediationCampaignService, db 
 	h := handler.NewRemediationCampaignHandler(svc, log)
 	h.SetMemberNamer(postgres.NewScopeActorRepository(db))
 	return h
-}
-
-// findingDetails is the service behind the parts of one finding an AI
-// application may ask for.
-func findingDetails(repos *Repositories) *findingdetails.Service {
-	s := findingdetails.NewService(repos.FindingEvidence, repos.FindingComment, repos.FindingActivity)
-	s.SetSecretPlaces(repos.Finding)
-	return s
 }

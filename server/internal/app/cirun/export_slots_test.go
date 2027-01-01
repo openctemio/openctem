@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/openctemio/ctis/v2"
 
@@ -76,7 +77,7 @@ func sarifZip(t *testing.T, files int) []byte {
 func TestApplyExport_FailedAttemptGivesBackItsSlots(t *testing.T) {
 	run := &cirun.Run{ID: shared.NewID(), TenantID: shared.NewID(), Repository: "github.com/acme/api", Branch: "main", CommitSHA: "abc"}
 	repo := &slotRepo{}
-	s := &Service{repo: repo, ingester: &failSecond{}, log: logger.NewNop()}
+	s := &Service{repo: repo, ingester: &failSecond{}, log: logger.NewNop(), now: time.Now}
 	if _, err := s.applyExport(context.Background(), run, sarifZip(t, 3), nil); err == nil {
 		t.Fatal("expected the second report to fail the attempt")
 	}
@@ -86,7 +87,7 @@ func TestApplyExport_FailedAttemptGivesBackItsSlots(t *testing.T) {
 
 	// A successful attempt keeps the slots it took.
 	repo = &slotRepo{}
-	s = &Service{repo: repo, ingester: &failSecond{calls: 5}, log: logger.NewNop()}
+	s = &Service{repo: repo, ingester: &failSecond{calls: 5}, log: logger.NewNop(), now: time.Now}
 	if _, err := s.applyExport(context.Background(), run, sarifZip(t, 3), nil); err != nil {
 		t.Fatal(err)
 	}

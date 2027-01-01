@@ -20,7 +20,7 @@ manual states (on hold, canceled).
 ### Remediation groups: fix keys
 
 A remediation group (RFC-015, "solution family") is the set of open findings that share one fix key in
-`finding_remediation_keys` (one row per finding, `key_version` = `KeyAlgorithmVersion`, now 4). Groups are not
+`finding_remediation_keys` (one row per finding, `key_version` = `KeyAlgorithmVersion`, now 5). Groups are not
 stored: they are a `GROUP BY` over that table. Suggestions build tasks from the keys; the group routes list and
 mark-fix a group directly.
 
@@ -56,6 +56,8 @@ sequenceDiagram
   `upgrade:<ecosystem>:<name>:<target>` (one target per installed package version: the highest any open finding
   of that version needs, `ConsolidateUpgrades`), `sol:<source>:<sha256>` (only sentences that name a version or an
   advisory id; for `sast`, `iac`, `sarif`, `cspm` the rule id is part of the hash). A key never contains `/`.
+- A CI scan opens no task for a secret (the new ones are told in one notice, RFC-051). A secret whose
+  `rotate:secret:` task is unfinished (`open`, `in_progress`, `on_hold`, `verifying`) joins it.
 - A group resolve never closes a finding (`ErrGroupResolveClosesNothing`); each finding is verified on its own.
 - "A finding belongs to at most one remediation" is enforced on tasks, not on groups: a key is a grouping signal,
   the primary membership below is the claim.
@@ -371,6 +373,13 @@ In-app notices (`internal/app/remediation/task_notify.go`, wired with `TaskServi
 - Every stored move, split, detach and merge source (`notifyMove`): "Findings left your remediation task" to the
   source owners and "Findings joined your remediation task" to the target owners, with counts and task titles.
 - Auto include additions and suspensions (Tasks from a query, below).
+- Accepting suggestions (one or many at once): each owner of the new tasks, a person or a member of the owner team,
+  gets one notice per request: the task when it is one, a count and a link to their tasks
+  (`/remediation/tasks?view=mine`) when several. The e-mail about own work goes with it.
+- A regression task opened by the background recompute (Mark fixed and regressions, below): its owners, who are the
+  owners of the closed task, are told that fixed findings came back, one notice per person per run.
+
+The last two go to nobody about their own act and count only tasks that person can read (`OwnerReaders`).
 
 A notice names the task and counts, never a finding title; the inbox and the live push show it only to members who
 can read at least one finding of the task (`notificationScopeCond`): in their data scope, and a pentest finding only
@@ -393,7 +402,7 @@ as a member of its campaign (owners and administrators are not narrowed by the c
   whole request is `403` and nothing is given. New findings are confirmed in the name of the person who gave the
   work. The console offers it only to somebody with that right and never ticks it in advance.
 - A finding of a `done` or `closed_unverified` task that reopens is moved, at the next recompute, into a new
-  task `Regression: <title>` with the same fix, owner, campaign and manual deadline and `regression_of` set;
+  task `Regression: <title>` (one prefix however often it happens) with the same fix, owner, campaign and manual deadline and `regression_of` set;
   the closed task keeps its state (`regressed` timeline entry) and its history.
 
 ## Exception on a task (group exception)

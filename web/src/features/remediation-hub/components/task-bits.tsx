@@ -209,9 +209,7 @@ export function TaskPlace({ place, className }: { place?: TaskPlaceInfo; classNa
           </span>
         )}
       </span>
-      {place.sample_key && (
-        <span className="shrink-0">{t('remediationHub.place.sampleKey')}</span>
-      )}
+      {place.sample_key && <span className="shrink-0">{t('remediationHub.place.sampleKey')}</span>}
     </div>
   )
 }

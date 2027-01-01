@@ -34,6 +34,7 @@ var findingCodeReaders = map[string]string{
 	"internal/app/tenantai/masking.go":                     "TestBundleInput_NoNamesOfASecretFinding",
 	"internal/app/aiquestion/question.go":                  "TestNew_NoLinesOfASecret",
 	"internal/app/findingdetails/findingdetails.go":        "TestRead_NoCodeOfASecret",
+	"internal/app/findingdetails/flow.go":                  "the data flow, built only for a finding that is no secret, TestDetails_SecretHasNoFlow",
 	"internal/app/findingdetails/secret.go":                "the lines with the value hidden, to an application that may read details, TestSecret_NotLocatedStaysInside",
 	"internal/app/aiquestion/flow.go":                      "TestFlow_LeakedSecretHasNone",
 	"internal/app/aitriage/data_flow.go":                   "stores it on the finding for the question, TestDataFlow_ReadOnlyWhenThereIsOne",
@@ -63,14 +64,15 @@ func TestSecretFinding_CodeNeverLeaves(t *testing.T) {
 // secretFactReaders: whoever writes the scanned file controls the facts of a
 // secret, so no gate, severity, status, deadline or grouping may read them.
 var secretFactReaders = map[string]string{
-	"internal/app/ingest/secret_redact.go":                 "makes the state agree with the lines",
-	"internal/app/ingest/processor_findings.go":            "storage",
-	"internal/infra/postgres/finding_repository.go":        "storage: which picture is newer",
-	"internal/infra/http/handler/vulnerability_handler.go": "shows them",
-	"internal/app/findingdetails/secret.go":                "tells them, and by them whether a text leaves",
-	"pkg/domain/vulnerability/secret_facts.go":             "holds them",
-	"pkg/domain/vulnerability/finding.go":                  "merges them",
-	"pkg/domain/vulnerability/finding_context_fits.go":     "shows the hidden lines beside their match",
+	"internal/app/ingest/secret_redact.go":                   "makes the state agree with the lines",
+	"internal/app/ingest/processor_findings.go":              "storage",
+	"internal/infra/postgres/finding_repository.go":          "storage: which picture is newer",
+	"internal/infra/postgres/remediation_task_repository.go": "labels the sample-key place of a task row, for people",
+	"internal/infra/http/handler/vulnerability_handler.go":   "shows them",
+	"internal/app/findingdetails/secret.go":                  "tells them, and by them whether a text leaves",
+	"pkg/domain/vulnerability/secret_facts.go":               "holds them",
+	"pkg/domain/vulnerability/finding.go":                    "merges them",
+	"pkg/domain/vulnerability/finding_context_fits.go":       "shows the hidden lines beside their match",
 }
 
 // SECURITY (secret-finding-lines R10): facts never decide.

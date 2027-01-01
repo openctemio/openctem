@@ -21,6 +21,7 @@ internal/infra/postgres/ai_check_reads.go:AIChecks.AtIt	one named finding; its a
 internal/infra/postgres/ai_check_repository.go:AIChecks.KeepVerdict	keeps the name of the asset of one finding with its verdict; shows and counts none
 internal/infra/postgres/ai_check_repository.go:AIChecks.WeakParameter	reads a finding somebody already named by id
 internal/infra/postgres/approval_batch_repository.go:FindingApprovalRepository.BatchMembers	a decision on a named finding; its asset's scope does not change it
+internal/infra/postgres/approval_batch_repository.go:FindingApprovalRepository.countBatchesToDecide	a decision on a named finding; its asset's scope does not change it
 internal/infra/postgres/approval_batch_repository.go:FindingApprovalRepository.ListBatches	a decision on a named finding; its asset's scope does not change it
 internal/infra/postgres/asset_group_repository.go:AssetGroupRepository.GetGroupAssets	pending: work queues, scores and asset counts
 internal/infra/postgres/asset_group_repository.go:AssetGroupRepository.GetGroupFindings	pending: work queues, scores and asset counts
@@ -80,7 +81,7 @@ internal/infra/postgres/ctem_cycle_metrics_repository.go:cycleScope.finding	narr
 internal/infra/postgres/cve_exposure_list_repository.go:cveListStatement	the caller compiles the filter with vulnerability.WithFindingDefaults
 internal/infra/postgres/cve_exposure_repository.go:scopedFindingsCTE	pending: exposures and related objects
 internal/infra/postgres/dashboard_ticket_repository.go:ticketIssues	pending: dashboards and reports
-internal/infra/postgres/data_flow_repository.go:DataFlowRepository.GetDataFlowsWithLocations	keeps records: matches or changes findings by key, shows and counts none
+internal/infra/postgres/data_flow_repository.go:DataFlowRepository.GetDataFlowsForFindings	reads findings somebody already named by id
 internal/infra/postgres/data_flow_repository.go:DataFlowRepository.moveTraces	write at intake: bound to the organization, on rows the same report just matched, returns nothing
 internal/infra/postgres/data_flow_repository.go:DataFlowRepository.replaceOne	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/data_flow_repository.go:DataFlowRepository.storedTraceHashes	keeps records: matches or changes findings by key, shows and counts none

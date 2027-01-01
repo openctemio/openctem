@@ -392,23 +392,7 @@ func (r *NotificationRepository) ListRecipients(ctx context.Context, n *notifica
 				SELECT 1 FROM v_user_effective_role ver
 				WHERE ver.user_id = tm.user_id AND ver.tenant_id = $1
 				  AND ver.role = 'owner')
-			OR ($6::text = 'remediation_task' AND EXISTS (` + taskMemberInScopeSQL("$1", "$7::uuid", `NOT EXISTS (
-					SELECT 1 FROM assets ph WHERE ph.id = tf.asset_id AND `+filterspec.HiddenAssetWhereExpr("tm.user_id", "$1")+`)
-				  AND (
-					EXISTS (
-						SELECT 1 FROM v_user_effective_role ver
-						WHERE ver.user_id = tm.user_id AND ver.tenant_id = $1
-						  AND ver.role = 'admin')
-					OR EXISTS (
-						SELECT 1 FROM v_user_role_grants ur
-						JOIN roles ro ON ro.id = ur.role_id
-						WHERE ur.tenant_id = $1 AND ur.user_id = tm.user_id AND ro.has_full_data_access = TRUE
-						  AND (ro.tenant_id IS NULL OR ro.tenant_id = ur.tenant_id))
-					OR EXISTS (
-						SELECT 1 FROM user_accessible_assets uaa
-						WHERE uaa.user_id = tm.user_id AND uaa.tenant_id = $1
-						  AND uaa.asset_id = tf.asset_id))
-				  AND (`+orgAdminSQL("$1", "tm.user_id")+` OR `+vulnerability.FindingMemberVisibilitySQL("tf", "$1", "tm.user_id")+`)`) + `))
+			OR ($6::text = 'remediation_task' AND ` + taskReadableSQL("$1", "tm.user_id", "$7::uuid") + `)
 			OR ($6::text IN ('finding', 'asset') AND NOT EXISTS (
 				SELECT 1 FROM assets ph
 				WHERE ph.id = ` + notificationAssetExpr("$6::text", "$7::uuid", "$1") + `
@@ -758,6 +742,30 @@ func notificationScopeCond(scope *shared.DataScope, userExpr string, args []any)
 	return `(COALESCE(n.resource_type, '') NOT IN ('finding', 'asset', 'remediation_task')` +
 		` OR (n.resource_type IN ('finding', 'asset') AND ` + cond + `)` +
 		` OR (n.resource_type = 'remediation_task' AND EXISTS (` + taskMemberInScopeSQL("n.tenant_id", "n.resource_id", taskCond+" AND "+readable) + `)))`, args
+}
+
+// taskReadableSQL is true when the user, a member who is not the owner of the
+// organization, can read at least one member finding of the task: its asset
+// is not hidden from them and is in their data scope, and a pentest finding
+// only as a member of its campaign.
+func taskReadableSQL(tenantExpr, userExpr, taskExpr string) string {
+	return `EXISTS (` + taskMemberInScopeSQL(tenantExpr, taskExpr, `NOT EXISTS (
+					SELECT 1 FROM assets ph WHERE ph.id = tf.asset_id AND `+filterspec.HiddenAssetWhereExpr(userExpr, tenantExpr)+`)
+				  AND (
+					EXISTS (
+						SELECT 1 FROM v_user_effective_role ver
+						WHERE ver.user_id = `+userExpr+` AND ver.tenant_id = `+tenantExpr+`
+						  AND ver.role = 'admin')
+					OR EXISTS (
+						SELECT 1 FROM v_user_role_grants ur
+						JOIN roles ro ON ro.id = ur.role_id
+						WHERE ur.tenant_id = `+tenantExpr+` AND ur.user_id = `+userExpr+` AND ro.has_full_data_access = TRUE
+						  AND (ro.tenant_id IS NULL OR ro.tenant_id = ur.tenant_id))
+					OR EXISTS (
+						SELECT 1 FROM user_accessible_assets uaa
+						WHERE uaa.user_id = `+userExpr+` AND uaa.tenant_id = `+tenantExpr+`
+						  AND uaa.asset_id = tf.asset_id))
+				  AND (`+orgAdminSQL(tenantExpr, userExpr)+` OR `+vulnerability.FindingMemberVisibilitySQL("tf", tenantExpr, userExpr)+`)`) + `)`
 }
 
 // orgAdminSQL is true when the user is an owner or administrator of the tenant.
