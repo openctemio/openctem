@@ -320,6 +320,7 @@ func TestCrossOrg_Matrix_RunsApprovalsWebhooks(t *testing.T) {
 		{name: "scan run log", method: "GET", path: "/api/v1/scan-runs/$1/log", setup: run},
 		{name: "scan run outputs", method: "GET", path: "/api/v1/scan-runs/$1/outputs?step_key=xo", setup: run, controlStatus: []int{200, 404}, controlMayMissRow: true},
 		{name: "scan run scope snapshot", method: "GET", path: "/api/v1/scan-runs/$1/scope-snapshot", setup: run, controlStatus: []int{200, 204, 404}, controlMayMissRow: true},
+		{name: "scan run scope decisions", method: "GET", path: "/api/v1/scan-runs/$1/scope-decisions", setup: run},
 		{name: "scan run cancel", method: "POST", path: "/api/v1/scan-runs/$1/cancel", setup: func(h *xoStack) []string {
 			s := h.scanA()
 			id := h.seedScanRun(h.tenantA, s)

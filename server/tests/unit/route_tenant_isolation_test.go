@@ -232,6 +232,7 @@ var tenantIsolationRoutes = map[string]string{ //nolint:gochecknoglobals // regi
 	"POST /api/v1/assistant/conversations/{id}/cancel":     "test: TestAssistant_AnswerStreamsAndReopens",
 	"POST /api/v1/findings/{id}/ticket-route/test":         "test: TestTicketRoutes_FindingRouteScopeAndCreate",
 	"GET /api/v1/pentest/groups/{group_id}/campaign-roles": "test: TestPentestCampaignGroupGrants_TenantIsolationAndLead",
+	"GET /api/v1/scan-runs/{id}/scope-decisions":           "test: TestCrossOrg_Matrix_RunsApprovalsWebhooks",
 	"GET /api/v1/scan-runs/{id}/log":                       "test: TestCrossOrg_Matrix_RunsApprovalsWebhooks",
 	// Public SAML addresses: the path key selects one connection, its tenant
 	// comes from the stored row, and the organization's slug never resolves.
