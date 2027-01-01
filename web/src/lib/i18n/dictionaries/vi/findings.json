@@ -540,7 +540,7 @@
   "findings.assigneeSelect.unknown": "Không rõ",
   "findings.autoAssign.assigned": "Đã giao {count} phát hiện",
   "findings.autoAssign.assigning": "Đang giao...",
-  "findings.autoAssign.description": "Mỗi phát hiện sẽ đến chủ sở hữu chính của tài sản, nếu không có thì chủ sở hữu phụ, rồi đến nhóm sở hữu. Phát hiện đã xác nhận được giao cho một người sẽ bắt đầu xử lý: phiếu liên kết và tự động hóa chạy theo. Phát hiện không có chủ sở hữu nằm lại trong danh sách Không có chủ sở hữu.",
+  "findings.autoAssign.description": "Phát hiện được giao cho chủ sở hữu tài sản, và nếu việc đó bắt đầu xử lý thì phiếu liên kết và tự động hóa chạy theo.",
   "findings.autoAssign.failed": "Không thể tự động giao việc",
   "findings.autoAssign.noOwner": "{count} phát hiện không có chủ sở hữu tài sản",
   "findings.autoAssign.none": "Không có phát hiện nào được giao",
