@@ -88,6 +88,10 @@ not listed.
 
 - Exporting the record.
 - Records for runs created before this change.
+- A record per job sent (retests, automatic discovery, direct tool runs, CI).
+  This record is per run and is read only by run id; a per-job record can be
+  added beside it without moving these rows, and would take over from it for
+  new runs.
 
 ## Open questions
 
