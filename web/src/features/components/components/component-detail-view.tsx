@@ -94,6 +94,7 @@ import { UpgradeAdvice } from './upgrade-advice'
 import { DependencyGraphView } from './dependency-graph'
 import { VexStatementsPanel } from './vex-statements-panel'
 import { formatEpssScore } from '@/lib/epss'
+import { safeHref } from '@/lib/safe-href'
 
 type Tab = 'versions' | 'assets' | 'vulnerabilities' | 'vex'
 
@@ -698,7 +699,7 @@ function UsageRow({
         <TableCell className="tabular-nums">
           {u.open_findings > 0 ? (
             <Link
-              href={usageFindingsHref(u)}
+              href={safeHref(usageFindingsHref(u)) ?? '/findings'}
               className="font-medium underline underline-offset-4"
               aria-label={t(
                 'components.usages.openFindings',

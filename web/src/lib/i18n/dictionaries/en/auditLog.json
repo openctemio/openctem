@@ -1,4 +1,8 @@
 {
+  "auditLog.action.access_review.decided": "Access review decided",
+  "auditLog.action.access_review.exported": "Access review exported",
+  "auditLog.action.access_review.finished": "Access review finished",
+  "auditLog.action.access_review.started": "Access review started",
   "auditLog.action.account.deletion_canceled": "Account deletion canceled",
   "auditLog.action.account.deletion_requested": "Account deletion requested",
   "auditLog.action.account.erased": "Account erased",
@@ -996,6 +1000,7 @@
   "auditLog.requestIdCopied": "Request ID copied",
   "auditLog.resourceId": "Resource ID",
   "auditLog.resourceIdCopied": "Resource ID copied",
+  "auditLog.resourceType.access_review": "Access review",
   "auditLog.resourceType.ai_analysis": "AI analysis",
   "auditLog.resourceType.ai_knowledge": "AI knowledge",
   "auditLog.resourceType.ai_triage": "AI check",

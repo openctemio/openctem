@@ -98,11 +98,11 @@ describe('FindingProperties last change', () => {
         by: {
           kind: 'person',
           name: 'Sam Rivera',
-          via: { kind: 'connected', name: 'Agent\u202Eevil\u0000' },
+          via: { kind: 'connected', name: 'Helper\u202Eevil\u0000' },
         },
       },
     })
-    expect(row(container).textContent).toContain('Agent')
+    expect(row(container).textContent).toContain('Helper')
     expect(row(container).textContent).not.toMatch(/[\u202E\u0000]/)
   })
 })

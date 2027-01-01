@@ -642,7 +642,7 @@ describe('approval for the external-scanning purpose', () => {
     const user = userEvent.setup()
     render(review('external-scanning'))
     expect(await screen.findByTestId('approval-proposed-role')).toHaveTextContent(
-      /no scan.*no credentials/i
+      /outside sensor.*scans nothing/i
     )
     expect(screen.getByTestId('grant-profile')).toHaveTextContent(/collector/i)
     expect(api.approve).not.toHaveBeenCalled()

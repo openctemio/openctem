@@ -1,4 +1,8 @@
 {
+  "auditLog.action.access_review.decided": "Đã quyết định trong đợt rà soát quyền",
+  "auditLog.action.access_review.exported": "Đã xuất đợt rà soát quyền",
+  "auditLog.action.access_review.finished": "Đã kết thúc đợt rà soát quyền",
+  "auditLog.action.access_review.started": "Đã bắt đầu đợt rà soát quyền",
   "auditLog.action.account.deletion_canceled": "Đã hủy yêu cầu xóa tài khoản",
   "auditLog.action.account.deletion_requested": "Đã yêu cầu xóa tài khoản",
   "auditLog.action.account.erased": "Đã xóa dữ liệu của tài khoản",
@@ -996,6 +1000,7 @@
   "auditLog.requestIdCopied": "Đã sao chép ID yêu cầu",
   "auditLog.resourceId": "ID tài nguyên",
   "auditLog.resourceIdCopied": "Đã sao chép ID tài nguyên",
+  "auditLog.resourceType.access_review": "Rà soát quyền truy cập",
   "auditLog.resourceType.ai_analysis": "Phân tích AI",
   "auditLog.resourceType.ai_knowledge": "Kiến thức AI",
   "auditLog.resourceType.ai_triage": "AI kiểm tra",

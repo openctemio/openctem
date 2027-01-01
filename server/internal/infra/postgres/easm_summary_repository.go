@@ -279,7 +279,7 @@ func (r *EASMSummaryRepository) waitingReview(ctx context.Context, tenantID shar
 		SELECT count(*)
 		FROM exposure_events e
 		WHERE e.tenant_id = $1 AND e.state IN ('active', 'in_progress') AND e.event_type = ANY($2)
-		  AND `+notOfDeletedAssetSQL("e.asset_id")+`
+		  AND NOT e.asset_out_of_scope AND `+notOfDeletedAssetSQL("e.asset_id")+`
 		  AND EXISTS (SELECT 1 FROM asset_attributions w WHERE w.asset_id = e.asset_id AND w.tenant_id = $1
 		              AND w.state IN ('needs_review', 'candidate'))`+sc, args...).Scan(&n); err != nil {
 		return 0, fmt.Errorf("easm exposures waiting for review: %w", err)
