@@ -128,7 +128,7 @@ Routes:
 
 ## Delivery to sensors
 
-Sensors get packs only from the platform, over the sensor channel (protocol v2 routes, also served in process for protocol v3), on the control read budget:
+Sensors get packs only from the platform, over the sensor channel (protocol v2 routes, also served in process for protocol v3):
 
 | Route | What |
 |---|---|
@@ -136,6 +136,16 @@ Sensors get packs only from the platform, over the sensor channel (protocol v2 r
 | `GET /api/v2/sensor/content/packs/{digest}` | The canonical archive. Immutable: `ETag` is the digest, `Cache-Control: immutable`, and `Range` is supported. |
 | `GET /api/v2/sensor/content/packs/{digest}/index` | The pack's files: `path`, `sha256`, `size`. |
 | `GET /api/v2/sensor/content/packs/{digest}/files/{sha256}` | One file of the pack. |
+
+These reads have budgets of their own, so an update never takes the polls for jobs down with it:
+
+| Budget | Rate | Burst |
+|---|---|---|
+| Desired list, index and single files, per sensor | 50/s | 300 |
+| Whole packs, per sensor | 5/s | 20 |
+| All content reads of one organization | 500/s | 1000 |
+
+Over a budget the answer is `429 rate-limited` with `Retry-After`. Shared sensors have no organization, so only the per-sensor budgets apply to them. The server's general limit per client address (`RATE_LIMIT_RPS`, `RATE_LIMIT_BURST`) applies before these, so sensors that share one address share it. The index and the hashes of a pack's files are computed once, when the pack is loaded, and kept with it in memory.
 
 - **What a sensor may read.** It reads only digests in its own desired set. Anything else is `404 content-not-found`: another organization's pack, a revoked one, an unknown digest, or a file that is not in the pack.
 - **Shared sensors.** A shared sensor (one that serves several organizations) may read the content routes, in the *instance* scope: the platform's `stable` packs and nothing else. An organization's pack is `404` for it whatever job it holds, so one copy of a platform pack serves every organization on the box and nothing of one organization's is ever cached there. Organization templates and rules never reach a shared sensor ([RFC-061](../rfcs/RFC-061-content-packs.md) §3.7, [RFC-100](../rfcs/RFC-100-shared-sensors.md) §8).
