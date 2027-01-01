@@ -124,8 +124,9 @@ describe('definitions', () => {
 describe('an uploaded Markdown file', () => {
   it('reads as ordinary Markdown', () => {
     expect(preview('a\nb', true).querySelector('br')).toBeNull()
-    expect(preview('<details><summary>s</summary>t</details>', true).querySelector('details')).not
-      .toBeNull()
+    expect(
+      preview('<details><summary>s</summary>t</details>', true).querySelector('details')
+    ).not.toBeNull()
     expect(preview('a\n\n[z]: https://example.com', true).textContent).toBe('a')
   })
 })

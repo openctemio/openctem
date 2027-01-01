@@ -577,12 +577,7 @@ const PREVIEW_SIZE = {
   body: 'text-body leading-relaxed [&_.wmde-markdown_h1]:text-section! [&_.wmde-markdown_:is(h2,h3,h4,h5,h6)]:text-body! [&_.wmde-markdown_:is(code,pre)]:text-code!',
 }
 
-export function MarkdownPreview({
-  content,
-  className,
-  size = 'read',
-  file,
-}: MarkdownPreviewProps) {
+export function MarkdownPreview({ content, className, size = 'read', file }: MarkdownPreviewProps) {
   const { resolvedTheme } = useTheme()
 
   return (

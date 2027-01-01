@@ -41,7 +41,7 @@ function unreadDefinitions(tree: MdNode): Set<MdNode> {
   collect(tree)
 
   const read = new Set<MdNode>()
-  const use = (node: MdNode) => {
+  const markRead = (node: MdNode) => {
     const kind =
       node.type === 'linkReference' || node.type === 'imageReference'
         ? 'definition'
@@ -53,13 +53,13 @@ function unreadDefinitions(tree: MdNode): Set<MdNode> {
       if (target && !read.has(target)) {
         read.add(target)
         // A footnote that is shown uses what it refers to in turn.
-        target.children?.forEach(use)
+        target.children?.forEach(markRead)
       }
     }
     // A footnote counts only once something refers to it.
-    if (node.type !== 'footnoteDefinition') node.children?.forEach(use)
+    if (node.type !== 'footnoteDefinition') node.children?.forEach(markRead)
   }
-  use(tree)
+  markRead(tree)
 
   return new Set(all.filter((node) => !read.has(node)))
 }
