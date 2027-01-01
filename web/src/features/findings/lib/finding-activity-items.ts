@@ -24,6 +24,7 @@ import {
   Gauge,
   Link2,
   MessageSquare,
+  Pencil,
   PlusCircle,
   Radar,
   RefreshCw,
@@ -641,6 +642,31 @@ export function describeFindingEvent(a: Activity, t: ActivityT = enT): EventText
         detail: reason,
       }
     case 'metadata_updated': {
+      if (m.field === 'score_replaced')
+        return {
+          icon: RefreshCw,
+          summary: t(
+            'findings.activity.event.scoreReplaced',
+            'replaced the CVSS score {from} with {to}',
+            { from: String(m.old_cvss_score ?? ''), to: String(m.new_cvss_score ?? '') }
+          ),
+        }
+      if (m.field === 'merged_details')
+        return {
+          icon: Pencil,
+          summary: t(
+            'findings.activity.event.mergedDetails',
+            'kept what a person had set on the merged finding'
+          ),
+        }
+      if (m.field === 'classification')
+        return {
+          icon: Pencil,
+          summary: t(
+            'findings.activity.event.classified',
+            'changed the CVE, CVSS, CWE or OWASP values'
+          ),
+        }
       if (m.field === 'tags') return tagsEvent(m, t)
       const removed = str(m.removed_file)
       if (removed)

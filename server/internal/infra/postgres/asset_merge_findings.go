@@ -462,6 +462,9 @@ func mergeFindingInto(ctx context.Context, tx *sql.Tx, tenantID, survivorID, los
 			sla_status = CASE WHEN l.sla_deadline IS NOT NULL
 				AND (s.sla_deadline IS NULL OR l.sla_deadline < s.sla_deadline)
 				THEN l.sla_status ELSE s.sla_status END,
+			sla_kev_capped = CASE WHEN l.sla_deadline IS NOT NULL
+				AND (s.sla_deadline IS NULL OR l.sla_deadline < s.sla_deadline)
+				THEN l.sla_kev_capped ELSE s.sla_kev_capped END,
 			assigned_to = COALESCE(s.assigned_to, l.assigned_to),
 			assigned_by = CASE WHEN s.assigned_to IS NULL THEN l.assigned_by ELSE s.assigned_by END,
 			assigned_at = CASE WHEN s.assigned_to IS NULL THEN l.assigned_at ELSE s.assigned_at END,
@@ -472,6 +475,10 @@ func mergeFindingInto(ctx context.Context, tx *sql.Tx, tenantID, survivorID, los
 		return fmt.Errorf("inherit finding state: %w", err)
 	}
 	if err := inheritReviewer(ctx, tx, tenantID, survivorID, loserID); err != nil {
+		return err
+	}
+
+	if err := inheritPersonDetails(ctx, tx, tenantID, survivorID, loserID); err != nil {
 		return err
 	}
 

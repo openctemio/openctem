@@ -35,17 +35,43 @@ var sourceRecordValueCols = func() []struct{ name, cast string } {
 	}
 	names := strings.Fields(`tool_version title description snippet recommendation message severity cvss_score
 		cvss_vector type_details native_vuln_id native_scheme source_meta scores vulnerability_ids source_extra
-		location_key`)
+		location_key cwe_ids owasp_ids`)
 	out := make([]struct{ name, cast string }, 0, len(names))
 	for _, n := range names {
 		c := ""
 		if jsonCols[n] {
 			c = sqlJSONBCast
 		}
+		if sourceRecordListCols[n] {
+			c = "::" + sqlTextArray // sent as an array literal
+		}
 		out = append(out, struct{ name, cast string }{n, c})
 	}
 	return out
 }()
+
+// sourceRecordListCols are the value columns that hold a list: NULL is not
+// recorded, '{}' is a source that reported none. An empty list never erases.
+var sourceRecordListCols = map[string]bool{"cwe_ids": true, "owasp_ids": true}
+
+// preferValueSQL is the first of two values of a source record, or the second
+// where the first carries none.
+func preferValueSQL(col, first, second string) string {
+	if sourceRecordListCols[col] {
+		return fmt.Sprintf(`COALESCE(NULLIF(%[2]s.%[1]s, '{}'), NULLIF(%[3]s.%[1]s, '{}'), %[2]s.%[1]s, %[3]s.%[1]s)`, col, first, second)
+	}
+	return fmt.Sprintf(`COALESCE(%[2]s.%[1]s, %[3]s.%[1]s)`, col, first, second)
+}
+
+// listLiteral is a list value of a source record as the upsert sends it.
+func listLiteral(list []string) sql.NullString {
+	if list == nil {
+		return sql.NullString{}
+	}
+	v, err := pq.Array(list).Value()
+	s, ok := v.(string)
+	return sql.NullString{String: s, Valid: err == nil && ok}
+}
 
 // Casts of the upsert's inputs.
 const (
@@ -84,7 +110,7 @@ func sourceRecordsUpsert(off int) (ctes, insert string) {
 		insVals += ", rec_in." + c.name + c.cast
 		sets += fmt.Sprintf(`,
 	%[1]s = CASE WHEN EXCLUDED.last_seen_at >= r.last_seen_at
-		THEN COALESCE(EXCLUDED.%[1]s, r.%[1]s) ELSE COALESCE(r.%[1]s, EXCLUDED.%[1]s) END`, c.name)
+		THEN %[2]s ELSE %[3]s END`, c.name, preferValueSQL(c.name, "EXCLUDED", "r"), preferValueSQL(c.name, "r", "EXCLUDED"))
 	}
 	channel, sensor, sender, tool, isSensor, maxPer := a(2), a(3), a(4), a(5), a(6), a(7)
 	ctes = `sen AS (
@@ -265,6 +291,7 @@ func sourceRecordArgs(fps []string, byFP map[string]vulnerability.SourceRecordVa
 			nullString(v.CVSSVector), typeDetails, nullString(nid), nullString(scheme),
 			jsonOrNull(v.Interop.SourceMeta()), jsonOrNull(v.Interop.Scores), jsonOrNull(v.Interop.VulnerabilityIDs),
 			jsonOrNull(v.Interop.SourceExtra), nullString(v.Interop.LocationKey),
+			listLiteral(v.CWEIDs), listLiteral(v.OWASPIDs),
 		}
 		if len(row) != len(sourceRecordValueCols) {
 			return nil, fmt.Errorf("source records: %d values for %d columns", len(row), len(sourceRecordValueCols))
@@ -389,7 +416,8 @@ func foldLoserSourceRecords(ctx context.Context, tx *sql.Tx, tenantID, survivorI
 	sets := ""
 	for _, c := range sourceRecordValueCols {
 		sets += fmt.Sprintf(`,
-			%[1]s = CASE WHEN l.last_seen_at > s.last_seen_at THEN COALESCE(l.%[1]s, s.%[1]s) ELSE COALESCE(s.%[1]s, l.%[1]s) END`, c.name)
+			%[1]s = CASE WHEN l.last_seen_at > s.last_seen_at THEN %[2]s ELSE %[3]s END`,
+			c.name, preferValueSQL(c.name, "l", "s"), preferValueSQL(c.name, "s", "l"))
 	}
 	if _, err := tx.ExecContext(ctx, `
 		UPDATE finding_source_records s SET

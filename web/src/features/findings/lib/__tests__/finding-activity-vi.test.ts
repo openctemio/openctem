@@ -48,9 +48,29 @@ const EVENTS: Activity[] = [
   act('ai_triage', { metadata: { activityType: 'ai_triage', severity: 'high' } }),
   act('ai_triage_failed'),
   act('comment_deleted'),
+  act('metadata_updated', {
+    metadata: {
+      activityType: 'metadata_updated',
+      field: 'score_replaced',
+      old_cvss_score: 5,
+      new_cvss_score: 7.5,
+    },
+  }),
+  act('metadata_updated', {
+    metadata: { activityType: 'metadata_updated', field: 'merged_details' },
+  }),
+  act('metadata_updated', {
+    metadata: { activityType: 'metadata_updated', field: 'classification' },
+  }),
 ]
 
 describe('finding activity in Vietnamese', () => {
+  it('names the old and the new score a scanner replaced', () => {
+    const replaced = EVENTS.find((a) => a.metadata?.field === 'score_replaced') as Activity
+    expect(describeFindingEvent(replaced, tVi)?.summary).toBe('đã thay điểm CVSS 5 bằng 7.5')
+    expect(describeFindingEvent(replaced)?.summary).toBe('replaced the CVSS score 5 with 7.5')
+  })
+
   it('words every event from the catalog', () => {
     for (const a of EVENTS) {
       const en = describeFindingEvent(a)?.summary

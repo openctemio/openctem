@@ -359,6 +359,8 @@ const (
 		'verification', verification, 'resolved_at', resolved_at, 'resolved_by', resolved_by, 'observation_state', observation_state,
 		'work_item_uris', work_item_uris, 'tags', tags, 'first_detected_at', first_detected_at, 'last_seen_at', last_seen_at,
 		'sla_deadline', sla_deadline, 'sla_status', sla_status, 'duplicate_count', duplicate_count, 'kept_open_evidence_at', kept_open_evidence_at,
+		'cve_id', cve_id, 'vulnerability_id', vulnerability_id, 'cvss_score', cvss_score, 'cvss_vector', cvss_vector,
+		'cwe_ids', cwe_ids, 'owasp_ids', owasp_ids, 'detail_origins', detail_origins,
 		` + openPeriodsSnapshotSQL + `)`
 	loserSnapshotSQL = `jsonb_build_object('status', status, 'resolution', resolution, 'closure_reason', closure_reason,
 		'verification', verification, 'resolved_at', resolved_at, 'resolved_by', resolved_by, 'fingerprint', fingerprint,
@@ -372,7 +374,8 @@ const (
 )
 
 var survivorRestoreColumns = strings.Fields(`status resolution closure_reason verification resolved_at resolved_by
-	observation_state work_item_uris tags first_detected_at last_seen_at sla_deadline sla_status duplicate_count kept_open_evidence_at`)
+	observation_state work_item_uris tags first_detected_at last_seen_at sla_deadline sla_status duplicate_count kept_open_evidence_at
+	cve_id vulnerability_id cvss_score cvss_vector cwe_ids owasp_ids detail_origins`)
 
 // Reasons of the location merge on the timeline, in the audit log and in
 // the finding transition.
@@ -553,6 +556,10 @@ func foldLoser(ctx context.Context, tx *sql.Tx, tenant, runID string, survivor, 
 	if err := tx.QueryRowContext(ctx, `SELECT `+loserSnapshotSQL+` FROM findings WHERE tenant_id = $1 AND id = $2`,
 		tenant, l.id).Scan(&lBefore); err != nil {
 		return nil, locationMergeAudit{}, fmt.Errorf("snapshot loser: %w", err)
+	}
+	// Before the loser's timeline moves: it says what a person set.
+	if err := inheritPersonDetails(ctx, tx, tenant, survivor.id, l.id); err != nil {
+		return nil, locationMergeAudit{}, err
 	}
 	moved := map[string][]json.RawMessage{}
 	dropped := map[string][]json.RawMessage{}

@@ -230,6 +230,45 @@ func TestLocationMerge_FoldsOriginsAndDownRestores(t *testing.T) {
 	assert.Equal(t, 2, rep.Merged)
 }
 
+// A person's score on a folded finding goes to the survivor, also without a
+// mark (docs/specs/person-values-survive-scan.md, R9): an edit made before
+// marks were stored has only its timeline entry, which moves with the fold.
+// -down puts the survivor's own score back.
+func TestLocationMerge_KeepsAPersonsScore(t *testing.T) {
+	ctx := context.Background()
+	for name, prepare := range map[string]string{
+		"older edit": `INSERT INTO finding_activities (tenant_id, finding_id, activity_type, actor_type, actor_id, changes, source)
+				SELECT tenant_id, id, 'metadata_updated', 'user', $2, jsonb_build_object('field', 'classification', 'old_cve_id', cve_id,
+					'new_cve_id', cve_id, 'old_cvss_score', 8.8, 'new_cvss_score', 4.2), 'api' FROM findings WHERE id = $1`,
+		"entered by a person": `UPDATE findings SET ingest_channel = 'manual', created_by = $2 WHERE id = $1`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newLocMergeFixture(t, "locmerge-person")
+			old := time.Now().Add(-72 * time.Hour).UTC().Truncate(time.Second)
+			survivor := f.finding(f.service("http://"+f.host, old), 80, "new", old, old.Add(720*time.Hour))
+			loser := f.finding(f.service("https://"+f.host, old), 443, "new", old.Add(time.Hour), old.Add(720*time.Hour))
+			_, err := f.db.ExecContext(ctx, `UPDATE findings SET cvss_score = CASE WHEN id = $1 THEN 9.1 ELSE 4.2 END WHERE id IN ($1, $2)`,
+				survivor.String(), loser.String())
+			require.NoError(t, err)
+			_, err = f.db.ExecContext(ctx, prepare, loser.String(), f.user.String())
+			require.NoError(t, err)
+
+			run := shared.NewID().String()
+			rep, err := f.repo.PlanLocationMerges(ctx, f.tenant, true, run)
+			require.NoError(t, err)
+			require.Equal(t, 1, rep.Merged)
+			assert.Equal(t, 1, f.n(`SELECT count(*) FROM findings WHERE id = $1 AND cvss_score = 4.2
+				AND detail_origins->'cvss'->>'by' = 'person' AND detail_origins->'cvss'->>'user' = $2`, survivor.String(), f.user.String()))
+			assert.Equal(t, 1, f.n(`SELECT count(*) FROM finding_activities WHERE finding_id = $1 AND changes->>'field' = 'merged_details'
+				AND changes->'taken'->'cvss' IS NOT NULL`, survivor.String()))
+
+			_, err = f.repo.RevertLocationMerges(ctx, f.tenant, run, true)
+			require.NoError(t, err)
+			assert.Equal(t, 1, f.n(`SELECT count(*) FROM findings WHERE id = $1 AND cvss_score = 9.1 AND detail_origins IS NULL`, survivor.String()))
+		})
+	}
+}
+
 // A matcher-fixed survivor with a service still affected reopens; a person's
 // decision, a scope difference or another assignee leaves the group alone.
 func TestLocationMerge_SkipsAndReopen(t *testing.T) {

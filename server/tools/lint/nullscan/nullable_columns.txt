@@ -1096,11 +1096,13 @@ finding_source_categories.description
 finding_source_categories.icon
 finding_source_records.cvss_score
 finding_source_records.cvss_vector
+finding_source_records.cwe_ids
 finding_source_records.description
 finding_source_records.location_key
 finding_source_records.message
 finding_source_records.native_scheme
 finding_source_records.native_vuln_id
+finding_source_records.owasp_ids
 finding_source_records.recommendation
 finding_source_records.scores
 finding_source_records.sensor_id
@@ -1193,6 +1195,7 @@ findings.data_exposure_risk
 findings.decision_last_seen_at
 findings.definition_id
 findings.description
+findings.detail_origins
 findings.downgraded_at
 findings.duplicate_of
 findings.end_column
