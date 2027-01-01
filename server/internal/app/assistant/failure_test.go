@@ -79,7 +79,7 @@ func TestFailures_EachHasOneEnd(t *testing.T) {
 		{"its reply is broken", fails(llm.ErrInvalidResponse), EndProvider, false, 1},
 		{"the key is refused", fails(llm.ErrAuthFailed), EndRefused, false, 1},
 		{"the account may not use it", fails(llm.ErrAccessDenied), EndRefused, false, 1},
-		{"the account has no credit", fails(llm.ErrQuota), EndRefused, false, 1},
+		{"the account has no credit", fails(llm.ErrQuota), EndPlatformNoCredit, false, 1},
 		{"the request is refused", fails(llm.ErrNotSupported), EndRefused, false, 1},
 		{"the question is too long", fails(llm.ErrInputTooLarge), EndRefused, false, 1},
 		{"the content is refused", fails(llm.ErrRefused), EndRefused, false, 1},
