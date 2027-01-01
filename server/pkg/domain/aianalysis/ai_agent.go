@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/openctemio/openctem/server/pkg/domain/aiperm"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
@@ -212,16 +213,19 @@ var deniedPrefixes = []string{
 	"settings:", "team:", "integrations:", "audit:", "sensors:", "service_accounts:",
 	"findings:suppressions:", "scans:", "ai_knowledge:",
 	"ai_settings:", "ai_access:", "ai_connections:",
+	// Every AI permission, later ones too; reading runs is the exception.
+	"ai:",
 }
 
 var deniedSuffixes = []string{":approve", ":delete", ":export", ":reveal"}
 
 // Denied reports a permission an AI agent never holds.
 func Denied(p string) bool {
+	p = aiperm.Canonical(p)
 	if deniedExact[p] {
 		return true
 	}
-	if p == "scans:read" {
+	if p == "scans:read" || p == permission.AITriageRead.String() {
 		return false
 	}
 	for _, pre := range deniedPrefixes {
@@ -242,6 +246,7 @@ func Denied(p string) bool {
 // them is an owner or administrator and holds everything), minus the deny
 // list. Sorted.
 func Effective(role []string, ceilingAll bool, ceiling []string) []string {
+	role, ceiling = aiperm.CanonicalAll(role), aiperm.CanonicalAll(ceiling)
 	held := make(map[string]bool, len(ceiling))
 	for _, p := range ceiling {
 		held[p] = true
@@ -266,6 +271,7 @@ func AboveCeiling(role []string, ceilingAll bool, ceiling []string) []string {
 	if ceilingAll {
 		return nil
 	}
+	role, ceiling = aiperm.CanonicalAll(role), aiperm.CanonicalAll(ceiling)
 	held := make(map[string]bool, len(ceiling))
 	for _, p := range ceiling {
 		held[p] = true

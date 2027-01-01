@@ -266,6 +266,17 @@ jobs:
           bash .github/scripts/image-guard.sh openctem-web local/openctem-web:ci
           bash .github/scripts/image-guard.sh openctem-console local/openctem-console:ci
           bash .github/scripts/image-guard.sh openctem local/openctem:ci
+      # The release tag builds the migration image too. It grows with every
+      # migration, so the merge queue checks it: a limit it passes only at the
+      # tag stops the release (v0.38.5).
+      - name: Migration image (build and image guard)
+        if: ${{ github.event_name != 'pull_request' }}
+        env:
+          TRIVY_DB_REPOSITORY: public.ecr.aws/aquasecurity/trivy-db:2,mirror.gcr.io/aquasec/trivy-db:2
+          IMAGE_GUARD_REPORT: ${{ runner.temp }}/image-guard-report.ndjson
+        run: |
+          bash .github/scripts/retry.sh docker build -t local/migrations:ci -f server/Dockerfile.migrations server
+          bash .github/scripts/image-guard.sh migrations local/migrations:ci
       - name: Image sizes
         run: docker image ls --format '{{.Repository}}:{{.Tag}} {{.Size}}' | grep '^local/'
       - name: Keep the image-guard report

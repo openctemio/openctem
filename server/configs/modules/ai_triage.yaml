@@ -6,7 +6,7 @@
   icon: Brain
   category: prioritization
   order: 22
-  permission: "ai_triage:read"
+  permission: "ai:runs:read"
   depends:
     - {id: findings, kind: hard, reason: "triage operates on findings"}
     - {id: threat_intel, kind: soft, reason: "triage uses KEV/EPSS context when scoring"}

@@ -10,6 +10,7 @@ import (
 
 	"github.com/lib/pq"
 
+	"github.com/openctemio/openctem/server/pkg/domain/aiperm"
 	"github.com/openctemio/openctem/server/pkg/domain/role"
 )
 
@@ -763,7 +764,7 @@ func (r *RoleRepository) GetUserPermissions(ctx context.Context, tenantID, userI
 		permissions = append(permissions, permID)
 	}
 
-	return permissions, rows.Err()
+	return aiperm.CanonicalAll(permissions), rows.Err()
 }
 
 // HasFullDataAccess checks if user has full data access.
@@ -1076,7 +1077,7 @@ func (r *RoleRepository) getPermissions(ctx context.Context, roleID role.ID) ([]
 		permissions = append(permissions, permID)
 	}
 
-	return permissions, rows.Err()
+	return aiperm.CanonicalAll(permissions), rows.Err()
 }
 
 // getPermissionsBatch fetches permissions for multiple role IDs in a single query.
@@ -1118,7 +1119,10 @@ func (r *RoleRepository) getPermissionsBatch(ctx context.Context, roleIDs []stri
 		if err := rows.Scan(&roleID, &permID); err != nil {
 			return nil, fmt.Errorf("failed to scan permission: %w", err)
 		}
-		result[roleID] = append(result[roleID], permID)
+		// A role holding both spellings counts the permission once.
+		if !aiperm.Contains(result[roleID], permID) {
+			result[roleID] = append(result[roleID], aiperm.Canonical(permID))
+		}
 	}
 
 	return result, rows.Err()
@@ -1126,6 +1130,8 @@ func (r *RoleRepository) getPermissionsBatch(ctx context.Context, roleIDs []stri
 
 // insertPermissionsBatch inserts multiple permissions for a role in a single query.
 func (r *RoleRepository) insertPermissionsBatch(ctx context.Context, tx *sql.Tx, roleID string, permissions []string) error {
+	// The database holds the stored spelling, each permission once.
+	permissions = aiperm.StoredAll(permissions)
 	if len(permissions) == 0 {
 		return nil
 	}
@@ -1320,7 +1326,7 @@ func roleTemplateColumns(ro *role.Role) (sql.NullString, sql.NullInt32, any) {
 	if perms == nil {
 		perms = []string{} // the check constraint wants an array, even an empty one
 	}
-	return sql.NullString{String: t.ID, Valid: true}, sql.NullInt32{Int32: v, Valid: true}, pq.Array(perms)
+	return sql.NullString{String: t.ID, Valid: true}, sql.NullInt32{Int32: v, Valid: true}, pq.Array(aiperm.StoredAll(perms))
 }
 
 // Ensure RoleRepository implements role.Repository
