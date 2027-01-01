@@ -3,6 +3,8 @@ package accessreview
 import (
 	"slices"
 	"time"
+
+	"github.com/openctemio/openctem/server/pkg/domain/permission"
 )
 
 // Flag is a reason to look at a row.
@@ -38,9 +40,10 @@ func Flags(cur Snapshot, prev *Snapshot, reviewed bool, now time.Time) []Flag {
 		slices.ContainsFunc(cur.Roles, func(r RoleRef) bool { return r.Administrator }) {
 		out = append(out, FlagAdministrator)
 	}
+	// A key without an owner has no role: its scopes are what it can do.
 	if slices.ContainsFunc(cur.Roles, func(r RoleRef) bool {
 		return r.TeamID == "" && r.Custom && r.Privileged && !r.Administrator
-	}) {
+	}) || (cur.Kind == KindKey && permission.IsPrivilegedRole(cur.Permissions, cur.FullData)) {
 		out = append(out, FlagPrivilegedRole)
 	}
 	if slices.ContainsFunc(cur.Roles, func(r RoleRef) bool { return r.TeamID != "" && r.Privileged }) {

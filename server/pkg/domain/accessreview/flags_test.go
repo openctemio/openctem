@@ -4,6 +4,8 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/openctemio/openctem/server/pkg/domain/permission"
 )
 
 func TestFlags(t *testing.T) {
@@ -37,6 +39,8 @@ func TestFlags(t *testing.T) {
 		{"not signed in for 100 days", with(func(s *Snapshot) { s.LastSeen = &old }), nil, false, []Flag{FlagNotSeen}},
 		{"never signed in, joined long ago", with(func(s *Snapshot) { s.LastSeen = nil }), nil, false, []Flag{FlagNotSeen}},
 		{"never signed in, joined this week", with(func(s *Snapshot) { s.LastSeen, s.Since = nil, recent }), nil, false, []Flag{}},
+		{"ownerless key that can hand out roles", Snapshot{Kind: KindKey, Permissions: []string{permission.RolesAssign.String()}, LastSeen: &recent, Since: old}, nil, false, []Flag{FlagPrivilegedRole}},
+		{"ownerless key that reads", Snapshot{Kind: KindKey, Permissions: []string{permission.AssetsRead.String()}, LastSeen: &recent, Since: old}, nil, false, []Flag{}},
 		{"outside person", with(func(s *Snapshot) { s.Outside = true }), nil, false, []Flag{FlagOutside}},
 	}
 	for _, c := range cases {

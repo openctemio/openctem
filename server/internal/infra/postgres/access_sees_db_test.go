@@ -46,6 +46,8 @@ func TestAccessSees_MatchesTheAssetReadRule(t *testing.T) {
 		return id
 	}
 	full, teamOnly, direct, none, several, suspended, outsider := user(), user(), user(), user(), user(), user(), user()
+	// In the private program, but owning no asset.
+	hunter := user()
 	exec(`INSERT INTO user_roles (user_id, tenant_id, role_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`,
 		full.String(), tenant.String(), role.AdminRoleID.String())
 
@@ -81,7 +83,7 @@ func TestAccessSees_MatchesTheAssetReadRule(t *testing.T) {
 	// Asset 1 belongs to a private bug bounty program whose group only
 	// teamOnly is in.
 	program := shared.NewID()
-	hunters := team("Hunters", teamOnly)
+	hunters := team("Hunters", teamOnly, hunter)
 	exec(`INSERT INTO bounty_programs (id, tenant_id, name, terms_sha256, visibility, group_id)
 		VALUES ($1, $2, 'p', repeat('a', 64), 'private', $3)`, program.String(), tenant.String(), hunters.String())
 	exec(`UPDATE assets SET program_only = TRUE WHERE id = $1`, assets[1].String())
@@ -92,6 +94,12 @@ func TestAccessSees_MatchesTheAssetReadRule(t *testing.T) {
 		VALUES ($1, $2, 'manual', 't', 'm', 'high', 'sees-1', 'new', $3),
 		       ($1, $2, 'manual', 't', 'm', 'high', 'sees-2', 'resolved', $3)`,
 		tenant.String(), assets[0].String(), none.String())
+	// Open findings on the private program's asset: one for a person who is
+	// in the program, one for a person who is not and so cannot read it.
+	exec(`INSERT INTO findings (tenant_id, asset_id, source, tool_name, message, severity, fingerprint, status, assigned_to)
+		VALUES ($1, $2, 'manual', 't', 'm', 'high', 'sees-3', 'new', $3),
+		       ($1, $2, 'manual', 't', 'm', 'high', 'sees-4', 'new', $4)`,
+		tenant.String(), assets[1].String(), hunter.String(), none.String())
 	exec(`UPDATE tenant_members SET status = 'suspended' WHERE user_id = $1`, suspended.String())
 
 	if err := NewAccessControlRepository(&DB{DB: db}).RefreshUserAccessibleAssetsForTenant(ctx, tenant); err != nil {
@@ -126,6 +134,23 @@ func TestAccessSees_MatchesTheAssetReadRule(t *testing.T) {
 	}
 	if got[none].Findings != 1 {
 		t.Errorf("assigned findings = %d, want the one that is still open", got[none].Findings)
+	}
+
+	// Findings on the private program's asset follow the same rule as the
+	// asset: counted for a reader who may know of it, not otherwise.
+	var nobodyID shared.ID
+	for name, c := range map[string]struct {
+		viewer *shared.ID
+		want   int
+	}{"owner": {nil, 1}, "outsider": {&outsider, 0}, "stored copy": {&nobodyID, 0}} {
+		seen, err := accessSees(ctx, db, tenant, []shared.ID{hunter, none}, c.viewer)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if seen[hunter].Findings != c.want || seen[none].Findings != 1 {
+			t.Errorf("%s reads findings: program member %d (want %d), outside it %d (want 1)",
+				name, seen[hunter].Findings, c.want, seen[none].Findings)
+		}
 	}
 
 	// A reader outside the private program gets no count of its asset, not

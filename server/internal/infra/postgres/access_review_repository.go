@@ -160,7 +160,9 @@ func reviewOptionalID(id *shared.ID) *string {
 	return &s
 }
 
-// AddItems inserts rows. A subject that already has one is left alone.
+// AddItems inserts rows into an open review. A subject that already has one is
+// left alone. The review row is share locked in the same statement, so a
+// finish that is under way is waited for and a finished result gets no row.
 func (r *AccessReviewRepository) AddItems(ctx context.Context, tenantID shared.ID, items []accessreview.Item) error {
 	if len(items) == 0 {
 		return nil
@@ -188,16 +190,30 @@ func (r *AccessReviewRepository) AddItems(ctx context.Context, tenantID shared.I
 		return fmt.Errorf("encode access review rows: %w", err)
 	}
 	_, err = r.q.ExecContext(ctx, `
+		WITH open_review AS (
+		       SELECT id FROM access_reviews
+		       WHERE tenant_id = $1 AND id = $2 AND status = 'open'
+		       FOR SHARE)
 		INSERT INTO access_review_items (tenant_id, review_id, subject_id, kind, user_id, member_id, api_key_id,
 		                                 name, email, to_check, flags, version, snapshot)
-		SELECT $1, $2, x.subject_id, x.kind, x.user_id, x.member_id, x.api_key_id, x.name, x.email, x.to_check,
+		SELECT $1, o.id, x.subject_id, x.kind, x.user_id, x.member_id, x.api_key_id, x.name, x.email, x.to_check,
 		       ARRAY(SELECT jsonb_array_elements_text(x.flags)), x.version, x.snapshot
-		FROM jsonb_to_recordset($3::jsonb) AS x(subject_id uuid, kind text, user_id uuid, member_id uuid,
+		FROM open_review o, jsonb_to_recordset($3::jsonb) AS x(subject_id uuid, kind text, user_id uuid, member_id uuid,
 		     api_key_id uuid, name text, email text, to_check boolean, flags jsonb, version text, snapshot jsonb)
 		ON CONFLICT (review_id, subject_id) DO NOTHING`,
 		tenantID.String(), items[0].ReviewID.String(), string(b))
 	if err != nil {
 		return fmt.Errorf("add access review rows: %w", err)
+	}
+	return nil
+}
+
+// forgetAccessReviewCopies replaces the name and clears the address that
+// access reviews of every organization copied from an erased account.
+func forgetAccessReviewCopies(ctx context.Context, tx *sql.Tx, userID shared.ID, label string) error {
+	if _, err := tx.ExecContext(ctx, `UPDATE access_review_items SET name = $2, email = ''
+		WHERE user_id = $1`, userID.String(), label); err != nil {
+		return fmt.Errorf("anonymise access reviews: %w", err)
 	}
 	return nil
 }

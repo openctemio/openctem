@@ -25,6 +25,9 @@ type accessQuerier interface {
 // assets hidden from them. An account that is not an active member sees
 // nothing.
 //
+// An account with no assets has its open assigned findings counted instead,
+// without those on assets hidden from it or from the viewer.
+//
 // viewer is who reads the answer: private program assets hidden from them are
 // not counted either. nil is an owner; the zero id counts none of them.
 func accessSees(ctx context.Context, q accessQuerier, tenantID shared.ID, userIDs []shared.ID, viewer *shared.ID) (map[shared.ID]accessreview.Sees, error) {
@@ -126,10 +129,13 @@ func accessSees(ctx context.Context, q accessQuerier, tenantID shared.ID, userID
 	for i, s := range active {
 		statuses[i] = string(s)
 	}
+	//nolint:gosec // G202: fixed SQL; the viewer is a typed id, values bound
 	rows, err = q.QueryContext(ctx, `
-		SELECT assigned_to, count(*) FROM findings
-		WHERE tenant_id = $1 AND assigned_to = ANY($2::uuid[]) AND status = ANY($3)
-		GROUP BY assigned_to`, tid, pq.Array(reviewIDs(none)), pq.Array(statuses))
+		SELECT f.assigned_to, count(*) FROM findings f
+		WHERE f.tenant_id = $1 AND f.assigned_to = ANY($2::uuid[]) AND f.status = ANY($3)
+		  AND NOT EXISTS (SELECT 1 FROM assets ph WHERE ph.id = f.asset_id
+		                  AND ((`+filterspec.HiddenAssetWhereExpr("f.assigned_to", "$1")+`)`+viewerHidden+`))
+		GROUP BY f.assigned_to`, tid, pq.Array(reviewIDs(none)), pq.Array(statuses))
 	if err != nil {
 		return nil, fmt.Errorf("assigned findings: %w", err)
 	}
