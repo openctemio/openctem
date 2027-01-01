@@ -177,12 +177,15 @@ func TestAccessSees_MatchesTheAssetReadRule(t *testing.T) {
 	}
 }
 
-// One page of the review with 500 members and 100,000 assets.
+// One page of the review: a small organization on every run, and with
+// ACCESS_SEES_SCALE=1 a timed one of 500 members and 100,000 assets. That one
+// seeds 10 million rows and needs a superuser, who skips the foreign key
+// triggers while seeding.
 func TestAccessSees_APageAtScale(t *testing.T) {
-	// A measurement, not a check for every run: it seeds 10 million rows and
-	// needs a superuser (it skips the foreign key triggers while seeding).
-	if os.Getenv("ACCESS_SEES_SCALE") != "1" {
-		t.Skip("set ACCESS_SEES_SCALE=1 to measure a page over 100,000 assets")
+	full := os.Getenv("ACCESS_SEES_SCALE") == "1"
+	members, assets := 60, 1000
+	if full {
+		members, assets = 500, 100000
 	}
 	ctx := context.Background()
 	db := openGroupsDB(t)
@@ -195,11 +198,12 @@ func TestAccessSees_APageAtScale(t *testing.T) {
 	}
 	tid := tenant.String()
 	tag := "scale-" + tid
-	exec(`INSERT INTO users (id, email, name) SELECT gen_random_uuid(), g || '@' || $1, 'Person ' || g FROM generate_series(1, 500) g`, tag)
+	exec(`INSERT INTO users (id, email, name) SELECT gen_random_uuid(), g || '@' || $1, 'Person ' || g FROM generate_series(1, $2::int) g`, tag, members)
 	exec(`INSERT INTO tenant_members (user_id, tenant_id, role) SELECT id, $1::uuid, 'member' FROM users WHERE email LIKE '%@' || $2`, tid, tag)
-	exec(`INSERT INTO assets (id, tenant_id, name, asset_type) SELECT gen_random_uuid(), $1::uuid, 'a' || g, 'host' FROM generate_series(1, 100000) g`, tid)
+	exec(`INSERT INTO assets (id, tenant_id, name, asset_type) SELECT gen_random_uuid(), $1::uuid, 'a' || g, 'host' FROM generate_series(1, $2::int) g`, tid, assets)
 	exec(`UPDATE assets SET deleted_at = now() WHERE tenant_id = $1 AND right(name, 2) = '07'`, tid)
-	// Every member reaches a fifth of the estate: 10 million scope rows.
+	// Every member reaches a fifth of the estate: 10 million scope rows at
+	// full size.
 	// Turning the triggers off is for the schema owner, not the app role.
 	owner, err := sql.Open("postgres", testdb.MigratorURL())
 	if err != nil {
@@ -214,8 +218,12 @@ func TestAccessSees_APageAtScale(t *testing.T) {
 			return
 		}
 		defer func() { _ = tx.Rollback() }()
+		if full {
+			if _, err := tx.ExecContext(context.Background(), `SET LOCAL session_replication_role = replica`); err != nil {
+				return
+			}
+		}
 		for _, q := range []string{
-			`SET LOCAL session_replication_role = replica`,
 			`DELETE FROM user_accessible_assets WHERE tenant_id = '` + tid + `'`,
 			`DELETE FROM assets WHERE tenant_id = '` + tid + `'`,
 			`DELETE FROM tenant_members WHERE tenant_id = '` + tid + `'`,
@@ -232,8 +240,10 @@ func TestAccessSees_APageAtScale(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = seed.Rollback() }()
-	if _, err := seed.ExecContext(ctx, `SET LOCAL session_replication_role = replica`); err != nil {
-		t.Skipf("needs a superuser to seed: %v", err)
+	if full {
+		if _, err := seed.ExecContext(ctx, `SET LOCAL session_replication_role = replica`); err != nil {
+			t.Fatalf("needs a superuser to seed: %v", err)
+		}
 	}
 	if _, err := seed.ExecContext(ctx, `INSERT INTO user_accessible_assets (user_id, tenant_id, asset_id, ownership_type)
 		SELECT m.user_id, m.tenant_id, a.id, 'secondary'
@@ -244,7 +254,9 @@ func TestAccessSees_APageAtScale(t *testing.T) {
 	if err := seed.Commit(); err != nil {
 		t.Fatal(err)
 	}
-	exec(`VACUUM ANALYZE user_accessible_assets`)
+	if full {
+		exec(`VACUUM ANALYZE user_accessible_assets`)
+	}
 	exec(`ANALYZE users, tenant_members, assets`)
 
 	repo := NewAccessReviewRepository(&DB{DB: db})
@@ -272,13 +284,13 @@ func TestAccessSees_APageAtScale(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(got) != 50 || got[ids[0]].Assets < 19000 {
+		if len(got) != 50 || got[ids[0]].Assets < assets/5*95/100 {
 			t.Fatalf("got %d rows, first %+v", len(got), got[ids[0]])
 		}
 		best = min(best, took)
 	}
 	t.Logf("sees for a page of 50: %s", best)
-	if best > 300*time.Millisecond {
+	if full && best > 300*time.Millisecond {
 		t.Errorf("a page takes %s, want under 300ms", best)
 	}
 }

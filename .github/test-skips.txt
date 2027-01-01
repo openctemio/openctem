@@ -6,7 +6,6 @@
 # Measurements, started by hand.
 internal/app/sensor TestHeartbeatWriteCost | a measurement (OPENCTEM_HEARTBEAT_BENCH)
 internal/infra/http/routes TestBulkDismiss_Perf_DB | a measurement (BULK_DISMISS_PERF)
-internal/infra/postgres TestAccessSees_APageAtScale | a measurement (ACCESS_SEES_SCALE)
 internal/infra/postgres TestCreateBatch_Timing | a measurement (OPENCTEM_MEASURE)
 
 # Run by another job or need a service of their own.
