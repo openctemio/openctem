@@ -328,7 +328,10 @@ func TestAssetCSVImport_ManyChangedRows(t *testing.T) {
 		}
 	}
 	r.load(ctx, r.tenant, first.String())
-	res := r.load(ctx, r.tenant, second.String())
+	res, err := r.imp.ImportCSVAssets(ctx, r.tenant.String(), strings.NewReader(second.String()))
+	if err != nil {
+		t.Fatal(err)
+	}
 	if res.AssetsUpdated != 150 || res.AssetsSkipped != 1 || res.ConflictsTotal != 1 || res.RowsFailed != 0 {
 		t.Fatalf("result = %+v", res)
 	}
