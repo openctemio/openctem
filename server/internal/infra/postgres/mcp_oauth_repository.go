@@ -467,6 +467,14 @@ func approvedBeforeChange(alias string) string {
 	return `COALESCE(COALESCE(` + alias + `.approved_at, ` + alias + `.created_at) <= u.credentials_changed_at, false)`
 }
 
+// usableGrant is true while the grant in the row alias has a token its
+// application can still present. A grant without one can never be used again,
+// so lists and counts leave it out until the purge removes it. now is the
+// placeholder of the current time.
+func usableGrant(alias, now string) string {
+	return `EXISTS (SELECT 1 FROM mcp_oauth_tokens t WHERE t.grant_id = ` + alias + `.id AND t.used_at IS NULL AND t.expires_at > ` + now + `)`
+}
+
 const mcpGrantSelectCols = `SELECT g.id, g.tenant_id, g.user_id, g.resource, g.scopes, g.created_at, g.last_used_at,
 	COALESCE(g.last_used_ip, ''), g.expires_at, g.revoked_at, COALESCE(g.revoked_reason, ''), COALESCE(g.dpop_jkt, ''), g.full_data, g.reach_follows_person, g.reach_wide_seen, g.finding_details, g.wide_read, g.flow, g.second_factor, g.ask_first, ` + mcpClientColumns
 
