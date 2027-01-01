@@ -27,7 +27,7 @@ func TestAICheckRefusedOnFindingsThatStayWithPeople(t *testing.T) {
 	if out := comment(r.findingIn); !strings.Contains(out, `"status":"done"`) || count(r.findingIn) != "1|1" {
 		t.Fatalf("result: %.600s, stored %s", out, count(r.findingIn))
 	}
-	if out := checked(true); !strings.Contains(out, r.findingIn) || !strings.Contains(out, `"ai_check":{"result":"real","known_by":"code","needs":[],`) {
+	if out := checked(true); !strings.Contains(out, r.findingIn) || !strings.Contains(out, `"known_by":"code","needs":[],"result":"real"}`) {
 		t.Errorf("checked: %.900s", out)
 	}
 	if out := checked(false); strings.Contains(out, r.findingIn) {
@@ -84,7 +84,7 @@ func TestGetFindingHasAICheck(t *testing.T) {
 	}
 	// A different result without new evidence: the earlier one is answered with.
 	if got := comment(r.findingIn, map[string]any{"content": "looks filtered", "result": "false_positive", "known_by": "setting"}); !strings.Contains(got, `"result_kept":"earlier"`) ||
-		!strings.Contains(got, `"disputed":true`) || !strings.Contains(got, `"current":{"result":"real","known_by":"version"`) {
+		!strings.Contains(got, `"disputed":true`) || !strings.Contains(got, `"known_by":"version","needs":[],"result":"real"}`) {
 		t.Errorf("a different result: %.900s", got)
 	}
 	for _, f := range []string{r.findingOut, r.findingB} {

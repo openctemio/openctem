@@ -454,8 +454,9 @@ func TestApproveAndMerge_KeepsAIResults(t *testing.T) {
 				f.result(f.loser, "duplicate", two, 2): "replaced",
 			}
 			// History of the finding that goes moves as it is.
-			f.exec(`INSERT INTO finding_ai_results (tenant_id, finding_id, source, result, ended_at, ended_why)
-				VALUES ($1, $2, 'platform', 'duplicate', now(), 'earlier_stays')`, f.tenant.String(), f.loser)
+			f.exec(`INSERT INTO finding_ai_results (tenant_id, finding_id, source, result, via_id, ended_at, ended_why)
+				SELECT $1::uuid, $2::uuid, 'comment', 'duplicate', set_config('openctem.via_label', $3, true)::uuid, now(), 'earlier_stays'`,
+				f.tenant.String(), f.loser, one)
 			f.merge()
 			f.wantEnds(ends)
 		})

@@ -445,7 +445,7 @@ func TestAICheckEndsWhenVersionChanges(t *testing.T) {
 	if got := f.ended(); got != "-" {
 		t.Errorf("seen again: %s", got)
 	}
-	seen := seedPackageVersion(context.Background(), t, f.db, "n2-observed", "2.4.9")
+	seen := seedPackageVersion(context.Background(), t, f.db.DB, "n2-observed", "2.4.9")
 	n, err := NewSoftwareMatchRepository(f.db).UpdateObservedVersion(context.Background(), f.tenant, []softwarematch.ObservedVersionRef{{
 		FindingID: f.finding, ProductID: shared.NewID(), VersionID: seen, Version: "2.4.9"}})
 	if err != nil || n != 1 {

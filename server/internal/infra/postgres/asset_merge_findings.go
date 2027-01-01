@@ -609,8 +609,9 @@ func settleLoserPendingRetest(ctx context.Context, tx *sql.Tx, tenantID, survivo
 // result that contradicts the survivor's leaves the survivor's disputed.
 func settleAIResults(ctx context.Context, tx *sql.Tx, tenantID, survivorID, loserID string) error {
 	there := []string{string(vulnerability.AIResultReal), string(vulnerability.AIResultFixFails)}
-	var gone []string
-	for _, r := range vulnerability.OppositeAIResults(vulnerability.AIResultReal) {
+	opposite := vulnerability.OppositeAIResults(vulnerability.AIResultReal)
+	gone := make([]string, 0, len(opposite))
+	for _, r := range opposite {
 		gone = append(gone, string(r))
 	}
 	if _, err := tx.ExecContext(ctx, `
