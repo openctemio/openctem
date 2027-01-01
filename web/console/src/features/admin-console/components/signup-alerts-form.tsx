@@ -58,7 +58,7 @@ export function SignupAlertsForm({ thresholds, canEdit, onSave }: SignupAlertsFo
   const [value, setValue] = useState(thresholds)
   const [domains, setDomains] = useState(thresholds.ignored_domains.join('\n'))
   const [open, setOpen] = useState(false)
-  const rc = useReasonAndCode(open)
+  const rc = useReasonAndCode(open, { rideWindow: true, fillReason: true })
   const [busy, setBusy] = useState(false)
 
   // The saved values: on load, after a save and on Discard.
@@ -82,7 +82,7 @@ export function SignupAlertsForm({ thresholds, canEdit, onSave }: SignupAlertsFo
     setBusy(true)
     rc.setCodeError(null)
     try {
-      await onSave(next, rc.reason.trim(), rc.code.trim())
+      await onSave(next, rc.reason.trim(), rc.submitCode)
       setOpen(false)
       toast.success(t('admin.signupAlerts.saved'))
     } catch (e) {

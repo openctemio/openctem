@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
-import ThreatIntelFeedsPage from '../../../app/(console)/system/threat-intel/page'
+import ThreatIntelFeedsPage from '../../../app/(console)/system/vulnerability-data/page'
 import type { ThreatIntelFeed } from '../types'
 
 const mocks = vi.hoisted(() => ({
