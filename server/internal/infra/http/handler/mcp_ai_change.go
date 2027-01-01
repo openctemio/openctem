@@ -17,25 +17,31 @@ import (
 // something is in exactly one of the two lists below.
 
 // mcpRecordedChanges are the recorded tools, each with the argument that says
-// why. They take the findings they change as finding_ids, or as changes with
-// a finding_id and a reason each.
+// why. They take the findings they change as finding_ids, as one finding_id,
+// or as changes with a finding_id and a reason each.
 var mcpRecordedChanges = map[string]string{
 	toolNameUpdateFindings: argReason,
 	toolNameReportFix:      argNote,
+	// Recorded when the call decides; a call that files a request changes no
+	// field of the finding and so leaves no row.
+	toolNameProposeFindingStatus: argJustification,
 }
 
 // mcpUnrecordedChanges are the other changing tools, each with the reason
 // there is nothing to record.
 var mcpUnrecordedChanges = map[string]string{
-	toolNameAddFindingComment:    "adds a comment and changes no field of a finding",
-	toolNameProposeFindingStatus: "files a request; the finding changes only when a person decides it",
-	toolNameWithdrawRequest:      "withdraws a request that waits for a person; the finding does not change",
-	toolNameDraftPentestFinding:  "creates a new draft; there is no earlier value to put back",
-	toolNameUndoChange:           "puts recorded values back and marks that record; an undo is not undone",
+	toolNameAddFindingComment:   "adds a comment and changes no field of a finding",
+	toolNameWithdrawRequest:     "withdraws a request that waits for a person; the finding does not change",
+	toolNameDraftPentestFinding: "creates a new draft; there is no earlier value to put back",
+	toolNameUndoChange:          "puts recorded values back and marks that record; an undo is not undone",
 }
 
-// argNote is why, in report_fix.
-const argNote = "note"
+// argNote and argJustification are why, in report_fix and in
+// propose_finding_status.
+const (
+	argNote          = "note"
+	argJustification = "justification"
+)
 
 // mcpAIReasonLimit is the length of the stored reason.
 const mcpAIReasonLimit = 1000
@@ -80,6 +86,13 @@ func recordAtOnce(ctx context.Context, tool *mcpTool, args json.RawMessage) (con
 		if json.Unmarshal(raw, &findings) != nil {
 			return ctx, toolInputError{"invalid arguments: finding_ids must be a list of strings"}
 		}
+	}
+	if raw, ok := a[argFindingID]; ok {
+		var one string
+		if json.Unmarshal(raw, &one) != nil {
+			return ctx, toolInputError{"invalid arguments: finding_id must be a string"}
+		}
+		findings = append(findings, one)
 	}
 	for _, s := range findings {
 		// One that is no id names no finding; the tool refuses it.

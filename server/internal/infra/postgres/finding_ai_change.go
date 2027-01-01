@@ -97,7 +97,8 @@ func (r *FindingRepository) ListAIChanges(ctx context.Context, tenantID shared.I
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT id, user_id, grant_id, run_id, finding_id, old_status, new_status,
 			COALESCE(old_closure_reason, ''), COALESCE(new_closure_reason, ''),
-			old_assignee_id, new_assignee_id, tags_added, tags_removed, created_at, undone_at
+			old_assignee_id, new_assignee_id, tags_added, tags_removed, created_at, undone_at,
+			old_acceptance_expires_at, new_acceptance_expires_at
 		FROM mcp_ai_changes WHERE tenant_id = $1 AND id = ANY($2::uuid[])`, tenantID.String(), pq.Array(list))
 	if err != nil {
 		return nil, fmt.Errorf("list AI changes: %w", err)
@@ -107,14 +108,21 @@ func (r *FindingRepository) ListAIChanges(ctx context.Context, tenantID shared.I
 	for rows.Next() {
 		c := vulnerability.AIChangeRecord{TenantID: tenantID}
 		var user, finding, oldAssignee, newAssignee sql.NullString
-		var undone sql.NullTime
+		var undone, oldEnd, newEnd sql.NullTime
 		if err := rows.Scan(&c.ID, &user, &c.GrantID, &c.RunID, &finding, &c.OldStatus, &c.NewStatus,
 			&c.OldClosureReason, &c.NewClosureReason, &oldAssignee, &newAssignee,
-			pq.Array(&c.TagsAdded), pq.Array(&c.TagsRemoved), &c.CreatedAt, &undone); err != nil {
+			pq.Array(&c.TagsAdded), pq.Array(&c.TagsRemoved), &c.CreatedAt, &undone,
+			&oldEnd, &newEnd); err != nil {
 			return nil, fmt.Errorf("list AI changes: %w", err)
 		}
 		c.UserID, c.FindingID = parseNullID(user), parseNullID(finding)
 		c.OldAssignee, c.NewAssignee = parseNullID(oldAssignee), parseNullID(newAssignee)
+		if oldEnd.Valid {
+			c.OldAcceptanceEnd = &oldEnd.Time
+		}
+		if newEnd.Valid {
+			c.NewAcceptanceEnd = &newEnd.Time
+		}
 		if undone.Valid {
 			c.UndoneAt = &undone.Time
 		}

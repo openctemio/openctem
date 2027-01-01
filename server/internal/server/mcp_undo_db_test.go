@@ -8,9 +8,11 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/openctemio/openctem/server/internal/testdb"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 )
 
 // Undo of the changes an application made at once
@@ -395,5 +397,64 @@ func TestUndo_TheToolTakesBackItsOwnChanges(t *testing.T) {
 	out = r.confirmed(p, "undo_change", args)
 	if r.statusOf(one) != "new" {
 		t.Errorf("after the press: %s: %.600s", r.statusOf(one), out)
+	}
+}
+
+// A decision applied at once names its change, and taking it back takes the
+// end of the acceptance it set with it (R27, R28, R32).
+func TestUndo_AnOwnDecision(t *testing.T) {
+	r := newMCPRequestRig(t)
+	r.exec(`UPDATE tenants SET settings = jsonb_set(COALESCE(settings, '{}'), '{finding_approvals}',
+		'{"fp_approval":"off","accept_approval":"off"}') WHERE id = $1`, r.tenantA.String())
+	admin := r.person(r.tenantA, r.slugA, "admin", writeScopes...)
+	decide := func(id string, days int) string {
+		return r.act(admin, "propose_finding_status", map[string]any{"finding_id": id, "status": "accepted",
+			"closure_reason": string(vulnerability.PersonClosureReasons(vulnerability.FindingStatusAccepted)[0]),
+			"justification":  "The service is retired next month; the risk is accepted until then.",
+			"expires_at":     time.Now().Add(time.Duration(days) * 24 * time.Hour).UTC().Format(time.RFC3339)})
+	}
+	accept := func() (string, string) {
+		id := r.newFinding(admin)
+		r.aiConfirms(admin, id)
+		out := decide(id, 14)
+		if r.statusOf(id) != "accepted" {
+			t.Fatalf("accept: %.600s", out)
+		}
+		return id, out
+	}
+	closed := func(id string) string {
+		return r.one(`SELECT concat_ws('|', closure_reason, acceptance_expires_at) FROM findings WHERE id = $1`, id)
+	}
+
+	id, out := accept()
+	rec := r.recordOf(id)
+	if !strings.Contains(out, rec.id) || !strings.Contains(out, rec.run) || !strings.Contains(out, `"change_id"`) {
+		t.Errorf("answer names no change: %.600s", out)
+	}
+	out = r.act(admin, "undo_change", map[string]any{"change_ids": []string{rec.id}})
+	if r.statusOf(id) != "confirmed" || closed(id) != "" {
+		t.Errorf("taken back: %s, left %q: %.600s", r.statusOf(id), closed(id), out)
+	}
+
+	// The same risk accepted again, with a later end: there is no open status
+	// to go back to, and nothing says it was taken back.
+	id, _ = accept()
+	first := r.recordOf(id).id
+	out = decide(id, 20)
+	if again := r.recordOf(id).id; again != first {
+		out = r.act(admin, "undo_change", map[string]any{"change_ids": []string{again}})
+		if r.statusOf(id) != "accepted" || !strings.Contains(out, `"result":"not_undoable"`) || r.undone(again) != "" {
+			t.Errorf("accepted again: %s: %.600s", r.statusOf(id), out)
+		}
+	} else {
+		t.Logf("a second acceptance is not applied: %.600s", out)
+	}
+
+	// An end a person moved since stays.
+	id, _ = accept()
+	r.exec(`UPDATE findings SET acceptance_expires_at = acceptance_expires_at + interval '1 day' WHERE id = $1`, id)
+	out = r.act(admin, "undo_change", map[string]any{"change_ids": []string{r.recordOf(id).id}})
+	if r.statusOf(id) != "accepted" || !strings.Contains(out, `"result":"changed"`) {
+		t.Errorf("moved end: %s: %.600s", r.statusOf(id), out)
 	}
 }

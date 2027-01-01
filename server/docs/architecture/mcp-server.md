@@ -13,7 +13,8 @@ path. Tools that change something run at once, in the person's name. They ask
 the person to confirm the exact action in the web UI only where the organization
 or the person switched asking on, and for deleting for good and widening the
 scan scope ([ai-acts.md](../specs/ai-acts.md)). `propose_finding_status` and
-`draft_pentest_finding` create a proposal that another person decides. None of
+`draft_pentest_finding` create a proposal that another person decides (a person's own false positive or accepted risk: see
+[Deciding through a connection](mcp-authorization.md#deciding-through-a-connection)). None of
 them runs with an API key.
 
 ## Endpoint
@@ -122,7 +123,7 @@ their own page: [what the read tools send](mcp-tools/reads.md).
 | `find_tools` | none | up to five tools for a job, best first, with their arguments and the runner; only tools this connection can run now |
 | `read_with`, `change_with` | those of the named tool | the answer of the named tool |
 | `describe_agent` (`skills`, `version`) | none | a connected agent says which kinds of work it can do; it gives nothing until the person agrees ([spec](../specs/agent-work.md)). Connections a person made only, never an API key |
-| `propose_finding_status` (proposal) | `findings:write` or `findings:request` | a false-positive or accepted-risk request in the person's name, which another person decides; `already_so`, without a request, for a finding that already is a false positive ([RFC-062 §10a](../rfcs/RFC-062-mcp-authorization.md)) |
+| `propose_finding_status` (proposal) | `findings:write` or `findings:request` | a false-positive or accepted-risk request in the person's name; the person's own decision is applied after their press where one person may decide ([Deciding through a connection](mcp-authorization.md#deciding-through-a-connection)); `already_so`, without a request, for a finding that already is a false positive ([RFC-062 §10a](../rfcs/RFC-062-mcp-authorization.md)) |
 
 Tools that took `id` take `campaign_id` or `finding_id` like the others; `id`
 is still accepted.
@@ -581,7 +582,16 @@ The grant keeps the time of the switch the person agreed under. A switch that wa
 every person is asked again.
 
 `internal/app/findingdetails` builds the parts. Requests, answers and output come from `aievidence.ForOutside`, so login data goes
-by the same rules as for the platform's own AI. On top of that every text loses secrets, e-mail addresses, telephone numbers and
+by the same rules as for the platform's own AI.
+
+With `location` and `evidence`, a finding in source or configuration code also names its repository (host, owner and name,
+never a login, port or query), commit, branch and last line, and `evidence.around` holds the stored lines around it, cleaned
+like the reported ones. `code_access`, beside `untrusted_data`, holds only fixed values: how much code is in the answer
+(`recorded`: `around`, `line` or `none`), whether the commit is known (`pinned`), where else to read (`also`: a clone or
+the person's own Git access, only for a path that is safe to open) and, without lines, why (`why_none`) and a fixed
+sentence. No lines means not enough data, never a false positive. It is absent for secrets and kinds that are not shared.
+
+On top of that every text loses secrets, e-mail addresses, telephone numbers and
 the form of Markdown links, and addresses lose user, password, query values and fragment. A leaked secret
 gives its rule, place, facts and the lines around it with the value hidden, and texts about it only where the value could be
 recognized in them (`findingdetails/secret.go`).

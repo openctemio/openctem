@@ -245,10 +245,13 @@ func (s *VulnerabilityService) undoCheck(ctx context.Context, in UndoInput, r vu
 		res.ChangedBy, res.ChangedAt = s.lastChange(ctx, in.TenantID, f.ID(), r.CreatedAt)
 		return stays(UndoChanged)
 	}
+	// A decision taken again on a closed finding (a new end or reason) has no
+	// open status to go back to.
+	if !r.OldStatus.IsOpen() && (r.OldStatus != r.NewStatus || r.OldClosureReason != r.NewClosureReason ||
+		!sameEnd(r.OldAcceptanceEnd, r.NewAcceptanceEnd)) {
+		return stays(UndoNotUndoable)
+	}
 	if r.OldStatus != r.NewStatus {
-		if !r.OldStatus.IsOpen() {
-			return stays(UndoNotUndoable)
-		}
 		if !rights.Status && (!rights.FixApply || !vulnerability.IsFixMove(r.OldStatus, r.NewStatus) || !s.fixIsOwn(ctx, in, f)) {
 			return stays(UndoNotAllowed)
 		}
@@ -271,6 +274,11 @@ func holdsChange(f *vulnerability.Finding, r vulnerability.AIChangeRecord) bool 
 		return false
 	}
 	if !sameID(r.OldAssignee, r.NewAssignee) && !sameID(f.AssignedTo(), r.NewAssignee) {
+		return false
+	}
+	// The status takes the end of an acceptance with it when it leaves
+	// accepted, so the end is only checked, never put back.
+	if !sameEnd(r.OldAcceptanceEnd, r.NewAcceptanceEnd) && !sameEnd(f.AcceptanceExpiresAt(), r.NewAcceptanceEnd) {
 		return false
 	}
 	tags := f.Tags()
@@ -433,4 +441,11 @@ func (s *VulnerabilityService) recordUndoneAssignment(ctx context.Context, in Un
 	if err != nil {
 		s.logger.Warn("failed to record undone assignment", "finding_id", f.ID().String(), "error", err)
 	}
+}
+
+func sameEnd(a, b *time.Time) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return a.Equal(*b)
 }
