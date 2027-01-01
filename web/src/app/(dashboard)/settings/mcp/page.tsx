@@ -49,9 +49,9 @@ export default function MCPSettingsPage() {
     loadTenants()
   }, [loadTenants])
   const isOrgAdmin = currentTenant?.role === 'owner' || currentTenant?.role === 'admin'
-  // The policy and the clients are read with ai_settings:read, the members'
+  // The policy and the clients are read with ai:settings:read, the members'
   // requests by owners and administrators, the connections of everybody with
-  // ai_connections:manage (API gate).
+  // ai:connections:manage (API gate).
   const canReadPolicy = useHasPermission(Permission.AISettingsRead)
   const canSeeConnections = useHasPermission(Permission.AIConnectionsManage)
   const canStopDetails = useCanMutate('DELETE /api/v1/mcp-access/settings/finding-details')

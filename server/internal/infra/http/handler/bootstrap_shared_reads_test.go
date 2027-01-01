@@ -66,7 +66,7 @@ func TestBootstrapSharedReads_FullCaller(t *testing.T) {
 		t.Fatalf("support_access = %+v", resp.SupportAccess)
 	}
 	if resp.AIConfig == nil {
-		t.Fatal("ai_config missing for a caller with ai_triage:read and the module on")
+		t.Fatal("ai_config missing for a caller with ai:runs:read and the module on")
 	}
 	if resp.SLA == nil || resp.SLA.Policy.CriticalDays != 7 {
 		t.Fatalf("sla = %+v", resp.SLA)

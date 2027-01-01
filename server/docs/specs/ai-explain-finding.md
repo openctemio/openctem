@@ -84,7 +84,7 @@ each AI feature is used.
    labelled general advice; when none has, then there is no answer.
 9. **Not allowed** (R6). A person of another organization, outside the data
    scope or outside the campaign gets 404; without `findings:read` or
-   `ai_triage:trigger`, 403. Nothing is sent to the model.
+   `ai:work:assign`, 403. Nothing is sent to the model.
 10. **Access lost while waiting** (R6). When access is removed during the model
     call, then the answer is 404.
 11. **AI off, use case off, campaign kept away, budget used up** (R8). Then it
@@ -104,7 +104,7 @@ each AI feature is used.
 
 ## Permissions and isolation
 
-- Explain: `findings:read` and `ai_triage:trigger`, module AI triage, the same
+- Explain: `findings:read` and `ai:work:assign`, module AI triage, the same
   rate limit as AI triage. Usage: `settings:read`.
 - Data scope: the one of the finding page. Another organization gets 404.
 - What could be abused: text in a finding steers the answer. The worst result

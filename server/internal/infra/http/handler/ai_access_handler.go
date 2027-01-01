@@ -196,7 +196,7 @@ func aiAccessFilter(search, kind, role string) (aiaccess.Filter, *apierror.Error
 
 // List handles GET /api/v1/organization/settings/ai/access
 // @Summary      List who can use AI
-// @Description  The people and groups that can use AI, groups first, then by name. Who is not in it, directly or through a group, cannot, owners and administrators included. Role use: ask, large work, chat, an own AI application. Role work: also, the AI takes what is assigned to the person. Needs ai_access:manage.
+// @Description  The people and groups that can use AI, groups first, then by name. Who is not in it, directly or through a group, cannot, owners and administrators included. Role use: ask, large work, chat, an own AI application. Role work: also, the AI takes what is assigned to the person. Needs ai:access:manage.
 // @Tags         AI Settings
 // @Produce      json
 // @Security     BearerAuth
@@ -299,7 +299,7 @@ type AIAccessCandidates struct {
 
 // Candidates handles GET /api/v1/organization/settings/ai/access/candidates
 // @Summary      Search people and groups to give AI
-// @Description  The members and active groups of the organization that can be put on the list of who can use AI, with the role they have now (none when they are not on it). Groups first, then by name; the first 50. Needs ai_access:manage.
+// @Description  The members and active groups of the organization that can be put on the list of who can use AI, with the role they have now (none when they are not on it). Groups first, then by name; the first 50. Needs ai:access:manage.
 // @Tags         AI Settings
 // @Produce      json
 // @Security     BearerAuth
@@ -346,7 +346,7 @@ type AIAccessRecentUser struct {
 
 // RecentUsers handles GET /api/v1/organization/settings/ai/access/recent-users
 // @Summary      List who used AI lately and cannot now
-// @Description  The members who used AI in the last 30 days and are not on the list of who can, who used it last first: the people to choose from after an upgrade. At most 1,000. Needs ai_access:manage.
+// @Description  The members who used AI in the last 30 days and are not on the list of who can, who used it last first: the people to choose from after an upgrade. At most 1,000. Needs ai:access:manage.
 // @Tags         AI Settings
 // @Produce      json
 // @Security     BearerAuth
@@ -382,7 +382,7 @@ type AIAccessNotListed struct {
 
 // NotListed handles GET /api/v1/organization/settings/ai/access/not-listed
 // @Summary      List who is missing on the list of who can use AI
-// @Description  The members whose role lets them give findings to AI and who are not on the list, by name. With role, everybody who holds this role and is not on the list, and how many hold it. Needs ai_access:manage.
+// @Description  The members whose role lets them give findings to AI and who are not on the list, by name. With role, everybody who holds this role and is not on the list, and how many hold it. Needs ai:access:manage.
 // @Tags         AI Settings
 // @Produce      json
 // @Security     BearerAuth
@@ -455,7 +455,7 @@ type AIAccessCountDetails struct {
 
 // Change handles PATCH /api/v1/organization/settings/ai/access
 // @Summary      Change who can use AI
-// @Description  Gives people and groups the role use or work, or takes them off the list with none: up to 1,000 at once, all or none. Name them in entries, or send matching with the search and the number the person confirmed in expected; 409 AI_ACCESS_COUNT_CHANGED when it finds another number now. Taking a person off does not end what a group gives them. Owners and administrators, on the list or not. Somebody else with ai_access:manage gives at most the role they have (403 AI_ACCESS_LEVEL_TOO_HIGH) and changes neither themselves nor an owner or administrator, nor gives AI to a directory group, their own group or a group with an owner or administrator: one such entry refuses everything (403 AI_ACCESS_NOT_ALLOWED).
+// @Description  Gives people and groups the role use or work, or takes them off the list with none: up to 1,000 at once, all or none. Name them in entries, or send matching with the search and the number the person confirmed in expected; 409 AI_ACCESS_COUNT_CHANGED when it finds another number now. Taking a person off does not end what a group gives them. Owners and administrators, on the list or not. Somebody else with ai:access:manage gives at most the role they have (403 AI_ACCESS_LEVEL_TOO_HIGH) and changes neither themselves nor an owner or administrator, nor gives AI to a directory group, their own group or a group with an owner or administrator: one such entry refuses everything (403 AI_ACCESS_NOT_ALLOWED).
 // @Tags         AI Settings
 // @Accept       json
 // @Produce      json

@@ -13,7 +13,7 @@ let queue: Record<string, unknown> = { paused: false, may_continue: true }
 const mutateQueue = vi.fn()
 const pause = vi.fn()
 const readSettings = vi.fn()
-let perms: string[] = ['ai_settings:read', 'ai_knowledge:read', 'audit:read']
+let perms: string[] = ['ai:settings:read', 'ai:knowledge:read', 'audit:read']
 const base = {
   enabled: false,
   source: 'platform',
@@ -128,7 +128,7 @@ describe('Settings > AI', () => {
     assistant = asking
     reason = 'not_enabled'
     platformConfigured = true
-    perms = ['ai_settings:read', 'ai_knowledge:read', 'audit:read', 'ai_triage:trigger']
+    perms = ['ai:settings:read', 'ai:knowledge:read', 'audit:read', 'ai:work:assign']
     limit = 0
     used = 0
     window.history.replaceState(null, '', '/settings/ai')
@@ -168,7 +168,7 @@ describe('Settings > AI', () => {
   it('who only lowers limits sees the tabs that hold them and asks for nothing else', async () => {
     canEdit = false
     canLimit = true
-    perms = ['ai_settings:limit']
+    perms = ['ai:settings:limit']
     render(<AISettingsPage />)
     expect(screen.getByText(/turn things off and lower limits here/)).toBeInTheDocument()
     expect(screen.queryByRole('tab', { name: 'Provider' })).toBeNull()
@@ -260,7 +260,7 @@ describe('Settings > AI', () => {
     it('says so when only the own role is missing it', () => {
       settings = on
       reason = undefined
-      perms = ['ai_settings:read']
+      perms = ['ai:settings:read']
       render(<AISettingsPage />)
       expect(screen.getByRole('status', { name: title })).toHaveTextContent(
         'Your role does not include giving findings to AI.'
@@ -288,7 +288,7 @@ describe('Settings > AI', () => {
   })
 
   it('shows Knowledge and Activity only to those who may read them', () => {
-    perms = ['ai_settings:read']
+    perms = ['ai:settings:read']
     render(<AISettingsPage />)
     expect(screen.getByRole('tab', { name: 'Provider' })).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Knowledge' })).not.toBeInTheDocument()

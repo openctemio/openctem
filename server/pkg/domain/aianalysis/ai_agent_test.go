@@ -24,7 +24,7 @@ func TestDenied_KeepsApprovalsResolvingAndAdministrationWithPeople(t *testing.T)
 	}
 	for _, p := range []string{
 		"findings:read", "findings:comment", "findings:write", "findings:status", "findings:severity",
-		"findings:triage", "findings:assign", "assets:read", "scans:read", "ai_triage:read",
+		"findings:triage", "findings:assign", "assets:read", "scans:read", "ai:runs:read",
 	} {
 		if Denied(p) {
 			t.Errorf("%s should be allowed by the deny list", p)

@@ -7,7 +7,7 @@ const mockCreate = vi.fn()
 const mockOrgConnections = vi.fn((_on: boolean) => ({ data: undefined, isLoading: false }))
 let perms = new Set<string>()
 let role = 'member'
-const ADMIN_AI = ['ai_settings:read', 'ai_connections:manage']
+const ADMIN_AI = ['ai:settings:read', 'ai:connections:manage']
 let mcpEnabled = true
 const setParams = (search: string) =>
   window.history.replaceState(null, '', `/settings/mcp${search}`)
@@ -24,8 +24,8 @@ vi.mock('@/lib/clipboard', () => ({ copyToClipboard: vi.fn(async () => true) }))
 vi.mock('@/lib/permissions', () => ({
   Permission: {
     ApiKeysWrite: 'integrations:api_keys:write',
-    AISettingsRead: 'ai_settings:read',
-    AIConnectionsManage: 'ai_connections:manage',
+    AISettingsRead: 'ai:settings:read',
+    AIConnectionsManage: 'ai:connections:manage',
   },
   useHasPermission: (p: string) => perms.has(p),
   useCanMutate: () => perms.has('settings:write'),
@@ -186,8 +186,8 @@ describe('Outside AI apps (MCP) settings page', () => {
 
   // API docs: specs/ai-rights.md, R1 and R4
   it.each([
-    ['ai_settings:read', ['Connect', 'Applications', 'Policy']],
-    ['ai_connections:manage', ['Connect', 'Connections']],
+    ['ai:settings:read', ['Connect', 'Applications', 'Policy']],
+    ['ai:connections:manage', ['Connect', 'Connections']],
   ])('shows a member with %s only its tabs', (permission, tabs) => {
     perms = new Set([permission])
     render(<MCPSettingsPage />)

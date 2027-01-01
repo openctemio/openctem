@@ -31,7 +31,7 @@ func TestTakingGivenWorkRunsOrNot(t *testing.T) {
 	} {
 		s := aiact.ParseSettings(string(c.mode), c.groups)
 		s.ConnectionReads = c.reads
-		if got := aiact.Decide(s, "ai_work:take"); got != c.want {
+		if got := aiact.Decide(s, "ai:work:assign_own"); got != c.want {
 			t.Errorf("%s: %s, want %s", name, got, c.want)
 		}
 	}

@@ -398,7 +398,7 @@ const coreSettingsNav: SettingsNavGroup[] = [
         ],
       },
       {
-        // Who holds ai_access:manage reads and changes it. No
+        // Who holds ai:access:manage reads and changes it. No
         // module: the list also decides who may connect an outside AI app.
         id: 'aiAccess',
         title: 'Who can use AI',
