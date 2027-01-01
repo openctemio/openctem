@@ -14,40 +14,40 @@ after AI has to make them an administrator of everything.
 
 **Four permissions**
 
-- **R1.** `ai_settings:read` opens every read of the AI settings: provider, automatic triage, use cases, automatic changes, assistant, masking, queue, the policy for outside AI applications, what an AI application must ask for, allowed applications. The key of the provider is never answered.
-- **R2.** `ai_settings:limit` tightens five settings: automatic triage, use cases, automatic changes, assistant, queue. It opens the reads of these five too. It also takes back what was allowed: real data, secrets and evidence for the model, and finding details for applications. Each of these is one press that can only tighten.
-- **R3.** `ai_access:manage` changes the list of who can use AI, within R8 to R13. It opens the reads of the list, its search and who used AI lately; no `team:members:read` is needed for these.
-- **R4.** `ai_connections:manage` sees the AI connections of every member, ends one, narrows one and stops the details one gets. It allows nothing new. The network address a connection was last used from is not in the answer, except of the caller's own connections; owners and administrators see all.
-- **R5.** The five permissions for using AI keep their ids and what they open.
+- **R1.** `ai:settings:read` opens every read of the AI settings: provider, automatic triage, use cases, automatic changes, assistant, masking, queue, the policy for outside AI applications, what an AI application must ask for, allowed applications. The key of the provider is never answered.
+- **R2.** `ai:settings:limit` tightens five settings: automatic triage, use cases, automatic changes, assistant, queue. It opens the reads of these five too. It also takes back what was allowed: real data, secrets and evidence for the model, and finding details for applications. Each of these is one press that can only tighten.
+- **R3.** `ai:access:manage` changes the list of who can use AI, within R8 to R13. It opens the reads of the list, its search and who used AI lately; no `team:members:read` is needed for these.
+- **R4.** `ai:connections:manage` sees the AI connections of every member, ends one, narrows one and stops the details one gets. It allows nothing new. The network address a connection was last used from is not in the answer, except of the caller's own connections; owners and administrators see all.
+- **R5.** The five permissions for using AI keep what they open. Their names are in [AI permission names](ai-permission-names.md).
 - **R6.** Everything else stays with owners and administrators and asks for the code as today: turning AI on, choosing and testing the provider, masking, allowing real data, evidence or finding details, the policy for applications, what they must ask for, members' requests to allow an application, and the masking preview.
 
 **Tightening**
 
 - **R7.** One server function decides whether a change of any of the five settings only tightens. It compares every stored field. A field it does not know, a value it cannot order and a setting it does not know count as loosening. A field counts also while the setting is off: a wider value stored now would widen it when somebody turns it on.
   - Tighter: off; paused; fewer severities; a lower ceiling; a higher minimum confidence; a lower limit; shorter storage; prompts not kept. "No limit" is the highest limit. A longer or shorter delay of automatic triage is loosening.
-  - Whoever has only `ai_settings:limit` gets 403 `AI_LOOSENING_ADMIN` for anything else, and nothing is stored, also when one field of several loosens.
+  - Whoever has only `ai:settings:limit` gets 403 `AI_LOOSENING_ADMIN` for anything else, and nothing is stored, also when one field of several loosens.
   - The change is written only over the setting it was compared with. Did it change meanwhile, the answer is 409 and nothing is stored.
-  - Whoever has only `ai_settings:limit` never becomes the person automatic triage counts by.
+  - Whoever has only `ai:settings:limit` never becomes the person automatic triage counts by.
   - What asks owners and administrators for the code today keeps asking.
   - A refused loosening is audited once per person, setting and minute, with how often it was tried.
-  - Pausing AI is one press for whoever has `ai_settings:limit`: no code, no second question. The page then says who can resume it.
+  - Pausing AI is one press for whoever has `ai:settings:limit`: no code, no second question. The page then says who can resume it.
 
 **The list**
 
-For whoever changes it with `ai_access:manage` and is no owner or administrator:
+For whoever changes it with `ai:access:manage` and is no owner or administrator:
 
 - **R8.** They give at most the level they have on the list at that moment. Who is not on it gives nobody AI. They may still remove.
 - **R9.** They change neither their own entry nor that of an owner or administrator.
 - **R10.** They do not add a group from the company directory: the directory would decide who comes after. They may remove one.
 - **R11.** They do not put a group on the list that they are a member of or that holds an owner or administrator. Taking such a group off is allowed: it only takes away, and an owner or administrator can put it back. The audit log names the group and who did it.
 - **R12.** One entry that is not allowed refuses the whole change, "everything the search finds" included. The answer says how many are not allowed. It gives the reasons with their numbers ("3 of 12 are administrators") only when the caller may see all of these people and groups anyway; else only the number.
-- **R13.** Adding a person to a team on the list gives AI too: owner, administrator, or `ai_access:manage` within R8 and R9. It asks for the code as today. Whoever may change teams but not this is refused with a sentence that names whom to ask. The person is never added without AI in silence.
+- **R13.** Adding a person to a team on the list gives AI too: owner, administrator, or `ai:access:manage` within R8 and R9. It asks for the code as today. Whoever may change teams but not this is refused with a sentence that names whom to ask. The person is never added without AI in silence.
 - **R14.** Every rule is checked in the transaction that writes, on what is stored then.
 
 **Who can hold them**
 
 - **R15.** The built-in owner and administrator roles get the four. No other role changes at an upgrade, also none that was copied from the administrator.
-- **R16.** `ai_access:manage` is a privileged permission: only the owner binds a role with it to a team, giving it asks for the code, and people from outside the organization cannot hold it.
+- **R16.** `ai:access:manage` is a privileged permission: only the owner binds a role with it to a team, giving it asks for the code, and people from outside the organization cannot hold it.
 - **R17.** An AI application, an AI agent, an API key and a service account never have one of the four, whatever their person has, also when the stored scopes name it.
 - **R18.** Seeing, tightening and ending connections need no entry on the list: that is not using AI.
 - **R19.** Reads that `settings:read` opens today (use cases, automatic changes, assistant) stay open for it. The other reads do not open for it.
@@ -95,7 +95,8 @@ For whoever changes it with `ai_access:manage` and is no owner or administrator:
 ## Interface
 
 - 403 codes: `AI_LOOSENING_ADMIN`, `AI_ACCESS_LEVEL_TOO_HIGH`, `AI_ACCESS_NOT_ALLOWED`.
-- `GET /organization/settings/ai/access` gets `can_give_findings` for people, `missing_from_list`, and `may` (the highest level the caller may give).
+- `GET /organization/settings/ai/access` gets `can_give_findings` and `roles` for people, `missing_from_list`, and `may` (the highest level the caller may give).
+- `GET /organization/settings/ai/access/not-listed` (`ai:access:manage`): who could give findings to AI by their role and is not listed; with `role`, who holds this role and is not listed, and how many hold it.
 - Words: "Give findings to AI", "See AI work and its cost", "Give work to their own AI app", "Read AI knowledge", "Add and approve AI knowledge", "See AI settings", "Pause AI and lower its limits", "Choose who can use AI", "See and end people's AI connections".
 
 ## Out of scope
@@ -107,7 +108,7 @@ For whoever changes it with `ai_access:manage` and is no owner or administrator:
 
 | Requirement | Test |
 |---|---|
-| R1, R19 | Each read with only `ai_settings:read`; with only `settings:read`; the key of the provider in no answer |
+| R1, R19 | Each read with only `ai:settings:read`; with only `settings:read`; the key of the provider in no answer |
 | R2, R7 | For each of the five and each field: tighter 200, wider 403 and unchanged; a mixed change 403; ten refusals in a minute are one entry with the count ten; pausing on an old sign-in 200; a field added to a setting without a rule fails the build; the setting changed in between 409 |
 | R3, R8 to R14 | One test per rule for person, group, search result and team member; the reasons with and without the right to see the people; a team lead refused and the person not in the team; the level taken away between dialog and save |
 | R4 | See, end, narrow; allowing an application 403; another organization 404; the address of others absent for a custom role, there for an owner |

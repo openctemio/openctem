@@ -60,10 +60,10 @@ rights, and an organization, or a person for one application, switches asking on
   it; so is a move that asks for more than a reason. It never closes, dismisses or reopens a finding. It needs a connection that
   was allowed "Work for you" (`mcp:write`) or "Work on findings for you" (`mcp:findings.work`): an older one does not get it
   through a right it has for something else.
-- **R8e.** One call may name up to 200 findings (`changes`), each with its own status and reason. It is taken only where the change
-  is made at once. A list of two or more also needs `findings:bulk_update` and counts as the kind "many at once": where the person
-  is asked, or the organization asks for or forbids that kind, the whole call is refused, nothing changes, and the answer says to
-  send one finding in each call (a single finding is then handled as before). A list stops starting changes after 20 seconds (two thirds of the request time left, if that is less) and names the rest as `not_reached`, to be sent again. Each finding is read and checked on its own, with the
+- **R8e.** One call may name up to 200 findings (`changes`), each with its own status and reason. A list of two or more also
+  needs `findings:bulk_update` and counts as the kind "many at once". Where the change is made at once, it is done in the call.
+  Where the person is asked, or the organization asks for that kind, nothing changes and the person gets one page (R8l). Where
+  the organization forbids that kind, the whole call is refused and the answer says so (R8n). A list done at once stops starting changes after 20 seconds (two thirds of the request time left, if that is less) and names the rest as `not_reached`, to be sent again. Each finding is read and checked on its own, with the
   same rights, data scope and rules as a single one, and is moved only from the status that was checked. One that cannot change
   leaves the others: the answer says `partly_done` (or `nothing_changed`) and names every finding left with its reason.
 - **R8f.** An entry of `changes` may also say who works on the finding, with `assignee` beside `status` or instead of it. One of the
@@ -71,7 +71,11 @@ rights, and an organization, or a person for one application, switches asking on
   - `me` and `none` do what the assignment on the finding's page does. `me` takes a finding from somebody else, as the page does.
   - `asset_owner` does what "Assign to asset owners" of the console does, through the same function: the primary person, else the
     secondary person, else the team that owns the asset. It takes only an open finding that nobody has. Work starts on a
-    confirmed finding where the lifecycle lets it; a new finding stays new. Nobody is told, as in the console.
+    confirmed finding where the lifecycle lets it; a new finding stays new.
+    Work that starts this way has what follows any start: the linked tickets and the automations. The page to confirm says so
+    (R8a). An assignment that moves nothing has none of it.
+  - A person who gets findings hears once about the whole call, also when some of them started or others of theirs moved, and
+    not when they gave the findings to themselves. Watchers hear once about the moves.
   - No name, e-mail address or id of a person is taken: an application is not told who the people are.
   - A finding of a pentest is refused, for all three values, and the answer says it is assigned in its campaign. This is stricter
     than the console's action for many findings, on purpose.
@@ -86,6 +90,41 @@ rights, and an organization, or a person for one application, switches asking on
 - **R8i.** With both in one entry the status comes first. Both are checked before anything is written; when one cannot be done,
   neither is. They are one record (R26, R22). When the owner goes away between the two writes, the status stays and the answer is
   `partly_done`, with the reason in `not_assigned`.
+- **R8j.** `request_retest` asks for a re-check of 1 to 50 findings. It is the "Retest now" button of the console: the same right,
+  checks, waiting time, limits of checks that run, scope and history. The platform takes the check and the target from the finding;
+  a call names neither, and one that does is refused. A finding the person may not open refuses the whole call as `not_found`, and
+  nothing starts. Every other finding answers for itself: started, or not started because a check of it `running` already (that one is
+  named, and no second one starts), it was checked a moment ago (`too_soon`), too many checks run (`busy`), the scope does not let its
+  target be checked (`out_of_scope`), no sensor can do it now (`no_sensor`), nothing can check it by itself (`no_check`), or its status
+  (`not_in_this_status`). Asking changes no status. A clean check can close the finding with no further question, where the
+  organization lets checks do that, so the answer says it first, and the page says it where it asks. It needs a connection that was
+  allowed "Work for you" (`mcp:write`) or "Work on findings for you" (`mcp:findings.work`), and counts as a scan for the
+  organization's choice.
+- **R8k.** `get_status` with kind `retest` says what became of 1 to 50 re-checks (`ids`, each `retest_id` of R8j). Each one is `running`,
+  `fixed` (the check proved that the finding is gone), `still_there` or `could_not_check`, with `finished_at`, the reason as a code
+  that `why` says in words, and the status of its finding now. Only the proof of R8j's check is `fixed`: one that did not find it and
+  cannot show that it looked in the right place is `could_not_check`, and one that found it at another address of the same target is
+  `still_there`. Each finding is opened with the person's rights. One that the person may not open, one of another organization, one
+  of a campaign that is kept away from AI applications and one that does not exist are all `not_found`, and say nothing else. The text
+  a sensor wrote is not sent. `left_running` counts those that still run, and `poll_after_seconds` says when to ask again: 60, or 300
+  when the newest of them has run for ten minutes. When none runs there is no time to ask again. Asking changes nothing.
+- **R8l.** The page of a list shows each finding with its change and a tick box, and one button that says how many it confirms.
+  A finding that is critical or known to be exploited, and would close without a fix, starts unticked. Only ticked findings
+  change; the others are recorded as not chosen. Each ticked one is checked again with the person's rights of that moment and
+  moves only from the status the page showed. The page's request names only findings of the stored change. Deleting for good and
+  widening what is scanned are never taken as a list. The answer after the press gives the counts and names what was not
+  done; `not_assigned` names the findings whose status changed and whose assignee did not.
+- **R8m.** An answer that asks (`confirmation_required`) says who wants the asking, in `asking`: `because`, `say_once` and, where
+  the asking can be switched off, `switch_url`. It tells the application to give one link, say `say_once` once in the
+  conversation, and wait. `because` is `your_setting` (the person's "Ask before each change", switched off in My connected AI
+  apps), `organization` ("When AI has to ask", changed by an administrator) or `always` (no switch is named: deleting for good,
+  widening what is scanned, and other changes no setting lets run). The organization's choice is named where both ask. The server
+  builds the address; no tool changes either setting. The confirmation page shows the link to the person's own switch only where
+  that switch is the only reason.
+- **R8n.** A call that takes several records is one waiting confirmation, never one for each record. Where the organization
+  forbids many at once, the answer names that reason alone. Where one record would run at once, it says to send one record in
+  each call. Where one record would wait for the person, it says to send one, give its link and stop: it never asks for a row of
+  links.
 - **R9.** `report_fix` never closes a finding. The finding stays open as "fix applied" until a check or a person confirms the fix.
 - **R10.** `withdraw_request` withdraws a pending request of the person, filed by this application, in the console or through
   another application, at once. The finding does not change.
@@ -101,9 +140,13 @@ rights, and an organization, or a person for one application, switches asking on
   none. It is audited and holds from the next call. What the organization decided stays the limit: where it asks before every
   change, the page says so and there is nothing to switch.
 - **R11b.** An application asks only when its person switched that on. A connection made before this rule, on which the person
-  never decided, makes changes at once, whatever write scope it has. An application that is connected again goes on asking if its
-  last connection, or any that still works, was set to ask. An application that registers itself anew is a new one to the
-  platform: the choice does not follow it, and the consent page offers it again.
+  never decided, makes changes at once, whatever write scope it has. An application that is connected again follows the last
+  connection the same person made with it in the same organization, ended or not: the consent page starts with "Ask me before
+  each change" as that one was, and what the page shows when the person allows it is what is stored, ticked or cleared. A page
+  that says nothing about it (no box, or a page opened before this rule) keeps that choice. When it cannot be read, the approval
+  is refused. Older connections have no say and are not changed. The audit entry of the approval holds the new choice and the
+  one before. An application that registers itself anew is a new one to the platform: the choice does not follow it, and the
+  consent page offers it again.
 - **R11c.** The choice covers every change of that application. Filing a request is not one: it decides nothing.
 - **R11e.** A change that runs without asking is the person's decision, but nobody looked at the finding: it fills no reviewer's
   place and leaves one that is set. A press for the change fills an empty place. The history and the audit record name the person
@@ -118,13 +161,24 @@ rights, and an organization, or a person for one application, switches asking on
   (`mcpActClasses`); a tool that is not in it is in the second class, and a test fails for it.
   - Work on findings that can be put back (status changes, comments, asking for an approval, withdrawing a request) is not
     counted by the changes of an hour and a day, so a list of thousands of findings can be worked through.
-  - Every other change (a reported fix, which queues a check against the target, a pentest draft) is limited to 100 an hour and
+  - Every other change (a reported fix, which queues a check against the target, a check asked for, a pentest draft) is limited to 100 an hour and
     500 a day for one application.
   - Both count records: at most 50,000 changed records a day, however they are grouped into calls. A call that would pass
     the limit is refused whole.
   - A refusal over a limit is `rate_limited`, retryable, with `retry_after_seconds`; its text says to wait and go on.
   A repeated call changes nothing a second time: the same comment through the same application within ten
   minutes is the first one, also when two calls cross.
+- **R12a.** An application has at most 10 changes waiting for one person to confirm, and at most 20 unanswered or refused in an hour, over all
+  its connections in the organization. Then no confirmation is stored, and the refusal says how many wait,
+  where the person answers each, when the first of them ends and how long to wait. One that was answered or
+  expired no longer waits; one that was refused or expired still counts for the hour, and one the person approved does not: it is a
+  change, which R12 limits. A change that runs at once waits for nobody and is not counted here.
+  (`TestConfirmations_WaitingLimit`, `TestConfirmations_HourLimit`, `TestConfirmations_LimitHoldsWhenCallsCross`)
+- **R12b.** Asking again for a change that waits (same connection, tool and arguments) gives the same confirmation with the time that is left:
+  no new place and no second log entry. When what the page would show has changed, or less than 2 minutes are left, the earlier
+  confirmation ends and a new one takes its place; the earlier one still counts for the hour.
+  (`TestConfirmations_AskingAgainIsTheSameRequest`, `TestConfirmations_ARequestAboutToEndIsReplaced`,
+  `TestConfirmations_CallsThatCrossShareOneRequest`)
 
 ### Where a change is confirmed
 
@@ -180,10 +234,76 @@ person choose and asking inside the application are planned.
   names the run; the application cannot.
 - **R24.** A record stays when its finding or its person is deleted; the reference becomes empty. It goes with its organization.
 - **R25.** Every tool that changes something is either recorded or listed in `mcp_ai_change.go` with the reason: a comment changes
-  no field, a withdrawn request leaves the finding as it is, a new pentest draft has no earlier value. A call that only files a
-  request changes no field, so it leaves no record.
+  no field, a withdrawn request leaves the finding as it is, a new pentest draft has no earlier value, a check asked for has its
+  own record and changes no field. A call that only files a request changes no field, so it leaves no record.
 
 Only the record exists. Nothing reads it yet: no page, API or undo.
+
+### What an AI concluded
+
+- **R27.** With a comment an application may say what it concluded: `real`, `false_positive`, `duplicate`, `needs_person`,
+  `not_enough_data`, `fix_holds` or `fix_fails`. For `needs_person` and `not_enough_data` it also says what is missing
+  (`needs`), from a fixed list. The comment is the reason. It needs no other right than the comment.
+  - With `real`, `false_positive`, `fix_holds` and `fix_fails` it says how it knows (`known_by`), the strongest way that applies:
+    `version` (a recorded version in a range, also one a banner gave), `response` (what the target answered), `code`, `setting`
+    (the recorded configuration), `test` (a check made for this question) or `person` (somebody with knowledge said it). It is
+    optional with `duplicate` and refused with the two others. It is the word of the application.
+  - When its result differs from an earlier one it may name what the earlier one did not have (`new_evidence`): `code`, `test`,
+    `package_build`, `vendor_notice`, `person_answer`, or `misread` when the earlier one read the same facts wrong. A scan is not
+    among them: what a scan finds ends a result by itself (R30).
+  - A result of "not enough data" names a fact that is missing. The age of a finding changes no result.
+- **R28.** A result is an opinion. It changes nothing of the finding: no status, severity, assignee, deadline, ticket or
+  automation. A result without a named application is refused.
+- **R29.** A finding has at most one current result, whoever wrote it: this application, another one, or later the built-in AI.
+  E is the current result that still holds, N the new one. "Decided" is every result except `needs_person` and `not_enough_data`.
+
+  | E | N | N names new evidence | What stands | Disputed |
+  |---|---|---|---|---|
+  | none, or it no longer holds | any | not needed | N | no |
+  | the same result | not known in a stronger way | any | E | as before |
+  | the same result, by `version` | known another way | any | N | as before |
+  | `real` or `fix_fails` | the other of the two | not needed | N | as before |
+  | undecided | decided | not needed | N | no |
+  | undecided | the other undecided one | yes / no | N / E | no |
+  | `real` or `fix_fails` | undecided | yes / no | N / E | no |
+  | `real` or `fix_fails` | `false_positive` or `fix_holds` | yes / no | N / E | yes, both times |
+  | `false_positive` or `fix_holds` | any other result | yes / no | N / E | yes, both times |
+  | `real` or `fix_fails` | `duplicate` | not needed | N | no |
+  | `duplicate` | any other result | yes / no | N / E | no |
+
+  `misread` counts as no new evidence, so it never replaces a decided result. While a fix is reported, a result about the
+  finding before the fix does not take the place of one about the fix (R30c). A result that does not stand is kept with its
+  comment. A result that was replaced is kept too. The application is told which of the two stands (`result_kept`: `yours`,
+  `same` or `earlier`, and `disputed`). The same call repeated within ten minutes is one comment and gets the same answer (R12);
+  the same words with another result, another `known_by` or other evidence are a new comment.
+- **R29a.** A dispute is for a person. It ends when a person judges the result, writes a comment or changes the status, and when
+  the result ends (R30). A judgement of `right` cannot be replaced by an AI: a different result is kept beside it, and disputed
+  only when it names new evidence.
+- **R30.** A result ends when something about the finding changes that the application did not know: the severity, the code excerpt,
+  a detection by another rule or with another kind of proof, another recorded version, affected range or confirming check of a
+  version match, a check that gave an answer, a comment by a person, the finding was reopened, or a fix was reported. A new sighting by the same rule does not end it, nor does a comment of an application. The
+  reason is kept with the ended result. A result whose comment is edited ends; one whose comment is deleted is not shown any more.
+- **R30a.** Of the status changes only "reopened" and "fix reported" end a result. Confirming, starting work and closing do not:
+  they usually follow from the result. If they ended it, an application that says `real` and then confirms the finding, or says
+  `false_positive` and gets it closed, would make its own answer old at once, and the finding would come back to be checked.
+- **R30b.** A person can judge a result, with a reason that is stored as a comment. That comment does not end the result it judges.
+- **R30c.** While a fix is reported, the question is whether the fix holds. Then only `fix_holds`, `fix_fails`, `needs_person` and
+  `not_enough_data` count as a current result, also when another one was stored after the report by an application that read the
+  finding before it. When the finding goes back to work, the others count again.
+- **R31.** `list_findings` and `get_finding` show the result as `ai_check`: `result`, `known_by`, `needs`, `at`, `current` (false
+  once it ended, and as R30c says) and `disputed`. Without a current result it is the last one that stood; one that never stood is
+  not shown. It names no application and no person. `get_finding` adds the comment of the result (`why`) and who wrote it (`by`,
+  as `me` or `somebody else`), as untrusted data and only when the answer may also hold the comments. The filter `ai_checked` is
+  on the Findings page, in saved views, exports and the tools: true lists findings with a current result, false all others, also
+  those whose result ended. It narrows what the caller sees and never widens it.
+- **R32.** Findings of pentests, bug bounty programs, red teams, incidents and threat intelligence take no result: their readers are
+  chosen one by one, and a result would tell others about them. The call is refused before anything is written or asked, and such a
+  finding is never listed as checked.
+- **R33.** When two findings are merged, the results of both are kept on the finding that stays. Those of the finding that goes end as
+  replaced: they are about a finding that is gone, and "this is a duplicate" is not true of the one that stays. The results of the
+  finding that stays end too when the other one brings something they did not know: a newer comment by a person, a newer check that
+  gave an answer, or a detection by another rule or with another kind of proof. When the current result of the finding that goes
+  contradicts the one of the finding that stays, the latter becomes disputed.
 
 ## Acceptance scenarios
 
@@ -215,6 +335,13 @@ Only the record exists. Nothing reads it yet: no page, API or undo.
 3d. **Every linked ticket** (R8a): given a finding linked to a GitHub issue, or to a tracker that only gets the results of checks, then
    the page says "Updates the linked tickets". Given a tracker that does neither, it does not. Given a finding with both links, or
    in a remediation task with a ticket, each counts by itself.
+3e. **A check asked for** (R8j): given five findings of which one is out of the scope and one was checked five minutes ago, then three
+   checks start in the person's name and the answer names the other two and why. Asked again while they run, it names the running
+   checks and starts none.
+3f. **What became of the checks** (R8k): given 50 checks of which one is of another organization, one is of a finding out of the person's
+   sight and one does not exist, then those three give the same `not_found` and the others their result. Given checks that run, that
+   proved the fix, that found it again, that could prove nothing and that ended without an answer, then each says so, and the time to
+   ask again is there only while one runs.
 4. **Read only** (R3): when the organization chooses it, then the next call that changes something is refused, also in a running
    conversation. Reading goes on. A save that names no choice is refused and "Read only" stays.
 5. **Ask before every change** (R3): then a comment returns a page to confirm, and nothing is written before that.
@@ -232,18 +359,56 @@ Only the record exists. Nothing reads it yet: no page, API or undo.
    they run at once again.
 10. **Not somebody else's** (R11a): another person, an administrator, another organization, an API key and the application itself
    cannot change it. Where the organization asks before every change, switching it off changes nothing.
-11. **Connected again** (R11b): given a connection set to ask, when the application is connected again, then it asks. Given one set
-   not to ask, then the new one follows what the person allows now.
+11. **Connected again** (R11b): given a last connection set to ask, when the application is connected again, then the box is
+    ticked and the new one asks; cleared on the page, it does not, and the older one still does. Given a last connection set not
+    to ask and an older one that asks, then the new one does not ask. Given another person's or another organization's
+    connection, then it changes nothing.
 12a. **A stored choice keeps its meaning** (R3, R20): given an organization that asks before every change, or allows none, or set
     one kind to ask, when the installation is upgraded, then every act it kept still asks or is refused.
 12b. **The fixed list** (R18): given a connection whose mode is `none`, then an export, a delete of a finding, joining a bug bounty
     program and dismissing a Critical finding still ask, and approving or managing members is still not possible. (Decision only.)
 13. **Chosen at consent** (R11a): given a person who ticks "Ask me before each change", then the first change asks.
 
+14. **Checked and left out** (R27 to R29, R31): given 3 new findings, when the application comments on one with `real`, then its
+    status, severity and history of status changes are as before, `ai_check` says `real` and current, and `ai_checked=false` lists
+    the other two.
+15. **Seen again** (R30): given a checked finding, when the next scan sees it with the same rule, then it stays checked. When another
+    rule finds it, its severity changes or a person comments, then `ai_checked=false` lists it again and `ai_check` is not current.
+16. **What follows does not end it** (R30a): given a finding with `real`, when it is confirmed, work starts and it is closed, then the
+    result is still current. When it is reopened or a fix is reported, then not.
+17. **A person judges it** (R30b): given a result, when a person's reason for a judgement is stored, then the result is still current.
+    Any other comment of a person ends it.
+18. **Who sees it** (R31): given results on findings in and out of a member's data scope and in another organization, then the filter
+    lists for the member only the first ones.
+19. **Stays with people** (R32): given a pentest or bug bounty finding, when the application sends a result, then it is refused, no
+    comment is stored and nobody is asked.
+20. **Merged** (R33): given a finding with `duplicate` that is merged into one with `real`, then the finding that stays has both, `real`
+    is current and `duplicate` ended. When the one that goes had `false_positive`, then the result of the one that stays is
+    disputed. When the one that goes has a newer comment by a person, then `ai_checked=false` lists the
+    finding that stays again.
+21. **Late for the fix** (R30c): given a finding whose fix was reported, when an application stores `real`, then `ai_checked=false` still
+    lists it. When one stores `fix_holds`, then not.
+22. **Checked again** (R29): given a result that ended two minutes ago, when the application sends the same comment and result again,
+    then the finding has a new current result.
+23. **One result** (R29): given a finding with `real` by `version`, when another application says `not_enough_data` without new
+    evidence, then `real` stands and both comments are there. With `package_build` the second one stands.
+24. **Two that contradict** (R29, R29a): given a finding with `real`, when an application says `false_positive`, then `ai_check`
+    is disputed with and without new evidence, the status is unchanged, and a person's judgement ends the dispute.
+25. **Another version** (R30): given a checked version match, when the recorded version changes, then the result is no longer
+    current. A newer last seen time changes nothing.
+
 ## Permissions and isolation
+
+- A result needs `findings:comment`, reading it `findings:read`. What a false result can do: hide a finding from a list filtered by
+  `ai_checked=false`. It is still in every other list and count, its deadline runs, and the next change brings it back. An application
+  misled by hostile text can write a wrong result as it can write a wrong comment; the finding page names the application.
 
 - `update_findings` needs `findings:status`, or `findings:fix_apply` to start a fix of one's own.
   An entry that assigns needs `findings:assign` (R8h).
+- `request_retest` needs `findings:verify`, which also stands for closing: the tool only asks for a check, takes no status, target or
+  check from the call, and reads each finding with the person's data scope first. What is left: an AI that was misled can use up the
+  checks an organization may run at once (20) and send the check's traffic to targets in its scope.
+- `get_status` needs `findings:read`, as the list of checks on the page does, for every kind (R8k).
 - `report_fix` needs `findings:fix_apply`; `withdraw_request` needs `findings:write` or `findings:request`; a comment needs
   `findings:comment`. API keys cannot change anything.
 - The setting needs `settings:write` to change and is of one organization.
@@ -274,6 +439,11 @@ Only the record exists. Nothing reads it yet: no page, API or undo.
 - `mcp_ai_changes`: one row for each finding a call changed at once (R26). References to the finding and to persons become
   empty when those are deleted. Rows are kept; no purge removes them yet.
 - `mcp_ai_changes.team_added_id`: the team a finding was given to by the change. It is written in the transaction that gives it.
+- One table, `finding_ai_results`: one row for each result, with how it is known, what it names as new evidence, the result it
+  answered, whether the two contradict each other, the comment it came with, the label of the application, when and why it ended,
+  and what a person said of it. At most one row of a finding has not ended. The database ends a result in the transaction of the change that makes it old, whoever makes
+  the change. The table also has room for results of work handed to an application and of the platform's own AI (planned). An
+  organization's rows go with it, a finding's rows with the finding.
 - The organization's choice is part of the organization's settings, beside its policy for AI applications. An organization that
   chose nothing stores nothing and has the default.
 
@@ -298,16 +468,23 @@ Only the record exists. Nothing reads it yet: no page, API or undo.
 | 3b | `TestMCP_ACampaignClosedToAIStopsAConfirmation`, `confirm-view.test.tsx` |
 | 3c | `TestMCP_AFixTheRulesRefuseIsNotAsked` |
 | 3d | `TestMCP_ThePageNamesTheTicketsOfEachProvider` |
+| 3e | `TestRequestRetestScopeRateRunning`, `TestRequestMany_SaysWhyAndNamesTheRunningRetest`, `TestMCP_RequestRetestEqualsTheConsole`, `TestMCP_RequestRetestStaysInItsLimits` |
+| R8j | `TestRequestRetest_SaysThatACleanCheckCanClose`, `TestRequestRetest_AsksWithWhatFollows`, `TestRequestRetest_HostileArguments`, `TestRequestRetest_NeedsAConnectionThatWasAllowedIt` |
+| R8k | `TestRetestStatus_EveryEnding`, `TestRetestStatus_WhenToAskAgain`, `TestRetestStatus_Arguments`, `TestRetestStatus_SendsNoSensorText`, `TestRequestRetest_SaysWhereToAsk` |
+| 3f | `TestRetestStatus_NotFoundSaysNothing`, `TestMCP_StatusOfRetests` |
 | R12 | `TestMCP_ARepeatedCommentIsStoredOnce` |
 | R8c | `TestMCP_WhatFollowsAFixDoesNotEndWithTheCall` |
 | R8a | `TestMCP_AFixSaysHowManyAreChecked` |
 | R13a | `TestMCP_TheTrailOfAFixIsWhole` |
+| R8e, R8l | `TestUpdateFindings_ManyAtOnce`, `TestUpdateFindings_ManyWhereItDoesNotRunAtOnce`, `TestPress_CountsTheTickedRecords`, `TestPress_NoticesGathered`, `confirm-view.test.tsx` |
+| R8m | `TestWhyAsks`, `TestAsking_SaysWhoAsksAndWhereItIsSwitchedOff`, `TestAsking_SwitchOffNoConfirmation`, `TestMCP_ConfirmationSaysWhenTheOwnSwitchAsks`, `confirm-view.test.tsx` |
+| R8n | `TestAsking_200RecordsOneConfirmation`, `TestAsking_ListRefused` |
 | R16 | `TestAIUseCasesSayWhatFollows` |
 | R11d | `TestMCPOwnDecision_DB`, `TestMCPOwnDecisionSoleMember_DB`, `TestMCP_AnOwnDecision`, `confirm-view.test.tsx` |
 | R11e | `TestMCP_AnUnaskedChangeTakesNoReviewersPlace` |
 | 4, 5 | `TestMCP_TheOrganizationDecidesWhenAIAsks`, `ai-acts-form.test.tsx` |
 | 8a | `TestMCP_ACommentForTheClientIsNeverSilent`, `TestMCP_AConfirmedCommentKeepsItsAudience`, `TestAddFindingComment_PentestVisibility` |
-| 8, 9, 10, 11, 13 | `TestMCP_AskingIsSwitchedOn`, `TestMCP_APersonDecidesWhenAnApplicationAsks`, `TestAskFirstIsForThePersonOfTheConnection`, `TestAskingChosenAtConsent`, `consent-view.test.tsx` |
+| 8, 9, 10, 11, 13 | `TestMCP_AskingIsSwitchedOn`, `TestMCP_APersonDecidesWhenAnApplicationAsks`, `TestAskFirstIsForThePersonOfTheConnection`, `TestAskingChosenAtConsent`, `TestAskFirstFollowsTheLastConnection`, `TestTheConsentPageMayStopAsking`, `TestAskFirstIsKeptWhenThePageSaysNothing`, `TestAskFirstIgnoresOtherPeopleAndOrganizations`, `TestAnUnreadableLastChoiceRefusesTheApproval`, `consent-view.test.tsx` |
 | 3 | `TestTakingGivenWorkRunsOrNot` |
 | 6 | `TestDecide`, `TestEveryChangeRunsAtOnceByDefault`, `TestMCP_AChangeRunsAtOnce`, `TestMCP_TheChoiceIsForAdministrators` |
 | 7 | `TestEveryPermissionHasOneGroup`, `TestEveryChangeCanBeAsked` |
@@ -319,12 +496,28 @@ Only the record exists. Nothing reads it yet: no page, API or undo.
 | R23 | `TestAIRun_GapOf30MinutesStartsANewRun` |
 | R24 | `TestAIChange_SurvivesPersonAndFindingDeleted` |
 | R25 | `TestAIChange_EveryChangingToolIsRecordedOrListed` |
+| 14 | `TestAICheckResultNeverMovesFinding`, `TestCommentWithAResult`, `TestAIConclusion`, `confirm-view.test.tsx` |
+| 15 | `TestAICheckStaysCurrentOnSameSighting`, `TestAICheckGoesStale` |
+| 16, 17 | `TestAICheckOutlivesWhatFollows` |
+| 22 | `TestAICheckOneCurrentPerFinding` |
+| R27 | `TestNewAIConclusionKnownBy`, `confirm-view.test.tsx` |
+| R29, 23 | `TestSettleAIResult`, `TestAICheckOneCurrentPerFinding`, `TestAICheckNewEvidenceReplaces`, `TestAICheckUndecidedDoesNotBlock`, `TestAICheckRepeatedCallIsOneComment`, `TestAICheckTwoAtOnce`, `TestAICheckNeverShowsOneThatDidNotStand` |
+| R29a, 24 | `TestAICheckContradictionIsDisputed` |
+| 25 | `TestAICheckEndsWhenVersionChanges` |
+| R31 | `TestGetFindingHasAICheck` |
+| R33 | `TestAICheckMergeOpposite` |
+| 21 | `TestAICheckOfReportedFix`, `TestFindingsList_AIChecked` |
+| 18 | `TestFindingsList_AIChecked` |
+| 19 | `TestAICheckRefusedOnFindingsThatStayWithPeople`, `TestCommentWithAResult` |
+| 20 | `TestApproveAndMerge_KeepsAIResults` |
 
 ## Planned
 
 - A person chooses the mode of each of their applications, with a confirmation that it is them.
 - With `none`, acts that ask today run without the question, within limits per day, listed and reversible.
 - With `app`, the question is asked inside the application.
+- The finding page shows the result, a person says whether it is right, and a disputed one is listed with what waits for a person.
+- Results of work handed to an application and of the platform's own AI are stored the same way.
 
 ## Out of scope
 

@@ -41,7 +41,7 @@ contributes — derive the exact strings from `AllPermissions()`.
 | Reports | 3 | `reports:read/write`, `reports:manage` |
 | Content catalog | 3 | `content:read`, `content:install`, `content:publish` (RFC-099) |
 | Threat Intel | 2 | `threat_intel:read/write` |
-| AI Triage | 2 | `ai_triage:read/trigger` |
+| AI Triage | 2 | `ai:runs:read`, `ai:work:assign` |
 | CTEM (RFC-004/005) | 12 | `ctem_cycles:*`, `attacker_profiles:*`, `business_services:*`, `compensating_controls:*`, `priority_rules:*`, `verification_checklists:*` |
 
 > **Compensating controls.** An effective control lowers the priority and SLA of every finding on the assets it covers, so `ctem:compensating_controls:write` (create, update, delete, record a test, link assets or findings) is held by owners, admins and roles granted it explicitly (the program-lead template); the built-in Member role reads controls only (migration `002950`). Every write is audited (High; findings links Medium).
@@ -359,18 +359,18 @@ API keys are refused on both prefixes; the tenant is the session's. Design: `mcp
 | `GET /api/v1/mcp-access/my-reach` | any member; how many assets a connection of theirs would read and whether their own role may allow all organization data; no other person and no organization total |
 | `GET /api/v1/mcp-access/status` | any member; which ways to connect work (at all, API keys, a typed code, DPoP required), on or off, nothing else of the policy; also the public address, whether it is plainly internal, whether signing in works there, and the SHA-256 of the installation's own certificate authorities, all public already |
 | `GET /api/v1/mcp-access/skills` | any member; the skills for AI applications built into the server, the same for every organization |
-| `GET`/`PUT /api/v1/mcp-access/settings` | `ai_settings:read` / owner or administrator **and** `settings:write` + a recent sign-in; audited |
-| `DELETE /api/v1/mcp-access/settings/finding-details` | `ai_settings:limit`: takes the details back; audited |
+| `GET`/`PUT /api/v1/mcp-access/settings` | `ai:settings:read` / owner or administrator **and** `settings:write` + a recent sign-in; audited |
+| `DELETE /api/v1/mcp-access/settings/finding-details` | `ai:settings:limit`: takes the details back; audited |
 | `GET /api/v1/mcp-access/requests` | owner or administrator (the organization's waiting requests; requester name, no e-mail or IP) |
 | `POST /api/v1/mcp-access/requests/{id}/approve` | owner or administrator **and** `settings:write` + a recent sign-in (loosens the policy); another organization's request is 404; audited |
 | `POST /api/v1/mcp-access/requests/{id}/deny` | owner or administrator **and** `settings:write` (tightens nothing, no step-up); 404 across organizations; audited |
-| `GET`/`POST`/`DELETE /api/v1/mcp-access/clients` | `ai_settings:read` / owner or administrator **and** `settings:write` + a recent sign-in |
-| `GET`/`DELETE /api/v1/mcp-access/connections`, `POST …/{id}/scoped`, `POST …/{id}/without-details` | `ai_connections:manage`: see, end, narrow; allows nothing new; another organization's is 404; `last_used_ip` of others only for an owner or administrator |
+| `GET`/`POST`/`DELETE /api/v1/mcp-access/clients` | `ai:settings:read` / owner or administrator **and** `settings:write` + a recent sign-in |
+| `GET`/`DELETE /api/v1/mcp-access/connections`, `POST …/{id}/scoped`, `POST …/{id}/without-details` | `ai:connections:manage`: see, end, narrow; allows nothing new; another organization's is 404; `last_used_ip` of others only for an owner or administrator |
 | `GET`/`DELETE /api/v1/mcp-access/my-connections`, `POST`/`DELETE …/{id}/ask-first` | any member, own connections only |
 | `POST /api/v1/mcp-access/my-connections/{id}/person-reach` | any member, own connections only, with step-up; no API key or application token |
 | `GET /api/v1/mcp-access/my-agents` | any member in a browser session, the applications they connected themselves |
 | `PUT /api/v1/mcp-access/my-agents/{client_ref}/kinds` | the same, with a recent sign-in when the organization asks for one; somebody else's agent is 404; audited |
-| `POST /api/v1/agent-work` | `findings:read`, `ai_triage:trigger` and `ai_work:take`, in a browser session, to an own agent; a finding out of the caller's data scope is `NOT_FOUND`; needs the AI triage module; audited |
+| `POST /api/v1/agent-work` | `findings:read`, `ai:work:assign` and `ai:work:assign_own`, in a browser session, to an own agent; a finding out of the caller's data scope is `NOT_FOUND`; needs the AI triage module; audited |
 | `POST /api/v1/mcp-access/work-items/{id}/cancel` | `findings:read`, and the giver or an administrator (404 otherwise); audited |
 | `GET /api/v1/findings/{id}/agent-work` | `findings:read` on a finding the caller may open; a pentest campaign's client gets none; the note only for its giver |
 
@@ -425,11 +425,11 @@ and SBOM import write it.
 | `POST /api/v1/approvals/batches/{id}/items/{finding_id}/reject` (leave one member out) | `findings:approve`, every member in the caller's data scope, never the group's requester; audited `finding_approval.batch_member_rejected` |
 | `GET /api/v1/organization/settings/finding-approvals` | `findings:read` |
 | `PATCH /api/v1/organization/settings/finding-approvals` | owner or administrator **and** `settings:write` **and** step-up; a lower `fp_approval` or `accept_approval` level takes effect after 24 hours, raising at once; lowering a level or `second_look_percent`, relaxing the policy and changing `backup_contact_email` are **owner only** (403 for an administrator); audited `finding_approval.settings_changed` (high; critical with metadata `loosened` when a lowering is scheduled), approvers told (owners and administrators included; title "Finding approvals lowered") |
-| `GET /api/v1/organization/settings/ai/auto-triage`, `…/queue` | `ai_settings:read` or `ai_settings:limit` |
-| `GET /api/v1/organization/settings/ai/use-cases`, `…/autonomy`, `…/assistant` | `settings:read`, `ai_settings:read` or `ai_settings:limit` |
-| `PUT /api/v1/organization/settings/ai/auto-triage`, `…/use-cases/{use_case}`, `…/autonomy`, `…/assistant`, `…/queue` | `ai_settings:limit`. Whoever is no owner or administrator only tightens: anything else is `403 AI_LOOSENING_ADMIN`, nothing is stored, and the refusal is audited once a minute with a count. One function decides (`ailimit.OnlyTightens`); what it does not know is a loosening. A loosening by an owner or administrator needs a recent sign-in as before, is audited and the owners and administrators are told; pausing never asks for one. A setting changed since it was read is 409 |
-| `DELETE /api/v1/organization/settings/ai/masking/real-data`, `…/real-data/secrets`, `…/evidence` | `ai_settings:limit`: takes back what was allowed |
-| `GET /api/v1/organization/settings/ai`, `…/masking` | `ai_settings:read`; never the key of the provider |
+| `GET /api/v1/organization/settings/ai/auto-triage`, `…/queue` | `ai:settings:read` or `ai:settings:limit` |
+| `GET /api/v1/organization/settings/ai/use-cases`, `…/autonomy`, `…/assistant` | `settings:read`, `ai:settings:read` or `ai:settings:limit` |
+| `PUT /api/v1/organization/settings/ai/auto-triage`, `…/use-cases/{use_case}`, `…/autonomy`, `…/assistant`, `…/queue` | `ai:settings:limit`. Whoever is no owner or administrator only tightens: anything else is `403 AI_LOOSENING_ADMIN`, nothing is stored, and the refusal is audited once a minute with a count. One function decides (`ailimit.OnlyTightens`); what it does not know is a loosening. A loosening by an owner or administrator needs a recent sign-in as before, is audited and the owners and administrators are told; pausing never asks for one. A setting changed since it was read is 409 |
+| `DELETE /api/v1/organization/settings/ai/masking/real-data`, `…/real-data/secrets`, `…/evidence` | `ai:settings:limit`: takes back what was allowed |
+| `GET /api/v1/organization/settings/ai`, `…/masking` | `ai:settings:read`; never the key of the provider |
 | `PUT /api/v1/organization/settings/ai`, `POST …/test`, `PUT …/masking`, `POST …/masking/*` | owner or administrator **and** `settings:write` + a recent sign-in (the preview without) |
 | `PUT /api/v1/organization/settings/scan-governance/mode`, `PUT …/rules` | mode: owner; rules: owner or administrator; both step-up and a reason. Lowering the mode or loosening an enforcing rule is audited critical and every owner and administrator is told |
 | `POST /api/v1/findings/{id}/verify` | `findings:verify` |
@@ -1292,7 +1292,7 @@ session holds a live elevation (`POST /api/v1/admin/auth/elevate {role}`, a
 held, or the tier names `ops_admin` / `super_admin`; `DELETE` ends it); it then
 also acts with that role's permissions. `GET /admin/auth/validate` returns
 `roles`, `permissions` (acting) and `max_permissions`. Additional roles are
-given and taken with `platform.roles.assign` (owner only, step-up, reason,
+given and taken with `platform.roles.assign` (owner only, fresh step-up, reason,
 never to oneself, only roles whose permissions the caller holds); the base role
 follows `admin_users.role`. Reference: `platform-permissions.md` (generated). Elevation never
 rides a step-up window another action opened: it takes a fresh authenticator
@@ -1315,6 +1315,16 @@ authenticator gets `403 STEP_UP_UNAVAILABLE`. Each confirmation is audited
 the sign-in lockout. Every console write is classified in
 `adminWriteInventory` (`routes/admin_step_up_inventory_test.go`): step-up,
 routine (with the reason), or sign-in; CI fails on an unclassified write.
+Some acts never ride that window and ask each time, with a code or a
+security-key confirmation given for them: everything that changes who is a
+platform administrator, what they hold or how they sign in (create, promote,
+change, delete, reset credentials, emergency-access test, identity-provider
+unbind, platform role give and take, security-key removal), besides the
+settings, account-recovery and organization-ownership actions marked "fresh"
+below. Ending another administrator's session, cancelling a pending promotion
+and renaming one's own security key stay on the window: they give nobody
+access. `TestAdministratorSignInRoutesNeverRideTheWindow` fails on a new
+administrator sign-in route that uses the window without being listed there.
 Every write is step-up except the routine ones: an organization's limits and
 idle exemption, rejecting an access request, the e-mail test, announcements,
 threat-intel sync, AI-client blocks and target mappings. Where a row below
@@ -1356,10 +1366,10 @@ empty `owner_emails`. Every member-list view is audited
 | `POST /api/v1/admin/auth/password` | any admin (the only write allowed while `password_change_required`) |
 | `GET /api/v1/admin/auth/idp` | public (enabled + display name of the platform IdP, nothing else) |
 | `POST /api/v1/admin/auth/idp/start`, `/idp/callback` | public (token-exchange rate limit, 20/min; state bound to the `admin_idp` cookie, single use) |
-| `POST /api/v1/admin/administrators` | **super_admin** + **step-up** (audited with the optional reason; `break_glass` audited high). Invitation by e-mail, no password returned; a new super admin also needs a second super admin's approval and, while approvals are on, working platform e-mail |
-| `POST /api/v1/admin/users/{id}/reset-credentials` | **super_admin** + **step-up** + a second super admin's approval (audited with the optional reason; not self) |
-| `POST /api/v1/admin/users/{id}/break-glass-test` | **super_admin** + **step-up** (audited with the optional reason; not the break-glass account itself) |
-| `DELETE /api/v1/admin/users/{id}/idp-binding` | **super_admin** + **step-up** (audited high with the optional reason) |
+| `POST /api/v1/admin/administrators` | **super_admin** + **fresh step-up** (audited with the optional reason; `break_glass` audited high). An optional `platform_role` (with a reason of 10 characters or more) also needs `platform.roles.assign`, is given in the same transaction and audited on its own row; when that role cannot be given nobody is created, and one that would wait for a second approval is refused with `409 ROLE_NEEDS_APPROVAL`. Invitation by e-mail, no password returned; a new super admin also needs a second super admin's approval and, while approvals are on, working platform e-mail |
+| `POST /api/v1/admin/users/{id}/reset-credentials` | **super_admin** + **fresh step-up** + a second super admin's approval (audited with the optional reason; not self) |
+| `POST /api/v1/admin/users/{id}/break-glass-test` | **super_admin** + **fresh step-up** (audited with the optional reason; not the break-glass account itself) |
+| `DELETE /api/v1/admin/users/{id}/idp-binding` | **super_admin** + **fresh step-up** (audited high with the optional reason) |
 | `GET/PUT/DELETE /api/v1/admin/platform-idp` | **super_admin**; writes + a **fresh** authenticator code (never the step-up window); switching it off, no longer requiring it, a new issuer or client, or a newly trusted ACR/AMR value also need a second super admin; audited **critical** with the previous configuration; secret never returned |
 | `GET /api/v1/admin/access-requests` | any admin; a **read-only** administrator gets each requester's address masked (`j***@example.com`) and no note, `redacted: true` |
 | `POST /api/v1/admin/access-requests/{id}/approve`, `/reject` | **ops_admin+** (audited); approve creates the organization with the requester as owner and takes **step-up** |
@@ -1379,8 +1389,8 @@ empty `owner_emails`. Every member-list view is audited
 | `PUT /api/v1/admin/settings/signup-alerts` | **super_admin** + reason + a fresh authenticator code; optimistic version (409); audited **critical**; administrators are emailed |
 | `GET /api/v1/admin/users` | **super_admin** |
 | `GET /api/v1/admin/users/{id}` | **super_admin** |
-| `PATCH /api/v1/admin/users/{id}` | **super_admin** + **step-up** (audited with the optional reason; making or unmaking an active super admin needs a second super admin's approval; deactivating ends their console sessions in the same act) |
-| `DELETE /api/v1/admin/users/{id}` | **super_admin** + **step-up** (audited) |
+| `PATCH /api/v1/admin/users/{id}` | **super_admin** + **fresh step-up** (audited with the optional reason; making or unmaking an active super admin needs a second super admin's approval; deactivating ends their console sessions in the same act) |
+| `DELETE /api/v1/admin/users/{id}` | **super_admin** + **fresh step-up** (audited) |
 | `GET /api/v1/admin/audit-logs` (+ `/stats`, `/{id}`) | any admin (readonly ok); the network address, user agent and request body of a row only for **ops_admin+** (by the administrator's own role), a read-only administrator reads action, actor, time and result |
 | `GET /api/v1/admin/audit-logs/chain` | any admin (readonly ok); the administrators' audit chain state: row positions and ids that do not verify, no row content |
 | `GET /api/v1/admin/target-mappings` (+ `/stats`, `/types`, `/{id}`) | any admin |
@@ -1459,8 +1469,8 @@ password) and `POST /api/v1/admin/auth/mfa` open a console session. Rules:
   the window).
 - **Own factors only.** `GET /auth/factors`; register (`POST
   /auth/webauthn/credentials/options` takes the route-level step-up, the finish
-  call completes that single-use ceremony), rename, remove (step-up) and new
-  recovery codes (step-up). Every query is keyed on the caller's administrator
+  call completes that single-use ceremony), rename (step-up), remove (fresh
+  step-up) and new recovery codes (step-up). Every query is keyed on the caller's administrator
   id. A super admin's reset-credentials removes keys and codes too.
 - **Policy "require security keys"** (`/admin/settings/console-mfa`, super
   admin + a fresh step-up; audited critical with the value before and after). Turning it on needs a configured relying party and an
@@ -3132,7 +3142,7 @@ gate reads the role a person holds, never the permission check they pass.
   Adding or inviting a person to a group that holds one, or switching such a group
   on, asks what the list asks, with a recent sign-in. Whoever may not hears whom to
   ask (`403 AI_ACCESS_NOT_ALLOWED`); nobody is added without AI in silence.
-- Somebody with `ai_access:manage` who is no owner or administrator gives at most the
+- Somebody with `ai:access:manage` who is no owner or administrator gives at most the
   level they have (`403 AI_ACCESS_LEVEL_TOO_HIGH`), and changes neither their own entry
   nor that of an owner or administrator. They give AI to no group from the company
   directory, no group they are in and none with an owner or administrator in it. One
@@ -3144,8 +3154,8 @@ gate reads the role a person holds, never the permission check they pass.
 
 | Route | Who |
 |---|---|
-| `GET /organization/settings/ai/access`, `GET .../access/candidates`, `GET .../access/recent-users` | `ai_access:manage` |
-| `PATCH /organization/settings/ai/access` | `ai_access:manage`, step-up |
+| `GET /organization/settings/ai/access`, `GET .../access/candidates`, `GET .../access/recent-users`, `GET .../access/not-listed` | `ai:access:manage` |
+| `PATCH /organization/settings/ai/access` | `ai:access:manage`, step-up |
 | `GET /me/ai-access` | every member, about themselves |
 
 ## Role templates
@@ -3258,13 +3268,13 @@ from a custom role to deny that one action.
 | `assets:import` | `POST /assets/import/csv`, `POST /findings/imports` (with `findings:write`) | `assets:write` |
 | `scans:execute` | `POST /scans/{id}/trigger`, `POST /scans/quick` | `scans:write` / `assets:write` |
 | `scans:workflows:execute` | `POST /scan-workflows/{id}/runs` | `scans:workflows:write` |
-| `ai_triage:read` | `GET /findings/ai-triage/config`, `GET /ai/runs/{id}`, `GET /ai/agents*`, reading AI checks (`GET /findings/ai-checks*`). **Not** for an AI's answer on a finding: whoever may open the finding reads it, as a colleague's comment (`GET /findings/{id}/ai-triage*`, `GET /findings/{id}/ai/runs` without what was sent and what it cost, `GET /findings/ai-triage/requests` with `findings:read`; `PUT /findings/{id}/ai-triage/look` with `findings:write`, a signed-in person). A pentest campaign's client gets none of it, as of the team's comments | `findings:read` |
-| `ai_triage:trigger` | `POST /findings/{id}/ai-triage`, `POST /findings/ai-triage/bulk` (deprecated, sunset 2027-01-15; also `findings:bulk_update`). Both work only once an organization administrator turned AI triage on (`PUT /tenants/{tenant}/settings/ai`, team admin, `settings:write`, step-up) | `findings:write` |
-| `ai_work:take` | `POST /agent-work` (with `findings:read` and `ai_triage:trigger`): give findings to an AI agent the person connected. Every role with `ai_triage:trigger` got it | new |
-| `ai_settings:read` | reads of the AI settings, limits, queue, masking and rules for applications | new, owner and administrator |
-| `ai_settings:limit` | the five AI limits, tightening only; taking back real data, secrets, evidence and finding details | new, owner and administrator |
-| `ai_access:manage` | the list of who can use AI, within the limits under "Who can use AI". Privileged: only the owner binds a role with it to a team | new, owner and administrator |
-| `ai_connections:manage` | see, end and narrow everybody's AI connections. This one and the three above are for a person in a session: never an API key, an AI application, an AI agent or a service account (`permission.PersonOnly`) | new, owner and administrator |
+| `ai:runs:read` | `GET /findings/ai-triage/config`, `GET /ai/runs/{id}`, `GET /ai/agents*`, reading AI checks (`GET /findings/ai-checks*`). **Not** for an AI's answer on a finding: whoever may open the finding reads it, as a colleague's comment (`GET /findings/{id}/ai-triage*`, `GET /findings/{id}/ai/runs` without what was sent and what it cost, `GET /findings/ai-triage/requests` with `findings:read`; `PUT /findings/{id}/ai-triage/look` with `findings:write`, a signed-in person). A pentest campaign's client gets none of it, as of the team's comments | `findings:read` |
+| `ai:work:assign` | `POST /findings/{id}/ai-triage`, `POST /findings/ai-triage/bulk` (deprecated, sunset 2027-01-15; also `findings:bulk_update`). Both work only once an organization administrator turned AI triage on (`PUT /tenants/{tenant}/settings/ai`, team admin, `settings:write`, step-up) | `findings:write` |
+| `ai:work:assign_own` | `POST /agent-work` (with `findings:read` and `ai:work:assign`): give findings to an AI agent the person connected. Every role with `ai:work:assign` got it | new |
+| `ai:settings:read` | reads of the AI settings, limits, queue, masking and rules for applications | new, owner and administrator |
+| `ai:settings:limit` | the five AI limits, tightening only; taking back real data, secrets, evidence and finding details | new, owner and administrator |
+| `ai:access:manage` | the list of who can use AI, within the limits under "Who can use AI". Privileged: only the owner binds a role with it to a team | new, owner and administrator |
+| `ai:connections:manage` | see, end and narrow everybody's AI connections. This one and the three above are for a person in a session: never an API key, an AI application, an AI agent or a service account (`permission.PersonOnly`) | new, owner and administrator |
 | `findings:exposures:read` | `GET /exposures`, `/{id}`, `/stats`, `/{id}/history` | `findings:read` |
 | `findings:exposures:write` | `POST /exposures`, `/ingest` | `findings:write` |
 | `findings:exposures:triage` | `POST /exposures/{id}/resolve`, `/reactivate`, `/start-progress` (with `findings:write`), `PATCH /exposures/{id}/severity` (with `findings:severity`), `/accept`, `/false-positive` (with `findings:approve`) | as listed |

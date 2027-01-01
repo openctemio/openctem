@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"html"
 	"net/url"
@@ -14,6 +15,7 @@ import (
 	emaildom "github.com/openctemio/openctem/server/pkg/email"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/passwordlink"
+	"github.com/openctemio/openctem/server/pkg/safetext"
 )
 
 // TenantSMTPResolver resolves per-tenant SMTP configuration from integrations.
@@ -258,6 +260,46 @@ func (s *EmailService) SendPasswordChangedEmail(ctx context.Context, userEmail, 
 	s.logger.Info("password changed email sent",
 		"email", logSafe(userEmail),
 	)
+	return nil
+}
+
+// SendSetupCodeEmail mails the code that stands for a password while an owner
+// sets up an authenticator from the company's sign-in. The code is never
+// logged.
+func (s *EmailService) SendSetupCodeEmail(ctx context.Context, userEmail, _, organization, code string) error {
+	if !s.IsConfigured() {
+		return errors.New("email service is not configured")
+	}
+	loc := s.localeForEmail(ctx, userEmail, "")
+	data := emaildom.SetupCodeData{
+		Lang:         emaildom.Lang{Locale: loc},
+		Organization: safetext.Name(organization),
+		Code:         code,
+		AppName:      s.appName,
+		Branding:     s.branding,
+	}
+	if err := s.sender.SendTemplate(ctx, userEmail, emaildom.TemplateSetupCode, data); err != nil {
+		return fmt.Errorf("failed to send the setup code: %w", err)
+	}
+	return nil
+}
+
+// SendSetupCodeIssuedEmail tells an owner that the platform console issued a
+// set-up code for account. It never carries the code.
+func (s *EmailService) SendSetupCodeIssuedEmail(ctx context.Context, userEmail, account, organization string) error {
+	if !s.IsConfigured() {
+		return errors.New("email service is not configured")
+	}
+	data := emaildom.SetupCodeIssuedData{
+		Lang:         emaildom.Lang{Locale: s.localeForEmail(ctx, userEmail, "")},
+		Account:      safetext.Name(account),
+		Organization: safetext.Name(organization),
+		AppName:      s.appName,
+		Branding:     s.branding,
+	}
+	if err := s.sender.SendTemplate(ctx, userEmail, emaildom.TemplateSetupCodeIssued, data); err != nil {
+		return fmt.Errorf("failed to send the setup code notice: %w", err)
+	}
 	return nil
 }
 
@@ -636,8 +678,8 @@ func (s *EmailService) NotifyPasswordChanged(ctx context.Context, userEmail, use
 // NotifySSOChangePending tells an organization owner that a platform
 // administrator proposed an SSO change that waits for their approval. summary
 // never contains a secret.
-func (s *EmailService) NotifySSOChangePending(ctx context.Context, ownerEmail, ownerName, orgName, summary string) {
-	loc := s.localeForEmail(ctx, ownerEmail, "")
+func (s *EmailService) NotifySSOChangePending(ctx context.Context, organizationID, ownerEmail, ownerName, orgName, summary string) {
+	loc := s.localeForEmail(ctx, ownerEmail, organizationID)
 	s.sendSecurityNotice(ctx, loc, ownerEmail, ownerName, "",
 		emaildom.Text(loc, "notice.ssoPending.subject", orgName),
 		summary+" "+emaildom.Text(loc, "notice.ssoPending.suffix"))
@@ -645,8 +687,8 @@ func (s *EmailService) NotifySSOChangePending(ctx context.Context, ownerEmail, o
 
 // NotifySSOConnectionChanged tells an organization owner that a sign-in
 // connection was added, changed, turned on or off, or removed.
-func (s *EmailService) NotifySSOConnectionChanged(ctx context.Context, ownerEmail, ownerName, orgName string, c ConnectionChange) {
-	loc := s.localeForEmail(ctx, ownerEmail, "")
+func (s *EmailService) NotifySSOConnectionChanged(ctx context.Context, organizationID, ownerEmail, ownerName, orgName string, c ConnectionChange) {
+	loc := s.localeForEmail(ctx, ownerEmail, organizationID)
 	target := "SAML"
 	if c.Provider != ConnectionProviderSAML {
 		target = c.Name
@@ -672,29 +714,44 @@ func (s *EmailService) NotifySSOConnectionChanged(ctx context.Context, ownerEmai
 		text+" "+emaildom.Text(loc, "notice.ssoConnection.suffix", who))
 }
 
+// NotifySSODraftWaiting tells an organization owner that a sign-in setup was
+// prepared and tested, and waits for an owner to turn it on.
+func (s *EmailService) NotifySSODraftWaiting(ctx context.Context, organizationID, ownerEmail, ownerName, orgName, preparedBy, provider string) {
+	loc := s.localeForEmail(ctx, ownerEmail, organizationID)
+	if preparedBy == "" {
+		preparedBy = emaildom.Text(loc, "notice.ssoConnection.member")
+	}
+	if label := identityproviderdom.Provider(provider).Label(); label != "" {
+		provider = label
+	}
+	s.sendSecurityNotice(ctx, loc, ownerEmail, ownerName, "",
+		emaildom.Text(loc, "notice.ssoWaiting.subject", orgName, provider),
+		emaildom.Text(loc, "notice.ssoWaiting.message", preparedBy, provider))
+}
+
 // NotifySAMLCertificateExpiry tells an organization owner that the SAML
 // identity provider's signing certificate expires soon or has expired.
-func (s *EmailService) NotifySAMLCertificateExpiry(ctx context.Context, ownerEmail, ownerName, subject, message string) {
-	s.sendSecurityNotice(ctx, s.localeForEmail(ctx, ownerEmail, ""), ownerEmail, ownerName, "", subject, message)
+func (s *EmailService) NotifySAMLCertificateExpiry(ctx context.Context, organizationID, ownerEmail, ownerName, subject, message string) {
+	s.sendSecurityNotice(ctx, s.localeForEmail(ctx, ownerEmail, organizationID), ownerEmail, ownerName, "", subject, message)
 }
 
 // NotifyEmailRelayStopped tells an organization owner that an e-mail channel
 // was stopped because its mail server no longer meets the service rules. It
 // goes through the platform relay, never the organization's.
-func (s *EmailService) NotifyEmailRelayStopped(ctx context.Context, ownerEmail, ownerName, subject, message string) {
-	s.sendSecurityNotice(ctx, s.localeForEmail(ctx, ownerEmail, ""), ownerEmail, ownerName, "", subject, message)
+func (s *EmailService) NotifyEmailRelayStopped(ctx context.Context, organizationID, ownerEmail, ownerName, subject, message string) {
+	s.sendSecurityNotice(ctx, s.localeForEmail(ctx, ownerEmail, organizationID), ownerEmail, ownerName, "", subject, message)
 }
 
 // NotifySupportAccess tells an organization owner about support access:
 // a grant, a revocation, a support session opened or ended.
-func (s *EmailService) NotifySupportAccess(ctx context.Context, email, name, subject, message string) {
-	s.sendSecurityNotice(ctx, s.localeForEmail(ctx, email, ""), email, name, "", subject, message)
+func (s *EmailService) NotifySupportAccess(ctx context.Context, organizationID, email, name, subject, message string) {
+	s.sendSecurityNotice(ctx, s.localeForEmail(ctx, email, organizationID), email, name, "", subject, message)
 }
 
 // NotifyOwnershipTransfer tells one of the two people in an ownership
 // transfer what happened (requested, canceled, declined, accepted).
-func (s *EmailService) NotifyOwnershipTransfer(ctx context.Context, email, name, subject, message string) {
-	s.sendSecurityNotice(ctx, s.localeForEmail(ctx, email, ""), email, name, "", subject, message)
+func (s *EmailService) NotifyOwnershipTransfer(ctx context.Context, organizationID, email, name, subject, message string) {
+	s.sendSecurityNotice(ctx, s.localeForEmail(ctx, email, organizationID), email, name, "", subject, message)
 }
 
 // SendOwnershipInvitation tells an existing account that a platform
@@ -702,9 +759,9 @@ func (s *EmailService) NotifyOwnershipTransfer(ctx context.Context, email, name,
 // owner. The message links to the page where the person accepts or declines
 // after signing in; it carries no token (the invitation is bound to the
 // account).
-func (s *EmailService) SendOwnershipInvitation(ctx context.Context, email, name, organizationName string, expiresAt time.Time) {
+func (s *EmailService) SendOwnershipInvitation(ctx context.Context, organizationID, email, name, organizationName string, expiresAt time.Time) {
 	link := fmt.Sprintf("%s/ownership-invitations", strings.TrimSuffix(s.config.BaseURL, "/"))
-	loc := s.localeForEmail(ctx, email, "")
+	loc := s.localeForEmail(ctx, email, organizationID)
 	s.sendNotice(ctx, loc, email, name, "",
 		emaildom.Text(loc, "notice.ownership.subject"),
 		emaildom.Text(loc, "notice.ownership.message", organizationName, link, emaildom.FormatDate(loc, expiresAt.UTC())),
@@ -716,8 +773,8 @@ func (s *EmailService) SendOwnershipInvitation(ctx context.Context, email, name,
 // button to the Members page (where the request is answered) and says it can
 // be ignored. The page asks for the person's own sign-in; the link carries
 // no token.
-func (s *EmailService) SendOwnershipTransferRequest(ctx context.Context, email, name, subject, message string) {
-	loc := s.localeForEmail(ctx, email, "")
+func (s *EmailService) SendOwnershipTransferRequest(ctx context.Context, organizationID, email, name, subject, message string) {
+	loc := s.localeForEmail(ctx, email, organizationID)
 	link := fmt.Sprintf("%s/settings/members", strings.TrimSuffix(s.config.BaseURL, "/"))
 	s.sendNotice(ctx, loc, email, name, "", subject, message,
 		noticeAction{url: link, label: emaildom.Text(loc, "notice.transfer.action"), invitation: true})
@@ -773,12 +830,12 @@ func logSafe(v string) string {
 // go through that organization's single sign-on, or new organizations may be
 // blocked. Nothing is moved: the account's other organizations stay its own.
 // The message names only the domain.
-func (s *EmailService) SendDomainManagedEmail(ctx context.Context, userEmail, domain string) error {
+func (s *EmailService) SendDomainManagedEmail(ctx context.Context, organizationID, userEmail, domain string) error {
 	if !s.IsConfigured() {
 		return fmt.Errorf("email: no SMTP sender configured")
 	}
 	loginURL := fmt.Sprintf("%s/login", strings.TrimSuffix(s.config.BaseURL, "/"))
-	loc := s.localeForEmail(ctx, userEmail, "")
+	loc := s.localeForEmail(ctx, userEmail, organizationID)
 	body := "<p>" + string(emaildom.TextHTML(loc, "domainManaged.body1", domain, s.appName)) + "</p>\n" +
 		"<p>" + emaildom.Text(loc, "domainManaged.body2") + "</p>\n" +
 		"<p><a href=\"" + html.EscapeString(loginURL) + "\">" + emaildom.Text(loc, "domainManaged.signIn") + "</a></p>"

@@ -54,3 +54,16 @@ func TestCIRunResponseCarriesOutcomeAndDecoration(t *testing.T) {
 		t.Fatalf("out of scope: %d", w.Code)
 	}
 }
+
+// Why a judged run closed no finding is part of the run; a run that is being
+// judged again shows none, and a user outside the repository's scope gets 404.
+func TestCIRunResponseCloseRefusal(t *testing.T) {
+	run := &cirun.Run{ID: shared.NewID(), Status: cirun.StatusEvaluated, CloseRefusal: "coverage_gap"}
+	if got := toCIRunResponse(run, false).CloseRefusal; got != "coverage_gap" {
+		t.Fatalf("evaluated run: %q", got)
+	}
+	run.Status = cirun.StatusRunning
+	if got := toCIRunResponse(run, true).CloseRefusal; got != "" {
+		t.Fatalf("running run: %q", got)
+	}
+}

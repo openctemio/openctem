@@ -465,7 +465,9 @@ the owner and its administrators invite or create users. The account has no pass
 through the one-time link. The link is emailed when the organization can send
 email (tenant or system SMTP) and is then never in the response
 (`email_failed: true` if the send failed — the owner uses forgot-password);
-only when email cannot be sent is `setup_token` returned, once. The creation is
+only when email cannot be sent is `setup_token` returned, once. The console
+keeps the dialog with that link open until the administrator closes it, although
+the organization has an owner from then on. The creation is
 written to the organization's audit log as `user.created` by
 a platform administrator, who is not named. The owner created with `POST /api/v1/admin/tenants`
 follows the same delivery rule.

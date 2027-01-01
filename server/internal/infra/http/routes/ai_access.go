@@ -36,7 +36,7 @@ func requireAIToAsk() Middleware {
 }
 
 // registerAIAccessRoutes wires the list of who can use AI. Who holds
-// ai_access:manage reads and changes it, on it or not (what they may give is
+// ai:access:manage reads and changes it, on it or not (what they may give is
 // checked where it is written); every member reads whether they are on it.
 func registerAIAccessRoutes(router Router, h *handler.AIAccessHandler, authMiddleware, userSyncMiddleware Middleware) {
 	if h == nil {
@@ -48,6 +48,7 @@ func registerAIAccessRoutes(router Router, h *handler.AIAccessHandler, authMiddl
 		r.GET("/", h.List, manage)
 		r.GET("/candidates", h.Candidates, manage)
 		r.GET("/recent-users", h.RecentUsers, manage)
+		r.GET("/not-listed", h.NotListed, manage)
 		r.PATCH("/", h.Change, manage, requireStepUpSensitive())
 	}, tenant...)
 	router.Group("/api/v1/me/ai-access", func(r Router) {

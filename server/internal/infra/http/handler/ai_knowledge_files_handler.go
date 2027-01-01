@@ -270,7 +270,7 @@ func knowledgeBodyID(w http.ResponseWriter, value, message string) (shared.ID, b
 // ListFiles handles GET /api/v1/ai/knowledge/files.
 //
 // @Summary      List AI knowledge files
-// @Description  Every document the caller may see with its state: in use, waiting, rejected, draft. Without ai_knowledge:manage: documents in use, in folders for the organization or the caller's teams. A draft the caller may not open says who works on it and nothing else, and q never matches it.
+// @Description  Every document the caller may see with its state: in use, waiting, rejected, draft. Without ai:knowledge:manage: documents in use, in folders for the organization or the caller's teams. A draft the caller may not open says who works on it and nothing else, and q never matches it.
 // @Tags         AI
 // @Produce      json
 // @Param        q query string false "Part of a name or of the text"

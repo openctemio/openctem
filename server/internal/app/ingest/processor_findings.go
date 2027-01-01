@@ -554,6 +554,8 @@ func (p *FindingProcessor) processBatch(
 	apartFrom := rule.apartByKey(keyOf)
 
 	var mitigations []vulnerability.SourceMitigation
+	// Every result naming each finding, repeats too (blocked_sighting.go).
+	sighted := make(map[string][]*ctis.Finding, len(candidates))
 	repoOf := sourceRepositoryLookup(report)
 	// The machine and check of every sighting and mitigated row of a
 	// network scanner, recorded before anything in the report may close a
@@ -624,6 +626,7 @@ func (p *FindingProcessor) processBatch(
 				continue
 			}
 		}
+		sighted[fm.fingerprint] = append(sighted[fm.fingerprint], &fm.finding)
 		// One report naming the same finding twice (the same package in two
 		// lockfiles, a template matching twice, two keys of one finding) is
 		// one observation. Keep the first; the rest would otherwise reach the
@@ -774,7 +777,10 @@ func (p *FindingProcessor) processBatch(
 		p.sightDuplicateTargets(ctx, tenantID, existingFingerprints, reportIDOf(ctx), scanner)
 		// Each reopen writes its timeline entry with the scan behind it.
 		reopenCtx := vulnerability.WithTransitionEvidence(ctx, map[string]any{"scanner": scanner, "scan_id": reportIDOf(ctx)}) //nolint:goconst // evidence key, as in the other transition evidence maps
-		reopenedMap, err := p.autoReopen(reopenCtx, tenantID, report, existingFingerprints, observed)
+		// A result matched behind a block page reopens nothing; the sighting
+		// is still recorded below (step 5).
+		mayReopen := p.withoutBlockedSightings(ctx, tenantID, report, existingFingerprints, sighted, observed)
+		reopenedMap, err := p.autoReopen(reopenCtx, tenantID, report, mayReopen, observed)
 		if err != nil {
 			p.logger.Warn("failed to batch auto-reopen findings", "error", err)
 		} else if len(reopenedMap) > 0 {

@@ -1,11 +1,11 @@
 'use client'
 
-import { useState } from 'react'
 import { Check, Copy } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
+import { useCopied } from '@/hooks/use-copied'
 import { useTranslation } from '@/context/i18n-provider'
 import { BreakAtSlashes, BreakAtSpaces, CodeBlock } from '@/features/shared/components/code-block'
 import { LabelledRows } from '@/features/shared/components/labelled-rows'
@@ -26,7 +26,7 @@ export function CopyButton({
   icon?: boolean
 }) {
   const { t } = useTranslation()
-  const [copied, setCopied] = useState(false)
+  const { copied, markCopied } = useCopied(1500)
   const Sign = copied ? Check : Copy
   const name = t('mcp.connect.copyOf', 'Copy {label}', { label })
   return (
@@ -39,9 +39,8 @@ export function CopyButton({
       title={icon ? name : undefined}
       onClick={async () => {
         if (await copyToClipboard(value)) {
-          setCopied(true)
+          markCopied()
           toast.success(t('mcp.connect.copied', '{label} copied', { label }))
-          setTimeout(() => setCopied(false), 1500)
         }
       }}
     >

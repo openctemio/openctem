@@ -1391,9 +1391,9 @@ func (r *AssetRepository) buildWhereClause(filter asset.Filter) (string, []any) 
 	// row (a data-integrity bug) can never flip this filter for someone else.
 	if filter.HasFindings != nil {
 		if *filter.HasFindings {
-			conditions = append(conditions, "EXISTS (SELECT 1 FROM findings f WHERE f.asset_id = a.id AND f.tenant_id = a.tenant_id AND "+vulnerability.OpenStatusSQL("f.status")+" AND NOT f.branch_only)")
+			conditions = append(conditions, "EXISTS (SELECT 1 FROM findings f WHERE f.asset_id = a.id AND f.tenant_id = a.tenant_id AND "+vulnerability.OpenStatusSQL("f.status")+" AND "+vulnerability.NotHeldSQL("f.verification_state")+" AND NOT f.branch_only)")
 		} else {
-			conditions = append(conditions, "NOT EXISTS (SELECT 1 FROM findings f WHERE f.asset_id = a.id AND f.tenant_id = a.tenant_id AND "+vulnerability.OpenStatusSQL("f.status")+" AND NOT f.branch_only)")
+			conditions = append(conditions, "NOT EXISTS (SELECT 1 FROM findings f WHERE f.asset_id = a.id AND f.tenant_id = a.tenant_id AND "+vulnerability.OpenStatusSQL("f.status")+" AND "+vulnerability.NotHeldSQL("f.verification_state")+" AND NOT f.branch_only)")
 		}
 	}
 
@@ -3344,7 +3344,7 @@ func (r *AssetRepository) ListAllNodes(ctx context.Context, tenantID shared.ID) 
 		WHERE a.deleted_at IS NULL AND a.tenant_id = $1
 			-- A path ends at a hidden asset: it is gone or not ours. One that
 			-- must not be scanned still exists and stays a step.
-			AND NOT out_of_scope_hides(a.out_of_scope_kind)
+			AND NOT out_of_scope_hides(a.out_of_scope_kind) AND a.status NOT IN ('archived', 'inactive')
 		ORDER BY a.created_at
 	`
 	rows, err := r.db.QueryContext(ctx, query, tenantID.String())

@@ -12,6 +12,7 @@ import { Search } from '@/components/search'
 import { FullscreenToggle } from '@/components/fullscreen-toggle'
 import { SkipToMain } from '@/components/skip-to-main'
 import { usePageTopScrollPadding } from '@/hooks/use-page-top-scroll-padding'
+import { useSettingsAnchorHighlight } from '@/hooks/use-settings-anchor-highlight'
 import { Header } from '@/components/layout/app-header'
 import { HEADER_ACTIONS_GROUP } from '@/components/layout/header-controls'
 import { SearchProvider } from '@/context/search-provider'
@@ -68,7 +69,12 @@ export function AdminConsoleShell({ children }: { children: ReactNode }) {
   const pathname = usePathname()
   const router = useRouter()
   const { t } = useTranslation()
+  // Scrolls to the setting a link or the search names (#storage, #backup, ...).
+  useSettingsAnchorHighlight()
   const [elevateOpen, setElevateOpen] = useState(false)
+  // New backup codes can be the last thing enrollment needs, and they are
+  // shown once: the gate stays until the administrator closes them.
+  const [codesOnScreen, setCodesOnScreen] = useState(false)
   // A page opened from the sidebar starts at its top (see the hook).
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null)
   usePageTopScrollPadding(scroller)
@@ -136,10 +142,11 @@ export function AdminConsoleShell({ children }: { children: ReactNode }) {
 
   // "Require security keys" holds this administrator on enrollment: only the
   // security-keys page works until they comply.
-  if (admin.factor_enrollment_required) {
+  if (admin.factor_enrollment_required || codesOnScreen) {
     return (
       <FactorEnrollmentGate
         admin={admin}
+        onCodesOnScreen={setCodesOnScreen}
         onChanged={() => void mutate()}
         onSignOut={() => void signOut()}
       />

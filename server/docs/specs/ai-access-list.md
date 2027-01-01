@@ -102,4 +102,4 @@ Not here: which agent, how far an AI may act by itself, limits of money.
 ## Data
 
 - `roles` gets one nullable column that marks the two AI roles of an organization. They are held as today, by `user_roles` and `group_role_bindings`.
-- No row of an existing role or member changes. `ai_triage:trigger` alone lets nobody use AI any more. It is still asked, next to the list, wherever findings are given to AI; roles that carry it keep it.
+- No row of an existing role or member changes. `ai:work:assign` alone lets nobody use AI any more. It is still asked, next to the list, wherever findings are given to AI; roles that carry it keep it.

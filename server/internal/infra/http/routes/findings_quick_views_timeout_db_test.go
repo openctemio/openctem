@@ -18,6 +18,8 @@ type qvLooseResponse struct {
 		Count               *int64 `json:"count"`
 		Params              string `json:"params"`
 		InformationalHidden *int64 `json:"informational_hidden"`
+		Capped              bool   `json:"capped"`
+		HiddenCapped        bool   `json:"informational_hidden_capped"`
 	} `json:"views"`
 }
 
@@ -87,5 +89,35 @@ func TestFindingQuickViews_CountTimeoutKeepsTheViews(t *testing.T) {
 	}
 	if cc := hdr.Get("Cache-Control"); cc != "no-store" {
 		t.Errorf("Cache-Control = %q, want no-store: the next read may have the counts", cc)
+	}
+}
+
+// A capped count that runs out of time answers like an exact one: the views,
+// no figure, nothing cached.
+func TestFindingQuickViews_CappedCountTimeoutKeepsTheViews(t *testing.T) {
+	h := newGroupScopeHarness(t)
+	h.seedQuickViewFindings(t)
+	owner := flCaller{"owner", h.owner, true}
+
+	tx, err := h.db.BeginTx(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(context.Background(), `LOCK TABLE findings IN ACCESS EXCLUSIVE MODE`); err != nil {
+		t.Fatal(err)
+	}
+
+	got, hdr, keys := h.quickViewsLoose(t, owner, "/api/v1/findings/quick-views?count=capped&views=active,waiting_check,waiting_fix,being_retested")
+	if !slices.Equal(keys, []string{"active", "waiting_check", "waiting_fix", "being_retested"}) {
+		t.Fatalf("keys = %v", keys)
+	}
+	for _, v := range got.Views {
+		if v.Count != nil || v.InformationalHidden != nil || v.Capped || v.HiddenCapped || v.Params == "" {
+			t.Errorf("%s after a timeout = %+v, want its params only", v.Key, v)
+		}
+	}
+	if cc := hdr.Get("Cache-Control"); cc != "no-store" {
+		t.Errorf("Cache-Control = %q, want no-store", cc)
 	}
 }

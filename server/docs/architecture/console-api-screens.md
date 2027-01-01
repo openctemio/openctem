@@ -96,7 +96,7 @@ Planned pages that do not exist today start inside the budget.
 |  | Task strip ("Tracked in task ... due 14 Nov") | part `remediation/tasks?finding_id=` | first view | working | `remediation:read` | view |
 |  | Tickets / holds | parts `/ticket-links`, `/ticket-holds` | first view | working |  | view |
 |  | Watchers | part `/participants` | first view | working |  | view |
-|  | AI analysis (suggestion, false-positive likelihood, fields) | parts `/ai-triage`, `/findings/ai-triage/config` (config also in bootstrap `ai_config`) | tab open / Details) | working | `ai_triage:read` | view |
+|  | AI analysis (suggestion, false-positive likelihood, fields) | parts `/ai-triage`, `/findings/ai-triage/config` (config also in bootstrap `ai_config`) | tab open / Details) | working | `ai:runs:read` | view |
 |  | Evidence tab: tool evidence (HTTP exchange, raw output; baseline / fix proof / supporting; masked values), compliance controls, notes | `GET /findings/{id}/evidence-items`, `GET /findings/{id}/evidence`, `GET /api/v1/compliance/findings/{findingId}/controls` | tab open | working | `findings:read` | shipped |
 |  | Remediation tab: fix available, auto-fixable, effort, complexity, type, estimated time; recommendation; definition of done; steps; references | the finding (`remediation`) + `PATCH /findings/{id}/remediation`, `POST /findings/{id}/remediation/steps` | tab open / no extra read) | working | `findings:write` to edit | shipped |
 |  | Related tab: similar findings (AI suggested, match %), same CVE, linked findings, tracking info (occurrences, duplicates, correlation id) | `GET /findings/{id}/duplicate-candidates`, `GET /findings/related-cves/{cveId}`, part `/issue-links` | tab open | working | `findings:read` | shipped |
@@ -434,6 +434,7 @@ Planned pages that do not exist today start inside the budget.
 |  | (see screen description) | `POST /api/v1/auth/forgot-password` | action |  |  | shipped |
 |  | (see screen description) | `POST /api/v1/auth/register` | action |  |  | shipped |
 |  | (see screen description) | `POST /api/v1/auth/access-requests` | action |  |  | shipped |
+| AI work (/ai-work) | With no work given and no built-in AI for this person: the applications they connected, by name, and when one was last used. Says nothing while it is read | `GET /api/v1/mcp-access/my-connections` | first view, only in that state; again every 60 s | working | signed in, own connections only | shipped |
 
 ## Sign-in, sign-up and entry
 

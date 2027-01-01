@@ -116,6 +116,16 @@ describe('Keys and trust page', () => {
     expect(within(enc).getByText('APP_ENCRYPTION_KEY')).toBeInTheDocument()
   })
 
+  it('opens the entry a link names (#sensor_ca)', async () => {
+    signIn()
+    mockData(inventory)
+    window.location.hash = '#sensor_ca'
+    render(<KeysAndTrustPage />)
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText('AB:CD:EF')).toBeInTheDocument()
+    window.location.hash = ''
+  })
+
   it('sends no request without the permission', () => {
     signIn(['platform.console.read'])
     mockData(undefined)

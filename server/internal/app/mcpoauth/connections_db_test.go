@@ -6,6 +6,7 @@ package mcpoauth_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/google/uuid"
@@ -185,5 +186,93 @@ func TestPlatformClientListPagesAndSearches(t *testing.T) {
 	}
 	if _, n := page(mcpoauthdom.ClientFilter{Q: "flood-", Blocked: &no}, 25, 0); n != 4 {
 		t.Fatalf("unblocked filter: %d", n)
+	}
+}
+
+// A connection with no token left that can still be used is left out of every
+// list and count; nothing about it is ended.
+func TestListConnections_LeavesOutOneThatCannotBeUsed_DB(t *testing.T) {
+	h := newHarness(t)
+	ctx := context.Background()
+	tenant := shared.MustIDFromString(h.tenant)
+	person := h.member(h.tenant, "member", "findings:read")
+
+	usage := func() (n int) {
+		t.Helper()
+		list, _, err := h.svc.ListAllClients(ctx, mcpoauthdom.ClientFilter{Q: clientID}, 100, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, u := range list {
+			if u.Client.ClientID == clientID {
+				n = u.ActiveConnections
+			}
+		}
+		return n
+	}
+	listed := func(only *shared.ID) []string {
+		t.Helper()
+		list, err := h.svc.ListConnections(ctx, tenant, only)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids := []string{}
+		for _, c := range list {
+			ids = append(ids, c.ID)
+		}
+		return ids
+	}
+	connect := func() (grant string, tok *mcpoauth.TokenResponse) {
+		t.Helper()
+		before := listed(&person)
+		tok, oerr := h.exchange(h.approve(person, h.tenant, authorizeQuery(nil)), verifier, nil)
+		if oerr != nil {
+			t.Fatal(oerr)
+		}
+		for _, id := range listed(&person) {
+			if !slices.Contains(before, id) {
+				return id, tok
+			}
+		}
+		t.Fatal("new connection not listed")
+		return "", nil
+	}
+	expire := func(grant, kind string) {
+		t.Helper()
+		h.exec(`UPDATE mcp_oauth_tokens SET created_at = now() - interval '2 hours', expires_at = now() - interval '1 hour'
+			WHERE grant_id = $1 AND kind = $2`, grant, kind)
+	}
+
+	dead, _ := connect()
+	idle, _ := connect()
+	rotated, tok := connect()
+
+	// An expired access token with a live refresh token: still usable.
+	expire(idle, "access")
+	// Just rotated: the used refresh token has its replacement.
+	if _, oerr := h.refresh(tok.RefreshToken, nil); oerr != nil {
+		t.Fatal(oerr)
+	}
+	before := usage()
+	// Both tokens gone, while the grant itself has weeks left.
+	expire(dead, "access")
+	expire(dead, "refresh")
+
+	for name, only := range map[string]*shared.ID{"the person's list": &person, "the administrator's list": nil} {
+		got := listed(only)
+		if slices.Contains(got, dead) || !slices.Contains(got, idle) || !slices.Contains(got, rotated) || len(got) != 2 {
+			t.Errorf("%s = %v, want %s and %s without %s", name, got, idle, rotated, dead)
+		}
+	}
+	if n := usage(); n != before-1 {
+		t.Errorf("active connections = %d, want %d", n, before-1)
+	}
+	// It is hidden, not ended: the row stays and its person can still end it.
+	var revoked bool
+	if err := h.db.QueryRowContext(ctx, `SELECT revoked_at IS NOT NULL FROM mcp_oauth_grants WHERE id = $1`, dead).Scan(&revoked); err != nil || revoked {
+		t.Fatalf("hidden connection: revoked=%v err=%v", revoked, err)
+	}
+	if err := h.svc.RevokeConnection(ctx, tenant, shared.MustIDFromString(dead), person, false, mcpoauth.Actor{}); err != nil {
+		t.Fatalf("end a hidden connection: %v", err)
 	}
 }

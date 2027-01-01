@@ -8,6 +8,7 @@ import {
   Activity,
   Fingerprint,
   Gauge,
+  LogIn,
   History,
   Inbox,
   MonitorSmartphone,
@@ -298,6 +299,13 @@ const coreAdminNav: AdminNavSection[] = [
         url: '/system/social-login',
         icon: KeyRound,
         keywords: ['google', 'github', 'microsoft', 'oauth', 'sign-in', 'sso'],
+      },
+      {
+        title: 'Sign-in',
+        i18nKey: 'admin.nav.signIn',
+        url: '/system/sign-in',
+        icon: LogIn,
+        keywords: ['organizations', 'single sign-on', 'sso', 'owners'],
       },
       {
         title: 'CAPTCHA',

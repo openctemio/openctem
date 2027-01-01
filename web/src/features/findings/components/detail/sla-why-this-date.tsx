@@ -99,6 +99,15 @@ export function slaWhyLines(
       )
     )
   }
+  if (b.correction) {
+    lines.push(
+      t(
+        'findings.slaWhy.corrected',
+        'Put back on {date}: a fault of the platform had moved this date to {from}.',
+        { date: fmt(b.correction.at), from: fmt(b.correction.from) }
+      )
+    )
+  }
   return lines
 }
 

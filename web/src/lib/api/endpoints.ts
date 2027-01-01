@@ -209,6 +209,11 @@ export const userEndpoints = {
   me: () => `${API_BASE.USERS}/me`,
 
   /**
+   * Ask for a code by email, to set up or replace an authenticator
+   */
+  twoFactorEmailCode: () => '/api/v1/me/2fa/email-code',
+
+  /**
    * Update current user's profile
    */
   updateMe: () => `${API_BASE.USERS}/me`,

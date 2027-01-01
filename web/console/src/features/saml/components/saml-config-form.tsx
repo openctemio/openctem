@@ -40,7 +40,7 @@ import {
   isPendingSSOChange,
   PENDING_SSO_MESSAGE,
 } from '@/features/sso-approvals/api/use-sso-changes'
-import { CopyableValue } from '@console/features/sso/components/copyable-value'
+import { CopyableValue } from '@/components/copyable-value'
 import {
   downloadSpMetadata,
   createSamlAddress,

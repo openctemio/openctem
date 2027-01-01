@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"time"
 
+	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/internal/app/auth"
 	"github.com/openctemio/openctem/server/pkg/crypto"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -44,6 +45,8 @@ var (
 	ErrEmailOffRecently = fmt.Errorf("%w: email was turned off less than 7 days ago; turn it on again and send the reset email, or wait until 7 days have passed", shared.ErrConflict)
 	// ErrMFANotEnabled: the account has no second factor to reset.
 	ErrMFANotEnabled = fmt.Errorf("%w: the account has no two-factor authentication to reset", shared.ErrConflict)
+	// ErrSetupCodeNotApplicable: the account does not need a setup code.
+	ErrSetupCodeNotApplicable = fmt.Errorf("%w: a setup code is only for an active owner of that organization who signs in only through its identity provider", shared.ErrConflict)
 )
 
 // SessionRevoker ends every session of an account.
@@ -54,11 +57,18 @@ type SessionRevoker interface {
 // ResetIssuer issues a password reset token (the forgot-password flow).
 type ResetIssuer interface {
 	ForgotPassword(ctx context.Context, input auth.ForgotPasswordInput) (*auth.ForgotPasswordResult, error)
+	ReleaseResetLink(ctx context.Context, token string) error
 }
 
 // MFAResetter turns off an account's second factor and ends its sessions.
 type MFAResetter interface {
 	ResetUserMFAByConsole(ctx context.Context, id shared.ID, ip string) error
+}
+
+// SetupCodeIssuer issues a two-factor setup code for an owner who signs in
+// only through a company's identity provider.
+type SetupCodeIssuer interface {
+	IssueSetupCode(ctx context.Context, actx auditapp.AuditContext, adminID, userID, tenantID shared.ID) (string, time.Time, error)
 }
 
 // Mailer sends the account's own links.
@@ -96,6 +106,8 @@ type Service struct {
 	adminAudit AdminAudit
 	// mfa resets a second factor (SetMFAResetter).
 	mfa MFAResetter
+	// setupCodes issues two-factor setup codes (SetSetupCodeIssuer).
+	setupCodes SetupCodeIssuer
 	// emailOff tells whether email was turned off within a time
 	// (SetEmailOffCheck).
 	emailOff EmailOffCheck
@@ -145,7 +157,18 @@ func (s *Service) Unlock(ctx context.Context, id shared.ID) error {
 		return err
 	}
 	if !u.IsLocked() && u.FailedLoginAttempts() == 0 {
-		return ErrNotLocked
+		// A pause of one place leaves the account row clean.
+		paused := false
+		if p, ok := s.states.(interface {
+			HasSignInPause(ctx context.Context, id shared.ID) (bool, error)
+		}); ok {
+			if paused, err = p.HasSignInPause(ctx, id); err != nil {
+				return err
+			}
+		}
+		if !paused {
+			return ErrNotLocked
+		}
 	}
 	return s.states.ClearLockout(ctx, id)
 }
@@ -172,7 +195,16 @@ func (s *Service) SendPasswordReset(ctx context.Context, id shared.ID) error {
 		// lost its verified owner): nothing was issued.
 		return fmt.Errorf("%w: no reset link can be sent to this address", shared.ErrConflict)
 	}
-	return s.mailer.SendPasswordResetEmail(ctx, u.Email(), u.Name(), res.Token, s.durations.PasswordReset, "")
+	if err := s.mailer.SendPasswordResetEmail(ctx, u.Email(), u.Name(), res.Token, s.durations.PasswordReset, ""); err != nil {
+		// An unsent link must not hold back the person's own request.
+		releaseCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		defer cancel()
+		if rerr := s.resets.ReleaseResetLink(releaseCtx, res.Token); rerr != nil {
+			s.log.Error("failed to withdraw the unsent password reset link", "error", logger.SanitizeError(rerr))
+		}
+		return err
+	}
+	return nil
 }
 
 // ResendVerification emails a fresh verification link to an unverified
@@ -206,6 +238,28 @@ const ResetLinkTTL = time.Hour
 
 // SetMFAResetter wires the console two-factor reset.
 func (s *Service) SetMFAResetter(m MFAResetter) { s.mfa = m }
+
+// SetSetupCodeIssuer wires the console two-factor setup code.
+func (s *Service) SetSetupCodeIssuer(i SetupCodeIssuer) { s.setupCodes = i }
+
+// IssueSetupCode returns a code, once, for the administrator to hand to the
+// owner. It is useless without the owner's own session.
+func (s *Service) IssueSetupCode(ctx context.Context, actx auditapp.AuditContext, adminID, id, tenantID shared.ID) (string, time.Time, error) {
+	if _, err := s.target(ctx, id); err != nil {
+		return "", time.Time{}, err
+	}
+	if s.setupCodes == nil {
+		return "", time.Time{}, errors.New("two-factor setup codes are not configured")
+	}
+	code, expires, err := s.setupCodes.IssueSetupCode(ctx, actx, adminID, id, tenantID)
+	switch {
+	case errors.Is(err, auth.ErrMFANotSupported):
+		return "", time.Time{}, ErrSetupCodeNotApplicable
+	case err != nil:
+		return "", time.Time{}, err
+	}
+	return code, expires, nil
+}
 
 // ResetLinkAfterEmailOff is how long after email was turned off no reset link
 // is shown. The link is for installations that run without email, not for a

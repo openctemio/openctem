@@ -29,6 +29,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/openctemio/openctem/server/pkg/safetext"
 )
 
 // ConfigReportSchema is the report schema this platform reads.
@@ -511,11 +513,12 @@ func (s *configSanitizer) check(path string, raw json.RawMessage) (ConfigCheck, 
 			c.Keys = s.names(kp, v, MaxConfigKeys)
 		case "summary":
 			if t, ok := s.str(kp, v); ok {
-				c.Summary = stripText(t, MaxConfigSummaryRunes, false)
+				// Masked before the cut, so a cut cannot leave part of a value.
+				c.Summary = stripText(safetext.RedactSecrets(stripText(t, len(t), false)), MaxConfigSummaryRunes, false)
 			}
 		case "excerpt":
 			if t, ok := s.str(kp, v); ok {
-				c.Excerpt = capBytes(stripText(t, MaxConfigExcerptBytes, true), MaxConfigExcerptBytes)
+				c.Excerpt = capBytes(stripText(safetext.RedactSecrets(stripText(t, len(t), true)), MaxConfigExcerptBytes, true), MaxConfigExcerptBytes)
 			}
 		case "blocks":
 			c.Blocks = s.blocks(kp, v)

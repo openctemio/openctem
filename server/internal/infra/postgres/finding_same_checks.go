@@ -28,6 +28,9 @@ const (
 	keptCheckUnanswered = "check_unanswered"
 	// The check could not leave the sensor.
 	keptCheckNotSent = "check_not_sent"
+	// An automatic close of the finding was undone lately, and the run does
+	// not say that the check ran.
+	keptCloseUndone = "close_undone"
 )
 
 // Of the run's context a job carries, only its intensity and its depth are
@@ -278,7 +281,7 @@ func (r *FindingRepository) commandPlace(ctx context.Context, tenantID, commandI
 // times a day. Nothing else changes: the finding was
 // not looked at, so it is not "no longer seen" either.
 func (r *FindingRepository) NoteNotRechecked(ctx context.Context, tenantID shared.ID, kept map[string][]shared.ID) error {
-	for _, why := range []string{keptChecksChanged, keptChecksUnknown, keptCheckUnanswered, keptCheckNotSent, keptPlaceNotSeen, keptRulesChanged, keptRulesUnknown} {
+	for _, why := range []string{keptChecksChanged, keptChecksUnknown, keptCheckUnanswered, keptCheckNotSent, keptPlaceNotSeen, keptRulesChanged, keptRulesUnknown, keptCloseUndone} {
 		if len(kept[why]) == 0 {
 			continue
 		}
@@ -292,6 +295,8 @@ func (r *FindingRepository) NoteNotRechecked(ctx context.Context, tenantID share
 			msg = "A scan covered this asset, but the check that found this got no answer. The finding stays open: it was not checked again"
 		case keptCheckNotSent:
 			msg = "A scan covered this asset, but its sensor could not send the check that found this. The finding stays open: it was not checked again"
+		case keptCloseUndone:
+			msg = "A scan did not find this again. An automatic close of it was undone in the last 30 days, so it stays open until a scan reports that this check ran and got an answer"
 		case keptPlaceNotSeen:
 			msg = "A scan covered this asset but not the address, port or network path of this finding. The finding stays open: it was not checked again"
 		}

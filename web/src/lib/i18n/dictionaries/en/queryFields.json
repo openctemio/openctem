@@ -61,6 +61,7 @@
   "queryFields.assets.under": "Under a domain, e.g. under=example.com",
   "queryFields.assets.updated_at": "When the record last changed",
   "queryFields.findings.acceptance_expires_at": "When an accepted risk expires",
+  "queryFields.findings.ai_checked": "An AI concluded something about it as it is now",
   "queryFields.findings.asset.criticality": "Asset criticality: critical to none",
   "queryFields.findings.asset.crown_jewel": "The asset is a crown jewel",
   "queryFields.findings.asset.domain": "Domain of the asset, e.g. domain=example.com",

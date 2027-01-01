@@ -37,6 +37,9 @@ func TestAccountErasureRemovesConfirmations_DB(t *testing.T) {
 				tenant.String(), grant, user.String(), status)
 		}
 	}
+	for _, user := range []shared.ID{gone, stays} {
+		exec(`INSERT INTO sign_in_doors (user_id, kind, door_key) VALUES ($1, 'network', '\\x01')`, user.String())
+	}
 	exec(`INSERT INTO account_deletions (user_id, erase_after, claimed_at) VALUES ($1, now(), now())`, gone.String())
 	if err := NewAccountDeletionRepository(db).EraseAccount(ctx, gone, "Erased user"); err != nil {
 		t.Fatalf("erase: %v", err)
@@ -45,6 +48,10 @@ func TestAccountErasureRemovesConfirmations_DB(t *testing.T) {
 		var n int
 		if err := sqlDB.QueryRowContext(ctx, `SELECT count(*) FROM mcp_action_confirmations WHERE user_id = $1`, user.String()).Scan(&n); err != nil || n != want {
 			t.Errorf("%d left, want %d: %v", n, want, err)
+		}
+		// Keyed network hashes are erased with the person.
+		if err := sqlDB.QueryRowContext(ctx, `SELECT count(*) FROM sign_in_doors WHERE user_id = $1`, user.String()).Scan(&n); err != nil || n != min(want, 1) {
+			t.Errorf("%d sign-in rows left, want %d: %v", n, min(want, 1), err)
 		}
 	}
 }
