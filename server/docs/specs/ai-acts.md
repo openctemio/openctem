@@ -71,7 +71,9 @@ rights, and an organization, or a person for one application, switches asking on
   - `me` and `none` do what the assignment on the finding's page does. `me` takes a finding from somebody else, as the page does.
   - `asset_owner` does what "Assign to asset owners" of the console does, through the same function: the primary person, else the
     secondary person, else the team that owns the asset. It takes only an open finding that nobody has. Work starts on a
-    confirmed finding where the lifecycle lets it; a new finding stays new. Nobody is told, as in the console.
+    confirmed finding where the lifecycle lets it; a new finding stays new.
+    Work that starts this way has what follows any start: the linked tickets, the automations and the notice of the status
+    change, once for each person. The page to confirm says so (R8a). An assignment that moves nothing has none of it.
   - No name, e-mail address or id of a person is taken: an application is not told who the people are.
   - A finding of a pentest is refused, for all three values, and the answer says it is assigned in its campaign. This is stricter
     than the console's action for many findings, on purpose.
