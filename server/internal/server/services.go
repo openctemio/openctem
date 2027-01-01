@@ -1632,6 +1632,8 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	s.RelationshipSuggestion = asset.NewRelationshipSuggestionService(repos.RelationshipSuggestion, repos.Asset, repos.AssetRelationship, log)
 	s.RelationshipSuggestion.SetDataScope(s.DataScope)
 	s.AssetImport = asset.NewAssetImportService(repos.Asset, log)
+	s.AssetImport.SetAssetService(s.Asset)
+	s.AssetImport.SetExclusions(s.Scope)
 
 	// Initialize finding source service (read-only system configuration)
 	s.FindingSource = finding.NewFindingSourceService(repos.FindingSource, repos.FindingSourceCat, log)

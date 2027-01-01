@@ -46,14 +46,15 @@ func TestAssetCSVImport_BatchedWrite(t *testing.T) {
 	tenantA := seedLifecycleTenant(ctx, t, db)
 	tenantB := seedLifecycleTenant(ctx, t, db)
 	repo := postgres.NewAssetRepository(pg)
-	imp := assetapp.NewAssetImportService(repo, logger.NewNop())
+	imp, _ := wiredImporter(t, pg, repo)
 
 	var b strings.Builder
 	b.WriteString("name,type,description,tags\n")
 	for i := range 1200 {
 		fmt.Fprintf(&b, "h%05d.csv.example.com,subdomain,first,web;prod\n", i)
 	}
-	// The same name again, in a later batch: the first row is the one kept.
+	// The same name again, in a later batch: the first row's values are kept,
+	// the later row adds its tag and reports the description that differs.
 	b.WriteString("h00000.csv.example.com,subdomain,second,other\n")
 	file := b.String()
 
@@ -68,7 +69,7 @@ func TestAssetCSVImport_BatchedWrite(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.RowsRead != 1201 || res.AssetsCreated != 1200 || res.AssetsSkipped != 1 || len(res.Errors) != 0 || res.Unfinished {
+	if res.RowsRead != 1201 || res.AssetsCreated != 1200 || res.AssetsUpdated != 1 || res.ConflictsTotal != 1 || len(res.Errors) != 0 || res.Unfinished {
 		t.Fatalf("result = %+v", res)
 	}
 	if n := countAssets(t, db, tenantA); n != 1200 {
