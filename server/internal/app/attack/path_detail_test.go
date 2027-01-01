@@ -153,15 +153,19 @@ func TestStepWeight_Bases(t *testing.T) {
 		w     float64
 		basis string
 	}{
-		{"no finding is assumed", vulnerability.AssetPathFindings{OpenCount: 2}, 1, PathBasisAssumed},
+		{"no finding has no weight", vulnerability.AssetPathFindings{OpenCount: 2}, 0, PathBasisAssumed},
 		{"epss above floors", lead("x", "low", fptr(0.7), false), 0.7, PathBasisEPSS},
 		{"kev floor", lead("x", "medium", fptr(0.2), true), vulnerability.PathWeightKEV, PathBasisKEV},
 		{"severity floor without epss", lead("x", "critical", nil, false), 0.5, PathBasisSeverity},
 	}
 	for _, c := range cases {
 		w, b := stepWeight(c.in)
-		if w != c.w || b != c.basis {
-			t.Errorf("%s: got %v/%s, want %v/%s", c.name, w, b, c.w, c.basis)
+		got := 0.0 // 0: no weight
+		if w != nil {
+			got = *w
+		}
+		if got != c.w || b != c.basis {
+			t.Errorf("%s: got %v/%s, want %v/%s", c.name, got, b, c.w, c.basis)
 		}
 	}
 }
@@ -313,5 +317,34 @@ func TestPathDetail_CapsRoutes(t *testing.T) {
 		if !sort.IntsAreSorted(e.Paths) || e.Paths[len(e.Paths)-1] >= len(d.Paths) {
 			t.Fatalf("edge paths = %v", e.Paths)
 		}
+	}
+}
+
+// A step with no open finding gets no weight: it is labeled, its route ranks
+// after a route of the same length whose steps are all known, and no
+// likelihood is made up for it.
+func TestCleanStepIsNotEasiestStep(t *testing.T) {
+	f := newPathFixture(t)
+	f.findings.byAsset[f.jump.ID] = vulnerability.AssetPathFindings{}
+	d, err := f.svc.PathDetailForCaller(context.Background(), shared.NewID(), f.db.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(d.Paths) != 2 {
+		t.Fatalf("paths = %d, want 2", len(d.Paths))
+	}
+	known, unknown := d.Paths[0], d.Paths[1]
+	if got := nodeByKey(d, known.Nodes[1]).Name; got != "ci-runner-3" {
+		t.Fatalf("first route goes through %s, want ci-runner-3", got)
+	}
+	if known.Likelihood == nil || math.Abs(*known.Likelihood-0.9*0.3*0.4) > 1e-9 {
+		t.Fatalf("likelihood of the known route = %v", known.Likelihood)
+	}
+	clean := nodeByKey(d, unknown.Nodes[1])
+	if clean.Name != "jump-host-02" || clean.Weight != nil || clean.Basis != PathBasisAssumed {
+		t.Fatalf("clean step = %+v, want jump-host-02 with no weight, basis assumed", clean)
+	}
+	if unknown.Likelihood != nil {
+		t.Fatalf("likelihood through a clean step = %v, want none", *unknown.Likelihood)
 	}
 }
