@@ -557,7 +557,7 @@ func (s *SSOService) resolveProvider(ctx context.Context, tenantID, orgSlug stri
 // by httpsec.CheckDestination before it is dialed.
 func newOIDCClient(httpClient *http.Client) *oidc.Client {
 	return oidc.NewClient(httpClient, func(raw string) error {
-		_, err := httpsec.CheckDestination(context.Background(), raw, httpsec.ForClass(httpsec.ClassIdentity))
+		_, err := httpsec.CheckDestinationOnSave(raw, httpsec.ForClass(httpsec.ClassIdentity))
 		return err
 	})
 }

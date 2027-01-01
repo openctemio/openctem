@@ -338,7 +338,7 @@ func newIdPMetadataFetcher() *idpMetadataFetcher {
 	return &idpMetadataFetcher{
 		client: httpsec.SafeHTTPClient(idpMetadataTimeout, httpsec.ForClass(httpsec.ClassIdentity)),
 		validate: func(raw string) error {
-			_, err := httpsec.CheckDestination(context.Background(), raw, httpsec.ForClass(httpsec.ClassIdentity))
+			_, err := httpsec.CheckDestinationOnSave(raw, httpsec.ForClass(httpsec.ClassIdentity))
 			return err
 		},
 	}

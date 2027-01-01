@@ -2443,7 +2443,7 @@ func newCIRunService(cfg *config.Config, repos *Repositories, svc *Services, log
 		return nil
 	}
 	verifier := oidc.NewClient(httpsec.SafeHTTPClient(10*time.Second, httpsec.ForClass(httpsec.ClassIdentity)), func(raw string) error {
-		_, err := httpsec.CheckDestination(context.Background(), raw, httpsec.ForClass(httpsec.ClassIdentity))
+		_, err := httpsec.CheckDestinationOnSave(raw, httpsec.ForClass(httpsec.ClassIdentity))
 		return err
 	})
 	var audit cirunapp.Auditor

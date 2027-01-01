@@ -102,7 +102,7 @@ func TestIntegrationSave_KnownServiceWithoutDNS(t *testing.T) {
 func TestStorageSave_KnownServiceWithoutDNS(t *testing.T) {
 	onlyTheProxyResolves(t)
 	config := func(endpoint string) error {
-		_, err := tenantStorageConfigFromRequest(attachment.StorageConfig{Provider: "s3", Bucket: "evidence",
+		_, err := tenantStorageConfigFromRequest(context.Background(), attachment.StorageConfig{Provider: "s3", Bucket: "evidence",
 			Region: "eu-west-1", Endpoint: endpoint, AccessKey: "k", SecretKey: "s"}, nil)
 		return err
 	}

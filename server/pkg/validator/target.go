@@ -2,7 +2,6 @@
 package validator
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"math/big"
@@ -671,7 +670,7 @@ func ValidateWebhookURL(rawURL string, class httpsec.Class) error {
 	// A name that does not resolve and a name that resolves to a blocked
 	// address get one answer: two would tell which names exist inside the
 	// platform's network (httpsec.DestinationRefusal).
-	if _, err := httpsec.CheckDestination(context.Background(), rawURL, httpsec.ForClass(class)); err != nil {
+	if _, err := httpsec.CheckDestinationOnSave(rawURL, httpsec.ForClass(class)); err != nil {
 		return errors.New(httpsec.DestinationRefusal(err, host))
 	}
 

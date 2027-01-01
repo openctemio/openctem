@@ -502,6 +502,20 @@ func PrivateAllowedHTTPClient(timeout time.Duration, opts ...ClientOption) *http
 
 type instancePrivateKey struct{}
 
+// savedCheckTimeout bounds a save check made where there is no request context.
+const savedCheckTimeout = 30 * time.Second
+
+// CheckDestinationOnSave is CheckDestination for the callers that have no
+// context to pass: client constructors and field validators that check a saved
+// address, and the start-up check of an operator's feed address. The check reads
+// no request values there, so the one root context for them is here. A caller
+// with a context uses CheckDestination.
+func CheckDestinationOnSave(rawURL string, opts ...ClientOption) (*ValidationResult, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), savedCheckTimeout)
+	defer cancel()
+	return CheckDestination(ctx, rawURL, opts...)
+}
+
 // WithInstancePrivate marks ctx so a RequestPolicyHTTPClient connection made
 // for it may reach the private ranges this installation opened (the
 // allow-list), as SafeHTTPClient does. Without the mark every private range

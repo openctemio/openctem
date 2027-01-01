@@ -32,7 +32,7 @@ type GitHubClient struct {
 func NewGitHubClient(config Config) (*GitHubClient, error) {
 	baseURL := "https://api.github.com"
 	if config.BaseURL != "" && config.BaseURL != "https://github.com" {
-		if _, err := httpsec.CheckDestination(context.Background(), config.BaseURL, httpsec.ForClass(httpsec.ClassSourceControl)); err != nil {
+		if _, err := httpsec.CheckDestinationOnSave(config.BaseURL, httpsec.ForClass(httpsec.ClassSourceControl)); err != nil {
 			return nil, fmt.Errorf("invalid base_url: %w", err)
 		}
 		// For GitHub Enterprise, construct the API URL

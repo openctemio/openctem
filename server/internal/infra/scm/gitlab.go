@@ -26,7 +26,7 @@ type GitLabClient struct {
 func NewGitLabClient(config Config) (*GitLabClient, error) {
 	baseURL := "https://gitlab.com/api/v4"
 	if config.BaseURL != "" && config.BaseURL != defaultGitLabURL {
-		if _, err := httpsec.CheckDestination(context.Background(), config.BaseURL, httpsec.ForClass(httpsec.ClassSourceControl)); err != nil {
+		if _, err := httpsec.CheckDestinationOnSave(config.BaseURL, httpsec.ForClass(httpsec.ClassSourceControl)); err != nil {
 			return nil, fmt.Errorf("invalid base_url: %w", err)
 		}
 		// For self-hosted GitLab, construct the API URL

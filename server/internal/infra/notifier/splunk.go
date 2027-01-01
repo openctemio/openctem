@@ -45,7 +45,7 @@ func NewSplunkClient(config Config) (*SplunkClient, error) {
 		return nil, fmt.Errorf("splunk HEC token is required")
 	}
 	if !config.AllowLoopback {
-		if _, err := httpsec.CheckDestination(context.Background(), config.WebhookURL, httpsec.ForClass(httpsec.ClassNotifications)); err != nil {
+		if _, err := httpsec.CheckDestinationOnSave(config.WebhookURL, httpsec.ForClass(httpsec.ClassNotifications)); err != nil {
 			return nil, fmt.Errorf("splunk HEC endpoint rejected: %w", err)
 		}
 	}

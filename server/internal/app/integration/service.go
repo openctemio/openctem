@@ -35,13 +35,13 @@ import (
 // validating at create/update gives early feedback and blocks storing an
 // internal-targeting URL. No-op for empty credentials or non-URL providers
 // (Telegram bot token, Email SMTP config).
-func validateNotificationWebhookURL(provider integrationdom.Provider, credentials string) error {
+func validateNotificationWebhookURL(ctx context.Context, provider integrationdom.Provider, credentials string) error {
 	if credentials == "" {
 		return nil
 	}
 	switch provider {
 	case integrationdom.ProviderSlack, integrationdom.ProviderTeams, integrationdom.ProviderWebhook:
-		if _, err := httpsec.CheckDestination(context.Background(), credentials, httpsec.ForClass(httpsec.ClassNotifications)); err != nil {
+		if _, err := httpsec.CheckDestination(ctx, credentials, httpsec.ForClass(httpsec.ClassNotifications)); err != nil {
 			// One answer for a name that does not resolve and one that leads
 			// to an internal address: the difference would tell which names
 			// exist in the platform's network.
@@ -2405,7 +2405,7 @@ func (s *IntegrationService) CreateNotificationIntegration(ctx context.Context, 
 	}
 
 	// SSRF guard for URL-credential providers (Slack/Teams/webhook).
-	if err := validateNotificationWebhookURL(provider, input.Credentials); err != nil {
+	if err := validateNotificationWebhookURL(ctx, provider, input.Credentials); err != nil {
 		return nil, err
 	}
 
@@ -2667,7 +2667,7 @@ func (s *IntegrationService) UpdateNotificationIntegration(ctx context.Context, 
 	provider := intg.Provider()
 	oldHecHost := hostOf(getStringFromMap(intg.Metadata(), "hec_url"))
 	if input.Credentials != nil {
-		if err := validateNotificationWebhookURL(provider, *input.Credentials); err != nil {
+		if err := validateNotificationWebhookURL(ctx, provider, *input.Credentials); err != nil {
 			return nil, err
 		}
 	}

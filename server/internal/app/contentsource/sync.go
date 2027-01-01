@@ -84,7 +84,7 @@ func (s *Service) fetchAndBuild(ctx context.Context, src *dom.Source, token stri
 		return nil, nil, nil, false, dom.ErrUnsupportedOrigin
 	}
 	tenantID := src.TenantID
-	private, err := s.private(src.URL)
+	private, err := s.private(ctx, src.URL)
 	if err != nil {
 		s.logger.Info("rule source host refused", "source_id", src.ID.String(), "error", logger.SanitizeError(err))
 		return nil, nil, nil, false, &SyncError{Code: "HOST_REFUSED", Message: hostRefusal(err, src.URL)}

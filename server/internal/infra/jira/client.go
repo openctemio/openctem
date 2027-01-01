@@ -54,7 +54,7 @@ func NewClient(baseURL, email, apiToken string) (*Client, error) {
 	// prefix check missed CGNAT (100.64/10), 172.16/12, IPv6 link-local,
 	// multicast, and DNS-resolved attacks. CheckDestination resolves the
 	// hostname and rejects if any A/AAAA record falls in a blocked CIDR.
-	if _, err := httpsec.CheckDestination(context.Background(), baseURL, httpsec.ForClass(httpsec.ClassTicketing)); err != nil {
+	if _, err := httpsec.CheckDestinationOnSave(baseURL, httpsec.ForClass(httpsec.ClassTicketing)); err != nil {
 		return nil, fmt.Errorf("invalid Jira URL: %w", err)
 	}
 

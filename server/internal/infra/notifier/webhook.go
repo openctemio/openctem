@@ -38,7 +38,7 @@ func NewWebhookClient(config Config) (*WebhookClient, error) {
 		return nil, fmt.Errorf("webhook URL is required")
 	}
 	if !config.AllowLoopback {
-		if _, err := httpsec.CheckDestination(context.Background(), config.WebhookURL, httpsec.ForClass(httpsec.ClassNotifications)); err != nil {
+		if _, err := httpsec.CheckDestinationOnSave(config.WebhookURL, httpsec.ForClass(httpsec.ClassNotifications)); err != nil {
 			return nil, fmt.Errorf("webhook URL rejected: %w", err)
 		}
 	}

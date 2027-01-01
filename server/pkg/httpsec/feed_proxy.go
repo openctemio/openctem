@@ -1,7 +1,6 @@
 package httpsec
 
 import (
-	"context"
 	"errors"
 	"net/http"
 	"time"
@@ -37,7 +36,7 @@ func FeedHTTPClient(timeout time.Duration) *http.Client {
 // names), because every fetch is checked again when it is made. A refused
 // scheme, a dangerous name or an answer in a blocked range is an error.
 func ValidateFeedURL(raw string) error {
-	_, err := CheckDestination(context.Background(), raw, ForClass(ClassPublicData), PlatformChosen())
+	_, err := CheckDestinationOnSave(raw, ForClass(ClassPublicData), PlatformChosen())
 	if errors.Is(err, ErrUnresolvable) {
 		return nil
 	}

@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"testing"
 
 	"github.com/openctemio/openctem/server/pkg/domain/attachment"
@@ -25,26 +26,26 @@ func TestTenantStorageConfigFromRequest_RejectsServerPathsAndInternalEndpoints(t
 		"base_path on s3":      keys(attachment.StorageConfig{Provider: "s3", Bucket: "ev", BasePath: "/tmp"}),
 	}
 	for name, req := range bad {
-		if _, err := tenantStorageConfigFromRequest(req, nil); err == nil {
+		if _, err := tenantStorageConfigFromRequest(context.Background(), req, nil); err == nil {
 			t.Errorf("%s: must be rejected", name)
 		}
 	}
 }
 
 func TestTenantStorageConfigFromRequest_Legitimate(t *testing.T) {
-	got, err := tenantStorageConfigFromRequest(attachment.StorageConfig{Provider: "local", Bucket: "ignored"}, nil)
+	got, err := tenantStorageConfigFromRequest(context.Background(), attachment.StorageConfig{Provider: "local", Bucket: "ignored"}, nil)
 	if err != nil || got != (attachment.StorageConfig{Provider: "local"}) {
 		t.Fatalf("local: got %+v, %v", got, err)
 	}
 
-	got, err = tenantStorageConfigFromRequest(attachment.StorageConfig{Provider: "s3", Bucket: "evidence", Region: "eu-west-1", AccessKey: "AK", SecretKey: "SK"}, nil)
+	got, err = tenantStorageConfigFromRequest(context.Background(), attachment.StorageConfig{Provider: "s3", Bucket: "evidence", Region: "eu-west-1", AccessKey: "AK", SecretKey: "SK"}, nil)
 	if err != nil || got.Bucket != "evidence" {
 		t.Fatalf("aws s3: got %+v, %v", got, err)
 	}
 
 	// Editing the same provider without re-entering keys keeps the stored keys.
 	existing := &attachment.StorageConfig{Provider: "s3", Bucket: "evidence", AccessKey: "OLDAK", SecretKey: "OLDSK"}
-	got, err = tenantStorageConfigFromRequest(attachment.StorageConfig{Provider: "s3", Bucket: "evidence"}, existing)
+	got, err = tenantStorageConfigFromRequest(context.Background(), attachment.StorageConfig{Provider: "s3", Bucket: "evidence"}, existing)
 	if err != nil || got.AccessKey != "OLDAK" || got.SecretKey != "OLDSK" {
 		t.Fatalf("edit keeping keys: got %+v, %v", got, err)
 	}
@@ -61,18 +62,18 @@ func TestTenantStorageConfigFromRequest_LocationChangeNeedsNewKeys(t *testing.T)
 		"region":   {Provider: "minio", Bucket: "evidence", Region: "us-east-1", Endpoint: "https://8.8.8.8:9000"},
 		"provider": {Provider: "s3", Bucket: "evidence", Region: "eu-west-1"},
 	} {
-		got, err := tenantStorageConfigFromRequest(req, existing)
+		got, err := tenantStorageConfigFromRequest(context.Background(), req, existing)
 		if err == nil {
 			t.Errorf("%s change without keys must be refused, got %+v", name, got)
 		}
 		req.AccessKey, req.SecretKey = "NEWAK", "NEWSK"
-		got, err = tenantStorageConfigFromRequest(req, existing)
+		got, err = tenantStorageConfigFromRequest(context.Background(), req, existing)
 		if err != nil || got.AccessKey != "NEWAK" || got.SecretKey != "NEWSK" {
 			t.Errorf("%s change with keys: got %+v, %v", name, got, err)
 		}
 	}
 	same := attachment.StorageConfig{Provider: "minio", Bucket: "evidence", Region: "eu-west-1", Endpoint: "https://8.8.8.8:9000/"}
-	got, err := tenantStorageConfigFromRequest(same, existing)
+	got, err := tenantStorageConfigFromRequest(context.Background(), same, existing)
 	if err != nil || got.AccessKey != "OLDAK" || got.SecretKey != "OLDSK" {
 		t.Errorf("same location keeps keys: got %+v, %v", got, err)
 	}

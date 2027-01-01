@@ -22,7 +22,7 @@ import (
 // addresses after DNS resolution (httpsec.SafeHTTPClient).
 func newPlatformIdPClient() *oidc.Client {
 	return oidc.NewClient(httpsec.SafeHTTPClient(15*time.Second, httpsec.ForClass(httpsec.ClassIdentity), httpsec.PlatformChosen()), func(raw string) error {
-		_, err := httpsec.CheckDestination(context.Background(), raw, httpsec.ForClass(httpsec.ClassIdentity), httpsec.PlatformChosen())
+		_, err := httpsec.CheckDestinationOnSave(raw, httpsec.ForClass(httpsec.ClassIdentity), httpsec.PlatformChosen())
 		return err
 	})
 }

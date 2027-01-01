@@ -423,13 +423,13 @@ func gitDestination() []httpsec.ClientOption {
 // fails closed: a host the guard refuses, or that may not be reached, is an
 // error. A name only the proxy can resolve is public when it is a known
 // service, and counted as private (the stricter rights) otherwise.
-func RemoteIsPrivate(rawURL string) (bool, error) {
+func RemoteIsPrivate(ctx context.Context, rawURL string) (bool, error) {
 	if allowLocalRepos {
 		return false, nil
 	}
 	// Whether the organization may use private ranges is what the caller
 	// decides from this answer, so the check itself includes them.
-	res, err := httpsec.CheckDestination(httpsec.WithInstancePrivate(context.Background()), rawURL, gitDestination()...)
+	res, err := httpsec.CheckDestination(httpsec.WithInstancePrivate(ctx), rawURL, gitDestination()...)
 	if err != nil {
 		return false, fmt.Errorf("the repository host is not allowed: %w", err)
 	}

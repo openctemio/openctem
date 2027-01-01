@@ -126,7 +126,7 @@ func (s *Store[T]) Fresh(ctx context.Context) (T, Meta, error) {
 	var v T
 	if err := json.Unmarshal(row.Value, &v); err != nil {
 		// The row is there: its version says which value could not be read.
-		return zero, m, fmt.Errorf("decode %s: %w: %w", s.key, ErrUndecodable, err)
+		return zero, m, errors.Join(ErrUndecodable, fmt.Errorf("decode %s: %w", s.key, err))
 	}
 	s.remember(v, m)
 	return v, m, nil

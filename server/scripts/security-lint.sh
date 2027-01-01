@@ -695,7 +695,7 @@ check_outbound_primitives() {
 # ---------------------------------------------------------------------------
 # Rule 11: a destination check names the class of the client that will connect.
 #
-# httpsec.CheckDestination answers for one destination class. In a package that
+# httpsec.CheckDestination (and CheckDestinationOnSave) answers for one class. In a package that
 # both checks an address and builds the client for it, a class named for the
 # check must be one the package's clients use, or the save check and the request
 # can disagree.
@@ -711,7 +711,7 @@ check_destination_class() {
         for class in $checks; do
             grep -qxF "$class" <<< "$clients" || bad+="$dir: ${class#ForClass(}"$'\n'
         done
-    done < <(grep -RlF 'CheckDestination(' --include='*.go' --exclude='*_test.go' server/internal server/cmd 2>/dev/null | xargs -r -n1 dirname | sort -u)
+    done < <(grep -RlE 'CheckDestination(OnSave)?\(' --include='*.go' --exclude='*_test.go' server/internal server/cmd 2>/dev/null | xargs -r -n1 dirname | sort -u)
 
     if [[ -n "$bad" ]]; then
         say_fail "Rule 11: a destination check for a class that no client of its package uses:"
