@@ -13,6 +13,7 @@ internal/app/finding/verification_checklist.go:VerificationChecklistService.find
 internal/app/ingest/service.go:Service.Ingest	what one report or asset record holds
 internal/app/rekey/rekey.go:collectLeakedSecrets	keeps records: matches or changes findings by key, shows and counts none
 internal/app/tenantai/real_data.go:MaskingService.allow	not a query: the words of an audit entry
+internal/infra/controller/sla_overdue_notices.go:SLAEscalationController.tellOverdue	only lists the organizations to look at; what is counted and told comes from overdueForNoticeSQL, which leaves them out
 internal/infra/http/handler/compensating_control_handler.go:CompensatingControlHandler.LinkFindings	reads findings somebody already named by id
 internal/infra/http/routes/exposure.go:registerVulnerabilityRoutes	not a read of findings of its own
 internal/infra/postgres/ai_check_groups.go:aiAskedAs	the name of the asset an answer was given about, only to take it out of the text

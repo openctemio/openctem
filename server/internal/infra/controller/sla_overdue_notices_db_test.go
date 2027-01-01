@@ -260,3 +260,24 @@ func TestSLABreachInAppRespectsDataScope_DB(t *testing.T) {
 		"2 findings are overdue. Newly overdue since the last notice: 1.")
 	w.untouched()
 }
+
+// A finding of an out-of-scope asset is neither counted nor told, and one that
+// leaves scope counts as no longer overdue.
+func TestSLABreachInAppLeavesOutOfScopeOut_DB(t *testing.T) {
+	w := newOverdueWorld(t)
+	admin := w.member(w.org)
+	w.admins = []shared.ID{admin}
+	w.wire(noRights{})
+	asset := w.asset()
+	kept, left := w.overdue(asset), w.overdue(asset)
+	w.exec(`UPDATE findings SET asset_out_of_scope = TRUE WHERE id = $1`, left.String())
+
+	w.pass()
+	wantTold(t, "one of two in scope", w.told(w.org, admin), "1 finding is overdue.")
+
+	w.exec(`UPDATE findings SET asset_out_of_scope = TRUE WHERE id = $1`, kept.String())
+	w.aDayLater()
+	w.pass()
+	wantTold(t, "none left in scope", w.told(w.org, admin), "1 finding is overdue.", "No overdue findings left.")
+	w.untouched()
+}

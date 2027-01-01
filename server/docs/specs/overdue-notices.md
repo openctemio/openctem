@@ -44,3 +44,4 @@ asked whether any is left.
 |------|-------|
 | `TestSLABreachInAppWithoutChannel_DB` | R1, R3, R4, R6 |
 | `TestSLABreachInAppRespectsDataScope_DB` | R1, R2, R5 |
+| `TestSLABreachInAppLeavesOutOfScopeOut_DB` | R1, R2, R4 |
