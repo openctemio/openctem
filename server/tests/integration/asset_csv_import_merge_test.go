@@ -298,13 +298,51 @@ func TestAssetCSVImport_ReportsEachChangedAsset(t *testing.T) {
 	var got []string
 	_, err := r.imp.ImportCSVAssetsWith(ctx, r.tenant.String(), strings.NewReader(
 		"name,type,description,tags\none.upd.example.com,subdomain,d,web\nsame.upd.example.com,subdomain,other,\n"),
-		assetapp.ImportOptions{Updated: func(_ shared.ID, name string, fields []string) {
-			got = append(got, name+" "+strings.Join(fields, ","))
+		assetapp.ImportOptions{Updated: func(changes []assetapp.ImportedChange) {
+			for _, c := range changes {
+				got = append(got, c.Name+" "+strings.Join(c.Fields, ","))
+			}
 		}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if fmt.Sprint(got) != "[one.upd.example.com description,tags]" {
 		t.Fatalf("reported = %q", got)
+	}
+}
+
+// More changed rows than one wave of writes, with one asset named twice: every
+// row is counted once, and the later row is compared with what the earlier one
+// stored.
+func TestAssetCSVImport_ManyChangedRows(t *testing.T) {
+	r := newCSVRig(t)
+	ctx := context.Background()
+	var first, second strings.Builder
+	first.WriteString("name,type\n")
+	second.WriteString("name,type,description\n")
+	for i := range 150 {
+		fmt.Fprintf(&first, "w%03d.upd.example.com,subdomain\n", i)
+		fmt.Fprintf(&second, "w%03d.upd.example.com,subdomain,d%d\n", i, i)
+		if i == 10 {
+			second.WriteString("w010.upd.example.com,subdomain,another\n")
+		}
+	}
+	r.load(ctx, r.tenant, first.String())
+	res := r.load(ctx, r.tenant, second.String())
+	if res.AssetsUpdated != 150 || res.AssetsSkipped != 1 || res.ConflictsTotal != 1 || res.RowsFailed != 0 {
+		t.Fatalf("result = %+v", res)
+	}
+	// Row 13 of the file is the second row of w010.
+	if len(res.Conflicts) != 1 || res.Conflicts[0].Row != 13 || res.Conflicts[0].Field != "description" {
+		t.Fatalf("conflicts = %+v", res.Conflicts)
+	}
+	var wrong int
+	if err := r.db.QueryRowContext(ctx,
+		`SELECT count(*) FROM assets WHERE tenant_id = $1 AND description <> 'd' || (substr(name, 2, 3)::int)`,
+		r.tenant.String()).Scan(&wrong); err != nil {
+		t.Fatal(err)
+	}
+	if wrong != 0 {
+		t.Fatalf("%d assets without their row's description", wrong)
 	}
 }

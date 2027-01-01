@@ -12,7 +12,6 @@ import (
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
-	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
@@ -56,21 +55,31 @@ func (h *AssetImportHandler) auditImport(r *http.Request, source string, result 
 	auditapp.RecordOrWarn(r.Context(), h.logger, h.auditService, importAuditContext(r), event)
 }
 
-// auditImportedUpdate records the change of one existing asset, as an edit of
-// it does (field names only).
-func (h *AssetImportHandler) auditImportedUpdate(r *http.Request, source string, assetID shared.ID, name string, fields []string) {
+// auditImportedUpdates records the change of existing assets, one entry per
+// asset as an edit of it does (field names only), written together.
+func (h *AssetImportHandler) auditImportedUpdates(r *http.Request, source string, changes []asset.ImportedChange) {
 	if h.auditService == nil {
 		return
 	}
-	event := auditapp.NewSuccessEvent(auditdom.ActionAssetUpdated, auditdom.ResourceTypeAsset, assetID.String()).
-		WithResourceName(name).
-		WithMessage("Asset updated by an import").
-		WithSeverity(auditdom.SeverityForAction(auditdom.ActionAssetUpdated)).
-		WithMetadata("source", source).
-		WithMetadata("fields", fields)
+	events := make([]auditapp.AuditEvent, len(changes))
+	for i, c := range changes {
+		events[i] = auditapp.NewSuccessEvent(auditdom.ActionAssetUpdated, auditdom.ResourceTypeAsset, c.AssetID.String()).
+			WithResourceName(c.Name).
+			WithMessage("Asset updated by an import").
+			WithSeverity(auditdom.SeverityForAction(auditdom.ActionAssetUpdated)).
+			WithMetadata("source", source).
+			WithMetadata("fields", c.Fields)
+	}
 	// What was written is recorded even when the caller has gone away.
 	ctx := context.WithoutCancel(r.Context())
-	auditapp.RecordOrWarn(ctx, h.logger, h.auditService, importAuditContext(r), event)
+	for i, err := range h.auditService.LogEvents(ctx, importAuditContext(r), events) {
+		if err != nil {
+			h.logger.Warn("audit event was not recorded",
+				"action", string(events[i].Action),
+				"resource_id", events[i].ResourceID,
+				"error", logger.SanitizeError(err))
+		}
+	}
 }
 
 func importAuditContext(r *http.Request) auditapp.AuditContext {
@@ -122,8 +131,8 @@ func (h *AssetImportHandler) ImportCSV(w http.ResponseWriter, r *http.Request) {
 	result, err := h.service.ImportCSVAssetsWith(r.Context(), tenantID, r.Body, asset.ImportOptions{
 		Guard:   guard,
 		ActorID: middleware.GetUserID(r.Context()),
-		Updated: func(assetID shared.ID, name string, fields []string) {
-			h.auditImportedUpdate(r, "csv", assetID, name, fields)
+		Updated: func(changes []asset.ImportedChange) {
+			h.auditImportedUpdates(r, "csv", changes)
 		},
 	})
 	if err != nil {

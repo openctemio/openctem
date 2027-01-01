@@ -123,8 +123,16 @@ type ImportOptions struct {
 	Guard TagGuard
 	// ActorID is the user who imports, for the asset history.
 	ActorID string
-	// Updated is told each existing asset the import changed, and what.
-	Updated func(assetID shared.ID, name string, fields []string)
+	// Updated is told the existing assets the import changed, and what, some
+	// of them at a time while the import runs.
+	Updated func(changes []ImportedChange)
+}
+
+// ImportedChange is what an import changed on one existing asset.
+type ImportedChange struct {
+	AssetID shared.ID
+	Name    string
+	Fields  []string // names of the changed fields, never their values
 }
 
 // ImportCSVAssetsGuarded is ImportCSVAssets with a guard for the tags of each

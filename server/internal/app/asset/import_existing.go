@@ -8,10 +8,12 @@ package asset
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"maps"
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	assetdom "github.com/openctemio/openctem/server/pkg/domain/asset"
@@ -54,6 +56,14 @@ func (run *csvImport) visibleByName(ctx context.Context, rows []*csvRow) (map[st
 	return found, nil
 }
 
+// Existing assets are written importWriteWorkers at a time, in waves of up to
+// importWaveRows rows: one edit is several round trips to the database, too
+// slow one after another for a file of changed rows.
+const (
+	importWriteWorkers = 8
+	importWaveRows     = 64
+)
+
 // merge completes the existing assets of the rows.
 func (run *csvImport) merge(ctx context.Context, rows []*csvRow) {
 	if len(rows) == 0 {
@@ -67,22 +77,80 @@ func (run *csvImport) merge(ctx context.Context, rows []*csvRow) {
 		}
 		return
 	}
-	for i, row := range rows {
+	for next := 0; next < len(rows); {
 		if outOfTime(ctx) {
-			run.stop(len(rows) - i)
+			run.stop(len(rows) - next)
 			return
 		}
-		stored, ok := found[row.asset.Name()]
-		switch {
-		case ok:
-			found[row.asset.Name()] = run.complete(ctx, row, stored)
-		case row.excluded:
-			run.rowFail("row %d (%s): not imported: excluded by a scope exclusion", row.line, row.asset.Name())
-		default:
-			// Also for an asset outside the caller's data scope: the same
-			// answer a refused create gives, which tells nothing more.
-			run.rowFail("row %d (%s): not imported: an asset with this name already exists", row.line, row.asset.Name())
+		var wave []*rowWrite
+		inWave := map[string]bool{}
+		for ; next < len(rows) && len(wave) < importWaveRows; next++ {
+			row := rows[next]
+			name := row.asset.Name()
+			stored, ok := found[name]
+			switch {
+			case ok && inWave[name]:
+				// A later row of the same asset is compared with what the
+				// earlier one stored: it starts the next wave.
+			case ok:
+				inWave[name] = true
+				wave = append(wave, &rowWrite{row: row, stored: stored, change: run.diff(row, stored)})
+				continue
+			case row.excluded:
+				run.rowFail("row %d (%s): not imported: excluded by a scope exclusion", row.line, name)
+				continue
+			default:
+				// Also for an asset outside the caller's data scope: the same
+				// answer a refused create gives, which tells nothing more.
+				run.rowFail("row %d (%s): not imported: an asset with this name already exists", row.line, name)
+				continue
+			}
+			break
 		}
+		run.writeWave(ctx, wave, found)
+	}
+}
+
+// rowWrite is one existing asset's write: what to add and how it went.
+type rowWrite struct {
+	row      *csvRow
+	stored   *assetdom.Asset // as it is after the write
+	change   rowChange
+	err      error // the edit was refused
+	ownerErr error // the owner was not recorded
+	owned    bool  // the owner was stored
+}
+
+// writeWave writes the rows, each of another asset, and counts them in the
+// order of the file.
+func (run *csvImport) writeWave(ctx context.Context, wave []*rowWrite, found map[string]*assetdom.Asset) {
+	var wg sync.WaitGroup
+	slots := make(chan struct{}, importWriteWorkers)
+	for _, w := range wave {
+		slots <- struct{}{}
+		wg.Add(1)
+		go func() {
+			defer func() {
+				if p := recover(); p != nil {
+					w.err = fmt.Errorf("write panicked: %v", p)
+				}
+				<-slots
+				wg.Done()
+			}()
+			run.write(ctx, w)
+		}()
+	}
+	wg.Wait()
+
+	var changed []ImportedChange
+	for _, w := range wave {
+		if fields := run.count(w); len(fields) > 0 {
+			changed = append(changed, ImportedChange{AssetID: w.stored.ID(), Name: w.stored.Name(), Fields: fields})
+		}
+		found[w.row.asset.Name()] = w.stored
+	}
+	if len(changed) > 0 && run.opts.Updated != nil {
+		run.opts.Updated(changed)
 	}
 }
 
@@ -174,11 +242,10 @@ func (run *csvImport) diffTags(row *csvRow, stored *assetdom.Asset, c *rowChange
 	c.fields = append(c.fields, "tags")
 }
 
-// complete writes what the row adds and counts the row. It returns the asset
-// as it is now, for a later row of the same name.
-func (run *csvImport) complete(ctx context.Context, row *csvRow, stored *assetdom.Asset) *assetdom.Asset {
-	c := run.diff(row, stored)
-	assets := run.service.assets
+// write stores what one row adds. It touches nothing of the run: several
+// writes run at the same time.
+func (run *csvImport) write(ctx context.Context, w *rowWrite) {
+	assets, c := run.service.assets, &w.change
 	// With attribute sources the owner is an import observation, which a
 	// person's lock outranks; written as an edit it would lock the value.
 	observeOwner := c.owner != "" && assets.attrSources != nil
@@ -187,36 +254,49 @@ func (run *csvImport) complete(ctx context.Context, row *csvRow, stored *assetdo
 		c.fields = append(c.fields, "owner")
 	}
 	if len(c.fields) > 0 {
-		updated, err := assets.UpdateAsset(ctx, stored.ID().String(), run.tenant.String(), c.input)
+		updated, err := assets.UpdateAsset(ctx, w.stored.ID().String(), run.tenant.String(), c.input)
 		if err != nil {
-			run.rowFail("row %d (%s): not imported: %s", row.line, row.asset.Name(), run.reason(err))
-			return stored
+			w.err = err
+			return
 		}
-		stored = updated
+		w.stored = updated
 	}
-	if observeOwner {
-		changes, err := assets.applyAttributes(ctx, run.tenant, assetdom.AttributeApply{
-			Observations: []assetdom.AttributeObservation{importObservation(stored.ID(), assetdom.AttrOwnerRef, c.owner)},
-		}, nil)
-		switch {
-		case err != nil:
-			run.rowError("row %d (%s): owner not imported: %s", row.line, row.asset.Name(), run.reason(err))
-		case slices.ContainsFunc(changes, func(ch assetdom.AttributeChange) bool { return ch.Attribute == assetdom.AttrOwnerRef }):
-			stored.SetOwnerRef(c.owner)
-			c.fields = append(c.fields, "owner")
-		default:
-			run.conflict(row, "owner")
-		}
+	if !observeOwner {
+		return
 	}
-	if len(c.fields) == 0 {
+	changes, err := assets.applyAttributes(ctx, run.tenant, assetdom.AttributeApply{
+		Observations: []assetdom.AttributeObservation{importObservation(w.stored.ID(), assetdom.AttrOwnerRef, c.owner)},
+	}, nil)
+	if err != nil {
+		w.ownerErr = err
+		return
+	}
+	if slices.ContainsFunc(changes, func(ch assetdom.AttributeChange) bool { return ch.Attribute == assetdom.AttrOwnerRef }) {
+		w.stored.SetOwnerRef(c.owner)
+		c.fields = append(c.fields, "owner")
+		w.owned = true
+	}
+}
+
+// count counts a written row and returns what it changed.
+func (run *csvImport) count(w *rowWrite) []string {
+	line, name := w.row.line, w.row.asset.Name()
+	if w.err != nil {
+		run.rowFail("row %d (%s): not imported: %s", line, name, run.reason(w.err))
+		return nil
+	}
+	switch {
+	case w.ownerErr != nil:
+		run.rowError("row %d (%s): owner not imported: %s", line, name, run.reason(w.ownerErr))
+	case w.change.owner != "" && run.service.assets.attrSources != nil && !w.owned:
+		run.conflict(w.row, "owner")
+	}
+	if len(w.change.fields) == 0 {
 		run.result.AssetsSkipped++
-		return stored
+		return nil
 	}
 	run.result.AssetsUpdated++
-	if run.opts.Updated != nil {
-		run.opts.Updated(stored.ID(), stored.Name(), c.fields)
-	}
-	return stored
+	return w.change.fields
 }
 
 // recordCreated records what the file said about the new assets: the source
