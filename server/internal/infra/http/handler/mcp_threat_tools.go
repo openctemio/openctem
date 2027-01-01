@@ -208,6 +208,10 @@ func (h *MCPHandler) toolGetThreat(ctx context.Context, tenantID string, raw jso
 	meta := map[string]any{fieldLeftOut: notSent("state_note", "findings", "tasks")}
 	calculatedAt(meta)
 	h.noteScope(ctx, tenantID, meta)
+	if out.Assets.Truncated {
+		meta[fieldSay] = figure(int64(mcpMaxInsideRows)) + " of " + figure(out.Assets.Total) +
+			" systems. The rest: search_assets with this CVE."
+	}
 	return untrustedResult(map[string]any{fieldThreat: out}, meta), nil
 }
 

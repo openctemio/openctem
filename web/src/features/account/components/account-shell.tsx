@@ -2,14 +2,12 @@
 
 import Link from '@/components/link'
 import { ArrowLeft, EllipsisVertical, LogOut } from 'lucide-react'
-import { usePathname } from 'next/navigation'
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 
 import { BrandMark, usesBuiltInLogo } from '@/components/brand-logo'
 import { LogoFull } from '@/assets/logo'
 import { MainRegion, PAGE_GUTTER } from '@/components/layout'
 import { Button } from '@/components/ui/button'
-import { EDGE_FADE_X_CLASS, useTabStripScroll } from '@/components/ui/tab-strip'
 import { SkipToMain } from '@/components/skip-to-main'
 import { StepUpDialogHost } from '@/components/step-up-dialog'
 import { ThemeMenuItems, ThemeSwitch } from '@/components/theme-switch'
@@ -31,13 +29,22 @@ import { useTranslation } from '@/context/i18n-provider'
 import { AccountSpaceProvider } from '@/context/account-space-provider'
 import { cn } from '@/lib/utils'
 import { ACCOUNT_HOME_PATH } from '@/lib/middleware/config'
-import { ACCOUNT_NAV, activeAccountItem } from '@/config/account-nav'
+import { ACCOUNT_NAV } from '@/config/account-nav'
+import { SectionTabs, type SectionTab } from '@/features/shared/components/section-tabs'
 
 import { AccountSignOutConfirm } from './account-sign-out'
 import { ConnectedAccountRail } from './account-rail'
 import { useSecurityAttention } from '../api/use-security-attention'
 import { OwnershipInvitationBanner } from './ownership-invitation-banner'
 import { AdminPromotionBanner } from './admin-promotion-banner'
+
+/** The account pages as page tabs (labels from `account.area.nav.<id>`). */
+const accountTabs: readonly SectionTab[] = ACCOUNT_NAV.map((item) => ({
+  label: item.title,
+  labelKey: `account.area.nav.${item.id}`,
+  href: item.url,
+}))
+const SECURITY_URL = ACCOUNT_NAV.find((item) => item.id === 'security')?.url ?? '/account/security'
 
 /**
  * The shell of the account area, for anyone signed in (api RFC-141): the
@@ -63,13 +70,8 @@ export function AccountShell({
    */
   sessionReady?: boolean
 }) {
-  const pathname = usePathname()
   const { t } = useTranslation()
   const brand = useBrand()
-  // The shared tab-strip behaviour: the open page's tab is scrolled into view
-  // and an edge with hidden tabs fades, so no label is cut mid-word at rest.
-  const navRef = useRef<HTMLElement>(null)
-  useTabStripScroll(navRef)
   const securityAttention = useSecurityAttention()
 
   return (
@@ -116,45 +118,23 @@ export function AccountShell({
               <AccountMenu />
             </div>
           </div>
-          {/* Below 768px the four pages are one swipeable row. */}
-          <nav
-            ref={navRef}
-            aria-label={t('account.area.navLabel', 'Your account')}
-            className={cn(
-              'no-scrollbar -mx-1 flex w-full gap-0.5 overflow-x-auto overscroll-x-contain py-1.5 md:hidden',
-              EDGE_FADE_X_CLASS
-            )}
-          >
-            {ACCOUNT_NAV.map((item) => {
-              const active = activeAccountItem(pathname)?.id === item.id
-              return (
-                <Link
-                  key={item.id}
-                  href={item.url}
-                  aria-current={active ? 'page' : undefined}
-                  className={cn(
-                    'rounded-md px-1.5 py-1.5 text-sm whitespace-nowrap transition-colors sm:px-3 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
-                    active
-                      ? 'bg-muted font-medium text-foreground'
-                      : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'
-                  )}
-                >
-                  {t(`account.area.nav.${item.id}`, item.title)}
-                  {item.id === 'security' && securityAttention && (
-                    <>
-                      <span
-                        aria-hidden
-                        className="ms-1.5 inline-block size-2 rounded-full bg-warning align-middle"
-                      />
-                      <span className="sr-only">
-                        {t('account.area.securityAttention', 'Two-factor authentication is off')}
-                      </span>
-                    </>
-                  )}
-                </Link>
-              )
-            })}
-          </nav>
+          {/* Below 768px the four pages are the shared page tabs: one swipe
+              row. Its underline sits on the header's own rule. */}
+          <SectionTabs
+            label={t('account.area.navLabel', 'Your account')}
+            className="-mb-px md:hidden"
+            tabs={accountTabs}
+            marks={
+              securityAttention
+                ? {
+                    [SECURITY_URL]: t(
+                      'account.area.securityAttention',
+                      'Two-factor authentication is off'
+                    ),
+                  }
+                : undefined
+            }
+          />
         </header>
         <MainRegion className="min-h-0 w-full flex-1 overflow-y-auto">
           <div className={cn('py-6', PAGE_GUTTER)}>

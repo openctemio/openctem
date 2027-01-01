@@ -510,7 +510,7 @@ func (s *FindingActionsService) BulkFixApplied(
 	// notification, ticket sync and a proof-of-fix re-check (a fix claim is
 	// verified, not trusted). Best effort; never affects the result above.
 	// The claim is stored, so they do not end with the request that made it.
-	after, cancel := context.WithTimeout(context.WithoutCancel(ctx), afterFixTimeout)
+	after, cancel := context.WithTimeout(vulnerability.WithoutAIChange(context.WithoutCancel(ctx)), afterFixTimeout)
 	defer cancel()
 	result.ValidationsQueued = s.afterMoves(after, tid, uid.String(),
 		movesOf(fixedIDs, func(shared.ID) vulnerability.FindingStatus { return vulnerability.FindingStatusInProgress }, vulnerability.FindingStatusFixApplied))
@@ -597,8 +597,10 @@ func (s *FindingActionsService) loadActionFinding(ctx context.Context, tid share
 		return nil, errInvalidActionID
 	}
 	f, err := s.findingRepo.GetByID(ctx, tid, fid)
-	if err == nil && s.dataScope.AssertAsset(ctx, tid, f.AssetID()) != nil {
-		// Layer 2: an out-of-scope finding reads exactly as a missing one.
+	if err == nil && (s.dataScope.AssertAsset(ctx, tid, f.AssetID()) != nil ||
+		isPentest(f) && s.dataScope.AssertFindingCampaign(ctx, tid, fid) != nil) {
+		// Layer 2: an out-of-scope finding, and one of a pentest campaign the
+		// caller is not in, reads exactly as a missing one.
 		err = vulnerability.FindingNotFoundError(fid)
 	}
 	return f, err

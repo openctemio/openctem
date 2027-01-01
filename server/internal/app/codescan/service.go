@@ -156,7 +156,7 @@ func (s *Service) statuses(ctx context.Context, tenantID shared.ID, refs []codes
 			if b.IsDefault {
 				def = b.Name
 			}
-			st.Branches = append(st.Branches, BranchStatus{Branch: b, Protected: eff.Matches(b.Name, def)})
+			st.Branches = append(st.Branches, BranchStatus{Branch: b.WithoutRequest(), Protected: eff.Matches(b.Name, def)})
 		}
 		out = append(out, st)
 	}
@@ -197,11 +197,13 @@ func (s *Service) ResetRepository(ctx context.Context, tenantID, assetID shared.
 	return s.Repository(ctx, tenantID, assetID)
 }
 
-// Rebaseline queues a full scan of the repository's protected branches (the
+// Rebaseline marks a full scan of the repository's protected branches (the
 // default branch is recorded first when no branch is known yet). It returns
 // how many branches were queued; branches already queued or running are
 // left as they are. A default branch that is not known is never made up: with
 // no other protected branch the request is refused with what to do.
+// Nothing runs a marked scan yet, so the API refuses the request and does not
+// call this (RebaselineCodeScanRepository).
 func (s *Service) Rebaseline(ctx context.Context, tenantID, assetID shared.ID, a Actor) (int, *RepositoryStatus, error) {
 	ref, err := s.repo.GetRepository(ctx, tenantID, assetID)
 	if err != nil {

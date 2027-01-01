@@ -477,6 +477,8 @@ export default function ContentPacksPage() {
             }
             confirmLabel={t('admin.cp.revokePack', 'Revoke pack')}
             destructive
+            rideWindow
+            fillReason
             requireCode
             onConfirm={async (proof) => {
               await revokeContentPack(revoking.id ?? '', proof)
@@ -509,6 +511,8 @@ export default function ContentPacksPage() {
               </p>
             }
             confirmLabel={t('admin.cp.moveConfirm', 'Move channel')}
+            rideWindow
+            fillReason
             requireCode
             onConfirm={async (proof) => {
               await setContentChannel(moving.channel, { pack_id: moving.pack.id ?? '', ...proof })

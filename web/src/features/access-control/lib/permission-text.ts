@@ -4,7 +4,7 @@
  * language, any other keeps the server's words.
  */
 
-import { AI_MODULE, AI_PERMISSIONS } from './ai-permissions'
+import { AI_SEARCH_NAMES } from './ai-permissions'
 
 type TFn = (key: string, fallback: string) => string
 
@@ -15,7 +15,7 @@ interface PermissionText {
 }
 
 const TRANSLATED = new Set([
-  ...AI_PERMISSIONS,
+  ...Object.keys(AI_SEARCH_NAMES),
   'findings:credentials:read',
   'findings:credentials:write',
   'findings:credentials:reveal',
@@ -33,14 +33,15 @@ export function permissionDisplayDescription(t: TFn, p: PermissionText): string 
   return TRANSLATED.has(p.id) ? t(`common.permission.opens.${keyOf(p.id)}`, own) : own
 }
 
-/** The name of a module of permissions: the one for AI holds more than triage. */
-export function moduleDisplayName(t: TFn, m: { id: string; name: string }): string {
-  return m.id === AI_MODULE ? t('org.roleAI.title', 'AI') : m.name
-}
-
-/** Whether a permission answers a search, by the words shown or the server's. */
-export function permissionMatches(t: TFn, p: PermissionText, query: string): boolean {
-  return [p.id, p.name, permissionDisplayName(t, p), permissionDisplayDescription(t, p)].some((s) =>
-    s.toLowerCase().includes(query)
-  )
+/** Whether a search text finds the permission: by name, key or description. */
+export function permissionMatches(t: TFn, p: PermissionText, search: string): boolean {
+  const query = search.trim().toLowerCase()
+  return [
+    p.id,
+    p.name,
+    p.description ?? '',
+    permissionDisplayName(t, p),
+    permissionDisplayDescription(t, p),
+    ...(AI_SEARCH_NAMES[p.id] ?? []),
+  ].some((text) => text.toLowerCase().includes(query))
 }

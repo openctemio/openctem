@@ -28,6 +28,21 @@ export interface SSOChange {
   expires_at: string
   decided_at?: string
   decided_by?: string
+  /** Why it was closed without a decision. */
+  closed_reason?: 'connection_turned_off' | 'connection_removed'
+}
+
+/** Set while a platform administrator keeps the sign-in connections locked. */
+export interface SSOChangeLock {
+  at: string
+  reason: string
+}
+
+export interface SSOChangeList {
+  changes: SSOChange[]
+  /** Closed in the last 7 days because their connection was turned off or removed. */
+  closed?: SSOChange[]
+  lock?: SSOChangeLock
 }
 
 /** True when an SSO write answered with a change that waits for an owner. */
@@ -51,7 +66,7 @@ export function useSSOChanges({ enabled = true, all = false } = {}) {
   const { currentTenant } = useTenant()
   const key =
     currentTenant && enabled ? `${base(currentTenant.id)}${all ? '?status=all' : ''}` : null
-  return useSWR<{ changes: SSOChange[] }>(key, (url: string) => get<{ changes: SSOChange[] }>(url))
+  return useSWR<SSOChangeList>(key, (url: string) => get<SSOChangeList>(url))
 }
 
 export function decideSSOChange(tenantId: string, id: string, decision: 'approve' | 'reject') {

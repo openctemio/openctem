@@ -8,8 +8,9 @@ package auth
 //  1. the user has TOTP enabled: a current code (never a recovery code, and a
 //     code from an already used time step is refused);
 //  2. a local account without TOTP: the password;
-//  3. an SSO-only account without TOTP: a session younger than
-//     StepUpFreshSession (sign in again to approve).
+//  3. an SSO-only account without TOTP: a sign-in the person was asked for in
+//     the last StepUpFreshSession (RecentAuthAt), not merely a new session,
+//     which a provider may open without asking (sign in again to approve).
 //
 // Failures count towards the account lockout exactly like a failed sign-in,
 // so step-up cannot be used to guess a password without the lockout.
@@ -21,7 +22,6 @@ import (
 	"time"
 
 	"github.com/openctemio/openctem/server/pkg/domain/mfa"
-	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
@@ -178,15 +178,10 @@ func (s *AuthService) VerifyStepUp(ctx context.Context, userID, sessionID string
 		}
 		return nil
 	default:
-		sid, err := shared.IDFromString(sessionID)
-		if err != nil || s.sessionRepo == nil {
-			return ErrStepUpRequired
-		}
-		sess, err := s.sessionRepo.GetByID(ctx, sid)
-		if err != nil || sess == nil || sess.UserID() != u.ID() || !sess.IsActive() {
-			return ErrStepUpRequired
-		}
-		if time.Since(sess.CreatedAt()) > StepUpFreshSession {
+		// RecentAuthAt reads only an active session of this user; when the
+		// time cannot be read there is no proof.
+		at, err := s.RecentAuthAt(ctx, u.ID().String(), sessionID)
+		if err != nil || time.Since(at) > StepUpFreshSession {
 			return ErrStepUpRequired
 		}
 		return nil

@@ -21,6 +21,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/aievidence"
 	"github.com/openctemio/openctem/server/internal/app/aipolicy"
 	"github.com/openctemio/openctem/server/internal/app/aiprompt"
+	"github.com/openctemio/openctem/server/internal/app/codeview"
 	"github.com/openctemio/openctem/server/pkg/codesecret"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
@@ -50,14 +51,15 @@ const (
 type Reason string
 
 const (
-	ReasonSecretFinding Reason = "secret_finding"
-	ReasonNotShared     Reason = "not_shared"
-	ReasonLogin         Reason = "login"
-	ReasonUnsafe        Reason = "unsafe"
-	ReasonCut           Reason = "cut"
-	ReasonNone          Reason = "none"
+	ReasonNotShared Reason = "not_shared"
+	ReasonLogin     Reason = "login"
+	ReasonUnsafe    Reason = "unsafe"
+	ReasonCut       Reason = "cut"
+	ReasonNone      Reason = "none"
 	// ReasonOtherPage: the recorded request is for another page.
 	ReasonOtherPage Reason = "other_page"
+	// ReasonNotChecked: the code could not be checked for leaked secrets.
+	ReasonNotChecked Reason = "code_not_checked"
 )
 
 // LeftOut names a part, or a text of the evidence, that is not there or not whole.
@@ -71,6 +73,12 @@ type Location struct {
 	Address string `json:"address,omitempty"`
 	File    string `json:"file,omitempty"`
 	Line    int    `json:"line,omitempty"`
+	// EndLine is there when it differs from Line.
+	EndLine int `json:"end_line,omitempty"`
+	// Repository is host/owner/name, a name and no address to open.
+	Repository string `json:"repository,omitempty"`
+	Commit     string `json:"commit,omitempty"`
+	Branch     string `json:"branch,omitempty"`
 }
 
 // Texts are the recorded texts.
@@ -80,6 +88,8 @@ type Texts struct {
 	Output   string `json:"output,omitempty"`
 	Package  string `json:"package,omitempty"`
 	Code     string `json:"code,omitempty"`
+	// Around are the lines around Code.
+	Around *Around `json:"around,omitempty"`
 }
 
 // Details is what may leave.
@@ -90,6 +100,9 @@ type Details struct {
 	ClosingNote string    `json:"closing_note,omitempty"`
 	Location    *Location `json:"location,omitempty"`
 	Evidence    *Texts    `json:"evidence,omitempty"`
+	// Secret takes the place of Evidence for a leaked secret.
+	// The guard of every answer empties a field whose name ends in "secret".
+	Secret *Secret `json:"leak,omitempty"`
 	// Comments and History are the newest ones, oldest first. The totals are
 	// there when there are more.
 	Comments      []Comment `json:"comments,omitempty"`
@@ -100,6 +113,8 @@ type Details struct {
 	LeftOut []LeftOut `json:"-"`
 	// Suspicious names the texts that give orders.
 	Suspicious []string `json:"-"`
+
+	code *codeFacts
 }
 
 // Sent names the texts that are there.
@@ -114,12 +129,19 @@ func (d Details) Sent() []string {
 	add("advice", d.Advice != "")
 	add("closing_note", d.ClosingNote != "")
 	add("location", d.Location != nil)
+	add("repository", d.Location != nil && d.Location.Repository != "")
 	if e := d.Evidence; e != nil {
 		add("request", e.Request != "")
 		add("response", e.Response != "")
 		add("output", e.Output != "")
 		add("package", e.Package != "")
 		add("code", e.Code != "")
+		add("around", e.Around != nil)
+	}
+	if s := d.Secret; s != nil {
+		add("leak", true)
+		add(secretMatch, s.Match != "")
+		add(secretLines, s.Lines != "")
 	}
 	add("comments", len(d.Comments) > 0)
 	add("history", len(d.History) > 0)
@@ -131,7 +153,12 @@ type Service struct {
 	store    aievidence.Store
 	comments Comments
 	steps    Steps
+	// places says where the leaked secrets are. nil: no code goes.
+	places codeview.Places
 }
+
+// SetSecretPlaces wires the look-up of where the leaked secrets are.
+func (s *Service) SetSecretPlaces(p codeview.Places) { s.places = p }
 
 // NewService builds the service.
 func NewService(store aievidence.Store, comments Comments, steps Steps) *Service {
@@ -142,18 +169,25 @@ func NewService(store aievidence.Store, comments Comments, steps Steps) *Service
 // organization. What is stored apart is read for all at once. connection is the
 // one that asks: it reads back its own internal comments, nobody else's. The
 // caller has checked that the person may read each finding and that its
-// details may leave.
-func (s *Service) Read(ctx context.Context, findings []*vulnerability.Finding, parts []Part, connection shared.ID) (map[shared.ID]Details, error) {
+// details may leave. sources are the assets of the findings that could be read.
+func (s *Service) Read(ctx context.Context, findings []*vulnerability.Finding, parts []Part, connection shared.ID, sources Sources) (map[shared.ID]Details, error) {
 	recorded := map[shared.ID]aievidence.Evidence{}
+	var leaks codeview.Hidden
 	if slices.Contains(parts, PartEvidence) {
+		// The code is checked against the leaked secrets of its files. When that
+		// fails, no code goes out and left_out says so.
+		places := s.places
+		var err error
+		if leaks, err = codeview.Load(ctx, places, findings); err != nil {
+			places = nil
+		}
 		var open []*vulnerability.Finding
 		for _, f := range findings {
 			if Shared(f) && !leakedSecret(f) {
 				open = append(open, f)
 			}
 		}
-		var err error
-		if recorded, err = aievidence.ForOutside(ctx, s.store, open); err != nil {
+		if recorded, err = aievidence.ForOutside(ctx, s.store, places, open); err != nil {
 			return nil, fmt.Errorf("finding details: %w", err)
 		}
 	}
@@ -163,23 +197,29 @@ func (s *Service) Read(ctx context.Context, findings []*vulnerability.Finding, p
 	}
 	out := make(map[shared.ID]Details, len(findings))
 	for _, f := range findings {
-		out[f.ID()] = build(f, parts, recorded[f.ID()], said)
+		out[f.ID()] = build(f, parts, recorded[f.ID()], said, sources, leaks)
 	}
 	return out, nil
 }
 
-func build(f *vulnerability.Finding, parts []Part, recorded aievidence.Evidence, said talk) Details {
-	b := &builder{}
+func build(f *vulnerability.Finding, parts []Part, recorded aievidence.Evidence, said talk, sources Sources, leaks codeview.Hidden) Details {
+	b := newBuilder(f)
+	b.read = codeview.For(f, leaks)
 	for _, p := range parts {
 		switch {
 		case !Shared(f):
 			b.leave(string(p), ReasonNotShared)
 		case p == PartLocation:
 			b.d.Location = b.location(f)
+			if l := b.d.Location; l != nil && l.File != "" {
+				b.place(l, f, sources)
+			}
 		case p == PartHistory:
 			b.history(said.steps[f.ID()])
-		case leakedSecret(f):
-			b.leave(string(p), ReasonSecretFinding)
+		case p == PartEvidence && b.about != nil:
+			b.secret(f)
+		case b.about != nil && !recognizable(f):
+			b.leave(string(p), ReasonNotLocated)
 		case p == PartDescription:
 			b.d.Description = b.prose("description", f.Description())
 			b.d.Advice = b.prose("advice", f.Recommendation())
@@ -189,6 +229,7 @@ func build(f *vulnerability.Finding, parts []Part, recorded aievidence.Evidence,
 			}
 		case p == PartEvidence:
 			b.evidence(f, recorded)
+			b.d.code = factsOf(f, sources)
 		case p == PartComments:
 			b.comments(said.comments[f.ID()])
 		}
@@ -218,7 +259,7 @@ var kinds = map[vulnerability.FindingSource]kind{
 	vulnerability.FindingSourceSCA:       {shared: true, pack: true},
 	vulnerability.FindingSourceSCATool:   {shared: true, pack: true},
 	vulnerability.FindingSourceContainer: {shared: true, pack: true},
-	// The place only, see leakedSecret.
+	// Not the recorded texts, see builder.secret.
 	vulnerability.FindingSourceSecret: {shared: true},
 
 	vulnerability.FindingSourceCSPM:     everything,
@@ -246,7 +287,8 @@ func Shared(f *vulnerability.Finding) bool {
 	return f.PentestCampaignID() == nil && kinds[f.Source()].shared
 }
 
-// leakedSecret: its lines and the texts about it hold the secret.
+// leakedSecret: its lines and the texts about it can hold the secret; secret.go
+// decides what of them leaves.
 func leakedSecret(f *vulnerability.Finding) bool {
 	return f.Source() == vulnerability.FindingSourceSecret || f.FindingType() == vulnerability.FindingTypeSecret || f.SecretType() != ""
 }
@@ -257,24 +299,45 @@ func ProseLeaves(f *vulnerability.Finding) Reason {
 	switch {
 	case !Shared(f):
 		return ReasonNotShared
-	case leakedSecret(f):
-		return ReasonSecretFinding
+	case leakedSecret(f) && !recognizable(f):
+		return ReasonNotLocated
 	}
 	return ""
 }
 
-// CleanProse cleans such a text as Read cleans the description, and reports
-// whether it looks like orders to an AI.
-func CleanProse(s string) (text string, suspicious bool) {
-	b := &builder{}
+// CleanProse cleans such a text about f as Read cleans the description, and
+// reports whether it looks like orders to an AI.
+func CleanProse(f *vulnerability.Finding, s string) (text string, suspicious bool) {
+	b := newBuilder(f)
 	text = b.prose("text", s)
 	return text, len(b.d.Suspicious) > 0
 }
 
-type builder struct{ d Details }
+type builder struct {
+	d Details
+	// about is the finding when it is a leaked secret: words that could be its
+	// value go from every text (secretWords).
+	about *vulnerability.Finding
+	// read is the code of the finding as a reader may see it.
+	read codeview.Reader
+}
+
+func newBuilder(f *vulnerability.Finding) *builder {
+	b := &builder{}
+	if leakedSecret(f) {
+		b.about = f
+	}
+	return b
+}
 
 func (b *builder) leave(part string, r Reason) {
 	b.d.LeftOut = append(b.d.LeftOut, LeftOut{Part: part, Reason: r})
+}
+
+func (b *builder) leaveOnce(part string, r Reason) {
+	if !slices.Contains(b.d.LeftOut, LeftOut{Part: part, Reason: r}) {
+		b.leave(part, r)
+	}
 }
 
 func (b *builder) suspect(name string, yes bool) {
@@ -290,6 +353,15 @@ func (b *builder) prose(name, s string) string {
 
 func (b *builder) cleaned(name, s string) string {
 	b.suspect(name, aiprompt.Clean(s).Suspicious)
+	if b.about != nil {
+		words, hid, ok := secretWords(b.about, s)
+		if !ok {
+			b.leaveOnce(name, ReasonNotLocated)
+		} else if hid {
+			b.leaveOnce(name, ReasonWordsHidden)
+		}
+		s = words
+	}
 	seen, _ := safetext.CleanForModel(s)
 	return strings.TrimSpace(clean(InText(seen, false)))
 }
@@ -299,9 +371,7 @@ func (b *builder) short(name, s string, limit int) string {
 	if utf8.RuneCountInString(s) <= limit {
 		return s
 	}
-	if cut := (LeftOut{Part: name, Reason: ReasonCut}); !slices.Contains(b.d.LeftOut, cut) {
-		b.d.LeftOut = append(b.d.LeftOut, cut)
-	}
+	b.leaveOnce(name, ReasonCut)
 	return safetext.Truncate(s, limit)
 }
 
@@ -356,6 +426,9 @@ func InText(s string, whole bool) string {
 func (b *builder) location(f *vulnerability.Finding) *Location {
 	path, _ := safetext.CleanForModel(f.FilePath())
 	path = strings.TrimSpace(path)
+	if b.about != nil {
+		path = secretPath(f)
+	}
 	if path == "" {
 		b.leave(string(PartLocation), ReasonNone)
 		return nil
@@ -398,6 +471,7 @@ func (b *builder) evidence(f *vulnerability.Finding, ev aievidence.Evidence) {
 	}
 	if k.code {
 		out.Code = b.code(f)
+		out.Around = b.around(f)
 	}
 	if out == (Texts{}) {
 		b.leave(string(PartEvidence), ReasonNone)
@@ -419,15 +493,28 @@ func reasonOf(r aievidence.Reason) Reason {
 	return ReasonUnsafe
 }
 
+// cleanedCode takes code as codeview gave it, removes its hidden characters,
+// masks again what they split and drops personal data. All of it before any
+// cut: half a number is not recognized any more.
+func cleanedCode(read, path string) (text string, hidden bool) {
+	seen, hidden := safetext.CleanForModel(read)
+	return clean(codesecret.Mask(seen, path)), hidden
+}
+
 func (b *builder) code(f *vulnerability.Finding) string {
-	masked := codesecret.Mask(f.Snippet(), f.FilePath())
-	if strings.TrimSpace(masked) == "" {
+	if f.Snippet() != "" && !b.read.Checked() {
+		b.leave("code", ReasonNotChecked)
 		return ""
 	}
-	// Hidden characters go first, then the masks, then the cut: half a number
-	// is not recognized any more.
-	seen, hidden := safetext.CleanForModel(masked)
-	c := aiprompt.CleanStored(clean(codesecret.Mask(seen, f.FilePath())), f.FilePath())
+	masked := b.read.Snippet()
+	if noLines(masked) {
+		return ""
+	}
+	text, hidden := cleanedCode(masked, f.FilePath())
+	if strings.TrimSpace(text) == "" {
+		return ""
+	}
+	c := aiprompt.CleanStored(text, f.FilePath())
 	b.suspect("code", c.Suspicious || hidden)
 	lines := strings.Split(strings.TrimRight(c.Text, "\n"), "\n")
 	cut := len(lines) > MaxCodeLines

@@ -51,6 +51,8 @@ func TestHostOf(t *testing.T) {
 		"198.51.100.20:443:tcp":           "198.51.100.20",
 		"[2001:db8::1]":                   "2001:db8::1",
 		"203.0.113.0/24":                  "203.0.113.0/24",
+		"ubuntu#10.0.0.6":                 "ubuntu",
+		"ubuntu#2001:db8::6":              "ubuntu",
 		"http://[2001:db8::1]:8080/index": "2001:db8::1",
 	} {
 		if got := HostOf(in); got != want {

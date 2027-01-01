@@ -1004,6 +1004,7 @@ export function SensorToolList({ rows }: { rows: SensorToolRow[] }) {
   return (
     <DetailChipList
       label={t('sensors.cells.tools')}
+      empty={t('common.chipList.none', 'None')}
       chips={rows.map((r) => {
         const st = TOOL_STATUS[r.status]
         return {

@@ -57,7 +57,7 @@ func (s said) NewestSteps(_ context.Context, _ shared.ID, ids []shared.ID, types
 func readSaid(t *testing.T, source vulnerability.FindingSource, s said) Details {
 	t.Helper()
 	f := finding(t, source)
-	all, err := NewService(&store{}, s, s).Read(context.Background(), []*vulnerability.Finding{f}, []Part{PartComments, PartHistory}, connection)
+	all, err := seeing(&store{}, s, s).Read(context.Background(), []*vulnerability.Finding{f}, []Part{PartComments, PartHistory}, connection, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,7 +118,7 @@ func TestRead_TalkByKind(t *testing.T) {
 		steps: vulnerability.NewestSteps{Total: 1, Steps: []vulnerability.ActivityStep{{Type: vulnerability.ActivityCreated}}}}
 	for source, want := range map[vulnerability.FindingSource][2]string{
 		vulnerability.FindingSourceSAST:      {"", ""},
-		vulnerability.FindingSourceSecret:    {"secret_finding", ""},
+		vulnerability.FindingSourceSecret:    {"secret_not_located", ""},
 		vulnerability.FindingSourcePentest:   {"not_shared", "not_shared"},
 		vulnerability.FindingSourceRedTeam:   {"not_shared", "not_shared"},
 		vulnerability.FindingSourceBugBounty: {"not_shared", "not_shared"},
@@ -149,7 +149,7 @@ func TestRead_TalkNotThere(t *testing.T) {
 		t.Errorf("%+v", d)
 	}
 	s := said{err: errors.New("down")}
-	if _, err := NewService(&store{}, s, s).Read(context.Background(), []*vulnerability.Finding{finding(t, vulnerability.FindingSourceDAST)}, []Part{PartComments}, connection); err == nil {
+	if _, err := seeing(&store{}, s, s).Read(context.Background(), []*vulnerability.Finding{finding(t, vulnerability.FindingSourceDAST)}, []Part{PartComments}, connection, nil); err == nil {
 		t.Error("a failed read looks like no comments")
 	}
 }

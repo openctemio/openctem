@@ -8,7 +8,7 @@ import {
   useAlertDestinations,
 } from '../api/use-platform-settings'
 import { AlertDestinationsList } from '../components/alert-destinations-list'
-import { AlertsUnreachedBanner, AlertsUnreachedMark } from '../components/alerts-unreached-banner'
+import { AlertsUnreachedMark } from '../components/alerts-unreached-banner'
 import { buildAlertAttention } from '../lib/attention'
 import type { AlertDestination, AlertDestinations } from '../types'
 
@@ -134,29 +134,23 @@ describe('where the console says that alerts reach nobody', () => {
     vi.mocked(useAlertDestinations).mockReturnValue({ data } as ReturnType<
       typeof useAlertDestinations
     >)
-    render(
-      <>
-        <AlertsUnreachedBanner />
-        <AlertsUnreachedMark />
-      </>
-    )
+    render(<AlertsUnreachedMark />)
   }
   const nobody = { reached: false, destinations: [] }
 
-  it('is one line on the Alerts page that opens to the explanation, not an alarm', () => {
+  it('draws no banner over a page', async () => {
+    const mod = await import('../components/alerts-unreached-banner')
+    expect(Object.keys(mod)).not.toContain('AlertsUnreachedBanner')
+  })
+
+  it('adds nothing on the Alerts page, which lists the state itself', () => {
     show('/system/alerts', nobody)
-    const line = screen.getByTestId('alerts-unreached-banner')
-    expect(line).not.toHaveAttribute('open')
-    expect(line).toHaveTextContent('Alerts reach nobody')
-    expect(line).toHaveTextContent(/off or not working/)
-    expect(screen.queryByRole('alert')).toBeNull()
-    // No link to the page one is already on, and no mark beside it.
+    expect(screen.queryByText('Alerts reach nobody')).toBeNull()
     expect(screen.queryByRole('link')).toBeNull()
   })
 
   it('is a small mark in the header of the other pages', () => {
     show('/organizations', nobody)
-    expect(screen.queryByTestId('alerts-unreached-banner')).toBeNull()
     const mark = screen.getByRole('link', { name: 'Alerts reach nobody' })
     expect(mark).toHaveAttribute('href', '/system/alerts')
     expect(mark).toHaveAttribute('title', 'Alerts reach nobody')
@@ -164,7 +158,6 @@ describe('where the console says that alerts reach nobody', () => {
 
   it('is an item of the attention list on Overview', () => {
     show('/', nobody)
-    expect(screen.queryByTestId('alerts-unreached-banner')).toBeNull()
     expect(screen.queryByTestId('alerts-unreached-mark')).toBeNull()
     expect(buildAlertAttention(nobody)).toMatchObject([
       { id: 'alerts-unreached', href: '/system/alerts' },
@@ -175,7 +168,6 @@ describe('where the console says that alerts reach nobody', () => {
     show('/organizations', { reached: true, destinations: [email] })
     show('/system/alerts', undefined)
     expect(screen.queryByTestId('alerts-unreached-mark')).toBeNull()
-    expect(screen.queryByTestId('alerts-unreached-banner')).toBeNull()
     expect(buildAlertAttention({ reached: true })).toEqual([])
     expect(buildAlertAttention(undefined)).toEqual([])
   })

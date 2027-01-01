@@ -12,6 +12,7 @@
  * it is English.
  */
 
+import { actorDisplayName } from '@/features/shared/components/actor-name'
 import {
   Trash2,
   AlertTriangle,
@@ -115,8 +116,7 @@ function labeledActor(
 ): ActivityActor {
   // Whoever answers for an AI agent that ran by itself did not do this.
   if (via.automatic) return { id: known.id, name: '', kind: 'user', via }
-  const name =
-    known.name || via.person?.name || (via.former_member ? t('actor.former', 'Former member') : '')
+  const name = actorDisplayName(t, known.name || via.person?.name, via.former_member)
   return { id: known.id, name, kind: 'user', via }
 }
 
@@ -147,13 +147,19 @@ export function findingActor(a: Activity, tr: ActivityT = enT): ActivityActor {
     const known = a.actor.id !== 'unknown'
     return labeledActor(
       a.via,
-      known ? { id: a.actor.id, name: a.actor.name || a.actor.email } : {},
+      known ? { id: a.actor.id, name: a.actor.name || actorDisplayName(tr, undefined, true) } : {},
       tr
     )
   }
   return {
     id: a.actor.id,
-    name: a.actor.name || a.actor.email || tr('findings.activity.actor.someone', 'Someone'),
+    // A person on record whose name is gone is a former member; an entry that
+    // names nobody at all is "Someone".
+    name:
+      a.actor.name ||
+      (a.actor.id && a.actor.id !== 'unknown'
+        ? actorDisplayName(tr, undefined, true)
+        : tr('findings.activity.actor.someone', 'Someone')),
     kind: 'user',
   }
 }
@@ -379,7 +385,7 @@ export function describeFindingEvent(a: Activity, t: ActivityT = enT): EventText
       }
     }
     case 'assigned': {
-      const who = str(m.assigneeName) ?? str(m.assigneeEmail) ?? str(a.content)
+      const who = str(m.assigneeName) ?? str(a.content)
       return {
         icon: UserPlus,
         summary: who
@@ -396,6 +402,25 @@ export function describeFindingEvent(a: Activity, t: ActivityT = enT): EventText
           : t('findings.activity.event.unassigned', 'removed the assignee'),
       }
     }
+    case 'reviewer_set': {
+      const who = str(m.reviewer_name)
+      return {
+        icon: UserPlus,
+        summary:
+          m.reason === 'first_decision'
+            ? t('findings.activity.event.reviewerFirst', 'checks it now, by the first decision')
+            : m.reason === 'taken'
+              ? t('findings.activity.event.reviewerTaken', 'took it to check')
+              : who
+                ? t('findings.activity.event.reviewerSetWho', 'gave it to {who} to check', { who })
+                : t('findings.activity.event.reviewerSet', 'set who checks it'),
+      }
+    }
+    case 'reviewer_cleared':
+      return {
+        icon: UserMinus,
+        summary: t('findings.activity.event.reviewerCleared', 'left it without a reviewer'),
+      }
     case 'sla_warning':
       return {
         icon: Clock,
@@ -492,7 +517,7 @@ export function describeFindingEvent(a: Activity, t: ActivityT = enT): EventText
     case 'ai_triage_requested':
       return {
         icon: Bot,
-        summary: t('findings.activity.event.aiTriageRequested', 'requested AI triage'),
+        summary: t('findings.activity.event.aiTriageRequested', 'asked for an AI check'),
       }
     case 'ai_triage': {
       const sev = severityLabel(m.severity, t)
@@ -502,10 +527,10 @@ export function describeFindingEvent(a: Activity, t: ActivityT = enT): EventText
         summary: sev
           ? t(
               'findings.activity.event.aiTriageSuggests',
-              'finished AI triage, suggests {severity}',
+              'finished an AI check, suggests {severity}',
               { severity: sev }
             )
-          : t('findings.activity.event.aiTriage', 'finished AI triage'),
+          : t('findings.activity.event.aiTriage', 'finished an AI check'),
         detail:
           [unsureText(str(m.false_positive_unsure), t), str(m.ai_recommendation)]
             .filter(Boolean)
@@ -516,7 +541,7 @@ export function describeFindingEvent(a: Activity, t: ActivityT = enT): EventText
       return {
         icon: AlertTriangle,
         tone: 'destructive',
-        summary: t('findings.activity.event.aiTriageFailed', 'could not finish AI triage'),
+        summary: t('findings.activity.event.aiTriageFailed', 'could not finish the AI check'),
         detail: str(m.error_message),
       }
     case 'tracker_status_changed': {
@@ -740,10 +765,14 @@ export function commentToItem(
     commentId: c.id,
     at: c.created_at,
     actor: via
-      ? labeledActor(via, { id: c.author_id, name: c.author_name || c.author_email }, t)
+      ? labeledActor(
+          via,
+          { id: c.author_id, name: c.author_name || actorDisplayName(t, undefined, true) },
+          t
+        )
       : {
           id: c.author_id,
-          name: c.author_name || c.author_email || t('findings.activity.actor.someone', 'Someone'),
+          name: c.author_name || actorDisplayName(t, undefined, !!c.author_id),
           kind: 'user',
         },
     body: c.content,

@@ -57,7 +57,9 @@ type Asset struct {
 	tagChange             *tag.Change // ChangeTags since load: written against the stored list
 	// expected is what the stored row must still hold when this copy is
 	// written (ExpectStored).
-	expected   map[string]string
+	expected map[string]string
+	// loaded is this copy as the store read it (RememberLoaded).
+	loaded     *loadedCopy
 	properties map[string]any // All asset properties (merged metadata + properties)
 
 	// External provider info

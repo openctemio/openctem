@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -233,8 +234,13 @@ func (r *VEXStatementRepository) List(ctx context.Context, f vex.Filter, page pa
 	return pagination.NewResult(out, total, page), nil
 }
 
-func (r *VEXStatementRepository) queryStatements(ctx context.Context, query string, args ...any) ([]*vex.Statement, error) {
-	rows, err := r.db.QueryContext(ctx, query, args...)
+// vexQueryer reads outside or inside a transaction.
+type vexQueryer interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+}
+
+func queryStatements(ctx context.Context, q vexQueryer, query string, args ...any) ([]*vex.Statement, error) {
+	rows, err := q.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("query vex statements: %w", err)
 	}
@@ -255,10 +261,14 @@ func (r *VEXStatementRepository) queryStatements(ctx context.Context, query stri
 
 // ActiveForProducts returns the tenant's unexpired statements about the packages.
 func (r *VEXStatementRepository) ActiveForProducts(ctx context.Context, tenantID shared.ID, productIDs []shared.ID, now time.Time) ([]*vex.Statement, error) {
+	return activeForProducts(ctx, r.db, tenantID, productIDs, now)
+}
+
+func activeForProducts(ctx context.Context, q vexQueryer, tenantID shared.ID, productIDs []shared.ID, now time.Time) ([]*vex.Statement, error) {
 	if len(productIDs) == 0 {
 		return nil, nil
 	}
-	return r.queryStatements(ctx, `SELECT `+vexStatementColumns+`
+	return queryStatements(ctx, q, `SELECT `+vexStatementColumns+`
 		FROM vex_statements s
 		WHERE s.tenant_id = $1 AND s.product_id = ANY($2::uuid[])
 		  AND (s.expires_at IS NULL OR s.expires_at > $3)`,
@@ -278,7 +288,7 @@ func (r *VEXStatementRepository) TenantHasActive(ctx context.Context, tenantID s
 
 // DueForExpiry returns expired statements of every tenant not yet withdrawn.
 func (r *VEXStatementRepository) DueForExpiry(ctx context.Context, now time.Time, limit int) ([]*vex.Statement, error) {
-	return r.queryStatements(ctx, `SELECT `+vexStatementColumns+`
+	return queryStatements(ctx, r.db, `SELECT `+vexStatementColumns+`
 		FROM vex_statements s
 		WHERE s.expires_at IS NOT NULL AND s.expires_at <= $1 AND s.expired_at IS NULL
 		ORDER BY s.expires_at, s.id
@@ -308,8 +318,8 @@ var findingRefSelect = `
 	FROM findings f
 	JOIN software_versions v ON v.id = f.component_id`
 
-func (r *VEXStatementRepository) queryFindingRefs(ctx context.Context, query string, args ...any) ([]vex.FindingRef, error) {
-	rows, err := r.db.QueryContext(ctx, query, args...)
+func queryFindingRefs(ctx context.Context, q vexQueryer, query string, args ...any) ([]vex.FindingRef, error) {
+	rows, err := q.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("query vex findings: %w", err)
 	}
@@ -348,7 +358,7 @@ func (r *VEXStatementRepository) queryFindingRefs(ctx context.Context, query str
 // CandidateFindings returns findings the subject may cover.
 func (r *VEXStatementRepository) CandidateFindings(ctx context.Context, tenantID, productID shared.ID, vulnID string,
 	assetID *shared.ID, after shared.ID, limit int) ([]vex.FindingRef, error) {
-	return r.queryFindingRefs(ctx, findingRefSelect+`
+	return queryFindingRefs(ctx, r.db, findingRefSelect+`
 		WHERE f.tenant_id = $1 AND v.product_id = $2
 		  AND (upper(f.cve_id) = $3 OR $3 = ANY(f.cve_ids::text[]) OR upper(f.rule_id) = $3
 		       OR (jsonb_typeof(f.vulnerability_ids) = 'array' AND EXISTS (
@@ -363,7 +373,7 @@ func (r *VEXStatementRepository) CandidateFindings(ctx context.Context, tenantID
 // FindingsWithStatement returns the findings carrying the statement.
 func (r *VEXStatementRepository) FindingsWithStatement(ctx context.Context, tenantID, statementID shared.ID,
 	after shared.ID, limit int) ([]vex.FindingRef, error) {
-	return r.queryFindingRefs(ctx, findingRefSelect+`
+	return queryFindingRefs(ctx, r.db, findingRefSelect+`
 		WHERE f.tenant_id = $1 AND f.vex_statement_id = $2 AND f.id > $3::uuid
 		ORDER BY f.id
 		LIMIT $4`,
@@ -375,26 +385,32 @@ func (r *VEXStatementRepository) FindingsByFingerprints(ctx context.Context, ten
 	if len(fingerprints) == 0 {
 		return nil, nil
 	}
-	return r.queryFindingRefs(ctx, findingRefSelect+`
+	return queryFindingRefs(ctx, r.db, findingRefSelect+`
 		WHERE f.tenant_id = $1 AND f.fingerprint = ANY($2::text[])`,
 		tenantID.String(), pq.Array(fingerprints))
 }
 
 // WriteEffects applies the effects in one transaction.
-func (r *VEXStatementRepository) WriteEffects(ctx context.Context, tenantID shared.ID, effects []vex.Effect) (moved, requested []shared.ID, err error) {
+func (r *VEXStatementRepository) WriteEffects(ctx context.Context, tenantID shared.ID, effects []vex.Effect, force vex.InForce) (vex.EffectResult, error) {
 	if len(effects) == 0 {
-		return nil, nil, nil
+		return vex.EffectResult{}, nil
 	}
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
-		return nil, nil, fmt.Errorf("begin vex effects: %w", err)
+		return vex.EffectResult{}, fmt.Errorf("begin vex effects: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	moved = make([]shared.ID, 0, len(effects))
+	var out vex.EffectResult
 	attempted := make([]shared.ID, 0, len(effects))
 	for i := range effects {
 		attempted = append(attempted, effects[i].FindingID)
 	}
+	// Requests before findings, the order an approval locks them in.
+	waiting, err := lockStatementRequests(ctx, tx, tenantID, "finding_id", attempted)
+	if err != nil {
+		return vex.EffectResult{}, err
+	}
+	written := make(map[shared.ID]bool, len(effects))
 	for i := range effects {
 		e := &effects[i]
 		var (
@@ -439,21 +455,24 @@ func (r *VEXStatementRepository) WriteEffects(ctx context.Context, tenantID shar
 			tenantID.String(), e.FindingID.String(), status, just, statement, source, at, stmtID,
 			newStatus, e.Resolution, e.ClosureReason, e.OldStatus, e.Verification)
 		if err != nil {
-			return nil, nil, fmt.Errorf("write vex effect: %w", err)
+			return vex.EffectResult{}, fmt.Errorf("write vex effect: %w", err)
 		}
 		n, _ := res.RowsAffected()
+		if n > 0 {
+			written[e.FindingID] = true
+		}
 		if n > 0 && e.RequestFalsePositive {
 			ids, err := insertVEXFalsePositiveRequests(ctx, tx, tenantID, []string{e.FindingID.String()},
 				e.Resolution, e.ClosureReason, "system: VEX statement",
 				"An organization VEX statement says the component is not affected; a person decides")
 			if err != nil {
-				return nil, nil, err
+				return vex.EffectResult{}, err
 			}
-			requested = append(requested, ids...)
+			out.Requested = append(out.Requested, ids...)
 		}
 		if n > 0 && e.HeldByKeepOpen {
 			if err := noteStatementHeldByKeepOpen(ctx, tx, tenantID, e.FindingID); err != nil {
-				return nil, nil, err
+				return vex.EffectResult{}, err
 			}
 		}
 		if n == 0 || !e.Changes() {
@@ -461,7 +480,7 @@ func (r *VEXStatementRepository) WriteEffects(ctx context.Context, tenantID shar
 		}
 		// The finding's ticket status push, queued with the move.
 		if err := enqueueContextJobsForTx(ctx, tx, attempted, []shared.ID{e.FindingID}); err != nil {
-			return nil, nil, err
+			return vex.EffectResult{}, err
 		}
 		reason := "vex_statement_withdrawn"
 		var sid any
@@ -476,14 +495,18 @@ func (r *VEXStatementRepository) WriteEffects(ctx context.Context, tenantID shar
 					'vex_statement_id', $6::text, 'closure_reason', NULLIF($7, '')),
 				'auto', NOW())`,
 			tenantID.String(), e.FindingID.String(), e.OldStatus, e.NewStatus, reason, sid, e.ClosureReason); err != nil {
-			return nil, nil, fmt.Errorf("record vex activity: %w", err)
+			return vex.EffectResult{}, fmt.Errorf("record vex activity: %w", err)
 		}
-		moved = append(moved, e.FindingID)
+		out.Moved = append(out.Moved, e.FindingID)
+	}
+	waiting = slices.DeleteFunc(waiting, func(w waitingRequest) bool { return !written[w.finding] })
+	if out.Withdrawn, err = settleStatementRequests(ctx, tx, tenantID, waiting, force); err != nil {
+		return vex.EffectResult{}, err
 	}
 	if err := tx.Commit(); err != nil {
-		return nil, nil, fmt.Errorf("commit vex effects: %w", err)
+		return vex.EffectResult{}, fmt.Errorf("commit vex effects: %w", err)
 	}
-	return moved, requested, nil
+	return out, nil
 }
 
 // noteStatementHeldByKeepOpen says on the timeline that a statement calls the

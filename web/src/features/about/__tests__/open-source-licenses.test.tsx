@@ -165,4 +165,16 @@ describe('OpenSourceLicenses', () => {
     expect(columns).toHaveAttribute('aria-hidden', 'true')
     expect(columns).toHaveTextContent('Component')
   })
+
+  it('wraps a long license expression instead of cutting it off', async () => {
+    const license = 'MIT AND ISC AND BSD-3-Clause'
+    renderPage(
+      async () => apiDoc,
+      async () => ({ ...webDoc, packages: [{ ...webDoc.packages[0], license }] })
+    )
+    const text = within(await screen.findByTestId('licenses-list')).getByText(license)
+    expect(text).not.toHaveClass('truncate')
+    // A chip stays on one line, so an expression is plain text.
+    expect(text.closest('[data-slot="badge"]')).toBeNull()
+  })
 })

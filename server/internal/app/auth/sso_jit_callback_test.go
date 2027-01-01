@@ -34,10 +34,20 @@ import (
 
 type cbIPRepo struct {
 	identityproviderdom.Repository
-	ip *identityproviderdom.IdentityProvider
+	ip    *identityproviderdom.IdentityProvider
+	reads *int
 }
 
+// cbOffAfterReads turns the connection off after that many reads (0: never).
+var cbOffAfterReads int
+
 func (r cbIPRepo) GetByTenantAndProvider(_ context.Context, _ string, _ identityproviderdom.Provider) (*identityproviderdom.IdentityProvider, error) {
+	if r.reads != nil {
+		*r.reads++
+		if cbOffAfterReads > 0 && *r.reads > cbOffAfterReads {
+			r.ip.SetActive(false)
+		}
+	}
 	return r.ip, nil
 }
 
@@ -129,6 +139,8 @@ type mockOktaIdP struct {
 	nonce string
 	// authTime, when set, is the id_token auth_time claim.
 	authTime *jwtv5.NumericDate
+	// userInfoSub, when set, replaces the userinfo answer's sub ("" = none).
+	userInfoSub *string
 }
 
 // mockOkta serves the token, userinfo and JWKS endpoints for one email.
@@ -179,11 +191,24 @@ func mockOkta(t *testing.T, email string, mode idTokenMode) *mockOktaIdP {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
-		_ = json.NewEncoder(w).Encode(map[string]any{"email": email, "email_verified": true, "name": "JIT Person"})
+		body := map[string]any{"sub": "okta-sub-" + email, "email": email, "email_verified": true, "name": "JIT Person"}
+		setUserInfoSub(body, idp.userInfoSub)
+		_ = json.NewEncoder(w).Encode(body)
 	})
 	idp.srv = httptest.NewTLSServer(mux)
 	t.Cleanup(idp.srv.Close)
 	return idp
+}
+
+// setUserInfoSub applies a test's override to a userinfo answer.
+func setUserInfoSub(body map[string]any, override *string) {
+	switch {
+	case override == nil:
+	case *override == "":
+		delete(body, "sub")
+	default:
+		body["sub"] = *override
+	}
 }
 
 // cbSignInRecorder, when set by a test, is wired into the callback fixture.
@@ -224,7 +249,7 @@ func runOktaCallbackWith(t *testing.T, email string, verified map[string]bool, a
 		AccessTokenDuration: time.Minute, RefreshTokenDuration: time.Hour, SessionDuration: time.Hour,
 		AllowedRedirectURIs: []string{"https://app.example.com/auth/sso/callback"},
 	}
-	svc := NewSSOService(cbIPRepo{ip: ip}, cbTenantRepo{t: tn}, users, cbSessionRepo{created: sessions}, cbRefreshRepo{}, enc, cfg, logger.NewNop())
+	svc := NewSSOService(cbIPRepo{ip: ip, reads: new(int)}, cbTenantRepo{t: tn}, users, cbSessionRepo{created: sessions}, cbRefreshRepo{}, enc, cfg, logger.NewNop())
 	svc.httpClient = idpSrv.Client() // trust the mock's TLS cert (SafeHTTPClient refuses loopback)
 	svc.oidcVerifier = newOIDCVerifier(idpSrv.Client(), logger.NewNop())
 	svc.SetTenantMemberRepo(stepMembers{members, svc})

@@ -20,7 +20,7 @@ left and bottom right. The other two corners stay open.
 | ![Framed figures, light](../images/visual-style/framed-figure-light.png) | ![Framed figures, dark](../images/visual-style/framed-figure-dark.png) |
 
 **Use it** for the figures that a chart is read against: the sources and outcomes
-beside the rings of the exposure flow.
+beside the rings of the exposure flow, and the figures of the key figures card.
 
 **Do not use it** around a chart, a ring, a list, a table or a whole widget, or
 on every box of a page: it then stops pointing at anything. Do not add a second
@@ -102,26 +102,95 @@ for the result of a click (that is a toast), and not with two buttons.
 
 **Held by** `src/features/ai-access/components/__tests__/access-page.test.tsx`.
 
-## Permissions of one subject in a role
+## Soft frames inside a widget
 
-Permissions that belong to one subject stand together, whatever module the server
-keeps them in, in three parts: use it, its knowledge, manage it. Each has a name in
-plain words and one line that says what it lets a person do.
+The widget card is the only frame. Inside it, space and a light tint group
+things, and a soft line divides them.
 
-| Light                                                                     | Dark                                                                    |
-| ------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| ![AI in a role, light](../images/visual-style/permission-group-light.png) | ![AI in a role, dark](../images/visual-style/permission-group-dark.png) |
+| Light                                                               | Dark                                                              |
+| ------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| ![Soft frames, light](../images/visual-style/soft-frames-light.png) | ![Soft frames, dark](../images/visual-style/soft-frames-dark.png) |
 
-**Use it** for a subject whose permissions somebody chooses together, as for AI. If
-the role alone is not enough, the notice above stands first in the group. The last
-line says what stays with owners and administrators.
+**Use it** for every group, row, chip and status in a widget: a chip has a tint
+or nothing, a divider is `--border-subtle`, a status is its icon and words.
 
-**Do not use it** for a subject with one or two permissions, and never show the
-code of a permission. One the page does not know stands under "Manage": it is never
-left out.
+**Do not use it** to hide a meaning. A dashed box that says something is missing
+or can be added, a dashed or coloured line that says a source is stale or
+failed, the thin edge of the posture grade and the edge of a surface that floats
+(popover, tooltip) stay.
 
-**Component**: `AIPermissionGroup` in
-`src/features/access-control/components/ai-permission-group.tsx`. The same list
-without checkboxes says what a role holds.
+**Component and tokens**: the widget components of the dashboard kit,
+inside `WidgetFrame` from
+`src/components/dashboard-kit/widget-frame.tsx`; `--muted` and
+`--border-subtle`.
 
-**Held by** `src/features/access-control/components/__tests__/ai-permission-group.test.tsx`.
+**Held by** `src/components/dashboard-kit/__tests__/soft-frames.test.ts`.
+
+## Key figures card
+
+One figure leads with its split: a bar and a link for each part. The others
+stand beside it, each in the logo corners; past SLA comes first.
+
+| Light                                                               | Dark                                                              |
+| ------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| ![Key figures, light](../images/visual-style/key-figures-light.png) | ![Key figures, dark](../images/visual-style/key-figures-dark.png) |
+
+**Use it** for the few figures a dashboard opens with. The first leads only when
+it is made of parts; without a split every figure is framed alike.
+
+**Do not use it** for one figure beside its trend (that is a stat) or for a long
+list of figures. No change is shown without a previous value, and a figure that
+was not measured says so and has no link.
+
+**Component and tokens**: `KpiStripViz` in
+`src/components/dashboard-kit/story-viz.tsx`, with `FRAMED_FIGURE` and
+`framedOverdue(overdue)`; the bar uses `--viz-prio-0` and `--viz-prio-1`.
+
+**Held by** `src/components/dashboard-kit/__tests__/story-viz.test.tsx`.
+
+## Permission group in parts
+
+A group of permissions with consequences that differ, shown in the role sheets as
+one card with named parts, one row per permission (box, name, one line of what it
+opens) and a closing line on what no role can give. It adds no colour or shape of
+its own.
+
+**Use it** for the AI permissions.
+
+**Do not use it** for the other modules, which keep their row of chips, and do not
+give it a box that ticks the whole group.
+
+**Component and tokens**: `AIPermissionGroup` in
+`src/features/access-control/components/ai-permission-group.tsx`, on `--card`
+with `--border`; the notice is `NoticeRow`, the missing-permission line uses
+`--warning`.
+
+**Held by**
+`src/features/access-control/components/__tests__/role-ai-group.test.tsx`.
+
+## Organization chooser
+
+The organization a connection will work in, chosen where it is made: the
+consent page and the terminal code page.
+
+| Light                                                                                 | Dark                                                                                |
+| ------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| ![Organization chooser, light](../images/visual-style/organization-chooser-light.png) | ![Organization chooser, dark](../images/visual-style/organization-chooser-dark.png) |
+
+**Use it** when the next action belongs to one organization and the person is in
+several. It stands above the fields it applies to; with one organization there
+is no chooser. Search appears above six, and on a phone the list is a bottom
+sheet. An organization that will not open says why in its place, with one
+action.
+
+**Do not use it** to move around the console (that is the switcher in the
+sidebar) or to filter a list.
+
+**Component and tokens**: `OrganizationChooser` in
+`src/features/tenant/components/organization-chooser.tsx` and
+`OrganizationRefused` in
+`src/features/mcp-oauth/components/organization-refused.tsx`, with
+`useOrganizationChoice` from
+`src/features/mcp-oauth/lib/use-organization-choice.ts`.
+
+**Held by** `src/features/mcp-oauth/__tests__/device-organization.test.tsx`.

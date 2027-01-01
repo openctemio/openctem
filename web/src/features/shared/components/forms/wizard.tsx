@@ -40,7 +40,12 @@ import {
   DialogTitle,
   type DialogSize,
 } from '@/components/ui/dialog'
-import { TAB_CLASS, TAB_STRIP_CLASS, useTabStripScroll } from '@/components/ui/tab-strip'
+import {
+  TAB_CLASS,
+  TAB_STRIP_CLASS,
+  TabStripFrame,
+  useTabStripScroll,
+} from '@/components/ui/tab-strip'
 import { useTranslation } from '@/context/i18n-provider'
 import { cn } from '@/lib/utils'
 
@@ -139,27 +144,29 @@ export function WizardSteps<S extends string>({
       aria-label={label ?? t('common.wizard.steps')}
       data-slot="wizard-steps"
     >
-      <ol ref={stripRef} className={TAB_STRIP_CLASS}>
-        {steps.map((step, index) => {
-          const isCurrent = step.id === current
-          return (
-            <li key={step.id} className="flex shrink-0">
-              <button
-                type="button"
-                onClick={() => onStepChange?.(step.id)}
-                aria-current={isCurrent ? 'step' : undefined}
-                aria-label={nameOf(step)}
-                data-state={isCurrent ? 'active' : 'inactive'}
-                data-status={status[step.id]?.state ?? 'idle'}
-                className={TAB_CLASS}
-              >
-                <StepMark index={index} status={status[step.id]} />
-                <span>{step.label}</span>
-              </button>
-            </li>
-          )
-        })}
-      </ol>
+      <TabStripFrame>
+        <ol ref={stripRef} className={TAB_STRIP_CLASS}>
+          {steps.map((step, index) => {
+            const isCurrent = step.id === current
+            return (
+              <li key={step.id} className="flex shrink-0">
+                <button
+                  type="button"
+                  onClick={() => onStepChange?.(step.id)}
+                  aria-current={isCurrent ? 'step' : undefined}
+                  aria-label={nameOf(step)}
+                  data-state={isCurrent ? 'active' : 'inactive'}
+                  data-status={status[step.id]?.state ?? 'idle'}
+                  className={TAB_CLASS}
+                >
+                  <StepMark index={index} status={status[step.id]} />
+                  <span>{step.label}</span>
+                </button>
+              </li>
+            )
+          })}
+        </ol>
+      </TabStripFrame>
     </nav>
   )
 }

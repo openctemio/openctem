@@ -29,9 +29,9 @@ import { useTenant } from '@/context/tenant-provider'
 import { SETTINGS_ANCHOR_EVENT } from '@/config/settings-search'
 import { useUnsavedChangesGuard } from '@/hooks/use-unsaved-changes-guard'
 import { useUrlFilter } from '@/hooks/use-url-param'
-import { getErrorMessage } from '@/lib/api/error-handler'
+import { ApiClientError, getErrorMessage } from '@/lib/api/error-handler'
 import { useCanMutate, usePermissions } from '@/lib/permissions'
-import { SsoManagedNotice } from '@/features/sso/components/sso-managed-by-platform'
+import { OrganizationSSOSection } from '@/features/organization-sso'
 import { SSOChangeApprovals } from '@/features/sso-approvals/components/sso-change-approvals'
 import { useSSOChanges } from '@/features/sso-approvals/api/use-sso-changes'
 import { useTenantSettings, useUpdateSecuritySettings } from '../api/use-tenant-settings'
@@ -54,7 +54,7 @@ import { LastChanged } from './last-changed'
 import { PersonalAccountsCard } from './personal-accounts-card'
 import { LEGACY_STEP_UP, StepUpPolicyCard, stepUpLooser } from './step-up-policy-card'
 import { TrustedOrganizations } from './trusted-organizations'
-import { TwoFactorImpact, tightensTwoFactor } from './two-factor-impact'
+import { StricterTwoFactorDialog, tightensTwoFactor } from './two-factor-impact'
 
 type EmailVerificationMode = 'auto' | 'always'
 
@@ -305,7 +305,13 @@ export function SignInSettings() {
   const saved = useMemo(() => signInFormFrom(settings), [settings])
   const [form, setForm] = useState<SignInForm>(saved)
   const [ipError, setIpError] = useState<string | null>(null)
-  const [confirm, setConfirm] = useState<{ tab: SignInTab; keys: string[] } | null>(null)
+  const [confirm, setConfirm] = useState<{
+    tab: SignInTab
+    keys: string[]
+    stricter: boolean
+  } | null>(null)
+  // The server refused the rule: whoever saves it has no second factor yet.
+  const [ownRefused, setOwnRefused] = useState(false)
   const [saveError, setSaveError] = useState<SignInTab | null>(null)
   const [leaveTo, setLeaveTo] = useState<string | null>(null)
   const [revokeKeys, setRevokeKeys] = useState(false)
@@ -371,17 +377,21 @@ export function SignInSettings() {
   const discard = useCallback(
     (which: SignInTab) => {
       setForm((f) => withFields(f, saved, TAB_FIELDS[which]))
-      if (which === 'sign-in') {
-        setIpError(null)
-        setRevokeKeys(false)
-      }
+      if (which === 'sign-in') setIpError(null)
       setSaveError(null)
     },
     [saved]
   )
 
-  const doSave = async (which: SignInTab) => {
+  const closeConfirm = () => {
     setConfirm(null)
+    setOwnRefused(false)
+    setRevokeKeys(false)
+  }
+
+  const doSave = async (which: SignInTab) => {
+    // The question about a stricter rule stays open until the answer is known.
+    if (!confirm?.stricter) setConfirm(null)
     if (which === 'sign-in') setIpError(null)
     setSaveError(null)
     const next = withFields(saved, form, TAB_FIELDS[which])
@@ -403,7 +413,7 @@ export function SignInSettings() {
           ? { revoke_api_keys_without_factor: true }
           : {}),
       })
-      if (which === 'sign-in') setRevokeKeys(false)
+      closeConfirm()
       const ended = result?.access_ended
       if (result) await mutate(result, { revalidate: false })
       toast.success(
@@ -427,6 +437,15 @@ export function SignInSettings() {
         )
       }
     } catch (err) {
+      if (
+        confirm?.stricter &&
+        err instanceof ApiClientError &&
+        err.code === 'TWO_FACTOR_SET_UP_YOURS_FIRST'
+      ) {
+        setOwnRefused(true)
+        return
+      }
+      closeConfirm()
       // The API refuses an allowlist that would lock the saver out: show it
       // next to the field, not only in a toast.
       if (isIpLockoutError(err)) setIpError(err.message)
@@ -438,8 +457,10 @@ export function SignInSettings() {
   }
 
   const handleSave = (which: SignInTab) => {
-    const loosened = looseningsOf(saved, withFields(saved, form, TAB_FIELDS[which]))
-    if (loosened.length > 0) setConfirm({ tab: which, keys: loosened })
+    const next = withFields(saved, form, TAB_FIELDS[which])
+    const keys = looseningsOf(saved, next)
+    const stricter = tightensTwoFactor(saved, next)
+    if (stricter || keys.length > 0) setConfirm({ tab: which, keys, stricter })
     else void doSave(which)
   }
 
@@ -591,16 +612,6 @@ export function SignInSettings() {
               onCheckedChange={(v) => patchForm({ sso_require_mfa_evidence: v })}
               disabled={disabled}
             />
-            {!disabled && tightensTwoFactor(saved, form) && (
-              <SettingsBlock>
-                <TwoFactorImpact
-                  tenantId={tenantId}
-                  rule={form}
-                  revokeKeys={revokeKeys}
-                  onRevokeKeysChange={setRevokeKeys}
-                />
-              </SettingsBlock>
-            )}
           </SettingsSection>
 
           <StepUpPolicyCard
@@ -675,7 +686,7 @@ export function SignInSettings() {
             disabled={disabled}
           />
 
-          <SsoManagedNotice />
+          <OrganizationSSOSection />
 
           <p className="flex items-center gap-2 text-dense text-muted-foreground">
             <ShieldHalf className="size-4 shrink-0" aria-hidden />
@@ -780,8 +791,24 @@ export function SignInSettings() {
         </TabsContent>
       </Tabs>
 
+      {confirm?.stricter && (
+        <StricterTwoFactorDialog
+          tenantId={tenantId}
+          saved={saved}
+          rule={withFields(saved, form, TAB_FIELDS[confirm.tab])}
+          weaker={confirm.keys.map((k) => t(`org.auth.loosen.${k}`, LOOSENING_TEXT[k] ?? k))}
+          ownRefused={ownRefused}
+          saving={isUpdating}
+          revokeKeys={revokeKeys}
+          onRevokeKeysChange={setRevokeKeys}
+          onCancel={closeConfirm}
+          onConfirm={() => void doSave(confirm.tab)}
+          onOwnSetUp={() => setOwnRefused(false)}
+        />
+      )}
+
       <ConfirmDialog
-        open={confirm !== null}
+        open={confirm !== null && !confirm.stricter}
         onOpenChange={(open) => !open && setConfirm(null)}
         destructive
         title={t('org.auth.loosen.title', 'Weaken sign-in security?')}

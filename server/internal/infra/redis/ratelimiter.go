@@ -396,6 +396,15 @@ func (a *MiddlewareAdapter) Allow(ctx context.Context, key string) (*MiddlewareR
 	}, nil
 }
 
+// AllowN consumes n requests, all of them or none.
+func (a *MiddlewareAdapter) AllowN(ctx context.Context, key string, n int) (*MiddlewareRateLimitResult, error) {
+	result, err := a.limiter.AllowN(ctx, key, n)
+	if err != nil {
+		return nil, err
+	}
+	return &MiddlewareRateLimitResult{Allowed: result.Allowed, Remaining: result.Remaining, ResetAt: result.ResetAt, RetryAt: result.RetryAt}, nil
+}
+
 // Limit returns the configured maximum requests per window.
 func (a *MiddlewareAdapter) Limit() int {
 	return a.limiter.Limit()

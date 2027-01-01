@@ -23,6 +23,7 @@ import { Label } from '@/components/ui/label'
 import { useTranslation } from '@/context/i18n-provider'
 import { FilePicker } from '@/features/shared'
 import { getErrorMessage } from '@/lib/api/error-handler'
+import { formatLocalized } from '@/lib/format-date'
 import { importSbom } from '../api/hooks'
 import type { SbomImportResult } from '../api/types'
 import { AssetChooser, type ChosenAsset } from './asset-chooser'
@@ -45,11 +46,23 @@ function fileText(file: File): Promise<string> {
 export async function readSbomFile(file: File): Promise<unknown> {
   if (file.size > MAX_SBOM_BYTES) throw new Error('too_large')
   const text = await fileText(file)
+  let doc: unknown
   try {
-    return JSON.parse(text)
+    doc = JSON.parse(text)
   } catch {
     throw new Error('not_json')
   }
+  // The API refuses the same files, but only in English. Like the API, the
+  // names are read in any case; the two are tested on the same examples
+  // (server/internal/app/asset/testdata/sbom_formats.json).
+  const fields = doc && typeof doc === 'object' && !Array.isArray(doc) ? Object.entries(doc) : []
+  const field = (name: string): unknown => fields.find(([k]) => k.toLowerCase() === name)?.[1]
+  const bomFormat = field('bomformat')
+  const spdxVersion = field('spdxversion')
+  if (typeof bomFormat === 'string' && bomFormat.toLowerCase() === 'cyclonedx') return doc
+  if (typeof spdxVersion !== 'string' || !spdxVersion) throw new Error('unknown_format')
+  if (!spdxVersion.startsWith('SPDX-2.')) throw new Error('spdx_version')
+  return doc
 }
 
 export function SbomImportDialog({
@@ -86,15 +99,29 @@ export function SbomImportDialog({
     }
   }, [open, initialAsset])
 
-  const fileError = (e: unknown) =>
-    e instanceof Error && e.message === 'too_large'
-      ? t('components.import.tooLarge', 'The file is larger than 50 MB.')
-      : e instanceof Error && e.message === 'not_json'
-        ? t(
-            'components.import.notJson',
-            'The file is not valid JSON (CycloneDX or SPDX JSON is expected).'
-          )
-        : getErrorMessage(e, t('components.import.failed', 'The SBOM could not be read.'))
+  const fileError = (e: unknown) => {
+    switch (e instanceof Error ? e.message : '') {
+      case 'too_large':
+        return t('components.import.tooLarge', 'The file is larger than 50 MB.')
+      case 'not_json':
+        return t(
+          'components.import.notJson',
+          'The file is not valid JSON (CycloneDX or SPDX JSON is expected).'
+        )
+      case 'unknown_format':
+        return t(
+          'components.import.unknownFormat',
+          'This file is not a CycloneDX or SPDX package list.'
+        )
+      case 'spdx_version':
+        return t(
+          'components.import.spdxVersion',
+          'This SPDX version is not supported. Use SPDX 2.2 or 2.3 in JSON, or CycloneDX.'
+        )
+      default:
+        return getErrorMessage(e, t('components.import.failed', 'The SBOM could not be read.'))
+    }
+  }
 
   const preview = async () => {
     setTried(true)
@@ -254,6 +281,53 @@ function Stat({ label, value }: { label: string; value: number | string }) {
   )
 }
 
+/** When the list was made, whether a newer one was kept, and what it can prove. */
+function ListFacts({ result }: { result: SbomImportResult }) {
+  const { t, locale } = useTranslation()
+  const known = result.older?.known_list_at
+  const older = {
+    date: formatLocalized(known, locale, { time: true }),
+    count: result.older?.older_lists_skipped ?? 0,
+  }
+  return (
+    <div className="space-y-1 text-sm text-muted-foreground">
+      <p>
+        {result.observed_at
+          ? t('components.import.madeAt', 'This list was made on {date}.', {
+              date: formatLocalized(result.observed_at, locale, { time: true }),
+            })
+          : t(
+              'components.import.noTime',
+              'This file does not say when it was made. Only the time of the import is known.'
+            )}
+      </p>
+      {known && (
+        <p className="text-foreground">
+          {result.dry_run
+            ? t(
+                'components.import.olderPreview',
+                'This list is older than the one from {date}. {count, plural, one {# file will be left as it is} other {# files will be left as they are}}.',
+                older
+              )
+            : t(
+                'components.import.older',
+                'This list is older than the one from {date}. {count, plural, one {# file was left as it was} other {# files were left as they were}}.',
+                older
+              )}
+        </p>
+      )}
+      {!result.complete && (
+        <p>
+          {t(
+            'components.import.notComplete',
+            'This file does not say that it is complete, so it cannot prove that something is gone.'
+          )}
+        </p>
+      )}
+    </div>
+  )
+}
+
 export function ImportSummary({
   result,
   assetName,
@@ -324,6 +398,7 @@ export function ImportSummary({
           )}
         </p>
       )}
+      <ListFacts result={result} />
       {result.ecosystems.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
           {result.ecosystems.map((e) => (

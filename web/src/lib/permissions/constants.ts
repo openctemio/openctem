@@ -452,6 +452,30 @@ export const ADMIN_ONLY_PERMISSIONS: readonly string[] = [
 ]
 
 /**
+ * Permissions that recruit people, hand out roles, read stored secrets or
+ * reconfigure the organization. No bulk button of the role editor ticks them.
+ * Mirrors server/pkg/domain/permission/privileged.go.
+ */
+export const PRIVILEGED_PERMISSIONS: readonly string[] = [
+  Permission.MembersInvite,
+  Permission.MembersWrite,
+  Permission.ServiceAccountsManage,
+  Permission.GroupsWrite,
+  Permission.GroupsMembers,
+  Permission.GroupsAssets,
+  Permission.RolesWrite,
+  Permission.RolesDelete,
+  Permission.RolesAssign,
+  Permission.ApiKeysWrite,
+  Permission.SecretStoreRead,
+  Permission.SecretStoreWrite,
+  Permission.IntegrationsManage,
+  Permission.ScmConnectionsWrite,
+  Permission.SettingsWrite,
+  Permission.AIAccessManage,
+]
+
+/**
  * All permission values as an array
  */
 export const AllPermissions = Object.values(Permission)
@@ -837,8 +861,8 @@ export const PermissionLabels: Partial<Record<PermissionString, string>> = {
   [Permission.ThreatIntelWrite]: 'Manage Threat Intel',
 
   // AI Triage
-  [Permission.AITriageRead]: 'View AI Triage',
-  [Permission.AITriageTrigger]: 'Trigger AI Triage',
+  [Permission.AITriageRead]: 'See what AI read and what it cost',
+  [Permission.AITriageTrigger]: 'Give findings to AI',
   [Permission.AIWorkTake]: 'Give Work to Own AI Agents',
   [Permission.AIKnowledgeRead]: 'View AI Knowledge',
   [Permission.AIKnowledgeManage]: 'Manage AI Knowledge',

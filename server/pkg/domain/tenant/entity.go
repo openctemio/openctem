@@ -35,8 +35,8 @@ type Tenant struct {
 
 // NewTenant creates a new Tenant entity.
 func NewTenant(name, slug, createdBy string) (*Tenant, error) {
-	if name == "" {
-		return nil, fmt.Errorf("%w: name is required", shared.ErrValidation)
+	if err := checkName(name); err != nil {
+		return nil, err
 	}
 	if slug == "" {
 		return nil, fmt.Errorf("%w: slug is required", shared.ErrValidation)
@@ -172,10 +172,30 @@ func (t *Tenant) UpdatedAt() time.Time {
 	return t.updatedAt
 }
 
-// UpdateName updates the tenant name.
-func (t *Tenant) UpdateName(name string) error {
-	if name == "" {
+// checkName refuses a name that is empty to the eye and one with characters
+// nobody sees (visibleName): line breaks, direction controls and zero-width
+// characters can turn a sentence that holds the name into another one, or make
+// two names look the same. Letters that look alike remain, and names are not
+// unique: a name never proves which organization it is.
+func checkName(name string) error {
+	visible := visibleName(name)
+	if strings.TrimSpace(visible) == "" {
 		return fmt.Errorf("%w: name is required", shared.ErrValidation)
+	}
+	if visible != name || strings.ContainsAny(name, "\t\n\u2028\u2029") {
+		return fmt.Errorf("%w: the name has hidden characters; type it again without them", shared.ErrValidation)
+	}
+	return nil
+}
+
+// UpdateName updates the tenant name. The name it already has is always
+// accepted, also one from before checkName.
+func (t *Tenant) UpdateName(name string) error {
+	if name == t.name && name != "" {
+		return nil
+	}
+	if err := checkName(name); err != nil {
+		return err
 	}
 	t.name = name
 	t.updatedAt = time.Now().UTC()

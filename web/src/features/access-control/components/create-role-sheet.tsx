@@ -45,14 +45,13 @@ import {
   Database,
   Eraser,
 } from 'lucide-react'
+import { AI_MODULE_ID } from '@/features/access-control/lib/ai-permissions'
+import { AIPermissionGroup } from './ai-permission-group'
 import {
-  moduleDisplayName,
   permissionDisplayDescription,
   permissionDisplayName,
   permissionMatches,
 } from '@/features/access-control/lib/permission-text'
-import { AI_MODULE } from '../lib/ai-permissions'
-import { AIPermissionGroup } from './ai-permission-group'
 import { cn } from '@/lib/utils'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import {
@@ -144,9 +143,7 @@ export function CreateRoleSheet({ open, onOpenChange, onSuccess }: CreateRoleShe
         permissions: module.permissions.filter((p) => permissionMatches(t, p, query)),
       }))
       .filter(
-        (module) =>
-          module.permissions.length > 0 ||
-          moduleDisplayName(t, module).toLowerCase().includes(query)
+        (module) => module.permissions.length > 0 || module.name.toLowerCase().includes(query)
       )
   }, [permissionModules, searchQuery, t])
 
@@ -502,6 +499,19 @@ export function CreateRoleSheet({ open, onOpenChange, onSuccess }: CreateRoleShe
                           getModuleSelectionState(module)
                         const isExpanded = expandedModules.has(module.id) || searchQuery.length > 0
 
+                        if (module.id === AI_MODULE_ID) {
+                          return (
+                            <AIPermissionGroup
+                              key={module.id}
+                              module={module}
+                              selected={form.permissions}
+                              onToggle={togglePermission}
+                              open={isExpanded}
+                              onOpenChange={() => toggleModule(module.id)}
+                            />
+                          )
+                        }
+
                         return (
                           <Collapsible
                             key={module.id}
@@ -526,9 +536,7 @@ export function CreateRoleSheet({ open, onOpenChange, onSuccess }: CreateRoleShe
                                         isExpanded && 'rotate-90'
                                       )}
                                     />
-                                    <span className="font-medium text-sm">
-                                      {moduleDisplayName(t, module)}
-                                    </span>
+                                    <span className="font-medium text-sm">{module.name}</span>
                                     <Badge
                                       variant={selectedCount > 0 ? 'default' : 'secondary'}
                                       className="text-xs font-mono ms-auto"
@@ -547,57 +555,47 @@ export function CreateRoleSheet({ open, onOpenChange, onSuccess }: CreateRoleShe
                                       {module.description}
                                     </p>
                                   )}
-                                  {module.id === AI_MODULE ? (
-                                    <div className="ms-6">
-                                      <AIPermissionGroup
-                                        permissions={module.permissions}
-                                        held={form.permissions}
-                                        onToggle={togglePermission}
-                                      />
-                                    </div>
-                                  ) : (
-                                    <div className="flex flex-wrap gap-2 ms-6">
-                                      {module.permissions.map((permission) => {
-                                        const type = permissionKind(permission)
-                                        const config = permissionTypeConfig[type]
-                                        const isSelected = form.permissions.includes(permission.id)
-                                        const Icon = config.icon
+                                  <div className="flex flex-wrap gap-2 ms-6">
+                                    {module.permissions.map((permission) => {
+                                      const type = permissionKind(permission)
+                                      const config = permissionTypeConfig[type]
+                                      const isSelected = form.permissions.includes(permission.id)
+                                      const Icon = config.icon
 
-                                        return (
-                                          <TooltipProvider key={permission.id}>
-                                            <Tooltip>
-                                              <TooltipTrigger asChild>
-                                                <button
-                                                  onClick={() => togglePermission(permission.id)}
-                                                  className={cn(
-                                                    'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium transition-all border',
-                                                    isSelected
-                                                      ? `${config.bgColor} ${config.color} border-current`
-                                                      : 'bg-muted/50 text-muted-foreground border-transparent hover:bg-muted'
-                                                  )}
-                                                >
-                                                  {isSelected ? (
-                                                    <Check className="h-3 w-3" />
-                                                  ) : (
-                                                    <Icon className="h-3 w-3" />
-                                                  )}
-                                                  {permissionDisplayName(t, permission)}
-                                                </button>
-                                              </TooltipTrigger>
-                                              <TooltipContent side="top" className="max-w-xs">
-                                                <p className="font-mono text-xs">{permission.id}</p>
-                                                {permission.description && (
-                                                  <p className="text-xs mt-1">
-                                                    {permissionDisplayDescription(t, permission)}
-                                                  </p>
+                                      return (
+                                        <TooltipProvider key={permission.id}>
+                                          <Tooltip>
+                                            <TooltipTrigger asChild>
+                                              <button
+                                                onClick={() => togglePermission(permission.id)}
+                                                className={cn(
+                                                  'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium transition-all border',
+                                                  isSelected
+                                                    ? `${config.bgColor} ${config.color} border-current`
+                                                    : 'bg-muted/50 text-muted-foreground border-transparent hover:bg-muted'
                                                 )}
-                                              </TooltipContent>
-                                            </Tooltip>
-                                          </TooltipProvider>
-                                        )
-                                      })}
-                                    </div>
-                                  )}
+                                              >
+                                                {isSelected ? (
+                                                  <Check className="h-3 w-3" />
+                                                ) : (
+                                                  <Icon className="h-3 w-3" />
+                                                )}
+                                                {permissionDisplayName(t, permission)}
+                                              </button>
+                                            </TooltipTrigger>
+                                            <TooltipContent side="top" className="max-w-xs">
+                                              <p className="font-mono text-xs">{permission.id}</p>
+                                              {permission.description && (
+                                                <p className="text-xs mt-1">
+                                                  {permissionDisplayDescription(t, permission)}
+                                                </p>
+                                              )}
+                                            </TooltipContent>
+                                          </Tooltip>
+                                        </TooltipProvider>
+                                      )
+                                    })}
+                                  </div>
                                 </div>
                               </CollapsibleContent>
                             </div>
@@ -667,7 +665,7 @@ export function CreateRoleSheet({ open, onOpenChange, onSuccess }: CreateRoleShe
                       ([moduleId, { module, permissions }]) => (
                         <div key={moduleId} className="space-y-1.5">
                           <div className="flex items-center justify-between">
-                            <p className="text-xs font-medium">{moduleDisplayName(t, module)}</p>
+                            <p className="text-xs font-medium">{module.name}</p>
                             <Badge variant="outline" className="text-xs h-5">
                               {permissions.length}
                             </Badge>

@@ -230,6 +230,17 @@ type Repository interface {
 	// when the server runs it again (Failure).
 	MarkFailed(ctx context.Context, id shared.ID, f Failure) error
 
+	// ListStranded lists at most limit unfinished reports that nothing works
+	// on any more: no job of them waits or runs, a job is dead or the finish
+	// was cut off, and nothing changed for idle.
+	ListStranded(ctx context.Context, idle time.Duration, limit int) ([]FailedReport, error)
+
+	// FailStranded marks a report failed like MarkFailed, only while it is
+	// still stranded. It failed when it last changed, not when somebody
+	// noticed: what is kept and run again counts from there. False when it is
+	// not stranded (any more).
+	FailStranded(ctx context.Context, rep FailedReport, idle time.Duration, f Failure) (bool, error)
+
 	// RunAgain puts a failed report and its unfinished jobs back on the queue
 	// in one step. False when it is not failed (any more), a job of it still
 	// runs, or, for the server's own attempt, it is not due.

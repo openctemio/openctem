@@ -47,6 +47,7 @@ import { useListParams } from '@/hooks/use-list-params'
 import { accessStateOf } from '@/lib/api/access-state'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import { Permission, usePermissions } from '@/lib/permissions'
+import { formatRate } from '@/lib/format-metric'
 
 /** The types a suggestion can be changed to (the same list as before). */
 const SUGGESTION_TYPES = [
@@ -374,7 +375,7 @@ export function RelationshipSuggestionsQueue() {
         header: label.confidence,
         enableSorting: false,
         cell: ({ row }) => (
-          <span className="text-sm tabular-nums">{Math.round(row.original.confidence * 100)}%</span>
+          <span className="text-sm tabular-nums">{formatRate(row.original.confidence)}</span>
         ),
       },
       {
@@ -570,8 +571,8 @@ export function RelationshipSuggestionsQueue() {
               }
               meta={[
                 <span key="confidence" className="tabular-nums">
-                  {t('assets.suggestions.confidenceValue', 'Confidence {value}%', {
-                    value: Math.round(s.confidence * 100),
+                  {t('assets.suggestions.confidenceValue', 'Confidence {value}', {
+                    value: formatRate(s.confidence),
                   })}
                 </span>,
               ]}

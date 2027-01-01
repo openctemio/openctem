@@ -57,6 +57,7 @@ func newRSRig(t *testing.T) *rsRig {
 		r.assetB.String(), r.group.String())
 	pdb := &postgres.DB{DB: r.db}
 	r.sug = remediationapp.NewSuggestionService(postgres.NewRemediationSuggestionRepository(pdb), logger.NewNop())
+	r.sug.SetSecretPlaces(postgres.NewFindingRepository(pdb))
 	r.sug.SetNotifier(r.digest)
 	r.sug.SetDataScope(datascope.New(postgres.NewDataScopeRepository(pdb), func(ctx context.Context) datascope.Caller {
 		c, _ := ctx.Value(rtCallerKey{}).(datascope.Caller)

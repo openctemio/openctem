@@ -1,105 +1,153 @@
 'use client'
 
-import { useId } from 'react'
+import { ChevronRight } from 'lucide-react'
 
 import Link from '@/components/link'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { useTranslation } from '@/context/i18n-provider'
 import { useNotListed } from '@/features/ai-access/api/use-ai-access'
 import { NoticeRow } from '@/features/shared/components/notice-row'
-import { Permission as P, useHasPermission } from '@/lib/permissions'
-import { groupAIPermissions, usesAI } from '../lib/ai-permissions'
-import { permissionDisplayDescription, permissionDisplayName } from '../lib/permission-text'
-import type { Permission } from '../types'
+import { Permission, useHasPermission } from '@/lib/permissions'
+import { cn } from '@/lib/utils'
 
-const GROUP: Record<'use' | 'knowledge' | 'manage', string> = {
-  use: 'Use',
-  knowledge: 'Knowledge',
-  manage: 'Manage',
+import { AI_PARTS } from '../lib/ai-permissions'
+import { permissionDisplayDescription, permissionDisplayName } from '../lib/permission-text'
+import type { PermissionModule, Permission as PermissionRow } from '../types'
+
+/** With one of these a person uses AI, once they are on the list too. */
+const USES_AI: readonly string[] = [Permission.AITriageTrigger, Permission.AIWorkTake]
+
+interface AIPermissionGroupProps {
+  /** The AI module of the role editor, already narrowed by the search. */
+  module: PermissionModule
+  selected: readonly string[]
+  onToggle: (permissionId: string) => void
+  open: boolean
+  onOpenChange: () => void
+  /** A role that exists: the notice says how many of its people are not on the list. */
+  roleId?: string
 }
 
 /**
- * The permissions for AI in a role, as one group: to use it, its knowledge, and to
- * manage it (docs/specs/ai-rights.md). With `onToggle` each is a checkbox; without
- * it the list says what the role holds. That a person must also be on the list of
- * who can use AI is said where the role lets them use it.
+ * The AI permissions of a role: one row each, in three parts. There is no box
+ * that ticks the whole group, so managing AI is never given by accident.
  */
 export function AIPermissionGroup({
-  permissions,
-  held,
+  module,
+  selected,
   onToggle,
+  open,
+  onOpenChange,
   roleId,
-}: {
-  permissions: Permission[]
-  /** The ids the role has, as chosen on the page. */
-  held: string[]
-  onToggle?: (id: string) => void
-  /** A role that exists: how many of its people are missing on the list. */
-  roleId?: string
-}) {
+}: AIPermissionGroupProps) {
   const { t } = useTranslation()
-  const base = useId()
+  const byId = new Map(module.permissions.map((p) => [p.id, p]))
+  const listed = new Set(AI_PARTS.flatMap((p) => p.permissions))
+  const partNames = {
+    use: t('org.aiRights.part.use', 'Using AI'),
+    knowledge: t('org.aiRights.part.knowledge', 'Knowledge for AI'),
+    manage: t('org.aiRights.part.manage', 'Managing AI'),
+  }
+  const parts = [
+    ...AI_PARTS.map((part) => ({
+      id: part.id as string,
+      title: partNames[part.id],
+      rows: part.permissions.flatMap((id) => byId.get(id) ?? []),
+    })),
+    // A permission the console does not know yet is still shown.
+    { id: 'other', title: '', rows: module.permissions.filter((p) => !listed.has(p.id)) },
+  ].filter((part) => part.rows.length > 0)
+  const count = module.permissions.filter((p) => selected.includes(p.id)).length
+
+  const row = (p: PermissionRow) => {
+    const checked = selected.includes(p.id)
+    const needsGive =
+      p.id === Permission.AIWorkTake && checked && !selected.includes(Permission.AITriageTrigger)
+    const inputId = `ai-permission-${p.id}`
+    return (
+      <li key={p.id} className="flex gap-3">
+        <Checkbox
+          id={inputId}
+          className="mt-0.5"
+          checked={checked}
+          onCheckedChange={() => onToggle(p.id)}
+          aria-label={permissionDisplayName(t, p)}
+          aria-describedby={`${inputId}-line`}
+        />
+        <label
+          htmlFor={inputId}
+          className="min-h-11 min-w-0 flex-1 cursor-pointer sm:min-h-0"
+          title={`${p.id}: ${permissionDisplayDescription(t, p)}`}
+        >
+          <span className="block text-sm font-medium">{permissionDisplayName(t, p)}</span>
+          <span id={`${inputId}-line`} className="block text-xs text-muted-foreground">
+            {t(`org.aiRights.line.${p.id.replace(/:/g, '.')}`, permissionDisplayDescription(t, p))}
+          </span>
+          {needsGive && (
+            <span className="block text-xs text-warning">
+              {t('org.aiRights.needsGive', 'Also needs the Give findings to AI permission')}
+            </span>
+          )}
+        </label>
+      </li>
+    )
+  }
+
   return (
-    <div className="space-y-4">
-      {usesAI(held) && <AIListNotice roleId={roleId} />}
-      {groupAIPermissions(permissions).map((g) => (
-        <div key={g.id} role="group" aria-labelledby={`${base}-${g.id}`} className="space-y-3">
-          <p id={`${base}-${g.id}`} className="text-cap font-medium text-muted-foreground">
-            {t(`org.roleAI.${g.id}`, GROUP[g.id])}
+    <Collapsible open={open} onOpenChange={onOpenChange}>
+      <div className="rounded-lg border bg-card" data-testid="ai-permissions">
+        <CollapsibleTrigger asChild>
+          <button
+            type="button"
+            className="flex min-h-11 w-full items-center gap-2 rounded-lg p-3 text-start hover:bg-muted/50"
+          >
+            <ChevronRight
+              className={cn(
+                'h-4 w-4 text-muted-foreground transition-transform',
+                open && 'rotate-90'
+              )}
+              aria-hidden="true"
+            />
+            <span className="text-sm font-medium">{module.name}</span>
+            <Badge variant="secondary" className="ms-auto">
+              {t('org.aiRights.count', '{selected} of {total}', {
+                selected: count,
+                total: module.permissions.length,
+              })}
+            </Badge>
+          </button>
+        </CollapsibleTrigger>
+        <CollapsibleContent>
+          <div className="mx-3 mb-3">
+            <AIListNotice
+              roleId={USES_AI.some((id) => selected.includes(id)) ? roleId : undefined}
+            />
+          </div>
+          {parts.map((part) => (
+            <section key={part.id} className="border-t p-3">
+              {part.title && <h4 className="mb-3 text-sm font-semibold">{part.title}</h4>}
+              <ul className="space-y-3">{part.rows.map(row)}</ul>
+            </section>
+          ))}
+          <p className="border-t p-3 text-xs text-muted-foreground">
+            {t(
+              'org.aiRights.footer',
+              'Turning AI on, choosing the provider and the data that is sent: owners and administrators only.'
+            )}
           </p>
-          <ul className="space-y-3">
-            {g.permissions.map((p) => {
-              const id = `${base}-${p.id}`
-              const opens = permissionDisplayDescription(t, p)
-              const text = (
-                <>
-                  <span className="block text-body font-medium">{permissionDisplayName(t, p)}</span>
-                  {opens && (
-                    <span id={`${id}-opens`} className="block text-cap text-muted-foreground">
-                      {opens}
-                    </span>
-                  )}
-                </>
-              )
-              return (
-                <li key={p.id} className="flex items-start gap-2.5">
-                  {onToggle ? (
-                    <>
-                      <Checkbox
-                        id={id}
-                        className="mt-0.5"
-                        checked={held.includes(p.id)}
-                        aria-describedby={opens ? `${id}-opens` : undefined}
-                        onCheckedChange={() => onToggle(p.id)}
-                      />
-                      <label htmlFor={id} className="min-w-0 flex-1 cursor-pointer">
-                        {text}
-                      </label>
-                    </>
-                  ) : (
-                    <div className="min-w-0 flex-1">{text}</div>
-                  )}
-                </li>
-              )
-            })}
-          </ul>
-        </div>
-      ))}
-      <p className="border-t pt-3 text-cap text-muted-foreground">
-        {t(
-          'org.roleAI.others',
-          'Only owners and administrators turn AI on, choose the provider and decide what data is sent.'
-        )}
-      </p>
-    </div>
+        </CollapsibleContent>
+      </div>
+    </Collapsible>
   )
 }
 
-/** Using AI needs the list too. The numbers are for whoever may choose who is on it. */
+/** Using AI needs the list too. The number is for whoever may choose who is on it. */
 function AIListNotice({ roleId }: { roleId?: string }) {
   const { t } = useTranslation()
-  const chooses = useHasPermission(P.AIAccessManage)
+  const chooses = useHasPermission(Permission.AIAccessManage)
   const { data } = useNotListed(chooses && !!roleId, roleId)
   const missing = data?.total ?? 0
   return (
@@ -108,16 +156,16 @@ function AIListNotice({ roleId }: { roleId?: string }) {
         roleId && missing > 0 ? (
           <Button asChild variant="outline" size="sm">
             <Link href={`/settings/ai/access?missing=${encodeURIComponent(roleId)}`}>
-              {t('org.roleAI.seeWho', 'See who')}
+              {t('org.aiRights.seeWho', 'See who')}
             </Link>
           </Button>
         ) : undefined
       }
     >
-      {t('org.roleAI.list', 'A person also has to be on the list of who can use AI.')}
+      {t('org.aiRights.listNotice', 'Holders of this role must also be on the Who can use AI list.')}
       {missing > 0 &&
         ' ' +
-          t('org.roleAI.missing', '{count} of {all} who hold this role are not on it.', {
+          t('org.aiRights.missing', '{count} of {all} who hold this role are not on it.', {
             count: missing,
             all: data?.holders ?? missing,
           })}

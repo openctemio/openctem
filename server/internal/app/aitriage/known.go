@@ -12,6 +12,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/aipolicy"
 	"github.com/openctemio/openctem/server/internal/app/aiprompt"
 	"github.com/openctemio/openctem/server/internal/app/aiquestion"
+	"github.com/openctemio/openctem/server/internal/app/codeview"
 	"github.com/openctemio/openctem/server/pkg/aimask"
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
@@ -34,10 +35,12 @@ type known struct {
 	asset      *aibundle.Asset
 	ransomware bool
 	recorded   recorded
+	// hidden is where the leaked secrets of the finding's files are.
+	hidden codeview.Hidden
 }
 
 func knownOf(in aibundle.Input, rec recorded) known {
-	return known{asset: in.Asset, ransomware: in.Ransomware, recorded: rec}
+	return known{asset: in.Asset, ransomware: in.Ransomware, recorded: rec, hidden: in.Hidden}
 }
 
 // sendable are the texts that may go with this finding under the ceiling.

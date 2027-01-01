@@ -26,6 +26,7 @@ import (
 	assetdom "github.com/openctemio/openctem/server/pkg/domain/asset"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/stage"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/safetext"
@@ -41,11 +42,13 @@ const (
 	maxSetBytes = mcpMaxResultBytes * 3 / 4
 
 	// Texts of the evidence that are named in more than one place.
+	detailFieldAround   = "around"
 	detailFieldCode     = "code"
 	detailFieldOutput   = "output"
 	detailFieldPackage  = "package"
 	detailFieldRequest  = "request"
 	detailFieldResponse = "response"
+	detailFieldText     = "text"
 
 	seenFull    = "full"
 	seenLimited = "limited"
@@ -92,10 +95,11 @@ type findingSeen struct {
 	// Suspicious names the texts that give orders.
 	Suspicious []string
 
-	finding *vulnerability.Finding
-	refusal string // why no detail of it can be had
-	refused error  // the campaign keeps the whole finding back
-	wait    int    // seconds until details can be read again
+	codeAccess *findingdetails.CodeAccess
+	finding    *vulnerability.Finding
+	refusal    string // why no detail of it can be had
+	refused    error  // the campaign keeps the whole finding back
+	wait       int    // seconds until details can be read again
 }
 
 // leftOutNames are the parts of LeftOut as a caller asks for them, each once.
@@ -106,7 +110,8 @@ func (s findingSeen) leftOutNames() []string {
 		switch name {
 		case "advice", "closing_note":
 			name = string(findingdetails.PartDescription)
-		case detailFieldRequest, detailFieldResponse, detailFieldOutput, detailFieldPackage, detailFieldCode:
+		case detailFieldRequest, detailFieldResponse, detailFieldOutput, detailFieldPackage, detailFieldCode, detailFieldAround,
+			"secret_match", "secret_lines", "secret_rule":
 			name = string(findingdetails.PartEvidence)
 		}
 		if !slices.Contains(out, name) {
@@ -135,6 +140,9 @@ func (s findingSeen) meta() map[string]any {
 	}
 	if s.refusal == detailsReasonNotShared && s.finding.Source() == vulnerability.FindingSourcePentest {
 		out["details_tool"] = mcpToolPentestFinding
+	}
+	if s.codeAccess != nil {
+		out["code_access"] = s.codeAccess
 	}
 	if len(s.LeftOut) > 0 {
 		out["left_out"] = s.LeftOut
@@ -189,15 +197,19 @@ func (h *MCPHandler) seeFindings(ctx context.Context, tenantID string, ids []sha
 	if err != nil {
 		return nil, nil, err
 	}
+	assets := h.assetsOf(ctx, tenantID, out)
 	var details map[shared.ID]findingdetails.Details
 	if len(open) > 0 {
-		if details, err = h.details.Read(ctx, open, parts, connectionOf(ctx)); err != nil {
+		if details, err = h.details.Read(ctx, open, parts, connectionOf(ctx), sourcesOf(assets)); err != nil {
 			h.logger.Error("mcp: details of findings", "findings", len(open), "error", err)
 			details = nil
 		}
 	}
-	assets := h.assetsOf(ctx, tenantID, out)
 	turns, err := h.turnsOf(ctx, tenantID, out)
+	if err != nil {
+		return nil, nil, err
+	}
+	people, err := h.peopleOf(ctx, tenantID, out)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -222,6 +234,7 @@ func (h *MCPHandler) seeFindings(ctx context.Context, tenantID string, ids []sha
 		}
 		facts := h.findingFacts(ctx, tenantID, s.finding, assets[s.finding.AssetID()])
 		facts.Turn = string(turns[id])
+		facts.setPeople(people[id], actingUser(ctx))
 		var size int
 		if s.Finding, d, size, err = fitFinding(facts, d, limit); err != nil {
 			return nil, nil, err
@@ -240,7 +253,8 @@ func (h *MCPHandler) seeFindings(ctx context.Context, tenantID string, ids []sha
 			}
 		}
 		detailsNoteFrom(ctx).add(id, d)
-		s.LeftOut, s.Suspicious = d.LeftOut, d.Suspicious
+		// Of what goes out, so after fitFinding.
+		s.LeftOut, s.Suspicious, s.codeAccess = d.LeftOut, d.Suspicious, d.CodeAccess()
 		s.Details = seenFull
 		if slices.ContainsFunc(s.LeftOut, func(l findingdetails.LeftOut) bool { return l.Reason != findingdetails.ReasonNone }) {
 			s.Details = seenLimited
@@ -340,6 +354,18 @@ func (h *MCPHandler) assetsOf(ctx context.Context, tenantID string, seen map[sha
 	return assets
 }
 
+// sourcesOf is what the details need of the assets.
+func sourcesOf(assets map[shared.ID]*assetdom.Asset) findingdetails.Sources {
+	out := make(findingdetails.Sources, len(assets))
+	for id, a := range assets {
+		if a != nil {
+			ref := assetdom.CanonicalPair(a.Type(), a.SubType())
+			out[id] = findingdetails.Source{Repository: stage.IsRepositoryType(ref), Name: a.Name()}
+		}
+	}
+	return out
+}
+
 // turnsOf says whose turn each finding is that is not kept back, in one read.
 // When that fails there is no answer rather than one with a wrong turn.
 func (h *MCPHandler) turnsOf(ctx context.Context, tenantID string, seen map[shared.ID]findingSeen) (map[shared.ID]vulnerability.FindingTurn, error) {
@@ -350,6 +376,17 @@ func (h *MCPHandler) turnsOf(ctx context.Context, tenantID string, seen map[shar
 		}
 	}
 	return h.findings.FindingTurns(ctx, tenantID, findings)
+}
+
+// peopleOf says who each finding that is not kept back names, in one read.
+func (h *MCPHandler) peopleOf(ctx context.Context, tenantID string, seen map[shared.ID]findingSeen) (map[shared.ID]vulnerability.FindingPeople, error) {
+	var findings []*vulnerability.Finding
+	for _, s := range seen {
+		if s.refused == nil {
+			findings = append(findings, s.finding)
+		}
+	}
+	return h.findings.FindingPeople(ctx, tenantID, findings)
 }
 
 func (h *MCPHandler) findingFacts(ctx context.Context, tenantID string, f *vulnerability.Finding, a *assetdom.Asset) mcpFindingDetail {
@@ -439,10 +476,23 @@ func eachText(d findingdetails.Details, f func(name, s string) string) findingde
 	if d.Evidence != nil {
 		e := findingdetails.Texts{Request: f(detailFieldRequest, d.Evidence.Request), Response: f(detailFieldResponse, d.Evidence.Response),
 			Output: f(detailFieldOutput, d.Evidence.Output), Package: f(detailFieldPackage, d.Evidence.Package), Code: f(detailFieldCode, d.Evidence.Code)}
+		if d.Evidence.Around != nil {
+			if a := (findingdetails.Around{FirstLine: d.Evidence.Around.FirstLine, Text: f(detailFieldAround, d.Evidence.Around.Text)}); a.Text != "" {
+				e.Around = &a
+			}
+		}
 		d.Evidence = &e
 		if e == (findingdetails.Texts{}) {
 			d.Evidence = nil
 		}
+	}
+	if d.Secret != nil {
+		s := *d.Secret
+		s.Match, s.Lines = f("secret_match", s.Match), f("secret_lines", s.Lines)
+		if s.Lines == "" {
+			s.FirstLine = 0
+		}
+		d.Secret = &s
 	}
 	var comments []findingdetails.Comment
 	for _, c := range d.Comments {

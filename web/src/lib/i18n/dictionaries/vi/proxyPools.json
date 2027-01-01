@@ -151,7 +151,7 @@
   "proxyPools.scanner.source.proxyLabel": "Nhóm {pool}, proxy {label}",
   "proxyPools.scanner.source.sensor": "Sensor {name}, quét không qua proxy",
   "proxyPools.scanner.title": "Địa chỉ máy quét",
-  "proxyPools.scoreLabel": "Điểm sức khỏe {pct}%",
+  "proxyPools.scoreLabel": "Điểm sức khỏe {pct}",
   "proxyPools.sensor.direct": "Trực tiếp",
   "proxyPools.sensor.directConfirm": "Đi trực tiếp",
   "proxyPools.sensor.directDesc": "Proxy của tổ chức đang bật. Sensor đi trực tiếp sẽ gửi lưu lượng quét từ địa chỉ của chính nó, bỏ qua các proxy đó.",
