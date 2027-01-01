@@ -3315,7 +3315,8 @@ func (r *FindingRepository) CountByAssetID(ctx context.Context, tenantID, assetI
 
 // KEVCriticalCountsByAsset returns, per asset, the number of OPEN findings that
 // are in CISA-KEV and that are critical severity, in total and without pentest
-// findings. Used by exposure-chain analysis to identify which assets are worth
+// findings. Findings seen on a feature branch only, held for a check or on an
+// out-of-scope asset do not count. Used by exposure-chain analysis to identify which assets are worth
 // reaching in an attack path. Tenant-scoped, and the same for every caller: the
 // result is cached for the organization and must be narrowed before a person
 // sees it (PentestCountsByAsset).
@@ -3333,6 +3334,7 @@ func (r *FindingRepository) KEVCriticalCountsByAsset(ctx context.Context, tenant
 			-- "fix marked, NOT yet verified" — such a KEV/critical finding is
 			-- still a live exposure and must stay on the attack path.
 			AND ` + vulnerability.OpenStatusSQL("status") + ` AND ` + vulnerability.NotHeldSQL("verification_state") + `
+			AND NOT branch_only AND NOT asset_out_of_scope
 			-- A version-based match below the likely threshold is a
 			-- potential vulnerability, not an attack-path hop.
 			AND NOT (tool_name = 'version-match' AND COALESCE(last_seen_tool, tool_name) = 'version-match'
@@ -3369,12 +3371,13 @@ func (r *FindingRepository) KEVCriticalCountsByAsset(ctx context.Context, tenant
 func (r *FindingRepository) PentestCountsByAsset(ctx context.Context, tenantID shared.ID) (map[string]vulnerability.PentestAssetCounts, error) {
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT f.asset_id,
-			COUNT(*) FILTER (WHERE NOT f.branch_only),
+			COUNT(*),
 			COUNT(*) FILTER (WHERE f.is_in_kev),
 			COUNT(*) FILTER (WHERE f.severity = 'critical')
 		FROM findings f
 		WHERE f.tenant_id = $1 AND f.source = 'pentest' AND f.asset_id IS NOT NULL
 			AND `+vulnerability.OpenStatusSQL("f.status")+` AND `+vulnerability.NotHeldSQL("f.verification_state")+`
+			AND NOT f.branch_only AND NOT f.asset_out_of_scope
 			AND `+findingViewerCond(ctx, "f", "$1", nil)+`
 		GROUP BY f.asset_id`, tenantID.String())
 	if err != nil {
