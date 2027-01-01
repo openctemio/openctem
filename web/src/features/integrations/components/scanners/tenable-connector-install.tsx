@@ -23,6 +23,7 @@ import {
   secondsUntil,
 } from '@/features/sensors/lib/pairing'
 import { CodeBlock } from '@/features/shared/components/code-block'
+import { FieldError } from '@/features/shared/components/forms/field-error'
 import { useNow } from '@/hooks/use-now'
 import {
   createPairingExpectation,
@@ -91,8 +92,10 @@ export function TenableConnectorInstall({ image, onSensorJoined }: TenableConnec
 function InstallCommand({ image, onSensorJoined }: TenableConnectorInstallProps) {
   const { t } = useTranslation()
   // No code in this read: it only gives the address and the CA of this platform.
-  const { data: templates, error: templatesError } =
-    useSensorInstallTemplates<SensorTemplates>(null, true)
+  const { data: templates, error: templatesError } = useSensorInstallTemplates<SensorTemplates>(
+    null,
+    true
+  )
   const [created, setCreated] = useState<SensorPairingView | null>(null)
   const [approved, setApproved] = useState<SensorPairingView | null>(null)
   const [busy, setBusy] = useState(false)
@@ -135,16 +138,13 @@ function InstallCommand({ image, onSensorJoined }: TenableConnectorInstallProps)
 
   if (!templates) {
     return templatesError ? (
-      <p role="alert" className="text-destructive text-xs">
-        {t('sensors.onboard.commandsFailed')}
-      </p>
+      <FieldError id="tsc-install-templates" error={t('sensors.onboard.commandsFailed')} />
     ) : null
   }
 
   // A publicly trusted platform has no CA to pin; a private one must have it.
   const missing = [
-    !templates.api_url &&
-      t('tenableSc.dialog.installMissingAddress', 'the platform address'),
+    !templates.api_url && t('tenableSc.dialog.installMissingAddress', 'the platform address'),
     !image && t('tenableSc.dialog.installMissingVersion', 'the connector version'),
     templates.platform_ca &&
       !templates.platform_ca.pin &&
@@ -152,11 +152,12 @@ function InstallCommand({ image, onSensorJoined }: TenableConnectorInstallProps)
   ].filter(Boolean)
   if (missing.length > 0 || !templates.api_url || !image) {
     return (
-      <p role="alert" className="text-destructive text-xs">
-        {t('tenableSc.dialog.installMissing', 'Cannot build the command, missing: {what}.', {
+      <FieldError
+        id="tsc-install-missing"
+        error={t('tenableSc.dialog.installMissing', 'Cannot build the command, missing: {what}.', {
           what: missing.join(', '),
         })}
-      </p>
+      />
     )
   }
 
@@ -186,14 +187,10 @@ function InstallCommand({ image, onSensorJoined }: TenableConnectorInstallProps)
       <p className="text-muted-foreground text-xs">
         {t(
           'tenableSc.dialog.installHint',
-          'Run the command on a machine that reaches Tenable.sc, then approve it here. The connector reads its config and the two key files from the folders named in the command.'
+          'Run it where Tenable.sc is reachable, then approve it here.'
         )}
       </p>
-      {error && (
-        <p role="alert" className="text-destructive text-xs">
-          {error}
-        </p>
-      )}
+      <FieldError id="tsc-install-create" error={error} />
       {!created ? (
         <Button type="button" variant="outline" onClick={() => void create()} disabled={busy}>
           {t('tenableSc.dialog.installGet', 'Get command')}

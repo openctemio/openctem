@@ -4088,6 +4088,10 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		log,
 	)
 	s.Notification.SetDataScope(s.DataScope)
+	// The people who manage connections are told when one stops syncing.
+	if s.TenableSC != nil && deps.DB != nil {
+		s.TenableSC.SetStoppedNotice(postgres.NewScopeActorRepository(&postgres.DB{DB: deps.DB}), s.Notification)
+	}
 	if s.AITriage != nil {
 		s.AITriage.SetBell(s.Notification)
 	}
@@ -4552,10 +4556,6 @@ func (s *Services) InitAuthServices(cfg *config.Config, repos *Repositories, log
 	}
 	if s.ProxyPool != nil {
 		s.ProxyPool.EnableReachNotices(repos.ProxyPool, s.Notification)
-	}
-	// The people who manage connections are told when one stops syncing.
-	if s.TenableSC != nil && deps.DB != nil {
-		s.TenableSC.SetStoppedNotice(postgres.NewScopeActorRepository(&postgres.DB{DB: deps.DB}), s.Notification)
 	}
 	// Teams on invitations: checked for the inviter, applied at acceptance.
 	s.Tenant.SetInvitationTeams(s.Group)

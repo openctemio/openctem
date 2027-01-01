@@ -70,8 +70,7 @@ const pending = (over: Record<string, unknown> = {}) => ({
   ...over,
 })
 
-const open = () =>
-  render(<TenableConnectorDialog open onOpenChange={vi.fn()} onSaved={vi.fn()} />)
+const open = () => render(<TenableConnectorDialog open onOpenChange={vi.fn()} onSaved={vi.fn()} />)
 const getCommand = () => screen.getByRole('button', { name: 'Get command' })
 const command = () => screen.getByTestId('tsc-install-command').textContent ?? ''
 

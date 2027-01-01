@@ -21,6 +21,11 @@ vi.mock('@/features/integrations/api/use-integrations-api', () => ({
 vi.mock('@/lib/api/sensor-hooks', () => ({
   useAllSensors: () => ({ data: { items: [] }, isLoading: false }),
 }))
+// The install panel has its own tests: here the person may not pair a sensor.
+vi.mock('@/lib/permissions', async (original) => ({
+  ...(await original<typeof import('@/lib/permissions')>()),
+  useHasPermission: () => false,
+}))
 vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: (...a: unknown[]) => toastError(...a) },
 }))

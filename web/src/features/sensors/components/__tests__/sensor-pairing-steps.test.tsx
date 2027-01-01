@@ -624,7 +624,7 @@ describe('PairingReview opened for one purpose (preset)', () => {
         preset={{ name: 'Tenable.sc', profile: 'scan-connector', integration: 'tenable_sc' }}
       />
     )
-    await user.click(screen.getByRole('radio', { name: '512 · tiger · violet · anchor' }))
+    await pick(user)
     await user.type(screen.getByLabelText('Authentication code'), '123456')
     await user.click(screen.getByRole('button', { name: /^approve into acme$/i }))
     await waitFor(() => expect(api.approve).toHaveBeenCalledTimes(1))

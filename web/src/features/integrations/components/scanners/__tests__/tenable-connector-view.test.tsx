@@ -65,6 +65,7 @@ vi.mock('@/features/findings/components/source-retirement', () => ({
   RetireSourceButton: () => null,
 }))
 vi.mock('@/lib/permissions', () => ({
+  useHasPermission: () => false,
   Can: ({ children, permission }: { children: React.ReactNode; permission: string | string[] }) => {
     const needs = Array.isArray(permission) ? permission : [permission]
     return needs.includes('integrations:manage') && !canManage ? null : children

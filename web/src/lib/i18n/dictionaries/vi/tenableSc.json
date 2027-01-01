@@ -94,7 +94,7 @@
   "tenableSc.dialog.installApproved": "Bộ kết nối đã được duyệt và được chọn ở trên.",
   "tenableSc.dialog.installDocs": "Các khóa cấu hình, người dùng Tenable.sc với quyền tối thiểu và cách xác minh image: github.com/openctemio/connector-tenable.",
   "tenableSc.dialog.installGet": "Lấy lệnh",
-  "tenableSc.dialog.installHint": "Chạy lệnh trên máy tới được Tenable.sc, rồi duyệt tại đây. Bộ kết nối đọc cấu hình và hai tệp khóa từ các thư mục nêu trong lệnh.",
+  "tenableSc.dialog.installHint": "Chạy lệnh trên máy tới được Tenable.sc, rồi duyệt tại đây.",
   "tenableSc.dialog.installMissing": "Chưa tạo được lệnh, còn thiếu: {what}.",
   "tenableSc.dialog.installMissingAddress": "địa chỉ nền tảng",
   "tenableSc.dialog.installMissingCA": "vân tay CA",

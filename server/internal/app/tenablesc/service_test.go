@@ -676,6 +676,9 @@ func TestScheduledSync_StoppedNoticeOnThisPlatform(t *testing.T) {
 	}
 	complete(t, e.env, res.CommandID, command.CommandStatusCompleted, map[string]any{})
 	e.reports.reports[res.CommandID] = []ingestreport.CoverageReport{{State: protov2.StateCompleted, ToolName: ToolName}}
+	if _, err := e.svc.Reconcile(context.Background(), e.pintg); err != nil {
+		t.Fatal(err)
+	}
 	e.bundled.err = &bundledconnector.ErrUnavailable{Reason: bundledconnector.ReasonSeveralOrganizations}
 	scheduledStep(t, e.env, e.pintg)
 	if len(inbox.sent) != 1 || inbox.sent[0].Body != "Open to see how to reconnect." {
