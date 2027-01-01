@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
+	"github.com/openctemio/openctem/server/internal/testdb"
 	"github.com/openctemio/openctem/server/pkg/domain/cvecorpus"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/software"
@@ -430,6 +431,146 @@ func TestSoftwareAlias_FoldKeepsOneVEXStatementPerSubject(t *testing.T) {
 	require.Equal(t, 1, res.Merged)
 	rows := queryStrings(t, e.pdb.DB, `SELECT tenant_id::text || '|' || status FROM vex_statements WHERE product_id = $1 ORDER BY 1`, into)
 	assert.ElementsMatch(t, []string{tn.String() + "|affected", other.String() + "|not_affected"}, rows)
+}
+
+// An asset has the same version of both products at one place, each with a
+// dependency link of its own and one they share. The fold leaves one row, with
+// the earliest first sighting and the latest last one, and every link once.
+func TestSoftwareAlias_FoldKeepsFirstSightingAndDependencyLinks(t *testing.T) {
+	e := newAliasEnv(t)
+	tn := e.tenant("alias-links", true)
+	asset := createTestAsset(t, e.pdb.DB, tn, "alias-links-"+uuid.NewString()[:6])
+	e.publish(testCVEID(), false, map[string]vm.Range{e.cna: {End: "2"}, e.canonical: {End: "2"}})
+	// link stores version 1.0.0 of a product on the asset, seen from first to last.
+	link := func(product, version, first, last string) string {
+		var id string
+		require.NoError(t, e.pdb.QueryRow(`INSERT INTO asset_software (tenant_id, asset_id, product_id, software_version_id,
+				location, source, confidence, first_seen_at, last_seen_at)
+			VALUES ($1, $2, $3, $4, 'package-lock.json', 'package', 100, $5, $6) RETURNING id`,
+			tn.String(), asset.String(), product, version, first, last).Scan(&id))
+		return id
+	}
+	public := func(vendor, first, last string) string {
+		var product, version string
+		require.NoError(t, e.pdb.QueryRow(`SELECT id FROM software_products WHERE tenant_id IS NULL AND cpe_vendor = $1`, vendor).Scan(&product))
+		require.NoError(t, e.pdb.QueryRow(`INSERT INTO software_versions (product_id, raw, normalized) VALUES ($1, '1.0.0', '1.0.0')
+			RETURNING id`, product).Scan(&version))
+		return link(product, version, first, last)
+	}
+	old := public(e.cna, "2031-01-01", "2031-01-05")
+	kept := public(e.canonical, "2031-01-04", "2031-01-09")
+	own := func(name string) string {
+		product, version := testdb.SeedPackageVersion(t, e.pdb.DB, tn.String(), "pkg:npm/"+name+"-"+uuid.NewString()[:8]+"@1.0.0")
+		return link(product, version, "2031-01-01", "2031-01-09")
+	}
+	app, lib, both := own("app"), own("lib"), own("both")
+	for _, edge := range [][2]string{{app, old}, {old, lib}, {both, old}, {both, kept}} {
+		_, err := e.pdb.Exec(`INSERT INTO asset_software_edges (tenant_id, asset_id, parent_id, child_id) VALUES ($1, $2, $3, $4)`,
+			tn.String(), asset.String(), edge[0], edge[1])
+		require.NoError(t, err)
+	}
+
+	_, err := e.pdb.Exec(`INSERT INTO asset_technologies (tenant_id, asset_id, name_key, name, first_seen, last_seen, product_id)
+		SELECT $1, $2, 'widget', 'Widget', first_seen_at, last_seen_at, product_id FROM asset_software WHERE id = $3`, tn.String(), asset.String(), old)
+	require.NoError(t, err)
+
+	res := e.alias(software.AliasKindCPE, "a:"+e.cna+":widget", "a:"+e.canonical+":widget")
+	require.Equal(t, 1, res.Merged)
+	assert.Equal(t, []string{"true"}, queryStrings(t, e.pdb.DB, `SELECT (t.product_id = s.product_id)::text
+		FROM asset_technologies t JOIN asset_software s ON s.id = $2 WHERE t.asset_id = $1`, asset.String(), kept))
+	rows := queryStrings(t, e.pdb.DB, `SELECT s.id::text || '|' || to_char(s.first_seen_at, 'YYYY-MM-DD') || '|' || to_char(s.last_seen_at, 'YYYY-MM-DD')
+		FROM asset_software s JOIN software_products p ON p.id = s.product_id
+		WHERE s.asset_id = $1 AND p.cpe_vendor IS NOT NULL`, asset.String())
+	assert.Equal(t, []string{kept + "|2031-01-01|2031-01-09"}, rows)
+	edges := queryStrings(t, e.pdb.DB, `SELECT parent_id::text || '>' || child_id::text FROM asset_software_edges WHERE asset_id = $1`, asset.String())
+	assert.ElementsMatch(t, []string{app + ">" + kept, kept + ">" + lib, both + ">" + kept}, edges)
+}
+
+// What the two rows knew is not lost: the sightings of both count, the
+// stronger evidence and the license stay, and the more current state wins. Where
+// each product had its own current version at a place, the one seen last stays
+// current; packages keep both. Another organization's rows stay apart.
+func TestSoftwareAlias_FoldKeepsWhatBothRowsKnew(t *testing.T) {
+	e := newAliasEnv(t)
+	tn, other := e.tenant("alias-facts", true), e.tenant("alias-facts-other", true)
+	e.publish(testCVEID(), false, map[string]vm.Range{e.cna: {End: "2"}, e.canonical: {End: "2"}})
+	products := map[string]string{}
+	for _, v := range []string{e.cna, e.canonical} {
+		var id string
+		require.NoError(t, e.pdb.QueryRow(`SELECT id FROM software_products WHERE tenant_id IS NULL AND cpe_vendor = $1`, v).Scan(&id))
+		products[v] = id
+	}
+	add := func(tenant, asset shared.ID, vendor, version, place, rest string) {
+		_, err := e.pdb.Exec(`WITH v AS (INSERT INTO software_versions (product_id, raw, normalized) VALUES ($3, $4, $4)
+				ON CONFLICT (product_id, scheme, COALESCE(normalized, 'raw:' || raw), qualifier, edition) DO UPDATE SET raw = EXCLUDED.raw RETURNING id)
+			INSERT INTO asset_software (tenant_id, asset_id, product_id, software_version_id, location,
+				source, evidence, confidence, evidence_class, sightings, version_state, last_seen_at, superseded_at, licenses)
+			SELECT $1, $2, $3::uuid, v.id, $5, `+rest+` FROM v`, tenant.String(), asset.String(), products[vendor], version, place)
+		require.NoError(t, err)
+	}
+	a := createTestAsset(t, e.pdb.DB, tn, "alias-facts-"+uuid.NewString()[:6])
+	b := createTestAsset(t, e.pdb.DB, other, "alias-facts-"+uuid.NewString()[:6])
+	// The same version at one port, known better and currently by the row that goes.
+	add(tn, a, e.cna, "1.0.0", "tcp/443", `'service', 'probe text', 90, 'probe', 3, 'established', '2031-01-05', NULL, '{}'`)
+	add(tn, a, e.canonical, "1.0.0", "tcp/443", `'technology', 'page text', 40, 'banner', 2, 'established', '2031-01-03', '2031-01-04', '{}'`)
+	// Two versions at another port, each the current one of its product.
+	add(tn, a, e.cna, "1.1.0", "tcp/80", `'service', '', 90, 'probe', 1, 'established', '2031-01-02', NULL, '{}'`)
+	add(tn, a, e.canonical, "1.2.0", "tcp/80", `'service', '', 90, 'probe', 1, 'established', '2031-01-06', NULL, '{}'`)
+	// Two versions of a package in one file.
+	add(tn, a, e.cna, "1.1.0", "lock", `'package', '', 100, 'inventory', 1, 'established', '2031-01-02', NULL, '{MIT}'`)
+	add(tn, a, e.canonical, "1.2.0", "lock", `'package', '', 100, 'inventory', 1, 'established', '2031-01-06', NULL, '{}'`)
+	// The same package in a second file; only the row that goes has its license.
+	add(tn, a, e.cna, "1.0.0", "lock2", `'package', '', 100, 'inventory', 1, 'established', '2031-01-02', NULL, '{MIT}'`)
+	add(tn, a, e.canonical, "1.0.0", "lock2", `'package', '', 100, 'inventory', 1, 'established', '2031-01-06', NULL, '{}'`)
+	// Another organization has one of the versions at the same port.
+	add(other, b, e.canonical, "1.0.0", "tcp/443", `'service', '', 90, 'probe', 7, 'established', '2031-01-01', NULL, '{}'`)
+
+	require.Equal(t, 1, e.alias(software.AliasKindCPE, "a:"+e.cna+":widget", "a:"+e.canonical+":widget").Merged)
+	rows := queryStrings(t, e.pdb.DB, `SELECT CASE WHEN s.tenant_id = $2 THEN 'own ' ELSE 'other ' END || s.location || ' ' || v.raw || ' ' ||
+			s.source || ' ' || s.evidence_class || ' ' || s.sightings || ' ' || array_to_string(s.licenses, ',') ||
+			COALESCE(' until ' || to_char(s.superseded_at, 'YYYY-MM-DD'), '')
+		FROM asset_software s JOIN software_versions v ON v.id = s.software_version_id WHERE s.product_id = $1`, products[e.canonical], tn.String())
+	assert.ElementsMatch(t, []string{
+		"own tcp/443 1.0.0 service probe 5 ",
+		"own tcp/80 1.1.0 service probe 1  until 2031-01-06",
+		"own tcp/80 1.2.0 service probe 1 ",
+		"own lock 1.1.0 package inventory 1 MIT",
+		"own lock 1.2.0 package inventory 1 ",
+		"own lock2 1.0.0 package inventory 2 MIT",
+		"other tcp/443 1.0.0 service probe 7 ",
+	}, rows)
+}
+
+// A report that is writing the row that stays finishes first, and its sighting
+// counts.
+func TestSoftwareAlias_FoldWaitsForAReportThatWritesTheLink(t *testing.T) {
+	e := newAliasEnv(t)
+	tn := e.tenant("alias-wait", true)
+	e.publish(testCVEID(), false, map[string]vm.Range{e.cna: {End: "2"}, e.canonical: {End: "2"}})
+	asset := e.observeCPE(tn, shared.ID{}, e.cna, "1.0.0")
+	e.observeCPE(tn, asset, e.canonical, "1.0.0")
+	tx, err := e.pdb.Begin()
+	require.NoError(t, err)
+	defer func() { _ = tx.Rollback() }()
+	var report int
+	require.NoError(t, tx.QueryRow(`SELECT pg_backend_pid()`).Scan(&report))
+	_, err = tx.Exec(`UPDATE asset_software s SET sightings = 41, last_seen_at = '2031-01-09' FROM software_products p
+		WHERE p.id = s.product_id AND s.asset_id = $1 AND p.cpe_vendor = $2`, asset.String(), e.canonical)
+	require.NoError(t, err)
+	done := make(chan error, 1)
+	go func() {
+		_, err := e.corpus.ApplyFeedAliases(context.Background(), []software.FeedAlias{{Kind: software.AliasKindCPE,
+			Value: "a:" + e.cna + ":widget", Target: "a:" + e.canonical + ":widget", Basis: software.BasisCurated}}, 10)
+		done <- err
+	}()
+	require.Eventually(t, func() bool {
+		var waits bool
+		return e.pdb.QueryRow(`SELECT EXISTS (SELECT 1 FROM pg_locks WHERE NOT granted AND $1 = ANY(pg_blocking_pids(pid)))`, report).Scan(&waits) == nil && waits
+	}, 20*time.Second, 50*time.Millisecond, "the join did not wait for the report")
+	require.NoError(t, tx.Commit())
+	require.NoError(t, <-done)
+	assert.Equal(t, []string{"42 2031-01-09"}, queryStrings(t, e.pdb.DB,
+		`SELECT sightings || ' ' || to_char(last_seen_at, 'YYYY-MM-DD') FROM asset_software WHERE asset_id = $1`, asset.String()))
 }
 
 // Folds serialize with the bundle importer of every replica: while a chunk
