@@ -59,6 +59,8 @@ func registerRemediationTaskRoutes(
 	router.Group("/api/v1/remediation/tasks", func(r Router) {
 		r.GET("/", h.List, middleware.Require(permission.RemediationRead))
 		r.POST("/", h.Create, middleware.Require(permission.RemediationWrite))
+		// One change for many tasks, each under the same rules as PATCH.
+		r.POST("/bulk", h.BulkUpdate, middleware.Require(permission.RemediationWrite))
 		// Tasks from a query: the query runs as the caller (their scope).
 		r.POST("/query/preview", h.PreviewQueryTask, runsQuery, queryLimiter.UserMiddleware())
 		r.POST("/query", h.CreateQueryTask, runsQuery, queryLimiter.UserMiddleware())
