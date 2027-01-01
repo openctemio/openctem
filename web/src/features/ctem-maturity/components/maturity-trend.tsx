@@ -64,6 +64,11 @@ export function MaturityTrendCard({
               <li key={key} className="flex items-center justify-between gap-4 py-2.5">
                 <span className="text-sm">
                   {t(`insights.maturity.metric.${key}`, METRIC_FALLBACK[key])}
+                  {series.some((p) => p.organization_wide) && (
+                    <span className="text-muted-foreground block text-xs">
+                      {t('insights.maturity.trends.organizationWide', 'Whole organization')}
+                    </span>
+                  )}
                 </span>
                 <div className="flex items-center gap-3">
                   <Sparkline

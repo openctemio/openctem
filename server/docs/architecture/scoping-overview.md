@@ -85,12 +85,30 @@ Every cycle write either succeeds or tells the caller; none is dropped.
 | Write | Behaviour |
 |---|---|
 | Create, update | `description` (at most 2000 characters) is stored; an update that omits it keeps the stored one. A missing charter is stored as `{}` (never JSON null); the migration turned existing null charters into `{}`. |
-| Activate | The status change, the `activated_at` stamp (first activation only) and the scope snapshot are one transaction. A failed snapshot rolls everything back: the cycle stays in planning and the caller gets a 500 that says so. |
+| Activate | The status change, the `activated_at` stamp (first activation only) and the scope snapshot are one transaction. A failed snapshot rolls everything back: the cycle stays in planning and the caller gets a 500 that says so. A scope that holds no asset is refused with 409 `CYCLE_NO_ASSETS` and nothing is written. |
 | Scope refinement notes | Written into the charter object (allowed in review and closed). |
 | Close | The validation coverage check must run. When it cannot, the close is refused with 409 `COVERAGE_CHECK_FAILED`. The caller may retry with `{"override_coverage_check": true, "override_reason": "..."}` (10 to 1000 characters): the override is written to the audit log (`ctem_cycle.close_overridden`, high severity, with the reason) before the cycle closes, and refused with 503 when it cannot be recorded. An override never lifts a coverage SLO breach the organization enforces (`enforce_coverage_slo`): that stays a 400. |
 
 Tenant isolation: every statement filters on the caller's `tenant_id`; another
 organization's cycle answers as not found.
+
+## Cycle figures
+
+A cycle is limited to services when its charter's `in_scope_services` holds at
+least one business service id; otherwise it covers the whole organization
+(`scope_kind`: `services` or `organization`). The charter is fixed after
+planning, so this is not inferred from a count.
+
+Activation takes each asset once and leaves out archived and deleted assets.
+`scope_assets` on a cycle is that count.
+
+- A cycle activated with no assets (`no_assets`, possible for cycles activated
+  before activation refused it) has no figures: its metrics return
+  `scope_assets: 0` only, every criterion reads not measurable, and it is left
+  out of the metric trend and the mean charter completion. Stored rows are kept.
+- A cycle limited to services is measured on its own assets. The risk scores,
+  risk reduction and scope drift exist only for the organization: they are
+  listed in `organization_wide` and no success criterion is judged on them.
 
 ## Cycle attacker profiles
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"math"
+	"strings"
 	"testing"
 	"time"
 
@@ -485,17 +486,25 @@ func TestProgramMetrics_CycleCompletion(t *testing.T) {
 		if evaluation != "" {
 			ev = evaluation
 		}
-		f.exec(`INSERT INTO ctem_cycles (tenant_id, name, status, start_date, end_date, closed_at, created_by, charter_evaluation)
-			VALUES ($1, 'c', $2, $3::date - 30, $3::date, $4, $5, $6::jsonb)`,
-			tn.String(), status, e, c, u.String(), ev)
+		var id string
+		if err := f.db.QueryRowContext(f.ctx, `INSERT INTO ctem_cycles (tenant_id, name, status, start_date, end_date, closed_at, created_by, charter_evaluation)
+			VALUES ($1, 'c', $2, $3::date - 30, $3::date, $4, $5, $6::jsonb) RETURNING id`,
+			tn.String(), status, e, c, u.String(), ev).Scan(&id); err != nil {
+			t.Fatalf("seed cycle: %v", err)
+		}
+		// A rate of 0 marks the cycle that had no assets: no snapshot.
+		if !strings.Contains(evaluation, `"no_assets_rate"`) {
+			f.exec(`INSERT INTO ctem_cycle_scope_snapshots (cycle_id, asset_id) VALUES ($1, $2)`, id, shared.NewID().String())
+		}
 	}
 	d := func(days int) *time.Time { v := today.AddDate(0, 0, days); return &v }
 
 	// On time: closed during its last day, and closed well before it.
 	cycle(tenant, "closed", d(-10), ptrT(d(-10).Add(23*pmHour)), `{"completion_rate": 80}`)
 	cycle(tenant, "closed", d(-40), d(-45), `{"completion_rate": 40}`)
-	// Late: closed the day after its end date; no measurable criteria.
-	cycle(tenant, "closed", d(-20), ptrT(d(-19).Add(1*pmHour)), `{"met": 0, "unmet": 0}`)
+	// Late: closed the day after its end date. It had no assets, so the rate
+	// stored for it (measured on the organization) is not in the mean.
+	cycle(tenant, "closed", d(-20), ptrT(d(-19).Add(1*pmHour)), `{"completion_rate": 0, "no_assets_rate": true}`)
 	// Open: due today, still in review.
 	cycle(tenant, "review", d(0), nil, "")
 

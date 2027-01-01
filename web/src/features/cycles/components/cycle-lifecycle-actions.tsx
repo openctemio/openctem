@@ -29,6 +29,9 @@ const ICONS: Record<CycleTransition, typeof Play> = {
   close: CheckCircle,
 }
 
+// The API's code for an activation refused because the scope holds no asset.
+const CYCLE_NO_ASSETS = 'CYCLE_NO_ASSETS'
+
 /** The one transition a cycle can take next, if any. */
 export function nextTransition(status: CtemCycle['status']): CycleTransition | null {
   if (status === 'planning') return 'activate'
@@ -85,6 +88,20 @@ export function CycleLifecycleAction({
       ) {
         setReason('')
         setOverriding(true)
+        return
+      }
+      if (err instanceof ApiClientError && err.code === CYCLE_NO_ASSETS) {
+        toast.error(
+          cycle.charter?.in_scope_services?.length
+            ? t(
+                'scoping.lifecycle.noServiceAssets',
+                'The services in scope have no assets, so the cycle was not activated. Link assets to the services or change the scope.'
+              )
+            : t(
+                'scoping.lifecycle.noAssets',
+                'There are no assets to include, so the cycle was not activated. Add assets first.'
+              )
+        )
         return
       }
       toast.error(getErrorMessage(err, t('scoping.lifecycle.failed', 'Could not update the cycle')))

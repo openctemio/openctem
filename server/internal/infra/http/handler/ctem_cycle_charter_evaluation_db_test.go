@@ -86,6 +86,11 @@ func TestCTEMCycleHandler_CloseEvaluatesCharter(t *testing.T) {
 	).Scan(&cycleID); err != nil {
 		t.Fatalf("seed cycle: %v", err)
 	}
+	if _, err := raw.ExecContext(ctx,
+		`INSERT INTO ctem_cycle_scope_snapshots (cycle_id, asset_id) VALUES ($1,$2)`,
+		cycleID, assetID); err != nil {
+		t.Fatalf("seed snapshot: %v", err)
+	}
 	// One P0 finding resolved 72h after creation: P0 resolved = 1 (met),
 	// MTTR = 72h > 24h (unmet).
 	if _, err := raw.ExecContext(ctx,
@@ -213,6 +218,11 @@ func TestCTEMCycleHandler_LazyEvaluation(t *testing.T) {
 		tenantID, shared.NewID().String(), base.Add(-10*24*time.Hour), base,
 	).Scan(&cycleID); err != nil {
 		t.Fatalf("seed cycle: %v", err)
+	}
+	if _, err := raw.ExecContext(ctx,
+		`INSERT INTO ctem_cycle_scope_snapshots (cycle_id, asset_id) VALUES ($1,$2)`,
+		cycleID, shared.NewID().String()); err != nil {
+		t.Fatalf("seed snapshot: %v", err)
 	}
 	if _, err := raw.ExecContext(ctx,
 		`INSERT INTO ctem_cycle_metrics (cycle_id, metric_type, value) VALUES ($1,'mttr_hours',0)`,

@@ -15,7 +15,6 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/validation"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/google/uuid"
 
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
@@ -235,6 +234,8 @@ func (h *CTEMCycleHandler) Update(w http.ResponseWriter, r *http.Request) {
 // The transition, the activation stamp and the scope snapshot are one
 // transaction in the repository: a cycle is never active without its
 // snapshot, and a failed snapshot leaves it in planning with a visible error.
+//
+// A scope that holds no asset is refused with 409 CYCLE_NO_ASSETS.
 func (h *CTEMCycleHandler) Activate(w http.ResponseWriter, r *http.Request) {
 	const notPlanning = "cycle not found or not in planning status"
 	tid, id, ok := h.tenantAndCycle(w, r, notInStatus(notPlanning))
@@ -245,11 +246,7 @@ func (h *CTEMCycleHandler) Activate(w http.ResponseWriter, r *http.Request) {
 
 	var inScopeServices []string
 	rec, scopedRows, err := h.repo.Activate(r.Context(), tid, id, func(charter map[string]any) []string {
-		charterRaw, err := json.Marshal(charter)
-		if err != nil {
-			return nil
-		}
-		valid, dropped := partitionServiceIDs(extractInScopeServices(charterRaw))
+		valid, dropped := ctemcycle.ServiceIDs(charter)
 		if len(dropped) > 0 {
 			// Charters written before the service picker stored names, not IDs.
 			// One non-UUID entry used to fail the whole ::uuid[] cast, so the
@@ -271,6 +268,14 @@ func (h *CTEMCycleHandler) Activate(w http.ResponseWriter, r *http.Request) {
 			"cycle_id", cycleID, "error", logger.SanitizeError(err))
 		apierror.InternalServerError("The scope snapshot could not be taken, so the cycle was not activated. Try again.").WriteJSON(w)
 		return
+	case errors.Is(err, ctemcycle.ErrNoServiceAssets):
+		apierror.New(http.StatusConflict, CodeCycleNoAssets,
+			"The services in scope have no assets, so the cycle was not activated. Link assets to the services or change the scope, then try again.").WriteJSON(w)
+		return
+	case ctemcycle.IsNoAssets(err):
+		apierror.New(http.StatusConflict, CodeCycleNoAssets,
+			"There are no assets to include, so the cycle was not activated. Add assets, then try again.").WriteJSON(w)
+		return
 	case err != nil:
 		h.writeStatusErr(w, err, notPlanning)
 		return
@@ -285,50 +290,9 @@ func (h *CTEMCycleHandler) Activate(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, h.cycleResponse(rec))
 }
 
-// extractInScopeServices reads Charter.in_scope_services from raw JSONB.
-// Returns nil on any parse failure so the caller falls back to the "all
-// assets" snapshot path rather than activating with an empty scope.
-func extractInScopeServices(raw []byte) []string {
-	if len(raw) == 0 {
-		return nil
-	}
-	var charter struct {
-		InScopeServices []string `json:"in_scope_services"`
-	}
-	if err := json.Unmarshal(raw, &charter); err != nil {
-		return nil
-	}
-	// Filter out empty strings defensively.
-	out := make([]string, 0, len(charter.InScopeServices))
-	for _, s := range charter.InScopeServices {
-		if s != "" {
-			out = append(out, s)
-		}
-	}
-	return out
-}
-
 // maxLoggedServiceIDs bounds how many skipped charter entries a log line
 // carries.
 const maxLoggedServiceIDs = 10
-
-// partitionServiceIDs splits charter in_scope_services into entries that
-// parse as UUIDs (usable in the snapshot's ::uuid[] filter) and the rest.
-// When no valid entry remains, the caller falls back to the all-assets
-// snapshot, exactly as for an empty list.
-func partitionServiceIDs(ids []string) (valid, invalid []string) {
-	valid = make([]string, 0, len(ids))
-	for _, s := range ids {
-		// Canonical form only: uuid.Parse also takes "urn:uuid:..." which
-		// Postgres rejects, and that would fail the whole insert again.
-		if _, err := uuid.Parse(s); err != nil || len(s) != 36 {
-			invalid = append(invalid, s)
-			continue
-		}
-		valid = append(valid, s)
-	}
-	return valid, invalid
-}
 
 func capStrings(ss []string, n int) []string {
 	if len(ss) > n {
@@ -737,13 +701,26 @@ func (h *CTEMCycleHandler) cycleResponse(rec ctemcycle.Record) CTEMCycleResponse
 	if rec.EvaluationUndecodable {
 		h.logger.Warn("ctem cycle: undecodable charter_evaluation", "cycle_id", sanitizeLogField(rec.ID))
 	}
+	serviceScoped := ctemcycle.ServiceScoped(rec.Charter)
+	noAssets := cycleHasNoAssets(rec)
 	return CTEMCycleResponse{
+		ScopeKind: ctemcycle.ScopeKind(rec.Charter), ScopeAssets: rec.ScopeAssets, NoAssets: noAssets,
 		ID: rec.ID, Name: rec.Name, Description: rec.Description, Status: rec.Status,
 		StartDate: rec.StartDate, EndDate: rec.EndDate, Charter: rec.Charter,
 		ClosedBy: rec.ClosedBy, ClosedAt: rec.ClosedAt, CreatedBy: rec.CreatedBy,
-		CreatedAt: rec.CreatedAt, UpdatedAt: rec.UpdatedAt, CharterEvaluation: rec.CharterEvaluation,
+		CreatedAt: rec.CreatedAt, UpdatedAt: rec.UpdatedAt,
+		CharterEvaluation: rec.CharterEvaluation.View(serviceScoped, noAssets),
 	}
 }
+
+// cycleHasNoAssets reports an activated cycle whose snapshot is empty.
+func cycleHasNoAssets(rec ctemcycle.Record) bool {
+	return rec.Status != "planning" && rec.ScopeAssets == 0
+}
+
+// CodeCycleNoAssets: an activation was refused because the cycle would have
+// no assets.
+const CodeCycleNoAssets apierror.Code = "CYCLE_NO_ASSETS"
 
 // CodeCoverageCheckFailed: a close was refused because the validation
 // coverage check could not run; the client may retry with an override.
@@ -850,6 +827,14 @@ type CTEMCycleResponse struct {
 	// criterion (met / unmet / not_measurable, with the measured value).
 	// Absent until the cycle is closed with at least one criterion.
 	CharterEvaluation *ctemcycle.CharterEvaluation `json:"charter_evaluation,omitempty"`
+	// ScopeKind is "services" when the charter limits the cycle to business
+	// services, else "organization".
+	ScopeKind string `json:"scope_kind"`
+	// ScopeAssets is how many assets the cycle's snapshot holds.
+	ScopeAssets int64 `json:"scope_assets"`
+	// NoAssets marks an activated cycle with an empty snapshot: it has no
+	// figures.
+	NoAssets bool `json:"no_assets,omitempty"`
 }
 
 // CTEMScopeSnapshotResponse is the JSON response for a scope snapshot entry.

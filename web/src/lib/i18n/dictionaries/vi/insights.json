@@ -116,6 +116,7 @@
   "insights.maturity.title": "Mức trưởng thành CTEM",
   "insights.maturity.trends.description.one": "Mỗi chỉ số qua {count} chu kỳ đã đóng, từ cũ đến mới.",
   "insights.maturity.trends.description.other": "Mỗi chỉ số qua {count} chu kỳ đã đóng, từ cũ đến mới.",
+  "insights.maturity.trends.organizationWide": "Toàn tổ chức",
   "insights.maturity.trends.sparkline": "Xu hướng {metric}",
   "insights.maturity.trends.title": "Xu hướng chỉ số",
   "insights.maturity.weight": "trọng số",
