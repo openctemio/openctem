@@ -36,7 +36,17 @@ findings neither applies it nor records why it does not.
 | `findings.total` | open findings |
 | `findings.by_severity` | open findings by severity (sums to `total`) |
 | `findings.by_status` | published findings by status (all statuses) |
-| `findings.overdue` | open findings with `sla_status` exceeded or overdue; equal to the executive summary's `sla_breached` |
+| `findings.overdue` | open findings with `sla_status` exceeded or overdue, informational ones included |
+| `findings.open` | the [open block](#the-open-block); its `overdue` equals the executive summary's `sla_breached` |
+
+### Dashboard widgets
+
+The open, flow and SLA figures of the widgets, and the "fix next" ranking, count
+work: informational findings are left out. Two reads keep them: a figure
+filtered by a severity, and a figure grouped by severity, which shows them as
+their own rows. A widget figure's link to the findings list carries
+`informational=false` or `informational=true` to match, so the list total equals
+the figure.
 
 ## Executive summary (`GET /dashboard/executive-summary`)
 

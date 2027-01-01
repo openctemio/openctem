@@ -284,6 +284,12 @@ func (r *DashboardRepository) GetAllStats(ctx context.Context, tenantID shared.I
 		return nil, err
 	}
 
+	open, err := r.GetOpenFigures(ctx, tenantID, scope, nil)
+	if err != nil {
+		return nil, err
+	}
+	result.Findings.Open = open
+
 	result.Activity = make([]module.ActivityItem, 0)
 
 	// Query 2: Recent activity (separate query - different result shape)

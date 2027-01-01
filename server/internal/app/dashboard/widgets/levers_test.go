@@ -397,9 +397,9 @@ func TestKPIs_NotMeasuredWithoutDenominators(t *testing.T) {
 	}
 }
 
-// A tile's link opens the list of what the tile counts: the priority tile
-// asks for informational findings (the figure counts them, the list hides
-// them unless asked), and the within-SLA tile opens the findings within their
+// A tile's link opens the list of what the tile counts: the tiles count the
+// work, so their links leave informational findings out whatever the reader's
+// own preference, and the within-SLA tile opens the findings within their
 // SLA, not the ones past it.
 func TestKPIs_TilesLinkToWhatTheyCount(t *testing.T) {
 	s := NewService(nil, nil, richFacts(), nil)
@@ -408,9 +408,9 @@ func TestKPIs_TilesLinkToWhatTheyCount(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := map[string]string{
-		KPIPriorityOpen: "/findings?informational=true&priority_class=P0,P1&state=open",
-		KPIKEVOpen:      "/findings?informational=true&is_in_kev=true&state=open",
-		KPISLAWithin:    "/findings?informational=true&sla_status=on_track,warning&state=open",
+		KPIPriorityOpen: "/findings?informational=false&priority_class=P0,P1&state=open",
+		KPIKEVOpen:      "/findings?informational=false&is_in_kev=true&state=open",
+		KPISLAWithin:    "/findings?informational=false&sla_status=on_track,warning&state=open",
 	}
 	seen := 0
 	for _, tile := range k.Tiles {

@@ -66,7 +66,14 @@ func TestOpenFigures_EqualTheListsTheyLinkTo(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			for name, got := range map[string]*vulnerability.OpenFigures{"summary": s.Open, "tools": block} {
+			stats, err := dash.GetAllStats(ctx, tc.tenant, tc.scope)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if stats.Findings.Total != tc.want.Work+tc.want.Informational {
+				t.Errorf("stats total = %d: it keeps its meaning", stats.Findings.Total)
+			}
+			for name, got := range map[string]*vulnerability.OpenFigures{"summary": s.Open, "tools": block, "stats": stats.Findings.Open} {
 				if got == nil {
 					t.Fatalf("%s: no open block", name)
 				}

@@ -4,6 +4,7 @@ import (
 	"math"
 	"net/url"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -218,11 +219,10 @@ func drillHref(f dashboard.WidgetFilter) string {
 		q.Set("severity", strings.Join(f.Severity, ","))
 	}
 	if len(f.Severity) == 0 {
-		// The facts count informational findings in every figure, a priority
-		// or SLA figure included; the findings page hides them unless asked
-		// (an explicit severity always shows them). The link asks for them,
-		// so the list total equals the figure.
-		q.Set("informational", "true")
+		// Informational findings are counted apart (workFacts) and the link
+		// says so, whatever the reader's own preference; a figure split by
+		// severity has them in (an explicit severity always shows them).
+		q.Set("informational", strconv.FormatBool(f.AllSeverities))
 	}
 	if len(f.PriorityClass) > 0 {
 		for _, p := range f.PriorityClass {

@@ -46,9 +46,12 @@ scope; stored snapshots are only the history behind a trend line.
   not opened minus fixed: an accepted finding and a false alarm leave the open
   count too, a finding that is held leaves it that day, and one that is reopened
   or released comes back that day. The text names each of these.
-- "Open findings" has one definition, the open lens (the findings list's
-  `state=open`): `GET /findings/stats` returns `open_count` equal to
-  `by_state.open`, and the scheduled report uses it.
+- "Open findings" on a dashboard figure counts the work of the open lens: the
+  findings list's `state=open` with `informational=false`, as
+  [dashboard metrics](dashboard-metrics.md#dashboard-widgets) says.
+  `GET /findings/stats` counts the list itself: its `open_count` equals
+  `by_state.open`, informational findings included, and the scheduled report
+  uses it.
 - Time to remediate is read from one place, `GET /dashboard/mttr-analytics`
   over 90 days (`overall_hours`), on the Executive page.
 - A failed read shows an error with Retry on the card it feeds; a figure with

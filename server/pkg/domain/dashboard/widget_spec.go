@@ -117,6 +117,9 @@ type WidgetFilter struct {
 	// Work leaves the informational findings out. Set by the platform's own
 	// reads, never from a stored widget.
 	Work bool `json:"-"`
+	// AllSeverities keeps the informational findings in: a read grouped by
+	// severity shows them as their own rows.
+	AllSeverities bool `json:"-"`
 }
 
 // WidgetTime is the window of a timed metric and the comparison period.

@@ -27,6 +27,7 @@ type DashboardStats struct {
 	FindingsBySeverity map[string]int
 	FindingsByStatus   map[string]int
 	OverdueFindings    int
+	OpenFindings       *vulnerability.OpenFigures
 	AverageCVSS        float64
 
 	// Repository stats (repositories are assets with type 'repository')
@@ -171,6 +172,9 @@ type FindingStatsData struct {
 	ByStatus    map[string]int
 	Overdue     int
 	AverageCVSS float64
+	// Open is the open findings as the executive summary counts them:
+	// informational and held findings apart. Total above keeps both.
+	Open *vulnerability.OpenFigures
 }
 
 // RepositoryStatsData holds raw repository statistics from repository.
@@ -281,6 +285,7 @@ func (s *DashboardService) GetStats(ctx context.Context, tenantID shared.ID) (*D
 		FindingsBySeverity:       all.Findings.BySeverity,
 		FindingsByStatus:         all.Findings.ByStatus,
 		OverdueFindings:          all.Findings.Overdue,
+		OpenFindings:             all.Findings.Open,
 		AverageCVSS:              all.Findings.AverageCVSS,
 		RepositoryCount:          all.Repos.Total,
 		RepositoriesWithFindings: all.Repos.WithFindings,

@@ -77,6 +77,9 @@ type FindingStats struct {
 	ByStatus    map[string]int `json:"by_status"`
 	Overdue     int            `json:"overdue"`
 	AverageCVSS float64        `json:"average_cvss"`
+	// Open says the open findings with informational and held findings apart;
+	// total and overdue above keep counting them together.
+	Open *vulnerability.OpenFigures `json:"open,omitempty"`
 }
 
 // RepositoryStats represents repository statistics.
@@ -155,6 +158,7 @@ func buildDashboardResponse(stats *module.DashboardStats) DashboardStatsResponse
 			BySeverity:  stats.FindingsBySeverity,
 			ByStatus:    stats.FindingsByStatus,
 			Overdue:     stats.OverdueFindings,
+			Open:        stats.OpenFindings,
 			AverageCVSS: stats.AverageCVSS,
 		},
 		Repositories: RepositoryStats{
