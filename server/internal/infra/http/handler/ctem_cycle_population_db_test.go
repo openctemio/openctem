@@ -72,9 +72,13 @@ func (f *populationFixture) cycle(status, charter string) string {
 	if status != "planning" {
 		activated = time.Now().Add(-48 * time.Hour)
 	}
+	closed := any(nil)
+	if status == "closed" {
+		closed = time.Now()
+	}
 	return f.id(`INSERT INTO ctem_cycles (tenant_id, name, status, created_by, activated_at, closed_at, charter)
-		VALUES ($1,'population',$2,$3,$4, CASE WHEN $2 = 'closed' THEN NOW() END, $5::jsonb) RETURNING id`,
-		f.tenant, status, shared.NewID().String(), activated, charter)
+		VALUES ($1,'population',$2,$3,$4,$5,$6::jsonb) RETURNING id`,
+		f.tenant, status, shared.NewID().String(), activated, closed, charter)
 }
 
 func (f *populationFixture) call(h http.HandlerFunc, method, cycleID string) (int, map[string]any) {

@@ -15,7 +15,6 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/validation"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/google/uuid"
 
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
