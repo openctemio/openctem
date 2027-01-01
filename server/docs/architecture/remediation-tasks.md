@@ -20,7 +20,7 @@ manual states (on hold, canceled).
 ### Remediation groups: fix keys
 
 A remediation group (RFC-015, "solution family") is the set of open findings that share one fix key in
-`finding_remediation_keys` (one row per finding, `key_version` = `KeyAlgorithmVersion`, now 4). Groups are not
+`finding_remediation_keys` (one row per finding, `key_version` = `KeyAlgorithmVersion`, now 5). Groups are not
 stored: they are a `GROUP BY` over that table. Suggestions build tasks from the keys; the group routes list and
 mark-fix a group directly.
 
@@ -56,6 +56,8 @@ sequenceDiagram
   `upgrade:<ecosystem>:<name>:<target>` (one target per installed package version: the highest any open finding
   of that version needs, `ConsolidateUpgrades`), `sol:<source>:<sha256>` (only sentences that name a version or an
   advisory id; for `sast`, `iac`, `sarif`, `cspm` the rule id is part of the hash). A key never contains `/`.
+- A CI scan opens no task for a secret (the new ones are told in one notice, RFC-051). A secret whose
+  `rotate:secret:` task is unfinished (`open`, `in_progress`, `on_hold`, `verifying`) joins it.
 - A group resolve never closes a finding (`ErrGroupResolveClosesNothing`); each finding is verified on its own.
 - "A finding belongs to at most one remediation" is enforced on tasks, not on groups: a key is a grouping signal,
   the primary membership below is the claim.

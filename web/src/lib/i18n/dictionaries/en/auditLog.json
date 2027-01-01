@@ -237,6 +237,7 @@
   "auditLog.action.ci_run.rejudged": "CI run rejudged",
   "auditLog.action.ci_run.results_uploaded": "CI run results uploaded",
   "auditLog.action.ci_run.runner_key_refused": "CI run runner key refused",
+  "auditLog.action.ci_run.secrets_found": "CI run found new secrets",
   "auditLog.action.ci_run.token_issued": "CI run token issued",
   "auditLog.action.ci_run.token_refused": "CI run token refused",
   "auditLog.action.ci_settings.reopen_paused": "CI settings reopen paused",

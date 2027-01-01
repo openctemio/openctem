@@ -547,10 +547,12 @@ func (r *RemediationTaskRepository) createTaskOnce(ctx context.Context, rec *rem
 }
 
 // ActiveTaskByActionKey returns the newest task of the action with this key
-// that still takes members (open or in progress), or nil when there is none.
+// that is not finished (done or canceled), or nil when there is none. A task on
+// hold keeps what is added to it; one waiting to be verified goes back to in
+// progress when a finding joins it (the derived state).
 func (r *RemediationTaskRepository) ActiveTaskByActionKey(ctx context.Context, tenantID shared.ID, actionKey string) (*remediation.Task, error) {
 	q := `SELECT ` + taskSelectCols + taskFrom + `
-		WHERE t.tenant_id = $1 AND a.action_key = $2 AND t.state IN ('open', 'in_progress')
+		WHERE t.tenant_id = $1 AND a.action_key = $2 AND t.state IN ('open', 'in_progress', 'on_hold', 'verifying')
 		ORDER BY t.created_at DESC LIMIT 1`
 	t, err := scanTask(r.db.QueryRowContext(ctx, q, tenantID.String(), actionKey).Scan)
 	if errors.Is(err, sql.ErrNoRows) {

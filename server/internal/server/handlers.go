@@ -2440,6 +2440,12 @@ func newCIRunService(cfg *config.Config, repos *Repositories, svc *Services, log
 	if repos.MemberLifecycle != nil && svc.Email != nil {
 		ciAlerts.SetEmail(repos.MemberLifecycle, svc.Email)
 	}
+	// The one notice of a scan's new secrets goes to the repository's owner,
+	// or to the administrators when no owner can receive it.
+	ciAlerts.SetOwners(repos.CIRun)
+	if repos.Notification != nil {
+		ciAlerts.SetReaders(repos.Notification)
+	}
 	ciSvc := cirunapp.NewService(cirunapp.Deps{
 		Repo:     repos.CIRun,
 		Verifier: verifier,
@@ -2486,8 +2492,9 @@ func newCIRunService(cfg *config.Config, repos *Repositories, svc *Services, log
 	if repos.RepoIdentity != nil {
 		ciSvc.SetRepositoryIdentity(repos.RepoIdentity)
 	}
-	// A secret a run finds on a non-fork branch is an organization finding
-	// with a "Rotate <secret type>" task.
+	// A secret a run finds on a non-fork branch is an organization finding,
+	// and the new ones of a scan are told in one notice.
+	ciSvc.SetSecretNotices(ciAlerts)
 	if repos.RemediationTask != nil {
 		ciSvc.SetSecretExposure(cirunapp.NewSecretExposure(repos.CIRun, repos.RemediationTask, log))
 		if repos.SCMApp != nil && svc.Encryptor != nil {

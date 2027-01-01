@@ -336,7 +336,7 @@ func (s *Service) judge(ctx context.Context, run *cirun.Run, in EvaluateInput, p
 	}
 	if requestRun(run) {
 		// The code host may not have answered when the report arrived.
-		s.raiseSecrets(ctx, run, findings)
+		s.noticeNewSecrets(ctx, run, s.raiseSecrets(ctx, run, findings, time.Time{}, nil))
 	}
 	s.refreshPipeline(ctx, run.TenantID, run.PipelineID)
 	s.auditVerdict(ctx, run, in, v)

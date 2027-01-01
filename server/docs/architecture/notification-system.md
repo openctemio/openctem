@@ -576,6 +576,9 @@ per-plan defaults. The e-mail notification channel's own alerts are not yet subj
   headline and `body` the plain-text body. Splunk HEC events carry the same
   object.
 
+- `ci.secret_found` is one event per CI scan that finds new secrets. It is
+  about the repository asset and carries the repository name and the count
+  only (RFC-051).
 - `event_type` is the catalogue type (`AllEventTypes`, e.g. `new_finding`,
   `sensor.offline`, `ci.gate_failing`); a test delivery is `test`. Before
   this it was always `notification`.

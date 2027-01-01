@@ -105,6 +105,8 @@
   "serverText.ci.repository_renamed.title": "Kho mã CI đã đổi tên, tải lên bị từ chối: {new}",
   "serverText.ci.repository_renamed_any.body": "Kho mã {old} nay có tên {new} trên {provider}, và không cấu hình tin cậy CI nào cho phép tên mới, nên các lần tải lên CI của nó bị từ chối. Hãy sửa các mẫu kho mã của các cấu hình tin cậy để gồm tên mới.",
   "serverText.ci.repository_renamed_any.title": "Kho mã CI đã đổi tên, tải lên bị từ chối: {new}",
+  "serverText.ci.secret_found.body": "Lượt quét CI tìm thấy {count} bí mật mới trong {repository}. Hãy mở các phát hiện rồi đổi từng bí mật: xóa khỏi mã nguồn không làm bí mật mất hiệu lực.",
+  "serverText.ci.secret_found.title": "{count} bí mật mới trong {repository}",
   "serverText.ci.signing_keys_out_of_date.body": "Token của một job CI cho cấu hình tin cậy \"{trust}\" được ký bằng khóa \"{key}\", không nằm trong các khóa đã dán ({keys}). Nhà cung cấp CI có lẽ đã xoay khóa, và mọi lần tải lên từ các pipeline này bị từ chối cho đến khi dán khóa hiện tại của nhà cung cấp vào cấu hình tin cậy.",
   "serverText.ci.signing_keys_out_of_date.title": "Khóa ký CI đã cũ: {trust}",
   "serverText.ci.someone.administrator": "Một quản trị viên",

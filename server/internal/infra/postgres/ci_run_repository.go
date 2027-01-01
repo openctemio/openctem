@@ -880,7 +880,7 @@ var runFindingColumns = `f.id, f.fingerprint, COALESCE(f.title, ''), COALESCE(f.
 			COALESCE(f.metadata->'fixed_versions', '[]'::jsonb), COALESCE(vu.fixed_versions, '{}'),
 			CASE WHEN f.remediation->>'from_rule' = 'true' THEN '' ELSE COALESCE(f.remediation->>'recommendation', '') END,
 			COALESCE(f.priority_class, ''), COALESCE(f.validation_outcome = 'reproducible', FALSE),
-			COALESCE(a.is_crown_jewel, FALSE), COALESCE(` + asset.InternetFacingSQL("a") + `, FALSE)`
+			COALESCE(a.is_crown_jewel, FALSE), COALESCE(` + asset.InternetFacingSQL("a") + `, FALSE), f.created_at`
 
 // runFindingJoins joins what runFindingColumns reads besides f: the
 // vulnerable package (a shared catalog row or the tenant's own, never
@@ -952,7 +952,7 @@ func scanRunFindings(rows *sql.Rows) ([]cirun.RunFinding, error) {
 			&f.FilePath, &f.StartLine, &f.IsInKEV, &epss, &f.FixAvailable, &f.Suppressed, &accExp, &firstDet, &reopened,
 			&secretValid, &f.SecretType, &f.SecretFingerprint,
 			&f.Package, &f.PackageVersion, &f.PackageType, &ownFixed, pq.Array(&catalogFixed), &advice,
-			&f.PriorityClass, &f.ExploitValidated, &f.CrownJewel, &f.InternetExposed); err != nil {
+			&f.PriorityClass, &f.ExploitValidated, &f.CrownJewel, &f.InternetExposed, &f.CreatedAt); err != nil {
 			return nil, err
 		}
 		var own []string
@@ -1700,6 +1700,43 @@ func (r *CIRunRepository) AssetsWithImageDigest(ctx context.Context, tenantID sh
 		}
 		a.ID, _ = shared.IDFromString(id)
 		out = append(out, a)
+	}
+	return out, rows.Err()
+}
+
+// ActivePrimaryOwnerIDs lists the people behind the asset's primary owner: the
+// person, or the members of the owning group while it is active. Whether each
+// of them can receive a notice is decided by the caller.
+func (r *CIRunRepository) ActivePrimaryOwnerIDs(ctx context.Context, tenantID, assetID shared.ID) ([]shared.ID, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		WITH o AS (
+			SELECT ao.user_id, ao.group_id
+			FROM asset_owners ao
+			JOIN assets a ON a.id = ao.asset_id AND a.tenant_id = $1
+			WHERE ao.asset_id = $2 AND ao.ownership_type = 'primary'
+			ORDER BY ao.assigned_at, ao.id
+			LIMIT 1)
+		SELECT user_id FROM o WHERE user_id IS NOT NULL
+		UNION
+		SELECT gm.user_id
+		FROM o
+		JOIN groups g ON g.id = o.group_id AND g.tenant_id = $1 AND g.is_active
+		JOIN group_members gm ON gm.group_id = g.id`, tenantID.String(), assetID.String())
+	if err != nil {
+		return nil, fmt.Errorf("primary owner of the asset: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []shared.ID
+	for rows.Next() {
+		var s string
+		if err := rows.Scan(&s); err != nil {
+			return nil, err
+		}
+		id, err := shared.IDFromString(s)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, id)
 	}
 	return out, rows.Err()
 }

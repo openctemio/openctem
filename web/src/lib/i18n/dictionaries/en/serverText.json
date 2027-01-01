@@ -105,6 +105,8 @@
   "serverText.ci.repository_renamed.title": "CI repository renamed, upload refused: {new}",
   "serverText.ci.repository_renamed_any.body": "The repository {old} is now named {new} on {provider}, and no CI trust configuration admits the new name, so its CI uploads are refused. Edit the repository patterns of your trust configurations to include the new name.",
   "serverText.ci.repository_renamed_any.title": "CI repository renamed, upload refused: {new}",
+  "serverText.ci.secret_found.body": "A CI scan found {count, plural, one {# new secret} other {# new secrets}} in {repository}. Open the findings, then rotate each secret: removing it from the code does not revoke it.",
+  "serverText.ci.secret_found.title": "{count, plural, one {# new secret} other {# new secrets}} in {repository}",
   "serverText.ci.signing_keys_out_of_date.body": "A CI job's token for the trust configuration \"{trust}\" is signed with the key \"{key}\", which is not among the keys pasted in it ({keys}). The CI provider has probably rotated its keys, and every upload of these pipelines is refused until the provider's current keys are pasted in the trust configuration.",
   "serverText.ci.signing_keys_out_of_date.title": "CI signing keys out of date: {trust}",
   "serverText.ci.someone.administrator": "An administrator",

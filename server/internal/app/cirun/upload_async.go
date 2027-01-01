@@ -435,7 +435,9 @@ func (s *Service) applyCTIS(ctx context.Context, run *cirun.Run, body []byte) (*
 		return nil, err
 	}
 	relativizeWorkspacePaths(report, run.Repository)
-	out, err := s.applyReport(ctx, run, report)
+	newSecrets := 0
+	out, err := s.applyReport(ctx, run, report, &newSecrets)
+	s.noticeNewSecrets(ctx, run, newSecrets)
 	if err != nil {
 		return nil, err
 	}
@@ -456,7 +458,10 @@ func (s *Service) applyCTIS(ctx context.Context, run *cirun.Run, body []byte) (*
 // A failed attempt gives back the further slots it took: the job is retried
 // and takes them again, so a retry never uses a run's slots twice.
 func (s *Service) applyExport(ctx context.Context, run *cirun.Run, body []byte, mp *appimportmapping.Resolved) (out *UploadResult, err error) {
-	extra := 0
+	extra, newSecrets := 0, 0
+	// One notice for the whole upload, also when a later report of it fails:
+	// the secrets of the earlier ones are not new when the job is retried.
+	defer func() { s.noticeNewSecrets(ctx, run, newSecrets) }()
 	defer func() {
 		if err != nil && extra > 0 {
 			if rerr := s.repo.ReleaseRunReports(context.WithoutCancel(ctx), run.TenantID, run.ID, extra); rerr != nil {
@@ -464,10 +469,10 @@ func (s *Service) applyExport(ctx context.Context, run *cirun.Run, body []byte, 
 			}
 		}
 	}()
-	return s.applyExportSlots(ctx, run, body, &extra, mp)
+	return s.applyExportSlots(ctx, run, body, &extra, &newSecrets, mp)
 }
 
-func (s *Service) applyExportSlots(ctx context.Context, run *cirun.Run, body []byte, extra *int, mp *appimportmapping.Resolved) (*UploadResult, error) {
+func (s *Service) applyExportSlots(ctx context.Context, run *cirun.Run, body []byte, extra, newSecrets *int, mp *appimportmapping.Resolved) (*UploadResult, error) {
 	res := &UploadResult{Files: []ExportFile{}, Known: []cirun.KnownFinding{}}
 	total := &ingest.Output{}
 	var firstErr error
@@ -517,7 +522,7 @@ func (s *Service) applyExportSlots(ctx context.Context, run *cirun.Run, body []b
 				return
 			}
 			reports++
-			out, err := s.applyReport(ctx, run, rep)
+			out, err := s.applyReport(ctx, run, rep, newSecrets)
 			if err != nil {
 				firstErr = err
 				return
