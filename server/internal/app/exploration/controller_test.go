@@ -9,6 +9,7 @@ import (
 	scanapp "github.com/openctemio/openctem/server/internal/app/scan"
 	"github.com/openctemio/openctem/server/internal/app/scope"
 	"github.com/openctemio/openctem/server/pkg/domain/asset"
+	"github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/exploration"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
@@ -354,6 +355,112 @@ func TestController_FailedRunsExhaust(t *testing.T) {
 	}
 	if len(h.starter.calls) != lt.MaxAttempts {
 		t.Fatalf("starts %d", len(h.starter.calls))
+	}
+}
+
+// stateRows are the audit rows of the controller's state changes, in order.
+func (h *harness) stateRows() []map[string]any {
+	var out []map[string]any
+	for _, ev := range h.audit.events {
+		if ev.Action == audit.ActionExplorationLeadState {
+			out = append(out, ev.Metadata)
+		}
+	}
+	return out
+}
+
+// retry runs a pass, then lets the recheck time pass.
+func (h *harness) retry(t *testing.T, times int) {
+	t.Helper()
+	for i := 0; i < times; i++ {
+		if _, err := h.c.RunTenant(context.Background(), h.tenant); err != nil {
+			t.Fatal(err)
+		}
+		h.now = h.now.Add(DefaultBlockedRecheck + time.Minute)
+	}
+}
+
+// A lead that cannot start is retried again and again: one audit row, not one
+// per retry.
+func TestController_RetriesOfABlockAreAuditedOnce(t *testing.T) {
+	h := newHarness(t, true)
+	h.starter.refuse = "sensor_offline"
+	l, _ := h.lead(t, "dns.takeover_check", "check.takeover", asset.AssetTypeSubdomain, true)
+	h.retry(t, 10)
+	if len(h.starter.calls) != 10 {
+		t.Fatalf("starts %d, want one per retry", len(h.starter.calls))
+	}
+	if got := h.state(t, l.ID); got.State != exploration.StateBlocked || got.BlockedReason != "sensor_offline" {
+		t.Fatalf("state %s reason %q", got.State, got.BlockedReason)
+	}
+	if rows := h.stateRows(); len(rows) != 1 || rows[0]["to"] != "blocked" {
+		t.Fatalf("audit rows %v, want the first block only", rows)
+	}
+
+	// Another reason is a change.
+	h.starter.refuse = "out_of_scope"
+	h.retry(t, 3)
+	rows := h.stateRows()
+	if len(rows) != 2 || rows[1][metaReason] != "out_of_scope" {
+		t.Fatalf("audit rows %v, want one more for the new reason", rows)
+	}
+}
+
+// The start that ends a block is audited and says what the block was.
+func TestController_StartAfterABlockIsAudited(t *testing.T) {
+	h := newHarness(t, true)
+	h.starter.refuse = "sensor_offline"
+	l, _ := h.lead(t, "dns.takeover_check", "check.takeover", asset.AssetTypeSubdomain, true)
+	h.retry(t, 3)
+	h.starter.refuse = ""
+	h.retry(t, 1)
+	got := h.state(t, l.ID)
+	if got.State != exploration.StateRunning || got.BlockedReason != "" {
+		t.Fatalf("state %s reason %q", got.State, got.BlockedReason)
+	}
+	rows := h.stateRows()
+	last := rows[len(rows)-1]
+	if len(rows) != 2 || last["to"] != "running" || last[metaWasBlocked] != "sensor_offline" {
+		t.Fatalf("audit rows %v, want the start with was_blocked", rows)
+	}
+}
+
+// A run that fails blocks the lead each time, and each time is audited.
+func TestController_EveryFailedRunIsAudited(t *testing.T) {
+	h := newHarness(t, true)
+	h.lead(t, "dns.takeover_check", "check.takeover", asset.AssetTypeSubdomain, true)
+	lt, _ := exploration.LookupLeadType("dns.takeover_check")
+	for i := 0; i < lt.MaxAttempts; i++ {
+		h.retry(t, 1)
+		h.store.runs[h.starter.nextRun] = exploration.RunFacts{Status: "failed", CreatedAt: h.now}
+		h.retry(t, 1)
+	}
+	count := map[any]int{}
+	for _, r := range h.stateRows() {
+		count[r["to"]]++
+	}
+	if count["running"] != lt.MaxAttempts || count["blocked"] != lt.MaxAttempts-1 || count["exhausted"] != 1 {
+		t.Fatalf("audited moves %v", count)
+	}
+}
+
+// What a person does with a blocked or retried lead is always audited.
+func TestController_APersonsActionOnARetriedLeadIsAudited(t *testing.T) {
+	h := newHarness(t, true)
+	h.starter.refuse = "sensor_offline"
+	l, _ := h.lead(t, "dns.takeover_check", "check.takeover", asset.AssetTypeSubdomain, true)
+	h.retry(t, 3)
+	svc := NewLeadService(h.repo, scopeOf{}, assetsOf{tenant: h.tenant}, fixedSwitch{on: true}, h.audit, logger.NewNop())
+	res, err := svc.Dismiss(context.Background(), h.tenant, Person{UserID: shared.NewID()}, []string{l.ID.String()}, "not needed")
+	if err != nil || len(res) != 1 || !res[0].OK {
+		t.Fatalf("dismiss %v %v", res, err)
+	}
+	last := h.audit.events[len(h.audit.events)-1]
+	if last.Action != audit.ActionExplorationLeadDismissed || last.Metadata[metaWasBlocked] != "sensor_offline" {
+		t.Fatalf("audit row %s %v", last.Action, last.Metadata)
+	}
+	if got := h.state(t, l.ID); got.BlockedReason != "" {
+		t.Fatalf("reason %q left on a dismissed lead", got.BlockedReason)
 	}
 }
 

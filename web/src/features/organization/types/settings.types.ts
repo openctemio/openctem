@@ -67,6 +67,8 @@ export interface SecuritySettings {
   allow_sensor_custom_templates?: boolean
   /** High-risk automations and AI knowledge wait for a second person (off by default). */
   high_risk_second_approver?: boolean
+  /** Turned off, still on until this time. Only the platform writes it. */
+  high_risk_second_approver_off_at?: string
   /** api RFC-060 §4.1: the User-Agent of the organization's scan tools ('' none). */
   tool_http_user_agent?: string
   /** api RFC-060 §4.1: refuse scan tools that skip TLS verification. */

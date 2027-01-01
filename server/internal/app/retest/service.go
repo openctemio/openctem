@@ -75,6 +75,7 @@ type Store interface {
 	GetByID(ctx context.Context, tenantID, id shared.ID) (*retestdom.Retest, error)
 	FindPendingByCommand(ctx context.Context, tenantID, commandID shared.ID) (*retestdom.Retest, error)
 	ListByFinding(ctx context.Context, tenantID, findingID shared.ID, limit int) ([]*retestdom.Retest, error)
+	ListByIDs(ctx context.Context, tenantID shared.ID, ids []shared.ID) ([]*retestdom.Retest, error)
 	LastRequestedAt(ctx context.Context, tenantID, findingID shared.ID) (*time.Time, error)
 	CountPending(ctx context.Context, tenantID shared.ID, trigger retestdom.Trigger) (int, error)
 	CountPendingForAsset(ctx context.Context, tenantID, assetID shared.ID) (int, error)
@@ -952,6 +953,12 @@ func (s *Service) List(ctx context.Context, tenantID, findingID shared.ID, limit
 		return nil, err
 	}
 	return s.store.ListByFinding(ctx, tenantID, findingID, limit)
+}
+
+// ListByIDs returns the tenant's retests among ids. It applies no data scope:
+// the caller decides which findings may be seen.
+func (s *Service) ListByIDs(ctx context.Context, tenantID shared.ID, ids []shared.ID) ([]*retestdom.Retest, error) {
+	return s.store.ListByIDs(ctx, tenantID, ids)
 }
 
 // OnCommandFinished is called when a sensor completes or fails a command. When

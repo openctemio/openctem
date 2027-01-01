@@ -44,9 +44,24 @@ func (s *VulnerabilityService) ListApprovalQueue(ctx context.Context, in Approva
 		// An API key or a platform caller has no personal queue.
 		return vulnerability.ApprovalPage{}, fmt.Errorf("%w: a personal queue needs a signed-in person", shared.ErrValidation)
 	}
-	return s.listApprovals(ctx, in.TenantID, in.Status, in.Page, in.PerPage, vulnerability.ApprovalFilter{
-		Queue: q, CallerID: &caller, CallerCanApprove: in.CanApprove, Via: in.Via,
-	})
+	filter := vulnerability.ApprovalFilter{Queue: q, CallerID: &caller, CallerCanApprove: in.CanApprove, Via: in.Via}
+	tid, err := shared.IDFromString(in.TenantID)
+	if err != nil {
+		return vulnerability.ApprovalPage{}, fmt.Errorf("%w: invalid tenant id", shared.ErrValidation)
+	}
+	if err := s.applyApprovalPolicy(ctx, tid, &filter); err != nil {
+		return vulnerability.ApprovalPage{}, err
+	}
+	page, err := s.listApprovals(ctx, in.TenantID, in.Status, in.Page, in.PerPage, filter)
+	if err != nil || q != vulnerability.ApprovalQueueReview {
+		return page, err
+	}
+	n, err := s.CountApprovalsToDecide(ctx, in.TenantID, in.CallerID, in.CanApprove)
+	if err != nil {
+		return vulnerability.ApprovalPage{}, err
+	}
+	page.ToDecide = &n
+	return page, nil
 }
 
 // GetApprovalWithScope returns one request and its finding, read as the
@@ -101,6 +116,9 @@ func (s *VulnerabilityService) CountApprovalQueues(ctx context.Context, in Appro
 		return nil, fmt.Errorf("%w: a personal queue needs a signed-in person", shared.ErrValidation)
 	}
 	filter := vulnerability.ApprovalFilter{CallerID: &caller, CallerCanApprove: in.CanApprove}
+	if err := s.applyApprovalPolicy(ctx, tid, &filter); err != nil {
+		return nil, err
+	}
 	scope, err := s.approvalViewer(ctx, tid, &filter)
 	if err != nil {
 		return nil, err
@@ -198,4 +216,49 @@ func changedSinceRequest(a *vulnerability.Approval, now approvalpolicy.Facts, ep
 		}
 	}
 	return changed
+}
+
+// approvalDecisionCounter counts what waits for one person's decision
+// (*postgres.FindingApprovalRepository).
+type approvalDecisionCounter interface {
+	CountToDecide(ctx context.Context, tenantID shared.ID, filter vulnerability.ApprovalFilter, scope *shared.DataScope, selfApprove bool) (int64, error)
+}
+
+// CountApprovalsToDecide is the number of approvals waiting for userID: the
+// ones they can decide, by the rules of the decide action. It is 0 without
+// the approve permission and for a caller that is not a person.
+func (s *VulnerabilityService) CountApprovalsToDecide(ctx context.Context, tenantID, userID string, canApprove bool) (int, error) {
+	r, ok := s.approvalRepo.(approvalDecisionCounter)
+	if !ok {
+		return 0, fmt.Errorf("%w: approval workflow not configured", shared.ErrValidation)
+	}
+	tid, err := shared.IDFromString(tenantID)
+	if err != nil {
+		return 0, fmt.Errorf("%w: invalid tenant id", shared.ErrValidation)
+	}
+	caller, parseErr := shared.IDFromString(userID)
+	if person := parseErr == nil; !person || !canApprove {
+		return 0, nil
+	}
+	filter := vulnerability.ApprovalFilter{CallerID: &caller, CallerCanApprove: true}
+	if err := s.applyApprovalPolicy(ctx, tid, &filter); err != nil {
+		return 0, err
+	}
+	scope, err := s.approvalViewer(ctx, tid, &filter)
+	if err != nil {
+		return 0, err
+	}
+	n, err := r.CountToDecide(ctx, tid, filter, scope, s.SelfApprovalAvailable(ctx, tenantID, userID))
+	return int(n), err
+}
+
+// applyApprovalPolicy sets the parts of the organization's policy that
+// narrow a review queue.
+func (s *VulnerabilityService) applyApprovalPolicy(ctx context.Context, tid shared.ID, filter *vulnerability.ApprovalFilter) error {
+	op, err := s.orgApprovalPolicy(ctx, tid)
+	if err != nil {
+		return err
+	}
+	filter.ExcludeAssignee = op.policy.ExcludeAssignee
+	return nil
 }

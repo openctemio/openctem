@@ -58,6 +58,7 @@ type SSOChangeInAppNotifier interface {
 type SSOChangeMailer interface {
 	NotifySSOChangePending(ctx context.Context, organizationID, ownerEmail, ownerName, orgName, summary string)
 	NotifySSOConnectionChanged(ctx context.Context, organizationID, ownerEmail, ownerName, orgName string, c ConnectionChange)
+	NotifySSODraftWaiting(ctx context.Context, organizationID, ownerEmail, ownerName, orgName, preparedBy, provider string)
 }
 
 // SSOChangeRequester is the platform administrator submitting a change.

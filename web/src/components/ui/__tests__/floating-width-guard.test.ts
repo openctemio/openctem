@@ -63,6 +63,8 @@ const REVIEWED: Record<string, string> = {
     'a combobox as wide as its field',
   'features/assets/components/inventory/inventory-bulk-bar.tsx PopoverContent':
     'a combobox as wide as its field',
+  'features/organization-sso/setup/expiry-date-field.tsx PopoverContent':
+    'a calendar is sized by its grid, not by the menu width',
   'features/query/components/query-input.tsx PopoverContent':
     'suggestions under a query field, capped at 24rem',
   'features/shared/components/filter-chips-row.tsx PopoverContent':

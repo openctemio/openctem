@@ -65,9 +65,12 @@ type TenantHandler struct {
 	scoringVersions ScoringVersionReader
 	previewLimit    *tenantRateLimiter
 	moduleService   *module.ModuleService
-	lifecycleWorker *assetapp.AssetLifecycleWorker
-	validator       *validator.Validator
-	logger          *logger.Logger
+	// announceApprovals tells the approvers about a level change made
+	// through the second person settings (optional).
+	announceApprovals ApprovalChangeAnnouncer
+	lifecycleWorker   *assetapp.AssetLifecycleWorker
+	validator         *validator.Validator
+	logger            *logger.Logger
 	// selfServiceCreation allows POST /tenants when no sign-up policy is
 	// wired (SIGNUP_MODE=open). Off by default: organizations are then created by the
 	// platform administrator only.

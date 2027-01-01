@@ -27,9 +27,14 @@ func (f *failingInApp) Notify(ctx context.Context, p notificationdom.Notificatio
 }
 
 type connectionMail struct {
+	waiting []string
 	SSOChangeMailer
 	to    []string
 	names []string
+}
+
+func (m *connectionMail) NotifySSODraftWaiting(_ context.Context, _, email, _, _, _, _ string) {
+	m.waiting = append(m.waiting, email)
 }
 
 func (m *connectionMail) NotifySSOConnectionChanged(_ context.Context, _, email, _, _ string, c ConnectionChange) {
@@ -95,6 +100,9 @@ func TestConnectionChanged_TellsEveryOwner(t *testing.T) {
 type fullMail struct {
 	SSOChangeMailer
 	got map[string]ConnectionChange
+}
+
+func (m *fullMail) NotifySSODraftWaiting(context.Context, string, string, string, string, string, string) {
 }
 
 func (m *fullMail) NotifySSOConnectionChanged(_ context.Context, _, email, _, _ string, c ConnectionChange) {

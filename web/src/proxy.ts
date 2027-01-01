@@ -50,6 +50,7 @@ import { handleLegacyInvitationLink } from '@/lib/middleware/invitation-link'
 import { handleWrongMcpAddress } from '@/lib/middleware/mcp-address'
 import { bindingFirst, ensureRefreshBindingCookie } from '@/lib/refresh-binding'
 import { csrfRejection, ensureCsrfCookie } from '@/lib/server-auth-cookies'
+import { SIGN_IN_TEST_WINDOW, appOrigin, buildSignInTestWindowCsp } from '@/lib/sign-in-test-window'
 
 export function proxy(req: NextRequest) {
   // POST /mcp, no page of ours: a fixed 404 that names the MCP endpoint's path.
@@ -78,7 +79,12 @@ export function proxy(req: NextRequest) {
   }
 
   const nonce = generateNonce()
-  const csp = cspForRequest(nonce)
+  // The empty form page of the sign-in test pop-up: its form ends at the
+  // identity provider, which the pages' own policy does not allow.
+  const csp =
+    req.nextUrl.pathname === SIGN_IN_TEST_WINDOW
+      ? buildSignInTestWindowCsp(appOrigin())
+      : cspForRequest(nonce)
 
   const headers = new Headers(req.headers)
   headers.set('x-nonce', nonce)

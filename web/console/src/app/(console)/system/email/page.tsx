@@ -8,7 +8,7 @@ import { useEmailSettings } from '@console/features/admin-console/api/use-email-
 import { useEmailRelay } from '@console/features/admin-console/api/use-platform-settings'
 import { EmailRelayForm } from '@console/features/admin-console/components/email-relay-form'
 import { EmailSettingsForm } from '@console/features/admin-console/components/email-settings-form'
-import { adminHas } from '@console/features/admin-console/types'
+import { adminHas, adminMayUnlock } from '@console/features/admin-console/types'
 import { RoleRequiredNotice } from '@console/features/admin-console/components/role-required-notice'
 
 /**
@@ -30,10 +30,20 @@ export default function EmailSettingsPage() {
       state={error ? 'error' : isLoading || !data ? 'loading' : 'ready'}
       error={error}
       onRetry={() => void mutate()}
-      readOnly={!canEdit && <RoleRequiredNotice permission="platform.settings.email.write" />}
+      readOnly={
+        !canEdit &&
+        !adminMayUnlock(me, 'platform.settings.email.write') && (
+          <RoleRequiredNotice permission="platform.settings.email.write" />
+        )
+      }
     >
       {data && (
         <EmailSettingsForm settings={data} canEdit={canEdit} onSaved={() => void mutate()} />
+      )}
+      {/* The SMTP form unlocks when it saves; the test e-mail and the setting
+          below still need the unlock first. */}
+      {!canEdit && adminMayUnlock(me, 'platform.settings.email.write') && (
+        <RoleRequiredNotice permission="platform.settings.email.write" />
       )}
       {relay.error ? (
         <ErrorState

@@ -60,6 +60,9 @@ func (c *capturedNotifications) NotifySSOChangePending(_ context.Context, _, own
 	c.emails = append(c.emails, ownerEmail+"|"+summary)
 }
 
+func (c *capturedNotifications) NotifySSODraftWaiting(context.Context, string, string, string, string, string, string) {
+}
+
 func (c *capturedNotifications) NotifySSOConnectionChanged(context.Context, string, string, string, string, auth.ConnectionChange) {
 }
 

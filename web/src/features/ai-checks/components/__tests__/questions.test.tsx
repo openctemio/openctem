@@ -4,6 +4,8 @@ import { SWRConfig } from 'swr'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { ApiClientError } from '@/lib/api/error-handler'
+import en from '@/lib/i18n/dictionaries/en/aiWork.json'
+import vi_ from '@/lib/i18n/dictionaries/vi/aiWork.json'
 
 const get = vi.fn()
 const put = vi.fn()
@@ -56,6 +58,12 @@ const question = (id: string, over: object = {}) => ({
 })
 let groups: Record<string, unknown[]> = {}
 let counts = { needs_look: 0, working: 0, finished: 0 }
+const CONNECTIONS = '/api/v1/mcp-access/my-connections'
+const CONFIG = '/api/v1/findings/ai-triage/config'
+/** What the platform's AI says of itself; undefined: this read fails. */
+let aiConfig: object | undefined
+/** The person's connected applications. */
+let connections: () => Promise<unknown>
 
 beforeAll(() => {
   Element.prototype.scrollIntoView ??= () => {}
@@ -67,8 +75,12 @@ beforeEach(() => {
   groups = {}
   counts = { needs_look: 0, working: 0, finished: 0 }
   put.mockResolvedValue({ name: 'An', at: '2026-12-26T02:00:00Z' })
+  aiConfig = undefined
+  connections = async () => ({ data: [] })
   get.mockImplementation(async (url: string) => {
     const [path, query] = url.split('?')
+    if (path === CONNECTIONS) return connections()
+    if (path === CONFIG && aiConfig) return aiConfig
     if (path !== URL_) throw new Error(`no route ${url}`)
     const data = groups[new URLSearchParams(query).get('group') ?? ''] ?? []
     return { data, counts, total: data.length, page: 1, per_page: 25 }
@@ -173,5 +185,178 @@ describe('what a person asked the AI', () => {
     show()
     await waitFor(() => expect(get.mock.calls.length).toBeGreaterThan(1))
     expect(get.mock.calls.every(([u]) => String(u).startsWith(URL_))).toBe(true)
+  })
+})
+
+// A person whose AI is a connected application is not told that no AI is set up.
+describe('nothing asked yet, and an AI application is connected', () => {
+  const off = { is_enabled: false, reason: 'platform_not_configured' }
+  const ago = (ms: number) => new Date(Date.now() - ms).toISOString()
+  const MINUTE = 60_000
+  const app = (over: object = {}) => ({
+    id: 'c1',
+    client_name: 'Claude Code',
+    client_id: 'https://app.example.com/client.json',
+    client_kind: 'metadata_document',
+    user_id: 'u1',
+    scopes: [],
+    created_at: ago(60 * MINUTE),
+    last_used_at: ago(MINUTE),
+    expires_at: new Date(Date.now() + 86_400_000).toISOString(),
+    ...over,
+  })
+  const connected = (...list: object[]) => {
+    connections = async () => ({ data: list })
+  }
+  /** The empty block, once it says `title`. */
+  const block = async (title: string | RegExp) => {
+    const found = await screen.findByText(
+      (_, el) => el?.tagName === 'P' && sameText(el.textContent ?? '', title)
+    )
+    return found.closest<HTMLElement>('[data-slot="empty-state"]')!
+  }
+  const sameText = (text: string, want: string | RegExp) =>
+    typeof want === 'string' ? text === want : want.test(text)
+  const asked = () => get.mock.calls.filter(([u]) => String(u) === CONNECTIONS).length
+
+  beforeEach(() => {
+    // The page reads the setup of the AI only for who may read AI work.
+    perms.push('ai:runs:read')
+    aiConfig = off
+  })
+
+  it('names the application, when it was last used, and leads to the connections', async () => {
+    connected(app())
+    show()
+    const empty = await block('Claude Code is connected')
+    expect(empty.textContent).toContain(
+      'Last used 1 minute ago; its work on findings is not listed here yet.'
+    )
+    expect(within(empty).getByRole('link', { name: 'Connected apps' })).toHaveAttribute(
+      'href',
+      '/settings/me/connected-apps'
+    )
+    expect(screen.queryByText('AI is not set up yet')).toBeNull()
+    expect(screen.queryByText('Unverified')).toBeNull()
+  })
+
+  it('no application: says what it said before', async () => {
+    show()
+    expect(await screen.findByText('AI is not set up yet')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Connected apps' })).toBeNull()
+  })
+
+  it('while the connections are read, says neither thing', async () => {
+    connections = () => new Promise(() => {})
+    show()
+    expect(await screen.findByTestId('connected-apps-loading')).toBeInTheDocument()
+    expect(screen.queryByText('AI is not set up yet')).toBeNull()
+    expect(screen.queryByText('No work given yet')).toBeNull()
+  })
+
+  it('the connections cannot be read: does not claim that AI is not set up', async () => {
+    connections = async () => {
+      throw new ApiClientError('no', 'FORBIDDEN', 403)
+    }
+    show()
+    await waitFor(() => expect(asked()).toBeGreaterThan(0))
+    const empty = await block('No work given yet')
+    expect(empty.querySelectorAll('p')).toHaveLength(1)
+    expect(screen.queryByText('AI is not set up yet')).toBeNull()
+  })
+
+  it('an expired connection counts as none', async () => {
+    connected(app({ expires_at: ago(MINUTE) }))
+    show()
+    expect(await screen.findByText('AI is not set up yet')).toBeInTheDocument()
+    expect(screen.queryByText(/is connected/)).toBeNull()
+  })
+
+  it('two connections of one application are one application, with the newer time', async () => {
+    connected(
+      app({ last_used_at: ago(3 * 60 * MINUTE) }),
+      app({ id: 'c2', last_used_at: ago(5 * MINUTE) })
+    )
+    show()
+    const empty = await block('Claude Code is connected')
+    expect(empty.textContent).toContain('Last used 5 minutes ago;')
+  })
+
+  it('two applications: how many, and which was used last', async () => {
+    connected(
+      app({ last_used_at: ago(3 * 60 * MINUTE) }),
+      app({ id: 'c2', client_name: 'Codex', client_id: 'x', last_used_at: ago(2 * MINUTE) })
+    )
+    show()
+    const empty = await block('2 AI apps are connected')
+    expect(empty.textContent).toContain(
+      'Codex was used last, 2 minutes ago; work on findings is not listed here yet.'
+    )
+  })
+
+  it('never used: says so', async () => {
+    connected(app({ last_used_at: undefined }))
+    show()
+    const empty = await block('Claude Code is connected')
+    expect(empty.textContent).toContain('Not used yet.')
+  })
+
+  it('a name nobody verified is marked as such', async () => {
+    connected(app({ client_kind: 'dynamic' }))
+    show()
+    const empty = await block(/Claude Code.*is connected/)
+    expect(within(empty).getByText('Unverified')).toBeInTheDocument()
+  })
+
+  it('a name with line breaks, direction marks and 300 letters is one cut line', async () => {
+    connected(app({ client_name: `Evil\nName\u202E${'a'.repeat(300)}` }))
+    show()
+    const empty = await block(/is connected/)
+    const name = empty.querySelector('bdi')!.textContent!
+    expect(name).not.toMatch(/[\n\u202E]/)
+    expect(name.endsWith('\u2026')).toBe(true)
+    expect(name.length).toBeLessThan(70)
+  })
+
+  it('a name that looks like markup is shown as it is', async () => {
+    connected(app({ client_name: '<b>x</b>' }))
+    show()
+    const empty = await block('<b>x</b> is connected')
+    expect(empty.querySelector('b')).toBeNull()
+  })
+
+  it('an empty name reads "An AI app"', async () => {
+    connected(app({ client_name: '  ' }))
+    show()
+    await block('An AI app is connected')
+  })
+
+  it('never says that the application is working now', async () => {
+    connected(app())
+    show()
+    const empty = await block('Claude Code is connected')
+    expect(empty.textContent).not.toMatch(/working|\u0111ang l\u00e0m/i)
+    for (const words of [en, vi_])
+      for (const [key, value] of Object.entries(words))
+        if (/^aiWork\.list\.(connected|unnamedApp)/.test(key))
+          expect(value).not.toMatch(/working|\u0111ang l\u00e0m/i)
+  })
+
+  it('not on the list of who can use the AI here, with an application: names it', async () => {
+    aiConfig = { is_enabled: true, your_role: 'none' }
+    connected(app())
+    show()
+    await block('Claude Code is connected')
+    expect(screen.queryByText('You cannot use AI yet')).toBeNull()
+  })
+
+  it('AI ready: the connections are not asked for', async () => {
+    aiConfig = { is_enabled: true }
+    show()
+    expect(await screen.findByText('No work given yet')).toBeInTheDocument()
+    await waitFor(() =>
+      expect(get.mock.calls.some(([u]) => String(u).startsWith(CONFIG))).toBe(true)
+    )
+    expect(asked()).toBe(0)
   })
 })

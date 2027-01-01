@@ -23,6 +23,7 @@ import { createOrganizationUser } from '../api/use-admin-organizations'
 import { AdminApiError } from '@console/lib/admin-api/client'
 import type { AdminCreatedOrganizationUser, AdminOwnerInvitation } from '../types'
 import { OwnerInvitationSentNotice } from './owner-invitation'
+import { UnlockFields, useUnlockAndConfirm } from './unlock-and-confirm'
 
 /** The button that opens the dialog, in the header or on the invitation. */
 export function CreateFirstOwnerButton({
@@ -54,6 +55,7 @@ export function CreateFirstOwnerButton({
  */
 export function CreateFirstOwnerDialog({
   tenantId,
+  orgName = '',
   onCreated,
   changeInvitee = false,
   emailDelivery,
@@ -61,6 +63,8 @@ export function CreateFirstOwnerDialog({
   onOpenChange,
 }: {
   tenantId: string
+  /** Named in the reason filled for a read-only session. */
+  orgName?: string
   onCreated: () => void
   /** The organization has an ownership invitation: label the dialog "Change invitee". */
   changeInvitee?: boolean
@@ -91,6 +95,21 @@ export function CreateFirstOwnerDialog({
   // Held only in this component's state; dropped when the dialog closes.
   const [created, setCreated] = useState<AdminCreatedOrganizationUser | null>(null)
   const [invited, setInvited] = useState<AdminOwnerInvitation | null>(null)
+  const unlock = useUnlockAndConfirm(
+    open && !created && !invited,
+    changeInvitee
+      ? undefined
+      : {
+          action: 'organization.owner_create',
+          target: tenantId,
+          permission: 'platform.tenants.owner_bootstrap',
+          reason: t(
+            'admin.createFirstOwnerDialog.unlockReason',
+            'Create the first owner of {organization}',
+            { organization: orgName }
+          ),
+        }
+  )
 
   const close = () => {
     setOpen(false)
@@ -106,10 +125,15 @@ export function CreateFirstOwnerDialog({
     setBusy(true)
     setError(null)
     try {
-      const res = await createOrganizationUser(tenantId, {
-        email: email.trim(),
-        name: name.trim(),
-      })
+      const confirmed = await unlock.run(
+        t('admin.createFirstOwnerDialog.createFirstOwner', 'Create first owner')
+      )
+      if (!confirmed) return
+      const res = await createOrganizationUser(
+        tenantId,
+        { email: email.trim(), name: name.trim() },
+        confirmed.confirmNonce
+      )
       // An existing account is invited, never made the owner directly.
       if ('owner_invitation' in res && res.owner_invitation) setInvited(res.owner_invitation)
       else setCreated(res as AdminCreatedOrganizationUser)
@@ -229,6 +253,7 @@ export function CreateFirstOwnerDialog({
                     onChange={(e) => setEmail(e.target.value)}
                   />
                 </div>
+                <UnlockFields unlock={unlock} withReason />
               </div>
             </DialogBody>
             <DialogSubmitError message={error} />

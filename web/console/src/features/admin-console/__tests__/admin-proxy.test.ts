@@ -87,6 +87,13 @@ describe('admin API proxy', () => {
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
+  it('forwards the value that ties an action to its unlock', async () => {
+    await call(POST, 'POST', ['tenants', 'o1', 'suspend'], { 'x-admin-confirm': 'ab'.repeat(32) })
+    expect((fetchMock.mock.calls[0][1].headers as Headers).get('x-admin-confirm')).toBe(
+      'ab'.repeat(32)
+    )
+  })
+
   it('forwards the step-up code of a protected action', async () => {
     await call(POST, 'POST', ['administrators'], { 'x-admin-step-up': '123456' })
     expect((fetchMock.mock.calls[0][1].headers as Headers).get('x-admin-step-up')).toBe('123456')

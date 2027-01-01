@@ -2,10 +2,12 @@ package handler
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 
 	"github.com/openctemio/openctem/server/internal/app/finding"
+	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 )
@@ -14,13 +16,14 @@ import (
 type ownerFake struct {
 	fakeActs
 	err     error
+	starts  bool
 	planned []vulnerability.FindingStatus
 }
 
 func (o *ownerFake) PlanOwnerAssignment(_ context.Context, _, _, _ string, as vulnerability.FindingStatus) (*finding.OwnerAssignment, error) {
 	o.planned = append(o.planned, as)
 	id := shared.NewID()
-	return &finding.OwnerAssignment{UserID: &id}, nil
+	return &finding.OwnerAssignment{UserID: &id, StartsWork: o.starts}, nil
 }
 
 func (o *ownerFake) AssignToAssetOwner(context.Context, string, string, string) (*finding.OwnerAssignment, error) {
@@ -45,6 +48,26 @@ func TestUpdateFindings_StatusWithoutTheAssigneeIsSaid(t *testing.T) {
 	}
 	if len(o.planned) == 0 || o.planned[0] != vulnerability.FindingStatusConfirmed {
 		t.Errorf("planned for the status %v, want the one it gets", o.planned)
+	}
+}
+
+// Where giving a finding to its owner starts work, the page says what follows
+// the start, as for any start; where nothing moves it says nothing.
+func TestUpdateFindings_AssigningSaysWhatFollowsTheStart(t *testing.T) {
+	for starts, want := range map[bool]string{true: "tickets automations", false: ""} {
+		h, m, id := statusTool(t)
+		m.tickets, m.automations = true, true
+		o := &ownerFake{starts: starts}
+		h.SetFindingAssigners(o, o)
+		ctx := connectionWith(t, working(mcpoauth.ScopeWrite), nil, "findings:assign", "findings:status")
+		args := json.RawMessage(`{"changes":[{"finding_id":"` + id + `","assignee":"asset_owner"}]}`)
+		c, err := h.planFindingStatus(ctx, wtTenant, args, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Join(c.View.Follows, " "); got != want {
+			t.Errorf("starts work %v: follows %q, want %q", starts, got, want)
+		}
 	}
 }
 

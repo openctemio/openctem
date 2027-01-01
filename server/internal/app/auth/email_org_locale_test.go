@@ -33,6 +33,9 @@ func TestOrganizationNoticesUseThatOrganizationLanguage(t *testing.T) {
 		"sso connection changed": func(s *EmailService, org, to string) {
 			s.NotifySSOConnectionChanged(ctx, org, to, "Linh", "Example Org", ConnectionChange{Action: ConnectionChanged, Provider: ConnectionProviderSAML})
 		},
+		"sso setup waiting": func(s *EmailService, org, to string) {
+			s.NotifySSODraftWaiting(ctx, org, to, "Linh", "Example Org", "Minh", "entra_id")
+		},
 		"saml certificate": func(s *EmailService, org, to string) {
 			s.NotifySAMLCertificateExpiry(ctx, org, to, "Linh", "subject", "message")
 		},
