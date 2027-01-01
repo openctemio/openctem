@@ -10,7 +10,7 @@ The app asks for the least it needs:
 | Permission | Access | Why |
 |---|---|---|
 | Checks | Read and write | post the gate's check run on the commit |
-| Pull requests | Read and write | the summary comment and inline review comments; find the pull request of a commit |
+| Pull requests | Read and write | the summary comment; find the pull request of a commit |
 | Metadata | Read | required by GitHub for every app |
 | Members (organization) | Read (required) | check, when an installation is bound, that the person binding it owns the GitHub organization; without it no organization installation can be bound |
 | Contents | Read (optional) | read a merge commit's parents, so the check still lands on a pull request whose base moved before it was posted; a token with this permission is minted only for that read, for one repository. Without it such a check is skipped (the next run posts it) |
@@ -147,7 +147,7 @@ After each CI run's verdict on a GitHub repository whose organization bound
 an installation:
 
 - a check run **OpenCTEM gate** on the commit (success, failure, or neutral in
-  warn mode) with the counts, the reasons and up to 50 line annotations. The
+  warn mode) with the problems, how to fix each one and up to 50 line annotations. The
   check of a commit takes the strictest of the latest verdicts of every
   pipeline on that commit: GitHub keeps the latest check of a name, so a
   second workflow (or a later run of another pipeline) that passes cannot
@@ -157,7 +157,8 @@ an installation:
   only when the run judged the pull request's current merge commit: a run can
   never put its verdict on another commit;
 - one summary comment on the pull request, updated in place by later runs of
-  the same pipeline. A pull request that is already closed, merged or locked
+  the same pipeline (see [What the comment says](#what-the-comment-says)).
+  A pull request that is already closed, merged or locked
   gets no comment (the check run still records the verdict); the run's
   detail says "check run only: the pull request is closed" (or merged,
   locked).
@@ -172,9 +173,47 @@ doubling up to 30 minutes (about an hour in all), and a GitHub rate limit is
 retried, never final. When GitHub recomputes a pull request's merge commit
 because its base branch moved, a run that judged the same head still posts
 its check on that head. The check is `action_required` when only a scanner
-failure failed the gate (nothing in the code was judged); findings the policy
-lists in comment mode are notice annotations and are marked as not blocking
-in the comment.
+failure failed the gate (the change was not checked); problems the policy
+lists in comment mode are notice annotations and are listed under **Also
+new** in the comment.
+
+GitHub Enterprise Server: the platform cannot post the check or the comment
+there yet.
+
+## What the comment says
+
+```markdown
+### OpenCTEM: 2 new problems, 1 must be fixed
+
+Commit `abc1234`, compared with `main`.
+
+#### Must be fixed
+
+- **High: SQL query built from user input** `api/user.go:42`\
+  Fix: pass the value as a query parameter. [Open in OpenCTEM](https://app.example.com/findings/...)
+
+#### Also new
+
+- **Medium: Container runs as root** `Dockerfile`\
+  Fix: add a USER line. [Open in OpenCTEM](https://app.example.com/findings/...)
+
+12 older problems on `main` are not part of this change.
+
+Wrong or needs more time? Open the problem and say so there.
+[See the full run](https://app.example.com/ci/runs/...)
+```
+
+- Each problem is what and where, then how to fix it and a link. The fix
+  comes from the finding (the scanner's recommendation, or the version a
+  library moves to); without one the line has only the link.
+- A secret is named by its kind and place, never by its value, and the fix is
+  always to revoke it.
+- The check's title says the outcome: "2 problems must be fixed", "Passed, 2
+  problems to look at", "Passed" or "Not checked: the code scan failed".
+- On a public repository (or when it is not known whether it is private)
+  details are given only of problems the pull request adds; older ones are a
+  line per kind and a link.
+- A job can read the same text from the `markdown` field of the verdict.
 
 ## Rotate
 

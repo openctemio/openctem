@@ -36,10 +36,16 @@ func withheldWhy(now, token string) string {
 // into its log. The decision, the reasons' codes and the counts are those of
 // the stored verdict, so a job's exit code never depends on the visibility.
 func JobVerdict(run *cirun.Run, v *Verdict) *Verdict {
-	if run == nil || v == nil || !publicRepository("", run.Visibility) {
+	if run == nil || v == nil {
 		return v
 	}
-	return publicVerdict(run, v, "")
+	shown := v
+	if publicRepository("", run.Visibility) {
+		shown = publicVerdict(run, v, "")
+	}
+	out := *shown
+	out.Markdown = commentMarkdown(run, &out, out.Links.Run, commitFailures{})
+	return &out
 }
 
 // publicVerdict is a copy of v fit for strangers: each reason about a finding
@@ -88,8 +94,9 @@ func publicVerdict(run *cirun.Run, v *Verdict, now string) *Verdict {
 				continue
 			}
 			withheld[r] = true
-		case r.Code == cirun.ReasonSecret:
-			r.Title, r.Fingerprint = "Secret", ""
+		case r.IsSecretLine():
+			// Kind and place only.
+			r.Title, r.Fingerprint, r.RuleID, r.Fix, r.Through = "Secret", "", "", "", ""
 			if kind := strings.TrimSpace(cirun.SanitizeLabel(r.SecretType, 60)); kind != "" {
 				r.Title += " of kind " + kind
 			}

@@ -39,7 +39,27 @@ It is solved when one library takes one line and nothing is left out silently.
   from the scanner, the CVE catalog or, without any, the upgrade advice.
 - **R12.** The installed version or an older one is no fix. A version of another
   release line is one. A version that cannot be compared stays.
-- **R13.** Where no fix is known the text says "not known", never "no fix".
+- **R13.** Where no fix is known a line says so in the run's record; the check,
+  the comment and the job's `markdown` then give no fix sentence, never "no
+  fix".
+- **R14.** The check, the comment and the job's `markdown` name each problem
+  in plain words: severity and title, the file and line, how to fix it and a
+  link to the problem. A list, not a table. No rule names (except in an
+  annotation), no score names.
+- **R15.** "Must be fixed" holds the lines that fail the check and "Also new"
+  the others; an empty group has no heading. The heading and the check's title
+  count the lines that fail the check.
+- **R16.** The fix comes from the finding's recommendation (cut at 300
+  characters) or, for a library, the version to move to and the direct
+  dependency it comes in through. It is read once per verdict, for the run's
+  tenant.
+- **R17.** A secret is named by its kind and place, with one fixed sentence on
+  what to do. No title, rule, recommendation or fingerprint from the tool.
+- **R18.** Text from a tool or from the code cannot mention anybody, run a
+  quick action, add a link, HTML or a hidden character. A link leads only to
+  the installation's own address.
+- **R19.** Every one of these texts is built from the verdict as the readers
+  of the repository may see it (`cirun.publicVerdict`).
 
 ## Acceptance scenarios
 
@@ -86,7 +106,7 @@ It is solved when one library takes one line and nothing is left out silently.
 
 ## Out of scope
 
-- The wording of the other lines, and comments on the changed lines.
+- Comments on the changed lines.
 
 ## Tests
 
@@ -102,3 +122,8 @@ It is solved when one library takes one line and nothing is left out silently.
 | R11 | `TestOnlyOneReaderOfFixAvailable` |
 | R13 | `TestCIGateFixableOnly_ThroughIngest` |
 | Package and tenant | `TestRunFindingsPackage` |
+| R14, R15 | `TestPlainWordsSayWhatWhereAndHow`, `TestPlainWordsDropTheOldTerms`, `TestPlainWordsTitlesAndWarn` |
+| R16 | `TestAdviceIDs`, `TestAddFixAdvice`, `TestServiceAddsFixAdvice`, `TestCIRunFindingFixAdvice_TenantScoped_DB` |
+| R17 | `TestPlainWordsNeverShowASecret` |
+| R18 | `TestPlainWordsHostileFix`, `TestCommentTextCannotMentionOrAct` |
+| R19 | `TestPlainWordsKeepOldProblemsPrivate`, `TestPublicRepositoryPosts` |

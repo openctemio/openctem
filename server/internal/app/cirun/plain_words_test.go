@@ -3,6 +3,7 @@ package cirun
 import (
 	"encoding/json"
 	"fmt"
+	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -76,12 +77,15 @@ func TestPlainWordsSayWhatWhereAndHow(t *testing.T) {
 	if !strings.HasPrefix(comment, want[:strings.Index(want, "Commit")]) {
 		t.Errorf("heading:\n%s", comment)
 	}
+	if !strings.Contains(comment, "`api/user.go:42`\\\n  Fix:") {
+		t.Errorf("a line does not break before its fix:\n%s", comment)
+	}
 	wantAll(t, "comment", comment,
 		"compared with `main`.",
-		"#### Must be fixed\n\n- **Critical: lodash 4.17.15, 4 known vulnerabilities** `package-lock.json`\\\n"+
+		"#### Must be fixed\n\n- **Critical: lodash 4.17.15, 4 known vulnerabilities** `package-lock.json`\n"+
 			"  Fix: move lodash to 4.17.21. It comes in through `web-kit`. [Open in OpenCTEM]("+plainLink+")",
-		"- **High: SQL query built from user input** `api/user.go:42`\\\n  Fix: pass the value as a query parameter. [Open in OpenCTEM]("+plainLink+")",
-		"#### Also new\n\n- **Medium: Container runs as root** `Dockerfile`\\\n  Fix: add a USER line.",
+		"- **High: SQL query built from user input** `api/user.go:42`\n  Fix: pass the value as a query parameter. [Open in OpenCTEM]("+plainLink+")",
+		"#### Also new\n\n- **Medium: Container runs as root** `Dockerfile`\n  Fix: add a USER line.",
 		"12 older problems on `main` are not part of this change.",
 		"Wrong or needs more time? Open the problem and say so there.",
 		"[See the full run](https://console.example/run)")
@@ -216,5 +220,23 @@ func TestPlainWordsTitlesAndWarn(t *testing.T) {
 	// The check keeps its name: branch protection asks for it by name.
 	if CheckName != "OpenCTEM gate" {
 		t.Errorf("check name %q", CheckName)
+	}
+}
+
+// PLAIN_WORDS_SAMPLES=1 prints the rendered texts.
+func TestPlainWordsSamples(t *testing.T) {
+	if os.Getenv("PLAIN_WORDS_SAMPLES") == "" {
+		return
+	}
+	full := storedPlain(t, "fail", "enforce", threeNew, libReason, sqliReason, rootReason)
+	secret := storedPlain(t, "fail", "enforce", `{"evaluated":1,"new":1,"blocking":1}`,
+		`{"code":"secret","title":"x","message":"x","file":"deploy/new.env","line":7,"secret_type":"aws_access_key","severity":"high","url":"`+plainLink+`"}`)
+	for _, c := range []struct {
+		name, visibility string
+		v                *Verdict
+	}{{"private", "private", full}, {"public", "public", full}, {"secret", "public", secret}} {
+		run := publicTextRun(t, shared.NewID(), c.v, "7")
+		run.Visibility, run.CommitSHA = c.visibility, "abc1234def"
+		t.Logf("=== %s ===\n%s", c.name, JobVerdict(&run, c.v).Markdown)
 	}
 }
