@@ -66,7 +66,7 @@ func (c *conn) PrepareContext(ctx context.Context, query string) (driver.Stmt, e
 	if pc, ok := c.Conn.(driver.ConnPrepareContext); ok {
 		st, err = pc.PrepareContext(ctx, query)
 	} else {
-		st, err = c.Conn.Prepare(query)
+		st, err = c.Prepare(query)
 	}
 	if err != nil {
 		return nil, err
@@ -85,7 +85,7 @@ func (c *conn) BeginTx(ctx context.Context, opts driver.TxOptions) (driver.Tx, e
 	if bt, ok := c.Conn.(driver.ConnBeginTx); ok {
 		tx, err = bt.BeginTx(ctx, opts)
 	} else {
-		tx, err = c.Conn.Begin()
+		tx, err = c.Begin() //nolint:staticcheck // fallback for a driver without BeginTx
 	}
 	c.t.finish(ctx, start, err)
 	if err != nil {
@@ -203,7 +203,7 @@ func (s *stmt) ExecContext(ctx context.Context, args []driver.NamedValue) (drive
 	if ec, ok := s.Stmt.(driver.StmtExecContext); ok {
 		res, err = ec.ExecContext(ctx, args)
 	} else {
-		res, err = s.Stmt.Exec(values(args))
+		res, err = s.Stmt.Exec(values(args)) //nolint:staticcheck // fallback for a driver without ExecContext
 	}
 	s.t.finish(ctx, start, err)
 	return res, err
@@ -219,7 +219,7 @@ func (s *stmt) QueryContext(ctx context.Context, args []driver.NamedValue) (driv
 	if qc, ok := s.Stmt.(driver.StmtQueryContext); ok {
 		r, err = qc.QueryContext(ctx, args)
 	} else {
-		r, err = s.Stmt.Query(values(args))
+		r, err = s.Stmt.Query(values(args)) //nolint:staticcheck // fallback for a driver without QueryContext
 	}
 	if err != nil {
 		s.t.finish(ctx, start, err)

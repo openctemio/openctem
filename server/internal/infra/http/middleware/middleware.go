@@ -114,7 +114,7 @@ type LoggerConfig struct {
 
 	// SlowByDesign marks requests that are long on purpose (streams, long
 	// polls): they are never logged as slow. Downloads and event streams are
-	// recognised by their response headers.
+	// recognized by their response headers.
 	SlowByDesign func(*http.Request) bool
 }
 
