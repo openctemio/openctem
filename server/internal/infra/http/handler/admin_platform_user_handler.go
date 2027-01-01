@@ -532,6 +532,67 @@ func (h *AdminPlatformUserHandler) IssueResetLink(w http.ResponseWriter, r *http
 	})
 }
 
+// AdminPlatformUserSetupCodeRequest names the organization the owner is
+// setting up two-factor authentication for.
+type AdminPlatformUserSetupCodeRequest struct {
+	TenantID string `json:"tenant_id"`
+	Reason   string `json:"reason"`
+}
+
+// AdminPlatformUserSetupCodeResponse carries the code, shown once.
+type AdminPlatformUserSetupCodeResponse struct {
+	Code      string    `json:"code"`
+	ExpiresAt time.Time `json:"expires_at,omitzero"`
+}
+
+// IssueSetupCode handles POST /api/v1/admin/platform-users/{user_id}/setup-code.
+//
+// @Summary      Give an owner a two-factor setup code (platform admin)
+// @Description  For an owner who signs in only through the company's identity provider and cannot use an emailed code. Returns a code, once, that works once within 1 hour in the owner's own session in that organization; alone it does nothing. Make sure who is asking before you hand it over. 409 for an account that has a password, or is not an active owner there. super_admin, fresh step-up, reason required, audited.
+// @Tags         Admin
+// @Accept       json
+// @Produce      json
+// @Param        user_id  path  string                             true  "User ID"
+// @Param        request  body  AdminPlatformUserSetupCodeRequest  true  "Organization and reason"
+// @Success      200  {object}  AdminPlatformUserSetupCodeResponse
+// @Failure      400  {object}  apierror.Error
+// @Failure      404  {object}  apierror.Error
+// @Failure      409  {object}  apierror.Error
+// @Router       /admin/platform-users/{user_id}/setup-code [post]
+func (h *AdminPlatformUserHandler) IssueSetupCode(w http.ResponseWriter, r *http.Request) {
+	id, ok := platformUserID(w, r)
+	if !ok {
+		return
+	}
+	var req AdminPlatformUserSetupCodeRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req); err != nil {
+		apierror.BadRequest("invalid request body").WriteJSON(w)
+		return
+	}
+	if n := len([]rune(strings.TrimSpace(req.Reason))); n < platformUserReasonMin || n > platformUserReasonMax {
+		apierror.BadRequest("Give a reason (10 to 500 characters); it is kept in the audit log.").WriteJSON(w)
+		return
+	}
+	tenantID, err := shared.IDFromString(req.TenantID)
+	if err != nil {
+		apierror.BadRequest("tenant_id is required").WriteJSON(w)
+		return
+	}
+	actor := middleware.GetAdminUser(r.Context())
+	if actor == nil || h.actions == nil {
+		apierror.ServiceUnavailable("Setup codes are not available").WriteJSON(w)
+		return
+	}
+	// The entry is the organization's: it says that the platform acted, in the
+	// form its log hides.
+	code, expires, err := h.actions.IssueSetupCode(r.Context(), adminAuditContext(r, tenantID.String()), actor.ID(), id, tenantID)
+	if err != nil {
+		h.writeActionError(w, err, "setup_code")
+		return
+	}
+	writeNoStoreJSON(w, http.StatusOK, AdminPlatformUserSetupCodeResponse{Code: code, ExpiresAt: expires})
+}
+
 // MarkVerified handles POST /api/v1/admin/platform-users/{user_id}/mark-verified.
 //
 // @Summary      Mark an account's email verified (platform admin)

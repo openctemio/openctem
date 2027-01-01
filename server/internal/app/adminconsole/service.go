@@ -576,11 +576,14 @@ func (s *Service) ConfirmProtected(ctx context.Context, a *admin.AdminUser, sess
 		if fresh {
 			// A security-key confirmation given just now for this action,
 			// spent by it.
-			ok, err := s.console.ConsumeSessionFreshStepUp(ctx, sess.ID, purpose, now.Add(-admin.FreshStepUpWindow))
+			ok, bound, err := s.console.ConsumeSessionFreshStepUp(ctx, sess.ID, purpose, admin.StepUpTarget(ctx), now.Add(-admin.FreshStepUpWindow))
 			if err != nil {
 				return err
 			}
 			if ok {
+				if bound {
+					admin.RecordPaidByUnlock(ctx)
+				}
 				if admin.FreshStepUpOpensWindow(ctx) {
 					s.openStepUpWindow(ctx, sess, now)
 				}
@@ -808,6 +811,19 @@ type ProvisionInput struct {
 	// Reason is the provisioner's reason (trimmed, may be empty); the audit
 	// row keeps it.
 	Reason string
+	// PlatformRole, when set, gives the new administrator a platform role in the same
+	// request: they are stored together, or nobody is created.
+	PlatformRole NewAdminRole
+}
+
+// NewAdminRole is the platform role a new administrator is created with.
+type NewAdminRole interface {
+	// Check runs before anything is written, with the administrator about to
+	// be created; an error creates nobody.
+	Check(ctx context.Context, a *admin.AdminUser) error
+	// Create stores the administrator, links their sign-in account and gives
+	// the role in one transaction.
+	Create(ctx context.Context, a *admin.AdminUser, userID shared.ID) error
 }
 
 // Provision makes a new platform administrator by invitation (super admin
@@ -844,18 +860,16 @@ func (s *Service) Provision(ctx context.Context, actor *admin.AdminUser, in Prov
 			return nil, err
 		}
 	}
+	if in.PlatformRole != nil {
+		if err := in.PlatformRole.Check(ctx, a); err != nil {
+			return nil, err
+		}
+	}
 	userID, inv, err := s.accounts.CreateInvitedAccount(ctx, a.Email(), a.Name(), AdminInvitationTTL)
 	if err != nil {
 		return nil, fmt.Errorf("create sign-in account: %w", err)
 	}
-	if err := s.admins.Create(ctx, a); err != nil {
-		return nil, err
-	}
-	if err := s.admins.LinkUser(ctx, a.ID(), userID); err != nil {
-		// Compensate: do not leave an unlinked administrator behind.
-		if derr := s.admins.Delete(ctx, a.ID()); derr != nil {
-			s.log.Error("remove unlinked administrator", "error", derr)
-		}
+	if err := s.storeNewAdmin(ctx, a, userID, in.PlatformRole); err != nil {
 		return nil, err
 	}
 
@@ -905,6 +919,25 @@ func (s *Service) Provision(ctx context.Context, actor *admin.AdminUser, in Prov
 	}
 	s.NotifyRosterChange(ctx, actor, RosterAdminAdded, summary, client)
 	return out, nil
+}
+
+// storeNewAdmin writes the administrator and the link to their sign-in
+// account, with their platform role when one was asked for.
+func (s *Service) storeNewAdmin(ctx context.Context, a *admin.AdminUser, userID shared.ID, role NewAdminRole) error {
+	if role != nil {
+		return role.Create(ctx, a, userID)
+	}
+	if err := s.admins.Create(ctx, a); err != nil {
+		return err
+	}
+	if err := s.admins.LinkUser(ctx, a.ID(), userID); err != nil {
+		// Compensate: do not leave an unlinked administrator behind.
+		if derr := s.admins.Delete(ctx, a.ID()); derr != nil {
+			s.log.Error("remove unlinked administrator", "error", derr)
+		}
+		return err
+	}
+	return nil
 }
 
 // ResetCredentials removes another administrator's second factor and ends

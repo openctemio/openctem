@@ -191,10 +191,32 @@ func (s *VulnerabilityService) CountOutOfScopeReasonsBySpec(ctx context.Context,
 	return repo.CountOutOfScopeReasons(ctx, where)
 }
 
+type findingHeldRepo interface {
+	CountHeldWhere(ctx context.Context, w *filterspec.Where) (int64, error)
+}
+
+// CountHeldBySpec says how many of the findings a decoded filter selects are
+// held for a check, as the caller: the WHERE of the list.
+func (s *VulnerabilityService) CountHeldBySpec(ctx context.Context, c FilterCaller, spec *filterspec.Spec) (int64, error) {
+	repo, ok := s.findingRepo.(findingHeldRepo)
+	if !ok {
+		return 0, errNoFindingWhereRepo
+	}
+	actor, err := s.FilterActor(ctx, c)
+	if err != nil {
+		return 0, err
+	}
+	where, err := compileFor(c, spec, actor)
+	if err != nil {
+		return 0, err
+	}
+	return repo.CountHeldWhere(ctx, where)
+}
+
 // findingPageFactsRepo reads what a list shows of its findings beside their own
 // rows, for the whole page in one statement.
 type findingPageFactsRepo interface {
-	ListWhereMarked(ctx context.Context, w *filterspec.Where, page pagination.Pagination, capped bool) (result pagination.Result[*vulnerability.Finding], more, marked bool, err error)
+	ListWhereNoted(ctx context.Context, w *filterspec.Where, page pagination.Pagination, capped, marked bool) (pagination.Result[*vulnerability.Finding], bool, vulnerability.FindingListNotes, error)
 	FindingPageFactsWhere(ctx context.Context, w *filterspec.Where, tenantID shared.ID, ids []shared.ID, marked bool) (map[shared.ID]vulnerability.FindingPageFacts, error)
 }
 
@@ -203,6 +225,9 @@ type FindingListPage struct {
 	pagination.Result[*vulnerability.Finding]
 	// TotalCapped: more findings match than Total says.
 	TotalCapped bool
+	// HeldCount is how many of all the findings the filter selects are held
+	// for a check.
+	HeldCount int64
 }
 
 // FindingRowFacts is what a list row says beside the finding's own fields.
@@ -240,11 +265,16 @@ func (s *VulnerabilityService) ListFindingsWithFactsBySpec(ctx context.Context, 
 	facts, ok := s.findingRepo.(findingPageFactsRepo)
 	marked := true
 	switch {
-	case ok && allData:
-		// marked goes to the next read and nowhere else. What remains: the time
-		// can tell somebody with all data of a duplicate in a pentest campaign
-		// they are not in.
-		result.Result, result.TotalCapped, marked, err = facts.ListWhereMarked(ctx, where, page, capped)
+	case ok:
+		// marked goes to the next read and nowhere else, and only somebody
+		// with all data is looked for. What remains: the time can tell them of
+		// a duplicate in a pentest campaign they are not in.
+		var notes vulnerability.FindingListNotes
+		result.Result, result.TotalCapped, notes, err = facts.ListWhereNoted(ctx, where, page, capped, allData)
+		result.HeldCount = notes.Held
+		if allData {
+			marked = notes.Marked
+		}
 	case capped:
 		result.Result, result.TotalCapped, err = repo.ListWhereCapped(ctx, where, page)
 	default:

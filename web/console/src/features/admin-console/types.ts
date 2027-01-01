@@ -316,6 +316,11 @@ export function adminCanElevate(admin: AdminIdentity | null | undefined): boolea
   return admin.role === 'readonly' && (admin.max_role ?? admin.role) !== 'readonly'
 }
 
+/** A read-only session that could unlock platform permission p. */
+export function adminMayUnlock(admin: AdminIdentity | null | undefined, p: string): boolean {
+  return !adminHas(admin, p) && adminCanElevate(admin) && adminMayHave(admin, p)
+}
+
 /** The built-in platform roles, in display order (RFC-134). */
 export const PLATFORM_ROLE_KEYS = [
   'platform_owner',

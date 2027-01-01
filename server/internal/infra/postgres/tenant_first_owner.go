@@ -175,11 +175,11 @@ func (r *TenantRepository) AnotherMemberUsedAccount(ctx context.Context, tenantI
 
 // activeOwnersQuery lists the organization's active owners (same definition as
 // activeOwnerExistsQuery) whose user account is active.
-const activeOwnersQuery = `
+var activeOwnersQuery = `
 	SELECT u.id, u.email, u.name,
 	       COALESCE(u.password_hash, '') <> '' AND (
 	           NOT COALESCE((SELECT (t.settings -> 'security' ->> 'sso_enforced')::boolean FROM tenants t WHERE t.id = m.tenant_id), FALSE)
-	           OR EXISTS (SELECT 1 FROM user_mfa f WHERE f.user_id = u.id AND f.enabled))
+	           OR EXISTS (SELECT 1 FROM user_mfa f WHERE f.user_id = u.id AND f.enabled AND ` + factorCountsSQL("f", "m.tenant_id") + `))
 	  FROM tenant_members m
 	  JOIN users u ON u.id = m.user_id
 	 WHERE m.tenant_id = $1

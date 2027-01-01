@@ -64,7 +64,8 @@ through their application. And nobody can tell which parts of the product an app
 
 ### What became of it
 
-- **R22.** `get_status` gives the state of a request or of a confirmation, and how long to wait before asking again.
+- **R22.** `get_status` gives the state of a request or of a confirmation, and how long to wait before asking again. Re-checks
+  have their own rule ([R8k](ai-acts.md)).
 - **R23.** A request is shown only to someone who may open its finding. A confirmation is shown only to the connection that
   asked for it. Anything else answers `not_found`. Asking changes nothing.
 

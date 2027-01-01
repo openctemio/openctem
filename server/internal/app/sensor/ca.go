@@ -206,8 +206,8 @@ func LoadPlatformCA(path string) (*PlatformCA, error) {
 
 // PlatformCASource serves the parsed CA file and re-reads it when its size
 // or modification time changes, so a CA the gateway exports after the API
-// started, or a rotated bundle, is picked up without a restart. Safe for
-// concurrent use.
+// started, or a rotated bundle, is picked up without a restart. Certificates
+// listed in PlatformCAExcludeFile are left out. Safe for concurrent use.
 type PlatformCASource struct {
 	path string
 
@@ -217,6 +217,10 @@ type PlatformCASource struct {
 	modTime time.Time
 	size    int64
 	loaded  bool
+	exclude fileState
+
+	notice   func(warn bool, msg string)
+	lastNote string
 }
 
 // NewPlatformCASource returns a source for path; an empty path is a source
@@ -237,7 +241,8 @@ func (s *PlatformCASource) Path() string {
 }
 
 // Get returns the current bundle: nil and no error when the feature is off,
-// nil and the reason when the file is missing or refused.
+// nil and the reason when the file is missing or refused, and nil and no error
+// when every certificate in it is excluded.
 func (s *PlatformCASource) Get() (*PlatformCA, error) {
 	if !s.Configured() {
 		return nil, nil
@@ -245,15 +250,20 @@ func (s *PlatformCASource) Get() (*PlatformCA, error) {
 	st, statErr := os.Stat(s.path)
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	exclude := statFile(s.excludePath())
 	if statErr != nil {
 		s.ca, s.err, s.loaded = nil, fmt.Errorf("open CA certificate: %w", statErr), false
 		return nil, s.err
 	}
-	if s.loaded && st.ModTime().Equal(s.modTime) && st.Size() == s.size {
+	if s.loaded && st.ModTime().Equal(s.modTime) && st.Size() == s.size && exclude == s.exclude {
 		return s.ca, s.err
 	}
 	s.ca, s.err = LoadPlatformCA(s.path)
-	s.modTime, s.size, s.loaded = st.ModTime(), st.Size(), true
+	cacheable := true
+	if s.err == nil {
+		s.ca, cacheable = s.applyExclusions(s.ca)
+	}
+	s.modTime, s.size, s.exclude, s.loaded = st.ModTime(), st.Size(), exclude, cacheable
 	return s.ca, s.err
 }
 

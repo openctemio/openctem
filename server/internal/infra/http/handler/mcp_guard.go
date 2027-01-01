@@ -120,7 +120,8 @@ func guardWalk(v any, key string, secret bool) any {
 			field := k
 			// The lines around a finding have their builder's limit, not the
 			// short one.
-			if key == detailFieldAround && k == detailFieldText {
+			if (key == detailFieldAround || key == detailFieldCode) && k == detailFieldText ||
+				key == detailFieldFlow && k == "steps" {
 				field = detailFieldCode
 			}
 			return guardWalk(val, field, secret || below || pair && k == "value")

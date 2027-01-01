@@ -6,7 +6,7 @@ import { ConfirmDialog } from '@/components/confirm-dialog'
 import { useTranslation } from '@/context/i18n-provider'
 
 /** What is on screen: the question and its fix are worded for it. */
-export type OneTimeSecretKind = 'key' | 'token' | 'link'
+export type OneTimeSecretKind = 'key' | 'token' | 'link' | 'code'
 
 /**
  * Keeps a dialog that shows a one-time secret (API key, token, invitation or

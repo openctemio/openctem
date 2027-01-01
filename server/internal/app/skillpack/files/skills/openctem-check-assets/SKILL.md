@@ -4,7 +4,7 @@ description: Looks into one system or a group of systems and says what it is, wh
 license: Apache-2.0
 compatibility: Needs the MCP server of OpenCTEM 0.38.2 or later. With only the Atlassian MCP connector for Jira it can list the tickets about a system, nothing more. Reads only. No scripts, no internet access.
 metadata:
-  version: "1.1.2"
+  version: "1.1.3"
   openctem-min-version: "0.38.2"
   openctem-tools: "search_assets get_asset list_findings get_exposure_chains check_scope about_connection"
   openctem-optional-tools: "list_findings get_exposure_chains check_scope about_connection"

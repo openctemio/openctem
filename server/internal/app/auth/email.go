@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"html"
 	"net/url"
@@ -14,6 +15,7 @@ import (
 	emaildom "github.com/openctemio/openctem/server/pkg/email"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/passwordlink"
+	"github.com/openctemio/openctem/server/pkg/safetext"
 )
 
 // TenantSMTPResolver resolves per-tenant SMTP configuration from integrations.
@@ -258,6 +260,46 @@ func (s *EmailService) SendPasswordChangedEmail(ctx context.Context, userEmail, 
 	s.logger.Info("password changed email sent",
 		"email", logSafe(userEmail),
 	)
+	return nil
+}
+
+// SendSetupCodeEmail mails the code that stands for a password while an owner
+// sets up an authenticator from the company's sign-in. The code is never
+// logged.
+func (s *EmailService) SendSetupCodeEmail(ctx context.Context, userEmail, _, organization, code string) error {
+	if !s.IsConfigured() {
+		return errors.New("email service is not configured")
+	}
+	loc := s.localeForEmail(ctx, userEmail, "")
+	data := emaildom.SetupCodeData{
+		Lang:         emaildom.Lang{Locale: loc},
+		Organization: safetext.Name(organization),
+		Code:         code,
+		AppName:      s.appName,
+		Branding:     s.branding,
+	}
+	if err := s.sender.SendTemplate(ctx, userEmail, emaildom.TemplateSetupCode, data); err != nil {
+		return fmt.Errorf("failed to send the setup code: %w", err)
+	}
+	return nil
+}
+
+// SendSetupCodeIssuedEmail tells an owner that the platform console issued a
+// set-up code for account. It never carries the code.
+func (s *EmailService) SendSetupCodeIssuedEmail(ctx context.Context, userEmail, account, organization string) error {
+	if !s.IsConfigured() {
+		return errors.New("email service is not configured")
+	}
+	data := emaildom.SetupCodeIssuedData{
+		Lang:         emaildom.Lang{Locale: s.localeForEmail(ctx, userEmail, "")},
+		Account:      safetext.Name(account),
+		Organization: safetext.Name(organization),
+		AppName:      s.appName,
+		Branding:     s.branding,
+	}
+	if err := s.sender.SendTemplate(ctx, userEmail, emaildom.TemplateSetupCodeIssued, data); err != nil {
+		return fmt.Errorf("failed to send the setup code notice: %w", err)
+	}
 	return nil
 }
 
@@ -670,6 +712,21 @@ func (s *EmailService) NotifySSOConnectionChanged(ctx context.Context, ownerEmai
 	s.sendSecurityNotice(ctx, loc, ownerEmail, ownerName, "",
 		emaildom.Text(loc, "notice.ssoConnection.subject", orgName),
 		text+" "+emaildom.Text(loc, "notice.ssoConnection.suffix", who))
+}
+
+// NotifySSODraftWaiting tells an organization owner that a sign-in setup was
+// prepared and tested, and waits for an owner to turn it on.
+func (s *EmailService) NotifySSODraftWaiting(ctx context.Context, ownerEmail, ownerName, orgName, preparedBy, provider string) {
+	loc := s.localeForEmail(ctx, ownerEmail, "")
+	if preparedBy == "" {
+		preparedBy = emaildom.Text(loc, "notice.ssoConnection.member")
+	}
+	if label := identityproviderdom.Provider(provider).Label(); label != "" {
+		provider = label
+	}
+	s.sendSecurityNotice(ctx, loc, ownerEmail, ownerName, "",
+		emaildom.Text(loc, "notice.ssoWaiting.subject", orgName, provider),
+		emaildom.Text(loc, "notice.ssoWaiting.message", preparedBy, provider))
 }
 
 // NotifySAMLCertificateExpiry tells an organization owner that the SAML

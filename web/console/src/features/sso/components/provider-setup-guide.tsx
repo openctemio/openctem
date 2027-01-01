@@ -1,6 +1,6 @@
 'use client'
 
-import { CopyableValue } from './copyable-value'
+import { CopyableValue } from '@/components/copyable-value'
 import { useTranslation } from '@/context/i18n-provider'
 import type { SSOProviderType } from '@/features/sso/types/sso.types'
 

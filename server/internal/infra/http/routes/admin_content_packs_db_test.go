@@ -40,6 +40,12 @@ func contentPackHarness(t *testing.T) (*chainHarness, *contentpackapp.PlatformSe
 
 	// A pack to act on, ingested directly.
 	name := "words-" + strings.ReplaceAll(shared.NewID().String()[24:], "-", "")
+	// Platform packs are seen by every organization's sensors: a test leaves
+	// none behind in a database that is used again.
+	t.Cleanup(func() {
+		_, _ = h.db.ExecContext(context.Background(), `DELETE FROM platform_content_channels WHERE name = $1`, name)
+		_, _ = h.db.ExecContext(context.Background(), `DELETE FROM platform_content_packs WHERE name = $1`, name)
+	})
 	var buf bytes.Buffer
 	tw := tar.NewWriter(&buf)
 	for path, data := range contentpacktest.WordlistPack(name + "\nadmin\n") {
