@@ -1131,6 +1131,7 @@
   "sensors.pair.err.replaced": "The sensor asked again. Check the new code.",
   "sensors.pair.err.stepUpFailed": "Re-authentication failed. Check the code or password.",
   "sensors.pair.err.stepUpRequired": "Re-authenticate to approve: enter your authenticator code or password.",
+  "sensors.pair.externalScanningRole": "Proposed for bringing in the results of an outside sensor: a collector that runs edge_sync. It runs no scan, reaches no target and gets no credentials. You can change it below.",
   "sensors.pair.fact.expired": "expired",
   "sensors.pair.fact.expiresIn": "Expires in",
   "sensors.pair.fact.hostname": "Hostname",

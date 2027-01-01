@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -116,6 +117,11 @@ func TestInstallCommand_RunsEdge(t *testing.T) {
 				t.Errorf("mailbox setting:\n%s", res.InstallCommand)
 			}
 			edge, relay := commandsOf(res, HostEdge), commandsOf(res, HostRelay)
+			// The outside sensor has its own folder and never gets the
+			// ordinary sensor's.
+			if regexp.MustCompile(`(-v |source=|src=)['"]?/etc/openctem(/|:|,|['"\s])`).MatchString(edge) {
+				t.Errorf("the edge host mounts /etc/openctem:\n%s", edge)
+			}
 			for _, want := range tc.edge {
 				if !strings.Contains(edge, want) {
 					t.Errorf("edge host steps lack %q:\n%s", want, edge)
