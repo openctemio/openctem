@@ -12,7 +12,7 @@ import (
 func TestCIRunFindingFixAdvice_TenantScoped_DB(t *testing.T) {
 	db := openSensorDB(t)
 	ctx := context.Background()
-	repo := NewCIRunRepository(db)
+	repo := NewCIRunRepository(&DB{DB: db})
 	tenantA, tenantB := seedTestTenant(ctx, t, db), seedTestTenant(ctx, t, db)
 	seed := func(tenant shared.ID, fingerprint, remediation, metadata string) shared.ID {
 		t.Helper()
