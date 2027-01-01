@@ -8,7 +8,6 @@ package asset
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"maps"
 	"reflect"
 	"slices"
@@ -16,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/openctemio/openctem/server/internal/safego"
 	assetdom "github.com/openctemio/openctem/server/pkg/domain/asset"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	tagdom "github.com/openctemio/openctem/server/pkg/domain/tag"
@@ -129,16 +129,15 @@ func (run *csvImport) writeWave(ctx context.Context, wave []*rowWrite, found map
 	for _, w := range wave {
 		slots <- struct{}{}
 		wg.Add(1)
-		go func() {
+		safego.Go(run.service.logger, "asset_import_write", func() {
 			defer func() {
-				if p := recover(); p != nil {
-					w.err = fmt.Errorf("write panicked: %v", p)
-				}
 				<-slots
 				wg.Done()
 			}()
-			run.write(ctx, w)
-		}()
+			if err := safego.Run(run.service.logger, "asset_import_write", func() { run.write(ctx, w) }); err != nil {
+				w.err = err
+			}
+		})
 	}
 	wg.Wait()
 
