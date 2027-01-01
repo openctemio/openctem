@@ -1,7 +1,7 @@
 'use client'
 
+import { useCopied } from '@/hooks/use-copied'
 import { useTranslation } from '@/context/i18n-provider'
-import { useState } from 'react'
 import { Check, Copy, Download } from 'lucide-react'
 import { toast } from 'sonner'
 
@@ -19,7 +19,7 @@ interface RecoveryCodesPanelProps {
  */
 export function RecoveryCodesPanel({ codes, accountLabel }: RecoveryCodesPanelProps) {
   const { t } = useTranslation()
-  const [copied, setCopied] = useState(false)
+  const { copied, markCopied } = useCopied(2000)
 
   const text = [
     accountLabel
@@ -37,9 +37,8 @@ export function RecoveryCodesPanel({ codes, accountLabel }: RecoveryCodesPanelPr
   async function copy() {
     try {
       await navigator.clipboard.writeText(codes.join('\n'))
-      setCopied(true)
+      markCopied()
       toast.success(t('auth.mfa.recoveryCopied', 'Backup codes copied'))
-      setTimeout(() => setCopied(false), 2000)
     } catch {
       toast.error(
         t('auth.mfa.recoveryCopyFailed', 'Could not copy. Select the codes and copy them manually.')

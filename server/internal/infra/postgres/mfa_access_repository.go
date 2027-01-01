@@ -7,6 +7,7 @@ import (
 
 	"github.com/lib/pq"
 
+	"github.com/openctemio/openctem/server/pkg/domain/aiperm"
 	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
 	"github.com/openctemio/openctem/server/pkg/domain/mfa"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
@@ -37,7 +38,7 @@ const aboveMemberCTE = `above AS (
 		)`
 
 func aboveMemberArgs() (adminRoles, permissions any) {
-	return pq.Array([]string{role.OwnerRoleID.String(), role.AdminRoleID.String()}), pq.Array(permission.AboveMemberPermissions())
+	return pq.Array([]string{role.OwnerRoleID.String(), role.AdminRoleID.String()}), pq.Array(aiperm.SpellingsAll(permission.AboveMemberPermissions()))
 }
 
 // WithoutFactor implements mfa.AccessRepository. One statement for any number

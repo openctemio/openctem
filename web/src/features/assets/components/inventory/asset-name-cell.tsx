@@ -14,10 +14,11 @@
  * `toDisplayText`, never markup.
  */
 
-import { useState, type MouseEvent } from 'react'
+import { type MouseEvent } from 'react'
 import { Check, Copy } from 'lucide-react'
 import Link from '@/components/link'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { useCopied } from '@/hooks/use-copied'
 import { useTranslation } from '@/context/i18n-provider'
 import { copyToClipboard } from '@/lib/clipboard'
 import { middleEllipsis } from '@/lib/middle-ellipsis'
@@ -59,7 +60,7 @@ export function AssetNameCell({
   onOpen: (e: MouseEvent<HTMLAnchorElement>) => void
 }) {
   const { t } = useTranslation()
-  const [copied, setCopied] = useState(false)
+  const { copied, markCopied } = useCopied(1500)
   const name = toDisplayText(asset.name)
   const isCert = asset.type === 'certificate'
   const subject = isCert ? certSubject(asset) : undefined
@@ -76,8 +77,7 @@ export function AssetNameCell({
   const copy = async (e: MouseEvent<HTMLButtonElement>) => {
     e.stopPropagation()
     if (await copyToClipboard(asset.name)) {
-      setCopied(true)
-      window.setTimeout(() => setCopied(false), 1500)
+      markCopied()
     }
   }
 

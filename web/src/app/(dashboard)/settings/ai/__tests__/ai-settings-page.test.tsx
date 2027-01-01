@@ -8,7 +8,7 @@ import AISettingsPage from '../page'
 const { router } = vi.hoisted(() => ({ router: { replace: vi.fn(), push: vi.fn() } }))
 
 let canEdit = true
-let perms: string[] = ['ai_knowledge:read', 'audit:read']
+let perms: string[] = ['ai:knowledge:read', 'audit:read']
 const base = {
   enabled: false,
   source: 'platform',
@@ -113,7 +113,7 @@ describe('Settings > AI', () => {
     assistant = asking
     reason = 'not_enabled'
     platformConfigured = true
-    perms = ['ai_knowledge:read', 'audit:read', 'ai_triage:trigger']
+    perms = ['ai:knowledge:read', 'audit:read', 'ai:work:assign']
     limit = 0
     used = 0
     window.history.replaceState(null, '', '/settings/ai')
