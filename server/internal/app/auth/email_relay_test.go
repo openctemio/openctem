@@ -78,18 +78,18 @@ func TestAccountSecurityMail_NeverUsesOrganizationRelay(t *testing.T) {
 	if err := s.SendWelcomeEmail(ctx, "u@example.com", "U"); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.SendDomainManagedEmail(ctx, "u@example.com", "example.com"); err != nil {
+	if err := s.SendDomainManagedEmail(ctx, "", "u@example.com", "example.com"); err != nil {
 		t.Fatal(err)
 	}
 	s.NotifyMFADisabled(ctx, "u@example.com", "U", "192.0.2.1")
 	s.NotifyRecoveryCodeUsed(ctx, "u@example.com", "U", "192.0.2.1", 3)
 	s.NotifyPasswordChanged(ctx, "u@example.com", "U", "192.0.2.1")
-	s.NotifySSOChangePending(ctx, "o@example.com", "O", "Org", "summary")
-	s.NotifySSOConnectionChanged(ctx, "o@example.com", "O", "Org", ConnectionChange{Action: ConnectionRemoved, Provider: ConnectionProviderSAML})
-	s.NotifySAMLCertificateExpiry(ctx, "o@example.com", "O", "subject", "message")
-	s.NotifySupportAccess(ctx, "o@example.com", "O", "subject", "message")
-	s.NotifyOwnershipTransfer(ctx, "o@example.com", "O", "subject", "message")
-	s.NotifyEmailRelayStopped(ctx, "o@example.com", "O", "subject", "message")
+	s.NotifySSOChangePending(ctx, "", "o@example.com", "O", "Org", "summary")
+	s.NotifySSOConnectionChanged(ctx, "", "o@example.com", "O", "Org", ConnectionChange{Action: ConnectionRemoved, Provider: ConnectionProviderSAML})
+	s.NotifySAMLCertificateExpiry(ctx, "", "o@example.com", "O", "subject", "message")
+	s.NotifySupportAccess(ctx, "", "o@example.com", "O", "subject", "message")
+	s.NotifyOwnershipTransfer(ctx, "", "o@example.com", "O", "subject", "message")
+	s.NotifyEmailRelayStopped(ctx, "", "o@example.com", "O", "subject", "message")
 
 	deadline := time.Now().Add(3 * time.Second)
 	for platform.count() < 14 && time.Now().Before(deadline) {
