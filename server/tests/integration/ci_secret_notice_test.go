@@ -162,7 +162,7 @@ func (r *secretRig) told() []string {
 	return out
 }
 
-func ids(people ...shared.ID) []string {
+func userIDStrings(people ...shared.ID) []string {
 	var out []string
 	for _, p := range people {
 		out = append(out, p.String())
@@ -192,7 +192,7 @@ func TestCINewSecretsMakeOneNotice(t *testing.T) {
 	require.EqualValues(t, 14, verdict["summary"].(map[string]any)["blocking"], "the gate is unchanged: %v", verdict)
 	require.Zero(t, r.count(`SELECT count(*) FROM remediation_tasks WHERE tenant_id = $1`, r.tenant.String()), "a scan opens no task")
 	require.Equal(t, 14, r.count(`SELECT count(*) FROM findings WHERE tenant_id = $1 AND NOT branch_only`, r.tenant.String()))
-	require.Equal(t, ids(owner, admin), r.told())
+	require.Equal(t, userIDStrings(owner, admin), r.told())
 
 	require.Len(t, r.events.got, 1)
 	event := r.events.got[0]
@@ -230,7 +230,7 @@ func TestCIHundredsOfSecretsOneNotice(t *testing.T) {
 	r := newSecretRig(t)
 	owner := r.member(roleOwnerID)
 	r.scan(secrets(0, 500)...)
-	require.Equal(t, ids(owner), r.told())
+	require.Equal(t, userIDStrings(owner), r.told())
 	require.Len(t, r.events.got, 1)
 	require.Equal(t, "500 new secrets in "+noticeRepo, r.events.got[0].Title)
 	require.Equal(t, 500, r.count(`SELECT count(*) FROM findings WHERE tenant_id = $1 AND NOT branch_only`, r.tenant.String()))
@@ -247,13 +247,13 @@ func TestCINewSecretsGoToTheRepositoryOwner(t *testing.T) {
 	ownTeam := func(r *secretRig, team shared.ID) {
 		r.exec(`INSERT INTO asset_owners (asset_id, group_id, ownership_type) VALUES ($1, $2, 'primary')`, r.repository(), team.String())
 	}
-	admins := func(p people) []string { return ids(p.orgOwner, p.admin) }
+	admins := func(p people) []string { return userIDStrings(p.orgOwner, p.admin) }
 	for name, c := range map[string]struct {
 		set  func(r *secretRig, p people)
 		want func(p people) []string
 	}{
-		"a person": {func(r *secretRig, p people) { own(r, p.a) }, func(p people) []string { return ids(p.a) }},
-		"a team":   {func(r *secretRig, p people) { ownTeam(r, r.team(true, p.a, p.b)) }, func(p people) []string { return ids(p.a, p.b) }},
+		"a person": {func(r *secretRig, p people) { own(r, p.a) }, func(p people) []string { return userIDStrings(p.a) }},
+		"a team":   {func(r *secretRig, p people) { ownTeam(r, r.team(true, p.a, p.b)) }, func(p people) []string { return userIDStrings(p.a, p.b) }},
 		"nobody":   {func(*secretRig, people) {}, admins},
 		"suspended owner": {func(r *secretRig, p people) {
 			own(r, p.a)
@@ -274,7 +274,7 @@ func TestCINewSecretsGoToTheRepositoryOwner(t *testing.T) {
 		"team without access to a private repository": {func(r *secretRig, p people) {
 			ownTeam(r, r.team(true, p.a))
 			r.privateProgram()
-		}, func(p people) []string { return ids(p.orgOwner) }},
+		}, func(p people) []string { return userIDStrings(p.orgOwner) }},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := newSecretRig(t)
