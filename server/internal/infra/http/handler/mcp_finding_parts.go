@@ -161,7 +161,9 @@ type mcpTaskDTO struct {
 	OpenFindings  int        `json:"open_findings"`
 	FixApplied    int        `json:"fix_applied"`
 	HiddenMembers int        `json:"hidden_findings,omitempty"`
-	ConsoleURL    string     `json:"console_url,omitempty"`
+	// Place is set for a connection that may read findings.
+	Place      *TaskPlaceResponse `json:"place,omitempty"`
+	ConsoleURL string             `json:"console_url,omitempty"`
 }
 
 // taskTitle is the name of t. The platform names an upgrade, a control or a

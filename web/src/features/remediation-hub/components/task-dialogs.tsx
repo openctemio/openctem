@@ -207,6 +207,7 @@ export function SplitDialog({
   useEffect(() => {
     if (open) {
       setTitle(task.title)
+      setDescription(task.description ?? '')
       setOwner(null)
       setConsent(false)
     }
@@ -295,6 +296,7 @@ export function SplitDialog({
 /** What the edit dialog sends: only what changed (a null clears). */
 export interface EditTaskChanges {
   title?: string
+  description?: string
   assignee_user_id?: string | null
   assignee_group_id?: string | null
   deadline?: string | null
@@ -302,7 +304,7 @@ export interface EditTaskChanges {
 }
 
 /**
- * Correct a task: its title, owner (a person or a team) and deadline. The
+ * Correct a task: its title, description, owner (a person or a team) and deadline. The
  * owner rules are the server's: a new owner who cannot see the task's
  * findings needs the consent of an assigner.
  */
@@ -326,6 +328,7 @@ export function EditTaskDialog({
   const { data: access } = useOwnerCandidates({ taskId: task.id }, '', open)
   const startDate = task.deadline ? task.deadline.slice(0, 10) : ''
   const [title, setTitle] = useState(task.title)
+  const [description, setDescription] = useState(task.description ?? '')
   const [owner, setOwner] = useState<OwnerValue | null>(null)
   const [date, setDate] = useState(startDate)
   const [consent, setConsent] = useState(false)
@@ -336,7 +339,7 @@ export function EditTaskDialog({
       setDate(task.deadline ? task.deadline.slice(0, 10) : '')
       setConsent(false)
     }
-  }, [open, task.title, task.deadline])
+  }, [open, task.title, task.description, task.deadline])
   const current: OwnerValue = { userId: task.assignee_user_id, groupId: task.assignee_group_id }
   const ownerChanged =
     !!owner && (owner.userId !== current.userId || owner.groupId !== current.groupId)
@@ -344,6 +347,8 @@ export function EditTaskDialog({
   const needsConsent = !!gap && (!canAssign || !consent)
   const changes: EditTaskChanges = {}
   if (title.trim() && title.trim() !== task.title) changes.title = title.trim()
+  if (description.trim() !== (task.description ?? '').trim())
+    changes.description = description.trim()
   if (ownerChanged && owner) {
     changes.assignee_user_id = owner.userId ?? null
     changes.assignee_group_id = owner.groupId ?? null
@@ -366,6 +371,16 @@ export function EditTaskDialog({
               value={title}
               maxLength={300}
               onChange={(e) => setTitle(e.target.value)}
+            />
+          </div>
+          <div className="space-y-1">
+            <Label htmlFor="edit-task-description">{t('remediationHub.edit.descriptionField')}</Label>
+            <Textarea
+              id="edit-task-description"
+              value={description}
+              maxLength={10000}
+              rows={3}
+              onChange={(e) => setDescription(e.target.value)}
             />
           </div>
           <div className="space-y-1">

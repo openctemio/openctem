@@ -23,6 +23,7 @@ import (
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/internal/app/datascope"
+	"github.com/openctemio/openctem/server/internal/app/findingdetails"
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
 	moduledom "github.com/openctemio/openctem/server/pkg/domain/module"
 	remediationdom "github.com/openctemio/openctem/server/pkg/domain/remediation"
@@ -436,6 +437,25 @@ func (s *TaskService) applyScope(ctx context.Context, tenantID shared.ID, tasks 
 		}
 	}
 	return nil
+}
+
+// Places says where the work of each of these tasks is, over the findings the
+// caller may see. The caller of Places must hold findings:read.
+func (s *TaskService) Places(ctx context.Context, tenantID shared.ID, taskIDs []shared.ID) (map[shared.ID]remediationdom.TaskPlace, error) {
+	scope, err := s.resolveScope(ctx, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	ctx, _ = s.viewerCtx(ctx)
+	places, err := s.repo.TaskPlaces(ctx, tenantID, taskIDs, scope)
+	if err != nil {
+		return nil, err
+	}
+	for id, p := range places {
+		p.AssetName, p.FilePath = findingdetails.RowName(p.AssetName), findingdetails.RowPlace(p.FilePath)
+		places[id] = p
+	}
+	return places, nil
 }
 
 // ListTasksInput lists tasks.

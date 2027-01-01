@@ -315,6 +315,23 @@ type Task struct {
 	HiddenRelated int
 }
 
+// TaskPlace says where a task's work is, over the active primary members the
+// reader may see (set per request, never stored).
+type TaskPlace struct {
+	// AssetName, FilePath and Line are those of the first of those findings,
+	// in the order the task lists them.
+	AssetName string
+	FilePath  string
+	Line      int
+	// Assets and Files count the assets and the files of those findings.
+	Assets int
+	Files  int
+	// SampleKey: every one of those findings is marked as looking like a
+	// sample key. Shown to people only: whoever writes the scanned file
+	// controls the mark (vulnerability.SecretFacts).
+	SampleKey bool
+}
+
 // HasHidden reports whether the task has an active member, primary or
 // related, outside the caller's data scope. Such a task is read-only for the
 // caller.

@@ -47,6 +47,56 @@ func NewRemediationTaskHandler(svc *remediationapp.TaskService, log *logger.Logg
 	return &RemediationTaskHandler{service: svc, logger: log}
 }
 
+// TaskPlaceResponse says where a task's work is, over the findings the caller
+// may see: the asset and file of the first one, and how many assets and files
+// there are.
+type TaskPlaceResponse struct {
+	AssetName string `json:"asset_name"`
+	FilePath  string `json:"file_path,omitempty"`
+	Line      int    `json:"line,omitempty"`
+	Assets    int    `json:"assets"`
+	Files     int    `json:"files,omitempty"`
+	// SampleKey: every finding looks like a sample key. A hint for people.
+	SampleKey bool `json:"sample_key,omitempty"`
+}
+
+func toTaskPlaceResp(p remediation.TaskPlace) *TaskPlaceResponse {
+	out := &TaskPlaceResponse{AssetName: p.AssetName, Assets: p.Assets, Files: p.Files, SampleKey: p.SampleKey}
+	// One file has a path; with several only their number says something.
+	if p.Assets == 1 && p.Files == 1 {
+		out.FilePath, out.Line = p.FilePath, p.Line
+	}
+	return out
+}
+
+// attachPlaces adds where each task's work is, for a caller who may read
+// findings; one query for the page.
+func (h *RemediationTaskHandler) attachPlaces(w http.ResponseWriter, r *http.Request, tenantID shared.ID, page []RemediationTaskResponse) bool {
+	if len(page) == 0 || !middleware.HasPermission(r.Context(), permission.FindingsRead.String()) {
+		return true
+	}
+	ids := make([]shared.ID, 0, len(page))
+	for i := range page {
+		id, err := shared.IDFromString(page[i].ID)
+		if err != nil {
+			h.handleError(w, err)
+			return false
+		}
+		ids = append(ids, id)
+	}
+	places, err := h.service.Places(r.Context(), tenantID, ids)
+	if err != nil {
+		h.handleError(w, err)
+		return false
+	}
+	for i := range page {
+		if p, ok := places[ids[i]]; ok {
+			page[i].Place = toTaskPlaceResp(p)
+		}
+	}
+	return true
+}
+
 // RemediationTaskResponse is a task.
 type RemediationTaskResponse struct {
 	ID              string                    `json:"id"`
@@ -54,6 +104,7 @@ type RemediationTaskResponse struct {
 	ActionKey       string                    `json:"action_key"`
 	ActionKind      string                    `json:"action_kind"`
 	ActionTitle     string                    `json:"action_title"`
+	Place           *TaskPlaceResponse        `json:"place,omitempty"`
 	CampaignID      *string                   `json:"campaign_id,omitempty"`
 	Title           string                    `json:"title"`
 	Description     string                    `json:"description"`
@@ -327,7 +378,7 @@ func (h *RemediationTaskHandler) List(w http.ResponseWriter, r *http.Request) {
 	for _, t := range res.Data {
 		out = append(out, toRemediationTaskResp(t))
 	}
-	if !h.attachTaskVias(w, r, out) {
+	if !h.attachTaskVias(w, r, out) || !h.attachPlaces(w, r, tid, out) {
 		return
 	}
 	writeJSON(w, http.StatusOK, pagination.NewResult(out, res.Total, page))
@@ -462,7 +513,7 @@ func (h *RemediationTaskHandler) Get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	one := []RemediationTaskResponse{toRemediationTaskResp(t)}
-	if !h.attachTaskVias(w, r, one) {
+	if !h.attachTaskVias(w, r, one) || !h.attachPlaces(w, r, tid, one) {
 		return
 	}
 	writeJSON(w, http.StatusOK, one[0])

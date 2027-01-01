@@ -45,12 +45,26 @@ export interface TaskCounts {
   risk_points: number
 }
 
+/** Where a task's findings are, over what this reader may see. */
+export interface TaskPlaceInfo {
+  asset_name: string
+  /** Only when the task is on one asset and one file. */
+  file_path?: string
+  line?: number
+  assets: number
+  files: number
+  /** Every finding looks like a sample key. A hint for a person, nothing else. */
+  sample_key?: boolean
+}
+
 export interface RemediationTask {
   id: string
   action_id: string
   action_key: string
   action_kind: string
   action_title: string
+  /** Absent for a reader who may not see the findings. */
+  place?: TaskPlaceInfo
   campaign_id?: string
   title: string
   description: string
