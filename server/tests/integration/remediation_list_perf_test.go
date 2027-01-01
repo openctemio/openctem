@@ -1,8 +1,8 @@
 package integration
 
-// The remediation list at size: 1,000,000 findings, 50,000 tasks, and a
-// person limited to 5,000 of them. Run on demand against a scratch database
-// (it leaves nothing behind but takes minutes):
+// The remediation list: a small one on every run, and on demand one at size,
+// 1,000,000 findings, 50,000 tasks, and a person limited to 5,000 of them,
+// against a scratch database (it leaves nothing behind but takes minutes):
 //
 //	REMEDIATION_PERF=1 DATABASE_URL=... go test ./tests/integration -run TestRemediationListPerf -v
 
@@ -29,9 +29,14 @@ import (
 const rlPerfBudget = 300 * time.Millisecond
 
 func TestRemediationListPerf(t *testing.T) {
-	if os.Getenv("REMEDIATION_PERF") != "1" {
-		t.Skip("REMEDIATION_PERF not set; skipping the measurement")
+	// A small list on every run; the full size, with the time budgets, only
+	// by hand. Five tasks an asset, twenty findings a task.
+	full := os.Getenv("REMEDIATION_PERF") == "1"
+	assets, seenAssets, runs := 500, 100, 2
+	if full {
+		assets, seenAssets, runs = 10000, 1000, 21
 	}
+	tasks := assets * 5
 	r := newRTRig(t)
 	tenant := r.tenant.String()
 
@@ -47,15 +52,15 @@ func TestRemediationListPerf(t *testing.T) {
 		require.NoError(t, err, q)
 	}
 	exec(`SET LOCAL session_replication_role = replica`)
-	exec(`CREATE TEMP TABLE p_asset ON COMMIT DROP AS SELECT g AS n, gen_random_uuid() AS id FROM generate_series(1, 10000) g`)
-	exec(`CREATE TEMP TABLE p_task ON COMMIT DROP AS SELECT g AS n, gen_random_uuid() AS id, gen_random_uuid() AS action FROM generate_series(1, 50000) g`)
+	exec(`CREATE TEMP TABLE p_asset ON COMMIT DROP AS SELECT g AS n, gen_random_uuid() AS id FROM generate_series(1, $1::int) g`, assets)
+	exec(`CREATE TEMP TABLE p_task ON COMMIT DROP AS SELECT g AS n, gen_random_uuid() AS id, gen_random_uuid() AS action FROM generate_series(1, $1::int) g`, tasks)
 	exec(`INSERT INTO assets (id, tenant_id, name, asset_type, exposure, criticality)
 		SELECT id, $1, 'perf-host-' || n || '.example.com', 'repository', 'private',
 			CASE WHEN n % 20 = 0 THEN 'critical' ELSE 'medium' END FROM p_asset`, tenant)
 	exec(`INSERT INTO asset_repositories (asset_id, visibility) SELECT id, CASE WHEN n % 10 = 0 THEN 'public' ELSE 'private' END FROM p_asset`)
 	// Twenty findings a task, five tasks an asset; one task in a hundred
 	// holds pentest findings.
-	exec(`CREATE TEMP TABLE p_finding ON COMMIT DROP AS SELECT g, (g - 1) / 20 + 1 AS k, gen_random_uuid() AS id FROM generate_series(1, 1000000) g`)
+	exec(`CREATE TEMP TABLE p_finding ON COMMIT DROP AS SELECT g, (g - 1) / 20 + 1 AS k, gen_random_uuid() AS id FROM generate_series(1, $1::int) g`, tasks*20)
 	exec(`INSERT INTO findings (id, tenant_id, asset_id, source, finding_type, tool_name, message, title, severity, priority_class,
 			fingerprint, status, closure_reason, verification, sla_deadline, is_in_kev, cve_id, file_path)
 		SELECT f.id, $1, a.id,
@@ -81,9 +86,9 @@ func TestRemediationListPerf(t *testing.T) {
 		tenant, r.admin.String())
 	exec(`INSERT INTO remediation_task_members (tenant_id, task_id, finding_id, role, join_source)
 		SELECT $1, t.id, f.id, 'primary', 'manual' FROM p_finding f JOIN p_task t ON t.n = f.k`, tenant)
-	// The person is limited to the assets of the first 5,000 tasks.
+	// The person is limited to the first assets: 5,000 tasks at full size.
 	exec(`INSERT INTO user_accessible_assets (user_id, tenant_id, asset_id)
-		SELECT $1, $2, id FROM p_asset WHERE n <= 1000`, r.member.String(), tenant)
+		SELECT $1, $2, id FROM p_asset WHERE n <= $3::int`, r.member.String(), tenant, seenAssets)
 	require.NoError(t, tx.Commit())
 
 	// A running platform has statistics for its tables; a bulk seed has
@@ -122,7 +127,7 @@ func TestRemediationListPerf(t *testing.T) {
 		user shared.ID
 	}{
 		{"administrator", r.adminCtx(), r.admin},
-		{"limited to 5,000 tasks", r.memberCtx(), r.member},
+		{"limited to some assets", r.memberCtx(), r.member},
 		{"member, no scope", other, r.admin},
 	}
 	queries := []string{
@@ -135,7 +140,7 @@ func TestRemediationListPerf(t *testing.T) {
 		for _, q := range queries {
 			took := make([]time.Duration, 0, 20)
 			total := 0
-			for i := range 21 {
+			for i := range runs {
 				s := time.Now()
 				code, page, body := r.listReq(c.ctx, c.user, q, rlWriter)
 				d := time.Since(s)
@@ -153,18 +158,18 @@ func TestRemediationListPerf(t *testing.T) {
 			p95 := took[(len(took)*95+99)/100-1]
 			t.Logf("PERF | %-22s | %-40s | rows %6d | p50 %5d ms | p95 %5d ms", c.name, q, total,
 				took[len(took)/2].Milliseconds(), p95.Milliseconds())
-			if q != "" {
+			if full && q != "" {
 				assert.Less(t, p95, rlPerfBudget, "%s %s", c.name, q)
 			}
 		}
 	}
-	measureBulk(t, r)
+	measureBulk(t, r, seenAssets*5)
 }
 
 // measureBulk times one owner change of 200 tasks, the most one request
 // takes: for tasks the new owner already sees, and for tasks whose findings
 // the change gives them access to.
-func measureBulk(t *testing.T, r *rtRig) {
+func measureBulk(t *testing.T, r *rtRig, seenTasks int) {
 	t.Helper()
 	pdb := &postgres.DB{DB: r.db}
 	r.svc.SetAssigneeChecker(postgres.NewAccessControlRepository(pdb))
@@ -178,15 +183,14 @@ func measureBulk(t *testing.T, r *rtRig) {
 	r.svc.SetNotifier(&taskNotices{})
 
 	perms := []string{permission.RemediationWrite.String(), permission.FindingsAssign.String()}
-	// Open tasks inside (numbers up to 5,000) or outside the person's 1,000
-	// assets.
+	// Open tasks inside (the first ones) or outside the person's assets.
 	for _, c := range []struct{ name, where string }{
-		{"owner already sees them", `split_part(t.title, ' ', 3)::int <= 5000`},
-		{"owner is given access", `split_part(t.title, ' ', 3)::int > 10000`},
+		{"owner already sees them", `split_part(t.title, ' ', 3)::int <= $3`},
+		{"owner is given access", `split_part(t.title, ' ', 3)::int > $3`},
 	} {
 		rows, err := r.db.QueryContext(context.Background(), `SELECT t.id, t.version FROM remediation_tasks t WHERE t.tenant_id = $1 AND t.state = 'open'
 			AND t.assignee_user_id IS DISTINCT FROM $2::uuid AND `+c.where+` ORDER BY t.id LIMIT 200`,
-			r.tenant.String(), r.member.String())
+			r.tenant.String(), r.member.String(), seenTasks)
 		require.NoError(t, err)
 		defer func() { _ = rows.Close() }()
 		var tasks []map[string]any
