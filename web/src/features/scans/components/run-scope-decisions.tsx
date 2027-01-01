@@ -141,7 +141,7 @@ export function RunScopeDecisions({ runId }: { runId: string }) {
         )}
       </ul>
       {groups.length > 0 && (
-        <ul className="divide-y rounded-md border">
+        <ul className="divide-y rounded-md border bg-card">
           {groups.map((g) => (
             <DecisionGroupRow
               key={`${g.decision}:${g.reason ?? ''}:${g.rule_id ?? ''}`}

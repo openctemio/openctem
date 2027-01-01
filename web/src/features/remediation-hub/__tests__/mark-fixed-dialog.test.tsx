@@ -69,11 +69,11 @@ describe('MarkFixedDialog result', () => {
       result({
         updated: 1,
         failed: 1,
-        rows: [{ finding_id: 'f2', outcome: 'failed', reason: 'not your asset' }],
+        rows: [{ finding_id: 'f2', outcome: 'failed', reason: 'x', code: 'not_allowed' }],
       })
     )
     expect(screen.getByText('1 was refused (reason below).')).toBeInTheDocument()
-    expect(screen.getByText('not your asset')).toBeInTheDocument()
+    expect(screen.getByText('1 finding: This change is not allowed for it')).toBeInTheDocument()
   })
 
   it('says before the claim where it waits, without promising a message to anyone', () => {

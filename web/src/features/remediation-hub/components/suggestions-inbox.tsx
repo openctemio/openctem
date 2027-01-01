@@ -45,9 +45,9 @@ import { SuggestionPanel } from './suggestion-panel'
 import { ConfirmDialog, ConfirmSample } from '@/components/confirm-dialog'
 import { ConfirmNewOption, confirmNewText } from './confirm-new'
 import { AcceptDialog, DismissDialog, SnoozeDialog } from './suggestion-dialogs'
-import { useSearchQuery } from '@/hooks/use-search-query'
 import { formatDate } from '@/lib/app-locale'
-import { replaceUrlSearch, useUrlFilter, useUrlFilterNumber } from '@/hooks/use-url-param'
+import { useListParams } from '@/hooks/use-list-params'
+import { replaceUrlSearch } from '@/hooks/use-url-param'
 
 const PER_PAGE = 25
 const SUGGESTION_KINDS = ['new_group', 'join', 'task_route'] as const
@@ -76,20 +76,12 @@ export function SuggestionsInbox() {
     [canWrite, hasPermission]
   )
   const revalidate = useRevalidateHub()
-  const [kindParam, setKind] = useUrlFilter('kind', 'all')
-  const kind = SUGGESTION_KINDS.find((k) => k === kindParam) ?? 'all'
-  const [keyKindParam, setKeyKind] = useUrlFilter('key_kind', 'all')
-  const keyKind = KEY_KINDS.find((k) => k === keyKindParam) ?? 'all'
-  const [search, setSearch] = useUrlFilter('q', '')
-  const searchTerm = useSearchQuery(search).term
-  const [page, setPage] = useUrlFilterNumber('page', 1)
+  const list = useListParams({ filters: { kind: 'all', key_kind: 'all' } })
+  const { q: search, searchTerm, page, setPage } = list
+  const kind = SUGGESTION_KINDS.find((k) => k === list.filters.kind) ?? 'all'
+  const keyKind = KEY_KINDS.find((k) => k === list.filters.key_kind) ?? 'all'
   const filtered = search !== '' || kind !== 'all' || keyKind !== 'all' || page > 1
-  const clearFilters = () => {
-    setSearch('')
-    setKind('all')
-    setKeyKind('all')
-    setPage(1)
-  }
+  const clearFilters = list.reset
   const { data, error, isLoading, mutate } = useSuggestions({
     kinds: kind === 'all' ? undefined : [kind],
     keyKind: keyKind === 'all' ? undefined : keyKind,
@@ -409,10 +401,7 @@ export function SuggestionsInbox() {
         <ListToolbar
           search={{
             value: search,
-            onChange: (v) => {
-              setSearch(v)
-              setPage(1)
-            },
+            onChange: list.setSearch,
             placeholder: t('remediationHub.suggestions.search'),
           }}
           start={
@@ -421,10 +410,7 @@ export function SuggestionsInbox() {
                 label={t('remediationHub.suggestions.kindFilter')}
                 value={kind}
                 allValue="all"
-                onChange={(v) => {
-                  setKind(v)
-                  setPage(1)
-                }}
+                onChange={(v) => list.setFilter('kind', v)}
                 options={SUGGESTION_KINDS.map((k) => ({
                   value: k,
                   label: t(`remediationHub.kind.${k}`),
@@ -434,10 +420,7 @@ export function SuggestionsInbox() {
                 label={t('remediationHub.suggestions.keyKindFilter')}
                 value={keyKind}
                 allValue="all"
-                onChange={(v) => {
-                  setKeyKind(v)
-                  setPage(1)
-                }}
+                onChange={(v) => list.setFilter('key_kind', v)}
                 options={KEY_KINDS.map((k) => ({
                   value: k,
                   label: t(`remediationHub.keyKind.${k}`),

@@ -21,6 +21,9 @@ const api = vi.hoisted(() => ({
 }))
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: api.push }) }))
+vi.mock('@/context/permission-provider', () => ({
+  usePermissions: () => ({ hasPermission: () => true }),
+}))
 vi.mock('sonner', () => ({ toast: { success: api.toast, error: vi.fn() } }))
 vi.mock('../api/use-owner-names', () => ({
   useOwnerNames: () => ({

@@ -36,6 +36,8 @@ vi.mock('../api/use-owner-names', () => ({
   useOwnerNames: () => ({
     users: [{ id: 'u-1', name: 'Sam' }],
     groups: [{ id: 'g-1', name: 'Ops' }],
+    usersState: { allowed: true, loading: false, error: false },
+    groupsState: { allowed: true, loading: false, error: false },
     user: (id?: string) => (id === 'u-1' ? 'Sam' : undefined),
     group: (id?: string) => (id === 'g-1' ? 'Ops' : undefined),
   }),

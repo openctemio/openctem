@@ -2,7 +2,7 @@
 
 import { useCallback } from 'react'
 import { useTranslation } from '@/context/i18n-provider'
-import { useUser } from '@/stores/auth-store'
+import { useDisplayUser } from '@/hooks/use-display-user'
 
 /** Who does a piece of work: ids, and the display names the server sends. */
 export interface Assignees {
@@ -26,7 +26,7 @@ type Lookup = {
  */
 export function useAssigneeLabel() {
   const { t } = useTranslation()
-  const me = useUser()?.id
+  const me = useDisplayUser()?.id
   return useCallback(
     (who: Assignees, lookup?: Lookup) => {
       const assigned = t('remediationHub.owner.assigned', 'Assigned')

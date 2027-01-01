@@ -6,7 +6,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { renderHook } from '@testing-library/react'
 
-vi.mock('@/stores/auth-store', () => ({ useUser: () => ({ id: 'me' }) }))
+vi.mock('@/hooks/use-display-user', () => ({ useDisplayUser: () => ({ id: 'me' }) }))
 
 import { taskAssignees, useAssigneeLabel } from '../lib/assignee'
 

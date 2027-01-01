@@ -23,6 +23,7 @@ import { EmptyState, RelativeTime } from '@/features/shared'
 import { useExamplePlaceholder } from '@/features/shared/lib/example-placeholder'
 import { SettingsSaveBar } from '@/features/shared/components/settings-save-bar'
 import { SettingsBlock } from '@/features/shared/components/settings-fields'
+import { BreakText } from '@/features/shared/components/break-text'
 import { SettingsSection } from '@/features/shared/components/settings-section'
 import { AdminApiError } from '@console/lib/admin-api/client'
 import { saveOutboundConnections, testOutboundConnection } from '../api/use-platform-settings'
@@ -188,7 +189,9 @@ function EnvironmentWarnings({
               { count: ignored.length, variable }
             )}
           </p>
-          <p className="font-mono break-all">{ignored.join(', ')}</p>
+          <p className="font-mono [overflow-wrap:anywhere]">
+            <BreakText>{ignored.join(', ')}</BreakText>
+          </p>
         </>
       )}
     </div>

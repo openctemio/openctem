@@ -52,7 +52,14 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(search.value),
 }))
 vi.mock('../api/use-owner-names', () => ({
-  useOwnerNames: () => ({ users: [], groups: [], user: () => undefined, group: () => undefined }),
+  useOwnerNames: () => ({
+    users: [],
+    groups: [],
+    usersState: { allowed: true, loading: false, error: false },
+    groupsState: { allowed: true, loading: false, error: false },
+    user: () => undefined,
+    group: () => undefined,
+  }),
 }))
 vi.mock('../api/use-remediation-hub', () => ({
   useSuggestions: () => ({
@@ -95,6 +102,7 @@ describe('SuggestionsInbox keyboard review', () => {
     approve.mockReset()
     replace.mockReset()
     search.value = ''
+    window.history.replaceState(null, '', '/remediation/suggestions')
     approve.mockResolvedValue({
       suggestion_id: 'two',
       action_id: 'a',
@@ -139,7 +147,7 @@ describe('SuggestionsInbox keyboard review', () => {
     const dialog = await screen.findByRole('dialog')
     expect(dialog).toHaveTextContent('Dismiss suggestion')
     fireEvent.keyDown(dialog, { key: '4' })
-    expect(screen.getByRole('radio', { name: /Wrong owner/ })).toBeChecked()
+    expect(screen.getByRole('radio', { name: /Wrong assignee/ })).toBeChecked()
   })
 
   it('ignores keys typed in the search field', async () => {
@@ -180,7 +188,7 @@ describe('SuggestionsInbox keyboard review', () => {
     const user = userEvent.setup()
     await user.keyboard('j')
     await user.keyboard('{Enter}')
-    expect(replace).toHaveBeenCalledWith('?suggestion=two', { scroll: false })
+    expect(window.location.search).toBe('?suggestion=two')
   })
 
   it('asks what to do with findings another task took, then skips them by default', async () => {
