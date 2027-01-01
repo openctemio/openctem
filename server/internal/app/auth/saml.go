@@ -49,6 +49,8 @@ func samlValidationErr(msg string) error { return fmt.Errorf("%w: %s", shared.Er
 // The SP URLs (entity id / ACS / metadata) are derived from the request host so
 // they always match the deployment.
 type SAMLService struct {
+	leaving *LeavingGate // nil shows no page (SetLeavingGate)
+
 	repo       samldom.Repository
 	tenantRepo tenantdom.Repository
 	sso        *SSOService
@@ -326,6 +328,19 @@ func expiryCertificate(certs []*x509.Certificate, now time.Time) *x509.Certifica
 	return latest
 }
 
+// SAMLLogin is the start of a SAML sign-in: where the browser goes next and the
+// request ID to bind the answer to, or the page to show first.
+type SAMLLogin struct {
+	RedirectURL string
+	RequestID   string
+	// Leave is set, and everything else empty, when the person first has to
+	// see where the browser goes. No sign-in has started then.
+	Leave *LeavingPage
+	// Leaving is set when that page was shown; the caller keeps it in an
+	// HttpOnly cookie until the answer (LeftAfter).
+	Leaving string
+}
+
 // Login starts an SP-initiated SAML login (RFC-009 9e). It returns the IdP
 // redirect URL (carrying the deflate+base64 AuthnRequest) and the request ID,
 // which the caller stores in a short-lived cookie so the ACS can bind the
@@ -334,14 +349,21 @@ func expiryCertificate(certs []*x509.Certificate, now time.Time) *x509.Certifica
 // forceAuthn asks the IdP to authenticate the user again (step-up
 // re-authentication); the ACS then refuses an assertion whose AuthnInstant
 // is not fresh.
-func (s *SAMLService) Login(ctx context.Context, key, baseURL string, forceAuthn bool) (redirectURL, requestID string, err error) {
-	sp, _, err := s.resolveServiceProvider(ctx, key, baseURL)
+func (s *SAMLService) Login(ctx context.Context, key, baseURL string, forceAuthn bool, in LeavingInput) (*SAMLLogin, error) {
+	sp, rc, err := s.resolveServiceProvider(ctx, key, baseURL)
 	if err != nil {
-		return "", "", err
+		return nil, err
+	}
+	leaving, err := s.leaving.decide(ctx, samlLeavingConnection(rc.tenant, rc.cfg), in)
+	if err != nil {
+		return nil, err
+	}
+	if leaving.page != nil {
+		return &SAMLLogin{Leave: leaving.page}, nil
 	}
 	authnReq, err := sp.MakeAuthenticationRequest(sp.IDPMetadata.IDPSSODescriptors[0].SingleSignOnServices[0].Location, saml.HTTPRedirectBinding, saml.HTTPPostBinding)
 	if err != nil {
-		return "", "", fmt.Errorf("build authn request: %w", err)
+		return nil, fmt.Errorf("build authn request: %w", err)
 	}
 	// NameIDPolicy without a Format (unspecified): the identity provider
 	// uses the NameID format its application is configured with. The
@@ -358,9 +380,9 @@ func (s *SAMLService) Login(ctx context.Context, key, baseURL string, forceAuthn
 	// used to carry has no business in the IdP's logs.
 	u, err := authnReq.Redirect("", sp)
 	if err != nil {
-		return "", "", fmt.Errorf("build redirect: %w", err)
+		return nil, fmt.Errorf("build redirect: %w", err)
 	}
-	return u.String(), authnReq.ID, nil
+	return &SAMLLogin{RedirectURL: u.String(), RequestID: authnReq.ID, Leaving: leaving.shown}, nil
 }
 
 // ACS validates an IdP SAML response and completes the federated login. The

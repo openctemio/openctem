@@ -24,7 +24,7 @@ func TestAskFirstIsForThePersonOfTheConnection(t *testing.T) {
 	other := e.member(e.tenant, "owner")
 	connect := func() (shared.ID, string) {
 		t.Helper()
-		code, _ := e.approveFull(owner, e.tenant)
+		code := e.approve(owner, e.tenant, authorizeQuery(nil))
 		tok, oerr := e.exchange(code, verifier, nil)
 		if oerr != nil {
 			t.Fatal(oerr)

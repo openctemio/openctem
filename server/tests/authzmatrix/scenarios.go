@@ -5,6 +5,7 @@ package authzmatrix
 import (
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"os"
 	"strings"
 	"sync"
@@ -285,6 +286,33 @@ func (s *scen) roles(acme, globex *tenant) {
 	narrow := w.createRole(s.t, acme, fmt.Sprintf("assets-reader-%d", s.seq.Add(1)), false, []string{"assets:read"}, "")
 	s.expectAllowed("R15", "role manager assigns a role within its own grant")(s.do(mgr, "POST", "/api/v1/users/"+target.userID+"/roles",
 		map[string]any{"role_id": narrow}))
+
+	// A service account takes the Viewer and Remediator roles here; a person never does.
+	robot, other := s.serviceAccount(acme), s.serviceAccount(globex)
+	give := func(by *principal, id, role string) (response, error) {
+		return s.do(by, "POST", "/api/v1/users/"+id+"/roles", map[string]any{"role_id": role})
+	}
+	s.expectRefused("R16", "role manager gives a service account a viewer role with rights it lacks")(give(mgr, robot, roleViewer))
+	s.expectAllowed("R17", "owner gives a service account the viewer role")(give(acme.owner, robot, roleViewer))
+	s.expectRefused400("R18", "owner gives a service account the member role")(give(acme.owner, robot, roleMember))
+	s.expectRefused("R19", "owner gives a service account the administrator role")(give(acme.owner, robot, roleAdmin))
+	s.expectRefused400("R20", "owner gives a person the viewer role through the role API")(give(acme.owner, target.userID, roleViewer))
+	s.expectRefused400("R21", "owner gives the other organization's service account the viewer role")(give(acme.owner, other, roleViewer))
+}
+
+// serviceAccount creates a service account of the organization and returns its id.
+func (s *scen) serviceAccount(tn *tenant) string {
+	r, err := s.do(tn.owner, "POST", "/api/v1/service-accounts", map[string]any{"name": fmt.Sprintf("robot-%d", s.seq.Add(1))})
+	if err != nil || r.Status != http.StatusCreated {
+		s.t.Fatalf("create a service account: %d %v %s", r.Status, err, r.Body)
+	}
+	var made struct {
+		ID string `json:"id"`
+	}
+	if err := json.Unmarshal(r.Body, &made); err != nil || made.ID == "" {
+		s.t.Fatalf("create a service account: %v %s", err, r.Body)
+	}
+	return made.ID
 }
 
 // membership: team-role changes, the owner and the peer-admin rule.
@@ -308,6 +336,9 @@ func (s *scen) membership(acme, globex *tenant) {
 	s.expectRefused400("M11", "owner removes its own owner role (transfer only)")(s.do(acme.owner, "DELETE", "/api/v1/users/"+acme.owner.userID+"/roles/"+roleOwner, nil))
 	s.expectRefused("M12", "Acme admin changes a Globex member through the Globex path")(s.do(adm, "PATCH",
 		"/api/v1/tenants/"+globex.Slug+"/members/"+s.w.membershipID(s.t, globex, s.w.byName["Globex/member"].userID), map[string]any{"role": "viewer"}))
+	robot := s.w.membershipID(s.t, acme, s.serviceAccount(acme))
+	s.expectRefused400("M23", "owner changes a service account's team role")(s.do(acme.owner, "PATCH", base+robot, map[string]any{"role": "member"}))
+	s.expectRefused400("M24", "admin changes a service account's team role")(s.do(adm, "PATCH", base+robot, map[string]any{"role": "viewer"}))
 
 	// Owner promotion needs a recent step-up.
 	ownerNS := s.noStepUp(acme.owner)

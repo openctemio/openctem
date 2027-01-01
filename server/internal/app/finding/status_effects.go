@@ -152,10 +152,14 @@ func (s *VulnerabilityService) afterStatusChange(ctx context.Context, tenantID s
 	s.auditStatusChanges(ctx, tenantID, actorID, changes)
 	fixClaims := make([]shared.ID, 0)
 	var decided, movedOpen []shared.ID
+	checked := make([]*vulnerability.Finding, 0, len(changes))
 	for _, c := range changes {
 		newStatus := c.new
 		if c.old == newStatus {
 			continue
+		}
+		if checksFinding(c.old, newStatus) {
+			checked = append(checked, c.f)
 		}
 		if newStatus.IsOpen() {
 			movedOpen = append(movedOpen, c.f.ID())
@@ -197,6 +201,7 @@ func (s *VulnerabilityService) afterStatusChange(ctx context.Context, tenantID s
 			decided = append(decided, c.f.ID())
 		}
 	}
+	s.firstDecision(ctx, tenantID, actorID, checked)
 	// A finding that waited for this status to get its tracker issue gets it
 	// now (in the background; the release job covers any it skips).
 	if len(movedOpen) > 0 && s.ticketStatusRelease != nil {

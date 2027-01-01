@@ -288,7 +288,8 @@ type Output struct {
 	KeptPackages KeptPackages `json:"-"`
 	// PackagesNotRecorded counts the packages of a sensor's report left out
 	// of a repository's package list; PackagesNote says how the list was
-	// treated when the report is not a scan of the known default branch.
+	// treated when the report is not a scan of the known default branch, or
+	// is older than what is already known.
 	PackagesNotRecorded int    `json:"packages_not_recorded,omitempty"`
 	PackagesNote        string `json:"packages_note,omitempty"`
 	// ReceiptID is the receipt the ingest was recorded on ("" when the

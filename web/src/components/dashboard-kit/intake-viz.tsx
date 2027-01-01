@@ -73,9 +73,8 @@ const MAX_ROWS = 6
  */
 export const INTAKE_SIDE = 560
 
-/** The dashed frame of the sources and the summary once they sit side by side. */
-const INTAKE_FRAME =
-  '@min-[560px]:rounded-lg @min-[560px]:border @min-[560px]:border-dashed @min-[560px]:border-border-strong @min-[560px]:p-1.5'
+/** The tinted surface of the sources once they sit beside the summary. */
+const INTAKE_FRAME = '@min-[560px]:rounded-lg @min-[560px]:bg-muted/40 @min-[560px]:p-1.5'
 
 /** Noise bar segments, in fixed order, with their chart colour. */
 export const NOISE_PARTS = [
@@ -138,7 +137,7 @@ function IntakePanel({ data }: { data: IntakeData }) {
       <ConnectorPanel data={data} />
       <div className="grid gap-4 @min-[1100px]:grid-cols-2">
         <NoiseReduction data={data} />
-        <section className="min-w-0 rounded-lg border p-3" aria-labelledby="intake-per-source">
+        <section className="min-w-0" aria-labelledby="intake-per-source">
           <h3 id="intake-per-source" className="mb-2 text-sm font-semibold">
             {t('dashboardKit.intake.perSource', 'Per source')}
           </h3>
@@ -263,11 +262,11 @@ function ConnectorPanel({ data }: { data: IntakeData }) {
   })()
 
   return (
-    <section className="rounded-lg border" aria-labelledby={`${tipId}-sources`}>
-      <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b px-3 py-2">
+    <section aria-labelledby={`${tipId}-sources`}>
+      <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border-subtle pb-2">
         <h3 id={`${tipId}-sources`} className="flex items-center gap-2 text-sm font-semibold">
           {t('dashboardKit.intake.sources', 'Sources')}
-          <span className="rounded border px-1.5 text-xs font-normal tabular-nums text-muted-foreground">
+          <span className="rounded-sm bg-muted px-1.5 text-xs font-normal tabular-nums text-muted-foreground">
             {data.sources.length}
           </span>
         </h3>
@@ -285,7 +284,7 @@ function ConnectorPanel({ data }: { data: IntakeData }) {
         <div
           ref={ref}
           className={cn(
-            'relative grid gap-4 p-3',
+            'relative grid gap-4 py-3',
             // Side by side: the source rows at a fixed reading width (each row's
             // figure stays beside its name whatever the card), the summary at
             // the right edge, and the curves take every pixel between.
@@ -347,7 +346,7 @@ function ConnectorPanel({ data }: { data: IntakeData }) {
           <div className="@min-[560px]:col-start-3 @min-[560px]:self-center">
             <div
               className={cn(
-                'relative rounded-lg border bg-muted/40 p-3 @min-[560px]:border-dashed @min-[560px]:border-border-strong @min-[560px]:bg-transparent',
+                'relative rounded-lg bg-muted/40 p-3',
                 dimClass(active, lit('summary'))
               )}
               data-k="summary"
@@ -423,7 +422,7 @@ function ConnectorPanel({ data }: { data: IntakeData }) {
           <FlowTip id={tipId} content={tip} anchor={anchor} />
         </div>
       </div>
-      <footer className="flex flex-wrap justify-between gap-x-4 gap-y-1 border-t px-3 py-2 text-xs text-muted-foreground">
+      <footer className="flex flex-wrap justify-between gap-x-4 gap-y-1 border-t border-border-subtle pt-2 text-xs text-muted-foreground">
         <span>
           {data.totals.last_at
             ? t('dashboardKit.intake.lastReceipt', 'Last receipt {when}', {
@@ -471,7 +470,7 @@ function NoiseReduction({ data }: { data: IntakeData }) {
     })[key]
   const days = data.days
   return (
-    <section className="min-w-0 rounded-lg border p-3" aria-labelledby="intake-noise">
+    <section className="min-w-0" aria-labelledby="intake-noise">
       <div className="mb-3 flex items-center justify-between gap-2">
         <h3 id="intake-noise" className="text-sm font-semibold">
           {t('dashboardKit.intake.noiseTitle', 'Noise reduction')}
@@ -527,12 +526,12 @@ function NoiseReduction({ data }: { data: IntakeData }) {
           </li>
         ))}
       </ul>
-      <div className="flex items-center justify-between gap-3 rounded-md border px-3 py-2 opacity-80">
+      <div className="flex items-center justify-between gap-3 rounded-md bg-muted/40 px-3 py-2 opacity-80">
         <span className="min-w-0 text-sm text-muted-foreground">
           <span className="line-through">
             {t('dashboardKit.intake.fpRow', 'Closed as false positive')}
           </span>
-          <span className="ms-2 rounded border px-1.5 py-0.5 text-xs no-underline">
+          <span className="ms-2 rounded-sm bg-muted px-1.5 py-0.5 text-xs no-underline">
             {t('dashboardKit.intake.fpChip', 'False positive, approved')}
           </span>
         </span>
@@ -584,7 +583,7 @@ export function SourceTable({ data }: { data: IntakeData }) {
     <div className="overflow-x-auto">
       <table className="w-full min-w-[32rem] text-sm">
         <thead>
-          <tr className="border-b text-xs text-muted-foreground">
+          <tr className="border-b border-border-subtle text-xs text-muted-foreground">
             <th scope="col" className="py-1.5 pe-3 text-left font-medium">
               {t('dashboardKit.intake.col.source', 'Source')}
             </th>
@@ -600,7 +599,7 @@ export function SourceTable({ data }: { data: IntakeData }) {
         </thead>
         <tbody>
           {data.sources.map((s) => (
-            <tr key={s.id} className="border-b last:border-0">
+            <tr key={s.id} className="border-b border-border-subtle last:border-0">
               <th scope="row" className="max-w-[12rem] truncate py-1.5 pe-3 text-left font-normal">
                 {sourceName(t, s)}
               </th>

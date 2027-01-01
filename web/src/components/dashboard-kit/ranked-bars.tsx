@@ -241,7 +241,7 @@ export function RankedBars({
             <span className="truncate text-sm font-medium">{r.label}</span>
             {r.chip && ' '}
             {r.chip && (
-              <span className="shrink-0 rounded border px-1 text-xs leading-4 text-muted-foreground">
+              <span className="shrink-0 rounded-sm bg-muted px-1 text-xs leading-4 text-muted-foreground">
                 {r.chip}
               </span>
             )}

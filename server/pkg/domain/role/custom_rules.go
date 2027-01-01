@@ -43,6 +43,16 @@ func IsSystemRoleID(id ID) bool {
 		id == FixerRoleID || id == FixLeadRoleID
 }
 
+// serviceAccountRoles are the system roles a service account may be given on
+// the Roles API. It is an allow-list: a new system role is refused until it is
+// added here. A service account has no team role of its own (its membership
+// label gives nothing), so its roles are changed where custom roles are.
+var serviceAccountRoles = map[ID]bool{ViewerRoleID: true, FixerRoleID: true}
+
+// IsServiceAccountRoleID reports whether id is a system role a service account
+// may be given on the Roles API.
+func IsServiceAccountRoleID(id ID) bool { return serviceAccountRoles[id] }
+
 // ValidCustomHierarchyLevel reports whether level is allowed for a custom role.
 func ValidCustomHierarchyLevel(level int) bool {
 	return level >= 0 && level <= MaxCustomHierarchyLevel

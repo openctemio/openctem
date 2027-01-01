@@ -68,7 +68,7 @@ func TestMCPProposalToolAllowlist(t *testing.T) {
 		// requests: a tool needing it files one, or withdraws one.
 		if slices.ContainsFunc(tool.perms(), func(p string) bool {
 			return p == "findings:write" || p == "findings:request" || p == "pentest:findings:write"
-		}) && !tool.Propose && tool.Name != "withdraw_request" && aiact.DecideAct(aiact.Settings{}, tool.actPerm(), tool.Acts...) == aiact.WayRun {
+		}) && !tool.Propose && tool.Name != "withdraw_request" && aiact.DecideAct(aiact.Settings{}, tool.actPerm(), aiact.Facts{}, tool.Acts...) == aiact.WayRun {
 			t.Errorf("tool %q needs a wide write permission, files no request and never asks: name its kind of work (Acts)", tool.Name)
 		}
 	}
@@ -131,7 +131,7 @@ func TestMCPCanRequestButNeverApprove(t *testing.T) {
 			}
 		}
 		if g, _ := aiact.GroupOf(tool.RequiredPerm); g != aiact.GroupComment && g != aiact.GroupRequest && g != aiact.GroupPentestDraft && g != aiact.GroupAssign &&
-			aiact.DecideAct(everything, tool.actPerm(), tool.Acts...) == aiact.WayRun {
+			aiact.DecideAct(everything, tool.actPerm(), aiact.Facts{}, tool.Acts...) == aiact.WayRun {
 			t.Errorf("tool %q can run without its person", tool.Name)
 		}
 	}

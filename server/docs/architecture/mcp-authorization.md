@@ -166,7 +166,7 @@ remote desktop), where the loopback redirect cannot reach it. RFC-062 §6a;
 |---|---|
 | Ask | `POST /oauth/device_authorization` with `client_id` = `octc_terminal` (the platform's terminal client, migration `mcp_oauth_device_grant`) or an organization client. Metadata-document and dynamic clients: `unauthorized_client`. Answer: `device_code` (`octm_dc_…`), `user_code` (`XXXX-XXXX`, base-20 consonants), `verification_uri` `${APP_URL}/oauth/device`, `expires_in` 600, `interval` 5; no `verification_uri_complete`. Stored in `mcp_oauth_requests` with `flow = device`, both codes as HMAC hashes, the requester's IP (trusted-proxy aware) and user agent (printable ASCII, 256 characters) |
 | Enter | Web page `/oauth/device` → `POST /api/v1/oauth/device` `{user_code}`. Normalized (case, spaces and dash ignored). The first person who enters a code owns the request; any unusable code is the same 404. Refused (403) when the session's organization has `device_flow_disabled`. Limited per address (login rate, 5 a minute) and per person (10 a minute), bucket `mcp-user-code`. A device request is never claimable by id (`ClaimRequest` only matches a code-flow request or one already bound to the caller) |
-| Decide | The consent page (same API) gets `flow: "device"`, `requester_ip`, `requester_user_agent`, `requested_at`, `your_ip`, `same_address`; `verified` is false, no redirect, `full_data_available` false. Approve (re-verification when the organization requires it, as always) stores no code and answers `redirect_to: ""`; `full_data: true` is 403. Audit `mcp_grant.authorized` / `mcp_grant.denied` carry `flow`, `requester_ip`, `requester_user_agent` |
+| Decide | The consent page (same API) gets `flow: "device"`, `requester_ip`, `requester_user_agent`, `requested_at`, `your_ip`, `same_address`; `verified` is false (the application's name cannot be checked), no redirect. Finding details can be allowed when the organization has them on, the person ticks them and the step-up is fresh. Approve (re-verification when the organization requires it, as always) stores no code and answers `redirect_to: ""`. Audit `mcp_grant.authorized` / `mcp_grant.denied` carry `flow`, `requester_ip`, `requester_user_agent` |
 | Poll | `POST /oauth/token` `grant_type=urn:ietf:params:oauth:grant-type:device_code`, `device_code`, `client_id`, optional `resource`: `authorization_pending`, `slow_down` (interval +5 s, at most 60 s), `access_denied`, `expired_token`, or tokens (same lifetimes, DPoP as usual). Judged under a row lock; a code polled with another `client_id` is `invalid_grant` and not consumed; a redeemed code presented again revokes its grant (`mcp_grant.code_reused`, `flow: device`) |
 | Use | The grant has `flow = device` (shown in connection lists as `flow`); membership, permissions and policy are re-read on every request as for any grant; `device_flow_disabled` stops it at its next request or refresh |
 
@@ -268,19 +268,10 @@ request: token unexpired, grant not revoked or expired, client not blocked,
 resource is this endpoint, the user still an active member with an active
 account. The request then carries the grant's tenant and user, permissions
 `scope permissions ∩ what the user holds now` (owners and administrators hold
-everything), never the owner/admin bypass, auth provider `mcp_oauth`, and
-reads only what the user's scope rows allow, not the full-data access of an
-owner, administrator or full-data role (the same rule as `oct_` keys; an
-owner who is in no group sees no assets through MCP; see "Scope notice" in
-[mcp-server.md](mcp-server.md)). The one exception is
-a connection its person allowed, at consent, to read all organization data
-(RFC-062 §7a): the grant has `full_data` and `Principal.FullData` is true
-only while the user still holds a full-data role at this request, in which
-case `middleware.ReadsOnOwnScope` is false and the data-scope enforcer
-resolves the person's full-data view (private program assets stay hidden as
-in the console); `IsDelegatedCredential` stays true, so a connection never
-decides an approval alone. Such a grant lives shorter (7 days, refresh 24 h,
-access 5 min). Each grant has a budget of 3600 requests per hour, and each person one of 3600 per hour over all their connections, shared by every API replica (Redis; a replica counts on its own while Redis cannot be read). Last use (time,
+everything), never the owner/admin bypass, auth provider `mcp_oauth`. It
+reads what its person may read ([Data reach](#data-reach)).
+`IsDelegatedCredential` stays true, so a connection never decides an approval
+alone. Each grant has a budget of 3600 requests per hour, and each person one of 3600 per hour over all their connections, shared by every API replica (Redis; a replica counts on its own while Redis cannot be read). Last use (time,
 IP) is recorded at most once a minute.
 
 A call the user could make with a scope the token lacks answers `403` with
@@ -288,13 +279,51 @@ A call the user could make with a scope the token lacks answers `403` with
 resource_metadata="…"` (re-verification when the organization requires it); a call no scope would allow is an ordinary
 tool error.
 
+### Data reach
+
+A connection reads what its person may read, decided at every request and the
+same for every way of connecting by sign-in (browser and device code) and for
+every tool:
+
+- the person's role now: an owner or administrator, or a full-data role, reads
+  as in the console, so does the finding assigned to them; anyone else reads
+  what their scope rows grant. Losing the role narrows the connection at the
+  next request (audited once as `mcp_grant.full_data_removed`, at the next
+  token renewal);
+- private bug-bounty programs follow the console rule: the organization's
+  owner (read from the membership at the request) sees their assets, an
+  administrator who is not a member of the program does not;
+- the organization's AI policy, AI data levels (`max_tlp`), program
+  confidentiality and the connection's scopes limit the answers as before;
+- approving a device code for a person who reads all organization data always
+  needs a fresh step-up (the code may come from somebody else).
+
+A connection made before this rule has `reach_follows_person = false`
+(migration `mcp_reach_follows_person`) and reads only the data given to its
+person directly, unless it had the earlier "all organization data" choice
+(`full_data`, which keeps its shorter token lifetimes). Only its own person can
+widen it, on the Connected apps page: `POST
+/api/v1/mcp-access/my-connections/{id}/person-reach`, with step-up, audited as
+`mcp_grant.reach_widened`. While it is narrow and its person may read more,
+`list_findings`, `search_assets`, `finding_stats`, `my_work`,
+`about_connection` and not-found answers say so in one line. The line depends
+on the caller only, so it says nothing about a hidden item. New code never
+sets `full_data`, so a server of the earlier version reads a new connection as
+narrow.
+
+An owner or administrator can narrow any connection of the organization, but
+its person can widen it again (or connect again). To stop an application for
+good, end its connection or change the organization's AI policy.
+
+`oct_` API keys are not changed: they read their person's own scope.
+
 ### Audit
 
 `mcp_grant.authorized`, `mcp_grant.denied`, `mcp_grant.token_issued` (each with `flow`; device approvals also with the requester's address and user agent),
 `mcp_grant.code_reused`, `mcp_grant.refresh_reused` (the person also gets a notice), `mcp_grant.revoked`
 (with `reason`, also when a refresh finds that the policy, the membership, the credentials or the two-factor rule ended it),
 `mcp_grant.proof_refused` (a real code or token without its PKCE verifier or DPoP key; one entry an hour for each, none for a code or token that does not exist),
-`mcp_grant.full_data_allowed`, `mcp_grant.full_data_removed`,
+`mcp_grant.full_data_removed`, `mcp_grant.reach_widened`,
 `mcp_grant.details_allowed`, `mcp_grant.details_removed`, `mcp_grant.details_limit_reached` (once an hour for each person), `mcp_settings.details_on`, `mcp_settings.details_off`, and
 every `mcp.tool_called` carries `full_data` and `auth_method`, `grant_id`, `client_id` and
 `client_name` for token requests.
@@ -331,7 +360,7 @@ organization settings (`tenant.MCPSettings`), audited as
 public about the installation: `address` (the origin of `APP_URL`), `address_internal` (told from the address alone, no
 look-up), `sign_in` (`on`, `no_https_address`) and `private_ca` (SHA-256 of its own authorities, or `null`), and in `to_reconnect` the caller's own applications that may do less than their person, because they have neither `mcp:write` nor `mcp:findings.work`. Hosts, scopes and lifetimes stay with those who
 read the policy. `GET /api/v1/mcp-access/my-reach` answers the caller's own `visible_assets` (their teams and what they own)
-and `full_data` (their role may allow all organization data at sign-in): no other person's number, no organization total.
+and `full_data` (their role lets their connections read all organization data): no other person's number, no organization total.
 
 The policy is read on every use: at consent (the page shows why an
 application is blocked), at code redemption, at refresh (a connection older
@@ -432,7 +461,7 @@ Sender-constrained tokens (RFC 9449), `pkg/dpop` and `mcpoauth/dpop.go`:
 
 ## When an application has to ask
 
-`aiact.Decide` (`pkg/domain/aiact`) stands in front of every tool that changes
+`aiact.DecideAct` (`pkg/domain/aiact`) stands in front of every tool that changes
 something: the act runs, asks the person first, or is not possible. The
 requirements are in [ai-acts.md](../specs/ai-acts.md). It narrows what the
 connection may do and never adds a right.
@@ -444,6 +473,9 @@ connection may do and never adds a right.
 | Settings API | `GET`/`PUT /api/v1/mcp-access/acts`: administrators, `settings:read`/`settings:write`, a recent sign-in to change, audited |
 | Web | Settings, "When AI has to ask" (`/settings/ai/actions`) |
 | Connections | its person decides for each one whether it asks before a comment (and before it withdraws a request): the switch "Ask before each comment" on My connected AI apps, stored in `mcp_oauth_grants.ask_first`. Until they decide, one with `mcp:work` or `mcp:write` still allowed by the organization policy does not ask and one without goes on asking. Switching the question off is protected as approving a connection is (a recent sign-in where the installation or the organization asks for one on sensitive changes); an application connected again keeps only the choice to ask, of its last connection or of any live one. Audited as `mcp_grant.ask_first_changed` |
+| Change mode of a connection | `mcp_oauth_grants.change_mode` (`page`, `app`, `none`) and `change_mode_version`. The decision knows the three (`ask_app` is its answer for `app`), but every connection has `page` and nothing reads or writes the columns yet: choosing a mode is planned |
+| Fixed list | one table in `aiact` (`table.go`), looked at before the change mode: what stays on our page or is never possible whatever is chosen (ai-acts.md R18) |
+| Facts of an act | records, dismissal, Critical and recoverable are stated by the caller (`aiact.Facts`); what is not stated keeps the question on our page |
 | Always asks | a reported fix, on a page that shows what follows it and refuses when the findings changed since; a comment the client of a pentest campaign will read; a request the same application did not file |
 | Limit | 100 changes an hour and 500 a day for each application and person, counted in Redis; when they cannot be counted nothing is changed |
 | Afterwards | history and audit name the person and the application; the person gets one notice (`mcp.acted`) with the counts of what was done in quick succession |
@@ -454,7 +486,7 @@ connection may do and never adds a right.
 |---|---|
 | Scope | `mcp:findings.comment` → `findings:comment` (not `findings:write` or `findings:severity`); not in `scopes_supported`; grantable only when the organization policy lists it |
 | First tool | `add_finding_comment` (`finding_id`, `content` ≤ 4000, optional `visibility` `team`/`client`, optional `confirmation_id`): an internal comment by the user, never sent to integrations. On a pentest finding it is team-only unless `visibility: "client"`, which only the campaign lead or a reviewer may set; the confirmation summary says whether the client reads it, and the visibility is part of the confirmed arguments. The activity records `source = mcp` and the AI client's name |
-| Store | `mcp_action_confirmations` (migration `001487`): connection, user, tool, SHA-256 of the canonical arguments (without `confirmation_id`), server-written summary, status, 5-minute expiry |
+| Store | `mcp_action_confirmations` (migration `001487`): connection, user, tool, SHA-256 of the canonical arguments (without `confirmation_id`), server-written summary, status, expiry: 15 minutes to answer, then 5 minutes from the confirmation to use it |
 | Web | `/mcp/confirm/<id>` (signed-in session; same user and organization; summary shown as text) |
 | API | `GET /api/v1/mcp-access/confirmations/{id}`, `POST …/approve`, `POST …/deny` (API keys refused) |
 
@@ -525,7 +557,7 @@ What the approving session had proved is kept with the approval and the connecti
 | When | What happens |
 |---|---|
 | An organization turns on or tightens its two-factor rule | Live connections of the members it covers without a second factor end at once (`revoked_reason = no_second_factor`). Other organizations' connections stay. The answer carries `access_ended` with the numbers, or `failed`. |
-| Before saving | `GET /api/v1/organization/settings/security/two-factor-impact` counts the connections, and the API keys of the same members, in one statement for any number of members. The page says what will end before the number is there. |
+| Before saving | `GET /api/v1/organization/settings/security/two-factor-impact` counts the connections, and the API keys of the same members, in one statement for any number of members. It also counts the people the rule touches (`docs/specs/stricter-two-factor-rule.md`). The question before the save shows both; when they cannot be counted it says so and the rule can still be saved. |
 | API keys | Kept, unless the change carries `revoke_api_keys_without_factor`. |
 | Redeeming a code, refreshing | The rule in force now is applied, the platform's floor and its grace period included. Refused with `invalid_grant`; a refresh also ends the connection. This reaches connections older than the rule's own clean-up, for example after an upgrade. |
 
@@ -537,4 +569,4 @@ A connection also ends with the membership it was made in. Removing, suspending 
 
 API keys are revoked in the same step only when the request sets `revoke_api_keys` (a ticked checkbox in the web dialogs, "Also revoke API keys"). Keys without an owner (service keys) are never touched.
 
-Approving a consent is a sensitive action: an API key or an MCP token can never approve one, re-verification is asked when the organization requires it, and a consent that grants full data access always asks (the critical tier). A membership whose end date has passed stops API keys and MCP tokens at once, before the expiry sweeper suspends it. A blocked or suspended account can no longer exchange or refresh a token, or open a session through a federated sign-in.
+Approving a consent is a sensitive action: an API key or an MCP token can never approve one, re-verification is asked when the organization requires it, and a consent by device code from a person who reads all organization data, or one that allows finding details by device code, always asks. A membership whose end date has passed stops API keys and MCP tokens at once, before the expiry sweeper suspends it. A blocked or suspended account can no longer exchange or refresh a token, or open a session through a federated sign-in.

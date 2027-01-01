@@ -58,6 +58,7 @@ type SSOChangeInAppNotifier interface {
 // SSOChangeMailer emails an owner about a change that waits for them.
 type SSOChangeMailer interface {
 	NotifySSOChangePending(ctx context.Context, ownerEmail, ownerName, orgName, summary string)
+	NotifySSOConnectionChanged(ctx context.Context, ownerEmail, ownerName, orgName string, c ConnectionChange)
 }
 
 // SSOChangeRequester is the platform administrator submitting a change.
@@ -307,17 +308,12 @@ func (s *SSOChangeService) notifyOwners(ctx context.Context, c *ssochange.Change
 		}
 	}
 	summary := DescribeSSOChange(c)
-	requester := c.RequestedByEmail
-	var requesterParam any = requester
-	if requester == "" {
-		requester = "a platform administrator"
-		requesterParam = notificationdom.Msg("sso.platform_admin")
-	}
-	msg := notificationdom.Msg("sso.change_pending", "requester", requesterParam, "org", orgName,
+	// The owners are not told which administrator; the platform's log is.
+	msg := notificationdom.Msg("sso.change_pending", "org", orgName,
 		"summary", describeSSOChangeMessage(c), "expires_at", c.ExpiresAt.UTC().Format(time.RFC3339))
-	body := fmt.Sprintf("A platform administrator (%s) proposed this SSO change for %s: %s. "+
+	body := fmt.Sprintf("A platform administrator proposed this SSO change for %s: %s. "+
 		"It does not take effect until an owner approves it, and expires on %s.",
-		requester, orgName, summary, notifymsg.Time(c.ExpiresAt))
+		orgName, summary, notifymsg.Time(c.ExpiresAt))
 	changeID := c.ID
 	for _, o := range owners {
 		uid := o.UserID
@@ -519,8 +515,13 @@ func (s *SSOChangeService) Approve(ctx context.Context, tenantID, changeID, appr
 	if err != nil {
 		return nil, err
 	}
+	change, tell := s.connectionChangeOf(ctx, tenantID, write)
 	if err := s.repo.Approve(ctx, tenantID, changeID, approverID, write); err != nil {
 		return nil, err
+	}
+	if tell {
+		change.ActorID = approverID
+		s.ConnectionChanged(ctx, change)
 	}
 	return s.repo.Get(ctx, tenantID, changeID)
 }

@@ -24,12 +24,16 @@ database and none runs a down migration, so A has no safe way back.
 
 ## Requirements
 
+The two steps never share a release: servers of the release before the first step
+know only the old keys, so the stored ones may change only when every server that
+can still run reads both.
+
 First release:
 
 - **R1.** API, SCIM and settings accept both the old and the new key.
 - **R2.** API answers and exports give only the new key.
 - **R3.** Everything another server version can read (database, access tokens,
-  shared cache) keeps the old key. No migration.
+  shared cache) keeps the old key. No migration changes it.
 - **R4.** The release works in full on a database whose stored keys have already
   changed, including adding members and changing roles. The next release's
   migration is written first, so this is tested on a converted database.
@@ -100,7 +104,8 @@ Both:
 
 ## Data
 
-- First release: no migration.
+- First release: no migration for the keys. The join request table gets one,
+  because its check knew neither key: it accepts both from the start.
 - Next release, in this order: the function that keeps grants in step with
   memberships finds roles by either key and does nothing when the role is the
   same; the checks on members, invitations, SAML providers, SCIM group mappings

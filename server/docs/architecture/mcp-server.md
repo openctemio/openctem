@@ -87,8 +87,8 @@ their own page: [what the read tools send](mcp-tools/reads.md).
 
 | Tool | Permission | Returns |
 |---|---|---|
-| `list_findings` | `findings:read` | the findings list (GET /findings) as the caller: `view` (a saved view, [read.md](mcp-tools/read.md)), `severity`, `status`, `state`, `turn` (who the finding waits for: `check`, `fix`, `approver`, `platform`), `source`, `search`, `asset_id`, `cve`, `kev`, `min_epss`, `priority_class`, `sla_status`, `assignee` (`me` or a user id), `created_after/before`, `updated_after/before`, `out_of_scope` (`exclude` by default, `only`, `include`), `sort`, paged; parsed by the list's own parser (unknown values refused); `status_note`. For a connected application the page's default filters apply where nothing was set, and `left_out` counts the rest (not for keys, nor with `updated_after`). `total` stops at 10,000: `total_capped` and `total_note` say so, `left_out_capped` names the capped counts of `left_out` |
-| `get_finding` (`finding_id`, `include`) | `findings:read` (part `task`: also `findings:remediation:read` and the remediation module) | one finding with its deadline, closing reason, scanner, last sighting, CWE, CVSS, `console_url`, `target` (where it can be tested) and `target_protocol` (`unknown` when the scanner named none); the target is absent for a finding in code, for no single place on the network and for an address over 250 characters ([rules](../specs/verify-a-finding.md#the-target-field)); `include` adds `priority`, `moves`, `requests`, `retests`, `ticket`, `task`. `description`, `location`, `evidence`, `comments` and `history` come only when that is allowed ([details of a finding](#details-of-a-finding)). `left_out` names each part that did not come, with the reason |
+| `list_findings` | `findings:read` | the findings list (GET /findings) as the caller: `view` (a saved view, [read.md](mcp-tools/read.md)), `severity`, `status`, `state`, `turn` (who the finding waits for: `check`, `fix`, `approver`, `platform`), `reviewer` (`me`, `nobody` or a user id), `triaged_by` (`me` or a user id), `source`, `search`, `asset_id`, `cve`, `kev`, `min_epss`, `priority_class`, `sla_status`, `assignee` (`me` or a user id), `created_after/before`, `updated_after/before`, `out_of_scope` (`exclude` by default, `only`, `include`), `sort`, paged; parsed by the list's own parser (unknown values refused); `status_note`. For a connected application the page's default filters apply where nothing was set, and `left_out` counts the rest (not for keys, nor with `updated_after`). `total` stops at 10,000: `total_capped` and `total_note` say so, `left_out_capped` names the capped counts of `left_out` |
+| `get_finding` (`finding_id`, `include`) | `findings:read` (part `task`: also `findings:remediation:read` and the remediation module) | one finding with its deadline, closing reason, scanner, last sighting, CWE, CVSS, `console_url`, `reviewer` and `triaged_by` (`me`, `somebody else` or `nobody`, never a name or an id; `list_findings` says them too), `triaged_at`, `triage_decision`, `target` (where it can be tested) and `target_protocol` (`unknown` when the scanner named none); the target is absent for a finding in code, for no single place on the network and for an address over 250 characters ([rules](../specs/verify-a-finding.md#the-target-field)); `include` adds `priority`, `moves`, `requests`, `retests`, `ticket`, `task`. `description`, `location`, `evidence`, `comments` and `history` come only when that is allowed ([details of a finding](#details-of-a-finding)). `left_out` names each part that did not come, with the reason |
 | `list_saved_views` | `findings:read` | the person's saved views of the Findings page ([read.md](mcp-tools/read.md)) |
 | `list_tasks` | `findings:remediation:read` (remediation module) | remediation tasks, soonest deadline first, paged: `assignee` (`me` by default with the caller's groups, or `all`), `state` (unfinished by default), `overdue`, `search`; `hidden_findings` counts what the caller may not see |
 | `get_task` (`task_id`) | `findings:remediation:read` (remediation module; its findings also `findings:read`) | one task with its tickets and its findings, paged. Description and notes are named in `left_out` |
@@ -221,18 +221,18 @@ asset's open findings; an asset with no open finding scores 0, and
 
 ### Scope notice
 
-An MCP connection reads only the assets its person's groups and scope rules
-grant ([mcp-authorization.md](mcp-authorization.md)), unless the person
-allowed it to read all organization data at consent. Assets are granted
-through owner groups, so a person whose role reads everything in the console
-can see few or no assets over MCP while findings assigned to them still show.
-`list_assets`, `list_findings`, `finding_stats` and `list_active_cves` then
-add one `scope_notice` line:
+An MCP connection reads what its person may read
+([mcp-authorization.md](mcp-authorization.md#data-reach)). An `oct_` key, and
+a connection made before that rule, read only the assets their person's groups
+and scope rules grant, so a person whose role reads everything in the console
+can see few or no assets through them while findings assigned to them still
+show. `list_assets`, `list_findings`, `finding_stats` and `list_active_cves`
+then add one `scope_notice` line:
 
 - a person who holds a full-data role, on a connection that may read assets:
   "You can see N of M assets; the rest are not assigned to a group you belong
-  to." (M is the count they see in the console; an OAuth connection is told it
-  can be reconnected with access to all organization data);
+  to." (M is the count they see in the console; a narrow sign-in connection is
+  also told where to let it read everything they may read);
 - anyone else whose scope covers no asset: "You can see 0 assets", never the
   organization's total;
 - no notice when the connection reads all organization data, or the scope
@@ -554,7 +554,7 @@ has one entry for each part that was asked for and did not come: `[{"part": "evi
 | Condition | Else `left_out` says |
 |---|---|
 | The organization's switch is on (`POST /api/v1/mcp-access/settings/finding-details`, second factor, off by default; `DELETE` turns it off) | `off` |
-| The application is verified and did not sign in with a terminal code | `unverified_application` |
+| The application is verified, or the sign-in was by device code (the person then ticks it on a page that shows the address, program and time and says the name cannot be checked, with a fresh step-up) | `unverified_application` |
 | The person agreed on the consent page after the switch was last turned on | `not_consented` |
 | The connection is no `oct_` key | `api_key` |
 
@@ -570,7 +570,9 @@ every person is asked again.
 
 `internal/app/findingdetails` builds the parts. Requests, answers and output come from `aievidence.ForOutside`, so login data goes
 by the same rules as for the platform's own AI. On top of that every text loses secrets, e-mail addresses, telephone numbers and
-the form of Markdown links, and addresses lose user, password, query values and fragment. A leaked secret gives its place only.
+the form of Markdown links, and addresses lose user, password, query values and fragment. A leaked secret
+gives its rule, place, facts and the lines around it with the value hidden, and texts about it only where the value could be
+recognized in them (`findingdetails/secret.go`).
 Pentest, red team, bug bounty, incident and threat intelligence findings give nothing here, and neither does a kind that has no line in the table `kinds`. Host names stay readable, and no rule finds everything: that is why
 the switch is off by default.
 

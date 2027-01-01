@@ -83,11 +83,14 @@ func (s *AuditService) ExportAuditLogs(ctx context.Context, input ListAuditLogsI
 		if len(batch) == 0 {
 			break
 		}
+		last := batch[len(batch)-1]
+		for i, l := range batch {
+			batch[i] = l.ForOrganization()
+		}
 		if err := emit(batch); err != nil {
 			return rows, err
 		}
 		rows += len(batch)
-		last := batch[len(batch)-1]
 		after = &auditdom.ExportCursor{LoggedAt: last.Timestamp(), ID: last.ID().String()}
 		if len(batch) < limit {
 			break

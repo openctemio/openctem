@@ -56,11 +56,11 @@ func TestSAMLConnection_AddressedByIDNeverBySlug(t *testing.T) {
 	repo.byTenant[tn.ID()] = cfg
 	svc := NewSAMLService(repo, multiTenantRepo{byID: map[shared.ID]*tenantdom.Tenant{tn.ID(): tn}}, nil, logger.NewNop())
 
-	redirect, _, err := svc.Login(ctx, cfg.ID().String(), samlACSBase, false)
+	login, err := svc.Login(ctx, cfg.ID().String(), samlACSBase, false, LeavingInput{})
 	if err != nil {
 		t.Fatalf("login by connection id: %v", err)
 	}
-	u, err := url.Parse(redirect)
+	u, err := url.Parse(login.RedirectURL)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,12 +68,12 @@ func TestSAMLConnection_AddressedByIDNeverBySlug(t *testing.T) {
 		t.Errorf("RelayState = %q, want none", u.Query().Get("RelayState"))
 	}
 	// The organization's slug is not an address of its connection.
-	if _, _, err := svc.Login(ctx, "acme", samlACSBase, false); !errors.Is(err, ErrSAMLNotConfigured) {
+	if _, err := svc.Login(ctx, "acme", samlACSBase, false, LeavingInput{}); !errors.Is(err, ErrSAMLNotConfigured) {
 		t.Errorf("login by slug: %v, want not configured", err)
 	}
 	// Unknown, malformed and empty keys are one answer.
 	for _, k := range []string{shared.NewID().String(), "", "../acs", "Not A Key"} {
-		if _, _, err := svc.Login(ctx, k, samlACSBase, false); !errors.Is(err, ErrSAMLNotConfigured) {
+		if _, err := svc.Login(ctx, k, samlACSBase, false, LeavingInput{}); !errors.Is(err, ErrSAMLNotConfigured) {
 			t.Errorf("login by %q: %v, want not configured", k, err)
 		}
 	}
@@ -132,7 +132,7 @@ func TestSAMLConnection_DisabledIsRefused(t *testing.T) {
 	cfg.SetEnabled(false)
 	repo.byTenant[tn.ID()] = cfg
 	svc := NewSAMLService(repo, multiTenantRepo{byID: map[shared.ID]*tenantdom.Tenant{tn.ID(): tn}}, nil, logger.NewNop())
-	if _, _, err := svc.Login(context.Background(), cfg.ID().String(), samlACSBase, false); !errors.Is(err, ErrSAMLDisabled) {
+	if _, err := svc.Login(context.Background(), cfg.ID().String(), samlACSBase, false, LeavingInput{}); !errors.Is(err, ErrSAMLDisabled) {
 		t.Errorf("disabled connection: %v", err)
 	}
 }
