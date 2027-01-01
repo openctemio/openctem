@@ -1,6 +1,7 @@
 -- sensor.offline and sla_warning became default events. A channel gets them
 -- only when its event list is still one the product wrote itself: a list a
 -- person changed is kept as it is.
+-- lock-ok(dml): one row per notification channel an organization set up (a few each, tens of thousands in all with many thousands of organizations); only channels still on a shipped list are row-locked.
 WITH defaults(types) AS (
     VALUES
         ('["security_alert", "new_finding", "new_exposure", "sla_breach", "finding_assigned", "workflow_notification", "approval_requested", "finding_priority_escalated"]'::jsonb),
