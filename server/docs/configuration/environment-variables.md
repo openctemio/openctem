@@ -120,7 +120,8 @@ Prefixes the API owns: `APP_`, `BRAND_`, `SERVER_`, `DB_`, `REDIS_`, `LOG_`, `AU
 | `LOG_SAMPLING_ENABLED` | bool | `false` |  |  | Sample repeated log records (same level and message) to bound log volume. |
 | `LOG_SAMPLING_RATE` | float | `0.1` |  |  | Fraction (0.0 to 1.0) of records kept above the threshold. |
 | `LOG_SAMPLING_THRESHOLD` | int | `100` |  |  | Identical records per second always written before sampling starts. |
-| `LOG_SLOW_REQUEST_SECONDS` | int | `5` |  |  | A request slower than this is logged at WARN as `slow http request`. `0` turns it off. |
+| `LOG_SLOW_DB_CALL_MS` | int | `2000` |  |  | A database call that takes this many milliseconds or longer is logged as `slow database call` with the function that made it, without statement text. At most 20 lines a minute. `0` turns it off. |
+| `LOG_SLOW_REQUEST_SECONDS` | int | `2` |  |  | A request slower than this is logged at WARN as `slow http request`, with its route and its database calls and time. Downloads and streams are left out. `0` turns it off. |
 
 ### Encryption keys
 
