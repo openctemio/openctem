@@ -2,6 +2,7 @@ package assetdiscovery
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -10,8 +11,10 @@ import (
 
 	"github.com/openctemio/openctem/server/internal/app/outbox"
 	"github.com/openctemio/openctem/server/pkg/domain/asset"
+	"github.com/openctemio/openctem/server/pkg/domain/assetnoticequeue"
 	"github.com/openctemio/openctem/server/pkg/domain/integration"
 	"github.com/openctemio/openctem/server/pkg/domain/notification"
+	"github.com/openctemio/openctem/server/pkg/domain/notification/assetnotice"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
@@ -30,49 +33,99 @@ func (f *fakeOutbox) Enqueue(_ context.Context, p outbox.EnqueueParams) error {
 
 type fakeInApp struct {
 	mu    sync.Mutex
+	err   error
 	items []notification.NotificationParams
 }
 
 func (f *fakeInApp) Notify(_ context.Context, p notification.NotificationParams) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.err != nil {
+		return f.err
+	}
 	f.items = append(f.items, p)
 	return nil
 }
 
-// manualClock replaces time.AfterFunc: windows only close when the test says.
-type manualClock struct {
-	pending []*manualTimer
+// fakeQueue is the queue in memory, with the store's rules.
+type fakeQueue struct {
+	pending map[shared.ID][]assetnoticequeue.Item
+	closes  map[shared.ID]time.Time
+	owners  []assetnoticequeue.Owner
 }
 
-type manualTimer struct {
-	f       func()
-	stopped bool
+func newFakeQueue() *fakeQueue {
+	return &fakeQueue{pending: map[shared.ID][]assetnoticequeue.Item{}, closes: map[shared.ID]time.Time{}}
 }
 
-func (t *manualTimer) Stop() bool { t.stopped = true; return true }
-
-func (c *manualClock) afterFunc(_ time.Duration, f func()) timer {
-	t := &manualTimer{f: f}
-	c.pending = append(c.pending, t)
-	return t
+func (q *fakeQueue) Queue(_ context.Context, tenantID shared.ID, items []assetnoticequeue.Item) error {
+next:
+	for _, it := range items {
+		for _, have := range q.pending[tenantID] {
+			if have.AssetID == it.AssetID {
+				continue next
+			}
+		}
+		q.pending[tenantID] = append(q.pending[tenantID], it)
+	}
+	return nil
 }
 
-// fire closes every open window once.
-func (c *manualClock) fire() {
-	due := c.pending
-	c.pending = nil
-	for _, t := range due {
-		if !t.stopped {
-			t.f()
+func (q *fakeQueue) DueTenants(_ context.Context, now, settled time.Time) ([]shared.ID, error) {
+	var out []shared.ID
+	for tenant, items := range q.pending {
+		if !q.closes[tenant].After(now) && len(items) > 0 && !items[0].QueuedAt.After(settled) {
+			out = append(out, tenant)
 		}
 	}
+	return out, nil
+}
+
+func (q *fakeQueue) Take(ctx context.Context, tenantID shared.ID, _, settled, closes time.Time,
+	send func(context.Context, []assetnoticequeue.Item) error,
+) error {
+	var take, keep []assetnoticequeue.Item
+	for _, it := range q.pending[tenantID] {
+		if it.QueuedAt.After(settled) {
+			keep = append(keep, it)
+		} else {
+			take = append(take, it)
+		}
+	}
+	if err := send(ctx, take); err != nil {
+		return err
+	}
+	q.pending[tenantID], q.closes[tenantID] = keep, closes
+	return nil
+}
+
+func (q *fakeQueue) Owners(context.Context, shared.ID, []shared.ID) ([]assetnoticequeue.Owner, error) {
+	return q.owners, nil
+}
+
+// manualClock is the notifier's clock: it moves when the test says.
+type manualClock struct {
+	t time.Time
+	n *Notifier
+}
+
+// settle lets the settle delay pass and sweeps.
+func (c *manualClock) settle() {
+	c.t = c.t.Add(defaultSettle)
+	c.n.Flush(context.Background())
+}
+
+// fire lets the window pass and sweeps.
+func (c *manualClock) fire() {
+	c.t = c.t.Add(c.n.window)
+	c.n.Flush(context.Background())
 }
 
 func newTestNotifier() (*Notifier, *fakeOutbox, *fakeInApp, *manualClock) {
-	o, in, clk := &fakeOutbox{}, &fakeInApp{}, &manualClock{}
-	n := NewNotifier(o, in, time.Minute, logger.NewNop())
-	n.afterFunc = clk.afterFunc
+	o, in := &fakeOutbox{}, &fakeInApp{}
+	n := NewNotifier(newFakeQueue(), o, in, time.Minute, logger.NewNop())
+	clk := &manualClock{t: time.Date(2026, 11, 5, 8, 0, 0, 0, time.UTC), n: n}
+	n.now = func() time.Time { return clk.t }
 	return n, o, in, clk
 }
 
@@ -95,12 +148,17 @@ func internalAsset(t *testing.T, tenant shared.ID, name string) *asset.Asset {
 	return a
 }
 
-func TestNotifier_FirstDiscoveryNotifiesImmediately(t *testing.T) {
-	n, o, in, _ := newTestNotifier()
+// The first discovery of an idle tenant waits only the settle delay.
+func TestNotifier_FirstDiscoveryNotifiesAfterTheSettleDelay(t *testing.T) {
+	n, o, in, clk := newTestNotifier()
 	tenant := shared.NewID()
 	a := publicAsset(t, tenant, "api.example.com")
 
 	n.AssetsDiscovered(context.Background(), tenant, []*asset.Asset{a})
+	if len(o.items)+len(in.items) != 0 {
+		t.Fatal("announced before the ingest could attribute the asset")
+	}
+	clk.settle()
 
 	if len(o.items) != 1 || len(in.items) != 1 {
 		t.Fatalf("outbox=%d inapp=%d, want 1/1", len(o.items), len(in.items))
@@ -138,6 +196,7 @@ func TestNotifier_LargeRunIsCoalescedPerWindow(t *testing.T) {
 	tenant := shared.NewID()
 
 	n.AssetsDiscovered(context.Background(), tenant, []*asset.Asset{publicAsset(t, tenant, "first.example.com")})
+	clk.settle()
 	for batch := 0; batch < 50; batch++ {
 		assets := make([]*asset.Asset, 0, 40)
 		for i := 0; i < 40; i++ {
@@ -157,8 +216,11 @@ func TestNotifier_LargeRunIsCoalescedPerWindow(t *testing.T) {
 	if summary.Metadata["asset_count"] != 2000 {
 		t.Fatalf("summary asset_count = %v, want 2000", summary.Metadata["asset_count"])
 	}
-	if listed := summary.Metadata["assets"].([]map[string]any); len(listed) != maxListed {
-		t.Fatalf("summary lists %d assets, want cap %d", len(listed), maxListed)
+	if listed := summary.Metadata["assets"].([]map[string]any); len(listed) != assetnotice.MaxListed {
+		t.Fatalf("summary lists %d assets, want cap %d", len(listed), assetnotice.MaxListed)
+	}
+	if len(summary.Metadata["asset_ids"].([]string)) != 2000 || len(in.items[1].Assets) != 2000 {
+		t.Fatal("every asset of the summary must be named by id")
 	}
 	if summary.AggregateID != nil {
 		t.Fatal("multi-asset summary must not point at a single asset")
@@ -167,15 +229,17 @@ func TestNotifier_LargeRunIsCoalescedPerWindow(t *testing.T) {
 		t.Fatalf("summary title %q", in.items[1].Title)
 	}
 
-	// Quiet window: no notification, tenant returns to idle...
+	// Quiet window: no notification...
 	clk.fire()
 	if len(o.items) != 2 {
 		t.Fatalf("empty window sent a notification")
 	}
-	// ...so the next discovery notifies immediately again.
+	// ...and the next discovery only waits the settle delay again.
+	clk.fire()
 	n.AssetsDiscovered(context.Background(), tenant, []*asset.Asset{publicAsset(t, tenant, "later.example.com")})
+	clk.settle()
 	if len(o.items) != 3 {
-		t.Fatalf("idle tenant not notified immediately (outbox=%d)", len(o.items))
+		t.Fatalf("idle tenant not notified (outbox=%d)", len(o.items))
 	}
 }
 
@@ -183,6 +247,7 @@ func TestNotifier_DedupWithinWindow(t *testing.T) {
 	n, o, _, clk := newTestNotifier()
 	tenant := shared.NewID()
 	n.AssetsDiscovered(context.Background(), tenant, []*asset.Asset{publicAsset(t, tenant, "lead.example.com")})
+	clk.settle()
 
 	dup := publicAsset(t, tenant, "dup.example.com")
 	n.AssetsDiscovered(context.Background(), tenant, []*asset.Asset{dup, dup})
@@ -202,8 +267,10 @@ func TestNotifier_TenantIsolation(t *testing.T) {
 	t1, t2 := shared.NewID(), shared.NewID()
 
 	n.AssetsDiscovered(context.Background(), t1, []*asset.Asset{publicAsset(t, t1, "one.example.com")})
-	// Tenant 2 is idle: its own throttle, notified immediately, not merged into t1's.
+	clk.settle()
+	// Tenant 2 is idle: its own window, not merged into t1's.
 	n.AssetsDiscovered(context.Background(), t2, []*asset.Asset{publicAsset(t, t2, "two.example.com")})
+	clk.settle()
 	// A tenant-1 asset delivered under tenant 2's callback is dropped.
 	n.AssetsDiscovered(context.Background(), t2, []*asset.Asset{publicAsset(t, t1, "leak.example.com")})
 	clk.fire()
@@ -225,20 +292,61 @@ func TestNotifier_TenantIsolation(t *testing.T) {
 	}
 }
 
-func TestNotifier_StopFlushesPending(t *testing.T) {
-	n, o, _, _ := newTestNotifier()
+// What is queued when a copy stops is sent by whichever copy sweeps next.
+func TestNotifier_RestartLosesNothing(t *testing.T) {
+	n, o, _, clk := newTestNotifier()
 	tenant := shared.NewID()
-	n.AssetsDiscovered(context.Background(), tenant, []*asset.Asset{publicAsset(t, tenant, "lead.example.com")})
 	n.AssetsDiscovered(context.Background(), tenant, []*asset.Asset{publicAsset(t, tenant, "buffered.example.com")})
-
+	n.Start(context.Background())
 	n.Stop()
-	if len(o.items) != 2 || !strings.Contains(o.items[1].Title, "buffered.example.com") {
-		t.Fatalf("Stop did not flush the buffered summary (outbox=%d)", len(o.items))
+	if len(o.items) != 0 {
+		t.Fatalf("stop sent %d notices", len(o.items))
 	}
-	// After Stop nothing more is sent.
-	n.AssetsDiscovered(context.Background(), tenant, []*asset.Asset{publicAsset(t, tenant, "late.example.com")})
-	if len(o.items) != 2 {
-		t.Fatal("notified after Stop")
+
+	next := NewNotifier(n.queue, o, nil, time.Minute, logger.NewNop())
+	next.now = n.now
+	clk.n = next
+	clk.settle()
+	if len(o.items) != 1 || !strings.Contains(o.items[0].Title, "buffered.example.com") {
+		t.Fatalf("the queued asset was not announced (outbox=%d)", len(o.items))
+	}
+}
+
+// A failed in-app notice keeps the assets queued.
+func TestNotifier_FailedNoticeIsSentAgain(t *testing.T) {
+	n, o, in, clk := newTestNotifier()
+	tenant := shared.NewID()
+	in.err = errors.New("database down")
+	n.AssetsDiscovered(context.Background(), tenant, []*asset.Asset{publicAsset(t, tenant, "a.example.com")})
+	clk.settle()
+	if len(o.items) != 0 {
+		t.Fatal("channels told while the notice failed")
+	}
+	in.err = nil
+	clk.settle()
+	if len(in.items) != 1 || len(o.items) != 1 {
+		t.Fatalf("inapp=%d outbox=%d after the retry, want 1/1", len(in.items), len(o.items))
+	}
+}
+
+// Owners of the assets get a notice about their own.
+func TestNotifier_OwnersAreToldAboutTheirAssets(t *testing.T) {
+	n, _, in, clk := newTestNotifier()
+	tenant, person := shared.NewID(), shared.NewID()
+	mine := publicAsset(t, tenant, "mine.example.com")
+	n.queue.(*fakeQueue).owners = []assetnoticequeue.Owner{
+		{Audience: notification.AudienceUser, ID: person, AssetIDs: []shared.ID{mine.ID()}},
+	}
+	n.AssetsDiscovered(context.Background(), tenant, []*asset.Asset{mine, publicAsset(t, tenant, "other.example.com")})
+	clk.settle()
+
+	if len(in.items) != 2 {
+		t.Fatalf("inapp=%d, want the organization's and the owner's", len(in.items))
+	}
+	own := in.items[1]
+	if own.Audience != notification.AudienceUser || own.AudienceID == nil || *own.AudienceID != person ||
+		own.ResourceID == nil || *own.ResourceID != mine.ID() || strings.Contains(own.Title+own.Body, "other.example.com") {
+		t.Fatalf("owner notice = %+v", own)
 	}
 }
 
@@ -249,6 +357,7 @@ func TestNotifier_ExistingAssetBecameExposed(t *testing.T) {
 	host.SetInternetAccessible(true)
 
 	n.AssetsExposed(context.Background(), tenant, []*asset.Asset{host})
+	clk.settle()
 	if len(in.items) != 1 || !strings.HasPrefix(in.items[0].Title, "Asset now internet-facing: 10.9.9.9") {
 		t.Fatalf("in-app = %+v", in.items)
 	}
@@ -276,9 +385,12 @@ func TestNotifier_ExistingAssetBecameExposed(t *testing.T) {
 }
 
 func TestNotifier_NilSinksAreSafe(t *testing.T) {
-	n := NewNotifier(nil, nil, 0, nil)
-	n.afterFunc = (&manualClock{}).afterFunc
 	tenant := shared.NewID()
-	n.AssetsDiscovered(context.Background(), tenant, []*asset.Asset{publicAsset(t, tenant, "x.example.com")})
-	n.Stop()
+	for _, queue := range []assetnoticequeue.Store{nil, newFakeQueue()} {
+		n := NewNotifier(queue, nil, nil, 0, nil)
+		n.SetSettle(0)
+		n.AssetsDiscovered(context.Background(), tenant, []*asset.Asset{publicAsset(t, tenant, "x.example.com")})
+		n.Flush(context.Background())
+		n.Stop()
+	}
 }

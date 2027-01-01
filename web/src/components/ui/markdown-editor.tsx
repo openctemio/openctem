@@ -38,6 +38,7 @@ import {
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
 import { markdownPreviewSecurityProps } from '@/lib/sanitize-markdown'
+import { remarkWrittenText } from '@/lib/markdown-text'
 import { useTranslation } from '@/context/i18n-provider'
 import {
   applyEdit,
@@ -546,7 +547,11 @@ interface MarkdownPreviewProps {
   /** `read` for long text (descriptions, steps, documents), `body` for comments and dashboards. */
   size?: keyof typeof PREVIEW_SIZE
   className?: string
+  /** An uploaded `.md` file: read as ordinary Markdown, not as typed text. */
+  file?: boolean
 }
+
+const WRITTEN_TEXT = [remarkWrittenText]
 
 /**
  * The renderer's stylesheet names the system's fonts for words and for code.
@@ -572,7 +577,7 @@ const PREVIEW_SIZE = {
   body: 'text-body leading-relaxed [&_.wmde-markdown_h1]:text-section! [&_.wmde-markdown_:is(h2,h3,h4,h5,h6)]:text-body! [&_.wmde-markdown_:is(code,pre)]:text-code!',
 }
 
-export function MarkdownPreview({ content, className, size = 'read' }: MarkdownPreviewProps) {
+export function MarkdownPreview({ content, className, size = 'read', file }: MarkdownPreviewProps) {
   const { resolvedTheme } = useTheme()
 
   return (
@@ -581,7 +586,11 @@ export function MarkdownPreview({ content, className, size = 'read' }: MarkdownP
       data-color-mode={resolvedTheme}
     >
       {/* Sanitised before and after rehype-attr. See @/lib/sanitize-markdown. */}
-      <MDPreview source={content} {...markdownPreviewSecurityProps} />
+      <MDPreview
+        source={content}
+        remarkPlugins={file ? undefined : WRITTEN_TEXT}
+        {...markdownPreviewSecurityProps}
+      />
     </div>
   )
 }

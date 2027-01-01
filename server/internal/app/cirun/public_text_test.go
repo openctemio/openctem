@@ -4,12 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/openctemio/openctem/server/pkg/domain/cirun"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/safetext"
 )
 
 // Words that must not reach a place strangers can read.
@@ -122,13 +124,13 @@ func TestPublicRepositoryPosts(t *testing.T) {
 			run.Visibility = c.token
 			got := postGitHub(t, run, c.now)
 			if !c.publicText {
-				wantAll(t, "private", got, "OLD-SECRET", "deploy/prod.env", "OLD-SQLI", "db/old.go", "NEW-SQLI", "db/new.go")
+				wantAll(t, "private", got, "deploy/prod.env", "OLD-SQLI", "db/old.go", "NEW-SQLI", "db/new.go")
 				return
 			}
 			wantNone(t, "public", got, oldDetails...)
 			wantNone(t, "public", got, "AKIAIOSFODNN7EXAMPLE")
 			wantAll(t, "public", got, "https://console.example/ci-cd?org="+tenant.String())
-			own := []string{"NEW-SQLI", "db/new.go", "aws_access_key", "deploy/new.env"}
+			own := []string{"NEW-SQLI", "db/new.go", "AWS access key", "deploy/new.env"}
 			if c.details {
 				wantAll(t, "public", got, own...)
 			} else {
@@ -138,25 +140,26 @@ func TestPublicRepositoryPosts(t *testing.T) {
 	}
 }
 
-// A private repository's comment keeps every detail: what the change adds
-// first, then what was there before.
+// A private repository's comment keeps every detail of what the change adds;
+// what was there before is a number while only new problems are judged.
 func TestPrivateRepositoryCommentUnchanged(t *testing.T) {
 	v := publicTextVerdict(t, true, false, nil)
 	run := publicTextRun(t, shared.NewID(), v, "7")
+	const fix = "\\\n  Fix: revoke it now, then use a new one from your secret store. Deleting the line is not enough.\n"
 	const want = `
-### OpenCTEM gate: Failed
+### OpenCTEM: 2 new problems, 2 must be fixed
 
-Commit ` + "`merge1` compared with `main`" + `.
+Commit ` + "`merge1`, compared with `main`" + `.
 
-4 finding(s) judged: 2 new, 2 already on main, 0 accepted, 2 blocking.
+#### Must be fixed
 
-Policy: enforce (default).
+- **High\: Secret in the code\: AWS access key** ` + "`deploy/new.env:7`" + fix +
+		`- **High\: NEW\-SQLI** ` + "`db/new.go:7`" + `
 
-- **Secret** (high): NEW\-SECRET AKIAIOSFODNN7EXAMPLE in ` + "`deploy/new.env:7`" + `
-- **Severity** (high): NEW\-SQLI in ` + "`db/new.go:7`" + `
-- **Secret already on the default branch \(ro…**: OLD\-SECRET in ` + "`deploy/prod.env:7`" + `
+2 older problems on ` + "`main`" + ` are not part of this change.
 
-[Open the run in OpenCTEM](`
+Wrong or needs more time? Open the problem and say so there.
+[See the full run](`
 	for _, visibility := range []string{"private", "internal"} {
 		run.Visibility = visibility
 		if got := postGitHub(t, run, visibility); !strings.Contains(got, want) {
@@ -185,7 +188,8 @@ func TestPublicGitLabProject(t *testing.T) {
 		now   string
 		clear bool
 	}{{"public", "public", false}, {"private", "public", false}, {"", "", false}, {"private", "private", true}, {"internal", "internal", true}} {
-		run := publicTextRun(t, tenant, publicTextVerdict(t, true, false, nil), "7")
+		all := func(p *cirun.GatePolicy) { p.NewFindingsOnly = false }
+		run := publicTextRun(t, tenant, publicTextVerdict(t, true, false, all), "7")
 		run.Provider, run.Issuer, run.Repository, run.Visibility = cirun.ProviderGitLab, "https://gitlab.example.com", "gitlab.example.com/acme/api", c.token
 		api := &fakeGitLabAPI{mrSHA: "merge1", mrState: "opened", visibility: c.now}
 		j := NewDecorationJob(fakeDecorationRepo{}, fakeInstalls{tenant: tenant}, nil, "https://console.example", nil)
@@ -196,7 +200,7 @@ func TestPublicGitLabProject(t *testing.T) {
 		got := strings.Join(api.bodies, "\n")
 		wantAll(t, "note", got, "NEW-SQLI")
 		if c.clear {
-			wantAll(t, "private note", got, "OLD-SECRET", "deploy/prod.env")
+			wantAll(t, "private note", got, "OLD-SQLI", "deploy/prod.env")
 			continue
 		}
 		wantNone(t, "public note", got, oldDetails...)
@@ -230,7 +234,17 @@ func TestJobVerdictOfAPublicRepository(t *testing.T) {
 			t.Fatal("the stored verdict was changed")
 		}
 		run.Visibility = "private"
-		if b, _ := json.Marshal(JobVerdict(&run, v)); string(b) != string(before) {
+		private := JobVerdict(&run, v)
+		private.Markdown = ""
+		// A private job gets everything but the value of a secret.
+		want := *v
+		want.Reasons = slices.Clone(v.Reasons)
+		for i := range want.Reasons {
+			r := &want.Reasons[i]
+			r.Title, r.Message, r.Fix = safetext.RedactSecrets(r.Title), safetext.RedactSecrets(r.Message), safetext.RedactSecrets(r.Fix)
+		}
+		expected, _ := json.Marshal(want)
+		if b, _ := json.Marshal(private); string(b) != string(expected) || strings.Contains(string(b), "AKIAIOSFODNN7EXAMPLE") {
 			t.Fatal("a private repository's verdict changed")
 		}
 	}

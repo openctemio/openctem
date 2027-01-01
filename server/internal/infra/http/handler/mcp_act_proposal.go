@@ -12,6 +12,7 @@ import (
 
 	mcpoauthapp "github.com/openctemio/openctem/server/internal/app/mcpoauth"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
+	"github.com/openctemio/openctem/server/pkg/domain/aiact"
 	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
 	"github.com/openctemio/openctem/server/pkg/domain/stepup"
 	"github.com/openctemio/openctem/server/pkg/logger"
@@ -44,6 +45,8 @@ type actProposal struct {
 	SignIn stepup.Tier
 	// View is the card of a tool with a plan.
 	View *ChangeView
+	// Why is who makes the change wait; "" says nothing about it.
+	Why aiact.AskCause
 }
 
 // prepareAct is step 1: args and canonical come from strictArgs.
@@ -131,6 +134,10 @@ func (h *MCPHandler) askOnPage(r *http.Request, p *mcpoauthapp.Principal, a *act
 		"expires_in_seconds": int(pending.EndsIn.Seconds()),
 		answerNext: "Nothing has changed yet. Ask the user to open confirmation_url and confirm; the platform then does it by itself. " +
 			"Read the outcome with get_status (kind confirmation) before you say that it is done.",
+	}
+	if a.Why != "" {
+		answer["asking"] = h.asking(a.Why, p.TenantID)
+		answer[answerNext] = fmt.Sprint(answer[answerNext], sayAskingNext)
 	}
 	if len(a.Left) > 0 {
 		answer["left_out"] = a.Left

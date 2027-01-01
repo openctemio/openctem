@@ -513,7 +513,10 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 				go func() {
 					bg, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Minute)
 					defer cancel()
-					if _, err := domains.NotifyCapture(bg, vd, users, email.SendDomainManagedEmail); err != nil {
+					send := func(ctx context.Context, to, domain string) error {
+						return email.SendDomainManagedEmail(ctx, vd.TenantID().String(), to, domain)
+					}
+					if _, err := domains.NotifyCapture(bg, vd, users, send); err != nil {
 						log.Warn("domain capture notice", "error", err)
 					}
 				}()

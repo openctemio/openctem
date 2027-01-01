@@ -104,7 +104,11 @@ type Workers struct {
 	// but was never wired into a worker until this hookup.
 	SessionCleanupTicker *time.Ticker
 	sessionService       *auth.SessionService
-	ControllerManager    *controller.Manager
+	// signInDoors drops old sign-in counts on the same ticker.
+	signInDoors interface {
+		DeleteStaleSignInDoors(context.Context) (int64, error)
+	}
+	ControllerManager *controller.Manager
 
 	// cleanupStopCh signals the ticker-driven cleanup goroutines (notification
 	// + session) to exit; cleanupWG lets Stop() join them. time.Ticker.Stop()
@@ -376,6 +380,7 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 	// Store session service reference for the session cleanup worker.
 	// Started in Workers.Start() — see comment on SessionCleanupTicker.
 	w.sessionService = svc.Session
+	w.signInDoors = repos.User
 
 	// Note: Template sync uses lazy sync on scan trigger, no background worker needed.
 	// Templates are synced on-demand when a scan uses custom templates.
@@ -1831,6 +1836,9 @@ func (w *Workers) Start(ctx context.Context, log *logger.Logger) error {
 		runCleanup := func() {
 			cleanupCtx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 			defer cancel()
+			if _, err := w.signInDoors.DeleteStaleSignInDoors(cleanupCtx); err != nil {
+				log.Error("sign-in count cleanup failed", "error", err)
+			}
 			sessionsDeleted, tokensDeleted, err := w.sessionService.CleanupExpiredSessions(cleanupCtx)
 			if err != nil {
 				log.Error("session cleanup failed", "error", err)

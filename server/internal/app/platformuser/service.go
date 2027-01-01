@@ -157,7 +157,18 @@ func (s *Service) Unlock(ctx context.Context, id shared.ID) error {
 		return err
 	}
 	if !u.IsLocked() && u.FailedLoginAttempts() == 0 {
-		return ErrNotLocked
+		// A pause of one place leaves the account row clean.
+		paused := false
+		if p, ok := s.states.(interface {
+			HasSignInPause(ctx context.Context, id shared.ID) (bool, error)
+		}); ok {
+			if paused, err = p.HasSignInPause(ctx, id); err != nil {
+				return err
+			}
+		}
+		if !paused {
+			return ErrNotLocked
+		}
 	}
 	return s.states.ClearLockout(ctx, id)
 }
