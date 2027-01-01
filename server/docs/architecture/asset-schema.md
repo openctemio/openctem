@@ -539,7 +539,7 @@ A tag is governing when an enabled team access rule (tag match), scan approval r
 
 `POST /api/v1/assets/import/csv` (`assets:write` and `assets:import`, body at most 50 MB and 100000 rows).
 
-Columns: `name` and `type` (required), `sub_type`, `description`, `tags` (separated by `;`), `properties` (a JSON object), `criticality` (`critical`, `high`, `medium`, `low`, `none`), `owner` (stored as the owner reference; an e-mail of a member also makes that member an owner, which grants no access). Other columns are listed in `columns_ignored`.
+Columns: `name` and `type` (required), `sub_type`, `description`, `tags` (separated by `;`, or by `,` in a cell without `;`), `properties` (a JSON object), `criticality` (`critical`, `high`, `medium`, `low`, `none`), `owner` (stored as the owner reference; an e-mail of a member also makes that member an owner, which grants no access). Other columns are listed in `columns_ignored`.
 
 A row whose name the organization does not have yet creates the asset, with discovery source `import`.
 
