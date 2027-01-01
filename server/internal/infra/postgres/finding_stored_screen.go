@@ -22,7 +22,7 @@ const storedScreenSource = "held_for_a_check"
 // screenableSQL is true for a finding row f the sweep may hold: new, never
 // checked, above informational, not a person's report, never confirmed by a
 // person and never held by the sweep before.
-const screenableSQL = `f.status = 'new' AND f.verification_state = 'unchecked' AND f.severity NOT IN ('info', 'none')
+const screenableSQL = `f.status = 'new' AND f.verification_state = 'unchecked' AND f.severity NOT IN ` + vulnerability.InformationalSeveritiesSQL + `
 	AND f.source NOT IN ` + vulnerability.PersonOwnedSourcesSQL + `
 	AND NOT EXISTS (SELECT 1 FROM finding_activities a
 		WHERE a.tenant_id = f.tenant_id AND a.finding_id = f.id
