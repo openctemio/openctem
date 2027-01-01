@@ -392,6 +392,18 @@ func (h *AdminConsoleHandler) GenerateRecoveryCodes(w http.ResponseWriter, r *ht
 type AdminStepUpOptionsRequest struct {
 	// Action is details.action of the refusal; empty for the step-up window.
 	Action string `json:"action,omitempty"`
+	// Confirm, with action console.elevate, names what the unlock also
+	// confirms. The elevation must then ask for the same.
+	Confirm *AdminStepUpOptionsConfirm `json:"confirm,omitempty"`
+}
+
+// AdminStepUpOptionsConfirm names what a security-key confirmation of an
+// unlock also confirms.
+type AdminStepUpOptionsConfirm struct {
+	Action string `json:"action"`
+	Target string `json:"target"`
+	// NonceHash is the SHA-256 (hex) of the nonce the elevation will send.
+	NonceHash string `json:"nonce_hash"`
 }
 
 // WebAuthnStepUpOptions handles POST /api/v1/admin/auth/step-up/webauthn/options.
@@ -402,7 +414,7 @@ type AdminStepUpOptionsRequest struct {
 // @Produce json
 // @Param request body AdminStepUpOptionsRequest false "The action to confirm"
 // @Success 200 {object} object "PublicKeyCredentialRequestOptions under publicKey"
-// @Failure 400 {object} apierror.Error "Not an action name"
+// @Failure 400 {object} apierror.Error "Not an action name, or a confirm the server does not accept"
 // @Router /admin/auth/step-up/webauthn/options [post]
 func (h *AdminConsoleHandler) WebAuthnStepUpOptions(w http.ResponseWriter, r *http.Request) {
 	a := middleware.MustGetAdminUser(r.Context())
@@ -411,7 +423,7 @@ func (h *AdminConsoleHandler) WebAuthnStepUpOptions(w http.ResponseWriter, r *ht
 		apierror.BadRequest("Invalid request body").WriteJSON(w)
 		return
 	}
-	opts, err := h.svc.BeginWebAuthnStepUp(r.Context(), a, middleware.GetAdminSession(r.Context()), req.Action)
+	opts, err := h.svc.BeginWebAuthnStepUp(r.Context(), a, middleware.GetAdminSession(r.Context()), req.Action, admin.StepUpTarget(r.Context()))
 	if errors.Is(err, admin.ErrInvalidStepUpAction) {
 		apierror.BadRequest("action is not the name of an action").WriteJSON(w)
 		return
