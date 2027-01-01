@@ -459,11 +459,7 @@ func (s *FindingActivityService) recordCommentAdded(
 		// Store full content for display in activity feed
 		changes["content"] = content
 		// Also store truncated preview for list views
-		preview := content
-		if len(preview) > 100 {
-			preview = preview[:100] + "..."
-		}
-		changes["preview"] = preview
+		changes["preview"] = vulnerability.CommentPreview(content)
 	}
 
 	return s.RecordActivity(ctx, RecordActivityInput{
