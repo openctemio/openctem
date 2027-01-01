@@ -46,6 +46,17 @@ needed:
 
 The palette lists them under "Settings › <group>".
 
+The palette (Cmd/Ctrl+K, `features/admin-console/lib/console-search.ts`) finds
+a page by its name and by its catalog words (`admin.nav.<id>.words`, in both
+catalogs). The words follow the console's language: a Vietnamese word finds
+nothing in the English console. A word typed without marks finds names with marks; a word
+typed with marks finds only that word. Once something is typed it also lists a
+few settings, each opening its page at that part, and four actions: create
+organization, add sensor, show backup command, create backup codes. An action
+opens its form or its place and never does the act itself. Settings and actions
+appear only when the administrator may open the page, and the two that create
+something only when a role can reach the permission.
+
 A page whose address changed redirects from the old one
 (`config/moved-addresses.ts`, read by `next.config.ts`):
 `/system/threat-intel` is now `/system/vulnerability-data`. A redirect ships
