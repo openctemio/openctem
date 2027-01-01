@@ -280,14 +280,14 @@ func limitNotice(app, code string, limit int, more time.Time) *notificationdom.M
 func limitNoticeText(m *notificationdom.Message) (title, body string) {
 	app, _ := m.Params[noticeApp].(string)
 	more, _ := m.Params[noticeMoreAt].(string)
-	what, per := "changes", "an hour"
+	paused, per := " paused changes", "an hour"
 	switch m.Code {
 	case noticeLimitFixes:
-		what = "fix reports and re-checks"
+		paused = " paused fix reports and re-checks"
 	case noticeLimitDay:
 		per = "a day"
 	}
-	return app + " paused " + what, fmt.Sprintf("It reached the limit of %d findings %s. It can go on from %s. Nothing is lost: the other findings stay as they are.",
+	return app + paused, fmt.Sprintf("It reached the limit of %d findings %s. It can go on from %s. Nothing is lost: the other findings stay as they are.",
 		noticeCount(m, noticeLimit), per, more)
 }
 
