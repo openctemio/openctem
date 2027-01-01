@@ -90,7 +90,7 @@ var openWithoutInformational = map[string]string{
 	"internal/infra/postgres/finding_repository.go:openLens":                                                          openDefinition,
 	"internal/infra/postgres/finding_repository_component_cves.go:FindingRepository.ListComponentCVEPairs":            openCve,
 	"internal/infra/postgres/kev_escalation.go:kevFlag":                                                               openRecord,
-	"internal/infra/postgres/open_figures.go:DashboardRepository.GetOpenFigures":                                      openHelper,
+	"internal/infra/postgres/open_figures.go:openFiguresQuery":                                                        openHelper,
 	"internal/infra/postgres/pentest_campaign_stats.go:PentestCampaignRepository.GetWorkCountsByIDs":                  openBreakdown,
 	"internal/infra/postgres/rule_suggestion_decisions.go:RuleSuggestionRepository.DecidedRules":                      openRules,
 	"internal/infra/postgres/rule_suggestion_decisions.go:RuleSuggestionRepository.PriorityCounts":                    openRules,

@@ -176,6 +176,10 @@ rows stay in the daily facts, each with its own days:
 
 - `GET /dashboard/executive-summary`: adds `open_change` (null when it cannot be
   told) and `crown_jewels_designated`.
+- `GET /dashboard/executive-summary?only=open`: `open` and `never_found` only,
+  counted by the same code for the same reader. The dashboard's card reads it.
+  The answer is kept 60 s, keyed by everything the count was read with, so two
+  readers share it only when their scope is the same.
 - `open_change_known_since` there, and `change_known_since` on a dashboard widget:
   the time from which the change is complete, only when the period began before it.
 - The CSV of the Executive summary has both as rows; empty when it cannot be told.

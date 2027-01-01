@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"golang.org/x/sync/singleflight"
+
 	"github.com/openctemio/openctem/server/internal/app/module"
 	"github.com/openctemio/openctem/server/pkg/domain/assetlist"
 	"github.com/openctemio/openctem/server/pkg/domain/dashboard"
@@ -20,6 +22,10 @@ import (
 // DashboardRepository implements app.DashboardStatsRepository using PostgreSQL.
 type DashboardRepository struct {
 	db *sql.DB
+	// openFlight and openKeeper share the home page's open findings read
+	// (GetOpenSummary).
+	openFlight singleflight.Group
+	openKeeper OpenSummaryKeeper
 }
 
 // NewDashboardRepository creates a new DashboardRepository.

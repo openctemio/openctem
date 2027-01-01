@@ -1948,6 +1948,15 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	s.Dashboard = module.NewDashboardService(repos.Dashboard, log)
 	s.Dashboard.SetDataScope(s.DataScope)
 	// D6 (dashboards:org:view) is decided once, by s.DataScope.ViewerScope.
+	// The home page's open findings figure is kept for a minute per
+	// organization and reader's scope.
+	if deps.RedisClient != nil {
+		kept, err := redis.NewCache[module.OpenSummary](deps.RedisClient, "dashboard:open", time.Minute)
+		if err != nil {
+			return nil, fmt.Errorf("open findings cache: %w", err)
+		}
+		repos.Dashboard.KeepOpenSummaries(kept)
+	}
 
 	// Initialize SLA service
 	s.SLA = sla.NewService(repos.SLA, log)
