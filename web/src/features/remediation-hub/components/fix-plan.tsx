@@ -43,7 +43,7 @@ import type { RemediationTask } from '../api/types'
 import { type TaskListFilters, useTasks } from '../api/use-remediation-hub'
 import { useOwnerLabels } from '../api/use-owner-names'
 import { deadlineStatus } from '../lib/hub'
-import { TaskProgressCell, TaskStatePill } from './task-bits'
+import { TaskPlace, TaskProgressCell, TaskStatePill } from './task-bits'
 import { TaskSheet } from './task-sheet'
 import { VIEW_FILTERS, type TaskView } from './task-views'
 
@@ -180,14 +180,17 @@ export function FixPlan() {
                 {row.original.rank}
               </span>
             )}
-            <RowNameLink
-              href={`/remediation/tasks/${encodeURIComponent(row.original.task.id)}`}
-              onOpen={() => openTask(row.original.task)}
-              title={row.original.task.title}
-              className="block flex-1"
-            >
-              {row.original.task.title}
-            </RowNameLink>
+            <div className="min-w-0 flex-1">
+              <RowNameLink
+                href={`/remediation/tasks/${encodeURIComponent(row.original.task.id)}`}
+                onOpen={() => openTask(row.original.task)}
+                title={row.original.task.title}
+                className="block"
+              >
+                {row.original.task.title}
+              </RowNameLink>
+              <TaskPlace place={row.original.task.place} />
+            </div>
           </div>
         ),
       },
@@ -621,6 +624,7 @@ export function PlanPhoneCard({ row, onOpen }: { row: PlanRow; onOpen: () => voi
         >
           {task.title}
         </RowNameLink>
+        <TaskPlace place={task.place} />
         {/* The facts never break inside; the state moves under them when they do not fit. */}
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
           <MetaLine

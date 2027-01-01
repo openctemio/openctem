@@ -309,6 +309,32 @@ func secretPath(f *vulnerability.Finding) string {
 	return safetext.Truncate(clean(hideParts(seen, `/\`)), maxPlace)
 }
 
+// maxRowPlace bounds the place shown on one row of a list.
+const maxRowPlace = 400
+
+// RowPlace is a file path for one row of a list: one line without control
+// characters, each part that may be a secret replaced, truncated.
+func RowPlace(path string) string {
+	seen := oneLine(path)
+	if addressRE.MatchString(seen) {
+		seen, _ = Address(seen, false)
+	}
+	return safetext.Truncate(clean(hideParts(seen, `/\ `)), maxRowPlace)
+}
+
+// RowName is a name for one row of a list.
+func RowName(name string) string { return safetext.Truncate(oneLine(name), maxRowPlace) }
+
+func oneLine(s string) string {
+	s, _ = safetext.CleanForModel(s)
+	return strings.TrimSpace(strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) || unicode.In(r, unicode.Zl, unicode.Zp) {
+			return ' '
+		}
+		return r
+	}, s))
+}
+
 // Title is a title of f as an application is sent it, before the rules for
 // every text of an answer. whole: see Address.
 func Title(f *vulnerability.Finding, title string, whole bool) string {

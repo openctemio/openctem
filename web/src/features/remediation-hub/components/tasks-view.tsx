@@ -62,7 +62,7 @@ import {
 import { useOwnerNames } from '../api/use-owner-names'
 import { CreateTaskFromQueryDialog } from './create-task-from-query-dialog'
 import { apiMessage } from './suggestions-inbox'
-import { DeadlinePill, TaskProgressCell, TaskStatePill } from './task-bits'
+import { DeadlinePill, TaskPlace, TaskProgressCell, TaskStatePill, TaskSubline } from './task-bits'
 import { TaskSheet } from './task-sheet'
 import { VIEW_FILTERS, type TaskView } from './task-views'
 import { useSearchQuery } from '@/hooks/use-search-query'
@@ -162,11 +162,7 @@ export function TasksView({ defaultView = 'open' }: { defaultView?: TaskView }) 
             >
               {nameOrUntitled(row.original.title, t)}
             </Link>
-            {row.original.action_title && row.original.action_title !== row.original.title && (
-              <div className="text-muted-foreground truncate text-xs">
-                {row.original.action_title}
-              </div>
-            )}
+            <TaskSubline task={row.original} />
           </div>
         ),
       },
@@ -593,6 +589,7 @@ export function TaskCard({
       <Link href={`/remediation/tasks/${task.id}`} className="font-medium hover:underline">
         {nameOrUntitled(task.title, t)}
       </Link>
+      <TaskPlace place={task.place} className="mt-1" />
       <div className="text-muted-foreground mt-1 truncate text-xs">{owner}</div>
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <TaskStatePill state={task.state} />
@@ -635,6 +632,7 @@ export function TaskPhoneCard({
         </Link>
         <TaskStatePill state={task.state} className="shrink-0" />
       </div>
+      <TaskPlace place={task.place} />
       <p className="text-meta truncate" title={owner}>
         {owner}
       </p>

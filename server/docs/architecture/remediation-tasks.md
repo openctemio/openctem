@@ -195,6 +195,22 @@ split, mark fixed (the open findings it claims are the ones at that version), ex
 it), query re-run and pause/resume of auto include (`POST .../query/run` and `.../query/auto` take a JSON body with
 `version`). Only the platform's own background work (reconcile, auto include, auto-join) runs without one.
 
+## Where a task is (`place`)
+
+`GET /remediation/tasks`, `GET /remediation/tasks/{task_id}` and the MCP tools `list_tasks` and `get_task` give each
+task a `place`, so tasks with the same title can be told apart. It is read at request time (nothing is stored), one
+query for the whole page, over the task's primary findings the reader may see (data scope and pentest membership).
+
+| Field | Value |
+|---|---|
+| `asset_name` | the asset of the first finding (earliest SLA date) |
+| `assets`, `files` | how many assets and files those findings are on |
+| `file_path`, `line` | only when `assets` and `files` are 1; the path goes through the secret masking, on one line, cut at 400 characters |
+| `sample_key` | only `true`, when every one of those findings looks like a sample key. It is a hint: it changes no status, date or grouping |
+
+`place` needs `findings:read` as well as `findings:remediation:read`; without it the field is absent. It is not part
+of search, sorting, notices, e-mail, tickets or webhooks.
+
 ## Data scope
 
 A restricted member sees a task through its findings in their scope: counters, deadline and risk are over those
@@ -421,8 +437,8 @@ as a member of its campaign (owners and administrators are not narrowed by the c
 |---|---|
 | `/remediation` Fix plan | open tasks ranked by risk removed (`GET /remediation/tasks?sort=risk`, paged on the server) in one table: rank and task, findings, risk removed, running total (a share of the list's risk only when the whole list is on the page), state, owner, deadline, progress; search, State and Campaign filters, sort by risk or deadline; Open tasks, Overdue and My tasks tiles filter the table. New-fix suggestions stay in the Suggestions tab (its count is on the tab) |
 | `/remediation/suggestions` | the inbox: cards with the fix, reach, risk parts, proposed owners and "Why?" (key, algorithm, fix steps); accept, edit then accept, dismiss with a reason (undo), snooze 7 days (undo), bulk accept; keyboard j/k, a, e, d, s, x, ? |
-| `/remediation/tasks` | views (all open, mine, verifying, on hold, closed, all), search and sort; a server-paged table or a board by state where only "on hold" moves by drag |
-| `/remediation/tasks/{id}` | header (state, deadline and its source, owner, risk left), fix steps with the command to copy, progress, findings grouped by asset in a windowed list that loads as it scrolls, select and Move to… (palette with the server's compatibility warnings) or drag onto a task of the same fix, Split, Mark fixed, Request exception (or the pending exception), hold/resume/cancel, timeline; every move offers Undo |
+| `/remediation/tasks` | views (all open, mine, verifying, on hold, closed, all), search and sort; a server-paged table or a board by state where only "on hold" moves by drag; each row says where the task is (`place`) |
+| `/remediation/tasks/{id}` | header (state, deadline and its source, owner, risk left, where it is), the description (four lines, then "Show more"; edited with the task's other fields), fix steps with the command to copy, progress, findings grouped by asset in a windowed list that loads as it scrolls, select and Move to… (palette with the server's compatibility warnings) or drag onto a task of the same fix, Split, Mark fixed, Request exception (or the pending exception), hold/resume/cancel, timeline; every move offers Undo |
 | `/remediation/campaigns` | the campaigns: programs of tasks (remediation-campaigns.md) |
 
 Status work inside a task (web only; no API change). Each primary finding row has the finding's own status menu

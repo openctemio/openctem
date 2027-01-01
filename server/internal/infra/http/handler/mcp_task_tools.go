@@ -137,7 +137,32 @@ func (h *MCPHandler) toolListTasks(ctx context.Context, tenantID string, raw jso
 	for _, t := range res.Data {
 		rows = append(rows, h.toTaskDTO(t, tenantID))
 	}
+	if err := h.placeTasks(ctx, tid, res.Data, rows); err != nil {
+		return nil, err
+	}
 	return untrustedResult(map[string]any{fieldTasks: rows}, pageMeta(page, res.Total)), nil
+}
+
+// placeTasks adds where each task's work is when the connection may read
+// findings; rows[i] is tasks[i].
+func (h *MCPHandler) placeTasks(ctx context.Context, tenantID shared.ID, tasks []*remediationdom.Task, rows []mcpTaskDTO) error {
+	if len(tasks) == 0 || !middleware.HasPermission(ctx, string(permission.FindingsRead)) {
+		return nil
+	}
+	ids := make([]shared.ID, len(tasks))
+	for i, t := range tasks {
+		ids[i] = t.ID
+	}
+	places, err := h.work.Tasks.Places(ctx, tenantID, ids)
+	if err != nil {
+		return err
+	}
+	for i := range rows {
+		if p, ok := places[ids[i]]; ok {
+			rows[i].Place = toTaskPlaceResp(p)
+		}
+	}
+	return nil
 }
 
 type mcpTaskFindingDTO struct {
@@ -183,7 +208,11 @@ func (h *MCPHandler) toolGetTask(ctx context.Context, tenantID string, raw json.
 	if err != nil {
 		return nil, err
 	}
-	data := map[string]any{findingPartTask: h.toTaskDTO(t, tenantID)}
+	one := []mcpTaskDTO{h.toTaskDTO(t, tenantID)}
+	if err := h.placeTasks(ctx, tid, []*remediationdom.Task{t}, one); err != nil {
+		return nil, err
+	}
+	data := map[string]any{findingPartTask: one[0]}
 	meta := map[string]any{fieldTaskID: id, "details_available": false, fieldLeftOut: []string{fieldDescription, fieldNotes}}
 	if h.work.Tickets != nil {
 		links, err := h.work.Tickets.TaskLinks(ctx, tid, taskID)
@@ -327,5 +356,6 @@ func (h *MCPHandler) confirmationStatus(ctx context.Context, id string) (any, er
 type mcpTaskReader interface {
 	ListTasks(ctx context.Context, in remediationapp.ListTasksInput, page pagination.Pagination) (pagination.Result[*remediationdom.Task], error)
 	GetTask(ctx context.Context, tenantID, taskID shared.ID) (*remediationdom.Task, error)
+	Places(ctx context.Context, tenantID shared.ID, taskIDs []shared.ID) (map[shared.ID]remediationdom.TaskPlace, error)
 	ListMembers(ctx context.Context, tenantID, taskID shared.ID, f remediationdom.MemberFilter, page pagination.Pagination) (pagination.Result[remediationdom.TaskMember], error)
 }

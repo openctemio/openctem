@@ -19,7 +19,7 @@ import { DataTable } from '@/features/shared'
 import { ErrorState } from '@/features/shared/components/error-state'
 import type { RemediationTask, TaskState } from '../api/types'
 import { useTasks } from '../api/use-remediation-hub'
-import { DeadlinePill, TaskProgress, TaskStatePill } from './task-bits'
+import { DeadlinePill, TaskProgress, TaskStatePill, TaskSubline } from './task-bits'
 
 export const MY_TASK_STATES: TaskState[] = ['open', 'in_progress', 'verifying', 'on_hold']
 
@@ -58,9 +58,7 @@ export function MyTasksQueue() {
             >
               {row.original.title}
             </Link>
-            {row.original.action_title && row.original.action_title !== row.original.title && (
-              <p className="text-muted-foreground truncate text-xs">{row.original.action_title}</p>
-            )}
+            <TaskSubline task={row.original} />
           </div>
         ),
       },

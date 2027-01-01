@@ -97,7 +97,14 @@ import { MovePalette, type MoveTarget } from './move-palette'
 import { apiMessage } from './suggestions-inbox'
 import { SplitDialog } from './task-dialogs'
 import { useTaskActions } from './use-task-actions'
-import { DeadlinePill, TaskCampaignLink, TaskProgress, TaskStatePill } from './task-bits'
+import {
+  DeadlinePill,
+  TaskCampaignLink,
+  TaskDescription,
+  TaskPlace,
+  TaskProgress,
+  TaskStatePill,
+} from './task-bits'
 import { useTaskException } from './task-exception'
 import { TaskHistory } from './task-history'
 import { VirtualRows } from './virtual-rows'
@@ -447,10 +454,12 @@ export function TaskDetail({ taskId }: { taskId: string }) {
               <MetaItem key="deadline" label={t('remediationCampaigns.detail.due')}>
                 <DeadlinePill task={task} />
               </MetaItem>,
+              ...(task.place ? [<TaskPlace key="place" place={task.place} />] : []),
             ]}
           />
         }
       />
+      <TaskDescription text={task.description} />
 
       <DndContext sensors={sensors} onDragEnd={onDragEnd}>
         <Tabs value={tab} onValueChange={(v) => setTab(v as TaskTab)} className={DETAIL_GRID}>

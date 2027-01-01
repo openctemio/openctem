@@ -82,6 +82,13 @@ describe('EditTaskDialog', () => {
     expect(onSave).toHaveBeenCalledWith({ title: 'Patch the edge gateway' })
   })
 
+  it('edits the description with the same Save', async () => {
+    const { onSave, user } = setup()
+    await user.type(screen.getByLabelText('Description'), 'Ask the payments team first')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    expect(onSave).toHaveBeenCalledWith({ description: 'Ask the payments team first' })
+  })
+
   it('changes and clears the date', async () => {
     const { onSave, user } = setup()
     const date = screen.getByLabelText('Deadline')

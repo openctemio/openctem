@@ -1141,6 +1141,53 @@ func (r *RemediationTaskRepository) StaleTasksForPlatform(ctx context.Context, l
 	return out, rows.Err()
 }
 
+// TaskPlaces reads the place of every task in one statement. The conditions
+// (organization, data scope, pentest member rule) apply before the first
+// finding is chosen and before assets and files are counted.
+func (r *RemediationTaskRepository) TaskPlaces(ctx context.Context, tenantID shared.ID, taskIDs []shared.ID, scope *shared.DataScope) (map[shared.ID]remediation.TaskPlace, error) {
+	out := make(map[shared.ID]remediation.TaskPlace, len(taskIDs))
+	if len(taskIDs) == 0 {
+		return out, nil
+	}
+	args := []any{tenantID.String(), pq.Array(rtIDStrings(taskIDs))}
+	cond, args := taskViewScopeCond("f.asset_id", "f.id", scope, args)
+	rows, err := r.db.QueryContext(ctx, `WITH m AS (
+		SELECT tm.task_id, f.id, f.asset_id, COALESCE(a.name, '') AS asset_name, COALESCE(f.file_path, '') AS file_path,
+			COALESCE(f.start_line, 0) AS line, f.sla_deadline,
+			COALESCE(f.metadata #>> '{`+vulnerability.FindingMetaSecretFacts+`,placeholder}', '') = 'true' AS sample
+		FROM remediation_task_members tm
+		JOIN findings f ON f.id = tm.finding_id AND f.tenant_id = tm.tenant_id
+		LEFT JOIN assets a ON a.id = f.asset_id AND a.tenant_id = f.tenant_id
+		WHERE tm.tenant_id = $1 AND tm.task_id = ANY($2::uuid[]) AND tm.left_at IS NULL AND tm.role = 'primary'
+			AND `+cond+` AND `+pentestVisibilityCond(ctx, "f", "$1")+`
+	), n AS (
+		SELECT task_id, COUNT(DISTINCT asset_id) AS assets, COUNT(DISTINCT NULLIF(file_path, '')) AS files, bool_and(sample) AS sample
+		FROM m GROUP BY task_id
+	), head AS (
+		SELECT DISTINCT ON (task_id) task_id, asset_name, file_path, line
+		FROM m ORDER BY task_id, sla_deadline ASC NULLS LAST, id
+	)
+	SELECT task_id, asset_name, file_path, line, assets, files, sample FROM head JOIN n USING (task_id)`, args...)
+	if err != nil {
+		return nil, fmt.Errorf("task places: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var (
+			id shared.ID
+			p  remediation.TaskPlace
+		)
+		if err := rows.Scan(&id, &p.AssetName, &p.FilePath, &p.Line, &p.Assets, &p.Files, &p.SampleKey); err != nil {
+			return nil, fmt.Errorf("scan task place: %w", err)
+		}
+		out[id] = p
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("task places: %w", err)
+	}
+	return out, nil
+}
+
 // ListMembers lists a task's active members (in the scope, when set).
 func (r *RemediationTaskRepository) ListMembers(ctx context.Context, tenantID, taskID shared.ID, f remediation.MemberFilter, page pagination.Pagination) (pagination.Result[remediation.TaskMember], error) {
 	args := []any{tenantID.String(), taskID.String()}
