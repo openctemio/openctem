@@ -62,6 +62,10 @@ Each person gets one in-app notification (`audience = user`) with a `reason` (`a
 and the read-time scope filter. The notice carries the finding title and the event, never more than
 before.
 
+A list of changes one person makes at once (`GatherStatusNotices`) tells each person once: whoever was given
+findings gets one assignment notice, with the number of their other findings that moved; everyone else gets one
+summary of the moves.
+
 **Coalescing.** Events on one finding within 10 minutes fold into the person's unread notification of
 the same type: the row takes the latest title, body and actor and its `coalesced_count` goes up. Once
 read, the next event is a new notification.

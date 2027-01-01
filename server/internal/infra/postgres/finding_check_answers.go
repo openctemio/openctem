@@ -9,6 +9,8 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/lib/pq"
+
 	"github.com/openctemio/openctem/server/pkg/domain/ingestreport"
 	"github.com/openctemio/openctem/server/pkg/domain/sensor"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -126,8 +128,60 @@ func whyConfined(templatePath string) string {
 	return ""
 }
 
+// closeUndoneDays is how long a finding whose automatic close was undone
+// needs more than a run's silence to close again.
+const closeUndoneDays = 30
+
+// notListed reports a web check of a run that lists what got no answer and
+// what ran, and names this check in neither.
+func (u uncheckedPairs) notListed(rule, templatePath string) bool {
+	dir, _, _ := strings.Cut(templatePath, "/")
+	return u.told && !u.ran[rule] && templateKinds[dir]
+}
+
+// closeUndone returns which of the candidates had an automatic close undone
+// in the last closeUndoneDays days: a scan found them again, or a person
+// reopened what a run's silence had closed.
+func (r *FindingRepository) closeUndone(ctx context.Context, tenantID shared.ID, in []coverageCandidate) (map[shared.ID]bool, error) {
+	ids := make([]string, len(in))
+	for i, c := range in {
+		ids[i] = c.id.String()
+	}
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT DISTINCT a.finding_id
+		FROM finding_activities a
+		WHERE a.tenant_id = $1 AND a.finding_id = ANY($2::uuid[])
+			AND a.created_at > NOW() - make_interval(days => $3)
+			AND (a.activity_type = 'auto_reopened'
+				OR (a.actor_type = 'user' AND a.changes->>'old_status' = 'resolved'
+					AND (SELECT p.activity_type FROM finding_activities p
+						WHERE p.tenant_id = a.tenant_id AND p.finding_id = a.finding_id AND p.created_at < a.created_at
+							AND p.activity_type IN ('auto_resolved', 'resolved', 'status_changed')
+						ORDER BY p.created_at DESC LIMIT 1) = 'auto_resolved'))`,
+		tenantID.String(), pq.Array(ids), closeUndoneDays)
+	if err != nil {
+		return nil, fmt.Errorf("undone closes: %w", err)
+	}
+	defer rows.Close()
+	out := map[shared.ID]bool{}
+	for rows.Next() {
+		var s string
+		if err := rows.Scan(&s); err != nil {
+			return nil, fmt.Errorf("undone closes: %w", err)
+		}
+		id, err := shared.IDFromString(s)
+		if err != nil {
+			return nil, fmt.Errorf("undone closes: %w", err)
+		}
+		out[id] = true
+	}
+	return out, rows.Err()
+}
+
 // splitByAnswer returns the candidates whose check was sent and answered, and
-// by reason the others: they were not checked again.
+// by reason the others: they were not checked again. A sensor that lists what
+// ran (u.told) must name a web check there; for a finding whose close was
+// undone lately, any run must name the check.
 func (r *FindingRepository) splitByAnswer(ctx context.Context, tenantID shared.ID, q ingestreport.CoverageQuery, in []coverageCandidate, kept map[string][]shared.ID) ([]coverageCandidate, error) {
 	if len(in) == 0 {
 		return nil, nil
@@ -147,12 +201,23 @@ func (r *FindingRepository) splitByAnswer(ctx context.Context, tenantID shared.I
 		return nil, fmt.Errorf("checks without an answer: %w", err)
 	}
 	u := parseUnchecked(list, total, ran)
-	guard := confined && q.ToolName == nucleiTool
+	nuclei := q.ToolName == nucleiTool
+	guard := confined && nuclei
+	undone, err := r.closeUndone(ctx, tenantID, in)
+	if err != nil {
+		return nil, err
+	}
 	var answered []coverageCandidate
 	for _, c := range in {
 		why := u.why(c.rule, c.place.Host())
 		if why == "" && guard && (!u.told || !u.ran[c.rule]) {
 			why = whyConfined(c.template)
+		}
+		if why == "" && nuclei && u.notListed(c.rule, c.template) {
+			why = keptChecksUnknown
+		}
+		if why == "" && undone[c.id] && (!u.told || !u.ran[c.rule]) {
+			why = keptCloseUndone
 		}
 		if why != "" {
 			kept[why] = append(kept[why], c.id)

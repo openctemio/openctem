@@ -35,6 +35,9 @@ function currentTenantId(): string | undefined {
 export function TwoFactorSetup({ next, org }: { next?: string; org?: string }) {
   const { t } = useTranslation()
   const target = validateRedirectUrl(next, '/')
+  // Sent by the turn-on of the organization's own sign-in, which asks for a code
+  // whether or not the organization requires two-factor of its people.
+  const forTurnOn = /^\/settings\/sign-in\?(.*&)?turn_on=/.test(target)
   // The organization to open afterwards: the one named by the page that sent
   // the person here (an invitation just accepted, a sign-in landing), else the
   // one they were in. The API checks the membership and the rule on the
@@ -73,10 +76,17 @@ export function TwoFactorSetup({ next, org }: { next?: string; org?: string }) {
       ) : purpose === 'enroll' ? (
         <EntryHeader
           title={t('auth.mfaSession.pageTitle', 'Set up two-factor authentication')}
-          description={t(
-            'auth.mfaSession.pageBody',
-            'Your organization now requires two-factor authentication. Set it up to keep working; you stay signed in.'
-          )}
+          description={
+            forTurnOn
+              ? t(
+                  'auth.mfaSession.turnOnBody',
+                  'Changing how people sign in needs a code from your authenticator app. Set it up, then you go back.'
+                )
+              : t(
+                  'auth.mfaSession.pageBody',
+                  'Your organization now requires two-factor authentication. Set it up to keep working; you stay signed in.'
+                )
+          }
         />
       ) : (
         <EntryHeader title={t('auth.mfa.title', 'Two-factor authentication')} />

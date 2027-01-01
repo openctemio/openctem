@@ -54,12 +54,14 @@ func keptOpenSQL(alias string) string {
 }
 
 // autoCloseableSQL is true for a finding row alias that a rule of the platform
-// may close, propose to close or mark fixed on a branch: it is open work and no
-// person keeps it open. Every such statement uses it, and an UPDATE uses it on
+// may close, propose to close or mark fixed on a branch: it is open work, no
+// person keeps it open and it is not held for a check (a held finding was
+// never shown to be there, so its absence shows nothing either). Every such statement uses it, and an UPDATE uses it on
 // the row it writes, so a "Keep open" committed meanwhile is seen
 // (TestAutoClose_EveryRuleRespectsKeepOpen).
 func autoCloseableSQL(alias string) string {
-	return `(` + alias + `.status IN ` + autoResolveFromSQL + ` AND NOT ` + keptOpenSQL(alias) + `)`
+	return `(` + alias + `.status IN ` + autoResolveFromSQL + ` AND NOT ` + keptOpenSQL(alias) +
+		` AND ` + alias + `.verification_state <> 'held')`
 }
 
 // suppressionApplyFrom is, per disposition, the from-state list of the bulk

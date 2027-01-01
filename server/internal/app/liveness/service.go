@@ -26,14 +26,17 @@ import (
 	"github.com/openctemio/openctem/server/pkg/notifymsg"
 )
 
-// Batch bounds how many assets a pass re-decides per kind, and how many
-// findings it closes and reopens, per organization. More finish next pass.
+// Batch is how many assets a pass reads at a time, and how many findings it
+// closes and reopens per organization and pass. A pass re-decides every asset,
+// page by page; the findings left over are closed or reopened by the next one.
 const Batch = 1000
 
 // Repository is *postgres.AssetLivenessRepository.
 type Repository interface {
 	Observe(ctx context.Context, tenantID shared.ID, obs []liveness.AssetObservation, th liveness.Thresholds, now time.Time) (map[shared.ID]liveness.Transition, error)
-	Rows(ctx context.Context, tenantID shared.ID, services bool, limit int) ([]liveness.Row, error)
+	// Rows returns, in asset id order, up to limit rows of the assets after
+	// the given id that a pass re-decides: services, or everything else.
+	Rows(ctx context.Context, tenantID shared.ID, services bool, after shared.ID, limit int) ([]liveness.Row, error)
 	GoneSince(ctx context.Context, tenantID shared.ID, since time.Time) (int, error)
 	AddServicesOfGoneHosts(ctx context.Context, tenantID shared.ID) (int, error)
 	SetState(ctx context.Context, tenantID, assetID shared.ID, before, after liveness.Evidence) (bool, error)
@@ -148,11 +151,8 @@ func (s *Service) decide(ctx context.Context, tenantID shared.ID, pol tenantdom.
 				return err
 			}
 		}
-		rows, err := s.repo.Rows(ctx, tenantID, services, Batch)
-		if err != nil {
-			return err
-		}
-		for _, row := range rows {
+		// budget is outside the loops: the daily bound counts across pages.
+		if err := s.eachRow(ctx, tenantID, services, func(row liveness.Row) error {
 			g := row.Guards
 			if apply == nil && services && !g.HostGone {
 				// A dry run did not write the host names' new states: read
@@ -173,10 +173,11 @@ func (s *Service) decide(ctx context.Context, tenantID shared.ID, pol tenantdom.
 			}
 			final[row.AssetID] = after.State
 			if after.State == row.Evidence.State && after.Reason == row.Evidence.Reason && row.Evidence.Since != nil {
-				continue
+				return nil
 			}
 			moved := true
 			if apply != nil {
+				var err error
 				if moved, err = apply(row, after); err != nil {
 					return err
 				}
@@ -184,9 +185,34 @@ func (s *Service) decide(ctx context.Context, tenantID shared.ID, pol tenantdom.
 			if moved && after.State != row.Evidence.State {
 				res.Transitions[after.State]++
 			}
+			return nil
+		}); err != nil {
+			return err
 		}
 	}
 	return nil
+}
+
+// eachRow calls fn for every row of one kind, a page at a time. The cursor is
+// the asset id, so a row that the pass moves out of the set (back to alive)
+// does not shift the next page.
+func (s *Service) eachRow(ctx context.Context, tenantID shared.ID, services bool, fn func(liveness.Row) error) error {
+	var after shared.ID
+	for {
+		rows, err := s.repo.Rows(ctx, tenantID, services, after, Batch)
+		if err != nil {
+			return err
+		}
+		for _, row := range rows {
+			if err := fn(row); err != nil {
+				return err
+			}
+		}
+		if len(rows) < Batch {
+			return nil
+		}
+		after = rows[len(rows)-1].AssetID
+	}
 }
 
 // ReconcileTenant runs one pass for one organization: re-decide the states,
@@ -268,12 +294,11 @@ func (s *Service) Preview(ctx context.Context, tenantID shared.ID) (DryRun, erro
 	stored := map[shared.ID]liveness.State{}
 	// Read the stored states first so the histogram can move each row.
 	for _, services := range []bool{false, true} {
-		rows, err := s.repo.Rows(ctx, tenantID, services, Batch)
-		if err != nil {
-			return out, err
-		}
-		for _, r := range rows {
+		if err := s.eachRow(ctx, tenantID, services, func(r liveness.Row) error {
 			stored[r.AssetID] = r.Evidence.State
+			return nil
+		}); err != nil {
+			return out, err
 		}
 	}
 	if err := s.decide(ctx, tenantID, pol, nil, &res, final); err != nil {

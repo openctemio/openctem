@@ -145,7 +145,7 @@ type codeStub struct {
 	spent []string
 }
 
-func (c *codeStub) VerifyFreshTOTP(_ context.Context, _, code string) error {
+func (c *codeStub) VerifyFreshTOTP(_ context.Context, _, _, code string) error {
 	if !c.valid[code] {
 		return vulnerability.ErrSoloApprovalBadCode
 	}

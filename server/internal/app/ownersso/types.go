@@ -96,8 +96,43 @@ type ReturnAddresses struct {
 
 // TurnOn is the proof an owner would be asked for.
 type TurnOn struct {
-	Way string
+	TurnOnWay
+	// AnotherOwnerCan: another owner has a code already. It names nobody.
+	AnotherOwnerCan bool
 }
+
+// TurnOnWay says how an owner proves who they are to turn a draft on: with the
+// code of their authenticator app, or after setting one up.
+type TurnOnWay struct {
+	Way string
+	// First is the proof that comes before setting up an authenticator. With
+	// way "code" it is "mail" for an account without a password, which proves
+	// itself that way for a new phone.
+	First string
+	// SignInFirst: the last sign-in at the provider is too old to mail a
+	// code.
+	SignInFirst bool
+	// Reason says why only the platform administrator's help goes on
+	// (authapp.SetupReason...).
+	Reason string
+}
+
+// The ways of TurnOnWay.
+const (
+	WayCode  = "code"
+	WaySetUp = "set_up"
+	// WayPlatform: no code can be mailed, or the session is another
+	// organization's.
+	WayPlatform = "platform"
+
+	FirstPassword = "password"
+	// FirstSignIn: an account without a password signs in at its provider
+	// again.
+	FirstSignIn = "sign_in"
+	// FirstMail: a code mailed to an owner who signs in only through this
+	// organization's company sign-in.
+	FirstMail = "mail"
+)
 
 // Removal is what disconnecting a connection would do.
 type Removal struct {

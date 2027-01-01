@@ -78,11 +78,47 @@ type RunOutcomeReader interface {
 	LatestOutcomes(ctx context.Context, tenantID, workflowID shared.ID, n int) ([]RunStatus, error)
 }
 
-// StaleRunReaper ends runs nothing will finish. Optional extension of
+// RunRecovery takes care of runs whose server stopped (runs execute in
+// memory). Optional extension of RunRepository; across organizations: a
+// maintenance job.
+type RunRecovery interface {
+	// RecoverRuns settles the interrupted and expired runs; safe to run from
+	// more than one server at once.
+	RecoverRuns(ctx context.Context, in RecoverRunsInput) (RecoveredRuns, error)
+	// WaitingRuns returns up to limit pending runs made before before, the
+	// oldest first.
+	WaitingRuns(ctx context.Context, before time.Time, limit int) ([]RunRef, error)
+}
+
+// RecoverRunsInput says which runs RecoverRuns settles.
+type RecoverRunsInput struct {
+	// StartedBefore: a run still running that started before this has no
+	// server left (a run's time limit is far shorter).
+	StartedBefore time.Time
+	// PendingBefore: a run that never started and was made before this is
+	// too old to start now.
+	PendingBefore time.Time
+	// The reasons a failed run shows: a step that acts outside was under way;
+	// the run was interrupted a second time; it waited too long.
+	UnsafeReason, RepeatReason, ExpiredReason string
+}
+
+// RecoveredRuns counts what RecoverRuns did.
+type RecoveredRuns struct {
+	Failed, Continued int64
+}
+
+// RunRef names a run of an organization.
+type RunRef struct {
+	TenantID, ID shared.ID
+}
+
+// RunClaimer takes a waiting run for execution. Optional extension of
 // RunRepository.
-type StaleRunReaper interface {
-	// FailStaleRuns fails the pending and running runs created before
-	// before (across tenants: a maintenance job), with their open steps,
-	// and returns how many runs it ended.
-	FailStaleRuns(ctx context.Context, before time.Time, reason string) (int64, error)
+type RunClaimer interface {
+	// ClaimPending marks a pending run of the organization running; false
+	// when it is no longer pending (another server took it, or it ended).
+	ClaimPending(ctx context.Context, tenantID, runID shared.ID, startedAt time.Time) (bool, error)
+	// FailPending fails a run only while it is still pending.
+	FailPending(ctx context.Context, tenantID, runID shared.ID, reason string) (bool, error)
 }

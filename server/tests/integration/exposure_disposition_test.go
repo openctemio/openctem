@@ -233,7 +233,7 @@ func TestExposureDisposition_FourEyes(t *testing.T) {
 // fakeFreshTOTP accepts one code, as the authenticator check would.
 type fakeFreshTOTP struct{ good string }
 
-func (f fakeFreshTOTP) VerifyFreshTOTP(_ context.Context, _, code string) error {
+func (f fakeFreshTOTP) VerifyFreshTOTP(_ context.Context, _, _, code string) error {
 	if code != f.good {
 		return exposure.ErrDispositionSelfApprovalBadCode
 	}

@@ -120,7 +120,7 @@ func newPathTestingHarness(t *testing.T) *pathTestingHarness {
 
 type recentAuthFunc func() time.Time
 
-func (f recentAuthFunc) RecentAuthAt(context.Context, string, string) (time.Time, error) {
+func (f recentAuthFunc) RecentAuthAt(context.Context, string, string, string) (time.Time, error) {
 	return f(), nil
 }
 

@@ -29,6 +29,7 @@ import {
   type MetricStripItem,
 } from '@/features/shared'
 import { PageLead } from '@/features/shared/components/page-lead'
+import { useCopied } from '@/hooks/use-copied'
 import { formatNumber } from '@/lib/app-locale'
 import { FilterChipsRow } from '@/features/shared/components/filter-chips-row'
 import { RemovableFilterChip } from '@/features/shared/components/removable-filter-chip'
@@ -59,12 +60,11 @@ const PAGE_SIZES = [25, 50, 100]
 /** The full sha256 fingerprint, shortened for the cell and copyable. */
 export function CopyableFingerprint({ value }: { value: string }) {
   const { t } = useTranslation()
-  const [copied, setCopied] = useState(false)
+  const { copied, markCopied } = useCopied(1500)
   if (!value) return <EmptyCell />
   const copy = async () => {
     if (await copyToClipboard(value)) {
-      setCopied(true)
-      setTimeout(() => setCopied(false), 1500)
+      markCopied()
     } else {
       toast.error(t('attackSurface.certificates.copyFailed', 'Could not copy the fingerprint'))
     }

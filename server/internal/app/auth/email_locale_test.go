@@ -303,7 +303,7 @@ func TestInlineAndSecurityNoticesAreLocalized(t *testing.T) {
 	c := &capSender{}
 	s := newLocaleService(c, r)
 
-	if err := s.SendDomainManagedEmail(context.Background(), "vi@example.com", `ex<b>.com`); err != nil {
+	if err := s.SendDomainManagedEmail(context.Background(), "", "vi@example.com", `ex<b>.com`); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.HasPrefix(c.msg.Subject, "[App] Các tài khoản trên ") || strings.Contains(c.msg.Body, "<b>") {
@@ -348,7 +348,7 @@ func TestOwnershipMailsAreInvitations(t *testing.T) {
 		return n
 	}
 
-	s.SendOwnershipInvitation(context.Background(), "vi@example.com", "Linh", "Example Org", time.Date(2026, 12, 25, 0, 0, 0, 0, time.UTC))
+	s.SendOwnershipInvitation(context.Background(), "", "vi@example.com", "Linh", "Example Org", time.Date(2026, 12, 25, 0, 0, 0, 0, time.UTC))
 	n := notice()
 	if !n.Invitation || n.ActionURL != "https://app.example.com/ownership-invitations" || n.ActionLabel != "Xem lời mời" {
 		t.Fatalf("ownership invitation = %+v", n)
@@ -357,14 +357,14 @@ func TestOwnershipMailsAreInvitations(t *testing.T) {
 		t.Fatalf("ownership invitation message = %q url = %q", n.Message, n.ActionURL)
 	}
 
-	s.SendOwnershipTransferRequest(context.Background(), "en@example.com", "Sam", "You have been asked to own Example Org", "The owner asked you.")
+	s.SendOwnershipTransferRequest(context.Background(), "", "en@example.com", "Sam", "You have been asked to own Example Org", "The owner asked you.")
 	n = notice()
 	if !n.Invitation || n.ActionURL != "https://app.example.com/settings/members" || n.ActionLabel != "Open the Members page" {
 		t.Fatalf("transfer request = %+v", n)
 	}
 
 	// What already happened (accepted, declined, withdrawn) stays a notice.
-	s.NotifyOwnershipTransfer(context.Background(), "en@example.com", "Sam", "Ownership transferred", "Done.")
+	s.NotifyOwnershipTransfer(context.Background(), "", "en@example.com", "Sam", "Ownership transferred", "Done.")
 	n = notice()
 	if n.Invitation || n.ActionURL != "" || n.ActionLabel != "" {
 		t.Fatalf("transfer notice = %+v", n)
@@ -374,5 +374,5 @@ func TestOwnershipMailsAreInvitations(t *testing.T) {
 // The tenant service sends the request through this method when the
 // notifier has it (internal/app/tenant, ownershipRequestMailer).
 var _ interface {
-	SendOwnershipTransferRequest(ctx context.Context, email, name, subject, message string)
+	SendOwnershipTransferRequest(ctx context.Context, organizationID, email, name, subject, message string)
 } = (*EmailService)(nil)

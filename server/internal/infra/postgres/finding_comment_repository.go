@@ -7,8 +7,9 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/openctemio/openctem/server/pkg/domain/aianalysis"
+	"github.com/lib/pq"
 
+	"github.com/openctemio/openctem/server/pkg/domain/aianalysis"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 )
@@ -29,7 +30,43 @@ func (r *FindingCommentRepository) Create(ctx context.Context, comment *vulnerab
 	if err := aianalysis.RefuseAssist(ctx); err != nil {
 		return err
 	}
-	return insertFindingComment(ctx, r.db, comment)
+	if comment.Conclusion() == nil && !comment.AboutAIResult() {
+		return insertFindingComment(ctx, r.db, comment)
+	}
+	return r.db.Transaction(ctx, func(tx *sql.Tx) error { return insertFindingCommentTx(ctx, tx, comment) })
+}
+
+// insertFindingCommentTx stores the comment with what it says of an AI's
+// result: its own, or a person's judgement, which must not end that result.
+func insertFindingCommentTx(ctx context.Context, tx *sql.Tx, c *vulnerability.FindingComment) error {
+	if c.AboutAIResult() {
+		if _, err := tx.ExecContext(ctx, `SELECT set_config('openctem.keeps_ai_results', 'on', true)`); err != nil {
+			return fmt.Errorf("keep the AI results: %w", err)
+		}
+	}
+	if err := insertFindingComment(ctx, tx, c); err != nil {
+		return err
+	}
+	a := c.Conclusion()
+	if a == nil {
+		return nil
+	}
+	if err := insertFindingAIResult(ctx, tx, findingAIResult{
+		TenantID: c.TenantID(), FindingID: c.FindingID(), Source: aiResultOfComment, CommentID: c.ID(), Conclusion: *a, ConnectionID: c.ConnectionID(),
+	}); err != nil {
+		return err
+	}
+	return setAIOutcome(ctx, tx, c)
+}
+
+// setAIOutcome tells c what became of the result that came with it.
+func setAIOutcome(ctx context.Context, tx *sql.Tx, c *vulnerability.FindingComment) error {
+	out, err := aiOutcome(ctx, tx, c.TenantID(), c.FindingID(), c.ID())
+	if err != nil {
+		return err
+	}
+	c.SetAIOutcome(out)
+	return nil
 }
 
 // CreateOnce implements vulnerability.FindingCommentRepository.
@@ -43,20 +80,37 @@ func (r *FindingCommentRepository) CreateOnce(ctx context.Context, c *vulnerabil
 		c.FindingID().String(), c.AuthorID().String()); err != nil {
 		return nil, fmt.Errorf("lock the comments of a finding: %w", err)
 	}
+	// The same words with another conclusion are not the same comment. Nor are
+	// they when what they said has ended since: the finding was checked again.
+	// One that did not stand lasts as long as the result it answered.
+	var result, knownBy, newEvidence any
+	var needs []string
+	if a := c.Conclusion(); a != nil {
+		result, needs, knownBy, newEvidence = string(a.Result), a.Needs, string(a.KnownBy), a.NewEvidence
+	}
 	// The transaction carries the label of the agent it runs for.
 	first, err := r.scanComment(tx.QueryRowContext(ctx, r.selectQuery()+`
 		WHERE fc.tenant_id = $1 AND fc.finding_id = $2 AND fc.author_id = $3 AND fc.content = $4 AND fc.visibility = $5
 		  AND fc.is_internal = $6 AND NOT fc.is_status_change AND fc.created_at > $7
 		  AND fc.via_id IS NOT DISTINCT FROM NULLIF(current_setting('openctem.via_label', true), '')::uuid
+		  AND NOT EXISTS (SELECT 1 FROM finding_ai_results r WHERE r.tenant_id = fc.tenant_id AND r.comment_id = fc.id
+			AND (r.result, r.needs, COALESCE(r.known_by, ''), COALESCE(r.new_evidence, '')) IS DISTINCT FROM ($8::varchar, $9::text[], $10::varchar, $11::varchar))
+		  AND ($8::varchar IS NULL OR EXISTS (SELECT 1 FROM finding_ai_results r WHERE r.tenant_id = fc.tenant_id AND r.comment_id = fc.id
+			AND (r.ended_at IS NULL OR (r.ended_why IN ('agrees', 'earlier_stays') AND EXISTS (SELECT 1 FROM finding_ai_results e
+				WHERE e.tenant_id = r.tenant_id AND e.finding_id = r.finding_id AND e.id = r.answers_id AND e.ended_at IS NULL)))))
 		ORDER BY fc.created_at LIMIT 1`,
-		c.TenantID().String(), c.FindingID().String(), c.AuthorID().String(), c.Content(), string(c.Visibility()), c.IsInternal(), c.CreatedAt().Add(-within)))
+		c.TenantID().String(), c.FindingID().String(), c.AuthorID().String(), c.Content(), string(c.Visibility()), c.IsInternal(), c.CreatedAt().Add(-within),
+		result, pq.Array(needs), knownBy, newEvidence))
 	if err == nil {
+		if err := setAIOutcome(ctx, tx, first); err != nil {
+			return nil, err
+		}
 		return first, nil
 	}
 	if !errors.Is(err, shared.ErrNotFound) {
 		return nil, err
 	}
-	if err := insertFindingComment(ctx, tx, c); err != nil {
+	if err := insertFindingCommentTx(ctx, tx, c); err != nil {
 		return nil, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -215,7 +269,6 @@ func (r *FindingCommentRepository) selectQuery() string {
 	return `
 		SELECT fc.id, fc.tenant_id, fc.finding_id, fc.author_id,
 			COALESCE(u.name, '') as author_name,
-			COALESCE(u.email, '') as author_email,
 			fc.content, fc.is_status_change, fc.old_status, fc.new_status,
 			fc.created_at, fc.updated_at, fc.is_internal, fc.visibility
 		FROM finding_comments fc
@@ -245,7 +298,6 @@ func (r *FindingCommentRepository) doScan(scan func(dest ...any) error) (*vulner
 		findingIDStr   string
 		authorIDStr    string
 		authorName     string
-		authorEmail    string
 		content        string
 		isStatusChange bool
 		oldStatus      sql.NullString
@@ -258,7 +310,7 @@ func (r *FindingCommentRepository) doScan(scan func(dest ...any) error) (*vulner
 
 	err := scan(
 		&idStr, &tenantIDStr, &findingIDStr, &authorIDStr,
-		&authorName, &authorEmail,
+		&authorName,
 		&content, &isStatusChange, &oldStatus, &newStatus,
 		&createdAt, &updatedAt, &isInternal, &visibility,
 	)
@@ -300,7 +352,6 @@ func (r *FindingCommentRepository) doScan(scan func(dest ...any) error) (*vulner
 		parsedFindingID,
 		parsedAuthorID,
 		authorName,
-		authorEmail,
 		content,
 		isStatusChange,
 		parsedOldStatus,

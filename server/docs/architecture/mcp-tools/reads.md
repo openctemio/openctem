@@ -17,7 +17,7 @@ All of them read as the person the connection belongs to. Except `get_vulnerabil
 | `list_threats`, `get_threat` | `findings:vulnerabilities:read` | `threat_intel` | `GET /emerging-threats`, `.../{id}` |
 | `list_indicators` | `threat_intel:read` | `iocs` | `GET /iocs`, `/iocs/matches`, `/iocs/{id}`, `/iocs/{id}/matches` |
 | `list_threat_actors` | `threat_intel:read` | `threat_intel` | `GET /threat-actors`, `/threat-actors/{id}` |
-| `search_knowledge` | `ai_knowledge:read` | `ai_triage` | `GET /ai/knowledge/sources`, `.../{id}` |
+| `search_knowledge` | `ai:knowledge:read` | `ai_triage` | `GET /ai/knowledge/sources`, `.../{id}` |
 | `get_program_figures` | `dashboard:read` | none | `GET /dashboard/executive-summary`, `mttr-analytics`, `velocity`, `risk-trend`, `process-metrics`, `program-metrics`, `data-quality` |
 | `get_ai_answer` | `findings:read` | `ai_triage` | `GET /findings/{id}/ai-triage` |
 | `list_ai_questions` | `findings:read` | `ai_triage` | `GET /findings/ai-triage/requests` |

@@ -89,7 +89,7 @@ describe('FindingAIReviewSection', () => {
     expect(container.querySelector('img')).toBeNull()
   })
 
-  it('sends no request and shows nothing without ai_triage:read', () => {
+  it('sends no request and shows nothing without ai:runs:read', () => {
     canRead = false
     const { container } = render(<FindingAIReviewSection findingId="f1" />)
     expect(runsHook).toHaveBeenCalledWith('f1', false)

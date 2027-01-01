@@ -715,6 +715,8 @@ types:
       - { capability: resolve.dns, every: 1d }
       - { capability: lookup.rdap, every: 7d }
       - { capability: dns.email, every: 1d }
+      - { capability: scan.ports, every: 7d, requires: [resolves] }
+      - { capability: probe.http, every: 3d, requires: [resolves, web_port_or_unscanned], expects: http_service }
     exposure_default: public
     sections: [overview, attributes, dns, findings, relationships, owners, sources, history]
 
