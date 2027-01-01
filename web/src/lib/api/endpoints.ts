@@ -1160,6 +1160,9 @@ export const sensorEndpoints = {
    */
   update: (sensorId: string) => `${API_BASE.SENSORS}/${sensorId}`,
 
+  /** Say where a sensor stands. */
+  position: (sensorId: string) => `${API_BASE.SENSORS}/${encodeURIComponent(sensorId)}/position`,
+
   /**
    * Delete sensor
    */

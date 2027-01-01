@@ -58,7 +58,7 @@ import {
   rejectPairing,
   type SensorPairingView,
 } from '@/lib/api/sensor-pairing-hooks'
-import type { SensorType } from '@/lib/api/sensor-types'
+import type { SensorPosition, SensorType } from '@/lib/api/sensor-types'
 import { Permission, useHasPermission } from '@/lib/permissions'
 import { cn } from '@/lib/utils'
 
@@ -88,6 +88,7 @@ import {
 import { StepActions } from './sensor-dialog-body'
 import { Fold } from './sensor-fold'
 import { HintedCheckbox, parseRangeList } from './sensor-install-purpose'
+import { SensorPositionField } from './sensor-position-field'
 import { ToggleChip } from './toggle-chip'
 
 /** The product of a scanning sensor (sensor.DefaultProduct on the server). */
@@ -767,6 +768,7 @@ function ApprovalForm({
 
   const [name, setName] = useState(view.host_facts?.name || view.host_facts?.hostname || '')
   const [type, setType] = useState<SensorType>('worker')
+  const [position, setPosition] = useState<SensorPosition>('inside')
   const [zoneIds, setZoneIds] = useState<string[]>([])
   const [profile, setProfile] = useState(proposal?.profile ?? DEFAULT_GRANT_PROFILE)
   const [integration, setIntegration] = useState(proposal?.integration ?? '')
@@ -852,6 +854,7 @@ function ApprovalForm({
         repair_sensor_id: view.repair_sensor_id || undefined,
         trusted: trusted || undefined,
         ranges: rangeList.length > 0 ? rangeList : undefined,
+        position: repair ? undefined : position,
       })
       setSecret('')
       toast.success(t('sensors.pair.approvedTitle'))
@@ -934,7 +937,7 @@ function ApprovalForm({
         if (canSubmit) void approve()
       }}
     >
-      {/* A re-pair keeps the sensor's name, type, zones and grant. */}
+      {/* A re-pair keeps the sensor's name, type, zones, grant and position. */}
       {!repair && (
         <>
           <div className="space-y-1.5">
@@ -946,6 +949,8 @@ function ApprovalForm({
               onChange={(e) => setName(e.target.value)}
             />
           </div>
+
+          <SensorPositionField value={position} onChange={setPosition} />
 
           {(showNetworks || showTrust) && (
             <fieldset className="space-y-3 rounded-lg border p-3" data-testid="approval-setup">

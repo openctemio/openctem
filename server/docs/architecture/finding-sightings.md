@@ -27,13 +27,20 @@ sensor_id, sender, tool, scan_id)`. Each row also keeps `first_seen_at`,
 `last_seen_at`, `seen_count` (receipts that saw it), the last receipt, source
 ref, run, step run and command, the tool version, and `backfilled`.
 
+`inside_seen_at` and `outside_seen_at` are the last time the source reported
+the finding from inside the network and from the internet
+([where a sensor stands](sensors.md#where-a-sensor-stands)). Both are NULL when
+the position was not known, and on every row from before the columns existed.
+
 **Bounded growth.** A repeat of a source updates its row; repeats within one
 receipt (several reports or segments of one run) change nothing, so a run
-writes each sighting at most once. At most 64 sources per finding
+writes each sighting at most once (twice when two shared sensors of one run
+stand on different sides). At most 64 sources per finding
 (`ingestreceipt.MaxSightingsPerFinding`): a new source past the cap is not
 recorded, an existing one still moves. Rows live as long as their finding
 (FK cascade); a merge of duplicate findings moves the loser's sources to the
-survivor (a source the survivor already has keeps the survivor's row).
+survivor (a source the survivor already has keeps the survivor's row, with the
+sides the loser's row was seen from).
 
 ## Write path
 
@@ -51,6 +58,14 @@ fingerprint), the command, its step and run (and through it the scan), and
 the sensor. A sensor id that is not one of the tenant's own sensors (a shared
 instance sensor, or any other id) is stored as sender `platform` with no id, so
 a tenant never sees another tenant's or the platform's sensor ids.
+
+From where it was seen comes from the binding of the report
+(`receiptVantage`, `internal/app/ingest/receipt.go`): a command's report takes
+`commands.sensor_position`, the value copied when the sensor took the command,
+and only when that sensor is the one reporting; an unsolicited report takes the
+sensor's position when it is processed; results brought in from a scanner on
+the internet are outside. An upload, a CI run, a connector, a late report and
+one released from quarantine say nothing.
 
 ## Read path
 
@@ -74,6 +89,7 @@ The findings registry (`pkg/domain/vulnerability/finding_fields.go`) has:
 | `seen_in_run_id` | the run's receipt recorded it (created, still detected, reopened, decided), kept 90 days | `ux_ingest_receipts_source` + `pk_finding_ingest_actions` |
 | `seen_by_tool` | the tool reported it, from any channel | `idx_finding_sightings_tool` |
 | `seen_by_channel` | the channel reported it | `idx_finding_sightings_channel` |
+| `seen_from_outside` | a source reported it from the internet; `false` is everything else, also what is not known | `idx_finding_sightings_outside` |
 | `retired_source_only` | every source that reported it is a retired one ([source retirement](source-retirement.md)) | `(tenant_id, finding_id)` |
 
 Each compiles to `findings.id IN (subquery)` with the tenant predicate inside

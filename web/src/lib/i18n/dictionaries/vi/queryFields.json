@@ -129,6 +129,7 @@
   "queryFields.findings.seen_by_scan_id": "Mã định danh của lượt quét đã thấy",
   "queryFields.findings.seen_by_sensor_id": "Mã định danh của sensor đã thấy",
   "queryFields.findings.seen_by_tool": "Một công cụ đã thấy, trong mọi lần ghi nhận",
+  "queryFields.findings.seen_from_outside": "Thấy từ ngoài internet",
   "queryFields.findings.seen_in_run_id": "Mã định danh của lượt quét đã thấy",
   "queryFields.findings.severity": "Critical, high, medium, low hoặc info, vd. severity>=high",
   "queryFields.findings.sla_deadline": "Ngày hết hạn khắc phục",

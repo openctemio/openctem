@@ -255,6 +255,9 @@ export interface RefreshFleetContentResponse {
   skipped: number
 }
 
+/** Inside the network the sensor scans, or outside: on the internet. */
+export type SensorPosition = 'inside' | 'outside'
+
 // Sensor capabilities
 export const SENSOR_CAPABILITIES = [
   'sast',
@@ -307,6 +310,8 @@ export interface Sensor {
    * Absent from older APIs.
    */
   auth_kind?: 'bearer' | 'key_bound'
+  /** Where the sensor stands; absent: not known, never counted as outside. */
+  position?: SensorPosition
   /**
    * When the platform saw this sensor's identity used from two hosts at once
    * (a copied state volume). Absent or null: never.

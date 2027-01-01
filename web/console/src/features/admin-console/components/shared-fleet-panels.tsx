@@ -43,6 +43,7 @@ import {
 import { ListCount, ListToolbarTitle } from '@/features/shared/components/list-title-row'
 import {
   actOnSharedSensor,
+  setSharedSensorPosition,
   useSharedFleet,
   useSharedJobs,
   useSharedQueue,
@@ -54,6 +55,11 @@ import {
 } from '@console/features/admin-console/api/use-shared-fleet'
 import { useFeedRelay } from '@console/features/admin-console/api/use-feed-relay'
 import { THREAT_INTEL_STATUS_URL } from '@console/features/admin-console/components/feed-freshness-banner'
+import {
+  SensorPositionField,
+  usePositionLabel,
+} from '@/features/sensors/components/sensor-position-field'
+import type { SensorPosition } from '@/lib/api/sensor-types'
 import { useAdmin } from '@console/features/admin-console/components/admin-console-shell'
 import {
   TypedAdminConfirmDialog,
@@ -127,6 +133,11 @@ export function SharedFleetPanel({ note }: { note?: ReactNode } = {}) {
     sensor: SharedFleetSensor
     action: SharedSensorAction
   } | null>(null)
+  const [placing, setPlacing] = useState<{
+    sensor: SharedFleetSensor
+    position?: SensorPosition
+  } | null>(null)
+  const positionLabel = usePositionLabel()
 
   // The row menu: the same items in a table row and on a phone card.
   const fleetMenu = useCallback(
@@ -147,6 +158,10 @@ export function SharedFleetPanel({ note }: { note?: ReactNode } = {}) {
                   label: t('admin.sharedFleet.resume'),
                   onClick: () => setActing({ sensor: s, action: 'resume' }),
                 },
+            {
+              label: t('sensors.position.set', 'Set where it stands'),
+              onClick: () => setPlacing({ sensor: s, position: s.position }),
+            },
             {
               label: t('admin.sharedFleet.retire'),
               onClick: () => setActing({ sensor: s, action: 'retire' }),
@@ -246,6 +261,24 @@ export function SharedFleetPanel({ note }: { note?: ReactNode } = {}) {
           ),
       },
       {
+        id: 'position',
+        header: t('admin.sharedFleet.col.position', 'Where it stands'),
+        meta: {
+          kind: 'text',
+          dropOrder: 1,
+          label: t('admin.sharedFleet.col.position', 'Where it stands'),
+        },
+        cell: ({ row }) => (
+          <span
+            className={
+              row.original.position ? 'block truncate' : 'block truncate text-muted-foreground'
+            }
+          >
+            {positionLabel(row.original.position)}
+          </span>
+        ),
+      },
+      {
         accessorKey: 'current_jobs',
         header: t('admin.sharedFleet.col.jobs'),
         meta: {
@@ -280,7 +313,7 @@ export function SharedFleetPanel({ note }: { note?: ReactNode } = {}) {
         cell: ({ row }) => fleetMenu(row.original),
       },
     ],
-    [t, fleetMenu, relays]
+    [t, fleetMenu, relays, positionLabel]
   )
 
   const actionText: Record<
@@ -429,6 +462,47 @@ export function SharedFleetPanel({ note }: { note?: ReactNode } = {}) {
             void fleet.mutate()
           }}
         />
+      )}
+
+      {placing && (
+        <TypedAdminConfirmDialog
+          reasonPlaceholder={t(
+            'admin.sharedFleet.reasonPosition',
+            'The host is in the public cloud, change 2231'
+          )}
+          open
+          onOpenChange={(open) => !open && setPlacing(null)}
+          title={placing.sensor.name}
+          description={
+            <p>
+              {t(
+                'sensors.position.fromNowOn',
+                'For work it takes from now on. What it reported before keeps its label.'
+              )}
+            </p>
+          }
+          confirmLabel={t('common.save', 'Save')}
+          canSubmit={!!placing.position && placing.position !== placing.sensor.position}
+          rideWindow
+          fillReason
+          requireCode
+          onConfirm={async (proof) => {
+            if (!placing.position) return
+            await setSharedSensorPosition(placing.sensor.id, placing.position, proof)
+            toast.success(
+              t('sensors.position.saved', 'Saved where {name} stands', {
+                name: placing.sensor.name,
+              })
+            )
+            setPlacing(null)
+            void fleet.mutate()
+          }}
+        >
+          <SensorPositionField
+            value={placing.position}
+            onChange={(position) => setPlacing({ ...placing, position })}
+          />
+        </TypedAdminConfirmDialog>
       )}
     </>
   )

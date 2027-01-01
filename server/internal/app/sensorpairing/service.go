@@ -1240,6 +1240,9 @@ type ApproveInput struct {
 	// these ranges gets the sensor, else a new zone is created for it, in
 	// the approval transaction (sensors:zones:write).
 	Ranges []string
+	// Position is where the approver says the new sensor stands; empty
+	// leaves it not known.
+	Position sensordom.Position
 }
 
 // Approve binds the request's key to the actor's tenant (a new sensor, or
@@ -1275,6 +1278,9 @@ func (s *Service) Approve(ctx context.Context, actor Actor, id shared.ID, in App
 		return nil, ErrInvalid
 	}
 	if in.Profile != "" && s.hook != nil && !s.hook.ValidProfile(in.Profile) {
+		return nil, ErrInvalid
+	}
+	if !in.Position.IsValid() {
 		return nil, ErrInvalid
 	}
 	now := s.now()
@@ -1321,9 +1327,9 @@ func (s *Service) Approve(ctx context.Context, actor Actor, id shared.ID, in App
 		zones = p.RequestedZoneIDs
 	}
 	if target != nil {
-		// A re-pair keeps the registration: its name, zones and grant.
+		// A re-pair keeps the registration: its name, zones, grant and position.
 		name, zones = target.Name, nil
-		if in.Trusted || len(in.Ranges) > 0 {
+		if in.Trusted || len(in.Ranges) > 0 || in.Position.IsSet() {
 			return nil, ErrInvalid
 		}
 	}
@@ -1351,6 +1357,7 @@ func (s *Service) Approve(ctx context.Context, actor Actor, id shared.ID, in App
 		PairingID: p.ID, CodeHash: p.CodeHash, TenantID: actor.TenantID, ApprovedBy: actor.UserID, Now: now, ConfirmBy: now.Add(ConfirmWindow),
 		SensorID: shared.NewID(), Name: name, Type: in.Type, Hostname: p.HostFacts.Hostname,
 		OS: p.HostFacts.OS, Arch: p.HostFacts.Arch, Version: p.HostFacts.SensorVersion, ZoneIDs: zones, KeyID: shared.NewID(),
+		Position: in.Position,
 	}
 	if s.hook != nil {
 		approval.OnApproved = s.hook.OnApproved(actor.TenantID, profile, grantZones, actor.UserID, in.Trusted)
@@ -1376,7 +1383,7 @@ func (s *Service) Approve(ctx context.Context, actor Actor, id shared.ID, in App
 		}
 		return nil, s.goneOrReplaced(ctx, actor, id, err)
 	}
-	s.onApproved(ctx, actor, res, name, profile, windowOpened)
+	s.onApproved(ctx, actor, res, name, profile, in.Position, windowOpened)
 	if zone != nil {
 		s.auditZone(ctx, actor, zone, res.SensorID, name)
 	}
@@ -1428,7 +1435,7 @@ func (s *Service) claimable(ctx context.Context, actor Actor, id shared.ID, code
 	return p, nil
 }
 
-func (s *Service) onApproved(ctx context.Context, actor Actor, res *sensordom.PairingApprovalResult, name, profile string, stepUpWindow bool) {
+func (s *Service) onApproved(ctx context.Context, actor Actor, res *sensordom.PairingApprovalResult, name, profile string, position sensordom.Position, stepUpWindow bool) {
 	p := res.Pairing
 	action, verb := auditdom.ActionSensorPairingApproved, "paired"
 	if res.Repair {
@@ -1448,6 +1455,9 @@ func (s *Service) onApproved(ctx context.Context, actor Actor, res *sensordom.Pa
 		WithMetadata(metaKeyFingerprint, pairing.KeyFingerprint(p.Thumbprint)).
 		WithMetadata("source_ip", from).WithMetadata("host_facts", p.HostFacts).
 		WithMetadata("grant_profile", profile).WithMetadata("revoked_keys", res.RevokedKeys)
+	if position.IsSet() {
+		ev = ev.WithMetadata("position", string(position))
+	}
 	s.logAudit(ctx, s.auditContext(actor), ev)
 	code := "sensor.paired"
 	if res.Repair {

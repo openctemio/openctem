@@ -726,6 +726,37 @@ relay-command` in compose), which prints one block for that host with a
 platform host, never from the API ([RFC-142](../rfcs/RFC-142-feed-relay.md)
 §2.6).
 
+## Where a sensor stands
+
+`sensors.position` is `inside` (in the network it scans), `outside` (on the
+internet) or NULL, not known. Only people set it:
+
+- approving a new sensor asks it, with Inside the network chosen
+  (`position` of the approval; refused on a re-pair, which keeps its own);
+- `PUT /api/v1/sensors/{id}/position` (`sensors:write`) for an organization's
+  own sensor, audited as `sensor.updated` with the earlier value. Another
+  organization's sensor and a shared one are 404, a revoked one is refused;
+- `POST /api/v1/admin/shared-sensors/{sensor_id}/position` for a shared one
+  (Platform sensors in the console, "Set where it stands"): super admin,
+  reason, route-level step-up, critical audit row
+  `shared_sensor.position_changed` written before the change;
+- an instance enrollment token carries it to the shared sensor that enrolls
+  (`bootstrap-admin sensor-token -position`). `-from-env`, which registers the
+  sensor that comes with an install, means `inside` unless it says otherwise;
+  a relay token leaves it not known.
+
+Sensors from before the column, and sensors an enrollment token approved
+without a person, are not known. That is no reason for attention and no health
+state; the sensor's details offer the link "Set where it stands". Nothing a
+sensor sends (heartbeat, manifest, report) is read for it: a captured sensor
+cannot make its findings look seen from the internet.
+
+The claim of a command copies the value to `commands.sensor_position`
+(`ClaimForSensor`, `ClaimManyForSensor`, `ClaimManyShared`), so a sensor that is
+moved does not change what its running and earlier jobs are labelled. The
+report's [finding sighting](finding-sightings.md) takes it from there. Not known
+never counts as outside, and no exposure or priority figure reads the position.
+
 ## Shared sensors on the tenant plane
 
 Platform sensors become **shared sensors** (instance scope) in every build;

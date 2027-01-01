@@ -235,13 +235,16 @@ type SensorResponse struct {
 	ExecutionMode string   `json:"execution_mode"`
 	Status        string   `json:"status"` // Admin-controlled: active, disabled, revoked
 	// Health is automatic: stored by heartbeats and the heartbeat ladder.
-	Health        string         `json:"health" enums:"unknown,online,late,stale,offline,error"`
-	StatusMessage string         `json:"status_message,omitempty"`
-	APIKeyPrefix  string         `json:"api_key_prefix,omitempty"`
-	Labels        map[string]any `json:"labels,omitempty"`
-	Version       string         `json:"version,omitempty"`
-	Hostname      string         `json:"hostname,omitempty"`
-	IPAddress     string         `json:"ip_address,omitempty"`
+	Health        string `json:"health" enums:"unknown,online,late,stale,offline,error"`
+	StatusMessage string `json:"status_message,omitempty"`
+	// Position is where the sensor stands, as a person said: inside (the network
+	// it scans) or outside (on the internet). Omitted when nobody has said.
+	Position     string         `json:"position,omitempty" enums:"inside,outside"`
+	APIKeyPrefix string         `json:"api_key_prefix,omitempty"`
+	Labels       map[string]any `json:"labels,omitempty"`
+	Version      string         `json:"version,omitempty"`
+	Hostname     string         `json:"hostname,omitempty"`
+	IPAddress    string         `json:"ip_address,omitempty"`
 	// System metrics
 	CPUPercent    float64 `json:"cpu_percent"`
 	MemoryPercent float64 `json:"memory_percent"`
@@ -1275,6 +1278,7 @@ func sensorResponseAt(a *sensor.Sensor, policy sensor.HealthPolicy, now time.Tim
 		Status:        string(a.Status), // Admin-controlled
 		Health:        string(a.Health), // Automatic heartbeat
 		StatusMessage: a.StatusMessage,
+		Position:      string(a.Position),
 		APIKeyPrefix:  keyState.Prefix,
 		Labels:        a.Labels,
 		Version:       health.Version, // one form: "v0.4.2"

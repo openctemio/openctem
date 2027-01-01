@@ -20,6 +20,7 @@ import { useTenant } from '@/context/tenant-provider'
 import type { components } from '@/lib/api/generated/api.types'
 
 import { get, post, put } from './client'
+import type { SensorPosition } from './sensor-types'
 
 type Schemas = components['schemas']
 
@@ -73,6 +74,8 @@ export interface ApprovePairingRequest {
    * ranges, or a new one, in the approval (sensors:zones:write).
    */
   ranges?: string[]
+  /** Where the new sensor stands; not sent for a re-pair, which keeps its own. */
+  position?: SensorPosition
 }
 
 /** Why an administrator re-pairs a sensor (required with repair_sensor_id). */

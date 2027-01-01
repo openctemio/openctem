@@ -35,12 +35,16 @@ vi.mock('next/dynamic', async () => {
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }))
 const phone = vi.hoisted(() => ({ value: false }))
 vi.mock('@/hooks/use-mobile', () => ({ useIsMobile: () => phone.value }))
-const update = vi.hoisted(() => ({ trigger: vi.fn(async () => ({})) }))
+const update = vi.hoisted(() => ({
+  trigger: vi.fn(async () => ({})),
+  position: vi.fn(async () => ({})),
+}))
 vi.mock('@/lib/api/sensor-hooks', () => ({
   SENSOR_REFRESH_MS: 15000,
   useSensor: () => ({ data: undefined }),
   useUpdateSensor: () => ({ trigger: update.trigger, isMutating: false }),
   invalidateSensorsCache: vi.fn(async () => undefined),
+  setSensorPosition: update.position,
   useSensorCommands: () => ({ data: { data: jobs.list }, isLoading: false }),
   useSensorHeartbeatHistory: () => ({ data: undefined }),
   useSensorConfigReport: () => ({
@@ -213,6 +217,31 @@ describe('SensorDetailSheet', () => {
     expect(within(health).getByText('Heartbeat')).toBeInTheDocument()
     expect(within(health).getByText(/Expires in 6 days/)).toBeInTheDocument()
     expect(within(health).getByText(/v0.4.2, the latest release/)).toBeInTheDocument()
+  })
+
+  describe('where the sensor stands', () => {
+    it('says Not known for an existing sensor and asks without choosing an answer', async () => {
+      perms.granted.add('sensors:write')
+      open()
+      expect(screen.getByText('Not known')).toBeInTheDocument()
+      await userEvent.click(screen.getByRole('button', { name: 'Set where it stands' }))
+      const question = await screen.findByRole('radiogroup', {
+        name: 'Where does this sensor stand?',
+      })
+      for (const r of within(question).getAllByRole('radio')) expect(r).not.toBeChecked()
+      const save = screen.getByRole('button', { name: 'Save' })
+      expect(save).toBeDisabled()
+      await userEvent.click(within(question).getByRole('radio', { name: 'Inside the network' }))
+      await userEvent.click(save)
+      expect(update.position).toHaveBeenCalledWith(sensor.id, 'inside')
+    })
+
+    it('shows the answer, and no way to change it without the permission', () => {
+      open({ sensor: { ...sensor, position: 'outside' } })
+      expect(screen.getByText('On the internet')).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Set where it stands' })).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Change' })).toBeNull()
+    })
   })
 
   it('explains a legacy rda_ key next to the key', () => {

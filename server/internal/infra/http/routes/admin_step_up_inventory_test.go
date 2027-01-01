@@ -182,6 +182,7 @@ var adminWriteInventory = map[string]struct {
 	"POST /api/v1/admin/shared-sensors/{sensor_id}/disable":                  {stepUpRoute, "stops a shared sensor taking jobs"},
 	"POST /api/v1/admin/shared-sensors/{sensor_id}/enable":                   {stepUpRoute, "lets a shared sensor take every organization's jobs again"},
 	"POST /api/v1/admin/shared-sensors/{sensor_id}/revoke":                   {stepUpRoute, "revokes a shared sensor for good"},
+	"POST /api/v1/admin/shared-sensors/{sensor_id}/position":                 {stepUpRoute, "says where a shared sensor stands: its results may count as the view from outside"},
 	"POST /api/v1/admin/shared-sensors/jobs/{job_id}/view":                   {routine, "reads a job's targets and logs; changes nothing; reason required, ops_admin+, rate-limited, audited high before data is returned"},
 	"PUT /api/v1/admin/settings/shared-sensor-internal-zones/":               {stepUpRoute, "whether shared sensors may scan internal zones"},
 	"PUT /api/v1/admin/settings/shared-sensor-anomaly/":                      {stepUpRoute, "shared sensor anomaly alert thresholds"},

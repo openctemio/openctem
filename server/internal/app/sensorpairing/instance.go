@@ -68,6 +68,8 @@ type IssueInstanceTokenInput struct {
 	TTL       time.Duration
 	IP        string
 	UserAgent string
+	// Position is where the shared sensor that enrolls with it stands.
+	Position sensordom.Position
 }
 
 // IssuedInstanceToken is the answer: Token is shown once and never stored.
@@ -112,9 +114,13 @@ func (s *Service) storeInstanceToken(ctx context.Context, token string, in Issue
 		return nil, fmt.Errorf("%w: the lifetime must be between %s and %s", shared.ErrValidation,
 			MinInstanceTokenTTL, sensordom.MaxInstanceTokenTTL)
 	}
+	if !in.Position.IsValid() {
+		return nil, fmt.Errorf("%w: the position must be inside or outside", shared.ErrValidation)
+	}
 	now := s.now().UTC().Truncate(time.Second)
 	t := &sensordom.InstanceEnrollmentToken{ID: shared.NewID(), TokenHash: s.instanceTokenHash(token),
-		Name: sanitizeName(in.Name), Reason: reason, CreatedByEmail: actorBootstrap, CreatedAt: now, ExpiresAt: now.Add(ttl)}
+		Name: sanitizeName(in.Name), Reason: reason, CreatedByEmail: actorBootstrap, CreatedAt: now, ExpiresAt: now.Add(ttl),
+		Position: in.Position}
 	if in.Actor != nil {
 		id := in.Actor.ID()
 		t.CreatedBy, t.CreatedByEmail = &id, in.Actor.Email()
@@ -124,7 +130,7 @@ func (s *Service) storeInstanceToken(ctx context.Context, token string, in Issue
 	}
 	s.writeAdminAudit(ctx, in.Actor, t.CreatedByEmail, admin.AuditActionInstanceTokenCreate,
 		admin.ResourceTypeInstanceEnrollmentToken, &t.ID, t.Name, in.IP, in.UserAgent,
-		map[string]any{"reason": reason, "expires_at": t.ExpiresAt, "name": t.Name})
+		map[string]any{"reason": reason, "expires_at": t.ExpiresAt, "name": t.Name, "position": string(t.Position)})
 	return &IssuedInstanceToken{ID: t.ID, Token: token, Name: t.Name, ExpiresAt: t.ExpiresAt}, nil
 }
 

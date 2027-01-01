@@ -8,6 +8,7 @@ package ingestreceipt
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -67,6 +68,46 @@ const MaxSightingsPerFinding = 64
 // tenant's row.
 const SharedSensorSender = "platform"
 
+// Vantage is where a report was made, as far as its binding can tell.
+type Vantage string
+
+const (
+	// VantageUnknown: not a sensor's report, or one whose sensor may have
+	// been moved since it was made.
+	VantageUnknown Vantage = ""
+	// VantageSensor: where the sensor stood. For a command it is the position
+	// copied to the command when the sensor took it, and nothing else; for an
+	// unsolicited report it is the sensor's position now.
+	VantageSensor Vantage = "sensor"
+	// VantageOutside: brought in from a scanner on the internet.
+	VantageOutside Vantage = "outside"
+)
+
+// Values of Sighting.ScannedFrom.
+const (
+	ScannedFromInside  = "inside"
+	ScannedFromOutside = "outside"
+	ScannedFromUnknown = "unknown"
+)
+
+// ScannedFrom says from where the source reported the finding: inside,
+// outside, both (the sensor was moved), or unknown for a sensor whose
+// position was not set at the time. nil for a source that is not a sensor and
+// was not brought in from the internet.
+func (s *Sighting) ScannedFrom() []string {
+	var out []string
+	if s.OutsideSeenAt != nil {
+		out = append(out, ScannedFromOutside)
+	}
+	if s.InsideSeenAt != nil {
+		out = append(out, ScannedFromInside)
+	}
+	if out == nil && slices.Contains(SensorChannels(), s.Channel) {
+		out = append(out, ScannedFromUnknown)
+	}
+	return out
+}
+
 // Sighting is one source of one finding.
 type Sighting struct {
 	Channel     Channel
@@ -90,6 +131,10 @@ type Sighting struct {
 	LastCommandID  *shared.ID
 	FirstReceiptID *shared.ID
 	Backfilled     bool
+	// InsideSeenAt and OutsideSeenAt are the last time the source reported
+	// the finding from inside the network and from the internet.
+	InsideSeenAt  *time.Time
+	OutsideSeenAt *time.Time
 }
 
 // SightingReader reads the sightings of a finding.

@@ -2,7 +2,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
-import { actOnSharedSensor } from '../api/use-shared-fleet'
+import { actOnSharedSensor, setSharedSensorPosition } from '../api/use-shared-fleet'
 import { SharedFleetMobileCard, SharedFleetPanel } from '../components/shared-fleet-panels'
 
 const state = vi.hoisted(() => ({
@@ -34,6 +34,7 @@ vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 vi.mock('../api/use-shared-fleet', async (orig) => ({
   ...(await orig<typeof import('../api/use-shared-fleet')>()),
   actOnSharedSensor: vi.fn(),
+  setSharedSensorPosition: vi.fn(async () => undefined),
   useSharedFleet: () => ({
     isLoading: false,
     mutate: vi.fn(),
@@ -123,6 +124,34 @@ describe('SharedFleetPanel', () => {
     // The same typed confirmation as before: nothing is sent until it is filled.
     expect(await screen.findByRole('dialog')).toBeInTheDocument()
     expect(actOnSharedSensor).not.toHaveBeenCalled()
+  })
+})
+
+describe('where a shared sensor stands', () => {
+  it('shows Not known, chooses nothing for the administrator, and sends the answer with its proof', async () => {
+    state.role = 'super_admin'
+    const user = userEvent.setup()
+    render(<SharedFleetPanel />)
+    expect(
+      within(screen.getByRole('table', { name: 'Sensors' })).getByText('Not known')
+    ).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'Actions for the sensor shared-eu-1' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Set where it stands' }))
+    const dialog = await screen.findByRole('dialog')
+    for (const r of within(dialog).getAllByRole('radio')) expect(r).not.toBeChecked()
+    await user.clear(within(dialog).getByLabelText(/reason/i))
+    await user.type(within(dialog).getByLabelText(/reason/i), 'host is in the public cloud')
+    const code = within(dialog).queryByLabelText(/code/i)
+    if (code) await user.type(code, '123456')
+    const save = within(dialog).getByRole('button', { name: 'Save' })
+    expect(save).toBeDisabled()
+    await user.click(within(dialog).getByRole('radio', { name: 'On the internet' }))
+    await user.click(save)
+    expect(setSharedSensorPosition).toHaveBeenCalledWith(
+      's1',
+      'outside',
+      expect.objectContaining({ reason: 'host is in the public cloud' })
+    )
   })
 })
 

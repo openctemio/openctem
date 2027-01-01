@@ -129,6 +129,7 @@
   "queryFields.findings.seen_by_scan_id": "Identifier of a scan that saw it",
   "queryFields.findings.seen_by_sensor_id": "Identifier of a sensor that saw it",
   "queryFields.findings.seen_by_tool": "A tool that saw it, among all sightings",
+  "queryFields.findings.seen_from_outside": "Seen from the internet",
   "queryFields.findings.seen_in_run_id": "Identifier of a scan run that saw it",
   "queryFields.findings.severity": "Critical, high, medium, low or info, e.g. severity>=high",
   "queryFields.findings.sla_deadline": "Remediation deadline date",

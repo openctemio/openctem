@@ -58,6 +58,7 @@ export const PAGE_FILTER_FIELDS: readonly string[] = [
   'seen_by_channel',
   'seen_by_scan_id',
   'seen_by_sensor_id',
+  'seen_from_outside',
   'seen_in_run_id',
   'severity',
   'sla_deadline',

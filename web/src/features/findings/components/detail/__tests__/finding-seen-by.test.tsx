@@ -87,6 +87,25 @@ describe('FindingSeenBy', () => {
     expect(screen.getAllByText('3 times')).toHaveLength(2)
   })
 
+  it('says from where each source reported it, and never guesses', () => {
+    mockData = {
+      data: [
+        sighting({ sender: 'a', scanned_from: ['outside', 'inside'] }),
+        sighting({ sender: 'b', scanned_from: ['unknown'] }),
+        sighting({ sender: 'c', channel: 'upload' }),
+      ],
+    }
+    render(<FindingSeenBy findingId="f-1" />)
+    const [moved, unset, upload] = within(screen.getByTestId('finding-seen-by')).getAllByRole(
+      'listitem'
+    )
+    expect(moved).toHaveTextContent('Scanned from the internet')
+    expect(moved).toHaveTextContent('Scanned from inside the network')
+    expect(unset).toHaveTextContent('Not known where this was scanned from')
+    expect(unset).not.toHaveTextContent('Scanned from the internet')
+    expect(upload).not.toHaveTextContent(/scanned from/i)
+  })
+
   it('labels a backfilled source and a shared platform sensor without an id', () => {
     mockData = { data: [sighting({ channel: 'sensor', sender: 'platform', backfilled: true })] }
     render(<FindingSeenBy findingId="f-1" />)
