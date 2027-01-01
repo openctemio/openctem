@@ -12,6 +12,8 @@ import { fileURLToPath } from 'node:url'
 
 import type { NextConfig } from 'next'
 
+import { MOVED_CONSOLE_ADDRESSES } from './src/features/admin-console/config/moved-addresses'
+
 /** web/: the root that holds node_modules and the shared source. */
 const webRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -49,6 +51,14 @@ const nextConfig: NextConfig = {
   // Trace and bundle from web/, so the shared source and packages resolve.
   outputFileTracingRoot: webRoot,
   turbopack: { root: webRoot, resolveAlias: EXTENSION_ALIASES },
+
+  async redirects() {
+    return Object.entries(MOVED_CONSOLE_ADDRESSES).map(([source, destination]) => ({
+      source,
+      destination,
+      permanent: true,
+    }))
+  },
 
   /**
    * Response headers of every console response. The per-request nonce CSP is

@@ -45,7 +45,7 @@ describe('where the console says that the data is out of date', () => {
   }
 
   it('is one line on Threat intelligence that opens to the cause, not an alarm', () => {
-    show('/system/threat-intel')
+    show('/system/vulnerability-data')
     const line = screen.getByTestId('feed-freshness-banner')
     expect(line).not.toHaveAttribute('open')
     expect(line).toHaveTextContent(/no data has been loaded yet/)
@@ -58,7 +58,7 @@ describe('where the console says that the data is out of date', () => {
     expect(screen.queryByTestId('feed-freshness-banner')).toBeNull()
     expect(screen.getByRole('link', { name: 'Vulnerability data is out of date' })).toHaveAttribute(
       'href',
-      '/system/threat-intel'
+      '/system/vulnerability-data'
     )
   })
 
@@ -67,7 +67,7 @@ describe('where the console says that the data is out of date', () => {
     expect(screen.queryByTestId('feed-freshness-banner')).toBeNull()
     expect(screen.queryByTestId('feed-freshness-mark')).toBeNull()
     expect(buildFeedAttention({ stale: true })).toMatchObject([
-      { id: 'feeds-stale', href: '/system/threat-intel' },
+      { id: 'feeds-stale', href: '/system/vulnerability-data' },
     ])
   })
 
