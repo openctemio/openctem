@@ -171,7 +171,7 @@ export function UnlockFields({
             rows={2}
             required
           />
-          <p className="text-xs text-muted-foreground">
+          <p className="text-cap text-muted-foreground">
             {t(
               'admin.confirm.reasonHint',
               'At least {min} characters. Kept in the administrator audit log.',
@@ -200,7 +200,7 @@ export function UnlockFields({
           hint={hint}
         />
       ) : (
-        <p className="text-sm text-muted-foreground" role={unlock.error ? 'alert' : undefined}>
+        <p className="text-dense text-muted-foreground" role={unlock.error ? 'alert' : undefined}>
           {unlock.error ??
             t(
               'admin.unlockAndConfirm.keyOnly',

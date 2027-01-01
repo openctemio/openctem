@@ -399,7 +399,7 @@ func TestUnlockConfirm_LockAndSignOutRemoveIt_DB(t *testing.T) {
 	}
 	// The row itself: the next unlock would replace a confirmation left behind.
 	var left int
-	if err := h.db.QueryRow(`SELECT count(*) FROM admin_sessions WHERE admin_id = $1
+	if err := h.db.QueryRowContext(context.Background(), `SELECT count(*) FROM admin_sessions WHERE admin_id = $1
 		AND (fresh_step_up_at IS NOT NULL OR fresh_step_up_action IS NOT NULL OR fresh_step_up_target IS NOT NULL)`,
 		c.a.ID().String()).Scan(&left); err != nil {
 		t.Fatal(err)
@@ -460,7 +460,7 @@ func TestUnlockConfirm_AuditLogNeverHoldsTheDialogsValue_DB(t *testing.T) {
 	_, _ = c.act(ownerPath(org), `{}`, nonce)
 
 	var unlocks, leaked int
-	if err := h.db.QueryRow(`SELECT count(*) FILTER (WHERE request_body #>> '{confirm,action}' = $2),
+	if err := h.db.QueryRowContext(context.Background(), `SELECT count(*) FILTER (WHERE request_body #>> '{confirm,action}' = $2),
 		count(*) FILTER (WHERE position($3 in row_to_json(l)::text) > 0)
 		FROM admin_audit_logs l WHERE admin_id = $1`, c.a.ID().String(), ownerAction, nonce).Scan(&unlocks, &leaked); err != nil {
 		t.Fatal(err)
