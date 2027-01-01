@@ -38,7 +38,8 @@ import (
 // MCPWorkReaders are the services behind the parts of a finding and my_work.
 // Every method is tenant-scoped; ListTasks and the queues also apply the
 // caller's data scope. ListFindingApprovals, List and FindingLinks do not:
-// they are called only for a finding the caller already read.
+// they are called only for a finding the caller already read. Neither does
+// ListByIDs: what it returns is opened as the caller before it is answered.
 type MCPWorkReaders struct {
 	Approvals mcpApprovalReader
 	Retests   mcpRetestReader
@@ -56,6 +57,9 @@ type mcpApprovalReader interface {
 
 type mcpRetestReader interface {
 	List(ctx context.Context, tenantID, findingID shared.ID, limit int) ([]*retestdom.Retest, error)
+	// ListByIDs returns the retests of the tenant among ids. It applies no
+	// data scope: the caller opens each finding as the person.
+	ListByIDs(ctx context.Context, tenantID shared.ID, ids []shared.ID) ([]*retestdom.Retest, error)
 }
 
 type mcpTicketReader interface {
