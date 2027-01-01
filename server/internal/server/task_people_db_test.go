@@ -63,7 +63,7 @@ func TestAccessThroughATaskEndsWithTheTask(t *testing.T) {
 		"handed over": {end: func(_ mcpPerson, task, _ string) {
 			change(task, map[string]any{"assignee_user_id": other.id.String(), "confirm_owner_access": true})
 		}},
-		"cancelled": {end: func(_ mcpPerson, task, _ string) { change(task, map[string]any{"cancel": true}) }},
+		"cancelled": {end: func(_ mcpPerson, task, _ string) { change(task, map[string]any{"cancel": true, "note": "not needed"}) }},
 		"left the team": {team: true, end: func(p mcpPerson, _, team string) {
 			if code, out := r.call(r.tokenA, http.MethodDelete, "/api/v1/groups/"+team+"/members/"+p.id.String(), nil); code >= 300 {
 				t.Fatalf("leave the team: %d %.400s", code, out)
@@ -183,13 +183,15 @@ func TestFindingTimelineNamesPeopleWithoutAddresses(t *testing.T) {
 	r.allowDetails(r.tenantA, reader)
 	app := r.act(reader, "get_finding", map[string]any{"finding_id": r.findingIn, "include": []string{"history", "comments"}})
 	if !strings.Contains(app, "parts") || strings.Contains(app, address) {
-		t.Errorf("the MCP history: %.900s", app)
+		t.Errorf("the MCP history: %s", app)
 	}
 }
 
 func TestMCP_ReportFixNeverConfirms(t *testing.T) {
 	r := newMCPRequestRig(t)
 	p := r.person(r.tenantA, r.slugA, "fixer", workScopes...)
+	// A new connection follows its person; the rig stores the older kind.
+	r.exec(`UPDATE mcp_oauth_grants SET reach_follows_person = true WHERE user_id = $1`, p.id.String())
 	confirmed := r.seedFinding(r.tenantA, r.assetIn)
 	fresh := r.seedFinding(r.tenantA, r.assetIn)
 	r.exec(`UPDATE findings SET status = 'new' WHERE id = $1`, fresh)

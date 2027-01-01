@@ -224,6 +224,7 @@ func TestRemediationAssigneeReportNeedsEveryFindingInScope_DB(t *testing.T) {
 	task := h.task("ar-partly", f)
 	h.exec(`INSERT INTO remediation_task_members (tenant_id, task_id, finding_id, role, join_source)
 		VALUES ($1, $2, $3, 'primary', 'manual')`, h.tenant.String(), task.String(), h.finding(h.assetB).String())
+	h.exec(`UPDATE remediation_tasks SET member_count = 2, open_count = 2 WHERE id = $1`, task.String())
 	h.assign(task, &h.memberA, nil)
 	// Holding the task opens its findings, never an asset hidden from the
 	// person (here: of a private program they are not in).
