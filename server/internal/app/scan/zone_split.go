@@ -23,6 +23,7 @@ import (
 
 	"github.com/openctemio/openctem/server/pkg/domain/scanrun"
 	"github.com/openctemio/openctem/server/pkg/domain/scanzone"
+	scopedom "github.com/openctemio/openctem/server/pkg/domain/scope"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
@@ -92,6 +93,12 @@ func (s *Service) triggerZoneSplit(ctx context.Context, base workflowRunInput, r
 		return nil, err
 	}
 	started := 0
+	var sent, refused []string
+	for _, g := range groups {
+		if findGroupEntry(listed, g)[splitKeyStatus] == splitGroupRefused {
+			refused = append(refused, g.Targets...)
+		}
+	}
 	for i, c := range admitted {
 		c.in.parent = parent
 		c.in.runContext[scanrun.RunContextKeyZoneSplit] = childSplitInfo(parent, c.group, i+1, len(admitted))
@@ -101,11 +108,21 @@ func (s *Service) triggerZoneSplit(ctx context.Context, base workflowRunInput, r
 			s.logger.Warn("failed to start a zone run of a split workflow run", "run_id", parent.ID.String(),
 				"zone", logger.SanitizeValue(zoneLabel(c.group)), "error", logger.SanitizeError(err))
 			entry[splitKeyStatus], entry[splitKeyReason] = splitGroupRefused, splitStartFailedReason
+			refused = append(refused, c.group.Targets...)
 			continue
 		}
 		started++
+		sent = append(sent, c.group.Targets...)
 		entry[splitKeyStatus], entry[splitKeyRunID] = splitGroupStarted, run.ID.String()
 	}
+	// The parent records the whole picture: what the zone runs took, what no
+	// zone covers and the groups that were refused.
+	record := runTargets(base.sc, sent, base.resolved, &zonePlan{Uncovered: uncovered})
+	if len(refused) > 0 {
+		record.LeftOut = append(record.LeftOut, scopedom.LeftOut{Decision: scopedom.DecisionRefused,
+			Reason: leftOutZoneRefused, Count: len(refused), Names: refused})
+	}
+	s.recordScopeSnapshot(ctx, parent, record)
 	parent.Context[scanrun.RunContextKeyZoneSplit] = map[string]any{splitKeyGroups: listed}
 	if err := s.runRepo.Update(ctx, parent); err != nil {
 		s.logger.Warn("failed to record the zone runs of a split run", "run_id", parent.ID.String(), "error", err)
@@ -159,6 +176,7 @@ func (s *Service) createSplitParent(ctx context.Context, base workflowRunInput, 
 	_ = recordZonePlan(plan, runContext)
 	runContext[scanrun.RunContextKeyZoneSplit] = map[string]any{splitKeyGroups: listed}
 
+	s.expectScopeRecord(runContext)
 	parent, err := scanrun.NewRun(base.template.ID, sc.TenantID, nil, base.triggerType, base.triggeredBy, runContext)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create scan run: %w", err)

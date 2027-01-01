@@ -132,6 +132,7 @@ func (s *Service) triggerConnectorScan(ctx context.Context, sc *scan.Scan, resol
 	}
 
 	quickScanTemplateID, _ := shared.IDFromString(QuickScanTemplateID)
+	s.expectScopeRecord(runContext)
 	run, err := scanrun.NewRun(quickScanTemplateID, sc.TenantID, nil, triggerType, triggeredBy, runContext)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create run: %w", err)
@@ -147,6 +148,7 @@ func (s *Service) triggerConnectorScan(ctx context.Context, sc *scan.Scan, resol
 	if err := s.runRepo.CreateRunIfUnderLimit(ctx, run, MaxConcurrentRunsPerScan, MaxConcurrentRunsPerTenant); err != nil {
 		return nil, err
 	}
+	s.recordScopeSnapshot(ctx, run, connectorRunTargets(sc, resolved, gated))
 	stepRun := s.newSingleScanStepRun(ctx, run)
 
 	bk := map[string]string{"run_id": run.ID.String(), "scan_id": sc.ID.String()}

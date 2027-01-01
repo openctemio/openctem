@@ -19,12 +19,16 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
-// RunScopeSnapshots reads a run's snapshot (*postgres.ScopeSnapshotRepository).
+// RunScopeSnapshots reads what a run recorded about its scope
+// (*postgres.ScopeSnapshotRepository).
 type RunScopeSnapshots interface {
 	GetForRun(ctx context.Context, tenantID, runID shared.ID) (*postgres.RunSnapshot, error)
+	DecisionsForRun(ctx context.Context, tenantID, runID shared.ID) (*postgres.RunDecisionsRecord, error)
+	AssetNameVisibility(ctx context.Context, tenantID shared.ID, scope *shared.DataScope, names []string) (map[string]bool, error)
 }
 
-// SetScopeSnapshots wires GET /scan-runs/{id}/scope-snapshot.
+// SetScopeSnapshots wires GET /scan-runs/{id}/scope-snapshot and
+// /scope-decisions.
 func (h *ScanWorkflowHandler) SetScopeSnapshots(s RunScopeSnapshots) { h.scopeSnapshots = s }
 
 // RunScopeSnapshotResponse is a run's scope snapshot.

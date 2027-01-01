@@ -574,6 +574,7 @@ func (s *Service) admitWorkflowRun(ctx context.Context, in *workflowRunInput) er
 // schedules its first steps.
 func (s *Service) startWorkflowRun(ctx context.Context, in *workflowRunInput) (*scanrun.Run, error) {
 	sc, template, steps := in.sc, in.template, in.steps
+	s.expectScopeRecord(in.runContext)
 	run, err := scanrun.NewRun(template.ID, sc.TenantID, nil, in.triggerType, in.triggeredBy, in.runContext)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create scan run: %w", err)
@@ -601,7 +602,13 @@ func (s *Service) startWorkflowRun(ctx context.Context, in *workflowRunInput) (*
 	if err := s.runRepo.CreateRunIfUnderLimit(ctx, run, MaxConcurrentRunsPerScan, MaxConcurrentRunsPerTenant); err != nil {
 		return nil, err // Error already includes proper domain error for limit exceeded
 	}
-	s.recordScopeSnapshot(ctx, run, in.targets)
+	// A zone child records its own targets; what was left out is on the
+	// parent.
+	record := scopedom.RunTargets{Targets: in.targets}
+	if in.parent == nil {
+		record = runTargets(sc, in.targets, in.resolved, in.plan)
+	}
+	s.recordScopeSnapshot(ctx, run, record)
 
 	// Create step runs
 	for _, step := range steps {
@@ -792,6 +799,7 @@ func (s *Service) triggerSingleScan(ctx context.Context, sc *scan.Scan, triggerT
 	quickScanTemplateID, _ := shared.IDFromString(QuickScanTemplateID)
 
 	// Create a scan run using the system template
+	s.expectScopeRecord(runContext)
 	run, err := scanrun.NewRun(quickScanTemplateID, sc.TenantID, nil, triggerType, triggeredBy, runContext)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create run: %w", err)
@@ -809,7 +817,7 @@ func (s *Service) triggerSingleScan(ctx context.Context, sc *scan.Scan, triggerT
 	if err := s.runRepo.CreateRunIfUnderLimit(ctx, run, MaxConcurrentRunsPerScan, MaxConcurrentRunsPerTenant); err != nil {
 		return nil, err // Error already includes proper domain error for limit exceeded
 	}
-	s.recordScopeSnapshot(ctx, run, resolved.Targets)
+	s.recordScopeSnapshot(ctx, run, runTargets(sc, resolved.Targets, resolved, plan))
 
 	// A single scan still needs a step run. The completion machinery
 	// (OnStepCompleted / OnStepFailed) works by looking the step up on the run
