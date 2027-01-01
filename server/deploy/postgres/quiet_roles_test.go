@@ -171,8 +171,15 @@ func (q *quietDB) dropRoles(roles ...string) {
 		}
 		_ = db.Close()
 	}
+	// Dropping a role needs the superuser: the merge queue runs the tests as
+	// the least-privilege app role.
+	root, err := sql.Open("postgres", testdb.AdminURL())
+	if err != nil {
+		return
+	}
+	defer func() { _ = root.Close() }()
 	for _, r := range roles {
-		_, _ = q.root.ExecContext(c, `DROP ROLE IF EXISTS `+r)
+		_, _ = root.ExecContext(c, `DROP ROLE IF EXISTS `+r)
 	}
 }
 
