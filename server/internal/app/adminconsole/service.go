@@ -218,7 +218,8 @@ type AccountDirectory interface {
 	// self-registration, possibly an attacker who guessed the email) owns its
 	// password and would become the administrator.
 	CreateInvitedAccount(ctx context.Context, email, name string, ttl time.Duration) (userID shared.ID, inv Invitation, err error)
-	// AccountActive reports whether the linked account can still sign in.
+	// AccountActive reports whether the linked account is active (not suspended,
+	// deactivated or removed); a temporary sign-in pause keeps it active.
 	AccountActive(ctx context.Context, userID shared.ID) (bool, error)
 	// ChangePassword changes the account's password after checking the current
 	// one, and ends all of its /login sessions.
@@ -709,8 +710,8 @@ func (s *Service) AuthenticateSession(ctx context.Context, token string) (*admin
 	return a, sess, nil
 }
 
-// accountActive reports whether the administrator's linked account can still
-// sign in. Suspending or deactivating the account ends console access on the
+// accountActive reports whether the administrator's linked account is still
+// active. Suspending or deactivating the account ends console access on the
 // next request, not when the console session expires. An unlinked
 // administrator has no way in.
 func (s *Service) accountActive(ctx context.Context, a *admin.AdminUser) bool {
