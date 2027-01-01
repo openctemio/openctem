@@ -251,7 +251,7 @@ func (f *companyFixture) factor(u *userdom.User) *mfa.Factor {
 
 func (f *companyFixture) unlock(u *userdom.User) {
 	f.t.Helper()
-	f.exec(`UPDATE users SET failed_login_attempts = 0, locked_until = NULL WHERE id = $1`, u.ID().String())
+	f.exec(`UPDATE sign_in_doors SET failures = 0, locked_until = NULL WHERE user_id = $1`, u.ID().String())
 }
 
 func TestOwnerSetsUpCode_NeedsNewSignInAndMail(t *testing.T) {
@@ -286,7 +286,7 @@ func TestOwnerSetsUpCode_NeedsNewSignInAndMail(t *testing.T) {
 		t.Fatal("another person's code accepted")
 	}
 	for i := 0; i < mfa.ProofMaxAttempts; i++ {
-		f.unlock(u) // the tries also count towards the account lockout
+		f.unlock(u) // the tries also pause the person's own checks
 		if _, err := f.begin(u, s, SetupProof{EmailCode: wrong}); !errors.Is(err, ErrSetupCodeInvalid) {
 			t.Fatalf("wrong code: %v", err)
 		}

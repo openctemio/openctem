@@ -19,7 +19,7 @@ describe('stepUpProofErrorMessage on a locked account', () => {
       params: { until: until.toISOString() },
     })
     const msg = stepUpProofErrorMessage(tEn, err)
-    expect(msg).toContain('Too many attempts on this account. Try again after')
+    expect(msg).toContain('Too many wrong tries. Try again after')
     expect(msg).toContain(formatLockedUntil(until.toISOString()) as string)
   })
 
