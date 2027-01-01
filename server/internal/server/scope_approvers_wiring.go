@@ -172,12 +172,13 @@ type scanApprovalHoldMailer struct {
 	tenants *postgres.TenantRepository
 }
 
-func (m scanApprovalHoldMailer) NotifyScanApprovalHold(ctx context.Context, tenantID shared.ID, to, name string, mode scangov.Mode, until time.Time, last bool) {
+func (m scanApprovalHoldMailer) NotifyScanApprovalHold(ctx context.Context, tenantID shared.ID, to, name string, mode scangov.Mode, until time.Time, last bool) error {
 	t, err := m.tenants.GetByID(ctx, tenantID)
-	if err != nil || t == nil {
-		return // the in-app notice was delivered
+	if err != nil {
+		return err
 	}
 	m.email.NotifyScanApprovalHold(ctx, to, name, t.Name(), mode, until, last)
+	return nil
 }
 
 // scopePolicyMailer emails the other platform administrators when the scan

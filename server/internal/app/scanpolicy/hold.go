@@ -18,6 +18,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
@@ -39,8 +40,21 @@ const scanApprovalPage = "/settings/scanning/scan-approval"
 type Hold struct {
 	TenantID shared.ID
 	Until    time.Time
-	// Notices is how many of the two notices the owners got.
+	// Notices is how many of the two notices every owner got.
 	Notices int
+	// Told is who got the notice that is being sent, and how (holdTold).
+	Told []string
+}
+
+// The two ways an owner is told.
+const (
+	holdByApp  = "app"
+	holdByMail = "mail"
+)
+
+// holdTold is the record that one owner got one notice in one way.
+func holdTold(notice int, channel string, owner shared.ID) string {
+	return fmt.Sprintf("%d:%s:%s", notice, channel, owner)
 }
 
 // HoldStore keeps the holds (tenants.scan_approval_held_until).
@@ -48,7 +62,9 @@ type HoldStore interface {
 	// GetHold returns when the organization's hold ends (nil: no hold).
 	GetHold(ctx context.Context, tenantID shared.ID) (*time.Time, error)
 	ListHolds(ctx context.Context) ([]Hold, error)
-	SetHoldNotices(ctx context.Context, tenantID shared.ID, notices int) error
+	// SaveHoldNotices stores how many notices every owner got and who got
+	// the one that is being sent.
+	SaveHoldNotices(ctx context.Context, tenantID shared.ID, notices int, told []string) error
 	ClearHold(ctx context.Context, tenantID shared.ID) error
 }
 
@@ -62,9 +78,10 @@ type HoldInApp interface {
 	Notify(ctx context.Context, params notificationdom.NotificationParams) error
 }
 
-// HoldMailer emails an owner about the hold (asynchronous).
+// HoldMailer emails an owner about the hold. The delivery is asynchronous: an
+// error means that no delivery was started.
 type HoldMailer interface {
-	NotifyScanApprovalHold(ctx context.Context, tenantID shared.ID, ownerEmail, ownerName string, mode scangov.Mode, until time.Time, last bool)
+	NotifyScanApprovalHold(ctx context.Context, tenantID shared.ID, ownerEmail, ownerName string, mode scangov.Mode, until time.Time, last bool) error
 }
 
 // HoldAuditor writes the organization's own audit log.
@@ -166,32 +183,75 @@ func (s *Service) settleHold(ctx context.Context, st HoldStore, h Hold) (bool, e
 	if h.Notices >= due {
 		return false, nil
 	}
-	owners, err := s.tellHeldOwners(ctx, h, next, due == 2)
-	if err != nil {
+	if err := s.tellHeldOwners(ctx, st, &h, next, due); err != nil {
 		return false, err
 	}
-	if err := st.SetHoldNotices(ctx, h.TenantID, due); err != nil {
-		return false, err
-	}
-	// Last, so that a run that is tried again never sends an e-mail twice.
-	s.mailHeldOwners(ctx, h, owners, next, due == 2)
-	return true, nil
+	return true, st.SaveHoldNotices(ctx, h.TenantID, due, nil)
 }
 
-// tellHeldOwners tells every active owner in the app and returns them. An
-// error means that not all were told: the notice is sent again at the next
-// run.
-func (s *Service) tellHeldOwners(ctx context.Context, h Hold, next scangov.Mode, last bool) ([]ssochange.OwnerContact, error) {
+// tellHeldOwners tells every active owner in the app and by e-mail. Each owner
+// and each way stands alone: one that fails does not stop the others, and only
+// what failed is sent again at the next run. An error means that something is
+// left to send.
+func (s *Service) tellHeldOwners(ctx context.Context, st HoldStore, h *Hold, next scangov.Mode, notice int) error {
 	if s.holdOwners == nil || s.holdInApp == nil {
-		return nil, errors.New("the notices of a scan approval hold are not wired")
+		return errors.New("the notices of a scan approval hold are not wired")
 	}
 	owners, err := s.holdOwners.ListActiveOwners(ctx, h.TenantID)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if len(owners) == 0 {
-		return nil, errors.New("no active owner to tell")
+		return errors.New("no active owner to tell")
 	}
+	note, last := holdNote(*h, next, notice == 2), notice == 2
+	var failed []error
+	for _, o := range owners {
+		id := o.UserID
+		if err := s.tellOnce(ctx, st, h, holdTold(notice, holdByApp, id), func() error {
+			n := note
+			n.AudienceID = &id
+			return s.holdInApp.Notify(ctx, n)
+		}); err != nil {
+			failed = append(failed, fmt.Errorf("tell an owner in the app: %w", err))
+		}
+		if s.holdMail == nil || o.Email == "" {
+			continue
+		}
+		if err := s.tellOnce(ctx, st, h, holdTold(notice, holdByMail, id), func() error {
+			return s.holdMail.NotifyScanApprovalHold(ctx, h.TenantID, o.Email, o.Name, next, h.Until, last)
+		}); err != nil {
+			failed = append(failed, fmt.Errorf("tell an owner by e-mail: %w", err))
+		}
+	}
+	return errors.Join(failed...)
+}
+
+// tellOnce sends one notice unless it was sent. It is recorded first and the
+// record is taken back when the sending fails: a record that cannot be stored
+// stops the notice, instead of sending it again at every run.
+func (s *Service) tellOnce(ctx context.Context, st HoldStore, h *Hold, key string, send func() error) error {
+	if slices.Contains(h.Told, key) {
+		return nil
+	}
+	before := h.Told
+	told := append(slices.Clone(before), key)
+	if err := st.SaveHoldNotices(ctx, h.TenantID, h.Notices, told); err != nil {
+		return err
+	}
+	h.Told = told
+	if err := send(); err != nil {
+		h.Told = before
+		// Also when the run is being stopped, or the notice would be lost.
+		undo, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		defer cancel()
+		return errors.Join(err, st.SaveHoldNotices(undo, h.TenantID, h.Notices, before))
+	}
+	return nil
+}
+
+// holdNote is the in-app notice, without its reader.
+func holdNote(h Hold, next scangov.Mode, last bool) notificationdom.NotificationParams {
 	day := h.Until.UTC().Format("2006-01-02")
 	code, title := "scanpolicy.hold_started", "Scan approval applies again soon"
 	body := fmt.Sprintf("Your platform administrator can no longer keep scan approval off. The setting your organization chose applies from %s: %s. To use it now, open the scan approval settings.",
@@ -201,31 +261,13 @@ func (s *Service) tellHeldOwners(ctx context.Context, h Hold, next scangov.Mode,
 		body = fmt.Sprintf("The scan approval setting your organization chose applies from %s: %s. To use it now or to choose another one, open the scan approval settings.",
 			day, describeMode(next))
 	}
-	var failed error
-	for _, o := range owners {
-		id := o.UserID
-		if err := s.holdInApp.Notify(ctx, notificationdom.NotificationParams{
-			TenantID: h.TenantID, Audience: notificationdom.AudienceUser, AudienceID: &id,
-			NotificationType: notificationdom.TypeSystemAlert,
-			Title:            title, Body: body,
-			Message:      notificationdom.Msg(code, "mode", modeMessage(next), "applies_at", h.Until.UTC().Format(time.RFC3339)),
-			Severity:     notificationdom.SeverityHigh,
-			ResourceType: "scan_approval", URL: scanApprovalPage,
-		}); err != nil {
-			failed = fmt.Errorf("tell an owner: %w", err)
-		}
-	}
-	return owners, failed
-}
-
-func (s *Service) mailHeldOwners(ctx context.Context, h Hold, owners []ssochange.OwnerContact, next scangov.Mode, last bool) {
-	if s.holdMail == nil {
-		return
-	}
-	for _, o := range owners {
-		if o.Email != "" {
-			s.holdMail.NotifyScanApprovalHold(ctx, h.TenantID, o.Email, o.Name, next, h.Until, last)
-		}
+	return notificationdom.NotificationParams{
+		TenantID: h.TenantID, Audience: notificationdom.AudienceUser,
+		NotificationType: notificationdom.TypeSystemAlert,
+		Title:            title, Body: body,
+		Message:      notificationdom.Msg(code, "mode", modeMessage(next), "applies_at", h.Until.UTC().Format(time.RFC3339)),
+		Severity:     notificationdom.SeverityHigh,
+		ResourceType: "scan_approval", URL: scanApprovalPage,
 	}
 }
 

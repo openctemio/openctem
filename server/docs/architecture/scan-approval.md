@@ -56,8 +56,10 @@ upgrade ── held until day 14: mode Off (or the least mode, if one is set)
 
 `internal/app/scanpolicy/hold.go` compares the time on every read, so the end
 does not depend on the hourly `scan-approval-hold` controller, which sends the
-notices, records the end and brings the signer's tier ceilings in line. A
-notice that could not be sent is tried again at the next run. A hold that cannot be read is an
+notices, records the end and brings the signer's tier ceilings in line. Each
+owner and each way (app, e-mail) is recorded on its own
+(`tenants.scan_approval_hold_told`): one that fails does not stop the others,
+and the next run sends only what failed. A hold that cannot be read is an
 error (fail closed). Nothing in the product starts or extends a hold.
 `choice_applies_at` in both settings responses gives the date.
 

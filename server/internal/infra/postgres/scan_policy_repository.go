@@ -12,6 +12,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/lib/pq"
+
 	"github.com/openctemio/openctem/server/internal/app/scanpolicy"
 	"github.com/openctemio/openctem/server/pkg/domain/scangov"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -122,7 +124,7 @@ func (r *ScanPolicyRepository) GetHold(ctx context.Context, tenantID shared.ID) 
 
 // ListHolds lists the organizations with a hold, ended ones included.
 func (r *ScanPolicyRepository) ListHolds(ctx context.Context) ([]scanpolicy.Hold, error) {
-	rows, err := r.db.QueryContext(ctx, `SELECT id, scan_approval_held_until, scan_approval_hold_notices
+	rows, err := r.db.QueryContext(ctx, `SELECT id, scan_approval_held_until, scan_approval_hold_notices, scan_approval_hold_told
 		FROM tenants WHERE scan_approval_held_until IS NOT NULL ORDER BY id`)
 	if err != nil {
 		return nil, fmt.Errorf("list scan approval holds: %w", err)
@@ -132,7 +134,7 @@ func (r *ScanPolicyRepository) ListHolds(ctx context.Context) ([]scanpolicy.Hold
 	for rows.Next() {
 		var raw string
 		var h scanpolicy.Hold
-		if err := rows.Scan(&raw, &h.Until, &h.Notices); err != nil {
+		if err := rows.Scan(&raw, &h.Until, &h.Notices, pq.Array(&h.Told)); err != nil {
 			return nil, fmt.Errorf("list scan approval holds: %w", err)
 		}
 		if h.TenantID, err = shared.IDFromString(raw); err != nil {
@@ -143,10 +145,14 @@ func (r *ScanPolicyRepository) ListHolds(ctx context.Context) ([]scanpolicy.Hold
 	return out, rows.Err()
 }
 
-// SetHoldNotices stores how many notices the owners got.
-func (r *ScanPolicyRepository) SetHoldNotices(ctx context.Context, tenantID shared.ID, notices int) error {
-	if _, err := r.db.ExecContext(ctx, `UPDATE tenants SET scan_approval_hold_notices = $2
-		WHERE id = $1 AND scan_approval_held_until IS NOT NULL`, tenantID.String(), notices); err != nil {
+// SaveHoldNotices stores how many notices every owner got and who got the one
+// that is being sent.
+func (r *ScanPolicyRepository) SaveHoldNotices(ctx context.Context, tenantID shared.ID, notices int, told []string) error {
+	if told == nil {
+		told = []string{}
+	}
+	if _, err := r.db.ExecContext(ctx, `UPDATE tenants SET scan_approval_hold_notices = $2, scan_approval_hold_told = $3
+		WHERE id = $1 AND scan_approval_held_until IS NOT NULL`, tenantID.String(), notices, pq.Array(told)); err != nil {
 		return fmt.Errorf("store scan approval hold notice: %w", err)
 	}
 	return nil
@@ -154,7 +160,7 @@ func (r *ScanPolicyRepository) SetHoldNotices(ctx context.Context, tenantID shar
 
 // ClearHold ends the organization's hold.
 func (r *ScanPolicyRepository) ClearHold(ctx context.Context, tenantID shared.ID) error {
-	if _, err := r.db.ExecContext(ctx, `UPDATE tenants SET scan_approval_held_until = NULL, scan_approval_hold_notices = 0
+	if _, err := r.db.ExecContext(ctx, `UPDATE tenants SET scan_approval_held_until = NULL, scan_approval_hold_notices = 0, scan_approval_hold_told = '{}'
 		WHERE id = $1 AND scan_approval_held_until IS NOT NULL`, tenantID.String()); err != nil {
 		return fmt.Errorf("end scan approval hold: %w", err)
 	}

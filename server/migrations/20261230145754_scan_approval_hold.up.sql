@@ -10,12 +10,15 @@
 -- changes only the organizations kept off against their own choice.
 ALTER TABLE tenants
     ADD COLUMN IF NOT EXISTS scan_approval_held_until TIMESTAMPTZ,
-    ADD COLUMN IF NOT EXISTS scan_approval_hold_notices SMALLINT NOT NULL DEFAULT 0;
+    ADD COLUMN IF NOT EXISTS scan_approval_hold_notices SMALLINT NOT NULL DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS scan_approval_hold_told TEXT[] NOT NULL DEFAULT '{}';
 
 COMMENT ON COLUMN tenants.scan_approval_held_until IS
     'Until then scan approval stays off (or at the least mode the platform set) whatever the owner chose; NULL: the choice applies';
 COMMENT ON COLUMN tenants.scan_approval_hold_notices IS
-    'How many of the two notices about the hold the owners got';
+    'How many of the two notices about the hold every owner got';
+COMMENT ON COLUMN tenants.scan_approval_hold_told IS
+    'Who already got the notice that is being sent: number, app or mail, user id; empty once every owner got it';
 
 UPDATE tenants t
    SET scan_approval_held_until = now() + interval '14 days'
