@@ -45,11 +45,11 @@ func mcpHeld(f *vulnerability.Finding) []string {
 // mcpFlagNotes says the two flags of one finding in words.
 func mcpFlagNotes(f *vulnerability.Finding) (notSeen, held string) {
 	if since := mcpNotSeenSince(f); since != nil {
-		what := "finding"
+		subject := "The finding"
 		if f.ToolName() == softwarematch.ToolName {
-			what = "version"
+			subject = "The version"
 		}
-		notSeen = "The " + what + " was not seen in later checks since " + since.Format(time.DateOnly) +
+		notSeen = subject + " was not seen in later checks since " + since.Format(time.DateOnly) +
 			". This does not mean it is fixed: check the software or ask for a retest."
 	}
 	if reasons := mcpHeld(f); len(reasons) > 0 {
