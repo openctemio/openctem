@@ -309,21 +309,26 @@ func (s *VulnerabilityService) undoCheck(ctx context.Context, in UndoInput, r vu
 		!sameEnd(r.OldAcceptanceEnd, r.NewAcceptanceEnd)) {
 		return stays(UndoNotUndoable)
 	}
-	if r.OldStatus != r.NewStatus {
-		if !rights.Status && (!rights.FixApply || !vulnerability.IsFixMove(r.OldStatus, r.NewStatus) || !s.fixIsOwn(ctx, in, f)) {
-			return stays(UndoNotAllowed)
-		}
-	}
-	if (r.TeamAdded != nil || !sameID(r.OldAssignee, r.NewAssignee)) && !rights.Assign {
-		return stays(UndoNotAllowed)
-	}
-	if r.ChangedSeverity() && !rights.Severity {
-		return stays(UndoNotAllowed)
-	}
-	if len(r.TagsAdded)+len(r.TagsRemoved) > 0 && !rights.Write {
+	if !s.mayUndo(ctx, in, f, r, rights) {
 		return stays(UndoNotAllowed)
 	}
 	return f, res, nil
+}
+
+// mayUndo reports whether the person holds the right for every kind of value
+// the undo would write.
+func (s *VulnerabilityService) mayUndo(ctx context.Context, in UndoInput, f *vulnerability.Finding, r vulnerability.AIChangeRecord, rights UndoRights) bool {
+	if r.OldStatus != r.NewStatus && !rights.Status &&
+		(!rights.FixApply || !vulnerability.IsFixMove(r.OldStatus, r.NewStatus) || !s.fixIsOwn(ctx, in, f)) {
+		return false
+	}
+	if (r.TeamAdded != nil || !sameID(r.OldAssignee, r.NewAssignee)) && !rights.Assign {
+		return false
+	}
+	if r.ChangedSeverity() && !rights.Severity {
+		return false
+	}
+	return len(r.TagsAdded)+len(r.TagsRemoved) == 0 || rights.Write
 }
 
 // holdsChange reports whether every value the change wrote is still there.
