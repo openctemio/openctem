@@ -4,6 +4,7 @@ import (
 	"slices"
 	"testing"
 
+	mcpoauthapp "github.com/openctemio/openctem/server/internal/app/mcpoauth"
 	"github.com/openctemio/openctem/server/pkg/domain/aiact"
 	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
 	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
