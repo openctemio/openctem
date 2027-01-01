@@ -1,8 +1,9 @@
 /**
  * Settings > Scan approval on the settings page pattern. The mode radios
- * show the mode in force: when the platform enforces a mode over the
- * organization's choice, that mode is the selected one (read-only) and the
- * organization's own choice is a note. An owner's mode change is saved
+ * show the mode in force: when the platform requires a stricter mode than the
+ * organization chose, that mode is the selected one and the organization's own
+ * choice is a note; the owner may still choose a stricter one. A choice that
+ * only applies later says when, and the owner applies it now or keeps Off. An owner's mode change is saved
  * through the page's save bar, after a reason; rule changes apply one by
  * one, each after a reason. View only without owner or administrator.
  */
@@ -97,13 +98,80 @@ describe('ScanApprovalSettings', () => {
   })
 
   it('shows the enforced mode selected and the organization choice as a note', () => {
-    gov.data = { ...base, mode: 'strict', organization_mode: 'off', source: 'platform' }
+    gov.data = {
+      ...base,
+      mode: 'strict',
+      organization_mode: 'off',
+      source: 'platform',
+      selectable_modes: ['strict'],
+    }
     open()
     expect(screen.getByRole('radio', { name: /Strict/ })).toBeChecked()
     expect(screen.getByRole('radio', { name: /Off/ })).not.toBeChecked()
     expect(screen.getByRole('radio', { name: /Off/ })).toBeDisabled()
     expect(screen.getByText(/Your organization chose Off/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Save changes/ })).toBeNull()
+  })
+
+  it('at least On: the owner may choose Strict, not Off', async () => {
+    gov.data = {
+      ...base,
+      mode: 'on',
+      organization_mode: 'off',
+      source: 'platform',
+      selectable_modes: ['on', 'strict'],
+    }
+    const user = userEvent.setup()
+    open()
+    expect(screen.getByRole('radio', { name: /^On/ })).toBeChecked()
+    expect(screen.getByRole('radio', { name: /^Off/ })).toBeDisabled()
+    expect(screen.queryByRole('button', { name: /Save changes/ })).toBeNull()
+    await user.click(screen.getByRole('radio', { name: /Strict/ }))
+    await user.click(screen.getByRole('button', { name: /Save changes/ }))
+    const dialog = screen.getByRole('dialog', { name: 'Change scan approval?' })
+    await user.type(within(dialog).getByLabelText('Reason'), 'audit')
+    await user.click(within(dialog).getByRole('button', { name: 'Confirm' }))
+    expect(gov.saveMode).toHaveBeenCalledWith('strict', 'audit')
+  })
+
+  it.each([
+    ['Use Strict now', 'strict'],
+    ['Keep Off', 'off'],
+  ])('a choice that applies later says when; "%s" saves %s', async (button, mode) => {
+    gov.data = {
+      ...base,
+      mode: 'off',
+      organization_mode: 'strict',
+      source: 'organization',
+      choice_applies_at: '2027-01-13T12:00:00Z',
+    }
+    const user = userEvent.setup()
+    open()
+    expect(screen.getByText('In force: Off.')).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: /^Off/ })).toBeChecked()
+    expect(
+      screen.getByText(/Your organization chose Strict.*applies on Jan 13, 2027/)
+    ).toBeVisible()
+    await user.click(screen.getByRole('button', { name: button }))
+    const dialog = screen.getByRole('dialog', { name: 'Change scan approval?' })
+    await user.type(within(dialog).getByLabelText('Reason'), 'audit')
+    await user.click(within(dialog).getByRole('button', { name: 'Confirm' }))
+    expect(gov.saveMode).toHaveBeenCalledWith(mode, 'audit')
+  })
+
+  it('a member sees when the choice applies, without the buttons', () => {
+    perms.owner = false
+    perms.admin = false
+    gov.data = {
+      ...base,
+      mode: 'off',
+      organization_mode: 'strict',
+      source: 'organization',
+      choice_applies_at: '2027-01-13T12:00:00Z',
+    }
+    open()
+    expect(screen.getByText(/applies on Jan 13, 2027/)).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Use Strict now' })).toBeNull()
   })
 
   it('without enforcement the radios show the organization choice, editable by an owner', () => {

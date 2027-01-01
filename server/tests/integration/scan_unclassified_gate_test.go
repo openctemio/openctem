@@ -39,7 +39,7 @@ func unclassifiedGate(db *sql.DB) *easmapp.ActiveGate {
 			return "off", err
 		}
 		m := scangov.Mode(mode.String)
-		if !mode.Valid {
+		if !m.Valid() {
 			m = scangov.ModeOff
 		}
 		s := setting.String
@@ -73,7 +73,7 @@ func TestScanUnclassifiedGate(t *testing.T) {
 			t.Fatalf("%s: %v", q, err)
 		}
 	}
-	exec(`UPDATE tenants SET scan_approval_policy = 'off' WHERE id = ANY($1)`, []string{tenantA.String(), tenantB.String()})
+	exec(`UPDATE tenants SET scan_approval_policy = 'tenant_controlled' WHERE id = ANY($1)`, []string{tenantA.String(), tenantB.String()})
 	// One exact entry: unc-a.example is one of tenant A's registrable domains.
 	seedScopeTarget(t, db, tenantA, "domain", "www.unc-a.example")
 

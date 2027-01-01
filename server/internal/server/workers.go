@@ -1054,6 +1054,11 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 		// take effect through the signer's ledger (RFC-073 §6).
 		w.ControllerManager.Register(controller.NewScopePendingController(svc.Scope, 0))
 	}
+	// Organizations the platform kept off against their owner's choice: tell
+	// the owners, then let the choice apply (docs/architecture/scan-approval.md).
+	if svc.ScanPolicy != nil {
+		w.ControllerManager.Register(controller.NewScanApprovalHoldController(svc.ScanPolicy, 0))
+	}
 
 	// Each sweep runs only while a platform sensor serves CT lookups (the
 	// platform makes no CT request itself); a sensor connected later is

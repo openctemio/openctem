@@ -13,3 +13,4 @@
     - ScopeAttestationController
     - ScopeEffectsController
     - ScopePendingController
+    - ScanApprovalHoldController

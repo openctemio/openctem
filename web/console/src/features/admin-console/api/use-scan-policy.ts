@@ -5,9 +5,9 @@ import { adminFetch, adminFetcher } from '@console/lib/admin-api/client'
 
 /**
  * The platform policy for scan approval (RFC-073 §5): let the organization
- * choose, or force off, on (at least) or strict.
+ * choose, or set the least mode, on or strict.
  */
-export type ScanApprovalPolicy = 'tenant_controlled' | 'off' | 'on' | 'strict'
+export type ScanApprovalPolicy = 'tenant_controlled' | 'on' | 'strict'
 
 /** An organization's scan approval in force. */
 export type ScanApprovalMode = 'off' | 'on' | 'strict'
@@ -25,6 +25,8 @@ export interface ScanPolicyOrganization {
   platform_default: ScanApprovalPolicy
   /** The organization's scan approval in force (its owner's choice under the policy). */
   effective_mode: ScanApprovalMode
+  /** The owner's choice waits until then (the platform used to keep approval off). */
+  choice_applies_at?: string
 }
 
 const DEFAULT_KEY = '/settings/scan-approval-policy'

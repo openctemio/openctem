@@ -36,6 +36,7 @@ import {
   SettingsSection,
 } from '@/features/shared'
 import { getErrorMessage } from '@/lib/api/error-handler'
+import { formatDateTime } from '@/lib/app-locale'
 import {
   saveScanGovernanceMode,
   saveScanGovernanceRules,
@@ -74,7 +75,7 @@ export function ScanApprovalSettings() {
   const [waiting, setWaiting] = useState(0)
 
   useEffect(() => {
-    if (data) setChoice(data.organization_mode)
+    if (data) setChoice(data.mode)
   }, [data])
 
   const title = t('settings.item.scan-approval', 'Scan approval')
@@ -94,11 +95,12 @@ export function ScanApprovalSettings() {
     )
   }
 
-  // The platform can enforce a mode over the organization's choice. The radios
-  // then show the mode in force, read-only, and the organization's own choice
-  // is a note: a selected value must be the value that applies.
+  // The radios show the mode in force: a selected value must be the value that
+  // applies. The organization's own choice is a note when the platform requires
+  // a stricter mode, or when the choice only applies from a later date.
   const forced = data.source === 'platform'
-  const canMode = isOwner() && !forced
+  const heldUntil = data.choice_applies_at
+  const canMode = isOwner() && data.selectable_modes.length > 1
   const canRules = isOwner() || isAdmin()
   const modeText: Record<ScanApprovalMode, { label: string; hint: string }> = {
     off: {
@@ -167,7 +169,7 @@ export function ScanApprovalSettings() {
     })
   }
 
-  const modeDirty = canMode && choice !== data.organization_mode
+  const modeDirty = canMode && choice !== data.mode
   const modeLabel = t('scans.approvalSettings.modeTitle', 'Mode')
 
   return (
@@ -180,7 +182,7 @@ export function ScanApprovalSettings() {
           forced
             ? t(
                 'scans.approvalSettings.forced',
-                'In force: {mode}, set by your platform administrator.',
+                'In force: {mode}. Your platform administrator requires it or stricter.',
                 { mode: modeText[data.mode].label }
               )
             : t('scans.approvalSettings.inForce', 'In force: {mode}.', {
@@ -190,7 +192,7 @@ export function ScanApprovalSettings() {
       >
         <SettingsBlock>
           <RadioGroup
-            value={forced ? data.mode : choice}
+            value={canMode ? choice : data.mode}
             onValueChange={(v) => setChoice(v as ScanApprovalMode)}
             disabled={!canMode}
             aria-label={t('scans.approvalSettings.title', 'Scan approval')}
@@ -220,16 +222,51 @@ export function ScanApprovalSettings() {
               </Link>
             </p>
           )}
-          {forced && (
+          {heldUntil && (
+            <div className="space-y-2">
+              <p className="text-sm text-pretty">
+                {t(
+                  'scans.approvalSettings.held',
+                  'Your organization chose {chosen}. Your platform administrator used to keep scan approval off, so it applies on {date}.',
+                  {
+                    chosen: modeText[data.organization_mode].label,
+                    date: formatDateTime(heldUntil),
+                  }
+                )}
+              </p>
+              {canMode && (
+                <div className="flex flex-wrap gap-2">
+                  {(
+                    [
+                      ['heldUseNow', data.organization_mode],
+                      ['heldKeep', data.mode],
+                    ] as const
+                  ).map(([key, mode]) => (
+                    <Button
+                      key={key}
+                      variant="outline"
+                      onClick={() => setPending({ kind: 'mode', mode })}
+                    >
+                      {t(`scans.approvalSettings.${key}`, undefined, {
+                        chosen: modeText[mode].label,
+                        mode: modeText[mode].label,
+                      })}
+                    </Button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+          {forced && !heldUntil && data.organization_mode !== data.mode && (
             <p className="text-cap text-muted-foreground">
               {t(
                 'scans.approvalSettings.forcedNote',
-                'Your organization chose {chosen}. It applies if the platform administrator stops enforcing {mode}.',
+                'Your organization chose {chosen}. It applies if the platform administrator stops requiring {mode}.',
                 { chosen: modeText[data.organization_mode].label, mode: modeText[data.mode].label }
               )}
             </p>
           )}
-          {!forced && !canMode && (
+          {!isOwner() && (
             <p className="text-cap text-muted-foreground">
               {t('scans.approvalSettings.ownerOnly', 'Only an owner changes the mode.')}
             </p>
@@ -360,7 +397,7 @@ export function ScanApprovalSettings() {
           saving={busy}
           changes={[modeLabel]}
           onSave={() => setPending({ kind: 'mode', mode: choice })}
-          onDiscard={() => setChoice(data.organization_mode)}
+          onDiscard={() => setChoice(data.mode)}
         />
       )}
 

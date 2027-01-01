@@ -13,6 +13,21 @@ vi.mock('sonner', () => ({ toast }))
 const { ScanPolicyForm } = await import('../components/scan-policy-form')
 
 describe('ScanPolicyForm', () => {
+  it('offers least modes only: the platform cannot keep scan approval off', () => {
+    render(
+      <ScanPolicyForm
+        title="Platform default"
+        description="d"
+        value="on"
+        canEdit
+        onSave={vi.fn()}
+      />
+    )
+    const names = screen.getAllByRole('radio').map((r) => r.getAttribute('value'))
+    expect(names).toEqual(['tenant_controlled', 'on', 'strict'])
+    expect(screen.getByRole('radio', { name: /^At least On/ })).toBeChecked()
+  })
+
   it('is read-only without the super admin role', () => {
     render(
       <ScanPolicyForm
@@ -60,13 +75,15 @@ describe('ScanPolicyForm', () => {
       <ScanPolicyForm
         title="Scan approval"
         description="d"
-        value="off"
+        value="strict"
+        note="The owner’s choice applies on Jan 13, 2027."
         platformDefault="tenant_controlled"
         canEdit
         onSave={onSave}
       />
     )
     expect(screen.getByText(/Now: The organization decides/)).toBeInTheDocument()
+    expect(screen.getByText(/applies on Jan 13, 2027/)).toBeInTheDocument()
     await user.click(screen.getByLabelText(/Follow the platform default/))
     await user.click(screen.getByRole('button', { name: 'Save changes' }))
     await user.type(await screen.findByLabelText('Reason'), 'back to default')

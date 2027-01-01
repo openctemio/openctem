@@ -1,11 +1,14 @@
 // Package scanpolicy serves the platform policy for scan approval (RFC-073,
 // docs/rfcs/RFC-073-scan-approval-governance.md §5): a platform default and
 // a per-organization override, set only by a platform administrator, that
-// lets the organization choose its scan approval mode or forces one; and the
-// effective mode of an organization (its owner's choice under that policy).
+// lets the organization choose its scan approval mode or sets the least one;
+// and the effective mode of an organization (the stricter of its owner's
+// choice and that least mode).
 //
-// Threat model: forcing Off removes approvals an organization's owner
-// wanted; forcing On or Strict adds them. Either is an operator's explicit
+// Threat model: the policy can add approvals, never remove those an
+// organization's owner chose; a value that used to force Off reads as "the
+// organization chooses". Lowering the least mode loosens an organization only
+// to its owner's own choice. Every change is an operator's explicit
 // choice: super_admin with a fresh console authenticator code (checked by
 // the handler) and a reason, written to the admin audit log at critical
 // severity, the other platform administrators emailed, and the
@@ -138,6 +141,14 @@ type Service struct {
 
 	thresholdsCached *AnomalyThresholds
 	thresholdsAt     time.Time
+
+	// The hold of organizations whose approval the platform forced off
+	// (hold.go).
+	holdOwners HoldOwners
+	holdInApp  HoldInApp
+	holdMail   HoldMailer
+	holdAudit  HoldAuditor
+	now        func() time.Time
 }
 
 // NewService creates the service; every dependency but repo may be nil.
@@ -145,7 +156,7 @@ func NewService(repo Repository, audit AuditWriter, admins AdminLister, mail Mai
 	if log == nil {
 		log = logger.NewNop()
 	}
-	return &Service{repo: repo, audit: audit, admins: admins, mail: mail, tenants: tenants, log: log.With("service", "scan_policy")}
+	return &Service{repo: repo, audit: audit, admins: admins, mail: mail, tenants: tenants, log: log.With("service", "scan_policy"), now: time.Now}
 }
 
 // SetManagedService sets MANAGED_SERVICE (read at start-up). It changes only
@@ -163,15 +174,32 @@ func (s *Service) SetManagedService(managed bool) {
 func (s *Service) SetPlatformChanges(r *platformchange.Recorder) { s.changes = r }
 
 // SetSettings wires the organization settings the effective mode reads.
-// Without it every organization is Off unless the policy forces a mode.
+// Without it every organization is Off unless the policy sets a least mode.
 func (s *Service) SetSettings(r SettingsReader) { s.settings = r }
 
 // SetTierCeilings wires the job signer's ledger for the tier ceilings,
 // which follow the mode in force (only Strict enforces them).
 func (s *Service) SetTierCeilings(c TierCeilings) { s.ceilings = c }
 
-// chosenMode is the organization owner's choice (Off without settings).
+// chosenMode is the owner's choice as it counts now: Off while a hold keeps it
+// from applying (hold.go).
 func (s *Service) chosenMode(ctx context.Context, tenantID shared.ID) (scangov.Mode, error) {
+	m, err := s.ownersChoice(ctx, tenantID)
+	if err != nil || m == scangov.ModeOff {
+		return m, err
+	}
+	until, err := s.HeldUntil(ctx, tenantID)
+	if err != nil {
+		return "", err
+	}
+	if until != nil {
+		return scangov.ModeOff, nil
+	}
+	return m, nil
+}
+
+// ownersChoice is what the organization's owner chose (Off without settings).
+func (s *Service) ownersChoice(ctx context.Context, tenantID shared.ID) (scangov.Mode, error) {
 	if s.settings == nil {
 		return scangov.ModeOff, nil
 	}
@@ -297,7 +325,7 @@ func (s *Service) UpdateDefault(ctx context.Context, p scangov.PlatformPolicy, e
 		return 0, err
 	}
 	if !p.Valid() {
-		return 0, fmt.Errorf("%w: policy must be tenant_controlled, off, on or strict", shared.ErrValidation)
+		return 0, fmt.Errorf("%w: policy must be tenant_controlled, on or strict", shared.ErrValidation)
 	}
 	prev, _, err := s.Default(ctx)
 	if err != nil {
@@ -330,7 +358,7 @@ func (s *Service) UpdateOverride(ctx context.Context, tenantID shared.ID, p *sca
 		return err
 	}
 	if p != nil && !p.Valid() {
-		return fmt.Errorf("%w: policy must be tenant_controlled, off, on, strict or null", shared.ErrValidation)
+		return fmt.Errorf("%w: policy must be tenant_controlled, on, strict or null", shared.ErrValidation)
 	}
 	prevMode, _, _, err := s.EffectiveMode(ctx, tenantID)
 	if err != nil {
@@ -435,6 +463,10 @@ func policyText(p *scangov.PlatformPolicy) string {
 // modeChangedMessage is the language-neutral notice of a new scan approval
 // mode: the mode is a nested message (scanpolicy.mode.<off|on|strict>).
 func modeChangedMessage(m scangov.Mode) *notificationdom.Message {
+	return notificationdom.Msg("scanpolicy.approval_changed", "mode", modeMessage(m))
+}
+
+func modeMessage(m scangov.Mode) *notificationdom.Message {
 	mode := "off"
 	switch m {
 	case scangov.ModeOn:
@@ -442,7 +474,7 @@ func modeChangedMessage(m scangov.Mode) *notificationdom.Message {
 	case scangov.ModeStrict:
 		mode = "strict"
 	}
-	return notificationdom.Msg("scanpolicy.approval_changed", "mode", notificationdom.Msg("scanpolicy.mode."+mode))
+	return notificationdom.Msg("scanpolicy.mode." + mode)
 }
 
 func describeMode(m scangov.Mode) string {

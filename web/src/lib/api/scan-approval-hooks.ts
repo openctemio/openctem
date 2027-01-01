@@ -67,7 +67,10 @@ export interface ScanGovernanceSettings {
   mode: ScanApprovalMode
   source: 'organization' | 'platform'
   organization_mode: ScanApprovalMode
-  platform_policy: 'tenant_controlled' | 'off' | 'on' | 'strict'
+  /** The organization's choice waits until then (the platform used to keep approval off). */
+  choice_applies_at?: string
+  /** tenant_controlled, or the least mode the platform requires. */
+  platform_policy: 'tenant_controlled' | 'on' | 'strict'
   selectable_modes: ScanApprovalMode[]
   scope_entries_need_approval: boolean
   rules: ScanApprovalRule[]

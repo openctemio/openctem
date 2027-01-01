@@ -2,7 +2,8 @@ package handler
 
 // Console > Scanning > Scan approval and Organization > Security: the
 // platform policy for scan approval (RFC-073 §5): let the organization
-// choose, or force off, on (at least) or strict. Reads: any
+// choose, or set the least mode (on or strict). "off" from an older client
+// reads as "the organization chooses". Reads: any
 // platform administrator. Changes: super_admin (route) with a fresh
 // authenticator code and a reason (here); the service audits (critical) and
 // notifies.
@@ -12,6 +13,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 
@@ -43,8 +45,8 @@ func NewAdminScanPolicyHandler(svc *scanpolicy.Service, stepUp StepUpVerifier, l
 
 // ScanPolicyDefaultResponse is the platform default.
 type ScanPolicyDefaultResponse struct {
-	// Policy: tenant_controlled (default), off, on or strict.
-	Policy string `json:"policy" enums:"tenant_controlled,off,on,strict"`
+	// Policy: tenant_controlled (default), or the least mode: on or strict.
+	Policy string `json:"policy" enums:"tenant_controlled,on,strict"`
 	// Version to send back on PUT (0: nothing stored, the default applies).
 	Version int `json:"version"`
 }
@@ -56,12 +58,15 @@ type ScanPolicyOrganizationResponse struct {
 	Override *string `json:"override"`
 	// Policy: the policy in force; Source: platform_default or
 	// organization_override.
-	Policy          string `json:"policy" enums:"tenant_controlled,off,on,strict"`
+	Policy          string `json:"policy" enums:"tenant_controlled,on,strict"`
 	Source          string `json:"source" enums:"platform_default,organization_override"`
-	PlatformDefault string `json:"platform_default" enums:"tenant_controlled,off,on,strict"`
+	PlatformDefault string `json:"platform_default" enums:"tenant_controlled,on,strict"`
 	// EffectiveMode: the organization's scan approval in force (its
 	// owner's choice under the policy): off, on or strict.
 	EffectiveMode string `json:"effective_mode" enums:"off,on,strict"`
+	// ChoiceAppliesAt, while the owner's choice waits because the platform used
+	// to keep scan approval off: when it applies.
+	ChoiceAppliesAt *time.Time `json:"choice_applies_at,omitempty"`
 }
 
 // UpdateScanPolicyDefaultRequest changes the platform default.
@@ -74,8 +79,8 @@ type UpdateScanPolicyDefaultRequest struct {
 
 // UpdateScanPolicyOrganizationRequest sets or clears an override.
 type UpdateScanPolicyOrganizationRequest struct {
-	// Policy: tenant_controlled, off, on, strict, or null to follow the
-	// platform default.
+	// Policy: tenant_controlled, on, strict, or null to follow the platform
+	// default.
 	Policy   *string `json:"policy"`
 	Reason   string  `json:"reason"`
 	TOTPCode string  `json:"totp_code"`
@@ -83,7 +88,7 @@ type UpdateScanPolicyOrganizationRequest struct {
 
 // GetDefault returns the platform default.
 // @Summary      Scan approval policy (platform default)
-// @Description  Scan approval for organizations without an override: tenant_controlled (default: the organization's owner chooses), off, on (at least) or strict. Any administrator.
+// @Description  Scan approval for organizations without an override: tenant_controlled (default: the organization's owner chooses), or the least mode, on or strict. A stricter choice of the owner always applies. Any administrator.
 // @Tags         Admin System
 // @Produce      json
 // @Success      200  {object}  ScanPolicyDefaultResponse
@@ -100,7 +105,7 @@ func (h *AdminScanPolicyHandler) GetDefault(w http.ResponseWriter, r *http.Reque
 
 // UpdateDefault changes the platform default.
 // @Summary      Change the scan approval policy (platform default)
-// @Description  Super admin with a fresh authenticator code and a reason. Forcing off never turns scope off: step-up, exclusions, ownership proof, the deny list, audit and notifications stay. Audited (critical); the other administrators are emailed.
+// @Description  Super admin with a fresh authenticator code and a reason. The policy is the least mode: it never lowers what an organization's owner chose. off is accepted from older clients and stored as tenant_controlled. Audited (critical); the other administrators are emailed.
 // @Tags         Admin System
 // @Accept       json
 // @Produce      json
@@ -115,7 +120,7 @@ func (h *AdminScanPolicyHandler) UpdateDefault(w http.ResponseWriter, r *http.Re
 	}
 	p, err := scangov.ParsePlatformPolicy(req.Policy)
 	if err != nil {
-		apierror.BadRequest("policy must be tenant_controlled, off, on or strict").WriteJSON(w)
+		apierror.BadRequest("policy must be tenant_controlled, on or strict").WriteJSON(w)
 		return
 	}
 	v, err := h.svc.UpdateDefault(r.Context(), p, req.Version, h.change(r, actor, req.Reason))
@@ -166,7 +171,7 @@ func (h *AdminScanPolicyHandler) UpdateOrganization(w http.ResponseWriter, r *ht
 	if req.Policy != nil {
 		p, err := scangov.ParsePlatformPolicy(*req.Policy)
 		if err != nil {
-			apierror.BadRequest("policy must be tenant_controlled, off, on, strict or null").WriteJSON(w)
+			apierror.BadRequest("policy must be tenant_controlled, on, strict or null").WriteJSON(w)
 			return
 		}
 		pol = &p
@@ -209,7 +214,12 @@ func (h *AdminScanPolicyHandler) writeOrganization(w http.ResponseWriter, r *htt
 		h.writeErr(w, err)
 		return
 	}
-	resp := ScanPolicyOrganizationResponse{Policy: string(pol), Source: src, PlatformDefault: string(def), EffectiveMode: string(mode)}
+	held, err := h.svc.HeldUntil(r.Context(), tid)
+	if err != nil {
+		h.writeErr(w, err)
+		return
+	}
+	resp := ScanPolicyOrganizationResponse{ChoiceAppliesAt: held, Policy: string(pol), Source: src, PlatformDefault: string(def), EffectiveMode: string(mode)}
 	if override != nil {
 		s := string(*override)
 		resp.Override = &s

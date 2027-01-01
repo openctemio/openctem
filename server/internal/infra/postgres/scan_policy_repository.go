@@ -42,10 +42,14 @@ func (r *ScanPolicyRepository) GetDefault(ctx context.Context) (scangov.Platform
 		return "", 0, fmt.Errorf("get scan approval policy: %w", err)
 	}
 	var v scanPolicyValue
-	if err := json.Unmarshal(raw, &v); err != nil || !v.Mode.Valid() {
+	if err := json.Unmarshal(raw, &v); err != nil {
 		return "", 0, fmt.Errorf("decode scan approval policy: invalid value")
 	}
-	return v.Mode, version, nil
+	p, err := scangov.ParsePlatformPolicy(string(v.Mode))
+	if err != nil {
+		return "", 0, fmt.Errorf("decode scan approval policy: invalid value")
+	}
+	return p, version, nil
 }
 
 // SetDefault stores the platform default when the stored version is
@@ -91,8 +95,70 @@ func (r *ScanPolicyRepository) GetOverride(ctx context.Context, tenantID shared.
 	if !v.Valid {
 		return nil, nil
 	}
-	m := scangov.PlatformPolicy(v.String)
+	m, err := scangov.ParsePlatformPolicy(v.String)
+	if err != nil {
+		return nil, fmt.Errorf("decode organization scan approval policy: invalid value")
+	}
 	return &m, nil
+}
+
+var _ scanpolicy.HoldStore = (*ScanPolicyRepository)(nil)
+
+// GetHold returns when the organization's hold ends (nil: no hold).
+func (r *ScanPolicyRepository) GetHold(ctx context.Context, tenantID shared.ID) (*time.Time, error) {
+	var until sql.NullTime
+	err := r.db.QueryRowContext(ctx, `SELECT scan_approval_held_until FROM tenants WHERE id = $1`, tenantID.String()).Scan(&until)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, shared.ErrNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("get scan approval hold: %w", err)
+	}
+	if !until.Valid {
+		return nil, nil
+	}
+	return &until.Time, nil
+}
+
+// ListHolds lists the organizations with a hold, ended ones included.
+func (r *ScanPolicyRepository) ListHolds(ctx context.Context) ([]scanpolicy.Hold, error) {
+	rows, err := r.db.QueryContext(ctx, `SELECT id, scan_approval_held_until, scan_approval_hold_notices
+		FROM tenants WHERE scan_approval_held_until IS NOT NULL ORDER BY id`)
+	if err != nil {
+		return nil, fmt.Errorf("list scan approval holds: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []scanpolicy.Hold
+	for rows.Next() {
+		var raw string
+		var h scanpolicy.Hold
+		if err := rows.Scan(&raw, &h.Until, &h.Notices); err != nil {
+			return nil, fmt.Errorf("list scan approval holds: %w", err)
+		}
+		if h.TenantID, err = shared.IDFromString(raw); err != nil {
+			return nil, fmt.Errorf("list scan approval holds: %w", err)
+		}
+		out = append(out, h)
+	}
+	return out, rows.Err()
+}
+
+// SetHoldNotices stores how many notices the owners got.
+func (r *ScanPolicyRepository) SetHoldNotices(ctx context.Context, tenantID shared.ID, notices int) error {
+	if _, err := r.db.ExecContext(ctx, `UPDATE tenants SET scan_approval_hold_notices = $2
+		WHERE id = $1 AND scan_approval_held_until IS NOT NULL`, tenantID.String(), notices); err != nil {
+		return fmt.Errorf("store scan approval hold notice: %w", err)
+	}
+	return nil
+}
+
+// ClearHold ends the organization's hold.
+func (r *ScanPolicyRepository) ClearHold(ctx context.Context, tenantID shared.ID) error {
+	if _, err := r.db.ExecContext(ctx, `UPDATE tenants SET scan_approval_held_until = NULL, scan_approval_hold_notices = 0
+		WHERE id = $1 AND scan_approval_held_until IS NOT NULL`, tenantID.String()); err != nil {
+		return fmt.Errorf("end scan approval hold: %w", err)
+	}
+	return nil
 }
 
 // ListFollowingDefault lists the organizations with no override (they
