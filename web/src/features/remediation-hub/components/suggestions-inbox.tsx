@@ -12,7 +12,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useRouter, useSearchParams } from 'next/navigation'
+import { useSearchParams } from 'next/navigation'
 import { Inbox, RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
 import { useTranslation } from '@/context/i18n-provider'
@@ -47,7 +47,7 @@ import { ConfirmNewOption, confirmNewText } from './confirm-new'
 import { AcceptDialog, DismissDialog, SnoozeDialog } from './suggestion-dialogs'
 import { useSearchQuery } from '@/hooks/use-search-query'
 import { formatDate } from '@/lib/app-locale'
-import { useUrlFilter, useUrlFilterNumber } from '@/hooks/use-url-param'
+import { replaceUrlSearch, useUrlFilter, useUrlFilterNumber } from '@/hooks/use-url-param'
 
 const PER_PAGE = 25
 const SUGGESTION_KINDS = ['new_group', 'join', 'task_route'] as const
@@ -63,7 +63,6 @@ export function apiMessage(err: unknown, fallback: string): string {
 export function SuggestionsInbox() {
   const { t } = useTranslation()
   const { hasPermission } = usePermissions()
-  const router = useRouter()
   const params = useSearchParams()
   const openId = suggestionParam(params?.get('suggestion'))
   const canWrite = hasPermission(Permission.RemediationWrite)
@@ -135,10 +134,9 @@ export function SuggestionsInbox() {
       const next = new URLSearchParams(params?.toString() ?? '')
       if (id) next.set('suggestion', id)
       else next.delete('suggestion')
-      const qs = next.toString()
-      router.replace(qs ? `?${qs}` : '?', { scroll: false })
+      replaceUrlSearch(next)
     },
-    [params, router]
+    [params]
   )
   const cardRefs = useRef<(HTMLDivElement | null)[]>([])
 

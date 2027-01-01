@@ -10,7 +10,7 @@ Buttons, fields, lists and row labels: [controls and lists](visual-style-lists.m
 
 A pattern is written here before it is used on a second page, and a change to a
 pattern changes its section in the same pull request. The pictures use invented
-data. A finding no longer seen has [its own page](not-seen.md).
+data. Own pages: [finding not seen](not-seen.md), [lists that need you](lists-that-need-you.md).
 
 ## Framed figure
 
@@ -196,5 +196,3 @@ sidebar) or to filter a list.
 `src/features/mcp-oauth/lib/use-organization-choice.ts`.
 
 **Held by** `src/features/mcp-oauth/__tests__/device-organization.test.tsx`.
-
-A list that says what needs a person (Sensors): [lists-that-need-you.md](lists-that-need-you.md).
