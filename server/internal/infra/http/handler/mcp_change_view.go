@@ -169,19 +169,31 @@ var changeActs = strings.Fields(`finding.status finding.assign finding.tags find
 	validation.run pentest.retest pentest.checklist pentest.submit pentest.attach report.create report.schedule export.create
 	ai.work`)
 
+// exampleLimit is how many records a card of kind may name.
+func exampleLimit(kind string) int {
+	if kind == changeKindTask {
+		return maxSavedTasks
+	}
+	return maxChangeExamples
+}
+
 // changeFieldNames is every value a card can say is set.
 var changeFieldNames = strings.Fields(`status severity assignee group reviewer tags tags_added tags_removed duplicate_of reason due_date priority title
-	description asset owner criticality environment not_ours lifecycle merge_into target targets profile schedule checks
+	description asset owner criticality environment not_ours lifecycle merge_into target targets profile schedule checks findings findings_removed
 	sensor campaign answer evidence file format recipients every connection name note work until`)
 
 // changeKindFinding is the only kind whose records a card loads by their ids.
-const changeKindFinding = "finding"
+// A task card names every task with its values, up to the tasks of one call.
+const (
+	changeKindFinding = "finding"
+	changeKindTask    = "task"
+)
 
 // changeKinds is every kind of record.
 var changeKinds = strings.Fields(`finding task asset scan ticket request retest report schedule file plan answer check ai_run record`)
 
 // changeCounts is everything a card can count as left out or lost.
-var changeCounts = strings.Fields(`not_found no_change not_allowed not_yours closed campaign too_many duplicate pending_request no_target findings comments
+var changeCounts = strings.Fields(`not_found no_change not_allowed not_yours closed campaign too_many duplicate pending_request no_target in_task has_ticket refused_tasks findings comments
 	evidence history results assets tasks tickets files schedules reason_needed changed_meanwhile not_chosen`)
 
 // changeSeverities are the severities a card counts.
@@ -286,7 +298,7 @@ func (v ChangeView) check() error {
 		return bad(fmt.Sprintf("more than %d records", maxChangeRecords))
 	case len(v.IDs) > 0 && len(v.IDs) != v.Count:
 		return bad("the records do not add up")
-	case len(v.Examples) > maxChangeExamples || len(v.Examples) > v.Count:
+	case len(v.Examples) > exampleLimit(v.Kind) || len(v.Examples) > v.Count:
 		return bad("too many examples")
 	case v.Asks < 0 || v.Asks > v.Count:
 		return bad("the requests do not add up")

@@ -94,6 +94,7 @@ const (
 	pkgSevHigh     = "high"
 	pkgSevMedium   = "medium"
 	pkgSevLow      = "low"
+	pkgSevInfo     = "info"
 )
 
 var packageSeverityCond = map[string]string{

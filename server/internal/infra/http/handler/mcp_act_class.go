@@ -22,6 +22,7 @@ const (
 	toolNameDraftPentestFinding  = "draft_pentest_finding"
 	toolNameUndoChange           = "undo_change"
 	toolNameRequestRetest        = "request_retest"
+	toolNameSaveTasks            = "save_tasks"
 )
 
 // mcpActClasses is the class of every tool that changes data, reviewed here and
@@ -39,6 +40,8 @@ var mcpActClasses = map[string]actClass{ //nolint:gochecknoglobals // the one re
 	toolNameReportFix: actOther,
 	// A check reaches the target.
 	toolNameRequestRetest: actOther,
+	// Work on tasks, not on findings: counted with the changes of an hour.
+	toolNameSaveTasks: actOther,
 }
 
 func classOfAct(tool string) actClass { return mcpActClasses[tool] }

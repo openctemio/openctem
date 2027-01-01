@@ -19,7 +19,6 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/findinglifecycle"
 	moduledom "github.com/openctemio/openctem/server/pkg/domain/module"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
-	remediationdom "github.com/openctemio/openctem/server/pkg/domain/remediation"
 	"github.com/openctemio/openctem/server/pkg/domain/scope"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
@@ -323,8 +322,8 @@ func (h *MCPHandler) buildTools() []mcpTool {
 			Name: "list_remediation_groups",
 			Description: "List remediation groups (solution families): each is the set of open " +
 				"findings one fix resolves, with finding/asset counts and severity breakdown, most findings " +
-				"first. Paged: page and limit, with total and next_page." + mcpUntrustedHint,
-			InputSchema:  json.RawMessage(mcpPageSchema),
+				"first, with how many are in a task already and who owns them. Paged: page and limit, with total and next_page." + mcpUntrustedHint,
+			InputSchema:  json.RawMessage(mcpGroupSchema),
 			RequiredPerm: string(permission.FindingsRead),
 			call:         h.toolListRemediationGroups,
 		},
@@ -354,11 +353,6 @@ func (h *MCPHandler) buildTools() []mcpTool {
 }
 
 // --- tool executors ----------------------------------------------------------
-
-// mcpPageSchema is the input of a list tool with paging only.
-const mcpPageSchema = `{"type":"object","properties":{` +
-	`"page":{"type":"integer","description":"from 1"},` +
-	`"limit":{"type":"integer","description":"rows per page (default 25, max 100)"}}}`
 
 // mcpFindingListSchema is list_findings' input: the findings list's
 // filters under plain names.
@@ -1067,44 +1061,6 @@ func (h *MCPHandler) toolExposureChains(ctx context.Context, tenantID string, _ 
 			"with open KEV or critical findings: every chain shown is a directly exposed asset."
 	}
 	return untrustedResult(map[string]any{"chains": chains.Chains}, meta), nil
-}
-
-// toolListRemediationGroups lists remediation groups over the key owner's
-// data scope (GroupService.ListGroups resolves it from the request). Gated by
-// findings:read.
-func (h *MCPHandler) toolListRemediationGroups(ctx context.Context, tenantID string, raw json.RawMessage) (any, error) {
-	var a struct {
-		Page  int `json:"page"`
-		Limit int `json:"limit"`
-	}
-	if err := parseToolArgs(raw, &a); err != nil {
-		return nil, err
-	}
-	tid, err := shared.IDFromString(tenantID)
-	if err != nil {
-		return nil, toolInputError{"invalid tenant"}
-	}
-	groups, err := h.groups.ListGroups(ctx, tid)
-	if err != nil {
-		return nil, err
-	}
-	page, limit := pageOf(a.Page, a.Limit)
-	lo := min((page-1)*limit, len(groups))
-	hi := min(lo+limit, len(groups))
-	return untrustedResult(map[string]any{"groups": shownGroups(groups[lo:hi])}, pageMeta(pagination.Pagination{Page: page, PerPage: limit}, int64(len(groups)))), nil
-}
-
-// shownGroups are groups without the keyed hash of a secret, which its group is
-// named by. The slice of the service stays as it is.
-func shownGroups(groups []remediationdom.Group) []remediationdom.Group {
-	const rotate = remediationdom.KindRotate + ":secret"
-	out := slices.Clone(groups)
-	for i, g := range out {
-		if strings.HasPrefix(g.Key, rotate) {
-			out[i].Key, out[i].Title = rotate, findingdetails.SecretTitle(g.Title)
-		}
-	}
-	return out
 }
 
 type assetListArgs struct {

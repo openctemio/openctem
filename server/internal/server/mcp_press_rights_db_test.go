@@ -31,6 +31,12 @@ var rightsKinds = map[string]func(r *mcpPermRig, p mcpPerson, asset string) righ
 			return r.one(`SELECT count(*)::text FROM finding_comments WHERE finding_id = $1`, id)
 		}}
 	},
+	"save_tasks": func(r *mcpPermRig, _ mcpPerson, asset string) rightsKind {
+		id := r.seedFinding(r.tenantA, asset)
+		return rightsKind{map[string]any{"tasks": []map[string]any{{"title": "Fix it", "finding_ids": []string{id}}}}, func() string {
+			return r.one(`SELECT count(*)::text FROM remediation_task_members WHERE finding_id = $1`, id)
+		}}
+	},
 	"update_findings": func(r *mcpPermRig, _ mcpPerson, asset string) rightsKind {
 		id := r.seedFinding(r.tenantA, asset)
 		r.exec(`UPDATE findings SET status = 'new' WHERE id = $1`, id)

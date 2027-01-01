@@ -33,6 +33,7 @@ var mcpUnrecordedChanges = map[string]string{
 	toolNameAddFindingComment:   "adds a comment and changes no field of a finding",
 	toolNameWithdrawRequest:     "withdraws a request that waits for a person; the finding does not change",
 	toolNameDraftPentestFinding: "creates a new draft; there is no earlier value to put back",
+	toolNameSaveTasks:           "saves remediation tasks, which have their own history with the person and the application; no field of a finding changes",
 	toolNameUndoChange:          "puts recorded values back and marks that record; an undo is not undone",
 	toolNameRequestRetest:       "asks for a check, which has its own record with the person and the application; asking changes no field of a finding",
 }

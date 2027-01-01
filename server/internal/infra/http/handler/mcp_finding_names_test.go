@@ -26,6 +26,7 @@ var namesAsStored = map[string]string{
 	"mcp_propose_tools.go: a.Title":           "the draft of a pentest finding, in the words of the application itself",
 	"mcp_knowledge_tools.go: x.ChunkTitle":    "the heading of a document of the organization",
 	"mcp_vulnerability_tools.go: r.Title":     "the title of a CVE, from the catalog",
+	"mcp_save_tasks.go: t.Title":              "the title the application sent, before it is checked",
 	"mcp_settings_handler.go: mcpoauth.Title": "the name of a permission",
 	"mcp_oauth.go: s.Title":                   "the name of a permission",
 }

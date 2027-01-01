@@ -797,6 +797,10 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 				mcpHandler.SetFindingAssigners(svc.Vulnerability, svc.FindingActions)
 			}
 		}
+		if svc.RemediationTask != nil {
+			mcpHandler.SetTaskWriter(handler.MCPTaskServices{Tasks: svc.RemediationTask, Groups: svc.RemediationGroup,
+				Keys: postgres.NewIdempotencyKeyRepository(deps.DB)})
+		}
 		if svc.Retest != nil {
 			mcpHandler.SetRetestTool(svc.Retest)
 		}

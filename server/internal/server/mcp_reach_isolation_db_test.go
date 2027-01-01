@@ -71,6 +71,7 @@ var mcpReachLines = map[string][]string{
 	"propose_finding_status":   {"finding_id"},
 	"read_with":                {},
 	"report_fix":               {"finding_id"},
+	"save_tasks":               {},
 	"request_retest":           {"finding_id"},
 	"search_assets":            {},
 	"search_knowledge":         {},

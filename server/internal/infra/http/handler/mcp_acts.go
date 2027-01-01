@@ -93,7 +93,7 @@ func actWay(ctx context.Context, tool *mcpTool, args json.RawMessage) aiact.Way 
 // actsOfCall are the kinds of work of a call: those of the tool, and many at
 // once for a list of several records.
 func (t *mcpTool) actsOfCall(args json.RawMessage) []aiact.Group {
-	if t.list && args != nil && t.count(args) > 1 {
+	if args != nil && (t.list && t.count(args) > 1 || t.many != nil && t.many(args)) {
 		return append(slices.Clone(t.Acts), aiact.GroupBulk)
 	}
 	return t.Acts
@@ -206,6 +206,12 @@ func (h *MCPHandler) beforeAct(r *http.Request, tool *mcpTool, tenantID string, 
 			return toolErrorResult(classifyMCPError(err)), nil
 		}
 	}
+	// A preview writes nothing, and a person is not asked to confirm nothing.
+	if preview, _ := args["preview"].(bool); tool.dry != nil && (preview || way == aiact.WayAsk) {
+		if res := h.dryAct(ctx, tool, tenantID, canonical); res != nil {
+			return res, nil
+		}
+	}
 	if way == aiact.WayAsk {
 		return h.confirmAct(r, p, tool, tenantID, args, canonical, askCause(ctx, judged, canonical)), nil // what the person presses is not counted
 	}
@@ -253,6 +259,33 @@ func (h *MCPHandler) callWay(ctx context.Context, tool *mcpTool, tenantID string
 	t := *tool
 	t.Acts = slices.Concat(tool.Acts, groups)
 	return &t, actWay(ctx, &t, args), nil
+}
+
+// dryResult marks a result of dryAct for the audit entry; it is not sent.
+const dryResult = "dry"
+
+// dryAct is the result of a call that writes nothing, or nil where the call
+// has something to do.
+func (h *MCPHandler) dryAct(ctx context.Context, tool *mcpTool, tenantID string, args json.RawMessage) map[string]any {
+	// Run like any call: the same guard, size limit and error words.
+	stand := *tool
+	stand.Write, stand.Propose = false, false // nothing can be half written
+	answered := false
+	stand.call = func(ctx context.Context, tenantID string, args json.RawMessage) (any, error) {
+		out, ok, err := tool.dry(ctx, tenantID, args)
+		answered = ok
+		return out, err
+	}
+	text, terr := h.callTool(ctx, tenantID, &stand, args)
+	switch {
+	case terr != nil:
+		return toolErrorResult(*terr)
+	case !answered:
+		return nil
+	}
+	res := toolResult(string(text), false)
+	res[dryResult] = true
+	return res
 }
 
 // actOffError is the refusal of an act the organization keeps from AI.

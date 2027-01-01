@@ -116,7 +116,8 @@ type mcpSurfaceReader interface {
 }
 
 type mcpGroupReader interface {
-	ListGroups(ctx context.Context, tenantID shared.ID) ([]remediationdom.Group, error)
+	ListGroupsWork(ctx context.Context, tenantID shared.ID, freeOnly bool) ([]remediationdom.GroupWork, error)
+	GroupOwners(ctx context.Context, tenantID shared.ID, keys []string, freeOnly bool) (map[string][]remediationdom.GroupOwner, error)
 }
 
 type mcpComplianceReader interface {
@@ -239,6 +240,10 @@ type mcpTool struct {
 	// list: a call with several records runs only where it runs at once, and
 	// is also the kind of work "many at once" (mcp_acts.go).
 	list bool
+	// many says whether a call changes several things, for a tool that does
+	// several in one call and can also ask for them: it is then also the kind
+	// of work "many at once".
+	many func(args json.RawMessage) bool
 	// plan checks a change and describes it for the person as a card
 	// (mcp_change_view.go). A new tool has plan, not prepare. only is nil the
 	// first time; later, when the platform looks again, it holds the records
@@ -255,6 +260,10 @@ type mcpTool struct {
 	// stepup.TierSensitive; "": none for these arguments. A tool that has it
 	// never runs at once, whatever its arguments.
 	signIn func(args json.RawMessage) stepup.Tier
+	// dry answers a call that writes nothing: a preview, or a call that would
+	// ask a person while there is nothing for them to confirm. false: the call
+	// goes on as every change does.
+	dry func(ctx context.Context, tenantID string, args json.RawMessage) (any, bool, error)
 	// Class is the most sensitive data the tool returns to our own
 	// assistant's model (assistant_tools.go). A tool that reads needs it.
 	Class aipolicy.Class
@@ -284,8 +293,10 @@ type MCPHandler struct {
 	assets     mcpAssetReader
 	pentest    mcpPentestReader
 	reads      MCPReads
-	logger     *logger.Logger
-	tools      []mcpTool
+	// taskWork is what save_tasks runs on (SetTaskWriter).
+	taskWork MCPTaskServices
+	logger   *logger.Logger
+	tools    []mcpTool
 	// wholeList lists the found tools too (ListEveryTool).
 	wholeList bool
 	prompts   []mcpPrompt
@@ -699,6 +710,10 @@ func (h *MCPHandler) toolsCall(w http.ResponseWriter, r *http.Request, req jsonr
 			isErr, _ := res["isError"].(bool)
 			// Without an error the call waits for the person: nothing ran.
 			outcome, extra := auditdom.ResultSuccess, []string{"outcome", statusConfirmationRequired}
+			if _, dry := res[dryResult]; dry {
+				delete(res, dryResult)
+				extra = nil
+			}
 			if isErr {
 				outcome, extra = auditdom.ResultFailure, nil
 			}

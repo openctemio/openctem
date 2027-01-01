@@ -137,6 +137,8 @@ const view = shape(
 /** The limits and closed lists of the server; one file of examples tests both. */
 const MAX_RECORDS = 200
 const MAX_EXAMPLES = 10
+// A card of tasks names every task of one call.
+const MAX_TASK_EXAMPLES = 20
 const KINDS =
   'finding task asset scan ticket request retest report schedule file plan answer check ai_run record'.split(
     ' '
@@ -188,7 +190,7 @@ export function parseChange(
   if (
     v.count < 1 ||
     v.count > MAX_RECORDS ||
-    examples > Math.min(v.count, MAX_EXAMPLES) ||
+    examples > Math.min(v.count, v.kind === 'task' ? MAX_TASK_EXAMPLES : MAX_EXAMPLES) ||
     !KINDS.includes(v.kind) ||
     (v.asks ?? 0) > v.count ||
     (v.ids && v.ids.length !== v.count) ||
