@@ -8,5 +8,5 @@
 - A cycle limited to services is measured on its own assets. Risk scores and
   scope drift exist only for the organization: they are labelled so and no
   success criterion is judged on them. Stored figures are not removed.
-- Docs: `docs/architecture/scoping-overview.md` (Cycle figures),
-  `docs/architecture/program-metrics.md`.
+- Docs: server/docs/architecture/scoping-overview.md (Cycle figures), also
+  server/docs/architecture/program-metrics.md.
