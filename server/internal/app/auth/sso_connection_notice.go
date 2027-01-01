@@ -180,7 +180,7 @@ func (s *SSOChangeService) ConnectionChanged(ctx context.Context, c ConnectionCh
 		}
 		if s.mailer != nil && o.Email != "" {
 			c.CanUsePassword = o.CanUsePassword
-			s.mailer.NotifySSOConnectionChanged(ctx, o.Email, safetext.Name(o.Name), orgName, c)
+			s.mailer.NotifySSOConnectionChanged(ctx, c.TenantID.String(), o.Email, safetext.Name(o.Name), orgName, c)
 		}
 	}
 }

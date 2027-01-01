@@ -188,6 +188,9 @@ func TestAIConnections_AddressOfOthers_DB(t *testing.T) {
 		h.exec(`INSERT INTO mcp_oauth_grants (tenant_id, user_id, client_ref, resource, scopes, last_used_at, last_used_ip, expires_at)
 			VALUES ($1, $2, $3, 'r', ARRAY['mcp:findings.read'], now(), $4, now() + interval '1 day')`, org, who, client, ip)
 	}
+	// A connection is listed while it has a token to use.
+	h.exec(`INSERT INTO mcp_oauth_tokens (token_hash, grant_id, kind, expires_at)
+		SELECT 'test-' || id::text, id, 'refresh', now() + interval '1 day' FROM mcp_oauth_grants WHERE tenant_id = $1`, org)
 	seen := func(u policyUser, path string) map[string]string {
 		t.Helper()
 		var list handler.MCPConnectionList

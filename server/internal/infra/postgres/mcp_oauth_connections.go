@@ -16,8 +16,9 @@ import (
 // maxMCPConnections bounds a connections list (one organization).
 const maxMCPConnections = 500
 
-// ListConnections implements mcpoauth.ConnectionRepository: the active
-// grants of an organization, of one user when userID is set, newest first.
+// ListConnections implements mcpoauth.ConnectionRepository: the grants of an
+// organization that can still be used, of one user when userID is set, newest
+// first.
 func (r *MCPOAuthRepository) ListConnections(ctx context.Context, tenantID shared.ID, userID *shared.ID, now time.Time) ([]mcpoauth.Connection, error) {
 	q := mcpGrantSelectCols + `, u.name, u.email, ` + approvedBeforeChange("g") + `
 		FROM mcp_oauth_grants g
@@ -25,6 +26,7 @@ func (r *MCPOAuthRepository) ListConnections(ctx context.Context, tenantID share
 		JOIN users u ON u.id = g.user_id
 		WHERE g.tenant_id = $1 AND g.revoked_at IS NULL AND g.expires_at > $2 AND ($3::uuid IS NULL OR g.user_id = $3::uuid)
 		  AND NOT ` + approvedBeforeChange("g") + `
+		  AND ` + usableGrant("g", "$2") + `
 		ORDER BY g.created_at DESC
 		LIMIT ` + fmt.Sprint(maxMCPConnections)
 	rows, err := r.db.QueryContext(ctx, q, tenantID.String(), now, nullableID(userID))
@@ -143,7 +145,7 @@ func (r *MCPOAuthRepository) ListClientsForPlatform(ctx context.Context, f mcpoa
 		escapeLikePattern(f.Q), blocked).Scan(&total); err != nil {
 		return nil, 0, fmt.Errorf("count mcp clients: %w", err)
 	}
-	live := `g.revoked_at IS NULL AND g.expires_at > $3 AND NOT ` + approvedBeforeChange("g")
+	live := `g.revoked_at IS NULL AND g.expires_at > $3 AND NOT ` + approvedBeforeChange("g") + ` AND ` + usableGrant("g", "$3")
 	q := `SELECT ` + mcpClientColumns + `,
 			COUNT(g.id) FILTER (WHERE ` + live + `),
 			COUNT(DISTINCT g.tenant_id) FILTER (WHERE ` + live + `),

@@ -65,8 +65,10 @@ func (s chainSignIns) VerifyPassword(_ context.Context, email, password string, 
 	}
 	return &u, nil
 }
-func (s chainSignIns) RecordPasswordSuccess(context.Context, shared.ID) {}
-func (s chainSignIns) RecordPasswordFailure(context.Context, shared.ID) {}
+func (s chainSignIns) RecordSignIn(context.Context, shared.ID, adminconsole.ClientInfo) string {
+	return ""
+}
+func (s chainSignIns) RecordPasswordFailure(context.Context, shared.ID, adminconsole.ClientInfo) {}
 
 func (s chainSignIns) CreateInvitedAccount(context.Context, string, string, time.Duration) (shared.ID, adminconsole.Invitation, error) {
 	return shared.ID{}, adminconsole.Invitation{}, errors.New("not used")

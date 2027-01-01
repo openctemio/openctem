@@ -32,7 +32,7 @@ type SAMLCertOwners interface {
 
 // SAMLCertExpiryMailer emails an owner about an expiring IdP certificate.
 type SAMLCertExpiryMailer interface {
-	NotifySAMLCertificateExpiry(ctx context.Context, ownerEmail, ownerName, subject, message string)
+	NotifySAMLCertificateExpiry(ctx context.Context, organizationID, ownerEmail, ownerName, subject, message string)
 }
 
 type samlCertExpiryNotifier struct {
@@ -196,7 +196,7 @@ func (n ownerExpiryNotifier) tell(ctx context.Context, tenantID shared.ID, owner
 			}
 		}
 		if n.mailer != nil && o.Email != "" {
-			n.mailer.NotifySAMLCertificateExpiry(ctx, o.Email, o.Name, notice.title, notice.body)
+			n.mailer.NotifySAMLCertificateExpiry(ctx, tenantID.String(), o.Email, o.Name, notice.title, notice.body)
 		}
 	}
 }
