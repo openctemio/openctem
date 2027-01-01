@@ -55,7 +55,7 @@ func fullCIRun(tenant shared.ID) *cirun.Run {
 		DecorationState: "HIDDEN-state", DecorationDetail: "HIDDEN-detail", Verdict: cirun.VerdictFail, EvaluatedAt: &now,
 		Tools: []cirun.ToolLabel{{Name: "Trivy", Version: "0.58.1"}, {Name: "semgrep", Version: "HIDDEN.example.com"},
 			{Name: "grype", Version: "10.0.0.5"}, {Name: "trivy on HIDDEN.example.com", Version: "1"}},
-		ReportsCount: 1, FindingsCount: 3, CreatedAt: now,
+		ReportsCount: 1, FindingsCount: 3, CreatedAt: now, CloseRefusal: "coverage_gap",
 		VerdictDetail: json.RawMessage(`{"run_id":"r","verdict":"fail","would_fail":true,
 			"reasons":[
 				{"code":"severity","message":"FINDING high","finding_id":"FINDING-id","fingerprint":"FINDING-fp","title":"FINDING title","severity":"high","rule_id":"FINDING-rule","file":"FINDING.go","line":4,"url":"https://console.example.com/FINDING"},
@@ -108,7 +108,7 @@ func TestCIRunNarrow_OnlyAllowedFields(t *testing.T) {
 	svc := &listCIService{fakeCIService: fakeCIService{run: run}}
 	h := NewCIAdminHandler(svc, nil, logger.NewNop())
 
-	list := []string{"branch", "commit_sha", "commit_verified", "created_at", "default_branch", "evaluated_at", "event",
+	list := []string{"branch", "close_refusal", "commit_sha", "commit_verified", "created_at", "default_branch", "evaluated_at", "event",
 		"external_job_id", "external_run_id", "findings_count", "fork", "id", "is_default_branch", "override", "pipeline_url",
 		"provider", "pull_request", "ref", "reports_count", "repository", "repository_asset_id", "run_attempt", "scan_failures",
 		"status", "tools", "verdict", "workflow", "would_fail"}
