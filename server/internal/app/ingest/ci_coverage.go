@@ -157,8 +157,12 @@ func (s *Service) closeCIDefaultBranch(ctx context.Context, in CIRunCoverage, re
 	if len(stale) == 0 {
 		return
 	}
-	out.WouldResolve = append(out.WouldResolve, stale...)
 	held := s.coverageGuard.Holds(len(stale), open)
+	var ok bool
+	if stale, ok = WithoutWhatOtherToolsSee(ctx, s.findingRepo, s.logger, in.TenantID, tool, stale, !held); !ok || len(stale) == 0 {
+		return
+	}
+	out.WouldResolve = append(out.WouldResolve, stale...)
 	closeIDs, proposed, _ := s.splitByClosureDecision(ctx, in.TenantID, stale, vulnerability.ClosureMethodCIDefaultBranch)
 	if held {
 		// A held run closes nothing; a person decides in Ready to close.
@@ -190,6 +194,7 @@ func (s *Service) closeCIDefaultBranch(ctx context.Context, in CIRunCoverage, re
 		return
 	}
 	out.Resolved = append(out.Resolved, resolved...)
+	MarkToolStopped(ctx, s.findingRepo, s.logger, in.TenantID, tool, resolved)
 	metrics.FindingsCoverageAutoResolve.WithLabelValues("ci", "resolved").Add(float64(len(resolved)))
 	metrics.FindingsAutoResolved.WithLabelValues().Add(float64(len(resolved)))
 }

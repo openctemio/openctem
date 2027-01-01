@@ -13,7 +13,7 @@ import { formatLocalized, formatRelative } from '@/lib/format-date'
 import { toDisplayText } from '@/lib/untrusted-text'
 
 import type { ClosureEvidence as Evidence } from '../types'
-import { closureScanId, closureTool, METHOD_LABEL } from './closure-evidence'
+import { closureScanId, closureTool, closureWhy } from './closure-evidence'
 
 /** What both closure lists show of a row. */
 export interface ClosureRow {
@@ -30,14 +30,12 @@ const meta = (m: DataTableColumnMeta) => m
 
 /** How the platform knows: the method, and Held when a mass vanish held the close. */
 export function ClosureMethod({ method, evidence }: { method: string; evidence: Evidence }) {
-  const { t } = useTranslation()
+  const { t, locale } = useTranslation()
   return (
     <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
       {/* A sentence, not a name: it wraps in a narrow column rather than
           end in an ellipsis ("Đã báo sửa, lượt quét xác nhậ…"). */}
-      <CellText>
-        {t(`findings.closureReview.method.${method}`, METHOD_LABEL[method] ?? method)}
-      </CellText>
+      <CellText>{closureWhy(t, locale, method, evidence)}</CellText>
       {evidence.held === true && (
         <TonePill
           tone="warning"

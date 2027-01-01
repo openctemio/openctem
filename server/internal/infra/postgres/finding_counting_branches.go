@@ -124,6 +124,7 @@ var resolveFixedOnEveryCountingBranchSQL = `
 			JOIN repository_branches ob ON ob.id = oo.branch_id
 			WHERE oo.finding_id = f.id AND (oo.tenant_id = f.tenant_id) IS TRUE
 				AND oo.status = 'open' AND (ob.is_default OR ob.is_protected))
+		AND NOT ` + severalToolsSeeSQL("f") + `
 		AND ` + autoCloseableSQL("f") + `
 		AND f.source NOT IN ` + coverageProtectedSources + `
 		AND NOT ` + secretFindingSQL("f") + `
@@ -138,6 +139,7 @@ var resolveFixedOnEveryCountingBranchSQL = `
 //   - are fixed on the default branch (its occurrence auto_fixed): the
 //     default branch's own full scan stopped reporting them;
 //   - have no open occurrence on any counting branch;
+//   - at most one tool still sees (finding_several_tools.go);
 //   - pass the guards of ResolveRepoCoverageStale (status, source, never a
 //     secret, re-key pause).
 //

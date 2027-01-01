@@ -13,6 +13,7 @@ export const ACTIVITY_REASONS: Record<string, string> = {
   acceptance_expired: 'The risk acceptance reached its end date',
   acceptance_request_ended: 'The request for a risk acceptance reached its end date',
   advisory_updated: 'The advisory no longer lists this version',
+  another_tool_sees: 'Another tool still reports it',
   asset_merge: 'Two records of the same asset were merged',
   assigned_to_owner: 'Assigned to the owner of the asset',
   assigned_to_secondary_owner: 'Assigned to the second owner of the asset',

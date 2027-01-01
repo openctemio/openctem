@@ -529,13 +529,18 @@ func (s *Service) ReevaluateMitigated(ctx context.Context, tenantID, commandID s
 		}
 		return 0
 	}
-	closeIDs, propose, _ := s.splitByClosureDecision(ctx, tenantID, ev.fixed, vulnerability.ClosureMethodSourceReported)
+	fixed, ok := WithoutWhatOtherToolsSee(ctx, s.findingRepo, s.logger, tenantID, tool, ev.fixed, true)
+	if !ok || len(fixed) == 0 {
+		return 0
+	}
+	closeIDs, propose, _ := s.splitByClosureDecision(ctx, tenantID, fixed, vulnerability.ClosureMethodSourceReported)
 	s.proposeVA(ctx, tenantID, commandID, tool, propose, vulnerability.ClosureMethodSourceReported)
 	closed, err := s.vaStore.ResolveVerified(ctx, tenantID, tool, vaevidence.TriggerMitigated, closeIDs)
 	if err != nil {
 		s.logger.Warn("mitigated findings not closed", "tenant_id", tenantID.String(), "error", logger.SanitizeError(err))
 		return 0
 	}
+	MarkToolStopped(ctx, s.findingRepo, s.logger, tenantID, tool, closed)
 	s.auditVAClosed(ctx, tenantID, commandID, tool, vaevidence.TriggerMitigated, closed, len(propose))
 	return len(closed)
 }
@@ -633,6 +638,17 @@ func (s *Service) evaluateVARescan(ctx context.Context, tenantID, commandID shar
 	}
 	q := ingestreport.CoverageQuery{ToolName: tool, CommandID: commandID}
 	out.Held = s.coverageGuard.Holds(len(ev.fixed), len(candidates))
+	var ok bool
+	if ev.fixed, ok = WithoutWhatOtherToolsSee(ctx, s.findingRepo, s.logger, tenantID, tool, ev.fixed,
+		mode == CoverageAutoResolveEnforce && !out.Held); !ok {
+		out.Reason, out.WouldResolve = vaReasonEvalFailed, nil
+		return out
+	}
+	if out.WouldResolve = ev.fixed; len(ev.fixed) == 0 {
+		// Another tool still sees each of them.
+		out.Held = false
+		return out
+	}
 	ctx = vulnerability.WithTransitionEvidence(ctx, map[string]any{evidenceScanner: tool, vaKeyScanID: commandID.String(), "verified_by": "host_check"})
 	switch {
 	case out.Held:
@@ -651,6 +667,7 @@ func (s *Service) evaluateVARescan(ctx context.Context, tenantID, commandID shar
 			return out
 		}
 		out.Resolved = closed
+		MarkToolStopped(ctx, s.findingRepo, s.logger, tenantID, tool, closed)
 	}
 	s.auditVAClosed(ctx, tenantID, commandID, tool, vaevidence.TriggerRescan, out.Resolved, len(out.Proposed))
 	return out

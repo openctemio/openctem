@@ -1400,7 +1400,7 @@ func (s *Service) settle(ctx context.Context, rt *retestdom.Retest, v retestdom.
 		v = retestdom.StaleFixVerdict()
 		outcome = v.Outcome
 	}
-	if res.Applied && !res.Stale && !res.Moved && decision == closureDecisionPropose && retestdom.EligibleStatus(res.PriorStatus) &&
+	if res.Applied && !res.Stale && !res.Moved && len(res.StillSeenBy) == 0 && decision == closureDecisionPropose && retestdom.EligibleStatus(res.PriorStatus) &&
 		res.PriorStatus != vulnerability.FindingStatusResolved {
 		s.proposeFix(ctx, rt, checkedAt)
 	}

@@ -233,6 +233,7 @@ repository with no known default.
 | Event | Effect | Where |
 |---|---|---|
 | A full default-branch run no longer reports a finding that is still `open` on another counting branch | the finding stays open (not a candidate, not proposed); the run counts it as `kept_open_on_branch` (metric, log, audit metadata) | `RepoCoverageStaleFindings`, re-checked in the `ResolveRepoCoverageStale` UPDATE |
+| A full default-branch run of one tool no longer reports a finding another tool still sees | the finding stays open; the tool's record says since when it no longer sees it | [finding closure](finding-closure.md), "A finding several tools report" |
 | A whole-repository scan of a protected branch no longer reports it | that branch's occurrence becomes `auto_fixed` | `AutoFixStaleBranchOccurrences` |
 | ... and the scan is a clean command-bound protocol v2 run or a judged CI run that qualifies (below), the default branch's occurrence is `auto_fixed` and no counting branch has it open | the canonical finding resolves (`auto_resolved`, reason `fixed_on_every_protected_branch`, same status, source, secret and re-key guards as the default-branch close); the organization's closing mode still decides, and a finding it would propose stays open until the next default-branch evaluation | `ResolveFixedOnEveryCountingBranch` from `Service.sweepBranchOccurrences` and `Service.EvaluateCIRunCoverage` |
 | The release fix lands first | the next default-branch close finds no open counting occurrence and resolves | `ResolveRepoCoverageStale` |

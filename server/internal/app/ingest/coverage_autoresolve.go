@@ -654,6 +654,17 @@ func (s *Service) EvaluateCommandCoverage(ctx context.Context, tenantID, command
 		out.Reason = coverageError
 		return out
 	}
+	if resolvable, ok = WithoutWhatOtherToolsSee(ctx, s.findingRepo, s.logger, tenantID, d.query.ToolName, resolvable,
+		mode == CoverageAutoResolveEnforce && !out.Held); !ok {
+		out.Reason = coverageError
+		return out
+	}
+	if len(resolvable) == 0 && len(drifted) == 0 {
+		// Another tool still sees each of them.
+		out.Held = false
+		s.recordCoverageReceipt(ctx, tenantID, commandID, d.query, out, false)
+		return out
+	}
 	out.WouldResolve, out.TemplateDrift = resolvable, drifted
 	stale = resolvable
 
@@ -704,6 +715,7 @@ func (s *Service) EvaluateCommandCoverage(ctx context.Context, tenantID, command
 			return out
 		}
 		out.Resolved = resolved
+		MarkToolStopped(ctx, s.findingRepo, s.logger, tenantID, d.query.ToolName, resolved)
 		metrics.FindingsCoverageAutoResolve.WithLabelValues(string(mode), "resolved").Add(float64(len(resolved)))
 		s.logger.Info("coverage auto-resolve: resolved findings", append(logArgs, "resolved", len(resolved), "proposed", len(out.Proposed))...)
 	}
@@ -732,8 +744,9 @@ type defaultBranchLookup interface {
 //     nothing rejected, quarantined or in error;
 //   - every report an explicitly full scan of a default branch, of one tool
 //     the reporting sensors declare;
-//   - candidates on assets the command covers, last seen by the same tool
-//     under the same scan profile (the ruleset did not change);
+//   - candidates on assets the command covers, that the tool last saw under
+//     the same scan profile (the ruleset did not change) and that no other
+//     tool still sees (several_tools.go);
 //   - the blinding guard.
 //
 // It always enforces (the coverage mode governs non-repository findings
@@ -797,8 +810,18 @@ func (s *Service) evaluateRepoCoverage(ctx context.Context, tenantID, commandID 
 		s.recordCoverageReceipt(ctx, tenantID, commandID, d.query, out, true)
 		return out
 	}
-	out.WouldResolve = stale
 	out.Held = guard.Holds(len(stale), open)
+	if stale, ok = WithoutWhatOtherToolsSee(ctx, s.findingRepo, s.logger, tenantID, d.query.ToolName, stale, !out.Held); !ok {
+		out.Reason = coverageError
+		return out
+	}
+	if len(stale) == 0 {
+		// Another tool still sees each of them.
+		out.Held = false
+		s.recordCoverageReceipt(ctx, tenantID, commandID, d.query, out, true)
+		return out
+	}
+	out.WouldResolve = stale
 	logArgs := []any{
 		"command_id", commandID.String(), "tool_name", sanitizeIngestLogField(d.query.ToolName),
 		"profile_id", d.query.ProfileID, "covered_assets", len(d.query.AssetIDs),
@@ -827,6 +850,7 @@ func (s *Service) evaluateRepoCoverage(ctx context.Context, tenantID, commandID 
 			return out
 		}
 		out.Resolved = resolved
+		MarkToolStopped(ctx, s.findingRepo, s.logger, tenantID, d.query.ToolName, resolved)
 		metrics.FindingsCoverageAutoResolve.WithLabelValues("repository", "resolved").Add(float64(len(resolved)))
 		metrics.FindingsAutoResolved.
 			WithLabelValues().Add(float64(len(resolved)))

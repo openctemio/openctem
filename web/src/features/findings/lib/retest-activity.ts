@@ -52,8 +52,13 @@ export function retestActivity(
   const outcome = OUTCOME_TEXT[String(changes.outcome)] ?? 'Retest finished'
   const reason = typeof changes.reason === 'string' && changes.reason ? ` — ${changes.reason}` : ''
   const regression = changes.regression === true ? ' (regression)' : ''
+  // Fixed for the tool that was re-run, still reported by others: it stays open.
+  const others = Array.isArray(changes.still_seen_by)
+    ? changes.still_seen_by.filter((x): x is string => typeof x === 'string')
+    : []
+  const still = others.length > 0 ? `. Stays open: ${others.join(', ')} still sees it` : ''
   return {
     type: changes.moved === true ? 'status_changed' : 'verified',
-    content: `Retest: ${outcome}${regression}${via}${reason}`,
+    content: `Retest: ${outcome}${regression}${via}${reason}${still}`,
   }
 }

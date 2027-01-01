@@ -32,6 +32,10 @@ type FindingSourceRecordResponse struct {
 	Primary     bool      `json:"primary"`
 	FirstSeenAt time.Time `json:"first_seen_at"`
 	LastSeenAt  time.Time `json:"last_seen_at"`
+	// NotSeenSince: when a complete run of this source's tool stopped
+	// reporting the finding; absent while the source still sees it. The
+	// finding closes by absence only when no tool sees it any more.
+	NotSeenSince *time.Time `json:"not_seen_since,omitempty"`
 	// Truncated: a value of this source was cut to its size limit.
 	Truncated bool `json:"truncated"`
 	// Backfilled: derived from the finding as it was before per-source
@@ -112,7 +116,7 @@ func toFindingSourcesResponse(recs []vulnerability.SourceRecord, showSensor bool
 		v := rec.Values
 		item := FindingSourceRecordResponse{
 			Channel: rec.Channel, Sender: rec.Sender, Tool: rec.Tool, ToolVersion: v.ToolVersion, Primary: rec.Primary,
-			FirstSeenAt: rec.FirstSeenAt, LastSeenAt: rec.LastSeenAt, Truncated: v.Truncated, Backfilled: rec.Backfilled,
+			FirstSeenAt: rec.FirstSeenAt, LastSeenAt: rec.LastSeenAt, NotSeenSince: rec.NotSeenSince, Truncated: v.Truncated, Backfilled: rec.Backfilled,
 			Title: safetext.RedactSecrets(v.Title), Description: safetext.RedactSecrets(v.Description),
 			Snippet: code.Text("", 0, safetext.RedactSecrets(v.Snippet)), Recommendation: safetext.RedactSecrets(v.Recommendation),
 			Message: safetext.RedactSecrets(v.Message), Severity: v.Severity, CVSSScore: v.CVSSScore,

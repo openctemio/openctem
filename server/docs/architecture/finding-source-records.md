@@ -44,7 +44,11 @@ merges:
 
 and `tool_version`, `first_seen_at`, `last_seen_at` (the source's own
 observation time, a file's scan end for an upload; the number of reports is in [finding sightings](finding-sightings.md)),
-`clipped` (a value was cut to its cap) and `backfilled`.
+`clipped` (a value was cut to its cap) and `backfilled`. `stale_at` and
+`stale_reason` say since when the source no longer sees the finding; the next
+report of the source clears them. A finding closes by absence only when no
+tool sees it any more ([finding closure](finding-closure.md), "A finding
+several tools report").
 
 **Per source, the newest wins; an empty value never erases.** A repeat of the
 same source replaces each value it carries when its observation is not older
@@ -171,7 +175,9 @@ comparison.
 The finding page's "Reported by N sources" section
 (`web/src/features/findings/components/detail/finding-source-records.tsx`)
 shows the differences side by side, one column per source, and each source's
-values below, folded.
+values below, folded. Once a source no longer sees the finding
+(`not_seen_since`), it says so and since when, and the others say "Still
+seen".
 
 ## Merges
 
@@ -208,6 +214,12 @@ per finding from the values on the finding row, attributed to the finding's
 most recent sighting (`finding_sightings`), marked `backfilled` ("From earlier
 records"). The row's values may mix earlier sources; that is why they are
 marked. Findings without a sighting (entered by a person) get none.
+
+Closing a finding does not need the command. When a second tool reports an
+open finding that has no record, the ingest first writes a record of the tool
+that saw it before (its last sighting, else the finding's own tool), marked
+`backfilled` and without values, so that tool still counts
+([spec](../specs/closing-with-several-tools.md), R14).
 
 - dry run by default: it reports per tenant and channel what it would create;
   `-apply` writes, in batches of `-batch` findings (default 500), one short

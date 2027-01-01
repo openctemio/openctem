@@ -75,6 +75,7 @@ var sqlProfiles = map[string]SQLProfile{
 	"PurgeController":                     SQLBatched,
 	"AssetPurgeController":                SQLBatched,
 	"OneOffScanArchiveController":         SQLBatched,
+	"IdleToolClosureController":           SQLBatched, // 200 findings per statement
 	"CoverageScheduler":                   SQLBatched, // keyset batches per tenant and capability
 	"ExplorationController":               SQLBatched, // per tenant: rule candidates, frontier reads and run findings under LIMIT; rollup over one exploration's leads
 	"AssetCoverageController":             SQLBatched,

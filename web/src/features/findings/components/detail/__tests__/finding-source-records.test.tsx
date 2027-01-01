@@ -100,6 +100,24 @@ describe('FindingSourceRecords', () => {
     expect(screen.queryByTestId('finding-source-differences')).toBeNull()
   })
 
+  it('says which source still sees it once another no longer does', () => {
+    mockData = {
+      data: [nessus, record({ tool: 'openvas', not_seen_since: '2026-11-05T00:00:00Z' })],
+      differences: [],
+    }
+    const { rerender } = render(<FindingSourceRecords findingId="f-1" />)
+    const rows = screen.getAllByTestId('finding-source-record')
+    expect(within(rows[0]).getByText('Still seen')).toBeInTheDocument()
+    expect(within(rows[0]).queryByText(/No longer seen since/)).toBeNull()
+    expect(within(rows[1]).getByText(/No longer seen since/)).toBeInTheDocument()
+    expect(within(rows[1]).queryByText('Still seen')).toBeNull()
+
+    // While every source sees it, nothing is said.
+    mockData = { data: [nessus, record({ tool: 'openvas' })], differences: [] }
+    rerender(<FindingSourceRecords findingId="f-1" />)
+    expect(screen.queryByText('Still seen')).toBeNull()
+  })
+
   it('is absent with one source, and on a refusal', () => {
     mockData = { data: [nessus], differences: [] }
     const { container, rerender } = render(<FindingSourceRecords findingId="f-1" />)

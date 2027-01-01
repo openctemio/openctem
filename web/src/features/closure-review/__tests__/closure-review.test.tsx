@@ -67,6 +67,24 @@ beforeEach(() => {
 })
 
 describe('ReadyToCloseList', () => {
+  it('names the tools that stopped and the one without a run', async () => {
+    const idle = {
+      ...proposal,
+      evidence: {
+        reason: 'other_tools_idle',
+        stopped_tools: ['grype'],
+        idle_tools: [{ tool: 'trivy', last_run: '2026-09-01T10:00:00Z' }],
+      },
+    }
+    api.get.mockResolvedValue({ data: [idle], total: 1, page: 1, per_page: 20, total_pages: 1 })
+    wrap(<ReadyToCloseList {...listProps} />)
+    await screen.findAllByText('Exposed admin panel')
+    expect(
+      screen.getAllByText(/^grype no longer sees it; trivy last ran here on .*2026/)
+    ).not.toHaveLength(0)
+    expect(screen.queryByText('Scan checked the asset')).toBeNull()
+  })
+
   it('shows the evidence and confirms one proposal', async () => {
     api.get.mockResolvedValue({ data: [proposal], total: 1, page: 1, per_page: 20, total_pages: 1 })
     api.post.mockResolvedValue({ applied: ['p1'], skipped: {}, finding_ids: ['f1'] })

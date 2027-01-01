@@ -205,11 +205,15 @@ func (s *Service) closeUncovered(ctx context.Context, req Request, results []Fil
 			s.logger.Warn("finding import: coverage candidates", "tenant_id", req.TenantID.String(), "error", err)
 			return noteError, nil
 		}
-		var proposed []shared.ID
 		// The organization's closing mode decides per finding: close,
 		// propose to a person, or keep (off keeps and proposes nothing).
-		toClose, proposed, _ := s.closureDecider().Split(ctx, req.TenantID, stale, vulnerability.ClosureMethodCoveredScan)
 		held := len(stale) > 0 && ingest.DefaultBlindingGuard().Holds(len(stale), open)
+		rest, ok := ingest.WithoutWhatOtherToolsSee(ctx, s.repo, s.logger, req.TenantID, tool, stale, !held)
+		if !ok {
+			return noteError, nil
+		}
+		held = held && len(rest) > 0
+		toClose, proposed, _ := s.closureDecider().Split(ctx, req.TenantID, rest, vulnerability.ClosureMethodCoveredScan)
 		if held {
 			// A held run closes nothing; a person decides in Ready to close.
 			proposed = append(proposed, toClose...)
@@ -226,6 +230,7 @@ func (s *Service) closeUncovered(ctx context.Context, req Request, results []Fil
 				s.logger.Warn("finding import: coverage resolve", "tenant_id", req.TenantID.String(), "error", err)
 				return noteError, nil
 			}
+			ingest.MarkToolStopped(ctx, s.repo, s.logger, req.TenantID, tool, closed)
 			resolvedAny = resolvedAny || len(closed) > 0
 			if len(closed) > 0 {
 				if _, err := rec.Record(ctx, &ingestreceipt.Delta{TenantID: req.TenantID, Tool: tool, Closed: closed,

@@ -89,8 +89,8 @@ const (
 //	fingerprints, observed at, clipped, then one array per value column
 //	(sourceRecordValueCols).
 //
-// It returns the CTEs (sen, src, rec_in) and the INSERT apart, so the
-// caller can embed the INSERT as a data-modifying CTE. A repeat of the
+// It returns the CTEs (sen, src, rec_in, earlier_tool) and the INSERT apart,
+// so the caller can embed the INSERT as a data-modifying CTE. A repeat of the
 // source replaces each value it carries when its observation is not older
 // than the stored one; an empty value never erases. Rows are written in
 // finding id order.
@@ -123,6 +123,7 @@ func sourceRecordsUpsert(off int) (ctes, insert string) {
 	FROM unnest(` + inArrays + `) AS i(` + inNames + `)
 	JOIN findings f ON f.tenant_id = $1 AND f.fingerprint = i.fingerprint
 )`
+	ctes += `, earlier_tool AS (` + earlierToolRecordSQL(tool) + `)`
 	insert = `INSERT INTO finding_source_records AS r (tenant_id, finding_id, channel, sensor_id, sender, tool,
 	first_seen_at, last_seen_at, clipped` + insCols + `)
 SELECT $1::uuid, rec_in.finding_id, ` + channel + `::text, src.sensor_id, src.sender, ` + tool + `::text,
@@ -314,7 +315,7 @@ func sourceRecordArgs(fps []string, byFP map[string]vulnerability.SourceRecordVa
 func (r *FindingRepository) ListSourceRecords(ctx context.Context, tenantID, findingID shared.ID) ([]vulnerability.SourceRecord, error) {
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT s.channel, s.sensor_id::text, COALESCE(se.name, ''), s.sender, s.tool, COALESCE(s.tool_version, ''),
-			s.first_seen_at, s.last_seen_at, s.clipped, s.backfilled,
+			s.first_seen_at, s.last_seen_at, s.stale_at, s.clipped, s.backfilled,
 			(btrim(f.tool_name) <> '' AND lower(btrim(f.tool_name)) = lower(btrim(s.tool))) AS is_primary,
 			COALESCE(s.title, ''), COALESCE(s.description, ''), COALESCE(s.snippet, ''), COALESCE(s.recommendation, ''),
 			COALESCE(s.message, ''), COALESCE(s.severity, ''), s.cvss_score::float8, COALESCE(s.cvss_vector, ''),
@@ -359,15 +360,19 @@ func scanSourceRecord(rows *sql.Rows) (vulnerability.SourceRecord, error) {
 	v := &rec.Values
 	var sensorID sql.NullString
 	var score sql.NullFloat64
+	var notSeen sql.NullTime
 	var typeDetails, meta, scores, vids, extra []byte
 	var nativeID, scheme string
 	if err := rows.Scan(&rec.Channel, &sensorID, &rec.SensorName, &rec.Sender, &rec.Tool, &v.ToolVersion,
-		&rec.FirstSeenAt, &rec.LastSeenAt, &v.Truncated, &rec.Backfilled, &rec.Primary,
+		&rec.FirstSeenAt, &rec.LastSeenAt, &notSeen, &v.Truncated, &rec.Backfilled, &rec.Primary,
 		&v.Title, &v.Description, &v.Snippet, &v.Recommendation, &v.Message, &v.Severity, &score, &v.CVSSVector,
 		&typeDetails, &nativeID, &scheme, &meta, &scores, &vids, &extra, &v.Interop.LocationKey); err != nil {
 		return rec, fmt.Errorf("scan finding source record: %w", err)
 	}
 	rec.SensorID = nullIDFromString(sensorID)
+	if notSeen.Valid {
+		rec.NotSeenSince = &notSeen.Time
+	}
 	if score.Valid {
 		s := score.Float64
 		v.CVSSScore = &s

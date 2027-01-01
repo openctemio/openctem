@@ -15,6 +15,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/aitriage"
 	assettechapp "github.com/openctemio/openctem/server/internal/app/assettech"
 	"github.com/openctemio/openctem/server/internal/app/auth"
+	"github.com/openctemio/openctem/server/internal/app/closuremode"
 	"github.com/openctemio/openctem/server/internal/app/command"
 	"github.com/openctemio/openctem/server/internal/app/commandlog"
 	easmapp "github.com/openctemio/openctem/server/internal/app/easm"
@@ -617,6 +618,11 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 			svc.Retest, repos.FindingRetest, time.Minute, log,
 		))
 	}
+
+	// Findings that only a tool without a run for 30 days still sees go on
+	// Ready to close; a person decides.
+	w.ControllerManager.Register(controller.NewIdleToolClosureController(repos.Finding,
+		closuremode.Decider{Settings: svc.Tenant, Repo: repos.Finding, Log: log.With("controller", "idle-tool-closure")}))
 
 	w.ControllerManager.Register(controller.NewDataExpirationController(
 		repos.Suppression,
