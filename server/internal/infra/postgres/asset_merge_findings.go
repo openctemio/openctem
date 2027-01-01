@@ -42,9 +42,9 @@ var findingMergeRefs = []mergeRef{
 	// settleLoserPendingRetest runs first, so the move cannot collide.
 	{table: "finding_retests", column: "finding_id", tenantCol: "tenant_id"},
 	{table: "ai_triage_results", column: "finding_id", tenantCol: "tenant_id"},
-	// The unique keys (ux_finding_ai_results_current_via, _platform, _run) hold
-	// current results only. settleAIResults ends all of the loser first, so the
-	// move cannot collide.
+	// The unique keys (ux_finding_ai_results_current and _run) hold current
+	// results only. settleAIResults ends all of the loser first, so the move
+	// cannot collide.
 	{table: "finding_ai_results", column: "finding_id", tenantCol: "tenant_id"},
 	// Automatic triage still has to look at the loser: it looks at the survivor.
 	{table: "ai_triage_marks", column: "finding_id", tenantCol: "tenant_id", idCol: "ctid", //nolint:goconst // the system column, as in the merge plan
