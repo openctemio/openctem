@@ -3182,6 +3182,7 @@
   "admin.ssoLock.whenToLockHint": "Hãy khóa nếu thư mục hoặc một chủ sở hữu có thể đã bị chiếm.",
   "admin.ssoPostureBadges.enforced": "Đã bắt buộc",
   "admin.ssoPostureBadges.noneTitle": "Tổ chức này chưa thiết lập đăng nhập một lần",
+  "admin.ssoPostureBadges.oidcProviders": "{count} nhà cung cấp OIDC",
   "admin.ssoSetup.add.title": "Thêm {product} vào {provider}",
   "admin.ssoSetup.address.create": "Tạo địa chỉ đăng nhập",
   "admin.ssoSetup.anyDomain": "Mọi tên miền",
