@@ -15,6 +15,8 @@ import { InstanceScanZonesCard } from '@console/features/admin-console/component
 import { SharedSensorEnroll } from '@console/features/admin-console/components/shared-sensor-enroll'
 import { SharedFleetPanel } from '@console/features/admin-console/components/shared-fleet-panels'
 import { adminHas } from '@console/features/admin-console/types'
+import { NETWORK_PERMISSION } from '@console/features/admin-console/components/private-destinations-panel'
+import { TenableConnectorRow } from '@console/features/admin-console/components/tenable-connector-row'
 
 /**
  * Platform sensors: the sensors the platform itself owns (passive discovery, AI
@@ -59,6 +61,7 @@ export default function PlatformSensorsPage() {
             }
           />
         </PageHeader>
+        <TenableConnectorRow canEdit={adminHas(me, NETWORK_PERMISSION)} />
         {/* The fleet is the page's list and comes first; the shared-scanning
             note sits behind the info mark of its title row, so it appearing
             once the setting is read moves nothing. */}

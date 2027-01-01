@@ -3,6 +3,7 @@ package routes
 import (
 	"context"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -15,6 +16,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/platformchange"
 	sensorapp "github.com/openctemio/openctem/server/internal/app/sensor"
 	"github.com/openctemio/openctem/server/internal/infra/http/handler"
+	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
 	"github.com/openctemio/openctem/server/pkg/domain/admin"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -208,5 +210,49 @@ func TestAdminTenableConnector_PreviouslyUsedStaysOnRecord_DB(t *testing.T) {
 	}
 	if commandStatus != "canceled" || sensorStatus != "revoked" || revoked != "true" {
 		t.Fatalf("A's connector: command %s, sensor %s, audit revoked %s", commandStatus, sensorStatus, revoked)
+	}
+}
+
+// Another organization cannot tell whether somebody is named: its placement
+// answer is the same bytes with nobody named and with another one named.
+func TestTenableConnector_PlacementHidesTheNamedOrganization_DB(t *testing.T) {
+	var svc *bundledconnector.Service
+	h := newChainHarness(t, func(_ *Handlers, db *postgres.DB, _ *adminconsole.Service) {
+		log := logger.NewNop()
+		svc = bundledconnector.NewService(postgres.NewPlatformSettingRepository(db),
+			postgres.NewSensorPairingRepository(db), postgres.NewSensorRepository(db),
+			postgres.NewSensorGrantRepository(db), postgres.NewTenantRepository(db),
+			auditapp.NewAuditService(postgres.NewAuditRepository(db), log), log)
+	})
+	forget := func() { h.exec(`DELETE FROM platform_settings WHERE key = $1`, bundledconnector.SettingKey) }
+	forget()
+	t.Cleanup(forget)
+	orgA, orgB := h.organization(0), h.organization(0)
+	ih := &handler.IntegrationHandler{}
+	ih.SetBundledConnector(svc)
+	store := consolesetting.NewStore[bundledconnector.Setting](
+		postgres.NewPlatformSettingRepository(&postgres.DB{DB: h.db}), bundledconnector.SettingKey)
+
+	version := 0
+	answerForB := func(set bundledconnector.Setting) string {
+		meta, err := store.Put(context.Background(), set, version, shared.NewID())
+		if err != nil {
+			t.Fatal(err)
+		}
+		version = meta.Version
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/integrations/tenable-sc/placement", nil)
+		req = req.WithContext(context.WithValue(req.Context(), middleware.TenantIDKey, orgB))
+		rec := httptest.NewRecorder()
+		ih.TenableSCPlacement(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("placement: %d %s", rec.Code, rec.Body)
+		}
+		return rec.Body.String()
+	}
+
+	nobody := answerForB(bundledconnector.Setting{TokenID: uuid.NewString()})
+	named := answerForB(bundledconnector.Setting{TenantID: orgA, TokenID: uuid.NewString(), Named: true})
+	if nobody != named || !strings.Contains(named, bundledconnector.ReasonNotOffered) {
+		t.Fatalf("B can tell: nobody named %q, A named %q", nobody, named)
 	}
 }

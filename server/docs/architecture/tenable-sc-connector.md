@@ -154,6 +154,7 @@ Specification: [tenable-connector-organization](../specs/tenable-connector-organ
 |---|---|
 | Who | A platform owner, with a fresh second-factor code. Reading needs `platform.sensors.read`. No API key or AI agent can do it. |
 | Where | `GET` and `PUT /api/v1/admin/settings/tenable-connector`, body `{organization_id, version}`; an empty id names nobody. A stale `version` is a 409. |
+| Screen | The first row of the console's **Platform sensors** page: one of eight states (`state` of the `GET`) with its next step, in English and Vietnamese. Only a platform owner (`platform.settings.network`) gets its buttons. |
 | Second approval | When the optional second approval is on, naming an organization that does not have the connector needs a second owner (`tenable_connector.designate`). |
 | Audit | `platform.tenable_connector_changed` in the platform's log with the administrator, and a platform change entry in the log of the organization that gains and the one that loses it, without the administrator's identity. |
 | Change | The old organization's open connector jobs are cancelled and its connector sensor revoked. Its connections stay and stop running. The connector enrolls again for the new organization: run `./tenable-connector.sh` (the installer's token is single use and unique, so it is replaced). |

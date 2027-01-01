@@ -34,6 +34,9 @@ first. The platform owner must be able to say which one organization uses it.
 - **R8.** The installer registers the connector for the named organization.
   With several organizations and none named it writes nothing and says where
   to choose.
+- **R9.** The console's Platform sensors page shows the state of the choice to
+  anyone who may read platform sensors, and offers its actions only to a
+  platform owner.
 
 ## Acceptance scenarios
 
@@ -104,7 +107,6 @@ first. The platform owner must be able to say which one organization uses it.
 
 ## Out of scope
 
-- The console row that shows and changes the choice (follows this change).
 - More than one organization on the platform's connector.
 - A proxy for the platform's connector.
 
@@ -125,4 +127,6 @@ first. The platform owner must be able to say which one organization uses it.
 | R5 | `bundledconnector` `TestChoose_AnotherOrganization`, `TestChoose_Remove`; `routes` `TestAdminTenableConnector_Routes_DB` |
 | R6 | `bundledconnector` `TestNamedOrganization_SuspendedAndDeleted` |
 | R7 | `cmd/openctem-migrate` `TestTenableConnectorNamedUpgrade` |
+| R2 | `routes` `TestTenableConnector_PlacementHidesTheNamedOrganization_DB` |
+| R9 | `web/console` `tenable-connector-row.test.tsx` |
 | R8 | `bootstrapadmin` `TestConnectorToken_NamedOrganization_DB`; `deploy/install.test.sh` |
