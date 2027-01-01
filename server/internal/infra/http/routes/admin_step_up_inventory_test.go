@@ -219,6 +219,7 @@ var adminWriteInventory = map[string]struct {
 	"POST /api/v1/admin/platform-users/{user_id}/reset-link":          {stepUpRoute, "shows a one-hour reset link once, only without email; super_admin, reason, audited"},
 	"POST /api/v1/admin/platform-users/{user_id}/mark-verified":       {stepUpRoute, "marks an email verified, only without email; super_admin, reason, audited"},
 	"POST /api/v1/admin/platform-users/{user_id}/mfa/reset":           {stepUpRoute, "turns off a user's second factor; super_admin, reason, second approval, audited"},
+	"POST /api/v1/admin/platform-users/{user_id}/setup-code":          {stepUpRoute, "shows a one-hour authenticator setup code once; super_admin, reason, audited"},
 }
 
 // inventorySessions authenticates every request as one verified super admin.
@@ -359,6 +360,7 @@ func TestFactorRoutesDemandFreshStepUp(t *testing.T) {
 		{"DELETE", "/api/v1/admin/users/" + shared.NewID().String() + "/idp-binding", "admin.idp_unbind"},
 		{"POST", "/api/v1/admin/users/" + shared.NewID().String() + "/platform-roles", "platform_role.assign"},
 		{"DELETE", "/api/v1/admin/users/" + shared.NewID().String() + "/platform-roles/security_admin", "platform_role.revoke"},
+		{"POST", "/api/v1/admin/platform-users/" + shared.NewID().String() + "/setup-code", "platform_user.setup_code"},
 	} {
 		req := httptest.NewRequest(c.method, c.path, strings.NewReader(`{}`))
 		req.AddCookie(&http.Cookie{Name: middleware.AdminSessionCookie, Value: "s"})

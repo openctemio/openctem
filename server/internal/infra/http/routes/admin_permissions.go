@@ -196,6 +196,7 @@ var adminRoutePermissions = map[string]platformauthz.Permission{
 	"POST /api/v1/admin/platform-users/{user_id}/mark-verified":              platformauthz.UsersCredentials,
 	"POST /api/v1/admin/platform-users/{user_id}/mfa/reset":                  platformauthz.UsersCredentials,
 	"POST /api/v1/admin/platform-users/{user_id}/reset-link":                 platformauthz.UsersCredentials,
+	"POST /api/v1/admin/platform-users/{user_id}/setup-code":                 platformauthz.UsersCredentials,
 	"POST /api/v1/admin/platform-users/{user_id}/block":                      platformauthz.UsersSupport,
 	"POST /api/v1/admin/platform-users/{user_id}/password-reset":             platformauthz.UsersSupport,
 	"POST /api/v1/admin/platform-users/{user_id}/revoke-sessions":            platformauthz.UsersSupport,

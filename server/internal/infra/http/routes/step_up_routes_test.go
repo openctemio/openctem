@@ -37,14 +37,14 @@ import (
 // step-up: every session has just authenticated.
 type alwaysSteppedUp struct{}
 
-func (alwaysSteppedUp) RecentAuthAt(context.Context, string, string) (time.Time, error) {
+func (alwaysSteppedUp) RecentAuthAt(context.Context, string, string, string) (time.Time, error) {
 	return time.Now(), nil
 }
 
 // steppedUpAt answers a fixed time for every session.
 type steppedUpAt time.Time
 
-func (s steppedUpAt) RecentAuthAt(context.Context, string, string) (time.Time, error) {
+func (s steppedUpAt) RecentAuthAt(context.Context, string, string, string) (time.Time, error) {
 	return time.Time(s), nil
 }
 

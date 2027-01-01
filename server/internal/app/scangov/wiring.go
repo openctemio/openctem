@@ -38,7 +38,7 @@ type ApproverDirectory interface {
 
 // TOTPVerifier checks a fresh authenticator code (a used code is refused).
 type TOTPVerifier interface {
-	VerifyFreshTOTP(ctx context.Context, userID, code string) error
+	VerifyFreshTOTP(ctx context.Context, userID, tenantID, code string) error
 }
 
 // ScanSource builds what the rules read from a scan (*scan.Service).

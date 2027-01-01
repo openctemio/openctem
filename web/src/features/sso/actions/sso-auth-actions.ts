@@ -30,6 +30,7 @@ import {
   leftCookieName,
 } from '@/features/auth/lib/oauth-cookies'
 import { setServerCookie } from '@/lib/cookies-server'
+import { ssoCallbackUrl } from '@/features/sso/lib/callback-url'
 import { validateRedirectUrl } from '@/lib/redirect'
 import { isAllowedValue, sanitizeLogValue } from '@/lib/log-sanitize'
 
@@ -75,6 +76,11 @@ async function backendFetch<T>(endpoint: string, options: RequestInit = {}): Pro
   return response.json()
 }
 
+/** The return address a sign-in of this provider sends, to compare with the server's. */
+export async function getSSOCallbackUrl(provider: SSOProviderType): Promise<string> {
+  return isAllowedValue(SSO_PROVIDER_TYPES, provider) ? ssoCallbackUrl(provider) : ''
+}
+
 // ============================================
 // GET SSO AUTHORIZATION URL
 // ============================================
@@ -97,7 +103,7 @@ export async function getSSOAuthorizeUrl(
   if (!isAllowedValue(SSO_PROVIDER_TYPES, provider)) return UNSUPPORTED_PROVIDER
 
   try {
-    const frontendCallbackUrl = `${env.app.url}/auth/sso/callback/${provider}`
+    const frontendCallbackUrl = ssoCallbackUrl(provider)
 
     const params = new URLSearchParams({
       org: orgSlug,
@@ -229,7 +235,7 @@ export async function handleSSOCallback(
     }
 
     // Exchange code for tokens via backend
-    const frontendCallbackUrl = `${env.app.url}/auth/sso/callback/${provider}`
+    const frontendCallbackUrl = ssoCallbackUrl(provider)
 
     const data = await backendFetch<SSOCallbackResponse>(`/api/v1/auth/sso/${provider}/callback`, {
       method: 'POST',

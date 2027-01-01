@@ -415,8 +415,14 @@ const (
 	ActionAuthMFARecoveryCodeUsed         Action = "auth.mfa_recovery_code_used"
 	ActionAuthMFARecoveryCodesRegenerated Action = "auth.mfa_recovery_codes_regenerated"
 	ActionAuthMFAReplaced                 Action = "auth.mfa_replaced"
-	ActionAuthSessionRevoked              Action = "auth.session_revoked"
-	ActionAuthPasswordChanged             Action = "auth.password_changed"
+	// ActionAuthSetupCodeRequested: an owner asked for a two-factor setup code
+	// by mail, sent or refused. The code is never recorded.
+	ActionAuthSetupCodeRequested Action = "auth.setup_code_requested"
+	// ActionPlatformUserSetupCodeIssued: a two-factor setup code handed out
+	// from the console, recorded in the organization it is for.
+	ActionPlatformUserSetupCodeIssued Action = "platform_user.setup_code_issued"
+	ActionAuthSessionRevoked          Action = "auth.session_revoked"
+	ActionAuthPasswordChanged         Action = "auth.password_changed"
 	// A social sign-in identity (Google, GitHub, Microsoft) was linked to or
 	// unlinked from the account: by the person from Account > Security or
 	// after signing in to the account. Older rows may carry how=automatic from a
@@ -651,6 +657,11 @@ const (
 	// ActionSSOOwnerSetupChanged: the platform administrator changed whether
 	// owners may set up their organization's sign-in.
 	ActionSSOOwnerSetupChanged Action = "sso.owner_setup_changed"
+	// An organization's own sign-in setup, before it is turned on.
+	ActionSSODraftSaved     Action = "sso.draft_saved"
+	ActionSSODraftTested    Action = "sso.draft_tested"
+	ActionSSODraftSentBack  Action = "sso.draft_sent_back"
+	ActionSSODraftDiscarded Action = "sso.draft_discarded"
 	// A platform administrator turned a sign-in connection off at once, locked
 	// the sign-in setup, or let connections be changed again.
 	ActionSSOConnectionTurnedOff Action = "sso.connection_turned_off"
@@ -1076,7 +1087,7 @@ func (a Action) IsValid() bool {
 		ActionScanStarted, ActionScanCompleted, ActionScanFailed,
 		ActionAuthLogin, ActionAuthLogout, ActionAuthRegister, ActionAuthFailed, ActionPermissionDenied, ActionTokenRevoked,
 		ActionAuthMFAEnabled, ActionAuthMFADisabled, ActionAuthMFAReset, ActionAuthMFAFailed, ActionAuthMFARecoveryCodeUsed,
-		ActionAuthMFARecoveryCodesRegenerated, ActionAuthMFAReplaced, ActionAuthSessionRevoked, ActionAuthPasswordChanged,
+		ActionAuthMFARecoveryCodesRegenerated, ActionAuthMFAReplaced, ActionAuthSetupCodeRequested, ActionPlatformUserSetupCodeIssued, ActionAuthSessionRevoked, ActionAuthPasswordChanged,
 		ActionAuthStepUp, ActionAuthStepUpFailed, ActionAuthIdentityLinked, ActionAuthIdentityUnlinked,
 		ActionSettingsUpdated, ActionDataExported, ActionDataImported,
 		ActionSensorCreated, ActionSensorUpdated, ActionSensorDeleted,
@@ -1115,6 +1126,7 @@ func (a Action) IsValid() bool {
 		ActionSSOChangeRequested, ActionSSOChangeApproved, ActionSSOChangeRejected, ActionSSOOwnerSetupChanged,
 		ActionSSOConnectionTurnedOff, ActionSSOLocked, ActionSSOUnlocked,
 		ActionSSOTrustRequested, ActionSSOTrustAccepted, ActionSSOTrustUpdated, ActionSSOTrustRevoked,
+		ActionSSODraftSaved, ActionSSODraftTested, ActionSSODraftSentBack, ActionSSODraftDiscarded,
 		ActionSCIMGroupMappingsUpdated,
 		ActionCapabilityCreated, ActionCapabilityUpdated, ActionCapabilityDeleted,
 		ActionToolCreated, ActionToolUpdated, ActionToolDeleted, ActionToolCapabilitiesSet,
@@ -1233,7 +1245,7 @@ func (a Action) Category() string {
 		return "scan"
 	case ActionAuthLogin, ActionAuthLogout, ActionAuthRegister, ActionAuthFailed, ActionPermissionDenied, ActionTokenRevoked,
 		ActionAuthMFAEnabled, ActionAuthMFADisabled, ActionAuthMFAReset, ActionAuthMFAFailed, ActionAuthMFARecoveryCodeUsed,
-		ActionAuthMFARecoveryCodesRegenerated, ActionAuthMFAReplaced, ActionAuthSessionRevoked, ActionAuthPasswordChanged,
+		ActionAuthMFARecoveryCodesRegenerated, ActionAuthMFAReplaced, ActionAuthSetupCodeRequested, ActionPlatformUserSetupCodeIssued, ActionAuthSessionRevoked, ActionAuthPasswordChanged,
 		ActionAuthStepUp, ActionAuthStepUpFailed, ActionAuthIdentityLinked, ActionAuthIdentityUnlinked:
 		return "security"
 	case ActionSettingsUpdated:
@@ -1335,6 +1347,7 @@ func (a Action) Category() string {
 		ActionSSOChangeRequested, ActionSSOChangeApproved, ActionSSOChangeRejected, ActionSSOOwnerSetupChanged,
 		ActionSSOConnectionTurnedOff, ActionSSOLocked, ActionSSOUnlocked,
 		ActionSSOTrustRequested, ActionSSOTrustAccepted, ActionSSOTrustUpdated, ActionSSOTrustRevoked,
+		ActionSSODraftSaved, ActionSSODraftTested, ActionSSODraftSentBack, ActionSSODraftDiscarded,
 		ActionSCIMGroupMappingsUpdated:
 		return "sso"
 	}
@@ -1568,7 +1581,7 @@ func SeverityForAction(a Action) Severity {
 
 	// Medium - important changes
 	case ActionUserCreated, ActionUserActivated,
-		ActionAuthMFAEnabled, ActionAuthMFARecoveryCodesRegenerated, ActionAuthMFAReplaced, ActionAuthSessionRevoked, ActionAuthPasswordChanged,
+		ActionAuthMFAEnabled, ActionAuthMFARecoveryCodesRegenerated, ActionAuthMFAReplaced, ActionAuthSetupCodeRequested, ActionPlatformUserSetupCodeIssued, ActionAuthSessionRevoked, ActionAuthPasswordChanged,
 		ActionAuthStepUp,
 		ActionTenantCreated, ActionTenantUpdated, ActionTenantModulesUpdated,
 		ActionTenantRiskScoringUpdated, ActionTenantRiskScoresRecalculated, ActionTenantAssetSourceUpdated,
@@ -1605,6 +1618,7 @@ func SeverityForAction(a Action) Severity {
 		ActionScannerTemplateDeprecated, ActionScannerTemplateDeleted,
 		ActionRuleSourceCreated, ActionRuleSourceUpdated, ActionRuleSourceDeleted,
 		ActionRuleOverrideCreated, ActionRuleOverrideUpdated, ActionRuleOverrideDeleted,
+		ActionSSODraftSaved, ActionSSODraftDiscarded,
 		ActionIngestFailed, ActionIngestPartialSuccess:
 		return SeverityMedium
 

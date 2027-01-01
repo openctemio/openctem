@@ -66,6 +66,7 @@
 # sign-in
 /server/internal/app/platformsociallogin/** @0xmanhnv
 /server/internal/app/platformmfa/** @0xmanhnv
+/server/internal/app/ownersso/** @0xmanhnv
 /server/internal/app/tenant/sso_enforcement.go @0xmanhnv
 /server/internal/app/audit/scim_token_actor.go @0xmanhnv
 /server/internal/infra/controller/saml_*.go @0xmanhnv
@@ -99,6 +100,7 @@
 /server/internal/server/login_failures.go @0xmanhnv
 /server/internal/server/saml_*.go @0xmanhnv
 /server/internal/server/organization_sso.go @0xmanhnv
+/server/internal/server/sign_in_drafts_wiring.go @0xmanhnv
 /server/pkg/domain/admin/platform_idp.go @0xmanhnv
 /server/pkg/domain/identityprovider/** @0xmanhnv
 /server/pkg/domain/mfa/** @0xmanhnv
@@ -107,10 +109,12 @@
 /server/pkg/domain/scimtoken/** @0xmanhnv
 /server/pkg/domain/session/** @0xmanhnv
 /server/pkg/domain/ssochange/** @0xmanhnv
+/server/pkg/domain/ssodraft/** @0xmanhnv
 /server/pkg/domain/stepup/** @0xmanhnv
 /server/pkg/domain/useridentity/** @0xmanhnv
 /server/pkg/domain/verifieddomain/** @0xmanhnv
 /server/migrations/*_sso_* @0xmanhnv
+/server/migrations/*_sign_in_* @0xmanhnv
 /server/migrations/*_saml_* @0xmanhnv
 /server/migrations/*_scim_* @0xmanhnv
 /server/migrations/*_idp_* @0xmanhnv
@@ -180,6 +184,7 @@
 /web/src/features/account/api/use-sso-links.ts @0xmanhnv
 /web/src/features/sso/** @0xmanhnv
 /web/src/features/sso-approvals/** @0xmanhnv
+/web/src/features/organization-sso/** @0xmanhnv
 /web/src/features/scim-tokens/** @0xmanhnv
 /web/src/lib/auth/** @0xmanhnv
 /web/src/features/*/actions/** @0xmanhnv

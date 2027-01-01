@@ -63,7 +63,7 @@ func (r *MFAAccessRepository) WithoutFactor(ctx context.Context, tenantID shared
 		  LEFT JOIN v_user_effective_role ver ON ver.user_id = a.user_id AND ver.tenant_id = $1
 		  LEFT JOIN above ab ON ab.user_id = a.user_id
 		 WHERE a.proof <> ''
-		    OR NOT EXISTS (SELECT 1 FROM user_mfa f WHERE f.user_id = a.user_id AND f.enabled)
+		    OR NOT EXISTS (SELECT 1 FROM user_mfa f WHERE f.user_id = a.user_id AND f.enabled AND `+factorCountsSQL("f", "$1")+`)
 		 ORDER BY a.id`, tenantID.String(), mfa.ProofFactor, adminRoles, permissions)
 	if err != nil {
 		return nil, nil, fmt.Errorf("list access without a second factor: %w", err)

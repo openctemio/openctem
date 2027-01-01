@@ -65,6 +65,7 @@ authn-authz:
 sign-in:
   - server/internal/app/platformsociallogin/**
   - server/internal/app/platformmfa/**
+  - server/internal/app/ownersso/**
   - server/internal/app/tenant/sso_enforcement.go
   - server/internal/app/audit/scim_token_actor.go
   - server/internal/infra/controller/saml_*.go
@@ -98,6 +99,7 @@ sign-in:
   - server/internal/server/login_failures.go
   - server/internal/server/saml_*.go
   - server/internal/server/organization_sso.go
+  - server/internal/server/sign_in_drafts_wiring.go
   - server/pkg/domain/admin/platform_idp.go
   - server/pkg/domain/identityprovider/**
   - server/pkg/domain/mfa/**
@@ -106,10 +108,12 @@ sign-in:
   - server/pkg/domain/scimtoken/**
   - server/pkg/domain/session/**
   - server/pkg/domain/ssochange/**
+  - server/pkg/domain/ssodraft/**
   - server/pkg/domain/stepup/**
   - server/pkg/domain/useridentity/**
   - server/pkg/domain/verifieddomain/**
   - server/migrations/*_sso_*
+  - server/migrations/*_sign_in_*
   - server/migrations/*_saml_*
   - server/migrations/*_scim_*
   - server/migrations/*_idp_*
@@ -200,6 +204,7 @@ web-session-headers:
   - web/src/features/account/api/use-sso-links.ts
   - web/src/features/sso/**
   - web/src/features/sso-approvals/**
+  - web/src/features/organization-sso/**
   - web/src/features/scim-tokens/**
   - web/src/lib/auth/**
   - web/src/features/*/actions/**

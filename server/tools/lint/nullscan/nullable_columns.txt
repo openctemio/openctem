@@ -2209,7 +2209,9 @@ sessions.idp_tenant_id
 sessions.ip_address
 sessions.own_factor_at
 sessions.step_up_at
+sessions.step_up_by_provider
 sessions.step_up_spent_at
+sessions.step_up_tenant_id
 sessions.user_agent
 settings.description
 settings.tenant_id
@@ -2316,6 +2318,7 @@ tenant_identity_providers.is_active
 tenant_identity_providers.issuer_url
 tenant_identity_providers.metadata
 tenant_identity_providers.scopes
+tenant_identity_providers.set_up_by_organization_at
 tenant_identity_providers.tenant_identifier
 tenant_identity_providers.updated_at
 tenant_idle_lifecycle.policy_reason
@@ -2355,6 +2358,17 @@ tenant_ownership_transfers.decided_by
 tenant_sensor_products.latest_version
 tenant_sensor_products.min_version
 tenant_sensor_products.updated_by
+tenant_sso_drafts.client_secret_expires_on
+tenant_sso_drafts.directory_id
+tenant_sso_drafts.notified_revision
+tenant_sso_drafts.prepared_by
+tenant_sso_drafts.sent_back_at
+tenant_sso_drafts.sent_back_by
+tenant_sso_drafts.tested_account
+tenant_sso_drafts.tested_at
+tenant_sso_drafts.tested_by
+tenant_sso_drafts.tested_revision
+tenant_sso_drafts.tested_workspace_domain
 tenant_tool_configs.custom_patterns
 tenant_tool_configs.custom_templates
 tenant_tool_configs.is_enabled
@@ -2516,6 +2530,10 @@ user_mfa_challenges.ip_address
 user_mfa_challenges.session_id
 user_mfa_challenges.user_agent
 user_mfa_recovery_codes.used_at
+user_proof_codes.issued_by
+user_proof_codes.session_id
+user_proof_codes.undelivered_at
+user_proof_codes.used_at
 user_roles.assigned_by
 users.avatar_url
 users.blocked_at

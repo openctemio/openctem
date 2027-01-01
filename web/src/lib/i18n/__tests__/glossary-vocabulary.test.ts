@@ -60,6 +60,10 @@ const RULES: Rule[] = [
         why: 'the Azure/Entra field is named Directory (Tenant) ID',
       },
       {
+        key: 'settings.ssoSetup.directoryId',
+        why: 'the Azure/Entra field is named Directory (tenant) ID',
+      },
+      {
         key: 'admin.internalZones.recommend',
         why: 'multi-tenant is the deployment model of a public cloud, not our organization',
       },
@@ -89,6 +93,9 @@ const RULES: Rule[] = [
         key: 'admin.identityProvidersPanel.workspaceDomain',
         why: 'the Google Workspace domain field',
       },
+      { key: 'admin.orgSignIn.onDesc', why: 'names the Google Workspace identity provider' },
+      { key: 'settings.ssoSetup.review.domain', why: 'the Google Workspace domain' },
+      { key: 'settings.ssoSetup.row.add', why: 'names the Google Workspace identity provider' },
       { key: 'admin.ssoSetup.hint.oidc', why: 'names the Google Workspace identity provider' },
       { key: 'admin.ssoSetup.method.google', why: 'the Google Workspace identity provider' },
       {
