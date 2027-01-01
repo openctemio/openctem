@@ -350,6 +350,9 @@ const (
 	// tenant's duplicate repository assets together: counts, and the run id.
 	// One entry per tenant per run.
 	ActionAssetsMerged Action = "assets.merged"
+	// ActionFindingSLACorrected records one run of the sla-correct command on
+	// a tenant: deadlines put back (or a run reverted), counts and the run id.
+	ActionFindingSLACorrected Action = "finding.sla_corrected"
 	// ActionWebEndpointsBackfilled records one run of the refingerprint
 	// command recording the endpoints a tenant's open findings prove
 	// (-finding-endpoints): counts and the run id. One entry per tenant per
@@ -1061,7 +1064,7 @@ func (a Action) IsValid() bool {
 		ActionFindingRetestRequested, ActionFindingEvidenceRevealed, ActionFindingVerificationChecklistUpdated, ActionFindingClassified, ActionFindingTagsChanged,
 		ActionFindingRetestCheckSaved, ActionFindingRetestCheckRemoved, ActionFindingRetestCheckApproved,
 		ActionFindingCommentReactionRemoved, ActionFindingCommentEdited, ActionFindingCommentDeleted, ActionFindingDuplicateMarked, ActionFindingLocationChanged, ActionFindingIssueUnlinked, ActionFindingBountyReportChanged,
-		ActionFindingsRefingerprinted, ActionFindingsReclassified, ActionAssetsMerged, ActionWebEndpointsBackfilled,
+		ActionFindingsRefingerprinted, ActionFindingsReclassified, ActionAssetsMerged, ActionFindingSLACorrected, ActionWebEndpointsBackfilled,
 		ActionFindingSeverityChanged, ActionFindingSeverityRequested, ActionFindingSeverityRequestClosed,
 		ActionBranchCreated, ActionBranchUpdated, ActionBranchDeleted, ActionBranchScanned, ActionBranchSetDefault,
 		ActionSLAPolicyCreated, ActionSLAPolicyUpdated, ActionSLAPolicyDeleted,
@@ -1570,7 +1573,7 @@ func SeverityForAction(a Action) Severity {
 		ActionAssetProviderAddressesMoved, ActionAssetProviderAddressesRestored,
 		ActionAssetLifecycleSnoozed, ActionAssetLifecycleUnsnoozed, ActionAssetAttributionDecided,
 		ActionAssetAttributionAutoConfirmed, ActionAssetAttributionChildrenLinked,
-		ActionAssetCreateMerged, ActionAssetGovernedTagsChanged, ActionFindingsRefingerprinted, ActionFindingsReclassified, ActionAssetsMerged, ActionWebEndpointsBackfilled,
+		ActionAssetCreateMerged, ActionAssetGovernedTagsChanged, ActionFindingsRefingerprinted, ActionFindingsReclassified, ActionAssetsMerged, ActionFindingSLACorrected, ActionWebEndpointsBackfilled,
 		ActionAssetBulkStatusChanged, ActionAssetBulkTagsChanged, ActionAssetKeptHidden, ActionAssetCrownJewelChanged, ActionAssetImported, ActionAssetRenamed,
 		ActionMemberAdded, ActionInvitationAccepted,
 		ActionCampaignCreated, ActionCampaignUpdated, ActionCampaignStatusChanged,

@@ -61,6 +61,8 @@ export const ACTIVITY_REASONS: Record<string, string> = {
   not_in_full_coverage_import: 'The complete import no longer contains it',
   not_in_scan_file: 'The scan file no longer contains it',
   not_observed: 'The software is no longer seen on the asset',
+  platform_correction: 'A fault of the platform had moved it; the earlier date is back',
+  platform_correction_reverted: 'The correction of a platform fault was taken back',
   primary_not_open: 'The finding it was linked to is no longer open',
   primary_not_seen: 'The finding it was linked to is no longer seen',
   priority_raised: 'The priority went up',

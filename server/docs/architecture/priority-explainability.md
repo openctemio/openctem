@@ -257,3 +257,44 @@ business signal applies. Parsing lives in
 
 The handler depends on the service through the narrow `PriorityExplainer`
 interface; when unwired the endpoint returns 404.
+
+## Deadlines a platform fault moved
+
+A deadline only ever moves earlier on its own, so a fault of the platform that
+pulled one earlier stays in place after the fault is fixed. The `sla-correct`
+command puts such deadlines back. It is run by whoever operates the
+installation, on the server; no API, MCP tool or page does this.
+
+The faults it knows are a list in the code, so adding one is a reviewed change.
+The first is `version-match-cap-2026-11`: a recompute stored a version match
+below the likely threshold without its P2 cap, so the deadline moved to the P1
+window and stayed there (fixed in v0.20.0).
+
+```bash
+sla-correct -bug version-match-cap-2026-11                  # dry run, changes nothing
+sla-correct -bug version-match-cap-2026-11 -apply -undo /path/undo.csv -expect <N>
+sla-correct -bug version-match-cap-2026-11 -revert /path/undo.csv [-apply]
+```
+
+Add `-tenant <id>` to work on one organization. Inside the API container the
+database settings are already in the environment.
+
+Rules:
+
+- The new date is the one the finding's history recorded before the fault,
+  never a date counted from today. A deadline that was already late by that
+  date stays late.
+- A finding is left alone, and counted by reason, when anything since could
+  have justified the shorter date or moved it again: its priority class
+  changed, it is known exploited, confirmed or pinned by a person, its
+  deadline changed, or it was shortened more than once.
+- The dry run opens a read-only connection and prints counts per organization
+  only. `-apply` refuses to run without a new undo file (mode 0600) and the
+  number of findings the dry run counted.
+- `-revert` puts a date back only while it is still the one the run wrote. It
+  adds to the history and deletes nothing. On an open finding the database also
+  records the shorter date as a tightened deadline.
+- Each finding's history gets an entry with both dates, each organization an
+  audit entry, and its owners and administrators one notice. "Why this date"
+  and the MCP `get_finding` tool (`sla_correction`) say so while the corrected
+  date is still the deadline.

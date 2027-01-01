@@ -397,7 +397,22 @@ func (h *MCPHandler) findingFacts(ctx context.Context, tenantID string, f *vulne
 	whole := h.wholeAddresses(ctx, f)
 	dto := mcpFindingDetail{toFindingDTO(f, name, whole), toFindingTarget(f, a, whole), toFindingFacts(f)}
 	dto.ConsoleURL = h.findingURL(ctx, tenantID, dto.ID)
+	dto.SLACorrection = h.slaCorrectionOf(ctx, f)
 	return dto
+}
+
+// slaCorrectionOf reads the correction of a finding's deadline; f is one the
+// caller has already been let see.
+func (h *MCPHandler) slaCorrectionOf(ctx context.Context, f *vulnerability.Finding) *FindingSLACorrectionResponse {
+	if h.work.SLAClock == nil || f.SLADeadline() == nil {
+		return nil
+	}
+	c, err := h.work.SLAClock.SLAClock(ctx, f.TenantID(), f.ID())
+	if err != nil {
+		h.logger.Debug("mcp sla correction: clock read failed", "error", logger.SanitizeError(err))
+		return nil
+	}
+	return slaCorrectionResponse(c, f)
 }
 
 // fitFinding puts facts and details together in at most limit bytes. All texts

@@ -727,6 +727,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		mcpHandler.SetAssetFacts(handler.MCPAssetFacts{Technologies: repos.AssetTechnology, Owners: repos.AccessControl})
 		work := newMCPWorkReaders(svc)
 		work.Changes = repos.FindingActivity
+		work.SLAClock = repos.FindingSLARestart
 		mcpHandler.SetWorkReaders(work, webBase)
 		if svc.SavedView != nil {
 			mcpHandler.SetSavedViews(svc.SavedView)

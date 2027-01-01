@@ -425,6 +425,7 @@ const ACTION_LABEL_OVERRIDES: Record<string, string> = {
   'finding.issue_unlinked': 'Finding taken out of a same-issue group',
   'finding.bounty_report_changed': 'Finding bug-bounty report changed',
   'finding.keep_open_ended': 'Finding no longer kept open',
+  'finding.sla_corrected': 'SLA deadlines corrected',
   'finding.severity_changed': 'Finding severity changed',
   'finding.severity_requested': 'Finding severity change requested',
   'finding.severity_request_closed': 'Finding severity request closed',
