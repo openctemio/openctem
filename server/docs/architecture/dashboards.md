@@ -1196,6 +1196,19 @@ refresh claims and drops them without recomputing. The views
 figures is computed from; a test writes every one of them alone and expects a
 mark, and another refuses code outside tests that switches triggers off.
 
+Two writes set no mark, and ask for a full recount of every organization
+instead (`dash_request_full_recount()`, a `requested` run of the maintainer):
+
+- Emptying `findings`, `finding_issue_links`, `finding_remediation_keys` or
+  `remediation_task_members` (TRUNCATE). A trigger on the table asks.
+- A migration that switches triggers off. It has to call the function itself;
+  `scripts/check-migrations.sh` refuses one that does not, and neither the
+  destructive-change marker nor the label waives that. A repair by hand with
+  triggers off calls it too: `SELECT dash_request_full_recount();`
+
+Such a request is also the organization's one "Rebuild dashboard data" request
+of that hour.
+
 ### The dirty queue: no lost marks, no waiting
 
 The queue is append-only with no unique key. A writer adds a row unless an
