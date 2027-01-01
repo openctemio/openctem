@@ -310,7 +310,7 @@
   "mcp.consent.allowFor": "Allow for {org}",
   "mcp.consent.allowPublisher": "Allow {host} for {org}",
   "mcp.consent.askEach": "Ask me before each change",
-  "mcp.consent.asksAlready": "You switched this on before. Change it under My connected AI apps.",
+  "mcp.consent.asksAlready": "On because you chose this for your last connection. Clear it if you no longer want it.",
   "mcp.consent.blocked.deviceFlow": "Your organization does not allow signing a terminal in with a code. Connect from a computer with a browser instead, or ask an administrator.",
   "mcp.consent.blocked.disabled": "Your organization has turned off AI assistants. An administrator can turn them on.",
   "mcp.consent.blocked.publisher": "Applications published by {host} need an administrator’s approval before anyone can connect them.",

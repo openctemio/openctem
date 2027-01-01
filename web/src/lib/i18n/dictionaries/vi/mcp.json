@@ -310,7 +310,7 @@
   "mcp.consent.allowFor": "Cho phép vào {org}",
   "mcp.consent.allowPublisher": "Cho phép {host} trong {org}",
   "mcp.consent.askEach": "Hỏi bạn trước mỗi thay đổi",
-  "mcp.consent.asksAlready": "Bạn đã bật mục này trước đó. Đổi trong Ứng dụng AI tôi đã kết nối.",
+  "mcp.consent.asksAlready": "Đang bật vì lần kết nối trước bạn đã chọn như vậy. Bỏ dấu nếu không cần nữa.",
   "mcp.consent.blocked.deviceFlow": "Tổ chức của bạn không cho phép đăng nhập cửa sổ dòng lệnh bằng mã. Hãy kết nối từ máy tính có trình duyệt, hoặc liên hệ quản trị viên.",
   "mcp.consent.blocked.disabled": "Tổ chức của bạn đã tắt trợ lý AI. Quản trị viên có thể bật lại.",
   "mcp.consent.blocked.publisher": "Các ứng dụng do {host} phát hành cần quản trị viên phê duyệt trước khi bất kỳ ai có thể kết nối.",
