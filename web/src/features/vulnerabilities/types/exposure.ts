@@ -59,6 +59,8 @@ export interface CveExposure {
   cve_id: string
   in_catalog: boolean
   verdict: ExposureVerdict
+  /** Set when the answer rests on a version number seen from outside. */
+  verdict_basis?: 'version_only'
   findings: {
     total: number
     active: number
