@@ -1389,6 +1389,11 @@ vars:
     type: url
     default: "https://github.com/openctemio/openctem/releases/latest/download/openctem-releases.json"
     description: "Where the version check reads the signed release feed (https only). Point it at an internal mirror if needed; the signature, not the host, is trusted. A mirror on a private address also needs the private egress allowlist."
+  - name: OPENCTEM_INSTALL_KIND
+    component: api
+    group: "Discovery feeds and background jobs"
+    type: string
+    description: "How the platform was installed: the console uses it to show the matching command when the platform cannot download the threat feeds itself. Set by the Compose file (`compose`) and the install kit (`kit`). Unset or any other value: the console shows both commands."
   - name: CERT_MONITOR_ENABLED
     component: api
     group: "Discovery feeds and background jobs"

@@ -315,7 +315,7 @@ export function AttackPathAssetView({ targetId }: { targetId: string }) {
                 <p>
                   {t(
                     'prioritization.attackPath.howAssumed',
-                    'A step with no open finding counts as 1: the relationship alone is taken to allow it.'
+                    'A step with no open finding has no weight: only the relationship says it can be taken. A path with such a step is listed after paths of the same length without one, and gets no likelihood.'
                   )}
                 </p>
                 <p>

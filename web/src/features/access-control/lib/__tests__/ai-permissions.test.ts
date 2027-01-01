@@ -15,15 +15,15 @@ import { permissionMatches } from '../permission-text'
 import type { PermissionModule } from '../../types'
 
 const ids = [
-  'ai_triage:trigger',
-  'ai_work:take',
-  'ai_triage:read',
-  'ai_knowledge:read',
-  'ai_knowledge:manage',
-  'ai_settings:read',
-  'ai_settings:limit',
-  'ai_access:manage',
-  'ai_connections:manage',
+  'ai:work:assign',
+  'ai:work:assign_own',
+  'ai:runs:read',
+  'ai:knowledge:read',
+  'ai:knowledge:manage',
+  'ai:settings:read',
+  'ai:settings:limit',
+  'ai:access:manage',
+  'ai:connections:manage',
 ]
 
 const dictionaries = {
@@ -59,7 +59,7 @@ describe('AI permissions', () => {
       ])
       expect(permissionName(id)).toBe(dictionaries.en[`common.permission.code.${key}`])
     }
-    expect(dictionaries.vi['common.permission.code.ai_work.take']).toBe(
+    expect(dictionaries.vi['common.permission.code.ai.work.assign_own']).toBe(
       'Giao việc cho ứng dụng AI của mình'
     )
   })
@@ -81,8 +81,8 @@ describe('AI permissions', () => {
 
   it('search finds one by the Vietnamese name, the English name and the key', () => {
     const t = (_k: string, fallback: string) => fallback
-    const p = { id: 'ai_access:manage', name: 'Choose who can use AI', description: '' }
-    for (const q of ['chọn ai được', 'who can use', 'ai_access:'])
+    const p = { id: 'ai:access:manage', name: 'Choose who can use AI', description: '' }
+    for (const q of ['chọn ai được', 'who can use', 'ai:access:', 'ai_access:'])
       expect(permissionMatches(t, p, q), q).toBe(true)
     expect(permissionMatches(t, p, 'sensor')).toBe(false)
   })
@@ -127,7 +127,7 @@ describe('AI permissions', () => {
       expect(picked.filter((id) => blocked.includes(id))).toEqual([])
     }
     expect(writeActionPermissionIds([aiModule])).toEqual(
-      expect.arrayContaining(['ai_triage:trigger', 'ai_knowledge:manage'])
+      expect.arrayContaining(['ai:work:assign', 'ai:knowledge:manage'])
     )
   })
 })

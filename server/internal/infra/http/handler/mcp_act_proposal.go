@@ -5,7 +5,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	mcpoauthapp "github.com/openctemio/openctem/server/internal/app/mcpoauth"
@@ -126,7 +128,7 @@ func (h *MCPHandler) askOnPage(r *http.Request, p *mcpoauthapp.Principal, a *act
 		"confirmation_url":   pending.URL,
 		"confirmation_id":    pending.ID,
 		fieldPollAfter:       pollConfirmationSeconds,
-		"expires_in_seconds": int(mcpoauth.ConfirmationTTL.Seconds()),
+		"expires_in_seconds": int(pending.EndsIn.Seconds()),
 		answerNext: "Nothing has changed yet. Ask the user to open confirmation_url and confirm; the platform then does it by itself. " +
 			"Read the outcome with get_status (kind confirmation) before you say that it is done.",
 	}
@@ -135,6 +137,43 @@ func (h *MCPHandler) askOnPage(r *http.Request, p *mcpoauthapp.Principal, a *act
 	}
 	text, _ := json.Marshal(answered(answer, answerWaiting, sayNotDoneYet+"The user must confirm on the page in link."+words))
 	return toolResult(string(headFirst(text)), false)
+}
+
+// confirmationLimitSay is the sentence for the person.
+func confirmationLimitSay(e *mcpoauth.ConfirmationLimitError) string {
+	if len(e.Waiting) == 0 {
+		return sayNotDone + "Too many changes were not confirmed in the last hour. Try again later."
+	}
+	return sayNotDone + "Too many changes wait for your answer. Open their links and answer them first."
+}
+
+// confirmationLimitText says which limit was reached, where the person answers
+// what waits, and until when.
+func confirmationLimitText(e *mcpoauth.ConfirmationLimitError) string {
+	var b strings.Builder
+	n := len(e.Waiting)
+	if e.HourFull {
+		fmt.Fprintf(&b, "the user left unanswered or refused %d changes of this application in an hour, the most allowed; nothing was changed.", mcpoauth.MaxConfirmationsPerHour)
+	} else {
+		fmt.Fprintf(&b, "%d changes of this application already wait for the user, the most allowed; nothing was changed.", n)
+	}
+	if n > 0 {
+		fmt.Fprintf(&b, " %d waiting, for the user to open and answer:", n)
+		for _, w := range e.Waiting {
+			b.WriteString(" " + w.URL)
+		}
+		fmt.Fprintf(&b, " (the first ends at %s).", e.Waiting[0].ExpiresAt.UTC().Format(time.RFC3339))
+	}
+	first := " Ask again after a wait of"
+	switch {
+	case !e.HourFull:
+		first = " Ask again after the user answers one, or after"
+	case n > 0:
+		first = " Ask again after the user confirms one, or after"
+	}
+	wait := waitSeconds(e.RetryAt)
+	fmt.Fprintf(&b, "%s %d seconds (%d minutes).", first, wait, (wait+59)/60)
+	return b.String()
 }
 
 // answerAgain is the answer to a call that names a confirmation: what became

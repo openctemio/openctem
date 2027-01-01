@@ -585,6 +585,8 @@ the administrator with `bootstrap-admin -force` on the server (below). Recovery 
 (Security > Keys, "Generate recovery codes") work on every console, also one
 without security keys (`ADMIN_PUBLIC_URL` and `APP_URL` empty); the second
 sign-in step offers "recovery code" once the administrator holds unused ones.
+New codes are shown once: the console keeps them on screen until you confirm you
+saved them, also when they were the last thing needed to open it.
 A new authenticator entry is labeled with the console host (for example
 "OpenCTEM Admin (admin.example.com)", from `ADMIN_PUBLIC_URL`) so entries of two
 installations differ; existing entries keep their label and secret.

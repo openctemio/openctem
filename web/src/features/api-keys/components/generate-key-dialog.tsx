@@ -31,6 +31,7 @@ import {
   DialogForm,
   DialogBody,
 } from '@/components/ui/dialog'
+import { useCopied } from '@/hooks/use-copied'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import { copyToClipboard } from '@/lib/clipboard'
 import { useTranslation } from '@/context/i18n-provider'
@@ -299,14 +300,13 @@ export function GenerateKeyDialog({
 /** Shows a freshly minted key once, with a copy button. */
 export function RevealKeyDialog({ value, onClose }: { value: string; onClose: () => void }) {
   const { t } = useTranslation()
-  const [copied, setCopied] = useState(false)
+  const { copied, markCopied } = useCopied(1500)
   // Closing before the key was copied asks first (the key is not shown again).
   const [everCopied, setEverCopied] = useState(false)
   const guard = useOneTimeSecretGuard(!!value && !everCopied, onClose, 'key')
   async function copy() {
     if (await copyToClipboard(value)) setEverCopied(true)
-    setCopied(true)
-    setTimeout(() => setCopied(false), 1500)
+    markCopied()
   }
   return (
     <>

@@ -19,6 +19,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/openctemio/openctem/server/pkg/domain/aiperm"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/role"
 )
@@ -72,7 +73,7 @@ func systemRolePermissions(t *testing.T, h *authzPolicyHarness) map[string][]str
 		if err := rows.Scan(&slug, &perm); err != nil {
 			t.Fatal(err)
 		}
-		out[slug] = append(out[slug], perm)
+		out[slug] = append(out[slug], aiperm.Canonical(perm)) // rows use the stored name
 	}
 	if err := rows.Err(); err != nil {
 		t.Fatal(err)
@@ -138,7 +139,7 @@ func (h *authzPolicyHarness) customRoleMember(u policyUser, tenantID string, per
 	h.exec(`INSERT INTO roles (id, tenant_id, slug, name, hierarchy_level) VALUES ($1, $2, $3, 'Custom', 30)`,
 		roleID, tenantID, "custom-"+roleID[:8])
 	for _, p := range perms {
-		h.exec(`INSERT INTO role_permissions (role_id, permission_id) VALUES ($1, $2)`, roleID, p.String())
+		h.exec(`INSERT INTO role_permissions (role_id, permission_id) VALUES ($1, $2)`, roleID, aiperm.Stored(p.String()))
 	}
 	h.exec(`DELETE FROM user_roles WHERE user_id = $1 AND tenant_id = $2`, u.id, tenantID)
 	h.exec(`INSERT INTO user_roles (user_id, tenant_id, role_id) VALUES ($1, $2, $3)`, u.id, tenantID, roleID)

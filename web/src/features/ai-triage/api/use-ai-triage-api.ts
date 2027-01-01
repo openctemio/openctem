@@ -216,7 +216,7 @@ async function postTriage(
 
 /**
  * Whether this person reads what the AI wrote on a finding. Whoever opens the
- * finding does, as they read the comment of a colleague; ai_triage:read adds
+ * finding does, as they read the comment of a colleague; ai:runs:read adds
  * what was sent and what it cost.
  */
 export function useReadsAIAnswers(): boolean {
