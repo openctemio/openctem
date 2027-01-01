@@ -60,8 +60,8 @@ vi.mock('@/lib/permissions', async (real) => ({
   ...(await real<typeof import('@/lib/permissions')>()),
   useCanMutate: () => maySet,
   usePermissions: () => ({
-    can: (p: string) => mayGive || p === 'ai_triage:read',
-    hasPermission: (p: string) => mayGive || p === 'ai_triage:read',
+    can: (p: string) => mayGive || p === 'ai:runs:read',
+    hasPermission: (p: string) => mayGive || p === 'ai:runs:read',
   }),
 }))
 vi.mock('@/components/layout', () => ({

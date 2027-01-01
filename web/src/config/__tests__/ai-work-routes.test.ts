@@ -5,8 +5,8 @@ import { matchRoutePermission } from '../route-permissions'
 describe('AI work routes', () => {
   it('/ai-work opens for whoever may ask the AI too: it shows their own questions', () => {
     expect(matchRoutePermission('/ai-work')).toEqual({
-      permission: 'ai_triage:read',
-      orPermissions: ['ai_triage:trigger'],
+      permission: 'ai:runs:read',
+      orPermissions: ['ai:work:assign'],
       module: 'ai_triage',
     })
   })
@@ -18,7 +18,7 @@ describe('AI work routes', () => {
     '/ai-work/c1/one-by-one',
   ])('%s needs the right to read AI answers, and the module', (path) => {
     expect(matchRoutePermission(path)).toEqual({
-      permission: 'ai_triage:read',
+      permission: 'ai:runs:read',
       module: 'ai_triage',
     })
   })

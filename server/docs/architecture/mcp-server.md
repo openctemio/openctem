@@ -316,7 +316,7 @@ A trigger on `mcp_oauth_grants` ends the work in the transaction that ends the
 last live sign-in, whichever way that happens. `agent-work-sweep` runs every
 minute for the rest: findings that were closed, deleted, left scope or became
 pentest findings, people who left or lost the right to the finding,
-`findings:read`, `ai_triage:trigger` or `ai_work:take`, applications the policy switched off, and work whose agent
+`findings:read`, `ai:work:assign` or `ai:work:assign_own`, applications the policy switched off, and work whose agent
 gave no sign for 7 days. It has no signed-in caller, so it asks the data scope
 and the permissions for each person by name. Blocking an application for the
 whole platform ends its work in the same transaction. The sweep writes

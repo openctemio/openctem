@@ -4,7 +4,7 @@
  * language, any other keeps the server's words.
  */
 
-import { AI_SEARCH_NAMES } from './ai-permissions'
+import { AI_EARLIER_NAMES, AI_SEARCH_NAMES } from './ai-permissions'
 
 type TFn = (key: string, fallback: string) => string
 
@@ -43,5 +43,6 @@ export function permissionMatches(t: TFn, p: PermissionText, search: string): bo
     permissionDisplayName(t, p),
     permissionDisplayDescription(t, p),
     ...(AI_SEARCH_NAMES[p.id] ?? []),
+    AI_EARLIER_NAMES[p.id] ?? '',
   ].some((text) => text.toLowerCase().includes(query))
 }
