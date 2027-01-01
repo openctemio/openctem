@@ -307,6 +307,8 @@ type PipelineRepository interface {
 	RevokeTrustConfigPipelines(ctx context.Context, tenantID, trustConfigID shared.ID, at time.Time) (int64, error)
 	// RecordRunOutcome stores what the runner reported at evaluation.
 	RecordRunOutcome(ctx context.Context, tenantID, runID shared.ID, scanFailures int) error
+	// SetCloseRefusal stores why the run closes no finding; "" clears it.
+	SetCloseRefusal(ctx context.Context, tenantID, runID shared.ID, reason string) error
 	// RecordRunTools merges tool labels into the run's (capped).
 	RecordRunTools(ctx context.Context, tenantID, runID shared.ID, tools []ToolLabel) error
 }

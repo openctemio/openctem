@@ -1102,7 +1102,9 @@ organization's cap) and timeline entry in one transaction
 facts with the finding locked), audited `finding_approval.single_person_decided`.
 A member without `findings:approve` still files a pending request, and so does
 a delegated credential (an API key or an MCP access token) whatever its
-permissions: the one person who decides is a person in their own session. Only a
+permissions: the one person who decides is a person, in their own session or
+pressing Confirm for their own AI connection
+([mcp-authorization.md](mcp-authorization.md#deciding-through-a-connection)). Only a
 person's own request on one finding, or each finding of that person's bulk
 dismiss (`POST /findings/bulk-dismissals`, evaluated finding by finding exactly
 like that request; [findings-bulk-by-filter.md](findings-bulk-by-filter.md#bulk-dismiss)),

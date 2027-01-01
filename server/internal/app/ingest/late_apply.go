@@ -23,7 +23,6 @@ package ingest
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/netip"
@@ -77,7 +76,7 @@ func (s *Service) lateBinding(ctx context.Context, rep *ingestreport.Report) (*B
 	}
 	id := cmd.ID
 	return &Binding{
-		Kind: BindingLate, Targets: CommandTargets(cmd), Tool: commandTool(cmd), CommandType: cmd.Type,
+		Kind: BindingLate, Targets: append(CommandTargets(cmd), command.ScopeStoppedTargets(cmd.Payload)...), Tool: commandTool(cmd), CommandType: cmd.Type,
 		Capability: command.PayloadCapability(cmd.Payload), ScanZoneID: cmd.ScanZoneID,
 		LateCommandID: &id, LateLeaseEpoch: *rep.LateLeaseEpoch,
 	}, "", nil
@@ -138,29 +137,14 @@ func lateOutside(b Binding, report *ctis.Report) func(a *ctis.Asset) bool {
 // the same accounting as bindOutputTypesFlagged.
 func (s *Service) holdLate(ctx context.Context, agt *sensor.Sensor, tenantID shared.ID, binding Binding, tool string,
 	report *ctis.Report, rules outputRules, opts Options,
-) (kept *ctis.Report, held, lost int, holds *contractHolds, flagged *contractMismatch) {
+) (kept *ctis.Report, held, lost int, holds *contractHolds, flagged *contractMismatch, err error) {
 	sp := splitByContract(report, rules)
 	if !sp.anyHeld() {
-		return report, 0, 0, nil, nil
+		return report, 0, 0, nil, nil, nil
 	}
-	quarantineID, again := "", false
-	if s.results != nil {
-		payload, err := json.Marshal(sp.held)
-		if err == nil {
-			item := &sensorresult.Item{
-				TenantID: tenantID, SensorID: agt.ID, SensorType: string(s.sensorTypeOf(ctx, agt)),
-				Protocol: sensorresult.ProtocolV2, Route: opts.Route, ReportID: reportIDOf(ctx),
-				Reason: sensorresult.ReasonLateRun, Payload: payload,
-				AssetsCount: len(sp.held.Assets), FindingsCount: len(sp.held.Findings), ToolName: tool,
-			}
-			if err = s.results.Create(ctx, item, s.resultLimits); err == nil {
-				quarantineID, again = item.ID.String(), item.Again
-			}
-		}
-		if err != nil {
-			s.logger.Warn("late report items outside its run were not kept: the quarantine refused them",
-				"sensor_id", agt.ID.String(), "tenant_id", tenantID.String(), "error", err)
-		}
+	quarantineID, again, err := s.holdForReview(ctx, agt, tenantID, sp, sensorresult.ReasonLateRun, tool, opts.Route)
+	if err != nil {
+		return nil, 0, 0, nil, nil, err
 	}
 	metrics.SensorUnsolicitedResultsTotal.WithLabelValues("late_run_held").Inc()
 	event := auditapp.NewSuccessEvent(audit.ActionSensorResultsQuarantined, audit.ResourceTypeSensor, agt.ID.String()).
@@ -187,9 +171,9 @@ func (s *Service) holdLate(ctx context.Context, agt *sensor.Sensor, tenantID sha
 	}
 	holds = &contractHolds{assetRefs: sp.heldAssetRefs, findings: sp.heldFindingIdx, lost: quarantineID == ""}
 	if quarantineID == "" {
-		return sp.kept, 0, sp.heldFindings, holds, nil
+		return sp.kept, 0, sp.heldFindings, holds, nil, nil
 	}
-	return sp.kept, sp.heldFindings, 0, holds, nil
+	return sp.kept, sp.heldFindings, 0, holds, nil, nil
 }
 
 // auditLateApplied audits a finalized late report: tenant, sensor, command,

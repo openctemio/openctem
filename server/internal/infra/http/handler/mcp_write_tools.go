@@ -79,7 +79,7 @@ const maxMCPCommentLen = 4000
 const statusConfirmationRequired = "confirmation_required"
 
 // mcpConfirmationArg is the argument of every tool that may have to ask.
-const mcpConfirmationArg = `"confirmation_id":{"type":"string","description":"only to ask what became of an earlier confirmation_required answer with the same arguments: its confirmation_id"}`
+const mcpConfirmationArg = `"confirmation_id":{"type":"string","description":"only to ask about an earlier confirmation_required answer, with the same arguments"}`
 
 // summaryParamContent names the AI-written text in a confirmation summary's values.
 const summaryParamContent = "content"

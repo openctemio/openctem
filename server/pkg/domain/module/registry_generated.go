@@ -81,7 +81,7 @@ var Registry = []Definition{
 		Core:       true,
 		UserFacing: true,
 		Permission: "findings:read",
-		MCP:        []string{"list_findings", "get_finding", "finding_stats", "list_active_cves", "explain_finding_priority", "list_finding_transitions", "list_remediation_groups", "my_work", "get_status", "report_fix", "withdraw_request", "update_findings"},
+		MCP:        []string{"list_findings", "get_finding", "finding_stats", "list_active_cves", "explain_finding_priority", "list_finding_transitions", "list_remediation_groups", "my_work", "get_status", "report_fix", "withdraw_request", "update_findings", "request_retest"},
 		Jobs:       []string{"ApprovalExpirationController", "AIWorkerRunSweepController", "SourceRetirementController", "ApprovalMaterialChangeController", "VEXRequestNoticeController", "VEXRequestCleanupController", "ApprovalDigestController", "WorkEmailController", "FindingPriorityController", "FindingPriorityReconcileController", "PriorityAuditRetentionController", "EvidenceRetentionController", "AttachmentRetentionController", "AttachmentScanController", "ReportFileMigrationController", "ScannerOutputRetentionController", "RiskSnapshotController", "IngestWorkerController", "IngestReceiptRetentionController", "IngestQueueRetentionController", "JobRecoveryController", "RetestScheduler", "ThreatIntelRefreshController", "KEVRefreshController", "VulnMatchController", "VulnFeedImportController", "FeedRelayController", "VEXStatementExpiryController"},
 	},
 	{
@@ -92,7 +92,7 @@ var Registry = []Definition{
 		Core:       true,
 		UserFacing: true,
 		Permission: "scans:read",
-		Jobs:       []string{"CoverageScheduler", "OneOffScanArchiveController", "QueuePriorityController", "ScanRetryController", "ScanTimeoutController", "ScanWindowClosingController", "StalledRunRepairController", "CIAlertsController", "CIDecorationController", "CIRetentionController", "CISweepController", "CommandEventRetentionController", "CommandLogRetentionController", "WebSurfaceRetentionController", "WebVerifyController", "AssetEnrichmentController", "AssetCoverageController", "ExplorationController", "WebEvidenceRetentionController"},
+		Jobs:       []string{"CoverageScheduler", "OneOffScanArchiveController", "QueuePriorityController", "ScanExclusionStopController", "ScanRetryController", "ScanTimeoutController", "ScanWindowClosingController", "StalledRunRepairController", "CIAlertsController", "CIDecorationController", "CIRetentionController", "CISweepController", "CommandEventRetentionController", "CommandLogRetentionController", "WebSurfaceRetentionController", "WebVerifyController", "AssetEnrichmentController", "AssetCoverageController", "ExplorationController", "WebEvidenceRetentionController"},
 	},
 	{
 		ID: ModuleAttackSurface, Slug: "attack-surface", Name: "Attack Surface",
@@ -297,7 +297,7 @@ var Registry = []Definition{
 		Description: "AI triage of findings: verdicts, remediation steps and summaries as suggestions with provenance; risk-lowering changes need a person's approval",
 		Icon:        "Brain",
 		Category:    "prioritization", DisplayOrder: 22, Release: ReleaseStatusReleased,
-		Permission: "ai_triage:read",
+		Permission: "ai:runs:read",
 		Depends: []Dependency{
 			{ModuleID: ModuleFindings, Type: DependencyHard, Reason: "triage operates on findings"},
 			{ModuleID: ModuleThreatIntel, Type: DependencySoft, Reason: "triage uses KEV/EPSS context when scoring"},

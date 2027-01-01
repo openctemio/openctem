@@ -107,7 +107,7 @@ func TestRetestDB_AnotherNetworkPathProvesNoFix(t *testing.T) {
 				if c.found {
 					fx.finish(rt.CheckCommandID, "detected", "still there")
 				} else {
-					fx.finishAttempt(rt.CheckCommandID, "not_detected", "https://shop.example.com/admin", 404)
+					fx.finishAttempt(rt.CheckCommandID, "not_detected", "https://shop.example.com/admin", 200)
 				}
 				fx.finish(rt.ReachCommandID, "detected", "target answered")
 				svc.OnCommandFinished(context.Background(), fx.tenant, *rt.ReachCommandID)

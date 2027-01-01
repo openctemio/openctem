@@ -29,7 +29,6 @@ interface WSActivityEvent {
     actor_id?: string
     actor_type: string
     actor_name?: string
-    actor_email?: string
     source?: string
     changes?: Record<string, unknown>
     /** Provenance; an AI agent's activity carries `ai` here. */

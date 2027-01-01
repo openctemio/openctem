@@ -79,7 +79,7 @@ var templatesBefore = map[string]struct {
 		"findings:credentials:write", "findings:remediation:write", "threat_intel:write",
 	}},
 	"vulnerability-manager": {5, []string{
-		"ai_triage:read", "ai_triage:trigger", "ai_work:take", "assets:write", "attack_surface:programs:read",
+		"ai:runs:read", "ai:work:assign", "ai:work:assign_own", "assets:write", "attack_surface:programs:read",
 		"ctem:attacker_profiles:read", "ctem:attacker_profiles:write", "ctem:cycles:write",
 		"findings:credentials:read", "findings:credentials:write", "scans:ci:runs:read", "team:groups:read", "threat_intel:write",
 	}},

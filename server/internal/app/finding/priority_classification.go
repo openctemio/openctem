@@ -313,6 +313,9 @@ type PriorityChangeEvent struct {
 	Source        string // "auto" | "rule" | "sweep" | "manual"
 	RuleID        *shared.ID
 	At            time.Time
+	// Burst marks an escalation past the flood budget: it is told as part
+	// of a summary, never on its own.
+	Burst bool
 }
 
 // PriorityChangePublisher delivers priority-change events to downstream
@@ -598,30 +601,28 @@ func (s *PriorityClassificationService) publishIfChanged(
 		return
 	}
 
-	// anti-flap — when the tenant has burned its rolling budget at
-	// the protected class we RECORD the classification (already done
-	// above) but SKIP the fan-out event, so Jira/outbox/notifications
-	// don't drown in a scanner-induced flood. Classes below the
-	// protected one are never throttled.
+	// Anti-flood: past the organization's rolling budget at the protected
+	// class the event is still published, marked so that it is told in a
+	// summary instead of on its own. Classes below the protected one are
+	// never throttled.
+	burst := false
 	if s.priorityFloodGuard != nil {
 		shouldFanOut, err := s.priorityFloodGuard.ShouldFanOut(ctx, tenantID, c.Class)
-		if err != nil {
-			if errors.Is(err, ErrPriorityFloodSuppressed) {
-				s.logger.Warn("priority_changed fan-out suppressed by flood guard",
-					"tenant_id", tenantID.String(),
-					"finding_id", findingID.String(),
-					"class", string(c.Class),
-					"budget_usage", s.priorityFloodGuard.CurrentUsage(tenantID),
-				)
-				return
-			}
+		switch {
+		case errors.Is(err, ErrPriorityFloodSuppressed):
+			burst = true
+			s.logger.Debug("priority_changed over the flood budget; summarized",
+				"tenant_id", tenantID.String(),
+				"finding_id", findingID.String(),
+				"class", string(c.Class),
+			)
+		case err != nil:
 			// Any other error (ctx cancelled) → don't publish, but let
 			// caller see via log. Classification is already recorded.
 			s.logger.Warn("priority flood guard error; skipping publish",
 				"finding_id", findingID, "error", err)
 			return
-		}
-		if !shouldFanOut {
+		case !shouldFanOut:
 			return
 		}
 	}
@@ -635,13 +636,14 @@ func (s *PriorityClassificationService) publishIfChanged(
 		Source:        c.Source,
 		RuleID:        c.RuleID,
 		At:            time.Now().UTC(),
+		Burst:         burst,
 	}
 	if err := s.changePublisher.Publish(ctx, ev); err != nil {
 		s.logger.Warn("publish priority_changed failed", "finding_id", findingID, "error", err)
 		// Refund the slot so a transient publish failure doesn't
 		// permanently burn budget. On retry the caller should re-run
 		// classification → ShouldFanOut → Publish.
-		if s.priorityFloodGuard != nil && c.Class == vulnerability.PriorityP0 {
+		if s.priorityFloodGuard != nil && !burst && c.Class == vulnerability.PriorityP0 {
 			s.priorityFloodGuard.Refund(tenantID)
 		}
 	}

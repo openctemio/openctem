@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"time"
 
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -14,16 +13,41 @@ import (
 // the person to answer.
 const ConfirmationTTL = 15 * time.Minute
 
+// MinConfirmationLeft is the least time a waiting request must have left to be
+// given out again: less is too short to open the page, read it and answer.
+const MinConfirmationLeft = 2 * time.Minute
+
 // ChangeKept is how long a change that was carried out is kept, with the
 // values before it.
 const ChangeKept = 30 * 24 * time.Hour
 
-// MaxWaiting is how many changes of one connection can wait for its person.
-const MaxWaiting = 10
+// How many changes that wait for an answer one application may ask one person for in one
+// organization, over all its connections.
+const (
+	MaxWaitingConfirmations = 10
+	// Those the person did not approve: waiting, denied or expired.
+	MaxConfirmationsPerHour = 20
+)
 
-// ErrTooManyWaiting refuses one more.
-var ErrTooManyWaiting = fmt.Errorf("%w: %d changes of this application already wait for the user, so this one was not added; the user has to answer the waiting ones first",
-	shared.ErrConflict, MaxWaiting)
+// ConfirmationLimitError refuses a confirmation over one of these limits;
+// nothing was stored.
+type ConfirmationLimitError struct {
+	// RetryAt is when the next one may be asked for, when nothing is answered.
+	RetryAt time.Time
+	// Waiting are the ones the person can still answer, the first to end first.
+	Waiting []WaitingConfirmation
+	// HourFull: the limit of the hour is reached, not only that of Waiting.
+	HourFull bool
+}
+
+// WaitingConfirmation is one a person has not answered. URL is where they do.
+type WaitingConfirmation struct {
+	ID        shared.ID
+	URL       string
+	ExpiresAt time.Time
+}
+
+func (e *ConfirmationLimitError) Error() string { return "too many confirmations were asked for" }
 
 // ConfirmationStatus is the state of a write-action confirmation.
 type ConfirmationStatus string
@@ -77,9 +101,14 @@ var ErrConfirmationRequired = errors.New("confirmation required")
 // ConfirmationRepository stores confirmations.
 type ConfirmationRepository interface {
 	// CreateConfirmation stores c with its status: pending, or used for a
-	// change that runs at once. ErrTooManyWaiting: MaxWaiting changes of the
-	// connection wait already.
-	CreateConfirmation(ctx context.Context, c *Confirmation) error
+	// change that runs at once, which is always stored. For a pending one it
+	// returns a *ConfirmationLimitError when the application asked this person
+	// for too many (as of c.CreatedAt). When the same connection already waits
+	// for the same action (tool and arguments) and shows the same (ViewDigest),
+	// nothing is stored: c gets the ID and the times of that one and created is
+	// false. When it shows something else, or has less than MinConfirmationLeft
+	// left, the earlier one ends and c takes its place.
+	CreateConfirmation(ctx context.Context, c *Confirmation) (created bool, err error)
 	// GetConfirmation returns the confirmation of the user in the tenant.
 	GetConfirmation(ctx context.Context, tenantID, userID, id shared.ID) (*Confirmation, error)
 	// ReplaceConfirmationView stores what the change is now (summary, items

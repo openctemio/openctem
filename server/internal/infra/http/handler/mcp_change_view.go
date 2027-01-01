@@ -191,7 +191,7 @@ var changeSeverities = strings.Fields(`critical high medium low info none`)
 var changeFieldTypes = strings.Fields(`text person group status severity date tags reason choice number`)
 
 // changeFollows is every consequence a card can name.
-var changeFollows = strings.Fields(`checks tickets automations scan notifies ai_budget`)
+var changeFollows = strings.Fields(`checks closes tickets automations scan notifies ai_budget`)
 
 // message is what the record of a proposal keeps: the English text and the
 // view. A view that says too little for a person to decide is refused.

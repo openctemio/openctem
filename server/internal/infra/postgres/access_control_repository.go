@@ -14,6 +14,7 @@ import (
 
 	"github.com/openctemio/openctem/server/pkg/domain/accesscontrol"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/filterspec"
 )
 
@@ -2326,6 +2327,9 @@ func (r *AccessControlRepository) BulkCreateFindingGroupAssignments(ctx context.
 	}
 	sb.WriteString(" ON CONFLICT (finding_id, group_id) DO NOTHING")
 
+	if c, ok := vulnerability.AIChangeFrom(ctx); ok {
+		return r.createRecordedGroupAssignments(ctx, c, sb.String(), args)
+	}
 	result, err := r.db.ExecContext(ctx, sb.String(), args...)
 	if err != nil {
 		return 0, fmt.Errorf("failed to bulk create finding group assignments: %w", err)
@@ -2337,6 +2341,34 @@ func (r *AccessControlRepository) BulkCreateFindingGroupAssignments(ctx context.
 	}
 
 	return int(rowsAffected), nil
+}
+
+// createRecordedGroupAssignments runs the insert of
+// BulkCreateFindingGroupAssignments and records, in one transaction, which
+// team an application gave each finding to.
+func (r *AccessControlRepository) createRecordedGroupAssignments(ctx context.Context, c vulnerability.AIChange, insert string, args []any) (int, error) {
+	added := map[string]string{}
+	err := r.db.Transaction(ctx, func(tx *sql.Tx) error {
+		return recordAITeams(ctx, tx, c, func() (map[string]string, error) {
+			rows, err := tx.QueryContext(ctx, insert+" RETURNING finding_id::text, group_id::text", args...)
+			if err != nil {
+				return nil, err
+			}
+			defer rows.Close()
+			for rows.Next() {
+				var finding, team string
+				if err := rows.Scan(&finding, &team); err != nil {
+					return nil, err
+				}
+				added[finding] = team
+			}
+			return added, rows.Err()
+		})
+	})
+	if err != nil {
+		return 0, fmt.Errorf("failed to bulk create finding group assignments: %w", err)
+	}
+	return len(added), nil
 }
 
 // ListFindingGroupAssignments lists all group assignments for a finding.
