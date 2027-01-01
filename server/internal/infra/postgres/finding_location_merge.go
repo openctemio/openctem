@@ -358,7 +358,7 @@ const (
 	survivorSnapshotSQL = `jsonb_build_object('status', status, 'resolution', resolution, 'closure_reason', closure_reason,
 		'verification', verification, 'resolved_at', resolved_at, 'resolved_by', resolved_by, 'observation_state', observation_state,
 		'work_item_uris', work_item_uris, 'tags', tags, 'first_detected_at', first_detected_at, 'last_seen_at', last_seen_at,
-		'sla_deadline', sla_deadline, 'sla_status', sla_status, 'duplicate_count', duplicate_count, 'kept_open_evidence_at', kept_open_evidence_at,
+		'sla_deadline', sla_deadline, 'sla_status', sla_status, 'sla_kev_capped', sla_kev_capped, 'duplicate_count', duplicate_count, 'kept_open_evidence_at', kept_open_evidence_at,
 		'cve_id', cve_id, 'vulnerability_id', vulnerability_id, 'cvss_score', cvss_score, 'cvss_vector', cvss_vector,
 		'cwe_ids', cwe_ids, 'owasp_ids', owasp_ids, 'detail_origins', detail_origins,
 		` + openPeriodsSnapshotSQL + `)`
@@ -374,7 +374,7 @@ const (
 )
 
 var survivorRestoreColumns = strings.Fields(`status resolution closure_reason verification resolved_at resolved_by
-	observation_state work_item_uris tags first_detected_at last_seen_at sla_deadline sla_status duplicate_count kept_open_evidence_at
+	observation_state work_item_uris tags first_detected_at last_seen_at sla_deadline sla_status sla_kev_capped duplicate_count kept_open_evidence_at
 	cve_id vulnerability_id cvss_score cvss_vector cwe_ids owasp_ids detail_origins`)
 
 // Reasons of the location merge on the timeline, in the audit log and in
@@ -612,6 +612,8 @@ func foldLoser(ctx context.Context, tx *sql.Tx, tenant, runID string, survivor, 
 				THEN l.sla_deadline ELSE s.sla_deadline END,
 			sla_status = CASE WHEN $4 AND l.sla_deadline IS NOT NULL AND (s.sla_deadline IS NULL OR l.sla_deadline < s.sla_deadline)
 				THEN l.sla_status ELSE s.sla_status END,
+			sla_kev_capped = CASE WHEN $4 AND l.sla_deadline IS NOT NULL AND (s.sla_deadline IS NULL OR l.sla_deadline < s.sla_deadline)
+				THEN l.sla_kev_capped ELSE s.sla_kev_capped END,
 			duplicate_count = COALESCE(s.duplicate_count, 0) + COALESCE(l.duplicate_count, 0) + 1
 		FROM findings l
 		WHERE s.id = $1 AND s.tenant_id = $3 AND l.id = $2 AND l.tenant_id = $3`,
@@ -959,7 +961,14 @@ func revertOne(ctx context.Context, tx *sql.Tx, tenant, entryID string, apply bo
 	}
 	sets := make([]string, 0, len(survivorRestoreColumns))
 	for _, c := range survivorRestoreColumns {
-		sets = append(sets, fmt.Sprintf("%[1]s = CASE WHEN f.%[1]s IS NOT DISTINCT FROM a.%[1]s THEN b.%[1]s ELSE f.%[1]s END", c))
+		also := ""
+		if c == "sla_kev_capped" {
+			// The mark belongs to the deadline: it goes back only with it. A
+			// journal from before the mark was recorded has none (NULL, which
+			// no stored mark equals), so the mark stays.
+			also = " AND f.sla_deadline IS NOT DISTINCT FROM a.sla_deadline"
+		}
+		sets = append(sets, fmt.Sprintf("%[1]s = CASE WHEN f.%[1]s IS NOT DISTINCT FROM a.%[1]s%[2]s THEN b.%[1]s ELSE f.%[1]s END", c, also))
 	}
 	//nolint:gosec // G201: the columns come from the fixed survivorRestoreColumns list.
 	upd := `UPDATE findings f SET ` + strings.Join(sets, ", ") + `, updated_at = NOW()

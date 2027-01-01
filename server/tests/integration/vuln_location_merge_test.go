@@ -269,6 +269,73 @@ func TestLocationMerge_KeepsAPersonsScore(t *testing.T) {
 	}
 }
 
+// The mark "deadline shortened because the CVE is known exploited" belongs to
+// the deadline: it goes with the deadline the fold keeps, and -down puts back
+// the survivor's own pair. A deadline shortened again since the fold keeps its
+// mark too.
+func TestLocationMerge_TheKEVMarkFollowsTheDeadline(t *testing.T) {
+	ctx := context.Background()
+	const day = 24 * time.Hour
+	for _, tc := range []struct {
+		name                         string
+		survivorIn, loserIn          time.Duration
+		survivorMarked, loserMarked  bool
+		since                        string // what happened to the survivor before -down
+		wantMerged, wantReverted     bool
+		wantMergedIn, wantRevertedIn time.Duration
+	}{
+		{name: "the folded finding's marked deadline", survivorIn: 30 * day, loserIn: 14 * day, loserMarked: true,
+			wantMerged: true, wantMergedIn: 14 * day, wantReverted: false, wantRevertedIn: 30 * day},
+		{name: "the folded finding's unmarked deadline", survivorIn: 14 * day, survivorMarked: true, loserIn: 7 * day,
+			wantMerged: false, wantMergedIn: 7 * day, wantReverted: true, wantRevertedIn: 14 * day},
+		{name: "the survivor's own earlier deadline", survivorIn: 7 * day, loserIn: 14 * day, loserMarked: true,
+			wantMerged: false, wantMergedIn: 7 * day, wantReverted: false, wantRevertedIn: 7 * day},
+		{name: "shortened again since", survivorIn: 30 * day, loserIn: 14 * day, loserMarked: true,
+			since:      `UPDATE findings SET sla_deadline = sla_deadline - interval '1 day' WHERE id = $1`,
+			wantMerged: true, wantMergedIn: 14 * day, wantReverted: true, wantRevertedIn: 13 * day},
+		{name: "a merge journaled before the mark was", survivorIn: 30 * day, loserIn: 14 * day,
+			since: `UPDATE finding_location_merges SET survivor_before = survivor_before - 'sla_kev_capped',
+				survivor_after = survivor_after - 'sla_kev_capped' WHERE survivor_id = $1`,
+			wantMerged: false, wantMergedIn: 14 * day, wantReverted: false, wantRevertedIn: 30 * day},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newLocMergeFixture(t, "locmerge-kev")
+			old := time.Now().Add(-72 * time.Hour).UTC().Truncate(time.Second)
+			survivor := f.finding(f.service("http://"+f.host, old), 80, "new", old, old.Add(tc.survivorIn))
+			loser := f.finding(f.service("https://"+f.host, old), 443, "new", old.Add(time.Hour), old.Add(tc.loserIn))
+			_, err := f.db.ExecContext(ctx, `UPDATE findings SET sla_kev_capped = CASE WHEN id = $1 THEN $3::boolean ELSE $4::boolean END WHERE id IN ($1, $2)`,
+				survivor.String(), loser.String(), tc.survivorMarked, tc.loserMarked)
+			require.NoError(t, err)
+			check := func(when string, marked bool, in time.Duration) {
+				t.Helper()
+				var gotMark bool
+				var gotDeadline time.Time
+				require.NoError(t, f.db.QueryRowContext(ctx, `SELECT sla_kev_capped, sla_deadline FROM findings WHERE id = $1`,
+					survivor.String()).Scan(&gotMark, &gotDeadline))
+				assert.True(t, gotDeadline.Equal(old.Add(in)), "%s: deadline %s, want %s", when, gotDeadline, old.Add(in))
+				assert.Equal(t, marked, gotMark, "%s: the mark", when)
+			}
+
+			run := shared.NewID().String()
+			rep, err := f.repo.PlanLocationMerges(ctx, f.tenant, true, run)
+			require.NoError(t, err)
+			require.Equal(t, 1, rep.Merged)
+			check("merged", tc.wantMerged, tc.wantMergedIn)
+
+			if tc.since != "" {
+				_, err = f.db.ExecContext(ctx, tc.since, survivor.String())
+				require.NoError(t, err)
+			}
+			back, err := f.repo.RevertLocationMerges(ctx, f.tenant, run, true)
+			require.NoError(t, err)
+			require.Equal(t, 1, back.Reverted)
+			check("reverted", tc.wantReverted, tc.wantRevertedIn)
+			assert.Equal(t, tc.loserMarked, f.scalar(`SELECT sla_kev_capped::text FROM findings WHERE id = $1`, loser.String()) == "true",
+				"the folded finding keeps its own mark")
+		})
+	}
+}
+
 // A matcher-fixed survivor with a service still affected reopens; a person's
 // decision, a scope difference or another assignee leaves the group alone.
 func TestLocationMerge_SkipsAndReopen(t *testing.T) {
