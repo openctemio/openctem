@@ -93,7 +93,9 @@ type Handlers struct {
 	// Note: Real-time updates moved to WebSocket (see WebSocket field below)
 	AICheck *handler.AICheckHandler // AI checks of many findings
 	// AIAccess is the list of who can use AI; without it nobody can.
-	AIAccess      *handler.AIAccessHandler
+	AIAccess *handler.AIAccessHandler
+	// AccessReview is the review of who has access to an organization.
+	AccessReview  *handler.AccessReviewHandler
 	AITriage      *handler.AITriageHandler      // Always initialized - handles nil service gracefully
 	AIAnalysis    *handler.AIAnalysisHandler    // AI agents and runs; nil = not wired
 	AIKnowledge   *handler.AIKnowledgeHandler   // knowledge for AI agents; nil = not wired
@@ -873,6 +875,7 @@ func Register(
 	registerLastModelChangeRoute(router, h.Tenant, authMiddleware, userSync)
 	registerFindingViewSettingsRoutes(router, h.Tenant, authMiddleware, userSync)
 	registerOrganizationMemberRoutes(router, h.LocalAuth, h.Tenant, authMiddleware, userSync)
+	registerAccessReviewRoutes(router, h.AccessReview, authMiddleware, userSync)
 	registerOrganizationTrustRoutes(router, h.OrgTrust, authMiddleware, userSync)
 	registerOrganizationSupportAccessRoutes(router, h.SupportAccess, authMiddleware, userSync)
 

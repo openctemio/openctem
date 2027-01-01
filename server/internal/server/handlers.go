@@ -6,6 +6,7 @@ import (
 
 	compliancecheckapp "github.com/openctemio/openctem/server/internal/app/compliancecheck"
 
+	reviewapp "github.com/openctemio/openctem/server/internal/app/accessreview"
 	selectionapp "github.com/openctemio/openctem/server/internal/app/assetselection"
 	inboxapp "github.com/openctemio/openctem/server/internal/app/inbox"
 	navpinapp "github.com/openctemio/openctem/server/internal/app/navpin"
@@ -1066,7 +1067,9 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		APIKey: handler.NewAPIKeyHandler(svc.APIKey, v, log),
 
 		// AI Triage (always initialized - handler returns 503 if service is nil)
-		AIAccess:    handler.NewAIAccessHandler(svc.AIAccess, log),
+		AIAccess: handler.NewAIAccessHandler(svc.AIAccess, log),
+		AccessReview: handler.NewAccessReviewHandler(reviewapp.NewService(
+			postgres.NewAccessReviewRepository(&postgres.DB{DB: deps.DB.DB}), svc.Audit), log),
 		AITriage:    aiTriageHandler,
 		AICheck:     aiCheckHandler(svc, vulnHandler, log),
 		AIAnalysis:  aiAnalysisHandler(svc.AIAnalysis, svc.AIExecutor, svc.AIKnowledge, log),
