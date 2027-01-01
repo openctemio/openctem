@@ -149,13 +149,14 @@ func (r *AuthorizationLetterRepository) CountEntriesByLetter(ctx context.Context
 
 // ListExpiryNoticeDue lists letters whose 30 or 7 day notice is due. It spans
 // tenants (background sweep); each row carries its tenant.
-func (r *AuthorizationLetterRepository) ListExpiryNoticeDue(ctx context.Context, now time.Time, limit int) ([]*scope.Letter, error) {
+func (r *AuthorizationLetterRepository) ListExpiryNoticeDue(ctx context.Context, now, afterUntil time.Time, afterID shared.ID, limit int) ([]*scope.Letter, error) {
 	first := now.Add(scope.LetterNoticeFirstDays * 24 * time.Hour)
 	last := now.Add(scope.LetterNoticeLastDays * 24 * time.Hour)
 	rows, err := r.db.QueryContext(ctx, `SELECT `+letterColumns+` FROM authorization_letters
 		WHERE revoked_at IS NULL AND valid_from <= $1 AND valid_until > $1 AND valid_until <= $2
 		  AND (expiry_notice_days IS NULL OR (expiry_notice_days > $4 AND valid_until <= $3))
-		ORDER BY valid_until LIMIT $5`, now, first, last, scope.LetterNoticeLastDays, limit)
+		  AND (valid_until, id) > ($5, $6)
+		ORDER BY valid_until, id LIMIT $7`, now, first, last, scope.LetterNoticeLastDays, afterUntil, afterID.String(), limit)
 	if err != nil {
 		return nil, fmt.Errorf("list letters that end soon: %w", err)
 	}

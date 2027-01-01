@@ -100,7 +100,7 @@ type LetterRepository interface {
 	CountEntriesByLetter(ctx context.Context, tenantID shared.ID) (map[shared.ID]int, error)
 	// ListExpiryNoticeDue lists, across tenants, letters in effect whose
 	// 30 or 7 day notice is due. It is for the background sweep only.
-	ListExpiryNoticeDue(ctx context.Context, now time.Time, limit int) ([]*Letter, error)
+	ListExpiryNoticeDue(ctx context.Context, now, afterUntil time.Time, afterID shared.ID, limit int) ([]*Letter, error)
 	// MarkExpiryNoticed records that the notice of this level is being sent.
 	// It reports false when that level (or a later one) is already recorded.
 	MarkExpiryNoticed(ctx context.Context, tenantID, id shared.ID, days int) (bool, error)

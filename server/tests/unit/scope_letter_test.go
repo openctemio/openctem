@@ -53,7 +53,7 @@ func (m *memLetters) CountEntries(context.Context, shared.ID, shared.ID) (int, e
 func (m *memLetters) CountEntriesByLetter(context.Context, shared.ID) (map[shared.ID]int, error) {
 	return nil, nil
 }
-func (m *memLetters) ListExpiryNoticeDue(context.Context, time.Time, int) ([]*scopedom.Letter, error) {
+func (m *memLetters) ListExpiryNoticeDue(context.Context, time.Time, time.Time, shared.ID, int) ([]*scopedom.Letter, error) {
 	return nil, nil
 }
 func (m *memLetters) MarkExpiryNoticed(context.Context, shared.ID, shared.ID, int) (bool, error) {

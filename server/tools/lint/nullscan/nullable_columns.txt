@@ -481,6 +481,7 @@ audit_logs.resource_id
 audit_logs.resource_name
 audit_logs.session_id
 audit_logs.tenant_id
+authorization_letters.expiry_notice_days
 authorization_letters.revoked_at
 authorization_letters.revoked_by
 authorization_letters.uploaded_by

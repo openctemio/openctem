@@ -180,7 +180,7 @@ func (s *ComplianceService) UpdateAssessment(ctx context.Context, input UpdateAs
 	var priority compliancedom.Priority
 	if input.Priority != nil {
 		if priority, err = compliancedom.ParsePriority(*input.Priority); err != nil {
-			return nil, fmt.Errorf("%w: %v", shared.ErrValidation, err)
+			return nil, fmt.Errorf("%w: priority is critical, high, medium, low or empty", shared.ErrValidation)
 		}
 	}
 

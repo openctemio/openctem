@@ -16,6 +16,12 @@ vi.mock('next/navigation', () => ({
 vi.mock('@/components/layout', () => ({
   Main: ({ children }: { children: React.ReactNode }) => <main>{children}</main>,
 }))
+vi.mock('@/context/tenant-provider', () => ({
+  useTenant: () => ({ currentTenant: { id: 't1' } }),
+}))
+vi.mock('@/features/organization/api/use-members', () => ({
+  useMembers: () => ({ members: [], isLoading: false }),
+}))
 const get = vi.fn()
 const post = vi.fn()
 vi.mock('@/lib/api/client', async (orig) => ({
@@ -51,6 +57,8 @@ const page = <T,>(data: T[]) => ({ data, total: data.length, page: 1, per_page: 
 
 let findingCount: number | undefined
 beforeEach(() => {
+  // jsdom has no scrollIntoView; the select calls it when it opens.
+  Element.prototype.scrollIntoView = vi.fn()
   findingCount = 3
   post.mockReset()
   post.mockResolvedValue({})

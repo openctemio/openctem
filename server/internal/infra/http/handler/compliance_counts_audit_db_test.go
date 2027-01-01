@@ -157,6 +157,9 @@ func TestComplianceFindingCountsAndAudit_DB(t *testing.T) {
 			}
 			out = append(out, c)
 		}
+		if err := rows.Err(); err != nil {
+			t.Fatal(err)
+		}
 		return out
 	}
 	got := audit(s.tenant, "compliance.assessment_updated")

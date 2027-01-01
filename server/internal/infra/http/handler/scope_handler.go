@@ -1930,6 +1930,9 @@ type CheckScopeRequest struct {
 	ScanZoneID string `json:"scan_zone_id" validate:"omitempty,uuid"`
 }
 
+// scopeViaInternal: a private address the organization owns without an entry.
+const scopeViaInternal = "internal"
+
 // ScopeCheckVia is what authorizes an allowed target.
 type ScopeCheckVia struct {
 	// Kind: scope_target (the active entry that authorizes it), internal
@@ -2187,7 +2190,7 @@ func (h *ScopeHandler) CheckScope(w http.ResponseWriter, r *http.Request) {
 func uncoveredVia(target string) *ScopeCheckVia {
 	switch {
 	case scopedom.InternalName(target):
-		return &ScopeCheckVia{Kind: "internal"}
+		return &ScopeCheckVia{Kind: scopeViaInternal}
 	case scopedom.NeedsAuthority(target):
 		return &ScopeCheckVia{Kind: "undecided"}
 	}

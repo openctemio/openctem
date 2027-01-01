@@ -77,7 +77,7 @@ func callCompliance(fn http.HandlerFunc, method, tenant, user string, admin bool
 	if body != nil {
 		raw, _ = json.Marshal(body)
 	}
-	req := httptest.NewRequest(method, "/api/v1/compliance", bytes.NewReader(raw))
+	req := httptest.NewRequestWithContext(context.Background(), method, "/api/v1/compliance", bytes.NewReader(raw))
 	c := context.WithValue(req.Context(), middleware.TenantIDKey, tenant)
 	c = context.WithValue(c, middleware.UserIDKey, user)
 	c = context.WithValue(c, middleware.IsAdminKey, admin)

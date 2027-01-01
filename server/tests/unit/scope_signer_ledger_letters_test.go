@@ -49,7 +49,7 @@ func (f *fakeLetters) CountEntriesByLetter(context.Context, shared.ID) (map[shar
 	return nil, nil
 }
 
-func (f *fakeLetters) ListExpiryNoticeDue(context.Context, time.Time, int) ([]*scopedom.Letter, error) {
+func (f *fakeLetters) ListExpiryNoticeDue(context.Context, time.Time, time.Time, shared.ID, int) ([]*scopedom.Letter, error) {
 	return nil, nil
 }
 
