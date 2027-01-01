@@ -16,6 +16,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/infra/redis"
 	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
 	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
+	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 )
@@ -46,7 +47,7 @@ func (b *limitBench) Notify(_ context.Context, p notificationdom.NotificationPar
 }
 
 func (b *limitBench) ctx() context.Context {
-	perms := everyPerm(b.h)
+	perms := append(everyPerm(b.h), string(permission.FindingsBulkUpdate))
 	p := b.p
 	p.Permissions = perms
 	ctx := context.WithValue(context.Background(), middleware.TenantIDKey, p.TenantID)
@@ -61,7 +62,7 @@ type limitAnswer struct {
 	Code, Message, ChangeAt string
 	Retryable               bool
 	Wait                    int
-	Limit                   *changeLimit
+	Limit                   *actLimit
 }
 
 // ask returns nil when the change may run now.
@@ -396,7 +397,7 @@ func TestAnswerSaysWhenLittleIsLeft(t *testing.T) {
 	if l, _ := out["change_limit"].(map[string]any); out["state"] != answerDone || l["left"] != float64(2) || l["limit"] != float64(10) || l["per"] != "hour" || l["more_from"] == nil {
 		t.Errorf("2 of 10 left: %s", text)
 	}
-	l := &changeLimit{Per: "hour"}
+	l := &actLimit{Per: "hour"}
 	for _, raw := range []string{`[1]`, `{}`, `"x"`, ``} {
 		if got := string(l.with([]byte(raw))); got != raw {
 			t.Errorf("%q became %q", raw, got)

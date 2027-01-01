@@ -197,17 +197,18 @@ func (h *MCPHandler) toolAboutConnection(ctx context.Context, tenantID string, r
 	if p := middleware.GetMCPPrincipal(ctx); p != nil && p.Details != "" {
 		meta["finding_details"] = string(p.Details)
 	}
-	if p := middleware.GetMCPPrincipal(ctx); p != nil {
+	h.noteReach(ctx, tenantID, meta)
+	// Whether any tool that changes data, or asks its person to, is open to
+	// this connection, so that nobody guesses it from the list of tools.
+	mayChange := slices.ContainsFunc(h.tools, func(t mcpTool) bool {
+		return t.changes() && h.offered(ctx, tenantID, &t)
+	})
+	meta["may_change_data"] = mayChange
+	if p := middleware.GetMCPPrincipal(ctx); p != nil && mayChange {
 		if limits := h.changeLimits(ctx, p); limits != nil {
 			meta["change_limits"] = limits
 		}
 	}
-	h.noteReach(ctx, tenantID, meta)
-	// Whether any tool that changes data, or asks its person to, is open to
-	// this connection, so that nobody guesses it from the list of tools.
-	meta["may_change_data"] = slices.ContainsFunc(h.tools, func(t mcpTool) bool {
-		return t.changes() && h.offered(ctx, tenantID, &t)
-	})
 	return untrustedResult(names, meta), nil
 }
 

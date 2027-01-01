@@ -600,7 +600,7 @@ the switch is off by default.
 
 Changes: every change counts its findings against the limits the organization set for an application and person (by default 1,000
 an hour for fix reports and re-checks, and 50,000 a day for all changes). A refusal over a limit carries `change_limit` and
-`retry_after_seconds`; `about_connection` gives the limits and what is left as `change_limits`. A list of `update_findings` stops starting changes after 20 seconds, or two thirds of the time the request has left, so that it answers before the request times out; findings not reached are `not_reached`.
+`retry_after_seconds`; `about_connection` gives a connection that may change data the limits and what is left as `change_limits`. A list of `update_findings` stops starting changes after 20 seconds, or two thirds of the time the request has left, so that it answers before the request times out; findings not reached are `not_reached`.
 One list of `update_findings` tells each person concerned once. See [MCP authorization](mcp-authorization.md).
 
 A person reads at most 3,600 findings with details in an hour, all connections together (`MCP_FINDING_DETAILS_PER_HOUR`).

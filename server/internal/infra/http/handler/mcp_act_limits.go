@@ -14,7 +14,6 @@ import (
 	"time"
 
 	mcpoauthapp "github.com/openctemio/openctem/server/internal/app/mcpoauth"
-	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/internal/infra/redis"
 	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -34,8 +33,8 @@ type ChangeQuota interface {
 // SetChangeQuota sets the counter. Without it the handler counts in memory.
 func (h *MCPHandler) SetChangeQuota(q ChangeQuota) { h.changeQuota = q }
 
-// changeLimit is one limit as an application reads it.
-type changeLimit struct {
+// actLimit is one limit as an application reads it.
+type actLimit struct {
 	NoLimit bool   `json:"no_limit,omitempty"`
 	Limit   int    `json:"limit,omitempty"`
 	Per     string `json:"per"`
@@ -86,7 +85,7 @@ func perOf(w redis.QuotaWindow) string {
 // spendChange counts the n findings of one call before any of them changes:
 // all, or none when one limit does not hold them. It returns the limit that is
 // nearly used up, if one is.
-func (h *MCPHandler) spendChange(ctx context.Context, p *mcpoauthapp.Principal, tool *mcpTool, n int) (*changeLimit, *mcpError) {
+func (h *MCPHandler) spendChange(ctx context.Context, p *mcpoauthapp.Principal, tool *mcpTool, n int) (*actLimit, *mcpError) {
 	kinds := []tenant.ActsLimit{limitOfAct(tool.Name), tenant.ActsLimitDay}
 	windows := h.changeWindows(ctx, p, kinds...)
 	most := 0
@@ -114,7 +113,7 @@ func (h *MCPHandler) spendChange(ctx context.Context, p *mcpoauthapp.Principal, 
 }
 
 // nearLimit is the limit with the least left, when a fifth or less of it is.
-func nearLimit(res redis.QuotaResult) *changeLimit {
+func nearLimit(res redis.QuotaResult) *actLimit {
 	var near *redis.QuotaState
 	for i := range res.Windows {
 		w := &res.Windows[i]
@@ -128,12 +127,12 @@ func nearLimit(res redis.QuotaResult) *changeLimit {
 	return limitView(*near, near.FreeAt(near.Left()+1))
 }
 
-func limitView(w redis.QuotaState, more time.Time) *changeLimit {
+func limitView(w redis.QuotaState, more time.Time) *actLimit {
 	if w.Limit == 0 {
-		return &changeLimit{NoLimit: true, Per: perOf(w.QuotaWindow)}
+		return &actLimit{NoLimit: true, Per: perOf(w.QuotaWindow)}
 	}
 	left := w.Left()
-	out := &changeLimit{Limit: w.Limit, Per: perOf(w.QuotaWindow), Left: &left}
+	out := &actLimit{Limit: w.Limit, Per: perOf(w.QuotaWindow), Left: &left}
 	if !more.IsZero() {
 		out.MoreFrom = more.UTC().Format(time.RFC3339)
 	}
@@ -196,7 +195,7 @@ func waitWords(seconds int) string {
 }
 
 // with adds the limit to the JSON object an application gets as its answer.
-func (l *changeLimit) with(answer []byte) []byte {
+func (l *actLimit) with(answer []byte) []byte {
 	body := bytes.TrimSpace(answer)
 	if l == nil || len(body) < 3 || body[0] != '{' || body[len(body)-1] != '}' {
 		return answer
@@ -210,14 +209,14 @@ func (l *changeLimit) with(answer []byte) []byte {
 
 // changeLimits are the limits as they stand, for about_connection. Reading
 // them counts nothing. Nil when they cannot be read.
-func (h *MCPHandler) changeLimits(ctx context.Context, p *mcpoauthapp.Principal) map[tenant.ActsLimit]*changeLimit {
+func (h *MCPHandler) changeLimits(ctx context.Context, p *mcpoauthapp.Principal) map[tenant.ActsLimit]*actLimit {
 	kinds := tenant.ActsLimits()
 	res, err := h.changeQuota.Take(ctx, 0, h.changeWindows(ctx, p, kinds...)...)
 	if err != nil {
 		h.logger.Warn("mcp acts: read the limits", "error", logger.SanitizeError(err))
 		return nil
 	}
-	out := make(map[tenant.ActsLimit]*changeLimit, len(kinds))
+	out := make(map[tenant.ActsLimit]*actLimit, len(kinds))
 	for i, w := range res.Windows {
 		var more time.Time
 		if w.Limit > 0 && w.Left() == 0 {

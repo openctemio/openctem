@@ -57,12 +57,12 @@ func TestActLimit_WorkPassesAThousand(t *testing.T) {
 func refusedAct(t *testing.T, res map[string]any) (out struct {
 	Say   string `json:"say"`
 	Error struct {
-		Code      string       `json:"code"`
-		Message   string       `json:"message"`
-		Retryable bool         `json:"retryable"`
-		Wait      int          `json:"retry_after_seconds"`
-		Limit     *changeLimit `json:"change_limit"`
-		ChangeAt  string       `json:"change_at"`
+		Code      string    `json:"code"`
+		Message   string    `json:"message"`
+		Retryable bool      `json:"retryable"`
+		Wait      int       `json:"retry_after_seconds"`
+		Limit     *actLimit `json:"change_limit"`
+		ChangeAt  string    `json:"change_at"`
 	} `json:"error"`
 }) {
 	t.Helper()

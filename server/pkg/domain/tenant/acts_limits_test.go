@@ -9,12 +9,14 @@ import (
 
 func TestActsLimitsValidation(t *testing.T) {
 	for _, good := range []map[string]int{nil, {}, {"work": 0, "outside": 1, "day": MaxActsLimit}} {
-		if err := (MCPSettings{ActsLimits: good}).Validate(); err != nil {
+		s := MCPSettings{ActsLimits: good}
+		if err := s.Validate(); err != nil {
 			t.Errorf("%v: %v", good, err)
 		}
 	}
 	for _, bad := range []map[string]int{{"week": 1}, {"": 1}, {"work": -1}, {"day": MaxActsLimit + 1}} {
-		if err := (MCPSettings{ActsLimits: bad}).Validate(); !errors.Is(err, shared.ErrValidation) {
+		s := MCPSettings{ActsLimits: bad}
+		if err := s.Validate(); !errors.Is(err, shared.ErrValidation) {
 			t.Errorf("%v: %v", bad, err)
 		}
 	}

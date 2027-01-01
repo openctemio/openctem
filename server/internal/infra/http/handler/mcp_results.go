@@ -82,8 +82,8 @@ type mcpError struct {
 	RetryAfterSeconds int `json:"retry_after_seconds,omitempty"`
 	// ChangeLimit is the limit of changes that refused the call, and ChangeAt
 	// the page where this person can change it.
-	ChangeLimit *changeLimit `json:"change_limit,omitempty"`
-	ChangeAt    string       `json:"change_at,omitempty"`
+	ChangeLimit *actLimit `json:"change_limit,omitempty"`
+	ChangeAt    string    `json:"change_at,omitempty"`
 	// ran: the tool did its work, and only its answer cannot be given.
 	ran bool
 	// say replaces the sentence of the code, and next is the step to take;
