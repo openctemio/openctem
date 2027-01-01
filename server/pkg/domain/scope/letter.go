@@ -21,6 +21,10 @@ const (
 	MaxLetterReference = 200
 	// MaxLetterValidity is the longest a letter may authorize.
 	MaxLetterValidity = 731 * 24 * time.Hour
+	// LetterNoticeFirstDays and LetterNoticeLastDays are how long before a
+	// letter ends the administrators are told.
+	LetterNoticeFirstDays = 30
+	LetterNoticeLastDays  = 7
 )
 
 // LetterContentTypes are the file types a letter may be (the attachment
@@ -88,6 +92,16 @@ type LetterRepository interface {
 	// Revoke sets revoked_at/by when the letter is not revoked yet; it
 	// reports ErrLetterRevoked otherwise.
 	Revoke(ctx context.Context, tenantID, id, by shared.ID, at time.Time) error
-	// CountEntries counts the scope entries that name the letter.
+	// CountEntries counts the active scope entries that name the letter: the
+	// ones that stop authorizing when it ends or is revoked.
 	CountEntries(ctx context.Context, tenantID, id shared.ID) (int, error)
+	// CountEntriesByLetter is CountEntries for every letter of the tenant
+	// that has at least one.
+	CountEntriesByLetter(ctx context.Context, tenantID shared.ID) (map[shared.ID]int, error)
+	// ListExpiryNoticeDue lists, across tenants, letters in effect whose
+	// 30 or 7 day notice is due. It is for the background sweep only.
+	ListExpiryNoticeDue(ctx context.Context, now time.Time, limit int) ([]*Letter, error)
+	// MarkExpiryNoticed records that the notice of this level is being sent.
+	// It reports false when that level (or a later one) is already recorded.
+	MarkExpiryNoticed(ctx context.Context, tenantID, id shared.ID, days int) (bool, error)
 }

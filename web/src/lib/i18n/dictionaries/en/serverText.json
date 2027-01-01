@@ -533,6 +533,8 @@
   "serverText.scope.exclusions_to_confirm.title": "{count, plural, one {# scope exclusion} other {# scope exclusions}} to confirm",
   "serverText.scope.expiry.permanent": "permanent",
   "serverText.scope.expiry.until": "until {expires_at}",
+  "serverText.scope.letter_expiring.body": "{letter}: ends in {days, plural, one {# day} other {# days}}. Scope entries that stop then: {count}",
+  "serverText.scope.letter_expiring.title": "Authorization letter ends soon",
   "serverText.scope.letter_revoked.body": "{letter}: {count, plural, one {# scope entry} other {# scope entries}} naming it no longer authorize scans",
   "serverText.scope.letter_revoked.title": "Authorization letter revoked",
   "serverText.scope.pattern_replaced.body": "{target_type} {pattern} replaced {old_pattern} (adds {added}; removes {removed}). Reason: {reason}",
