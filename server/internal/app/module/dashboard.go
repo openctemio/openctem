@@ -118,6 +118,9 @@ type DashboardStatsRepository interface {
 
 	// Executive Summary (Phase 2)
 	GetExecutiveSummary(ctx context.Context, tenantID shared.ID, scope, rowScope *shared.DataScope, days int) (*ExecutiveSummary, error)
+	// GetOpenSummary is the open findings block alone, shared and kept for a
+	// short time per organization and reader's scope.
+	GetOpenSummary(ctx context.Context, tenantID shared.ID, scope *shared.DataScope) (*OpenSummary, error)
 	// GetOpenFigures counts the open findings of a tenant or a data scope;
 	// aiTLPs, when not nil, leaves out the campaigns kept from AI.
 	GetOpenFigures(ctx context.Context, tenantID shared.ID, scope *shared.DataScope, aiTLPs []string) (*vulnerability.OpenFigures, error)
@@ -762,6 +765,25 @@ func (s *DashboardService) GetOpenFigures(ctx context.Context, tenantID shared.I
 		return nil, fmt.Errorf("resolve data scope: %w", err)
 	}
 	return s.repo.GetOpenFigures(ctx, tenantID, scope, aiTLPs)
+}
+
+// OpenSummary is the open findings block of the executive summary on its own.
+type OpenSummary struct {
+	Open *vulnerability.OpenFigures `json:"open"`
+	// NeverFound: nothing is open and nothing was fixed lately, so the figure
+	// is not measured rather than 0.
+	NeverFound bool `json:"never_found"`
+}
+
+// GetOpenSummary returns the open findings of what the viewer sees, counted
+// and scoped as GetExecutiveSummary counts them.
+func (s *DashboardService) GetOpenSummary(ctx context.Context, tenantID shared.ID) (*OpenSummary, error) {
+	ctx = s.withFindingViewer(ctx)
+	scope, _, err := s.countScope(ctx, tenantID)
+	if err != nil {
+		return nil, fmt.Errorf("resolve data scope: %w", err)
+	}
+	return s.repo.GetOpenSummary(ctx, tenantID, scope)
 }
 
 // GetExecutiveSummary returns executive-level metrics for a time period.

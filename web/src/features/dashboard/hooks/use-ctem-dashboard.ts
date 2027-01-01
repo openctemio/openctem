@@ -334,6 +334,26 @@ export function useExecutiveSummary(tenantId: string | null, days?: number) {
   )
 }
 
+/** The open findings block of the executive summary, on its own. */
+export interface OpenSummary {
+  open?: OpenFigures
+  /** Nothing is open and nothing was fixed lately: not measured, not 0. */
+  never_found?: boolean
+}
+
+/**
+ * For a page that shows nothing else of the summary: the server counts only the
+ * block, the same way, and keeps the answer for a minute per organization and
+ * reader's scope.
+ */
+export function useOpenSummary(tenantId: string | null) {
+  return useSWR<OpenSummary>(
+    useKey('/api/v1/dashboard/executive-summary?only=open', tenantId),
+    (url: string) => get<OpenSummary>(url),
+    config
+  )
+}
+
 /**
  * Time to remediate over the trailing window. Every surface showing MTTR reads
  * this one hook with the same window, so they show the same figure.

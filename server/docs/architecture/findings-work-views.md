@@ -214,6 +214,11 @@ names a severity carries no `informational`, because the severity already
 decides. The "Within SLA" tile opens the findings within their SLA
 (`sla_status=on_track,warning`), the list its percentage counts.
 
+The dashboard shows nothing else of the executive summary, so its card reads
+`?only=open`. The server counts only the block, shares a running count between
+readers of one organization with one scope and keeps the answer for 60 s. The
+list is counted on every read, so the card can be up to a minute behind it.
+
 ## Security
 
 The preference and the default only add `informational=false` to a compiled

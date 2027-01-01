@@ -194,6 +194,16 @@ func (h *DashboardHandler) GetExecutiveSummary(w http.ResponseWriter, r *http.Re
 		return
 	}
 
+	switch r.URL.Query().Get("only") {
+	case "":
+	case stateFilterOpen:
+		h.openSummary(w, r, tid)
+		return
+	default:
+		apierror.BadRequest("only takes the value open").WriteJSON(w)
+		return
+	}
+
 	days := parseQueryInt(r.URL.Query().Get("days"), 30)
 	if days < 1 {
 		days = 30
@@ -204,6 +214,18 @@ func (h *DashboardHandler) GetExecutiveSummary(w http.ResponseWriter, r *http.Re
 	summary, err := h.dashboardService.GetExecutiveSummary(r.Context(), tid, days)
 	if err != nil {
 		h.logger.Error("failed to get executive summary", "error", err)
+		apierror.InternalServerError("failed to get executive summary").WriteJSON(w)
+		return
+	}
+	writeJSON(w, http.StatusOK, summary)
+}
+
+// openSummary answers ?only=open: the open findings block, for a page that
+// shows nothing else of the summary.
+func (h *DashboardHandler) openSummary(w http.ResponseWriter, r *http.Request, tid shared.ID) {
+	summary, err := h.dashboardService.GetOpenSummary(r.Context(), tid)
+	if err != nil {
+		h.logger.Error("failed to get open findings summary", "error", err)
 		apierror.InternalServerError("failed to get executive summary").WriteJSON(w)
 		return
 	}

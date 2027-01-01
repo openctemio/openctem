@@ -110,6 +110,10 @@ func (m *mockDashboardRepo) GetRiskTrend(_ context.Context, _ shared.ID, _ int) 
 	return nil, nil
 }
 
+func (m *mockDashboardRepo) GetOpenSummary(_ context.Context, _ shared.ID, _ *shared.DataScope) (*module.OpenSummary, error) {
+	return &module.OpenSummary{}, nil
+}
+
 func (m *mockDashboardRepo) GetOpenFigures(_ context.Context, _ shared.ID, _ *shared.DataScope, _ []string) (*vulnerability.OpenFigures, error) {
 	return &vulnerability.OpenFigures{}, nil
 }
