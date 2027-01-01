@@ -104,7 +104,7 @@ before the CSRF check of pages, which stays as it is for every other request.
 | `mcp:findings.work` (write) | `findings:status`, `findings:assign`, `findings:triage`, `findings:bulk_update`, `findings:severity`, `findings:remediation:write`, `findings:verify`; obtained like the comment scope. Deleting, approving and scanning are not on it. `mcp:work` did not grow by it: a connection made before this scope existed works on findings only after its person connects it again |
 | `mcp:read` | whatever the person may read, apart from administration and secrets; the list is pinned in `pkg/domain/mcpoauth/testdata/carried.txt`. Beside a narrower read scope the person may leave it out at consent (`wide_read` in the approve body, [agent-tools.md](../specs/agent-tools.md) R11a) |
 | `mcp:write` (write) | whatever the person may change, apart from administration, approvals, secrets and starting the organization's own AI; same list; offered up front (see Discovery), so the person chooses it at consent. Deleting for good and widening the scan scope always ask ([ai-acts.md](../specs/ai-acts.md)). An existing connection has it only after its person allows it |
-| `mcp:work.take` (write) | `ai_work:take`; never granted because an application asks for it: it is on a connection while its person agrees to a kind of work ([spec](../specs/agent-work.md)) |
+| `mcp:work.take` (write) | `ai:work:assign_own`; never granted because an application asks for it: it is on a connection while its person agrees to a kind of work ([spec](../specs/agent-work.md)) |
 | `mcp:pentest.draft` (write) | `pentest:findings:write`; obtained like the comment scope; saves pentest drafts another campaign member confirms (below) |
 
 A test fails when an MCP tool or prompt needs a permission no scope covers.
@@ -434,7 +434,7 @@ approve and stay behind `any_client`.
 | Who | Where | API |
 |---|---|---|
 | Everyone | Settings, You, My connected AI apps (`/settings/me/connected-apps`) | `GET /api/v1/mcp-access/my-connections`, `DELETE /api/v1/mcp-access/my-connections/{id}`, `POST` and `DELETE /api/v1/mcp-access/my-connections/{id}/ask-first` |
-| Owners and administrators | Settings, Outside AI apps (MCP) (`/settings/mcp`), tabs Applications, Connections and Policy: approved publishers, waiting requests, registered applications, every connection of the organization with the person, and the policy | `GET /api/v1/mcp-access/connections`, `DELETE /api/v1/mcp-access/connections/{id}` (`ai_connections:manage`; the address of others only for owners and administrators) |
+| Owners and administrators | Settings, Outside AI apps (MCP) (`/settings/mcp`), tabs Applications, Connections and Policy: approved publishers, waiting requests, registered applications, every connection of the organization with the person, and the policy | `GET /api/v1/mcp-access/connections`, `DELETE /api/v1/mcp-access/connections/{id}` (`ai:connections:manage`; the address of others only for owners and administrators) |
 | Platform administrators | Console, System, AI applications (`/admin/system/ai-applications`): every client with active connections and organization counts (no tenant data); block or unblock (ops_admin+, audited `mcp_client.blocked` / `mcp_client.unblocked`) | `GET /api/v1/admin/mcp-clients` (`page`, `per_page`, `q`, `blocked`), `POST /api/v1/admin/mcp-clients/{id}/block`, `…/unblock` |
 
 A row shows the application, where it is published (or that the
@@ -632,8 +632,8 @@ they are written in their own repository and change there.
 |---|---|
 | Which tools | `handler/mcp_ai_change.go`: `update_findings`, `report_fix` and a `propose_finding_status` decision applied at once are recorded; every other changing tool is listed there with the reason it is not |
 | When | the act runs without the person (`actWay` is `run`); the handler puts `vulnerability.AIChange` in the context of the call |
-| Write | the findings writes (`execStatusWrite`, `queryStatusWriteIDs`, the write of an applied decision, `postgres/finding_ai_change.go`): in one transaction they lock the named findings, write, and store before and after of each finding that differs. A failure rolls the change back |
-| Store | `mcp_ai_changes`: unique on organization, call and finding; organization, person and connection from the token; reason masked |
+| Write | the findings writes (`execStatusWrite`, `queryStatusWriteIDs`, the write of an applied decision, `postgres/finding_ai_change.go`): in one transaction they lock the named findings, write, and store before and after of each finding that differs. Giving a finding to a team (`access_control_repository.go`) is recorded the same way, in the transaction that gives it. A failure rolls the change back |
+| Store | `mcp_ai_changes`: unique on organization, call and finding; organization, person and connection from the token; reason masked; `team_added_id` is the team the change gave the finding to |
 | Run | the run of the connection's last record when it is less than 30 minutes old, else a new one; one writer at a time per connection (advisory lock) |
 
 What the platform does after the change (checks, ticket sync, automations) is

@@ -297,7 +297,7 @@ var Registry = []Definition{
 		Description: "AI triage of findings: verdicts, remediation steps and summaries as suggestions with provenance; risk-lowering changes need a person's approval",
 		Icon:        "Brain",
 		Category:    "prioritization", DisplayOrder: 22, Release: ReleaseStatusReleased,
-		Permission: "ai_triage:read",
+		Permission: "ai:runs:read",
 		Depends: []Dependency{
 			{ModuleID: ModuleFindings, Type: DependencyHard, Reason: "triage operates on findings"},
 			{ModuleID: ModuleThreatIntel, Type: DependencySoft, Reason: "triage uses KEV/EPSS context when scoring"},

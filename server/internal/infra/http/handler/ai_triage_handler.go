@@ -192,7 +192,7 @@ type TriageResultResponse struct {
 	// Rule is the automation that asked. Left out when none did, when it is gone,
 	// and for a reader who may not open automations.
 	Rule *aitriage.RuleView `json:"rule,omitempty"`
-	// Settings is what the question was asked with: left out without ai_triage:read
+	// Settings is what the question was asked with: left out without ai:runs:read
 	// and for an answer from before it was kept.
 	Settings *aitriagedom.Settings `json:"settings,omitempty"`
 	// InWork is where a large AI work stands with the finding, as
@@ -402,7 +402,7 @@ func (h *AITriageHandler) ListTriageHistory(w http.ResponseWriter, r *http.Reque
 // RequestBulkTriage handles POST /api/v1/findings/ai-triage, and the retired
 // POST /api/v1/findings/ai-triage/bulk.
 // @Summary      Ask AI triage for several findings
-// @Description  Up to 100 findings the caller may see. All of them are accepted or none. The answer names each finding: queued, joined (an analysis of it waits or runs already), unchanged (the last result still holds; send again to ask the model anyway) or failed with a code (repeat_limit: asked again three times today while nothing has changed). Needs findings:write, findings:bulk_update and ai_triage:trigger.
+// @Description  Up to 100 findings the caller may see. All of them are accepted or none. The answer names each finding: queued, joined (an analysis of it waits or runs already), unchanged (the last result still holds; send again to ask the model anyway) or failed with a code (repeat_limit: asked again three times today while nothing has changed). Needs findings:write, findings:bulk_update and ai:work:assign.
 // @Tags         Findings
 // @Accept       json
 // @Produce      json

@@ -13,6 +13,7 @@
 
 import * as React from 'react'
 import { Check, Copy, ExternalLink, FileCode2 } from 'lucide-react'
+import { useCopied } from '@/hooks/use-copied'
 import { useTranslation } from '@/context/i18n-provider'
 import { DetailSection } from '@/features/shared/components/detail-sheet'
 import { copyToClipboard } from '@/lib/clipboard'
@@ -128,7 +129,7 @@ export interface FindingCodeLocationProps {
 
 export function FindingCodeLocation({ location, compact, className }: FindingCodeLocationProps) {
   const { t } = useTranslation()
-  const [copied, setCopied] = React.useState(false)
+  const { copied, markCopied } = useCopied(1500)
   const withContext = !compact && Boolean(location.contextSnippet)
   const secret = location.secretLines !== undefined
   const shown =
@@ -153,10 +154,9 @@ export function FindingCodeLocation({ location, compact, className }: FindingCod
 
   const copy = React.useCallback(async () => {
     if (code && (await copyToClipboard(code))) {
-      setCopied(true)
-      window.setTimeout(() => setCopied(false), 1500)
+      markCopied()
     }
-  }, [code])
+  }, [code, markCopied])
 
   if (!hasCodeLocation(location)) return null
 

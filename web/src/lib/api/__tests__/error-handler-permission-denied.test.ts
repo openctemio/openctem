@@ -52,7 +52,7 @@ describe('permission denied explanation', () => {
 
   it('names several missing permissions', () => {
     const why = describePermissionDenied({
-      missing_permissions: ['findings:write', 'ai_triage:trigger'],
+      missing_permissions: ['findings:write', 'ai:work:assign'],
     })
     expect(why).toMatch(/^You need the permissions /)
     expect(why).toContain('Change findings, Give findings to AI')

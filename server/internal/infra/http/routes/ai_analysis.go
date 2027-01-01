@@ -10,7 +10,7 @@ import (
 // registerAIAnalysisRoutes wires AI agents and their runs
 // (docs/architecture/ai-analysis.md):
 //
-//   - reading AI agents: ai_triage:read (every member who uses AI may see who
+//   - reading AI agents: ai:runs:read (every member who uses AI may see who
 //     the AI agents are and who answers for them);
 //   - creating, deleting, changing owners, the preset or where it runs
 //     (built in or on the organization's AI workers), and resuming:
@@ -18,13 +18,13 @@ import (
 //     account); the role grant ceiling and the owners' ceiling apply in the
 //     service;
 //   - disabling (the kill switch): service_accounts:manage;
-//   - pausing, and attesting (with a recent sign-in): ai_triage:read on the route, and in the service
+//   - pausing, and attesting (with a recent sign-in): ai:runs:read on the route, and in the service
 //     an accountable owner, or service_accounts:manage (pause) or an
 //     administrator (attest);
 //   - the runs of a finding: findings:read, as a colleague's comment; what was sent
-//     and what it cost only with ai_triage:read. One run with all of it: both.
+//     and what it cost only with ai:runs:read. One run with all of it: both.
 //     The caller's data scope on the run's subject in the service;
-//   - asking for an analysis: findings:read and ai_triage:trigger, the
+//   - asking for an analysis: findings:read and ai:work:assign, the
 //     finding in the caller's scope, rate-limited; the AI agent does what
 //     both it and the caller may do.
 func registerAIAnalysisRoutes(router Router, h *handler.AIAnalysisHandler, authMiddleware, userSyncMiddleware, moduleGate Middleware, rateLimiter *middleware.AITriageRateLimiter) {
@@ -51,7 +51,7 @@ func registerAIAnalysisRoutes(router Router, h *handler.AIAnalysisHandler, authM
 		r.GET("/{id}", h.GetRun, middleware.RequireAll(permission.FindingsRead, permission.AITriageRead))
 	}, gated...)
 	// Asking an AI agent to analyze a finding spends model tokens:
-	// ai_triage:trigger, the finding in the caller's scope, rate-limited like
+	// ai:work:assign, the finding in the caller's scope, rate-limited like
 	// AI triage (the limiter runs before the permission check on that route
 	// only). What the AI agent then does is bounded by its own principal and by
 	// the caller's rights (the service checks both). Only a session gets here:
@@ -71,9 +71,9 @@ func registerAIAnalysisRoutes(router Router, h *handler.AIAnalysisHandler, authM
 // registerAIKnowledgeRoutes wires the knowledge organizations give their AI
 // agents (docs/architecture/ai-knowledge.md):
 //
-//   - reading sources (what is in use and open to the caller without manage): ai_knowledge:read;
+//   - reading sources (what is in use and open to the caller without manage): ai:knowledge:read;
 //   - every change, and previewing what an AI agent would retrieve (which
-//     shows text): ai_knowledge:manage;
+//     shows text): ai:knowledge:manage;
 //   - approving (text starts reaching AI agents) and deleting a source: also
 //     a recent sign-in. The service refuses an approval by the person who
 //     added the text, unless they are the organization owner.

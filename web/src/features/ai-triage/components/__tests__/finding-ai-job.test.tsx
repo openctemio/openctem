@@ -16,7 +16,7 @@ vi.mock('../../hooks/use-finding-in-check', () => ({ useFindingInCheck: () => in
 vi.mock('@/lib/api/client', () => ({ del: (...a: unknown[]) => del(...a) }))
 vi.mock('@/context/permission-provider', () => ({
   usePermissionsSafe: () => ({
-    hasPermission: (p: string) => mayOpenWork || p !== 'ai_triage:read',
+    hasPermission: (p: string) => mayOpenWork || p !== 'ai:runs:read',
   }),
 }))
 
