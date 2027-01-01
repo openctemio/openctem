@@ -410,7 +410,7 @@ func TestAdministratorSignInRoutesNeverRideTheWindow(t *testing.T) {
 		path = strings.NewReplacer("{id}", shared.NewID().String(), "{role}", "security_admin",
 			"{console_session_id}", shared.NewID().String()).Replace(path)
 		before := len(*purposes)
-		req := httptest.NewRequest(method, path, strings.NewReader(`{}`))
+		req := httptest.NewRequestWithContext(context.Background(), method, path, strings.NewReader(`{}`))
 		req.AddCookie(&http.Cookie{Name: middleware.AdminSessionCookie, Value: "s"})
 		req.AddCookie(&http.Cookie{Name: middleware.AdminCSRFCookie, Value: "c"})
 		req.Header.Set(middleware.CSRFHeaderName, middleware.AdminCSRFToken("s"))

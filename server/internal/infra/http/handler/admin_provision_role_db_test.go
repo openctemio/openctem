@@ -73,7 +73,7 @@ func TestAdminProvisionWithPlatformRole_DB(t *testing.T) {
 		t.Fatalf("open db: %v", err)
 	}
 	defer raw.Close()
-	if err := raw.Ping(); err != nil {
+	if err := raw.PingContext(context.Background()); err != nil {
 		t.Skipf("cannot reach test DB: %v", err)
 	}
 	pg := &postgres.DB{DB: raw}
@@ -86,8 +86,8 @@ func TestAdminProvisionWithPlatformRole_DB(t *testing.T) {
 	address := func() string {
 		addr := "role-" + uuid.NewString()[:8] + "@example.com"
 		t.Cleanup(func() {
-			_, _ = raw.Exec(`DELETE FROM admin_users WHERE email = $1`, addr)
-			_, _ = raw.Exec(`DELETE FROM users WHERE email = $1`, addr)
+			_, _ = raw.ExecContext(context.Background(), `DELETE FROM admin_users WHERE email = $1`, addr)
+			_, _ = raw.ExecContext(context.Background(), `DELETE FROM users WHERE email = $1`, addr)
 		})
 		return addr
 	}
@@ -106,7 +106,7 @@ func TestAdminProvisionWithPlatformRole_DB(t *testing.T) {
 	call := func(by *admin.AdminUser, gate *roleGate, second bool, body map[string]any) (int, string) {
 		h := NewAdminConsoleHandler(svc, false, log).WithApprovals(gate).WithPlatformRoles(roles, roleSecond(second))
 		b, _ := json.Marshal(body)
-		req := httptest.NewRequest(http.MethodPost, "/api/v1/admin/administrators", strings.NewReader(string(b)))
+		req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/api/v1/admin/administrators", strings.NewReader(string(b)))
 		req = req.WithContext(context.WithValue(req.Context(), middleware.AdminUserKey, by))
 		rec := httptest.NewRecorder()
 		h.Provision(rec, req)
@@ -116,7 +116,7 @@ func TestAdminProvisionWithPlatformRole_DB(t *testing.T) {
 		return map[string]any{"email": email, "name": "New", "role": "readonly", "platform_role": role, "reason": "Takes over the billing desk"}
 	}
 	count := func(q, arg string) (n int) {
-		if err := raw.QueryRow(q, arg).Scan(&n); err != nil {
+		if err := raw.QueryRowContext(context.Background(), q, arg).Scan(&n); err != nil {
 			t.Fatal(err)
 		}
 		return n
