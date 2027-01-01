@@ -20,7 +20,7 @@ export default function AccessRequestsPage() {
     <Main>
       <PageStack>
         <PageHeader
-          title={t('admin.requestsPage.accessRequests', 'Access requests')}
+          title={t('admin.nav.access-requests', 'Requests')}
           description={t(
             'admin.requestsPage.peopleWhoAskedForAn',
             'People who asked for an organization while sign-up is closed.'
