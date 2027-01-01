@@ -397,3 +397,14 @@ func TestSanitizeKeepsRetestTemplates(t *testing.T) {
 		t.Fatalf("retest-templates:nuclei dropped: %v", out.Capabilities)
 	}
 }
+
+// A relay sensor is chosen for an outside link by the edge_sync tool it
+// reports (edgesync checkRelay). It is a sensor service with no tool catalog
+// row, so Sanitize must know it.
+func TestSanitizeKeepsEdgeSyncService(t *testing.T) {
+	out := CapabilityReportInput{Tools: []ReportedTool{{Name: "edge_sync", Kind: ToolKindCollector, Installed: true}}}.Sanitize(nil, nil)
+	sn := &Sensor{Reported: out}
+	if !slices.Contains(sn.EffectiveTools(), "edge_sync") {
+		t.Fatalf("effective tools %v", sn.EffectiveTools())
+	}
+}

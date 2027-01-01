@@ -51,7 +51,7 @@ import (
 const (
 	// ToolName is the tool of the relay's connector_sync job. A relay sensor
 	// needs a grant that admits it (collector:edge_sync).
-	ToolName = "edge_sync"
+	ToolName = sensordom.ToolEdgeSync
 	// Provider is the payload's provider for the relay's connector.
 	Provider = "edge"
 	// SyncInterval is the pull cadence per link, with ±20 % jitter.

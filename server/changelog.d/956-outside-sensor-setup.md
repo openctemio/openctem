@@ -15,3 +15,8 @@
 - `GET /integrations/edge-links/relays` lists the organization's sensors that can carry the results and what each
   other one misses.
 - Docs: https://docs.openctem.io/sensors/external-scanning/
+
+### Fixed: a sensor can be chosen to carry an outside sensor's results
+
+- The platform dropped the `edge_sync` tool from every sensor report, so no sensor qualified as the relay. It is kept now; the sensor also needs a release that reports it.
+- Docs: https://docs.openctem.io/sensors/external-scanning/
