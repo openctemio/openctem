@@ -224,6 +224,10 @@ type routeProxy struct {
 	url     *url.URL // with credentials
 	addr    string   // host:port the transport dials
 	display string   // scheme://host:port, no credentials
+	// byNameUntil (Unix seconds): the proxy refused an address and accepted
+	// the name; until then it is asked by name. Kept with the route table, so
+	// a change of the routes forgets it.
+	byNameUntil atomic.Int64
 }
 
 // CACertInfo describes one certificate of the bundle (audit, console).

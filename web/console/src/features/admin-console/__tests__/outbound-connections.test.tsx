@@ -172,7 +172,27 @@ describe('outbound connections', () => {
     }
   })
 
-  it('names a Windows sign-in', () => {
+  it('says which proxy decides by name, and names a Windows sign-in', () => {
+    render(
+      <OutboundConnectionsPanel
+        settings={{
+          ...settings,
+          mode: 'console',
+          default: 'main',
+          proxies: [
+            {
+              id: 'main',
+              url: 'http://proxy.example.com:3128',
+              password_set: false,
+              decides_by_name: true,
+            },
+          ],
+        }}
+        canEdit
+        onSaved={() => {}}
+      />
+    )
+    expect(screen.getByText('This proxy decides by name.')).toBeInTheDocument()
     expect(problemText('proxy_auth_windows', (_key, fallback) => fallback)).toContain('NTLM')
   })
 })

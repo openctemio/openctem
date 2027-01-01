@@ -127,7 +127,15 @@ func buildProxiedTransport(base *http.Transport, d guardedDialer, opts clientOpt
 		if plan.direct {
 			return d.dialContext(ctx, network, addr)
 		}
-		return dialThroughProxy(ctx, proxyDial, routes, p, plan.target)
+		// The name a refused address may be tried under: only one this
+		// destination could have gone by had the server not resolved it.
+		var name string
+		if !plan.byName && net.ParseIP(host) == nil {
+			if alt, err := planByName(scheme, host, addr, d, opts, routes); err == nil {
+				name = alt.target
+			}
+		}
+		return dialPlanned(ctx, proxyDial, routes, p, plan.target, name)
 	}
 	// A custom dialer turns HTTP/2 off unless asked for.
 	t.ForceAttemptHTTP2 = true
@@ -142,6 +150,28 @@ func buildProxiedTransport(base *http.Transport, d guardedDialer, opts clientOpt
 		t.TLSClientConfig = cfg
 	}
 	return t
+}
+
+// dialPlanned opens the tunnel to target. A proxy that allows destinations
+// by name refuses an address with 403: the destination is then tried once
+// more by name (name, "" when it may not go by name), and while the proxy is
+// remembered as deciding by name it is asked that way at once.
+func dialPlanned(ctx context.Context, proxyDial guardedDialer, routes *Routes, p *routeProxy, target, name string) (net.Conn, error) {
+	if name == "" {
+		return dialThroughProxy(ctx, proxyDial, routes, p, target)
+	}
+	if p.decidesByName() {
+		return dialThroughProxy(ctx, proxyDial, routes, p, name)
+	}
+	conn, err := dialThroughProxy(ctx, proxyDial, routes, p, target)
+	var refused *ProxyRefusedError
+	if !errors.As(err, &refused) || refused.Status != http.StatusForbidden {
+		return conn, err
+	}
+	if conn, err = dialThroughProxy(ctx, proxyDial, routes, p, name); err == nil {
+		p.rememberByName()
+	}
+	return conn, err
 }
 
 // proxyConnectTimeout bounds the tunnel set-up when the request has no

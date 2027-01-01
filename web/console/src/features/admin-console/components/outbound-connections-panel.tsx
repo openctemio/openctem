@@ -59,6 +59,7 @@ interface ProxyRow {
   username: string
   password: string
   passwordSet: boolean
+  decidesByName?: boolean
   /** The saved address: a test sends the saved password only there. */
   savedUrl: string
   clear: boolean
@@ -221,6 +222,7 @@ export function OutboundConnectionsPanel({
       username: p.username ?? '',
       password: '',
       passwordSet: p.password_set,
+      decidesByName: p.decides_by_name,
       savedUrl: p.url,
       clear: false,
     }))
@@ -555,7 +557,7 @@ export function OutboundConnectionsPanel({
             title={t('admin.outbound.lookupTitle', 'Names the proxy may look up')}
             hint={t(
               'admin.outbound.lookupHint',
-              'Names only the proxy can look up, besides well-known services, one per line.'
+              'Names only the proxy can look up, or a proxy that allows by name, besides well-known services, one per line.'
             )}
             value={lookup}
             onChange={setLookup}
@@ -689,6 +691,11 @@ function ProxyFields({
           </p>
         )}
       </div>
+      {row.decidesByName && row.url.trim() === row.savedUrl && (
+        <p className="text-cap text-muted-foreground sm:col-span-3">
+          {t('admin.outbound.decidesByName', 'This proxy decides by name.')}
+        </p>
+      )}
     </div>
   )
 }

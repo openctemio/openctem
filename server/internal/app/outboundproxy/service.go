@@ -118,6 +118,9 @@ type ProxyView struct {
 	URL         string
 	Username    string
 	PasswordSet bool
+	// DecidesByName: on this server the proxy refused an address and accepted
+	// the name, and is asked by name.
+	DecidesByName bool
 }
 
 // ClassView is one destination class.
@@ -281,7 +284,8 @@ func (s *Service) view(st stored, m consolesetting.Meta) View {
 		v.EnvironmentWarnings = s.envWarnings()
 	}
 	for _, p := range st.Proxies {
-		v.Proxies = append(v.Proxies, ProxyView{ID: p.ID, URL: p.URL, Username: p.Username, PasswordSet: pwSet[p.ID]})
+		v.Proxies = append(v.Proxies, ProxyView{ID: p.ID, URL: p.URL, Username: p.Username, PasswordSet: pwSet[p.ID],
+			DecidesByName: inForce.Source() == httpsec.RouteSourceConsole && inForce.DecidesByName(p.ID)})
 	}
 	if st.CABundle != "" {
 		if _, infos, err := httpsec.ParseCABundle([]byte(st.CABundle)); err == nil {

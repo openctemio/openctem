@@ -32,6 +32,9 @@ type OutboundProxy struct {
 	URL         string `json:"url"`
 	Username    string `json:"username,omitempty"`
 	PasswordSet bool   `json:"password_set"`
+	// DecidesByName: on the answering server the proxy refused an address and
+	// accepted the name, and is asked by name.
+	DecidesByName bool `json:"decides_by_name,omitempty"`
 }
 
 // OutboundClassStatus is one destination type's outcomes on the answering
@@ -183,7 +186,7 @@ func (h *AdminPlatformSettingsHandler) outboundResponse(r *http.Request, v outbo
 		out.EnvironmentWarnings = append(out.EnvironmentWarnings, OutboundEnvWarning(w))
 	}
 	for _, p := range v.Proxies {
-		out.Proxies = append(out.Proxies, OutboundProxy{ID: p.ID, URL: p.URL, Username: p.Username, PasswordSet: p.PasswordSet})
+		out.Proxies = append(out.Proxies, OutboundProxy{ID: p.ID, URL: p.URL, Username: p.Username, PasswordSet: p.PasswordSet, DecidesByName: p.DecidesByName})
 	}
 	for _, c := range v.CACerts {
 		out.CACerts = append(out.CACerts, OutboundCACert{Subject: c.Subject, NotAfter: c.NotAfter, SHA256: c.SHA256})

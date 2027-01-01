@@ -1384,6 +1384,8 @@ export interface OutboundProxy {
   url: string
   username?: string
   password_set: boolean
+  /** refused an address and accepted the name, on the answering server */
+  decides_by_name?: boolean
 }
 
 /** Why an outbound request failed, for administrators. */
