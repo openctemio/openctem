@@ -7,3 +7,5 @@
   to and, when your organization's policy says assignees may not approve,
   requests on findings assigned to you.
 - `GET /api/v1/approvals?queue=review` returns the same number as `to_decide`.
+
+Docs: server/docs/architecture/my-work.md
