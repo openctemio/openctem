@@ -124,7 +124,7 @@ func TestChoices(t *testing.T) {
 // Taking work a person gave is a kind of its own: what an organization sets for
 // comments does not touch it, and "read only" ends it.
 func TestTakingWorkIsItsOwnKind(t *testing.T) {
-	const take = "ai_work:take"
+	const take = "ai:work:assign_own"
 	comments := func(w Way) Settings { return Settings{Groups: map[Group]Way{GroupComment: w}} }
 	for name, c := range map[string]struct {
 		s    Settings
