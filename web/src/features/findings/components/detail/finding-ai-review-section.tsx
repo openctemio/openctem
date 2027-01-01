@@ -19,6 +19,7 @@ import {
   DetailFieldGrid,
   DetailSection,
 } from '@/features/shared/components/detail-sheet'
+import { RunSources } from '@/features/ai-triage/components/run-sources'
 import { toDisplayText } from '@/lib/untrusted-text'
 import { usePermissionsSafe } from '@/context/permission-provider'
 import { Permission } from '@/lib/permissions'
@@ -126,6 +127,7 @@ export function FindingAIReviewSection({ findingId }: { findingId: string }) {
             : t('findings.aiReview.automatic', 'Automatically')}
         </DetailField>
       </DetailFieldGrid>
+      {readsSetup && run.status === 'completed' && <RunSources runId={run.id} />}
       {(run.action_log?.length ?? 0) > 0 && (
         <ul
           className="space-y-1 text-sm"

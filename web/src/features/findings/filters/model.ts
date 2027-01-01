@@ -320,6 +320,7 @@ const GROUP_OF: Record<string, FieldGroup> = {
   pending_approval: 'work',
   turn: 'work',
   decided_alone: 'work',
+  ai_checked: 'work',
   via: 'work',
 }
 

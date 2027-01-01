@@ -46,6 +46,13 @@ both. Solved when every prompt that is left protects something.
 - **R11.** A confirmation given with an unlock does not pay for an owner
   recovery, which goes through the same route as creating a first owner and asks
   for its own code.
+- **R12.** A change to who is an administrator, what they hold or how they sign
+  in asks for a fresh proof each time, never the step-up window. Ending a
+  session, cancelling a pending promotion and renaming one's own key stay on
+  the window.
+- **R13.** A new administrator can be given a platform role in the same request
+  with one proof. Both permissions and the role's second approval are checked,
+  both acts are audited, and when the role cannot be given nobody is created.
 
 **Why a wrong value does not spend the confirmation.** The value is 256 random
 bits, so retrying cannot find it. Spending on a wrong value would let a request
@@ -88,10 +95,20 @@ another code.
    - When it is sent
    - Then the answer is 400 and the session stays read-only
 
+9. **Administrator acts** (R12)
+   - Given a session that typed a code two minutes ago
+   - When an administrator is changed, without a new code
+   - Then the server asks for one
+10. **New administrator with a role** (R13)
+   - Given an owner who creates an administrator with a platform role
+   - When the role waits for a second approval or the reason is missing
+   - Then the request is refused and no administrator exists
+
 ## Permissions and isolation
 
 - Who may do it: platform administrators, with the same permissions as before.
-  No route changes its permission or its step-up class.
+  No route changes its permission. The routes of R12 move from the step-up
+  window to a fresh proof, and renaming a security key gains the window.
 - Another organization: a confirmation names one target and cannot be spent on
   another. No new cross-organization read.
 - What could be abused, and what stops it:
@@ -160,3 +177,5 @@ upgrade or after going back, never finds it and asks for a code.
 | R9 | `routes`: `TestUnlockConfirm_LockAndSignOutRemoveIt_DB`; `postgres`: `TestConsumeFreshStepUpTarget_DB` |
 | R10 | `routes`: `TestUnlockConfirm_PlainKeyTouchCarriesNoAction_DB`, `TestUnlockConfirm_KeyTouchIsForWhatItNamed_DB`; `unlock-with-key.test.tsx`; rehearsal with a virtual security key on a scratch stack |
 | R11 | `routes`: `TestUnlockConfirm_DoesNotPayForOwnerRecovery_DB` |
+| R12 | `routes`: `TestFactorRoutesDemandFreshStepUp`, `TestAdministratorSignInRoutesNeverRideTheWindow` |
+| R13 | `handler`: `TestAdminProvisionWithPlatformRole_DB`; `create-admin-dialog.test.tsx` |

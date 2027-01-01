@@ -116,6 +116,7 @@ func updateIdentityProvider(ctx context.Context, exec executor, ip *identityprov
 			auto_provision = $9, default_role = $10,
 			is_active = CASE WHEN $15::boolean THEN $11 ELSE is_active END, metadata = $12,
 			client_secret_expires_on = $14,
+			set_up_by_organization_at = NULL,
 			client_secret_notice_days = CASE
 				WHEN client_secret_encrypted IS DISTINCT FROM $4 OR client_secret_expires_on IS DISTINCT FROM $14::date THEN NULL
 				ELSE client_secret_notice_days END
