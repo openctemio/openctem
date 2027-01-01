@@ -128,7 +128,7 @@ describe('Remove dialog', () => {
     const { onActionChange } = renderDialogs({ kind: 'remove', sensors: [one] })
     const dialog = screen.getByRole('alertdialog', { name: 'Remove ha-noi-02?' })
     expect(
-      within(dialog).getByText(/Its key is cancelled now and can never be used again/)
+      within(dialog).getByText(/Its key is cancelled for good, findings and history stay/)
     ).toBeInTheDocument()
     expect(within(dialog).queryByRole('textbox')).toBeNull()
     await user.click(within(dialog).getByRole('button', { name: 'Remove' }))
