@@ -59,15 +59,21 @@ beforeEach(() => {
 
 describe('Tenable.sc dialog, "This platform"', () => {
   it.each([
-    ['not_installed', "This installation does not run the platform's connector."],
-    ['not_enrolled', "The platform's connector has not connected yet."],
-    ['offline', "The platform's connector is offline."],
+    ['not_installed', 'Not installed. Ask the platform administrator'],
+    ['not_enrolled', 'Installed but not connected yet.'],
     ['not_offered', 'Not offered to your organization'],
   ])('disables the option and says why (%s)', (reason, text) => {
     state.placement = { platform: { available: false, reason } }
     open()
     expect(platformRadio()).toBeDisabled()
     expect(screen.getByText(new RegExp(text))).toBeInTheDocument()
+  })
+
+  it('keeps an offline platform selectable and says the sync waits', () => {
+    state.placement = { platform: { available: false, reason: 'offline' } }
+    open()
+    expect(platformRadio()).toBeEnabled()
+    expect(screen.getByText(/You can still save/)).toBeInTheDocument()
   })
 
   it('names the two places in a few words and puts the detail in the hint', () => {

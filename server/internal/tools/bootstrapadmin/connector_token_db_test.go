@@ -32,7 +32,7 @@ func TestConnectorToken_NamedOrganization_DB(t *testing.T) {
 	for _, org := range []string{"a", "b"} {
 		exec(`INSERT INTO tenants (id, name, slug) VALUES (md5($1::text)::uuid, $1::text, 'token-' || $1)`, org)
 		exec(`INSERT INTO users (id, email, name) VALUES (md5('u' || $1)::uuid, $1 || '@example.com', $1)`, org)
-		exec(`INSERT INTO tenant_members (tenant_id, user_id, status) VALUES (md5($1::text)::uuid, md5('u' || $1)::uuid, 'active')`, org)
+		exec(`INSERT INTO tenant_members (tenant_id, user_id, role, status) VALUES (md5($1::text)::uuid, md5('u' || $1)::uuid, 'owner', 'active')`, org)
 		exec(`INSERT INTO user_roles (tenant_id, user_id, role_id) VALUES (md5($1::text)::uuid, md5('u' || $1)::uuid,
 			'00000000-0000-0000-0000-000000000001') ON CONFLICT DO NOTHING`, org)
 	}

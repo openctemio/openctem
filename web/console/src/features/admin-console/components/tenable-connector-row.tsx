@@ -14,13 +14,14 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { DialogSubmitError } from '@/components/ui/dialog-submit-error'
-import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useTranslation } from '@/context/i18n-provider'
 import { CodeBlock } from '@/features/shared/components/code-block'
 import { ErrorState } from '@/features/shared/components/error-state'
+import { ListSearch } from '@/features/shared/components/list-search'
+import { useSearchQuery } from '@/hooks/use-search-query'
 import { copyToClipboard } from '@/lib/clipboard'
 import { isSecondApprovalNeeded } from '@console/lib/admin-api/second-approval'
 import { useOrganizations } from '../api/use-admin-organizations'
@@ -144,12 +145,12 @@ export function TenableConnectorRow({ canEdit }: { canEdit: boolean }) {
         <div className="flex min-w-0 flex-1 basis-56 items-start gap-3">
           <Plug className="text-muted-foreground mt-0.5 size-4 shrink-0" aria-hidden />
           <div className="min-w-0">
-            <p className="text-sm font-medium">{title}</p>
-            <p className="text-muted-foreground text-sm">{text}</p>
+            <p className="text-body font-medium">{title}</p>
+            <p className="text-muted-foreground text-body">{text}</p>
           </div>
         </div>
         {(data.state === 'running' || data.state === 'lost_connection') && (
-          <div className="min-w-0 text-sm sm:text-end">
+          <div className="text-body min-w-0 sm:text-end">
             <p className="font-medium break-words">{name}</p>
             {data.state === 'running' && (
               <p className="text-success flex items-center gap-1 sm:justify-end">
@@ -162,16 +163,12 @@ export function TenableConnectorRow({ canEdit }: { canEdit: boolean }) {
         {canEdit && <div className="ms-auto flex shrink-0 flex-wrap gap-2">{actions}</div>}
       </div>
       {command && canEdit && (
-        <CodeBlock command className="bg-muted rounded-md p-3 text-xs">
+        <CodeBlock command className="bg-muted text-code rounded-md p-3">
           {command}
         </CodeBlock>
       )}
       {open && (
-        <ChooseDialog
-          data={data}
-          onClose={() => setOpen(false)}
-          onSaved={() => void mutate()}
-        />
+        <ChooseDialog data={data} onClose={() => setOpen(false)} onSaved={() => void mutate()} />
       )}
     </section>
   )
@@ -194,7 +191,8 @@ function ChooseDialog({
   const { t } = useTranslation()
   const id = useId()
   const [search, setSearch] = useState('')
-  const orgs = useOrganizations({ status: 'active', perPage: 100, search })
+  const { term } = useSearchQuery(search)
+  const orgs = useOrganizations({ status: 'active', perPage: 100, search: term })
   const current = data.organization?.id ?? null
   const [value, setValue] = useState(current ?? data.previous?.id ?? '')
   const [busy, setBusy] = useState(false)
@@ -221,7 +219,11 @@ function ChooseDialog({
         onClose()
         return
       }
-      setError(e instanceof Error ? e.message : t('admin.settings.saveFailed', 'Could not save the setting'))
+      setError(
+        e instanceof Error
+          ? e.message
+          : t('admin.settings.saveFailed', 'Could not save the setting')
+      )
     } finally {
       setBusy(false)
     }
@@ -236,7 +238,7 @@ function ChooseDialog({
       <RadioGroupItem id={`${id}-${optionValue}`} value={optionValue} />
       <span className="min-w-0">
         <span className="block font-medium break-words">{label}</span>
-        {detail && <span className="text-muted-foreground block text-xs">{detail}</span>}
+        {detail && <span className="text-muted-foreground text-cap block">{detail}</span>}
       </span>
     </Label>
   )
@@ -251,11 +253,9 @@ function ChooseDialog({
         </DialogHeader>
         <DialogBody className="space-y-3">
           {(search !== '' || (orgs.data?.total_pages ?? 1) > 1) && (
-            <Input
-              type="search"
+            <ListSearch
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              aria-label={t('admin.tenableConnector.search', 'Search organizations')}
+              onChange={setSearch}
               placeholder={t('admin.tenableConnector.search', 'Search organizations')}
             />
           )}
@@ -272,11 +272,11 @@ function ChooseDialog({
                 choice(
                   o.id,
                   o.name,
-                  o.active_members === 1
-                    ? t('admin.tenableConnector.oneMember', '1 member')
-                    : t('admin.tenableConnector.members', '{count} members', {
-                        count: o.active_members,
-                      })
+                  t(
+                    'admin.tenableConnector.members',
+                    '{count, plural, one {# member} other {# members}}',
+                    { count: o.active_members }
+                  )
                 )
               )}
               {choice(NOBODY, t('admin.tenableConnector.nobody', 'No organization'))}

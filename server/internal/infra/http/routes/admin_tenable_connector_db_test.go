@@ -98,7 +98,7 @@ func TestAdminTenableConnector_Routes_DB(t *testing.T) {
 		}
 	}
 	owner.closeStepUpWindow()
-	if code, body := owner.do(http.MethodPut, tenableConnectorRoute, toB, true); code != http.StatusForbidden {
+	if code, body := owner.do(http.MethodPut, tenableConnectorRoute, toB, true); code != http.StatusUnauthorized || !strings.Contains(body, "ADMIN_STEP_UP_REQUIRED") {
 		t.Fatalf("named without a fresh code: %d %s", code, body)
 	}
 

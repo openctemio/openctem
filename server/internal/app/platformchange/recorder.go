@@ -14,9 +14,12 @@ import (
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
+// NotRecordedMessage is the fixed sentence a person reads for ErrNotRecorded.
+const NotRecordedMessage = "the change was not made: it could not be written to the organization's audit log"
+
 // ErrNotRecorded: the organization's audit log could not be written, so the
 // change was not made.
-var ErrNotRecorded = errors.New("the change was not made: it could not be written to the organization's audit log")
+var ErrNotRecorded = errors.New(NotRecordedMessage)
 
 // AuditLogger writes the organization's audit log (*audit.AuditService).
 type AuditLogger interface {

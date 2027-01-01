@@ -51,7 +51,12 @@ function setting(
 const states: [TenableConnectorState, Partial<TenableConnectorSetting>, string, string][] = [
   ['not_installed', {}, 'The connector is not installed on this server.', 'Copy install command'],
   ['not_chosen', {}, 'No organization uses it.', 'Choose organization'],
-  ['previously_used', { previous: corp }, 'Example Corp used it before. It is off.', 'Turn back on'],
+  [
+    'previously_used',
+    { previous: corp },
+    'Example Corp used it before. It is off.',
+    'Turn back on',
+  ],
   [
     'waiting_connector',
     { organization: corp },

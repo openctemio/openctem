@@ -186,7 +186,7 @@ func decodeSettingUpTo(w http.ResponseWriter, r *http.Request, v any, limit int6
 func (h *AdminPlatformSettingsHandler) writeSettingError(w http.ResponseWriter, what string, err error) {
 	switch {
 	case errors.Is(err, platformchange.ErrNotRecorded):
-		apierror.ServiceUnavailable(platformchange.ErrNotRecorded.Error()).WriteJSON(w)
+		apierror.ServiceUnavailable(platformchange.NotRecordedMessage).WriteJSON(w)
 	case errors.Is(err, consolesetting.ErrReasonRequired):
 		apierror.BadRequest(err.Error()).WriteJSON(w)
 	case errors.Is(err, shared.ErrValidation):
@@ -826,7 +826,7 @@ type EncryptLeakedClearFieldsResponse struct {
 func (h *AdminPlatformSettingsHandler) writeClearFieldsError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, platformchange.ErrNotRecorded):
-		apierror.ServiceUnavailable(platformchange.ErrNotRecorded.Error()).WriteJSON(w)
+		apierror.ServiceUnavailable(platformchange.NotRecordedMessage).WriteJSON(w)
 	case errors.Is(err, consolesetting.ErrReasonRequired):
 		h.writeSettingError(w, "leaked accounts", err)
 	case errors.Is(err, leakedsecretpolicy.ErrBackupNotConfirmed):
