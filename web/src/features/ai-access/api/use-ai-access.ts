@@ -2,8 +2,8 @@
 
 /**
  * Who can use AI in the organization (API docs: specs/ai-access-list.md):
- * the list with its changes, for owners and administrators, and the caller's
- * own answer. The server refuses AI to who is not on the list, whatever the
+ * the list with its changes, for whoever chooses them, and the caller's own
+ * answer. The server refuses AI to who is not on the list, whatever the
  * console shows.
  */
 import { useCallback } from 'react'
@@ -35,6 +35,10 @@ export interface AccessEntry extends AccessSubject {
   added_at?: string
   /** People: the groups that also give them AI. */
   through?: { id: string; name: string; role: AIRole }[]
+  /** People, on the list: whether their role lets them give findings to AI. */
+  can_give_findings?: boolean
+  /** People, on the list: their roles, those through a group included. */
+  roles?: { id: string; name: string; slug: string; is_system: boolean }[]
 }
 
 export interface AccessList {
@@ -42,6 +46,10 @@ export interface AccessList {
   total: number
   page: number
   per_page: number
+  /** How many could give findings to AI by their role and are not on the list. */
+  missing_from_list: number
+  /** The most the caller may give; with none they only take away. */
+  may: AIRole | 'none'
 }
 
 export interface AccessSearch {
@@ -95,6 +103,19 @@ export function useAccessCandidates(open: boolean, search: string) {
 export function useRecentAIUsers(enabled: boolean) {
   return useSWR<RecentUsers>(enabled ? `${AI_ACCESS_URL}/recent-users` : null, (url: string) =>
     get<RecentUsers>(url)
+  )
+}
+
+type NotListed = RecentUsers & { total: number; holders?: number }
+
+/**
+ * Who could give findings to AI by their role and is not on the list; with a role,
+ * who holds it and is not on the list, and how many hold it.
+ */
+export function useNotListed(enabled: boolean, role?: string) {
+  return useSWR<NotListed>(
+    enabled ? withQuery(`${AI_ACCESS_URL}/not-listed`, { role }) : null,
+    (url: string) => get<NotListed>(url)
   )
 }
 

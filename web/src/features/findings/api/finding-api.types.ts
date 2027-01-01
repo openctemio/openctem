@@ -528,7 +528,13 @@ export interface ApiFinding {
   branch_only?: boolean
   /** Its asset is not ours, retired or archived: left out of lists and counts by default. */
   asset_out_of_scope?: boolean
+  /** unchecked, held, verified or not_reproduced; a closed finding never reads held. */
+  verification_state?: string
+  /** Codes behind a hold; empty unless held. */
+  hold_reasons?: string[]
   /** Single finding: an exception matches it, but too few people approved it. */
+  /** Single finding: automatic closes undone because a scan found it again. */
+  seen_again_count?: number
   approval_short?: { rule_id?: string; rule_name?: string; has: string; needs: string }
   data_flow?: ApiDataFlow // Full data when fetching single finding
 
@@ -712,6 +718,8 @@ export interface ApiFindingListResponse {
   links?: PaginationLinks
   /** With count=capped: more findings match than `total` (10,000) says. */
   total_capped?: boolean
+  /** How many of the matching findings are held for a check. Absent when none. */
+  held_count?: number
   /** Present with include=practice_counts (use-practice-counts.ts). */
   practice_counts?: ApiPracticeCounts
   /** With out_of_scope=only: how many findings each reason hides. */
@@ -980,4 +988,6 @@ export interface ApiSlaBasis {
   earlier?: boolean
   /** The date is later than the window from the clock start: counted again. */
   later?: boolean
+  /** The date was put back after a fault of the platform had moved it. */
+  correction?: { bug: string; from: string; to: string; at: string }
 }

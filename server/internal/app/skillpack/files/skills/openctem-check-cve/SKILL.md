@@ -4,7 +4,7 @@ description: Checks one CVE and says where it was found, how urgent it is, wheth
 license: Apache-2.0
 compatibility: Needs the MCP server of OpenCTEM 0.38.2 or later, or the Atlassian MCP connector for Jira, or both. Reads only. No scripts, no internet access.
 metadata:
-  version: "2.1.2"
+  version: "2.1.3"
   openctem-min-version: "0.38.2"
   openctem-tools: "get_vulnerability list_findings search_assets get_asset about_connection"
   openctem-optional-tools: "get_vulnerability search_assets get_asset about_connection"

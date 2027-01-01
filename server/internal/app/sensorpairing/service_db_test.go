@@ -35,7 +35,7 @@ type fakeStepUp struct {
 	opened int // step-up windows opened by an accepted proof
 }
 
-func (f *fakeStepUp) VerifySessionStepUp(context.Context, string, string, authapp.StepUpProof) (bool, error) {
+func (f *fakeStepUp) VerifySessionStepUp(context.Context, string, string, string, authapp.StepUpProof) (bool, error) {
 	if f.ok {
 		f.opened++
 		return true, nil
@@ -43,7 +43,7 @@ func (f *fakeStepUp) VerifySessionStepUp(context.Context, string, string, authap
 	return false, authapp.ErrStepUpFailed
 }
 
-func (f *fakeStepUp) StepUpMethodFor(context.Context, string) (authapp.StepUpMethod, error) {
+func (f *fakeStepUp) StepUpMethodFor(context.Context, string, string) (authapp.StepUpMethod, error) {
 	return authapp.StepUpTOTP, nil
 }
 

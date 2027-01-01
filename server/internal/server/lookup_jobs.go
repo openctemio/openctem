@@ -27,7 +27,8 @@ func newLookupJobService(cfg *config.Config, db *sql.DB, log *logger.Logger) *lo
 	if sock := cfg.SensorConfig.SignerSocket; sock != "" {
 		lc.Signer = signerclient.NewClient(sock, cfg.SensorConfig.SignerTimeout)
 	}
-	return lookupjob.NewService(lc, postgres.NewLookupJobRepository(&postgres.DB{DB: db}), log)
+	return lookupjob.NewService(lc, postgres.NewLookupJobRepository(&postgres.DB{DB: db}),
+		postgres.NewSensorRepository(&postgres.DB{DB: db}), log)
 }
 
 // newLookupJobHandler serves the sensor routes (nil without the service).

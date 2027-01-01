@@ -414,6 +414,7 @@ func (s *Service) rejudgeRevision(ctx context.Context, run *cirun.Run, req Rejud
 	if len(ids) == 0 {
 		return nil, nil, nil, nil
 	}
+	s.addFixAdvice(ctx, run.TenantID, &gv)
 	verdict := &Verdict{RunID: run.ID.String(), GateVerdict: gv, RepoFile: snap.RepoFile, Links: VerdictLinks{
 		Run:      s.webURL(run.TenantID, RunPath(run.ID)),
 		Findings: s.webURL(run.TenantID, gateFindingsPath(run)),

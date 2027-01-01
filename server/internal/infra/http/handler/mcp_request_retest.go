@@ -225,7 +225,7 @@ func retestResult(it retest.BulkItem) (outcome, code string) {
 
 const (
 	sayMayClose       = " A clean check can close a finding as fixed, without another step."
-	nextRetestStarted = "The result comes later: read the finding with get_finding and include retests, when the user asks. Do not wait for it."
+	nextRetestStarted = "The result comes later. Ask get_status with kind retest and the retest_id of each check as ids, after about a minute. Until it answers, the finding is not proven fixed."
 	nextRetestLeft    = "Tell the user which findings were not checked and why."
 )
 
@@ -236,6 +236,7 @@ func tellRetest(out map[string]any, res *ActResult) {
 		return
 	}
 	started, left, why := []map[string]string{}, []map[string]string{}, map[string]string{}
+	running := false // one that was asked for before
 	for _, r := range res.Records {
 		one := map[string]string{aiCheckFindingID: r.ID}
 		if r.Created != "" {
@@ -246,6 +247,7 @@ func tellRetest(out map[string]any, res *ActResult) {
 			continue
 		}
 		one[fieldCode] = r.Code
+		running = running || (r.Code == retestRunning && r.Created != "")
 		left = append(left, one)
 		if text := retestWhy[r.Code]; text != "" {
 			why[r.Code] = text
@@ -263,7 +265,7 @@ func tellRetest(out map[string]any, res *ActResult) {
 	default:
 		out[fieldSay] = sayPartlyDone + fmt.Sprintf("Checks started: %d of %d.", len(started), len(res.Records)) + sayMayClose
 	}
-	if len(started) > 0 {
+	if len(started) > 0 || running {
 		next = nextRetestStarted
 	}
 	if len(left) > 0 {

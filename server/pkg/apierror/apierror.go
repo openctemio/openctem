@@ -115,6 +115,14 @@ const (
 	// organization's sign-in by its owner while the platform administrator
 	// sets sign-in up.
 	CodeSetByPlatformAdministrator Code = "SET_BY_PLATFORM_ADMINISTRATOR"
+	// The refusals of an organization preparing its own sign-in connection.
+	CodeDraftExists         Code = "DRAFT_EXISTS"
+	CodeDraftChanged        Code = "DRAFT_CHANGED"
+	CodeTestNeeded          Code = "TEST_NEEDED"
+	CodeClientSecretExpired Code = "CLIENT_SECRET_EXPIRED"
+	CodeOtherDirectory      Code = "OTHER_DIRECTORY"
+	CodeSSOChangeWaiting    Code = "SSO_CHANGE_WAITING"
+	CodeTwoFactorNeeded     Code = "TWO_FACTOR_NEEDED"
 	// CodeLastWayForOwners is a 409 for removing the connection without which
 	// no owner could get in.
 	CodeLastWayForOwners Code = "LAST_WAY_FOR_OWNERS"

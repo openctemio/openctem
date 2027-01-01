@@ -115,7 +115,7 @@ export function OverviewTab({ finding, scannerOutput = true }: OverviewTabProps)
           isHuman ? (
             <MarkdownPreview content={descText} />
           ) : (
-            <ScannerText text={descText} />
+            <ScannerText text={descText} wrapped />
           )
         ) : (
           <p className="text-sm text-muted-foreground">

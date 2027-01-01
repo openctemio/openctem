@@ -47,7 +47,7 @@ func TestDNSPosture_HeartbeatToJob_DB(t *testing.T) {
 		postgres.NewVulnerabilityRepository(db), postgres.NewComponentRepository(db), sensorRepo,
 		postgres.NewBranchRepository(db), postgres.NewTenantRepository(db), postgres.NewAuditRepository(db), log)
 	ctl := handler.NewSensorControlV2Handler(handler.NewIngestHandler(ingestSvc, sensorSvc, log), nil, nil, log)
-	svc := lookupjob.NewService(lookupjob.Config{Signer: &recordingSigner{}, Timeout: 20 * time.Second, Poll: 50 * time.Millisecond}, postgres.NewLookupJobRepository(db), log)
+	svc := lookupjob.NewService(lookupjob.Config{Signer: &recordingSigner{}, Timeout: 20 * time.Second, Poll: 50 * time.Millisecond}, postgres.NewLookupJobRepository(db), postgres.NewSensorRepository(db), log)
 	ctl.SetLookupJobs(handler.NewLookupJobHandler(svc, log))
 	receiver := ingest.NewV2Receiver(postgres.NewIngestReportRepository(db), postgres.NewIngestJobRepository(db),
 		postgres.NewIngestJobRepository(db), postgres.NewCommandRepository(db), protov2.DefaultLimits(), 100, log)

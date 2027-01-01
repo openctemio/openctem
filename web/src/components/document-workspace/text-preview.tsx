@@ -20,7 +20,7 @@ const LOOK = 'grid gap-6 [&>*]:min-w-0'
 
 /** Reads the Markdown again only when the text changed, not when it moved a line. */
 const Body = memo(function Body({ content }: { content: string }) {
-  return <MarkdownPreview content={content} />
+  return <MarkdownPreview content={content} file />
 })
 
 const Part = memo(function Part({

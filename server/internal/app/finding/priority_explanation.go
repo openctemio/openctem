@@ -154,6 +154,8 @@ func (s *PriorityClassificationService) ExplainFinding(ctx context.Context, tena
 	// identical precedence to ClassifyFinding, but read-only.
 	classification, ruleName := s.classifyWithRules(ctx, tenantID, pctx)
 	classification.Reason = explainReason(classification, pctx, critReason)
+	// Compare what would be stored: a capped version match is not stale.
+	classification = vulnerability.CapVersionMatch(f, classification)
 
 	exp := &PriorityExplanation{
 		FindingID:      findingID.String(),

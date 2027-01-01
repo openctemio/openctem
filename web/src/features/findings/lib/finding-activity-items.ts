@@ -53,6 +53,7 @@ import { readVia, type ApiVia } from '@/features/shared/lib/via'
 import { defaultLocale, getDictionary, translate, type TranslateVars } from '@/lib/i18n'
 import { appLocale } from '@/lib/app-locale'
 import { formatLocalized } from '@/lib/format-date'
+import { formatCalendarDate } from '@/lib/format-metric'
 import { activityReasonText } from './activity-reasons'
 import { DISMISS_REASON_LABEL } from '@/features/closure-review/types'
 import { FINDING_STATUS_CONFIG, SEVERITY_CONFIG, type Activity } from '../types'
@@ -295,6 +296,22 @@ function tagsEvent(m: Record<string, unknown>, t: ActivityT): EventText {
             ? t('findings.activity.event.tagsRemoved', 'removed tags: {removed}', { removed })
             : t('findings.activity.event.tagsChangedBare', 'changed the tags'),
   }
+}
+
+/** The reason of a deadline set again, with both dates of a correction. */
+function deadlineMoveDetail(
+  m: Record<string, unknown>,
+  reason: string | undefined,
+  t: ActivityT
+): string | undefined {
+  const from = str(m.previous_sla_deadline)
+  const to = str(m.sla_deadline)
+  if (!str(m.reason)?.startsWith('platform_correction') || !from || !to) return reason
+  const dates = t('findings.activity.event.slaMovedDates', 'From {from} to {to}', {
+    from: formatCalendarDate(from, appLocale()),
+    to: formatCalendarDate(to, appLocale()),
+  })
+  return reason ? `${reason}. ${dates}.` : dates
 }
 
 /** The one-line wording of a finding event, without the actor. Null only for an
@@ -595,7 +612,7 @@ export function describeFindingEvent(a: Activity, t: ActivityT = enT): EventText
       return {
         icon: Clock,
         summary: t('findings.activity.event.slaRebaselined', 'set the deadline again'),
-        detail: reason,
+        detail: deadlineMoveDetail(m, reason, t),
       }
     case 'acceptance_expired':
       return {

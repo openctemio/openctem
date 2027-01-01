@@ -10,6 +10,7 @@ import (
 	mcpoauthapp "github.com/openctemio/openctem/server/internal/app/mcpoauth"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
@@ -72,7 +73,7 @@ func (b *mcpPersonBudget) decide(ctx context.Context, userID string) rateDecisio
 // MCPTokenAuthenticator checks an MCP OAuth access token
 // (*mcpoauthapp.Service).
 type MCPTokenAuthenticator interface {
-	AuthenticateAccessToken(ctx context.Context, raw, ip string, dp mcpoauthapp.DPoPRequest) (*mcpoauthapp.Principal, error)
+	AuthenticateAccessToken(ctx context.Context, raw, ip string, called *shared.ID, dp mcpoauthapp.DPoPRequest) (*mcpoauthapp.Principal, error)
 }
 
 // GetMCPPrincipal returns the OAuth principal of the request, or nil when
@@ -115,7 +116,7 @@ func MCPCredentialAuth(apiKeyAuth func(http.Handler) http.Handler, tokens MCPTok
 			if len(proofs) == 1 {
 				dp.Proof = proofs[0]
 			}
-			p, err := tokens.AuthenticateAccessToken(r.Context(), raw, getClientIP(r), dp)
+			p, err := tokens.AuthenticateAccessToken(r.Context(), raw, getClientIP(r), MCPAddress(r.Context()), dp)
 			if err != nil {
 				log.Debug("mcp access token refused", "reason", err.Error())
 				if errors.Is(err, mcpoauthapp.ErrDPoP) {
