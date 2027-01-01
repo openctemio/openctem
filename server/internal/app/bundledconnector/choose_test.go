@@ -121,6 +121,62 @@ func TestChoose_Refused(t *testing.T) {
 	}
 }
 
+// SECURITY: after an upgrade an organization can have only "used" the
+// connector: not named, its connector still recorded. Dropping that record
+// retires the connector; naming the same organization again keeps it.
+func TestChoose_PreviouslyUsedConnector(t *testing.T) {
+	ctx := context.Background()
+	for _, tc := range []struct {
+		name        string
+		same, other bool
+	}{{name: "another organization", other: true}, {name: "none"}, {name: "the same again", same: true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newRig(t)
+			ret := &fakeRetirer{}
+			r.svc.SetRetirer(ret)
+			r.running(t)
+			store := consolesetting.NewStore[Setting](r.settings, SettingKey)
+			cur, meta, err := store.Fresh(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			cur.Named, cur.NamedBy, cur.NamedAt = false, "", nil
+			if _, err := store.Put(ctx, cur, meta.Version, shared.ID{}); err != nil {
+				t.Fatal(err)
+			}
+			var org *shared.ID
+			switch {
+			case tc.same:
+				org = &r.tenant
+			case tc.other:
+				id := shared.NewID()
+				r.orgs.add(id, "Org B")
+				org = &id
+			}
+
+			change, err := r.svc.Choose(ctx, org, r.chosen(t).Version, shared.NewID())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.same {
+				if len(ret.calls) != 0 || change.Sensor != nil {
+					t.Fatalf("its own connector was retired: %+v %+v", ret.calls, change)
+				}
+				if !r.svc.IsBundled(ctx, r.tenant, r.sensor.ID) {
+					t.Fatal("named again, its connector was forgotten")
+				}
+				return
+			}
+			if len(ret.calls) != 1 || ret.calls[0] != (retired{r.tenant, r.sensor.ID}) {
+				t.Fatalf("retired %+v", ret.calls)
+			}
+			if change.Previous == nil || !change.Previous.Equals(r.tenant) || change.Sensor == nil {
+				t.Fatalf("change %+v", change)
+			}
+		})
+	}
+}
+
 // The states the administrator sees.
 func TestChosen_States(t *testing.T) {
 	r := newRig(t)

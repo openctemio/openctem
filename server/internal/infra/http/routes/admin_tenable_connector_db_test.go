@@ -172,9 +172,19 @@ func TestAdminTenableConnector_PreviouslyUsedStaysOnRecord_DB(t *testing.T) {
 	owner.autoStepUp = true
 
 	orgA, orgB := h.organization(0), h.organization(0)
+	sensorID, commandID := uuid.NewString(), uuid.NewString()
+	h.exec(`INSERT INTO sensors (id, tenant_id, name, type, status, health, execution_mode, api_key_hash, api_key_prefix, scope)
+	        VALUES ($1, $2, $3, 'worker', 'active', 'unknown', 'daemon', $4, 'octs_org', 'organization')`,
+		sensorID, orgA, "platform-tenable-sc-"+sensorID[:8], "hash-"+sensorID)
+	h.exec(`INSERT INTO commands (id, tenant_id, sensor_id, type, payload, status)
+	        VALUES ($1, $2, $3, 'connector_sync', '{}'::jsonb, 'pending')`, commandID, orgA, sensorID)
+	t.Cleanup(func() {
+		h.exec(`DELETE FROM commands WHERE tenant_id = $1`, orgA)
+		h.exec(`DELETE FROM sensors WHERE id = $1`, sensorID)
+	})
 	seeded, err := consolesetting.NewStore[bundledconnector.Setting](
 		postgres.NewPlatformSettingRepository(&postgres.DB{DB: h.db}), bundledconnector.SettingKey).
-		Put(context.Background(), bundledconnector.Setting{TenantID: orgA}, 0, shared.NewID())
+		Put(context.Background(), bundledconnector.Setting{TenantID: orgA, SensorID: sensorID}, 0, shared.NewID())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -184,4 +194,19 @@ func TestAdminTenableConnector_PreviouslyUsedStaysOnRecord_DB(t *testing.T) {
 		t.Fatalf("name B: %d %s", code, body)
 	}
 	assertConnectorChangeAudited(t, h, owner.a.Email(), orgA, orgB)
+
+	var commandStatus, sensorStatus, revoked string
+	if err := h.db.QueryRowContext(context.Background(), `SELECT c.status, s.status FROM commands c
+		JOIN sensors s ON s.id = c.sensor_id AND s.tenant_id = c.tenant_id
+		WHERE c.tenant_id = $1 AND c.id = $2`, orgA, commandID).Scan(&commandStatus, &sensorStatus); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.db.QueryRowContext(context.Background(), `SELECT coalesce(request_body->>'previous_connector_revoked', '')
+		FROM admin_audit_logs WHERE action = $1 AND admin_email = $2 ORDER BY created_at DESC LIMIT 1`,
+		bundledconnector.ActionChosen, owner.a.Email()).Scan(&revoked); err != nil {
+		t.Fatal(err)
+	}
+	if commandStatus != "canceled" || sensorStatus != "revoked" || revoked != "true" {
+		t.Fatalf("A's connector: command %s, sensor %s, audit revoked %s", commandStatus, sensorStatus, revoked)
+	}
 }

@@ -213,7 +213,8 @@ func (h *AdminPlatformSettingsHandler) UpdateTenableConnector(w http.ResponseWri
 			"error", sanitizeLogField(change.RetireError.Error()))
 	}
 	// Both sides stay on record. An organization that only "used it before"
-	// is not in change.Previous, and this save replaces it in the setting.
+	// and has no connector recorded is not in change.Previous, and this save
+	// replaces it in the setting.
 	previous := change.Previous
 	if previous == nil && gaining && before.Previous != nil && !before.Previous.ID.Equals(*org) {
 		previous = &before.Previous.ID

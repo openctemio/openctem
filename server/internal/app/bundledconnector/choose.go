@@ -56,7 +56,9 @@ type Chosen struct {
 
 // Change is what Choose did.
 type Change struct {
-	Previous *shared.ID // the organization that lost the connector
+	// Previous lost the connector: it was named, or its connector was still
+	// recorded.
+	Previous *shared.ID
 	Next     *shared.ID
 	Sensor   *shared.ID // its connector, to be retired
 	// RetireError is why the previous connector was not revoked; it gets no
@@ -159,16 +161,22 @@ func (s *Service) Choose(ctx context.Context, org *shared.ID, version int, by sh
 	next.Named, next.NamedBy, next.NamedAt = org != nil, by.String(), &now
 	var change Change
 	change.Next = org
-	// Whoever had it loses it: another organization, or none.
-	if prev, err := shared.IDFromString(cur.TenantID); err == nil && cur.Named && (org == nil || !prev.Equals(*org)) {
-		change.Previous = &prev
-		if sid, err := shared.IDFromString(cur.SensorID); err == nil {
-			change.Sensor = &sid
-		}
-	}
 	// Another organization or none: the recorded token and connector go. With
 	// none, TenantID stays as the one that used it before.
-	if org == nil || org.String() != cur.TenantID {
+	drop := org == nil || org.String() != cur.TenantID
+	if prev, err := shared.IDFromString(cur.TenantID); err == nil && drop {
+		// Whoever had it loses it.
+		if cur.Named {
+			change.Previous = &prev
+		}
+		// SECURITY: a connector whose id leaves the setting is retired, also
+		// one whose organization only "used it before". Otherwise it stays a
+		// trusted sensor of that organization on the platform's host.
+		if sid, err := shared.IDFromString(cur.SensorID); err == nil {
+			change.Previous, change.Sensor = &prev, &sid
+		}
+	}
+	if drop {
 		next.TokenID, next.SensorID, next.DesignatedAt, next.ExpiresAt = "", "", nil, time.Time{}
 	}
 	if org != nil {
