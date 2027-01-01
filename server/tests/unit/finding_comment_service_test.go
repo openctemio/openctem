@@ -155,7 +155,6 @@ func makeTestComment(findingID, authorID shared.ID, content string, isStatusChan
 		findingID,
 		authorID,
 		"Test User",
-		"test@example.com",
 		content,
 		isStatusChange,
 		oldStatus,

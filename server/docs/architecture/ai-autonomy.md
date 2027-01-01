@@ -40,8 +40,8 @@ Stored in `tenant_ai_settings.autonomy` (JSON, `version: 1`); `NULL` reads as th
 
 | Route | Gate |
 |---|---|
-| `GET /api/v1/organization/settings/ai/autonomy` | `settings:read`, `ai_settings:read` or `ai_settings:limit` |
-| `PUT /api/v1/organization/settings/ai/autonomy` | `ai_settings:limit`; whoever is no owner or administrator only tightens (403 `AI_LOOSENING_ADMIN`); a loosening needs re-verification when the organization requires it |
+| `GET /api/v1/organization/settings/ai/autonomy` | `settings:read`, `ai:settings:read` or `ai:settings:limit` |
+| `PUT /api/v1/organization/settings/ai/autonomy` | `ai:settings:limit`; whoever is no owner or administrator only tightens (403 `AI_LOOSENING_ADMIN`); a loosening needs re-verification when the organization requires it |
 
 `PUT` takes `{"paused": bool, "per_hour": int|null, "per_day": int|null}`; both limits are required
 (`null` is unlimited, so a missing field never means "unlimited").

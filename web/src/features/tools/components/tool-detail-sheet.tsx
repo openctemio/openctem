@@ -1,5 +1,6 @@
 'use client'
 
+import { useCopied } from '@/hooks/use-copied'
 import { useTranslation } from '@/context/i18n-provider'
 import { Badge } from '@/components/ui/badge'
 import { SignalChip } from '@/components/ui/signal-chip'
@@ -38,7 +39,6 @@ import { toast } from 'sonner'
 import { copyToClipboard } from '@/lib/clipboard'
 import { sanitizeExternalUrl } from '@/lib/utils'
 import { formatRelative } from '@/lib/format-date'
-import { useState } from 'react'
 import type { Tool, ToolAvailabilityItem } from '@/lib/api/tool-types'
 import type { ToolCategory } from '@/lib/api/tool-category-types'
 import { INSTALL_METHOD_DISPLAY_NAMES } from '@/lib/api/tool-types'
@@ -67,12 +67,11 @@ interface ToolDetailSheetProps {
 
 function CommandBlock({ label, command }: { label: string; command: string }) {
   const { t } = useTranslation()
-  const [copied, setCopied] = useState(false)
+  const { copied, markCopied } = useCopied(2000)
 
   const handleCopy = async () => {
     await copyToClipboard(command)
-    setCopied(true)
-    setTimeout(() => setCopied(false), 2000)
+    markCopied()
   }
 
   return (

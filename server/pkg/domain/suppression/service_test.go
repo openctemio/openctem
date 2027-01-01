@@ -741,7 +741,7 @@ func TestService_ApproveRule_FourEyes(t *testing.T) {
 // fakeTOTP accepts one code.
 type fakeTOTP struct{ good string }
 
-func (f fakeTOTP) VerifyFreshTOTP(_ context.Context, _, code string) error {
+func (f fakeTOTP) VerifyFreshTOTP(_ context.Context, _, _, code string) error {
 	if code != f.good {
 		return ErrSelfApprovalBadCode
 	}

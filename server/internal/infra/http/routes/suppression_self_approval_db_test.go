@@ -18,7 +18,7 @@ import (
 // routeTOTP accepts one authenticator code.
 type routeTOTP struct{ good string }
 
-func (f routeTOTP) VerifyFreshTOTP(_ context.Context, _, code string) error {
+func (f routeTOTP) VerifyFreshTOTP(_ context.Context, _, _, code string) error {
 	if code != f.good {
 		return suppression.ErrSelfApprovalBadCode
 	}

@@ -43,13 +43,13 @@ type oiMailer struct {
 	noEmail  bool // the installation cannot send email
 }
 
-func (m *oiMailer) SendOwnershipInvitation(_ context.Context, email, _, org string, _ time.Time) {
+func (m *oiMailer) SendOwnershipInvitation(_ context.Context, _, email, _, org string, _ time.Time) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.invites = append(m.invites, email+"|"+org)
 }
 
-func (m *oiMailer) NotifyOwnershipTransfer(_ context.Context, email, _, _, _ string) {
+func (m *oiMailer) NotifyOwnershipTransfer(_ context.Context, _, email, _, _, _ string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.canceled = append(m.canceled, email)

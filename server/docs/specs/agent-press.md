@@ -42,8 +42,9 @@ The page also says that a change is no longer as shown, but cannot show how it i
 - **R10.** "See all" shows every record of a waiting change with its own values, for every kind of record.
 - **R11.** A change that runs at once with a list of records is stored in the same way.
 - **R12.** A proposal belongs to one connection.
-- **R13.** At most 10 changes of a connection wait at a time. One more is refused, and the application is told that the person has to answer
-  the waiting ones first.
+- **R13.** At most 10 changes of an application wait for one person at a time, over all its connections in the organization, and at most 20
+  in an hour may be left unanswered or refused. One more is refused, with links to the waiting ones. Asking again for a change that waits
+  gives the same request. See R12a and R12b in [ai-acts.md](ai-acts.md). A change that runs at once waits for nobody and is not counted here.
 - **R14.** Once a change is answered, the page gets its result and no longer what it was about. Erasing an account removes all its changes,
   waiting and answered.
 
@@ -84,6 +85,8 @@ The page also says that a change is no longer as shown, but cannot show how it i
 - `POST /api/v1/mcp-access/confirmations/{id}/approve` takes `{"digest"}` and answers the confirmation with `result`. `409` codes:
   `CONFIRMATION_CHANGED` (with the change as it is now), `CONFIRMATION_ENDED`, `CONFIRMATION_RESTRICTED`. `403 STEP_UP_REQUIRED`.
 - `GET /api/v1/mcp-access/confirmations/{id}/records` answers every record of a waiting change.
+- `GET /api/v1/mcp-access/confirmations/{id}` has `own_setting_asks: true` when the person's own "Ask before each change" is
+  the only reason for asking; the page then links to that switch ([AI acts](ai-acts.md), R8m).
 - A tool has `plan` (work the change out) and `carry` (make it for exactly the planned records).
 
 ## Out of scope
@@ -104,5 +107,5 @@ The page also says that a change is no longer as shown, but cannot show how it i
 | R9 | handler `TestAskingAgainWithAnID` |
 | R10 | server `TestMCP_ConfirmationRecords`; web `change-card.test.tsx` |
 | R12 | mcpoauth `TestConfirmation_IsForItsPersonAndConnection_DB` |
-| R13 | mcpoauth `TestConfirmation_OnlySoManyWait_DB` |
+| R13 | mcpoauth `TestConfirmations_WaitingLimit`, `TestConfirmations_HourLimit`, `TestConfirmations_LimitHoldsWhenCallsCross`, `TestConfirmations_AskingAgainIsTheSameRequest`, `TestConfirmations_ARequestAboutToEndIsReplaced` |
 | R14 | handler `TestToMCPConfirmation_KeepsTheAnswerOut`; postgres `TestAccountErasureRemovesConfirmations_DB` |

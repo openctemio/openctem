@@ -57,6 +57,10 @@ type Store interface {
 	// two commit or fail together; a nil entry is refused with
 	// ErrAuditUnavailable.
 	Assign(ctx context.Context, adminID shared.ID, role platformauthz.RoleKey, by shared.ID, entry *admin.AuditLog) (bool, error)
+	// CreateWithRole stores a new administrator, links their sign-in account
+	// and gives the additional role in one transaction: all of it, or none.
+	// The role's audit entry follows the same contract as Assign.
+	CreateWithRole(ctx context.Context, a *admin.AdminUser, userID shared.ID, role platformauthz.RoleKey, by shared.ID, entry *admin.AuditLog) error
 	// Revoke takes an additional role and reports whether it was held, with
 	// the same audit contract as Assign.
 	Revoke(ctx context.Context, adminID shared.ID, role platformauthz.RoleKey, entry *admin.AuditLog) (bool, error)
@@ -179,6 +183,39 @@ func (s *Service) Assign(ctx context.Context, actor *admin.AdminUser, targetID s
 	return nil
 }
 
+// CheckNew is CheckAssign for an administrator who is about to be created
+// with the role: every refusal that does not need the administrator to exist,
+// and whether giving the role needs a second approval (it adds to what the
+// tier's base role already allows).
+func (s *Service) CheckNew(actor *admin.AdminUser, tier admin.AdminRole, breakGlass bool, role platformauthz.RoleKey, reason string) (needsApproval bool, err error) {
+	if _, err := s.checkRole(actor, shared.ID{}, role, reason); err != nil {
+		return false, err
+	}
+	if breakGlass {
+		return false, admin.ErrBreakGlassHasRoles
+	}
+	have := platformauthz.Held([]platformauthz.RoleKey{platformauthz.BaseRoleFor(platformauthz.Tier(tier))})
+	give := platformauthz.RolePermissions(role)
+	return !give.SubsetOf(have) || len(give) >= len(have), nil
+}
+
+// Create stores a new administrator together with their additional role. The
+// caller has run CheckNew (and the second approval it asks for).
+func (s *Service) Create(ctx context.Context, actor, a *admin.AdminUser, userID shared.ID, role platformauthz.RoleKey, reason string, c Client) error {
+	reason, err := s.checkRole(actor, shared.ID{}, role, reason)
+	if err != nil {
+		return err
+	}
+	if a.IsBreakGlass() {
+		return admin.ErrBreakGlassHasRoles
+	}
+	if err := s.store.CreateWithRole(ctx, a, userID, role, actor.ID(), s.entry(actor, a, ActionAssigned, role, reason, c)); err != nil {
+		return s.storeErr(err)
+	}
+	s.announce(ctx, actor, fmt.Sprintf("%s was given the platform role %s. Reason: %s", a.Email(), roleName(role), reason), c)
+	return nil
+}
+
 // Revoke takes an additional role from target.
 func (s *Service) Revoke(ctx context.Context, actor *admin.AdminUser, targetID shared.ID, role platformauthz.RoleKey, reason string, c Client) error {
 	target, reason, err := s.check(ctx, actor, targetID, role, reason)
@@ -196,22 +233,9 @@ func (s *Service) Revoke(ctx context.Context, actor *admin.AdminUser, targetID s
 }
 
 func (s *Service) check(ctx context.Context, actor *admin.AdminUser, targetID shared.ID, role platformauthz.RoleKey, reason string) (*admin.AdminUser, string, error) {
-	def, ok := platformauthz.Builtin(role)
-	if !ok {
-		return nil, "", ErrUnknownRole
-	}
-	if def.Base {
-		return nil, "", ErrBaseRole
-	}
-	if actor == nil || actor.ID() == targetID {
-		return nil, "", ErrSelf
-	}
-	if !platformauthz.RolePermissions(role).SubsetOf(actor.HeldPermissions()) {
-		return nil, "", ErrAboveOwn
-	}
-	reason = strings.TrimSpace(reason)
-	if n := len([]rune(reason)); n < 10 || n > 500 {
-		return nil, "", ErrReason
+	reason, err := s.checkRole(actor, targetID, role, reason)
+	if err != nil {
+		return nil, "", err
 	}
 	target, err := s.admins.GetByID(ctx, targetID)
 	if err != nil {
@@ -221,6 +245,30 @@ func (s *Service) check(ctx context.Context, actor *admin.AdminUser, targetID sh
 		return target, reason, ErrInactive
 	}
 	return target, reason, nil
+}
+
+// checkRole refuses a role the actor may not give or take, and a reason that
+// is missing or too long. It returns the trimmed reason.
+func (s *Service) checkRole(actor *admin.AdminUser, targetID shared.ID, role platformauthz.RoleKey, reason string) (string, error) {
+	def, ok := platformauthz.Builtin(role)
+	if !ok {
+		return "", ErrUnknownRole
+	}
+	if def.Base {
+		return "", ErrBaseRole
+	}
+	// A new administrator (no target yet) is never the actor.
+	if actor == nil || actor.ID() == targetID {
+		return "", ErrSelf
+	}
+	if !platformauthz.RolePermissions(role).SubsetOf(actor.HeldPermissions()) {
+		return "", ErrAboveOwn
+	}
+	reason = strings.TrimSpace(reason)
+	if n := len([]rune(reason)); n < 10 || n > 500 {
+		return "", ErrReason
+	}
+	return reason, nil
 }
 
 // entry builds the audit entry the store writes with the change.

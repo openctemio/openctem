@@ -20,7 +20,7 @@ func TestEveryChangeRunsAtOnceByDefault(t *testing.T) {
 			switch {
 			case g == GroupDecide || g == GroupSecrets || g == GroupAdmin:
 				want = WayNever
-			case g == GroupDelete || slices.Contains(scopeWideners, perm) || perm == "ai_triage:trigger":
+			case g == GroupDelete || slices.Contains(scopeWideners, perm) || perm == "ai:work:assign":
 				want = WayAsk
 			}
 			if got := Decide(Settings{Mode: mode}, perm); got != want {
@@ -97,7 +97,7 @@ func TestAStoredChoiceKeepsItsMeaning(t *testing.T) {
 				want := before(s, g)
 				// The two that can widen the scope ask as they always did, and
 				// what no connection carries too.
-				if slices.Contains(scopeWideners, perm) || perm == "ai_triage:trigger" {
+				if slices.Contains(scopeWideners, perm) || perm == "ai:work:assign" {
 					want = stricter(want, WayAsk)
 				}
 				if got := Decide(s, perm); got != want {

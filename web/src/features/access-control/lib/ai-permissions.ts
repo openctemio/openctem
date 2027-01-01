@@ -33,18 +33,31 @@ export const AI_MANAGEMENT_PERMISSIONS: readonly string[] = AI_PARTS[2].permissi
  * one whatever the console's language. A test holds them to the dictionaries.
  */
 export const AI_SEARCH_NAMES: Record<string, [en: string, vi: string]> = {
-  'ai_triage:trigger': ['Give findings to AI', 'Giao phát hiện cho AI'],
-  'ai_work:take': ['Give work to their own AI app', 'Giao việc cho ứng dụng AI của mình'],
-  'ai_triage:read': ['See what AI read and what it cost', 'Xem AI đã đọc gì và tốn bao nhiêu'],
-  'ai_knowledge:read': ['Read AI knowledge', 'Đọc kiến thức AI'],
-  'ai_knowledge:manage': ['Add and approve AI knowledge', 'Thêm và duyệt kiến thức AI'],
-  'ai_settings:read': ['See AI settings', 'Xem cài đặt AI'],
-  'ai_settings:limit': ['Pause AI and lower its limits', 'Tạm dừng AI và hạ giới hạn'],
-  'ai_access:manage': ['Choose who can use AI', 'Chọn ai được dùng AI'],
-  'ai_connections:manage': [
+  'ai:work:assign': ['Give findings to AI', 'Giao phát hiện cho AI'],
+  'ai:work:assign_own': ['Give work to their own AI app', 'Giao việc cho ứng dụng AI của mình'],
+  'ai:runs:read': ['See what AI read and what it cost', 'Xem AI đã đọc gì và tốn bao nhiêu'],
+  'ai:knowledge:read': ['Read AI knowledge', 'Đọc kiến thức AI'],
+  'ai:knowledge:manage': ['Add and approve AI knowledge', 'Thêm và duyệt kiến thức AI'],
+  'ai:settings:read': ['See AI settings', 'Xem cài đặt AI'],
+  'ai:settings:limit': ['Pause AI and lower its limits', 'Tạm dừng AI và hạ giới hạn'],
+  'ai:access:manage': ['Choose who can use AI', 'Chọn ai được dùng AI'],
+  'ai:connections:manage': [
     "See and end people's AI connections",
     'Xem và ngắt kết nối AI của mọi người',
   ],
+}
+
+/** The technical names before they became `ai:...`: search still finds them. */
+export const AI_EARLIER_NAMES: Record<string, string> = {
+  'ai:work:assign': 'ai_triage:trigger',
+  'ai:work:assign_own': 'ai_work:take',
+  'ai:runs:read': 'ai_triage:read',
+  'ai:knowledge:read': 'ai_knowledge:read',
+  'ai:knowledge:manage': 'ai_knowledge:manage',
+  'ai:settings:read': 'ai_settings:read',
+  'ai:settings:limit': 'ai_settings:limit',
+  'ai:access:manage': 'ai_access:manage',
+  'ai:connections:manage': 'ai_connections:manage',
 }
 
 /**

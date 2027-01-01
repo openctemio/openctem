@@ -159,6 +159,23 @@ func TestTenantlessToken_RefusedOnEveryOtherRoute(t *testing.T) {
 	}
 }
 
+// Every call of setting up an authenticator is open to an account-only
+// session: an organization that requires two-factor gives the person only
+// that session until they have it.
+func TestTenantlessAllowed_SettingUpTwoFactor(t *testing.T) {
+	for _, call := range []string{
+		"GET /api/v1/users/me/2fa",
+		"POST /api/v1/me/2fa/email-code",
+		"POST /api/v1/users/me/2fa/setup",
+		"POST /api/v1/users/me/2fa/enable",
+	} {
+		method, p, _ := strings.Cut(call, " ")
+		if !middleware.TenantlessAllowed(method, p) {
+			t.Errorf("%s is refused to an account-only session", call)
+		}
+	}
+}
+
 // Paths that are not in canonical form never match an allow-listed route.
 func TestTenantlessAllowed_RefusesNonCanonicalPaths(t *testing.T) {
 	for _, tc := range []struct {

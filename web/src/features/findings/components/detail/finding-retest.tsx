@@ -571,6 +571,13 @@ function RetestLine({
           {meta.label}
         </Badge>
         <RelativeTime date={retest.completed_at ?? retest.created_at} past className="text-xs" />
+        {retest.requested_by_name && (
+          <span className="text-xs break-words text-muted-foreground">
+            {t('findings.retestPanel.askedBy', 'Asked by {name}', {
+              name: toDisplayText(retest.requested_by_name, 100),
+            })}
+          </span>
+        )}
         {retest.trigger === 'auto' && (
           <span className="text-xs text-muted-foreground">
             {t('findings.retestPanel.auto', 'auto')}

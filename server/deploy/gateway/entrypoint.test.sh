@@ -156,5 +156,68 @@ else
 	ok "a public address that is not a host name is refused"
 fi
 
+# Outside the internal mode the gateway names its own root, so the API stops
+# offering the copy an earlier internal mode left in the CA directory.
+ca="$root/ca" cadata="$root/cadata" certs="$root/certs"
+pki="$cadata/caddy/pki/authorities/local"
+list="$ca/platform-ca-exclude.sha256"
+mkdir -p "$ca" "$pki" "$certs"
+echo x >"$certs/tls.crt"
+echo x >"$certs/tls.key"
+pem() { printf -- '-----BEGIN CERTIFICATE-----\n%s\n-----END CERTIFICATE-----\n' "$(printf '%s' "$1" | base64)"; }
+pem "the gateway root, DER bytes" >"$pki/root.crt"
+own_sum="$(printf '%s' "the gateway root, DER bytes" | sha256sum)"
+own_sum="${own_sum%% *}"
+pem "the operator's own root" >"$ca/openctem-root-ca.crt"
+cp "$ca/openctem-root-ca.crt" "$root/operator.crt"
+
+start() { # start <mode> [env...]: run the entrypoint with a CA directory
+	local mode="$1"
+	shift
+	run "$P" OPENCTEM_TLS_MODE="$mode" OPENCTEM_CA_EXPORT_DIR="$ca" XDG_DATA_HOME="$cadata" OPENCTEM_CERT_DIR="$certs" \
+		ACME_EMAIL=ops@gateway.test OPENCTEM_ALLOW_PLAIN_HTTP=true OPENCTEM_ADMIN_SITE=off "$@" >/dev/null
+}
+listed() { cat "$list" 2>/dev/null || echo none; }
+
+for mode in acme files http; do
+	rm -f "$list"
+	if start "$mode"; then ok "$mode mode starts"; else bad "$mode mode did not start: $(cat "$root/err")"; fi
+	expect "$mode mode lists the gateway's own root" "$own_sum" "$(listed)"
+done
+expect "the list is world readable" 644 "$(stat -c %a "$list" 2>/dev/null || true)"
+if cmp -s "$ca/openctem-root-ca.crt" "$root/operator.crt"; then ok "the CA file is untouched"; else bad "the CA file changed"; fi
+inode="$(stat -c %i "$list" 2>/dev/null || true)"
+start files || true
+expect "a second start changes nothing" "$inode" "$(stat -c %i "$list" 2>/dev/null || true)"
+
+echo keep >"$ca/other.pem"
+start internal || true
+expect "internal mode removes the list" none "$(listed)"
+expect "and nothing else" keep "$(cat "$ca/other.pem" 2>/dev/null)"
+for _ in $(seq 1 50); do
+	cmp -s "$pki/root.crt" "$ca/openctem-root-ca.crt" && break
+	sleep 0.1
+done
+if cmp -s "$pki/root.crt" "$ca/openctem-root-ca.crt"; then ok "internal mode exports the root again"; else bad "internal mode did not export the root"; fi
+
+for unreadable in "" "not a certificate" "$(pem one; pem two)"; do
+	rm -f "$list"
+	printf '%s\n' "$unreadable" >"$pki/root.crt"
+	if start files; then ok "an unusable root does not stop the gateway"; else bad "an unusable root stopped the gateway: $(cat "$root/err")"; fi
+	expect "and nothing is listed" none "$(listed)"
+	warned "and it says so" "platform-ca-exclude.sha256 not written"
+done
+
+pem "the gateway root, DER bytes" >"$pki/root.crt"
+mkdir "$list.tmp"
+if start files; then ok "a failed write does not stop the gateway"; else bad "a failed write stopped the gateway: $(cat "$root/err")"; fi
+expect "and nothing is listed" none "$(listed)"
+warned "and it says so" "platform-ca-exclude.sha256 not written"
+rmdir "$list.tmp"
+
+rm "$pki/root.crt"
+start files || true
+expect "no built-in root yet: nothing listed" none "$(listed)"
+
 echo "passed $pass, failed $failed"
 [ "$failed" -eq 0 ]

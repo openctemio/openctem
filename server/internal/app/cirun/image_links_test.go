@@ -48,6 +48,10 @@ func TestSuggestImageLinks(t *testing.T) {
 		if sg.SourceAssetID() != run.RepositoryAssetID || sg.TenantID() != run.TenantID || strings.Contains(sg.Reason(), "\n") {
 			t.Fatalf("suggestion = %+v", sg)
 		}
+		// Regenerating suggestions keeps the ones a CI run made.
+		if sg.Origin() != relationship.OriginCI {
+			t.Fatalf("origin = %q", sg.Origin())
+		}
 	}
 	if types[imageID] != "contains" || types[workload] != "deployed_to" || types[host] != "deployed_to" || types[db] != "" {
 		t.Fatalf("types = %v", types)

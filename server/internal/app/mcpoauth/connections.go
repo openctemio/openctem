@@ -239,7 +239,7 @@ func (s *Service) WidenConnection(ctx context.Context, tenantID, grantID, actorI
 	if !s.holdsFullDataNow(ctx, tenantID, actorID) {
 		return ErrNothingToWiden
 	}
-	if err := s.stepUpForReach(ctx, actorID); err != nil {
+	if err := s.stepUpForReach(ctx, tenantID, actorID); err != nil {
 		return err
 	}
 	changed, err := s.repo.SetGrantFollowsPerson(ctx, tenantID, g.ID)

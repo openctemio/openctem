@@ -72,6 +72,7 @@ EMBEDDED="server/internal/versions/versions.yaml"
 CONSUMERS=(
   'sensor.latest|server/deploy/docker-compose.sensor.yml|}|(SENSOR_VERSION:-)([^}]*)\}'
   'sensor.latest|server/deploy/docker-compose.relay-sensor.yml|}|(SENSOR_VERSION:-)([^}]*)\}'
+  'sensor.latest|server/deploy/openctem|}|(ver="\$\{ver:-)([^}]*)\}'
   'connector-tenable.latest|server/deploy/docker-compose.tenable-connector.yml|}|(TENABLE_CONNECTOR_VERSION:-)([^}]*)\}'
   'ci.latest|web/src/features/ci-runners/lib/ci.ts|'"'"'|^(export const CI_RELEASE_FALLBACK = '"'"')([^'"'"']*)'"'"''
 )

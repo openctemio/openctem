@@ -1,7 +1,6 @@
 package handler
 
 import (
-	"encoding/json"
 	"errors"
 	"net/http"
 	"time"
@@ -19,7 +18,13 @@ import (
 type OrganizationSSOHandler struct {
 	svc *ownersso.Service
 	log *logger.Logger
+	// secureCookies: the setup cookie carries the Secure flag, as the sign-in
+	// cookies do.
+	secureCookies bool
 }
+
+// SetSecureCookies says whether cookies carry the Secure flag.
+func (h *OrganizationSSOHandler) SetSecureCookies(secure bool) { h.secureCookies = secure }
 
 // NewOrganizationSSOHandler builds the handler.
 func NewOrganizationSSOHandler(svc *ownersso.Service, log *logger.Logger) *OrganizationSSOHandler {
@@ -100,6 +105,21 @@ type OrganizationSSOReturnAddresses struct {
 // OrganizationSSOTurnOn is the proof an owner would be asked for.
 type OrganizationSSOTurnOn struct {
 	Way string `json:"way"`
+	// First is the proof that comes before setting up an authenticator. With
+	// way "code" it is "mail" for an account without a password (new phone).
+	First string `json:"first,omitempty"`
+	// SignInFirst: sign in at the provider again before a code is mailed.
+	SignInFirst bool `json:"sign_in_first,omitempty"`
+	// Reason, with way "platform": why no code can be mailed.
+	Reason string `json:"reason,omitempty"`
+	// AnotherOwnerCan: another owner has a code already. It names nobody.
+	AnotherOwnerCan bool `json:"another_owner_can,omitempty"`
+}
+
+func toOrganizationSSOTurnOn(t ownersso.TurnOn) OrganizationSSOTurnOn {
+	return OrganizationSSOTurnOn{
+		Way: t.Way, First: t.First, SignInFirst: t.SignInFirst, Reason: t.Reason, AnotherOwnerCan: t.AnotherOwnerCan,
+	}
 }
 
 // OrganizationSSORemovalResponse is what disconnecting would do.
@@ -201,10 +221,7 @@ func (h *OrganizationSSOHandler) Disconnect(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	var req OrganizationSSODisconnectRequest
-	dec := json.NewDecoder(r.Body)
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&req); err != nil {
-		apierror.BadRequest("Invalid request body").WriteJSON(w)
+	if !decodeSSOBody(w, r, &req) {
 		return
 	}
 	actx := selfAuditContext(r)
@@ -233,6 +250,9 @@ func (h *OrganizationSSOHandler) connectionRequest(w http.ResponseWriter, r *htt
 // writeError answers a refusal; what it does not name is logged and answered
 // without detail.
 func (h *OrganizationSSOHandler) writeError(w http.ResponseWriter, err error) {
+	if writeDraftError(w, err) {
+		return
+	}
 	switch {
 	case errors.Is(err, identityprovider.ErrNotFound):
 		apierror.NotFound("Connection").WriteJSON(w)
@@ -245,10 +265,24 @@ func (h *OrganizationSSOHandler) writeError(w http.ResponseWriter, err error) {
 	case errors.Is(err, identityprovider.ErrLastWayForOwners):
 		apierror.FromCode(apierror.CodeLastWayForOwners).WriteJSON(w)
 	case writeProofError(w, err):
+	case writeSetupError(w, err):
 	default:
 		h.log.Error("organization sign-in", "error", logger.SanitizeError(err))
 		apierror.InternalServerError("the sign-in settings are not available").WriteJSON(w)
 	}
+}
+
+// writeSetupError answers the refusals of setting an authenticator up inside a
+// turn-on, as the two-factor endpoints do.
+func writeSetupError(w http.ResponseWriter, err error) bool {
+	var needed *authapp.SetupCodeNeededError
+	if errors.As(err, &needed) {
+		apierror.New(http.StatusConflict, codeSetupCodeNeeded, "A setup code from a platform administrator is needed.").
+			WithDetails(map[string]any{formReason: needed.Reason}).
+			WriteJSON(w)
+		return true
+	}
+	return writeAuthTableError(w, err)
 }
 
 func toOrganizationSSOResponse(v *ownersso.Overview) OrganizationSSOResponse {
@@ -266,31 +300,40 @@ func toOrganizationSSOResponse(v *ownersso.Overview) OrganizationSSOResponse {
 		out.Setup.Locked = &OrganizationSSOLock{At: l.At, Reason: l.Reason}
 	}
 	if v.TurnOn != nil {
-		out.TurnOn = &OrganizationSSOTurnOn{Way: v.TurnOn.Way}
+		view := toOrganizationSSOTurnOn(*v.TurnOn)
+		out.TurnOn = &view
 	}
 	for _, c := range v.Connections {
-		domains := c.Domains
-		if domains == nil {
-			domains = []string{}
-		}
-		out.Connections = append(out.Connections, OrganizationSSOConnection{
-			ID: c.ID, Provider: c.Provider, Name: c.Name, DirectoryID: c.DirectoryID, ClientID: c.ClientID,
-			Domains: domains, On: c.On, SetBy: c.SetBy, CanSignIn: c.CanSignIn, Members: c.Members,
-			ClientSecretExpiresOn: formatDate(c.ClientSecretExpiresOn),
-		})
+		out.Connections = append(out.Connections, toOrganizationSSOConnection(c))
 	}
 	for _, d := range v.Drafts {
-		row := OrganizationSSODraft{
-			ID: d.ID, Provider: d.Provider, ClientID: d.ClientID, DirectoryID: d.DirectoryID,
-			ClientSecretExpiresOn: formatDate(d.ClientSecretExpiresOn), Revision: d.Revision, State: d.State,
-			PreparedBy: d.PreparedBy, PreparedAt: d.PreparedAt, SentBackAt: d.SentBackAt,
-			ReplacesConnectionID: d.ReplacesConnectionID,
-		}
-		if t := d.Test; t != nil {
-			test := OrganizationSSODraftTest(*t)
-			row.Test = &test
-		}
-		out.Drafts = append(out.Drafts, row)
+		out.Drafts = append(out.Drafts, toOrganizationSSODraft(d))
+	}
+	return out
+}
+
+func toOrganizationSSOConnection(c ownersso.Connection) OrganizationSSOConnection {
+	domains := c.Domains
+	if domains == nil {
+		domains = []string{}
+	}
+	return OrganizationSSOConnection{
+		ID: c.ID, Provider: c.Provider, Name: c.Name, DirectoryID: c.DirectoryID, ClientID: c.ClientID,
+		Domains: domains, On: c.On, SetBy: c.SetBy, CanSignIn: c.CanSignIn, Members: c.Members,
+		ClientSecretExpiresOn: formatDate(c.ClientSecretExpiresOn),
+	}
+}
+
+func toOrganizationSSODraft(d ownersso.Draft) OrganizationSSODraft {
+	out := OrganizationSSODraft{
+		ID: d.ID, Provider: d.Provider, ClientID: d.ClientID, DirectoryID: d.DirectoryID,
+		ClientSecretExpiresOn: formatDate(d.ClientSecretExpiresOn), Revision: d.Revision, State: d.State,
+		PreparedBy: d.PreparedBy, PreparedAt: d.PreparedAt, SentBackAt: d.SentBackAt,
+		ReplacesConnectionID: d.ReplacesConnectionID,
+	}
+	if t := d.Test; t != nil {
+		test := OrganizationSSODraftTest(*t)
+		out.Test = &test
 	}
 	return out
 }

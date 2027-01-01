@@ -32,7 +32,7 @@ You can write in any language. The answer comes in yours.
 
 | Connected | What works |
 |---|---|
-| [OpenCTEM](https://docs.openctem.io) 0.38.2 or later | Everything, with the evidence of scans, the inventory, the coverage and the approvals |
+| [OpenCTEM](https://docs.openctem.io) 0.38.2 or later, and 0.38.5 to check and fix findings | Everything, with the evidence of scans, the inventory, the coverage and the approvals |
 | Only Jira, through the MCP connector of Atlassian | The work on tickets: check, fix, write up, report. There is no scan evidence, no inventory and no scope check behind a ticket, so "not enough data" comes more often |
 | Both | OpenCTEM holds the truth about a finding and nothing is written twice. Tickets that OpenCTEM does not know are done in Jira |
 
@@ -66,7 +66,7 @@ You need two things: the connection to your OpenCTEM, and this folder. Only Jira
 - **Sign-in.** Your browser opens OpenCTEM. You sign in, choose what the application may read, and allow it. There is no key to copy. If the page says that the application is not allowed, an administrator allows it under Settings, Outside AI apps (MCP).
 - **This folder.** Commands with `./` run in this folder, the one with `manifest.json`. Keep it: some applications read the skills from here.
 
-"Tried" means that we ran the commands for the skills and for adding the address with that version. "Not tried" means that they follow the documentation of the application. For Codex and Copilot CLI the trial added the skills from the folder; adding them by name follows their documentation. The sign-in was not part of the trial.
+"Tried" means that we ran the commands for the skills and for adding the address with that version. "Not tried" means that they follow the documentation of the application. For Codex and Copilot CLI the trial added the skills from the folder; adding them by name follows their documentation. The sign-in was not part of the trial, except for OpenCode.
 
 | Application | Tried |
 |---|---|
@@ -117,7 +117,7 @@ codex plugin marketplace add openctemio/skills
 codex plugin add openctem@openctem
 ```
 
-- `codex mcp add` opens the sign-in page, for reading only. To let it do what you may do, or to sign in again later, run `codex mcp login openctem --scopes mcp:read,mcp:write`.
+- `codex mcp add` opens the sign-in page, where you choose how much it may do. To sign in again later, run `codex mcp login openctem --scopes mcp:read,mcp:write`.
 - Update: `codex plugin marketplace upgrade openctem`, then run the last command again.
 - From the zip file or without internet: in the folder with `manifest.json`, use `codex plugin marketplace add ./` instead.
 - Remove the skills: `codex plugin remove openctem@openctem` and `codex plugin marketplace remove openctem`.
@@ -145,7 +145,6 @@ copilot plugin marketplace add openctemio/skills
 copilot plugin install openctem@openctem
 ```
 
-- It asks for reading only.
 - Update: `copilot plugin update openctem`.
 - From the zip file or without internet: in the folder with `manifest.json`, use `copilot plugin marketplace add ./` instead.
 - Remove the skills: `copilot plugin uninstall openctem@openctem` and `copilot plugin marketplace remove openctem`.
@@ -186,10 +185,18 @@ Then start `gemini` and type `/mcp auth openctem` to sign in. If the sign-in is 
 
 ### OpenCode
 
-```sh
-opencode mcp add openctem --url https://openctem.example.com/api/v1/mcp
-opencode mcp auth openctem
-```
+1. Ask an administrator to register OpenCode under Settings, Outside AI apps (MCP), Applications, with the return address `http://127.0.0.1:19876/mcp/oauth/callback`, and to give you the client id.
+2. Add this to `~/.config/opencode/opencode.jsonc`, with that id in place of `CLIENT_ID`.
+
+   ```json
+   {"mcp": {"openctem": {"type": "remote", "url": "https://openctem.example.com/api/v1/mcp", "oauth": {"clientId": "CLIENT_ID"}}}}
+   ```
+
+3. Sign in.
+
+   ```sh
+   opencode mcp auth openctem
+   ```
 
 Then [copy the skills](#copy-the-skills) to `~/.agents/skills`.
 

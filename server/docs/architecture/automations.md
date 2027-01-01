@@ -382,14 +382,26 @@ were dropped. The dispatcher stops asking for the rest of that batch.
 
 **Execution.** At most 10 runs execute at once per organization and 50 in
 total. Other runs wait for a free slot instead of failing. A run that has
-waited 30 minutes fails with `not started: waited …`. Execution happens in
-memory, so a restart loses runs that are waiting or running. The
-`automation-run-reaper` controller fails those runs and their open steps. It
-runs on start and every 15 minutes, on one replica, and acts on runs more than
-an hour old. Each step gets at most 30 seconds and a whole run 5 minutes. A
+waited 30 minutes fails with `not started: waited …`. Each step gets at most 30 seconds and a whole run 5 minutes. A
 step that runs out fails with `step timed out`. A failed step never completes,
 so the steps downstream of it are skipped (`unreachable due to workflow path`);
 steps on other branches go on, and the run ends failed.
+
+**After a restart.** Runs execute in memory. The `automation-run-reaper`
+controller takes care of the runs a stopped server left; it runs on start and
+every minute, on one replica. A run is taken by one server only, so it is safe
+with several.
+
+| The run | What happens |
+| --- | --- |
+| Running for 10 minutes, no action or notification step under way | Goes on from its last finished step. Finished steps are not run again. |
+| Running for 10 minutes, an action or notification step under way | Fails. The step may or may not have taken effect and is not repeated. A person checks it and starts the automation again. |
+| Interrupted a second time | Fails. |
+| Never started, waiting 2 minutes or more | Is started. |
+| Never started, older than 24 hours | Fails with `not started`. |
+
+Open steps of a run that fails are failed with it. A paused run is not
+touched.
 
 ## Loop guard
 

@@ -19,7 +19,7 @@ package bootstrapadmin
 //	# public key read on this host (never from the API)
 //	  bootstrap-admin sensor-token -feed-relay -print-run-command \
 //	    -api-url https://ctem.example.com -signer-pub "$(signer pubkey)" \
-//	    -image ghcr.io/openctemio/sensor:v0.42.1-relay
+//	    -image ghcr.io/openctemio/sensor:<version>-relay
 //
 // -feed-relay records the token as a relay token: the sensor that enrolls
 // with it is designated as a feed relay once it reports feed.relay@1, while
@@ -47,9 +47,11 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/feedrelay"
 	sensorapp "github.com/openctemio/openctem/server/internal/app/sensor"
 	"github.com/openctemio/openctem/server/internal/app/sensorpairing"
+	"github.com/openctemio/openctem/server/internal/app/vulnfeed"
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
 	"github.com/openctemio/openctem/server/pkg/domain/admin"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/threatintel"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
@@ -169,11 +171,17 @@ func runSensorToken(args []string) int {
 // registerRelay records the token as a relay token: its sensor is
 // designated as a feed relay when it enrolls (the API's feed relay
 // controller does it, with a critical audit row). A new installation (feed
-// delivery never set) starts in relay mode; an existing one keeps its mode.
+// delivery never set, the vulnerability feed never delivered) starts in
+// relay mode; an existing one keeps its mode.
 // Both writes are audited (actor "bootstrap").
 func registerRelay(ctx context.Context, pdb *postgres.DB, out *sensorpairing.IssuedInstanceToken, reason string) int {
+	delivered, err := feedDelivered(ctx, postgres.NewThreatIntelRepository(pdb).SyncStatus())
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "sensor-token: feed delivery: %v\n", err)
+		return 1
+	}
 	seeded, err := feedrelay.RegisterRelayToken(ctx, postgres.NewPlatformSettingRepository(pdb),
-		feedrelay.RelayToken{ID: out.ID.String(), ExpiresAt: out.ExpiresAt, Reason: reason}, time.Now().UTC())
+		feedrelay.RelayToken{ID: out.ID.String(), ExpiresAt: out.ExpiresAt, Reason: reason}, delivered, time.Now().UTC())
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "sensor-token: feed delivery: %v\n", err)
 		return 1
@@ -196,6 +204,19 @@ func registerRelay(ctx context.Context, pdb *postgres.DB, out *sensorpairing.Iss
 	}
 	fmt.Fprintln(os.Stderr, "Feed delivery: the relay sensor is designated once it enrolls (at most three relays); the feed delivery mode is unchanged.")
 	return 0
+}
+
+// feedDelivered reports whether the vulnerability feed was ever imported.
+func feedDelivered(ctx context.Context, status threatintel.SyncStatusRepository) (bool, error) {
+	st, err := status.GetBySource(ctx, vulnfeed.SourceName)
+	if errors.Is(err, threatintel.ErrSyncStatusNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	at, _ := st.Metadata()[threatintel.MetaLastSuccessAt].(string)
+	return at != "", nil
 }
 
 // relayRunInput checks the -print-run-command flags before anything is

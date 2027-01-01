@@ -35,7 +35,7 @@ export const MODULE_REGISTRY: readonly ModuleDefinition[] = [
   { id: 'threat_model', name: 'Threat Model', core: false, release: 'released', userFacing: true, permission: 'assets:read' },
   { id: 'threat_intel', name: 'Threat Intel', core: false, release: 'released', userFacing: true, permission: 'threat_intel:read' },
   { id: 'exposures', name: 'Exposures', core: false, release: 'released', userFacing: true, permission: 'findings:exposures:read' },
-  { id: 'ai_triage', name: 'AI Triage', core: false, release: 'released', userFacing: false, permission: 'ai_triage:read' },
+  { id: 'ai_triage', name: 'AI Triage', core: false, release: 'released', userFacing: false, permission: 'ai:runs:read' },
   { id: 'sla', name: 'SLA Management', core: true, release: 'released', userFacing: true, permission: 'settings:sla:read' },
   { id: 'priority_rules', name: 'Priority Rules', core: false, release: 'released', userFacing: true, permission: 'findings:read' },
   { id: 'risk_scoring', name: 'Risk Scoring', core: true, release: 'released', userFacing: true, permission: 'settings:read' },

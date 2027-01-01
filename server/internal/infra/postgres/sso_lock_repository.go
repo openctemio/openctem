@@ -123,6 +123,9 @@ func (r *SSOLockRepository) TurnOff(ctx context.Context, in ssolock.TurnOff) (ss
 		if err := holdOrganization(ctx, tx, in.TenantID); err != nil {
 			return err
 		}
+		if err := voidDraftTests(ctx, tx, in.TenantID); err != nil {
+			return err
+		}
 		if out.Connection, err = connectionOf(ctx, tx, in.TenantID, in.ConnectionID); err != nil {
 			return err
 		}
@@ -184,6 +187,17 @@ func holdOrganization(ctx context.Context, tx *sql.Tx, tenantID shared.ID) error
 	return nil
 }
 
+// voidDraftTests moves every sign-in draft of the organization to its next
+// revision and drops its passed test: nothing tested before the platform stopped
+// sign-in is turned on after it.
+func voidDraftTests(ctx context.Context, tx *sql.Tx, tenantID shared.ID) error {
+	if _, err := tx.ExecContext(ctx, `UPDATE tenant_sso_drafts SET revision = revision + 1, `+ssoDraftDropTest+`
+		 WHERE tenant_id = $1`, tenantID.String()); err != nil {
+		return fmt.Errorf("void sign-in draft tests: %w", err)
+	}
+	return nil
+}
+
 // Lock locks an organization that has no connection that is on, and ends the open
 // sessions of its sign-on. ssolock.ErrConnectionOn while one is on,
 // ssolock.ErrLocked when it is locked already.
@@ -191,6 +205,9 @@ func (r *SSOLockRepository) Lock(ctx context.Context, in ssolock.LockRequest) ([
 	var ended []ssolock.Session
 	err := r.db.Transaction(ctx, func(tx *sql.Tx) error {
 		if err := holdOrganization(ctx, tx, in.TenantID); err != nil {
+			return err
+		}
+		if err := voidDraftTests(ctx, tx, in.TenantID); err != nil {
 			return err
 		}
 		var on bool

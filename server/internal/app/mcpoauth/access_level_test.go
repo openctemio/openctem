@@ -33,6 +33,8 @@ func TestAccessLevels(t *testing.T) {
 		"a comment scope of its own":        {asked: "mcp:findings.read mcp:findings.comment", all: true, want: "all=mcp:findings.comment mcp:findings.read; read=mcp:findings.read"},
 		"the organization allows less": {asked: "mcp:read mcp:write", offered: "mcp:read mcp:work", all: true,
 			want: "propose=mcp:read mcp:work; read=mcp:read"},
+		"the organization lists the wide one only": {asked: "mcp:read mcp:write", offered: "mcp:read mcp:write", all: true,
+			want: "all=mcp:read mcp:write; findings=mcp:findings.work mcp:read mcp:work; propose=mcp:read mcp:work; read=mcp:read"},
 		"the organization allows reading": {asked: "mcp:read mcp:write", offered: "mcp:read", all: true, want: "read=mcp:read"},
 		"somebody who only comments": {asked: "mcp:read mcp:write", held: reads + "findings:comment",
 			want: "all=mcp:read mcp:write; propose=mcp:read mcp:work; read=mcp:read"},

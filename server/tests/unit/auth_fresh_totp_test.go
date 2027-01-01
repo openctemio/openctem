@@ -17,7 +17,7 @@ func TestVerifyFreshTOTP(t *testing.T) {
 	t.Run("password account has no authenticator", func(t *testing.T) {
 		h := newMFAHarness(t)
 		uid := h.seedUser(t, "p@example.com").String()
-		if err := h.svc.VerifyFreshTOTP(ctx, uid, mfaTestPassword); !errors.Is(err, authapp.ErrTOTPNotEnrolled) {
+		if err := h.svc.VerifyFreshTOTP(ctx, uid, "", mfaTestPassword); !errors.Is(err, authapp.ErrTOTPNotEnrolled) {
 			t.Fatalf("password account: %v", err)
 		}
 	})
@@ -28,14 +28,14 @@ func TestVerifyFreshTOTP(t *testing.T) {
 		uid := id.String()
 		secret, recovery := h.enroll(t, id)
 		h.forgetLastStep(id)
-		if err := h.svc.VerifyFreshTOTP(ctx, uid, recovery[0]); !errors.Is(err, authapp.ErrStepUpFailed) {
+		if err := h.svc.VerifyFreshTOTP(ctx, uid, "", recovery[0]); !errors.Is(err, authapp.ErrStepUpFailed) {
 			t.Fatalf("recovery code: %v", err)
 		}
 		code := currentCode(t, secret)
-		if err := h.svc.VerifyFreshTOTP(ctx, uid, code); err != nil {
+		if err := h.svc.VerifyFreshTOTP(ctx, uid, "", code); err != nil {
 			t.Fatalf("valid code: %v", err)
 		}
-		if err := h.svc.VerifyFreshTOTP(ctx, uid, code); !errors.Is(err, authapp.ErrStepUpFailed) {
+		if err := h.svc.VerifyFreshTOTP(ctx, uid, "", code); !errors.Is(err, authapp.ErrStepUpFailed) {
 			t.Fatalf("replayed code: %v", err)
 		}
 	})

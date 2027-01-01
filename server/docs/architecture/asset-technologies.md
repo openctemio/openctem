@@ -62,6 +62,13 @@ and the organization is queued for the version matcher. A gone link is not curre
   fixed without proof;
 - a later sighting of the same version clears `gone_at`; the matcher makes the finding present again.
 
+**Only a page the probe read removes anything.** The list of an HTTP probe (`httpx`, `wappalyzer`,
+`webanalyze`, `whatweb`) is the whole set only when its report asset states a 2xx status and the
+answer is not a block, challenge or rate limit page (`pageRead`, `internal/app/ingest/attribute_sets.go`).
+A 404, 403, 5xx, redirect, block page or a report without a status adds what it saw and removes
+nothing. The check uses the status, title and server header only, so a challenge page that answers
+200 with an ordinary title is not recognised.
+
 A version change (PHP 7.4 to 8.3) is not gone: the new version supersedes the old link through the
 version history, and the matcher closes what the new version is not affected by as fixed through the
 organization's closing mode, and moves what it still is affected by to the new version (evidence and
@@ -96,6 +103,36 @@ sync classifies them).
 Detector (`tests/integration/asset_technologies_software_test.go`): for an asset, every distinct
 (product, version) of its open, non-package version-match findings built on a current link is a
 technology of the asset with that product and version.
+
+## Software seen in finding responses
+
+An HTTP probe reads one page, usually the root. A template scan often gets answers from other paths
+of the same origin that state what runs there. Before a scan report's technologies and software are
+recorded, the ingest reads the HTTP exchanges of its findings
+(`internal/app/ingest/response_software.go`): the `Server` and `X-Powered-By` response headers, and
+the `generator` meta tag of a 2xx text answer. A product and version found there joins the report
+asset's technologies, so the technology list, the software links and the version matches see it like
+any other sighting. A link that had been ended comes back (`gone_at` cleared) and the organization
+is queued for the version matcher.
+
+The response text is written by the scanned system, so it may only confirm what the inventory
+already holds:
+
+| Risk | Rule |
+|---|---|
+| The system states software it does not run | Nothing new is recorded. Only the exact product and version the asset already has, not superseded by another version, is seen again. At most a finding stays open; none is closed. |
+| A block page or a load balancer answers | The exchange is skipped when the block page screen holds the finding; 5xx and 429 answers are skipped. |
+| A check sends a header and receives it back | A value is dropped when the request (URL, headers or body, decoded) carries the header name or the version. |
+| The answer comes from another system | Scheme, host and port of the request URL must be those of the asset the finding points to. |
+| A write to another organization | Only assets the report may change; the lookup of known versions is filtered by organization. |
+| An old or hand-entered report | Only scan reports are read; a report observed before a link ended does not restore it. |
+| A very large report | At most 200 responses per asset, the first 64 KB of a body, the banner parser's limits. |
+
+A 404 answer with `X-Powered-By` counts: the application answered. Its `generator` tag does not.
+
+Limits: only assets whose value is a URL; only links without a location; the version and its
+qualifier must be the same. The HTTP probe's silence does not end a version a response stated,
+while that sighting is fresh.
 
 ## Operating systems
 
