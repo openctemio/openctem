@@ -43,7 +43,7 @@ func TestCountFacets_AnAbandonedCountFreesItsConnection(t *testing.T) {
 		t.Fatalf("err = %v, want a timeout", err)
 	}
 	if d := time.Since(started); d >= findingListTimeout {
-		t.Errorf("returned after %s: the caller's deadline was not honoured", d)
+		t.Errorf("returned after %s: the caller's deadline was not honored", d)
 	}
 	// Only the lock's transaction still holds a connection, and nothing waits
 	// for the table.
