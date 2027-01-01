@@ -19,7 +19,6 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/finding"
 	mcpoauthapp "github.com/openctemio/openctem/server/internal/app/mcpoauth"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
-	"github.com/openctemio/openctem/server/internal/infra/redis"
 	"github.com/openctemio/openctem/server/pkg/domain/aiact"
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
@@ -576,27 +575,6 @@ func TestPress_NewSignIn(t *testing.T) {
 	}
 }
 
-// A press that asks for a sign-in counts once, when it runs.
-func TestPress_AskingForASignInCountsNothing(t *testing.T) {
-	b := newAssignBench(t, "1")
-	b.asksSignIn(stepup.TierCritical)
-	n := &countingActs{}
-	b.h.SetActLimits(n, n)
-	b.h.SetSignInCheck(signIns{time.Now().Add(-24 * time.Hour)}, stepRules{stepup.LegacyPolicy()})
-	b.ask(t)
-	before := n.n
-	if _, err := b.conf.press(b.h); !errors.Is(err, middleware.ErrStepUpRequired) || n.n != before {
-		t.Errorf("%v, counted %d", err, n.n-before)
-	}
-}
-
-type countingActs struct{ n int }
-
-func (c *countingActs) Allow(context.Context, string) (*redis.MiddlewareRateLimitResult, error) {
-	c.n++
-	return &redis.MiddlewareRateLimitResult{Allowed: true}, nil
-}
-
 func (b *assignBench) ask2(t *testing.T) {
 	t.Helper()
 	b.done = nil
@@ -667,7 +645,6 @@ func TestConfirmationErrors(t *testing.T) {
 		{&noLongerAsShownError{View: view}, http.StatusConflict, `"digest":"d2"`},
 		{&noLongerAsShownError{Findings: &ConfirmationChange{Count: 2}}, http.StatusConflict, `"count":2`},
 		{&noLongerAsShownError{}, http.StatusConflict, "CONFIRMATION_CHANGED"},
-		{pressLimitedError{mcpError{Code: mcpErrRateLimited}}, http.StatusTooManyRequests, "RATE_LIMIT"},
 		{&middleware.StepUpRequiredError{Tier: stepup.TierCritical}, http.StatusForbidden, "STEP_UP_REQUIRED"},
 		{errors.New("secret detail"), http.StatusInternalServerError, "INTERNAL"},
 	} {

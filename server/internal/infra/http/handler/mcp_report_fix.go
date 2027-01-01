@@ -238,10 +238,18 @@ func addWrittenChanges(ctx context.Context, out map[string]any, ids []string) {
 func (h *MCPHandler) fixReported(tenantID string, ids []string, res *finding.BulkFixAppliedResult) map[string]any {
 	out := map[string]any{
 		argStatus: "done", "reported": res.Updated, fieldFindingStatus: vulnerability.FindingStatusFixApplied.String(),
-		"checks_started": res.ValidationsQueued,
-		answerNext:       "The findings stay open until a check or a person confirms the fix.",
+		"checks_started": res.ValidationsQueued, "checks_waiting": res.ValidationsWaiting,
+		answerNext: "The findings stay open until a check or a person confirms the fix.",
 	}
-	if res.ValidationsQueued < res.Updated {
+	switch unchecked := res.Updated - res.ValidationsQueued - res.ValidationsWaiting; {
+	case res.ValidationsWaiting > 0:
+		next := fmt.Sprintf("The findings stay open until a check or a person confirms the fix. %d started, %d wait and run by themselves.",
+			res.ValidationsQueued, res.ValidationsWaiting)
+		if unchecked > 0 {
+			next += fmt.Sprintf(" %d are not checked; tell the user to look after them in %s.", unchecked, brand.Name())
+		}
+		out[answerNext] = next
+	case res.ValidationsQueued < res.Updated:
 		out[answerNext] = fmt.Sprintf("The findings stay open until a check or a person confirms the fix. %d of %d are checked now; "+
 			"tell the user to look after the others in %s.", res.ValidationsQueued, res.Updated, brand.Name())
 	}

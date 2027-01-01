@@ -620,7 +620,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 
 	// Finding actions handler with the CTEM Stage-4 validation runner wired.
 	findingActionsHandler := handler.NewFindingActionsHandler(svc.FindingActions, log)
-	findingActionsHandler.SetValidationRunner(svc.ValidationRun)
+	findingActionsHandler.SetValidationRunner(svc.ProofOfFix)
 	findingActionsHandler.SetSavedViews(svc.SavedView)
 
 	// Validation handler + coverage KPI reader.
@@ -801,7 +801,8 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 			mcpHandler.SetRetestTool(svc.Retest)
 		}
 		mcpConnections.SetPresser(mcpHandler)
-		setMCPActLimits(mcpHandler, middleware.NewRedisAuthRateLimitBackend(deps.RedisClient, log), log)
+		setMCPChangeQuota(mcpHandler, deps.RedisClient, log)
+		setMCPCallCounters(mcpHandler, middleware.NewRedisAuthRateLimitBackend(deps.RedisClient, log), log)
 		if svc.Pentest != nil {
 			mcpHandler.SetPentestDraftTool(svc.Pentest, mcpDiscovery.Endpoints.Issuer)
 		}

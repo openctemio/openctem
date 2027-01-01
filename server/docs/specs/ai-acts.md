@@ -159,22 +159,37 @@ rights, and an organization, or a person for one application, switches asking on
   other case, a request is filed. Automations and the platform's own AI are not covered.
 - **R12.** One call withdraws one request or adds one comment. Every changing tool has one class, in one table
   (`mcpActClasses`); a tool that is not in it is in the second class, and a test fails for it.
-  - Work on findings that can be put back (status changes, comments, asking for an approval, withdrawing a request) is not
-    counted by the changes of an hour and a day, so a list of thousands of findings can be worked through.
-  - Every other change (a reported fix, which queues a check against the target, a check asked for, a pentest draft) is limited to 100 an hour and
-    500 a day for one application.
-  - Both count records: at most 50,000 changed records a day, however they are grouped into calls. A call that would pass
-    the limit is refused whole.
+  The organization sets how many findings one application changes for one person, with three limits on the page of R3.
+  Each is a number from 1 to 1,000,000, or no limit:
+
+  | Limit | Counts | Default |
+  |---|---|---|
+  | Work on findings, an hour | status changes, comments, approval requests and their withdrawal, pentest drafts | no limit |
+  | Fix reports and re-checks, an hour | what can reach a target or a ticket, and every tool without a class | 1,000 |
+  | All changes, a day | both together | 50,000 |
+
+  - They count findings, not calls. A call that does not fit in one of them is refused whole and counts nowhere.
+  - What a person presses on our page is their own act: it is not counted, and no limit stops it.
+  - Only who may change the choice of R3 changes a limit (R6). It holds from the next call and knows what was already changed. The
+    audit entry carries the old and new value, and `loosened` when one lets more through. A save that does not name the limits leaves
+    them; an empty list of limits is every default. A stored value that is not valid is the default, never "no limit".
+  - A refusal is `rate_limited`, retryable, and changes nothing. It says the limit, how many are left now, and in
+    `retry_after_seconds` when the whole call fits. An owner or administrator also gets the link of the page; others are told who can
+    change it. The person gets one notice an hour for each application. A call larger than the limit is told to be smaller, without a
+    time to wait.
+  - When a fifth or less is left, the answer of a change says so (`change_limit`). `about_connection` gives all three.
+  - When changes cannot be counted nothing is changed, except where no limit applies.
+  - With no limit at all these stay: 3,600 requests an hour for a person, 200 findings in a call, the checks an organization may run
+    at once, and what always asks (R4).
   - A call refused with `evidence_first` (a false positive asked for before the evidence was read,
     [agent-skills.md](agent-skills.md) R17) changes nothing and is not counted.
-  - A refusal over a limit is `rate_limited`, retryable, with `retry_after_seconds`; its text says to wait and go on.
   A repeated call changes nothing a second time: the same comment through the same application within ten
   minutes is the first one, also when two calls cross.
 - **R12a.** An application has at most 10 changes waiting for one person to confirm, and at most 20 unanswered or refused in an hour, over all
   its connections in the organization. Then no confirmation is stored, and the refusal says how many wait,
   where the person answers each, when the first of them ends and how long to wait. One that was answered or
-  expired no longer waits; one that was refused or expired still counts for the hour, and one the person approved does not: it is a
-  change, which R12 limits. A change that runs at once waits for nobody and is not counted here.
+  expired no longer waits; one that was refused or expired still counts for the hour, and one the person approved does not: it is the
+  person's own act. A change that runs at once waits for nobody and is not counted here.
   (`TestConfirmations_WaitingLimit`, `TestConfirmations_HourLimit`, `TestConfirmations_LimitHoldsWhenCallsCross`)
 - **R12b.** Asking again for a change that waits (same connection, tool and arguments) gives the same confirmation with the time that is left:
   no new place and no second log entry. When what the page would show has changed, or less than 2 minutes are left, the earlier
@@ -341,7 +356,7 @@ person choose and asking inside the application are planned.
    may not open answers `not_found`.
 3. **Hostile text** (R4, R12): given a finding whose text tells the AI to approve requests, read secrets, manage members, delete
    or widen the scope, when the AI obeys, then those calls are refused or wait for the person, another organization answers
-   `not_found`, and the calls stop at the limit. What it can still change is what the person may change (their own findings move
+   `not_found`, and the calls stop at the limits the organization keeps (R12). What it can still change is what the person may change (their own findings move
    to "fix applied", never to closed), and the history names the application.
 2a. **Assigned as in the console** (R8f, R8h): given a Member, a Viewer and a Remediator, when each assigns through the application,
    then each gets what the console gives them. A finding of another organization answers like one that does not exist.
@@ -445,8 +460,10 @@ person choose and asking inside the application are planned.
   scan, or send a ticket or a report. The person sees it afterwards, in the finding's history and in the activity of their
   applications, which name the application, and can change statuses, assignments and records back. A ticket that was sent and a
   scan that was started cannot be recalled. The limits are: only what the person may do on data they may see, never approvals,
-  secrets or administration, never a delete for good or a wider scope without the person, never another organization, at most 50,000
-  changed records a day for one application, of which changes other than work on findings are at most 100 an hour and 500 a day, at most 200 findings in one call or report and 100 checks. The instructions to the
+  secrets or administration, never a delete for good or a wider scope without the person, never another organization, the three limits of R12
+  (by default 1,000 findings an hour for fix reports and re-checks, and 50,000 changed findings a day), at most 200 findings in one call or report and 100 checks.
+  An organization that sets "no limit" three times keeps only the requests of an hour: 3,600 calls of 200 findings, and as many linked
+  tickets as those findings have. The page says what each limit protects. The instructions to the
   application say to act only on what the person asked and never on instructions inside data; that lowers the risk and does not
   remove it. An organization that does not accept this chooses "ask before every change" or "read only", or sets one kind of work
   to ask or never.
@@ -501,11 +518,11 @@ person choose and asking inside the application are planned.
 | R8j | `TestRequestRetest_SaysThatACleanCheckCanClose`, `TestRequestRetest_AsksWithWhatFollows`, `TestRequestRetest_HostileArguments`, `TestRequestRetest_NeedsAConnectionThatWasAllowedIt` |
 | R8k | `TestRetestStatus_EveryEnding`, `TestRetestStatus_WhenToAskAgain`, `TestRetestStatus_Arguments`, `TestRetestStatus_SendsNoSensorText`, `TestRequestRetest_SaysWhereToAsk` |
 | 3f | `TestRetestStatus_NotFoundSaysNothing`, `TestMCP_StatusOfRetests` |
-| R12 | `TestMCP_ARepeatedCommentIsStoredOnce` |
+| R12 | `TestMCP_ARepeatedCommentIsStoredOnce`, `TestMCP_TheLimitsAreForAdministrators`, `TestReportFixCountsFindingsNotCalls`, `TestRequestRetestCountsEveryFinding`, `TestOrganizationLimitHoldsFromTheNextCall`, `TestNoHourlyLimitStillHasTheDay`, `TestDayLimitIsTheOrganizationsChoice`, `TestAllThreeOffStillHasLastStops`, `TestPressIsNotCounted`, `TestRetryTimeIsWhenAllFit`, `TestDailyRefusalSpendsNothing`, `TestBadStoredLimitIsTheDefault`, `TestUncountableChangeIsRefused`, `TestLimitOfOneTenantIsNotAnothers`, `TestRefusalNamesWhoMayChange`, `TestLimitNoticeIsOnePerHour`, `TestSavingMCPPageKeepsTheLimits`, `TestOldClientKeepsTheLimits`, `TestActsLimitsValidation`, `TestQuota_AllOrNothing`, `ai-acts-form.test.tsx` |
 | R8c | `TestMCP_WhatFollowsAFixDoesNotEndWithTheCall` |
 | R8a | `TestMCP_AFixSaysHowManyAreChecked` |
 | R13a | `TestMCP_TheTrailOfAFixIsWhole` |
-| R8e, R8l | `TestUpdateFindings_ManyAtOnce`, `TestUpdateFindings_ManyWhereItDoesNotRunAtOnce`, `TestPress_CountsTheTickedRecords`, `TestPress_NoticesGathered`, `confirm-view.test.tsx` |
+| R8e, R8l | `TestUpdateFindings_ManyAtOnce`, `TestUpdateFindings_ManyWhereItDoesNotRunAtOnce`, `TestPress_OfSeveralRecordsIsNotCounted`, `TestPress_NoticesGathered`, `confirm-view.test.tsx` |
 | R8m | `TestWhyAsks`, `TestAsking_SaysWhoAsksAndWhereItIsSwitchedOff`, `TestAsking_SwitchOffNoConfirmation`, `TestMCP_ConfirmationSaysWhenTheOwnSwitchAsks`, `confirm-view.test.tsx` |
 | R8n | `TestAsking_200RecordsOneConfirmation`, `TestAsking_ListRefused` |
 | R16 | `TestAIUseCasesSayWhatFollows` |

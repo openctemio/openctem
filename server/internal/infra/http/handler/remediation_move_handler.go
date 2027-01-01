@@ -290,12 +290,13 @@ type ResolveRemediationTaskRequest struct {
 
 // RemediationMarkFixedResponse is the outcome per finding and the task.
 type RemediationMarkFixedResponse struct {
-	Updated           int                     `json:"updated"`
-	Skipped           int                     `json:"skipped"`
-	Failed            int                     `json:"failed"`
-	ValidationsQueued int                     `json:"validations_queued"`
-	Rows              []finding.BulkRowResult `json:"rows"`
-	Task              RemediationTaskResponse `json:"task"`
+	Updated            int                     `json:"updated"`
+	Skipped            int                     `json:"skipped"`
+	Failed             int                     `json:"failed"`
+	ValidationsQueued  int                     `json:"validations_queued"`
+	ValidationsWaiting int                     `json:"validations_waiting"`
+	Rows               []finding.BulkRowResult `json:"rows"`
+	Task               RemediationTaskResponse `json:"task"`
 }
 
 // Resolve marks a task fixed: every open finding is claimed fixed and
@@ -341,5 +342,5 @@ func (h *RemediationTaskHandler) Resolve(w http.ResponseWriter, r *http.Request)
 		rows = []finding.BulkRowResult{}
 	}
 	writeJSON(w, http.StatusOK, RemediationMarkFixedResponse{Updated: res.Updated, Skipped: res.Skipped, Failed: res.Failed,
-		ValidationsQueued: res.ValidationsQueued, Rows: rows, Task: toRemediationTaskResp(res.Task)})
+		ValidationsQueued: res.ValidationsQueued, ValidationsWaiting: res.ValidationsWaiting, Rows: rows, Task: toRemediationTaskResp(res.Task)})
 }

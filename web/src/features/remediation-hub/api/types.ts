@@ -254,6 +254,8 @@ export interface MarkFixedResult {
   skipped: number
   failed: number
   validations_queued: number
+  /** Re-checks held back by a limit; the platform runs them later. */
+  validations_waiting?: number
   rows: { finding_id: string; outcome: string; reason: string }[]
   task: RemediationTask
 }

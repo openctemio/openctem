@@ -21,6 +21,7 @@ import (
 	mcpoauthapp "github.com/openctemio/openctem/server/internal/app/mcpoauth"
 	"github.com/openctemio/openctem/server/internal/app/scopeauth"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
+	"github.com/openctemio/openctem/server/internal/infra/redis"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/brand"
 	"github.com/openctemio/openctem/server/pkg/domain/aiact"
@@ -331,14 +332,13 @@ type MCPHandler struct {
 	assetCtx     mcpAssetContext
 	assetFacts   MCPAssetFacts
 	assetWebBase string
-	// policies is the organization's policy for AI (SetAIPolicy); actHour and
-	// actDay count what an application changes; acts backs report_fix and
+	// policies is the organization's policy for AI (SetAIPolicy);
+	// changeQuota counts what an application changes; acts backs report_fix and
 	// withdraw_request (SetActTools).
-	policies        mcpAIPolicyReader
-	actHour, actDay ActCounter
-	keyRefused      ActCounter
-	actRecords      RecordCounter
-	acts            MCPActServices
+	policies    mcpAIPolicyReader
+	changeQuota ChangeQuota
+	keyRefused  ActCounter
+	acts        MCPActServices
 	// challenges counts the scopes an application was told to ask for.
 	challenges ActCounter
 	// signIns and signInRules are SetSignInCheck.
@@ -432,11 +432,9 @@ func NewMCPHandler(
 		logger:     log.With("handler", "mcp"),
 
 		unknownNames: newTenantRateLimiter(mcpUnknownNamePerMinute, mcpUnknownNameBurst),
-		actHour:      newMemoryActCounter(MCPActsPerHour, time.Hour),
-		actDay:       newMemoryActCounter(MCPActsPerDay, 24*time.Hour),
+		changeQuota:  redis.NewMemoryQuota(nil),
 		challenges:   newMemoryActCounter(1, MCPChallengeWait),
 		keyRefused:   newMemoryActCounter(1, MCPKeyRefusedWindow),
-		actRecords:   newMemoryActCounter(MCPActRecordsPerDay, 24*time.Hour),
 	}
 	h.tools = slices.Concat(h.buildTools(), h.buildGuideTools(), h.buildFinderTools())
 	h.prompts = append(h.buildPrompts(), buildGuidePrompts()...)

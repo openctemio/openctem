@@ -3,7 +3,6 @@ package handler
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -15,14 +14,12 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/finding"
 	mcpoauthapp "github.com/openctemio/openctem/server/internal/app/mcpoauth"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
-	"github.com/openctemio/openctem/server/internal/infra/redis"
 	"github.com/openctemio/openctem/server/pkg/domain/aiact"
 	"github.com/openctemio/openctem/server/pkg/domain/findinglifecycle"
 	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
-	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
 // manyReader knows several findings, each read by its own id.
@@ -222,34 +219,6 @@ func TestUpdateFindings_ManyWhereItDoesNotRunAtOnce(t *testing.T) {
 	}
 }
 
-// The daily limit counts findings, not only calls, and refuses a whole call.
-func TestActLimit_CountsRecords(t *testing.T) {
-	b := newManyBench(t, 200)
-	if MCPActRecordsPerDay != 50_000 {
-		t.Fatalf("records a day: %d", MCPActRecordsPerDay)
-	}
-	for i := range MCPActRecordsPerDay / 200 {
-		if _, text, isErr := b.call(t, bulkPerms, b.args(b.ids...)); isErr {
-			t.Fatalf("call %d: %s", i, text)
-		}
-	}
-	b.moved = nil
-	_, text, isErr := b.call(t, bulkPerms, b.args(b.ids[0]))
-	if !isErr || !strings.Contains(text, mcpErrRateLimited) || !strings.Contains(text, "50000 records a day") ||
-		!strings.Contains(text, `"retry_after_seconds"`) || !strings.Contains(text, `"retryable":true`) || len(b.moved) != 0 {
-		t.Errorf("record 50001: %s, moved %v", text, b.moved)
-	}
-
-	b = newManyBench(t, 3)
-	b.h.SetActRecordLimit(newMemoryActCounter(2, time.Hour))
-	if _, text, isErr := b.call(t, bulkPerms, b.args(b.ids...)); !isErr || len(b.moved) != 0 {
-		t.Errorf("three of two left: %s, moved %v", text, b.moved)
-	}
-	if reportedFindings(json.RawMessage(`{"finding_ids":["a","b"]}`)) != 2 {
-		t.Error("a report of two findings counts one")
-	}
-}
-
 // The earlier shape of a call for one finding still works, with one digest.
 func TestUpdateFindings_EarlierShapeSameDigest(t *testing.T) {
 	b := newManyBench(t, 1)
@@ -267,7 +236,7 @@ func TestUpdateFindings_EarlierShapeSameDigest(t *testing.T) {
 // A call that names too many findings, or is too large, costs nothing.
 func TestActLimit_MalformedCostsNothing(t *testing.T) {
 	b := newManyBench(t, 201)
-	b.h.SetActRecordLimit(newMemoryActCounter(250, time.Hour))
+	b.policy.ActsLimits = map[string]int{"day": 250}
 	long := make([]string, 150)
 	for i, id := range b.ids[:150] {
 		long[i] = fmt.Sprintf(`{"finding_id":%q,"status":"confirmed","reason":%q}`, id, strings.Repeat("x", 900))
@@ -284,90 +253,6 @@ func TestActLimit_MalformedCostsNothing(t *testing.T) {
 	if _, text, isErr := b.call(t, bulkPerms, b.args(b.ids[:200]...)); isErr || len(b.moved) != 200 {
 		t.Errorf("after the refusals: %s, moved %d", text, len(b.moved))
 	}
-}
-
-// A change the person confirms is counted when they press, once: a tool of
-// the class of work by its records only, another one also as an act of the
-// hour and of the day. Asking, and reading what became of it, count nothing.
-func TestActLimit_PressCountsOnce(t *testing.T) {
-	work := newManyBench(t, 1)
-	work.asks = true
-	work.conf.perms = bulkPerms
-	other := newAssignBench(t, "1")
-	for name, c := range map[string]struct {
-		h    *MCPHandler
-		conf *fakeConfirmer
-		ask  func(id string)
-		acts int
-	}{
-		"work on findings": {work.h, work.conf, func(id string) {
-			args := work.args(work.ids...)
-			if id != "" {
-				args = strings.TrimSuffix(args, "}") + `,"confirmation_id":"` + id + `"}`
-			}
-			work.call(t, bulkPerms, args)
-		}, 0},
-		"another change": {other.h, other.conf, func(id string) {
-			args := `{"to":"An"}`
-			if id != "" {
-				args = `{"to":"An","confirmation_id":"` + id + `"}`
-			}
-			other.call(t, false, args)
-		}, 2},
-	} {
-		t.Run(name, func(t *testing.T) {
-			acts, records := &countingActs{}, &countingRecords{}
-			c.h.SetActLimits(acts, acts)
-			c.h.SetActRecordLimit(records)
-			c.ask("")
-			if c.conf.asked() != 1 || acts.n != 0 || records.n != 0 {
-				t.Fatalf("asking: %d confirmations, %d acts, %d records", c.conf.asked(), acts.n, records.n)
-			}
-			v, err := c.conf.press(c.h)
-			if err != nil || resultOf(t, v).Outcome != outcomeDone {
-				t.Fatalf("press: %+v, %v", v, err)
-			}
-			c.ask(c.conf.last)
-			if _, err := c.conf.press(c.h); err == nil {
-				t.Error("pressed twice")
-			}
-			if acts.n != c.acts || records.n != 1 {
-				t.Errorf("counted %d acts and %d records, want %d and 1", acts.n, records.n, c.acts)
-			}
-		})
-	}
-	if len(work.moved) != 1 || len(other.done) != 1 {
-		t.Errorf("moved %v, changed %v", work.moved, other.done)
-	}
-}
-
-// A press over a limit changes nothing and leaves the confirmation waiting.
-func TestActLimit_PressOverTheLimit(t *testing.T) {
-	b := newManyBench(t, 1)
-	b.asks = true
-	b.conf.perms = bulkPerms
-	b.h.SetActRecordLimit(newMemoryActCounter(0, time.Hour))
-	b.call(t, bulkPerms, b.args(b.ids...))
-	_, err := b.conf.press(b.h)
-	var limited pressLimitedError
-	if !errors.As(err, &limited) || limited.Code != mcpErrRateLimited || !limited.Retryable || limited.RetryAfterSeconds < 1 {
-		t.Fatalf("%v", err)
-	}
-	if len(b.moved) != 0 || !b.conf.shown().Waits() {
-		t.Errorf("moved %v, waits %t", b.moved, b.conf.shown().Waits())
-	}
-	w := httptest.NewRecorder()
-	(&MCPConnectionsHandler{log: logger.NewNop()}).confirmationError(w, err)
-	if w.Code != http.StatusTooManyRequests || w.Header().Get("Retry-After") == "" {
-		t.Errorf("%d, Retry-After %q", w.Code, w.Header().Get("Retry-After"))
-	}
-}
-
-type countingRecords struct{ n int }
-
-func (c *countingRecords) AllowN(_ context.Context, _ string, n int) (*redis.MiddlewareRateLimitResult, error) {
-	c.n += n
-	return &redis.MiddlewareRateLimitResult{Allowed: true}, nil
 }
 
 // A list stops starting changes well before the request times out, names what

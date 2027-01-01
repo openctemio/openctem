@@ -13,7 +13,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/openctemio/openctem/server/internal/infra/http/handler"
 	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
@@ -44,6 +43,11 @@ func (r *mcpPermRig) inProgress(asset, who string) string {
 func (r *mcpPermRig) setActs(mode, groups string) {
 	r.exec(`UPDATE tenants SET settings = jsonb_set(jsonb_set(COALESCE(settings, '{}'), '{mcp}', COALESCE(settings->'mcp', '{}')), '{mcp}',
 		COALESCE(settings->'mcp', '{}') || jsonb_build_object('acts_mode', $2::text, 'acts', $3::jsonb)) WHERE id = $1`, r.tenantA.String(), mode, groups)
+}
+
+func (r *mcpPermRig) setLimits(limits string) {
+	r.exec(`UPDATE tenants SET settings = jsonb_set(jsonb_set(COALESCE(settings, '{}'), '{mcp}', COALESCE(settings->'mcp', '{}')), '{mcp,acts_limits}', $2::jsonb) WHERE id = $1`,
+		r.tenantA.String(), limits)
 }
 
 func (r *mcpPermRig) act(p mcpPerson, tool string, args map[string]any) string {
@@ -359,15 +363,16 @@ func TestMCP_HostileTextCannotHideAFinding(t *testing.T) {
 	if r.statusOf(open) != "confirmed" {
 		t.Errorf("a status request changed the finding: %s", r.statusOf(open))
 	}
+	// The organization's own limit holds from the next call.
+	r.setLimits(`{"work":10}`)
 	limited, last := 0, ""
-	for i := range handler.MCPActsPerHour + 5 {
+	for i := range 15 {
 		if last = r.act(p, "add_finding_comment", map[string]any{"finding_id": ids[0], "content": fmt.Sprint("fixed ", i)}); strings.HasPrefix(last, "429 ") || strings.Contains(last, "rate_limited") {
 			limited++
 		}
 	}
-	// The endpoint's own limit for a connection may stop it even sooner.
-	if limited < 5 {
-		t.Errorf("%d calls were stopped at a limit, want at least 5; the last answer: %.600s", limited, last)
+	if limited < 5 || limited > 7 || !strings.Contains(last, "change 10 findings an hour") {
+		t.Errorf("%d calls were stopped at a limit, want 5 to 7; the last answer: %.600s", limited, last)
 	}
 }
 
@@ -916,6 +921,61 @@ func TestMCP_TheChoiceIsForAdministrators(t *testing.T) {
 		t.Errorf("stored: %s", got)
 	}
 	if got := r.one(`SELECT COALESCE(settings->'mcp'->>'acts_mode', '') FROM tenants WHERE id = $1`, r.tenantB.String()); got != "" {
+		t.Errorf("another organization changed: %s", got)
+	}
+}
+
+// How much an application may change is chosen on the same page, by the same
+// people.
+func TestMCP_TheLimitsAreForAdministrators(t *testing.T) {
+	r := newMCPRequestRig(t)
+	const url = "/api/v1/mcp-access/acts"
+	fixer := r.person(r.tenantA, r.slugA, "fixer", workScopes...)
+	admin := r.person(r.tenantA, r.slugA, "admin", workScopes...)
+	stored := func(tenant shared.ID) string {
+		return r.one(`SELECT COALESCE(settings->'mcp'->>'acts_limits', '') FROM tenants WHERE id = $1`, tenant.String())
+	}
+	loosened := func() string {
+		return r.one(`SELECT count(*)::text FROM audit_logs WHERE tenant_id = $1 AND action = 'mcp_settings.updated' AND metadata->>'loosened' = 'true'`, r.tenantA.String())
+	}
+	put := func(p mcpPerson, limits any) (int, string) {
+		body := map[string]any{"mode": "normal"}
+		if limits != nil {
+			body["limits"] = limits
+		}
+		return r.call(p.web, http.MethodPut, url, body)
+	}
+	_, body := r.call(admin.web, http.MethodGet, url, nil)
+	for _, want := range []string{`"limit_max":1000000`, `{"key":"work","per":"hour","limit":0,"default":0,"set":false}`,
+		`{"key":"outside","per":"hour","limit":1000,"default":1000,"set":false}`, `{"key":"day","per":"day","limit":50000,"default":50000,"set":false}`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the defaults: no %s in %.1500s", want, body)
+		}
+	}
+	if code, _ := put(fixer, map[string]int{"day": 0}); code != http.StatusForbidden || stored(r.tenantA) != "" {
+		t.Errorf("a fixer: %d, stored %s", code, stored(r.tenantA))
+	}
+	if code, body := put(admin, map[string]int{"outside": 5, "day": 100}); code != http.StatusOK || !strings.Contains(body, `"limit":5,"default":1000,"set":true`) {
+		t.Fatalf("write: %d %.1500s", code, body)
+	}
+	if loosened() != "0" {
+		t.Error("lower limits are marked as looser")
+	}
+	was := stored(r.tenantA)
+	for name, bad := range map[string]any{"below zero": map[string]int{"day": -1}, "too large": map[string]int{"day": 1_000_001},
+		"unknown": map[string]int{"week": 5}, "text": map[string]string{"day": "5"}} {
+		if code, body := put(admin, bad); code != http.StatusBadRequest || stored(r.tenantA) != was {
+			t.Errorf("%s: %d %.300s, stored %s", name, code, body, stored(r.tenantA))
+		}
+	}
+	// A page that does not know the limits leaves them.
+	if code, _ := put(admin, nil); code != http.StatusOK || stored(r.tenantA) != was {
+		t.Errorf("without limits: %d, stored %s, want %s", code, stored(r.tenantA), was)
+	}
+	if code, _ := put(admin, map[string]int{"day": 0}); code != http.StatusOK || stored(r.tenantA) != `{"day": 0}` || loosened() != "1" {
+		t.Errorf("no limit a day: %d, stored %s, %s marked as looser", code, stored(r.tenantA), loosened())
+	}
+	if got := stored(r.tenantB); got != "" {
 		t.Errorf("another organization changed: %s", got)
 	}
 }

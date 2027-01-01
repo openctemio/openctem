@@ -14,6 +14,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	mcpoauthapp "github.com/openctemio/openctem/server/internal/app/mcpoauth"
+	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
@@ -151,14 +152,20 @@ func TestPress_RightsLostBeforePress(t *testing.T) {
 	}
 }
 
-// A press counts the findings the person ticked, not those they left.
-func TestPress_CountsTheTickedRecords(t *testing.T) {
+// A press is the person's own act: no limit of the application stops it, and
+// it uses none of it up.
+func TestPress_OfSeveralRecordsIsNotCounted(t *testing.T) {
 	b := newManyBench(t, 3)
 	b.ask(t)
-	records := &countingRecords{}
-	b.h.SetActRecordLimit(records)
-	if _, err := b.press(b.ids[:2]...); err != nil || records.n != 2 {
-		t.Errorf("counted %d, %v", records.n, err)
+	b.policy.ActsLimits = map[string]int{"work": 1, "day": 1}
+	if _, err := b.press(b.ids[:2]...); err != nil || len(b.moved) != 2 {
+		t.Errorf("%v, moved %v", err, b.moved)
+	}
+	ctx := b.ctx(bulkPerms)
+	for l, v := range b.h.changeLimits(ctx, middleware.GetMCPPrincipal(ctx)) {
+		if v.Left != nil && *v.Left != v.Limit {
+			t.Errorf("%s: %d of %d left", l, *v.Left, v.Limit)
+		}
 	}
 }
 

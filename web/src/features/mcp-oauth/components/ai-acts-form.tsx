@@ -1,11 +1,9 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { ChevronDown } from 'lucide-react'
 import { toast } from 'sonner'
 
 import Link from '@/components/link'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { OptionCards } from '@/components/ui/option-cards'
 import {
   Select,
@@ -18,9 +16,11 @@ import { useTranslation } from '@/context/i18n-provider'
 import { PAGE_TITLE_ID } from '@/features/shared/components/page-header'
 import { SettingsSaveBar } from '@/features/shared/components/settings-save-bar'
 import { getErrorMessage } from '@/lib/api/error-handler'
-import { cn } from '@/lib/utils'
 
 import { type ActGroup, type ActMode, type ActWay, type AIActs, updateAIActs } from '../api/ai-acts'
+import { draftsOf, limitOf, type LimitDrafts, limitSets } from '../lib/act-limits'
+import { ActsFold } from './acts-fold'
+import { AIActsLimits } from './ai-acts-limits'
 
 type Sets = Record<string, ActWay>
 
@@ -136,21 +136,27 @@ export function AIActsForm({
   const groupText = useGroupText()
   const [mode, setMode] = useState<ActMode>(acts.mode)
   const [sets, setSets] = useState<Sets>(() => setsOf(acts))
-  const [open, setOpen] = useState(false)
+  const [limits, setLimits] = useState<LimitDrafts>(() => draftsOf(acts.limits))
   const [saving, setSaving] = useState(false)
 
   const reset = (a: AIActs) => {
     setMode(a.mode)
     setSets(setsOf(a))
+    setLimits(draftsOf(a.limits))
   }
   useEffect(() => reset(acts), [acts])
 
   const before = setsOf(acts)
+  const drafts = { ...draftsOf(acts.limits), ...limits }
+  const wrongLimit = acts.limits.some((l) => limitOf(drafts[l.key], acts.limit_max) === undefined)
+  const limitsChanged =
+    wrongLimit || acts.limits.some((l) => limitOf(drafts[l.key], acts.limit_max) !== l.limit)
   const changes = [
     ...(mode !== acts.mode ? [t('mcp.acts.title', 'When AI has to ask')] : []),
     ...acts.groups
       .filter((g) => sets[g.group] !== before[g.group])
       .map((g) => groupText(g.group).name),
+    ...(limitsChanged ? [t('mcp.acts.limits', 'Change limits')] : []),
   ]
   const different = Object.keys(sets).length
 
@@ -165,7 +171,11 @@ export function AIActsForm({
   const save = async () => {
     setSaving(true)
     try {
-      await updateAIActs({ mode, groups: sets })
+      await updateAIActs({
+        mode,
+        groups: sets,
+        limits: limitSets(acts.limits, limits, acts.limit_max),
+      })
       toast.success(t('mcp.acts.saved', 'Saved. It holds from the next call.'))
     } catch (err) {
       toast.error(getErrorMessage(err, t('mcp.acts.saveFailed', 'Could not save')))
@@ -281,35 +291,38 @@ export function AIActsForm({
       </fieldset>
 
       {acts.groups.length > 0 && (
-        <Collapsible open={open} onOpenChange={setOpen} className="rounded-lg border">
-          <CollapsibleTrigger className="text-body flex min-h-11 w-full items-center justify-between gap-3 px-4 py-2 text-start font-medium">
-            <span className="min-w-0 flex-1">{t('mcp.acts.kinds', 'Kinds of work')}</span>
-            <span className="text-muted-foreground text-cap font-normal">
-              {different > 0
-                ? t('mcp.acts.different', '{count} set differently', { count: different })
-                : t('mcp.acts.asChosen', 'As chosen above')}
-            </span>
-            <ChevronDown
-              className={cn('h-4 w-4 shrink-0 transition-transform', open && 'rotate-180')}
-              aria-hidden
-            />
-          </CollapsibleTrigger>
-          <CollapsibleContent className="space-y-4 border-t px-4 pt-4 pb-2">
-            <section>
-              <h2 className="text-muted-foreground text-cap">{t('mcp.acts.read', 'Read')}</h2>
-              {list(true)}
-            </section>
-            <section>
-              <h2 className="text-muted-foreground text-cap">{t('mcp.acts.change', 'Change')}</h2>
-              {list(false)}
-            </section>
-          </CollapsibleContent>
-        </Collapsible>
+        <ActsFold
+          title={t('mcp.acts.kinds', 'Kinds of work')}
+          summary={
+            different > 0
+              ? t('mcp.acts.different', '{count} set differently', { count: different })
+              : t('mcp.acts.asChosen', 'As chosen above')
+          }
+        >
+          <section>
+            <h2 className="text-muted-foreground text-cap">{t('mcp.acts.read', 'Read')}</h2>
+            {list(true)}
+          </section>
+          <section>
+            <h2 className="text-muted-foreground text-cap">{t('mcp.acts.change', 'Change')}</h2>
+            {list(false)}
+          </section>
+        </ActsFold>
       )}
+
+      <AIActsLimits
+        limits={acts.limits}
+        max={acts.limit_max}
+        drafts={drafts}
+        onChange={(key, draft) => setLimits((all) => ({ ...all, [key]: draft }))}
+        disabled={!canEdit || saving || mode === 'read_only'}
+      />
 
       {canEdit && (
         <SettingsSaveBar
           dirty={changes.length > 0}
+          // A half-typed number never holds back "Read only".
+          saveDisabled={wrongLimit && mode !== 'read_only'}
           saving={saving}
           changes={changes}
           onSave={() => void save()}
