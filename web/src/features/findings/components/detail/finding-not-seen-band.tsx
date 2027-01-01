@@ -32,8 +32,8 @@ export function FindingNotSeenBand({ finding }: { finding: FindingDetail }) {
       label={t('findings.notSeen.aria', 'Not seen in later checks')}
       title={
         finding.isInKev
-          ? t('findings.notSeen.kevTitle', 'Known exploited, and not seen since {date}', { date })
-          : t('findings.notSeen.p0Title', 'Priority P0, and not seen since {date}', { date })
+          ? t('findings.notSeen.kevTitle', 'Known exploited, not seen since {date}', { date })
+          : t('findings.notSeen.p0Title', 'Priority P0, not seen since {date}', { date })
       }
       actions={
         hasPermission('findings:verify') ? <RetestButton findingId={finding.id} /> : undefined
@@ -64,7 +64,7 @@ function RetestButton({ findingId }: { findingId: string }) {
         title={t('findings.notSeen.confirmTitle', 'Retest this finding now?')}
         desc={t(
           'findings.notSeen.confirmDesc',
-          "A check sends requests to the finding's target now. Its result is recorded on the finding."
+          "A check sends requests to the finding's target now and records the result."
         )}
         confirmText={label}
         handleConfirm={() => {

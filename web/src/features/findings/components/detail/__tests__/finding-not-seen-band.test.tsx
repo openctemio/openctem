@@ -42,7 +42,7 @@ beforeEach(() => {
 describe('FindingNotSeenBand', () => {
   it('asks for a retest of a known exploited finding, after a confirmation', async () => {
     render(<FindingNotSeenBand finding={finding()} />)
-    expect(screen.getByText(/Known exploited, and not seen since/)).toBeInTheDocument()
+    expect(screen.getByText(/Known exploited, not seen since/)).toBeInTheDocument()
     expect(screen.getByText(/This does not mean it is fixed/)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Retest now' }))
     expect(request).not.toHaveBeenCalled()
@@ -53,7 +53,7 @@ describe('FindingNotSeenBand', () => {
 
   it('names the priority of a P0 that is not known exploited', () => {
     render(<FindingNotSeenBand finding={finding({ isInKev: false, priorityClass: 'P0' })} />)
-    expect(screen.getByText(/Priority P0, and not seen since/)).toBeInTheDocument()
+    expect(screen.getByText(/Priority P0, not seen since/)).toBeInTheDocument()
     expect(screen.queryByText(/Known exploited/)).not.toBeInTheDocument()
   })
 
