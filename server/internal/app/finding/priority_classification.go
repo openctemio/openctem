@@ -460,6 +460,9 @@ func (s *PriorityClassificationService) ClassifyFinding(
 	// Explainability: record that a business unit / service raised the asset's
 	// effective criticality, so the classification reason is auditable.
 	classification.Reason = explainReason(classification, pctx, critReason)
+	// The caps of a version match come before the class is stored, audited
+	// or announced.
+	classification = vulnerability.CapVersionMatch(finding, classification)
 
 	// Apply classification
 	previousClass := finding.PriorityClass()
@@ -699,6 +702,7 @@ func (s *PriorityClassificationService) EnrichAndClassifyQuietly(
 		classification := classifyContext(rules, fc.pctx)
 		// Explainability: record a BU / service criticality bump on the reason.
 		classification.Reason = explainReason(classification, fc.pctx, fc.critReason)
+		classification = vulnerability.CapVersionMatch(f, classification)
 
 		previousClass := f.PriorityClass()
 		f.SetPriorityClassification(classification.Class, classification.Reason)
@@ -1334,7 +1338,7 @@ func (s *PriorityClassificationService) tallyDryRun(result *DryRunResult, fc fin
 	matched := draft.Matches(fc.pctx)
 	if matched {
 		result.Matched++
-		c := ruleClassification(draft, fc.pctx, false).Class
+		c := vulnerability.CapVersionMatch(f, ruleClassification(draft, fc.pctx, false)).Class
 		wouldBe = string(c)
 		if fc.pctx.HasExploitationEvidence() && (draftClass == vulnerability.PriorityP2 || draftClass == vulnerability.PriorityP3) {
 			result.Floored++
@@ -1342,7 +1346,7 @@ func (s *PriorityClassificationService) tallyDryRun(result *DryRunResult, fc fin
 	}
 	released := rules.saved != nil && !matched && rules.saved.Matches(fc.pctx)
 	if rules.after != nil && (matched || released) {
-		wouldBe = string(classifyContext(rules.after, fc.pctx).Class)
+		wouldBe = string(vulnerability.CapVersionMatch(f, classifyContext(rules.after, fc.pctx)).Class)
 	}
 	result.Distribution[wouldBe]++
 	// A match already at the would-be class changes nothing: it is not
@@ -1373,5 +1377,5 @@ func (s *PriorityClassificationService) currentClass(f *vulnerability.Finding, p
 	if pc := f.PriorityClass(); pc != nil {
 		return string(*pc)
 	}
-	return string(vulnerability.ClassifyPriority(pctx).Class)
+	return string(vulnerability.CapVersionMatch(f, vulnerability.ClassifyPriority(pctx)).Class)
 }
