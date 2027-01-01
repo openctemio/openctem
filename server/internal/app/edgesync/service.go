@@ -27,7 +27,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 	"time"
 
@@ -45,6 +44,7 @@ import (
 	sensordom "github.com/openctemio/openctem/server/pkg/domain/sensor"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
+	"github.com/openctemio/openctem/server/pkg/pagination"
 )
 
 // Fixed values of the relay job and the cadence.
@@ -106,6 +106,7 @@ const (
 	ErrClassScopeEmpty        = "scope_empty"
 	ErrClassKeys              = "keys_unavailable"
 	ErrClassRevokeUndelivered = "revoke_undelivered"
+	ErrClassApprovalAttempts  = "approval_attempts"
 )
 
 // Errors returned to callers.
@@ -113,6 +114,7 @@ var (
 	ErrUnavailable  = errors.New("edgesync: secret encryption is not configured")
 	ErrNoRelease    = errors.New("edgesync: this platform release names no pinned sensor image")
 	ErrRelay        = fmt.Errorf("%w: the relay sensor cannot run edge sync", shared.ErrValidation)
+	ErrTransport    = fmt.Errorf("%w: invalid transport or allowed addresses", edgelink.ErrInvalid)
 	ErrNotOpen      = errors.New("edgesync: no open edge sync job for this sensor")
 	ErrObject       = errors.New("edgesync: object refused")
 	ErrObjectTooBig = errors.New("edgesync: object too large")
@@ -121,6 +123,7 @@ var (
 // SensorReader reads the tenant's own sensors.
 type SensorReader interface {
 	GetByTenantAndID(ctx context.Context, tenantID, id shared.ID) (*sensordom.Sensor, error)
+	List(ctx context.Context, filter sensordom.Filter, page pagination.Pagination) (pagination.Result[*sensordom.Sensor], error)
 }
 
 // GrantReader reads a sensor's grant.
@@ -317,12 +320,20 @@ type CreateInput struct {
 	Name          string
 	Mailbox       string
 	RelaySensorID string
+	// Transport is how pages travel; "" is the bucket.
+	Transport string
+	// AllowedAddresses are the source ranges a public outbox accepts.
+	AllowedAddresses []string
 }
 
 // CreateResult is a new link with its pairing code, shown once.
 type CreateResult struct {
-	Link           View   `json:"link"`
-	PairingCode    string `json:"pairing_code"`
+	Link        View   `json:"link"`
+	PairingCode string `json:"pairing_code"`
+	// Commands are the setup steps in the order a person runs them.
+	Commands []SetupCommand `json:"commands"`
+	// InstallCommand is the command of Commands that starts the edge (kept
+	// for clients that show one command).
 	InstallCommand string `json:"install_command"`
 	ExpiresAt      string `json:"expires_at"`
 }
@@ -343,7 +354,18 @@ func (s *Service) Create(ctx context.Context, in CreateInput, actx auditapp.Audi
 	}
 	mailbox := strings.TrimSpace(in.Mailbox)
 	if !edgelink.ValidMailbox(mailbox) {
-		return nil, fmt.Errorf("%w: mailbox must be a short name (lower-case letters, digits, '.', '_' or '-')", edgelink.ErrInvalid)
+		return nil, fmt.Errorf("%w: mailbox must be a short name (lower-case letters, digits, '_' or '-')", edgelink.ErrInvalid)
+	}
+	transport := edgelink.Transport(in.Transport)
+	if transport == "" {
+		transport = edgelink.TransportBucket
+	}
+	if !transport.Valid() {
+		return nil, fmt.Errorf("%w: transport", ErrTransport)
+	}
+	allowed, err := cleanAllowed(transport, in.AllowedAddresses)
+	if err != nil {
+		return nil, err
 	}
 	relayID, err := shared.IDFromString(in.RelaySensorID)
 	if err != nil {
@@ -383,7 +405,7 @@ func (s *Service) Create(ctx context.Context, in CreateInput, actx auditapp.Audi
 	}
 	l := &edgelink.Link{
 		ID: shared.NewID(), TenantID: in.TenantID, Name: name, LinkID: linkID, Mailbox: mailbox,
-		RelaySensorID: &relayID, Status: edgelink.StatusPairing, PairingCodeHash: s.codeHash(code),
+		RelaySensorID: &relayID, Status: edgelink.StatusPairing, Transport: transport, PairingCodeHash: s.codeHash(code),
 		OfferName: offerName, OfferObject: offer, OfferExpiresAt: &expires, NextSyncAt: &now, CreatedBy: in.ActorID,
 	}
 	if l.SignSeedEnc, err = s.sealKey(l, keySign, signer.Seed()); err != nil {
@@ -403,49 +425,13 @@ func (s *Service) Create(ctx context.Context, in CreateInput, actx auditapp.Audi
 	}
 	s.logAudit(ctx, actx, auditapp.NewSuccessEvent(auditdom.ActionEdgeLinkCreated, auditdom.ResourceTypeEdgeLink, l.ID.String()).
 		WithResourceName(l.Name).WithMessage("An edge sensor link was created; pairing started").
-		WithMetadata("relay_sensor_id", relayID.String()).WithMetadata("mailbox", l.Mailbox))
+		WithMetadata("relay_sensor_id", relayID.String()).WithMetadata("mailbox", l.Mailbox).
+		WithMetadata("transport", string(l.Transport)).WithMetadata("setup_commands_shown", true))
+	commands, start := setupCommands(setup{code: code, image: img, mailbox: l.Mailbox, transport: transport, allowed: allowed})
 	return &CreateResult{
-		Link: s.view(l), PairingCode: code, InstallCommand: s.installCommand(code, img),
+		Link: s.view(l), PairingCode: code, Commands: commands, InstallCommand: start,
 		ExpiresAt: expires.Format(time.RFC3339),
 	}, nil
-}
-
-// installCommand is the one command the edge host runs. The mailbox
-// location and its credentials are set on the edge host itself (edge.env);
-// the platform never sees them. The pairing code goes in on standard input
-// (a here-document read as an env file), so it is on no command line and in
-// no process list; the image is the platform release's pinned sensor.
-func (s *Service) installCommand(code, image string) string {
-	return "docker run -d --name openctem-edge --restart unless-stopped --read-only --cap-drop ALL " +
-		"--security-opt no-new-privileges -v openctem-edge:/var/lib/openctem --env-file edge.env " +
-		"--env-file /dev/stdin " + image + " edge <<'EOF'\nSENSOR_EDGE_PAIR_CODE=" + code + "\nEOF"
-}
-
-// checkRelay checks that the relay is one of the tenant's own active
-// sensors whose grant admits the edge_sync job and that runs the tool.
-func (s *Service) checkRelay(ctx context.Context, tenantID, relayID shared.ID) error {
-	sn, err := s.sensors.GetByTenantAndID(ctx, tenantID, relayID)
-	if err != nil || sn == nil {
-		return fmt.Errorf("%w: relay sensor not found", ErrRelay)
-	}
-	if sn.IsShared() || sn.TenantID == nil || !sn.TenantID.Equals(tenantID) || sn.Status != sensordom.SensorStatusActive {
-		return fmt.Errorf("%w: relay sensor not found", ErrRelay)
-	}
-	if s.grants == nil {
-		return fmt.Errorf("%w: no grant", ErrRelay)
-	}
-	g, err := s.grants.Get(ctx, tenantID, relayID)
-	if err != nil || g == nil {
-		return fmt.Errorf("%w: the relay sensor has no grant for edge sync", ErrRelay)
-	}
-	probe, _ := json.Marshal(map[string]any{"scanner": ToolName, "provider": Provider})
-	if r := g.Admit(string(command.CommandTypeConnectorSync), probe, nil); r != nil {
-		return fmt.Errorf("%w: the relay sensor's grant does not admit edge sync", ErrRelay)
-	}
-	if !slices.Contains(sn.EffectiveTools(), ToolName) {
-		return fmt.Errorf("%w: the relay sensor does not run edge sync", ErrRelay)
-	}
-	return nil
 }
 
 // List returns the tenant's links.
@@ -482,9 +468,9 @@ func normalizeCheck(c string) string {
 	return b.String()
 }
 
-// Approve pins the edge's keys after a person compared the check the edge
-// printed with the one the console shows. A wrong check is refused and
-// audited.
+// Approve pins the edge's keys after a person typed the check the edge
+// printed on its own host; the platform never shows it. A wrong check is
+// refused, counted and audited, and the fifth ends the pairing.
 func (s *Service) Approve(ctx context.Context, tenantID, id shared.ID, check string, actorID *shared.ID, actx auditapp.AuditContext) (*View, error) {
 	for range maxStaleRetries {
 		l, err := s.links.Get(ctx, tenantID, id)
@@ -498,9 +484,11 @@ func (s *Service) Approve(ctx context.Context, tenantID, id shared.ID, check str
 		}
 		want, got := normalizeCheck(l.HelloCheck), normalizeCheck(check)
 		if len(got) != 12 || subtle.ConstantTimeCompare([]byte(want), []byte(got)) != 1 {
-			s.logAudit(ctx, actx, auditapp.NewDeniedEvent(auditdom.ActionEdgeLinkApproveRefused, auditdom.ResourceTypeEdgeLink,
-				l.ID.String(), "check_mismatch").WithResourceName(l.Name))
-			return nil, edgelink.ErrCheckMismatch
+			err := s.refuseCheck(ctx, l, now, actx)
+			if errors.Is(err, edgelink.ErrStale) {
+				continue
+			}
+			return nil, err
 		}
 		l.EdgeSignPub, l.EdgeEncPub = l.HelloSignPub, l.HelloEncPub
 		l.HelloSignPub, l.HelloEncPub = nil, nil
@@ -511,7 +499,8 @@ func (s *Service) Approve(ctx context.Context, tenantID, id shared.ID, check str
 			l.SetError(ErrClassScope, now)
 		}
 		// The write is conditional on the version read above: a revoke (or an
-		// expiry sweep) that landed meanwhile wins, and this re-reads.
+		// expiry sweep, or a counted wrong check) that landed meanwhile wins,
+		// and this re-reads.
 		if err := s.links.Update(ctx, l); err != nil {
 			if errors.Is(err, edgelink.ErrStale) {
 				continue
@@ -525,6 +514,35 @@ func (s *Service) Approve(ctx context.Context, tenantID, id shared.ID, check str
 		return &v, nil
 	}
 	return nil, edgelink.ErrStale
+}
+
+// refuseCheck counts one wrong check against the pairing and ends it at
+// edgelink.MaxApproveTries. A person learns "wrong" only after the count is
+// written: the write needs the version that was read, so parallel tries
+// cannot answer without being counted (ErrStale: read again).
+func (s *Service) refuseCheck(ctx context.Context, l *edgelink.Link, now time.Time, actx auditapp.AuditContext) error {
+	l.ApproveFailures++
+	ended := l.ApproveFailures >= edgelink.MaxApproveTries
+	var openCmd *shared.ID
+	if ended {
+		openCmd, l.OpenCommandID = l.OpenCommandID, nil
+		l.WipeKeys()
+		l.Status, l.NextSyncAt = edgelink.StatusFailed, nil
+		l.SetError(ErrClassApprovalAttempts, now)
+	}
+	if err := s.links.Update(ctx, l); err != nil {
+		return err
+	}
+	if ended {
+		s.dropOpenJob(ctx, l.TenantID, openCmd)
+	}
+	s.logAudit(ctx, actx, auditapp.NewDeniedEvent(auditdom.ActionEdgeLinkApproveRefused, auditdom.ResourceTypeEdgeLink,
+		l.ID.String(), "check_mismatch").WithResourceName(l.Name).
+		WithMetadata("wrong_tries", l.ApproveFailures).WithMetadata("pairing_ended", ended))
+	if ended {
+		return edgelink.ErrTooManyTries
+	}
+	return edgelink.ErrCheckMismatch
 }
 
 // approvalExpired reports whether a link has waited longer than ApprovalTTL

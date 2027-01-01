@@ -899,6 +899,7 @@ edge_links.scope_issued_at
 edge_links.sign_seed_enc
 edge_links.snapshot_id
 edge_links.snapshot_started_at
+edge_links.transport
 epss_score_history.percentile
 epss_scores.model_version
 event_types.created_at

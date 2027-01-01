@@ -1032,6 +1032,7 @@
 /api/v1/integrations/defectdojo/sync POST none: admin
 /api/v1/integrations/edge-links GET none: admin
 /api/v1/integrations/edge-links POST none: admin
+/api/v1/integrations/edge-links/relays GET none: admin
 /api/v1/integrations/edge-links/{id} GET none: admin
 /api/v1/integrations/edge-links/{id}/approve POST none: admin
 /api/v1/integrations/edge-links/{id}/revoke POST none: admin
