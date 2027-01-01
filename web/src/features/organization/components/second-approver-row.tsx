@@ -56,8 +56,7 @@ export function SecondApproverRow() {
             <Button
               type="button"
               variant="link"
-              size="sm"
-              className="h-auto p-0"
+              size="inline"
               disabled={!owner || isUpdating}
               onClick={() => void change(true)}
             >
