@@ -78,6 +78,7 @@ func newRunNamesFixture(t *testing.T) *runNamesFixture {
 	wh.SetRunEvents(postgres.NewCommandEventRepository(db))
 	wh.SetRunLog(runlogapp.NewService(postgres.NewRunLogRepository(db), nil))
 	wh.SetTaskLogs(commandlog.NewService(postgres.NewCommandLogRepository(db)))
+	wh.SetScopeSnapshots(postgres.NewScopeSnapshotRepository(db))
 	registerScanWorkflowRoutes(h.router, wh, auth, nil, nil)
 
 	scans := scanapp.NewService(postgres.NewScanRepository(db), nil, postgres.NewAssetGroupRepository(db), postgres.NewScanRunRepository(db),
