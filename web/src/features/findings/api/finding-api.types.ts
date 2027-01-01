@@ -266,6 +266,17 @@ export interface ApiFindingSteps {
   closed?: { by: ApiFindingActor; at?: string }
 }
 
+/** The newest entry of the finding's history that changed it. */
+export interface ApiFindingLastChange {
+  at: string
+  /** The activity type of the entry. */
+  what: string
+  /** The status or severity before and after, when the entry moved one. */
+  from?: string
+  to?: string
+  by: ApiFindingActor
+}
+
 /**
  * Finding entity from API
  */
@@ -375,6 +386,8 @@ export interface ApiFinding {
   retest?: ApiFindingSteps['retest']
   approval?: ApiFindingSteps['approval']
   closed?: ApiFindingSteps['closed']
+  /** Absent: the history has no change (a campaign's finding has none). */
+  last_change?: ApiFindingLastChange
   assigned_to?: string
   assigned_to_user?: {
     id: string

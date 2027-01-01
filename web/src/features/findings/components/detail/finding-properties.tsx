@@ -41,6 +41,8 @@ import { TriageLockedNote } from '../triage-locked-note'
 import { AssigneeSelect } from '../assignee-select'
 import { FindingPeople } from './finding-people'
 import { FindingWhoDid, StepActor } from './finding-who-did'
+import { FindingLastChange } from '../finding-last-change'
+import { useUrlFilter } from '@/hooks/use-url-param'
 import { PriorityClassBadge } from '../priority-class-badge'
 import { findingAssetTypeLabel } from '../../lib/finding-asset-type'
 import { userTags } from '../../lib/finding-display'
@@ -243,6 +245,8 @@ export function FindingProperties({
   // Re-scoring needs findings:severity, which a remediation owner may lack.
   const canRescore = useCanMutate('PATCH /api/v1/findings/{id}/severity')
   const canAssign = useCanMutate('POST /api/v1/findings/{id}/assign')
+  // The activity panel of the finding page (`?activity=open`).
+  const [, setActivity] = useUrlFilter('activity', '')
   const asset = finding.assets[0]
   const crit = asset?.criticality
   // Where on the asset: the port, URL path or file:line (masked like the list).
@@ -277,6 +281,8 @@ export function FindingProperties({
       ].filter((part): part is string => Boolean(part))
     : []
   const closed = CLOSED.has(triage.status)
+  // A campaign's finding has no last change to show: its history is the campaign's.
+  const showLastChange = finding.source !== 'pentest'
   // A line of words under the status: whose turn it is, or why it is locked.
   const statusHasNote = locked || isFindingTurn(finding.turn)
   // People's labels only; scanner artefacts (tool, file, type) are noise here.
@@ -416,6 +422,25 @@ export function FindingProperties({
       />
       <FindingWhoDid triage={finding.triage} steps={finding.steps} historyLink={!hideTriage} />
 
+      {(showLastChange || finding.lastSeenAt) && (
+        <PropertyGroup>
+          {showLastChange && (
+            <PropertyRow label={t('findings.properties.lastChange', 'Last change')} top>
+              <FindingLastChange
+                size="full"
+                change={finding.lastChange}
+                onOpen={hideTriage ? undefined : () => setActivity('open')}
+              />
+            </PropertyRow>
+          )}
+          {finding.lastSeenAt && (
+            <PropertyRow label={t('findings.properties.lastSeen', 'Last seen')}>
+              <RelativeTime date={finding.lastSeenAt} past />
+            </PropertyRow>
+          )}
+        </PropertyGroup>
+      )}
+
       {/* Phone: the state rows stay visible, the rest is one tap away. */}
       <PropertyFold
         label={t('findings.properties.moreDetails', 'Asset, dates and more')}
@@ -482,14 +507,6 @@ export function FindingProperties({
               </span>
             </span>
           </PropertyRow>
-          {finding.lastSeenAt &&
-            finding.lastSeenAt.slice(0, 10) !== finding.discoveredAt.slice(0, 10) && (
-              <PropertyRow label={t('findings.properties.lastSeen', 'Last seen')}>
-                <span className="tabular-nums" title={finding.lastSeenAt}>
-                  {formatDate(finding.lastSeenAt, locale)}
-                </span>
-              </PropertyRow>
-            )}
           {(finding.occurrenceCount ?? 0) > 1 && (
             <PropertyRow label={t('findings.properties.seenIn', 'Seen in')}>
               <span className="tabular-nums">
