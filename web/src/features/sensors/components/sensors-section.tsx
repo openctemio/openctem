@@ -1236,6 +1236,7 @@ export function SensorsSection({ title: titleProp }: SensorsSectionProps) {
           <SettleSignal pending={(isLoading && !sensorsData) || zonesPending} />
           {ready && (
             <SensorSummary
+              canWrite={canWriteSensors}
               summary={listSummary(scopedSensors, zones, now, thresholds)}
               zones={zones.length}
               now={now}

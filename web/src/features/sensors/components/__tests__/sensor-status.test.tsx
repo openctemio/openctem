@@ -61,7 +61,10 @@ describe('sensor status', () => {
   it('says since when a sensor has been offline', () => {
     const el = show({ state: 'offline', display_state: 'offline' })
     expect(el).toHaveTextContent('Offline')
-    expect(el).toHaveTextContent(/Since Oct 29, 2026, 2d/)
+    const line = el.querySelector('[data-slot="sensor-state-detail"]')
+    expect(line).toHaveTextContent('For 2 days')
+    // The full date and time on hover.
+    expect(line?.getAttribute('title')).toMatch(/Oct 29, 2026/)
   })
 
   it('uses the message of the API for a reason newer than this page', () => {

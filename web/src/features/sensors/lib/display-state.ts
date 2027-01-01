@@ -64,7 +64,14 @@ export function sortForList(
 export type ListSummary =
   | { kind: 'none' }
   /** A zone no sensor can scan now: the one thing said first. */
-  | { kind: 'zone_down'; zones: string[]; sensor: Sensor | null; others: number }
+  // `offline` and `attention` count the sensors besides the one named.
+  | {
+      kind: 'zone_down'
+      zones: string[]
+      sensor: Sensor | null
+      offline: number
+      attention: number
+    }
   | { kind: 'offline'; offline: Sensor[]; total: number; attention: number }
   | { kind: 'attention'; count: number }
   | { kind: 'all_good'; working: number; zones: number; paused: number; connecting: number }
@@ -97,12 +104,12 @@ export function listSummary(
   if (uncovered.length > 0) {
     // The sensor to repair: the first of the first such zone, in list order.
     const named = rows.find((r) => uncovered[0].sensor_ids.includes(r.sensor.id))
-    const counted = named && (named.state === 'offline' || named.state === 'needs_attention')
     return {
       kind: 'zone_down',
       zones: uncovered.map((z) => z.name),
       sensor: named?.sensor ?? null,
-      others: offline.length + attention - (counted ? 1 : 0),
+      offline: offline.length - (named?.state === 'offline' ? 1 : 0),
+      attention: attention - (named?.state === 'needs_attention' ? 1 : 0),
     }
   }
   if (offline.length > 0) return { kind: 'offline', offline, total: rows.length, attention }

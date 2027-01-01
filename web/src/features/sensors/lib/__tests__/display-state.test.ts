@@ -114,13 +114,20 @@ describe('listSummary', () => {
       kind: 'zone_down',
       zones: ['Recovery'],
       sensor: { name: 'du-phong-01' },
-      others: 1,
+      offline: 0,
+      attention: 1,
     })
   })
 
   it('says a zone has no sensor', () => {
     const got = listSummary([sensor('a')], [zone('HCM', 'a'), zone('Lab')], NOW)
-    expect(got).toMatchObject({ kind: 'zone_down', zones: ['Lab'], sensor: null, others: 0 })
+    expect(got).toMatchObject({
+      kind: 'zone_down',
+      zones: ['Lab'],
+      sensor: null,
+      offline: 0,
+      attention: 0,
+    })
   })
 
   it('counts 10 of 14 offline while every zone still has a sensor', () => {
@@ -186,7 +193,8 @@ describe('listSummary: zones with no sensor that can scan', () => {
       kind: 'zone_down',
       zones: ['DMZ'],
       sensor: { name: 'dmz-01' },
-      others: 2,
+      offline: 1,
+      attention: 1,
     })
   })
 
@@ -219,6 +227,37 @@ describe('listSummary: zones with no sensor that can scan', () => {
   it('covers a zone with one good sensor left', () => {
     const rows = [cannot('dmz-01'), sensor('dmz-02', { can_scan: true }), offline('stray')]
     expect(listSummary(rows, [dmz], NOW)).toMatchObject({ kind: 'offline', attention: 1 })
+  })
+})
+
+// The sentence and the list's state filter count the same sensors.
+describe('listSummary: counts equal the filter counts', () => {
+  const rows = [
+    offline('a', undefined, { can_scan: false }),
+    offline('b'),
+    offline('c'),
+    sensor('d', { display_state: 'needs_attention', can_scan: false }),
+    sensor('e', { display_state: 'needs_attention' }),
+    sensor('f'),
+  ]
+  const filtered = (state: string) => rows.filter((s) => displayOf(s, NOW).state === state).length
+
+  it.each([
+    ['an offline sensor', 'a'],
+    ['a sensor that needs attention', 'd'],
+  ])('when the sentence names %s of the zone', (_, id) => {
+    const got = listSummary(rows, [zone('Z', id)], NOW)
+    if (got.kind !== 'zone_down') throw new Error(got.kind)
+    const named = displayOf(got.sensor as Sensor, NOW).state
+    expect(got.offline + (named === 'offline' ? 1 : 0)).toBe(filtered('offline'))
+    expect(got.attention + (named === 'needs_attention' ? 1 : 0)).toBe(filtered('needs_attention'))
+  })
+
+  it('when no zone is down', () => {
+    const got = listSummary(rows, [], NOW)
+    if (got.kind !== 'offline') throw new Error(got.kind)
+    expect(got.offline).toHaveLength(filtered('offline'))
+    expect(got.attention).toBe(filtered('needs_attention'))
   })
 })
 

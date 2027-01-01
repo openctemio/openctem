@@ -5,25 +5,12 @@ import { AlertCircle, AlertTriangle, CheckCircle2 } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { useTranslation } from '@/context/i18n-provider'
-import { formatNumber } from '@/lib/app-locale'
 import type { Sensor } from '@/lib/api/sensor-types'
 import { cn } from '@/lib/utils'
 
 import { displayOf, type ListSummary } from '../lib/display-state'
-import type { Tr } from '../lib/format'
+import { ageWords, type Tr } from '../lib/format'
 import type { FleetThresholds } from '../lib/sensor-state'
-
-/** "2 days", "3 hours", "5 minutes": how long, in whole words. */
-function ageWords(iso: string, now: number): string {
-  const seconds = Math.max(0, (now - new Date(iso).getTime()) / 1000)
-  const [value, unit] =
-    seconds >= 86_400
-      ? [seconds / 86_400, 'day']
-      : seconds >= 3600
-        ? [seconds / 3600, 'hour']
-        : [Math.max(1, seconds / 60), 'minute']
-  return formatNumber(Math.floor(value), { style: 'unit', unit, unitDisplay: 'long' })
-}
 
 /** What is wrong with the sensor the sentence names. */
 function sensorSentence(
@@ -59,6 +46,8 @@ interface SensorSummaryProps {
   zones: number
   now: number
   thresholds?: FleetThresholds
+  /** Someone who may change sensors is offered to fix one, others to open it. */
+  canWrite: boolean
   onOpenSensor: (sensor: Sensor) => void
   /** Left out for someone who may not read scan zones. */
   onOpenZones?: () => void
@@ -75,6 +64,7 @@ export function SensorSummary({
   zones,
   now,
   thresholds,
+  canWrite,
   onOpenSensor,
   onOpenZones,
   onShowAttention,
@@ -85,8 +75,25 @@ export function SensorSummary({
   let head: string
   let rest: string[] = []
   let action: { label: string; run: () => void } | null = null
-  const more = (count: number) =>
-    count > 0 ? [t('sensors.summary.more', undefined, { count })] : []
+  // Each state by its own word, as the list's filter counts them; no zeros.
+  const alsoWrong = (offline: number, attention: number, named?: Sensor | null) => {
+    const another = named && displayOf(named, now, thresholds).state === 'offline'
+    const parts = (
+      [
+        [another ? 'lostOthers' : 'lost', offline],
+        ['more', attention],
+      ] as const
+    )
+      .filter(([, count]) => count > 0)
+      .map(([key, count]) => t(`sensors.summary.${key}`, undefined, { count }))
+    return parts.length ? [`${parts.join(', ')}.`] : []
+  }
+  const fix = (sensor: Sensor) => ({
+    label: t(canWrite ? 'sensors.summary.fix' : 'sensors.summary.open', undefined, {
+      name: sensor.name,
+    }),
+    run: () => onOpenSensor(sensor),
+  })
 
   if (summary.kind === 'all_good') {
     const parts = (
@@ -106,13 +113,12 @@ export function SensorSummary({
     head = others.length
       ? t('sensors.summary.zoneDown.more', undefined, { zone, count: others.length })
       : t('sensors.summary.zoneDown.one', undefined, { zone })
-    rest = [sensorSentence(summary.sensor, now, thresholds, t), ...more(summary.others)]
-    const sensor = summary.sensor
-    if (sensor) {
-      action = {
-        label: t('sensors.summary.fix', undefined, { name: sensor.name }),
-        run: () => onOpenSensor(sensor),
-      }
+    rest = [
+      sensorSentence(summary.sensor, now, thresholds, t),
+      ...alsoWrong(summary.offline, summary.attention, summary.sensor),
+    ]
+    if (summary.sensor) {
+      action = fix(summary.sensor)
     } else if (onOpenZones) {
       action = { label: t('sensors.summary.openZones'), run: onOpenZones }
     }
@@ -125,13 +131,13 @@ export function SensorSummary({
           count: summary.offline.length,
           total: summary.total,
         })
-    rest = [...(zones > 0 ? [t('sensors.summary.zonesHold')] : []), ...more(summary.attention)]
+    rest = [
+      ...(zones > 0 ? [t('sensors.summary.zonesHold')] : []),
+      ...alsoWrong(0, summary.attention),
+    ]
     action =
       one && summary.attention === 0
-        ? {
-            label: t('sensors.summary.fix', undefined, { name: only.name }),
-            run: () => onOpenSensor(only),
-          }
+        ? fix(only)
         : { label: t('sensors.summary.show'), run: onShowAttention }
   } else {
     head = t('sensors.summary.attention', undefined, { count: summary.count })
@@ -158,15 +164,18 @@ export function SensorSummary({
           (summary.kind === 'offline' || summary.kind === 'attention') && '!text-warning'
         )}
       />
-      <AlertDescription className="flex max-w-none flex-wrap items-center justify-between gap-x-4 gap-y-2 space-y-0">
+      <AlertDescription className="flex max-w-none flex-wrap items-start justify-between gap-x-4 gap-y-2 space-y-0">
         <p className="max-w-(--line-max)">
           <strong className="font-medium">{head}</strong>
           {rest.length > 0 && ` ${rest.join(' ')}`}
         </p>
         {action && (
-          <Button variant="outline" size="sm" onClick={action.run}>
-            {action.label}
-          </Button>
+          // The text stays on the icon's line; the taller button hangs around it.
+          <span className="flex sm:-my-1.5">
+            <Button variant="outline" size="sm" onClick={action.run}>
+              {action.label}
+            </Button>
+          </span>
         )}
       </AlertDescription>
     </Alert>

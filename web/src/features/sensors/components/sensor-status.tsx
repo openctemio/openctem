@@ -2,13 +2,13 @@
 
 import { useTranslation } from '@/context/i18n-provider'
 import { TonePill, type PillTone } from '@/features/shared/components/tone-pill'
-import { formatDate, formatTime } from '@/lib/app-locale'
+import { formatDateTime, formatTime } from '@/lib/app-locale'
 import type { Sensor, SensorDisplayState } from '@/lib/api/sensor-types'
 import { cn } from '@/lib/utils'
 
 import { displayOf } from '../lib/display-state'
 import type { ReleaseChannel } from '../lib/fleet'
-import { agoShort, type Tr } from '../lib/format'
+import { ageWords, type Tr } from '../lib/format'
 import { sensorFacts, sensorReason, VERSION_FACT_KEYS } from '../lib/sensor-facts'
 import { stateDescription, stateLabel, type FleetThresholds } from '../lib/sensor-state'
 import { sensorStateDetail } from './sensor-state-badge'
@@ -38,20 +38,19 @@ function reasonWords(sensor: Sensor, code: string, t: Tr): string | null {
   return text === '-' ? null : text
 }
 
-/** "Since Dec 28, 2026, 2d ago", or the time of day for something from today. */
+/** "For 2 days", or the time of day for something from today. */
 function offlineSince(iso: string, now: number, t: Tr): string {
   const at = new Date(iso)
   if (at.toDateString() === new Date(now).toDateString()) {
     return t('sensors.status.sinceToday', 'Since {time} today', { time: formatTime(at) })
   }
-  return t('sensors.status.since', 'Since {date}, {ago}', {
-    date: formatDate(at),
-    ago: agoShort(iso, now, t),
-  })
+  return t('sensors.status.since', 'For {age}', { age: ageWords(iso, now) })
 }
 
 interface StatusLine {
   text: string
+  /** The full date and time behind "for 2 days". */
+  hover?: string
   /** Set only against an older API, which keeps the coloured facts it had. */
   tone?: 'warning' | 'destructive'
   slot: 'sensor-reason' | 'sensor-state-detail'
@@ -75,7 +74,11 @@ export function sensorStatus(sensor: Sensor, { now, thresholds, channel }: Statu
       : null
     if (words) line = { text: words, slot: 'sensor-reason' }
     else if (display.state === 'offline' && sensor.last_seen_at) {
-      line = { text: offlineSince(sensor.last_seen_at, now, t), slot: 'sensor-state-detail' }
+      line = {
+        text: offlineSince(sensor.last_seen_at, now, t),
+        hover: formatDateTime(new Date(sensor.last_seen_at)),
+        slot: 'sensor-state-detail',
+      }
     }
   } else {
     const fact = sensorReason(
@@ -105,7 +108,7 @@ export function sensorStatus(sensor: Sensor, { now, thresholds, channel }: Statu
 /** Everything the API said, for the hover text of a status. */
 export function statusHover(sensor: Sensor, line: StatusLine | null): string | undefined {
   const messages = (sensor.health_reasons ?? []).map((r) => r.message)
-  const all = messages.length ? messages : line ? [line.text] : []
+  const all = messages.length ? messages : line ? [line.hover ?? line.text] : []
   return all.join('\n') || undefined
 }
 
@@ -135,6 +138,7 @@ export function SensorStatusLine({
   return (
     <span
       data-slot={line.slot}
+      title={line.hover}
       className={cn(
         'block whitespace-normal break-words',
         className,
