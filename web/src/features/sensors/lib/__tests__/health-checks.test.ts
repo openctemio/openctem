@@ -341,7 +341,10 @@ describe('sensorHealthChecks', () => {
       )
     )
     expect(c.setup).toMatchObject({ status: 'warning' })
-    expect(c.posture).toMatchObject({ status: 'warning', text: 'Too old to follow rules set on its host' })
+    expect(c.posture).toMatchObject({
+      status: 'warning',
+      text: 'Too old to follow rules set on its host',
+    })
     expect(byKey(sensorHealthChecks(sensor({ config_health: 'ok' }), ctx)).setup).toBeUndefined()
   })
 })
