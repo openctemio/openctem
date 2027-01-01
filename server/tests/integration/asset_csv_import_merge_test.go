@@ -277,11 +277,11 @@ func TestAssetCSVImport_OverTheRowLimit(t *testing.T) {
 	r := newCSVRig(t)
 	var b strings.Builder
 	b.WriteString("name,type\nfirst.big.example.com,subdomain\n")
-	for range 100000 {
+	for range 25000 {
 		b.WriteString(",\n")
 	}
 	res, err := r.imp.ImportCSVAssets(context.Background(), r.tenant.String(), strings.NewReader(b.String()))
-	if err == nil || !strings.Contains(err.Error(), "100000") || !strings.Contains(err.Error(), "nothing was imported") {
+	if err == nil || !strings.Contains(err.Error(), "25000") || !strings.Contains(err.Error(), "nothing was imported") {
 		t.Fatalf("err = %v, result = %+v", err, res)
 	}
 	if n := countAssets(t, r.db, r.tenant); n != 0 {

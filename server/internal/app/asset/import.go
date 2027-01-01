@@ -64,9 +64,11 @@ const (
 	// importTimeReserve is the request time kept to finish a batch and answer.
 	// An import with less left stops and says what it wrote.
 	importTimeReserve = 3 * time.Second
-	// maxImportRows bounds one file. A longer one is refused before anything
-	// is written: sending it again could never get past the limit.
-	maxImportRows = 100000
+	// maxImportRows bounds one file; a longer one is refused before anything
+	// is written. A file sent again first goes over the rows already done
+	// (about 0.5 ms each on a busy machine), so every row of the longest file
+	// must fit in half of the request time, or it could never be finished.
+	maxImportRows = 25000
 	// importSourceName names this importer on what it records.
 	importSourceName = "csv"
 	// columnCriticality is the column, and the field a conflict names.

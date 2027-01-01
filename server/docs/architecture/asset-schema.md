@@ -537,7 +537,7 @@ A tag is governing when an enabled team access rule (tag match), scan approval r
 
 ## CSV import
 
-`POST /api/v1/assets/import/csv` (`assets:write` and `assets:import`, body at most 50 MB and 100000 rows).
+`POST /api/v1/assets/import/csv` (`assets:write` and `assets:import`, body at most 50 MB and 25000 rows).
 
 Columns: `name` and `type` (required), `sub_type`, `description`, `tags` (separated by `;`, or by `,` in a cell without `;`), `properties` (a JSON object), `criticality` (`critical`, `high`, `medium`, `low`, `none`), `owner` (stored as the owner reference; an e-mail of a member also makes that member an owner, which grants no access). Other columns are listed in `columns_ignored`.
 
@@ -556,7 +556,7 @@ Every handled row is counted once: `rows_read` = `assets_created` + `assets_upda
 
 - The body is read completely before the first write. An upload that breaks off, or a file over the row limit, imports nothing.
 - Rows are written in batches of 500, new assets in one transaction each, with the organization's asset limit applied per batch. A batch the database refuses is written row by row, so the error names the row.
-- With less than 3 seconds of request time left the import stops and answers 503 `IMPORT_UNFINISHED`; `details` holds the result so far. Sending the same file again continues where it stopped. The audit entry is recorded as failed, with the counts.
+- With less than 3 seconds of request time left the import stops and answers 503 `IMPORT_UNFINISHED`; `details` holds the result so far. Sending the same file again continues where it stopped: the row limit keeps the rows already done small enough to go over within one request. The audit entry is recorded as failed, with the counts.
 
 Not done by an import: matching an asset by IP address or host name (names only), and a `creator` access grant for a restricted member who imports.
 
