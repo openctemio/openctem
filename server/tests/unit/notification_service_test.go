@@ -108,6 +108,14 @@ func (m *mockNotificationRepo) List(_ context.Context, tenantID, userID shared.I
 	}, nil
 }
 
+func (m *mockNotificationRepo) VisibleNoticeAssets(context.Context, shared.ID, []notification.ID, *shared.DataScope) (map[notification.ID][]notification.NoticeAsset, error) {
+	return nil, nil
+}
+
+func (m *mockNotificationRepo) AssetSetViewers(context.Context, *notification.Notification) ([]notification.AssetViewers, error) {
+	return nil, nil
+}
+
 // ListRecipients mirrors the postgres implementation: the audience's members,
 // filtered by each member's stored preferences.
 func (m *mockNotificationRepo) ListRecipients(_ context.Context, n *notification.Notification) ([]shared.ID, error) {

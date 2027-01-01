@@ -358,7 +358,10 @@ A sensor that reports every name of its task as dead can only park those
 names: the assets and their pairs stay, the recheck is bounded, and a
 resolution that answers brings them back.
 
-**HTTP probe on names.** A subdomain is probed only when it resolves and
+**HTTP probe on names.** A root domain (`domain`) gets the port scan and
+the web probe on the same conditions, pacing and gates as a subdomain, so
+a site served on the apex name is checked too: one more target per root.
+A name (subdomain or root domain) is probed only when it resolves and
 is worth a probe (`web_port_or_unscanned`): an address it resolves to has
 an active open port that may carry a web service (the web port set, the
 alternate web ports such as 2083, 7443, 10443, any port 8000-8999, or any

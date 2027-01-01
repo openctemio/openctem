@@ -9,9 +9,8 @@ import (
 
 	"github.com/openctemio/openctem/server/pkg/domain/aianalysis"
 
-	_ "github.com/lib/pq"
-
 	"github.com/openctemio/openctem/server/internal/config"
+	"github.com/openctemio/openctem/server/internal/infra/dbtrace"
 )
 
 // DB wraps sql.DB with additional functionality.
@@ -19,9 +18,24 @@ type DB struct {
 	*sql.DB
 }
 
+// Option changes how New opens a pool.
+type Option func(*options)
+
+type options struct{ tracer *dbtrace.Tracer }
+
+// WithTracer logs the pool's slow calls through t.
+func WithTracer(t *dbtrace.Tracer) Option {
+	return func(o *options) { o.tracer = t }
+}
+
 // New creates a new database connection.
-func New(cfg *config.DatabaseConfig) (*DB, error) {
-	db, err := sql.Open("postgres", cfg.DSN())
+func New(cfg *config.DatabaseConfig, opts ...Option) (*DB, error) {
+	var o options
+	for _, opt := range opts {
+		opt(&o)
+	}
+	// Every pool is measured: requests log their database calls and time.
+	db, err := dbtrace.Open(cfg.DSN(), o.tracer)
 	if err != nil {
 		return nil, fmt.Errorf("failed to open database: %w", err)
 	}
