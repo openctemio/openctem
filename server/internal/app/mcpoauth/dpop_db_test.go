@@ -101,7 +101,7 @@ func TestDPoPBoundGrant(t *testing.T) {
 	}
 
 	auth := func(scheme, proof string) error {
-		_, err := svc.AuthenticateAccessToken(ctx, tok.AccessToken, "198.51.100.1", mcpoauth.DPoPRequest{Scheme: scheme, Proof: proof, Method: "POST"})
+		_, err := svc.AuthenticateAccessToken(ctx, tok.AccessToken, "198.51.100.1", nil, mcpoauth.DPoPRequest{Scheme: scheme, Proof: proof, Method: "POST"})
 		return err
 	}
 	good := key.proof("POST", resource, tok.AccessToken)
@@ -148,7 +148,7 @@ func TestBearerTokenCannotClaimDPoP(t *testing.T) {
 		t.Fatalf("%+v %v", tok, oerr)
 	}
 	key := newDPoPKey(t)
-	_, err := svc.AuthenticateAccessToken(context.Background(), tok.AccessToken, "198.51.100.1",
+	_, err := svc.AuthenticateAccessToken(context.Background(), tok.AccessToken, "198.51.100.1", nil,
 		mcpoauth.DPoPRequest{Scheme: "DPoP", Proof: key.proof("POST", resource, tok.AccessToken), Method: "POST"})
 	if !errors.Is(err, mcpoauth.ErrDPoP) {
 		t.Fatalf("bearer token under the DPoP scheme: %v", err)
@@ -166,7 +166,7 @@ func TestPolicyRequiresDPoP(t *testing.T) {
 	}
 	h.policies[h.tenant] = tenantdom.MCPSettings{RequireDPoP: true}
 	// An existing bearer connection stops working.
-	if _, err := svc.AuthenticateAccessToken(ctx, bearer.AccessToken, "198.51.100.1", mcpoauth.DPoPRequest{Scheme: "Bearer", Method: "POST"}); err == nil {
+	if _, err := svc.AuthenticateAccessToken(ctx, bearer.AccessToken, "198.51.100.1", nil, mcpoauth.DPoPRequest{Scheme: "Bearer", Method: "POST"}); err == nil {
 		t.Fatal("bearer token works under require_dpop")
 	}
 	// A new code exchange without a proof is refused; with one it works.

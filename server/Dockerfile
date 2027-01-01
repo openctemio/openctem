@@ -124,6 +124,7 @@ ARG BUILD_TIME=""
 #                          form (a dry run by default; -revert undoes renames)
 #     receipt-reattribute  moves the receipts of auto-released quarantine items
 #                          back to their sensor (a dry run by default)
+#     sla-correct          puts back SLA deadlines a fault of the platform moved
 #     finding-practice     sets the practice of findings stored before practices
 #                          existed (a dry run by default, aggregates only)
 #     finding-source-backfill  gives findings stored before per-source
@@ -187,7 +188,7 @@ RUN echo 'openctem:x:1000:1000:openctem:/app:/sbin/nologin' >> /out/etc/passwd \
  && chmod 0770 /out/signer-run \
  && chmod 0755 /out/signer-pub \
  && mkdir -p /out/tool-links \
- && for t in bootstrap-admin refingerprint repomerge ci-trust-scope-plan asset-canonical receipt-reattribute finding-practice finding-source-backfill compliance-checks provider-addresses recovery-kit open-work-recount; do ln -s server /out/tool-links/$t; done
+ && for t in bootstrap-admin refingerprint repomerge ci-trust-scope-plan asset-canonical receipt-reattribute finding-practice finding-source-backfill compliance-checks provider-addresses recovery-kit sla-correct open-work-recount; do ln -s server /out/tool-links/$t; done
 
 # -----------------------------------------------------------------------------
 # Production stage

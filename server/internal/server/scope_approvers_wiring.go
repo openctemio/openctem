@@ -36,14 +36,14 @@ type scopeTOTP struct {
 
 var _ scopeapp.TOTPVerifier = scopeTOTP{}
 
-func (v scopeTOTP) VerifyFreshTOTP(ctx context.Context, userID, code string) error {
+func (v scopeTOTP) VerifyFreshTOTP(ctx context.Context, userID, tenantID, code string) error {
 	if code == "" {
 		if v.reverify == nil {
 			return scopedom.ErrSelfApprovalBadCode
 		}
 		return stepup.Require(ctx, v.reverify, userID, stepup.TierCritical)
 	}
-	err := v.auth.VerifyFreshTOTP(ctx, userID, code)
+	err := v.auth.VerifyFreshTOTP(ctx, userID, tenantID, code)
 	switch {
 	case err == nil:
 		return nil
@@ -286,14 +286,14 @@ type freshTOTP struct {
 	reverify shared.RecentAuthGate
 }
 
-func (v freshTOTP) VerifyFreshTOTP(ctx context.Context, userID, code string) error {
+func (v freshTOTP) VerifyFreshTOTP(ctx context.Context, userID, tenantID, code string) error {
 	if code == "" {
 		if v.reverify == nil {
 			return v.badCode
 		}
 		return stepup.Require(ctx, v.reverify, userID, stepup.TierCritical)
 	}
-	err := v.auth.VerifyFreshTOTP(ctx, userID, code)
+	err := v.auth.VerifyFreshTOTP(ctx, userID, tenantID, code)
 	switch {
 	case err == nil:
 		return nil

@@ -23,9 +23,9 @@ import {
   TRIED_VERSIONS,
   type ApplicationId,
 } from '../lib/client-setup'
+import { DEFAULT_NAME } from '../lib/connection-name'
 import type { Installation } from '../lib/installation'
 import { triedElsewhere } from '../lib/other-machine'
-import { SERVER_NAME } from '../lib/server-name'
 import { ApplicationList } from './application-list'
 import { ConnectionTest } from './connection-test'
 import { InstallationAddress } from './installation-address'
@@ -38,7 +38,6 @@ import {
   NotTriedElsewhere,
   PasteSignIn,
 } from './other-machine'
-import { OrganizationStep, ServerNameContext, useServerName } from './organization-choice'
 import { RegisteredWay, useRegisteredId, type RegisterAccess } from './registered-way'
 import { Folded, NextButton, Text } from './setup-parts'
 import { SnippetBlock } from './snippet-block'
@@ -47,13 +46,15 @@ import { TrustCertificate } from './trust-certificate'
 
 interface ClientSetupProps {
   installation: Installation
-  /** For a person in several organizations: the name of this one's connection. */
-  serverName?: string
   /** Names of the person's applications that have to be connected again. */
   toReconnect?: string[]
   /** Who may register an application that does not describe itself. */
   access: RegisterAccess
   mcpOff?: boolean
+  /** The name the application keeps the connection under. */
+  connection?: string
+  /** The chosen organization, for a person in several: the steps name it. */
+  organization?: string
   /** The organization lets people sign in with a code. */
   codeAllowed?: boolean
   /** Counts how often the person was led straight to the sign-in. */
@@ -118,10 +119,11 @@ export function SkillsDownload({ skills }: { skills?: readonly string[] }) {
  */
 export function ClientSetup({
   installation,
-  serverName,
   toReconnect,
   access,
   mcpOff = false,
+  connection = DEFAULT_NAME,
+  organization,
   codeAllowed = true,
   signInAgain = 0,
   onTrouble,
@@ -143,67 +145,67 @@ export function ClientSetup({
     return APPLICATION_NAMES[a]
   }
   return (
-    <ServerNameContext value={serverName ?? SERVER_NAME}>
-      <div className="grid items-start gap-5 lg:grid-cols-[17rem_minmax(0,1fr)] lg:grid-rows-[auto_1fr]">
-        <Card>
-          <CardContent>
-            <ApplicationList
-              applications={LISTED.map((a) => ({
-                id: a,
-                name: nameOf(a),
-                fromInternet: FROM_INTERNET.includes(a),
-              }))}
-              value={id}
-              onChange={choose}
-              limit={
-                installation.unreachable ??
-                (installation.privateCA.length > 0 ? 'certificate' : undefined)
-              }
+    <div className="grid items-start gap-5 lg:grid-cols-[17rem_minmax(0,1fr)] lg:grid-rows-[auto_1fr]">
+      <Card>
+        <CardContent>
+          <ApplicationList
+            applications={LISTED.map((a) => ({
+              id: a,
+              name: nameOf(a),
+              fromInternet: FROM_INTERNET.includes(a),
+            }))}
+            value={id}
+            onChange={choose}
+            limit={
+              installation.unreachable ??
+              (installation.privateCA.length > 0 ? 'certificate' : undefined)
+            }
+          />
+        </CardContent>
+      </Card>
+      <Card className="lg:row-span-2">
+        <CardContent className="space-y-6">
+          {!FROM_INTERNET.includes(id) && (
+            <MachineChoice
+              name={nameOf(id)}
+              value={machine}
+              onChange={(m) => {
+                setMachine(m)
+                setChosenAt(signInAgain)
+              }}
             />
-          </CardContent>
-        </Card>
-        <Card className="lg:row-span-2">
-          <CardContent className="space-y-6">
-            {serverName && <OrganizationStep />}
-            {!FROM_INTERNET.includes(id) && (
-              <MachineChoice
-                name={nameOf(id)}
-                value={machine}
-                onChange={(m) => {
-                  setMachine(m)
-                  setChosenAt(signInAgain)
-                }}
-              />
-            )}
-            {machine === 'here' || FROM_INTERNET.includes(id) || triedElsewhere(id) ? (
-              <ApplicationSteps
-                key={`${id} ${machine} ${signInAgain}`}
-                id={id}
-                name={nameOf(id)}
-                machine={machine}
-                installation={installation}
-                toReconnect={toReconnect}
-                access={access}
-                mcpOff={mcpOff}
-                codeAllowed={codeAllowed}
-                startAtSignIn={signInAgain > chosenAt}
-                onTrouble={onTrouble}
-                onOtherMachine={onOtherMachine}
-              />
-            ) : (
-              <NotTriedElsewhere
-                name={nameOf(id)}
-                endpoint={installation.endpoint}
-                deviceUrl={installation.deviceUrl}
-                codeAllowed={codeAllowed}
-                onUseTried={() => choose('claude-code')}
-              />
-            )}
-          </CardContent>
-        </Card>
-        {children}
-      </div>
-    </ServerNameContext>
+          )}
+          {machine === 'here' || FROM_INTERNET.includes(id) || triedElsewhere(id) ? (
+            <ApplicationSteps
+              key={`${id} ${machine} ${signInAgain}`}
+              id={id}
+              name={nameOf(id)}
+              machine={machine}
+              installation={installation}
+              toReconnect={toReconnect}
+              access={access}
+              mcpOff={mcpOff}
+              connection={connection}
+              organization={organization}
+              codeAllowed={codeAllowed}
+              startAtSignIn={signInAgain > chosenAt}
+              onTrouble={onTrouble}
+              onOtherMachine={onOtherMachine}
+            />
+          ) : (
+            <NotTriedElsewhere
+              name={nameOf(id)}
+              endpoint={installation.endpoint}
+              deviceUrl={installation.deviceUrl}
+              connection={connection}
+              codeAllowed={codeAllowed}
+              onUseTried={() => choose('claude-code')}
+            />
+          )}
+        </CardContent>
+      </Card>
+      {children}
+    </div>
   )
 }
 
@@ -215,11 +217,13 @@ function ApplicationSteps({
   toReconnect,
   access,
   mcpOff,
+  connection = DEFAULT_NAME,
+  organization,
   codeAllowed = true,
   startAtSignIn,
   onTrouble,
   onOtherMachine,
-}: Omit<ClientSetupProps, 'children' | 'signInAgain' | 'serverName'> & {
+}: Omit<ClientSetupProps, 'children' | 'signInAgain'> & {
   id: ListedId
   name: string
   machine: Machine
@@ -240,27 +244,47 @@ function ApplicationSteps({
     startAtSignIn ? first : undefined
   )
   const registeredId = useRegisteredId(access, id === 'opencode' ? name : undefined)
-  const server = useServerName()
-  const code = buildSetup(endpoint, registeredId, server)[id]
+  const code = buildSetup(endpoint, registeredId, connection)[id]
   // Connections made before each organization had its own carry the plain name.
   const earlier = buildSetup(endpoint)[id].removeConnection
   const commands = t('mcp.connect.commands', 'Commands')
   const config = t('mcp.connect.configuration', 'Configuration')
-  const address = <SnippetBlock label={t('mcp.connect.address', 'Address')} code={endpoint} />
+  const address = (
+    <SnippetBlock
+      label={
+        organization
+          ? t('mcp.connect.addressOf', 'Copy the address of {org}', { org: organization })
+          : t('mcp.connect.address', 'Address')
+      }
+      code={endpoint}
+    />
+  )
+
+  const mustSay = organization && (
+    <Text>
+      {t('mcp.connect.pageMustSay', 'The page that opens must say {org}.', { org: organization })}
+    </Text>
+  )
 
   const connectText: Record<ListedId, string> = {
     'claude-code': t(
       'mcp.connect.claudeCode.step',
       'Run these on the computer where your browser is, in bash, zsh or PowerShell 7.3 or later. The second command opens the sign-in page: it shows what the application may do, and you allow it or not.'
     ),
-    'claude-app': t(
-      'mcp.setup.claudeApp.connect',
-      'Open Customize, Connectors, choose Add custom connector and paste this address. Then choose Connect. Claude calls the address from the internet, so it must be reachable from there.'
-    ),
+    'claude-app': organization
+      ? t(
+          'mcp.setup.claudeApp.connectNamed',
+          'Open Customize, Connectors, choose Add custom connector. Name it {product} {org}, paste this address, then choose Connect. Claude calls the address from the internet, so it must be reachable from there.',
+          { org: organization }
+        )
+      : t(
+          'mcp.setup.claudeApp.connect',
+          'Open Customize, Connectors, choose Add custom connector and paste this address. Then choose Connect. Claude calls the address from the internet, so it must be reachable from there.'
+        ),
     codex: t(
       'mcp.setup.codex.connect',
-      'Run this in a terminal. Codex opens the sign-in page, where you choose how much it may do. To sign in again later, run codex mcp login {server} --scopes mcp:read,mcp:write.',
-      { server }
+      'Run this in a terminal. Codex opens the sign-in page, where you choose how much it may do. To sign in again later, run codex mcp login {connection} --scopes mcp:read,mcp:write.',
+      { connection }
     ),
     cursor: t(
       'mcp.connect.cursor.step',
@@ -276,8 +300,8 @@ function ApplicationSteps({
     ),
     gemini: t(
       'mcp.setup.gemini.connect',
-      'Add this to ~/.gemini/settings.json. Then start gemini and type /mcp auth {server} to sign in.',
-      { server }
+      'Add this to ~/.gemini/settings.json. Then start gemini and type /mcp auth {connection} to sign in.',
+      { connection }
     ),
     opencode: t(
       'mcp.setup.opencode.connect',
@@ -289,8 +313,8 @@ function ApplicationSteps({
     ),
     goose: t(
       'mcp.setup.goose.connect',
-      'Run goose configure, choose Add Extension, then Remote Extension (Streamable HTTP), and enter the name {server} and this address. goose opens the sign-in page when it connects.',
-      { server }
+      'Run goose configure, choose Add Extension, then Remote Extension (Streamable HTTP), and enter the name {connection} and this address. goose opens the sign-in page when it connects.',
+      { connection }
     ),
     other: t(
       'mcp.setup.other.connect',
@@ -346,20 +370,20 @@ function ApplicationSteps({
       'mcp.setup.claudeApp.remove',
       'Remove the skills and the connector under Customize.'
     ),
-    cursor: t('mcp.setup.removeEntry', 'Take the entry {server} out of {file}.', {
-      server,
+    cursor: t('mcp.setup.removeEntry', 'Take the entry {connection} out of {file}.', {
+      connection,
       file: '~/.cursor/mcp.json',
     }),
-    vscode: t('mcp.setup.removeEntry', 'Take the entry {server} out of {file}.', {
-      server,
+    vscode: t('mcp.setup.removeEntry', 'Take the entry {connection} out of {file}.', {
+      connection,
       file: '~/.copilot/mcp-config.json',
     }),
-    opencode: t('mcp.setup.removeEntry', 'Take the entry {server} out of {file}.', {
-      server,
+    opencode: t('mcp.setup.removeEntry', 'Take the entry {connection} out of {file}.', {
+      connection,
       file: '~/.config/opencode/opencode.jsonc',
     }),
-    kiro: t('mcp.setup.removeEntry', 'Take the entry {server} out of {file}.', {
-      server,
+    kiro: t('mcp.setup.removeEntry', 'Take the entry {connection} out of {file}.', {
+      connection,
       file: '~/.kiro/settings/mcp.json',
     }),
     goose: t('mcp.setup.goose.remove', 'Remove the connection with goose configure.'),
@@ -491,10 +515,16 @@ function ApplicationSteps({
               <SnippetBlock label={commands} code={earlier} />
             </div>
           )}
+          {elsewhere && elsewhere !== 'opencode' && mustSay}
           {elsewhere === 'claude-code' ? (
-            <ClaudeSignIn endpoint={endpoint} deviceUrl={deviceUrl} codeAllowed={codeAllowed} />
+            <ClaudeSignIn
+              endpoint={endpoint}
+              deviceUrl={deviceUrl}
+              connection={connection}
+              codeAllowed={codeAllowed}
+            />
           ) : elsewhere === 'codex' ? (
-            <PasteSignIn id="codex" endpoint={endpoint} />
+            <PasteSignIn id="codex" endpoint={endpoint} connection={connection} />
           ) : (
             <>
               <Text>
@@ -505,6 +535,7 @@ function ApplicationSteps({
                     )
                   : connectText[id]}
               </Text>
+              {mustSay}
               {id === 'opencode' && (
                 <SnippetBlock
                   label={t('mcp.own.returnAddress', 'Return address')}
@@ -513,7 +544,7 @@ function ApplicationSteps({
               )}
               {code.config && <SnippetBlock label={config} code={code.config} />}
               {elsewhere ? (
-                <ForwardSignIn endpoint={endpoint} />
+                <ForwardSignIn endpoint={endpoint} connection={connection} />
               ) : (
                 code.connect && <SnippetBlock label={commands} code={code.connect} />
               )}
@@ -526,6 +557,7 @@ function ApplicationSteps({
                 endpoint={endpoint}
                 name={id === 'other' ? undefined : name}
                 geminiConfig={id === 'gemini'}
+                connection={connection}
                 access={access}
               />
             </Folded>
@@ -588,6 +620,15 @@ function ApplicationSteps({
           title={t('mcp.steps.check', 'Check')}
           {...stepProps(first + 2)}
         >
+          {organization && (
+            <Text>
+              {t(
+                'mcp.connect.askWhich',
+                'Ask {client}: “Which organization is {name} connected to?”',
+                { client: name, name: connection }
+              )}
+            </Text>
+          )}
           <ConnectionTest
             endpoint={endpoint}
             mcpOff={mcpOff}
@@ -597,6 +638,17 @@ function ApplicationSteps({
           />
         </GuidedStep>
       </GuidedSteps>
+
+      {organization && (
+        <Folded title={t('mcp.connect.several.title', 'Using several organizations at once')}>
+          <Text>
+            {t(
+              'mcp.connect.several.text',
+              'The AI sees every connection that is on and can carry text from one organization to another. Turn off those you do not need. In Claude Code, --scope local instead of --scope user gives each folder its own organization.'
+            )}
+          </Text>
+        </Folded>
+      )}
 
       <Folded title={t('mcp.setup.updateRemove', 'Update or remove')}>
         {byName?.update && (

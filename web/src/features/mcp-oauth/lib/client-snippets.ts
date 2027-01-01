@@ -5,7 +5,7 @@
  */
 
 import { ASKED_SCOPES } from './client-setup'
-import { SERVER_NAME } from './server-name'
+import { DEFAULT_NAME } from './connection-name'
 
 /** The platform's terminal client id for the device code sign-in. */
 export const TERMINAL_CLIENT_ID = 'octc_terminal'
@@ -20,7 +20,7 @@ export interface Snippets {
 }
 
 /** Every snippet for the MCP endpoint at url; clientId is the one registered for Gemini CLI. */
-export function buildSnippets(url: string, clientId = 'octc_...', name = SERVER_NAME): Snippets {
+export function buildSnippets(url: string, clientId = 'octc_...', name = DEFAULT_NAME): Snippets {
   const json = (v: unknown) => JSON.stringify(v, null, 2)
   const bridgeArgs = [
     '-y',

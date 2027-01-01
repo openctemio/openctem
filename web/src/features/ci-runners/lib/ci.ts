@@ -536,6 +536,27 @@ export const INFO_REASON_CODES = [
 export const SEVERITY_OPTIONS = ['critical', 'high', 'medium', 'low', 'none'] as const
 
 /**
+ * Why a judged run closed no finding (`close_refusal` of a run). Each has the
+ * i18n keys scans.ci.closeRefusal.<code> (why) and
+ * scans.ci.closeRefusal.<code>Fix (what to do).
+ */
+export const CLOSE_REFUSAL_CODES = [
+  'not_verified',
+  'not_a_push',
+  'no_pipeline',
+  'branch_not_counting',
+  'scan_failures',
+  'uploads_not_applied',
+  'findings_over_cap',
+  'no_reports',
+  'coverage_gap',
+  'lookup_failed',
+  'no_one_default_branch',
+] as const
+
+export type CloseRefusalCode = (typeof CLOSE_REFUSAL_CODES)[number]
+
+/**
  * Refusal codes of a CI token exchange (api pkg/domain/cirun and the exchange
  * itself). Each has the i18n keys scans.ci.refusal.<code> (why) and
  * scans.ci.refusal.<code>Fix (how to fix); an unknown code shows as is.

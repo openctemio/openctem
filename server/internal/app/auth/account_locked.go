@@ -8,11 +8,7 @@ package auth
 // wrong one (authenticatePassword), so the answer cannot tell a guesser that
 // a guess was right or that the address has an account.
 
-import (
-	"time"
-
-	userdom "github.com/openctemio/openctem/server/pkg/domain/user"
-)
+import "time"
 
 // AccountLockedError is ErrAccountLocked with the time the lock ends.
 type AccountLockedError struct {
@@ -26,9 +22,9 @@ func (e *AccountLockedError) Is(target error) bool { return target == ErrAccount
 
 // accountLocked is the lockout error of an account the caller has already
 // authenticated: with the end time when it is known.
-func accountLocked(u *userdom.User) error {
-	if u == nil || u.LockedUntil() == nil {
+func accountLockedUntil(until *time.Time) error {
+	if until == nil {
 		return ErrAccountLocked
 	}
-	return &AccountLockedError{Until: u.LockedUntil().UTC()}
+	return &AccountLockedError{Until: until.UTC()}
 }

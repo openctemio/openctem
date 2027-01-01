@@ -108,7 +108,10 @@ The pass runs every 15 minutes per organization with rows to decide (`AssetLiven
 controller lease, so with several API replicas one runs it per tick (the asset lifecycle pass does the same):
 
 1. Re-decide the rows that are not plainly alive, names before services, with the guards. Every change writes an
-   `asset_state_history` row (`field = liveness`, the open finding count in its metadata).
+   `asset_state_history` row (`field = liveness`, the open finding count in its metadata). Every such row is read,
+   1000 at a time by asset id, so rows that stay unresolvable or unreachable never keep later ones from being
+   decided; the daily bound counts across the pages. The host name of an asset is found by `lower(name)` through
+   the partial index `idx_assets_host_lower_name`.
 2. When `close_findings_when_gone` is on: close up to 1000 open findings (`new`, `confirmed`, `in_progress`,
    `fix_applied`; pentest drafts are left alone) of gone assets as `resolved`, `resolution = closure_reason =
    obsolete_asset`, `verification = none`. Obsolete closes never count as remediated (`RemediatedSQL`).

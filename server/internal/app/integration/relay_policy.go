@@ -38,7 +38,7 @@ type RelayInAppNotifier interface {
 
 // RelayMailer e-mails an owner through the platform's own relay.
 type RelayMailer interface {
-	NotifyEmailRelayStopped(ctx context.Context, ownerEmail, ownerName, subject, message string)
+	NotifyEmailRelayStopped(ctx context.Context, organizationID, ownerEmail, ownerName, subject, message string)
 }
 
 // SetRelayPolicyNotices wires the in-app owner notices of a stopped relay.
@@ -110,7 +110,7 @@ func (s *IntegrationService) notifyOwnersRelayStopped(ctx context.Context, intg 
 			}
 		}
 		if s.relayMailer != nil && o.Email != "" {
-			s.relayMailer.NotifyEmailRelayStopped(ctx, o.Email, o.Name, title, body)
+			s.relayMailer.NotifyEmailRelayStopped(ctx, intg.TenantID().String(), o.Email, o.Name, title, body)
 		}
 	}
 }

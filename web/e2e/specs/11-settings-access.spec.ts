@@ -20,17 +20,13 @@ import { getE2EConfig } from '../helpers/env'
  * E2E_LIMITED_PASSWORD, or it is skipped.
  */
 
-test(
-  'the old SSO address opens Sign-in, which says who adds a connection',
-  { tag: ['@settings'] },
-  async ({ page }) => {
-    await page.goto('/settings/integrations/saml')
-    await expect(page.getByText(/To add one, contact your platform administrator/)).toBeVisible({
-      timeout: 30_000,
-    })
-    expect(new URL(page.url()).pathname).toBe('/settings/sign-in')
-  }
-)
+test('the old SSO address opens Sign-in', { tag: ['@settings'] }, async ({ page }) => {
+  await page.goto('/settings/integrations/saml')
+  await expect(page.getByText('No connection yet.')).toBeVisible({
+    timeout: 30_000,
+  })
+  expect(new URL(page.url()).pathname).toBe('/settings/sign-in')
+})
 
 test(
   'the old domain proof tab opens Proved domains in Settings > Scope',

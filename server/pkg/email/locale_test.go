@@ -79,6 +79,8 @@ func allSamples(locale, name string) map[Template]any {
 		TemplateVerifyEmail:       VerifyEmailData{UserName: name, Email: "a@b.c", VerificationURL: "https://x/v", ExpiresIn: "24 hours", AppName: "App", Branding: b, Lang: l},
 		TemplatePasswordReset:     PasswordResetData{UserName: name, Email: "a@b.c", ResetURL: "https://x/r", ExpiresIn: "1 hour", AppName: "App", IPAddress: "1.2.3.4", RequestedAt: "now", Branding: b, Lang: l},
 		TemplatePasswordChanged:   PasswordChangedData{UserName: name, Email: "a@b.c", ChangedAt: "now", IPAddress: "1.2.3.4", AppName: "App", Branding: b, Lang: l},
+		TemplateSetupCode:         SetupCodeData{Organization: name + " Org", Code: "123456", AppName: "App", Branding: b, Lang: l},
+		TemplateSetupCodeIssued:   SetupCodeIssuedData{Account: "a@b.c", Organization: name + " Org", AppName: "App", Branding: b, Lang: l},
 		TemplateWelcome:           WelcomeData{UserName: name, Email: "a@b.c", LoginURL: "https://x/l", AppName: "App", Branding: b, Lang: l},
 		TemplateTeamInvitation:    TeamInvitationData{InviterName: name, TeamName: name + " Org", InvitationURL: "https://x/i", ExpiresIn: "7 days", AppName: "App", Branding: b, Lang: l},
 		TemplateAccountSetup:      AccountSetupData{UserName: name, TeamName: name + " Org", SetupURL: "https://x/s", ExpiresIn: "1 hour", AppName: "App", Branding: b, Lang: l},

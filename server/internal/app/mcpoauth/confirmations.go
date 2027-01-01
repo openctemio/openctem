@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"time"
 	"unicode/utf8"
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
@@ -55,6 +56,8 @@ func ArgsDigest(tool string, args map[string]any) string {
 type PendingConfirmation struct {
 	ID  string
 	URL string
+	// EndsIn is how long the person has left to answer.
+	EndsIn time.Duration
 }
 
 // SummaryMessage is a confirmation summary as a stable code and typed
@@ -176,7 +179,9 @@ func setShown(c *mcpoauth.Confirmation, a Proposal) error {
 }
 
 // RequestConfirmation records a change that waits for its person and returns
-// where they decide. There is nobody to ask for an API key.
+// where they decide. Asked again while the person has not answered, it returns
+// the same confirmation. A *mcpoauth.ConfirmationLimitError: too many wait, or
+// were not approved. There is nobody to ask for an API key.
 func (s *Service) RequestConfirmation(ctx context.Context, o Origin, a Proposal, actor Actor) (*PendingConfirmation, error) {
 	if s.confirmations == nil {
 		return nil, ErrConfirmationsUnavailable
@@ -185,13 +190,24 @@ func (s *Service) RequestConfirmation(ctx context.Context, o Origin, a Proposal,
 	if err != nil {
 		return nil, err
 	}
-	if err := s.confirmations.CreateConfirmation(ctx, c); err != nil {
+	now := c.CreatedAt
+	created, err := s.confirmations.CreateConfirmation(ctx, c)
+	if le := (*mcpoauth.ConfirmationLimitError)(nil); errors.As(err, &le) {
+		for i := range le.Waiting {
+			le.Waiting[i].URL = s.ConfirmationPage(o.TenantID.String(), le.Waiting[i].ID.String())
+		}
+	}
+	if err != nil {
 		return nil, err
+	}
+	pending := &PendingConfirmation{ID: c.ID.String(), URL: s.ConfirmationPage(o.TenantID.String(), c.ID.String()), EndsIn: c.ExpiresAt.Sub(now)}
+	if !created {
+		return pending, nil
 	}
 	c.ClientName = o.ClientName
 	s.logAudit(ctx, o.TenantID.String(), o.UserID.String(), actor, decisionEvent(auditdom.ActionMCPActionRequested, c).
 		WithMessage(o.ClientName+" asked to run "+a.Tool+"; waiting for confirmation").WithMetadata("client_id", o.ClientID))
-	return &PendingConfirmation{ID: c.ID.String(), URL: s.ConfirmationPage(o.TenantID.String(), c.ID.String())}, nil
+	return pending, nil
 }
 
 // RecordChange records a change that runs at once, before it runs. Its
@@ -204,7 +220,8 @@ func (s *Service) RecordChange(ctx context.Context, o Origin, a Proposal) (share
 	if err != nil {
 		return shared.ID{}, err
 	}
-	return c.ID, s.confirmations.CreateConfirmation(ctx, c)
+	_, err = s.confirmations.CreateConfirmation(ctx, c)
+	return c.ID, err
 }
 
 // ConfirmationView is a confirmation as its person and application see it.
@@ -281,13 +298,17 @@ func (s *Service) ReplaceConfirmation(ctx context.Context, v *ConfirmationView, 
 
 // ClaimConfirmation makes the caller the one who carries v out, in the
 // version they saw. mcpoauth.ErrNotFound: it was answered, has expired or was
-// replaced.
-func (s *Service) ClaimConfirmation(ctx context.Context, v *ConfirmationView, actor Actor) error {
+// replaced. chosen are the records the person ticked, kept in the history
+// line: they are known even when the server stops while the change runs.
+func (s *Service) ClaimConfirmation(ctx context.Context, v *ConfirmationView, actor Actor, chosen ...string) error {
 	if err := s.confirmations.ClaimConfirmation(ctx, v.TenantID, v.UserID, v.ID, v.ViewDigest, s.now()); err != nil {
 		return err
 	}
-	s.logAudit(ctx, v.TenantID.String(), v.UserID.String(), actor,
-		decisionEvent(auditdom.ActionMCPActionConfirmed, &v.Confirmation).WithMessage("MCP write action confirmed"))
+	event := decisionEvent(auditdom.ActionMCPActionConfirmed, &v.Confirmation).WithMessage("MCP write action confirmed")
+	if len(chosen) > 0 {
+		event = event.WithMetadata("records", chosen)
+	}
+	s.logAudit(ctx, v.TenantID.String(), v.UserID.String(), actor, event)
 	return nil
 }
 

@@ -58,6 +58,17 @@ type FindingSLABasisResponse struct {
 	// the policy changed after the window was set, and the new window was
 	// counted from then, so no number of days leads from the start to the date.
 	Later bool `json:"later,omitempty"`
+	// Correction: the deadline shown was put back after a fault of the
+	// platform had moved it.
+	Correction *FindingSLACorrectionResponse `json:"correction,omitempty"`
+}
+
+// FindingSLACorrectionResponse is one corrected deadline.
+type FindingSLACorrectionResponse struct {
+	Bug  string    `json:"bug"`
+	From time.Time `json:"from"`
+	To   time.Time `json:"to"`
+	At   time.Time `json:"at"`
 }
 
 func (h *VulnerabilityHandler) enrichFindingWithSLABasis(ctx context.Context, tenantID string, f *vulnerability.Finding, resp *FindingResponse) {
@@ -96,6 +107,17 @@ func (h *VulnerabilityHandler) readSLAClock(ctx context.Context, f *vulnerabilit
 	return c
 }
 
+// slaCorrectionResponse is the correction to tell with the finding's
+// deadline: only while the date shown is still the corrected one, to the
+// second the history records.
+func slaCorrectionResponse(c sladom.Clock, f *vulnerability.Finding) *FindingSLACorrectionResponse {
+	fix, d := c.Correction, f.SLADeadline()
+	if fix == nil || d == nil || d.Unix() != fix.To.Unix() {
+		return nil
+	}
+	return &FindingSLACorrectionResponse{Bug: fix.Bug, From: fix.From, To: fix.To, At: fix.At}
+}
+
 // slaBasisResponse composes the block from the explanation, the finding and
 // its clock (pure, unit-tested).
 func slaBasisResponse(e *slaapp.Explanation, f *vulnerability.Finding, c sladom.Clock) *FindingSLABasisResponse {
@@ -112,6 +134,7 @@ func slaBasisResponse(e *slaapp.Explanation, f *vulnerability.Finding, c sladom.
 			out.ClockReason = "reopened"
 		}
 	}
+	out.Correction = slaCorrectionResponse(c, f)
 	if exp, _ := e.ExpectedDeadline(out.ClockStartedAt, f.IsInKEV()); !exp.IsZero() {
 		out.ExpectedDeadline = &exp
 		if d := f.SLADeadline(); d != nil {

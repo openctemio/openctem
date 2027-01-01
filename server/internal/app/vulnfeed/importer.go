@@ -103,6 +103,8 @@ type Importer struct {
 	// relayDir returns the relay working directory when the platform receives its feeds
 	// through a relay sensor ("": not in relay mode); nil: never.
 	relayDir func(ctx context.Context) string
+	// changedAt: when the delivery setting was last written.
+	changedAt func(ctx context.Context) time.Time
 
 	// aliases applies the release's alias dictionary (nil: not applied).
 	aliases software.AliasWriter
@@ -277,6 +279,13 @@ func toUint(v any) uint64 {
 // (non-empty only while the platform is in relay mode) as its only origin.
 func (im *Importer) WithRelay(dir func(ctx context.Context) string) *Importer {
 	im.relayDir = dir
+	return im
+}
+
+// WithDeliveryChanged tells Delivery when the delivery setting was last
+// written, so that the next import runs at once after a change.
+func (im *Importer) WithDeliveryChanged(at func(ctx context.Context) time.Time) *Importer {
+	im.changedAt = at
 	return im
 }
 

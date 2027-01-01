@@ -337,10 +337,10 @@ type Repository interface {
 	// LastWideRead is the last answer of the person about "Read for you" for
 	// the application, over ended connections too; nil without one.
 	LastWideRead(ctx context.Context, tenantID, userID shared.ID, clientID string) (*bool, error)
-	// AsksFirstAlready reports whether a new connection of the application
-	// would ask before each change because an earlier one was set to: its
-	// last connection, ended or not, or any live one.
-	AsksFirstAlready(ctx context.Context, tenantID, userID shared.ID, clientID string, now time.Time) (bool, error)
+	// AsksFirstAlready reports whether the last connection of the application
+	// that the person made in the organization, ended or not, asks before each
+	// change. false without one.
+	AsksFirstAlready(ctx context.Context, tenantID, userID shared.ID, clientID string) (bool, error)
 	// DenyRequest moves a pending request claimed by userID to denied.
 	DenyRequest(ctx context.Context, id, userID shared.ID, now time.Time) error
 	// GetApprovedCode returns the approved request holding codeHash while

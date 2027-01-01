@@ -23,6 +23,9 @@ export function provisionAdministrator(input: {
   role: AdminRole
   /** Local emergency-access account (super admins only). */
   break_glass?: boolean
+  /** An additional platform role, given in the same request (needs a reason). */
+  platform_role?: string
+  reason?: string
 }) {
   return adminFetch<{
     admin: AdminIdentity

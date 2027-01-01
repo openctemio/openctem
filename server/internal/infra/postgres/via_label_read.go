@@ -33,7 +33,7 @@ var _ vialabel.Reader = (*ViaLabelRepository)(nil)
 // person u. A connected agent always acted for a person, so one without a
 // person belonged to an account that was deleted.
 const labelColumns = `l.id, l.kind, l.name, l.publisher, l.verified, l.suggested, l.automatic, l.person_id,
-	COALESCE(NULLIF(u.name, ''), u.email, ''), l.kind = 'connected' AND l.person_id IS NULL`
+	regexp_replace(COALESCE(u.name, ''), '^([^\s@]+)@[^\s@]+\.[^\s@]+$', '\1'), l.kind = 'connected' AND l.person_id IS NULL`
 
 // labelJSONSQL is the vialabel.View of via_labels l on a record written at (an
 // SQL expression), null without a label. Its person is named only when they had
@@ -76,7 +76,8 @@ func (s *labelScan) view() (vialabel.View, error) {
 func clientRowSQL(record vialabel.Record) string {
 	switch record {
 	case vialabel.RecordFindingActivity, vialabel.RecordFindingComment, vialabel.RecordFindingApproval,
-		vialabel.RecordSeverityRequest, vialabel.RecordFindingRetest, vialabel.RecordPentestRetest:
+		vialabel.RecordSeverityRequest, vialabel.RecordFindingRetest, vialabel.RecordPentestRetest,
+		vialabel.RecordFindingAIResult:
 		return `EXISTS (SELECT 1 FROM findings cf WHERE cf.id = x.finding_id AND cf.tenant_id = x.tenant_id AND ` +
 			campaignaccess.ClientFindingSQL("cf", "$1::uuid", "$4::uuid") + `)`
 	case vialabel.RecordRemediationTask:

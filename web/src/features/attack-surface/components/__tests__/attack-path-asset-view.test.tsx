@@ -338,6 +338,20 @@ describe('every path to one asset', () => {
     expect(screen.queryByText(/^Likelihood /)).not.toBeInTheDocument()
   })
 
+  it('gives a step with no open finding no weight and says why there is no likelihood', () => {
+    const d = mockupDetail()
+    d.nodes[2] = { ...d.nodes[2], weight: null, basis: 'assumed', finding: null, openFindings: 0 }
+    d.paths[0] = { ...d.paths[0], likelihood: null }
+    d.chokePoints = d.chokePoints.filter((c) => c.node !== 'n2')
+    detail.mockReturnValue(ok(d))
+    render(<AttackPathAssetView targetId="asset-n0" />)
+    expect(screen.getByTestId('path-likelihood')).toHaveTextContent(
+      'Not given, a step has no open finding'
+    )
+    expect(screen.getByText(/unknown$/)).toBeInTheDocument()
+    expect(screen.queryByText('hidden')).not.toBeInTheDocument()
+  })
+
   it('has no axe violations on the canvas or the list view', async () => {
     search = new URLSearchParams('paths=all')
     const { container, unmount } = render(<AttackPathAssetView targetId="asset-n0" />)
