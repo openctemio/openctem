@@ -85,6 +85,8 @@ type mcpFindingReader interface {
 	FindingTurns(ctx context.Context, tenantID string, findings []*vulnerability.Finding) (map[shared.ID]vulnerability.FindingTurn, error)
 	// FindingPeople says who checks each finding and who decided last.
 	FindingPeople(ctx context.Context, tenantID string, findings []*vulnerability.Finding) (map[shared.ID]vulnerability.FindingPeople, error)
+	// FindingAIChecks says what an AI last concluded about each finding.
+	FindingAIChecks(ctx context.Context, tenantID string, findings []*vulnerability.Finding) (map[shared.ID]vulnerability.FindingAICheck, error)
 	// GetFindingWithScope enforces the caller's data-scope + pentest membership
 	// (never the admin-bypass GetFinding).
 	GetFindingWithScope(ctx context.Context, tenantID, findingID, actingUserID string, isAdmin bool) (*vulnerability.Finding, error)

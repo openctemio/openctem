@@ -116,6 +116,25 @@ type mcpFindingDTO struct {
 	// AssetOutOfScope: the finding is hidden now, because its asset is not
 	// the organization's, retired or archived.
 	AssetOutOfScope bool `json:"asset_out_of_scope,omitempty"`
+	// AICheck is what an AI last concluded; absent where none did.
+	AICheck *mcpAICheck `json:"ai_check,omitempty"`
+}
+
+// mcpAICheck is an opinion beside the finding: its status does not follow it.
+type mcpAICheck struct {
+	Result  string    `json:"result"`
+	KnownBy string    `json:"known_by,omitempty"`
+	Needs   []string  `json:"needs"`
+	At      time.Time `json:"at"`
+	// Current is false when the finding changed since: check it again.
+	Current bool `json:"current"`
+	// Disputed: results contradict each other about it.
+	Disputed bool `json:"disputed"`
+}
+
+func toMCPAICheck(c vulnerability.FindingAICheck) *mcpAICheck {
+	return &mcpAICheck{Result: string(c.Result), KnownBy: string(c.KnownBy), Needs: append([]string{}, c.Needs...), At: c.At,
+		Current: c.Current, Disputed: c.Disputed}
 }
 
 // What an application is told of a person a finding names: never an id and
@@ -219,12 +238,12 @@ func (h *MCPHandler) buildTools() []mcpTool {
 	return append([]mcpTool{
 		{
 			Name: "list_findings",
-			Description: "List this tenant's findings you can see, with the filters and order of the console's " +
-				"Findings page. Comma lists are OR within a filter; filters are ANDed; filter takes " +
-				"the search box syntax for anything else. For a connected application the page's defaults apply where you set nothing " +
-				"(open ones, no compliance checks, usually no informational ones) and left_out counts the rest: state=closed, " +
-				"practice=compliance or severity=info shows them. Paged: page and limit, with total and next_page; total stops at 10,000 (total_capped). A finding is one issue on one asset with its own " +
-				"status: the same CVE can be false_positive on one asset and new on another." + mcpUntrustedHint,
+			Description: "Findings you can see, with the list's filters and order. " +
+				"Comma lists are OR within a filter; filters are ANDed; filter takes " +
+				"the search box syntax for anything else. Without filters a connected application gets " +
+				"open ones, no compliance checks and usually no informational ones; left_out counts the rest: state=closed, " +
+				"practice=compliance or severity=info shows them. Paged by page and limit; total stops at 10,000 (total_capped). A finding is one issue on one asset with its own " +
+				"status: one CVE can be false_positive on one asset and new on another." + mcpUntrustedHint,
 			InputSchema:  json.RawMessage(mcpFindingListSchema),
 			RequiredPerm: string(permission.FindingsRead),
 			call:         h.toolListFindings,
@@ -333,7 +352,7 @@ func (h *MCPHandler) buildTools() []mcpTool {
 
 // mcpPageSchema is the input of a list tool with paging only.
 const mcpPageSchema = `{"type":"object","properties":{` +
-	`"page":{"type":"integer","description":"page number, from 1"},` +
+	`"page":{"type":"integer","description":"from 1"},` +
 	`"limit":{"type":"integer","description":"rows per page (default 25, max 100)"}}}`
 
 // mcpFindingListSchema is list_findings' input: the findings list's
@@ -344,33 +363,34 @@ var mcpFindingListSchema = `{"type":"object","properties":{` +
 	`"severity":{"type":"string","description":"comma list of critical|high|medium|low|info|none"},` +
 	`"status":{"type":"string","description":"comma list of new|confirmed|in_progress|fix_applied|resolved|false_positive|accepted|duplicate"},` +
 	`"state":{"type":"string","description":"open|fixed|dispositioned|closed (status groups)"},` +
-	`"turn":{"type":"string","description":"who the finding waits for: comma list of check (decide whether it is real or whether the fix holds), fix, approver (a status request waits), platform (a retest runs)"},` +
+	`"turn":{"type":"string","description":"who it waits for, comma list of check (is it real, does the fix hold), fix, approver (a status request), platform (a retest runs)"},` +
 	`"reviewer":{"type":"string","description":"who checks it: me, nobody, or a person's id"},` +
 	`"triaged_by":{"type":"string","description":"who made the last triage decision: me, or a person's id"},` +
-	`"source":{"type":"string","description":"comma list, e.g. sca,sast,dast,secret,iac,container,pentest"},` +
+	`"source":{"type":"string","description":"e.g. sca,sast,dast,secret,iac,container,pentest"},` +
 	`"practice":{"type":"string","description":"comma list of aspm|infra|external|cloud|compliance|offensive|identity|runtime|other; compliance = benchmark check results"},` +
-	`"exclude_practice":{"type":"string","description":"comma list of practices to leave out, e.g. compliance for vulnerabilities only"},` +
-	`"compliance_result":{"type":"string","description":"comma list of pass|fail|manual|not_applicable|error|unknown (benchmark check result)"},` +
-	`"informational":{"type":"boolean","description":"only informational findings (severity info or none), or false for none of them"},` +
-	`"search":{"type":"string","description":"free text over title, rule, CVE and asset name, and the file where details of findings are allowed; for a host use asset_name"},` +
+	`"exclude_practice":{"type":"string","description":"comma list of practices to leave out, e.g. compliance"},` +
+	`"compliance_result":{"type":"string","description":"comma list of pass|fail|manual|not_applicable|error|unknown"},` +
+	`"informational":{"type":"boolean","description":"only severity info or none; false leaves them out"},` +
+	`"ai_checked":{"type":"boolean","description":"an AI concluded something that still holds (ai_check); false: the others"},` +
+	`"search":{"type":"string","description":"free text over title, rule, CVE, asset name and, where details are allowed, the file; for a host use asset_name"},` +
 	`"asset_id":{"type":"string","description":"comma list of asset UUIDs"},` +
-	`"asset_type":{"type":"string","description":"comma list of asset types, e.g. domain,subdomain,repository"},` +
-	`"asset_domain":{"type":"string","description":"comma list of domains: example.com is the name and every asset under it (addresses it resolves to, services, certificates); *.example.com only under it"},` +
+	`"asset_type":{"type":"string","description":"comma list, e.g. domain,subdomain,repository"},` +
+	`"asset_domain":{"type":"string","description":"comma list of domains: example.com is the name and all under it (its addresses, services, certificates); *.example.com only under it"},` +
 	`"asset_name":{"type":"string","description":"asset name pattern: * any characters, ? one (e.g. api-*)"},` +
 	`"cve":{"type":"string","description":"comma list of CVE ids"},` +
 	`"kev":{"type":"boolean","description":"known exploited (CISA KEV) or not"},` +
 	`"min_epss":{"type":"number","description":"0..1 EPSS floor"},` +
 	`"priority_class":{"type":"string","description":"comma list of P0|P1|P2|P3"},` +
-	`"sla_status":{"type":"string","description":"comma list, e.g. on_track,warning,overdue,exceeded"},` +
+	`"sla_status":{"type":"string","description":"e.g. on_track,warning,overdue,exceeded"},` +
 	`"assignee":{"type":"string","description":"me, or a user UUID"},` +
 	`"created_after":{"type":"string","description":"RFC 3339 time or YYYY-MM-DD"},` +
 	`"created_before":{"type":"string"},` +
-	`"updated_after":{"type":"string","description":"only findings updated since. To poll for changes also send out_of_scope=include: without it a finding that arrived while its asset was out of scope is missed, also after the asset is back"},` +
+	`"updated_after":{"type":"string","description":"updated since. To poll for changes also send out_of_scope=include, or ones that came while their asset was out of scope are missed"},` +
 	`"updated_before":{"type":"string"},` +
-	`"out_of_scope":{"type":"string","description":"findings hidden because their asset is not ours, retired or archived: exclude (default), only or include; include marks them asset_out_of_scope. Findings of assets that only must not be scanned are always listed"},` +
+	`"out_of_scope":{"type":"string","description":"findings whose asset is not ours, retired or archived: exclude (default), only or include (marked asset_out_of_scope)"},` +
 	`"sort":{"type":"string","description":"field, - prefix for descending; fields: ` +
 	strings.Join(vulnerability.FindingFields.SortableFields(nil), ", ") + `; most overdue first is open_sla_deadline; default priority, severity, newest"},` +
-	`"page":{"type":"integer","description":"page number, from 1"},` +
+	`"page":{"type":"integer","description":"from 1"},` +
 	`"limit":{"type":"integer","description":"rows per page (default 25, max 100)"}}}`
 
 type findingListArgs struct {
@@ -403,6 +423,7 @@ type findingListArgs struct {
 	UpdatedBefore string   `json:"updated_before"`
 	OutOfScope    string   `json:"out_of_scope"`
 	Informational *bool    `json:"informational"`
+	AIChecked     *bool    `json:"ai_checked"`
 	Sort          string   `json:"sort"`
 	Page          int      `json:"page"`
 	Limit         int      `json:"limit"`
@@ -490,6 +511,9 @@ func (a findingListArgs) values() (url.Values, error) {
 	}
 	if a.Informational != nil {
 		q.Set("informational", fmt.Sprint(*a.Informational))
+	}
+	if a.AIChecked != nil {
+		q.Set("ai_checked", fmt.Sprint(*a.AIChecked))
 	}
 	if a.MinEPSS != nil {
 		if *a.MinEPSS < 0 || *a.MinEPSS > 1 {
@@ -615,12 +639,19 @@ func (h *MCPHandler) listFindings(ctx context.Context, tenantID string, a findin
 	if err != nil {
 		return nil, err
 	}
+	checks, err := h.findings.FindingAIChecks(ctx, tenantID, res.Data)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]mcpFindingDTO, 0, len(res.Data))
 	names := map[string]string{}
 	for _, f := range res.Data {
 		dto := toFindingDTO(f, h.findingAssetName(ctx, tenantID, f, names), h.wholeAddresses(ctx, f))
 		dto.Turn = string(turns[f.ID()])
 		dto.setPeople(people[f.ID()], actingUser(ctx))
+		if c, ok := checks[f.ID()]; ok {
+			dto.AICheck = toMCPAICheck(c)
+		}
 		dto.ConsoleURL = h.findingURL(ctx, tenantID, dto.ID)
 		out = append(out, dto)
 	}
