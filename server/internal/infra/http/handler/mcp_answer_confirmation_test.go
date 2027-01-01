@@ -55,7 +55,7 @@ func TestAConfirmationWithoutAResultSaysWhy(t *testing.T) {
 			if tc.args != "" {
 				content = tc.args
 			}
-			page := conf.ConfirmationPage(conf.last)
+			page := conf.ConfirmationPage("", conf.last)
 
 			out, text, isErr := call("add_finding_comment", `{"finding_id":"`+wtFinding+`","content":"`+content+`","confirmation_id":"`+conf.last+`"}`)
 			fault, _ := out["error"].(map[string]any)

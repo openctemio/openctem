@@ -83,7 +83,7 @@ export function AIAutoTriageCard({ canEdit, aiEnabled }: { canEdit: boolean; aiE
         { enabled: next.enabled, severities: next.severities, delay_seconds: next.delay_seconds },
         { revalidate: false }
       )
-      toast.success(t('settings.ai.autoTriage.saved', 'Automatic triage saved'))
+      toast.success(t('settings.ai.autoTriage.saved', 'Automatic check saved'))
       return true
     } catch (err) {
       toast.error(getErrorMessage(err))
@@ -108,7 +108,7 @@ export function AIAutoTriageCard({ canEdit, aiEnabled }: { canEdit: boolean; aiE
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <Zap className="h-4 w-4" aria-hidden />
-          {t('settings.ai.autoTriage.title', 'Automatic triage')}
+          {t('settings.ai.autoTriage.title', 'Automatic check')}
         </CardTitle>
         <CardDescription>
           {t(
@@ -122,7 +122,7 @@ export function AIAutoTriageCard({ canEdit, aiEnabled }: { canEdit: boolean; aiE
           <Skeleton className="h-6 w-1/2" />
         ) : !draft ? (
           <ErrorState
-            title={t('settings.ai.autoTriage.title', 'Automatic triage')}
+            title={t('settings.ai.autoTriage.title', 'Automatic check')}
             error={error}
             onRetry={() => void mutate()}
           />
@@ -137,13 +137,13 @@ export function AIAutoTriageCard({ canEdit, aiEnabled }: { canEdit: boolean; aiE
               />
               <div className="space-y-1">
                 <Label htmlFor="ai-auto-triage-enabled">
-                  {t('settings.ai.autoTriage.toggle', 'Triage new findings automatically')}
+                  {t('settings.ai.autoTriage.toggle', 'Check new findings automatically')}
                 </Label>
                 {!aiEnabled && (
                   <p className="text-sm text-muted-foreground">
                     {t(
                       'settings.ai.autoTriage.needsAI',
-                      'AI triage is off, so nothing is sent until it is turned on.'
+                      'AI check is off, so nothing is sent until it is turned on.'
                     )}
                   </p>
                 )}
@@ -188,7 +188,7 @@ export function AIAutoTriageCard({ canEdit, aiEnabled }: { canEdit: boolean; aiE
 
             <div className="max-w-xs space-y-1">
               <Label htmlFor="ai-auto-triage-delay">
-                {t('settings.ai.autoTriage.delay', 'Wait before triage (seconds)')}
+                {t('settings.ai.autoTriage.delay', 'Wait before the check (seconds)')}
               </Label>
               <Input
                 id="ai-auto-triage-delay"
@@ -218,7 +218,7 @@ export function AIAutoTriageCard({ canEdit, aiEnabled }: { canEdit: boolean; aiE
 
         {canEdit && (
           <SettingsSaveBar
-            label={t('settings.ai.autoTriage.title', 'Automatic triage')}
+            label={t('settings.ai.autoTriage.title', 'Automatic check')}
             dirty={dirty}
             saving={saving}
             saveDisabled={!delayValid || !severitiesValid}

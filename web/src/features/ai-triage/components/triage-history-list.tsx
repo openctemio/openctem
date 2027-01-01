@@ -78,7 +78,7 @@ export function TriageHistoryList({ findingId, limit = 10, className }: TriageHi
         <CardContent>
           <EmptyState
             icon={Bot}
-            title="No triage history yet. Run AI Triage to analyze this finding."
+            title="No AI check yet. Run an AI check to analyze this finding."
             card={false}
           />
         </CardContent>

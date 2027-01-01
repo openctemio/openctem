@@ -47,7 +47,7 @@ export function SharedSensorsForm({
   const [on, setOn] = useState(enabled)
   const [orgs, setOrgs] = useState(newOrgs)
   const [open, setOpen] = useState(false)
-  const rc = useReasonAndCode(open)
+  const rc = useReasonAndCode(open, { rideWindow: true, fillReason: true })
   const [busy, setBusy] = useState(false)
 
   // The saved values: on load, after a save and on Discard.
@@ -65,7 +65,7 @@ export function SharedSensorsForm({
     setBusy(true)
     rc.setCodeError(null)
     try {
-      await onSave(on, orgs, rc.reason.trim(), rc.code.trim())
+      await onSave(on, orgs, rc.reason.trim(), rc.submitCode)
       setOpen(false)
       toast.success(t('admin.sharedSensors.saved'))
     } catch (e) {

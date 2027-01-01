@@ -146,7 +146,7 @@ export default function KeysAndTrustPage() {
     <Main>
       <PageStack width="form">
         <PageHeader
-          title={t('admin.nav.keysAndTrust', 'Keys and trust')}
+          title={t('admin.nav.keysAndTrust', 'Keys and certificates')}
           description={t(
             'admin.trust.description',
             'Every key, certificate and signature root of this installation: what it is for, where it comes from and when it expires. Only public facts are shown, never a key itself.'
@@ -174,7 +174,7 @@ export default function KeysAndTrustPage() {
             <DataTable
               columns={columns}
               data={items}
-              caption={t('admin.nav.keysAndTrust', 'Keys and trust')}
+              caption={t('admin.nav.keysAndTrust', 'Keys and certificates')}
               getRowId={(e) => e.id}
               error={error}
               onRetry={() => void mutate()}

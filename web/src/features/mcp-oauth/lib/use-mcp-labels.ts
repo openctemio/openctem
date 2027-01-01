@@ -184,10 +184,7 @@ export function useMcpLabels() {
         case MCP_COMMENT_SCOPE:
           return t('mcp.scope.comment.title', 'Add comments to findings')
         case MCP_PROPOSE_SCOPE:
-          return t(
-            'mcp.scope.propose.title',
-            'Propose false positives and accepted risks, each decided by another person'
-          )
+          return t('mcp.scope.propose.title', 'Propose false positives and accepted risks')
         case MCP_WORK_SCOPE:
           return t('mcp.scope.work.title', 'Comment, report fixes, send requests')
         case MCP_FINDINGS_WORK_SCOPE:
@@ -195,7 +192,7 @@ export function useMcpLabels() {
         case MCP_WRITE_SCOPE:
           return t('mcp.scope.write.title', 'Make changes you may make yourself')
         case MCP_WORK_TAKE_SCOPE:
-          return t('mcp.scope.workTake.title', 'Take work you give, report back')
+          return t('mcp.scope.workTake.title', 'Give work to own AI app')
         case MCP_PENTEST_DRAFT_SCOPE:
           return t(
             'mcp.scope.pentestDraft.title',
@@ -262,7 +259,10 @@ export function useMcpLabels() {
   const blockedMessage = useCallback(
     (b: ConsentBlocked, kind: ClientKind, host?: string): string => {
       if (b === 'mcp_disabled') {
-        return t('mcp.consent.blocked.disabled', 'Your organization has turned off AI assistants.')
+        return t(
+          'mcp.consent.blocked.disabled',
+          'Your organization has turned off AI assistants. An administrator can turn them on.'
+        )
       }
       if (b === 'device_flow_disabled') {
         return t(

@@ -6,7 +6,7 @@ import type { DependencyGraph, GraphNode } from '../../api/types'
 const push = vi.fn()
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }))
 
-import { DependencyGraphView, layoutGraph, vulnerablePaths } from '../dependency-graph'
+import { DependencyGraphView, layoutGraph, nodeLabel, vulnerablePaths } from '../dependency-graph'
 
 function node(
   id: string,
@@ -55,6 +55,15 @@ describe('dependency graph', () => {
 
   it('highlights vulnerable packages and every path to them', () => {
     expect([...vulnerablePaths(graph)].sort()).toEqual(['app', 'lib', 'vuln'])
+  })
+
+  it('keeps the name of a package that has a long group', () => {
+    expect(nodeLabel('lodash', '4.17.21')).toBe('lodash@4.17.21')
+    expect(nodeLabel('org.apache.logging.log4j/log4j-core', '2.14.1')).toBe('log4j-core@2.14.1')
+    expect(nodeLabel('@nova/ui-kit', '')).toBe('@nova/ui-kit')
+    const long = nodeLabel('example.com/a-package-with-a-very-long-name', '1.0.0-beta.20261229')
+    expect(long.length).toBeLessThanOrEqual(26)
+    expect(long).toMatch(/^a-package-w.*@1\.0\.0-beta/)
   })
 
   it('offers a list view whose rows link to the package', async () => {

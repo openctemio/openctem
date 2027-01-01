@@ -5,6 +5,8 @@ package mcpoauth_test
 import (
 	"context"
 	"errors"
+	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/openctemio/openctem/server/internal/app/mcpoauth"
@@ -24,6 +26,32 @@ func (h *harness) withConfirmations() *mcpoauth.Service {
 		h.t.Fatal(err)
 	}
 	return svc
+}
+
+// The link of a confirmation names the connection's organization, both when
+// the change is asked for and when it is asked about again.
+func TestConfirmationLinkNamesItsOrganization(t *testing.T) {
+	h := newHarness(t)
+	svc := h.withConfirmations()
+	alice := h.member(h.tenant, "owner")
+	tok, oerr := h.exchange(h.approve(alice, h.tenant, authorizeQuery(nil)), verifier, nil)
+	if oerr != nil {
+		t.Fatal(oerr)
+	}
+	p, err := h.principal(tok.AccessToken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pending, err := svc.RequestConfirmation(context.Background(), mcpoauth.OriginOf(p), comment("Add a comment", nil), mcpoauth.Actor{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, page := range []string{pending.URL, svc.ConfirmationPage(h.tenant, pending.ID)} {
+		link, err := url.Parse(page)
+		if err != nil || !strings.HasPrefix(page, issuer+"/") || link.Path != "/mcp/confirm/"+pending.ID || link.Query().Get("org") != h.tenant {
+			t.Fatalf("link %q: %v", page, err)
+		}
+	}
 }
 
 // What the person approves is what is stored: hidden characters in the

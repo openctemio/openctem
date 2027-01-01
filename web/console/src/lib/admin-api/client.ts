@@ -48,6 +48,13 @@ const SESSION_ENDING = new Set(['/auth/logout', '/auth/password'])
  */
 export const ADMIN_STEP_UP_HEADER = 'X-Admin-Step-Up'
 export const ADMIN_STEP_UP_REQUIRED = 'ADMIN_STEP_UP_REQUIRED'
+/**
+ * In place of a code (`totp_code` or `stepUpCode`): the form left its code
+ * field out because the session's step-up window is open. No code is sent,
+ * and a refusal goes back to the form, which then shows the field; the
+ * step-up dialog does not open over it.
+ */
+export const STEP_UP_IN_WINDOW = 'window'
 export const ADMIN_FORM_STEP_UP_REQUIRED = 'STEP_UP_REQUIRED'
 export const WEBAUTHN_REQUIRED = 'WEBAUTHN_REQUIRED'
 export const FACTOR_ENROLLMENT_REQUIRED = 'FACTOR_ENROLLMENT_REQUIRED'
@@ -294,6 +301,10 @@ export async function adminFetch<T>(path: string, init: AdminFetchInit = {}): Pr
   let request = init
   let code = init.stepUpCode ?? bodyStepUpCode(init.body)
   let codeOwner: 'none' | 'caller' | 'dialog' = code ? 'caller' : 'none'
+  if (code === STEP_UP_IN_WINDOW) {
+    code = undefined
+    request = { ...init, stepUpCode: undefined, body: withoutBodyCode(init.body) }
+  }
   // The sign-in steps and the key step-up itself never ask for a step-up.
   const canPrompt =
     !SIGN_IN_PATHS.has(path) &&

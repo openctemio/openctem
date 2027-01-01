@@ -10,6 +10,7 @@
  */
 
 import { EmptyCell } from '@/features/shared/components/empty-cell'
+import type { ColumnDef } from '@tanstack/react-table'
 import { useEffect, useState } from 'react'
 import { Loader2, ShieldAlert } from 'lucide-react'
 
@@ -17,17 +18,10 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { FilterSelect } from '@/features/shared/components/filter-select'
 import { Skeleton } from '@/components/ui/skeleton'
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useTranslation } from '@/context/i18n-provider'
 import {
+  DataTable,
   DetailField,
   DetailFieldGrid,
   DetailHeader,
@@ -186,6 +180,51 @@ function FindingsTab({ session, onEnded }: { session: SupportSessionState; onEnd
   })
   useEndOnRevoked(error, onEnded)
   const rows = data?.data ?? []
+  type Row = (typeof rows)[number]
+  const columns: ColumnDef<Row>[] = [
+    {
+      accessorKey: 'title',
+      header: t('admin.support.title', 'Title'),
+      meta: { kind: 'name', primary: true },
+      cell: ({ row }) => (
+        <button
+          type="button"
+          data-testid="support-finding-row"
+          className="block w-full truncate text-start font-medium hover:underline"
+          onClick={(e) => {
+            e.stopPropagation()
+            setSelected(row.original.id ?? null)
+          }}
+        >
+          {row.original.title}
+        </button>
+      ),
+    },
+    {
+      accessorKey: 'severity',
+      header: t('admin.support.severity', 'Severity'),
+      meta: { kind: 'severity', cardFigure: true },
+      cell: ({ row }) => <SeverityBadge severity={asSeverity(row.original.severity)} />,
+    },
+    {
+      accessorKey: 'status',
+      header: t('admin.support.status', 'Status'),
+      meta: { kind: 'status', cardFact: true },
+    },
+    {
+      accessorKey: 'asset_name',
+      header: t('admin.support.asset', 'Asset'),
+      meta: { kind: 'asset', cardFact: true },
+      cell: ({ row }) =>
+        row.original.asset_name || <EmptyCell title={t('admin.support.noAsset', 'No asset')} />,
+    },
+    {
+      accessorKey: 'last_seen_at',
+      header: t('admin.support.lastSeen', 'Last seen'),
+      meta: { kind: 'datetime-recent' },
+      cell: ({ row }) => formatSupportTime(row.original.last_seen_at, locale),
+    },
+  ]
 
   return (
     <div className="space-y-3">
@@ -236,52 +275,17 @@ function FindingsTab({ session, onEnded }: { session: SupportSessionState; onEnd
       ) : rows.length === 0 ? (
         <EmptyState card={false} title={t('admin.support.noFindings', 'No findings match')} />
       ) : (
-        <div>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>{t('admin.support.title', 'Title')}</TableHead>
-                <TableHead>{t('admin.support.severity', 'Severity')}</TableHead>
-                <TableHead>{t('admin.support.status', 'Status')}</TableHead>
-                <TableHead>{t('admin.support.asset', 'Asset')}</TableHead>
-                <TableHead>{t('admin.support.lastSeen', 'Last seen')}</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {rows.map((f) => (
-                <TableRow
-                  key={f.id}
-                  data-testid="support-finding-row"
-                  className="cursor-pointer"
-                  onClick={() => setSelected(f.id ?? null)}
-                >
-                  <TableCell className="max-w-80">
-                    <button
-                      type="button"
-                      className="block w-full truncate text-start font-medium hover:underline"
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        setSelected(f.id ?? null)
-                      }}
-                    >
-                      {f.title}
-                    </button>
-                  </TableCell>
-                  <TableCell>
-                    <SeverityBadge severity={asSeverity(f.severity)} />
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap">{f.status}</TableCell>
-                  <TableCell className="max-w-48 truncate">
-                    {f.asset_name || <EmptyCell title={t('admin.support.noAsset', 'No asset')} />}
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap">
-                    {formatSupportTime(f.last_seen_at, locale)}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
+        <DataTable
+          columns={columns}
+          data={rows}
+          getRowId={(f) => f.id ?? ''}
+          onRowClick={(f) => setSelected(f.id ?? null)}
+          pageSize={SUPPORT_PAGE_SIZE}
+          showToolbar={false}
+          showSearch={false}
+          showColumnToggle={false}
+          showSelectionCount={false}
+        />
       )}
       {data && <Pager page={page} total={data.total ?? 0} onPage={setPage} />}
       <FindingDetail
@@ -387,6 +391,59 @@ function AssetsTab({ session, onEnded }: { session: SupportSessionState; onEnded
   })
   useEndOnRevoked(error, onEnded)
   const rows = data?.data ?? []
+  type Row = (typeof rows)[number]
+  const columns: ColumnDef<Row>[] = [
+    {
+      accessorKey: 'name',
+      header: t('admin.support.name', 'Name'),
+      meta: { kind: 'name', primary: true },
+      cell: ({ row }) => (
+        <button
+          type="button"
+          data-testid="support-asset-row"
+          className="block w-full truncate text-start font-medium hover:underline"
+          onClick={(e) => {
+            e.stopPropagation()
+            setSelected(row.original.id ?? null)
+          }}
+        >
+          {row.original.name}
+        </button>
+      ),
+    },
+    {
+      accessorKey: 'type',
+      header: t('admin.support.type', 'Type'),
+      meta: { kind: 'text', cardFact: true },
+    },
+    {
+      accessorKey: 'criticality',
+      header: t('admin.support.criticality', 'Criticality'),
+      meta: { kind: 'text', cardFact: true },
+      cell: ({ row }) =>
+        row.original.criticality || (
+          <EmptyCell title={t('admin.support.noCriticality', 'No criticality set')} />
+        ),
+    },
+    {
+      accessorKey: 'risk_score',
+      header: t('admin.support.risk', 'Risk'),
+      meta: { kind: 'number', cardFigure: true },
+      cell: ({ row }) => <span className="tabular-nums">{row.original.risk_score ?? 0}</span>,
+    },
+    {
+      accessorKey: 'finding_count',
+      header: t('admin.support.findings', 'Findings'),
+      meta: { kind: 'number' },
+      cell: ({ row }) => <span className="tabular-nums">{row.original.finding_count ?? 0}</span>,
+    },
+    {
+      accessorKey: 'last_seen',
+      header: t('admin.support.lastSeen', 'Last seen'),
+      meta: { kind: 'datetime-recent' },
+      cell: ({ row }) => formatSupportTime(row.original.last_seen, locale),
+    },
+  ]
 
   return (
     <div className="space-y-3">
@@ -424,56 +481,17 @@ function AssetsTab({ session, onEnded }: { session: SupportSessionState; onEnded
       ) : rows.length === 0 ? (
         <EmptyState card={false} title={t('admin.support.noAssets', 'No assets match')} />
       ) : (
-        <div>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>{t('admin.support.name', 'Name')}</TableHead>
-                <TableHead>{t('admin.support.type', 'Type')}</TableHead>
-                <TableHead>{t('admin.support.criticality', 'Criticality')}</TableHead>
-                <TableHead className="text-end">{t('admin.support.risk', 'Risk')}</TableHead>
-                <TableHead className="text-end">
-                  {t('admin.support.findings', 'Findings')}
-                </TableHead>
-                <TableHead>{t('admin.support.lastSeen', 'Last seen')}</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {rows.map((a) => (
-                <TableRow
-                  key={a.id}
-                  data-testid="support-asset-row"
-                  className="cursor-pointer"
-                  onClick={() => setSelected(a.id ?? null)}
-                >
-                  <TableCell className="max-w-72">
-                    <button
-                      type="button"
-                      className="block w-full truncate text-start font-medium hover:underline"
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        setSelected(a.id ?? null)
-                      }}
-                    >
-                      {a.name}
-                    </button>
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap">{a.type}</TableCell>
-                  <TableCell className="whitespace-nowrap">
-                    {a.criticality || (
-                      <EmptyCell title={t('admin.support.noCriticality', 'No criticality set')} />
-                    )}
-                  </TableCell>
-                  <TableCell className="text-end tabular-nums">{a.risk_score ?? 0}</TableCell>
-                  <TableCell className="text-end tabular-nums">{a.finding_count ?? 0}</TableCell>
-                  <TableCell className="whitespace-nowrap">
-                    {formatSupportTime(a.last_seen, locale)}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
+        <DataTable
+          columns={columns}
+          data={rows}
+          getRowId={(a) => a.id ?? ''}
+          onRowClick={(a) => setSelected(a.id ?? null)}
+          pageSize={SUPPORT_PAGE_SIZE}
+          showToolbar={false}
+          showSearch={false}
+          showColumnToggle={false}
+          showSelectionCount={false}
+        />
       )}
       {data && <Pager page={page} total={data.total ?? 0} onPage={setPage} />}
       <AssetDetail
@@ -609,7 +627,7 @@ export function SupportSessionView({
       </div>
       <div className="p-4">
         <Tabs defaultValue="overview">
-          <TabsList className="max-w-full overflow-x-auto">
+          <TabsList>
             <TabsTrigger value="overview">
               {t('admin.support.tab.overview', 'Overview')}
             </TabsTrigger>

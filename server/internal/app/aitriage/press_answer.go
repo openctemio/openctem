@@ -5,6 +5,7 @@ import (
 
 	"github.com/openctemio/openctem/server/internal/app/aipolicy"
 	"github.com/openctemio/openctem/server/internal/app/aiquestion"
+	"github.com/openctemio/openctem/server/internal/app/codeview"
 	"github.com/openctemio/openctem/server/pkg/aimask"
 	"github.com/openctemio/openctem/server/pkg/domain/aicheck"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
@@ -37,6 +38,8 @@ type opinion struct {
 	looked *aicheck.Kept
 	// recorded is the evidence the first question held.
 	recorded []aiquestion.Text
+	// leaks is where the leaked secrets of the finding's files are.
+	leaks codeview.Hidden
 }
 
 // pressAnswer decides the answer from what the model said. "Real" needs a quote
@@ -78,7 +81,7 @@ func realBecause(f *vulnerability.Finding, ceiling aipolicy.Class, m *aimask.Mas
 	if err := json.Unmarshal([]byte(aiquestion.WithoutCodeBlock(o.content)), &said); err != nil || len(said.Because) == 0 {
 		return none
 	}
-	q, err := aiquestion.New(aiquestion.Input{Finding: f, Ceiling: ceiling, Masker: m, Evidence: o.recorded})
+	q, err := aiquestion.New(aiquestion.Input{Finding: f, Ceiling: ceiling, Masker: m, Hidden: o.leaks, Evidence: o.recorded})
 	if err != nil {
 		return none
 	}

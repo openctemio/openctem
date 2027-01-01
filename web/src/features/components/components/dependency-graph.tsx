@@ -33,6 +33,20 @@ export interface LaidOutNode extends GraphNode {
   row: number
 }
 
+const LABEL_MAX = 26
+
+/**
+ * The text of a node. The package's own name tells nodes apart, so its group
+ * or scope is left out first, and only then the end of the name; the whole
+ * package URL is in the tooltip.
+ */
+export function nodeLabel(name: string, version: string): string {
+  const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s)
+  const at = version ? `@${cut(version, 12)}` : ''
+  if (name.length + at.length <= LABEL_MAX) return name + at
+  return cut(name.slice(name.lastIndexOf('/') + 1), LABEL_MAX - at.length) + at
+}
+
 /** Layer per node: its depth when known, else breadth-first from the roots. */
 export function layoutGraph(graph: Graph): { nodes: LaidOutNode[]; layers: number; rows: number } {
   const children = new Map<string, string[]>()
@@ -220,7 +234,7 @@ export function DependencyGraphView({
                     y={NODE_H / 2 + 4}
                     className="fill-foreground text-[11px]"
                   >
-                    {`${n.name}@${n.version}`.slice(0, 26)}
+                    {nodeLabel(n.name, n.version)}
                   </text>
                   <title>{`${n.purl}${n.kev ? ' (KEV)' : ''}`}</title>
                 </g>

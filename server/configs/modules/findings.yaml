@@ -30,6 +30,7 @@
     - SourceRetirementController
     - ApprovalMaterialChangeController
     - VEXRequestNoticeController
+    - VEXRequestCleanupController
     - ApprovalDigestController
     - WorkEmailController
     - FindingPriorityController
