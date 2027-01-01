@@ -85,7 +85,7 @@ func TestOrganizationNoticesUseThatOrganizationLanguage(t *testing.T) {
 func sentLocale(t *testing.T, c *capSender) string {
 	t.Helper()
 	if c.msg != nil {
-		if c.msg.Subject == "[App] Accounts on example.com are now managed by an organization" {
+		if c.msg.Subject == "[App] Accounts on example.com are now managed by your organization" {
 			return "en"
 		}
 		return "vi"

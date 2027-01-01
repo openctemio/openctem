@@ -73,6 +73,9 @@ function open(general: object = {}, locale: 'en' | 'vi' = 'en') {
 
 const options = () => screen.getAllByRole('option').map((o) => o.textContent)
 
+// jsdom has no layout: the open list scrolls its chosen option into view.
+Element.prototype.scrollIntoView = vi.fn()
+
 describe('Settings › General language', () => {
   beforeEach(() => {
     updateGeneral.mockReset()

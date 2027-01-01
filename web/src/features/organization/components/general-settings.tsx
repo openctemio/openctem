@@ -80,8 +80,7 @@ type FieldErrors = Partial<Record<OrgField, string>>
 const NOT_CHOSEN = 'none'
 
 /** A language by its own name; an unknown code as it is. */
-const languageName = (code: string) =>
-  VALID_LANGUAGES.find((l) => l.value === code)?.label ?? code
+const languageName = (code: string) => VALID_LANGUAGES.find((l) => l.value === code)?.label ?? code
 
 /** An http or https address with a host, as the Website field takes. */
 function isWebAddress(value: string): boolean {

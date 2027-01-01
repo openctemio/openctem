@@ -38,7 +38,7 @@ func TestTenantHandler_GeneralSettings_LanguageMark(t *testing.T) {
 	tn, tenantID := createTenantWithSettings(repo)
 	h := newTenantHandlerForScoring(repo)
 	patch := func(body string) string {
-		req := httptest.NewRequest(http.MethodPatch, "/api/v1/tenants/test-org/settings/general", bytes.NewBufferString(body))
+		req := httptest.NewRequestWithContext(context.Background(), http.MethodPatch, "/api/v1/tenants/test-org/settings/general", bytes.NewBufferString(body))
 		rr := httptest.NewRecorder()
 		h.UpdateGeneralSettings(rr, withTeamContext(req, tenantID))
 		require.Equal(t, http.StatusOK, rr.Code, rr.Body.String())
