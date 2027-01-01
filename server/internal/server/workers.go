@@ -1031,6 +1031,11 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 		))
 	}
 
+	if svc.CertExpiry != nil {
+		w.ControllerManager.Register(controller.NewCertificateExpiryController(
+			svc.CertExpiry, 0, log.With("controller", "certificate-expiry")))
+	}
+
 	// EASM DNS-only checks — daily, fail-open, passive (RFC-036 P1): dangling
 	// CNAME/NS and email posture of the tenant's own domains. On by default
 	// (research/22 E3); disable platform-wide with EASM_DNS_CHECKS_ENABLED=false.
