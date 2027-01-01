@@ -32,6 +32,9 @@ Chat follows the person. Stored text follows the organization.
   English, Tiếng Việt. Saving another setting does not send the language. A
   choice cannot be taken back to Not chosen. A stored language outside the
   offered ones is shown by name and can be saved.
+- **R7.** Mail about one organization is in the language the recipient chose;
+  a recipient who chose none gets that organization's language, also when they
+  belong to several. Account mail that is about no organization is unchanged.
 
 ## Acceptance scenarios
 
@@ -56,7 +59,12 @@ Chat follows the person. Stored text follows the organization.
    - Given one chose `vi` and the other chose nothing
    - When each one's connection calls a tool
    - Then only the first is told a language
-6. **Without the permission** (R6)
+6. **Mail about one of several organizations** (R7)
+   - Given a person with no language of their own, in one organization that chose
+     `vi` and one that chose `en`
+   - When each one sends its owner a notice
+   - Then the first is in Vietnamese and the second in English
+7. **Without the permission** (R6)
    - Given a member who cannot change settings
    - When they open General settings
    - Then they read the language; a PATCH by them answers 403
@@ -111,3 +119,4 @@ Chat follows the person. Stored text follows the organization.
 | R4 | `internal/infra/http/handler` TestWriteLanguage_Instructions |
 | R5 | `internal/infra/http/handler` TestWriteLanguage_ComesWithThePolicyRead and the existing tool list size test |
 | R6 | web `general-settings-language.test.tsx`, `general-save-plan.test.ts` |
+| R7 | `internal/app/auth` TestOrganizationNoticesUseThatOrganizationLanguage, TestLocaleResolverPrecedence |
