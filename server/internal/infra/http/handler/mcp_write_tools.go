@@ -113,7 +113,7 @@ func (h *MCPHandler) buildWriteTools() []mcpTool {
 			"the campaign's client writes for the client only, so set \"client\" for them.",
 		InputSchema: json.RawMessage(`{"type":"object","properties":{` +
 			`"finding_id":{"type":"string","description":"finding UUID"},` +
-			`"content":{"type":"string","description":"comment text (plain text, at most 4000 characters)"},` +
+			`"content":{"type":"string","description":"Markdown without HTML, at most 4000 characters"},` +
 			`"visibility":{"type":"string","enum":["team","client"],"description":"pentest findings: team (default, the campaign team only) or client (the campaign client reads it too; lead or reviewer only)"},` +
 			mcpConfirmationArg + `},"required":["finding_id","content"]}`),
 		RequiredPerm: string(permission.FindingsComment),
