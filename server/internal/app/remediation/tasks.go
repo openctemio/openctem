@@ -650,6 +650,9 @@ type UpdateTaskInput struct {
 	// CanExtendOwnerAccess and ConfirmOwnerAccess: see CreateTaskInput.
 	CanExtendOwnerAccess bool
 	ConfirmOwnerAccess   bool
+	// quietOwner leaves telling the new owner to the caller (a bulk change
+	// sends each person one notice for all its tasks).
+	quietOwner bool
 }
 
 // UpdateTask changes a task's title, description, owner, deadline, campaign
@@ -781,7 +784,9 @@ func (s *TaskService) UpdateTask(ctx context.Context, in UpdateTaskInput, actx a
 		WithResourceName(t.Title).WithChanges(changes).
 		WithMessage(fmt.Sprintf("Remediation task %q updated", t.Title)))
 	s.auditOwnerAccess(ctx, actx, t.ID, t.Title, ownerGap, t.AssigneeUserID, t.AssigneeGroupID)
-	s.notifyNewOwner(ctx, t, ownerUser, ownerGroup, in.ActorID)
+	if !in.quietOwner {
+		s.notifyNewOwner(ctx, t, ownerUser, ownerGroup, in.ActorID)
+	}
 	return t, nil
 }
 

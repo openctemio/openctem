@@ -559,6 +559,7 @@ var findingReadsReviewed = map[string]string{
 	"RemediationTaskRepository.ActiveTaskIDsOfAsset":           "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"RemediationTaskRepository.ClaimQueryFindings":             "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"RemediationTaskRepository.FindingStatuses":                "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
+	"RemediationTaskRepository.NewPrimaryIDs":                  "write: the caller first requires the whole task to be visible to the person (writableTask); pentest findings are left out; the ids only feed the status change",
 	"RemediationTaskRepository.OpenPrimaryIDs":                 "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"RemediationTaskRepository.PentestFindingIDs":              "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"RemediationTaskRepository.PrimaryHolders":                 "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
@@ -683,4 +684,6 @@ var findingReadsReviewed = map[string]string{
 	"upsertCheckStates":                                        "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"usageSelect":                                              "rule: packageVulnCond (findingViewerCond); the caller of the read checks the asset",
 	"visibleLateral":                                           "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
+	"liveSignalsSQL":                                           "helper: aggregates per task what the condition of its caller lets through; urgencyQuery passes the scope and visibility of the reader",
+	"overdueCond":                                              "helper: its caller passes the scope and visibility of the reader, applied to every member finding it reads",
 }

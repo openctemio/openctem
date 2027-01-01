@@ -160,10 +160,26 @@ type RemediationTaskResponse struct {
 	Via       *ViaResponse `json:"via,omitempty"`
 	CreatedAt time.Time    `json:"created_at"`
 	UpdatedAt time.Time    `json:"updated_at"`
+	// WhyUrgent is why a row of the urgency-ordered list stands above the
+	// next one; absent when nothing does.
+	WhyUrgent *WhyUrgentResponse `json:"why_urgent,omitempty"`
 	// CanMarkFixed, on the task page only: the caller may report this task
 	// fixed.
 	CanMarkFixed bool `json:"can_mark_fixed,omitempty"`
 	RemediationConfirmResult
+}
+
+// WhyUrgentResponse is the signal that puts a task above the next one.
+type WhyUrgentResponse struct {
+	// Code: priority, critical_asset, exploited, not_blocked,
+	// public_repository, overdue, due_sooner or closes_more.
+	Code string `json:"code"`
+	// Level (code priority): P0, P1, P2, P3 or unclassified.
+	Level string `json:"level,omitempty"`
+	// Days: past the deadline (overdue) or left to it (due_sooner).
+	Days int `json:"days,omitempty"`
+	// Count (code closes_more): open findings the task closes.
+	Count int `json:"count,omitempty"`
 }
 
 // RemediationTaskCountsResp are a task's member counters.
@@ -202,6 +218,9 @@ func toRemediationTaskResp(t *remediation.Task) RemediationTaskResponse {
 	}
 	if t.DeadlineSource != nil {
 		r.DeadlineSource = string(*t.DeadlineSource)
+	}
+	if u := t.WhyUrgent; u != nil {
+		r.WhyUrgent = &WhyUrgentResponse{Code: u.Code, Level: u.Level, Days: u.Days, Count: u.Count}
 	}
 	return r
 }
@@ -326,13 +345,17 @@ func parseOptID(field, s string) (*shared.ID, error) {
 // @Param        finding_id   query  string  false  "Tasks this finding is a member of"
 // @Param        no_campaign  query  bool    false  "Only tasks in no campaign"
 // @Param        overdue      query  boolean false  "true keeps tasks whose deadline has passed (combine with state for the open ones)"
-// @Param        search       query  string  false  "Title search"
+// @Param        search       query  string  false  "Title search; for a caller who may read findings, also the asset name, file or CVE id of a member finding they may see"
+// @Param        view         query  string  false  "decide (live, nobody assigned; needs findings:remediation:write), doing (live, assigned) or done"
+// @Param        unassigned   query  boolean false  "true keeps tasks with no person and no group"
+// @Param        source       query  string  false  "Comma list of finding sources (sast, sca, secret, ...); needs findings:read (else 403)"
 // @Param        via          query  string  false  "any: tasks any AI agent made or worked on; a label id: tasks of that AI agent or API key"
-// @Param        sort         query  string  false  "deadline (default), risk, updated or created"
+// @Param        sort         query  string  false  "urgency (default with view), deadline (default without), risk, updated or created; urgency rows carry why_urgent"
 // @Param        page         query  int     false  "Page number" default(1)
 // @Param        per_page     query  int     false  "Items per page" default(25)
 // @Success      200  {object}  pagination.Result[RemediationTaskResponse]
 // @Failure      400  {object}  apierror.Error
+// @Failure      403  {object}  apierror.Error
 // @Security     BearerAuth
 // @Router       /remediation/tasks [get]
 func (h *RemediationTaskHandler) List(w http.ResponseWriter, r *http.Request) {
@@ -402,9 +425,12 @@ func (h *RemediationTaskHandler) List(w http.ResponseWriter, r *http.Request) {
 	if s := q.Get("sort"); s != "" {
 		in.Filter.Sort = remediation.TaskSort(s)
 		if !in.Filter.Sort.IsValid() {
-			apierror.BadRequest("sort must be deadline, risk, updated or created").WriteJSON(w)
+			apierror.BadRequest("sort must be urgency, deadline, risk, updated or created").WriteJSON(w)
 			return
 		}
+	}
+	if !listViewParams(w, r, &in.Filter) {
+		return
 	}
 	res, err := h.service.ListTasks(r.Context(), in, page)
 	if err != nil {
@@ -492,7 +518,7 @@ func (h *RemediationTaskHandler) Create(w http.ResponseWriter, r *http.Request) 
 		dst   **shared.ID
 	}{
 		{"action_id", req.ActionID, &in.ActionID}, {"assignee_user_id", req.AssigneeUserID, &in.AssigneeUserID},
-		{"assignee_group_id", req.AssigneeGroupID, &in.AssigneeGroupID}, {"campaign_id", req.CampaignID, &in.CampaignID},
+		{fieldAssigneeGroupID, req.AssigneeGroupID, &in.AssigneeGroupID}, {"campaign_id", req.CampaignID, &in.CampaignID},
 	} {
 		if *p.dst, err = parseOptID(p.field, p.val); err != nil {
 			h.handleError(w, err)
@@ -659,7 +685,7 @@ type UpdateRemediationTaskRequest struct {
 // confirmOwnerAccess reads the consent flag of a PATCH body (parseTaskUpdate
 // ignores it as a field of the task itself).
 func confirmOwnerAccess(raw map[string]json.RawMessage) bool {
-	return flagOf(raw, "confirm_owner_access")
+	return flagOf(raw, fieldConfirmOwnerAccess)
 }
 
 func flagOf(raw map[string]json.RawMessage, name string) bool {
@@ -671,9 +697,9 @@ func flagOf(raw map[string]json.RawMessage, name string) bool {
 }
 
 var taskUpdateFields = map[string]bool{
-	"version": true, "title": true, "description": true, "assignee_user_id": true, "assignee_group_id": true,
+	"version": true, "title": true, "description": true, "assignee_user_id": true, fieldAssigneeGroupID: true,
 	"deadline": true, "campaign_id": true, "hold": true, "cancel": true, "note": true,
-	"confirm_owner_access": true, "confirm_new": true,
+	fieldConfirmOwnerAccess: true, "confirm_new": true,
 }
 
 func parseTaskUpdate(raw map[string]json.RawMessage) (remediationapp.UpdateTaskInput, error) {
@@ -729,7 +755,7 @@ func parseTaskUpdate(raw map[string]json.RawMessage) (remediationapp.UpdateTaskI
 	if in.AssigneeUserID, err = nullableID("assignee_user_id"); err != nil {
 		return in, err
 	}
-	if in.AssigneeGroupID, err = nullableID("assignee_group_id"); err != nil {
+	if in.AssigneeGroupID, err = nullableID(fieldAssigneeGroupID); err != nil {
 		return in, err
 	}
 	if in.CampaignID, err = nullableID("campaign_id"); err != nil {
@@ -984,6 +1010,12 @@ func (h *RemediationTaskHandler) auditContext(r *http.Request) audit.AuditContex
 	}
 }
 
+// Request fields named in more than one place.
+const (
+	fieldAssigneeGroupID    = "assignee_group_id"
+	fieldConfirmOwnerAccess = "confirm_owner_access"
+)
+
 func (h *RemediationTaskHandler) handleError(w http.ResponseWriter, err error) {
 	var mc *remediation.MoveNeedsConfirmationError
 	if errors.As(err, &mc) {
@@ -1006,10 +1038,13 @@ func (h *RemediationTaskHandler) handleError(w http.ResponseWriter, err error) {
 		if oe.NeedsPermission {
 			code = "OWNER_NEEDS_ACCESS"
 		}
-		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{
-			"code": code, "message": oe.Error(),
-			"details": map[string]any{"missing_findings": oe.MissingFindings, "missing_assets": oe.MissingAssets},
-		})
+		message := oe.Error()
+		details := map[string]any{"missing_findings": oe.MissingFindings, "missing_assets": oe.MissingAssets}
+		var bulk *remediationapp.BulkOwnerAccessError
+		if errors.As(err, &bulk) {
+			message, details["tasks"] = bulk.Error(), bulk.Tasks
+		}
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"code": code, "message": message, "details": details})
 		return
 	}
 	switch {

@@ -291,12 +291,49 @@ func taskListWhere(tenantID shared.ID, f remediation.TaskFilter, visible, client
 		}
 		conds = append(conds, "EXISTS (SELECT 1 FROM remediation_task_members fm"+scopeJoin+" WHERE fm.tenant_id = t.tenant_id AND fm.task_id = t.id AND fm.left_at IS NULL AND fm.finding_id = "+p+scoped+")")
 	}
+	if f.View != "" {
+		states := f.View.States()
+		ss := make([]string, 0, len(states))
+		for _, s := range states {
+			ss = append(ss, string(s))
+		}
+		conds = append(conds, "t.state = ANY("+next(pq.StringArray(ss))+"::text[])")
+	}
+	switch {
+	case f.View == remediation.TaskViewDecide || f.Unassigned:
+		conds = append(conds, "t.assignee_user_id IS NULL AND t.assignee_group_id IS NULL")
+	case f.View == remediation.TaskViewDoing:
+		conds = append(conds, "(t.assignee_user_id IS NOT NULL OR t.assignee_group_id IS NOT NULL)")
+	}
+	if len(f.Sources) > 0 {
+		p := next(pq.StringArray(f.Sources))
+		cond, scoped := memberFindingCond(f.Scope, visible, args)
+		args = scoped
+		conds = append(conds, "t.id IN (SELECT sm.task_id FROM remediation_task_members sm "+
+			"JOIN findings sf ON sf.id = sm.finding_id AND sf.tenant_id = sm.tenant_id "+
+			"WHERE sm.tenant_id = $1 AND sm.left_at IS NULL AND sf.source = ANY("+p+"::text[]) AND "+cond+")")
+	}
 	if f.Overdue {
-		conds = append(conds, "t.deadline IS NOT NULL AND t.deadline < NOW()")
+		var cond string
+		cond, args = overdueCond(f.Scope, visible, args)
+		conds = append(conds, cond)
 	}
 	if s := strings.TrimSpace(f.Search); s != "" {
 		p := next("%" + escapeLikePattern(s) + "%")
-		conds = append(conds, "(t.title ILIKE "+p+" OR a.title ILIKE "+p+")")
+		match := "t.title ILIKE " + p + " OR a.title ILIKE " + p
+		if f.SearchPlaces {
+			// Each arm of the union reads its own trigram index.
+			cond, scoped := memberFindingCond(f.Scope, visible, args)
+			args = scoped
+			match += " OR t.id IN (SELECT sm.task_id FROM (" +
+				"SELECT id FROM findings WHERE tenant_id = $1 AND file_path ILIKE " + p +
+				" UNION SELECT id FROM findings WHERE tenant_id = $1 AND cve_id ILIKE " + p +
+				" UNION SELECT pf.id FROM assets pa JOIN findings pf ON pf.asset_id = pa.id AND pf.tenant_id = pa.tenant_id" +
+				" WHERE pa.tenant_id = $1 AND pa.name ILIKE " + p + ") hit" +
+				" JOIN remediation_task_members sm ON sm.finding_id = hit.id AND sm.tenant_id = $1 AND sm.left_at IS NULL" +
+				" JOIN findings sf ON sf.id = hit.id AND sf.tenant_id = $1 WHERE " + cond + ")"
+		}
+		conds = append(conds, "("+match+")")
 	}
 	if f.Via != "" {
 		p := next(f.Via)
@@ -337,6 +374,35 @@ func taskVisibleCond(scope *shared.DataScope, visible string, args []any) (strin
 			WHERE ` + strings.Join(memberConds, " AND ") + `)`, args
 }
 
+// memberFindingCond is what a reader may see of the member finding "sf":
+// their data scope and the pentest member rule.
+func memberFindingCond(scope *shared.DataScope, visible string, args []any) (string, []any) {
+	cond, args := taskViewScopeCond("sf.asset_id", "sf.id", scope, args)
+	if visible != "" && visible != sqlTrue {
+		cond += " AND " + visible
+	}
+	return cond, args
+}
+
+// overdueCond is "task t is past its deadline" as the reader sees it. The
+// stored deadline covers every member, so a reader who may not see them all
+// is answered from the ones they see (and the task's own and campaign
+// deadlines), like the deadline shown to them.
+func overdueCond(scope *shared.DataScope, visible string, args []any) (string, []any) {
+	const stored = "t.deadline IS NOT NULL AND t.deadline < NOW()"
+	if scope == nil && (visible == "" || visible == sqlTrue) {
+		return stored, args
+	}
+	cond, args := memberFindingCond(scope, visible, args)
+	args = append(args, closedStatusArray())
+	closed := fmt.Sprintf("$%d", len(args))
+	return stored + " AND (t.deadline_source = '" + string(remediation.DeadlineSourceCampaign) + "' OR t.manual_deadline < NOW()" +
+		" OR EXISTS (SELECT 1 FROM remediation_task_members sm" +
+		" JOIN findings sf ON sf.id = sm.finding_id AND sf.tenant_id = sm.tenant_id" +
+		" WHERE sm.tenant_id = t.tenant_id AND sm.task_id = t.id AND sm.left_at IS NULL AND sm.role = 'primary'" +
+		" AND sf.status <> ALL(" + closed + "::text[]) AND sf.sla_deadline < NOW() AND " + cond + "))", args
+}
+
 func taskOrderBy(s remediation.TaskSort) string {
 	switch s {
 	case remediation.TaskSortRisk:
@@ -365,6 +431,13 @@ func (r *RemediationTaskRepository) ListTasks(ctx context.Context, tenantID shar
 	total, err := r.CountTasks(ctx, tenantID, f)
 	if err != nil {
 		return pagination.Result[*remediation.Task]{}, err
+	}
+	if f.Sort == remediation.TaskSortUrgency {
+		out, err := r.listByUrgency(ctx, tenantID, f, page)
+		if err != nil {
+			return pagination.Result[*remediation.Task]{}, err
+		}
+		return pagination.NewResult(out, total, page), nil
 	}
 	where, args := taskListWhere(tenantID, f, pentestVisibilityCond(ctx, "sf", "t.tenant_id"), taskClientCond(ctx))
 	q := `SELECT ` + taskSelectCols + taskFrom + ` WHERE ` + where + ` ORDER BY ` + taskOrderBy(f.Sort) +
@@ -902,9 +975,11 @@ func memberCountsSQL(scopeCond string) string {
 		       COUNT(*) FILTER (WHERE tm.left_at IS NULL AND tm.role = 'related'),
 		       COALESCE(SUM(` + FindingRiskPointsSQL + `) FILTER (WHERE tm.left_at IS NULL AND tm.role = 'primary' AND f.status <> ALL($3::text[])), 0),
 		       MIN(f.sla_deadline) FILTER (WHERE tm.left_at IS NULL AND tm.role = 'primary' AND f.status <> ALL($3::text[])),
-		       COUNT(*) FILTER (WHERE tm.left_at IS NOT NULL)
+		       COUNT(*) FILTER (WHERE tm.left_at IS NOT NULL),
+		       ` + signalCols("tm.left_at IS NULL AND tm.role = 'primary' AND f.status <> ALL($3::text[])") + `
 		FROM remediation_task_members tm
 		JOIN findings f ON f.id = tm.finding_id AND f.tenant_id = tm.tenant_id
+		LEFT JOIN asset_repositories ar ON ar.asset_id = f.asset_id
 		WHERE tm.tenant_id = $1 AND tm.task_id = ANY($2::uuid[])
 		  AND (tm.left_at IS NULL OR (` + canceledHeldSQL("tm") + ` AND EXISTS (
 		       SELECT 1 FROM remediation_tasks ct WHERE ct.tenant_id = tm.tenant_id AND ct.id = tm.task_id AND ct.state = 'canceled')))
@@ -933,8 +1008,10 @@ func memberCounts(ctx context.Context, q rowsQuerier, tenantID shared.ID, taskID
 			id shared.ID
 			c  remediation.TaskCounts
 			dl sql.NullTime
+			sg remediation.TaskSignals
 		)
-		if err := rows.Scan(&id, &c.Total, &c.InProgress, &c.FixApplied, &c.Closed, &c.Verified, &c.Related, &c.RiskPoints, &dl, &c.Held); err != nil {
+		if err := rows.Scan(&id, &c.Total, &c.InProgress, &c.FixApplied, &c.Closed, &c.Verified, &c.Related, &c.RiskPoints, &dl, &c.Held,
+			&sg.Rank, &sg.Exploited, &sg.PublicRepo); err != nil {
 			return nil, fmt.Errorf("count task members: %w", err)
 		}
 		c.Open = c.Total - c.InProgress - c.FixApplied - c.Closed
@@ -942,6 +1019,7 @@ func memberCounts(ctx context.Context, q rowsQuerier, tenantID shared.ID, taskID
 			c.Open = 0
 		}
 		c.MemberDeadline = rtTimePtr(dl)
+		c.Rank, c.Exploited, c.PublicRepo = sg.Rank, sg.Exploited, sg.PublicRepo
 		out[id] = c
 	}
 	return out, rows.Err()
@@ -1091,6 +1169,11 @@ func (r *RemediationTaskRepository) recomputeInTx(ctx context.Context, tx *sql.T
 		} else if state != remediation.TaskStateCanceled && state != remediation.TaskStateArchived {
 			closedAt = nil
 		}
+		// A task with no member row has no counts: it has nothing open.
+		rank := c.Rank
+		if _, counted := counts[id]; !counted {
+			rank = remediation.RankNothingOpen
+		}
 		var srcArg any
 		if src != nil {
 			srcArg = string(*src)
@@ -1099,11 +1182,12 @@ func (r *RemediationTaskRepository) recomputeInTx(ctx context.Context, tx *sql.T
 			UPDATE remediation_tasks SET state = $3, deadline = $4, deadline_source = $5,
 				member_count = $6, open_count = $7, in_progress_count = $8, fix_applied_count = $9,
 				closed_count = $10, verified_count = $11, related_count = $12, risk_points = $13,
-				closed_at = $14, recomputed_at = now()
+				closed_at = $14, recomputed_at = now(),
+				top_priority = $15, exploited = $16, public_repo = $17
 			WHERE tenant_id = $1 AND id = $2`,
 			tenantID.String(), id.String(), string(state), timeArg(dl), srcArg,
 			c.Total, c.Open, c.InProgress, c.FixApplied, c.Closed, c.Verified, c.Related, c.RiskPoints,
-			timeArg(closedAt)); err != nil {
+			timeArg(closedAt), rank, c.Exploited, c.PublicRepo); err != nil {
 			return fmt.Errorf("store recomputed task: %w", err)
 		}
 		if state != in.state {
@@ -1130,7 +1214,8 @@ func (r *RemediationTaskRepository) StaleTasksForPlatform(ctx context.Context, l
 		SELECT t.tenant_id, t.id FROM remediation_tasks t
 		WHERE t.state NOT IN ('canceled', 'archived')
 		  AND NOT (t.tenant_id = ANY($2::uuid[]))
-		  AND (EXISTS (SELECT 1 FROM remediation_task_members tm
+		  AND (t.top_priority IS NULL
+		   OR EXISTS (SELECT 1 FROM remediation_task_members tm
 		              JOIN findings f ON f.id = tm.finding_id AND f.tenant_id = tm.tenant_id
 		              WHERE tm.tenant_id = t.tenant_id AND tm.task_id = t.id AND tm.left_at IS NULL
 		                AND f.updated_at > t.recomputed_at)

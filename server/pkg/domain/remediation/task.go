@@ -196,6 +196,11 @@ func ManualActionKey(taskID shared.ID) string {
 // TaskCounts are the member counters a task's state is derived from. Every
 // counter is over active primary members, except Related.
 type TaskCounts struct {
+	// Rank, Exploited and PublicRepo are the urgency signals of the open
+	// members counted (TaskSignals).
+	Rank       int
+	Exploited  bool
+	PublicRepo bool
 	Total      int
 	Open       int // new, confirmed, not observed, draft, in review
 	InProgress int // in_progress
@@ -279,6 +284,9 @@ func EffectiveDeadline(member, manual, campaign *time.Time) (*time.Time, *Deadli
 
 // Task is who fixes an action and by when.
 type Task struct {
+	// WhyUrgent is why this row of an urgency-ordered list stands above the
+	// next one; nil when nothing does.
+	WhyUrgent       *Urgency
 	ID              shared.ID
 	TenantID        shared.ID
 	ActionID        shared.ID
@@ -450,12 +458,13 @@ const (
 	TaskSortRisk     TaskSort = "risk"     // most risk left first
 	TaskSortUpdated  TaskSort = "updated"  // most recently changed first
 	TaskSortCreated  TaskSort = "created"  // newest first
+	TaskSortUrgency  TaskSort = "urgency"  // most urgent first (WhyUrgent says why)
 )
 
 // IsValid reports whether s is a known sort.
 func (s TaskSort) IsValid() bool {
 	switch s {
-	case TaskSortDeadline, TaskSortRisk, TaskSortUpdated, TaskSortCreated:
+	case TaskSortDeadline, TaskSortRisk, TaskSortUpdated, TaskSortCreated, TaskSortUrgency:
 		return true
 	}
 	return false
@@ -480,6 +489,19 @@ type TaskFilter struct {
 	// or an API key made or worked on.
 	Via  string
 	Sort TaskSort
+	// View is one tab of the list; it narrows States.
+	View TaskView
+	// Unassigned keeps tasks with no person and no group.
+	Unassigned bool
+	// Sources keeps tasks with a member finding from one of these sources
+	// (sast, sca, secret ...).
+	Sources []string
+	// SearchPlaces extends Search to the members' asset names, files and CVE
+	// ids. Set only for a caller who may read findings.
+	SearchPlaces bool
+	// WhyUrgent asks for the reason each row stands above the next one.
+	// Set only for a caller who may read findings.
+	WhyUrgent bool
 	// Scope limits the list to tasks with at least one active primary
 	// member in the caller's data scope (nil = unrestricted).
 	Scope *shared.DataScope

@@ -1804,6 +1804,7 @@ remediation_tasks.deadline_source
 remediation_tasks.manual_deadline
 remediation_tasks.manual_state
 remediation_tasks.regression_of
+remediation_tasks.top_priority
 remediation_tasks.via_id
 report_schedules.created_by
 report_schedules.delivery_channel
