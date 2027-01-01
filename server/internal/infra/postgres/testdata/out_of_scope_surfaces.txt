@@ -39,6 +39,7 @@ internal/infra/postgres/asset_merge_exposures.go:mergeExposureInto	keeps records
 internal/infra/postgres/asset_merge_exposures.go:rekeyMergedExposure	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/asset_merge_findings.go:keepOwnFirstDay	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/asset_merge_findings.go:listMergedFindings	keeps records: matches or changes findings by key, shows and counts none
+internal/infra/postgres/asset_merge_findings.go:lockMergedFindings	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/asset_merge_findings.go:mergeFindingInto	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/asset_merge_findings.go:rekeyMergedFinding	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/asset_merge_findings.go:tellHold	keeps records: matches or changes findings by key, shows and counts none
@@ -227,6 +228,7 @@ internal/infra/postgres/finding_location_merge.go:ensureMergeLocation	keeps reco
 internal/infra/postgres/finding_location_merge.go:foldLoser	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_location_merge.go:mergeCandidateSQL	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_location_merge.go:revertOne	keeps records: matches or changes findings by key, shows and counts none
+internal/infra/postgres/finding_lock_order.go:lockFindingRows	keeps records: locks findings a writer already picked, shows and counts none
 internal/infra/postgres/finding_material_change.go:FindingMaterialChangeRepository.FlagDecision	a decision on a named finding; its asset's scope does not change it
 internal/infra/postgres/finding_material_change.go:FindingMaterialChangeRepository.ListStandingDecisions	a decision on a named finding; its asset's scope does not change it
 internal/infra/postgres/finding_material_change.go:FindingMaterialChangeRepository.revokeFalsePositive	a decision on a named finding; its asset's scope does not change it
@@ -383,7 +385,6 @@ internal/infra/postgres/remediation_task_repository.go:RemediationTaskRepository
 internal/infra/postgres/remediation_task_repository.go:RemediationTaskRepository.regressInTx	task membership: a finding stays a member while its asset is out of scope
 internal/infra/postgres/remediation_task_repository.go:insertFindingTaskActivityInTx	task membership: a finding stays a member while its asset is out of scope
 internal/infra/postgres/remediation_task_repository.go:insertMembersInTx	task membership: a finding stays a member while its asset is out of scope
-internal/infra/postgres/remediation_task_repository.go:lockFindingsInTx	task membership: a finding stays a member while its asset is out of scope
 internal/infra/postgres/remediation_task_repository.go:memberCountsSQL	pending: work queues, scores and asset counts
 internal/infra/postgres/remediation_task_repository.go:taskListWhere	pending: work queues, scores and asset counts
 internal/infra/postgres/remediation_task_repository.go:taskVisibleCond	pending: work queues, scores and asset counts

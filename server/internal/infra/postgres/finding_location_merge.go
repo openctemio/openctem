@@ -197,7 +197,7 @@ const mergeCandidateSQL = `
 func (r *LocationMergeRepository) listCandidates(ctx context.Context, q locationQueryer, tenant string, ids []string) ([]mergeCandidate, error) {
 	query, args := mergeCandidateSQL+` ORDER BY f.created_at, f.id`, []any{tenant}
 	if ids != nil {
-		query = mergeCandidateSQL + ` AND f.id = ANY($2::uuid[]) ORDER BY f.created_at, f.id FOR UPDATE OF f`
+		query = mergeCandidateSQL + ` AND f.id = ANY($2::uuid[]) ORDER BY f.` + findingLockOrderSQL + ` FOR UPDATE OF f`
 		args = append(args, pq.Array(ids))
 	}
 	rows, err := q.QueryContext(ctx, query, args...)
@@ -392,7 +392,7 @@ var causeLocationMerge = findingTransition{
 
 // applyGroup folds one group in one transaction.
 func (r *LocationMergeRepository) applyGroup(ctx context.Context, tenant, runID string, g []mergeCandidate, plan *LocationMergeGroup) error {
-	return r.db.Transaction(ctx, func(tx *sql.Tx) error {
+	return r.db.transactionAgain(ctx, func(tx *sql.Tx) error {
 		if err := setFindingTransition(ctx, tx, causeLocationMerge); err != nil {
 			return err
 		}
@@ -816,7 +816,7 @@ func (r *LocationMergeRepository) RevertLocationMerges(ctx context.Context, tena
 	}
 	for _, e := range list {
 		out := LocationRevertEntry{SurvivorID: e.survivor, LoserID: e.loser}
-		err := r.db.Transaction(ctx, func(tx *sql.Tx) error {
+		err := r.db.transactionAgain(ctx, func(tx *sql.Tx) error {
 			skipped, kept, err := revertOne(ctx, tx, tenant, e.id, apply)
 			out.Skipped, out.Kept = skipped, kept
 			if err != nil {
@@ -876,6 +876,9 @@ func revertOne(ctx context.Context, tx *sql.Tx, tenant, entryID string, apply bo
 	}
 	if err := json.Unmarshal(lBefore, &lb); err != nil {
 		return "", nil, fmt.Errorf("read location merge: %w", err)
+	}
+	if err := lockFindingRows(ctx, tx, tenant, []string{survivorID, loserID}); err != nil {
+		return "", nil, err
 	}
 	// The loser must still be this fold's tombstone, and its key free.
 	var ok bool

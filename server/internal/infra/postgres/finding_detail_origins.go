@@ -195,7 +195,7 @@ func inheritPersonDetails(ctx context.Context, tx *sql.Tx, tenantID, survivorID,
 func findingsForMerge(ctx context.Context, tx *sql.Tx, tenantID, survivorID, loserID string) (map[string]*vulnerability.Finding, error) {
 	r := &FindingRepository{} // reads through tx only
 	rows, err := tx.QueryContext(ctx, r.selectQueryForEnrichment()+`
-		WHERE tenant_id = $1 AND id = ANY($2::uuid[]) ORDER BY id FOR UPDATE`, tenantID, pq.Array([]string{survivorID, loserID}))
+		WHERE tenant_id = $1 AND id = ANY($2::uuid[]) ORDER BY `+findingLockOrderSQL+` FOR UPDATE`, tenantID, pq.Array([]string{survivorID, loserID}))
 	if err != nil {
 		return nil, fmt.Errorf("read merged details: %w", err)
 	}

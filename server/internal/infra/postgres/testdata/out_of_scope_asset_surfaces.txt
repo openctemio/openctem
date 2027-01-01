@@ -5,7 +5,7 @@
 cmd/seed/main.go:printSummary	the seed command prints how many rows each table has
 internal/app/asset/lifecycle_worker.go:AssetLifecycleWorker.countCandidates	pending: work queues and suggestions
 internal/app/assetselection/service.go:compile	a rule that chooses scan targets: its preview counts the matches out of scope apart, and no run scans them
-internal/infra/postgres/asset_canonical.go:AssetCanonicalRepository.Merge	locks the two assets it merges and checks that both are still there
+internal/infra/postgres/asset_canonical.go:AssetCanonicalRepository.mergeOnce	locks the two assets it merges and checks that both are still there
 internal/infra/postgres/asset_coverage_repository.go:AssetCoverageRepository.reconcileBatch	walks active assets in id order to queue their checks; what may be scanned is decided at dispatch
 internal/infra/postgres/asset_group_rule_repository.go:AssetGroupRepository.AddMembers	adds the assets a person picked, checked to be the organization's; the count is how many joined
 internal/infra/postgres/asset_group_rule_repository.go:AssetGroupRepository.RemoveMembers	removes the assets a person picked; the count is how many left
@@ -33,7 +33,7 @@ internal/infra/postgres/easm_suggestions_repository.go:AttributionRepository.Req
 internal/infra/postgres/finding_import_coverage.go:FindingRepository.CountTenantAssets	checks that the assets named for an import belong to the organization
 internal/infra/postgres/limits_repository.go:LimitsRepository.Usage	the asset limit counts every asset that is not archived or deleted, so hiding assets frees no room
 internal/infra/postgres/provider_address_move_repository.go:loadNamesAndLinks	finds the names behind services while provider addresses are moved; changes stored links only
-internal/infra/postgres/repository_merge.go:RepositoryMergeRepository.mergeGroup	locks the repositories it merges and checks that the group did not change
+internal/infra/postgres/repository_merge.go:RepositoryMergeRepository.mergeGroupOnce	locks the repositories it merges and checks that the group did not change
 internal/infra/postgres/rule_suggestion_findings.go:RuleSuggestionRepository.AssetTypeCounts	pending: work queues and suggestions
 internal/infra/postgres/rule_suggestion_pipelines.go:RuleSuggestionRepository.InternalDomainSuffixes	pending: work queues and suggestions
 internal/infra/postgres/rule_suggestion_repository.go:RuleSuggestionRepository.TagCounts	pending: work queues and suggestions

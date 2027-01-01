@@ -14,6 +14,7 @@ package postgres
 import (
 	"context"
 	"crypto/rand"
+	"database/sql"
 	"encoding/binary"
 	"errors"
 	"time"
@@ -67,6 +68,13 @@ func retryWriteConflict(ctx context.Context, fn func() error) error {
 		}
 	}
 	return err
+}
+
+// transactionAgain is Transaction under retryWriteConflict: fn runs again from
+// the start when the transaction lost a write conflict, so it must not build
+// on what an earlier run left in variables outside it.
+func (db *DB) transactionAgain(ctx context.Context, fn func(tx *sql.Tx) error) error {
+	return retryWriteConflict(ctx, func() error { return db.Transaction(ctx, fn) })
 }
 
 // writeConflictWait is the back-off before retry number attempt (1-based):

@@ -224,8 +224,24 @@ type mergeFinding struct {
 // asset and folds each collision into one survivor. It runs before the
 // findings are moved, in the merge transaction.
 func rekeyMergedFindings(ctx context.Context, tx *sql.Tx, tenantID, keepID string, mergeIDs []string) error {
+	// The findings are folded oldest first, which is not the lock order: lock
+	// them and the findings that hold their new keys in one pass before. The
+	// merged assets are locked (foldMergedAssets), so no finding joins them.
 	moved, err := listMergedFindings(ctx, tx, tenantID, mergeIDs)
 	if err != nil {
+		return err
+	}
+	keys := make([]string, 0, len(moved))
+	for _, f := range moved {
+		if fp, _ := mergedFindingFingerprint(f, keepID); fp != "" {
+			keys = append(keys, fp)
+		}
+	}
+	if err := lockMergedFindings(ctx, tx, tenantID, mergeIDs, keys); err != nil {
+		return err
+	}
+	// As they are under the locks.
+	if moved, err = listMergedFindings(ctx, tx, tenantID, mergeIDs); err != nil {
 		return err
 	}
 	for _, f := range moved {
@@ -236,8 +252,25 @@ func rekeyMergedFindings(ctx context.Context, tx *sql.Tx, tenantID, keepID strin
 	return nil
 }
 
-// listMergedFindings reads (and locks) the live findings of the merged assets,
-// oldest first.
+// lockMergedFindings locks, in the global lock order of findings
+// (finding_lock_order.go), every finding of the merged assets and every
+// finding that holds one of keys.
+func lockMergedFindings(ctx context.Context, tx *sql.Tx, tenantID string, mergeIDs, keys []string) error {
+	if _, err := tx.ExecContext(ctx, `
+		SELECT 1 FROM findings
+		WHERE tenant_id = $1 AND id IN (
+			SELECT id FROM findings WHERE tenant_id = $1 AND asset_id = ANY($2)
+			UNION
+			SELECT id FROM findings WHERE tenant_id = $1 AND fingerprint = ANY($3))
+		ORDER BY `+findingLockOrderSQL+`
+		FOR UPDATE`, tenantID, pq.Array(mergeIDs), pq.Array(keys)); err != nil {
+		return fmt.Errorf("lock merged findings: %w", err)
+	}
+	return nil
+}
+
+// listMergedFindings reads the live findings of the merged assets, oldest
+// first.
 func listMergedFindings(ctx context.Context, tx *sql.Tx, tenantID string, mergeIDs []string) ([]mergeFinding, error) {
 	rows, err := tx.QueryContext(ctx, `
 		SELECT id, asset_id, fingerprint, COALESCE(partial_fingerprints->>$3, ''),
@@ -245,8 +278,7 @@ func listMergedFindings(ctx context.Context, tx *sql.Tx, tenantID string, mergeI
 		       COALESCE(start_line, 0), created_at, identity_key
 		FROM findings
 		WHERE tenant_id = $1 AND asset_id = ANY($2) AND status <> 'duplicate'
-		ORDER BY created_at, id
-		FOR UPDATE`, tenantID, pq.Array(mergeIDs), vulnerability.FingerprintBaseKey)
+		ORDER BY created_at, id`, tenantID, pq.Array(mergeIDs), vulnerability.FingerprintBaseKey)
 	if err != nil {
 		return nil, fmt.Errorf("list merged findings: %w", err)
 	}
