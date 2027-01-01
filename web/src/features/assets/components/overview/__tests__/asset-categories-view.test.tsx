@@ -30,7 +30,8 @@ vi.mock('@/features/asset-types/api/use-asset-type-registry', () => ({
         {
           id: 'external_surface',
           label: 'External surface',
-          description: 'Internet-facing names, addresses, certificates, services and web endpoints.',
+          description:
+            'Internet-facing names, addresses, certificates, services and web endpoints.',
         },
       ],
       types: [],
@@ -43,9 +44,7 @@ describe('AssetCategoriesView', () => {
   it('names each category and says what it holds in the reader language', () => {
     render(<AssetCategoriesView />)
     expect(screen.getByText(dict['assets.lens.external_surface'])).toBeInTheDocument()
-    expect(
-      screen.getByText(dict['assets.lensDescription.external_surface'])
-    ).toBeInTheDocument()
+    expect(screen.getByText(dict['assets.lensDescription.external_surface'])).toBeInTheDocument()
     expect(screen.queryByText('External surface')).not.toBeInTheDocument()
   })
 })
