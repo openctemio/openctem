@@ -51,7 +51,7 @@ func TestCommentWithAResult(t *testing.T) {
 	// Findings that stay with people take a comment, never a result.
 	findings.finding = makePentestFinding(t)
 	comments.pentest = true
-	if text, isErr := call(`,"result":"real"`); !isErr || !strings.Contains(text, "takes no result") {
+	if text, isErr := call(`,"result":"real","known_by":"code"`); !isErr || !strings.Contains(text, "takes no result") {
 		t.Errorf("pentest finding: %v %s", isErr, text)
 	}
 	if len(conf.rows) != asked || len(comments.added) != 1 {

@@ -117,20 +117,18 @@ const summaryParamSeverity = "severity"
 func (h *MCPHandler) buildWriteTools() []mcpTool {
 	return []mcpTool{{
 		Name: "add_finding_comment",
-		Description: "Add an internal comment to a finding (visible to the organization's members, never sent to " +
-			"integrations). On a pentest finding the comment is team-only unless visibility is \"client\", which only " +
-			"the campaign lead or a reviewer may set; the client then reads it, so set it only when the user means the client to. A user who is " +
-			"the campaign's client writes for the client only, so set \"client\" for them. " +
-			"Say in result what you concluded: list_findings shows it and with ai_checked=false leaves the finding out " +
-			"until it changes. The status stays.",
+		Description: "Comment on a finding (internal, never sent to integrations). Pentest findings: team only unless " +
+			"visibility is \"client\" (the lead or a reviewer, only if the user wants the client to read it; the " +
+			"campaign's client always sets it). Give your result: list_findings with ai_checked=false then " +
+			"skips the finding until it changes. The status stays.",
 		InputSchema: json.RawMessage(`{"type":"object","properties":{` +
 			`"finding_id":{"type":"string","description":"finding UUID"},` +
-			`"content":{"type":"string","description":"plain text, at most 4000 characters"},` +
-			`"visibility":{"type":"string","enum":["team","client"],"description":"pentest findings: team (default) or client"},` +
-			`"result":{"type":"string","enum":["` + strings.Join(vulnerability.AIResultNames(), `","`) + `"],"description":"your conclusion, content is why; not for pentest, bug bounty, red team, incident or threat intelligence findings"},` +
-			`"needs":{"type":"array","items":{"type":"string","enum":["` + strings.Join(vulnerability.AINeedNames(), `","`) + `"]},"description":"what is missing; required with needs_person and not_enough_data"},` +
-			`"known_by":{"type":"string","enum":["` + strings.Join(vulnerability.AIKnownByNames(), `","`) + `"],"description":"how you know; required with real, false_positive, fix_holds, fix_fails"},` +
-			`"new_evidence":{"type":"string","enum":["` + strings.Join(vulnerability.AINewEvidenceNames(), `","`) + `"],"description":"what an earlier result did not have, when yours differs"},` +
+			`"content":{"type":"string","description":"plain text, max 4000 characters"},` +
+			`"visibility":{"type":"string","enum":["team","client"],"description":"pentest only; team by default"},` +
+			`"result":{"type":"string","enum":["` + strings.Join(vulnerability.AIResultNames(), `","`) + `"],"description":"your conclusion, content is why; not on pentest, bug bounty, red team, incident or threat intel findings"},` +
+			`"needs":{"type":"array","items":{"type":"string","enum":["` + strings.Join(vulnerability.AINeedNames(), `","`) + `"]},"description":"what is missing, with needs_person and not_enough_data"},` +
+			`"known_by":{"type":"string","enum":["` + strings.Join(vulnerability.AIKnownByNames(), `","`) + `"],"description":"how you know; required with real, false_positive, fix_*"},` +
+			`"new_evidence":{"type":"string","enum":["` + strings.Join(vulnerability.AINewEvidenceNames(), `","`) + `"],"description":"what the earlier result lacked"},` +
 			mcpConfirmationArg + `},"required":["finding_id","content"]}`),
 		RequiredPerm: string(permission.FindingsComment),
 		Write:        true,
