@@ -33,6 +33,8 @@ type Factory struct {
 	places PlaceStore
 	// paused: see SetPause.
 	paused func(ctx context.Context, conn, tenantID string) (bool, error)
+	// outcome: see SetOutcome.
+	outcome func(ctx context.Context, o Outcome)
 
 	// shapes is what servers turned out not to take (own_address.go).
 	shapes shapeMemory
@@ -227,6 +229,7 @@ func (f *Factory) createPlatformProvider(scope, tenantID string) (Provider, erro
 			return nil, fmt.Errorf("%w: platform AI is not turned on", ErrProviderNotConfigured)
 		}
 		p, err := f.BuildPlatformProvider(c.Spec)
+		p, err = f.observed(p, err, platformBudgetScope, "")
 		p, err = f.tenantShare(f.rateLimited(p, err, scope, c.PerMinute, c.Provider))(tenantID, c)
 		return f.placed(p, err, scope, tenantID, placesArg(c.Parallel, c.Provider))
 	}
@@ -245,6 +248,7 @@ func (f *Factory) createPlatformProvider(scope, tenantID string) (Provider, erro
 		return nil, fmt.Errorf("%w: %s not configured", ErrProviderNotConfigured, envName)
 	}
 	p, err := f.BuildPlatformProvider(Spec{Provider: f.platformConfig.PlatformProvider, Model: f.platformConfig.PlatformModel, APIKey: key})
+	p, err = f.observed(p, err, platformBudgetScope, "")
 	p, err = f.tenantShare(f.rateLimited(p, err, scope, 0, f.platformConfig.PlatformProvider))(tenantID, Connection{})
 	return f.placed(p, err, scope, tenantID, placesArg(f.platformConfig.PlatformMaxParallel, f.platformConfig.PlatformProvider))
 }
@@ -269,6 +273,7 @@ func (f *Factory) createInternalProvider(scope, tenantID, mark string) (Provider
 		p = &internalModelProvider{Provider: p, source: src, mark: mark, spec: spec}
 	}
 	c, _ := f.platformSource.PlatformConnection(ctx)
+	p, err = f.observed(p, err, platformInternalConnection, "")
 	p, err = f.tenantShare(f.rateLimited(p, err, scope, c.PerMinute, spec.Provider))(tenantID, c)
 	// The same connection as the platform's provider without a mark: one count.
 	return f.placed(p, err, scope, tenantID, placesArg(c.Parallel, spec.Provider))
@@ -502,6 +507,9 @@ func (f *Factory) createBYOKProvider(settings tenant.AISettings, scope, tenantID
 	}
 	p, err := f.build(Spec{Provider: provider, Model: model, APIKey: apiKey, BaseURL: settings.BaseURL,
 		SignIn: settings.SignIn, Headers: headers, Roots: roots, AnswerTime: time.Duration(settings.AnswerSeconds) * time.Second})
+	if tenantID != "" { // without one there is nobody to tell
+		p, err = f.observed(p, err, scope, tenantID)
+	}
 	p, err = f.rateLimited(p, err, scope, settings.PerMinute, provider)
 	return f.placed(p, err, scope, tenantID, placesArg(settings.MaxParallel, provider))
 }
