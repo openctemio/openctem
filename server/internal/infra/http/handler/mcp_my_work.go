@@ -190,9 +190,7 @@ func (h *MCPHandler) workFindings(ctx context.Context, tenantID, user string, si
 	if err := h.workWaiting(ctx, tenantID, user, out); err != nil {
 		return err
 	}
-	if err := h.workLeft(ctx, tenantID, out); err != nil {
-		return err
-	}
+	h.workLeft(ctx, tenantID, out)
 	list, err := h.listFindings(ctx, tenantID, findingListArgs{Assignee: "me", State: vulnerability.FindingLensOpen, Sort: "sla_deadline", Limit: myWorkRows})
 	if err != nil {
 		return err

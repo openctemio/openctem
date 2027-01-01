@@ -60,11 +60,12 @@ through their application. And nobody can tell which parts of the product an app
   in neither of the two that wait for a check, so an application that works through them comes to the end. It holds numbers and filters, no text and no id of a finding.
 - **R27.** Each number comes with the arguments that list exactly these findings in `list_findings`. A finding may be in more than one.
 - **R28a.** The numbers are kept for 30 seconds for the person and the organization, and calls at the same time wait for one count. They
-  are never given to another person, nor to the same person where they see other findings (another role, an API key). A late number
-  is kept as late. A check done within the 30 seconds shows in the lists at once and in the numbers after them.
+  are never given to another person, nor to the same person where they see other findings (another role, an API key). A number
+  that could not be counted is kept as missing. A check done within the 30 seconds shows in the lists at once and in the numbers after them.
 - **R28.** The numbers are bounded: at 10,000 counting stops and `at_least` says so, and each number may take 1.5 seconds, all together
-  3. One that did not come in time is left out and named in `left_not_counted`; the others stay. Nothing is shown as zero that was not
-  counted.
+  3. One that did not come in time or that failed is left out and named in `left_not_counted`; a failure is logged. The others and the
+  rest of `my_work` stay, because `left` is a hint. Nothing is shown as zero that was not counted, and no number is given that was not
+  counted as this person.
 
 ### Tasks
 
@@ -119,7 +120,7 @@ through their application. And nobody can tell which parts of the product an app
 19. **What is left** (R26, R27): given one finding of each kind that the person sees, one outside their assets and one of another
     organization, then each number is one, and `list_findings` with the arguments given lists that finding and no other.
 20. **Slow count** (R28): given one count that does not end in time, then the other three come, `left_not_counted` names the one that is
-    missing, and the rest of `my_work` is complete. The same when the time ends while the person's scope is read.
+    missing, and the rest of `my_work` is complete. The same when the time ends while the person's scope is read, and when a count fails.
 20a. **Asked again** (R28a): given a person who asked, when they ask again within 30 seconds, or twenty times at once, then nothing is
     counted again. When another person asks, or the same one in another organization, then their own findings are counted.
 20b. **Stays with people** (R26): given new and fixed findings of a bug bounty program and a red team that the person sees, then the
@@ -169,7 +170,7 @@ The scope `mcp:findings.propose` stands for both permissions. Its text on the co
 | R14, R15 | `internal/server`: `TestMCP_ListFindingsCountsWhatThePageLeavesOut`; `internal/infra/http/handler`: `TestListFindingsHasThePageDefaultsForAConnectedApplication` |
 | R16, R17, R18 | `internal/server`: `TestMCP_MyWorkEqualsTheInbox`; `internal/infra/http/handler`: `TestMyWorkSince` |
 | R26, R27 | `internal/server`: `TestMyWorkLeftCountsOnlyVisible` |
-| R26, R28 | `internal/infra/http/handler`: `TestMyWorkLeftIsBounded`, `TestMyWorkLeftNamesACountWhoseScopeWasLate` |
+| R26, R28 | `internal/infra/http/handler`: `TestMyWorkLeftIsBounded`, `TestMyWorkLeftNamesACountWhoseScopeWasLate`, `TestMyWorkLeftIsAHint` |
 | R28a | `internal/infra/http/handler`: `TestMyWorkLeftIsKeptForThePerson` |
 | R19, R20, R21 | `internal/server`: `TestMCP_TasksStayInsideWhatTheCallerMayRead`, `TestMCP_TasksHaveTheirOwnScope`; `internal/infra/http/handler`: `TestListTasksArguments` |
 | R22, R23 | `internal/server`: `TestMCP_StatusOfARequest`, `TestMCP_StatusOfAConfirmationIsForItsConnection` |

@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"maps"
 	"sync"
@@ -15,6 +14,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/finding"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/filterspec"
+	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
 // workLeftTimeout bounds the counts of left together: they are a hint, and the
@@ -64,9 +64,9 @@ type workLeftDTO struct {
 // leftAnswer is left of one person. It is kept and answered again, so nobody
 // changes it.
 type leftAnswer struct {
-	left map[string]workLeftDTO
-	late []string
-	at   time.Time
+	left    map[string]workLeftDTO
+	missing []string // the queues that were not counted
+	at      time.Time
 }
 
 // leftCounts keeps the numbers of a person for workLeftKept and counts one set
@@ -125,89 +125,94 @@ type leftCount struct {
 
 // workLeft adds left: what nobody took further, among all the findings the
 // person sees and not only their own. It holds counts and filters, no text of
-// a finding. A count that did not come in time is named; the others stay.
-func (h *MCPHandler) workLeft(ctx context.Context, tenantID string, out *myWorkAnswer) error {
+// a finding. It is a hint: a queue that could not be counted is named, and the
+// others and the rest of my_work stay.
+func (h *MCPHandler) workLeft(ctx context.Context, tenantID string, out *myWorkAnswer) {
 	queues, informational := leftQueues(), h.includesInformational(ctx, tenantID)
 	counts, key := make([]leftCount, 0, len(queues)), ""
+	var missing []string
 	for _, q := range queues {
 		// The page's defaults are written into the arguments, so the list
 		// they open has the findings counted here.
 		applyListDefault(&q.args, informational)
 		spec, caller, err := h.findingQuery(ctx, tenantID, q.args)
 		if err != nil {
-			return err
+			h.leftNotCounted(q.name, err)
+			missing = append(missing, q.name)
+			continue
 		}
-		counts, key = append(counts, leftCount{q, spec, caller}), leftKey(caller, informational)
+		// The numbers are kept for the person and for the queues that are
+		// counted here, so a refused one is not missing in later answers.
+		counts, key = append(counts, leftCount{q, spec, caller}), key+q.name+"|"+leftKey(caller, informational)+"|"
 	}
-	a, ok := h.left.get(key)
-	if !ok {
-		v, err, _ := h.left.flight.Do(key, func() (any, error) {
-			if a, ok := h.left.get(key); ok {
-				return a, nil
-			}
-			// Others wait for the same numbers, so they do not end with
-			// this caller; they end with their own time.
-			a, err := h.countLeft(context.WithoutCancel(ctx), counts)
-			if err == nil {
-				h.left.keep(key, a)
-			}
-			return a, err
-		})
-		if err != nil {
-			return err
-		}
-		a, _ = v.(leftAnswer)
+	var a leftAnswer
+	if len(counts) > 0 {
+		a = h.leftFor(ctx, key, counts)
 	}
 	if len(a.left) > 0 {
 		out.meta["left"] = a.left
 	}
-	if len(a.late) > 0 {
-		out.meta["left_not_counted"] = a.late
+	if missing = append(missing, a.missing...); len(missing) > 0 {
+		out.meta["left_not_counted"] = missing
 	}
-	return nil
 }
 
-// countLeft counts each queue. A late one is part of the answer and kept with
-// it: asking again at once would only load the database once more.
-func (h *MCPHandler) countLeft(ctx context.Context, counts []leftCount) (leftAnswer, error) {
+// leftFor answers the kept numbers, or counts them once for everybody who
+// waits for the same ones.
+func (h *MCPHandler) leftFor(ctx context.Context, key string, counts []leftCount) leftAnswer {
+	if a, ok := h.left.get(key); ok {
+		return a
+	}
+	v, _, _ := h.left.flight.Do(key, func() (any, error) {
+		if a, ok := h.left.get(key); ok {
+			return a, nil
+		}
+		// Others wait for the same numbers, so they do not end with this
+		// caller; they end with their own time.
+		a := h.countLeft(context.WithoutCancel(ctx), counts)
+		h.left.keep(key, a)
+		return a, nil
+	})
+	a, _ := v.(leftAnswer)
+	return a
+}
+
+func (h *MCPHandler) leftNotCounted(queue string, err error) {
+	h.logger.Warn("my_work: what is left was not counted", "queue", queue, "error", logger.SanitizeError(err))
+}
+
+// countLeft counts each queue. One that was not counted is part of the answer
+// and kept with it: asking again at once would only load the database once
+// more.
+func (h *MCPHandler) countLeft(ctx context.Context, counts []leftCount) leftAnswer {
 	ctx, cancel := context.WithTimeout(ctx, cmp.Or(h.left.all, workLeftTimeout))
 	defer cancel()
 	a := leftAnswer{left: make(map[string]workLeftDTO, len(counts))}
 	for _, c := range counts {
-		n, late, err := h.countOneLeft(ctx, c)
+		d, err := h.countOneLeft(ctx, c)
 		if err != nil {
-			return leftAnswer{}, err
-		}
-		if late {
-			a.late = append(a.late, c.name)
+			h.leftNotCounted(c.name, err)
+			a.missing = append(a.missing, c.name)
 			continue
-		}
-		d := workLeftDTO{Count: n, AtLeast: n >= vulnerability.FindingCountCap}
-		if n > 0 {
-			if d.List, err = c.args.set(); err != nil {
-				return leftAnswer{}, err
-			}
 		}
 		a.left[c.name] = d
 	}
 	a.at = h.left.clock()
-	return a, nil
+	return a
 }
 
-// countOneLeft reports late when the time of the count is over. A read that
-// was cut off on the way to the count may return any error, so the clock
-// decides and not the error.
-func (h *MCPHandler) countOneLeft(ctx context.Context, c leftCount) (n int64, late bool, _ error) {
+func (h *MCPHandler) countOneLeft(ctx context.Context, c leftCount) (d workLeftDTO, err error) {
 	ctx, cancel := context.WithTimeout(ctx, cmp.Or(h.left.one, oneLeftTimeout))
 	defer cancel()
 	n, err := h.findings.CountSpecCapped(ctx, c.caller, c.spec)
-	if err == nil {
-		return n, false, nil
+	if err != nil {
+		return d, err
 	}
-	if ctx.Err() != nil || errors.Is(err, vulnerability.ErrFindingCountTimeout) || errors.Is(err, context.DeadlineExceeded) {
-		return 0, true, nil
+	d = workLeftDTO{Count: n, AtLeast: n >= vulnerability.FindingCountCap}
+	if n > 0 {
+		d.List, err = c.args.set()
 	}
-	return 0, false, err
+	return d, err
 }
 
 // set are the filters of the arguments that say something, by their names in
