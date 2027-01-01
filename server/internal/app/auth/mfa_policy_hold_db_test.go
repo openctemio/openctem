@@ -237,7 +237,7 @@ func TestMFAPolicyHold_DB(t *testing.T) {
 			t.Fatal("want the current session kept and the other ended")
 		}
 		// A replacement cannot be confirmed twice.
-		if ok, err := mfaRepo.ReplaceActive(ctx, u.ID(), 1, nil); err != nil || ok {
+		if ok, err := mfaRepo.ReplaceActive(ctx, u.ID(), "", 1, nil); err != nil || ok {
 			t.Fatalf("second ReplaceActive = %v, %v; want false", ok, err)
 		}
 	})
@@ -247,7 +247,7 @@ func TestMFAPolicyHold_DB(t *testing.T) {
 		if err := mfaRepo.SavePendingSecret(ctx, u.ID(), "x"); err != nil {
 			t.Fatal(err)
 		}
-		if ok, err := mfaRepo.ReplaceActive(ctx, u.ID(), 1, []string{"h"}); err != nil || ok {
+		if ok, err := mfaRepo.ReplaceActive(ctx, u.ID(), "x", 1, []string{"h"}); err != nil || ok {
 			t.Fatalf("ReplaceActive on a disabled factor = %v, %v", ok, err)
 		}
 		if enabled(t, u) {

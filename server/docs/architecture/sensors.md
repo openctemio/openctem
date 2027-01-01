@@ -828,7 +828,9 @@ the platform admin console (RFC-022); on the tenant plane they do not exist:
   here) (`/api/v1/admin/shared-sensors`, `internal/app/sensor/shared_fleet.go`,
   `postgres/shared_fleet_repository.go`). Any administrator: the instance
   sensors, queued and running jobs per tool lane, per-organization counts
-  (queued, running, completed and failed in 24 hours) and job metadata. The
+  (queued, running, completed and failed in 24 hours), job metadata, and what
+  a sensor registered (`/{sensor_id}/manifest`, `/{sensor_id}/config-report`,
+  [spec](../specs/shared-sensor-manifest.md)). The
   read model names its columns, so a job row never carries the payload,
   result or error text. A job's targets and logs: `POST
   /jobs/{job_id}/view`, super or ops admin, reason, rate-limited, high admin
@@ -1161,7 +1163,10 @@ compose file):
   `/ca/openctem-root-ca.crt`). It is parsed at startup and re-read when the
   file changes. Only X.509 CA `CERTIFICATE` blocks are kept; a file that
   holds any private key is refused as a whole (logged), so a key never
-  reaches a snippet or the public endpoint. The response carries
+  reaches a snippet or the public endpoint. Certificates whose SHA-256 is
+  listed in `platform-ca-exclude.sha256` next to the file are left out; the
+  gateway lists its own root there outside TLS mode internal. The list can only
+  remove; a missing, unreadable or malformed list changes nothing. The response carries
   `ca_certificate`, `ca_fingerprint_sha256` (the root) and `platform_ca`
   (each certificate's name, SHA-256, root or intermediate, expiry; the pin;
   the download path). The snippets install it under `/etc/openctem/certs`,
@@ -2404,6 +2409,9 @@ A sensor holds every command it claims under a **lease** (migration 000260:
   - The release runs after the status change is stored. If it fails it is
     logged, and the lease reaper takes the commands back when their lease
     runs out.
+  - **Deleting** a sensor (`DELETE /sensors/{id}`) disables it first and
+    releases its held commands the same way, with `the sensor holding it was
+    deleted`, before the row goes.
 - **Fencing.**
   - **Guarded writes.** `start`, `complete` and `fail` from a sensor are
     guarded UPDATEs. They apply only if the command is still held by that

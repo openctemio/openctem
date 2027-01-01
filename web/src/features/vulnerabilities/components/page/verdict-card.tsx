@@ -26,7 +26,7 @@ const VERDICT_TEXT: Record<ExposureVerdict, string> = {
 
 const VERDICT_WHY: Record<ExposureVerdict, string> = {
   confirmed:
-    'An open finding, an accepted risk or a vulnerable software version is on assets in your scope.',
+    'On assets in your scope: a finding confirmed by a check or a person, an accepted risk, or a vulnerable version read from the installed software.',
   possible:
     'Software this vulnerability affects runs on assets in your scope, in a version we cannot read or have not compared yet. Check the version to confirm.',
   not_affected:
@@ -34,6 +34,9 @@ const VERDICT_WHY: Record<ExposureVerdict, string> = {
   no_evidence:
     'No finding and no software this vulnerability affects is known on the assets in your scope. A scan or an inventory that covers them would tell.',
 }
+
+const VERSION_ONLY_WHY =
+  'Only a version number seen from outside (banner, response header, page or fingerprint) matches. A distribution may have fixed it without changing that number. Check the installed version or run the check.'
 
 /** "Are we affected?": the verdict and its three buckets, each with its count. */
 export function VerdictCard({ cve, exposure }: { cve: string; exposure: CveExposure }) {
@@ -44,7 +47,7 @@ export function VerdictCard({ cve, exposure }: { cve: string; exposure: CveExpos
   const buckets: { key: string; label: string; count: number; note?: string; href?: string }[] = [
     {
       key: 'confirmed',
-      label: t('vulnPage.verdict.bucket.confirmed', 'Confirmed'),
+      label: t('vulnPage.verdict.bucket.openFinding', 'Open finding'),
       count: exposure.assets.impacted,
       href: exposure.assets.impacted > 0 ? cveFindingsHref(cve, { state: 'open' }) : undefined,
     },
@@ -82,7 +85,9 @@ export function VerdictCard({ cve, exposure }: { cve: string; exposure: CveExpos
               {t(`vulnPage.verdict.${v}`, VERDICT_TEXT[v])}
             </p>
             <p className="mt-1 text-sm text-muted-foreground">
-              {t(`vulnPage.verdict.why.${v}`, VERDICT_WHY[v])}
+              {exposure.verdict_basis === 'version_only'
+                ? t('vulnPage.verdict.why.versionOnly', VERSION_ONLY_WHY)
+                : t(`vulnPage.verdict.why.${v}`, VERDICT_WHY[v])}
             </p>
             {/* No open finding: the accepted ones are why the answer is "Affected". */}
             {v === 'confirmed' && exposure.findings.active === 0 && accepted > 0 && (

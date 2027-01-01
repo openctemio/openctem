@@ -37,22 +37,33 @@ func (f *fakeRevoker) RevokeAllSessions(_ context.Context, userID, _ string) err
 	return nil
 }
 
-type fakeResets struct{ token string }
+type fakeResets struct {
+	token    string
+	released *string
+}
 
 func (f fakeResets) ForgotPassword(context.Context, auth.ForgotPasswordInput) (*auth.ForgotPasswordResult, error) {
 	return &auth.ForgotPasswordResult{Token: f.token}, nil
+}
+
+func (f fakeResets) ReleaseResetLink(_ context.Context, token string) error {
+	if f.released != nil {
+		*f.released = token
+	}
+	return nil
 }
 
 type fakeMailer struct {
 	configured        bool
 	resetTo, verifyTo string
 	verifyToken       string
+	fail              error
 }
 
 func (f *fakeMailer) IsConfigured() bool { return f.configured }
 func (f *fakeMailer) SendPasswordResetEmail(_ context.Context, to, _, _ string, _ time.Duration, _ string) error {
 	f.resetTo = to
-	return nil
+	return f.fail
 }
 func (f *fakeMailer) SendVerificationEmail(_ context.Context, to, _, token string, _ time.Duration) error {
 	f.verifyTo, f.verifyToken = to, token
@@ -232,5 +243,18 @@ func TestResetMFA(t *testing.T) {
 	mfa.err = auth.ErrMFANotEnabled
 	if err := s.ResetMFA(context.Background(), id, ""); !errors.Is(err, ErrMFANotEnabled) || !errors.Is(err, shared.ErrConflict) {
 		t.Fatalf("no factor: %v", err)
+	}
+}
+
+// A reset mail that could not be sent withdraws its link.
+func TestPasswordReset_AFailedSendWithdrawsTheLink(t *testing.T) {
+	var released string
+	m := &fakeMailer{configured: true, fail: errors.New("relay unavailable")}
+	s := NewService(&fakeUsers{u: localUser(t, true)}, nil, fakeResets{token: "raw", released: &released}, m, &fakeStates{}, Durations{})
+	if err := s.SendPasswordReset(context.Background(), shared.NewID()); !errors.Is(err, m.fail) {
+		t.Fatalf("send: %v", err)
+	}
+	if released != "raw" {
+		t.Fatalf("released %q, want the unsent link", released)
 	}
 }

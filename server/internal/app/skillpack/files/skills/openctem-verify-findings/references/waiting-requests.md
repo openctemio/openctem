@@ -22,4 +22,4 @@ Not enough evidence: suggest that the person asks the requester, and write the q
 
 ## Answer
 
-Order by the date it must be decided, then by severity. For each: the finding, what is asked, your suggestion, the evidence in one or two sentences, the link. Write no comment and create no request, unless the person asks for it.
+Order by the date it must be decided, then P0 or known to be exploited first. For each: the finding, what is asked, your suggestion, the evidence in one or two sentences, the link. Write no comment and create no request, unless the person asks for it.

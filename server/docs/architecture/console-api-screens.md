@@ -434,6 +434,7 @@ Planned pages that do not exist today start inside the budget.
 |  | (see screen description) | `POST /api/v1/auth/forgot-password` | action |  |  | shipped |
 |  | (see screen description) | `POST /api/v1/auth/register` | action |  |  | shipped |
 |  | (see screen description) | `POST /api/v1/auth/access-requests` | action |  |  | shipped |
+| AI work (/ai-work) | With no work given and no built-in AI for this person: the applications they connected, by name, and when one was last used. Says nothing while it is read | `GET /api/v1/mcp-access/my-connections` | first view, only in that state; again every 60 s | working | signed in, own connections only | shipped |
 
 ## Sign-in, sign-up and entry
 

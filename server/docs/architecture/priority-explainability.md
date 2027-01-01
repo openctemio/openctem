@@ -73,8 +73,9 @@ person overrode the class, the decision fields report that override
 ## Flow
 
 Verified against `develop` (2026-11-05). The live path (`ClassifyFinding`, batch
-`EnrichAndClassifyBatch`) and `ExplainFinding` share the steps up to the attribution cap; the
-version-match caps run only in the matcher and the reclassifier.
+`EnrichAndClassifyBatch`), `ExplainFinding` and the previews share every step, the version-match
+caps included: `vulnerability.CapVersionMatch` runs on the computed class before it is compared,
+stored, audited or announced.
 
 ```mermaid
 flowchart TD
@@ -86,21 +87,20 @@ flowchart TD
   RU -- none --> INF{"informational and no<br/>exploitation evidence?"}
   INF -- yes --> P3["P3"]
   INF -- no --> CP["ClassifyPriority: classifyExposure cascade,<br/>applyControlReduction, applyBusinessImpactBump,<br/>ApplyExploitationFloor, applyOwnershipFloor,<br/>applyCIAImpactNote, ApplyAttributionCap"]
-  RC --> SET["SetPriorityClassification, audit when the class moved,<br/>PriorityChangeEvent"]
-  CP --> SET
-  P3 --> SET
-  SET --> VMC{"tool version-match?<br/>(vulnmatch.Service.enrich, reclassify.Reclassifier)"}
-  VMC -- yes --> CAP["CapVersionMatchPriority: CapSharedHostingPriority (P3),<br/>CapPotentialPriority (P2 below 80 confidence, not KEV,<br/>not confirmed). Both skip a manual override"]
-  VMC -- no --> DONE["stored"]
-  CAP --> DONE
+  RC --> VMC{"tool version-match?"}
+  CP --> VMC
+  P3 --> VMC
+  VMC -- yes --> CAP["CapVersionMatch: shared hosting (P3), then potential match<br/>(P2 below 80 confidence, not KEV, not confirmed).<br/>Both skip a manual override"]
+  VMC -- no --> SET["SetPriorityClassification, audit when the class moved,<br/>PriorityChangeEvent"]
+  CAP --> SET
 ```
 
-- From v0.20.0: `CapVersionMatchPriority` replaces the matcher-only `CapPotentialPriority` and also
-  runs in `reclassify.Reclassifier`, so a recompute keeps the cap (in v0.19.1 a recompute could
-  raise a potential match back to P0 or P1). `CapSharedHostingPriority` is new and runs after the
-  exploitation floor, so a KEV version match on a provider's shared front end is stored at P3.
-- `ExplainFinding` does not apply `CapVersionMatchPriority`: for a capped version match
-  `computed_class` is the uncapped class and `stale` reads true although no recompute is pending.
+- A capped class is the only class the platform sees: the audit trail and the priority-change
+  event never carry the uncapped one, so a recompute that confirms a capped class writes nothing
+  and announces nothing. The matcher and `reclassify.Reclassifier` also call
+  `CapVersionMatchPriority` on the stored class as a second guard; running it again changes nothing.
+- A capped match explains itself with the cap's reason, and `stale` is true only when the stored
+  class differs from the capped one.
 
 ## What it computes
 
@@ -121,7 +121,8 @@ flowchart TD
    `rule_name`); otherwise the default `ClassifyPriority` (`source: "auto"`).
    Rules are evaluated by `evaluation_order` (highest first), ties broken by
    creation time then id, so the same rule wins on every pass.
-5. Apply the platform floors to the result, rule results included (below).
+5. Apply the platform floors to the result, rule results included (below), then the caps of a
+   version match.
 6. When the finding carries a manual class override, report it as the
    decision (`source: "manual"`, `override`), keeping the computed class
    beside it.
@@ -257,3 +258,44 @@ business signal applies. Parsing lives in
 
 The handler depends on the service through the narrow `PriorityExplainer`
 interface; when unwired the endpoint returns 404.
+
+## Deadlines a platform fault moved
+
+A deadline only ever moves earlier on its own, so a fault of the platform that
+pulled one earlier stays in place after the fault is fixed. The `sla-correct`
+command puts such deadlines back. It is run by whoever operates the
+installation, on the server; no API, MCP tool or page does this.
+
+The faults it knows are a list in the code, so adding one is a reviewed change.
+The first is `version-match-cap-2026-11`: a recompute stored a version match
+below the likely threshold without its P2 cap, so the deadline moved to the P1
+window and stayed there (fixed in v0.20.0).
+
+```bash
+sla-correct -bug version-match-cap-2026-11                  # dry run, changes nothing
+sla-correct -bug version-match-cap-2026-11 -apply -undo /path/undo.csv -expect <N>
+sla-correct -bug version-match-cap-2026-11 -revert /path/undo.csv [-apply]
+```
+
+Add `-tenant <id>` to work on one organization. Inside the API container the
+database settings are already in the environment.
+
+Rules:
+
+- The new date is the one the finding's history recorded before the fault,
+  never a date counted from today. A deadline that was already late by that
+  date stays late.
+- A finding is left alone, and counted by reason, when anything since could
+  have justified the shorter date or moved it again: its priority class
+  changed, it is known exploited, confirmed or pinned by a person, its
+  deadline changed, or it was shortened more than once.
+- The dry run opens a read-only connection and prints counts per organization
+  only. `-apply` refuses to run without a new undo file (mode 0600) and the
+  number of findings the dry run counted.
+- `-revert` puts a date back only while it is still the one the run wrote. It
+  adds to the history and deletes nothing. On an open finding the database also
+  records the shorter date as a tightened deadline.
+- Each finding's history gets an entry with both dates, each organization an
+  audit entry, and its owners and administrators one notice. "Why this date"
+  and the MCP `get_finding` tool (`sla_correction`) say so while the corrected
+  date is still the deadline.

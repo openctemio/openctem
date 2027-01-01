@@ -20,7 +20,7 @@ type fixedRecentAuth struct {
 	err error
 }
 
-func (f fixedRecentAuth) RecentAuthAt(context.Context, string, string) (time.Time, error) {
+func (f fixedRecentAuth) RecentAuthAt(context.Context, string, string, string) (time.Time, error) {
 	return f.at, f.err
 }
 

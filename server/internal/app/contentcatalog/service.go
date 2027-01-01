@@ -296,25 +296,24 @@ func (s *Service) SetNotifier(n Notifier) { s.notifier = n }
 // PutSettings changes the approval option (audited high). Turning it on is
 // immediate and cancels a pending switch-off; turning it off takes effect
 // ApprovalOffDelay later, and the owners and administrators are told, so
-// they can turn it back on before it applies.
-func (s *Service) PutSettings(ctx context.Context, tenantID shared.ID, requireApproval bool, actx auditapp.AuditContext) (*dom.Settings, error) {
+// they can turn it back on before it applies. Without mayLower (a caller
+// who is not an owner) a switch-off of approval that applies is refused, and
+// saving "off" where it does not apply changes and writes nothing.
+func (s *Service) PutSettings(ctx context.Context, tenantID shared.ID, requireApproval, mayLower bool, actx auditapp.AuditContext) (*dom.Settings, error) {
 	before, err := s.repo.GetSettings(ctx, tenantID)
 	if err != nil {
 		return nil, err
 	}
 	now := s.now().UTC()
-	st := &dom.Settings{RequireApproval: requireApproval, UpdatedBy: actorID(actx), UpdatedAt: &now}
-	switch {
-	case requireApproval:
-		// on: immediate, no pending switch-off
-	case before.ApprovalRequired(now) && before.ApprovalOffAt != nil:
-		// already switching off: keep the earlier time
-		st.RequireApproval, st.ApprovalOffAt = true, before.ApprovalOffAt
-	case before.ApprovalRequired(now):
-		at := now.Add(dom.ApprovalOffDelay)
-		st.RequireApproval, st.ApprovalOffAt = true, &at
+	if !requireApproval && !mayLower {
+		if before.ApprovalRequired(now) {
+			return nil, fmt.Errorf("%w: only an organization owner can turn the second person for content installs off", shared.ErrForbidden)
+		}
+		return before, nil
 	}
-	if err := s.repo.PutSettings(ctx, tenantID, st); err != nil {
+	st := before.Chosen(requireApproval, now)
+	st.UpdatedBy, st.UpdatedAt = actorID(actx), &now
+	if err := s.repo.PutSettings(ctx, tenantID, &st); err != nil {
 		return nil, err
 	}
 	ev := auditapp.NewSuccessEvent(auditdom.ActionContentCatalogSettings, auditdom.ResourceTypeContentPackage, tenantID.String()).
@@ -329,7 +328,7 @@ func (s *Service) PutSettings(ctx context.Context, tenantID shared.ID, requireAp
 		ev = ev.WithMessage(fmt.Sprintf("Content catalog approval set to %t", requireApproval))
 	}
 	s.logAudit(ctx, actx, ev)
-	return st, nil
+	return &st, nil
 }
 
 // noticeApprovalOff tells the organization's owners and administrators

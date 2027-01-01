@@ -304,3 +304,29 @@ func TestOutboxPublisher_CoveredByAlert_Suppressed(t *testing.T) {
 		})
 	}
 }
+
+// Past the flood guard's budget a move to P0 must still reach the outbox,
+// marked so that a channel only ever lists it in a summary message: nothing
+// is lost, and nothing floods.
+func TestClassificationChain_OverBudgetEscalationIsSummarized(t *testing.T) {
+	q := &fakeEnqueuer{}
+	s := &PriorityClassificationService{logger: logger.NewNop()}
+	s.SetChangePublisher(NewOutboxPriorityChangePublisher(q, logger.NewNop()))
+	s.SetPriorityFloodGuard(NewPriorityFloodGuard(PriorityFloodConfig{MaxPerHour: 2}))
+
+	tenant := shared.NewID()
+	prev := vulnerability.PriorityP3
+	for range 5 {
+		s.publishIfChanged(context.Background(), tenant, shared.NewID(), &prev,
+			vulnerability.PriorityClassification{Class: vulnerability.PriorityP0, Source: "sweep"})
+	}
+
+	if len(q.calls) != 5 {
+		t.Fatalf("5 escalations past a budget of 2 reached the outbox %d times, want every one", len(q.calls))
+	}
+	for i, c := range q.calls {
+		if got, want := c.Metadata["notification_group_only"] == true, i >= 2; got != want {
+			t.Errorf("event %d: summary only = %v, want %v", i, got, want)
+		}
+	}
+}

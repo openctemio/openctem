@@ -37,6 +37,17 @@ const FeedRelayUploadLimit = feedrelay.MaxFileBytes
 type FeedRelayHandler struct {
 	svc    *feedrelay.Service
 	logger *logger.Logger
+	// installKind is how the platform was installed ("" unknown).
+	installKind string
+}
+
+// SetInstallKind records how the platform was installed (compose or kit;
+// anything else counts as unknown), so the console shows the right command.
+func (h *FeedRelayHandler) SetInstallKind(kind string) {
+	switch kind {
+	case "compose", "kit":
+		h.installKind = kind
+	}
 }
 
 // NewFeedRelayHandler creates the handler.
@@ -203,6 +214,39 @@ type FeedRelayStatusResponse struct {
 	// Alerts are the administrators' open alerts (relay_offline,
 	// feed_stale:<feed>, round_failed:<feed>:<code>) and since when.
 	Alerts []FeedRelayAlert `json:"alerts"`
+	// State is the one state of the vulnerability data: off, offline_folder,
+	// attention, applying, downloading, machine_no_internet,
+	// machine_offline, up_to_date, machine_unusable, connected,
+	// sensor_ready, waiting, loading, needs_machine or starting. Empty on a
+	// platform without that feed.
+	State string `json:"state,omitempty"`
+	// Reason completes attention (the error code of the refused data) and
+	// machine_unusable (outdated, no_signing_key, turned_off, paused, limit,
+	// unknown).
+	Reason string `json:"reason,omitempty"`
+	// Sensor is the sensor the state is about.
+	Sensor   *FeedRelaySensorRef `json:"sensor,omitempty"`
+	Progress *FeedRelayProgress  `json:"progress,omitempty"`
+	// WaitingUntil is when the relay token being waited for expires.
+	WaitingUntil  *time.Time `json:"waiting_until,omitempty"`
+	NextAttemptAt *time.Time `json:"next_attempt_at,omitempty"`
+	// InstallKind is compose or kit, empty when unknown.
+	InstallKind string `json:"install_kind,omitempty"`
+}
+
+// FeedRelaySensorRef names a sensor.
+type FeedRelaySensorRef struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// FeedRelayProgress is how far the download (bytes) or the apply (chunks)
+// is.
+type FeedRelayProgress struct {
+	Phase string `json:"phase"`
+	Done  int64  `json:"done"`
+	Total int64  `json:"total"`
+	Unit  string `json:"unit"`
 }
 
 // FeedRelayCandidate is a platform sensor the console may offer as a relay.
@@ -317,8 +361,9 @@ func (h *FeedRelayHandler) Status(w http.ResponseWriter, r *http.Request) {
 	now := time.Now()
 	out := FeedRelayStatusResponse{Mode: st.Settings.Mode, Locked: st.Settings.Locked, Version: st.Settings.Version,
 		SensorIDs: st.Settings.SensorIDs, Bootstrap: st.Settings.Bootstrap, PendingRelays: st.Settings.PendingRelays, OverLimit: st.Settings.OverLimit,
-		Sensors: []FeedRelaySensorView{},
-		Feeds:   []FeedRelayFeedStatus{}, NotRelayed: st.NotRelayed, Candidates: []FeedRelayCandidate{}, Alerts: []FeedRelayAlert{}}
+		InstallKind: h.installKind,
+		Sensors:     []FeedRelaySensorView{},
+		Feeds:       []FeedRelayFeedStatus{}, NotRelayed: st.NotRelayed, Candidates: []FeedRelayCandidate{}, Alerts: []FeedRelayAlert{}}
 	cands, err := h.svc.Candidates(r.Context())
 	if err != nil {
 		h.logger.Error("feed relay candidates", "error", logger.SanitizeError(err))
@@ -329,6 +374,15 @@ func (h *FeedRelayHandler) Status(w http.ResponseWriter, r *http.Request) {
 		out.Candidates = append(out.Candidates, FeedRelayCandidate{ID: c.Sensor.ID.String(), Name: c.Sensor.Name,
 			Status: string(c.Sensor.Status), LastSeenAt: c.Sensor.LastSeenAt, Eligible: c.Reason == "", Reason: c.Reason,
 			Version: sensor.NormalizeVersion(c.Sensor.Version), MinVersion: relayMinVersion(c.Reason)})
+	}
+	state, ok, err := h.svc.State(r.Context(), st, cands)
+	if err != nil {
+		h.logger.Error("feed relay state", "error", logger.SanitizeError(err))
+		apierror.InternalServerError("feed relay status unavailable").WriteJSON(w)
+		return
+	}
+	if ok {
+		h.setState(&out, state)
 	}
 	alerts, err := h.svc.OpenAlerts(r.Context())
 	if err != nil {
@@ -358,6 +412,18 @@ func (h *FeedRelayHandler) Status(w http.ResponseWriter, r *http.Request) {
 		out.Feeds = append(out.Feeds, fv)
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// setState copies the state into the response.
+func (h *FeedRelayHandler) setState(out *FeedRelayStatusResponse, s feedrelay.State) {
+	out.State, out.Reason = s.State, s.Reason
+	out.WaitingUntil, out.NextAttemptAt = s.WaitingUntil, s.NextAttemptAt
+	if s.Sensor != nil {
+		out.Sensor = &FeedRelaySensorRef{ID: s.Sensor.ID, Name: s.Sensor.Name}
+	}
+	if p := s.Progress; p != nil {
+		out.Progress = &FeedRelayProgress{Phase: p.Phase, Done: p.Done, Total: p.Total, Unit: p.Unit}
+	}
 }
 
 // FeedRelayUpdateRequest changes the setting.

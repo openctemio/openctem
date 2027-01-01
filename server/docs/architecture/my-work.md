@@ -32,11 +32,16 @@ scope and pentest visibility, and adds:
 - **review**: pending requests the caller may still decide. The caller holds
   `findings:approve`, did not make the request, has not signed it yet, and
   does not own the finding's asset (the approval policy never lets an owner
-  decide). A request of a group exception is decided with its group and is
+  decide), did not give an AI agent that work and, under a policy that says
+  so, is not the finding's assignee. A request of a group exception is decided with its group and is
   left out, and so is one past its decide-by time. Without `findings:approve`
   the queue is empty.
 - **requested**: the caller's own requests (filter with `status`).
 - `queue_counts`: the pending count of both queues, in the same scope.
+- `to_decide` (on `queue=review`): the review queue plus the group exceptions
+  the caller may decide, one each. It is the number on the Approvals menu
+  entry. The sole member of an organization also counts their own requests,
+  which they may approve themselves.
 - On each row, `finding` (severity, priority class, KEV, EPSS, asset name now)
   and, for a pending request, `changed_since_request`: the approval policy's
   class reasons that hold now and did not at request time (`kev`,

@@ -42,7 +42,7 @@ func (s *Service) SetApprovedHook(h ApprovedHook) { s.approved = h }
 // answers ErrSelfApprovalNeedsTOTP when the account has no authenticator and
 // ErrSelfApprovalBadCode for a wrong or reused code.
 type TOTPVerifier interface {
-	VerifyFreshTOTP(ctx context.Context, userID, code string) error
+	VerifyFreshTOTP(ctx context.Context, userID, tenantID, code string) error
 }
 
 // SetTOTPVerifier wires the authenticator check of an owner's own approval.
@@ -525,7 +525,7 @@ func (s *Service) verifySelfApproval(ctx context.Context, input ApproveRuleInput
 	}
 	// No code: the verifier asks for a recent re-verification with any
 	// factor instead (research note 549 OD-11).
-	return s.totp.VerifyFreshTOTP(ctx, input.ApprovedBy.String(), code)
+	return s.totp.VerifyFreshTOTP(ctx, input.ApprovedBy.String(), input.TenantID.String(), code)
 }
 
 // IsSelfApprovalRefusal reports whether err refused an own approval (to be

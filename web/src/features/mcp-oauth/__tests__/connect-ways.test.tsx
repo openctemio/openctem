@@ -68,7 +68,9 @@ const admin = {
 const step = (name: RegExp) => screen.getByRole('button', { name, expanded: undefined })
 const openStep = () => screen.getByTestId('mcp-own-way').dataset.step
 
-function show(props: Partial<typeof admin> & { severalOrganizations?: boolean }, way = '') {
+type Orgs = Pick<React.ComponentProps<typeof ConnectPanel>, 'organizations' | 'currentOrgId'>
+
+function show(props: Partial<typeof admin> & Orgs, way = '') {
   window.history.replaceState(null, '', `/settings/mcp${way && `?way=${way}`}`)
   return render(<ConnectPanel {...member} {...props} />)
 }
@@ -385,29 +387,25 @@ describe('it does not connect', () => {
 })
 
 describe('a person in several organizations', () => {
-  const line = /One connection reaches one organization/
-  const appLine = /Claude and Cursor accept an address only once/
-  const ownLine = /Do not add this address under two names/
+  const line = /Each organization is its own connection/
+  const several = {
+    currentOrgId: '0199b6a0-0000-7000-8000-000000000001',
+    organizations: [
+      { id: '0199b6a0-0000-7000-8000-000000000001', slug: 'nova-shop', name: 'Nova Shop' },
+      { id: '7d1f3a52-0c4e-4b9a-9e63-2f8b5c6d1a07', slug: 'nova-pay', name: 'Nova Pay' },
+    ],
+  }
 
-  it('is told a ready-made application holds one organization at a time', () => {
-    show({ ...member, severalOrganizations: true })
+  it.each(['', 'own'])('is told each organization is its own connection (%s)', (way) => {
+    show({ ...member, ...several }, way)
     expect(screen.getByText(line)).toBeVisible()
-    expect(screen.getByText(appLine)).toBeVisible()
-    expect(screen.queryByText(ownLine)).toBeNull()
-  })
-
-  it('is not told to use two names on one address in your own app', () => {
-    show({ ...member, severalOrganizations: true }, 'own')
-    expect(screen.getByText(line)).toBeVisible()
-    expect(screen.getByText(ownLine)).toBeVisible()
-    expect(screen.queryByText(appLine)).toBeNull()
   })
 
   it('says nothing about it to someone in one organization, or for a key', () => {
     const { unmount } = show(member)
     expect(screen.queryByText(line)).toBeNull()
     unmount()
-    show({ ...member, severalOrganizations: true }, 'job')
+    show({ ...member, ...several }, 'job')
     expect(screen.queryByText(line)).toBeNull()
   })
 })
