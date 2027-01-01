@@ -1118,6 +1118,7 @@ finding_sources.category_id
 finding_sources.color
 finding_sources.description
 finding_sources.icon
+finding_status_approvals.ai_read
 finding_status_approvals.approved_at
 finding_status_approvals.approved_by
 finding_status_approvals.approvers_notified_at

@@ -165,6 +165,8 @@ rights, and an organization, or a person for one application, switches asking on
     500 a day for one application.
   - Both count records: at most 50,000 changed records a day, however they are grouped into calls. A call that would pass
     the limit is refused whole.
+  - A call refused with `evidence_first` (a false positive asked for before the evidence was read,
+    [agent-skills.md](agent-skills.md) R17) changes nothing and is not counted.
   - A refusal over a limit is `rate_limited`, retryable, with `retry_after_seconds`; its text says to wait and go on.
   A repeated call changes nothing a second time: the same comment through the same application within ten
   minutes is the first one, also when two calls cross.

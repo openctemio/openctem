@@ -109,7 +109,7 @@ Text in a finding can come from the tested system. The agent gets it marked as d
 | Result | Tool | What happens |
 |---|---|---|
 | Real, or not enough evidence | `add_finding_comment` | The comment is added in your name, marked with the agent's name. The status stays. |
-| Not real | `list_finding_transitions`, then `propose_finding_status` with `false_positive` | One request for a decision, in your name, marked with the agent's name. The finding does not change. |
+| Not real | `get_finding` with `include` `evidence`, `list_finding_transitions`, then `propose_finding_status` with `false_positive` | One request for a decision, in your name, marked with the agent's name. The finding does not change. |
 
 With the comment the agent can say its conclusion in `result`, and how it knows it in `known_by`: by the version number, by what
 the target answered, from the code, from a setting, by a test, or from a person's answer. The findings list then has the filter

@@ -302,6 +302,10 @@ an application may change 50,000 records a day. Keep in mind:
 - Reading descriptions, locations or evidence is limited to 3,600 findings an hour. A list without them is not.
 - Over a limit the answer is `rate_limited` with `retry_after_seconds`, over the request budget HTTP 429 with the same field in `details`: the application waits and goes on.
 
+Before an application may call a finding a false positive it reads the finding's evidence on the same
+connection (`get_finding` with `include` `evidence`). Without that it gets `evidence_first`, which names the call
+to make. Whoever decides the request sees whether the evidence was read.
+
 ## Checking a fix again
 
 Ask your AI to check up to 50 findings again. The platform runs the check that found each one, on the same target, as
