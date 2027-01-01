@@ -116,4 +116,24 @@ describe('repository CI/CD summary card', () => {
     expect(container).toBeEmptyDOMElement()
     expect(runsHook).not.toHaveBeenCalled()
   })
+
+  it('says why the last run closed no findings', () => {
+    runs = {
+      data: {
+        data: [{ id: 'r1', verdict: 'pass', status: 'evaluated', close_refusal: 'coverage_gap' }],
+      },
+    }
+    render(<CIRepositorySummaryCard repositoryAssetId={REPO} />)
+    expect(screen.getByText('This run closed no findings')).toBeInTheDocument()
+  })
+
+  it('stays quiet when the last run is a pull request run', () => {
+    runs = {
+      data: {
+        data: [{ id: 'r1', verdict: 'pass', status: 'evaluated', close_refusal: 'not_a_push' }],
+      },
+    }
+    render(<CIRepositorySummaryCard repositoryAssetId={REPO} />)
+    expect(screen.queryByText('This run closed no findings')).not.toBeInTheDocument()
+  })
 })

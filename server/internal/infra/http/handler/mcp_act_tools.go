@@ -70,7 +70,7 @@ func (h *MCPHandler) buildActTools() []mcpTool {
 				`"approval_id":{"type":"string","format":"uuid","description":"the approval_id of the request"},` + mcpConfirmationArg + `},` +
 				`"required":["approval_id"]}`),
 			RequiredPerm: string(permission.FindingsWrite),
-			OrPerm:       string(permission.FindingsRequest),
+			OrPerms:      []string{string(permission.FindingsRequest)},
 			ActPerm:      string(permission.FindingsRequest),
 			Write:        true,
 			prepare:      h.prepareWithdrawRequest,
