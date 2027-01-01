@@ -354,6 +354,8 @@ export function toFindingDetail(api: ApiFinding): FindingDetail {
     branchOnly: api.branch_only || false,
     assetOutOfScope: api.asset_out_of_scope || false,
     seenAgainCount: api.seen_again_count,
+    verificationState: api.verification_state,
+    holdReasons: api.hold_reasons,
     approvalShort: api.approval_short && {
       ruleName: api.approval_short.rule_name,
       has: api.approval_short.has,
