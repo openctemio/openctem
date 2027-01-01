@@ -15,6 +15,7 @@ import { MetricStrip, formatRiskScore } from '@/features/shared'
 import { Can, Permission } from '@/lib/permissions'
 import { WidgetError } from '@/features/dashboard/components/widget-error'
 import { DRILL } from '@/features/dashboard/lib/drill'
+import { OPEN_FIGURE_LINKS } from '@/features/dashboard/components/open-findings-card'
 import {
   PERIOD_OPTIONS,
   formatPct,
@@ -29,6 +30,11 @@ export function ExecutiveSummarySection() {
   const [days, setDays] = useState<Period>('30')
   const [downloading, setDownloading] = useState(false)
   const { summary, error, isLoading, retry } = useExecutiveSummary(parseInt(days, 10))
+
+  // The same figure as the open findings card: the work, with the
+  // informational findings told beside it and never added in.
+  const open = summary?.open
+  const openWork = open ? open.work : summary?.findings_total
 
   const handleDownload = useCallback(async () => {
     setDownloading(true)
@@ -103,8 +109,14 @@ export function ExecutiveSummarySection() {
             {
               key: 'open',
               label: t('reports.executive.open', 'Open findings'),
-              value: summary ? formatCount(summary.findings_total, locale) : '—',
-              href: DRILL.open,
+              value: openWork === undefined ? '—' : formatCount(openWork, locale),
+              hint:
+                open && open.informational > 0
+                  ? t('insights.openFindings.informational', 'Plus {count} informational', {
+                      count: formatCount(open.informational, locale),
+                    })
+                  : undefined,
+              href: open ? OPEN_FIGURE_LINKS.work : DRILL.open,
             },
             {
               key: 'p0',
@@ -116,9 +128,7 @@ export function ExecutiveSummarySection() {
             {
               key: 'sla',
               label: t('dashboardMetrics.executive.sla'),
-              value: summary
-                ? formatPct(summary.sla_compliance_pct, { n: summary.findings_total, locale })
-                : '—',
+              value: summary ? formatPct(summary.sla_compliance_pct, { n: openWork, locale }) : '—',
               href: DRILL.slaBreached,
             },
           ]}

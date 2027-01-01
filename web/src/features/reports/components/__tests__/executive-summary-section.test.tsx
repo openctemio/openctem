@@ -55,4 +55,27 @@ describe('ExecutiveSummarySection', () => {
     expect(screen.getByText('42.3 / 100')).toBeInTheDocument()
     expect(screen.getByText('94%')).toBeInTheDocument()
   })
+
+  it('counts open findings as the other pages do, informational beside them', () => {
+    state = {
+      isLoading: false,
+      retry: vi.fn(),
+      summary: {
+        risk_score_current: 42.34,
+        findings_total: 110,
+        open: { work: 56, informational: 54, informational_overdue: 0 },
+        p0_open: 0,
+        sla_compliance_pct: 100,
+      },
+    }
+    render(<ExecutiveSummarySection />)
+    const tile = screen.getByRole('link', { name: /open findings/i })
+    expect(tile).toHaveTextContent('56')
+    expect(tile).toHaveTextContent('Plus 54 informational')
+    expect(tile).not.toHaveTextContent('110')
+    expect(tile).toHaveAttribute(
+      'href',
+      '/findings?state=open&informational=false&verification_state_not=held'
+    )
+  })
 })
