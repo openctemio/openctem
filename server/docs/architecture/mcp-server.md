@@ -586,10 +586,15 @@ by the same rules as for the platform's own AI.
 
 With `location` and `evidence`, a finding in source or configuration code also names its repository (host, owner and name,
 never a login, port or query), commit, branch and last line, and `evidence.around` holds the stored lines around it, cleaned
-like the reported ones. `code_access`, beside `untrusted_data`, holds only fixed values: how much code is in the answer
+like the reported ones. `code_access`, beside `untrusted_data`, says how much code is in the answer
 (`recorded`: `around`, `line` or `none`), whether the commit is known (`pinned`), where else to read (`also`: a clone or
 the person's own Git access, only for a path that is safe to open) and, without lines, why (`why_none`) and a fixed
 sentence. No lines means not enough data, never a false positive. It is absent for secrets and kinds that are not shared.
+
+`code_access` holds fixed values, with two exceptions for a repository the organization confirmed
+(`internal/app/confirmedrepo`: a Git connection, a checked CI run or a repository entry of the scope) and whose asset the
+person may see: `fetch` (clone address and commit) and `source` (provider, host, project and the page of the file). Any
+other repository is called a claim of a report.
 
 On top of that every text loses secrets, e-mail addresses, telephone numbers and
 the form of Markdown links, and addresses lose user, password, query values and fragment. A leaked secret

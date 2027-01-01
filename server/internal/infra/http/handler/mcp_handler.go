@@ -341,6 +341,8 @@ type MCPHandler struct {
 	// organizations and people back about_connection (SetIdentity).
 	organizations mcpOrganizationReader
 	people        mcpPersonReader
+	// repositories backs code_access.source (SetConfirmedRepositories).
+	repositories mcpConfirmedRepositories
 	// details backs include of get_finding (SetFindingDetails).
 	details      mcpDetailsReader
 	detailsReads *hourWindow

@@ -69,6 +69,17 @@ Unlike the AI inside the platform, we do not know which model or company reads t
 - **R26.** For each finding it says `full` (every part asked for came whole, or nothing is stored of it) or `limited`, and what is missing and why. The caller may ask for a smaller size; the title, state and other facts always come.
 - **R27.** When no details can be had, `details_help` says who can change it: an owner or administrator (`off`, `unverified_application`), the person (`not_consented`), or connecting an application (`api_key`).
 
+**Where to read the code**
+
+The repository named in a finding can come from any report that was sent in. Nobody is pointed to it until the organization itself confirmed it.
+
+- **R44.** `code_access.source` names the host and the project of the repository, `code_access.fetch` its clone address and the commit of the scan. Both come only for a repository the organization confirmed and whose asset the person may see. One function decides (`internal/app/confirmedrepo`): a connected Git connection whose organization, group or account holds it; a CI pipeline whose identity a trust that still stands checked, from a run that was not of a fork; or a repository entry in the scope. An entry for the host alone is not enough, and neither is one of a bug-bounty program. A GitHub App installed on selected repositories only confirms none.
+- **R45.** Not confirmed, not visible and not readable are one answer: neither field, and the sentence "The repository in this finding is only a claim of a report."
+- **R46.** `provider` is that of the organization's Git connection to the same server. Without one it is absent, never guessed from the host, and `web_url` is absent with it.
+- **R47.** `web_url` is built on the server, each part escaped. Commit, file and line come from the report: one that is not clean leaves out `web_url`. Without a clean file or a full commit there is no `fetch` either; `source` stays.
+- **R48.** Neither field comes for a leaked secret, nor for a file whose name says that it holds secrets (`.env`, a private key, a credential file); `also` is absent for such a file.
+- **R49.** The lookup is one for the whole set of an answer, and only when `evidence` was asked. When it fails, every repository is a claim.
+
 **Leaked secrets**
 
 The platform does not have the value of a leaked secret. The scanner hid it while it had it
@@ -171,4 +182,5 @@ be seen that the value is hidden in it.
 | R34, R35 | `internal/server`: `TestSentSQL_NeverMatchesWhatIsNotSent` |
 | R36 to R41 | `internal/app/findingdetails`: `TestSecret_*`, `FuzzSecret_NoPartOfTheValueLeaves` |
 | R36 to R42 | `internal/server`: `TestMCP_LeakedSecretForAConnectedApplication`, `TestMCP_ALeakedSecretIsNotFoundByItsValue` |
+| R44 to R49 | `internal/app/confirmedrepo`; `internal/app/findingdetails`: `TestCodeAccess_*`; `internal/infra/http/handler`: `TestCodeAccess_SourceOnlyForConfirmedRepository`; `internal/infra/postgres`: `TestCIVerifiedRepositories` |
 | R1, R10, R13, R18, R25 | `internal/server`: `TestMCP_EvidenceOfAFindingForAConnectedApplication`, `TestFindingsWithScope_ASetSeesWhatOneReadSees` |

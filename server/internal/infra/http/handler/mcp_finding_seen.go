@@ -200,7 +200,11 @@ func (h *MCPHandler) seeFindings(ctx context.Context, tenantID string, ids []sha
 	assets := h.assetsOf(ctx, tenantID, out)
 	var details map[shared.ID]findingdetails.Details
 	if len(open) > 0 {
-		if details, err = h.details.Read(ctx, open, parts, connectionOf(ctx), sourcesOf(assets)); err != nil {
+		sources := sourcesOf(assets)
+		if slices.Contains(parts, findingdetails.PartEvidence) {
+			h.confirmSources(ctx, tenantID, open, sources)
+		}
+		if details, err = h.details.Read(ctx, open, parts, connectionOf(ctx), sources); err != nil {
 			h.logger.Error("mcp: details of findings", "findings", len(open), "error", err)
 			details = nil
 		}
@@ -364,6 +368,32 @@ func sourcesOf(assets map[shared.ID]*assetdom.Asset) findingdetails.Sources {
 		}
 	}
 	return out
+}
+
+// confirmSources marks the repositories of the findings that the organization
+// confirmed and the person may see, all in one go. When that cannot be read they
+// stay what they are without it: a claim of a report.
+func (h *MCPHandler) confirmSources(ctx context.Context, tenantID string, open []*vulnerability.Finding, sources findingdetails.Sources) {
+	names := map[shared.ID]string{}
+	for _, f := range open {
+		if s := sources[f.AssetID()]; s.Repository && findingdetails.InCode(f) {
+			names[f.AssetID()] = s.Name
+		}
+	}
+	tid, err := shared.IDFromString(tenantID)
+	if h.repositories == nil || len(names) == 0 || err != nil {
+		return
+	}
+	confirmed, err := h.repositories.Confirmed(ctx, tid, names)
+	if err != nil {
+		h.logger.Warn("mcp: confirmed repositories", "error", logger.SanitizeError(err))
+		return
+	}
+	for id, r := range confirmed {
+		s := sources[id]
+		s.Confirmed = &r
+		sources[id] = s
+	}
 }
 
 // turnsOf says whose turn each finding is that is not kept back, in one read.
