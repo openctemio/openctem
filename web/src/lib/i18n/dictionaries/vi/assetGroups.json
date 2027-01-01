@@ -108,6 +108,7 @@
   "assetGroups.detail.col.type": "Loại",
   "assetGroups.detail.copyId": "Sao chép ID",
   "assetGroups.detail.copyLink": "Sao chép liên kết",
+  "assetGroups.detail.countsErrorTitle": "các số liệu này",
   "assetGroups.detail.csv.lastSeen": "Lần thấy gần nhất",
   "assetGroups.detail.csv.status": "Trạng thái",
   "assetGroups.detail.csv.type": "Loại",

@@ -176,7 +176,7 @@ export function changeWords(
   const changed = parts.length > 0
   if (c.assetsLeftOut > 0)
     parts.push(
-      t('findings.receiptHistory.change.assetsLeftOut', 'Assets left out: {count}', {
+      t('findings.receiptHistory.change.assetsLeftOut', 'Assets not stored: {count}', {
         count: n(c.assetsLeftOut),
       })
     )

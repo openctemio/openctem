@@ -137,6 +137,30 @@ export default function AssetGroupDetailPage({ params }: PageProps) {
   return <AssetGroupDetailContent params={params} />
 }
 
+/**
+ * A card whose counts are not here: loading, or the read failed. Neither may
+ * read as "none" or zero.
+ */
+function BreakdownUnknown({ error, onRetry }: { error: unknown; onRetry: () => void }) {
+  const { t } = useTranslation()
+  if (error) {
+    return (
+      <ErrorState
+        title={t('assetGroups.detail.countsErrorTitle', 'these counts')}
+        error={error}
+        onRetry={onRetry}
+      />
+    )
+  }
+  return (
+    <div role="status" aria-label={t('common.loading', 'Loading')} className="space-y-3">
+      <Skeleton className="h-8 w-full" />
+      <Skeleton className="h-8 w-full" />
+      <Skeleton className="h-8 w-full" />
+    </div>
+  )
+}
+
 function AssetGroupDetailContent({ params }: PageProps) {
   const { t } = useTranslation()
   const { can } = usePermissions()
@@ -171,7 +195,11 @@ function AssetGroupDetailContent({ params }: PageProps) {
     isLoading: findingsLoading,
   } = useGroupFindings(id, 1, 100)
 
-  const { data: breakdown } = useGroupBreakdownApi(id)
+  const {
+    data: breakdown,
+    error: breakdownError,
+    mutate: refreshBreakdown,
+  } = useGroupBreakdownApi(id)
 
   // Mutations
   const { trigger: updateGroup, isMutating: isUpdating } = useUpdateAssetGroup(id)
@@ -857,7 +885,9 @@ function AssetGroupDetailContent({ params }: PageProps) {
                     </CardDescription>
                   </CardHeader>
                   <CardContent>
-                    {Object.keys(assetsByType).length === 0 ? (
+                    {!breakdown ? (
+                      <BreakdownUnknown error={breakdownError} onRetry={() => refreshBreakdown()} />
+                    ) : Object.keys(assetsByType).length === 0 ? (
                       <EmptyState
                         icon={Package}
                         title={t('assetGroups.detail.noAssetsYet', 'No assets in this group yet')}
@@ -903,24 +933,29 @@ function AssetGroupDetailContent({ params }: PageProps) {
                     </CardDescription>
                   </CardHeader>
                   <CardContent>
+                    {!breakdown && (
+                      <BreakdownUnknown error={breakdownError} onRetry={() => refreshBreakdown()} />
+                    )}
                     <div className="space-y-3">
-                      {Object.entries(findingsBySeverity).map(([severity, count]) => (
-                        <NextLink
-                          key={severity}
-                          href={findingsHref(severity)}
-                          className="flex items-center justify-between rounded-md px-1 py-0.5 hover:bg-muted"
-                          aria-label={t(
-                            'assets.groups.detail.severityLink',
-                            'Open {count} {severity} findings of this group',
-                            { count, severity }
-                          )}
-                        >
-                          <div className="flex items-center gap-2">
-                            <SeverityBadge severity={severity as GroupFinding['severity']} />
-                          </div>
-                          <span className="font-medium tabular-nums">{formatNumber(count)}</span>
-                        </NextLink>
-                      ))}
+                      {(breakdown ? Object.entries(findingsBySeverity) : []).map(
+                        ([severity, count]) => (
+                          <NextLink
+                            key={severity}
+                            href={findingsHref(severity)}
+                            className="flex items-center justify-between rounded-md px-1 py-0.5 hover:bg-muted"
+                            aria-label={t(
+                              'assets.groups.detail.severityLink',
+                              'Open {count} {severity} findings of this group',
+                              { count, severity }
+                            )}
+                          >
+                            <div className="flex items-center gap-2">
+                              <SeverityBadge severity={severity as GroupFinding['severity']} />
+                            </div>
+                            <span className="font-medium tabular-nums">{formatNumber(count)}</span>
+                          </NextLink>
+                        )
+                      )}
                     </div>
                   </CardContent>
                 </Card>
@@ -932,7 +967,10 @@ function AssetGroupDetailContent({ params }: PageProps) {
                       {t('assetGroups.detail.riskAssessment', 'Risk assessment')}
                     </CardTitle>
                     <CardDescription>
-                      {t('assetGroups.detail.riskAssessmentDesc', 'Highest asset risk score in the group')}
+                      {t(
+                        'assetGroups.detail.riskAssessmentDesc',
+                        'Highest asset risk score in the group'
+                      )}
                     </CardDescription>
                   </CardHeader>
                   <CardContent>

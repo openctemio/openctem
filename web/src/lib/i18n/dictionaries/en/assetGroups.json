@@ -108,6 +108,7 @@
   "assetGroups.detail.col.type": "Type",
   "assetGroups.detail.copyId": "Copy ID",
   "assetGroups.detail.copyLink": "Copy link",
+  "assetGroups.detail.countsErrorTitle": "these counts",
   "assetGroups.detail.csv.lastSeen": "Last seen",
   "assetGroups.detail.csv.status": "Status",
   "assetGroups.detail.csv.type": "Type",

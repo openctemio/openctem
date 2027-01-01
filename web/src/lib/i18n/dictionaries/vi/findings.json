@@ -2205,7 +2205,7 @@
   "findings.receiptHistory.backToRuns": "Quay lại các lần chạy không có phát hiện",
   "findings.receiptHistory.caption": "Các lần nhập và lần chạy, mới nhất trước",
   "findings.receiptHistory.change.assets": "{count} tài sản được tìm thấy",
-  "findings.receiptHistory.change.assetsLeftOut": "Tài sản bị loại: {count}",
+  "findings.receiptHistory.change.assetsLeftOut": "Tài sản không lưu được: {count}",
   "findings.receiptHistory.change.new": "{count} mới",
   "findings.receiptHistory.change.noFindings": "Không có phát hiện",
   "findings.receiptHistory.change.none": "Không thay đổi",
