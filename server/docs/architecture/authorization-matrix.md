@@ -417,6 +417,7 @@ and SBOM import write it.
 | `POST /api/v1/findings/bulk/assign` | `findings:bulk_update` **and** `findings:assign` |
 | `POST /api/v1/findings/{id}/approvals` (false-positive or accepted-risk request) | `findings:write` or `findings:request`, the finding in the caller's data scope; decided at once (`single_person`) only when the organization's false-positive or risk acceptance level allows it **and** the caller holds `findings:approve` and does not own the asset; bulk, group, import and automation paths never decide alone |
 | `GET /api/v1/findings/{id}/decision-reviews/` (open review flags) | `findings:read`, the finding in the caller's data scope (404 otherwise) |
+| `GET /api/v1/findings/{id}/closure-proposal/` (the close waiting on one finding) | `findings:read`, the finding in the caller's data scope (404 otherwise); deciding it takes `findings:verify` |
 | `GET /api/v1/findings/{id}/kept-open/` (who keeps the finding open) | `findings:read`, the finding in the caller's data scope (404 otherwise) |
 | `DELETE /api/v1/findings/{id}/kept-open/` (take the choice back) | `findings:verify`, the finding in the caller's data scope (404 otherwise) |
 | `POST /api/v1/findings/{id}/decision-reviews/keep` (keep a decision under review) | `findings:approve`, the finding in the caller's data scope (404 otherwise); never a delegated credential or an AI agent; not the asker of a decision a second person approved |

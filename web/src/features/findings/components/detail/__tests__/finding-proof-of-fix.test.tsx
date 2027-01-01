@@ -214,6 +214,25 @@ describe('FindingProofOfFix', () => {
     mockMobile = false
   })
 
+  it('says a person decides while a close waits, never Not available', () => {
+    mockPlan = dependencyPlan({
+      methods: [
+        {
+          kind: 'covered_scan',
+          available: true,
+          counts_as_proof: true,
+          automatic: true,
+          reason: 'close_waits_for_person',
+        },
+      ],
+    })
+    render(<Block />)
+    expect(row('covered_scan')).toHaveAttribute('data-state', 'available')
+    expect(
+      within(row('covered_scan')).getByText('A scan no longer found it. A person decides.')
+    ).toBeInTheDocument()
+  })
+
   it('states the requirement in plain words with the overall state', () => {
     render(<Block />)
     const summary = document.querySelector('[data-slot="proof-summary"]') as HTMLElement

@@ -401,6 +401,7 @@
 /api/v1/findings/{id}/assignable GET not-yet
 /api/v1/findings/{id}/bounty-report PUT not-yet
 /api/v1/findings/{id}/classify PATCH not-yet
+/api/v1/findings/{id}/closure-proposal GET not-yet
 /api/v1/findings/{id}/comments GET not-yet
 /api/v1/findings/{id}/comments/{comment_id} DELETE not-yet
 /api/v1/findings/{id}/comments/{comment_id} PUT not-yet

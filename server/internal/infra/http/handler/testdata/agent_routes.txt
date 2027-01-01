@@ -925,6 +925,7 @@
 /api/v1/findings/{id}/assignable GET none: open
 /api/v1/findings/{id}/bounty-report PUT none: open
 /api/v1/findings/{id}/classify PATCH none: open
+/api/v1/findings/{id}/closure-proposal GET none: open
 /api/v1/findings/{id}/comments GET none: open
 /api/v1/findings/{id}/comments POST tool: add_finding_comment
 /api/v1/findings/{id}/comments/{comment_id} DELETE none: open

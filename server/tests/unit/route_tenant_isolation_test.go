@@ -287,6 +287,7 @@ var tenantIsolationRoutes = map[string]string{ //nolint:gochecknoglobals // regi
 	"POST /api/v1/ci/trust-configs/{id}/allow":                           "test: TestCIRefusal_WorkflowValueAndAllow",
 	"POST /api/v1/findings/bulk-dismissals/{id}/reopen":                  "test: TestBulkDismiss_Undo_DB",
 	"GET /api/v1/findings/{id}/decision-reviews/":                        "test: TestKeepDecision_DB",
+	"GET /api/v1/findings/{id}/closure-proposal/":                        "test: TestClosureProposalOfFinding_WhoMayRead_DB",
 	"GET /api/v1/findings/{id}/kept-open/":                               "test: TestKeptOpen_WhoMayDoWhat_DB",
 	"DELETE /api/v1/findings/{id}/kept-open/":                            "test: TestKeptOpen_WhoMayDoWhat_DB",
 	"POST /api/v1/findings/{id}/decision-reviews/keep":                   "test: TestKeepDecision_DB",

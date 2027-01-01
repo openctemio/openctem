@@ -133,7 +133,6 @@ export function AutoClosedList({
             errorTitle={errorTitle}
             manualPagination
             showSearch={false}
-            showColumnToggle={false}
             toolbarEnd={
               <RefreshButton
                 onClick={() => void mutate()}
