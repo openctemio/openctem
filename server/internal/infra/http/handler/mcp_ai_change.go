@@ -151,3 +151,12 @@ func writtenChange(ctx context.Context, finding shared.ID) (change, run string) 
 	}
 	return changeID.String(), runID.String()
 }
+
+// writtenChangeOf is writtenChange for a finding id as a call sent it.
+func writtenChangeOf(ctx context.Context, findingID string) (change, run string) {
+	id, err := shared.IDFromString(findingID)
+	if err != nil {
+		return "", ""
+	}
+	return writtenChange(ctx, id)
+}

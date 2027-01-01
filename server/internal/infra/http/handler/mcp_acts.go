@@ -22,6 +22,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/infra/redis"
 	"github.com/openctemio/openctem/server/pkg/brand"
 	"github.com/openctemio/openctem/server/pkg/domain/aiact"
+	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 	"github.com/openctemio/openctem/server/pkg/logger"
@@ -82,7 +83,18 @@ func actWay(ctx context.Context, tool *mcpTool, args json.RawMessage) aiact.Way 
 	if tool.list && args != nil && tool.count(args) > 1 {
 		acts = append(slices.Clone(acts), aiact.GroupBulk)
 	}
-	way := aiact.DecideAct(mcpPolicyOf(ctx).AIActs(), tool.actPerm(), aiact.Facts{}, acts...)
+	perms := []string{tool.actPerm()}
+	if tool.actPerms != nil {
+		perms = tool.actPerms(args)
+	}
+	ways := make([]aiact.Way, len(perms))
+	for i, p := range perms {
+		ways[i] = aiact.DecideAct(mcpPolicyOf(ctx).AIActs(), p, aiact.Facts{}, acts...)
+	}
+	way := aiact.Strictest(ways...)
+	if args == nil { // some call of it is possible where one kind is
+		way = aiact.Loosest(ways...)
+	}
 	if way == aiact.WayRun && tool.signIn != nil {
 		return aiact.WayAsk // only a person can sign in, on our page
 	}
@@ -148,15 +160,20 @@ func (h *MCPHandler) beforeAct(r *http.Request, tool *mcpTool, tenantID string, 
 	}
 	if tool.more != nil {
 		for _, perm := range tool.more(canonical) {
-			if !middleware.HasPermission(ctx, perm) {
+			if !holds(ctx, perm) {
 				hint := ""
-				if tool.moreHint != "" {
+				if tool.moreHint != "" && perm == string(permission.FindingsBulkUpdate) {
 					hint = " " + tool.moreHint
 				}
 				return toolErrorResult(mcpError{Code: mcpErrPermissionDenied,
 					Message: "this call needs one more permission with these arguments. " + sayMissing(ctx, true, perm) + hint + mcpPolicyDecision()}), nil
 			}
 		}
+	}
+	tool, err = h.withActPerms(ctx, tool, tenantID, canonical)
+	if err != nil {
+		h.logger.Warn("mcp acts: judge the call", "tool", tool.Name, "error", logger.SanitizeError(err))
+		return toolErrorResult(classifyMCPError(err)), nil
 	}
 	way, records := actWay(ctx, tool, canonical), tool.count(canonical)
 	// There is no page yet where the person confirms several records.
@@ -201,6 +218,21 @@ func (h *MCPHandler) beforeAct(r *http.Request, tool *mcpTool, tenantID string, 
 		// takes no reviewer's place, whatever the tool.
 		return h.runRecorded(finding.WithoutAsking(ctx), tenantID, tool, canonical)
 	}
+}
+
+// withActPerms is tool with the kinds of work of this call, where the stored
+// records say them (tool.actPermsOf). On an error it returns tool as it is.
+func (h *MCPHandler) withActPerms(ctx context.Context, tool *mcpTool, tenantID string, args json.RawMessage) (*mcpTool, error) {
+	if tool.actPermsOf == nil {
+		return tool, nil
+	}
+	perms, err := tool.actPermsOf(ctx, tenantID, args)
+	if err != nil {
+		return tool, err
+	}
+	t := *tool
+	t.actPerms = func(json.RawMessage) []string { return perms }
+	return &t, nil
 }
 
 // callWay is actWay for one call, with the kinds of work these arguments add

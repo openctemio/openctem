@@ -17,6 +17,6 @@ func registerAIUndoRoutes(router Router, h *handler.AIUndoHandler, authMiddlewar
 	}
 	router.Group("/api/v1/ai-work", func(r Router) {
 		r.POST("/runs/{id}/undo", h.Undo,
-			middleware.RequireAny(permission.FindingsStatus, permission.FindingsFixApply))
+			middleware.RequireAny(permission.FindingsStatus, permission.FindingsFixApply, permission.FindingsAssign))
 	}, buildTokenTenantMiddlewares(authMiddleware, userSyncMiddleware)...)
 }

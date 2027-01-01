@@ -193,8 +193,12 @@ func (h *MCPHandler) mayPress(ctx context.Context, v *mcpoauthapp.ConfirmationVi
 	if terr := h.toolGate(ctx, tenantID, tool); terr != nil {
 		return nil, cmp.Or(ctx.Err(), errPressEnded) // out of time says nothing about the connection
 	}
-	if tool.more != nil && slices.ContainsFunc(tool.more(v.Args), func(p string) bool { return !middleware.HasPermission(ctx, p) }) {
+	if tool.more != nil && slices.ContainsFunc(tool.more(v.Args), func(p string) bool { return !holds(ctx, p) }) {
 		return nil, errPressEnded
+	}
+	tool, err = h.withActPerms(ctx, tool, tenantID, v.Args)
+	if err != nil {
+		return nil, err
 	}
 	if way := actWay(ctx, tool, v.Args); way != aiact.WayRun && way != aiact.WayAsk {
 		return nil, errPressEnded

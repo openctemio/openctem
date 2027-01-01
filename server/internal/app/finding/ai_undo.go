@@ -77,6 +77,30 @@ func (s *VulnerabilityService) SetAIChangeReader(r vulnerability.AIChangeReader)
 type UndoPlan struct {
 	Finding *vulnerability.Finding
 	Record  vulnerability.AIChangeRecord
+	// Assignee is who the finding goes back to, when the change reassigned it;
+	// nil: nobody.
+	Assignee *shared.ID
+}
+
+// UndoKinds says which kinds of work taking the named changes back is: moving
+// findings, saying who works on them, or both.
+func (s *VulnerabilityService) UndoKinds(ctx context.Context, in UndoInput) (status, assign bool, err error) {
+	own, err := s.undoRecords(ctx, in)
+	if err != nil {
+		return false, false, err
+	}
+	for _, r := range own {
+		who := r.TeamAdded != nil || !sameID(r.OldAssignee, r.NewAssignee)
+		assign = assign || who
+		status = status || movesFinding(r) || !who
+	}
+	return status || !assign, assign, nil
+}
+
+// movesFinding reports whether the change wrote more than who works on it.
+func movesFinding(r vulnerability.AIChangeRecord) bool {
+	return r.OldStatus != r.NewStatus || r.OldClosureReason != r.NewClosureReason ||
+		!sameEnd(r.OldAcceptanceEnd, r.NewAcceptanceEnd) || len(r.TagsAdded)+len(r.TagsRemoved) > 0
 }
 
 // undoRecords reads the records of the input that are the caller's to take
@@ -164,7 +188,11 @@ func (s *VulnerabilityService) PlanUndo(ctx context.Context, in UndoInput) (Undo
 		return UndoPlan{}, UndoResult{}, err
 	}
 	f, res, err := s.undoCheck(ctx, in, record, rights)
-	return UndoPlan{Finding: f, Record: record}, res, err
+	plan := UndoPlan{Finding: f, Record: record}
+	if err == nil && res.Result == "" && !sameID(record.OldAssignee, record.NewAssignee) {
+		plan.Assignee, err = s.formerAssignee(ctx, in, record.OldAssignee, f)
+	}
+	return plan, res, err
 }
 
 // undoOne takes one change back. A write that lost against another one is
@@ -241,6 +269,14 @@ func (s *VulnerabilityService) undoCheck(ctx context.Context, in UndoInput, r vu
 		res.Surviving = s.survivingFinding(ctx, in.TenantID, f)
 		return stays(UndoMerged)
 	}
+	if r.TeamAdded != nil {
+		// The record was read before the list started: ask again.
+		now, err := s.aiChanges.ListAIChanges(ctx, in.TenantID, []shared.ID{r.ID})
+		if err != nil {
+			return nil, res, err
+		}
+		r.TeamAssigned = len(now) == 1 && now[0].TeamAssigned
+	}
 	if !holdsChange(f, r) {
 		res.ChangedBy, res.ChangedAt = s.lastChange(ctx, in.TenantID, f.ID(), r.CreatedAt)
 		return stays(UndoChanged)
@@ -256,7 +292,7 @@ func (s *VulnerabilityService) undoCheck(ctx context.Context, in UndoInput, r vu
 			return stays(UndoNotAllowed)
 		}
 	}
-	if !sameID(r.OldAssignee, r.NewAssignee) && !rights.Assign {
+	if (r.TeamAdded != nil || !sameID(r.OldAssignee, r.NewAssignee)) && !rights.Assign {
 		return stays(UndoNotAllowed)
 	}
 	if len(r.TagsAdded)+len(r.TagsRemoved) > 0 && !rights.Write {
@@ -267,6 +303,12 @@ func (s *VulnerabilityService) undoCheck(ctx context.Context, in UndoInput, r vu
 
 // holdsChange reports whether every value the change wrote is still there.
 func holdsChange(f *vulnerability.Finding, r vulnerability.AIChangeRecord) bool {
+	// The team is gone, or the record names nothing any more (the team itself
+	// was deleted): somebody changed the finding since.
+	if r.TeamAdded != nil && !r.TeamAssigned ||
+		r.TeamAdded == nil && !movesFinding(r) && sameID(r.OldAssignee, r.NewAssignee) {
+		return false
+	}
 	if r.OldStatus != r.NewStatus && f.Status() != r.NewStatus {
 		return false
 	}
@@ -365,7 +407,7 @@ func (s *VulnerabilityService) undoWrite(ctx context.Context, in UndoInput, r vu
 	}
 
 	write := vulnerability.WithoutAIChange(ctx)
-	write = vulnerability.WithAIUndo(write, vulnerability.AIUndo{TenantID: in.TenantID, ChangeID: r.ID, FindingID: f.ID(), ActorID: in.ActorID})
+	write = vulnerability.WithAIUndo(write, vulnerability.AIUndo{TenantID: in.TenantID, ChangeID: r.ID, FindingID: f.ID(), ActorID: in.ActorID, Team: r.TeamAdded})
 	write = vulnerability.WithPersonMove(write)
 	if moved {
 		write = s.ticketSyncCtx(write, in.TenantID, []*vulnerability.Finding{f})
@@ -398,20 +440,33 @@ func (s *VulnerabilityService) undoWrite(ctx context.Context, in UndoInput, r vu
 // restoreAssignee gives the finding back to who held it, or to nobody when
 // that person may no longer be assigned.
 func (s *VulnerabilityService) restoreAssignee(ctx context.Context, in UndoInput, old *shared.ID, f *vulnerability.Finding) error {
-	if old != nil {
-		err := s.assertAssignee(ctx, in.TenantID, *old)
-		if err == nil {
-			err = s.assertAssigneeMayRead(ctx, f, *old)
-		}
-		switch {
-		case err == nil:
-			return f.Assign(*old, in.ActorID)
-		case !errors.Is(err, ErrInvalidAssignee) && !errors.Is(err, ErrAssigneeCannotRead):
-			return err
-		}
+	to, err := s.formerAssignee(ctx, in, old, f)
+	switch {
+	case err != nil:
+		return err
+	case to == nil:
+		f.Unassign()
+		return nil
 	}
-	f.Unassign()
-	return nil
+	return f.Assign(*to, in.ActorID)
+}
+
+// formerAssignee is old when that person may still be assigned, else nil.
+func (s *VulnerabilityService) formerAssignee(ctx context.Context, in UndoInput, old *shared.ID, f *vulnerability.Finding) (*shared.ID, error) {
+	if old == nil {
+		return nil, nil
+	}
+	err := s.assertAssignee(ctx, in.TenantID, *old)
+	if err == nil {
+		err = s.assertAssigneeMayRead(ctx, f, *old)
+	}
+	switch {
+	case err == nil:
+		return old, nil
+	case errors.Is(err, ErrInvalidAssignee) || errors.Is(err, ErrAssigneeCannotRead):
+		return nil, nil
+	}
+	return nil, err
 }
 
 func (s *VulnerabilityService) recordUndoneAssignment(ctx context.Context, in UndoInput, f *vulnerability.Finding, previous string) {
@@ -419,24 +474,23 @@ func (s *VulnerabilityService) recordUndoneAssignment(ctx context.Context, in Un
 		return
 	}
 	actor, assignee := in.ActorID.String(), assigneeString(f)
-	name := func(id string) (string, string) {
+	name := func(id string) string {
 		uid, err := shared.IDFromString(id)
 		if err != nil || s.userRepo == nil {
-			return "", ""
+			return ""
 		}
 		u, err := s.userRepo.GetByID(ctx, uid)
 		if err != nil || u == nil {
-			return "", ""
+			return ""
 		}
-		return u.Name(), u.Email()
+		return u.Name()
 	}
 	var err error
 	if assignee == "" {
-		was, _ := name(previous)
-		_, err = s.activityService.RecordUnassignment(ctx, in.TenantID.String(), f.ID().String(), &actor, was, string(vulnerability.SourceAPI))
+		_, err = s.activityService.RecordUnassignment(ctx, in.TenantID.String(), f.ID().String(), &actor,
+			vulnerability.ShownPersonName(name(previous)), string(vulnerability.SourceAPI))
 	} else {
-		n, email := name(assignee)
-		_, err = s.activityService.RecordAssignment(ctx, in.TenantID.String(), f.ID().String(), &actor, assignee, n, email, string(vulnerability.SourceAPI))
+		_, err = s.activityService.RecordAssignment(ctx, in.TenantID.String(), f.ID().String(), &actor, assignee, name(assignee), string(vulnerability.SourceAPI))
 	}
 	if err != nil {
 		s.logger.Warn("failed to record undone assignment", "finding_id", f.ID().String(), "error", err)

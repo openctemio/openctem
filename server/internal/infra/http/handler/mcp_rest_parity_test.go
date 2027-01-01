@@ -116,11 +116,12 @@ var mcpToolTwins = map[string]mcpTwin{
 	"add_finding_comment":    {routes: []string{"POST /api/v1/findings/{id}/comments"}},
 	"propose_finding_status": {routes: []string{"POST /api/v1/findings/{id}/approvals"}},
 	"report_fix":             {routes: []string{"POST /api/v1/findings/actions/fix-applied"}},
-	"update_findings":        {routes: []string{"PATCH /api/v1/findings/{id}/status"}},
-	"undo_change":            {routes: []string{"POST /api/v1/ai-work/runs/{id}/undo"}},
-	"withdraw_request":       {routes: []string{"POST /api/v1/approvals/{id}/cancel"}},
-	"draft_pentest_finding":  {routes: []string{"POST /api/v1/pentest/campaigns/{id}/findings"}},
-	"get_guide":              {everyone: "text compiled into the server, the same for every organization"},
+	"update_findings": {routes: []string{"PATCH /api/v1/findings/{id}/status", "POST /api/v1/findings/{id}/assign", "POST /api/v1/findings/{id}/unassign",
+		"POST /api/v1/findings/actions/assign-to-owners"}, byPart: true},
+	"undo_change":           {routes: []string{"POST /api/v1/ai-work/runs/{id}/undo"}},
+	"withdraw_request":      {routes: []string{"POST /api/v1/approvals/{id}/cancel"}},
+	"draft_pentest_finding": {routes: []string{"POST /api/v1/pentest/campaigns/{id}/findings"}},
+	"get_guide":             {everyone: "text compiled into the server, the same for every organization"},
 	"about_connection": {everyone: "the names of the connection's own organization and person, which every member sees, " +
 		"and the version, which every signed-in person sees (GET /api/v1/version)"},
 	"describe_agent": {application: "what the application says about itself, stored for its own connection; the person sees it, it gives nothing"},
@@ -161,6 +162,7 @@ func newFullMCP() *MCPHandler {
 	h.SetAIAgentWork(nil)
 	h.SetFindingStatusTool(fakeActs{}, fakeActs{})
 	h.SetUndoTool(fakeActs{})
+	h.SetFindingAssigners(fakeActs{}, fakeActs{})
 	h.SetActTools(MCPActServices{Fixes: fakeActs{}, Requests: fakeActs{}, Notifier: fakeActs{}})
 	for _, setup := range mcpAreaSetups {
 		setup(h)
@@ -183,6 +185,24 @@ func (fakeActs) UpdateFindingStatus(context.Context, string, string, finding.Upd
 	return nil, shared.ErrNotFound
 }
 
+func (fakeActs) AssignFinding(context.Context, string, string, string, string) (*vulnerability.Finding, error) {
+	return nil, shared.ErrNotFound
+}
+
+func (fakeActs) UnassignFinding(context.Context, string, string, string) (*vulnerability.Finding, error) {
+	return nil, shared.ErrNotFound
+}
+
+func (fakeActs) AssigneeVisible(context.Context, string, string) bool { return false }
+
+func (fakeActs) PlanOwnerAssignment(context.Context, string, string, string, vulnerability.FindingStatus) (*finding.OwnerAssignment, error) {
+	return nil, shared.ErrNotFound
+}
+
+func (fakeActs) AssignToAssetOwner(context.Context, string, string, string) (*finding.OwnerAssignment, error) {
+	return nil, shared.ErrNotFound
+}
+
 func (fakeActs) TicketsFollow(context.Context, shared.ID, []*vulnerability.Finding, []*vulnerability.Finding) (bool, error) {
 	return false, nil
 }
@@ -195,6 +215,10 @@ func (fakeActs) CancelApproval(context.Context, finding.CancelApprovalInput) (*v
 	return nil, shared.ErrNotFound
 }
 func (fakeActs) Notify(context.Context, notificationdom.NotificationParams) error { return nil }
+
+func (fakeActs) UndoKinds(context.Context, finding.UndoInput) (status, assign bool, err error) {
+	return true, false, nil
+}
 
 func (fakeActs) UndoAIChanges(context.Context, finding.UndoInput) ([]finding.UndoResult, error) {
 	return nil, shared.ErrNotFound
@@ -221,16 +245,16 @@ func TestMCPToolsAndPromptsMatchTheirRESTRoutes(t *testing.T) {
 	for _, tool := range h.tools {
 		tools[tool.Name] = true
 		twin := mcpToolTwins[tool.Name]
-		if tool.OrPerm != "" {
-			twin.partial = append(slices.Clone(twin.partial), tool.OrPerm)
+		if len(tool.OrPerms) > 0 {
+			twin.partial = append(slices.Clone(twin.partial), tool.OrPerms...)
 			// Either opens the tool, so a route that needs one of them always
 			// would be stricter than its tool.
 			for _, key := range twin.routes {
 				if twin.byPart {
 					break
 				}
-				if need := gates[key].Permissions; slices.Contains(need, tool.OrPerm) || slices.Contains(need, tool.RequiredPerm) {
-					t.Errorf("tool %s takes %s or %s, its route %s needs %v", tool.Name, tool.RequiredPerm, tool.OrPerm, key, need)
+				if need := gates[key].Permissions; slices.ContainsFunc(need, func(p string) bool { return slices.Contains(tool.perms(), p) }) {
+					t.Errorf("tool %s takes any of %v, its route %s needs %v", tool.Name, tool.perms(), key, need)
 				}
 			}
 		}

@@ -63,7 +63,7 @@ every new answer keeps who it was for and what it was made with.
 ## Permissions and isolation
 
 - Who may do it: reading who an answer was for needs `findings:read` and the finding, as
-  today. The settings need `ai_triage:read` too, like what was sent and its cost.
+  today. The settings need `ai:runs:read` too, like what was sent and its cost.
 - Data scope: that of the finding.
 - The name of an automation needs `automations:read` and its module, like the automation
   itself. The server leaves the name and its id out; the page does not hide them.
@@ -88,7 +88,7 @@ every new answer keeps who it was for and what it was made with.
 
 - `GET /api/v1/findings/{id}/ai-triage`, its history and one result by id: `given_by`
   with `id` and `name` (`id` is absent when the account is gone), and with
-  `ai_triage:read` `settings` with `product`, `provider`, `model`, `ceiling` and `masked`.
+  `ai:runs:read` `settings` with `product`, `provider`, `model`, `ceiling` and `masked`.
 
 - The same responses have `automatic: true` when nobody asked, with `rule` (`id` and `name`)
   when an automation did and the reader may open it. `given_by` stays absent: nobody asked.

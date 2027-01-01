@@ -75,8 +75,18 @@ func (r *mcpPermRig) moves(finding string) string {
 	return r.one(`SELECT count(*)::text FROM finding_activities WHERE finding_id = $1 AND changes->>'new_status' IS NOT NULL`, finding)
 }
 
-func (r *mcpPermRig) assigneeOf(finding string) string {
-	return r.one(`SELECT COALESCE(assigned_to::text, '') FROM findings WHERE id = $1`, finding)
+// onlyPerms leaves p the named permissions and their right to use AI.
+func (r *mcpPermRig) onlyPerms(p mcpPerson, perms ...string) {
+	r.t.Helper()
+	role := r.uid()
+	r.exec(`INSERT INTO roles (id, tenant_id, slug, name) VALUES ($1::uuid, $2, $3, $3)`, role, r.tenantA.String(), "r"+role)
+	for _, perm := range perms {
+		r.exec(`INSERT INTO role_permissions (role_id, permission_id) VALUES ($1, $2)`, role, perm)
+	}
+	r.exec(`DELETE FROM user_roles WHERE user_id = $1 AND tenant_id = $2
+		AND role_id NOT IN (SELECT id FROM roles WHERE ai_level IS NOT NULL)`, p.id.String(), r.tenantA.String())
+	r.exec(`INSERT INTO user_roles (user_id, tenant_id, role_id) VALUES ($1, $2, $3)`, p.id.String(), r.tenantA.String(), role)
+	r.services.PermCache.Invalidate(r.t.Context(), r.tenantA.String(), p.id.String())
 }
 
 // Confirmed goes back to New, a claimed fix back to In progress, and the
@@ -209,15 +219,7 @@ func TestUndo_ReadsRightsFresh(t *testing.T) {
 		}
 		a, b := r.recordOf(confirm), r.recordOf(fix)
 		// Left with the right to claim their own fix only.
-		role := r.uid()
-		r.exec(`INSERT INTO roles (id, tenant_id, slug, name) VALUES ($1::uuid, $2, $3, $3)`, role, r.tenantA.String(), "r"+role)
-		for _, perm := range []string{"assets:read", "findings:read", "findings:fix_apply"} {
-			r.exec(`INSERT INTO role_permissions (role_id, permission_id) VALUES ($1, $2)`, role, perm)
-		}
-		r.exec(`DELETE FROM user_roles WHERE user_id = $1 AND tenant_id = $2
-			AND role_id NOT IN (SELECT id FROM roles WHERE ai_level IS NOT NULL)`, p.id.String(), r.tenantA.String())
-		r.exec(`INSERT INTO user_roles (user_id, tenant_id, role_id) VALUES ($1, $2, $3)`, p.id.String(), r.tenantA.String(), role)
-		r.services.PermCache.Invalidate(t.Context(), r.tenantA.String(), p.id.String())
+		r.onlyPerms(p, "assets:read", "findings:read", "findings:fix_apply")
 
 		code, got := r.undo(p.web, a.run, a.id, b.id)
 		if code != http.StatusOK || got[a.id].Result != "not_allowed" || got[b.id].Result != "undone" {
@@ -401,7 +403,7 @@ func TestUndo_TheToolTakesBackItsOwnChanges(t *testing.T) {
 }
 
 // A decision applied at once names its change, and taking it back takes the
-// end of the acceptance it set with it (R27, R28, R32).
+// end of the acceptance it set with it (R34, R35, R39).
 func TestUndo_AnOwnDecision(t *testing.T) {
 	r := newMCPRequestRig(t)
 	r.exec(`UPDATE tenants SET settings = jsonb_set(COALESCE(settings, '{}'), '{finding_approvals}',

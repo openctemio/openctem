@@ -13,6 +13,7 @@ import (
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/pkg/crypto"
+	"github.com/openctemio/openctem/server/pkg/domain/aiperm"
 	apikeydom "github.com/openctemio/openctem/server/pkg/domain/apikey"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -317,6 +318,9 @@ func (s *Service) Create(ctx context.Context, input CreateInput) (*CreateResult,
 		key.SetDescription(input.Description)
 	}
 
+	// Current names, each once, before any check.
+	input.Scopes = aiperm.CanonicalAll(input.Scopes)
+
 	if len(input.Scopes) > 0 {
 		// Reject typo'd / non-existent scopes at mint time. A scope that isn't a
 		// real permission is dead weight at best and a silent least-privilege
@@ -533,7 +537,7 @@ func (s *Service) AuthenticateWithPermissions(ctx context.Context, rawKey, ip st
 		return nil, nil, err
 	}
 
-	scopes := key.Scopes()
+	scopes := aiperm.CanonicalAll(key.Scopes())
 	if key.ImportOnly() {
 		// An import key never carries more than the import rights, whatever
 		// its stored scopes say.
@@ -557,7 +561,7 @@ func (s *Service) AuthenticateWithPermissions(ctx context.Context, rawKey, ip st
 
 	heldSet := make(map[string]struct{}, len(held))
 	for _, p := range held {
-		heldSet[p] = struct{}{}
+		heldSet[aiperm.Canonical(p)] = struct{}{}
 	}
 	effective := make([]string, 0, len(scopes))
 	for _, sc := range scopes {
