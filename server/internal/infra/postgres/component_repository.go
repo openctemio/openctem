@@ -1032,29 +1032,34 @@ func listSBOMEntries(ctx context.Context, q groupQuerier, tenantID shared.ID, as
 		ofAsset = " AND f.asset_id = " + asset
 	}
 	lim := args.add(limit)
-	// The vulnerabilities are counted on the exported links only.
+	// The vulnerabilities are counted on the exported links only. Links are
+	// grouped by version before the counts are joined, and the counts are
+	// MATERIALIZED: else a plan made without statistics may count them again for
+	// every link.
 	rows, err := q.QueryContext(ctx, `
 		WITH links AS (
 			SELECT s.asset_id, s.product_id, s.software_version_id AS version_id, s.licenses
 			FROM asset_software s
 			`+linkAssetJoin+`
 			`+where+`
-		), vulns AS (
+		), packages AS (
+			SELECT s.version_id, s.product_id,
+			       COALESCE(array_agg(DISTINCT lic) FILTER (WHERE lic IS NOT NULL), '{}'::text[]) AS licenses
+			FROM links s
+			LEFT JOIN LATERAL unnest(s.licenses) AS lic ON true
+			GROUP BY 1, 2
+		), vulns AS MATERIALIZED (
 			SELECT f.component_id AS version_id, count(DISTINCT `+packageVulnKeySQL+`) AS n
 			FROM `+findingsOnLinksSQL(`SELECT `+packageFindingCols+` FROM findings f WHERE f.tenant_id = `+tenant+` AND f.component_id IS NOT NULL
 				AND `+packageVulnCond(ctx, "f", tenant, scope)+ofAsset)+`
 			LEFT JOIN vulnerabilities v ON v.id = f.vulnerability_id
 			GROUP BY 1
 		)
-		SELECT sv.id, p.name, sv.raw, p.purl_type, COALESCE(sv.purl, ''),
-		       COALESCE(array_agg(DISTINCT lic) FILTER (WHERE lic IS NOT NULL), '{}'::text[]),
-		       COALESCE(vulns.n, 0)
-		FROM links s
+		SELECT sv.id, p.name, sv.raw, p.purl_type, COALESCE(sv.purl, ''), s.licenses, COALESCE(vulns.n, 0)
+		FROM packages s
 		JOIN software_products p ON p.id = s.product_id
 		JOIN software_versions sv ON sv.id = s.version_id
-		LEFT JOIN vulns ON vulns.version_id = sv.id
-		LEFT JOIN LATERAL unnest(s.licenses) AS lic ON true
-		GROUP BY sv.id, p.name, sv.raw, p.purl_type, sv.purl, vulns.n
+		LEFT JOIN vulns ON vulns.version_id = s.version_id
 		ORDER BY lower(COALESCE(sv.purl, p.name)), sv.raw
 		LIMIT `+lim, args.vals...)
 	if err != nil {
