@@ -1,6 +1,7 @@
 package edgesync
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"os"
@@ -135,7 +136,7 @@ echo "$1 $2" >> "$FAKE_DIR/calls"
 		if err := os.WriteFile(filepath.Join(dir, "aws"), []byte(fake), 0o700); err != nil {
 			t.Fatal(err)
 		}
-		cmd := exec.Command("sh", "-c", s.CreateScript)
+		cmd := exec.CommandContext(context.Background(), "sh", "-c", s.CreateScript)
 		cmd.Env = []string{"PATH=" + dir + ":/usr/bin:/bin", "FAKE_DIR=" + dir}
 		out, err := cmd.CombinedOutput()
 		calls, _ := os.ReadFile(filepath.Join(dir, "calls"))

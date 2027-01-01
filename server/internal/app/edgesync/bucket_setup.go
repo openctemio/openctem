@@ -125,12 +125,12 @@ func NewBucketSetup(in BucketSetupRequest) (*BucketSetup, error) {
 			PathStyle: pathStyle, AccessKey: accessFile, SecretKey: secretFile,
 		}
 	}
-	relay, err := json.Marshal(entry(relaySettings+"/"+mailbox+"_access_key", relaySettings+"/"+mailbox+"_secret_key"))
+	relay, err := json.Marshal(entry(relaySettings+"/"+mailbox+"_access_key", relaySettings+"/"+mailbox+"_secret_key")) //nolint:gosec // G117: paths of key files, not keys
 	if err != nil {
 		return nil, err
 	}
-	edge, err := json.Marshal(map[string]map[string]bucketSettings{
-		"mailboxes": {"edge": entry(edgeSettings+"/access_key", edgeSettings+"/secret_key")},
+	edge, err := json.Marshal(map[string]map[string]bucketSettings{ //nolint:gosec // G117: paths of key files, not keys
+		"mailboxes": {"edge": entry(edgeSettings+"/access_key", edgeSettings+"/secret_key")}, //nolint:gosec // G117: paths of key files, not keys
 	})
 	if err != nil {
 		return nil, err
