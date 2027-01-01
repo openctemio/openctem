@@ -107,7 +107,7 @@ func (h *MCPHandler) spendChange(ctx context.Context, p *mcpoauthapp.Principal, 
 		return nil, &mcpError{Code: mcpErrUnavailable, Message: "the change could not be counted, so nothing was changed; try again", Retryable: true}
 	}
 	if !res.Taken {
-		return nil, h.overLimit(ctx, p, kinds, res, n)
+		return nil, h.overLimit(ctx, p, tool, kinds, res, n)
 	}
 	return nearLimit(res), nil
 }
@@ -141,7 +141,7 @@ func limitView(w redis.QuotaState, more time.Time) *actLimit {
 
 // overLimit is the refusal of n findings. Where two limits refuse, it names
 // the one that holds longer.
-func (h *MCPHandler) overLimit(ctx context.Context, p *mcpoauthapp.Principal, kinds []tenant.ActsLimit, res redis.QuotaResult, n int) *mcpError {
+func (h *MCPHandler) overLimit(ctx context.Context, p *mcpoauthapp.Principal, tool *mcpTool, kinds []tenant.ActsLimit, res redis.QuotaResult, n int) *mcpError {
 	var over redis.QuotaState
 	var kind tenant.ActsLimit
 	var at time.Time
@@ -158,7 +158,7 @@ func (h *MCPHandler) overLimit(ctx context.Context, p *mcpoauthapp.Principal, ki
 	if !kind.PerDay() {
 		per = "an hour"
 	}
-	if kind == tenant.ActsLimitOutside {
+	if kind == tenant.ActsLimitOutside && (tool.Name == toolNameReportFix || tool.Name == toolNameRequestRetest) {
 		what = "report fixes and ask for re-checks on"
 	}
 	wait := max(1, int(math.Ceil(at.Sub(res.At).Seconds())))
