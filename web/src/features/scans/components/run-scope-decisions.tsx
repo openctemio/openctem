@@ -281,9 +281,7 @@ function RuleFacts({ rule }: { rule: Rule }) {
   // A member with no name is counted, never shown by anything else.
   const approvers = (rule.approved_by ?? []).map((n) => toDisplayText(n))
   if (rule.unnamed_approvers)
-    approvers.push(
-      t('scans.why.unnamedApprovers', undefined, { count: rule.unnamed_approvers })
-    )
+    approvers.push(t('scans.why.unnamedApprovers', undefined, { count: rule.unnamed_approvers }))
   if (approvers.length)
     facts.push({
       key: 'approved_by',
