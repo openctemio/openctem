@@ -55,8 +55,8 @@ func (h *MCPHandler) buildFinderTools() []mcpTool {
 		},
 		{
 			Name: "change_with",
-			Description: "Run a tool from find_tools that changes something. The user may have to confirm it on a page first; " +
-				"then the answer says so and nothing has changed yet.",
+			Description: "Run a tool from find_tools that changes something, when the user asked for it. It is done at once, unless the " +
+				"user or their organization wants to be asked: then the answer says so and nothing has changed yet.",
 			InputSchema: json.RawMessage(runner),
 			Runner:      true,
 			call:        notDirect,
@@ -67,7 +67,7 @@ func (h *MCPHandler) buildFinderTools() []mcpTool {
 // unwrapRunner turns a call of read_with or change_with into the call it
 // stands for. Everything after it, the checks, the confirmation and the audit
 // entry, is that tool's own.
-func (h *MCPHandler) unwrapRunner(name string, args json.RawMessage) (string, json.RawMessage, *mcpError) {
+func (h *MCPHandler) unwrapRunner(ctx context.Context, tenantID, name string, args json.RawMessage) (string, json.RawMessage, *mcpError) {
 	if name != toolReadWith && name != toolChangeWith {
 		return name, args, nil
 	}
@@ -90,15 +90,20 @@ func (h *MCPHandler) unwrapRunner(name string, args json.RawMessage) (string, js
 		return bad(msgMalformedArgs)
 	}
 	t := h.toolNamed(a.Tool)
-	switch {
-	case t == nil || isFinderTool(a.Tool):
+	if t == nil || isFinderTool(a.Tool) {
 		return name, args, notRunnable()
-	case t.changesData() && name == toolReadWith:
-		return bad(a.Tool + " changes something; run it with " + toolChangeWith)
-	case !t.changesData() && name == toolChangeWith:
-		return bad(a.Tool + " only reads; run it with " + toolReadWith)
 	}
-	return a.Tool, a.Arguments, nil
+	if t.changesData() == (name == toolChangeWith) {
+		return a.Tool, a.Arguments, nil
+	}
+	// Which runner it needs is said only where the connection may run it.
+	if h.toolGate(ctx, tenantID, t) != nil || !h.offered(ctx, tenantID, t) {
+		return name, args, notRunnable()
+	}
+	if t.changesData() {
+		return bad(a.Tool + " changes something; run it with " + toolChangeWith)
+	}
+	return bad(a.Tool + " only reads; run it with " + toolReadWith)
 }
 
 // ListEveryTool puts the tools that find_tools brings in the tool list as
@@ -136,7 +141,7 @@ func (h *MCPHandler) offered(ctx context.Context, tenantID string, t *mcpTool) b
 		(t.Write || t.Runner) && !h.writeToolsUsable(ctx):
 		return false
 	case t.changes():
-		way, _ := h.actWay(ctx, tenantID, t, nil)
+		way := actWay(ctx, t, nil)
 		return way != aiact.WayNever
 	case t.Runner:
 		return slices.ContainsFunc(h.tools, func(o mcpTool) bool { return o.changes() && !o.inList() && h.offered(ctx, tenantID, &o) })

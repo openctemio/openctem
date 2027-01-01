@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"time"
 
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -133,6 +132,8 @@ type AuthRequest struct {
 	FindingDetails time.Time
 	// WideRead is the choice of the same name (Grant.WideRead).
 	WideRead *bool
+	// AskFirst: the person asked at consent to be asked before each change.
+	AskFirst bool
 	// Device flow only: the hashes of the device code (polled by the client)
 	// and of the user code (typed by the person), the polling interval, and
 	// the address and user agent the request came from.
@@ -191,21 +192,14 @@ type Grant struct {
 	// Flow is how the grant was obtained (FlowCode or FlowDevice).
 	Flow Flow
 	// AskFirst is what the person decided about being asked before each
-	// comment; nil when they did not decide.
+	// change; nil when they did not decide.
 	AskFirst *bool
 }
 
-// AsksFirst reports whether the application asks its person before a write
-// the organization would let it do at once. allowed are the grant's scopes
-// that the organization's policy allows now, not the stored ones: until the
-// person decides, only a grant that may still work for them (ScopeWork,
-// ScopeWrite) does not ask. The person's own answer wins.
-func (g *Grant) AsksFirst(allowed []Scope) bool {
-	if g.AskFirst != nil {
-		return *g.AskFirst
-	}
-	return !slices.Contains(allowed, ScopeWork) && !slices.Contains(allowed, ScopeWrite)
-}
+// AsksFirst reports whether the application asks its person before each
+// change. Only the person switching that on makes it ask; the organization's
+// own choice is separate (aiact).
+func (g *Grant) AsksFirst() bool { return g.AskFirst != nil && *g.AskFirst }
 
 // ReadsAsPerson reports whether the connection reads what its person may
 // read; otherwise only the data given to them directly.
@@ -298,6 +292,9 @@ type Allowed struct {
 	FollowsPerson  bool
 	FindingDetails time.Time
 	WideRead       *bool
+	// AskFirst: ask the person before each change (Grant.AskFirst). False
+	// leaves what an earlier connection of the application was set to.
+	AskFirst bool
 }
 
 // Repository persists clients, authorization requests, grants and tokens.
@@ -340,6 +337,10 @@ type Repository interface {
 	// LastWideRead is the last answer of the person about "Read for you" for
 	// the application, over ended connections too; nil without one.
 	LastWideRead(ctx context.Context, tenantID, userID shared.ID, clientID string) (*bool, error)
+	// AsksFirstAlready reports whether a new connection of the application
+	// would ask before each change because an earlier one was set to: its
+	// last connection, ended or not, or any live one.
+	AsksFirstAlready(ctx context.Context, tenantID, userID shared.ID, clientID string, now time.Time) (bool, error)
 	// DenyRequest moves a pending request claimed by userID to denied.
 	DenyRequest(ctx context.Context, id, userID shared.ID, now time.Time) error
 	// GetApprovedCode returns the approved request holding codeHash while
@@ -418,10 +419,22 @@ type ClientFilter struct {
 	Blocked *bool
 }
 
+// Unreceived is a sign-in a person allowed while its code never came back from
+// the application: it runs on another machine than the browser, or the address
+// was pasted too late.
+type Unreceived struct {
+	ClientName string
+	AllowedAt  time.Time
+}
+
 // ConnectionRepository lists and manages connections (RFC-062 §12).
 type ConnectionRepository interface {
 	ListConnections(ctx context.Context, tenantID shared.ID, userID *shared.ID, now time.Time) ([]Connection, error)
 	GetGrant(ctx context.Context, tenantID, grantID shared.ID) (*Grant, error)
+	// LastUnreceived returns the newest sign-in this person allowed in the
+	// organization after since whose code ran out unused, nil when there is
+	// none or the same application was connected later.
+	LastUnreceived(ctx context.Context, tenantID, userID shared.ID, since, now time.Time) (*Unreceived, error)
 	// ListClientsForPlatform and SetClientBlockedForPlatform serve the
 	// platform admin console only.
 	// ListClientsForPlatform returns one page (newest first) and the total

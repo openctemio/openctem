@@ -175,6 +175,18 @@ exactly that.
 
 `replace` says that a place somebody has is taken on purpose.
 
+## On the finding
+
+- **People** (who is concerned now): the reviewer first ("Nobody yet" without one; a campaign finding has no reviewer), then
+  the assignee, the watchers and the asset's owners.
+- **Who did what** (the steps that happened, read only): a row per step, with the person, then what came of it and the date; the
+  full time on hover. No step, no group. "View history" opens the finding's history. Rows today: Triage.
+- A person is always named with the AI that did it for them ("Le Ha, via Claude"); a person whose account is gone reads "Former
+  member". No id and no e-mail address is written in a name's place, on the page or on the timeline.
+- The turn line names the reviewer while the finding waits for their check.
+- A resolved finding says it was closed automatically only where the way it was proven says so: a retest, or a covering scan
+  with no person as closer.
+
 ## Out of scope
 
 - Waiting for information, with who is asked: a later step. It becomes one more value of `turn`, with `waiting_on`, so a client
@@ -185,7 +197,7 @@ exactly that.
 - The assignee who is known only in a ticket system, comments of developers in the list.
 - Sharing free findings out automatically, moving today's assignees to the checking side, figures for each side, and notices when
   the turn changes.
-- The pages. They follow in the web change.
+- The pages for choosing a reviewer and for the reported fix. They follow in a later web change.
 
 ## Open questions
 

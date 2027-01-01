@@ -112,9 +112,10 @@ func (h *VulnerabilityHandler) writeFindingList(w http.ResponseWriter, r *http.R
 	}
 
 	data := make([]FindingResponse, len(result.Data))
+	hidden := h.codeHidden(r.Context(), result.Data...)
 	for i, f := range result.Data {
 		x := facts[f.ID()]
-		data[i] = toFindingResponse(f)
+		data[i] = toFindingResponse(f, hidden)
 		data[i].Turn, data[i].DuplicatesMarked = string(x.Turn), x.Duplicates
 		data[i].FindingPeopleResponse = toFindingPeople(x.People)
 	}

@@ -32,7 +32,8 @@ export interface RiskTrendPoint {
   date: string
   risk_score_avg: number
   findings_open: number
-  sla_compliance_pct: number
+  /** Null on a day when no open finding had a deadline. */
+  sla_compliance_pct: number | null
   p0_open: number
   p1_open: number
   p2_open: number

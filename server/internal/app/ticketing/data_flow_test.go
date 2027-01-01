@@ -8,6 +8,8 @@ import (
 	"testing"
 	"unicode/utf8"
 
+	"github.com/openctemio/openctem/server/internal/app/codeview"
+	"github.com/openctemio/openctem/server/internal/app/codeview/codeviewtest"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/logger"
@@ -209,13 +211,14 @@ func TestDataFlowSection_NotForSecretsOrExposedData(t *testing.T) {
 	flow := threeSteps()
 	flow.Steps[0].Location.Snippet = "password := \"x\""
 	flows := []vulnerability.DataFlow{flow}
-	if NewDataFlowSection(codeFinding(t), flows, flowLink, "en").Empty() || DataFlowCode(codeFinding(t), flows) == "" {
+	flowFinding := codeFinding(t)
+	if NewDataFlowSection(flowFinding, flows, flowLink, "en").Empty() || DataFlowCode(flowFinding, flows, flowSources(t, flowFinding)) == "" {
 		t.Fatal("an ordinary finding has a section and code")
 	}
 	for name, f := range map[string]*vulnerability.Finding{
 		"secret": titledFinding(t, vulnerability.FindingSourceSecret, "AWS key"), "data exposure": exposure,
 	} {
-		if !NewDataFlowSection(f, flows, flowLink, "en").Empty() || DataFlowCode(f, flows) != "" {
+		if !NewDataFlowSection(f, flows, flowLink, "en").Empty() || DataFlowCode(f, flows, flowSources(t, f)) != "" {
 			t.Errorf("%s: a data flow would leave", name)
 		}
 	}
@@ -226,7 +229,8 @@ func TestDataFlowCode_LinesOfTheShownSteps(t *testing.T) {
 	for i := range flow.Steps {
 		flow.Steps[i].Location.Snippet = fmt.Sprintf("call%d()\n", i+1)
 	}
-	got := DataFlowCode(codeFinding(t), []vulnerability.DataFlow{flow})
+	f := codeFinding(t)
+	got := DataFlowCode(f, []vulnerability.DataFlow{flow}, flowSources(t, f))
 	if !strings.HasPrefix(got, "1. src/a.go:1\ncall1()\n2. ") || !strings.Contains(got, "12. src/a.go:12\ncall12()") || strings.Contains(got, "call11()") {
 		t.Fatalf("code:\n%s", got)
 	}
@@ -238,7 +242,8 @@ func TestDataFlowCode_MasksCredentialsInCode(t *testing.T) {
 	flow := threeSteps()
 	flow.Steps[0].Location.Path = "deploy/app.env"
 	flow.Steps[0].Location.Snippet = "DB_PASSWORD=example-value-1"
-	got := DataFlowCode(codeFinding(t), []vulnerability.DataFlow{flow})
+	f := codeFinding(t)
+	got := DataFlowCode(f, []vulnerability.DataFlow{flow}, flowSources(t, f))
 	if strings.Contains(got, "example-value-1") || !strings.Contains(got, "DB_PASSWORD=") {
 		t.Fatalf("code:\n%s", got)
 	}
@@ -299,7 +304,7 @@ func TestDataFlows_ReadsTheFindingsOwn(t *testing.T) {
 		}},
 	}
 	vi := func(context.Context, shared.ID) string { return "vi" }
-	s, code := NewDataFlows(store, "https://console.example.com", vi, logger.NewNop()).Section(context.Background(), f)
+	s, code := NewDataFlows(store, "https://console.example.com", vi, logger.NewNop()).noLeaks().Section(context.Background(), f)
 	wantLines(t, s, "1. nguồn, src/a.go:3", "2. đích, src/b.go:4")
 	if code != "1. src/a.go:3\nx := q" {
 		t.Errorf("code = %q", code)
@@ -309,11 +314,37 @@ func TestDataFlows_ReadsTheFindingsOwn(t *testing.T) {
 	}
 
 	store.err = errors.New("db down")
-	if s, code := NewDataFlows(store, "", nil, logger.NewNop()).Section(context.Background(), f); !s.Empty() || code != "" {
+	if s, code := NewDataFlows(store, "", nil, logger.NewNop()).noLeaks().Section(context.Background(), f); !s.Empty() || code != "" {
 		t.Error("an unreadable flow is left out, not half shown")
 	}
 	var none *DataFlows
 	if s, _ := none.Section(context.Background(), f); !s.Empty() {
 		t.Error("nil reader")
 	}
+}
+
+// flowSources is what is loaded for the files of the test flows when no secret
+// was reported in them.
+func flowSources(t *testing.T, findings ...*vulnerability.Finding) codeview.Hidden {
+	t.Helper()
+	var files []codeview.File
+	for _, f := range findings {
+		for _, p := range []string{"src/a.go", "src/b.go", "src/db.go", "src/http.go", "src/service.go", "deploy/app.env"} {
+			files = append(files, codeview.File{AssetID: f.AssetID(), Path: p})
+		}
+	}
+	tenant := shared.NewID()
+	if len(findings) > 0 {
+		tenant = findings[0].TenantID()
+	}
+	h, err := codeview.LoadFiles(context.Background(), codeviewtest.Places{}, tenant, files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return h
+}
+
+func (d *DataFlows) noLeaks() *DataFlows {
+	d.SetSecretPlaces(codeviewtest.Places{})
+	return d
 }

@@ -1,6 +1,6 @@
 'use client'
 
-import type { ReactNode } from 'react'
+import { isValidElement, type ReactElement, type ReactNode } from 'react'
 import { AlertCircle } from 'lucide-react'
 import { Main } from '@/components/layout'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -30,10 +30,11 @@ export interface SettingsPageProps {
   actions?: ReactNode
   /**
    * The caller may read but not change these settings: a notice above the
-   * sections. `true` uses the standard sentence; a string replaces it. The
-   * page still disables its own controls.
+   * sections. `true` uses the standard sentence; a string replaces it; an
+   * element is shown instead of the notice (a message with its own action).
+   * The page still disables its own controls.
    */
-  readOnly?: boolean | string
+  readOnly?: boolean | string | ReactElement
   /** `loading`: header and skeleton rows. `error`: the load failed (never show defaults). */
   state?: 'ready' | 'loading' | 'error'
   /** The load error, shown through the shared mapper. */
@@ -84,7 +85,11 @@ export function SettingsPage({
         </PageHeader>
         {tabs}
         {leadProps && (
-          <PageLead help={description} viewOnly={state === 'ready' && readOnly} {...leadProps} />
+          <PageLead
+            help={description}
+            viewOnly={state === 'ready' && (isValidElement(readOnly) ? true : readOnly)}
+            {...leadProps}
+          />
         )}
         {state === 'loading' && (
           <div
@@ -129,7 +134,8 @@ export function SettingsPage({
             </AlertDescription>
           </Alert>
         )}
-        {state === 'ready' && readOnly && !leadProps && (
+        {state === 'ready' && !leadProps && isValidElement(readOnly) && readOnly}
+        {state === 'ready' && readOnly && !leadProps && !isValidElement(readOnly) && (
           <ReadOnlyNotice
             reason={
               typeof readOnly === 'string'

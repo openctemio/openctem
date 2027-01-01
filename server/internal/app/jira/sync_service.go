@@ -252,6 +252,9 @@ type SyncService struct {
 	// without a manual Verify button click.
 	postFixHook FixAppliedHook
 
+	// timezone is the organization's zone (nil: dates in UTC).
+	timezone func(context.Context, shared.ID) *time.Location
+
 	// activity records inbound status changes with the integration as actor.
 	activity StatusActivityRecorder
 	// deletedRecorder and deletedNotifier tell people about a deleted issue
@@ -386,6 +389,12 @@ func NewSyncService(findingRepo vulnerability.FindingRepository, jiraClient Clie
 		jiraClient:  jiraClient,
 		logger:      log.With("service", "jira-sync"),
 	}
+}
+
+// SetTimezoneResolver supplies the organization's time zone, in which the
+// dates of an issue are written (optional, UTC without it).
+func (s *SyncService) SetTimezoneResolver(f func(context.Context, shared.ID) *time.Location) {
+	s.timezone = f
 }
 
 // SetPostFixAppliedHook wires the verification-scan trigger. Safe to

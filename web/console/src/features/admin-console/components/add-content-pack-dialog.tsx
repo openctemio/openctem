@@ -27,7 +27,7 @@ import { AdminApiError } from '@console/lib/admin-api/client'
 import { REASON_MAX, REASON_MIN, stepUpErrorMessage } from './admin-confirm-dialog'
 import { importContentPack, uploadContentPack } from '../api/use-content-packs'
 import { ContentLintReportView, asLintReport } from './content-lint-report'
-import { StepUpCodeField, useReasonAndCode } from './step-up-code-hint'
+import { isCodeRefusal, StepUpCodeField, useReasonAndCode } from './step-up-code-hint'
 
 export const KNOWN_KINDS = ['nuclei-templates', 'semgrep-rules', 'wordlist'] as const
 const NAME_RE = /^[a-z0-9][a-z0-9._-]{0,63}$/
@@ -105,7 +105,7 @@ export function AddContentPackDialog({ onAdded }: { onAdded: () => void }) {
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   // Reason and code: cleared every time the dialog opens or closes.
-  const rc = useReasonAndCode(open)
+  const rc = useReasonAndCode(open, { rideWindow: true, fillReason: true })
   const { reason, setReason, code, setCode, codeOptional } = rc
   const proofOk =
     reason.trim().length >= REASON_MIN && reason.trim().length <= REASON_MAX && rc.codeOk
@@ -142,7 +142,7 @@ export function AddContentPackDialog({ onAdded }: { onAdded: () => void }) {
               archive: file as File,
               acknowledgeSecrets: ack,
               reason: reason.trim(),
-              totpCode: code,
+              totpCode: rc.submitCode,
             })
           : await importContentPack({
               name,
@@ -152,7 +152,7 @@ export function AddContentPackDialog({ onAdded }: { onAdded: () => void }) {
               digest,
               acknowledge_secrets: ack,
               reason: reason.trim(),
-              totp_code: code,
+              totp_code: rc.submitCode,
             })
       const excluded = pack.lint?.excluded ?? 0
       toast.success(
@@ -172,6 +172,7 @@ export function AddContentPackDialog({ onAdded }: { onAdded: () => void }) {
     } catch (err) {
       setBusy(false)
       // A code is single use: the next attempt needs a new one.
+      if (isCodeRefusal(err)) rc.revealCode()
       setCode('')
       if (err instanceof AdminApiError) {
         setReport(asLintReport(err.details))
@@ -309,12 +310,14 @@ export function AddContentPackDialog({ onAdded }: { onAdded: () => void }) {
                     )}
                   />
                 </div>
-                <StepUpCodeField
-                  id={id.code}
-                  value={code}
-                  onChange={setCode}
-                  optional={codeOptional}
-                />
+                {!rc.codeHidden && (
+                  <StepUpCodeField
+                    id={id.code}
+                    value={code}
+                    onChange={setCode}
+                    optional={codeOptional}
+                  />
+                )}
               </div>
               {report && <ContentLintReportView report={report} />}
               {secretsFound && (

@@ -135,11 +135,16 @@ func interactiveSession(ctx context.Context) bool {
 //   - off admits a session; once_per_window admits a proof (sign-in or
 //     step-up) younger than the window, or any proof of this session for the
 //     session window; every_time spends one proof given within
-//     stepup.EveryTimeFreshness, once.
+//     stepup.EveryTimeFreshness, once;
+//   - a change of a connection that the person just confirmed in their session
+//     passed this check there (SignedInAgain).
 //
 // The rule that admitted the action is recorded on the request state for the
 // audit trail. It fails closed: an unreadable policy or session is an error.
 func CheckStepUp(ctx context.Context, checker RecentAuthChecker, policies StepUpPolicyProvider, tier stepup.Tier) error {
+	if signedInAgain(ctx, tier) {
+		return nil
+	}
 	interactive := interactiveSession(ctx)
 	if tier == stepup.TierRoutine && !interactive {
 		return nil

@@ -11,9 +11,9 @@
 import useSWR from 'swr'
 import useSWRMutation from 'swr/mutation'
 import { adminFetch, AdminApiError } from '@console/lib/admin-api/client'
-import type { SamlConfig } from '../types/saml.types'
+import type { SamlConfig, SamlConfigSave } from '../types/saml.types'
 import type { SpMetadata } from '../lib/saml-metadata'
-import type { SSOChange } from '@/features/sso-approvals/api/use-sso-changes'
+import type { SSOChange, SSOChangeList } from '@/features/sso-approvals/api/use-sso-changes'
 
 const path = (tenantId: string) => `/tenants/${tenantId}/sso/saml`
 
@@ -41,6 +41,10 @@ export function useSamlConfig(tenantId: string | null) {
   return useSWR<SamlConfig | null>(
     tenantId ? path(tenantId) : null,
     async (p: string) => {
+      // Without a public API address no connection can have been saved, and
+      // asking for one only fails. Any other answer: ask.
+      const sp = await adminFetch<SpMetadata>(`${p}/sp-metadata`).catch(() => undefined)
+      if (sp && !sp.has_address) return null
       try {
         return await adminFetch<SamlConfig>(p)
       } catch (e) {
@@ -59,16 +63,16 @@ export function useSamlConfig(tenantId: string | null) {
 export function useSaveSamlConfig(tenantId: string | null) {
   return useSWRMutation(
     tenantId ? path(tenantId) : null,
-    async (p: string, { arg }: { arg: SamlConfig }) =>
+    async (p: string, { arg }: { arg: SamlConfigSave }) =>
       adminFetch<SamlConfig | SSOChange>(p, { method: 'PUT', body: arg })
   )
 }
 
 /** SSO changes of the organization waiting for an owner's approval. */
 export function usePendingSSOChanges(tenantId: string | null) {
-  return useSWR<{ changes: SSOChange[] }>(
+  return useSWR<Pick<SSOChangeList, 'changes' | 'closed'>>(
     tenantId ? `/tenants/${tenantId}/sso/changes` : null,
-    (p: string) => adminFetch<{ changes: SSOChange[] }>(p),
+    (p: string) => adminFetch<Pick<SSOChangeList, 'changes' | 'closed'>>(p),
     { shouldRetryOnError: false, revalidateOnFocus: false }
   )
 }

@@ -85,12 +85,12 @@ export function useComponentsSummary(filters: ComponentFilters) {
 
 export function useComponent(id: string | null) {
   const enabled = useCanRead()
-  const { data, error, isLoading } = useSWR<ComponentDetail>(
+  const { data, error, isLoading, mutate } = useSWR<ComponentDetail>(
     enabled && id ? `${BASE}/${encodeURIComponent(id)}` : null,
     (url: string) => get<ComponentDetail>(url),
     swrConfig
   )
-  return { data, error, isLoading }
+  return { data, error, isLoading, mutate }
 }
 
 export interface ComponentVersionRef {

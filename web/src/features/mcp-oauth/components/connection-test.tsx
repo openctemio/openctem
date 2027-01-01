@@ -1,13 +1,15 @@
 'use client'
 
 import { useState } from 'react'
-import { CheckCircle2, CircleDashed, Loader2, XCircle } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, CircleDashed, Loader2, XCircle } from 'lucide-react'
 
+import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { useTranslation } from '@/context/i18n-provider'
+import { formatTime } from '@/lib/app-locale'
 import { formatRelative } from '@/lib/format-date'
 
-import { fetchMyConnections, type McpConnection } from '../api/connections'
+import { fetchMyConnections, type McpConnection, type McpConnectionList } from '../api/connections'
 import type { TroubleId } from './trouble-list'
 
 type CheckState = 'ok' | 'fail' | 'idle'
@@ -32,6 +34,8 @@ export function ConnectionTest({
   mcpOff = false,
   onRead,
   onTrouble,
+  onSignInAgain,
+  onOtherMachine,
 }: {
   /** The address applications are told to use. */
   endpoint?: string
@@ -39,9 +43,14 @@ export function ConnectionTest({
   /** The person's connections, as just read. */
   onRead?: (mine: McpConnection[]) => void
   onTrouble?: (id: TroubleId) => void
+  /** Back to the sign-in for another machine, for one that never arrived. */
+  onSignInAgain?: () => void
+  /** To the steps for another machine, where the page shows those for this computer. */
+  onOtherMachine?: () => void
 } = {}) {
   const { t } = useTranslation()
   const [mine, setMine] = useState<McpConnection[]>([])
+  const [lost, setLost] = useState<McpConnectionList['not_received']>()
   const [running, setRunning] = useState(false)
   const [result, setResult] = useState<Result | null>(null)
 
@@ -64,7 +73,9 @@ export function ConnectionTest({
       // Network failure: both checks stay failed.
     }
     try {
-      const list = (await fetchMyConnections()).data ?? []
+      const answer = await fetchMyConnections()
+      const list = answer.data ?? []
+      setLost(answer.not_received)
       setMine(list)
       onRead?.(list)
     } catch {
@@ -88,6 +99,36 @@ export function ConnectionTest({
         {running && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
         {result ? t('mcp.test.again', 'Test again') : t('mcp.test.run', 'Test connection')}
       </Button>
+      {result && lost && (
+        <Alert role="status">
+          <AlertTriangle className="text-warning" aria-hidden />
+          <AlertDescription className="space-y-3">
+            <p>
+              {t(
+                'mcp.test.notReceived',
+                'You allowed {client} at {time}, but the application has not received it.',
+                {
+                  client: lost.client_name,
+                  time: formatTime(lost.allowed_at, { hour: '2-digit', minute: '2-digit' }),
+                }
+              )}{' '}
+              {onSignInAgain
+                ? t(
+                    'mcp.test.signInAgain',
+                    'Sign in again: paste the address of the failed page within 1 minute, or keep the SSH session open.'
+                  )
+                : t('mcp.test.elsewhere', 'Does it run on another machine than this browser?')}
+            </p>
+            {(onSignInAgain ?? onOtherMachine) && (
+              <Button type="button" size="sm" onClick={onSignInAgain ?? onOtherMachine}>
+                {onSignInAgain
+                  ? t('mcp.test.back', 'Back to the sign-in')
+                  : t('mcp.trouble.waitingLink', 'Steps for another machine')}
+              </Button>
+            )}
+          </AlertDescription>
+        </Alert>
+      )}
       {result && (
         <ul className="space-y-1.5 text-sm" role="status">
           {mcpOff && (

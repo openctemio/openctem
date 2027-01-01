@@ -17,6 +17,9 @@ import (
 // =============================================================================
 
 type mockSessionRepo struct {
+	// listed is what GetActiveByUserID answers when it is set.
+	listed []*session.Session
+
 	sessions map[string]*session.Session
 
 	// Error overrides
@@ -87,6 +90,9 @@ func (m *mockSessionRepo) GetByAccessTokenHash(_ context.Context, hash string) (
 func (m *mockSessionRepo) GetActiveByUserID(_ context.Context, userID shared.ID) ([]*session.Session, error) {
 	if m.getActiveErr != nil {
 		return nil, m.getActiveErr
+	}
+	if m.listed != nil {
+		return m.listed, nil
 	}
 	result := make([]*session.Session, 0)
 	for _, s := range m.sessions {
@@ -416,6 +422,29 @@ func TestRevokeSession_Success(t *testing.T) {
 	// Verify refresh tokens were revoked for this session
 	if rtRepo.revokeBySessionCalls != 1 {
 		t.Errorf("expected 1 RevokeBySessionID call, got %d", rtRepo.revokeBySessionCalls)
+	}
+}
+
+// A session that is already over (the organization's sign-in was locked) can still
+// have an access token: ending it cuts that one off, and the list does not show it.
+func TestEndedSession_SigningOutStillCutsItsTokens(t *testing.T) {
+	svc, repo, rtRepo := newTestSessionService()
+	revocations := &fakeRevocations{}
+	svc.SetRevocationStore(revocations, time.Hour)
+	userID := shared.NewID()
+	sess := seedRevokedSession(repo, userID)
+	if err := svc.RevokeSession(context.Background(), userID.String(), sess.ID().String()); err != nil {
+		t.Fatalf("ending an ended session: %v", err)
+	}
+	if !revocations.has(sess.ID().String()) || rtRepo.revokeBySessionCalls != 1 || repo.updateCalls != 1 {
+		t.Errorf("access token cut %v, %d refresh token calls, %d saves", revocations.has(sess.ID().String()), rtRepo.revokeBySessionCalls, repo.updateCalls)
+	}
+
+	works := seedActiveSession(repo, userID)
+	repo.listed = []*session.Session{sess, works}
+	list, err := svc.ListUserSessions(context.Background(), userID.String(), "")
+	if err != nil || len(list) != 1 || list[0].ID != works.ID().String() {
+		t.Errorf("sessions %+v, %v; want only the one that works", list, err)
 	}
 }
 

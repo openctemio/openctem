@@ -57,5 +57,5 @@ func (h *VulnerabilityHandler) UpdateFindingBountyReport(w http.ResponseWriter, 
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
-	_ = json.NewEncoder(w).Encode(toFindingResponse(f))
+	_ = json.NewEncoder(w).Encode(toFindingResponse(f, h.codeHidden(r.Context(), f)))
 }

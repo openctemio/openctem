@@ -2,6 +2,7 @@ package asset
 
 import (
 	"net"
+	"slices"
 	"strings"
 	"time"
 
@@ -133,7 +134,7 @@ func NormalizeIdentifier(k IdentifierKind, value string) (string, bool) {
 		return strings.ToLower(v), true
 	case IdentifierFQDN, IdentifierHostname:
 		v = strings.ToLower(strings.TrimSuffix(v, "."))
-		if net.ParseIP(v) != nil || v == "localhost" || strings.HasPrefix(v, "localhost.") {
+		if net.ParseIP(v) != nil || IsGenericHostName(v) || strings.HasPrefix(v, "localhost.") {
 			return "", false
 		}
 		return v, true
@@ -145,6 +146,25 @@ func NormalizeIdentifier(k IdentifierKind, value string) (string, bool) {
 		return ip.String(), true
 	}
 	return "", false
+}
+
+// genericHostNames are the names of images and installers: many machines
+// report them, so they identify none.
+var genericHostNames = strings.Fields(`localhost localhost.localdomain ubuntu debian centos fedora
+	kali raspberrypi desktop server host unknown`)
+
+// IsGenericHostName reports whether name, or the reported part of a name
+// GenericHostNameAt made, is one many machines share.
+func IsGenericHostName(name string) bool {
+	name, _, _ = strings.Cut(name, "#")
+	return slices.Contains(genericHostNames, strings.ToLower(name))
+}
+
+// GenericHostNameAt is the name of a machine that reports only a generic
+// name: "localhost#10.0.0.6". HostOf reads it as the reported name, so scope
+// entries and exclusions of that name apply; it is no valid scan target.
+func GenericHostNameAt(name, addr string) string {
+	return NormalizeName(name+"#"+addr, AssetTypeHost, "")
 }
 
 // carrierNAT is the range providers share between customers (RFC 6598).

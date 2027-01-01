@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -48,10 +49,6 @@ func (f *fakeCodeScan) ResetRepository(_ context.Context, _, id shared.ID, _ cod
 	f.calls = append(f.calls, "reset")
 	return f.status(id), nil
 }
-func (f *fakeCodeScan) Rebaseline(_ context.Context, _, id shared.ID, _ codescanapp.Actor) (int, *codescanapp.RepositoryStatus, error) {
-	f.calls = append(f.calls, "rebaseline")
-	return 1, f.status(id), nil
-}
 
 const codeScanBody = `{"protected_branches":["{default}","release/*"],"capabilities":["sast","secrets"],"schedule":"weekly","routing":"auto","enabled":true}`
 
@@ -65,6 +62,7 @@ func TestCodeScanRepositoryRoutesHonorDataScope(t *testing.T) {
 		"reset":      func(h *CIAdminHandler) http.HandlerFunc { return h.ResetCodeScanRepository },
 		"rebaseline": func(h *CIAdminHandler) http.HandlerFunc { return h.RebaselineCodeScanRepository },
 	}
+	inScope := map[string]int{"rebaseline": http.StatusConflict}
 	for name, route := range routes {
 		svc := &fakeCodeScan{}
 		h := NewCIAdminHandler(nil, denyScope{}, logger.NewNop())
@@ -83,7 +81,7 @@ func TestCodeScanRepositoryRoutesHonorDataScope(t *testing.T) {
 		r.SetPathValue("id", asset.String())
 		w = httptest.NewRecorder()
 		route(h)(w, r)
-		if w.Code != http.StatusOK && w.Code != http.StatusAccepted {
+		if w.Code != cmp.Or(inScope[name], http.StatusOK) {
 			t.Errorf("%s in scope: %d %s", name, w.Code, w.Body.String())
 		}
 	}

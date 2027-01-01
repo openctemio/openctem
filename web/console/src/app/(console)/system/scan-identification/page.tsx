@@ -5,6 +5,7 @@ import { SettingsPage } from '@/features/shared'
 import { useAdmin } from '@console/features/admin-console/components/admin-console-shell'
 import { ScanIdentificationCard } from '@console/features/admin-console/components/scan-identification-card'
 import { adminHas } from '@console/features/admin-console/types'
+import { RoleRequiredNotice } from '@console/features/admin-console/components/role-required-notice'
 
 /**
  * System -> Scan identification: the platform layer of the User-Agent and
@@ -22,10 +23,7 @@ export default function ScanIdentificationPage() {
         'admin.scanIdent.pageDesc',
         'The User-Agent and headers every scan sends, so scanned systems recognize scan traffic from this platform.'
       )}
-      readOnly={
-        !canEdit &&
-        t('admin.settings.superAdminOnly', 'Only a super admin can change this setting.')
-      }
+      readOnly={!canEdit && <RoleRequiredNotice permission="platform.settings.general.write" />}
     >
       <ScanIdentificationCard canEdit={canEdit} />
     </SettingsPage>

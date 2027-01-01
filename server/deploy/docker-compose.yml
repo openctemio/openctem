@@ -246,6 +246,21 @@ services:
   # because on a fresh database the migrator does not exist yet.
   db-check:
     image: ${MIGRATIONS_IMAGE:-ghcr.io/openctemio/migrations}:${API_VERSION:-${OPENCTEM_VERSION:?OPENCTEM_VERSION is not set (run ./setup.sh, or set it in .env)}}
+    # A migrations image older than this file has no `check` command; the
+    # wrapper then says what to do (API_VERSION or MIGRATIONS_IMAGE pinned).
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        out=$$(openctem-migrate "$$@" 2>&1) && rc=0 || rc=$$?
+        printf '%s\n' "$$out"
+        case "$$out" in
+          *'unknown command "check"'*)
+            echo "db-check: the migrations image is older than this compose file and cannot check the database." >&2
+            echo "db-check: remove the API_VERSION or MIGRATIONS_IMAGE override from .env, or run that release's own docker-compose.yml." >&2 ;;
+        esac
+        exit "$$rc"
+      - db-check
     command:
       - "-path=/migrations"
       - "-database"

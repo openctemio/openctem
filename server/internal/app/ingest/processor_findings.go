@@ -56,6 +56,8 @@ type FindingProcessor struct {
 	// vexMode is how a VEX not_affected statement acts (interop.go); "" is
 	// dry_run.
 	vexMode VEXMode
+	// vexGuard names the findings a statement may not ask about (nil: none).
+	vexGuard VEXRequestGuard
 
 	repo         vulnerability.FindingRepository
 	dataFlowRepo vulnerability.DataFlowRepository

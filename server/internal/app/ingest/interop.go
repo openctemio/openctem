@@ -122,8 +122,18 @@ type interopWriter interface {
 // vexApplier closes findings a VEX not_affected statement covers
 // (postgres.FindingRepository). Optional: without it VEX is stored only.
 type vexApplier interface {
-	ApplyVEXNotAffected(ctx context.Context, tenantID shared.ID, tool string, items []vulnerability.VEXNotAffected, dryRun bool) ([]shared.ID, error)
+	ApplyVEXNotAffected(ctx context.Context, tenantID shared.ID, tool string, items []vulnerability.VEXNotAffected, refused []shared.ID, dryRun bool) ([]shared.ID, error)
 }
+
+// VEXRequestGuard names the findings nobody could approve a VEX statement's
+// false-positive request for now (finding.VulnerabilityService), so none is
+// made.
+type VEXRequestGuard interface {
+	RefusedVEXRequests(ctx context.Context, tenantID shared.ID, ids []shared.ID) (map[shared.ID]bool, error)
+}
+
+// SetVEXRequestGuard wires the guard; nil refuses nothing.
+func (s *Service) SetVEXRequestGuard(g VEXRequestGuard) { s.findingProcessor.vexGuard = g }
 
 // storeInterop writes each sighting's interop data. Best effort: a failure
 // is logged and never fails the ingest.
@@ -211,7 +221,7 @@ func (p *FindingProcessor) applyVEX(ctx context.Context, tenantID shared.ID, rep
 	if !ok {
 		return
 	}
-	ids, err := repo.ApplyVEXNotAffected(ctx, tenantID, tool, items, mode != SourceResolveEnforce)
+	ids, err := p.requestVEX(ctx, repo, tenantID, tool, items, mode != SourceResolveEnforce)
 	if err != nil {
 		p.logger.Warn("vex not_affected failed", "tenant_id", tenantID.String(), "error", err)
 		addError(output, "vex not_affected failed")
@@ -228,6 +238,36 @@ func (p *FindingProcessor) applyVEX(ctx context.Context, tenantID shared.ID, rep
 		p.logger.Info("vex not_affected", "tenant_id", tenantID.String(), "mode", string(mode),
 			"findings", len(ids), "statements", len(items))
 	}
+}
+
+// requestVEX asks for (or, dry, counts) the false positives of items, without
+// the findings nobody could approve one for.
+func (p *FindingProcessor) requestVEX(ctx context.Context, repo vexApplier, tenantID shared.ID, tool string,
+	items []vulnerability.VEXNotAffected, dryRun bool) ([]shared.ID, error) {
+	if p.vexGuard == nil {
+		return repo.ApplyVEXNotAffected(ctx, tenantID, tool, items, nil, dryRun)
+	}
+	matched, err := repo.ApplyVEXNotAffected(ctx, tenantID, tool, items, nil, true)
+	if err != nil || len(matched) == 0 {
+		return nil, err
+	}
+	refusedSet, err := p.vexGuard.RefusedVEXRequests(ctx, tenantID, matched)
+	if err != nil {
+		return nil, err
+	}
+	refused := make([]shared.ID, 0, len(refusedSet))
+	kept := make([]shared.ID, 0, len(matched))
+	for _, id := range matched {
+		if refusedSet[id] {
+			refused = append(refused, id)
+		} else {
+			kept = append(kept, id)
+		}
+	}
+	if dryRun || len(kept) == 0 {
+		return kept, nil
+	}
+	return repo.ApplyVEXNotAffected(ctx, tenantID, tool, items, refused, false)
 }
 
 // vexScoped keeps the not_affected statements a command-bound report may act
