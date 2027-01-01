@@ -182,6 +182,7 @@ var neverConfirmable = []string{
 	"console.elevate", "webauthn.register", "recovery_codes.generate",
 	"settings.signup", "settings.email_relay", "settings.console_mfa",
 	"platform_idp.update", "platform_idp.delete", "platform_user.mfa_reset",
+	"platform_user.setup_code",
 	"organization.owner_email_change", "organization.purge", "approval.approve",
 	"settings.captcha", "settings.region", "settings.auth_mfa", "settings.organization_setup",
 	"settings.scope_blocked_names", "settings.scope_name_exception",
