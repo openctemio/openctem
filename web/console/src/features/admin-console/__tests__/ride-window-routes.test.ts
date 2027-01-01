@@ -18,15 +18,6 @@ const F = 'features/admin-console/components'
 
 /** File -> number of rideWindow forms in it, and every route they call. */
 const RIDE_WINDOW: Record<string, { forms: number; routes: string[] }> = {
-  'app/(console)/security/administrators/page.tsx': {
-    forms: 1,
-    routes: [
-      'POST /users/{id}/reset-credentials',
-      'PATCH /users/{id}',
-      'POST /users/{id}/break-glass-test',
-      'DELETE /users/{id}/idp-binding',
-    ],
-  },
   'app/(console)/security/sessions/page.tsx': {
     forms: 1,
     routes: ['DELETE /console-sessions/{console_session_id}'],

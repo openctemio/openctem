@@ -163,7 +163,12 @@ func (r *AdminConsoleRepository) GetSessionByTokenHash(ctx context.Context, toke
 // pending (not yet verified) session is never marked.
 func (r *AdminConsoleRepository) MarkSessionStepUp(ctx context.Context, id shared.ID, at time.Time) error {
 	res, err := r.db.ExecContext(ctx,
-		`UPDATE admin_sessions SET step_up_at = $2 WHERE id = $1 AND mfa_verified`, id.String(), at)
+		// A confirmation bound to a target gives way to any later one.
+		`UPDATE admin_sessions SET step_up_at = $2,
+		        fresh_step_up_at = CASE WHEN fresh_step_up_target IS NULL THEN fresh_step_up_at END,
+		        fresh_step_up_action = CASE WHEN fresh_step_up_target IS NULL THEN fresh_step_up_action END,
+		        fresh_step_up_target = NULL
+		  WHERE id = $1 AND mfa_verified`, id.String(), at)
 	if err != nil {
 		return fmt.Errorf("mark admin session step-up: %w", err)
 	}
@@ -175,10 +180,10 @@ func (r *AdminConsoleRepository) MarkSessionStepUp(ctx context.Context, id share
 
 // MarkSessionFreshStepUp records a security-key confirmation given for one
 // action on a verified session, in place of an earlier one.
-func (r *AdminConsoleRepository) MarkSessionFreshStepUp(ctx context.Context, id shared.ID, action string, at time.Time) error {
+func (r *AdminConsoleRepository) MarkSessionFreshStepUp(ctx context.Context, id shared.ID, action, target string, at time.Time) error {
 	res, err := r.db.ExecContext(ctx,
-		`UPDATE admin_sessions SET fresh_step_up_at = $2, fresh_step_up_action = $3
-		  WHERE id = $1 AND mfa_verified`, id.String(), at, action)
+		`UPDATE admin_sessions SET fresh_step_up_at = $2, fresh_step_up_action = $3, fresh_step_up_target = NULLIF($4, '')
+		  WHERE id = $1 AND mfa_verified`, id.String(), at, action, target)
 	if err != nil {
 		return fmt.Errorf("mark admin session fresh step-up: %w", err)
 	}
@@ -188,35 +193,57 @@ func (r *AdminConsoleRepository) MarkSessionFreshStepUp(ctx context.Context, id 
 	return nil
 }
 
-// ConsumeSessionFreshStepUp clears the session's fresh confirmation and
-// reports whether it was given for action no earlier than notBefore. One
-// statement, so two concurrent requests cannot both spend it.
-func (r *AdminConsoleRepository) ConsumeSessionFreshStepUp(ctx context.Context, id shared.ID, action string, notBefore time.Time) (bool, error) {
-	res, err := r.db.ExecContext(ctx,
-		`UPDATE admin_sessions SET fresh_step_up_at = NULL, fresh_step_up_action = NULL
-		  WHERE id = $1 AND mfa_verified AND fresh_step_up_action = $2 AND fresh_step_up_at >= $3`, id.String(), action, notBefore)
+// ConsumeSessionFreshStepUp clears the session's fresh confirmation when it
+// pays for action on target (admin.FreshMarkPays) and was given no earlier than
+// notBefore. The stored target is compared in constant time; the update repeats
+// what was read, so two concurrent requests cannot both spend the confirmation.
+// A request it does not pay for changes nothing: otherwise a caller who cannot
+// use the confirmation could still destroy it. bound reports a confirmation
+// given with an unlock.
+func (r *AdminConsoleRepository) ConsumeSessionFreshStepUp(ctx context.Context, id shared.ID, action, target string, notBefore time.Time) (bool, bool, error) {
+	var storedAction, stored sql.NullString
+	err := r.db.QueryRowContext(ctx,
+		`SELECT fresh_step_up_action, fresh_step_up_target FROM admin_sessions
+		  WHERE id = $1 AND mfa_verified AND fresh_step_up_action IN ($2, $3) AND fresh_step_up_at >= $4`,
+		id.String(), action, admin.UnlockMarkAction(action), notBefore).Scan(&storedAction, &stored)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, false, nil
+	}
 	if err != nil {
-		return false, fmt.Errorf("consume admin session fresh step-up: %w", err)
+		return false, false, fmt.Errorf("read admin session fresh step-up: %w", err)
+	}
+	if !admin.FreshMarkPays(action, storedAction.String, stored.String, target) {
+		return false, false, nil
+	}
+	res, err := r.db.ExecContext(ctx,
+		`UPDATE admin_sessions SET fresh_step_up_at = NULL, fresh_step_up_action = NULL, fresh_step_up_target = NULL
+		  WHERE id = $1 AND mfa_verified AND fresh_step_up_action = $2 AND fresh_step_up_at >= $3
+		    AND fresh_step_up_target IS NOT DISTINCT FROM $4`, id.String(), storedAction.String, notBefore, stored)
+	if err != nil {
+		return false, false, fmt.Errorf("consume admin session fresh step-up: %w", err)
 	}
 	n, err := res.RowsAffected()
 	if err != nil {
-		return false, fmt.Errorf("consume admin session fresh step-up: %w", err)
+		return false, false, fmt.Errorf("consume admin session fresh step-up: %w", err)
 	}
-	return n == 1, nil
+	return n == 1, n == 1 && storedAction.String == admin.UnlockMarkAction(action), nil
 }
 
 // SetSessionElevation sets or ends (empty role) a verified session's
-// time-boxed elevation.
-func (r *AdminConsoleRepository) SetSessionElevation(ctx context.Context, id shared.ID, role admin.AdminRole, until *time.Time, reason string) error {
-	var res sql.Result
-	var err error
-	if role == "" {
-		res, err = r.db.ExecContext(ctx, `UPDATE admin_sessions SET elevated_role = NULL, elevated_until = NULL, elevation_reason = NULL
-			WHERE id = $1 AND mfa_verified`, id.String())
-	} else {
-		res, err = r.db.ExecContext(ctx, `UPDATE admin_sessions SET elevated_role = $2, elevated_until = $3, elevation_reason = $4
-			WHERE id = $1 AND mfa_verified`, id.String(), string(role), until, reason)
+// time-boxed elevation. The same statement stores confirm, or removes an
+// earlier fresh confirmation when there is none.
+func (r *AdminConsoleRepository) SetSessionElevation(ctx context.Context, id shared.ID, role admin.AdminRole, until *time.Time, reason string, confirm *admin.StepUpConfirmation) error {
+	var roleV, reasonV, action, target, at any
+	var untilV *time.Time
+	if role != "" {
+		roleV, untilV, reasonV = string(role), until, reason
+		if confirm != nil {
+			action, target, at = admin.UnlockMarkAction(confirm.Action), admin.BoundStepUpTarget(confirm.Target, confirm.NonceHash), confirm.At
+		}
 	}
+	res, err := r.db.ExecContext(ctx, `UPDATE admin_sessions SET elevated_role = $2, elevated_until = $3, elevation_reason = $4,
+		       fresh_step_up_action = $5, fresh_step_up_target = $6, fresh_step_up_at = $7
+		WHERE id = $1 AND mfa_verified`, id.String(), roleV, untilV, reasonV, action, target, at)
 	if err != nil {
 		return fmt.Errorf("set admin session elevation: %w", err)
 	}

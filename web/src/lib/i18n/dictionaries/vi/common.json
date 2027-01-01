@@ -236,6 +236,8 @@
   "common.notWaiting": "Không chờ quyết định",
   "common.nothingToExport": "Không có dữ liệu để xuất",
   "common.oneTimeGuard.cancel": "Giữ mở",
+  "common.oneTimeGuard.code.desc": "Mã chỉ hiển thị một lần nên hãy sao chép trước khi đóng cửa sổ.",
+  "common.oneTimeGuard.code.title": "Đóng mà chưa sao chép mã?",
   "common.oneTimeGuard.confirm": "Vẫn đóng",
   "common.oneTimeGuard.key.desc": "Khóa chỉ hiển thị một lần. Nếu đóng cửa sổ này khi chưa sao chép, bạn phải tạo khóa mới.",
   "common.oneTimeGuard.key.title": "Đóng mà chưa sao chép khóa?",

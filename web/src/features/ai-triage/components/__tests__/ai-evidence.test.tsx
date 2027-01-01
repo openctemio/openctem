@@ -109,4 +109,23 @@ describe('AIEvidence', () => {
     render(card({}, false))
     expect(theSwitch()).toBeDisabled()
   })
+
+  // API docs: specs/ai-rights.md, R2
+  it('lets somebody who may only lower limits turn it off, never on', async () => {
+    const limited = (evidence: boolean) => (
+      <AIEvidence
+        connection={{ ...own, evidence }}
+        canEdit={false}
+        canStop
+        onSaved={saved}
+        onChanged={changed}
+      />
+    )
+    const { rerender } = render(limited(false))
+    expect(theSwitch()).toBeDisabled()
+    rerender(limited(true))
+    await userEvent.click(theSwitch())
+    await waitFor(() => expect(stop).toHaveBeenCalledOnce())
+    expect(allow).not.toHaveBeenCalled()
+  })
 })

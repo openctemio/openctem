@@ -36,7 +36,8 @@ func (s *TenantService) GetClosureSettings(ctx context.Context, tenantID string)
 // Loosening it (more automation, or critical findings out of review) needs a
 // recent authentication, waits tenant.ClosureRelaxationDelay before it takes
 // effect, is audited high and tells every owner and administrator; turning
-// critical auto-close on is for the owner only. Tightening is immediate,
+// critical auto-close on and lowering the proof needed to close are for the
+// owner only. Tightening is immediate,
 // cancels a waiting loosening and is audited at the normal severity.
 // It returns the policy in force with the waiting loosening, if any.
 func (s *TenantService) UpdateClosureSettings(
@@ -51,7 +52,7 @@ func (s *TenantService) UpdateClosureSettings(
 	}
 	now := time.Now()
 	var before tenantdom.ClosureSettings
-	loosened, proofLowered := false, false
+	loosened, proofLowered, proofNewlyTimed := false, false, false
 	t, err := s.writeSettingsSection(ctx, tenantID, tenantdom.SectionClosure, func(t *tenantdom.Tenant) error {
 		stored := t.TypedSettings().Closure
 		before = stored.EffectiveAt(now)
@@ -62,14 +63,25 @@ func (s *TenantService) UpdateClosureSettings(
 		}
 		loosened = before.Loosens(next)
 		proofLowered = before.LowersProof(next)
+		if proofLowered {
+			if err := s.requireOrgOwner(ctx, t.ID(), actx.ActorID); err != nil {
+				return ErrSecondPersonOwnerOnly
+			}
+		}
 		if loosened || proofLowered {
 			if err := s.requireStepUpSensitive(ctx, actx.ActorID); err != nil {
 				return err
 			}
 		}
+		var waited *time.Time
+		if _, at, waiting := stored.PendingProofIn(now); waiting {
+			waited = at
+		}
 		if _, err := stored.Choose(next, now); err != nil {
 			return err
 		}
+		_, at, waiting := stored.PendingProofIn(now)
+		proofNewlyTimed = waiting && (waited == nil || !waited.Equal(*at))
 		return t.UpdateClosureSettings(stored)
 	})
 	if err != nil {
@@ -88,12 +100,15 @@ func (s *TenantService) UpdateClosureSettings(
 		WithMetadata("loosened", loosened).
 		WithMetadata("proof_to_close_before", string(before.EffectiveProofToClose())).
 		WithMetadata("proof_to_close_after", string(next.EffectiveProofToClose()))
-	if proofLowered {
-		// Less proof needed to close by hand: applies at once, audited high,
-		// the owners and administrators are told.
-		event = event.WithSeverity(audit.SeverityHigh).WithMetadata("proof_lowered", true)
+	if proofNewlyTimed && view.PendingProofAt != nil {
+		// Less proof needed to close by hand: waits, audited high, the owners
+		// and administrators are told.
+		at := view.PendingProofAt.UTC()
+		event = event.WithSeverity(audit.SeverityHigh).WithMetadata("proof_lowered", true).
+			WithMetadata("proof_takes_effect_at", at.Format(time.RFC3339))
 		s.notifyPolicyLoosenedCode(ctx, tenantID, actx, "settings.proof_to_close_lowered", "Proof needed to close lowered",
-			fmt.Sprintf("the proof a person needs to close a finding (now: %s)", notifymsg.Words(string(next.EffectiveProofToClose()))),
+			fmt.Sprintf("the proof a person needs to close a finding (to: %s), taking effect at %s unless an owner or administrator cancels it",
+				notifymsg.Words(string(next.EffectiveProofToClose())), at.Format("2 Jan 2006 15:04 UTC")),
 			"/settings/finding-lifecycle")
 	}
 	if loosened && view.PendingAt != nil {
@@ -115,9 +130,11 @@ func (s *TenantService) CancelPendingClosureSettings(ctx context.Context, tenant
 	now := time.Now()
 	canceled := false
 	var dropped tenantdom.ClosureSettings
+	var droppedProof tenantdom.ProofToClose
 	t, err := s.writeSettingsSection(ctx, tenantID, tenantdom.SectionClosure, func(t *tenantdom.Tenant) error {
 		stored := t.TypedSettings().Closure
 		dropped, _, _ = stored.PendingIn(now)
+		droppedProof, _, _ = stored.PendingProofIn(now)
 		canceled = stored.CancelPending(now)
 		return t.UpdateClosureSettings(stored)
 	})
@@ -131,6 +148,7 @@ func (s *TenantService) CancelPendingClosureSettings(ctx context.Context, tenant
 			WithMessage("Waiting closing mode change canceled").
 			WithMetadata("canceled_mode", string(dropped.EffectiveMode())).
 			WithMetadata("canceled_critical_auto_close", dropped.CriticalAutoClose).
+			WithMetadata("canceled_proof_to_close", string(droppedProof)).
 			WithMetadata("mode_after", string(view.EffectiveMode())))
 	}
 	return &view, nil

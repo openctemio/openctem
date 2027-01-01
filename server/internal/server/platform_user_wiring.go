@@ -34,6 +34,7 @@ func newPlatformUserService(repos *Repositories, svc *Services, cfg *config.Conf
 		})
 	if svc.Auth != nil {
 		s.SetMFAResetter(svc.Auth)
+		s.SetSetupCodeIssuer(svc.Auth)
 	}
 	if svc.PlatformEmail != nil {
 		s.SetEmailOffCheck(svc.PlatformEmail.TurnedOffWithin)

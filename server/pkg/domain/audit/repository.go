@@ -158,6 +158,19 @@ type ChainEntry struct {
 	// covers (database function audit_log_row_payload), read with the entry.
 	// Empty for version 1 entries and when the audit row is gone.
 	RowPayload string
+	// Source is the audit row behind the entry, read with it. Nil when there
+	// is no such row within the chain's own organization (or among the
+	// organization-less rows, for the system chain).
+	Source *ChainSource
+}
+
+// ChainSource is what a version 1 chain hash covers of an audit row.
+type ChainSource struct {
+	Action       string
+	ResourceType string
+	ResourceID   string
+	Result       string
+	LoggedAt     time.Time
 }
 
 // Chain hash versions (audit_log_chain.hash_version).
