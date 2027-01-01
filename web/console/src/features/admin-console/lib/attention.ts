@@ -447,9 +447,7 @@ export function buildSystemAttention(
         titleKey: missing
           ? 'admin.attention.contentFiles.title'
           : 'admin.attention.contentFilesUnread.title',
-        title: missing
-          ? 'Files of content packs are missing'
-          : 'Content pack files not checked',
+        title: missing ? 'Files of content packs are missing' : 'Content pack files not checked',
         detailKey: missing
           ? 'admin.attention.contentFiles.detail'
           : 'admin.attention.contentFilesUnread.detail',
