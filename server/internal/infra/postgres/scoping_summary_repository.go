@@ -112,6 +112,7 @@ func (r *ScopingSummaryRepository) GetSummary(ctx context.Context, tenantID shar
 		objectives, criteria, services, excl, ts sql.NullInt64
 		scopeAssets, cycleProfiles               sql.NullInt64
 	)
+	s.Scoped = scope.Restricted()
 	query, args := scopingSummaryQuery, []any{tenantID.String()}
 	svcVisible, unitVisible := "", ""
 	if scope != nil {

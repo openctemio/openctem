@@ -27,6 +27,7 @@ vi.mock('@/lib/permissions', async (orig) => {
   return {
     ...actual,
     usePermissions: () => ({ can: () => true }),
+    useHasPermission: () => true,
     useNavItemAccess:
       () =>
       ({ module }: { module?: string }) =>
@@ -145,6 +146,48 @@ describe('nextStep', () => {
   it('does not offer to start a cycle without the permission', () => {
     expect(step({ ...LIVE, active_cycle: null }, false).key).toBe('service_assets')
     expect(step({ ...LIVE, active_cycle: null }, true).action?.href).toBe('/cycles?new=1')
+  })
+})
+
+describe('a reader limited to part of the organization', () => {
+  // 14 crown jewels exist, none of them in this reader's assets.
+  const PART: ScopingSummary = {
+    ...LIVE,
+    scoped: true,
+    crown_jewels: { total: 0, with_owner: 0 },
+    business_services: { total: 0, with_assets: 0 },
+    business_units: { total: 0 },
+    assets: { total: 1, in_business_unit: 0 },
+    threat_models: { total: 3, crown_jewels_covered: 0 },
+  }
+
+  it('reads "in your part", never a bare zero', () => {
+    const rows = readinessRows(PART, tEn)
+    const value = (key: string) => rows.find((r) => r.key === key)!.value
+    for (const key of [
+      'crown_jewels',
+      'crown_jewel_owners',
+      'service_assets',
+      'business_units',
+      'threat_models',
+    ]) {
+      expect(value(key)).toMatch(/in your part$/)
+    }
+    expect(rows.find((r) => r.key === 'crown_jewels')!.action).not.toBe('Designate')
+  })
+
+  it('is not told to mark a crown jewel', () => {
+    const step = nextStep(PART, tEn, () => true, true)
+    expect(step.key).not.toBe('crown_jewels')
+    expect(step.title).not.toMatch(/crown jewel/i)
+  })
+
+  it('labels the page figures and offers no "Mark" step', async () => {
+    api.get.mockResolvedValue(PART)
+    wrap(<ScopingOverview />)
+    expect((await screen.findAllByText(/in your part/)).length).toBeGreaterThan(0)
+    expect(screen.queryByText('Choose your crown jewels')).toBeNull()
+    expect(screen.queryByRole('link', { name: /Mark/ })).toBeNull()
   })
 })
 
