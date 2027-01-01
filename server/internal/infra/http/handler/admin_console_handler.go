@@ -469,6 +469,22 @@ type AdminElevateRequest struct {
 	Minutes int `json:"minutes"`
 	// Reason (10 to 500 characters) is kept in the audit log.
 	Reason string `json:"reason"`
+	// Confirm also confirms one action with this unlock, so no second code is
+	// asked for it: once, within one minute, for that target only.
+	Confirm *AdminElevateConfirm `json:"confirm,omitempty"`
+}
+
+// AdminElevateConfirm names the action an unlock also confirms.
+type AdminElevateConfirm struct {
+	// Action is organization.suspend, organization.unsuspend,
+	// organization.owner_create, organization.owner_setup_link,
+	// platform_user.reset_link, platform_user.mark_verified or settings.email.
+	Action string `json:"action"`
+	// Target is the organization or user id, or "settings" for settings.email.
+	Target string `json:"target"`
+	// Nonce is a random value of 32 to 128 hex characters the caller holds.
+	// The confirmed request must send it in X-Admin-Confirm.
+	Nonce string `json:"nonce"`
 }
 
 // AdminElevateResponse says until when the session acts as the role.
@@ -479,13 +495,13 @@ type AdminElevateResponse struct {
 
 // Elevate handles POST /api/v1/admin/auth/elevate.
 // @Summary Elevate the console session for a while
-// @Description Administrators act as read-only until they elevate: a role no higher than their own (ops_admin or super_admin), for 15 to 60 minutes, with a reason; the route takes step-up. Audited at high severity.
+// @Description Administrators act as read-only until they elevate: a role no higher than their own (ops_admin or super_admin), for 15 to 60 minutes, with a reason; the route takes step-up. An optional confirm also confirms one listed action on one target, once, for one minute, for the request that sends the same nonce in X-Admin-Confirm; the requested role must hold its permission. Audited at high severity.
 // @Tags Admin Auth
 // @Accept json
 // @Produce json
 // @Param request body AdminElevateRequest true "Elevation"
 // @Success 200 {object} AdminElevateResponse
-// @Failure 400 {object} apierror.Error "Bad role, duration or reason"
+// @Failure 400 {object} apierror.Error "Bad role, duration or reason, or a confirm the server does not accept (nothing is granted)"
 // @Failure 503 {object} apierror.Error "AUDIT_UNAVAILABLE: the elevation audit row could not be written, so nothing was granted"
 // @Router /admin/auth/elevate [post]
 func (h *AdminConsoleHandler) Elevate(w http.ResponseWriter, r *http.Request) {
@@ -496,10 +512,10 @@ func (h *AdminConsoleHandler) Elevate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	until, err := h.svc.Elevate(r.Context(), actor, middleware.GetAdminSession(r.Context()), req.Role,
-		time.Duration(req.Minutes)*time.Minute, req.Reason, clientInfo(r))
+		time.Duration(req.Minutes)*time.Minute, req.Reason, admin.StepUpConfirmationFrom(r.Context()), clientInfo(r))
 	if err != nil {
 		switch {
-		case errors.Is(err, adminconsole.ErrElevationRole), errors.Is(err, adminconsole.ErrElevationDuration), errors.Is(err, adminconsole.ErrElevationReason):
+		case errors.Is(err, adminconsole.ErrElevationRole), errors.Is(err, adminconsole.ErrElevationDuration), errors.Is(err, adminconsole.ErrElevationReason), errors.Is(err, adminconsole.ErrElevationConfirm):
 			apierror.BadRequest(strings.TrimPrefix(err.Error(), "validation error: ")).WriteJSON(w)
 		case errors.Is(err, admin.ErrSessionNotFound):
 			apierror.Unauthorized("console session required").WriteJSON(w)

@@ -5,8 +5,8 @@
 
 import { ASKED_SCOPES, buildSetup, claudeCodeSettings, type ApplicationId } from './client-setup'
 import { CALLBACK_PORT } from './client-snippets'
+import { DEFAULT_NAME } from './connection-name'
 import { CERTIFICATE_FILE } from './installation'
-import { SERVER_NAME } from './server-name'
 
 export type TriedElsewhere = 'claude-code' | 'codex' | 'opencode'
 
@@ -43,7 +43,7 @@ export function forwardCommand(port: number): string {
 export const OPENCODE_PORT = 19876
 
 /** Adds the server and prints the sign-in link instead of opening a browser. */
-export function signInCommands(id: TriedElsewhere, endpoint: string, name = SERVER_NAME): string {
+export function signInCommands(id: TriedElsewhere, endpoint: string, name = DEFAULT_NAME): string {
   if (id === 'claude-code') {
     return [
       `claude mcp add-json --scope user ${name} ${claudeCodeSettings(endpoint)}`,
@@ -57,7 +57,7 @@ export function signInCommands(id: TriedElsewhere, endpoint: string, name = SERV
 }
 
 /** Claude Code with the port of the return address fixed, for the SSH way. */
-export function forwardedSignIn(endpoint: string, name = SERVER_NAME): string {
+export function forwardedSignIn(endpoint: string, name = DEFAULT_NAME): string {
   return [
     `claude mcp add-json --scope user ${name} ${claudeCodeSettings(endpoint, { callbackPort: CALLBACK_PORT })}`,
     `claude mcp login ${name} --no-browser`,

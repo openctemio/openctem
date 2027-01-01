@@ -228,6 +228,20 @@ func Known(s Scope) bool {
 	return ok
 }
 
+// inside lists the scopes each wide scope contains. It is written out, not derived from
+// the permissions: a new scope is inside a wide one only when somebody decided so
+// (TestContains_FollowsThePermissions asks for the decision).
+var inside = map[Scope][]Scope{ //nolint:gochecknoglobals // fixed scope table
+	ScopeRead:  {ScopeAssetsRead, ScopeComplianceRead, ScopeFindingsRead, ScopePathsRead, ScopePentestRead, ScopeScopeRead, ScopeTasksRead},
+	ScopeWork:  {ScopeFindingsComment, ScopeFindingsPropose},
+	ScopeWrite: {ScopeFindingsComment, ScopeFindingsPropose, ScopeFindingsWork, ScopePentestDraft, ScopeWork},
+}
+
+// Contains reports whether wide is narrow or contains it.
+func Contains(wide, narrow Scope) bool {
+	return Known(wide) && (wide == narrow || slices.Contains(inside[wide], narrow))
+}
+
 // Title returns the plain-words description of s, or "" for an unknown scope.
 func Title(s Scope) string {
 	return catalog[s].title
