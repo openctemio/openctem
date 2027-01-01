@@ -576,7 +576,7 @@ func TestRequireIdPRefusesLocalPathExceptBreakGlass(t *testing.T) {
 	if _, err := b.svc.Authenticate(context.Background(), token); err == nil {
 		t.Fatal("turning on require-IdP must end non-break-glass password sessions")
 	}
-	resetsBefore := b.accounts.resets
+	signInsBefore := b.accounts.signIns
 	if _, err := b.svc.Start(context.Background(), refresh, password, client); !errors.Is(err, admin.ErrInvalidCredentials) {
 		t.Fatalf("local path must be refused with the one credentials answer, got %v", err)
 	}
@@ -594,8 +594,8 @@ func TestRequireIdPRefusesLocalPathExceptBreakGlass(t *testing.T) {
 		t.Fatal("the refusal is audited")
 	}
 	// The refusal counts as a failure and never clears the lockout counter.
-	if b.accounts.resets != resetsBefore || b.accounts.failures != 2 {
-		t.Fatalf("idp_required refusal: resets %d -> %d, failures=%d, want no reset and 2 failures", resetsBefore, b.accounts.resets, b.accounts.failures)
+	if b.accounts.signIns != signInsBefore || b.accounts.failures != 2 {
+		t.Fatalf("idp_required refusal: sign-ins %d -> %d, failures=%d, want none recorded and 2 failures", signInsBefore, b.accounts.signIns, b.accounts.failures)
 	}
 	if _, err := b.signIn(t, bgRefresh); err != nil {
 		t.Fatalf("break-glass must still sign in locally: %v", err)

@@ -30,7 +30,7 @@ describe('SignInAnswer', () => {
       'locked',
       { locked_until: ago(-10) },
       // With the date too when the lock ends after midnight.
-      /^Locked until .*\d:\d\d.* after several wrong tries$/,
+      /^New places are refused until .*\d:\d\d/,
       /unlock/i,
     ],
     ['uses_provider', { auth_provider: 'google' }, /signs in with Google$/, /Google button/],
@@ -122,6 +122,16 @@ describe('SignInAnswer', () => {
   it('shows nothing for a cause it does not know', () => {
     const { container } = render(<SignInAnswer answer={answer({ cause: 'from_the_future' })} />)
     expect(container).toBeEmptyDOMElement()
+  })
+
+  it('says that the places the person has used still work while new ones are refused', () => {
+    const { container } = render(
+      <SignInAnswer answer={answer({ cause: 'locked', locked_until: ago(-10) })} />
+    )
+    expect(container).toHaveTextContent(
+      'Browsers and networks this person has used before still work.'
+    )
+    expect(container).not.toHaveTextContent('The right password is refused too')
   })
 
   it('has every text in English and Vietnamese', () => {

@@ -100,7 +100,7 @@ func (n *relayInApp) Notify(_ context.Context, p notificationdom.NotificationPar
 
 type relayMail struct{ to []string }
 
-func (m *relayMail) NotifyEmailRelayStopped(_ context.Context, to, _, _, _ string) {
+func (m *relayMail) NotifyEmailRelayStopped(_ context.Context, _, to, _, _, _ string) {
 	m.to = append(m.to, to)
 }
 

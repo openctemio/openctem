@@ -119,9 +119,9 @@ func TestProposeForAPersonWhoMayOnlyAskForADecision(t *testing.T) {
 // A connection without the proposal scope is asked to get it when its person
 // holds either permission; for a viewer no scope would help.
 func TestProposeAsksForTheScopeOfWhoeverMayRequest(t *testing.T) {
-	h, _, _ := newProposeHandler(t, makeScannerFinding(t))
-	h.SetResourceMetadataURL("https://openctem.example/.well-known/oauth-protected-resource/api/v1/mcp")
 	call := func(held ...string) *httptest.ResponseRecorder {
+		h, _, _ := newProposeHandler(t, makeScannerFinding(t)) // each asked for the first time
+		h.SetResourceMetadataURL("https://openctem.example/.well-known/oauth-protected-resource/api/v1/mcp")
 		perms := []string{"findings:read"}
 		ctx := context.WithValue(context.Background(), middleware.TenantIDKey, wtTenant)
 		ctx = context.WithValue(ctx, middleware.UserIDKey, wtUser)

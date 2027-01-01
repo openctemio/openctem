@@ -158,6 +158,20 @@ func TestAuthenticatorSetupKeepsItsCode_DB(t *testing.T) {
 		return codes
 	}
 
+	t.Run("a password alone makes no browser known", func(t *testing.T) {
+		res, err := svc.Login(ctx, LoginInput{Email: newMember(t).Email(), Password: pw, IPAddress: "203.0.113.7"})
+		if err != nil || res.MFAChallenge == nil {
+			t.Fatalf("login: %+v, %v", res, err)
+		}
+		if res.DeviceToken != "" {
+			t.Fatal("a browser was remembered before the second step")
+		}
+		res, err = svc.Login(ctx, LoginInput{Email: newAccount(t).Email(), Password: pw, IPAddress: "203.0.113.7"})
+		if err != nil || res.DeviceToken == "" {
+			t.Fatalf("a completed sign-in must remember the browser: %+v, %v", res, err)
+		}
+	})
+
 	t.Run("a page load and a new sign-in show the same secret, and its code turns 2FA on", func(t *testing.T) {
 		u := newMember(t)
 		first := challenge(t, u)

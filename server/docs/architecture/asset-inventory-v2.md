@@ -608,9 +608,8 @@ pauses with a visible warning.
 
 - Alerts are per-tenant digests through the outbox.
 - A notification integration can filter them with an OQL query.
-- The in-memory `new_asset` throttle in `assetdiscovery.Notifier` is
-  replaced by an outbox digest row, so several API replicas no longer
-  send duplicate digests.
+- The `new_asset` notice is queued in the database and sent by one server
+  copy per window ([change detection](./change-detection.md#3-notification-new-internet-facing-assets)).
 
 ## Honest numbers
 

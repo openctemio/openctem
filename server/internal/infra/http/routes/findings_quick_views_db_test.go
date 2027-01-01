@@ -91,7 +91,8 @@ func TestFindingQuickViews_CountsEqualTheirListsInScope(t *testing.T) {
 	admin := flCaller{"owner", h.owner, true}
 	memberA := flCaller{"memberA", h.memberA, false}
 	wantKeys := []string{"active", "needs_triage", "my_queue", "sla_breached", "pending_approval", "accepted_expiring", "closed",
-		"my_team", "my_due_soon", "my_accepted_expiring", "actionable", "known_exploited"}
+		"my_team", "my_due_soon", "my_accepted_expiring", "actionable", "known_exploited",
+		"waiting_check", "waiting_fix", "being_retested"}
 	got := map[string]map[string]int64{}
 	for _, c := range []flCaller{admin, memberA} {
 		qv, hdr := h.quickViews(t, c)

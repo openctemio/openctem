@@ -95,7 +95,9 @@ func TestRefusedSignIn_SameStatements_DB(t *testing.T) {
 	service := refusedapp.NewService(postgres.NewRefusedSignInRepository(&postgres.DB{DB: h.db}), []byte("test-key"), nil)
 	h.svc.SetRefusedSignInRecorder(service)
 	after := try()
-	if len(before) != 1 || !reflect.DeepEqual(before, after) {
+	// An unknown address runs the lookup and the counting of a known one:
+	// the lookup, the standing, the transaction and its two counts.
+	if len(before) != 5 || !reflect.DeepEqual(before, after) {
 		t.Fatalf("statements before %q, after %q", before, after)
 	}
 

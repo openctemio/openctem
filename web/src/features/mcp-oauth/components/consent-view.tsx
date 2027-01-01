@@ -88,7 +88,8 @@ export function ConsentView({ requestId }: ConsentViewProps) {
   const [reload, setReload] = useState(0)
   const [findingDetails, setDetails] = useState(false)
   const [wideRead, setWideRead] = useState(false)
-  const [askEach, setAskEach] = useState(false)
+  // null: the person did not touch the box, which starts as their last connection was.
+  const [askEach, setAskEach] = useState<boolean | null>(null)
   const [level, setLevel] = useState<AccessLevel | ''>('')
   // A terminal sign-in has nowhere to send the browser: the page says so.
   const [done, setDone] = useState<'approved' | 'denied' | null>(null)
@@ -128,7 +129,7 @@ export function ConsentView({ requestId }: ConsentViewProps) {
     setError(null)
     // The choice never carries over to another organization or request.
     setDetails(false)
-    setAskEach(false)
+    setAskEach(null)
     fetchConsentRequest(requestId)
       .then((r) => {
         if (cancelled) return
@@ -148,6 +149,11 @@ export function ConsentView({ requestId }: ConsentViewProps) {
   }, [requestId, validId, tenantId, reload, unavailable, refusalText])
 
   const asksWideRead = request?.wide_read_available === true
+  const chosen = useMemo(() => request && requestAtLevel(request, level), [request, level])
+  const grantable = useMemo(() => chosen?.scopes.filter((s) => s.granted) ?? [], [chosen])
+  const hasWrite = useMemo(() => grantable.some((s) => s.write), [grantable])
+  const offersAsking = hasWrite && request?.changes === 'at_once'
+  const asksEach = askEach ?? request?.asks_already ?? false
 
   const decide = useCallback(
     async (decision: 'approve' | 'deny') => {
@@ -162,7 +168,7 @@ export function ConsentView({ requestId }: ConsentViewProps) {
                 findingDetails,
                 ...(asksWideRead ? { wideRead } : {}),
                 ...(level ? { accessLevel: level } : {}),
-                ...(askEach ? { askBeforeChanges: true } : {}),
+                ...(offersAsking ? { askBeforeChanges: asksEach } : {}),
               })
             : await denyConsent(requestId)
         if (to === '') {
@@ -186,7 +192,18 @@ export function ConsentView({ requestId }: ConsentViewProps) {
         setError(refusalText(e, t('mcp.consent.failed', 'Could not complete the request.')))
       }
     },
-    [requestId, validId, findingDetails, asksWideRead, wideRead, level, askEach, t, refusalText]
+    [
+      requestId,
+      validId,
+      findingDetails,
+      asksWideRead,
+      wideRead,
+      level,
+      offersAsking,
+      asksEach,
+      t,
+      refusalText,
+    ]
   )
 
   const ask = async () => {
@@ -217,10 +234,6 @@ export function ConsentView({ requestId }: ConsentViewProps) {
       setAllowing(false)
     }
   }
-
-  const chosen = useMemo(() => request && requestAtLevel(request, level), [request, level])
-  const grantable = useMemo(() => chosen?.scopes.filter((s) => s.granted) ?? [], [chosen])
-  const hasWrite = useMemo(() => grantable.some((s) => s.write), [grantable])
 
   if (!validId) {
     return (
@@ -608,25 +621,27 @@ export function ConsentView({ requestId }: ConsentViewProps) {
                 </AlertDescription>
               </Alert>
             )}
-            {hasWrite && request.changes === 'at_once' && (
+            {offersAsking && (
               <div className="flex items-start gap-3 rounded-md border p-3">
                 <Checkbox
                   id="consent-ask-each"
-                  checked={request.asks_already || askEach}
+                  checked={asksEach}
                   onCheckedChange={(v) => setAskEach(v === true)}
-                  disabled={deciding !== null || request.asks_already}
+                  disabled={deciding !== null}
                   className="mt-0.5"
-                  aria-describedby={request.asks_already ? 'consent-ask-each-desc' : undefined}
+                  aria-describedby={
+                    request.asks_already && asksEach ? 'consent-ask-each-desc' : undefined
+                  }
                 />
                 <div className="space-y-1">
                   <label htmlFor="consent-ask-each" className="text-sm font-medium">
                     {t('mcp.consent.askEach', 'Ask me before each change')}
                   </label>
-                  {request.asks_already && (
+                  {request.asks_already && asksEach && (
                     <p id="consent-ask-each-desc" className="text-xs text-muted-foreground">
                       {t(
                         'mcp.consent.asksAlready',
-                        'You switched this on before. Change it under Connected applications.'
+                        'On because you chose this for your last connection. Clear it if you no longer want it.'
                       )}
                     </p>
                   )}
