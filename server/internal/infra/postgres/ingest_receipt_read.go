@@ -179,7 +179,7 @@ func (r *IngestReceiptRepository) ListActions(ctx context.Context, tenantID, rec
 		var id, action string
 		var policyID sql.NullString
 		var version sql.NullInt64
-		if err := rows.Scan(&id, &action, &row.Title, &row.Severity, &row.At, &row.Policy, &policyID, &version); err != nil {
+		if err := rows.Scan(&id, &action, shown(&row.Title), &row.Severity, &row.At, &row.Policy, &policyID, &version); err != nil {
 			return nil, 0, fmt.Errorf("scan receipt action: %w", err)
 		}
 		if policyID.Valid {
@@ -288,7 +288,7 @@ func (r *IngestReceiptRepository) ListItems(ctx context.Context, tenantID, recei
 		var row ingestreceipt.ItemRow
 		var disp string
 		var assetID, policyID sql.NullString
-		if err := rows.Scan(&row.Key, &disp, &row.ReasonCode, &assetID, &row.Tool, &row.Title, &row.Severity, &row.Policy,
+		if err := rows.Scan(&row.Key, &disp, &row.ReasonCode, &assetID, &row.Tool, shown(&row.Title), &row.Severity, &row.Policy,
 			&policyID, &row.PolicyVersion, &row.At); err != nil {
 			return nil, 0, fmt.Errorf("scan receipt item: %w", err)
 		}

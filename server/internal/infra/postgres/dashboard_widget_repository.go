@@ -391,7 +391,7 @@ func (r *DashboardWidgetRepository) Rank(ctx context.Context, scope dashboard.Re
 		var asset sql.NullString
 		var sortAt, due sql.NullTime
 		var epss sql.NullFloat64
-		if err := rows.Scan(&it.FindingID, &it.Title, &it.Severity, &it.PriorityClass, &asset, &it.AssetName, &sortAt, &due, &it.KEV, &it.Pentest, &it.CampaignID, &epss); err != nil {
+		if err := rows.Scan(&it.FindingID, shown(&it.Title), &it.Severity, &it.PriorityClass, &asset, &it.AssetName, &sortAt, &due, &it.KEV, &it.Pentest, &it.CampaignID, &epss); err != nil {
 			return nil, fmt.Errorf("scan rank item: %w", err)
 		}
 		if asset.Valid {

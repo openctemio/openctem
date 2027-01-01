@@ -1,6 +1,7 @@
 package notification
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -67,7 +68,7 @@ func TestParseMessage(t *testing.T) {
 func TestNewNotificationKeepsMessage(t *testing.T) {
 	m := Msg("team.added", "team", "Blue")
 	n := NewNotification(NotificationParams{Title: "t", Message: m})
-	if n.Message() != m {
+	if !reflect.DeepEqual(n.Message(), m) {
 		t.Fatal("message lost")
 	}
 }

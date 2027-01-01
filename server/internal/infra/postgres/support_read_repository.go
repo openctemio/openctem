@@ -129,7 +129,7 @@ func scanSupportFinding(row interface{ Scan(...any) error }) (supportaccess.Find
 		cwe             pq.StringArray
 		first, lastSeen sql.NullTime
 	)
-	err := row.Scan(&v.ID, &v.Title, &v.Severity, &v.Status, &v.Source, &v.ToolName, &v.RuleID, &v.CVEID, &cwe,
+	err := row.Scan(&v.ID, shown(&v.Title), &v.Severity, &v.Status, &v.Source, &v.ToolName, &v.RuleID, &v.CVEID, &cwe,
 		&v.AssetID, &v.AssetName, &v.AssetType, &v.FilePath, &v.StartLine, &v.SLAStatus, &first, &lastSeen)
 	v.CWEIDs = []string(cwe)
 	v.FirstDetectedAt = supportTimePtr(first)

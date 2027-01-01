@@ -102,8 +102,8 @@ func (r *RemediationSuggestionRepository) Candidates(ctx context.Context, tenant
 			assetID, user, group sql.NullString
 			sla                  sql.NullTime
 		)
-		if err := rows.Scan(&c.FindingID, &c.Key, &c.Title, &assetID, &c.PriorityClass, &c.Severity, &c.InKEV, &sla,
-			&c.RiskPoints, &user, &group, &c.RuleID, &c.FindingTitle); err != nil {
+		if err := rows.Scan(&c.FindingID, &c.Key, shown(&c.Title), &assetID, &c.PriorityClass, &c.Severity, &c.InKEV, &sla,
+			&c.RiskPoints, &user, &group, &c.RuleID, shown(&c.FindingTitle)); err != nil {
 			return nil, fmt.Errorf("read suggestion candidates: %w", err)
 		}
 		c.AssetID, c.SLADeadline = rtNullID(assetID), rtTimePtr(sla)
@@ -665,9 +665,9 @@ func (r *RemediationSuggestionRepository) SuggestionMembers(ctx context.Context,
 			taskID    sql.NullString
 			taskTitle string
 		)
-		if err := rows.Scan(&m.FindingID, &m.Title, &m.Severity, &m.Status, &m.PriorityClass, &assetID, &m.AssetName, &sla,
+		if err := rows.Scan(&m.FindingID, shown(&m.Title), &m.Severity, &m.Status, &m.PriorityClass, &assetID, &m.AssetName, &sla,
 			&m.RuleID, &cwes, &m.FilePath, &m.StartLine, &m.Branch, &m.NetworkPort, &m.NetworkTransport, &targets,
-			&m.AssetCriticality, &m.PackageName, &m.InstalledVersion, &m.Recommendation, &m.FixCode, &taskID, &taskTitle); err != nil {
+			&m.AssetCriticality, &m.PackageName, &m.InstalledVersion, shown(&m.Recommendation), &m.FixCode, &taskID, &taskTitle); err != nil {
 			return pagination.Result[remediation.SuggestionMember]{}, fmt.Errorf("scan suggestion member: %w", err)
 		}
 		m.AssetID, m.SLADeadline = rtNullID(assetID), rtTimePtr(sla)

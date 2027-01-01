@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/safetext"
 )
 
 // ID is the unique identifier for a notification.
@@ -196,7 +197,9 @@ const CoalesceWindow = 10 * time.Minute
 // severity was rejected and the notification silently dropped.
 const defaultSeverity = "info"
 
-// NewNotification creates a new notification.
+// NewNotification creates a new notification. What it says can quote code or a
+// scanner (the message of a finding), so the secrets in it are hidden here, once
+// for every sender.
 func NewNotification(params NotificationParams) *Notification {
 	if params.Severity == "" {
 		params.Severity = defaultSeverity
@@ -207,8 +210,8 @@ func NewNotification(params NotificationParams) *Notification {
 		audience:         params.Audience,
 		audienceID:       params.AudienceID,
 		notificationType: params.NotificationType,
-		title:            params.Title,
-		body:             params.Body,
+		title:            safetext.RedactSecrets(params.Title),
+		body:             safetext.RedactSecrets(params.Body),
 		severity:         params.Severity,
 		resourceType:     params.ResourceType,
 		resourceID:       params.ResourceID,
@@ -221,7 +224,7 @@ func NewNotification(params NotificationParams) *Notification {
 		listMerge:        listMergeFor(params),
 		mergeWindow:      params.MergeWindow,
 		mergedURL:        params.MergedURL,
-		message:          params.Message,
+		message:          params.Message.withoutSecrets(),
 	}
 }
 

@@ -948,7 +948,7 @@ func scanRunFindings(rows *sql.Rows) ([]cirun.RunFinding, error) {
 			catalogFixed               []string
 			advice                     string
 		)
-		if err := rows.Scan(&id, &f.Fingerprint, &f.Title, &f.RuleID, &f.Severity, &f.Status, &f.FindingType, &f.Source, &f.ToolName,
+		if err := rows.Scan(&id, &f.Fingerprint, shown(&f.Title), &f.RuleID, &f.Severity, &f.Status, &f.FindingType, &f.Source, &f.ToolName,
 			&f.FilePath, &f.StartLine, &f.IsInKEV, &epss, &f.FixAvailable, &f.Suppressed, &accExp, &firstDet, &reopened,
 			&secretValid, &f.SecretType, &f.SecretFingerprint,
 			&f.Package, &f.PackageVersion, &f.PackageType, &ownFixed, pq.Array(&catalogFixed), &advice,

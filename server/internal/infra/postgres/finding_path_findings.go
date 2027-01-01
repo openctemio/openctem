@@ -9,6 +9,7 @@ import (
 
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
+	"github.com/openctemio/openctem/server/pkg/safetext"
 )
 
 // pathLeadWeightSQL is the step weight of a finding (vulnerability.PathSeverityWeight,
@@ -88,7 +89,7 @@ func (r *FindingRepository) AttackPathFindings(ctx context.Context, tenantID sha
 		f := vulnerability.AssetPathFindings{OpenCount: openCount, KEVCount: kevCount}
 		if id.Valid {
 			f.Lead = &vulnerability.PathLeadFinding{
-				ID: id.String, Title: title.String, CVEID: cve.String, Severity: sev.String, KEV: kev.Bool,
+				ID: id.String, Title: safetext.RedactSecrets(title.String), CVEID: cve.String, Severity: sev.String, KEV: kev.Bool,
 			}
 			if epss.Valid {
 				v := epss.Float64

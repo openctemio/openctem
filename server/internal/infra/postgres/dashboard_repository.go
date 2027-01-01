@@ -148,7 +148,7 @@ func (r *DashboardRepository) GetRecentActivity(ctx context.Context, tenantID sh
 	var activity []module.ActivityItem
 	for rows.Next() {
 		var item module.ActivityItem
-		if err := rows.Scan(&item.Type, &item.RefID, &item.Title, &item.Description, &item.Timestamp); err != nil {
+		if err := rows.Scan(&item.Type, &item.RefID, &item.Title, shown(&item.Description), &item.Timestamp); err != nil {
 			return nil, err
 		}
 		activity = append(activity, item)
@@ -306,7 +306,7 @@ func (r *DashboardRepository) GetAllStats(ctx context.Context, tenantID shared.I
 
 	for activityRows.Next() {
 		var item module.ActivityItem
-		if err := activityRows.Scan(&item.Type, &item.RefID, &item.Title, &item.Description, &item.Timestamp); err != nil {
+		if err := activityRows.Scan(&item.Type, &item.RefID, &item.Title, shown(&item.Description), &item.Timestamp); err != nil {
 			return result, nil
 		}
 		result.Activity = append(result.Activity, item)
@@ -941,7 +941,7 @@ func (r *DashboardRepository) GetExecutiveSummary(ctx context.Context, tenantID 
 	topRisks := make([]module.TopRisk, 0, 5)
 	for rows.Next() {
 		var tr module.TopRisk
-		if err := rows.Scan(&tr.FindingID, &tr.FindingTitle, &tr.Severity, &tr.PriorityClass,
+		if err := rows.Scan(&tr.FindingID, shown(&tr.FindingTitle), &tr.Severity, &tr.PriorityClass,
 			&tr.AssetID, &tr.AssetName, &tr.EPSSScore, &tr.IsInKEV); err != nil {
 			return nil, fmt.Errorf("scan top risk: %w", err)
 		}

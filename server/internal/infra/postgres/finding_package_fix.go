@@ -47,7 +47,7 @@ func (r *FindingRepository) ListPackageFixSiblings(ctx context.Context, tenantID
 		var s vulnerability.PackageFixSibling
 		var own []byte
 		var catalog []string
-		if err := rows.Scan(&s.ID, &s.Title, &s.Severity, &s.CVEID, &own, pq.Array(&catalog)); err != nil {
+		if err := rows.Scan(&s.ID, shown(&s.Title), &s.Severity, &s.CVEID, &own, pq.Array(&catalog)); err != nil {
 			return nil, fmt.Errorf("scan package fix sibling: %w", err)
 		}
 		var ownList []string

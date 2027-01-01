@@ -163,6 +163,7 @@ func (r *FindingEvidenceRepository) forAIRecords(ctx context.Context, tenantID s
 		if !ok {
 			continue // the finding went in between
 		}
+		rec.Item = rec.Shown()
 		have.Items = append(have.Items, rec)
 		out[rec.FindingID] = have
 	}

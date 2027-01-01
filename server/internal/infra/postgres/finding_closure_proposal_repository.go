@@ -229,7 +229,7 @@ func (r *FindingRepository) ListClosureProposals(ctx context.Context, tenantID s
 			kev                      bool
 		)
 		if err := rows.Scan(&id, &fid, &method, &evidence, &it.ProposedAt, &it.EvidenceAt,
-			&it.Title, &sev, &st, &it.ToolName, &assetID, &it.AssetName, &pc, &kev); err != nil {
+			shown(&it.Title), &sev, &st, &it.ToolName, &assetID, &it.AssetName, &pc, &kev); err != nil {
 			return pagination.Result[*vulnerability.ClosureProposalItem]{}, fmt.Errorf("scan closure proposal: %w", err)
 		}
 		it.ID, _ = shared.IDFromString(id)
@@ -447,7 +447,7 @@ func (r *FindingRepository) ListRecentlyAutoClosed(ctx context.Context, tenantID
 			changes          []byte
 			resolvedAt       sql.NullTime
 		)
-		if err := rows.Scan(&id, &it.Title, &sev, &it.ToolName, &assetID, &it.AssetName, &it.Verification, &resolvedAt, &changes); err != nil {
+		if err := rows.Scan(&id, shown(&it.Title), &sev, &it.ToolName, &assetID, &it.AssetName, &it.Verification, &resolvedAt, &changes); err != nil {
 			return pagination.Result[*vulnerability.AutoClosedItem]{}, fmt.Errorf("scan auto-closed finding: %w", err)
 		}
 		it.FindingID, _ = shared.IDFromString(id)

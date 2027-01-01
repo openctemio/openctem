@@ -20,6 +20,7 @@ import (
 	automationdom "github.com/openctemio/openctem/server/pkg/domain/automation"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
+	"github.com/openctemio/openctem/server/pkg/safetext"
 )
 
 // EvalInput is one step to evaluate.
@@ -189,7 +190,7 @@ func configTags(cfg map[string]any) []string {
 // ticketDelivery is the delivery of a create_ticket step for finding f.
 func ticketDelivery(cfg map[string]any, f *vulnerability.Finding) *automationdom.Delivery {
 	provider, _ := cfg["provider"].(string)
-	payload := map[string]any{"finding_id": f.ID().String(), "title": f.Title(), "severity": string(f.Severity())}
+	payload := map[string]any{"finding_id": f.ID().String(), "title": safetext.RedactSecrets(f.Title()), keySeverity: string(f.Severity())}
 	if strings.EqualFold(provider, "github") {
 		owner, _ := cfg["owner"].(string)
 		repo, _ := cfg["repo"].(string)

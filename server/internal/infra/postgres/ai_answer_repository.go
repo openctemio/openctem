@@ -178,7 +178,7 @@ func (r *AIAnswers) Questions(ctx context.Context, tenant, person shared.ID, sco
 			q                                                            aitriage.Question
 		)
 		if err := rows.Scan(&c.NeedsLook, &c.Working, &c.Finished, &finding, &run, &state, &asked, &ended, &suggested, &failure,
-			&q.Title, &q.Location, &q.Severity, &person, &name, &looked, &giver, &giverName, &q.Written); err != nil {
+			shown(&q.Title), &q.Location, &q.Severity, &person, &name, &looked, &giver, &giverName, &q.Written); err != nil {
 			return nil, c, fmt.Errorf("AI questions: %w", err)
 		}
 		if !finding.Valid {

@@ -39,6 +39,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/pagination"
+	"github.com/openctemio/openctem/server/pkg/safetext"
 
 	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
 )
@@ -196,7 +197,7 @@ func (s *VulnerabilityService) planGroupException(ctx context.Context, in GroupE
 		if err := s.assertFindingScope(ctx, f); err != nil {
 			return nil, nil, "", err
 		}
-		m.Title, m.Severity = f.Title(), string(f.Severity())
+		m.Title, m.Severity = safetext.RedactSecrets(f.Title()), string(f.Severity())
 		switch {
 		case approvalMoveError(ctx, cands, f, in.RequestedBy, status) != nil:
 			m.Skipped = GroupSkipCannotMove

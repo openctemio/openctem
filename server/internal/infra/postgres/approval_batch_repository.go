@@ -321,7 +321,7 @@ func (r *FindingApprovalRepository) BatchMembers(ctx context.Context, tenantID, 
 			aid, fid, st string
 			expires      sql.NullTime
 		)
-		if err := rows.Scan(&aid, &fid, &m.Title, &m.Severity, &st, &expires); err != nil {
+		if err := rows.Scan(&aid, &fid, shown(&m.Title), &m.Severity, &st, &expires); err != nil {
 			return nil, fmt.Errorf("scan group exception member: %w", err)
 		}
 		m.ApprovalID, _ = shared.IDFromString(aid)

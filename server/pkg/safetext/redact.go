@@ -6,6 +6,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/openctemio/openctem/server/pkg/codesecret"
 )
 
 // RedactionPlaceholder replaces every secret RedactSecrets finds.
@@ -127,13 +129,52 @@ var shapeKinds = []string{
 	"slack_token", "google_api_key", "google_oauth_token",
 }
 
-// RedactSecrets removes secret material from text before it leaves the
-// platform for a third-party system (Jira, GitHub issues). It is the one
-// redactor every ticket provider uses. Private key blocks are removed whole
-// (header, body and footer), so no line of the key survives. It replaces
-// exactly what FindSecrets finds.
-func RedactSecrets(text string) string {
-	spans := FindSecrets(text)
+// RedactSecrets removes secret material from text before somebody reads it: a
+// person in the web, a model, a ticket, a notice, a log. It is the one redactor
+// for words. Private key blocks are removed whole (header, body and footer), so
+// no line of the key survives. It replaces exactly what FindSecrets finds.
+func RedactSecrets(text string) string { return redact(text, FindSecrets(text)) }
+
+// RedactReceived is RedactSecrets for a text that is about to be stored in the
+// place of the original. What is hidden there is lost, so it hides only the
+// well-known forms; the rest is hidden by RedactSecrets when the text is shown.
+func RedactReceived(text string) string { return redact(text, FindReceived(text)) }
+
+// RedactValue is RedactSecrets for a value of a message or a record: a text, or
+// texts in a list or a map. Any other value is returned as it is.
+func RedactValue(v any) any {
+	switch t := v.(type) {
+	case string:
+		return RedactSecrets(t)
+	case []string:
+		out := make([]string, len(t))
+		for i, s := range t {
+			out[i] = RedactSecrets(s)
+		}
+		return out
+	case []any:
+		out := make([]any, len(t))
+		for i, e := range t {
+			out[i] = RedactValue(e)
+		}
+		return out
+	case map[string]any:
+		out := make(map[string]any, len(t))
+		for k, e := range t {
+			out[k] = RedactValue(e)
+		}
+		return out
+	case map[string]string:
+		out := make(map[string]string, len(t))
+		for k, s := range t {
+			out[k] = RedactSecrets(s)
+		}
+		return out
+	}
+	return v
+}
+
+func redact(text string, spans []SecretSpan) string {
 	if len(spans) == 0 {
 		return text
 	}
@@ -157,11 +198,30 @@ func RedactSecrets(text string) string {
 // secret: senders and readers drop them, which would make it whole again. The
 // text is searched as written and without them; the positions are always those
 // of text, and a span includes the hidden characters inside the value.
-func FindSecrets(text string) []SecretSpan {
-	spans, mayHide := find(text)
+func FindSecrets(text string) []SecretSpan { return findIn(text, true) }
+
+// FindReceived is FindSecrets for RedactReceived.
+func FindReceived(text string) []SecretSpan { return findIn(text, false) }
+
+// findIn finds the secrets in text; quoted also looks for the values in code
+// that the text quotes (codesecret.Values).
+func findIn(text string, quoted bool) []SecretSpan {
+	search := func(text string) ([]SecretSpan, bool) {
+		out, mayHide := find(text)
+		if quoted {
+			for _, v := range codesecret.Values(text) {
+				if strings.HasPrefix(text[v.Start:v.End], RedactionPlaceholder) {
+					continue // hidden before; find knows what may stand behind it
+				}
+				out = append(out, SecretSpan{Start: v.Start, End: v.End, Kind: kindCredential})
+			}
+		}
+		return out, mayHide
+	}
+	spans, mayHide := search(text)
 	if mayHide && strings.ContainsFunc(text, isHidden) {
 		seen, back := withoutHidden(text)
-		unhidden, _ := find(seen)
+		unhidden, _ := search(seen)
 		for _, s := range unhidden {
 			spans = append(spans, SecretSpan{Start: back.position(s.Start), End: back.position(s.End-1) + 1, Kind: s.Kind})
 		}
