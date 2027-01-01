@@ -14,6 +14,7 @@ internal/infra/postgres/ci_run_order.go pipelineNumberSQL quoted-verb 1 # code h
 internal/infra/postgres/ci_run_order.go plainBranchRunSQL quoted-verb 1 # an event name constant
 internal/infra/postgres/ci_scan_evidence.go sourceCases quote-literal 2 # finding source tables of the ingest package
 internal/infra/postgres/command_progress.go budgetSecondsSQL quoted-verb 1 # payload key names written at the call sites
+internal/infra/postgres/controller_lease_repository.go leftoverLeaseSQL quoted-verb 1 # the constant name prefix of background controller leases
 internal/infra/postgres/cve_corpus_chunks.go bundleCVEs quoted-verb 1 # a stream name constant and a column name
 internal/infra/postgres/cve_corpus_chunks.go bundleProducts quoted-verb 1 # a stream name constant and a column name
 internal/infra/postgres/dashboard_widget_repository.go baseWhere quoted-verb 2 # the all-zero id constant
