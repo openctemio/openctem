@@ -35,6 +35,18 @@ var (
 	// heartbeating every 30 s and polling every 5 s stay well inside).
 	v2ControlRatePerTenant  = 500.0
 	v2ControlBurstPerTenant = 1000
+	// Content reads (the desired list, a pack's index and its files) have a
+	// budget of their own, per sensor and per tenant: an update of a pack
+	// asks for one file per request, so on the read budget a large update is
+	// refused half way and takes the polls for jobs down with it.
+	v2ContentRatePerSensor  = 50.0
+	v2ContentBurstPerSensor = 300
+	v2ContentRatePerTenant  = 500.0
+	v2ContentBurstPerTenant = 1000
+	// Whole packs, per sensor: one request carries a whole pack, so the
+	// budget is small. Per tenant they count with the other content reads.
+	v2PackRatePerSensor  = 5.0
+	v2PackBurstPerSensor = 20
 )
 
 // sensorV2Budgets are the rate and concurrency budgets of the sensor
@@ -55,6 +67,10 @@ type sensorV2Budgets struct {
 	sharedPool *middleware.TenantConcurrencyLimiter
 	// control is the per-tenant control-plane budget.
 	control *middleware.TelemetryRateLimiter
+	// contentTenant, content and pack are the budgets of the content reads.
+	contentTenant *middleware.TelemetryRateLimiter
+	content       *middleware.TelemetryRateLimiter
+	pack          *middleware.TelemetryRateLimiter
 }
 
 func newSensorV2Budgets(tenantRateLimiter *middleware.TelemetryRateLimiter, log *logger.Logger) *sensorV2Budgets {
@@ -67,6 +83,10 @@ func newSensorV2Budgets(tenantRateLimiter *middleware.TelemetryRateLimiter, log 
 		perSensor:   middleware.NewTenantConcurrencyLimiter(IngestMaxConcurrentPerSensor),
 		sharedPool:  middleware.NewTenantConcurrencyLimiter(IngestMaxConcurrentPerTenant),
 		control:     middleware.NewTelemetryRateLimiter(v2ControlRatePerTenant, v2ControlBurstPerTenant, 10*time.Minute, log),
+
+		contentTenant: middleware.NewTelemetryRateLimiter(v2ContentRatePerTenant, v2ContentBurstPerTenant, 10*time.Minute, log),
+		content:       middleware.NewTelemetryRateLimiter(v2ContentRatePerSensor, v2ContentBurstPerSensor, 10*time.Minute, log),
+		pack:          middleware.NewTelemetryRateLimiter(v2PackRatePerSensor, v2PackBurstPerSensor, 10*time.Minute, log),
 	}
 }
 
@@ -193,11 +213,14 @@ func mountSensorV2(router Router, h *handler.SensorResultsV2Handler, ctl *handle
 			r.GET(protov2.SuppressionsPath, ctl.Suppressions, controlRead...)
 		}
 		if c := ctl.Content(); c != nil {
-			// Content delivery (research/139): reads on the control budget.
-			r.GET(protov2.ContentPath+"/desired", c.Desired, controlRead...)
-			r.GET(protov2.ContentPath+"/packs/{digest}", c.Pack, controlRead...)
-			r.GET(protov2.ContentPath+"/packs/{digest}/index", c.Index, controlRead...)
-			r.GET(protov2.ContentPath+"/packs/{digest}/files/{sha256}", c.File, controlRead...)
+			// Content delivery (docs/architecture/content-packs.md): budgets
+			// of its own, so an update never costs the sensor its polls.
+			contentRead := middleware.V2Throttle(b.contentTenant, b.content, nil, handler.SensorKey)
+			packRead := middleware.V2Throttle(b.contentTenant, b.pack, nil, handler.SensorKey)
+			r.GET(protov2.ContentPath+"/desired", c.Desired, contentRead)
+			r.GET(protov2.ContentPath+"/packs/{digest}", c.Pack, packRead)
+			r.GET(protov2.ContentPath+"/packs/{digest}/index", c.Index, contentRead)
+			r.GET(protov2.ContentPath+"/packs/{digest}/files/{sha256}", c.File, contentRead)
 		}
 		if f := ctl.FeedRelay(); f != nil {
 			// Feed relay (RFC-142): only the designated platform relay sensor

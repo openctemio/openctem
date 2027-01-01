@@ -32,9 +32,9 @@ var _ contentpack.Repository = (*ContentPackRepository)(nil)
 func (r *ContentPackRepository) GetBlob(ctx context.Context, tenantID shared.ID, digest string) (*contentpack.Blob, error) {
 	b := &contentpack.Blob{TenantID: tenantID, Digest: digest}
 	err := r.db.QueryRowContext(ctx, `
-		SELECT size_bytes, file_count, storage_key, created_at
+		SELECT size_bytes, file_count, storage_key, created_at, missing_since
 		FROM content_pack_blobs WHERE tenant_id = $1 AND digest = $2`,
-		tenantID.String(), digest).Scan(&b.SizeBytes, &b.FileCount, &b.StorageKey, &b.CreatedAt)
+		tenantID.String(), digest).Scan(&b.SizeBytes, &b.FileCount, &b.StorageKey, &b.CreatedAt, &b.MissingSince)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, contentpack.ErrNotFound
 	}
@@ -55,6 +55,35 @@ func (r *ContentPackRepository) CreateBlob(ctx context.Context, b *contentpack.B
 		return false, fmt.Errorf("create content pack blob: %w", err)
 	}
 	n, _ := res.RowsAffected()
+	return n == 1, nil
+}
+
+// MarkBlobMissing records that the archive at storageKey is gone.
+func (r *ContentPackRepository) MarkBlobMissing(ctx context.Context, tenantID shared.ID, digest, storageKey string, at time.Time) (bool, error) {
+	res, err := r.db.ExecContext(ctx, `
+		UPDATE content_pack_blobs SET missing_since = $4
+		WHERE tenant_id = $1 AND digest = $2 AND storage_key = $3 AND missing_since IS NULL`,
+		tenantID.String(), digest, storageKey, at)
+	return oneRow(res, err, "mark content pack blob missing")
+}
+
+// RestoreBlob records that the archive is there, now at newKey.
+func (r *ContentPackRepository) RestoreBlob(ctx context.Context, tenantID shared.ID, digest, oldKey, newKey string) (bool, error) {
+	res, err := r.db.ExecContext(ctx, `
+		UPDATE content_pack_blobs SET storage_key = $4, missing_since = NULL
+		WHERE tenant_id = $1 AND digest = $2 AND storage_key = $3`,
+		tenantID.String(), digest, oldKey, newKey)
+	return oneRow(res, err, "restore content pack blob")
+}
+
+func oneRow(res sql.Result, err error, what string) (bool, error) {
+	if err != nil {
+		return false, fmt.Errorf("%s: %w", what, err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("%s: %w", what, err)
+	}
 	return n == 1, nil
 }
 

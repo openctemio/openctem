@@ -4262,6 +4262,7 @@ func (s *Services) InitAuthServices(cfg *config.Config, repos *Repositories, log
 	// Initialize auth service
 	s.Auth = auth.NewAuthService(repos.User, repos.Session, repos.RefreshToken, repos.Tenant, s.Audit, cfg.Auth, log)
 	s.Auth.SetRoleService(s.Role)
+	s.Auth.SetEntryMarks(repos.EntryMarks)
 	// The sign-up policy (Console > Settings > Sign-up), a runtime switch below
 	// the deployment ceiling SIGNUP_MODE. The ceiling seeds it on the first
 	// start only; afterwards the console value wins, clamped to the ceiling.

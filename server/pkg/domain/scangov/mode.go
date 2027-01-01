@@ -2,7 +2,8 @@
 // docs/rfcs/RFC-073-scan-approval-governance.md): an organization's opt-in
 // rules for which scans need a person's approval before they run, the
 // approval requests on scan definitions, and the platform policy that can
-// force the setting for an organization.
+// set the least mode for an organization, never a lower one than its owner
+// chose.
 //
 // Off (the default) changes nothing: members with scan permission create and
 // run scans directly. On applies the organization's approval rules. Strict
@@ -71,37 +72,57 @@ func (m Mode) rank() int {
 }
 
 // PlatformPolicy is a platform administrator's setting for an organization's
-// scan approval: let the organization choose, or force a mode.
+// scan approval: let the organization choose, or set the least mode.
 type PlatformPolicy string
 
 // Platform policies.
 const (
 	// PolicyTenantControlled: the organization's owner chooses (default).
 	PolicyTenantControlled PlatformPolicy = "tenant_controlled"
-	// PolicyOff forces Off: no scan approval, and no scope-entry approvals.
-	PolicyOff PlatformPolicy = "off"
-	// PolicyOn forces at least On: the owner may still choose Strict.
+	// PolicyOn sets at least On: the owner may still choose Strict.
 	PolicyOn PlatformPolicy = "on"
-	// PolicyStrict forces Strict.
+	// PolicyStrict sets Strict, the strictest mode.
 	PolicyStrict PlatformPolicy = "strict"
 )
 
 // PlatformPolicyKey is the platform_settings key of the platform default.
 const PlatformPolicyKey = "scan_approval_policy"
 
-// ParsePlatformPolicy reads a platform policy.
+// policyOffLegacy forced Off over the owner's choice until the platform could
+// only set a least mode. Stored values and older clients still carry it; the
+// least mode Off is the owner's own choice.
+const policyOffLegacy = "off"
+
+// ParsePlatformPolicy reads a platform policy. "off" reads as
+// tenant_controlled.
 func ParsePlatformPolicy(s string) (PlatformPolicy, error) {
 	switch p := PlatformPolicy(strings.ToLower(strings.TrimSpace(s))); p {
-	case PolicyTenantControlled, PolicyOff, PolicyOn, PolicyStrict:
+	case PolicyTenantControlled, PolicyOn, PolicyStrict:
 		return p, nil
+	case policyOffLegacy:
+		return PolicyTenantControlled, nil
 	}
-	return "", fmt.Errorf("%w: policy must be tenant_controlled, off, on or strict", shared.ErrValidation)
+	return "", fmt.Errorf("%w: policy must be tenant_controlled, on or strict", shared.ErrValidation)
 }
 
 // Valid reports whether p is a known policy.
 func (p PlatformPolicy) Valid() bool {
-	_, err := ParsePlatformPolicy(string(p))
-	return err == nil && string(p) == strings.ToLower(strings.TrimSpace(string(p)))
+	switch p {
+	case PolicyTenantControlled, PolicyOn, PolicyStrict:
+		return true
+	}
+	return false
+}
+
+// Minimum is the least mode an organization may have under p.
+func (p PlatformPolicy) Minimum() Mode {
+	switch p {
+	case PolicyOn:
+		return ModeOn
+	case PolicyStrict:
+		return ModeStrict
+	}
+	return ModeOff
 }
 
 // Sources of an effective mode.
@@ -111,34 +132,25 @@ const (
 )
 
 // Effective is the mode in force for an organization whose owner chose
-// tenant under platform policy p, and who decided it. An unknown policy is
+// tenant under platform policy p, and who decided it: the stricter of the
+// owner's choice and the least mode the platform set. An unknown policy is
 // tenant_controlled (the platform reads fail closed upstream: they answer
 // the stored value or refuse).
 func Effective(tenant Mode, p PlatformPolicy) (Mode, string) {
 	tenant = tenant.Normalized()
-	switch p {
-	case PolicyOff:
-		return ModeOff, SourcePlatform
-	case PolicyStrict:
-		return ModeStrict, SourcePlatform
-	case PolicyOn:
-		if tenant.rank() < ModeOn.rank() {
-			return ModeOn, SourcePlatform
-		}
+	if p == PolicyStrict {
+		return ModeStrict, SourcePlatform // nothing else is left to choose
+	}
+	if least := p.Minimum(); tenant.rank() < least.rank() {
+		return least, SourcePlatform
 	}
 	return tenant, SourceOrganization
 }
 
 // TenantMayChoose reports whether the organization's owner may set m under
-// policy p (a forced policy refuses a change it would override).
+// policy p: any mode that is not below the least one.
 func TenantMayChoose(m Mode, p PlatformPolicy) bool {
-	switch p {
-	case PolicyOff, PolicyStrict:
-		return false
-	case PolicyOn:
-		return m.rank() >= ModeOn.rank()
-	}
-	return true
+	return m.rank() >= p.Minimum().rank()
 }
 
 // ScopeEntriesNeedApproval reports whether scope entries keep their RFC-054
@@ -160,9 +172,10 @@ func CeilingsChange(prev, next Mode) (changed, enforced bool) {
 	return TierCeilingsEnforced(prev) != enforced, enforced
 }
 
-// ErrModeForced refuses an owner's choice the platform policy overrides.
+// ErrModeForced refuses an owner's choice below the least mode the platform
+// set.
 var ErrModeForced = shared.NewDomainError("SCAN_APPROVAL_FORCED",
-	"your platform administrator sets scan approval for this organization", shared.ErrForbidden)
+	"your platform administrator requires a stricter scan approval mode for this organization", shared.ErrForbidden)
 
 // UnclassifiedMode is the unclassified-scans mode in force (RFC-054 §16):
 // the organization's setting ("off", "low_impact" or "full") in Off and On,

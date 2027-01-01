@@ -30,6 +30,9 @@ const RenotifyAfter = 24 * time.Hour
 // sensorsName is the row that stands for all sensors together.
 const sensorsName = "sensors"
 
+// contentPacksName is the row of the content packs' stored files.
+const contentPacksName = "content_packs"
+
 const (
 	// serviceHold is how long a service must stay down before it is told: one
 	// failed probe can be a restart.
@@ -209,13 +212,18 @@ func (w *Watcher) publish(s Snapshot) []check {
 
 func serviceCheck(sv Service) check {
 	ck := check{key: "service:" + sv.Name, subject: "Service " + sv.Name, hold: serviceHold}
-	if sv.Name == sensorsName {
+	switch sv.Name {
+	case sensorsName:
 		ck.subject = "Sensors"
+	case contentPacksName:
+		ck.subject = "Content packs"
 	}
 	switch {
 	case sv.OK:
 	case sv.Code == CodeUnreadable:
 		ck.unreadable = true
+	case sv.Code == CodeMissingFiles:
+		ck.level, ck.detail = sv.level(), fmt.Sprintf("the stored files of %d packs in use are missing", sv.Detail)
 	case sv.Name == sensorsName:
 		ck.level, ck.detail = LevelCritical, "every sensor is offline"
 	case sv.Code == CodeUnhealthy:

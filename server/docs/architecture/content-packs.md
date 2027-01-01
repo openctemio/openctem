@@ -68,6 +68,11 @@ Ingest stays in the API process, owner decision 2026-10-08. A separate process w
 
 Reading an archive back re-checks it against its digest. Tampered storage returns 500 and is never served.
 
+**Files that are gone.** When the stored archive no longer exists (a lost volume, a deleted object), the read answers 404 and the platform records since when. Other packs are served as before.
+- The console's Health page and the system watch show how many packs in use are affected, of the platform and of all organizations together, without naming any. Each check looks again at up to 20 of them and clears those that are back.
+- Uploading the same content again, under any free version, puts the archive back for every pack of that organization (or of the platform) that uses it.
+- A storage that does not answer is never recorded as lost files. An upload or a download then fails with 503 `FILE_STORAGE_UNAVAILABLE` and says that the storage does not answer; nothing is stored.
+
 ## Rule source snapshots
 
 A [rule source](content-sources.md) sync stores each snapshot as a pack of
@@ -128,7 +133,7 @@ Routes:
 
 ## Delivery to sensors
 
-Sensors get packs only from the platform, over the sensor channel (protocol v2 routes, also served in process for protocol v3), on the control read budget:
+Sensors get packs only from the platform, over the sensor channel (protocol v2 routes, also served in process for protocol v3):
 
 | Route | What |
 |---|---|
@@ -136,6 +141,16 @@ Sensors get packs only from the platform, over the sensor channel (protocol v2 r
 | `GET /api/v2/sensor/content/packs/{digest}` | The canonical archive. Immutable: `ETag` is the digest, `Cache-Control: immutable`, and `Range` is supported. |
 | `GET /api/v2/sensor/content/packs/{digest}/index` | The pack's files: `path`, `sha256`, `size`. |
 | `GET /api/v2/sensor/content/packs/{digest}/files/{sha256}` | One file of the pack. |
+
+These reads have budgets of their own, so an update never takes the polls for jobs down with it:
+
+| Budget | Rate | Burst |
+|---|---|---|
+| Desired list, index and single files, per sensor | 50/s | 300 |
+| Whole packs, per sensor | 5/s | 20 |
+| All content reads of one organization | 500/s | 1000 |
+
+Over a budget the answer is `429 rate-limited` with `Retry-After`. Shared sensors have no organization, so only the per-sensor budgets apply to them. The server's general limit per client address (`RATE_LIMIT_RPS`, `RATE_LIMIT_BURST`) applies before these, so sensors that share one address share it. The index and the hashes of a pack's files are computed once, when the pack is loaded, and kept with it in memory.
 
 - **What a sensor may read.** It reads only digests in its own desired set. Anything else is `404 content-not-found`: another organization's pack, a revoked one, an unknown digest, or a file that is not in the pack.
 - **Shared sensors.** A shared sensor (one that serves several organizations) may read the content routes, in the *instance* scope: the platform's `stable` packs and nothing else. An organization's pack is `404` for it whatever job it holds, so one copy of a platform pack serves every organization on the box and nothing of one organization's is ever cached there. Organization templates and rules never reach a shared sensor ([RFC-061](../rfcs/RFC-061-content-packs.md) §3.7, [RFC-100](../rfcs/RFC-100-shared-sensors.md) §8).

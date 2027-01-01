@@ -5,7 +5,8 @@ Design: [RFC-073](../rfcs/RFC-073-scan-approval-governance.md).
 An organization chooses how much human approval its scans need: **Off**
 (default), **On** (its approval rules decide) or **Strict** (the rules
 decide with two approvers and a justification, and scope entries keep
-their approvals). A platform administrator can force the mode.
+their approvals). A platform administrator can set the least mode; a stricter
+choice of the organization's owner always applies.
 
 ## Where things live
 
@@ -30,9 +31,41 @@ platform default (platform_settings)               ├─> policy ─┐
 owner's choice (tenants.settings.scan_governance.mode) ───────┘
 ```
 
-`tenant_controlled` takes the owner's choice; `off` and `strict` force it;
-`on` raises Off to On. Any read error: scope entries count as Strict, a
-run is refused.
+The mode in force is the stricter of the owner's choice and the least mode of
+the policy: `tenant_controlled` has none, `on` raises Off to On, `strict`
+leaves Strict only. The policy never lowers what the owner chose. Any read
+error: scope entries count as Strict, a run is refused.
+
+### Organizations the platform used to keep off
+
+The policy once had a value `off` that kept approval off over the owner's
+choice. A stored `off`, and `off` sent by an older client, now read as
+`tenant_controlled`; stored rows are not rewritten.
+
+Applying the owners' choices at the upgrade would have stopped scans without
+warning, so the migration holds each organization whose owner had chosen On or
+Strict under `off`: `tenants.scan_approval_held_until`, 14 days ahead.
+
+```
+upgrade ── held until day 14: mode Off (or the least mode, if one is set)
+  day 0   every owner told in the app and by e-mail
+  day 11  told again
+  day 14  the owner's choice applies; written to the organization's audit log
+  any day the owner saves a mode ──> it applies at once and the hold ends
+```
+
+`internal/app/scanpolicy/hold.go` compares the time on every read, so the end
+does not depend on the hourly `scan-approval-hold` controller, which sends the
+notices, records the end and brings the signer's tier ceilings in line. Each
+owner and each way (app, e-mail) is recorded on its own
+(`tenants.scan_approval_hold_told`): one that fails does not stop the others,
+and the next run sends only what failed. A hold that cannot be read is an
+error (fail closed). Nothing in the product starts or extends a hold.
+`choice_applies_at` in both settings responses gives the date.
+
+Signed tier ceilings: until the controller has run after the end of a hold (at most an hour),
+the signer's copy still allows what Off allowed; the server already refuses
+under Strict.
 
 ## Rules
 
@@ -96,8 +129,8 @@ intensity and rules allow); the change still goes to the signer ledger
 (labelled `scan_approval:<mode>`, `policy_required_approvals: 0`, with
 `set_tier_ceilings: false`). In Strict the RFC-054 §7 approvals and the
 entries' `max_tier` apply and the signer checks both. Operators who want
-recorded approvals for every organization set the signer floors and force
-Strict.
+recorded approvals for every organization set the signer floors and make
+Strict the least mode.
 
 Rows left pending from a time an organization was in Strict are put into
 effect by the `scope-pending-settle` controller once its mode is Off or On

@@ -940,12 +940,12 @@ export interface KeyInventory {
 /** GET /admin/system: service health, storage, backup, certificates and version (any admin role, read-only; RFC-114). */
 export interface AdminSystem {
   services: {
-    name: 'api' | 'postgres' | 'redis' | 'web' | 'gateway' | 'sensors'
+    name: 'api' | 'postgres' | 'redis' | 'web' | 'gateway' | 'sensors' | 'content_packs'
     configured: boolean
     ok: boolean
     latency_ms: number
-    code?: 'unreachable' | 'unhealthy' | 'unreadable'
-    /** Connected (online) sensors for the sensors row. */
+    code?: 'unreachable' | 'unhealthy' | 'unreadable' | 'missing_files'
+    /** Online sensors, or content packs without their stored files, by row. */
     detail?: number
   }[]
   storage: {

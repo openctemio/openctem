@@ -84,6 +84,19 @@ describe('installation health strip', () => {
     }
   })
 
+  it('does not call content packs without files a service that is not answering', () => {
+    const sys = system()
+    sys.services.push({
+      name: 'content_packs',
+      configured: true,
+      ok: false,
+      latency_ms: 0,
+      code: 'missing_files',
+      detail: 2,
+    })
+    expect(tile(buildHealthTiles(overview(), sys), 'services').tone).toBe('success')
+  })
+
   it('counts only configured services and leaves sensors to their own tile', () => {
     const ok = tile(buildHealthTiles(overview(), system()), 'services')
     expect(ok).toMatchObject({ tone: 'success', vars: { count: 3 } })

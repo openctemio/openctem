@@ -43,8 +43,11 @@ export function buildHealthTiles(o: AdminOverview, sys: AdminSystem): HealthTile
 }
 
 function servicesTile(sys: AdminSystem): HealthTile {
-  // The sensors row has its own tile; it is not a service an operator restarts.
-  const checked = sys.services.filter((s) => s.configured && s.name !== 'sensors')
+  // Not services an operator restarts: sensors have their own tile, content
+  // packs their own line under "Needs attention".
+  const checked = sys.services.filter(
+    (s) => s.configured && s.name !== 'sensors' && s.name !== 'content_packs'
+  )
   const down = checked.filter((s) => !s.ok)
   const base = {
     key: 'services',

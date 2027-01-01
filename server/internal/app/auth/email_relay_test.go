@@ -154,7 +154,7 @@ func TestAccountSetupLink_NeverUsesOrganizationRelay(t *testing.T) {
 func TestEmailService_EveryMailMethodIsClassified(t *testing.T) {
 	accountSecurity := []string{
 		"NotifyEmailRelayStopped", "NotifyIdentityLinked", "NotifyIdentityUnlinked", "NotifyMFADisabled", "NotifyMFAEnabled", "NotifyMFAReplaced", "NotifyOwnershipTransfer", "NotifyPasswordChanged",
-		"NotifyRecoveryCodeUsed", "NotifySAMLCertificateExpiry", "NotifySSOChangePending", "NotifySSOConnectionChanged", "NotifySSODraftWaiting", "NotifySupportAccess",
+		"NotifyRecoveryCodeUsed", "NotifySAMLCertificateExpiry", "NotifySSOChangePending", "NotifySSOConnectionChanged", "NotifySSODraftWaiting", "NotifyScanApprovalHold", "NotifySupportAccess",
 		"SendDomainManagedEmail", "SendPasswordChangedEmail", "SendPasswordResetEmail", "SendVerificationEmail",
 		"SendWelcomeEmail",
 		// A code that sets up an authenticator, and the notice that the

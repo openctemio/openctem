@@ -39,6 +39,7 @@
   "errors.DISCOVERY_RUN_TOO_SOON": "This stage was run less than a minute ago. Try again shortly.",
   "errors.DRAFT_CHANGED": "Someone just changed this setup. Reload and check it again. Nothing changed.",
   "errors.DRAFT_EXISTS": "A setup for this provider is already being prepared. Open it instead. Nothing changed.",
+  "errors.FILE_STORAGE_UNAVAILABLE": "The file storage does not answer. Try again in a minute; if it keeps failing, tell your administrator.",
   "errors.FORBIDDEN": "You do not have permission to do this.",
   "errors.FULL_DATA_ACCESS_REQUIRED": "This changes findings of the whole organization, so it needs a role with access to all data.",
   "errors.IDEMPOTENCY_KEY_REUSED": "This idempotency key was already used for a different request.",

@@ -176,12 +176,49 @@ func (s *Service) Upload(ctx context.Context, in UploadInput, actx auditapp.Audi
 	return p, nil
 }
 
+// restoreBlob puts the archive back when the stored blob has lost its file;
+// otherwise the blob stays as it is.
+func (s *Service) restoreBlob(ctx context.Context, tid shared.ID, b *dom.Blob, arc *dom.Archive) (*dom.Blob, error) {
+	gone, err := archiveGone(ctx, s.store, tid.String(), b.StorageKey)
+	if err != nil {
+		return nil, err
+	}
+	if !gone {
+		if b.MissingSince != nil {
+			if _, err := s.repo.RestoreBlob(ctx, tid, b.Digest, b.StorageKey, b.StorageKey); err != nil {
+				return nil, err
+			}
+		}
+		return b, nil
+	}
+	name := strings.TrimPrefix(arc.Digest, "sha256:") + ".tar"
+	key, err := s.store.Upload(ctx, tid.String(), name, "application/x-tar", bytes.NewReader(arc.Canonical))
+	if err != nil {
+		return nil, storageError("store content pack", err)
+	}
+	restored, err := s.repo.RestoreBlob(ctx, tid, b.Digest, b.StorageKey, key)
+	if err != nil || !restored {
+		// A concurrent upload restored it first (or the row failed): ours is
+		// unused.
+		if derr := s.store.Delete(ctx, tid.String(), key); derr != nil {
+			s.logger.Warn("failed to delete an unused content pack object", "error", derr)
+		}
+		if err != nil {
+			return nil, err
+		}
+		return s.repo.GetBlob(ctx, tid, b.Digest)
+	}
+	b.StorageKey, b.MissingSince = key, nil
+	s.logger.Info("missing content pack files restored", "digest", b.Digest)
+	return b, nil
+}
+
 // storeBlob stores the canonical archive once per tenant and digest. room is
 // the bytes the tenant may still add (zero or negative: none).
 func (s *Service) storeBlob(ctx context.Context, tid shared.ID, arc *dom.Archive, room int64) (*dom.Blob, error) {
 	b, err := s.repo.GetBlob(ctx, tid, arc.Digest)
 	if err == nil {
-		return b, nil
+		return s.restoreBlob(ctx, tid, b, arc)
 	}
 	if !errors.Is(err, dom.ErrNotFound) {
 		return nil, err
@@ -192,7 +229,7 @@ func (s *Service) storeBlob(ctx context.Context, tid shared.ID, arc *dom.Archive
 	name := strings.TrimPrefix(arc.Digest, "sha256:") + ".tar"
 	key, err := s.store.Upload(ctx, tid.String(), name, "application/x-tar", bytes.NewReader(arc.Canonical))
 	if err != nil {
-		return nil, fmt.Errorf("store content pack: %w", err)
+		return nil, storageError("store content pack", err)
 	}
 	b = &dom.Blob{TenantID: tid, Digest: arc.Digest, SizeBytes: arc.Size(), FileCount: len(arc.Files), StorageKey: key, CreatedAt: s.now().UTC()}
 	created, err := s.repo.CreateBlob(ctx, b)
@@ -365,20 +402,36 @@ func (s *Service) Archive(ctx context.Context, tenantID, id string) (*dom.Pack, 
 	if err != nil {
 		return nil, nil, err
 	}
-	rc, _, err := s.store.Download(ctx, p.TenantID.String(), b.StorageKey)
+	data, err := readArchive(ctx, s.store, p.TenantID.String(), b.StorageKey, b.SizeBytes)
 	if err != nil {
-		return nil, nil, fmt.Errorf("read content pack: %w", err)
+		if errors.Is(err, dom.ErrFilesMissing) {
+			s.noteMissing(ctx, p, b)
+		}
+		return nil, nil, err
 	}
-	defer rc.Close()
-	data, err := io.ReadAll(io.LimitReader(rc, b.SizeBytes+1))
-	if err != nil {
-		return nil, nil, fmt.Errorf("read content pack: %w", err)
+	if b.MissingSince != nil {
+		if _, err := s.repo.RestoreBlob(ctx, p.TenantID, b.Digest, b.StorageKey, b.StorageKey); err != nil {
+			s.logger.Warn("content pack files are back but still recorded as missing", "pack_id", p.ID.String(), "error", err)
+		}
 	}
 	if _, err := dom.ReadCanonical(data, p.Digest); err != nil {
 		s.logger.Error("stored content pack does not match its digest", "pack_id", p.ID.String(), "digest", p.Digest)
 		return nil, nil, fmt.Errorf("%w: stored content pack is corrupt", shared.ErrInternal)
 	}
 	return p, data, nil
+}
+
+// noteMissing records, once, that a pack's archive is gone, so the platform
+// administrator sees it (the Health page) and the log says it one time.
+func (s *Service) noteMissing(ctx context.Context, p *dom.Pack, b *dom.Blob) {
+	first, err := s.repo.MarkBlobMissing(ctx, p.TenantID, b.Digest, b.StorageKey, s.now().UTC())
+	if err != nil {
+		s.logger.Warn("missing content pack files not recorded", "pack_id", p.ID.String(), "error", err)
+	}
+	if first {
+		s.logger.Error("the files of a content pack are missing from the storage; upload the same content again to restore them",
+			"pack_id", p.ID.String(), "digest", b.Digest)
+	}
 }
 
 // SigningKey is the tenant's content-signing public key (base64) and its id,

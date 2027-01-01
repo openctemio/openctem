@@ -32,9 +32,9 @@ var _ contentpack.PlatformRepository = (*PlatformContentPackRepository)(nil)
 func (r *PlatformContentPackRepository) GetBlob(ctx context.Context, digest string) (*contentpack.Blob, error) {
 	b := &contentpack.Blob{Digest: digest}
 	err := r.db.QueryRowContext(ctx, `
-		SELECT size_bytes, file_count, storage_key, created_at
+		SELECT size_bytes, file_count, storage_key, created_at, missing_since
 		FROM platform_content_pack_blobs WHERE digest = $1`, digest).
-		Scan(&b.SizeBytes, &b.FileCount, &b.StorageKey, &b.CreatedAt)
+		Scan(&b.SizeBytes, &b.FileCount, &b.StorageKey, &b.CreatedAt, &b.MissingSince)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, contentpack.ErrNotFound
 	}
@@ -55,6 +55,78 @@ func (r *PlatformContentPackRepository) CreateBlob(ctx context.Context, b *conte
 	}
 	n, _ := res.RowsAffected()
 	return n == 1, nil
+}
+
+// MarkBlobMissing records that the archive at storageKey is gone.
+func (r *PlatformContentPackRepository) MarkBlobMissing(ctx context.Context, digest, storageKey string, at time.Time) (bool, error) {
+	res, err := r.db.ExecContext(ctx, `
+		UPDATE platform_content_pack_blobs SET missing_since = $3
+		WHERE digest = $1 AND storage_key = $2 AND missing_since IS NULL`, digest, storageKey, at)
+	return oneRow(res, err, "mark platform content pack blob missing")
+}
+
+// RestoreBlob records that the archive is there, now at newKey.
+func (r *PlatformContentPackRepository) RestoreBlob(ctx context.Context, digest, oldKey, newKey string) (bool, error) {
+	res, err := r.db.ExecContext(ctx, `
+		UPDATE platform_content_pack_blobs SET storage_key = $3, missing_since = NULL
+		WHERE digest = $1 AND storage_key = $2`, digest, oldKey, newKey)
+	return oneRow(res, err, "restore platform content pack blob")
+}
+
+// MissingFiles lists the recorded missing archives of active packs, the
+// platform's and every organization's: the operator's own view, of which
+// the platform console shows only the count.
+func (r *PlatformContentPackRepository) MissingFiles(ctx context.Context, limit int) ([]contentpack.MissingFile, int, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT tenant_id, digest, storage_key, count(*) OVER ()
+		FROM (
+			SELECT b.tenant_id::text AS tenant_id, b.digest, b.storage_key, b.missing_since
+			FROM content_pack_blobs b
+			WHERE b.missing_since IS NOT NULL AND EXISTS (
+				SELECT 1 FROM content_packs p
+				WHERE p.tenant_id = b.tenant_id AND p.digest = b.digest AND p.status = 'active')
+			UNION ALL
+			SELECT '', b.digest, b.storage_key, b.missing_since
+			FROM platform_content_pack_blobs b
+			WHERE b.missing_since IS NOT NULL AND EXISTS (
+				SELECT 1 FROM platform_content_packs p
+				WHERE p.digest = b.digest AND p.status = 'active')
+		) m
+		ORDER BY missing_since, tenant_id, digest LIMIT $1`, limit)
+	if err != nil {
+		return nil, 0, fmt.Errorf("list missing content pack files: %w", err)
+	}
+	defer rows.Close()
+	var (
+		out   []contentpack.MissingFile
+		total int
+	)
+	for rows.Next() {
+		var (
+			f      contentpack.MissingFile
+			tenant string
+		)
+		if err := rows.Scan(&tenant, &f.Digest, &f.StorageKey, &total); err != nil {
+			return nil, 0, fmt.Errorf("scan missing content pack file: %w", err)
+		}
+		if tenant != "" {
+			if f.TenantID, err = shared.IDFromString(tenant); err != nil {
+				return nil, 0, fmt.Errorf("scan missing content pack file: %w", err)
+			}
+		}
+		out = append(out, f)
+	}
+	return out, total, rows.Err()
+}
+
+// ClearMissing forgets the record of an archive that is there again.
+func (r *PlatformContentPackRepository) ClearMissing(ctx context.Context, f contentpack.MissingFile) error {
+	if f.TenantID.IsZero() {
+		_, err := r.RestoreBlob(ctx, f.Digest, f.StorageKey, f.StorageKey)
+		return err
+	}
+	_, err := (&ContentPackRepository{db: r.db}).RestoreBlob(ctx, f.TenantID, f.Digest, f.StorageKey, f.StorageKey)
+	return err
 }
 
 // Create stores a platform pack.

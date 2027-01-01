@@ -126,6 +126,22 @@ func TestWatcherTellsWhenEverySensorIsOffline(t *testing.T) {
 	}
 }
 
+func TestWatcherTellsAboutContentPacksWithoutFiles(t *testing.T) {
+	b := newBench(t)
+	missing := int64(2)
+	b.deps.MissingContentFiles = func(context.Context) (int64, error) { return missing, nil }
+	b.start()
+	b.after(0)
+	b.after(5 * time.Minute)
+	b.told(1, "two packs lost their files")
+	if s := b.n.subjects[0]; !strings.Contains(s, "WARNING") || !strings.Contains(s, "Content packs") || !strings.Contains(s, "2 packs") {
+		t.Fatalf("subject = %q", s)
+	}
+	missing = 0
+	b.after(5 * time.Minute)
+	b.told(1, "the files are back")
+}
+
 func TestWatcherTellsAboutAFailedBackupRun(t *testing.T) {
 	b := newBench(t)
 	b.cfg.BackupStatusFile = b.goodBackup(2*time.Hour, 1)
@@ -219,6 +235,11 @@ func TestWatcherTellsWhenACheckStopsBeingReadable(t *testing.T) {
 			}
 			b.cfg.StoragePaths = []NamedPath{{"data", d}}
 			return func() { _ = os.Remove(d) }
+		},
+		"content packs": func(b *bench) func() {
+			var err error
+			b.deps.MissingContentFiles = func(context.Context) (int64, error) { return 0, err }
+			return func() { err = errors.New("no answer") }
 		},
 		"sensors": func(b *bench) func() {
 			var err error

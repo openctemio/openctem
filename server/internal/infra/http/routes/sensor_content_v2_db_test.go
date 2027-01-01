@@ -441,6 +441,100 @@ func TestSensorContentV2_TrafficThreeSensorsTwoRuns(t *testing.T) {
 	}
 }
 
+// hello asks for the protocol's hello, which is on the budget the poll for
+// jobs is on.
+func (h *contentHarness) hello(key string) *http.Response {
+	h.t.Helper()
+	req, _ := http.NewRequestWithContext(context.Background(), http.MethodGet, h.srv.URL+protov2.PathPrefix+"/hello", nil)
+	req.Header.Set("Authorization", "Bearer "+key)
+	req.Header.Set("User-Agent", "openctem-sdk-go/0.9.0 (openctemio-sensor/0.5.0)")
+	resp, err := h.srv.Client().Do(req)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	return resp
+}
+
+// A sensor that reads 200 changed files one after another, as an update of a
+// pack does, gets all of them, and still polls for its jobs meanwhile.
+func TestSensorContentV2_LargeUpdateLeavesPollingAlone(t *testing.T) {
+	h := newContentHarness(t)
+	a := h.tenant()
+	key := h.sensorKey(a)
+	const files, pollEvery = 200, 20
+	p := h.upload(a, "1.0.0", words(files, nil))
+	_, raw := h.get(key, "/packs/"+p.Digest+"/index")
+	var idx []contentpackapp.IndexEntry
+	if err := json.Unmarshal(raw, &idx); err != nil || len(idx) != files {
+		t.Fatalf("index of %d files: %v", len(idx), err)
+	}
+	var polls, pollsRefused, filesRefused int
+	start := time.Now()
+	for i, e := range idx {
+		resp, b := h.get(key, "/packs/"+p.Digest+"/files/"+e.SHA256)
+		if resp.StatusCode == http.StatusTooManyRequests {
+			filesRefused++
+		} else if sum := sha256.Sum256(b); resp.StatusCode != http.StatusOK || hex.EncodeToString(sum[:]) != e.SHA256 {
+			t.Fatalf("file %d: %d", i, resp.StatusCode)
+		}
+		if i%pollEvery == pollEvery-1 {
+			polls++
+			if h.hello(key).StatusCode == http.StatusTooManyRequests {
+				pollsRefused++
+			}
+		}
+	}
+	t.Logf("LARGE UPDATE %d files in %s: refused %d; polls meanwhile %d, refused %d",
+		files, time.Since(start).Round(time.Millisecond), filesRefused, polls, pollsRefused)
+	if filesRefused != 0 || pollsRefused != 0 {
+		t.Fatalf("refused: %d of %d files, %d of %d polls", filesRefused, files, pollsRefused, polls)
+	}
+}
+
+// Content reads are bounded too, for a sensor and for its organization; the
+// refusal says when to come back and costs the poll for jobs nothing.
+func TestSensorContentV2_ContentReadsAreBounded(t *testing.T) {
+	defer func(r float64, b int, tr float64, tb int) {
+		v2ContentRatePerSensor, v2ContentBurstPerSensor, v2ContentRatePerTenant, v2ContentBurstPerTenant = r, b, tr, tb
+	}(v2ContentRatePerSensor, v2ContentBurstPerSensor, v2ContentRatePerTenant, v2ContentBurstPerTenant)
+	v2ContentRatePerSensor, v2ContentBurstPerSensor = 0.001, 3
+	v2ContentRatePerTenant, v2ContentBurstPerTenant = 0.001, 5
+	h := newContentHarness(t)
+	a, b := h.tenant(), h.tenant()
+	first, second, other := h.sensorKey(a), h.sensorKey(a), h.sensorKey(b)
+	count := func(key string, n int) (ok int) {
+		for range n {
+			resp, _ := h.get(key, "/desired")
+			switch resp.StatusCode {
+			case http.StatusOK:
+				ok++
+			case http.StatusTooManyRequests:
+				if resp.Header.Get("Retry-After") == "" {
+					t.Fatal("a refusal without Retry-After")
+				}
+			default:
+				t.Fatalf("desired: %d", resp.StatusCode)
+			}
+		}
+		return ok
+	}
+	if n := count(first, 3); n != 3 {
+		t.Fatalf("a sensor got %d reads, want its own 3", n)
+	}
+	if n := count(second, 4); n != 2 {
+		t.Fatalf("the organization's second sensor got %d reads, want the 2 that are left", n)
+	}
+	if n := count(other, 3); n != 3 {
+		t.Fatalf("another organization's sensor got %d reads, want 3", n)
+	}
+	for _, key := range []string{first, second} {
+		if got := h.hello(key).StatusCode; got != http.StatusOK {
+			t.Fatalf("poll after refused content reads: %d", got)
+		}
+	}
+}
+
 // sharedSensorKey creates a shared sensor (scope instance, no tenant).
 func (h *contentHarness) sharedSensorKey() string {
 	h.t.Helper()

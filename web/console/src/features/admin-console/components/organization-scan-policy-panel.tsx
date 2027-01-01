@@ -3,6 +3,7 @@
 import { Skeleton } from '@/components/ui/skeleton'
 import { useTranslation } from '@/context/i18n-provider'
 import { ErrorState } from '@/features/shared'
+import { formatDateTime } from '@/lib/app-locale'
 import { saveScanPolicyOrganization, useScanPolicyOrganization } from '../api/use-scan-policy'
 import { ScanPolicyForm, useScanPolicyText } from './scan-policy-form'
 
@@ -33,6 +34,14 @@ export function OrganizationScanPolicyPanel({
   return (
     <ScanPolicyForm
       title={t('admin.scanPolicy.orgTitle', 'Scan approval')}
+      note={
+        data.choice_applies_at &&
+        t(
+          'admin.scanPolicy.held',
+          'The platform used to keep scan approval off here. The owner’s choice applies on {date}.',
+          { date: formatDateTime(data.choice_applies_at) }
+        )
+      }
       description={t(
         'admin.scanPolicy.orgDesc',
         'In force: {mode} (policy: {policy}, {source}). The organization’s administrators are told when it changes.',

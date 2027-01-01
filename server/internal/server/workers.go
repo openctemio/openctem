@@ -986,7 +986,7 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 	// backups and expiring certificates set metrics and are told to the
 	// platform administrators. It changes nothing.
 	if deps.DB != nil {
-		sys := newSystemCollector(cfg, deps.DB, deps.PingRedis, svc.VersionCheck, svc.OutboundProxy)
+		sys := newSystemCollector(cfg, deps.DB, deps.PingRedis, svc.VersionCheck, svc.OutboundProxy, svc.PlatformContentPacks)
 		watcher := systemstatus.NewWatcher(sys, adminDeliverer(svc), settingsRepo(repos),
 			cfg.System.WatchInterval, log)
 		// Sensors silent for a day: each organization's administrators are told
@@ -1063,6 +1063,11 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 		// Scope rows left pending where approvals are no longer required
 		// take effect through the signer's ledger (RFC-073 §6).
 		w.ControllerManager.Register(controller.NewScopePendingController(svc.Scope, 0))
+	}
+	// Organizations the platform kept off against their owner's choice: tell
+	// the owners, then let the choice apply (docs/architecture/scan-approval.md).
+	if svc.ScanPolicy != nil {
+		w.ControllerManager.Register(controller.NewScanApprovalHoldController(svc.ScanPolicy, 0))
 	}
 
 	// Each sweep runs only while a platform sensor serves CT lookups (the

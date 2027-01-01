@@ -221,8 +221,17 @@ function HostSections({ s, o }: { s: AdminSystem; o?: AdminOperations }) {
     if (!sv.configured)
       return { tone: 'muted', label: t('admin.system.notConfigured', 'Not configured') }
     if (sv.ok) return { tone: 'success', label: t('admin.system.ok', 'OK') }
+    if (sv.code === 'missing_files')
+      return {
+        tone: 'warning',
+        label: t(
+          'admin.system.code.missing_files',
+          '{count, plural, one {Files of # pack missing} other {Files of # packs missing}}',
+          { count: sv.detail ?? 0 }
+        ),
+      }
     return {
-      tone: 'destructive',
+      tone: sv.name === 'content_packs' ? 'warning' : 'destructive',
       label: t(`admin.system.code.${sv.code ?? 'unreachable'}`, sv.code ?? 'unreachable'),
     }
   }

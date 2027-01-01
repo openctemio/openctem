@@ -844,7 +844,7 @@ Fix the rule and run `deploy/observability/test/check-config.sh`.
 ## Built-in Health page (no monitoring stack needed)
 
 The platform console's **Monitoring > Health** page (`/health` on the console's
-site, every platform administrator role, read-only) shows service health, free space of the
+site, every platform administrator role, read-only) shows service health, content packs without their files, free space of the
 configured data volumes, the database size, the last successful backup,
 certificate expiry and the running version. A watcher checks the same values
 every `SYSTEM_WATCH_INTERVAL` (5 minutes), sets the metrics below, and tells
@@ -872,6 +872,7 @@ meanwhile do not count: a standing warning is sent once more.
 | Last backup run | failed | - |
 | Service (Redis, web app, gateway) | - | no answer for 2 minutes |
 | Sensors | - | every sensor offline for 2 minutes |
+| Content packs in use | their stored files are missing | - |
 | A check that gave a value before | no value for 10 minutes | - |
 
 One sensor silent for more than 24 hours is reported to the platform
