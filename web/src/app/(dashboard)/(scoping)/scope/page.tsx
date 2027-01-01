@@ -239,13 +239,7 @@ export default function ScopePage() {
         ] satisfies MetricStripItem[])
       : []),
   ]
-  const undecided = notDecidedText(
-    t,
-    notDecidedMode(
-      (settings as { unclassified_scans_effective?: string } | undefined)
-        ?.unclassified_scans_effective
-    )
-  )
+  const undecided = notDecidedText(t, notDecidedMode(settings))
 
   const addLabel = isRequest
     ? t('scope.entry.titleRequest', 'Request access')
@@ -341,6 +335,7 @@ export default function ScopePage() {
             onPagination={onPagination}
             emptyAction={
               <ScopeOnboarding
+                notDecided={undecided.label}
                 activeProof={settings?.active_proof}
                 canAdd={canAdd}
                 onAdd={() => setAddOpen(true)}

@@ -74,8 +74,10 @@ describe('ScopeCheckList', () => {
     )
     const rows = screen.getAllByRole('listitem')
     expect(rows[0]).toHaveTextContent('promo.net')
-    // In neither list: light checks by default, never "Refused".
-    expect(rows[0]).toHaveTextContent('Not decided: light checks only')
+    // In neither list: never "Refused", and no mode is claimed before the
+    // server says which one applies.
+    expect(rows[0]).toHaveTextContent('Not decided')
+    expect(rows[0]).not.toHaveTextContent('light checks')
     expect(rows[0]).not.toHaveTextContent('Not in scope')
     expect(within(rows[0]).queryByLabelText('Refused')).toBeNull()
     expect(within(rows[0]).getByLabelText('Not decided')).toBeInTheDocument()
@@ -177,10 +179,25 @@ describe('ScopeCheckList', () => {
       `/assets/${ASSET}`
     )
   })
-  it('a target in neither list follows the Not decided setting in force', async () => {
+  it.each([
+    // Self-hosted: every sensor runs full checks under the low-impact setting.
+    [{ own_sensors: 'full' }, 'Not decided: full checks', 'Full checks.'],
+    [
+      { own_sensors: 'full', platform_sensors: 'low_impact' },
+      'Not decided: checks depend on the sensor',
+      'Shared platform sensors run light checks only. Your own sensors run full checks.',
+    ],
+    [{ own_sensors: 'full', platform_sensors: 'full' }, 'Not decided: full checks', 'Full checks.'],
+    [
+      { own_sensors: 'off', platform_sensors: 'off' },
+      'Not decided: watched only',
+      'Watched only, never scanned.',
+    ],
+  ])('a target in neither list says what really happens: %j', async (scans, label, hint) => {
     api.get.mockResolvedValue({
       unclassified_scans: 'low_impact',
-      unclassified_scans_effective: 'off',
+      unclassified_scans_effective: 'low_impact',
+      not_decided_scans: scans,
     })
     wrap(
       <ScopeCheckList
@@ -188,8 +205,13 @@ describe('ScopeCheckList', () => {
       />
     )
     const row = await screen.findByTestId('scope-check-not-decided')
-    await waitFor(() => expect(row).toHaveTextContent('Not decided: watched only'))
-    expect(row).toHaveTextContent('Watched only, never scanned.')
+    await waitFor(() => expect(row).toHaveTextContent(label))
+    expect(row).toHaveTextContent(hint)
+  })
+
+  it('an allowed target no entry covers is not called private', () => {
+    expect(viaText({ kind: 'undecided' })).toBe('Not decided: allowed by your setting')
+    expect(viaText({ kind: 'internal' })).toBe('Private target: routed by its scan zone')
   })
 })
 

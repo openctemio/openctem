@@ -303,6 +303,7 @@ type MCPHandler struct {
 	// check_scope (SetScopeCheck).
 	scopeTargets  scopeauth.Targets
 	scopeRoots    scopeauth.Roots
+	scopeGate     mcpScopeGate
 	scopePrograms mcpProgramMembers
 	scopeLimiter  *tenantRateLimiter
 	// unknownNames bounds the audit entries of calls that name no tool.

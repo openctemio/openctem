@@ -210,7 +210,10 @@ export function nextStep(
     return {
       key: 'scope',
       title: t('scoping.next.scope.title', 'Add what you own'),
-      why: t('scoping.next.scope.why', 'Scans run only on what is in scope.'),
+      why: t(
+        'scoping.next.scope.why',
+        'Add the domains and addresses you own, so scans test them fully.'
+      ),
       action: { label: t('scoping.next.scope.action', 'Add'), href: '/scope' },
     }
   }

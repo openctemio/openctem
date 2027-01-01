@@ -710,9 +710,9 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 			mcpSettings.SetActGroups(mcpHandler.ActGroups)
 		}
 	}
-	if mcpHandler != nil && svc.Scope != nil {
-		// check_scope answers from the same scope authority a scan asks.
-		mcpHandler.SetScopeCheck(svc.Scope, postgres.NewVerifiedDomainNameRepository(deps.DB), svc.BountyProgram)
+	if mcpHandler != nil && svc.Scope != nil && svc.Scan != nil {
+		// check_scope answers from the same scope authority and gate a scan asks.
+		mcpHandler.SetScopeCheck(svc.Scope, postgres.NewVerifiedDomainNameRepository(deps.DB), svc.BountyProgram, svc.Scan)
 	}
 	mcpDiscovery := newMCPDiscovery(cfg, log)
 	if mcpHandler != nil {
@@ -1224,6 +1224,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	handlers.Scope.SetHiddenPrograms(svc.BountyProgram)
 	if svc.Scan != nil && svc.ActiveGate != nil {
 		handlers.Scope.SetDryRun(svc.Scan, svc.ActiveGate)
+		handlers.Scope.SetNotDecidedReader(svc.ActiveGate)
 	}
 	handlers.Tool.SetAuditService(svc.Audit)
 	// Configuration changes audited with a before/after diff.

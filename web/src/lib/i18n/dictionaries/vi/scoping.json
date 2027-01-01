@@ -274,7 +274,7 @@
   "scoping.next.owners.why": "Người phụ trách khắc phục các phát hiện của nó.",
   "scoping.next.scope.action": "Thêm",
   "scoping.next.scope.title": "Thêm những gì bạn sở hữu",
-  "scoping.next.scope.why": "Chỉ quét những gì nằm trong phạm vi.",
+  "scoping.next.scope.why": "Thêm tên miền và địa chỉ bạn sở hữu để được quét đầy đủ.",
   "scoping.next.services.action": "Liên kết",
   "scoping.next.services.title": "{n, plural, other {Liên kết tài sản cho # dịch vụ}}",
   "scoping.next.services.why": "Dịch vụ chỉ nâng ưu tiên trên các tài sản đã liên kết.",

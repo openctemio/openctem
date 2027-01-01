@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/openctemio/openctem/server/internal/app/actscope"
+	"github.com/openctemio/openctem/server/internal/app/scope"
 	"github.com/openctemio/openctem/server/pkg/domain/scan"
 	scopedom "github.com/openctemio/openctem/server/pkg/domain/scope"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -51,6 +52,11 @@ type DryRunInput struct {
 	// caller who may read scope but not start scans: the check must not
 	// tell them whether a name resolves, nor send lookups for them.
 	ScopeOnly bool
+	// OrganizationOnly leaves out who may act (the caller's act scope) and
+	// answers what the organization's scope refuses, whoever scans. Only for
+	// an answer that dispatches nothing and can only refuse (check_scope);
+	// it takes no AssetIDs.
+	OrganizationOnly bool
 }
 
 // DryRunResult is the gate's answer for one target or asset.
@@ -238,7 +244,10 @@ func (s *Service) dryRunResults(ctx context.Context, in DryRunInput, routing *Dr
 	// act on is answered by its id only.
 	remaining := targets
 	assetsOK := assetIDs
-	if s.actScope != nil {
+	if in.OrganizationOnly && len(assetIDs) > 0 {
+		return nil, fmt.Errorf("%w: an organization-only check takes typed targets", shared.ErrValidation)
+	}
+	if s.actScope != nil && !in.OrganizationOnly {
 		d, err := s.actScope.Check(ctx, actscope.Input{TenantID: in.TenantID, Targets: targets, AssetIDs: assetIDs})
 		if err != nil {
 			return nil, fmt.Errorf("act-scope check failed: %w", err)
@@ -292,6 +301,9 @@ func (s *Service) dryRunResults(ctx context.Context, in DryRunInput, routing *Dr
 	res, err := s.ResolveDispatchTargets(ctx, DispatchTargetsInput{TenantID: in.TenantID, Targets: remaining, Assets: dispatchAssets, DryRun: true, Tier: &tier, Placement: place, MaxRangeHostBits: rangeBits,
 		ZoneSensorTier: &sensorTier, PinnedZoneID: in.ZoneID, SkipZoneRouting: in.ScopeOnly})
 	if err != nil {
+		return nil, err
+	}
+	if err := s.exclusionFirst(ctx, in.TenantID, dispatchAssets, res); err != nil {
 		return nil, err
 	}
 	for _, t := range res.Excluded {
@@ -478,4 +490,63 @@ func (s *Service) decideDryRunRouting(ctx context.Context, in DryRunInput, check
 		return
 	}
 	routing.RunsOn, routing.Reason = RoutingWaits, RoutingReasonNoTenantSensor
+}
+
+// exclusionFirst answers a private target no scan zone covers with the
+// exclusion that holds it, when one does: target validation refuses it before
+// exclusions are read, and "add a zone" would change nothing. The target stays
+// refused; only the reason the check gives changes.
+func (s *Service) exclusionFirst(ctx context.Context, tenantID shared.ID, assets map[string]DispatchAsset, res *DispatchTargets) error {
+	if s.scopeExclusions == nil {
+		return nil
+	}
+	var candidates []scope.ExclusionCandidate
+	var targets []string
+	byID := map[shared.ID]string{}
+	for _, rt := range res.Refused {
+		if rt.Code != scopedom.RefusalZoneNone {
+			continue
+		}
+		values := []string{rt.Target}
+		if a, ok := assetOf(foldAssets(assets), rt.Target); ok {
+			values = append(values, a.AlsoMatch...)
+		}
+		id := shared.NewID()
+		candidates = append(candidates, scope.ExclusionCandidate{ID: id, Values: values})
+		byID[id] = rt.Target
+		targets = append(targets, rt.Target)
+	}
+	if len(candidates) == 0 {
+		return nil
+	}
+	excluded, err := s.scopeExclusions.ExcludedTargets(ctx, tenantID.String(), candidates)
+	if err != nil {
+		return fmt.Errorf("scope exclusion check failed: %w", err)
+	}
+	byName, err := s.excludedByName(ctx, tenantID, targets)
+	if err != nil {
+		return err
+	}
+	held := map[string]bool{}
+	for id, t := range byID {
+		if excluded[id] {
+			held[t] = true
+		} else if refs := byName[t]; len(refs) > 0 {
+			held[t] = true
+			if res.Derived == nil {
+				res.Derived = map[string][]scopedom.RuleRef{}
+			}
+			res.Derived[t] = refs
+		}
+	}
+	kept := res.Refused[:0:0]
+	for _, rt := range res.Refused {
+		if held[rt.Target] {
+			res.Excluded = append(res.Excluded, rt.Target)
+			continue
+		}
+		kept = append(kept, rt)
+	}
+	res.Refused = kept
+	return nil
 }
