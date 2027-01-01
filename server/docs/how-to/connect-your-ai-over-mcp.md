@@ -242,8 +242,8 @@ asked, or your organization asks for or forbids many at once, it sends one findi
 finding that was left as it was, with why. See [AI acts](../specs/ai-acts.md), R8e.
 
 **A very long list.** By default an application may change 50,000 findings a day for you, and report 1,000 an hour as fixed or ask
-for their re-check. An administrator can change these limits, or remove them, in Settings, "When AI has to ask". Changes you
-confirm yourself on our page are not counted. Keep in mind:
+for their re-check. An administrator can change these limits, or remove them, in Settings, "When AI has to ask",
+"Change limits". Changes you confirm yourself on our page are not counted. Keep in mind:
 
 - Ask it to send findings in calls of 200. A connection has 3,600 requests an hour.
 - A list is read by page, up to the first 10,000 matches. Where it filters by the status it changes (for example "new"),

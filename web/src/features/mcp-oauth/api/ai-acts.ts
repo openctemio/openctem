@@ -24,14 +24,30 @@ export interface ActGroup {
   allowed: ActWay[]
 }
 
+/** How many findings one application may change for one person. */
+export interface ActLimit {
+  key: string
+  per: 'hour' | 'day'
+  /** What holds now; 0 is no limit. */
+  limit: number
+  default: number
+  /** The organization chose it; otherwise it is the default. */
+  set: boolean
+}
+
 export interface AIActs {
   mode: ActMode
   groups: ActGroup[]
+  limits: ActLimit[]
+  /** The largest limit that can be set. */
+  limit_max: number
 }
 
 export interface AIActsUpdate {
   mode: ActMode
   groups: Record<string, ActWay>
+  /** Only what differs from the default; 0 is no limit. */
+  limits: Record<string, number>
 }
 
 export const AI_ACTS_URL = '/api/v1/mcp-access/acts'
