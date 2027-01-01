@@ -196,6 +196,7 @@ export function TaskPlace({ place, className }: { place?: TaskPlaceInfo; classNa
       )}
     >
       <span
+        // name-row-ok: one path, cut before its file name, so the end stays readable
         data-slot="task-place"
         data-cut-tooltip
         className="flex max-w-full min-w-0 whitespace-pre [unicode-bidi:isolate]"
