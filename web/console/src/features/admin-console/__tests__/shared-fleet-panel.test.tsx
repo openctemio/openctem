@@ -132,7 +132,9 @@ describe('where a shared sensor stands', () => {
     state.role = 'super_admin'
     const user = userEvent.setup()
     render(<SharedFleetPanel />)
-    expect(within(screen.getByRole('table', { name: 'Sensors' })).getByText('Not known')).toBeVisible()
+    expect(
+      within(screen.getByRole('table', { name: 'Sensors' })).getByText('Not known')
+    ).toBeVisible()
     await user.click(screen.getByRole('button', { name: 'Actions for the sensor shared-eu-1' }))
     await user.click(await screen.findByRole('menuitem', { name: 'Set where it stands' }))
     const dialog = await screen.findByRole('dialog')

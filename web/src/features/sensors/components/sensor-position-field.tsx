@@ -24,6 +24,7 @@ import {
 import { Label } from '@/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { useTranslation } from '@/context/i18n-provider'
+import { FieldError } from '@/features/shared/components/forms/field-error'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import { invalidateSensorsCache, setSensorPosition } from '@/lib/api/sensor-hooks'
 import type { Sensor, SensorPosition } from '@/lib/api/sensor-types'
@@ -113,8 +114,7 @@ export function SensorPositionValue({ sensor, canManage }: { sensor: Sensor; can
         <Button
           type="button"
           variant="link"
-          size="sm"
-          className="h-auto p-0"
+          size="inline"
           onClick={() => setOpen(true)}
         >
           {sensor.position
@@ -163,11 +163,7 @@ function SensorPositionDialog({ sensor, onClose }: { sensor: Sensor; onClose: ()
         </DialogHeader>
         <DialogBody className="space-y-3">
           <SensorPositionField value={value} onChange={setValue} disabled={busy} />
-          {error && (
-            <p role="alert" className="text-sm text-destructive">
-              {error}
-            </p>
-          )}
+          <FieldError id="sensor-position-error" error={error} />
         </DialogBody>
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onClose} disabled={busy}>
