@@ -2539,6 +2539,12 @@ vars:
     type: string
     default: "lz4"
     description: "Compression of large values (jsonb, text) in the bundled database: `lz4` or `pglz`."
+  - name: PG_LOG_SLOW_MS
+    component: compose
+    group: "Docker Compose stack"
+    type: string
+    default: "-1"
+    description: "Log each statement of the bundled database that takes this many milliseconds or longer, without parameter values. `-1` is off."
   - name: API_VERSION
     component: compose
     group: "Docker Compose stack"
