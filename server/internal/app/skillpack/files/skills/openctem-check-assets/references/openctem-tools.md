@@ -58,7 +58,7 @@ Left out of a group: give both numbers and each reason. Pass on how to undo, or 
 | `not_found` | It does not exist or the person may not see it. You cannot tell which |
 | `permission_denied`, `forbidden`, `module_disabled`, `campaign_restricted`, `ai_act_off` | See above. Leave that part out |
 | `conflict` | Somebody was faster, or a request waits already. Read the item again, do not force it |
-| `rate_limited` | A pause, not the end. The answer says how long to wait, in `retry_after_seconds` or in minutes in the message. Meanwhile read and judge, then wait and go on, as the working rules say |
+| `rate_limited` | A pause, not the end. Nothing of the call was changed. If the answer says that some are left, send that many now. It says how long to wait, in `retry_after_seconds` or in minutes in the message. Meanwhile read and judge, then wait and go on, as the working rules say |
 | `too_often` | Do not call that tool again now. Go on with the rest |
 | `too_many_reads` as the reason a part is left out | A limit on reading, not a missing fact. Do not judge without that part and do not write "not enough data" for it: read it again later, as for `rate_limited` |
 | `result_too_large` | Ask with a smaller `limit` or fewer parts |

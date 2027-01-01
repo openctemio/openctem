@@ -3270,9 +3270,10 @@ func (s *TenantService) UpdateMCPSettings(
 	var before tenantdom.MCPSettings
 	t, err := s.writeSettingsSection(ctx, tenantID, tenantdom.SectionMCP, func(t *tenantdom.Tenant) error {
 		before = t.TypedSettings().MCP
-		// When AI has to ask is a choice of its own page (UpdateAIActs):
-		// this one never changes it, not even back to the default.
-		ms.ActsMode, ms.Acts = before.ActsMode, before.Acts
+		// When AI has to ask, and how much it may change, are choices of
+		// their own page (UpdateAIActs): this one never changes them, not
+		// even back to the default.
+		ms.ActsMode, ms.Acts, ms.ActsLimits = before.ActsMode, before.Acts, before.ActsLimits
 		return t.UpdateMCPSettings(ms)
 	})
 	if err != nil {
@@ -3327,13 +3328,18 @@ func (s *TenantService) UpdateMCPFindingDetails(ctx context.Context, tenantID st
 }
 
 // UpdateAIActs replaces when AI has to ask its person
-// (docs/specs/ai-acts.md) and audits the change with both values.
-func (s *TenantService) UpdateAIActs(ctx context.Context, tenantID, mode string, acts map[string]string, actx auditapp.AuditContext) (*tenantdom.MCPSettings, error) {
+// (docs/specs/ai-acts.md) and how much it may change, and audits the change
+// with both values. Nil limits stay as they are: the caller does not know
+// them; an empty map is every default.
+func (s *TenantService) UpdateAIActs(ctx context.Context, tenantID, mode string, acts map[string]string, limits map[string]int, actx auditapp.AuditContext) (*tenantdom.MCPSettings, error) {
 	var before tenantdom.MCPSettings
 	t, err := s.writeSettingsSection(ctx, tenantID, tenantdom.SectionMCP, func(t *tenantdom.Tenant) error {
 		before = t.TypedSettings().MCP
 		ms := before
 		ms.ActsMode, ms.Acts = mode, acts
+		if limits != nil {
+			ms.ActsLimits = limits
+		}
 		return t.UpdateMCPSettings(ms)
 	})
 	if err != nil {
@@ -3341,10 +3347,14 @@ func (s *TenantService) UpdateAIActs(ctx context.Context, tenantID, mode string,
 	}
 	out := t.TypedSettings().MCP
 	actx.TenantID = tenantID
-	s.logAudit(ctx, actx, auditapp.NewSuccessEvent(audit.ActionMCPSettingsUpdated, audit.ResourceTypeTenant, tenantID).
+	event := auditapp.NewSuccessEvent(audit.ActionMCPSettingsUpdated, audit.ResourceTypeTenant, tenantID).
 		WithChanges(auditapp.DiffChanges(before, out)).
 		WithMessage("When AI has to ask: changed").
-		WithSeverity(audit.SeverityHigh))
+		WithSeverity(audit.SeverityHigh)
+	if out.ActsLimitsLoosened(before) {
+		event = event.WithMetadata("loosened", true)
+	}
+	s.logAudit(ctx, actx, event)
 	return &out, nil
 }
 

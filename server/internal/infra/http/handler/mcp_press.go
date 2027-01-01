@@ -93,12 +93,6 @@ func (h *MCPHandler) SetSignInCheck(c middleware.RecentAuthChecker, p middleware
 // errPressEnded: the connection has ended, or may not do this any more.
 var errPressEnded = errors.New("the connection may not do this now")
 
-// pressLimitedError: the application made too many changes, or they cannot be
-// counted now.
-type pressLimitedError struct{ mcpError }
-
-func (e pressLimitedError) Error() string { return e.Code }
-
 // noLongerAsShownError: the change is not what the person saw. View is the
 // change as it is now, which the next press can carry out; nil when it cannot
 // be done any more. Findings say what differs where there is no card.
@@ -144,13 +138,9 @@ func (h *MCPHandler) Press(r *http.Request, tenantID, userID, id shared.ID, dige
 		return nil, h.pressStopped(r, v, err)
 	}
 	// After the checks, so that a press they refuse does not use up the
-	// sign-in; before the count, so that a press that asks for one is not
-	// counted twice.
+	// sign-in. A press is the person's own act: it counts against no limit.
 	if ctx, err = middleware.SignedInAgain(session, ctx, h.signIns, h.signInRules, tier); err != nil {
 		return nil, err
-	}
-	if terr := h.spendChange(ctx, tenantID.String(), userID.String(), tool, tool.count(v.Args)); terr != nil {
-		return nil, pressLimitedError{*terr}
 	}
 	if err := h.claim(session, v, oauthActor(r)); err != nil {
 		return nil, err

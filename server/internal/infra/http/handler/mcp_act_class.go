@@ -1,14 +1,14 @@
 package handler
 
-// actClass says which limits a change counts against.
+// actClass says which limit of an hour a change counts against.
 type actClass int
 
 const (
-	// actOther is counted by the changes of an hour and a day.
+	// actOther can reach a target, a ticket system or the scope.
 	actOther actClass = iota
-	// actWork is work on findings that can be put back (statuses, comments,
-	// asking for an approval). A person may have thousands of findings, so it
-	// is bounded by the records of a day and the request budget only.
+	// actWork is work that stays inside: what it changes on findings can be
+	// put back (statuses, comments, asking for an approval), and a pentest
+	// draft is published by a person.
 	actWork
 )
 
@@ -32,9 +32,9 @@ var mcpActClasses = map[string]actClass{ //nolint:gochecknoglobals // the one re
 	toolNameUpdateFindings:       actWork,
 	toolNameProposeFindingStatus: actWork,
 	toolNameWithdrawRequest:      actWork,
+	toolNameDraftPentestFinding:  actWork,
 	// A fix claim queues a check that reaches the target.
-	toolNameReportFix:           actOther,
-	toolNameDraftPentestFinding: actOther,
+	toolNameReportFix: actOther,
 	// A check reaches the target.
 	toolNameRequestRetest: actOther,
 }

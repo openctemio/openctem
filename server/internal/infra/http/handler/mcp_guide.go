@@ -132,7 +132,7 @@ func (h *MCPHandler) buildGuideTools() []mcpTool {
 		{
 			Name: "about_connection",
 			Description: "Which organization and person this connection works for, how it signed in, whose data it reads " +
-				"(data_scope, visible_assets), whether it may change data, and the version of the server. Ask it when several " + brand.Name() + " connections exist, or before saying whose data an answer is " +
+				"(data_scope, visible_assets), whether it may change data, how many findings it may change now, and the version of the server. Ask it when several " + brand.Name() + " connections exist, or before saying whose data an answer is " +
 				"about." + mcpUntrustedHint,
 			InputSchema: json.RawMessage(`{"type":"object","properties":{}}`),
 			call:        h.toolAboutConnection,
@@ -196,6 +196,11 @@ func (h *MCPHandler) toolAboutConnection(ctx context.Context, tenantID string, r
 	// Whether this application gets the details of findings, and if not why.
 	if p := middleware.GetMCPPrincipal(ctx); p != nil && p.Details != "" {
 		meta["finding_details"] = string(p.Details)
+	}
+	if p := middleware.GetMCPPrincipal(ctx); p != nil {
+		if limits := h.changeLimits(ctx, p); limits != nil {
+			meta["change_limits"] = limits
+		}
 	}
 	h.noteReach(ctx, tenantID, meta)
 	// Whether any tool that changes data, or asks its person to, is open to

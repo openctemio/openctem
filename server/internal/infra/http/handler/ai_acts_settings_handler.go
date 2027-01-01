@@ -47,11 +47,27 @@ type AIActGroupResponse struct {
 	Allowed []string `json:"allowed"`
 }
 
-// AIActsResponse is when AI has to ask.
+// AIActLimitResponse is how many findings one application changes for one person.
+type AIActLimitResponse struct {
+	// Key: work (an hour of work on findings), outside (an hour of fix reports
+	// and re-checks, which reach a target or a ticket) or day (everything).
+	Key string `json:"key" enums:"work,outside,day"`
+	Per string `json:"per" enums:"hour,day"`
+	// Limit holds now; 0 is no limit.
+	Limit   int `json:"limit"`
+	Default int `json:"default"`
+	// Set: the organization chose it; otherwise it is the default.
+	Set bool `json:"set"`
+}
+
+// AIActsResponse is when AI has to ask and how much it may change.
 type AIActsResponse struct {
 	// Mode: normal (asks before what is hard to take back), ask_all or read_only.
 	Mode   string               `json:"mode" enums:"normal,ask_all,read_only"`
 	Groups []AIActGroupResponse `json:"groups"`
+	Limits []AIActLimitResponse `json:"limits"`
+	// LimitMax is the largest limit that can be set.
+	LimitMax int `json:"limit_max"`
 }
 
 // AIActsUpdateRequest replaces the choice.
@@ -59,12 +75,20 @@ type AIActsUpdateRequest struct {
 	Mode string `json:"mode" enums:"normal,ask_all,read_only" validate:"required"`
 	// Groups are the kinds of work set differently from the mode: run, ask or never.
 	Groups map[string]string `json:"groups"`
+	// Limits are the limits set by their key, 0 for no limit; one that is not
+	// named is the default. Without this field the limits stay as they are.
+	Limits map[string]int `json:"limits"`
 }
 
 func (h *MCPSettingsHandler) actsResponse(s tenant.MCPSettings) AIActsResponse {
-	out := AIActsResponse{Mode: s.ActsMode, Groups: []AIActGroupResponse{}}
+	out := AIActsResponse{Mode: s.ActsMode, Groups: []AIActGroupResponse{}, LimitMax: tenant.MaxActsLimit}
 	if out.Mode == "" {
 		out.Mode = string(aiact.ModeNormal)
+	}
+	for _, l := range tenant.ActsLimits() {
+		n, ok := s.ActsLimit(l)
+		_, set := s.ActsLimits[string(l)]
+		out.Limits = append(out.Limits, AIActLimitResponse{Key: string(l), Per: l.Per(), Limit: n, Default: l.Default(), Set: set && ok})
 	}
 	if h.actGroups == nil {
 		return out
@@ -84,7 +108,7 @@ func (h *MCPSettingsHandler) actsResponse(s tenant.MCPSettings) AIActsResponse {
 
 // GetActs serves GET /api/v1/mcp-access/acts.
 // @Summary      Read when AI has to ask
-// @Description  The organization's choice of what an AI may do for a person at once, after the person confirmed it, or not at all, with the kinds of work the tools do and what counts for each under every mode. An AI never has more rights than its person; this only narrows them. Owner or administrator.
+// @Description  The organization's choice of what an AI may do for a person at once, after the person confirmed it, or not at all, with the kinds of work the tools do and what counts for each under every mode, and how many findings one application may change for a person in an hour and a day. An AI never has more rights than its person; this only narrows them. Owner or administrator.
 // @Tags         MCP
 // @Produce      json
 // @Security     BearerAuth
@@ -101,7 +125,7 @@ func (h *MCPSettingsHandler) GetActs(w http.ResponseWriter, r *http.Request) {
 
 // UpdateActs serves PUT /api/v1/mcp-access/acts.
 // @Summary      Change when AI has to ask
-// @Description  Replaces the choice; it holds from the next call of every AI. Deleting for good and widening what may be scanned always ask; approving, secrets and administration are never possible. Owner or administrator with settings:write and a recent sign-in. Audited with the old and new value.
+// @Description  Replaces the choice; it holds from the next call of every AI. Without limits, the limits stay as they are; an empty limits object is every default. Deleting for good and widening what may be scanned always ask; approving, secrets and administration are never possible. Owner or administrator with settings:write and a recent sign-in. Audited with the old and new value.
 // @Tags         MCP
 // @Accept       json
 // @Produce      json
@@ -129,7 +153,7 @@ func (h *MCPSettingsHandler) UpdateActs(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	ctx := r.Context()
-	saved, err := h.store.UpdateAIActs(ctx, middleware.GetTenantID(ctx), req.Mode, req.Groups, auditapp.AuditContext{
+	saved, err := h.store.UpdateAIActs(ctx, middleware.GetTenantID(ctx), req.Mode, req.Groups, req.Limits, auditapp.AuditContext{
 		ActorID: middleware.GetUserID(ctx), ActorIP: getClientIP(r), UserAgent: r.UserAgent(), RequestID: middleware.GetRequestID(ctx),
 	})
 	if err != nil {

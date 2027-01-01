@@ -225,27 +225,12 @@ func newAIAgentWorkService(oauth *mcpoauthapp.Service, deps *HandlerDeps, log *l
 	return s
 }
 
-// setMCPActLimits counts what applications change in redis, so that every
+// setMCPChangeQuota counts what applications change in redis, so that every
 // replica of the API counts together. Without redis each counts on its own.
-func setMCPActLimits(h *handler.MCPHandler, backend middleware.AuthRateLimitBackend, log *logger.Logger) {
-	if backend == nil {
+func setMCPChangeQuota(h *handler.MCPHandler, client *redis.Client, log *logger.Logger) {
+	if client == nil {
+		log.Warn("MCP: changes are counted per process")
 		return
 	}
-	hour, err := backend.Counter("mcp-acts-hour", handler.MCPActsPerHour, time.Hour)
-	if err != nil {
-		log.Warn("MCP: changes are counted per process", "error", err.Error())
-		return
-	}
-	day, err := backend.Counter("mcp-acts-day", handler.MCPActsPerDay, 24*time.Hour)
-	if err != nil {
-		log.Warn("MCP: changes are counted per process", "error", err.Error())
-		return
-	}
-	h.SetActLimits(hour, day)
-	records, err := backend.Counter("mcp-acts-records", handler.MCPActRecordsPerDay, 24*time.Hour)
-	if c, ok := records.(handler.RecordCounter); err == nil && ok {
-		h.SetActRecordLimit(c)
-		return
-	}
-	log.Warn("MCP: changed records are counted per process")
+	h.SetChangeQuota(redis.NewQuota(client))
 }
