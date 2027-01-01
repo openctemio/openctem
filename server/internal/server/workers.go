@@ -519,6 +519,13 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 			svc.Command, repos.ScanWindowPolicy, time.Minute, log.With("controller", "scan-window-closing")))
 	}
 
+	// Exclusions reach running work: a job an exclusion now covers is
+	// stopped and goes back to the queue without it.
+	if svc.Command != nil {
+		w.ControllerManager.Register(controller.NewScanExclusionStopController(
+			svc.Command, 30*time.Second, log.With("controller", "scan-exclusion-stop")))
+	}
+
 	// Stalled run repair (research/62 SG-10): a run whose chained step waits
 	// for a report that failed or expired, or whose plan was saved without
 	// its commands, is advanced again.

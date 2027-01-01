@@ -623,6 +623,8 @@ export default function AdministratorsPage() {
             pending?.kind === 'unbind' ||
             (pending?.kind === 'toggle' && pending.admin.is_active)
           }
+          rideWindow
+          fillReason
           requireCode
           onConfirm={confirm}
         />

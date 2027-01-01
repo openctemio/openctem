@@ -370,6 +370,7 @@ export default function AdminRolesPage() {
         )}
         {change && (
           <AdminConfirmDialog
+            fillReason
             reasonPlaceholder={
               change.kind === 'assign'
                 ? t('admin.roles.reasonGive', 'Joins the content team, change 2231')
