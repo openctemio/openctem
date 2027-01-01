@@ -17,6 +17,7 @@ import (
 	appjira "github.com/openctemio/openctem/server/internal/app/jira"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
+	"github.com/openctemio/openctem/server/pkg/domain/campaignjob"
 	"github.com/openctemio/openctem/server/pkg/domain/remediation"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
@@ -536,6 +537,8 @@ func (h *RemediationCampaignHandler) handleError(w http.ResponseWriter, err erro
 		apierror.NotFound("task").WriteJSON(w)
 	case errors.Is(err, shared.ErrNotFound):
 		apierror.NotFound("campaign").WriteJSON(w)
+	case errors.Is(err, campaignjob.ErrCampaignHasJobs):
+		apierror.Conflict("the campaign has jobs; cancel it instead of deleting it").WriteJSON(w)
 	case errors.Is(err, remediation.ErrCampaignVersionConflict):
 		apierror.Conflict("the campaign was changed by someone else; reload it and try again").WriteJSON(w)
 	case errors.Is(err, appjira.ErrNoTicketingIntegration):

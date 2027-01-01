@@ -567,6 +567,17 @@ business_units.owner_email
 business_units.owner_name
 business_units.parent_id
 business_units.tags
+campaign_work_item_events.actor_id
+campaign_work_item_findings.linked_by
+campaign_work_items.assignee_group_id
+campaign_work_items.assignee_user_id
+campaign_work_items.created_by
+campaign_work_items.done_at
+campaign_work_items.done_by
+campaign_work_items.due_date
+campaign_work_items.pentest_campaign_id
+campaign_work_items.remediation_campaign_id
+campaign_work_items.result
 capabilities.category
 capabilities.color
 capabilities.created_by

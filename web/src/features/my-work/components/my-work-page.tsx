@@ -29,7 +29,8 @@ import { quickViewHref } from '@/features/findings/lib/quick-views'
 import { startSession, triageHref } from '@/features/findings/lib/triage-session'
 import { MyTasksQueue, useMyTaskCount } from '@/features/remediation-hub/components/my-tasks-queue'
 import { TASKS_PATH } from '@/features/remediation-hub/api/types'
-import { useApprovalQueue, useFindingQueue } from '../api/use-my-work'
+import { useApprovalQueue, useAssignedChecklists, useFindingQueue } from '../api/use-my-work'
+import { ChecklistRows } from './checklist-rows'
 import { OwnedAssetsLinkButton, useOwnedAssetCount } from './owned-assets-link'
 import {
   DUE_SOON_VIEW,
@@ -84,6 +85,9 @@ export function MyWorkPage() {
   const { hasPermission } = usePermissions()
   const canApprove = hasPermission(Permission.FindingsApprove)
   const canSeeTasks = hasPermission(Permission.RemediationRead)
+  // A checklist row is work to record: it needs both permissions.
+  const canRecordChecklists =
+    hasPermission(Permission.PentestCampaignsRead) && hasPermission(Permission.PentestFindingsWrite)
   const canTriage = hasPermission(Permission.FindingsStatus)
   const canSeeApprovalRules = hasPermission(Permission.SettingsRead)
 
@@ -146,11 +150,21 @@ export function MyWorkPage() {
   const approvalTab = isApprovalQueueTab(tab) ? tab : 'requested'
   const approvals = useApprovalQueue(approvalTab, isApprovalQueueTab(tab) ? APPROVAL_PAGE : 1)
   const taskCount = useMyTaskCount(canSeeTasks)
+  // Checklist rows sit on Assigned to me; they have no deadline, so the due
+  // soon filter leaves them out. Their number is part of that tab's count,
+  // which shows on every tab.
+  const showChecklists = canRecordChecklists && tab === 'assigned' && !dueSoon
+  const checklists = useAssignedChecklists(canRecordChecklists)
+  const checklistRows = (showChecklists && checklists.data?.data) || []
+  // The rows sit above the findings, so both are drawn together: rows that
+  // arrived later would push the table down.
+  const checklistsPending = showChecklists && !checklists.data && !checklists.error
   // "Assets I own" reads its count only after the page's own content (the
   // counts and the open queue's rows) has arrived, and stays on after that.
   const pageSettled =
     (views.data !== undefined || views.error !== undefined) &&
     (approvals.data !== undefined || approvals.error !== undefined) &&
+    !checklistsPending &&
     (!isFindingQueueTab(tab) || findingRows.data !== undefined || findingRows.error !== undefined)
   const [ownedReady, setOwnedReady] = useState(false)
   if (pageSettled && !ownedReady) setOwnedReady(true)
@@ -165,19 +179,33 @@ export function MyWorkPage() {
     expiring: count(FINDING_QUEUE_VIEW.expiring),
     tasks: taskCount ?? undefined,
   }
+  // The Assigned to me tab counts what it holds: findings and checklist rows
+  // (not their items), the rows the inbox summary's total counts. With one
+  // part unknown there is no number, never a smaller one.
+  const checklistTotal = canRecordChecklists ? checklists.data?.total : 0
+  const tabCount = (key: MyWorkTab) => {
+    const n = counts[key]
+    if (key !== 'assigned') return n
+    return n === undefined || checklistTotal === undefined ? undefined : n + checklistTotal
+  }
   // While a count is on its way its tab shows "…" (the kit's loading count),
   // so the tabs after it do not move when it arrives.
   const viewsPending = !views.data && !views.error
   const approvalsPending = !approvals.data && !approvals.error
   const pending: Record<MyWorkTab, boolean> = {
-    assigned: viewsPending,
+    assigned:
+      viewsPending || (canRecordChecklists && checklists.data === undefined && !checklists.error),
     team: viewsPending,
     expiring: viewsPending,
     review: approvalsPending,
     requested: approvalsPending,
     tasks: canSeeTasks && taskCount === undefined,
   }
-  const firstWithItems = named || picked ? undefined : firstTabWithItems(available, counts, pending)
+  const firstWithItems =
+    named || picked
+      ? undefined
+      : // Checklist rows are something in Assigned to me too.
+        firstTabWithItems(available, { ...counts, assigned: tabCount('assigned') }, pending)
   if (firstWithItems) setPicked(firstWithItems)
   // Until it is known which tab opens, no queue claims to be empty.
   const undecided = !named && !picked && !firstWithItems
@@ -198,7 +226,8 @@ export function MyWorkPage() {
     if (isFindingQueueTab(tab)) void findingRows.mutate()
     // The task count and the task list, wherever they are read.
     void mutateKeys((key) => typeof key === 'string' && key.startsWith(TASKS_PATH))
-  }, [views, approvals, findingRows, tab, mutateKeys])
+    if (canRecordChecklists) void checklists.mutate()
+  }, [views, approvals, findingRows, tab, mutateKeys, canRecordChecklists, checklists])
 
   // ---- Next steps for an empty queue: one primary move, one secondary. ----
   const goTab = (next: MyWorkTab, due = false) => setQuery({ tab: next, due })
@@ -247,20 +276,29 @@ export function MyWorkPage() {
       </Button>
     )
   }
-  const emptyFor = (which: MyWorkTab, secondary?: ReactNode) => (
-    <EmptyState
-      card={false}
-      icon={CheckCircle2}
-      title={t(`myWork.empty.${which}.title`)}
-      description={t(`myWork.empty.${which}.description`)}
-      action={
-        <div className="flex flex-wrap justify-center gap-2">
-          {nextStep()}
-          {secondary}
-        </div>
-      }
-    />
-  )
+  // Checklist rows are work assigned to the person too (and when they could
+  // not be read, there may be some): then only the findings are empty, said in
+  // one quiet line, not with the box that means there is nothing to do.
+  const onlyFindingsEmpty = showChecklists && (checklistRows.length > 0 || !!checklists.error)
+  const emptyFor = (which: MyWorkTab, secondary?: ReactNode) =>
+    which === 'assigned' && onlyFindingsEmpty ? (
+      <p className="py-3 text-center text-sm text-muted-foreground">
+        {t('myWork.empty.assignedFindings.title', 'No findings are assigned to you')}
+      </p>
+    ) : (
+      <EmptyState
+        card={false}
+        icon={CheckCircle2}
+        title={t(`myWork.empty.${which}.title`)}
+        description={t(`myWork.empty.${which}.description`)}
+        action={
+          <div className="flex flex-wrap justify-center gap-2">
+            {nextStep()}
+            {secondary}
+          </div>
+        }
+      />
+    )
 
   // ---- The open tab ----
   // The selected tab is the queue's scope (its name and count), so no chip
@@ -385,19 +423,19 @@ export function MyWorkPage() {
     )
   }
 
+  const panelSkeleton = (
+    <div className="space-y-2" aria-busy="true">
+      {Array.from({ length: 3 }).map((_, i) => (
+        <div key={i} className="h-20 animate-pulse rounded-lg bg-muted" />
+      ))}
+    </div>
+  )
+
   const approvalPanel = (which: 'review' | 'requested') => {
     if (approvals.error) {
       return <ErrorState title={t('myWork.loadErrorRequests', 'your requests')} onRetry={refresh} />
     }
-    if (!approvals.data) {
-      return (
-        <div className="space-y-2" aria-busy="true">
-          {Array.from({ length: 3 }).map((_, i) => (
-            <div key={i} className="h-20 animate-pulse rounded-lg bg-muted" />
-          ))}
-        </div>
-      )
-    }
+    if (!approvals.data) return panelSkeleton
     const rows = approvals.data.data ?? []
     const total = approvals.data.queue_counts?.[which] ?? approvals.data.total
     // Only the rule the tab does not say: requests still waiting.
@@ -488,24 +526,36 @@ export function MyWorkPage() {
             {available.map((key) => (
               <TabsTrigger key={key} value={key}>
                 {t(`myWork.tabs.${key}`, TAB_LABELS[key])}
-                <TabsCount value={counts[key] ?? (pending[key] ? '…' : undefined)} />
+                <TabsCount value={tabCount(key) ?? (pending[key] ? '…' : undefined)} />
               </TabsTrigger>
             ))}
           </TabsList>
           {available.map((key) => (
             <TabsContent key={key} value={key} className="mt-3 space-y-2">
-              {key === tab && (
-                <>
-                  {isFindingQueueTab(key) ? (
-                    findingPanel(key)
-                  ) : isApprovalQueueTab(key) ? (
-                    approvalPanel(key)
-                  ) : (
-                    <MyTasksQueue />
-                  )}
-                  {caption}
-                </>
-              )}
+              {key === tab &&
+                (checklistsPending ? (
+                  panelSkeleton
+                ) : (
+                  <>
+                    {showChecklists &&
+                      (checklists.error ? (
+                        <ErrorState
+                          title={t('myWork.loadErrorChecklists', 'your checklist items')}
+                          onRetry={refresh}
+                        />
+                      ) : (
+                        <ChecklistRows rows={checklistRows} />
+                      ))}
+                    {isFindingQueueTab(key) ? (
+                      findingPanel(key)
+                    ) : isApprovalQueueTab(key) ? (
+                      approvalPanel(key)
+                    ) : (
+                      <MyTasksQueue />
+                    )}
+                    {caption}
+                  </>
+                ))}
             </TabsContent>
           ))}
         </Tabs>

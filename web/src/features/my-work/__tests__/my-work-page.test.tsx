@@ -57,6 +57,24 @@ const approvalQueue = vi.fn((_queue: string, _perPage: number) => ({
   isLoading: false,
   mutate: vi.fn(),
 }))
+type ChecklistRow = {
+  campaign_id: string
+  campaign_name: string
+  checklist_id: string
+  checklist_name: string
+  items_left: number
+}
+let checklistRows: ChecklistRow[] = []
+let checklistsPending = false
+let checklistsError: Error | undefined
+const assignedChecklists = vi.fn((_enabled: boolean) => ({
+  data:
+    checklistsPending || checklistsError
+      ? undefined
+      : { data: checklistRows, total: checklistRows.length },
+  error: checklistsError,
+  mutate: vi.fn(),
+}))
 const startSession = vi.fn()
 const approveTrigger = vi.fn()
 const rejectTrigger = vi.fn()
@@ -112,6 +130,7 @@ vi.mock('@/features/findings/api/use-quick-views', () => ({
 vi.mock('@/features/my-work/api/use-my-work', () => ({
   useFindingQueue: (p?: string, s?: string, e?: boolean) => findingQueue(p, s, e),
   useApprovalQueue: (q: string, n: number) => approvalQueue(q, n),
+  useAssignedChecklists: (e: boolean) => assignedChecklists(e),
 }))
 vi.mock('@/features/findings/lib/triage-session', async (orig) => ({
   ...(await orig<object>()),
@@ -182,7 +201,12 @@ describe('My Work page', () => {
     search.value = ''
     locale = 'en'
     approvalRows = []
+    checklistRows = []
+    checklistsPending = false
+    checklistsError = undefined
     perms.clear()
+    perms.add('pentest:campaigns:read')
+    perms.add('pentest:findings:write')
     perms.add('findings:approve')
     perms.add('findings:remediation:read')
     perms.add('findings:status')
@@ -264,6 +288,27 @@ describe('My Work page', () => {
       }
     })
 
+    it('opens Assigned to me when it holds only checklist rows', () => {
+      onlyTasks()
+      checklistRows = [
+        {
+          campaign_id: 'c1',
+          campaign_name: 'Order system assessment',
+          checklist_id: 'l1',
+          checklist_name: 'Web checks',
+          items_left: 12,
+        },
+      ]
+      try {
+        renderPage()
+        expect(selected()).toBe('Assigned to me1')
+        expect(screen.getByRole('link', { name: /Checklist, 12 items left/ })).toBeTruthy()
+      } finally {
+        restore()
+        approvalQueue.mockImplementation(original)
+      }
+    })
+
     it('keeps a named tab and offers the tasks from its empty queue', () => {
       onlyTasks()
       search.value = 'tab=assigned'
@@ -290,6 +335,117 @@ describe('My Work page', () => {
         approvalQueue.mockImplementation(original)
       }
     })
+  })
+
+  const oneChecklist: ChecklistRow = {
+    campaign_id: 'c1',
+    campaign_name: 'Order system assessment',
+    checklist_id: 'l1',
+    checklist_name: 'Web checks',
+    items_left: 12,
+  }
+  const checklistList = () => screen.queryByRole('list', { name: /checklist|kiểm tra/i })
+
+  it("adds one row per checklist with items left, opening the person's own", () => {
+    checklistRows = [oneChecklist]
+    renderPage()
+    const link = within(checklistList()!).getByRole('link', { name: /Checklist, 12 items left/ })
+    expect(link.textContent).toContain('Order system assessment, Web checks')
+    // The checklist name tells two rows of a campaign apart: it wraps on a
+    // phone and is never cut off.
+    expect(within(link).getByText(/Web checks/).className).not.toContain('truncate')
+    expect(link.getAttribute('href')).toBe(
+      '/campaigns/c1?view=checklist&checklist=l1&assignee=mine&result=untested'
+    )
+    expect(assignedChecklists).toHaveBeenLastCalledWith(true)
+    // No findings, but not "nothing to do": one quiet line, no big empty box.
+    expect(screen.queryByText('Nothing is assigned to you')).toBeNull()
+    const line = screen.getByText('No findings are assigned to you')
+    expect(line.tagName).toBe('P')
+    expect(screen.queryByRole('button', { name: /^Next:/ })).toBeNull()
+  })
+
+  it('gives each checklist of a campaign its own row and figure', () => {
+    checklistRows = [
+      oneChecklist,
+      { ...oneChecklist, checklist_id: 'l2', checklist_name: 'API checks', items_left: 1 },
+    ]
+    renderPage()
+    const links = within(checklistList()!).getAllByRole('link')
+    expect(links.map((l) => l.getAttribute('href'))).toEqual([
+      expect.stringContaining('checklist=l1'),
+      expect.stringContaining('checklist=l2'),
+    ])
+    expect(links[1].textContent).toContain('Checklist, 1 item left')
+  })
+
+  it('draws the rows and the findings together, so nothing moves when the rows arrive', () => {
+    checklistsPending = true
+    renderPage()
+    expect(screen.queryByRole('button', { name: /Overdue or due in 72 hours/ })).toBeNull()
+    expect(screen.queryByText('Nothing is assigned to you')).toBeNull()
+    expect(document.querySelector('[aria-busy="true"]')).toBeTruthy()
+  })
+
+  it('writes the row in Vietnamese', () => {
+    locale = 'vi'
+    checklistRows = [oneChecklist]
+    renderPage()
+    expect(within(checklistList()!).getByRole('link').textContent).toContain(
+      'Danh sách kiểm tra, còn 12 mục'
+    )
+  })
+
+  it('has no checklist row when nothing is assigned', () => {
+    renderPage()
+    expect(checklistList()).toBeNull()
+    expect(screen.getByText('Nothing is assigned to you')).toBeTruthy()
+    expect(screen.getByRole('button', { name: /^Next:/ })).toBeTruthy()
+  })
+
+  const assignedTab = () => screen.getByRole('tab', { name: /Assigned to me/ }).textContent
+
+  it('counts the checklist rows, not their items, in Assigned to me on every tab', () => {
+    checklistRows = [oneChecklist, { ...oneChecklist, checklist_id: 'l2' }]
+    for (const at of ['', 'due=72h', 'tab=team']) {
+      search.value = at
+      const view = renderPage()
+      // 7 findings and 2 checklists, the same rows the inbox summary's total counts.
+      expect(assignedTab()).toBe('Assigned to me9')
+      view.unmount()
+    }
+  })
+
+  it('shows no Assigned to me number while the checklist count is unknown', () => {
+    checklistsPending = true
+    const view = renderPage()
+    expect(assignedTab()).toBe('Assigned to me…')
+    view.unmount()
+
+    checklistsPending = false
+    checklistsError = new Error('boom')
+    renderPage()
+    expect(assignedTab()).toBe('Assigned to me')
+  })
+
+  it('reads no checklist rows for someone who may not record results', () => {
+    checklistRows = [oneChecklist]
+    perms.delete('pentest:campaigns:read')
+    renderPage()
+    expect(assignedChecklists).toHaveBeenLastCalledWith(false)
+    expect(checklistList()).toBeNull()
+
+    perms.add('pentest:campaigns:read')
+    perms.delete('pentest:findings:write')
+    renderPage()
+    expect(assignedChecklists).toHaveBeenLastCalledWith(false)
+
+    // Off Assigned to me the count is still read, and no row is drawn.
+    perms.add('pentest:findings:write')
+    search.value = 'tab=team'
+    renderPage()
+    expect(assignedChecklists).toHaveBeenLastCalledWith(true)
+    expect(checklistList()).toBeNull()
   })
 
   it('shows the persona tabs with the counts of the lists they open', () => {

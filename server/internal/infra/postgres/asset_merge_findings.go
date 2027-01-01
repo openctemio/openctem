@@ -73,6 +73,9 @@ var findingMergeRefs = []mergeRef{
 		keys: []mergeKey{{cols: []string{"control_id"}}}},
 	{table: "compensating_control_findings", column: "finding_id", idCol: "ctid",
 		keys: []mergeKey{{cols: []string{"control_id"}}}},
+	// A job's "found in" link follows the finding that stays.
+	{table: "campaign_work_item_findings", column: "finding_id", tenantCol: "tenant_id", idCol: "ctid",
+		keys: []mergeKey{{cols: []string{"work_item_id"}}}},
 	{table: "finding_branch_occurrences", column: "finding_id", tenantCol: "tenant_id", idCol: "id",
 		keys: []mergeKey{{cols: []string{"branch_id"}}}},
 	{table: "finding_verification_checklists", column: "finding_id", tenantCol: "tenant_id", idCol: "id",

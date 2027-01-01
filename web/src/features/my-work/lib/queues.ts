@@ -8,11 +8,15 @@
  *   the list under it and of the Findings page it links to;
  * - approval queues are `GET /approvals?queue=review|requested`, whose
  *   `queue_counts` count the same rows the list pages through;
- * - My tasks is the remediation task list with `assignee=me`.
+ * - My tasks is the remediation task list with `assignee=me`;
+ * - checklist items assigned to me are one row per checklist above Assigned
+ *   to me (`GET /me/inbox/checklists`), each opening it on the campaign's
+ *   Checklist tab.
  */
 
 import fallbackViewParams from './fallback-view-params.json'
 import type { QuickView } from '@/features/findings/lib/quick-views'
+import { campaignHref } from '@/features/pentest/lib/campaign-links'
 
 export const MY_WORK_TABS = [
   'assigned',
@@ -152,3 +156,29 @@ export const CHANGE_REASONS = [
   'crown_jewel',
   'internet_exposed',
 ] as const
+
+export const CHECKLISTS_ENDPOINT = '/api/v1/me/inbox/checklists'
+
+/** One campaign with checklist items assigned to me that have no result. */
+export interface AssignedChecklist {
+  campaign_id: string
+  campaign_name: string
+  checklist_id: string
+  checklist_name: string
+  items_left: number
+}
+
+export interface AssignedChecklistList {
+  data: AssignedChecklist[]
+  total: number
+}
+
+/** The campaign's Checklist tab, showing my items that have no result. */
+export function checklistHref(row: AssignedChecklist): string {
+  const q = new URLSearchParams({
+    checklist: row.checklist_id,
+    assignee: 'mine',
+    result: 'untested',
+  })
+  return `${campaignHref(row.campaign_id, 'checklist')}&${q.toString()}`
+}

@@ -24,6 +24,7 @@ import (
 
 	"github.com/openctemio/openctem/server/internal/app/aianalysis"
 	"github.com/openctemio/openctem/server/internal/app/aiknowledge"
+	campaignjobapp "github.com/openctemio/openctem/server/internal/app/campaignjob"
 	dashfactsapp "github.com/openctemio/openctem/server/internal/app/dashboard/facts"
 	"github.com/openctemio/openctem/server/internal/app/exposure"
 	"github.com/openctemio/openctem/server/internal/app/finding"
@@ -1062,6 +1063,8 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 
 		// Remediation Campaigns
 		RemediationCampaign: newRemediationCampaignHandler(svc.RemediationCampaign, deps.DB, log),
+		CampaignJobs:        newCampaignJobService(repos, svc),
+		CampaignJobKeys:     repos.IdempotencyKey,
 		RemediationTask: func() *handler.RemediationTaskHandler {
 			h := handler.NewRemediationTaskHandler(svc.RemediationTask, log)
 			h.SetViaLabels(repos.ViaLabel)
@@ -2934,7 +2937,11 @@ func newInboxService(svc *Services) *inboxapp.Service {
 	if svc.ModuleGate != nil {
 		modules = svc.ModuleGate
 	}
-	return inboxapp.NewService(svc.Vulnerability, tasks, modules)
+	inbox := inboxapp.NewService(svc.Vulnerability, tasks, modules)
+	if svc.PentestChecklists != nil {
+		inbox.WithChecklists(svc.PentestChecklists)
+	}
+	return inbox
 }
 
 // newMCPWorkReaders are the services behind the parts of a finding and
@@ -2968,6 +2975,20 @@ func newRemediationCampaignHandler(svc *exposure.RemediationCampaignService, db 
 	h := handler.NewRemediationCampaignHandler(svc, log)
 	h.SetMemberNamer(postgres.NewScopeActorRepository(db))
 	return h
+}
+
+// newCampaignJobService wires the campaign jobs to both kinds of campaign.
+func newCampaignJobService(repos *Repositories, svc *Services) *campaignjobapp.Service {
+	// A missing service stays a nil interface, not a nil pointer inside one.
+	var tests campaignjobapp.TestCampaigns
+	if svc.Pentest != nil {
+		tests = svc.Pentest
+	}
+	var fix campaignjobapp.FixCampaigns
+	if svc.RemediationCampaign != nil {
+		fix = svc.RemediationCampaign
+	}
+	return campaignjobapp.NewService(repos.CampaignJob, tests, fix, svc.DataScope)
 }
 
 // confirmedRepositories says which repositories are the organization's own.

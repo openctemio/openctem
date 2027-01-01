@@ -14,6 +14,7 @@
     "memberA /api/v1/findings?per_page=20": 5,
     "memberA /api/v1/findings?per_page=20&q=host": 5,
     "memberA /api/v1/findings?per_page=20&severity=critical,high&sort=-severity": 5,
+    "memberA /api/v1/me/inbox/checklists": 0,
     "memberA /api/v1/me/inbox/summary": 13,
     "memberA /api/v1/notifications/unread-count": 2,
     "owner /api/v1/asset-groups": 3,
@@ -29,7 +30,8 @@
     "owner /api/v1/findings?per_page=20": 5,
     "owner /api/v1/findings?per_page=20&q=host": 5,
     "owner /api/v1/findings?per_page=20&severity=critical,high&sort=-severity": 5,
-    "owner /api/v1/me/inbox/summary": 14,
+    "owner /api/v1/me/inbox/checklists": 1,
+    "owner /api/v1/me/inbox/summary": 15,
     "owner /api/v1/notifications/unread-count": 2
   }
 }
