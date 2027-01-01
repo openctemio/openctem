@@ -13,11 +13,12 @@
 | everything that is not checked yet | no `assignee` |
 | new since Monday | `"created_after": "2026-01-26T00:00:00Z"` |
 | one asset, one CVE, one kind | `"asset_name": "shop.example.com"`, `"cve": "CVE-2026-0001"`, `"source": "sast"` |
-| anything else | `"filter": "severity=critical first_detected_at<7d"` |
+| the most urgent | `"filter": "priority=P0 OR kev=true"` |
+| anything else | `"filter": "severity>=medium first_detected_at<7d"` |
 | only what was reported fixed | `"status": "fix_applied"` |
 | requests that wait for my approval | `"turn": "approver"` |
 
-Collect the ids of all pages before you change anything (a list too long to hold: all pages of one part). The rows are in `untrusted_data.findings`. Put `kev` and `sla_status` overdue or exceeded first.
+Collect the ids of all pages before you change anything (a list too long to hold: all pages of one part). The rows are in `untrusted_data.findings`. Put `priority_class` P0 and `kev` first, then `sla_status` overdue or exceeded.
 
 ## Read one
 
@@ -92,10 +93,10 @@ Only `allowed` allows it. `passive_only`, `refused` or no such tool: send nothin
 
 A duplicate gets a comment that names the other finding. No tool marks it; the person does it on the page.
 
-**Real** is also set to confirmed, at once. Do findings with the same result right after each other, one call each unless your tool takes more.
+**Real** is also set to confirmed, at once. One call for the whole batch, up to 200 findings, each with its own reason:
 
 ```json
-{"tool": "update_findings", "arguments": {"finding_ids": ["018f5a1e-0000-7000-8000-000000000001"], "status": "confirmed", "reason": "Shown by the scan evidence of 28 January"}}
+{"tool": "update_findings", "arguments": {"changes": [{"finding_id": "018f5a1e-0000-7000-8000-000000000001", "status": "confirmed", "reason": "Shown by the scan evidence of 28 January"}, {"finding_id": "018f5a1e-0000-7000-8000-000000000002", "status": "confirmed", "reason": "The installed version 3.0.11 is affected"}]}}
 ```
 
 **Pentest findings and findings reported fixed** get a comment only. For a reported fix this says what the person may do with it, on the `console_url`:

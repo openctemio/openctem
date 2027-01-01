@@ -95,6 +95,10 @@ type ReadinessItem struct {
 	// (networks), ranges not in scope or awaiting approval (scope).
 	Count int           `json:"count,omitempty"`
 	Fix   *ReadinessFix `json:"fix,omitempty"`
+	// Optional: the step is needed only to scan internal networks, and no
+	// zone of the sensor asks for that today. Its state and Ready are the
+	// same as for a required step; only the way it is shown differs.
+	Optional bool `json:"optional,omitempty"`
 }
 
 // Readiness is the checklist of one sensor.
@@ -255,6 +259,7 @@ func BuildReadiness(in ReadinessInput, has func(string) bool) Readiness {
 	if sen.LastSeenAt == nil {
 		waitForFirstReport(out.Items, in.SeesHostInfo)
 	}
+	markOptional(out.Items, len(mine) > 0, len(ranges) > 0)
 	out.Ready = true
 	for _, it := range out.Items {
 		// The sandbox only limits jobs that need confinement; an unknown
@@ -281,6 +286,21 @@ func waitForFirstReport(items []ReadinessItem, seesHost bool) {
 			if it.State == ReadyStateUnknown {
 				items[i] = ReadinessItem{Key: it.Key, State: ReadyStateWaiting}
 			}
+		}
+	}
+}
+
+// markOptional marks the open internal-network steps of a sensor that no
+// zone asks to scan internally: without a private range the host's consent
+// is not needed yet, and without a zone no network is.
+func markOptional(items []ReadinessItem, hasZone, hasPrivateRange bool) {
+	for i, it := range items {
+		if it.State != ReadyStateBlocked && it.State != ReadyStateUnknown {
+			continue
+		}
+		switch {
+		case it.Key == ReadyPrivate && !hasPrivateRange, it.Key == ReadyNetworks && !hasZone:
+			items[i].Optional = true
 		}
 	}
 }

@@ -411,6 +411,9 @@ type ConfigReportStore interface {
 	// GetConfigReport returns the stored report; ErrNotFound when the
 	// tenant's sensor has none.
 	GetConfigReport(ctx context.Context, tenantID, sensorID shared.ID) (*StoredConfigReport, error)
+	// GetSharedConfigReport returns the stored report of a shared sensor,
+	// for the console; ErrNotFound when it has none or is not shared.
+	GetSharedConfigReport(ctx context.Context, sensorID shared.ID) (*StoredConfigReport, error)
 }
 
 // ConfigCheckLister is implemented by a sensor repository that can read one

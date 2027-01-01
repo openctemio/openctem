@@ -5,8 +5,9 @@
 //
 // The platform admin console keeps its own, separate second factor
 // (pkg/domain/admin); this package is only for organization users who sign in
-// with a local password. Federated (SSO/SAML/OAuth) users get their second
-// factor from their identity provider and never touch these tables.
+// with a local password, and, through company_factor.go, owners who sign in
+// only through their company's identity provider. Other federated users get
+// their second factor from their identity provider.
 package mfa
 
 import (
@@ -76,6 +77,12 @@ type Factor struct {
 	// LastUsedStep is the newest RFC 6238 time step accepted for this user. A
 	// code whose step is not greater is a replay and is rejected.
 	LastUsedStep int64
+	// OrganizationOnly marks an authenticator set up through a company's
+	// sign-in. It counts only in Organizations; none listed means it counts
+	// nowhere, never everywhere.
+	OrganizationOnly bool
+	// Organizations is where an OrganizationOnly authenticator counts.
+	Organizations []shared.ID
 }
 
 // PendingWithin reports whether there is a pending secret last shown at most d
@@ -126,19 +133,23 @@ type Repository interface {
 	// SavePendingSecret stores a not-yet-confirmed secret, creating the row if
 	// needed. It never touches an already enabled secret.
 	SavePendingSecret(ctx context.Context, userID shared.ID, secretEncrypted string) error
+	// SaveFirstPendingSecret is SavePendingSecret that stores nothing and
+	// returns false when an authenticator is enabled.
+	SaveFirstPendingSecret(ctx context.Context, userID shared.ID, secretEncrypted string) (bool, error)
 	// RenewPendingSecret restarts the time of the pending secret when it is
 	// still secretEncrypted, in one statement. False: another start replaced
 	// it or a confirmation promoted it, and nothing changed.
 	RenewPendingSecret(ctx context.Context, userID shared.ID, secretEncrypted string) (bool, error)
-	// Activate promotes the pending secret to active, records step as the last
+	// Activate promotes the pending secret, still the one the code was checked
+	// against (pending), to active, records step as the last
 	// used step and replaces all recovery codes with codeHashes, atomically.
 	// It returns false when there was no pending secret to promote (raced with
 	// another activation or a disable).
-	Activate(ctx context.Context, userID shared.ID, step int64, codeHashes []string) (bool, error)
+	Activate(ctx context.Context, userID shared.ID, pending string, step int64, codeHashes []string) (bool, error)
 	// ReplaceActive swaps the secret of an ENABLED factor for the pending one,
 	// records step as used and replaces all recovery codes, atomically. It
 	// returns false when the factor is not enabled or has no pending secret.
-	ReplaceActive(ctx context.Context, userID shared.ID, step int64, codeHashes []string) (bool, error)
+	ReplaceActive(ctx context.Context, userID shared.ID, pending string, step int64, codeHashes []string) (bool, error)
 	// Disable removes the factor and every recovery code.
 	Disable(ctx context.Context, userID shared.ID) error
 	// AdvanceStep records step as used if and only if it is newer than the

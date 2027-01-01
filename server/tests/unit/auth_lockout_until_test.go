@@ -47,12 +47,12 @@ func TestLockout_SaysUntilOnlyWhereTheLockIsKnown(t *testing.T) {
 		uid := h.seedUser(t, "stepup-until@example.com").String()
 		var err error
 		for range 20 {
-			err = h.svc.VerifyStepUp(ctx, uid, "", auth.StepUpProof{Password: "wrong-password"})
+			err = h.svc.VerifyStepUp(ctx, uid, "", "", auth.StepUpProof{Password: "wrong-password"})
 			if errors.Is(err, auth.ErrAccountLocked) {
 				break
 			}
 		}
-		err = h.svc.VerifyStepUp(ctx, uid, "", auth.StepUpProof{Password: mfaTestPassword})
+		err = h.svc.VerifyStepUp(ctx, uid, "", "", auth.StepUpProof{Password: mfaTestPassword})
 		var locked *auth.AccountLockedError
 		if !errors.As(err, &locked) || !locked.Until.After(time.Now()) {
 			t.Fatalf("a signed-in step-up on a locked account names the end of the lock, got %v", err)

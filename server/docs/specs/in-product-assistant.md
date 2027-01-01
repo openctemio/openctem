@@ -177,6 +177,8 @@ If one of these and R1 to R18 disagree, R1 to R18 win.
 | `provider_error` | the provider fails or cannot be reached, after retries | no | ask again |
 | `provider_refused` | the provider declines the question or the organization's key | no | reword; an administrator opens the provider setting |
 | `model_not_available` | the provider no longer has the chosen model | no | an administrator chooses another one |
+| `no_credit` | the organization's provider account has no credit | no | an administrator of the organization adds credit; ask again |
+| `platform_no_credit` | the installation's provider account has no credit | no | a platform administrator adds credit; ask again |
 | `timeout` | no answer in time | no | ask again, narrower |
 | `unreadable_reply` | the model's reply is empty, broken, endless or calls what does not exist | no | ask again |
 | `too_many_steps`, `too_many_records` | the question needs more than one answer may read | yes | open what was read, ask narrower |

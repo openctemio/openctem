@@ -10,15 +10,16 @@ import (
 
 // Preconditions of turning Require SSO on. Both exist so that an organization
 // that enforces SSO can always still be entered: the IdP path has been proven
-// by an administrator, and an owner can use break-glass (password plus their
-// second factor).
+// by an administrator, and an owner with their own password and second factor
+// can use break-glass.
 var (
 	// ErrSSOEnforceNeedsAdminSignIn: no owner or admin has signed in through
 	// the organization's identity provider yet.
 	ErrSSOEnforceNeedsAdminSignIn = fmt.Errorf("%w: cannot enforce SSO — an owner or admin must sign in through the identity provider once first", shared.ErrValidation)
-	// ErrSSOEnforceNeedsOwnerSecondFactor: no owner has two-factor
-	// authentication, so owner break-glass would not work.
-	ErrSSOEnforceNeedsOwnerSecondFactor = fmt.Errorf("%w: cannot enforce SSO — an owner must turn on two-factor authentication first, so owner break-glass works", shared.ErrValidation)
+	// ErrSSOEnforceNeedsOwnerSecondFactor: no owner could get in without the
+	// identity provider. Only the requirement is refused; signing in through
+	// the provider is not affected.
+	ErrSSOEnforceNeedsOwnerSecondFactor = fmt.Errorf("%w: single sign-on keeps working, but it cannot be required yet: if it broke, no one could get in. That needs an owner with their own password and two-factor authentication. An owner invited by email can set a password with \"Forgot password\"", shared.ErrValidation)
 )
 
 // SetSSOEnforcementStore wires the store behind the Require SSO guard.

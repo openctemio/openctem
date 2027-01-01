@@ -14,11 +14,11 @@ package postgres
 //     the sensor reports no speed, the run's configured timeout from the
 //     claim; the claimed task's payload deadline follows, so the sensor
 //     budgets the job to the new deadline;
-//   - a run past its deadline whose open tasks are all waiting for a busy
+//   - a run past its deadline whose open tasks are all waiting for a working
 //     sensor of the organization (one that could take the task is online
-//     with no free slot) or for their hosts (another task scans them) is not
-//     timed out, and a run waiting like that is not "no sensor picked up
-//     this run's work".
+//     with no free slot, or took or finished a job recently) or for their
+//     hosts (another task scans them) is not timed out, and a run waiting
+//     like that is not "no sensor picked up this run's work".
 //
 // Both stay within the platform cap: started_at plus
 // AbsoluteRunTimeoutSeconds.
@@ -44,6 +44,10 @@ const (
 	// workEstimateMarginSeconds is added to the estimate (start-up, result
 	// upload).
 	workEstimateMarginSeconds = 300
+	// sensorRecentWorkSeconds is how long after taking or finishing a job a
+	// sensor still counts as working. Between two jobs it has a free slot for
+	// a moment, which is not a missing sensor.
+	sensorRecentWorkSeconds = 900
 	// workEstimateFactor multiplies the measured time: the speed is an
 	// average and one slow host can take far longer.
 	workEstimateFactor = 2
@@ -138,10 +142,29 @@ func (r *CommandRepository) ExtendRunDeadlinesAtClaim(ctx context.Context, tenan
 	return nil
 }
 
+// sensorWorkedRecentlySQL is true when sensor qs may claim pending task
+// "commands" (it is not pinned elsewhere) and took or finished a job of the
+// same organization within sensorRecentWorkSeconds. A command closed without
+// ever being taken (acknowledged_at NULL) is not work.
+//
+// It asks for the newest such job, not EXISTS: the planner cannot tell how
+// many jobs are recent, and for EXISTS it reads commands in table order,
+// which for a sensor with a long history and no recent job is all of it. The
+// order matches idx_commands_sensor_activity.
+func sensorWorkedRecentlySQL() string {
+	return `((commands.sensor_id IS NULL OR commands.sensor_id = qs.id) AND (
+			SELECT COALESCE(rc.completed_at, rc.acknowledged_at) FROM commands rc
+			WHERE rc.tenant_id = commands.tenant_id AND rc.sensor_id = qs.id
+			  AND rc.acknowledged_at IS NOT NULL
+			  AND COALESCE(rc.completed_at, rc.acknowledged_at) > NOW() - make_interval(secs => ` + strconv.Itoa(sensorRecentWorkSeconds) + `)
+			ORDER BY COALESCE(rc.completed_at, rc.acknowledged_at) DESC LIMIT 1) IS NOT NULL)`
+}
+
 // queueWaitSQL is true when pending tenant task "commands" waits behind
 // other work, not for a sensor that is missing: an online sensor of its
 // organization that could claim it (zone, tool, feature, not refused) has
-// no free slot, or (withHosts) its hosts are held by another task.
+// no free slot or worked on a job recently, or (withHosts) its hosts are
+// held by another task.
 func queueWaitSQL(withHosts bool) string {
 	busy := `(NOT COALESCE(commands.is_platform_job, FALSE) AND EXISTS (
 			SELECT 1 FROM sensors qs
@@ -153,7 +176,7 @@ func queueWaitSQL(withHosts bool) string {
 			  AND ` + toolClaimPredicate("qs.id") + `
 			  AND ` + refusedByPredicate("qs.id") + `
 			  AND ` + featureClaimPredicate("qs.id") + `
-			  AND ` + sensorFreeSlotsSQL("qs") + ` <= 0))`
+			  AND (` + sensorFreeSlotsSQL("qs") + ` <= 0 OR ` + sensorWorkedRecentlySQL() + `)))`
 	if !withHosts {
 		return busy
 	}

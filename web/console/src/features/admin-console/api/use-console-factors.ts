@@ -8,7 +8,7 @@
  */
 
 import useSWR from 'swr'
-import { adminFetch, adminFetcher } from '@console/lib/admin-api/client'
+import { adminFetch, adminFetcher, type AdminUnlockConfirm } from '@console/lib/admin-api/client'
 import {
   createCredential,
   getAssertion,
@@ -17,6 +17,7 @@ import {
   type PublicKeyEnvelope,
   type RequestOptionsJSON,
 } from '../lib/webauthn'
+import { confirmNonceHash } from '../lib/confirm-nonce'
 import type { AdminIdentity } from '../types'
 
 export const FACTORS_KEY = '/auth/factors'
@@ -94,12 +95,21 @@ export function adminSignInWithRecoveryCode(code: string) {
 
 /**
  * Step-up with a key: confirms the one action the API's refusal named, else
- * opens this session's five-minute step-up window.
+ * opens this session's five-minute step-up window. An unlock that covers an
+ * action names it here, so the key confirms that action and no other.
  */
-export async function adminStepUpWithKey(action?: string): Promise<void> {
+export async function adminStepUpWithKey(
+  action?: string,
+  unlock?: AdminUnlockConfirm
+): Promise<void> {
+  const confirm = unlock && {
+    action: unlock.action,
+    target: unlock.target,
+    nonce_hash: await confirmNonceHash(unlock.nonce),
+  }
   const opts = await adminFetch<PublicKeyEnvelope<RequestOptionsJSON>>(
     '/auth/step-up/webauthn/options',
-    { method: 'POST', body: action ? { action } : undefined }
+    { method: 'POST', body: action ? { action, ...(confirm ? { confirm } : {}) } : undefined }
   )
   const credential = await getAssertion(opts.publicKey)
   await adminFetch<void>('/auth/step-up/webauthn', { method: 'POST', body: credential })

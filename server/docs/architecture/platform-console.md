@@ -46,6 +46,17 @@ needed:
 
 The palette lists them under "Settings › <group>".
 
+The palette (Cmd/Ctrl+K, `features/admin-console/lib/console-search.ts`) finds
+a page by its name and by its catalog words (`admin.nav.<id>.words`, in both
+catalogs). The words follow the console's language: a Vietnamese word finds
+nothing in the English console. A word typed without marks finds names with marks; a word
+typed with marks finds only that word. Once something is typed it also lists a
+few settings, each opening its page at that part, and four actions: create
+organization, add sensor, show backup command, create backup codes. An action
+opens its form or its place and never does the act itself. Settings and actions
+appear only when the administrator may open the page, and the two that create
+something only when a role can reach the permission.
+
 A page whose address changed redirects from the old one
 (`config/moved-addresses.ts`, read by `next.config.ts`):
 `/system/threat-intel` is now `/system/vulnerability-data`. A redirect ships
@@ -88,11 +99,59 @@ server refuses a save after all (the window ended, the session was locked or
 stepped up elsewhere) the field comes back with everything typed kept. Actions
 that need a proof for themselves (suspend and unsuspend, account recovery,
 e-mail, sign-up and security-key settings, organization owner changes) always
-show the field.
+show the field. So does every change to who is an administrator, what they
+hold or how they sign in: creating or promoting an administrator, changing or
+deleting one, resetting their credentials, the emergency-access test,
+unbinding the identity provider, giving or taking a platform role and removing
+a security key.
 
 The reason of a change made just after unlocking starts with the unlock reason
 and can be edited; the server still requires it. A reason an organization sees
 is never filled in.
+
+### One code to unlock and do one thing
+
+An action started from its own button while the session is read-only asks once.
+`POST /api/v1/admin/auth/elevate` takes an optional `confirm` object, `{action,
+target, nonce}`: after the code (or key) is accepted and the `console.elevated`
+row is written, the elevation and a confirmation of that action are stored
+together. The confirmation is the same single-use, one-minute mark a per-action
+step-up leaves, and it is also bound to the target and to the dialog: `nonce` is
+a random value the console makes for each dialog and sends again with the act in
+the `X-Admin-Confirm` header. The session keeps only its hash, and the audit log
+records the request with the value redacted. That action on
+that organization or account, with that value, spends it, once; a request
+without the value is refused and leaves it. Locking, signing out and any newer
+confirmation drop it. It does not pay for an owner recovery, which shares the
+route of creating a first owner and asks for its own code. It is stored under
+`unlock:<action>`, a name an API instance of an earlier version never asks for.
+
+With a security key the request for the challenge
+(`/auth/step-up/webauthn/options`) carries the same `confirm` with the value's
+hash (`nonce_hash`). The server keeps it with the challenge, and the unlock that
+follows must name the same action, target and dialog. A touch for a plain unlock
+pays for a plain unlock only.
+
+The server holds the list of what may be confirmed this way
+(`routes/admin_confirmable.go`):
+
+| Action | Target | Console dialog that uses it |
+|---|---|---|
+| `organization.suspend`, `organization.unsuspend` | organization id | suspend and lift |
+| `organization.owner_create` | organization id | create first owner |
+| `organization.owner_setup_link` | user id | new setup link |
+| `platform_user.reset_link`, `platform_user.mark_verified` | user id | none: a read-only session cannot open the user's page |
+| `settings.email` | `settings` | save the SMTP settings |
+
+Any other action, a target of the wrong shape, or a role without the action's
+permission is answered 400 and nothing is granted. Security keys, backup codes,
+sign-up, sign-in and provider settings, removing a second factor, changing an
+owner's address, deleting an organization and approving a second request keep
+their own confirmation. The elevation record names the confirmed action and
+target.
+
+The console unlocks for 30 minutes with the smallest role of the
+administrator's own that holds the permission.
 
 The Overview's "Needs attention" list includes the installation's own state
 from the Health page: a service that does not answer, a volume below 20%
@@ -659,10 +718,14 @@ its permission in `adminRoutePermissions`, and the generated reference is
 [platform-permissions.md](platform-permissions.md) (`make -C server
 platform-authz-docs`). Security > Roles lists the roles, what each allows and
 who holds them; an owner gives or takes the additional roles (operator,
-support, security auditor, billing) there with a step-up and a reason
+support, security auditor, billing) there with a fresh step-up and a reason
 (`POST /api/v1/admin/users/{id}/platform-roles`,
 `DELETE /api/v1/admin/users/{id}/platform-roles/{role}`), never to themselves
-and never a role with permissions they do not hold. The base role (owner,
+and never a role with permissions they do not hold. New administrator can give
+one additional role in the same request (`platform_role`): both are stored or
+neither is, and both are audited. While second approvals are on, a role that
+needs one cannot be given this way (`409 ROLE_NEEDS_APPROVAL`): create the
+administrator without it, then give it on Roles. The base role (owner,
 admin, read-only) follows the administrator's role on the Administrators page,
 where making an owner needs a second owner. The page warns while fewer than two
 named owners exist. Navigation and actions hide by permission

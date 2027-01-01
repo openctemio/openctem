@@ -728,7 +728,7 @@ describe('SensorDetailSheet', () => {
       sensor: {
         ...sensor,
         posture: {
-          local_policy: 'absent_legacy',
+          local_policy: 'unknown',
           platform_pin: 'none',
           network_enforced: null,
           unhardened: ['policy_none', 'pin_none'],

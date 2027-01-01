@@ -405,5 +405,8 @@ R3 POST /api/v1/admin/tenants/{tenantId}/sso/lock
 R3 POST /api/v1/admin/tenants/{tenantId}/sso/unlock
 R3 GET /api/v1/admin/tenants/{tenantId}/sso/connections/{connection_id}/turn-off
 R3 POST /api/v1/admin/tenants/{tenantId}/sso/connections/{connection_id}/turn-off
+R4 GET /.well-known/oauth-protected-resource/api/v1/mcp/o/{key}
+R4 POST /api/v1/mcp/o/{key}
+R8 GET /.well-known/oauth-protected-resource/api/v1/mcp/o/{key}
 R8 GET /api/v1/admin/tenants/{tenantId}/sso/connections/{connection_id}/turn-off
 R8 POST /api/v1/admin/tenants/{tenantId}/sso/connections/{connection_id}/turn-off

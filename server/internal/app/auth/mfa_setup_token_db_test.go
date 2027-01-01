@@ -158,6 +158,20 @@ func TestAuthenticatorSetupKeepsItsCode_DB(t *testing.T) {
 		return codes
 	}
 
+	t.Run("a password alone makes no browser known", func(t *testing.T) {
+		res, err := svc.Login(ctx, LoginInput{Email: newMember(t).Email(), Password: pw, IPAddress: "203.0.113.7"})
+		if err != nil || res.MFAChallenge == nil {
+			t.Fatalf("login: %+v, %v", res, err)
+		}
+		if res.DeviceToken != "" {
+			t.Fatal("a browser was remembered before the second step")
+		}
+		res, err = svc.Login(ctx, LoginInput{Email: newAccount(t).Email(), Password: pw, IPAddress: "203.0.113.7"})
+		if err != nil || res.DeviceToken == "" {
+			t.Fatalf("a completed sign-in must remember the browser: %+v, %v", res, err)
+		}
+	})
+
 	t.Run("a page load and a new sign-in show the same secret, and its code turns 2FA on", func(t *testing.T) {
 		u := newMember(t)
 		first := challenge(t, u)
@@ -308,8 +322,11 @@ func TestAuthenticatorSetupKeepsItsCode_DB(t *testing.T) {
 		if ok, err := mfaRepo.RenewPendingSecret(ctx, u.ID(), seen.PendingSecretEncrypted); err != nil || ok {
 			t.Fatalf("renewed an active secret: %v %v", ok, err)
 		}
-		if s, err := svc.beginSetup(ctx, u, seen, a.SetupToken); err != nil || s.Secret == a.Secret {
-			t.Fatalf("the secret now in use was shown again (%v)", err)
+		if s, err := svc.beginSetup(ctx, u, seen, a.SetupToken); !errors.Is(err, ErrMFAAlreadyEnabled) || s != nil {
+			t.Fatalf("a late start over an active authenticator: %v", err)
+		}
+		if after, err := mfaRepo.GetFactor(ctx, u.ID()); err != nil || after.PendingSecretEncrypted != "" {
+			t.Fatalf("a late start wrote a pending secret: %v", err)
 		}
 
 		// Many page loads of one browser at once agree on one secret.

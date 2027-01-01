@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 import { en, vi } from '@/lib/i18n/dictionaries'
@@ -43,38 +45,13 @@ describe('scope code catalogs', () => {
   })
 
   it('covers every refusal code the API sends', () => {
-    // server/pkg/domain/scope/refusal.go
-    const server = [
-      'invalid_target',
-      'not_one_target',
-      'deny_list',
-      'excluded',
-      'rejected',
-      'needs_review',
-      'candidate',
-      'dependency',
-      'monitor_only',
-      'wildcard_only',
-      'provider_address',
-      'no_entry',
-      'entry_pending',
-      'entry_expired',
-      'entry_inactive',
-      'tier_exceeds',
-      'proof_required',
-      'out_of_data_scope',
-      'not_an_asset',
-      'zone_none',
-      'zone_no_sensor',
-      'zone_sensor_mismatch',
-      'program_platform',
-      'constrained',
-      'guardrailed',
-      'low_impact',
-      'unresolved',
-      'vantage_out_of_scope',
-      'web_ports_only',
-    ]
+    // Read from the server's own list, so a new code cannot be forgotten.
+    const source = readFileSync(
+      resolve(__dirname, '../../../../../../server/pkg/domain/scope/refusal.go'),
+      'utf8'
+    )
+    const server = [...source.matchAll(/^\s*Refusal\w+\s+=\s+"([a-z_]+)"/gm)].map((m) => m[1])
+    expect(server.length).toBeGreaterThan(20)
     expect([...SCOPE_REFUSAL_CODES].sort()).toEqual([...server].sort())
   })
 })

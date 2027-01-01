@@ -1,6 +1,9 @@
 package scope
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 // tier_exceeds: raise the covering entry, or an expiring entry at the
 // needed tier; approvers only.
@@ -18,5 +21,13 @@ func TestNewTierRefusal(t *testing.T) {
 	}
 	if got := FilterFixes(r.Fixes, func(string) bool { return false }); len(got) != 0 {
 		t.Fatalf("a member was offered %+v", got)
+	}
+}
+
+// The private-targets refusal names the step of a current sensor first.
+func TestPrivateTargetsRefusalNamesTheHostCommand(t *testing.T) {
+	msg := RefusalMessages[RefusalZoneSensorNoPrivate]
+	if !strings.Contains(msg, "sudo touch /etc/openctem/allow-private") {
+		t.Fatalf("message = %q", msg)
 	}
 }

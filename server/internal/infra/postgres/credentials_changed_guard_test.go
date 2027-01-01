@@ -5,6 +5,7 @@ import (
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -24,12 +25,13 @@ var (
 // credentialWriteExceptions are the functions that write these columns
 // without changing how a person signs in, each with the reason.
 var credentialWriteExceptions = map[string]string{
-	"internal/infra/postgres/user_repository.go insertUser":             "a new account has no connections",
-	"internal/adminbootstrap/bootstrap.go createAccount":                "a new account has no connections",
-	"internal/adminbootstrap/invite.go Invite":                          "a new account has no connections",
-	"internal/infra/postgres/user_mfa_repository.go SavePendingSecret":  "a secret not confirmed yet does not sign anybody in",
-	"internal/infra/postgres/user_mfa_repository.go RenewPendingSecret": "the time of a secret not confirmed yet",
-	"internal/infra/postgres/user_mfa_repository.go AdvanceStep":        "a used code, not another authenticator",
+	"internal/infra/postgres/user_repository.go insertUser":                 "a new account has no connections",
+	"internal/adminbootstrap/bootstrap.go createAccount":                    "a new account has no connections",
+	"internal/adminbootstrap/invite.go Invite":                              "a new account has no connections",
+	"internal/infra/postgres/user_mfa_repository.go SavePendingSecret":      "a secret not confirmed yet does not sign anybody in",
+	"internal/infra/postgres/user_mfa_repository.go SaveFirstPendingSecret": "a secret not confirmed yet does not sign anybody in",
+	"internal/infra/postgres/user_mfa_repository.go RenewPendingSecret":     "the time of a secret not confirmed yet",
+	"internal/infra/postgres/user_mfa_repository.go AdvanceStep":            "a used code, not another authenticator",
 }
 
 func writesCredentials(sql string) bool {
@@ -122,5 +124,26 @@ func TestCredentialWritesRecordTheTime(t *testing.T) {
 	}
 	if len(found) < 10 {
 		t.Errorf("only %d functions found: %v", len(found), found)
+	}
+}
+
+// The exception above goes by function name, so its statement is checked
+// too: it writes only while no authenticator is enabled, and never the active
+// secret.
+func TestFirstPendingSecretWritesNothingActive(t *testing.T) {
+	src, err := os.ReadFile("user_mfa_repository.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, body, found := strings.Cut(string(src), "func (r *UserMFARepository) SaveFirstPendingSecret(")
+	if !found {
+		t.Fatal("SaveFirstPendingSecret not found")
+	}
+	body, _, _ = strings.Cut(body, "\n}\n")
+	if !strings.Contains(body, "WHERE NOT user_mfa.enabled") {
+		t.Error("the statement must write only while no authenticator is enabled")
+	}
+	if strings.Contains(strings.ReplaceAll(body, "pending_secret_encrypted", ""), "secret_encrypted") {
+		t.Error("the statement must not write the active secret")
 	}
 }

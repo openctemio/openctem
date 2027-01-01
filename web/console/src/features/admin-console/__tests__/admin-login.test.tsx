@@ -14,7 +14,9 @@ vi.mock('@console/features/admin-console/api/use-admin-session', () => ({
   adminIdPStart: (...a: unknown[]) => idpStart(...a),
 }))
 
+const emailUnavailable = vi.fn(() => false)
 vi.mock('@/features/auth/api/use-auth-providers', () => ({
+  useEmailUnavailable: () => emailUnavailable(),
   useAuthProviders: (_c: unknown, enabled?: boolean) => ({
     data: enabled ? { captcha_site_key: 'site' } : undefined,
   }),
@@ -119,6 +121,21 @@ describe('Admin console sign-in (its own, no tenant session)', () => {
     expect(screen.getByLabelText('Password')).toHaveValue('')
     expect(nav.replace).not.toHaveBeenCalled()
     expect(nav.href).not.toHaveBeenCalled()
+  })
+
+  // server/docs/specs/sign-in-with-the-right-password.md, R8.
+  it.each([
+    [false, 'or reset it.'],
+    [true, 'or ask your administrator for a reset link.'],
+  ])('says after a refusal that failures pause sign-in (no email: %s)', async (noEmail, end) => {
+    stubLocation('')
+    emailUnavailable.mockReturnValue(noEmail)
+    signIn.mockRejectedValueOnce(new AdminApiError('Wrong email or password', 401))
+    await signInWith('ops@acme.io', 'nope')
+    const hint = await screen.findByTestId('sign-in-pause-hint')
+    expect(hint).toHaveTextContent('Several failures pause even the right password')
+    expect(hint).toHaveTextContent(end)
+    emailUnavailable.mockReturnValue(false)
   })
 
   it('says after a refusal that the password typed again ends with a space', async () => {

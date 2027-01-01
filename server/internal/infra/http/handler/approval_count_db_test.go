@@ -33,7 +33,7 @@ func (soleOwnerIs) RecentMemberRemoval(context.Context, shared.ID, time.Duration
 
 type anyCode struct{}
 
-func (anyCode) VerifyFreshTOTP(context.Context, string, string) error { return nil }
+func (anyCode) VerifyFreshTOTP(context.Context, string, string, string) error { return nil }
 
 func TestApprovalsToDecide_DB(t *testing.T) {
 	f := newWFDB(t)

@@ -435,7 +435,8 @@ type SensorResponse struct {
 type SensorPostureResponse struct {
 	// LocalPolicy: enforced; absent_required (the sensor refuses jobs with
 	// network targets until a policy is installed); absent_legacy (no
-	// policy, jobs admitted); unknown (never reported).
+	// policy on the host, the sensor follows the platform's signed scope);
+	// unknown (never reported).
 	LocalPolicy string `json:"local_policy" enums:"enforced,absent_required,absent_legacy,unknown"`
 	// PlatformPin is how the sensor's HTTPS client trusts the platform: the
 	// CA pinned by fingerprint, a private CA file, the system trust store

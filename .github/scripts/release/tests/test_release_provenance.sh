@@ -57,6 +57,16 @@ out="$(prov release/v0.3.0 "$minmove")"; rc=$?
 assert_eq "train: a min moved in the version commit is not verified" 1 "$rc"
 assert_contains "train: names the manifest" "versions.yaml" "$out"
 git -C "$w" switch -q develop
+# The host wrapper is a script: only its sensor default line may move.
+git -C "$w" switch -q -c wrapper "$head^1"
+printf 'echo "v9.9.9"\n' >>"$w/server/deploy/openctem"
+git -C "$w" add -A; git -C "$w" commit -q --amend --no-edit
+git -C "$w" merge -q -s ours --no-edit origin/main >/dev/null
+wrapper="$(git -C "$w" rev-parse HEAD)"
+out="$(prov release/v0.3.0 "$wrapper")"; rc=$?
+assert_eq "train: another line of the host wrapper is not verified" 1 "$rc"
+assert_contains "train: names the wrapper" "server/deploy/openctem" "$out"
+git -C "$w" switch -q develop
 find "$tmp/stub/releases" "$tmp/stub/images" -type f -delete
 
 red "$dev"

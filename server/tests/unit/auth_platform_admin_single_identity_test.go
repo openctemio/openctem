@@ -42,7 +42,7 @@ func TestLogin_PlatformAdminAccountSignsInOnMainSite(t *testing.T) {
 	}
 
 	// The console's own first factor is a separate check on the same account.
-	if u, err := svc.VerifyConsolePassword(context.Background(), "root@example.com", "Str0ngPassw0rd!", "203.0.113.8", "test"); err != nil || u == nil {
+	if u, err := svc.VerifyConsolePassword(context.Background(), "root@example.com", "Str0ngPassw0rd!", "203.0.113.8", "test", ""); err != nil || u == nil {
 		t.Fatalf("the console must still accept the administrator's password: %v", err)
 	}
 }
