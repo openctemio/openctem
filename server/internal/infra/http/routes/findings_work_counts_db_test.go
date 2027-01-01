@@ -163,6 +163,25 @@ func TestFindingQuickViews_TurnsAddUpToActive(t *testing.T) {
 	}
 }
 
+// A finding of an out-of-scope asset is in no work view and in no list one
+// opens.
+func TestFindingQuickViews_TurnViewsLeaveOutOfScopeOut(t *testing.T) {
+	h := newGroupScopeHarness(t)
+	h.seedTurns(h.tenant.String(), h.assetA.String())
+	callers := []flCaller{{"owner", h.owner, true}, {"limited", h.memberA, false}}
+	for _, c := range callers {
+		if got := h.turnCounts(t, c); got["waiting_check"] == 0 || got["being_retested"] == 0 {
+			t.Fatalf("%s before = %v, want findings to count", c.name, got)
+		}
+	}
+	h.exec(`UPDATE assets SET out_of_scope_kind = 'retired', out_of_scope_since = now() WHERE id = $1`, h.assetA.String())
+	for _, c := range callers {
+		if got := h.turnCounts(t, c); got["waiting_check"] != 0 || got["being_retested"] != 0 {
+			t.Errorf("%s = %v with the asset out of scope, want none waiting for a check or retest", c.name, got)
+		}
+	}
+}
+
 // count=capped stops a view at 10,000 and says so; exactly 10,000 is exact.
 func TestFindingQuickViews_CappedCount(t *testing.T) {
 	h := newGroupScopeHarness(t)
