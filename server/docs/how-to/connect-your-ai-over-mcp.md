@@ -125,8 +125,9 @@ claude mcp add-json --scope user openctem '{"type":"http","url":"https://opencte
 claude mcp login openctem
 ```
 
-The first command also ends the old connection in OpenCTEM. Without it, the old one stays in the list of your connected
-applications until you disconnect it or it expires.
+The first command also ends the old connection in OpenCTEM, and so does **Clear authentication** before **Authenticate** in
+Claude Code; **Re-authenticate** leaves it. Without one of them, the old one stays in the list of your connected applications
+until you disconnect it or it can no longer be used.
 
 The commands are for bash, zsh and PowerShell 7.3 or later. Codex: `codex mcp login openctem --scopes mcp:read,mcp:write`.
 
