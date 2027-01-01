@@ -3773,7 +3773,7 @@
   "scans.why.partial": "Lần chạy này cũ hơn: chỉ lưu phạm vi đang áp dụng, không lưu quyết định cho từng mục tiêu.",
   "scans.why.recordedAt": "Quyết định khi tạo lần chạy, {time}.",
   "scans.why.scanned": "Được phép",
-  "scans.why.title": "Vì sao được quét",
+  "scans.why.title": "Vì sao được phép quét",
   "scans.why.total.excluded": "không được phép: đã loại trừ",
   "scans.why.total.in_scope_entry": "thuộc một mục phạm vi",
   "scans.why.total.in_scope_letter": "được phép theo thư ủy quyền",
