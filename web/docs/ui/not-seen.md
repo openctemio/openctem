@@ -2,8 +2,8 @@
 
 An open finding that later checks no longer report, never shown as fixed.
 
-| Light                                                           | Dark                                                          |
-| --------------------------------------------------------------- | ------------------------------------------------------------- |
+| Light                                                               | Dark                                                              |
+| ------------------------------------------------------------------- | ----------------------------------------------------------------- |
 | ![Not seen since, light](../images/visual-style/not-seen-light.png) | ![Not seen since, dark](../images/visual-style/not-seen-dark.png) |
 
 **Use it** on a finding's row and page header, as an outline chip with the date
