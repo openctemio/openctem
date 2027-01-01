@@ -12,6 +12,10 @@ import { DashboardHome } from '../components/dashboard-home'
 // tab that lost must land on the copy the other tab made, never on "You have
 // no dashboards yet".
 
+// The open findings card reads its own summary; it has its own tests.
+vi.mock('@/features/dashboard/components/current-open-findings', () => ({
+  CurrentOpenFindings: () => null,
+}))
 vi.mock('@/lib/permissions', () => ({
   Permission: {
     DashboardsOrgView: 'dashboards:org:view',

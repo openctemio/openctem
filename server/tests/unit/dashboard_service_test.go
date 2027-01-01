@@ -9,6 +9,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/datascope"
 	"github.com/openctemio/openctem/server/internal/app/module"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
@@ -107,6 +108,10 @@ func (m *mockDashboardRepo) GetDataQualityScorecard(_ context.Context, _ shared.
 
 func (m *mockDashboardRepo) GetRiskTrend(_ context.Context, _ shared.ID, _ int) ([]module.RiskTrendPoint, error) {
 	return nil, nil
+}
+
+func (m *mockDashboardRepo) GetOpenFigures(_ context.Context, _ shared.ID, _ *shared.DataScope, _ []string) (*vulnerability.OpenFigures, error) {
+	return &vulnerability.OpenFigures{}, nil
 }
 
 func (m *mockDashboardRepo) GetExecutiveSummary(_ context.Context, _ shared.ID, _ *shared.DataScope, _ *shared.DataScope, _ int) (*module.ExecutiveSummary, error) {

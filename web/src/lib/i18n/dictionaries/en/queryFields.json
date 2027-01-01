@@ -96,7 +96,7 @@
   "queryFields.findings.fixed_on_branch_id": "Identifier of a branch where it is fixed",
   "queryFields.findings.fixed_on_default_open_on_protected": "Fixed on the default branch, still open on a protected branch",
   "queryFields.findings.id": "This finding's own identifier",
-  "queryFields.findings.informational": "Info or no severity: no SLA, lowest priority",
+  "queryFields.findings.informational": "Info or no severity and not P0, P1 or P2: no SLA, lowest priority",
   "queryFields.findings.is_in_kev": "Listed as known exploited",
   "queryFields.findings.is_reachable": "The vulnerable code is reachable",
   "queryFields.findings.kev_past_due": "Known exploited and past its CISA due date",

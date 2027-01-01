@@ -416,6 +416,8 @@ type AssetResponse struct {
 	RiskScoredAt          *time.Time               `json:"risk_scored_at,omitempty"` // absent = never scored: risk_score is not a real 0
 	RiskScorePending      bool                     `json:"risk_score_pending"`       // an input changed and the rescore is queued
 	FindingCount          int                      `json:"finding_count"`
+	WorkCount             *int                     `json:"work_count,omitempty"`          // open findings to work on
+	InformationalCount    *int                     `json:"informational_count,omitempty"` // open informational findings
 	FindingSeverityCounts *FindingSeverityResponse `json:"finding_severity_counts,omitempty"`
 	Description           string                   `json:"description,omitempty"`
 	Tags                  []string                 `json:"tags,omitempty"`
@@ -616,6 +618,7 @@ func toAssetResponse(a *asset.Asset) AssetResponse {
 
 	// Include finding severity breakdown if available
 	if counts := a.FindingSeverityCounts(); counts != nil {
+		resp.WorkCount, resp.InformationalCount = &counts.Work, &counts.Informational
 		resp.FindingSeverityCounts = &FindingSeverityResponse{
 			Critical: counts.Critical,
 			High:     counts.High,
@@ -2333,16 +2336,19 @@ type AssetStatsResponse struct {
 	ByType    map[string]int `json:"by_type"`
 	BySubType map[string]int `json:"by_sub_type"`
 	// ByTypeSubType: counts keyed "type" or "type/sub_type" (registry class placement).
-	ByTypeSubType  map[string]int            `json:"by_type_sub_type"`
-	ByStatus       map[string]int            `json:"by_status"`
-	ByCriticality  map[string]int            `json:"by_criticality"`
-	ByScope        map[string]int            `json:"by_scope"`
-	ByExposure     map[string]int            `json:"by_exposure"`
-	WithFindings   int                       `json:"with_findings"`
-	RiskScoreAvg   float64                   `json:"risk_score_avg"`
-	FindingsTotal  int                       `json:"findings_total"`
-	HighRiskCount  int                       `json:"high_risk_count"`
-	MetadataCounts map[string]map[string]int `json:"metadata_counts,omitempty"`
+	ByTypeSubType map[string]int `json:"by_type_sub_type"`
+	ByStatus      map[string]int `json:"by_status"`
+	ByCriticality map[string]int `json:"by_criticality"`
+	ByScope       map[string]int `json:"by_scope"`
+	ByExposure    map[string]int `json:"by_exposure"`
+	WithFindings  int            `json:"with_findings"`
+	RiskScoreAvg  float64        `json:"risk_score_avg"`
+	FindingsTotal int            `json:"findings_total"`
+	// The two parts of the open figure.
+	WorkCount          int                       `json:"work_count"`
+	InformationalCount int                       `json:"informational_count"`
+	HighRiskCount      int                       `json:"high_risk_count"`
+	MetadataCounts     map[string]map[string]int `json:"metadata_counts,omitempty"`
 	// CTEM inventory facet counts.
 	ByDataClassification map[string]int `json:"by_data_classification,omitempty"`
 	ByEnvironment        map[string]int `json:"by_environment,omitempty"`
@@ -2400,6 +2406,8 @@ func (h *AssetHandler) GetStats(w http.ResponseWriter, r *http.Request) {
 		ByExposure:           aggStats.ByExposure,
 		WithFindings:         aggStats.WithFindings,
 		FindingsTotal:        aggStats.FindingsTotal,
+		WorkCount:            aggStats.WorkCount,
+		InformationalCount:   aggStats.InformationalCount,
 		HighRiskCount:        aggStats.HighRiskCount,
 		RiskScoreAvg:         aggStats.RiskScoreAvg,
 		MetadataCounts:       aggStats.MetadataCounts,

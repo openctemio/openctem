@@ -10,6 +10,10 @@ import { DASHBOARD_CHOICE_KEY } from '../landing'
 import { templateByKey, templateLayout } from '../templates'
 
 const perms = vi.hoisted(() => ({ list: [] as string[] }))
+// The open findings card reads its own summary; it has its own tests.
+vi.mock('@/features/dashboard/components/current-open-findings', () => ({
+  CurrentOpenFindings: () => <div data-testid="open-findings" />,
+}))
 vi.mock('@/lib/permissions', () => ({
   Permission: {
     DashboardsOrgView: 'dashboards:org:view',
@@ -273,6 +277,16 @@ describe('DashboardHome', () => {
     expect(screen.queryByRole('button', { name: 'Customize' })).toBeNull()
     expect(screen.queryByRole('combobox', { name: 'Refresh schedule' })).toBeNull()
     expect(screen.getByRole('button', { name: 'Refresh now' })).toBeEnabled()
+  })
+
+  it('the open findings card is above the widgets, not in the editor', async () => {
+    perms.list = ['dashboards:org:view', 'dashboards:org:manage']
+    api.org = [dash('o2', 'CTEM', { is_org_default: true })]
+    data.byKey['organization:o2'] = snapshot('organization', 1)
+    renderHome()
+    expect(screen.getByTestId('open-findings')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Customize' }))
+    expect(screen.queryByTestId('open-findings')).toBeNull()
   })
 
   it('Customize is offered on an organization dashboard to a manager only', () => {

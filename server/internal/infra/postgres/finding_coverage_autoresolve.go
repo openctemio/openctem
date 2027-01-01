@@ -216,7 +216,7 @@ func (r *FindingRepository) coverageStale(ctx context.Context, tenantID shared.I
 				AND `+autoCloseableSQL("f")+`
 				AND f.source NOT IN `+coverageProtectedSources+`
 				AND `+secretFindingSQL("f")+` = $6
-				AND NOT ($8 AND f.severity IN ('info', 'none'))
+				AND NOT ($8 AND f.severity IN `+vulnerability.InformationalSeveritiesSQL+`)
 				AND NOT `+onUnscannedAssetSQL("f")+`
 		), candidates AS (
 		SELECT o.*, COUNT(*) OVER () AS open_total,

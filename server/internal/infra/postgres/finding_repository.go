@@ -3608,7 +3608,7 @@ var findingStatsSelect = `
 			COALESCE(SUM(CASE WHEN severity = 'high' THEN 1 ELSE 0 END), 0) as high,
 			COALESCE(SUM(CASE WHEN severity = 'medium' THEN 1 ELSE 0 END), 0) as medium,
 			COALESCE(SUM(CASE WHEN severity = 'low' THEN 1 ELSE 0 END), 0) as low,
-			COALESCE(SUM(CASE WHEN severity IN ('info', 'none') THEN 1 ELSE 0 END), 0) as info,
+			COALESCE(SUM(CASE WHEN severity IN ` + vulnerability.InformationalSeveritiesSQL + ` THEN 1 ELSE 0 END), 0) as info,
 			COALESCE(SUM(CASE WHEN status = 'new' THEN 1 ELSE 0 END), 0) as status_new,
 			COALESCE(SUM(CASE WHEN status = 'confirmed' THEN 1 ELSE 0 END), 0) as status_confirmed,
 			COALESCE(SUM(CASE WHEN status = 'in_progress' THEN 1 ELSE 0 END), 0) as status_in_progress,
@@ -3637,7 +3637,7 @@ var findingStatsSelect = `
 			COUNT(*) FILTER (WHERE severity = 'high' AND ` + openLens + `) as open_high,
 			COUNT(*) FILTER (WHERE severity = 'medium' AND ` + openLens + `) as open_medium,
 			COUNT(*) FILTER (WHERE severity = 'low' AND ` + openLens + `) as open_low,
-			COUNT(*) FILTER (WHERE severity IN ('info', 'none') AND ` + openLens + `) as open_info,
+			COUNT(*) FILTER (WHERE severity IN ` + vulnerability.InformationalSeveritiesSQL + ` AND ` + openLens + `) as open_info,
 			-- Fixes claimed by an owner, waiting for a verifier: the verification
 			-- queue. Pentest findings are verified in their own module (the
 			-- grouped queue and the verify actions leave them out), so they
@@ -4321,7 +4321,7 @@ func (r *FindingRepository) CountBySeverityForScan(ctx context.Context, tenantID
 			COALESCE(SUM(CASE WHEN severity = 'high' THEN 1 ELSE 0 END), 0) AS high,
 			COALESCE(SUM(CASE WHEN severity = 'medium' THEN 1 ELSE 0 END), 0) AS medium,
 			COALESCE(SUM(CASE WHEN severity = 'low' THEN 1 ELSE 0 END), 0) AS low,
-			COALESCE(SUM(CASE WHEN severity IN ('info', 'none') THEN 1 ELSE 0 END), 0) AS info,
+			COALESCE(SUM(CASE WHEN severity IN ` + vulnerability.InformationalSeveritiesSQL + ` THEN 1 ELSE 0 END), 0) AS info,
 			COUNT(*) AS total
 		FROM findings
 		WHERE tenant_id = $1 AND scan_id = $2 AND ` + vulnerability.OpenStatusSQL("status") + `

@@ -40,6 +40,8 @@ const assetGroupColumns = `
 		ag.repository_count, ag.cloud_count, ag.credential_count,
 		ag.risk_score,
 		COALESCE(fc.finding_count, 0) as finding_count,
+		COALESCE(fc.work_count, 0) as work_count,
+		COALESCE(fc.informational_count, 0) as informational_count,
 		ag.created_at, ag.updated_at
 	FROM `
 
@@ -115,7 +117,9 @@ func groupFindingCounts(ctx context.Context, scope *shared.DataScope, scopeAt in
 	if !facts {
 		return `
 	LEFT JOIN LATERAL (
-		SELECT COUNT(f.id) AS finding_count
+		SELECT COUNT(f.id) AS finding_count,
+			COUNT(f.id) FILTER (WHERE ` + vulnerability.WorkSQL("f.severity", "f.priority_class") + notComplianceExcl("f") + `) AS work_count,
+			COUNT(f.id) FILTER (WHERE ` + vulnerability.InformationalSQL("f.severity", "f.priority_class") + notComplianceExcl("f") + `) AS informational_count
 		FROM asset_group_members agm
 		INNER JOIN findings f ON f.asset_id = agm.asset_id AND f.tenant_id = ag.tenant_id AND NOT f.branch_only AND NOT f.asset_out_of_scope
 			AND ` + vulnerability.OpenStatusSQL("f.status") + ` AND ` + vulnerability.NotHeldSQL("f.verification_state") + `
@@ -124,7 +128,9 @@ func groupFindingCounts(ctx context.Context, scope *shared.DataScope, scopeAt in
 	}
 	return `
 	LEFT JOIN (
-		SELECT agm.asset_group_id, SUM(s.finding_count) AS n
+		SELECT agm.asset_group_id, SUM(s.finding_count) AS n,
+			SUM(s.finding_count) FILTER (WHERE ` + vulnerability.WorkSQL("s.severity", "s.priority_class") + `) AS work,
+			SUM(s.finding_count) FILTER (WHERE ` + vulnerability.InformationalSQL("s.severity", "s.priority_class") + `) AS informational
 		FROM asset_group_members agm
 		JOIN asset_groups mg ON mg.id = agm.asset_group_id AND mg.tenant_id = $1
 		JOIN assets a ON a.id = agm.asset_id AND a.tenant_id = $1 AND a.deleted_at IS NULL AND NOT a.program_only
@@ -132,7 +138,8 @@ func groupFindingCounts(ctx context.Context, scope *shared.DataScope, scopeAt in
 		WHERE ` + inScope("agm.asset_id") + ` AND ` + factViewerCond(ctx, "s", "$1", scope) + `
 		GROUP BY agm.asset_group_id
 	) fs ON fs.asset_group_id = ag.id
-	CROSS JOIN LATERAL (SELECT COALESCE(fs.n, 0)::bigint AS finding_count) fc`
+	CROSS JOIN LATERAL (SELECT COALESCE(fs.n, 0)::bigint AS finding_count,
+		COALESCE(fs.work, 0)::bigint AS work_count, COALESCE(fs.informational, 0)::bigint AS informational_count) fc`
 }
 
 // factsBuiltSQL is true when the dashboard facts of the tenant ($1) were built
@@ -233,6 +240,8 @@ func (r *AssetGroupRepository) scanAssetGroup(row interface{ Scan(...any) error 
 		credentialCount int
 		riskScore       int
 		findingCount    int
+		workCount       int
+		infoCount       int
 		createdAt       sql.NullTime
 		updatedAt       sql.NullTime
 	)
@@ -242,7 +251,7 @@ func (r *AssetGroupRepository) scanAssetGroup(row interface{ Scan(...any) error 
 		&businessUnit, &businessUnitID, &owner, &ownerEmail, &tags,
 		&assetCount, &domainCount, &websiteCount, &serviceCount,
 		&repositoryCount, &cloudCount, &credentialCount,
-		&riskScore, &findingCount, &createdAt, &updatedAt,
+		&riskScore, &findingCount, &workCount, &infoCount, &createdAt, &updatedAt,
 	)
 	if err != nil {
 		return nil, err
@@ -262,6 +271,7 @@ func (r *AssetGroupRepository) scanAssetGroup(row interface{ Scan(...any) error 
 		riskScore, findingCount,
 		createdAt.Time, updatedAt.Time,
 	)
+	g.SetFindingParts(workCount, infoCount)
 	if businessUnitID.Valid {
 		if buID, err := shared.IDFromString(businessUnitID.String); err == nil {
 			g.SetBusinessUnitID(&buID)
@@ -698,7 +708,9 @@ func (r *AssetGroupRepository) GetStats(ctx context.Context, tenantID shared.ID,
 			COUNT(*) as total,
 			COALESCE(SUM(ag.asset_count), 0) as total_assets,
 			COALESCE(AVG(ag.risk_score), 0) as avg_risk_score,
-			COALESCE(SUM(fc.finding_count), 0) as total_findings
+			COALESCE(SUM(fc.finding_count), 0) as total_findings,
+			COALESCE(SUM(fc.work_count), 0) as work_count,
+			COALESCE(SUM(fc.informational_count), 0) as informational_count
 		FROM ` + source + `
 		WHERE ag.tenant_id = $1
 	`
@@ -712,6 +724,8 @@ func (r *AssetGroupRepository) GetStats(ctx context.Context, tenantID shared.ID,
 		&stats.TotalAssets,
 		&avgScore,
 		&totalFindings,
+		&stats.WorkCount,
+		&stats.InformationalCount,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("get stats: %w", err)

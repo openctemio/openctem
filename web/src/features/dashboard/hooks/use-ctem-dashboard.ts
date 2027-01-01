@@ -48,6 +48,29 @@ export interface RiskTrendPoint {
    * one: a step here comes from the counting, not from the findings.
    */
   open_rule_changed?: boolean
+  /** The work of the day, informational left out; null when it was not kept. */
+  findings_open_work?: number | null
+  /** True when the split was counted later from the findings' history. */
+  recounted?: boolean
+  recounted_on?: string
+}
+
+/**
+ * The open findings, counted one way everywhere: the work, the informational
+ * findings beside it, and what is held or not seen lately.
+ */
+export interface OpenFigures {
+  work: number
+  informational: number
+  held: number
+  not_seen_lately: number
+  out_of_scope: number
+  overdue: number
+  informational_overdue: number
+  rule: number
+  counted_this_way_since?: string
+  /** What the total was before informational findings were counted apart. */
+  before?: { total: number }
 }
 
 /** Dates of the points where a scoring change of the given kind took effect. */
@@ -113,6 +136,14 @@ export interface ExecutiveSummary {
   /** Set when the period began before reopened and held findings were recorded: complete from then on. */
   open_change_known_since?: string
   findings_resolved_period: number
+  /** The open findings block; older API builds omit it. */
+  open?: OpenFigures
+  /** Findings whose severity was lowered to informational in the period. */
+  lowered_to_informational?: number
+  /** The unclassified and P3 part of the work. */
+  p3_work?: number
+  new_work?: number
+  resolved_work?: number
   // Program Health reads these; older API builds may omit them, so keep optional
   // and let the consuming card fall back to "not yet measured" / 0.
   findings_new_period?: number

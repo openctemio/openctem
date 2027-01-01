@@ -247,9 +247,12 @@ type AggregateStats struct {
 	ByScope       map[string]int
 	ByExposure    map[string]int
 	WithFindings  int
-	FindingsTotal int
-	HighRiskCount int
-	RiskScoreAvg  float64
+	// WorkCount and InformationalCount are the two parts of the open figure.
+	WorkCount          int
+	InformationalCount int
+	FindingsTotal      int
+	HighRiskCount      int
+	RiskScoreAvg       float64
 	// MetadataCounts: JSONB property value counts. Key=field, Value=map[value]count.
 	MetadataCounts map[string]map[string]int
 	// CTEM inventory facet counts. Boolean facets use keys "true"/"false";

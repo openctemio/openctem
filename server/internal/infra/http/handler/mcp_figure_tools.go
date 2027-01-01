@@ -11,6 +11,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/module"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
@@ -18,6 +19,7 @@ import (
 type mcpFigureReader interface {
 	CoversOrganization(ctx context.Context, tenantID shared.ID) (bool, error)
 	GetExecutiveSummary(ctx context.Context, tenantID shared.ID, days int) (*module.ExecutiveSummary, error)
+	GetOpenFigures(ctx context.Context, tenantID shared.ID, aiTLPs []string) (*vulnerability.OpenFigures, error)
 	GetMTTRAnalytics(ctx context.Context, tenantID shared.ID, days int) (*module.MTTRAnalytics, error)
 	GetRiskVelocity(ctx context.Context, tenantID shared.ID, weeks int) ([]module.RiskVelocityPoint, error)
 	GetRiskTrend(ctx context.Context, tenantID shared.ID, days int) ([]module.RiskTrendPoint, error)
@@ -152,10 +154,12 @@ func (h *MCPHandler) figuresOf(ctx context.Context, tid shared.ID, section strin
 			return nil, err
 		}
 		// The riskiest findings are rows, not figures: list_findings has
-		// them, without those of campaigns kept from AI.
+		// them, without those of campaigns kept from AI. findings_total is
+		// left out so a model has one open count to repeat: open.work.
 		return struct {
 			*module.ExecutiveSummary
-			TopRisks any `json:"top_risks,omitempty"`
+			TopRisks      any `json:"top_risks,omitempty"`
+			FindingsTotal any `json:"findings_total,omitempty"`
 		}{ExecutiveSummary: s}, nil
 	case figuresMTTR:
 		return r.GetMTTRAnalytics(ctx, tid, days)
@@ -181,6 +185,33 @@ func (h *MCPHandler) figuresOf(ctx context.Context, tid shared.ID, section strin
 	default:
 		return r.GetDataQualityScorecard(ctx, tid)
 	}
+}
+
+// addOpenFigures puts the open findings of what the person sees under "open",
+// counted like the figures beside it: without the campaigns kept from AI. A
+// count that fails leaves the answer as it was.
+func (h *MCPHandler) addOpenFigures(ctx context.Context, tenantID string, out map[string]any) error {
+	if h.reads.Figures == nil {
+		return nil
+	}
+	tid, err := mcpTenant(tenantID)
+	if err != nil {
+		return err
+	}
+	aiTLPs, err := h.aiAllowedTLPs(ctx, tenantID)
+	if err != nil {
+		return err
+	}
+	o, err := h.reads.Figures.GetOpenFigures(ctx, tid, aiTLPs)
+	if err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		h.logger.Error("count open findings for an assistant", "error", logger.SanitizeError(err))
+		return nil
+	}
+	out[stateFilterOpen] = o
+	return nil
 }
 
 // newestRows bounds a series to its newest rows (oldest first).

@@ -436,6 +436,7 @@
   "auditLog.action.finding_approval.settings_changed": "Đã đổi cài đặt duyệt phát hiện",
   "auditLog.action.finding_approval.signed": "Đã ký duyệt yêu cầu về phát hiện",
   "auditLog.action.finding_approval.single_person_decided": "Một người đã tự quyết yêu cầu về phát hiện",
+  "auditLog.action.findings.open_work_recounted": "Đã tách số đang mở trong quá khứ thành cần xử lý và mức thông tin",
   "auditLog.action.findings.reclassified": "Đã phân loại lại các phát hiện",
   "auditLog.action.findings.refingerprinted": "Đã tính lại dấu nhận dạng của các phát hiện",
   "auditLog.action.group.created": "Đã tạo nhóm",
