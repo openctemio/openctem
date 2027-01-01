@@ -837,6 +837,7 @@ type Services struct {
 	// ScopeGuardrails are the operator's scope guardrails (RFC-054 §8).
 	ScopeGuardrails  scopedom.Guardrails
 	EASMDNS          *easmdnsapp.Service
+	CertExpiry       *certmonitorapp.ExpirySweep
 	DomainExpiry     *domainexpiry.Service
 	EASMSweep        *easmapp.SweepService
 	CredentialImport *integration.CredentialImportService
@@ -1834,6 +1835,10 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	s.CertMonitor.SetDomainSources(repos.VerifiedDomain, repos.ScopeTarget)
 	// Stored CT exposures follow their host to its own asset (research/22 P0-9).
 	s.CertMonitor.SetRelinker(repos.Exposure)
+	s.CertMonitor.SetExpiryResolver(repos.EASMDNS)
+	// A daily step judges stored end dates: a host not read again must not
+	// stay "expiring soon" after its date.
+	s.CertExpiry = certmonitorapp.NewExpirySweep(repos.Exposure, repos.Exposure, repos.ExposureStateHistory, easmExposures, repos.EASMDNS)
 	// Excluded names are neither queried nor discovered (RFC-042 F16).
 	s.CertMonitor.SetExclusions(s.Scope)
 	s.CertMonitor.SetStateStore(repos.CTMonitorState)
