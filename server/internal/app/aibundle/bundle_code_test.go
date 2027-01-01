@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/openctemio/openctem/server/internal/app/aipolicy"
+	"github.com/openctemio/openctem/server/internal/app/codeview/codeviewtest"
 	"github.com/openctemio/openctem/server/pkg/aimask"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
@@ -18,7 +19,7 @@ func TestBuild_StoredCodeIsMaskedAgain(t *testing.T) {
 	f.SetLocation("deploy/app.yaml", 3, 3, 0, 0)
 	f.SetSnippet("replicas: 3\ndb_password: example-value-1")
 	b, err := NewBuilder(nil).Build(context.Background(), Input{TenantID: tenantID, Finding: f, Ceiling: aipolicy.ClassRestricted,
-		Policy: aimask.FullPolicy(), RunKey: key(t)})
+		Policy: aimask.FullPolicy(), RunKey: key(t), Hidden: codeviewtest.Loaded(t, nil, f)})
 	if err != nil {
 		t.Fatal(err)
 	}

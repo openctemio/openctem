@@ -23,6 +23,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -190,7 +191,7 @@ func jobShapeOf(c *commanddom.Command) scopedom.JobShape {
 // order: unchanged, or with a narrowed payload. Commands it failed or
 // withheld are left out.
 func (s *Service) recheckScope(ctx context.Context, tenantID shared.ID, sensorID *shared.ID, cmds []*commanddom.Command) []*commanddom.Command {
-	if (s.scopeGate == nil && s.activeScan == nil) || len(cmds) == 0 {
+	if (s.scopeGate == nil && s.activeScan == nil && s.webScope == nil) || len(cmds) == 0 {
 		return cmds
 	}
 	out, _ := s.recheck(ctx, tenantID, sensorID, cmds)
@@ -201,7 +202,7 @@ func (s *Service) recheckScope(ctx context.Context, tenantID shared.ID, sensorID
 // command to hand out (maybe narrowed) or ErrScopeChanged /
 // ErrScopeRecheckUnavailable.
 func (s *Service) recheckOne(ctx context.Context, sensorID shared.ID, cmd *commanddom.Command) (*commanddom.Command, error) {
-	if s.scopeGate == nil && s.activeScan == nil {
+	if s.scopeGate == nil && s.activeScan == nil && s.webScope == nil {
 		return cmd, nil
 	}
 	out, outcomes := s.recheck(ctx, cmd.TenantID, &sensorID, []*commanddom.Command{cmd})
@@ -290,6 +291,13 @@ func (s *Service) recheck(ctx context.Context, tenantID shared.ID, sensorID *sha
 		if r, ok := replaced[c.ID]; ok {
 			c = r
 		}
+		if s.webScope != nil {
+			next, o := s.refreshAtClaim(ctx, c)
+			if outcomes[c.ID] = o; o != recheckKeep {
+				continue
+			}
+			c = next
+		}
 		out = append(out, c)
 	}
 	return out, outcomes
@@ -355,6 +363,19 @@ func recheckBatches(jobs []recheckJob) [][]recheckJob {
 func (s *Service) recheckBatch(ctx context.Context, tenantID shared.ID, sensorID *shared.ID, jobs []recheckJob,
 	outcomes map[shared.ID]recheckOutcome, replaced map[shared.ID]*commanddom.Command,
 ) {
+	verdict, err := s.gateVerdict(ctx, tenantID, sensorID, jobs)
+	if err != nil {
+		s.withholdAll(jobs, outcomes, "the dispatch gate could not decide", err)
+		return
+	}
+	for _, j := range jobs {
+		s.settle(ctx, j, verdict, outcomes, replaced)
+	}
+}
+
+// gateVerdict asks the dispatch gate about the targets of jobs that share a
+// gate record. An error means it could not decide.
+func (s *Service) gateVerdict(ctx context.Context, tenantID shared.ID, sensorID *shared.ID, jobs []recheckJob) (targetVerdict, error) {
 	g := jobs[0].gate
 	tier := scopedom.Tier(g.Tier)
 	in := scanapp.DispatchTargetsInput{
@@ -374,16 +395,14 @@ func (s *Service) recheckBatch(ctx context.Context, tenantID shared.ID, sensorID
 		in.PinnedZoneID = jobs[0].cmd.ScanZoneID
 	}
 	if g.ActScope && g.Actor == "" && g.SystemPolicy == "" {
-		s.withholdAll(jobs, outcomes, "the job has no recorded actor and no system authority", nil)
-		return
+		return targetVerdict{}, errors.New("the job has no recorded actor and no system authority")
 	}
 	job := jobs[0].job
 	in.Job = &job
 	if g.ActScope && g.Actor != "" {
 		actor, err := shared.IDFromString(g.Actor)
 		if err != nil || actor.IsZero() {
-			s.withholdAll(jobs, outcomes, "the recorded actor is not a user id", nil)
-			return
+			return targetVerdict{}, errors.New("the recorded actor is not a user id")
 		}
 		in.FallbackUser = &actor
 	}
@@ -391,14 +410,13 @@ func (s *Service) recheckBatch(ctx context.Context, tenantID shared.ID, sensorID
 		in.Targets = append(in.Targets, j.targets...)
 	}
 	d, err := s.scopeGate.ResolveDispatchTargets(ctx, in)
-	if err != nil || d == nil {
-		s.withholdAll(jobs, outcomes, "the dispatch gate could not decide", err)
-		return
+	if err != nil {
+		return targetVerdict{}, err
 	}
-	verdict := newTargetVerdict(d)
-	for _, j := range jobs {
-		s.settle(ctx, j, verdict, outcomes, replaced)
+	if d == nil {
+		return targetVerdict{}, errors.New("the dispatch gate gave no answer")
 	}
+	return newTargetVerdict(d), nil
 }
 
 func (s *Service) withholdAll(jobs []recheckJob, outcomes map[shared.ID]recheckOutcome, why string, err error) {

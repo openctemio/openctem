@@ -83,7 +83,7 @@ relay_command() {
 	fi
 
 	# The job signer's public key, from the signer itself (local, not the API).
-	pub="$(dc run --rm --no-deps -T signer pubkey 2>/dev/null | sed -n 's/^public_key:[[:space:]]*//p')"
+	pub="$(dc run --rm --no-deps -T signer pubkey 2>/dev/null | sed -n 's/^public_key:[[:space:]]*//p')" || pub=""
 	[[ -n "$pub" ]] || die "could not read the job signer's public key (is the signer's key created? docker compose logs signer)"
 
 	local args=(sensor-token -feed-relay -print-run-command -api-url "$url" -signer-pub "$pub" -image "$image")
@@ -95,9 +95,15 @@ relay_command() {
 	[[ "$ca_host" = /* ]] || ca_host="$here/${ca_host#./}"
 	[[ -s "$ca_host/openctem-root-ca.crt" ]] && args+=(-ca-file /ca/openctem-root-ca.crt)
 
-	# bootstrap-admin in a one-off container of the API image with the API's
-	# settings (database, encryption key); it prints the block on stdout.
-	dc run --rm --no-deps -T --entrypoint /app/bootstrap-admin api "${args[@]}"
+	# bootstrap-admin with the API's settings (database, encryption key); it
+	# prints the block on stdout. In the running api container: api has a fixed
+	# address, so a second container of it cannot start beside it. A one-off
+	# container when api is not running.
+	if dc ps --status running --services 2>/dev/null | grep -x api >/dev/null; then
+		dc exec -T api /app/bootstrap-admin "${args[@]}"
+	else
+		dc run --rm --no-deps -T --entrypoint /app/bootstrap-admin api "${args[@]}"
+	fi
 }
 
 recovery_kit() {
