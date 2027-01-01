@@ -22,9 +22,9 @@ func chooseLanguage(t *testing.T, org *tenant.Tenant, code string) {
 	}
 }
 
-// writeLanguageOf is the write_language of a tool answer's last block, and
+// answeredWriteLanguage is the write_language of a tool answer's last block, and
 // whether the field is there. It must stand outside untrusted_data.
-func writeLanguageOf(t *testing.T, body string) (string, bool) {
+func answeredWriteLanguage(t *testing.T, body string) (string, bool) {
 	t.Helper()
 	var a toolAnswer
 	if err := json.Unmarshal([]byte(body), &a); err != nil || len(a.Result.Content) < 2 {
@@ -52,7 +52,7 @@ func TestWriteLanguage_EachAnswerNamesItsOwn(t *testing.T) {
 		"an unknown tool":    callBody("read_with", `{"name":"no_such_tool","arguments":{}}`),
 	}
 	for name, body := range calls {
-		if got, _ := writeLanguageOf(t, orgRequest(t, h, orgTenantA, body)); got != "vi" {
+		if got, _ := answeredWriteLanguage(t, orgRequest(t, h, orgTenantA, body)); got != "vi" {
 			t.Errorf("%s in %s: write_language %q", name, orgNameA, got)
 		}
 		if got := orgRequest(t, h, orgTenantB, body); strings.Contains(got, "write_language") {
@@ -82,7 +82,7 @@ func TestWriteLanguage_ChangeSeenAtTheNextCall(t *testing.T) {
 	h, f := newTwoOrgMCP(t)
 	for _, code := range []string{"vi", "en"} {
 		chooseLanguage(t, f.tenants[orgTenantA], code)
-		if got, _ := writeLanguageOf(t, orgRequest(t, h, orgTenantA, callBody("list_findings", `{}`))); got != code {
+		if got, _ := answeredWriteLanguage(t, orgRequest(t, h, orgTenantA, callBody("list_findings", `{}`))); got != code {
 			t.Errorf("write_language %q, want %q", got, code)
 		}
 	}
@@ -95,7 +95,7 @@ func TestWriteLanguage_WithoutAName(t *testing.T) {
 	f.tenants[orgTenantA] = tenant.Reconstitute(old.ID(), "", old.Slug(), "", "", nil, wtUser, old.CreatedAt(), old.UpdatedAt())
 	chooseLanguage(t, f.tenants[orgTenantA], "vi")
 	got := orgRequest(t, h, orgTenantA, callBody("list_findings", `{}`))
-	if v, _ := writeLanguageOf(t, got); v != "vi" {
+	if v, _ := answeredWriteLanguage(t, got); v != "vi" {
 		t.Errorf("write_language %q: %s", v, got)
 	}
 	if strings.Contains(got, `"organization":""`) {
@@ -115,7 +115,7 @@ func TestWriteLanguage_ComesWithThePolicyRead(t *testing.T) {
 	h, f := newTwoOrgMCP(t)
 	h.SetAIPolicy(vietnamesePolicy{})
 	f.asked = nil
-	if got, _ := writeLanguageOf(t, orgRequest(t, h, orgTenantA, callBody("list_findings", `{}`))); got != "vi" {
+	if got, _ := answeredWriteLanguage(t, orgRequest(t, h, orgTenantA, callBody("list_findings", `{}`))); got != "vi" {
 		t.Errorf("write_language %q", got)
 	}
 	if len(f.asked) != 0 {
