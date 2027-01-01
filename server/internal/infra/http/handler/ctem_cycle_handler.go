@@ -54,8 +54,8 @@ type cycleAuditWriter interface {
 	LogEvent(ctx context.Context, actx auditapp.AuditContext, event auditapp.AuditEvent) error
 }
 
-// WithAudit records the audited cycle actions (a close that overrides a
-// failed coverage check). Without it such an override is refused.
+// WithAudit records the cycle's writes. A close that overrides a failed
+// coverage check is refused without it.
 func (h *CTEMCycleHandler) WithAudit(a cycleAuditWriter) *CTEMCycleHandler {
 	h.audit = a
 	return h
@@ -153,6 +153,9 @@ func (h *CTEMCycleHandler) Create(w http.ResponseWriter, r *http.Request) {
 		apierror.BadRequest("invalid charter JSON").WriteJSON(w)
 		return
 	}
+	if !cycleDates(w, req.StartDate, req.EndDate) {
+		return
+	}
 	tid, ok := h.tenant(w, r)
 	if !ok {
 		return
@@ -171,6 +174,7 @@ func (h *CTEMCycleHandler) Create(w http.ResponseWriter, r *http.Request) {
 		apierror.WriteServiceError(w, h.logger, err, cycleResource)
 		return
 	}
+	h.auditCycle(r, auditdom.ActionCTEMCycleCreated, rec.ID, rec.Name, cycleCreation(rec))
 	writeJSON(w, http.StatusCreated, h.cycleResponse(rec))
 }
 
@@ -198,12 +202,20 @@ func (h *CTEMCycleHandler) Update(w http.ResponseWriter, r *http.Request) {
 		apierror.BadRequest("invalid charter JSON").WriteJSON(w)
 		return
 	}
+	if !cycleDates(w, req.StartDate, req.EndDate) {
+		return
+	}
 	const notPlanning = "cycle not found or not in planning status"
 	tid, id, ok := h.tenantAndCycle(w, r, notInStatus(notPlanning))
 	if !ok {
 		return
 	}
 
+	before, err := h.repo.Get(r.Context(), tid, id)
+	if err != nil {
+		h.writeStatusErr(w, err, notPlanning)
+		return
+	}
 	rec, err := h.repo.Update(r.Context(), tid, id, ctemcycle.UpdateInput{
 		Name: req.Name, Description: description, StartDate: req.StartDate, EndDate: req.EndDate, Charter: charterJSON,
 	})
@@ -211,6 +223,7 @@ func (h *CTEMCycleHandler) Update(w http.ResponseWriter, r *http.Request) {
 		h.writeStatusErr(w, err, notPlanning)
 		return
 	}
+	h.auditCycle(r, auditdom.ActionCTEMCycleUpdated, rec.ID, rec.Name, cycleEdit(before, rec))
 	writeJSON(w, http.StatusOK, h.cycleResponse(rec))
 }
 
@@ -286,6 +299,8 @@ func (h *CTEMCycleHandler) Activate(w http.ResponseWriter, r *http.Request) {
 		"scope_mode", scopeModeLabel(inScopeServices),
 		"services_in_scope", len(inScopeServices),
 	)
+	h.auditCycle(r, auditdom.ActionCTEMCycleActivated, rec.ID, rec.Name,
+		cycleStatusChange("planning", "active").SetAfter("assets_in_scope", scopedRows))
 
 	writeJSON(w, http.StatusOK, h.cycleResponse(rec))
 }
@@ -320,6 +335,7 @@ func (h *CTEMCycleHandler) StartReview(w http.ResponseWriter, r *http.Request) {
 		h.writeStatusErr(w, err, notActive)
 		return
 	}
+	h.auditCycle(r, auditdom.ActionCTEMCycleReviewStarted, rec.ID, rec.Name, cycleStatusChange("active", "review"))
 	writeJSON(w, http.StatusOK, h.cycleResponse(rec))
 }
 
@@ -425,6 +441,7 @@ func (h *CTEMCycleHandler) Close(w http.ResponseWriter, r *http.Request) {
 		h.writeStatusErr(w, err, notReview)
 		return
 	}
+	h.auditCycle(r, auditdom.ActionCTEMCycleClosed, rec.ID, rec.Name, cycleStatusChange("review", "closed"))
 	c := h.cycleResponse(rec)
 	// Best-effort: compute & persist the cycle metrics now that the
 	// window [activated_at, closed_at] is final, and judge each charter
@@ -457,11 +474,18 @@ func (h *CTEMCycleHandler) UpdateScopeRefinement(w http.ResponseWriter, r *http.
 	if !ok {
 		return
 	}
+	before, err := h.repo.Get(r.Context(), tid, id)
+	if err != nil {
+		h.writeStatusErr(w, err, notReviewOrClosed)
+		return
+	}
 	rec, err := h.repo.SetScopeRefinementNotes(r.Context(), tid, id, req.ScopeRefinementNotes)
 	if err != nil {
 		h.writeStatusErr(w, err, notReviewOrClosed)
 		return
 	}
+	h.auditCycle(r, auditdom.ActionCTEMCycleScopeNotesUpdated, rec.ID, rec.Name,
+		auditdom.NewChanges().Set(auditCycleScopeNotes, cycleNotes(before), cycleNotes(rec)))
 	writeJSON(w, http.StatusOK, h.withVisibleEvaluation(r.Context(), tid.String(), h.cycleResponse(rec)))
 }
 
@@ -548,10 +572,16 @@ func (h *CTEMCycleHandler) LinkProfile(w http.ResponseWriter, r *http.Request) {
 			profileIDs = append(profileIDs, pid)
 		}
 	}
+	before, err := h.linkedProfileIDs(r.Context(), tid, id)
+	if err != nil {
+		apierror.WriteServiceError(w, h.logger, err, cycleResource)
+		return
+	}
 	if err := h.repo.LinkProfiles(r.Context(), tid, id, profileIDs); err != nil {
 		apierror.WriteServiceError(w, h.logger, err, cycleResource)
 		return
 	}
+	h.auditProfiles(r, auditdom.ActionCTEMCycleProfilesLinked, tid, id, before)
 
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -607,12 +637,18 @@ func (h *CTEMCycleHandler) UnlinkProfile(w http.ResponseWriter, r *http.Request)
 		apierror.NotFound("attacker profile not found").WriteJSON(w)
 		return
 	}
+	before, err := h.linkedProfileIDs(r.Context(), tid, id)
+	if err != nil {
+		apierror.WriteServiceError(w, h.logger, err, cycleResource)
+		return
+	}
 	// The repository's delete reaches the link only through a cycle of
 	// this tenant, whatever the check above said.
 	if err := h.repo.UnlinkProfile(r.Context(), tid, id, profileID); err != nil {
 		apierror.WriteServiceError(w, h.logger, err, cycleResource)
 		return
 	}
+	h.auditProfiles(r, auditdom.ActionCTEMCycleProfileUnlinked, tid, id, before)
 
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -744,15 +780,7 @@ func (h *CTEMCycleHandler) auditCloseOverride(r *http.Request, cycleID, reason s
 		WithMessage("Cycle closed although its validation coverage check could not run").
 		WithMetadata("reason", reason).
 		WithSeverity(auditdom.SeverityHigh)
-	actx := auditapp.AuditContext{
-		TenantID:   middleware.GetTenantID(r.Context()),
-		ActorID:    middleware.GetUserID(r.Context()),
-		ActorEmail: auditActorEmail(r.Context()),
-		ActorIP:    getClientIP(r),
-		UserAgent:  r.UserAgent(),
-		RequestID:  middleware.GetRequestID(r.Context()),
-	}
-	if err := h.audit.LogEvent(r.Context(), actx, event); err != nil {
+	if err := h.audit.LogEvent(r.Context(), cycleAuditContext(r), event); err != nil {
 		h.logger.Error("ctem cycle close override: audit", "cycle_id", sanitizeLogField(cycleID), "error", logger.SanitizeError(err))
 		return false
 	}
