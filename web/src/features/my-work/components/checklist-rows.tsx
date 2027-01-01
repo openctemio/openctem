@@ -17,7 +17,7 @@ export function ChecklistRows({ rows }: { rows: AssignedChecklist[] }) {
   if (rows.length === 0) return null
   return (
     <ul
-      aria-label={t('myWork.checklists.label', 'Checklist items assigned to you')}
+      aria-label={t('myWork.checklists.label', 'Your checklist items')}
       className="divide-y rounded-lg border bg-card"
     >
       {rows.map((row) => (

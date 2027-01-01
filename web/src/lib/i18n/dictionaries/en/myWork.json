@@ -10,7 +10,7 @@
   "myWork.changed.severity_critical": "severity now critical",
   "myWork.changed.severity_high": "severity now high",
   "myWork.changedSince": "Changed since the request: {changes}",
-  "myWork.checklists.label": "Checklist items assigned to you",
+  "myWork.checklists.label": "Your checklist items",
   "myWork.checklists.title": "Checklist, {count, plural, one {# item} other {# items}} left",
   "myWork.chip.asset": "Asset",
   "myWork.chip.dueSoon": "Overdue or due in 72 hours",
