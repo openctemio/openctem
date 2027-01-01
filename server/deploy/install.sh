@@ -658,6 +658,11 @@ host_checks() {
 	fi
 	[[ "$bind" == 0.0.0.0 || "$bind" == 127.0.0.1 ]] || ip -o addr 2>/dev/null | grep -F " $bind/" >/dev/null ||
 		warn "GATEWAY_BIND=$bind is not an address of this host"
+	if [[ -n "$reuse" && ":$compose_file:" == *":docker-compose.tenable-connector.yml:"* && -z "$(setting TENABLE_CONNECTOR_DENY_EXTRA "")" ]]; then
+		local deny
+		deny="$(host_deny_ranges)"
+		warn "TENABLE_CONNECTOR_DENY_EXTRA is empty: the bundled Tenable.sc connector does not refuse this host's own addresses. Add to $env_file: TENABLE_CONNECTOR_DENY_EXTRA=${deny:-<address of this host>}"
+	fi
 
 	if ! is_ipv4 "$host"; then
 		if ! getent hosts "$host" >/dev/null 2>&1; then
