@@ -34,8 +34,8 @@ Other writers, each with its own clock start:
 
 | Writer | Code | Deadline |
 |---|---|---|
-| Regression (scan or retest reopens a resolved finding) | `sla.RegressionRestarter.RestartForRegression`, from `retest.ScanRegressions.HandleRegressions` (trigger `scan`, not for a `ReopenSeenAgain` flap) and `retest.Service` (trigger `retest`) | policy window from now; `RestartSLA` writes it, `sla_status = on_track` and an `sla_restarted` activity in one transaction, only while open |
-| Pentest publication (draft or in review to a published status) | `compliance.PentestService.applySLAOnPublish` | policy window from now, only when the finding has none |
+| Regression (scan or retest reopens a resolved finding) | `sla.RegressionRestarter.RestartForRegression`, from `retest.ScanRegressions.HandleRegressions` (trigger `scan`, not for a `ReopenSeenAgain` flap) and `retest.Service` (trigger `retest`) | policy window from now, bounded by the KEV cap for a known exploited vulnerability; `RestartSLA` writes it, `sla_status = on_track` and an `sla_restarted` activity in one transaction, only while open |
+| Pentest publication (draft or in review to a published status) | `compliance.PentestService.applySLAOnPublish` | policy window from now, only when the finding has none; a known exploited finding is bounded by the KEV cap |
 | Approved severity downgrade | `sla.Applier.RelaxForDecision` | may move later, counted from first detection, still bounded by the KEV cap |
 | End of a risk acceptance, withdrawn false positive, branch promotion | see the clock table below | new clock |
 
@@ -52,9 +52,13 @@ for a vulnerability policy): `governed`, `earlier` (new deadline before the stor
 past the new deadline now, including findings with no deadline yet) and `later` (new deadline after the stored one; deadlines
 only tighten, so these keep theirs). `already_default` is true, with zero counts, for the current default; an inactive or
 asset-specific policy answers 400, another tenant's policy 404. One aggregate query over the tenant's open findings; the
-windows are computed by the policy entity and passed in as a small class-by-severity table. Making a policy the default
-rewrites no stored deadline: new findings take it at once and an existing finding is re-dated, earlier only, when it is next
-recomputed.
+windows are computed by the policy entity and passed in as a small class-by-severity table. The preview itself writes
+nothing. Making the policy the default queues a recalculation of the tenant's open findings; deadlines only move earlier
+(see [the default SLA policy](scoring-versions.md#the-default-sla-policy)).
+
+The same recalculation is queued when a governing policy (the default, or an asset's own, and active) changes its asset,
+default or active flag, practice, severity or priority windows, or known exploited cap. A change to a policy that governs
+nothing, to the warning threshold, or to the escalation switch queues nothing.
 
 Platform defaults (no policy): P0 2, P1 5, P2 15, P3 30 days; by severity critical 2, high 15, medium 30, low 60,
 info none; KEV cap 14 days; warning threshold 80 %. A policy window is 1 to 365 days.
@@ -113,10 +117,13 @@ replica) announces each episode at most once per kind:
 | At risk | open, not yet announced at risk or breached, deadline in the future, `now ≥ sla_started_at + threshold % × (deadline − sla_started_at)` (policy `warning_threshold_percent`, default 80) | `sla_status = warning` (when `on_track`), `sla_at_risk_notified_at`, one `sla_warning` timeline row, the `sla_warning` notification |
 | Breach | open, not yet announced as breached, deadline passed | `sla_status = overdue`, `sla_breach_notified_at` (and `sla_at_risk_notified_at` when unset, so no warning follows), one `sla_breach` timeline row, the `sla_breach` notification (severity max(high, finding)) |
 
-Findings that exist only on a branch (`branch_only`) are left out of both passes. The job selects on the notified-at columns, not on `sla_status`, so a breach is
+Findings that exist only on a branch (`branch_only`) and findings of an asset that is out of scope
+(`asset_out_of_scope`) are left out of both passes. The governing policy is the one of the finding's practice:
+a compliance policy never decides for a vulnerability finding, nor the other way round. The job selects on the notified-at columns, not on `sla_status`, so a breach is
 announced whoever set the status: a reopen after the deadline, an
 un-suppression, any status change past the deadline (the status trigger sets
-`overdue` on its own). A new clock or a reopen of a closed finding clears both
+`overdue` on its own). A new clock, a reopen of a closed finding, or a deadline moved to a later date that is still
+in the future (an approved severity downgrade) clears both
 columns, which starts a new episode; closing a finding keeps them.
 
 The state change, the timeline rows and the outbox notifications commit in one
@@ -130,6 +137,14 @@ finding is named by its id only: notices go to the tenant's channels, and a
 pentest finding is visible only to its campaign members. The
 governing policy's `escalation_enabled` decides whether a notification is
 sent; the status and the timeline row are written either way.
+
+## Held findings and ticket dates
+
+A held finding is not written by the job. When its deadline has passed, the API, the MCP tools and ticket
+fields report it as `overdue`; the stored `sla_status` is unchanged.
+
+Dates written into tickets (Jira and mapped ticket fields) are calendar dates in the organization's time zone
+(general settings), UTC when none is set.
 
 ## Security
 

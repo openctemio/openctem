@@ -493,15 +493,16 @@ func (s *Service) ConsentRequest(ctx context.Context, requestID, userID, tenantI
 	if err := s.consentWork(ctx, view, pol, req.Client, userID, tenantID, all, held); err != nil {
 		return nil, err
 	}
+	// The same rule as when the person allows it: the page never offers more or less.
+	can := grantable(allowedScopes(pol, req.Scopes), false, all, held)
 	for _, sc := range req.Scopes {
 		if sc == mcpoauth.ScopeWorkTake {
 			continue // the kinds of work ask for it
 		}
-		allowed := allowsScope(pol, sc)
 		view.Scopes = append(view.Scopes, ScopeView{
 			Scope: sc, Title: mcpoauth.Title(sc), Write: mcpoauth.IsWrite(sc),
-			Granted:    allowed && (all || len(intersect(mcpoauth.Permissions([]mcpoauth.Scope{sc}), held)) > 0),
-			NotAllowed: !allowed,
+			Granted:    slices.Contains(can, sc),
+			NotAllowed: !allowsScope(pol, sc),
 		})
 	}
 	if err := s.consentWideRead(ctx, view, tenantID, userID); err != nil {

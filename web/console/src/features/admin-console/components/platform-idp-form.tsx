@@ -421,7 +421,7 @@ export function PlatformIdPForm({
             requireBlocked
               ? t(
                   'admin.platformIdpForm.addAnActiveBreakGlass',
-                  'Add an active break-glass super admin first (Administrators).'
+                  'Add an active break-glass platform owner first (Administrators).'
                 )
               : undefined
           }

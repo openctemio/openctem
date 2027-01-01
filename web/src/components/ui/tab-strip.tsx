@@ -94,20 +94,41 @@ export function useTabStripScroll(
     // The user scrolled the active tab out of view: it stays there until the
     // user brings it back or opens another tab.
     let leftByUser = false
+    // The user placed the row since it was last brought to the current tab.
+    let placedByUser = false
+    // Where the last reveal left the row. Scroll snapping may stop it short of
+    // the middle, with the tab still under a fade; answering the scroll event of
+    // our own move would then send the row back and forth for ever.
+    let landed: number | null = null
     const revealActive = () => {
       const active = activeTab()
       if (!active) return
       leftByUser = false
+      placedByUser = false
       if (!inView(active)) {
         const a = active.getBoundingClientRect()
         const s = el.getBoundingClientRect()
         // Centred (the browser clamps at the ends): a tab near the end then
         // brings the strip to its end, where the fade is off.
+        const from = el.scrollLeft
         el.scrollBy({ left: a.left - s.left - (s.width - a.width) / 2, behavior: 'auto' })
+        if (el.scrollLeft !== from) landed = el.scrollLeft
       }
       update()
     }
-    revealActive()
+    // A place kept from the last page (`data-kept`) is the user's: it stays as
+    // long as the current tab is whole, under a fade or not.
+    const keptWhole = () => {
+      const active = activeTab()
+      if (el.dataset.kept === undefined || !active) return false
+      const a = active.getBoundingClientRect()
+      const s = el.getBoundingClientRect()
+      return a.left >= s.left && a.right <= s.right
+    }
+    if (keptWhole()) {
+      leftByUser = placedByUser = true
+      landed = el.scrollLeft
+    } else revealActive()
     update()
     // A scroll the user did not make (the browser restoring or re-snapping
     // the strip after a layout change or a back navigation, a script) must
@@ -120,21 +141,24 @@ export function useTabStripScroll(
       userUntil = Date.now() + 1500
     }
     // The frame's scroll buttons sit beside the strip, not in it: a press on
-    // them is the user's too.
+    // them is the user's too. Heard on the way down (capture), so input on the
+    // strip reaches the frame whether or not the event bubbles.
     const userTarget = el.closest<HTMLElement>('[data-slot="tab-strip-frame"]') ?? el
     const onScroll = () => {
       if (Date.now() < userUntil) {
         userUntil = Date.now() + 600
         const active = activeTab()
         leftByUser = !!active && !inView(active)
+        placedByUser = true
         update()
       } else {
-        revealActive()
+        if (el.scrollLeft !== landed) revealActive()
         update()
       }
     }
     const userEvents = ['pointerdown', 'touchstart', 'wheel', 'keydown', 'focusin'] as const
-    for (const type of userEvents) userTarget.addEventListener(type, byUser, { passive: true })
+    for (const type of userEvents)
+      userTarget.addEventListener(type, byUser, { capture: true, passive: true })
     el.addEventListener('scroll', onScroll, { passive: true })
     // A page shown again from the back-forward cache keeps its old scroll.
     const onPageShow = (e: PageTransitionEvent) => {
@@ -151,12 +175,19 @@ export function useTabStripScroll(
     // A tab that grows pushes the tabs after it: a page opened on its last tab
     // had that tab cut off once the counts of the others arrived. It is kept in
     // view, unless the user scrolled away from it.
-    let width = el.clientWidth
-    const onResize = () => {
-      if (el.clientWidth !== width || !leftByUser) {
-        width = el.clientWidth
-        revealActive()
-      }
+    // The width is the frame's: the strip also narrows when its own scroll
+    // button shows, mid-swipe, and that pulled the row back from the person.
+    // So a change of the strip alone leaves a row the person placed, even one
+    // whose current tab the button then cuts.
+    let width = userTarget.clientWidth
+    const resizedRow = () => {
+      if (userTarget.clientWidth === width) return false
+      width = userTarget.clientWidth
+      return true
+    }
+    const onResize = (entries: readonly ResizeObserverEntry[] = []) => {
+      const stripOnly = entries.length > 0 && entries.every((entry) => entry.target === el)
+      if (resizedRow() || (!leftByUser && !(stripOnly && placedByUser))) revealActive()
       update()
     }
     const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(onResize) : undefined
@@ -177,10 +208,7 @@ export function useTabStripScroll(
     const shown =
       typeof MutationObserver === 'function'
         ? new MutationObserver(() => {
-            if (el.clientWidth !== width) {
-              width = el.clientWidth
-              revealActive()
-            }
+            if (resizedRow()) revealActive()
             update()
           })
         : undefined
@@ -202,7 +230,7 @@ export function useTabStripScroll(
     })
     return () => {
       delete el.dataset.tabStrip
-      for (const type of userEvents) userTarget.removeEventListener(type, byUser)
+      for (const type of userEvents) userTarget.removeEventListener(type, byUser, { capture: true })
       el.removeEventListener('scroll', onScroll)
       window.removeEventListener('pageshow', onPageShow)
       ro?.disconnect()
@@ -299,14 +327,17 @@ export function useStripIconFold(ref: React.RefObject<HTMLElement | null>) {
 }
 
 /**
- * The frame of a tab strip that may scroll: the strip, then two scroll
+ * The frame of every tab strip that may scroll (in-page `TabsList`, route
+ * `SectionTabs`, wizard steps, section jump rows): the strip, then two scroll
  * buttons at its edges. On a fine pointer (a mouse or trackpad, where a
  * sideways swipe is not obvious) an edge with hidden tabs shows a chevron
- * button over its fade; a click scrolls the strip by most of its width. On
- * touch the edge fade alone is the cue and the row is swiped. The buttons
- * are pointer conveniences only (keyboard users move with the arrow keys,
- * which keep the focused tab in view), so they are hidden from assistive
- * technology and out of the tab order.
+ * button beside the strip; a click scrolls the strip by most of its width.
+ * The buttons sit in the row, not over the strip, so the strip narrows by
+ * their width and a button never covers a tab. On touch the edge fade alone is
+ * the cue and the row is swiped. The buttons are pointer conveniences only
+ * (keyboard users move with the arrow keys, which keep the focused tab in
+ * view), so they are hidden from assistive technology and out of the tab
+ * order.
  */
 export function TabStripFrame({
   children,
@@ -317,7 +348,16 @@ export function TabStripFrame({
   className?: string
 }) {
   return (
-    <div data-slot="tab-strip-frame" className={cn('relative min-w-0 max-w-full', className)}>
+    <div
+      data-slot="tab-strip-frame"
+      // The strip (first child) takes what the shown buttons leave. The frame
+      // draws the strip's rule, under the buttons too: the strip's own border
+      // would fade out with its edge fade and leave a gap beside a button.
+      className={cn(
+        'relative flex min-w-0 max-w-full items-stretch shadow-[inset_0_-1px_0_var(--border)] [&>:first-child]:min-w-0 [&>:first-child]:border-b-transparent', // design-ok: the strip's 1px rule in the border token, moved to the frame
+        className
+      )}
+    >
       {children}
       <TabStripScrollButton side="start" />
       <TabStripScrollButton side="end" />
@@ -352,10 +392,14 @@ function TabStripScrollButton({ side }: { side: 'start' | 'end' }) {
           : t('common.tabStrip.more', 'Show more tabs')
       }
       className={cn(
-        'absolute top-1 z-10 hidden size-8 cursor-pointer items-center justify-center rounded-md bg-background text-muted-foreground hover:text-foreground',
+        // In the row beside the strip (the frame's rule runs on under it).
+        // The start button comes after the strip in the DOM (it reads the
+        // strip's marks as a peer) and is drawn first. A square, centred: the
+        // row stretches its items to 40px.
+        'hidden size-8 shrink-0 cursor-pointer items-center self-center justify-center text-muted-foreground hover:text-foreground',
         side === 'start'
-          ? 'start-0 pointer-fine:peer-data-[fade-start=true]/strip:flex'
-          : 'end-0 pointer-fine:peer-data-[fade-end=true]/strip:flex'
+          ? 'order-first pointer-fine:peer-data-[fade-start=true]/strip:flex'
+          : 'pointer-fine:peer-data-[fade-end=true]/strip:flex'
       )}
     >
       <Icon className="size-4 rtl:rotate-180" />

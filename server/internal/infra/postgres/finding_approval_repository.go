@@ -485,14 +485,23 @@ func (r *FindingApprovalRepository) ApproveAndApply(ctx context.Context, a *vuln
 				return err
 			}
 		}
+		// A decision the requester makes alone: the level and the finding's
+		// facts are read again with the finding locked, as for a decision
+		// applied as it is made.
+		if a.SinglePerson || (a.SelfApproved && a.IsAIApplicationRequest()) {
+			if err := recheckSinglePerson(ctx, tx, a.TenantID, a.FindingID, vulnerability.FindingStatus(a.RequestedStatus)); err != nil {
+				return err
+			}
+		}
 		res, err := tx.ExecContext(ctx, `
 			UPDATE finding_status_approvals SET
 				status = 'approved', approved_by = $3, approved_at = $4, expires_at = $5, version = $6,
-				self_approved = $8, self_approval_reason = $9, decision_facts = COALESCE($10, decision_facts)
+				self_approved = $8, self_approval_reason = $9, decision_facts = COALESCE($10, decision_facts),
+				single_person = $11
 			WHERE id = $1 AND tenant_id = $2 AND status = 'pending' AND version = $7
 			  AND (decide_by IS NULL OR decide_by > now())`,
 			a.ID.String(), a.TenantID.String(), a.ApprovedBy.String(), a.ApprovedAt, a.ExpiresAt,
-			a.Version, a.Version-1, a.SelfApproved, nullString(a.SelfApprovalReason), nullJSON(a.DecisionFacts))
+			a.Version, a.Version-1, a.SelfApproved, nullString(a.SelfApprovalReason), nullJSON(a.DecisionFacts), a.SinglePerson)
 		if err != nil {
 			return fmt.Errorf("failed to approve request: %w", err)
 		}
@@ -527,20 +536,42 @@ func (r *FindingApprovalRepository) CreateApplied(ctx context.Context, a *vulner
 		if err := recheckSinglePerson(ctx, tx, a.TenantID, a.FindingID, vulnerability.FindingStatus(a.RequestedStatus)); err != nil {
 			return err
 		}
+		if err := refuseDecidedFalsePositive(ctx, tx, a); err != nil {
+			return err
+		}
 		if _, err := tx.ExecContext(ctx, `
 			INSERT INTO finding_status_approvals (
 				id, tenant_id, finding_id, requested_status, requested_by, justification, status,
 				expires_at, version, created_at, closure_reason, approved_by, approved_at, single_person,
-				tier, risk_class, required_approvals, policy_eval, decision_facts
-			) VALUES ($1, $2, $3, $4, $5, $6, 'approved', $7, $8, $9, $10, $11, $12, true, $13, $14, $15, $16, $17)`,
+				tier, risk_class, required_approvals, policy_eval, decision_facts, requested_via
+			) VALUES ($1, $2, $3, $4, $5, $6, 'approved', $7, $8, $9, $10, $11, $12, true, $13, $14, $15, $16, $17, $18)`,
 			a.ID.String(), a.TenantID.String(), a.FindingID.String(), a.RequestedStatus, a.RequestedBy.String(),
 			a.Justification, a.ExpiresAt, a.Version, a.CreatedAt, nullString(a.ClosureReason.String()),
 			a.ApprovedBy.String(), a.ApprovedAt,
-			nullString(a.Tier), nullString(a.RiskClass), nullRequired(a), nullJSON(a.PolicyEval), nullJSON(a.DecisionFacts)); err != nil {
+			nullString(a.Tier), nullString(a.RiskClass), nullRequired(a), nullJSON(a.PolicyEval), nullJSON(a.DecisionFacts),
+			nullString(a.RequestedVia)); err != nil {
 			return fmt.Errorf("failed to record the decision: %w", err)
 		}
 		return applyApprovedInTx(ctx, tx, a, entry)
 	})
+}
+
+// refuseDecidedFalsePositive reads the status again, with the finding locked
+// by recheckSinglePerson: of decisions sent at the same moment one is kept. An
+// accepted risk may be taken again, for a new end or reason.
+func refuseDecidedFalsePositive(ctx context.Context, tx *sql.Tx, a *vulnerability.Approval) error {
+	if vulnerability.FindingStatus(a.RequestedStatus) != vulnerability.FindingStatusFalsePositive {
+		return nil
+	}
+	var current string
+	if err := tx.QueryRowContext(ctx, `SELECT status FROM findings WHERE tenant_id = $1 AND id = $2`,
+		a.TenantID.String(), a.FindingID.String()).Scan(&current); err != nil {
+		return fmt.Errorf("read the finding's status: %w", err)
+	}
+	if vulnerability.FindingStatus(current) == vulnerability.FindingStatusFalsePositive {
+		return vulnerability.ErrAlreadyFalsePositive
+	}
+	return nil
 }
 
 // applyApprovedInTx writes an approved request's effect inside tx: the
@@ -576,7 +607,13 @@ func applyApprovedInTx(ctx context.Context, tx *sql.Tx, a *vulnerability.Approva
 		// findings alone).
 		query, args, err = pentestAcceptanceWriteSQL(a.TenantID, a.FindingID, status, a.ApprovedBy, closure, acceptanceEnd)
 	} else {
-		query, args, err = statusWriteSQL(a.TenantID, []shared.ID{a.FindingID}, status, "", a.ApprovedBy, closure, acceptanceEnd, nil)
+		// nil: the statuses a person may move from. A VEX statement's request
+		// follows the moves a statement may ask for; staying put is no move.
+		var from []vulnerability.FindingStatus
+		if a.RequestedByActor == vulnerability.ApprovalActorVEX && status == vulnerability.FindingStatusFalsePositive {
+			from = append(vulnerability.VEXRequestFromStatuses(), status)
+		}
+		query, args, err = statusWriteSQL(a.TenantID, []shared.ID{a.FindingID}, status, "", a.ApprovedBy, closure, acceptanceEnd, from)
 	}
 	if err != nil {
 		return err
@@ -584,8 +621,12 @@ func applyApprovedInTx(ctx context.Context, tx *sql.Tx, a *vulnerability.Approva
 	if err := markStatusWriteTx(ctx, tx); err != nil {
 		return err
 	}
-	res, err := tx.ExecContext(ctx, query, args...)
-	if err != nil {
+	// A decision a connected application makes at once is recorded with it.
+	var res sql.Result
+	if err := recordAIChange(ctx, tx, func() (err error) {
+		res, err = tx.ExecContext(ctx, query, args...)
+		return err
+	}); err != nil {
 		return fmt.Errorf("failed to apply approved status: %w", err)
 	}
 	if n, err := res.RowsAffected(); err != nil {

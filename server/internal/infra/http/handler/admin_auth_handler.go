@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
+	"github.com/openctemio/openctem/server/pkg/domain/admin"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
@@ -56,6 +57,11 @@ type ValidateResponse struct {
 	// ElevatedAs is the platform role the session acts as (absent: not
 	// elevated).
 	ElevatedAs string `json:"elevated_as,omitempty"`
+	// StepUpUntil is when this session's step-up window closes (absent: it is
+	// closed). Until then routes that ride the window accept a request without
+	// a code, so the console does not ask for one. It grants nothing: each
+	// route checks the session itself.
+	StepUpUntil *time.Time `json:"step_up_until,omitempty"`
 	// Roles are the platform roles the administrator holds.
 	Roles []string `json:"roles"`
 	// Permissions is what the session acts with now; MaxPermissions what the
@@ -107,6 +113,10 @@ func (h *AdminAuthHandler) Validate(w http.ResponseWriter, r *http.Request) {
 		if as := sess.ElevatedAs(time.Now()); as != "" {
 			response.ElevatedUntil = sess.ElevatedUntil
 			response.ElevatedAs = string(as)
+		}
+		if sess.SteppedUp(time.Now()) {
+			until := sess.StepUpAt.Add(admin.StepUpWindow)
+			response.StepUpUntil = &until
 		}
 		applySessionGates(&response, adminUser, sess)
 	}

@@ -79,7 +79,7 @@ func (im *Importer) syncIntel(ctx context.Context, f smallFetcher, sequence, min
 	meta := st.Metadata()
 	before := fmt.Sprint(meta["intel_error"], meta["intel_skipped"])
 	if err != nil {
-		im.logger.Warn("vulnfeed: KEV and EPSS not applied", "sequence", sequence, "error", err)
+		im.logger.Warn("vulnfeed: side data not fully applied", "sequence", sequence, "error", err)
 		meta["intel_error"] = err.Error()
 	} else {
 		delete(meta, "intel_error")
