@@ -142,7 +142,7 @@ export function OpenFindingsCard({
                   '{count, plural, one {# open finding} other {# open findings}}',
                   { count: n(open.work) }
                 )}
-                className="inline-flex min-h-11 min-w-11 items-center text-3xl font-semibold tabular-nums hover:underline focus-visible:underline"
+                className="inline-flex min-h-11 min-w-11 items-center text-figure tabular-nums hover:underline focus-visible:underline"
               >
                 {n(open.work)}
               </Link>

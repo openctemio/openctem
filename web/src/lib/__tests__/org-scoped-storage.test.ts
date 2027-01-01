@@ -29,6 +29,8 @@ const CLASSIFIED: Record<string, Reason> = {
   'src/features/organization/hooks/use-tenant-logo.ts': 'org-keyed',
   // One entry, with the organization and the person it belongs to.
   'src/features/assistant/lib/keep.ts': 'org-keyed',
+  // A dismissed notice, by the id of the organization and the day of the change.
+  'src/features/dashboard/components/open-findings-card.tsx': 'org-keyed',
   'src/features/scans/hooks/use-new-scan-draft.ts': 'org-keyed',
   // The organization and the person are in the key; also dropped on a switch.
   'src/components/document-workspace/lib/unsaved-copy.ts': 'org-keyed',
