@@ -144,4 +144,44 @@ func TestAdminTenableConnector_Routes_DB(t *testing.T) {
 	if platformRows != 1 {
 		t.Fatalf("platform audit rows: %d", platformRows)
 	}
+	assertConnectorChangeAudited(t, h, owner.a.Email(), orgA, orgB)
+}
+
+// The newest platform audit entry of a change of the named organization names
+// both the one that got the connector and the one that had it.
+func assertConnectorChangeAudited(t *testing.T, h *chainHarness, email, previous, next string) {
+	t.Helper()
+	var gotPrevious, gotNext string
+	if err := h.db.QueryRowContext(context.Background(), `
+		SELECT coalesce(request_body->>'previous_organization_id', ''), coalesce(request_body->>'organization_id', '')
+		FROM admin_audit_logs WHERE action = $1 AND admin_email = $2 ORDER BY created_at DESC LIMIT 1`,
+		bundledconnector.ActionChosen, email).Scan(&gotPrevious, &gotNext); err != nil {
+		t.Fatal(err)
+	}
+	if gotPrevious != previous || gotNext != next {
+		t.Fatalf("audit entry: previous %q (want %q), organization %q (want %q)", gotPrevious, previous, gotNext, next)
+	}
+}
+
+// An upgrade can leave the connector "previously used" by A and serving
+// nobody. Naming B replaces A in the setting, so the entry keeps A.
+func TestAdminTenableConnector_PreviouslyUsedStaysOnRecord_DB(t *testing.T) {
+	h := tenableConnectorHarness(t)
+	owner := h.newAdmin(admin.AdminRoleSuperAdmin)
+	owner.verify()
+	owner.autoStepUp = true
+
+	orgA, orgB := h.organization(0), h.organization(0)
+	seeded, err := consolesetting.NewStore[bundledconnector.Setting](
+		postgres.NewPlatformSettingRepository(&postgres.DB{DB: h.db}), bundledconnector.SettingKey).
+		Put(context.Background(), bundledconnector.Setting{TenantID: orgA}, 0, shared.NewID())
+	if err != nil {
+		t.Fatal(err)
+	}
+	code, body := owner.do(http.MethodPut, tenableConnectorRoute,
+		map[string]any{"organization_id": orgB, "version": seeded.Version}, true)
+	if code != http.StatusOK {
+		t.Fatalf("name B: %d %s", code, body)
+	}
+	assertConnectorChangeAudited(t, h, owner.a.Email(), orgA, orgB)
 }

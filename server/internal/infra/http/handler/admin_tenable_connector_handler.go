@@ -212,12 +212,18 @@ func (h *AdminPlatformSettingsHandler) UpdateTenableConnector(w http.ResponseWri
 		h.logger.Error("the previous Tenable.sc connector was not revoked; it gets no keys",
 			"error", sanitizeLogField(change.RetireError.Error()))
 	}
+	// Both sides stay on record. An organization that only "used it before"
+	// is not in change.Previous, and this save replaces it in the setting.
+	previous := change.Previous
+	if previous == nil && gaining && before.Previous != nil && !before.Previous.ID.Equals(*org) {
+		previous = &before.Previous.ID
+	}
 	h.TenableAudit.Record(ctx, actor, consolesetting.Change{
 		Action: bundledconnector.ActionChosen, Key: bundledconnector.SettingKey,
 		Title: "Who uses this platform's Tenable.sc connector", Method: http.MethodPut, Path: tenableConnectorPath,
 		Critical: true, Notify: true,
 		Details: map[string]any{
-			"organization_id": idOrEmpty(org), "previous_organization_id": idOrEmpty(change.Previous),
+			"organization_id": idOrEmpty(org), "previous_organization_id": idOrEmpty(previous),
 			"previous_connector_revoked": change.Sensor != nil && change.RetireError == nil,
 		},
 	}, middleware.ClientIP(r), r.UserAgent())
