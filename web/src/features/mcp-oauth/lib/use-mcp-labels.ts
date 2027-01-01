@@ -184,10 +184,7 @@ export function useMcpLabels() {
         case MCP_COMMENT_SCOPE:
           return t('mcp.scope.comment.title', 'Add comments to findings')
         case MCP_PROPOSE_SCOPE:
-          return t(
-            'mcp.scope.propose.title',
-            'Propose false positives and accepted risks, or withdraw a proposal'
-          )
+          return t('mcp.scope.propose.title', 'Propose false positives and accepted risks')
         case MCP_WORK_SCOPE:
           return t('mcp.scope.work.title', 'Comment, report fixes, send requests')
         case MCP_FINDINGS_WORK_SCOPE:
@@ -214,6 +211,8 @@ export function useMcpLabels() {
       switch (scope) {
         case MCP_READ_SCOPE:
           return [t('mcp.scope.read.limitDesc', 'Not included: administration and secrets.')]
+        case MCP_PROPOSE_SCOPE:
+          return [t('mcp.scope.propose.hint', 'It can also withdraw your own proposals.')]
         case MCP_WORK_SCOPE:
           return [t('mcp.scope.work.hint', 'It can also take back your own requests.')]
         case MCP_FINDINGS_WORK_SCOPE:

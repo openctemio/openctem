@@ -884,11 +884,19 @@ describe('ConsentView', () => {
   )
 
   it.each([
-    ['en', 'Propose false positives and accepted risks, or withdraw a proposal'],
-    ['vi', 'Đề xuất, hoặc rút lại đề xuất, dương tính giả và chấp nhận rủi ro'],
+    [
+      'en',
+      'Propose false positives and accepted risks',
+      'It can also withdraw your own proposals.',
+    ],
+    [
+      'vi',
+      'Đề xuất dương tính giả và chấp nhận rủi ro',
+      'Ứng dụng cũng rút lại được đề xuất của chính bạn.',
+    ],
   ] as const)(
-    'names the propose scope without promising who decides (%s)',
-    async (locale, name) => {
+    'names the propose scope and the withdrawal without promising who decides (%s)',
+    async (locale, name, withdrawal) => {
       const propose = {
         scope: 'mcp:findings.propose',
         title: 'x',
@@ -905,6 +913,7 @@ describe('ConsentView', () => {
         </I18nProvider>
       )
       expect(await screen.findByText(name)).toBeInTheDocument()
+      expect(screen.getByText(withdrawal)).toBeInTheDocument()
     }
   )
 
