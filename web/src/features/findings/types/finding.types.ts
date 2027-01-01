@@ -4,6 +4,7 @@
  * Type definitions for security findings/vulnerabilities
  */
 
+import type { ApiFindingLastChange } from '../api/finding-api.types'
 import type { ApiVia } from '@/features/shared/lib/via'
 import type { ApiFindingSteps } from '../api/finding-api.types'
 import type { FindingLocation } from '@/features/findings/lib/finding-location'
@@ -860,6 +861,7 @@ export interface Finding {
   /** Findings marked as duplicates of this one that the viewer can read. */
   duplicatesMarked?: number
   lastSeenAt?: string
+  lastChange?: ApiFindingLastChange
   correlationId?: string // for grouping related findings
 
   // Extended: Technical context

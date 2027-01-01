@@ -241,3 +241,44 @@ describe('FindingPhoneCard', () => {
     )
   })
 })
+
+describe('FindingPhoneCard last change', () => {
+  const twoHoursAgo = new Date(Date.now() - 2 * 3_600_000).toISOString()
+  const changed = {
+    at: twoHoursAgo,
+    what: 'status_changed',
+    by: { kind: 'person' as const, name: 'Sam Rivera' },
+  }
+  const render_ = (over: Partial<Finding>) =>
+    render(
+      <FindingPhoneCard
+        finding={{ ...finding, ...over }}
+        selection={{ selectable: false, selected: false, onSelectedChange: vi.fn() }}
+        onOpen={vi.fn()}
+        menu={null}
+      />
+    )
+
+  it('puts the word and the time on the line of whose turn it is', () => {
+    const { container } = render_({
+      lastChange: changed,
+      turn: 'fix',
+      assignee: { id: 'u1', name: 'Sam Rivera', email: '', role: 'analyst' },
+    })
+    const line = container.querySelector('[data-slot="finding-card-last"]') as HTMLElement
+    expect(line).toHaveTextContent('Sam Rivera, fix')
+    expect(line).toHaveTextContent(/Changed (about )?2 hours ago/)
+    expect(line.querySelector('[data-slot="finding-turn-person"]')).not.toBeNull()
+    // One line: the time never wraps, the name is what gets shorter.
+    expect(line.className).not.toContain('flex-wrap')
+    expect(line.querySelector('[data-slot="finding-card-changed"]')?.className).toContain(
+      'shrink-0'
+    )
+  })
+
+  it('shows nothing of it without a change, and not the record write', () => {
+    const { container } = render_({ updatedAt: twoHoursAgo })
+    expect(container.querySelector('[data-slot="finding-card-last"]')).toBeNull()
+    expect(container.textContent).not.toContain('hours ago')
+  })
+})

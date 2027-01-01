@@ -180,6 +180,9 @@ default poll therefore misses a finding that arrived while its asset was hidden,
 `include` it is returned when it arrives, marked `asset_out_of_scope`. The change of scope itself is no update of the
 finding; it is in the audit log (`asset.out_of_scope`, `asset.back_in_scope`).
 
+`updated_at` says that the record was written, which is also what a scan does when it sees the finding again. It does not
+say that anyone changed the finding: `last_change` of `GET /findings` does ([reviewer-and-fixer.md](../specs/reviewer-and-fixer.md), R21).
+
 ### Counts that agree
 
 `finding_stats` and `list_active_cves` compile the findings list's filter as
