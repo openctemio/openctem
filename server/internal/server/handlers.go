@@ -768,6 +768,10 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		if svc.MoveFollowers != nil {
 			mcpHandler.SetFindingStatusTool(svc.Vulnerability, svc.MoveFollowers)
 		}
+		if svc.RemediationTask != nil {
+			mcpHandler.SetTaskWriter(handler.MCPTaskServices{Tasks: svc.RemediationTask, Groups: svc.RemediationGroup,
+				Keys: postgres.NewIdempotencyKeyRepository(deps.DB)})
+		}
 		mcpConnections.SetConfirmationCheck(mcpHandler.ConfirmationChanged)
 		setMCPActLimits(mcpHandler, middleware.NewRedisAuthRateLimitBackend(deps.RedisClient, log), log)
 		if svc.Pentest != nil {

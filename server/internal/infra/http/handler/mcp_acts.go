@@ -121,7 +121,13 @@ func (h *MCPHandler) beforeAct(r *http.Request, tool *mcpTool, tenantID string, 
 	if way != aiact.WayRun && way != aiact.WayAsk {
 		return toolErrorResult(actOffError()), nil, true
 	}
-	if id, _ := args["confirmation_id"].(string); way == aiact.WayRun || id != "" {
+	id, _ := args["confirmation_id"].(string)
+	if preview, _ := args["preview"].(bool); tool.dry != nil && id == "" && (preview || way == aiact.WayAsk) {
+		if res := h.dryAct(ctx, tool, tenantID, canonical); res != nil {
+			return res, nil, true
+		}
+	}
+	if way == aiact.WayRun || id != "" {
 		if terr := h.spendAct(ctx, p); terr != nil {
 			return toolErrorResult(*terr), nil, true
 		}
@@ -130,6 +136,33 @@ func (h *MCPHandler) beforeAct(r *http.Request, tool *mcpTool, tenantID string, 
 		return h.confirmAct(r, p, tool, tenantID, args, canonical)
 	}
 	return nil, canonical, false
+}
+
+// dryResult marks a result of dryAct for the audit entry; it is not sent.
+const dryResult = "dry"
+
+// dryAct is the result of a call that writes nothing, or nil where the call
+// has something to do.
+func (h *MCPHandler) dryAct(ctx context.Context, tool *mcpTool, tenantID string, args json.RawMessage) map[string]any {
+	// Run like any call: the same guard, size limit and error words.
+	stand := *tool
+	stand.Write, stand.Propose = false, false // nothing can be half written
+	answered := false
+	stand.call = func(ctx context.Context, tenantID string, args json.RawMessage) (any, error) {
+		out, ok, err := tool.dry(ctx, tenantID, args)
+		answered = ok
+		return out, err
+	}
+	text, terr := h.callTool(ctx, tenantID, &stand, args)
+	switch {
+	case terr != nil:
+		return toolErrorResult(*terr)
+	case !answered:
+		return nil
+	}
+	res := toolResult(string(text), false)
+	res[dryResult] = true
+	return res
 }
 
 // actOffError is the refusal of an act the organization keeps from AI.

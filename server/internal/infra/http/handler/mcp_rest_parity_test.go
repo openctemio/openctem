@@ -14,6 +14,7 @@ import (
 
 	"github.com/openctemio/openctem/server/internal/app/finding"
 	"github.com/openctemio/openctem/server/internal/authzdoc"
+	"github.com/openctemio/openctem/server/pkg/domain/idempotency"
 	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
@@ -117,9 +118,11 @@ var mcpToolTwins = map[string]mcpTwin{
 	"propose_finding_status": {routes: []string{"POST /api/v1/findings/{id}/approvals"}},
 	"report_fix":             {routes: []string{"POST /api/v1/findings/actions/fix-applied"}},
 	"update_findings":        {routes: []string{"PATCH /api/v1/findings/{id}/status"}},
-	"withdraw_request":       {routes: []string{"POST /api/v1/approvals/{id}/cancel"}},
-	"draft_pentest_finding":  {routes: []string{"POST /api/v1/pentest/campaigns/{id}/findings"}},
-	"get_guide":              {everyone: "text compiled into the server, the same for every organization"},
+	"save_tasks": {routes: []string{"POST /api/v1/remediation/tasks", "PATCH /api/v1/remediation/tasks/{task_id}",
+		"POST /api/v1/remediation/tasks/{task_id}/members", "POST /api/v1/remediation/moves"}, partial: []string{pFindings}},
+	"withdraw_request":      {routes: []string{"POST /api/v1/approvals/{id}/cancel"}},
+	"draft_pentest_finding": {routes: []string{"POST /api/v1/pentest/campaigns/{id}/findings"}},
+	"get_guide":             {everyone: "text compiled into the server, the same for every organization"},
 	"about_connection": {everyone: "the names of the connection's own organization and person, which every member sees, " +
 		"and the version, which every signed-in person sees (GET /api/v1/version)"},
 	"describe_agent": {application: "what the application says about itself, stored for its own connection; the person sees it, it gives nothing"},
@@ -159,12 +162,20 @@ func newFullMCP() *MCPHandler {
 	h.SetPentestDraftTool(&fakeDrafter{}, "https://openctem.example")
 	h.SetAIAgentWork(nil)
 	h.SetFindingStatusTool(fakeActs{}, fakeActs{})
+	h.SetTaskWriter(MCPTaskServices{Tasks: fakeTaskWriter{}, Groups: fakeTaskGroups{}, Keys: fakeKeys{}})
 	h.SetActTools(MCPActServices{Fixes: fakeActs{}, Requests: fakeActs{}, Labels: fakeActs{}, Notifier: fakeActs{}})
 	for _, setup := range mcpAreaSetups {
 		setup(h)
 	}
 	return h
 }
+
+// The services of save_tasks, which nobody calls here: they only switch it on.
+type (
+	fakeTaskWriter struct{ MCPTaskWriter }
+	fakeTaskGroups struct{ MCPTaskGroups }
+	fakeKeys       struct{ idempotency.Store }
+)
 
 // fakeActs are services nobody calls: they only switch the tools on.
 type fakeActs struct{}

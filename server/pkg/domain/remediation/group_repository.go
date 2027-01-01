@@ -81,3 +81,38 @@ type KeyRepository interface {
 	// track a solution-family campaign's progress without a generic FindingFilter.
 	CountByKey(ctx context.Context, tenantID shared.ID, key string, closedStatuses []string) (total, resolved int64, err error)
 }
+
+// GroupWork is a group with how far the work on it is.
+type GroupWork struct {
+	Group
+	// InTask findings are in a task, WithTicket findings have an issue of
+	// their own, NotConfirmed findings are still new.
+	InTask       int `json:"in_task"`
+	WithTicket   int `json:"with_ticket"`
+	NotConfirmed int `json:"not_confirmed"`
+}
+
+// GroupOwner is the primary owner of the assets of some findings of a group: a
+// person or a team.
+type GroupOwner struct {
+	UserID   *shared.ID
+	GroupID  *shared.ID
+	Name     string
+	Findings int
+	// Free are the findings that are in no task and have no issue of their
+	// own, the oldest first, at most 500.
+	Free []shared.ID
+}
+
+// GroupWorkReader reads how far the work on the groups is, over the findings
+// in scope (nil = all).
+type GroupWorkReader interface {
+	ListGroupsWork(ctx context.Context, tenantID shared.ID, excludeStatuses []string, scope *shared.DataScope, freeOnly bool) ([]GroupWork, error)
+	GroupOwners(ctx context.Context, tenantID shared.ID, keys, excludeStatuses []string, scope *shared.DataScope, freeOnly bool) (map[string][]GroupOwner, error)
+	// TicketKeys: the key of the active tracker issue of each finding that
+	// has one.
+	TicketKeys(ctx context.Context, tenantID shared.ID, findingIDs []shared.ID) (map[shared.ID]string, error)
+	// OwnerName: the name of a member or of a team of the organization, empty
+	// when it is neither.
+	OwnerName(ctx context.Context, tenantID, id shared.ID, team bool) (string, error)
+}

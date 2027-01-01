@@ -110,7 +110,8 @@ type mcpSurfaceReader interface {
 }
 
 type mcpGroupReader interface {
-	ListGroups(ctx context.Context, tenantID shared.ID) ([]remediationdom.Group, error)
+	ListGroupsWork(ctx context.Context, tenantID shared.ID, freeOnly bool) ([]remediationdom.GroupWork, error)
+	GroupOwners(ctx context.Context, tenantID shared.ID, keys []string, freeOnly bool) (map[string][]remediationdom.GroupOwner, error)
 }
 
 type mcpComplianceReader interface {
@@ -207,6 +208,10 @@ type mcpTool struct {
 	// asks reports whether this very call needs the person's confirmation
 	// where the tool runs at once. nil: never.
 	asks func(ctx context.Context, tenantID string, args json.RawMessage) (bool, error)
+	// dry answers a call that writes nothing: a preview, or a call that would
+	// ask a person while there is nothing for them to confirm. false: the call
+	// goes on as every change does.
+	dry func(ctx context.Context, tenantID string, args json.RawMessage) (any, bool, error)
 	// Class is the most sensitive data the tool returns to our own
 	// assistant's model (assistant_tools.go). A tool that reads needs it.
 	Class aipolicy.Class
@@ -236,8 +241,10 @@ type MCPHandler struct {
 	assets     mcpAssetReader
 	pentest    mcpPentestReader
 	reads      MCPReads
-	logger     *logger.Logger
-	tools      []mcpTool
+	// taskWork is what save_tasks runs on (SetTaskWriter).
+	taskWork MCPTaskServices
+	logger   *logger.Logger
+	tools    []mcpTool
 	// wholeList lists the found tools too (ListEveryTool).
 	wholeList bool
 	prompts   []mcpPrompt
@@ -543,7 +550,7 @@ func (h *MCPHandler) handleToolsCall(w http.ResponseWriter, r *http.Request, req
 	// caller of the registry runs (toolGate); MCP adds the scope challenge.
 	if terr := h.toolGate(ctx, tenantID, tool); terr != nil {
 		h.auditToolCall(r, tenantID, tool, p.Arguments, auditdom.ResultDenied, true, 0)
-		if terr.Code == mcpErrPermissionDenied && len(tool.lacks(ctx)) > 0 && h.writeScopeChallenge(w, r, req.ID, tool.Write, slices.Concat(tool.perms(), tool.Also)...) {
+		if terr.Code == mcpErrPermissionDenied && len(tool.lacks(ctx)) > 0 && h.writeScopeChallenge(w, r, req.ID, tool.Write, tool.missing(ctx)...) {
 			return
 		}
 		if runner {
@@ -581,6 +588,10 @@ func (h *MCPHandler) handleToolsCall(w http.ResponseWriter, r *http.Request, req
 			isErr, _ := res["isError"].(bool)
 			// Without an error the call waits for the person: nothing ran.
 			outcome, extra := auditdom.ResultSuccess, []string{"outcome", statusConfirmationRequired}
+			if _, dry := res[dryResult]; dry {
+				delete(res, dryResult)
+				extra = nil
+			}
 			if isErr {
 				outcome, extra = auditdom.ResultFailure, nil
 			}
@@ -646,6 +657,23 @@ func (t *mcpTool) lacks(ctx context.Context) []string {
 	out := []string{}
 	if perms := t.perms(); len(perms) > 0 && !slices.ContainsFunc(perms, has) {
 		out = append(out, strings.Join(perms, eitherPermission))
+	}
+	for _, p := range t.Also {
+		if !has(p) {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// missing are the permissions behind lacks, one by one: what a scope challenge
+// may name. A permission the connection already carries is not among them, so
+// it is never asked for again.
+func (t *mcpTool) missing(ctx context.Context) []string {
+	has := func(p string) bool { return middleware.HasPermission(ctx, p) }
+	out := []string{}
+	if perms := t.perms(); !slices.ContainsFunc(perms, has) {
+		out = append(out, perms...)
 	}
 	for _, p := range t.Also {
 		if !has(p) {

@@ -178,12 +178,16 @@ func TestMCP_ListActiveCVEsPaging(t *testing.T) {
 
 type fakeGroups struct{ n int }
 
-func (g fakeGroups) ListGroups(context.Context, shared.ID) ([]remediationdom.Group, error) {
-	out := make([]remediationdom.Group, g.n)
+func (g fakeGroups) ListGroupsWork(context.Context, shared.ID, bool) ([]remediationdom.GroupWork, error) {
+	out := make([]remediationdom.GroupWork, g.n)
 	for i := range out {
-		out[i] = remediationdom.Group{Key: "upgrade:npm:x:" + string(rune('a'+i%26)), FindingCount: g.n - i}
+		out[i].Group = remediationdom.Group{Key: "upgrade:npm:x:" + string(rune('a'+i%26)), FindingCount: g.n - i}
 	}
 	return out, nil
+}
+
+func (fakeGroups) GroupOwners(context.Context, shared.ID, []string, bool) (map[string][]remediationdom.GroupOwner, error) {
+	return nil, nil
 }
 
 func TestMCP_ListRemediationGroupsPaging(t *testing.T) {
