@@ -59,12 +59,13 @@ func (h *MCPHandler) buildTaskTools() []mcpTool {
 		},
 		{
 			Name: "get_status",
-			Description: "What became of something you asked for: kind=request with the approval_id of a proposed status (pending, " +
-				"approved, rejected, canceled, expired), or kind=confirmation with a confirmation_id (pending, denied, expired, running, " +
-				"or used: it was carried out, see result). Wait at least poll_after_seconds before asking again.",
+			Description: "What became of something you asked for. kind=request: id is the approval_id of a proposed status. " +
+				"kind=confirmation: id is a confirmation_id (used: it was carried out, see result). kind=retest: ids are the retest_id " +
+				"of re-checks (running, fixed, still_there, could_not_check). Wait poll_after_seconds before asking again.",
 			InputSchema: json.RawMessage(`{"type":"object","properties":{` +
-				`"kind":{"type":"string","enum":["request","confirmation"]},` +
-				`"id":{"type":"string","format":"uuid","description":"the approval_id or confirmation_id"}},"required":["kind","id"]}`),
+				`"kind":{"type":"string","enum":["request","confirmation","retest"]},` +
+				`"id":{"type":"string","format":"uuid"},` +
+				`"ids":{"type":"array","items":{"type":"string","format":"uuid"},"minItems":1,"maxItems":50}},"required":["kind"]}`),
 			RequiredPerm: string(permission.FindingsRead),
 			call:         h.toolGetStatus,
 		},
@@ -238,6 +239,7 @@ const (
 const (
 	statusKindRequest      = "request"
 	statusKindConfirmation = "confirmation"
+	statusKindRetest       = "retest"
 	fieldExpiresAt         = "expires_at"
 	fieldPollAfter         = "poll_after_seconds"
 	fieldKind              = "kind"
@@ -248,17 +250,27 @@ const (
 )
 
 type getStatusArgs struct {
-	Kind string `json:"kind"`
-	ID   string `json:"id"`
+	Kind string   `json:"kind"`
+	ID   string   `json:"id"`
+	IDs  []string `json:"ids"`
 }
 
 func (h *MCPHandler) toolGetStatus(ctx context.Context, tenantID string, raw json.RawMessage) (any, error) {
-	id, err := uuidArg(raw, "id")
-	if err != nil {
-		return nil, err
-	}
 	var a getStatusArgs
 	if err := parseToolArgs(raw, &a); err != nil {
+		return nil, err
+	}
+	if a.Kind == statusKindRetest {
+		if a.ID != "" {
+			return nil, toolInputError{"kind retest takes ids, a list of retest_id, not id"}
+		}
+		return h.retestStatus(ctx, tenantID, a.IDs)
+	}
+	if len(a.IDs) > 0 {
+		return nil, toolInputError{"ids is for kind retest; the other kinds take one id"}
+	}
+	id, err := uuidArg(raw, "id")
+	if err != nil {
 		return nil, err
 	}
 	switch a.Kind {
@@ -267,7 +279,7 @@ func (h *MCPHandler) toolGetStatus(ctx context.Context, tenantID string, raw jso
 	case statusKindConfirmation:
 		return h.confirmationStatus(ctx, id)
 	}
-	return nil, toolInputError{"kind must be request or confirmation"}
+	return nil, toolInputError{"kind must be request, confirmation or retest"}
 }
 
 // requestStatus is a decision request of a finding the caller may read; any

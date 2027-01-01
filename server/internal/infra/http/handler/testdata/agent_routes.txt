@@ -958,7 +958,7 @@
 /api/v1/findings/{id}/retest-check PUT none: open
 /api/v1/findings/{id}/retest-check/approve POST none: browser
 /api/v1/findings/{id}/retest-check/test POST none: open
-/api/v1/findings/{id}/retests GET tool: get_finding
+/api/v1/findings/{id}/retests GET tool: get_finding get_status
 /api/v1/findings/{id}/retests POST tool: request_retest
 /api/v1/findings/{id}/reviewer DELETE none: open
 /api/v1/findings/{id}/reviewer PUT none: open

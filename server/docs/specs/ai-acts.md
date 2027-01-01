@@ -96,6 +96,14 @@ rights, and an organization, or a person for one application, switches asking on
   organization lets checks do that, so the answer says it first, and the page says it where it asks. It needs a connection that was
   allowed "Work for you" (`mcp:write`) or "Work on findings for you" (`mcp:findings.work`), and counts as a scan for the
   organization's choice.
+- **R8k.** `get_status` with kind `retest` says what became of 1 to 50 re-checks (`ids`, each `retest_id` of R8j). Each one is `running`,
+  `fixed` (the check proved that the finding is gone), `still_there` or `could_not_check`, with `finished_at`, the reason as a code
+  that `why` says in words, and the status of its finding now. Only the proof of R8j's check is `fixed`: one that did not find it and
+  cannot show that it looked in the right place is `could_not_check`, and one that found it at another address of the same target is
+  `still_there`. Each finding is opened with the person's rights. One that the person may not open, one of another organization, one
+  of a campaign that is kept away from AI applications and one that does not exist are all `not_found`, and say nothing else. The text
+  a sensor wrote is not sent. `left_running` counts those that still run, and `poll_after_seconds` says when to ask again: 60, or 300
+  when the newest of them has run for ten minutes. When none runs there is no time to ask again. Asking changes nothing.
 - **R9.** `report_fix` never closes a finding. The finding stays open as "fix applied" until a check or a person confirms the fix.
 - **R10.** `withdraw_request` withdraws a pending request of the person, filed by this application, in the console or through
   another application, at once. The finding does not change.
@@ -228,6 +236,10 @@ Only the record exists. Nothing reads it yet: no page, API or undo.
 3e. **A check asked for** (R8j): given five findings of which one is out of the scope and one was checked five minutes ago, then three
    checks start in the person's name and the answer names the other two and why. Asked again while they run, it names the running
    checks and starts none.
+3f. **What became of the checks** (R8k): given 50 checks of which one is of another organization, one is of a finding out of the person's
+   sight and one does not exist, then those three give the same `not_found` and the others their result. Given checks that run, that
+   proved the fix, that found it again, that could prove nothing and that ended without an answer, then each says so, and the time to
+   ask again is there only while one runs.
 4. **Read only** (R3): when the organization chooses it, then the next call that changes something is refused, also in a running
    conversation. Reading goes on. A save that names no choice is refused and "Read only" stays.
 5. **Ask before every change** (R3): then a comment returns a page to confirm, and nothing is written before that.
@@ -260,6 +272,7 @@ Only the record exists. Nothing reads it yet: no page, API or undo.
 - `request_retest` needs `findings:verify`, which also stands for closing: the tool only asks for a check, takes no status, target or
   check from the call, and reads each finding with the person's data scope first. What is left: an AI that was misled can use up the
   checks an organization may run at once (20) and send the check's traffic to targets in its scope.
+- `get_status` needs `findings:read`, as the list of checks on the page does, for every kind (R8k).
 - `report_fix` needs `findings:fix_apply`; `withdraw_request` needs `findings:write` or `findings:request`; a comment needs
   `findings:comment`. API keys cannot change anything.
 - The setting needs `settings:write` to change and is of one organization.
@@ -316,6 +329,8 @@ Only the record exists. Nothing reads it yet: no page, API or undo.
 | 3d | `TestMCP_ThePageNamesTheTicketsOfEachProvider` |
 | 3e | `TestRequestRetestScopeRateRunning`, `TestRequestMany_SaysWhyAndNamesTheRunningRetest`, `TestMCP_RequestRetestEqualsTheConsole`, `TestMCP_RequestRetestStaysInItsLimits` |
 | R8j | `TestRequestRetest_SaysThatACleanCheckCanClose`, `TestRequestRetest_AsksWithWhatFollows`, `TestRequestRetest_HostileArguments`, `TestRequestRetest_NeedsAConnectionThatWasAllowedIt` |
+| R8k | `TestRetestStatus_EveryEnding`, `TestRetestStatus_WhenToAskAgain`, `TestRetestStatus_Arguments`, `TestRetestStatus_SendsNoSensorText`, `TestRequestRetest_SaysWhereToAsk` |
+| 3f | `TestRetestStatus_NotFoundSaysNothing`, `TestMCP_StatusOfRetests` |
 | R12 | `TestMCP_ARepeatedCommentIsStoredOnce` |
 | R8c | `TestMCP_WhatFollowsAFixDoesNotEndWithTheCall` |
 | R8a | `TestMCP_AFixSaysHowManyAreChecked` |
