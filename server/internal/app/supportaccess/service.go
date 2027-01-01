@@ -51,7 +51,7 @@ type TenantNames interface {
 
 // Mailer sends the owners' notices (asynchronously; failures are logged).
 type Mailer interface {
-	NotifySupportAccess(ctx context.Context, email, name, subject, message string)
+	NotifySupportAccess(ctx context.Context, organizationID, email, name, subject, message string)
 }
 
 // Admins finds the administrator a grant names.
@@ -551,7 +551,7 @@ func (s *Service) emailOwners(ctx context.Context, tenantID shared.ID, subject, 
 	}
 	for _, o := range owners {
 		if o.Email != "" {
-			s.mailer.NotifySupportAccess(ctx, o.Email, o.Name, subject, message)
+			s.mailer.NotifySupportAccess(ctx, tenantID.String(), o.Email, o.Name, subject, message)
 		}
 	}
 }

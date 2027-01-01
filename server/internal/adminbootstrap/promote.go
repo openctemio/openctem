@@ -85,7 +85,7 @@ func Promote(ctx context.Context, db *sql.DB, o PromoteOptions, out io.Writer) e
 	)
 	err = tx.QueryRowContext(ctx, `
 		SELECT u.id::text,
-		       u.status = 'active' AND (u.locked_until IS NULL OR u.locked_until < NOW()),
+		       u.status = 'active',
 		       u.email_verified,
 		       -- One set up through a company sign-in does not count for the console.
 		       EXISTS (SELECT 1 FROM user_mfa m WHERE m.user_id = u.id AND m.enabled AND NOT m.organization_only),

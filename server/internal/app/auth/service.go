@@ -146,7 +146,7 @@ type AuthService struct {
 	// address's domain; nil means no organization does.
 	addressHolder AddressHolder
 
-	userRepo         userdom.Repository
+	userRepo         userdom.SignInAccounts
 	sessionRepo      sessiondom.Repository
 	refreshTokenRepo sessiondom.RefreshTokenRepository
 	tenantRepo       tenantdom.Repository
@@ -157,6 +157,8 @@ type AuthService struct {
 	passwordHasher *password.Hasher
 	// answers is the shortest time of a refused sign-in and of a sign-up.
 	answers *answerfloor.Floor
+	// signInKey signs known-browser cookies and hashes places.
+	signInKey []byte
 	// dummyHash is a hash of a random secret, made once with passwordHasher
 	// (same algorithm and cost as real passwords), for the constant-time
 	// paths: see dummyPasswordHash.
@@ -244,7 +246,7 @@ type SMTPAvailabilityCheck interface {
 
 // NewAuthService creates a new AuthService.
 func NewAuthService(
-	userRepo userdom.Repository,
+	userRepo userdom.SignInAccounts,
 	sessionRepo sessiondom.Repository,
 	refreshTokenRepo sessiondom.RefreshTokenRepository,
 	tenantRepo tenantdom.Repository,
@@ -276,6 +278,7 @@ func NewAuthService(
 		tenantRepo:       tenantRepo,
 		passwordHasher:   hasher,
 		answers:          answerfloor.New(answerfloor.SignIn),
+		signInKey:        signInKey(cfg.JWTSecret),
 		tokenGenerator:   tokenGen,
 		config:           cfg,
 		logger:           log.With("service", "auth"),
@@ -701,6 +704,8 @@ type LoginInput struct {
 	Password  string `json:"password" validate:"required"`
 	IPAddress string `json:"-"`
 	UserAgent string `json:"-"`
+	// DeviceToken is the known-browser cookie, empty without one.
+	DeviceToken string `json:"-"`
 }
 
 // TenantMembershipInfo represents a tenant membership for API responses.
@@ -736,17 +741,21 @@ type LoginResult struct {
 	// the password was correct but a second step is required: no session or
 	// refresh token exists yet. See VerifyMFALogin and the enrollment steps.
 	MFAChallenge *MFAChallengeInfo
+	// DeviceToken is the known-browser cookie to set after a completed
+	// sign-in; empty while a second step is pending.
+	DeviceToken string
 }
 
 // authenticatePassword checks an email and password the way every password
 // sign-in does: the same cost whether the account exists or not, the password
 // checked before the account state is revealed, a wrong password counted
 // toward the lockout and audited. It returns the user only when the password
-// is right and the account may sign in; it opens no session.
+// is right and the account may sign in; it opens no session. The try is
+// counted where it comes from (browser is the known-browser cookie).
 //
 // checked is when the password check ended. The caller answers every refusal,
 // this function's and its own later ones, through refuseSignIn with it.
-func (s *AuthService) authenticatePassword(ctx context.Context, rawEmail, password, ipAddress, userAgent string) (u *userdom.User, checked time.Time, err error) {
+func (s *AuthService) authenticatePassword(ctx context.Context, rawEmail, password, ipAddress, userAgent, browser string) (u *userdom.User, place signInPlace, checked time.Time, err error) {
 	// Normalize email
 	email := strings.TrimSpace(strings.ToLower(rawEmail))
 
@@ -759,11 +768,12 @@ func (s *AuthService) authenticatePassword(ctx context.Context, rawEmail, passwo
 			// login, preventing account enumeration via response timing.
 			_ = s.passwordHasher.Verify(password, s.dummyPasswordHash())
 			checked = s.answers.Now()
+			s.countUnknown(ctx, ipAddress, browser)
 			s.logRefusedSignIn(refusedUnknownAccount, nil)
 			recordRefused(ctx, s.refused, email, refusedsignin.PasswordNoLocalPassword)
-			return nil, checked, ErrInvalidCredentials
+			return nil, place, checked, ErrInvalidCredentials
 		}
-		return nil, checked, fmt.Errorf("failed to get user: %w", err)
+		return nil, place, checked, fmt.Errorf("failed to get user: %w", err)
 	}
 
 	// The password is checked BEFORE the account state is revealed: answering
@@ -774,26 +784,30 @@ func (s *AuthService) authenticatePassword(ctx context.Context, rawEmail, passwo
 	if u.AuthProvider() != userdom.AuthProviderLocal || passwordHash == nil {
 		_ = s.passwordHasher.Verify(password, s.dummyPasswordHash())
 		checked = s.answers.Now()
+		s.countUnknown(ctx, ipAddress, browser)
 		s.logRefusedSignIn(refusedNoPassword, u)
 		recordRefused(ctx, s.refused, email, refusedsignin.PasswordNoLocalPassword)
-		return nil, checked, ErrInvalidCredentials
+		return nil, place, checked, ErrInvalidCredentials
 	}
-	// A locked account gives the wrong-password answer to every password,
-	// the right one included: answering "locked" only to the right password
-	// told a guesser who rotates source addresses which guess was right. A
-	// try during the lock counts nothing, right or wrong, so it neither
-	// helps a guesser nor locks the person out for longer. The work done
-	// (hash check, the same statement on the account's row, audit) is the
-	// same for both, so the timing does not tell them apart either.
-	locked := u.IsLocked()
+	// A paused place gives the wrong-password answer to every password, the
+	// right one included: answering "locked" only to the right password told
+	// a guesser which guess was right. A try during the pause counts nothing.
+	// The try is counted and judged in one step after the hash check, so of
+	// tries made at once no more than the limit are answered as checked.
 	verifyErr := s.passwordHasher.Verify(password, *passwordHash)
 	checked = s.answers.Now()
-	if verifyErr != nil || locked {
+	allowed := false
+	place, perr := s.placeOf(ctx, u.ID(), ipAddress, browser)
+	if perr != nil {
+		s.logger.Error("sign-in could not be placed; refused", "error", logger.SanitizeError(perr))
+	} else {
+		allowed = s.trySignIn(ctx, u.ID(), place, verifyErr == nil, userdom.FailedLoginWrongPassword)
+	}
+	if verifyErr != nil || !allowed {
 		reason, code := "invalid credentials", userdom.FailedLoginWrongPassword
-		if locked {
+		if !allowed {
 			reason, code = "account locked", refusedAccountLocked
 		}
-		s.recordFailure(ctx, u, userdom.FailedLogin{Reason: userdom.FailedLoginWrongPassword, DuringLock: locked})
 		s.logRefusedSignIn(code, u)
 		actx := auditapp.AuditContext{
 			ActorEmail: email,
@@ -804,27 +818,36 @@ func (s *AuthService) authenticatePassword(ctx context.Context, rawEmail, passwo
 			s.logger.Warn("audit event was not recorded", "action", "auth.failed", "error", logger.SanitizeError(err))
 		}
 
-		return nil, checked, ErrInvalidCredentials
+		return nil, place, checked, ErrInvalidCredentials
 	}
 
-	// Correct password on an unlocked account: now its state may be stated.
+	// Correct password within the limit: now the account state may be stated.
 	if !u.IsActive() {
-		return nil, checked, ErrAccountSuspended
+		return nil, place, checked, ErrAccountSuspended
 	}
 
-	return u, checked, nil
+	return u, place, checked, nil
+}
+
+// countUnknown does the counting work of a try on no account, or on one
+// without a password: the same statements, nothing written.
+func (s *AuthService) countUnknown(ctx context.Context, ipAddress, browser string) {
+	p, err := s.placeOf(ctx, shared.ID{}, ipAddress, browser)
+	if err != nil {
+		s.logger.Error("sign-in could not be placed", "error", logger.SanitizeError(err))
+		return
+	}
+	s.trySignIn(ctx, shared.ID{}, p, false, userdom.FailedLoginWrongPassword)
 }
 
 // VerifyConsolePassword is the platform console's own first factor (RFC-022
-// revision 20): the account's password, checked like a sign-in (lockout,
+// revision 20): the account's password, checked like a sign-in (limits,
 // enumeration-safe), without opening a /login session or asking the
-// account's own second factor; the console asks its own next. It does not
-// reset the failed-sign-in counter: the caller does that with
-// RecordConsolePasswordSuccess only once the account is known to be an active,
-// unlocked administrator, so a tenant password cannot clear the lockout
-// through the console.
-func (s *AuthService) VerifyConsolePassword(ctx context.Context, email, password, ipAddress, userAgent string) (*userdom.User, error) {
-	u, checked, err := s.authenticatePassword(ctx, email, password, ipAddress, userAgent)
+// account's own second factor; the console asks its own next. It records no
+// completed sign-in: the console does that with RecordConsoleSignIn once its
+// own session exists.
+func (s *AuthService) VerifyConsolePassword(ctx context.Context, email, password, ipAddress, userAgent, browser string) (*userdom.User, error) {
+	u, _, checked, err := s.authenticatePassword(ctx, email, password, ipAddress, userAgent, browser)
 	if err != nil {
 		return nil, s.refuseSignIn(ctx, checked, err)
 	}
@@ -841,27 +864,28 @@ func (s *AuthService) refuseSignIn(ctx context.Context, checked time.Time, refus
 	return refusal
 }
 
-// RecordConsolePasswordSuccess resets the failed-sign-in counter of an account
-// the console has accepted as an active, unlocked administrator.
-func (s *AuthService) RecordConsolePasswordSuccess(ctx context.Context, userID shared.ID) {
-	if err := s.userRepo.RecordSuccessfulLogin(ctx, userID); err != nil {
-		s.logger.Error("failed to reset failed login attempts", "error", err)
+// RecordConsoleSignIn records a completed console sign-in, both factors
+// proven: the browser and the network become known. It returns the browser's
+// new cookie.
+func (s *AuthService) RecordConsoleSignIn(ctx context.Context, userID shared.ID, ipAddress, browser string) string {
+	p, err := s.placeOf(ctx, userID, ipAddress, browser)
+	if err != nil {
+		s.logger.Error("completed console sign-in was not recorded", "error", logger.SanitizeError(err))
+		return ""
 	}
+	return s.signedIn(ctx, userID, p, browser)
 }
 
 // RecordConsolePasswordFailure counts a refused console sign-in (a correct
-// password the console still turned away) toward the account's lockout.
-func (s *AuthService) RecordConsolePasswordFailure(ctx context.Context, userID shared.ID) {
-	u, err := s.userRepo.GetByID(ctx, userID)
+// password the console still turned away) where it came from.
+func (s *AuthService) RecordConsolePasswordFailure(ctx context.Context, userID shared.ID, ipAddress, browser string) {
+	p, err := s.placeOf(ctx, userID, ipAddress, browser)
 	if err != nil {
-		s.logger.Error("failed to load account to record a refused console sign-in", "error", err)
-		return
-	}
-	if u.IsLocked() {
+		s.logger.Error("refused console sign-in was not counted", "error", logger.SanitizeError(err))
 		return
 	}
 	// The password was right: the console shows the failure without a reason.
-	s.recordFailure(ctx, u, userdom.FailedLogin{})
+	s.trySignIn(ctx, userID, p, false, "")
 }
 
 // Login authenticates a user and creates a session.
@@ -870,7 +894,7 @@ func (s *AuthService) RecordConsolePasswordFailure(ctx context.Context, userID s
 func (s *AuthService) Login(ctx context.Context, input LoginInput) (result *LoginResult, err error) {
 	defer func() { recordLoginFailure(err) }()
 
-	u, checked, err := s.authenticatePassword(ctx, input.Email, input.Password, input.IPAddress, input.UserAgent)
+	u, place, checked, err := s.authenticatePassword(ctx, input.Email, input.Password, input.IPAddress, input.UserAgent, input.DeviceToken)
 	if err != nil {
 		return nil, s.refuseSignIn(ctx, checked, err)
 	}
@@ -912,9 +936,9 @@ func (s *AuthService) Login(ctx context.Context, input LoginInput) (result *Logi
 	s.personalOrgs.Ensure(ctx, u, input.IPAddress, input.UserAgent)
 
 	// Second factor. When one is needed, no session exists until it is
-	// verified, and the failed-login counter is deliberately NOT reset here:
-	// it is reset only after the second step succeeds, so alternating a
-	// correct password with wrong codes still trips the account lockout.
+	// verified, and nothing is recorded or reset here: only after the second
+	// step succeeds, so alternating a correct password with wrong codes still
+	// reaches the limit, and a password alone makes no place known.
 	challenge, err := s.loginMFAChallenge(ctx, u, input.IPAddress, input.UserAgent)
 	if err != nil {
 		return nil, err
@@ -923,10 +947,15 @@ func (s *AuthService) Login(ctx context.Context, input LoginInput) (result *Logi
 		return &LoginResult{User: u, MFAChallenge: challenge}, nil
 	}
 
-	// Reset failed login attempts on successful login
-	s.recordLoginSuccess(ctx, u)
+	u.RecordSuccessfulLogin()
+	token := s.signedIn(ctx, u.ID(), place, input.DeviceToken)
 
-	return s.completeLogin(ctx, u, input.IPAddress, input.UserAgent, nil)
+	res, err := s.completeLogin(ctx, u, input.IPAddress, input.UserAgent, nil)
+	if err != nil {
+		return nil, err
+	}
+	res.DeviceToken = token
+	return res, nil
 }
 
 // completeLogin opens the session for an authenticated user (password, or
@@ -2211,6 +2240,11 @@ type ResetPasswordInput struct {
 	Email     string `json:"-"`
 	IPAddress string `json:"-"`
 	UserAgent string `json:"-"`
+	// DeviceToken is the browser's known-browser cookie; NewDeviceToken,
+	// when set, receives the one that makes this browser known after the
+	// reset.
+	DeviceToken    string  `json:"-"`
+	NewDeviceToken *string `json:"-"`
 }
 
 // ResetPassword resets a user's password using the reset token.
@@ -2325,6 +2359,10 @@ func (s *AuthService) ResetPassword(ctx context.Context, input ResetPasswordInpu
 		s.tellFirstPassword(ctx, u)
 	}
 
+	if input.NewDeviceToken != nil {
+		*input.NewDeviceToken = s.browserTokenAfterChange(ctx, u.ID(), input.DeviceToken)
+	}
+
 	s.logger.Info("password reset completed", "user_id", u.ID().String())
 	return nil
 }
@@ -2382,33 +2420,32 @@ func (s *AuthService) logRefusedSignIn(reason string, u *userdom.User) {
 	s.logger.Info("sign-in refused", "reason", reason, "user_id", u.ID().String())
 }
 
-// recordPasswordFailure counts a wrong password (change-password, step-up,
-// 2FA enable/disable) against the account lockout.
-func (s *AuthService) recordPasswordFailure(ctx context.Context, u *userdom.User) {
-	s.recordFailure(ctx, u, userdom.FailedLogin{Reason: userdom.FailedLoginWrongPassword})
-}
-
-// recordCodeFailure counts a wrong authenticator or recovery code the same way.
-func (s *AuthService) recordCodeFailure(ctx context.Context, u *userdom.User) {
-	s.recordFailure(ctx, u, userdom.FailedLogin{Reason: userdom.FailedLoginWrongCode})
-}
-
-// recordFailure records a refused try with the configured limits, atomically
-// in the database, and mirrors it on u.
-func (s *AuthService) recordFailure(ctx context.Context, u *userdom.User, f userdom.FailedLogin) {
-	f.MaxAttempts, f.Lockout = s.config.MaxLoginAttempts, s.config.LockoutDuration
-	u.RecordFailedLogin(f)
-	if _, err := s.userRepo.RecordFailedLogin(ctx, u.ID(), f); err != nil {
-		s.logger.Error("failed to record failed password attempt", "error", err)
+// ownPasswordCheck checks a signed-in person's password within the limit of
+// their own checks (step-up, 2FA and password changes).
+func (s *AuthService) ownPasswordCheck(ctx context.Context, u *userdom.User, pw string) (bool, error) {
+	hash := u.PasswordHash()
+	if hash == nil {
+		return false, ErrPasswordMismatch
 	}
+	return s.ownCheck(ctx, u.ID(), userdom.FailedLoginWrongPassword, func() (bool, error) {
+		return s.passwordHasher.Verify(pw, *hash) == nil, nil
+	})
 }
 
-// recordLoginSuccess clears the failed attempts after a completed sign-in.
-func (s *AuthService) recordLoginSuccess(ctx context.Context, u *userdom.User) {
-	u.RecordSuccessfulLogin()
-	if err := s.userRepo.RecordSuccessfulLogin(ctx, u.ID()); err != nil {
-		s.logger.Error("failed to reset failed login attempts", "error", err)
+// ownCheck refuses while the person's own checks are paused, runs check, and
+// counts its outcome, in the count of its kind, before trusting it.
+func (s *AuthService) ownCheck(ctx context.Context, id shared.ID, kind string, check func() (bool, error)) (bool, error) {
+	if err := s.ownLocked(ctx, id); err != nil {
+		return false, err
 	}
+	ok, err := check()
+	if err != nil {
+		return false, err
+	}
+	if err := s.ownTry(ctx, id, ok, kind); err != nil {
+		return false, err
+	}
+	return ok, nil
 }
 
 // ChangePasswordInput represents the input for changing password.
@@ -2441,19 +2478,19 @@ func (s *AuthService) ChangePassword(ctx context.Context, userID string, input C
 		return errors.New("password change not supported for this auth provider")
 	}
 
-	// Verify current password. A wrong one counts against the account
-	// lockout like a failed sign-in, and a locked account takes no guesses,
-	// so a stolen session cannot guess the password here without limit
+	// Verify current password. A wrong one counts toward the limit of the
+	// person's own checks, and a paused count takes no guesses, so a stolen
+	// session cannot guess the password here without limit
 	// (settings audit A-M2; the route is also rate limited).
 	passwordHash := u.PasswordHash()
 	if passwordHash == nil {
 		return errors.New("no password set for this user")
 	}
-	if u.IsLocked() {
-		return accountLocked(u)
+	ok, err := s.ownPasswordCheck(ctx, u, input.CurrentPassword)
+	if err != nil {
+		return err
 	}
-	if err := s.passwordHasher.Verify(input.CurrentPassword, *passwordHash); err != nil {
-		s.recordPasswordFailure(ctx, u)
+	if !ok {
 		return ErrPasswordMismatch
 	}
 	if err := s.accountActsAllowed(ctx, u.ID(), input.CurrentSessionID); err != nil {
