@@ -336,7 +336,7 @@ type TaskPlace struct {
 	Files  int
 	// SampleKey: every one of those findings is marked as looking like a
 	// sample key. Shown to people only: whoever writes the scanned file
-	// controls the mark (vulnerability.SecretFacts).
+	// controls the mark (vulnerability.SecretFacts). MCP answers leave it out.
 	SampleKey bool
 }
 

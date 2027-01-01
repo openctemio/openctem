@@ -241,7 +241,7 @@
   "auditLog.action.ci_run.rejudged": "Đã chấm lại lần chạy CI sau một quyết định",
   "auditLog.action.ci_run.results_uploaded": "Lần chạy CI đã gửi kết quả",
   "auditLog.action.ci_run.runner_key_refused": "Đã từ chối khóa của máy chạy CI",
-  "auditLog.action.ci_run.secrets_found": "Lượt chạy CI tìm thấy bí mật mới",
+  "auditLog.action.ci_run.secrets_found": "Lần chạy CI tìm thấy bí mật mới",
   "auditLog.action.ci_run.token_issued": "Đã cấp token cho lần chạy CI",
   "auditLog.action.ci_run.token_refused": "Đã từ chối cấp token cho lần chạy CI",
   "auditLog.action.ci_settings.reopen_paused": "Đã tạm dừng mở lại yêu cầu hợp nhất của một người",

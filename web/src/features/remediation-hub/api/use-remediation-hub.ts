@@ -7,6 +7,7 @@
  */
 
 import useSWR, { useSWRConfig } from 'swr'
+import { TASKS_PATH } from './types'
 import { useCallback } from 'react'
 import { get, post, patch } from '@/lib/api/client'
 import type {
@@ -28,7 +29,7 @@ import type {
   TaskState,
 } from './types'
 
-const TASKS = '/api/v1/remediation/tasks'
+const TASKS = TASKS_PATH
 const SUGGESTIONS = '/api/v1/remediation/suggestions'
 
 export interface TaskListFilters {
@@ -169,6 +170,7 @@ export function useRevalidateHub() {
 }
 
 export interface UpdateTaskBody {
+  confirm_new?: boolean
   version: number
   title?: string
   description?: string
@@ -191,10 +193,16 @@ export const hubApi = {
     action_id?: string
     campaign_id?: string
     conflicts?: ConflictResolution
+    confirm_new?: boolean
   }) => post<RemediationTask>(TASKS, body),
   addMembers: (
     id: string,
-    body: { version: number; finding_ids: string[]; conflicts?: ConflictResolution }
+    body: {
+      version: number
+      finding_ids: string[]
+      conflicts?: ConflictResolution
+      confirm_new?: boolean
+    }
   ) => post<RemediationTask>(`${TASKS}/${id}/members`, body),
   resolveTask: (id: string, body: { version: number; note: string }) =>
     post<MarkFixedResult>(`${TASKS}/${id}/resolve`, body),
@@ -207,6 +215,7 @@ export const hubApi = {
       assignee_user_id?: string
       assignee_group_id?: string
       confirm_owner_access?: boolean
+      confirm_new?: boolean
     }
   ) => post<MoveResult>(`${TASKS}/${id}/splits`, body),
   mergeTasks: (
@@ -218,7 +227,11 @@ export const hubApi = {
     post<MoveResult>('/api/v1/remediation/moves', body),
   approve: (id: string, body: ApproveBody) =>
     post<AcceptResult>(`${SUGGESTIONS}/${id}/approve`, body),
-  bulkApprove: (ids: string[]) => post<BulkAcceptItem[]>(`${SUGGESTIONS}/approve`, { ids }),
+  bulkApprove: (ids: string[], confirmNew?: boolean) =>
+    post<BulkAcceptItem[]>(`${SUGGESTIONS}/approve`, {
+      ids,
+      ...(confirmNew ? { confirm_new: true } : {}),
+    }),
   reject: (id: string, body: { version: number; reason: DismissReason; note?: string }) =>
     post<RemediationSuggestion>(`${SUGGESTIONS}/${id}/reject`, body),
   snooze: (id: string, body: { version: number; snoozed_until: string }) =>
@@ -237,6 +250,7 @@ export interface MoveBody {
 }
 
 export interface ApproveBody {
+  confirm_new?: boolean
   version: number
   title?: string
   exclude_finding_ids?: string[]

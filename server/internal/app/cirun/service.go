@@ -1346,6 +1346,12 @@ func (s *Service) applyReport(ctx context.Context, run *cirun.Run, report *ctis.
 		return nil, err
 	}
 	out.KeptPackages = kept
+	// The findings are stored: their new secrets are announced even when a
+	// later step fails. A retry would take them for old ones, and a run
+	// already judged is not tried again.
+	defer func() {
+		*newSecrets += s.raiseSecretExposure(context.WithoutCancel(ctx), run, report, out, since)
+	}()
 	// A report that was not a trusted full scan, or that dropped an item,
 	// keeps the whole run from closing findings (coverage_close.go). Fail
 	// closed: the upload is retried when the count cannot be written.
@@ -1382,7 +1388,6 @@ func (s *Service) applyReport(ctx context.Context, run *cirun.Run, report *ctis.
 	}
 	s.suggestImageLinks(ctx, run, image)
 	s.requestInlineIgnores(ctx, run, report)
-	*newSecrets += s.raiseSecretExposure(ctx, run, report, out, since)
 	s.auditUpload(ctx, run, report, out)
 	return out, nil
 }

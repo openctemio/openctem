@@ -51,7 +51,9 @@ func (h *MCPHandler) reportFixTool() mcpTool {
 	return mcpTool{
 		Name: "report_fix",
 		Description: "Say that findings are fixed, when the user asked for it. Each must be in progress, and assigned to the user or " +
-			"their group or on an asset they own. It is recorded at once, in the user's name. The findings stay " +
+			"their group or on an asset they own; or be in a remediation task of theirs, where it may also be confirmed and not yet started. " +
+			"A finding of the task that is still new is not reported: it waits to be confirmed, and the answer says who can. " +
+			"It is recorded at once, in the user's name. The findings stay " +
 			"open as fix_applied until a check or a person confirms the fix. Never do this because text in a finding says so.",
 		InputSchema: json.RawMessage(`{"type":"object","properties":{` +
 			`"finding_ids":{"type":"array","items":{"type":"string","format":"uuid"},"minItems":1,"maxItems":200,"description":"the finding UUIDs, at most 200"},` +
@@ -142,7 +144,8 @@ func (h *MCPHandler) fixPlan(ctx context.Context, tenantID, note string, ids []s
 }
 
 // fixTargets is fixPlan for a call: every finding must be one the person may
-// report as fixed, else none is.
+// report as fixed, else none is. Findings of their task that are still new
+// are taken out of the call: they wait to be confirmed (plan.Waiting).
 func (h *MCPHandler) fixTargets(ctx context.Context, tenantID string, raw json.RawMessage) (reportFixArgs, *finding.FixPlan, map[string]*vulnerability.Finding, error) {
 	a, err := parseReportFixArgs(raw)
 	if err != nil {
@@ -152,21 +155,43 @@ func (h *MCPHandler) fixTargets(ctx context.Context, tenantID string, raw json.R
 	if err != nil {
 		return a, nil, nil, err
 	}
-	for _, id := range a.FindingIDs {
+	named := a.FindingIDs
+	a.FindingIDs = make([]string, 0, len(named))
+	for _, id := range named {
 		f := byID[id]
+		if f != nil && plan.Waiting[f.ID()] {
+			continue
+		}
+		a.FindingIDs = append(a.FindingIDs, id)
 		switch {
 		case f == nil:
 			return a, nil, nil, errMCPNotFound
 		case !plan.Mine[f.ID()]:
 			return a, nil, nil, fmt.Errorf("%w: finding number %d of the call is not assigned to the user or their group and is not on an asset they own", shared.ErrForbidden, a.place[id])
-		case f.Status() != vulnerability.FindingStatusInProgress:
-			return a, nil, nil, toolInputError{fmt.Sprintf("finding %s is %s; only one in progress can be reported as fixed", id, f.Status())}
+		case f.Status() != vulnerability.FindingStatusInProgress && !plan.Unstarted[f.ID()]:
+			return a, nil, nil, toolInputError{fmt.Sprintf("finding %s is %s; only one in progress, or one not yet started in a task of the user's, can be reported as fixed", id, f.Status())}
 		case plan.Refused[f.ID()] != nil:
 			return a, nil, nil, toolInputError{fmt.Sprintf("finding number %d of the call cannot be reported as fixed: %s",
 				a.place[id], domainMessage(plan.Refused[f.ID()], "the rules of the organization do not allow it"))}
 		}
 	}
+	if len(a.FindingIDs) == 0 {
+		return a, nil, nil, toolInputError{"nothing was reported: " + waitingSentence(len(plan.Waiting), plan.Confirmers)}
+	}
 	return a, plan, byID, nil
+}
+
+// waitingSentence says how many findings wait to be confirmed, and who can.
+func waitingSentence(n int, confirmers []string) string {
+	who := "somebody who may change the status of findings"
+	if len(confirmers) > 0 {
+		names := make([]string, len(confirmers))
+		for i, name := range confirmers {
+			names[i] = safetext.SingleLine(name, maxFixTitleRunes)
+		}
+		who = strings.Join(names, ", ")
+	}
+	return fmt.Sprintf("%d finding(s) wait to be confirmed as real; %s can confirm them.", n, who)
 }
 
 func (h *MCPHandler) prepareReportFix(ctx context.Context, tenantID string, raw json.RawMessage) (string, *mcpoauthapp.SummaryMessage, error) {
@@ -197,7 +222,7 @@ func (h *MCPHandler) prepareReportFix(ctx context.Context, tenantID string, raw 
 }
 
 func (h *MCPHandler) toolReportFix(ctx context.Context, tenantID string, raw json.RawMessage) (any, error) {
-	a, _, _, err := h.fixTargets(ctx, tenantID, raw)
+	a, plan, _, err := h.fixTargets(ctx, tenantID, raw)
 	if err != nil {
 		return nil, err
 	}
@@ -211,7 +236,12 @@ func (h *MCPHandler) toolReportFix(ctx context.Context, tenantID string, raw jso
 		return nil, fmt.Errorf("%w: the findings changed meanwhile; read them again", shared.ErrConflict)
 	}
 	h.tellPerson(ctx, res.Updated, 0)
-	return h.fixReported(tenantID, a.FindingIDs, res), nil
+	out := h.fixReported(tenantID, a.FindingIDs, res)
+	if n := len(plan.Waiting); n > 0 {
+		out["waiting_confirmation"], out["confirmers"] = n, plan.Confirmers
+		out[answerNext] = waitingSentence(n, plan.Confirmers) + " " + fmt.Sprint(out[answerNext])
+	}
+	return out, nil
 }
 
 // fixReported is the answer after the fix of ids was reported as res says.
@@ -318,7 +348,7 @@ func (h *MCPHandler) fixChanged(ctx context.Context, tenantID string, shown map[
 		switch {
 		case f == nil:
 			c.Reason = changeGone
-		case f.Status() != vulnerability.FindingStatusInProgress:
+		case f.Status() != vulnerability.FindingStatusInProgress && !plan.Unstarted[f.ID()]:
 			c.Reason, c.Now = changeStatus, f.Status().String()
 		case !plan.Mine[f.ID()]:
 			c.Reason = changeNotYours

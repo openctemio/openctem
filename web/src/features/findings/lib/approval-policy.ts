@@ -386,6 +386,8 @@ export function groupSkipText(t: Translate, code: string): string {
       return t('findingApprovals.group.skip.not_found', 'Finding no longer exists')
     case 'cannot_move':
       return t('findingApprovals.group.skip.cannot_move', 'Cannot take this status')
+    case 'still_new':
+      return t('findingApprovals.group.skip.still_new')
     case 'pending_request':
       return t('findingApprovals.group.skip.pending_request', 'Has a pending request')
     default:

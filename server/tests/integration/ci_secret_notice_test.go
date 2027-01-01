@@ -83,7 +83,12 @@ func (r *secretRig) member(roleID string) shared.ID {
 	r.t.Helper()
 	id := shared.NewID()
 	r.exec(`INSERT INTO users (id, email, name) VALUES ($1, $2, 'p')`, id.String(), id.String()+"@acme.test")
-	r.exec(`INSERT INTO tenant_members (user_id, tenant_id, role) VALUES ($1, $2, 'member')`, id.String(), r.tenant.String())
+	// The owner role is given only to somebody whose membership is an owner's.
+	membership := "member"
+	if roleID == roleOwnerID {
+		membership = "owner"
+	}
+	r.exec(`INSERT INTO tenant_members (user_id, tenant_id, role) VALUES ($1, $2, $3)`, id.String(), r.tenant.String(), membership)
 	if roleID != "" {
 		r.exec(`INSERT INTO user_roles (user_id, tenant_id, role_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`, id.String(), r.tenant.String(), roleID)
 	}
@@ -262,6 +267,14 @@ func TestCINewSecretsGoToTheRepositoryOwner(t *testing.T) {
 		"expired owner": {func(r *secretRig, p people) {
 			own(r, p.a)
 			r.exec(`UPDATE tenant_members SET expires_at = now() - interval '1 day' WHERE user_id = $1`, p.a.String())
+		}, admins},
+		"team with an expired member": {func(r *secretRig, p people) {
+			ownTeam(r, r.team(true, p.a, p.b))
+			r.exec(`UPDATE group_members SET expires_at = now() - interval '1 day' WHERE user_id = $1`, p.a.String())
+		}, func(p people) []string { return userIDStrings(p.b) }},
+		"team of expired members only": {func(r *secretRig, p people) {
+			ownTeam(r, r.team(true, p.a))
+			r.exec(`UPDATE group_members SET expires_at = now() - interval '1 day' WHERE user_id = $1`, p.a.String())
 		}, admins},
 		"empty team":    {func(r *secretRig, _ people) { ownTeam(r, r.team(true)) }, admins},
 		"inactive team": {func(r *secretRig, p people) { ownTeam(r, r.team(false, p.a)) }, admins},

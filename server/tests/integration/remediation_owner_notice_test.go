@@ -51,7 +51,9 @@ func newNoticeRig(t *testing.T) (*rsRig, shared.ID, *taskNotices) {
 	clicker := shared.NewID()
 	r.exec(`INSERT INTO users (id, email, name) VALUES ($1, $2, 'rt')`, clicker.String(), clicker.String()+"@rt.test")
 	r.exec(`INSERT INTO tenant_members (user_id, tenant_id, role) VALUES ($1, $2, 'admin')`, clicker.String(), r.tenant.String())
-	t.Cleanup(func() { _, _ = r.db.Exec(`DELETE FROM users WHERE id = $1`, clicker.String()) })
+	t.Cleanup(func() {
+		_, _ = r.db.ExecContext(context.Background(), `DELETE FROM users WHERE id = $1`, clicker.String())
+	})
 	n := &taskNotices{}
 	r.svc.SetNotifier(n)
 	return r, clicker, n
@@ -125,6 +127,20 @@ func TestTaskOwnerNotice_Team(t *testing.T) {
 	assert.Len(t, n.forUser(r.member, r.group), 1)
 }
 
+// A membership that has run out is no membership.
+func TestTaskOwnerNotice_NotToAnExpiredTeamMember(t *testing.T) {
+	r, clicker, n := newNoticeRig(t)
+	r.exec(`INSERT INTO group_members (group_id, user_id, expires_at) VALUES ($1, $2, now() - interval '1 day')`,
+		r.group.String(), r.member.String())
+	r.keyed(r.assetA, djangoKey, "P0")
+	r.run()
+	sg := r.list(r.adminCtx())[0]
+	_, err := r.sug.Accept(r.adminCtx(), remediationapp.AcceptInput{TenantID: r.tenant, ID: sg.ID, Version: sg.Version, ActorID: &clicker,
+		Owners: []remediationapp.PartitionOwner{{Index: 0, GroupID: &r.group}}}, auditapp.AuditContext{})
+	require.NoError(t, err)
+	assert.Empty(t, n.forUser(r.member, r.group))
+}
+
 func TestTaskOwnerNotice_NotToTheActorOrOutsideScope(t *testing.T) {
 	r, clicker, n := newNoticeRig(t)
 	// Self-assigned.
@@ -162,7 +178,7 @@ func TestTaskOwnerNotice_ReopenedAndOnePrefix(t *testing.T) {
 		require.NoError(t, err)
 
 		var next, title string
-		require.NoError(t, r.db.QueryRow(`SELECT id, title FROM remediation_tasks WHERE tenant_id = $1 AND regression_of = $2`,
+		require.NoError(t, r.db.QueryRowContext(context.Background(), `SELECT id, title FROM remediation_tasks WHERE tenant_id = $1 AND regression_of = $2`,
 			r.tenant.String(), current.String()).Scan(&next, &title))
 		assert.Equal(t, "Regression: Upgrade django", title, "round %d", round)
 		current, err = shared.IDFromString(next)

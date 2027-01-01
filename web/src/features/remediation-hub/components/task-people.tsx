@@ -40,7 +40,7 @@ export function TaskPeople({ taskId, owner }: TaskPeopleProps) {
 
   return (
     <PropertyGroup caption={t('remediationHub.people.title', 'People')}>
-      <PropertyRow label={t('remediationHub.people.owner', 'Owner')}>{owner}</PropertyRow>
+      <PropertyRow label={t('remediationHub.people.owner', 'Assignee')}>{owner}</PropertyRow>
       <WatchersControl
         kind="task"
         deferred

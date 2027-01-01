@@ -29,6 +29,7 @@ import {
 import type { RemediationTask } from '@/features/remediation-hub/api/types'
 import { useTasks } from '@/features/remediation-hub/api/use-remediation-hub'
 import { useOwnerNames } from '@/features/remediation-hub/api/use-owner-names'
+import { taskAssignees, useAssigneeLabel } from '@/features/remediation-hub/lib/assignee'
 import { TaskStatePill } from '@/features/remediation-hub/components/task-bits'
 import {
   type RemediationCampaign,
@@ -70,6 +71,7 @@ export function AddTasksDialog({
 }) {
   const { t } = useTranslation()
   const owners = useOwnerNames()
+  const assigneeLabel = useAssigneeLabel()
   const [search, setSearch] = useState('')
   const searchTerm = useSearchQuery(search).term
   const [includeOther, setIncludeOther] = useState(false)
@@ -107,11 +109,8 @@ export function AddTasksDialog({
     [data, campaign.id]
   )
   const ownerOf = useCallback(
-    (task: RemediationTask) =>
-      [owners.user(task.assignee_user_id), owners.group(task.assignee_group_id)]
-        .filter(Boolean)
-        .join(', ') || t('remediationCampaigns.owner.unassigned'),
-    [owners, t]
+    (task: RemediationTask) => assigneeLabel(taskAssignees(task), owners),
+    [owners, assigneeLabel]
   )
 
   const toggle = (task: RemediationTask, on: boolean) =>

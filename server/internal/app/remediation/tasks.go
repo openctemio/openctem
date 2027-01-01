@@ -447,7 +447,14 @@ func (s *TaskService) Places(ctx context.Context, tenantID shared.ID, taskIDs []
 		return nil, err
 	}
 	ctx, _ = s.viewerCtx(ctx)
-	places, err := s.repo.TaskPlaces(ctx, tenantID, taskIDs, scope)
+	// A delegated connection that does not follow its person reads only what is
+	// given to the person directly: holding a task opens no place for it.
+	held := true
+	if s.dataScope != nil {
+		c := s.dataScope.CallerOf(ctx)
+		held = !c.APIKey || c.FollowsPerson
+	}
+	places, err := s.repo.TaskPlaces(ctx, tenantID, taskIDs, scope, held)
 	if err != nil {
 		return nil, err
 	}

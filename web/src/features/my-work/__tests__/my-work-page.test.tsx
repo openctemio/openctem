@@ -15,6 +15,7 @@ import enFindings from '@/lib/i18n/dictionaries/en/findings.json'
 import viDict from '@/lib/i18n/dictionaries/vi/myWork.json'
 
 const search = { value: '' }
+const myTasks: { count: number | undefined } = { count: 5 }
 const replace = vi.fn()
 const push = vi.fn()
 const perms = new Set<string>()
@@ -123,7 +124,7 @@ vi.mock('@/features/findings/api/use-findings-api', async (orig) => ({
 }))
 vi.mock('@/features/remediation-hub/components/my-tasks-queue', () => ({
   MyTasksQueue: () => <p>tasks queue</p>,
-  useMyTaskCount: (enabled: boolean) => (enabled ? 5 : undefined),
+  useMyTaskCount: (enabled: boolean) => (enabled ? myTasks.count : undefined),
 }))
 vi.mock('@/features/findings/components/priority-class-badge', () => ({
   PriorityClassBadge: ({
@@ -225,6 +226,70 @@ describe('My Work page', () => {
       </TooltipProvider>
     )
     expect(ownedCount.mock.calls.at(-1)?.[0]).toBe(true)
+  })
+
+  describe('with no tab in the address', () => {
+    const onlyTasks = () => {
+      quickViews.data = {
+        views: VIEWS.map((v) => ({ ...v, count: 0 })),
+        include_informational: false,
+      }
+      approvalQueue.mockReturnValue({
+        data: { data: [], total: 0, queue_counts: { review: 0, requested: 0 } },
+        error: undefined,
+        isLoading: false,
+        mutate: vi.fn(),
+      })
+      myTasks.count = 74
+    }
+    const restore = () => {
+      quickViews.data = { views: VIEWS, include_informational: false }
+      approvalQueue.mockReset()
+      myTasks.count = 5
+    }
+    const original = approvalQueue.getMockImplementation()!
+    const selected = () =>
+      screen.getAllByRole('tab').find((t) => t.getAttribute('aria-selected') === 'true')!
+        .textContent
+
+    it('opens the first tab with something in it', () => {
+      onlyTasks()
+      try {
+        renderPage()
+        expect(selected()).toBe('My tasks74')
+        expect(screen.getByText('tasks queue')).toBeInTheDocument()
+      } finally {
+        restore()
+        approvalQueue.mockImplementation(original)
+      }
+    })
+
+    it('keeps a named tab and offers the tasks from its empty queue', () => {
+      onlyTasks()
+      search.value = 'tab=assigned'
+      try {
+        renderPage()
+        expect(selected()).toBe('Assigned to me0')
+        fireEvent.click(screen.getByRole('button', { name: /Open my 74 tasks/ }))
+        expect(replace).toHaveBeenCalledWith('/my-work?tab=tasks', { scroll: false })
+      } finally {
+        restore()
+        approvalQueue.mockImplementation(original)
+      }
+    })
+
+    it('shows no empty queue while a count is still on its way', () => {
+      onlyTasks()
+      myTasks.count = undefined
+      try {
+        renderPage()
+        expect(screen.queryByRole('button', { name: /Open all findings/ })).toBeNull()
+        expect(screen.queryByRole('link', { name: /Open all findings/ })).toBeNull()
+      } finally {
+        restore()
+        approvalQueue.mockImplementation(original)
+      }
+    })
   })
 
   it('shows the persona tabs with the counts of the lists they open', () => {

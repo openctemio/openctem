@@ -499,6 +499,9 @@ type ApproveRemediationSuggestionRequest struct {
 	// Conflicts resolves findings another active task took since the
 	// suggestion was made.
 	Conflicts *RemediationConflictsInput `json:"conflicts,omitempty"`
+	// ConfirmNew also confirms the new findings handed over (needs
+	// findings:status).
+	ConfirmNew bool `json:"confirm_new,omitempty"`
 }
 
 // RemediationSuggestionOwnerInput names another owner for one partition.
@@ -520,6 +523,7 @@ type RemediationAcceptResponse struct {
 	Skipped []string `json:"skipped"`
 	// Moved counts findings moved out of another task as asked.
 	Moved int `json:"moved"`
+	RemediationConfirmResult
 }
 
 func toAcceptResp(r *remediation.AcceptResult) RemediationAcceptResponse {
@@ -601,17 +605,25 @@ func (h *RemediationSuggestionHandler) Approve(w http.ResponseWriter, r *http.Re
 			return
 		}
 	}
+	if refuseConfirmNew(w, r, req.ConfirmNew) {
+		return
+	}
 	res, err := h.service.Accept(r.Context(), in, h.tasks.auditContext(r))
 	if err != nil {
 		h.handleError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, toAcceptResp(res))
+	resp := toAcceptResp(res)
+	h.tasks.confirmNew(r, tid, req.ConfirmNew, &resp.RemediationConfirmResult, nil, res.TaskIDs...)
+	writeJSON(w, http.StatusOK, resp)
 }
 
 // BulkApproveRemediationSuggestionsRequest accepts several suggestions as they are.
 type BulkApproveRemediationSuggestionsRequest struct {
 	IDs []string `json:"ids"`
+	// ConfirmNew also confirms the new findings of the tasks made (needs
+	// findings:status).
+	ConfirmNew bool `json:"confirm_new,omitempty"`
 }
 
 // RemediationBulkAcceptItem is the outcome of one suggestion.
@@ -651,6 +663,9 @@ func (h *RemediationSuggestionHandler) BulkApprove(w http.ResponseWriter, r *htt
 		h.handleError(w, err)
 		return
 	}
+	if refuseConfirmNew(w, r, req.ConfirmNew) {
+		return
+	}
 	items, err := h.service.AcceptMany(r.Context(), tid, ids, callerID(r), h.tasks.auditContext(r))
 	if err != nil {
 		h.handleError(w, err)
@@ -661,6 +676,7 @@ func (h *RemediationSuggestionHandler) BulkApprove(w http.ResponseWriter, r *htt
 		o := RemediationBulkAcceptItem{ID: it.ID.String(), Error: it.Error}
 		if it.Result != nil {
 			res := toAcceptResp(it.Result)
+			h.tasks.confirmNew(r, tid, req.ConfirmNew, &res.RemediationConfirmResult, nil, it.Result.TaskIDs...)
 			o.Result = &res
 		}
 		out = append(out, o)

@@ -15,7 +15,7 @@ import type { ApprovalEvaluation, ApprovalTier, RiskClass } from '../lib/approva
 export type GroupExceptionStatus = 'accepted' | 'false_positive'
 
 /** Why the preview left a finding out of the group. */
-export type GroupExceptionSkip = 'not_found' | 'cannot_move' | 'pending_request'
+export type GroupExceptionSkip = 'not_found' | 'cannot_move' | 'pending_request' | 'still_new'
 
 /** One open finding of the task in the preview. */
 export interface GroupExceptionPreviewMember {

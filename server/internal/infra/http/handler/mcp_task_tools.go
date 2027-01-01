@@ -161,6 +161,9 @@ func (h *MCPHandler) placeTasks(ctx context.Context, tenantID shared.ID, tasks [
 	for i := range rows {
 		if p, ok := places[ids[i]]; ok {
 			rows[i].Place = toTaskPlaceResp(p)
+			// Whoever writes the scanned file controls the sample-key mark: it
+			// is for people, never for an AI.
+			rows[i].Place.SampleKey = false
 		}
 	}
 	return nil

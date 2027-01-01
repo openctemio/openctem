@@ -50,7 +50,7 @@ func (c CampaignTasks) ClaimTaskFixed(ctx context.Context, tenantID, taskID shar
 		return nil, err
 	}
 	res, err := c.s.MarkFixed(ctx, MarkFixedInput{
-		TenantID: tenantID, TaskID: taskID, Version: t.Version, Note: note, HasFixApplyPermission: true,
+		TenantID: tenantID, TaskID: taskID, Version: t.Version, Note: note, HasFixApplyPermission: true, MayManage: true,
 		Source: EpicClaimSource, ExternalAccount: externalAccount,
 	}, auditapp.AuditContext{TenantID: tenantID.String(), ActorEmail: "system"})
 	if errors.Is(err, remediationdom.ErrTaskTerminal) {
