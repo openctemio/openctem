@@ -207,6 +207,15 @@ var tenantIsolationRoutes = map[string]string{ //nolint:gochecknoglobals // regi
 	// changed by tenant and id, another organization's connection is not found.
 	"POST /api/v1/mcp-access/my-connections/{id}/without-details": "test: TestFindingDetails_CanBeTakenBack",
 	"POST /api/v1/mcp-access/connections/{id}/without-details":    "test: TestFindingDetails_CanBeTakenBack",
+	// A prepared sign-in connection is read by tenant and id; another
+	// organization's answers 404.
+	"PUT /api/v1/organization/settings/sso/drafts/{draft_id}":          "test: TestSSOSettings_CrossTenant",
+	"DELETE /api/v1/organization/settings/sso/drafts/{draft_id}":       "test: TestSSOSettings_CrossTenant",
+	"POST /api/v1/organization/settings/sso/drafts/{draft_id}/tests":   "test: TestSSOSettings_CrossTenant",
+	"GET /api/v1/organization/settings/sso/drafts/{draft_id}/review":   "test: TestSSOSettings_CrossTenant",
+	"POST /api/v1/organization/settings/sso/drafts/{draft_id}/reject":  "test: TestSSOSettings_CrossTenant",
+	"POST /api/v1/organization/settings/sso/drafts/{draft_id}/turn-on": "test: TestSSOSettings_CrossTenant",
+	"GET /api/v1/organization/settings/sso/draft-tests/{test_id}":      "test: TestSSOSettings_CrossTenantDraftTest",
 	// A finding's ticket route: another organization's finding answers 404
 	// (data-scope guard), tested for both the saved table and draft routes.
 	"GET /api/v1/findings/{id}/ticket-options": "test: TestTicketOptions_ScopeAndPermission_DB",
@@ -251,6 +260,7 @@ var tenantIsolationRoutes = map[string]string{ //nolint:gochecknoglobals // regi
 	"POST /api/v1/auth/saml/{connection}/login":                          "test: TestSAMLConnection_LegacyKeyIsFrozenAgainstSlugTakeover",
 	"GET /api/v1/auth/saml/{connection}/metadata":                        "scope: public SP metadata built from the path key and APP_URL only; it reads no row of any organization",
 	"POST /api/v1/admin/tenants/{tenantId}/sso/saml/address":             "scope: platform console write under the console's tenant scope middleware; it reserves an id for that organization only and reads nothing of another",
+	"POST /api/v1/admin/platform-users/{user_id}/setup-code":             "scope: platform console write behind platform.users.credentials (owner and super admin), fresh step-up and audit; the id names an account, not a record of an organization, and the code goes only to the administrator who asked, usable only in that account's own session",
 	"POST /api/v1/admin/platform-users/{user_id}/owner-email":            "scope: platform console write behind support role, fresh step-up and audit; the organization comes from the body and the service changes only a pending owner of exactly that organization (any other user answers not pending or not found)",
 	"POST /api/v1/admin/alert-destinations/{id}/test":                    "scope: platform console, super admin only; the id is the word email or webhook and names a setting of the installation, never a row of an organization",
 	"POST /api/v1/admin/alert-destinations/{id}/seen":                    "scope: platform console, super admin only; the id is the word email or webhook and names a setting of the installation, never a row of an organization",

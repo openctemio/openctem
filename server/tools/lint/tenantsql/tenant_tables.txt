@@ -385,6 +385,7 @@ tenant_module_grace
 tenant_modules
 tenant_ownership_transfers
 tenant_sensor_products
+tenant_sso_drafts
 tenant_sso_locks
 tenant_tool_configs
 tenant_tool_settings
@@ -414,6 +415,8 @@ tools
 tracker_history_imports
 user_accessible_assets
 user_dashboards
+user_mfa_organizations
+user_proof_codes
 user_roles
 va_finding_checks
 va_finding_keys

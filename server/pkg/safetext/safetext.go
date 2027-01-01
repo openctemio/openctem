@@ -27,6 +27,14 @@ const (
 	MaxDescriptionRunes = 16000
 )
 
+// MaxNameRunes caps the name of a person, an organization or a connection.
+const MaxNameRunes = 120
+
+// Name is a name as the platform shows it: one line, without characters that
+// make it display differently from what it is, and not longer than
+// MaxNameRunes. Markup stays text: each output escapes it for its format.
+func Name(s string) string { return SingleLine(s, MaxNameRunes) }
+
 // ellipsis marks text cut by a length cap.
 const ellipsis = "…"
 

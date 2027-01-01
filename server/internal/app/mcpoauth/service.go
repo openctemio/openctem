@@ -31,6 +31,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
 	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/stepup"
 	"github.com/openctemio/openctem/server/pkg/dpop"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
@@ -642,11 +643,13 @@ const ReachFollowsPerson = "follows_person"
 // stepUpForReach asks for a fresh sign-in before a connection gets the reach
 // of a person who sees all data: somebody who took an open session, or who
 // sent the person their own terminal code, must not get it.
-func (s *Service) stepUpForReach(ctx context.Context, userID shared.ID) error {
+func (s *Service) stepUpForReach(ctx context.Context, tenantID, userID shared.ID) error {
 	if s.stepUp == nil {
 		return ErrFullDataStepUp
 	}
-	return s.stepUp.RequireRecentAuth(ctx, userID.String())
+	// The act lands in the organization of the connection, which need not be
+	// the session's.
+	return s.stepUp.RequireRecentAuth(stepup.ActingOn(ctx, tenantID.String()), userID.String())
 }
 
 // ApproveChoice is Approve with every choice of the consent page. The
@@ -709,7 +712,7 @@ func (s *Service) ApproveChoice(ctx context.Context, requestID, userID, tenantID
 	}
 	fullData := s.holdsFullData(ctx, tenantID, userID, all)
 	if fullData || (device && choice.FindingDetails) {
-		if err := s.stepUpForReach(ctx, userID); err != nil {
+		if err := s.stepUpForReach(ctx, tenantID, userID); err != nil {
 			return "", err
 		}
 	}

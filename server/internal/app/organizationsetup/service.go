@@ -11,6 +11,7 @@ package organizationsetup
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -50,6 +51,19 @@ type stored struct {
 	Owners bool `json:"owners"`
 	// Asked: an administrator answered the question an upgrade leaves open.
 	Asked bool `json:"asked"`
+}
+
+// CheckStored is RequireOwnerSetup for a stored value a caller read itself,
+// inside its own transaction. A value that cannot be read refuses too.
+func CheckStored(value []byte) error {
+	var st stored
+	if err := json.Unmarshal(value, &st); err != nil {
+		return fmt.Errorf("%w: unreadable stored value", ErrSetByPlatform)
+	}
+	if !st.Owners || !st.Asked {
+		return ErrSetByPlatform
+	}
+	return nil
 }
 
 // Settings is what an administrator sees.

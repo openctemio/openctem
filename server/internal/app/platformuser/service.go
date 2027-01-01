@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"time"
 
+	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/internal/app/auth"
 	"github.com/openctemio/openctem/server/pkg/crypto"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -44,6 +45,8 @@ var (
 	ErrEmailOffRecently = fmt.Errorf("%w: email was turned off less than 7 days ago; turn it on again and send the reset email, or wait until 7 days have passed", shared.ErrConflict)
 	// ErrMFANotEnabled: the account has no second factor to reset.
 	ErrMFANotEnabled = fmt.Errorf("%w: the account has no two-factor authentication to reset", shared.ErrConflict)
+	// ErrSetupCodeNotApplicable: the account does not need a setup code.
+	ErrSetupCodeNotApplicable = fmt.Errorf("%w: a setup code is only for an active owner of that organization who signs in only through its identity provider", shared.ErrConflict)
 )
 
 // SessionRevoker ends every session of an account.
@@ -59,6 +62,12 @@ type ResetIssuer interface {
 // MFAResetter turns off an account's second factor and ends its sessions.
 type MFAResetter interface {
 	ResetUserMFAByConsole(ctx context.Context, id shared.ID, ip string) error
+}
+
+// SetupCodeIssuer issues a two-factor setup code for an owner who signs in
+// only through a company's identity provider.
+type SetupCodeIssuer interface {
+	IssueSetupCode(ctx context.Context, actx auditapp.AuditContext, adminID, userID, tenantID shared.ID) (string, time.Time, error)
 }
 
 // Mailer sends the account's own links.
@@ -96,6 +105,8 @@ type Service struct {
 	adminAudit AdminAudit
 	// mfa resets a second factor (SetMFAResetter).
 	mfa MFAResetter
+	// setupCodes issues two-factor setup codes (SetSetupCodeIssuer).
+	setupCodes SetupCodeIssuer
 	// emailOff tells whether email was turned off within a time
 	// (SetEmailOffCheck).
 	emailOff EmailOffCheck
@@ -206,6 +217,28 @@ const ResetLinkTTL = time.Hour
 
 // SetMFAResetter wires the console two-factor reset.
 func (s *Service) SetMFAResetter(m MFAResetter) { s.mfa = m }
+
+// SetSetupCodeIssuer wires the console two-factor setup code.
+func (s *Service) SetSetupCodeIssuer(i SetupCodeIssuer) { s.setupCodes = i }
+
+// IssueSetupCode returns a code, once, for the administrator to hand to the
+// owner. It is useless without the owner's own session.
+func (s *Service) IssueSetupCode(ctx context.Context, actx auditapp.AuditContext, adminID, id, tenantID shared.ID) (string, time.Time, error) {
+	if _, err := s.target(ctx, id); err != nil {
+		return "", time.Time{}, err
+	}
+	if s.setupCodes == nil {
+		return "", time.Time{}, errors.New("two-factor setup codes are not configured")
+	}
+	code, expires, err := s.setupCodes.IssueSetupCode(ctx, actx, adminID, id, tenantID)
+	switch {
+	case errors.Is(err, auth.ErrMFANotSupported):
+		return "", time.Time{}, ErrSetupCodeNotApplicable
+	case err != nil:
+		return "", time.Time{}, err
+	}
+	return code, expires, nil
+}
 
 // ResetLinkAfterEmailOff is how long after email was turned off no reset link
 // is shown. The link is for installations that run without email, not for a

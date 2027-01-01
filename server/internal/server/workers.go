@@ -700,8 +700,12 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 	}
 	// Client secrets of OIDC identity providers: the same notices.
 	if svc.SSO != nil {
-		w.ControllerManager.Register(controller.NewSSOSecretExpiryController(
-			svc.SSO, 6*time.Hour, log.With("controller", "sso-secret-expiry")))
+		expiry := controller.NewSSOSecretExpiryController(
+			svc.SSO, 6*time.Hour, log.With("controller", "sso-secret-expiry"))
+		if svc.SignInDrafts != nil {
+			expiry.SweepDraftsWith(svc.SignInDrafts)
+		}
+		w.ControllerManager.Register(expiry)
 	}
 
 	// External members' access end dates (RFC-058): an expired membership is

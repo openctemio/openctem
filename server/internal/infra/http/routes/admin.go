@@ -872,6 +872,7 @@ func registerAdminRoutes(
 			// identity-proof changes, so account support does not get them; the
 			// two-factor reset also needs a second super admin's approval.
 			r.POST("/{user_id}/reset-link", h.AdminPlatformUser.IssueResetLink, auditedFresh("platform_user.reset_link", supportMW)...)
+			r.POST("/{user_id}/setup-code", h.AdminPlatformUser.IssueSetupCode, auditedFresh("platform_user.setup_code", supportMW)...)
 			r.POST("/{user_id}/mark-verified", h.AdminPlatformUser.MarkVerified, auditedFresh("platform_user.mark_verified", supportMW)...)
 			// Without email, the owner account the console created with an
 			// organization gets a new one-time set-password link that the

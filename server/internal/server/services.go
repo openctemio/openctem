@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/openctemio/openctem/server/internal/app/ownersso"
+
 	aiagentworkapp "github.com/openctemio/openctem/server/internal/app/aiagentwork"
 	aicheckapp "github.com/openctemio/openctem/server/internal/app/aicheck"
 	ailimitapp "github.com/openctemio/openctem/server/internal/app/ailimit"
@@ -1256,6 +1258,10 @@ type Services struct {
 	// RefusedSignIns is what an administrator reads about an address that
 	// cannot sign in.
 	RefusedSignIns *refusedsigninapp.Service
+
+	// SignInDrafts records tests of the sign-in setups organizations prepare
+	// and sweeps the stale ones.
+	SignInDrafts *ownersso.Service
 	// Plans and limits.
 	Entitlement *entitlementapp.Service
 	// PlatformChanges writes an administrator's change to the organization's log.
@@ -4521,6 +4527,10 @@ func (s *Services) InitAuthServices(cfg *config.Config, repos *Repositories, log
 	}
 	s.SAML.SetCertExpiryAlerts(repos.SAMLProvider, repos.Tenant, s.Notification)
 	s.SSO.SetSecretExpiryAlerts(repos.IdentityProvider, repos.Tenant, s.Notification)
+	// An owner who signs in only through the company sets up an authenticator
+	// (the code mail is wired in main once the email service exists).
+	s.Auth.SetIdentityStore(repos.UserIdentity)
+	s.Auth.SetCompanySetupNotices(s.Notification, repos.Tenant)
 
 	// A platform administrator's SAML / identity-provider change waits for an
 	// owner of the organization; owners are told in-app (and by email, wired

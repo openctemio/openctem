@@ -1391,7 +1391,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		handlers.OrganizationGate = svc.OrganizationGate
 	}
 	wireSignInLock(&handlers, repos, svc, deps.DB, log)
-	wireOrganizationSSO(&handlers, svc, deps.DB, log)
+	wireOrganizationSSO(&handlers, svc, deps.DB, cfg.SMTP.BaseURL, cfg.Auth.CookieSecure, log)
 	handlers.AdminSuspension = handler.NewAdminSuspensionHandler(svc.Suspension,
 		newPlatformUserService(repos, svc, cfg, deps.DB, log), log)
 	handlers.AdminSuspension.SetOrganizationDeletion(svc.OrgDeletion)
