@@ -31,9 +31,11 @@ type MCPConfirmation struct {
 	// Digest is the version of the change; Confirm sends it back.
 	Digest string `json:"digest"`
 	// Result is what became of it, once it was carried out.
-	Result    *ActResult `json:"result,omitempty"`
-	Expired   bool       `json:"expired"`
-	ExpiresAt time.Time  `json:"expires_at"`
+	Result *ActResult `json:"result,omitempty"`
+	// OwnSettingAsks: it waits only because the person asks to be asked.
+	OwnSettingAsks bool      `json:"own_setting_asks,omitempty"`
+	Expired        bool      `json:"expired"`
+	ExpiresAt      time.Time `json:"expires_at"`
 	// SummaryCode is the summary as a stable code (mcp.add_finding_comment)
 	// that the web words in the reader's language, with SummaryParams as its
 	// values (finding, severity, content, client_visible; for mcp.report_fix the
@@ -73,7 +75,9 @@ func (h *MCPConnectionsHandler) GetConfirmation(w http.ResponseWriter, r *http.R
 		h.confirmationError(w, err)
 		return
 	}
-	noStoreJSON(w, http.StatusOK, toMCPConfirmation(v))
+	out := toMCPConfirmation(v)
+	out.OwnSettingAsks = h.presser != nil && h.presser.OwnSettingAsks(r, v)
+	noStoreJSON(w, http.StatusOK, out)
 }
 
 func toMCPConfirmation(v *mcpoauthapp.ConfirmationView) MCPConfirmation {

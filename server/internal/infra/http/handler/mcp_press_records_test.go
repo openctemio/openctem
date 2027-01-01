@@ -196,6 +196,10 @@ func (p *pressRecorder) Press(_ *http.Request, _, _, _ shared.ID, _ string, reco
 	return nil, errUnknownRecords
 }
 
+func (p *pressRecorder) OwnSettingAsks(*http.Request, *mcpoauthapp.ConfirmationView) bool {
+	return false
+}
+
 // The body of a press holds the ids of the largest change.
 func TestPress_BodyHolds200Records(t *testing.T) {
 	ids := make([]string, maxChangeRecords)

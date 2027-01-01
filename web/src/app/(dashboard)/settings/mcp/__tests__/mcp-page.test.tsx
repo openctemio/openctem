@@ -70,6 +70,8 @@ vi.mock('@/features/mcp-oauth/api/connections', () => ({
   useMyReach: () => ({ data: undefined }),
   useOrgClients: () => ({ data: undefined, isLoading: false }),
   useOrgConnections: (on: boolean) => mockOrgConnections(on),
+  useMyConnections: () => ({ data: undefined, isLoading: false }),
+  setAskFirst: vi.fn(),
   fetchMyConnections: vi.fn(async () => ({ data: [] })),
   revokeOrgConnection: vi.fn(),
   scopeOrgConnection: vi.fn(),

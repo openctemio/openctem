@@ -13,6 +13,7 @@ import (
 	mcpoauthapp "github.com/openctemio/openctem/server/internal/app/mcpoauth"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/brand"
+	"github.com/openctemio/openctem/server/pkg/domain/aiact"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
@@ -291,7 +292,7 @@ func (h *MCPHandler) toolAddFindingComment(ctx context.Context, tenantID string,
 // come from the same canonical arguments, so no spelling of the arguments (a
 // duplicate key, or a key differing only in case, which encoding/json folds
 // onto one struct field) can show the person one action and run another.
-func (h *MCPHandler) confirmAct(r *http.Request, p *mcpoauthapp.Principal, tool *mcpTool, tenantID string, args map[string]any, canonical json.RawMessage) map[string]any {
+func (h *MCPHandler) confirmAct(r *http.Request, p *mcpoauthapp.Principal, tool *mcpTool, tenantID string, args map[string]any, canonical json.RawMessage, why aiact.AskCause) map[string]any {
 	if h.confirmer == nil || (tool.prepare == nil && tool.plan == nil) {
 		return toolErrorResult(mcpError{Code: mcpErrPermissionDenied, Message: "this change needs the user's confirmation, which is not available here; do it in " + brand.Name() + "."})
 	}
@@ -300,5 +301,6 @@ func (h *MCPHandler) confirmAct(r *http.Request, p *mcpoauthapp.Principal, tool 
 		h.logger.Warn("mcp write tool prepare failed", "tool", tool.Name, "error", logger.SanitizeError(err))
 		return toolErrorResult(classifyMCPError(err))
 	}
+	proposal.Why = why
 	return h.askOnPage(r, p, proposal)
 }

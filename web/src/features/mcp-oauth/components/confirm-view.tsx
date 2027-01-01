@@ -266,6 +266,14 @@ export function ConfirmView({ id }: { id: string | null }) {
           </Button>
         )}
       </EntryActions>
+      {item.own_setting_asks && (
+        <p className="text-center text-sm text-muted-foreground">
+          {t('mcp.confirm.askedEachTime', 'Do not want to be asked each time?')}{' '}
+          <Link href="/settings/me/connected-apps" className="underline underline-offset-4">
+            {t('mcp.confirm.askedEachTimeLink', 'Change it in My connected AI apps.')}
+          </Link>
+        </p>
+      )}
     </EntryCard>
   )
 }

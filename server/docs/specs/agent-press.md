@@ -85,6 +85,8 @@ The page also says that a change is no longer as shown, but cannot show how it i
 - `POST /api/v1/mcp-access/confirmations/{id}/approve` takes `{"digest"}` and answers the confirmation with `result`. `409` codes:
   `CONFIRMATION_CHANGED` (with the change as it is now), `CONFIRMATION_ENDED`, `CONFIRMATION_RESTRICTED`. `403 STEP_UP_REQUIRED`.
 - `GET /api/v1/mcp-access/confirmations/{id}/records` answers every record of a waiting change.
+- `GET /api/v1/mcp-access/confirmations/{id}` has `own_setting_asks: true` when the person's own "Ask before each change" is
+  the only reason for asking; the page then links to that switch ([AI acts](ai-acts.md), R8l).
 - A tool has `plan` (work the change out) and `carry` (make it for exactly the planned records).
 
 ## Out of scope

@@ -65,6 +65,21 @@ describe('ConfirmView', () => {
     expect(JSON.parse(String(init.body))).toEqual({ digest: 'v1' })
   })
 
+  it('says where to stop being asked, only when the own switch asks', async () => {
+    fetchFn.mockImplementationOnce(
+      async () =>
+        new Response(JSON.stringify({ ...pending, own_setting_asks: true }), { status: 200 })
+    )
+    const { unmount } = render(<ConfirmView id={ID} />)
+    expect(
+      await screen.findByRole('link', { name: 'Change it in My connected AI apps.' })
+    ).toHaveAttribute('href', '/settings/me/connected-apps')
+    unmount()
+    render(<ConfirmView id={ID} />)
+    await screen.findByText('Desk Assistant wants to make a change')
+    expect(screen.queryByText(/Do not want to be asked each time/)).toBeNull()
+  })
+
   it('shows a coded summary with the comment and the visibility as separate fields', async () => {
     const coded = {
       ...pending,

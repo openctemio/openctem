@@ -10,6 +10,8 @@ import { useTranslation } from '@/context/i18n-provider'
 import { useTenant } from '@/context/tenant-provider'
 import { useAccessRequests } from '@/features/mcp-oauth/api/access-requests'
 import {
+  setAskFirst,
+  useMyConnections,
   revokeOrgConnection,
   scopeOrgConnection,
   stopOrgDetails,
@@ -29,6 +31,7 @@ import { OrgClientsCard } from '@/features/mcp-oauth/components/org-clients-card
 import { UnverifiedAppsCard } from '@/features/mcp-oauth/components/unverified-apps-card'
 import { serverNameFor } from '@/features/mcp-oauth/lib/server-name'
 import { PageHeader, PageStack } from '@/features/shared'
+import { useDisplayUser } from '@/hooks/use-display-user'
 import { useUrlFilter } from '@/hooks/use-url-param'
 import { Permission, useCanMutate, useHasPermission } from '@/lib/permissions'
 
@@ -70,6 +73,9 @@ export default function MCPSettingsPage() {
   const tab: TabId = available.includes(urlTab as TabId) ? (urlTab as TabId) : 'connect'
   // Read when their tab opens: no other tab shows them.
   const orgConnections = useOrgConnections(tab === 'connections')
+  // The organization's choice about changes comes with the person's own list.
+  const myConnections = useMyConnections(tab === 'connections')
+  const user = useDisplayUser()
 
   const setTab = setUrlTab
   // After registering an application: its next steps.
@@ -177,10 +183,13 @@ export default function MCPSettingsPage() {
                   <CardContent>
                     <ConnectionsList
                       connections={orgConnections.data?.data}
-                      isLoading={orgConnections.isLoading}
+                      isLoading={orgConnections.isLoading || myConnections.isLoading}
                       error={orgConnections.error}
                       onRetry={() => void orgConnections.mutate()}
                       showUser
+                      ownUserId={user?.id ?? ''}
+                      onAskFirst={setAskFirst}
+                      organizationChanges={myConnections.data?.changes}
                       onRevoke={revokeOrgConnection}
                       onScope={scopeOrgConnection}
                       onStopDetails={stopOrgDetails}

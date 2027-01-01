@@ -34,6 +34,8 @@ export interface McpConfirmation {
   summary_code?: string
   /** Typed values of summary_code; which ones depends on the code. */
   summary_params?: Record<string, unknown>
+  /** The server asked only because of the person's own "Ask before each change". */
+  own_setting_asks?: boolean
 }
 
 const base = (id: string) => `/api/v1/mcp-access/confirmations/${encodeURIComponent(id)}`

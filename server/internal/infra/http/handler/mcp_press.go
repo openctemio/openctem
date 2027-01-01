@@ -80,6 +80,9 @@ type ActResult struct {
 // ConfirmationPresser carries a confirmed change out (*MCPHandler).
 type ConfirmationPresser interface {
 	Press(r *http.Request, tenantID, userID, id shared.ID, digest string, records ...string) (*mcpoauthapp.ConfirmationView, error)
+	// OwnSettingAsks reports whether v waits only because its person switched
+	// on asking, so that the page can say where to switch it off.
+	OwnSettingAsks(r *http.Request, v *mcpoauthapp.ConfirmationView) bool
 }
 
 // SetPresser makes Confirm carry the change out.
