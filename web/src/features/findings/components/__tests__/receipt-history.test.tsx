@@ -181,7 +181,7 @@ describe('ReceiptHistory', () => {
       ],
     }
     render(<ReceiptHistory />)
-    expect(screen.getAllByText('Assets left out: 33').length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/Assets left out: 33/).length).toBeGreaterThan(0)
   })
 
   it('folds the runs that received no findings into one row that opens every run', async () => {
