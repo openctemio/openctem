@@ -32,7 +32,9 @@ func (fx groupRiskFixture) newGroup(t *testing.T, tid shared.ID, members ...shar
 	if err := fx.groups.Create(context.Background(), g); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _, _ = fx.db.Exec(`DELETE FROM asset_groups WHERE id = $1`, g.ID().String()) })
+	t.Cleanup(func() {
+		_, _ = fx.db.ExecContext(context.Background(), `DELETE FROM asset_groups WHERE id = $1`, g.ID().String())
+	})
 	if len(members) > 0 {
 		if _, err := fx.groups.AddAssets(context.Background(), g.ID(), members); err != nil {
 			t.Fatal(err)
@@ -43,7 +45,7 @@ func (fx groupRiskFixture) newGroup(t *testing.T, tid shared.ID, members ...shar
 
 func (fx groupRiskFixture) exec(t *testing.T, query string, args ...any) {
 	t.Helper()
-	if _, err := fx.db.Exec(query, args...); err != nil {
+	if _, err := fx.db.ExecContext(context.Background(), query, args...); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -56,7 +58,7 @@ func (fx groupRiskFixture) setRisk(t *testing.T, aid shared.ID, score int) {
 // stored returns the group's stored score and the row version.
 func (fx groupRiskFixture) stored(t *testing.T, gid shared.ID) (score int, version string) {
 	t.Helper()
-	if err := fx.db.QueryRow(`SELECT risk_score, xmin::text FROM asset_groups WHERE id = $1`, gid.String()).Scan(&score, &version); err != nil {
+	if err := fx.db.QueryRowContext(context.Background(), `SELECT risk_score, xmin::text FROM asset_groups WHERE id = $1`, gid.String()).Scan(&score, &version); err != nil {
 		t.Fatal(err)
 	}
 	return score, version
