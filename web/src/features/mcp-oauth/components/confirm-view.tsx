@@ -23,7 +23,7 @@ import {
   type McpConfirmation,
 } from '../api/confirmations'
 import { isRequestId } from '../api/consent'
-import { type ChangeView, MISSING, parseChange } from '../lib/change-view'
+import { type ChangeView, MISSING, PAIRS, parseChange } from '../lib/change-view'
 import { ChangeCard } from './change-card'
 import { describeFix, FixChanged, FixSummary } from './confirm-fix'
 
@@ -242,7 +242,11 @@ export function ConfirmView({ id }: { id: string | null }) {
             onClick={() => void decide((shown) => approveConfirmation(shown.id, shown.digest))}
           >
             {busy && <Loader2 className="size-4 animate-spin" aria-hidden />}
-            {action?.press ?? t('mcp.confirm.confirm', 'Confirm')}
+            {action?.press ??
+              // A list is long: what the press does stands on the button too.
+              (change?.act === PAIRS
+                ? t(`mcp.change.act.${change.act}`, undefined, { count: change.count })
+                : t('mcp.confirm.confirm', 'Confirm'))}
           </Button>
         )}
       </EntryActions>

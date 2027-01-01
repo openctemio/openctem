@@ -203,8 +203,9 @@ describe('ChangeCard', () => {
         },
       ],
     })
-    const closes = (await screen.findByText('Becomes the duplicate')).parentElement as HTMLElement
-    const stays = screen.getByText('Stays').parentElement as HTMLElement
+    const closes = (await screen.findByText('Becomes the duplicate'))
+      .nextElementSibling as HTMLElement
+    const stays = screen.getByText('Stays').nextElementSibling as HTMLElement
     for (const [side, words, href] of [
       [closes, ['<b>SQL injection</b>', '443/tcp', 'Low', 'New'], '/findings/f1'],
       [stays, ['SQL injection in login', '8443/tcp', 'High', 'Confirmed'], '/findings/f2'],

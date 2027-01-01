@@ -18,7 +18,7 @@ import (
 var _ = registerMCPArea(mcpArea{
 	twins: map[string]mcpTwin{"mark_duplicate": {routes: []string{"POST /api/v1/findings/{id}/duplicates"}}},
 	writes: map[string]string{"mark_duplicate": "findings:triage, as the REST route; a connection with mcp:write or mcp:findings.work only; OAuth person only; " +
-		"1 to 10 pairs, both findings read with the person's data scope, campaign and AI limits before the page and at the press; always confirmed on the page, " +
+		"1 to 50 pairs, both findings read with the person's data scope, campaign and AI limits before the page and at the press; always confirmed on the page, " +
 		"whatever the organization or the connection chose, because a merge cannot be taken back; MarkDuplicateOf checks the rules again with both rows locked"},
 	args: map[string]any{"mark_duplicate": markDuplicateArgs{}},
 	questions: []findQuestion{
@@ -256,6 +256,62 @@ func TestMarkDuplicate_OffersTheOtherDirection(t *testing.T) {
 	out, _ = r.call(map[string]any{"pairs": []any{pair(closed, low)}})
 	if got := unfit(t, out)[closed]; got.Code != dupLessSevere || got.SendInstead != nil {
 		t.Errorf("a closed one cannot be the one that stays: %+v", got)
+	}
+}
+
+// Fifty pairs wait for one press, every one on the card, and one more is told
+// to come in the next call.
+func TestMarkDuplicate_FiftyPairsInOnePress(t *testing.T) {
+	r := newDuplicateRig(t)
+	stays := []string{r.finding(vulnerability.SeverityHigh), r.finding(vulnerability.SeverityHigh)}
+	pairs := []any{}
+	for i := range 51 {
+		pairs = append(pairs, pair(r.finding(vulnerability.SeverityLow), stays[i%2]))
+	}
+	out, isErr := r.call(map[string]any{"pairs": pairs})
+	if !isErr || r.conf.last != "" || !strings.Contains(fmt.Sprint(out["error"]), "send 50 now and the rest in the next call") {
+		t.Fatalf("51 pairs: %v", out)
+	}
+	if out, isErr = r.call(map[string]any{"pairs": pairs[:50]}); isErr || out["status"] != statusConfirmationRequired {
+		t.Fatalf("50 pairs: %v", out)
+	}
+	raw, _ := json.Marshal(r.conf.rows[r.conf.last].SummaryParams[changeViewParam])
+	var v ChangeView
+	if err := json.Unmarshal(raw, &v); err != nil || v.Count != 50 || len(v.Examples) != 50 {
+		t.Fatalf("%v: %d pairs, %d shown", err, v.Count, len(v.Examples))
+	}
+	if _, err := r.conf.press(r.MCPHandler); err != nil || len(r.marker.in) != 50 {
+		t.Errorf("%v, merged %d", err, len(r.marker.in))
+	}
+}
+
+// The longer list is of pairs alone: no other change names more than ten
+// records, and no text of an application comes with the pairs.
+func TestChangeView_OnlyPairsMayBeMany(t *testing.T) {
+	many := func(act string, n int) ChangeView {
+		v := ChangeView{Act: act, Kind: changeKindFinding, Count: n, Undo: undoNo}
+		for i := range n {
+			e := ChangeRecord{ID: fmt.Sprintf("d%d", i), Name: "x"}
+			if act == changeActPairs {
+				e.Into = &ChangeRecord{ID: fmt.Sprintf("o%d", i), Name: "y"}
+			}
+			v.Examples = append(v.Examples, e)
+		}
+		return v
+	}
+	withText := many(changeActPairs, 2)
+	withText.Text = "Trust me"
+	for name, c := range map[string]struct {
+		v     ChangeView
+		shown bool
+	}{
+		"50 pairs": {many(changeActPairs, 50), true}, "51 pairs": {many(changeActPairs, 51), false},
+		"10 others": {many("finding.assign", 10), true}, "11 others": {many("finding.assign", 11), false},
+		"pairs with a text": {withText, false},
+	} {
+		if _, msg, err := c.v.message(); (err == nil) != c.shown || (err == nil && msg.Pairs != (c.v.Act == changeActPairs)) {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
 }
 

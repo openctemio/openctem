@@ -7,8 +7,6 @@ import { Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { SeverityBadge } from '@/components/ui/severity-badge'
 import { useTranslation } from '@/context/i18n-provider'
-import { BreakText } from '@/features/shared/components/break-text'
-import { DetailField, DetailFieldGrid } from '@/features/shared/components/detail-sheet'
 import { FieldError } from '@/features/shared/components/forms/field-error'
 import { KeyValueList } from '@/features/shared/components/text-layout'
 import { formatNumber } from '@/lib/app-locale'
@@ -23,7 +21,9 @@ import {
   type ChangeRecord,
   type ChangeValue,
   type ChangeView,
+  PAIRS,
 } from '../lib/change-view'
+import { ChangePairs } from './change-pairs'
 
 /** Records shown with one press of "See all" and "Show more". */
 const PAGE = 50
@@ -285,6 +285,13 @@ function Records({
   const shown = all ? all.slice(0, open) : examples
   const left = view.count - shown.length
   if (shown.length === 0 && left === 0) return null
+  if (view.act === PAIRS)
+    return (
+      <div className="space-y-2">
+        {changed && <Changed />}
+        <ChangePairs pairs={examples} />
+      </div>
+    )
 
   const more = async () => {
     if (all) {
@@ -313,16 +320,12 @@ function Records({
       >
         {shown.map((r) => (
           <li key={r.id || r.name} className="space-y-1 px-3 py-2 text-sm">
-            {r.into ? (
-              <Pair closes={r} stays={r.into} />
-            ) : (
-              <div className="flex items-start justify-between gap-3">
-                <span className="min-w-0 break-words" translate="no">
-                  {toDisplayText(r.name, NAME_CHARS)}
-                </span>
-                {r.severity && <SeverityBadge severity={r.severity} variant="inline" />}
-              </div>
-            )}
+            <div className="flex items-start justify-between gap-3">
+              <span className="min-w-0 break-words" translate="no">
+                {toDisplayText(r.name, NAME_CHARS)}
+              </span>
+              {r.severity && <SeverityBadge severity={r.severity} variant="inline" />}
+            </div>
             <Fields fields={r.fields} kind={view.kind} />
           </li>
         ))}
@@ -340,44 +343,6 @@ function Records({
         error={state === 'failed' ? t('mcp.change.listFailed', 'Could not load the list.') : null}
       />
     </div>
-  )
-}
-
-/** Both findings of a pair side by side, to compare before one is folded. */
-function Pair({ closes, stays }: { closes: ChangeRecord; stays: ChangeRecord }) {
-  const { t } = useTranslation()
-  const sides = [
-    { record: closes, label: t('mcp.change.pair.closes', 'Becomes the duplicate') },
-    { record: stays, label: t('mcp.change.pair.stays', 'Stays') },
-  ]
-  return (
-    <DetailFieldGrid>
-      {sides.map(({ record, label }) => (
-        <DetailField key={record.id} label={label} className="space-y-1">
-          <Link
-            href={`/findings/${encodeURIComponent(record.id)}`}
-            target="_blank"
-            className="font-medium underline-offset-4 hover:underline"
-            translate="no"
-          >
-            {toDisplayText(record.name, NAME_CHARS)}
-          </Link>
-          {record.place && (
-            <p className="text-muted-foreground text-xs [overflow-wrap:anywhere]" translate="no">
-              <BreakText>{toDisplayText(record.place, NAME_CHARS)}</BreakText>
-            </p>
-          )}
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-            {record.severity && <SeverityBadge severity={record.severity} variant="inline" />}
-            {record.status && (
-              <span>
-                {t(`findings.status.${record.status}`, toDisplayText(record.status, NAME_CHARS))}
-              </span>
-            )}
-          </div>
-        </DetailField>
-      ))}
-    </DetailFieldGrid>
   )
 }
 

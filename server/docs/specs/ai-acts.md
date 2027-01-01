@@ -96,12 +96,14 @@ rights, and an organization, or a person for one application, switches asking on
   organization lets checks do that, so the answer says it first, and the page says it where it asks. It needs a connection that was
   allowed "Work for you" (`mcp:write`) or "Work on findings for you" (`mcp:findings.work`), and counts as a scan for the
   organization's choice.
-- **R8l.** `mark_duplicate` folds findings into others that are the same problem: 1 to 10 pairs in one call, each with the finding
+- **R8l.** `mark_duplicate` folds findings into others that are the same problem: 1 to 50 pairs in one call, each with the finding
   that becomes the duplicate (`finding_id`) and the one that stays (`duplicate_of`). It is "Mark as duplicate" of the console: the
   same right, rules and history.
   - The person is always asked, whatever the organization or the connection chose, because a merge cannot be taken back. One press
-    answers for the whole list. The page shows both findings of each pair side by side: title, place, severity, status and a link.
-    Ten pairs is what the page can show in full. If a severity or a status is another one when they press, nothing is done (R8b).
+    answers for the whole list. The page shows both findings of each pair together: title, place, severity, status and a link,
+    with nothing to open. Pairs with the same finding that stays are one group, which names that finding once. The button says how
+    many findings it marks. A longer list is refused, and the answer says to send the rest in the next call. If a severity or a
+    status is another one when they press, nothing is done (R8b).
   - The finding that stays must be open, on the same asset and no duplicate itself. A finding of a pentest is refused. A false
     positive or an accepted risk is not carried to another finding.
   - In one call a finding is a duplicate once, and one that stays in a pair is no duplicate in another. So there is no circle and
@@ -340,7 +342,7 @@ Only the record exists. Nothing reads it yet: no page, API or undo.
 | 3d | `TestMCP_ThePageNamesTheTicketsOfEachProvider` |
 | 3e | `TestRequestRetestScopeRateRunning`, `TestRequestMany_SaysWhyAndNamesTheRunningRetest`, `TestMCP_RequestRetestEqualsTheConsole`, `TestMCP_RequestRetestStaysInItsLimits` |
 | R8j | `TestRequestRetest_SaysThatACleanCheckCanClose`, `TestRequestRetest_AsksWithWhatFollows`, `TestRequestRetest_HostileArguments`, `TestRequestRetest_NeedsAConnectionThatWasAllowedIt` |
-| 3g, R8l | `TestMCP_MarkDuplicateEqualsTheConsole`, `TestMCP_MarkDuplicateStaysInItsLimits`, `TestMarkDuplicate_AlwaysAsksOnceForTheWholeList`, `TestMarkDuplicate_RefusesPairsThatDoNotFit`, `TestMarkDuplicate_HostileArguments`, `change-card.test.tsx` |
+| 3g, R8l | `TestMarkDuplicate_FiftyPairsInOnePress`, `TestMCP_MarkDuplicateTakesFiftyLongPairs`, `change-pairs.test.tsx`, `TestMCP_MarkDuplicateEqualsTheConsole`, `TestMCP_MarkDuplicateStaysInItsLimits`, `TestMarkDuplicate_AlwaysAsksOnceForTheWholeList`, `TestMarkDuplicate_RefusesPairsThatDoNotFit`, `TestMarkDuplicate_HostileArguments`, `change-card.test.tsx` |
 | 3h, R8m | `TestCheckMarkDuplicate`, `TestMarkDuplicate_OffersTheOtherDirection`, `TestMarkDuplicate_KeepsTheMoreSevereOne`, `TestMarkDuplicateOf_RepositoryRechecksUnderLock`, `mark-duplicate-dialog.test.tsx` |
 | R12 | `TestMCP_ARepeatedCommentIsStoredOnce` |
 | R8c | `TestMCP_WhatFollowsAFixDoesNotEndWithTheCall` |

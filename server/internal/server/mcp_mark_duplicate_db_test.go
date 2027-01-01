@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
 )
@@ -136,6 +137,44 @@ func TestMCP_MarkDuplicateStaysInItsLimits(t *testing.T) {
 	for _, x := range []string{a, b, c, d, r.findingOut, r.findingB} {
 		if r.foldedInto(x) != "" {
 			t.Errorf("%s was merged", x)
+		}
+	}
+}
+
+// Fifty pairs of findings with the longest titles and places, in characters of
+// four bytes, are stored, shown whole and merged with one press.
+func TestMCP_MarkDuplicateTakesFiftyLongPairs(t *testing.T) {
+	r := newMCPRequestRig(t)
+	p := r.person(r.tenantA, r.slugA, "member", mcpoauth.ScopeRead, mcpoauth.ScopeWrite)
+	long := strings.Repeat("\U00020000", 200)
+	seed := func() string {
+		id := r.seedFinding(r.tenantA, r.assetIn)
+		r.exec(`UPDATE findings SET title = $2, file_path = $2 WHERE id = $1`, id, long)
+		return id
+	}
+	pairs := [][2]string{}
+	for range 50 {
+		pairs = append(pairs, [2]string{seed(), seed()})
+	}
+	id := confirmationID(r.act(p, "mark_duplicate", duplicatePairs(pairs...)))
+	if id == "" {
+		t.Fatal("it did not ask")
+	}
+	t.Logf("stored %s bytes", r.one(`SELECT pg_column_size(summary_params::text::jsonb)::text FROM mcp_action_confirmations WHERE id = $1`, id))
+	_, page := r.call(p.web, http.MethodGet, "/api/v1/mcp-access/confirmations/"+id, nil)
+	for _, x := range pairs {
+		if !strings.Contains(page, x[0]) || !strings.Contains(page, x[1]) {
+			t.Fatalf("the page does not show %v", x)
+		}
+	}
+	start := time.Now()
+	if code, body := r.decide(p, id, "approve"); code >= 300 {
+		t.Fatalf("pressed: %d %.600s", code, body)
+	}
+	t.Logf("50 merges took %s", time.Since(start))
+	for _, x := range pairs {
+		if got := r.foldedInto(x[0]); got != x[1] {
+			t.Errorf("%s is folded into %q", x[0], got)
 		}
 	}
 }

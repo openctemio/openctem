@@ -133,8 +133,10 @@ const view = shape(
 /** The limits and closed lists of the server; one file of examples tests both. */
 const MAX_RECORDS = 200
 const MAX_EXAMPLES = 10
+/** Pairs are all examples: each is only judged with both findings in sight. */
+const MAX_PAIRS = 50
 /** The change that folds each record into another one. */
-const PAIRS = 'finding.duplicate'
+export const PAIRS = 'finding.duplicate'
 const KINDS =
   'finding task asset scan ticket request retest report schedule file plan answer check ai_run record'.split(
     ' '
@@ -167,7 +169,7 @@ export function parseChange(
   if (
     v.count < 1 ||
     v.count > MAX_RECORDS ||
-    examples > Math.min(v.count, MAX_EXAMPLES) ||
+    examples > Math.min(v.count, pairs ? MAX_PAIRS : MAX_EXAMPLES) ||
     !KINDS.includes(v.kind) ||
     (v.asks ?? 0) > v.count ||
     (v.ids && v.ids.length !== v.count) ||
@@ -178,7 +180,7 @@ export function parseChange(
     // Values that differ from record to record are all on the card.
     (examples < v.count && v.examples?.some((e) => e.fields?.length)) ||
     // A pair is only judged with both of its findings in sight.
-    (pairs && examples < v.count) ||
+    (pairs && (examples < v.count || Boolean(v.text))) ||
     !(v.examples ?? []).every(whole) ||
     !knows(`act.${v.act}`) ||
     (v.instead !== undefined && !knows(`act.${v.instead}`)) ||

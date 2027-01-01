@@ -43,7 +43,8 @@ type ChangeView struct {
 	Count      int            `json:"count"`
 	IDs        []string       `json:"ids,omitempty"`
 	BySeverity map[string]int `json:"by_severity,omitempty"`
-	// Examples are at most ten of the records, the worst first.
+	// Examples are at most ten of the records, the worst first, and every
+	// record of changeActPairs.
 	Examples []ChangeRecord `json:"examples,omitempty"`
 	// Fields are what is set, the same for every record.
 	Fields []ChangeField `json:"fields,omitempty"`
@@ -224,7 +225,7 @@ func (v ChangeView) message() (string, *mcpoauthapp.SummaryMessage, error) {
 	if v.Text != "" {
 		b.WriteString("\n\n" + v.Text)
 	}
-	return b.String(), &mcpoauthapp.SummaryMessage{Code: changeViewCode, Params: map[string]any{changeViewParam: view}}, nil
+	return b.String(), &mcpoauthapp.SummaryMessage{Code: changeViewCode, Params: map[string]any{changeViewParam: view}, Pairs: v.Act == changeActPairs}, nil
 }
 
 func (v ChangeValue) text() string {
@@ -279,6 +280,10 @@ func (v ChangeView) check() error {
 	bad := func(what string) error {
 		return fmt.Errorf("%w: the change cannot be shown to the person who confirms it: %s", shared.ErrValidation, what)
 	}
+	pairs, most := v.Act == changeActPairs, maxChangeExamples
+	if pairs {
+		most = maxDuplicatePairs
+	}
 	switch {
 	case !slices.Contains(changeActs, v.Act):
 		return bad("unknown act")
@@ -288,7 +293,7 @@ func (v ChangeView) check() error {
 		return bad(fmt.Sprintf("more than %d records", maxChangeRecords))
 	case len(v.IDs) > 0 && len(v.IDs) != v.Count:
 		return bad("the records do not add up")
-	case len(v.Examples) > maxChangeExamples || len(v.Examples) > v.Count:
+	case len(v.Examples) > most || len(v.Examples) > v.Count:
 		return bad("too many examples")
 	case v.Asks < 0 || v.Asks > v.Count:
 		return bad("the requests do not add up")
@@ -322,9 +327,11 @@ func (v ChangeView) check() error {
 		return bad("the records get different values, and not all of them are shown")
 	}
 	// A pair is only judged with both of its records in sight.
-	pairs := v.Act == changeActPairs
 	if pairs && v.Count > len(v.Examples) {
 		return bad("not every pair is shown")
+	}
+	if pairs && v.Text != "" {
+		return bad("a list of pairs has no text of an application")
 	}
 	for _, e := range v.Examples {
 		if (e.Into != nil) != pairs || (pairs && (e.Into.ID == "" || e.Into.ID == e.ID || e.Into.Name == "" || e.Into.Into != nil || len(e.Into.Fields) > 0)) {
