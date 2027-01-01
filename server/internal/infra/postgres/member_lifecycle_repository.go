@@ -811,6 +811,10 @@ func (r *MemberLifecycleRepository) ErasePersonalData(ctx context.Context, tenan
 	if _, err = tx.ExecContext(ctx, `DELETE FROM user_mfa WHERE user_id = $1`, userID.String()); err != nil {
 		return fmt.Errorf("remove second factor: %w", err)
 	}
+	// The account row stays, so the sign-in counts do not go with it.
+	if _, err = tx.ExecContext(ctx, `DELETE FROM sign_in_doors WHERE user_id = $1`, userID.String()); err != nil {
+		return fmt.Errorf("remove sign-in counts: %w", err)
+	}
 	// What the person watched is personal data too (the rows are already gone
 	// for the tenant they were offboarded from; this covers any left over).
 	if _, err = tx.ExecContext(ctx, `DELETE FROM work_item_subscriptions WHERE user_id = $1`, userID.String()); err != nil {

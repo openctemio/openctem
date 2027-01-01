@@ -27,15 +27,15 @@ it happens, and what keeps it that way. The tools of each area come with their o
 
 - **R4.** The tool list holds the tools of a normal day, at most 20 and 26,000 bytes. A test measures both.
 - **R5.** `find_tools` takes a job in a few words, in English or Vietnamese, with or without accents, and answers up to five tools
-  with their description and arguments, the best first. It names only what this connection can run now: the rule is the one of the
-  tool list.
+  with their description and arguments, the best first. It names what this connection can run now, and what it could if its person allowed it one more scope (R7a): the rule is
+  the one of the tool list.
 - **R5a.** `find_tools` never lets an application believe that a job can be done because some tool shares a word with it. When no tool does the
   job and the job is in a fixed table, it answers `state`, `page` and `text` and brings no tool. `page_only`: the job stays with a person on
   purpose (deciding a request, changing the scope, deleting, starting a scan, passing the gate). `not_built`: no tool does it yet (creating a
   task or a ticket, reading scans). `page` is the link, `text` says what the person does there.
 - **R5b.** The table is in one place (`mcp_page_jobs.go`), has at most 30 rows and is the same for everybody: it says nothing about rights.
   A tool that comes to do such a job takes its place by its own words, without an edit of the table.
-- **R5c.** A tool that exists and is not offered is not hinted at: outside the table the answer is that of a server without the tool, and a
+- **R5c.** A tool that exists and is neither offered nor one of R7a is not hinted at: outside the table the answer is that of a server without the tool, and a
   job of the table that such a tool does is answered like any other job. When tools come and none of them names more than half of the words of the job, `next` says
   that they are only the nearest by their words.
 - **R5d.** No tool makes a file. Asked for an export, a CSV or a spreadsheet, `find_tools` says so and names the way: `list_findings` with the
@@ -48,6 +48,14 @@ it happens, and what keeps it that way. The tools of each area come with their o
   `read_with` refuses a tool that changes something. `change_with` is announced as able to delete, so no application shows it as harmless.
 - **R7.** Through a runner, a name that does not exist and a tool that this connection may not run get the same answer. The one other
   answer is the request for a wider scope, given only when the person holds the permission.
+- **R7a.** A tool that changes something and that the person may use, that the organization offers, and that only this connection does not
+  carry is shown, by `find_tools` with the words "Not allowed for this connection yet" (`tools/list` keeps the plain description). Calling it
+  changes nothing and asks for the narrowest scope that gives it,
+  together with the scopes the connection has. (`TestMCPList_ShowsWhatThePersonCouldAllow`, `TestMCPChallenge_NarrowestScope`,
+  `TestMCPChallenge_RepeatsWhatTheConnectionHas`)
+- **R7b.** The same scope is asked for once in ten minutes for a person, organization and application. A call in between answers in words that
+  the person has the right and only the connection lacks it. (`TestMCPChallenge_AsksOnce`)
+- **R7c.** For an API key and a connection made with a code from another device, the list stays as it was.
 - **R8.** A tool that is not in the list still answers under its own name.
 
 ### What a connection may carry

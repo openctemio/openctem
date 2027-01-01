@@ -42,7 +42,6 @@ var backgroundContextDebt = map[string]int{
 	"internal/app/asset/group_rule_members.go":                   1,
 	"internal/app/asset/group_rule_scheduler.go":                 1,
 	"internal/app/asset/service.go":                              2,
-	"internal/app/assetdiscovery/notifier.go":                    1,
 	"internal/app/auth/oauth.go":                                 1,
 	"internal/app/automation/event_dispatcher.go":                4,
 	"internal/app/automation/event_dispatcher_discovery.go":      2,

@@ -112,6 +112,10 @@ ai_checks.started_at
 ai_checks.started_by
 ai_checks.taken_over_by
 ai_checks.try_at
+ai_connection_refusals.tenant_id
+ai_connection_refusals.ended_at
+ai_connection_refusals.noticed_at
+ai_connection_refusals.told_at
 ai_connection_tries.answered
 ai_knowledge_chunks.search
 ai_knowledge_documents.approved_digest
@@ -1555,6 +1559,7 @@ modules.parent_module_id
 modules.release_status
 modules.updated_at
 name_resolutions.zone_id
+new_asset_pending.run_id
 notification_events.aggregate_id
 notification_events.aggregate_type
 notification_events.body
@@ -2234,6 +2239,10 @@ settings.description
 settings.tenant_id
 settings.updated_by
 settings.value_json
+sign_in_doors.last_failed_at
+sign_in_doors.last_failed_reason
+sign_in_doors.locked_until
+sign_in_doors.signed_in_at
 signup_events.email_domain
 signup_events.ip_prefix
 signup_events.tenant_id

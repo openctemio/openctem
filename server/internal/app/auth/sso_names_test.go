@@ -42,11 +42,11 @@ type textMail struct {
 	texts []string
 }
 
-func (m *textMail) NotifySSODraftWaiting(_ context.Context, _, name, organization, preparedBy, _ string) {
+func (m *textMail) NotifySSODraftWaiting(_ context.Context, _, _, name, organization, preparedBy, _ string) {
 	m.texts = append(m.texts, name, organization, preparedBy)
 }
 
-func (m *textMail) NotifySSOConnectionChanged(_ context.Context, _, name, organization string, c ConnectionChange) {
+func (m *textMail) NotifySSOConnectionChanged(_ context.Context, _, _, name, organization string, c ConnectionChange) {
 	m.texts = append(m.texts, name, organization, c.Name)
 }
 

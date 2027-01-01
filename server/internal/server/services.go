@@ -45,9 +45,11 @@ import (
 	webevidenceapp "github.com/openctemio/openctem/server/internal/app/webevidence"
 
 	"github.com/openctemio/openctem/server/internal/app/activity"
+	"github.com/openctemio/openctem/server/internal/app/adminnotice"
 	"github.com/openctemio/openctem/server/internal/app/aiaccess"
 	"github.com/openctemio/openctem/server/internal/app/aianalysis"
 	"github.com/openctemio/openctem/server/internal/app/aibundle"
+	"github.com/openctemio/openctem/server/internal/app/aiconnection"
 	"github.com/openctemio/openctem/server/internal/app/aievidence"
 	"github.com/openctemio/openctem/server/internal/app/aiknowledge"
 	"github.com/openctemio/openctem/server/internal/app/aimaskmap"
@@ -749,6 +751,9 @@ func (b *wsHubBroadcaster) Broadcast(channel string, data any) {
 
 // Services holds all service instances.
 type Services struct {
+	// LLM builds every model provider; kept to wire who hears its outcomes.
+	LLM *llm.Factory
+
 	// Auth
 	Auth    *auth.AuthService
 	Session *auth.SessionService
@@ -2344,19 +2349,20 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// Platform AI stays off until environment keys or the console set it.
 	{
 		llmFactory := llm.NewFactoryWithEncryption(cfg.AITriage, s.Encryptor)
+		s.LLM = llmFactory
 		// How many calls each model connection gets at the same time, over every
 		// API replica.
 		places := llm.NewMemoryPlaces()
 		if deps.RedisClient != nil {
 			places = redis.NewAIPlaces(deps.RedisClient)
 		}
-		llmFactory.SetPlaces(places)
+		s.LLM.SetPlaces(places)
 		s.aiQueue = postgres.NewAIWorkQueue(&postgres.DB{DB: deps.DB})
 		s.AIAccess = aiaccess.NewService(postgres.NewAIAccessRepository(&postgres.DB{DB: deps.DB}), s.Audit, log)
 		s.AIAccess.SetWork(s.aiQueue)
-		llmFactory.SetPause(aiPaused(s.aiQueue))
+		s.LLM.SetPause(aiPaused(s.aiQueue))
 		if s.PlatformAI != nil {
-			llmFactory.SetPlatformSource(s.PlatformAI)
+			s.LLM.SetPlatformSource(s.PlatformAI)
 			s.PlatformAI.SetTester(platformAITester(llmFactory))
 		}
 		s.AITriage = aitriage.NewAITriageService(
@@ -4109,6 +4115,12 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		bell.SetAudit(s.Audit)
 		s.AIChecks.SetNews(bell)
 	}
+	// A model connection that refuses (no credit, key, model) is told once to
+	// those who can fix it, and once more when it answers.
+	if s.LLM != nil {
+		s.LLM.SetOutcome(aiconnection.NewWatch(postgres.NewAIRefusals(&postgres.DB{DB: deps.DB}), repos.MemberLifecycle,
+			s.Notification, func() adminnotice.Deliverer { return adminDeliverer(s) }, log).Observe)
+	}
 	log.Info("user notification service initialized")
 
 	// Wire notification service to GroupService for member notifications
@@ -4135,7 +4147,9 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// when it is internet-facing, a throttled tenant notification. Wired here
 	// because it needs both the workflow dispatcher and the in-app
 	// notification service, which is only built above.
-	s.AssetDiscoveryNotifier = assetdiscovery.NewNotifier(s.Outbox, s.Notification, assetdiscovery.DefaultWindow, log)
+	s.AssetDiscoveryNotifier = assetdiscovery.NewNotifier(
+		postgres.NewAssetNoticeQueueRepository(&postgres.DB{DB: deps.DB}),
+		s.Outbox, s.Notification, assetdiscovery.DefaultWindow, log)
 	s.AssetDiscoveryNotifier.SetRunResolver(stepRunResolver{steps: repos.StepRun, runs: repos.ScanRun})
 	// Automatic passive enrichment of every new asset, whatever created it
 	// (docs/architecture/asset-freshness.md): ingest, manual create, CSV import.

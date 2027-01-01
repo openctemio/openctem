@@ -13,6 +13,7 @@ internal/app/finding/verification_checklist.go:VerificationChecklistService.find
 internal/app/ingest/service.go:Service.Ingest	what one report or asset record holds
 internal/app/rekey/rekey.go:collectLeakedSecrets	keeps records: matches or changes findings by key, shows and counts none
 internal/app/tenantai/real_data.go:MaskingService.allow	not a query: the words of an audit entry
+internal/infra/controller/sla_overdue_notices.go:SLAEscalationController.tellOverdue	only lists the organizations to look at; what is counted and told comes from overdueForNoticeSQL, which leaves them out
 internal/infra/http/handler/compensating_control_handler.go:CompensatingControlHandler.LinkFindings	reads findings somebody already named by id
 internal/infra/http/routes/exposure.go:registerVulnerabilityRoutes	not a read of findings of its own
 internal/infra/postgres/ai_check_groups.go:aiAskedAs	the name of the asset an answer was given about, only to take it out of the text
@@ -58,6 +59,7 @@ internal/infra/postgres/business_unit_repository.go:BusinessUnitRepository.Recal
 internal/infra/postgres/ci_coverage_repository.go:CIRunRepository.RetirePreview	what one report or asset record holds
 internal/infra/postgres/ci_gate_baseline_repository.go:CIRunRepository.SetGateBaseline	pending: outputs: gate, exports, software and compliance
 internal/infra/postgres/ci_run_order.go:seenInOlderCommitQuery	keeps records: matches or changes findings by key, shows and counts none
+internal/infra/postgres/ci_run_repository.go:CIRunRepository.FindingFixAdvice	reads findings somebody already named by id
 internal/infra/postgres/ci_run_repository.go:CIRunRepository.FindingsByFingerprints	pending: outputs: gate, exports, software and compliance
 internal/infra/postgres/ci_run_repository.go:CIRunRepository.RunFindings	pending: outputs: gate, exports, software and compliance
 internal/infra/postgres/ci_run_revision_repository.go:CIRunRepository.RejudgeCommits	pending: outputs: gate, exports, software and compliance
@@ -479,6 +481,7 @@ pkg/domain/asset/entity.go:Asset.CalculateRiskScore	not a read of findings of it
 pkg/domain/assetlist/fields.go:openFindingCountSQL	pending: work queues, scores and asset counts
 pkg/domain/assetlist/fields.go:openFindingsSQL	pending: work queues, scores and asset counts
 pkg/domain/campaignaccess/campaignaccess.go:HiddenFindingsSQL	the findings a reader may not see: one left out here would be shown to them
+pkg/domain/vulnerability/finding_fields.go:RelatedFindingIDsSQL	narrows a compiled filter to the caller's findings; the filter keeps its scope condition
 pkg/querylang/pgsql/match.go:RenderMatch	not a read of findings of its own
 internal/infra/postgres/finding_ai_change.go:lockAIChangeFindings	writer: the record of a change keeps every finding the write changes, in scope or not; nothing is listed or counted
 internal/infra/postgres/finding_ai_change.go:insertAIChanges	writer: the record of a change keeps every finding the write changes, in scope or not; nothing is listed or counted

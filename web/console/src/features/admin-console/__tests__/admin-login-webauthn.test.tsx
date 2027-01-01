@@ -12,6 +12,7 @@ vi.mock('@console/features/admin-console/api/use-admin-session', () => ({
 }))
 vi.mock('@/features/auth/api/use-auth-providers', () => ({
   useAuthProviders: () => ({ data: undefined }),
+  useEmailUnavailable: () => false,
 }))
 
 import AdminSignInPage from '@console/app/login/page'
