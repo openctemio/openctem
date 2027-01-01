@@ -144,6 +144,7 @@ type Sensors interface {
 	GetByID(ctx context.Context, id shared.ID) (*sensor.Sensor, error)
 	// List with Filter.SharedOnly lists the platform's shared sensors.
 	List(ctx context.Context, filter sensor.Filter, page pagination.Pagination) (pagination.Result[*sensor.Sensor], error)
+	sensor.SharedGrantReader
 }
 
 // Plan is what a feed wants next.
@@ -339,6 +340,19 @@ func eligible(sn *sensor.Sensor) bool {
 	return sn != nil && sn.IsShared() && sn.TenantID == nil && sn.Status == sensor.SensorStatusActive && sn.HasCapability(Capability)
 }
 
+// mayRelay is eligible and allowed by the sensor's grant as it is now: the
+// stored capability list is only as fresh as the sensor's last report.
+func (s *Service) mayRelay(ctx context.Context, sn *sensor.Sensor) (bool, error) {
+	if !eligible(sn) {
+		return false, nil
+	}
+	bound, err := s.sensors.SharedGrantCapabilities(ctx, sn.ID)
+	if err != nil {
+		return false, err
+	}
+	return sensor.GrantKeepsCapability(bound, Capability), nil
+}
+
 // Update stores the mode and the designated sensors in one write. The
 // caller checked the super administrator role and the step-up.
 func (s *Service) Update(ctx context.Context, actor *admin.AdminUser, mode string, sensorIDs []string, expectedVersion int, ip, ua string) (Settings, error) {
@@ -429,7 +443,14 @@ func (s *Service) validSensors(ctx context.Context, raw, current []string) ([]st
 		if err != nil && !errors.Is(err, shared.ErrNotFound) {
 			return nil, err
 		}
-		if err != nil || !eligible(sn) {
+		if err != nil {
+			return nil, ErrInvalid
+		}
+		ok, err := s.mayRelay(ctx, sn)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
 			return nil, ErrInvalid
 		}
 		out = append(out, id.String())
@@ -472,7 +493,9 @@ var errNotDesignated = errors.New("not designated")
 
 // admit returns the designated ids when sn may serve rounds now.
 func (s *Service) admit(ctx context.Context, sn *sensor.Sensor) ([]shared.ID, error) {
-	if !eligible(sn) {
+	if ok, err := s.mayRelay(ctx, sn); err != nil {
+		return nil, err
+	} else if !ok {
 		return nil, ErrNotRelay
 	}
 	if s.cfg.Locked != "" {
