@@ -19,6 +19,7 @@ import type { DataTableBulk } from '@/features/shared/components/data-table/data
 import { EmptyCell } from '@/features/shared/components/empty-cell'
 
 import { cn } from '@/lib/utils'
+import { BreakText } from '@/features/shared/components/break-text'
 import type { Sensor } from '@/lib/api/sensor-types'
 import { sensorRoleOf } from '@/lib/api/sensor-types'
 import { SensorStatusLine, SensorStatusPill, sensorStatus, statusHover } from './sensor-status'
@@ -223,7 +224,11 @@ export function SensorTable({
                 </span>
               }
               secondary={
-                address ? <span className="block break-all font-mono">{address}</span> : undefined
+                address ? (
+                  <span className="block font-mono [overflow-wrap:anywhere]">
+                    <BreakText>{address}</BreakText>
+                  </span>
+                ) : undefined
               }
             />
           )
