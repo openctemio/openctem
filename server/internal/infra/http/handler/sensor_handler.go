@@ -310,6 +310,10 @@ type SensorResponse struct {
 	// paused_on_host, no_local_policy or never_connected; "" when the state
 	// says it all.
 	TopReason string `json:"top_reason"`
+	// CanScan: the sensor takes and runs a scan now: it takes jobs and
+	// neither its state, its host nor its grant keeps a scan from it. Left
+	// out when the grants cannot be read.
+	CanScan *bool `json:"can_scan,omitempty"`
 	// WorkRefused: the sensor heartbeats, but the platform refuses everything
 	// else it sends (state is then stale: it takes no new work).
 	WorkRefused bool `json:"work_refused,omitempty"`
@@ -844,6 +848,7 @@ func (h *SensorHandler) List(w http.ResponseWriter, r *http.Request) {
 	for i, a := range result.Data {
 		items[i] = redactSensorHost(r.Context(), sensorResponseAt(a, policy, now))
 	}
+	h.setCanScan(r.Context(), tenantID, result.Data, items, now)
 
 	resp := map[string]any{
 		"items":    items,
@@ -1253,7 +1258,30 @@ func ipStringPtr(ip net.IP) *string {
 // toSensorResponse converts a sensor entity to response, with the state,
 // health reasons and version status computed now under the handler's policy.
 func (h *SensorHandler) toSensorResponse(ctx context.Context, a *sensor.Sensor) *SensorResponse {
-	return redactSensorHost(ctx, sensorResponseAt(a, h.policyFor(ctx, a.TenantID.String()), h.now()))
+	now := h.now()
+	resp := redactSensorHost(ctx, sensorResponseAt(a, h.policyFor(ctx, a.TenantID.String()), now))
+	h.setCanScan(ctx, a.TenantID.String(), []*sensor.Sensor{a}, []*SensorResponse{resp}, now)
+	return resp
+}
+
+// setCanScan fills can_scan of rows (rows[i] describes sensors[i]) with the
+// grants of the tenant's sensors, read once.
+func (h *SensorHandler) setCanScan(ctx context.Context, tenantID string, sensors []*sensor.Sensor, rows []*SensorResponse, now time.Time) {
+	grants := map[shared.ID]*sensor.Grant{}
+	if h.grants != nil && len(sensors) > 0 {
+		id, err := shared.IDFromString(tenantID)
+		if err != nil {
+			return
+		}
+		if grants, err = h.grants.ByTenant(ctx, id); err != nil {
+			h.logger.Warn("read sensor grants for can_scan", "error", err)
+			return
+		}
+	}
+	for i, a := range sensors {
+		can := a.CanScan(now, grants[a.ID])
+		rows[i].CanScan = &can
+	}
 }
 
 // redactSensorHost drops where a sensor runs (host name and addresses) for a

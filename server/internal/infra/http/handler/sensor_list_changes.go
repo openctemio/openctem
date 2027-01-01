@@ -91,6 +91,7 @@ func (h *SensorHandler) listChanges(w http.ResponseWriter, r *http.Request, tena
 	for i, a := range sensors {
 		rows[i] = redactSensorHost(ctx, sensorResponseAt(a, policy, now))
 	}
+	h.setCanScan(ctx, tenantID, sensors, rows, now)
 	items, full, next := sensorChanges(rows, cursor)
 
 	w.Header().Set("Content-Type", "application/json")

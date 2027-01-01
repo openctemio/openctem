@@ -42,17 +42,31 @@ describe('SensorSummary', () => {
   it('names the zone that cannot be scanned, why, and offers one fix', async () => {
     const { handlers } = show({ kind: 'zone_down', zones: ['Recovery'], sensor: spare, others: 6 })
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'Zone Recovery cannot be scanned. spare-01 has been offline for 2 days. 6 more need attention.'
+      'No sensor left can scan Recovery. spare-01 has been offline for 2 days. 6 more need attention.'
     )
     expect(screen.getAllByRole('button')).toHaveLength(1)
     await userEvent.click(screen.getByRole('button', { name: 'Fix spare-01' }))
     expect(handlers.onOpenSensor).toHaveBeenCalledWith(spare)
   })
 
+  it('says a working sensor that may not scan cannot scan', () => {
+    const look = {
+      ...spare,
+      name: 'look-01',
+      state: 'online',
+      display_state: 'working',
+      can_scan: false,
+    } as Sensor
+    show({ kind: 'zone_down', zones: ['Edge'], sensor: look, others: 0 })
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'No sensor left can scan Edge. look-01 cannot scan.'
+    )
+  })
+
   it('sends a zone with no sensor to the scan zones', async () => {
     const { handlers } = show({ kind: 'zone_down', zones: ['A', 'B'], sensor: null, others: 0 })
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'A and 1 more zone cannot be scanned. It has no sensor.'
+      'No sensor left can scan A +1. It has no sensor.'
     )
     await userEvent.click(screen.getByRole('button', { name: 'Open scan zones' }))
     expect(handlers.onOpenZones).toHaveBeenCalled()

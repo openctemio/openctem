@@ -32,7 +32,15 @@ test.describe('Sensors list', { tag: ['@sensors'] }, () => {
     const headers = (await page.getByRole('columnheader').allInnerTexts())
       .map((h) => h.trim())
       .filter(Boolean)
-    expect(headers).toEqual(['Sensor', 'Zone', 'Status', 'Version', 'Jobs', 'Actions'])
+    // Zone is there once the organization has scan zones (the seed has none).
+    expect(headers.filter((h) => h !== 'Zone')).toEqual([
+      'Sensor',
+      'Status',
+      'Version',
+      'Jobs',
+      'Actions',
+    ])
+    if (headers.includes('Zone')) expect(headers[1]).toBe('Zone')
 
     // The table's scroll box does not scroll sideways.
     const overflow = await page.getByRole('table').evaluate((table) => {

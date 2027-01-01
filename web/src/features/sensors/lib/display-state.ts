@@ -82,7 +82,11 @@ export function listSummary(
 
   const count = (state: SensorDisplayState) => rows.filter((r) => r.state === state).length
   const ready = new Set(
-    rows.filter((r) => canTakeJobs(r.sensor, now, thresholds)).map((r) => r.sensor.id)
+    rows
+      // The API's answer, which also knows the grant and the host's rules; an
+      // older API sends none.
+      .filter((r) => r.sensor.can_scan ?? canTakeJobs(r.sensor, now, thresholds))
+      .map((r) => r.sensor.id)
   )
   const uncovered = zones
     .filter((z) => !z.sensor_ids.some((id) => ready.has(id)))

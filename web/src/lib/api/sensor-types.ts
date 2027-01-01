@@ -365,6 +365,8 @@ export interface Sensor {
   display_state?: SensorDisplayState
   /** The one reason to show beside it; absent or "" when there is none. */
   top_reason?: string
+  /** The sensor takes and runs a scan now (state, host rules and grant). */
+  can_scan?: boolean
   version_status?: SensorVersionStatus
   /** Protocol telemetry (RFC-029); absent on APIs without it. */
   protocol?: SensorProtocol | null

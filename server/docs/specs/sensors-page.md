@@ -28,6 +28,16 @@ language of the console; another test reads the server list.
 Against a server without these fields the console shows the exact state with
 its own name.
 
+## Can it scan
+
+`can_scan` on a sensor says whether it takes and runs a scan now. It is false
+when the sensor takes no jobs (offline, stale, paused, revoked, CI only), its
+identity is cloned, its storage is full, the host's kill switch is on, a
+required local policy is missing, or its access allows no active scan of a
+target (no scan job type, passive tier only, which includes trust level New,
+or no target network). The server decides; the console does not repeat the
+rule. The page's sentence about zones counts only sensors with `can_scan`.
+
 ## The list
 
 - Title, then one sentence: all is well, or which zones cannot be scanned, how

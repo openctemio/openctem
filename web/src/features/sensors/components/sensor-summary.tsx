@@ -46,6 +46,10 @@ function sensorSentence(
   if (state === 'paused' || state === 'connecting') {
     return t(`sensors.summary.sensor.${state}`, undefined, { name })
   }
+  // Nothing wrong with it, yet it may not scan: its access allows no scan.
+  if (state === 'working' && sensor.can_scan === false) {
+    return t('sensors.summary.sensor.cannot', undefined, { name })
+  }
   return t('sensors.summary.sensor.attention', undefined, { name })
 }
 

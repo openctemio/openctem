@@ -161,6 +161,67 @@ describe('listSummary', () => {
   })
 })
 
+// A zone is covered only by a sensor the API says can scan now (`can_scan`).
+describe('listSummary: zones with no sensor that can scan', () => {
+  const dmz = zone('DMZ', 'dmz-01', 'dmz-02')
+  const hcm = zone('HCM', 'ok')
+  const cannot = (name: string, over: Partial<Sensor> = {}) =>
+    sensor(name, { display_state: 'needs_attention', can_scan: false, ...over })
+  const paused = (name: string) =>
+    sensor(name, {
+      status: 'disabled',
+      state: 'disabled',
+      display_state: 'paused',
+      can_scan: false,
+    })
+
+  it('names DMZ: no local policy on one sensor, a full disk on the other', () => {
+    const rows = [
+      cannot('dmz-01', { state: 'degraded', top_reason: 'no_local_policy' }),
+      cannot('dmz-02', { state: 'degraded', top_reason: 'stopped_claiming' }),
+      sensor('ok', { can_scan: true }),
+      offline('da-nang-01', undefined, { can_scan: false }),
+    ]
+    expect(listSummary(rows, [dmz, hcm], NOW)).toMatchObject({
+      kind: 'zone_down',
+      zones: ['DMZ'],
+      sensor: { name: 'dmz-01' },
+      others: 2,
+    })
+  })
+
+  it('names a zone whose only sensor a person paused', () => {
+    const rows = [paused('p'), sensor('ok', { can_scan: true })]
+    expect(listSummary(rows, [zone('Lab', 'p'), hcm], NOW)).toMatchObject({
+      kind: 'zone_down',
+      zones: ['Lab'],
+      sensor: { name: 'p' },
+    })
+  })
+
+  it('names a zone whose only sensor does passive work', () => {
+    const rows = [sensor('look', { can_scan: false }), sensor('ok', { can_scan: true })]
+    expect(listSummary(rows, [zone('Edge', 'look'), hcm], NOW)).toMatchObject({
+      kind: 'zone_down',
+      zones: ['Edge'],
+      sensor: { name: 'look' },
+    })
+  })
+
+  it('has no zone to name when sensors outside every zone are lost', () => {
+    const rows = [
+      offline('stray', undefined, { can_scan: false }),
+      sensor('ok', { can_scan: true }),
+    ]
+    expect(listSummary(rows, [hcm], NOW)).toMatchObject({ kind: 'offline', total: 2 })
+  })
+
+  it('covers a zone with one good sensor left', () => {
+    const rows = [cannot('dmz-01'), sensor('dmz-02', { can_scan: true }), offline('stray')]
+    expect(listSummary(rows, [dmz], NOW)).toMatchObject({ kind: 'offline', attention: 1 })
+  })
+})
+
 describe('reason texts', () => {
   const dir = join(process.cwd(), '../server/pkg/domain/sensor')
   const server = readdirSync(dir)

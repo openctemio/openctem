@@ -1255,12 +1255,7 @@ export function SensorsSection({ title: titleProp }: SensorsSectionProps) {
           )}
           {ready && updates > 0 && (
             <div className="flex justify-end">
-              <Button
-                variant="link"
-                size="sm"
-                aria-pressed={updatesActive}
-                onClick={toggleUpdates}
-              >
+              <Button variant="link" size="sm" aria-pressed={updatesActive} onClick={toggleUpdates}>
                 {t('sensors.list.updates', undefined, { count: updates })}
               </Button>
             </div>
