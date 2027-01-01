@@ -250,6 +250,9 @@ func registerAssetGroupRoutes(
 		r.PUT("/{id}", h.Update, middleware.Require(permission.AssetGroupsWrite))
 		r.DELETE("/{id}", h.Delete, middleware.Require(permission.AssetGroupsDelete))
 
+		// Figures over all members
+		r.GET("/{id}/breakdown", h.GetBreakdown, middleware.Require(permission.AssetGroupsRead))
+
 		// Asset membership
 		r.GET("/{id}/assets", h.GetAssets, middleware.Require(permission.AssetGroupsRead))
 		r.POST("/{id}/assets", h.AddAssets, middleware.Require(permission.AssetGroupsWrite))

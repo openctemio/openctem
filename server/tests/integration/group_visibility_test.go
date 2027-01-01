@@ -314,6 +314,8 @@ func TestVisibility_AssetGroups_ListGetSearch(t *testing.T) {
 				assertVisible(t, "group assets "+name, visible, err)
 				_, err = f.groupSvc.GetGroupFindings(ctx, tenant.String(), id, 1, 20)
 				assertVisible(t, "group findings "+name, visible, err)
+				_, err = f.groupSvc.GetGroupBreakdown(ctx, tenant.String(), id)
+				assertVisible(t, "group breakdown "+name, visible, err)
 			}
 		})
 	}

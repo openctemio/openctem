@@ -5,6 +5,7 @@ const state = vi.hoisted(() => ({
   group: null as unknown,
   error: null as unknown,
   assets: [] as unknown[],
+  breakdown: undefined as unknown,
   refresh: vi.fn(),
 }))
 
@@ -25,6 +26,9 @@ vi.mock('@/lib/permissions', async (orig) => ({
 }))
 vi.mock('@/features/asset-types/api/use-asset-type-registry', () => ({
   useAssetTypeRegistry: () => ({ registry: undefined }),
+}))
+vi.mock('@/features/asset-groups/api', () => ({
+  useGroupBreakdownApi: () => ({ data: state.breakdown }),
 }))
 vi.mock('@/features/asset-groups', () => ({
   EditGroupDialog: () => null,
@@ -75,6 +79,8 @@ beforeEach(() => {
   state.group = null
   state.error = null
   state.assets = []
+  state.breakdown = undefined
+  window.history.replaceState(null, '', '/assets/groups/g1')
   state.refresh.mockReset()
 })
 
@@ -104,7 +110,33 @@ describe('/assets/groups/[id]', () => {
       findingCount: 0,
       lastSeen: '2026-01-01T00:00:00Z',
     }))
+    window.history.replaceState(null, '', '/assets/groups/g1?tab=assets')
     renderPage()
     expect(await screen.findAllByText(/Based on the first 100 of 340/)).not.toHaveLength(0)
+  })
+
+  it('the breakdowns count every member, not the loaded page', async () => {
+    state.group = { ...group, assetCount: 150, findingCount: 1 }
+    // The loaded page holds hosts only; the domain with the critical finding is
+    // member number 140.
+    state.assets = Array.from({ length: 100 }, (_, i) => ({
+      id: `a${i}`,
+      name: `asset ${i}`,
+      type: 'host',
+      status: 'active',
+      riskScore: 1,
+      findingCount: 0,
+      lastSeen: '2026-01-01T00:00:00Z',
+    }))
+    state.breakdown = {
+      assets_by_type: { host: 149, domain: 1 },
+      findings_by_severity: { critical: 1 },
+    }
+    renderPage()
+    expect(await screen.findByText('149')).toBeInTheDocument()
+    expect(
+      screen.getByRole('link', { name: 'Open 1 critical findings of this group' })
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/Based on the first/)).toBeNull()
   })
 })
