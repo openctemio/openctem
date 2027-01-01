@@ -1,6 +1,6 @@
 {
   "serverText.account.first_password.body": "If this was not you, contact your administrator at once.",
-  "serverText.account.first_password.title": "A password was set on your account",
+  "serverText.account.first_password.title": "Your account now has a password",
   "serverText.agent_work.given_to_other.body": "{agent} did not take {count, plural, one {# finding} other {# findings}} you gave it for over an hour, so another AI agent is on it now.",
   "serverText.agent_work.given_to_other.title": "Given to another AI agent",
   "serverText.ai_access.choose.body": "{count, plural, one {# person} other {# people}} used AI in the last 30 days. Nobody can use it now until you choose who.",
@@ -752,7 +752,7 @@
   "serverText.sso.draft_sent_back.body": "{name} sent back the {provider} setup.",
   "serverText.sso.draft_sent_back.title": "The {provider} setup was sent back",
   "serverText.sso.draft_waiting.body": "{name} prepared sign-in with {provider}. Review it, then turn it on.",
-  "serverText.sso.draft_waiting.title": "Sign-in with {provider} is waiting for your approval",
+  "serverText.sso.draft_waiting.title": "Sign-in with {provider} awaits your approval",
   "serverText.sso.field.active": "active",
   "serverText.sso.field.allowed_domains": "allowed domains",
   "serverText.sso.field.auto_provision": "auto-provision",

@@ -51,7 +51,7 @@ func (s *SSOChangeService) DraftWaiting(ctx context.Context, n DraftNotice) {
 		}
 		uid := o.UserID
 		s.draftNotify(ctx, n.TenantID, uid,
-			"Sign-in with "+provider+" is waiting for your approval",
+			"Sign-in with "+provider+" awaits your approval",
 			name+" prepared sign-in with "+provider+". Review it, then turn it on.",
 			notificationdom.Msg("sso.draft_waiting", "name", nameParam, "provider", provider),
 			notificationdom.SeverityHigh)

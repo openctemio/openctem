@@ -102,7 +102,7 @@ export function OwnCodeSteps({
           <Button type="button" onClick={onSaved}>
             {noCodes
               ? t('settings.ssoSetup.own.leave', 'Close')
-              : t('settings.ssoSetup.own.done.button', 'I have saved them')}
+              : t('settings.ssoSetup.own.done.button', 'I saved them')}
           </Button>
         </DialogFooter>
       </>
@@ -234,7 +234,7 @@ export function OwnCodeSteps({
     <Step
       title={
         own.existing
-          ? t('settings.ssoSetup.own.app.existingTitle', 'Enter a code from your authenticator app')
+          ? t('settings.ssoSetup.own.app.existingTitle', 'Enter your authenticator app code')
           : phone
             ? t('settings.ssoSetup.own.app.phoneTitle', 'Add to your authenticator app')
             : t('settings.ssoSetup.own.app.title', 'Scan with your authenticator app')

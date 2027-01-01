@@ -156,7 +156,7 @@ describe('step 1, the review', () => {
 
   it('says the owner will be asked to sign in again, not by the provider being turned on', async () => {
     await toStepOne('set_up_mail_sign_in')
-    expect(screen.getByText('Your sign-in provider will ask you to sign in again.')).toBeTruthy()
+    expect(screen.getByText('Your sign-in provider will open for a new sign-in.')).toBeTruthy()
   })
 
   it('adds one quiet line when another owner has a code, naming nobody', async () => {
@@ -215,7 +215,7 @@ describe('steps 2 to 4', () => {
     expect(screen.getByRole('heading', { name: 'Microsoft is on' })).toBeTruthy()
     // The page is read again only once the codes are saved.
     expect(onChanged).not.toHaveBeenCalled()
-    press('I have saved them')
+    press('I saved them')
     expect(onChanged).toHaveBeenCalled()
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   })
@@ -368,7 +368,7 @@ describe('a new phone', () => {
     await screen.findByText('aaaa-1111')
     // The recovery code turns nothing on.
     expect(api.turnOnDraft).not.toHaveBeenCalled()
-    press('I have saved them')
+    press('I saved them')
     expect(await screen.findByLabelText('Code from your authenticator app')).toBeTruthy()
   })
 
@@ -472,9 +472,7 @@ describe('an authenticator the account already has', () => {
   it('asks for its code, shows no key, and closes when the connection is on', async () => {
     api.turnOnDraft.mockResolvedValue({ connection: { id: 'c1' }, authenticator_activated: true })
     await toCode()
-    expect(
-      screen.getByRole('heading', { name: 'Enter a code from your authenticator app' })
-    ).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Enter your authenticator app code' })).toBeTruthy()
     expect(screen.queryByText('ABC')).toBeNull()
     turnOn()
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())

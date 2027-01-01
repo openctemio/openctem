@@ -451,7 +451,7 @@ export function TurnOnDialog({
                         <p>
                           {t(
                             'settings.ssoSetup.own.signin',
-                            '{provider} will ask you to sign in again.',
+                            '{provider} will open for a new sign-in.',
                             { provider: signInWith }
                           )}
                         </p>

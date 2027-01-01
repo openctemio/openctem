@@ -2332,7 +2332,7 @@ func (s *AuthService) tellFirstPassword(ctx context.Context, u *userdom.User) {
 			Audience:         notificationdom.AudienceUser,
 			AudienceID:       &uid,
 			NotificationType: notificationdom.TypeSystemAlert,
-			Title:            "A password was set on your account",
+			Title:            "Your account now has a password",
 			Body:             "If this was not you, contact your administrator at once.",
 			Message:          notificationdom.Msg("account.first_password"),
 			Severity:         notificationdom.SeverityMedium,
