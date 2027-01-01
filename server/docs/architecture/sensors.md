@@ -837,7 +837,10 @@ the platform admin console (RFC-022); on the tenant plane they do not exist:
   admins. Pause, resume, retire: super admin, reason, route-level step-up,
   critical audit row written before the status change (no row, no change) (`shared_sensor.paused|resumed|retired`); the status update is
   guarded by `scope = 'instance'` and a retired sensor cannot be resumed
-  (409). Pause leaves held jobs to finish (drain); retire is a revoke.
+  (409). Pause stops a sensor at once: every request but its heartbeat and
+  hello is refused, so it gets no job, the results of the jobs it holds are not
+  stored and their leases are not renewed; those jobs return to the queue when
+  the lease ends. Retire is a revoke.
 - **Egress addresses.** Console > Scanning > Platform scanning, "Egress
   addresses" (`GET/PUT /api/v1/admin/settings/shared-sensors/egress`,
   `platform_settings['shared_sensors_egress']`): IP addresses or CIDR ranges

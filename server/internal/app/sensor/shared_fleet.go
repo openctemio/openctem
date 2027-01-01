@@ -234,9 +234,10 @@ func (s *SharedFleetService) JobDetails(ctx context.Context, jobID shared.ID, c 
 	return out, nil
 }
 
-// Pause stops a shared sensor from taking new jobs: its heartbeat answers
-// pause; jobs it holds run to the end (drain). The caller checked the role
-// and the step-up.
+// Pause stops a shared sensor at once: its heartbeat answers paused and every
+// other job request is refused, so the results of the jobs it holds are not
+// stored. Those jobs return to the queue when their lease ends. The caller
+// checked the role and the step-up.
 func (s *SharedFleetService) Pause(ctx context.Context, id shared.ID, c AdminChange) error {
 	return s.setStatus(ctx, id, "disabled", "Paused by the instance administrator: "+strings.TrimSpace(c.Reason), ActionSharedSensorPaused, c)
 }

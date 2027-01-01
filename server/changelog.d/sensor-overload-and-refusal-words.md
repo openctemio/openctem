@@ -9,4 +9,8 @@
   not valid.
 - The message for internal targets names the current command for the sensor's
   host.
-- Docs: none (interface and message wording; no setting or behaviour changes)
+- The platform console no longer says that a paused platform sensor finishes
+  its running jobs: a pause stops it at once, the results of those jobs are
+  refused and the jobs may have to run again.
+- Docs: server/docs/architecture/sensors.md says what a pause does; the rest is
+  interface and message wording (no setting or behaviour changes)
