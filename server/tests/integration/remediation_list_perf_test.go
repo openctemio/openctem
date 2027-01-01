@@ -82,6 +82,11 @@ func TestRemediationListPerf(t *testing.T) {
 		SELECT $1, $2, id FROM p_asset WHERE n <= 1000`, r.member.String(), tenant)
 	require.NoError(t, tx.Commit())
 
+	// A running platform has statistics for its tables; a bulk seed has
+	// none until they are analyzed.
+	for _, tb := range []string{"findings", "assets", "asset_repositories", "remediation_tasks", "remediation_task_members"} {
+		r.exec(`ANALYZE ` + tb)
+	}
 	// The recompute fills the columns, as it does on a running platform.
 	ids := []shared.ID{}
 	rows, err := r.db.Query(`SELECT id FROM remediation_tasks WHERE tenant_id = $1`, tenant)
