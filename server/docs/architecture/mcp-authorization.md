@@ -646,7 +646,7 @@ not part of the record. Specification: [`../specs/ai-acts.md`](../specs/ai-acts.
 | Routes | `POST /api/v1/ai-work/runs/{id}/undo` (`handler/ai_undo_handler.go`): the person's signed-in session only, no API key or application token, no module or AI gate. Tool `undo_change` (`handler/mcp_undo.go`): only the changes of the connection that calls it |
 | Which records | those of the caller's organization and person, at most 200 per call, not older than 30 days (`app/finding/ai_undo.go`) |
 | Rights | read again before each finding: the person may still work on it and holds the right that change needs |
-| What is put back | the recorded status, assignee and tags, only while the finding still holds what the change left; otherwise it stays |
+| What is put back | the recorded status, assignee and tags, only while the finding still holds what the change left (an acceptance end moved since counts); otherwise it stays. The status takes the acceptance end with it; a decision taken again on a closed finding is not undoable |
 | Write | `vulnerability.WithAIUndo`: the findings write locks the finding, marks the record (`undone_at`, `undone_by`) and writes, in one transaction. A record already marked rolls the write back |
 
 Specification: [`../specs/ai-acts.md`](../specs/ai-acts.md), R27 to R32. The console has no button for it yet.

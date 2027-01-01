@@ -6,7 +6,8 @@
   also works while AI is turned off.
 - A finding somebody has changed since stays as it is, and the answer says who
   and when. Rights are checked again for each finding.
-- `update_findings` and `report_fix` now answer with a `change_id` for each
-  finding changed and the `run_id`.
+- `update_findings`, `report_fix` and a `propose_finding_status` decision applied
+  at once now answer with a `change_id` for each finding changed and the
+  `run_id`.
 - A migration adds two columns to `mcp_ai_changes`.
 - Docs: server/docs/specs/ai-acts.md, server/docs/architecture/mcp-authorization.md, server/docs/architecture/mcp-server.md
