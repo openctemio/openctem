@@ -91,6 +91,16 @@ describe('TaskPlace', () => {
     expect(document.querySelector('[data-slot="task-place-file"]')?.textContent).toBe('token.ts:42')
   })
 
+  // A repository name cut while there is room, or before the folders are, makes
+  // rows of different repositories look the same.
+  it('cuts the folders before the repository name, and neither while there is room', () => {
+    render(<TaskPlace place={inCode} />)
+    const [head, dir] = Array.from(line()?.children ?? [])
+    expect(head.className).not.toMatch(/max-w-\[|\bshrink-0\b/)
+    expect(head.className).toContain('truncate')
+    expect(dir.className).toContain('shrink-[999]')
+  })
+
   it('says a key looks like a sample, without hiding the place', () => {
     render(<TaskPlace place={{ ...inCode, sample_key: true }} />)
     expect(screen.getByText('Looks like a sample key')).toBeInTheDocument()
