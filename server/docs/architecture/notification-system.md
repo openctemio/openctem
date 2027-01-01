@@ -962,6 +962,20 @@ metadata): the headline says "N new addresses on a shared provider edge",
 not "internet-facing assets", and the message says the names that resolve
 to them are the organization's assets, not the addresses.
 
+**The notice follows what each reader may see.** The assets a notice stands
+for are stored with it (`notification_assets`). The inbox, the unread count and
+the real-time push are built per reader and per asset: title, body, counts and
+link name only the assets inside the reader's data scope, and a reader who may
+see none of them gets no notice. A notice stored without its assets is shown
+only to readers with no data scope. Assets still waiting for review are worded
+as "to review", not as the organization's new assets. The `new_asset` channel
+event carries the asset ids, so delivery is limited by the same program
+visibility rules, and restricted assets are sent apart from the others.
+
+**Owners.** When an asset has a primary or secondary owner (a person or a
+team), that owner also gets an in-app notice about their own assets, under the
+same preferences as any other notice.
+
 ### Grouped alerts
 
 A channel does not get one message per finding event. Events of the same
@@ -1225,7 +1239,8 @@ covers the asset. A notification about a **remediation task**
 (`resource_type = remediation_task`) follows the rule that decides who can open
 the task: the reader must be able to read at least one of its active member
 findings. The same predicate runs in all three paths, so a task title never
-reaches a member outside the task's scope.
+reaches a member outside the task's scope. A notice about a list of assets is
+described under [Asset discovery notices](#asset-discovery-notices).
 
 ### Task owner notices
 

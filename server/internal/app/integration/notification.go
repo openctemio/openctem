@@ -8,6 +8,7 @@ import (
 
 	"github.com/openctemio/openctem/server/internal/app/datascope"
 	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
+	"github.com/openctemio/openctem/server/pkg/domain/notification/assetnotice"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/pagination"
@@ -93,8 +94,63 @@ func (s *NotificationService) ListNotifications(
 		s.logger.Error("failed to list notifications", "tenant_id", tenantID, "user_id", userID, "error", err)
 		return pagination.Result[*notificationdom.Notification]{}, fmt.Errorf("list notifications: %w", err)
 	}
+	if result.Data, err = s.narrowAssetSets(ctx, tenantID, scope, result.Data); err != nil {
+		s.logger.Error("failed to narrow asset notices", "tenant_id", tenantID, "user_id", userID, "error", err)
+		return pagination.Result[*notificationdom.Notification]{}, fmt.Errorf("list notifications: %w", err)
+	}
 
 	return result, nil
+}
+
+// narrowAssetSets gives a reader with a data scope the notices about several
+// assets built from the ones they may see. One with none is left out.
+func (s *NotificationService) narrowAssetSets(
+	ctx context.Context, tenantID shared.ID, scope *shared.DataScope, items []*notificationdom.Notification,
+) ([]*notificationdom.Notification, error) {
+	if scope == nil {
+		return items, nil
+	}
+	var ids []notificationdom.ID
+	for _, n := range items {
+		if n.IsAssetSet() {
+			ids = append(ids, n.ID())
+		}
+	}
+	if len(ids) == 0 {
+		return items, nil
+	}
+	visible, err := s.repo.VisibleNoticeAssets(ctx, tenantID, ids, scope)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*notificationdom.Notification, 0, len(items))
+	for _, n := range items {
+		if n.IsAssetSet() {
+			assets := visible[n.ID()]
+			if len(assets) == 0 {
+				continue
+			}
+			narrowAssetSet(n, assets)
+		}
+		out = append(out, n)
+	}
+	return out, nil
+}
+
+// narrowAssetSet rewrites an asset-set notice from the assets one reader may
+// see: text, count and, when only one is left, the link.
+func narrowAssetSet(n *notificationdom.Notification, assets []notificationdom.NoticeAsset) {
+	compose := assetnotice.Compose
+	if n.Audience() != notificationdom.AudienceAll {
+		compose = assetnotice.ComposeOwned
+	}
+	t := compose(assets)
+	url, resourceID := n.URL(), (*shared.ID)(nil)
+	if len(assets) == 1 {
+		id := assets[0].AssetID
+		resourceID, url = &id, noticeURL("/assets/"+id.String(), n.TenantID())
+	}
+	n.Narrow(t.Title, t.Body, t.Message, url, resourceID)
 }
 
 // GetUnreadCount returns the number of unread notifications for a user.
@@ -334,6 +390,10 @@ func (s *NotificationService) pushWebSocket(ctx context.Context, n *notification
 	if s.wsHub == nil {
 		return
 	}
+	if n.IsAssetSet() {
+		s.pushAssetSet(ctx, n)
+		return
+	}
 
 	recipients, err := s.repo.ListRecipients(ctx, n)
 	if err != nil {
@@ -344,6 +404,26 @@ func (s *NotificationService) pushWebSocket(ctx context.Context, n *notification
 		return
 	}
 
+	s.broadcast(n, recipients)
+}
+
+// pushAssetSet pushes a notice about several assets: each group of readers
+// gets the text of the assets they may see.
+func (s *NotificationService) pushAssetSet(ctx context.Context, n *notificationdom.Notification) {
+	viewers, err := s.repo.AssetSetViewers(ctx, n)
+	if err != nil {
+		s.logger.Error("failed to resolve asset notice viewers",
+			"tenant_id", n.TenantID(), "notification_id", n.ID(), "error", err)
+		return
+	}
+	for _, v := range viewers {
+		own := *n
+		narrowAssetSet(&own, v.Assets)
+		s.broadcast(&own, v.UserIDs)
+	}
+}
+
+func (s *NotificationService) broadcast(n *notificationdom.Notification, recipients []shared.ID) {
 	payload := map[string]interface{}{
 		"type":     "notification",
 		"id":       n.ID().String(),
