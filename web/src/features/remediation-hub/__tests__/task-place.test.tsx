@@ -65,7 +65,11 @@ describe('TaskPlace', () => {
       { asset_name: 'web-01.example.test', assets: 1, files: 0 },
       'web-01.example.test',
     ],
-    ['many files of one asset', { asset_name: 'payments-api', assets: 1, files: 4 }, 'payments-api, 4 files'],
+    [
+      'many files of one asset',
+      { asset_name: 'payments-api', assets: 1, files: 4 },
+      'payments-api, 4 files',
+    ],
     [
       'many assets',
       { asset_name: 'web-01.example.test', assets: 40, files: 0 },
@@ -84,9 +88,7 @@ describe('TaskPlace', () => {
 
   it('keeps the file name when the path is cut', () => {
     render(<TaskPlace place={inCode} />)
-    expect(document.querySelector('[data-slot="task-place-file"]')?.textContent).toBe(
-      'token.ts:42'
-    )
+    expect(document.querySelector('[data-slot="task-place-file"]')?.textContent).toBe('token.ts:42')
   })
 
   it('says a key looks like a sample, without hiding the place', () => {

@@ -274,7 +274,7 @@ func TestRemediationTaskPlace_OneQueryPerPage(t *testing.T) {
 
 	r.exec(`ANALYZE findings`)
 	r.exec(`ANALYZE remediation_task_members`)
-	rows, err := r.db.Query("EXPLAIN (ANALYZE, BUFFERS) "+last.text, last.args...)
+	rows, err := r.db.QueryContext(context.Background(), "EXPLAIN (ANALYZE, BUFFERS) "+last.text, last.args...)
 	require.NoError(t, err)
 	defer func() { _ = rows.Close() }()
 	for rows.Next() {

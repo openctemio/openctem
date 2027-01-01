@@ -374,7 +374,9 @@ export function EditTaskDialog({
             />
           </div>
           <div className="space-y-1">
-            <Label htmlFor="edit-task-description">{t('remediationHub.edit.descriptionField')}</Label>
+            <Label htmlFor="edit-task-description">
+              {t('remediationHub.edit.descriptionField')}
+            </Label>
             <Textarea
               id="edit-task-description"
               value={description}

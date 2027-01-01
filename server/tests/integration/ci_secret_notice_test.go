@@ -83,7 +83,12 @@ func (r *secretRig) member(roleID string) shared.ID {
 	r.t.Helper()
 	id := shared.NewID()
 	r.exec(`INSERT INTO users (id, email, name) VALUES ($1, $2, 'p')`, id.String(), id.String()+"@acme.test")
-	r.exec(`INSERT INTO tenant_members (user_id, tenant_id, role) VALUES ($1, $2, 'member')`, id.String(), r.tenant.String())
+	// The owner role is given only to somebody whose membership is an owner's.
+	membership := "member"
+	if roleID == roleOwnerID {
+		membership = "owner"
+	}
+	r.exec(`INSERT INTO tenant_members (user_id, tenant_id, role) VALUES ($1, $2, $3)`, id.String(), r.tenant.String(), membership)
 	if roleID != "" {
 		r.exec(`INSERT INTO user_roles (user_id, tenant_id, role_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`, id.String(), r.tenant.String(), roleID)
 	}

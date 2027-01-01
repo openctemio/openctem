@@ -91,7 +91,7 @@ func (s *TaskService) tellOwner(ctx context.Context, tenantID, user shared.ID, i
 	first := ids[0]
 	p := notificationdom.NotificationParams{
 		TenantID: tenantID, Audience: notificationdom.AudienceUser, AudienceID: &user,
-		NotificationType: notificationdom.TypeRemediationTask, Severity: "info",
+		NotificationType: notificationdom.TypeRemediationTask, Severity: notificationdom.SeverityInfo,
 		ResourceType: string(auditdom.ResourceTypeRemediationTask), ResourceID: &first, ActorID: actor,
 	}
 	if len(ids) == 1 {

@@ -128,6 +128,8 @@ func TestSeverityFilter_EveryEventTypeIsClassified(t *testing.T) {
 		EventTypeCIGateReopened:       true,
 		EventTypeCINewRepositoryGroup: true,
 		EventTypeCITokenRefusals:      true,
+		// Constant "high" set by the scan's new-secrets notice.
+		EventTypeCISecretFound: true,
 	}
 
 	// Severity describes a finding/exposure, so the operator's filter is real.

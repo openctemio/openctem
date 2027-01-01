@@ -93,10 +93,10 @@ func secretFoundAlert(run *cirun.Run, n int) AdminAlert {
 		Severity:  notificationdom.SeverityHigh,
 		Title:     title,
 		Body:      body,
-		Message:   notificationdom.Msg(secretFoundCode, "repository", run.Repository, "count", n),
+		Message:   notificationdom.Msg(secretFoundCode, metaRepository, run.Repository, "count", n),
 		URL:       "/findings?asset_id=" + url.QueryEscape(id.String()) + "&finding_type=secret",
 		Aggregate: repositoryResource, AggregateID: &id,
-		Metadata:  map[string]any{"repository": run.Repository, "count": n},
+		Metadata:  map[string]any{metaRepository: run.Repository, "count": n},
 		ListMerge: mergeSecretNotices,
 	}
 }
@@ -115,10 +115,10 @@ func mergeSecretNotices(existing, incoming *notificationdom.Message) (*notificat
 	if existing == nil || incoming == nil || existing.Code != secretFoundCode || incoming.Code != secretFoundCode {
 		return nil, "", "", fmt.Errorf("%w: not the same notice", shared.ErrValidation)
 	}
-	repository, _ := incoming.Params["repository"].(string)
+	repository, _ := incoming.Params[metaRepository].(string)
 	n := messageCount(existing) + messageCount(incoming)
 	title, body := secretFoundText(repository, n)
-	return notificationdom.Msg(secretFoundCode, "repository", repository, "count", n), title, body, nil
+	return notificationdom.Msg(secretFoundCode, metaRepository, repository, "count", n), title, body, nil
 }
 
 // messageCount reads the count of a message, a float64 once it was stored.
