@@ -630,8 +630,30 @@ func (h *MCPHandler) listFindings(ctx context.Context, tenantID string, a findin
 	if note := h.searchNote(ctx, spec); note != "" {
 		meta["search_note"] = note
 	}
+	if u := h.findingsListURL(a, tenantID); u != "" && middleware.IsDelegatedCredential(ctx) {
+		meta["console_url"] = u
+	}
 	h.noteScope(ctx, tenantID, meta)
 	return untrustedResult(map[string]any{"findings": out}, meta), nil
+}
+
+// findingsListURL is the Findings page with the filter of a, where the person
+// goes on with the list and exports it. "" when the page cannot show the same.
+func (h *MCPHandler) findingsListURL(a findingListArgs, tenantID string) string {
+	q, err := a.values()
+	if err != nil || strings.TrimSpace(a.View) != "" {
+		return ""
+	}
+	q.Del("page")
+	q.Del("per_page")
+	if f := strings.TrimSpace(a.Filter); f != "" {
+		q.Set("fq", f)
+	}
+	path := findingsPage(q)
+	if path == "" {
+		return ""
+	}
+	return h.consoleURL(path, tenantID)
 }
 
 // The words a model reads beside a total that stopped counting, so it never
