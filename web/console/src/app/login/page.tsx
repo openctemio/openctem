@@ -23,10 +23,7 @@ import { adminErrorMessage } from '@console/features/admin-console/components/to
 import { SecondFactorStep } from '@console/features/admin-console/components/second-factor-step'
 import { IdPSignInButton } from '@console/features/admin-console/components/idp-sign-in-button'
 import { TurnstileWidget } from '@/features/auth/components/turnstile-widget'
-import {
-  useAuthProviders,
-  useEmailUnavailable,
-} from '@/features/auth/api/use-auth-providers'
+import { useAuthProviders, useEmailUnavailable } from '@/features/auth/api/use-auth-providers'
 import { useAttempt } from '@/features/auth/hooks/use-attempt'
 import { useTypedEarly } from '@/features/auth/hooks/use-typed-early'
 import { nextFromLocation } from '@console/features/admin-console/lib/console-navigation'

@@ -412,9 +412,7 @@ export function LoginForm({
       if (result.code === 'INVALID_CREDENTIALS') setPasswordRefused(true)
       // Every account's refusal says it, so it tells nobody whether this one is
       // locked, and the person with the right password learns why it may fail.
-      setFailure(
-        result.code === 'INVALID_CREDENTIALS' ? `${text} ${t(lockHintKey)}` : text
-      )
+      setFailure(result.code === 'INVALID_CREDENTIALS' ? `${text} ${t(lockHintKey)}` : text)
     }
   }
 

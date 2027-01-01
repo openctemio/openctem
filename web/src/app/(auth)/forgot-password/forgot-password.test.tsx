@@ -24,7 +24,11 @@ describe('forgot password', () => {
 
   it('says after sending that a link asked for a few minutes ago still serves', async () => {
     vi.mocked(useEmailUnavailable).mockReturnValue(false)
-    vi.mocked(forgotPasswordAction).mockResolvedValueOnce({ success: true, message: 'ok' })
+    vi.mocked(forgotPasswordAction).mockResolvedValueOnce({
+      success: true,
+      message: 'ok',
+      data: null,
+    })
     render(<ForgotPasswordPage />)
     fireEvent.change(screen.getByLabelText(/email/i), { target: { value: 'a@example.com' } })
     fireEvent.click(screen.getByRole('button', { name: /send reset link/i }))
