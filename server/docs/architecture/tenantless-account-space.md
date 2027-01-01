@@ -40,18 +40,23 @@ sequenceDiagram
     A-->>W: spend refresh token, successor in the family, tenant access token 15 min
 ```
 
-Lockout (`user.LockoutAfter`, `user_repository.go`): the Nth consecutive
-failure (`AUTH_MAX_LOGIN_ATTEMPTS`, 5) locks for `AUTH_LOCKOUT_DURATION`
-(15 min); each further run of N failures doubles the lock, capped at 24 h.
-Wrong TOTP, step-up and password-change attempts share the counter. A complete
-sign-in, a new password or an unlock clears it. Failures also age
+Wrong tries are counted by place (`user.Door`, `user_signin_doors.go`, table
+`sign_in_doors`): a known browser (signed cookie), a network a sign-in completed
+from, and one shared place for all others, whose count is on the account row
+(`users.failed_login_attempts`). In one place the Nth consecutive failure
+(`AUTH_MAX_LOGIN_ATTEMPTS`, 5) pauses it for `AUTH_LOCKOUT_DURATION` (15 min);
+each further run of N failures doubles the pause, capped at 24 h
+(`user.LockoutAfter`). The shared place has four times the limit and the pause.
+Second-step codes from unknown places and checks made while signed in have counts
+of their own. A completed sign-in clears the count of its place, not the shared
+one; a new password or an unlock clears all. Failures also age
 (`user.AgedFailures`): each 24 hours without a counted failure and without a
-lock take away one run of N, so four old mistakes and one new one do not lock,
-while waiting earns a guesser no more guesses than the longest lock allows. A
-try during a lock is refused whatever was typed; it counts nothing, moves no
-lock and delays no ageing. Ageing, counting and locking are one UPDATE on the
-database's clock, and a try during a lock runs the same one
-([spec](../specs/sign-in-with-the-right-password.md)). A locked account still answers
+pause take away one run, so four old mistakes and one new one do not pause,
+while waiting earns a guesser no more guesses than the longest pause allows. A
+try during a pause is refused whatever was typed; it counts nothing, moves no
+end and delays no ageing. Counting and pausing are one statement on the
+database's clock
+([spec](../specs/sign-in-with-the-right-password.md)). A paused sign-in still answers
 `INVALID_CREDENTIALS` on `/login`, the right password included: that answer
 must not tell a guesser which guess was right or that the address has an
 account. At every refused password the sign-in page adds, for every address
