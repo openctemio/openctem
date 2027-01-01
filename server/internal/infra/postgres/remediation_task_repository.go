@@ -1162,13 +1162,18 @@ func (r *RemediationTaskRepository) StaleTasksForPlatform(ctx context.Context, l
 // TaskPlaces reads the place of every task in one statement. The conditions
 // (organization, data scope, pentest member rule) apply before the first
 // finding is chosen and before assets and files are counted.
-func (r *RemediationTaskRepository) TaskPlaces(ctx context.Context, tenantID shared.ID, taskIDs []shared.ID, scope *shared.DataScope) (map[shared.ID]remediation.TaskPlace, error) {
+func (r *RemediationTaskRepository) TaskPlaces(ctx context.Context, tenantID shared.ID, taskIDs []shared.ID, scope *shared.DataScope, held bool) (map[shared.ID]remediation.TaskPlace, error) {
 	out := make(map[shared.ID]remediation.TaskPlace, len(taskIDs))
 	if len(taskIDs) == 0 {
 		return out, nil
 	}
 	args := []any{tenantID.String(), pq.Array(rtIDStrings(taskIDs))}
-	cond, args := taskViewScopeCond("f.asset_id", "f.id", scope, args)
+	findingExpr := ""
+	if held {
+		// Holding a task also opens the place of its findings.
+		findingExpr = "f.id"
+	}
+	cond, args := taskViewScopeCond("f.asset_id", findingExpr, scope, args)
 	rows, err := r.db.QueryContext(ctx, `WITH m AS (
 		SELECT tm.task_id, f.id, f.asset_id, COALESCE(a.name, '') AS asset_name, COALESCE(f.file_path, '') AS file_path,
 			COALESCE(f.start_line, 0) AS line, f.sla_deadline,

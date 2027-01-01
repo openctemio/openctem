@@ -94,7 +94,7 @@ type TaskRepository interface {
 	ScopedCounts(ctx context.Context, tenantID shared.ID, taskIDs []shared.ID, scope *shared.DataScope) (map[shared.ID]TaskCounts, error)
 	// TaskPlaces is where each task's work is, over the primary members the
 	// caller may see. A task with none has no entry.
-	TaskPlaces(ctx context.Context, tenantID shared.ID, taskIDs []shared.ID, scope *shared.DataScope) (map[shared.ID]TaskPlace, error)
+	TaskPlaces(ctx context.Context, tenantID shared.ID, taskIDs []shared.ID, scope *shared.DataScope, held bool) (map[shared.ID]TaskPlace, error)
 	ListMembers(ctx context.Context, tenantID, taskID shared.ID, f MemberFilter, page pagination.Pagination) (pagination.Result[TaskMember], error)
 	ListEvents(ctx context.Context, tenantID, taskID shared.ID, page pagination.Pagination) (pagination.Result[TaskEvent], error)
 	FindingStatuses(ctx context.Context, tenantID shared.ID, ids []shared.ID) (map[shared.ID]string, error)
