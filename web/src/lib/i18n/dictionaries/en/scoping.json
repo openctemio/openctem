@@ -274,7 +274,7 @@
   "scoping.next.owners.why": "The owner is who fixes its findings.",
   "scoping.next.scope.action": "Add",
   "scoping.next.scope.title": "Add what you own",
-  "scoping.next.scope.why": "Scans run only on what is in scope.",
+  "scoping.next.scope.why": "Add the domains and addresses you own, so scans test them fully.",
   "scoping.next.services.action": "Link",
   "scoping.next.services.title": "{n, plural, one {Link assets to # service} other {Link assets to # services}}",
   "scoping.next.services.why": "A service raises priority only on its linked assets.",

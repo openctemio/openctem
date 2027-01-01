@@ -136,6 +136,11 @@ describe('nextStep', () => {
     expect(step(done)).toMatchObject({ key: 'done', action: { href: '/cycles/c1' } })
   })
 
+  it('does not claim that scans run only on what is in scope', () => {
+    const why = step({ ...LIVE, boundary: { ...LIVE.boundary, targets: 0 } }).why
+    expect(why).toBe('Add the domains and addresses you own, so scans test them fully.')
+  })
+
   it('skips a rule whose module is off', () => {
     const off = (m: string) => m !== 'scope_config' && m !== 'ctem_cycles'
     const sum = { ...LIVE, boundary: { ...LIVE.boundary, targets: 0 } }

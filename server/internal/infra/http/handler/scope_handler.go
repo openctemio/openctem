@@ -40,6 +40,8 @@ type ScopeHandler struct {
 	coverage  ScopeCoverage
 	// proofPolicy is the platform's proof requirement (read-only view).
 	proofPolicy ScopeProofPolicy
+	// notDecided is the Not decided mode per sensor kind (read-only view).
+	notDecided  NotDecidedReader
 	actors      MemberNamer
 	sweeper     DiscoverySweeper
 	waitStarter ScopeWaitStarter
@@ -1930,9 +1932,11 @@ type CheckScopeRequest struct {
 
 // ScopeCheckVia is what authorizes an allowed target.
 type ScopeCheckVia struct {
-	// Kind: scope_target (the active entry that authorizes it) or internal
-	// (a private target, zone-gated). Only active entries authorize: seed
-	// and verified_domain are never sent (kept in the enum for old clients).
+	// Kind: scope_target (the active entry that authorizes it), internal
+	// (a private target, zone-gated) or undecided (no entry covers a public
+	// target: the Not decided setting lets the job through). Only active
+	// entries authorize: seed and verified_domain are never sent (kept in
+	// the enum for old clients).
 	Kind    string `json:"kind"`
 	ID      string `json:"id,omitempty"`
 	Pattern string `json:"pattern,omitempty"`
@@ -2121,7 +2125,7 @@ func (h *ScopeHandler) CheckScope(w http.ResponseWriter, r *http.Request) {
 			} else if ok {
 				item.Via = &ScopeCheckVia{Kind: v.Kind, ID: v.ID, Pattern: v.Pattern, Proof: v.Proof}
 			} else {
-				item.Via = &ScopeCheckVia{Kind: "internal"}
+				item.Via = uncoveredVia(res.Target)
 			}
 			if res.ZoneID != "" {
 				item.Zone = &ScopeCheckZone{ID: res.ZoneID, Name: res.ZoneName}
@@ -2175,6 +2179,19 @@ func (h *ScopeHandler) CheckScope(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(out)
+}
+
+// uncoveredVia says why a target no entry covers was let through: private
+// and internal names go by their scan zone; a public name or address is
+// Not decided. Anything else (an identifier) gets no reason.
+func uncoveredVia(target string) *ScopeCheckVia {
+	switch {
+	case scopedom.InternalName(target):
+		return &ScopeCheckVia{Kind: "internal"}
+	case scopedom.NeedsAuthority(target):
+		return &ScopeCheckVia{Kind: "undecided"}
+	}
+	return nil
 }
 
 // scanCaller reports whether the caller may create or start scans: only

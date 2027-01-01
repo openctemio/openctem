@@ -732,3 +732,43 @@ func TestScopeCheck_ScopeOnlyWithoutScanPermission_DB(t *testing.T) {
 		}
 	}
 }
+
+// An allowed target no entry covers is said to be what it is: a private
+// target goes through its scan zone, a public one is Not decided.
+func TestScopeCheck_UncoveredAllowedKind_DB(t *testing.T) {
+	db, ctx := openScopingTestDB(t)
+	tenantID := seedHandlerTenant(ctx, t, db)
+	pg := &postgres.DB{DB: db}
+	svc := scopeapp.NewService(postgres.NewScopeTargetRepository(pg), postgres.NewScopeExclusionRepository(pg), postgres.NewAssetRepository(pg), logger.NewNop())
+	h := NewScopeHandler(svc, validator.New(), logger.NewNop())
+	h.SetDryRun(fakeDryRun{results: []scansvc.DryRunResult{
+		{Target: "10.20.30.40", Allowed: true},
+		{Target: "build.corp.internal", Allowed: true},
+		{Target: "stray.example", Allowed: true},
+		{Target: "arn:aws:s3:::bucket", Allowed: true},
+	}}, fakeCoverage{})
+
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/api/v1/scope/check",
+		strings.NewReader(`{"targets":["10.20.30.40","build.corp.internal","stray.example","arn:aws:s3:::bucket"]}`))
+	c := context.WithValue(req.Context(), middleware.TenantIDKey, tenantID)
+	c = context.WithValue(c, middleware.IsAdminKey, true)
+	rec := httptest.NewRecorder()
+	h.CheckScope(rec, req.WithContext(c))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
+	}
+	var out CheckScopeResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"10.20.30.40": "internal", "build.corp.internal": "internal", "stray.example": "undecided", "arn:aws:s3:::bucket": ""}
+	for _, r := range out.Results {
+		kind := ""
+		if r.Via != nil {
+			kind = r.Via.Kind
+		}
+		if !r.Allowed || kind != want[r.Target] {
+			t.Errorf("%s: allowed %v, kind %q, want %q", r.Target, r.Allowed, kind, want[r.Target])
+		}
+	}
+}
