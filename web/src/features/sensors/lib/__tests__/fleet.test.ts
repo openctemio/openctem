@@ -410,3 +410,26 @@ describe('groupSensors', () => {
     expect(g[0].zone?.ranges).toEqual(['203.0.113.0/24'])
   })
 })
+
+const pressed = (level: string, seconds: number, fresh = true) =>
+  ({
+    capacity: null,
+    reported_at: ago(5),
+    fresh,
+    resources: { pressure: { level, level_seconds: seconds } },
+  }) as unknown as Sensor['load']
+
+describe('a host overloaded for ten minutes', () => {
+  const kinds = (load: Sensor['load']) =>
+    summarizeFleet([sensor({ load })], { now: NOW, channel: { products: [] } }).attentionKinds
+
+  it('counts as needing attention', () => {
+    expect(kinds(pressed('overloaded', 600))).toEqual(['overloaded'])
+  })
+
+  it('does not count a short spike, a busy host or an old report', () => {
+    expect(kinds(pressed('overloaded', 599))).toEqual([])
+    expect(kinds(pressed('elevated', 3600))).toEqual([])
+    expect(kinds(pressed('overloaded', 3600, false))).toEqual([])
+  })
+})

@@ -30,6 +30,15 @@ const zone = (target: string, resolved?: string[]): ApiScopeCheckResult => ({
 })
 
 describe('groupRefusals', () => {
+  it.each([
+    ['zone_sensor_no_private', 'sensorPrivate'],
+    ['zone_sensor_new', 'sensorNew'],
+    ['ambiguous_zone', 'zoneChoice'],
+  ])('gives %s its own group', (code, kind) => {
+    expect(isKnownRefusalCode(code)).toBe(true)
+    expect(refusalKind(code)).toBe(kind)
+  })
+
   it('groups 281 refusals into a few decisions, one per reason, with counts', () => {
     const results = [
       ...Array.from({ length: 212 }, (_, i) => proof(`h${i}.example.com`, 'example.com')),

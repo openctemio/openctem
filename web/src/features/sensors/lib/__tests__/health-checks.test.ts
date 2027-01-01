@@ -345,3 +345,33 @@ describe('sensorHealthChecks', () => {
     expect(byKey(sensorHealthChecks(sensor({ config_health: 'ok' }), ctx)).setup).toBeUndefined()
   })
 })
+
+const pressed = (level: string, seconds: number, fresh = true) =>
+  ({
+    capacity: null,
+    reported_at: ago(5),
+    fresh,
+    resources: { pressure: { level, level_seconds: seconds } },
+  }) as unknown as Sensor['load']
+
+describe('host load check', () => {
+  const overload = (load?: Sensor['load']) =>
+    sensorHealthChecks(sensor({ load }), ctx).find((c) => c.key === 'overload')
+
+  it('warns once the host has been overloaded for ten minutes', () => {
+    expect(overload(pressed('overloaded', 600))).toMatchObject({
+      status: 'warning',
+      label: 'Host load',
+      text: 'The host has been overloaded for 10m. New jobs wait until it has room. Stop other programs on the host, or add a sensor.',
+    })
+  })
+
+  it.each([
+    ['no report', undefined],
+    ['a busy host', pressed('elevated', 3600)],
+    ['a short spike', pressed('overloaded', 599)],
+    ['an old report', pressed('overloaded', 3600, false)],
+  ])('says nothing for %s', (_, load) => {
+    expect(overload(load)).toBeUndefined()
+  })
+})

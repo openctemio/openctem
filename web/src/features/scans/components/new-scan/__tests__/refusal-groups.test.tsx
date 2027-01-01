@@ -38,6 +38,8 @@ vi.mock('@/features/attack-surface/components/easm-verify-domain-dialog', () => 
 }))
 
 const { RefusalGroups, ReadinessLine, GROUP_EXAMPLES } = await import('../refusal-groups')
+const { I18nProvider } = await import('@/context/i18n-provider')
+const { loadDictionary } = await import('@/lib/i18n')
 const { RoutingNote } = await import('../review-step')
 type Result = import('@/features/scope').ApiScopeCheckResult
 
@@ -318,5 +320,56 @@ describe('zone refusals of a private range', () => {
     )
     expect(screen.getByText('Blocked by a rule added later.')).toBeInTheDocument()
     expect(screen.queryByText('Not a valid target')).not.toBeInTheDocument()
+  })
+})
+
+describe('refusals that need a sensor or a zone choice, in Vietnamese', () => {
+  const refused = (code: string, fix: { action: string; id?: string }): Result => ({
+    target: `${code}.example.com`,
+    allowed: false,
+    code,
+    message:
+      "No sensor of this target's scan zone allows private targets. Set SENSOR_ALLOW_PRIVATE_TARGETS=1.",
+    fixes: [fix],
+    remedies: [{ action: 'remove' }],
+  })
+
+  it('says each one in plain words, with the next step before removing', async () => {
+    await loadDictionary('vi')
+    render(
+      <I18nProvider locale="vi">
+        <RefusalGroups
+          results={[
+            refused('zone_sensor_no_private', { action: 'allow_private_targets', id: 'sen-1' }),
+            refused('zone_sensor_new', { action: 'trust_sensor', id: 'sen-2' }),
+            refused('ambiguous_zone', { action: 'pick_zone' }),
+          ]}
+          onRemove={vi.fn()}
+          onRecheck={vi.fn()}
+        />
+      </I18nProvider>
+    )
+    const groups = await screen.findByTestId('refusal-groups')
+    expect(groups.textContent).not.toMatch(/SENSOR_|Hãy bỏ chúng|\bthe\b/i)
+
+    const host = screen.getByTestId('refusal-group-sensorPrivate')
+    expect(host).toHaveTextContent('sudo touch /etc/openctem/allow-private')
+    expect(within(host).getByRole('link', { name: 'Mở sensor' })).toHaveAttribute(
+      'href',
+      '/sensors?sensor=sen-1'
+    )
+    const fresh = screen.getByTestId('refusal-group-sensorNew')
+    expect(within(fresh).getByRole('link', { name: 'Mở sensor' })).toHaveAttribute(
+      'href',
+      '/sensors?sensor=sen-2'
+    )
+    for (const kind of ['sensorPrivate', 'sensorNew', 'zoneChoice']) {
+      const group = screen.getByTestId(`refusal-group-${kind}`)
+      const remedies = within(group).getByTestId('refusal-remedies')
+      const remove = within(remedies).getByRole('button', { name: /đích/i })
+      expect(remove.className).not.toContain('bg-primary')
+      expect(remedies.lastElementChild).toBe(remove)
+      expect(within(group).queryByRole('button', { name: /vùng quét/i })).not.toBeInTheDocument()
+    }
   })
 })
