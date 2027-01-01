@@ -2,9 +2,11 @@ package postgres
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 )
 
 // The fix of a finding is read for the run's organization only, whatever ids
@@ -25,8 +27,14 @@ func TestCIRunFindingFixAdvice_TenantScoped_DB(t *testing.T) {
 		}
 		return id
 	}
+	// The chain as the ingest stores it.
+	chain, err := json.Marshal(map[string]any{vulnerability.FindingMetaDependency: vulnerability.NewDependencyInfo(false,
+		[]string{"web-kit@2.1.0", "lodash@4.17.15"}).Meta()})
+	if err != nil {
+		t.Fatal(err)
+	}
 	code := seed(tenantA, "a1", `{"recommendation":"pass the value as a query parameter."}`, `{}`)
-	lib := seed(tenantA, "a2", `null`, `{"dependency":{"relationship":"transitive","path":["web-kit@2.1.0","lodash@4.17.15"]}}`)
+	lib := seed(tenantA, "a2", `null`, string(chain))
 	other := seed(tenantB, "b1", `{"recommendation":"tenant B's words"}`, `{}`)
 
 	got, err := repo.FindingFixAdvice(ctx, tenantA, []shared.ID{code, lib, other})

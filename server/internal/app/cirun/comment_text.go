@@ -163,7 +163,7 @@ func commentMarkdown(run *cirun.Run, v *Verdict, runURL string, others commitFai
 	if conclusion(v) != conclusionFailure && others.Failed > 0 {
 		heading = "Failed on another pipeline"
 	}
-	return fmt.Sprintf("### %s: %s\n\nCommit `%s`, compared with `%s`.\n\n%s%s", brand.Name(), heading,
+	return fmt.Sprintf("### %s: %s\n\nCommit %#q, compared with %#q.\n\n%s%s", brand.Name(), heading,
 		code(shortSHA(run.CommitSHA), 12), code(baselineName(v), 100), others.markdown(), summaryMarkdown(v, runURL))
 }
 
