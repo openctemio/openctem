@@ -25,7 +25,11 @@ The command
 
 On the host
 - **R5.** Checks run in a short-lived container before anything is installed. If one fails, the host is unchanged.
-- **R6.** A script cut off in transit runs nothing. It uses no `sudo` and no Docker socket.
+- **R6.** A script cut off in transit runs nothing. It runs no `sudo` and uses no Docker socket.
+- **R24.** The script asks once whether this host may scan private networks. Only the host's terminal answers: no flag,
+  variable, template or join value does, and input typed before the question does not count. Enter, `y` or `yes` is yes.
+  Without a terminal nothing is asked and private networks stay off. A file that is already there is not asked about. A
+  file the run wrote is removed when the install fails or the file would not count (R16).
 - **R7.** The container is read-only, has no capabilities and no new privileges, runs under the image's own seccomp profile
   and keeps its data in one named volume.
 - **R8.** A host that refuses the profile still gets a sensor; jobs that need network confinement go elsewhere.
@@ -44,8 +48,8 @@ Approval
 
 After connecting
 - **R14.** Networks, scope and trust are set from the readiness list, each with its own permission.
-- **R15.** Scanning private networks needs the host's owner: `sudo touch /etc/openctem/allow-private`. The sensor follows the
-  file at once, both ways. `SENSOR_ALLOW_PRIVATE_TARGETS` keeps working and an explicit `0` wins. Where the
+- **R15.** Scanning private networks needs the host's owner: a yes at install (R24), or `sudo touch /etc/openctem/allow-private`
+  later. The sensor follows the file at once, both ways. `SENSOR_ALLOW_PRIVATE_TARGETS` keeps working and an explicit `0` wins. Where the
   sensor does not see the host's file (Compose, the multi-sensor kit, Kubernetes, Helm), the readiness list gives that
   setting instead.
 - **R16.** The file counts only when root owns it and its directory and nobody else can write to them.
@@ -65,9 +69,11 @@ Compatibility
 3. **Another organization** (R10): given a request for organization A, when an administrator of B enters its code, then the answer is
    "not found" and A's audit log records it.
 4. **Another platform** (R3): given a platform with another key, when the sensor pairs, then it saves nothing and says so.
-5. **Restart while waiting** (R23): given a waiting sensor, when its container restarts, then the same request continues.
-6. **Short command off** (R21): given the organization turned it off, then neither the page nor the API gives it.
-7. **Older sensor release** (R19): given the platform installs v0.44, then Add sensor works with a pairing code as before.
+5. **Private networks** (R24): given a terminal, when the owner presses Enter at the question, then the sensor may scan
+   private networks; given no terminal, then the file is not written and the script prints the command that writes it.
+6. **Restart while waiting** (R23): given a waiting sensor, when its container restarts, then the same request continues.
+7. **Short command off** (R21): given the organization turned it off, then neither the page nor the API gives it.
+8. **Older sensor release** (R19): given the platform installs v0.44, then Add sensor works with a pairing code as before.
 
 ## Permissions and isolation
 
@@ -105,7 +111,7 @@ Compatibility
 |---|---|
 | R1, R11, R20 | web `sensor-short-install.test.tsx`, `sensor-pairing-steps.test.tsx` |
 | R2, R3, R19 | `handler` TestInstallTemplates_ShortCommand, _NoShortCommand; `pairing` TestJoin_*, TestVectors |
-| R4 to R9, R15, R16, R22, R23 | sensor and sdk-go repositories |
+| R4 to R9, R15, R16, R22 to R24 | sensor and sdk-go repositories |
 | R10 | `sensorpairing` org_binding_db_test.go |
 | R12 | `tests/unit` TestVerifySessionStepUp_*; `sensorpairing` approval_context_db_test.go, approve_setup_db_test.go |
 | R13 | `sensorpairing` TestPairingView_OldSensorVersion_DB |
