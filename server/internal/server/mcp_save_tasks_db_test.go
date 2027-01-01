@@ -334,37 +334,59 @@ func TestMCP_SaveTasksChanges(t *testing.T) {
 	}
 }
 
-// Asked first, nothing is written before the press, and two calls made at
+// Asked first, nothing is written before the press, and two presses made at
 // once leave a finding in one task.
 func TestMCP_SaveTasksAskedFirst(t *testing.T) {
 	r := newTaskRig(t)
-	r.setActs("ask_all", `{}`)
 	other := r.person(r.tenantA, r.slugA, "member", mcpoauth.ScopeRead, mcpoauth.ScopeWrite)
 	args := tasksOf(map[string]any{"title": "Fix logging", "finding_ids": []string{r.free}})
 	before := r.taskCount()
 	people := []mcpPerson{r.p, other}
-	ready := make([]map[string]any, len(people))
+	ids := make([]string, len(people))
 	for i, p := range people {
-		id := confirmationID(r.act(p, "save_tasks", args))
-		if id == "" || r.taskCount() != before {
-			t.Fatalf("did not ask first (%q)", id)
+		r.asking(p)
+		ids[i] = confirmationID(r.act(p, "save_tasks", args))
+		if ids[i] == "" || r.taskCount() != before {
+			t.Fatalf("did not ask first (%q)", ids[i])
 		}
-		if code, body := r.decide(p, id, "approve"); code >= 300 {
-			t.Fatalf("%d %s", code, body)
-		}
-		ready[i] = withConfirmation(args, id)
 	}
 	var wg sync.WaitGroup
-	answers := make([]string, len(people))
 	for i := range people {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			_, answers[i] = r.appCall(people[i], "save_tasks", ready[i])
+			r.decide(people[i], ids[i], "approve")
 		}()
 	}
 	wg.Wait()
 	if n := r.one(`SELECT count(*) FROM remediation_task_members WHERE finding_id = $1 AND role = 'primary' AND left_at IS NULL`, r.free); n != "1" {
+		answers := make([]string, len(people))
+		for i, p := range people {
+			answers[i] = r.act(p, "save_tasks", withConfirmation(args, ids[i]))
+		}
 		t.Fatalf("the finding is in %s tasks: %.600s\n%.600s", n, answers[0], answers[1])
+	}
+}
+
+// An organization that has the user asked before AI changes many at once is
+// asked for a call that saves more than one thing.
+func TestMCP_SaveTasksManyAtOnceCanBeAsked(t *testing.T) {
+	r := newTaskRig(t)
+	r.setActs("normal", `{"bulk":"ask"}`)
+	one := func(finding string) map[string]any {
+		return map[string]any{"title": "x", "finding_ids": []string{finding}}
+	}
+	before := r.taskCount()
+	for name, args := range map[string]map[string]any{
+		"two tasks":              tasksOf(one(r.free), one(r.fresh)),
+		"a group":                tasksOf(map[string]any{"group": taskKey}),
+		"two findings of a task": tasksOf(map[string]any{"title": "x", "finding_ids": []string{r.free, r.fresh}}),
+	} {
+		if out := r.act(r.p, "save_tasks", args); confirmationID(out) == "" || r.taskCount() != before {
+			t.Errorf("%s ran at once: %.700s", name, out)
+		}
+	}
+	if out := r.act(r.p, "save_tasks", tasksOf(one(r.free))); confirmationID(out) != "" || r.taskCount() == before {
+		t.Errorf("one finding did not run at once: %.700s", out)
 	}
 }
