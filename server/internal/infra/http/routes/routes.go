@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/openctemio/openctem/server/internal/app/accesscontrol"
+	campaignjobapp "github.com/openctemio/openctem/server/internal/app/campaignjob"
 	"github.com/openctemio/openctem/server/internal/app/finding"
 	tenantapp "github.com/openctemio/openctem/server/internal/app/tenant"
 	"github.com/openctemio/openctem/server/internal/config"
@@ -22,6 +23,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/infra/sensortransport"
 	"github.com/openctemio/openctem/server/internal/infra/websocket"
 	"github.com/openctemio/openctem/server/pkg/apierror"
+	"github.com/openctemio/openctem/server/pkg/domain/idempotency"
 	moduledom "github.com/openctemio/openctem/server/pkg/domain/module"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/platformauthz"
@@ -283,11 +285,15 @@ type Handlers struct {
 	ThreatActor *handler.ThreatActorHandler // nil if not initialized (no database)
 
 	// Remediation Campaigns
-	RemediationCampaign *handler.RemediationCampaignHandler   // nil if not initialized
-	RemediationTask     *handler.RemediationTaskHandler       // nil if not initialized
-	Participation       *handler.ParticipationHandler         // watchers of findings and tasks; nil if not initialized
-	RemediationSuggest  *handler.RemediationSuggestionHandler // nil if not initialized
-	ReportSchedule      *handler.ReportScheduleHandler        // nil if not initialized
+	RemediationCampaign *handler.RemediationCampaignHandler // nil if not initialized
+	// CampaignJobs serves the jobs of a campaign; CampaignJobKeys stores their
+	// Idempotency-Keys.
+	CampaignJobs       *campaignjobapp.Service
+	CampaignJobKeys    idempotency.Store
+	RemediationTask    *handler.RemediationTaskHandler       // nil if not initialized
+	Participation      *handler.ParticipationHandler         // watchers of findings and tasks; nil if not initialized
+	RemediationSuggest *handler.RemediationSuggestionHandler // nil if not initialized
+	ReportSchedule     *handler.ReportScheduleHandler        // nil if not initialized
 
 	// Business Units
 	BusinessUnit *handler.BusinessUnitHandler // nil if not initialized
@@ -1026,7 +1032,9 @@ func Register(
 	// One list of campaigns of every kind (Test and Fix); each kind keeps
 	// its own permission, module and visibility rule (campaigns_handler.go).
 	if h.Pentest != nil || h.RemediationCampaign != nil {
-		registerCampaignRoutes(router, handler.NewCampaignsHandler(h.Pentest, h.RemediationCampaign, h.ModuleGate, log), authMiddleware, userSync)
+		campaigns := handler.NewCampaignsHandler(h.Pentest, h.RemediationCampaign, h.ModuleGate, log)
+		campaigns.SetJobs(h.CampaignJobs, h.CampaignJobKeys)
+		registerCampaignRoutes(router, campaigns, authMiddleware, userSync)
 	}
 	if h.RemediationTask != nil {
 		registerRemediationTaskRoutes(router, h.RemediationTask, h.JiraWebhook, authMiddleware, userSync, h.ModuleGate.RequireModule(moduledom.ModuleRemediation), log)

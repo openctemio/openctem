@@ -20,5 +20,19 @@ func registerCampaignRoutes(router Router, h *handler.CampaignsHandler, authMidd
 		// id otherwise, so it says nothing about one); the handler then
 		// answers one 404 for everything the caller may not read.
 		r.GET("/{id}", h.Resolve, middleware.RequireAny(permission.PentestCampaignsRead, permission.RemediationRead))
+
+		// Jobs. The route gate is either kind's permission; who may do what
+		// with a job is decided in internal/app/campaignjob.
+		read := middleware.RequireAny(permission.PentestCampaignsRead, permission.RemediationRead)
+		write := middleware.RequireAny(permission.PentestCampaignsWrite, permission.RemediationWrite)
+		r.GET("/{id}/work-summary", h.WorkSummary, read)
+		r.GET("/{id}/work-items", h.ListJobs, read)
+		r.POST("/{id}/work-items", h.CreateJobs, write)
+		r.GET("/{id}/work-items/{wid}", h.GetJob, read)
+		// Read gate on a write: the assignee, who may only read the campaign,
+		// moves their job's state. Every other change is refused in the service.
+		r.PATCH("/{id}/work-items/{wid}", h.UpdateJob, read)
+		r.POST("/{id}/work-items/{wid}/findings", h.LinkJobFindings, write)
+		r.DELETE("/{id}/work-items/{wid}/findings/{findingId}", h.UnlinkJobFinding, write)
 	}, tenantMiddlewares...)
 }

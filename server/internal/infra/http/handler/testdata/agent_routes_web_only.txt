@@ -170,6 +170,13 @@
 /api/v1/business-units/{id} PUT not-yet
 /api/v1/campaigns GET not-yet
 /api/v1/campaigns/{id} GET not-yet
+/api/v1/campaigns/{id}/work-items GET because its AI tools are a later part of the agreed campaign jobs plan
+/api/v1/campaigns/{id}/work-items POST because its AI tools are a later part of the agreed campaign jobs plan
+/api/v1/campaigns/{id}/work-items/{wid} GET because its AI tools are a later part of the agreed campaign jobs plan
+/api/v1/campaigns/{id}/work-items/{wid} PATCH because its AI tools are a later part of the agreed campaign jobs plan
+/api/v1/campaigns/{id}/work-items/{wid}/findings POST because its AI tools are a later part of the agreed campaign jobs plan
+/api/v1/campaigns/{id}/work-items/{wid}/findings/{findingId} DELETE because its AI tools are a later part of the agreed campaign jobs plan
+/api/v1/campaigns/{id}/work-summary GET because its AI tools are a later part of the agreed campaign jobs plan
 /api/v1/capabilities GET not-yet
 /api/v1/capabilities/categories GET not-yet
 /api/v1/capabilities/{id} GET not-yet

@@ -484,6 +484,10 @@ func reassignOwnedWork(ctx context.Context, tx *sql.Tx, tid, uid string, actorAr
 		}
 	}
 
+	if err := unassignCampaignJobs(ctx, tx, tid, uid, actorArg); err != nil {
+		return err
+	}
+
 	if plan.AssetsTo != nil && report.OwnedAssets > 0 {
 		to := plan.AssetsTo.String()
 		// Where the new owner already owns the asset, the member's row goes;
@@ -606,6 +610,27 @@ func reassignOwnedRemediation(ctx context.Context, tx *sql.Tx, tid, uid string, 
 		return fmt.Errorf("reassign remediation campaigns: %w", err)
 	}
 	out.ReassignedCampaigns = n
+	return nil
+}
+
+// unassignCampaignJobs leaves the member's unfinished campaign jobs without an
+// assignee, for the campaign's lead or editor to hand out again. They are not
+// moved to the plan's target, who may not be allowed to work on the campaign.
+// Finished jobs keep their names.
+func unassignCampaignJobs(ctx context.Context, tx *sql.Tx, tid, uid string, actorArg any) error {
+	if _, err := tx.ExecContext(ctx, `
+		WITH moved AS (
+			UPDATE campaign_work_items SET assignee_user_id = NULL, version = version + 1, updated_at = NOW()
+			WHERE tenant_id = $1 AND assignee_user_id = $2 AND state IN ('open', 'in_progress')
+			RETURNING id
+		)
+		INSERT INTO campaign_work_item_events (tenant_id, work_item_id, kind, actor_id, actor_type, data)
+		SELECT $1, id, 'updated', $3::uuid,
+		       CASE WHEN $3::uuid IS NULL THEN 'system' ELSE 'user' END,
+		       jsonb_build_object('assignee_user_id', '', 'reason', 'member_offboarded')
+		FROM moved`, tid, uid, actorArg); err != nil {
+		return fmt.Errorf("unassign campaign jobs: %w", err)
+	}
 	return nil
 }
 

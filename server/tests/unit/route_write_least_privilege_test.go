@@ -43,11 +43,12 @@ type inHandlerAuthzEntry struct {
 
 // maxReadGatedWrites caps the registry: lower it when an entry goes, never
 // raise it without a security review of the new entry.
-const maxReadGatedWrites = 55
+const maxReadGatedWrites = 56
 
 // inHandlerAuthz keys are "METHOD /path" as in the route permission map.
 var inHandlerAuthz = map[string]inHandlerAuthzEntry{
 	// In-handler checks.
+	"PATCH /api/v1/campaigns/{id}/work-items/{wid}":                        {kindInHandler, "the job's assignee or a member of the assignee group may only move its state and result; every other change needs pentest:campaigns:write and the campaign lead, or findings:remediation:write and the right to edit the fix campaign (campaignjob.Service.Update)"},
 	"POST /api/v1/ai/agents/{id}/attest":                                   {kindInHandler, "an accountable owner of the AI agent or an administrator (aianalysis.Service.Attest); step-up"},
 	"POST /api/v1/ai/agents/{id}/suspend":                                  {kindInHandler, "an accountable owner of the AI agent or service_accounts:manage (aianalysis.Service.Pause)"},
 	"POST /api/v1/assets/{id}/owner-confirmation":                          {kindInHandler, "a listed owner of the asset or assets:write, and the asset in the caller's data scope; owners never change"},
