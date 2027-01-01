@@ -52,6 +52,8 @@ var consoleFactorTables = []string{"admin_webauthn_credentials", "admin_recovery
 // only by the repositories above.
 var consolePoolHelpers = map[string]bool{
 	"localSuperAdminsSQL": true, // withRosterGuard, AdminRepository only
+	"insertAdminUser":     true, // AdminRepository.Create, PlatformRoleRepository.CreateWithRole
+	"linkAdminUser":       true, // AdminRepository.LinkUser, PlatformRoleRepository.CreateWithRole
 }
 
 const rolesScript = "../../../deploy/postgres/least-privilege-roles.sql"

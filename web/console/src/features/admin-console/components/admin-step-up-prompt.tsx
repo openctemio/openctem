@@ -74,19 +74,26 @@ export function AdminStepUpPrompt() {
       open={open}
       onOpenChange={(next) => !next && finish(null)}
       title={t('admin.stepUp.title', 'Confirm it is you')}
-      description={t(
-        'admin.stepUp.why',
-        'This action changes who can sign in or what they may do.'
-      )}
+      description={
+        request?.unlock
+          ? t(
+              'admin.stepUp.unlockWhy',
+              'Unlocks editing for {n, plural, one {# minute} other {# minutes}} and confirms one action: {action}.',
+              { n: request.unlock.minutes, action: request.unlock.label }
+            )
+          : t('admin.stepUp.why', 'This action changes who can sign in or what they may do.')
+      }
       rememberNote={
-        request?.everyTime
-          ? t('admin.stepUp.everyTime', 'It is asked every time for this action.')
-          : request?.action
-            ? undefined
-            : t(
-                'admin.stepUp.remember',
-                'One confirmation covers the next five minutes of such actions.'
-              )
+        request?.unlock
+          ? undefined
+          : request?.everyTime
+            ? t('admin.stepUp.everyTime', 'It is asked every time for this action.')
+            : request?.action
+              ? undefined
+              : t(
+                  'admin.stepUp.remember',
+                  'One confirmation covers the next five minutes of such actions.'
+                )
       }
       loading={!request?.keyOnly && !request?.problem && !factorsKnown}
       problem={request?.problem ?? null}
@@ -94,7 +101,7 @@ export function AdminStepUpPrompt() {
         keyAvailable || !codeAllowed
           ? {
               onUse: async () => {
-                await adminStepUpWithKey(request?.action)
+                await adminStepUpWithKey(request?.action, request?.unlock)
                 finish({ kind: 'key' })
               },
               preferred: keyAvailable,

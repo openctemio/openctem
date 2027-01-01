@@ -67,6 +67,12 @@ func insertVersionMatchFinding(t *testing.T, g *setRig, tn v2Tenant, assetID sha
 	}
 }
 
+// pageRead is an HTTP answer that read the asset's page, so the probe's
+// technology list is the whole set.
+func pageRead() *ctis.AssetTechnical {
+	return &ctis.AssetTechnical{HTTP: &ctis.HTTPTechnical{StatusCode: 200}}
+}
+
 func TestAssetTechnologies_SoftwareFollowsTheProbe(t *testing.T) {
 	g := newTechRig(t)
 	ctx := context.Background()
@@ -75,7 +81,7 @@ func TestAssetTechnologies_SoftwareFollowsTheProbe(t *testing.T) {
 	probe := func(at time.Time, techs ...any) {
 		t.Helper()
 		g.send(g.tn, "httpx", at, "", ctis.Asset{ID: "d", Type: ctis.AssetTypeWebOrigin, Value: name,
-			Technologies: techsOf(techs...)})
+			Technologies: techsOf(techs...), Technical: pageRead()})
 	}
 	repo := postgres.NewAssetTechnologyRepository(&postgres.DB{DB: g.r.db})
 	phpOpen := func(id shared.ID, product shared.ID) int {
@@ -169,6 +175,53 @@ func TestAssetTechnologies_SoftwareFollowsTheProbe(t *testing.T) {
 	detector(id)
 }
 
+// A probe that did not read the page (an error answer, a block page) says
+// nothing about what is no longer there: the software stays observed. The
+// next page it does read without it ends the link.
+func TestAssetTechnologies_UnreadPageKeepsSoftware(t *testing.T) {
+	g := newTechRig(t)
+	ctx := context.Background()
+	const name = "https://unread.tech.example.com"
+	now := time.Now().UTC()
+	probe := func(at time.Time, status int, title string, techs ...any) {
+		t.Helper()
+		g.send(g.tn, "httpx", at, "", ctis.Asset{ID: "d", Type: ctis.AssetTypeWebOrigin, Value: name,
+			Technologies: techsOf(techs...),
+			Technical:    &ctis.AssetTechnical{HTTP: &ctis.HTTPTechnical{StatusCode: status, Title: title}}})
+	}
+	count := func(query string) int {
+		t.Helper()
+		var n int
+		if err := g.r.db.QueryRowContext(ctx, query, g.tn.tenant.String()).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	const gone = `SELECT count(*) FROM asset_software WHERE tenant_id = $1 AND gone_at IS NOT NULL`
+	const queued = `SELECT count(*) FROM vuln_match_queue WHERE tenant_id = $1`
+
+	probe(now.Add(-4*time.Hour), 200, "Home", "nginx", "PHP:7.4.33")
+	if _, err := g.r.db.ExecContext(ctx, `DELETE FROM vuln_match_queue WHERE tenant_id = $1`, g.tn.tenant.String()); err != nil {
+		t.Fatal(err)
+	}
+	probe(now.Add(-3*time.Hour), 404, "Not Found", "nginx")
+	probe(now.Add(-2*time.Hour), 200, "Pardon Our Interruption", "nginx")
+	if n := count(gone); n != 0 {
+		t.Fatalf("%d links ended by a page that was never read", n)
+	}
+	if n := count(queued); n != 0 {
+		t.Fatalf("the matcher was queued (%d) by a page that was never read", n)
+	}
+	if p := g.technologies(g.tn, name)["php"]; !p.InSet || p.Version != "7.4.33" {
+		t.Fatalf("PHP left: %+v", p)
+	}
+
+	probe(now.Add(-time.Hour), 200, "Home", "nginx")
+	if n := count(gone); n != 1 {
+		t.Fatalf("gone links after a clean read = %d, want 1", n)
+	}
+}
+
 // A version change keeps the old link for the matcher to supersede (closed
 // as fixed by the upgrade), never ends it as gone.
 func TestAssetTechnologies_VersionChangeIsNotGone(t *testing.T) {
@@ -176,9 +229,9 @@ func TestAssetTechnologies_VersionChangeIsNotGone(t *testing.T) {
 	const name = "https://upgrade.tech.example.com"
 	now := time.Now().UTC()
 	g.send(g.tn, "httpx", now.Add(-2*time.Hour), "", ctis.Asset{ID: "d", Type: ctis.AssetTypeWebOrigin, Value: name,
-		Technologies: techsOf("PHP:7.4.33")})
+		Technologies: techsOf("PHP:7.4.33"), Technical: pageRead()})
 	g.send(g.tn, "httpx", now.Add(-time.Hour), "", ctis.Asset{ID: "d", Type: ctis.AssetTypeWebOrigin, Value: name,
-		Technologies: techsOf("PHP:8.3.1")})
+		Technologies: techsOf("PHP:8.3.1"), Technical: pageRead()})
 	var gone int
 	if err := g.r.db.QueryRowContext(context.Background(), `SELECT count(*) FROM asset_software WHERE tenant_id = $1 AND asset_id = $2 AND gone_at IS NOT NULL`,
 		g.tn.tenant.String(), g.assetID(g.tn, name).String()).Scan(&gone); err != nil {

@@ -23,7 +23,10 @@ import { useListParams } from '@/hooks/use-list-params'
 import { toDisplayText } from '@/lib/untrusted-text'
 import { useOrganizations } from '@console/features/admin-console/api/use-admin-organizations'
 import { useAdmin } from '@console/features/admin-console/components/admin-console-shell'
-import { CreateOrganizationDialog } from '@console/features/admin-console/components/create-organization-dialog'
+import {
+  CreateOrganizationBlocked,
+  CreateOrganizationDialog,
+} from '@console/features/admin-console/components/create-organization-dialog'
 import { SSOPostureBadges } from '@console/features/admin-console/components/sso-posture-badges'
 import { OwnerInvitationBadge } from '@console/features/admin-console/components/owner-invitation'
 import {
@@ -40,18 +43,20 @@ export default function AdminOrganizationsPage() {
   const { t } = useTranslation()
   // The list lives in the URL (one list convention): page, per_page, q and
   // the filters, so the overview can link to "organizations without an owner".
-  const list = useListParams({ defaultPageSize: 25, filters: { owner: '', status: '' } })
+  const list = useListParams({ defaultPageSize: 25, filters: { owner: '', status: '', ai: '' } })
   const debounced = list.searchTerm
   const owner =
     list.filters.owner === 'none' || list.filters.owner === 'present' ? list.filters.owner : ''
   const status = (ORG_STATUSES as readonly string[]).includes(list.filters.status)
     ? (list.filters.status as OrgStatus)
     : ''
-  const filtered = Boolean(debounced || owner || status)
+  const ai = list.filters.ai === 'refused' ? 'refused' : ''
+  const filtered = Boolean(debounced || owner || status || ai)
   const { data, error, isLoading, isValidating, mutate } = useOrganizations({
     search: debounced.trim(),
     owner,
     status,
+    ai,
     page: list.page,
     perPage: list.perPage,
   })
@@ -218,8 +223,10 @@ export default function AdminOrganizationsPage() {
             'Every organization on this installation, with its owner, limits and single sign-on setup.'
           )}
         >
-          {adminHas(admin, 'platform.tenants.create') && (
+          {adminHas(admin, 'platform.tenants.create') ? (
             <CreateOrganizationDialog onCreated={(org) => router.push(organizationHref(org.id))} />
+          ) : (
+            <CreateOrganizationBlocked />
           )}
         </PageHeader>
         <DataTable
@@ -303,6 +310,15 @@ export default function AdminOrganizationsPage() {
                 options={[
                   { value: 'none', label: t('admin.org.ownerNone', 'Without an owner') },
                   { value: 'present', label: t('admin.org.ownerPresent', 'With an owner') },
+                ]}
+              />
+              <FilterSelect<'refused'>
+                label={t('admin.org.aiFilter', 'AI')}
+                value={ai}
+                foldLabel
+                onChange={(v) => list.setFilter('ai', v)}
+                options={[
+                  { value: 'refused', label: t('admin.org.aiRefused', 'Cannot ask the AI') },
                 ]}
               />
             </>

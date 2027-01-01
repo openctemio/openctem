@@ -376,6 +376,7 @@ var PagesWithoutViews = map[string]string{
 	"console:/system/private-networks":     noViewsAdmin,
 	"console:/system/scan-approval":        noViewsAdmin,
 	"console:/system/scan-identification":  noViewsAdmin,
+	"console:/system/sign-in":              noViewsAdmin,
 	"console:/system/sign-up":              noViewsAdmin,
 	"console:/system/social-login":         noViewsAdmin,
 	"console:/system/software-updates":     noViewsAdmin,

@@ -112,8 +112,8 @@ type StepUpVerifier interface {
 	// opens the session's step-up window (auth.StepUpWindow) like a
 	// step-up of its own: what the approver sets up next on the new sensor
 	// does not ask again. opened reports that it did.
-	VerifySessionStepUp(ctx context.Context, userID, sessionID string, proof authapp.StepUpProof) (opened bool, err error)
-	StepUpMethodFor(ctx context.Context, userID string) (authapp.StepUpMethod, error)
+	VerifySessionStepUp(ctx context.Context, userID, sessionID, tenantID string, proof authapp.StepUpProof) (opened bool, err error)
+	StepUpMethodFor(ctx context.Context, userID, tenantID string) (authapp.StepUpMethod, error)
 }
 
 // TenantDirectory reads an organization's name for the approval screen.
@@ -1045,7 +1045,7 @@ func (s *Service) view(ctx context.Context, actor Actor, p *sensordom.Pairing) *
 		v.Status = string(sensordom.PairingExpired)
 	}
 	if s.stepUp != nil {
-		if m, err := s.stepUp.StepUpMethodFor(ctx, actor.UserID.String()); err == nil {
+		if m, err := s.stepUp.StepUpMethodFor(ctx, actor.UserID.String(), actor.TenantID.String()); err == nil {
 			v.StepUp = string(m)
 		}
 	}
@@ -1262,7 +1262,7 @@ func (s *Service) Approve(ctx context.Context, actor Actor, id shared.ID, in App
 	if s.stepUp == nil {
 		return nil, ErrStepUpRequired
 	}
-	windowOpened, err := s.stepUp.VerifySessionStepUp(ctx, actor.UserID.String(), actor.SessionID, in.StepUp)
+	windowOpened, err := s.stepUp.VerifySessionStepUp(ctx, actor.UserID.String(), actor.SessionID, actor.TenantID.String(), in.StepUp)
 	if err != nil {
 		s.logAudit(ctx, s.auditContext(actor), auditapp.NewFailureEvent(auditdom.ActionSensorPairingApproved, auditdom.ResourceTypeSensor, id.String(), err).
 			WithMessage("Sensor pairing approval refused: re-authentication failed").WithSeverity(auditdom.SeverityHigh))

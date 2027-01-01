@@ -9,8 +9,9 @@ import type {
   OrganizationSSOProof,
   OrganizationSSORemoval,
 } from '../types'
+import { ORGANIZATION_SSO_ENDPOINT } from './endpoint'
 
-export const ORGANIZATION_SSO_ENDPOINT = '/api/v1/organization/settings/sso'
+export { ORGANIZATION_SSO_ENDPOINT }
 
 const connection = (id: string) =>
   `${ORGANIZATION_SSO_ENDPOINT}/connections/${encodeURIComponent(id)}`
