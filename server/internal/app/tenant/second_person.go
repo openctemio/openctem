@@ -549,7 +549,7 @@ func (s *TenantService) UpdateSecondPerson(ctx context.Context, tenantID string,
 			s.notifySecondPerson(ctx, tid,
 				notificationdom.Msg("approvals.second_person_off_scheduled",
 					paramWho, actorParam(named), "setting", secondPersonMatterParam(c.key), "takes_effect_at", at.Format(time.RFC3339)),
-				"A second person rule is being turned off",
+				"Second person rule being turned off",
 				fmt.Sprintf("%s turned off the second person for %s. It takes effect on %s unless an owner or administrator keeps it on.",
 					who, notifymsg.Words(c.key), at.Format("2 Jan 2006 15:04 UTC")))
 		}
@@ -658,7 +658,7 @@ func (s *TenantService) SettleSecondPerson(ctx context.Context, now time.Time) (
 		for _, key := range keys {
 			s.notifySecondPerson(ctx, tid,
 				notificationdom.Msg("approvals.second_person_off", "setting", secondPersonMatterParam(key)),
-				"A second person rule was turned off",
+				"Second person rule turned off",
 				fmt.Sprintf("The lower second person rule for %s is now in force.", notifymsg.Words(key)))
 		}
 	}
