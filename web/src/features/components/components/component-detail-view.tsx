@@ -280,7 +280,8 @@ export function ComponentDetailView({ id }: { id: string }) {
         {!!pkg?.not_in_use_findings && (
           <Button
             variant="link"
-            className="h-auto justify-start whitespace-normal p-0 text-left text-sm font-normal text-muted-foreground"
+            size="inline"
+            className="justify-start whitespace-normal text-start"
             onClick={() => setTabParam('vulnerabilities')}
           >
             <NotInUseText count={pkg.not_in_use_findings} />

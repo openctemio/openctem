@@ -444,7 +444,7 @@ func TestSoftwareAlias_FoldKeepsFirstSightingAndDependencyLinks(t *testing.T) {
 	// link stores version 1.0.0 of a product on the asset, seen from first to last.
 	link := func(product, version, first, last string) string {
 		var id string
-		require.NoError(t, e.pdb.QueryRow(`INSERT INTO asset_software (tenant_id, asset_id, product_id, software_version_id,
+		require.NoError(t, e.pdb.QueryRowContext(t.Context(), `INSERT INTO asset_software (tenant_id, asset_id, product_id, software_version_id,
 				location, source, confidence, first_seen_at, last_seen_at)
 			VALUES ($1, $2, $3, $4, 'package-lock.json', 'package', 100, $5, $6) RETURNING id`,
 			tn.String(), asset.String(), product, version, first, last).Scan(&id))
@@ -452,8 +452,8 @@ func TestSoftwareAlias_FoldKeepsFirstSightingAndDependencyLinks(t *testing.T) {
 	}
 	public := func(vendor, first, last string) string {
 		var product, version string
-		require.NoError(t, e.pdb.QueryRow(`SELECT id FROM software_products WHERE tenant_id IS NULL AND cpe_vendor = $1`, vendor).Scan(&product))
-		require.NoError(t, e.pdb.QueryRow(`INSERT INTO software_versions (product_id, raw, normalized) VALUES ($1, '1.0.0', '1.0.0')
+		require.NoError(t, e.pdb.QueryRowContext(t.Context(), `SELECT id FROM software_products WHERE tenant_id IS NULL AND cpe_vendor = $1`, vendor).Scan(&product))
+		require.NoError(t, e.pdb.QueryRowContext(t.Context(), `INSERT INTO software_versions (product_id, raw, normalized) VALUES ($1, '1.0.0', '1.0.0')
 			RETURNING id`, product).Scan(&version))
 		return link(product, version, first, last)
 	}
@@ -465,12 +465,12 @@ func TestSoftwareAlias_FoldKeepsFirstSightingAndDependencyLinks(t *testing.T) {
 	}
 	app, lib, both := own("app"), own("lib"), own("both")
 	for _, edge := range [][2]string{{app, old}, {old, lib}, {both, old}, {both, kept}} {
-		_, err := e.pdb.Exec(`INSERT INTO asset_software_edges (tenant_id, asset_id, parent_id, child_id) VALUES ($1, $2, $3, $4)`,
+		_, err := e.pdb.ExecContext(t.Context(), `INSERT INTO asset_software_edges (tenant_id, asset_id, parent_id, child_id) VALUES ($1, $2, $3, $4)`,
 			tn.String(), asset.String(), edge[0], edge[1])
 		require.NoError(t, err)
 	}
 
-	_, err := e.pdb.Exec(`INSERT INTO asset_technologies (tenant_id, asset_id, name_key, name, first_seen, last_seen, product_id)
+	_, err := e.pdb.ExecContext(t.Context(), `INSERT INTO asset_technologies (tenant_id, asset_id, name_key, name, first_seen, last_seen, product_id)
 		SELECT $1, $2, 'widget', 'Widget', first_seen_at, last_seen_at, product_id FROM asset_software WHERE id = $3`, tn.String(), asset.String(), old)
 	require.NoError(t, err)
 
@@ -497,11 +497,11 @@ func TestSoftwareAlias_FoldKeepsWhatBothRowsKnew(t *testing.T) {
 	products := map[string]string{}
 	for _, v := range []string{e.cna, e.canonical} {
 		var id string
-		require.NoError(t, e.pdb.QueryRow(`SELECT id FROM software_products WHERE tenant_id IS NULL AND cpe_vendor = $1`, v).Scan(&id))
+		require.NoError(t, e.pdb.QueryRowContext(t.Context(), `SELECT id FROM software_products WHERE tenant_id IS NULL AND cpe_vendor = $1`, v).Scan(&id))
 		products[v] = id
 	}
 	add := func(tenant, asset shared.ID, vendor, version, place, rest string) {
-		_, err := e.pdb.Exec(`WITH v AS (INSERT INTO software_versions (product_id, raw, normalized) VALUES ($3, $4, $4)
+		_, err := e.pdb.ExecContext(t.Context(), `WITH v AS (INSERT INTO software_versions (product_id, raw, normalized) VALUES ($3, $4, $4)
 				ON CONFLICT (product_id, scheme, COALESCE(normalized, 'raw:' || raw), qualifier, edition) DO UPDATE SET raw = EXCLUDED.raw RETURNING id)
 			INSERT INTO asset_software (tenant_id, asset_id, product_id, software_version_id, location,
 				source, evidence, confidence, evidence_class, sightings, version_state, last_seen_at, superseded_at, licenses)
@@ -549,12 +549,12 @@ func TestSoftwareAlias_FoldWaitsForAReportThatWritesTheLink(t *testing.T) {
 	e.publish(testCVEID(), false, map[string]vm.Range{e.cna: {End: "2"}, e.canonical: {End: "2"}})
 	asset := e.observeCPE(tn, shared.ID{}, e.cna, "1.0.0")
 	e.observeCPE(tn, asset, e.canonical, "1.0.0")
-	tx, err := e.pdb.Begin()
+	tx, err := e.pdb.BeginTx(t.Context(), nil)
 	require.NoError(t, err)
 	defer func() { _ = tx.Rollback() }()
 	var report int
-	require.NoError(t, tx.QueryRow(`SELECT pg_backend_pid()`).Scan(&report))
-	_, err = tx.Exec(`UPDATE asset_software s SET sightings = 41, last_seen_at = '2031-01-09' FROM software_products p
+	require.NoError(t, tx.QueryRowContext(t.Context(), `SELECT pg_backend_pid()`).Scan(&report))
+	_, err = tx.ExecContext(t.Context(), `UPDATE asset_software s SET sightings = 41, last_seen_at = '2031-01-09' FROM software_products p
 		WHERE p.id = s.product_id AND s.asset_id = $1 AND p.cpe_vendor = $2`, asset.String(), e.canonical)
 	require.NoError(t, err)
 	done := make(chan error, 1)
@@ -565,7 +565,7 @@ func TestSoftwareAlias_FoldWaitsForAReportThatWritesTheLink(t *testing.T) {
 	}()
 	require.Eventually(t, func() bool {
 		var waits bool
-		return e.pdb.QueryRow(`SELECT EXISTS (SELECT 1 FROM pg_locks WHERE NOT granted AND $1 = ANY(pg_blocking_pids(pid)))`, report).Scan(&waits) == nil && waits
+		return e.pdb.QueryRowContext(t.Context(), `SELECT EXISTS (SELECT 1 FROM pg_locks WHERE NOT granted AND $1 = ANY(pg_blocking_pids(pid)))`, report).Scan(&waits) == nil && waits
 	}, 20*time.Second, 50*time.Millisecond, "the join did not wait for the report")
 	require.NoError(t, tx.Commit())
 	require.NoError(t, <-done)

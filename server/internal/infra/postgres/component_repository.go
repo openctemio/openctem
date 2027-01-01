@@ -738,7 +738,7 @@ func listPackageVulnerabilities(ctx context.Context, q groupQuerier, tenantID, p
 	product := args.add(productID.String())
 	scoped := args.scopeOfLinks("f.asset_id", scope)
 	open := packageVulnCond(ctx, "f", tenant, scope)
-	shown, isOpen := open, "true"
+	shown, isOpen := open, sqlTrue
 	if includeResolved {
 		isOpen = open
 		shown = packageFindingFactsCond("f", vulnerability.FindingTypeVulnerability) + " AND " + findingViewerCond(ctx, "f", tenant, scope)
@@ -802,7 +802,7 @@ func listPackageVulnerabilities(ctx context.Context, q groupQuerier, tenantID, p
 		}
 		v.Severity = severity.String
 		if v.Severity == "" {
-			v.Severity = "info"
+			v.Severity = string(vulnerability.SeverityInfo)
 		}
 		if cvss.Valid {
 			v.CVSSScore = &cvss.Float64
