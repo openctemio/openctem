@@ -17,6 +17,8 @@ with nothing but its public scope, uses a different path:
 pages to a mailbox nobody listens on and one of the organization's own
 sensors ferries them in a signed job.
 
+**Parked (2027-01-01):** no further work is planned on the relay; the code below stays.
+
 **Shipped:** the relay, its wire contract, the platform's envelope
 implementation and the relay connector, with operator tools for its keys
 and for minting tickets. **Designed, not built yet:** ticket issuing by the

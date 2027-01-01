@@ -243,7 +243,7 @@ var RefusalMessages = map[string]string{
 	RefusalZoneSensorMismatch:  "The chosen sensor is not in this target's scan zone.",
 	RefusalAmbiguousZone:       "More than one scan zone holds this target with different sensors (different sites using the same range). Pick the zone for this scan.",
 	RefusalZoneSensorNew:       "Every sensor of this target's scan zone is New and runs passive checks only. Trust a sensor of the zone to run this scan.",
-	RefusalZoneSensorNoPrivate: "No sensor of this target's scan zone allows private targets on its host. On the sensor's host, set SENSOR_ALLOW_PRIVATE_TARGETS=1 and restart the sensor.",
+	RefusalZoneSensorNoPrivate: "No sensor of this target's scan zone allows private targets on its host. On the sensor's host, run: sudo touch /etc/openctem/allow-private (an older sensor: set SENSOR_ALLOW_PRIVATE_TARGETS=1 and restart it).",
 	RefusalConstrained:         "The scope entries covering this target are limited to some ports or a path, and this job could reach others.",
 	RefusalGuardrailed:         "No scope entry covers this asset and a platform guardrail keeps it passive (shared or unknown network, shared hosting, or a name outside your domains). Add its exact scope entry to scan it.",
 	RefusalLowImpact:           "No scope entry covers this asset, so it gets low-impact checks only, and this job goes beyond them. Add it to scope for the full scan.",

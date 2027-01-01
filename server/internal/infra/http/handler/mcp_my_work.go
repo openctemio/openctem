@@ -46,10 +46,11 @@ const (
 
 const mcpMyWorkDescription = "What is waiting for the user, in one answer: counts (findings related to them, due within three days, decisions " +
 	"to make, their own requests, accepted risks that end soon, remediation tasks), the first findings by deadline, their " +
-	"requests that are open or were decided since the given time, requests they may decide, their tasks, and their active " +
-	"pentest campaigns with the next action, and changes: the findings related to them on which something happened since then, " +
-	"oldest first (what names the kinds, where history may be read). With changes_more call again with changes_after. Each row has a link. Send the cursor of the last answer as since to see " +
-	"what was decided in between. not_included names parts this connection may not read. page and limit apply to campaigns." + mcpUntrustedHint
+	"requests open or decided since the given time, requests they may decide, their tasks, and their active " +
+	"pentest campaigns with the next action, and changes: findings related to them that changed since, " +
+	"oldest first (what names the kinds, where history may be read). left counts what nobody took further among all they see, with " +
+	"the list_findings arguments for each. With changes_more call again with changes_after. Send the cursor of the last answer as since. " +
+	"not_included names parts this connection may not read. page and limit apply to campaigns." + mcpUntrustedHint
 
 const mcpMyWorkSchema = `{"type":"object","properties":{` +
 	`"since":{"type":"string","description":"RFC 3339 time, e.g. the cursor of the last answer: requests decided since then (default 7 days, at most 90)"},` +
@@ -189,6 +190,7 @@ func (h *MCPHandler) workFindings(ctx context.Context, tenantID, user string, si
 	if err := h.workWaiting(ctx, tenantID, user, out); err != nil {
 		return err
 	}
+	h.workLeft(ctx, tenantID, out)
 	list, err := h.listFindings(ctx, tenantID, findingListArgs{Assignee: "me", State: vulnerability.FindingLensOpen, Sort: "sla_deadline", Limit: myWorkRows})
 	if err != nil {
 		return err

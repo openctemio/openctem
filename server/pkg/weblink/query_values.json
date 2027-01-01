@@ -38,6 +38,7 @@
     "last_reopened_at_gte": ["*"],
     "notification_group_id": ["*"],
     "p0_by_scoring_change": ["*"],
+    "pending_severity_change": ["true"],
     "practice": ["compliance"],
     "priority_class": ["*"],
     "resolved_at_gte": ["*"],

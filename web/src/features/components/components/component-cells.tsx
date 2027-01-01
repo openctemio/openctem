@@ -8,7 +8,7 @@
 import { ChipList, type ChipListItem } from '@/features/assets/components/service-cells'
 import { KevBadge } from '@/components/ui/kev-badge'
 import { SignalChip } from '@/components/ui/signal-chip'
-import { CheckCircle2 } from 'lucide-react'
+import { CheckCircle2, Scale } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { useTranslation } from '@/context/i18n-provider'
 import { SEVERITY_LEVELS } from '@/lib/severity'
@@ -70,11 +70,15 @@ function SeverityCountChip({
  * severity, then the KEV pill, as the shared ChipList (whole chips that fit,
  * the rest behind "+N", never cut at the column's edge).
  */
-export function VulnChips({ item }: { item: { vulnerabilities: SeverityCounts; kev: number } }) {
+export function VulnChips({
+  item,
+}: {
+  item: { vulnerabilities: SeverityCounts; kev: number; license_violations?: number }
+}) {
   const { t } = useTranslation()
   const label = useSeverityLabel()
   const words = componentVulnWords(item, t)
-  if (words.length === 0) {
+  if (words.length === 0 && !item.license_violations) {
     return (
       <span className="text-xs text-muted-foreground">
         {t('components.vulns.none', 'No open findings')}
@@ -93,6 +97,12 @@ export function VulnChips({ item }: { item: { vulnerabilities: SeverityCounts; k
       })
   }
   if (item.kev) items.push({ key: 'kev', text: words[w++], node: <KevPill count={item.kev} /> })
+  if (item.license_violations)
+    items.push({
+      key: 'license',
+      text: t('components.license.violation', 'Against license rules'),
+      node: <LicenseViolationChip count={item.license_violations} />,
+    })
   return (
     <div
       role="group"
@@ -171,6 +181,17 @@ export function componentVulnWords(
     words.push(t('components.vulns.kev', '{count} known exploited', { count: item.kev }))
   }
   return words
+}
+
+/** The package breaks the organization's license rules. */
+export function LicenseViolationChip({ count }: { count: number }) {
+  const { t } = useTranslation()
+  if (!count) return null
+  return (
+    <SignalChip icon={Scale}>
+      {t('components.license.violation', 'Against license rules')}
+    </SignalChip>
+  )
 }
 
 export function KevPill({ count }: { count: number }) {

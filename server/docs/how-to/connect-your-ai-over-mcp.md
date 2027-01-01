@@ -109,6 +109,9 @@ than your role and your organization allow.
 It makes changes at once, in your name: you do not open a page or press anything. The history of each finding names you and the
 application, and you can change back what it changed. A ticket that was sent and a scan that was started cannot be recalled.
 
+Marking a finding as the duplicate of another one is the exception: it cannot be undone, so the application always asks you first.
+The page shows both findings of each pair, grouped by the one that stays, and one press confirms up to 50 pairs.
+
 To be asked first, tick **Ask me before each change** on the sign-in page, or switch **Ask before each change** on for the
 application under **Settings, You, AI apps**. Your organization can do it for everybody under **Settings, AI, When AI has to
 ask**: ask before every change, read only, or one kind of work set differently. Deleting for good and widening what is scanned
@@ -124,7 +127,8 @@ confirms. Findings that are critical or known to be exploited, and would close w
 leave unticked is not changed, and the result says it was not chosen.
 
 When you connect the same application again, the box on the sign-in page starts as your last connection of it was. Tick or
-clear it: what the page shows when you allow it is what counts. Older connections keep their own setting.
+clear it: what the page shows when you allow it is what counts, and the warning above the box says which it will be. Older
+connections keep their own setting.
 
 An application whose settings name nothing asks for what OpenCTEM offers, which includes `mcp:write`, so you get the same choice.
 A connection never gets more by itself: one that was allowed for reading only, for example with an earlier command of this page,
@@ -139,7 +143,8 @@ claude mcp login openctem
 
 The first command also ends the old connection in OpenCTEM, and so does **Clear authentication** before **Authenticate** in
 Claude Code; **Re-authenticate** leaves it. Without one of them, the old one stays in the list of your connected applications
-until you disconnect it or it can no longer be used.
+until you disconnect it or it can no longer be used. A connection that was not used since you connected that application again
+is folded under the newest one, as "earlier connections, not used since"; open it to see when each was used and to disconnect it.
 
 The commands are for bash, zsh and PowerShell 7.3 or later. Codex: `codex mcp login openctem --scopes mcp:read,mcp:write`.
 
@@ -293,14 +298,21 @@ nothing changes until you tick and confirm them on one page. Where your organiza
 application says so: it sends one finding at a time where that runs at once, and stops at the first link where you are asked.
 The answer names every finding that was left as it was, with why. See [AI acts](../specs/ai-acts.md), R8e.
 
-**A very long list.** Status changes, comments and asking for an approval are not limited per hour or per day of calls;
-an application may change 50,000 records a day. Keep in mind:
+**A very long list.** By default an application may change 50,000 findings a day for you, and report 1,000 an hour as fixed or ask
+for their re-check. An administrator can change these limits, or remove them, in Settings, "When AI has to ask",
+"Change limits". Changes you confirm yourself on our page are not counted. Keep in mind:
 
 - Ask it to send findings in calls of 200. A connection has 3,600 requests an hour.
 - A list is read by page, up to the first 10,000 matches. Where it filters by the status it changes (for example "new"),
   it reads page 1 again until the list is empty; do not go to page 2.
 - Reading descriptions, locations or evidence is limited to 3,600 findings an hour. A list without them is not.
-- Over a limit the answer is `rate_limited` with `retry_after_seconds`, over the request budget HTTP 429 with the same field in `details`: the application waits and goes on.
+- Over a limit nothing of the call is changed. The answer is `rate_limited` with how many are left and `retry_after_seconds`: the
+  application sends fewer, or waits and goes on. You get a notice. Over the request budget the answer is HTTP 429 with
+  `retry_after_seconds` in `details`.
+
+Before an application may call a finding a false positive it reads the finding's evidence on the same
+connection (`get_finding` with `include` `evidence`). Without that it gets `evidence_first`, which names the call
+to make. Whoever decides the request sees whether the evidence was read.
 
 ## Checking a fix again
 
@@ -308,6 +320,20 @@ Ask your AI to check up to 50 findings again. The platform runs the check that f
 "Retest now" does; you need the right to verify findings. The answer says for each finding whether a check started, and why not.
 The result comes later. A clean check can close a finding as fixed without another question, where your organization lets checks
 do that. See [AI acts](../specs/ai-acts.md), R8j.
+
+## Remediation tasks
+
+Ask your AI to turn findings into tasks ("group the open critical findings and give each team its fixes"). It reads the fix
+groups, which say how many findings are already in a task, have their own issue or are not confirmed, and who owns the assets.
+Then it creates or changes up to 20 tasks in one call, each with a title or a fix group, findings, an assignee or a team, and a
+due date. It needs your right to manage remediation tasks, and it sees only the findings you see.
+
+- A finding is in one task. One that is already in a task, has its own issue, is closed or belongs to a pentest campaign is
+  left out, and the answer names it.
+- Ask it to preview first to see the result without saving anything.
+- Nothing is sent to your tracker.
+- A task is not given to a person who could not open all of its findings; nobody gains access this way.
+- Where you chose to be asked, one confirmation covers the whole call.
 
 ## Without the skills installed
 

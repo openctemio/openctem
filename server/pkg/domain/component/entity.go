@@ -35,8 +35,15 @@ type Package struct {
 	FixAvailable    bool           `json:"fix_available"`
 	Licenses        []string       `json:"licenses"`
 	RiskScore       int            `json:"risk_score"`
-	FirstSeenAt     time.Time      `json:"first_seen_at"`
-	LastSeenAt      time.Time      `json:"last_seen_at"`
+	// OpenVulnerabilities counts each open vulnerability once, of any severity
+	// (Vulnerabilities names four of them, by the worst of its findings);
+	// OpenFindings counts the findings behind them.
+	OpenVulnerabilities int `json:"open_vulnerabilities"`
+	OpenFindings        int `json:"open_findings"`
+	// LicenseViolations: open license findings; not in Vulnerabilities.
+	LicenseViolations int       `json:"license_violations"`
+	FirstSeenAt       time.Time `json:"first_seen_at"`
+	LastSeenAt        time.Time `json:"last_seen_at"`
 }
 
 // PackageDetail is a package with its descriptive fields.
@@ -48,6 +55,9 @@ type PackageDetail struct {
 	Description string  `json:"description,omitempty"`
 	Homepage    string  `json:"homepage,omitempty"`
 	Health      *Health `json:"health"`
+	// NotInUseFindings: open findings on assets that no longer have the
+	// package. They are in none of the other figures.
+	NotInUseFindings int `json:"not_in_use_findings"`
 }
 
 // Health is package health from the vulnerability feed (nil until the feed
@@ -60,27 +70,50 @@ type Health struct {
 
 // Version is one version of a package in use.
 type Version struct {
-	ID              string         `json:"id"`
-	Version         string         `json:"version"`
-	PURL            string         `json:"purl"`
-	Assets          int            `json:"assets"`
-	Vulnerabilities SeverityCounts `json:"vulnerabilities"`
-	KEV             int            `json:"kev"`
-	FixedVersions   []string       `json:"fixed_versions"`
-	Upgrade         *UpgradeAdvice `json:"upgrade,omitempty"`
-	Licenses        []string       `json:"licenses"`
-	FirstSeenAt     time.Time      `json:"first_seen_at"`
-	LastSeenAt      time.Time      `json:"last_seen_at"`
+	ID                  string         `json:"id"`
+	Version             string         `json:"version"`
+	PURL                string         `json:"purl"`
+	Assets              int            `json:"assets"`
+	Vulnerabilities     SeverityCounts `json:"vulnerabilities"`
+	KEV                 int            `json:"kev"`
+	OpenVulnerabilities int            `json:"open_vulnerabilities"`
+	OpenFindings        int            `json:"open_findings"`
+	FixedVersions       []string       `json:"fixed_versions"`
+	Upgrade             *UpgradeAdvice `json:"upgrade,omitempty"`
+	Licenses            []string       `json:"licenses"`
+	FirstSeenAt         time.Time      `json:"first_seen_at"`
+	LastSeenAt          time.Time      `json:"last_seen_at"`
 }
 
-// UpgradeAdvice is the nearest version that fixes the open findings of a
-// version.
+// UpgradeAdvice says which version fixes the open vulnerabilities of a
+// package version, and what it does not fix
+// (vulnerability.AdvisePackageFix). Fixes, OtherVersion, NoKnownFix,
+// NotComparable and OnlyOlder add up to Open.
 type UpgradeAdvice struct {
+	// Version to upgrade to; empty when no known fix can be advised.
 	Version string `json:"version"`
 	// Breaking: the upgrade changes the major version.
 	Breaking bool `json:"breaking"`
-	// Complete: the version fixes every open finding (otherwise only some).
+	// Complete: the version fixes every open vulnerability.
 	Complete bool `json:"complete"`
+	// Open is the number of open vulnerabilities of this version (each counted
+	// once, on however many assets), Fixes those Version fixes.
+	Open  int `json:"open"`
+	Fixes int `json:"fixes"`
+	// OtherVersion have a fix, but not on the advised version's line.
+	OtherVersion int `json:"other_version"`
+	// NoKnownFix: no source names a fixed version.
+	NoKnownFix int `json:"no_known_fix"`
+	// NotComparable: a fix is published, but its version or the installed one
+	// cannot be put in order.
+	NotComparable int `json:"not_comparable"`
+	// OnlyOlder: every published fix is the installed version or older.
+	OnlyOlder int `json:"only_older"`
+	// CompleteVersion is a higher version that fixes more than Version;
+	// CompleteFixes is how many it fixes.
+	CompleteVersion  string `json:"complete_version,omitempty"`
+	CompleteBreaking bool   `json:"complete_breaking,omitempty"`
+	CompleteFixes    int    `json:"complete_fixes,omitempty"`
 }
 
 // Usage is one place a package version is used: an asset and location.
@@ -111,6 +144,7 @@ type Usage struct {
 type Vulnerability struct {
 	VulnerabilityID     string    `json:"vulnerability_id"`
 	CVEID               string    `json:"cve_id"`
+	AdvisoryID          string    `json:"advisory_id,omitempty"` // the scanner's id when there is no CVE id
 	Title               string    `json:"title"`
 	Severity            string    `json:"severity"`
 	CVSSScore           *float64  `json:"cvss_score,omitempty"`
@@ -120,6 +154,7 @@ type Vulnerability struct {
 	AffectedVersions    []string  `json:"affected_versions"`
 	AffectedAssetsCount int       `json:"affected_assets_count"`
 	OpenFindingCount    int       `json:"open_finding_count"`
+	NotInUseFindings    int       `json:"not_in_use_findings"` // open, on assets that no longer have the version
 	TotalFindingCount   int       `json:"total_finding_count"`
 	VEXStatus           string    `json:"vex_status,omitempty"`
 	FirstDetectedAt     time.Time `json:"first_detected_at"`

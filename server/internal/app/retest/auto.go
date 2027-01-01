@@ -152,6 +152,8 @@ func (s *Service) Tick(ctx context.Context, auto AutoStore) (int, error) {
 	if err != nil {
 		s.logger.Warn("retest sweep failed", "error", err)
 	}
+	// What a person already asked for: independent of the automatic re-tests.
+	s.runHeld(ctx)
 	if auto == nil {
 		return settled, err
 	}

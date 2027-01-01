@@ -43,6 +43,7 @@ import { toast } from 'sonner'
 import { useTranslation } from '@/context/i18n-provider'
 import { Badge } from '@/components/ui/badge'
 import { BranchOnlyBadge } from '../branch-only-badge'
+import { NotSeenChip } from '../cells/not-seen-chip'
 import { OutOfScopeBadge } from '@/features/shared/components/out-of-scope-badge'
 import { ExploitSignals } from '../exploit-signals'
 import { Button } from '@/components/ui/button'
@@ -258,6 +259,7 @@ export function FindingHeader({
             )}
             <Tag icon={TypeIcon} label={findingTypeText(t, finding.findingType)} />
             {finding.branchOnly && <BranchOnlyBadge />}
+            <NotSeenChip finding={{ ...finding, status }} />
             <OutOfScopeBadge hidden={finding.assetOutOfScope} kind={finding.assetOutOfScopeKind} />
             {finding.cve && (
               <Badge variant="outline">
@@ -338,9 +340,13 @@ export function FindingHeader({
         <MarkDuplicateDialog
           findingId={finding.id}
           assetId={assetId}
+          severity={finding.severity}
           open={duplicateOpen}
           onOpenChange={setDuplicateOpen}
-          onMarked={(canonicalId) => router.push(`/findings/${encodeURIComponent(canonicalId)}`)}
+          onMarked={(canonicalId) => {
+            if (canonicalId !== finding.id)
+              router.push(`/findings/${encodeURIComponent(canonicalId)}`)
+          }}
         />
       )}
 

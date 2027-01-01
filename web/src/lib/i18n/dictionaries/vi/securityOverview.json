@@ -74,6 +74,7 @@
   "securityOverview.switch.findings.closing_mode": "Cách phát hiện được đóng",
   "securityOverview.switch.findings.critical_auto_close": "Lượt quét đóng phát hiện nghiêm trọng",
   "securityOverview.switch.findings.fp_level": "Dương tính giả cần người thứ hai",
+  "securityOverview.switch.findings.leaked_key_check": "Kiểm khóa còn dùng được không",
   "securityOverview.switch.findings.proof_to_close": "Cần bằng chứng khi tự đóng phát hiện",
   "securityOverview.switch.findings.retest_closes": "Kiểm tra lại xác nhận thì đóng phát hiện",
   "securityOverview.switch.findings.vuln_matching": "Phát hiện từ đối chiếu phiên bản",

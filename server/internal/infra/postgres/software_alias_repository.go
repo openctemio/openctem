@@ -325,12 +325,18 @@ func mergeGlobalProduct(ctx context.Context, tx *sql.Tx, from, into string, why 
 		return nil, err
 	}
 	steps := []struct{ name, query string }{
+		// An asset can have the same version of both at one place: one row
+		// stays, with what both knew and every dependency link.
+		{"lock links", mergeLockLinks},
+		{"link facts", mergeLinkFacts},
+		{"dependency links", mergeLinkEdges},
+		{"technologies", `UPDATE asset_technologies t SET product_id = $2, updated_at = now()
+			FROM (SELECT DISTINCT tenant_id, asset_id FROM asset_software WHERE product_id = $1) s
+			WHERE t.tenant_id = s.tenant_id AND t.asset_id = s.asset_id AND t.product_id = $1`},
+		{"duplicate links", `DELETE FROM asset_software WHERE id IN (SELECT old_id FROM ` + mergeLinkMap + ` d)`},
+		{"current versions", mergeCurrentVersions},
 		// Versions equal to one of into's (mergeVersionMap): links and
 		// findings move to it.
-		{"duplicate links", `DELETE FROM asset_software a USING ` + mergeVersionMap + ` m
-			WHERE a.software_version_id = m.old_id AND EXISTS (SELECT 1 FROM asset_software b
-			  WHERE b.tenant_id = a.tenant_id AND b.asset_id = a.asset_id AND b.location = a.location
-			    AND b.software_version_id = m.new_id)`},
 		{"links", `UPDATE asset_software a SET product_id = $2, software_version_id = m.new_id, updated_at = now()
 			FROM ` + mergeVersionMap + ` m WHERE a.software_version_id = m.old_id`},
 		{"findings", `UPDATE findings f SET component_id = m.new_id FROM ` + mergeVersionMap + ` m WHERE f.component_id = m.old_id`},
@@ -427,6 +433,84 @@ const mergeVersionMap = `(SELECT v.id AS old_id, w.id AS new_id FROM software_ve
 	 AND COALESCE(w.normalized, 'raw:' || w.raw) = COALESCE(v.normalized, 'raw:' || v.raw)
 	 AND w.qualifier = v.qualifier AND w.edition = v.edition
 	WHERE v.product_id = $1)`
+
+// mergeLinkMap pairs each link of from ($1) with the link of into ($2) for
+// the same version at the same place of the same asset.
+const mergeLinkMap = `(SELECT a.id AS old_id, b.id AS new_id FROM ` + mergeVersionMap + ` m
+	JOIN asset_software a ON a.software_version_id = m.old_id
+	JOIN asset_software b ON b.software_version_id = m.new_id AND b.tenant_id = a.tenant_id
+	 AND b.asset_id = a.asset_id AND b.location = a.location)`
+
+// mergeLockLinks makes a report that is writing one of the paired links, or
+// a dependency link of it, finish first.
+const mergeLockLinks = `SELECT 1 FROM asset_software WHERE id IN (
+		SELECT old_id FROM ` + mergeLinkMap + ` d UNION ALL SELECT new_id FROM ` + mergeLinkMap + ` d)
+	ORDER BY id FOR UPDATE`
+
+// linkStateRank orders links by how current they are, evidenceRank by how
+// well the version is known (software.EvidenceClass.Rank; a package list
+// first, only it has the package fields).
+const (
+	linkStateRank = `CASE WHEN %[1]s.superseded_at IS NOT NULL THEN 3 WHEN %[1]s.version_state = 'established' THEN 1 ELSE 2 END`
+	evidenceRank  = `CASE WHEN %[1]s.source = 'package' THEN 0 ELSE
+		COALESCE(array_position(ARRAY['inventory', 'sbom', 'probe', 'banner', 'heuristic'], %[1]s.evidence_class), 6) END`
+)
+
+// mergeLinkFacts gives the link that stays what both knew: the earliest
+// first and the latest last sighting, the sightings of both, the state of the
+// more current one and the evidence of the stronger one.
+var mergeLinkFacts = `UPDATE asset_software k SET
+		created_at = LEAST(o.created_at, n.created_at),
+		first_seen_at = LEAST(o.first_seen_at, n.first_seen_at),
+		last_seen_at = GREATEST(o.last_seen_at, n.last_seen_at),
+		observed_at = CASE WHEN o.last_seen_at > n.last_seen_at THEN o.observed_at ELSE n.observed_at END,
+		sightings = LEAST(o.sightings::bigint + n.sightings, 2147483647)::integer,
+		gone_at = CASE WHEN o.gone_at IS NULL OR n.gone_at IS NULL THEN NULL ELSE GREATEST(o.gone_at, n.gone_at) END,
+		version_state = CASE WHEN x.old_state THEN o.version_state ELSE n.version_state END,
+		superseded_at = CASE WHEN x.old_state THEN o.superseded_at ELSE n.superseded_at END,
+		streak = CASE WHEN x.old_state THEN o.streak ELSE n.streak END,
+		streak_since = CASE WHEN x.old_state THEN o.streak_since ELSE n.streak_since END,
+		source = CASE WHEN x.old_known THEN o.source ELSE n.source END,
+		evidence = CASE WHEN x.old_known THEN o.evidence ELSE n.evidence END,
+		evidence_class = CASE WHEN x.old_known THEN o.evidence_class ELSE n.evidence_class END,
+		confidence = CASE WHEN x.old_known THEN o.confidence ELSE n.confidence END,
+		port = COALESCE(n.port, o.port), transport = COALESCE(n.transport, o.transport),
+		channel = CASE WHEN x.old_known THEN COALESCE(o.channel, n.channel) ELSE COALESCE(n.channel, o.channel) END,
+		relationship = COALESCE(NULLIF(n.relationship, 'unknown'), NULLIF(o.relationship, 'unknown'), n.relationship, o.relationship),
+		dep_scope = COALESCE(n.dep_scope, o.dep_scope), depth = COALESCE(n.depth, o.depth),
+		licenses = CASE WHEN cardinality(n.licenses) > 0 THEN n.licenses ELSE o.licenses END,
+		license_verdict = CASE WHEN cardinality(n.licenses) > 0 THEN n.license_verdict ELSE o.license_verdict END,
+		license_rule = CASE WHEN cardinality(n.licenses) > 0 THEN n.license_rule ELSE o.license_rule END,
+		updated_at = now()
+	FROM ` + mergeLinkMap + ` d
+	JOIN asset_software o ON o.id = d.old_id
+	JOIN asset_software n ON n.id = d.new_id
+	CROSS JOIN LATERAL (SELECT
+		(` + fmt.Sprintf(linkStateRank, "o") + `, n.last_seen_at) < (` + fmt.Sprintf(linkStateRank, "n") + `, o.last_seen_at) AS old_state,
+		(` + fmt.Sprintf(evidenceRank, "o") + `, -o.confidence) < (` + fmt.Sprintf(evidenceRank, "n") + `, -n.confidence) AS old_known) x
+	WHERE k.id = d.new_id`
+
+// mergeLinkEdges repeats the dependency links of a link that goes on the one
+// that stays; a link both had is there once.
+const mergeLinkEdges = `INSERT INTO asset_software_edges (tenant_id, asset_id, parent_id, child_id)
+	SELECT e.tenant_id, e.asset_id, COALESCE(p.new_id, e.parent_id), COALESCE(c.new_id, e.child_id)
+	FROM ` + mergeLinkMap + ` d
+	JOIN asset_software_edges e ON e.parent_id = d.old_id OR e.child_id = d.old_id
+	LEFT JOIN ` + mergeLinkMap + ` p ON p.old_id = e.parent_id
+	LEFT JOIN ` + mergeLinkMap + ` c ON c.old_id = e.child_id
+	WHERE COALESCE(p.new_id, e.parent_id) <> COALESCE(c.new_id, e.child_id)
+	ON CONFLICT DO NOTHING`
+
+// mergeCurrentVersions keeps one current version at each place where both
+// products had one: the one seen last. The other becomes history. Packages
+// keep both, two versions of a package can be installed.
+const mergeCurrentVersions = `UPDATE asset_software k SET superseded_at = c.seen, updated_at = now()
+	FROM (SELECT id, first_value(id) OVER w AS winner, first_value(last_seen_at) OVER w AS seen
+		FROM asset_software
+		WHERE product_id IN ($1, $2) AND source <> 'package' AND version_state = 'established'
+		  AND superseded_at IS NULL AND gone_at IS NULL
+		WINDOW w AS (PARTITION BY tenant_id, asset_id, location ORDER BY last_seen_at DESC, confidence DESC, id)) c
+	WHERE k.id = c.id AND c.id <> c.winner`
 
 // mergeStep returns a merge step with only the parameters it names ($1
 // from, $2 into): PostgreSQL cannot type a parameter a statement does not

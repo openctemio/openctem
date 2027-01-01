@@ -10,6 +10,9 @@
  * joins, the host, its address next to yours, the fingerprint to pick and the
  * approval with step-up. It never approves on load. Without a code it asks
  * for the one the sensor printed.
+ *
+ * A setup page may add `for=<purpose>`: the review then proposes the role
+ * that purpose needs. A link can preselect, never approve.
  */
 
 import { useEffect, useRef, useState } from 'react'
@@ -27,7 +30,12 @@ import type { SensorPairingView } from '@/lib/api/sensor-pairing-hooks'
 import type { Sensor } from '@/lib/api/sensor-types'
 import { Permission, useHasPermission } from '@/lib/permissions'
 
-import { formatPairingCode, normalizePairingCode } from '../lib/pairing'
+import {
+  formatPairingCode,
+  normalizePairingCode,
+  pairingPurposeOf,
+  type PairingPurpose,
+} from '../lib/pairing'
 import { FIRST_HEARTBEAT_POLL_MS } from './sensor-install-flow'
 import { EnterCodePanel } from './sensor-pairing-steps'
 
@@ -36,13 +44,19 @@ import { EnterCodePanel } from './sensor-pairing-steps'
  * code is an index, never a credential, but it has no reason to stay in the
  * history or on a shared screen.
  */
-export function takeCodeFromLocation(search: string): { code: string; rest: string } {
+export function takeCodeFromLocation(search: string): {
+  code: string
+  rest: string
+  purpose?: PairingPurpose
+} {
   const params = new URLSearchParams(search)
   const raw = params.get('code')
   params.delete('code')
+  const purpose = pairingPurposeOf(params.get('for'))
+  params.delete('for')
   const norm = raw ? normalizePairingCode(raw) : null
   const rest = params.toString()
-  return { code: norm ? formatPairingCode(norm) : '', rest: rest ? `?${rest}` : '' }
+  return { code: norm ? formatPairingCode(norm) : '', rest: rest ? `?${rest}` : '', purpose }
 }
 
 export function ActivateSensor() {
@@ -56,10 +70,12 @@ export function ActivateSensor() {
   // Read once per mounted page: a second effect run (React's development
   // double run, or a re-render) must not read the address it already cleaned.
   const taken = useRef<string | undefined>(undefined)
+  const [purpose, setPurpose] = useState<PairingPurpose | undefined>(undefined)
   useEffect(() => {
     if (taken.current === undefined) {
-      const { code: c, rest } = takeCodeFromLocation(window.location.search)
+      const { code: c, rest, purpose: p } = takeCodeFromLocation(window.location.search)
       taken.current = c
+      setPurpose(p)
       if (window.location.search) {
         window.history.replaceState(window.history.state, '', window.location.pathname + rest)
       }
@@ -83,6 +99,7 @@ export function ActivateSensor() {
           ) : (
             <EnterCodePanel
               initialCode={code || undefined}
+              purpose={purpose}
               onApproved={setApproved}
               onClose={() => router.push('/sensors')}
             />

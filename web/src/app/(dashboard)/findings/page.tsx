@@ -248,6 +248,8 @@ import { ExploitSignals } from '@/features/findings/components/exploit-signals'
 import { listQuery, writeListContext } from '@/features/findings/lib/list-context'
 import { FindingAssetCell } from '@/features/findings/components/cells/finding-asset-cell'
 import { DuplicatesChip } from '@/features/findings/components/cells/duplicates-chip'
+import { NotSeenChip } from '@/features/findings/components/cells/not-seen-chip'
+import { notSeenSince } from '@/features/findings/lib/not-seen'
 import { FindingTitleCell } from '@/features/findings/components/cells/finding-title-cell'
 import { FindingWhyCell } from '@/features/findings/components/cells/finding-why-cell'
 import { FindingRowId } from '@/features/findings/components/cells/finding-row-id'
@@ -267,6 +269,7 @@ import {
 } from '@/features/findings/components/finding-row-menu'
 import { FindingPhoneCard } from '@/features/findings/components/finding-phone-card'
 import { FindingTurnPerson } from '@/features/findings/components/finding-turn'
+import { FindingLastChange } from '@/features/findings/components/finding-last-change'
 import { FINDING_TURNS, isFindingTurn } from '@/features/findings/lib/finding-turn'
 import { AssigneeSelect, type AssigneeUser } from '@/features/findings/components/assignee-select'
 import {
@@ -452,6 +455,7 @@ function transformApiToUiFinding(api: ApiFinding): Finding {
     verifiedAt: undefined,
     createdAt: api.created_at,
     updatedAt: api.updated_at,
+    lastChange: api.last_change,
     // SLA tracking
     turn: api.turn,
     reviewer: api.reviewer,
@@ -475,6 +479,8 @@ function transformApiToUiFinding(api: ApiFinding): Finding {
     // When api.data_flow is present (detail view), use full data
     hasDataFlow: api.has_data_flow || false,
     branchOnly: api.branch_only || false,
+    observation: api.observation,
+    lastSeenAt: api.last_seen_at,
     assetOutOfScope: api.asset_out_of_scope || false,
     assetOutOfScopeKind: api.asset?.out_of_scope_kind,
     dataFlow: mapDataFlow(api.data_flow),
@@ -1838,6 +1844,12 @@ function FindingsContent() {
                     )}
                   </>
                 }
+                // On the second line, so the title keeps its width.
+                markers={
+                  notSeenSince(row.original) ? (
+                    <NotSeenChip finding={row.original} interactive={false} />
+                  ) : undefined
+                }
               />
             </div>
           )
@@ -1962,6 +1974,17 @@ function FindingsContent() {
             reviewer={row.original.reviewer}
           />
         ),
+      },
+      {
+        id: 'lastChange',
+        meta: {
+          kind: 'date',
+          dropOrder: FINDINGS_DROP_ORDER.lastChange,
+          label: t('findings.columns.lastChange', 'Last change'),
+        },
+        enableSorting: false,
+        header: () => t('findings.columns.lastChange', 'Last change'),
+        cell: ({ row }) => <FindingLastChange size="cell" change={row.original.lastChange} />,
       },
       {
         id: 'source',

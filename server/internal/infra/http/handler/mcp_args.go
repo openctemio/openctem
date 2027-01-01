@@ -258,8 +258,8 @@ func auditArgument(key string, raw json.RawMessage) any {
 	if s, ok := v.(string); ok && mcpAuditHashedArgs[key] {
 		return hashAuditTarget(s)
 	}
-	if list, ok := v.([]any); ok && key == argChanges {
-		// the findings named, never the reasons
+	if list, ok := v.([]any); ok && (key == argChanges || key == argComments) {
+		// the findings named, never the reasons or the text
 		ids := make([]any, 0, len(list))
 		for _, c := range list {
 			m, _ := c.(map[string]any)

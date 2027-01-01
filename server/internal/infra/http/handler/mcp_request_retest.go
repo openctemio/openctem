@@ -50,17 +50,25 @@ func (h *MCPHandler) requestRetestTool() mcpTool {
 		Scopes:       []mcpoauth.Scope{mcpoauth.ScopeWrite, mcpoauth.ScopeFindingsWork},
 		Write:        true,
 		Acts:         []aiact.Group{aiact.GroupScans}, // it sends traffic to the target
+		records:      retestedFindings,
+		check:        func(raw json.RawMessage) error { _, err := parseRequestRetest(raw); return err },
 		plan:         h.planRetest,
 		carry:        h.carryRetest,
 		tell:         tellRetest,
 		Found:        true,
-		Find: []string{"retest a finding", "re-test", "re-check a finding", "check again", "verify a fix", "is it really fixed", "still vulnerable", "run the check again",
+		Find: []string{"retest a finding", "re-test", "re-check a finding", "check again", "verify a fix", "is it really fixed", "still vulnerable", "run the check again", "scan again",
 			"kiểm tra lại", "kiểm tra lại phát hiện", "quét lại", "đã sửa thật chưa", "còn lỗi không"},
 	}
 }
 
 type requestRetestArgs struct {
 	FindingIDs []string `json:"finding_ids"`
+}
+
+// retestedFindings is how many findings a call names.
+func retestedFindings(raw json.RawMessage) int {
+	ids, _ := parseRequestRetest(raw) // a call that cannot be read is refused later
+	return len(ids)
 }
 
 func parseRequestRetest(raw json.RawMessage) ([]shared.ID, error) {

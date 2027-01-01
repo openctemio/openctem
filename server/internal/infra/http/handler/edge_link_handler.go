@@ -36,9 +36,20 @@ type CreateEdgeLinkRequest struct {
 	Name          string `json:"name"`
 	Mailbox       string `json:"mailbox"`
 	RelaySensorID string `json:"relay_sensor_id"`
+	// Transport is bucket (default), tunnel, public or folder.
+	Transport string `json:"transport,omitempty"`
+	// AllowedAddresses (public only) are the addresses or CIDR ranges the
+	// relay sensor connects from.
+	AllowedAddresses []string `json:"allowed_addresses,omitempty"`
 }
 
-// ApproveEdgeLinkRequest carries the check the person compared.
+// EdgeLinkRelayListResponse is the organization's sensors and whether each
+// can be a relay.
+type EdgeLinkRelayListResponse struct {
+	Data []edgesync.Relay `json:"data"`
+}
+
+// ApproveEdgeLinkRequest carries the check the person read on the edge host.
 type ApproveEdgeLinkRequest struct {
 	Check string `json:"check"`
 }
@@ -115,6 +126,28 @@ func (h *EdgeLinkHandler) List(w http.ResponseWriter, r *http.Request) {
 	writeEdgeLinkJSON(w, http.StatusOK, EdgeLinkListResponse{Data: links})
 }
 
+// Relays godoc
+// @Summary      List the sensors that can be a relay, and what the others lack
+// @Tags         Integrations
+// @Produce      json
+// @Success      200  {object}  EdgeLinkRelayListResponse
+// @Failure      401  {object}  apierror.Error
+// @Failure      403  {object}  apierror.Error
+// @Security     BearerAuth
+// @Router       /integrations/edge-links/relays [get]
+func (h *EdgeLinkHandler) Relays(w http.ResponseWriter, r *http.Request) {
+	tid, ok := h.tenant(w, r)
+	if !ok {
+		return
+	}
+	relays, err := h.svc.Relays(r.Context(), tid)
+	if err != nil {
+		h.handleError(w, err)
+		return
+	}
+	writeEdgeLinkJSON(w, http.StatusOK, EdgeLinkRelayListResponse{Data: relays})
+}
+
 // Get godoc
 // @Summary      Get an edge sensor link
 // @Tags         Integrations
@@ -167,6 +200,7 @@ func (h *EdgeLinkHandler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 	res, err := h.svc.Create(r.Context(), edgesync.CreateInput{
 		TenantID: tid, ActorID: edgeLinkActor(r), Name: req.Name, Mailbox: req.Mailbox, RelaySensorID: req.RelaySensorID,
+		Transport: req.Transport, AllowedAddresses: req.AllowedAddresses,
 	}, buildScanZoneAuditContext(r))
 	if err != nil {
 		h.handleError(w, err)
@@ -176,7 +210,7 @@ func (h *EdgeLinkHandler) Create(w http.ResponseWriter, r *http.Request) {
 }
 
 // Approve godoc
-// @Summary      Approve an edge sensor after comparing its check
+// @Summary      Approve an edge sensor by typing the check it printed
 // @Tags         Integrations
 // @Accept       json
 // @Produce      json
@@ -240,6 +274,35 @@ func (h *EdgeLinkHandler) Revoke(w http.ResponseWriter, r *http.Request) {
 	writeEdgeLinkJSON(w, http.StatusOK, v)
 }
 
+// BucketSetup godoc
+// @Summary      Write the texts that set up a bucket drop-off point (no keys)
+// @Description  Bucket policy, cleanup rule, both settings files and, for AWS, a script for your own cloud shell. It takes no key and stores nothing.
+// @Tags         Integrations
+// @Accept       json
+// @Produce      json
+// @Param        body  body      edgesync.BucketSetupRequest  true  "Bucket"
+// @Success      200   {object}  edgesync.BucketSetup
+// @Failure      400   {object}  apierror.Error
+// @Failure      401   {object}  apierror.Error
+// @Failure      403   {object}  apierror.Error
+// @Security     BearerAuth
+// @Router       /integrations/edge-links/bucket-setup [post]
+func (h *EdgeLinkHandler) BucketSetup(w http.ResponseWriter, r *http.Request) {
+	if _, ok := h.tenant(w, r); !ok {
+		return
+	}
+	var req edgesync.BucketSetupRequest
+	if !decodeEdgeLinkBody(w, r, &req) {
+		return
+	}
+	out, err := edgesync.NewBucketSetup(req)
+	if err != nil {
+		apierror.BadRequest("Invalid bucket, region, endpoint or mailbox: use the plain bucket name and region, and https://host[:port] for a server that is not AWS.").WriteJSON(w)
+		return
+	}
+	writeEdgeLinkJSON(w, http.StatusOK, out)
+}
+
 // handleError answers with fixed texts only: no service error text, no id.
 func (h *EdgeLinkHandler) handleError(w http.ResponseWriter, err error) {
 	switch {
@@ -247,7 +310,12 @@ func (h *EdgeLinkHandler) handleError(w http.ResponseWriter, err error) {
 		apierror.NotFound("Edge link").WriteJSON(w)
 	case errors.Is(err, edgelink.ErrCheckMismatch):
 		apierror.New(http.StatusBadRequest, "EDGE_CHECK_MISMATCH",
-			"The check does not match the one the edge printed. Do not approve; run the install command again.").WriteJSON(w)
+			"That is not the check the edge printed. Read the 12 digits on the edge host again; the fifth wrong try ends this pairing.").WriteJSON(w)
+	case errors.Is(err, edgelink.ErrTooManyTries):
+		apierror.New(http.StatusConflict, "EDGE_PAIRING_ENDED",
+			"Too many wrong checks: this pairing ended and its keys are deleted. Add the edge again.").WriteJSON(w)
+	case errors.Is(err, edgesync.ErrTransport):
+		apierror.BadRequest("Invalid transport or allowed addresses: transport is bucket, tunnel, public or folder; only public takes allowed addresses (1 to 16 addresses or CIDR ranges, not everything).").WriteJSON(w)
 	case errors.Is(err, edgesync.ErrRelay):
 		apierror.New(http.StatusBadRequest, "EDGE_RELAY_UNUSABLE",
 			"The relay must be an active sensor of this organization with a collector:edge_sync grant that runs the edge_sync tool.").WriteJSON(w)
@@ -262,7 +330,7 @@ func (h *EdgeLinkHandler) handleError(w http.ResponseWriter, err error) {
 	case errors.Is(err, shared.ErrConflict):
 		apierror.Conflict("An edge link with this name exists.").WriteJSON(w)
 	case errors.Is(err, edgelink.ErrInvalid), errors.Is(err, shared.ErrValidation):
-		apierror.BadRequest("Invalid name or mailbox: the mailbox is a short name (lower-case letters, digits, '.', '_' or '-').").WriteJSON(w)
+		apierror.BadRequest("Invalid name or mailbox: the mailbox is a short name (lower-case letters, digits, '_' or '-').").WriteJSON(w)
 	case errors.Is(err, edgesync.ErrUnavailable):
 		apierror.ServiceUnavailable("Secret encryption is not configured on this server.").WriteJSON(w)
 	default:

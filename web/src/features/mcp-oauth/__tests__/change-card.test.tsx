@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 
 import { ConfirmView } from '../components/confirm-view'
 import type { ChangeView } from '../lib/change-view'
@@ -177,5 +177,45 @@ describe('ChangeCard', () => {
     open({ ...assign, ...spoil })
     expect(await screen.findByText(/cannot show the change in full/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Confirm' })).toBeNull()
+  })
+
+  it('shows both findings of every pair, each with a link, its place, severity and status', async () => {
+    open({
+      act: 'finding.duplicate',
+      kind: 'finding',
+      count: 1,
+      undo: 'no',
+      follows: ['moves'],
+      examples: [
+        {
+          id: 'f1',
+          name: '<b>SQL injection</b>',
+          severity: 'low',
+          status: 'new',
+          place: '443/tcp',
+          into: {
+            id: 'f2',
+            name: 'SQL injection in login',
+            severity: 'high',
+            status: 'confirmed',
+            place: '8443/tcp',
+          },
+        },
+      ],
+    })
+    const closes = (await screen.findByText('Becomes the duplicate'))
+      .nextElementSibling as HTMLElement
+    const stays = screen.getByText('Stays').nextElementSibling as HTMLElement
+    for (const [side, words, href] of [
+      [closes, ['<b>SQL injection</b>', '443/tcp', 'Low', 'New'], '/findings/f1'],
+      [stays, ['SQL injection in login', '8443/tcp', 'High', 'Confirmed'], '/findings/f2'],
+    ] as const) {
+      for (const w of words) expect(within(side).getByText(w)).toBeInTheDocument()
+      expect(within(side).getByRole('link')).toHaveAttribute('href', href)
+    }
+    expect(screen.getByText('This cannot be undone')).toBeInTheDocument()
+    expect(
+      screen.getByText('Comments, evidence and tickets move to the finding that stays')
+    ).toBeInTheDocument()
   })
 })

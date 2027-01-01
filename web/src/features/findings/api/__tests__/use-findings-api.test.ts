@@ -234,11 +234,15 @@ describe('useMarkDuplicateApi', () => {
     renderHook(() => useMarkDuplicateApi('dup-1'))
     const fetcher = vi.mocked(useSWRMutation).mock.calls.at(-1)?.[1] as (
       key: string,
-      opts: { arg: { duplicate_of_id: string } }
+      opts: { arg: { duplicate_of_id: string } | { duplicate_id: string } }
     ) => Promise<unknown>
     await fetcher('mark-duplicate:dup-1', { arg: { duplicate_of_id: 'orig-2' } })
     expect(post).toHaveBeenCalledWith('/api/v1/findings/orig-2/duplicates', {
       finding_id: 'dup-1',
+    })
+    await fetcher('mark-duplicate:dup-1', { arg: { duplicate_id: 'other-3' } })
+    expect(post).toHaveBeenLastCalledWith('/api/v1/findings/dup-1/duplicates', {
+      finding_id: 'other-3',
     })
   })
 })

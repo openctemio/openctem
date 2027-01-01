@@ -55,6 +55,7 @@ import {
 } from '@/features/attack-surface'
 import { useEASMSummary } from '@/features/attack-surface/hooks/use-easm-summary'
 import {
+  EASM_EXPOSURES_HREF,
   EASM_REVIEW_HREF,
   TITLE_LINK_HEADER_CLASS,
 } from '@/features/attack-surface/components/easm-overview'
@@ -69,7 +70,6 @@ import { useTranslation } from '@/context/i18n-provider'
 const TOTAL_ASSETS_HREF = `/assets?attribution=${STATS_ATTRIBUTION}`
 const INTERNET_FACING_HREF = `/assets?internet_facing=true&attribution=${STATS_ATTRIBUTION}`
 const CHANGES_HREF = '/attack-surface/changes'
-const EXPOSURES_HREF = '/exposures'
 const typeHref = (type: string) =>
   `/assets?types=${encodeURIComponent(type)}&attribution=${STATS_ATTRIBUTION}`
 
@@ -268,7 +268,7 @@ export default function AttackSurfacePage() {
               },
               {
                 key: 'open',
-                href: EXPOSURES_HREF,
+                href: EASM_EXPOSURES_HREF,
                 label: t('attackSurface.overview.openExposures', 'Open external exposures'),
                 value: summary?.exposures?.open ?? 0,
               },

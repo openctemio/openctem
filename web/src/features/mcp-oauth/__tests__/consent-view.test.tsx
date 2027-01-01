@@ -852,6 +852,27 @@ describe('ConsentView', () => {
     expect((await approvedBody())?.ask_before_changes).toBe(false)
   })
 
+  const AT_ONCE = 'It makes changes at once, in your name.'
+  const ASKS = 'It asks you before each change.'
+
+  it('warns that it asks while the box starts ticked', async () => {
+    await showWith({ changes: 'at_once', asks_already: true })
+    expect(screen.getByText(ASKS)).toBeInTheDocument()
+    expect(screen.queryByText(AT_ONCE)).toBeNull()
+  })
+
+  it('warns as the box is now, each time it is ticked or cleared', async () => {
+    await showWith({ changes: 'at_once' })
+    expect(screen.getByText(AT_ONCE)).toBeInTheDocument()
+    expect(screen.queryByText(ASKS)).toBeNull()
+    fireEvent.click(askBox())
+    expect(screen.getByText(ASKS)).toBeInTheDocument()
+    expect(screen.queryByText(AT_ONCE)).toBeNull()
+    fireEvent.click(askBox())
+    expect(screen.getByText(AT_ONCE)).toBeInTheDocument()
+    expect(screen.queryByText(ASKS)).toBeNull()
+  })
+
   it('keeps the box as the last connection was when it is left alone', async () => {
     await showWith({ changes: 'at_once', asks_already: true })
     expect((await approvedBody())?.ask_before_changes).toBe(true)
@@ -863,8 +884,10 @@ describe('ConsentView', () => {
     // Not said by the server: nothing is promised.
     [undefined, 'Your organization lets AI applications only read for now.'],
   ])('has nothing to choose when the organization says %s', async (changes, says) => {
-    await showWith({ changes })
+    // A last choice to be asked changes nothing where the organization decides.
+    await showWith({ changes, asks_already: true })
     expect(screen.getByText(says)).toBeInTheDocument()
+    expect(screen.queryByText('It asks you before each change.')).toBeNull()
     expect(screen.queryByText('It makes changes at once, in your name.')).toBeNull()
     expect(screen.queryByRole('checkbox', { name: 'Ask me before each change' })).toBeNull()
     // No box, nothing said: the server keeps the last choice.

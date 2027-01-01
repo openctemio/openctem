@@ -231,8 +231,10 @@ type Service struct {
 	fingerprinter Fingerprinter
 	runReader     RunReader
 	templates     TemplateEvidence
-	now           func() time.Time
-	logger        *logger.Logger
+	// heldBack queues the checks a limit held back (NewProofOfFix).
+	heldBack *ProofOfFix
+	now      func() time.Time
+	logger   *logger.Logger
 }
 
 // NewService wires the service.
@@ -841,32 +843,72 @@ func (s *Service) offerActiveCheck(ctx context.Context, tenantID, findingID shar
 	return ac
 }
 
-// checkLimits applies the per-finding cooldown and the in-flight caps.
-func (s *Service) checkLimits(ctx context.Context, tenantID, findingID, assetID shared.ID, trigger retestdom.Trigger) error {
+// errOrganizationBusy is the organization's in-flight cap: nothing else of it
+// can start now.
+var errOrganizationBusy = fmt.Errorf("%w", retestdom.ErrRateLimited)
+
+// TooSoonError is the per-finding cooldown: when the finding may be checked
+// again.
+type TooSoonError struct{ RetryAt time.Time }
+
+func (e *TooSoonError) Error() string {
+	return fmt.Sprintf("%v: this finding was checked less than %d minutes ago; try again after %s",
+		retestdom.ErrTooSoon, int(Cooldown.Minutes()), e.RetryAt.UTC().Format(time.RFC3339))
+}
+
+func (e *TooSoonError) Unwrap() error { return retestdom.ErrTooSoon }
+
+// AssetBusyError is the per-asset cap.
+type AssetBusyError struct{ Running int }
+
+func (e *AssetBusyError) Error() string {
+	return fmt.Sprintf("%v: %d checks of this asset are already running; try again when one finishes (at most %d minutes)",
+		retestdom.ErrRateLimited, e.Running, int(Deadline.Minutes()))
+}
+
+func (e *AssetBusyError) Unwrap() error { return retestdom.ErrRateLimited }
+
+// checkItemLimits applies the per-finding cooldown and the per-asset cap.
+func (s *Service) checkItemLimits(ctx context.Context, tenantID, findingID, assetID shared.ID) error {
 	last, err := s.store.LastRequestedAt(ctx, tenantID, findingID)
 	if err != nil {
 		return err
 	}
 	if last != nil && s.now().Sub(*last) < Cooldown {
-		return fmt.Errorf("%w: this finding was retested less than %d minutes ago", retestdom.ErrTooSoon, int(Cooldown.Minutes()))
+		return &TooSoonError{RetryAt: last.Add(Cooldown)}
 	}
 	n, err := s.store.CountPendingForAsset(ctx, tenantID, assetID)
 	if err != nil {
 		return err
 	}
 	if n >= MaxPendingPerAsset {
-		return fmt.Errorf("%w: %d retests of this asset are already running", retestdom.ErrRateLimited, n)
+		return &AssetBusyError{Running: n}
+	}
+	return nil
+}
+
+// checkLimits applies the per-finding cooldown and the in-flight caps.
+func (s *Service) checkLimits(ctx context.Context, tenantID, findingID, assetID shared.ID, trigger retestdom.Trigger) error {
+	if err := s.checkItemLimits(ctx, tenantID, findingID, assetID); err != nil {
+		return err
 	}
 	limit := MaxPendingManual
 	if trigger.IsSystem() {
 		limit = MaxPendingAuto
 	}
-	n, err = s.store.CountPending(ctx, tenantID, trigger)
+	n, err := s.store.CountPending(ctx, tenantID, trigger)
 	if err != nil {
 		return err
 	}
+	if held, ok := s.store.(HeldStore); ok && trigger == retestdom.TriggerProofOfFix {
+		plain, err := held.CountPendingPlain(ctx, tenantID)
+		if err != nil {
+			return err
+		}
+		n += plain
+	}
 	if n >= limit {
-		return fmt.Errorf("%w: %d %s retests are already running for this organization", retestdom.ErrRateLimited, n, trigger)
+		return fmt.Errorf("%w: %d %s retests are already running for this organization", errOrganizationBusy, n, trigger)
 	}
 	return nil
 }

@@ -75,6 +75,10 @@ type MCPSettings struct {
 	// differently. Empty is the default.
 	ActsMode string            `json:"acts_mode,omitempty"`
 	Acts     map[string]string `json:"acts,omitempty"`
+	// ActsLimits are how many findings one application changes for one person:
+	// a limit by its ActsLimit, 0 for none; a limit that is absent is the
+	// default. Chosen on the page of ActsMode.
+	ActsLimits map[string]int `json:"acts_limits,omitempty"`
 	// FindingDetails lets verified applications read the description, place
 	// and evidence of findings, on connections approved after it was turned
 	// on. It has its own switch: UpdateMCPSettings never changes it.
@@ -143,6 +147,9 @@ func (s *MCPSettings) Validate() error {
 		return fmt.Errorf("%w: max_tlp must be one of clear, green, amber, amber_strict, red", shared.ErrValidation)
 	}
 	if err := aiact.ValidateChoice(s.ActsMode, s.Acts); err != nil {
+		return err
+	}
+	if err := validateActsLimits(s.ActsLimits); err != nil {
 		return err
 	}
 	if s.RefreshDays < 0 || s.RefreshDays > MaxMCPRefreshDays {

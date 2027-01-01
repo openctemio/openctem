@@ -61,12 +61,6 @@ var pageJobs = []pageJob{ //nolint:gochecknoglobals // fixed table
 		text: "No tool reads scans yet. The page Scans shows each one and its result.",
 	},
 	{
-		acts:   words("create make add assign reassign tạo thêm giao"),
-		things: words("task việc"),
-		state:  jobNotBuilt, path: "/remediation/tasks",
-		text: "No tool creates a fix task or gives it to somebody yet. The user does it on the page Remediation, Tasks. A ticket is created from the findings, on the page Findings.",
-	},
-	{
 		acts: words("create make add raise file tạo thêm"), first: words("open mở"),
 		things: words("ticket phiếu"),
 		state:  jobNotBuilt, path: pageFindings,
@@ -143,12 +137,6 @@ var pageJobs = []pageJob{ //nolint:gochecknoglobals // fixed table
 		not:     words("leaked breach account lộ rỉ"), makes: words("finding"),
 		state: jobPageOnly, path: pageFindings,
 		text: "No tool shows a secret. A person who may see it opens the finding on the page Findings.",
-	},
-	{
-		acts:   words("change lower raise set edit reduce increase đổi hạ nâng sửa"),
-		things: words("severity mức"),
-		state:  jobNotBuilt, path: pageFindings,
-		text: "No tool changes a severity yet. The user opens the finding on the page Findings.",
 	},
 	{
 		acts:    words("invite add remove delete mời thêm xóa"),

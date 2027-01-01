@@ -38,7 +38,8 @@ import { OwnerCombobox, gapOf, type OwnerValue } from './owner-combobox'
 function MarkFixedOutcome({ result }: { result: MarkFixedResult }) {
   const { t } = useTranslation()
   const queued = Math.min(result.validations_queued, result.updated)
-  const manual = Math.max(0, result.updated - queued)
+  const waiting = Math.min(result.validations_waiting ?? 0, result.updated - queued)
+  const manual = Math.max(0, result.updated - queued - waiting)
   return (
     <>
       <p className="font-medium">
@@ -76,6 +77,15 @@ function MarkFixedOutcome({ result }: { result: MarkFixedResult }) {
             'remediationHub.markFixed.nextRecheck',
             '{count, plural, one {A re-check is queued: the finding closes when it passes.} other {# re-checks are queued: each finding closes when its own check passes.}}',
             { count: queued }
+          )}
+        </p>
+      )}
+      {waiting > 0 && (
+        <p className="text-sm">
+          {t(
+            'remediationHub.markFixed.nextWaiting',
+            '{count, plural, one {A re-check waits and runs by itself.} other {# re-checks wait and run by themselves.}}',
+            { count: waiting }
           )}
         </p>
       )}

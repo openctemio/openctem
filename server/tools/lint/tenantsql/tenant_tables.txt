@@ -1,4 +1,6 @@
 # Base tables with a tenant_id column. Generated: TENANTSQL_UPDATE=1 go test ./tools/lint/tenantsql -run TestTenantTablesMatchSchema
+access_review_items
+access_reviews
 ai_agent_owners
 ai_agents
 ai_answer_looks
@@ -13,6 +15,7 @@ ai_check_mails
 ai_check_opened
 ai_check_questions
 ai_checks
+ai_connection_refusals
 ai_knowledge_chunks
 ai_knowledge_documents
 ai_knowledge_drafts
@@ -260,6 +263,9 @@ mcp_oauth_grants
 mcp_oauth_requests
 name_resolutions
 nav_pins
+new_asset_pending
+new_asset_windows
+notification_assets
 notification_events
 notification_group_items
 notification_groups
@@ -363,6 +369,7 @@ sensor_tool_settings
 sensors
 settings
 signup_events
+sla_overdue_notices
 sla_policies
 software_product_aliases
 software_products

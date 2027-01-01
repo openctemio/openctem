@@ -110,6 +110,9 @@ export function SensorReadinessChecklist({
       ? it.state === 'blocked' && !!it.fix?.allowed
       : it.state !== 'not_applicable' && (!blockersOnly || it.state !== 'ok')
   )
+  // A New scan lists what blocks that scan, so nothing is optional there.
+  const isOptional = (it: ReadinessItem) => !blockersOnly && !!it.optional
+  items.sort((a, b) => Number(isOptional(a)) - Number(isOptional(b)))
   const title = sensorName
     ? t('sensors.readiness.titleFor', undefined, { name: sensorName })
     : t('sensors.readiness.title')
@@ -145,6 +148,7 @@ export function SensorReadinessChecklist({
             <ReadinessRow
               key={it.key}
               item={it}
+              optional={isOptional(it)}
               sensorId={sensorId}
               onChanged={() => void mutate()}
             />
@@ -166,26 +170,34 @@ function titleKeyOf(state: ReadinessState): 'title' | 'todo' | 'subject' {
 
 function ReadinessRow({
   item,
+  optional,
   sensorId,
   onChanged,
 }: {
   item: ReadinessItem
+  optional: boolean
   sensorId: string
   onChanged: () => void
 }) {
   const { t } = useTranslation()
-  const Icon = STATE_ICON[item.state]
+  const Icon = optional ? CircleDashed : STATE_ICON[item.state]
+  const color = optional ? 'text-muted-foreground' : STATE_COLOR[item.state]
   const params = { count: item.count ?? 0 }
   return (
     <li className="space-y-2 px-3 py-2.5 text-sm" data-testid={`readiness-${item.key}`}>
       <div className="flex items-start gap-2">
-        <Icon className={cn('mt-0.5 h-4 w-4 shrink-0', STATE_COLOR[item.state])} aria-hidden />
+        <Icon className={cn('mt-0.5 h-4 w-4 shrink-0', color)} aria-hidden />
         <div className="min-w-0 flex-1">
           <p className="font-medium">
             {t(`sensors.readiness.item.${item.key}.${titleKeyOf(item.state)}`)}
           </p>
+          {optional && (
+            <p className="text-xs text-muted-foreground">{t('sensors.readiness.optional')}</p>
+          )}
           <p className="text-muted-foreground">
-            <span className="sr-only">{t(`sensors.readiness.state.${item.state}`)}: </span>
+            {!optional && (
+              <span className="sr-only">{t(`sensors.readiness.state.${item.state}`)}: </span>
+            )}
             {t(
               `sensors.readiness.item.${item.key}.${item.state}`,
               t(`sensors.readiness.state.${item.state}`),

@@ -9,6 +9,7 @@ export const CHANGE_KINDS = [
   'exposure_new',
   'port_opened',
   'host_added',
+  'host_returned',
   'domain_expiring',
   'cert_expiring',
   'cert_changed',

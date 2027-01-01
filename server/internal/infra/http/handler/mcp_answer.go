@@ -71,6 +71,8 @@ func errorHead(code string) (state, say string) {
 		return answerRefused, sayNotDone + "Your organization has this feature off."
 	case mcpErrConnectionRequired:
 		return answerRefused, sayNotDone + "This needs an application that a person connected."
+	case mcpErrEvidenceFirst:
+		return answerNothingChanged, sayNotDone + "The evidence of this finding was not read first."
 	case mcpErrNotFound:
 		return answerNothingChanged, sayNotDone + "There is no such item, or you cannot see it."
 	case mcpErrInvalidArgument:
@@ -149,6 +151,11 @@ func waitingAsks(a *actProposal) (asks map[string]any, words string) {
 		_ = json.Unmarshal(a.Args, &args)
 		if count = len(args.FindingIDs); count == 0 && args.FindingID != "" {
 			count = 1
+		}
+		if a.Message != nil { // the page is of fewer where some stay as they are
+			if n, ok := a.Message.Params[fixParamCount].(int); ok {
+				count = n
+			}
 		}
 	}
 	asks = map[string]any{"act": act}

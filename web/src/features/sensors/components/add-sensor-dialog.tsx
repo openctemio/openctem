@@ -55,10 +55,10 @@ export function ApproveSensorButton() {
   const canPair = useHasPermission(Permission.SensorsPair)
   if (!canPair) return null
   return (
-    <Button asChild variant="outline" size="sm">
-      <Link href="/activate">
-        <ShieldCheck className="h-4 w-4" />
-        {t('sensors.list.approve')}
+    <Button asChild variant="outline" size="sm" iconOnlyBelow="md">
+      <Link href="/activate" aria-label={t('sensors.list.approve')}>
+        <ShieldCheck className="h-4 w-4" aria-hidden />
+        <span className="sr-only md:not-sr-only">{t('sensors.list.approve')}</span>
       </Link>
     </Button>
   )

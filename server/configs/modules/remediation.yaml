@@ -19,6 +19,7 @@
   mcp:
     - list_tasks
     - get_task
+    - save_tasks
   jobs:
     - RemediationProgressController
     - RemediationTaskController

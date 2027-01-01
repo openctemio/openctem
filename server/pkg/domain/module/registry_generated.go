@@ -81,7 +81,7 @@ var Registry = []Definition{
 		Core:       true,
 		UserFacing: true,
 		Permission: "findings:read",
-		MCP:        []string{"list_findings", "get_finding", "finding_stats", "list_active_cves", "explain_finding_priority", "list_finding_transitions", "list_remediation_groups", "my_work", "get_status", "report_fix", "withdraw_request", "update_findings", "request_retest"},
+		MCP:        []string{"list_findings", "get_finding", "finding_stats", "list_active_cves", "explain_finding_priority", "list_finding_transitions", "list_remediation_groups", "my_work", "get_status", "report_fix", "withdraw_request", "update_findings", "undo_change", "request_retest", "mark_duplicate", "request_severity"},
 		Jobs:       []string{"ApprovalExpirationController", "AIWorkerRunSweepController", "SourceRetirementController", "ApprovalMaterialChangeController", "VEXRequestNoticeController", "VEXRequestCleanupController", "ApprovalDigestController", "WorkEmailController", "FindingPriorityController", "FindingPriorityReconcileController", "PriorityAuditRetentionController", "EvidenceRetentionController", "AttachmentRetentionController", "AttachmentScanController", "ReportFileMigrationController", "ScannerOutputRetentionController", "RiskSnapshotController", "IngestWorkerController", "IngestReceiptRetentionController", "IngestQueueRetentionController", "JobRecoveryController", "RetestScheduler", "ThreatIntelRefreshController", "KEVRefreshController", "VulnMatchController", "VulnFeedImportController", "FeedRelayController", "VEXStatementExpiryController", "StoredFindingScreenController"},
 	},
 	{
@@ -398,7 +398,7 @@ var Registry = []Definition{
 			{ModuleID: ModuleFindings, Type: DependencyHard, Reason: "remediation closes findings"},
 		},
 		Routes: []string{"/api/v1/remediation/campaigns", "/api/v1/remediation/tasks", "/api/v1/remediation/suggestions", "/api/v1/remediation/actions", "/api/v1/remediation/moves"},
-		MCP:    []string{"list_tasks", "get_task"},
+		MCP:    []string{"list_tasks", "get_task", "save_tasks"},
 		Jobs:   []string{"RemediationProgressController", "RemediationTaskController", "RemediationTaskQueryController", "TaskTicketController", "RemediationSuggestionController", "ThreatAlertResponseController"},
 	},
 	{

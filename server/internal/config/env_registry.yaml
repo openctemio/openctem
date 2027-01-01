@@ -697,6 +697,12 @@ vars:
     group: "Organizations and scope guardrails"
     type: string
     description: "Cloudflare Turnstile site key (public) shown on the sign-up, request-access and sign-in forms. Set together with `CAPTCHA_TURNSTILE_SECRET`; both pin the console setting."
+  - name: LEAKED_KEY_CHECK_DISABLED
+    component: api
+    group: "Organizations and scope guardrails"
+    type: bool
+    default: "false"
+    description: "`true` forbids every organization to check whether keys found in source code still work (the check is not in any release yet). It can only forbid: the check stays off until an organization's owner turns it on. A value that is not true or false stops the server at startup."
   - name: KEYCLOAK_BASE_URL
     component: api
     group: "Single sign-on and social login"

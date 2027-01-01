@@ -45,9 +45,11 @@ import (
 	webevidenceapp "github.com/openctemio/openctem/server/internal/app/webevidence"
 
 	"github.com/openctemio/openctem/server/internal/app/activity"
+	"github.com/openctemio/openctem/server/internal/app/adminnotice"
 	"github.com/openctemio/openctem/server/internal/app/aiaccess"
 	"github.com/openctemio/openctem/server/internal/app/aianalysis"
 	"github.com/openctemio/openctem/server/internal/app/aibundle"
+	"github.com/openctemio/openctem/server/internal/app/aiconnection"
 	"github.com/openctemio/openctem/server/internal/app/aievidence"
 	"github.com/openctemio/openctem/server/internal/app/aiknowledge"
 	"github.com/openctemio/openctem/server/internal/app/aimaskmap"
@@ -749,6 +751,9 @@ func (b *wsHubBroadcaster) Broadcast(channel string, data any) {
 
 // Services holds all service instances.
 type Services struct {
+	// LLM builds every model provider; kept to wire who hears its outcomes.
+	LLM *llm.Factory
+
 	// Auth
 	Auth    *auth.AuthService
 	Session *auth.SessionService
@@ -1058,6 +1063,8 @@ type Services struct {
 
 	// ValidationRun dispatches validation (safe-check) jobs for findings.
 	ValidationRun *validation.RunService
+	// ProofOfFix runs re-checks of a fix report under the retest limits.
+	ProofOfFix *retestapp.ProofOfFix
 
 	// Threat Actor Intelligence
 	ThreatActor *threat.ActorService
@@ -1742,6 +1749,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 
 	// Wire activity service dependencies
 	s.Vulnerability.SetActivityService(s.FindingActivity)    // Wire activity tracking
+	s.Vulnerability.SetAIChangeReader(repos.Finding)         // undo of changes made at once
 	s.Vulnerability.SetTaskRecomputer(repos.RemediationTask) // a delete re-derives the tasks that held the findings
 	s.Vulnerability.SetUserRepository(repos.User)            // Wire user lookup for activity records
 
@@ -1764,6 +1772,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// resolves) queues a proof-of-fix re-check per finding, like the
 	// dedicated fix-applied action.
 	s.Vulnerability.SetProofOfFixQueuer(s.FindingActions.QueueProofOfFix)
+	s.Vulnerability.SetProofOfFixWaiting(s.FindingActions.WaitingChecks)
 	// One path for the side effects of a status change (finding actions, VEX).
 	s.FindingActions.SetStatusEffects(s.Vulnerability)
 	s.VEX.SetStatusEffects(s.Vulnerability)
@@ -2344,19 +2353,20 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// Platform AI stays off until environment keys or the console set it.
 	{
 		llmFactory := llm.NewFactoryWithEncryption(cfg.AITriage, s.Encryptor)
+		s.LLM = llmFactory
 		// How many calls each model connection gets at the same time, over every
 		// API replica.
 		places := llm.NewMemoryPlaces()
 		if deps.RedisClient != nil {
 			places = redis.NewAIPlaces(deps.RedisClient)
 		}
-		llmFactory.SetPlaces(places)
+		s.LLM.SetPlaces(places)
 		s.aiQueue = postgres.NewAIWorkQueue(&postgres.DB{DB: deps.DB})
 		s.AIAccess = aiaccess.NewService(postgres.NewAIAccessRepository(&postgres.DB{DB: deps.DB}), s.Audit, log)
 		s.AIAccess.SetWork(s.aiQueue)
-		llmFactory.SetPause(aiPaused(s.aiQueue))
+		s.LLM.SetPause(aiPaused(s.aiQueue))
 		if s.PlatformAI != nil {
-			llmFactory.SetPlatformSource(s.PlatformAI)
+			s.LLM.SetPlatformSource(s.PlatformAI)
 			s.PlatformAI.SetTester(platformAITester(llmFactory))
 		}
 		s.AITriage = aitriage.NewAITriageService(
@@ -3486,6 +3496,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// re-check, whose verdict never resolves on a reachability probe.
 	proofOfFix := retestapp.NewProofOfFix(s.Retest, s.ValidationRun)
 	s.FindingActions.SetAutoValidator(proofOfFix)
+	s.ProofOfFix = proofOfFix
 
 	// B3 wire: when a Jira "Done" webhook arrives and the
 	// finding transitions to fix_applied, automatically trigger a
@@ -4114,6 +4125,12 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		bell.SetAudit(s.Audit)
 		s.AIChecks.SetNews(bell)
 	}
+	// A model connection that refuses (no credit, key, model) is told once to
+	// those who can fix it, and once more when it answers.
+	if s.LLM != nil {
+		s.LLM.SetOutcome(aiconnection.NewWatch(postgres.NewAIRefusals(&postgres.DB{DB: deps.DB}), repos.MemberLifecycle,
+			s.Notification, func() adminnotice.Deliverer { return adminDeliverer(s) }, log).Observe)
+	}
 	log.Info("user notification service initialized")
 
 	// Wire notification service to GroupService for member notifications
@@ -4562,6 +4579,10 @@ func (s *Services) InitAuthServices(cfg *config.Config, repos *Repositories, log
 	// loosen below it.
 	if s.PlatformMFA != nil {
 		s.Tenant.SetMFAFloorSource(s.PlatformMFA)
+	}
+	s.Tenant.SetKeyCheckForbidden(cfg.LeakedKeyCheckDisabled)
+	if cfg.LeakedKeyCheckDisabled {
+		log.Info("checking whether leaked keys still work is forbidden on this server (LEAKED_KEY_CHECK_DISABLED)")
 	}
 	s.Tenant.SetSessionReader(repos.Session)
 

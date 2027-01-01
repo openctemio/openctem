@@ -122,7 +122,8 @@ failing closed, as in api#555).
    targets (`allow_private: false` in its local policy report, sent with or
    without a policy file; or an enforced policy without `allow_private`), the
    kind is `zone_sensor_no_private` (fix `allow_private_targets`: the host
-   owner sets `SENSOR_ALLOW_PRIVATE_TARGETS=1` and restarts the sensor). A
+   owner runs `sudo touch /etc/openctem/allow-private`; an older sensor needs
+   `SENSOR_ALLOW_PRIVATE_TARGETS=1` and a restart). A
    passive (T0) job on a New sensor still routes, a tool the platform does not
    know is left to the claim, and a sensor that never reported is left to the
    sensor. Batches are pinned only to an online sensor that passes both checks;

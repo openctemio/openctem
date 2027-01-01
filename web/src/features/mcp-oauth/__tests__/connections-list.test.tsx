@@ -24,6 +24,9 @@ const conn: McpConnection = {
   expires_at: new Date(Date.now() + 86400000).toISOString(),
 }
 
+// Another application: rows of one application that were not used since are folded.
+const other = (n: number) => ({ id: `g${n}`, client_id: `https://assistant${n}.example/c.json` })
+
 describe('ConnectionsList', () => {
   it('shows a failed load as an error with Retry, not as "no applications"', () => {
     const onRetry = vi.fn()
@@ -113,9 +116,9 @@ describe('ConnectionsList', () => {
       <ConnectionsList
         connections={[
           { ...conn, follows_person: true, full_data: true },
-          { ...conn, id: 'g2', follows_person: false, full_data: false },
+          { ...conn, ...other(2), follows_person: false, full_data: false },
           // A member's own connection follows them without reading everything.
-          { ...conn, id: 'g3', follows_person: true, full_data: false },
+          { ...conn, ...other(3), follows_person: true, full_data: false },
         ]}
         isLoading={false}
         onRevoke={vi.fn()}
@@ -142,9 +145,9 @@ describe('ConnectionsList', () => {
       <ConnectionsList
         connections={[
           { ...conn, follows_person: false },
-          { ...conn, id: 'g2', follows_person: true, full_data: true },
+          { ...conn, ...other(2), follows_person: true, full_data: true },
           // A server that does not say: nothing is offered.
-          { ...conn, id: 'g3' },
+          { ...conn, ...other(3) },
         ]}
         isLoading={false}
         onRevoke={vi.fn()}
@@ -174,7 +177,7 @@ describe('ConnectionsList', () => {
       <ConnectionsList
         connections={[
           { ...conn, finding_details: true },
-          { ...conn, id: 'g2' },
+          { ...conn, ...other(2) },
         ]}
         isLoading={false}
         onRevoke={vi.fn()}
@@ -309,6 +312,7 @@ describe('ConnectionsList', () => {
     const many = Array.from({ length: 23 }, (_, i) => ({
       ...conn,
       id: `g${i}`,
+      client_id: `https://app${i}.example/c.json`,
       client_name: `App ${i}`,
     }))
     render(
@@ -325,6 +329,102 @@ describe('ConnectionsList', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Show 3 more' }))
     expect(screen.getAllByRole('listitem')).toHaveLength(23)
     expect(screen.queryByRole('button', { name: /Show \d+ more/ })).toBeNull()
+  })
+
+  describe('earlier connections of one application', () => {
+    const day = (n: number) => new Date(Date.UTC(2026, 0, n)).toISOString()
+    /** A connection made on day `made`, last used on day `used`. */
+    const made = (id: string, n: number, used?: number, over?: Partial<McpConnection>) => ({
+      ...conn,
+      id,
+      created_at: day(n),
+      last_used_at: used === undefined ? undefined : day(used),
+      last_used_ip: used === undefined ? undefined : `192.0.2.${n}`,
+      ...over,
+    })
+    const show = (connections: McpConnection[], onRevoke = vi.fn(async () => {})) =>
+      render(
+        <ConnectionsList
+          connections={connections}
+          isLoading={false}
+          onRevoke={onRevoke}
+          emptyTitle="none"
+          emptyDescription="none"
+        />
+      )
+    const rows = () => screen.queryAllByRole('button', { name: 'Actions for Desk Assistant' })
+    const fold = () => screen.queryByRole('button', { name: /earlier connection/ })
+
+    const fiveLogins = [
+      made('g5', 20, 21),
+      made('g4', 15, 16),
+      made('g3', 10, 11),
+      made('g2', 5, 6),
+      made('g1', 1, 2),
+    ]
+
+    it('shows the newest and folds those not used since, which can still be disconnected', async () => {
+      const onRevoke = vi.fn(async () => {})
+      show(fiveLogins, onRevoke)
+      expect(rows()).toHaveLength(1)
+      const button = screen.getByRole('button', {
+        name: '4 earlier connections, not used since, Desk Assistant',
+      })
+      expect(button).toHaveTextContent('4 earlier connections, not used since')
+      expect(button).toHaveAttribute('aria-expanded', 'false')
+      expect(onRevoke).not.toHaveBeenCalled()
+
+      await userEvent.click(button)
+      expect(button).toHaveAttribute('aria-expanded', 'true')
+      expect(rows()).toHaveLength(5)
+      expect(screen.getByText(/from 192\.0\.2\.1,/)).toBeInTheDocument()
+
+      await userEvent.click(rows()[4])
+      await userEvent.click(await screen.findByRole('menuitem', { name: /Disconnect/ }))
+      const dialog = await screen.findByRole('alertdialog')
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Disconnect' }))
+      await waitFor(() => expect(onRevoke).toHaveBeenCalledWith('g1'))
+      expect(onRevoke).toHaveBeenCalledTimes(1)
+    })
+
+    it('does not depend on the order the rows came in', () => {
+      show([...fiveLogins].reverse())
+      expect(rows()).toHaveLength(1)
+      expect(screen.getByText(/from 192\.0\.2\.20,/)).toBeInTheDocument()
+    })
+
+    it('shows both where two machines are in use', () => {
+      show([made('g2', 10, 12), made('g1', 1, 11)])
+      expect(rows()).toHaveLength(2)
+      expect(fold()).toBeNull()
+    })
+
+    it('folds an older one never used, and shows a newest one never used', () => {
+      show([made('g2', 10), made('g1', 1)])
+      expect(rows()).toHaveLength(1)
+      expect(screen.getByText(/never used/)).toBeInTheDocument()
+      expect(fold()).toHaveTextContent('1 earlier connection, not used since')
+    })
+
+    it('keeps two people, and two applications of one name, apart', () => {
+      show([
+        made('g3', 10, undefined),
+        made('g2', 5, undefined, { user_id: 'u2' }),
+        made('g1', 1, undefined, { client_id: 'https://other.example/c.json' }),
+      ])
+      expect(rows()).toHaveLength(3)
+      expect(fold()).toBeNull()
+    })
+
+    it('counts applications, not sign-ins, towards the first 20 rows', () => {
+      const many = Array.from({ length: 20 }, (_, i) =>
+        made(`a${i}`, 10, undefined, { client_id: `https://app${i}.example/c.json` })
+      )
+      show([...many, made('old', 1, undefined, { client_id: 'https://app0.example/c.json' })])
+      expect(rows()).toHaveLength(20)
+      expect(fold()).not.toBeNull()
+      expect(screen.queryByRole('button', { name: /Show \d+ more/ })).toBeNull()
+    })
   })
 
   describe('the question before disconnecting', () => {

@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -80,7 +81,7 @@ const maxMCPCommentLen = 4000
 const statusConfirmationRequired = "confirmation_required"
 
 // mcpConfirmationArg is the argument of every tool that may have to ask.
-const mcpConfirmationArg = `"confirmation_id":{"type":"string","description":"only to ask about an earlier confirmation_required answer, with the same arguments"}`
+const mcpConfirmationArg = `"confirmation_id":{"type":"string","description":"only to ask about an earlier confirmation_required answer, same arguments"}`
 
 // summaryParamContent names the AI-written text in a confirmation summary's values.
 const summaryParamContent = "content"
@@ -112,13 +113,16 @@ const (
 	fieldCommentKept      = "result_kept"
 )
 
+// aiKeptEarlier: the earlier result of another check stands (AIOutcome.Kept).
+const aiKeptEarlier = "earlier"
+
 // summaryParamSeverity names the finding severity in a confirmation summary's values.
 const summaryParamSeverity = "severity"
 
 func (h *MCPHandler) buildWriteTools() []mcpTool {
 	return []mcpTool{{
 		Name: "add_finding_comment",
-		Description: "Comment on a finding (internal, never sent to integrations). Pentest findings: team only unless " +
+		Description: "Comment on a finding, or on up to 50 with comments (internal, never sent to integrations). Pentest findings: team only unless " +
 			"visibility is \"client\" (the lead or a reviewer, only if the user wants the client to read it; the " +
 			"campaign's client always sets it). Give your result: list_findings with ai_checked=false then " +
 			"skips the finding until it changes. The status stays.",
@@ -130,9 +134,14 @@ func (h *MCPHandler) buildWriteTools() []mcpTool {
 			`"needs":{"type":"array","items":{"type":"string","enum":["` + strings.Join(vulnerability.AINeedNames(), `","`) + `"]},"description":"what is missing, with needs_person and not_enough_data"},` +
 			`"known_by":{"type":"string","enum":["` + strings.Join(vulnerability.AIKnownByNames(), `","`) + `"],"description":"how you know; required with real, false_positive, fix_*"},` +
 			`"new_evidence":{"type":"string","enum":["` + strings.Join(vulnerability.AINewEvidenceNames(), `","`) + `"],"description":"what the earlier result lacked"},` +
-			mcpConfirmationArg + `},"required":["finding_id","content"]}`),
+			`"comments":{"type":"array","maxItems":50,"items":{"type":"object"},"description":"instead of the fields above: one per finding, without visibility"},` +
+			mcpConfirmationArg + `}}`),
 		RequiredPerm: string(permission.FindingsComment),
 		Write:        true,
+		normalize:    normalizeComments,
+		check:        func(raw json.RawMessage) error { _, err := parseComments(raw); return err },
+		records:      namedComments,
+		list:         true,
 		prepare:      h.prepareAddFindingComment,
 		changed:      h.commentChanged,
 		call:         h.toolAddFindingComment,
@@ -150,6 +159,8 @@ type addCommentArgs struct {
 	KnownBy     string   `json:"known_by"`
 	NewEvidence string   `json:"new_evidence"`
 	conclusion  *vulnerability.AIConclusion
+	// Comments are several findings in one call, instead of the fields above.
+	Comments []addCommentArgs `json:"comments,omitempty"`
 }
 
 // takeConclusion checks the result with what comes with it.
@@ -181,32 +192,56 @@ func (a *addCommentArgs) refusedOn(f *vulnerability.Finding) error {
 	return nil
 }
 
-func parseAddCommentArgs(raw json.RawMessage) (addCommentArgs, error) {
+func readCommentArgs(raw json.RawMessage) (addCommentArgs, error) {
 	var a addCommentArgs
 	if err := json.Unmarshal(raw, &a); err != nil {
-		return a, toolInputError{"invalid arguments: malformed JSON"}
+		return a, toolInputError{msgMalformedArgs}
 	}
-	if _, err := shared.IDFromString(a.FindingID); err != nil {
-		return a, toolInputError{"finding_id must be a finding UUID"}
+	return a, nil
+}
+
+// msgCommentsAlone refuses a list where the user would have to confirm it. It
+// must not lead to a row of links.
+const msgCommentsAlone = "a list of comments cannot be confirmed in one step, so nothing was written. Send one comment in each call. " +
+	"Where the answer has a link, give the user that link and stop. Do not collect links."
+
+// parseAddCommentArgs reads a call about one finding.
+func parseAddCommentArgs(raw json.RawMessage) (addCommentArgs, error) {
+	a, err := readCommentArgs(raw)
+	if err != nil {
+		return a, err
 	}
+	if len(a.Comments) > 0 {
+		return a, toolInputError{msgCommentsAlone}
+	}
+	err = a.check()
+	return a, err
+}
+
+// check reads one comment and writes its id and text one way.
+func (a *addCommentArgs) check() error {
+	id, err := shared.IDFromString(a.FindingID)
+	if err != nil {
+		return toolInputError{errFindingUUID}
+	}
+	a.FindingID = id.String()
 	a.Content = strings.TrimSpace(a.Content)
 	// Hidden characters (bidi, zero-width, tag characters, controls) are an
 	// input error, not silently dropped: the person confirms the text and the
 	// stored comment is that same text.
 	norm := strings.ReplaceAll(strings.ReplaceAll(a.Content, "\r\n", "\n"), "\r", "\n")
 	if safetext.Clean(norm) != norm {
-		return a, toolInputError{"content must not contain hidden or control characters (bidirectional, zero-width, tag or control characters)"}
+		return toolInputError{"content must not contain hidden or control characters (bidirectional, zero-width, tag or control characters)"}
 	}
 	a.Content = norm
 	if a.Content == "" || utf8.RuneCountInString(a.Content) > maxMCPCommentLen {
-		return a, toolInputError{fmt.Sprintf("content is required, at most %d characters", maxMCPCommentLen)}
+		return toolInputError{fmt.Sprintf("content is required, at most %d characters", maxMCPCommentLen)}
 	}
 	if a.Visibility != "" && a.Visibility != string(vulnerability.CommentVisibilityTeam) &&
 		a.Visibility != string(vulnerability.CommentVisibilityClient) {
-		return a, toolInputError{"visibility must be team or client"}
+		return toolInputError{"visibility must be team or client"}
 	}
-	err := a.takeConclusion()
-	return a, err
+	return a.takeConclusion()
 }
 
 // commentVisibility is who will read the comment. The caller's role in the
@@ -215,7 +250,7 @@ func parseAddCommentArgs(raw json.RawMessage) (addCommentArgs, error) {
 func (h *MCPHandler) commentVisibility(ctx context.Context, tenantID string, a addCommentArgs) (pentestFinding bool, vis vulnerability.CommentVisibility, err error) {
 	pentestFinding, vis, err = h.comments.CommentVisibilityFor(ctx, tenantID, a.FindingID, actingUser(ctx), false, a.Visibility)
 	if err == nil && vis == vulnerability.CommentVisibilityClient && a.Visibility != string(vulnerability.CommentVisibilityClient) {
-		return pentestFinding, "", toolInputError{"the campaign's client would read this comment; tell the user, and call again with visibility client"}
+		return pentestFinding, "", toolInputError{"the campaign's client would read this comment; tell the user, and send it again, alone, with visibility client"}
 	}
 	return pentestFinding, vis, err
 }
@@ -321,25 +356,51 @@ func connectionOf(ctx context.Context) shared.ID {
 const mcpRepeatWindow = 10 * time.Minute
 
 func (h *MCPHandler) toolAddFindingComment(ctx context.Context, tenantID string, raw json.RawMessage) (any, error) {
-	a, err := parseAddCommentArgs(raw)
+	comments, err := parseComments(raw)
 	if err != nil {
 		return nil, err
 	}
-	// Scope and the AI policy again at execution: either may have changed
-	// since confirmation.
-	f, err := h.findings.GetFindingWithScope(ctx, tenantID, a.FindingID, actingUser(ctx), false)
+	if len(comments) > 1 {
+		return h.writeComments(ctx, tenantID, comments), nil
+	}
+	a := comments[0]
+	c, _, err := h.writeComment(ctx, tenantID, a)
 	if err != nil {
 		return nil, err
 	}
-	if err := h.checkFindingAI(ctx, tenantID, f); err != nil {
-		return nil, err
+	out, say := commentRow(a, c)
+	out[argStatus], out[fieldCommentVisibility] = answerDone, string(c.Visibility())
+	return answered(out, answerDone, sayDone+say), nil
+}
+
+// commentRow is what the answer says about one written comment.
+func commentRow(a addCommentArgs, c *vulnerability.FindingComment) (out map[string]any, say string) {
+	out = map[string]any{fieldCommentID: c.ID().String(), fieldCommentFinding: a.FindingID}
+	say = "The comment is on the finding."
+	if a.conclusion != nil {
+		out[argCommentResult] = string(a.conclusion.Result)
+		say = sayAIOutcome(a.conclusion, c.AIOutcome(), out)
+	}
+	return out, say
+}
+
+// writeComment writes one comment. Scope, the AI policy and who reads it are
+// checked here, at the moment of writing: each may have changed since the
+// person confirmed. code says why it is not written, when that is not a fault.
+func (h *MCPHandler) writeComment(ctx context.Context, tenantID string, a addCommentArgs) (*vulnerability.FindingComment, string, error) {
+	f, code, err := h.seenFinding(ctx, tenantID, a.FindingID)
+	if err != nil {
+		return nil, code, err
 	}
 	if err := a.refusedOn(f); err != nil {
-		return nil, err
+		return nil, leftNotAllowed, err
 	}
 	_, vis, err := h.commentVisibility(ctx, tenantID, a)
 	if err != nil {
-		return nil, err
+		if ours := (toolInputError{}); errors.As(err, &ours) {
+			return nil, leftAlone, err
+		}
+		return nil, "", err
 	}
 	clientName := ""
 	if p := middleware.GetMCPPrincipal(ctx); p != nil {
@@ -352,17 +413,7 @@ func (h *MCPHandler) toolAddFindingComment(ctx context.Context, tenantID string,
 		Source: string(vulnerability.SourceMCP), ClientName: clientName, OnceWithin: mcpRepeatWindow,
 		ConnectionID: connectionOf(ctx), Conclusion: a.conclusion,
 	})
-	if err != nil {
-		return nil, err
-	}
-	out := map[string]any{argStatus: answerDone, fieldCommentID: c.ID().String(), fieldCommentFinding: a.FindingID,
-		fieldCommentVisibility: string(c.Visibility())}
-	say := "The comment is on the finding."
-	if a.conclusion != nil {
-		out[argCommentResult] = string(a.conclusion.Result)
-		say = sayAIOutcome(a.conclusion, c.AIOutcome(), out)
-	}
-	return answered(out, answerDone, sayDone+say), nil
+	return c, "", err
 }
 
 // sayAIOutcome puts into out what became of the conclusion n and words it. A
@@ -381,7 +432,7 @@ func sayAIOutcome(n *vulnerability.AIConclusion, o *vulnerability.AIOutcome, out
 		switch o.Kept {
 		case "same":
 			say = "An earlier check gave the same result. Your comment is added."
-		case "earlier":
+		case aiKeptEarlier:
 			of := cur.Result
 			if cur.KnownBy != "" {
 				of += ", " + cur.KnownBy

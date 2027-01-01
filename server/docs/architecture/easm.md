@@ -525,7 +525,9 @@ The **digest** is one `notification_outbox` row per tenant and day
 (`aggregate_type` `easm_digest`, due at 08:00 UTC, unique while pending:
 `uq_notification_outbox_easm_digest`, migration `001014`). Each digest-class
 exposure updates it: exact count, counts by severity and by attribution
-label, up to 25 named items, the highest severity. It goes out as
+label, up to 25 named items, the highest severity. The count is of every
+exposure, however many one run reports (they are read in batches of 5,000 in
+the same transaction). It goes out as
 `new_exposure` like the immediate alerts, so integrations that receive
 `new_exposure` (a default-enabled type) get EASM alerts with no setup, and
 their severity filter applies.
@@ -883,13 +885,12 @@ depth cap, cross-tenant edge, 404s), `web/e2e/specs/53-asset-discovery-lineage.s
 
 ## 4g. Honest numbers (built, P0-13)
 
-- `GET /easm/summary` counts only exposure types something writes today
-  (`EASMExposureTypes`: subdomain_discovered, certificate_expiring/expired,
-  port_open, service_detected, ssl_issue, dangling_cname/ns,
-  email_security_weak, subdomain_takeover). `api_exposed`, `bucket_public`,
-  `header_missing`, `dns_change`, `port_closed`, `service_changed` and
-  `subdomain_removed` return when they get a producer;
-  `TestEASMExposureTypesHaveProducers` fails if a listed type has none.
+- `GET /easm/summary`, the change feed and
+  `exposures?on_surface=true` share one definition of what is counted: every
+  exposure type something writes today, on attributed assets
+  ([exposure taxonomy](exposure-taxonomy.md#what-the-attack-surface-counts)).
+  Open exposures on assets waiting for review are reported apart
+  (`exposures.waiting_review`).
 - The web labels every exposure type the API declares
   (`exposure-types-sync.test.ts` reads `pkg/domain/exposure/value_objects.go`).
 - CT: a name seen only as a wildcard (`*.dev.example.com`) is not a
@@ -1082,12 +1083,13 @@ data that `lookup.rdap` jobs stored on the domain assets:
 Design: [RFC-080](../rfcs/RFC-080-attack-surface-changes-and-digest.md).
 `GET /api/v1/easm/changes` (`assets:read`, data-scoped) reads asset state
 history, the change timeline and exposure events and gives each change one of
-fourteen kinds: `host_added`, `host_removed`, `port_opened`, `port_closed`,
+fifteen kinds: `host_added`, `host_returned`, `host_removed`, `port_opened`, `port_closed`,
 `cert_changed`, `cert_expiring`, `domain_expiring`, `dns_changed`, `dns_dangling`,
 `tech_changed`, `exposure_new`, and the web kinds `web_sensitive_new`,
 `web_auth_lost`, `web_param_added_sensitive` (`pkg/domain/easmchange/change.go`). Window at most 31 days (default 7), counts
 per kind, keyset pages. Only inventory assets on the surface (surface type or
-`exposure = public`) count; rejected assets and false positives never do.
+`exposure = public`) count; rejected assets and false positives never do, and
+exposures on assets not yet attributed are left out.
 Code: `pkg/domain/easmchange`, `postgres.EASMChangeRepository`,
 `easm.ChangeService`.
 

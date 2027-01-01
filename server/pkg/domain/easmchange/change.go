@@ -19,8 +19,10 @@ import (
 type Kind string
 
 const (
-	// KindHostAdded: a domain, subdomain or address appeared (or came back).
+	// KindHostAdded: a domain, subdomain or address appeared.
 	KindHostAdded Kind = "host_added"
+	// KindHostReturned: one that had gone came back.
+	KindHostReturned Kind = "host_returned"
 	// KindHostRemoved: a host is no longer seen by any scan.
 	KindHostRemoved Kind = "host_removed"
 	// KindPortOpened: an internet-facing port or service appeared.
@@ -59,7 +61,7 @@ const (
 // riskiest first.
 func AllKinds() []Kind {
 	return []Kind{
-		KindDNSDangling, KindExposureNew, KindWebSensitiveNew, KindWebAuthLost, KindPortOpened, KindHostAdded,
+		KindDNSDangling, KindExposureNew, KindWebSensitiveNew, KindWebAuthLost, KindPortOpened, KindHostAdded, KindHostReturned,
 		KindWebParamAddedSensitive, KindDomainExpiring, KindCertExpiring, KindCertChanged, KindDNSChanged,
 		KindTechChanged, KindPortClosed, KindHostRemoved,
 	}
