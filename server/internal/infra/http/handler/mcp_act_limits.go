@@ -154,12 +154,12 @@ func (h *MCPHandler) overLimit(ctx context.Context, p *mcpoauthapp.Principal, to
 			over, kind, at = w, kinds[i], free
 		}
 	}
-	what, per := "change", "a day"
-	if !kind.PerDay() {
-		per = "an hour"
-	}
-	if kind == tenant.ActsLimitOutside && (tool.Name == toolNameReportFix || tool.Name == toolNameRequestRetest) {
-		what = "report fixes and ask for re-checks on"
+	what, per, notice := "change", "an hour", noticeLimitChanges
+	switch {
+	case kind.PerDay():
+		per, notice = "a day", noticeLimitDay
+	case kind == tenant.ActsLimitOutside && (tool.Name == toolNameReportFix || tool.Name == toolNameRequestRetest):
+		what, notice = "report fixes and ask for re-checks on", noticeLimitFixes
 	}
 	wait := max(1, int(math.Ceil(at.Sub(res.At).Seconds())))
 	next := fmt.Sprintf("Go on after %s.", waitWords(wait))
@@ -178,7 +178,7 @@ func (h *MCPHandler) overLimit(ctx context.Context, p *mcpoauthapp.Principal, to
 	}
 	e.Message = fmt.Sprintf("Nothing was changed. Your organization lets this application %s %d findings %s for the user; %d are left now. %s "+
 		"The findings stay as they are.%s", what, over.Limit, per, over.Left(), next, who)
-	h.tellLimit(ctx, p, kind, over.Limit, at, may)
+	h.tellLimit(ctx, p, notice, over.Limit, at, may)
 	return e
 }
 
@@ -229,7 +229,7 @@ func (h *MCPHandler) changeLimits(ctx context.Context, p *mcpoauthapp.Principal)
 
 // tellLimit tells the person that their application waits, at most once an
 // hour. The refusal is given whether or not this works.
-func (h *MCPHandler) tellLimit(ctx context.Context, p *mcpoauthapp.Principal, kind tenant.ActsLimit, limit int, more time.Time, mayChange bool) {
+func (h *MCPHandler) tellLimit(ctx context.Context, p *mcpoauthapp.Principal, code string, limit int, more time.Time, mayChange bool) {
 	if h.acts.Notifier == nil {
 		return
 	}
@@ -243,7 +243,7 @@ func (h *MCPHandler) tellLimit(ctx context.Context, p *mcpoauthapp.Principal, ki
 	if err != nil || !told.Taken {
 		return
 	}
-	msg := limitNotice(proposalClientName(p.ClientName, p.ClientID), kind, limit, more)
+	msg := limitNotice(proposalClientName(p.ClientName, p.ClientID), code, limit, more)
 	title, body := limitNoticeText(msg)
 	url := "/settings/me/connected-apps"
 	if mayChange {
@@ -262,13 +262,19 @@ func (h *MCPHandler) tellLimit(ctx context.Context, p *mcpoauthapp.Principal, ki
 }
 
 const (
-	noticeLimitCode = "mcp.limit_reached_"
-	noticeLimit     = "limit"
-	noticeMoreAt    = "more_at"
+	// What was paused: fix reports and re-checks, another change, or all
+	// changes of the day.
+	noticeLimitCode    = "mcp.limit_reached_"
+	noticeLimitFixes   = noticeLimitCode + "fixes"
+	noticeLimitChanges = noticeLimitCode + "changes"
+	noticeLimitDay     = noticeLimitCode + "day"
+
+	noticeLimit  = "limit"
+	noticeMoreAt = "more_at"
 )
 
-func limitNotice(app string, kind tenant.ActsLimit, limit int, more time.Time) *notificationdom.Message {
-	return notificationdom.Msg(noticeLimitCode+string(kind), noticeApp, app, noticeLimit, limit, noticeMoreAt, more.UTC().Format(time.RFC3339))
+func limitNotice(app, code string, limit int, more time.Time) *notificationdom.Message {
+	return notificationdom.Msg(code, noticeApp, app, noticeLimit, limit, noticeMoreAt, more.UTC().Format(time.RFC3339))
 }
 
 func limitNoticeText(m *notificationdom.Message) (title, body string) {
@@ -276,9 +282,9 @@ func limitNoticeText(m *notificationdom.Message) (title, body string) {
 	more, _ := m.Params[noticeMoreAt].(string)
 	what, per := "changes", "an hour"
 	switch m.Code {
-	case noticeLimitCode + string(tenant.ActsLimitOutside):
-		what = "fix reports"
-	case noticeLimitCode + string(tenant.ActsLimitDay):
+	case noticeLimitFixes:
+		what = "fix reports and re-checks"
+	case noticeLimitDay:
 		per = "a day"
 	}
 	return app + " paused " + what, fmt.Sprintf("It reached the limit of %d findings %s. It can go on from %s. Nothing is lost: the other findings stay as they are.",
