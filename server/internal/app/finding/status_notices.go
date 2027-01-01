@@ -24,11 +24,11 @@ type gatheredNotices struct {
 	actorID  string
 	changes  []statusChange
 	assigned []*vulnerability.Finding // each with its new assignee
-	comments []findingNotice
+	comments []gatheredComment
 }
 
-// findingNotice is one event and the finding it happened to.
-type findingNotice struct {
+// gatheredComment is one comment and the finding it is on.
+type gatheredComment struct {
 	f  *vulnerability.Finding
 	ev findingEvent
 }
@@ -52,7 +52,7 @@ func (g *gatheredNotices) addAssigned(s *VulnerabilityService, actorID string, a
 	g.assigned = append(g.assigned, assigned...)
 }
 
-func (g *gatheredNotices) addComment(s *VulnerabilityService, c findingNotice) {
+func (g *gatheredNotices) addComment(s *VulnerabilityService, c gatheredComment) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.service, g.actorID = s, c.ev.actorID
@@ -148,18 +148,18 @@ func (s *VulnerabilityService) tellComment(ctx context.Context, f *vulnerability
 		return
 	}
 	s.autoWatchFinding(ctx, f.TenantID(), f.ID(), person(ev.actorID), ev.actorWatches)
-	g.addComment(s, findingNotice{f, ev})
+	g.addComment(s, gatheredComment{f, ev})
 }
 
 // tellCommented tells each person once about the comments of a list. Who hears
 // about a comment is decided for each finding, so the count holds only those
 // the person may read. One comment is told as if it had been written alone.
-func (s *VulnerabilityService) tellCommented(ctx context.Context, comments []findingNotice) {
+func (s *VulnerabilityService) tellCommented(ctx context.Context, comments []gatheredComment) {
 	if s.userNotificationService == nil {
 		return
 	}
 	type heard struct {
-		findingNotice
+		gatheredComment
 		reason string
 	}
 	theirs := map[shared.ID][]heard{}
