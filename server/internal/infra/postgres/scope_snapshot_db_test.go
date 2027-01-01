@@ -84,7 +84,7 @@ func TestScopeDecisionsNameVisibility(t *testing.T) {
 	seen := asset(tenant, "Seen.example.com")
 	asset(tenant, "hidden.example.com")
 	asset(other, "foreign.example.com")
-	hopExec(t, db, `INSERT INTO asset_access_grants (tenant_id, asset_id, user_id) VALUES ($1, $2, $3)`, tenant, seen, user)
+	hopExec(t, db, `INSERT INTO user_accessible_assets (user_id, tenant_id, asset_id) VALUES ($1, $2, $3)`, user, tenant, seen)
 
 	got, err := NewScopeSnapshotRepository(pdb).AssetNameVisibility(ctx, tenant, &shared.DataScope{TenantID: tenant, UserID: user},
 		[]string{"seen.example.com", "hidden.example.com", "foreign.example.com", "none.example.com"})

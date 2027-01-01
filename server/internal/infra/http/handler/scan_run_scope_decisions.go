@@ -18,7 +18,6 @@ import (
 	"time"
 
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
-	"github.com/openctemio/openctem/server/internal/infra/postgres"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	scanrundom "github.com/openctemio/openctem/server/pkg/domain/scanrun"
