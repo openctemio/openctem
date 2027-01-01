@@ -3772,6 +3772,7 @@
   "scans.why.total.refused": "not scanned: refused",
   "scans.why.total.undecided": "not scanned: ownership not decided",
   "scans.why.unchecked": "{count} with no recorded decision (over the record limit)",
+  "scans.why.unnamedApprovers": "{count, plural, one {a member without a name} other {# members without a name}}",
   "scans.why.withheld": "You do not have access to this rule.",
   "scans.wizard.closeDesc": "Keep it as a draft to finish later in this tab, or discard it.",
   "scans.wizard.closeTitle": "Close the new scan?",

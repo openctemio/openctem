@@ -81,6 +81,29 @@ describe('RunScopeDecisions', () => {
     expect(groups[1]).toHaveTextContent('2 more targets outside your access')
   })
 
+  it('counts an approver without a name instead of showing anything else', async () => {
+    getMock.mockResolvedValue(
+      answer({
+        targets: 2,
+        groups: [
+          { decision: 'in_scope_entry', rule_id: 'e', count: 1, names: ['a.example.com'] },
+          { decision: 'in_scope_entry', rule_id: 'f', count: 1, names: ['b.example.com'] },
+        ],
+        rules: [
+          { id: 'e', pattern: 'a.example.com', approved_by: ['Ann Lee'], unnamed_approvers: 1 },
+          { id: 'f', pattern: 'b.example.com', unnamed_approvers: 2 },
+        ],
+      })
+    )
+    show()
+    const groups = await screen.findAllByTestId('scope-decision-group')
+    await userEvent.click(within(groups[0]).getByRole('button'))
+    expect(groups[0]).toHaveTextContent('Ann Lee, a member without a name')
+    await userEvent.click(within(groups[1]).getByRole('button'))
+    expect(groups[1]).toHaveTextContent('Approved by')
+    expect(groups[1]).toHaveTextContent('2 members without a name')
+  })
+
   it('says when a rule is withheld and when a list was cut', async () => {
     getMock.mockResolvedValue(
       answer({

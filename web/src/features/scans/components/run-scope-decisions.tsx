@@ -278,11 +278,17 @@ function RuleFacts({ rule }: { rule: Rule }) {
       label: t('scope.entry.tierLabel', 'Deepest probe allowed'),
       value: t(`scope.tier.label.${tier}`, toDisplayText(rule.max_tier ?? '')),
     })
-  if (rule.approved_by?.length)
+  // A member with no name is counted, never shown by anything else.
+  const approvers = (rule.approved_by ?? []).map((n) => toDisplayText(n))
+  if (rule.unnamed_approvers)
+    approvers.push(
+      t('scans.why.unnamedApprovers', undefined, { count: rule.unnamed_approvers })
+    )
+  if (approvers.length)
     facts.push({
       key: 'approved_by',
       label: t('scans.why.approvedBy', 'Approved by'),
-      value: rule.approved_by.map((n) => toDisplayText(n)).join(', '),
+      value: approvers.join(', '),
     })
   if (rule.approved_at)
     facts.push({

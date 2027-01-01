@@ -3772,6 +3772,7 @@
   "scans.why.total.refused": "không quét: bị từ chối",
   "scans.why.total.undecided": "không quét: chưa xác nhận quyền sở hữu",
   "scans.why.unchecked": "{count} không có quyết định được ghi (vượt giới hạn bản ghi)",
+  "scans.why.unnamedApprovers": "{count, plural, one {một thành viên chưa có tên} other {# thành viên chưa có tên}}",
   "scans.why.withheld": "Bạn không có quyền xem quy tắc này.",
   "scans.wizard.closeDesc": "Giữ làm bản nháp để hoàn tất sau trong tab này, hoặc bỏ đi.",
   "scans.wizard.closeTitle": "Đóng quét mới?",
