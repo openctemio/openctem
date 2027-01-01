@@ -30,6 +30,9 @@ type Record struct {
 	UpdatedAt time.Time
 	// CharterEvaluation is the close-time verdict, nil until one is stored.
 	CharterEvaluation *CharterEvaluation
+	// ScopeAssets counts the distinct assets of the cycle's scope snapshot
+	// (0 before activation).
+	ScopeAssets int64
 	// EvaluationUndecodable is set when a stored evaluation could not be
 	// read; CharterEvaluation is then nil.
 	EvaluationUndecodable bool
@@ -87,7 +90,8 @@ type Repository interface {
 	// one transaction. services receives the cycle's charter and returns the
 	// business service ids that limit the snapshot (none: every asset).
 	// shared.ErrNotFound when the cycle is missing or not in planning;
-	// ErrScopeSnapshot when the snapshot fails (nothing is changed).
+	// ErrScopeSnapshot when the snapshot fails and ErrNoAssets or
+	// ErrNoServiceAssets when it would be empty (nothing is changed).
 	Activate(ctx context.Context, tenantID, id shared.ID, services func(charter map[string]any) []string) (Record, int64, error)
 	// Transition moves a cycle from one status to another; shared.ErrNotFound
 	// when it is missing or not in the from status.

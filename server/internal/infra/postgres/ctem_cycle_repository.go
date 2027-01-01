@@ -32,7 +32,8 @@ var _ ctemcycle.Repository = (*CTEMCycleRepository)(nil)
 
 // ctemCycleColumns is the column list scanCTEMCycle reads.
 const ctemCycleColumns = `id, name, status, start_date, end_date, charter,
-	closed_by, closed_at, created_by, created_at, updated_at, charter_evaluation, description`
+	closed_by, closed_at, created_by, created_at, updated_at, charter_evaluation, description,
+	(SELECT COUNT(DISTINCT s.asset_id) FROM ctem_cycle_scope_snapshots s WHERE s.cycle_id = ctem_cycles.id)`
 
 // List returns one page of the tenant's cycles and the tenant's total.
 func (r *CTEMCycleRepository) List(ctx context.Context, tenantID shared.ID, limit, offset int) ([]ctemcycle.Record, int64, error) {
@@ -153,16 +154,18 @@ func (r *CTEMCycleRepository) Activate(
 	}
 	var result sql.Result
 	if len(inScope) > 0 {
-		// Targeted scope: only assets linked to the named business services;
-		// scope_target_id is the service that selected the asset.
+		// Targeted scope: only assets linked to the named business services,
+		// each once; scope_target_id is the service that selected the asset.
 		result, err = tx.ExecContext(ctx, `
 			INSERT INTO ctem_cycle_scope_snapshots (cycle_id, asset_id, scope_target_id)
-			SELECT c.id, bsa.asset_id, bsa.service_id
+			SELECT DISTINCT ON (bsa.asset_id) c.id, bsa.asset_id, bsa.service_id
 			  FROM ctem_cycles c
 			  JOIN business_service_assets bsa ON bsa.service_id = ANY($3::uuid[])
 			  JOIN business_services bs ON bs.id = bsa.service_id AND bs.tenant_id = $2
 			  JOIN assets a ON a.id = bsa.asset_id AND a.tenant_id = $2
 			 WHERE c.id = $1 AND c.tenant_id = $2
+			   AND a.deleted_at IS NULL AND a.status <> 'archived'
+			 ORDER BY bsa.asset_id, bsa.service_id
 			ON CONFLICT DO NOTHING`,
 			id.String(), tenantID.String(), pq.Array(inScope))
 	} else {
@@ -171,7 +174,7 @@ func (r *CTEMCycleRepository) Activate(
 			INSERT INTO ctem_cycle_scope_snapshots (cycle_id, asset_id)
 			SELECT c.id, a.id
 			  FROM ctem_cycles c
-			  JOIN assets a ON a.tenant_id = c.tenant_id AND a.deleted_at IS NULL
+			  JOIN assets a ON a.tenant_id = c.tenant_id AND a.deleted_at IS NULL AND a.status <> 'archived'
 			 WHERE c.id = $1 AND c.tenant_id = $2
 			ON CONFLICT DO NOTHING`,
 			id.String(), tenantID.String())
@@ -179,10 +182,22 @@ func (r *CTEMCycleRepository) Activate(
 	if err != nil {
 		return c, 0, errors.Join(ctemcycle.ErrScopeSnapshot, err)
 	}
+	n, err := result.RowsAffected()
+	if err != nil {
+		return c, 0, errors.Join(ctemcycle.ErrScopeSnapshot, err)
+	}
+	// An empty snapshot would leave a cycle that measures nothing: refuse, and
+	// the rollback leaves it in planning.
+	if n == 0 {
+		if len(inScope) > 0 {
+			return ctemcycle.Record{}, 0, ctemcycle.ErrNoServiceAssets
+		}
+		return ctemcycle.Record{}, 0, ctemcycle.ErrNoAssets
+	}
+	c.ScopeAssets = n
 	if err := tx.Commit(); err != nil {
 		return c, 0, errors.Join(ctemcycle.ErrScopeSnapshot, err)
 	}
-	n, _ := result.RowsAffected()
 	return c, n, nil
 }
 
@@ -268,12 +283,16 @@ func (r *CTEMCycleRepository) MetricsState(ctx context.Context, tenantID, id sha
 // criticality come back empty.
 func (r *CTEMCycleRepository) ListScope(ctx context.Context, tenantID, id shared.ID) ([]ctemcycle.ScopeEntry, error) {
 	rows, err := r.db.QueryContext(ctx,
+		// One entry per asset: snapshots taken before an asset was counted
+		// once may hold it once per service.
 		`SELECT s.id, s.asset_id, s.scope_target_id, s.included_at,
 		        COALESCE(a.name, ''), COALESCE(a.asset_type, ''), COALESCE(a.criticality, '')
-		   FROM ctem_cycle_scope_snapshots s
+		   FROM (SELECT DISTINCT ON (asset_id) id, cycle_id, asset_id, scope_target_id, included_at
+		           FROM ctem_cycle_scope_snapshots
+		          WHERE cycle_id = $1
+		          ORDER BY asset_id, included_at, id) s
 		   JOIN ctem_cycles c ON c.id = s.cycle_id AND c.tenant_id = $2
 		   LEFT JOIN assets a ON a.id = s.asset_id AND a.tenant_id = $2
-		  WHERE s.cycle_id = $1
 		  ORDER BY s.included_at, s.id`,
 		id.String(), tenantID.String(),
 	)
@@ -396,7 +415,7 @@ func scanCTEMCycle(scanner interface{ Scan(dest ...any) error }) (ctemcycle.Reco
 	if err := scanner.Scan(
 		&c.ID, &c.Name, &c.Status, &startDate, &endDate, &charter,
 		&closedBy, &closedAt, &c.CreatedBy, &c.CreatedAt, &c.UpdatedAt,
-		&evaluation, &c.Description,
+		&evaluation, &c.Description, &c.ScopeAssets,
 	); err != nil {
 		return c, err
 	}

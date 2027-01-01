@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
@@ -49,6 +50,13 @@ func (h *CTEMCycleHandler) GetMetrics(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	rec, err := h.repo.Get(r.Context(), tid, cid)
+	if err != nil {
+		apierror.WriteServiceError(w, h.logger, err, cycleResource)
+		return
+	}
+	noAssets := cycleHasNoAssets(rec)
+
 	stored, err := h.metrics.Get(r.Context(), tid, cid)
 	if err != nil {
 		h.logger.Error("ctem cycle metrics: get", "error", err)
@@ -58,7 +66,9 @@ func (h *CTEMCycleHandler) GetMetrics(w http.ResponseWriter, r *http.Request) {
 
 	// Lazy compute-on-read for closed cycles with no metrics yet.
 	computed := false
-	if status == "closed" && (len(stored) == 0 || needsEvaluation) {
+	// A cycle with no assets keeps the figures already stored (they are not
+	// shown), so it is only computed when there are none.
+	if status == "closed" && (len(stored) == 0 || (needsEvaluation && !noAssets)) {
 		h.persistMetrics(r.Context(), tenantID, id)
 		stored, err = h.metrics.Get(r.Context(), tid, cid)
 		if err != nil {
@@ -75,14 +85,45 @@ func (h *CTEMCycleHandler) GetMetrics(w http.ResponseWriter, r *http.Request) {
 			values[m.MetricType] = m.Value
 		}
 	}
+	orgWide := shownCycleMetrics(ctemcycle.ServiceScoped(rec.Charter), values)
+	shown := make([]ctemcycle.StoredMetric, 0, len(stored))
+	for _, m := range stored {
+		if _, ok := values[m.MetricType]; ok {
+			shown = append(shown, m)
+		}
+	}
+	if noAssets {
+		// Whatever was stored counted the organization: none of it is the
+		// cycle's.
+		values, shown, orgWide = map[string]float64{ctemcycle.MetricScopeAssets: 0}, []ctemcycle.StoredMetric{}, []string{}
+	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
-		"cycle_id":        id,
-		"status":          status,
-		"computed_lazily": computed,
-		"metrics":         stored,
-		"values":          values,
+		"cycle_id":          id,
+		"status":            status,
+		"computed_lazily":   computed,
+		"metrics":           shown,
+		"values":            values,
+		"scope_kind":        ctemcycle.ScopeKind(rec.Charter),
+		"no_assets":         noAssets,
+		"organization_wide": orgWide,
 	})
+}
+
+// shownCycleMetrics turns a cycle's stored values into the ones to show, and
+// returns the figures among them that count the whole organization.
+func shownCycleMetrics(serviceScoped bool, values map[string]float64) []string {
+	orgWide := ctemcycle.OrganizationWideKeys(serviceScoped, values)
+	if serviceScoped && values[ctemcycle.MetricServiceScoped] == 0 {
+		// A rate stored without the marker may have judged organization totals.
+		delete(values, ctemcycle.MetricCharterCompletionRate)
+		orgWide = slices.DeleteFunc(orgWide, func(k string) bool { return k == ctemcycle.MetricCharterCompletionRate })
+	}
+	delete(values, ctemcycle.MetricServiceScoped)
+	if orgWide == nil {
+		return []string{}
+	}
+	return orgWide
 }
 
 // trendSeriesPoint is one (cycle, value) sample in a metric's series.
@@ -93,6 +134,9 @@ type trendSeriesPoint struct {
 	// Value is null when the cycle has no sample for the metric (MTTR or
 	// validation coverage of a cycle that remediated nothing).
 	Value *float64 `json:"value"`
+	// OrganizationWide: the cycle is limited to services but this value counts
+	// the whole organization.
+	OrganizationWide bool `json:"organization_wide,omitempty"`
 }
 
 // MetricsTrend returns, across the tenant's closed cycles, each metric's
@@ -131,20 +175,23 @@ func (h *CTEMCycleHandler) MetricsTrend(w http.ResponseWriter, r *http.Request) 
 	}
 	summaries := make([]map[string]any, 0, len(cycles))
 	for _, c := range cycles {
+		orgWide := shownCycleMetrics(c.ServiceScoped, c.Metrics)
 		closedAt := c.ClosedAt.UTC().Format("2006-01-02T15:04:05Z07:00")
 		for _, key := range metricKeyOrder {
 			series[key] = append(series[key], trendSeriesPoint{
-				CycleID:  c.CycleID.String(),
-				Name:     c.Name,
-				ClosedAt: closedAt,
-				Value:    metricValue(c, key),
+				CycleID:          c.CycleID.String(),
+				Name:             c.Name,
+				ClosedAt:         closedAt,
+				Value:            metricValue(c, key),
+				OrganizationWide: slices.Contains(orgWide, key),
 			})
 		}
 		summaries = append(summaries, map[string]any{
-			"cycle_id":  c.CycleID.String(),
-			"name":      c.Name,
-			"closed_at": closedAt,
-			"metrics":   c.Metrics,
+			"cycle_id":          c.CycleID.String(),
+			"name":              c.Name,
+			"closed_at":         closedAt,
+			"metrics":           c.Metrics,
+			"organization_wide": orgWide,
 		})
 	}
 

@@ -95,7 +95,7 @@ SELECT
 	CASE WHEN jsonb_typeof(f.charter->'in_scope_services') = 'array' THEN jsonb_array_length(f.charter->'in_scope_services') END,
 	CASE WHEN jsonb_typeof(f.charter->'exclusions') = 'array' THEN jsonb_array_length(f.charter->'exclusions') END,
 	CASE WHEN jsonb_typeof(f.charter->'threat_scenarios') = 'array' THEN jsonb_array_length(f.charter->'threat_scenarios') END,
-	(SELECT COUNT(*) FROM ctem_cycle_scope_snapshots s WHERE s.cycle_id = f.id),
+	(SELECT COUNT(DISTINCT s.asset_id) FROM ctem_cycle_scope_snapshots s WHERE s.cycle_id = f.id),
 	(SELECT COUNT(*) FROM ctem_cycle_attacker_profiles cap
 	   JOIN attacker_profiles ap ON ap.id = cap.profile_id AND ap.tenant_id = $1
 	  WHERE cap.cycle_id = f.id)

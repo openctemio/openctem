@@ -34,6 +34,8 @@ type CycleMetrics struct {
 	Name     string             `json:"name"`
 	ClosedAt time.Time          `json:"closed_at"`
 	Metrics  map[string]float64 `json:"metrics"`
+	// ServiceScoped: the charter limits the cycle to services.
+	ServiceScoped bool `json:"-"`
 }
 
 // Value returns the metric value for key, or 0 when absent.
