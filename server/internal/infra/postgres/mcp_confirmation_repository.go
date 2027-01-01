@@ -35,31 +35,33 @@ func mcpSummaryJSON(c *mcpoauth.Confirmation) (*string, error) {
 }
 
 // CreateConfirmation implements mcpoauth.ConfirmationRepository.
-func (r *MCPOAuthRepository) CreateConfirmation(ctx context.Context, c *mcpoauth.Confirmation) error {
+func (r *MCPOAuthRepository) CreateConfirmation(ctx context.Context, c *mcpoauth.Confirmation) (bool, error) {
 	params, err := mcpSummaryJSON(c)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if c.Status != mcpoauth.ConfirmationPending {
-		return insertMCPConfirmation(ctx, r.db, c, params)
+		return true, insertMCPConfirmation(ctx, r.db, c, params)
 	}
-	return r.db.Transaction(ctx, func(tx *sql.Tx) error {
-		// One at a time for each connection, so that the count holds.
-		if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('mcp-confirmation:' || $1::text, 0))`, c.GrantID.String()); err != nil {
+	created := false
+	err = r.db.Transaction(ctx, func(tx *sql.Tx) error {
+		// Requests of one person take turns, so calls that cross can neither go
+		// over a limit together nor ask the same thing twice.
+		if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('mcp-confirm:' || $1 || ':' || $2, 0))`,
+			c.TenantID.String(), c.UserID.String()); err != nil {
 			return fmt.Errorf("lock mcp confirmations: %w", err)
 		}
-		var waiting int
-		if err := tx.QueryRowContext(ctx, `
-			SELECT count(*) FROM mcp_action_confirmations
-			 WHERE tenant_id = $1 AND grant_id = $2 AND status = 'pending' AND expires_at > $3`,
-			c.TenantID.String(), c.GrantID.String(), c.CreatedAt).Scan(&waiting); err != nil {
-			return fmt.Errorf("count mcp confirmations: %w", err)
+		waits, err := sameActionWaits(ctx, tx, c)
+		if err != nil || waits {
+			return err
 		}
-		if waiting >= mcpoauth.MaxWaiting {
-			return mcpoauth.ErrTooManyWaiting
+		if err := confirmationAllowed(ctx, tx, c); err != nil {
+			return err
 		}
+		created = true
 		return insertMCPConfirmation(ctx, tx, c, params)
 	})
+	return created && err == nil, err
 }
 
 func insertMCPConfirmation(ctx context.Context, db interface {
@@ -75,6 +77,100 @@ func insertMCPConfirmation(ctx context.Context, db interface {
 		c.SummaryCode, params)
 	if err != nil {
 		return fmt.Errorf("create mcp confirmation: %w", err)
+	}
+	return nil
+}
+
+// sameActionWaits points c at the confirmation its connection already waits
+// for with the same action, when it shows the same. One that shows something
+// else shows what is no longer so, and one about to end would close while the
+// person reads it: both end here, and the person is asked anew.
+func sameActionWaits(ctx context.Context, tx *sql.Tx, c *mcpoauth.Confirmation) (bool, error) {
+	var (
+		id                 string
+		createdAt, expires time.Time
+	)
+	err := tx.QueryRowContext(ctx, `
+		SELECT id, created_at, expires_at FROM mcp_action_confirmations
+		 WHERE tenant_id = $1 AND user_id = $2 AND grant_id = $3 AND tool = $4 AND args_digest = $5
+		   AND status = 'pending' AND expires_at > $6 AND expires_at >= $7 AND view_digest = $8
+		 ORDER BY expires_at DESC LIMIT 1`,
+		c.TenantID.String(), c.UserID.String(), c.GrantID.String(), c.Tool, c.ArgsDigest, c.CreatedAt,
+		c.CreatedAt.Add(mcpoauth.MinConfirmationLeft), c.ViewDigest).Scan(&id, &createdAt, &expires)
+	if err == nil {
+		c.ID, c.CreatedAt, c.ExpiresAt = shared.MustIDFromString(id), createdAt, expires
+		return true, nil
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return false, fmt.Errorf("find the waiting mcp confirmation: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE mcp_action_confirmations SET expires_at = $6
+		 WHERE tenant_id = $1 AND user_id = $2 AND grant_id = $3 AND tool = $4 AND args_digest = $5
+		   AND status = 'pending' AND expires_at > $6`,
+		c.TenantID.String(), c.UserID.String(), c.GrantID.String(), c.Tool, c.ArgsDigest, c.CreatedAt); err != nil {
+		return false, fmt.Errorf("end the earlier mcp confirmation: %w", err)
+	}
+	return false, nil
+}
+
+// confirmationAllowed checks the limits of c's application and person, over
+// every connection they have in the organization: connecting again does not
+// start a new count. The hour counts what the person did not approve (an
+// expired one stays pending); approved ones are changes, which have their own
+// limit. The caller holds the person's lock.
+func confirmationAllowed(ctx context.Context, tx *sql.Tx, c *mcpoauth.Confirmation) error {
+	rows, err := tx.QueryContext(ctx, `
+		SELECT a.id, a.created_at, a.expires_at, a.status = 'pending' AND a.expires_at > $4, a.created_at > $5
+		  FROM mcp_action_confirmations a
+		  JOIN mcp_oauth_grants g ON g.id = a.grant_id
+		 WHERE a.tenant_id = $1 AND a.user_id = $2 AND g.tenant_id = $1 AND g.user_id = $2
+		   AND g.client_ref = (SELECT client_ref FROM mcp_oauth_grants WHERE id = $3 AND tenant_id = $1)
+		   AND a.status IN ('pending', 'denied') AND (a.expires_at > $4 OR a.created_at > $5)
+		 ORDER BY a.expires_at, a.id`,
+		c.TenantID.String(), c.UserID.String(), c.GrantID.String(), c.CreatedAt, c.CreatedAt.Add(-time.Hour))
+	if err != nil {
+		return fmt.Errorf("count mcp confirmations: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var (
+		limit   mcpoauth.ConfirmationLimitError
+		inHour  int
+		firstAt time.Time
+	)
+	for rows.Next() {
+		var (
+			id                 string
+			createdAt, expires time.Time
+			waits, counts      bool
+		)
+		if err := rows.Scan(&id, &createdAt, &expires, &waits, &counts); err != nil {
+			return fmt.Errorf("count mcp confirmations: %w", err)
+		}
+		if waits {
+			limit.Waiting = append(limit.Waiting, mcpoauth.WaitingConfirmation{ID: shared.MustIDFromString(id), ExpiresAt: expires})
+		}
+		if counts {
+			inHour++
+			if firstAt.IsZero() || createdAt.Before(firstAt) {
+				firstAt = createdAt
+			}
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("count mcp confirmations: %w", err)
+	}
+	if len(limit.Waiting) >= mcpoauth.MaxWaitingConfirmations {
+		limit.RetryAt = limit.Waiting[0].ExpiresAt
+	}
+	if inHour >= mcpoauth.MaxConfirmationsPerHour {
+		limit.HourFull = true
+		if at := firstAt.Add(time.Hour); at.After(limit.RetryAt) {
+			limit.RetryAt = at
+		}
+	}
+	if !limit.RetryAt.IsZero() {
+		return &limit
 	}
 	return nil
 }

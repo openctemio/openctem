@@ -406,8 +406,15 @@ func TestMCP_AReportedFixWaitsForThePerson(t *testing.T) {
 	}
 	untouched("not answered")
 
-	refused := confirmationID(r.act(p, "report_fix", args))
-	r.decide(p, refused, "deny")
+	if again := confirmationID(r.act(p, "report_fix", args)); again != id {
+		t.Errorf("asked again while it waits: %s, want %s", again, id)
+	}
+	if n := r.one(`SELECT count(*)::text FROM audit_logs WHERE resource_id = $1 AND action = 'mcp_action.requested'`, id); n != "1" {
+		t.Errorf("%s entries in the log for one request", n)
+	}
+
+	r.decide(p, id, "deny")
+	refused := id
 	expired := confirmationID(r.act(p, "report_fix", args))
 	r.exec(`UPDATE mcp_action_confirmations SET created_at = now() - interval '10 minutes', expires_at = now() - interval '5 minutes' WHERE id = $1`, expired)
 	for name, no := range map[string]string{"refused": refused, "expired": expired} {
@@ -417,6 +424,7 @@ func TestMCP_AReportedFixWaitsForThePerson(t *testing.T) {
 		untouched(name)
 	}
 
+	id = confirmationID(r.act(p, "report_fix", args))
 	if code, body := r.decide(p, id, "approve"); code != http.StatusOK || !strings.Contains(body, `"status":"used"`) || !strings.Contains(body, `"outcome":"done"`) {
 		t.Fatalf("confirm: %d %s", code, body)
 	}
@@ -778,10 +786,13 @@ func TestMCP_AnAnsweredRequestIsNotCompared(t *testing.T) {
 	id := r.inProgress(r.assetIn, p.id.String())
 	args := map[string]any{"finding_ids": []string{id}, "note": "patched"}
 	ask := func() string { return confirmationID(r.act(p, "report_fix", args)) }
-	refused, confirmed, expired := ask(), ask(), ask()
+	refused := ask()
 	r.decide(p, refused, "deny")
-	r.decide(p, confirmed, "approve")
+	expired := ask()
 	r.exec(`UPDATE mcp_action_confirmations SET created_at = now() - interval '10 minutes', expires_at = now() - interval '5 minutes' WHERE id = $1`, expired)
+	// Last: once it is reported there is nothing left to ask for.
+	confirmed := ask()
+	r.decide(p, confirmed, "approve")
 	r.exec(`UPDATE findings SET severity = 'critical' WHERE id = $1`, id)
 	for name, c := range map[string]string{"refused": refused, "confirmed": confirmed, "expired": expired} {
 		if code, body := r.decide(p, c, "approve"); code != http.StatusNotFound {
