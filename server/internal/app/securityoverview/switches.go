@@ -149,8 +149,8 @@ var switchSpecs = []switchSpec{
 			return onOff(s.Closure.EffectiveAt(now).CriticalAutoClose), false
 		}},
 	{SwitchProofToClose, SwitchGroupFindings, string(audit.ActionTenantClosureUpdated), linkFindingLifecycle,
-		func(s tenant.Settings, _ time.Time) (string, bool) {
-			p := s.Closure.EffectiveProofToClose()
+		func(s tenant.Settings, now time.Time) (string, bool) {
+			p := s.Closure.EffectiveAt(now).EffectiveProofToClose()
 			return string(p), p != tenant.ProofNone
 		}},
 	{SwitchRetestAutoResolve, SwitchGroupFindings, string(audit.ActionTenantRetestUpdated), linkFindingLifecycle,
@@ -216,8 +216,8 @@ var switchSpecs = []switchSpec{
 			return onOff(s.Security.ExternalAccessEndRequired), s.Security.ExternalAccessEndRequired
 		}},
 	{SwitchSecondApprover, SwitchGroupAccess, string(audit.ActionTenantSettingsUpdated), linkApprovals,
-		func(s tenant.Settings, _ time.Time) (string, bool) {
-			on := s.Security.HighRiskSecondApprover
+		func(s tenant.Settings, now time.Time) (string, bool) {
+			on := s.Security.HighRiskSecondApproverAt(now)
 			return onOff(on), on
 		}},
 	{SwitchStepUpSensitive, SwitchGroupAccess, string(audit.ActionTenantStepUpPolicyChanged), linkSignIn,

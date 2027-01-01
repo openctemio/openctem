@@ -32,6 +32,9 @@ type Settings struct {
 	AssetIdentity  AssetIdentitySettings  `json:"asset_identity"`
 	AssetLifecycle AssetLifecycleSettings `json:"asset_lifecycle"`
 	Retest         RetestSettings         `json:"retest"`
+	// SecondPerson are the second person switches stored in their own section
+	// (second_person.go).
+	SecondPerson SecondPersonSettings `json:"second_person,omitzero"`
 	// Closure is the closing policy (closure_settings.go).
 	Closure ClosureSettings `json:"closure,omitempty"`
 	// BranchState is how a finding's per-branch state is shown
@@ -330,6 +333,9 @@ type SecuritySettings struct {
 	// record stand alone. The prompt-injection quarantine and the secret
 	// refusal of AI knowledge apply either way.
 	HighRiskSecondApprover bool `json:"high_risk_second_approver,omitempty"`
+	// HighRiskSecondApproverOffAt: turned off less than SecondPersonOffDelay
+	// ago; the second person stays required until then.
+	HighRiskSecondApproverOffAt *time.Time `json:"high_risk_second_approver_off_at,omitempty"`
 	// ToolHTTPHeaders are the organization's scan identification headers:
 	// free names and values its sensors' tools send to targets, merged with
 	// the platform's layer (docs/architecture/scan-identification.md).

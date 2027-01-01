@@ -81,8 +81,45 @@ func TestReconnect_EndsOnlyTheConnectionWithTheSameKey_DB(t *testing.T) {
 	if n := rec.count(auditdom.ActionMCPGrantRevoked, "replaced"); n != 1 {
 		t.Errorf("%d audit entries, want 1", n)
 	}
-	if _, err := h.svc.AuthenticateAccessToken(t.Context(), now.AccessToken, "198.51.100.1",
+	if _, err := h.svc.AuthenticateAccessToken(t.Context(), now.AccessToken, "198.51.100.1", nil,
 		mcpoauth.DPoPRequest{Scheme: "DPoP", Proof: key.proof("POST", resource, now.AccessToken), Method: "POST"}); err != nil {
 		t.Errorf("the new connection: %v", err)
+	}
+}
+
+// The address is not what tells two connections apart: the same key that
+// connects again at the organization's other address takes the earlier
+// connection's place.
+func TestReconnect_AtTheOtherAddress_DB(t *testing.T) {
+	h := newHarness(t)
+	alice := h.member(h.tenant, "owner")
+	key := newDPoPKey(t)
+	at := func(address string) string {
+		t.Helper()
+		h.connectAt(h.dpopService(), alice, h.tenant, address, key.proof("POST", tokenEndpoint, ""))
+		var id string
+		if err := h.db.QueryRowContext(t.Context(), `SELECT id FROM mcp_oauth_grants WHERE user_id = $1 AND revoked_at IS NULL ORDER BY created_at DESC, id DESC LIMIT 1`, alice.String()).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	live := func() (n int) {
+		t.Helper()
+		if err := h.db.QueryRowContext(t.Context(), `SELECT count(*) FROM mcp_oauth_grants WHERE user_id = $1 AND revoked_at IS NULL`, alice.String()).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	earlier := at(resource)
+	for _, address := range []string{ownAddress(h.tenant), resource} {
+		now := at(address)
+		var reason string
+		if err := h.db.QueryRowContext(t.Context(), `SELECT COALESCE(revoked_reason, '') FROM mcp_oauth_grants WHERE id = $1`, earlier).Scan(&reason); err != nil {
+			t.Fatal(err)
+		}
+		if reason != "replaced" || live() != 1 {
+			t.Errorf("connected again at %s: earlier %q, %d live", address, reason, live())
+		}
+		earlier = now
 	}
 }

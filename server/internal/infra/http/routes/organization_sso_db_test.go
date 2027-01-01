@@ -25,6 +25,8 @@ func TestSSOSettings_Routes(t *testing.T) {
 			Usage: postgres.NewConnectionUsageRepository(db),
 			Setup: openSetup{},
 			Locks: postgres.NewSSOLockRepository(db),
+			// The read shows the prepared setups too.
+			Drafts: postgres.NewSSODraftRepository(db),
 		}, log), log)
 		hs.OrganizationGate = suspension.NewGate(postgres.NewOrganizationStatusRepository(db), nil, log)
 	})

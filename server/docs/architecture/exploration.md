@@ -296,9 +296,15 @@ minutes (`blocked`, then reopened) and is dispatched again until the type's
 attempt limit, then it is `exhausted`. Every verdict is `deterministic` with
 the run (and the findings) as evidence references.
 
-**Audit.** Every state change (`exploration.lead_state_changed`, with from,
-to and reason) and every verdict (`exploration.lead_verdict`) is audited with
-the controller as the actor and the lead's action hash.
+**Audit.** State changes (`exploration.lead_state_changed`, with from, to and
+reason) and every verdict (`exploration.lead_verdict`) are audited with the
+controller as the actor and the lead's action hash. The one thing not audited
+is a retry that changes nothing: a blocked lead is reopened for its next
+attempt and blocked again for the same reason. The lead keeps that reason
+while it is open (the API shows it only while the lead is blocked), so a
+block is audited when it starts and when its reason changes. Every other move
+of such a lead (running, superseded, waiting for approval, exhausted, or a
+person's approval or dismissal) is audited with `was_blocked`.
 
 Tests: `internal/app/exploration/controller_test.go` (the subject's own name
 in the lead's tenant is the only target, a refused target never runs and is

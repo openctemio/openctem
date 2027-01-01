@@ -616,6 +616,7 @@ Read by `server/deploy/docker-compose.yml` from its `.env` file.
 | `PG_MAX_WAL_SIZE` | string | `2GB` |  |  | PostgreSQL `max_wal_size` of the bundled database. |
 | `PG_SHM_SIZE` | string | `256m` |  |  | Size of `/dev/shm` of the bundled database container, shared by parallel queries. |
 | `PG_TOAST_COMPRESSION` | string | `lz4` |  |  | Compression of large values (jsonb, text) in the bundled database: `lz4` or `pglz`. |
+| `PG_LOG_SLOW_MS` | string | `-1` |  |  | Log each statement of the bundled database that takes this many milliseconds or longer, without parameter values. `-1` is off. |
 | `API_VERSION` | string | `OPENCTEM_VERSION` |  |  | Per-image tag override. Leave unset. |
 | `UI_VERSION` | string | `OPENCTEM_VERSION` |  |  | Per-image tag override. Leave unset. |
 | `CONSOLE_VERSION` | string | `OPENCTEM_VERSION` |  |  | Per-image tag override. Leave unset. |

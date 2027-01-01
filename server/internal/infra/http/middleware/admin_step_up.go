@@ -22,6 +22,10 @@ import (
 // route whatever its body looks like.
 const AdminStepUpHeader = "X-Admin-Step-Up"
 
+// AdminConfirmHeader carries the random value of the dialog whose unlock
+// confirmed this request.
+const AdminConfirmHeader = "X-Admin-Confirm"
+
 // Codes of the route-level step-up refusals. ADMIN_STEP_UP_REQUIRED tells the
 // console to ask for a code and retry with AdminStepUpHeader.
 const (

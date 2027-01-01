@@ -387,6 +387,7 @@ func run() int {
 	// changed) go to the user through the system SMTP server.
 	if services.Auth != nil && services.Email != nil {
 		services.Auth.SetSecurityNotifier(services.Email)
+		services.Auth.SetSetupCodeMailer(services.Email)
 	}
 	// A social sign-in method linked or unlinked is told to the account's
 	// mailbox.
@@ -509,6 +510,7 @@ func run() int {
 	}
 	wireSignupEvents(services, repos, redisClient, log)
 	wireRefusedSignIns(services, db, cfg, log)
+	wireSignInDrafts(services, db, log)
 
 	// ==========================================================================
 	// Handlers
