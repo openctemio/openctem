@@ -151,7 +151,39 @@ The conditions, at 1 and at 5 million findings in one organization:
 | `sla_breached`, `waiting_check`, `waiting_fix`, `being_retested` | 1 s | 3 s |
 | the other nine views | 3 s | 3 s |
 
-MEASURED
+Measured through the application's own connection settings (JIT off), on a
+shared 24-core machine with a load average of 18 to 47, four requests per cell.
+"Restart" is the first request after the database was restarted (nothing
+cached); "after" is the slowest of the later ones that read from a filled cache.
+The owner sees everything; the member sees 5 % of the assets and has about
+275,000 findings of their own at 5 million; the third person has about 9,900.
+
+1 million findings (database 1.4 GB):
+
+| Caller and views | Restart | After |
+|---|---|---|
+| owner, the four | 0.64 s | 0.39 s |
+| owner, the nine | 0.76 s | 0.24 s |
+| member, the four | 0.24 s | 0.16 s |
+| member, the nine | 0.31 s | 0.23 s |
+| third person, the four | 0.16 s | 0.13 s |
+| third person, the nine | 0.36 s | 0.31 s |
+
+5 million findings (database 6.8 GB):
+
+| Caller and views | Restart | After |
+|---|---|---|
+| owner, the four | 1.0 s | 0.40 s |
+| owner, the nine | 5.0 s, figures left out | 2.7 s, then 0.29 s |
+| member, the four | 5.0 s, figures left out | 1.9 s |
+| member, the nine | 3.1 s | 1.4 s |
+| third person, the four | 0.13 s | 0.09 s |
+| third person, the nine | 0.45 s | 0.26 s |
+
+At 1 million every cell meets its condition. At 5 million every cell meets it
+once the data is cached. Right after a restart it does not: two requests reach
+the 5 s statement limit and answer the views without those figures, and one
+takes 3.1 s.
 
 ## Console
 
