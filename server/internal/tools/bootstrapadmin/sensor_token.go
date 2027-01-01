@@ -19,7 +19,7 @@ package bootstrapadmin
 //	# public key read on this host (never from the API)
 //	  bootstrap-admin sensor-token -feed-relay -print-run-command \
 //	    -api-url https://ctem.example.com -signer-pub "$(signer pubkey)" \
-//	    -image ghcr.io/openctemio/sensor:v0.42.1-relay
+//	    -image ghcr.io/openctemio/sensor:<version>-relay
 //
 // -feed-relay records the token as a relay token: the sensor that enrolls
 // with it is designated as a feed relay once it reports feed.relay@1, while

@@ -1737,6 +1737,13 @@ func newPlatformCASource(cfg *config.Config, log *logger.Logger) *sensor.Platfor
 	if !src.Configured() {
 		return src
 	}
+	src.SetNotice(func(warn bool, msg string) {
+		if warn {
+			log.Warn("platform CA", "detail", logger.SanitizeValue(msg))
+			return
+		}
+		log.Info("platform CA", "detail", logger.SanitizeValue(msg))
+	})
 	ca, err := src.Get()
 	switch {
 	case errors.Is(err, sensor.ErrCAFileHasPrivateKey):
@@ -1748,6 +1755,9 @@ func newPlatformCASource(cfg *config.Config, log *logger.Logger) *sensor.Platfor
 	case err != nil:
 		log.Warn("PLATFORM_CA_CERT_FILE is not usable yet; it is read again when it changes",
 			"path", logger.SanitizeValue(src.Path()), "error", logger.SanitizeError(err))
+	case ca == nil:
+		log.Info("PLATFORM_CA_CERT_FILE names no certificate to offer; sensors verify the platform with their system trust store",
+			"path", logger.SanitizeValue(src.Path()))
 	default:
 		for _, c := range ca.Certs {
 			log.Info("platform CA certificate", "common_name", logger.SanitizeValue(c.CommonName),
