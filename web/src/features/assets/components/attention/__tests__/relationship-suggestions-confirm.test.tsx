@@ -82,6 +82,31 @@ describe('Relationship suggestions: approving asks first', () => {
     await waitFor(() => expect(perms.approveAll).toHaveBeenCalled())
   })
 
+  it('Approve all says what was not created and is still pending', async () => {
+    perms.approveAll.mockResolvedValue({
+      status: 'approved',
+      count: 2,
+      failed_count: 1,
+      failed: [
+        {
+          id: 's3',
+          source_asset_name: 'shop.example.com',
+          target_asset_name: '192.0.2.20',
+          relationship_type: 'contains',
+          error: 'this relationship type is not allowed between these two assets',
+        },
+      ],
+    })
+    render(<RelationshipSuggestionsPage />)
+    await userEvent.click(screen.getByRole('button', { name: /approve all/i }))
+    const dialog = await screen.findByRole('alertdialog')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Approve 1 suggestion' }))
+    expect(
+      await screen.findByText('2 created, 1 still pending: shop.example.com → 192.0.2.20')
+    ).toBeInTheDocument()
+    expect(screen.queryByText('All relationships created')).not.toBeInTheDocument()
+  })
+
   it('approving the selection lists what it links and counts it in the button', async () => {
     render(<RelationshipSuggestionsPage />)
     await userEvent.click(screen.getAllByRole('checkbox')[0])

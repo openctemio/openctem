@@ -98,6 +98,10 @@ const (
 	retention  = 7 * 24 * time.Hour
 )
 
+// detailUnreachable is the outcome code of a file the relay could not
+// reach at all; a cycle that delivered nothing for that reason records it.
+const detailUnreachable = "unreachable"
+
 // Retry-After hints of an empty answer to a relay sensor.
 const (
 	// RetryInCycle: a cycle is in progress; the next round is planned on the
@@ -105,9 +109,9 @@ const (
 	RetryInCycle = 15 * time.Second
 	// RetryIdle: nothing to do until the next cycle.
 	RetryIdle = time.Minute
-	// RetryNotDesignated: an eligible sensor that is not designated (or the
-	// platform is in direct mode) asks again much later.
-	RetryNotDesignated = 10 * time.Minute
+	// RetryNotDesignated: an eligible sensor that is not designated asks
+	// again after this (sooner while it is designated or pending: waits.go).
+	RetryNotDesignated = time.Minute
 )
 
 // Errors.
@@ -200,6 +204,14 @@ type feedSetting struct {
 	// MaxRelays sensors were already designated: enrolled, not designated.
 	// An administrator's next save clears it.
 	OverLimit []string `json:"over_limit,omitempty"`
+	// ChosenBy and ChosenAt record the last save an administrator made
+	// (only Update writes them).
+	ChosenBy string    `json:"chosen_by,omitempty"`
+	ChosenAt time.Time `json:"chosen_at,omitzero"`
+	// HostRelays records which designated sensors were added with a token
+	// issued on the platform host (autoswitch.go). Only token enrollment
+	// writes it.
+	HostRelays []HostRelay `json:"host_relays,omitempty"`
 }
 
 // Config configures the service.
@@ -214,7 +226,10 @@ type Config struct {
 	// NotRelayed names feeds that stay idle in relay mode (shown in the
 	// console, never silently idle).
 	NotRelayed []string
-	Now        func() time.Time
+	// AgeLimit is how old the vulnerability data may be before it is out of
+	// date (nil: the default).
+	AgeLimit func(ctx context.Context) time.Duration
+	Now      func() time.Time
 }
 
 // Service is the platform side of the relay.
@@ -233,7 +248,8 @@ type Service struct {
 	notifier Notifier
 	// audit receives the system's own changes (a relay sensor designated
 	// on enrollment); administrators' changes go through recorder.
-	audit admin.AuditLogRepository
+	audit  admin.AuditLogRepository
+	direct DirectDelivery
 	// lastWatch is when the alert conditions were last read (controller
 	// goroutine only).
 	lastWatch time.Time
@@ -292,6 +308,16 @@ func (s *Service) DirIfRelay(feed string) func(ctx context.Context) string {
 		}
 		return s.Dir(feed)
 	}
+}
+
+// DeliveryChangedAt is when the delivery setting was last written (zero: not
+// known). It reads past the cache: a save on another instance counts.
+func (s *Service) DeliveryChangedAt(ctx context.Context) time.Time {
+	_, meta, err := s.setting.Fresh(ctx)
+	if err != nil {
+		return time.Time{}
+	}
+	return meta.UpdatedAt
 }
 
 // Settings is what an administrator sees.
@@ -387,7 +413,8 @@ func (s *Service) Update(ctx context.Context, actor *admin.AdminUser, mode strin
 	if err != nil {
 		return Settings{}, err
 	}
-	next := feedSetting{Mode: mode, SensorIDs: ids, RelayTokens: pendingTokens(cur)}
+	next := feedSetting{Mode: mode, SensorIDs: ids, RelayTokens: pendingTokens(cur),
+		ChosenBy: actor.ID().String(), ChosenAt: s.cfg.Now().UTC(), HostRelays: designatedOnly(cur.HostRelays, ids)}
 	if _, err := s.setting.Put(ctx, next, expectedVersion, actor.ID()); err != nil {
 		return Settings{}, err
 	}
@@ -531,7 +558,10 @@ type Next struct {
 func (s *Service) Next(ctx context.Context, sn *sensor.Sensor) (*Next, time.Duration, error) {
 	ids, err := s.admit(ctx, sn)
 	if errors.Is(err, errNotDesignated) {
-		return nil, RetryNotDesignated, nil
+		return nil, s.notDesignatedRetry(ctx, sn), nil
+	}
+	if errors.Is(err, ErrNotRelay) && s.awaitingReport(sn) {
+		return nil, RetryInCycle, nil
 	}
 	if err != nil {
 		return nil, 0, err
@@ -763,6 +793,7 @@ func (s *Service) reconcile(ctx context.Context) (int, error) {
 	// Relay sensors are designated in either mode: on an installation in
 	// direct mode, switching to relay is then one choice in the console.
 	s.designatePending(ctx, now)
+	s.autoSwitch(ctx, now)
 	if !s.RelayMode(ctx) {
 		s.clearIfDirect(ctx, now)
 		return 0, nil
@@ -825,11 +856,14 @@ func (s *Service) step(ctx context.Context, f Feed, now time.Time) (int, error) 
 		}
 		return s.create(ctx, f, f.Head(), now)
 	case last.Delivered() == 0:
-		code := dom.CodeNothingDelivered
-		if last.HasOutcomeCode("not_found") {
+		code, detail := dom.CodeNothingDelivered, ""
+		switch {
+		case last.HasOutcomeCode("not_found"):
 			code = dom.CodeUpstreamMissing
+		case last.HasOutcomeCode(detailUnreachable):
+			detail = detailUnreachable
 		}
-		return 0, s.close(ctx, f, dom.PhaseFailed, code, now)
+		return 0, s.closeWith(ctx, f, dom.PhaseFailed, code, detail, now)
 	}
 	dir, err := s.materialize(ctx, f.Name())
 	if err != nil {
@@ -885,12 +919,16 @@ func (s *Service) create(ctx context.Context, f Feed, p Plan, now time.Time) (in
 
 // close writes a bookkeeping row (no files, no sensor) that ends a cycle.
 func (s *Service) close(ctx context.Context, f Feed, phase, code string, now time.Time) error {
+	return s.closeWith(ctx, f, phase, code, "", now)
+}
+
+func (s *Service) closeWith(ctx context.Context, f Feed, phase, code, detail string, now time.Time) error {
 	status := dom.StatusDone
 	if phase == dom.PhaseFailed {
 		status = dom.StatusFailed
 	}
 	return s.repo.Create(ctx, &dom.Round{ID: newID(), Feed: f.Name(), Phase: phase, Status: status,
-		Origins: []string{}, Files: []dom.File{}, ErrorCode: code, CreatedAt: now, ExpiresAt: now, DeliveredAt: &now})
+		Origins: []string{}, Files: []dom.File{}, ErrorCode: code, ErrorDetail: detail, CreatedAt: now, ExpiresAt: now, DeliveredAt: &now})
 }
 
 // materialize copies the feed's spool into its local working directory:

@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/openctemio/openctem/server/pkg/domain/aiperm"
 	"github.com/openctemio/openctem/server/pkg/domain/limits"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	ext "github.com/openctemio/openctem/server/pkg/extension"
@@ -44,6 +45,8 @@ type router struct {
 }
 
 func (r *router) Handle(rt ext.Route) error {
+	// An extension built before a permission was renamed still starts.
+	rt.Permission = aiperm.Canonical(rt.Permission)
 	switch {
 	case !methods[rt.Method]:
 		return fmt.Errorf("route %s %s: method not allowed", rt.Method, rt.Path)

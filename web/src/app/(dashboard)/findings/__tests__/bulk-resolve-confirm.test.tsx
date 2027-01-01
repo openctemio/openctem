@@ -438,7 +438,7 @@ describe('Give to AI', () => {
     expect(sent()[0]).not.toHaveProperty('filter')
   })
 
-  it.each(['ai_triage:trigger', 'ai_triage:read', 'findings:write', 'findings:bulk_update'])(
+  it.each(['ai:work:assign', 'ai:runs:read', 'findings:write', 'findings:bulk_update'])(
     'is not offered without %s',
     (permission) => {
       denied = new Set([permission])

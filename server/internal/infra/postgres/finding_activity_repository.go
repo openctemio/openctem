@@ -378,7 +378,6 @@ func (r *FindingActivityRepository) selectQuery() string {
 		SELECT fa.id, fa.tenant_id, fa.finding_id,
 			fa.activity_type, fa.actor_id, fa.actor_type,
 			COALESCE(u.name, '') as actor_name,
-			COALESCE(u.email, '') as actor_email,
 			fa.changes, fa.source, fa.source_metadata,
 			fa.created_at
 		FROM finding_activities fa
@@ -410,7 +409,6 @@ func (r *FindingActivityRepository) doScan(scan func(dest ...any) error) (*vulne
 		actorIDStr         sql.NullString
 		actorType          string
 		actorName          string
-		actorEmail         string
 		changesJSON        []byte
 		source             sql.NullString
 		sourceMetadataJSON []byte
@@ -420,7 +418,7 @@ func (r *FindingActivityRepository) doScan(scan func(dest ...any) error) (*vulne
 	err := scan(
 		&idStr, &tenantIDStr, &findingIDStr,
 		&activityType, &actorIDStr, &actorType,
-		&actorName, &actorEmail,
+		&actorName,
 		&changesJSON, &source, &sourceMetadataJSON,
 		&createdAt,
 	)
@@ -474,7 +472,6 @@ func (r *FindingActivityRepository) doScan(scan func(dest ...any) error) (*vulne
 		actorID,
 		vulnerability.ActorType(actorType),
 		actorName,
-		actorEmail,
 		changes,
 		vulnerability.ActivitySource(source.String),
 		sourceMetadata,

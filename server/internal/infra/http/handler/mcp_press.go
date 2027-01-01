@@ -193,7 +193,7 @@ func (h *MCPHandler) mayPress(ctx context.Context, v *mcpoauthapp.ConfirmationVi
 	if terr := h.toolGate(ctx, tenantID, tool); terr != nil {
 		return nil, cmp.Or(ctx.Err(), errPressEnded) // out of time says nothing about the connection
 	}
-	if tool.more != nil && slices.ContainsFunc(tool.more(v.Args), func(p string) bool { return !middleware.HasPermission(ctx, p) }) {
+	if tool.more != nil && slices.ContainsFunc(tool.more(v.Args), func(p string) bool { return !holds(ctx, p) }) {
 		return nil, errPressEnded
 	}
 	if way := actWay(ctx, tool, v.Args); way != aiact.WayRun && way != aiact.WayAsk {
@@ -354,7 +354,7 @@ func (h *MCPHandler) carryOut(ctx context.Context, tenantID string, tool *mcpToo
 	default:
 		res.Outcome = outcomePartly
 	}
-	res.Answer = carriedAnswer(res, id)
+	res.Answer = carriedAnswer(tool, res, id)
 	return res
 }
 
@@ -387,7 +387,7 @@ func (c ChangeResult) checked() ChangeResult {
 
 // carriedAnswer is what the application reads: the counts, and the records
 // that were not simply done.
-func carriedAnswer(res *ActResult, id string) json.RawMessage {
+func carriedAnswer(tool *mcpTool, res *ActResult, id string) json.RawMessage {
 	open := slices.DeleteFunc(slices.Clone(res.Records), func(c ChangeResult) bool { return c.Outcome == outcomeDone })
 	state, say := res.head()
 	out := answered(map[string]any{argStatus: res.Outcome, "change_id": id, "counts": res.Counts, "not_done": open}, state, say)
@@ -398,6 +398,9 @@ func carriedAnswer(res *ActResult, id string) json.RawMessage {
 		if c.Created != "" {
 			out["created"] = c.Created
 		}
+	}
+	if tool.tell != nil {
+		tool.tell(out, res)
 	}
 	b, _ := json.Marshal(out)
 	return headFirst(b)

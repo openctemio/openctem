@@ -2406,6 +2406,9 @@ A sensor holds every command it claims under a **lease** (migration 000260:
   - The release runs after the status change is stored. If it fails it is
     logged, and the lease reaper takes the commands back when their lease
     runs out.
+  - **Deleting** a sensor (`DELETE /sensors/{id}`) disables it first and
+    releases its held commands the same way, with `the sensor holding it was
+    deleted`, before the row goes.
 - **Fencing.**
   - **Guarded writes.** `start`, `complete` and `fail` from a sensor are
     guarded UPDATEs. They apply only if the command is still held by that

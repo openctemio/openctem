@@ -205,7 +205,7 @@ export function chokeRows(detail: AttackPathDetail): ChokeRow[] {
 export interface ScoreRow {
   key: string
   node: PathNode
-  /** Weight of the step; null for a hidden step. */
+  /** Weight of the step; null when hidden or when no open finding enables it. */
   weight: number | null
 }
 
