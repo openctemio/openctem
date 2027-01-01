@@ -114,6 +114,9 @@ application under **Settings, You, AI apps**. Your organization can do it for ev
 ask**: ask before every change, read only, or one kind of work set differently. Deleting for good and widening what is scanned
 always ask. Administration, decisions on other people's requests and secrets stay on the pages.
 
+When you connect the same application again, the box on the sign-in page starts as your last connection of it was. Tick or
+clear it: what the page shows when you allow it is what counts. Older connections keep their own setting.
+
 An application whose settings name nothing asks for what OpenCTEM offers, which includes `mcp:write`, so you get the same choice.
 A connection never gets more by itself: one that was allowed for reading only, for example with an earlier command of this page,
 keeps reading only and shows no tool that changes something. To change that, remove the connection and add it again:

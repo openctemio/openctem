@@ -825,25 +825,36 @@ describe('ConsentView', () => {
     return body ? JSON.parse(body as string) : undefined
   }
 
-  it('says changes run at once, and offers to be asked, unticked', async () => {
+  const askBox = () => screen.getByRole('checkbox', { name: 'Ask me before each change' })
+
+  it('says changes run at once, offers to be asked unticked, and says so when allowed', async () => {
     await showWith({ changes: 'at_once' })
     expect(screen.getByText('It makes changes at once, in your name.')).toBeInTheDocument()
-    expect(screen.getByRole('checkbox', { name: 'Ask me before each change' })).not.toBeChecked()
-    expect((await approvedBody())?.ask_before_changes).toBeUndefined()
+    expect(askBox()).not.toBeChecked()
+    expect((await approvedBody())?.ask_before_changes).toBe(false)
   })
 
   it('sends the choice to be asked before each change', async () => {
     await showWith({ changes: 'at_once' })
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Ask me before each change' }))
+    fireEvent.click(askBox())
     expect((await approvedBody())?.ask_before_changes).toBe(true)
   })
 
-  it('keeps a choice made before, which only Connected applications ends', async () => {
+  it('ticks the box as the last connection was, and lets the person clear it', async () => {
     await showWith({ changes: 'at_once', asks_already: true })
-    const box = screen.getByRole('checkbox', { name: 'Ask me before each change' })
-    expect(box).toBeChecked()
-    expect(box).toBeDisabled()
-    expect(screen.getByText(/You switched this on before/)).toBeInTheDocument()
+    expect(askBox()).toBeChecked()
+    expect(askBox()).toBeEnabled()
+    expect(screen.getByText(/you chose this for your last connection/)).toBeInTheDocument()
+    fireEvent.click(askBox())
+    expect(askBox()).not.toBeChecked()
+    // The note says why the box is on, so it goes when the box is cleared.
+    expect(screen.queryByText(/you chose this for your last connection/)).toBeNull()
+    expect((await approvedBody())?.ask_before_changes).toBe(false)
+  })
+
+  it('keeps the box as the last connection was when it is left alone', async () => {
+    await showWith({ changes: 'at_once', asks_already: true })
+    expect((await approvedBody())?.ask_before_changes).toBe(true)
   })
 
   it.each([
@@ -856,6 +867,8 @@ describe('ConsentView', () => {
     expect(screen.getByText(says)).toBeInTheDocument()
     expect(screen.queryByText('It makes changes at once, in your name.')).toBeNull()
     expect(screen.queryByRole('checkbox', { name: 'Ask me before each change' })).toBeNull()
+    // No box, nothing said: the server keeps the last choice.
+    expect((await approvedBody())?.ask_before_changes).toBeUndefined()
   })
 
   it.each([
