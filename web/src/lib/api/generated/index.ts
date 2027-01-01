@@ -275,6 +275,8 @@ export type RunLogMatch = Schemas['internal_infra_http_handler.RunLogMatch']
 /** GET /api/v1/scan-runs/{id}/stages — how each stage of a run was planned. */
 export type RunStage = Schemas['internal_infra_http_handler.RunStageResponse']
 export type RunStageList = Schemas['internal_infra_http_handler.RunStageListResponse']
+/** GET /api/v1/scan-runs/{id}/scope-decisions: why a run's targets were or were not scanned. */
+export type RunScopeDecisionList = Schemas['internal_infra_http_handler.RunScopeDecisionsResponse']
 /** GET /api/v1/scan-runs/{id}/events — a run timeline (research/62 P0-4). */
 export type RunEvent = Schemas['internal_infra_http_handler.RunEvent']
 export type RunEventsResponse = Schemas['internal_infra_http_handler.RunEventsResponse']

@@ -8,6 +8,8 @@
   bounded, and names of assets outside the caller's data scope are left out.
 - A run whose record could not be stored says so. Older runs show what their
   scope snapshot holds.
+- The scan run page shows it under "Why this was allowed": the totals first,
+  each rule and the names on demand.
 - **Upgrade note:** migration 20270101072348 adds the table
   `scan_run_scope_decisions`. No data changes.
 - Docs: server/docs/specs/why-a-scan-was-allowed.md
