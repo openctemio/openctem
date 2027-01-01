@@ -30,6 +30,7 @@ import { type McpConnection } from '../api/connections'
 import { MCP_READ_SCOPE, useMcpLabels } from '../lib/use-mcp-labels'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { useTranslation } from '@/context/i18n-provider'
+import { useDisplayUser } from '@/hooks/use-display-user'
 
 interface ConnectionsListProps {
   connections: McpConnection[] | undefined
@@ -82,6 +83,7 @@ export function ConnectionsList({
   emptyAction,
 }: ConnectionsListProps) {
   const { t } = useTranslation()
+  const me = useDisplayUser()?.id
   const [pending, setPending] = useState<McpConnection | null>(null)
   const [busy, setBusy] = useState(false)
   const [scoping, setScoping] = useState<string | null>(null)
@@ -249,6 +251,10 @@ export function ConnectionsList({
     },
   ]
 
+  // Several people can use one application: the question says whose it is.
+  const person = (c: McpConnection) => (showUser ? c.user_name || c.user_email : undefined)
+  const whose = pending && pending.user_id !== me ? person(pending) : undefined
+
   return (
     <>
       <ul className="divide-y rounded-md border">
@@ -289,11 +295,7 @@ export function ConnectionsList({
                   </Badge>
                 )}
               </div>
-              {showUser && (
-                <p className="text-muted-foreground text-sm break-words">
-                  {c.user_name || c.user_email}
-                </p>
-              )}
+              {showUser && <p className="text-muted-foreground text-sm break-words">{person(c)}</p>}
               <ScopeBadges scopes={c.scopes} />
               {comments(c)}
               <p className="text-muted-foreground text-xs">
@@ -349,9 +351,16 @@ export function ConnectionsList({
         open={pending !== null}
         onOpenChange={(open) => !open && !busy && setPending(null)}
         destructive
-        title={t('mcp.connections.disconnectTitle', 'Disconnect {name}?', {
-          name: pending?.client_name ?? '',
-        })}
+        title={
+          whose
+            ? t('mcp.connections.disconnectTitleOf', 'Disconnect {app} of {name}?', {
+                app: pending?.client_name ?? '',
+                name: whose,
+              })
+            : t('mcp.connections.disconnectTitle', 'Disconnect {name}?', {
+                name: pending?.client_name ?? '',
+              })
+        }
         desc={t(
           'mcp.connections.disconnectDesc',
           'It loses access at once. To use it again, connect it again from the application.'
