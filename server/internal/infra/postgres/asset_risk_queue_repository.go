@@ -292,8 +292,8 @@ func (r *AssetRiskQueueRepository) TopContributors(ctx context.Context, tenantID
 
 // RefreshRollups recomputes the stored roll-ups of the business units and
 // asset groups that contain any of the given assets of the tenant: a unit's
-// average risk score and open (active) finding counts, a group's average
-// risk score. Called after a rescore so the roll-ups follow the asset scores.
+// average risk score and open (active) finding counts, a group's risk score
+// (the highest of its members, 0 without one). Called after a rescore so the roll-ups follow the asset scores.
 func (r *AssetRiskQueueRepository) RefreshRollups(ctx context.Context, tenantID shared.ID, assetIDs []shared.ID) error {
 	if len(assetIDs) == 0 {
 		return nil
@@ -326,16 +326,22 @@ func (r *AssetRiskQueueRepository) RefreshRollups(ctx context.Context, tenantID 
 	if _, err := r.db.ExecContext(ctx, bu, tenantID.String(), pq.Array(ids)); err != nil {
 		return fmt.Errorf("refresh business unit roll-ups: %w", err)
 	}
+	// Set-based and only where the figure differs, so a run over unchanged
+	// scores writes nothing.
 	grp := `
-		UPDATE asset_groups g SET
-			risk_score = COALESCE((
-				SELECT AVG(a.risk_score)::integer FROM ` + groupMembersFrom + `
-				WHERE agm.asset_group_id = g.id
-			), 0)
-		WHERE g.tenant_id = $1 AND g.id IN (
-			SELECT agm.asset_group_id FROM asset_group_members agm
-			JOIN assets a ON a.id = agm.asset_id AND a.tenant_id = $1
-			WHERE agm.asset_id = ANY($2::uuid[]))`
+		UPDATE asset_groups g SET risk_score = s.score
+		FROM (
+			SELECT mg.id, COALESCE(MAX(a.risk_score), 0) AS score
+			FROM asset_groups mg
+			JOIN asset_group_members agm ON agm.asset_group_id = mg.id
+			LEFT JOIN assets a ON a.id = agm.asset_id AND a.tenant_id = mg.tenant_id AND a.deleted_at IS NULL
+			WHERE mg.tenant_id = $1 AND mg.id IN (
+				SELECT m.asset_group_id FROM asset_group_members m
+				JOIN assets x ON x.id = m.asset_id AND x.tenant_id = $1
+				WHERE m.asset_id = ANY($2::uuid[]))
+			GROUP BY mg.id
+		) s
+		WHERE g.id = s.id AND g.tenant_id = $1 AND g.risk_score IS DISTINCT FROM s.score`
 	if _, err := r.db.ExecContext(ctx, grp, tenantID.String(), pq.Array(ids)); err != nil {
 		return fmt.Errorf("refresh asset group roll-ups: %w", err)
 	}

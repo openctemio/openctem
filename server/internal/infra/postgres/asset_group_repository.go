@@ -201,7 +201,7 @@ func scopedGroupRows(scope *shared.DataScope, args []any) (string, []any) {
 				(COUNT(*) FILTER (WHERE ` + groupServicePred + `))::int AS service_count,
 				(COUNT(*) FILTER (WHERE ` + groupRepoPred + `))::int AS repository_count,
 				(COUNT(*) FILTER (WHERE ` + groupCloudPred + `))::int AS cloud_count,
-				AVG(a.risk_score)::integer AS risk_score
+				MAX(a.risk_score) AS risk_score
 			FROM asset_group_members agm
 			JOIN assets a ON a.id = agm.asset_id AND a.tenant_id = g.tenant_id AND a.deleted_at IS NULL
 			WHERE agm.asset_group_id = g.id AND ` + memberCond + `
@@ -1077,7 +1077,7 @@ func (r *AssetGroupRepository) RecalculateCounts(ctx context.Context, tenantID, 
 			),
 			credential_count = 0,
 			risk_score = COALESCE((
-				SELECT AVG(a.risk_score)::integer FROM ` + groupMembersFrom + `
+				SELECT MAX(a.risk_score) FROM ` + groupMembersFrom + `
 				WHERE agm.asset_group_id = $1
 			), 0),
 			updated_at = NOW()

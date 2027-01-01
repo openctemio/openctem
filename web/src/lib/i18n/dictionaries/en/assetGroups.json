@@ -138,7 +138,7 @@
   "assetGroups.detail.partial": "Based on the first {loaded} of {total}",
   "assetGroups.detail.removeSelected": "Remove {count} from group",
   "assetGroups.detail.riskAssessment": "Risk assessment",
-  "assetGroups.detail.riskAssessmentDesc": "Overall group risk score",
+  "assetGroups.detail.riskAssessmentDesc": "Highest asset risk score in the group",
   "assetGroups.detail.scan": "Scan",
   "assetGroups.detail.searchAssets": "Search assets…",
   "assetGroups.detail.searchFindings": "Search findings…",

@@ -865,6 +865,22 @@ func (s *AssetGroupService) GetGroupFindings(ctx context.Context, tenantID strin
 	return s.repo.GetGroupFindings(ctx, groupID, page, scope)
 }
 
+// GetGroupBreakdown counts all members of a group by asset type and their
+// open findings by severity.
+func (s *AssetGroupService) GetGroupBreakdown(ctx context.Context, tenantID string, groupID shared.ID) (assetgroupdom.Breakdown, error) {
+	var none assetgroupdom.Breakdown
+	// A group the caller cannot see answers 404, not empty counts.
+	scope, err := s.visibleGroup(ctx, tenantID, groupID)
+	if err != nil {
+		return none, err
+	}
+	tid, err := shared.IDFromString(tenantID)
+	if err != nil {
+		return none, fmt.Errorf("%w: invalid tenant ID", shared.ErrValidation)
+	}
+	return s.repo.GroupBreakdown(s.asViewer(ctx), tid, groupID, scope)
+}
+
 // BulkUpdateInput represents input for bulk updating asset groups.
 type BulkUpdateInput struct {
 	GroupIDs    []string
