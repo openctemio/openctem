@@ -1060,7 +1060,7 @@
   "auditLog.resourceType.remediation_action": "Hành động khắc phục",
   "auditLog.resourceType.remediation_campaign": "Chiến dịch khắc phục",
   "auditLog.resourceType.remediation_suggestion": "Đề xuất khắc phục",
-  "auditLog.resourceType.remediation_task": "Tác vụ khắc phục",
+  "auditLog.resourceType.remediation_task": "Công việc khắc phục",
   "auditLog.resourceType.report_schedule": "Lịch gửi báo cáo",
   "auditLog.resourceType.report_template": "Mẫu báo cáo",
   "auditLog.resourceType.repository": "Kho mã",

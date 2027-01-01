@@ -3107,6 +3107,7 @@
   "admin.ssoLock.whenToLockHint": "Keep it locked if the directory or an owner may be taken over.",
   "admin.ssoPostureBadges.enforced": "Enforced",
   "admin.ssoPostureBadges.noneTitle": "No single sign-on is set up for this organization",
+  "admin.ssoPostureBadges.oidcProviders": "{count, plural, one {# OIDC provider} other {# OIDC providers}}",
   "admin.ssoSetup.add.title": "Add {product} to {provider}",
   "admin.ssoSetup.address.create": "Create the sign-in address",
   "admin.ssoSetup.anyDomain": "Any domain",
