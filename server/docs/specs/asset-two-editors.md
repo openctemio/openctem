@@ -19,6 +19,9 @@ saved value of a person disappears unless another person saw it and replaced it.
   saving again replaces it.
 - **R4.** What a scan writes, and an edit of another field, never refuse an edit.
 - **R5.** A caller that does not name what it saw works as before.
+- **R6.** A write stores only what it changed: each column, and each property by its
+  key, that differs from what it read. What a scan, a rescore or another person
+  stored in between stays.
 
 ## Acceptance scenarios
 
@@ -36,7 +39,14 @@ saved value of a person disappears unless another person saw it and replaced it.
 4. **At the same moment** (R2)
    - Given a change that lands between the read and the write of an edit
    - Then the edit is refused, not stored over it
-5. **Another organization** (R2)
+5. **A person and a scan at the same moment** (R6)
+   - Given an edit of the description that waits for a scan storing a last seen
+     time, a risk score and a property
+   - Then the description and all three are stored
+6. **Two properties** (R6)
+   - Given two copies, one adding a property and one removing another
+   - Then both changes are stored
+7. **Another organization** (R2)
    - Then the asset is not found, and no value is told
 
 ## Permissions and isolation
@@ -49,7 +59,8 @@ saved value of a person disappears unless another person saw it and replaced it.
 ## Data
 
 - Migration: none. The values are compared in the update statement, on the locked
-  row.
+  row. The statement sets the columns that differ from the copy that was read, and
+  puts changed properties into the stored ones.
 
 ## Interface
 
@@ -64,10 +75,8 @@ empty one). 409 `ASSET_CHANGED`, details `asset_id` and `current`.
 - Setting the criticality of selected assets, and adding or removing a tag in
   the list: they send the one value the person chose, which is a decision, not a
   copy of an old value.
-- An edit of another field that lands in the few milliseconds between the read
-  and the write of an edit: the update writes every column of its copy, so that
-  other edit is still overwritten. Scenario 2 holds for two open forms, not for
-  that moment. Only a compared field is safe there (scenario 4).
+- One property that holds a list, changed by two writers at once: the property is
+  one value, and the last one stays.
 
 ## Open questions
 
@@ -81,5 +90,6 @@ empty one). 409 `ASSET_CHANGED`, details `asset_id` and `current`.
 |---|---|
 | R2, R4 | `internal/infra/postgres` `TestAssetTwoEditors_DB` |
 | R2, R5 | `tests/unit` asset handler tests |
+| R6 | `internal/infra/postgres` `TestAssetUpdateStoresWhatChanged_DB` |
 | R2 isolation | `internal/infra/http/routes` `TestAssetTwoEditors_IsolationAndScope` |
 | R1, R3 | web `asset-conflict.test.ts`, `asset-edit-conflict.test.tsx`, `external-page.test.tsx`, `type-form.test.ts` |

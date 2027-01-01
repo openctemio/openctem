@@ -108,6 +108,16 @@ const (
 	// CodeLastSSOConnection is a 409 for a change that would leave an
 	// organization that requires single sign-on without a working connection.
 	CodeLastSSOConnection Code = "LAST_SSO_CONNECTION"
+	// CodeSSOLocked is a 409 for a change of an organization's sign-in
+	// connections while a platform administrator keeps them locked.
+	CodeSSOLocked Code = "SSO_LOCKED"
+	// CodeSetByPlatformAdministrator is a 403 for a change of an
+	// organization's sign-in by its owner while the platform administrator
+	// sets sign-in up.
+	CodeSetByPlatformAdministrator Code = "SET_BY_PLATFORM_ADMINISTRATOR"
+	// CodeLastWayForOwners is a 409 for removing the connection without which
+	// no owner could get in.
+	CodeLastWayForOwners Code = "LAST_WAY_FOR_OWNERS"
 	// CodeAssetGroupInUse is a 409 for deleting an asset group that scans
 	// still use: deleting it would delete or empty those scans.
 	CodeAssetGroupInUse Code = "ASSET_GROUP_IN_USE"
@@ -136,6 +146,10 @@ const (
 	// CodeIdempotencyKeyReused is a 422: the idempotency key was used before
 	// with a different request.
 	CodeIdempotencyKeyReused Code = "IDEMPOTENCY_KEY_REUSED"
+	// CodeImportUnfinished is a 503 for an import that ran out of request
+	// time after writing part of the file. Details hold the counts; sending
+	// the same file again continues.
+	CodeImportUnfinished Code = "IMPORT_UNFINISHED"
 )
 
 // Error represents a standardized API error.

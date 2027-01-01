@@ -26,7 +26,7 @@ func (p *AssetProcessor) SetWebContentRecorder(r WebContentRecorder) { p.webCont
 // recordWebContent passes the fetches of the report's assets this report may
 // change (RFC-040 §5.3) to the page monitor. Best effort.
 func (p *AssetProcessor) recordWebContent(ctx context.Context, tenantID shared.ID, report *ctis.Report,
-	existingMap map[string]*asset.Asset, mayChange func(shared.ID) bool,
+	existingMap map[string]*asset.Asset, assetMap map[string]shared.ID, mayChange func(shared.ID) bool,
 ) {
 	if p.webContent == nil {
 		return
@@ -38,16 +38,11 @@ func (p *AssetProcessor) recordWebContent(ctx context.Context, tenantID shared.I
 		if !ok {
 			continue
 		}
-		name := getAssetName(a)
-		if name == "" {
+		id, ok := landedOn(a, existingMap, assetMap)
+		if !ok || !mayChange(id) {
 			continue
 		}
-		rt := resolveCTISAssetType(a)
-		stored, ok := existingMap[asset.NormalizeName(name, rt.normType, rt.normSubType)]
-		if !ok || stored == nil || !mayChange(stored.ID()) {
-			continue
-		}
-		items = append(items, pagemon.Item{AssetID: stored.ID(), Raw: raw})
+		items = append(items, pagemon.Item{AssetID: id, Raw: raw})
 	}
 	if len(items) == 0 {
 		return

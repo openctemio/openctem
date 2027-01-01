@@ -36,7 +36,7 @@ func TestSCIM_FeatureOff_DeprovisioningStillWorks(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			e := newSCIMTestEnv()
-			e.auth = middleware.SCIMAuthWithFeature(stubSCIMAuth{tenantID: e.tenantID}, gate)
+			e.auth = middleware.SCIMAuthWithFeature(stubSCIMAuth{tenantID: e.tenantID}, nil, gate)
 
 			patchID := e.seedMember(t, "patch-off@example.com")
 			w := e.serve(t, e.handler.PatchUser, http.MethodPatch, "/scim/v2/Users/"+patchID.String(), patchActive(false), patchID.String(), false)

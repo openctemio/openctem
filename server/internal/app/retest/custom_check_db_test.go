@@ -45,7 +45,7 @@ func adminAssertion() *checkdom.HTTPAssertion {
 func digestVerdict(ref shared.ID, v, digest string, withAttempt bool) []map[string]any {
 	out := map[string]any{"ref": ref.String(), "verdict": v, "detail": "checked", "template_digest": digest}
 	if withAttempt {
-		out["evidence"] = attemptItems("https://shop.example.com/admin", 404)
+		out["evidence"] = attemptItems("https://shop.example.com/admin", 200)
 	}
 	return []map[string]any{out}
 }

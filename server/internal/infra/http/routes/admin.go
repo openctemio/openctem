@@ -237,6 +237,8 @@ func registerAdminRoutes(
 	if h.AdminAuth != nil || h.AdminConsole != nil {
 		consoleRL := newAuthRateLimiter("console")
 		loginRL := consoleRL.LoginMiddleware()
+		// Password and code checks: a correct one does not count.
+		signInRL := consoleRL.SignInMiddleware()
 		// The same chain as every other authenticated console route, so a
 		// super administrator's password, factor and elevation changes are
 		// written ahead too.
@@ -247,15 +249,15 @@ func registerAdminRoutes(
 				r.GET("/validate", h.AdminAuth.Validate, authed)
 			}
 			if h.AdminConsole != nil {
-				r.POST("/login", h.AdminConsole.Login, preSession(crossSite, loginRL)...)
-				r.POST("/mfa", h.AdminConsole.VerifyMFA, preSession(crossSite, loginRL)...)
+				r.POST("/login", h.AdminConsole.Login, preSession(crossSite, signInRL)...)
+				r.POST("/mfa", h.AdminConsole.VerifyMFA, preSession(crossSite, signInRL)...)
 				r.POST("/logout", h.AdminConsole.Logout, preSession(crossSite)...)
 				r.POST("/password", h.AdminConsole.ChangePassword, consoleRL.PasswordMiddleware(), authed)
 				// Security keys and recovery codes (RFC-078). The sign-in steps
 				// share the TOTP step's login bucket and pending cookie.
 				r.POST("/webauthn/session/options", h.AdminConsole.WebAuthnLoginOptions, preSession(crossSite, loginRL)...)
-				r.POST("/webauthn/session", h.AdminConsole.WebAuthnLogin, preSession(crossSite, loginRL)...)
-				r.POST("/recovery", h.AdminConsole.RecoveryLogin, preSession(crossSite, loginRL)...)
+				r.POST("/webauthn/session", h.AdminConsole.WebAuthnLogin, preSession(crossSite, signInRL)...)
+				r.POST("/recovery", h.AdminConsole.RecoveryLogin, preSession(crossSite, signInRL)...)
 				r.GET("/factors", h.AdminConsole.Factors, authed)
 				r.POST("/webauthn/credentials/options", h.AdminConsole.WebAuthnRegisterOptions, authed, freshStepUp("webauthn.register"))
 				r.POST("/webauthn/credentials", h.AdminConsole.WebAuthnRegister, authed)
@@ -694,6 +696,18 @@ func registerAdminRoutes(
 				// irreversible, so super_admin and a fresh code, not the
 				// step-up window.
 				r.POST("/{tenantId}/purge", h.AdminSuspension.PurgeOrganization, freshStepUp("organization.purge"), scope)
+			}
+
+			// Turn a sign-in connection off at once and keep it off
+			// (docs/specs/organization-sign-in-emergency-off.md): no owner
+			// approves, a code entered for this act, a reason; the service writes
+			// both audit logs.
+			if h.AdminSignInLock != nil {
+				r.GET("/{tenantId}/sso/lock", h.AdminSignInLock.GetLock, read...)
+				r.POST("/{tenantId}/sso/lock", h.AdminSignInLock.LockSetup, freshStepUp("organization.sso_lock"), scope)
+				r.POST("/{tenantId}/sso/unlock", h.AdminSignInLock.Unlock, freshStepUp("organization.sso_unlock"), scope)
+				r.GET("/{tenantId}/sso/connections/{connection_id}/turn-off", h.AdminSignInLock.PreviewTurnOff, read...)
+				r.POST("/{tenantId}/sso/connections/{connection_id}/turn-off", h.AdminSignInLock.TurnOff, freshStepUp("organization.sso_turn_off"), scope)
 			}
 
 			r.GET("/{tenantId}/sso/enforcement", h.AdminOrganization.GetSSOEnforcement)

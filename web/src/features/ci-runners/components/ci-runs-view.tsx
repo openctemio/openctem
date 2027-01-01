@@ -72,6 +72,7 @@ import { HealthLines } from './ci-pipeline-cells'
 import type { CIGateReason, CIRun, CIVerdictFilter } from '../types'
 import { CIOverrides } from './ci-overrides'
 import { useTranslation } from '@/context/i18n-provider'
+import { CICloseRefusal } from './ci-close-refusal'
 import { CIOverrideDialog } from './ci-override-dialog'
 import { CISetupEntry } from './ci-setup-wizard'
 import { useCIRunsOnly } from '../lib/runs-only'
@@ -755,6 +756,12 @@ export function CIRunSheet({ id, onClose }: { id: string | null; onClose: () => 
                   </AlertDescription>
                 </Alert>
               )}
+
+              {/* The default branch note already says why nothing closes. */}
+              {!(
+                run.close_refusal === 'no_one_default_branch' &&
+                notes.some((r) => r.code === 'closing_off')
+              ) && <CICloseRefusal reason={run.close_refusal} />}
 
               {counts && (
                 <p className="font-medium" data-testid="ci-run-baseline-counts">

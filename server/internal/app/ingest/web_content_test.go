@@ -39,7 +39,7 @@ func TestRecordWebContent(t *testing.T) {
 		{ID: "a3", Type: "subdomain", Value: "unknown.example.com", Properties: ctis.Properties{"web_content": fetch}},
 	}}
 	existing := map[string]*asset.Asset{"app.example.com": mine, "other.example.com": locked}
-	p.recordWebContent(context.Background(), shared.NewID(), report, existing, func(id shared.ID) bool { return id == mine.ID() })
+	p.recordWebContent(context.Background(), shared.NewID(), report, existing, nil, func(id shared.ID) bool { return id == mine.ID() })
 	if len(rec.items) != 1 || rec.items[0].AssetID != mine.ID() || rec.tool != "httpx" {
 		t.Fatalf("items: %+v tool %q", rec.items, rec.tool)
 	}

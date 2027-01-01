@@ -19,7 +19,7 @@ const maxMCPConnections = 500
 // ListConnections implements mcpoauth.ConnectionRepository: the active
 // grants of an organization, of one user when userID is set, newest first.
 func (r *MCPOAuthRepository) ListConnections(ctx context.Context, tenantID shared.ID, userID *shared.ID, now time.Time) ([]mcpoauth.Connection, error) {
-	q := mcpGrantSelectCols + `, u.name, u.email
+	q := mcpGrantSelectCols + `, u.name, u.email, ` + approvedBeforeChange("g") + `
 		FROM mcp_oauth_grants g
 		JOIN mcp_oauth_clients c ON c.id = g.client_ref
 		JOIN users u ON u.id = g.user_id
@@ -45,11 +45,39 @@ func (r *MCPOAuthRepository) ListConnections(ctx context.Context, tenantID share
 	return out, rows.Err()
 }
 
+// LastUnreceived implements mcpoauth.ConnectionRepository.
+func (r *MCPOAuthRepository) LastUnreceived(ctx context.Context, tenantID, userID shared.ID, since, now time.Time) (*mcpoauth.Unreceived, error) {
+	var (
+		u  mcpoauth.Unreceived
+		at sql.NullTime
+	)
+	err := r.db.QueryRowContext(ctx, `
+		SELECT c.name, r.approved_at
+		  FROM mcp_oauth_requests r JOIN mcp_oauth_clients c ON c.id = r.client_ref
+		 WHERE r.tenant_id = $1 AND r.user_id = $2 AND r.flow = 'code' AND r.status = 'approved'
+		   AND r.approved_at > $3 AND r.code_expires_at <= $4
+		   AND NOT EXISTS (
+		       SELECT 1 FROM mcp_oauth_requests n
+		        WHERE n.tenant_id = r.tenant_id AND n.user_id = r.user_id AND n.client_ref = r.client_ref
+		          AND n.status = 'redeemed' AND n.approved_at > r.approved_at)
+		 ORDER BY r.approved_at DESC
+		 LIMIT 1`, tenantID.String(), userID.String(), since, now).Scan(&u.ClientName, &at)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read the last unreceived mcp sign-in: %w", err)
+	}
+	u.AllowedAt = at.Time
+	return &u, nil
+}
+
 // GetGrant implements mcpoauth.ConnectionRepository.
 func (r *MCPOAuthRepository) GetGrant(ctx context.Context, tenantID, grantID shared.ID) (*mcpoauth.Grant, error) {
-	q := mcpGrantSelectCols + `, '', ''
+	q := mcpGrantSelectCols + `, '', '', ` + approvedBeforeChange("g") + `
 		FROM mcp_oauth_grants g
 		JOIN mcp_oauth_clients c ON c.id = g.client_ref
+		JOIN users u ON u.id = g.user_id
 		WHERE g.tenant_id = $1 AND g.id = $2`
 	var name, email string
 	g, err := scanMCPGrantRow(r.db.QueryRowContext(ctx, q, tenantID.String(), grantID.String()), &name, &email)
@@ -62,7 +90,9 @@ func (r *MCPOAuthRepository) GetGrant(ctx context.Context, tenantID, grantID sha
 	return g, nil
 }
 
-// scanMCPGrantRow scans mcpGrantSelectCols followed by two text columns.
+// scanMCPGrantRow scans mcpGrantSelectCols followed by two text columns and
+// whether the approval is older than the last change of the person's
+// credentials.
 func scanMCPGrantRow(row rowScanner, extra1, extra2 *string) (*mcpoauth.Grant, error) {
 	var (
 		g                            mcpoauth.Grant
@@ -77,7 +107,7 @@ func scanMCPGrantRow(row rowScanner, extra1, extra2 *string) (*mcpoauth.Grant, e
 	if err := row.Scan(&id, &tenantID, &userID, &g.Resource, pq.Array(&scopes), &g.CreatedAt, &lastUsed,
 		&g.LastUsedIP, &g.ExpiresAt, &revoked, &g.RevokedReason, &g.DPoPJKT, &g.FullData, &g.FollowsPerson, &g.ReachWideSeen, &details, &g.WideRead, &flow, &g.SecondFactor, &g.AskFirst,
 		&cid, &g.Client.ClientID, &ckind, &ctenant, &g.Client.Name, pq.Array(&g.Client.RedirectURIs),
-		&cfetched, &cexpires, &cblocked, &g.Client.CreatedAt, extra1, extra2); err != nil {
+		&cfetched, &cexpires, &cblocked, &g.Client.CreatedAt, extra1, extra2, &g.Superseded); err != nil {
 		return nil, err
 	}
 	g.ID = shared.MustIDFromString(id)

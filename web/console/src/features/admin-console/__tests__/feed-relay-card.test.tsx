@@ -283,3 +283,25 @@ describe('FeedRelayCard', () => {
     expect(alertLabel('feed_stale:vulnfeed', t)).toBe('Vulnerability feed is out of date')
   })
 })
+
+describe('a chosen relay that is gone or unusable', () => {
+  beforeEach(() => {
+    mocks.save.mockReset().mockResolvedValue(undefined)
+  })
+
+  it.each([
+    ['no longer listed', 'gone', 'A sensor that is no longer listed'],
+    ['disabled', 's6', 'parked'],
+  ])('can be unticked when %s', async (_label, id, name) => {
+    mocks.status.current = relaying({ sensor_ids: [id, 's1'] })
+    render(<FeedRelayCard canEdit />)
+
+    const box = screen.getByRole('checkbox', { name })
+    expect(box).toBeChecked()
+    await userEvent.click(box)
+
+    expect(box).not.toBeChecked()
+    expect(screen.getByRole('checkbox', { name: 'edge-1' })).toBeChecked()
+    expect(screen.getByRole('button', { name: /save/i })).toBeEnabled()
+  })
+})

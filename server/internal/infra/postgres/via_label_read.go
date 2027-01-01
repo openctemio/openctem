@@ -33,7 +33,7 @@ var _ vialabel.Reader = (*ViaLabelRepository)(nil)
 // person u. A connected agent always acted for a person, so one without a
 // person belonged to an account that was deleted.
 const labelColumns = `l.id, l.kind, l.name, l.publisher, l.verified, l.suggested, l.automatic, l.person_id,
-	COALESCE(NULLIF(u.name, ''), u.email, ''), l.kind = 'connected' AND l.person_id IS NULL`
+	regexp_replace(COALESCE(u.name, ''), '^([^\s@]+)@[^\s@]+\.[^\s@]+$', '\1'), l.kind = 'connected' AND l.person_id IS NULL`
 
 // labelJSONSQL is the vialabel.View of via_labels l on a record written at (an
 // SQL expression), null without a label. Its person is named only when they had
@@ -157,21 +157,6 @@ func (r *ViaLabelRepository) LabelsOf(ctx context.Context, tenantID shared.ID, v
 		}
 	}
 	return out, nil
-}
-
-// RequestFiledBy reports whether a finding request was filed for the person
-// through this very application. A request without a label was filed by hand.
-func (r *ViaLabelRepository) RequestFiledBy(ctx context.Context, tenantID, approvalID, person shared.ID, clientID string) (bool, error) {
-	var own bool
-	err := r.db.QueryRowContext(ctx, `
-		SELECT EXISTS (SELECT 1 FROM finding_status_approvals a
-		  JOIN via_labels l ON l.id = a.via_id AND l.tenant_id = a.tenant_id
-		 WHERE a.tenant_id = $1 AND a.id = $2 AND l.kind = 'connected' AND l.person_id = $3 AND l.ref = $4)`,
-		tenantID.String(), approvalID.String(), person.String(), clientID).Scan(&own)
-	if err != nil {
-		return false, fmt.Errorf("read who filed the request: %w", err)
-	}
-	return own, nil
 }
 
 // ContributorsOf implements vialabel.Reader.

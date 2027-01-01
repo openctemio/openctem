@@ -16,6 +16,8 @@ import (
 
 	"github.com/lib/pq"
 
+	"github.com/openctemio/openctem/server/internal/infra/http/routes"
+	"github.com/openctemio/openctem/server/internal/infra/postgres"
 	"github.com/openctemio/openctem/server/pkg/crypto"
 	aiaccessdom "github.com/openctemio/openctem/server/pkg/domain/aiaccess"
 	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
@@ -28,7 +30,9 @@ import (
 // are bound to.
 func newMCPRequestRig(t *testing.T) *mcpPermRig {
 	t.Setenv("APP_URL", "http://localhost:3000")
-	return newMCPPermRig(t)
+	r := newMCPPermRig(t)
+	wireStepUpGate(&r.handlers, r.services, routes.NewStepUpPolicyProvider(postgres.NewTenantRepository(&postgres.DB{DB: r.db})))
+	return r
 }
 
 type mcpPerson struct {
@@ -197,8 +201,8 @@ func TestMCP_RequestThroughAnApplicationEqualsTheWeb(t *testing.T) {
 	}
 }
 
-// The person it was filed for cannot decide it, also with the right to
-// approve, and a finding outside the person's assets does not exist.
+// The person it was filed for cannot decide it without the right to approve,
+// or where a second person is required, and a finding outside the person's assets does not exist.
 func TestMCP_RequestKeepsTwoPeopleAndDataScope(t *testing.T) {
 	r := newMCPRequestRig(t)
 	p := r.person(r.tenantA, r.slugA, "fixer", mcpoauth.ScopeFindingsRead, mcpoauth.ScopeFindingsPropose)
@@ -241,7 +245,17 @@ func TestMCP_RequestKeepsTwoPeopleAndDataScope(t *testing.T) {
 	if err := r.db.QueryRowContext(context.Background(), `SELECT id FROM finding_status_approvals WHERE finding_id = $1`, other).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
+	level := func(v string) {
+		r.exec(`UPDATE tenants SET settings = jsonb_set(COALESCE(settings, '{}'), '{finding_approvals}', jsonb_build_object('fp_approval', $2::text)) WHERE id = $1`,
+			r.tenantA.String(), v)
+	}
+	level("all")
 	if code, body := r.call(owner.web, http.MethodPost, "/api/v1/approvals/"+id+"/approve", nil); code < 400 || r.requests(other)[0].status != "pending" {
 		t.Fatalf("the owner approves their own application's request: %d %.300s", code, body)
+	}
+	// Where one person may decide, it is their own decision to settle.
+	level("off")
+	if code, body := r.call(owner.web, http.MethodPost, "/api/v1/approvals/"+id+"/approve", nil); code != http.StatusOK || r.statusOf(other) != "false_positive" {
+		t.Fatalf("the owner settles it where one person may decide: %d %.300s", code, body)
 	}
 }

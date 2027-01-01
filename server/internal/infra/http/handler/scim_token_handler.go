@@ -25,8 +25,12 @@ type SCIMTokenHandler struct {
 	tokens *scim.TokenService
 	groups *scim.GroupService
 	audit  *auditapp.AuditService
+	locks  SignInLocks
 	logger *logger.Logger
 }
+
+// SetLocks also says, with the tokens, since when provisioning is paused.
+func (h *SCIMTokenHandler) SetLocks(l SignInLocks) { h.locks = l }
 
 // SetAuditService wires the audit log for SCIM token creation and revocation.
 func (h *SCIMTokenHandler) SetAuditService(a *auditapp.AuditService) { h.audit = a }
@@ -294,9 +298,22 @@ func (h *SCIMTokenHandler) List(w http.ResponseWriter, r *http.Request) {
 		}
 		views = append(views, v)
 	}
+	out := map[string]any{"tokens": views}
+	if h.locks != nil {
+		lock, err := h.locks.Get(r.Context(), tenantID)
+		if err != nil {
+			h.logger.Error("read the sign-in lock failed", "error", err)
+			apierror.InternalServerError("failed to list SCIM tokens").WriteJSON(w)
+			return
+		}
+		// Administrators read this too; only owners are told why (SSOChangeLock).
+		if lock != nil {
+			out["paused_since"] = lock.LockedAt.UTC().Format(scimTimeLayout)
+		}
+	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
-	_ = json.NewEncoder(w).Encode(map[string]any{"tokens": views})
+	_ = json.NewEncoder(w).Encode(out)
 }
 
 // Revoke handles DELETE /api/v1/scim-tokens/{id}.

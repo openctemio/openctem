@@ -286,9 +286,9 @@ func registerVulnerabilityRoutes(
 	// Finding routes - tenant from JWT token
 	router.Group("/api/v1/findings", func(r Router) {
 		// Read operations
-		// Under the heavy-read limiter like stats and groups: every page runs
-		// an exact count and may run a search.
-		r.GET("/", h.ListFindings, middleware.Require(permission.FindingsRead), heavyReads.Middleware())
+		// Limited, because a page counts its matches and may run a search, but
+		// with slots of its own: it does not wait behind the figures.
+		r.GET("/", h.ListFindings, middleware.Require(permission.FindingsRead), listReads.Middleware())
 
 		// Stats endpoint (must be before /{id} to avoid route conflicts)
 		r.GET("/stats", h.GetFindingStats, middleware.Require(permission.FindingsRead), heavyReads.Middleware())
@@ -741,7 +741,7 @@ func registerAITriageRoutes(
 	router.DELETE("/api/v1/findings/ai-triage/requests", h.CancelRequests,
 		with(middleware.RequireAll(permission.FindingsWrite, permission.AITriageTrigger))...)
 
-	// The queue. ai_settings:limit pauses it, in one press and without a code;
+	// The queue. ai:settings:limit pauses it, in one press and without a code;
 	// the service leaves continuing to owners and administrators.
 	router.GET("/api/v1/organization/settings/ai/queue", h.GetQueue,
 		with(middleware.RequireAny(permission.AISettingsRead, permission.AISettingsLimit))...)

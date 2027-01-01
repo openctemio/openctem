@@ -90,6 +90,8 @@ export function SharedSensorEnroll({ canEdit, onIssue }: SharedSensorEnrollProps
             'admin.sharedSensorEnroll.reasonPlaceholder',
             'Second scanner for the Hanoi region, change 2231'
           )}
+          rideWindow
+          fillReason
           requireCode
           canSubmit={ttlValid}
           onConfirm={async ({ reason, totp_code }) => {
@@ -165,7 +167,9 @@ export function SharedSensorEnroll({ canEdit, onIssue }: SharedSensorEnrollProps
                   variant="outline"
                   aria-label={t('admin.sharedSensorEnroll.copy')}
                   onClick={async () => {
-                    if (await copyToClipboard(issued.token)) setCopied(true)
+                    // The line as shown: the variable name and the token.
+                    const line = `${SHARED_SENSOR_TOKEN_ENV}=${issued.token}`
+                    if (await copyToClipboard(line)) setCopied(true)
                   }}
                 >
                   {copied ? <Check className="size-4" /> : <Copy className="size-4" />}

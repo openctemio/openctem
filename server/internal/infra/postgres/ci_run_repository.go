@@ -408,7 +408,7 @@ const ciRunColumns = `id, tenant_id, trust_config_id, repository_asset_id, provi
 	reports_count, findings_count, pipeline_id, sensor_version, scan_failures, tools, template_ref, created_at, updated_at,
 	external_job_id, aggregate, commit_verified, base_ref, decoration_state, decoration_detail, carried_scan_failures,
 	carried_failed_capabilities, verdict_revision, verdict_revised_at, gate_job_id, gate_job_retried_revision,
-	visibility, COALESCE(repost_until > NOW(), false)`
+	visibility, COALESCE(repost_until > NOW(), false), COALESCE(close_refusal, '')`
 
 func scanCIRun(row ciScanner) (cirun.Run, error) {
 	var (
@@ -428,7 +428,7 @@ func scanCIRun(row ciScanner) (cirun.Run, error) {
 		&run.SensorVersion, &failures, &tools, &run.TemplateRef, &run.CreatedAt, &run.UpdatedAt,
 		&run.ExternalJobID, &run.Aggregate, &run.CommitVerified, &run.BaseRef, &run.DecorationState, &run.DecorationDetail, &run.CarriedScanFailures,
 		pq.Array(&run.CarriedFailedCapabilities), &run.VerdictRevision, &revised, &run.GateJobID,
-		&run.GateJobRetriedRevision, &run.Visibility, &run.Repost); err != nil {
+		&run.GateJobRetriedRevision, &run.Visibility, &run.Repost, &run.CloseRefusal); err != nil {
 		return run, err
 	}
 	run.VerdictRevisedAt = optTime(revised)
@@ -575,6 +575,16 @@ func (r *CIRunRepository) CountPipelineRunsSince(ctx context.Context, tenantID, 
 	err := r.db.QueryRowContext(ctx, `SELECT count(*) FROM ci_runs WHERE tenant_id = $1 AND pipeline_id = $2 AND created_at > $3`,
 		tenantID.String(), pipelineID.String(), since).Scan(&n)
 	return n, err
+}
+
+// SetCloseRefusal stores why the run closes no finding; "" clears it.
+func (r *CIRunRepository) SetCloseRefusal(ctx context.Context, tenantID, runID shared.ID, reason string) error {
+	res, err := r.db.ExecContext(ctx, `UPDATE ci_runs SET close_refusal = NULLIF($3, '') WHERE tenant_id = $1 AND id = $2`,
+		tenantID.String(), runID.String(), reason)
+	if err != nil {
+		return err
+	}
+	return requireOneRow(res, shared.ErrNotFound)
 }
 
 // GetRun returns one run of the tenant.

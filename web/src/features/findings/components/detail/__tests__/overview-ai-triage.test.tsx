@@ -178,7 +178,7 @@ describe('The AI answer on Overview', () => {
   })
 
   it('comes from the AI triage endpoint and survives 25 newer activities', async () => {
-    perms = ['ai_triage:read']
+    perms = ['ai:runs:read']
     renderTab()
     expect(await screen.findByText('Reachable from the internet; patch this week.')).toBeVisible()
     expect(screen.getByText('81 / 100')).toBeInTheDocument()
@@ -186,7 +186,7 @@ describe('The AI answer on Overview', () => {
     expect(get).toHaveBeenCalledWith('/api/v1/findings/f1/ai-triage')
   })
 
-  it('is not requested, and not shown, without ai_triage:read', async () => {
+  it('is not requested, and not shown, without ai:runs:read', async () => {
     perms = []
     renderTab()
     await new Promise((r) => setTimeout(r, 50))
@@ -195,7 +195,7 @@ describe('The AI answer on Overview', () => {
   })
 
   it('is not shown while the analysis has not completed', async () => {
-    perms = ['ai_triage:read']
+    perms = ['ai:runs:read']
     get.mockResolvedValue({ ...triage, status: 'processing' })
     renderTab()
     await waitFor(() => expect(get).toHaveBeenCalled())
@@ -217,13 +217,13 @@ describe('The AI answer on Overview', () => {
       get.mockImplementation(async (url: string) =>
         url.endsWith('/config') ? { mode: 'platform', is_enabled: true } : latest
       )
-    const all = ['ai_triage:read', 'ai_triage:trigger']
+    const all = ['ai:runs:read', 'ai:work:assign']
 
     it('keeps the last answer and says above it that the newer one failed and why', async () => {
       perms = all
       api({ ...failed, last_answer: triage })
       renderTab()
-      const line = await screen.findByText(/A newer AI triage failed on Sep 5.*refused the key/)
+      const line = await screen.findByText(/A newer AI check failed on Sep 5.*refused the key/)
       const shown = screen.getByText(answer)
       expect(line.compareDocumentPosition(shown)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
       expect(screen.getByText(/^Sep 1/)).toBeVisible()
@@ -255,7 +255,7 @@ describe('The AI answer on Overview', () => {
       perms = all
       api(failed)
       renderTab()
-      expect(await screen.findByText(/^AI triage failed on Sep 5.*refused the key/)).toBeVisible()
+      expect(await screen.findByText(/^AI check failed on Sep 5.*refused the key/)).toBeVisible()
       expect(screen.queryByText('Risk score')).toBeNull()
     })
 
@@ -282,7 +282,7 @@ describe('The AI answer on Overview', () => {
     })
 
     it('shows a reader the reason without the button', async () => {
-      perms = ['ai_triage:read']
+      perms = ['ai:runs:read']
       api({ ...failed, last_answer: triage })
       renderTab()
       expect(await screen.findByText(/refused the key/)).toBeVisible()
@@ -320,7 +320,7 @@ describe('A finding without the AI triage module', () => {
 
 describe('The Details tab', () => {
   it('does not repeat the answer: it stands in one place', async () => {
-    perms = ['findings:read', 'ai_triage:read']
+    perms = ['findings:read', 'ai:runs:read']
     get.mockResolvedValue(triage)
     render(
       <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>

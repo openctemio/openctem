@@ -359,8 +359,9 @@ days; decided and expired rows are purged 30 days later
 - `GET /api/v1/organization/join-requests` (owner or admin, `team:members:read`):
   waiting requests with the requester's email, name and verification;
 - `POST .../join-requests/{id}/approve` `{role}` (owner or admin,
-  `team:members:write`): role `viewer` or `member` only (nobody becomes an
-  administrator by request), creates the membership with no data scope;
+  `team:members:write`): role `viewer`, `fixer` (Remediator) or `member` only
+  (nobody becomes an administrator by request), creates the membership with no
+  data scope;
 - `POST .../join-requests/{id}/reject`: the requester is not told who decided.
 
 Every query is scoped to the organization (or to the requester); another
@@ -464,7 +465,9 @@ the owner and its administrators invite or create users. The account has no pass
 through the one-time link. The link is emailed when the organization can send
 email (tenant or system SMTP) and is then never in the response
 (`email_failed: true` if the send failed — the owner uses forgot-password);
-only when email cannot be sent is `setup_token` returned, once. The creation is
+only when email cannot be sent is `setup_token` returned, once. The console
+keeps the dialog with that link open until the administrator closes it, although
+the organization has an owner from then on. The creation is
 written to the organization's audit log as `user.created` by
 a platform administrator, who is not named. The owner created with `POST /api/v1/admin/tenants`
 follows the same delivery rule.

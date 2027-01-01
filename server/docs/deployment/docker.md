@@ -214,6 +214,9 @@ migrated, the stack stops at the `db-check` one-shot, before any right is
 granted: `docker compose logs db-check` says so, and nothing was changed. Start
 the newer release again, or restore the backup taken before the upgrade.
 
+An `API_VERSION` or `MIGRATIONS_IMAGE` pinned to a release older than the
+compose file also stops at `db-check`; its log says to remove the override.
+
 Choose a moment without a running backup or long report. Compose stops the old
 API before the migrations start, so nobody is served while a migration waits for
 a busy table. If the migrations stop, run the upgrade again when the table is

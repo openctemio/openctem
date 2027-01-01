@@ -453,6 +453,7 @@ function transformApiToUiFinding(api: ApiFinding): Finding {
     updatedAt: api.updated_at,
     // SLA tracking
     turn: api.turn,
+    reviewer: api.reviewer,
     slaStatus: api.sla_status,
     slaDeadline: api.sla_deadline,
     slaKevCapped: api.sla_kev_capped,
@@ -1364,7 +1365,7 @@ function FindingsContent() {
   // Dismiss (false positive or accepted risk) needs findings:bulk_update and
   // findings:write; who decides alone is the server's call, per finding.
   const canBulkDismiss = canBulkUpdate && hasPermission(Permission.FindingsWrite)
-  // The API asks for the same three, and for ai_triage:read to see the answers.
+  // The API asks for the same three, and for ai:runs:read to see the answers.
   const canGiveToAI =
     aiUsable &&
     canBulkDismiss &&
@@ -1954,7 +1955,11 @@ function FindingsContent() {
         enableSorting: false,
         header: () => t('findings.filter.field.turn', 'Whose turn'),
         cell: ({ row }) => (
-          <FindingTurnPerson turn={row.original.turn} fixer={row.original.assignee} />
+          <FindingTurnPerson
+            turn={row.original.turn}
+            fixer={row.original.assignee}
+            reviewer={row.original.reviewer}
+          />
         ),
       },
       {

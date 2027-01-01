@@ -16,6 +16,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/datascope"
 	"github.com/openctemio/openctem/server/internal/config"
 	"github.com/openctemio/openctem/server/internal/infra/llm"
+	"github.com/openctemio/openctem/server/pkg/aimask"
 	aitriagedom "github.com/openctemio/openctem/server/pkg/domain/aitriage"
 	pentestdom "github.com/openctemio/openctem/server/pkg/domain/pentest"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -368,6 +369,8 @@ func newEgressHarness(t *testing.T) *egressHarness {
 	h.svc.SetQueue(h.queue, func() {})
 	h.svc.SetEgressPolicy(aipolicy.New(fakeOrgPolicy{}, fakeCampaignRepo{byID: h.camps}))
 	h.svc.SetAutonomy(changesOn{})
+	// Code goes out only when it was checked for leaked secrets (MaskerInput).
+	h.svc.SetMaskingInputs(&fakeMaskingInputs{policy: aimask.FullPolicy()})
 	shown := webEvidence(true)
 	shown.e.Texts[0].Field = aipolicy.FieldFindingTitle // whatever data class the test allows
 	h.svc.SetCheckQuestions(nil, shown)

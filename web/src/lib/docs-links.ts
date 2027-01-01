@@ -39,6 +39,9 @@ export const DOCS = {
   validation: {
     overview: 'https://docs.openctem.io/user-guide/07-validation/#validation-overview',
   },
+  operations: {
+    vulnFeed: 'https://docs.openctem.io/operations/vulnerability-feed-setup/',
+  },
   developers: {
     toolAuthoring: 'https://docs.openctem.io/developers/tool-authoring/',
   },

@@ -225,8 +225,13 @@ export function buildAttention(
       titleKey: 'admin.attention.sensorsOffline.title',
       title: 'Platform sensors offline',
       detailKey: 'admin.attention.sensorsOffline.detail',
-      detail: '{offline} of {total} platform sensors are offline or stale.',
-      vars: { offline: p.platform_sensors.offline, total: p.platform_sensors.total },
+      detail: '{offline} of {total} platform sensors are not online.',
+      // The same figure as the headline strip: every sensor that is not online,
+      // stale ones included.
+      vars: {
+        offline: p.platform_sensors.total - p.platform_sensors.online,
+        total: p.platform_sensors.total,
+      },
       href: PLATFORM_SENSORS_URL,
       actionKey: 'admin.attention.inspect',
       action: 'Inspect',
@@ -358,7 +363,7 @@ export function buildFeedAttention(freshness: { stale: boolean } | undefined): A
       title: 'Vulnerability data is out of date',
       detailKey: 'admin.attention.feedsStale.detail',
       detail: 'Users may not see new vulnerabilities.',
-      href: '/system/threat-intel',
+      href: '/system/vulnerability-data',
       actionKey: 'admin.attention.inspect',
       action: 'Inspect',
     },
@@ -550,5 +555,10 @@ export function buildSystemAttention(sys: AdminSystem): AttentionItem[] {
 
 /** Overview and system items together, most severe first. */
 export function mergeAttention(...lists: AttentionItem[][]): AttentionItem[] {
-  return lists.flat().sort((a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity])
+  const all = lists.flat()
+  // "No sensor is online" already says that sensors are offline: one row.
+  const allOffline = all.some((i) => i.id === 'sensors-all-offline')
+  return all
+    .filter((i) => !(allOffline && i.id === 'platform-sensors-offline'))
+    .sort((a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity])
 }

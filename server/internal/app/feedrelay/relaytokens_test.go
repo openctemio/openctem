@@ -42,7 +42,7 @@ func (a *memAudit) actions(action string) []*admin.AuditLog {
 func (f *fixture) relayToken(t *testing.T, reason string) shared.ID {
 	t.Helper()
 	id := shared.NewID()
-	if _, err := RegisterRelayToken(context.Background(), f.settings, RelayToken{ID: id.String(), ExpiresAt: f.now.Add(30 * time.Minute), Reason: reason}, f.now); err != nil {
+	if _, err := RegisterRelayToken(context.Background(), f.settings, RelayToken{ID: id.String(), ExpiresAt: f.now.Add(30 * time.Minute), Reason: reason}, false, f.now); err != nil {
 		t.Fatal(err)
 	}
 	return id
@@ -77,10 +77,10 @@ func TestRegisterRelayTokenSeedsOnlyANewInstall(t *testing.T) {
 	ctx := context.Background()
 	fresh := &memSettings{m: map[string]platformsetting.State{}}
 	tok := RelayToken{ID: shared.NewID().String(), ExpiresAt: tNow.Add(time.Hour), Reason: "relay\n<b>one</b>"}
-	if seeded, err := RegisterRelayToken(ctx, fresh, tok, tNow); err != nil || !seeded {
+	if seeded, err := RegisterRelayToken(ctx, fresh, tok, false, tNow); err != nil || !seeded {
 		t.Fatalf("new install: %v %v", seeded, err)
 	}
-	if seeded, err := RegisterRelayToken(ctx, fresh, tok, tNow); err != nil || seeded {
+	if seeded, err := RegisterRelayToken(ctx, fresh, tok, false, tNow); err != nil || seeded {
 		t.Fatalf("same token again: %v %v", seeded, err)
 	}
 	var m feedSetting
@@ -90,19 +90,19 @@ func TestRegisterRelayTokenSeedsOnlyANewInstall(t *testing.T) {
 	}
 
 	existing := direct(t)
-	if seeded, err := RegisterRelayToken(ctx, existing, tok, tNow); err != nil || seeded {
+	if seeded, err := RegisterRelayToken(ctx, existing, tok, false, tNow); err != nil || seeded {
 		t.Fatalf("existing install: %v %v", seeded, err)
 	}
 	_ = json.Unmarshal(existing.m[ModeKey].Value, &m)
 	if m.Mode != ModeDirect || len(m.RelayTokens) != 1 {
 		t.Fatalf("existing install switched or token lost: %+v", m)
 	}
-	if _, err := RegisterRelayToken(ctx, existing, RelayToken{ID: "not-an-id"}, tNow); err == nil {
+	if _, err := RegisterRelayToken(ctx, existing, RelayToken{ID: "not-an-id"}, false, tNow); err == nil {
 		t.Fatal("a malformed token id was recorded")
 	}
 	// Bounded: the oldest entries go first.
 	for range maxRelayTokens + 5 {
-		_, _ = RegisterRelayToken(ctx, existing, RelayToken{ID: shared.NewID().String(), ExpiresAt: tNow.Add(time.Hour)}, tNow)
+		_, _ = RegisterRelayToken(ctx, existing, RelayToken{ID: shared.NewID().String(), ExpiresAt: tNow.Add(time.Hour)}, false, tNow)
 	}
 	_ = json.Unmarshal(existing.m[ModeKey].Value, &m)
 	if len(m.RelayTokens) != maxRelayTokens {

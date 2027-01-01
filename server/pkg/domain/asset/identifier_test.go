@@ -141,3 +141,26 @@ func TestNormalizeIdentifier_Address(t *testing.T) {
 		}
 	}
 }
+
+func TestIsGenericHostName(t *testing.T) {
+	for in, want := range map[string]bool{
+		"localhost": true, "LOCALHOST": true, "localhost.localdomain": true, "ubuntu": true, "raspberrypi": true,
+		"localhost#10.0.0.6": true, "ubuntu#2001:db8::6": true,
+		"": false, "ubuntu01": false, "ubuntu.example.com": false, "ip-10-0-0-5": false, "web01": false, "web01#a": false, "10.0.0.5": false,
+	} {
+		if got := IsGenericHostName(in); got != want {
+			t.Errorf("IsGenericHostName(%q) = %v, want %v", in, got, want)
+		}
+	}
+}
+
+// A name many machines share identifies none of them.
+func TestNormalizeIdentifier_GenericName(t *testing.T) {
+	for in, want := range map[string]bool{"ubuntu": false, "Ubuntu.": false, "localhost.localdomain": false, "raspberrypi": false, "ubuntu01": true, "ubuntu.example.com": true} {
+		for _, k := range []IdentifierKind{IdentifierHostname, IdentifierFQDN} {
+			if _, ok := NormalizeIdentifier(k, in); ok != want {
+				t.Errorf("NormalizeIdentifier(%s, %q) ok = %v, want %v", k, in, ok, want)
+			}
+		}
+	}
+}

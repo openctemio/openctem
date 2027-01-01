@@ -847,7 +847,7 @@ func (s *Service) checkLimits(ctx context.Context, tenantID, findingID, assetID 
 		return err
 	}
 	if last != nil && s.now().Sub(*last) < Cooldown {
-		return fmt.Errorf("%w: this finding was retested less than %d minutes ago", retestdom.ErrRateLimited, int(Cooldown.Minutes()))
+		return fmt.Errorf("%w: this finding was retested less than %d minutes ago", retestdom.ErrTooSoon, int(Cooldown.Minutes()))
 	}
 	n, err := s.store.CountPendingForAsset(ctx, tenantID, assetID)
 	if err != nil {
@@ -1361,6 +1361,10 @@ func (s *Service) settle(ctx context.Context, rt *retestdom.Retest, v retestdom.
 	decision := ""
 	if autoResolve && outcome == retestdom.OutcomeConfirmedFixed {
 		decision = s.closureDecision(ctx, rt.TenantID, rt.FindingID)
+		// A fix a block could also produce is never closed without a person.
+		if v.Weak && decision == closureDecisionClose {
+			decision = closureDecisionPropose
+		}
 		autoResolve = decision == closureDecisionClose
 		changes["closure_decision"] = decision
 	}

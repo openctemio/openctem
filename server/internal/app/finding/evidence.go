@@ -139,7 +139,7 @@ func (s *VulnerabilityService) AddFindingEvidence(ctx context.Context, input Add
 	}
 
 	// Tenant-scoped load + pentest guard (404/400 on cross-tenant / pentest).
-	f, err := s.getFindingWithTenantCheck(ctx, input.FindingID, input.TenantID)
+	f, err := s.workableGenericFinding(ctx, input.FindingID, input.TenantID)
 	if err != nil {
 		return nil, err
 	}
@@ -203,6 +203,21 @@ func (s *VulnerabilityService) AddFindingEvidence(ctx context.Context, input Add
 	}, nil
 }
 
+// workableGenericFinding is getFindingWithTenantCheck that also answers the
+// person the finding is assigned to, for reading the evidence and adding to
+// it. It still refuses a pentest finding (its files are read through the
+// pentest module).
+func (s *VulnerabilityService) workableGenericFinding(ctx context.Context, findingID, tenantID string) (*vulnerability.Finding, error) {
+	f, err := s.workableFinding(ctx, tenantID, findingID)
+	if err != nil {
+		return nil, err
+	}
+	if err := guardNotPentestManaged(f); err != nil {
+		return nil, err
+	}
+	return f, nil
+}
+
 // ListFindingEvidence returns all evidence attached to a generic finding,
 // tenant-scoped. Note records are decoded from storage; any other attachment
 // is surfaced as a downloadable file.
@@ -211,7 +226,7 @@ func (s *VulnerabilityService) ListFindingEvidence(ctx context.Context, findingI
 		return nil, fmt.Errorf("%w: evidence store not configured", shared.ErrValidation)
 	}
 
-	f, err := s.getFindingWithTenantCheck(ctx, findingID, tenantID)
+	f, err := s.workableGenericFinding(ctx, findingID, tenantID)
 	if err != nil {
 		return nil, err
 	}
