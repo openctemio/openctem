@@ -185,6 +185,7 @@ func (r *AccountDeletionRepository) EraseAccount(ctx context.Context, userID sha
 		}
 		for _, q := range []string{
 			`DELETE FROM user_mfa WHERE user_id = $1`,
+			`DELETE FROM sign_in_doors WHERE user_id = $1`,
 			`DELETE FROM user_identities WHERE user_id = $1`,
 			`UPDATE sessions SET status = 'revoked', updated_at = NOW() WHERE user_id = $1 AND status = 'active'`,
 			`UPDATE refresh_tokens SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL`,

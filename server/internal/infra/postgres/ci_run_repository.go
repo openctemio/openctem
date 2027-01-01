@@ -29,7 +29,10 @@ type CIRunRepository struct {
 	limitChecks // ci_trusts
 }
 
-var _ cirun.Repository = (*CIRunRepository)(nil)
+var (
+	_ cirun.Repository         = (*CIRunRepository)(nil)
+	_ cirunapp.FixAdviceReader = (*CIRunRepository)(nil)
+)
 
 // NewCIRunRepository creates the repository.
 func NewCIRunRepository(db *DB) *CIRunRepository { return &CIRunRepository{db: db} }
@@ -928,6 +931,63 @@ func (r *CIRunRepository) FindingsByFingerprints(ctx context.Context, tenantID, 
 		return nil, err
 	}
 	return scanRunFindings(rows)
+}
+
+// FindingFixAdvice returns what a verdict's lines say about fixing the
+// given findings (at most cirun.MaxReasons of them), tenant scoped. The
+// generic text of a rule counts as a recommendation here: it says what to do.
+func (r *CIRunRepository) FindingFixAdvice(ctx context.Context, tenantID shared.ID, ids []shared.ID) (map[shared.ID]cirun.FixAdvice, error) {
+	out := make(map[shared.ID]cirun.FixAdvice, len(ids))
+	if len(ids) == 0 {
+		return out, nil
+	}
+	ids = ids[:min(len(ids), cirun.MaxReasons)]
+	text := make([]string, len(ids))
+	for i, id := range ids {
+		text[i] = id.String()
+	}
+	rows, err := r.db.QueryContext(ctx, `SELECT f.id, COALESCE(f.remediation->>'recommendation', ''), f.metadata->'dependency'
+		FROM findings f
+		WHERE f.tenant_id = $1 AND f.id = ANY($2::uuid[])`, tenantID.String(), pq.Array(text))
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var (
+			id, recommendation string
+			dependency         []byte
+		)
+		if err := rows.Scan(&id, &recommendation, &dependency); err != nil {
+			return nil, err
+		}
+		fid, err := shared.IDFromString(id)
+		if err != nil {
+			return nil, err
+		}
+		out[fid] = cirun.FixAdvice{Recommendation: recommendation, Through: directDependency(dependency)}
+	}
+	return out, rows.Err()
+}
+
+// directDependency names the direct dependency that brings in a finding's
+// package, from the stored dependency chain; "" for a direct package and for
+// a chain that is not known. The chain's version is left out: it is the one
+// installed, not the one to move to.
+func directDependency(stored []byte) string {
+	var m map[string]any
+	if json.Unmarshal(stored, &m) != nil {
+		return ""
+	}
+	d := vulnerability.DependencyFromMeta(map[string]any{vulnerability.FindingMetaDependency: m})
+	if d == nil || d.Direct || len(d.Path) < 2 {
+		return ""
+	}
+	name := d.Path[0]
+	if i := strings.LastIndex(name, "@"); i > 0 {
+		name = name[:i]
+	}
+	return name
 }
 
 // The gate never reads findings.secret_valid: that column was written from

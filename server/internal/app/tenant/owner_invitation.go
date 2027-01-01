@@ -40,9 +40,9 @@ import (
 type OwnerInvitationNotifier interface {
 	// SendOwnershipInvitation tells the invitee they are invited to own
 	// organizationName and where to answer in the app.
-	SendOwnershipInvitation(ctx context.Context, email, name, organizationName string, expiresAt time.Time)
+	SendOwnershipInvitation(ctx context.Context, organizationID, email, name, organizationName string, expiresAt time.Time)
 	// NotifyOwnershipTransfer sends a plain security notice.
-	NotifyOwnershipTransfer(ctx context.Context, email, name, subject, message string)
+	NotifyOwnershipTransfer(ctx context.Context, organizationID, email, name, subject, message string)
 	// CanDeliverSystem reports whether the platform relay can send mail. The
 	// invitation and its notices go through that relay only.
 	CanDeliverSystem() bool
@@ -304,14 +304,14 @@ func (s *TenantService) sendOwnerInvitation(ctx context.Context, inv *tenantdom.
 	if s.ownerInvitationNotices == nil {
 		return
 	}
-	s.ownerInvitationNotices.SendOwnershipInvitation(ctx, inv.InviteeEmail, name, orgName, inv.ExpiresAt)
+	s.ownerInvitationNotices.SendOwnershipInvitation(ctx, inv.TenantID.String(), inv.InviteeEmail, name, orgName, inv.ExpiresAt)
 }
 
 func (s *TenantService) noticeOwnerInvitationCanceled(ctx context.Context, inv *tenantdom.OwnerInvitation, orgName string) {
 	if s.ownerInvitationNotices == nil {
 		return
 	}
-	s.ownerInvitationNotices.NotifyOwnershipTransfer(ctx, inv.InviteeEmail, "",
+	s.ownerInvitationNotices.NotifyOwnershipTransfer(ctx, inv.TenantID.String(), inv.InviteeEmail, "",
 		"Ownership invitation withdrawn",
 		fmt.Sprintf("The platform administrator withdrew the invitation to own the organization %q. Nothing changed for your account.", orgName))
 }
