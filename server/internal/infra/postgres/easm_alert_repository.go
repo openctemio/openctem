@@ -35,7 +35,7 @@ const (
 	easmDigestAggregate    = "easm_digest"
 	easmExposureAggregate  = "exposure"
 	easmAlertChannel       = "easm"
-	easmAlertMaxIDsPerCall = 5000
+	easmAlertLoadBatch    = 5000
 )
 
 // dueSoonNote is the history entry of the second announcement of an expiry. It
@@ -101,12 +101,15 @@ func (a *EASMAlerter) EnqueueInTx(ctx context.Context, tx *sql.Tx, tenantID shar
 	if a == nil || len(ids) == 0 {
 		return nil
 	}
-	if len(ids) > easmAlertMaxIDsPerCall {
-		ids = ids[:easmAlertMaxIDsPerCall]
-	}
-	rows, err := a.load(ctx, tx, tenantID, ids)
-	if err != nil {
-		return err
+	// Read in batches: one scan can report more exposures than one query
+	// should carry, and every one of them is announced or counted.
+	rows := make([]easmAlertRow, 0, len(ids))
+	for start := 0; start < len(ids); start += easmAlertLoadBatch {
+		batch, err := a.load(ctx, tx, tenantID, ids[start:min(start+easmAlertLoadBatch, len(ids))])
+		if err != nil {
+			return err
+		}
+		rows = append(rows, batch...)
 	}
 	var immediate, digest, restricted []easmAlertRow
 	for _, r := range rows {
