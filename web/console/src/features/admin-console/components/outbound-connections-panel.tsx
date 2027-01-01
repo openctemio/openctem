@@ -912,7 +912,9 @@ function StatusSection({
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-medium">{classLabel(c.class, t)}</span>
                     <Badge variant="outline" className="[overflow-wrap:anywhere]">
-                      {c.in_force || t('admin.outbound.route.direct', 'Directly')}
+                      {settings.held_classes?.includes(c.class)
+                        ? t('admin.system.outboundHeld', 'On hold')
+                        : c.in_force || t('admin.outbound.route.direct', 'Directly')}
                     </Badge>
                   </div>
                   <p className="text-cap text-muted-foreground">

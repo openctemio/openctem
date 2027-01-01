@@ -219,6 +219,11 @@ describe('a saved proxy that cannot be used', () => {
     const banner = screen.getByTestId('outbound-held')
     expect(banner).toHaveTextContent('Outbound connections are on hold')
     expect(banner).toHaveTextContent('Affected: AI providers, Code hosting')
+    // A held type has no route: its status row must not read as a direct connection.
+    const rows = within(screen.getByTestId('outbound-status')).getAllByRole('listitem')
+    expect(within(rows[0]).getByText('On hold')).toBeInTheDocument()
+    expect(within(rows[0]).queryByText('Directly')).toBeNull()
+    expect(within(rows[2]).getByText('Directly')).toBeInTheDocument()
     const pw = screen.getByLabelText('Password')
     expect(pw).toBeRequired()
     expect(pw).toHaveAttribute('aria-invalid', 'true')
