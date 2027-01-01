@@ -768,6 +768,12 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		}
 		if svc.MoveFollowers != nil {
 			mcpHandler.SetFindingStatusTool(svc.Vulnerability, svc.MoveFollowers)
+			if svc.FindingActions != nil {
+				mcpHandler.SetFindingAssigners(svc.Vulnerability, svc.FindingActions)
+			}
+		}
+		if svc.Retest != nil {
+			mcpHandler.SetRetestTool(svc.Retest)
 		}
 		mcpConnections.SetPresser(mcpHandler)
 		setMCPActLimits(mcpHandler, middleware.NewRedisAuthRateLimitBackend(deps.RedisClient, log), log)
@@ -874,6 +880,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		FindingActions: findingActionsHandler,
 		FindingRetest: func() *handler.FindingRetestHandler {
 			h := handler.NewFindingRetestHandler(svc.Retest, log)
+			h.SetPeople(repos.User)
 			if svc.Pentest != nil {
 				h.SetManualRetestSource(svc.Pentest) // pentest testers' retests join the history
 			}

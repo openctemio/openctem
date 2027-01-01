@@ -24,7 +24,6 @@ import (
 // userCacheEntry stores cached user info with expiration.
 type userCacheEntry struct {
 	name      string
-	email     string
 	expiresAt time.Time
 }
 
@@ -41,23 +40,22 @@ func newUserCache(ttl time.Duration) *userCache {
 }
 
 // get retrieves user info from cache if available and not expired.
-func (c *userCache) get(id shared.ID) (name, email string, found bool) {
+func (c *userCache) get(id shared.ID) (name string, found bool) {
 	if v, ok := c.entries.Load(id.String()); ok {
 		entry := v.(userCacheEntry)
 		if time.Now().Before(entry.expiresAt) {
-			return entry.name, entry.email, true
+			return entry.name, true
 		}
 		// Expired, delete it
 		c.entries.Delete(id.String())
 	}
-	return "", "", false
+	return "", false
 }
 
 // set stores user info in cache.
-func (c *userCache) set(id shared.ID, name, email string) {
+func (c *userCache) set(id shared.ID, name string) {
 	c.entries.Store(id.String(), userCacheEntry{
 		name:      name,
-		email:     email,
 		expiresAt: time.Now().Add(c.ttl),
 	})
 }
@@ -360,13 +358,12 @@ func (s *FindingActivityService) RecordAssignment(
 	ctx context.Context,
 	tenantID, findingID string,
 	actorID *string,
-	assigneeID, assigneeName, assigneeEmail string,
+	assigneeID, assigneeName string,
 	source string,
 ) (*vulnerability.FindingActivity, error) {
 	changes := map[string]any{
-		"assignee_id":    assigneeID,
-		"assignee_name":  assigneeName,
-		"assignee_email": assigneeEmail,
+		"assignee_id":   assigneeID,
+		"assignee_name": vulnerability.ShownPersonName(assigneeName),
 	}
 
 	return s.RecordActivity(ctx, RecordActivityInput{
@@ -660,31 +657,30 @@ func (s *FindingActivityService) CountActivities(ctx context.Context, tenantID, 
 	return s.activityRepo.CountByFinding(ctx, fid, tid, filter)
 }
 
-// resolveActorInfo looks up actor name and email from cache or database.
-func (s *FindingActivityService) resolveActorInfo(ctx context.Context, actorID *shared.ID) (*string, string, string) {
+// resolveActorInfo looks up the actor's name from cache or database.
+func (s *FindingActivityService) resolveActorInfo(ctx context.Context, actorID *shared.ID) (*string, string) {
 	if actorID == nil {
-		return nil, "", ""
+		return nil, ""
 	}
 
 	id := *actorID
 	str := id.String()
-	var name, email string
+	var name string
 
 	if s.userCache != nil {
-		name, email, _ = s.userCache.get(id)
+		name, _ = s.userCache.get(id)
 	}
 
 	if name == "" && s.userRepo != nil {
 		if u, err := s.userRepo.GetByID(ctx, id); err == nil && u != nil {
 			name = u.Name()
-			email = u.Email()
 			if s.userCache != nil {
-				s.userCache.set(id, name, email)
+				s.userCache.set(id, name)
 			}
 		}
 	}
 
-	return &str, name, email
+	return &str, vulnerability.ShownPersonName(name)
 }
 
 // BroadcastCommentReactionsUpdated tells subscribers of finding:{id} that a
@@ -704,22 +700,24 @@ func (s *FindingActivityService) BroadcastCommentReactionsUpdated(tenantID, find
 }
 
 // ShownChanges are the details of an activity as they may be shown, in an answer
-// and in a live event. The reason of a retest quotes what a tool reported, so it
-// is masked like evidence; the stored one stays.
+// and in a live event. No address of a person is shown, whatever an older entry
+// recorded. The reason of a retest quotes what a tool reported, so it is masked
+// like evidence. The stored entry keeps both.
 func ShownChanges(a *vulnerability.FindingActivity) map[string]any {
-	changes := a.Changes()
-	reason, ok := changes["reason"].(string)
-	if !ok || a.ActivityType() != vulnerability.ActivityRetestCompleted {
-		return changes
+	changes := maps.Clone(a.Changes())
+	delete(changes, "assignee_email")
+	if name, ok := changes["assignee_name"].(string); ok {
+		changes["assignee_name"] = vulnerability.ShownPersonName(name)
 	}
-	changes = maps.Clone(changes)
-	changes["reason"] = evidence.ShownText(reason)
+	if reason, ok := changes["reason"].(string); ok && a.ActivityType() == vulnerability.ActivityRetestCompleted {
+		changes["reason"] = evidence.ShownText(reason)
+	}
 	return changes
 }
 
 // broadcastActivityEvent sends a real-time WebSocket event for a finding activity.
 func (s *FindingActivityService) broadcastActivityEvent(ctx context.Context, activity *vulnerability.FindingActivity) {
-	actorIDStr, actorName, actorEmail := s.resolveActorInfo(ctx, activity.ActorID())
+	actorIDStr, actorName := s.resolveActorInfo(ctx, activity.ActorID())
 
 	event := map[string]any{
 		"type": "activity_created",
@@ -731,7 +729,6 @@ func (s *FindingActivityService) broadcastActivityEvent(ctx context.Context, act
 			"actor_id":      actorIDStr,
 			"actor_type":    string(activity.ActorType()),
 			"actor_name":    actorName,
-			"actor_email":   actorEmail,
 			"changes":       ShownChanges(activity),
 			"source":        string(activity.Source()),
 			"created_at":    activity.CreatedAt().Format("2006-01-02T15:04:05.000Z"),

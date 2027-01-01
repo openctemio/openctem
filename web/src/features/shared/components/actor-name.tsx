@@ -32,12 +32,14 @@ export interface ActorNameProps {
 export function ActorName({ name, via, avatar, className }: ActorNameProps) {
   const { t } = useTranslation()
   const label = actorDisplayName(t, name || via?.person?.name, true)
+  const words = via ? <ViaLine person={label} via={via} /> : label
+  // Without an avatar it is plain text, so it follows the alignment of the
+  // lines around it (a value at the end of a row on a phone).
+  if (!avatar) return <span className={cn('block min-w-0 break-words', className)}>{words}</span>
   return (
     <span className={cn('flex min-w-0 items-start gap-1.5', className)}>
-      {avatar && <UserAvatar name={label} className="shrink-0" />}
-      <span className={cn('min-w-0 break-words', avatar && 'pt-0.5')}>
-        {via ? <ViaLine person={label} via={via} /> : label}
-      </span>
+      <UserAvatar name={label} className="shrink-0" />
+      <span className="min-w-0 pt-0.5 break-words">{words}</span>
     </span>
   )
 }

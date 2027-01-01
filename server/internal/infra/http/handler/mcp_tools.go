@@ -219,8 +219,8 @@ func (h *MCPHandler) buildTools() []mcpTool {
 	return append([]mcpTool{
 		{
 			Name: "list_findings",
-			Description: "List this tenant's findings you can see, with the findings list's filters and order " +
-				"(the console's Findings page). Comma lists are OR within a filter; filters are ANDed; filter takes " +
+			Description: "List this tenant's findings you can see, with the filters and order of the console's " +
+				"Findings page. Comma lists are OR within a filter; filters are ANDed; filter takes " +
 				"the search box syntax for anything else. For a connected application the page's defaults apply where you set nothing " +
 				"(open ones, no compliance checks, usually no informational ones) and left_out counts the rest: state=closed, " +
 				"practice=compliance or severity=info shows them. Paged: page and limit, with total and next_page; total stops at 10,000 (total_capped). A finding is one issue on one asset with its own " +
@@ -348,7 +348,7 @@ var mcpFindingListSchema = `{"type":"object","properties":{` +
 	`"reviewer":{"type":"string","description":"who checks it: me, nobody, or a person's id"},` +
 	`"triaged_by":{"type":"string","description":"who made the last triage decision: me, or a person's id"},` +
 	`"source":{"type":"string","description":"comma list, e.g. sca,sast,dast,secret,iac,container,pentest"},` +
-	`"practice":{"type":"string","description":"comma list of aspm|infra|external|cloud|compliance|offensive|identity|runtime|other (the program that triages it); compliance = benchmark check results"},` +
+	`"practice":{"type":"string","description":"comma list of aspm|infra|external|cloud|compliance|offensive|identity|runtime|other; compliance = benchmark check results"},` +
 	`"exclude_practice":{"type":"string","description":"comma list of practices to leave out, e.g. compliance for vulnerabilities only"},` +
 	`"compliance_result":{"type":"string","description":"comma list of pass|fail|manual|not_applicable|error|unknown (benchmark check result)"},` +
 	`"informational":{"type":"boolean","description":"only informational findings (severity info or none), or false for none of them"},` +
@@ -368,7 +368,7 @@ var mcpFindingListSchema = `{"type":"object","properties":{` +
 	`"updated_after":{"type":"string","description":"only findings updated since. To poll for changes also send out_of_scope=include: without it a finding that arrived while its asset was out of scope is missed, also after the asset is back"},` +
 	`"updated_before":{"type":"string"},` +
 	`"out_of_scope":{"type":"string","description":"findings hidden because their asset is not ours, retired or archived: exclude (default), only or include; include marks them asset_out_of_scope. Findings of assets that only must not be scanned are always listed"},` +
-	`"sort":{"type":"string","description":"field, - prefix for descending (e.g. -epss_score); fields: ` +
+	`"sort":{"type":"string","description":"field, - prefix for descending; fields: ` +
 	strings.Join(vulnerability.FindingFields.SortableFields(nil), ", ") + `; most overdue first is open_sla_deadline; default priority, severity, newest"},` +
 	`"page":{"type":"integer","description":"page number, from 1"},` +
 	`"limit":{"type":"integer","description":"rows per page (default 25, max 100)"}}}`
@@ -941,7 +941,7 @@ func (h *MCPHandler) findingMoves(ctx context.Context, tenantID, id string) ([]f
 // toolExposureChains returns exposure chains narrowed to the key owner's data
 // scope: a chain is returned when its target is an asset the key owner may
 // see, and steps they may not see come back as hidden steps without id, name
-// or type. Gated by the assets:read scope.
+// or type. Gated by attack_surface:paths:read.
 func (h *MCPHandler) toolExposureChains(ctx context.Context, tenantID string, _ json.RawMessage) (any, error) {
 	tid, err := shared.IDFromString(tenantID)
 	if err != nil {

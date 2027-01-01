@@ -11,6 +11,7 @@ import (
 
 	"github.com/lib/pq"
 
+	"github.com/openctemio/openctem/server/pkg/domain/aiperm"
 	"github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vialabel"
@@ -457,7 +458,7 @@ const (
 	// that neither the result nor the time says whether a term is in the address
 	// of a platform administrator. No version writes an entry with the id of one,
 	// and that function cannot tell, so a search would leave such an entry out.
-	searchSQL = `audit_log_words(message, resource_name, actor_email, action, resource_type, metadata) @@ plainto_tsquery('english', $%d)
+	searchSQL = `audit_log_words(message, resource_name, actor_email, action, resource_type, metadata) @@ %s
 		AND NOT EXISTS (SELECT 1 FROM admin_users pa WHERE pa.id = audit_logs.actor_id)`
 
 	// fewMatches is how many entries of a search are read and sorted for a page.
@@ -694,9 +695,15 @@ func (r *AuditRepository) buildWhereClause(filter audit.Filter) (string, []any) 
 	}
 
 	if filter.SearchTerm != nil && *filter.SearchTerm != "" {
-		conditions = append(conditions, fmt.Sprintf(searchSQL, argIndex))
-		args = append(args, *filter.SearchTerm)
-		argIndex++
+		// A renamed permission finds entries written under either name.
+		terms := aiperm.SearchVariants(*filter.SearchTerm)
+		queries := make([]string, 0, len(terms))
+		for _, term := range terms {
+			queries = append(queries, fmt.Sprintf("plainto_tsquery('english', $%d)", argIndex))
+			args = append(args, term)
+			argIndex++
+		}
+		conditions = append(conditions, fmt.Sprintf(searchSQL, "("+strings.Join(queries, " || ")+")"))
 	}
 
 	if filter.ExcludeSystem {

@@ -55,8 +55,8 @@ in the activity panel.
   one filled button; everyone else reads it. The buttons are cosmetic: the API decides
   who may cancel or approve.
 - **The AI check is opt-in and permission-aware.** The header button shows only to a
-  user who may run it (`ai_triage:trigger`) in an organization that turned the AI check
-  on (Settings > AI). Without `ai_triage:read` the page sends no AI triage request
+  user who may run it (`ai:work:assign`) in an organization that turned the AI check
+  on (Settings > AI). Without `ai:runs:read` the page sends no AI triage request
   and shows no error. The "AI analysis" section on Overview is read from the finding's
   own AI triage endpoint (`/findings/{id}/ai-triage`), so it stays after newer
   comments and activity.

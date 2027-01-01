@@ -10,7 +10,9 @@ import (
 
 	"github.com/lib/pq"
 
+	"github.com/openctemio/openctem/server/pkg/domain/aiperm"
 	"github.com/openctemio/openctem/server/pkg/domain/automation"
+	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/pagination"
 )
@@ -822,7 +824,7 @@ func (r *AutomationRepository) ClearOwnerRefused(ctx context.Context, tenantID, 
 
 // CountAIAutomationsRefused counts the live automations of the whole installation that
 // ask the AI and whose owner may not: no active member, or without findings:write or
-// ai_triage:trigger. For the operator's checks; it returns a number and no names.
+// ai:work:assign. For the operator's checks; it returns a number and no names.
 func CountAIAutomationsRefused(ctx context.Context, q interface {
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 }) (int, error) {
@@ -837,13 +839,19 @@ func CountAIAutomationsRefused(ctx context.Context, q interface {
 		      SELECT 1 FROM tenant_members m
 		      JOIN v_user_effective_role ver ON ver.user_id = m.user_id AND ver.tenant_id = m.tenant_id
 		      WHERE m.tenant_id = a.tenant_id AND m.user_id = a.created_by AND m.status = 'active'
-		        AND (ver.role IN ('owner', 'admin') OR 2 = (
-		            SELECT count(DISTINCT rp.permission_id)
-		            FROM v_user_role_grants ur
-		            JOIN role_permissions rp ON rp.role_id = ur.role_id
-		            JOIN permissions p ON p.id = rp.permission_id AND p.is_active
-		            WHERE ur.tenant_id = a.tenant_id AND ur.user_id = a.created_by
-		              AND rp.permission_id IN ('findings:write', 'ai_triage:trigger'))))`).Scan(&n)
+		        AND (ver.role IN ('owner', 'admin') OR (
+		            EXISTS (SELECT 1 FROM v_user_role_grants ur
+		                    JOIN role_permissions rp ON rp.role_id = ur.role_id
+		                    JOIN permissions p ON p.id = rp.permission_id AND p.is_active
+		                    WHERE ur.tenant_id = a.tenant_id AND ur.user_id = a.created_by
+		                      AND rp.permission_id = ANY($1::text[]))
+		            AND EXISTS (SELECT 1 FROM v_user_role_grants ur
+		                    JOIN role_permissions rp ON rp.role_id = ur.role_id
+		                    JOIN permissions p ON p.id = rp.permission_id AND p.is_active
+		                    WHERE ur.tenant_id = a.tenant_id AND ur.user_id = a.created_by
+		                      AND rp.permission_id = ANY($2::text[])))))`,
+		pq.Array(aiperm.Spellings(permission.FindingsWrite.String())),
+		pq.Array(aiperm.Spellings(permission.AITriageTrigger.String()))).Scan(&n)
 	if err != nil {
 		return 0, fmt.Errorf("count automations whose owner may not ask the AI: %w", err)
 	}

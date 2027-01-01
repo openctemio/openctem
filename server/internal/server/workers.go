@@ -484,9 +484,13 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 	}
 	w.ControllerManager.Register(jobRecovery)
 
-	// Automation runs a restart left pending or running end as failed (on
-	// start and every 15 minutes), so they stop holding the active-run cap.
-	w.ControllerManager.Register(controller.NewAutomationRunReaper(repos.WorkflowRun, 0, log))
+	// Automation runs a restart left pending or running go on from their last
+	// finished step, or end failed with the reason (on start and every minute).
+	var runner controller.RunContinuer
+	if svc.WorkflowExecutor != nil {
+		runner = svc.WorkflowExecutor
+	}
+	w.ControllerManager.Register(controller.NewAutomationRunReaper(repos.WorkflowRun, runner, log))
 	// Simulate runs are kept 30 days, live runs 180 (RFC-125).
 	w.ControllerManager.Register(controller.NewAutomationRunRetention(repos.WorkflowDelivery, log))
 
