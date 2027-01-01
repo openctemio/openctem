@@ -20,7 +20,7 @@ answer reads like the comment of a colleague: by whom, for whom, looked at by wh
 
 - **R1.** Whoever may open a finding now reads what the AI wrote about it: the latest
   answer, the earlier ones and the runs on it. No other right is needed. What was
-  sent to the model and what it cost needs `ai_triage:read`.
+  sent to the model and what it cost needs `ai:runs:read`.
 - **R2.** The client of a pentest campaign gets none of it, also on a finding
   published to them: not the answer, not a list entry, not a notice, and they
   cannot ask. For them it is a finding without AI.
@@ -104,7 +104,7 @@ answer reads like the comment of a colleague: by whom, for whom, looked at by wh
 ## Permissions and isolation
 
 - Who may do it: reading the answer and one's own list `findings:read`; looking
-  `findings:write` in a session; asking `findings:write` and `ai_triage:trigger`. The
+  `findings:write` in a session; asking `findings:write` and `ai:work:assign`. The
   AI triage module must be on.
 - Data scope: like the finding itself, with the rights of this moment. A pentest
   finding: the campaign's team, not its client.
@@ -143,7 +143,7 @@ answer reads like the comment of a colleague: by whom, for whom, looked at by wh
 No setting is added. The pages:
 
 - **AI work** has four tabs: Needs your look, Waiting and working, Done, and Large
-  checks, which needs `ai_triage:read`. A row says the answer in words ("Should be
+  checks, which needs `ai:runs:read`. A row says the answer in words ("Should be
   Critical, not High"), never the name of a state, and the reason below. "Keep it as it
   is" is in the row. Who may ask or read AI answers has the page in the menu.
 - **A finding** shows the answer to whoever may open it, in one place, at the top of

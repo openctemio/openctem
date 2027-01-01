@@ -2,6 +2,7 @@ package unit
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -598,7 +599,7 @@ func TestFindingActivityService_RecordAssignment_Success(t *testing.T) {
 	assigneeID := validUUID()
 	result, err := svc.RecordAssignment(context.Background(),
 		validUUID(), validUUID(), &actorID,
-		assigneeID, "Jane Doe", "jane@example.com", string(vulnerability.SourceUI),
+		assigneeID, "Jane Doe", string(vulnerability.SourceUI),
 	)
 	if err != nil {
 		t.Fatalf("expected no error, got %v", err)
@@ -613,8 +614,8 @@ func TestFindingActivityService_RecordAssignment_Success(t *testing.T) {
 	if changes["assignee_name"] != "Jane Doe" {
 		t.Errorf("assignee_name = %v, want Jane Doe", changes["assignee_name"])
 	}
-	if changes["assignee_email"] != "jane@example.com" {
-		t.Errorf("assignee_email = %v, want jane@example.com", changes["assignee_email"])
+	if _, ok := changes["assignee_email"]; ok {
+		t.Error("the timeline records no address of the assignee")
 	}
 }
 
@@ -1175,8 +1176,12 @@ func TestFindingActivityService_BroadcastResolvesActorInfo(t *testing.T) {
 	if activity["actor_name"] != "Test Actor" {
 		t.Errorf("actor_name = %v, want Test Actor", activity["actor_name"])
 	}
-	if activity["actor_email"] != "actor@example.com" {
-		t.Errorf("actor_email = %v, want actor@example.com", activity["actor_email"])
+	sent, err := json.Marshal(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(sent), "@") {
+		t.Errorf("a live event names no address: %s", sent)
 	}
 }
 
@@ -1267,7 +1272,7 @@ func TestFindingActivityService_ConvenienceMethodsSetUserActorType(t *testing.T)
 			callFunc: func(svc *activitysvc.FindingActivityService) (*vulnerability.FindingActivity, error) {
 				return svc.RecordAssignment(context.Background(),
 					validUUID(), validUUID(), findingActStrPtr(validUUID()),
-					validUUID(), "Name", "email@test.com", "",
+					validUUID(), "Name", "",
 				)
 			},
 			wantType: vulnerability.ActivityAssigned,
@@ -1481,3 +1486,25 @@ func (m *findingActUserRepo) UpdatePreferences(ctx context.Context, u *user.User
 }
 
 func (m *findingActUserRepo) ReleaseMailResetLink(context.Context, string) error { return nil }
+
+// An entry written before addresses left the timeline still holds one; no
+// answer built from it does.
+func TestShownChanges_HidesAddresses(t *testing.T) {
+	a, err := vulnerability.NewFindingActivity(shared.NewID(), shared.NewID(), vulnerability.ActivityAssigned, nil,
+		vulnerability.ActorTypeSystem, map[string]any{
+			"assignee_id": "x", "assignee_name": "jane@example.com", "assignee_email": "jane@example.com",
+		}, vulnerability.SourceAPI, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	shown, err := json.Marshal(activitysvc.ShownChanges(a))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(shown), "@") {
+		t.Errorf("shown changes hold an address: %s", shown)
+	}
+	if a.Changes()["assignee_email"] != "jane@example.com" {
+		t.Error("the stored entry keeps what was recorded")
+	}
+}

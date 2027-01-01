@@ -261,7 +261,7 @@ func (h *AISettingsHandler) decode(w http.ResponseWriter, r *http.Request, req a
 
 // Get handles GET /api/v1/organization/settings/ai
 // @Summary      Read the organization's AI settings
-// @Description  Whether AI triage is on, where the AI comes from (platform, own provider, off) and the own provider's kind, base URL, model and key status (set, last four characters, when and by whom; never the key). Needs ai_settings:read.
+// @Description  Whether AI triage is on, where the AI comes from (platform, own provider, off) and the own provider's kind, base URL, model and key status (set, last four characters, when and by whom; never the key). Needs ai:settings:read.
 // @Tags         Tenants
 // @Produce      json
 // @Security     BearerAuth
@@ -392,7 +392,7 @@ func (h *AISettingsHandler) autoTriage(w http.ResponseWriter, r *http.Request) (
 
 // GetAutoTriage handles GET /api/v1/organization/settings/ai/auto-triage
 // @Summary      Read the automatic AI triage policy
-// @Description  Whether new findings are sent to the AI provider without a person asking, for which severities and after what delay (the platform defaults apply until an administrator saves it). Needs ai_settings:read or ai_settings:limit.
+// @Description  Whether new findings are sent to the AI provider without a person asking, for which severities and after what delay (the platform defaults apply until an administrator saves it). Needs ai:settings:read or ai:settings:limit.
 // @Tags         Tenants
 // @Produce      json
 // @Security     BearerAuth
@@ -413,7 +413,7 @@ func (h *AISettingsHandler) GetAutoTriage(w http.ResponseWriter, r *http.Request
 
 // UpdateAutoTriage handles PUT /api/v1/organization/settings/ai/auto-triage
 // @Summary      Change the automatic AI triage policy
-// @Description  Replaces the policy. Turning it on, or adding a severity while it is on, sends more finding content to the AI provider without a person asking: it needs a recent sign-in (403 STEP_UP_REQUIRED), is audited high and every owner and administrator is told. Turning it off, fewer severities and the delay apply at once. Turning off and lowering needs ai_settings:limit; the rest is for owners and administrators (403 AI_LOOSENING_ADMIN).
+// @Description  Replaces the policy. Turning it on, or adding a severity while it is on, sends more finding content to the AI provider without a person asking: it needs a recent sign-in (403 STEP_UP_REQUIRED), is audited high and every owner and administrator is told. Turning it off, fewer severities and the delay apply at once. Turning off and lowering needs ai:settings:limit; the rest is for owners and administrators (403 AI_LOOSENING_ADMIN).
 // @Tags         Tenants
 // @Accept       json
 // @Produce      json

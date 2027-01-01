@@ -6,6 +6,7 @@ import (
 
 	"github.com/openctemio/ctis/v2"
 
+	"github.com/openctemio/openctem/server/internal/app/codeview"
 	"github.com/openctemio/openctem/server/pkg/codesecret"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
@@ -97,6 +98,7 @@ func redactReportSecrets(report *ctis.Report) {
 		secretTool = reportFindingSource(report) == vulnerability.FindingSourceSecret
 	}
 	lineBudget, matchBudget, otherBudget := maxSecretLinesPerReport, maxSecretLinesPerReport, maxSecretLinesPerReport
+	var secrets []reportedSecret
 	for i := range report.Findings {
 		f := &report.Findings[i]
 		typ := f.Type
@@ -120,11 +122,77 @@ func redactReportSecrets(report *ctis.Report) {
 		}
 		if f.Type == ctis.FindingTypeSecret {
 			lines.hideOtherCode(f, &otherBudget)
+			if l := f.Location; l != nil && l.Path != "" {
+				secrets = append(secrets, reportedSecret{f.AssetRef, codeview.Place{Path: vulnerability.NormalizeRepoPath(l.Path), Start: l.StartLine, End: l.EndLine}})
+			}
 		} else {
 			redactCodeSecrets(f)
 		}
 		f.Type = typ
 	}
+	hideBesideSecrets(report, secrets, secretTool)
+}
+
+// reportedSecret is where a secret finding of one report points.
+type reportedSecret struct {
+	assetRef string
+	place    codeview.Place
+}
+
+// hideBesideSecrets hides, in the code the other findings of a report quote,
+// the lines a secret finding of the same report points at. Code beside a
+// reported secret is hidden line by line.
+func hideBesideSecrets(report *ctis.Report, secrets []reportedSecret, secretTool bool) {
+	if len(secrets) == 0 {
+		return
+	}
+	byFile := map[string][]reportedSecret{}
+	for _, s := range secrets {
+		byFile[s.place.Path] = append(byFile[s.place.Path], s)
+	}
+	for i := range report.Findings {
+		f := &report.Findings[i]
+		if f.Type == ctis.FindingTypeSecret || secretTool && (f.Type == "" || f.Type == ctis.FindingTypeVulnerability) {
+			continue
+		}
+		hidden := func(code string, file string, first int) string {
+			var places []codeview.Place
+			for _, s := range byFile[vulnerability.NormalizeRepoPath(file)] {
+				if s.assetRef == "" || f.AssetRef == "" || s.assetRef == f.AssetRef {
+					places = append(places, s.place)
+				}
+			}
+			return codeview.HideReported(code, first, places)
+		}
+		own := ""
+		if l := f.Location; l != nil {
+			own = l.Path
+			if masked := hidden(l.Snippet, l.Path, l.StartLine); masked != l.Snippet {
+				keepSnippetHash(f, l.Snippet)
+				l.Snippet = masked
+			}
+			l.ContextSnippet = hidden(l.ContextSnippet, l.Path, l.ContextStartLine)
+		}
+		eachOtherCode(f, func(code *string, file string, first, contextFirst int, context *string) {
+			if file == "" {
+				file = own
+			}
+			*code, *context = hidden(*code, file, first), hidden(*context, file, contextFirst)
+		})
+	}
+}
+
+// keepSnippetHash keeps the hash of the code as received before it is changed,
+// when the producer sent none: the finding's key is made from it.
+func keepSnippetHash(f *ctis.Finding, snippet string) {
+	h := vulnerability.SnippetHash(snippet)
+	if h == "" || snippet == vulnerability.SemgrepRequiresLogin || f.PartialFingerprints[partialSnippetHash] != "" {
+		return
+	}
+	if f.PartialFingerprints == nil {
+		f.PartialFingerprints = map[string]string{}
+	}
+	f.PartialFingerprints[partialSnippetHash] = h
 }
 
 // maskCode masks received code: all of the shared rules, then codesecret.Mask.
@@ -146,23 +214,21 @@ func maskCode(code, file string) string {
 func redactCodeSecrets(f *ctis.Finding) {
 	if l := f.Location; l != nil {
 		if masked := maskCode(l.Snippet, l.Path); masked != l.Snippet {
-			if h := vulnerability.SnippetHash(l.Snippet); h != "" && l.Snippet != vulnerability.SemgrepRequiresLogin && f.PartialFingerprints[partialSnippetHash] == "" {
-				if f.PartialFingerprints == nil {
-					f.PartialFingerprints = map[string]string{}
-				}
-				f.PartialFingerprints[partialSnippetHash] = h
-			}
+			keepSnippetHash(f, l.Snippet)
 			l.Snippet = masked
 		}
 		l.ContextSnippet = maskCode(l.ContextSnippet, l.Path)
 	}
-	eachOtherCode(f, func(code *string, file string) { *code = maskCode(*code, file) })
+	eachOtherCode(f, func(code *string, file string, _, _ int, context *string) {
+		*code, *context = maskCode(*code, file), maskCode(*context, file)
+	})
 }
 
 // eachOtherCode calls do for every piece of code a finding quotes beside its
-// own location, with the file it is from: related locations, stack frames,
-// attachments and data flow steps.
-func eachOtherCode(f *ctis.Finding, do func(code *string, file string)) {
+// own location, with the file it is from and the lines the code and its
+// context start at: related locations, stack frames, attachments and data flow
+// steps.
+func eachOtherCode(f *ctis.Finding, do func(code *string, file string, first, contextFirst int, context *string)) {
 	others := slices.Clone(f.RelatedLocations)
 	for _, s := range f.Stacks {
 		if s == nil {
@@ -181,13 +247,11 @@ func eachOtherCode(f *ctis.Finding, do func(code *string, file string)) {
 	}
 	for _, l := range others {
 		if l != nil {
-			do(&l.Snippet, l.Path)
-			do(&l.ContextSnippet, l.Path)
+			do(&l.Snippet, l.Path, l.StartLine, l.ContextStartLine, &l.ContextSnippet)
 		}
 	}
 	eachFlowStep(f, func(l *ctis.DataFlowLocation) {
-		do(&l.Content, l.Path)
-		do(&l.ContextSnippet, l.Path)
+		do(&l.Content, l.Path, l.Line, l.ContextStartLine, &l.ContextSnippet)
 	})
 }
 
@@ -296,7 +360,10 @@ func (h *heldLines) hideOtherCode(f *ctis.Finding, budget *int) {
 		}
 		*text = hidden
 	}
-	eachOtherCode(f, hide)
+	eachOtherCode(f, func(code *string, file string, _, _ int, context *string) {
+		hide(code, file)
+		hide(context, file)
+	})
 	eachFlowStep(f, func(l *ctis.DataFlowLocation) {
 		hide(&l.Label, l.Path)
 		hide(&l.Notes, l.Path)

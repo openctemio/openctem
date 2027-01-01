@@ -329,7 +329,10 @@ func (h *LocalAuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 	ipAddress := getClientIP(r)
 	userAgent := r.UserAgent()
 
-	if h.loginNeedsCaptcha(r, ipAddress) {
+	// Failed sign-ins are counted per network; the CAPTCHA answer is checked
+	// against the address itself.
+	network := httpsec.NetworkKey(ipAddress)
+	if h.loginNeedsCaptcha(r, network) {
 		ok, cerr := h.captcha.Verify(r.Context(), strings.TrimSpace(req.CaptchaToken), ipAddress)
 		if cerr != nil || !ok {
 			apierror.New(http.StatusForbidden, CodeCaptchaRequired,
@@ -346,7 +349,7 @@ func (h *LocalAuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 	})
 	if err != nil {
 		if h.loginFailures != nil && errors.Is(err, auth.ErrInvalidCredentials) {
-			if rerr := h.loginFailures.Record(r.Context(), ipAddress); rerr != nil {
+			if rerr := h.loginFailures.Record(r.Context(), network); rerr != nil {
 				h.logger.Warn("record failed sign-in", "error", rerr)
 			}
 		}

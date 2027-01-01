@@ -36,7 +36,7 @@ export function TriageAiCard({
   onApplyFalsePositive: () => void
 }) {
   const { t } = useTranslation()
-  // No request without the module (and the hook sends none without ai_triage:read).
+  // No request without the module (and the hook sends none without ai:runs:read).
   const enabled = useModuleEnabled('ai_triage')
   const { data: latest } = useLiveTriage(enabled ? findingId : null)
   const { answer: data, failedTry } = shownTriage(latest)

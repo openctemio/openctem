@@ -21,7 +21,7 @@ log="$(mktemp)"
 trap 'rm -f "$log"' EXIT
 
 # Registry quota and transient transport errors seen on shared runners.
-transient='toomanyrequests|rate exceeded|data limit exceeded|too many requests|429 Too Many|503 Service Unavailable|502 Bad Gateway|504 Gateway|i/o timeout|TLS handshake timeout|connection reset by peer|unexpected EOF|net/http: request canceled'
+transient='toomanyrequests|rate exceeded|data limit exceeded|too many requests|429 Too Many|503 Service Unavailable|502 Bad Gateway|504 Gateway|i/o timeout|TLS handshake timeout|connection reset by peer|unexpected EOF|failed to do request: .*: EOF|net/http: request canceled'
 
 for ((i = 1; ; i++)); do
   "$@" 2>&1 | tee "$log"

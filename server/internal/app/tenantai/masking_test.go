@@ -9,6 +9,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/aibundle"
 	"github.com/openctemio/openctem/server/internal/app/aipolicy"
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
+	"github.com/openctemio/openctem/server/internal/app/codeview/codeviewtest"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
@@ -59,7 +60,9 @@ func maskingFixture(t *testing.T) (*MaskingService, *fakeMaskingRepo, shared.ID,
 	fA, fB := mk(tA, vulnerability.FindingSourceDAST), mk(tB, vulnerability.FindingSourceDAST)
 	repo := &fakeMaskingRepo{byTenant: map[shared.ID]tenant.AIMaskingPolicy{}}
 	findings := fakeScopedFindings{byID: map[string]*vulnerability.Finding{fA.ID().String(): fA, fB.ID().String(): fB}, inScope: map[string]bool{}}
-	return NewMaskingService(repo, findings, nil, nil, aibundle.NewBuilder(nil), nil, nil), repo, tA, tB, fA, fB
+	s := NewMaskingService(repo, findings, nil, nil, aibundle.NewBuilder(nil), nil, nil)
+	s.SetSecretPlaces(codeviewtest.Places{})
+	return s, repo, tA, tB, fA, fB
 }
 
 func TestMasking_DefaultsAndSave(t *testing.T) {

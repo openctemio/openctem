@@ -58,7 +58,7 @@ func registerAPIKeySettingsRoutes(router Router, h *handler.TenantHandler, authM
 
 // registerAISettingsRoutes wires the organization's AI settings (consent,
 // source, own provider) under the token singleton /api/v1/organization.
-// Reading needs ai_settings:read. ai_settings:limit only tightens: the service
+// Reading needs ai:settings:read. ai:settings:limit only tightens: the service
 // refuses it a loosening, which is for owners and administrators
 // (docs/specs/ai-rights.md). Turning AI on or changing the provider changes where
 // finding content goes, so the write is for them too, needs a recent sign-in and

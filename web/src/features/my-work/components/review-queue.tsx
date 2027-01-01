@@ -10,7 +10,7 @@ import { useApprovalDecision } from '@/features/findings/components/approval-dec
 import { QueueDecisionActions } from '@/features/shared/components/queue'
 import { maskSensitiveText } from '@/lib/mask-sensitive'
 import { toDisplayText } from '@/lib/untrusted-text'
-import { isOwnApproval } from '@/features/findings/lib/approvals'
+import { mustWaitForAnother } from '@/features/findings/lib/approvals'
 import type { ApiApproval } from '@/features/findings/types'
 import { ApprovalRow } from './approval-row'
 import { QueueFrame } from './queue-frame'
@@ -61,7 +61,7 @@ export function ReviewQueue({
     if (e.metaKey || e.ctrlKey || e.altKey) return
     const row = rows[focus]
     if (!row) return
-    const decidable = !isOwnApproval(row, currentUserId)
+    const decidable = !mustWaitForAnother(row, currentUserId)
     switch (e.key) {
       case 'j':
       case 'ArrowDown':
@@ -165,7 +165,7 @@ export function ReviewQueue({
             aria-label={t('myWork.tabs.review', 'Awaiting my review')}
           >
             {rows.map((a, i) => {
-              const own = isOwnApproval(a, currentUserId)
+              const own = mustWaitForAnother(a, currentUserId)
               const busy = decision.busyId === a.id
               return (
                 <ApprovalRow

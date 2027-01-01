@@ -25,6 +25,7 @@ import (
 // reviewerRepo is implemented by *postgres.FindingRepository.
 type reviewerRepo interface {
 	FindingPeople(ctx context.Context, tenantID shared.ID, ids []shared.ID) (map[shared.ID]vulnerability.FindingPeople, error)
+	FindingPeopleSteps(ctx context.Context, tenantID shared.ID, ids []shared.ID) (map[shared.ID]vulnerability.FindingPeople, error)
 	FindingVerifiersAmong(ctx context.Context, tenantID shared.ID, userIDs []shared.ID) (map[shared.ID]bool, error)
 	MoveReviewers(ctx context.Context, tenantID shared.ID, moves []vulnerability.ReviewerMove, to *shared.ID, by shared.ID, reason string) ([]shared.ID, error)
 }
@@ -66,10 +67,15 @@ func (s *VulnerabilityService) FindingPeople(ctx context.Context, tenantID strin
 	return repo.FindingPeople(ctx, tid, findingIDsOf(findings))
 }
 
-// FindingPeopleOf is FindingPeople for one finding, and checks as well whether
-// its reviewer can still open it, which a list does not.
+// FindingPeopleOf is FindingPeople for one finding, with who took each step
+// since the last reopen, and checks as well whether its reviewer can still open
+// it, which a list does not.
 func (s *VulnerabilityService) FindingPeopleOf(ctx context.Context, f *vulnerability.Finding) (vulnerability.FindingPeople, error) {
-	all, err := s.FindingPeople(ctx, f.TenantID().String(), []*vulnerability.Finding{f})
+	repo, ok := s.findingRepo.(reviewerRepo)
+	if !ok {
+		return vulnerability.FindingPeople{}, nil
+	}
+	all, err := repo.FindingPeopleSteps(ctx, f.TenantID(), []shared.ID{f.ID()})
 	if err != nil {
 		return vulnerability.FindingPeople{}, err
 	}

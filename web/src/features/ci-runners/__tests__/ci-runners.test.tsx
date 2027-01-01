@@ -735,6 +735,24 @@ describe('CIRunsView', () => {
     expect(screen.queryByTestId('ci-run-break-glass')).not.toBeInTheDocument()
   })
 
+  it.each([
+    ['says why a run closed nothing', 'coverage_gap', ['closing_off'], 1],
+    ['leaves the default branch note to say it once', 'no_one_default_branch', ['closing_off'], 0],
+  ])('%s', async (_name, refusal, codes, alerts) => {
+    runDetail = {
+      ...judgedRun,
+      close_refusal: refusal,
+      verdict_detail: {
+        ...judgedRun.verdict_detail,
+        reasons: codes.map((code) => ({ code, message: 'note' })),
+      },
+    }
+    window.history.replaceState({}, '', '/ci-cd?view=runs&run=r2')
+    render(<CIRunsView />)
+    await screen.findByRole('heading', { name: 'Details' })
+    expect(screen.queryAllByTestId('ci-run-close-refusal')).toHaveLength(alerts)
+  })
+
   it('marks a running run and a pass that would have failed in the list', () => {
     runs = [
       { ...failingRun, id: 'a', verdict: undefined, status: 'running' },

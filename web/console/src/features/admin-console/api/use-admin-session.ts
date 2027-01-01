@@ -2,15 +2,15 @@
 
 import { useCallback } from 'react'
 import useSWR, { useSWRConfig } from 'swr'
-import { adminFetch, adminFetcher, AdminApiError } from '@console/lib/admin-api/client'
+import { adminFetch, AdminApiError } from '@console/lib/admin-api/client'
+import { forgetUnlockReason, rememberUnlockReason } from '../lib/unlock-reason'
+import { fetchAdminSession, SESSION_KEY } from './session-query'
 import type {
   AdminIdPCallbackResult,
   AdminIdPInfo,
   AdminIdentity,
   AdminLoginResult,
 } from '../types'
-
-const SESSION_KEY = '/auth/validate'
 
 /**
  * The signed-in platform admin, or null when there is no valid console
@@ -19,14 +19,7 @@ const SESSION_KEY = '/auth/validate'
 export function useAdminSession() {
   const { data, error, isLoading, mutate } = useSWR<AdminIdentity | null>(
     SESSION_KEY,
-    async (path: string) => {
-      try {
-        return await adminFetcher<AdminIdentity>(path)
-      } catch (e) {
-        if (e instanceof AdminApiError && e.status === 401) return null
-        throw e
-      }
-    },
+    fetchAdminSession,
     { revalidateOnFocus: true, shouldRetryOnError: false }
   )
   return { admin: data ?? null, isLoading, error: error as Error | undefined, mutate }
@@ -73,6 +66,7 @@ const SIGN_OUT_TIMEOUT_MS = 15_000
  * administrator is then still signed in.
  */
 export async function adminLogout(): Promise<boolean> {
+  forgetUnlockReason()
   const end = async () => {
     const answer = await adminFetch<{ confirmed?: boolean } | undefined>('/auth/logout', {
       method: 'POST',
@@ -128,18 +122,22 @@ export function adminChangePassword(currentPassword: string, newPassword: string
  * Elevates the console session to `role` (not above the administrator's own)
  * for `minutes` (15-60), with a reason and a fresh code.
  */
-export function adminElevate(role: string, minutes: number, reason: string, code = '') {
+export async function adminElevate(role: string, minutes: number, reason: string, code = '') {
   // The code typed in the elevate dialog rides in the step-up header, so the
   // route confirms it at once and no second dialog opens. Without one (a
   // security key confirms), the route refuses and the step-up dialog asks.
-  return adminFetch<{ role: string; elevated_until: string }>('/auth/elevate', {
+  const res = await adminFetch<{ role: string; elevated_until: string }>('/auth/elevate', {
     method: 'POST',
     body: { role, minutes, reason },
     stepUpCode: code || undefined,
   })
+  // The changes made under this unlock start from its reason.
+  rememberUnlockReason(reason, res.elevated_until)
+  return res
 }
 
 /** Ends the session's elevation: read-only again at once. */
 export function adminEndElevation() {
+  forgetUnlockReason()
   return adminFetch<void>('/auth/elevate', { method: 'DELETE' })
 }

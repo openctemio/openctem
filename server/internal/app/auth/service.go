@@ -1255,8 +1255,10 @@ func (s *AuthService) CreateInvitedAccount(ctx context.Context, email, name stri
 	return &InvitedAccount{User: u, SetupToken: token, ExpiresAt: expiresAt}, nil
 }
 
-// AccountActive reports whether the user can still sign in (active and not
-// locked). The admin console checks it on every request.
+// AccountActive reports whether the account is active: not suspended,
+// deactivated or removed. The admin console checks it on every request. A
+// temporary sign-in pause does not count: it limits new password tries, and a
+// session that is already open stays open (R19).
 func (s *AuthService) AccountActive(ctx context.Context, userID shared.ID) (bool, error) {
 	u, err := s.userRepo.GetByID(ctx, userID)
 	if err != nil {
@@ -1265,7 +1267,7 @@ func (s *AuthService) AccountActive(ctx context.Context, userID shared.ID) (bool
 		}
 		return false, err
 	}
-	return u.CanLogin(), nil
+	return u.IsActive(), nil
 }
 
 // RefreshSessionIdentity is the signed-in user behind a refresh token and how
