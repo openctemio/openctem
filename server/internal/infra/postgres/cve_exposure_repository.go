@@ -190,7 +190,9 @@ func (r *FindingRepository) cveExposureComponents(ctx context.Context, tx *sql.T
 				jsonb_array_elements_text(CASE WHEN jsonb_typeof(s2.metadata->'fixed_versions') = 'array'
 					THEN s2.metadata->'fixed_versions' ELSE '[]'::jsonb END) fv
 			WHERE s2.component_id = sv.id AND length(fv) <= 64
-			ORDER BY fv LIMIT 20), '{}')
+			ORDER BY fv LIMIT 20), '{}'),
+		COALESCE(array_agg(DISTINCT left(s.metadata->'version_match'->>'range', 200))
+			FILTER (WHERE s.metadata->'version_match'->>'range' <> ''), '{}')
 	FROM scoped s
 	JOIN software_versions sv ON sv.id = s.component_id AND (sv.tenant_id IS NULL OR sv.tenant_id = s.tenant_id)
 	JOIN software_products p ON p.id = sv.product_id AND (p.tenant_id IS NULL OR p.tenant_id = s.tenant_id)
@@ -205,11 +207,14 @@ func (r *FindingRepository) cveExposureComponents(ctx context.Context, tx *sql.T
 	defer rows.Close()
 	for rows.Next() {
 		var c vulnerability.CVEExposureComponent
-		var fixed pq.StringArray
-		if err := rows.Scan(&c.ProductID, &c.Name, &c.Purl, &c.Version, &c.Assets, &c.ActiveFindings, &fixed); err != nil {
+		var fixed, matched pq.StringArray
+		if err := rows.Scan(&c.ProductID, &c.Name, &c.Purl, &c.Version, &c.Assets, &c.ActiveFindings, &fixed, &matched); err != nil {
 			return nil, fmt.Errorf("scan cve exposure component: %w", err)
 		}
 		c.FixedVersions = []string(fixed)
+		for _, text := range matched {
+			c.FixedVersions = vulnerability.MatchedRangeFix(text, c.FixedVersions)
+		}
 		out.Components = append(out.Components, c)
 	}
 	if err := rows.Err(); err != nil {
