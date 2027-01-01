@@ -37,7 +37,7 @@ func (h *MCPHandler) buildTaskTools() []mcpTool {
 			Name: "list_tasks",
 			Description: "List remediation tasks (work to fix one or more findings), soonest deadline first: the user's own and their " +
 				"groups' by default, assignee=all for every task they may see. Open ones by default. Counts cover the findings " +
-				"the user may see; hidden_findings says how many they may not. Paged." + mcpUntrustedHint,
+				"the user may see; hidden_findings counts the others. Paged." + mcpUntrustedHint,
 			InputSchema: json.RawMessage(`{"type":"object","properties":{` +
 				`"assignee":{"type":"string","enum":["me","all"],"description":"me (default: yours and your groups') or all"},` +
 				`"state":{"type":"string","description":"open (default: every unfinished state), all, or a comma list of in_progress|verifying|on_hold|done|closed_unverified|canceled|archived"},` +
