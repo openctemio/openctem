@@ -2,10 +2,13 @@ package postgres
 
 import (
 	"context"
+	"database/sql"
 	"errors"
+	"net/url"
 	"testing"
 	"time"
 
+	"github.com/openctemio/openctem/server/internal/testdb"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/filterspec"
@@ -16,6 +19,21 @@ import (
 func TestCountFacets_AnAbandonedCountFreesItsConnection(t *testing.T) {
 	db := openClassDB(t)
 	ctx := context.Background()
+	// The sessions of this pool carry a name of their own: tests of other
+	// packages use the same database at the same time and wait behind the
+	// lock below too.
+	app := "facets-" + shared.NewID().String()
+	u, err := url.Parse(testdb.URL())
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := u.Query()
+	q.Set("application_name", app)
+	u.RawQuery = q.Encode()
+	if db, err = sql.Open("postgres", u.String()); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
 	repo := NewFindingRepository(&DB{DB: db})
 	db.SetMaxOpenConns(4)
 
@@ -45,12 +63,13 @@ func TestCountFacets_AnAbandonedCountFreesItsConnection(t *testing.T) {
 	if d := time.Since(started); d >= findingListTimeout {
 		t.Errorf("returned after %s: the caller's deadline was not honored", d)
 	}
-	// Only the lock's transaction still holds a connection, and nothing waits
-	// for the table.
+	// Only the lock's transaction still holds a connection, and no statement of
+	// this pool waits for the table.
 	for deadline := time.Now().Add(3 * time.Second); ; time.Sleep(50 * time.Millisecond) {
 		var waiting int
-		if err := lock.QueryRowContext(ctx, `SELECT count(*) FROM pg_locks
-			WHERE NOT granted AND relation = 'findings'::regclass`).Scan(&waiting); err != nil {
+		if err := lock.QueryRowContext(ctx, `SELECT count(*) FROM pg_locks l
+			JOIN pg_stat_activity a ON a.pid = l.pid
+			WHERE NOT l.granted AND l.relation = 'findings'::regclass AND a.application_name = $1`, app).Scan(&waiting); err != nil {
 			t.Fatal(err)
 		}
 		if waiting == 0 && db.Stats().InUse == 1 {
