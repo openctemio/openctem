@@ -99,6 +99,8 @@ func TestPublicVerdictTellsNothingMoreAboutOldFindings(t *testing.T) {
 				}
 			}
 			b.Summary = summary
+			// Its heading counts from the summary; it is compared below.
+			a.Markdown, b.Markdown = "", ""
 			if x, y := strangerText(t, a, summaryMarkdown(a, "")), strangerText(t, b, summaryMarkdown(b, "")); x != y {
 				t.Errorf("strangers can tell the two apart:\n%s\n---\n%s", x, y)
 			}

@@ -2236,6 +2236,10 @@ settings.description
 settings.tenant_id
 settings.updated_by
 settings.value_json
+sign_in_doors.last_failed_at
+sign_in_doors.last_failed_reason
+sign_in_doors.locked_until
+sign_in_doors.signed_in_at
 signup_events.email_domain
 signup_events.ip_prefix
 signup_events.tenant_id

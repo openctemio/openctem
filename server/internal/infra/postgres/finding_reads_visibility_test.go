@@ -311,6 +311,7 @@ var findingReadsReviewed = map[string]string{
 	"AttachmentRepository.ListPurgeable":                       "system: the retention sweep asks only whether the finding of an attachment still exists; nothing of the finding is returned",
 	"AttachmentRepository.DeletePurgeable":                     "system: the retention sweep asks once more whether the finding of an attachment still exists; writes only",
 	"BusinessUnitRepository.RecalculateCounts":                 "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
+	"CIRunRepository.FindingFixAdvice":                         "system: fix text of the findings of one run's own verdict, by id and organization, written into that run's result, which already names them",
 	"CIRunRepository.FindingsByFingerprints":                   "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"CIRunRepository.RejudgeCommits":                           "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"CIRunRepository.RunFindings":                              "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",

@@ -317,7 +317,15 @@ IP) is recorded at most once a minute.
 A call the user could make with a scope the token lacks answers `403` with
 `WWW-Authenticate: Bearer error="insufficient_scope", scope="…",
 resource_metadata="…"` (re-verification when the organization requires it); a call no scope would allow is an ordinary
-tool error.
+tool error that says what is missing: the person's right, the organization's policy or this connection.
+`scope` names the narrowest scope that gives what the call needs, never a wider one where that does, and repeats the scopes the
+connection has that the policy still offers and the person can still use. The protocol does not ask for the repetition ("servers are
+not required to include the client's previously granted scopes"), and asks clients to add what they were granted before; one that
+asks for exactly what the challenge names would lose the rest. The same scope is asked for once in ten minutes for each person,
+organization and application (Redis; when it cannot be counted, not at all); a call in between gets the ordinary error.
+A tool that changes something, that only this connection's scopes keep away, is listed too, so that an application connected to read
+only can ask. `find_tools` adds "Not allowed for this connection yet" to its description; `tools/list` does not, as its size is limited.
+A connection made with a code typed on another device is not shown them, nor is an API key.
 
 ### Data reach
 
@@ -380,6 +388,22 @@ organization: the name is read from the organization of its own grant or key.
 An `oct_` key works at the shared address and at its own organization's address
 only. Each address of a connection is audited as `address` in the grant's audit
 entries.
+
+### The language stored text is written in
+
+An organization that chose a language in General settings has it named to the
+model, from the same read as its name and AI policy:
+
+- every tool answer's organization block, and `about_connection`, carry
+  `"write_language":"<code>"` outside `untrusted_data`; without a choice the
+  field is absent;
+- `instructions` gain one sentence saying that stored text is written in that
+  language, past the first 512 characters.
+
+The stored default `en` is not a choice unless somebody set it
+(`language_chosen`, set by the server). The code comes from a fixed list and
+only a settings writer changes it. See
+[the specification](../specs/organization-write-language.md).
 
 ### Audit
 
@@ -486,13 +510,19 @@ approve and stay behind `any_client`.
 A connection to an own address is listed and ended like any other. A row shows the application, where it is published (or that the
 organization registered it, or that it is unverified), the access, when it
 was connected, when and from where it was last used, and when it ends.
+Lists and counts of connections leave out one that can no longer be used: it
+has no unused, unexpired token left (the application dropped its sign-in and
+the refresh token ran out). The grant, its history and its audit entries stay
+until the purge.
 Disconnecting revokes the grant and deletes its tokens at once (audited
 `mcp_grant.revoked` with reason `user` or `admin`). An application that
 connects again with the same DPoP key ends its earlier connection of the same
 person in the same organization (reason `replaced`). Nothing else ends one: the
 same address, name or age does not prove that it is the same machine. Without a
 key the earlier connection stays until the application revokes it (Claude Code:
-`claude mcp logout openctem`), its person disconnects it or it expires. Someone else's
+"Clear authentication" before "Authenticate", or `claude mcp logout openctem`;
+"Re-authenticate" leaves it), its person disconnects it or it expires. Someone
+else's
 connection, or another organization's, answers 404. A blocked client cannot
 be authorized and its tokens stop working everywhere until it is unblocked.
 API keys are refused on all of `/api/v1/mcp-access`.
@@ -543,7 +573,7 @@ connection may do and never adds a right.
 | The organization's choice | `settings.mcp.acts_mode` (`normal`, `ask_all`, `read_only`) and `settings.mcp.acts` (one group set differently); read for each request. A value this version does not know counts as not possible |
 | Settings API | `GET`/`PUT /api/v1/mcp-access/acts`: administrators, `settings:read`/`settings:write`, a recent sign-in to change, audited |
 | Web | Settings, "When AI has to ask" (`/settings/ai/actions`) |
-| Connections | a connection asks before a change only when its person switched that on: "Ask me before each change" on the consent page (carried by `mcp_oauth_requests.ask_first`) or "Ask before each change" on My connected AI apps, stored in `mcp_oauth_grants.ask_first`. Empty means it does not ask. Switching the question off is protected as approving a connection is (a recent sign-in where the installation or the organization asks for one on sensitive changes); an application connected again keeps only the choice to ask, of its last connection or of any live one. Audited as `mcp_grant.ask_first_changed` |
+| Connections | a connection asks before a change only when its person switched that on: "Ask me before each change" on the consent page (carried by `mcp_oauth_requests.ask_first`) or "Ask before each change" on My connected AI apps, stored in `mcp_oauth_grants.ask_first`. Empty means it does not ask. Switching the question off is protected as approving a connection is (a recent sign-in where the installation or the organization asks for one on sensitive changes); an application connected again starts with the choice of the last connection the same person made with it in the organization, ended or not, and the person may tick or clear the box on the consent page (the audit entry of the approval has `ask_first` and `ask_first_before`). Audited as `mcp_grant.ask_first_changed` |
 | Change mode of a connection | `mcp_oauth_grants.change_mode` (`page`, `app`, `none`) and `change_mode_version`. The decision knows the three (`ask_app` is its answer for `app`), but every connection has `page` and nothing reads or writes the columns yet: choosing a mode is planned |
 | Fixed list | one table in `aiact` (`table.go`), looked at before the change mode: what stays on our page or is never possible whatever is chosen (ai-acts.md R18) |
 | Facts of an act | records, dismissal, Critical and recoverable are stated by the caller (`aiact.Facts`); what is not stated keeps the question on our page |
