@@ -28,6 +28,12 @@ const acts: AIActs = {
     { group: 'comment', reads: false, by_mode: writing, allowed: ['run', 'ask', 'never'] },
     { group: 'a_new_kind', reads: false, by_mode: writing, allowed: ['ask', 'never'] },
   ],
+  limits: [
+    { key: 'work', per: 'hour', limit: 0, default: 0, set: false },
+    { key: 'outside', per: 'hour', limit: 1000, default: 1000, set: false },
+    { key: 'day', per: 'day', limit: 50000, default: 50000, set: false },
+  ],
+  limit_max: 1_000_000,
 }
 
 const show = (a: AIActs = acts, canEdit = true, locale = 'en', triageConfirms = false) =>
@@ -54,7 +60,9 @@ describe('When AI has to ask', () => {
     show()
     fireEvent.click(screen.getByRole('radio', { name: /Read only/ }))
     fireEvent.click(screen.getByRole('button', { name: /^Save/ }))
-    await waitFor(() => expect(update).toHaveBeenCalledWith({ mode: 'read_only', groups: {} }))
+    await waitFor(() =>
+      expect(update).toHaveBeenCalledWith({ mode: 'read_only', groups: {}, limits: {} })
+    )
   })
 
   it('shows what each kind follows, and counts what is set differently', () => {
@@ -79,7 +87,11 @@ describe('When AI has to ask', () => {
     // The exception is kept for the day the organization leaves "Read only".
     fireEvent.click(screen.getByRole('button', { name: /^Save/ }))
     await waitFor(() =>
-      expect(update).toHaveBeenCalledWith({ mode: 'read_only', groups: { comment: 'run' } })
+      expect(update).toHaveBeenCalledWith({
+        mode: 'read_only',
+        groups: { comment: 'run' },
+        limits: {},
+      })
     )
   })
 
@@ -129,7 +141,7 @@ describe('When AI has to ask', () => {
     await userEvent.click(screen.getByRole('option', { name: 'Not allowed' }))
     await userEvent.click(screen.getByRole('button', { name: /^Save/ }))
     await waitFor(() =>
-      expect(update).toHaveBeenCalledWith({ mode: 'normal', groups: { fix: 'never' } })
+      expect(update).toHaveBeenCalledWith({ mode: 'normal', groups: { fix: 'never' }, limits: {} })
     )
   })
 
@@ -165,6 +177,158 @@ describe('When AI has to ask', () => {
     )
     fireEvent.click(screen.getByRole('button', { name: /Kinds of work|Từng loại việc/ }))
     for (const g of groups) expect(screen.queryByText(g.replaceAll('_', ' ')), g).toBeNull()
+  })
+
+  /** The same settings with one limit the organization chose. */
+  const limited = (key: string, limit: number): AIActs => ({
+    ...acts,
+    limits: acts.limits.map((l) => (l.key === key ? { ...l, limit, set: true } : l)),
+  })
+  const openLimits = () => fireEvent.click(screen.getByRole('button', { name: /Change limits/ }))
+  const choose = async (row: string, option: string) => {
+    await userEvent.click(screen.getByRole('combobox', { name: row }))
+    await userEvent.click(screen.getByRole('option', { name: option }))
+  }
+  const saved = (limits: Record<string, number>) =>
+    waitFor(() => expect(update).toHaveBeenCalledWith({ mode: 'normal', groups: {}, limits }))
+
+  it('keeps the limits closed and says whether one was set', () => {
+    const { unmount } = show()
+    expect(screen.getByRole('button', { name: /Change limits.*Defaults/ })).toBeInTheDocument()
+    expect(screen.queryByText('Changes to findings')).toBeNull()
+    openLimits()
+    expect(screen.getByRole('combobox', { name: 'Changes to findings' })).toHaveTextContent(
+      'No limit'
+    )
+    expect(screen.getByRole('combobox', { name: 'Fix reports and re-checks' })).toHaveTextContent(
+      '1,000 findings an hour'
+    )
+    expect(screen.getByRole('combobox', { name: 'All changes in a day' })).toHaveTextContent(
+      '50,000 findings a day'
+    )
+    expect(screen.queryByRole('textbox')).toBeNull()
+    unmount()
+    show(limited('day', 0))
+    expect(screen.getByText('1 set')).toBeInTheDocument()
+  })
+
+  it('saves the limit that was chosen, in the same request as the rest', async () => {
+    show()
+    fireEvent.click(screen.getByRole('radio', { name: /Ask before every change/ }))
+    openLimits()
+    await choose('Changes to findings', '200 findings an hour')
+    await choose('All changes in a day', 'No limit')
+    await userEvent.click(screen.getByRole('button', { name: /^Save/ }))
+    await waitFor(() =>
+      expect(update).toHaveBeenCalledWith({
+        mode: 'ask_all',
+        groups: {},
+        limits: { work: 200, day: 0 },
+      })
+    )
+    expect(update).toHaveBeenCalledTimes(1)
+  })
+
+  it('leaves out a limit that is the default again', async () => {
+    show(limited('outside', 200))
+    openLimits()
+    await choose('Fix reports and re-checks', '1,000 findings an hour')
+    await userEvent.click(screen.getByRole('button', { name: /^Save/ }))
+    await saved({})
+  })
+
+  it('opens "Another number" for a limit that is not in the list', async () => {
+    show(limited('day', 120_000))
+    openLimits()
+    expect(screen.getByRole('combobox', { name: 'All changes in a day' })).toHaveTextContent(
+      'Another number'
+    )
+    const box = screen.getByRole('textbox', { name: 'All changes in a day' })
+    expect(box).toHaveValue('120,000')
+    expect(screen.queryByRole('region', { name: 'Unsaved changes' })).toBeNull()
+    fireEvent.change(box, { target: { value: '30000' } })
+    await userEvent.click(screen.getByRole('button', { name: /^Save/ }))
+    await saved({ day: 30_000 })
+  })
+
+  it.each(['0', '-5', '1.5', 'many', '2,000,000', ''])('does not send "%s"', async (text) => {
+    show(limited('day', 120_000))
+    openLimits()
+    fireEvent.change(screen.getByRole('textbox', { name: 'All changes in a day' }), {
+      target: { value: text },
+    })
+    expect(screen.getByText('Enter a number from 1 to 1,000,000')).toBeInTheDocument()
+    const save = screen.getByRole('button', { name: /^Save/ })
+    expect(save).toBeDisabled()
+    fireEvent.click(save)
+    fireEvent.keyDown(document.body, { key: 's', ctrlKey: true })
+    expect(update).not.toHaveBeenCalled()
+  })
+
+  it('locks the limits in "Read only" and keeps what was set', async () => {
+    show(limited('work', 200))
+    openLimits()
+    fireEvent.click(screen.getByRole('radio', { name: /Read only/ }))
+    for (const row of ['Changes to findings', 'Fix reports and re-checks', 'All changes in a day'])
+      expect(screen.getByRole('combobox', { name: row })).toBeDisabled()
+    await userEvent.click(screen.getByRole('button', { name: /^Save/ }))
+    await waitFor(() =>
+      expect(update).toHaveBeenCalledWith({ mode: 'read_only', groups: {}, limits: { work: 200 } })
+    )
+  })
+
+  it('switches to "Read only" also with a half-typed number, which is left as it was', async () => {
+    show(limited('day', 120_000))
+    openLimits()
+    fireEvent.change(screen.getByRole('textbox', { name: 'All changes in a day' }), {
+      target: { value: '' },
+    })
+    fireEvent.click(screen.getByRole('radio', { name: /Read only/ }))
+    await userEvent.click(screen.getByRole('button', { name: /^Save/ }))
+    await waitFor(() =>
+      expect(update).toHaveBeenCalledWith({
+        mode: 'read_only',
+        groups: {},
+        limits: { day: 120_000 },
+      })
+    )
+  })
+
+  it('shows the limits to somebody who may only look, and locks them', () => {
+    show(limited('day', 120_000), false)
+    openLimits()
+    expect(screen.getByRole('combobox', { name: 'Changes to findings' })).toBeDisabled()
+    expect(screen.getByRole('textbox', { name: 'All changes in a day' })).toBeDisabled()
+  })
+
+  it('discards a typed number', () => {
+    show(limited('day', 120_000))
+    openLimits()
+    const box = screen.getByRole('textbox', { name: 'All changes in a day' })
+    fireEvent.change(box, { target: { value: 'x' } })
+    fireEvent.click(screen.getByRole('button', { name: /Discard/ }))
+    expect(screen.getByRole('textbox', { name: 'All changes in a day' })).toHaveValue('120,000')
+  })
+
+  it.each(['en', 'vi'])('has words for every limit the server knows (%s)', (locale) => {
+    const go = readFileSync(
+      join(process.cwd(), '..', 'server', 'pkg/domain/tenant/acts_limits.go'),
+      'utf8'
+    )
+    const keys = [...go.matchAll(/ActsLimit\w+\s+ActsLimit = "(\w+)"/g)].map((m) => m[1])
+    expect(keys.sort()).toEqual(['day', 'outside', 'work'])
+    show({ ...acts, limits: keys.map((key) => ({ ...acts.limits[0], key })) }, true, locale)
+    fireEvent.click(screen.getByRole('button', { name: /Change limits|Giới hạn thay đổi/ }))
+    for (const k of keys) expect(screen.queryByText(k), k).toBeNull()
+    const words = JSON.parse(
+      readFileSync(
+        join(process.cwd(), `src/lib/i18n/dictionaries/${locale}/serverText.json`),
+        'utf8'
+      )
+    )
+    for (const k of keys)
+      for (const part of ['title', 'body'])
+        expect(words[`serverText.mcp.limit_reached_${k}.${part}`], `${k} ${part}`).toBeTruthy()
   })
 
   it('speaks Vietnamese', () => {
