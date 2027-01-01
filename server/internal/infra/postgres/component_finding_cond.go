@@ -58,7 +58,7 @@ const linkAssetJoin = `JOIN assets a ON a.id = s.asset_id AND a.tenant_id IS NOT
 // packageFindingCols are the columns of a finding a package page may read: what
 // names, rates and counts a vulnerability, never the code or text of a finding.
 const packageFindingCols = `f.id, f.tenant_id, f.asset_id, f.component_id, f.vulnerability_id, f.cve_id, f.rule_id,
-	f.finding_type, f.severity, f.is_in_kev, f.epss_score, f.metadata, f.remediation`
+	f.finding_type, f.severity, f.is_in_kev, f.epss_score, f.metadata, f.remediation, f.fix_known`
 
 // findingsOnLinksSQL are the findings f of a SELECT of packageFindingCols whose
 // asset uses their version by a package link of the CTE links (asset_id,
@@ -86,11 +86,17 @@ func packageVersionsCond(productExpr string) string {
 // of linkAssetJoin for the same reason.
 const findingAssetJoin = `JOIN assets a ON a.id = f.asset_id AND a.tenant_id IS NOT DISTINCT FROM f.tenant_id AND a.deleted_at IS NULL`
 
-// packageInUseSQL is true when the asset of finding f still has the version f
-// is about.
-const packageInUseSQL = `EXISTS (SELECT 1 FROM asset_software s
-		WHERE s.tenant_id = f.tenant_id AND s.asset_id = f.asset_id AND s.software_version_id = f.component_id
-		  AND s.source = 'package' AND s.superseded_at IS NULL)`
+// findingsWithUseSQL are the findings f of a SELECT that names its columns (id,
+// asset_id and component_id among them), and in_use: whether the asset of f
+// still has the version f is about, by a package link of the product. A full
+// join for the reason of findingsOnLinksSQL.
+func findingsWithUseSQL(findings, tenantExpr, productExpr string) string {
+	return `(SELECT f.*, COALESCE(used.used, false) AS in_use
+		FROM (SELECT DISTINCT s.asset_id, s.software_version_id AS version_id, true AS used FROM asset_software s
+			WHERE s.tenant_id = ` + tenantExpr + ` AND s.product_id = ` + productExpr + ` AND s.source = 'package' AND s.superseded_at IS NULL) used
+		FULL JOIN (` + findings + `) f ON f.asset_id = used.asset_id AND f.component_id = used.version_id
+		WHERE COALESCE(f.id IS NOT NULL, false) OFFSET 0) f`
+}
 
 // packageVulnFixesSQL aggregates the fixed versions that findings f and
 // catalog row v name, as two columns that fixedVersionLists reads.

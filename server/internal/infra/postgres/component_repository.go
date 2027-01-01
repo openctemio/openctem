@@ -528,10 +528,11 @@ func countNotInUse(ctx context.Context, q groupQuerier, tenantID, productID shar
 	scoped := args.scopeOfLinks("f.asset_id", scope)
 	var n int
 	err := q.QueryRowContext(ctx, `
-		SELECT count(*) FROM findings f
-		`+findingAssetJoin+`
-		WHERE f.tenant_id = `+tenant+` AND `+packageVersionsCond(product)+scoped+`
-		  AND `+packageVulnCond(ctx, "f", tenant, scope)+` AND (`+packageInUseSQL+`) IS NOT TRUE`, args.vals...).Scan(&n)
+		SELECT count(*) FROM `+findingsWithUseSQL(`SELECT f.id, f.asset_id, f.component_id FROM findings f
+			`+findingAssetJoin+`
+			WHERE f.tenant_id = `+tenant+` AND `+packageVersionsCond(product)+scoped+`
+			  AND `+packageVulnCond(ctx, "f", tenant, scope), tenant, product)+`
+		WHERE NOT f.in_use`, args.vals...).Scan(&n)
 	if err != nil {
 		return 0, fmt.Errorf("count findings of a package no longer in use: %w", err)
 	}
@@ -737,16 +738,19 @@ func listPackageVulnerabilities(ctx context.Context, q groupQuerier, tenantID, p
 	product := args.add(productID.String())
 	scoped := args.scopeOfLinks("f.asset_id", scope)
 	open := packageVulnCond(ctx, "f", tenant, scope)
-	shown := open
+	shown, isOpen := open, "true"
 	if includeResolved {
+		isOpen = open
 		shown = packageFindingFactsCond("f", vulnerability.FindingTypeVulnerability) + " AND " + findingViewerCond(ctx, "f", tenant, scope)
 	}
 	from := `
-			FROM findings f
+			FROM ` + findingsWithUseSQL(`SELECT `+packageFindingCols+`, f.title, f.message, f.cvss_score, f.vex_status, f.vex_at,
+				f.first_detected_at, f.last_seen_at, `+isOpen+` AS is_open
+				FROM findings f
+				`+findingAssetJoin+`
+				WHERE f.tenant_id = `+tenant+` AND `+packageVersionsCond(product)+scoped+` AND `+shown, tenant, product) + `
 			JOIN software_versions sv ON sv.id = f.component_id
-			` + findingAssetJoin + `
-			LEFT JOIN vulnerabilities v ON v.id = f.vulnerability_id
-			WHERE f.tenant_id = ` + tenant + ` AND ` + packageVersionsCond(product) + scoped + ` AND ` + shown
+			LEFT JOIN vulnerabilities v ON v.id = f.vulnerability_id`
 	var total int64
 	if err := q.QueryRowContext(ctx, `SELECT count(DISTINCT `+packageVulnKeySQL+`)`+from, args.vals...).Scan(&total); err != nil {
 		return empty, fmt.Errorf("count package vulnerabilities: %w", err)
@@ -763,8 +767,8 @@ func listPackageVulnerabilities(ctx context.Context, q groupQuerier, tenantID, p
 		       COALESCE(max(f.cvss_score), max(v.cvss_score)) AS cvss, COALESCE(max(f.epss_score), max(v.epss_score)),
 		       bool_or(`+pkgKEVExpr+`) AS kev, `+packageVulnFixesSQL+`,
 		       array_agg(DISTINCT sv.raw), count(DISTINCT f.asset_id) AS assets,
-		       count(*) FILTER (WHERE `+open+` AND `+packageInUseSQL+`),
-		       count(*) FILTER (WHERE `+open+` AND NOT `+packageInUseSQL+`),
+		       count(*) FILTER (WHERE f.is_open AND f.in_use),
+		       count(*) FILTER (WHERE f.is_open AND NOT f.in_use),
 		       count(*),
 		       COALESCE((array_agg(f.vex_status ORDER BY f.vex_at DESC NULLS LAST) FILTER (WHERE f.vex_status IS NOT NULL))[1], ''),
 		       min(f.first_detected_at), max(f.last_seen_at)`+from+`
