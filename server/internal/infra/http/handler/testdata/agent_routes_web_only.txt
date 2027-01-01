@@ -51,7 +51,6 @@
 /api/v1/asset-groups/{id}/assets POST not-yet
 /api/v1/asset-groups/{id}/assets/matching POST not-yet
 /api/v1/asset-groups/{id}/assets/paste POST not-yet
-/api/v1/asset-groups/{id}/breakdown GET not-yet
 /api/v1/asset-groups/{id}/findings GET not-yet
 /api/v1/asset-groups/{id}/history GET not-yet
 /api/v1/asset-groups/{id}/rule GET not-yet
