@@ -124,7 +124,8 @@ func TestMCPAPIKeyAtOwnAddress(t *testing.T) {
 	}
 }
 
-// The step-up challenge names the address called; and even a token check that
+// The step-up challenge names the address called and every scope to ask for,
+// those the connection has and the one it lacks; and even a token check that
 // answered for another organization does not get past the address.
 func TestMCPOwnAddressScopeChallenge(t *testing.T) {
 	mux := newMCPOAuthMux(t, &mcpoauthapp.Principal{
@@ -132,18 +133,27 @@ func TestMCPOwnAddressScopeChallenge(t *testing.T) {
 		Scopes: []mcpoauth.Scope{mcpoauth.ScopeAssetsRead}, Permissions: []string{"assets:read"},
 		Held: []string{"assets:read", "findings:read"},
 	})
-	call := func(org string) *httptest.ResponseRecorder {
-		req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/api/v1/mcp/o/"+org,
+	at := func(path string) *httptest.ResponseRecorder {
+		req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, path,
 			strings.NewReader(`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_findings","arguments":{}}}`))
 		req.Header.Set("Authorization", "Bearer octm_at_good")
 		rec := httptest.NewRecorder()
 		mux.ServeHTTP(rec, req)
 		return rec
 	}
-	rec := call(orgA)
-	want := `resource_metadata="https://openctem.example/.well-known/oauth-protected-resource/api/v1/mcp/o/` + orgA + `"`
-	if ch := rec.Header().Get("WWW-Authenticate"); rec.Code != http.StatusForbidden || !strings.Contains(ch, want) {
-		t.Fatalf("status %d, challenge %q", rec.Code, ch)
+	call := func(org string) *httptest.ResponseRecorder { return at("/api/v1/mcp/o/" + org) }
+	// The shared address is another connection: being told there first does not
+	// keep the own address from telling.
+	for _, path := range []string{"/api/v1/mcp", "/api/v1/mcp/o/" + orgA} {
+		rec := at(path)
+		want := `Bearer error="insufficient_scope", scope="mcp:assets.read mcp:findings.read", ` +
+			`resource_metadata="https://openctem.example/.well-known/oauth-protected-resource` + path + `"`
+		if ch := rec.Header().Get("WWW-Authenticate"); rec.Code != http.StatusForbidden || !strings.HasPrefix(ch, want) {
+			t.Fatalf("%s: status %d, challenge %q, want %q", path, rec.Code, ch, want)
+		}
+		if rec := at(path); rec.Header().Get("WWW-Authenticate") != "" {
+			t.Errorf("%s: told twice", path)
+		}
 	}
 	if rec := call(orgB); rec.Code != http.StatusUnauthorized {
 		t.Fatalf("a token of A got past B's address: %d %s", rec.Code, rec.Body.String())

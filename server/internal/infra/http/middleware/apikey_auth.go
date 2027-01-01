@@ -522,11 +522,13 @@ func (l *apiKeyRateLimiter) decide(keyID string, perHour int) rateDecision {
 }
 
 // writeRateLimited answers 429 for a refused decision, with Retry-After
-// (whole seconds, at least 1) and the rate-limit headers.
+// (whole seconds, at least 1) and the rate-limit headers. The body says the
+// same wait, for a client that does not show headers to its caller.
 func writeRateLimited(w http.ResponseWriter, d rateDecision, message string) {
 	setRateLimitHeaders(w, d.limit, d.remaining, time.Now().Add(d.resetAfter))
-	w.Header().Set("Retry-After", strconv.Itoa(max(1, int(math.Ceil(d.retryAfter.Seconds())))))
-	apierror.TooManyRequests(message).WriteJSON(w)
+	wait := max(1, int(math.Ceil(d.retryAfter.Seconds())))
+	w.Header().Set("Retry-After", strconv.Itoa(wait))
+	apierror.TooManyRequests(message).WithDetails(map[string]int{"retry_after_seconds": wait}).WriteJSON(w)
 }
 
 // extractAPIKeyToken pulls an `oct_` key from the Authorization: Bearer header or

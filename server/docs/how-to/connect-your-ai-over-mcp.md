@@ -114,6 +114,18 @@ application under **Settings, You, AI apps**. Your organization can do it for ev
 ask**: ask before every change, read only, or one kind of work set differently. Deleting for good and widening what is scanned
 always ask. Administration, decisions on other people's requests and secrets stay on the pages.
 
+When a change waits for you, the application gets one link and is told to say once who wants to be asked: your own switch, your
+organization, or the kind of change. Where it is your own switch, the confirmation page links to it too. Your own connections
+have the same switch on **Settings, Outside AI apps (MCP)**, tab **Connections**; for somebody else's connection only that
+person changes it.
+
+When a change to many findings waits for you, the page lists them with a tick box each, and the button says how many it
+confirms. Findings that are critical or known to be exploited, and would close without a fix, start unticked. A finding you
+leave unticked is not changed, and the result says it was not chosen.
+
+When you connect the same application again, the box on the sign-in page starts as your last connection of it was. Tick or
+clear it: what the page shows when you allow it is what counts. Older connections keep their own setting.
+
 An application whose settings name nothing asks for what OpenCTEM offers, which includes `mcp:write`, so you get the same choice.
 A connection never gets more by itself: one that was allowed for reading only, for example with an earlier command of this page,
 keeps reading only and shows no tool that changes something. To change that, remove the connection and add it again:
@@ -125,8 +137,9 @@ claude mcp add-json --scope user openctem '{"type":"http","url":"https://opencte
 claude mcp login openctem
 ```
 
-The first command also ends the old connection in OpenCTEM. Without it, the old one stays in the list of your connected
-applications until you disconnect it or it expires.
+The first command also ends the old connection in OpenCTEM, and so does **Clear authentication** before **Authenticate** in
+Claude Code; **Re-authenticate** leaves it. Without one of them, the old one stays in the list of your connected applications
+until you disconnect it or it can no longer be used.
 
 The commands are for bash, zsh and PowerShell 7.3 or later. Codex: `codex mcp login openctem --scopes mcp:read,mcp:write`.
 
@@ -275,9 +288,10 @@ An organization can turn off API keys for MCP under **Policy**. The page then sa
 
 Ask your AI to confirm findings, start work on them or assign them, and it can do up to 200 in one call, each with its own
 reason. It can assign a finding to you, to nobody, or to the owner of its asset; you choose anyone else on the finding's page. This
-needs your right to change many findings at once, and the change being made at once (not asked first). Where you chose to be
-asked, or your organization asks for or forbids many at once, it sends one finding in each call. The answer names every
-finding that was left as it was, with why. See [AI acts](../specs/ai-acts.md), R8e.
+needs your right to change many findings at once. Where you chose to be asked, or your organization asks for many at once,
+nothing changes until you tick and confirm them on one page. Where your organization forbids many at once, the
+application says so: it sends one finding at a time where that runs at once, and stops at the first link where you are asked.
+The answer names every finding that was left as it was, with why. See [AI acts](../specs/ai-acts.md), R8e.
 
 **A very long list.** Status changes, comments and asking for an approval are not limited per hour or per day of calls;
 an application may change 50,000 records a day. Keep in mind:
@@ -286,7 +300,7 @@ an application may change 50,000 records a day. Keep in mind:
 - A list is read by page, up to the first 10,000 matches. Where it filters by the status it changes (for example "new"),
   it reads page 1 again until the list is empty; do not go to page 2.
 - Reading descriptions, locations or evidence is limited to 3,600 findings an hour. A list without them is not.
-- Over a limit the answer is `rate_limited` with `retry_after_seconds`: the application waits and goes on.
+- Over a limit the answer is `rate_limited` with `retry_after_seconds`, over the request budget HTTP 429 with the same field in `details`: the application waits and goes on.
 
 ## Checking a fix again
 

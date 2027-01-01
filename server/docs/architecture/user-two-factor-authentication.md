@@ -63,12 +63,15 @@ before stops working ([spec](../specs/authenticator-setup-keeps-its-code.md)).
 - An active secret is never shown again, and a start with an older challenge is refused once 2FA is on.
 - A first setup can be confirmed for one hour after its secret was last shown, a replacement for 15 minutes.
 
-Wrong codes increment `users.failed_login_attempts`. After `AUTH_MAX_LOGIN_ATTEMPTS`
-the account is locked for `AUTH_LOCKOUT_DURATION`, the same lockout as wrong
-passwords; each further run of failures doubles the lock, capped at 24 hours
-(`user.LockoutAfter`). The counter is reset after the second step succeeds, and one run of failures
-ages away for each 24 quiet hours (`user.AgedFailures`,
-[lockout](tenantless-account-space.md#flow)). The
+Wrong codes are counted where they were typed. In a browser or network the person
+has signed in from, they count with that place's wrong passwords. From any other
+place they have one count for the whole account, separate from the count of wrong
+passwords, which only somebody past the first step can reach. A signed-in
+person's checks have their own count. After `AUTH_MAX_LOGIN_ATTEMPTS` a count
+pauses for `AUTH_LOCKOUT_DURATION`, each further run of failures doubles the
+pause up to 24 hours (`user.LockoutAfter`), and one run ages away for each 24
+quiet hours ([sign-in counting](tenantless-account-space.md#flow)). A recovery
+code is used up only by a try that is accepted. The
 `/auth/mfa/*` routes have their own rate-limit buckets (10/min per challenge,
 30/min per IP), counted in Redis so every API replica shares them (see
 [Authentication rate limits](../redis-production-guide.md#authentication-rate-limits)).
