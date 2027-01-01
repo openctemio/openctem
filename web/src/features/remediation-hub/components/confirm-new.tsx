@@ -44,7 +44,11 @@ export function ConfirmNewOption({
   )
 }
 
-type Translate = (key: string, fallback?: string, params?: Record<string, string | number>) => string
+type Translate = (
+  key: string,
+  fallback?: string,
+  params?: Record<string, string | number>
+) => string
 
 /** What the toast adds: how many were confirmed, and how many stayed New. */
 export function confirmNewText(results: (RemediationConfirmResult | undefined)[], t: Translate) {

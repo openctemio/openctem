@@ -416,10 +416,7 @@ export function SnoozeDialog({
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             {t('remediationHub.actions.cancel')}
           </Button>
-          <Button
-            onClick={() => onConfirm(endOfLocalDay(date))}
-            disabled={busy || !valid}
-          >
+          <Button onClick={() => onConfirm(endOfLocalDay(date))} disabled={busy || !valid}>
             {t('remediationHub.actions.snooze')}
           </Button>
         </DialogFooter>

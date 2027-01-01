@@ -29,11 +29,7 @@ import { ErrorState } from '@/features/shared/components/error-state'
 import { ListToolbar } from '@/features/shared/components/list-toolbar'
 import { ToolbarAction } from '@/features/shared/components/toolbar-action'
 import { ApiClientError } from '@/lib/api/error-handler'
-import type {
-  DismissReason,
-  FindingConflict,
-  RemediationSuggestion,
-} from '../api/types'
+import type { DismissReason, FindingConflict, RemediationSuggestion } from '../api/types'
 import {
   type ApproveBody,
   hubApi,

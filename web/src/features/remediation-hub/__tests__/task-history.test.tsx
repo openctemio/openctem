@@ -36,7 +36,11 @@ describe('TaskHistory', () => {
     timeline.error = new Error('500')
     try {
       render(
-        <TaskHistory task={{ id: 't', version: 1 } as never} writable={false} onChanged={() => {}} />
+        <TaskHistory
+          task={{ id: 't', version: 1 } as never}
+          writable={false}
+          onChanged={() => {}}
+        />
       )
       expect(screen.getByText(/the task's timeline/)).toBeInTheDocument()
       fireEvent.click(screen.getByRole('button', { name: /try again|retry/i }))

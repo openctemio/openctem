@@ -495,64 +495,68 @@ export function CreateTaskFromQueryDialog({
                 />
               </div>
               <div className="grid gap-4 sm:grid-cols-3">
-                  {picker.fromCandidates ? (
-                    <div className="space-y-1.5 sm:col-span-2">
+                {picker.fromCandidates ? (
+                  <div className="space-y-1.5 sm:col-span-2">
+                    <Label htmlFor="query-task-user">{t('remediationQuery.create.owner')}</Label>
+                    <OwnerCombobox
+                      id="query-task-user"
+                      label={t('remediationQuery.create.owner')}
+                      value={chosen}
+                      onChange={(v) => {
+                        setUser(v.userId ?? NONE)
+                        setGroup(v.groupId ?? NONE)
+                      }}
+                      users={picker.users}
+                      groups={picker.groups}
+                      usersState={picker.usersState}
+                      groupsState={picker.groupsState}
+                      access={picker.access}
+                      search={picker.search}
+                      canAssign={canAssign}
+                      consent={consent}
+                      onConsentChange={setConsent}
+                    />
+                  </div>
+                ) : (
+                  <>
+                    <div className="space-y-1.5">
                       <Label htmlFor="query-task-user">{t('remediationQuery.create.owner')}</Label>
-                      <OwnerCombobox
-                        id="query-task-user"
-                        label={t('remediationQuery.create.owner')}
-                        value={chosen}
-                        onChange={(v) => {
-                          setUser(v.userId ?? NONE)
-                          setGroup(v.groupId ?? NONE)
-                        }}
-                        users={picker.users}
-                        groups={picker.groups}
-                        usersState={picker.usersState}
-                        groupsState={picker.groupsState}
-                        access={picker.access}
-                        search={picker.search}
-                        canAssign={canAssign}
-                        consent={consent}
-                        onConsentChange={setConsent}
-                      />
+                      <Select value={user} onValueChange={setUser}>
+                        <SelectTrigger id="query-task-user">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value={NONE}>
+                            {t('remediationQuery.create.noOwner')}
+                          </SelectItem>
+                          {owners.users.map((u) => (
+                            <SelectItem key={u.id} value={u.id}>
+                              {u.name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
                     </div>
-                  ) : (
-                    <>
-                <div className="space-y-1.5">
-                  <Label htmlFor="query-task-user">{t('remediationQuery.create.owner')}</Label>
-                  <Select value={user} onValueChange={setUser}>
-                    <SelectTrigger id="query-task-user">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value={NONE}>{t('remediationQuery.create.noOwner')}</SelectItem>
-                      {owners.users.map((u) => (
-                        <SelectItem key={u.id} value={u.id}>
-                          {u.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="query-task-group">{t('remediationQuery.create.team')}</Label>
-                  <Select value={group} onValueChange={setGroup}>
-                    <SelectTrigger id="query-task-group">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value={NONE}>{t('remediationQuery.create.noTeam')}</SelectItem>
-                      {owners.groups.map((g) => (
-                        <SelectItem key={g.id} value={g.id}>
-                          {g.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                    </>
-                  )}
+                    <div className="space-y-1.5">
+                      <Label htmlFor="query-task-group">{t('remediationQuery.create.team')}</Label>
+                      <Select value={group} onValueChange={setGroup}>
+                        <SelectTrigger id="query-task-group">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value={NONE}>
+                            {t('remediationQuery.create.noTeam')}
+                          </SelectItem>
+                          {owners.groups.map((g) => (
+                            <SelectItem key={g.id} value={g.id}>
+                              {g.name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </>
+                )}
                 <div className="space-y-1.5">
                   <Label htmlFor="query-task-deadline">
                     {t('remediationQuery.create.deadline')}

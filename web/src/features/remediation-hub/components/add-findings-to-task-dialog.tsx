@@ -299,64 +299,68 @@ export function AddFindingsToTaskDialog({
                     />
                   </div>
                   <div className="grid gap-4 sm:grid-cols-2">
-                  {picker.fromCandidates ? (
-                    <div className="space-y-1.5 sm:col-span-2">
-                      <Label htmlFor="add-task-user">{t('remediationClaim.add.owner')}</Label>
-                      <OwnerCombobox
-                        id="add-task-user"
-                        label={t('remediationClaim.add.owner')}
-                        value={chosen}
-                        onChange={(v) => {
-                          setUser(v.userId ?? NONE)
-                          setGroup(v.groupId ?? NONE)
-                        }}
-                        users={picker.users}
-                        groups={picker.groups}
-                        usersState={picker.usersState}
-                        groupsState={picker.groupsState}
-                        access={picker.access}
-                        search={picker.search}
-                        canAssign={canAssign}
-                        consent={consent}
-                        onConsentChange={setConsent}
-                      />
-                    </div>
-                  ) : (
-                    <>
-                    <div className="space-y-1.5">
-                      <Label htmlFor="add-task-user">{t('remediationClaim.add.owner')}</Label>
-                      <Select value={user} onValueChange={setUser}>
-                        <SelectTrigger id="add-task-user">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value={NONE}>{t('remediationClaim.add.noOwner')}</SelectItem>
-                          {owners.users.map((u) => (
-                            <SelectItem key={u.id} value={u.id}>
-                              {u.name}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-1.5">
-                      <Label htmlFor="add-task-group">{t('remediationClaim.add.team')}</Label>
-                      <Select value={group} onValueChange={setGroup}>
-                        <SelectTrigger id="add-task-group">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value={NONE}>{t('remediationClaim.add.noTeam')}</SelectItem>
-                          {owners.groups.map((g) => (
-                            <SelectItem key={g.id} value={g.id}>
-                              {g.name}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    </>
-                  )}
+                    {picker.fromCandidates ? (
+                      <div className="space-y-1.5 sm:col-span-2">
+                        <Label htmlFor="add-task-user">{t('remediationClaim.add.owner')}</Label>
+                        <OwnerCombobox
+                          id="add-task-user"
+                          label={t('remediationClaim.add.owner')}
+                          value={chosen}
+                          onChange={(v) => {
+                            setUser(v.userId ?? NONE)
+                            setGroup(v.groupId ?? NONE)
+                          }}
+                          users={picker.users}
+                          groups={picker.groups}
+                          usersState={picker.usersState}
+                          groupsState={picker.groupsState}
+                          access={picker.access}
+                          search={picker.search}
+                          canAssign={canAssign}
+                          consent={consent}
+                          onConsentChange={setConsent}
+                        />
+                      </div>
+                    ) : (
+                      <>
+                        <div className="space-y-1.5">
+                          <Label htmlFor="add-task-user">{t('remediationClaim.add.owner')}</Label>
+                          <Select value={user} onValueChange={setUser}>
+                            <SelectTrigger id="add-task-user">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value={NONE}>
+                                {t('remediationClaim.add.noOwner')}
+                              </SelectItem>
+                              {owners.users.map((u) => (
+                                <SelectItem key={u.id} value={u.id}>
+                                  {u.name}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                        <div className="space-y-1.5">
+                          <Label htmlFor="add-task-group">{t('remediationClaim.add.team')}</Label>
+                          <Select value={group} onValueChange={setGroup}>
+                            <SelectTrigger id="add-task-group">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value={NONE}>
+                                {t('remediationClaim.add.noTeam')}
+                              </SelectItem>
+                              {owners.groups.map((g) => (
+                                <SelectItem key={g.id} value={g.id}>
+                                  {g.name}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                      </>
+                    )}
                     <div className="space-y-1.5">
                       <Label htmlFor="add-task-deadline">
                         {t('remediationClaim.add.deadline')}

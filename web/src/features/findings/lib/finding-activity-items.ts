@@ -831,11 +831,7 @@ export function commentToItem(
     commentId: c.id,
     at: c.created_at,
     actor: via
-      ? labeledActor(
-          via,
-          { id: c.author_id, name: c.author_name || aMember(t) },
-          t
-        )
+      ? labeledActor(via, { id: c.author_id, name: c.author_name || aMember(t) }, t)
       : {
           id: c.author_id,
           name: c.author_name || (c.author_id ? aMember(t) : ''),

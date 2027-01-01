@@ -36,8 +36,7 @@ export function useTaskWritable(task: RemediationTask | undefined) {
   const writable =
     !!task && canWrite && !TERMINAL_TASK_STATES.has(task.state) && task.hidden_members === 0
   // Reporting a fix is not changing the task: its assignee may, without write.
-  const canFix =
-    hasPermission(Permission.FindingsFixApply) && (writable || !!task?.can_mark_fixed)
+  const canFix = hasPermission(Permission.FindingsFixApply) && (writable || !!task?.can_mark_fixed)
   return { canWrite, writable, canFix }
 }
 
@@ -159,10 +158,10 @@ export function useTaskActions(
   /** The button and the "f" key share this. */
   const canReport = canFix && claimable
   const primary = canReport ? (
-      <Button onClick={openFix} aria-keyshortcuts="f">
-        <CheckCheck className="size-4" aria-hidden />
-        {t('remediationHub.detail.markFixed')}
-      </Button>
+    <Button onClick={openFix} aria-keyshortcuts="f">
+      <CheckCheck className="size-4" aria-hidden />
+      {t('remediationHub.detail.markFixed')}
+    </Button>
   ) : null
 
   const dialogs = task ? (

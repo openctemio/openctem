@@ -24,10 +24,7 @@ import { endOfLocalDay, localDay } from '@/lib/date-only'
 import { usePickerOwners } from '../api/use-picker-owners'
 import { usePermissions } from '@/context/permission-provider'
 import { Permission } from '@/lib/permissions'
-import {
-  requestOwnerAccess,
-  type OwnerCandidate,
-} from '../api/use-owner-access'
+import { requestOwnerAccess, type OwnerCandidate } from '../api/use-owner-access'
 import { fixRefusalText } from '@/features/findings/lib/bulk-result'
 import { ConfirmNewOption } from './confirm-new'
 import { OwnerCombobox, gapOf, type OwnerValue } from './owner-combobox'

@@ -177,8 +177,7 @@ export function MyWorkPage() {
     requested: approvalsPending,
     tasks: canSeeTasks && taskCount === undefined,
   }
-  const firstWithItems =
-    named || picked ? undefined : firstTabWithItems(available, counts, pending)
+  const firstWithItems = named || picked ? undefined : firstTabWithItems(available, counts, pending)
   if (firstWithItems) setPicked(firstWithItems)
   // Until it is known which tab opens, no queue claims to be empty.
   const undecided = !named && !picked && !firstWithItems
