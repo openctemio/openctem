@@ -100,7 +100,7 @@ func (h *CTEMCycleHandler) GetMetrics(w http.ResponseWriter, r *http.Request) {
 
 	writeJSON(w, http.StatusOK, map[string]any{
 		"cycle_id":          id,
-		"status":            status,
+		argStatus:           status,
 		"computed_lazily":   computed,
 		"metrics":           shown,
 		"values":            values,
@@ -188,7 +188,7 @@ func (h *CTEMCycleHandler) MetricsTrend(w http.ResponseWriter, r *http.Request) 
 		}
 		summaries = append(summaries, map[string]any{
 			"cycle_id":          c.CycleID.String(),
-			"name":              c.Name,
+			assetNameField:      c.Name,
 			"closed_at":         closedAt,
 			"metrics":           c.Metrics,
 			"organization_wide": orgWide,
