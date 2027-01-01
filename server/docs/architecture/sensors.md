@@ -2439,6 +2439,11 @@ A sensor holds every command it claims under a **lease** (migration 000260:
   - **Deleting** a sensor (`DELETE /sensors/{id}`) disables it first and
     releases its held commands the same way, with `the sensor holding it was
     deleted`, before the row goes.
+  - **Removing** in the console is a revoke. `sensors.revoked_at` and
+    `revoked_by` record when and who; the sensor list and totals leave removed
+    sensors out unless `status=revoked` is asked for. `DELETE
+    /sensors/{id}?require_removed=true` answers 409 for a sensor that is not
+    revoked; a revoked one is deleted without being disabled first.
 - **Fencing.**
   - **Guarded writes.** `start`, `complete` and `fail` from a sensor are
     guarded UPDATEs. They apply only if the command is still held by that

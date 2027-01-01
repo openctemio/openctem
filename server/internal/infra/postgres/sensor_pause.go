@@ -57,6 +57,19 @@ const onlyPausedHint = "the sensor that can run it is paused: resume it, then ru
 
 var _ sensor.PauseStore = (*SensorRepository)(nil)
 
+// applyRemoval sets who removed the sensor and when.
+func applyRemoval(a *sensor.Sensor, at sql.NullTime, by, byName sql.NullString) {
+	if at.Valid {
+		a.RevokedAt = &at.Time
+	}
+	if by.Valid {
+		if id, err := shared.IDFromString(by.String); err == nil {
+			a.RevokedBy = &id
+		}
+	}
+	a.RevokedByName = byName.String
+}
+
 // applyPause sets a's pause from the row.
 func applyPause(a *sensor.Sensor, at, until sql.NullTime, reason, by, byName sql.NullString) {
 	if !at.Valid {

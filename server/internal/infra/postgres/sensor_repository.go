@@ -137,7 +137,7 @@ func (r *SensorRepository) CountByTenant(ctx context.Context, tenantID shared.ID
 	query := `
 		SELECT COUNT(*)
 		FROM sensors
-		WHERE tenant_id = $1 AND scope = 'organization'
+		WHERE tenant_id = $1 AND scope = 'organization' AND status <> 'revoked'
 	`
 	var count int
 	err := r.db.QueryRowContext(ctx, query, tenantID.String()).Scan(&count)
@@ -254,6 +254,11 @@ func (r *SensorRepository) Update(ctx context.Context, a *sensor.Sensor) error {
 		return fmt.Errorf("failed to marshal config: %w", err)
 	}
 
+	var revokedBy any
+	if a.RevokedBy != nil {
+		revokedBy = a.RevokedBy.String()
+	}
+
 	result, err := r.db.ExecContext(ctx, `
 		UPDATE sensors
 		SET name = $2, type = $3, description = $4, capabilities = $5,
@@ -265,6 +270,10 @@ func (r *SensorRepository) Update(ctx context.Context, a *sensor.Sensor) error {
 		    paused_until = CASE WHEN $10 THEN NULL ELSE paused_until END,
 		    pause_reason = CASE WHEN $10 THEN NULL ELSE pause_reason END,
 		    paused_by = CASE WHEN $10 THEN NULL ELSE paused_by END,
+		    -- who removed it and when, written once: on the change to revoked
+		    revoked_at = CASE WHEN status <> 'revoked' AND $8 = 'revoked' THEN NOW() ELSE revoked_at END,
+		    revoked_by = CASE WHEN status <> 'revoked' AND $8 = 'revoked'
+		        THEN (SELECT u.id FROM users u WHERE u.id = $15::uuid) ELSE revoked_by END,
 		    metadata = $11, labels = $12, config = $13,
 		    updated_at = $14
 		WHERE id = $1 AND (status <> 'revoked' OR $8 = 'revoked')`,
@@ -282,6 +291,7 @@ func (r *SensorRepository) Update(ctx context.Context, a *sensor.Sensor) error {
 		labels,
 		config,
 		a.UpdatedAt,
+		revokedBy,
 	)
 	if err != nil {
 		return fmt.Errorf("failed to update sensor: %w", err)
@@ -883,7 +893,9 @@ func (r *SensorRepository) selectQuery() string {
 		       ` + sensorActiveKeySQL("sensors") + ` AS active_key, auth_kind,
 		       ` + sensorManifestPostureSQL("sensors") + ` AS manifest_posture,
 		       paused_at, paused_until, pause_reason, paused_by,
-		       (SELECT u.name FROM users u WHERE u.id = sensors.paused_by) AS paused_by_name
+		       (SELECT u.name FROM users u WHERE u.id = sensors.paused_by) AS paused_by_name,
+		       revoked_at, revoked_by,
+		       (SELECT u.name FROM users u WHERE u.id = sensors.revoked_by) AS revoked_by_name
 		FROM sensors
 	`
 }
@@ -909,6 +921,10 @@ func (r *SensorRepository) buildWhereClause(filter sensor.Filter) (string, []any
 		conditions = append(conditions, fmt.Sprintf("type = $%d", argIndex))
 		args = append(args, string(*filter.Type))
 		argIndex++
+	}
+
+	if filter.LeaveOutRemoved {
+		conditions = append(conditions, "status <> 'revoked'")
 	}
 
 	if filter.Status != nil {
@@ -1064,6 +1080,9 @@ func (r *SensorRepository) scanSensorRow(row sensorRowScanner) (*sensor.Sensor, 
 		pauseReason      sql.NullString
 		pausedBy         sql.NullString
 		pausedByName     sql.NullString
+		revokedAt        sql.NullTime
+		revokedBy        sql.NullString
+		revokedByName    sql.NullString
 	)
 
 	err := scanNullAsZero(row,
@@ -1157,6 +1176,9 @@ func (r *SensorRepository) scanSensorRow(row sensorRowScanner) (*sensor.Sensor, 
 		&pauseReason,
 		&pausedBy,
 		&pausedByName,
+		&revokedAt,
+		&revokedBy,
+		&revokedByName,
 	)
 
 	if err != nil {
@@ -1177,6 +1199,7 @@ func (r *SensorRepository) scanSensorRow(row sensorRowScanner) (*sensor.Sensor, 
 	a.Health = sensor.SensorHealth(health)
 	a.Capabilities = capabilities
 	applyPause(a, pausedAt, pausedUntil, pauseReason, pausedBy, pausedByName)
+	applyRemoval(a, revokedAt, revokedBy, revokedByName)
 
 	if description.Valid {
 		a.Description = description.String
@@ -1571,23 +1594,26 @@ WITH tenant_sensors AS (
   -- The same rows GET /sensors lists: the tenant's own sensors, without
   -- shared sensors (those have their own page).
   WHERE tenant_id = $1 AND scope = 'organization'
-)
+),
+-- A removed sensor is in no total; only the status counts keep it, for the
+-- filter that lists the removed ones.
+kept AS (SELECT * FROM tenant_sensors WHERE status <> 'revoked')
 SELECT category, key, value FROM (
-  SELECT 'total'::text         AS category, ''::text       AS key, COUNT(*)::float8 AS value FROM tenant_sensors
+  SELECT 'total'::text         AS category, ''::text       AS key, COUNT(*)::float8 AS value FROM kept
   UNION ALL
-  SELECT 'online_active',        '',                                COUNT(*)::float8 FROM tenant_sensors WHERE status = 'active' AND health IN ` + sensorDispatchableHealthSQL + `
+  SELECT 'online_active',        '',                                COUNT(*)::float8 FROM kept WHERE status = 'active' AND health IN ` + sensorDispatchableHealthSQL + `
   AND last_seen_at IS NOT NULL
   UNION ALL
-  SELECT 'active_jobs',          '',                                COALESCE(SUM(current_jobs), 0)::float8 FROM tenant_sensors WHERE status = 'active' AND health IN ` + sensorDispatchableHealthSQL + `
+  SELECT 'active_jobs',          '',                                COALESCE(SUM(current_jobs), 0)::float8 FROM kept WHERE status = 'active' AND health IN ` + sensorDispatchableHealthSQL + `
   AND last_seen_at IS NOT NULL AND execution_mode = 'daemon'
   UNION ALL
   SELECT 'status',               status,                            COUNT(*)::float8 FROM tenant_sensors GROUP BY status
   UNION ALL
-  SELECT 'health',               health,                            COUNT(*)::float8 FROM tenant_sensors GROUP BY health
+  SELECT 'health',               health,                            COUNT(*)::float8 FROM kept GROUP BY health
   UNION ALL
-  SELECT 'type',                 type,                              COUNT(*)::float8 FROM tenant_sensors GROUP BY type
+  SELECT 'type',                 type,                              COUNT(*)::float8 FROM kept GROUP BY type
   UNION ALL
-  SELECT 'execution_mode',       execution_mode,                    COUNT(*)::float8 FROM tenant_sensors GROUP BY execution_mode
+  SELECT 'execution_mode',       execution_mode,                    COUNT(*)::float8 FROM kept GROUP BY execution_mode
 ) sub
 `
 

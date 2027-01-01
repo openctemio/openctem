@@ -2189,6 +2189,8 @@ sensors.reported_queue
 sensors.reported_resources
 sensors.reported_tool_names
 sensors.reported_tools
+sensors.revoked_at
+sensors.revoked_by
 sensors.sdk_name
 sensors.sdk_version
 sensors.sensor_build_time

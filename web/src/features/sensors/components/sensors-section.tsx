@@ -3,12 +3,11 @@
 import { useState, useMemo, useCallback, useEffect } from 'react'
 import {
   Plus,
-  Loader2,
   Download,
-  Trash2,
+  Ban,
   Layers,
   MoreHorizontal,
-  PowerOff,
+  Pause,
   RefreshCw,
   ShieldCheck,
 } from 'lucide-react'
@@ -18,11 +17,6 @@ import { ScanZonesPanel } from '@/features/scan-zones'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import { Button } from '@/components/ui/button'
 import { ToolbarSelect } from '@/features/shared/components/toolbar-select'
-import {
-  ConfirmDialog,
-  ConfirmSample,
-  irreversibleTypeToConfirm,
-} from '@/components/confirm-dialog'
 import { useTranslation } from '@/context/i18n-provider'
 import { RefreshButton } from '@/components/list-page-parts'
 import { ActionMenu, type ActionMenuEntry } from '@/components/ui/action-menu'
@@ -56,11 +50,9 @@ import { dispatchTools } from '../lib/capabilities'
 import {
   useAllSensors,
   useTenantSensorStats,
-  useDeleteSensor,
-  useBulkDeleteSensors,
+  useRemovedSensors,
   useActivateSensor,
-  useDeactivateSensor,
-  useRevokeSensor,
+  useResumeSensor,
   invalidateSensorsCache,
 } from '@/lib/api/sensor-hooks'
 import { useScanZones } from '@/lib/api/scan-zone-hooks'
@@ -84,7 +76,8 @@ import { CIPipelinesHint } from '@/features/ci-runners/components/ci-pipelines-h
 import { EnrollmentTokensPanel } from './enrollment-tokens-panel'
 import { SensorsEmptyState } from './sensors-empty-state'
 import { SensorCleanupHint } from './sensor-cleanup-hint'
-import { RemoveSensorProgram, useSensorDeleteConsequences } from './sensor-delete-details'
+import { RemovedSensorsList } from './removed-sensors-list'
+import { SensorLifecycleDialogs, type SensorLifecycleAction } from './sensor-lifecycle-dialogs'
 import { SensorStateLegend } from './sensor-state-legend'
 
 import {
@@ -112,6 +105,9 @@ import {
   type SensorPolicyFilter,
   versionStatusIn,
 } from '../lib/fleet'
+import { nextStateFilter } from '../lib/removed-filter'
+import { sensorActions } from '../lib/sensor-actions'
+import { useSensorActionPerms } from '../lib/use-sensor-action-perms'
 
 const sensorId = (s: Sensor) => s.id
 
@@ -181,16 +177,9 @@ export function SensorsSection({
   const [pairDialogOpen, setPairDialogOpen] = useState(false)
   const [editDialogOpen, setEditDialogOpen] = useState(false)
   const [regenerateKeyDialogOpen, setRegenerateKeyDialogOpen] = useState(false)
-  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
-  const [bulkDeleteDialogOpen, setBulkDeleteDialogOpen] = useState(false)
-  const [bulkDisableDialogOpen, setBulkDisableDialogOpen] = useState(false)
-  const [isBulkDisabling, setIsBulkDisabling] = useState(false)
-  const [revokeDialogOpen, setRevokeDialogOpen] = useState(false)
-  // The sensor waiting for a disable confirmation.
-  const [pendingDisable, setPendingDisable] = useState<Sensor | null>(null)
+  // Pause, Remove and Delete for good are asked by one set of dialogs.
+  const [lifecycle, setLifecycle] = useState<SensorLifecycleAction | null>(null)
   const { t } = useTranslation()
-  const deleteConsequences = useSensorDeleteConsequences()
-  const bulkDeleteConsequences = useSensorDeleteConsequences(true)
   const title = titleProp ?? t('sensors.list.title')
   const description = descriptionProp ?? t('sensors.list.description')
   const [detailSheetOpen, setDetailSheetOpen] = useState(false)
@@ -230,7 +219,6 @@ export function SensorsSection({
 
   const canReadZones = useHasPermission(Permission.ScanZonesRead)
   const canWriteSensors = useHasPermission(Permission.SensorsWrite)
-  const canDeleteSensors = useHasPermission(Permission.SensorsDelete)
   const canReadSensors = useHasPermission(Permission.SensorsRead)
   // Grant flags on the list (RFC-052): legacy broad grants and New sensors.
   const { data: grantSummaries } = useSensorGrantSummaries(canReadSensors)
@@ -315,7 +303,7 @@ export function SensorsSection({
     (next: FleetFilters) => {
       clearLegacy()
       setRoleParam(next.roles)
-      setStateParam(next.states)
+      setStateParam(nextStateFilter(filters.states, next.states))
       setVersionParam(next.versions)
       setExecParam(next.modes)
       setProtocolParam(next.protocols)
@@ -325,6 +313,7 @@ export function SensorsSection({
       setCleanupParam(next.cleanup ? '1' : '')
     },
     [
+      filters.states,
       clearLegacy,
       setRoleParam,
       setStateParam,
@@ -349,16 +338,24 @@ export function SensorsSection({
   // API data: the whole fleet (every page), refreshed every 15s.
   const { data: sensorsData, error, isLoading, mutate } = useAllSensors()
   const sensors: Sensor[] = useMemo(() => sensorsData?.items ?? [], [sensorsData?.items])
-  // The names behind the selected ids on screen, for the bulk delete sample.
-  const selectedNames = useMemo(() => {
+  // Removed sensors are not in the fleet: they are read when their filter is on.
+  const showRemoved = filters.states.includes('revoked')
+  const removedRead = useRemovedSensors(showRemoved)
+  const removedSensors = useMemo(() => {
+    const q = filters.q.trim().toLowerCase()
+    return (removedRead.data?.items ?? []).filter(
+      (s) =>
+        !q || [s.name, s.hostname, s.ip_address].some((v) => (v ?? '').toLowerCase().includes(q))
+    )
+  }, [removedRead.data?.items, filters.q])
+  // What Pause and Remove in the bulk bar apply to, among the selected.
+  const actionPerms = useSensorActionPerms()
+  const selected = useMemo(() => {
     const picked = new Set(selectedIds)
-    return sensors.filter((s) => picked.has(s.id)).map((s) => s.name)
+    return sensors.filter((s) => picked.has(s.id))
   }, [sensors, selectedIds])
-  // The selected sensors Disable applies to (only active ones can be disabled).
-  const selectedActive = useMemo(() => {
-    const picked = new Set(selectedIds)
-    return sensors.filter((s) => picked.has(s.id) && s.status === 'active')
-  }, [sensors, selectedIds])
+  const toPause = selected.filter((s) => sensorActions(s, actionPerms).pause)
+  const toRemove = selected.filter((s) => sensorActions(s, actionPerms).remove)
   const [updatedAt, setUpdatedAt] = useState<number | null>(null)
   useEffect(() => {
     if (sensorsData) setUpdatedAt(Date.now())
@@ -408,11 +405,8 @@ export function SensorsSection({
   // Mutations. Each takes the target sensor's id when triggered: the row
   // handlers below select a sensor and trigger in the same call, so a hook
   // bound to `selectedSensor` would act on the previously selected one.
-  const { trigger: deleteSensorTrigger, isMutating: isDeleting } = useDeleteSensor()
-  const { trigger: bulkDeleteSensorsTrigger, isMutating: isBulkDeleting } = useBulkDeleteSensors()
   const { trigger: activateSensorTrigger } = useActivateSensor()
-  const { trigger: deactivateSensorTrigger, isMutating: isDisabling } = useDeactivateSensor()
-  const { trigger: revokeSensorTrigger } = useRevokeSensor()
+  const { trigger: resumeSensorTrigger } = useResumeSensor()
 
   // The tenant's own sensors: the API never lists a platform sensor.
   const scopedSensors = sensors
@@ -528,139 +522,46 @@ export function SensorsSection({
   }, [])
 
   const handleDeleteClick = useCallback((sensor: Sensor) => {
-    setSelectedSensor(sensor)
     setDetailSheetOpen(false)
-    setDeleteDialogOpen(true)
+    setLifecycle({ kind: 'delete', sensor })
   }, [])
 
-  const handleDeleteConfirm = useCallback(async () => {
-    if (!selectedSensor) return
-    try {
-      await deleteSensorTrigger(selectedSensor.id)
-      toast.success(t('sensors.list.toast.deleted', undefined, { name: selectedSensor.name }))
-      await invalidateSensorsCache()
-      setDeleteDialogOpen(false)
-      setSelectedSensor(null)
-    } catch (err) {
-      toast.error(getErrorMessage(err, t('sensors.list.toast.deleteFailed')))
-    }
-  }, [selectedSensor, deleteSensorTrigger, t])
-
-  const handleBulkDeleteConfirm = useCallback(async () => {
-    if (selectedIds.length === 0) return
-
-    try {
-      const results = await bulkDeleteSensorsTrigger(selectedIds)
-      const successCount = results?.filter((r) => r.success).length || 0
-      const failCount = results?.filter((r) => !r.success).length || 0
-
-      if (failCount === 0) {
-        toast.success(t('sensors.list.toast.bulkDeleted', undefined, { count: successCount }))
-      } else if (successCount > 0) {
-        toast.warning(
-          t('sensors.list.toast.bulkPartial', undefined, {
-            success: successCount,
-            failed: failCount,
-          })
-        )
-      } else {
-        toast.error(t('sensors.list.toast.bulkDeleteFailed'))
-      }
-
-      await invalidateSensorsCache()
-      setBulkDeleteDialogOpen(false)
-      clearSelection()
-    } catch (err) {
-      toast.error(getErrorMessage(err, t('sensors.list.toast.bulkDeleteFailed')))
-    }
-  }, [selectedIds, bulkDeleteSensorsTrigger, clearSelection, t])
-
-  const handleBulkDisableConfirm = useCallback(async () => {
-    if (selectedActive.length === 0) return
-    setIsBulkDisabling(true)
-    let ok = 0
-    let failed = 0
-    // One at a time, as bulk delete does: a fleet is small and each write is audited.
-    for (const s of selectedActive) {
-      try {
-        await deactivateSensorTrigger(s.id)
-        ok++
-      } catch {
-        failed++
-      }
-    }
-    setIsBulkDisabling(false)
-    if (failed === 0) {
-      toast.success(t('sensors.list.toast.bulkDisabled', undefined, { count: ok }))
-    } else if (ok > 0) {
-      toast.warning(t('sensors.list.toast.bulkDisablePartial', undefined, { success: ok, failed }))
-    } else {
-      toast.error(t('sensors.list.toast.disableFailed'))
-    }
-    await invalidateSensorsCache()
-    setBulkDisableDialogOpen(false)
-    clearSelection()
-  }, [selectedActive, deactivateSensorTrigger, clearSelection, t])
-
+  // Resume covers a sensor disabled before pausing existed, which is activated.
   const handleActivateSensor = useCallback(
     async (sensor: Sensor) => {
       setSelectedSensor(sensor)
       try {
-        const updatedSensor = await activateSensorTrigger(sensor.id)
-        toast.success(t('sensors.list.toast.enabled', undefined, { name: sensor.name }))
+        const updatedSensor = sensor.paused_at
+          ? await resumeSensorTrigger(sensor.id)
+          : await activateSensorTrigger(sensor.id)
+        toast.success(t('sensors.list.toast.resumed', undefined, { name: sensor.name }))
         await invalidateSensorsCache()
         if (updatedSensor) setSelectedSensor(updatedSensor)
       } catch (err) {
-        toast.error(getErrorMessage(err, t('sensors.list.toast.enableFailed')))
+        toast.error(getErrorMessage(err, t('sensors.list.toast.resumeFailed')))
       }
     },
-    [activateSensorTrigger, t]
+    [activateSensorTrigger, resumeSensorTrigger, t]
   )
 
-  const handleDeactivateSensor = useCallback(
-    async (sensor: Sensor) => {
-      setSelectedSensor(sensor)
-      try {
-        const updatedSensor = await deactivateSensorTrigger(sensor.id)
-        toast.success(t('sensors.list.toast.disabled', undefined, { name: sensor.name }))
-        setPendingDisable(null)
-        await invalidateSensorsCache()
-        if (updatedSensor) setSelectedSensor(updatedSensor)
-      } catch (err) {
-        toast.error(getErrorMessage(err, t('sensors.list.toast.disableFailed')))
-      }
+  const requestPauseSensor = useCallback((sensor: Sensor) => {
+    setDetailSheetOpen(false)
+    setLifecycle({ kind: 'pause', sensors: [sensor] })
+  }, [])
+
+  const requestRemoveSensor = useCallback((sensor: Sensor) => {
+    setDetailSheetOpen(false)
+    setLifecycle({ kind: 'remove', sensors: [sensor] })
+  }, [])
+
+  const handleLifecycleDone = useCallback(
+    (kind: SensorLifecycleAction['kind'], ids: string[]) => {
+      // The drawer's copy of a removed or deleted sensor is out of date.
+      setSelectedSensor((s) => (s && kind !== 'pause' && ids.includes(s.id) ? null : s))
+      clearSelection()
     },
-    [deactivateSensorTrigger, t]
+    [clearSelection]
   )
-
-  const requestDeactivateSensor = useCallback((sensor: Sensor) => {
-    setDetailSheetOpen(false)
-    setPendingDisable(sensor)
-  }, [])
-
-  const handleRevokeSensor = useCallback((sensor: Sensor) => {
-    setSelectedSensor(sensor)
-    setDetailSheetOpen(false)
-    setRevokeDialogOpen(true)
-  }, [])
-
-  const [isRevoking, setIsRevoking] = useState(false)
-
-  const handleRevokeConfirm = useCallback(async () => {
-    if (!selectedSensor) return
-    setIsRevoking(true)
-    try {
-      const updatedSensor = await revokeSensorTrigger(selectedSensor.id)
-      toast.success(t('sensors.list.toast.revoked', undefined, { name: selectedSensor.name }))
-      await invalidateSensorsCache()
-      setRevokeDialogOpen(false)
-      if (updatedSensor) setSelectedSensor(updatedSensor)
-    } catch (err) {
-      toast.error(getErrorMessage(err, t('sensors.list.toast.revokeFailed')))
-    } finally {
-      setIsRevoking(false)
-    }
-  }, [selectedSensor, revokeSensorTrigger, t])
 
   const handleExport = useCallback(() => {
     exportToCsv(
@@ -897,11 +798,12 @@ export function SensorsSection({
     />
   )
 
-  // The bulk bar: Disable direct, Delete under More. Each shows only with its
+  // The bulk bar: Pause direct, Remove under More. Each shows only with its
   // permission (the API checks again); with neither there is no checkbox
-  // column. Both open the page's own confirmation.
+  // column. Both ask through the same dialogs as one sensor.
+  const canRemoveSensors = canWriteSensors || actionPerms.revoke
   const sensorsBulk: DataTableBulk<Sensor> | undefined =
-    canWriteSensors || canDeleteSensors
+    canWriteSensors || canRemoveSensors
       ? {
           rowLabel: (s) => s.name,
           checkboxLabel: (s) =>
@@ -911,24 +813,25 @@ export function SensorsSection({
             <Button
               variant="ghost"
               size="sm"
-              disabled={selectedActive.length === 0}
-              onClick={() => setBulkDisableDialogOpen(true)}
+              disabled={toPause.length === 0}
+              onClick={() => setLifecycle({ kind: 'pause', sensors: toPause })}
             >
-              <PowerOff aria-hidden />
-              {t('confirm.disable', 'Disable')}
+              <Pause aria-hidden />
+              {t('sensors.table.action.pause')}
             </Button>
           ) : null,
-          more: canDeleteSensors
-            ? [
-                {
-                  id: 'delete',
-                  label: t('confirm.delete', 'Delete'),
-                  icon: Trash2,
-                  destructive: true,
-                  onSelect: () => setBulkDeleteDialogOpen(true),
-                },
-              ]
-            : [],
+          more:
+            canRemoveSensors && toRemove.length > 0
+              ? [
+                  {
+                    id: 'remove',
+                    label: t('sensors.table.action.remove'),
+                    icon: Ban,
+                    destructive: true,
+                    onSelect: () => setLifecycle({ kind: 'remove', sensors: toRemove }),
+                  },
+                ]
+              : [],
           onSelectionChange: (selection) =>
             setSelectedIds(selection?.kind === 'ids' ? selection.rows.map((s) => s.id) : []),
         }
@@ -944,7 +847,9 @@ export function SensorsSection({
   const viewKey = JSON.stringify([filters, groupBy])
   const heldRows = useHeldRows(filteredSensors, sensorId, viewKey)
 
-  const fleetEmpty = inlineInstall || (!isLoading && !error && scopedSensors.length === 0)
+  const removedCount = tenantSensorStats?.by_status?.revoked ?? 0
+  const fleetEmpty =
+    inlineInstall || (!showRemoved && !isLoading && !error && scopedSensors.length === 0)
   const noAccess = accessStateOf(error) === 'no_access'
   const narrowed = filterCount > 0 || searchQuery.trim() !== ''
 
@@ -1017,18 +922,30 @@ export function SensorsSection({
     )
   } else if (noAccess) {
     body = <NoAccessState title={t('sensors.list.subject', 'the sensors list')} />
+  } else if (showRemoved) {
+    body = (
+      <RemovedSensorsList
+        now={now}
+        sensors={removedSensors}
+        zones={zones}
+        isLoading={removedRead.isLoading}
+        error={removedRead.error}
+        onRetry={() => void removedRead.mutate()}
+        onView={handleViewSensor}
+        onDelete={handleDeleteClick}
+        toolbarBelow={chipsRow}
+      />
+    )
   } else {
     body = (
       <SensorTable
         sensors={heldRows.rows}
         grants={grants}
         onViewSensor={handleViewSensor}
-        onEditSensor={handleEditSensor}
         onActivateSensor={handleActivateSensor}
-        onDeactivateSensor={requestDeactivateSensor}
+        onDeactivateSensor={requestPauseSensor}
         onDeleteSensor={handleDeleteClick}
-        onRegenerateKey={handleRegenerateKey}
-        onRevokeSensor={handleRevokeSensor}
+        onRevokeSensor={requestRemoveSensor}
         bulk={sensorsBulk}
         selectMode={phoneSelect.selectMode}
         resetSelectionKey={selectionEpoch}
@@ -1066,18 +983,20 @@ export function SensorsSection({
     )
   }
 
+  const listedCount = showRemoved ? removedSensors.length : filteredSensors.length
+
   const titleRow = (
     <ListTitleRow
       title={viewTitle}
       count={
         <ListCount
-          total={filteredSensors.length}
-          loading={!sensorsData}
-          failed={!!error && 'said-below'}
+          total={listedCount}
+          loading={showRemoved ? !removedRead.data : !sensorsData}
+          failed={!!(showRemoved ? removedRead.error : error) && 'said-below'}
           label={t(
-            filteredSensors.length === 1 ? 'sensors.list.count.one' : 'sensors.list.count.other',
+            listedCount === 1 ? 'sensors.list.count.one' : 'sensors.list.count.other',
             undefined,
-            { count: filteredSensors.length }
+            { count: listedCount }
           )}
         />
       }
@@ -1228,7 +1147,17 @@ export function SensorsSection({
             {...heldRows.bind}
           >
             {body}
-            {!fleetEmpty && !error && !isLoading && (
+            {/* With nothing left in use, the removed ones are still reachable. */}
+            {fleetEmpty && removedCount > 0 && (
+              <Button
+                variant="link"
+                className="h-auto px-0"
+                onClick={() => setFilters({ ...EMPTY_FLEET_FILTERS, states: ['revoked'] })}
+              >
+                {t('sensors.removed.countLink', undefined, { count: removedCount })}
+              </Button>
+            )}
+            {!showRemoved && !fleetEmpty && !error && !isLoading && (
               <SensorStateLegend offlineAfter={secondsLabel(offlineAfter)} />
             )}
           </div>
@@ -1284,7 +1213,8 @@ export function SensorsSection({
             onOpenChange={setEditDialogOpen}
             sensor={selectedSensor}
             onSuccess={() => void mutate()}
-            onDeleted={() => setSelectedSensor(null)}
+            onRemove={requestRemoveSensor}
+            onDeleteForGood={handleDeleteClick}
           />
 
           <RegenerateKeyDialog
@@ -1305,134 +1235,21 @@ export function SensorsSection({
             onRegenerateKey={handleRegenerateKey}
             onDelete={handleDeleteClick}
             onActivate={handleActivateSensor}
-            onDeactivate={requestDeactivateSensor}
-            onRevoke={handleRevokeSensor}
+            onDeactivate={requestPauseSensor}
+            onRevoke={requestRemoveSensor}
           />
         </>
       )}
 
-      {/* Delete Confirmation: the sensor's key stops working, so type its name. */}
-      <ConfirmDialog
-        open={deleteDialogOpen}
-        onOpenChange={setDeleteDialogOpen}
-        title={t('confirm.sensor.deleteTitle', 'Delete the sensor {name}?', {
-          name: selectedSensor?.name ?? '',
-        })}
-        desc={t('confirm.sensor.deleteDesc', 'This cannot be undone.')}
-        consequences={deleteConsequences}
-        confirmText={
-          isDeleting ? t('confirm.deleting', 'Deleting…') : t('confirm.delete', 'Delete')
-        }
-        destructive
-        isLoading={isDeleting}
-        typeToConfirm={selectedSensor?.name}
-        handleConfirm={handleDeleteConfirm}
-      >
-        <RemoveSensorProgram />
-      </ConfirmDialog>
-
-      {/* Bulk Delete Confirmation: type the count. */}
-      <ConfirmDialog
-        open={bulkDeleteDialogOpen}
-        onOpenChange={setBulkDeleteDialogOpen}
-        title={
-          selectedIds.length === 1
-            ? t('confirm.sensor.bulkDeleteTitleOne', 'Delete 1 sensor?')
-            : t('confirm.sensor.bulkDeleteTitle', 'Delete {count} sensors?', {
-                count: selectedIds.length,
-              })
-        }
-        desc={t('confirm.sensor.bulkDeleteDesc', 'This cannot be undone.')}
-        consequences={bulkDeleteConsequences}
-        confirmText={
-          isBulkDeleting
-            ? t('confirm.deleting', 'Deleting…')
-            : selectedIds.length === 1
-              ? t('confirm.sensor.bulkDeleteBtnOne')
-              : t('confirm.sensor.bulkDeleteBtn', undefined, { count: selectedIds.length })
-        }
-        destructive
-        isLoading={isBulkDeleting}
-        typeToConfirm={irreversibleTypeToConfirm(selectedNames)}
-        handleConfirm={handleBulkDeleteConfirm}
-      >
-        <ConfirmSample names={selectedNames} total={selectedIds.length} />
-        <RemoveSensorProgram many />
-      </ConfirmDialog>
-
-      {/* Bulk disable: reversible, applies to the selected active sensors. */}
-      <ConfirmDialog
-        open={bulkDisableDialogOpen}
-        onOpenChange={setBulkDisableDialogOpen}
-        destructive
-        title={t('confirm.sensor.bulkDisableTitle', undefined, { count: selectedActive.length })}
-        desc={t('confirm.sensor.bulkDisableDesc')}
-        confirmText={t('confirm.disable', 'Disable')}
-        isLoading={isBulkDisabling}
-        handleConfirm={handleBulkDisableConfirm}
-      >
-        <ConfirmSample names={selectedActive.map((s) => s.name)} total={selectedActive.length} />
-      </ConfirmDialog>
-
-      {/* Disable: reversible, the sensor stops claiming jobs until enabled. */}
-      <ConfirmDialog
-        open={pendingDisable !== null}
-        onOpenChange={(open) => !open && setPendingDisable(null)}
-        destructive
-        title={t('confirm.sensor.disableTitle', 'Disable the sensor {name}?', {
-          name: pendingDisable?.name ?? '',
-        })}
-        desc={t(
-          'confirm.sensor.disableDesc',
-          'It stops claiming new jobs until you enable it again. Its key and history are kept.'
-        )}
-        confirmText={t('confirm.disable', 'Disable')}
-        isLoading={isDisabling}
-        handleConfirm={() => (pendingDisable ? handleDeactivateSensor(pendingDisable) : undefined)}
+      <SensorLifecycleDialogs
+        action={lifecycle}
+        onActionChange={setLifecycle}
+        fleet={scopedSensors}
+        zones={zones}
+        now={now}
+        thresholds={thresholds}
+        onDone={handleLifecycleDone}
       />
-
-      {/* Revoke Confirmation: permanent, so type the name. */}
-      <ConfirmDialog
-        open={revokeDialogOpen}
-        onOpenChange={setRevokeDialogOpen}
-        destructive
-        title={t('confirm.sensor.revokeTitle', 'Revoke the sensor {name}?', {
-          name: selectedSensor?.name ?? '',
-        })}
-        desc={t(
-          'confirm.sensor.revokeDesc',
-          'It loses access at once and for good: its key is revoked and it cannot be re-enabled. To use the machine again, enroll a new sensor. This cannot be undone.'
-        )}
-        confirmText={
-          isRevoking ? (
-            <>
-              <Loader2 className="me-2 h-4 w-4 animate-spin" />
-              {t('confirm.revoking', 'Revoking…')}
-            </>
-          ) : (
-            t('confirm.revoke', 'Revoke')
-          )
-        }
-        isLoading={isRevoking}
-        typeToConfirm={selectedSensor?.name}
-        handleConfirm={handleRevokeConfirm}
-      >
-        <p className="text-sm text-muted-foreground">
-          {t('confirm.sensor.revokeDisableHint', 'For a temporary stop, disable it instead.')}{' '}
-          <Button
-            variant="link"
-            size="sm"
-            className="h-auto p-0"
-            disabled={isRevoking}
-            onClick={() => {
-              setRevokeDialogOpen(false)
-              if (selectedSensor) setPendingDisable(selectedSensor)
-            }}
-          >
-            {t('confirm.sensor.disableInstead', 'Disable instead')}
-          </Button>
-        </p>
-      </ConfirmDialog>
     </PageStack>
   )
 }

@@ -209,6 +209,13 @@ type Sensor struct {
 	PausedBy     *shared.ID
 	PausedByName string
 
+	// When a removed (revoked) sensor was removed and by whom; nil for one
+	// removed before this was recorded. RevokedByName is empty when the
+	// person is gone.
+	RevokedAt     *time.Time
+	RevokedBy     *shared.ID
+	RevokedByName string
+
 	// The current manifest (RFC-033, manifest.go): its digest, when it
 	// became current and where it came from (ManifestSourceSensor or
 	// ManifestSourceHeartbeat). "" / nil before the first one.

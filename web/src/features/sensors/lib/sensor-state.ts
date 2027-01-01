@@ -149,7 +149,11 @@ export const SENSOR_STATE_META: Record<
     description: 'No heartbeat yet. Run its install command on the host.',
   },
   disabled: { label: 'Disabled', tone: 'muted', description: 'Disabled by an admin.' },
-  revoked: { label: 'Revoked', tone: 'muted', description: 'Access revoked for good.' },
+  revoked: {
+    label: 'Removed',
+    tone: 'muted',
+    description: 'Removed for good. Its key can never be used again.',
+  },
 }
 
 /** The label of a state; with `tr`, from the catalog (sensors.state.<state>.label). */

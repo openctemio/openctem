@@ -317,14 +317,44 @@ describe('SensorDetailSheet', () => {
       expect(h.onRegenerateKey).toHaveBeenCalledWith(expect.objectContaining({ id: 's1' }))
     })
 
-    it('the menu holds Disable, Revoke and Delete', async () => {
+    it('the menu holds Pause and Remove, and no delete for a sensor in use', async () => {
       perms.granted.add('sensors:write').add('sensors:delete')
       const h = open()
       await userEvent.click(screen.getByRole('button', { name: 'More actions' }))
-      expect(await screen.findByRole('menuitem', { name: /Disable/ })).toBeInTheDocument()
-      expect(screen.getByRole('menuitem', { name: /Revoke access/ })).toBeInTheDocument()
-      await userEvent.click(screen.getByRole('menuitem', { name: /Delete/ }))
-      // The page asks for confirmation before anything is deleted.
+      expect(await screen.findByRole('menuitem', { name: /Pause…/ })).toBeInTheDocument()
+      expect(screen.queryByRole('menuitem', { name: /Delete/ })).toBeNull()
+      await userEvent.click(screen.getByRole('menuitem', { name: /Remove…/ }))
+      expect(h.onRevoke).toHaveBeenCalledWith(expect.objectContaining({ id: 's1' }))
+    })
+
+    it('a paused sensor says until when, who and why, and offers Resume', async () => {
+      perms.granted.add('sensors:write')
+      const onActivate = vi.fn()
+      open({
+        sensor: {
+          ...healthy,
+          paused_at: new Date(now).toISOString(),
+          paused_until: '2099-11-02T09:00:00Z',
+          paused_by_name: 'Sam Doe',
+          pause_reason: 'Disk swap',
+        },
+        onActivate,
+      })
+      expect(screen.getByText(/Paused until .*2099/)).toBeInTheDocument()
+      expect(screen.getByText(/Sam Doe/)).toBeInTheDocument()
+      expect(screen.getByText('Disk swap')).toBeInTheDocument()
+      await userEvent.click(screen.getByRole('button', { name: 'More actions' }))
+      expect(screen.queryByRole('menuitem', { name: /Pause…/ })).toBeNull()
+      await userEvent.click(await screen.findByRole('menuitem', { name: /Resume/ }))
+      expect(onActivate).toHaveBeenCalled()
+    })
+
+    it('a removed sensor can be deleted for good, and nothing else', async () => {
+      perms.granted.add('sensors:write').add('sensors:delete')
+      const h = open({ sensor: { ...healthy, status: 'revoked' } })
+      await userEvent.click(screen.getByRole('button', { name: 'More actions' }))
+      expect(screen.queryByRole('menuitem', { name: /Remove…|Pause…/ })).toBeNull()
+      await userEvent.click(await screen.findByRole('menuitem', { name: /Delete for good…/ }))
       expect(h.onDelete).toHaveBeenCalledWith(expect.objectContaining({ id: 's1' }))
     })
 
@@ -338,7 +368,7 @@ describe('SensorDetailSheet', () => {
 
     it('a member sees a lock hint, no key or lifecycle actions, and never a plan message', () => {
       open()
-      expect(screen.getByText('Editing, keys and disabling need an admin')).toBeInTheDocument()
+      expect(screen.getByText('Editing, keys and pausing need an admin')).toBeInTheDocument()
       expect(screen.queryByRole('button', { name: 'More actions' })).toBeNull()
       expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull()
       expect(screen.queryByRole('button', { name: 'Rotate key' })).toBeNull()

@@ -12,8 +12,6 @@ globalThis.ResizeObserver ??= class {
 
 const api = vi.hoisted(() => ({
   update: vi.fn(async () => ({})),
-  revoke: vi.fn(async () => ({})),
-  remove: vi.fn(async () => undefined),
   assign: vi.fn(async () => ({})),
   unassign: vi.fn(async () => undefined),
   zones: { value: [] as unknown[] },
@@ -37,8 +35,6 @@ vi.mock('@/lib/permissions', () => ({
 }))
 vi.mock('@/lib/api/sensor-hooks', () => ({
   useUpdateSensor: () => ({ trigger: api.update, isMutating: false }),
-  useRevokeSensor: () => ({ trigger: api.revoke, isMutating: false }),
-  useDeleteSensor: () => ({ trigger: api.remove, isMutating: false }),
   invalidateSensorsCache: vi.fn(async () => undefined),
 }))
 vi.mock('@/lib/api/scan-zone-hooks', () => ({
@@ -91,13 +87,28 @@ const sensor: Sensor = {
 }
 
 function renderDialog(s: Partial<Sensor> = {}, onOpenChange = vi.fn()) {
-  render(<EditSensorDialog open onOpenChange={onOpenChange} sensor={{ ...sensor, ...s }} />)
-  return { onOpenChange, dialog: screen.getByRole('dialog', { name: 'Edit sensor' }) }
+  const onRemove = vi.fn()
+  const onDeleteForGood = vi.fn()
+  render(
+    <EditSensorDialog
+      open
+      onOpenChange={onOpenChange}
+      sensor={{ ...sensor, ...s }}
+      onRemove={onRemove}
+      onDeleteForGood={onDeleteForGood}
+    />
+  )
+  return {
+    onOpenChange,
+    onRemove,
+    onDeleteForGood,
+    dialog: screen.getByRole('dialog', { name: 'Edit sensor' }),
+  }
 }
 
 describe('EditSensorDialog', () => {
   beforeEach(() => {
-    for (const f of [api.update, api.revoke, api.remove, api.assign, api.unassign]) f.mockClear()
+    for (const f of [api.update, api.assign, api.unassign]) f.mockClear()
     perms.granted = new Set(['sensors:delete', 'sensors:write'])
     api.zones.value = []
   })
@@ -111,9 +122,9 @@ describe('EditSensorDialog', () => {
     expect(name.selectionEnd).toBe(name.value.length)
   })
 
-  it('has an Enabled switch and no Revoked status option', () => {
+  it('has no status control: pausing and removing are their own actions', () => {
     const { dialog } = renderDialog()
-    expect(within(dialog).getByRole('switch', { name: 'Enabled' })).toBeChecked()
+    expect(within(dialog).queryByRole('switch', { name: 'Enabled' })).toBeNull()
     expect(within(dialog).queryByRole('radio', { name: /revoked/i })).not.toBeInTheDocument()
     expect(within(dialog).queryByText('Revoked')).not.toBeInTheDocument()
     // Execution mode is information, not a choice.
@@ -137,10 +148,10 @@ describe('EditSensorDialog', () => {
     const save = within(dialog).getByRole('button', { name: 'Save changes' })
     expect(save).toBeDisabled()
 
-    await user.click(within(dialog).getByRole('switch', { name: 'Enabled' }))
+    await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), '-a')
     expect(save).toBeEnabled()
     await user.click(save)
-    expect(api.update).toHaveBeenCalledWith({ status: 'disabled' })
+    expect(api.update).toHaveBeenCalledWith({ name: expect.stringMatching(/-a$/) })
     expect(onOpenChange).toHaveBeenCalledWith(false)
   })
 
@@ -160,58 +171,31 @@ describe('EditSensorDialog', () => {
     expect(within(dialog).getByText('Never connected')).toBeInTheDocument()
   })
 
-  it('revoke asks for the sensor name before it does anything', async () => {
+  it('hands Remove to the page, which owns the dialog', async () => {
     const user = userEvent.setup()
-    const { dialog } = renderDialog()
-    await user.click(within(dialog).getByRole('button', { name: 'Revoke' }))
-
-    const confirm = screen.getByRole('alertdialog', { name: 'Revoke the sensor sensor-docker-01?' })
-    const go = within(confirm).getByRole('button', { name: 'Revoke' })
-    expect(go).toBeDisabled()
-    await user.type(within(confirm).getByRole('textbox'), 'sensor-docker')
-    expect(go).toBeDisabled()
-    await user.type(within(confirm).getByRole('textbox'), '-01')
-    expect(go).toBeEnabled()
-    await user.click(within(confirm).getByRole('button', { name: 'Cancel' }))
-    expect(api.revoke).not.toHaveBeenCalled()
-
-    await user.click(within(dialog).getByRole('button', { name: 'Revoke' }))
-    const again = screen.getByRole('alertdialog', { name: 'Revoke the sensor sensor-docker-01?' })
-    await user.type(within(again).getByRole('textbox'), 'sensor-docker-01')
-    await user.click(within(again).getByRole('button', { name: 'Revoke' }))
-    expect(api.revoke).toHaveBeenCalledWith('s1')
+    const { dialog, onRemove } = renderDialog()
+    await user.click(within(dialog).getByRole('button', { name: 'Remove' }))
+    expect(onRemove).toHaveBeenCalledWith(expect.objectContaining({ id: 's1' }))
+    // A sensor in use is never deleted from here.
+    expect(within(dialog).queryByRole('button', { name: 'Delete for good' })).toBeNull()
   })
 
-  it('delete also asks for the name', async () => {
-    const user = userEvent.setup()
-    const { dialog } = renderDialog()
-    await user.click(within(dialog).getByRole('button', { name: 'Delete' }))
-    const confirm = screen.getByRole('alertdialog', { name: 'Delete the sensor sensor-docker-01?' })
-    expect(within(confirm).getByRole('button', { name: 'Delete' })).toBeDisabled()
-    // Deleting it here does not stop it on its host.
-    expect(
-      within(confirm).getByText(/keeps running on its host until you run this there/)
-    ).toBeInTheDocument()
-    expect(within(confirm).getByRole('region', { name: 'Remove command' })).toHaveTextContent(
-      'docker rm -f openctem-sensor'
-    )
-  })
-
-  it('hides the danger zone without the delete permission', () => {
+  it('hides the danger zone without the permissions', () => {
     perms.granted = new Set()
     const { dialog } = renderDialog()
     expect(within(dialog).queryByText('Danger zone')).toBeNull()
-    expect(within(dialog).queryByRole('button', { name: 'Revoke' })).toBeNull()
+    expect(within(dialog).queryByRole('button', { name: 'Remove' })).toBeNull()
   })
 
-  it('a revoked sensor shows a notice instead of the form, and can still be deleted', () => {
-    const { dialog } = renderDialog({ status: 'revoked' })
-    expect(within(dialog).getByText('This sensor is revoked')).toBeInTheDocument()
+  it('a removed sensor shows a notice instead of the form, and can be deleted for good', async () => {
+    const { dialog, onDeleteForGood } = renderDialog({ status: 'revoked' })
+    expect(within(dialog).getByText('This sensor is removed')).toBeInTheDocument()
     expect(within(dialog).queryByRole('textbox', { name: 'Name' })).toBeNull()
     expect(within(dialog).queryByRole('switch')).toBeNull()
-    expect(within(dialog).queryByRole('button', { name: 'Revoke' })).toBeNull()
-    expect(within(dialog).getByRole('button', { name: 'Delete' })).toBeInTheDocument()
+    expect(within(dialog).queryByRole('button', { name: 'Remove' })).toBeNull()
     expect(within(dialog).queryByRole('button', { name: 'Save changes' })).toBeNull()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete for good' }))
+    expect(onDeleteForGood).toHaveBeenCalled()
   })
 
   it('closes at once on Cancel, with unsaved changes too', async () => {

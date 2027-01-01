@@ -24,3 +24,19 @@ func TestSensorResponse_PausedByNameHidesAddress(t *testing.T) {
 		}
 	}
 }
+
+// The same for who removed, shown in the list of removed sensors.
+func TestSensorResponse_RemovedByNameHidesAddress(t *testing.T) {
+	now := time.Now()
+	for stored, want := range map[string]string{
+		"jane.doe@example.com": "jane.doe",
+		"Jane Doe":             "Jane Doe",
+		"":                     "",
+	} {
+		tenant := shared.NewID()
+		a := &sensor.Sensor{TenantID: &tenant, RevokedAt: &now, RevokedByName: stored}
+		if got := sensorResponseAt(a, sensor.HealthPolicy{}, now).RemovedByName; got != want {
+			t.Errorf("stored %q: removed_by_name %q, want %q", stored, got, want)
+		}
+	}
+}

@@ -27,9 +27,8 @@ vi.mock('@/context/tenant-provider', () => ({
 
 import {
   useActivateSensor,
-  useDeactivateSensor,
   useRevokeSensor,
-  useDeleteSensor,
+  useDeleteRemovedSensor,
   useRegenerateSensorKey,
 } from '../sensor-hooks'
 import { useSetDefaultScanProfile } from '../scan-profile-hooks'
@@ -62,7 +61,6 @@ describe('row-action mutations target the id passed to trigger()', () => {
 
   it.each([
     ['activate sensor', useActivateSensor, sensorEndpoints.activate],
-    ['deactivate sensor', useDeactivateSensor, sensorEndpoints.deactivate],
     ['revoke sensor', useRevokeSensor, sensorEndpoints.revoke],
     ['regenerate sensor key', useRegenerateSensorKey, sensorEndpoints.regenerateKey],
     ['set default scan profile', useSetDefaultScanProfile, scanProfileEndpoints.setDefault],
@@ -76,8 +74,10 @@ describe('row-action mutations target the id passed to trigger()', () => {
     expect(urls(post)).toEqual([url('row-a'), url('row-b')])
   })
 
-  it('delete sensor', async () => {
-    await triggerBoth(useDeleteSensor as () => { trigger: Trigger })
-    expect(urls(del)).toEqual([sensorEndpoints.delete('row-a'), sensorEndpoints.delete('row-b')])
+  it('delete a removed sensor', async () => {
+    await triggerBoth(useDeleteRemovedSensor as () => { trigger: Trigger })
+    expect(urls(del)).toEqual(
+      ['row-a', 'row-b'].map((id) => `${sensorEndpoints.delete(id)}?require_removed=true`)
+    )
   })
 })
