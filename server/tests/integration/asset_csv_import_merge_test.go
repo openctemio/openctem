@@ -198,11 +198,11 @@ func TestAssetCSVImport_DataScope(t *testing.T) {
 	ctx := context.Background()
 	r.load(ctx, r.tenant, "name,type,description\nmine.scope.example.com,subdomain,\nhidden.scope.example.com,subdomain,secret words\n")
 	member := seedActUser(t, r.db)
-	seedActMember(t, r.db, r.tenant, member)
-	if _, err := r.db.ExecContext(ctx, `INSERT INTO asset_access_grants (tenant_id, asset_id, user_id) VALUES ($1, $2, $3)`,
-		r.tenant.String(), r.column(r.tenant, "mine.scope.example.com", "a.id"), member.String()); err != nil {
+	mine, err := shared.IDFromString(r.column(r.tenant, "mine.scope.example.com", "a.id"))
+	if err != nil {
 		t.Fatal(err)
 	}
+	grantScope(t, r.db, r.tenant, member, mine)
 	hidden := storedAssetRow(t, r.db, r.tenant, "hidden.scope.example.com")
 
 	res := r.load(asCaller(ctx, datascope.Caller{UserID: member.String()}), r.tenant,
@@ -227,8 +227,8 @@ func TestAssetCSVImport_Exclusions(t *testing.T) {
 	r := newCSVRig(t)
 	ctx := context.Background()
 	r.load(ctx, r.tenant, "name,type\nold.out.example.com,subdomain\n")
-	if _, err := r.db.ExecContext(ctx, `INSERT INTO scope_exclusions (tenant_id, exclusion_type, pattern, reason, status, approved_at)
-		VALUES ($1, 'domain', '*.out.example.com', 'test', 'active', now())`, r.tenant.String()); err != nil {
+	if _, err := r.db.ExecContext(ctx, `INSERT INTO scope_exclusions (tenant_id, exclusion_type, pattern, reason, status, approved_by, approved_at)
+		VALUES ($1, 'domain', '*.out.example.com', 'test', 'active', 'approver', now())`, r.tenant.String()); err != nil {
 		t.Fatal(err)
 	}
 	res := r.load(ctx, r.tenant, "name,type,description\nnew.out.example.com,subdomain,x\nold.out.example.com,subdomain,x\nin.example.com,subdomain,x\n")

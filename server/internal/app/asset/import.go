@@ -69,6 +69,8 @@ const (
 	maxImportRows = 100000
 	// importSourceName names this importer on what it records.
 	importSourceName = "csv"
+	// columnCriticality is the column, and the field a conflict names.
+	columnCriticality = "criticality"
 )
 
 // ImportConflict is a value of a row that differs from the stored one. The
@@ -359,7 +361,7 @@ func (run *csvImport) add(line int, record []string) {
 	}
 	a.ApplyResolvedType(resolved)
 	a.ClassifyService(a.Properties(), assetdom.KindSourceReported)
-	run.addCriticalityAndOwner(row, run.cell(record, "criticality"), run.cell(record, "owner"))
+	run.addCriticalityAndOwner(row, run.cell(record, columnCriticality), run.cell(record, "owner"))
 	now := time.Now().UTC()
 	a.SetDiscoveryInfo("import", importSourceName, &now)
 	row.excluded = run.excluded.ExcludedAsset(a)
@@ -567,7 +569,7 @@ func ignoredColumns(header []string) []string {
 	var ignored []string
 	for _, col := range header {
 		switch c := strings.ToLower(strings.TrimSpace(col)); c {
-		case "name", "type", "sub_type", "description", "tags", "properties", "criticality", "owner", "":
+		case "name", "type", "sub_type", "description", "tags", "properties", columnCriticality, "owner", "":
 		default:
 			ignored = append(ignored, c)
 		}

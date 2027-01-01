@@ -108,7 +108,7 @@ func (run *csvImport) diff(row *csvRow, stored *assetdom.Asset) rowChange {
 	run.diffTags(row, stored, &c)
 	if row.criticality != "" && row.criticality != stored.Criticality() {
 		// An asset always has a criticality, so there is nothing to fill.
-		run.conflict(row, "criticality")
+		run.conflict(row, columnCriticality)
 	}
 	if row.owner != "" && row.owner != stored.OwnerRef() {
 		if stored.OwnerRef() == "" {
