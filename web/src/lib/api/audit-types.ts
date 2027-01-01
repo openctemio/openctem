@@ -352,6 +352,9 @@ export interface AuditLog {
  * "SSO change requested"). Sentence case, like every console label.
  */
 const ACTION_LABEL_OVERRIDES: Record<string, string> = {
+  'ctem_cycle.profile_unlinked': 'Attacker profile removed from a CTEM cycle',
+  'ctem_cycle.profiles_linked': 'Attacker profiles linked to a CTEM cycle',
+  'ctem_cycle.updated': 'CTEM cycle edited',
   'asset_relationship.suggestion_dismissed': 'Relationship suggestion dismissed',
   'asset_relationship.suggestion_updated': 'Relationship suggestion type changed',
   'asset_relationship.suggestions_generated': 'Relationship suggestions generated',
