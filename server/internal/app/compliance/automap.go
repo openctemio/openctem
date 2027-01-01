@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"strings"
 
+	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
+	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
 	compliancedom "github.com/openctemio/openctem/server/pkg/domain/compliance"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
@@ -105,7 +107,7 @@ func owaspCategoriesForFinding(f *vulnerability.Finding) map[string]struct{} {
 // controls implied by its OWASP ids / CWEs, creating the finding→control
 // mappings that were previously only possible by hand. Idempotent: existing
 // mappings are left untouched and only newly-derived ones are returned.
-func (s *ComplianceService) AutoMapFinding(ctx context.Context, tenantID, findingID string) ([]*compliancedom.FindingControlMapping, error) {
+func (s *ComplianceService) AutoMapFinding(ctx context.Context, tenantID, findingID string, actx auditapp.AuditContext) ([]*compliancedom.FindingControlMapping, error) {
 	tid, err := shared.IDFromString(tenantID)
 	if err != nil {
 		return nil, fmt.Errorf("%w: invalid tenant id", shared.ErrValidation)
@@ -170,6 +172,7 @@ func (s *ComplianceService) AutoMapFinding(ctx context.Context, tenantID, findin
 		if cErr := s.mappingRepo.Create(ctx, m); cErr != nil {
 			return nil, cErr
 		}
+		s.recordMapping(ctx, actx, auditdom.ActionComplianceFindingMapped, m)
 		created = append(created, m)
 	}
 

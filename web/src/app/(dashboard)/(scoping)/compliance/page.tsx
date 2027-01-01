@@ -99,8 +99,8 @@ interface ControlRow {
   priority?: Priority // nobody chose one: none is shown
   owner: string
   dueDate?: string
-  evidenceCount: number
-  findingCount: number
+  /** Open findings mapped to the control; undefined when the server gives no count. */
+  findingCount?: number
   lastAssessed?: string
   notes?: string
   assessmentId?: string // present if previously assessed
@@ -176,6 +176,9 @@ function ControlStatusBadge({ status }: { status: ControlStatus }) {
     <StatusLozenge tone={cfg.tone} icon={cfg.icon} value={status} label={statusLabel(t, status)} />
   )
 }
+
+/** The select's value for "no priority": an item cannot have an empty one. */
+const NO_PRIORITY = 'none'
 
 /** Control priority is an ordinal classification, not a severity: a level tag. */
 const CONTROL_PRIORITY_LEVEL: Record<Priority, 1 | 2 | 3 | 4> = {
@@ -405,14 +408,16 @@ export default function CompliancePage() {
         priority: mapAssessmentPriority(a?.priority),
         owner: a?.owner ?? '',
         dueDate: a?.due_date,
-        evidenceCount: a?.evidence_count ?? 0,
-        findingCount: a?.finding_count ?? 0,
+        findingCount: c.finding_count,
         lastAssessed: a?.assessed_at,
         notes: a?.notes,
         assessmentId: a?.id,
       }
     })
   }, [controlsData, assessmentsData, frameworks, activeFrameworkId])
+
+  // No column for a count the person is not given.
+  const showFindings = controlRows.some((row) => row.findingCount !== undefined)
 
   const filteredRows = useMemo(() => {
     return controlRows.filter((row) => {
@@ -444,10 +449,12 @@ export default function CompliancePage() {
       await updateAssessment({
         framework_id: editRequirement.frameworkId,
         status: formData.status,
-        priority: formData.priority || undefined,
-        owner: formData.owner || undefined,
-        notes: formData.notes || undefined,
-        due_date: formData.dueDate || undefined,
+        // An emptied field is sent empty: the server clears it. A field left
+        // out would keep the stored value.
+        priority: formData.priority,
+        owner: formData.owner,
+        notes: formData.notes,
+        due_date: formData.dueDate,
       })
       // Invalidate the assessments and the frameworks' stats
       await Promise.all([
@@ -537,14 +544,14 @@ export default function CompliancePage() {
           header: t('scoping.compliance.column.dueDate', 'Due date'),
           accessor: (r) => r.dueDate ?? '',
         },
-        {
-          header: t('scoping.compliance.column.evidence', 'Evidence'),
-          accessor: (r) => r.evidenceCount,
-        },
-        {
-          header: t('scoping.compliance.column.findings', 'Findings'),
-          accessor: (r) => r.findingCount,
-        },
+        ...(showFindings
+          ? [
+              {
+                header: t('scoping.compliance.column.findings', 'Findings'),
+                accessor: (r: ControlRow) => r.findingCount ?? '',
+              },
+            ]
+          : []),
       ],
       'compliance-controls',
       t
@@ -636,21 +643,26 @@ export default function CompliancePage() {
       ),
       cell: ({ row }) => <ControlPriorityTag priority={row.original.priority} />,
     },
-    {
-      accessorKey: 'evidenceCount',
-      meta: { kind: 'number' },
-      header: ({ column }) => (
-        <DataTableColumnHeader
-          column={column}
-          title={t('scoping.compliance.column.evidence', 'Evidence')}
-        />
-      ),
-      cell: ({ row }) => (
-        <span className="text-sm tabular-nums text-muted-foreground">
-          {formatCount(row.original.evidenceCount)}
-        </span>
-      ),
-    },
+    ...(showFindings
+      ? [
+          {
+            accessorKey: 'findingCount',
+            meta: { kind: 'number' },
+            header: ({ column }) => (
+              <DataTableColumnHeader
+                column={column}
+                title={t('scoping.compliance.column.findings', 'Findings')}
+              />
+            ),
+            cell: ({ row }) =>
+              row.original.findingCount === undefined ? null : (
+                <span className="text-sm tabular-nums text-muted-foreground">
+                  {formatCount(row.original.findingCount)}
+                </span>
+              ),
+          } satisfies ColumnDef<ControlRow>,
+        ]
+      : []),
     {
       id: 'actions',
       meta: { kind: 'actions' },
@@ -877,17 +889,15 @@ export default function CompliancePage() {
           }
         >
           <div className="space-y-5">
-            <DetailStatGrid aria-label={t('scoping.compliance.detail.keyNumbers', 'Key numbers')}>
-              <DetailStat
-                label={t('scoping.compliance.column.evidence', 'Evidence')}
-                value={viewRequirement.evidenceCount}
-              />
-              <DetailStat
-                label={t('scoping.compliance.detail.openFindings', 'Open findings')}
-                value={viewRequirement.findingCount}
-                tone={viewRequirement.findingCount > 0 ? 'destructive' : 'default'}
-              />
-            </DetailStatGrid>
+            {viewRequirement.findingCount !== undefined && (
+              <DetailStatGrid aria-label={t('scoping.compliance.detail.keyNumbers', 'Key numbers')}>
+                <DetailStat
+                  label={t('scoping.compliance.detail.openFindings', 'Open findings')}
+                  value={viewRequirement.findingCount}
+                  tone={viewRequirement.findingCount > 0 ? 'destructive' : 'default'}
+                />
+              </DetailStatGrid>
+            )}
 
             <DetailSections>
               {viewRequirement.description && (
@@ -969,8 +979,13 @@ export default function CompliancePage() {
                     {t('scoping.compliance.column.priority', 'Priority')}
                   </Label>
                   <Select
-                    value={formData.priority}
-                    onValueChange={(v) => setFormData({ ...formData, priority: v as Priority })}
+                    value={formData.priority || NO_PRIORITY}
+                    onValueChange={(v) =>
+                      setFormData({
+                        ...formData,
+                        priority: v === NO_PRIORITY ? '' : (v as Priority),
+                      })
+                    }
                   >
                     <SelectTrigger id="control-priority">
                       <SelectValue
@@ -978,6 +993,9 @@ export default function CompliancePage() {
                       />
                     </SelectTrigger>
                     <SelectContent>
+                      <SelectItem value={NO_PRIORITY}>
+                        {t('scoping.compliance.priority.notSet', 'Not set')}
+                      </SelectItem>
                       <SelectItem value="critical">{priorityLabel(t, 'critical')}</SelectItem>
                       <SelectItem value="high">{priorityLabel(t, 'high')}</SelectItem>
                       <SelectItem value="medium">{priorityLabel(t, 'medium')}</SelectItem>

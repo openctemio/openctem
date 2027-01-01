@@ -93,7 +93,12 @@ func (s *FrameworkStats) ComplianceScore() float64 {
 // MappingRepository defines the interface for finding-to-control mapping persistence.
 type MappingRepository interface {
 	Create(ctx context.Context, mapping *FindingControlMapping) error
-	Delete(ctx context.Context, tenantID, id shared.ID) error
+	// Delete removes a mapping and returns the row it removed.
+	Delete(ctx context.Context, tenantID, id shared.ID) (*FindingControlMapping, error)
+	// CountOpenFindingsByControl counts, per control, the open findings mapped
+	// to it that scope (nil = unrestricted) and the finding viewer on ctx may
+	// see. A control with none is absent.
+	CountOpenFindingsByControl(ctx context.Context, tenantID shared.ID, controlIDs []shared.ID, scope *shared.DataScope) (map[shared.ID]int, error)
 	ListByFinding(ctx context.Context, tenantID, findingID shared.ID) ([]*FindingControlMapping, error)
 	ListByControl(ctx context.Context, tenantID, controlID shared.ID) ([]*FindingControlMapping, error)
 }

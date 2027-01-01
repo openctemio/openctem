@@ -202,6 +202,24 @@ compliance-checks -tenant <id> -json       # dry run, one tenant, JSON
 compliance-checks -apply -undo undo.csv    # write (owner's go on production)
 ```
 
+## Framework control assessments (shipped)
+
+A person's answer for one control of a framework (`/api/v1/compliance`,
+Scoping > Compliance). It is separate from the check results above.
+
+- `POST /compliance/controls/{id}/assess` takes a patch: `priority`, `owner`,
+  `notes` and `due_date` left out keep the stored value, an empty string clears
+  it. A new record is created only when the control has none; any other read
+  failure is returned and nothing is written.
+- Every change writes an audit entry with the values before and after
+  (`compliance.assessment_updated`); mapping a finding to a control and
+  removing the mapping are recorded too (`compliance.finding_mapped`,
+  `compliance.finding_unmapped`).
+- `finding_count` on a control or an assessment is the number of open findings
+  mapped to it that the caller may see (data scope and finding visibility). It
+  is absent without `findings:read` and `compliance:mappings:read`.
+- There is no source for evidence yet: the page shows no evidence figure.
+
 ## Security
 
 - Every read and write is pinned to the tenant: the recorder reads the

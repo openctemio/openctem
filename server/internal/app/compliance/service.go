@@ -3,10 +3,13 @@ package compliance
 
 import (
 	"context"
+	"errors"
 	"fmt"
-
 	"time"
 
+	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
+	"github.com/openctemio/openctem/server/internal/app/datascope"
+	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
 	compliancedom "github.com/openctemio/openctem/server/pkg/domain/compliance"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
@@ -21,6 +24,8 @@ type ComplianceService struct {
 	assessmentRepo compliancedom.AssessmentRepository
 	mappingRepo    compliancedom.MappingRepository
 	findingRepo    vulnerability.FindingRepository // For draft guard on mapping
+	audit          AuditLogger
+	dataScope      *datascope.Enforcer
 	logger         *logger.Logger
 }
 
@@ -145,11 +150,15 @@ type UpdateAssessmentInput struct {
 	FrameworkID string
 	ControlID   string
 	Status      string
-	Priority    string
-	Owner       string
-	Notes       string
-	DueDate     *string
-	ActorID     string
+	// Priority, Owner, Notes and DueDate are a patch: nil leaves the stored
+	// value, an empty string clears it.
+	Priority *string
+	Owner    *string
+	Notes    *string
+	DueDate  *string
+	ActorID  string
+	// Audit says who made the change, for the audit log.
+	Audit auditapp.AuditContext
 }
 
 // UpdateAssessment creates or updates a control assessment.
@@ -166,6 +175,13 @@ func (s *ComplianceService) UpdateAssessment(ctx context.Context, input UpdateAs
 	dueDate, err := parseOptionalDate("due_date", input.DueDate)
 	if err != nil {
 		return nil, err
+	}
+
+	var priority compliancedom.Priority
+	if input.Priority != nil {
+		if priority, err = compliancedom.ParsePriority(*input.Priority); err != nil {
+			return nil, fmt.Errorf("%w: %v", shared.ErrValidation, err)
+		}
 	}
 
 	// Security: Verify tenant owns/can access the framework
@@ -185,7 +201,11 @@ func (s *ComplianceService) UpdateAssessment(ctx context.Context, input UpdateAs
 	// Try to get existing assessment
 	assessment, err := s.assessmentRepo.GetByTenantAndControl(ctx, tenantID, controlID)
 	if err != nil {
-		// Create new assessment
+		// Only a control never assessed gets a new record. Any other failure
+		// is returned: writing a blank record over a stored one would lose it.
+		if !errors.Is(err, compliancedom.ErrAssessmentNotFound) {
+			return nil, fmt.Errorf("failed to read assessment: %w", err)
+		}
 		assessment = compliancedom.ReconstituteAssessment(
 			shared.NewID(), tenantID, frameworkID, controlID,
 			compliancedom.ControlStatusNotAssessed, "", "", "",
@@ -194,14 +214,18 @@ func (s *ComplianceService) UpdateAssessment(ctx context.Context, input UpdateAs
 		)
 	}
 
-	assessment.UpdateStatus(status, input.Notes, actorID)
+	before := *assessment
+	notes := assessment.Notes()
+	if input.Notes != nil {
+		notes = *input.Notes
+	}
+	assessment.UpdateStatus(status, notes, actorID)
 
-	if input.Priority != "" {
-		priority, _ := compliancedom.ParsePriority(input.Priority)
+	if input.Priority != nil {
 		assessment.SetPriority(priority)
 	}
-	if input.Owner != "" {
-		assessment.SetOwner(input.Owner)
+	if input.Owner != nil {
+		assessment.SetOwner(*input.Owner)
 	}
 	if input.DueDate != nil {
 		assessment.SetDueDate(dueDate)
@@ -211,6 +235,7 @@ func (s *ComplianceService) UpdateAssessment(ctx context.Context, input UpdateAs
 		return nil, fmt.Errorf("failed to update assessment: %w", err)
 	}
 
+	s.recordAssessment(ctx, input.Audit, &before, assessment)
 	s.logger.Info("assessment updated", "control_id", input.ControlID, "status", input.Status)
 	return assessment, nil
 }
@@ -258,7 +283,7 @@ type ComplianceStatsResponse struct {
 // =============================================
 
 // MapFindingToControl maps a finding to a compliance control.
-func (s *ComplianceService) MapFindingToControl(ctx context.Context, tenantID, findingID, controlID, actorID string, impact string) (*compliancedom.FindingControlMapping, error) {
+func (s *ComplianceService) MapFindingToControl(ctx context.Context, tenantID, findingID, controlID, actorID string, impact string, actx auditapp.AuditContext) (*compliancedom.FindingControlMapping, error) {
 	tid, _ := shared.IDFromString(tenantID)
 	fid, _ := shared.IDFromString(findingID)
 	cid, _ := shared.IDFromString(controlID)
@@ -301,15 +326,21 @@ func (s *ComplianceService) MapFindingToControl(ctx context.Context, tenantID, f
 		return nil, err
 	}
 
+	s.recordMapping(ctx, actx, auditdom.ActionComplianceFindingMapped, mapping)
 	s.logger.Info("finding mapped to control", "finding_id", findingID, "control_id", controlID)
 	return mapping, nil
 }
 
 // UnmapFindingFromControl removes a mapping.
-func (s *ComplianceService) UnmapFindingFromControl(ctx context.Context, tenantID, mappingID string) error {
+func (s *ComplianceService) UnmapFindingFromControl(ctx context.Context, tenantID, mappingID string, actx auditapp.AuditContext) error {
 	tid, _ := shared.IDFromString(tenantID)
 	mid, _ := shared.IDFromString(mappingID)
-	return s.mappingRepo.Delete(ctx, tid, mid)
+	removed, err := s.mappingRepo.Delete(ctx, tid, mid)
+	if err != nil {
+		return err
+	}
+	s.recordMapping(ctx, actx, auditdom.ActionComplianceFindingUnmapped, removed)
+	return nil
 }
 
 // GetFindingControls lists controls mapped to a finding.
