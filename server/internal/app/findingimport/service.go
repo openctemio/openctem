@@ -317,6 +317,9 @@ func (s *Service) FinishUpload(ctx context.Context, req Request, results []FileR
 			continue
 		}
 		ok++
+		if n := assetsLeftOut(fr); n > 0 && len(res.Errors) < ingestreceipt.MaxErrors {
+			res.Errors = append(res.Errors, ingestreceipt.ErrorEntry{Index: i, Code: ingestreceipt.ErrorAssetsLeftOut, Count: n})
+		}
 		res.Components += fr.Stats.Components
 		res.Statements += fr.Stats.Statements
 		// Records the parser skipped, and the files of a bundle that were
