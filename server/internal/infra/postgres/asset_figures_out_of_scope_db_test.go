@@ -156,6 +156,9 @@ func TestAssetFiguresLeaveOutOfScopeOut_DB(t *testing.T) {
 			s, err := dash.GetExecutiveSummary(ctx, id, nil, nil, 30)
 			if err == nil {
 				s.OutOfScopeOpen, s.OutOfScopeCritical = 0, 0 // the line that says what is left out
+				if s.Open != nil {
+					s.Open.OutOfScope = 0
+				}
 			}
 			return s, err
 		},

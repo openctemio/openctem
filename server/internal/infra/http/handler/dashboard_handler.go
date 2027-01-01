@@ -14,6 +14,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
@@ -274,6 +275,9 @@ func (h *DashboardHandler) ExportExecutiveSummary(w http.ResponseWriter, r *http
 		for _, row := range rows {
 			_ = cw.Write(sanitizeCSVRow([]string{row[0], row[1]}))
 		}
+		for _, row := range openFiguresCSV(summary) {
+			_ = cw.Write(row)
+		}
 		for _, row := range openChangeCSV(summary) {
 			_ = cw.Write(row)
 		}
@@ -314,6 +318,40 @@ func (h *DashboardHandler) ExportExecutiveSummary(w http.ResponseWriter, r *http
 		fmt.Sprintf(`attachment; filename="executive-summary-%s.json"`, filenameDate))
 	w.WriteHeader(http.StatusOK)
 	_ = json.NewEncoder(w).Encode(summary)
+}
+
+// openFiguresCSV is the open findings as the screens say them, and while it is
+// new, that informational findings are counted apart and since when.
+func openFiguresCSV(s *module.ExecutiveSummary) [][]string {
+	o := s.Open
+	if o == nil {
+		return nil
+	}
+	rows := [][]string{
+		{"open_work", strconv.Itoa(o.Work)},
+		{"open_informational", strconv.Itoa(o.Informational)},
+		{"open_held", strconv.Itoa(o.Held)},
+		{"open_not_seen_lately", strconv.Itoa(o.NotSeenLately)},
+	}
+	if s.LoweredToInformational > 0 {
+		rows = append(rows, []string{"lowered_to_informational", strconv.Itoa(s.LoweredToInformational)})
+	}
+	if note := openCountingNote(o); note != "" {
+		rows = append(rows,
+			[]string{"open_counting_changed_on", o.CountedThisWaySince.UTC().Format(time.DateOnly)},
+			[]string{"open_counting_change", note})
+	}
+	return rows
+}
+
+// openCountingNote says what changed in the way open findings are counted, ""
+// when there is nothing to explain.
+func openCountingNote(o *vulnerability.OpenFigures) string {
+	if o == nil || o.Before == nil || o.CountedThisWaySince == nil {
+		return ""
+	}
+	return fmt.Sprintf("Informational findings are now counted apart. Before: %d. Now: %d open, plus %d informational. No finding was closed or deleted.",
+		o.Before.Total, o.Work, o.Informational)
 }
 
 // openChangeCSV is the change of the open count: empty when it cannot be told,

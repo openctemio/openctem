@@ -47,6 +47,12 @@ It is solved when one fixed set of findings gives one number on the three pages.
 - **R8.** Merging two findings leaves every past day as it was counted and never
   fails because of the recorded periods. An undo gives back what was there.
 
+- **R9.** The headline open count is the work: informational findings are counted
+  apart and held ones too, and the executive summary, its exports and the
+  assistant's tools give the same [open block](../architecture/dashboard-metrics.md#the-open-block).
+  Each of its figures equals the total of the list it stands for. A finding not
+  seen lately stays in the count.
+
 ## When two findings become one
 
 One finding remains (the survivor), the other is retired as its duplicate. Both
@@ -208,4 +214,5 @@ rows stay in the daily facts, each with its own days:
 | R2, R4, R6 | web `program-health-view.test.tsx`, `trend-points.test.ts` |
 | R7 | `TestChangeKnownSince`, `TestFiguresAgree_DB`, web `widget-view-items.test.tsx`, `program-health-view.test.tsx` |
 | R8 | `internal/infra/postgres` `TestMergedFindingsKeepTheirDays_DB`, `TestMergeTakesOverAnAcceptance_DB`, web `finding-activity-vi.test.ts`, `tests/integration` `TestLocationMerge_SkipsAndReopen` (`-down gives back the periods`), `TestFindingMergeCoversEveryFindingReference` |
+| R9 | `TestOpenFigures_EqualTheListsTheyLinkTo`, `TestExecutiveSummary_InformationalIsNotWork` |
 | R5 | web `insights/executive/__tests__/page.test.tsx` |

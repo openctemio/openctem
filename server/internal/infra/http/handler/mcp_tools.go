@@ -683,8 +683,10 @@ func (h *MCPHandler) findingAsset(ctx context.Context, tenantID string, f *vulne
 
 // mcpFindingStatsNote tells a model which states each figure of finding_stats
 // counts, so a count of every state is never repeated as the open one.
-const mcpFindingStatsNote = "open and open_by_severity count open findings only, and open_by_severity adds up " +
-	"to open: use them to say how many are open, in all or of one severity. kev_open, epss_high_open and " +
+const mcpFindingStatsNote = "To say how many findings are open, use open.work, and say open.informational " +
+	"beside it: open.work leaves out informational findings and findings held for a check (open.held), and " +
+	"open.not_seen_lately is a part of it. open_by_severity counts open findings only, of the filter this " +
+	"answer used: use it for one severity. kev_open, epss_high_open and " +
 	"sla_breached (past the deadline) count open findings too. total, by_severity_all_states and by_status " +
 	"count every state, closed included, and each adds up to total. resolved counts status resolved only: " +
 	"false positives, accepted risks, duplicates, drafts and findings in review are neither open nor resolved. " +
@@ -757,6 +759,9 @@ func (h *MCPHandler) findingStats(ctx context.Context, tenantID string, a findin
 		"kev_open":               stats.KevOpen,
 		"epss_high_open":         stats.EpssHighOpen,
 		"sla_breached":           stats.SLABreached,
+	}
+	if err := h.addOpenFigures(ctx, tenantID, out); err != nil {
+		return nil, err
 	}
 	h.noteScope(ctx, tenantID, out)
 	return out, nil

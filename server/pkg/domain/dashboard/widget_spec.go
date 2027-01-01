@@ -114,6 +114,9 @@ type WidgetFilter struct {
 	KEV           *bool    `json:"kev,omitempty"`
 	Reachable     *bool    `json:"reachable,omitempty"`
 	AssetGroupIDs []string `json:"asset_group_id,omitempty"`
+	// Work leaves the informational findings out. Set by the platform's own
+	// reads, never from a stored widget.
+	Work bool `json:"-"`
 }
 
 // WidgetTime is the window of a timed metric and the comparison period.

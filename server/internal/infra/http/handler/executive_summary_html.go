@@ -100,6 +100,8 @@ var executiveSummaryTemplate = template.Must(
     <div class="meta">Period: {{.Period}} &middot; Generated: {{.GeneratedAt}}</div>
   </header>
 
+  {{if .CountingNote}}<p class="meta">{{.CountingNote}} Counted this way since {{.Summary.Open.CountedThisWaySince.Format "2006-01-02"}}.</p>{{end}}
+
   <h2>Headline Metrics</h2>
   <div class="grid">
     <div class="card{{with .Summary.RiskScoreChange}} {{if gt (deref .) 0.0}}up{{else}}down{{end}}{{end}}">
@@ -108,14 +110,18 @@ var executiveSummaryTemplate = template.Must(
       <div class="delta">{{if .Summary.RiskScoreChange}}Δ {{printf "%+.1f" (deref .Summary.RiskScoreChange)}} vs previous period{{else if .Summary.RiskScoreCurrent}}no earlier score to compare with{{else}}no asset was scanned yet{{end}}</div>
     </div>
     <div class="card">
-      <div class="label">Findings (total)</div>
-      <div class="value">{{.Summary.FindingsTotal}}</div>
-      <div class="delta">{{.Summary.FindingsNew}} new &middot; {{.Summary.FindingsResolved}} resolved in period</div>
+      <div class="label">Open findings</div>
+      {{with .Summary.Open}}<div class="value">{{.Work}}</div>
+      {{if .Informational}}<div class="delta">Plus {{.Informational}} informational{{if .InformationalOverdue}}, {{.InformationalOverdue}} overdue{{end}}</div>{{end}}
+      {{if .NotSeenLately}}<div class="delta">{{.NotSeenLately}} not seen lately</div>{{end}}
+      {{if .Held}}<div class="delta">{{.Held}} held for a check</div>{{end}}{{end}}
+      {{if .Summary.LoweredToInformational}}<div class="delta">{{.Summary.LoweredToInformational}} lowered to informational in the period</div>{{end}}
+      <div class="delta">In the period: {{.Summary.NewWork}} new, {{.Summary.ResolvedWork}} resolved</div>
     </div>
     <div class="card">
       <div class="label">Open within SLA</div>
       <div class="value">{{optPct .Summary.SLACompliancePct}}</div>
-      <div class="delta">{{.Summary.SLABreached}} breached in period</div>
+      <div class="delta">{{.Summary.SLABreached}} past the deadline</div>
     </div>
     <div class="card">
       <div class="label">P0 Open</div>
@@ -191,13 +197,15 @@ var executiveSummaryTemplate = template.Must(
 // does not buffer.
 func renderExecutiveSummaryHTML(w io.Writer, summary *module.ExecutiveSummary, generatedAt string) error {
 	data := struct {
-		Period      string
-		GeneratedAt string
-		Summary     *module.ExecutiveSummary
+		Period       string
+		GeneratedAt  string
+		CountingNote string
+		Summary      *module.ExecutiveSummary
 	}{
-		Period:      summary.Period,
-		GeneratedAt: generatedAt,
-		Summary:     summary,
+		CountingNote: openCountingNote(summary.Open),
+		Period:       summary.Period,
+		GeneratedAt:  generatedAt,
+		Summary:      summary,
 	}
 	return executiveSummaryTemplate.Execute(w, data)
 }

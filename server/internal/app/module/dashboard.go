@@ -9,6 +9,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/datascope"
 	"github.com/openctemio/openctem/server/pkg/domain/dashboard"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
@@ -116,6 +117,9 @@ type DashboardStatsRepository interface {
 
 	// Executive Summary (Phase 2)
 	GetExecutiveSummary(ctx context.Context, tenantID shared.ID, scope, rowScope *shared.DataScope, days int) (*ExecutiveSummary, error)
+	// GetOpenFigures counts the open findings of a tenant or a data scope;
+	// aiTLPs, when not nil, leaves out the campaigns kept from AI.
+	GetOpenFigures(ctx context.Context, tenantID shared.ID, scope *shared.DataScope, aiTLPs []string) (*vulnerability.OpenFigures, error)
 	// MTTR Analytics (Phase 2)
 	// A non-nil scope averages only findings on in-scope assets.
 	GetMTTRAnalytics(ctx context.Context, tenantID shared.ID, scope *shared.DataScope, days int) (*MTTRAnalytics, error)
@@ -414,10 +418,13 @@ type ExecutiveSummary struct {
 	// no snapshot in the period, or a scoped viewer (the snapshots are
 	// organization-wide).
 	RiskScoreChange *float64 `json:"risk_score_change"`
-	// FindingsTotal is the open findings (the open lens), the same population
-	// as the other figures of the summary.
+	// Open is the open findings as they are said: the work, and the smaller
+	// figures beside it.
+	Open *vulnerability.OpenFigures `json:"open"`
+	// FindingsTotal is Open.Work and Open.Informational in one figure. To be
+	// removed: read Open.
 	FindingsTotal int `json:"findings_total"`
-	// OpenChange is how many more (or, negative, fewer) findings are open now
+	// OpenChange is how many more (or, negative, fewer) findings of work are open now
 	// than when the period began, from the daily facts the dashboard's own net
 	// change is read from. Nil when the facts are not built yet, or when the
 	// read includes program assets (the facts leave them out).
@@ -434,7 +441,20 @@ type ExecutiveSummary struct {
 	// P2Open and P3Open complete the live open counts by priority class
 	// (P0Open..P3Open), over the same population as FindingsTotal.
 	P2Open int `json:"p2_open"`
+	// P3Open leaves unclassified findings out and counts informational ones.
+	// To be removed: read P3Work.
 	P3Open int `json:"p3_open"`
+	// P3Work is the work of class P3 or of no class, so P0Open, P1Open,
+	// P2Open and P3Work add up to Open.Work.
+	P3Work int `json:"p3_work"`
+	// NewWork and ResolvedWork are FindingsNew and FindingsResolved without
+	// informational findings.
+	NewWork      int `json:"new_work"`
+	ResolvedWork int `json:"resolved_work"`
+	// LoweredToInformational counts the informational findings a person
+	// lowered to info or none in the period: the report says it when above
+	// zero, so a count cannot shrink unnoticed.
+	LoweredToInformational int `json:"lowered_to_informational"`
 	// OutOfScopeOpen and OutOfScopeCritical are the open findings on
 	// out-of-scope assets, which no other figure of the summary includes.
 	OutOfScopeOpen     int `json:"out_of_scope_open"`
@@ -443,8 +463,8 @@ type ExecutiveSummary struct {
 	// scope rather than the whole organization. The stored trend history is
 	// organization-wide, so a scoped viewer has no trend to compare with.
 	Scoped bool `json:"scoped"`
-	// SLACompliancePct is the share of the open findings that carry an SLA and
-	// are not past it ("open within SLA"). Nil when no open finding carries
+	// SLACompliancePct is the share of the open work that carries an SLA and
+	// is not past it ("open within SLA"). Nil when no open finding carries
 	// an SLA: there is nothing to be compliant with, so the figure is "not
 	// measured", never 100.
 	SLACompliancePct *float64 `json:"sla_compliance_pct"`
@@ -719,6 +739,17 @@ func (s *DashboardService) GetProcessMetrics(ctx context.Context, tenantID share
 		return nil, fmt.Errorf("resolve data scope: %w", err)
 	}
 	return s.repo.GetProcessMetrics(ctx, tenantID, scope, days)
+}
+
+// GetOpenFigures returns the open findings of what the viewer sees, as the
+// executive summary says them.
+func (s *DashboardService) GetOpenFigures(ctx context.Context, tenantID shared.ID, aiTLPs []string) (*vulnerability.OpenFigures, error) {
+	ctx = s.withFindingViewer(ctx)
+	scope, err := s.dataScope.Resolve(ctx, tenantID)
+	if err != nil {
+		return nil, fmt.Errorf("resolve data scope: %w", err)
+	}
+	return s.repo.GetOpenFigures(ctx, tenantID, scope, aiTLPs)
 }
 
 // GetExecutiveSummary returns executive-level metrics for a time period.

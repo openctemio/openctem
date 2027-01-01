@@ -14,6 +14,7 @@ const (
 	openBreakdown   = "a view over every open finding the caller asks for (source, group, pentest, support, path); not the headline figure"
 	openKev         = "known-exploited findings are ranked P0 or P1, which informational never is"
 	openTotal       = "keeps the old meaning of its fields (every open finding); the open figures beside them come from GetOpenFigures"
+	openHelper      = "selects openFigureColumns, which separates with InformationalSQL and WorkSQL"
 	openWidget      = "reads the filter it is given; the widgets service sets Work (informational apart) in widgets/open_work.go"
 	openJewels      = "a crown jewel is exposed only by the priority classes asked for (P0 and P1 unless the widget says otherwise)"
 	openFixtime     = "fix times of closed findings, not a count of open ones"
@@ -67,7 +68,6 @@ var openWithoutInformational = map[string]string{
 	"internal/infra/postgres/dashboard_day_snapshot.go:DashboardFactsRepository.WriteDaySnapshot":                     openSnapshotRun,
 	"internal/infra/postgres/dashboard_day_snapshot.go:daySnapshotSQL":                                                openUnsplit,
 	"internal/infra/postgres/dashboard_repository.go:DashboardRepository.GetAllStats":                                 openTotal,
-	"internal/infra/postgres/dashboard_repository.go:DashboardRepository.GetExecutiveSummary":                         openNotyet,
 	"internal/infra/postgres/dashboard_repository.go:DashboardRepository.GetProcessMetrics":                           openProcess,
 	"internal/infra/postgres/dashboard_widget_repository.go:DashboardWidgetRepository.CountOpen":                      openWidget,
 	"internal/infra/postgres/dashboard_widget_repository.go:DashboardWidgetRepository.Days":                           openWidget,
@@ -97,6 +97,7 @@ var openWithoutInformational = map[string]string{
 	"internal/infra/postgres/finding_repository.go:openLens":                                                          openDefinition,
 	"internal/infra/postgres/finding_repository_component_cves.go:FindingRepository.ListComponentCVEPairs":            openCve,
 	"internal/infra/postgres/kev_escalation.go:kevFlag":                                                               openRecord,
+	"internal/infra/postgres/open_figures.go:DashboardRepository.GetOpenFigures":                                      openHelper,
 	"internal/infra/postgres/pentest_campaign_stats.go:PentestCampaignRepository.GetWorkCountsByIDs":                  openBreakdown,
 	"internal/infra/postgres/rule_suggestion_decisions.go:RuleSuggestionRepository.DecidedRules":                      openRules,
 	"internal/infra/postgres/rule_suggestion_decisions.go:RuleSuggestionRepository.PriorityCounts":                    openRules,

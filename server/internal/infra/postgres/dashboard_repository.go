@@ -744,21 +744,23 @@ func (r *DashboardRepository) GetExecutiveSummary(ctx context.Context, tenantID 
 	}
 
 	query := `
-		WITH open_agg AS (
+		WITH open_agg (total, p0, p1, p2, p3, sla_tracked, work, informational, held, not_seen_lately, sla_breached, informational_overdue, p3_work) AS (
 			-- One pass over the tenant's open findings. This used to be a
 			-- materialized open_findings CTE (incl. the wide title column)
 			-- scanned by 8 separate sub-selects: 144ms seq scan + ~50ms of
 			-- CTE re-scans on a 200k-finding tenant.
 			SELECT
-				COUNT(*) AS total,
-				COUNT(*) FILTER (WHERE priority_class = 'P0') AS p0,
-				COUNT(*) FILTER (WHERE priority_class = 'P1') AS p1,
-				COUNT(*) FILTER (WHERE priority_class = 'P2') AS p2,
-				COUNT(*) FILTER (WHERE priority_class = 'P3') AS p3,
-				COUNT(*) FILTER (WHERE sla_status IN ('exceeded','overdue')) AS sla_breached,
-				COUNT(*) FILTER (WHERE sla_status IS NOT NULL AND sla_status <> 'not_applicable') AS sla_tracked
+				COUNT(*) FILTER (WHERE ` + vulnerability.NotHeldSQL("verification_state") + `) AS total,
+				COUNT(*) FILTER (WHERE priority_class = 'P0' AND ` + vulnerability.NotHeldSQL("verification_state") + `) AS p0,
+				COUNT(*) FILTER (WHERE priority_class = 'P1' AND ` + vulnerability.NotHeldSQL("verification_state") + `) AS p1,
+				COUNT(*) FILTER (WHERE priority_class = 'P2' AND ` + vulnerability.NotHeldSQL("verification_state") + `) AS p2,
+				COUNT(*) FILTER (WHERE priority_class = 'P3' AND ` + vulnerability.NotHeldSQL("verification_state") + `) AS p3,
+				-- The deadline figures count the work only.
+				COUNT(*) FILTER (WHERE sla_status IS NOT NULL AND sla_status <> 'not_applicable' AND ` + vulnerability.NotHeldSQL("verification_state") + `
+					AND ` + vulnerability.WorkSQL("severity", "priority_class") + `) AS sla_tracked,
+				` + openFigureColumns() + `
 			FROM findings
-			WHERE tenant_id = $1 AND NOT branch_only AND NOT asset_out_of_scope` + findingExcl(ctx, "asset_id") + ` AND ` + inScope("asset_id") + ` AND ` + vulnerability.OpenStatusSQL("status") + ` AND ` + vulnerability.NotHeldSQL("verification_state") + `
+			WHERE tenant_id = $1 AND NOT branch_only AND NOT asset_out_of_scope` + findingExcl(ctx, "asset_id") + ` AND ` + inScope("asset_id") + ` AND ` + vulnerability.OpenStatusSQL("status") + `
 		),
 		out_of_scope AS (
 			-- What every other figure leaves out, said on its own line.
@@ -783,7 +785,7 @@ func (r *DashboardRepository) GetExecutiveSummary(ctx context.Context, tenantID 
 			  AND last_reopened_at >= NOW() - ($2::int || ' days')::interval
 		),
 		new_in_period AS (
-			SELECT id FROM findings
+			SELECT severity, priority_class FROM findings
 			WHERE tenant_id = $1 AND NOT branch_only AND NOT asset_out_of_scope` + findingExcl(ctx, "asset_id") + publishedExcl("findings") + ` AND ` + inScope("asset_id") + ` AND created_at >= NOW() - ($2::int || ' days')::interval
 		),
 		risk_score AS (
@@ -814,6 +816,7 @@ func (r *DashboardRepository) GetExecutiveSummary(ctx context.Context, tenantID 
 			FROM assets a
 			INNER JOIN findings f ON f.asset_id = a.id AND f.tenant_id = $1 AND NOT f.branch_only AND NOT f.asset_out_of_scope` + findingExcl(ctx, "f.asset_id") + ` AND ` + inScope("f.asset_id") + `
 				AND ` + vulnerability.OpenStatusSQL("f.status") + ` AND ` + vulnerability.NotHeldSQL("f.verification_state") + `
+				AND ` + vulnerability.WorkSQL("f.severity", "f.priority_class") + `
 			WHERE a.deleted_at IS NULL AND a.tenant_id = $1 AND a.is_crown_jewel
 		),
 		crown_designated AS (
@@ -857,7 +860,16 @@ func (r *DashboardRepository) GetExecutiveSummary(ctx context.Context, tenantID 
 			cj.cnt, cd.cnt,
 			reg.cnt,
 			tr.cnt,
-			oos.total, oos.critical
+			oos.total, oos.critical,
+			(SELECT COUNT(*) FROM new_in_period WHERE ` + vulnerability.WorkSQL("severity", "priority_class") + `),
+			(SELECT COUNT(*) FROM resolved_in_period WHERE ` + vulnerability.WorkSQL("severity", "priority_class") + `),
+			oa.work, oa.informational, oa.held, oa.not_seen_lately, oa.sla_breached, oa.informational_overdue, oa.p3_work,
+			(SELECT COUNT(*) FROM findings WHERE tenant_id = $1 AND NOT branch_only AND NOT asset_out_of_scope` + findingExcl(ctx, "asset_id") + publishedExcl("findings") + ` AND ` + inScope("asset_id") + `
+				AND ` + vulnerability.InformationalSQL("severity", "priority_class") + `
+				AND id IN (SELECT finding_id FROM finding_activities
+					WHERE tenant_id = $1 AND activity_type = 'severity_changed' AND created_at >= NOW() - ($2::int || ' days')::interval
+						AND changes->>'new_severity' IN ` + vulnerability.InformationalSeveritiesSQL + `
+						AND changes->>'old_severity' NOT IN ` + vulnerability.InformationalSeveritiesSQL + `))
 		FROM out_of_scope oos, risk_score rs, mttr_critical mc, mttr_high mh, crown_jewels cj, crown_designated cd,
 		     regressions reg, total_resolved tr, open_agg oa
 		LEFT JOIN prev_risk pr ON TRUE
@@ -869,6 +881,7 @@ func (r *DashboardRepository) GetExecutiveSummary(ctx context.Context, tenantID 
 	}
 
 	var totalResolved int
+	open := &vulnerability.OpenFigures{}
 	var risk, riskChange, sla, mcMean, mcMed, mcP90, mhMean, mhMed, mhP90 sql.NullFloat64
 	err := r.db.QueryRowContext(ctx, query, append([]any{tenantID.String(), days}, scopeArgs...)...).Scan(
 		&risk,
@@ -890,6 +903,9 @@ func (r *DashboardRepository) GetExecutiveSummary(ctx context.Context, tenantID 
 		&summary.RegressionCount,
 		&totalResolved,
 		&summary.OutOfScopeOpen, &summary.OutOfScopeCritical,
+		&summary.NewWork, &summary.ResolvedWork,
+		&open.Work, &open.Informational, &open.Held, &open.NotSeenLately, &open.Overdue, &open.InformationalOverdue, &summary.P3Work,
+		&summary.LoweredToInformational,
 	)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("executive summary: %w", err)
@@ -899,6 +915,12 @@ func (r *DashboardRepository) GetExecutiveSummary(ctx context.Context, tenantID 
 	summary.SLACompliancePct = nullFloatPtr(sla)
 	summary.MTTRCriticalHrs, summary.MTTRCriticalMedianHrs, summary.MTTRCriticalP90Hrs = nullFloatPtr(mcMean), nullFloatPtr(mcMed), nullFloatPtr(mcP90)
 	summary.MTTRHighHrs, summary.MTTRHighMedianHrs, summary.MTTRHighP90Hrs = nullFloatPtr(mhMean), nullFloatPtr(mhMed), nullFloatPtr(mhP90)
+
+	open.OutOfScope = summary.OutOfScopeOpen
+	if err := r.openCountingChange(ctx, tenantID, open); err != nil {
+		return nil, err
+	}
+	summary.Open = open
 
 	// Regression rate: regressions / total_resolved (% of resolved findings that were reopened).
 	if totalResolved > 0 {
@@ -925,7 +947,7 @@ func (r *DashboardRepository) GetExecutiveSummary(ctx context.Context, tenantID 
 			COALESCE(a.name, '') AS asset_name, f.epss_score, COALESCE(f.is_in_kev, FALSE)
 		FROM findings f
 		LEFT JOIN assets a ON a.id = f.asset_id AND a.tenant_id = $1
-		WHERE f.tenant_id = $1 AND NOT f.branch_only AND NOT f.asset_out_of_scope` + findingExcl(ctx, "f.asset_id") + ` AND ` + topIn("f.asset_id") + ` AND ` + vulnerability.OpenStatusSQL("f.status") + ` AND ` + vulnerability.NotHeldSQL("f.verification_state") + `
+		WHERE f.tenant_id = $1 AND NOT f.branch_only AND NOT f.asset_out_of_scope` + findingExcl(ctx, "f.asset_id") + ` AND ` + topIn("f.asset_id") + ` AND ` + vulnerability.OpenStatusSQL("f.status") + ` AND ` + vulnerability.NotHeldSQL("f.verification_state") + ` AND ` + vulnerability.WorkSQL("f.severity", "f.priority_class") + `
 		ORDER BY f.priority_class ASC NULLS LAST,
 			CASE f.severity WHEN 'critical' THEN 1 WHEN 'high' THEN 2 WHEN 'medium' THEN 3 WHEN 'low' THEN 4 WHEN 'info' THEN 5 ELSE 6 END,
 			f.epss_score DESC NULLS LAST, f.id
@@ -955,7 +977,7 @@ func (r *DashboardRepository) GetExecutiveSummary(ctx context.Context, tenantID 
 	return summary, nil
 }
 
-// openChange is the open count now minus the open count when the period of days
+// openChange is the open work now minus the open work when the period of days
 // (today included) began: the sum of the daily net changes, over the same facts,
 // asset rule, data scope and campaign rule as the dashboard's widgets. Nil when
 // the facts cannot answer: not built yet, or the read includes program assets.
@@ -974,7 +996,7 @@ func (r *DashboardRepository) openChange(ctx context.Context, tenantID shared.ID
 	}
 	to := time.Now().UTC()
 	from := to.AddDate(0, 0, -(days - 1))
-	rows, err := facts.Days(ctx, read, dashboard.WidgetFilter{}, "", from, to)
+	rows, err := facts.Days(ctx, read, dashboard.WidgetFilter{Work: true}, "", from, to)
 	if err != nil {
 		return nil, nil, fmt.Errorf("open change: %w", err)
 	}
