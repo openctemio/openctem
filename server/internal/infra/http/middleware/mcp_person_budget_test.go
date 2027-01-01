@@ -41,6 +41,16 @@ func (s *sharedStore) Allow(_ context.Context, key string) (*redisinfra.Middlewa
 	return &redisinfra.MiddlewareRateLimitResult{Allowed: true, Remaining: s.limit - s.used[key], ResetAt: time.Now().Add(time.Hour)}, nil
 }
 
+// Refund gives one request back.
+func (s *sharedStore) Refund(_ context.Context, key, _ string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.used[key] > 0 {
+		s.used[key]--
+	}
+	return nil
+}
+
 // tokenIsGrantAndUser reads "<grant>.<user>" from the token.
 type tokenIsGrantAndUser struct{}
 

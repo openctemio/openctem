@@ -76,7 +76,7 @@ describe('AIUsageCard', () => {
 
   it('keeps the platform text on the platform key, with no field', () => {
     render(<AIUsageCard config={config({ monthlyTokenLimit: 2000 })} canEdit />)
-    expect(screen.getByText(/set by your platform administrator/)).toBeInTheDocument()
+    expect(screen.getByText(/platform administrator sets/)).toBeInTheDocument()
     expect(screen.queryByRole('spinbutton')).not.toBeInTheDocument()
   })
 })
