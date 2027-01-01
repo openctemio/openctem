@@ -479,6 +479,7 @@ var findingReadsReviewed = map[string]string{
 	"FindingRepository.MarkDuplicateTargetsSeen":               "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"FindingRepository.NoteAssumedPath":                        "system: writes the 'path taken as direct' timeline note at ingest; tenant-scoped, no viewer, no finding is returned to a person",
 	"FindingRepository.NoteNotRechecked":                       "system: writes the 'not rechecked' timeline note at ingest; tenant-scoped, no viewer, no finding is returned to a person",
+	"FindingRepository.NoteSeenBehindBlockPage":                "system: writes the 'seen behind a block page' timeline note at ingest; tenant-scoped, no viewer, no finding is returned to a person",
 	"FindingRepository.hostScopes":                             "system: closing at ingest asks where the host of each candidate is (internal, public or not known); tenant-scoped, returns that per finding id to the ingest, nothing to a person",
 	"FindingRepository.MatchVEXDocument":                       "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"FindingRepository.MergeStaleKey":                          "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",

@@ -137,6 +137,7 @@ internal/infra/postgres/finding_approval_repository.go:approvalWhere	a decision 
 internal/infra/postgres/finding_approval_repository.go:findingIsPentestTx	a decision on a named finding; its asset's scope does not change it
 internal/infra/postgres/finding_approval_repository.go:recheckSinglePerson	a decision on a named finding; its asset's scope does not change it
 internal/infra/postgres/finding_approval_repository.go:refuseDecidedFalsePositive	a decision on a named finding; its asset's scope does not change it
+internal/infra/postgres/finding_blocked_sighting.go:seenBehindBlockPageQuery	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_branch_only.go:FindingRepository.BranchOnlyIDs	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_branch_only.go:FindingRepository.PromoteBranchOnlyByFingerprints	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_ci_coverage.go:FindingRepository.AutoFixBranchOccurrencesNotInRun	pending: outputs: gate, exports, software and compliance
