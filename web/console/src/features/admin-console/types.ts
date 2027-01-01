@@ -1394,6 +1394,7 @@ export type OutboundProblem =
   | 'blocked'
   | 'proxy_unreachable'
   | 'proxy_auth'
+  | 'proxy_auth_windows'
   | 'proxy_refused'
   | 'tls_untrusted'
   | 'timeout'

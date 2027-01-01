@@ -78,6 +78,7 @@ var registry = map[Code]Spec{
 	CodeIntegrationForbidden:             {http.StatusFailedDependency, "The credentials work but lack a permission this needs. Grant it on the service and test again."},
 	CodeIntegrationNotFound:              {http.StatusFailedDependency, "The service did not find what this connection points at. Check the address and project."},
 	CodeIntegrationUnreachable:           {http.StatusBadGateway, "The service could not be reached. Check the address and that it is online."},
+	CodeIntegrationNetworkRefused:        {http.StatusBadGateway, "The platform's network did not allow this connection. Your token was not checked. Ask your platform administrator to look at Outbound connections."},
 	CodeIntegrationURLBlocked:            {http.StatusUnprocessableEntity, "This address is not allowed by the outbound network policy."},
 	CodeIntegrationRateLimited:           {http.StatusTooManyRequests, "The service is limiting requests. Wait a minute and test again."},
 	CodeIntegrationUpstreamError:         {http.StatusBadGateway, "The service answered with an error. Try again later."},
@@ -167,6 +168,7 @@ const (
 	CodeIntegrationForbidden             Code = "INTEGRATION_FORBIDDEN"
 	CodeIntegrationNotFound              Code = "INTEGRATION_NOT_FOUND"
 	CodeIntegrationUnreachable           Code = "INTEGRATION_UNREACHABLE"
+	CodeIntegrationNetworkRefused        Code = "INTEGRATION_NETWORK_REFUSED"
 	CodeIntegrationURLBlocked            Code = "INTEGRATION_URL_BLOCKED"
 	CodeIntegrationRateLimited           Code = "INTEGRATION_RATE_LIMITED"
 	CodeIntegrationUpstreamError         Code = "INTEGRATION_UPSTREAM_ERROR"

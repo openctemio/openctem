@@ -8,6 +8,7 @@ package httpsec
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync"
 	"time"
 )
@@ -102,6 +103,9 @@ const (
 	EgressBlocked          EgressProblem = "blocked"
 	EgressProxyUnreachable EgressProblem = "proxy_unreachable"
 	EgressProxyAuth        EgressProblem = "proxy_auth"
+	// EgressProxyAuthWindows: the proxy asks for an NTLM or Kerberos
+	// sign-in and offers no user name and password one.
+	EgressProxyAuthWindows EgressProblem = "proxy_auth_windows"
 	EgressProxyRefused     EgressProblem = "proxy_refused"
 	EgressTLSUntrusted     EgressProblem = "tls_untrusted"
 	EgressTimeout          EgressProblem = "timeout"
@@ -122,6 +126,10 @@ func ClassifyEgress(err error) EgressProblem {
 		return EgressLookupNotAllowed
 	case errors.As(err, &refused):
 		if refused.Status == 407 {
+			windows := slices.Contains(refused.Schemes, schemeNTLM) || slices.Contains(refused.Schemes, schemeNegotiate)
+			if windows && !slices.Contains(refused.Schemes, schemeBasic) {
+				return EgressProxyAuthWindows
+			}
 			return EgressProxyAuth
 		}
 		return EgressProxyRefused

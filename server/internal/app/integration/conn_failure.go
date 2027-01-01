@@ -49,6 +49,18 @@ func ClassifyConnFailure(err error) ConnFailure {
 	switch {
 	case err == nil:
 		return ConnFailure{}
+	}
+	// A proxy's answer is not the service's: nothing below may read a status
+	// or a credential out of it.
+	var refused *httpsec.ProxyRefusedError
+	if errors.As(err, &refused) {
+		return proxyRefusal(refused.Status)
+	}
+	var proxyDown *httpsec.ProxyUnreachableError
+	if errors.As(err, &proxyDown) {
+		return connFailure(apierror.CodeIntegrationUnreachable)
+	}
+	switch {
 	case errors.Is(err, integrationdom.ErrNoCredentials):
 		return connFailure(apierror.CodeIntegrationNoCredentials)
 	// The domain sentinel, not the service one: ErrCredentialsUnreadable also
@@ -81,6 +93,19 @@ func ClassifyConnFailure(err error) ConnFailure {
 	}
 	return connFailure(apierror.CodeIntegrationTestFailed)
 }
+
+// proxyRefusal names a proxy's answer other than 200: a 5xx is a proxy that
+// could not connect; anything else is the network not allowing it.
+func proxyRefusal(status int) ConnFailure {
+	if status >= 500 {
+		return connFailure(apierror.CodeIntegrationUnreachable)
+	}
+	return connFailure(apierror.CodeIntegrationNetworkRefused)
+}
+
+// sendProxyRefusalRe finds a proxy's refusal in a notification client's
+// failure text (httpsec.ProxyRefusedError).
+var sendProxyRefusalRe = regexp.MustCompile(`the proxy refused the connection \(status (\d{3})\)`)
 
 // isUnreachable reports a failure to reach the service at all: DNS, refused
 // or reset connections, timeouts, TLS and certificate errors.
@@ -161,6 +186,13 @@ func classifyMailSignIn(cause error) (ConnFailure, bool) {
 // notifier clients report text, not errors) to a code. The text itself is
 // never stored.
 func ClassifySendFailure(text string) ConnFailure {
+	if m := sendProxyRefusalRe.FindStringSubmatch(text); m != nil {
+		status, _ := strconv.Atoi(m[1])
+		return proxyRefusal(status)
+	}
+	if strings.Contains(text, "the proxy cannot be reached") {
+		return connFailure(apierror.CodeIntegrationUnreachable)
+	}
 	if m := sendStatusRe.FindStringSubmatch(text); m != nil {
 		status, _ := strconv.Atoi(m[1])
 		if code, ok := codeForStatus(status); ok {

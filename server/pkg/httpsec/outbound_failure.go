@@ -112,6 +112,13 @@ func classifyOutbound(err error) OutboundKind {
 	if isTimeout(err) {
 		return OutboundTimeout
 	}
+	// A proxy's answer to CONNECT is not the destination's: no connection was
+	// made, whatever status the proxy used.
+	var refused *ProxyRefusedError
+	var proxyDown *ProxyUnreachableError
+	if errors.As(err, &refused) || errors.As(err, &proxyDown) {
+		return OutboundUnreachable
+	}
 	if status, ok := outboundStatus(err); ok {
 		return KindForStatus(status)
 	}

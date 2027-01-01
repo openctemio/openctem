@@ -15,6 +15,8 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -192,7 +194,7 @@ func dialThroughProxy(ctx context.Context, proxyDial guardedDialer, routes *Rout
 	// cannot be reached.
 	if resp.StatusCode != http.StatusOK {
 		_ = conn.Close()
-		return nil, &ProxyRefusedError{Status: resp.StatusCode}
+		return nil, &ProxyRefusedError{Status: resp.StatusCode, Schemes: signInSchemes(resp)}
 	}
 	_ = conn.SetDeadline(time.Time{})
 	if br.Buffered() > 0 {
@@ -200,6 +202,32 @@ func dialThroughProxy(ctx context.Context, proxyDial guardedDialer, routes *Rout
 	}
 	return conn, nil
 }
+
+// signInSchemes names the sign-in methods of a 407, from a fixed list.
+func signInSchemes(resp *http.Response) []string {
+	if resp.StatusCode != http.StatusProxyAuthRequired {
+		return nil
+	}
+	var out []string
+	for _, header := range resp.Header.Values("Proxy-Authenticate") {
+		for _, challenge := range strings.Split(header, ",") {
+			word, _, _ := strings.Cut(strings.TrimSpace(challenge), " ")
+			for _, known := range []string{schemeBasic, "Digest", schemeNegotiate, schemeNTLM} {
+				if strings.EqualFold(word, known) && !slices.Contains(out, known) {
+					out = append(out, known)
+				}
+			}
+		}
+	}
+	return out
+}
+
+// Proxy sign-in methods.
+const (
+	schemeBasic     = "Basic"
+	schemeNegotiate = "Negotiate"
+	schemeNTLM      = "NTLM"
+)
 
 // dialProxy dials the proxy itself; a failure is a proxy that cannot be
 // reached (a refused proxy address stays a guard refusal).
@@ -270,6 +298,9 @@ func (e *ProxyLookupError) Unwrap() error { return ErrUnresolvable }
 // other than 200 (it refused the destination or wants a sign-in).
 type ProxyRefusedError struct {
 	Status int
+	// Schemes are the sign-in methods a 407 named, from a fixed list of
+	// names; never the header's own text.
+	Schemes []string
 }
 
 func (e *ProxyRefusedError) Error() string {

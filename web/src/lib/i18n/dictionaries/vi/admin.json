@@ -2149,6 +2149,7 @@
   "admin.outbound.problem.lookupNotAllowed": "Máy chủ này không tra được tên miền, và tên không có trong danh sách tên proxy được tra. Thêm tên trong phần Nâng cao.",
   "admin.outbound.problem.ok": "Đã kết nối.",
   "admin.outbound.problem.proxyAuth": "Proxy yêu cầu đăng nhập. Kiểm tra tên người dùng và mật khẩu.",
+  "admin.outbound.problem.proxyAuthWindows": "Proxy yêu cầu đăng nhập Windows (NTLM hoặc Kerberos). Nền tảng chỉ gửi được tên người dùng và mật khẩu.",
   "admin.outbound.problem.proxyRefused": "Proxy từ chối đích này. Hãy nhờ đội mạng cho phép.",
   "admin.outbound.problem.proxyUnreachable": "Không kết nối được tới proxy. Kiểm tra địa chỉ và cổng.",
   "admin.outbound.problem.timeout": "Không có phản hồi kịp thời.",

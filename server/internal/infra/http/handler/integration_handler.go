@@ -554,6 +554,10 @@ func (h *IntegrationHandler) handleServiceError(w http.ResponseWriter, err error
 		apierror.Forbidden("Only an owner or administrator can send organization mail through this relay.").WriteJSON(w)
 	case errors.Is(err, shared.ErrForbidden):
 		apierror.Forbidden("").WriteJSON(w)
+	case isProxyFailure(err):
+		h.logger.Warn("integration request stopped by the outbound proxy", "error", logger.SanitizeError(err))
+		code := integrationapp.ClassifyConnFailure(err).Code
+		apierror.New(http.StatusBadGateway, code, apierror.DefaultMessage(code, 0)).WriteJSON(w)
 	case errors.Is(err, scm.ErrAuthFailed):
 		h.logger.Warn("integration auth failed", "error", err)
 		apierror.New(http.StatusFailedDependency, apierror.Code("INTEGRATION_AUTH_FAILED"),
@@ -2386,4 +2390,12 @@ func publicStatusText(s string) string {
 	}
 	out, _ := apierror.SafeMessage(apierror.CodeIntegrationTestFailed, http.StatusFailedDependency, s)
 	return out
+}
+
+// isProxyFailure reports a request the outbound proxy refused or could not
+// carry.
+func isProxyFailure(err error) bool {
+	var refused *httpsec.ProxyRefusedError
+	var unreachable *httpsec.ProxyUnreachableError
+	return errors.As(err, &refused) || errors.As(err, &unreachable)
 }

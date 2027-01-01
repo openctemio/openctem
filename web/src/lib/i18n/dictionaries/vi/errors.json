@@ -52,6 +52,7 @@
   "errors.INTEGRATION_EMAIL_SIGN_IN_NO_TLS.action": "Sửa kết nối",
   "errors.INTEGRATION_FORBIDDEN": "Token hợp lệ nhưng thiếu quyền cần thiết. Cấp quyền trên dịch vụ rồi kiểm tra lại.",
   "errors.INTEGRATION_FORBIDDEN.action": "Sửa kết nối",
+  "errors.INTEGRATION_NETWORK_REFUSED": "Mạng của nền tảng không cho phép kết nối này. Token của bạn chưa được kiểm tra. Hãy nhờ quản trị viên nền tảng xem lại Kết nối ra ngoài.",
   "errors.INTEGRATION_NOT_FOUND": "Dịch vụ không tìm thấy đối tượng mà kết nối trỏ tới. Kiểm tra địa chỉ và dự án.",
   "errors.INTEGRATION_NOT_FOUND.action": "Sửa kết nối",
   "errors.INTEGRATION_NO_CREDENTIALS": "Kết nối này chưa có API token. Thêm token để sử dụng.",

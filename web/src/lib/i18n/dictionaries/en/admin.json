@@ -2149,6 +2149,7 @@
   "admin.outbound.problem.lookupNotAllowed": "This server cannot look up the name, and it is not on the list of names the proxy may look up. Add it under Advanced.",
   "admin.outbound.problem.ok": "Connected.",
   "admin.outbound.problem.proxyAuth": "The proxy asks for a sign-in. Check the user name and password.",
+  "admin.outbound.problem.proxyAuthWindows": "The proxy asks for a Windows sign-in (NTLM or Kerberos). The platform can only send a user name and password.",
   "admin.outbound.problem.proxyRefused": "The proxy refused this destination. Ask your network team to allow it.",
   "admin.outbound.problem.proxyUnreachable": "The proxy cannot be reached. Check its address and port.",
   "admin.outbound.problem.timeout": "No answer in time.",

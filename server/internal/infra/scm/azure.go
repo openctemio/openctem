@@ -57,8 +57,7 @@ func (c *AzureClient) TestConnection(ctx context.Context) (*ConnectionTestResult
 	// Get authenticated user
 	user, err := c.GetUser(ctx)
 	if err != nil {
-		result.Message = authenticationFailed
-		result.Cause = errors.Join(ErrAuthFailed, err)
+		result.Message, result.Cause = connectionTestFailure(err)
 		return result, nil
 	}
 	result.User = user

@@ -116,6 +116,11 @@ export function problemText(p: OutboundProblem | undefined, t: TFn): string {
         'admin.outbound.problem.proxyAuth',
         'The proxy asks for a sign-in. Check the user name and password.'
       )
+    case 'proxy_auth_windows':
+      return t(
+        'admin.outbound.problem.proxyAuthWindows',
+        'The proxy asks for a Windows sign-in (NTLM or Kerberos). The platform can only send a user name and password.'
+      )
     case 'proxy_refused':
       return t(
         'admin.outbound.problem.proxyRefused',

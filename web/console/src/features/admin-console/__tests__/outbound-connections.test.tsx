@@ -171,4 +171,8 @@ describe('outbound connections', () => {
       expect(problemText(p, t as never)).not.toBe('The request failed.')
     }
   })
+
+  it('names a Windows sign-in', () => {
+    expect(problemText('proxy_auth_windows', (_key, fallback) => fallback)).toContain('NTLM')
+  })
 })

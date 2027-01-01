@@ -40,7 +40,8 @@ type OutboundClassStatus struct {
 	LastSuccess string `json:"last_success,omitempty"`
 	LastFailure string `json:"last_failure,omitempty"`
 	// LastProblem: dns, lookup_not_allowed, blocked, proxy_unreachable,
-	// proxy_auth, proxy_refused, tls_untrusted, timeout, unreachable, failed.
+	// proxy_auth, proxy_auth_windows, proxy_refused, tls_untrusted, timeout,
+	// unreachable, failed.
 	LastProblem string `json:"last_problem,omitempty"`
 	OK24h       int    `json:"ok_24h"`
 	Failed24h   int    `json:"failed_24h"`
@@ -271,7 +272,7 @@ func (h *AdminPlatformSettingsHandler) UpdateOutboundConnections(w http.Response
 
 // TestOutboundConnection tries one destination through a type's route.
 // @Summary      Test an outbound connection
-// @Description  Sends one GET to an https address (default: a well-known address of the destination type) through the route the type takes, under the saved settings or the draft given, and reports the outcome as a code: ok (with the HTTP status), dns, lookup_not_allowed, blocked, proxy_unreachable, proxy_auth, proxy_refused, tls_untrusted, timeout, unreachable or failed. The body, the resolved addresses and every credential stay out of the answer. Changes nothing. Platform owner permission (platform.settings.network); a few per minute per administrator.
+// @Description  Sends one GET to an https address (default: a well-known address of the destination type) through the route the type takes, under the saved settings or the draft given, and reports the outcome as a code: ok (with the HTTP status), dns, lookup_not_allowed, blocked, proxy_unreachable, proxy_auth, proxy_auth_windows, proxy_refused, tls_untrusted, timeout, unreachable or failed. The body, the resolved addresses and every credential stay out of the answer. Changes nothing. Platform owner permission (platform.settings.network); a few per minute per administrator.
 // @Tags         Admin System
 // @Accept       json
 // @Produce      json
