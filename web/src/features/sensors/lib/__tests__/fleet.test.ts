@@ -421,7 +421,7 @@ const pressed = (level: string, seconds: number, fresh = true) =>
 
 describe('a host overloaded for ten minutes', () => {
   const kinds = (load: Sensor['load']) =>
-    summarizeFleet([sensor({ load })], { now: NOW, channel: { products: [] } }).attentionKinds
+    summarizeFleet([sensor({ load })], NOW, undefined, channel).attentionKinds
 
   it('counts as needing attention', () => {
     expect(kinds(pressed('overloaded', 600))).toEqual(['overloaded'])
