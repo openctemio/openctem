@@ -338,9 +338,13 @@ export function FindingHeader({
         <MarkDuplicateDialog
           findingId={finding.id}
           assetId={assetId}
+          severity={finding.severity}
           open={duplicateOpen}
           onOpenChange={setDuplicateOpen}
-          onMarked={(canonicalId) => router.push(`/findings/${encodeURIComponent(canonicalId)}`)}
+          onMarked={(canonicalId) => {
+            if (canonicalId !== finding.id)
+              router.push(`/findings/${encodeURIComponent(canonicalId)}`)
+          }}
         />
       )}
 

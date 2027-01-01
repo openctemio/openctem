@@ -109,6 +109,9 @@ than your role and your organization allow.
 It makes changes at once, in your name: you do not open a page or press anything. The history of each finding names you and the
 application, and you can change back what it changed. A ticket that was sent and a scan that was started cannot be recalled.
 
+Marking a finding as the duplicate of another one is the exception: it cannot be undone, so the application always asks you first.
+The page shows both findings of each pair side by side, and one press confirms all of them.
+
 To be asked first, tick **Ask me before each change** on the sign-in page, or switch **Ask before each change** on for the
 application under **Settings, You, AI apps**. Your organization can do it for everybody under **Settings, AI, When AI has to
 ask**: ask before every change, read only, or one kind of work set differently. Deleting for good and widening what is scanned

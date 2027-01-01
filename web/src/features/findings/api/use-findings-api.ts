@@ -251,20 +251,23 @@ export function useUpdateFindingStatusApi(findingId: string) {
  * Mark a finding as a duplicate of another (RFC-043): findingId is folded
  * into the original (POST /findings/{original}/duplicates), which keeps the
  * stronger status and inherits its comments, retests, evidence and tickets.
- * Returns the original finding.
+ * With `duplicate_id` it goes the other way: that finding is folded into
+ * findingId. Returns the finding that stays.
  */
 export function useMarkDuplicateApi(findingId: string) {
   const { currentTenant } = useTenant()
 
   return useSWRMutation(
     currentTenant && findingId ? `mark-duplicate:${findingId}` : null,
-    async (_key: string, { arg }: { arg: { duplicate_of_id: string } }) => {
-      return post<ApiFinding>(
-        `${buildFindingEndpoint(encodeURIComponent(arg.duplicate_of_id))}/duplicates`,
-        {
-          finding_id: findingId,
-        }
-      )
+    async (
+      _key: string,
+      { arg }: { arg: { duplicate_of_id: string } | { duplicate_id: string } }
+    ) => {
+      const [stays, folded] =
+        'duplicate_id' in arg ? [findingId, arg.duplicate_id] : [arg.duplicate_of_id, findingId]
+      return post<ApiFinding>(`${buildFindingEndpoint(encodeURIComponent(stays))}/duplicates`, {
+        finding_id: folded,
+      })
     }
   )
 }

@@ -96,6 +96,22 @@ rights, and an organization, or a person for one application, switches asking on
   organization lets checks do that, so the answer says it first, and the page says it where it asks. It needs a connection that was
   allowed "Work for you" (`mcp:write`) or "Work on findings for you" (`mcp:findings.work`), and counts as a scan for the
   organization's choice.
+- **R8l.** `mark_duplicate` folds findings into others that are the same problem: 1 to 10 pairs in one call, each with the finding
+  that becomes the duplicate (`finding_id`) and the one that stays (`duplicate_of`). It is "Mark as duplicate" of the console: the
+  same right, rules and history.
+  - The person is always asked, whatever the organization or the connection chose, because a merge cannot be taken back. One press
+    answers for the whole list. The page shows both findings of each pair side by side: title, place, severity, status and a link.
+    Ten pairs is what the page can show in full. If a severity or a status is another one when they press, nothing is done (R8b).
+  - The finding that stays must be open, on the same asset and no duplicate itself. A finding of a pentest is refused. A false
+    positive or an accepted risk is not carried to another finding.
+  - In one call a finding is a duplicate once, and one that stays in a pair is no duplicate in another. So there is no circle and
+    no chain.
+  - When a pair does not fit, the whole call is refused before anybody is asked, and the answer names every such pair and why. A
+    finding the person may not open answers as `not_found`, like one that does not exist.
+- **R8m.** A finding is not folded into one of lower severity, in the console, through the API and through an application alike:
+  the problem would then count as less severe than somebody reported it. "None" counts as informational. Whoever asks for it is
+  offered the other direction in the same place, which keeps the more severe one: the dialog of the console with one choice, the
+  tool with the pair the other way round, ready to send.
 - **R9.** `report_fix` never closes a finding. The finding stays open as "fix applied" until a check or a person confirms the fix.
 - **R10.** `withdraw_request` withdraws a pending request of the person, filed by this application, in the console or through
   another application, at once. The finding does not change.
@@ -228,6 +244,11 @@ Only the record exists. Nothing reads it yet: no page, API or undo.
 3e. **A check asked for** (R8j): given five findings of which one is out of the scope and one was checked five minutes ago, then three
    checks start in the person's name and the answer names the other two and why. Asked again while they run, it names the running
    checks and starts none.
+3g. **Duplicates** (R8l): given three pairs, when an application marks them where everything runs at once, then the person is still
+   asked, once, and sees both findings of each pair. After the press each of the three is a duplicate of its original, which has
+   its comments, and the history names the person and the application.
+3h. **The more severe one stays** (R8m): given a High finding and a Low one on the same asset, when the High one is folded into the
+   Low one, then it is refused, and the dialog and the tool offer to fold the Low one into the High one.
 4. **Read only** (R3): when the organization chooses it, then the next call that changes something is refused, also in a running
    conversation. Reading goes on. A save that names no choice is refused and "Read only" stays.
 5. **Ask before every change** (R3): then a comment returns a page to confirm, and nothing is written before that.
@@ -260,6 +281,9 @@ Only the record exists. Nothing reads it yet: no page, API or undo.
 - `request_retest` needs `findings:verify`, which also stands for closing: the tool only asks for a check, takes no status, target or
   check from the call, and reads each finding with the person's data scope first. What is left: an AI that was misled can use up the
   checks an organization may run at once (20) and send the check's traffic to targets in its scope.
+- `mark_duplicate` needs `findings:triage`. Both findings of a pair are read with the person's data scope, campaign and AI limits
+  before the page is made, again at the press, and the merge checks the rules once more with both rows locked. What is left: an AI
+  that was misled can ask for a wrong merge; the person sees both findings before it happens.
 - `report_fix` needs `findings:fix_apply`; `withdraw_request` needs `findings:write` or `findings:request`; a comment needs
   `findings:comment`. API keys cannot change anything.
 - The setting needs `settings:write` to change and is of one organization.
@@ -316,6 +340,8 @@ Only the record exists. Nothing reads it yet: no page, API or undo.
 | 3d | `TestMCP_ThePageNamesTheTicketsOfEachProvider` |
 | 3e | `TestRequestRetestScopeRateRunning`, `TestRequestMany_SaysWhyAndNamesTheRunningRetest`, `TestMCP_RequestRetestEqualsTheConsole`, `TestMCP_RequestRetestStaysInItsLimits` |
 | R8j | `TestRequestRetest_SaysThatACleanCheckCanClose`, `TestRequestRetest_AsksWithWhatFollows`, `TestRequestRetest_HostileArguments`, `TestRequestRetest_NeedsAConnectionThatWasAllowedIt` |
+| 3g, R8l | `TestMCP_MarkDuplicateEqualsTheConsole`, `TestMCP_MarkDuplicateStaysInItsLimits`, `TestMarkDuplicate_AlwaysAsksOnceForTheWholeList`, `TestMarkDuplicate_RefusesPairsThatDoNotFit`, `TestMarkDuplicate_HostileArguments`, `change-card.test.tsx` |
+| 3h, R8m | `TestCheckMarkDuplicate`, `TestMarkDuplicate_OffersTheOtherDirection`, `TestMarkDuplicate_KeepsTheMoreSevereOne`, `TestMarkDuplicateOf_RepositoryRechecksUnderLock`, `mark-duplicate-dialog.test.tsx` |
 | R12 | `TestMCP_ARepeatedCommentIsStoredOnce` |
 | R8c | `TestMCP_WhatFollowsAFixDoesNotEndWithTheCall` |
 | R8a | `TestMCP_AFixSaysHowManyAreChecked` |
@@ -346,9 +372,8 @@ Only the record exists. Nothing reads it yet: no page, API or undo.
 
 ## Out of scope
 
-- Marking a finding as a duplicate through an AI. It moves the comments, evidence and tickets to the original and cannot be undone,
-  so it must not run at once. It comes as a piece of its own that always asks first, together with a rule for the console and the
-  application alike: a finding is not folded into one of lower severity.
+- Taking a merge of two findings back. The comments, evidence and tickets have moved to the finding that stays; until that can be
+  reversed, `mark_duplicate` always asks first (R8l).
 - Assigning to a person by name, and telling people about "Assign to asset owners".
 - Closing or dismissing a finding through an AI without a request.
 - Settings for a role, a team or a single agent.

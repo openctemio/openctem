@@ -31,6 +31,11 @@ export interface ChangeRecord {
   name: string
   severity?: string
   fields?: ChangeField[]
+  /** Where on its asset a finding of a pair is, and its status. */
+  place?: string
+  status?: string
+  /** The finding this one is folded into; only in a change that makes pairs. */
+  into?: ChangeRecord
 }
 
 export interface ChangeField {
@@ -98,12 +103,19 @@ const bySeverity: Check = (v) =>
   v !== null &&
   Object.entries(v).every(([s, n]) => severity(s) && amount(n))
 
+const side = { severity, place: text, status: text }
+
 const view = shape(
   { act: text, kind: text, count: amount, undo: (v) => v === 'yes' || v === 'days' || v === 'no' },
   {
     ids: list(text),
     by_severity: bySeverity,
-    examples: list(shape({ id: text, name: text }, { severity, fields: list(field) })),
+    examples: list(
+      shape(
+        { id: text, name: text },
+        { ...side, fields: list(field), into: shape({ id: text, name: text }, side) }
+      )
+    ),
     fields: list(field),
     asks: amount,
     left_out: list(counted),
@@ -121,6 +133,8 @@ const view = shape(
 /** The limits and closed lists of the server; one file of examples tests both. */
 const MAX_RECORDS = 200
 const MAX_EXAMPLES = 10
+/** The change that folds each record into another one. */
+const PAIRS = 'finding.duplicate'
 const KINDS =
   'finding task asset scan ticket request retest report schedule file plan answer check ai_run record'.split(
     ' '
@@ -147,6 +161,9 @@ export function parseChange(
   const fields = [...(v.fields ?? []), ...(v.examples ?? []).flatMap((e) => e.fields ?? [])]
   const examples = v.examples?.length ?? 0
   const severities = Object.values(v.by_severity ?? {})
+  const pairs = v.act === PAIRS
+  const whole = (e: ChangeRecord) =>
+    pairs ? Boolean(e.into?.id && e.into.name) && e.into?.id !== e.id : e.into === undefined
   if (
     v.count < 1 ||
     v.count > MAX_RECORDS ||
@@ -160,6 +177,9 @@ export function parseChange(
     (examples < v.count && !v.ids) ||
     // Values that differ from record to record are all on the card.
     (examples < v.count && v.examples?.some((e) => e.fields?.length)) ||
+    // A pair is only judged with both of its findings in sight.
+    (pairs && examples < v.count) ||
+    !(v.examples ?? []).every(whole) ||
     !knows(`act.${v.act}`) ||
     (v.instead !== undefined && !knows(`act.${v.instead}`)) ||
     !fields.every((f) => TYPES.includes(f.type) && knows(`field.${f.name}`)) ||

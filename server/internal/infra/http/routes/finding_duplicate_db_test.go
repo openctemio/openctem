@@ -210,3 +210,23 @@ func TestMarkDuplicate_IsolationAndRules(t *testing.T) {
 		}
 	})
 }
+
+// A finding is not folded into a less severe one; the other way round keeps
+// the more severe one.
+func TestMarkDuplicate_KeepsTheMoreSevereOne(t *testing.T) {
+	h := newDSHarness(t)
+	high, low := h.dupFinding(h.assetA, "dast", "new"), h.dupFinding(h.assetA, "dast", "new")
+	h.exec(`UPDATE findings SET severity = 'low' WHERE id = $1`, low.String())
+	if status, body := h.markDup(h.memberA, false, nil, high, low); status != http.StatusConflict || !strings.Contains(body, "other way round") {
+		t.Fatalf("into a less severe one = %d %.300s, want 409", status, body)
+	}
+	if st, of := h.dupState(high); st != "new" || of != "" {
+		t.Fatalf("it was merged: %s of %q", st, of)
+	}
+	if status, body := h.markDup(h.memberA, false, nil, low, high); status != http.StatusOK {
+		t.Fatalf("the other way round = %d %.300s", status, body)
+	}
+	if n := h.countRows(`SELECT count(*) FROM findings WHERE id = $1 AND severity = 'high' AND status = 'new'`, high.String()); n != 1 {
+		t.Fatal("the one that stays is not the high one")
+	}
+}
