@@ -34,7 +34,7 @@ func NewAzureClient(config Config) (*AzureClient, error) {
 	if config.BaseURL != "" &&
 		config.BaseURL != "https://dev.azure.com" &&
 		config.BaseURL != "https://azure.microsoft.com" {
-		if _, err := httpsec.ValidateURL(config.BaseURL); err != nil {
+		if _, err := httpsec.CheckDestination(context.Background(), config.BaseURL, httpsec.ForClass(httpsec.ClassSourceControl)); err != nil {
 			return nil, fmt.Errorf("invalid base_url: %w", err)
 		}
 		// For Azure DevOps Server (on-premises)

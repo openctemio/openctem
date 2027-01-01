@@ -129,11 +129,11 @@ var lfsPointer = []byte("version https://git-lfs.github.com/spec/v1")
 // LFS pointer refuses the snapshot. The canonical content is a function of
 // the commit and path only.
 func SnapshotGit(ctx context.Context, req GitRequest) (*GitSnapshot, error) {
-	if err := checkRemote(ctx, req.URL); err != nil {
-		return nil, err
-	}
 	if req.PrivateOK {
 		ctx = httpsec.WithInstancePrivate(ctx)
+	}
+	if err := checkRemote(ctx, req.URL); err != nil {
+		return nil, err
 	}
 	dir, err := os.MkdirTemp("", "rule-source-*")
 	if err != nil {
@@ -407,23 +407,34 @@ func checkRemote(ctx context.Context, rawURL string) error {
 	if !strings.HasPrefix(strings.ToLower(rawURL), "https://") {
 		return ErrHTTPSOnly
 	}
-	if _, err := httpsec.ValidateURL(rawURL); err != nil {
+	if _, err := httpsec.CheckDestination(ctx, rawURL, gitDestination()...); err != nil {
 		return fmt.Errorf("the repository host is not allowed: %w", err)
 	}
 	return nil
 }
 
+// gitDestination is how the fetch client judges a repository address.
+func gitDestination() []httpsec.ClientOption {
+	return []httpsec.ClientOption{httpsec.ForClass(httpsec.ClassSourceControl), httpsec.PerRequestDestination()}
+}
+
 // RemoteIsPrivate reports whether an https URL's host resolves into a
 // private range (reachable only where the installation allows it). It
-// fails closed: a host the guard refuses, or that does not resolve, is an
-// error.
+// fails closed: a host the guard refuses, or that may not be reached, is an
+// error. A name only the proxy can resolve is public when it is a known
+// service, and counted as private (the stricter rights) otherwise.
 func RemoteIsPrivate(rawURL string) (bool, error) {
 	if allowLocalRepos {
 		return false, nil
 	}
-	res, err := httpsec.ValidateURL(rawURL)
+	// Whether the organization may use private ranges is what the caller
+	// decides from this answer, so the check itself includes them.
+	res, err := httpsec.CheckDestination(httpsec.WithInstancePrivate(context.Background()), rawURL, gitDestination()...)
 	if err != nil {
 		return false, fmt.Errorf("the repository host is not allowed: %w", err)
+	}
+	if res.ByName {
+		return !httpsec.IsKnownService(httpsec.ClassSourceControl, res.URL.Hostname()), nil
 	}
 	for _, ip := range res.ResolvedIPs {
 		if httpsec.IsPrivateIP(ip) {

@@ -90,6 +90,10 @@ type ClientOption func(*clientOptions)
 type clientOptions struct {
 	class    Class
 	platform bool
+	// privateOK and perRequest are the dialer rule of a destination check
+	// (PrivateAllowedDestination, PerRequestDestination).
+	privateOK  bool
+	perRequest bool
 	// routes, when set, replaces the routes in force (a test of unsaved
 	// settings).
 	routes *Routes
@@ -681,11 +685,17 @@ func (r *Routes) routeFor(c Class) *routeProxy {
 // resolve may be resolved by the proxy: a known service of the class, or an
 // administrator's entry.
 func (r *Routes) mayLookup(c Class, host string) bool {
-	host = strings.TrimSuffix(strings.ToLower(host), ".")
-	if matchHostList(knownServices[c.routed()], host) {
+	if IsKnownService(c, host) {
 		return true
 	}
-	return r != nil && matchHostList(r.lookup, host)
+	return r != nil && matchHostList(r.lookup, strings.TrimSuffix(strings.ToLower(host), "."))
+}
+
+// IsKnownService says whether host is one of the built-in public services of
+// a class, as against a name only the administrator's list allows.
+func IsKnownService(c Class, host string) bool {
+	host = strings.TrimSuffix(strings.ToLower(host), ".")
+	return matchHostList(knownServices[c.routed()], host) || (c.routed() == ClassOther && s3HostPattern.MatchString(host))
 }
 
 // matchHostList matches host against exact names and .suffix entries.
@@ -735,9 +745,14 @@ var knownServices = map[Class][]string{
 		"api.bitbucket.org", "vstoken.actions.githubusercontent.com",
 		// AI applications that publish their description there.
 		"claude.ai", "vscode.dev"},
-	ClassOther: {".amazonaws.com", ".r2.cloudflarestorage.com", ".digitaloceanspaces.com",
+	ClassOther: {".r2.cloudflarestorage.com", ".digitaloceanspaces.com",
 		".blob.core.windows.net", "storage.googleapis.com"},
 }
 
 // KnownServices lists the built-in names of a class (console).
-func KnownServices(c Class) []string { return slices.Clone(knownServices[c]) }
+func KnownServices(c Class) []string {
+	if c == ClassOther {
+		return slices.Concat(s3HostShapes, knownServices[c])
+	}
+	return slices.Clone(knownServices[c])
+}

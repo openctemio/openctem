@@ -52,9 +52,9 @@ func NewClient(baseURL, email, apiToken string) (*Client, error) {
 	}
 	// SSRF: delegate the blocklist to pkg/httpsec — the previous inline
 	// prefix check missed CGNAT (100.64/10), 172.16/12, IPv6 link-local,
-	// multicast, and DNS-resolved attacks. ValidateURL resolves the
+	// multicast, and DNS-resolved attacks. CheckDestination resolves the
 	// hostname and rejects if any A/AAAA record falls in a blocked CIDR.
-	if _, err := httpsec.ValidateURL(baseURL); err != nil {
+	if _, err := httpsec.CheckDestination(context.Background(), baseURL, httpsec.ForClass(httpsec.ClassTicketing)); err != nil {
 		return nil, fmt.Errorf("invalid Jira URL: %w", err)
 	}
 
@@ -62,7 +62,7 @@ func NewClient(baseURL, email, apiToken string) (*Client, error) {
 		baseURL:  strings.TrimRight(baseURL, "/"),
 		email:    email,
 		apiToken: apiToken,
-		// SSRF: SafeHTTPClient's dialer is the belt to ValidateURL's
+		// SSRF: SafeHTTPClient's dialer is the belt to CheckDestination's
 		// braces — even if a redirect or DNS rebinding tries to pivot
 		// to private space, the dial fails closed.
 		httpClient: httpsec.SafeHTTPClient(30*time.Second, httpsec.ForClass(httpsec.ClassTicketing)),

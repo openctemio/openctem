@@ -75,7 +75,7 @@ func (s *PlatformService) Limits() dom.Limits { return s.limits }
 // check is at dial time, so a redirect or a DNS change cannot reach a private
 // one).
 func safeFetch(ctx context.Context, rawURL string) (io.ReadCloser, error) {
-	if _, err := httpsec.ValidateURL(rawURL); err != nil {
+	if _, err := httpsec.CheckDestination(ctx, rawURL, httpsec.ForClass(httpsec.ClassPublicData), httpsec.PlatformChosen()); err != nil {
 		return nil, fmt.Errorf("%w: %v", shared.ErrValidation, err)
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)

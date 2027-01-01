@@ -173,7 +173,7 @@ func decide(t *testing.T, r *Routes, d guardedDialer, opts clientOptions, raw st
 	if port == "" {
 		port = map[string]string{"http": "80", "https": "443"}[u.Scheme]
 	}
-	dec, err := decideRoute(context.Background(), net.JoinHostPort(u.Hostname(), port), d, opts, r)
+	dec, err := planDestination(context.Background(), u.Scheme, u.Hostname(), port, d, opts, r)
 	if err != nil || dec.direct {
 		return "", err
 	}
@@ -275,7 +275,7 @@ func TestProxiedTransportDialPolicy(t *testing.T) {
 		return inner(ctx, network, addr)
 	}
 	r := mainProxy(t, "http://10.1.2.3:3128")
-	tr := buildProxiedTransport(newGuardedTransport(d), d, clientOptions{class: ClassOther}, r, r.routeFor(ClassOther))
+	tr := buildProxiedTransport(newGuardedTransport(d), d, clientOptions{class: ClassOther}, r, r.routeFor(ClassOther), "https")
 	if c, err := tr.DialContext(context.Background(), "tcp", "203.0.113.60:443"); err != nil {
 		t.Fatalf("tunnel through the private proxy refused: %v", err)
 	} else {
@@ -439,7 +439,7 @@ func TestCABundleScopedToProxiedRoutes(t *testing.T) {
 		t.Fatalf("CA info %+v", infos)
 	}
 	base := newGuardedTransport(defaultDialer)
-	tr := buildProxiedTransport(base, defaultDialer, clientOptions{class: ClassOther}, r, r.routeFor(ClassOther))
+	tr := buildProxiedTransport(base, defaultDialer, clientOptions{class: ClassOther}, r, r.routeFor(ClassOther), "https")
 	if tr.TLSClientConfig == nil || tr.TLSClientConfig.RootCAs == nil {
 		t.Fatal("proxied transport does not trust the bundle")
 	}

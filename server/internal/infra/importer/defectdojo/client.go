@@ -28,7 +28,7 @@ type Client struct {
 	http    *http.Client
 	// guarded is true when we built the default SSRF-safe client (nil was
 	// passed). In that case getJSON also pre-validates every request URL
-	// with httpsec.ValidateURL. When a caller injects its own *http.Client
+	// with httpsec.CheckDestination. When a caller injects its own *http.Client
 	// it owns transport safety (and unit tests inject a loopback httptest
 	// client), so the upfront URL guard is skipped.
 	guarded bool
@@ -50,7 +50,7 @@ func NewClient(baseURL, token string, httpClient *http.Client) *Client {
 			if err := httpsec.CheckRedirect(req, via); err != nil {
 				return err
 			}
-			if _, err := httpsec.ValidateURL(req.URL.String()); err != nil {
+			if _, err := httpsec.CheckDestination(req.Context(), req.URL.String(), httpsec.ForClass(httpsec.ClassImports)); err != nil {
 				return fmt.Errorf("defectdojo: blocked redirect target: %w", err)
 			}
 			return nil
@@ -160,7 +160,7 @@ func (c *Client) getJSON(ctx context.Context, pathOrURL string, out any) error {
 	// client's dialer re-checks at dial time to close the rebinding window.
 	// Only enforced on the default guarded client (see Client.guarded).
 	if c.guarded {
-		if _, err := httpsec.ValidateURL(endpoint); err != nil {
+		if _, err := httpsec.CheckDestination(ctx, endpoint, httpsec.ForClass(httpsec.ClassImports)); err != nil {
 			return fmt.Errorf("defectdojo: blocked request URL: %w", err)
 		}
 	}

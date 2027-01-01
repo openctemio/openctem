@@ -50,7 +50,7 @@ func New(host, token string, httpClient *http.Client) (*Client, error) {
 		base += "/" + path
 	}
 	if httpClient == nil {
-		if _, err := httpsec.ValidateURL(base); err != nil {
+		if _, err := httpsec.CheckDestination(context.Background(), base, httpsec.ForClass(httpsec.ClassSourceControl)); err != nil {
 			return nil, fmt.Errorf("gitlab: host not allowed: %w", err)
 		}
 		httpClient = httpsec.SafeHTTPClient(20*time.Second, httpsec.ForClass(httpsec.ClassSourceControl))

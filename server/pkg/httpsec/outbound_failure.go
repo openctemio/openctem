@@ -204,15 +204,16 @@ const (
 	// RefusedHostMessage: the host name does not resolve, or resolves to an
 	// address the outbound policy does not allow. One sentence for both on
 	// purpose (see OutboundUnreachable).
-	RefusedHostMessage = "the host name does not resolve to an address the platform may connect to"
+	RefusedHostMessage = "The platform could not use this address: the name was not found, or it leads to a network the platform may not reach. " +
+		"Check the spelling. If it is right, ask your platform administrator to check Outbound connections and Private networks."
 	// RefusedAddressMessage: a typed IP address in a blocked range. The caller
 	// typed it, so naming the reason tells nothing new.
 	RefusedAddressMessage = "internal IP addresses are not allowed"
-	// RefusedURLMessage: anything else ValidateURL refuses.
+	// RefusedURLMessage: anything else CheckDestination refuses.
 	RefusedURLMessage = "invalid URL format"
 )
 
-// DestinationRefusal words a refusal of ValidateURL, ValidateHost or the
+// DestinationRefusal words a refusal of CheckDestination or the
 // guarded dialer for the host that was checked. It never distinguishes a
 // name that does not resolve from one that resolves to a blocked address.
 func DestinationRefusal(err error, host string) string {

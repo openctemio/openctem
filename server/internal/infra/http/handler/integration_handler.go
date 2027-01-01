@@ -30,6 +30,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	tenantdom "github.com/openctemio/openctem/server/pkg/domain/tenant"
+	"github.com/openctemio/openctem/server/pkg/httpsec"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/notifymsg"
 	"github.com/openctemio/openctem/server/pkg/pagination"
@@ -736,6 +737,32 @@ func (h *IntegrationHandler) ListSCM(w http.ResponseWriter, r *http.Request) {
 // integration is refused, followed by the reason.
 const refusedAddress = "This address cannot be used: "
 
+// destinationClass is the destination class of the clients an integration of
+// this category uses, so its address is judged as they would judge it.
+func destinationClass(category string) httpsec.Class {
+	switch integration.Category(category) {
+	case integration.CategorySCM:
+		return httpsec.ClassSourceControl
+	case integration.CategoryTicketing:
+		return httpsec.ClassTicketing
+	case integration.CategoryNotification:
+		return httpsec.ClassNotifications
+	case integration.CategorySecurity:
+		return httpsec.ClassImports
+	default:
+		return httpsec.ClassOther
+	}
+}
+
+// storedDestinationClass is the class of a saved integration.
+func (h *IntegrationHandler) storedDestinationClass(ctx context.Context, id, tenantID string) httpsec.Class {
+	intg, err := h.service.GetIntegration(ctx, tenantID, id)
+	if err != nil {
+		return httpsec.ClassOther // the update answers with its own error
+	}
+	return destinationClass(string(intg.Category()))
+}
+
 // Create handles POST /api/v1/integrations
 // @Summary      Create integration
 // @Description  Creates a new integration for connecting with external providers
@@ -768,7 +795,7 @@ func (h *IntegrationHandler) Create(w http.ResponseWriter, r *http.Request) {
 
 	// Security: Validate BaseURL against SSRF (CWE-918)
 	if req.BaseURL != "" {
-		if err := validator.ValidateWebhookURL(req.BaseURL); err != nil {
+		if err := validator.ValidateWebhookURL(req.BaseURL, destinationClass(req.Category)); err != nil {
 			apierror.BadRequest(refusedAddress + err.Error()).WriteJSON(w)
 			return
 		}
@@ -904,7 +931,7 @@ func (h *IntegrationHandler) Update(w http.ResponseWriter, r *http.Request) {
 
 	// Security: Validate BaseURL against SSRF (CWE-918)
 	if req.BaseURL != nil && *req.BaseURL != "" {
-		if err := validator.ValidateWebhookURL(*req.BaseURL); err != nil {
+		if err := validator.ValidateWebhookURL(*req.BaseURL, h.storedDestinationClass(r.Context(), id, tenantID)); err != nil {
 			apierror.BadRequest(refusedAddress + err.Error()).WriteJSON(w)
 			return
 		}
@@ -1051,7 +1078,7 @@ func (h *IntegrationHandler) TestCredentials(w http.ResponseWriter, r *http.Requ
 
 	// Security: Validate BaseURL against SSRF (CWE-918)
 	if req.BaseURL != "" {
-		if err := validator.ValidateWebhookURL(req.BaseURL); err != nil {
+		if err := validator.ValidateWebhookURL(req.BaseURL, destinationClass(req.Category)); err != nil {
 			apierror.BadRequest(refusedAddress + err.Error()).WriteJSON(w)
 			return
 		}

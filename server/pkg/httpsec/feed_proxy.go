@@ -1,6 +1,7 @@
 package httpsec
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"time"
@@ -29,13 +30,13 @@ func FeedHTTPClient(timeout time.Duration) *http.Client {
 	return SafeHTTPClient(timeout, ForClass(ClassPublicData), PlatformChosen())
 }
 
-// ValidateFeedURL is ValidateURL for a platform feed URL set by the operator,
+// ValidateFeedURL is CheckDestination for a platform feed URL set by the operator,
 // checked at start-up: a name that does not resolve yet is accepted (the
 // network may still be coming up, or only the proxy resolves outside
 // names), because every fetch is checked again when it is made. A refused
 // scheme, a dangerous name or an answer in a blocked range is an error.
 func ValidateFeedURL(raw string) error {
-	_, err := ValidateURL(raw)
+	_, err := CheckDestination(context.Background(), raw, ForClass(ClassPublicData), PlatformChosen())
 	if errors.Is(err, ErrUnresolvable) {
 		return nil
 	}

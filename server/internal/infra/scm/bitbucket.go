@@ -29,7 +29,7 @@ func NewBitbucketClient(config Config) (*BitbucketClient, error) {
 	isCloud := true
 
 	if config.BaseURL != "" && config.BaseURL != "https://bitbucket.org" {
-		if _, err := httpsec.ValidateURL(config.BaseURL); err != nil {
+		if _, err := httpsec.CheckDestination(context.Background(), config.BaseURL, httpsec.ForClass(httpsec.ClassSourceControl)); err != nil {
 			return nil, fmt.Errorf("invalid base_url: %w", err)
 		}
 		// For Bitbucket Server/Data Center

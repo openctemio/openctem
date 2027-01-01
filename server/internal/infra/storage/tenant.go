@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"time"
@@ -20,7 +21,7 @@ var s3HTTPClient = func() *http.Client {
 // checkS3Endpoint rejects a tenant endpoint before a client is built. A
 // variable for tests.
 var checkS3Endpoint = func(endpoint string) error {
-	_, err := httpsec.ValidateURL(endpoint)
+	_, err := httpsec.CheckDestination(context.Background(), endpoint, httpsec.ForClass(httpsec.ClassOther))
 	return err
 }
 

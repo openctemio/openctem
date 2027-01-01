@@ -861,7 +861,7 @@ func tenantStorageConfigFromRequest(req attachment.StorageConfig, existing *atta
 		return attachment.StorageConfig{}, err
 	}
 	if req.Endpoint != "" {
-		if _, err := httpsec.ValidateURL(req.Endpoint); err != nil {
+		if _, err := httpsec.CheckDestination(context.Background(), req.Endpoint, httpsec.ForClass(httpsec.ClassOther)); err != nil {
 			return attachment.StorageConfig{}, fmt.Errorf("endpoint is not allowed: it does not resolve, or resolves to an address this server may not contact")
 		}
 	}

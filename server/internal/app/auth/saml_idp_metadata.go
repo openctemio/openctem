@@ -13,7 +13,7 @@ package auth
 // Threat model: the metadata is untrusted input (any URL a platform
 // administrator types, or a file). Defenses:
 //   - SSRF: https only, no userinfo, the URL and every redirect hop checked by
-//     httpsec.ValidateURL, fetched through httpsec.SafeHTTPClient (resolve
+//     httpsec.CheckDestination, fetched through httpsec.SafeHTTPClient (resolve
 //     once, dial the vetted address), 10 s timeout, 1 MiB cap.
 //   - XML: any DOCTYPE or other directive is refused before decoding, so no
 //     entity (external or recursive) is ever defined; the nesting depth is
@@ -338,7 +338,7 @@ func newIdPMetadataFetcher() *idpMetadataFetcher {
 	return &idpMetadataFetcher{
 		client: httpsec.SafeHTTPClient(idpMetadataTimeout, httpsec.ForClass(httpsec.ClassIdentity)),
 		validate: func(raw string) error {
-			_, err := httpsec.ValidateURL(raw)
+			_, err := httpsec.CheckDestination(context.Background(), raw, httpsec.ForClass(httpsec.ClassIdentity))
 			return err
 		},
 	}
