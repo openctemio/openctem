@@ -199,8 +199,8 @@ func TestManyComments_AreCountedAndAskedAsSingleOnes(t *testing.T) {
 	for _, id := range b.ids {
 		rows = append(rows, commentEntry(id, "note", ""))
 	}
-	counter := &countingRecords{}
-	b.h.SetActRecordLimit(counter)
+	counter := &countingQuota{}
+	b.h.SetChangeQuota(counter)
 	if _, text, isErr := b.call(t, commentPerms, commentsArgs(rows...)); isErr || len(c.added) != 3 || counter.n != 3 {
 		t.Fatalf("counted %v: %s", counter.n, text)
 	}

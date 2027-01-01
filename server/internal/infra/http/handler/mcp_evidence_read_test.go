@@ -143,12 +143,15 @@ func (c *evidenceCase) filed(t *testing.T, want vulnerability.AIRead) {
 
 func TestProposeFalsePositive_NeedsTheEvidenceRead(t *testing.T) {
 	c := newEvidenceCase(t)
-	// Refused calls are not counted against the changes of the hour.
-	c.h.SetActLimits(newMemoryActCounter(1, time.Hour), newMemoryActCounter(1, time.Hour))
+	counter := &countingQuota{}
+	c.h.SetChangeQuota(counter)
 	c.refused(t)
 	c.read(t, `"description","location","history"`)
 	c.refused(t)
 	c.refused(t)
+	if counter.n != 0 {
+		t.Errorf("%d counted for refused calls", counter.n)
+	}
 	c.read(t, `"evidence"`)
 	c.filed(t, vulnerability.AIReadEvidence)
 	if c.marks.ttl != 24*time.Hour {

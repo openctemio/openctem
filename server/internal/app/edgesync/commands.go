@@ -77,6 +77,9 @@ const (
 	outboxKeys    = "/srv/openctem-outbox" // the outbox's TLS key
 	relaySettings = "/etc/openctem/edge"   // the relay host's mailbox file and bucket keys
 	relayKeyFile  = "/var/lib/openctem/state/edge-outbox.key"
+	// relayDataVolume sets V to the data volume the relay sensor reads: a
+	// sensor installed to bring in outside results has one of its own.
+	relayDataVolume = "V=openctem-bring-in-data; docker volume inspect \"$V\" >/dev/null 2>&1 || V=openctem-sensor-data"
 	// hardened is what every container here runs with.
 	hardened = "--read-only --cap-drop ALL --security-opt no-new-privileges"
 )
@@ -120,8 +123,9 @@ func setupCommands(in setup) ([]SetupCommand, string) {
 
 	case edgelink.TransportTunnel, edgelink.TransportPublic:
 		outboxImage := outboxImageOf(in.image)
-		add(HostRelay, "Create the relay's outbox key and note the pin it prints (use the relay sensor's data volume).",
-			"docker run --rm --network none "+hardened+" -v openctem-sensor-data:/var/lib/openctem "+in.image+" edge relay-key")
+		add(HostRelay, "Create the relay's outbox key and note the pin it prints. It goes into the data volume of the sensor "+
+			"installed to bring in outside results when this host has one, else into the ordinary sensor's.",
+			relayDataVolume+"\ndocker run --rm --network none "+hardened+` -v "$V":/var/lib/openctem `+in.image+" edge relay-key")
 		add(HostEdge, "Create the folders and the outbox's TLS key, and note the certificate it prints.",
 			"sudo install -d -o 999 -g 999 -m 0700 "+edgeFolders+" "+edgeFolders+"/outbox "+edgeFolders+"/inbox "+outboxKeys+" &&\n"+
 				"docker run --rm --network none "+hardened+" -v "+outboxKeys+":/etc/openctem-outbox "+outboxImage+

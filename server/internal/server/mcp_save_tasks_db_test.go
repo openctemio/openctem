@@ -394,15 +394,21 @@ func TestMCP_SaveTasksManyAtOnceCanBeAsked(t *testing.T) {
 	}
 }
 
-// actTally counts the records of the changes of an application, up to limit.
-type actTally struct{ n, limit int }
+// actTally counts the findings of the changes of an application, up to limit.
+type actTally struct {
+	n, limit int
+	q        *redis.MemoryQuota
+}
 
-func (c *actTally) AllowN(_ context.Context, _ string, n int) (*redis.MiddlewareRateLimitResult, error) {
-	if c.n+n > c.limit {
-		return &redis.MiddlewareRateLimitResult{Remaining: c.limit - c.n, RetryAt: time.Now().Add(time.Hour)}, nil
+func (c *actTally) Take(ctx context.Context, n int, windows ...redis.QuotaWindow) (redis.QuotaResult, error) {
+	for i := range windows {
+		windows[i].Limit = c.limit
 	}
-	c.n += n
-	return &redis.MiddlewareRateLimitResult{Allowed: true}, nil
+	res, err := c.q.Take(ctx, n, windows...)
+	if res.Taken {
+		c.n += n
+	}
+	return res, err
 }
 
 // A task made from a group counts the findings it takes for the day, not one.
@@ -410,12 +416,12 @@ func TestMCP_SaveTasksCountsWhatItAdds(t *testing.T) {
 	r := newTaskRig(t)
 	group := tasksOf(map[string]any{"group": taskKey})
 	before := r.taskCount()
-	tally := &actTally{limit: 1}
-	r.handlers.MCP.SetActRecordLimit(tally)
+	tally := &actTally{limit: 1, q: redis.NewMemoryQuota(time.Now)}
+	r.handlers.MCP.SetChangeQuota(tally)
 	if got, out := r.save(r.p, group); got.State != "refused" || !strings.Contains(out, "rate_limited") || r.taskCount() != before {
 		t.Fatalf("two findings with room for one: %.900s", out)
 	}
-	tally.n, tally.limit = 0, 100
+	tally.n, tally.limit, tally.q = 0, 100, redis.NewMemoryQuota(time.Now)
 	if got, out := r.save(r.p, group); got.State != "done" || tally.n != 2 {
 		t.Fatalf("counted %d, want 2: %.900s", tally.n, out)
 	}

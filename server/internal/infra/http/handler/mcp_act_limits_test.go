@@ -321,6 +321,14 @@ func TestBadStoredLimitIsTheDefault(t *testing.T) {
 	}
 }
 
+// countingQuota sums what was counted and refuses nothing.
+type countingQuota struct{ n int }
+
+func (c *countingQuota) Take(ctx context.Context, n int, windows ...redis.QuotaWindow) (redis.QuotaResult, error) {
+	c.n += n
+	return redis.NewMemoryQuota(time.Now).Take(ctx, n, windows...)
+}
+
 type brokenQuota struct{}
 
 func (brokenQuota) Take(context.Context, int, ...redis.QuotaWindow) (redis.QuotaResult, error) {

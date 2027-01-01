@@ -228,7 +228,7 @@ func (h *MCPHandler) beforeAct(r *http.Request, tool *mcpTool, tenantID string, 
 	return nil, func(ctx context.Context) ([]byte, *mcpError) {
 		// Nobody is asked about this call, so nobody looks: what it changes
 		// takes no reviewer's place, whatever the tool.
-		answer, terr := h.runRecorded(finding.WithoutAsking(ctx), tenantID, tool, canonical)
+		answer, terr := h.runRecorded(withCountedCall(finding.WithoutAsking(ctx)), tenantID, tool, canonical)
 		return low.with(answer), terr
 	}
 }
