@@ -610,3 +610,30 @@ describe('EnterCodePanel', () => {
     })
   })
 })
+
+describe('PairingReview opened for one purpose (preset)', () => {
+  it('approves with the caller name, profile and integration, not the scanning defaults', async () => {
+    perms.granted = new Set(['sensors:approve'])
+    api.approve.mockResolvedValue({ status: 'approved', sensor_id: 's9' })
+    const user = userEvent.setup()
+    render(
+      <PairingReview
+        view={pendingView({ mode: 'reverse' }) as never}
+        onApproved={onApproved}
+        onDone={onClose}
+        preset={{ name: 'Tenable.sc', profile: 'scan-connector', integration: 'tenable_sc' }}
+      />
+    )
+    await user.click(screen.getByRole('radio', { name: '512 · tiger · violet · anchor' }))
+    await user.type(screen.getByLabelText('Authentication code'), '123456')
+    await user.click(screen.getByRole('button', { name: /^approve into acme$/i }))
+    await waitFor(() => expect(api.approve).toHaveBeenCalledTimes(1))
+    expect(api.approve).toHaveBeenCalledWith(
+      'p1',
+      expect.objectContaining({
+        name: 'Tenable.sc',
+        grant_profile: 'scan-connector:tenable_sc',
+      })
+    )
+  })
+})
