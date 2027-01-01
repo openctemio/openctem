@@ -60,10 +60,10 @@ rights, and an organization, or a person for one application, switches asking on
   it; so is a move that asks for more than a reason. It never closes, dismisses or reopens a finding. It needs a connection that
   was allowed "Work for you" (`mcp:write`) or "Work on findings for you" (`mcp:findings.work`): an older one does not get it
   through a right it has for something else.
-- **R8e.** One call may name up to 200 findings (`changes`), each with its own status and reason. It is taken only where the change
-  is made at once. A list of two or more also needs `findings:bulk_update` and counts as the kind "many at once": where the person
-  is asked, or the organization asks for or forbids that kind, the whole call is refused, nothing changes, and the answer says to
-  send one finding in each call (a single finding is then handled as before). A list stops starting changes after 20 seconds (two thirds of the request time left, if that is less) and names the rest as `not_reached`, to be sent again. Each finding is read and checked on its own, with the
+- **R8e.** One call may name up to 200 findings (`changes`), each with its own status and reason. A list of two or more also
+  needs `findings:bulk_update` and counts as the kind "many at once". Where the change is made at once, it is done in the call.
+  Where the person is asked, or the organization asks for that kind, nothing changes and the person gets one page (R8l). Where
+  the organization forbids that kind, the whole call is refused and the answer says so (R8n). A list done at once stops starting changes after 20 seconds (two thirds of the request time left, if that is less) and names the rest as `not_reached`, to be sent again. Each finding is read and checked on its own, with the
   same rights, data scope and rules as a single one, and is moved only from the status that was checked. One that cannot change
   leaves the others: the answer says `partly_done` (or `nothing_changed`) and names every finding left with its reason.
 - **R8f.** An entry of `changes` may also say who works on the finding, with `assignee` beside `status` or instead of it. One of the
@@ -108,6 +108,23 @@ rights, and an organization, or a person for one application, switches asking on
   of a campaign that is kept away from AI applications and one that does not exist are all `not_found`, and say nothing else. The text
   a sensor wrote is not sent. `left_running` counts those that still run, and `poll_after_seconds` says when to ask again: 60, or 300
   when the newest of them has run for ten minutes. When none runs there is no time to ask again. Asking changes nothing.
+- **R8l.** The page of a list shows each finding with its change and a tick box, and one button that says how many it confirms.
+  A finding that is critical or known to be exploited, and would close without a fix, starts unticked. Only ticked findings
+  change; the others are recorded as not chosen. Each ticked one is checked again with the person's rights of that moment and
+  moves only from the status the page showed. The page's request names only findings of the stored change. Deleting for good and
+  widening what is scanned are never taken as a list. The answer after the press gives the counts and names what was not
+  done; `not_assigned` names the findings whose status changed and whose assignee did not.
+- **R8m.** An answer that asks (`confirmation_required`) says who wants the asking, in `asking`: `because`, `say_once` and, where
+  the asking can be switched off, `switch_url`. It tells the application to give one link, say `say_once` once in the
+  conversation, and wait. `because` is `your_setting` (the person's "Ask before each change", switched off in My connected AI
+  apps), `organization` ("When AI has to ask", changed by an administrator) or `always` (no switch is named: deleting for good,
+  widening what is scanned, and other changes no setting lets run). The organization's choice is named where both ask. The server
+  builds the address; no tool changes either setting. The confirmation page shows the link to the person's own switch only where
+  that switch is the only reason.
+- **R8n.** A call that takes several records is one waiting confirmation, never one for each record. Where the organization
+  forbids many at once, the answer names that reason alone. Where one record would run at once, it says to send one record in
+  each call. Where one record would wait for the person, it says to send one, give its link and stop: it never asks for a row of
+  links.
 - **R9.** `report_fix` never closes a finding. The finding stays open as "fix applied" until a check or a person confirms the fix.
 - **R10.** `withdraw_request` withdraws a pending request of the person, filed by this application, in the console or through
   another application, at once. The finding does not change.
@@ -453,6 +470,9 @@ Only the record exists. Nothing reads it yet: no page, API or undo.
 | R8c | `TestMCP_WhatFollowsAFixDoesNotEndWithTheCall` |
 | R8a | `TestMCP_AFixSaysHowManyAreChecked` |
 | R13a | `TestMCP_TheTrailOfAFixIsWhole` |
+| R8e, R8l | `TestUpdateFindings_ManyAtOnce`, `TestUpdateFindings_ManyWhereItDoesNotRunAtOnce`, `TestPress_CountsTheTickedRecords`, `TestPress_NoticesGathered`, `confirm-view.test.tsx` |
+| R8m | `TestWhyAsks`, `TestAsking_SaysWhoAsksAndWhereItIsSwitchedOff`, `TestAsking_SwitchOffNoConfirmation`, `TestMCP_ConfirmationSaysWhenTheOwnSwitchAsks`, `confirm-view.test.tsx` |
+| R8n | `TestAsking_200RecordsOneConfirmation`, `TestAsking_ListRefused` |
 | R16 | `TestAIUseCasesSayWhatFollows` |
 | R11d | `TestMCPOwnDecision_DB`, `TestMCPOwnDecisionSoleMember_DB`, `TestMCP_AnOwnDecision`, `confirm-view.test.tsx` |
 | R11e | `TestMCP_AnUnaskedChangeTakesNoReviewersPlace` |

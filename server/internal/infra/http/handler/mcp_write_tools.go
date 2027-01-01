@@ -13,6 +13,7 @@ import (
 	mcpoauthapp "github.com/openctemio/openctem/server/internal/app/mcpoauth"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/brand"
+	"github.com/openctemio/openctem/server/pkg/domain/aiact"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
@@ -38,7 +39,7 @@ type mcpConfirmer interface {
 	ConfirmationStatus(ctx context.Context, p *mcpoauthapp.Principal, id string) (*mcpoauthapp.ConfirmationView, error)
 	ConfirmationPage(tenantID, id string) string
 	ReplaceConfirmation(ctx context.Context, v *mcpoauthapp.ConfirmationView, a mcpoauthapp.Proposal) (*mcpoauthapp.ConfirmationView, error)
-	ClaimConfirmation(ctx context.Context, v *mcpoauthapp.ConfirmationView, actor mcpoauthapp.Actor) error
+	ClaimConfirmation(ctx context.Context, v *mcpoauthapp.ConfirmationView, actor mcpoauthapp.Actor, chosen ...string) error
 	SaveConfirmationResult(ctx context.Context, tenantID, id shared.ID, result json.RawMessage) error
 	// ConfirmationStopped records why a press did nothing.
 	ConfirmationStopped(ctx context.Context, tenantID, userID, id shared.ID, reason string, actor mcpoauthapp.Actor)
@@ -403,7 +404,7 @@ func sayAIOutcome(n *vulnerability.AIConclusion, o *vulnerability.AIOutcome, out
 // come from the same canonical arguments, so no spelling of the arguments (a
 // duplicate key, or a key differing only in case, which encoding/json folds
 // onto one struct field) can show the person one action and run another.
-func (h *MCPHandler) confirmAct(r *http.Request, p *mcpoauthapp.Principal, tool *mcpTool, tenantID string, args map[string]any, canonical json.RawMessage) map[string]any {
+func (h *MCPHandler) confirmAct(r *http.Request, p *mcpoauthapp.Principal, tool *mcpTool, tenantID string, args map[string]any, canonical json.RawMessage, why aiact.AskCause) map[string]any {
 	if h.confirmer == nil || (tool.prepare == nil && tool.plan == nil) {
 		return toolErrorResult(mcpError{Code: mcpErrPermissionDenied, Message: "this change needs the user's confirmation, which is not available here; do it in " + brand.Name() + "."})
 	}
@@ -412,5 +413,6 @@ func (h *MCPHandler) confirmAct(r *http.Request, p *mcpoauthapp.Principal, tool 
 		h.logger.Warn("mcp write tool prepare failed", "tool", tool.Name, "error", logger.SanitizeError(err))
 		return toolErrorResult(classifyMCPError(err))
 	}
+	proposal.Why = why
 	return h.askOnPage(r, p, proposal)
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import type { ComponentProps } from 'react'
 
 import { ConnectionsList } from '../components/connections-list'
 import { normalizePublisherHost } from '../lib/use-mcp-labels'
@@ -251,6 +252,57 @@ describe('ConnectionsList', () => {
     mine({ ...comments, asks_first: true }, { showUser: true })
     expect(screen.queryByRole('switch')).toBeNull()
     expect(screen.getByText('Asks before each change')).toBeInTheDocument()
+  })
+
+  describe('in the organization list', () => {
+    const rows: McpConnection[] = [
+      { ...comments, id: 'mine', client_name: 'Mine', user_id: 'me' },
+      { ...comments, id: 'asks', client_name: 'Theirs', user_id: 'u2', asks_first: true },
+      { ...comments, id: 'runs', client_name: 'Other', user_id: 'u3', asks_first: false },
+    ]
+    const org = (more: Partial<ComponentProps<typeof ConnectionsList>> = {}) =>
+      render(
+        <ConnectionsList
+          connections={rows}
+          isLoading={false}
+          showUser
+          ownUserId="me"
+          onAskFirst={vi.fn()}
+          onRevoke={vi.fn()}
+          emptyTitle="none"
+          emptyDescription="none"
+          {...more}
+        />
+      )
+
+    it("has the switch on the viewer's own connection only", async () => {
+      const onAskFirst = vi.fn(async () => {})
+      org({ onAskFirst })
+      expect(screen.getAllByRole('switch')).toHaveLength(1)
+      await userEvent.click(screen.getByRole('switch', { name: 'Ask before each change, Mine' }))
+      expect(onAskFirst).toHaveBeenCalledWith('mine', true)
+    })
+
+    it("says on another person's connection that only they change it", () => {
+      org()
+      expect(
+        screen.getByText('Asks before each change. Only its person can change this.')
+      ).toBeInTheDocument()
+      expect(
+        screen.getByText('Does not ask before each change. Only its person can change this.')
+      ).toBeInTheDocument()
+    })
+
+    it('has no switch at all where the organization asks', () => {
+      org({ organizationChanges: 'ask' })
+      expect(screen.queryByRole('switch')).toBeNull()
+      expect(screen.getAllByText('Your organization asks before each change')).toHaveLength(3)
+    })
+
+    it('gives no switch while the viewer is not known', () => {
+      org({ ownUserId: '' })
+      expect(screen.queryByRole('switch')).toBeNull()
+    })
   })
 
   it('shows 20 rows, then more on request', async () => {

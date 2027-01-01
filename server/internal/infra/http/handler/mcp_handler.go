@@ -219,6 +219,10 @@ type mcpTool struct {
 	// normalize turns a call into the one shape, before its digest.
 	oldArgs   []string
 	normalize func(args map[string]any) error
+	// byRecord: the person may confirm some records of a change and leave the
+	// rest. Only a tool whose carry changes exactly the items it is given may
+	// set it; never a permanent deletion or a wider scope.
+	byRecord bool
 	// check refuses a call that cannot be read before it is counted against
 	// any limit.
 	check func(args json.RawMessage) error
