@@ -568,7 +568,10 @@ func (s *Service) Ingest(ctx context.Context, agt *sensor.Sensor, input Input) (
 	// carry only the asset types its tool produces or takes.
 	sentFindings := len(report.Findings)
 	sent := report
-	report, findingsHeld, findingsLost, holds, mismatched := s.bindOutputTypesFlagged(ctx, agt, tenantID, binding, report, opts)
+	report, findingsHeld, findingsLost, holds, mismatched, err := s.bindOutputTypesFlagged(ctx, agt, tenantID, binding, report, opts)
+	if err != nil {
+		return nil, err
+	}
 	outOfContract := sentFindings - len(report.Findings)
 	packagesHeld := len(report.Dependencies) < len(sent.Dependencies)
 	// Which channel reported the findings is the platform's to say, from
@@ -765,6 +768,13 @@ func (s *Service) Ingest(ctx context.Context, agt *sensor.Sensor, input Input) (
 				observedAt: packagesSeenAt, complete: completePackageLists(report, binding, packagesHeld, inventory)}, output); err != nil {
 			s.logger.Error("failed to process components batch", "error", err)
 			// Continue with partial results
+		}
+		if output.retryErr != nil {
+			// A package list the store could not take for now: finishing the
+			// report would leave the asset with its old list.
+			s.logger.Warn("package write hit a transient store error; the report is retried",
+				"report_id", reportID, "error", logger.SanitizeError(output.retryErr))
+			return nil, retryLater("packages", output.retryErr)
 		}
 	}
 

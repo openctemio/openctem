@@ -142,14 +142,14 @@ describe('mergeSettingsGroups', () => {
 
 describe('mergeConsoleNav', () => {
   const sections = () => [
-    { i18nKey: 'admin.nav.group.security', items: [{ url: '/security/audit', title: 'Audit' }] },
+    { i18nKey: 'admin.nav.group.system', items: [{ url: '/security/audit', title: 'Audit' }] },
   ]
   const row = { title: 'Extra', i18nKey: 'admin.nav.extra', url: '/security/extra', icon: FileText }
 
   it('appends a row to the section found by its key', () => {
     const out = mergeConsoleNav(
       sections(),
-      [{ section: 'admin.nav.group.security', grant: 'g', item: row }],
+      [{ section: 'admin.nav.group.system', grant: 'g', item: row }],
       on
     )
     expect(out[0].items.map((i) => i.url)).toEqual(['/security/audit', '/security/extra'])
@@ -157,7 +157,7 @@ describe('mergeConsoleNav', () => {
   it('shows a row only when its grant is on', () => {
     const s = sections()
     expect(
-      mergeConsoleNav(s, [{ section: 'admin.nav.group.security', grant: 'g', item: row }], off)
+      mergeConsoleNav(s, [{ section: 'admin.nav.group.system', grant: 'g', item: row }], off)
     ).toBe(s)
   })
   it('refuses an unknown section and a duplicate url', () => {
@@ -169,7 +169,7 @@ describe('mergeConsoleNav', () => {
         sections(),
         [
           {
-            section: 'admin.nav.group.security',
+            section: 'admin.nav.group.system',
             grant: 'g',
             item: { ...row, url: '/security/audit' },
           },

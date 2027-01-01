@@ -67,6 +67,8 @@ export function ImportBundleDialog({
         'admin.catalog.reasonImport',
         'Monthly catalog update from the offline mirror, change 2231'
       )}
+      rideWindow
+      fillReason
       requireCode
       canSubmit={!!file}
       onConfirm={async ({ reason, totp_code }) => {
@@ -130,6 +132,8 @@ export function PublishPackageDialog({
         'admin.catalog.reasonPublish',
         'Our own login-page templates for every organization, change 2231'
       )}
+      rideWindow
+      fillReason
       requireCode
       canSubmit={!!manifest && !!artifact}
       onConfirm={async ({ reason, totp_code }) => {
@@ -203,6 +207,8 @@ export function RevokeVersionDialog({
         'admin.catalog.reasonRevoke',
         'The publisher withdrew this version: its rules flood findings, advisory 2231'
       )}
+      rideWindow
+      fillReason
       requireCode
       typeToConfirm={target?.version}
       canSubmit={!!target}

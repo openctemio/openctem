@@ -175,9 +175,9 @@ describe('ConsentView', () => {
     it('says that reading only takes no work, and lists that work at the other levels', async () => {
       serve({ access_levels: levels, access_level: 'all', work: { agreed: true } })
       render(<ConsentView requestId={REQUEST_ID} />)
-      expect(await screen.findByText('Take work you give, report back')).toBeInTheDocument()
+      expect(await screen.findByText('Give work to own AI app')).toBeInTheDocument()
       fireEvent.click(screen.getByRole('radio', { name: 'Read only' }))
-      expect(screen.queryByText('Take work you give, report back')).toBeNull()
+      expect(screen.queryByText('Give work to own AI app')).toBeNull()
       expect(screen.getByText(/takes no work/)).toBeInTheDocument()
     })
 
@@ -189,7 +189,7 @@ describe('ConsentView', () => {
         work: { agreed: true },
       })
       render(<ConsentView requestId={REQUEST_ID} />)
-      expect(await screen.findAllByText('Take work you give, report back')).toHaveLength(1)
+      expect(await screen.findAllByText('Give work to own AI app')).toHaveLength(1)
       expect(screen.queryByText('(not allowed by your organization)')).toBeNull()
     })
 
@@ -879,6 +879,31 @@ describe('ConsentView', () => {
     )
     expect(await screen.findByText(name)).toBeInTheDocument()
   })
+
+  it.each([
+    ['en', 'Propose false positives and accepted risks'],
+    ['vi', 'Đề xuất dương tính giả và chấp nhận rủi ro'],
+  ] as const)(
+    'names the propose scope without promising who decides (%s)',
+    async (locale, name) => {
+      const propose = {
+        scope: 'mcp:findings.propose',
+        title: 'x',
+        write: true,
+        granted: true,
+        not_allowed: false,
+      }
+      fetchFn.mockImplementationOnce(
+        async () => new Response(JSON.stringify({ ...consent, scopes: [propose] }), { status: 200 })
+      )
+      render(
+        <I18nProvider locale={locale}>
+          <ConsentView requestId={REQUEST_ID} />
+        </I18nProvider>
+      )
+      expect(await screen.findByText(name)).toBeInTheDocument()
+    }
+  )
 
   it('says nothing more about a scope that is not granted', async () => {
     const no = (scope: string) => ({

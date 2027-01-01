@@ -84,7 +84,16 @@ rights, and an organization, or a person for one application, switches asking on
   never decided, makes changes at once, whatever write scope it has. An application that is connected again goes on asking if its
   last connection, or any that still works, was set to ask. An application that registers itself anew is a new one to the
   platform: the choice does not follow it, and the consent page offers it again.
-- **R11c.** The choice covers every change of that application.
+- **R11c.** The choice covers every change of that application. Filing a request is not one: it decides nothing.
+- **R11e.** A change that runs without asking is the person's decision, but nobody looked at the finding: it fills no reviewer's
+  place and leaves one that is set. A press for the change fills an empty place. The history and the audit record name the person
+  and the application in both cases. This holds for every tool.
+- **R11d.** A person's own false positive or accepted risk, through their own connection with `mcp:findings.work` or `mcp:write`, is
+  applied where the console would apply it at once: the person holds `findings:approve` and the approval policy gives the single
+  tier. It runs at once, at every severity. It counts as a status change too: where the person switched asking on, or the
+  organization asks before every change or before status changes, it waits for the person's press on a page that says what the
+  press does, and the server checks both again at the press. Where the organization keeps status changes from AI, or in every
+  other case, a request is filed. Automations and the platform's own AI are not covered.
 - **R12.** One call withdraws one request or adds one comment. Every changing tool has one class, in one table
   (`mcpActClasses`); a tool that is not in it is in the second class, and a test fails for it.
   - Work on findings that can be put back (status changes, comments, asking for an approval, withdrawing a request) is not
@@ -93,7 +102,8 @@ rights, and an organization, or a person for one application, switches asking on
     500 a day for one application.
   - Both count records: at most 50,000 changed records a day, however they are grouped into calls. A call that would pass
     the limit is refused whole.
-  - A refusal over a limit is `rate_limited`, retryable, with `retry_after_seconds`; its text says to wait and go on. A repeated call changes nothing a second time: the same comment through the same application within ten
+  - A refusal over a limit is `rate_limited`, retryable, with `retry_after_seconds`; its text says to wait and go on.
+  A repeated call changes nothing a second time: the same comment through the same application within ten
   minutes is the first one, also when two calls cross.
 
 ### Where a change is confirmed
@@ -136,7 +146,8 @@ person choose and asking inside the application are planned.
 
 ### The record of a change
 
-- **R21.** A change to a finding that an application makes at once (`update_findings`, `report_fix`) is recorded with what puts
+- **R21.** A change to a finding that an application makes at once (`update_findings`, `report_fix`, and a
+  `propose_finding_status` decision applied at once, R11d) is recorded with what puts
   it back: the status, the reason for closing, the end of an acceptance, the assignee and the tags, each before and after; the
   person, the connection, the run, and the reason or note with e-mail addresses and secrets masked. A change the person confirmed
   on the page is their own and is not recorded.
@@ -148,7 +159,8 @@ person choose and asking inside the application are planned.
   names the run; the application cannot.
 - **R24.** A record stays when its finding or its person is deleted; the reference becomes empty. It goes with its organization.
 - **R25.** Every tool that changes something is either recorded or listed in `mcp_ai_change.go` with the reason: a comment changes
-  no field, a request and its withdrawal leave the finding as it is, a new pentest draft has no earlier value.
+  no field, a withdrawn request leaves the finding as it is, a new pentest draft has no earlier value. A call that only files a
+  request changes no field, so it leaves no record.
 
 Only the record exists. Nothing reads it yet: no page, API or undo.
 
@@ -249,6 +261,8 @@ Only the record exists. Nothing reads it yet: no page, API or undo.
 | R8a | `TestMCP_AFixSaysHowManyAreChecked` |
 | R13a | `TestMCP_TheTrailOfAFixIsWhole` |
 | R16 | `TestAIUseCasesSayWhatFollows` |
+| R11d | `TestMCPOwnDecision_DB`, `TestMCPOwnDecisionSoleMember_DB`, `TestMCP_AnOwnDecision`, `confirm-view.test.tsx` |
+| R11e | `TestMCP_AnUnaskedChangeTakesNoReviewersPlace` |
 | 4, 5 | `TestMCP_TheOrganizationDecidesWhenAIAsks`, `ai-acts-form.test.tsx` |
 | 8a | `TestMCP_ACommentForTheClientIsNeverSilent`, `TestMCP_AConfirmedCommentKeepsItsAudience`, `TestAddFindingComment_PentestVisibility` |
 | 8, 9, 10, 11, 13 | `TestMCP_AskingIsSwitchedOn`, `TestMCP_APersonDecidesWhenAnApplicationAsks`, `TestAskFirstIsForThePersonOfTheConnection`, `TestAskingChosenAtConsent`, `consent-view.test.tsx` |
@@ -259,7 +273,7 @@ Only the record exists. Nothing reads it yet: no page, API or undo.
 | 12a | `TestAStoredChoiceKeepsItsMeaning`, `TestAnOrganizationCanSwitchAskingBackOn`, `TestMCPChangeModeMigration` |
 | R4 | `TestNoToolWidensTheScanScope`, `TestMCP_NoTokenReachesTheScope` |
 | 12b | `TestChangeModeRows` |
-| R21, R22 | `TestAIChange_IsRecordedInTheSameTransaction`, `TestAIChange_OnlyChangesMadeAtOnceAreRecorded`, `TestAIChange_SameCallTwiceIsOneRow`, `TestAIChangeRecord_AssigneeAndTags` |
+| R21, R22 | `TestAIChange_IsRecordedInTheSameTransaction`, `TestAIChange_OnlyChangesMadeAtOnceAreRecorded`, `TestAIChange_SameCallTwiceIsOneRow`, `TestAIChangeRecord_AssigneeAndTags`, `TestAIChange_AnOwnDecisionAtOnce` |
 | R23 | `TestAIRun_GapOf30MinutesStartsANewRun` |
 | R24 | `TestAIChange_SurvivesPersonAndFindingDeleted` |
 | R25 | `TestAIChange_EveryChangingToolIsRecordedOrListed` |
