@@ -55,7 +55,7 @@ describe('permission denied explanation', () => {
       missing_permissions: ['findings:write', 'ai_triage:trigger'],
     })
     expect(why).toMatch(/^You need the permissions /)
-    expect(why).toContain('Change findings, Start AI triage')
+    expect(why).toContain('Change findings, Give findings to AI')
   })
 
   it('names the alternatives of an any-of gate', () => {

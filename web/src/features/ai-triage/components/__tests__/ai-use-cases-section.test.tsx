@@ -54,7 +54,7 @@ describe('AIUseCasesSection', () => {
 
   it('lists the three use cases with their defaults', () => {
     render(<AIUseCasesSection canEdit aiEnabled />)
-    for (const name of ['Triage', 'Remediation steps', 'Summary']) {
+    for (const name of ['AI check', 'Remediation steps', 'Summary']) {
       expect(screen.getByText(name)).toBeInTheDocument()
     }
     const triage = within(row('triage'))

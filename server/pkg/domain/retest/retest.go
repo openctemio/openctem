@@ -147,6 +147,9 @@ type Verdict struct {
 	// OtherPaths are the other URLs the check matched at (display form, a
 	// few), set with OutcomeStillExposedElsewhere.
 	OtherPaths []string
+	// Weak marks an OutcomeConfirmedFixed that a block could also produce (a
+	// refusal status): a person confirms it, it never closes a finding alone.
+	Weak bool
 }
 
 // inconclusive is a Verdict without a conclusion.

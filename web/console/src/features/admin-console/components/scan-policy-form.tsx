@@ -99,7 +99,7 @@ export function ScanPolicyForm({
   const initial = value ?? (inherits ? INHERIT : 'tenant_controlled')
   const [choice, setChoice] = useState<string>(initial)
   const [open, setOpen] = useState(false)
-  const rc = useReasonAndCode(open)
+  const rc = useReasonAndCode(open, { rideWindow: true, fillReason: !inherits })
   const [busy, setBusy] = useState(false)
 
   // The saved values: on load, after a save and on Discard.
@@ -116,7 +116,7 @@ export function ScanPolicyForm({
     setBusy(true)
     rc.setCodeError(null)
     try {
-      await onSave(next, rc.reason.trim(), rc.code.trim())
+      await onSave(next, rc.reason.trim(), rc.submitCode)
       setOpen(false)
       toast.success(t('admin.scanPolicy.saved', 'Scan approval policy saved'))
     } catch (e) {

@@ -232,6 +232,7 @@ func TestFindingReads_DetectorSeesTheFixedReads(t *testing.T) {
 //
 // Entries are only removed, never added without review.
 var findingReadsReviewed = map[string]string{
+	"FindingRepository.SecretPlaces":                           "lines leaked secrets were reported on, used only to hide code; no finding reaches a reader",
 	"FindingRepository.MoveReviewers":                          "writer: sets the reviewer of findings the service has read as the person (never a pentest finding), and returns the ids it moved out of those given",
 	"lockAIChangeFindings":                                     "writer: the values before a change of the findings its caller names and the person may change, kept for the record; nothing is returned to anybody",
 	"recordAIChange":                                           "writer: stores the values before and after of the findings the write changed; nothing is returned to anybody",
@@ -649,6 +650,7 @@ var findingReadsReviewed = map[string]string{
 	"packagesCTE":                      "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"pickArchiveBatch":                 "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"raiseDecisionReview":              "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
+	"refuseDecidedFalsePositive":       "reads only the status of the finding a decision names, inside its write, after the caller's access was checked",
 	"recheckSinglePerson":              "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"reclassifiedToRestore":            "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"recordEPSSHistory":                "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",

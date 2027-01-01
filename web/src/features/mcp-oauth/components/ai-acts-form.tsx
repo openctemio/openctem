@@ -265,7 +265,7 @@ export function AIActsForm({
           <p className="text-body">
             {t(
               'mcp.acts.triageConfirms',
-              'Not covered here: AI triage can confirm findings by itself in this organization.'
+              'Not covered here: AI check can confirm findings by itself in this organization.'
             )}{' '}
             <Link href="/settings/ai#ai-use-cases" className="text-primary hover:underline">
               {t('mcp.acts.triageConfirms.open', 'Change it under Use cases')}

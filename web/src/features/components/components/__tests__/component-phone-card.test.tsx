@@ -40,3 +40,21 @@ describe('ComponentPhoneCard colour', () => {
     expect(container.textContent).not.toContain('1 critical, 2 high')
   })
 })
+
+describe('ComponentPhoneCard without findings', () => {
+  it('says only that no findings are open, not that the package has no weakness or no risk', () => {
+    const { container } = render(
+      <ComponentPhoneCard
+        item={{
+          ...pkg,
+          vulnerabilities: { critical: 0, high: 0, medium: 0, low: 0 },
+          kev: 0,
+          risk_score: 0,
+        }}
+        onOpen={vi.fn()}
+      />
+    )
+    expect(container.textContent).toContain('No open findings')
+    expect(container.textContent).not.toMatch(/No open vulnerabilities|Risk 0/)
+  })
+})

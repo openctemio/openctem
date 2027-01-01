@@ -32,7 +32,7 @@ func (assetInputs) AssetNames(context.Context, shared.ID, *vulnerability.Finding
 }
 
 func (a assetInputs) MaskerInput(_ context.Context, tenantID shared.ID, f *vulnerability.Finding, ceiling aipolicy.Class, _ tenant.AIConnection, key []byte) (aibundle.Input, error) {
-	return aibundle.Input{TenantID: tenantID, Finding: f, Ceiling: ceiling, Policy: aimask.FullPolicy(), RunKey: key, Asset: &a.asset, Ransomware: a.ransomware}, nil
+	return aibundle.Input{TenantID: tenantID, Finding: f, Ceiling: ceiling, Policy: aimask.FullPolicy(), RunKey: key, Asset: &a.asset, Ransomware: a.ransomware, Hidden: noLeaks(f)}, nil
 }
 
 // analyze runs one analysis and returns its result.

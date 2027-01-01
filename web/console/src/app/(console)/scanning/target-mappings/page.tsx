@@ -453,6 +453,7 @@ export default function TargetMappingsPage() {
 
         {pending && (
           <AdminConfirmDialog
+            fillReason
             reasonPlaceholder={
               pending.kind === 'delete'
                 ? t(

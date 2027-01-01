@@ -5,7 +5,14 @@ import { VerificationCodeInput } from '@/components/security'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { useTranslation } from '@/context/i18n-provider'
+import {
+  AdminApiError,
+  ADMIN_STEP_UP_REQUIRED,
+  ADMIN_FORM_STEP_UP_REQUIRED,
+  STEP_UP_IN_WINDOW,
+} from '@console/lib/admin-api/client'
 import { useConsoleFactors } from '../api/use-console-factors'
+import { useStepUpWindow } from '../api/use-step-up-window'
 import { isWebAuthnSupported } from '../lib/webauthn'
 
 /**
@@ -77,35 +84,75 @@ export function StepUpCodeField({
   )
 }
 
+/** The API refused for want of a code. */
+export function isCodeRefusal(err: unknown): boolean {
+  return (
+    err instanceof AdminApiError &&
+    (err.code === ADMIN_STEP_UP_REQUIRED || err.code === ADMIN_FORM_STEP_UP_REQUIRED)
+  )
+}
+
+export interface ReasonAndCodeOptions {
+  /**
+   * The route accepts a request without a code inside the step-up window: the
+   * field is then left out. Never set it for a route that asks every time.
+   */
+  rideWindow?: boolean
+  /**
+   * Start the reason from the one typed to unlock the session. Only for a
+   * reason that stays in the administrator audit log: one that an organization
+   * reads is always typed for it.
+   */
+  fillReason?: boolean
+}
+
 /**
  * The state of a confirmation that asks for a reason and an authenticator
  * code: the one place it lives, so no form can forget to clear it.
  *
  * `open` is the confirmation's open flag. Everything is cleared whenever it
  * opens or closes (a one-time code and an old reason must never come back),
- * and `reset()` clears it after a submit. After a refused code call
- * `refuseCode(message)`: the code is used up, so it is cleared and the
- * message shown under the field.
+ * and `reset()` clears it after a submit. Send `submitCode` as the code. After
+ * a refused code call `refuseCode(message)`: the code is used up, so it is
+ * cleared, the field is shown and the message put under it.
  */
-export function useReasonAndCode(open: boolean) {
-  const [reason, setReason] = useState('')
+export function useReasonAndCode(open: boolean, options: ReasonAndCodeOptions = {}) {
+  const { rideWindow = false, fillReason = false } = options
+  // null: nothing typed yet, so a filled reason may stand in.
+  const [typedReason, setReason] = useState<string | null>(null)
   const [code, setCode] = useState('')
   const [codeError, setCodeError] = useState<string | null>(null)
+  const [refused, setRefused] = useState(false)
   const codeOptional = useStepUpCodeOptional()
+  const session = useStepUpWindow(open, rideWindow || fillReason)
+  const reason = typedReason ?? (open && fillReason ? session.unlockReason : '')
+  // A half-typed code is never taken away from under the administrator.
+  const codeHidden = rideWindow && !refused && code === '' && session.windowOpen
 
   const reset = useCallback(() => {
-    setReason('')
+    setReason(null)
     setCode('')
     setCodeError(null)
+    setRefused(false)
   }, [])
   useEffect(() => {
     reset()
   }, [open, reset])
 
-  const refuseCode = useCallback((message: string) => {
-    setCode('')
-    setCodeError(message)
-  }, [])
+  const { refresh } = session
+  /** The API wants a code after all: show the field, keep what was typed. */
+  const revealCode = useCallback(() => {
+    setRefused(true)
+    refresh()
+  }, [refresh])
+  const refuseCode = useCallback(
+    (message: string) => {
+      setCode('')
+      setCodeError(message)
+      revealCode()
+    },
+    [revealCode]
+  )
 
   return {
     reason,
@@ -115,12 +162,17 @@ export function useReasonAndCode(open: boolean) {
     codeError,
     setCodeError,
     codeOptional,
+    /** The window is open: no code field, and none is needed. */
+    codeHidden,
+    /** What to send as the code. */
+    submitCode: codeHidden ? STEP_UP_IN_WINDOW : code.trim(),
+    revealCode,
     reset,
     refuseCode,
     /** A reason is typed (it is kept in the audit log). */
     reasonOk: reason.trim() !== '',
-    /** The code is six digits, or empty when a security key can confirm. */
-    codeOk: stepUpCodeReady(code, codeOptional),
+    /** The code is six digits, empty when a key can confirm, or not asked for. */
+    codeOk: codeHidden || stepUpCodeReady(code, codeOptional),
   }
 }
 
@@ -155,6 +207,10 @@ export function ReasonAndCodeFields({
   const reasonRef = useRef<HTMLTextAreaElement>(null)
   const codeRef = useRef<HTMLInputElement>(null)
   const empty = useRef({ reason: !state.reason, code: !state.code })
+  // A filled reason arrives after the first render: the focus goes past it.
+  useEffect(() => {
+    empty.current = { reason: !state.reason, code: !state.code }
+  }, [state.reason, state.code])
   // The dialog moves focus itself right after it opens: ask for ours after it.
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -194,18 +250,20 @@ export function ReasonAndCodeFields({
           </p>
         </div>
       )}
-      <StepUpCodeField
-        id={`${id}-code`}
-        inputRef={codeRef}
-        value={state.code}
-        onChange={(v) => {
-          state.setCode(v)
-          if (state.codeError) state.setCodeError(null)
-        }}
-        optional={state.codeOptional && !codeRequired}
-        error={state.codeError}
-        hint={codeHint}
-      />
+      {!state.codeHidden && (
+        <StepUpCodeField
+          id={`${id}-code`}
+          inputRef={codeRef}
+          value={state.code}
+          onChange={(v) => {
+            state.setCode(v)
+            if (state.codeError) state.setCodeError(null)
+          }}
+          optional={state.codeOptional && !codeRequired}
+          error={state.codeError}
+          hint={codeHint}
+        />
+      )}
     </div>
   )
 }
