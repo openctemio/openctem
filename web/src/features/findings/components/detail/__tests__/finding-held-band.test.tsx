@@ -5,9 +5,7 @@ import { FindingHeldBand } from '../finding-held-band'
 describe('FindingHeldBand', () => {
   it('says a held finding is held and why', () => {
     render(
-      <FindingHeldBand
-        finding={{ verificationState: 'held', holdReasons: ['refused_response'] }}
-      />
+      <FindingHeldBand finding={{ verificationState: 'held', holdReasons: ['refused_response'] }} />
     )
     expect(screen.getByText('Held for a check')).toBeInTheDocument()
     expect(screen.getByText(/Every stored answer refused the request/)).toBeInTheDocument()
