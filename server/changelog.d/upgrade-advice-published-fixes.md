@@ -9,4 +9,4 @@
   same version; which findings fail a run does not change.
 - The component and finding pages say that the advice comes from published fixes, not from affected version ranges.
   Operating system packages keep their advice.
-- Docs: `server/docs/specs/component-upgrade-advice.md`, `server/docs/architecture/global-catalog-trust.md`
+- Docs: server/docs/specs/component-upgrade-advice.md, server/docs/architecture/global-catalog-trust.md
