@@ -29,3 +29,13 @@ describe('the time of an activity row', () => {
     expect(time.previousElementSibling?.className).toContain('me-2')
   })
 })
+
+/** A reason written in lines is read in lines. */
+describe('the detail of an activity row', () => {
+  it('keeps its line breaks', () => {
+    render(<EventRow item={{ ...item, detail: 'Fixed in 2.1.\nChecked again.' }} />)
+    const detail = screen.getByText(/Fixed in 2\.1/)
+    expect(detail.textContent).toBe('Fixed in 2.1.\nChecked again.')
+    expect(detail).toHaveClass('whitespace-pre-line')
+  })
+})
