@@ -244,6 +244,8 @@
   "dashboardKit.paths.score": "Điểm đường tấn công",
   "dashboardKit.paths.scoreLabel": "Điểm phơi nhiễm",
   "dashboardKit.posture.assets": "{count} tài sản bề mặt",
+  "dashboardKit.posture.capMany": "Giữ ở hạng C vì còn {count} phơi nhiễm nghiêm trọng",
+  "dashboardKit.posture.capOne": "Giữ ở hạng C vì còn 1 phơi nhiễm nghiêm trọng",
   "dashboardKit.posture.category.cloud_storage": "Lưu trữ đám mây",
   "dashboardKit.posture.category.exposed_services": "Cổng và giao diện lộ ra",
   "dashboardKit.posture.category.hijackable_subdomains": "Tên miền con có thể bị chiếm",

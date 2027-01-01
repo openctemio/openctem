@@ -400,6 +400,8 @@ export interface PostureResult {
   next_floor?: number
   /** Fix-plan items that reach the next grade (0 when the plan does not reach it). */
   fix_steps: number
+  /** Open critical exposures holding the grade at C. */
+  cap_count?: number
   categories: PostureCategoryRow[]
   as_of?: string
 }

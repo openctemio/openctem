@@ -282,3 +282,47 @@ describe('posture helpers', () => {
     expect(csv.split('\n')[1]).toBe(`"'=cmd.example","F","50","1","2",""`)
   })
 })
+
+describe('grade held by open critical exposures', () => {
+  const HREF = '/attack-surface/exposures?severity=critical&monitoring=all'
+  const capped = () => {
+    const b = body()
+    return {
+      ...b,
+      score: {
+        ...b.score,
+        score: 79,
+        grade: 'C',
+        cap_reason: 'open_critical_exposures',
+        cap_count: 4,
+      },
+      roots: [{ ...b.roots[0], score: 79, grade: 'C', cap_count: 1 }, b.roots[1]],
+    }
+  }
+
+  it('says why next to the grade on the overview card, linking to them', async () => {
+    api.get.mockResolvedValue(capped())
+    wrap(<EASMPostureCard />)
+    const note = await screen.findByRole('link', {
+      name: 'At most C while 4 critical exposures are open',
+    })
+    expect(note).toHaveAttribute('href', HREF)
+  })
+
+  it('says why on the posture page and on a held root domain', async () => {
+    api.get.mockResolvedValue(capped())
+    wrap(<EASMPosture />)
+    expect(
+      await screen.findByRole('link', { name: 'At most C while 4 critical exposures are open' })
+    ).toHaveAttribute('href', HREF)
+    expect(
+      screen.getByRole('link', { name: 'At most C while 1 critical exposure is open' })
+    ).toHaveAttribute('href', HREF)
+  })
+
+  it('says nothing when the grade is not held', async () => {
+    wrap(<EASMPostureCard />)
+    await screen.findByTestId('posture-score')
+    expect(screen.queryByText(/At most C while/)).toBeNull()
+  })
+})

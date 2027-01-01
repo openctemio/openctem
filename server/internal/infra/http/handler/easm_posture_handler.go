@@ -62,9 +62,13 @@ type PostureCategoryResponse struct {
 // PostureScoreResponse is a score.
 type PostureScoreResponse struct {
 	// Measured is false when no surface asset is in the read: no grade.
-	Measured   bool                      `json:"measured"`
-	Score      int                       `json:"score"`
-	Grade      string                    `json:"grade,omitempty" enums:"A,B,C,D,F"`
+	Measured bool   `json:"measured"`
+	Score    int    `json:"score"`
+	Grade    string `json:"grade,omitempty" enums:"A,B,C,D,F"`
+	// CapReason says why the grade is held at C or below, and CapCount how
+	// many open critical exposures hold it (absent when nothing does).
+	CapReason  string                    `json:"cap_reason,omitempty" enums:"open_critical_exposures"`
+	CapCount   int64                     `json:"cap_count,omitempty"`
 	Assets     int64                     `json:"assets"`
 	Categories []PostureCategoryResponse `json:"categories"`
 }
@@ -104,6 +108,7 @@ type PostureRootResponse struct {
 	RootDomain  string `json:"root_domain"`
 	Score       int    `json:"score"`
 	Grade       string `json:"grade,omitempty"`
+	CapCount    int64  `json:"cap_count,omitempty"`
 	Assets      int64  `json:"assets"`
 	Issues      int64  `json:"issues"`
 	TopCategory string `json:"top_category,omitempty"`
@@ -159,6 +164,7 @@ func toPostureScore(sc posture.Score, gains []posture.CategoryGain) PostureScore
 		byCat[g.Category] = g
 	}
 	out := PostureScoreResponse{Measured: sc.Measured, Score: sc.Value, Grade: sc.Grade, Assets: sc.Assets,
+		CapReason: sc.CapReason, CapCount: sc.CapCount,
 		Categories: make([]PostureCategoryResponse, 0, len(sc.Categories))}
 	for _, c := range sc.Categories {
 		row := PostureCategoryResponse{Category: string(c.Category), Max: c.Max, Points: c.Points, Issues: c.Issues, Deduction: c.Deduction}
@@ -194,7 +200,7 @@ func ToPostureResponse(v *postureapp.View, now time.Time) PostureResponse {
 	}
 	for _, r := range v.Roots {
 		out.Roots = append(out.Roots, PostureRootResponse{RootDomain: r.RootDomain, Score: r.Score.Value, Grade: r.Score.Grade,
-			Assets: r.Score.Assets, Issues: r.Issues, TopCategory: string(r.Top)})
+			CapCount: r.Score.CapCount, Assets: r.Score.Assets, Issues: r.Issues, TopCategory: string(r.Top)})
 	}
 	return out
 }
@@ -234,7 +240,8 @@ func (h *EASMPostureHandler) record(r *http.Request, tenantID shared.ID, action 
 // @Summary      Attack surface posture
 // @Description  The posture score (A to F) of the external attack surface the caller may see, with each category's
 // @Description  contribution, what to fix to reach the next grade, the risk reduction by asset criticality and the
-// @Description  score of each root domain. Read from facts precomputed on the organization's schedule.
+// @Description  score of each root domain. Read from facts precomputed on the organization's schedule. While a
+// @Description  critical exposure is open the grade is at most C (cap_reason, cap_count), counted at read time.
 // @Tags         Attack Surface
 // @Produce      json
 // @Security     BearerAuth
