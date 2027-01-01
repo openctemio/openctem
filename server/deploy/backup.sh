@@ -102,8 +102,12 @@ db_tools_start() {
 }
 db_tools_stop() { [ -z "$db_tools" ] || docker rm -f "$db_tools" >/dev/null 2>&1 || true; }
 db_exec() { # db_exec <pg_dump|pg_restore|psql> args...: on that database (stdin passed through)
-	if [ -n "$db_tools" ]; then docker exec -i "$db_tools" "$@"; else dc exec -T postgres "$@"; fi
+	if [ -n "$db_tools" ]; then docker exec -i "$db_tools" "$@"; else dc exec -T -e PGOPTIONS="$quiet_options" postgres "$@"; fi
 }
+# A backup's copies are slow by nature and stay out of the bundled database's
+# slow-statement log. Not asked of another database (DB_HOST): it takes a
+# superuser to change, and a refused option would refuse the connection.
+quiet_options="-c log_min_duration_statement=-1"
 admin_sql() { db_exec psql -U "$db_super" -d postgres -v ON_ERROR_STOP=1 -qX "$@" </dev/null; }
 
 be_dir="$(env_get BACKUP_SECRETS_DIR)"

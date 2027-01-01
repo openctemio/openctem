@@ -278,6 +278,13 @@ failed_run "recorded: an old backup cannot be removed" 'rmdir failed' KEEP=1 FAI
 failed_run "recorded: the run is stopped from outside" 'FAILED' KILL_RUN=@/pid
 failed_run "recorded: a step fails" 'boom' FAIL_VOLUME=1
 
+# The bundled database's statements are left out of its slow-statement log.
+d="$(fixture)"
+rc="$(run_backup "$d" DOCKER_LOG="$d/dlog")"
+calls="$(grep -E '^compose exec .* (pg_dump|pg_restore|psql) ' "$d/dlog" || true)"
+[ "$rc" = 0 ] && [ -n "$calls" ] && ! grep -qv -- '-e PGOPTIONS=-c log_min_duration_statement=-1 postgres ' <<<"$calls" &&
+	ok "bundled database: the dump is left out of the slow-statement log" || bad "quiet dump: rc=$rc $calls"
+
 # 10. A database outside the compose file (DB_HOST): dumped, restored and
 #     verified there, with the connection the compose jobs use, never through
 #     the bundled postgres service.
@@ -286,7 +293,7 @@ printf 'DB_HOST=db.example.test\n' >>"$d/deploy/.env"
 rc="$(run_backup "$d" DOCKER_LOG="$d/dlog")"
 b="$(find "$d/backups" -mindepth 1 -maxdepth 1 -type d | head -1)"
 [ "$rc" = 0 ] && grep -q '^compose run -d --rm --no-deps .*--entrypoint sleep db-roles' "$d/dlog" && grep -q '^exec -i stubproj-db-tools-[0-9]* pg_dump ' "$d/dlog" && grep -q '^rm -f stubproj-db-tools-' "$d/dlog" && [ "$(cat "$b/openctem.dump")" = EXTERNAL-DUMP ] &&
-	! grep -q 'compose exec' "$d/dlog" && ok "external database: the dump is taken from it" || bad "external dump: rc=$rc $(grep -E 'pg_dump' "$d/dlog" | head -2)"
+	! grep -q 'compose exec' "$d/dlog" && ! grep -q 'PGOPTIONS' "$d/dlog" && ok "external database: the dump is taken from it" || bad "external dump: rc=$rc $(grep -E 'pg_dump' "$d/dlog" | head -2)"
 : >"$d/dlog"
 rc=0; (cd "$d/deploy" && env PATH="$d/bin:$PATH" BACKUP_DIR="$d/backups" DOCKER_LOG="$d/dlog" bash ./backup.sh restore "$b" --yes >"$d/rout" 2>&1) || rc=$?
 [ "$rc" = 0 ] && grep -q '^exec -i stubproj-db-tools-[0-9]* pg_restore ' "$d/dlog" && ! grep -q 'compose exec' "$d/dlog" && ok "external database: restored into it" || bad "external restore: rc=$rc $(tail -3 "$d/rout")"
