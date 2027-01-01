@@ -5,5 +5,5 @@
 - The place of a leaked secret is never opened. Other code than that of the finding never supports "false positive".
 - The guides for code, for configuration and for fixing hold the steps for reading a repository.
 - Claude Code has shorter commands, such as `/openctem:verify-findings`. After the update the old ones are gone.
-- One answer of `get_guide` is under 55,000 bytes (was 50,000).
+- One answer of `get_guide` is under 56,000 bytes (was 50,000).
 - Docs: server/docs/specs/agent-skills.md, server/docs/architecture/mcp-server.md

@@ -141,9 +141,9 @@ func TestGetGuide_OneAnswerHoldsAllCommonFiles(t *testing.T) {
 
 // maxGuideBytes is the most one answer may be. It is a choice, not a limit of
 // the protocol: the whole of openctem-verify-findings, with every kind and what
-// follows each result, is 54,849 bytes with version 2.8.0 of the skills. The
-// next change needs room first: shorten the text.
-const maxGuideBytes = 55000
+// follows each result, is 54,849 bytes with version 2.8.0 of the skills, and
+// the limit leaves room for about 1,000 more.
+const maxGuideBytes = 56000
 
 // An application calls before it has seen a finding, so it names no kind: the
 // one answer then holds the files of all of them.

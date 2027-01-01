@@ -462,7 +462,7 @@ An application gets them in three ways, all from the same files, which are built
   the page shows that first and the download is for a computer without internet access. The
   repository may be ahead of the copy built into the server.
 - **Read when needed.** The tool `get_guide`: one answer holds the instructions and the files the job
-  reads (under 55,000 bytes), for checking findings with the file of every kind, or of up to 4
+  reads (under 56,000 bytes), for checking findings with the file of every kind, or of up to 4
   named `kinds` only. The steps for reading a repository come with the kinds `code` and `configuration` and with the guide
   for fixing; the other files are asked for one at a time. The server's `instructions` name it first, because
   some applications show the model only the first 512 characters. The same 512 characters say that
