@@ -10,7 +10,10 @@ import { describe, expect, it } from 'vitest'
 const web = path.resolve(__dirname, '../../..')
 const read = (file: string) => readFileSync(path.join(web, file), 'utf8')
 
-const doc = read('docs/ui/visual-style.md')
+const main = read('docs/ui/visual-style.md')
+const lists = read('docs/ui/visual-style-lists.md')
+// Checked together; each page keeps its own length limit.
+const doc = `${main}\n${lists}`
 const theme = read('src/styles/theme.css')
 const globals = read('src/app/globals.css')
 
@@ -47,7 +50,8 @@ describe('visual-style.md', () => {
   })
 
   it('is short, and found from the places people and assistants start at', () => {
-    expect(doc.split('\n').length).toBeLessThan(200)
+    for (const page of [main, lists]) expect(page.split('\n').length).toBeLessThan(200)
+    expect(main).toContain('visual-style-lists.md')
     for (const from of [
       'docs/README.md',
       'docs/ui-style-contract.md',
