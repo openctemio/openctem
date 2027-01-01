@@ -67,9 +67,18 @@ describe('SensorMobileCard', () => {
     expect(screen.getByText('heartbeat')).toHaveClass('text-warning')
   })
 
-  it('adds nothing to an online sensor', () => {
-    renderCard({ state: 'online', health_reasons: [] })
-    expect(screen.queryByText(/storage full/)).toBeNull()
-    expect(screen.getByText('0/5 jobs')).toBeInTheDocument()
+  it('adds nothing to an online sensor: name, status, zone and address', () => {
+    render(
+      <SensorMobileCard
+        sensor={{ ...base, state: 'online', ip_address: '192.0.2.10', health_reasons: [] }}
+        zone="Office"
+        now={NOW}
+        channel={{}}
+        onOpen={vi.fn()}
+      />
+    )
+    expect(document.querySelector('[data-slot="sensor-reason"]')).toBeNull()
+    expect(screen.getByText('Office, 192.0.2.10')).toBeInTheDocument()
+    expect(screen.queryByText(/jobs/)).toBeNull()
   })
 })

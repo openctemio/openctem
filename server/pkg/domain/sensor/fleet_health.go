@@ -2,6 +2,7 @@ package sensor
 
 import (
 	"fmt"
+	"slices"
 	"time"
 )
 
@@ -343,6 +344,27 @@ func (st State) TakesJobs() bool {
 // used.
 func (a *Sensor) CanTakeJobs(now time.Time) bool {
 	return !a.IsOneShot() && a.AssessHealth(now, DefaultHealthPolicy()).State.TakesJobs()
+}
+
+// CanScan reports whether the sensor takes and runs a scan of a target at
+// now: CanTakeJobs, and nothing else keeps that scan from it. A cloned
+// identity and a full local store are withheld at claim; the host's kill
+// switch and a required but missing local policy refuse it; and g, the
+// sensor's grant (nil: none on record), must allow scans that send traffic to
+// a target (a sensor at trust level New does passive work only).
+func (a *Sensor) CanScan(now time.Time, g *Grant) bool {
+	if !a.CanTakeJobs(now) || a.IdentityClonedAt != nil || a.StoppedClaiming() {
+		return false
+	}
+	if lp := a.LocalPolicy; lp != nil && (lp.KillSwitch || lp.FailsClosed()) {
+		return false
+	}
+	if g == nil {
+		return true
+	}
+	e := g.Effective()
+	return (e.JobTypes == nil || slices.Contains(e.JobTypes, "scan")) &&
+		e.TierCeiling > TierPassive && e.TargetNetwork != TargetNetworkNone
 }
 
 func hasReason(rs []HealthReason, code HealthReasonCode) bool {

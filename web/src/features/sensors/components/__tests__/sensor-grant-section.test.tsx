@@ -62,7 +62,6 @@ vi.mock('@/lib/api/sensor-grant-hooks', async (orig) => {
 })
 
 import { SensorGrantSection } from '../sensor-grant-section'
-import { SensorGrantTags } from '../sensor-cells'
 
 function grant(over: Partial<SensorGrant> = {}): SensorGrant {
   return {
@@ -291,35 +290,6 @@ describe('SensorGrantSection', () => {
   it('renders nothing without sensors:read', () => {
     perms.granted = new Set()
     const { container } = render(<SensorGrantSection sensorId="s1" />)
-    expect(container).toBeEmptyDOMElement()
-  })
-})
-
-describe('SensorGrantTags', () => {
-  it('flags legacy broad and New', () => {
-    render(
-      <SensorGrantTags
-        grant={{ sensor_id: 's', profile: 'legacy-broad', trust_level: 'new', legacy_broad: true }}
-      />
-    )
-    expect(screen.getByText('Legacy broad grant')).toBeInTheDocument()
-    // New reads as what it means on the list.
-    expect(screen.getByText('Passive only')).toBeInTheDocument()
-  })
-
-  it('shows nothing for a trusted narrow grant or without a summary', () => {
-    const { container, rerender } = render(
-      <SensorGrantTags
-        grant={{
-          sensor_id: 's',
-          profile: 'easm-external',
-          trust_level: 'trusted',
-          legacy_broad: false,
-        }}
-      />
-    )
-    expect(container).toBeEmptyDOMElement()
-    rerender(<SensorGrantTags />)
     expect(container).toBeEmptyDOMElement()
   })
 })

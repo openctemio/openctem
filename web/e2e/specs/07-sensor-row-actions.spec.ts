@@ -31,7 +31,7 @@ async function activeSensorNames(page: Page, n: number): Promise<string[]> {
   const count = await rows.count()
   for (let i = 1; i < count && names.length < n; i++) {
     const row = rows.nth(i)
-    if ((await row.getByText(/^(Disabled|Revoked)$/).count()) > 0) continue
+    if ((await row.getByText(/^(Paused|Removed)$/).count()) > 0) continue
     const name = (await row.locator('[data-slot="sensor-name"]').innerText()).trim()
     if (name) names.push(name)
   }
@@ -52,7 +52,7 @@ async function disableFromRow(page: Page, name: string) {
 }
 
 async function expectStatus(page: Page, name: string, disabled: boolean) {
-  const badge = rowFor(page, name).getByText('Disabled', { exact: true })
+  const badge = rowFor(page, name).getByText('Paused', { exact: true })
   if (disabled) await expect(badge).toBeVisible({ timeout: 15_000 })
   else await expect(badge).toHaveCount(0, { timeout: 15_000 })
 }

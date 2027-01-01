@@ -194,3 +194,5 @@ sidebar) or to filter a list.
 `src/features/mcp-oauth/lib/use-organization-choice.ts`.
 
 **Held by** `src/features/mcp-oauth/__tests__/device-organization.test.tsx`.
+
+A list that says what needs a person (Sensors): [lists-that-need-you.md](lists-that-need-you.md).
