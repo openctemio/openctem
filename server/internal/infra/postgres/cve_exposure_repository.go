@@ -38,13 +38,37 @@ func scopedFindingsCTE(w *filterspec.Where, extra string) string {
 	}
 	return `WITH scoped AS (
 		SELECT findings.id, findings.tenant_id, findings.asset_id, findings.status, findings.priority_class,
-			findings.severity, findings.source, findings.tool_name, findings.component_id, findings.metadata, findings.observation_state,
+			findings.severity, findings.source, findings.tool_name, findings.last_seen_tool, findings.component_id, findings.metadata, findings.observation_state,
 			findings.first_detected_at, findings.last_seen_at, findings.resolved_at,
 			COALESCE(findings.reopen_count, 0) AS reopen_count, findings.last_reopened_at,
 			findings.cve_id, findings.cvss_score, findings.epss_score, findings.is_in_kev, findings.exploit_available,
 			findings.sla_status, findings.sla_deadline, findings.network_port, findings.network_transport, findings.file_path
 		FROM findings WHERE ` + cond + `
 	)`
+}
+
+// installedSoftwareSQL is true for an inventory link (alias asw) whose version
+// was read from the installed software itself (lock file, package database,
+// SBOM, image layer) and not seen from outside.
+const installedSoftwareSQL = `(asw.source = 'package' OR asw.evidence_class IN ('inventory', 'sbom'))`
+
+// provenFindingSQL is true for a scoped finding (alias s) that is more than a
+// version number seen from outside: another detector found it or saw it again,
+// a check confirmed it, a person took it up or accepted its risk, or its
+// version was read from the installed software. An installed version that is
+// gone from the inventory still counts for the finding that names it: not seen
+// is not fixed.
+func provenFindingSQL() string {
+	return `(s.status IN ('confirmed', 'in_progress', 'fix_applied', 'accepted')
+		OR COALESCE(s.tool_name, '') <> 'version-match'
+		OR COALESCE(s.last_seen_tool, s.tool_name, '') <> 'version-match'
+		OR s.metadata->'version_match'->'confirmed_by' IS NOT NULL
+		OR EXISTS (SELECT 1 FROM asset_software asw
+			WHERE asw.tenant_id = s.tenant_id AND asw.asset_id = s.asset_id AND asw.superseded_at IS NULL
+			  AND asw.version_state = 'established' AND ` + installedSoftwareSQL + `
+			  AND (asw.software_version_id = s.component_id OR (asw.gone_at IS NULL AND EXISTS (
+				SELECT 1 FROM software_version_vulns m
+				WHERE m.software_version_id = asw.software_version_id AND m.cve_id = s.cve_id)))))`
 }
 
 // GetCVEExposure answers the vulnerability page for one CVE as the caller.
@@ -74,7 +98,8 @@ func (r *FindingRepository) GetCVEExposure(ctx context.Context, q vulnerability.
 			Aliases: []vulnerability.CVEAlias{}, CWEs: []string{}, Feeds: []vulnerability.FeedFreshness{},
 		},
 	}
-	if err := r.cveExposureCounts(ctx, tx, q.Where, out); err != nil {
+	proven, err := r.cveExposureCounts(ctx, tx, q.Where, out)
+	if err != nil {
 		return nil, findingTimeout(ctx, err)
 	}
 	if err := r.cveExposureStatuses(ctx, tx, q.Where, out); err != nil {
@@ -110,12 +135,16 @@ func (r *FindingRepository) GetCVEExposure(ctx context.Context, q vulnerability.
 	out.Findings.NotInTask = out.Findings.Active - out.Findings.InTask
 	// An accepted risk is closed work, but the asset is still affected.
 	affected := out.Findings.Active + out.Findings.ByStatus[string(vulnerability.FindingStatusAccepted)]
-	out.Verdict = vulnerability.ExposureVerdict(affected, matched,
+	unproven := affected - proven
+	out.Verdict = vulnerability.ExposureVerdict(proven, matched.installed, unproven,
 		out.Possible.Assets, out.NotAffected.Assets, out.Findings.Total-affected)
+	if out.Verdict == vulnerability.ExposurePossible && (unproven > 0 || matched.seenOnly > 0) {
+		out.VerdictBasis = vulnerability.ExposureBasisVersionOnly
+	}
 	return out, nil
 }
 
-func (r *FindingRepository) cveExposureCounts(ctx context.Context, tx *sql.Tx, w *filterspec.Where, out *vulnerability.CVEExposure) error {
+func (r *FindingRepository) cveExposureCounts(ctx context.Context, tx *sql.Tx, w *filterspec.Where, out *vulnerability.CVEExposure) (int64, error) {
 	open := vulnerability.OpenStatusSQL("s.status")
 	fixed := vulnerability.FixedStatusSQL("s.status")
 	q := scopedFindingsCTE(w, "") + `
@@ -140,23 +169,24 @@ func (r *FindingRepository) cveExposureCounts(ctx context.Context, tx *sql.Tx, w
 		COUNT(*) FILTER (WHERE ` + fixed + `),
 		COUNT(*) FILTER (WHERE s.reopen_count > 0),
 		MAX(s.last_reopened_at),
-		COUNT(*) FILTER (WHERE ` + open + ` AND s.observation_state = 'stale')
+		COUNT(*) FILTER (WHERE ` + open + ` AND s.observation_state = 'stale'),
+		COUNT(*) FILTER (WHERE (` + open + ` OR s.status = 'accepted') AND ` + provenFindingSQL() + `)
 	FROM scoped s
 	LEFT JOIN assets a ON a.tenant_id = s.tenant_id AND a.id = s.asset_id`
-	var p0, p1, p2, p3, none int64
+	var p0, p1, p2, p3, none, proven int64
 	var first, last, lastFixed, lastReopened sql.NullTime
 	f, as, tl := &out.Findings, &out.Assets, &out.Timeline
 	if err := tx.QueryRowContext(ctx, q, w.Args...).Scan(
 		&f.Total, &f.Active, &p0, &p1, &p2, &p3, &none, &f.InTask,
 		&as.Impacted, &as.CrownJewels, &as.InternetFacing, &as.WithFindings,
-		&first, &last, &lastFixed, &tl.Fixed, &tl.Reopened, &lastReopened, &f.NotSeen,
+		&first, &last, &lastFixed, &tl.Fixed, &tl.Reopened, &lastReopened, &f.NotSeen, &proven,
 	); err != nil {
-		return fmt.Errorf("cve exposure counts: %w", err)
+		return 0, fmt.Errorf("cve exposure counts: %w", err)
 	}
 	f.ByPriority = map[string]int64{"P0": p0, "P1": p1, "P2": p2, "P3": p3, "none": none}
 	tl.FirstSeenAt, tl.LastSeenAt = coverageTime(first), coverageTime(last)
 	tl.LastFixedAt, tl.LastReopenedAt = coverageTime(lastFixed), coverageTime(lastReopened)
-	return nil
+	return proven, nil
 }
 
 func (r *FindingRepository) cveExposureStatuses(ctx context.Context, tx *sql.Tx, w *filterspec.Where, out *vulnerability.CVEExposure) error {
@@ -277,14 +307,20 @@ func (r *FindingRepository) cveExposureSources(ctx context.Context, tx *sql.Tx, 
 	return nil
 }
 
+// softwareMatches counts the assets without a finding that run a version the
+// ranges match: read from the installed software, or only seen from outside.
+type softwareMatches struct{ installed, seenOnly int64 }
+
 // cveExposureSoftware fills the possible and not-affected buckets from the
 // software inventory: assets in scope running a product the CVE's ranges
-// name, with no active finding of the CVE. A version the matcher matched
-// counts as confirmed (returned); an unknown or unparseable version, or one
-// the matcher did not compare yet, as possible; any other version as not
+// name, with no active finding of the CVE. A matched version read from the
+// installed software counts as confirmed (returned). A matched version only
+// seen from outside (returned too), an unknown or unparseable one, or one the
+// matcher did not compare yet, counts as possible; any other version as not
 // affected. Software gone from the asset is left out. One asset lands in one
 // bucket, the strongest.
-func (r *FindingRepository) cveExposureSoftware(ctx context.Context, tx *sql.Tx, q vulnerability.CVEExposureQuery, out *vulnerability.CVEExposure) (int64, error) {
+func (r *FindingRepository) cveExposureSoftware(ctx context.Context, tx *sql.Tx, q vulnerability.CVEExposureQuery, out *vulnerability.CVEExposure) (softwareMatches, error) {
+	var found softwareMatches
 	w := q.Where
 	cveArg, tenantArg := w.NextArg, w.NextArg+1
 	scopeCond, scopeArgs := q.AssetScope("asw.asset_id", w.NextArg+2)
@@ -296,7 +332,8 @@ func (r *FindingRepository) cveExposureSoftware(ctx context.Context, tx *sql.Tx,
 			-- yet: neither proves the asset is not affected.
 			(sv.raw = '' OR sv.normalized IS NULL OR sv.matched_at IS NULL) AS unknown_version,
 			EXISTS (SELECT 1 FROM software_version_vulns m
-				WHERE m.software_version_id = asw.software_version_id AND m.cve_id = $` + strconv.Itoa(cveArg) + `) AS matched
+				WHERE m.software_version_id = asw.software_version_id AND m.cve_id = $` + strconv.Itoa(cveArg) + `) AS matched,
+			` + installedSoftwareSQL + ` AS installed
 		FROM asset_software asw
 		JOIN software_versions sv ON sv.id = asw.software_version_id AND (sv.tenant_id IS NULL OR sv.tenant_id = asw.tenant_id)
 		JOIN software_products p ON p.id = asw.product_id AND (p.tenant_id IS NULL OR p.tenant_id = asw.tenant_id)
@@ -308,26 +345,27 @@ func (r *FindingRepository) cveExposureSoftware(ctx context.Context, tx *sql.Tx,
 		  AND ` + scopeCond + `
 	),
 	per_asset AS (
-		SELECT asset_id, bool_or(matched) AS m, bool_or(NOT matched AND unknown_version) AS pos
+		SELECT asset_id, bool_or(matched) AS m, bool_or(matched AND installed) AS mi,
+			bool_or(NOT matched AND unknown_version) AS pos
 		FROM links GROUP BY asset_id
 	)`
-	var matched int64
 	if err := tx.QueryRowContext(ctx, cte+`
-	SELECT COUNT(*) FILTER (WHERE m), COUNT(*) FILTER (WHERE NOT m AND pos), COUNT(*) FILTER (WHERE NOT m AND NOT pos)
-	FROM per_asset`, args...).Scan(&matched, &out.Possible.Assets, &out.NotAffected.Assets); err != nil {
-		return 0, fmt.Errorf("cve exposure software buckets: %w", err)
+	SELECT COUNT(*) FILTER (WHERE mi), COUNT(*) FILTER (WHERE m AND NOT mi),
+		COUNT(*) FILTER (WHERE NOT mi AND (m OR pos)), COUNT(*) FILTER (WHERE NOT m AND NOT pos)
+	FROM per_asset`, args...).Scan(&found.installed, &found.seenOnly, &out.Possible.Assets, &out.NotAffected.Assets); err != nil {
+		return found, fmt.Errorf("cve exposure software buckets: %w", err)
 	}
 	var possible, notAffected pq.StringArray
 	if err := tx.QueryRowContext(ctx, cte+`
 	SELECT
 		COALESCE(ARRAY(SELECT DISTINCT l.name FROM links l JOIN per_asset pa ON pa.asset_id = l.asset_id
-			WHERE NOT pa.m AND pa.pos AND l.unknown_version ORDER BY l.name LIMIT 10), '{}'),
+			WHERE NOT pa.mi AND (l.matched OR l.unknown_version) ORDER BY l.name LIMIT 10), '{}'),
 		COALESCE(ARRAY(SELECT DISTINCT l.name FROM links l JOIN per_asset pa ON pa.asset_id = l.asset_id
 			WHERE NOT pa.m AND NOT pa.pos ORDER BY l.name LIMIT 10), '{}')`, args...).Scan(&possible, &notAffected); err != nil {
-		return 0, fmt.Errorf("cve exposure software products: %w", err)
+		return found, fmt.Errorf("cve exposure software products: %w", err)
 	}
 	out.Possible.Products, out.NotAffected.Products = []string(possible), []string(notAffected)
-	return matched, nil
+	return found, nil
 }
 
 // cveExposureIntel reads the public intel beside the catalog record (aliases
