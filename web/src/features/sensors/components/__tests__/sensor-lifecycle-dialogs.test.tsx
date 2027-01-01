@@ -70,14 +70,14 @@ describe('Pause dialog', () => {
     const { onActionChange } = renderDialogs({ kind: 'pause', sensors: [one] })
     const dialog = screen.getByRole('dialog', { name: 'Pause ha-noi-02?' })
     expect(
-      within(dialog).getByText('It takes no new jobs. The running job finishes.')
+      within(dialog).getByText('It takes no new jobs and finishes the running one.')
     ).toBeInTheDocument()
     expect(within(dialog).getByText('ha-noi-01 still scans zone Hanoi.')).toBeInTheDocument()
     expect(within(dialog).getByRole('radio', { name: 'When I resume it' })).toBeChecked()
     // Said before anyone confirms: a long pause can lose the sensor's own reports.
     expect(
       within(dialog).getByText(
-        'Reports a sensor makes on its own wait on its host, up to 1 GiB. When that is full, new ones are not kept.'
+        'Its own reports wait on its host and are lost past 1 GiB.'
       )
     ).toBeInTheDocument()
 
@@ -172,7 +172,7 @@ describe('Delete for good', () => {
     renderDialogs({ kind: 'delete', sensor: sensor('old-01', { status: 'revoked' }) })
     const dialog = screen.getByRole('alertdialog', { name: 'Delete old-01 for good?' })
     expect(
-      within(dialog).getByText('Its job history is lost. Findings stay. This cannot be undone.')
+      within(dialog).getByText('Its job history is lost for good, and its findings stay.')
     ).toBeInTheDocument()
     const go = within(dialog).getByRole('button', { name: 'Delete for good' })
     expect(go).toBeDisabled()
