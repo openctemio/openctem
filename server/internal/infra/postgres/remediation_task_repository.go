@@ -385,22 +385,30 @@ func memberFindingCond(scope *shared.DataScope, visible string, args []any) (str
 }
 
 // overdueCond is "task t is past its deadline" as the reader sees it. The
-// stored deadline covers every member, so a reader who may not see them all
-// is answered from the ones they see (and the task's own and campaign
-// deadlines), like the deadline shown to them.
+// stored deadline covers every member, so a reader who may not see them all,
+// or a task holding a finding of an out-of-scope asset, is answered from the
+// findings that count (and the task's own and campaign deadlines), like the
+// deadline the urgency order uses.
 func overdueCond(scope *shared.DataScope, visible string, args []any) (string, []any) {
 	const stored = "t.deadline IS NOT NULL AND t.deadline < NOW()"
+	// everyFinding is the stored figure being right for this reader: they see
+	// every finding and the task holds none of an out-of-scope asset ($1 is
+	// the tenant).
+	everyFinding := "FALSE"
 	if scope == nil && (visible == "" || visible == sqlTrue) {
-		return stored, args
+		everyFinding = "NOT EXISTS (SELECT 1 FROM remediation_task_members om" +
+			" JOIN findings oos ON oos.id = om.finding_id AND oos.tenant_id = om.tenant_id" +
+			" WHERE oos.tenant_id = $1 AND oos.asset_out_of_scope AND om.task_id = t.id AND om.left_at IS NULL)"
 	}
 	cond, args := memberFindingCond(scope, visible, args)
 	args = append(args, closedStatusArray())
 	closed := fmt.Sprintf("$%d", len(args))
 	return stored + " AND (t.deadline_source = '" + string(remediation.DeadlineSourceCampaign) + "' OR t.manual_deadline < NOW()" +
+		" OR " + everyFinding +
 		" OR EXISTS (SELECT 1 FROM remediation_task_members sm" +
 		" JOIN findings sf ON sf.id = sm.finding_id AND sf.tenant_id = sm.tenant_id" +
 		" WHERE sm.tenant_id = t.tenant_id AND sm.task_id = t.id AND sm.left_at IS NULL AND sm.role = 'primary'" +
-		" AND sf.status <> ALL(" + closed + "::text[]) AND sf.sla_deadline < NOW() AND " + cond + "))", args
+		" AND sf.status <> ALL(" + closed + "::text[]) AND sf.sla_deadline < NOW() AND NOT sf.asset_out_of_scope AND " + cond + "))", args
 }
 
 func taskOrderBy(s remediation.TaskSort) string {
@@ -1267,7 +1275,7 @@ func (r *RemediationTaskRepository) TaskPlaces(ctx context.Context, tenantID sha
 		JOIN findings f ON f.id = tm.finding_id AND f.tenant_id = tm.tenant_id
 		LEFT JOIN assets a ON a.id = f.asset_id AND a.tenant_id = f.tenant_id
 		WHERE tm.tenant_id = $1 AND tm.task_id = ANY($2::uuid[]) AND tm.left_at IS NULL AND tm.role = 'primary'
-			AND `+cond+` AND `+pentestVisibilityCond(ctx, "f", "$1")+`
+			AND NOT f.asset_out_of_scope AND `+cond+` AND `+pentestVisibilityCond(ctx, "f", "$1")+`
 	), n AS (
 		SELECT task_id, COUNT(DISTINCT asset_id) AS assets, COUNT(DISTINCT NULLIF(file_path, '')) AS files, bool_and(sample) AS sample
 		FROM m GROUP BY task_id

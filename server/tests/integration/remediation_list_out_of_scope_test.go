@@ -30,8 +30,8 @@ func TestRemediationList_OutOfScopeAssetDoesNotRank(t *testing.T) {
 	r.exec(`UPDATE findings SET is_in_kev = true WHERE id = $1`, retired.String())
 	mixed := r.task("mixed", r.classed(r.assetA, "P2", "high", &future), retired)
 	plain := r.task("plain", r.classed(r.assetA, "P1", "high", &future))
-	r.outOfScope(retired)
 	r.recompute(mixed, plain)
+	r.outOfScope(retired) // the flag moves without a recompute
 
 	for name, got := range map[string]rlPage{"admin": r.asAdmin("view=decide"), "member": r.asMember("view=decide")} {
 		assert.Equal(t, []shared.ID{plain, mixed}, got.ids(), name)
@@ -49,8 +49,8 @@ func TestRemediationList_OutOfScopeCriticalAssetIsNoReason(t *testing.T) {
 	retired := r.classed(crown, "P1", "high", &future)
 	first := r.task("first", r.classed(r.assetA, "P1", "high", &future), retired)
 	second := r.task("second", r.classed(r.assetA, "P2", "high", &future))
-	r.outOfScope(retired)
 	r.recompute(first, second)
+	r.outOfScope(retired)
 
 	got := r.asAdmin("view=decide")
 	require.Equal(t, []shared.ID{first, second}, got.ids())
@@ -65,12 +65,13 @@ func TestRemediationList_OutOfScopeAssetIsNotOverdueOrPlaced(t *testing.T) {
 	retired := r.at(r.classed(r.assetA, "P2", "high", &past), "retired/old.go", 1)
 	live := r.at(r.classed(r.assetA, "P2", "high", &future), "live/app.go", 2)
 	task := r.task("one", live, retired)
-	r.outOfScope(retired)
 	r.recompute(task)
+	r.outOfScope(retired)
 
-	over := r.asMember("view=decide&overdue=true")
-	assert.Empty(t, over.ids())
-	assert.Zero(t, over.Total)
+	for name, over := range map[string]rlPage{"admin": r.asAdmin("view=decide&overdue=true"), "member": r.asMember("view=decide&overdue=true")} {
+		assert.Empty(t, over.ids(), name)
+		assert.Zero(t, over.Total, name)
+	}
 
 	got, body := r.rows(r.adminCtx(), r.admin, readBoth...)
 	require.NotNil(t, got[task])
