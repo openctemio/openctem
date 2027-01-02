@@ -13,7 +13,7 @@ export function setOrgTimeZone(timeZone: string | undefined): void {
   let next = timeZone || undefined
   if (next) {
     try {
-      new Intl.DateTimeFormat('en', { timeZone: next })
+      new Intl.DateTimeFormat(undefined, { timeZone: next })
     } catch {
       next = undefined // a zone this browser does not know
     }

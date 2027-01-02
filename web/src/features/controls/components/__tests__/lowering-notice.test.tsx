@@ -41,7 +41,9 @@ describe('LoweringNotice', () => {
   it('says the date, what moves, and that due dates may come closer', () => {
     render(<LoweringNotice />)
     expect(screen.getByText(/New priority rule from/)).toBeInTheDocument()
-    expect(screen.getByText(/412 findings will move up, 38 to P1 and 0 to P0\./)).toBeInTheDocument()
+    expect(
+      screen.getByText(/412 findings will move up, 38 to P1 and 0 to P0\./)
+    ).toBeInTheDocument()
     expect(screen.getByText(/due dates may come closer/)).toBeInTheDocument()
   })
 

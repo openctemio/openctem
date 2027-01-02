@@ -265,7 +265,7 @@ function ChooseDialog({
             <RadioGroup
               value={value}
               onValueChange={setValue}
-              className="max-h-64 gap-0 divide-y overflow-y-auto rounded-md border"
+              className="bg-card max-h-64 gap-0 divide-y overflow-y-auto rounded-md border"
               aria-label={t('admin.tenableConnector.organization', 'Organization')}
             >
               {orgs.data.data.map((o) =>
