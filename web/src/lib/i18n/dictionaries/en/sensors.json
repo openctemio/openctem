@@ -911,6 +911,7 @@
   "sensors.list.toast.resumeFailed": "Could not resume the sensor",
   "sensors.list.toast.resumed": "Sensor \"{name}\" resumed",
   "sensors.list.updates": "{count, plural, one {# sensor has an update} other {# sensors have an update}}",
+  "sensors.list.viewAll": "All sensors",
   "sensors.list.zoneGap": "no online sensor, scans here will wait",
   "sensors.localPolicy.allowsNothingBody": "This sensor's local policy allows no target, so the platform sends it no scan. On the sensor host, list the ranges and domains it may scan in the file below and restart it, or delete the empty allow list so it follows the platform scope. The platform cannot change this file.",
   "sensors.localPolicy.allowsNothingRequiredBody": "This sensor is set to require a local policy (SENSOR_REQUIRE_LOCAL_POLICY=true) and has none, so the platform sends it no scan. Install a policy on the host, or unset that setting so it follows the platform scope.",

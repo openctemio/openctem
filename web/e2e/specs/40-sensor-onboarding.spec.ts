@@ -28,7 +28,12 @@ async function openPanel(page: Page): Promise<Locator> {
   await expect(add.or(inline).first()).toBeVisible({ timeout: 30_000 })
   if (await add.isVisible()) {
     await add.click()
-    return page.getByRole('dialog')
+    // On a phone "+" offers both ways to add: pick "Add sensor" from the menu.
+    const item = page.getByRole('menuitem', { name: 'Add sensor' })
+    const dialog = page.getByRole('dialog')
+    await expect(item.or(dialog).first()).toBeVisible()
+    if (await item.isVisible()) await item.click()
+    return dialog
   }
   return page.locator('main#content')
 }
