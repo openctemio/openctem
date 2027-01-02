@@ -694,6 +694,8 @@ var findingReadsReviewed = map[string]string{
 	"visibleLateral":                                           "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"liveSignalsSQL":                                           "helper: aggregates per task what the condition of its caller lets through; urgencyQuery passes the scope and visibility of the reader",
 	"overdueCond":                                              "helper: its caller passes the scope and visibility of the reader, applied to every member finding it reads",
+	"seenMembersSQL":                                           "helper: the member rows the reader may see, through memberFindingCond (the reader's scope) and the pentest condition its caller passes in",
+	"urgencyQuery":                                             "reads findings only for members in seenMembersSQL when the reader is limited; the rest of its figures filter on that set",
 	"lockFindingRows":                                          "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"lockMergedFindings":                                       "locks the findings an asset merge is about to write, inside the merge transaction; returns nothing",
 	"earlierToolRecordSQL":                                     "system: an ingest records the tool that saw its own findings before, by id of the tenant; writes a record, returns nothing",

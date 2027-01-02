@@ -127,7 +127,7 @@ func TestRemediationTaskList_SameAsPerTaskScopeCheck_DB(t *testing.T) {
 	for i := range 12 {
 		mk(fmt.Sprintf("task %02d", i), findings[i], findings[i+12], findings[i+24], findings[i+36])
 	}
-	exec(`UPDATE remediation_tasks SET assignee_user_id = $2 WHERE id = $1`, tasks[5].String(), owner.String())
+	exec(`UPDATE remediation_tasks SET assignee_user_id = $2 WHERE id = $1`, tasks[4].String(), owner.String())
 	exec(`UPDATE remediation_tasks SET assignee_group_id = $2 WHERE id = $1`, tasks[6].String(), fixers.String())
 	exec(`UPDATE remediation_tasks SET assignee_user_id = $2 WHERE id = $1`, tasks[7].String(), few.String())
 	exec(`UPDATE remediation_tasks SET deadline = now() - interval '1 day' WHERE id = ANY($1::uuid[])`,
