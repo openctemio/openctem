@@ -4,7 +4,7 @@ For what a scanner reported from outside.
 
 ## Collect
 
-What was sent, what came back, the address, the scanner, when it was last seen, and what the asset is (what runs there, who can reach it). With a CVE also read `package.md` of this skill for comparing versions.
+What was sent, what came back, the address, the scanner, when it was last seen, and what the asset is (what runs there, who can reach it). A CVE that was found by its version, also in a banner, is decided by `package.md` of this skill, not by the table below. A response that shows the effect of the CVE itself is decided here.
 
 ## Look at the answer, not at the title
 
@@ -25,4 +25,6 @@ Only if the target may be tested and the person agreed. Allowed is one ordinary 
 | false positive, `detection_error` | The response shows the opposite, or the match comes from a block page, a "not found" page or another product |
 | false positive, `component_not_present` | The service that answers is identified as another product. That an inventory does not list the product is not enough |
 | needs a person | Blind, timing or sign-in cases, anything that would need an attack to prove, a firewall that only hides the problem |
-| not enough data | No evidence, only a version in a banner (the vendor may have repaired it without a new version), or last seen long ago |
+| not enough data | No evidence is recorded, or it does not show the effect and one more look would. Name that look |
+
+Last seen long ago: the result is what the recorded response shows. Write since when it was not seen, and make a new check the next step.

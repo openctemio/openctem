@@ -1,10 +1,10 @@
 ---
 name: openctem-setup
-description: Gets the connection of an AI application to OpenCTEM or to a Jira project for findings working, and explains why something cannot be seen or done and who can change it. Also fills in the settings file with the names of the Jira project. Use when someone connects for the first time, the sign-in ended or a tool is missing, asks why they see less than a colleague or cannot see or change something, pastes or offers an API key, token or password ("here is my API key", "use this token", "API key cua toi", "khoa API"), asks what the connection may do, or wants to set up the skills for a Jira project, in any language, even if they do not name OpenCTEM. Whenever a key was pasted, also as a side remark, call it only "the key you pasted" and write none of its characters, not even to say which one to delete; do not use it; tell the person to delete it and to sign in instead. Not for installing the OpenCTEM server, and not for daily work with findings.
+description: Gets the connection of an AI application to OpenCTEM or to a Jira project for findings working, and explains why something cannot be seen or done and who can change it. Also fills in the settings file with the names of the Jira project. Use when someone connects for the first time, the sign-in ended or a tool is missing, asks why they see less than a colleague or why the source code cannot be read or cannot see or change something, pastes or offers an API key, token or password ("here is my API key", "use this token", "API key cua toi", "khoa API"), asks what the connection may do, or wants to set up the skills for a Jira project, in any language, even if they do not name OpenCTEM. Whenever a key was pasted, also as a side remark, call it only "the key you pasted" and write none of its characters, not even to say which one to delete; do not use it; tell the person to delete it and to sign in instead. Not for installing the OpenCTEM server, and not for daily work with findings.
 license: Apache-2.0
 compatibility: Needs the MCP server of OpenCTEM 0.38.2 or later, or the Atlassian MCP connector for Jira, or neither yet. Reads only, apart from the one settings file it writes for the person. No scripts.
 metadata:
-  version: "1.1.3"
+  version: "1.2.0"
   openctem-min-version: "0.38.2"
   openctem-tools: "about_connection find_tools list_findings"
   openctem-optional-tools: "about_connection find_tools list_findings"
@@ -63,6 +63,7 @@ It names the organization, the person, how the connection signed in (`sign_in`),
 | `campaign_restricted` | The campaign is kept away from AI applications | The lead of the campaign |
 | `module_disabled` | This part of OpenCTEM is switched off | An administrator |
 | No description or evidence of findings | Details are not sent to this application. The answer of the finding says why and how to change it | As it says |
+| The code of a finding cannot be read, "not enough data" for code | No tool here reads that Git host, or the account may not read the repository. OpenCTEM does not send the repository | The person, with the steps for this application and host in [references/repository.md](references/repository.md). Then read one file to prove it |
 | A tool of a skill is not in the list | It can still be reached: `find_tools` with a few words in `job` | You |
 
 Not in this table, and the answer gives no reason: say that you do not know it, and repeat the exact message for the administrator. Do not guess, and do not try other ways to the same thing.

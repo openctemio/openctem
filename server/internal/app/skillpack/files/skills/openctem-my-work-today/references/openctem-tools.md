@@ -36,7 +36,16 @@ The name your application shows for a connection can be old or mixed up, so ask 
 
 Make the change the person asked for without asking again. Only a fact it needs is asked for: to accept a risk, why and until when. Then read `state` and pass on `say` in their language. done: do not call again. waiting: nothing has changed yet. refused or nothing_changed: say why and try no other way. unknown: read the item first. An older server has no `state`: `confirmation_required` means waiting.
 
-**Waiting with a `confirmation_url`:** give the link, which works a few minutes (`expires_in_seconds`). An application that asks in the conversation gets the answer there. Go on with the rest. Once confirmed (`get_status`, kind confirmation), repeat the call on the same connection with the `confirmation_id`. At most ten links at a time. `not_confirmed`: refused or too late, ask before you try again.
+**Waiting with a `confirmation_url`:** this connection asks before changes. Give that one link (it works a few minutes, `expires_in_seconds`) and say once where the asking is switched off:
+
+- the person: "Ask before each change" on the page My connected AI apps (/settings/me/connected-apps)
+- when the organization asks, an administrator: AI, "When AI has to ask" (/settings/ai/actions)
+
+You cannot switch it, so never offer to. Deleting for good and widening what is scanned always ask: name no switch there.
+
+Then stop and wait, also in the middle of a list. Never collect links or ask the person to press many. A list refused because the person is asked first: send one record, and stop at its link, whatever the answer says about the others. Switched off: go on. They prefer to be asked: one link, its outcome, then the next.
+
+`get_status` (kind confirmation) has the outcome. An application that asks in the conversation gets it there. `not_confirmed`: refused or too late, ask before you try again.
 
 **Waiting for an approver:** say "requested", never "closed", and who decides.
 
