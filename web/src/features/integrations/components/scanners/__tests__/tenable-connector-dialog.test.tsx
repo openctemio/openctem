@@ -56,7 +56,10 @@ vi.mock('@/features/sensors/components/sensor-pairing-steps', () => ({
   ),
 }))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
+const copy = vi.fn(async (_value: string) => true)
+vi.mock('@/lib/clipboard', () => ({ copyToClipboard: (v: string) => copy(v) }))
 
+import viWords from '@/lib/i18n/dictionaries/vi/tenableSc.json'
 import { TenableConnectorDialog } from '../tenable-connector-dialog'
 
 const IMAGE = 'ghcr.io/openctemio/connector-tenable:v0.4.0@sha256:abc'
@@ -101,6 +104,27 @@ describe('install command', () => {
     expect(command()).not.toMatch(/[<>]/)
     expect(command()).not.toContain('SENSOR_CA_SHA256')
     expect(screen.getByText(/Expires in (10:00|9:5\d)/)).toBeInTheDocument()
+  })
+
+  it('wraps the command and copies it whole', async () => {
+    const user = userEvent.setup()
+    open()
+    await user.click(getCommand())
+    const block = await waitFor(() => screen.getByTestId('tsc-install-command'))
+    expect(block.querySelector('pre')).toHaveAttribute('data-wrap')
+    await user.click(screen.getByRole('button', { name: 'Copy Command' }))
+    expect(copy).toHaveBeenCalledWith(block.querySelector('pre')?.textContent)
+  })
+
+  it('says in one short sentence where it runs and where the keys stay', () => {
+    open()
+    expect(screen.getByRole('dialog')).toHaveAccessibleDescription(
+      'The connector runs next to your Tenable.sc; its API keys stay on that machine.'
+    )
+  })
+
+  it('uses one Vietnamese name for the connector', () => {
+    expect(Object.values(viWords).filter((w) => /trình kết nối/i.test(w))).toEqual([])
   })
 
   it('pins a private certificate authority', async () => {
@@ -172,7 +196,7 @@ describe('"This platform" that cannot be used', () => {
   it.each([
     ['not_installed', 'Ask the platform administrator to turn it on'],
     ['not_enrolled', 'Ask the platform administrator to run'],
-    ['not_offered', 'Not offered to your organization'],
+    ['not_offered', 'Ask the platform administrator to choose it in the admin console'],
   ])('is disabled and says what to do (%s)', (reason, text) => {
     state.placement = { platform: { available: false, reason } }
     open()
