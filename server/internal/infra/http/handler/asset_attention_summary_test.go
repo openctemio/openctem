@@ -148,39 +148,46 @@ func (f fakeAttentionScope) ScopeDeclared(*http.Request) (bool, error) {
 
 func TestAttentionSummary_ScopeDeclaredOnlyForWhoMayReadScope(t *testing.T) {
 	counts := make([]assetdom.CappedCount, len(assetlist.AttentionReasons)+2)
-	call := func(admin bool, perms []string, s fakeAttentionScope, readable bool) map[string]any {
-		t.Helper()
+	tenantID := shared.NewID().String()
+	// The summary itself, as an administrator: the field carries the answer.
+	for _, want := range []bool{true, false} {
 		h := NewAssetHandler(assetapp.NewAssetService(&facetRepo{counts: counts}, logger.NewNop()), nil, logger.NewNop())
-		h.SetAttentionSources(nil, nil, fakeModules{readable: readable})
-		h.SetAttentionScope(s)
-		ctx := context.WithValue(context.Background(), middleware.TenantIDKey, shared.NewID().String())
-		ctx = context.WithValue(ctx, middleware.IsAdminKey, admin)
-		ctx = context.WithValue(ctx, middleware.PermissionsKey, perms)
-		req := httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/v1/assets/attention/summary", nil)
+		h.SetAttentionScope(fakeAttentionScope{declared: want})
+		ctx := context.WithValue(context.Background(), middleware.TenantIDKey, tenantID)
+		ctx = context.WithValue(ctx, middleware.IsAdminKey, true)
 		rec := httptest.NewRecorder()
-		h.AttentionSummary(rec, req)
+		h.AttentionSummary(rec, httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/v1/assets/attention/summary", nil))
 		if rec.Code != http.StatusOK {
 			t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
 		}
 		var out map[string]any
 		_ = json.Unmarshal(rec.Body.Bytes(), &out)
-		return out
-	}
-	read := []string{permission.AssetsRead.String(), permission.ScopeRead.String()}
-
-	for _, want := range []bool{true, false} {
-		if got, ok := call(false, read, fakeAttentionScope{declared: want}, true)["scope_declared"]; !ok || got != want {
+		if got, ok := out["scope_declared"]; !ok || got != want {
 			t.Errorf("scope_declared = %v (sent %v), want %v", got, ok, want)
 		}
 	}
+
+	// A member: the gates of GET /scope/targets.
+	gate := func(perms []string, s fakeAttentionScope, readable bool) *bool {
+		h := NewAssetHandler(nil, nil, logger.NewNop())
+		h.SetAttentionSources(nil, nil, fakeModules{readable: readable})
+		h.SetAttentionScope(s)
+		ctx := context.WithValue(context.Background(), middleware.TenantIDKey, tenantID)
+		ctx = context.WithValue(ctx, middleware.PermissionsKey, perms)
+		return h.scopeDeclared(httptest.NewRequestWithContext(ctx, http.MethodGet, "/", nil), tenantID)
+	}
+	read := []string{permission.AssetsRead.String(), permission.ScopeRead.String()}
+	if v := gate(read, fakeAttentionScope{declared: true}, true); v == nil || !*v {
+		t.Errorf("with scope:read: scope_declared = %v, want true", v)
+	}
 	asked := 0
-	if v, ok := call(false, []string{permission.AssetsRead.String()}, fakeAttentionScope{declared: true, asked: &asked}, true)["scope_declared"]; ok || asked != 0 {
+	if v := gate([]string{permission.AssetsRead.String()}, fakeAttentionScope{declared: true, asked: &asked}, true); v != nil || asked != 0 {
 		t.Errorf("without scope:read: scope_declared = %v, asked %d", v, asked)
 	}
-	if v, ok := call(true, nil, fakeAttentionScope{declared: true, asked: &asked}, false)["scope_declared"]; ok || asked != 0 {
+	if v := gate(read, fakeAttentionScope{declared: true, asked: &asked}, false); v != nil || asked != 0 {
 		t.Errorf("with the scope module off: scope_declared = %v, asked %d", v, asked)
 	}
-	if v, ok := call(true, nil, fakeAttentionScope{err: errors.New("boom")}, true)["scope_declared"]; ok {
+	if v := gate(read, fakeAttentionScope{err: errors.New("boom")}, true); v != nil {
 		t.Errorf("on an error: scope_declared = %v", v)
 	}
 }
