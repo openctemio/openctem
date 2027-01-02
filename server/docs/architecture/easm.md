@@ -1086,8 +1086,12 @@ history, the change timeline and exposure events and gives each change one of
 fifteen kinds: `host_added`, `host_returned`, `host_removed`, `port_opened`, `port_closed`,
 `cert_changed`, `cert_expiring`, `domain_expiring`, `dns_changed`, `dns_dangling`,
 `tech_changed`, `exposure_new`, and the web kinds `web_sensitive_new`,
-`web_auth_lost`, `web_param_added_sensitive` (`pkg/domain/easmchange/change.go`). Window at most 31 days (default 7), counts
-per kind, keyset pages. Only inventory assets on the surface (surface type or
+`web_auth_lost`, `web_param_added_sensitive` (`pkg/domain/easmchange/change.go`). Window at most 31 days (default 7, from a UTC midnight), counts
+per kind (`counts=false` leaves them out), keyset pages, groups per UTC day.
+Each source is filtered, ordered and limited before the merge; a read stops
+after five seconds with a 503. `surface_change_days` holds past days' totals
+for the whole organization (written every ten minutes, not for organizations with the module off), used only for a reader
+with no data scope and no hidden asset (RFC-080 3.1.1). Only inventory assets on the surface (surface type or
 `exposure = public`) count; rejected assets and false positives never do, and
 exposures on assets not yet attributed are left out.
 Code: `pkg/domain/easmchange`, `postgres.EASMChangeRepository`,
