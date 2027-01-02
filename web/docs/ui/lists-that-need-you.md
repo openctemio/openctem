@@ -21,4 +21,11 @@ Used by the Sensors list; use it for another list whose rows can be broken.
 `src/features/shared/components/tone-pill.tsx`, `FilterSelect` in
 `src/features/shared/components/filter-select.tsx`.
 
+## The drawer behind a row
+
+One sentence about the state above the tabs, then what to do about it, then
+facts. Rarely needed detail goes in closed boxes (`SensorFold`), and checks
+that passed collapse into one line of `DetailChecklist`. Commands to copy are
+constants. An action the person may not use is absent.
+
 The rules every page follows: [visual-style.md](visual-style.md).

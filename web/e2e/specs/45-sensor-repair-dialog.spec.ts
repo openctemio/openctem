@@ -72,7 +72,7 @@ for (const width of [1440, 390]) {
       await page.setViewportSize({ width, height: 900 })
       await openFirstSensor(page)
       await page.getByRole('button', { name: 'More actions' }).click()
-      const item = page.getByRole('menuitem', { name: 'Re-pair…' })
+      const item = page.getByRole('menuitem', { name: 'Pair again…' })
       test.skip((await item.count()) === 0, 'The signed-in user cannot pair sensors')
       await item.click()
 
@@ -90,7 +90,7 @@ for (const width of [1440, 390]) {
         await expect(revoke).toBeChecked()
       }
       // Any other reason keeps the current key working until the approval.
-      await dialog.getByText('Its identity is lost').click()
+      await dialog.getByText('Its key is lost').click()
       if ((await revoke.count()) > 0) {
         await expect(revoke).not.toBeChecked()
       }

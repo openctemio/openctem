@@ -61,6 +61,32 @@ rule. The page's sentence about zones counts only sensors with `can_scan`.
 - The "..." at the end of the toolbar holds select (phone), refresh, content
   refresh, CSV export and grouping.
 
+## One sensor
+
+The drawer of a sensor has the name, the address and zone, Edit and the "..."
+menu, then one sentence about its state, then four tabs.
+
+- The sentence says the problem in the state's words. A free sensor says when
+  its last job ended; an offline one says which sensor covers its zone, or
+  that none does.
+- Overview: for an offline sensor, constant commands to start it and read its
+  log, and a note for the host owner that holds the name, the address and
+  those commands only. For a key used by two hosts, one question before
+  pairing again. Then the problems with their fix, the checks that passed
+  (one line), the connection facts, and closed boxes for tools, scanner
+  content, host load, protection on the host, setup checks and activity.
+- Jobs: the numbers of the sensor and its jobs.
+- What it may scan: readiness, the access grant and the zones.
+- Technical: tags, closed boxes for the install command, the manifest and the
+  tool settings, then keys, control channel, network path and identity.
+
+A paused sensor's sentence says until when, by whom and why, and the "..."
+menu offers Resume. A removed sensor is read only: no Edit, no problems to
+fix, no install command and no setting to change; the menu offers only
+"Delete for good".
+
+A button the person may not use is not shown.
+
 ## Assistant tool
 
 `list_sensors` returns `state`, `display_state`, `top_reason`, the messages of

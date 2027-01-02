@@ -60,9 +60,16 @@ export interface RepairSensorDialogProps {
   sensor: Sensor
   open: boolean
   onOpenChange: (open: boolean) => void
+  /** The reason a caller already knows, picked when the dialog opens. */
+  initialReason?: RepairReason
 }
 
-export function RepairSensorDialog({ sensor, open, onOpenChange }: RepairSensorDialogProps) {
+export function RepairSensorDialog({
+  sensor,
+  open,
+  onOpenChange,
+  initialReason,
+}: RepairSensorDialogProps) {
   const { t } = useTranslation()
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -72,21 +79,35 @@ export function RepairSensorDialog({ sensor, open, onOpenChange }: RepairSensorD
           <DialogDescription>{t('sensors.repair.intro')}</DialogDescription>
         </DialogHeader>
         {/* The content unmounts when the dialog closes, so a closed dialog forgets its code. */}
-        <RepairFlow sensor={sensor} onClose={() => onOpenChange(false)} />
+        <RepairFlow
+          sensor={sensor}
+          initialReason={initialReason}
+          onClose={() => onOpenChange(false)}
+        />
       </DialogContent>
     </Dialog>
   )
 }
 
-function RepairFlow({ sensor, onClose }: { sensor: Sensor; onClose: () => void }) {
+function RepairFlow({
+  sensor,
+  initialReason,
+  onClose,
+}: {
+  sensor: Sensor
+  initialReason?: RepairReason
+  onClose: () => void
+}) {
   const { t } = useTranslation()
   const ids = { reason: useId(), revoke: useId(), where: useId() }
   const canWrite = useHasPermission(Permission.SensorsWrite)
   const canRevoke = useHasPermission(Permission.SensorsRevoke)
   const canRevokeKey = canWrite || canRevoke
   const keyBound = sensor.auth_kind === 'key_bound'
-  const [reason, setReason] = useState<RepairReason | null>(null)
-  const [revokeNow, setRevokeNow] = useState(false)
+  // A key that may be in someone else's hands should stop now.
+  const stopNow = (r: RepairReason) => r === 'key_compromised' && keyBound && canRevokeKey
+  const [reason, setReason] = useState<RepairReason | null>(initialReason ?? null)
+  const [revokeNow, setRevokeNow] = useState(() => !!initialReason && stopNow(initialReason))
   const [platform, setPlatform] = useState<OnboardingPlatform>('docker')
   const [created, setCreated] = useState<SensorPairingView | null>(null)
   const [revoked, setRevoked] = useState(false)
@@ -100,8 +121,7 @@ function RepairFlow({ sensor, onClose }: { sensor: Sensor; onClose: () => void }
 
   const pickReason = (r: RepairReason) => {
     setReason(r)
-    // A key that may be in someone else's hands should stop now.
-    setRevokeNow(r === 'key_compromised' && keyBound && canRevokeKey)
+    setRevokeNow(stopNow(r))
   }
 
   const start = async () => {

@@ -189,7 +189,7 @@ describe('sensorHealthIssues', () => {
 
   it('reports a disabled sensor as information', () => {
     const [issue] = issuesOf({ ...base, status: 'disabled' })
-    expect(issue).toMatchObject({ title: 'Disabled', severity: 'info' })
+    expect(issue).toMatchObject({ title: 'Paused', severity: 'info' })
   })
 
   it('falls back to the API reasons when the checklist finds nothing', () => {

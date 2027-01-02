@@ -145,7 +145,7 @@ in someone else's hands, or it is reinstalled another way (for example from
 Docker to Kubernetes). The sensor keeps its name, type, zones, grant, labels
 and history; only its key changes.
 
-1. Open the sensor and choose **Re-pair…**. Pick the reason. For "Its key may
+1. Open the sensor and choose **Pair again…** in the "⋯" menu. Pick the reason. For "Its key may
    be compromised", **Revoke the current key now** is ticked: the sensor stops
    at its next request and its running jobs go back to the queue. Otherwise
    the current key keeps working until you approve, so a re-pair that fails
@@ -165,7 +165,7 @@ and history; only its key changes.
    level returns to New, every administrator is notified, and the re-pair is
    on the sensor's timeline and in the audit log.
 
-Only a code made with **Re-pair…** re-pairs a sensor. A sensor that names an
+Only a code made with **Pair again…** re-pairs a sensor. A sensor that names an
 existing sensor while using an ordinary "Add sensor" code is added as a new
 sensor instead, and a re-pair code can never create one. A sensor started
 with `openctemio-sensor pair -repair` shows its own code; when you enter it,
