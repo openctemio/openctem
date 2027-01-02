@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"testing"
+	"time"
 
 	"github.com/openctemio/ctis/v2"
 
@@ -65,5 +66,29 @@ func TestSetSecretFieldsIgnoresReportedValidity(t *testing.T) {
 	p.setSecretFields(f, &ctis.Finding{Secret: &ctis.SecretDetails{Type: "api_key", IsValid: &no}})
 	if f.SecretValid() != nil {
 		t.Fatalf("reported secret.valid stored: %v", *f.SecretValid())
+	}
+}
+
+// What an uploaded report says about a check (alive, revoked, when) is kept
+// as the report's claim and never written where the finding shows a check.
+func TestUploadedVerdictIsNeverACheck(t *testing.T) {
+	p := NewFindingProcessor(nil, nil, nil, logger.NewNop())
+	at := time.Date(2026, 12, 30, 8, 0, 0, 0, time.UTC)
+	for _, claimed := range []bool{true, false} {
+		f, err := vulnerability.NewFinding(shared.NewID(), shared.NewID(), vulnerability.FindingSourceSecret, "betterleaks",
+			vulnerability.SeverityHigh, "Stripe key")
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.setSecretFields(f, &ctis.Finding{Secret: &ctis.SecretDetails{Type: "api_key", IsValid: &claimed, IsRevoked: true, VerifiedAt: &at}})
+		if f.SecretValid() != nil || f.SecretRevoked() != nil || f.SecretVerifiedAt() != nil {
+			t.Fatalf("a report's verdict was stored as a check: valid=%v revoked=%v verified=%v",
+				f.SecretValid(), f.SecretRevoked(), f.SecretVerifiedAt())
+		}
+		md := f.Metadata()
+		if md["secret_reported_valid"] != claimed || md["secret_reported_revoked"] != true ||
+			md["secret_reported_verified_at"] != "2026-12-30T08:00:00Z" {
+			t.Fatalf("what the report said was not kept: %v", md)
+		}
 	}
 }

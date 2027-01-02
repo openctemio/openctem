@@ -417,10 +417,10 @@ installs are not cut off); each `kind` is one reason, and the Sensors page
 shows a warning on each flagged sensor and a Security posture block in its
 details:
 
-- `policy_none`: no local policy, and none required (an install paired before
-  policies were required), or a sensor whose SDK reports none. The network
-  owner installs one from the Local policy tab of the install commands
-  (`SENSOR_LOCAL_POLICY`).
+- `policy_none`: a sensor too old to read a local policy (its SDK reports
+  none). Update the sensor. A sensor that reports it has no policy, and is not
+  required to have one, follows the platform's signed scope and is not
+  counted.
 - `pin_none`: the sensor's HTTPS client trusts the system trust store instead
   of a pinned platform CA. Set `SENSOR_CA_FINGERPRINT` (shown in the install
   commands).

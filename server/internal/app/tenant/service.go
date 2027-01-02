@@ -130,6 +130,9 @@ type TenantService struct {
 	// warning is logged): the never-lock-out guarantee still holds because the
 	// owner is always break-glass exempt at the enforcement gate.
 	ssoPathChecker SSOPathChecker
+	// keyCheckForbidden is the server-wide ban on checking leaked keys
+	// (SetKeyCheckForbidden).
+	keyCheckForbidden bool
 	// mfaFloor is the platform two-factor floor (SetMFAFloorSource).
 	mfaFloor MFAFloorSource
 	// ssoDomains reports whether a tenant holds a domain verified for SSO
@@ -2196,6 +2199,9 @@ type UpdateSecuritySettingsInput struct {
 	// two-factor rule covers who have no second factor. Nil and false keep
 	// them: automation must not stop without a decision.
 	RevokeAPIKeysWithoutFactor bool `json:"revoke_api_keys_without_factor"`
+	// CheckLeakedKeys: see tenantdom.SecuritySettings. Owner only (route
+	// gate), with step-up; refused on while the server forbids it.
+	CheckLeakedKeys *bool `json:"check_leaked_keys"`
 	// StepUp replaces the re-verification policy (all three tiers). Owner
 	// only (route gate), with step-up; critical cannot go below the floor.
 	StepUp *stepup.Policy `json:"step_up"`
@@ -2370,6 +2376,12 @@ func (s *TenantService) SaveSecuritySettings(ctx context.Context, tenantID strin
 		if input.ToolHTTPUserAgent != nil {
 			security.ToolHTTPUserAgent = strings.TrimSpace(*input.ToolHTTPUserAgent)
 		}
+		if input.CheckLeakedKeys != nil {
+			if *input.CheckLeakedKeys && !security.CheckLeakedKeys && s.keyCheckForbidden {
+				return ErrKeyCheckForbidden
+			}
+			security.CheckLeakedKeys = *input.CheckLeakedKeys
+		}
 		if input.ForbidToolInsecureTLS != nil {
 			security.ForbidToolInsecureTLS = *input.ForbidToolInsecureTLS
 		}
@@ -2507,6 +2519,7 @@ func (s *TenantService) SaveSecuritySettings(ctx context.Context, tenantID strin
 	s.auditSensorOptIn(ctx, actx, "allow_sensor_interactsh", before.AllowSensorInteractsh, after.AllowSensorInteractsh)
 	s.auditSensorOptIn(ctx, actx, "allow_sensor_custom_templates", before.AllowSensorCustomTemplates, after.AllowSensorCustomTemplates)
 	s.auditStepUpPolicy(ctx, actx, before.EffectiveStepUp(), after.EffectiveStepUp())
+	s.keyCheckChanged(ctx, tenantID, actx, before.CheckLeakedKeys, after.CheckLeakedKeys)
 	s.notifySecurityLoosened(ctx, tenantID, actx, before, after)
 	ended := s.endAccessFor(ctx, t.ID(), actx, input, before, t.TypedSettings().Security)
 
@@ -3276,9 +3289,10 @@ func (s *TenantService) UpdateMCPSettings(
 	var before tenantdom.MCPSettings
 	t, err := s.writeSettingsSection(ctx, tenantID, tenantdom.SectionMCP, func(t *tenantdom.Tenant) error {
 		before = t.TypedSettings().MCP
-		// When AI has to ask is a choice of its own page (UpdateAIActs):
-		// this one never changes it, not even back to the default.
-		ms.ActsMode, ms.Acts = before.ActsMode, before.Acts
+		// When AI has to ask, and how much it may change, are choices of
+		// their own page (UpdateAIActs): this one never changes them, not
+		// even back to the default.
+		ms.ActsMode, ms.Acts, ms.ActsLimits = before.ActsMode, before.Acts, before.ActsLimits
 		return t.UpdateMCPSettings(ms)
 	})
 	if err != nil {
@@ -3333,13 +3347,18 @@ func (s *TenantService) UpdateMCPFindingDetails(ctx context.Context, tenantID st
 }
 
 // UpdateAIActs replaces when AI has to ask its person
-// (docs/specs/ai-acts.md) and audits the change with both values.
-func (s *TenantService) UpdateAIActs(ctx context.Context, tenantID, mode string, acts map[string]string, actx auditapp.AuditContext) (*tenantdom.MCPSettings, error) {
+// (docs/specs/ai-acts.md) and how much it may change, and audits the change
+// with both values. Nil limits stay as they are: the caller does not know
+// them; an empty map is every default.
+func (s *TenantService) UpdateAIActs(ctx context.Context, tenantID, mode string, acts map[string]string, limits map[string]int, actx auditapp.AuditContext) (*tenantdom.MCPSettings, error) {
 	var before tenantdom.MCPSettings
 	t, err := s.writeSettingsSection(ctx, tenantID, tenantdom.SectionMCP, func(t *tenantdom.Tenant) error {
 		before = t.TypedSettings().MCP
 		ms := before
 		ms.ActsMode, ms.Acts = mode, acts
+		if limits != nil {
+			ms.ActsLimits = limits
+		}
 		return t.UpdateMCPSettings(ms)
 	})
 	if err != nil {
@@ -3347,10 +3366,14 @@ func (s *TenantService) UpdateAIActs(ctx context.Context, tenantID, mode string,
 	}
 	out := t.TypedSettings().MCP
 	actx.TenantID = tenantID
-	s.logAudit(ctx, actx, auditapp.NewSuccessEvent(audit.ActionMCPSettingsUpdated, audit.ResourceTypeTenant, tenantID).
+	event := auditapp.NewSuccessEvent(audit.ActionMCPSettingsUpdated, audit.ResourceTypeTenant, tenantID).
 		WithChanges(auditapp.DiffChanges(before, out)).
 		WithMessage("When AI has to ask: changed").
-		WithSeverity(audit.SeverityHigh))
+		WithSeverity(audit.SeverityHigh)
+	if out.ActsLimitsLoosened(before) {
+		event = event.WithMetadata("loosened", true)
+	}
+	s.logAudit(ctx, actx, event)
 	return &out, nil
 }
 

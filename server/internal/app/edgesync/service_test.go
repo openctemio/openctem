@@ -9,6 +9,7 @@ import (
 	"errors"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -24,11 +25,13 @@ import (
 	sensordom "github.com/openctemio/openctem/server/pkg/domain/sensor"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
+	"github.com/openctemio/openctem/server/pkg/pagination"
 )
 
 // --- fakes ---------------------------------------------------------------
 
 type memLinks struct {
+	mu      sync.Mutex // Get and Update run in parallel in the approval tests
 	rows    map[shared.ID]edgelink.Link
 	objects map[shared.ID][]edgelink.Object // by command
 	objTen  map[shared.ID]shared.ID
@@ -45,6 +48,8 @@ func (m *memLinks) Create(_ context.Context, l *edgelink.Link) error {
 }
 
 func (m *memLinks) Get(_ context.Context, tenantID, id shared.ID) (*edgelink.Link, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	l, ok := m.rows[id]
 	if !ok || !l.TenantID.Equals(tenantID) {
 		return nil, edgelink.ErrNotFound
@@ -66,6 +71,8 @@ func (m *memLinks) List(_ context.Context, tenantID shared.ID) ([]*edgelink.Link
 // Update mirrors the repository: the write needs the version the link was
 // read at, and an ended link never changes again.
 func (m *memLinks) Update(_ context.Context, l *edgelink.Link) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	old, ok := m.rows[l.ID]
 	if !ok || !old.TenantID.Equals(l.TenantID) {
 		return edgelink.ErrNotFound
@@ -170,6 +177,17 @@ func (m memSensors) GetByTenantAndID(_ context.Context, tenantID, id shared.ID) 
 	return s, nil
 }
 
+func (m memSensors) List(_ context.Context, f sensordom.Filter, p pagination.Pagination) (pagination.Result[*sensordom.Sensor], error) {
+	var out []*sensordom.Sensor
+	for _, s := range m {
+		if f.TenantID != nil && (s.TenantID == nil || !s.TenantID.Equals(*f.TenantID)) {
+			continue
+		}
+		out = append(out, s)
+	}
+	return pagination.NewResult(out, int64(len(out)), p), nil
+}
+
 type memGrants map[shared.ID]*sensordom.Grant
 
 func (m memGrants) Get(_ context.Context, _, sensorID shared.ID) (*sensordom.Grant, error) {
@@ -236,9 +254,14 @@ func (m *memScope) VerifiedDomainNames(context.Context, shared.ID) ([]string, er
 	return m.verified, nil
 }
 
-type recAudit struct{ actions []string }
+type recAudit struct {
+	mu      sync.Mutex
+	actions []string
+}
 
 func (r *recAudit) LogEvent(_ context.Context, _ auditapp.AuditContext, e auditapp.AuditEvent) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	r.actions = append(r.actions, string(e.Action))
 	return nil
 }
@@ -581,8 +604,8 @@ func TestPairing_HelloNeedsApprovalAndTheRightCheck(t *testing.T) {
 		t.Fatalf("status %s, want awaiting_approval (never automatic)", l.Status)
 	}
 	v, _ := r.svc.Get(context.Background(), r.tenant, l.ID)
-	if v.Check != e.check() {
-		t.Fatalf("console check %q, edge printed %q", v.Check, e.check())
+	if v.Status != string(edgelink.StatusAwaitingApproval) {
+		t.Fatalf("view status %q", v.Status)
 	}
 	if _, err := r.svc.Approve(context.Background(), r.tenant, l.ID, "1111-2222-3333", nil, auditapp.AuditContext{}); !errors.Is(err, edgelink.ErrCheckMismatch) {
 		t.Fatalf("wrong check: %v", err)

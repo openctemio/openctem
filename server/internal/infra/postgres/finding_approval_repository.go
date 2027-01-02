@@ -44,8 +44,8 @@ func (r *FindingApprovalRepository) Create(ctx context.Context, a *vulnerability
 		INSERT INTO finding_status_approvals (
 			id, tenant_id, finding_id, requested_status, requested_by,
 			justification, status, expires_at, version, created_at, requested_by_actor, decide_by, closure_reason,
-			tier, risk_class, required_approvals, policy_eval, requested_via
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
+			tier, risk_class, required_approvals, policy_eval, requested_via, ai_read
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
 	`
 
 	var requestedBy any
@@ -58,7 +58,7 @@ func (r *FindingApprovalRepository) Create(ctx context.Context, a *vulnerability
 		a.Justification, string(a.Status), a.ExpiresAt, a.Version, a.CreatedAt,
 		nullString(a.RequestedByActor), a.DecideBy, nullString(a.ClosureReason.String()),
 		nullString(a.Tier), nullString(a.RiskClass), nullRequired(a), nullJSON(a.PolicyEval),
-		nullString(a.RequestedVia),
+		nullString(a.RequestedVia), nullString(string(a.AIRead)),
 	)
 	if err != nil {
 		var pqErr *pq.Error
@@ -415,7 +415,7 @@ func (r *FindingApprovalRepository) selectQuery() string {
 			COALESCE(tier, ''), COALESCE(risk_class, ''), COALESCE(required_approvals, -1), policy_eval, decision_facts,
 			(SELECT COUNT(*) FROM approval_signoffs s
 			 WHERE s.tenant_id = a.tenant_id AND s.subject_type = 'finding_approval' AND s.subject_id = a.id),
-			a.batch_id, COALESCE(a.requested_via, ''),
+			a.batch_id, COALESCE(a.requested_via, ''), COALESCE(a.ai_read, ''),
 			` + workGiverSQL("a") + `
 		FROM finding_status_approvals a
 	`
@@ -460,7 +460,7 @@ func (r *FindingApprovalRepository) scanApprovalRow(scanner approvalScanner) (*v
 		&rejectionReason, &status, &expiresAt, &a.CreatedAt, &a.Version, &actor, &decideBy, &closureReason,
 		&a.SelfApproved, &a.SelfApprovalReason, &a.SinglePerson,
 		&a.Tier, &a.RiskClass, &required, &a.PolicyEval, &a.DecisionFacts, &a.ApprovalsCollected, &batchID,
-		&a.RequestedVia, &giver,
+		&a.RequestedVia, &a.AIRead, &giver,
 	)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -590,13 +590,13 @@ func (r *FindingApprovalRepository) CreateApplied(ctx context.Context, a *vulner
 			INSERT INTO finding_status_approvals (
 				id, tenant_id, finding_id, requested_status, requested_by, justification, status,
 				expires_at, version, created_at, closure_reason, approved_by, approved_at, single_person,
-				tier, risk_class, required_approvals, policy_eval, decision_facts, requested_via
-			) VALUES ($1, $2, $3, $4, $5, $6, 'approved', $7, $8, $9, $10, $11, $12, true, $13, $14, $15, $16, $17, $18)`,
+				tier, risk_class, required_approvals, policy_eval, decision_facts, requested_via, ai_read
+			) VALUES ($1, $2, $3, $4, $5, $6, 'approved', $7, $8, $9, $10, $11, $12, true, $13, $14, $15, $16, $17, $18, $19)`,
 			a.ID.String(), a.TenantID.String(), a.FindingID.String(), a.RequestedStatus, a.RequestedBy.String(),
 			a.Justification, a.ExpiresAt, a.Version, a.CreatedAt, nullString(a.ClosureReason.String()),
 			a.ApprovedBy.String(), a.ApprovedAt,
 			nullString(a.Tier), nullString(a.RiskClass), nullRequired(a), nullJSON(a.PolicyEval), nullJSON(a.DecisionFacts),
-			nullString(a.RequestedVia)); err != nil {
+			nullString(a.RequestedVia), nullString(string(a.AIRead))); err != nil {
 			return fmt.Errorf("failed to record the decision: %w", err)
 		}
 		return applyApprovedInTx(ctx, tx, a, entry)

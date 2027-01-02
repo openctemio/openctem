@@ -15,12 +15,14 @@ test.describe('Findings filters', { tag: ['@findings'] }, () => {
     await page.goto('/findings')
     await page.getByRole('button', { name: /add filter/i }).click()
     const dialog = page.getByRole('dialog', { name: /add filter/i })
-    await expect(dialog.getByRole('option', { name: 'Severity' })).toBeVisible({ timeout: 20_000 })
+    await expect(dialog.getByRole('option', { name: 'Severity', exact: true })).toBeVisible({
+      timeout: 20_000,
+    })
     for (const group of ['Exploitation', 'Finding']) {
       await expect(dialog.getByText(group, { exact: true })).toBeVisible()
     }
     await dialog.getByPlaceholder(/search fields/i).fill('epss')
-    await expect(dialog.getByRole('option', { name: 'Severity' })).toHaveCount(0)
+    await expect(dialog.getByRole('option', { name: 'Severity', exact: true })).toHaveCount(0)
     await dialog.getByRole('option', { name: /epss score/i }).click()
     await dialog.getByLabel('Value').fill('0.5')
     await dialog.getByRole('button', { name: 'Apply' }).click()
@@ -93,7 +95,7 @@ test.describe('Findings filters', { tag: ['@findings'] }, () => {
     // Severity is Critical, through Add filter.
     await page.getByRole('button', { name: /add filter/i }).click()
     const picker = page.getByRole('dialog', { name: /add filter/i })
-    await picker.getByRole('option', { name: 'Severity' }).click({ timeout: 20_000 })
+    await picker.getByRole('option', { name: 'Severity', exact: true }).click({ timeout: 20_000 })
     await picker.getByRole('checkbox', { name: 'Critical' }).check()
     await picker.getByRole('button', { name: 'Apply' }).click()
     await expect(page).toHaveURL(/[?&]severity=critical(&|$)/)
@@ -150,7 +152,7 @@ test.describe('Findings filters', { tag: ['@findings'] }, () => {
     await page.goto('/findings')
     await page.getByRole('button', { name: /add filter/i }).click()
     const picker = page.getByRole('dialog', { name: /add filter/i })
-    await picker.getByRole('option', { name: 'Severity' }).click({ timeout: 20_000 })
+    await picker.getByRole('option', { name: 'Severity', exact: true }).click({ timeout: 20_000 })
     await picker.getByRole('checkbox', { name: 'Critical' }).check()
     // The click arrives as Add filter leaves the page, before it has given the
     // focus back: what a quick click on a busy page does.

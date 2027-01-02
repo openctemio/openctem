@@ -88,6 +88,11 @@ exactly that.
 - **R19.** A finding says how many retests found it still there.
 - **R20.** An administrator may map the reviewer to a person field of the connected tracker. It is off until then and goes one way,
   from here to the tracker: a change in the tracker never changes the reviewer here.
+- **R21.** A finding says its **last change** (`last_change`, in the list and on the finding): when, who, the type of the
+  timeline entry, and the status or severity before and after. It comes from the timeline, not from `updated_at`, which every
+  rescan and background job writes. A first record, a sighting, a look at evidence, a passed deadline and an AI request
+  without an answer are no change. A campaign finding has none, and a finding whose timeline holds no change has none
+  (never "nobody changed it").
 
 ## Acceptance scenarios
 
@@ -213,6 +218,8 @@ exactly that.
 
 ## Tests
 
+- Last change (R21): `internal/infra/postgres/finding_last_change_db_test.go`,
+  `internal/infra/http/handler/finding_last_change_db_test.go`, `pkg/domain/vulnerability/finding_last_change_test.go`.
 - Who did what, per step, reopen, closer, AI, other organization and campaign, one statement for a page:
   `internal/infra/postgres/finding_who_did_db_test.go`; data scope: `internal/infra/http/routes/finding_who_did_route_db_test.go`;
   no address: `tests/unit/finding_activity_service_test.go`, `pkg/domain/vulnerability/person_name_test.go`,

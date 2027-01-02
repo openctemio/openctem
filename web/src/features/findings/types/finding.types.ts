@@ -4,6 +4,7 @@
  * Type definitions for security findings/vulnerabilities
  */
 
+import type { ApiFindingLastChange } from '../api/finding-api.types'
 import type { ApiVia } from '@/features/shared/lib/via'
 import type { ApiFindingSteps } from '../api/finding-api.types'
 import type { FindingLocation } from '@/features/findings/lib/finding-location'
@@ -860,6 +861,7 @@ export interface Finding {
   /** Findings marked as duplicates of this one that the viewer can read. */
   duplicatesMarked?: number
   lastSeenAt?: string
+  lastChange?: ApiFindingLastChange
   correlationId?: string // for grouping related findings
 
   // Extended: Technical context
@@ -1349,6 +1351,11 @@ export interface ApiApproval {
    * show it as plain text only.
    */
   requested_via?: string
+  /**
+   * What that application had read of the finding's evidence when it asked
+   * for a false positive.
+   */
+  ai_read?: 'read' | 'read_suspicious' | 'none_stored' | 'not_available' | 'unknown'
   /** The AI agent, application or API key that made the request, and for whom. */
   via?: ApiVia
   justification: string

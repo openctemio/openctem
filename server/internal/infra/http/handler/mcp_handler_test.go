@@ -61,6 +61,22 @@ type fakeFindingReader struct {
 	setReads int
 	// aiChecks is what FindingAIChecks answers.
 	aiChecks map[shared.ID]vulnerability.FindingAICheck
+	// counts and countErrs are what CountSpecCapped answers, in turn.
+	counts         []int64
+	countErrs      []error
+	counted        int
+	gotCountCaller findingapp.FilterCaller
+}
+
+func (f *fakeFindingReader) CountSpecCapped(_ context.Context, c findingapp.FilterCaller, _ *filterspec.Spec) (n int64, err error) {
+	if f.counted < len(f.counts) {
+		n = f.counts[f.counted]
+	}
+	if f.counted < len(f.countErrs) {
+		err = f.countErrs[f.counted]
+	}
+	f.gotCountCaller, f.counted = c, f.counted+1
+	return n, err
 }
 
 func (f *fakeFindingReader) ListFindings(_ context.Context, in findingapp.ListFindingsInput) (pagination.Result[*vulnerability.Finding], error) {

@@ -38,8 +38,9 @@ describe('changesRequestUrl', () => {
 })
 
 describe('kinds and times', () => {
-  it('knows the eleven kinds', () => {
-    expect(CHANGE_KINDS).toHaveLength(11)
+  it('knows the twelve kinds', () => {
+    expect(CHANGE_KINDS).toHaveLength(12)
+    expect(isChangeKind('host_returned')).toBe(true)
     expect(isChangeKind('cert_expiring')).toBe(true)
     expect(isChangeKind('nope')).toBe(false)
   })

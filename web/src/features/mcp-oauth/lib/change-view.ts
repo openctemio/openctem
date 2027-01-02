@@ -33,6 +33,11 @@ export interface ChangeRecord {
   name: string
   severity?: string
   fields?: ChangeField[]
+  /** Where on its asset a finding of a pair is, and its status. */
+  place?: string
+  status?: string
+  /** The finding this one is folded into; only in a change that makes pairs. */
+  into?: ChangeRecord
   /** It becomes a request that another person decides. */
   asks?: boolean
   /** Why it starts unticked. */
@@ -104,6 +109,8 @@ const bySeverity: Check = (v) =>
   v !== null &&
   Object.entries(v).every(([s, n]) => severity(s) && amount(n))
 
+const side = { severity, place: text, status: text }
+
 const record = shape(
   { id: text, name: text },
   {
@@ -118,7 +125,12 @@ const view = shape(
   {
     ids: list(text),
     by_severity: bySeverity,
-    examples: list(shape({ id: text, name: text }, { severity, fields: list(field) })),
+    examples: list(
+      shape(
+        { id: text, name: text },
+        { ...side, fields: list(field), into: shape({ id: text, name: text }, side) }
+      )
+    ),
     by_record: flag,
     fields: list(field),
     asks: amount,
@@ -137,6 +149,12 @@ const view = shape(
 /** The limits and closed lists of the server; one file of examples tests both. */
 const MAX_RECORDS = 200
 const MAX_EXAMPLES = 10
+// A card of tasks names every task of one call.
+const MAX_TASK_EXAMPLES = 20
+/** Pairs are all examples: each is only judged with both findings in sight. */
+const MAX_PAIRS = 50
+/** The change that folds each record into another one. */
+export const PAIRS = 'finding.duplicate'
 const KINDS =
   'finding task asset scan ticket request retest report schedule file plan answer check ai_run record'.split(
     ' '
@@ -185,10 +203,14 @@ export function parseChange(
   const fields = [...(v.fields ?? []), ...(v.examples ?? []).flatMap((e) => e.fields ?? [])]
   const examples = v.examples?.length ?? 0
   const severities = Object.values(v.by_severity ?? {})
+  const pairs = v.act === PAIRS
+  const whole = (e: ChangeRecord) =>
+    pairs ? Boolean(e.into?.id && e.into.name) && e.into?.id !== e.id : e.into === undefined
   if (
     v.count < 1 ||
     v.count > MAX_RECORDS ||
-    examples > Math.min(v.count, MAX_EXAMPLES) ||
+    examples >
+      Math.min(v.count, pairs ? MAX_PAIRS : v.kind === 'task' ? MAX_TASK_EXAMPLES : MAX_EXAMPLES) ||
     !KINDS.includes(v.kind) ||
     (v.asks ?? 0) > v.count ||
     (v.ids && v.ids.length !== v.count) ||
@@ -200,6 +222,9 @@ export function parseChange(
     // one by one in the list the person ticks.
     (!v.by_record && examples < v.count && v.examples?.some((e) => e.fields?.length)) ||
     (v.by_record && !v.ids) ||
+    // A pair is only judged with both of its findings in sight.
+    (pairs && (examples < v.count || Boolean(v.text))) ||
+    !(v.examples ?? []).every(whole) ||
     !knows(`act.${v.act}`) ||
     (v.instead !== undefined && !knows(`act.${v.instead}`)) ||
     !knowsFields(fields, t) ||

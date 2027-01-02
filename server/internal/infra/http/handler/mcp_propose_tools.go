@@ -63,26 +63,26 @@ const maxMCPJustificationLen = 2000
 func (h *MCPHandler) buildProposalTools() []mcpTool {
 	return []mcpTool{{
 		Name: "propose_finding_status",
-		Description: "Mark a finding as a false positive or an accepted risk. When the organization lets one person " +
-			"decide, the user may approve findings and they allowed this connection to change them, it is applied in " +
-			"the user's name (status applied): at once, or, where they or the organization asked to be asked, once " +
-			"the user allows it on an OpenCTEM page. Otherwise it files an approval request in " +
-			"the user's name (status proposed) that you cannot decide; nothing changes until a person decides it. " +
-			"Either way it is marked as made through this AI application. Use list_finding_transitions first: only " +
-			"findings that offer this move as an approval request accept it. One pending request per finding; pentest " +
-			"findings are reviewed in their campaign instead.",
+		Description: "Mark a finding as a false positive or an accepted risk. It is applied in the user's name (status applied) when " +
+			"the organization lets one person decide, the user may approve findings and allowed this connection to change " +
+			"them; where they or the organization want to be asked, once the user allows it on an OpenCTEM page. Otherwise it " +
+			"files an approval request in the user's name (status proposed) that you cannot decide; nothing changes until a " +
+			"person decides it. It is marked as made through this AI application. Call list_finding_transitions " +
+			"first: the finding must offer this move as an approval request. One pending request per finding; pentest " +
+			"findings are reviewed in their campaign. false_positive needs get_finding's evidence read first.",
 		InputSchema: json.RawMessage(`{"type":"object","properties":{` +
 			`"finding_id":{"type":"string","format":"uuid"},` +
 			`"status":{"type":"string","enum":["false_positive","accepted"]},` +
 			`"closure_reason":{"type":"string","description":"why: for false_positive one of component_not_present, vulnerable_code_not_present, vulnerable_code_not_in_execute_path, vulnerable_code_cannot_be_controlled_by_adversary, inline_mitigations_already_exist, detection_error, test_or_example_code; for accepted one of risk_accepted, compensating_control, wont_fix, no_fix_available"},` +
-			`"justification":{"type":"string","description":"the evidence and reasoning a person reads (plain text, at most 2000 characters)"},` +
-			`"expires_at":{"type":"string","format":"date-time","description":"accepted only: when the accepted risk ends (RFC 3339); the organization's policy caps it"},` + mcpConfirmationArg + `},` +
+			`"justification":{"type":"string","description":"the evidence and reasoning, plain text, max 2000 characters"},` +
+			`"expires_at":{"type":"string","format":"date-time","description":"accepted only: when it ends (RFC 3339); the organization's policy caps it"},` + mcpConfirmationArg + `},` +
 			`"required":["finding_id","status","closure_reason","justification"]}`),
 		// Either permission, as the REST request route.
 		RequiredPerm: string(permission.FindingsWrite),
 		OrPerms:      []string{string(permission.FindingsRequest)},
 		ActPerm:      string(permission.FindingsRequest),
 		Propose:      true,
+		require:      h.evidenceFirst,
 		prepare:      h.prepareProposeFindingStatus,
 		alsoActs:     h.decisionActs,
 		call:         h.toolProposeFindingStatus,
@@ -190,10 +190,14 @@ func (h *MCPHandler) toolProposeFindingStatus(ctx context.Context, tenantID stri
 	if err != nil {
 		return nil, err
 	}
-	if _, err := h.proposalFinding(ctx, tenantID, a.FindingID); err != nil {
+	f, err := h.proposalFinding(ctx, tenantID, a.FindingID)
+	if err != nil {
 		return nil, err
 	}
 	in := ownDecisionInput(ctx, tenantID, a, proposalClientName(p.ClientName, p.ClientID))
+	if a.Status == string(vulnerability.FindingStatusFalsePositive) {
+		in.AIRead = h.aiReadOf(ctx, tenantID, f)
+	}
 	if n := decisionNoteOf(ctx); n != nil && (n.atOnce || n.confirmedNow) {
 		now, err := h.decidesNow(ctx, tenantID, a)
 		if err != nil {
@@ -224,6 +228,11 @@ func (h *MCPHandler) toolProposeFindingStatus(ctx context.Context, tenantID stri
 		h.auditOwnDecision(ctx, tenantID, approval)
 		out["status"] = "applied"
 		out[answerNext] = "Done: the finding has this status now, decided in the user's name through this application."
+		if fid, err := shared.IDFromString(a.FindingID); err == nil {
+			if change, run := writtenChange(ctx, fid); change != "" {
+				out[fieldChangeID], out[fieldRunID] = change, run
+			}
+		}
 		return answered(out, answerDone, sayDone+"The finding has this status now."), nil
 	}
 	out[answerNext] = "Nothing has changed on the finding. You cannot decide this request. The user's organization " +

@@ -398,12 +398,11 @@ connection, says that both sides are the same repository. If nobody can tell,
 the secret stays on the request, where the merge check judges it, until a
 branch of the repository has it.
 
-Which secrets page, for the gate and for this task: the finding is a secret, it
-is not validated false, and its rule is not on the allowlist of known generic or
-heuristic scanner rule ids (matched exactly, never by substring).
-"Validated false" comes only from a validation the platform ran itself: the
-validity an uploaded report claims is ignored, because a fork pull request
-could otherwise mark a live secret dead and switch off blocking and rotation.
+Which secrets page, for the gate and for this task: the finding is a secret and
+its rule is not on the allowlist of known generic or heuristic scanner rule ids
+(matched exactly, never by substring). Validity does not lower it: a key its
+issuer refused pages like an unchecked one. What an uploaded report claims
+about a check (valid, revoked, when) is kept only as the report's claim.
 At most one active rotation task exists per action (a unique index); a run that
 loses the race joins the existing task. A hard-coded password
 hit therefore does not block every pipeline and does not open a task; it follows

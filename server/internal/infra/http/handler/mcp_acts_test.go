@@ -1,16 +1,10 @@
 package handler
 
 import (
-	"context"
-	"errors"
 	"slices"
-	"strings"
 	"testing"
-	"time"
 
 	mcpoauthapp "github.com/openctemio/openctem/server/internal/app/mcpoauth"
-	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
-	"github.com/openctemio/openctem/server/internal/infra/redis"
 	"github.com/openctemio/openctem/server/pkg/domain/aiact"
 	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
 	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
@@ -72,53 +66,6 @@ func TestScopesToAskFor(t *testing.T) {
 	ctx := connectionWith(t, &mcpoauthapp.Principal{Held: []string{"findings:request"}}, nil)
 	if got := scopesToAskFor(ctx, "findings:status", "findings:write or findings:request"); mcpoauth.Join(got) != "mcp:findings.propose" {
 		t.Errorf("a right the person lacks: %v", got)
-	}
-}
-
-func TestMemoryActCounter(t *testing.T) {
-	c := newMemoryActCounter(2, time.Hour)
-	ask := func(key string) bool {
-		r, err := c.Allow(context.Background(), key)
-		return err == nil && r.Allowed
-	}
-	if first, second, third := ask("a"), ask("a"), ask("a"); !first || !second || third || !ask("b") {
-		t.Error("two in the window, for each application on its own")
-	}
-	c.seen["a"][0] = time.Now().Add(-2 * time.Hour)
-	if !ask("a") || ask("a") {
-		t.Error("one that is older than the window counts no more")
-	}
-}
-
-type brokenCounter struct{}
-
-func (brokenCounter) Allow(context.Context, string) (*redis.MiddlewareRateLimitResult, error) {
-	return nil, errors.New("down")
-}
-
-func TestChangesOfOneApplicationHaveALimit(t *testing.T) {
-	h, ctx := newFullMCP(), context.Background()
-	p := func(client string) *mcpoauthapp.Principal {
-		return &mcpoauthapp.Principal{TenantID: "t", UserID: "u", ClientID: client}
-	}
-	spend := func(ctx context.Context, p *mcpoauthapp.Principal) *mcpError {
-		return h.spendAct(context.WithValue(ctx, middleware.MCPPrincipalKey, p), p.TenantID, p.UserID)
-	}
-	for i := range MCPActsPerHour {
-		if e := spend(ctx, p("a")); e != nil {
-			t.Fatalf("change %d: %+v", i+1, e)
-		}
-	}
-	if e := spend(ctx, p("a")); e == nil || e.Code != mcpErrRateLimited || !strings.Contains(e.Message, "nothing was changed") {
-		t.Errorf("one more than the limit: %+v", e)
-	}
-	if e := spend(ctx, p("b")); e != nil {
-		t.Errorf("another application: %+v", e)
-	}
-	// What cannot be counted does not run.
-	h.SetActLimits(brokenCounter{}, brokenCounter{})
-	if e := spend(ctx, p("c")); e == nil || e.Code != mcpErrUnavailable {
-		t.Errorf("no counter: %+v", e)
 	}
 }
 

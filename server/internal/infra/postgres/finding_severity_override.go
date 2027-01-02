@@ -25,10 +25,6 @@ import (
 // request.
 const SubjectTypeSeverityRequest = "severity_request"
 
-type severityExecer interface {
-	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
-}
-
 // severityDecisionSQL writes the effective severity, its provenance and what
 // was recomputed from it. A manual priority override stands. The SLA
 // deadline is the one computed in memory from the row just read (the
@@ -50,7 +46,7 @@ const severityDecisionSQL = `
 	  AND ($19::bigint IS NULL OR row_version = $19)
 	RETURNING row_version`
 
-func saveSeverityDecision(ctx context.Context, x severityExecer, f *vulnerability.Finding, expected vulnerability.Severity) error {
+func saveSeverityDecision(ctx context.Context, tx *sql.Tx, f *vulnerability.Finding, expected vulnerability.Severity) error {
 	p := f.SeverityProvenance()
 	var reason sql.NullString
 	if p.OverriddenAt != nil {
@@ -64,7 +60,7 @@ func saveSeverityDecision(ctx context.Context, x severityExecer, f *vulnerabilit
 		wantVersion = sql.NullInt64{Int64: want, Valid: true}
 	}
 	var newVersion int64
-	err := x.QueryRowContext(ctx, severityDecisionSQL,
+	err := tx.QueryRowContext(ctx, severityDecisionSQL,
 		f.TenantID().String(), f.ID().String(),
 		f.Severity().String(), nullString(string(p.Source)), reason, nullID(p.OverriddenBy), nullTime(p.OverriddenAt),
 		nullPriorityClass(f.PriorityClass()), nullString(f.PriorityClassReason()),
@@ -85,22 +81,35 @@ func saveSeverityDecision(ctx context.Context, x severityExecer, f *vulnerabilit
 	return nil
 }
 
-// SaveSeverityDecision implements vulnerability.SeverityWriter. With
+// SaveSeverityDecision implements vulnerability.SeverityWriter. It always
+// writes in a transaction: only there can the change carry the label of the
+// application or API key that made it (docs/architecture/via-label.md). With
 // extendSLA the write runs in a transaction marked as an explicit SLA
 // decision (openctem.sla_restart), the one way past the tighten-only guard.
 func (r *FindingRepository) SaveSeverityDecision(ctx context.Context, f *vulnerability.Finding, expected vulnerability.Severity, extendSLA bool) error {
 	if err := aianalysis.RefuseAssist(ctx); err != nil {
 		return err
 	}
-	if !extendSLA {
-		return saveSeverityDecision(ctx, r.db, f, expected)
-	}
 	return r.db.Transaction(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, `SET LOCAL openctem.sla_restart = on`); err != nil {
-			return fmt.Errorf("mark sla decision: %w", err)
+		if extendSLA {
+			if _, err := tx.ExecContext(ctx, `SET LOCAL openctem.sla_restart = on`); err != nil {
+				return fmt.Errorf("mark sla decision: %w", err)
+			}
 		}
-		return saveSeverityDecision(ctx, tx, f, expected)
+		return saveSeverityDecisionTx(ctx, tx, f, expected)
 	})
+}
+
+// saveSeverityDecisionTx writes the decision together with the record of the
+// application that made it (vulnerability.WithAIChange) or the mark on the
+// record it takes back (vulnerability.WithAIUndo).
+func saveSeverityDecisionTx(ctx context.Context, tx *sql.Tx, f *vulnerability.Finding, expected vulnerability.Severity) error {
+	if undo, ok := vulnerability.AIUndoFrom(ctx); ok {
+		if err := markUndone(ctx, tx, undo); err != nil {
+			return err
+		}
+	}
+	return recordAIChange(ctx, tx, func() error { return saveSeverityDecision(ctx, tx, f, expected) })
 }
 
 var _ vulnerability.SeverityWriter = (*FindingRepository)(nil)
@@ -111,7 +120,7 @@ func (w txSeverityWriter) SaveSeverityDecision(ctx context.Context, f *vulnerabi
 	if extendSLA {
 		return fmt.Errorf("%w: an SLA extension is written after the approval commits", shared.ErrValidation)
 	}
-	return saveSeverityDecision(ctx, w.tx, f, expected)
+	return saveSeverityDecisionTx(ctx, w.tx, f, expected)
 }
 
 // SeverityRequestRepository stores severity requests.
@@ -128,7 +137,7 @@ var _ vulnerability.SeverityRequestRepository = (*SeverityRequestRepository)(nil
 
 var severityRequestColumns = `r.id, r.tenant_id, r.finding_id, r.requested_severity, r.previous_severity, r.restore,
 	r.reason, r.requested_by, r.status, r.tier, r.required_approvals, r.decide_by, r.decided_by, r.decided_at,
-	r.decision_note, r.created_at,
+	r.decision_note, r.created_at, r.undo_change_id,
 	(SELECT COUNT(*) FROM approval_signoffs so
 	 WHERE so.tenant_id = r.tenant_id AND so.subject_type = '` + SubjectTypeSeverityRequest + `' AND so.subject_id = r.id),
 	` + workGiverSQL("r") //nolint:gochecknoglobals // a query with a shared part
@@ -140,12 +149,12 @@ type severityRequestScanner interface {
 func scanSeverityRequest(row severityRequestScanner) (*vulnerability.SeverityRequest, error) {
 	var (
 		id, tenant, finding, requested, previous, status, tier string
-		requestedBy, decidedBy, note, giver                    sql.NullString
+		requestedBy, decidedBy, note, giver, undoes            sql.NullString
 		decidedAt                                              sql.NullTime
 		r                                                      vulnerability.SeverityRequest
 	)
 	if err := row.Scan(&id, &tenant, &finding, &requested, &previous, &r.Restore, &r.Reason, &requestedBy, &status, &tier,
-		&r.RequiredApprovals, &r.DecideBy, &decidedBy, &decidedAt, &note, &r.CreatedAt, &r.ApprovalsCollected, &giver); err != nil {
+		&r.RequiredApprovals, &r.DecideBy, &decidedBy, &decidedAt, &note, &r.CreatedAt, &undoes, &r.ApprovalsCollected, &giver); err != nil {
 		return nil, err
 	}
 	r.ID, _ = shared.IDFromString(id)
@@ -158,6 +167,7 @@ func scanSeverityRequest(row severityRequestScanner) (*vulnerability.SeverityReq
 	r.RequestedBy = parseNullID(requestedBy)
 	r.DecidedBy = parseNullID(decidedBy)
 	r.WorkGiver = parseNullID(giver)
+	r.UndoChangeID = parseNullID(undoes)
 	if decidedAt.Valid {
 		t := decidedAt.Time
 		r.DecidedAt = &t
@@ -181,11 +191,11 @@ func (r *SeverityRequestRepository) Create(ctx context.Context, req *vulnerabili
 		}
 		_, err := tx.ExecContext(ctx, `
 			INSERT INTO finding_severity_requests (id, tenant_id, finding_id, requested_severity, previous_severity, restore,
-				reason, requested_by, status, tier, required_approvals, decide_by, created_at)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'pending', $9, $10, $11, $12)`,
+				reason, requested_by, status, tier, required_approvals, decide_by, created_at, undo_change_id)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'pending', $9, $10, $11, $12, $13)`,
 			req.ID.String(), req.TenantID.String(), req.FindingID.String(), req.RequestedSeverity.String(),
 			req.PreviousSeverity.String(), req.Restore, req.Reason, nullID(req.RequestedBy), req.Tier,
-			req.RequiredApprovals, req.DecideBy, req.CreatedAt)
+			req.RequiredApprovals, req.DecideBy, req.CreatedAt, nullID(req.UndoChangeID))
 		var pqErr *pq.Error
 		if errors.As(err, &pqErr) && pqErr.Code == "23505" {
 			return vulnerability.ErrPendingRequestExists

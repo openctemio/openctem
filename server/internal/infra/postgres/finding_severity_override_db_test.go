@@ -28,6 +28,7 @@ import (
 	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	tenantdom "github.com/openctemio/openctem/server/pkg/domain/tenant"
+	"github.com/openctemio/openctem/server/pkg/domain/vialabel"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
@@ -185,6 +186,109 @@ func TestSeverityChange_RecomputesPriorityAndSLA(t *testing.T) {
 		AND metadata->>'old_severity' = 'low' AND metadata->>'reason' = 'exploit published for our version'`,
 		fx.tenant.String(), f.ID().String(), fx.analyst.String()); n != 1 {
 		t.Errorf("audit rows = %d, want 1", n)
+	}
+}
+
+// A severity raised with an API key, or by a person's confirmation of what an
+// application asked for, is saved as on the findings page, and its timeline
+// row names the key or the application.
+func TestSeverityChange_IsSavedForEveryCaller(t *testing.T) {
+	ctx := context.Background()
+	for name, caller := range map[string]func(fx *sevFixture) context.Context{
+		"person": func(*sevFixture) context.Context { return ctx },
+		"API key": func(fx *sevFixture) context.Context {
+			return vialabel.With(ctx, vialabel.APIKey(fx.tenant, nil, shared.NewID().String(), "nightly import"))
+		},
+		"application": func(fx *sevFixture) context.Context {
+			return vialabel.With(ctx, vialabel.Connected(fx.tenant, fx.analyst, "https://assistant.example/client.json", "Desk Assistant"))
+		},
+	} {
+		fx := newSevFixture(t)
+		f, c := fx.create(t, "low"), caller(fx)
+		if _, err := fx.svc("off", "").ChangeFindingSeverity(c, finding.ChangeSeverityInput{
+			TenantID: fx.tenant.String(), FindingID: f.ID().String(), ActorID: fx.analyst.String(),
+			Severity: "critical", Reason: "exploit published for our version",
+		}); err != nil {
+			t.Errorf("%s: raise: %v", name, err)
+			continue
+		}
+		if got := fx.load(t, f.ID()).Severity(); got != vulnerability.SeverityCritical {
+			t.Errorf("%s: severity %s, want critical", name, got)
+		}
+		labeled := 1
+		if name == "person" {
+			labeled = 0
+		}
+		if n := fx.count(t, `SELECT count(via_id) FROM finding_activities WHERE finding_id = $1 AND activity_type = 'severity_changed'`, f.ID().String()); n != labeled {
+			t.Errorf("%s: %d labeled timeline rows, want %d", name, n, labeled)
+		}
+	}
+}
+
+// A change whose record cannot be stored leaves nothing behind: the finding's
+// row (severity, override, priority, SLA deadline) is exactly as before, and
+// there is no timeline row, audit entry or change record. The record is
+// written after the severity, in the same transaction.
+func TestSeverityChange_AFailureLeavesNothing(t *testing.T) {
+	ctx := context.Background()
+	for name, c := range map[string]struct{ from, to string }{
+		"raised, a nearer deadline": {"low", "critical"},
+		"lowered, a later deadline": {"high", "low"},
+	} {
+		fx := newSevFixture(t)
+		f := fx.create(t, c.from)
+		row := func() (s string) {
+			if err := fx.db.QueryRowContext(ctx, `SELECT to_jsonb(f)::text FROM findings f WHERE id = $1`, f.ID().String()).Scan(&s); err != nil {
+				t.Fatal(err)
+			}
+			return s
+		}
+		traces := func() int {
+			return fx.count(t, `SELECT (SELECT count(*) FROM finding_activities WHERE finding_id = $1::uuid)
+				+ (SELECT count(*) FROM audit_logs WHERE tenant_id = $2 AND resource_id = $1::text)
+				+ (SELECT count(*) FROM mcp_ai_changes WHERE finding_id = $1::uuid)`, f.ID().String(), fx.tenant.String())
+		}
+		in := finding.ChangeSeverityInput{
+			TenantID: fx.tenant.String(), FindingID: f.ID().String(), ActorID: fx.analyst.String(),
+			Severity: c.to, Reason: "exploit published for our version", CanApprove: true,
+		}
+		change := func(client string) error {
+			res, err := fx.svc("off", "").ChangeFindingSeverity(vulnerability.WithAIChange(ctx, vulnerability.AIChange{
+				TenantID: fx.tenant, UserID: fx.analyst, GrantID: shared.NewID(), ClientName: client,
+				CallID: shared.NewID(), Findings: []shared.ID{f.ID()}, Written: &vulnerability.AIWritten{},
+			}), in)
+			if err == nil && !res.Applied {
+				return errors.New("the change waits for a second person")
+			}
+			return err
+		}
+		before, traced := row(), traces()
+		// The column holds 255 characters, so this record is refused.
+		if err := change(strings.Repeat("x", 300)); err == nil || !strings.Contains(err.Error(), "record AI change") {
+			t.Fatalf("%s: %v, want the record to be refused", name, err)
+		}
+		if after := row(); after != before {
+			t.Errorf("%s: the finding changed\nbefore %s\nafter  %s", name, before, after)
+		}
+		if n := traces(); n != traced {
+			t.Errorf("%s: %d traces after the failure, %d before", name, n, traced)
+		}
+		// With a record that fits, the same change leaves all of them.
+		if err := change("Desk Assistant"); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if row() == before {
+			t.Errorf("%s: the finding did not change", name)
+		}
+		for kind, q := range map[string]string{
+			"timeline row": `SELECT count(*) FROM finding_activities WHERE finding_id = $1::uuid AND activity_type = 'severity_changed'`,
+			"audit entry":  `SELECT count(*) FROM audit_logs WHERE resource_id = $1::text AND action = 'finding.severity_changed'`,
+			"record":       `SELECT count(*) FROM mcp_ai_changes WHERE finding_id = $1::uuid`,
+		} {
+			if n := fx.count(t, q, f.ID().String()); n != 1 {
+				t.Errorf("%s: %s: %d, want 1", name, kind, n)
+			}
+		}
 	}
 }
 

@@ -1046,5 +1046,256 @@
     }
    ]
   }
+ },
+ {
+  "name": "twenty tasks, each on the card",
+  "shown": true,
+  "view": {
+   "act": "task.create", "kind": "task", "count": 20, "undo": "yes", "follows": ["notifies"],
+   "left_out": [{"what": "has_ticket", "count": 1}, {"what": "in_task", "count": 2}, {"what": "refused_tasks", "count": 1}],
+   "examples": [
+    {"id": "new-1", "name": "Task 1", "fields": [{"name": "findings", "type": "number", "new": {"value": "3"}}]},
+    {"id": "new-2", "name": "Task 2", "fields": [{"name": "findings", "type": "number", "new": {"value": "3"}}]},
+    {"id": "new-3", "name": "Task 3", "fields": [{"name": "findings", "type": "number", "new": {"value": "3"}}]},
+    {"id": "new-4", "name": "Task 4", "fields": [{"name": "findings", "type": "number", "new": {"value": "3"}}]},
+    {"id": "new-5", "name": "Task 5", "fields": [{"name": "findings", "type": "number", "new": {"value": "3"}}]},
+    {"id": "new-6", "name": "Task 6", "fields": [{"name": "findings", "type": "number", "new": {"value": "3"}}]},
+    {"id": "new-7", "name": "Task 7", "fields": [{"name": "findings", "type": "number", "new": {"value": "3"}}]},
+    {"id": "new-8", "name": "Task 8", "fields": [{"name": "findings", "type": "number", "new": {"value": "3"}}]},
+    {"id": "new-9", "name": "Task 9", "fields": [{"name": "findings", "type": "number", "new": {"value": "3"}}]},
+    {"id": "new-10", "name": "Task 10", "fields": [{"name": "findings", "type": "number", "new": {"value": "3"}}]},
+    {"id": "new-11", "name": "Task 11", "fields": [{"name": "findings", "type": "number", "new": {"value": "3"}}]},
+    {"id": "new-12", "name": "Task 12", "fields": [{"name": "findings", "type": "number", "new": {"value": "3"}}]},
+    {"id": "new-13", "name": "Task 13", "fields": [{"name": "findings", "type": "number", "new": {"value": "3"}}]},
+    {"id": "new-14", "name": "Task 14", "fields": [{"name": "findings", "type": "number", "new": {"value": "3"}}]},
+    {"id": "new-15", "name": "Task 15", "fields": [{"name": "findings", "type": "number", "new": {"value": "3"}}]},
+    {"id": "new-16", "name": "Task 16", "fields": [{"name": "findings", "type": "number", "new": {"value": "3"}}]},
+    {"id": "new-17", "name": "Task 17", "fields": [{"name": "findings", "type": "number", "new": {"value": "3"}}]},
+    {"id": "new-18", "name": "Task 18", "fields": [{"name": "findings", "type": "number", "new": {"value": "3"}}]},
+    {"id": "new-19", "name": "Task 19", "fields": [{"name": "findings", "type": "number", "new": {"value": "3"}}]},
+    {"id": "new-20", "name": "Task 20", "fields": [{"name": "findings", "type": "number", "new": {"value": "3"}}]}
+   ]
+  }
+ },
+ {
+  "name": "findings taken out of a task",
+  "shown": true,
+  "view": {
+   "act": "task.update", "kind": "task", "count": 1, "undo": "yes",
+   "examples": [
+    {"id": "a", "name": "Task a", "fields": [{"name": "findings_removed", "type": "number", "new": {"value": "2"}}]}
+   ]
+  }
+ },
+ {
+  "name": "twenty one tasks",
+  "shown": false,
+  "view": {
+   "act": "task.create", "kind": "task", "count": 21, "undo": "yes",
+   "examples": [
+    {"id": "new-1", "name": "Task 1", "fields": [{"name": "findings", "type": "number", "new": {"value": "3"}}]},
+    {"id": "new-2", "name": "Task 2", "fields": [{"name": "findings", "type": "number", "new": {"value": "3"}}]},
+    {"id": "new-3", "name": "Task 3", "fields": [{"name": "findings", "type": "number", "new": {"value": "3"}}]},
+    {"id": "new-4", "name": "Task 4", "fields": [{"name": "findings", "type": "number", "new": {"value": "3"}}]},
+    {"id": "new-5", "name": "Task 5", "fields": [{"name": "findings", "type": "number", "new": {"value": "3"}}]},
+    {"id": "new-6", "name": "Task 6", "fields": [{"name": "findings", "type": "number", "new": {"value": "3"}}]},
+    {"id": "new-7", "name": "Task 7", "fields": [{"name": "findings", "type": "number", "new": {"value": "3"}}]},
+    {"id": "new-8", "name": "Task 8", "fields": [{"name": "findings", "type": "number", "new": {"value": "3"}}]},
+    {"id": "new-9", "name": "Task 9", "fields": [{"name": "findings", "type": "number", "new": {"value": "3"}}]},
+    {"id": "new-10", "name": "Task 10", "fields": [{"name": "findings", "type": "number", "new": {"value": "3"}}]},
+    {"id": "new-11", "name": "Task 11", "fields": [{"name": "findings", "type": "number", "new": {"value": "3"}}]},
+    {"id": "new-12", "name": "Task 12", "fields": [{"name": "findings", "type": "number", "new": {"value": "3"}}]},
+    {"id": "new-13", "name": "Task 13", "fields": [{"name": "findings", "type": "number", "new": {"value": "3"}}]},
+    {"id": "new-14", "name": "Task 14", "fields": [{"name": "findings", "type": "number", "new": {"value": "3"}}]},
+    {"id": "new-15", "name": "Task 15", "fields": [{"name": "findings", "type": "number", "new": {"value": "3"}}]},
+    {"id": "new-16", "name": "Task 16", "fields": [{"name": "findings", "type": "number", "new": {"value": "3"}}]},
+    {"id": "new-17", "name": "Task 17", "fields": [{"name": "findings", "type": "number", "new": {"value": "3"}}]},
+    {"id": "new-18", "name": "Task 18", "fields": [{"name": "findings", "type": "number", "new": {"value": "3"}}]},
+    {"id": "new-19", "name": "Task 19", "fields": [{"name": "findings", "type": "number", "new": {"value": "3"}}]},
+    {"id": "new-20", "name": "Task 20", "fields": [{"name": "findings", "type": "number", "new": {"value": "3"}}]},
+    {"id": "new-21", "name": "Task 21", "fields": [{"name": "findings", "type": "number", "new": {"value": "3"}}]}
+   ]
+  }
+ },
+ {
+  "name": "pairs, both findings of each",
+  "shown": true,
+  "view": {
+   "act": "finding.duplicate",
+   "kind": "finding",
+   "count": 2,
+   "undo": "no",
+   "follows": [
+    "moves"
+   ],
+   "examples": [
+    {
+     "id": "a",
+     "name": "Record a",
+     "severity": "high",
+     "status": "new",
+     "place": "443/tcp",
+     "into": {
+      "id": "b",
+      "name": "Record b",
+      "severity": "high",
+      "status": "new",
+      "place": "443/tcp"
+     }
+    },
+    {
+     "id": "c",
+     "name": "Record c",
+     "severity": "high",
+     "status": "new",
+     "place": "443/tcp",
+     "into": {
+      "id": "b",
+      "name": "Record b",
+      "severity": "high",
+      "status": "new",
+      "place": "443/tcp"
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "a pair without the one that stays",
+  "shown": false,
+  "view": {
+   "act": "finding.duplicate",
+   "kind": "finding",
+   "count": 1,
+   "undo": "no",
+   "follows": [
+    "moves"
+   ],
+   "examples": [
+    {
+     "id": "a",
+     "name": "Record a",
+     "severity": "high",
+     "status": "new",
+     "place": "443/tcp"
+    }
+   ]
+  }
+ },
+ {
+  "name": "a pair that is not shown",
+  "shown": false,
+  "view": {
+   "act": "finding.duplicate",
+   "kind": "finding",
+   "count": 2,
+   "undo": "no",
+   "follows": [
+    "moves"
+   ],
+   "examples": [
+    {
+     "id": "a",
+     "name": "Record a",
+     "severity": "high",
+     "status": "new",
+     "place": "443/tcp",
+     "into": {
+      "id": "b",
+      "name": "Record b",
+      "severity": "high",
+      "status": "new",
+      "place": "443/tcp"
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "a pair of one finding",
+  "shown": false,
+  "view": {
+   "act": "finding.duplicate",
+   "kind": "finding",
+   "count": 1,
+   "undo": "no",
+   "follows": [
+    "moves"
+   ],
+   "examples": [
+    {
+     "id": "a",
+     "name": "Record a",
+     "severity": "high",
+     "status": "new",
+     "place": "443/tcp",
+     "into": {
+      "id": "a",
+      "name": "Record a",
+      "severity": "high",
+      "status": "new",
+      "place": "443/tcp"
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "the one that stays has no name",
+  "shown": false,
+  "view": {
+   "act": "finding.duplicate",
+   "kind": "finding",
+   "count": 1,
+   "undo": "no",
+   "follows": [
+    "moves"
+   ],
+   "examples": [
+    {
+     "id": "a",
+     "name": "Record a",
+     "severity": "high",
+     "status": "new",
+     "place": "443/tcp",
+     "into": {
+      "id": "b",
+      "name": "",
+      "severity": "high",
+      "status": "new",
+      "place": "443/tcp"
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "a second finding beside another change",
+  "shown": false,
+  "view": {
+   "act": "finding.retest",
+   "kind": "finding",
+   "count": 1,
+   "undo": "no",
+   "follows": [
+    "moves"
+   ],
+   "examples": [
+    {
+     "id": "a",
+     "name": "Record a",
+     "severity": "high",
+     "status": "new",
+     "place": "443/tcp",
+     "into": {
+      "id": "b",
+      "name": "Record b",
+      "severity": "high",
+      "status": "new",
+      "place": "443/tcp"
+     }
+    }
+   ]
+  }
  }
 ]

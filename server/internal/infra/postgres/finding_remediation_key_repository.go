@@ -84,6 +84,7 @@ func (r *FindingRemediationKeyRepository) ListGroups(ctx context.Context, tenant
 		WHERE frk.tenant_id = $1
 		  AND f.source <> 'pentest'
 		  AND NOT f.branch_only
+		  AND NOT f.asset_out_of_scope
 		  AND f.status <> ALL($2::text[])
 		  AND ` + scopeCond + `
 		GROUP BY frk.remediation_key
@@ -125,6 +126,7 @@ func (r *FindingRemediationKeyRepository) OpenFindingIDs(ctx context.Context, te
 		  AND frk.remediation_key = $2
 		  AND f.source <> 'pentest'
 		  AND NOT f.branch_only
+		  AND NOT f.asset_out_of_scope
 		  AND f.status <> ALL($3::text[])
 		  AND ` + scopeCond
 

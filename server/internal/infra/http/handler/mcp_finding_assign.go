@@ -48,6 +48,7 @@ const (
 	assignOwner    = "asset_owner"
 	typePerson     = "person"
 	typeGroup      = "group"
+	typeTags       = "tags"
 	actAssign      = "finding.assign"
 	fieldAssigned  = "assigned"
 	fieldStarted   = "work_started"

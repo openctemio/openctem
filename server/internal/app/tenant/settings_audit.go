@@ -38,7 +38,8 @@ func securityChangeSeverity(before, after tenantdom.SecuritySettings) audit.Seve
 		before.SSOEnforced && !after.SSOEnforced,
 		len(before.IPWhitelist) > 0 && len(after.IPWhitelist) == 0,
 		!before.AllowSensorInteractsh && after.AllowSensorInteractsh,
-		!before.AllowSensorCustomTemplates && after.AllowSensorCustomTemplates:
+		!before.AllowSensorCustomTemplates && after.AllowSensorCustomTemplates,
+		before.CheckLeakedKeys != after.CheckLeakedKeys:
 		return audit.SeverityCritical
 	case widensNetworks(before.IPWhitelist, after.IPWhitelist) && len(before.IPWhitelist) > 0,
 		len(before.AllowedDomains) > 0 && (len(after.AllowedDomains) == 0 || addsEntries(before.AllowedDomains, after.AllowedDomains)),
@@ -252,6 +253,8 @@ func profileOf(t *tenantdom.Tenant) profileAuditView {
 // loosened sign-in policy is never silent. Best effort: the change is saved
 // and audited.
 func (s *TenantService) notifySecurityLoosened(ctx context.Context, tenantID string, actx auditapp.AuditContext, before, after tenantdom.SecuritySettings) {
+	// The key checking switch has its own notice (keyCheckChanged).
+	before.CheckLeakedKeys = after.CheckLeakedKeys
 	sev := securityChangeSeverity(before, after)
 	if sev != audit.SeverityHigh && sev != audit.SeverityCritical {
 		return

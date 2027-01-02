@@ -145,6 +145,21 @@ export function sensorJobLoad(sensor: JobLoadSource): SensorJobLoad {
   return { running, capacity, free, over, pressure }
 }
 
+/** How long a host stays overloaded before it is worth acting on. */
+const SUSTAINED_OVERLOAD_SECONDS = 600
+
+/**
+ * How long the sensor's host has been overloaded, once that is ten minutes or
+ * more on a fresh report; null otherwise. A short spike passes by itself.
+ */
+export function sustainedOverload(sensor: Pick<Sensor, 'load'>): number | null {
+  if (!sensor.load?.fresh) return null
+  const pressure = sensor.load.resources?.pressure
+  if (pressure?.level !== 'overloaded') return null
+  const seconds = pressure.level_seconds ?? 0
+  return seconds >= SUSTAINED_OVERLOAD_SECONDS ? seconds : null
+}
+
 /**
  * "Runs 4 at once now · operator cap 64 · your limit 5": each number that is
  * known; "your limit 5" alone when the sensor reports neither.

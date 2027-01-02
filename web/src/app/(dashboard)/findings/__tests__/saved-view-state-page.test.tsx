@@ -273,7 +273,7 @@ describe('Findings columns', () => {
     await userEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'Severity' }))
     // The hidden Signals is named, so the choice reads the same after the
     // defaults change again.
-    expect(params().get('columns')).toBe('status,slaStatus,why,hideSignals')
+    expect(params().get('columns')).toBe('status,slaStatus,why,lastChange,hideSignals')
     await userEvent.click(screen.getByRole('button', { name: /^display: density/i }))
     await userEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'Severity' }))
     expect(params().has('columns')).toBe(false)

@@ -102,6 +102,23 @@ export const INTERNAL_SCANNER_PROFILE = 'internal-network-scanner'
 
 export const DEFAULT_GRANT_PROFILE = INTERNAL_SCANNER_PROFILE
 
+/**
+ * What a setup page says the new sensor is for. It changes only what the
+ * approval proposes: the server takes the profile the approver submits.
+ */
+export type PairingPurpose = 'external-scanning'
+
+/** The role the approval proposes for a purpose. */
+export const PURPOSE_PROPOSALS: Record<PairingPurpose, { profile: string; integration: string }> = {
+  // It fetches the results of a sensor outside the network and sends them in.
+  'external-scanning': { profile: 'collector', integration: 'edge_sync' },
+}
+
+/** The purpose a link named, when it is one this console knows. */
+export function pairingPurposeOf(value: string | null): PairingPurpose | undefined {
+  return value === 'external-scanning' ? value : undefined
+}
+
 /** Profiles that take the one connector or tool the sensor runs. */
 export const PARAMETERISED_PROFILES = ['collector', 'scan-connector']
 

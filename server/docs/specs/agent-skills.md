@@ -44,6 +44,9 @@ call, also when an application ignores the skill.
 - **R14.** A signed-in member downloads the package, or one skill, as a zip file from the console. The server holds the files, so no internet access is needed.
 - **R15.** The console page asks which application the person uses and shows only its steps, with the address of this installation and copy buttons. Where an application can get the skills by name from their public repository (`openctemio/skills`), the page shows that first, with the commands of the repository's README, and keeps the download folded under it for a computer without internet access; otherwise its commands are those of the README in the folder. It says which steps we have not tried.
 - **R16.** The tool `about_connection` says which organization and person a connection works for, how it signed in and the server version. No e-mail address, no ids, nothing of another organization. The names are marked as data. Fields beside the names say what the connection sees: `data_scope` (`all_organization` or `own_groups`, by the rule the reads follow), `visible_assets` (only with the right to read assets, counted as the caller) and, for an application, `sign_in_flow` (`browser` or `device`). A field that could not be found out is left out.
+- **R17.** `propose_finding_status` with `false_positive`, called by an AI application a person connected, files or applies nothing until that connection has read the finding's `evidence` with `get_finding` (or `list_findings` with `include` `evidence`) in the last 24 hours, while the finding was in the status it has now. The refusal is `evidence_first`: nothing changed, it names the call to make next, and it does not count as a change. The same check runs through `change_with`. It asks the application to read; it never asks a person to confirm anything.
+- **R18.** The check refuses only where a read can be made. A finding with no stored evidence is read by asking for it (`none_stored`). Where the connection may not see details, or every piece of the evidence is held back from it, nothing is refused (`not_available`). Where the limit of findings read with details is reached, the refusal says how long to wait. Where the record of reads cannot be looked at, nothing is refused (`unknown`). A read counts only for the organization, person and connection that made it, and its record holds ids, the status, one of the values and the time, never content.
+- **R19.** The request keeps what was read, as one of `read`, `read_suspicious` (the finding's text gives orders to AI), `none_stored`, `not_available` or `unknown`. The person who decides sees one fixed sentence for the value, and `get_finding` gives it in `requests`. Requests of people, of the REST API and of `accepted` risks have none and are not checked.
 
 The subset of R2:
 
@@ -72,6 +75,8 @@ The subset of R2:
 14. **A change nobody declared** (R3a): given a skill that uses a tool that changes data and does not say so in its header, then the test fails.
 15. **Another application** (R15): given a person who picks another application, then the steps of the first are gone and every command holds the address of this installation and no key.
 
+16. **Read before "false positive"** (R17, R18, R19): given a connection that has not read a finding's evidence, when it calls `propose_finding_status` with `false_positive`, then it gets `evidence_first` with the call to make and nothing is filed; after `get_finding` with `include` `evidence` the same call goes through and the approver sees that AI read the evidence. A read by another connection, person or organization does not count, and a change of the finding's status asks for a new read.
+
 ## Permissions and isolation
 
 - Who may do it: a skill holds no credential and grants no tool. `get_guide` and `about_connection` need no permission; any member may download the skills, API keys may not.
@@ -81,7 +86,7 @@ The subset of R2:
 
 ## Data
 
-- Migration: none.
+- Migration: `finding_status_approvals.ai_read`, a nullable column with a check; no backfill. The record of reads is kept 24 hours in Redis, or in the process where there is none.
 
 ## Out of scope
 
@@ -103,6 +108,9 @@ The subset of R2:
 | R8 | `.github/scripts/changed.test.sh`, `.github/scripts/go-affected.test.sh` |
 | R9, R10 | `internal/infra/http/handler`: `TestSkillsPackage` (every application has install, update and remove; no key in a command). The commands were run by hand with the programs named in the README |
 | R11, R13, R16 | `internal/infra/http/handler`: `TestGetGuide_ReturnsTheWholeSkill`, `TestGetGuide_OneAnswerHoldsAllCommonFiles`, `TestGetGuide_NoKindsHoldsEveryKind`, `TestGetGuide_KindsAddTheirFiles`, `TestGetGuide_LargestAnswerFits`, `TestGetGuide_FileStillWorks`, `TestGetGuide_NamesAreFixed`; `internal/app/skillpack`: `TestGuide_WorksWithoutTheFolder`, `TestBundle_TakesOnlyFixedKinds`, `TestFile_IsNoWayToOtherFiles`; `internal/infra/http/handler`: `TestGetGuide_Schema`, `TestGuidePrompts_AreTheSkills`, `TestInstructions_NameTheGuideFirst`, `TestInstructions_First512`, `TestAboutConnection_SaysWhoAndWhere`, `TestAboutConnection_NamesAreDataAndErrorsAreQuiet`, `TestAboutConnection_SaysWhatItSees`, `TestAboutConnection_NeverHintsAtHiddenAssets`; `internal/app/mcpoauth`: `TestDeviceFlowEndToEnd`, `TestFullDataGrantLifecycle` |
+| R17 | `internal/infra/http/handler`: `TestEvidenceFirst_NeedsTheEvidenceRead`, `TestEvidenceFirst_StatusChangedSinceTheRead`, `TestEvidenceFirst_ReadOfAnotherConnectionDoesNotCount`, `TestEvidenceFirst_ThroughChangeWith`, `TestEvidenceFirst_ProposeAccepted_NeedsNoRead`, `TestMemoryReadMarksExpire` |
+| R18 | `internal/infra/http/handler`: `TestEvidenceFirst_WhatTheApproverIsTold`, `TestEvidenceFirst_NoDetailsForThisConnectionIsNotABlock`, `TestEvidenceFirst_StoreDownIsNotABlock`, `TestEvidenceFirst_ReadThatFailedDoesNotCount`, `TestEvidenceFirst_TooManyReadsIsABlock` |
+| R19 | `internal/infra/http/handler`: `TestEvidenceFirst_WhatTheApproverIsTold`; `web/src/features/findings/components/ai-read-note.test.tsx` |
 | R12 | `internal/infra/http/handler`: `TestGetGuide_TheGuardStaysForEverythingElse`, `TestTrustedGuide_RefusesAChangedBundle` |
 | R14 | `internal/infra/http/handler`: `TestSkillsDownload`; `internal/app/skillpack` |
 | R15 | `web/src/features/mcp-oauth/__tests__/client-setup.test.tsx`, `skills-by-name.test.tsx` |

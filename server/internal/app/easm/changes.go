@@ -84,7 +84,7 @@ const digestListed = 10
 // digestHighlights are the kinds the digest names first.
 var digestHighlights = []easmchange.Kind{
 	easmchange.KindDNSDangling, easmchange.KindExposureNew, easmchange.KindWebSensitiveNew, easmchange.KindWebAuthLost,
-	easmchange.KindPortOpened, easmchange.KindHostAdded, easmchange.KindDomainExpiring, easmchange.KindCertExpiring,
+	easmchange.KindPortOpened, easmchange.KindHostAdded, easmchange.KindHostReturned, easmchange.KindDomainExpiring, easmchange.KindCertExpiring,
 }
 
 // DigestJob sends each organization its weekly attack-surface digest.
@@ -200,6 +200,7 @@ func (j *DigestJob) notifyAdmins(ctx context.Context, tenantID shared.ID, title,
 // rendered outside the web console, so they are English.
 var digestLabels = map[easmchange.Kind][2]string{
 	easmchange.KindHostAdded:    {"new host", "new hosts"},
+	easmchange.KindHostReturned: {"host back", "hosts back"},
 	easmchange.KindHostRemoved:  {"host gone", "hosts gone"},
 	easmchange.KindPortOpened:   {"new open port", "new open ports"},
 	easmchange.KindPortClosed:   {"closed port", "closed ports"},

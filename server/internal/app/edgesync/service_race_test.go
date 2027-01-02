@@ -191,9 +191,12 @@ func TestInstallCommand_PinnedImageAndNoCodeOnTheCommandLine(t *testing.T) {
 	if strings.Contains(cmd, ":latest") || !strings.Contains(cmd, "ghcr.io/openctemio/sensor:v") {
 		t.Fatalf("the image is not the pinned release: %s", cmd)
 	}
-	first, rest, ok := strings.Cut(cmd, "\n")
-	if !ok || strings.Contains(first, res.PairingCode) || strings.Contains(first, " -e ") ||
-		!strings.Contains(first, "--env-file /dev/stdin") || !strings.Contains(rest, "SENSOR_EDGE_PAIR_CODE="+res.PairingCode) {
+	// Every command is before the here-document; the code is only inside it, fed to docker on
+	// its standard input.
+	commands, input, ok := strings.Cut(cmd, "<<'EOF'\n")
+	if !ok || strings.Contains(commands, res.PairingCode) || strings.Contains(commands, "PAIR_CODE") ||
+		!strings.Contains(commands, "--env-file /dev/stdin") || !strings.Contains(input, "SENSOR_EDGE_PAIR_CODE="+res.PairingCode) ||
+		!strings.HasSuffix(strings.TrimRight(input, "\n"), "\nEOF") || strings.Count(cmd, res.PairingCode) != 1 {
 		t.Fatalf("the pairing code is on the command line: %s", cmd)
 	}
 }

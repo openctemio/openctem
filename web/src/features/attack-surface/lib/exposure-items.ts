@@ -79,6 +79,8 @@ export interface ExposureItemFilters {
   monitoring?: MonitoringState
   primaryOnly?: boolean
   assetId?: string
+  /** Only what the attack surface figures count (types and assets). */
+  onSurface?: boolean
 }
 
 function pick<T extends string>(raw: string, allowed: readonly T[]): T[] {
@@ -102,6 +104,7 @@ export function filtersFromParams(p: {
   monitoring: string
   primary: string
   asset: string
+  surface?: string
 }): ExposureItemFilters {
   return {
     q: p.q,
@@ -111,6 +114,7 @@ export function filtersFromParams(p: {
     monitoring: isMonitoringState(p.monitoring) ? p.monitoring : undefined,
     primaryOnly: p.primary === 'true',
     assetId: UUID.test(p.asset) ? p.asset : undefined,
+    onSurface: p.surface === 'true',
   }
 }
 
@@ -124,6 +128,7 @@ export function exposureItemParams(f: ExposureItemFilters): URLSearchParams {
   if (f.monitoring) p.set('asset_monitoring_state', f.monitoring)
   if (f.primaryOnly) p.set('primary', 'true')
   if (f.assetId) p.set('asset_id', f.assetId)
+  if (f.onSurface) p.set('on_surface', 'true')
   return p
 }
 

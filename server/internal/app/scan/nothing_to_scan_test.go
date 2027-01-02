@@ -127,3 +127,10 @@ func TestRecordZonePlan_PolicyOnlyKeepsItsCode(t *testing.T) {
 		t.Errorf("mixed: code %s message %q", de.Code, de.Message)
 	}
 }
+
+func TestNothingToScan_PrivateTargetsFixNamesTheHostCommand(t *testing.T) {
+	g := uncoveredGroups[groupOf(scanzone.KindZoneSensorNoPrivate)]
+	if !strings.Contains(g.fix, "sudo touch /etc/openctem/allow-private") {
+		t.Fatalf("fix = %q", g.fix)
+	}
+}

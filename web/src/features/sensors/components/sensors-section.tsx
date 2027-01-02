@@ -10,7 +10,6 @@ import {
   MoreHorizontal,
   PowerOff,
   RefreshCw,
-  ShieldCheck,
 } from 'lucide-react'
 import { toast } from 'sonner'
 
@@ -950,7 +949,7 @@ export function SensorsSection({
 
   // The list's own actions. From 768 px: the content refresh, Refresh and
   // Export as buttons. On a phone they are the items of one More, after
-  // Select, with the way to the approve page (the header keeps Add sensor).
+  // Select (the header keeps Add sensor and Approve).
   const refreshLabel = t('sensors.list.refresh', 'Refresh')
   const exportLabel = t('sensors.list.export')
   const nothingToExport = filteredSensors.length === 0
@@ -966,17 +965,6 @@ export function SensorsSection({
         : undefined,
       onSelect: handleExport,
     },
-    ...(canPairSensors
-      ? [
-          {
-            id: 'approve',
-            section: 'pair',
-            label: t('sensors.list.approve'),
-            icon: ShieldCheck,
-            href: '/activate',
-          },
-        ]
-      : []),
   ]
   const viewTitle = t('sensors.list.viewAll', 'All sensors')
   const moreLabel = t('common.actionMenu.label', 'Actions for {name}', { name: viewTitle })
@@ -1154,10 +1142,7 @@ export function SensorsSection({
           // With no sensor yet, the empty state carries these actions.
           !fleetEmpty && (
             <>
-              {/* On a phone the way to the approve page is in the list's More. */}
-              <div className="max-md:hidden">
-                <ApproveSensorButton />
-              </div>
+              <ApproveSensorButton />
               <AddSensorButton onClick={() => setPairDialogOpen(true)} compact />
               {canInstallWithKey && !canPairSensors && (
                 <Button

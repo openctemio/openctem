@@ -269,6 +269,7 @@ import {
 } from '@/features/findings/components/finding-row-menu'
 import { FindingPhoneCard } from '@/features/findings/components/finding-phone-card'
 import { FindingTurnPerson } from '@/features/findings/components/finding-turn'
+import { FindingLastChange } from '@/features/findings/components/finding-last-change'
 import { FINDING_TURNS, isFindingTurn } from '@/features/findings/lib/finding-turn'
 import { AssigneeSelect, type AssigneeUser } from '@/features/findings/components/assignee-select'
 import {
@@ -454,6 +455,7 @@ function transformApiToUiFinding(api: ApiFinding): Finding {
     verifiedAt: undefined,
     createdAt: api.created_at,
     updatedAt: api.updated_at,
+    lastChange: api.last_change,
     // SLA tracking
     turn: api.turn,
     reviewer: api.reviewer,
@@ -1972,6 +1974,17 @@ function FindingsContent() {
             reviewer={row.original.reviewer}
           />
         ),
+      },
+      {
+        id: 'lastChange',
+        meta: {
+          kind: 'date',
+          dropOrder: FINDINGS_DROP_ORDER.lastChange,
+          label: t('findings.columns.lastChange', 'Last change'),
+        },
+        enableSorting: false,
+        header: () => t('findings.columns.lastChange', 'Last change'),
+        cell: ({ row }) => <FindingLastChange size="cell" change={row.original.lastChange} />,
       },
       {
         id: 'source',

@@ -1,0 +1,38 @@
+# Places where sqlvalues finds a value in SQL text and it may stay there.
+# One line each: file, declaration, kind, count, then " # " and the reason.
+# A value from a request, a row or a settings file never belongs here: bind
+# it ($n). The list only shrinks.
+cmd/seed/volume.go cloner.expr quoted-verb 2 # development data seeder: its seed number and schema table and column names
+cmd/seed/volume.go Filler.pool quoted-verb 3 # development data seeder: the organization id it read from the database
+internal/app/rekey/rekey.go jsonField.run quoted-verb 3 # JSON paths of the fixed field registry in the same file
+internal/infra/postgres/asset_coverage_planner.go quotedList quote-literal 1 # outcome constants of the coverage package
+internal/infra/postgres/asset_coverage_repository.go coverageRuleSQL quote-literal 1 # predicate names of the closed, generated coverage rule set
+internal/infra/postgres/asset_group_repository.go scanMemberMatchProps quoted-verb 1 # property keys of the generated asset type registry and three constant names
+internal/infra/postgres/asset_repository.go addressPredicate quoted-verb 2 # property keys of the generated asset type registry
+internal/infra/postgres/ci_pipeline_jobs.go failedCapabilitySQL quoted-verb 1 # capability and finding source constants
+internal/infra/postgres/ci_run_order.go pipelineNumberSQL quoted-verb 1 # code host provider constants
+internal/infra/postgres/ci_run_order.go plainBranchRunSQL quoted-verb 1 # an event name constant
+internal/infra/postgres/ci_scan_evidence.go sourceCases quote-literal 2 # finding source tables of the ingest package
+internal/infra/postgres/command_progress.go budgetSecondsSQL quoted-verb 1 # payload key names written at the call sites
+internal/infra/postgres/controller_lease_repository.go leftoverLeaseSQL quoted-verb 1 # the constant name prefix of background controller leases
+internal/infra/postgres/cve_corpus_chunks.go bundleCVEs quoted-verb 1 # a stream name constant and a column name
+internal/infra/postgres/cve_corpus_chunks.go bundleProducts quoted-verb 1 # a stream name constant and a column name
+internal/infra/postgres/dashboard_widget_repository.go baseWhere quoted-verb 2 # the all-zero id constant
+internal/infra/postgres/easm_posture_repository.go severityPointsSQL quoted-verb 1 # severity names of the posture package
+internal/infra/postgres/easm_posture_repository.go exposureCategorySQL quoted-verb 1 # event type constants of the posture package
+internal/infra/postgres/easm_posture_repository.go EASMPostureRepository.ItemsWhere quoted-verb 2 # category constants of the posture package
+internal/infra/postgres/finding_location_merge.go rowKeySQL quoted-verb 2 # column names of the schema and of the fixed merge list
+internal/infra/postgres/finding_location_merge.go revertOne quoted-verb 1 # column names of survivorRestoreColumns
+internal/infra/postgres/pentest_report_repository.go PentestReportRepository.buildReportWhere quoted-verb 1 # report option name constants
+internal/infra/postgres/scan_run_repository.go runDeadlineReasonSQL quoted-verb 1 # deadline reason constants
+internal/infra/postgres/scan_run_repository.go deadlineCommandMessageSQL quoted-verb 1 # message constants in the same file
+internal/infra/postgres/scan_run_repository.go withheldTextSQL quote-literal 2 # withheld codes and texts of the command package
+internal/infra/postgres/scope_coverage_repository.go resolvedAddressesSQL quoted-verb 1 # property keys of the generated asset type registry
+internal/infra/postgres/technique_counts.go pentestDetailSQL quoted-verb 1 # field names written at the call sites
+pkg/domain/assetlist/sql.go freshnessTTLCase quoted-verb 1 # attribute classes of the freshness specs
+pkg/domain/assetlist/sql.go freshnessNeverSQL quoted-verb 2 # attribute classes and asset types of the freshness specs
+pkg/domain/assetlist/sql.go BuildExpirySQL quote-literal 1 # property keys of the generated asset type registry
+pkg/domain/assetlist/sql.go sqlList quote-literal 1 # cause and outcome constants of the coverage packages
+pkg/domain/campaignaccess/campaignaccess.go PublishedToClientSQL quoted-verb 1 # an activity status constant
+pkg/domain/campaignaccess/campaignaccess.go ClientFindingSQL quoted-verb 1 # the client role constant
+pkg/domain/campaignaccess/campaignaccess.go FindingVisibleSQL quoted-verb 1 # the client role constant

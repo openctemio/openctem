@@ -43,7 +43,7 @@ network, and want the results in the platform that runs inside the network. Thre
    changes an existing asset, never reopens a finding a person resolved, never moves another source's scan identity,
    and "gone" marks only the edge's own source record stale.
 7. **Pairing: one code, one host, one approve.** The console shows a code and one install command; the edge reads the
-   offer sealed under the code and answers with a hello; the console shows the same 12-digit check the edge printed;
+   offer sealed under the code and answers with a hello; a person types the 12-digit check the edge printed into the console (which does not show it);
    a person approves with step-up. No shared secret, no bearer token.
 
 ## 3. Platform design

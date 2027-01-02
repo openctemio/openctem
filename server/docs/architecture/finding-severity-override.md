@@ -33,12 +33,25 @@ in the caller's data scope, otherwise 404).
   they hold `findings:approve`, the level allows it, they do not own the asset)
   it applies at once; otherwise it becomes a **pending request** (202) in
   `finding_severity_requests`, one per finding, and the finding keeps its
-  severity. The people who may approve are told in-app.
+  severity. The people who may approve are told in-app,
+  once for a list, with a link to the findings list (`pending_severity_change=true`).
 - **Restore**: ends the override; the reported severity applies again.
+- A person, an API key and a connected application are saved the same way, in one
+  transaction, so the change carries the label of the key or application
+  ([labels](via-label.md)).
 
 The answer is the finding with its recomputed `priority_class`,
 `priority_class_reason`, `sla_deadline`, `source_severity`,
 `severity_override` and `pending_severity_request`.
+
+## Through an AI application
+
+The tool `request_severity` makes the same change for the person who connected
+the application, with the same service and the same policy
+([R8o](../specs/ai-acts.md)). A change that applied is recorded and can be taken
+back for 30 days ([R40, R41](../specs/ai-acts.md)): the override returns to what
+it was, and where that lowers the severity the policy decides again. A request
+that takes a change back names it in `finding_severity_requests.undo_change_id`.
 
 ## Recompute
 
@@ -119,6 +132,7 @@ Withdraw (the requester).
 ## Key files
 
 - `server/internal/app/finding/severity_override.go`
+- `server/internal/app/finding/ai_undo_severity.go`, `server/internal/infra/http/handler/mcp_request_severity.go`
 - `server/internal/infra/postgres/finding_severity_override.go`, `finding_severity_columns.go`
 - `server/internal/infra/http/handler/finding_severity_handler.go`
 - `server/internal/app/sla/applier.go` (`RelaxForDecision`)

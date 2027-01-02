@@ -31,6 +31,12 @@ var rightsKinds = map[string]func(r *mcpPermRig, p mcpPerson, asset string) righ
 			return r.one(`SELECT count(*)::text FROM finding_comments WHERE finding_id = $1`, id)
 		}}
 	},
+	"save_tasks": func(r *mcpPermRig, _ mcpPerson, asset string) rightsKind {
+		id := r.seedFinding(r.tenantA, asset)
+		return rightsKind{map[string]any{"tasks": []map[string]any{{"title": "Fix it", "finding_ids": []string{id}}}}, func() string {
+			return r.one(`SELECT count(*)::text FROM remediation_task_members WHERE finding_id = $1`, id)
+		}}
+	},
 	"update_findings": func(r *mcpPermRig, _ mcpPerson, asset string) rightsKind {
 		id := r.seedFinding(r.tenantA, asset)
 		r.exec(`UPDATE findings SET status = 'new' WHERE id = $1`, id)
@@ -40,9 +46,29 @@ var rightsKinds = map[string]func(r *mcpPermRig, p mcpPerson, asset string) righ
 		id := r.retestable(asset)
 		return rightsKind{map[string]any{"finding_ids": []string{id}}, func() string { return r.retestsOf(id) }}
 	},
+	"mark_duplicate": func(r *mcpPermRig, _ mcpPerson, asset string) rightsKind {
+		id := r.seedFinding(r.tenantA, asset)
+		return rightsKind{duplicatePairs([2]string{id, r.seedFinding(r.tenantA, asset)}), func() string { return r.foldedInto(id) }}
+	},
+	"request_severity": func(r *mcpPermRig, _ mcpPerson, asset string) rightsKind {
+		id := r.seedFinding(r.tenantA, asset)
+		r.exec(`UPDATE findings SET severity = 'low' WHERE id = $1`, id)
+		return rightsKind{map[string]any{"finding_id": id, "severity": "critical", "reason": "it is on the internet"}, func() string {
+			return r.one(`SELECT severity FROM findings WHERE id = $1`, id)
+		}}
+	},
 	"report_fix": func(r *mcpPermRig, p mcpPerson, asset string) rightsKind {
 		id := r.inProgress(asset, p.id.String())
 		return rightsKind{map[string]any{"finding_ids": []string{id}, "note": "patched"}, func() string { return r.statusOf(id) }}
+	},
+	"undo_change": func(r *mcpPermRig, p mcpPerson, asset string) rightsKind {
+		// A change the person's own connection made at once, as recorded.
+		id := r.seedFinding(r.tenantA, asset)
+		r.exec(`UPDATE findings SET status = 'confirmed' WHERE id = $1`, id)
+		change := r.one(`INSERT INTO mcp_ai_changes (tenant_id, user_id, grant_id, run_id, call_id, finding_id, old_status, new_status)
+			VALUES ($1, $2, $3, $4, $5, $6, 'new', 'confirmed') RETURNING id::text`,
+			r.tenantA.String(), p.id.String(), r.grantOf(p), r.uid(), r.uid(), id)
+		return rightsKind{map[string]any{"change_ids": []string{change}}, func() string { return r.statusOf(id) }}
 	},
 	"propose_finding_status": func(r *mcpPermRig, _ mcpPerson, asset string) rightsKind {
 		id := r.seedFinding(r.tenantA, asset)
@@ -64,6 +90,10 @@ var rightsKinds = map[string]func(r *mcpPermRig, p mcpPerson, asset string) righ
 		}}
 	},
 }
+
+// alwaysAsked are the changes that wait for a person wherever others run at
+// once, because nobody can take them back.
+var alwaysAsked = map[string]bool{"mark_duplicate": true}
 
 // lowerBehindTheCache runs lower, which leaves p with less in the database
 // only: the cache of permissions still has what they could do before.
@@ -139,7 +169,7 @@ func TestMCP_AChangeAtOnceReadsTheRightsOfNow(t *testing.T) {
 		if lowered && (asked || changed) {
 			t.Errorf("a change the person may not make, asked %t, changed %t: %.600s", asked, changed, out)
 		}
-		if !lowered && (asked || !changed) {
+		if !lowered && (asked != alwaysAsked[tool] || changed == alwaysAsked[tool]) {
 			t.Errorf("their own change, asked %t, changed %t: %.600s", asked, changed, out)
 		}
 	}

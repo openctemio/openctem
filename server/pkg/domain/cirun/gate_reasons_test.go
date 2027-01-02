@@ -113,6 +113,8 @@ func TestReasonLinesLibraryFix(t *testing.T) {
 	}{
 		{"one version fixes all", []RunFinding{libFinding("p", "1.0.0", 1, "high", "1.2.0"), libFinding("p", "1.0.0", 2, "high", "1.4.0")}, "move to 1.4.0"},
 		{"a newer line is needed", []RunFinding{libFinding("p", "1.0.0", 1, "high", "1.2.0"), libFinding("p", "1.0.0", 2, "high", "3.0.0")}, "move to 3.0.0"},
+		{"the higher line is fixed later", []RunFinding{libFinding("p", "1.0.0", 1, "high", "2.0.1", "3.0.2"), libFinding("p", "1.0.0", 2, "high", "3.0.0")}, "move to 3.0.2"},
+		{"between two maintained lines", []RunFinding{libFinding("p", "26.4.1", 1, "high", "26.4.13", "26.6.3"), libFinding("p", "26.4.1", 2, "high", "26.5.4")}, "move to 26.6.3"},
 		{"only some have a fix", []RunFinding{libFinding("p", "1.0.0", 1, "high", "1.2.0"), libFinding("p", "1.0.0", 2, "high")}, "move to 1.2.0 (fixes 1 of 2)"},
 		{"none", []RunFinding{libFinding("p", "1.0.0", 1, "high"), libFinding("p", "1.0.0", 2, "high")}, "the version that fixes it is not known"},
 	}

@@ -145,3 +145,25 @@ describe('isCleanupCandidate', () => {
     expect(summarizeFleet(fleet, NOW, undefined, channel).cleanup).toBe(2)
   })
 })
+
+const pressed = (level: string, seconds: number, fresh = true) =>
+  ({
+    capacity: null,
+    reported_at: ago(5),
+    fresh,
+    resources: { pressure: { level, level_seconds: seconds } },
+  }) as unknown as Sensor['load']
+
+describe('a host overloaded for ten minutes', () => {
+  it('is the reason of the sensor', () => {
+    expect(sensorReason(facts(sensor({ load: pressed('overloaded', 600) })))).toMatchObject({
+      key: 'overload',
+      tone: 'warning',
+    })
+  })
+
+  it('says nothing for a short spike or an old report', () => {
+    expect(sensorReason(facts(sensor({ load: pressed('overloaded', 599) })))).toBeUndefined()
+    expect(sensorReason(facts(sensor({ load: pressed('overloaded', 900, false) })))).toBeUndefined()
+  })
+})

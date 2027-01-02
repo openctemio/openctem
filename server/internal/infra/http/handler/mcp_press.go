@@ -96,12 +96,6 @@ func (h *MCPHandler) SetSignInCheck(c middleware.RecentAuthChecker, p middleware
 // errPressEnded: the connection has ended, or may not do this any more.
 var errPressEnded = errors.New("the connection may not do this now")
 
-// pressLimitedError: the application made too many changes, or they cannot be
-// counted now.
-type pressLimitedError struct{ mcpError }
-
-func (e pressLimitedError) Error() string { return e.Code }
-
 // noLongerAsShownError: the change is not what the person saw. View is the
 // change as it is now, which the next press can carry out; nil when it cannot
 // be done any more. Findings say what differs where there is no card.
@@ -152,13 +146,9 @@ func (h *MCPHandler) Press(r *http.Request, tenantID, userID, id shared.ID, dige
 		return nil, h.pressStopped(r, v, err)
 	}
 	// After the checks, so that a press they refuse does not use up the
-	// sign-in; before the count, so that a press that asks for one is not
-	// counted twice.
+	// sign-in. A press is the person's own act: it counts against no limit.
 	if ctx, err = middleware.SignedInAgain(session, ctx, h.signIns, h.signInRules, tier); err != nil {
 		return nil, err
-	}
-	if terr := h.spendChange(ctx, tenantID.String(), userID.String(), tool, pick.records(tool, v.Args)); terr != nil {
-		return nil, pressLimitedError{*terr}
 	}
 	if err := h.claim(session, v, oauthActor(r), pick.chosen...); err != nil {
 		return nil, err
@@ -203,6 +193,10 @@ func (h *MCPHandler) mayPress(ctx context.Context, v *mcpoauthapp.ConfirmationVi
 	}
 	if tool.more != nil && slices.ContainsFunc(tool.more(v.Args), func(p string) bool { return !holds(ctx, p) }) {
 		return nil, errPressEnded
+	}
+	tool, err = h.withActPerms(ctx, tool, tenantID, v.Args)
+	if err != nil {
+		return nil, err
 	}
 	if way := actWay(ctx, tool, v.Args); way != aiact.WayRun && way != aiact.WayAsk {
 		return nil, errPressEnded
@@ -302,7 +296,7 @@ func (h *MCPHandler) runAct(ctx context.Context, r *http.Request, v *mcpoauthapp
 	var res *ActResult
 	if tool.carry == nil {
 		res = &ActResult{Outcome: outcomeDone}
-		text, terr := h.callTool(ctx, v.TenantID.String(), tool, v.Args)
+		text, terr := h.callTool(withShownChange(ctx, v.SummaryParams), v.TenantID.String(), tool, v.Args)
 		switch {
 		case terr != nil && terr.ran:
 			text = nil // the change was made; only its answer cannot be given
@@ -428,14 +422,17 @@ func carriedAnswer(tool *mcpTool, res *ActResult, id string) json.RawMessage {
 }
 
 // madeInPart takes over from the answer of a tool that it changed only some
-// of the records, so that the page does not say done either.
+// of the records, or none because a second person decides, so that the page
+// does not say done either.
 func (r *ActResult) madeInPart(answer json.RawMessage) {
 	var a struct {
 		State  string         `json:"state"`
 		Counts map[string]int `json:"counts"`
 	}
-	if json.Unmarshal(answer, &a) == nil && a.State == answerPartlyDone {
+	if err := json.Unmarshal(answer, &a); err == nil && a.State == answerPartlyDone {
 		r.Outcome, r.Counts = outcomePartly, a.Counts
+	} else if a.State == answerWaiting { // a second person decides; nothing changed yet
+		r.Counts = a.Counts
 	}
 }
 

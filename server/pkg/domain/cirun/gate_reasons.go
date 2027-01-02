@@ -181,7 +181,7 @@ func libraryLine(ls []findingLine) orderedLine {
 	}
 	r.Package, r.PackageVersion = worst.f.Package, worst.f.PackageVersion
 	name := strings.TrimSpace(r.Package + " " + r.PackageVersion)
-	fix, fixes := libraryFix(worst.f.PackageVersion, siblings)
+	fix, fixes := libraryFix(worst.f.PackageType, worst.f.PackageVersion, siblings)
 	r.FixedVersion = fix
 	if len(ls) == 1 {
 		r.Title = name + ": " + r.Title
@@ -215,8 +215,8 @@ func libraryLine(ls []findingLine) orderedLine {
 // libraryFix is the version to move to, and how many of the findings it
 // fixes: the one that fixes every finding with a known fix when there is one,
 // because anything lower leaves the gate failing.
-func libraryFix(installed string, siblings []vulnerability.PackageFixSibling) (version string, fixes int) {
-	plan := vulnerability.PlanPackageFix(installed, siblings)
+func libraryFix(packageType, installed string, siblings []vulnerability.PackageFixSibling) (version string, fixes int) {
+	plan := vulnerability.PlanPackageFix(packageType, installed, siblings)
 	if plan.Complete != "" {
 		return plan.Complete, plan.CompleteResolves
 	}

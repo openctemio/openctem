@@ -5,7 +5,6 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"strconv"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -39,7 +38,8 @@ type MCPConfirmation struct {
 	// SummaryCode is the summary as a stable code (mcp.add_finding_comment)
 	// that the web words in the reader's language, with SummaryParams as its
 	// values (finding, severity, content, client_visible; for mcp.report_fix the
-	// count, the ids by severity, examples and what follows). Absent on older
+	// count, the ids by severity, examples, what stays as it is by reason and
+	// what follows). Absent on older
 	// confirmations: Summary is the text to show.
 	SummaryCode   string         `json:"summary_code,omitempty"`
 	SummaryParams map[string]any `json:"summary_params,omitempty"`
@@ -240,18 +240,6 @@ func (h *MCPConnectionsHandler) confirmationError(w http.ResponseWriter, err err
 	}
 	if errors.Is(err, mcpoauthapp.ErrRightsUnread) {
 		apierror.ServiceUnavailable("Temporarily unavailable: your rights could not be read, so nothing was done. Try again.").WriteJSON(w)
-		return
-	}
-	var limited pressLimitedError
-	if errors.As(err, &limited) {
-		if limited.Code == mcpErrRateLimited {
-			if limited.RetryAfterSeconds > 0 {
-				w.Header().Set("Retry-After", strconv.Itoa(limited.RetryAfterSeconds))
-			}
-			apierror.New(http.StatusTooManyRequests, apierror.CodeRateLimitExceeded, "This application made too many changes, so nothing was done. Try again later.").WriteJSON(w)
-			return
-		}
-		apierror.ServiceUnavailable("The change could not be counted, so nothing was done. Try again.").WriteJSON(w)
 		return
 	}
 	if middleware.WriteStepUpError(w, err, 0) {

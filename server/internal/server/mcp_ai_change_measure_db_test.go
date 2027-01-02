@@ -58,3 +58,30 @@ func TestMeasureUpdateFindings200(t *testing.T) {
 	slices.Sort(took)
 	t.Logf("median of %d calls: %s, total %s", len(took), took[len(took)/2], total)
 }
+
+// TestMeasureUndoOf200 times one undo_change of 200 changes, the most one call
+// takes.
+func TestMeasureUndoOf200(t *testing.T) {
+	r := newMCPRequestRig(t)
+	var took []time.Duration
+	for range 5 {
+		p := r.person(r.tenantA, r.slugA, "member", writeScopes...)
+		ids := make([]string, 200)
+		for i := range ids {
+			ids[i] = r.inProgress(r.assetIn, p.id.String())
+		}
+		r.act(p, "report_fix", map[string]any{"finding_ids": ids, "note": "patched"})
+		changes := make([]string, len(ids))
+		for i, id := range ids {
+			changes[i] = r.recordOf(id).id
+		}
+		start := time.Now()
+		out := r.act(p, "undo_change", map[string]any{"change_ids": changes})
+		took = append(took, time.Since(start))
+		if r.statusOf(ids[199]) != "in_progress" {
+			t.Fatalf("not undone: %.600s", out)
+		}
+	}
+	slices.Sort(took)
+	t.Logf("median of %d: %s (fastest %s)", len(took), took[len(took)/2], took[0])
+}

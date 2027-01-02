@@ -19,7 +19,6 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/findinglifecycle"
 	moduledom "github.com/openctemio/openctem/server/pkg/domain/module"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
-	remediationdom "github.com/openctemio/openctem/server/pkg/domain/remediation"
 	"github.com/openctemio/openctem/server/pkg/domain/scope"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
@@ -262,9 +261,9 @@ func (h *MCPHandler) buildTools() []mcpTool {
 		},
 		{
 			Name: "finding_stats",
-			Description: "Counts of this organization's findings you can see. " + mcpFindingStatsNote +
-				"Counts the same findings as list_active_cves: kev_open equals the open_kev_findings " +
-				"total of list_active_cves.",
+			Description: "Counts of the findings you can see. " + mcpFindingStatsNote +
+				"The same findings as list_active_cves: kev_open equals its open_kev_findings " +
+				"total.",
 			InputSchema:  json.RawMessage(`{"type":"object","properties":{}}`),
 			RequiredPerm: string(permission.FindingsRead),
 			call:         h.toolFindingStats,
@@ -323,8 +322,8 @@ func (h *MCPHandler) buildTools() []mcpTool {
 			Name: "list_remediation_groups",
 			Description: "List remediation groups (solution families): each is the set of open " +
 				"findings one fix resolves, with finding/asset counts and severity breakdown, most findings " +
-				"first. Paged: page and limit, with total and next_page." + mcpUntrustedHint,
-			InputSchema:  json.RawMessage(mcpPageSchema),
+				"first, with how many are in a task already and who owns them. Paged: page and limit, with total and next_page." + mcpUntrustedHint,
+			InputSchema:  json.RawMessage(mcpGroupSchema),
 			RequiredPerm: string(permission.FindingsRead),
 			call:         h.toolListRemediationGroups,
 		},
@@ -354,11 +353,6 @@ func (h *MCPHandler) buildTools() []mcpTool {
 }
 
 // --- tool executors ----------------------------------------------------------
-
-// mcpPageSchema is the input of a list tool with paging only.
-const mcpPageSchema = `{"type":"object","properties":{` +
-	`"page":{"type":"integer","description":"from 1"},` +
-	`"limit":{"type":"integer","description":"rows per page (default 25, max 100)"}}}`
 
 // mcpFindingListSchema is list_findings' input: the findings list's
 // filters under plain names.
@@ -597,38 +591,49 @@ func (h *MCPHandler) listFindingsAsPage(ctx context.Context, tenantID string, a 
 // applications may not read.
 func (h *MCPHandler) queryFindings(ctx context.Context, tenantID string, a findingListArgs) (finding.FindingListPage, *filterspec.Spec, error) {
 	var none finding.FindingListPage
-	q, err := a.values()
-	if err != nil {
-		return none, nil, err
-	}
-	spec, err := filterspec.ParseValues(q, vulnerability.FindingFields, filterspec.Options{Unknown: filterspec.UnknownStrict, NoAliases: true,
-		Has: func(p string) bool { return middleware.HasPermission(ctx, p) }})
-	if err != nil {
-		return none, spec, filterInputError(err)
-	}
-	if spec, err = h.withSavedView(ctx, tenantID, spec, a.View); err != nil {
-		return none, spec, err
-	}
-	if spec, err = withMCPFilter(ctx, tenantID, querylang.Findings, vulnerability.FindingFields, spec, a.Filter); err != nil {
-		return none, spec, err
-	}
-	if err := tooManyConditions(spec); err != nil {
-		return none, spec, err
-	}
-	if err := h.filtersByWhatIsSent(ctx, spec, false); err != nil {
-		return none, spec, err
-	}
-	aiTLPs, err := h.aiAllowedTLPs(ctx, tenantID)
+	spec, caller, err := h.findingQuery(ctx, tenantID, a)
 	if err != nil {
 		return none, spec, err
 	}
-	caller := h.filterCaller(ctx, tenantID)
-	caller.PentestAIAllowTLP = aiTLPs
 	res, err := h.findings.ListFindingsBySpec(ctx, caller, spec)
 	if err != nil {
 		return none, spec, filterInputError(err)
 	}
 	return res, spec, nil
+}
+
+// findingQuery is the filter of the arguments and who asks. The caller leaves
+// out what AI applications may not read.
+func (h *MCPHandler) findingQuery(ctx context.Context, tenantID string, a findingListArgs) (*filterspec.Spec, finding.FilterCaller, error) {
+	var none finding.FilterCaller
+	q, err := a.values()
+	if err != nil {
+		return nil, none, err
+	}
+	spec, err := filterspec.ParseValues(q, vulnerability.FindingFields, filterspec.Options{Unknown: filterspec.UnknownStrict, NoAliases: true,
+		Has: func(p string) bool { return middleware.HasPermission(ctx, p) }})
+	if err != nil {
+		return spec, none, filterInputError(err)
+	}
+	if spec, err = h.withSavedView(ctx, tenantID, spec, a.View); err != nil {
+		return spec, none, err
+	}
+	if spec, err = withMCPFilter(ctx, tenantID, querylang.Findings, vulnerability.FindingFields, spec, a.Filter); err != nil {
+		return spec, none, err
+	}
+	if err := tooManyConditions(spec); err != nil {
+		return spec, none, err
+	}
+	if err := h.filtersByWhatIsSent(ctx, spec, false); err != nil {
+		return spec, none, err
+	}
+	aiTLPs, err := h.aiAllowedTLPs(ctx, tenantID)
+	if err != nil {
+		return spec, none, err
+	}
+	caller := h.filterCaller(ctx, tenantID)
+	caller.PentestAIAllowTLP = aiTLPs
+	return spec, caller, nil
 }
 
 func (h *MCPHandler) listFindings(ctx context.Context, tenantID string, a findingListArgs) (map[string]any, error) {
@@ -770,7 +775,7 @@ func (h *MCPHandler) findingAsset(ctx context.Context, tenantID string, f *vulne
 // mcpFindingStatsNote tells a model which states each figure of finding_stats
 // counts, so a count of every state is never repeated as the open one.
 const mcpFindingStatsNote = "open and open_by_severity count open findings only, and open_by_severity adds up " +
-	"to open: use them to say how many are open, in all or of one severity. kev_open, epss_high_open and " +
+	"to open: use them to say how many are open. kev_open, epss_high_open and " +
 	"sla_breached (past the deadline) count open findings too. total, by_severity_all_states and by_status " +
 	"count every state, closed included, and each adds up to total. resolved counts status resolved only: " +
 	"false positives, accepted risks, duplicates, drafts and findings in review are neither open nor resolved. " +
@@ -1067,44 +1072,6 @@ func (h *MCPHandler) toolExposureChains(ctx context.Context, tenantID string, _ 
 			"with open KEV or critical findings: every chain shown is a directly exposed asset."
 	}
 	return untrustedResult(map[string]any{"chains": chains.Chains}, meta), nil
-}
-
-// toolListRemediationGroups lists remediation groups over the key owner's
-// data scope (GroupService.ListGroups resolves it from the request). Gated by
-// findings:read.
-func (h *MCPHandler) toolListRemediationGroups(ctx context.Context, tenantID string, raw json.RawMessage) (any, error) {
-	var a struct {
-		Page  int `json:"page"`
-		Limit int `json:"limit"`
-	}
-	if err := parseToolArgs(raw, &a); err != nil {
-		return nil, err
-	}
-	tid, err := shared.IDFromString(tenantID)
-	if err != nil {
-		return nil, toolInputError{"invalid tenant"}
-	}
-	groups, err := h.groups.ListGroups(ctx, tid)
-	if err != nil {
-		return nil, err
-	}
-	page, limit := pageOf(a.Page, a.Limit)
-	lo := min((page-1)*limit, len(groups))
-	hi := min(lo+limit, len(groups))
-	return untrustedResult(map[string]any{"groups": shownGroups(groups[lo:hi])}, pageMeta(pagination.Pagination{Page: page, PerPage: limit}, int64(len(groups)))), nil
-}
-
-// shownGroups are groups without the keyed hash of a secret, which its group is
-// named by. The slice of the service stays as it is.
-func shownGroups(groups []remediationdom.Group) []remediationdom.Group {
-	const rotate = remediationdom.KindRotate + ":secret"
-	out := slices.Clone(groups)
-	for i, g := range out {
-		if strings.HasPrefix(g.Key, rotate) {
-			out[i].Key, out[i].Title = rotate, findingdetails.SecretTitle(g.Title)
-		}
-	}
-	return out
 }
 
 type assetListArgs struct {

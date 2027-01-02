@@ -1,0 +1,56 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "EdgeWritesItsOwnObjects",
+      "Effect": "Allow",
+      "Principal": { "AWS": "arn:aws:iam::111122223333:user/openctem-edge" },
+      "Action": "s3:PutObject",
+      "Resource": [
+        "arn:aws:s3:::openctem-edge/site1/l/*/r/*",
+        "arn:aws:s3:::openctem-edge/site1/l/*/h/*",
+        "arn:aws:s3:::openctem-edge/site1/l/*/i/*"
+      ]
+    },
+    {
+      "Sid": "EdgeReadsScopeOffersAndItsPages",
+      "Effect": "Allow",
+      "Principal": { "AWS": "arn:aws:iam::111122223333:user/openctem-edge" },
+      "Action": "s3:GetObject",
+      "Resource": [
+        "arn:aws:s3:::openctem-edge/site1/l/*/s/*",
+        "arn:aws:s3:::openctem-edge/site1/p/*",
+        "arn:aws:s3:::openctem-edge/site1/l/*/r/*"
+      ]
+    },
+    {
+      "Sid": "RelayReadsEdgeObjects",
+      "Effect": "Allow",
+      "Principal": { "AWS": "arn:aws:iam::111122223333:user/openctem-relay" },
+      "Action": "s3:GetObject",
+      "Resource": [
+        "arn:aws:s3:::openctem-edge/site1/l/*/r/*",
+        "arn:aws:s3:::openctem-edge/site1/l/*/h/*",
+        "arn:aws:s3:::openctem-edge/site1/l/*/i/*"
+      ]
+    },
+    {
+      "Sid": "RelayWritesScopeAndOffers",
+      "Effect": "Allow",
+      "Principal": { "AWS": "arn:aws:iam::111122223333:user/openctem-relay" },
+      "Action": "s3:PutObject",
+      "Resource": [
+        "arn:aws:s3:::openctem-edge/site1/l/*/s/*",
+        "arn:aws:s3:::openctem-edge/site1/p/*"
+      ]
+    },
+    {
+      "Sid": "RelayListsThePrefix",
+      "Effect": "Allow",
+      "Principal": { "AWS": "arn:aws:iam::111122223333:user/openctem-relay" },
+      "Action": "s3:ListBucket",
+      "Resource": "arn:aws:s3:::openctem-edge",
+      "Condition": { "StringLike": { "s3:prefix": ["site1/*"] } }
+    }
+  ]
+}

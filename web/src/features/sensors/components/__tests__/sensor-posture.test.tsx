@@ -7,7 +7,7 @@ import { SensorNameCell, SensorPostureTag } from '../sensor-cells'
 import { SensorPostureSection } from '../sensor-posture'
 
 const weak: SensorPosture = {
-  local_policy: 'absent_legacy',
+  local_policy: 'unknown',
   platform_pin: 'none',
   network_enforced: false,
   unhardened: ['policy_none', 'pin_none', 'network_unenforced'],
@@ -59,9 +59,7 @@ describe('SensorPostureSection', () => {
     expect(screen.getByText('This sensor runs unhardened')).toBeInTheDocument()
     const fixes = screen.getByTestId('posture-fixes')
     expect(fixes.querySelectorAll('li')).toHaveLength(4)
-    expect(fixes).toHaveTextContent(
-      'Install a local policy (the Local policy tab of the install commands).'
-    )
+    expect(fixes).toHaveTextContent('Update the sensor.')
     expect(screen.getByText('System trust store only')).toBeInTheDocument()
     expect(screen.getByText('Not confined')).toBeInTheDocument()
   })

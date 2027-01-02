@@ -73,6 +73,17 @@ function renderTable(sensors: Sensor[], bulk?: DataTableBulk<Sensor>) {
 const menuItems = async () => (await screen.findAllByRole('menuitem')).map((i) => i.textContent)
 
 describe('SensorTable', () => {
+  it('says why an overloaded host makes new jobs wait', () => {
+    const load = {
+      capacity: null,
+      reported_at: base.last_seen_at,
+      fresh: true,
+      resources: { pressure: { level: 'overloaded', level_seconds: 900 } },
+    } as unknown as Sensor['load']
+    renderTable([{ ...base, load }])
+    expect(screen.getByText('Host overloaded, new jobs wait')).toBeInTheDocument()
+  })
+
   beforeEach(() => {
     Object.assign(perms, { write: true, revoke: true, delete: true })
     for (const fn of Object.values(handlers)) fn.mockClear()

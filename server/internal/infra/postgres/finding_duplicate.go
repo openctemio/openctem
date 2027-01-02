@@ -76,7 +76,7 @@ func lockDuplicateCandidates(ctx context.Context, tx *sql.Tx, tenant string, ids
 		strs = append(strs, id.String())
 	}
 	rows, err := tx.QueryContext(ctx, `
-		SELECT id, COALESCE(asset_id::text, ''), status, source
+		SELECT id, COALESCE(asset_id::text, ''), status, source, severity
 		FROM findings
 		WHERE tenant_id = $1 AND id = ANY($2::uuid[])
 		ORDER BY `+findingLockOrderSQL+`
@@ -87,11 +87,12 @@ func lockDuplicateCandidates(ctx context.Context, tx *sql.Tx, tenant string, ids
 	defer func() { _ = rows.Close() }()
 	found := map[string]vulnerability.DuplicateCandidate{}
 	for rows.Next() {
-		var id, asset, status, source string
-		if err := rows.Scan(&id, &asset, &status, &source); err != nil {
+		var id, asset, status, source, severity string
+		if err := rows.Scan(&id, &asset, &status, &source, &severity); err != nil {
 			return nil, fmt.Errorf("scan finding to merge: %w", err)
 		}
-		c := vulnerability.DuplicateCandidate{Status: vulnerability.FindingStatus(status), Source: vulnerability.FindingSource(source)}
+		c := vulnerability.DuplicateCandidate{Status: vulnerability.FindingStatus(status), Source: vulnerability.FindingSource(source),
+			Severity: vulnerability.Severity(severity)}
 		c.ID, _ = shared.IDFromString(id)
 		c.AssetID, _ = shared.IDFromString(asset)
 		found[id] = c
