@@ -111,10 +111,14 @@ var templateFlows = map[string]struct{ must, mustNot []string }{
 			"POST /api/v1/findings/{id}/create-ticket", "POST /api/v1/findings/{id}/ticket-links",
 			"POST /api/v1/findings/actions/fix-applied", "POST /api/v1/findings/{id}/approvals",
 			"GET /api/v1/pentest/campaigns/{id}/findings", "POST /api/v1/pentest/findings/{id}/request-retest",
+			// The gate only: without remediation:write the service takes the
+			// report from the task's assignee or team
+			// (TestRemediationResolveByFixingRole_DB).
+			"POST /api/v1/remediation/tasks/{task_id}/resolve",
 		},
 		mustNot: []string{
 			"POST /api/v1/findings/actions/verify", "PATCH /api/v1/findings/{id}/severity", "POST /api/v1/approvals/{id}/approve",
-			"POST /api/v1/remediation/tasks/{task_id}/resolve",
+			"PATCH /api/v1/remediation/tasks/{task_id}", "POST /api/v1/remediation/tasks",
 		},
 	},
 	"remediation-lead": {

@@ -37,6 +37,9 @@ type OwnerAccessRepository interface {
 	// TaskOpenPrimaryRefs: the open, active primary findings of a task.
 	TaskOpenPrimaryRefs(ctx context.Context, tenantID, taskID shared.ID) ([]OwnerFindingRef, error)
 	SearchOwnerUsers(ctx context.Context, tenantID shared.ID, q string, limit int, byAddress bool) ([]OwnerUser, error)
+	// OwnerUsersByName returns the active members of the tenant whose whole
+	// stored name is name, whatever its case. The e-mail is never compared.
+	OwnerUsersByName(ctx context.Context, tenantID shared.ID, name string, limit int) ([]OwnerUser, error)
 	SearchOwnerGroups(ctx context.Context, tenantID shared.ID, q string, limit int) ([]OwnerGroup, error)
 	// GroupActiveMembers: the active, unexpired members of a team (at most
 	// limit) and the number of them in all.

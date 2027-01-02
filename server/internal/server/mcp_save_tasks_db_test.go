@@ -444,6 +444,16 @@ func TestMCP_SaveTasksShowsNoAddressAsAName(t *testing.T) {
 	if !strings.Contains(out, "candidates") || !strings.Contains(out, other.id.String()) || strings.Contains(out, ".example") {
 		t.Errorf("two with one name: %.900s", out)
 	}
+	// Only the whole name of a member of this organization: a part of it, and
+	// the name of somebody who is only in another one, are refused alike.
+	outsider := r.person(r.tenantB, r.slugB, "member", mcpoauth.ScopeRead)
+	r.exec(`UPDATE users SET name = 'eve@other.example' WHERE id = $1`, outsider.id.String())
+	for _, name := range []string{"pat@", "@corp.example", "eve@other.example", "nobody@corp.example"} {
+		_, out = r.save(r.p, tasksOf(map[string]any{"title": "x", "finding_ids": []string{r.free}, "assignee": name}))
+		if !strings.Contains(out, "no member or team has that name") {
+			t.Errorf("assignee %q: %.900s", name, out)
+		}
+	}
 	r.asking(r.p)
 	out = r.act(r.p, "save_tasks", tasksOf(map[string]any{"title": "x", "finding_ids": []string{r.free}, "assignee": "pat@corp.example"}))
 	id := confirmationID(out)

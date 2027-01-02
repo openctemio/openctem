@@ -19,6 +19,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/finding"
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
+	"github.com/openctemio/openctem/server/pkg/domain/rolekey"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
@@ -314,6 +315,63 @@ func TestRemediationFixReportNeverConfirms_DB(t *testing.T) {
 	}
 	if got := h.statusOf(fConfirmed); got != "fix_applied" {
 		t.Errorf("confirmed finding = %s, want fix_applied", got)
+	}
+}
+
+// The roles that fix pass the route's gate. Only the role that manages tasks
+// reports a task that is not theirs.
+func TestRemediationResolveByFixingRole_DB(t *testing.T) {
+	perms := func(list []permission.Permission) []string {
+		out := make([]string, len(list))
+		for i, p := range list {
+			out[i] = p.String()
+		}
+		return out
+	}
+	system := func(slug string) []string {
+		for _, r := range permission.SystemRoles() {
+			if r.Slug == slug {
+				return perms(r.Permissions)
+			}
+		}
+		t.Fatalf("no system role %s", slug)
+		return nil
+	}
+	owner, ok := permission.RoleTemplateByID("remediation-owner")
+	if !ok {
+		t.Fatal("no template remediation-owner")
+	}
+	for _, role := range []struct {
+		name    string
+		perms   []string
+		manages bool
+	}{
+		{"remediator", system(rolekey.Remediator), false},
+		{"remediation lead", system(rolekey.RemediationLead), true},
+		{"remediation-owner", perms(owner.Permissions), false},
+	} {
+		t.Run(role.name, func(t *testing.T) {
+			h := newAssigneeReportHarness(t)
+			h.perms = role.perms
+			h.owns()
+			theirs, mine := h.confirmed(), h.confirmed()
+			other, own := h.task("fr-theirs", theirs), h.task("fr-mine", mine)
+			h.assign(own, &h.memberA, nil)
+
+			want, wantStatus := http.StatusForbidden, "confirmed"
+			if role.manages {
+				want, wantStatus = http.StatusOK, "fix_applied"
+			}
+			if status, body := h.report(h.memberA, other); status != want {
+				t.Errorf("report on another's task = %d %v, want %d", status, body, want)
+			}
+			if got := h.statusOf(theirs); got != wantStatus {
+				t.Errorf("another's finding = %s, want %s", got, wantStatus)
+			}
+			if status, body := h.report(h.memberA, own); status != http.StatusOK || body["updated"] != float64(1) {
+				t.Errorf("report on own task = %d %v, want 200 with 1 updated", status, body)
+			}
+		})
 	}
 }
 
