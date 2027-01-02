@@ -29,7 +29,7 @@ import { WebSocketProvider } from '@/context/websocket-provider'
 import { RiskScoringProvider } from '@/context/risk-scoring-provider'
 import { AssistantProvider } from '@/features/assistant/components/assistant-provider'
 import { ModuleSync } from './module-sync'
-import { OrgTimeZoneSync } from './org-time-zone-sync'
+import { LazyOrgTimeZoneSync } from './lazy-shell-branches'
 import { TenantEpochBoundary } from './tenant-epoch-boundary'
 
 interface DashboardProvidersProps {
@@ -46,7 +46,7 @@ export function DashboardProviders({ children }: DashboardProvidersProps) {
             <WebSocketProvider>
               <PermissionProvider>
                 <ModuleSync />
-                <OrgTimeZoneSync />
+                <LazyOrgTimeZoneSync />
                 <RiskScoringProvider>
                   <AssistantProvider>{children}</AssistantProvider>
                 </RiskScoringProvider>

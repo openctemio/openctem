@@ -209,7 +209,8 @@ function PauseDialog({
               <Button
                 type="button"
                 variant="link"
-                className="h-auto justify-start p-0 whitespace-normal"
+                size="inline"
+                className="justify-start whitespace-normal"
                 onClick={() => onActionChange({ kind: 'remove', sensors })}
               >
                 {t('confirm.sensor.pauseKeyStolen')}
@@ -313,7 +314,7 @@ function RemoveDialog({
           <Button
             type="button"
             variant="link"
-            className="h-auto p-0"
+            size="inline"
             onClick={() => onActionChange({ kind: 'pause', sensors })}
           >
             {t('confirm.sensor.removePauseLink')}
