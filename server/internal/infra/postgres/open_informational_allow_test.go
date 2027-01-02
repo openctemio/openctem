@@ -32,6 +32,7 @@ const (
 // the places that ask for open findings and rightly do not separate the
 // informational ones, each with why.
 var openWithoutInformational = map[string]string{
+	"internal/infra/postgres/asset_group_breakdown.go:AssetGroupRepository.GroupBreakdown":                            openSeverity,
 	"internal/infra/controller/sla_overdue_notices.go:SLAEscalationController.tellOverdue":                            openDeadline,
 	"internal/infra/controller/sla_overdue_notices.go:overdueForNoticeSQL":                                            openDeadline,
 	"internal/infra/http/handler/mcp_work_left.go:leftQueues":                                                         openMcplist,
