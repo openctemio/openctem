@@ -217,6 +217,9 @@ var tenantIsolationRoutes = map[string]string{ //nolint:gochecknoglobals // regi
 	"POST /api/v1/ai/knowledge/files/{id}/versions":             "test: TestKnowledgeFileRoutes_DB",
 	"PATCH /api/v1/ai/knowledge/files/{id}":                     "test: TestKnowledgeFileRoutes_DB",
 	"PUT /api/v1/ai/knowledge/files/{id}/draft":                 "test: TestKnowledgeFileRoutes_DB",
+	// Values hidden in a pentest write-up: another organization's finding, and
+	// one outside the caller's campaigns, answers 404 with nothing audited.
+	"POST /api/v1/findings/{id}/hidden-text/reveal": "test: TestPentestText_Reveal_DB",
 	// What a new key of a service account would read: the account is read by
 	// tenant and id first, and another organization's answers 404.
 	"GET /api/v1/service-accounts/{id}/api-keys/reach": "test: TestServiceAccountKeyReach_DB",

@@ -210,6 +210,7 @@ must choose.
 | Dashboard daily snapshot | one organization's open findings of the day | 2 min |
 | CVE feed import | corpus chunk apply, bundle finish | 15 min |
 | Software match | version vulnerability replace, invalidation after a feed delta | 5 min |
+| Handwritten finding texts | which texts changed since their check | 5 min |
 | Vulnerability events | corpus baseline, KEV and EPSS state sync, retention delete | 15 min / 5 min |
 | Retention | audit chain prefix prune, finding evidence deletes, CI run token clearing, attachment orphan marking, web evidence deletes, sensor result purge, ingest report expiry | 5 min |
 | Ingest | asset batch upserts, finding batch create and enrich, package writer, ingest payload clearing | 5 min |

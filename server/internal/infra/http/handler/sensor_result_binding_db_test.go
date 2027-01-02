@@ -85,7 +85,7 @@ func newBindingRig(t *testing.T, mode sensorresult.Mode) *bindingRig {
 	})
 	if mode != "" {
 		p := sensorresult.Policy{TenantID: rig.tenant, Mode: mode}
-		if err := results.SavePolicy(ctx, &p); err != nil {
+		if err := results.SavePolicy(ctx, &p, nil); err != nil {
 			t.Fatalf("save policy: %v", err)
 		}
 	}

@@ -26,6 +26,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/aimask"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
+	"github.com/openctemio/openctem/server/pkg/pentesttext"
 	"github.com/openctemio/openctem/server/pkg/safetext"
 )
 
@@ -367,7 +368,7 @@ func candidates(in Input, words aievidence.Words) []candidate {
 		}
 	}
 	add(aipolicy.FieldFindingTitle, f.Title(), true, true)
-	add(aipolicy.FieldFindingDescription, f.Description(), true, true)
+	add(aipolicy.FieldFindingDescription, pentesttext.Description(f), true, true)
 	add(aipolicy.FieldFindingSeverity, string(f.Severity()), false, false)
 	if f.CVSSScore() != nil {
 		add(aipolicy.FieldFindingCVSS, strconv.FormatFloat(*f.CVSSScore(), 'f', 1, 64), false, false)

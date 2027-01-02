@@ -226,7 +226,41 @@ func findIn(text string, quoted bool) []SecretSpan {
 			spans = append(spans, SecretSpan{Start: back.position(s.Start), End: back.position(s.End-1) + 1, Kind: s.Kind})
 		}
 	}
-	return joinSpans(notHiddenYet(text, spans))
+	return outsidePlaceholders(text, joinSpans(notHiddenYet(text, spans)))
+}
+
+// evidencePlaceholder stands for a value that evidence or pentest text masking
+// already hid (package evidence). A reader asks for the value by it, so it has
+// to arrive whole.
+var evidencePlaceholder = regexp.MustCompile(`«secret:[a-z_]{1,32}#[0-9]{1,4}»`) //nolint:gochecknoglobals // compiled once
+
+// outsidePlaceholders cuts the placeholders out of the spans: what is written
+// beside a placeholder is still hidden, the placeholder itself is not.
+func outsidePlaceholders(text string, spans []SecretSpan) []SecretSpan {
+	if len(spans) == 0 || !strings.Contains(text, "«secret:") {
+		return spans
+	}
+	holes := evidencePlaceholder.FindAllStringIndex(text, -1)
+	var out []SecretSpan
+	for _, s := range spans {
+		from, cut := s.Start, false
+		// keep adds from..to, unless a cut left only punctuation there.
+		keep := func(to int) {
+			if from < to && (!cut || strings.ContainsFunc(text[from:to], isWordRune)) {
+				out = append(out, SecretSpan{Start: from, End: to, Kind: s.Kind})
+			}
+		}
+		for _, h := range holes {
+			if h[1] <= from || h[0] >= s.End {
+				continue
+			}
+			cut = true
+			keep(h[0])
+			from = h[1]
+		}
+		keep(s.End)
+	}
+	return out
 }
 
 // notHiddenYet leaves out the values that are the placeholder already, with

@@ -16,6 +16,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/filterspec"
 	"github.com/openctemio/openctem/server/pkg/logger"
+	"github.com/openctemio/openctem/server/pkg/pentesttext"
 )
 
 // The reviewer of a finding: who decides whether it is real and whether the
@@ -521,8 +522,8 @@ func (s *VulnerabilityService) tellReviewer(ctx context.Context, c ReviewerChang
 	n := notification.NotificationParams{
 		TenantID: act.first.TenantID(), Audience: notification.AudienceUser, AudienceID: c.To,
 		NotificationType: notification.TypeFindingAssigned, Severity: act.highest.String(),
-		Title: "You check a finding: " + act.first.Title(), Body: act.first.Message(),
-		Message:      notification.Msg("finding.reviewer", "finding", act.first.Title(), "message", act.first.Message()),
+		Title: "You check a finding: " + act.first.Title(), Body: pentesttext.Message(act.first),
+		Message:      notification.Msg("finding.reviewer", "finding", act.first.Title(), "message", pentesttext.Message(act.first)),
 		ResourceType: auditdom.ResourceTypeFinding.String(), URL: "/findings/" + act.first.ID().String(), ActorID: &c.By,
 	}
 	if act.count == 1 {

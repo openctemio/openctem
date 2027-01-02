@@ -83,14 +83,15 @@ func (s *Service) lateBinding(ctx context.Context, rep *ingestreport.Report) (*B
 }
 
 // dropQueuedReport records the drop of a queued report (logged, counted
-// and audited as ingest.failed, denied, with the reason).
-func (s *Service) dropQueuedReport(ctx context.Context, rep *ingestreport.Report, reason string) {
+// and audited as ingest.failed, denied, with the reason). An error means that
+// the entry could not be queued: the job runs again.
+func (s *Service) dropQueuedReport(ctx context.Context, rep *ingestreport.Report, reason string) error {
 	metrics.IngestLateReportsTotal.WithLabelValues("late_dropped").Inc()
 	s.logger.Warn("ingest worker: dropped queued late report",
 		"tenant_id", rep.TenantID.String(), "sensor_id", rep.SensorID.String(),
 		"report_id", sanitizeIngestLogField(rep.ReportID), "reason", reason)
 	sid := rep.SensorID
-	s.auditDroppedJob(ctx, rep.TenantID, &sid, rep.ReportID, reason)
+	return s.auditDroppedJob(ctx, rep.TenantID, &sid, rep.ReportID, reason)
 }
 
 // lateOutside returns the check that a report asset of a late report lies
@@ -142,11 +143,6 @@ func (s *Service) holdLate(ctx context.Context, agt *sensor.Sensor, tenantID sha
 	if !sp.anyHeld() {
 		return report, 0, 0, nil, nil, nil
 	}
-	quarantineID, again, err := s.holdForReview(ctx, agt, tenantID, sp, sensorresult.ReasonLateRun, tool, opts.Route)
-	if err != nil {
-		return nil, 0, 0, nil, nil, err
-	}
-	metrics.SensorUnsolicitedResultsTotal.WithLabelValues("late_run_held").Inc()
 	event := auditapp.NewSuccessEvent(audit.ActionSensorResultsQuarantined, audit.ResourceTypeSensor, agt.ID.String()).
 		WithResourceName(agt.Name).
 		WithSeverity(audit.SeverityMedium).
@@ -157,18 +153,17 @@ func (s *Service) holdLate(ctx context.Context, agt *sensor.Sensor, tenantID sha
 		WithMetadata("held_findings", sp.heldFindings).
 		WithMetadata("held_dependencies", sp.heldDependencies).
 		WithMetadata("types", sp.typeSummary()).
-		WithMetadata("quarantine_id", quarantineID).
 		WithMetadata("late_lease_epoch", binding.LateLeaseEpoch).
 		WithMessage(fmt.Sprintf("Late report: %d asset(s), %d finding(s) and %d dependency(ies) outside the lost run's targets or its tool's contract were held for review, not applied",
 			sp.heldCount(), sp.heldFindings, sp.heldDependencies))
 	if binding.LateCommandID != nil {
 		event = event.WithMetadata("command_id", binding.LateCommandID.String())
 	}
-	// A report that ran again wrote its entry the first time. The entry follows
-	// the item, so a process that stops between the two leaves an item without one.
-	if !again {
-		s.auditAsync(auditapp.AuditContext{TenantID: tenantID.String()}, event)
+	quarantineID, err := s.holdSplit(ctx, agt, tenantID, sp, sensorresult.ReasonLateRun, tool, opts.Route, event)
+	if err != nil {
+		return nil, 0, 0, nil, nil, err
 	}
+	metrics.SensorUnsolicitedResultsTotal.WithLabelValues("late_run_held").Inc()
 	holds = &contractHolds{assetRefs: sp.heldAssetRefs, findings: sp.heldFindingIdx, lost: quarantineID == ""}
 	if quarantineID == "" {
 		return sp.kept, 0, sp.heldFindings, holds, nil, nil
@@ -179,9 +174,11 @@ func (s *Service) holdLate(ctx context.Context, agt *sensor.Sensor, tenantID sha
 // auditLateApplied audits a finalized late report: tenant, sensor, command,
 // the epoch it ran under and the command's epoch now, and what became of
 // its items. Never the payload.
-func (s *Service) auditLateApplied(ctx context.Context, rep *ingestreport.Report, late *Binding) {
+//
+// It returns ctx for Finish, which queues the entry in its transaction.
+func (s *Service) auditLateApplied(ctx context.Context, rep *ingestreport.Report, late *Binding) context.Context {
 	if rep == nil || late == nil || late.LateCommandID == nil {
-		return
+		return ctx
 	}
 	var total ingestreport.SegmentOutcome
 	for _, o := range rep.Outcomes {
@@ -223,5 +220,10 @@ func (s *Service) auditLateApplied(ctx context.Context, rep *ingestreport.Report
 		WithMetadata("findings_refused", total.RejectedFindings).
 		WithMessage(fmt.Sprintf("Late results of a lost run applied as observations: %d finding(s) applied, %d held for review, %d refused; the current run was not changed",
 			total.AcceptedFindings, total.QuarantinedFindings, total.RejectedFindings))
-	s.auditAsync(auditapp.AuditContext{TenantID: rep.TenantID.String()}, event)
+	actx := auditapp.AuditContext{TenantID: rep.TenantID.String()}
+	fctx, queued := s.withEntry(ctx, actx, event)
+	if !queued {
+		s.auditAsync(ctx, actx, event)
+	}
+	return fctx
 }

@@ -24,6 +24,14 @@ routes in `registerSuppressionRoutes` (`internal/infra/http/routes/scanning.go`)
 | Reject | `findings:suppressions:approve` | The rule never applies. |
 | Expire / delete | data-expiration controller / `findings:suppressions:delete` | The rule's suppressions are lifted (below). |
 
+## A rule names what it covers
+
+At least one criterion must narrow a rule: a rule id, a path or an asset. A pattern that fits every value (`*` as rule id;
+`**`, `**/*` or `/**` as path) does not count, and neither does a tool alone. Creating a rule without one, changing a rule into
+one and approving a pending one answer 400. `Rule.CoversEverything` decides it by asking the matcher itself. Rules stored
+before this check keep working; the API returns `covers_everything: true` for them and the console marks them, so that somebody
+replaces them ([spec](../specs/suppression-rule-criteria.md)).
+
 ## Approval policy
 
 Rules follow the organization's approval policy (RFC-111,

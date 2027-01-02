@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/sensorresult"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
@@ -52,19 +53,25 @@ func (r *SensorResultRepository) GetPolicy(ctx context.Context, tenantID shared.
 	return p, nil
 }
 
-// SavePolicy upserts the policy and stamps updated_at.
-func (r *SensorResultRepository) SavePolicy(ctx context.Context, p *sensorresult.Policy) error {
+// SavePolicy upserts the policy, stamps updated_at and writes entry in the
+// same transaction.
+func (r *SensorResultRepository) SavePolicy(ctx context.Context, p *sensorresult.Policy, entry *audit.AuditLog) error {
 	if _, err := sensorresult.ParseMode(string(p.Mode)); err != nil {
 		return err
 	}
-	err := r.db.QueryRowContext(ctx, `
+	err := r.db.Transaction(ctx, func(tx *sql.Tx) error {
+		if err := tx.QueryRowContext(ctx, `
 		INSERT INTO sensor_result_policies (tenant_id, mode, allow_advisory_evidence, updated_by, updated_at)
 		VALUES ($1, $2, $3, $4::uuid, NOW())
 		ON CONFLICT (tenant_id) DO UPDATE
 		SET mode = EXCLUDED.mode, allow_advisory_evidence = EXCLUDED.allow_advisory_evidence,
 		    updated_by = EXCLUDED.updated_by, updated_at = NOW()
 		RETURNING updated_at`,
-		p.TenantID.String(), string(p.Mode), p.AllowAdvisoryEvidence, nullIDString(p.UpdatedBy)).Scan(&p.UpdatedAt)
+			p.TenantID.String(), string(p.Mode), p.AllowAdvisoryEvidence, nullIDString(p.UpdatedBy)).Scan(&p.UpdatedAt); err != nil {
+			return err
+		}
+		return writeEntryTx(ctx, tx, entry)
+	})
 	if err != nil {
 		return fmt.Errorf("failed to save sensor result policy: %w", err)
 	}
@@ -143,6 +150,10 @@ func (r *SensorResultRepository) Create(ctx context.Context, item *sensorresult.
 		item.Route, item.ReportID, segment, item.ToolName, string(item.Reason), item.AssetsCount, item.FindingsCount,
 		item.Payload, item.PayloadSize).Scan(&item.CreatedAt); err != nil {
 		return fmt.Errorf("failed to store quarantined result: %w", err)
+	}
+	// The audit entry of the hold (durablejob.WithEnqueue), with the item.
+	if err := enqueueContextJobsTx(ctx, tx, nil); err != nil {
+		return err
 	}
 	return tx.Commit()
 }
@@ -262,22 +273,56 @@ func (r *SensorResultRepository) Get(ctx context.Context, tenantID, id shared.ID
 	return it, nil
 }
 
-// Review moves a pending item to accepted or discarded, once.
-func (r *SensorResultRepository) Review(ctx context.Context, tenantID, id shared.ID, to sensorresult.Status, by *shared.ID) error {
+// writeEntryTx writes the audit entry of a decision as the last statement of
+// its transaction: the entry's chain lock is held until the commit only.
+func writeEntryTx(ctx context.Context, tx *sql.Tx, entry *audit.AuditLog) error {
+	if entry == nil {
+		return nil
+	}
+	return createAuditChunkTx(ctx, tx, []*audit.AuditLog{entry})
+}
+
+// Review moves a pending item to accepted or discarded, once, and writes entry
+// in the same transaction.
+func (r *SensorResultRepository) Review(ctx context.Context, tenantID, id shared.ID, to sensorresult.Status, by *shared.ID, entry sensorresult.EntryFor) error {
 	if to != sensorresult.StatusAccepted && to != sensorresult.StatusDiscarded {
 		return fmt.Errorf("%w: a review accepts or discards", shared.ErrValidation)
 	}
-	res, err := r.db.ExecContext(ctx, `
+	reviewed := false
+	err := r.db.Transaction(ctx, func(tx *sql.Tx) error {
+		var result []byte
+		err := tx.QueryRowContext(ctx, `
 		UPDATE sensor_result_quarantine
 		SET status = $3, reviewed_by = $4::uuid, reviewed_at = NOW(), applying_at = NULL,
-		    payload = CASE WHEN $3 = 'discarded' THEN NULL ELSE payload END
+		    payload = CASE WHEN $3 = 'discarded' THEN NULL ELSE payload END,
+		    result = CASE WHEN $3 = 'accepted' THEN result - 'error' ELSE result END
 		WHERE tenant_id = $1 AND id = $2 AND status = 'pending'
-		  AND ($3 <> 'discarded' OR applying_at IS NULL OR applying_at < NOW() - interval '15 minutes')`,
-		tenantID.String(), id.String(), string(to), nullTenant(by))
+		  AND ($3 <> 'discarded' OR applying_at IS NULL OR applying_at < NOW() - interval '15 minutes')
+		RETURNING result`,
+			tenantID.String(), id.String(), string(to), nullTenant(by)).Scan(&result)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if entry != nil {
+			applied, _ := sensorresult.ApplyState(result)
+			e, err := entry(applied)
+			if err != nil {
+				return err
+			}
+			if err := writeEntryTx(ctx, tx, e); err != nil {
+				return err
+			}
+		}
+		reviewed = true
+		return nil
+	})
 	if err != nil {
 		return fmt.Errorf("failed to review quarantined result: %w", err)
 	}
-	if n, _ := res.RowsAffected(); n == 1 {
+	if reviewed {
 		return nil
 	}
 	var status string
@@ -296,10 +341,11 @@ func (r *SensorResultRepository) Review(ctx context.Context, tenantID, id shared
 	return sensorresult.ErrAlreadyReviewed
 }
 
-// SetResult stores what applying an accepted item did.
+// SetResult stores what applying an item did. When the first accept was started
+// and that the report is stored stay known.
 func (r *SensorResultRepository) SetResult(ctx context.Context, tenantID, id shared.ID, result []byte) error {
 	if _, err := r.db.ExecContext(ctx, `
-		UPDATE sensor_result_quarantine SET result = $3::jsonb
+		UPDATE sensor_result_quarantine SET result = (COALESCE(result, '{}'::jsonb) - 'error') || $3::jsonb
 		WHERE tenant_id = $1 AND id = $2`, tenantID.String(), id.String(), string(result)); err != nil {
 		return fmt.Errorf("failed to store quarantined result outcome: %w", err)
 	}
@@ -321,32 +367,41 @@ func (r *SensorResultRepository) PurgeReviewed(ctx context.Context, before time.
 // that crashed while applying does not hold the item for ever).
 const applyClaimTTL = 15 * time.Minute
 
-// ClaimForApply marks a pending item as being applied.
-func (r *SensorResultRepository) ClaimForApply(ctx context.Context, tenantID, id shared.ID) error {
-	res, err := r.db.ExecContext(ctx, `
-		UPDATE sensor_result_quarantine SET applying_at = NOW()
-		WHERE tenant_id = $1 AND id = $2 AND status = 'pending'
-		  AND (applying_at IS NULL OR applying_at < NOW() - make_interval(secs => $3))`,
-		tenantID.String(), id.String(), applyClaimTTL.Seconds())
-	if err != nil {
-		return fmt.Errorf("failed to claim quarantined result: %w", err)
+// ClaimForApply marks a pending item as being applied, keeps when that was done
+// first and returns the result earlier accepts left.
+func (r *SensorResultRepository) ClaimForApply(ctx context.Context, tenantID, id shared.ID) ([]byte, error) {
+	var before []byte
+	err := r.db.QueryRowContext(ctx, `
+		WITH held AS (
+			SELECT id, result FROM sensor_result_quarantine
+			WHERE tenant_id = $1 AND id = $2 AND status = 'pending'
+			  AND (applying_at IS NULL OR applying_at < NOW() - make_interval(secs => $3))
+			FOR UPDATE)
+		UPDATE sensor_result_quarantine q
+		SET applying_at = NOW(),
+		    result = jsonb_build_object('apply_started_at', NOW()) || COALESCE(q.result, '{}'::jsonb)
+		FROM held WHERE q.tenant_id = $1 AND q.id = held.id
+		RETURNING held.result`,
+		tenantID.String(), id.String(), applyClaimTTL.Seconds()).Scan(&before)
+	if err == nil {
+		return before, nil
 	}
-	if n, _ := res.RowsAffected(); n == 1 {
-		return nil
+	if !errors.Is(err, sql.ErrNoRows) {
+		return nil, fmt.Errorf("failed to claim quarantined result: %w", err)
 	}
 	var status string
 	err = r.db.QueryRowContext(ctx, `SELECT status FROM sensor_result_quarantine WHERE tenant_id = $1 AND id = $2`,
 		tenantID.String(), id.String()).Scan(&status)
 	if errors.Is(err, sql.ErrNoRows) {
-		return sensorresult.ErrNotFound
+		return nil, sensorresult.ErrNotFound
 	}
 	if err != nil {
-		return fmt.Errorf("failed to read quarantined result: %w", err)
+		return nil, fmt.Errorf("failed to read quarantined result: %w", err)
 	}
 	if status != string(sensorresult.StatusPending) {
-		return sensorresult.ErrAlreadyReviewed
+		return nil, sensorresult.ErrAlreadyReviewed
 	}
-	return sensorresult.ErrBeingApplied
+	return nil, sensorresult.ErrBeingApplied
 }
 
 // ReleaseApply drops the apply claim of a pending item.

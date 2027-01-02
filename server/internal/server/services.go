@@ -34,6 +34,7 @@ import (
 	moduledom "github.com/openctemio/openctem/server/pkg/domain/module"
 	remediationdom "github.com/openctemio/openctem/server/pkg/domain/remediation"
 	"github.com/openctemio/openctem/server/pkg/pagination"
+	"github.com/openctemio/openctem/server/pkg/pentesttext"
 
 	"github.com/prometheus/client_golang/prometheus"
 
@@ -2302,6 +2303,11 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// Finding evidence (docs/architecture/finding-evidence.md): secret values
 	// are sealed with the platform key (re-keyed by cmd/rekey).
 	s.Evidence = evidenceapp.NewService(repos.FindingEvidence, s.Encryptor, s.Tenant, repos.FindingActivity, s.Audit, log)
+	s.Evidence.SetFindings(repos.Finding)
+	s.Evidence.SetCampaignTeam(s.DataScope)
+	if err := pentesttext.SetSecret(cfg.Encryption.Key); err != nil {
+		return nil, fmt.Errorf("pentest text: %w", err)
+	}
 	s.Evidence.SetDailyCap(cfg.Ingest.EvidenceDailyCap) // 0 = built-in per-tenant default
 	s.Retest.SetEvidenceStore(s.Evidence)
 	s.Retest.SetDetectionURLs(repos.FindingEvidence)
@@ -3285,6 +3291,9 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// serializes concurrent appends. Without this, ingest.completed /
 	// ingest.partial_success rows land in audit_logs unchained.
 	s.Ingest.SetAuditService(s.Audit)
+	// Its entries are queued with what they record and written by a worker, so
+	// intake never waits for an organization's audit chain.
+	s.Ingest.SetAuditQueue(postgres.NewDurableJobRepository(&postgres.DB{DB: deps.DB}))
 	// Wire IP correlation for host dedup (RFC-001)
 	// System defaults; per-tenant overrides come from tenant settings at ingest time
 	s.Ingest.SetCorrelator(ingest.NewAssetCorrelator(repos.Asset, log, ingest.CorrelationConfig{

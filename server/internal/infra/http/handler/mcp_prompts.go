@@ -17,6 +17,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/pagination"
+	"github.com/openctemio/openctem/server/pkg/pentesttext"
 	"github.com/openctemio/openctem/server/pkg/report"
 )
 
@@ -419,7 +420,7 @@ func (h *MCPHandler) promptRemediationGuidance(ctx context.Context, tenantID str
 	if err := h.checkFindingAI(ctx, tenantID, f); err != nil {
 		return mcpPromptResult{}, err
 	}
-	meta := f.SourceMetadata()
+	meta := pentesttext.SourceMetadata(f)
 	cwe := ""
 	if cwes := f.CWEIDs(); len(cwes) > 0 {
 		cwe = cwes[0]

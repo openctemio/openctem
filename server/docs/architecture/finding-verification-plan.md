@@ -102,6 +102,7 @@ open and records nothing; `review` proposes every close; `auto` closes per the t
 | a full-coverage upload (`coverage=full`) | `covered_scan` | `findingimport/coverage.go` (receipt `coverage.note = proposed` when it only proposed) |
 | the software matcher sees another installed version (`version_changed`) | `source_reported` | `vulnmatch/service.go` |
 | a connector reports the finding mitigated (Tenable.sc), under `INGEST_SOURCE_RESOLVE=enforce` | `source_reported` | `ingest/source_resolve.go` (output `findings_source_proposed`, audit `proposed`) |
+| only a tool without a run on the asset for 30 days still sees the finding | always proposed (`covered_scan`, evidence reason `other_tools_idle`) | `closuremode/idle_tools.go` |
 | a retest confirms the fix, with the retest setting `auto_resolve` on (the default when never saved) | `retest_verified` | `retest/closing_mode.go` (activity `closure_decision`) |
 
 The matcher's other kinds are not fix claims and stay outside the rule: `not_observed`

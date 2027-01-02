@@ -37,6 +37,10 @@ func registerFindingEvidenceItemRoutes(router Router, h *handler.FindingEvidence
 		r.PATCH("/{item_id}", h.Update, middleware.Require(permission.FindingsWrite))
 		r.POST("/{item_id}/reveal", h.Reveal, middleware.Require(permission.EvidenceReveal), limiter.UserMiddleware(), requireStepUp())
 	}, buildTokenTenantMiddlewares(authMiddleware, userSyncMiddleware)...)
+	// Values hidden in a pentest finding's own text: the same gates.
+	router.Group("/api/v1/findings/{id}/hidden-text", func(r Router) {
+		r.POST("/reveal", h.RevealText, middleware.Require(permission.EvidenceReveal), limiter.UserMiddleware(), requireStepUp())
+	}, buildTokenTenantMiddlewares(authMiddleware, userSyncMiddleware)...)
 }
 
 // registerEvidenceSettingsRoutes wires the organization's evidence settings

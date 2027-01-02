@@ -137,6 +137,14 @@ func validFindingTimes[T any](ctx context.Context, items []T, of func(T) (string
 func (p *FindingProcessor) autoReopen(ctx context.Context, tenantID shared.ID, report *ctis.Report, fingerprints []string,
 	at map[string]time.Time) (map[string]vulnerability.ReopenedFinding, error) {
 	fallback := reportObservedAt(report, time.Now())
+	if until := firstApplyOf(ctx); !until.IsZero() {
+		fallback = earlier(fallback, until)
+		capped := make(map[string]time.Time, len(at))
+		for fp, t := range at {
+			capped[fp] = earlier(t, until)
+		}
+		at = capped
+	}
 	if repo, ok := p.repo.(ciRunOrderRepo); ok {
 		if run, ok := ciRunOf(ctx); ok {
 			reopened, err := repo.AutoReopenForCIRun(ctx, tenantID, run.id, fingerprints, fallback)
@@ -166,4 +174,24 @@ func (p *FindingProcessor) autoReopen(ctx context.Context, tenantID shared.ID, r
 		}
 	}
 	return out, nil
+}
+
+type firstApplyKey struct{}
+
+// withFirstApply says that the report was applied, whole or in part, from at
+// on: applying it again reopens nothing that was closed since.
+func withFirstApply(ctx context.Context, at time.Time) context.Context {
+	return context.WithValue(ctx, firstApplyKey{}, at)
+}
+
+func firstApplyOf(ctx context.Context) time.Time {
+	at, _ := ctx.Value(firstApplyKey{}).(time.Time)
+	return at
+}
+
+func earlier(a, b time.Time) time.Time {
+	if b.Before(a) {
+		return b
+	}
+	return a
 }

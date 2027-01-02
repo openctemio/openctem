@@ -328,7 +328,16 @@ type MergeReport struct {
 // ApproveAndMergeReport is ApproveAndMerge that also reports the assets the
 // merge deleted, for the audit entries. The report is returned only after the
 // merge committed.
-func (r *AssetDedupRepository) ApproveAndMergeReport(ctx context.Context, tenantID string, reviewID string, reviewedBy string, scope *shared.DataScope) (*MergeReport, error) {
+func (r *AssetDedupRepository) ApproveAndMergeReport(ctx context.Context, tenantID string, reviewID string, reviewedBy string, scope *shared.DataScope) (report *MergeReport, err error) {
+	err = retryWriteConflict(ctx, func() (err error) {
+		report, err = r.approveAndMergeOnce(ctx, tenantID, reviewID, reviewedBy, scope)
+		return err
+	})
+	return report, err
+}
+
+// approveAndMergeOnce is one run of ApproveAndMergeReport.
+func (r *AssetDedupRepository) approveAndMergeOnce(ctx context.Context, tenantID string, reviewID string, reviewedBy string, scope *shared.DataScope) (*MergeReport, error) {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, fmt.Errorf("begin tx: %w", err)

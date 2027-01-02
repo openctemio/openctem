@@ -159,8 +159,10 @@ type Repository interface {
 	// Uses PostgreSQL unnest() for efficient bulk updates.
 	BatchUpdateRiskScores(ctx context.Context, tenantID shared.ID, assets []*Asset) error
 
-	// BulkUpdateStatus atomically updates the status of multiple assets in a single transaction.
-	BulkUpdateStatus(ctx context.Context, tenantID shared.ID, assetIDs []shared.ID, status Status) (int64, error)
+	// BulkUpdateStatus sets the status of assets and writes one state history
+	// entry for each asset whose status changes, together or not at all. It
+	// returns how many of the assets exist.
+	BulkUpdateStatus(ctx context.Context, tenantID shared.ID, assetIDs []shared.ID, status Status, by StatusChangeRecord) (int64, error)
 
 	// GetAggregateStats computes all asset statistics using SQL aggregation.
 	// Filters: types (asset_type ANY), tags (overlap, matches List semantics).

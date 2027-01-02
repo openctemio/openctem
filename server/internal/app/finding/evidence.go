@@ -407,14 +407,14 @@ func (s *VulnerabilityService) readEvidenceNote(ctx context.Context, tenantID sh
 // Load-existing → append → persist the whole slice (never wipes prior steps).
 // It re-reads the finding and applies the change again while the write
 // loses an optimistic-concurrency race (vulnerability.RetryOnFindingConflict).
-func (s *VulnerabilityService) AddRemediationStep(ctx context.Context, findingID, tenantID, step string) ([]string, error) {
+func (s *VulnerabilityService) AddRemediationStep(ctx context.Context, findingID, tenantID, actorID, step string) ([]string, error) {
 	return vulnerability.RetryOnFindingConflict(ctx, func() ([]string, error) {
-		return s.addRemediationStep(ctx, findingID, tenantID, step)
+		return s.addRemediationStep(ctx, findingID, tenantID, actorID, step)
 	})
 }
 
 // addRemediationStep is one attempt of AddRemediationStep.
-func (s *VulnerabilityService) addRemediationStep(ctx context.Context, findingID, tenantID, step string) ([]string, error) {
+func (s *VulnerabilityService) addRemediationStep(ctx context.Context, findingID, tenantID, actorID, step string) ([]string, error) {
 	trimmed := strings.TrimSpace(step)
 	if trimmed == "" {
 		return nil, fmt.Errorf("%w: step is required", shared.ErrValidation)
@@ -449,6 +449,7 @@ func (s *VulnerabilityService) addRemediationStep(ctx context.Context, findingID
 	if err := s.findingRepo.Update(ctx, f); err != nil {
 		return nil, fmt.Errorf("failed to add remediation step: %w", err)
 	}
+	s.recordRemediationEdit(ctx, f, actorID, map[string]any{"added_step": trimmed})
 
 	s.logger.Info("finding remediation step added",
 		"finding_id", f.ID().String(), "step_count", len(steps))

@@ -63,6 +63,8 @@ type Service struct {
 	activity ActivityWriter
 	audit    Auditor
 	log      *logger.Logger
+	findings FindingReader
+	team     CampaignTeam
 	now      func() time.Time
 	// dailyCap bounds new records per tenant per 24 h (0 = default).
 	dailyCap int
@@ -414,13 +416,11 @@ type RevealInput struct {
 // reveal is audited before anything is returned; if the audit record cannot
 // be written the reveal is refused.
 func (s *Service) Reveal(ctx context.Context, in RevealInput) (map[string]string, error) {
-	switch in.Purpose {
-	case PurposeView, PurposeCopy, PurposeCopyCurl:
-	case "":
-		in.Purpose = PurposeView
-	default:
-		return nil, fmt.Errorf("%w: purpose must be view, copy or copy_curl", shared.ErrValidation)
+	purpose, err := revealPurpose(in.Purpose)
+	if err != nil {
+		return nil, err
 	}
+	in.Purpose = purpose
 	want, err := cleanPlaceholders(in.Placeholders)
 	if err != nil {
 		return nil, err
@@ -467,26 +467,39 @@ func (s *Service) Reveal(ctx context.Context, in RevealInput) (map[string]string
 			revealed = append(revealed, p)
 		}
 	}
-	if err := s.record(ctx, in, rec, revealed); err != nil {
+	if err := s.record(ctx, in, fromEvidence(rec), revealed); err != nil {
 		return nil, err
 	}
 	return out, nil
 }
 
+func revealPurpose(p string) (string, error) {
+	switch p {
+	case PurposeView, PurposeCopy, PurposeCopyCurl:
+		return p, nil
+	case "":
+		return PurposeView, nil
+	}
+	return "", fmt.Errorf("%w: purpose must be view, copy or copy_curl", shared.ErrValidation)
+}
+
 // record writes the audit event (required) and the timeline entry.
-func (s *Service) record(ctx context.Context, in RevealInput, rec *evidencedom.Record, placeholders []string) error {
+func (s *Service) record(ctx context.Context, in RevealInput, from revealedFrom, placeholders []string) error {
 	if s.audit == nil {
 		return ErrRevealUnavailable
 	}
 	in.Audit.TenantID = in.TenantID.String()
 	event := auditapp.NewSuccessEvent(auditdom.ActionFindingEvidenceRevealed, auditdom.ResourceTypeFinding, in.FindingID.String()).
 		WithResourceName(in.FindingID.String()).
-		WithMessage(fmt.Sprintf("Revealed %d masked value(s) of finding evidence (%s)", len(placeholders), in.Purpose)).
-		WithMetadata("evidence_id", rec.ID.String()).
-		WithMetadata("kind", rec.Kind).
+		WithMessage(fmt.Sprintf("Revealed %d masked value(s) of %s (%s)", len(placeholders), from.what, in.Purpose)).
 		WithMetadata("placeholders", placeholders).
 		WithMetadata("purpose", in.Purpose).
 		WithSeverity(auditdom.SeverityHigh)
+	changes := map[string]any{"placeholders": placeholders, "purpose": in.Purpose}
+	for k, v := range from.meta {
+		event = event.WithMetadata(k, v)
+		changes[k] = v
+	}
 	if err := s.audit.LogEvent(ctx, in.Audit, event); err != nil {
 		s.log.Error("evidence reveal refused: audit not recorded", "error", logger.SanitizeError(err))
 		return ErrRevealUnavailable
@@ -495,12 +508,7 @@ func (s *Service) record(ctx context.Context, in RevealInput, rec *evidencedom.R
 		return nil
 	}
 	a, err := vulnerability.NewFindingActivity(in.TenantID, in.FindingID, vulnerability.ActivityEvidenceRevealed,
-		in.ActorID, vulnerability.ActorTypeUser, map[string]interface{}{
-			"evidence_id":  rec.ID.String(),
-			"kind":         rec.Kind,
-			"placeholders": placeholders,
-			"purpose":      in.Purpose,
-		}, vulnerability.SourceAPI, nil)
+		in.ActorID, vulnerability.ActorTypeUser, changes, vulnerability.SourceAPI, nil)
 	if err == nil {
 		err = s.activity.Create(ctx, a)
 	}

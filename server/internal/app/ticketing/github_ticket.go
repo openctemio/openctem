@@ -19,6 +19,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/logger"
+	"github.com/openctemio/openctem/server/pkg/pentesttext"
 	"github.com/openctemio/openctem/server/pkg/safetext"
 )
 
@@ -512,7 +513,7 @@ func buildIssueBody(finding *vulnerability.Finding, flow DataFlowSection) string
 	case ContentFull:
 	}
 
-	if desc := strings.TrimSpace(finding.Description()); desc != "" {
+	if desc := strings.TrimSpace(pentesttext.Description(finding)); desc != "" {
 		b.WriteString(safetext.MarkdownBlock(safetext.RedactSecrets(desc), safetext.MaxDescriptionRunes))
 		b.WriteString("\n")
 	}

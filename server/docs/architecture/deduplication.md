@@ -674,7 +674,12 @@ re-runs, matrix jobs). The batched writes are deadlock-safe:
   backfill, a person's bulk status move, the finding-priority pass (class and
   version stamp) and the known-exploited mark. A remediation task write (create, add, move, split, merge,
   accept, auto-join) and marking a duplicate lock their findings in the same
-  order, all in one statement (`lockFindingsInTx`). Branch occurrences are upserted in `(fingerprint, branch)`
+  order, all in one statement (`lockFindingsInTx`). A merge folds oldest first,
+  so it locks everything it will write before that, in this order: an asset
+  merge the findings of the merged assets and the findings that hold their new
+  keys (`lockMergedFindings`), a location merge the group, its undo the two
+  findings. The fix (action) row is locked before the findings, by creating a
+  task and by accepting a suggestion alike. Branch occurrences are upserted in `(fingerprint, branch)`
   order. A writer that locked by id or in report order deadlocked with the
   upsert: Postgres aborted one of them (`40P01`) and the best-effort writers
   dropped their rows with only a warning. Concurrent writers of the same rows
@@ -689,7 +694,9 @@ re-runs, matrix jobs). The batched writes are deadlock-safe:
   (`40001`) that still happens, for example through a trigger or another code path,
   rolls back only that statement or transaction. It runs again, up to 5 times
   with jittered exponential back-off from 20 ms (`write_retry.go`). It never drops
-  to the per-row fallback, which would meet the same conflict row by row.
+  to the per-row fallback, which would meet the same conflict row by row. An asset
+  merge reads its findings before and after it locks them: a key that changes
+  between the two reads is not locked in advance and is covered by this retry.
 - **One sighting per report.** When enrichment fails partway, only the findings it
   did not write get the sighting-only fallback (`vulnerability.EnrichIncompleteError`),
   so no finding is counted or rewritten twice.

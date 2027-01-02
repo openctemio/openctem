@@ -57,7 +57,7 @@ func TestReactivatedAsset_StaysActiveThroughTheLifecycleRun(t *testing.T) {
 	}
 	h.exec(`UPDATE assets SET lifecycle_paused_until = now() + interval '90 days' WHERE id = $1`, snoozed.String())
 
-	if _, err := svc.ActivateAsset(ctx, tenant.String(), one.String()); err != nil {
+	if _, err := svc.ActivateAsset(ctx, tenant.String(), one.String(), assetapp.StatusChangeBy{}); err != nil {
 		t.Fatal(err)
 	}
 	if res, err := svc.BulkUpdateAssetStatus(ctx, tenant.String(), assetapp.BulkUpdateAssetStatusInput{
@@ -89,10 +89,10 @@ func TestReactivatedAsset_StaysActiveThroughTheLifecycleRun(t *testing.T) {
 	// that was active already or leaves the inventory.
 	idle, active, gone := h.asset(off, "idle.example.com", "sensor", 40), h.asset(tenant, "active.example.com", "sensor", 1), h.asset(tenant, "gone.example.com", "sensor", 1)
 	h.exec(`UPDATE assets SET status = 'stale' WHERE id = $1`, idle.String())
-	if _, err := svc.ActivateAsset(ctx, off.String(), idle.String()); err != nil {
+	if _, err := svc.ActivateAsset(ctx, off.String(), idle.String(), assetapp.StatusChangeBy{}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.ActivateAsset(ctx, tenant.String(), active.String()); err != nil {
+	if _, err := svc.ActivateAsset(ctx, tenant.String(), active.String(), assetapp.StatusChangeBy{}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := svc.BulkUpdateAssetStatus(ctx, tenant.String(), assetapp.BulkUpdateAssetStatusInput{AssetIDs: []string{gone.String()}, Status: "archived"}); err != nil {

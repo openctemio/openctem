@@ -13,16 +13,17 @@ import (
 // Default-branch (repository) auto-resolve, decided per scan command: the
 // queries behind ingest.Service.evaluateRepoCoverage (research 18 F3).
 //
-// A repository finding closes only when a later run of the SAME tool and the
-// SAME scan profile, bound to a command that completed cleanly, covered its
-// asset, ran the same rules (rulesKeptSQL) and the same checks (sameChecksSQL)
-// and did not report it. A finding
-// last seen under another profile (a different config, a wider ruleset) or by a report not tied to a command (a
+// A repository finding closes only when a later run of each tool that still
+// sees it (finding_several_tools.go), under the SAME scan profile, bound to a
+// command that completed cleanly, covered its asset, ran the same rules
+// (rulesKeptSQL) and the same checks (sameChecksSQL) and did not report it. A
+// finding the tool last saw under another profile (a different config, a
+// wider ruleset) or by a report not tied to a command (a
 // v1 or CI upload) is never a candidate.
 
 // RepoCoverageStaleFindings returns the open default-branch findings of the
 // query's tool on its assets that the run did not report and whose last
-// sighting was a report of the same tool under the same scan profile, plus
+// sighting by that tool was a report under the same scan profile, plus
 // how many open default-branch findings of that tool those assets have (for
 // the blinding guard), and how many otherwise stale findings it keeps open
 // because a protected branch still has them (keptOnBranch).
@@ -49,6 +50,9 @@ func (r *FindingRepository) MarkRepoCoverageSecretsNotObserved(ctx context.Conte
 	if err != nil || len(ids) == 0 {
 		return nil, err
 	}
+	if ids, err = r.withoutWhatOtherToolsSee(ctx, tenantID, q.ToolName, ids); err != nil {
+		return nil, err
+	}
 	return r.markSecretsNotObserved(ctx, tenantID, ids, "A full scan of the default branch no longer reported it; a secret stays exposed until it is rotated", "system: default-branch scan", true)
 }
 
@@ -66,7 +70,7 @@ func (r *FindingRepository) repoCoverageStale(ctx context.Context, tenantID shar
 	}
 	rows, err := r.db.QueryContext(ctx, `
 		WITH open_findings AS (
-			SELECT f.id, f.tenant_id, f.scan_id, f.branch_id, f.source
+			SELECT f.id, f.tenant_id, `+ownReportSQL("f")+` AS scan_id, f.branch_id, f.source
 			FROM findings f
 			-- A scan proves the branch it scanned, not another one that is
 			-- marked default too.
@@ -75,9 +79,8 @@ func (r *FindingRepository) repoCoverageStale(ctx context.Context, tenantID shar
 			WHERE f.tenant_id = $1
 				AND f.asset_id = ANY($2)
 				AND f.asset_id = ANY(`+withOneDefaultSQL(`SELECT DISTINCT unnest($2::uuid[])`)+`)
-				-- Only the tool that saw the finding last may close it
-				-- (interim guard).
-				AND COALESCE(f.last_seen_tool, f.tool_name) = $3
+				-- Findings this tool still sees, judged by its own last report.
+				AND `+toolSeesSQL("f", "COALESCE(f.last_seen_tool, f.tool_name) = $3", "$3::text")+`
 				AND `+autoCloseableSQL("f")+`
 				AND f.source NOT IN `+coverageProtectedSources+`
 				AND `+secretFindingSQL("f")+` = $6
@@ -170,6 +173,7 @@ var resolveRepoCoverageStaleSQL = `
 		AND f.source NOT IN ` + coverageProtectedSources + `
 		AND NOT ` + secretFindingSQL("f") + `
 		AND NOT ` + openOnOtherCountingBranchSQL("f") + `
+		AND NOT ` + severalToolsSeeSQL("f") + `
 	RETURNING f.id::text`
 
 // ResolveRepoCoverageStale closes the given default-branch findings as

@@ -97,7 +97,8 @@ func (r *FindingRepository) CIRunCoverageStaleFindings(ctx context.Context, tena
 	}
 	rows, err := r.db.QueryContext(ctx, `
 		WITH open_findings AS (
-			SELECT f.id, f.tenant_id, f.branch_id, f.fingerprint, f.last_seen_at, f.source
+			SELECT f.id, f.tenant_id, f.branch_id, f.fingerprint, f.source, `+ciToolMatchSQL+` AS saw_last,
+				`+ownLastSeenSQL("f", ciToolMatchSQL, "$3::text")+` AS last_seen_at
 			FROM findings f
 			-- A run proves the branch it scanned, not another one that is
 			-- marked default too.
@@ -106,7 +107,7 @@ func (r *FindingRepository) CIRunCoverageStaleFindings(ctx context.Context, tena
 			WHERE f.tenant_id = $1
 				AND f.asset_id = $2
 				AND `+oneDefaultBranchSQL("$2::uuid")+`
-				AND `+ciToolMatchSQL+`
+				AND `+toolSeesSQL("f", ciToolMatchSQL, "$3::text")+`
 				AND f.source = ANY($6::text[])
 				AND `+autoCloseableSQL("f")+`
 				AND f.source NOT IN `+coverageProtectedSources+`
@@ -120,6 +121,9 @@ func (r *FindingRepository) CIRunCoverageStaleFindings(ctx context.Context, tena
 						FROM ci_run_findings lf
 						JOIN ci_runs cr ON cr.id = lf.run_id AND cr.tenant_id = lf.tenant_id
 						WHERE lf.tenant_id = $1 AND lf.fingerprint = o.fingerprint AND cr.id <> $4
+							-- Of a finding another tool saw last: the last run
+							-- that had this tool too.
+							AND (o.saw_last OR `+ciRunToolSQL("cr")+` <> '{}')
 						-- The last one judged: runs of one branch can cross.
 						ORDER BY COALESCE(cr.evaluated_at, cr.created_at) DESC
 						LIMIT 1

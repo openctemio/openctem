@@ -24,6 +24,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/aimask"
 	"github.com/openctemio/openctem/server/pkg/domain/aicheck"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
+	"github.com/openctemio/openctem/server/pkg/pentesttext"
 	"github.com/openctemio/openctem/server/pkg/safetext"
 )
 
@@ -184,7 +185,7 @@ func (w *builder) finding() {
 	f := w.in.Finding
 	secret := carriesSecret(f)
 	w.free(aipolicy.FieldFindingTitle, "Title", f.Title())
-	description := f.Description()
+	description := pentesttext.Description(f)
 	if secret && !w.mask.Policy().RealSecrets {
 		seen, hidden := safetext.CleanForModel(description) // nothing invisible may split a secret
 		w.q.Orders = w.q.Orders || hidden

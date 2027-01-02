@@ -264,7 +264,7 @@ every time, never off.
 - `PUT /api/v1/scim-tokens/group-mappings`
 - `DELETE /api/v1/organization/members/{id}/mfa`, `POST .../offboard`, `POST .../erase`
 - `DELETE /api/v1/me/account`
-- `POST /api/v1/credentials/{id}/reveal`, `POST /api/v1/findings/{id}/evidence-items/{item_id}/reveal`, `POST /api/v1/pentest/campaigns/{id}/secrets/{secret_id}/reveal`
+- `POST /api/v1/credentials/{id}/reveal`, `POST /api/v1/findings/{id}/evidence-items/{item_id}/reveal`, `POST /api/v1/findings/{id}/hidden-text/reveal`, `POST /api/v1/pentest/campaigns/{id}/secrets/{secret_id}/reveal`
 - `POST /api/v1/api-keys`, `POST /api/v1/service-accounts/{id}/api-keys`, `POST /api/v1/scim-tokens`, `POST /api/v1/scim-tokens/{id}/rotate`
 - `POST`/`PATCH`/`DELETE /api/v1/organization/trusts…`, `POST .../trusts/{trust_id}/approve`, `POST /api/v1/organization/support-access/grants`
 
@@ -855,6 +855,7 @@ the billing page in the UI.
 | `GET /api/v1/findings/{id}/evidence-items` | `findings:read` + data scope (404 outside it) |
 | `PATCH /api/v1/findings/{id}/evidence-items/{item_id}`, `PUT /api/v1/findings/{id}/evidence-items/order` | `findings:write` + data scope (404 outside it) + the item must belong to that finding; a pentest finding also passes the campaign's evidence-write rule; audited |
 | `POST /api/v1/findings/{id}/evidence-items/{item_id}/reveal` | `findings:evidence:reveal` + data scope + per-user rate limit + **step-up** (API keys cannot); audited |
+| `POST /api/v1/findings/{id}/hidden-text/reveal` | the same, for a value in the written text of a pentest, bug bounty or red team finding; a pentest finding also needs access to its campaign |
 | `GET/PUT /api/v1/organization/settings/evidence` | owner/admin; PUT audited |
 
 > **Evidence secrets are reveal-only.** Reads return the tool's proof with

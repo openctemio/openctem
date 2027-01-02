@@ -179,6 +179,8 @@ export function HeldResultSheet({
   const [askDiscard, setAskDiscard] = useState(false)
   const item = data && data.id === id ? data : undefined
   const pending = item?.status === 'pending'
+  // An accept that stored the report, or may have, did not close the item.
+  const stored = !!item && item.applied !== 'no'
 
   const accept = async () => {
     if (!item) return
@@ -195,6 +197,8 @@ export function HeldResultSheet({
       onChanged()
     } catch (err) {
       toast.error(getErrorMessage(err, t('sensors.held.acceptError')))
+      // The report may be stored although the item could not be closed.
+      await mutate()
     } finally {
       setBusy(null)
     }
@@ -205,7 +209,7 @@ export function HeldResultSheet({
     setBusy('discard')
     try {
       await discardHeldResult(item.id)
-      toast.success(t('sensors.held.discarded'))
+      toast.success(t(stored ? 'sensors.held.closed' : 'sensors.held.discarded'))
       setAskDiscard(false)
       await mutate()
       onChanged()
@@ -262,6 +266,16 @@ export function HeldResultSheet({
                 <DetailField label={t('sensors.held.why')}>
                   {t('sensors.held.whyNoJob')}
                 </DetailField>
+                {stored && item.status !== 'accepted' && (
+                  <DetailField label={t('sensors.held.stored')}>
+                    {t(`sensors.held.stored.${item.applied}`)}
+                    {pending && (
+                      <span className="block text-muted-foreground">
+                        {t('sensors.held.storedHint')}
+                      </span>
+                    )}
+                  </DetailField>
+                )}
                 {item.reviewed_at && (
                   <DetailField label={t('sensors.held.reviewed')}>
                     <RelativeTime date={item.reviewed_at} past />
@@ -324,7 +338,7 @@ export function HeldResultSheet({
         onOpenChange={setAskDiscard}
         destructive
         title={t('sensors.held.discardTitle')}
-        desc={t('sensors.held.discardDesc')}
+        desc={t(stored ? `sensors.held.discardDesc.${item.applied}` : 'sensors.held.discardDesc')}
         confirmText={t('sensors.held.discard')}
         isLoading={busy === 'discard'}
         handleConfirm={() => void discard()}

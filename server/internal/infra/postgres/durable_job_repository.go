@@ -45,13 +45,17 @@ func insertDelayedJobsTx(ctx context.Context, tx *sql.Tx, delay time.Duration, j
 		if j.Payload != "" {
 			payload = j.Payload
 		}
+		conflict := `DO UPDATE SET payload = EXCLUDED.payload, next_attempt_at = EXCLUDED.next_attempt_at,
+				created_at = LEAST(durable_jobs.created_at, now())
+			WHERE durable_jobs.tenant_id = EXCLUDED.tenant_id`
+		if j.Kind.KeepsFirst() {
+			conflict = `DO NOTHING`
+		}
 		if _, err := tx.ExecContext(ctx, `
 			INSERT INTO durable_jobs (tenant_id, kind, subject_id, payload, next_attempt_at)
 			VALUES ($1, $2, $3, $4, now() + make_interval(secs => $5))
 			ON CONFLICT (kind, subject_id) WHERE status = 'pending'
-			DO UPDATE SET payload = EXCLUDED.payload, next_attempt_at = EXCLUDED.next_attempt_at,
-				created_at = LEAST(durable_jobs.created_at, now())
-			WHERE durable_jobs.tenant_id = EXCLUDED.tenant_id`,
+			`+conflict,
 			j.TenantID.String(), string(j.Kind), j.SubjectID.String(), payload, delay.Seconds()); err != nil {
 			return fmt.Errorf("queue %s job: %w", j.Kind, err)
 		}
@@ -111,6 +115,23 @@ func (r *DurableJobRepository) Enqueue(ctx context.Context, delay time.Duration,
 		return nil
 	}
 	return r.db.Transaction(ctx, func(tx *sql.Tx) error { return insertDelayedJobsTx(ctx, tx, delay, jobs) })
+}
+
+// EnqueueInstead queues jobs, due now, and takes back the pending job of the
+// same kind and subject as instead, in one transaction. A job a worker is
+// running already is left to it.
+func (r *DurableJobRepository) EnqueueInstead(ctx context.Context, instead durablejob.Job, jobs ...durablejob.Job) error {
+	return r.db.Transaction(ctx, func(tx *sql.Tx) error {
+		if err := insertDurableJobsTx(ctx, tx, jobs); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `
+			DELETE FROM durable_jobs WHERE tenant_id = $1 AND kind = $2 AND subject_id = $3 AND status = 'pending'`,
+			instead.TenantID.String(), string(instead.Kind), instead.SubjectID.String()); err != nil {
+			return fmt.Errorf("take back %s job: %w", instead.Kind, err)
+		}
+		return nil
+	})
 }
 
 // Claim (see durablejob.Store). A processing job whose lease passed is due

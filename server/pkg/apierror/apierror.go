@@ -95,6 +95,9 @@ const (
 	// CodeAICheckNotAvailable is a 409 for a new AI check where the organization
 	// does not use AI for triage, or has no connection for it.
 	CodeAICheckNotAvailable Code = "AI_CHECK_NOT_AVAILABLE"
+	// CodeHeldResultStoredNotClosed is a 409 for an accept that stored the held
+	// report but could not close the item: accepting it again only closes it.
+	CodeHeldResultStoredNotClosed Code = "HELD_RESULT_STORED_NOT_CLOSED"
 	// CodeConfirmCriticalRequired is a 409 for retiring an import source
 	// whose archive would include critical or known-exploited findings
 	// without their separate confirmation (details.params.count).

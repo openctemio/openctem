@@ -138,7 +138,7 @@ func (r *DashboardRepository) GetRecentActivity(ctx context.Context, tenantID sh
 		`SELECT 'finding' as type,
 		        f.id::text as ref_id,
 		        COALESCE(f.rule_id, f.tool_name) as title,
-		        f.message as description,
+		        `+findingMessageSQL+` as description,
 		        f.created_at
 		 FROM findings f
 		 WHERE f.tenant_id = $1 AND NOT f.branch_only AND NOT f.asset_out_of_scope`+findingExcl(ctx, "f.asset_id")+publishedExcl("f")+` AND `+scopeCond+`
@@ -303,7 +303,7 @@ func (r *DashboardRepository) GetAllStats(ctx context.Context, tenantID shared.I
 		`SELECT 'finding' as type,
 		        f.id::text as ref_id,
 		        COALESCE(f.rule_id, f.tool_name) as title,
-		        f.message as description,
+		        `+findingMessageSQL+` as description,
 		        f.created_at
 		 FROM findings f
 		 WHERE f.tenant_id = $1 AND NOT f.branch_only AND NOT f.asset_out_of_scope`+findingExcl(ctx, "f.asset_id")+publishedExcl("f")+`

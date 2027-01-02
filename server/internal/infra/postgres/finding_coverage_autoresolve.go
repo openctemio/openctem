@@ -177,6 +177,9 @@ func (r *FindingRepository) MarkCoverageSecretsNotObserved(ctx context.Context, 
 	if err != nil || len(ids) == 0 {
 		return nil, err
 	}
+	if ids, err = r.withoutWhatOtherToolsSee(ctx, tenantID, q.ToolName, ids); err != nil {
+		return nil, err
+	}
 	return r.markSecretsNotObserved(ctx, tenantID, ids, "A covered scan no longer reported it; a secret stays exposed until it is rotated", "system: covered scan", false)
 }
 
@@ -207,11 +210,11 @@ func (r *FindingRepository) coverageStale(ctx context.Context, tenantID shared.I
 	}
 	rows, err := r.db.QueryContext(ctx, `
 		WITH open_findings AS (
-			SELECT f.id, f.tenant_id, f.scan_id, f.source, f.asset_id, f.file_path, f.network_port, f.rule_id, f.template_path
+			SELECT f.id, f.tenant_id, `+ownReportSQL("f")+` AS scan_id, f.source, f.asset_id, f.file_path, f.network_port, f.rule_id, f.template_path
 			FROM findings f
 			WHERE f.tenant_id = $1
 				AND f.asset_id = ANY($2)
-				AND f.tool_name = $3
+				AND `+toolSeesSQL("f", "f.tool_name = $3", "$3::text")+`
 				AND f.branch_id IS NULL
 				AND `+autoCloseableSQL("f")+`
 				AND f.source NOT IN `+coverageProtectedSources+`
@@ -228,8 +231,7 @@ func (r *FindingRepository) coverageStale(ctx context.Context, tenantID shared.I
 			SELECT d.scan_id, d.source, d.alike, CASE
 				-- Purged after 30 days, or never a job's report (an import).
 				WHEN NOT d.alike AND NOT EXISTS (SELECT 1 FROM ingest_reports ir WHERE ir.tenant_id = $1 AND ir.report_id::text = d.scan_id) THEN '`+keptChecksUnknown+`'
-				-- Another scan profile. Last reported by another tool: that
-				-- tool closes it, nothing to say here.
+				-- Another scan profile.
 				WHEN NOT d.alike AND EXISTS (SELECT 1 FROM ingest_reports ir WHERE ir.tenant_id = $1 AND ir.report_id::text = d.scan_id AND ir.tool_name = $3) THEN '`+keptChecksChanged+`'
 				WHEN NOT d.alike THEN ''
 				ELSE COALESCE(NULLIF(`+sameChecksSQL("d.scan_id", "$9")+`, ''), (
@@ -247,9 +249,7 @@ func (r *FindingRepository) coverageStale(ctx context.Context, tenantID shared.I
 					LEFT JOIN scans ps ON ps.tenant_id = ir.tenant_id AND ps.id::text = pc.payload->>'scan_id'
 					WHERE ir.tenant_id = $1
 						AND ir.report_id::text = x.scan_id
-						-- The last sighting must be a report of this tool: a
-						-- finding another tool reported last (same profile, other
-						-- command) stays open.
+						-- The tool's own last sighting (ownReportSQL).
 						AND ir.tool_name = $3
 						AND COALESCE(ps.profile_id::text, '') = $5
 				) AS alike
@@ -312,7 +312,7 @@ func (r *FindingRepository) coverageStale(ctx context.Context, tenantID shared.I
 const coverageCandidateAssetsLimit = 5000
 
 // CoverageCandidateAssets returns the assets of the tenant that hold open,
-// non-repository findings of tool whose last sighting came from a command
+// non-repository findings of tool whose last sighting by it came from a command
 // aimed at one of targets (the same target string). A later run of the same
 // tool that covered that target, and reported nothing there, makes them
 // candidates for closing; CoverageStaleFindings then applies every other
@@ -333,6 +333,19 @@ func (r *FindingRepository) CoverageCandidateAssets(ctx context.Context, tenantI
 			AND `+autoCloseableSQL("f")+`
 			AND f.source NOT IN `+coverageProtectedSources+`
 			AND ir.tool_name = $2
+			AND (pc.payload->'targets' ?| $3::text[] OR pc.payload->>'target' = ANY($3::text[]))
+		UNION
+		-- Findings another tool reported first or last.
+		SELECT f.asset_id::text
+		FROM finding_sightings s
+		JOIN commands pc ON pc.tenant_id = s.tenant_id AND pc.id = s.last_command_id
+		JOIN findings f ON f.tenant_id = s.tenant_id AND f.id = s.finding_id
+		WHERE s.tenant_id = $1
+			AND s.tool = $2
+			AND f.asset_id IS NOT NULL
+			AND f.branch_id IS NULL
+			AND `+autoCloseableSQL("f")+`
+			AND f.source NOT IN `+coverageProtectedSources+`
 			AND (pc.payload->'targets' ?| $3::text[] OR pc.payload->>'target' = ANY($3::text[]))
 		LIMIT `+fmt.Sprint(coverageCandidateAssetsLimit),
 		tenantID.String(), tool, pq.Array(targets))
@@ -384,6 +397,7 @@ func (r *FindingRepository) ResolveCoverageStale(ctx context.Context, tenantID s
 			AND f.source NOT IN `+coverageProtectedSources+`
 			AND NOT `+secretFindingSQL("f")+`
 			AND NOT `+onUnscannedAssetSQL("f")+`
+			AND NOT `+severalToolsSeeSQL("f")+`
 		RETURNING f.id::text`, tenantID.String(), pq.Array(idStrs))
 	if err != nil {
 		return nil, fmt.Errorf("resolve coverage-stale findings: %w", err)
@@ -412,6 +426,7 @@ func (r *FindingRepository) ResolveSourceMitigated(ctx context.Context, tenantID
 		assets[i] = it.AssetID.String()
 		ats[i] = it.MitigatedAt.UTC()
 	}
+	const ownTool2 = "COALESCE(f.last_seen_tool, f.tool_name) = $2"
 	match := `
 		WITH m AS (
 			SELECT * FROM unnest($3::text[], $4::uuid[], $5::timestamptz[]) AS m(fingerprint, asset_id, mitigated_at)
@@ -422,8 +437,8 @@ func (r *FindingRepository) ResolveSourceMitigated(ctx context.Context, tenantID
 		WHERE f.tenant_id = $1
 			AND ` + autoCloseableSQL("f") + `
 			AND f.source NOT IN ` + coverageProtectedSources + `
-			AND COALESCE(f.last_seen_tool, f.tool_name) = $2
-			AND COALESCE(f.last_seen_at, f.created_at) <= m.mitigated_at`
+			AND ` + toolSeesSQL("f", ownTool2, "$2::text") + `
+			AND ` + ownLastSeenSQL("f", ownTool2, "$2::text") + ` <= m.mitigated_at`
 	query := `SELECT id::text FROM (` + match + `) x`
 	args := []any{tenantID.String(), tool, pq.Array(fps), pq.Array(assets), pq.Array(ats)}
 	if !dryRun {
@@ -445,6 +460,7 @@ func (r *FindingRepository) ResolveSourceMitigated(ctx context.Context, tenantID
 			resolved_at = NOW(),
 			updated_at = NOW()
 		WHERE f.tenant_id = $1 AND f.id IN (` + match + `)
+			AND NOT ` + severalToolsSeeSQL("f") + `
 			AND ` + autoCloseableSQL("f") + limit + `
 		RETURNING f.id::text`
 	}

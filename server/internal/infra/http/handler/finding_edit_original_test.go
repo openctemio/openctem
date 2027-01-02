@@ -2,11 +2,13 @@ package handler
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/openctemio/openctem/server/internal/app/codeview"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
+	"github.com/openctemio/openctem/server/pkg/pentesttext"
 )
 
 // A form that loads a text and saves it back must load what is stored: a
@@ -21,8 +23,15 @@ func TestFindingForms_LoadTheTextAsItIsStored(t *testing.T) {
 	}
 	f.SetTitle(said)
 	f.SetDescription(said)
-	if got := toUnifiedPentestFindingResponse(f); got.Title != said || got.Description != said {
-		t.Errorf("the pentest form loads %q and %q", got.Title, got.Description)
+	// The pentest form loads the description with a placeholder for the value,
+	// and saving it puts the value back.
+	loaded := toUnifiedPentestFindingResponse(f)
+	if loaded.Title != said || strings.Contains(loaded.Description, "sunflower-9") {
+		t.Errorf("the pentest form loads %q and %q", loaded.Title, loaded.Description)
+	}
+	saved, err := pentesttext.Restore(f, pentesttext.Text{Description: loaded.Description})
+	if err != nil || saved.Description != said {
+		t.Errorf("saving what was loaded stores %q, %v", saved.Description, err)
 	}
 	if got := toFindingResponse(f, codeview.Hidden{}); got.Title == said || got.Description == said {
 		t.Error("the finding itself shows the value")

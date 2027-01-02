@@ -17,7 +17,7 @@ import (
 // which ingest through the batch path — therefore persisted with NULL/empty
 // classification on first sight and were under-reported by groupByCVE / the
 // CVE filter until a later re-ingest backfilled them. This guards that the
-// batch path now persists them on the first sighting and refreshes them on
+// batch path now persists them on the first sighting and merges them on
 // re-ingest.
 
 func openClassDB(t *testing.T) *sql.DB {
@@ -105,12 +105,14 @@ func TestCreateBatch_PersistsClassificationColumns(t *testing.T) {
 		t.Errorf("owasp_ids = %v, want [A03:2021]", owasps)
 	}
 
-	// Re-ingest with a re-scored CVSS refreshes the stored value (ON CONFLICT).
-	if err := repo.CreateBatch(ctx, []*vulnerability.Finding{mkFinding(t, 5.0)}); err != nil {
-		t.Fatalf("re-ingest: %v", err)
-	}
-	_, cvss2, _, _, _ := read()
-	if !cvss2.Valid || cvss2.Float64 != 5.0 {
-		t.Errorf("cvss_score after re-ingest = %v, want 5.0 — ON CONFLICT must refresh classification", cvss2)
+	// The insert that meets the stored finding follows the enrichment: the
+	// highest score stays, a higher one replaces it.
+	for _, score := range []float64{5.0, 9.9} {
+		if err := repo.CreateBatch(ctx, []*vulnerability.Finding{mkFinding(t, score)}); err != nil {
+			t.Fatalf("re-ingest: %v", err)
+		}
+		if _, got, _, _, _ := read(); got.Float64 != max(score, 9.8) {
+			t.Errorf("cvss_score after a report of %v = %v, want %v", score, got, max(score, 9.8))
+		}
 	}
 }

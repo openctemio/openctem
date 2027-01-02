@@ -84,7 +84,8 @@ func clientRowSQL(record vialabel.Record) string {
 		return clientTaskSQL("x.id", "$1::uuid", "$4::uuid")
 	case vialabel.RecordRemediationEvent:
 		return clientTaskSQL("x.task_id", "$1::uuid", "$4::uuid")
-	case vialabel.RecordScanRun, vialabel.RecordScanApprovalRequest, vialabel.RecordNotification, vialabel.RecordNotificationOutbox:
+	case vialabel.RecordScanRun, vialabel.RecordScanApprovalRequest, vialabel.RecordNotification, vialabel.RecordNotificationOutbox,
+		vialabel.RecordAssetStateChange:
 	}
 	return sqlFalse
 }

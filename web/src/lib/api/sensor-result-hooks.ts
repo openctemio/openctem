@@ -41,6 +41,8 @@ export interface HeldResult {
   findings_count: number
   payload_size: number
   status: HeldResultStatus
+  /** Whether what the report contains is stored already. */
+  applied: 'no' | 'possibly' | 'yes'
   created_at: string
   reviewed_by?: string
   reviewed_at?: string
