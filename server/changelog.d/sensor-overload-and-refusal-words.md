@@ -9,4 +9,4 @@
   not valid.
 - The message for internal targets names the current command for the sensor's
   host.
-- Docs: interface and message wording (no setting or behaviour changes)
+- Docs: none (interface and message wording only)
