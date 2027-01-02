@@ -199,3 +199,28 @@ func TestChosen_States(t *testing.T) {
 	delete(r.orgs.rows, r.tenant)
 	want(StateOrganizationDeleted)
 }
+
+// The choice is stored before any connector exists, and the installer's next
+// run records its token for that organization without changing who chose it.
+func TestChoose_BeforeTheConnector(t *testing.T) {
+	ctx := context.Background()
+	r := newRig(t)
+	admin := shared.NewID()
+	c := r.chosen(t)
+	if c.State != StateNotInstalled || c.Version != 0 {
+		t.Fatalf("before: %+v", c)
+	}
+	if _, err := r.svc.Choose(ctx, &r.tenant, c.Version, admin); err != nil {
+		t.Fatal(err)
+	}
+	if err := RegisterToken(ctx, r.settings, r.tenant, shared.NewID(), time.Now().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	set, _, err := consolesetting.NewStore[Setting](r.settings, SettingKey).Fresh(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !set.Named || set.TenantID != r.tenant.String() || set.NamedBy != admin.String() || set.TokenID == "" {
+		t.Fatalf("stored %+v", set)
+	}
+}
