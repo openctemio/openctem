@@ -27,6 +27,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { useTranslation } from '@/context/i18n-provider'
+import { ORG_TIME_ZONE_KEY } from '@/context/bootstrap-session'
 import { useTenant } from '@/context/tenant-provider'
 import { useAppHost } from '@/hooks/use-app-origin'
 import { useUrlFilter } from '@/hooks/use-url-param'
@@ -34,6 +35,7 @@ import { getErrorMessage } from '@/lib/api/error-handler'
 import { apiErrorFields, apiFieldMessage } from '@/lib/api/error-message'
 import { useCanMutate, usePermissions } from '@/lib/permissions'
 import { safeImageSrc } from '@/lib/safe-href'
+import { mutate as mutateCache } from '@/lib/swr-mutate'
 import { PrefixedInput } from '@/features/shared/components/prefixed-input'
 import { OrganizationRegion } from '@/features/tenant/components/region-note'
 import {
@@ -303,7 +305,13 @@ export function GeneralSettings() {
       if (plan.general) {
         sent = (['website', 'timezone'] as const).filter((f) => general[f] !== savedGeneral[f])
         const result = await updateGeneralSettings(plan.general)
-        if (result) await mutate(result, { revalidate: false })
+        if (result) {
+          await mutate(result, { revalidate: false })
+          // Due dates follow at once (OrgTimeZoneSync reads this key).
+          await mutateCache(ORG_TIME_ZONE_KEY, result.general?.timezone ?? null, {
+            revalidate: false,
+          })
+        }
       }
       if (plan.branding) {
         sent = []

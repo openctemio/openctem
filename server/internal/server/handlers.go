@@ -1299,6 +1299,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		attentionSuggestions = svc.RelationshipSuggestion
 	}
 	handlers.Asset.SetAttentionSources(attentionSuggestions, handlers.AdminDedup, svc.ModuleGate)
+	handlers.Asset.SetAttentionScope(handlers.Scope)
 	// Owner confirmation answers: stored by the confirmation store, checked
 	// against the caller's data scope, audited, and a "not mine" tells the
 	// owners and administrators.

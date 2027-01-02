@@ -69,6 +69,8 @@ export interface BootstrapSessionData {
   assistant?: AssistantStatus
   /** The windows that govern the organization's assets. */
   sla?: BootstrapSla
+  /** The organization's time zone (Settings, General): due dates use it. */
+  time_zone?: string
 }
 
 /** The SLA part of the bootstrap: tenant windows, and whether any asset has its own policy. */
@@ -103,6 +105,12 @@ export const LIMITS_APPLY_KEY = 'bootstrap:limits_apply'
  * the shell's personal email notice costs no request on any page.
  */
 export const WORK_EMAIL_NOTICE_KEY = 'bootstrap:work_email_notice'
+
+/**
+ * SWR key of the organization's time zone: read from the cache only. The
+ * bootstrap writes it; saving the general settings writes the new one.
+ */
+export const ORG_TIME_ZONE_KEY = 'bootstrap:time_zone'
 
 /** The platform notices the announcement banner reads. */
 export const ANNOUNCEMENTS_URL = '/api/v1/announcements'
@@ -181,6 +189,7 @@ export async function seedSessionCache(data: BootstrapSessionData): Promise<void
   if (data.ai_config) seed(AI_CONFIG_ENDPOINT, transformAIConfig(data.ai_config))
   if (data.assistant) seed(ASSISTANT_STATUS_URL, data.assistant)
   seed(SLA_BOOTSTRAP_KEY, data.sla ?? null)
+  seed(ORG_TIME_ZONE_KEY, data.time_zone ?? null)
 
   await Promise.all(writes)
 }

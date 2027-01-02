@@ -14,6 +14,10 @@ import (
 
 // TargetRepository defines the interface for scope target persistence.
 type TargetRepository interface {
+	// HasAny reports whether the tenant has an entry in any status, leaving
+	// out the entries of filter.ExcludeProgramIDs. filter.TenantID is required.
+	HasAny(ctx context.Context, filter TargetFilter) (bool, error)
+
 	// Create persists a new scope target.
 	Create(ctx context.Context, target *Target) error
 

@@ -91,6 +91,10 @@ func (m *mockTargetRepo) ListActive(_ context.Context, tenantID shared.ID) ([]*s
 	return targets, nil
 }
 
+func (m *mockTargetRepo) HasAny(_ context.Context, _ scopedom.TargetFilter) (bool, error) {
+	return len(m.targets) > 0, m.countErr
+}
+
 func (m *mockTargetRepo) Count(_ context.Context, _ scopedom.TargetFilter) (int64, error) {
 	if m.countErr != nil {
 		return 0, m.countErr

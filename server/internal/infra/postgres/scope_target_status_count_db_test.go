@@ -54,4 +54,30 @@ func TestScopeTargets_CountByStatusCountsProgramEntries_DB(t *testing.T) {
 			t.Errorf("%s: the list has %d (%v), the numbers add up to %d", name, list.Total, err, c.active+c.inactive)
 		}
 	}
+
+	// HasAny answers what the list's total does: another tenant's entries and
+	// a hidden program's do not count.
+	private, empty := seedScanTriggerTenant(ctx, t, db), seedScanTriggerTenant(ctx, t, db)
+	secret := shared.NewID().String()
+	exec(`INSERT INTO bounty_programs (id, tenant_id, name, terms_sha256) VALUES ($1, $2, 'secret', repeat('a', 64))`, secret, private.String())
+	entry(private, "secret.example.com", "inactive", secret)
+	for name, c := range map[string]struct {
+		tenant  shared.ID
+		exclude []string
+		want    bool
+	}{
+		"own entries":          {tenant, []string{hidden}, true},
+		"an inactive entry":    {private, nil, true},
+		"only a hidden one":    {private, []string{secret}, false},
+		"none, others have it": {empty, nil, false},
+	} {
+		tid := c.tenant.String()
+		got, err := repo.HasAny(ctx, scope.TargetFilter{TenantID: &tid, ExcludeProgramIDs: c.exclude})
+		if err != nil || got != c.want {
+			t.Errorf("HasAny %s: %v (%v), want %v", name, got, err, c.want)
+		}
+	}
+	if _, err := repo.HasAny(ctx, scope.TargetFilter{}); err == nil {
+		t.Error("HasAny without a tenant answered")
+	}
 }

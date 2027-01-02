@@ -672,6 +672,24 @@ func (r *ScopeTargetRepository) Count(ctx context.Context, filter scope.TargetFi
 	return count, nil
 }
 
+// HasAny reports whether the tenant has a target in any status, leaving out
+// the entries of filter.ExcludeProgramIDs (scope.TargetRepository).
+func (r *ScopeTargetRepository) HasAny(ctx context.Context, filter scope.TargetFilter) (bool, error) {
+	if filter.TenantID == nil {
+		return false, fmt.Errorf("%w: tenant required", shared.ErrValidation)
+	}
+	var found bool
+	err := r.db.QueryRowContext(ctx, `
+		SELECT EXISTS (SELECT 1 FROM scope_targets
+		WHERE tenant_id = $1
+		  AND (COALESCE(cardinality($2::uuid[]), 0) = 0 OR program_id IS NULL OR NOT (program_id = ANY($2::uuid[]))))`,
+		*filter.TenantID, pq.StringArray(filter.ExcludeProgramIDs)).Scan(&found)
+	if err != nil {
+		return false, fmt.Errorf("failed to check for scope targets: %w", err)
+	}
+	return found, nil
+}
+
 // CountByStatus counts the tenant's targets per stored status, leaving out
 // the entries of filter.ExcludeProgramIDs (scope.TargetRepository).
 func (r *ScopeTargetRepository) CountByStatus(ctx context.Context, filter scope.TargetFilter) (map[scope.Status]int64, error) {

@@ -1,5 +1,5 @@
 import { test, expect } from '../fixtures/authenticated-page'
-import { isFindingsList } from '../helpers/findings-list'
+import { isFindingsList, isInformationalCount } from '../helpers/findings-list'
 
 /**
  * Query mode of the findings search field sends nothing to the server while
@@ -10,10 +10,11 @@ import { isFindingsList } from '../helpers/findings-list'
 
 const WATCHED = /\/api\/v1\/(query\/(parse|values)|findings(\?|$))/
 
-/** "GET /api/v1/findings"; the two requests beside the list that only count have their own names. */
+/** "GET /api/v1/findings"; the requests beside the list that only count have their own names. */
 function named(method: string, url: string): string {
   const { pathname, searchParams } = new URL(url)
   if (searchParams.get('include') === 'practice_counts') return `${method} ${pathname} (practices)`
+  if (isInformationalCount(url)) return `${method} ${pathname} (informational)`
   const count = pathname === '/api/v1/findings' && !isFindingsList(url)
   return `${method} ${pathname}${count ? ' (left out)' : ''}`
 }
@@ -57,6 +58,8 @@ test.describe('Query mode applies on request only', { tag: ['@findings'] }, () =
     expect(lists).toHaveLength(1)
     expect(seen.filter((s) => s.endsWith('(left out)')).length).toBeLessThanOrEqual(1)
     expect(seen.filter((s) => s.endsWith('(practices)')).length).toBeLessThanOrEqual(1)
+    // A new filter has its own informational share, counted once.
+    expect(seen.filter((s) => s.endsWith('(informational)')).length).toBeLessThanOrEqual(1)
     expect(seen.filter((s) => s.includes('/query/values'))).toEqual([])
     console.log(`requests after Enter: ${JSON.stringify(seen)}`)
   })

@@ -84,6 +84,17 @@ func (h *ScopeHandler) hiddenProgramIDs(r *http.Request) ([]string, error) {
 	return out, nil
 }
 
+// ScopeDeclared reports whether the caller's organization has a scope entry
+// they may see, as the total of GET /scope/targets counts it
+// (AttentionScopeReader).
+func (h *ScopeHandler) ScopeDeclared(r *http.Request) (bool, error) {
+	hidden, err := h.hiddenProgramIDs(r)
+	if err != nil {
+		return false, err
+	}
+	return h.service.HasTargets(r.Context(), middleware.MustGetTenantID(r.Context()), hidden)
+}
+
 // withoutUnknownPrograms is the request's context for a scope answer: the
 // entries of a private program the caller does not belong to count as none.
 func (h *ScopeHandler) withoutUnknownPrograms(ctx context.Context, tenantID shared.ID) (context.Context, error) {
