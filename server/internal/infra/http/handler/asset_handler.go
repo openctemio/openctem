@@ -67,6 +67,7 @@ type AssetHandler struct {
 	attentionSuggestions AttentionSuggestionCounter
 	attentionDedup       AttentionDedupCounter
 	attentionModules     AttentionModuleReader
+	attentionScope       AttentionScopeReader
 
 	ownerConfirmation OwnerConfirmationAnswerer
 

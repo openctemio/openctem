@@ -13,6 +13,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	assetdom "github.com/openctemio/openctem/server/pkg/domain/asset"
 	"github.com/openctemio/openctem/server/pkg/domain/assetlist"
+	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/filterspec"
 	"github.com/openctemio/openctem/server/pkg/logger"
@@ -129,5 +130,57 @@ func TestAttentionSummary_Errors(t *testing.T) {
 		h.SetAttentionSources(fakeSuggestions{err: errors.New("boom")}, nil, nil)
 	}); code != http.StatusInternalServerError {
 		t.Errorf("source failure = %d, want 500", code)
+	}
+}
+
+type fakeAttentionScope struct {
+	declared bool
+	err      error
+	asked    *int
+}
+
+func (f fakeAttentionScope) ScopeDeclared(*http.Request) (bool, error) {
+	if f.asked != nil {
+		*f.asked++
+	}
+	return f.declared, f.err
+}
+
+func TestAttentionSummary_ScopeDeclaredOnlyForWhoMayReadScope(t *testing.T) {
+	counts := make([]assetdom.CappedCount, len(assetlist.AttentionReasons)+2)
+	call := func(admin bool, perms []string, s fakeAttentionScope, readable bool) map[string]any {
+		t.Helper()
+		h := NewAssetHandler(assetapp.NewAssetService(&facetRepo{counts: counts}, logger.NewNop()), nil, logger.NewNop())
+		h.SetAttentionSources(nil, nil, fakeModules{readable: readable})
+		h.SetAttentionScope(s)
+		ctx := context.WithValue(context.Background(), middleware.TenantIDKey, shared.NewID().String())
+		ctx = context.WithValue(ctx, middleware.IsAdminKey, admin)
+		ctx = context.WithValue(ctx, middleware.PermissionsKey, perms)
+		req := httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/v1/assets/attention/summary", nil)
+		rec := httptest.NewRecorder()
+		h.AttentionSummary(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
+		}
+		var out map[string]any
+		_ = json.Unmarshal(rec.Body.Bytes(), &out)
+		return out
+	}
+	read := []string{permission.AssetsRead.String(), permission.ScopeRead.String()}
+
+	for _, want := range []bool{true, false} {
+		if got, ok := call(false, read, fakeAttentionScope{declared: want}, true)["scope_declared"]; !ok || got != want {
+			t.Errorf("scope_declared = %v (sent %v), want %v", got, ok, want)
+		}
+	}
+	asked := 0
+	if v, ok := call(false, []string{permission.AssetsRead.String()}, fakeAttentionScope{declared: true, asked: &asked}, true)["scope_declared"]; ok || asked != 0 {
+		t.Errorf("without scope:read: scope_declared = %v, asked %d", v, asked)
+	}
+	if v, ok := call(true, nil, fakeAttentionScope{declared: true, asked: &asked}, false)["scope_declared"]; ok || asked != 0 {
+		t.Errorf("with the scope module off: scope_declared = %v, asked %d", v, asked)
+	}
+	if v, ok := call(true, nil, fakeAttentionScope{err: errors.New("boom")}, true)["scope_declared"]; ok {
+		t.Errorf("on an error: scope_declared = %v", v)
 	}
 }

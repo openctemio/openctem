@@ -23,6 +23,9 @@ import (
 // oneTargetRepo serves a single scope target (GetByID, tenant-checked).
 type oneTargetRepo struct{ t *scopedom.Target }
 
+func (r oneTargetRepo) HasAny(context.Context, scopedom.TargetFilter) (bool, error) {
+	return true, nil
+}
 func (r oneTargetRepo) Create(context.Context, *scopedom.Target) error { return nil }
 func (r oneTargetRepo) GetByID(_ context.Context, tenantID, id shared.ID) (*scopedom.Target, error) {
 	if r.t.TenantID() != tenantID || r.t.ID() != id {

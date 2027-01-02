@@ -128,7 +128,10 @@ export function CampaignList() {
   const searchTerm = useSearchQuery(search).term
   const [pagination, setPagination] = useState({ pageIndex: 0, pageSize: 25 })
   const [createOpen, setCreateOpen] = useState(false)
-  const firstPage = useCallback(() => setPagination((p) => ({ ...p, pageIndex: 0 })), [])
+  const firstPage = useCallback(
+    () => setPagination((p) => ({ ...p, pageIndex: 0 })),
+    [setPagination]
+  )
 
   // A type key is kept only when it belongs to the chosen kind.
   const type =
@@ -144,9 +147,21 @@ export function CampaignList() {
     page: pagination.pageIndex + 1,
     perPage: pagination.pageSize,
   })
-  const counts = useCampaignTabCounts(filters, tab, data?.total)
+  // Active was read as a list and found empty before another tab opened by
+  // itself: its count is not asked for again, for the same filters.
+  const filtersKey = JSON.stringify(filters)
+  const [emptyActiveFor, setEmptyActiveFor] = useState<string>()
+  const counts = useCampaignTabCounts(
+    filters,
+    tab,
+    data?.total,
+    !named && emptyActiveFor === filtersKey ? { active: 0 } : undefined
+  )
   const firstWithItems = named || picked ? undefined : firstTabWithCampaigns(counts)
-  if (firstWithItems) setPicked(firstWithItems)
+  if (firstWithItems) {
+    setPicked(firstWithItems)
+    if (firstWithItems !== 'active' && counts.active === 0) setEmptyActiveFor(filtersKey)
+  }
   // Until it is known which tab opens, none claims to be empty.
   const undecided = !named && !picked && !firstWithItems && data?.total === 0
   const rows = useMemo(() => data?.data ?? [], [data])
