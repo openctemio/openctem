@@ -224,7 +224,7 @@ type countedConn struct {
 
 func (c countedConn) QueryContext(ctx context.Context, q string, args []driver.NamedValue) (driver.Rows, error) {
 	c.n.Add(1)
-	if strings.HasPrefix(q, "WITH m AS") {
+	if strings.Contains(q, "AS asset_name") {
 		c.last.runs.Add(1)
 		c.last.text, c.last.args = q, nil
 		for _, a := range args {
@@ -276,6 +276,21 @@ func TestRemediationTaskPlace_OneQueryPerPage(t *testing.T) {
 	// The other statement resolves what the reader may see: once for a page,
 	// never once for a task.
 	assert.LessOrEqual(t, with-without, int64(2))
+
+	// The members are read and grouped once. Two reads of a materialized set
+	// joined by task cost tasks x findings whenever the planner has no
+	// statistics and expects one row.
+	plain, err := r.db.QueryContext(context.Background(), "EXPLAIN "+last.text, last.args...)
+	require.NoError(t, err)
+	defer func() { _ = plain.Close() }()
+	var plan strings.Builder
+	for plain.Next() {
+		var line string
+		require.NoError(t, plain.Scan(&line))
+		plan.WriteString(line + "\n")
+	}
+	require.NoError(t, plain.Err())
+	assert.NotContains(t, plan.String(), "CTE Scan", plan.String())
 
 	r.exec(`ANALYZE findings`)
 	r.exec(`ANALYZE remediation_task_members`)
