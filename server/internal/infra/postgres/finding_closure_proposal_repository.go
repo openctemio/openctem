@@ -218,7 +218,7 @@ func (r *FindingRepository) ListClosureProposals(ctx context.Context, tenantID s
 	args = append(args, page.Limit(), page.Offset())
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT p.id::text, p.finding_id::text, p.method, p.evidence, p.proposed_at, p.evidence_at,
-			COALESCE(NULLIF(f.title, ''), LEFT(f.message, 300), ''), LOWER(f.severity::text), f.status, COALESCE(f.tool_name, ''),
+			COALESCE(NULLIF(f.title, ''), `+findingMessageSQL+`, ''), LOWER(f.severity::text), f.status, COALESCE(f.tool_name, ''),
 			COALESCE(f.asset_id::text, ''), COALESCE(a.name, ''), COALESCE(f.priority_class, ''), COALESCE(f.is_in_kev, false)`+
 		where+fmt.Sprintf(`
 		ORDER BY CASE LOWER(f.severity::text) WHEN 'critical' THEN 1 WHEN 'high' THEN 2 WHEN 'medium' THEN 3 WHEN 'low' THEN 4 ELSE 5 END,
@@ -470,7 +470,7 @@ func (r *FindingRepository) ListRecentlyAutoClosed(ctx context.Context, tenantID
 	}
 	args = append(args, page.Limit(), page.Offset())
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT f.id::text, COALESCE(NULLIF(f.title, ''), LEFT(f.message, 300), ''), LOWER(f.severity::text), COALESCE(f.tool_name, ''), COALESCE(f.asset_id::text, ''),
+		SELECT f.id::text, COALESCE(NULLIF(f.title, ''), `+findingMessageSQL+`, ''), LOWER(f.severity::text), COALESCE(f.tool_name, ''), COALESCE(f.asset_id::text, ''),
 			COALESCE(a.name, ''), COALESCE(f.verification, ''), f.resolved_at,
 			COALESCE((SELECT fa.changes FROM finding_activities fa
 				WHERE fa.tenant_id = f.tenant_id AND fa.finding_id = f.id AND fa.activity_type = 'auto_resolved'
