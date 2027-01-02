@@ -741,6 +741,13 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 			log.With("controller", "member-access-expiry")))
 	}
 
+	// The end of compensating controls lowering priority: notices, then the
+	// open findings are queued once.
+	if svc.ControlLowering != nil {
+		w.ControllerManager.Register(controller.NewControlLoweringController(svc.ControlLowering,
+			log.With("controller", "control-lowering")))
+	}
+
 	// API keys that expire within a week: their holder is told once.
 	if svc.APIKey != nil {
 		w.ControllerManager.Register(controller.NewAPIKeyExpiryNoticeController(svc.APIKey, time.Hour, 200,

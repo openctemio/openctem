@@ -140,7 +140,7 @@
   "confirm.contentApproval.title": "Switch approval off?",
   "confirm.continue": "Continue",
   "confirm.control.deleteButton": "Delete control",
-  "confirm.control.deleteDesc": "The control and its links to assets are removed, so findings on those assets are no longer held down by it and their priority rises again.",
+  "confirm.control.deleteDesc": "The control and its asset links are removed, so those risk scores are no longer lowered.",
   "confirm.control.deleteTitle": "Delete the control \"{name}\"?",
   "confirm.credential.deleteDesc": "Template sources that use it can no longer authenticate. The secret cannot be recovered. This cannot be undone.",
   "confirm.credential.deleteTitle": "Delete the credential {name}?",

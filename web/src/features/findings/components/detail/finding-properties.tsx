@@ -27,6 +27,7 @@ import {
 import { maskedFindingLocation } from '@/features/findings/lib/finding-location'
 import { RelativeTime } from '@/features/shared/components/relative-time'
 import { isBreach, slaCountdown, slaCountdownText } from '@/features/sla/lib/sla'
+import { useOrgTimeZone } from '@/features/sla/lib/org-time-zone'
 import { cn } from '@/lib/utils'
 import type { FindingDetail } from '../../types'
 import type { FindingTriage } from '../../hooks/use-finding-triage'
@@ -55,11 +56,11 @@ import { formatDate as localeFormatDate } from '@/lib/app-locale'
 
 const CLOSED = new Set<string>(findingStatusesInCategory('closed'))
 
-function formatDate(iso: string | undefined, _locale: string): string {
+function formatDate(iso: string | undefined, _locale: string, timeZone?: string): string {
   if (!iso) return ''
   const d = new Date(iso)
   if (isNaN(d.getTime())) return ''
-  return localeFormatDate(d, { month: 'short', day: 'numeric', year: 'numeric' })
+  return localeFormatDate(d, { month: 'short', day: 'numeric', year: 'numeric', timeZone })
 }
 
 /** The date, and under it the time left or past due in the words of the findings list. */
@@ -76,13 +77,14 @@ export function SlaDue({
   kevCapped?: boolean
 }) {
   const { t, locale } = useTranslation()
+  const timeZone = useOrgTimeZone()
   if (!deadline)
     return <span className="text-muted-foreground">{t('findings.properties.noSla', 'No SLA')}</span>
-  const c = slaCountdown(deadline)
+  const c = slaCountdown(deadline, Date.now(), timeZone)
   const late = c?.overdue === true
   return (
     <span>
-      <span className="tabular-nums">{formatDate(deadline, locale)}</span>
+      <span className="tabular-nums">{formatDate(deadline, locale, timeZone)}</span>
       {c && !closed && (
         <span
           className={cn(

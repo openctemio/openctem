@@ -44,6 +44,7 @@ vi.mock('swr', async (orig) => ({
 }))
 vi.mock('@/lib/api/client', () => ({ get: vi.fn(), post: vi.fn(), del: vi.fn(), patch: vi.fn() }))
 vi.mock('@/lib/permissions', () => ({
+  useHasPermission: () => false,
   Can: ({ children }: { children: React.ReactNode }) => children,
   Permission: { CompensatingControlsWrite: 'x', PentestWrite: 'y' },
 }))

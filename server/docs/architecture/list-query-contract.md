@@ -99,7 +99,7 @@ the named views only; unknown keys are ignored. When counting runs past its
 | `accepted_expiring` | `status=accepted&acceptance_expires_at_lte=P30D` |
 | `closed` | `state=closed` (fixed and dispositioned) |
 | `my_team` | `state=open&related_to=my_team` (+ `&informational=false`) |
-| `my_due_soon` | `state=open&related_to=me&sla_deadline_lte=P3D` (+ `&informational=false`) |
+| `my_due_soon` | `state=open&status_not=fix_applied&related_to=me&sla_deadline_lte=P3D` (+ `&informational=false`) |
 | `my_accepted_expiring` | `status=accepted&acceptance_expires_at_lte=P30D&related_to=me` |
 | `actionable` | `state=open&priority_class=P0,P1` |
 | `known_exploited` | `state=open&is_in_kev=true` |

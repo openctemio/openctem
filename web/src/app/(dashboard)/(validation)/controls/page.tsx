@@ -48,6 +48,7 @@ import {
 } from '@/features/shared/components/forms/field-error'
 import { LinkAssetsDialog } from '@/features/controls/components/link-assets-dialog'
 import { LinkFindingsDialog } from '@/features/controls/components/link-findings-dialog'
+import { LoweringNotice } from '@/features/controls/components/lowering-notice'
 import {
   CONTROL_TYPES,
   MAX_REDUCTION_PERCENT,
@@ -105,7 +106,7 @@ export default function CompensatingControlsPage() {
   const { t } = useTranslation()
   const capDetail = t(
     'validation.controls.capDetail',
-    'From 25 percent, findings on the linked assets rank one level lower; known exploited ones stay at P1 or above. The risk score of those assets drops by up to this percentage, 75 at most.'
+    'Lowers the asset risk score by up to this percentage, 75 at most. Does not change priority.'
   )
   const {
     data: response,
@@ -176,7 +177,7 @@ export default function CompensatingControlsPage() {
       toast.success(
         t(
           'validation.controls.created',
-          'Compensating control created. Link assets to make it reduce their priority.'
+          'Compensating control created. Link assets to lower their risk score.'
         )
       )
       setIsCreateOpen(false)
@@ -203,7 +204,7 @@ export default function CompensatingControlsPage() {
         testResult === 'fail'
           ? t(
               'validation.controls.testRecordedFail',
-              'Test result recorded. A failed control is deactivated and stops reducing priority.'
+              'Test result recorded. A failed control is deactivated and stops lowering the risk score.'
             )
           : t('validation.controls.testRecorded', 'Test result recorded')
       )
@@ -419,7 +420,7 @@ export default function CompensatingControlsPage() {
             title={t('validation.controls.title', 'Compensating controls')}
             description={t(
               'validation.controls.description',
-              'Controls that hold down the priority of findings on the assets they protect.'
+              'Controls that lower the risk score of the assets they protect.'
             )}
           >
             <Can permission={Permission.CompensatingControlsWrite}>
@@ -429,6 +430,8 @@ export default function CompensatingControlsPage() {
               </Button>
             </Can>
           </PageHeader>
+
+          <LoweringNotice />
 
           {isLoading ? (
             <div className="space-y-2">
@@ -468,7 +471,7 @@ export default function CompensatingControlsPage() {
             <DialogDescription>
               {t(
                 'validation.controls.createDesc',
-                'Add a control that reduces finding risk scores.'
+                'Add a control that lowers the asset risk score.'
               )}
             </DialogDescription>
           </DialogHeader>
@@ -617,7 +620,7 @@ export default function CompensatingControlsPage() {
                 <p className="text-muted-foreground text-xs">
                   {t(
                     'validation.controls.failHint',
-                    'Recording a failure deactivates this control. It will stop reducing the priority of findings on its linked assets.'
+                    'A failed control is deactivated and no longer lowers asset risk scores.'
                   )}
                 </p>
               )}
@@ -658,7 +661,7 @@ export default function CompensatingControlsPage() {
         })}
         desc={t(
           'confirm.control.deleteDesc',
-          'The control and its links to assets are removed, so findings on those assets are no longer held down by it and their priority rises again.'
+          'The control and its asset links are removed, so those risk scores are no longer lowered.'
         )}
         typeToConfirm={
           deleteControl ? confirmName(deleteControl.name, deleteControl.id) : undefined

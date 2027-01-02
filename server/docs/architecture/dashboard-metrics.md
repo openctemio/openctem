@@ -46,7 +46,7 @@ leave held findings out, as the row does.
 | `findings.total` | open findings |
 | `findings.by_severity` | open findings by severity (sums to `total`) |
 | `findings.by_status` | published findings by status (all statuses) |
-| `findings.overdue` | open findings with `sla_status` exceeded or overdue, informational ones included |
+| `findings.overdue` | open findings [past their deadline](sla-escalation.md#overdue-follows-the-date), informational ones included |
 | `findings.open` | the [open block](#the-open-block); its `overdue` equals the executive summary's `sla_breached` |
 
 ### Dashboard widgets
@@ -67,7 +67,7 @@ the figure.
 | `p3_open` | open findings of class P3, informational ones included, unclassified ones not. To be removed: read `p3_work` |
 | `p3_work` | open work of class P3 or of no class, so `p0_open`, `p1_open`, `p2_open` and `p3_work` add up to `open.work` |
 | `new_work`, `resolved_work` | `findings_new_period` and `findings_resolved_period` without informational findings |
-| `sla_breached` | open work with `sla_status` exceeded or overdue; informational findings past the deadline are `open.informational_overdue` |
+| `sla_breached` | open work [past its deadline](sla-escalation.md#overdue-follows-the-date); informational findings past the deadline are `open.informational_overdue` |
 | `risk_score_current` | average `risk_score` of the scored assets (above 0) in view; 0 when none is scored but at least one was scanned; null when no asset was scanned yet |
 | `risk_score_change` | `risk_score_current` minus the oldest daily snapshot of the period; null when either is missing, and for a viewer with a data scope (snapshots are organization-wide) |
 | `regression_rate_pct` | findings reopened in the period per remediated finding; null when none was ever remediated |

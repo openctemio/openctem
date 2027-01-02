@@ -77,6 +77,8 @@ internal/infra/postgres/component_repository.go:listPackageVulnerabilities	count
 internal/infra/postgres/component_repository.go:listVersions	counts through packageVulnCond, which leaves them out
 internal/infra/postgres/component_repository.go:packagesCTE	counts through packageVulnCond, which leaves them out
 internal/infra/postgres/component_repository.go:usageSelect	counts through packageVulnCond, which leaves them out
+internal/infra/postgres/control_lowering_repository.go:secretOnControlledAssetSQL	keeps records: matches or changes findings by key, shows and counts none
+internal/infra/postgres/finding_control_lowering.go:openOnControlledAssetIDsSQL	keeps records: ids for the counts of the notice period, which cover the findings the apply reclassifies
 internal/infra/postgres/credential_fingerprint_rekey.go:CountLeakedCredentialFingerprintsToRekey	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/credential_fingerprint_rekey.go:selectCredentialFingerprintsOld	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/credential_fingerprint_rekey.go:selectCredentialFingerprintsTenant	keeps records: matches or changes findings by key, shows and counts none

@@ -182,7 +182,7 @@ func cveListStatement(q vulnerability.CVEListQuery) (string, []any, pagination.P
 
 	scoped := "FROM findings WHERE (" + w.SQL + ") AND findings.cve_id IS NOT NULL"
 	open := vulnerability.OpenStatusSQL("findings.status")
-	pastSLA := "findings.sla_status IN ('overdue', 'exceeded')"
+	pastSLA := vulnerability.PastDueSQL("findings.")
 	fix := vulnerability.FindingFixKnownSQL("findings")
 	rowFix, aggFix, hasFix := sqlFalse, sqlFalse, sqlFalse // read for the page only, unless the filter needs it
 	if o.HasFix != nil {
@@ -201,7 +201,7 @@ func cveListStatement(q vulnerability.CVEListQuery) (string, []any, pagination.P
 		once = `once AS MATERIALIZED (
 		SELECT findings.cve_id, findings.asset_id, findings.status, findings.priority_class, findings.severity,
 			findings.cvss_score, findings.epss_score, findings.is_in_kev, findings.exploit_available,
-			findings.sla_status, findings.first_detected_at, findings.last_seen_at, ` + rowFix + ` AS f_fix
+			findings.sla_status, findings.sla_deadline, findings.first_detected_at, findings.last_seen_at, ` + rowFix + ` AS f_fix
 		` + scoped + `
 	),`
 		source = "FROM once findings"

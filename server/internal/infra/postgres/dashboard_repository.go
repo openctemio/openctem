@@ -203,7 +203,7 @@ func (r *DashboardRepository) GetAllStats(ctx context.Context, tenantID shared.I
 			SELECT GROUPING(severity) AS g_sev, GROUPING(status) AS g_status,
 				severity, status, COUNT(*) AS cnt,
 				COUNT(*) FILTER (WHERE `+vulnerability.OpenStatusSQL("status")+` AND `+vulnerability.NotHeldSQL("verification_state")+`) AS open_cnt,
-				COUNT(*) FILTER (WHERE `+vulnerability.OpenStatusSQL("status")+` AND `+vulnerability.NotHeldSQL("verification_state")+` AND sla_status IN ('exceeded','overdue')) AS overdue_cnt
+				COUNT(*) FILTER (WHERE `+vulnerability.OpenStatusSQL("status")+` AND `+vulnerability.NotHeldSQL("verification_state")+` AND `+vulnerability.PastDueSQL("")+`) AS overdue_cnt
 			FROM findings
 			WHERE tenant_id = $1 AND status NOT IN ('draft', 'in_review') AND NOT branch_only AND NOT asset_out_of_scope`+findingExcl(ctx, "asset_id")+` AND `+findingIn+`
 			GROUP BY GROUPING SETS ((severity), (status), ())

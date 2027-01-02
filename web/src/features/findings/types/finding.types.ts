@@ -222,7 +222,7 @@ export const PRIORITY_CLASS_CONFIG: Record<
 > = {
   P0: { label: 'P0', description: 'Immediate — actively exploited, reachable' },
   P1: { label: 'P1', description: 'Urgent — high exploit probability, reachable' },
-  P2: { label: 'P2', description: 'Scheduled — moderate risk or compensating controls' },
+  P2: { label: 'P2', description: 'Scheduled, moderate risk' },
   P3: { label: 'P3', description: 'Track — low risk, fix opportunistically' },
 }
 

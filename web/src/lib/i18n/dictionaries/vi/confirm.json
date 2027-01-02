@@ -140,7 +140,7 @@
   "confirm.contentApproval.title": "Tắt phê duyệt?",
   "confirm.continue": "Tiếp tục",
   "confirm.control.deleteButton": "Xóa biện pháp kiểm soát",
-  "confirm.control.deleteDesc": "Biện pháp kiểm soát và các liên kết tới tài sản bị xóa, nên các phát hiện trên những tài sản đó không còn bị hạ mức ưu tiên bởi nó và mức ưu tiên tăng trở lại.",
+  "confirm.control.deleteDesc": "Biện pháp và liên kết của nó với tài sản sẽ bị xóa, nên điểm rủi ro của các tài sản đó không còn được nó làm giảm.",
   "confirm.control.deleteTitle": "Xóa biện pháp kiểm soát \"{name}\"?",
   "confirm.credential.deleteDesc": "Các nguồn mẫu dùng nó không thể xác thực nữa. Bí mật không thể khôi phục. Không thể hoàn tác.",
   "confirm.credential.deleteTitle": "Xóa thông tin xác thực {name}?",

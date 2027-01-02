@@ -145,13 +145,31 @@ findings they can see are past their deadline: at most one notice a day, with
 or without a notification channel. See
 [overdue-notices](../specs/overdue-notices.md).
 
-## Held findings and ticket dates
+## Overdue follows the date
 
-A held finding is not written by the job. When its deadline has passed, the API, the MCP tools and ticket
-fields report it as `overdue`; the stored `sla_status` is unchanged.
+An open finding whose deadline has passed is overdue from that instant, on the database clock, whatever word is
+stored. An open finding whose deadline was moved ahead is no longer overdue from that instant. A fixed-late
+finding (`exceeded`) keeps its word, as does every closed finding.
 
-Dates written into tickets (Jira and mapped ticket fields) are calendar dates in the organization's time zone
-(general settings), UTC when none is set.
+One condition says this for every read: `vulnerability.OverdueSQL`, `SLAStatusSQL` and `PastDueSQL`
+(`pkg/domain/vulnerability/overdue.go`), and `Finding.ReportedSLAStatus` for one finding. The findings list and
+its `sla_status` filter, the SLA breakdown, the finding statistics, the open-findings figures, the dashboard and
+executive summary, the CVE list, the affected assets of a vulnerability, the daily risk snapshot, the API, the
+MCP tools and ticket fields use it. `TestOverdue_NoQueryReadsTheStoredWord` refuses a query that compares the
+stored word itself.
+
+The job still writes the word (held and out-of-scope findings excepted): it is what announces a breach, once.
+The precomputed dashboard facts count by the stored word, so a widget built on them can be behind the list: up
+to the job interval (15 minutes) plus the facts refresh (dirty rows every 30 seconds), longer while more than
+20,000 breaches wait for the job. Held findings are never marked by the job and the facts leave them out.
+
+## Days and dates
+
+A date without a time in a deadline filter (`sla_deadline_gte=2027-01-10`) is a day of the organization's time
+zone (general settings), UTC when none is set; a value with a time is used as given. The web console counts the
+days left or late in that zone when the deadline is two days or more away, and counts hours below that.
+
+Dates written into tickets (Jira and mapped ticket fields) are calendar dates in the same time zone.
 
 ## Security
 

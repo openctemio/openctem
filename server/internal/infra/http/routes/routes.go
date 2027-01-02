@@ -107,16 +107,18 @@ type Handlers struct {
 	// DashboardFacts serves "Rebuild dashboard data" (organization and
 	// console); nil if not initialized.
 	DashboardFacts *handler.DashboardFactsHandler
-	SavedView      *handler.SavedViewHandler   // nil if not initialized - saved list views (D15, RFC-048)
-	NavPin         *handler.NavPinHandler      // nil if not initialized - the caller's sidebar pins
-	Inbox          *handler.InboxHandler       // nil if not initialized - the caller's Inbox counts
-	Audit          *handler.AuditHandler       // nil if not initialized (no database)
-	Branch         *handler.BranchHandler      // nil if not initialized (no database)
-	SLA            *handler.SLAHandler         // nil if not initialized (no database)
-	Integration    *handler.IntegrationHandler // nil if not initialized (no database)
-	DefectDojo     *handler.DefectDojoHandler  // nil if not initialized / no DefectDojo sync
-	AssetGroup     *handler.AssetGroupHandler  // nil if not initialized (no database)
-	Scope          *handler.ScopeHandler       // nil if not initialized (no database)
+	SavedView      *handler.SavedViewHandler // nil if not initialized - saved list views (D15, RFC-048)
+	NavPin         *handler.NavPinHandler    // nil if not initialized - the caller's sidebar pins
+	Inbox          *handler.InboxHandler     // nil if not initialized - the caller's Inbox counts
+	Audit          *handler.AuditHandler     // nil if not initialized (no database)
+	Branch         *handler.BranchHandler    // nil if not initialized (no database)
+	SLA            *handler.SLAHandler       // nil if not initialized (no database)
+	// ControlLowering is the notice period of compensating controls.
+	ControlLowering *handler.ControlLoweringHandler
+	Integration     *handler.IntegrationHandler // nil if not initialized (no database)
+	DefectDojo      *handler.DefectDojoHandler  // nil if not initialized / no DefectDojo sync
+	AssetGroup      *handler.AssetGroupHandler  // nil if not initialized (no database)
+	Scope           *handler.ScopeHandler       // nil if not initialized (no database)
 	// BountyProgram serves bug-bounty programs (RFC-065); nil without a database.
 	BountyProgram *handler.BountyProgramHandler
 	// ScopeLetter serves authorization letters (RFC-065 §13).
@@ -955,7 +957,7 @@ func Register(
 
 	// SLA Policy routes (tenant from JWT token)
 	if h.SLA != nil {
-		registerSLARoutes(router, h.SLA, authMiddleware, userSync)
+		registerSLARoutes(router, h.SLA, h.ControlLowering, authMiddleware, userSync)
 	}
 
 	// Pentest Campaign Management routes (tenant from JWT token)

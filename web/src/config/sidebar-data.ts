@@ -436,7 +436,7 @@ const coreSidebarData: SidebarData = {
           module: 'business_services',
         },
         {
-          // Compensating controls lower a finding's priority, so they sit with
+          // Compensating controls lower an asset's risk score, so they sit with
           // the other prioritization levers (was under Validation).
           title: 'Compensating controls',
           url: '/controls',
