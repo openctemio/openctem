@@ -115,12 +115,12 @@ type BulkRemediationTaskResult struct {
 }
 
 // bulkChangeFields are the fields a bulk change may carry besides tasks.
-var bulkChangeFields = []string{"assignee_user_id", fieldAssigneeGroupID, "deadline", "hold", "note", fieldConfirmOwnerAccess}
+var bulkChangeFields = []string{fieldAssigneeUserID, fieldAssigneeGroupID, "deadline", "hold", "note", fieldConfirmOwnerAccess}
 
 func parseBulkTasks(raw map[string]json.RawMessage) (remediationapp.BulkUpdateTasksInput, string) {
 	var in remediationapp.BulkUpdateTasksInput
 	var refs []BulkRemediationTaskRef
-	if v, ok := raw["tasks"]; !ok || json.Unmarshal(v, &refs) != nil || len(refs) == 0 {
+	if v, ok := raw[fieldTasks]; !ok || json.Unmarshal(v, &refs) != nil || len(refs) == 0 {
 		return in, "tasks must list at least one task with its version"
 	}
 	if len(refs) > remediationapp.MaxBulkTasks {
@@ -140,7 +140,7 @@ func parseBulkTasks(raw map[string]json.RawMessage) (remediationapp.BulkUpdateTa
 	}
 	changes := false
 	for k := range raw {
-		if k == "tasks" {
+		if k == fieldTasks {
 			continue
 		}
 		if !slices.Contains(bulkChangeFields, k) {
@@ -182,7 +182,7 @@ func (h *RemediationTaskHandler) BulkUpdate(w http.ResponseWriter, r *http.Reque
 		apierror.BadRequest(msg).WriteJSON(w)
 		return
 	}
-	delete(raw, "tasks")
+	delete(raw, fieldTasks)
 	change, err := parseTaskUpdate(raw)
 	if err != nil {
 		h.handleError(w, err)

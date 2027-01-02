@@ -517,7 +517,7 @@ func (h *RemediationTaskHandler) Create(w http.ResponseWriter, r *http.Request) 
 		val   string
 		dst   **shared.ID
 	}{
-		{"action_id", req.ActionID, &in.ActionID}, {"assignee_user_id", req.AssigneeUserID, &in.AssigneeUserID},
+		{"action_id", req.ActionID, &in.ActionID}, {fieldAssigneeUserID, req.AssigneeUserID, &in.AssigneeUserID},
 		{fieldAssigneeGroupID, req.AssigneeGroupID, &in.AssigneeGroupID}, {"campaign_id", req.CampaignID, &in.CampaignID},
 	} {
 		if *p.dst, err = parseOptID(p.field, p.val); err != nil {
@@ -697,7 +697,7 @@ func flagOf(raw map[string]json.RawMessage, name string) bool {
 }
 
 var taskUpdateFields = map[string]bool{
-	"version": true, "title": true, "description": true, "assignee_user_id": true, fieldAssigneeGroupID: true,
+	"version": true, "title": true, fieldDescription: true, fieldAssigneeUserID: true, fieldAssigneeGroupID: true,
 	"deadline": true, "campaign_id": true, "hold": true, "cancel": true, "note": true,
 	fieldConfirmOwnerAccess: true, "confirm_new": true,
 }
@@ -752,7 +752,7 @@ func parseTaskUpdate(raw map[string]json.RawMessage) (remediationapp.UpdateTaskI
 		}
 		return &p, nil
 	}
-	if in.AssigneeUserID, err = nullableID("assignee_user_id"); err != nil {
+	if in.AssigneeUserID, err = nullableID(fieldAssigneeUserID); err != nil {
 		return in, err
 	}
 	if in.AssigneeGroupID, err = nullableID(fieldAssigneeGroupID); err != nil {
@@ -1013,6 +1013,7 @@ func (h *RemediationTaskHandler) auditContext(r *http.Request) audit.AuditContex
 // Request fields named in more than one place.
 const (
 	fieldAssigneeGroupID    = "assignee_group_id"
+	fieldAssigneeUserID     = "assignee_user_id"
 	fieldConfirmOwnerAccess = "confirm_owner_access"
 )
 
@@ -1042,7 +1043,7 @@ func (h *RemediationTaskHandler) handleError(w http.ResponseWriter, err error) {
 		details := map[string]any{"missing_findings": oe.MissingFindings, "missing_assets": oe.MissingAssets}
 		var bulk *remediationapp.BulkOwnerAccessError
 		if errors.As(err, &bulk) {
-			message, details["tasks"] = bulk.Error(), bulk.Tasks
+			message, details[fieldTasks] = bulk.Error(), bulk.Tasks
 		}
 		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"code": code, "message": message, "details": details})
 		return

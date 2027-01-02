@@ -662,7 +662,7 @@ func tasksAnswer(tasks []savedTask, preview bool) map[string]any {
 	default:
 		state, say = answerRefused, sayNotDone+"No task was saved. Each task says why."
 	}
-	return answered(map[string]any{"tasks": tasks}, state, say)
+	return answered(map[string]any{fieldTasks: tasks}, state, say)
 }
 
 // requestClaim takes the request_id of a call. replay is the answer to give
