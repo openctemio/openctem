@@ -32,6 +32,13 @@ func (r *ControlLoweringRepository) ControlLoweringEndsAt(ctx context.Context, t
 	return s.EndsAt, err
 }
 
+// ControlLoweringDue reports that the notice period has ended and the open
+// findings are not queued yet.
+func (r *ControlLoweringRepository) ControlLoweringDue(ctx context.Context, tenantID shared.ID) (bool, error) {
+	s, err := r.State(ctx, tenantID)
+	return s.EndsAt != nil && s.AppliedAt == nil && !time.Now().Before(*s.EndsAt), err
+}
+
 // State reads the organization's notice period.
 func (r *ControlLoweringRepository) State(ctx context.Context, tenantID shared.ID) (controllowering.State, error) {
 	var ends, applied sql.NullTime

@@ -203,3 +203,26 @@ func TestControlLowering_Claims_DB(t *testing.T) {
 		}
 	}
 }
+
+// Due means the date has passed and nothing is queued yet.
+func TestControlLowering_Due_DB(t *testing.T) {
+	db := controlLoweringDB(t)
+	repo := NewControlLoweringRepository(db)
+	ctx := context.Background()
+	id := seedControlled(t, db, 0.5, "pass", "vulnerability")
+	check := func(step string, want bool) {
+		t.Helper()
+		due, err := repo.ControlLoweringDue(ctx, id)
+		if err != nil || due != want {
+			t.Fatalf("%s: due = %v (%v), want %v", step, due, err, want)
+		}
+	}
+	setEnds(t, db, id, time.Now().Add(time.Hour))
+	check("in the notice period", false)
+	setEnds(t, db, id, time.Now().Add(-time.Minute))
+	check("end date passed", true)
+	if applied, err := repo.Apply(ctx, id, time.Now().UTC(), false); err != nil || !applied {
+		t.Fatalf("apply: %v %v", applied, err)
+	}
+	check("applied", false)
+}

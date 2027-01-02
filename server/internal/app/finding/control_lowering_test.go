@@ -18,10 +18,16 @@ var testTenant = shared.NewID()
 type stubLoweringDates struct {
 	ends *time.Time
 	err  error
+	// applied: the job has queued the organization's findings.
+	applied bool
 }
 
 func (s stubLoweringDates) ControlLoweringEndsAt(context.Context, shared.ID) (*time.Time, error) {
 	return s.ends, s.err
+}
+
+func (s stubLoweringDates) ControlLoweringDue(context.Context, shared.ID) (bool, error) {
+	return !s.applied && s.ends != nil && !time.Now().Before(*s.ends), s.err
 }
 
 func loweringUntil(d time.Duration) stubLoweringDates {
@@ -133,5 +139,59 @@ func TestControlLoweringTally_NothingOverdueAtOnce(t *testing.T) {
 	}
 	if out.Raised != 3 || out.ToP1 != 3 || out.DeadlinesCloser != 1 || out.OverdueAtOnce != 0 || out.DueWithin7Days != 1 {
 		t.Fatalf("impact %+v", *out)
+	}
+}
+
+// After the end date and before the job has queued the findings, a recompute
+// already counts as the control rule's; before it and once applied it does not.
+func TestControl_RecomputeBetweenTheEndDateAndTheApply(t *testing.T) {
+	past, future := loweringUntil(-time.Minute), loweringUntil(time.Hour)
+	applied := loweringUntil(-time.Minute)
+	applied.applied = true
+	unreadable := loweringUntil(-time.Minute)
+	unreadable.err = errors.New("down")
+	for name, tc := range map[string]struct {
+		dates ControlLoweringDates
+		want  bool
+	}{
+		"end date passed, not applied": {past, true},
+		"in the notice period":         {future, false},
+		"applied":                      {applied, false},
+		"no notice period":             {stubLoweringDates{}, false},
+		"date not readable":            {unreadable, false},
+	} {
+		svc := NewPriorityClassificationService(nil, nil, nil, nil, stubRuleRepo{}, &recordingAudit{}, logger.NewNop())
+		svc.SetControlLoweringDates(tc.dates)
+		got := scoring.ControlRuleFrom(svc.ControlRuleContext(context.Background(), testTenant))
+		if got != tc.want {
+			t.Errorf("%s: control rule recompute = %v, want %v", name, got, tc.want)
+		}
+	}
+}
+
+type ctxSLA struct{ control []bool }
+
+func (s *ctxSLA) ApplyBatch(ctx context.Context, _ shared.ID, _ []*vulnerability.Finding) error {
+	s.control = append(s.control, scoring.ControlRuleFrom(ctx))
+	return nil
+}
+
+// A severity change recomputes an existing finding too, so the same gap
+// applies to it.
+func TestControl_SeverityRecomputeAfterTheEndDate(t *testing.T) {
+	f, a := criticalReachableFinding(t, testTenant)
+	f.SetPriorityClassification(vulnerability.PriorityP2, "old")
+	events := &recordingPublisher{}
+	cls := NewPriorityClassificationService(nil, nil, nil, nil, stubRuleRepo{}, &recordingAudit{}, logger.NewNop())
+	cls.SetControlLookup(&stubControlLookup{assetID: a.ID(), reduction: 0.5})
+	cls.SetControlLoweringDates(loweringUntil(-time.Minute))
+	cls.SetChangePublisher(events)
+	sla := &ctxSLA{}
+	svc := &VulnerabilityService{priorityClassifier: cls, slaApplier: sla, assetRepo: oneAsset{a: a}, logger: logger.NewNop()}
+
+	svc.recomputePriority(context.Background(), f, false)
+
+	if len(sla.control) != 1 || !sla.control[0] || len(events.events) != 0 {
+		t.Fatalf("control rule at the deadline step %v, per-finding events %d", sla.control, len(events.events))
 	}
 }

@@ -32,6 +32,12 @@ type PriorityClassifier interface {
 	EnrichAndClassifyBatch(ctx context.Context, tenantID shared.ID, findings []*vulnerability.Finding, assets map[shared.ID]*asset.Asset) error
 }
 
+// controlRuleMarker marks a pass of an organization whose controls stopped
+// lowering priority and whose findings are not queued for it yet.
+type controlRuleMarker interface {
+	ControlRuleContext(ctx context.Context, tenantID shared.ID) context.Context
+}
+
 // SLARecomputer recomputes a finding's SLA deadline from its (possibly just
 // changed) priority class. Implemented by *sla.Applier.
 type SLARecomputer interface {
@@ -312,6 +318,9 @@ func (r *Reclassifier) processItem(ctx context.Context, p *pass, versions map[sh
 		if p.item.ChangeSource == scoring.SourceControlRule {
 			ctx = scoring.WithControlRule(ctx)
 		}
+	}
+	if m, ok := r.classifier.(controlRuleMarker); ok {
+		ctx = m.ControlRuleContext(ctx, tenantID)
 	}
 	if err := r.reclassifyAsset(ctx, p); err != nil || p.next != nil || !resumed {
 		return err

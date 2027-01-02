@@ -30,7 +30,8 @@ not in finding priority or due dates.
 - **R6.** When the change applies, priorities and due dates are recomputed by
   the normal scoring worker. A due date only gets earlier, never earlier than
   today plus the time allowed for the new priority, so nothing becomes overdue
-  at once.
+  at once. A recompute made after the end date and before the worker has queued
+  the findings follows the same rules (R6 to R8).
 - **R7.** Each finding whose priority changes gets its normal history entry,
   whose reason says that the control does not change the priority.
 - **R8.** The change sends one summary per organization and no notification per
@@ -109,7 +110,7 @@ the counts, "Apply now" and "View controls".
 | R3 | postgres: TestControlLowering_ApplyTwice_DB |
 | R4 | postgres: TestControlLowering_MigrationMatchesLookup_DB; controllowering: TestNotice_OncePerOrganization |
 | R5 | unit: TestStepUp_CriticalTierIsExactlyTheCore; handler: TestControlLoweringHandler; postgres: TestControlLowering_ApplyTwice_DB; web: lowering-notice.test.tsx |
-| R6 | finding: TestControlLoweringTally_NothingOverdueAtOnce; sla: TestApplier_ControlRiseNeverOverdue |
+| R6 | finding: TestControlLoweringTally_NothingOverdueAtOnce; sla: TestApplier_ControlRiseNeverOverdue; finding: TestControl_RecomputeBetweenTheEndDateAndTheApply, TestControl_SeverityRecomputeAfterTheEndDate; reclassify: TestProcessQueue_RecomputeAfterTheEndDateFollowsTheControlRule; postgres: TestControlLowering_Due_DB |
 | R7 | finding: TestControl_ChangeHasHistoryEntryAndNoEvent |
 | R8 | finding: TestControl_ChangeHasHistoryEntryAndNoEvent; postgres: TestControlLowering_ApplyTwice_DB |
 | R9 | finding: TestControl_LowersUntilTheDate |
