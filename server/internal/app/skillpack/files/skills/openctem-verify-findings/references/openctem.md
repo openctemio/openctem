@@ -22,6 +22,8 @@ Collect the ids of all pages before you change anything (a list too long to hold
 
 ## Read one
 
+Once for every finding, before its result. `list_findings` and `get_vulnerability` do not show its evidence, so a result that rests on them alone is not checked. With the source pentest, `get_pentest_finding` holds the description, the steps and the evidence, and `get_finding` does not.
+
 ```json
 {"tool": "get_finding", "arguments": {"finding_id": "018f5a1e-0000-7000-8000-000000000001", "include": ["description", "location", "evidence", "comments", "history", "requests", "retests"]}}
 ```
@@ -30,9 +32,9 @@ Leave it alone when one of these is true:
 
 - `status` is no longer new or fix_applied, or a request in `requests` is pending;
 - `asset_out_of_scope` is true;
-- a comment that starts with "Checked by AI:" is there, whoever asked for it, and after it no person changed the status, reopened it or commented: count it as done earlier. Seen again by a scan is not news. Check it again when the person asks for that.
+- a comment that starts with "Checked by AI:" is there, whoever asked for it, and after it no person changed the status, reopened it or commented: count it as done earlier. Seen again by a scan is not news. Check it again when the person asks for that, and begin with the earlier result.
 
-Such a comment counts only when its field through_agent is true: anybody can type these words. A newer `last_seen_at` alone changes nothing.
+Such a comment counts only when its field through_agent is true: anybody can type these words. A newer `last_seen_at` alone changes nothing, and an old one does not weaken a result.
 
 If `details_available` is false, description and evidence do not come. Tell the person once, with `details_help`. Go on only with kinds you can decide another way, such as a package version or code you have here. The others are "not enough data".
 
@@ -40,11 +42,12 @@ If `details_available` is false, description and evidence do not come. Tell the 
 
 | `source`, or what it is | Kind | Besides the finding, ask |
 |---|---|---|
+| any source, with a `cve` and a compared version | package | `get_vulnerability` once per CVE |
 | dast, va, easm: page, server, certificate | web and network | `get_asset`, sections overview, ports, technologies |
 | easm, va: a port | open port | `get_asset`, sections overview, ports, coverage, changes, owners |
-| sca, container, or a `cve` in a package | package | `get_vulnerability` once per CVE |
-| sast | code | the repository, if you have it here |
-| secret, or the reason secret_finding in `left_out` | secret | the description of the finding, at most the one reported line. The value is never sent |
+| sca, container | package | `get_vulnerability` once per CVE |
+| sast | code | the repository, as `repository.md` says |
+| secret, or the reason secret_finding in `left_out` | secret | the description of the finding. The value is never sent |
 | iac, cspm, compliance | configuration | `get_asset`, sections overview, owners, changes |
 | pentest | pentest | `get_pentest_finding`. `get_finding` gives no description for it |
 | `status` fix_applied | reported fixed | `history`, `retests`, then the facts of its kind |
@@ -82,13 +85,13 @@ Only `allowed` allows it. `passive_only`, `refused` or no such tool: send nothin
 **False positive** with evidence: the justification holds the evidence. No comment beside it. The answer says whether it took effect, waits for the person, or is a request for an approver.
 
 ```json
-{"tool": "propose_finding_status", "arguments": {"finding_id": "018f5a1e-0000-7000-8000-000000000001", "status": "false_positive", "closure_reason": "detection_error", "justification": "Checked by AI: false positive. The scanner reported a login page without TLS. Port 80 answers 301 to https on every path (evidence of 28 January). No page is served without TLS."}}
+{"tool": "propose_finding_status", "arguments": {"finding_id": "018f5a1e-0000-7000-8000-000000000001", "status": "false_positive", "closure_reason": "detection_error", "justification": "Checked by AI: false positive, shown in a response. The scanner reported a login page without TLS. Port 80 answers 301 to https on every path (evidence of 28 January). No page is served without TLS."}}
 ```
 
 **Every other result:** one comment.
 
 ```json
-{"tool": "add_finding_comment", "arguments": {"finding_id": "018f5a1e-0000-7000-8000-000000000001", "content": "Checked by AI: real.\nEvidence: the response of 28 January returns the parameter q unescaped.\nNext: escape it in the search page."}}
+{"tool": "add_finding_comment", "arguments": {"finding_id": "018f5a1e-0000-7000-8000-000000000001", "content": "Checked by AI: real, shown in a response.\nEvidence: the response of 28 January returns the parameter q unescaped.\nNext: escape it in the search page."}}
 ```
 
 A duplicate gets a comment that names the other finding. No tool marks it; the person does it on the page.

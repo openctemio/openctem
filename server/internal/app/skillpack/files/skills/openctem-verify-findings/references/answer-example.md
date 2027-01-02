@@ -12,8 +12,8 @@ All names and numbers here are made up. Translate headings and sentences into th
 
 | Finding | Evidence | State |
 |---|---|---|
-| Old OpenSSL on vpn.example.com, 018f5a1e-0000-7000-8000-000000000001 | 3.0.1 installed, repaired in 3.0.7, known to be exploited | confirmed |
-| SQL injection on shop.example.com, 018f5a1e-0000-7000-8000-000000000002 | The answer holds a database error for the parameter id | confirmed |
+| Old OpenSSL on vpn.example.com, 018f5a1e-0000-7000-8000-000000000001 | By version only: 3.0.1 recorded, repaired in 3.0.7, known to be exploited | confirmed |
+| SQL injection on shop.example.com, 018f5a1e-0000-7000-8000-000000000002 | Shown in a response: a database error for the parameter id | confirmed |
 
 (7 more, all confirmed)
 

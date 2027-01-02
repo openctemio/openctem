@@ -39,6 +39,10 @@ var commonFiles = []string{
 const (
 	// kindSkill is the one skill with a file for each kind of finding.
 	kindSkill = "openctem-verify-findings"
+	// fixSkill changes code, so its guide always says how to read a repository.
+	fixSkill = "openctem-fix-findings"
+	// repositoryFile holds those steps.
+	repositoryFile = "references/repository.md"
 	// MaxKinds is the most kinds a call names; one that wants more names none
 	// and gets the files of all of them.
 	MaxKinds = 4
@@ -147,6 +151,9 @@ func load(src fs.FS) (*Pack, error) {
 				extra = append(extra, k.file)
 			}
 		}
+		if s.Name == fixSkill {
+			extra = append(extra, repositoryFile)
+		}
 		guide, err := p.guide(*s, extra...)
 		if err != nil {
 			return nil, err
@@ -183,8 +190,12 @@ func (p *Pack) guide(s Skill, extra ...string) (string, error) {
 	return guide, nil
 }
 
+// readInCode are the kinds that are checked by reading the repository.
+var readInCode = []string{"code", "configuration"}
+
 // Bundle is the guide of a skill with, of the files for each kind of finding,
-// only those of kinds. Without kinds it is the whole guide. Only one skill has
+// only those of kinds. When all of them are read in code, the steps for reading a
+// repository come too; beside other kinds there is no room for them. Without kinds it is the whole guide. Only one skill has
 // such files; the others give their guide. A kind outside Kinds, or more than
 // MaxKinds, gives nothing.
 func (p *Pack) Bundle(skill string, kinds []string) (Text, bool) {
@@ -204,6 +215,9 @@ func (p *Pack) Bundle(skill string, kinds []string) (Text, bool) {
 	// Every kind asked for found its file, and none was asked twice.
 	if len(extra) != len(kinds) || len(extra) > MaxKinds {
 		return Text{}, false
+	}
+	if !slices.ContainsFunc(kinds, func(k string) bool { return !slices.Contains(readInCode, k) }) {
+		extra = append(extra, repositoryFile)
 	}
 	guide, err := p.guide(s, extra...)
 	return Text{guide}, err == nil
