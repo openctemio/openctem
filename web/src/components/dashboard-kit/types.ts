@@ -390,6 +390,9 @@ export interface PostureCategoryRow {
   grade_if_fixed?: string
 }
 
+/** What holds a posture grade down. */
+export type PostureCapReason = 'open_critical_exposures' | 'open_high_exposures'
+
 /** The attack surface posture: grade, score, next grade and category deductions. */
 export interface PostureResult {
   shape: 'posture'
@@ -400,7 +403,8 @@ export interface PostureResult {
   next_floor?: number
   /** Fix-plan items that reach the next grade (0 when the plan does not reach it). */
   fix_steps: number
-  /** Open critical exposures holding the grade at C. */
+  /** What holds the grade down, and how many open exposures do. */
+  cap_reason?: PostureCapReason
   cap_count?: number
   categories: PostureCategoryRow[]
   as_of?: string

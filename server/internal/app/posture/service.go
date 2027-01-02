@@ -144,7 +144,7 @@ func (s *Service) read(ctx context.Context, tenantID shared.ID, a filterspec.Act
 	if err != nil {
 		return nil, err
 	}
-	critical, err := s.repo.CriticalWhere(ctx, tenantID, w)
+	critical, err := s.repo.CriticalWhere(ctx, tenantID, w, planCandidates)
 	if err != nil {
 		return nil, err
 	}

@@ -20,7 +20,6 @@ internal/infra/postgres/cve_corpus_chunks.go bundleProducts quoted-verb 1 # a st
 internal/infra/postgres/dashboard_widget_repository.go baseWhere quoted-verb 2 # the all-zero id constant
 internal/infra/postgres/easm_posture_repository.go severityPointsSQL quoted-verb 1 # severity names of the posture package
 internal/infra/postgres/easm_posture_repository.go exposureCategorySQL quoted-verb 1 # event type constants of the posture package
-internal/infra/postgres/easm_posture_repository.go EASMPostureRepository.CriticalWhere quoted-verb 1 # category constants of the posture package
 internal/infra/postgres/easm_posture_repository.go EASMPostureRepository.ItemsWhere quoted-verb 2 # category constants of the posture package
 internal/infra/postgres/finding_location_merge.go rowKeySQL quoted-verb 2 # column names of the schema and of the fixed merge list
 internal/infra/postgres/finding_location_merge.go revertOne quoted-verb 1 # column names of survivorRestoreColumns

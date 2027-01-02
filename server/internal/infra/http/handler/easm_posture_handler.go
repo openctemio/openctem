@@ -65,9 +65,10 @@ type PostureScoreResponse struct {
 	Measured bool   `json:"measured"`
 	Score    int    `json:"score"`
 	Grade    string `json:"grade,omitempty" enums:"A,B,C,D,F"`
-	// CapReason says why the grade is held at C or below, and CapCount how
-	// many open critical exposures hold it (absent when nothing does).
-	CapReason  string                    `json:"cap_reason,omitempty" enums:"open_critical_exposures"`
+	// CapReason says why the grade is held at C (critical) or B (high) or
+	// below, and CapCount how many open exposures of that severity hold it
+	// (absent when nothing does).
+	CapReason  string                    `json:"cap_reason,omitempty" enums:"open_critical_exposures,open_high_exposures"`
 	CapCount   int64                     `json:"cap_count,omitempty"`
 	Assets     int64                     `json:"assets"`
 	Categories []PostureCategoryResponse `json:"categories"`
@@ -108,6 +109,7 @@ type PostureRootResponse struct {
 	RootDomain  string `json:"root_domain"`
 	Score       int    `json:"score"`
 	Grade       string `json:"grade,omitempty"`
+	CapReason   string `json:"cap_reason,omitempty" enums:"open_critical_exposures,open_high_exposures"`
 	CapCount    int64  `json:"cap_count,omitempty"`
 	Assets      int64  `json:"assets"`
 	Issues      int64  `json:"issues"`
@@ -200,7 +202,7 @@ func ToPostureResponse(v *postureapp.View, now time.Time) PostureResponse {
 	}
 	for _, r := range v.Roots {
 		out.Roots = append(out.Roots, PostureRootResponse{RootDomain: r.RootDomain, Score: r.Score.Value, Grade: r.Score.Grade,
-			CapCount: r.Score.CapCount, Assets: r.Score.Assets, Issues: r.Issues, TopCategory: string(r.Top)})
+			CapReason: r.Score.CapReason, CapCount: r.Score.CapCount, Assets: r.Score.Assets, Issues: r.Issues, TopCategory: string(r.Top)})
 	}
 	return out
 }
@@ -241,7 +243,8 @@ func (h *EASMPostureHandler) record(r *http.Request, tenantID shared.ID, action 
 // @Description  The posture score (A to F) of the external attack surface the caller may see, with each category's
 // @Description  contribution, what to fix to reach the next grade, the risk reduction by asset criticality and the
 // @Description  score of each root domain. Read from facts precomputed on the organization's schedule. While a
-// @Description  critical exposure is open the grade is at most C (cap_reason, cap_count), counted at read time.
+// @Description  critical exposure is open the grade is at most C, and while a high one is open at most B
+// @Description  (cap_reason, cap_count), counted at read time.
 // @Tags         Attack Surface
 // @Produce      json
 // @Security     BearerAuth

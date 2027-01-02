@@ -61,19 +61,27 @@ func TestCapInGainsAndReductions(t *testing.T) {
 	}
 }
 
-// A capping item below the plan candidates is still counted and listed.
+// A capping item below the plan candidates is still counted and listed, with
+// its whole points.
 func TestMergeCritical(t *testing.T) {
 	groups := []GroupRow{{RootDomain: "example.com", Criticality: "medium"}}
 	items := []Item{{AssetID: "a", Category: CatHijackable, Points: 10, Issues: 1}}
-	critical := []CriticalItem{
-		{RootDomain: "example.com", Criticality: "medium", Item: Item{AssetID: "a", Category: CatHijackable, Points: 10, Issues: 1, Critical: 1}},
-		{RootDomain: "example.com", Criticality: "medium", Item: Item{AssetID: "b", Category: CatCloudStorage, Points: 10, Issues: 1, Critical: 2}},
+	in := func(id string, cat Category, critical, high int64) CriticalItem {
+		return CriticalItem{RootDomain: "example.com", Criticality: "medium",
+			Item: Item{AssetID: id, Category: cat, Points: 15, Issues: 2, Critical: critical, High: high}}
 	}
-	groups, items = MergeCritical(groups, items, critical)
-	if n := groups[0].Sums.CriticalCount(); n != 3 {
-		t.Errorf("group counts %d critical, want 3", n)
+	groups, items = MergeCritical(groups, items, Capping{
+		Counts: []CapCounts{
+			{RootDomain: "example.com", Criticality: "medium", Category: CatHijackable, Critical: 1},
+			{RootDomain: "example.com", Criticality: "medium", Category: CatCloudStorage, Critical: 2, High: 7},
+		},
+		Items: []CriticalItem{in("a", CatHijackable, 1, 0), in("b", CatCloudStorage, 1, 1)},
+	})
+	if s := groups[0].Sums; s.CriticalCount() != 3 || s.HighCount() != 7 {
+		t.Errorf("group counts %d critical, %d high", s.CriticalCount(), s.HighCount())
 	}
-	if len(items) != 2 || items[0].Critical != 1 || items[1].AssetID != "b" {
+	want := Item{AssetID: "b", Category: CatCloudStorage, Points: 15, Issues: 2, Critical: 1, High: 1}
+	if len(items) != 2 || items[0].Critical != 1 || items[0].Points != 10 || items[1] != want {
 		t.Errorf("items = %+v", items)
 	}
 }

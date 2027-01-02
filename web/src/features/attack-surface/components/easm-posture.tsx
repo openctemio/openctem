@@ -180,7 +180,7 @@ export function EASMPosture() {
                         )}
                   </span>
                 )}
-                <PostureCapNote count={posture.score.cap_count} />
+                <PostureCapNote reason={posture.score.cap_reason} count={posture.score.cap_count} />
                 <span className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
                   {st.computed_at && (
                     <span>
@@ -420,7 +420,7 @@ export function EASMPosture() {
                           >
                             {r.root_domain}
                           </button>
-                          <PostureCapNote count={r.cap_count} />
+                          <PostureCapNote reason={r.cap_reason} count={r.cap_count} />
                           <span className="flex flex-wrap gap-x-2 text-xs font-normal text-muted-foreground">
                             {r.top_category && (
                               <span>
