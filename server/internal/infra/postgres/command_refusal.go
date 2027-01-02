@@ -177,6 +177,7 @@ func (r *CommandRepository) AppendRefusal(ctx context.Context, tenantID, command
 // command's zone when it has one, and with the command's tool. The
 // callers add their own exclusions.
 var requeueCandidateSQL = `s.status = 'active'
+		  AND ` + sensorNotPausedSQL("s") + `
 		  AND s.health IN ` + sensorDispatchableHealthSQL + `
 		  AND s.last_seen_at IS NOT NULL
 		  AND ` + sensorKeyUsableSQL("s") + `

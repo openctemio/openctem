@@ -100,6 +100,10 @@ func TestStateNamesWhyAHostRelayCannotBeUsed(t *testing.T) {
 		"old release":  {func(sn *sensor.Sensor) { sn.Version = "v0.30.0" }, StateMachineUnusable, ReasonOutdated},
 		"says nothing": {func(sn *sensor.Sensor) { sn.Version = "" }, StateMachineUnusable, ReasonUnknown},
 		"paused":       {func(sn *sensor.Sensor) { sn.Status = sensor.SensorStatusDisabled }, StateMachineUnusable, ReasonPaused},
+		"on pause": {func(sn *sensor.Sensor) {
+			since := tNow.Add(-time.Minute)
+			sn.PausedAt = &since
+		}, StateMachineUnusable, ReasonPaused},
 		// Its first report may still come.
 		"just added": {func(sn *sensor.Sensor) { sn.CreatedAt = tNow }, StateNeedsMachine, ""},
 	} {

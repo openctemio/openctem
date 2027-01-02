@@ -14,7 +14,7 @@ same two fields; `state` stays in the API and as a filter.
 | `working` | Nothing to do. A CI sensor between runs is here (`ci_idle`). |
 | `needs_attention` | It is connected and something needs fixing. |
 | `offline` | No signal, or never connected past the first minutes. |
-| `paused` | A person stopped it, here or on its host. |
+| `paused` | A person paused or disabled it, here or on its host. It says until when; a pause whose end time has passed (database clock) no longer counts. |
 | `connecting` | Added moments ago and not heard yet. |
 | `removed` | Its access is revoked. |
 
@@ -24,6 +24,11 @@ same two fields; `state` stays in the API and as a filter.
 reasons is in `server/pkg/domain/sensor/display_state.go`; a test fails when a
 new health reason has no place in it. Every reason has words and a fix in each
 language of the console; another test reads the server list.
+
+A removed sensor is in no state count of the list summary, and a paused one
+is neither counted as able to take jobs nor as needing attention. A zone
+whose assigned sensors are paused says that they are paused and that its
+jobs wait (`paused_sensors` in the zone coverage).
 
 Against a server without these fields the console shows the exact state with
 its own name.

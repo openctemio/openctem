@@ -117,6 +117,7 @@ type ScanZoneCoverageZone struct {
 	HasPrivateRange bool   `json:"has_private_range"`
 	AssignedSensors int    `json:"assigned_sensors"`
 	HealthySensors  int    `json:"healthy_sensors"`
+	PausedSensors   int    `json:"paused_sensors"`
 	Addresses       int    `json:"addresses"`
 }
 
@@ -391,6 +392,7 @@ func (h *ScanZoneHandler) Coverage(w http.ResponseWriter, r *http.Request) {
 			HasPrivateRange: z.HasPrivateRange,
 			AssignedSensors: z.AssignedSensors,
 			HealthySensors:  z.HealthySensors,
+			PausedSensors:   z.PausedSensors,
 			Addresses:       z.Addresses,
 		})
 	}

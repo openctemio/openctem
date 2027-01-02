@@ -202,6 +202,23 @@ type Sensor struct {
 	// regenerates the key.
 	IdentityClonedAt *time.Time
 
+	// The pause (pause.go): PausedAt is nil when the sensor was never paused
+	// or was resumed; read it through IsPaused, a pause with an end time is
+	// over from that moment. PausedBy and PausedByName are empty when the
+	// person is gone or no organization member did it.
+	PausedAt     *time.Time
+	PausedUntil  *time.Time
+	PauseReason  string
+	PausedBy     *shared.ID
+	PausedByName string
+
+	// When a removed (revoked) sensor was removed and by whom; nil for one
+	// removed before this was recorded. RevokedByName is empty when the
+	// person is gone.
+	RevokedAt     *time.Time
+	RevokedBy     *shared.ID
+	RevokedByName string
+
 	// The current manifest (RFC-033, manifest.go): its digest, when it
 	// became current and where it came from (ManifestSourceSensor or
 	// ManifestSourceHeartbeat). "" / nil before the first one.

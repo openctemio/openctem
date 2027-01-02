@@ -149,6 +149,17 @@ func (v *V2Receiver) checkLate(ctx context.Context, tenantID shared.ID, t V2Targ
 	return nil, nil
 }
 
+// ranLast reports whether an unbound write states a run whose lease, still the
+// command's last one, was this sensor's.
+func (v *V2Receiver) ranLast(ctx context.Context, tenantID shared.ID, t V2Target) bool {
+	id, err := shared.IDFromString(t.LateCommand)
+	if err != nil || v.commands == nil {
+		return false
+	}
+	cmd, err := v.commands.GetByTenantAndID(ctx, tenantID, id)
+	return err == nil && decideLate(cmd, tenantID, t.Sensor.ID, t.LateLeaseEpoch) == lateCurrent
+}
+
 // sameLate reports whether a stored report has the late provenance of this
 // request (both none, or the same command and epoch).
 func sameLate(rep *ingestreport.Report, late *lateRun) bool {

@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils'
 
 import { displayOf, type ListSummary } from '../lib/display-state'
 import { ageWords, type Tr } from '../lib/format'
+import { formatDateTime } from '@/lib/app-locale'
 import type { FleetThresholds } from '../lib/sensor-state'
 
 /** What is wrong with the sensor the sentence names. */
@@ -29,6 +30,12 @@ function sensorSentence(
           age: ageWords(sensor.last_seen_at, now),
         })
       : t('sensors.summary.sensor.never', undefined, { name })
+  }
+  if (state === 'paused' && sensor.paused_until) {
+    return t('sensors.summary.sensor.pausedUntil', undefined, {
+      name,
+      when: formatDateTime(new Date(sensor.paused_until)),
+    })
   }
   if (state === 'paused' || state === 'connecting') {
     return t(`sensors.summary.sensor.${state}`, undefined, { name })
@@ -52,6 +59,8 @@ interface SensorSummaryProps {
   /** Left out for someone who may not read scan zones. */
   onOpenZones?: () => void
   onShowAttention: () => void
+  /** Ends a sensor's pause, for someone who may change sensors. */
+  onResume?: (sensor: Sensor) => void
 }
 
 /**
@@ -68,6 +77,7 @@ export function SensorSummary({
   onOpenSensor,
   onOpenZones,
   onShowAttention,
+  onResume,
 }: SensorSummaryProps) {
   const { t } = useTranslation()
   if (summary.kind === 'none') return null
@@ -88,12 +98,19 @@ export function SensorSummary({
       .map(([key, count]) => t(`sensors.summary.${key}`, undefined, { count }))
     return parts.length ? [`${parts.join(', ')}.`] : []
   }
-  const fix = (sensor: Sensor) => ({
-    label: t(canWrite ? 'sensors.summary.fix' : 'sensors.summary.open', undefined, {
-      name: sensor.name,
-    }),
-    run: () => onOpenSensor(sensor),
-  })
+  // A paused sensor needs no repair: it is resumed.
+  const fix = (sensor: Sensor) =>
+    canWrite && onResume && sensor.paused_at
+      ? {
+          label: t('sensors.summary.resume', undefined, { name: sensor.name }),
+          run: () => onResume(sensor),
+        }
+      : {
+          label: t(canWrite ? 'sensors.summary.fix' : 'sensors.summary.open', undefined, {
+            name: sensor.name,
+          }),
+          run: () => onOpenSensor(sensor),
+        }
 
   if (summary.kind === 'all_good') {
     const parts = (

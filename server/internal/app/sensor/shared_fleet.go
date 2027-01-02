@@ -143,6 +143,12 @@ type SharedFleetStore interface {
 	// retired; shared.ErrNotFound for anything that is not an instance
 	// sensor, ErrSharedSensorRetired for a retired one.
 	SetSharedSensorStatusForPlatform(ctx context.Context, id shared.ID, status, message string) error
+	// PauseSharedSensorForPlatform pauses an instance sensor that is not
+	// retired: it takes no new job, the jobs it holds finish.
+	PauseSharedSensorForPlatform(ctx context.Context, id shared.ID, reason, message string) error
+	// ResumeSharedSensorForPlatform ends the pause of an instance sensor
+	// that is not retired, and enables one that was disabled.
+	ResumeSharedSensorForPlatform(ctx context.Context, id shared.ID) error
 	// GetSharedSensorPositionForPlatform returns an instance sensor's name
 	// and position; a retired one is ErrSharedSensorRetired.
 	GetSharedSensorPositionForPlatform(ctx context.Context, id shared.ID) (string, sensordom.Position, error)
@@ -242,23 +248,42 @@ func (s *SharedFleetService) JobDetails(ctx context.Context, jobID shared.ID, c 
 	return out, nil
 }
 
-// Pause stops a shared sensor at once: its heartbeat answers paused and every
-// other job request is refused, so the results of the jobs it holds are not
-// stored. Those jobs return to the queue when their lease ends. The caller
-// checked the role and the step-up.
+// Pause stops a shared sensor from taking new jobs, the same pause an
+// organization has for its own sensors: the jobs it holds run to the end and
+// their results are accepted. The caller checked the role and the step-up.
 func (s *SharedFleetService) Pause(ctx context.Context, id shared.ID, c AdminChange) error {
-	return s.setStatus(ctx, id, "disabled", "Paused by the instance administrator: "+strings.TrimSpace(c.Reason), ActionSharedSensorPaused, c)
+	reason := strings.TrimSpace(c.Reason)
+	return s.change(ctx, id, sharedFleetStatusPaused, ActionSharedSensorPaused, c, func() error {
+		return s.store.PauseSharedSensorForPlatform(ctx, id, reason, sharedFleetMessage("Paused", reason))
+	})
 }
 
-// Resume lets a paused shared sensor take jobs again.
+// Resume lets a paused (or disabled) shared sensor take jobs again.
 func (s *SharedFleetService) Resume(ctx context.Context, id shared.ID, c AdminChange) error {
-	return s.setStatus(ctx, id, "active", "", ActionSharedSensorResumed, c)
+	return s.change(ctx, id, "active", ActionSharedSensorResumed, c, func() error {
+		return s.store.ResumeSharedSensorForPlatform(ctx, id)
+	})
 }
 
 // Retire revokes a shared sensor for good: its key no longer authenticates
 // and it can never be resumed.
 func (s *SharedFleetService) Retire(ctx context.Context, id shared.ID, c AdminChange) error {
-	return s.setStatus(ctx, id, "revoked", "Retired by the instance administrator: "+strings.TrimSpace(c.Reason), ActionSharedSensorRetired, c)
+	message := sharedFleetMessage("Retired", strings.TrimSpace(c.Reason))
+	return s.change(ctx, id, "revoked", ActionSharedSensorRetired, c, func() error {
+		return s.store.SetSharedSensorStatusForPlatform(ctx, id, "revoked", message)
+	})
+}
+
+// sharedFleetStatusPaused is the status the console shows for a paused
+// shared sensor (its stored status stays "active").
+const sharedFleetStatusPaused = "paused"
+
+func sharedFleetMessage(verb, reason string) string {
+	message := verb + " by the instance administrator: " + reason
+	if len(message) > 500 {
+		message = strings.ToValidUTF8(message[:500], "")
+	}
+	return message
 }
 
 // SetPosition says where a shared sensor stands. Results of jobs it takes
@@ -286,15 +311,13 @@ func (s *SharedFleetService) SetPosition(ctx context.Context, id shared.ID, p se
 	return nil
 }
 
-func (s *SharedFleetService) setStatus(ctx context.Context, id shared.ID, status, message, action string, c AdminChange) error {
+// change records an action on a shared sensor, then applies it.
+func (s *SharedFleetService) change(ctx context.Context, id shared.ID, status, action string, c AdminChange, apply func() error) error {
 	if err := c.check(); err != nil {
 		return err
 	}
 	if s.audit == nil {
 		return errors.New("shared fleet: no admin audit log wired")
-	}
-	if len(message) > 500 {
-		message = message[:500]
 	}
 	name, current, err := s.store.GetSharedSensorStateForPlatform(ctx, id)
 	if err != nil {
@@ -308,7 +331,7 @@ func (s *SharedFleetService) setStatus(ctx context.Context, id shared.ID, status
 	if err := s.record(ctx, c, action, "sensor", &id, name, map[string]any{"status": status, "from": current, "reason": strings.TrimSpace(c.Reason)}, true); err != nil {
 		return err
 	}
-	if err := s.store.SetSharedSensorStatusForPlatform(ctx, id, status, message); err != nil {
+	if err := apply(); err != nil {
 		s.log.Error("shared sensor action recorded but not applied", "action", action, "sensor_id", id.String(), "error", err)
 		return err
 	}

@@ -307,6 +307,15 @@ export interface Sensor {
   status: SensorStatus // Admin-controlled: active, disabled, revoked
   health: SensorHealth // Automatic heartbeat: unknown, online, late, stale, offline, error
   status_message?: string
+  /** Set only while the sensor is paused: it takes no new job, running jobs finish. */
+  paused_at?: string
+  /** When a paused sensor starts again by itself. Absent: when somebody resumes it. */
+  paused_until?: string
+  pause_reason?: string
+  paused_by_name?: string
+  /** Set on a removed sensor (status "revoked"). */
+  removed_at?: string
+  removed_by_name?: string
   api_key_prefix: string
   /**
    * How the sensor authenticates: "bearer" (an API key, prefix in

@@ -202,6 +202,12 @@ func (v *V2Receiver) bind(ctx context.Context, t V2Target) (shared.ID, *command.
 		if err != nil {
 			return shared.ID{}, nil, nil, err
 		}
+		// A paused sensor is heard only for work it already had. What it did
+		// on its own waits for the pause to end: the refusal is retryable, so
+		// the sensor keeps the report.
+		if t.CommandID == "" && late == nil && t.Sensor.IsPaused(v.now()) && !v.ranLast(ctx, tenantID, t) {
+			return shared.ID{}, nil, nil, problem(protov2.ProblemUnavailable)
+		}
 		cmd, err := v.openCommand(ctx, tenantID, t)
 		return tenantID, cmd, late, err
 	}

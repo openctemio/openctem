@@ -9,13 +9,13 @@ import {
   Info,
   KeyRound,
   Loader2,
+  Ban,
   Lock,
+  Pause,
   Pencil,
-  Power,
-  PowerOff,
+  Play,
   RefreshCw,
   RotateCcwKey,
-  ShieldOff,
   Terminal,
   Trash2,
 } from 'lucide-react'
@@ -1063,6 +1063,33 @@ function SensorJobs({ sensor }: { sensor: Sensor }) {
 }
 
 // ---------------------------------------------------------------------------
+// Pause
+// ---------------------------------------------------------------------------
+
+/** Why a paused sensor takes no work: until when, who paused it and why. */
+function PauseNote({ sensor }: { sensor: Sensor }) {
+  const { t } = useTranslation()
+  if (sensor.status === 'revoked' || !sensor.paused_at) return null
+  return (
+    <DetailCallout
+      tone="warning"
+      title={
+        sensor.paused_until
+          ? t('sensors.detail.paused.titleUntil', 'Paused until {when}', {
+              when: formatDateTime(sensor.paused_until),
+            })
+          : t('sensors.detail.paused.title', 'Paused')
+      }
+    >
+      {sensor.paused_by_name && (
+        <p>{t('sensors.detail.paused.by', 'by {name}', { name: sensor.paused_by_name })}</p>
+      )}
+      {sensor.pause_reason && <p className="break-words">{sensor.pause_reason}</p>}
+    </DetailCallout>
+  )
+}
+
+// ---------------------------------------------------------------------------
 // The drawer
 // ---------------------------------------------------------------------------
 
@@ -1072,9 +1099,9 @@ function SensorJobs({ sensor }: { sensor: Sensor }) {
  * capacity, scanner content), what it did (recent activity), then how it
  * connects and who it is. Jobs, Activity and the install commands are tabs.
  * It re-reads GET /sensors/{id} every 15s while open. Key and lifecycle
- * actions (rotate, disable, revoke, delete) are admin actions in the ⋯ menu:
+ * actions (rotate, pause, remove, delete) are admin actions in the ⋯ menu:
  * sensors:write and sensors:delete, held by admins and owners only since
- * api#669; revoke and delete are confirmed by the page.
+ * api#669; pause, remove and delete are confirmed by the page.
  */
 export function SensorDetailSheet({
   sensor: sensorProp,
@@ -1184,16 +1211,16 @@ export function SensorDetailSheet({
       icon: KeyRound,
       onSelect: () => onRegenerateKey(sensor),
     })
-  if (can.disable && onDeactivate)
+  if (can.pause && onDeactivate)
     menu.push({
-      label: t('sensors.detail.menu.disable', 'Disable'),
-      icon: PowerOff,
+      label: t('sensors.table.action.pause'),
+      icon: Pause,
       onSelect: () => onDeactivate(sensor),
     })
-  if (can.enable && onActivate)
+  if (can.resume && onActivate)
     menu.push({
-      label: t('sensors.detail.menu.enable', 'Enable'),
-      icon: Power,
+      label: t('sensors.table.action.resume'),
+      icon: Play,
       onSelect: () => onActivate(sensor),
     })
   // A shared or revoked sensor cannot be re-paired (the API answers 404).
@@ -1203,21 +1230,20 @@ export function SensorDetailSheet({
       icon: RotateCcwKey,
       onSelect: () => setRepairOpen(true),
     })
-  const offerRevoke = can.revoke && !!onRevoke
-  if (offerRevoke)
+  if (can.remove && onRevoke)
     menu.push({
-      label: t('sensors.detail.menu.revoke', 'Revoke access'),
-      icon: ShieldOff,
+      label: t('sensors.table.action.remove'),
+      icon: Ban,
       destructive: true,
       separatorBefore: true,
-      onSelect: () => onRevoke?.(sensor),
+      onSelect: () => onRevoke(sensor),
     })
-  if (can.delete)
+  if (can.deleteForGood)
     menu.push({
-      label: t('sensors.detail.menu.delete', 'Delete'),
+      label: t('sensors.table.action.deleteForGood'),
       icon: Trash2,
       destructive: true,
-      separatorBefore: !offerRevoke,
+      separatorBefore: true,
       onSelect: () => {
         onDelete(sensor)
         onOpenChange(false)
@@ -1268,7 +1294,7 @@ export function SensorDetailSheet({
                 {!canWrite && (
                   <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
                     <Lock className="h-3 w-3" aria-hidden />
-                    {t('sensors.detail.needsAdmin', 'Editing, keys and disabling need an admin')}
+                    {t('sensors.detail.needsAdmin', 'Editing, keys and pausing need an admin')}
                   </span>
                 )}
               </>
@@ -1279,6 +1305,7 @@ export function SensorDetailSheet({
       >
         {tab === 'overview' && (
           <div className="space-y-5">
+            <PauseNote sensor={sensor} />
             <HealthSummary
               sensor={sensor}
               issues={issues}

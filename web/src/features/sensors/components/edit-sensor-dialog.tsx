@@ -19,7 +19,6 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { DangerZone, DangerZoneItem } from '@/features/shared/components/danger-zone'
 import { EmptyCell } from '@/features/shared/components/empty-cell'
@@ -30,12 +29,7 @@ import {
   unassignSensorFromZone,
   useScanZones,
 } from '@/lib/api/scan-zone-hooks'
-import {
-  invalidateSensorsCache,
-  useDeleteSensor,
-  useRevokeSensor,
-  useUpdateSensor,
-} from '@/lib/api/sensor-hooks'
+import { invalidateSensorsCache, useUpdateSensor } from '@/lib/api/sensor-hooks'
 import type { Sensor } from '@/lib/api/sensor-types'
 import { Permission, useHasPermission } from '@/lib/permissions'
 import { sensorActions } from '../lib/sensor-actions'
@@ -55,7 +49,6 @@ import {
 } from '../lib/sensor-edit'
 import { normalizeSensorVersion } from '../lib/sensor-version'
 
-import { RemoveSensorProgram, useSensorDeleteConsequences } from './sensor-delete-details'
 import { ToggleChip } from './toggle-chip'
 
 interface EditSensorDialogProps {
@@ -63,8 +56,9 @@ interface EditSensorDialogProps {
   onOpenChange: (open: boolean) => void
   sensor: Sensor
   onSuccess?: () => void
-  /** After the sensor was deleted from the danger zone. */
-  onDeleted?: () => void
+  /** The danger zone asks the page, which owns the Remove and Delete dialogs. */
+  onRemove: (sensor: Sensor) => void
+  onDeleteForGood: (sensor: Sensor) => void
 }
 
 type Draft = Omit<SensorEditDraft, 'zoneIds'> & {
@@ -180,12 +174,12 @@ export function EditSensorDialog({
   onOpenChange,
   sensor,
   onSuccess,
-  onDeleted,
+  onRemove,
+  onDeleteForGood,
 }: EditSensorDialogProps) {
   const ids = {
     name: useId(),
     description: useId(),
-    enabled: useId(),
     maxJobs: useId(),
     form: useId(),
   }
@@ -204,17 +198,12 @@ export function EditSensorDialog({
   )
 
   const { trigger: updateSensor } = useUpdateSensor(sensor.id)
-  const { trigger: revokeSensor, isMutating: isRevoking } = useRevokeSensor()
-  const { trigger: deleteSensor, isMutating: isDeleting } = useDeleteSensor()
 
   const [base, setBase] = useState<Draft>(() => ({ ...sensorEditDraft(sensor), zoneIds: null }))
   const [draft, setDraft] = useState<Draft>(base)
   const [saving, setSaving] = useState(false)
   const [discardOpen, setDiscardOpen] = useState(false)
   const { t } = useTranslation()
-  const deleteConsequences = useSensorDeleteConsequences()
-  const [revokeOpen, setRevokeOpen] = useState(false)
-  const [deleteOpen, setDeleteOpen] = useState(false)
 
   // Reset when the dialog opens or another sensor is edited, but not when the
   // same sensor is refetched while open (that would wipe the user's edits).
@@ -244,7 +233,7 @@ export function EditSensorDialog({
   const revoked = sensor.status === 'revoked'
   const can = sensorActions(sensor, actionPerms)
   const modeKey = EXECUTION_MODE_KEYS[sensor.execution_mode] ?? 'daemon'
-  const busy = saving || isRevoking || isDeleting
+  const busy = saving
 
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) =>
     setDraft((d) => ({ ...d, [key]: value }))
@@ -278,32 +267,6 @@ export function EditSensorDialog({
       toast.error(getErrorMessage(err, t('sensors.edit.updateFailed')))
     } finally {
       setSaving(false)
-    }
-  }
-
-  const handleRevoke = async () => {
-    try {
-      await revokeSensor(sensor.id)
-      toast.success(t('sensors.edit.revoked', undefined, { name: sensor.name }))
-      await invalidateSensorsCache()
-      setRevokeOpen(false)
-      close()
-      onSuccess?.()
-    } catch (err) {
-      toast.error(getErrorMessage(err, t('sensors.edit.revokeFailed')))
-    }
-  }
-
-  const handleDelete = async () => {
-    try {
-      await deleteSensor(sensor.id)
-      toast.success(t('sensors.edit.deleted', undefined, { name: sensor.name }))
-      await invalidateSensorsCache()
-      setDeleteOpen(false)
-      close()
-      onDeleted?.()
-    } catch (err) {
-      toast.error(getErrorMessage(err, t('sensors.edit.deleteFailed')))
     }
   }
 
@@ -373,20 +336,6 @@ export function EditSensorDialog({
                           {t('sensors.edit.descriptionCleared')}
                         </p>
                       )}
-                    </div>
-
-                    <div className="flex items-start justify-between gap-4 rounded-lg border p-3">
-                      <div className="space-y-0.5">
-                        <Label htmlFor={ids.enabled}>{t('sensors.edit.enabled')}</Label>
-                        <p className="text-sm text-muted-foreground">
-                          {t('sensors.edit.enabledHelp')}
-                        </p>
-                      </div>
-                      <Switch
-                        id={ids.enabled}
-                        checked={draft.enabled}
-                        onCheckedChange={(v) => set('enabled', v)}
-                      />
                     </div>
                   </Section>
 
@@ -504,40 +453,46 @@ export function EditSensorDialog({
                 </>
               )}
 
-              {(can.revoke || can.delete) && (
+              {(can.remove || can.deleteForGood) && (
                 <DangerZone as="h3">
-                  {can.revoke && (
+                  {can.remove && (
                     <DangerZoneItem
-                      title={t('sensors.edit.revokeAccess')}
-                      description={t('sensors.edit.revokeAccessHelp')}
+                      title={t('sensors.edit.removeSensor')}
+                      description={t('sensors.edit.removeSensorHelp')}
                       action={
                         <Button
                           type="button"
                           variant="destructive"
                           size="sm"
-                          onClick={() => setRevokeOpen(true)}
+                          onClick={() => {
+                            close()
+                            onRemove(sensor)
+                          }}
                           disabled={busy}
                         >
                           <Ban className="h-4 w-4" aria-hidden />
-                          {t('sensors.edit.revoke')}
+                          {t('sensors.edit.remove')}
                         </Button>
                       }
                     />
                   )}
-                  {can.delete && (
+                  {can.deleteForGood && (
                     <DangerZoneItem
-                      title={t('sensors.edit.deleteSensor')}
-                      description={t('sensors.edit.deleteSensorHelp')}
+                      title={t('sensors.edit.deleteForGood')}
+                      description={t('sensors.edit.deleteForGoodHelp')}
                       action={
                         <Button
                           type="button"
                           variant="destructive"
                           size="sm"
-                          onClick={() => setDeleteOpen(true)}
+                          onClick={() => {
+                            close()
+                            onDeleteForGood(sensor)
+                          }}
                           disabled={busy}
                         >
                           <Trash2 className="h-4 w-4" aria-hidden />
-                          {t('sensors.edit.delete')}
+                          {t('sensors.edit.deleteForGood')}
                         </Button>
                       }
                     />
@@ -574,43 +529,6 @@ export function EditSensorDialog({
           close()
         }}
       />
-
-      <ConfirmDialog
-        open={revokeOpen}
-        onOpenChange={setRevokeOpen}
-        title={t('confirm.sensor.revokeTitle', 'Revoke the sensor {name}?', { name: sensor.name })}
-        desc={
-          <div className="space-y-2">
-            <p>
-              {t(
-                'confirm.sensor.revokeDesc',
-                'It loses access at once and for good: its key is revoked and it cannot be re-enabled. To use the machine again, enroll a new sensor. This cannot be undone.'
-              )}
-            </p>
-            <p>{t('confirm.sensor.revokePauseHint', 'To pause it instead, turn off Enabled.')}</p>
-          </div>
-        }
-        confirmText={t('confirm.revoke', 'Revoke')}
-        destructive
-        isLoading={isRevoking}
-        typeToConfirm={sensor.name}
-        handleConfirm={handleRevoke}
-      />
-
-      <ConfirmDialog
-        open={deleteOpen}
-        onOpenChange={setDeleteOpen}
-        title={t('confirm.sensor.deleteTitle', 'Delete the sensor {name}?', { name: sensor.name })}
-        desc={t('confirm.sensor.deleteDesc', 'This cannot be undone.')}
-        consequences={deleteConsequences}
-        confirmText={t('confirm.delete', 'Delete')}
-        destructive
-        isLoading={isDeleting}
-        typeToConfirm={sensor.name}
-        handleConfirm={handleDelete}
-      >
-        <RemoveSensorProgram />
-      </ConfirmDialog>
     </>
   )
 }

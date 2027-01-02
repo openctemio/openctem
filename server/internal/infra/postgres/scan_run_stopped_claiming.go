@@ -30,6 +30,7 @@ func stoppedClaimingSQL() string {
 			SELECT 1 FROM sensors qs
 			WHERE qs.tenant_id = commands.tenant_id
 			  AND qs.scope = 'organization' AND qs.status = 'active'
+			  AND ` + sensorNotPausedSQL("qs") + `
 			  AND qs.health IN ` + sensorDispatchableHealthSQL + ` AND qs.last_seen_at IS NOT NULL
 			  AND ` + zoneClaimPredicate("qs.id") + `
 			  AND ` + toolClaimPredicate("qs.id") + `
