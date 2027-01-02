@@ -8,8 +8,10 @@ package integration
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"net/http"
+	"net/url"
 	"os"
 	"slices"
 	"testing"
@@ -42,7 +44,24 @@ func TestRemediationListPerf(t *testing.T) {
 		assets, seenAssets, runs = 10000, 1000, 21
 	}
 	tasks := assets * 5
-	r := newRTRig(t)
+	dsn := testdb.URL()
+	if dsn == "" {
+		t.Skip("DATABASE_URL not set; skipping DB-backed test")
+	}
+	// Measure as the server connects: DatabaseConfig.DSN turns JIT off, and
+	// compiling these statements would otherwise be most of the time.
+	if u, err := url.Parse(dsn); err == nil && u.Scheme != "" {
+		q := u.Query()
+		q.Set("jit", "off")
+		u.RawQuery = q.Encode()
+		dsn = u.String()
+	} else {
+		dsn += " jit=off"
+	}
+	db, err := sql.Open("postgres", dsn)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = db.Close() })
+	r := newRTRig(t, db)
 	tenant := r.tenant.String()
 
 	// Seed without triggers: one transaction on one connection. That, and
