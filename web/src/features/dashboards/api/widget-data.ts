@@ -299,6 +299,7 @@ export interface WidgetValue {
     next_grade?: string
     next_floor?: number
     fix_steps?: number
+    cap_reason?: 'open_critical_exposures' | 'open_high_exposures'
     cap_count?: number
     categories: Array<{ category: string; max: number; deduction: number; issues: number }>
     computed_at?: string

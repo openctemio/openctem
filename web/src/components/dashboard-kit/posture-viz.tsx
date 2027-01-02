@@ -12,7 +12,7 @@ import { Meter, type MeterTone } from '@/features/shared/components/meter'
 import { useTranslation } from '@/context/i18n-provider'
 import { cn } from '@/lib/utils'
 import { safeHref } from '@/lib/safe-href'
-import type { PostureCategoryRow, PostureResult } from './types'
+import type { PostureCategoryRow, PostureResult, PostureCapReason } from './types'
 import { formatNumber } from '@/lib/app-locale'
 
 export type PostureGradeLetter = 'A' | 'B' | 'C' | 'D' | 'F'
@@ -145,26 +145,42 @@ export function PostureCategoryList({
   )
 }
 
-/** The open critical exposures: what holds a grade at C. */
-const CRITICAL_EXPOSURES_HREF = '/attack-surface/exposures?severity=critical&monitoring=all'
+export interface PostureCapNoteProps {
+  /** open_high_exposures holds the grade at B; critical ones hold it at C. */
+  reason?: PostureCapReason
+  count?: number
+  className?: string
+}
 
 /**
- * Why a grade is held at C, linking to the exposures that hold it. Draws
+ * Why a grade is held down, linking to the exposures that hold it. Draws
  * nothing when the grade is not held.
  */
-export function PostureCapNote({ count, className }: { count?: number; className?: string }) {
+export function PostureCapNote({ reason, count, className }: PostureCapNoteProps) {
   const { t } = useTranslation()
   if (!count) return null
-  return (
-    <Link
-      href={CRITICAL_EXPOSURES_HREF}
-      className={cn('text-xs text-primary hover:underline', className)}
-    >
-      {count === 1
+  const high = reason === 'open_high_exposures'
+  // The open exposures of that severity: what holds the grade down.
+  const href = `/attack-surface/exposures?severity=${high ? 'high' : 'critical'}&monitoring=all`
+  let text: string
+  if (high) {
+    text =
+      count === 1
+        ? t('dashboardKit.posture.capHighOne', 'At most B while 1 high exposure is open')
+        : t('dashboardKit.posture.capHighMany', 'At most B while {count} high exposures are open', {
+            count,
+          })
+  } else {
+    text =
+      count === 1
         ? t('dashboardKit.posture.capOne', 'At most C while 1 critical exposure is open')
         : t('dashboardKit.posture.capMany', 'At most C while {count} critical exposures are open', {
             count,
-          })}
+          })
+  }
+  return (
+    <Link href={href} className={cn('text-xs text-primary hover:underline', className)}>
+      {text}
     </Link>
   )
 }
@@ -174,12 +190,19 @@ export interface PostureHeadlineProps {
   score: number
   /** A muted line under the score (surface size, change since last time). */
   caption?: React.ReactNode
-  /** Open critical exposures holding the grade at C. */
+  /** Why the grade is held down, and by how many open exposures. */
+  capReason?: PostureCapReason
   capCount?: number
 }
 
 /** The grade badge with the score out of 100: the one headline of a posture. */
-export function PostureHeadline({ grade, score, caption, capCount }: PostureHeadlineProps) {
+export function PostureHeadline({
+  grade,
+  score,
+  caption,
+  capReason,
+  capCount,
+}: PostureHeadlineProps) {
   return (
     <div className="flex items-center gap-3">
       <PostureGrade grade={grade} score={score} />
@@ -189,7 +212,7 @@ export function PostureHeadline({ grade, score, caption, capCount }: PostureHead
           <span className="text-sm font-normal text-muted-foreground">/100</span>
         </span>
         {caption && <span className="text-xs text-muted-foreground">{caption}</span>}
-        <PostureCapNote count={capCount} />
+        <PostureCapNote reason={capReason} count={capCount} />
       </div>
     </div>
   )
@@ -216,6 +239,7 @@ export function PostureViz({ result, href }: { result: PostureResult; href?: str
       <PostureHeadline
         grade={result.grade}
         score={result.score}
+        capReason={result.cap_reason}
         capCount={result.cap_count}
         caption={t('dashboardKit.posture.assets', '{count} surface assets', {
           count: result.assets,

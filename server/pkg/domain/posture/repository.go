@@ -60,35 +60,60 @@ type GroupRow struct {
 	Sums        Sums
 }
 
-// CriticalItem is an item with open critical exposures (Item.Critical), with
-// the group it is summed in.
+// CriticalItem is an item with open critical or high exposures (Item.Critical,
+// Item.High), with the group it is summed in.
 type CriticalItem struct {
 	RootDomain  string
 	Criticality string
 	Item        Item
 }
 
-// MergeCritical counts the critical items into their groups, and marks or
-// adds them among the items of a fix plan.
-func MergeCritical(groups []GroupRow, items []Item, critical []CriticalItem) ([]GroupRow, []Item) {
+// CapCounts are the open critical and high exposures of one category in one
+// group.
+type CapCounts struct {
+	RootDomain  string
+	Criticality string
+	Category    Category
+	Critical    int64
+	High        int64
+}
+
+// Capping is the live read of the exposures that hold a grade: the counts of
+// every group, and the items a fix plan needs to lift the cap.
+type Capping struct {
+	Counts []CapCounts
+	// Items are the most urgent capping items, those with a critical exposure
+	// first.
+	Items []CriticalItem
+}
+
+// MergeCritical counts the capping exposures into their groups, and marks or
+// adds their items among the items of a fix plan.
+func MergeCritical(groups []GroupRow, items []Item, capping Capping) ([]GroupRow, []Item) {
 	type key struct{ a, b string }
 	group := make(map[key]int, len(groups))
 	for i, g := range groups {
 		group[key{g.RootDomain, g.Criticality}] = i
 	}
-	item := make(map[key]int, len(items))
-	for i, it := range items {
-		item[key{it.AssetID, string(it.Category)}] = i
-	}
-	for _, c := range critical {
-		cat := IndexOf(c.Item.Category)
+	for _, c := range capping.Counts {
+		cat := IndexOf(c.Category)
 		i, ok := group[key{c.RootDomain, c.Criticality}]
 		if cat < 0 || !ok {
 			continue
 		}
-		groups[i].Sums.Critical[cat] += c.Item.Critical
+		groups[i].Sums.Critical[cat] += c.Critical
+		groups[i].Sums.High[cat] += c.High
+	}
+	item := make(map[key]int, len(items))
+	for i, it := range items {
+		item[key{it.AssetID, string(it.Category)}] = i
+	}
+	for _, c := range capping.Items {
+		if _, ok := group[key{c.RootDomain, c.Criticality}]; !ok {
+			continue
+		}
 		if j, ok := item[key{c.Item.AssetID, string(c.Item.Category)}]; ok {
-			items[j].Critical = c.Item.Critical
+			items[j].Critical, items[j].High = c.Item.Critical, c.Item.High
 			continue
 		}
 		items = append(items, c.Item)
@@ -127,9 +152,10 @@ type Repository interface {
 	// ItemsWhere returns up to limit asset and category items matching a
 	// compiled filter, most urgent first.
 	ItemsWhere(ctx context.Context, w *filterspec.Where, limit int) ([]Item, error)
-	// CriticalWhere returns the items matching a compiled filter that have an
-	// open critical exposure now, however many there are.
-	CriticalWhere(ctx context.Context, tenantID shared.ID, w *filterspec.Where) ([]CriticalItem, error)
+	// CriticalWhere reads the open critical and high exposures of the assets
+	// matching a compiled filter, now: the counts per group and category, and
+	// up to limit items, critical ones first, then the most urgent.
+	CriticalWhere(ctx context.Context, tenantID shared.ID, w *filterspec.Where, limit int) (Capping, error)
 }
 
 // RootDomain is the registrable domain (public suffix list) of an asset

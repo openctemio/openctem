@@ -112,7 +112,7 @@ takes `15 * 10 / (10 + 20) = 5`, score 95, A. One critical vulnerability on
 a medium asset of a 10-asset estate takes `35 * 10 / (10 + 20) = 11.7`,
 score 88, B.
 
-### Critical exposures hold the grade at C
+### Critical exposures hold the grade at C, high ones at B
 
 While a surface asset the reader sees has an open **critical** exposure of
 one of the categories above (or, for a reader of the whole organization, a
@@ -121,17 +121,28 @@ grade at most **C**, whatever the deductions. An accepted, resolved or
 informational exposure does not hold the grade, and findings do not (they
 count through their points only). A grade already below C is left as it is.
 
-The answer says why: `score.cap_reason = open_critical_exposures` and
-`score.cap_count`, per root domain `cap_count`, and the dashboard widget's
-`cap_count`; the web shows "At most C while N critical exposures are open"
-next to the grade, linking to the exposures. The fix plan lists the assets
-that hold the grade first, and the gain figures of categories and
+The same set of exposures at severity **high** holds the score at most **89**
+and the grade at most **B**. A critical exposure wins: while one is open the
+cap is C whatever the high ones say. A score below the cap is never changed.
+
+The answer says why: `score.cap_reason` (`open_critical_exposures` or
+`open_high_exposures`) and `score.cap_count` (the open exposures of that
+severity), the same two fields per root domain and on the dashboard widget;
+the web shows "At most C while N critical exposures are open" or "At most B
+while N high exposures are open" next to the grade, linking to the exposures.
+The fix plan lists the assets that hold the grade first (for a plan to A,
+critical then high), and the gain figures of categories and
 criticality levels are worked out on the capped score.
 
-The critical exposures are read **live** with the request (not from
+These exposures are read **live** with the request (not from
 `easm_posture_assets`), so the cap lifts as soon as the last one is resolved
 or accepted. The stored organization grade and score follow at the next
 refresh; figures stored before are not rewritten.
+
+The live read is bounded, because high exposures can be many: the database
+returns the counts per root domain, criticality and category (for the caps and
+the gain figures) and only the 200 most urgent items holding a grade (for the
+fix plan).
 
 ## Explaining the score
 
@@ -222,7 +233,7 @@ All behind the `attack_surface` module gate. A dashboard widget of
 
 - `pkg/domain/posture/posture_test.go`: weights, worked examples, monotony,
   grades, fix plan, reductions, category mapping, root domains;
-  `cap_test.go`: the critical cap.
+  `cap_test.go`: the caps.
 - `internal/infra/postgres/easm_posture_cap_db_test.go` (Postgres): open
   states, accepted and resolved exposures.
 - `internal/app/posture/service_test.go`: budget, failure retry, busy,
