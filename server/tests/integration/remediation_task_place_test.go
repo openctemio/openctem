@@ -241,16 +241,19 @@ func TestRemediationTaskPlace_OneQueryPerPage(t *testing.T) {
 		t.Skip("DATABASE_URL not set; skipping DB-backed test")
 	}
 	r := newRTRig(t)
+	// The statistics know the other organizations and not this one, as right
+	// after its first large import: the planner expects one finding in it, and a
+	// plan that reads all its findings again for each member row does not finish.
+	r.exec(`INSERT INTO findings (tenant_id, asset_id, source, tool_name, message, title, severity, fingerprint, status)
+		SELECT f.tenant_id, f.asset_id, 'sca', 'rt-tool', 'm', 't', 'high', gen_random_uuid()::text, 'new'
+		FROM findings f, generate_series(1, 5000) WHERE f.id = $1`, r.otherF.String())
+	admin := testdb.OpenAdmin(t)
+	_, err := admin.ExecContext(context.Background(), `ANALYZE findings, assets, remediation_task_members, remediation_tasks`)
+	require.NoError(t, err)
 	ids := make([]shared.ID, 0, 100)
 	for range 100 {
 		ids = append(ids, r.task("Bulk", r.finding(r.assetA, "new", nil)))
 	}
-	// The statistics stay those of a small organization, as right after a large
-	// import: a plan that reads every finding again for each member row does not
-	// finish then.
-	admin := testdb.OpenAdmin(t)
-	_, err := admin.ExecContext(context.Background(), `ANALYZE findings, remediation_task_members, remediation_tasks`)
-	require.NoError(t, err)
 	r.exec(`WITH f AS (
 		INSERT INTO findings (id, tenant_id, asset_id, source, tool_name, message, title, severity, fingerprint, status, file_path, start_line)
 		SELECT v.id, $1, $2, 'sca', 'rt-tool', 'm', 't', 'high', v.id::text, 'new', 'src/f' || v.n % 7 || '.go', v.n
