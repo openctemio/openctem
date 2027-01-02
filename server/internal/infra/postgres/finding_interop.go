@@ -146,10 +146,29 @@ var interopColumns = [][2]string{
 	{"vulnerability_ids", sqlJSONBCast}, {"source_extra", sqlJSONBCast}, {"location_key", ""},
 }
 
+// scannerVEXSources are the vex_source values, lower case, that are a
+// scanner's own status: what it read in its advisory database, not what
+// anyone said about this product. Every other source (a document's author or
+// id, an organization statement, a name nobody knows, none) is a statement.
+var scannerVEXSources = []string{"trivy"}
+
+// scannerVEXSQL is true when column holds one of scannerVEXSources.
+func scannerVEXSQL(column string) string {
+	return `lower(btrim(COALESCE(` + column + `, ''))) IN ('` + strings.Join(scannerVEXSources, "', '") + `')`
+}
+
+// interopVEXWritten is true when the sighting's assessment replaces the
+// stored one. A scanner's own status replaces only its like: it never takes
+// the place of a stated assessment, nor of one that carries an organization
+// statement, whatever its source says.
+var interopVEXWritten = `(d.vex_status IS NOT NULL AND (f.vex_status IS NULL OR NOT ` + scannerVEXSQL("d.vex_source") + `
+		OR (f.vex_statement_id IS NULL AND ` + scannerVEXSQL("f.vex_source") + `)))`
+
 // interopChanges selects the findings a sighting changes. A sighting that
 // changes nothing is skipped: every rewritten row is a new tuple in all of
 // the findings indexes, and a rescan re-reports the same data for nearly
-// every finding. A VEX statement always writes (it carries its own time).
+// every finding. An assessment that replaces the stored one always writes (it
+// carries its own time).
 var interopChanges = func() string {
 	stored := make([]string, 0, len(interopColumns))
 	merged := make([]string, 0, len(interopColumns))
@@ -158,7 +177,7 @@ var interopChanges = func() string {
 		merged = append(merged, interopMerge(c[0], c[1]))
 	}
 	return `f.tenant_id = $1 AND f.fingerprint = d.fingerprint
-		  AND (d.vex_status IS NOT NULL
+		  AND (` + interopVEXWritten + `
 		       OR (` + strings.Join(stored, ", ") + `)
 		          IS DISTINCT FROM
 		          (` + strings.Join(merged, ",\n\t\t\t") + `))`
@@ -166,9 +185,9 @@ var interopChanges = func() string {
 
 // interopUpdateSQL writes the interop data of UpdateInteropBatch. The rows
 // it changes are locked first in the global order (finding_lock_order.go);
-// the update rechecks the same condition. A VEX statement replaces the
-// previous one as a whole (status, justification, statement, source, time),
-// so a new statement never keeps an old justification.
+// the update rechecks the same condition. An assessment replaces the previous
+// one as a whole (status, justification, statement, source, time), so a new
+// statement never keeps an old justification; interopVEXWritten says when.
 var interopUpdateSQL = "\n\t\tWITH " + interopLocked + "\n\t\t" + interopUpdate
 
 // interopLocked is the CTE that locks the rows interopUpdate changes.
@@ -182,11 +201,11 @@ var interopUpdate = func() string {
 	}
 	return `UPDATE findings AS f SET
 			` + strings.Join(sets, ",\n\t\t\t") + `,
-			vex_status        = CASE WHEN d.vex_status IS NOT NULL THEN d.vex_status ELSE f.vex_status END,
-			vex_justification = CASE WHEN d.vex_status IS NOT NULL THEN d.vex_justification ELSE f.vex_justification END,
-			vex_statement     = CASE WHEN d.vex_status IS NOT NULL THEN d.vex_statement ELSE f.vex_statement END,
-			vex_source        = CASE WHEN d.vex_status IS NOT NULL THEN d.vex_source ELSE f.vex_source END,
-			vex_at            = CASE WHEN d.vex_status IS NOT NULL THEN d.vex_at::timestamptz ELSE f.vex_at END
+			vex_status        = CASE WHEN ` + interopVEXWritten + ` THEN d.vex_status ELSE f.vex_status END,
+			vex_justification = CASE WHEN ` + interopVEXWritten + ` THEN d.vex_justification ELSE f.vex_justification END,
+			vex_statement     = CASE WHEN ` + interopVEXWritten + ` THEN d.vex_statement ELSE f.vex_statement END,
+			vex_source        = CASE WHEN ` + interopVEXWritten + ` THEN d.vex_source ELSE f.vex_source END,
+			vex_at            = CASE WHEN ` + interopVEXWritten + ` THEN d.vex_at::timestamptz ELSE f.vex_at END
 		FROM locked l, ` + interopInput + `
 		WHERE f.id = l.locked_id AND ` + interopChanges
 }()
