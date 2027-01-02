@@ -64,7 +64,7 @@ export function TenableConnectorRow({ canEdit }: { canEdit: boolean }) {
   const text = {
     not_installed: t(
       'admin.tenableConnector.notInstalled',
-      'The connector is not installed on this server.'
+      'No connector has reported to this server yet.'
     ),
     not_chosen: t('admin.tenableConnector.notChosen', 'No organization uses it.'),
     previously_used: t(
@@ -171,6 +171,14 @@ export function TenableConnectorRow({ canEdit }: { canEdit: boolean }) {
         <CodeBlock command className="bg-muted text-code rounded-md p-3">
           {command}
         </CodeBlock>
+      )}
+      {/* The server cannot say whether the connector is installed here. */}
+      {data.state === 'waiting_connector' && canEdit && (
+        <p className="text-muted-foreground text-cap break-words">
+          {t('admin.tenableConnector.orInstall', 'Not installed yet? Run {command} instead.', {
+            command: INSTALL_COMMAND,
+          })}
+        </p>
       )}
       {open && (
         <ChooseDialog data={data} onClose={() => setOpen(false)} onSaved={() => void mutate()} />
