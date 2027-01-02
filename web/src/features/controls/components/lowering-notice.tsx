@@ -44,9 +44,7 @@ export function LoweringNotice() {
   const apply = async () => {
     try {
       await post(`${URL}/apply`, {})
-      toast.success(
-        t('validation.controls.lowering.applied', 'Controls no longer lower priority.')
-      )
+      toast.success(t('validation.controls.lowering.applied', 'Controls no longer lower priority.'))
       setConfirming(false)
       await mutate()
     } catch (err) {
@@ -60,11 +58,9 @@ export function LoweringNotice() {
     <>
       <Alert>
         <AlertTitle>
-          {t(
-            'validation.controls.lowering.title',
-            'New priority rule from {date}',
-            { date: formatCalendarDate(data.ends_at, locale) }
-          )}
+          {t('validation.controls.lowering.title', 'New priority rule from {date}', {
+            date: formatCalendarDate(data.ends_at, locale),
+          })}
         </AlertTitle>
         <AlertDescription>
           {impact && (

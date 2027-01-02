@@ -282,6 +282,9 @@ func (s *VulnerabilityService) recomputePriority(ctx context.Context, f *vulnera
 	if !vulnerability.IsOpenStatus(f.Status()) {
 		return
 	}
+	if s.priorityClassifier != nil {
+		ctx = s.priorityClassifier.ControlRuleContext(ctx, f.TenantID())
+	}
 	s.enrichAndClassifyFinding(ctx, f)
 	if !downgrade {
 		return

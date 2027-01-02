@@ -52,6 +52,9 @@ func IsHostsBusyRelease(reason string) bool {
 const (
 	// PlacementInactive: the sensor is disabled or revoked.
 	PlacementInactive = "inactive"
+	// PlacementPaused: the sensor is paused: it takes no new work until it
+	// is resumed or its pause ends.
+	PlacementPaused = "paused"
 	// PlacementOffline: the sensor has not checked in recently.
 	PlacementOffline = "offline"
 	// PlacementIdentityCloned: the sensor's identity was seen running on

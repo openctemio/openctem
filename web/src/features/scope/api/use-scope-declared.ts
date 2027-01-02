@@ -14,11 +14,8 @@ import type { ApiScopeTargetListResponse } from './scope-api.types'
 export function useScopeDeclared(): boolean | undefined {
   const tenantId = useCurrentTenantId()
   const { can } = usePermissions()
-  const key =
-    tenantId && can(Permission.ScopeRead)
-      ? (['/api/v1/scope/targets?per_page=1', tenantId] as const)
-      : null
-  const { data } = useSWR(key, ([url]) => get<ApiScopeTargetListResponse>(url), {
+  const key = tenantId && can(Permission.ScopeRead) ? '/api/v1/scope/targets?per_page=1' : null
+  const { data } = useSWR(key, (url: string) => get<ApiScopeTargetListResponse>(url), {
     revalidateOnFocus: false,
   })
   return data?.total === undefined ? undefined : data.total > 0

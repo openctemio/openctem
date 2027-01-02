@@ -1199,6 +1199,10 @@ export const sensorEndpoints = {
    */
   revoke: (sensorId: string) => `${API_BASE.SENSORS}/${sensorId}/revoke`,
 
+  /** Pause: no new job, running jobs finish. Body {until?, reason?}. */
+  pause: (sensorId: string) => `${API_BASE.SENSORS}/${sensorId}/pause`,
+  resume: (sensorId: string) => `${API_BASE.SENSORS}/${sensorId}/resume`,
+
   /**
    * Get available capabilities for tenant
    * Returns unique capability names from all sensors (tenant + platform) accessible to the tenant

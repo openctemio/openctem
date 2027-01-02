@@ -101,6 +101,16 @@ type ControlLoweringResponse struct {
 
 // Get handles GET /api/v1/sla-policies/control-lowering. The counts cover the
 // whole organization, so only a person who may write SLA settings gets them.
+// @Summary      Get the notice period of compensating controls
+// @Description  Tells until when compensating controls still lower finding priority. The counts of what changes come only with permission to write SLA policies.
+// @Tags         SLA Policies
+// @Produce      json
+// @Security     BearerAuth
+// @Success      200  {object}  ControlLoweringResponse
+// @Failure      401  {object}  map[string]string
+// @Failure      403  {object}  map[string]string
+// @Failure      500  {object}  map[string]string
+// @Router       /sla-policies/control-lowering [get]
 func (h *ControlLoweringHandler) Get(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	tenantID, err := shared.IDFromString(middleware.MustGetTenantID(ctx))
@@ -130,6 +140,16 @@ func (h *ControlLoweringHandler) Get(w http.ResponseWriter, r *http.Request) {
 // Apply handles POST /api/v1/sla-policies/control-lowering/apply. It ends the
 // notice period now; there is no way back and no way to postpone it. A second
 // call changes nothing.
+// @Summary      End the notice period of compensating controls
+// @Description  Compensating controls stop lowering finding priority now instead of at the end date. This cannot be undone. Needs a step-up.
+// @Tags         SLA Policies
+// @Produce      json
+// @Security     BearerAuth
+// @Success      200  {object}  ControlLoweringResponse
+// @Failure      401  {object}  map[string]string
+// @Failure      403  {object}  map[string]string
+// @Failure      500  {object}  map[string]string
+// @Router       /sla-policies/control-lowering/apply [post]
 func (h *ControlLoweringHandler) Apply(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	tenantID, err := shared.IDFromString(middleware.MustGetTenantID(ctx))

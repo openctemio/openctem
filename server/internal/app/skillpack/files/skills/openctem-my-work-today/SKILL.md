@@ -4,7 +4,7 @@ description: Lists what one person should work on now, most urgent first, with t
 license: Apache-2.0
 compatibility: Needs the MCP server of OpenCTEM 0.38.2 or later, or the Atlassian MCP connector for Jira, or both. Reads only. No scripts, no internet access.
 metadata:
-  version: "2.2.0"
+  version: "2.2.2"
   openctem-min-version: "0.38.2"
   openctem-tools: "list_findings my_work explain_finding_priority list_tasks about_connection"
   openctem-optional-tools: "my_work explain_finding_priority list_tasks about_connection"

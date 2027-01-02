@@ -49,7 +49,7 @@ function setting(
 
 // The eight states of the row: what it says and the action it offers.
 const states: [TenableConnectorState, Partial<TenableConnectorSetting>, string, string][] = [
-  ['not_installed', {}, 'The connector is not installed on this server.', 'Copy install command'],
+  ['not_installed', {}, 'No connector has reported to this server yet.', 'Copy install command'],
   ['not_chosen', {}, 'No organization uses it.', 'Choose organization'],
   [
     'previously_used',
@@ -113,6 +113,33 @@ describe('the platform Tenable.sc connector row', () => {
     await user.click(save)
     expect(saveTenableConnector).toHaveBeenCalledWith({ organization_id: 'b', version: 3 })
     expect(state.mutate).toHaveBeenCalled()
+  })
+
+  // The installer could not pick among several organizations, so nothing is
+  // stored yet: the owner must be able to choose here, before it runs again.
+  it('names an organization before the connector is installed', async () => {
+    state.data = setting('not_installed', { version: 0 })
+    vi.mocked(saveTenableConnector).mockResolvedValue(setting('waiting_connector'))
+    const user = userEvent.setup()
+    render(<TenableConnectorRow canEdit />)
+    expect(screen.getByRole('button', { name: 'Copy install command' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Choose organization' }))
+    const dialog = screen.getByRole('dialog')
+    expect(within(dialog).getByRole('button', { name: 'Save' })).toBeDisabled()
+    await user.click(within(dialog).getByRole('radio', { name: /Example Lab/ }))
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }))
+    expect(saveTenableConnector).toHaveBeenCalledWith({ organization_id: 'b', version: 0 })
+  })
+
+  // The server cannot say whether the connector is installed, so the row also
+  // names the command for a server without it.
+  it('says what to run when the chosen connector is not installed', () => {
+    state.data = setting('waiting_connector', { organization: corp, version: 1 })
+    render(<TenableConnectorRow canEdit />)
+    expect(screen.getByText('./tenable-connector.sh')).toBeInTheDocument()
+    expect(
+      screen.getByText('Not installed yet? Run ./install.sh --tenable-connector instead.')
+    ).toBeInTheDocument()
   })
 
   it('takes the connector away with "No organization"', async () => {

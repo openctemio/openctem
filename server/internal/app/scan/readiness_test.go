@@ -251,3 +251,16 @@ func TestWorkflowReadiness_ToolNotAllowed(t *testing.T) {
 		t.Fatalf("platform scanning: %s", r.State)
 	}
 }
+
+// A scan whose only sensor is paused says so, and that resuming is the fix.
+func TestWorkflowReadiness_SensorPaused(t *testing.T) {
+	s := readinessService(map[string]sensordom.ToolStatus{"subfinder": ToolSensorPaused}, false, false, nil)
+	r := readinessOf(t, s, rwf("", rstep("subs", "", "discover.subdomains")))
+	st := r.Steps[0]
+	if r.State != ReadinessWaiting || st.Code != ReasonSensorPaused {
+		t.Fatalf("step = %+v", st)
+	}
+	if !strings.Contains(st.Fix, "Resume") {
+		t.Errorf("fix = %q", st.Fix)
+	}
+}

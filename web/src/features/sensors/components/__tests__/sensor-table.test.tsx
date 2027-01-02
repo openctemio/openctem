@@ -19,6 +19,12 @@ globalThis.ResizeObserver ??= class {
 
 // What the viewer holds (the API checks each write again).
 const perms = vi.hoisted(() => ({ write: true, revoke: true, delete: true }))
+// Pair again needs sensors:pair; its dialog has tests of its own.
+vi.mock('@/lib/permissions', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/permissions')>()),
+  useHasPermission: () => perms.write,
+}))
+vi.mock('../sensor-repair-dialog', () => ({ RepairSensorDialog: () => null }))
 vi.mock('../../lib/use-sensor-action-perms', () => ({
   useSensorActionPerms: () => ({ ...perms, bearerKeys: true }),
 }))
@@ -172,22 +178,24 @@ describe('SensorTable', () => {
     expect(screen.getByText('Working')).toBeInTheDocument()
   })
 
-  it('keeps the row menu set and order: view, edit, rotate key, disable, revoke, delete', async () => {
-    const user = userEvent.setup()
+  const openMenu = async () =>
+    userEvent.click(screen.getByRole('button', { name: 'Actions for edge-sensor', hidden: true }))
+
+  it('keeps the row menu to three: pause, pair again, remove', async () => {
     renderTable([{ ...base, auth_kind: 'bearer' }])
-    await user.click(screen.getByRole('button', { name: 'Actions for edge-sensor', hidden: true }))
-    expect(await menuItems()).toEqual([
-      'View details',
-      'Edit',
-      'Rotate key',
-      'Disable',
-      'Revoke',
-      'Delete',
-    ])
+    await openMenu()
+    expect(await menuItems()).toEqual(['Pause…', 'Pair again…', 'Remove…'])
     // Each item hands the sensor to the page, which owns the confirmation.
-    await user.click(screen.getByRole('menuitem', { name: 'Revoke' }))
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Remove…' }))
     expect(handlers.onRevokeSensor).toHaveBeenCalledWith(expect.objectContaining({ id: 's1' }))
     expect(handlers.onDeleteSensor).not.toHaveBeenCalled()
+  })
+
+  it('pauses from the menu', async () => {
+    renderTable([base])
+    await openMenu()
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Pause…' }))
+    expect(handlers.onDeactivateSensor).toHaveBeenCalledWith(expect.objectContaining({ id: 's1' }))
   })
 
   it('hides every change from a viewer with no sensor permission', async () => {
@@ -199,20 +207,25 @@ describe('SensorTable', () => {
     ).toBeNull()
     await userEvent.click(screen.getByRole('button', { name: /View details/, hidden: true }))
     expect(handlers.onViewSensor).toHaveBeenCalledWith(expect.objectContaining({ id: 's1' }))
-    for (const name of ['Edit', 'Rotate key', 'Disable', 'Revoke', 'Delete']) {
+    for (const name of ['Pause…', 'Remove…', 'Delete for good…']) {
       expect(screen.queryByRole('button', { name, hidden: true })).toBeNull()
       expect(screen.queryByRole('menuitem', { name, hidden: true })).toBeNull()
     }
   })
 
-  it('offers Enable, never Disable or Rotate, on a disabled sensor', async () => {
-    renderTable([{ ...base, status: 'disabled', auth_kind: 'bearer' }])
-    await userEvent.click(
-      screen.getByRole('button', { name: 'Actions for edge-sensor', hidden: true })
-    )
+  it('offers Resume, never Pause, on a paused sensor', async () => {
+    renderTable([{ ...base, paused_at: '2026-10-30T00:00:00Z' }])
+    await openMenu()
     const items = await menuItems()
-    expect(items).toContain('Enable')
-    expect(items).not.toContain('Disable')
+    expect(items).toContain('Resume')
+    expect(items).not.toContain('Pause…')
+  })
+
+  it('offers Resume on a sensor disabled before pause existed', async () => {
+    renderTable([{ ...base, status: 'disabled' }])
+    await openMenu()
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Resume' }))
+    expect(handlers.onActivateSensor).toHaveBeenCalled()
   })
 
   it('has no checkbox column without a bulk action, and names each checkbox with one', () => {
@@ -222,7 +235,7 @@ describe('SensorTable', () => {
     renderTable([base], {
       rowLabel: (s) => s.name,
       checkboxLabel: (s) => `Select sensor ${s.name}`,
-      actions: <Button>Disable</Button>,
+      actions: <Button>Pause</Button>,
     })
     expect(screen.getByRole('checkbox', { name: 'Select sensor edge-sensor' })).toBeInTheDocument()
   })

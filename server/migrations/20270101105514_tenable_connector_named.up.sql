@@ -2,6 +2,7 @@
 -- installation with exactly one organization, the one that used the connector,
 -- keeps running: name it. With several, nobody is named; the stored
 -- organization stays as the one that used it before. Idempotent.
+-- lock-ok(dml): at most one row, found by its key
 UPDATE platform_settings
 SET value = value || jsonb_build_object(
         'named', true,

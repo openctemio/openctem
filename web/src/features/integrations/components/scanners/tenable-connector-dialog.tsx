@@ -240,7 +240,7 @@ export function TenableConnectorDialog({
                 )
               : t(
                   'tenableSc.dialog.description',
-                  'The Tenable.sc connector runs as its own container next to your Tenable.sc, paired like a sensor. It pulls from Tenable.sc and launches its scans; the Tenable.sc API keys stay in its config, and {product} never stores them.'
+                  'The connector runs next to your Tenable.sc; its API keys stay on that machine.'
                 )}
           </DialogDescription>
         </DialogHeader>

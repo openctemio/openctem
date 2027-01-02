@@ -3,7 +3,9 @@ package postgres
 // The urgency order of the remediation list (docs/specs/remediation-list.md).
 // A reader who sees every finding is answered from the columns the recompute
 // keeps on the task; anyone else from the findings they may see, so a hidden
-// finding changes neither the place of a row nor the reason it states.
+// finding changes neither the place of a row nor the reason it states. A task
+// holding a finding of an out-of-scope asset is read live for everyone: such a
+// finding does not make it urgent, and the flag moves without a recompute.
 
 import (
 	"context"
@@ -40,15 +42,15 @@ func signalCols(open string) string {
 }
 
 // liveSignalsSQL aggregates, per task, the signals of the open primary
-// findings matching cond; $1 tenant, closed the parameter of the closed
-// statuses.
+// findings matching cond, without those on out-of-scope assets; $1 tenant,
+// closed the parameter of the closed statuses.
 func liveSignalsSQL(closed, cond string) string {
 	return `SELECT tm.task_id, ` + signalCols("TRUE") + `, MIN(f.sla_deadline), COUNT(*)
 		FROM remediation_task_members tm
 		JOIN findings f ON f.id = tm.finding_id AND f.tenant_id = tm.tenant_id
 		LEFT JOIN asset_repositories ar ON ar.asset_id = f.asset_id
 		WHERE tm.tenant_id = $1 AND tm.left_at IS NULL AND tm.role = 'primary'
-			AND f.status <> ALL(` + closed + `::text[]) AND ` + cond + `
+			AND f.status <> ALL(` + closed + `::text[]) AND NOT f.asset_out_of_scope AND ` + cond + `
 		GROUP BY tm.task_id`
 }
 
@@ -62,44 +64,55 @@ func urgencyQuery(ctx context.Context, tenantID shared.ID, f remediation.TaskFil
 	cols := struct{ rank, exploited, blocked, public, deadline, open string }{
 		"t.top_priority", "t.exploited", "t.blocked", "t.public_repo", "t.deadline", "(t.member_count - t.closed_count)",
 	}
-	with, join := "", ""
-	if f.Scope != nil || visible != sqlTrue {
-		cond, scoped := taskViewScopeCond("f.asset_id", "f.id", f.Scope, args)
-		args = scoped
-		args = append(args, closedStatusArray())
-		closed := fmt.Sprintf("$%d", len(args))
-		cond += " AND " + visible
-		// The deadline the reader is shown: their findings', the task's own
-		// and the campaign's.
-		deadline := "CASE WHEN t.deadline_source = '" + string(remediation.DeadlineSourceCampaign) +
-			"' THEN t.deadline ELSE LEAST(v.sla, t.manual_deadline) END"
-		if f.Scope == nil {
-			// Only the pentest rule hides anything from this reader, so only
-			// the tasks holding a pentest finding are read live.
-			cond += ` AND tm.task_id IN (SELECT pm.task_id FROM findings pf
-				JOIN remediation_task_members pm ON pm.finding_id = pf.id AND pm.tenant_id = pf.tenant_id
-				WHERE pf.tenant_id = $1 AND pf.source = 'pentest' AND pm.left_at IS NULL)`
-			pick := func(live, stored string) string {
-				return "CASE WHEN v.task_id IS NULL THEN " + stored + " ELSE " + live + " END"
-			}
-			cols.rank = pick("v.rank", cols.rank)
-			cols.exploited = pick("v.exploited", cols.exploited)
-			cols.public = pick("v.public_repo", cols.public)
-			cols.deadline = pick(deadline, cols.deadline)
-			cols.open = pick("v.open", cols.open)
-		} else {
-			// Blocked is a fact of the whole task, so it is not read for a
-			// reader who sees part of it.
-			cols.rank = "COALESCE(v.rank, " + strconv.Itoa(remediation.RankNothingOpen) + ")"
-			cols.exploited = "COALESCE(v.exploited, false)"
-			cols.blocked = sqlFalse
-			cols.public = "COALESCE(v.public_repo, false)"
-			cols.deadline = deadline
-			cols.open = "COALESCE(v.open, 0)"
-		}
-		with = "WITH v (task_id, rank, exploited, public_repo, sla, open) AS (" + liveSignalsSQL(closed, cond) + ") "
-		join = " LEFT JOIN v ON v.task_id = t.id"
+	cond, scoped := taskViewScopeCond("f.asset_id", "f.id", f.Scope, args)
+	args = scoped
+	args = append(args, closedStatusArray())
+	closed := fmt.Sprintf("$%d", len(args))
+	cond += " AND " + visible
+	// The deadline the reader is shown: their findings', the task's own and
+	// the campaign's.
+	deadline := "CASE WHEN t.deadline_source = '" + string(remediation.DeadlineSourceCampaign) +
+		"' THEN t.deadline ELSE LEAST(v.sla, t.manual_deadline) END"
+	// What the reader's own findings say; a task where they have no open one
+	// says nothing.
+	live := struct{ rank, exploited, public, open string }{
+		"COALESCE(v.rank, " + strconv.Itoa(remediation.RankNothingOpen) + ")",
+		"COALESCE(v.exploited, false)", "COALESCE(v.public_repo, false)", "COALESCE(v.open, 0)",
 	}
+	var with, join string
+	if f.Scope == nil {
+		// Only the pentest rule and out-of-scope assets separate this reader
+		// from the stored figures, so only the tasks holding such a finding
+		// ("h") are read live.
+		held := `SELECT pm.task_id FROM findings pf
+			JOIN remediation_task_members pm ON pm.finding_id = pf.id AND pm.tenant_id = pf.tenant_id
+			WHERE pf.tenant_id = $1 AND pf.asset_out_of_scope AND pm.left_at IS NULL`
+		if visible != sqlTrue {
+			held += ` UNION SELECT pm.task_id FROM findings pf
+				JOIN remediation_task_members pm ON pm.finding_id = pf.id AND pm.tenant_id = pf.tenant_id
+				WHERE pf.tenant_id = $1 AND pf.source = 'pentest' AND pm.left_at IS NULL`
+		}
+		cond += " AND tm.task_id = ANY(ARRAY(SELECT task_id FROM h))"
+		with = "WITH h (task_id) AS (" + held + "), "
+		join = " LEFT JOIN (SELECT DISTINCT task_id FROM h) hd ON hd.task_id = t.id"
+		pick := func(live, stored string) string {
+			return "CASE WHEN hd.task_id IS NULL THEN " + stored + " ELSE " + live + " END"
+		}
+		cols.rank = pick(live.rank, cols.rank)
+		cols.exploited = pick(live.exploited, cols.exploited)
+		cols.public = pick(live.public, cols.public)
+		cols.deadline = pick(deadline, cols.deadline)
+		cols.open = pick(live.open, cols.open)
+	} else {
+		// Blocked is a fact of the whole task, so it is not read for a
+		// reader who sees part of it.
+		cols.rank, cols.exploited, cols.public, cols.open = live.rank, live.exploited, live.public, live.open
+		cols.blocked = sqlFalse
+		cols.deadline = deadline
+		with = "WITH "
+	}
+	with += "v (task_id, rank, exploited, public_repo, sla, open) AS (" + liveSignalsSQL(closed, cond) + ") "
+	join += " LEFT JOIN v ON v.task_id = t.id"
 	return with + "SELECT " + taskSelectCols + ", " +
 		cols.rank + " AS u_rank, " + cols.exploited + " AS u_exploited, " + cols.blocked + " AS u_blocked, " +
 		cols.public + " AS u_public, " + cols.deadline + " AS u_deadline, " + cols.open + " AS u_open" +
@@ -174,7 +187,8 @@ func (r *RemediationTaskRepository) explainUrgency(ctx context.Context, tenantID
 		JOIN findings f ON f.id = tm.finding_id AND f.tenant_id = tm.tenant_id
 		JOIN assets a ON a.id = f.asset_id AND a.tenant_id = f.tenant_id
 		WHERE tm.tenant_id = $1 AND tm.task_id = ANY($2::uuid[]) AND tm.left_at IS NULL AND tm.role = 'primary'
-			AND f.status <> ALL($3::text[]) AND a.criticality = $4 AND `+cond+` AND `+pentestVisibilityCond(ctx, "f", "$1"), args...)
+			AND f.status <> ALL($3::text[]) AND a.criticality = $4
+			AND NOT f.asset_out_of_scope AND `+cond+` AND `+pentestVisibilityCond(ctx, "f", "$1"), args...)
 	if err != nil {
 		return fmt.Errorf("read critical tasks: %w", err)
 	}

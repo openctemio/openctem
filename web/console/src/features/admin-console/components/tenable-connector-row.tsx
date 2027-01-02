@@ -64,7 +64,7 @@ export function TenableConnectorRow({ canEdit }: { canEdit: boolean }) {
   const text = {
     not_installed: t(
       'admin.tenableConnector.notInstalled',
-      'The connector is not installed on this server.'
+      'No connector has reported to this server yet.'
     ),
     not_chosen: t('admin.tenableConnector.notChosen', 'No organization uses it.'),
     previously_used: t(
@@ -101,10 +101,15 @@ export function TenableConnectorRow({ canEdit }: { canEdit: boolean }) {
   const pick = () => choose(t('admin.tenableConnector.choose', 'Choose organization'))
 
   const actions = {
+    // Also what an installer that could not pick among several organizations
+    // leaves behind; its next run takes the choice stored here.
     not_installed: (
-      <Button size="sm" variant="outline" onClick={() => void copy(INSTALL_COMMAND)}>
-        {t('admin.tenableConnector.copyInstall', 'Copy install command')}
-      </Button>
+      <>
+        {choose(t('admin.tenableConnector.choose', 'Choose organization'), 'ghost')}
+        <Button size="sm" variant="outline" onClick={() => void copy(INSTALL_COMMAND)}>
+          {t('admin.tenableConnector.copyInstall', 'Copy install command')}
+        </Button>
+      </>
     ),
     not_chosen: pick(),
     previously_used: choose(t('admin.tenableConnector.turnOn', 'Turn back on')),
@@ -166,6 +171,14 @@ export function TenableConnectorRow({ canEdit }: { canEdit: boolean }) {
         <CodeBlock command className="bg-muted text-code rounded-md p-3">
           {command}
         </CodeBlock>
+      )}
+      {/* The server cannot say whether the connector is installed here. */}
+      {data.state === 'waiting_connector' && canEdit && (
+        <p className="text-muted-foreground text-cap break-words">
+          {t('admin.tenableConnector.orInstall', 'Not installed yet? Run {command} instead.', {
+            command: INSTALL_COMMAND,
+          })}
+        </p>
       )}
       {open && (
         <ChooseDialog data={data} onClose={() => setOpen(false)} onSaved={() => void mutate()} />
@@ -265,7 +278,7 @@ function ChooseDialog({
             <RadioGroup
               value={value}
               onValueChange={setValue}
-              className="max-h-64 gap-0 divide-y overflow-y-auto rounded-md border"
+              className="bg-card max-h-64 gap-0 divide-y overflow-y-auto rounded-md border"
               aria-label={t('admin.tenableConnector.organization', 'Organization')}
             >
               {orgs.data.data.map((o) =>

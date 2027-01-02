@@ -160,7 +160,7 @@ describe('sensorHealthChecks', () => {
     expect(
       byKey(sensorHealthChecks(sensor({ status: 'disabled', status_message: 'migration' }), ctx))
         .heartbeat.text
-    ).toContain('Disabled: migration')
+    ).toContain('Paused: migration')
     const ci = byKey(
       sensorHealthChecks(
         sensor({

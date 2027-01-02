@@ -73,7 +73,16 @@ export function sensorStatus(sensor: Sensor, { now, thresholds, channel }: Statu
         null)
       : null
     if (words) line = { text: words, slot: 'sensor-reason' }
-    else if (display.state === 'offline' && sensor.last_seen_at) {
+    else if (display.state === 'paused' && sensor.paused_at) {
+      line = {
+        text: sensor.paused_until
+          ? t('sensors.status.pausedUntil', 'Until {time}', {
+              time: formatDateTime(new Date(sensor.paused_until)),
+            })
+          : t('sensors.status.pausedOpen', 'Until resumed'),
+        slot: 'sensor-state-detail',
+      }
+    } else if (display.state === 'offline' && sensor.last_seen_at) {
       line = {
         text: offlineSince(sensor.last_seen_at, now, t),
         hover: formatDateTime(new Date(sensor.last_seen_at)),

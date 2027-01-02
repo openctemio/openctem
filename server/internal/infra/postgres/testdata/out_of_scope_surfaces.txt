@@ -106,7 +106,7 @@ internal/infra/postgres/domain_expiry_repository.go:DomainExpiryRepository.OpenE
 internal/infra/postgres/domain_expiry_repository.go:DomainExpiryRepository.Registrations	the open records of domains a check is about, so it can close them
 internal/infra/postgres/easm_alert_repository.go:EASMAlerter.AnnounceDueSoonInTx	pending: notifications and alerts
 internal/infra/postgres/easm_alert_repository.go:EASMAlerter.load	pending: notifications and alerts
-internal/infra/postgres/easm_change_repository.go:changeUnion	pending: exposures and related objects
+internal/infra/postgres/easm_change_repository.go:changeArms	pending: exposures and related objects
 internal/infra/postgres/easm_dns_repository.go:EASMDNSRepository.HostCertificateTrouble	the certificate problems of one host a check is about
 internal/infra/postgres/easm_dns_repository.go:EASMDNSRepository.OpenDanglingCNAMEs	the open records of assets a check is about, so it can close them
 internal/infra/postgres/easm_exposure_hygiene.go:resolveOpenExposuresTx	keeps records: matches or changes findings by key, shows and counts none
@@ -373,6 +373,7 @@ internal/infra/postgres/remediation_campaign_repository.go:RemediationCampaignRe
 internal/infra/postgres/remediation_campaign_repository.go:campaignVisibleCond	pending: work queues, scores and asset counts
 internal/infra/postgres/remediation_claim.go:activePrimaryRowsInTx	moves or checks findings somebody already picked
 internal/infra/postgres/remediation_claim.go:closedFindingsInTx	moves or checks findings somebody already picked
+internal/infra/postgres/remediation_move_repository.go:RemediationTaskRepository.NewPrimaryIDs	moves or checks findings somebody already picked
 internal/infra/postgres/remediation_move_repository.go:RemediationTaskRepository.OpenPrimaryIDs	moves or checks findings somebody already picked
 internal/infra/postgres/remediation_move_repository.go:RemediationTaskRepository.moveInTx	moves or checks findings somebody already picked
 internal/infra/postgres/remediation_owner_access_repository.go:RemediationOwnerAccessRepository.OpenFindingRefs	moves or checks findings somebody already picked

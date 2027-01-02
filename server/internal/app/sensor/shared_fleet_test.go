@@ -40,6 +40,14 @@ func (f *fakeFleet) SetSharedSensorStatusForPlatform(context.Context, shared.ID,
 	return nil
 }
 
+func (f *fakeFleet) PauseSharedSensorForPlatform(context.Context, shared.ID, string, string) error {
+	f.writes++
+	return nil
+}
+func (f *fakeFleet) ResumeSharedSensorForPlatform(context.Context, shared.ID) error {
+	f.writes++
+	return nil
+}
 func (f *fakeFleet) GetSharedSensorPositionForPlatform(context.Context, shared.ID) (string, sensordom.Position, error) {
 	return "s", sensordom.PositionUnknown, nil
 }

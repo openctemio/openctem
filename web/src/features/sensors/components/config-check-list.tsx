@@ -423,7 +423,7 @@ const COUNT_FALLBACK: Record<SensorConfigCheckStatus, string> = {
 // The drawer tab
 // ---------------------------------------------------------------------------
 
-/** The drawer's Setup & health tab: loads the report, then the list. */
+/** The drawer's setup checks: loads the report, then the list. */
 export function SensorSetupTab({ sensor }: { sensor: Pick<Sensor, 'id'> }) {
   const { t } = useTranslation()
   const { data, error, isLoading, mutate } = useSensorConfigReport(sensor.id)

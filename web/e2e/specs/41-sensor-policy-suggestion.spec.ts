@@ -59,6 +59,8 @@ for (const size of SIZES) {
       const sheet = page.locator('[data-slot="detail-sheet"]')
       await expect(sheet).toBeVisible()
 
+      // The local policy is in a closed box of the overview.
+      await sheet.getByRole('button', { name: /^Protection on the host/ }).click()
       await expect(sheet.getByText('Allows nothing yet: list what it may scan')).toBeVisible({
         timeout: 15_000,
       })

@@ -207,6 +207,10 @@ func registerSensorManagementRoutes(
 		// Status operations (admin-controlled)
 		r.POST("/{id}/activate", h.Activate, middleware.Require(permission.SensorsWrite), own)
 		r.POST("/{id}/deactivate", h.Disable, middleware.Require(permission.SensorsWrite), own)
+		// A pause: no new work, running jobs finish. Not a way to cut a
+		// sensor off; revoking is.
+		r.POST("/{id}/pause", h.Pause, middleware.Require(permission.SensorsWrite), own)
+		r.POST("/{id}/resume", h.Resume, middleware.Require(permission.SensorsWrite), own)
 		// Revoking only narrows: sensors:revoke suffices (RFC-052).
 		r.POST("/{id}/revoke", h.Revoke, middleware.RequireAny(permission.SensorsWrite, permission.SensorsRevoke), own)
 

@@ -589,11 +589,12 @@ export {
   // Sensor mutation hooks
   useCreateSensor,
   useUpdateSensor,
-  useDeleteSensor,
-  useBulkDeleteSensors,
+  useDeleteRemovedSensor,
+  useRemovedSensors,
   useRegenerateSensorKey,
   useActivateSensor,
-  useDeactivateSensor,
+  usePauseSensor,
+  useResumeSensor,
   useRevokeSensor,
 
   // Cache utilities

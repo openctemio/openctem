@@ -12,14 +12,19 @@ import (
 	"time"
 
 	"github.com/openctemio/openctem/server/pkg/domain/asset"
+	"github.com/openctemio/openctem/server/pkg/domain/scoring"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
+	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
 // ControlLoweringDates reads the end of an organization's notice period; nil
 // means it has none.
 type ControlLoweringDates interface {
 	ControlLoweringEndsAt(ctx context.Context, tenantID shared.ID) (*time.Time, error)
+	// ControlLoweringDue reports that the end date has passed and the open
+	// findings are not queued yet.
+	ControlLoweringDue(ctx context.Context, tenantID shared.ID) (bool, error)
 }
 
 // SetControlLoweringDates wires the notice period. Without it a control never
@@ -40,6 +45,25 @@ func (s *PriorityClassificationService) controlsMayLower(ctx context.Context, te
 		return false
 	}
 	return ends != nil && time.Now().Before(*ends)
+}
+
+// ControlRuleContext marks a recompute of existing findings that runs after
+// the end date and before the findings are queued: it already ranks without
+// the step down, so it also dates and announces as the control rule does. A
+// failed read leaves ctx as it is.
+func (s *PriorityClassificationService) ControlRuleContext(ctx context.Context, tenantID shared.ID) context.Context {
+	if s.loweringDates == nil {
+		return ctx
+	}
+	due, err := s.loweringDates.ControlLoweringDue(ctx, tenantID)
+	if err != nil {
+		s.logger.Warn("control lowering date lookup failed", "tenant_id", tenantID.String(), "error", logger.SanitizeError(err))
+		return ctx
+	}
+	if !due {
+		return ctx
+	}
+	return scoring.WithControlRule(ctx)
 }
 
 // allowControlLowering marks a protected finding whose class a control may

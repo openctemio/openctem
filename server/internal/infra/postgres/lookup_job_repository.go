@@ -83,6 +83,7 @@ func (r *LookupJobRepository) Claim(ctx context.Context, sensorID shared.ID, cap
 		WHERE j.id = (
 			SELECT id FROM sensor_lookup_jobs
 			WHERE status = 'open' AND expires_at > $2 AND capability = ANY($3::text[])
+			  AND `+sensorNotPausedPredicate("$1")+`
 			ORDER BY created_at
 			LIMIT 1
 			FOR UPDATE SKIP LOCKED)
@@ -153,6 +154,7 @@ func (r *LookupJobRepository) EligibleSensorExists(ctx context.Context, capabili
 			SELECT 1 FROM sensors
 			WHERE scope = 'instance' AND tenant_id IS NULL
 			  AND status = 'active'
+			  AND `+sensorNotPausedSQL("sensors")+`
 			  AND health IN `+sensorDispatchableHealthSQL+`
 			  AND last_seen_at >= $2
 			  AND $1 = ANY(effective_capabilities)

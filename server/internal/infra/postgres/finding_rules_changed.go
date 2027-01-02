@@ -29,12 +29,19 @@ func ruleContentSQL(tool string) string {
 // Why a finding a scan no longer reports stays open (also the timeline reason).
 const (
 	keptRulesChanged = "rules_changed" // other rules ran than at its last sighting
-	keptRulesUnknown = "rules_unknown" // the record of its last sighting is gone
+	keptRulesUnknown = "rules_unknown" // which rules ran at the last sighting or now is not known
 )
+
+// repositoryRulesUnknown is what ruleContentSQL makes of a "repository-rules"
+// entry without a digest: the scan ran rules read from the scanned repository
+// and could not say which.
+const repositoryRulesUnknown = `ARRAY['repository-rules ']`
 
 // rulesKeptSQL is why the run, with tool block cur, does not prove a finding
 // of the last sighting's tool block prev fixed, or an empty text when it does:
 //
+//   - prev or cur ran repository rules it could not name: rules_unknown, also
+//     when both say so, as the two may be different rules;
 //   - prev is NULL (the row of the last sighting is gone, retention removes
 //     them): the rules that found it are not known, rules_unknown;
 //   - a content release of prev is not among cur's, or only one of the two
@@ -43,11 +50,13 @@ const (
 //
 // A row without a tool block is '{}', not NULL: a sensor or runner that never
 // sent one closes findings as before, and so does a run that itself left no
-// row or block. Dependency findings are not found by rules but by an advisory
+// row or block (unless the other side says its rules are not known). Dependency findings are not found by rules but by an advisory
 // database, so they are never held.
 func rulesKeptSQL(source, prev, cur string) string {
 	p, c := ruleContentSQL(prev), ruleContentSQL(cur)
-	return `CASE WHEN ` + source + ` IN ('sca', 'sca_tool', 'container') OR COALESCE(` + cur + `, '{}') = '{}' OR ` + prev + ` = '{}' THEN ''
+	return `CASE WHEN ` + source + ` IN ('sca', 'sca_tool', 'container') THEN ''
+		WHEN ` + repositoryRulesUnknown + ` && (` + p + ` || ` + c + `) THEN '` + keptRulesUnknown + `'
+		WHEN COALESCE(` + cur + `, '{}') = '{}' OR ` + prev + ` = '{}' THEN ''
 		WHEN ` + prev + ` IS NULL THEN '` + keptRulesUnknown + `'
 		WHEN CASE WHEN ` + p + ` = '{}' AND ` + c + ` = '{}'
 			THEN COALESCE(` + prev + `->>'version', '') <> COALESCE(` + cur + `->>'version', '')
@@ -200,7 +209,7 @@ func (r *FindingRepository) markRulesKept(ctx context.Context, tenantID, branchI
 	again := ""
 	switch reason {
 	case keptRulesUnknown:
-		why = "The scan no longer reports this, and it is not known which rules the scan that last did ran. It stays open: the scan does not show that it is fixed"
+		why = "The scan no longer reports this, and it is not known whether it ran the rules that found it. It stays open: the scan does not show that it is fixed"
 	case keptFewerScans:
 		why = "Fewer scans of this kind ran than when it was last reported. It stays open."
 		// Not a line for every time the job comes and goes.

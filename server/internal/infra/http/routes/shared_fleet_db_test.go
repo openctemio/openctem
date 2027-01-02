@@ -180,14 +180,27 @@ func TestAdminSharedFleet_Routes_DB(t *testing.T) {
 		map[string]any{"reason": "x", "totp_code": "000000"}, true); code != http.StatusUnauthorized {
 		t.Fatalf("pause with a bad code: %d", code)
 	}
-	if code := act(shared, "pause"); code != http.StatusNoContent || status(shared) != "disabled" {
+	// Pausing is the same pause an organization's sensor has: the sensor
+	// stays active (the jobs it holds finish) and takes no new one.
+	paused := func(id string) bool {
+		var p bool
+		if err := h.db.QueryRowContext(ctx, `SELECT paused_at IS NOT NULL FROM sensors WHERE id = $1`, id).Scan(&p); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	if code := act(shared, "pause"); code != http.StatusNoContent || status(shared) != "active" || !paused(shared) {
 		t.Fatalf("pause: %d %s", code, status(shared))
+	}
+	_, body = root.do(http.MethodGet, "/api/v1/admin/shared-sensors", nil, true)
+	if !strings.Contains(body, `"status":"paused"`) {
+		t.Fatalf("the fleet does not say paused: %s", body)
 	}
 	// An organization's sensor is not a shared sensor.
 	if code := act(own, "pause"); code != http.StatusNotFound || status(own) != "active" {
 		t.Fatalf("paused an organization sensor: %d %s", code, status(own))
 	}
-	if code := act(shared, "resume"); code != http.StatusNoContent || status(shared) != "active" {
+	if code := act(shared, "resume"); code != http.StatusNoContent || status(shared) != "active" || paused(shared) {
 		t.Fatalf("resume: %d %s", code, status(shared))
 	}
 	if code := act(shared, "retire"); code != http.StatusNoContent || status(shared) != "revoked" {

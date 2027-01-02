@@ -35,7 +35,7 @@ function Table({
       style={containerStyle}
       className={cn(
         // The rows are on the card surface, in the corners of the frame around it.
-        'relative w-full rounded-[inherit] bg-card',
+        'relative w-full rounded-[inherit] bg-card', // design-ok: follows the frame it sits in
         scrolls
           ? 'overflow-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
           : 'overflow-x-clip'

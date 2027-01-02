@@ -86,7 +86,7 @@ describe('RepairSensorDialog', () => {
     render(<RepairSensorDialog sensor={sensor} open onOpenChange={() => {}} />)
     const create = screen.getByRole('button', { name: 'Create re-pair code' })
     expect(create).toBeDisabled()
-    await user.click(screen.getByText('Its identity is lost'))
+    await user.click(screen.getByText('Its key is lost'))
     expect(screen.getByRole('checkbox', { name: /Revoke the current key now/ })).not.toBeChecked()
     expect(screen.getByText(/current key keeps working until you approve/)).toBeInTheDocument()
     await user.click(create)

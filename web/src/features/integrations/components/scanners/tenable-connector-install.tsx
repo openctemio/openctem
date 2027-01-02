@@ -15,6 +15,7 @@ import { useTranslation } from '@/context/i18n-provider'
 import type { SensorTemplates } from '@/features/sensors/components/sensor-install-snippets'
 import { PairingRefusalNotice } from '@/features/sensors/components/sensor-onboarding-panel'
 import { PairingReview } from '@/features/sensors/components/sensor-pairing-steps'
+import { CopyButton } from '@/features/mcp-oauth/components/snippet-block'
 import { onboardingStage } from '@/features/sensors/lib/onboarding'
 import {
   formatCountdown,
@@ -182,6 +183,15 @@ function InstallCommand({ image, onSensorJoined }: TenableConnectorInstallProps)
   }
 
   const ended = stage === 'ended'
+  const line =
+    created && !ended
+      ? connectorRunCommand({
+          apiUrl: templates.api_url,
+          code: formatPairingCode(created.code ?? ''),
+          pin: templates.platform_ca?.pin,
+          image,
+        })
+      : ''
   return (
     <div className="space-y-3">
       <p className="text-muted-foreground text-xs">
@@ -209,20 +219,18 @@ function InstallCommand({ image, onSensorJoined }: TenableConnectorInstallProps)
       ) : (
         <>
           <div data-testid="tsc-install-command">
-            <CodeBlock command className="bg-muted rounded p-2">
-              {connectorRunCommand({
-                apiUrl: templates.api_url,
-                code: formatPairingCode(created.code ?? ''),
-                pin: templates.platform_ca?.pin,
-                image,
-              })}
+            <CodeBlock wrap className="bg-muted rounded p-2">
+              {line}
             </CodeBlock>
           </div>
-          <p className="text-muted-foreground text-xs tabular-nums">
-            {t('sensors.onboard.code.expiresIn', undefined, {
-              time: formatCountdown(secondsUntil(view?.expires_at, now)),
-            })}
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-muted-foreground text-xs tabular-nums">
+              {t('sensors.onboard.code.expiresIn', undefined, {
+                time: formatCountdown(secondsUntil(view?.expires_at, now)),
+              })}
+            </p>
+            <CopyButton value={line} label={t('tenableSc.dialog.commandLabel', 'Command')} />
+          </div>
           {view && <PairingRefusalNotice view={view} />}
           <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
             <span

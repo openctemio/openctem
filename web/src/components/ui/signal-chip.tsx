@@ -58,7 +58,7 @@ export const SignalChip = React.forwardRef<HTMLSpanElement, SignalChipProps>(fun
       data-tone={tone}
       data-segmented={segmented ? 'true' : undefined}
       className={cn(
-        'inline-flex h-5 w-fit max-w-[200px] shrink-0 items-center whitespace-nowrap rounded-sm text-xs font-medium leading-none text-foreground',
+        'inline-flex h-5 w-fit max-w-[200px] shrink-0 items-center whitespace-nowrap rounded-sm text-cap font-medium leading-none text-foreground',
         segmented ? 'gap-1.5' : 'gap-1',
         tone === 'alert' && alertText && 'text-destructive',
         className

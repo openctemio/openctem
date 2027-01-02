@@ -452,11 +452,15 @@ const (
 	ActionDataImported Action = "data.imported"
 
 	// Sensor actions
-	ActionSensorCreated        Action = "sensor.created"
-	ActionSensorUpdated        Action = "sensor.updated"
-	ActionSensorDeleted        Action = "sensor.deleted"
-	ActionSensorActivated      Action = "sensor.activated"
-	ActionSensorDeactivated    Action = "sensor.deactivated"
+	ActionSensorCreated     Action = "sensor.created"
+	ActionSensorUpdated     Action = "sensor.updated"
+	ActionSensorDeleted     Action = "sensor.deleted"
+	ActionSensorActivated   Action = "sensor.activated"
+	ActionSensorDeactivated Action = "sensor.deactivated"
+	// ActionSensorPaused and ActionSensorResumed record a pause: no new work,
+	// running jobs finish.
+	ActionSensorPaused         Action = "sensor.paused"
+	ActionSensorResumed        Action = "sensor.resumed"
 	ActionSensorRevoked        Action = "sensor.revoked"
 	ActionSensorKeyRegenerated Action = "sensor.key_regenerated"
 	ActionSensorConnected      Action = "sensor.connected"
@@ -1108,7 +1112,7 @@ func (a Action) IsValid() bool {
 		ActionAuthStepUp, ActionAuthStepUpFailed, ActionAuthIdentityLinked, ActionAuthIdentityUnlinked,
 		ActionSettingsUpdated, ActionDataExported, ActionDataImported,
 		ActionSensorCreated, ActionSensorUpdated, ActionSensorDeleted,
-		ActionSensorActivated, ActionSensorDeactivated, ActionSensorRevoked,
+		ActionSensorActivated, ActionSensorDeactivated, ActionSensorPaused, ActionSensorResumed, ActionSensorRevoked,
 		ActionSensorKeyRegenerated, ActionSensorConnected, ActionSensorDisconnected, ActionSensorKeyRenewed,
 		ActionSensorKeyRenewalRefused, ActionSensorIdentityCloned, ActionSensorJobRefusedByLocalPolicy, ActionSensorOptInChanged,
 		ActionSensorContentRefreshRequested, ActionSensorContentPolicyUpdated, ActionSensorCommandsReleased,
@@ -1272,7 +1276,7 @@ func (a Action) Category() string {
 	case ActionDataExported, ActionDataImported:
 		return "data"
 	case ActionSensorCreated, ActionSensorUpdated, ActionSensorDeleted,
-		ActionSensorActivated, ActionSensorDeactivated, ActionSensorRevoked,
+		ActionSensorActivated, ActionSensorDeactivated, ActionSensorPaused, ActionSensorResumed, ActionSensorRevoked,
 		ActionSensorKeyRegenerated, ActionSensorConnected, ActionSensorDisconnected, ActionSensorKeyRenewed,
 		ActionSensorKeyRenewalRefused, ActionSensorIdentityCloned, ActionSensorJobRefusedByLocalPolicy, ActionSensorOptInChanged,
 		ActionSensorContentRefreshRequested, ActionSensorContentPolicyUpdated, ActionSensorCommandsReleased,

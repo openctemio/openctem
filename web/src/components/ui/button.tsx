@@ -53,6 +53,9 @@ const buttonVariants = cva(
         default:
           'h-control px-3 has-[>svg]:px-2.5 max-md:h-control-touch max-md:px-2.5 max-md:has-[>svg]:px-2',
         sm: 'h-control-dense px-2.5 has-[>svg]:px-2 max-md:h-control-touch-dense',
+        // The same height for a label that names a thing: a long name wraps inside.
+        'sm-wrap':
+          'h-auto min-h-control-dense max-w-full shrink px-2.5 py-1 text-start break-words whitespace-normal max-md:min-h-control-touch-dense',
         // A text link set inside a line or under a card: the label's own height, no side padding.
         inline: 'h-auto px-0',
         lg: 'h-control-entry px-4 has-[>svg]:px-3 max-md:h-control-touch-lg max-md:px-2.5 max-md:has-[>svg]:px-2',

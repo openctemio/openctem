@@ -14,7 +14,7 @@ same two fields; `state` stays in the API and as a filter.
 | `working` | Nothing to do. A CI sensor between runs is here (`ci_idle`). |
 | `needs_attention` | It is connected and something needs fixing. |
 | `offline` | No signal, or never connected past the first minutes. |
-| `paused` | A person stopped it, here or on its host. |
+| `paused` | A person paused or disabled it, here or on its host. It says until when; a pause whose end time has passed (database clock) no longer counts. |
 | `connecting` | Added moments ago and not heard yet. |
 | `removed` | Its access is revoked. |
 
@@ -24,6 +24,11 @@ same two fields; `state` stays in the API and as a filter.
 reasons is in `server/pkg/domain/sensor/display_state.go`; a test fails when a
 new health reason has no place in it. Every reason has words and a fix in each
 language of the console; another test reads the server list.
+
+A removed sensor is in no state count of the list summary, and a paused one
+is neither counted as able to take jobs nor as needing attention. A zone
+whose assigned sensors are paused says that they are paused and that its
+jobs wait (`paused_sensors` in the zone coverage).
 
 Against a server without these fields the console shows the exact state with
 its own name.
@@ -55,6 +60,32 @@ rule. The page's sentence about zones counts only sensors with `can_scan`.
   parameters work as before.
 - The "..." at the end of the toolbar holds select (phone), refresh, content
   refresh, CSV export and grouping.
+
+## One sensor
+
+The drawer of a sensor has the name, the address and zone, Edit and the "..."
+menu, then one sentence about its state, then four tabs.
+
+- The sentence says the problem in the state's words. A free sensor says when
+  its last job ended; an offline one says which sensor covers its zone, or
+  that none does.
+- Overview: for an offline sensor, constant commands to start it and read its
+  log, and a note for the host owner that holds the name, the address and
+  those commands only. For a key used by two hosts, one question before
+  pairing again. Then the problems with their fix, the checks that passed
+  (one line), the connection facts, and closed boxes for tools, scanner
+  content, host load, protection on the host, setup checks and activity.
+- Jobs: the numbers of the sensor and its jobs.
+- What it may scan: readiness, the access grant and the zones.
+- Technical: tags, closed boxes for the install command, the manifest and the
+  tool settings, then keys, control channel, network path and identity.
+
+A paused sensor's sentence says until when, by whom and why, and the "..."
+menu offers Resume. A removed sensor is read only: no Edit, no problems to
+fix, no install command and no setting to change; the menu offers only
+"Delete for good".
+
+A button the person may not use is not shown.
 
 ## Assistant tool
 

@@ -4,7 +4,7 @@ description: Writes a short report on how the security work of an organization o
 license: Apache-2.0
 compatibility: Needs the MCP server of OpenCTEM 0.38.2 or later, or the Atlassian MCP connector for Jira, or both. Reads only. No scripts, no internet access.
 metadata:
-  version: "1.2.0"
+  version: "1.2.2"
   openctem-min-version: "0.38.2"
   openctem-tools: "get_program_figures finding_stats list_findings compliance_posture about_connection"
   openctem-optional-tools: "get_program_figures finding_stats compliance_posture about_connection"
