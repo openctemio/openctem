@@ -70,7 +70,7 @@ relay_command() {
 	host="$(env_get "$here/.env" OPENCTEM_HOSTNAME)"
 	valid_host "$host" || die "OPENCTEM_HOSTNAME in .env is not a host name or address"
 	ver="$(env_get "$here/.env" SENSOR_VERSION)"
-	ver="${ver:-v0.46.0}"
+	ver="${ver:-v0.47.1}"
 	image="$(env_get "$here/.env" SENSOR_IMAGE)"
 	image="${image:-ghcr.io/openctemio/sensor}:${ver}-relay"
 
