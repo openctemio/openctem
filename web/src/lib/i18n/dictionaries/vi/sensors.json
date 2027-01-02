@@ -911,6 +911,7 @@
   "sensors.list.toast.resumeFailed": "Không chạy lại được sensor",
   "sensors.list.toast.resumed": "Đã chạy lại sensor \"{name}\"",
   "sensors.list.updates": "{count} sensor có bản mới",
+  "sensors.list.viewAll": "Tất cả sensor",
   "sensors.list.zoneGap": "không có sensor trực tuyến, các scan ở đây sẽ phải chờ",
   "sensors.localPolicy.allowsNothingBody": "Chính sách cục bộ của sensor này không cho phép mục tiêu nào, nên nền tảng không gửi lượt quét nào cho nó. Trên máy chủ sensor, hãy liệt kê các dải địa chỉ và tên miền nó được quét trong tệp bên dưới rồi khởi động lại, hoặc xoá danh sách cho phép rỗng để nó theo phạm vi của nền tảng. Nền tảng không thể thay đổi tệp này.",
   "sensors.localPolicy.allowsNothingRequiredBody": "Sensor này được đặt để yêu cầu chính sách cục bộ (SENSOR_REQUIRE_LOCAL_POLICY=true) nhưng chưa có, nên nền tảng không gửi lượt quét nào cho nó. Hãy cài một chính sách trên máy chủ, hoặc bỏ thiết lập đó để nó theo phạm vi của nền tảng.",

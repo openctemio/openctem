@@ -16,7 +16,13 @@ test(
 
     // One tab row; a draft campaign is planned.
     await expect(page.getByRole('tablist')).toHaveCount(1)
-    await page.getByRole('tab', { name: /Planned/ }).click()
+    // With nothing active the page opens on the first tab that has a campaign, here
+    // Planned. A tab the person chooses goes into the address, so it can be shared.
+    const planned = page.getByRole('tab', { name: /Planned/ })
+    await expect(planned).toHaveAttribute('aria-selected', 'true')
+    await page.getByRole('tab', { name: /Active/ }).click()
+    await expect(page).toHaveURL(/tab=active/)
+    await planned.click()
     await expect(page).toHaveURL(/tab=planned/)
     const name = page.getByRole('link', { name: 'E2E remediation campaign' }).first()
     await expect(name).toBeVisible()

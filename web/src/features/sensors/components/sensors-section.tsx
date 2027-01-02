@@ -70,6 +70,7 @@ import { FilterSheet, FromLink, PageHeader, PageStack, usePhoneSelectMode } from
 import { isContextId } from '@/lib/context-link'
 import { useOpenForm } from '@/hooks/use-open-form'
 import type { DataTableBulk } from '@/features/shared/components/data-table/data-table-selection'
+import { ListCount, ListTitleRow } from '@/features/shared/components/list-title-row'
 import { FilterChipsRow } from '@/features/shared/components/filter-chips-row'
 import { ListSettle, SettleSignal } from '@/features/shared/components/settle-group'
 import { NoAccessState } from '@/features/shared/components/no-access-state'
@@ -943,6 +944,11 @@ export function SensorsSection({ title: titleProp }: SensorsSectionProps) {
       })),
     },
   ]
+  const viewTitle = t('sensors.list.viewAll', 'All sensors')
+  // The rows of the view shown now: the removed ones are their own list.
+  const viewRows = showRemoved ? removedSensors : filteredSensors
+  const listPending = showRemoved ? removedRead.isLoading : isLoading && !sensorsData
+  const listError = showRemoved ? removedRead.error : error
   const moreLabel = t('sensors.list.more')
   const moreMenu = (
     <ActionMenu
@@ -1184,6 +1190,26 @@ export function SensorsSection({ title: titleProp }: SensorsSectionProps) {
                 {t('sensors.list.updates', undefined, { count: updates })}
               </Button>
             </div>
+          )}
+          {/* The list's name and its one count: the rows the view shows. The
+              tab counts the whole fleet. On a phone the row is read to
+              assistive technology only, so the list stays first. */}
+          {!fleetEmpty && !noAccess && (
+            <ListTitleRow
+              title={viewTitle}
+              count={
+                <ListCount
+                  total={viewRows.length}
+                  loading={listPending}
+                  failed={!!listError && 'said-below'}
+                  label={t(
+                    viewRows.length === 1 ? 'sensors.list.count.one' : 'sensors.list.count.other',
+                    undefined,
+                    { count: viewRows.length }
+                  )}
+                />
+              }
+            />
           )}
           <div
             data-slot="sensors-list"
