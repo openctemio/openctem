@@ -663,6 +663,9 @@ var seedOverrides = map[string]func(s *schemaSeeder) map[string]any{
 	"name_resolutions": func(*schemaSeeder) map[string]any {
 		return map[string]any{"name": "host.example.com", "addrs": "{192.0.2.7}"}
 	},
+	// A campaign job has a person or a team, never both
+	// (chk_campaign_work_items_one_assignee).
+	"campaign_work_items": func(*schemaSeeder) map[string]any { return map[string]any{"assignee_group_id": nil} },
 	// A record never follows itself (chk_asset_attributions_follows_other).
 	"asset_attributions": func(*schemaSeeder) map[string]any { return map[string]any{"follows_host_id": nil} },
 	// An organization wordlist: a short name (CHECK), a closed purpose, a

@@ -145,16 +145,17 @@ func packagesCTE(ctx context.Context, f component.Filter, args *sqlArgs) string 
 			}
 		} else {
 			s := parsePackageSearch(q)
-			if !hasLetterOrDigit(s.group + s.name) {
+			switch {
+			case !hasLetterOrDigit(s.group + s.name):
 				// ":" or "@" alone is part of nearly every name; only a package
 				// really called that ("-", "_") is an answer.
 				prod.WriteString(" AND p.purl_name = " + args.add(s.group+s.name))
-			} else if s.group != "" {
+			case s.group != "":
 				prod.WriteString(" AND p.purl_namespace ILIKE " + args.add("%"+escapeLikePattern(s.group)+"%"))
 				if s.name != "" {
 					prod.WriteString(" AND p.purl_name ILIKE " + args.add("%"+escapeLikePattern(s.name)+"%"))
 				}
-			} else {
+			default:
 				like := args.add("%" + escapeLikePattern(s.name) + "%")
 				whole := ""
 				if strings.Contains(s.name, "/") {
