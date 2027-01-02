@@ -379,6 +379,7 @@ storage_blob_deletions
 support_grants
 support_sessions
 suppression_rules
+surface_change_days
 tenant_ai_settings
 tenant_content_rules
 tenant_feature_denies

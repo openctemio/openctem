@@ -134,7 +134,7 @@ func (j *DigestJob) RunTenant(ctx context.Context, tenantID shared.ID) (bool, er
 	if err != nil || !claimed || total == 0 {
 		return false, err
 	}
-	page, err := j.store.ListChanges(ctx, tenantID, everyone, easmchange.Query{From: from, To: slot, Kinds: digestHighlights, Limit: digestListed})
+	page, err := j.store.ListChanges(ctx, tenantID, everyone, easmchange.Query{From: from, To: slot, Kinds: digestHighlights, Limit: digestListed, NoCounts: true})
 	if err != nil {
 		j.release(ctx, tenantID, slot)
 		return false, err

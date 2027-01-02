@@ -60,7 +60,8 @@ describe('domain expiry on the attack surface pages', () => {
     )
     expect((await screen.findAllByText('Domain expiring or expired')).length).toBeGreaterThan(0)
     expect(screen.queryByText('Other change')).toBeNull()
-    const url = api.get.mock.calls.at(-1)?.[0] as string
+    // The rows are asked for first; the totals (whatever the filter) after.
+    const url = api.get.mock.calls[0][0] as string
     expect(new URL(url, 'http://x').searchParams.get('kind')).toBe('domain_expiring')
   })
 

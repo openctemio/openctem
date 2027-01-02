@@ -41,6 +41,7 @@ var jobSkipProof = map[string]struct{ dir, test string }{
 	"PageMonitorController":           {"internal/infra/controller", "TestPageMonitor_SkipsTenantWithAttackSurfaceOff"},
 	"EASMNetworkSeedController":       {"internal/infra/controller", "TestEASMNetworkSeed_SkipsTenantWithAttackSurfaceOff"},
 	"EASMAddressAutoAddController":    {"internal/infra/controller", "TestEASMAddressAutoAdd_SkipsTenantWithAttackSurfaceOff"},
+	"SurfaceChangeDaysController":     {"internal/infra/controller", "TestSurfaceChangeDays_SkipsTenantWithAttackSurfaceOff"},
 	"EASMPostureController":           {"internal/app/posture", "TestRefreshDue_SkipsTenantWithAttackSurfaceOff"},
 	"EASMWeeklyDigestController":      {"internal/infra/controller", "TestEASMWeeklyDigest_SkipsTenantWithAttackSurfaceOff"},
 	"GraphEnrichmentController":       {"internal/infra/controller", "TestGraphEnrichment_SkipsTenantWithModuleDisabled"},
