@@ -43,7 +43,7 @@ function checkTitle(check: HealthCheck, state: ReturnType<typeof sensorState>, t
   const m = (key: string, en: string) => msg(tr, `sensors.checks.issue.${key}`, en)
   switch (check.key) {
     case 'heartbeat':
-      if (state === 'disabled') return m('disabled', 'Disabled')
+      if (state === 'disabled') return m('disabled', 'Paused')
       if (state === 'revoked') return m('revoked', 'Access revoked')
       if (state === 'never_connected') return m('neverConnected', 'Not connected yet')
       if (state === 'refused') return m('refused', 'Work refused')

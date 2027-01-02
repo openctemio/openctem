@@ -165,6 +165,20 @@ describe('SensorSummary', () => {
     expect(screen.getByRole('button', { name: 'Open hold-01' })).toBeInTheDocument()
   })
 
+  it('lets the button with a long sensor name wrap instead of being cut', () => {
+    const name = 'Payments platform external perimeter: every production hostname'
+    show({
+      kind: 'zone_down',
+      zones: ['Recovery'],
+      sensor: { ...spare, name },
+      offline: 1,
+      attention: 0,
+    })
+    const button = screen.getByRole('button', { name: `Fix ${name}` })
+    expect(button).toHaveClass('whitespace-normal', 'h-auto')
+    expect(button.parentElement).toHaveClass('min-w-0')
+  })
+
   it('says nothing without a sensor', () => {
     const { container } = show({ kind: 'none' })
     expect(container).toBeEmptyDOMElement()
