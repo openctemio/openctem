@@ -1167,6 +1167,7 @@ export function SensorsSection({ title: titleProp }: SensorsSectionProps) {
               onOpenSensor={handleViewSensor}
               onOpenZones={canReadZones ? () => setTabParam('zones') : undefined}
               onShowAttention={() => setHealthParam('act')}
+              onResume={handleActivateSensor}
             />
           )}
           {!fleetEmpty && !!error && !sensorsData && !noAccess && (
@@ -1192,7 +1193,11 @@ export function SensorsSection({ title: titleProp }: SensorsSectionProps) {
             {body}
             {/* With nothing left in use, the removed ones are still reachable. */}
             {fleetEmpty && removedCount > 0 && (
-              <Button variant="link" className="h-auto px-0" onClick={() => setHealthParam('removed')}>
+              <Button
+                variant="link"
+                className="h-auto px-0"
+                onClick={() => setHealthParam('removed')}
+              >
                 {t('sensors.removed.countLink', undefined, { count: removedCount })}
               </Button>
             )}

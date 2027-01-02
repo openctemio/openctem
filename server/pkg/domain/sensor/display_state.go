@@ -84,6 +84,13 @@ func (a *Sensor) Display(h HealthAssessment, now time.Time, p HealthPolicy) (Dis
 		return DisplayRemoved, ""
 	case StateDisabled:
 		return DisplayPaused, ""
+	}
+	// A pause the platform holds says more than what the sensor last said
+	// about itself: it takes no new job either way.
+	if a.IsPaused(now) {
+		return DisplayPaused, ""
+	}
+	switch h.State {
 	case StateNeverConnected:
 		if hasReason(h.Reasons, ReasonKeyExpired) {
 			return DisplayOffline, TopReason(ReasonKeyExpired)

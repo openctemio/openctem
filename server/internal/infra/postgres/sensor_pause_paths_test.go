@@ -25,10 +25,11 @@ func TestSensorPause_EveryDispatchPathFiltersPaused(t *testing.T) {
 		// why a pending job waits
 		"scan_run_stopped_claiming.go": 1,
 		"scan_run_deadline_work.go":    1,
-		// routing by zone and zone coverage
-		"scan_zone_repository.go": 2,
-		// sensor selection, available tools and capabilities
-		"sensor_repository.go": 8,
+		// routing by zone, zone coverage and its paused count
+		"scan_zone_repository.go": 3,
+		// sensor selection, available tools and capabilities, and the read
+		// that hides an ended pause
+		"sensor_repository.go": 9,
 	}
 	for file, want := range paths {
 		src, err := os.ReadFile(file)

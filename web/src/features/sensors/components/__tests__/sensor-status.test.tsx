@@ -67,6 +67,26 @@ describe('sensor status', () => {
     expect(line?.getAttribute('title')).toMatch(/Oct 29, 2026/)
   })
 
+  it('says until when a sensor is paused', () => {
+    const until = show({
+      state: 'online',
+      display_state: 'paused',
+      paused_at: '2026-10-31T11:00:00Z',
+      paused_until: '2026-11-01T11:00:00Z',
+    })
+    expect(until.querySelector('[data-slot="sensor-state-detail"]')?.textContent).toMatch(
+      /^Until .*2026/
+    )
+    const open = show({
+      state: 'online',
+      display_state: 'paused',
+      paused_at: '2026-10-31T11:00:00Z',
+    })
+    expect(open.querySelector('[data-slot="sensor-state-detail"]')).toHaveTextContent(
+      'Until resumed'
+    )
+  })
+
   it('uses the message of the API for a reason newer than this page', () => {
     const el = show({
       state: 'degraded',

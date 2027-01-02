@@ -1013,6 +1013,10 @@ func (h *SensorHandler) addFleetSummary(resp *SensorStatsResponse, sensors []*se
 	}
 	for _, a := range sensors {
 		hl := a.AssessHealth(now, p)
+		// A removed sensor is in by_state as revoked and in no other figure.
+		if hl.State == sensor.StateRevoked {
+			continue
+		}
 		resp.ByVersionStatus[string(hl.VersionStatus)]++
 		resp.BySDKStatus[string(hl.SDKStatus)]++
 		sdkKey := a.Build.SDKVersion
@@ -1020,11 +1024,11 @@ func (h *SensorHandler) addFleetSummary(resp *SensorStatsResponse, sensors []*se
 			sdkKey = sdkVersionUnknown
 		}
 		resp.BySDKVersion[sdkKey]++
-		enabled := hl.State != sensor.StateDisabled && hl.State != sensor.StateRevoked
+		enabled := hl.State != sensor.StateDisabled && !a.IsPaused(now)
 		if enabled && len(hl.Reasons) > 0 {
 			resp.NeedsAttention++
 		}
-		if hl.State.TakesJobs() && !a.IsOneShot() {
+		if hl.State.TakesJobs() && !a.IsPaused(now) && !a.IsOneShot() {
 			resp.CanTakeJobs++
 			resp.JobsRunning += a.CurrentJobs
 			resp.JobSlots += a.MaxConcurrentJobs

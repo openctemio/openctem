@@ -593,6 +593,10 @@ func (r *ScanZoneRepository) Coverage(ctx context.Context, tenantID shared.ID) (
 		          AND s.status = 'active' AND s.health IN `+sensorDispatchableHealthSQL+`
 		          AND `+sensorNotPausedSQL("s")+`
 		          AND `+sensorKeyUsableSQL("s")+`),
+		       (SELECT count(*) FROM scan_zone_sensors zs
+		        JOIN sensors s ON s.id = zs.sensor_id AND s.tenant_id = zs.tenant_id
+		        WHERE zs.tenant_id = z.tenant_id AND zs.zone_id = z.id
+		          AND s.status = 'active' AND NOT `+sensorNotPausedSQL("s")+`),
 		       (SELECT count(*) FROM addrs ad
 		        WHERE EXISTS (SELECT 1 FROM unnest(z.ranges) AS r(c) WHERE ad.ip <<= r.c))
 		FROM scan_zones z
@@ -609,7 +613,7 @@ func (r *ScanZoneRepository) Coverage(ctx context.Context, tenantID shared.ID) (
 			id string
 		)
 		if err := rows.Scan(&id, &zc.Name, &zc.IsDefault, &zc.HasPrivateRange,
-			&zc.AssignedSensors, &zc.HealthySensors, &zc.Addresses); err != nil {
+			&zc.AssignedSensors, &zc.HealthySensors, &zc.PausedSensors, &zc.Addresses); err != nil {
 			return nil, fmt.Errorf("scan zone coverage: %w", err)
 		}
 		if zc.ZoneID, err = shared.IDFromString(id); err != nil {

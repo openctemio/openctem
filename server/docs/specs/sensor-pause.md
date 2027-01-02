@@ -97,6 +97,7 @@ work. Disable and enable stay in the API and mean "stop at once".
 | R1 | `internal/infra/postgres`: TestClaim_PausedSensorGetsNoNewWork, TestSharedClaim_PausedSensorGetsNoNewWork, TestSensorSelection_LeavesOutPaused, TestSensorPause_EveryDispatchPathFiltersPaused |
 | R2 | `internal/app/sensor`: TestPauseSensor_RunningJobFinishes; `internal/app/ingest`: TestBind_PausedSensor |
 | R3 | `internal/infra/postgres`: TestExpirePauses_ClearsOnlyThoseThatRanOut, TestClaim_PausedSensorGetsNoNewWork |
+| List and zones | `internal/infra/http/handler`: TestSensorResponse_PausedSensorIsPaused, TestFleetSummary_PausedAndRemoved; `internal/infra/postgres`: TestSensorRead_EndedPauseByDatabaseClock, TestScanZoneRepository_CoveragePausedSensors; `internal/app/scanzone`: TestCoverageWarnings_PausedSensors |
 | R4 | `internal/infra/postgres`: TestPauseSensor_AgainReplacesEndAndReason, TestPauseSensor_StaysWhenThePersonIsDeleted; `internal/infra/http/routes`: TestSensorPauseRoutes_DB |
 | R5 | `internal/infra/http/routes`: TestSensorPauseRoutes_DB; `internal/app/sensor`: TestPauseSensor_Refusals, TestExpirePauses |
 | R6 | `internal/app/sensor`: TestPauseSensor_Refusals |

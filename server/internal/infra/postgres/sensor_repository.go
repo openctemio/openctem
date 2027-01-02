@@ -892,7 +892,10 @@ func (r *SensorRepository) selectQuery() string {
 		       config_report_digest, config_health, config_heartbeat_digest,
 		       ` + sensorActiveKeySQL("sensors") + ` AS active_key, auth_kind,
 		       ` + sensorManifestPostureSQL("sensors") + ` AS manifest_posture,
-		       paused_at, paused_until, pause_reason, paused_by,
+		       -- A pause that ran out is over by the database clock, before the periodic
+		       -- job clears it and whatever the clock of this replica says.
+		       CASE WHEN NOT ` + sensorNotPausedSQL("sensors") + ` THEN paused_at END AS paused_at,
+		       paused_until, pause_reason, paused_by,
 		       (SELECT u.name FROM users u WHERE u.id = sensors.paused_by) AS paused_by_name,
 		       revoked_at, revoked_by,
 		       (SELECT u.name FROM users u WHERE u.id = sensors.revoked_by) AS revoked_by_name, position

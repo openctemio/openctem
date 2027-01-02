@@ -253,9 +253,16 @@ export function ZoneCoverageCard({ coverage, zones }: ZoneCoverageCardProps) {
                   <span className="text-xs text-destructive">
                     {z.assigned_sensors === 0
                       ? t('scans.zones.noSensorsAssigned')
-                      : t('scans.zones.coverage.zeroOnline', undefined, {
-                          assigned: z.assigned_sensors,
-                        })}
+                      : !z.paused_sensors
+                        ? t('scans.zones.coverage.zeroOnline', undefined, {
+                            assigned: z.assigned_sensors,
+                          })
+                        : z.paused_sensors >= z.assigned_sensors
+                          ? t('scans.zones.coverage.allPaused')
+                          : t('scans.zones.coverage.somePaused', undefined, {
+                              assigned: z.assigned_sensors,
+                              paused: z.paused_sensors,
+                            })}
                     {z.addresses > 0
                       ? t('scans.zones.coverage.addressesWait', undefined, {
                           count: formatNumber(z.addresses),
