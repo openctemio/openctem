@@ -277,6 +277,21 @@ func TestRemediationTaskPlace_OneQueryPerPage(t *testing.T) {
 	// never once for a task.
 	assert.LessOrEqual(t, with-without, int64(2))
 
+	// The members are read and grouped once. Two reads of a materialised set
+	// joined by task cost tasks x findings whenever the planner has no
+	// statistics and expects one row.
+	plain, err := r.db.QueryContext(context.Background(), "EXPLAIN "+last.text, last.args...)
+	require.NoError(t, err)
+	defer func() { _ = plain.Close() }()
+	var plan strings.Builder
+	for plain.Next() {
+		var line string
+		require.NoError(t, plain.Scan(&line))
+		plan.WriteString(line + "\n")
+	}
+	require.NoError(t, plain.Err())
+	assert.NotContains(t, plan.String(), "CTE Scan", plan.String())
+
 	r.exec(`ANALYZE findings`)
 	r.exec(`ANALYZE remediation_task_members`)
 	rows, err := r.db.QueryContext(context.Background(), "EXPLAIN (ANALYZE, BUFFERS) "+last.text, last.args...)
