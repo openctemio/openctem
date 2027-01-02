@@ -29,7 +29,10 @@ type CIRunRepository struct {
 	limitChecks // ci_trusts
 }
 
-var _ cirun.Repository = (*CIRunRepository)(nil)
+var (
+	_ cirun.Repository         = (*CIRunRepository)(nil)
+	_ cirunapp.FixAdviceReader = (*CIRunRepository)(nil)
+)
 
 // NewCIRunRepository creates the repository.
 func NewCIRunRepository(db *DB) *CIRunRepository { return &CIRunRepository{db: db} }
@@ -405,7 +408,7 @@ const ciRunColumns = `id, tenant_id, trust_config_id, repository_asset_id, provi
 	reports_count, findings_count, pipeline_id, sensor_version, scan_failures, tools, template_ref, created_at, updated_at,
 	external_job_id, aggregate, commit_verified, base_ref, decoration_state, decoration_detail, carried_scan_failures,
 	carried_failed_capabilities, verdict_revision, verdict_revised_at, gate_job_id, gate_job_retried_revision,
-	visibility, COALESCE(repost_until > NOW(), false)`
+	visibility, COALESCE(repost_until > NOW(), false), COALESCE(close_refusal, '')`
 
 func scanCIRun(row ciScanner) (cirun.Run, error) {
 	var (
@@ -425,7 +428,7 @@ func scanCIRun(row ciScanner) (cirun.Run, error) {
 		&run.SensorVersion, &failures, &tools, &run.TemplateRef, &run.CreatedAt, &run.UpdatedAt,
 		&run.ExternalJobID, &run.Aggregate, &run.CommitVerified, &run.BaseRef, &run.DecorationState, &run.DecorationDetail, &run.CarriedScanFailures,
 		pq.Array(&run.CarriedFailedCapabilities), &run.VerdictRevision, &revised, &run.GateJobID,
-		&run.GateJobRetriedRevision, &run.Visibility, &run.Repost); err != nil {
+		&run.GateJobRetriedRevision, &run.Visibility, &run.Repost, &run.CloseRefusal); err != nil {
 		return run, err
 	}
 	run.VerdictRevisedAt = optTime(revised)
@@ -572,6 +575,16 @@ func (r *CIRunRepository) CountPipelineRunsSince(ctx context.Context, tenantID, 
 	err := r.db.QueryRowContext(ctx, `SELECT count(*) FROM ci_runs WHERE tenant_id = $1 AND pipeline_id = $2 AND created_at > $3`,
 		tenantID.String(), pipelineID.String(), since).Scan(&n)
 	return n, err
+}
+
+// SetCloseRefusal stores why the run closes no finding; "" clears it.
+func (r *CIRunRepository) SetCloseRefusal(ctx context.Context, tenantID, runID shared.ID, reason string) error {
+	res, err := r.db.ExecContext(ctx, `UPDATE ci_runs SET close_refusal = NULLIF($3, '') WHERE tenant_id = $1 AND id = $2`,
+		tenantID.String(), runID.String(), reason)
+	if err != nil {
+		return err
+	}
+	return requireOneRow(res, shared.ErrNotFound)
 }
 
 // GetRun returns one run of the tenant.
@@ -870,7 +883,7 @@ var runFindingColumns = `f.id, f.fingerprint, COALESCE(f.title, ''), COALESCE(f.
 			COALESCE(f.metadata->'fixed_versions', '[]'::jsonb), COALESCE(vu.fixed_versions, '{}'),
 			CASE WHEN f.remediation->>'from_rule' = 'true' THEN '' ELSE COALESCE(f.remediation->>'recommendation', '') END,
 			COALESCE(f.priority_class, ''), COALESCE(f.validation_outcome = 'reproducible', FALSE),
-			COALESCE(a.is_crown_jewel, FALSE), COALESCE(` + asset.InternetFacingSQL("a") + `, FALSE)`
+			COALESCE(a.is_crown_jewel, FALSE), COALESCE(` + asset.InternetFacingSQL("a") + `, FALSE), f.created_at`
 
 // runFindingJoins joins what runFindingColumns reads besides f: the
 // vulnerable package (a shared catalog row or the tenant's own, never
@@ -920,6 +933,63 @@ func (r *CIRunRepository) FindingsByFingerprints(ctx context.Context, tenantID, 
 	return scanRunFindings(rows)
 }
 
+// FindingFixAdvice returns what a verdict's lines say about fixing the
+// given findings (at most cirun.MaxReasons of them), tenant scoped. The
+// generic text of a rule counts as a recommendation here: it says what to do.
+func (r *CIRunRepository) FindingFixAdvice(ctx context.Context, tenantID shared.ID, ids []shared.ID) (map[shared.ID]cirun.FixAdvice, error) {
+	out := make(map[shared.ID]cirun.FixAdvice, len(ids))
+	if len(ids) == 0 {
+		return out, nil
+	}
+	ids = ids[:min(len(ids), cirun.MaxReasons)]
+	text := make([]string, len(ids))
+	for i, id := range ids {
+		text[i] = id.String()
+	}
+	rows, err := r.db.QueryContext(ctx, `SELECT f.id, COALESCE(f.remediation->>'recommendation', ''), f.metadata->'dependency'
+		FROM findings f
+		WHERE f.tenant_id = $1 AND f.id = ANY($2::uuid[])`, tenantID.String(), pq.Array(text))
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var (
+			id, recommendation string
+			dependency         []byte
+		)
+		if err := rows.Scan(&id, &recommendation, &dependency); err != nil {
+			return nil, err
+		}
+		fid, err := shared.IDFromString(id)
+		if err != nil {
+			return nil, err
+		}
+		out[fid] = cirun.FixAdvice{Recommendation: recommendation, Through: directDependency(dependency)}
+	}
+	return out, rows.Err()
+}
+
+// directDependency names the direct dependency that brings in a finding's
+// package, from the stored dependency chain; "" for a direct package and for
+// a chain that is not known. The chain's version is left out: it is the one
+// installed, not the one to move to.
+func directDependency(stored []byte) string {
+	var m map[string]any
+	if json.Unmarshal(stored, &m) != nil {
+		return ""
+	}
+	d := vulnerability.DependencyFromMeta(map[string]any{vulnerability.FindingMetaDependency: m})
+	if d == nil || d.Direct || len(d.Path) < 2 {
+		return ""
+	}
+	name := d.Path[0]
+	if i := strings.LastIndex(name, "@"); i > 0 {
+		name = name[:i]
+	}
+	return name
+}
+
 // The gate never reads findings.secret_valid: that column was written from
 // the uploaded report, and a fork pull request could report a live secret as
 // dead. The query selects NULL in its place until the platform records its own
@@ -938,11 +1008,11 @@ func scanRunFindings(rows *sql.Rows) ([]cirun.RunFinding, error) {
 			catalogFixed               []string
 			advice                     string
 		)
-		if err := rows.Scan(&id, &f.Fingerprint, &f.Title, &f.RuleID, &f.Severity, &f.Status, &f.FindingType, &f.Source, &f.ToolName,
+		if err := rows.Scan(&id, &f.Fingerprint, shown(&f.Title), &f.RuleID, &f.Severity, &f.Status, &f.FindingType, &f.Source, &f.ToolName,
 			&f.FilePath, &f.StartLine, &f.IsInKEV, &epss, &f.FixAvailable, &f.Suppressed, &accExp, &firstDet, &reopened,
 			&secretValid, &f.SecretType, &f.SecretFingerprint,
 			&f.Package, &f.PackageVersion, &f.PackageType, &ownFixed, pq.Array(&catalogFixed), &advice,
-			&f.PriorityClass, &f.ExploitValidated, &f.CrownJewel, &f.InternetExposed); err != nil {
+			&f.PriorityClass, &f.ExploitValidated, &f.CrownJewel, &f.InternetExposed, &f.CreatedAt); err != nil {
 			return nil, err
 		}
 		var own []string
@@ -1690,6 +1760,43 @@ func (r *CIRunRepository) AssetsWithImageDigest(ctx context.Context, tenantID sh
 		}
 		a.ID, _ = shared.IDFromString(id)
 		out = append(out, a)
+	}
+	return out, rows.Err()
+}
+
+// ActivePrimaryOwnerIDs lists the people behind the asset's primary owner: the
+// person, or the members of the owning group while it is active. Whether each
+// of them can receive a notice is decided by the caller.
+func (r *CIRunRepository) ActivePrimaryOwnerIDs(ctx context.Context, tenantID, assetID shared.ID) ([]shared.ID, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		WITH o AS (
+			SELECT ao.user_id, ao.group_id
+			FROM asset_owners ao
+			JOIN assets a ON a.id = ao.asset_id AND a.tenant_id = $1
+			WHERE ao.asset_id = $2 AND ao.ownership_type = 'primary'
+			ORDER BY ao.assigned_at, ao.id
+			LIMIT 1)
+		SELECT user_id FROM o WHERE user_id IS NOT NULL
+		UNION
+		SELECT gm.user_id
+		FROM o
+		JOIN groups g ON g.id = o.group_id AND g.tenant_id = $1 AND g.is_active
+		JOIN group_members gm ON gm.group_id = g.id AND (gm.expires_at IS NULL OR gm.expires_at > now())`, tenantID.String(), assetID.String())
+	if err != nil {
+		return nil, fmt.Errorf("primary owner of the asset: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []shared.ID
+	for rows.Next() {
+		var s string
+		if err := rows.Scan(&s); err != nil {
+			return nil, err
+		}
+		id, err := shared.IDFromString(s)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, id)
 	}
 	return out, rows.Err()
 }

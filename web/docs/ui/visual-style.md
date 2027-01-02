@@ -6,9 +6,11 @@ which component gives them. Sizes and per-screen rules are in the
 in the [design principles](design-principles.md). No number from the contract is
 repeated here.
 
+Buttons, fields, lists and row labels: [controls and lists](visual-style-lists.md).
+
 A pattern is written here before it is used on a second page, and a change to a
 pattern changes its section in the same pull request. The pictures use invented
-data.
+data. Own pages: [finding not seen](not-seen.md), [lists that need you](lists-that-need-you.md).
 
 ## Framed figure
 
@@ -79,6 +81,29 @@ hidden tab.
 
 **Held by** `src/components/dashboard-kit/__tests__/flow-wires.test.tsx`.
 
+## Notice with one action
+
+One sentence about the page and, at its end, the one button that deals with it:
+"3 people have a role that lets them give findings to AI but are not on this
+list. See 3 people". On a phone the button stands under the text.
+
+| Light                                                            | Dark                                                           |
+| ---------------------------------------------------------------- | -------------------------------------------------------------- |
+| ![Notice, light](../images/visual-style/notice-action-light.png) | ![Notice, dark](../images/visual-style/notice-action-dark.png) |
+
+**Use it** when two settings only work together and one of them is missing, or when
+something is stopped for everybody. Say how many it concerns; the button opens
+exactly those, none ticked. Blue says "worth knowing", amber says "stopped now".
+
+**Do not use it** when nothing is missing: at zero there is no notice. Do not name or
+count people for somebody who may not see them; they get the sentence alone. Not
+for the result of a click (that is a toast), and not with two buttons.
+
+**Component and tokens**: `NoticeRow` in
+`src/features/shared/components/notice-row.tsx`, on `--info` or `--warning`.
+
+**Held by** `src/features/ai-access/components/__tests__/access-page.test.tsx`.
+
 ## Soft frames inside a widget
 
 The widget card is the only frame. Inside it, space and a light tint group
@@ -124,6 +149,26 @@ was not measured says so and has no link.
 `framedOverdue(overdue)`; the bar uses `--viz-prio-0` and `--viz-prio-1`.
 
 **Held by** `src/components/dashboard-kit/__tests__/story-viz.test.tsx`.
+
+## Permission group in parts
+
+A group of permissions with consequences that differ, shown in the role sheets as
+one card with named parts, one row per permission (box, name, one line of what it
+opens) and a closing line on what no role can give. It adds no colour or shape of
+its own.
+
+**Use it** for the AI permissions.
+
+**Do not use it** for the other modules, which keep their row of chips, and do not
+give it a box that ticks the whole group.
+
+**Component and tokens**: `AIPermissionGroup` in
+`src/features/access-control/components/ai-permission-group.tsx`, on `--card`
+with `--border`; the notice is `NoticeRow`, the missing-permission line uses
+`--warning`.
+
+**Held by**
+`src/features/access-control/components/__tests__/role-ai-group.test.tsx`.
 
 ## Organization chooser
 

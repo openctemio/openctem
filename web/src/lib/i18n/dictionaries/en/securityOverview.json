@@ -74,6 +74,7 @@
   "securityOverview.switch.findings.closing_mode": "How findings close",
   "securityOverview.switch.findings.critical_auto_close": "Scans close critical findings",
   "securityOverview.switch.findings.fp_level": "False positives need a second person",
+  "securityOverview.switch.findings.leaked_key_check": "Checking whether leaked keys still work",
   "securityOverview.switch.findings.proof_to_close": "Proof needed to close a finding by hand",
   "securityOverview.switch.findings.retest_closes": "A confirmed retest closes the finding",
   "securityOverview.switch.findings.vuln_matching": "Findings from version matching",

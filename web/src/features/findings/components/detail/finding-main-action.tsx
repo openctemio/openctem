@@ -5,12 +5,12 @@
  * (web/docs/finding-detail.md, "Header"):
  *
  *   duplicate of another finding        Open the original
- *   fix applied, a retest can run       Retest now
+ *   fix applied, a retest can run       Retest
  *   in progress                         Mark fix applied
  *   resolved, accepted, false positive  none ("Add to task" stays in More)
  *   otherwise                           Add to task
  *
- * Each keeps the gate it has elsewhere on the page: Retest now needs
+ * Each keeps the gate it has elsewhere on the page: Retest needs
  * findings:verify and the server's `can_retest` (the Proof of fix section's
  * rule), Mark fix applied needs the status permission, an unlocked finding and
  * the lifecycle's allowed move (asked when clicked, as the status menu does),
@@ -187,7 +187,7 @@ export function FindingMainAction({ finding, status, onStatusMove }: FindingMain
           ) : (
             <RefreshCw aria-hidden />
           )}
-          {t('findings.header.retestNow', 'Retest now')}
+          {t('findings.header.retestNow', 'Retest')}
         </Button>
       )}
       {kind === 'mark-fixed' && (

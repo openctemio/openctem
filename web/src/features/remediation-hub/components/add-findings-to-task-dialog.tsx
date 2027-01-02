@@ -15,6 +15,8 @@ import { toast } from 'sonner'
 import { Loader2 } from 'lucide-react'
 import { get } from '@/lib/api/client'
 import { useTranslation } from '@/context/i18n-provider'
+import { usePermissions } from '@/context/permission-provider'
+import { Permission } from '@/lib/permissions'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -39,8 +41,12 @@ import { cn } from '@/lib/utils'
 import type { ConflictResolution, FindingConflict, Page, RemediationTask } from '../api/types'
 import { hubApi, useRevalidateHub, useTasks } from '../api/use-remediation-hub'
 import { useOwnerNames } from '../api/use-owner-names'
+import { usePickerOwners } from '../api/use-picker-owners'
+import { taskAssignees, useAssigneeLabel } from '../lib/assignee'
 import { claimConflicts } from '../lib/claim-conflicts'
 import { ClaimConflictStep } from './claim-conflict-step'
+import { ConfirmNewOption, confirmNewText } from './confirm-new'
+import { OwnerCombobox, gapOf } from './owner-combobox'
 import { apiMessage } from './suggestions-inbox'
 import { TaskStatePill } from './task-bits'
 import { useSearchQuery } from '@/hooks/use-search-query'
@@ -88,6 +94,7 @@ export function AddFindingsToTaskDialog({
   const { t } = useTranslation()
   const router = useRouter()
   const owners = useOwnerNames()
+  const assigneeLabel = useAssigneeLabel()
   const revalidate = useRevalidateHub()
   const [mode, setMode] = useState<Mode>('new')
   const [title, setTitle] = useState('')
@@ -95,6 +102,11 @@ export function AddFindingsToTaskDialog({
   const [group, setGroup] = useState(NONE)
   const [deadline, setDeadline] = useState('')
   const [campaign, setCampaign] = useState(NONE)
+  const [confirmNew, setConfirmNew] = useState(false)
+  const [consent, setConsent] = useState(false)
+  const picker = usePickerOwners({ findingIds: findings.map((f) => f.id) }, open)
+  const { hasPermission } = usePermissions()
+  const canAssign = hasPermission(Permission.FindingsAssign)
   const [search, setSearch] = useState('')
   const searchTerm = useSearchQuery(search).term
   const [target, setTarget] = useState<RemediationTask | null>(null)
@@ -117,6 +129,8 @@ export function AddFindingsToTaskDialog({
     setGroup(NONE)
     setDeadline('')
     setCampaign(NONE)
+    setConfirmNew(false)
+    setConsent(false)
     setSearch('')
     setTarget(null)
     setError(null)
@@ -134,13 +148,26 @@ export function AddFindingsToTaskDialog({
   )
   const titles = useMemo(() => new Map(findings.map((f) => [f.id, f.title])), [findings])
   const ownerOf = useCallback(
-    (task: RemediationTask) =>
-      [owners.user(task.assignee_user_id), owners.group(task.assignee_group_id)]
-        .filter(Boolean)
-        .join(', ') || t('remediationClaim.conflict.unassigned'),
-    [owners, t]
+    (task: RemediationTask) => assigneeLabel(taskAssignees(task), owners),
+    [owners, assigneeLabel]
   )
 
+  // Confirming goes with giving work: to someone picked here, or into a task
+  // that already has somebody.
+  const given =
+    mode === 'new'
+      ? user !== NONE || group !== NONE
+      : !!(target?.assignee_user_id || target?.assignee_group_id)
+  const confirming = given && confirmNew
+
+  const chosen = {
+    userId: user === NONE ? undefined : user,
+    groupId: group === NONE ? undefined : group,
+  }
+  // Only the candidate picker can say what the person picked cannot see.
+  const gap = picker.fromCandidates ? gapOf(picker.access, chosen) : undefined
+  const needsConsent = !!gap && (!canAssign || !consent)
+  const shareAccess = !!gap && consent
   const submit = useCallback(
     async (resolution?: ConflictResolution) => {
       const ids = findings.map((f) => f.id)
@@ -156,12 +183,15 @@ export function AddFindingsToTaskDialog({
                 ...(group !== NONE ? { assignee_group_id: group } : {}),
                 ...(deadline ? { deadline } : {}),
                 ...(campaign !== NONE ? { campaign_id: campaign } : {}),
+                ...(shareAccess ? { confirm_owner_access: true } : {}),
                 ...(resolution ? { conflicts: resolution } : {}),
+                ...(confirming ? { confirm_new: true } : {}),
               })
             : await hubApi.addMembers(target!.id, {
                 version: target!.version,
                 finding_ids: ids,
                 ...(resolution ? { conflicts: resolution } : {}),
+                ...(confirming ? { confirm_new: true } : {}),
               })
         void revalidate()
         toast.success(
@@ -169,6 +199,7 @@ export function AddFindingsToTaskDialog({
             ? t('remediationClaim.toast.created', undefined, { task: task.title })
             : t('remediationClaim.toast.added', undefined, { task: task.title }),
           {
+            description: confirmNewText([task], t) || undefined,
             action: {
               label: t('remediationClaim.toast.open'),
               onClick: () => router.push(`/remediation/tasks/${task.id}`),
@@ -192,6 +223,8 @@ export function AddFindingsToTaskDialog({
     },
     [
       campaign,
+      confirming,
+      shareAccess,
       deadline,
       findings,
       group,
@@ -208,7 +241,7 @@ export function AddFindingsToTaskDialog({
     ]
   )
 
-  const canSubmit = mode === 'new' ? title.trim().length > 0 : target !== null
+  const canSubmit = mode === 'new' ? title.trim().length > 0 && !needsConsent : target !== null
   const tasks = taskPage?.data ?? []
 
   return (
@@ -266,38 +299,68 @@ export function AddFindingsToTaskDialog({
                     />
                   </div>
                   <div className="grid gap-4 sm:grid-cols-2">
-                    <div className="space-y-1.5">
-                      <Label htmlFor="add-task-user">{t('remediationClaim.add.owner')}</Label>
-                      <Select value={user} onValueChange={setUser}>
-                        <SelectTrigger id="add-task-user">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value={NONE}>{t('remediationClaim.add.noOwner')}</SelectItem>
-                          {owners.users.map((u) => (
-                            <SelectItem key={u.id} value={u.id}>
-                              {u.name}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-1.5">
-                      <Label htmlFor="add-task-group">{t('remediationClaim.add.team')}</Label>
-                      <Select value={group} onValueChange={setGroup}>
-                        <SelectTrigger id="add-task-group">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value={NONE}>{t('remediationClaim.add.noTeam')}</SelectItem>
-                          {owners.groups.map((g) => (
-                            <SelectItem key={g.id} value={g.id}>
-                              {g.name}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
+                    {picker.fromCandidates ? (
+                      <div className="space-y-1.5 sm:col-span-2">
+                        <Label htmlFor="add-task-user">{t('remediationClaim.add.owner')}</Label>
+                        <OwnerCombobox
+                          id="add-task-user"
+                          label={t('remediationClaim.add.owner')}
+                          value={chosen}
+                          onChange={(v) => {
+                            setUser(v.userId ?? NONE)
+                            setGroup(v.groupId ?? NONE)
+                          }}
+                          users={picker.users}
+                          groups={picker.groups}
+                          usersState={picker.usersState}
+                          groupsState={picker.groupsState}
+                          access={picker.access}
+                          search={picker.search}
+                          canAssign={canAssign}
+                          consent={consent}
+                          onConsentChange={setConsent}
+                        />
+                      </div>
+                    ) : (
+                      <>
+                        <div className="space-y-1.5">
+                          <Label htmlFor="add-task-user">{t('remediationClaim.add.owner')}</Label>
+                          <Select value={user} onValueChange={setUser}>
+                            <SelectTrigger id="add-task-user">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value={NONE}>
+                                {t('remediationClaim.add.noOwner')}
+                              </SelectItem>
+                              {owners.users.map((u) => (
+                                <SelectItem key={u.id} value={u.id}>
+                                  {u.name}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                        <div className="space-y-1.5">
+                          <Label htmlFor="add-task-group">{t('remediationClaim.add.team')}</Label>
+                          <Select value={group} onValueChange={setGroup}>
+                            <SelectTrigger id="add-task-group">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value={NONE}>
+                                {t('remediationClaim.add.noTeam')}
+                              </SelectItem>
+                              {owners.groups.map((g) => (
+                                <SelectItem key={g.id} value={g.id}>
+                                  {g.name}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                      </>
+                    )}
                     <div className="space-y-1.5">
                       <Label htmlFor="add-task-deadline">
                         {t('remediationClaim.add.deadline')}
@@ -395,6 +458,14 @@ export function AddFindingsToTaskDialog({
                 </div>
               )}
             </>
+          )}
+          {!conflicts && given && (
+            <ConfirmNewOption
+              id="add-task-confirm-new"
+              checked={confirmNew}
+              onCheckedChange={setConfirmNew}
+              t={t}
+            />
           )}
           {error && (
             <p role="alert" className="text-destructive text-sm">

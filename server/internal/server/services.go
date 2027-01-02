@@ -9,6 +9,9 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/openctemio/openctem/server/internal/app/controllowering"
+	"github.com/openctemio/openctem/server/internal/app/ownersso"
+
 	aiagentworkapp "github.com/openctemio/openctem/server/internal/app/aiagentwork"
 	aicheckapp "github.com/openctemio/openctem/server/internal/app/aicheck"
 	ailimitapp "github.com/openctemio/openctem/server/internal/app/ailimit"
@@ -31,6 +34,7 @@ import (
 	moduledom "github.com/openctemio/openctem/server/pkg/domain/module"
 	remediationdom "github.com/openctemio/openctem/server/pkg/domain/remediation"
 	"github.com/openctemio/openctem/server/pkg/pagination"
+	"github.com/openctemio/openctem/server/pkg/pentesttext"
 
 	"github.com/prometheus/client_golang/prometheus"
 
@@ -43,9 +47,11 @@ import (
 	webevidenceapp "github.com/openctemio/openctem/server/internal/app/webevidence"
 
 	"github.com/openctemio/openctem/server/internal/app/activity"
+	"github.com/openctemio/openctem/server/internal/app/adminnotice"
 	"github.com/openctemio/openctem/server/internal/app/aiaccess"
 	"github.com/openctemio/openctem/server/internal/app/aianalysis"
 	"github.com/openctemio/openctem/server/internal/app/aibundle"
+	"github.com/openctemio/openctem/server/internal/app/aiconnection"
 	"github.com/openctemio/openctem/server/internal/app/aievidence"
 	"github.com/openctemio/openctem/server/internal/app/aiknowledge"
 	"github.com/openctemio/openctem/server/internal/app/aimaskmap"
@@ -450,7 +456,15 @@ func httpDataScopeCaller(ctx context.Context) datascope.Caller {
 		IsAdmin: middleware.ReadsAsAdmin(ctx),
 		IsOwner: middleware.ReadsAsOwner(ctx),
 		APIKey:  middleware.ReadsOnOwnScope(ctx),
+
+		FollowsPerson: followsPerson(ctx),
 	}
+}
+
+// followsPerson reports an MCP connection that follows its person's rights.
+func followsPerson(ctx context.Context) bool {
+	p := middleware.GetMCPPrincipal(ctx)
+	return p != nil && p.FollowsPerson && middleware.GetAuthProvider(ctx) == middleware.AuthProviderMCPOAuth
 }
 
 // scanOwnerActivity answers for a scan's owner with the rule for every stored
@@ -747,6 +761,9 @@ func (b *wsHubBroadcaster) Broadcast(channel string, data any) {
 
 // Services holds all service instances.
 type Services struct {
+	// LLM builds every model provider; kept to wire who hears its outcomes.
+	LLM *llm.Factory
+
 	// Auth
 	Auth    *auth.AuthService
 	Session *auth.SessionService
@@ -837,6 +854,7 @@ type Services struct {
 	// ScopeGuardrails are the operator's scope guardrails (RFC-054 §8).
 	ScopeGuardrails  scopedom.Guardrails
 	EASMDNS          *easmdnsapp.Service
+	CertExpiry       *certmonitorapp.ExpirySweep
 	DomainExpiry     *domainexpiry.Service
 	EASMSweep        *easmapp.SweepService
 	CredentialImport *integration.CredentialImportService
@@ -1005,7 +1023,9 @@ type Services struct {
 
 	// Priority Classification (RFC-004)
 	PriorityClassification *finding.PriorityClassificationService
-	AssetRiskGovernance    *finding.AssetRiskGovernance
+	// ControlLowering ends the notice period of compensating controls.
+	ControlLowering     *controllowering.Service
+	AssetRiskGovernance *finding.AssetRiskGovernance
 	// VulnMatch is inventory vulnerability matching (RFC-066).
 	VulnMatch *vulnmatch.Service
 
@@ -1055,6 +1075,8 @@ type Services struct {
 
 	// ValidationRun dispatches validation (safe-check) jobs for findings.
 	ValidationRun *validation.RunService
+	// ProofOfFix runs re-checks of a fix report under the retest limits.
+	ProofOfFix *retestapp.ProofOfFix
 
 	// Threat Actor Intelligence
 	ThreatActor *threat.ActorService
@@ -1256,6 +1278,10 @@ type Services struct {
 	// RefusedSignIns is what an administrator reads about an address that
 	// cannot sign in.
 	RefusedSignIns *refusedsigninapp.Service
+
+	// SignInDrafts records tests of the sign-in setups organizations prepare
+	// and sweeps the stale ones.
+	SignInDrafts *ownersso.Service
 	// Plans and limits.
 	Entitlement *entitlementapp.Service
 	// PlatformChanges writes an administrator's change to the organization's log.
@@ -1448,6 +1474,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// The user service lets AddMember enforce Security.AllowedDomains and lets
 	// the suspend/reactivate notifier resolve the recipient.
 	s.Tenant.SetUserService(s.User)
+	s.Tenant.SetSecondPersonStore(postgres.NewSecondPersonRepository(&postgres.DB{DB: deps.DB}))
 	// A suspended organization takes no new member: accepting its invitation
 	// is refused before anything changes.
 	s.Tenant.SetOrganizationGate(s.OrganizationGate)
@@ -1632,6 +1659,8 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	s.RelationshipSuggestion = asset.NewRelationshipSuggestionService(repos.RelationshipSuggestion, repos.Asset, repos.AssetRelationship, log)
 	s.RelationshipSuggestion.SetDataScope(s.DataScope)
 	s.AssetImport = asset.NewAssetImportService(repos.Asset, log)
+	s.AssetImport.SetAssetService(s.Asset)
+	s.AssetImport.SetExclusions(s.Scope)
 
 	// Initialize finding source service (read-only system configuration)
 	s.FindingSource = finding.NewFindingSourceService(repos.FindingSource, repos.FindingSourceCat, log)
@@ -1734,6 +1763,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 
 	// Wire activity service dependencies
 	s.Vulnerability.SetActivityService(s.FindingActivity)    // Wire activity tracking
+	s.Vulnerability.SetAIChangeReader(repos.Finding)         // undo of changes made at once
 	s.Vulnerability.SetTaskRecomputer(repos.RemediationTask) // a delete re-derives the tasks that held the findings
 	s.Vulnerability.SetUserRepository(repos.User)            // Wire user lookup for activity records
 
@@ -1747,6 +1777,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	s.FindingActions.SetDataScope(s.DataScope)
 	// Every route that marks a fix applied uses the same ownership rule.
 	s.Vulnerability.SetFixApplierCheck(s.FindingActions.FixAppliers)
+	s.FindingActions.SetConfirmerNames(s.Vulnerability.ConfirmerNames)
 	// Organization finding lifecycles (RFC-110): every status path is also
 	// decided by the scheme selected for the finding, which can only narrow
 	// the platform's decision.
@@ -1756,6 +1787,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// resolves) queues a proof-of-fix re-check per finding, like the
 	// dedicated fix-applied action.
 	s.Vulnerability.SetProofOfFixQueuer(s.FindingActions.QueueProofOfFix)
+	s.Vulnerability.SetProofOfFixWaiting(s.FindingActions.WaitingChecks)
 	// One path for the side effects of a status change (finding actions, VEX).
 	s.FindingActions.SetStatusEffects(s.Vulnerability)
 	s.VEX.SetStatusEffects(s.Vulnerability)
@@ -1834,6 +1866,10 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	s.CertMonitor.SetDomainSources(repos.VerifiedDomain, repos.ScopeTarget)
 	// Stored CT exposures follow their host to its own asset (research/22 P0-9).
 	s.CertMonitor.SetRelinker(repos.Exposure)
+	s.CertMonitor.SetExpiryResolver(repos.EASMDNS)
+	// A daily step judges stored end dates: a host not read again must not
+	// stay "expiring soon" after its date.
+	s.CertExpiry = certmonitorapp.NewExpirySweep(repos.Exposure, repos.Exposure, repos.ExposureStateHistory, easmExposures, repos.EASMDNS)
 	// Excluded names are neither queried nor discovered (RFC-042 F16).
 	s.CertMonitor.SetExclusions(s.Scope)
 	s.CertMonitor.SetStateStore(repos.CTMonitorState)
@@ -1916,6 +1952,15 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	s.Dashboard = module.NewDashboardService(repos.Dashboard, log)
 	s.Dashboard.SetDataScope(s.DataScope)
 	// D6 (dashboards:org:view) is decided once, by s.DataScope.ViewerScope.
+	// The home page's open findings figure is kept for a minute per
+	// organization and reader's scope.
+	if deps.RedisClient != nil {
+		kept, err := redis.NewCache[module.OpenSummary](deps.RedisClient, "dashboard:open", time.Minute)
+		if err != nil {
+			return nil, fmt.Errorf("open findings cache: %w", err)
+		}
+		repos.Dashboard.KeepOpenSummaries(kept)
+	}
 
 	// Initialize SLA service
 	s.SLA = sla.NewService(repos.SLA, log)
@@ -1933,6 +1978,10 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// Feed exploitation evidence (CISA SSVC) as a priority input.
 	s.PriorityClassification.SetSSVCLookup(postgres.NewSSVCLookup(deps.DB))
 	s.PriorityClassification.SetControlLookup(postgres.NewCompensatingControlLookupRepo(deps.DB))
+	// A control never lowers a priority, except during an organization's
+	// notice period.
+	controlLowering := postgres.NewControlLoweringRepository(deps.DB)
+	s.PriorityClassification.SetControlLoweringDates(controlLowering)
 
 	// Business-aligned prioritization: raise an asset's effective criticality to
 	// the MAX of {own, its business unit, the business services it powers} so BU /
@@ -2254,6 +2303,11 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// Finding evidence (docs/architecture/finding-evidence.md): secret values
 	// are sealed with the platform key (re-keyed by cmd/rekey).
 	s.Evidence = evidenceapp.NewService(repos.FindingEvidence, s.Encryptor, s.Tenant, repos.FindingActivity, s.Audit, log)
+	s.Evidence.SetFindings(repos.Finding)
+	s.Evidence.SetCampaignTeam(s.DataScope)
+	if err := pentesttext.SetSecret(cfg.Encryption.Key); err != nil {
+		return nil, fmt.Errorf("pentest text: %w", err)
+	}
 	s.Evidence.SetDailyCap(cfg.Ingest.EvidenceDailyCap) // 0 = built-in per-tenant default
 	s.Retest.SetEvidenceStore(s.Evidence)
 	s.Retest.SetDetectionURLs(repos.FindingEvidence)
@@ -2326,25 +2380,28 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		repos.ComplianceAssessment, repos.ComplianceMapping, log,
 	)
 	s.Compliance.SetFindingRepository(repos.Finding)
+	s.Compliance.SetAudit(s.Audit)
+	s.Compliance.SetDataScope(s.DataScope)
 
 	// AI triage: always built, so an organization's own key works and the
 	// platform provider can be turned on in the console without a restart.
 	// Platform AI stays off until environment keys or the console set it.
 	{
 		llmFactory := llm.NewFactoryWithEncryption(cfg.AITriage, s.Encryptor)
+		s.LLM = llmFactory
 		// How many calls each model connection gets at the same time, over every
 		// API replica.
 		places := llm.NewMemoryPlaces()
 		if deps.RedisClient != nil {
 			places = redis.NewAIPlaces(deps.RedisClient)
 		}
-		llmFactory.SetPlaces(places)
+		s.LLM.SetPlaces(places)
 		s.aiQueue = postgres.NewAIWorkQueue(&postgres.DB{DB: deps.DB})
 		s.AIAccess = aiaccess.NewService(postgres.NewAIAccessRepository(&postgres.DB{DB: deps.DB}), s.Audit, log)
 		s.AIAccess.SetWork(s.aiQueue)
-		llmFactory.SetPause(aiPaused(s.aiQueue))
+		s.LLM.SetPause(aiPaused(s.aiQueue))
 		if s.PlatformAI != nil {
-			llmFactory.SetPlatformSource(s.PlatformAI)
+			s.LLM.SetPlatformSource(s.PlatformAI)
 			s.PlatformAI.SetTester(platformAITester(llmFactory))
 		}
 		s.AITriage = aitriage.NewAITriageService(
@@ -2963,7 +3020,9 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		// A scan job's targets pass the dispatch gate again when a sensor
 		// claims it: scope can change while it waits in the queue. Until
 		// the scan service exists the gate refuses (fail closed).
-		command.WithScopeRecheck(probeGate)}
+		command.WithScopeRecheck(probeGate),
+		// A web job's path scope is read again at claim and while it runs.
+		command.WithWebScopeRefresh(webJobGuard)}
 	if s.ScanIdentity != nil {
 		// The platform's scan identification headers merge under the
 		// organization's in every job's http_policy.
@@ -3029,6 +3088,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	if repos.PlatformSetting != nil {
 		s.BundledConnector = bundledconnector.NewService(repos.PlatformSetting, repos.SensorPairing, repos.Sensor,
 			repos.SensorGrant, repos.Tenant, s.Audit, log)
+		s.BundledConnector.SetRetirer(bundledconnector.NewRetirer(repos.Command, s.Sensor))
 		s.TenableSC.SetBundledConnector(s.BundledConnector, s.Encryptor)
 		s.TaskSecrets.SetConnectorKeys(s.TenableSC)
 	}
@@ -3231,6 +3291,9 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// serializes concurrent appends. Without this, ingest.completed /
 	// ingest.partial_success rows land in audit_logs unchained.
 	s.Ingest.SetAuditService(s.Audit)
+	// Its entries are queued with what they record and written by a worker, so
+	// intake never waits for an organization's audit chain.
+	s.Ingest.SetAuditQueue(postgres.NewDurableJobRepository(&postgres.DB{DB: deps.DB}))
 	// Wire IP correlation for host dedup (RFC-001)
 	// System defaults; per-tenant overrides come from tenant settings at ingest time
 	s.Ingest.SetCorrelator(ingest.NewAssetCorrelator(repos.Asset, log, ingest.CorrelationConfig{
@@ -3471,6 +3534,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// re-check, whose verdict never resolves on a reachability probe.
 	proofOfFix := retestapp.NewProofOfFix(s.Retest, s.ValidationRun)
 	s.FindingActions.SetAutoValidator(proofOfFix)
+	s.ProofOfFix = proofOfFix
 
 	// B3 wire: when a Jira "Done" webhook arrives and the
 	// finding transitions to fix_applied, automatically trigger a
@@ -4086,6 +4150,18 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		log,
 	)
 	s.Notification.SetDataScope(s.DataScope)
+	// The people who manage connections are told when one stops syncing.
+	if s.TenableSC != nil && deps.DB != nil {
+		s.TenableSC.SetStoppedNotice(postgres.NewScopeActorRepository(&postgres.DB{DB: deps.DB}), s.Notification)
+	}
+	s.ControlLowering = controllowering.NewService(postgres.NewControlLoweringRepository(deps.DB), s.PriorityClassification,
+		func(ctx context.Context, tenantID shared.ID) finding.DeadlineFor {
+			fn, err := s.SLA.SLADeadlineFunc(ctx, tenantID.String())
+			if err != nil {
+				return nil
+			}
+			return finding.DeadlineForSLA(fn)
+		}, s.Notification, log)
 	if s.AITriage != nil {
 		s.AITriage.SetBell(s.Notification)
 	}
@@ -4094,6 +4170,12 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		bell := aicheckapp.NewBell(postgres.NewAIChecks(db), s.Notification, postgres.NewMemberLifecycleRepository(db), log)
 		bell.SetAudit(s.Audit)
 		s.AIChecks.SetNews(bell)
+	}
+	// A model connection that refuses (no credit, key, model) is told once to
+	// those who can fix it, and once more when it answers.
+	if s.LLM != nil {
+		s.LLM.SetOutcome(aiconnection.NewWatch(postgres.NewAIRefusals(&postgres.DB{DB: deps.DB}), repos.MemberLifecycle,
+			s.Notification, func() adminnotice.Deliverer { return adminDeliverer(s) }, log).Observe)
 	}
 	log.Info("user notification service initialized")
 
@@ -4121,7 +4203,9 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// when it is internet-facing, a throttled tenant notification. Wired here
 	// because it needs both the workflow dispatcher and the in-app
 	// notification service, which is only built above.
-	s.AssetDiscoveryNotifier = assetdiscovery.NewNotifier(s.Outbox, s.Notification, assetdiscovery.DefaultWindow, log)
+	s.AssetDiscoveryNotifier = assetdiscovery.NewNotifier(
+		postgres.NewAssetNoticeQueueRepository(&postgres.DB{DB: deps.DB}),
+		s.Outbox, s.Notification, assetdiscovery.DefaultWindow, log)
 	s.AssetDiscoveryNotifier.SetRunResolver(stepRunResolver{steps: repos.StepRun, runs: repos.ScanRun})
 	// Automatic passive enrichment of every new asset, whatever created it
 	// (docs/architecture/asset-freshness.md): ingest, manual create, CSV import.
@@ -4207,6 +4291,7 @@ func (s *Services) InitAuthServices(cfg *config.Config, repos *Repositories, log
 	// Initialize auth service
 	s.Auth = auth.NewAuthService(repos.User, repos.Session, repos.RefreshToken, repos.Tenant, s.Audit, cfg.Auth, log)
 	s.Auth.SetRoleService(s.Role)
+	s.Auth.SetEntryMarks(repos.EntryMarks)
 	// The sign-up policy (Console > Settings > Sign-up), a runtime switch below
 	// the deployment ceiling SIGNUP_MODE. The ceiling seeds it on the first
 	// start only; afterwards the console value wins, clamped to the ceiling.
@@ -4519,6 +4604,10 @@ func (s *Services) InitAuthServices(cfg *config.Config, repos *Repositories, log
 	}
 	s.SAML.SetCertExpiryAlerts(repos.SAMLProvider, repos.Tenant, s.Notification)
 	s.SSO.SetSecretExpiryAlerts(repos.IdentityProvider, repos.Tenant, s.Notification)
+	// An owner who signs in only through the company sets up an authenticator
+	// (the code mail is wired in main once the email service exists).
+	s.Auth.SetIdentityStore(repos.UserIdentity)
+	s.Auth.SetCompanySetupNotices(s.Notification, repos.Tenant)
 
 	// A platform administrator's SAML / identity-provider change waits for an
 	// owner of the organization; owners are told in-app (and by email, wired
@@ -4537,6 +4626,10 @@ func (s *Services) InitAuthServices(cfg *config.Config, repos *Repositories, log
 	// loosen below it.
 	if s.PlatformMFA != nil {
 		s.Tenant.SetMFAFloorSource(s.PlatformMFA)
+	}
+	s.Tenant.SetKeyCheckForbidden(cfg.LeakedKeyCheckDisabled)
+	if cfg.LeakedKeyCheckDisabled {
+		log.Info("checking whether leaked keys still work is forbidden on this server (LEAKED_KEY_CHECK_DISABLED)")
 	}
 	s.Tenant.SetSessionReader(repos.Session)
 

@@ -236,3 +236,16 @@ func TestMFAFloorAndMailRelayAreListed(t *testing.T) {
 		}
 	}
 }
+
+// The server's ban on checking leaked keys is shown as a server setting.
+func TestLeakedKeyCheckCeilingIsListed(t *testing.T) {
+	for _, s := range serverSettings {
+		if s.env == "LEAKED_KEY_CHECK_DISABLED" {
+			if got := s.value(&config.Config{LeakedKeyCheckDisabled: true}); got != "true" {
+				t.Errorf("value = %q", got)
+			}
+			return
+		}
+	}
+	t.Error("LEAKED_KEY_CHECK_DISABLED missing")
+}

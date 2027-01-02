@@ -164,6 +164,26 @@ describe('ReceiptHistory', () => {
     expect(screen.queryByRole('columnheader', { name: 'Still detected' })).not.toBeInTheDocument()
   })
 
+  it('says how many assets an upload left out', () => {
+    swr.data = {
+      ...(swr.data as object),
+      data: [
+        {
+          ...noFindings('u1', 1),
+          source: { kind: 'upload', ref: 'u1' },
+          tool: 'ctis',
+          assets: { created: 5, updated: 0, recorded_on_name: 0 },
+          errors: [
+            { index: 0, code: 'assets_left_out', count: 30 },
+            { index: 1, code: 'assets_left_out', count: 3 },
+          ],
+        },
+      ],
+    }
+    render(<ReceiptHistory />)
+    expect(screen.getAllByText(/Assets not stored: 33/).length).toBeGreaterThan(0)
+  })
+
   it('folds the runs that received no findings into one row that opens every run', async () => {
     withMix()
     render(<ReceiptHistory />)

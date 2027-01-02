@@ -8,11 +8,15 @@
  *   the list under it and of the Findings page it links to;
  * - approval queues are `GET /approvals?queue=review|requested`, whose
  *   `queue_counts` count the same rows the list pages through;
- * - My tasks is the remediation task list with `assignee=me`.
+ * - My tasks is the remediation task list with `assignee=me`;
+ * - checklist items assigned to me are one row per checklist above Assigned
+ *   to me (`GET /me/inbox/checklists`), each opening it on the campaign's
+ *   Checklist tab.
  */
 
 import fallbackViewParams from './fallback-view-params.json'
 import type { QuickView } from '@/features/findings/lib/quick-views'
+import { campaignHref } from '@/features/pentest/lib/campaign-links'
 
 export const MY_WORK_TABS = [
   'assigned',
@@ -63,6 +67,24 @@ export function isApprovalQueueTab(tab: MyWorkTab): tab is ApprovalQueueTab {
 export function parseTab(raw: string | null, available: readonly MyWorkTab[]): MyWorkTab {
   const hit = available.find((t) => t === raw)
   return hit ?? available[0] ?? 'assigned'
+}
+
+/**
+ * The tab My Work opens when the address names none: the first one, in tab
+ * order, with something in it. A count that could not be read counts as
+ * "may have items". Undefined while a count that decides it is on its way.
+ */
+export function firstTabWithItems(
+  available: readonly MyWorkTab[],
+  counts: Record<MyWorkTab, number | undefined>,
+  pending: Record<MyWorkTab, boolean>
+): MyWorkTab | undefined {
+  for (const tab of available) {
+    if (pending[tab]) return undefined
+    const count = counts[tab]
+    if (count === undefined || count > 0) return tab
+  }
+  return parseTab(null, available)
 }
 
 /** The quick view of a key, when the API returned it. */
@@ -134,3 +156,29 @@ export const CHANGE_REASONS = [
   'crown_jewel',
   'internet_exposed',
 ] as const
+
+export const CHECKLISTS_ENDPOINT = '/api/v1/me/inbox/checklists'
+
+/** One campaign with checklist items assigned to me that have no result. */
+export interface AssignedChecklist {
+  campaign_id: string
+  campaign_name: string
+  checklist_id: string
+  checklist_name: string
+  items_left: number
+}
+
+export interface AssignedChecklistList {
+  data: AssignedChecklist[]
+  total: number
+}
+
+/** The campaign's Checklist tab, showing my items that have no result. */
+export function checklistHref(row: AssignedChecklist): string {
+  const q = new URLSearchParams({
+    checklist: row.checklist_id,
+    assignee: 'mine',
+    result: 'untested',
+  })
+  return `${campaignHref(row.campaign_id, 'checklist')}&${q.toString()}`
+}

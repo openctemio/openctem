@@ -117,14 +117,19 @@ export function collectorRefusal(grant: SensorGrant): 'grant' | 'trust' | null {
 export function SensorGrantSection({
   sensorId,
   sensorType,
+  readOnly = false,
 }: {
   sensorId: string
   /** The sensor's type: a collector gets an explanation when its reports are refused. */
   sensorType?: string
+  /** A removed sensor: what it could scan is shown, nothing is offered to change. */
+  readOnly?: boolean
 }) {
   const canRead = useHasPermission(Permission.SensorsRead)
-  const canNarrow = useHasPermission(Permission.SensorsGrantNarrow)
-  const canWiden = useHasPermission(Permission.SensorsGrantWiden)
+  const mayNarrow = useHasPermission(Permission.SensorsGrantNarrow)
+  const mayWiden = useHasPermission(Permission.SensorsGrantWiden)
+  const canNarrow = mayNarrow && !readOnly
+  const canWiden = mayWiden && !readOnly
   const canReadZones = useHasPermission(Permission.ScanZonesRead)
   const { data: grant, error, mutate } = useSensorGrant(sensorId, canRead)
   const { data: zonesData } = useScanZones(canReadZones)

@@ -250,6 +250,37 @@ func (r *CIRunRepository) GetPipeline(ctx context.Context, tenantID, id shared.I
 	return &p, nil
 }
 
+// VerifiedRepositories names, by asset, the repositories of the tenant's
+// pipelines whose identity a trust that still stands checked. A pipeline with runs
+// of forks only has no first run.
+func (r *CIRunRepository) VerifiedRepositories(ctx context.Context, tenantID shared.ID, assetIDs []shared.ID) (map[shared.ID][]string, error) {
+	ids := make([]string, len(assetIDs))
+	for i, id := range assetIDs {
+		ids[i] = id.String()
+	}
+	rows, err := r.db.QueryContext(ctx, `SELECT DISTINCT repository_asset_id, repository_name FROM ci_pipelines
+		WHERE tenant_id = $1 AND repository_asset_id = ANY($2::uuid[]) AND first_run_at IS NOT NULL
+			AND trust_config_id IS NOT NULL AND revoked_at IS NULL`,
+		tenantID.String(), pq.Array(ids))
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	out := map[shared.ID][]string{}
+	for rows.Next() {
+		var asset, name string
+		if err := rows.Scan(&asset, &name); err != nil {
+			return nil, err
+		}
+		id, err := shared.IDFromString(asset)
+		if err != nil {
+			return nil, err
+		}
+		out[id] = append(out[id], name)
+	}
+	return out, rows.Err()
+}
+
 // ListPipelines returns the tenant's pipelines, by repository and workflow.
 func (r *CIRunRepository) ListPipelines(ctx context.Context, tenantID shared.ID, f cirun.PipelineFilter) ([]cirun.Pipeline, error) {
 	args := []any{tenantID.String()}

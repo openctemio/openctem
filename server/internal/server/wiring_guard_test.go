@@ -297,15 +297,18 @@ func TestServices_EachServiceConstructedOnce(t *testing.T) {
 // must be wired: the services nil-guard their collaborators, so an unwired
 // setter is a feature that silently never runs.
 var optionalServiceSetters = map[string]string{
+	"Tenant.SetSecondPersonWired":           "test seam: overrides which second person rules are enforced; production uses the domain's list",
 	"Vulnerability.SetReviewer":             "request operation (gives or frees the reviewer of a finding), no collaborator; called by the finding reviewer handler",
 	"Module.SetPlatformModules":             "no module is platform-scoped yet; unwired, a platform-scoped module is off for every organization (fail closed) until the installation switch is wired with the first such module",
 	"aiQueue.SetPaused":                     "stores a pause, no collaborator; the AI triage service calls it for an administrator",
 	"AIChecks.SetClock":                     "test seam: replaces the clock; production uses time.Now",
 	"AIChecks.SetSpawn":                     "test seam: runs the small question in step; production uses a goroutine",
+	"AssetDiscoveryNotifier.SetSettle":      "test seam: shortens the wait before a closed window is sent; production keeps the default",
 	"VEX.SetClock":                          "test seam: replaces the clock; production uses time.Now",
 	"Outbox.SetClientFactory":               "test seam: replaces the provider client constructor; production uses the client factory",
 	"FeedWatch.SetClock":                    "test seam: replaces the clock; production uses time.Now",
 	"PrivateDestinations.SetApplier":        "test seam: replaces the guard hook; production applies through httpsec.SetConsolePrivateCIDRs",
+	"OutboundProxy.SetEnvironmentWarnings":  "test seam: replaces the environment reading; production uses httpsec.EnvironmentWarnings",
 	"OutboundProxy.SetApplier":              "test seam: replaces the guard hook; production applies through httpsec.SetRoutes",
 	"PlatformCaptcha.SetSecretChecker":      "test seam: replaces the question to the CAPTCHA service; production asks Turnstile over the guarded client",
 	"OutboundProxy.SetProber":               "test seam: replaces the connection test; production uses httpsec.ProbeRoute",
@@ -336,6 +339,7 @@ var optionalServiceSetters = map[string]string{
 	"SCIMGroups.SetRoleMappings":        "request operation, called by the SCIM token handler",
 	"SCIMProvisioning.SetActive":        "SCIM PATCH operation, not a seam",
 	"ScanProfile.SetDefaultScanProfile": "request operation, called by the scan profile handler",
+	"Sensor.SetSensorPosition":          "request operation (says where a sensor stands), called by the sensor position handler",
 	"ThreatIntel.SetSyncEnabled":        "request operation, called by the threat-intel handler",
 	"UserDashboard.SetDefault":          "request operation, called by the dashboard handler",
 	"UserDashboard.SetOrgAudience":      "request operation, called by the dashboard handler",

@@ -46,6 +46,7 @@ import {
   memberLocation,
 } from '../lib/suggestion-detail'
 import { FixStepsBlock } from './fix-steps'
+import { ConfirmNewOption } from './confirm-new'
 import { OwnerCombobox, type OwnerValue } from './owner-combobox'
 import { RiskPoints } from './risk-points'
 import { formatDate } from '@/lib/app-locale'
@@ -102,6 +103,7 @@ export function SuggestionPanel({
   const [page, setPage] = useState(1)
   const [excluded, setExcluded] = useState<Set<string>>(new Set())
   const [overrides, setOverrides] = useState<Record<number, OwnerValue>>({})
+  const [confirmNew, setConfirmNew] = useState(false)
   const { data: members, isLoading: membersLoading } = useSuggestionMembers(
     open ? s?.id : undefined,
     page,
@@ -111,6 +113,7 @@ export function SuggestionPanel({
     setPage(1)
     setExcluded(new Set())
     setOverrides({})
+    setConfirmNew(false)
   }, [s?.id])
 
   const rows = useMemo(() => members?.data ?? [], [members])
@@ -176,7 +179,12 @@ export function SuggestionPanel({
             {canAct && (
               <Button
                 size="sm"
-                onClick={() => onAccept(canWrite ? body : {})}
+                onClick={() =>
+                  onAccept({
+                    ...(canWrite ? body : {}),
+                    ...(confirmNew ? { confirm_new: true } : {}),
+                  })
+                }
                 disabled={busy || (preview?.kept ?? 0) <= 0}
               >
                 {canWrite
@@ -251,6 +259,14 @@ export function SuggestionPanel({
             </DetailCallout>
           )}
 
+          {canAct && (
+            <ConfirmNewOption
+              id="panel-confirm-new"
+              checked={confirmNew}
+              onCheckedChange={setConfirmNew}
+              t={t}
+            />
+          )}
           <AcceptPreviewSection
             s={s}
             preview={preview}

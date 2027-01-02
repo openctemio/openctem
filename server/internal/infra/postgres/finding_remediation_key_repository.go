@@ -12,7 +12,6 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/software"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
-	"github.com/openctemio/openctem/server/pkg/domain/vulnmatch"
 )
 
 // FindingRemediationKeyRepository owns the finding_remediation_keys side-table
@@ -79,12 +78,13 @@ func (r *FindingRemediationKeyRepository) ListGroups(ctx context.Context, tenant
 		       COUNT(*) FILTER (WHERE f.severity = 'high')::int AS high,
 		       COUNT(*) FILTER (WHERE f.severity = 'medium')::int AS medium,
 		       COUNT(*) FILTER (WHERE f.severity = 'low')::int AS low,
-		       COUNT(*) FILTER (WHERE f.severity IN ('info', 'none'))::int AS info
+		       COUNT(*) FILTER (WHERE f.severity IN ` + vulnerability.InformationalSeveritiesSQL + `)::int AS info
 		FROM finding_remediation_keys frk
 		JOIN findings f ON f.id = frk.finding_id AND f.tenant_id = frk.tenant_id
 		WHERE frk.tenant_id = $1
 		  AND f.source <> 'pentest'
 		  AND NOT f.branch_only
+		  AND NOT f.asset_out_of_scope
 		  AND f.status <> ALL($2::text[])
 		  AND ` + scopeCond + `
 		GROUP BY frk.remediation_key
@@ -126,6 +126,7 @@ func (r *FindingRemediationKeyRepository) OpenFindingIDs(ctx context.Context, te
 		  AND frk.remediation_key = $2
 		  AND f.source <> 'pentest'
 		  AND NOT f.branch_only
+		  AND NOT f.asset_out_of_scope
 		  AND f.status <> ALL($3::text[])
 		  AND ` + scopeCond
 
@@ -308,9 +309,7 @@ func (r *FindingRemediationKeyRepository) keySources(ctx context.Context, q stri
 		// version, and the fix the matching range names ("< 1.20.1").
 		if in.PackageName == "" && vmProduct != "" {
 			in.Ecosystem, in.PackageName, in.InstalledVersion = "cpe", vmProduct, vmVersion
-			if fix := vulnmatch.FixedVersionFromDescription(vmRange); fix != "" {
-				in.FixedVersions = vulnerability.NormalizeFixedVersions(fix, in.FixedVersions)
-			}
+			in.FixedVersions = vulnerability.MatchedRangeFix(vmRange, in.FixedVersions)
 		}
 		out = append(out, ks)
 	}

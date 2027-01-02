@@ -34,7 +34,7 @@ Unlike the AI inside the platform, we do not know which model or company reads t
   | Kind | `description` (with advice) | `location` | `evidence` |
   |---|---|---|---|
   | Web, outside surface, network, host | yes | address | request and answer, output |
-  | Code, infrastructure code | yes | file, line | lines of code, output |
+  | Code, infrastructure code | yes | file, lines, and where stored: repository, commit, branch | lines of code, the lines around them (`around`) and the data flow (`flow`), output; `code_access` says what there is |
   | Dependency, container | yes | file, address | package, installed and repaired version |
   | Leaked secret | R40 | file, line | R36 to R39: the lines with the value hidden; never the recorded texts |
   | Pentest | no | no | never; the answer names `get_pentest_finding` |
@@ -59,7 +59,7 @@ Unlike the AI inside the platform, we do not know which model or company reads t
 - **R14.** Description, advice, address and lines of code pass the same secret filter. E-mail addresses and telephone numbers are masked in every part, before a text is cut: half a number is not recognized any more. User name, password, query values and fragment of an address are removed.
 - **R43.** Code beside a leaked secret is masked as strictly as the secret itself, for every reader of code (the console and the API, tickets, the platform's own AI and connected applications). In a file in which a leaked secret was reported (any status; same organization and asset, paths compared in one normalized form) every line of code keeps only what stands clear of a mask, or reads `[line hidden]`. Line numbers are not compared: two records can come from different commits. A leaked-secret finding is the one exception in its own file: it keeps its own stored lines (the value masked where it was made, the first and last line of a private key, the lines around), masked by pattern, with the lines of every other secret finding of the file hidden where both have line numbers; it never gets the text of another finding, and text of it without line numbers is read the strict way. A finding about a stored credential (CWE 256, 259, 321, 522, 798, or a credential rule with a hidden value) is read that way in its own file, with or without a secret finding. Labels and messages of data flow steps, and the command and extracted values of evidence, are read the same way. When the places of the secrets cannot be read, no code goes out and `left_out` says `code_not_checked`.
 - **R15.** Host names and addresses stay readable. The consent page says so.
-- **R16.** Limits: description 4,000 characters, lines of code 60 and 5,000 bytes, place 1,000 characters, request 3 KB, answer 4,800 bytes, output 3 KB, package 1 KB. The part around the match is kept, a cut is marked. One finding is at most 64 KB of JSON; above that all long texts are shortened to the same length and each is in `left_out` with `cut`, so the answer comes instead of `result_too_large`.
+- **R16.** Limits: description 4,000 characters, lines of code 60 and 5,000 bytes, place 1,000 characters, request 3 KB, lines around the finding 40 and 6 KB (the reported line stays in), branch 200 characters, answer 4,800 bytes, output 3 KB, package 1 KB. The part around the match is kept, a cut is marked. One finding is at most 64 KB of JSON; above that all long texts are shortened to the same length and each is in `left_out` with `cut`, so the answer comes instead of `result_too_large`.
 - **R17.** At most 3,600 findings with details for each person in an organization and hour, a setting, all tools and connections together. Each API process counts for itself, so with several of them the limit applies to each. The hour begins with the first finding and is not a sliding one: 3,600 at its end and 3,600 at the start of the next can follow each other within minutes. A restart of the process begins a new one. Then `rate_limited`, with the time to wait. Checking thousands of findings must be possible, so this bounds the speed of a stolen connection and not its reach: until it is ended it can read 3,600 findings an hour of those the person may open, with their cleaned details. The audit names every finding that went, and reaching the limit is an entry of its own, `mcp_grant.details_limit_reached`, once an hour, with the finding that reaches it and not only when one is refused. The call without these parts still works.
 
 **One place for all tools**
@@ -68,6 +68,23 @@ Unlike the AI inside the platform, we do not know which model or company reads t
 - **R25.** It works for a set of up to 50 findings, and the number of queries does not grow with ordinary findings. A finding the person cannot open is not in the answer, and the caller cannot tell it from one that does not exist. All findings of one answer together are at most 192 KB. Those that do not fit any more come later: whole findings and not cut ones, in the order they were asked for; the tool says that more follow, and they are counted when they go. In a set, a finding over the limit of R17 comes without details, `too_many_reads`; `get_finding` alone answers `rate_limited`.
 - **R26.** For each finding it says `full` (every part asked for came whole, or nothing is stored of it) or `limited`, and what is missing and why. The caller may ask for a smaller size; the title, state and other facts always come.
 - **R27.** When no details can be had, `details_help` says who can change it: an owner or administrator (`off`, `unverified_application`), the person (`not_consented`), or connecting an application (`api_key`).
+
+**The data flow**
+
+- **R43.** With `evidence`, a finding in source or configuration code whose scanner reported a data flow also gives `flow`: the steps, the pieces of code they go through (file, label, text) and notes of the platform. The choice and the limits are those of the AI inside the platform ([ai-triage-facts.md](ai-triage-facts.md)); every text is then cleaned like the other lines of code, before it is cut.
+- **R44.** Only a flow of the commit the finding was last seen in goes; another one is left out as `other_commit`. `code_access` says `flow` when its code is in the answer, and `complete` only when every step of every flow has its code and nothing was cut or removed. A flow that is not complete is not enough data to call a finding a false positive.
+- **R45.** The flows of a set of findings are read together, in two queries. When they cannot be read, `flow` is left out as `unavailable` and the rest of the answer comes. None is read for a leaked secret or for a kind that is not shared.
+
+**Where to read the code**
+
+The repository named in a finding can come from any report that was sent in. Nobody is pointed to it until the organization itself confirmed it.
+
+- **R46.** `code_access.source` names the host and the project of the repository, `code_access.fetch` its clone address and the commit of the scan. Both come only for a repository the organization confirmed and whose asset the person may see. One function decides (`internal/app/confirmedrepo`): a connected Git connection whose organization, group or account holds it; a CI pipeline whose identity a trust that still stands checked, from a run that was not of a fork; or a repository entry in the scope. An entry for the host alone is not enough, and neither is one of a bug-bounty program. A GitHub App installed on selected repositories only confirms none.
+- **R47.** Not confirmed, not visible and not readable are one answer: neither field, and the sentence "The repository in this finding is only a claim of a report."
+- **R48.** `provider` is that of the organization's Git connection to the same server. Without one it is absent, never guessed from the host, and `web_url` is absent with it.
+- **R49.** `web_url` is built on the server, each part escaped. Commit, file and line come from the report: one that is not clean leaves out `web_url`. Without a clean file or a full commit there is no `fetch` either; `source` stays.
+- **R50.** Neither field comes for a leaked secret, nor for a file whose name says that it holds secrets (`.env`, a private key, a credential file); `also` is absent for such a file.
+- **R51.** The lookup is one for the whole set of an answer, and only when `evidence` was asked. When it fails, every repository is a claim.
 
 **Leaked secrets**
 
@@ -171,4 +188,5 @@ be seen that the value is hidden in it.
 | R34, R35 | `internal/server`: `TestSentSQL_NeverMatchesWhatIsNotSent` |
 | R36 to R41 | `internal/app/findingdetails`: `TestSecret_*`, `FuzzSecret_NoPartOfTheValueLeaves` |
 | R36 to R42 | `internal/server`: `TestMCP_LeakedSecretForAConnectedApplication`, `TestMCP_ALeakedSecretIsNotFoundByItsValue` |
+| R46 to R51 | `internal/app/confirmedrepo`; `internal/app/findingdetails`: `TestCodeAccess_*`; `internal/infra/http/handler`: `TestCodeAccess_SourceOnlyForConfirmedRepository`; `internal/infra/postgres`: `TestCIVerifiedRepositories` |
 | R1, R10, R13, R18, R25 | `internal/server`: `TestMCP_EvidenceOfAFindingForAConnectedApplication`, `TestFindingsWithScope_ASetSeesWhatOneReadSees` |

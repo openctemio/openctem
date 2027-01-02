@@ -32,6 +32,9 @@ type Settings struct {
 	AssetIdentity  AssetIdentitySettings  `json:"asset_identity"`
 	AssetLifecycle AssetLifecycleSettings `json:"asset_lifecycle"`
 	Retest         RetestSettings         `json:"retest"`
+	// SecondPerson are the second person switches stored in their own section
+	// (second_person.go).
+	SecondPerson SecondPersonSettings `json:"second_person,omitzero"`
 	// Closure is the closing policy (closure_settings.go).
 	Closure ClosureSettings `json:"closure,omitempty"`
 	// BranchState is how a finding's per-branch state is shown
@@ -202,6 +205,9 @@ type GeneralSettings struct {
 	Language string `json:"language"` // e.g., "en", "vi"
 	Industry string `json:"industry"` // e.g., "technology", "finance", "healthcare"
 	Website  string `json:"website"`  // Company website URL
+	// LanguageChosen says that somebody set Language. The stored default "en"
+	// without it is not a choice. The server sets it; no request carries it.
+	LanguageChosen bool `json:"language_chosen,omitempty"`
 }
 
 // Location is the organization's time zone, UTC when none is set or the stored
@@ -309,6 +315,12 @@ type SecuritySettings struct {
 	AllowSensorInteractsh      bool `json:"allow_sensor_interactsh,omitempty"`
 	AllowSensorCustomTemplates bool `json:"allow_sensor_custom_templates,omitempty"`
 
+	// CheckLeakedKeys lets a scan check whether a key found in source code
+	// still works, by asking the key's issuer from the sensor. Off until the
+	// organization's owner turns it on; the server can forbid it but not
+	// turn it on.
+	CheckLeakedKeys bool `json:"check_leaked_keys,omitempty"`
+
 	// ToolHTTPUserAgent and ForbidToolInsecureTLS are the organization's
 	// layer of the tools' HTTP settings (api RFC-060 §4.1): a User-Agent its
 	// sensors' tools send unless a sensor's local policy forces one, and a
@@ -324,6 +336,9 @@ type SecuritySettings struct {
 	// record stand alone. The prompt-injection quarantine and the secret
 	// refusal of AI knowledge apply either way.
 	HighRiskSecondApprover bool `json:"high_risk_second_approver,omitempty"`
+	// HighRiskSecondApproverOffAt: turned off less than SecondPersonOffDelay
+	// ago; the second person stays required until then.
+	HighRiskSecondApproverOffAt *time.Time `json:"high_risk_second_approver_off_at,omitempty"`
 	// ToolHTTPHeaders are the organization's scan identification headers:
 	// free names and values its sensors' tools send to targets, merged with
 	// the platform's layer (docs/architecture/scan-identification.md).
@@ -950,6 +965,15 @@ func (s *GeneralSettings) Validate() error {
 		}
 	}
 	return nil
+}
+
+// WriteLanguage is the code of the language people and AI applications write
+// stored text in, and "" when the organization has not chosen one.
+func (s *GeneralSettings) WriteLanguage() string {
+	if s.Language == "" || !isValidLanguage(s.Language) || s.Language == "en" && !s.LanguageChosen {
+		return ""
+	}
+	return s.Language
 }
 
 // Validate validates security settings.

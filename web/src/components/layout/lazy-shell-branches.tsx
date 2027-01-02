@@ -29,3 +29,9 @@ export const LazyFeedFreshnessBanner = dynamic(
     ),
   { ssr: false }
 )
+
+// The time zone may arrive after the page has painted.
+export const LazyOrgTimeZoneSync = dynamic(
+  () => loadPart(() => import('./org-time-zone-sync').then((m) => m.OrgTimeZoneSync)),
+  { ssr: false }
+)

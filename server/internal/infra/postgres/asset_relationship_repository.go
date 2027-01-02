@@ -68,6 +68,32 @@ func (r *AssetRelationshipRepository) Create(ctx context.Context, rel *asset.Rel
 	return nil
 }
 
+// insertRelationshipIfAbsent inserts a relationship inside tx; an existing
+// relationship of the same pair and type is left as it is.
+func insertRelationshipIfAbsent(ctx context.Context, tx *sql.Tx, rel *asset.Relationship) error {
+	_, err := tx.ExecContext(ctx, `
+		INSERT INTO asset_relationships (
+			id, tenant_id, source_asset_id, target_asset_id,
+			relationship_type, description, confidence, discovery_method,
+			impact_weight, tags, last_verified, created_at, updated_at,
+			is_control_plane
+		)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+		ON CONFLICT (tenant_id, source_asset_id, target_asset_id, relationship_type) DO NOTHING`,
+		rel.ID().String(), rel.TenantID().String(), rel.SourceAssetID().String(), rel.TargetAssetID().String(),
+		rel.Type().String(), nullString(rel.Description()), rel.Confidence().String(), rel.DiscoveryMethod().String(),
+		rel.ImpactWeight(), pq.Array(rel.Tags()), rel.LastVerified(), rel.CreatedAt(), rel.UpdatedAt(),
+		rel.IsControlPlane(),
+	)
+	if err != nil {
+		if isCheckViolation(err) {
+			return fmt.Errorf("%w: invalid relationship type or value", shared.ErrValidation)
+		}
+		return fmt.Errorf("failed to create relationship: %w", err)
+	}
+	return nil
+}
+
 // GetByID retrieves a relationship by ID within a tenant.
 func (r *AssetRelationshipRepository) GetByID(ctx context.Context, tenantID, id shared.ID) (*asset.RelationshipWithAssets, error) {
 	query := r.selectWithAssetsQuery() + ` WHERE ar.tenant_id = $1 AND ar.id = $2`

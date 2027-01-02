@@ -15,6 +15,7 @@ import (
 
 	"github.com/openctemio/openctem/server/pkg/notifymsg"
 
+	moduledom "github.com/openctemio/openctem/server/pkg/domain/module"
 	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
 
 	scopedom "github.com/openctemio/openctem/server/pkg/domain/scope"
@@ -67,7 +68,17 @@ type LetterService struct {
 	files   LetterFileStore
 	notify  func(ctx context.Context, tenantID shared.ID, title, body string, msg *notificationdom.Message)
 	now     func() time.Time
+	modules letterModules
 }
+
+// letterModules says which modules an organization has off.
+type letterModules interface {
+	TenantDisabledModules(ctx context.Context, tenantID string) map[string]bool
+}
+
+// SetModuleGuard makes the expiry notice skip organizations with the scope
+// module off: they cannot open or renew a letter.
+func (ls *LetterService) SetModuleGuard(m letterModules) { ls.modules = m }
 
 // NewLetterService wires the service. notify tells every administrator
 // (nil: nobody).
@@ -176,4 +187,78 @@ func (ls *LetterService) Revoke(ctx context.Context, tenantID, id, by shared.ID)
 			notificationdom.Msg("scope.letter_revoked", "letter", l.Title, "count", n))
 	}
 	return l, nil
+}
+
+// EntryCounts is how many active entries name each of the tenant's letters.
+func (ls *LetterService) EntryCounts(ctx context.Context, tenantID shared.ID) (map[shared.ID]int, error) {
+	return ls.repo.CountEntriesByLetter(ctx, tenantID)
+}
+
+// NotifyExpiring tells administrators about letters that end within 30 days,
+// and again within 7, once each. The level is recorded before the notice goes
+// out, so a letter is never announced twice. At most batch notices go out;
+// letters of organizations that are skipped do not count.
+func (ls *LetterService) NotifyExpiring(ctx context.Context, now time.Time, batch int) (int, error) {
+	if ls == nil || ls.repo == nil || ls.notify == nil {
+		return 0, nil
+	}
+	sent := 0
+	var after *scopedom.Letter
+	for {
+		var afterUntil time.Time
+		var afterID shared.ID
+		if after != nil {
+			afterUntil, afterID = after.ValidUntil, after.ID
+		}
+		due, err := ls.repo.ListExpiryNoticeDue(ctx, now, afterUntil, afterID, batch)
+		if err != nil {
+			return sent, err
+		}
+		for _, l := range due {
+			after = l
+			if sent >= batch {
+				return sent, nil
+			}
+			if ls.modules != nil && ls.modules.TenantDisabledModules(ctx, l.TenantID.String())[moduledom.ModuleScopeConfig] {
+				continue
+			}
+			told, err := ls.announceExpiry(ctx, now, l)
+			if err != nil {
+				return sent, err
+			}
+			if told {
+				sent++
+			}
+		}
+		if len(due) < batch || batch <= 0 {
+			return sent, nil
+		}
+	}
+}
+
+// announceExpiry records the notice level and tells the administrators; false
+// when that level was announced already.
+func (ls *LetterService) announceExpiry(ctx context.Context, now time.Time, l *scopedom.Letter) (bool, error) {
+	level := scopedom.LetterNoticeFirstDays
+	left := l.ValidUntil.Sub(now)
+	if left <= scopedom.LetterNoticeLastDays*24*time.Hour {
+		level = scopedom.LetterNoticeLastDays
+	}
+	n, err := ls.repo.CountEntries(ctx, l.TenantID, l.ID)
+	if err != nil {
+		return false, err
+	}
+	first, err := ls.repo.MarkExpiryNoticed(ctx, l.TenantID, l.ID, level)
+	if err != nil {
+		return false, err
+	}
+	if !first {
+		return false, nil
+	}
+	// Whole days left, rounded up: a letter that ends tonight says 1.
+	days := int((left + 24*time.Hour - time.Nanosecond) / (24 * time.Hour))
+	ls.notify(ctx, l.TenantID, "Authorization letter ends soon",
+		fmt.Sprintf("%s: ends in %s. Scope entries that stop then: %d", l.Title, notifymsg.Counted(days, "day", "days"), n),
+		notificationdom.Msg("scope.letter_expiring", "letter", l.Title, "days", days, "count", n))
+	return true, nil
 }

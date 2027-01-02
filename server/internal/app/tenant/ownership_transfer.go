@@ -29,7 +29,7 @@ import (
 // OwnershipTransferNotifier emails the two people involved in a transfer
 // (the email service satisfies it). Best effort.
 type OwnershipTransferNotifier interface {
-	NotifyOwnershipTransfer(ctx context.Context, email, name, subject, message string)
+	NotifyOwnershipTransfer(ctx context.Context, organizationID, email, name, subject, message string)
 }
 
 // SetOwnershipTransferRepository wires the transfer store. Without it the
@@ -136,8 +136,9 @@ func (s *TenantService) StartOwnershipTransfer(ctx context.Context, input StartO
 	if err := tenantdom.CheckOwnershipCandidate(*cand, input.ConfirmInternal); err != nil {
 		return nil, err
 	}
+	previousRole, _ := tenantdom.ParseRole(input.PreviousOwnerRole)
 	t, err := tenantdom.NewOwnershipTransfer(tenantID, actorID, cand.UserID,
-		tenantdom.Role(input.PreviousOwnerRole), cand.External, time.Now().UTC())
+		previousRole, cand.External, time.Now().UTC())
 	if err != nil {
 		return nil, err
 	}
@@ -149,10 +150,10 @@ func (s *TenantService) StartOwnershipTransfer(ctx context.Context, input StartO
 	org := s.orgName(ctx, tenantID)
 	s.auditTransfer(ctx, actx, audit.ActionMemberOwnershipTransferRequested, t, audit.SeverityHigh,
 		fmt.Sprintf("Ownership transfer to %s requested", displayOr(view.ToName, "a member")))
-	s.emailTransferRequest(ctx, t.ToUserID, "You have been asked to own "+org,
+	s.emailTransferRequest(ctx, t.TenantID, t.ToUserID, "You have been asked to own "+org,
 		fmt.Sprintf("%s asked you to become the owner of %s. Open the Members page in %s to accept or decline. Accepting asks you to sign in again. The request expires on %s.",
 			displayOr(view.FromName, "The owner"), org, org, t.ExpiresAt.Format("January 2, 2006 at 3:04 PM MST")))
-	s.emailTransfer(ctx, t.FromUserID, "You asked to transfer ownership of "+org,
+	s.emailTransfer(ctx, t.TenantID, t.FromUserID, "You asked to transfer ownership of "+org,
 		fmt.Sprintf("You asked %s to become the owner of %s. Nothing changes until they accept; you can cancel the request on the Members page until then. When they accept, you become %s.",
 			displayOr(view.ToName, "a member"), org, roleLabel(t.PreviousOwnerRole)))
 	s.notifyUser(ctx, tenantID, t.ToUserID,
@@ -230,13 +231,13 @@ func (s *TenantService) closeTransfer(ctx context.Context, actx auditapp.AuditCo
 	if status == tenantdom.OwnershipTransferCanceled {
 		s.auditTransfer(ctx, actx, audit.ActionMemberOwnershipTransferCanceled, t, audit.SeverityMedium,
 			"Ownership transfer canceled by the owner")
-		s.emailTransfer(ctx, t.ToUserID, "The ownership transfer of "+org+" was canceled",
+		s.emailTransfer(ctx, t.TenantID, t.ToUserID, "The ownership transfer of "+org+" was canceled",
 			fmt.Sprintf("%s canceled the request for you to become the owner of %s. Nothing changed.", displayOr(view.FromName, "The owner"), org))
 		return nil
 	}
 	s.auditTransfer(ctx, actx, audit.ActionMemberOwnershipTransferDeclined, t, audit.SeverityMedium,
 		"Ownership transfer declined")
-	s.emailTransfer(ctx, t.FromUserID, "Your ownership transfer of "+org+" was declined",
+	s.emailTransfer(ctx, t.TenantID, t.FromUserID, "Your ownership transfer of "+org+" was declined",
 		fmt.Sprintf("%s declined to become the owner of %s. You are still the owner.", displayOr(view.ToName, "The member"), org))
 	return nil
 }
@@ -293,9 +294,9 @@ func (s *TenantService) AcceptOwnershipTransfer(ctx context.Context, actx audita
 	actx.TenantID = tid
 	s.logAudit(ctx, actx, event)
 
-	s.emailTransfer(ctx, t.ToUserID, "You are now the owner of "+org,
+	s.emailTransfer(ctx, t.TenantID, t.ToUserID, "You are now the owner of "+org,
 		fmt.Sprintf("You accepted ownership of %s. You can now delete the organization, make people administrators and change its security settings.", org))
-	s.emailTransfer(ctx, t.FromUserID, "Ownership of "+org+" was transferred",
+	s.emailTransfer(ctx, t.TenantID, t.FromUserID, "Ownership of "+org+" was transferred",
 		fmt.Sprintf("%s accepted ownership of %s. You are now %s.", displayOr(view.ToName, "The member"), org, roleLabel(res.PreviousOwnerRole)))
 	s.notifyAdminsMsg(ctx, tenantID,
 		notificationdom.Msg("ownership.accepted", "to", nameOrNested(view.ToName, "ownership.someone.member"),
@@ -353,24 +354,24 @@ func (s *TenantService) auditTransfer(ctx context.Context, actx auditapp.AuditCo
 		WithMetadata("expires_at", t.ExpiresAt.Format(time.RFC3339)))
 }
 
-func (s *TenantService) emailTransfer(ctx context.Context, userID shared.ID, subject, message string) {
-	s.emailTransferAs(ctx, userID, subject, message, false)
+func (s *TenantService) emailTransfer(ctx context.Context, tenantID, userID shared.ID, subject, message string) {
+	s.emailTransferAs(ctx, tenantID, userID, subject, message, false)
 }
 
 // ownershipRequestMailer is a notifier that can send the request to become
 // the owner as an invitation (a link to the page where it is answered, and
 // "you can ignore this" instead of security advice).
 type ownershipRequestMailer interface {
-	SendOwnershipTransferRequest(ctx context.Context, email, name, subject, message string)
+	SendOwnershipTransferRequest(ctx context.Context, organizationID, email, name, subject, message string)
 }
 
 // emailTransferRequest mails the person asked to become the owner. A
 // notifier without the invitation form sends the plain notice.
-func (s *TenantService) emailTransferRequest(ctx context.Context, userID shared.ID, subject, message string) {
-	s.emailTransferAs(ctx, userID, subject, message, true)
+func (s *TenantService) emailTransferRequest(ctx context.Context, tenantID, userID shared.ID, subject, message string) {
+	s.emailTransferAs(ctx, tenantID, userID, subject, message, true)
 }
 
-func (s *TenantService) emailTransferAs(ctx context.Context, userID shared.ID, subject, message string, request bool) {
+func (s *TenantService) emailTransferAs(ctx context.Context, tenantID, userID shared.ID, subject, message string, request bool) {
 	if s.ownershipNotifier == nil || s.userService == nil {
 		return
 	}
@@ -380,10 +381,10 @@ func (s *TenantService) emailTransferAs(ctx context.Context, userID shared.ID, s
 		return
 	}
 	if mailer, ok := s.ownershipNotifier.(ownershipRequestMailer); ok && request {
-		mailer.SendOwnershipTransferRequest(ctx, users[0].Email(), users[0].Name(), subject, message)
+		mailer.SendOwnershipTransferRequest(ctx, tenantID.String(), users[0].Email(), users[0].Name(), subject, message)
 		return
 	}
-	s.ownershipNotifier.NotifyOwnershipTransfer(ctx, users[0].Email(), users[0].Name(), subject, message)
+	s.ownershipNotifier.NotifyOwnershipTransfer(ctx, tenantID.String(), users[0].Email(), users[0].Name(), subject, message)
 }
 
 // notifyUser leaves an in-app notification for one person. Best effort.

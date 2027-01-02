@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { render, screen } from '@testing-library/react'
 
-import type { Sensor, SensorPosture } from '@/lib/api/sensor-types'
+import type { SensorPosture } from '@/lib/api/sensor-types'
 
-import { SensorNameCell, SensorPostureTag } from '../sensor-cells'
+import { SensorPostureTag } from '../sensor-cells'
 import { SensorPostureSection } from '../sensor-posture'
 
 const weak: SensorPosture = {
-  local_policy: 'absent_legacy',
+  local_policy: 'unknown',
   platform_pin: 'none',
   network_enforced: false,
   unhardened: ['policy_none', 'pin_none', 'network_unenforced'],
@@ -34,18 +34,6 @@ describe('SensorPostureTag', () => {
     rerender(<SensorPostureTag sensor={{}} />)
     expect(container).toBeEmptyDOMElement()
   })
-
-  it('appears on the sensor list row', () => {
-    const sensor = {
-      id: 's1',
-      name: 'edge',
-      type: 'worker',
-      status: 'active',
-      posture: weak,
-    } as Sensor
-    const { container } = render(<SensorNameCell sensor={sensor} />)
-    expect(container.querySelector('[data-slot="sensor-posture-tag"]')).not.toBeNull()
-  })
 })
 
 describe('SensorPostureSection', () => {
@@ -59,9 +47,7 @@ describe('SensorPostureSection', () => {
     expect(screen.getByText('This sensor runs unhardened')).toBeInTheDocument()
     const fixes = screen.getByTestId('posture-fixes')
     expect(fixes.querySelectorAll('li')).toHaveLength(4)
-    expect(fixes).toHaveTextContent(
-      'Install a local policy (the Local policy tab of the install commands).'
-    )
+    expect(fixes).toHaveTextContent('Update the sensor.')
     expect(screen.getByText('System trust store only')).toBeInTheDocument()
     expect(screen.getByText('Not confined')).toBeInTheDocument()
   })

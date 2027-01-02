@@ -49,7 +49,9 @@ import (
 //	                                            (audited); reset credentials,
 //	                                            break-glass test, IdP unbind:
 //	                                            super_admin + step-up
-//	/admin/administrators     —                 super_admin + step-up (audited)
+//	/admin/administrators     —                 super_admin + fresh step-up
+//	                                            (audited); cancel a promotion:
+//	                                            step-up
 //	/admin/approvals          super_admin       request: super_admin + step-up;
 //	                                            approve: another super_admin
 //	                                            (not break-glass) + fresh
@@ -106,8 +108,8 @@ import (
 //	                                            security-key confirmation)
 //	/admin/auth/factors, webauthn/*, recovery-codes
 //	                          own account only  register (options) and new codes:
-//	                                            fresh step-up; remove: step-up;
-//	                                            rename: session only
+//	                                            fresh step-up; remove: fresh
+//	                                            step-up; rename: step-up
 //	/admin/auth/elevate       —                 start: step-up; end: session only
 //	/admin/support            own grants only   open a session: ops_admin+ named in
 //	                                            a live grant + step-up; reads only
@@ -118,7 +120,7 @@ import (
 //	                                            in the body + reason (critical
 //	                                            audit, admins emailed, tenant
 //	                                            admins told)
-//	/admin/shared-sensors     any admin (fleet,  pause/resume/retire: super_admin +
+//	/admin/shared-sensors     any admin (fleet,  pause/resume/retire, position: super_admin +
 //	                          queue, job         step-up + reason (critical audit);
 //	                          metadata)          instance enrollment token:
 //	                                            super_admin + step-up + fresh code
@@ -216,11 +218,12 @@ func registerAdminRoutes(
 		return middleware.RequireAdminStepUp(h.AdminStepUp, purpose)
 	}
 
-	// freshStepUp is for adding or replacing a sign-in factor and turning the
-	// factor policy: a fresh code or a single-use security-key confirmation,
-	// never the session's step-up window.
+	// freshStepUp is for the acts that ask each time: adding, replacing or
+	// removing a sign-in factor, turning the factor policy, and every change to
+	// who is an administrator, what they hold or how they sign in. A fresh code
+	// or a single-use security-key confirmation, never the step-up window.
 	freshStepUp := func(purpose string) Middleware {
-		return middleware.RequireAdminFreshStepUp(h.AdminStepUp, purpose)
+		return withStepUpTarget(purpose, middleware.RequireAdminFreshStepUp(h.AdminStepUp, purpose))
 	}
 
 	// freshStepUpOpensWindow is freshStepUp for elevating the session, the
@@ -237,6 +240,8 @@ func registerAdminRoutes(
 	if h.AdminAuth != nil || h.AdminConsole != nil {
 		consoleRL := newAuthRateLimiter("console")
 		loginRL := consoleRL.LoginMiddleware()
+		// Password and code checks: a correct one does not count.
+		signInRL := consoleRL.SignInMiddleware()
 		// The same chain as every other authenticated console route, so a
 		// super administrator's password, factor and elevation changes are
 		// written ahead too.
@@ -247,26 +252,26 @@ func registerAdminRoutes(
 				r.GET("/validate", h.AdminAuth.Validate, authed)
 			}
 			if h.AdminConsole != nil {
-				r.POST("/login", h.AdminConsole.Login, preSession(crossSite, loginRL)...)
-				r.POST("/mfa", h.AdminConsole.VerifyMFA, preSession(crossSite, loginRL)...)
+				r.POST("/login", h.AdminConsole.Login, preSession(crossSite, signInRL)...)
+				r.POST("/mfa", h.AdminConsole.VerifyMFA, preSession(crossSite, signInRL)...)
 				r.POST("/logout", h.AdminConsole.Logout, preSession(crossSite)...)
 				r.POST("/password", h.AdminConsole.ChangePassword, consoleRL.PasswordMiddleware(), authed)
 				// Security keys and recovery codes (RFC-078). The sign-in steps
 				// share the TOTP step's login bucket and pending cookie.
 				r.POST("/webauthn/session/options", h.AdminConsole.WebAuthnLoginOptions, preSession(crossSite, loginRL)...)
-				r.POST("/webauthn/session", h.AdminConsole.WebAuthnLogin, preSession(crossSite, loginRL)...)
-				r.POST("/recovery", h.AdminConsole.RecoveryLogin, preSession(crossSite, loginRL)...)
+				r.POST("/webauthn/session", h.AdminConsole.WebAuthnLogin, preSession(crossSite, signInRL)...)
+				r.POST("/recovery", h.AdminConsole.RecoveryLogin, preSession(crossSite, signInRL)...)
 				r.GET("/factors", h.AdminConsole.Factors, authed)
 				r.POST("/webauthn/credentials/options", h.AdminConsole.WebAuthnRegisterOptions, authed, freshStepUp("webauthn.register"))
 				r.POST("/webauthn/credentials", h.AdminConsole.WebAuthnRegister, authed)
-				r.PATCH("/webauthn/credentials/{id}", h.AdminConsole.WebAuthnRename, authed)
-				r.DELETE("/webauthn/credentials/{id}", h.AdminConsole.WebAuthnRemove, authed, stepUp("webauthn.remove"))
+				r.PATCH("/webauthn/credentials/{id}", h.AdminConsole.WebAuthnRename, authed, stepUp("webauthn.rename"))
+				r.DELETE("/webauthn/credentials/{id}", h.AdminConsole.WebAuthnRemove, authed, freshStepUp("webauthn.remove"))
 				r.POST("/recovery-codes", h.AdminConsole.GenerateRecoveryCodes, authed, freshStepUp("recovery_codes.generate"))
-				r.POST("/step-up/webauthn/options", h.AdminConsole.WebAuthnStepUpOptions, authed)
+				r.POST("/step-up/webauthn/options", h.AdminConsole.WebAuthnStepUpOptions, authed, stepUpOptionsConfirm)
 				r.POST("/step-up/webauthn", h.AdminConsole.WebAuthnStepUp, consoleRL.LoginMiddleware(), authed)
 				// Time-boxed elevation: read-only until the session elevates
 				// (a fresh confirmation); ending it is always allowed.
-				r.POST("/elevate", h.AdminConsole.Elevate, authed, freshStepUpOpensWindow("console.elevate"))
+				r.POST("/elevate", h.AdminConsole.Elevate, authed, elevateConfirm, freshStepUpOpensWindow("console.elevate"))
 				r.DELETE("/elevate", h.AdminConsole.EndElevation, authed)
 				// Platform identity provider sign-in (RFC-022 revision 4). Not a
 				// credential-guessing surface (the IdP authenticates, the state is
@@ -487,7 +492,7 @@ func registerAdminRoutes(
 	// token with a reason and a fresh console authenticator code (checked in
 	// the handler; the service writes the console audit row). One group:
 	// the prefix can be mounted only once.
-	if h.AdminSharedFleet != nil || h.AdminSharedSensor != nil {
+	if h.AdminSharedFleet != nil || h.AdminSharedSensor != nil || h.Sensor != nil {
 		router.Group("/api/v1/admin/shared-sensors", func(r Router) {
 			if f := h.AdminSharedFleet; f != nil {
 				view := []Middleware{}
@@ -501,6 +506,11 @@ func registerAdminRoutes(
 				r.POST("/{sensor_id}/disable", f.Pause, stepUp("shared_sensor.pause"))
 				r.POST("/{sensor_id}/enable", f.Resume, stepUp("shared_sensor.resume"))
 				r.POST("/{sensor_id}/revoke", f.Retire, stepUp("shared_sensor.retire"))
+				r.POST("/{sensor_id}/position", f.SetPosition, stepUp("shared_sensor.position"))
+			}
+			if s := h.Sensor; s != nil {
+				r.GET("/{sensor_id}/manifest", s.SharedManifest)
+				r.GET("/{sensor_id}/config-report", s.SharedConfigReport)
 			}
 			if h.AdminSharedSensor != nil {
 				r.POST("/enrollment-tokens", h.AdminSharedSensor.CreateInstanceEnrollmentToken,
@@ -586,8 +596,8 @@ func registerAdminRoutes(
 	// (console.admin_provisioned, console.admin_promotion_*).
 	if h.AdminConsole != nil {
 		router.Group("/api/v1/admin/administrators", func(r Router) {
-			r.POST("/", h.AdminConsole.Provision, stepUp("admin.provision"))
-			r.POST("/promotions", h.AdminConsole.RequestPromotion, stepUp("admin.promote"))
+			r.POST("/", h.AdminConsole.Provision, freshStepUp("admin.provision"))
+			r.POST("/promotions", h.AdminConsole.RequestPromotion, freshStepUp("admin.promote"))
 			r.GET("/promotions", h.AdminConsole.ListPromotions)
 			r.DELETE("/promotions/{id}", h.AdminConsole.CancelPromotion, stepUp("admin.promotion_cancel"))
 		}, adminMiddlewares...)
@@ -870,6 +880,7 @@ func registerAdminRoutes(
 			// identity-proof changes, so account support does not get them; the
 			// two-factor reset also needs a second super admin's approval.
 			r.POST("/{user_id}/reset-link", h.AdminPlatformUser.IssueResetLink, auditedFresh("platform_user.reset_link", supportMW)...)
+			r.POST("/{user_id}/setup-code", h.AdminPlatformUser.IssueSetupCode, auditedFresh("platform_user.setup_code", supportMW)...)
 			r.POST("/{user_id}/mark-verified", h.AdminPlatformUser.MarkVerified, auditedFresh("platform_user.mark_verified", supportMW)...)
 			// Without email, the owner account the console created with an
 			// organization gets a new one-time set-password link that the
@@ -921,14 +932,14 @@ func registerAdminRoutes(
 	// readonly — could enumerate all admins). Writes are additionally audited.
 	if h.AdminUser != nil {
 		// Every roster write changes an administrator's identity or
-		// privilege: step-up on each, audited.
+		// privilege: its own code on each, audited.
 		var auditUpdate, auditDelete []Middleware
 		if h.AdminAuditMiddleware != nil {
 			auditUpdate = []Middleware{h.AdminAuditMiddleware.AuditAdminUpdate()}
 			auditDelete = []Middleware{h.AdminAuditMiddleware.AuditAdminDelete()}
 		}
 		withAudit := func(purpose string, audit []Middleware) []Middleware {
-			return append([]Middleware{stepUp(purpose)}, audit...)
+			return append([]Middleware{freshStepUp(purpose)}, audit...)
 		}
 		router.Group("/api/v1/admin/users", func(r Router) {
 			r.GET("/", h.AdminUser.List)
@@ -937,15 +948,15 @@ func registerAdminRoutes(
 			r.DELETE("/{id}", h.AdminUser.Delete, withAudit("admin.delete", auditDelete)...)
 			if h.AdminConsole != nil {
 				// The console service writes these audit rows itself.
-				r.POST("/{id}/reset-credentials", h.AdminConsole.ResetCredentials, stepUp("admin.reset_credentials"))
-				r.POST("/{id}/break-glass-test", h.AdminConsole.ConfirmBreakGlassTest, stepUp("admin.break_glass_test"))
-				r.DELETE("/{id}/idp-binding", h.AdminConsole.UnbindIdP, stepUp("admin.idp_unbind"))
+				r.POST("/{id}/reset-credentials", h.AdminConsole.ResetCredentials, freshStepUp("admin.reset_credentials"))
+				r.POST("/{id}/break-glass-test", h.AdminConsole.ConfirmBreakGlassTest, freshStepUp("admin.break_glass_test"))
+				r.DELETE("/{id}/idp-binding", h.AdminConsole.UnbindIdP, freshStepUp("admin.idp_unbind"))
 			}
 			if h.AdminPlatformRole != nil {
 				// Additional platform roles (RFC-134): owner-held permission,
 				// step-up, a reason, audited first, announced.
-				r.POST("/{id}/platform-roles", h.AdminPlatformRole.Assign, stepUp("platform_role.assign"))
-				r.DELETE("/{id}/platform-roles/{role}", h.AdminPlatformRole.Revoke, stepUp("platform_role.revoke"))
+				r.POST("/{id}/platform-roles", h.AdminPlatformRole.Assign, freshStepUp("platform_role.assign"))
+				r.DELETE("/{id}/platform-roles/{role}", h.AdminPlatformRole.Revoke, freshStepUp("platform_role.revoke"))
 			}
 		}, adminMiddlewares...)
 	}

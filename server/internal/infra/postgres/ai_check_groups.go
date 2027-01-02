@@ -16,6 +16,9 @@ import (
 // The results of an AI check for the person who reads them.
 
 const (
+	// closedStatusesSQL are the finding statuses that need no action.
+	closedStatusesSQL = `('resolved', 'false_positive', 'accepted', 'duplicate')`
+
 	// aiCheckGroupKey is the same for findings of one group.
 	aiCheckGroupKey = `encode(sha256(convert_to(jsonb_build_array(COALESCE(c.tool, ''), COALESCE(c.check_name, ''), c.parameter, c.verdict,
 		CASE WHEN c.verdict = 'cannot_tell' THEN COALESCE(c.why, '') ELSE '' END)::text, 'UTF8')), 'hex')`
@@ -180,7 +183,7 @@ func (r *AIChecks) Group(ctx context.Context, tenant, check, reader shared.ID, s
 			id    string
 			other []byte
 		)
-		if err := rows.Scan(&id, &g.Reason, &g.Quote, &g.Input, &g.Severity, &g.Exploited, &g.Waiting, &g.Opened, &g.Title, &g.Location, &other); err != nil {
+		if err := rows.Scan(&id, &g.Reason, &g.Quote, &g.Input, &g.Severity, &g.Exploited, &g.Waiting, &g.Opened, shown(&g.Title), &g.Location, &other); err != nil {
 			return nil, nil, err
 		}
 		names, err := askedNames(other)
@@ -226,7 +229,7 @@ func (r *AIChecks) OneByOne(ctx context.Context, tenant, check, reader shared.ID
 	for rows.Next() {
 		var other []byte
 		s, id := aicheck.Single{GroupFinding: aicheck.GroupFinding{Waiting: true}}, ""
-		if err := rows.Scan(&total, &id, &s.Group, &s.Verdict, &s.Reason, &s.Quote, &s.Severity, &s.Exploited, &s.Opened, &s.Title, &s.Location, &other); err != nil {
+		if err := rows.Scan(&total, &id, &s.Group, &s.Verdict, &s.Reason, &s.Quote, &s.Severity, &s.Exploited, &s.Opened, shown(&s.Title), &s.Location, &other); err != nil {
 			return nil, 0, err
 		}
 		names, err := askedNames(other)

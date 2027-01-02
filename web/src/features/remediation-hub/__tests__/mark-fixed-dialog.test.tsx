@@ -51,6 +51,12 @@ describe('MarkFixedDialog result', () => {
     expect(document.body.textContent).not.toMatch(/\b(notified|is told|will be told)\b/)
   })
 
+  it('counts waiting re-checks apart from the ones nothing re-checks', () => {
+    renderDialog(result({ updated: 5, validations_queued: 2, validations_waiting: 3 }))
+    expect(screen.getByText(/3 re-checks wait and run by themselves/)).toBeInTheDocument()
+    expect(screen.queryByText(/Awaiting verification/)).not.toBeInTheDocument()
+  })
+
   it('says a queued re-check closes the finding, without the review step', () => {
     renderDialog(result({ updated: 2, validations_queued: 2 }))
     expect(screen.getByText('2 findings claimed fixed.')).toBeInTheDocument()
@@ -63,11 +69,11 @@ describe('MarkFixedDialog result', () => {
       result({
         updated: 1,
         failed: 1,
-        rows: [{ finding_id: 'f2', outcome: 'failed', reason: 'not your asset' }],
+        rows: [{ finding_id: 'f2', outcome: 'failed', reason: 'x', code: 'not_allowed' }],
       })
     )
     expect(screen.getByText('1 was refused (reason below).')).toBeInTheDocument()
-    expect(screen.getByText('not your asset')).toBeInTheDocument()
+    expect(screen.getByText('1 finding: This change is not allowed for it')).toBeInTheDocument()
   })
 
   it('says before the claim where it waits, without promising a message to anyone', () => {

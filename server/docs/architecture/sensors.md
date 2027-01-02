@@ -402,6 +402,37 @@ Code: `pkg/domain/sensor/local_store.go` (`ParseLocalStoreReport`,
 (`sensorPlacement`), `internal/infra/http/handler/sensor_handler.go`
 (`SensorLocalStoreResponse`); migration `sensor_local_store`.
 
+## Pausing a sensor
+
+Pausing is a rest; disabling and revoking are stops. `status` stays `active`:
+a paused sensor is one with `paused_at` set and `paused_until` empty or in the
+future (`POST /api/v1/sensors/{id}/pause`, `/resume`; spec
+[sensor-pause](../specs/sensor-pause.md)).
+
+- **No new work.** Every query that picks a sensor or hands out a job uses one
+  condition (`postgres/sensor_pause.go`, `sensorNotPausedSQL`);
+  `TestSensorPause_EveryDispatchPathFiltersPaused` lists the files that must.
+- **Running work finishes.** Nothing is taken back: leases renew on the
+  heartbeat and results are accepted as for any active sensor. Results that
+  name no job are answered `503` (retry later) while paused, unless they belong
+  to the job the sensor ran last.
+- **The heartbeat** answers as usual with no pending work. No new word is sent,
+  so released sensors need no change.
+- **End time.** The condition reads the database clock, so work resumes on
+  time with no background job. The `sensor-pause-expiry` job (every minute)
+  clears the columns and writes `sensor.resumed`.
+- **A long pause.** Reports a sensor makes on its own (not for a job it was
+  given) wait in its outbox on its host and are sent after the resume; each
+  `503` only delays the next try, and nothing waiting is dropped for age. The
+  outbox holds 1 GiB (`SENSOR_OUTBOX_MAX_BYTES`), and at most half of the free
+  disk. What is lost: once unsent reports fill it, new ones are not stored; a
+  sensor whose outbox is not on a persistent volume loses the waiting ones when
+  its container is recreated; a one-shot (CI) run has no outbox unless
+  `SENSOR_OUTBOX=on`, so its push fails.
+- **Waiting tasks** that only a paused sensor could run wait the usual
+  unclaimed time; placement and the run's message name the pause.
+- **Shared sensors** are paused from the console with the same columns.
+
 ## Fleet health (Sensors page)
 
 `GET /api/v1/sensors`, `GET /api/v1/sensors/{id}` and `GET /api/v1/sensors/stats`
@@ -726,6 +757,37 @@ relay-command` in compose), which prints one block for that host with a
 platform host, never from the API ([RFC-142](../rfcs/RFC-142-feed-relay.md)
 §2.6).
 
+## Where a sensor stands
+
+`sensors.position` is `inside` (in the network it scans), `outside` (on the
+internet) or NULL, not known. Only people set it:
+
+- approving a new sensor asks it, with Inside the network chosen
+  (`position` of the approval; refused on a re-pair, which keeps its own);
+- `PUT /api/v1/sensors/{id}/position` (`sensors:write`) for an organization's
+  own sensor, audited as `sensor.updated` with the earlier value. Another
+  organization's sensor and a shared one are 404, a revoked one is refused;
+- `POST /api/v1/admin/shared-sensors/{sensor_id}/position` for a shared one
+  (Platform sensors in the console, "Set where it stands"): super admin,
+  reason, route-level step-up, critical audit row
+  `shared_sensor.position_changed` written before the change;
+- an instance enrollment token carries it to the shared sensor that enrolls
+  (`bootstrap-admin sensor-token -position`). `-from-env`, which registers the
+  sensor that comes with an install, means `inside` unless it says otherwise;
+  a relay token leaves it not known.
+
+Sensors from before the column, and sensors an enrollment token approved
+without a person, are not known. That is no reason for attention and no health
+state; the sensor's details offer the link "Set where it stands". Nothing a
+sensor sends (heartbeat, manifest, report) is read for it: a captured sensor
+cannot make its findings look seen from the internet.
+
+The claim of a command copies the value to `commands.sensor_position`
+(`ClaimForSensor`, `ClaimManyForSensor`, `ClaimManyShared`), so a sensor that is
+moved does not change what its running and earlier jobs are labelled. The
+report's [finding sighting](finding-sightings.md) takes it from there. Not known
+never counts as outside, and no exposure or priority figure reads the position.
+
 ## Shared sensors on the tenant plane
 
 Platform sensors become **shared sensors** (instance scope) in every build;
@@ -828,16 +890,19 @@ the platform admin console (RFC-022); on the tenant plane they do not exist:
   here) (`/api/v1/admin/shared-sensors`, `internal/app/sensor/shared_fleet.go`,
   `postgres/shared_fleet_repository.go`). Any administrator: the instance
   sensors, queued and running jobs per tool lane, per-organization counts
-  (queued, running, completed and failed in 24 hours) and job metadata. The
+  (queued, running, completed and failed in 24 hours), job metadata, and what
+  a sensor registered (`/{sensor_id}/manifest`, `/{sensor_id}/config-report`,
+  [spec](../specs/shared-sensor-manifest.md)). The
   read model names its columns, so a job row never carries the payload,
   result or error text. A job's targets and logs: `POST
   /jobs/{job_id}/view`, super or ops admin, reason, rate-limited, high admin
   audit row written before the data is read (`shared_sensor.job_viewed`).
   Organization names in the queue and job lists only for super and ops
   admins. Pause, resume, retire: super admin, reason, route-level step-up,
-  critical audit row written before the status change (no row, no change) (`shared_sensor.paused|resumed|retired`); the status update is
+  critical audit row written before the change (no row, no change) (`shared_sensor.paused|resumed|retired`); the update is
   guarded by `scope = 'instance'` and a retired sensor cannot be resumed
-  (409). Pause leaves held jobs to finish (drain); retire is a revoke.
+  (409). Pause is the [pause](#pausing-a-sensor) of any sensor: held jobs
+  finish; retire is a revoke.
 - **Egress addresses.** Console > Scanning > Platform scanning, "Egress
   addresses" (`GET/PUT /api/v1/admin/settings/shared-sensors/egress`,
   `platform_settings['shared_sensors_egress']`): IP addresses or CIDR ranges
@@ -1161,7 +1226,10 @@ compose file):
   `/ca/openctem-root-ca.crt`). It is parsed at startup and re-read when the
   file changes. Only X.509 CA `CERTIFICATE` blocks are kept; a file that
   holds any private key is refused as a whole (logged), so a key never
-  reaches a snippet or the public endpoint. The response carries
+  reaches a snippet or the public endpoint. Certificates whose SHA-256 is
+  listed in `platform-ca-exclude.sha256` next to the file are left out; the
+  gateway lists its own root there outside TLS mode internal. The list can only
+  remove; a missing, unreadable or malformed list changes nothing. The response carries
   `ca_certificate`, `ca_fingerprint_sha256` (the root) and `platform_ca`
   (each certificate's name, SHA-256, root or intermediate, expiry; the pin;
   the download path). The snippets install it under `/etc/openctem/certs`,
@@ -1908,12 +1976,12 @@ the fields the platform plans and binds output with.
 - **Used by ingest** to narrow what a command-bound report of that tool may
   carry ([scan-stages.md §4](scan-stages.md#4-report-output-type-binding-decision-g12)).
   A contract only narrows: it comes from the sensor.
-- **Shown** on the sensor drawer's Manifest tab (class, tier, network,
+- **Shown** on the sensor drawer's Technical tab (class, tier, network,
   consumes, produces, digest) and returned by
   `GET /api/v1/sensors/{id}/manifest[s]`.
 - **Tool options.** The stored descriptor carries the tool's configuration
   schema (`config`, the closed JSON Schema subset of the CTIS settings
-  contract, `github.com/openctemio/contract/settings`). The Manifest tab lists
+  contract, `github.com/openctemio/contract/settings`). The Technical tab lists
   each tool's options read-only under "Options (N)": common options first
   (`x-octm-common`: `timeout`, `rate`, `concurrency`, `retries`, defined
   once in `contract/tooloption`), then the tool's own, each with its default,
@@ -2404,6 +2472,14 @@ A sensor holds every command it claims under a **lease** (migration 000260:
   - The release runs after the status change is stored. If it fails it is
     logged, and the lease reaper takes the commands back when their lease
     runs out.
+  - **Deleting** a sensor (`DELETE /sensors/{id}`) disables it first and
+    releases its held commands the same way, with `the sensor holding it was
+    deleted`, before the row goes.
+  - **Removing** in the console is a revoke. `sensors.revoked_at` and
+    `revoked_by` record when and who; the sensor list and totals leave removed
+    sensors out unless `status=revoked` is asked for. `DELETE
+    /sensors/{id}?require_removed=true` answers 409 for a sensor that is not
+    revoked; a revoked one is deleted without being disabled first.
 - **Fencing.**
   - **Guarded writes.** `start`, `complete` and `fail` from a sensor are
     guarded UPDATEs. They apply only if the command is still held by that
@@ -2768,8 +2844,10 @@ decisions Q3 revised, Q10, Q12, 2026-10-08).
   digest is `sensors.manifest_digest`, read in the same query with a
   correlated lookup on the `(sensor_id, digest)` index, the manifest's tenant
   matching the sensor's), and `unhardened`, the reasons, in order:
-  - `policy_none`: `absent_legacy`, or `unknown` for a sensor that has
-    connected (an SDK that ignores local policies);
+  - `policy_none`: `unknown` for a sensor that has connected (too old to
+    read a local policy: its SDK ignores one). `absent_legacy` (no policy
+    and none required) is not a reason: the sensor follows the platform's
+    signed scope, which is the default install;
   - `pin_none`: `platform_pin` is `none`;
   - `jobs_unsigned`: `signed_jobs` is `off`: the sensor checks no job
     signature, so it trusts every job and refuses jobs that need platform
@@ -2793,8 +2871,8 @@ decisions Q3 revised, Q10, Q12, 2026-10-08).
   one derivation, used by the API and the metric.
 - **Console.** An "Unhardened" warning tag on the Sensors list rows, the phone
   cards and the detail header (the title lists the fixes), and a Security
-  posture block in the detail sheet with one fix per reason: install a local
-  policy (the Local policy tab of the install commands), pin the platform CA
+  posture block in the detail sheet with one fix per reason: update a
+  sensor that is too old to read a local policy, pin the platform CA
   with `SENSOR_CA_FINGERPRINT`, run the sensor on Linux with the sandbox (or
   acknowledge running tools unconfined with `SENSOR_SANDBOX=off`), run with
   `SENSOR_SANDBOX_NETWORK=required` and the seccomp profile, pair again for a
@@ -2944,7 +3022,7 @@ reading upward:
 ```
 tool default (the manifest's settings schema)
   → organization default   (Settings → Scanning → Tool defaults; may raise or lower)
-  → sensor override        (sensor drawer → Tool settings; may raise or lower)
+  → sensor override        (sensor drawer → Technical; may raise or lower)
   → scan profile / workflow step / scan   (scope "scan" keys; lower-only for rate, concurrency, retries)
   → job decision           (the platform's budget, fitted under the value in force)
   → sensor local policy    (on the sensor, last; only narrows)
@@ -2977,7 +3055,7 @@ tool with, from Settings → Scanning → Tool defaults.
   sensor's. A change that sets an Impact option is high severity.
 - *Problems.* Defaults that a sensor's schema refuses (a sensor joined or was
   upgraded with an older or narrower tool) are listed per sensor on the page
-  and in that sensor's Tool settings tab. That sensor's jobs of the tool fail
+  and in the tool settings of that sensor's drawer. That sensor's jobs of the tool fail
   with `TOOL_SETTINGS_INVALID` until the defaults change. They are never
   silently dropped.
 
@@ -2991,7 +3069,7 @@ control.
 
 **Per-sensor overrides (shipped).** An owner or administrator overrides the
 organization's defaults for one of the organization's own sensors from the
-sensor drawer's "Tool settings" tab. Each option shows its effective value
+sensor drawer's Technical tab ("Tool settings"). Each option shows its effective value
 and its source (tool default, organization or this sensor).
 
 - *Schema.* The settings schema is the `config` object of the tool's

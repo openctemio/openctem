@@ -6,6 +6,10 @@
 // shell, Dockerfile, YAML, properties and INI. Only the value goes; the name,
 // the separator, a trailing comment and every line break stay, so the code
 // stays readable and line numbers stay right.
+//
+// Received is for code on its way into the store: what it hides is gone for
+// good. Mask is for code that is shown or sent on, and hides more. Both read
+// one table (forms).
 package codesecret
 
 import (
@@ -175,26 +179,31 @@ var noValue = func() map[string]bool {
 	return m
 }()
 
-// Mask returns code with every credential value hidden. file is the path of
-// the code when known (else ""): it tells configuration, where a value
-// without quotes is the value, from source code, where it is an expression.
-// Line breaks are kept, and masked code comes back unchanged.
-//
-// It is meant for text about to be stored, shown or sent. A key made from
-// code (vulnerability.SnippetHash) is taken before.
-func Mask(code, file string) string {
-	if code == "" {
+// maskSharedForms applies the rules of the report format.
+func maskSharedForms(code string, _ fileKind) string {
+	if sharedRulesApply(lowered(code)) {
+		return sharedRules(code)
+	}
+	return code
+}
+
+// lowered is s in lower case; "ſ" counts as an s where case is ignored.
+func lowered(s string) string {
+	return strings.ReplaceAll(strings.ToLower(s), "ſ", "s")
+}
+
+// names are the names a pass over lines takes for those of a credential. hint is
+// a cheap first look at lower-case text that holds none.
+type names struct {
+	is   func(name string) bool
+	hint func(lower string) bool
+}
+
+// maskNamed hides the values of the names n, line by line.
+func maskNamed(code string, kind fileKind, n names) string {
+	if !n.hint(lowered(code)) {
 		return code
 	}
-	// "ſ" counts as an s where case is ignored.
-	lower := strings.ReplaceAll(strings.ToLower(code), "ſ", "s")
-	if sharedRulesApply(lower) {
-		code = sharedRules(code)
-	}
-	if !hinted(lower) {
-		return code
-	}
-	kind := kindOf(file)
 	lines := strings.Split(code, "\n")
 	block := -1        // indent of the block scalar the line may belong to
 	afterName := false // the line before was `name: <a credential's name>`
@@ -217,15 +226,15 @@ func Mask(code, file string) string {
 		named := afterName
 		afterName = false
 		lower := strings.ToLower(line)
-		if !named && !hinted(lower) {
+		if !named && !n.hint(lower) {
 			continue
 		}
 		m := assignment.FindStringSubmatch(line)
 		if m != nil && kind != kindCode {
 			before, name, sep, value := m[1], m[2], m[3], m[4]
 			colon := !strings.Contains(sep, "=")
-			afterName = colon && strings.EqualFold(name, "name") && isCredentialName(strings.Trim(strings.TrimSpace(value), `"',`))
-			if isCredentialName(name) || named && strings.EqualFold(name, "value") {
+			afterName = colon && strings.EqualFold(name, "name") && n.is(strings.Trim(strings.TrimSpace(value), `"',`))
+			if n.is(name) || named && strings.EqualFold(name, "value") {
 				if colon && kind != kindText && blockScalar.MatchString(value) {
 					block = indent
 					continue
@@ -237,33 +246,33 @@ func Mask(code, file string) string {
 			}
 		}
 		if kind == kindShell {
-			if d := dockerPair.FindStringSubmatch(line); len(d) > 4 && isCredentialName(d[2]) && !harmless(d[4], kind) {
+			if d := dockerPair.FindStringSubmatch(line); len(d) > 4 && n.is(d[2]) && !harmless(d[4], kind) {
 				lines[i] = withCR(d[1]+d[2]+d[3]+Hidden, cr)
 				continue
 			}
 		}
-		lines[i] = withCR(maskInside(line, lower, kind), cr)
+		lines[i] = withCR(maskInside(n, line, lower, kind), cr)
 	}
 	return strings.Join(lines, "\n")
 }
 
 // maskInside masks the forms that can stand anywhere in a line. Each pattern
 // runs only on a line with the sign it needs. lower is line in lower case.
-func maskInside(line, lower string, kind fileKind) string {
+func maskInside(n names, line, lower string, kind fileKind) string {
 	if strings.Contains(line, "=") {
-		line = replaceValue(inline, line, 2, 3, kind)
+		line = replaceValue(n, inline, line, 2, 3, kind)
 	}
 	if strings.Contains(line, "-") {
-		line = replaceValue(option, line, 2, 4, kind)
+		line = replaceValue(n, option, line, 2, 4, kind)
 	}
 	if strings.Contains(line, ":") && strings.ContainsAny(line, "{,") {
-		line = replaceValue(flowPair, line, 2, 4, kind)
+		line = replaceValue(n, flowPair, line, 2, 4, kind)
 	}
 	if strings.Contains(line, "</") {
-		line = replaceValue(element, line, 2, 4, kind)
+		line = replaceValue(n, element, line, 2, 4, kind)
 	}
 	if strings.Contains(lower, "value") {
-		line = replaceValue(nameValue, line, 2, 4, kind)
+		line = replaceValue(n, nameValue, line, 2, 4, kind)
 	}
 	return line
 }
@@ -351,7 +360,7 @@ func cutValue(v string, kind fileKind) (value, rest string) {
 
 // replaceValue hides group value of each match whose group name is a
 // credential's name.
-func replaceValue(re *regexp.Regexp, line string, name, value int, kind fileKind) string {
+func replaceValue(names names, re *regexp.Regexp, line string, name, value int, kind fileKind) string {
 	var b strings.Builder
 	last := 0
 	for _, m := range re.FindAllStringSubmatchIndex(line, -1) {
@@ -360,7 +369,7 @@ func replaceValue(re *regexp.Regexp, line string, name, value int, kind fileKind
 			from++ // the quote stays
 		}
 		n, v := line[m[2*name]:m[2*name+1]], line[from:to]
-		if !isCredentialName(n) || harmless(v, kind) {
+		if !names.is(n) || harmless(v, kind) {
 			continue
 		}
 		if (kind == kindCode || kind == kindProse || kind == kindText) && !looksRandom(v) {
@@ -413,8 +422,10 @@ func isMask(v string) bool {
 	if !prefixedMask.MatchString(v) {
 		return false
 	}
-	start := strings.TrimSuffix(v, Hidden)
-	return ctis.SecretLines(`password = "`+start+`0a1B2c3D4e5F6g7H8i9J"`) == `password = "`+v+`"`
+	// The pattern lets no quote through; said again here, where the text is
+	// put between quotes.
+	start := strings.ReplaceAll(strings.TrimSuffix(v, Hidden), `"`, "")
+	return ctis.SecretLines(`password = "`+start+`0a1B2c3D4e5F6g7H8i9J"`) == `password = "`+start+Hidden+`"`
 }
 
 // harmless reports a value that holds no secret: none at all, one masked

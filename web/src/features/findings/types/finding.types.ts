@@ -4,7 +4,9 @@
  * Type definitions for security findings/vulnerabilities
  */
 
+import type { ApiFindingLastChange } from '../api/finding-api.types'
 import type { ApiVia } from '@/features/shared/lib/via'
+import type { ApiFindingSteps } from '../api/finding-api.types'
 import type { FindingLocation } from '@/features/findings/lib/finding-location'
 import type { ApiSlaBasis } from '@/features/findings/api/finding-api.types'
 
@@ -220,7 +222,7 @@ export const PRIORITY_CLASS_CONFIG: Record<
 > = {
   P0: { label: 'P0', description: 'Immediate — actively exploited, reachable' },
   P1: { label: 'P1', description: 'Urgent — high exploit probability, reachable' },
-  P2: { label: 'P2', description: 'Scheduled — moderate risk or compensating controls' },
+  P2: { label: 'P2', description: 'Scheduled, moderate risk' },
   P3: { label: 'P3', description: 'Track — low risk, fix opportunistically' },
 }
 
@@ -733,6 +735,8 @@ export interface Finding {
   reviewer?: { id: string; name: string; able: boolean }
   /** The last triage decision a person made; absent while the finding is new. */
   triage?: { id: string; name: string; at?: string; decision?: string; via?: ApiVia }
+  /** Who took the later steps since the last reopen. */
+  steps?: ApiFindingSteps
   /** When an accepted risk ends and the finding reopens (accepted only). */
   acceptanceExpiresAt?: string
   /** Why it is closed (lib/closure.ts); absent while open. */
@@ -857,6 +861,7 @@ export interface Finding {
   /** Findings marked as duplicates of this one that the viewer can read. */
   duplicatesMarked?: number
   lastSeenAt?: string
+  lastChange?: ApiFindingLastChange
   correlationId?: string // for grouping related findings
 
   // Extended: Technical context
@@ -901,6 +906,10 @@ export interface Finding {
   hasDataFlow?: boolean // Lightweight flag for list views
   branchOnly?: boolean // Seen only on a feature branch; not counted as exposure
   assetOutOfScope?: boolean // Hidden: its asset is not ours, retired or archived
+  /** Automatic closes undone because a scan found it again. */
+  seenAgainCount?: number
+  verificationState?: string // held: matched on an answer that may not be the application's
+  holdReasons?: string[]
   /** An exception matches this open finding, but too few people approved it. */
   approvalShort?: { ruleName?: string; has: string; needs: string }
   assetOutOfScopeKind?: string // Why its asset is out of scope; do_not_scan hides nothing
@@ -1342,6 +1351,11 @@ export interface ApiApproval {
    * show it as plain text only.
    */
   requested_via?: string
+  /**
+   * What that application had read of the finding's evidence when it asked
+   * for a false positive.
+   */
+  ai_read?: 'read' | 'read_suspicious' | 'none_stored' | 'not_available' | 'unknown'
   /** The AI agent, application or API key that made the request, and for whom. */
   via?: ApiVia
   justification: string
@@ -1407,6 +1421,11 @@ export interface ApiApproval {
    * themselves (POST /approvals/{id}/self-approve re-checks everything).
    */
   self_approval_available?: boolean
+  /**
+   * The caller asked through their own AI connection and the organization lets
+   * one person decide: they may approve it themselves with the normal approve.
+   */
+  own_decision_available?: boolean
 }
 
 /** What an approver weighs at a glance (approval queue rows). */

@@ -1,6 +1,6 @@
 'use client'
 
-import type { SensorGrantSummary } from '@/lib/api/sensor-grant-hooks'
+import type { ScanZone } from '@/lib/api/scan-zone-types'
 import type * as React from 'react'
 import { useMemo } from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
@@ -19,14 +19,13 @@ import type { DataTableBulk } from '@/features/shared/components/data-table/data
 import { EmptyCell } from '@/features/shared/components/empty-cell'
 
 import { cn } from '@/lib/utils'
+import { BreakText } from '@/features/shared/components/break-text'
 import type { Sensor } from '@/lib/api/sensor-types'
 import { sensorRoleOf } from '@/lib/api/sensor-types'
-import { SensorStateBadge, sensorStateDetail } from './sensor-state-badge'
+import { SensorStatusLine, SensorStatusPill, sensorStatus, statusHover } from './sensor-status'
 import {
   SensorHostCell,
-  SensorJobsCell,
   SensorKeyCell,
-  SensorNameCell,
   SensorOutboxCell,
   SensorToolsCell,
   SensorVersionCell,
@@ -34,15 +33,17 @@ import {
 import { SensorMobileCard } from './sensor-mobile-card'
 import { SensorRowMenu, type SensorRowHandlers } from './sensor-row-menu'
 import { SensorContentCell } from './sensor-content-cells'
-import { dispatchTools } from '../lib/capabilities'
+import { dispatchTools, sensorJobLoad } from '../lib/capabilities'
+import { displayOf, sortRank, zoneNamesBySensor } from '../lib/display-state'
+import { sensorName } from '../lib/format'
 import { worstContentState } from '../lib/content'
 import { normalizeSensorVersion } from '../lib/sensor-version'
-import { sensorState, SENSOR_STATES, type FleetThresholds } from '../lib/sensor-state'
+import { isOneShotSensor, type FleetThresholds } from '../lib/sensor-state'
 import { sensorPolicyOf, type ReleaseChannel } from '../lib/fleet'
-import { sensorFacts, sensorReason, VERSION_FACT_KEYS } from '../lib/sensor-facts'
 import { SensorLocalPolicyBadge } from './sensor-local-policy-section'
 import { TABLE_PAGE_SIZES } from '@/lib/page-size-options'
 import { formatPercent } from '@/lib/format-metric'
+import { formatNumber } from '@/lib/app-locale'
 
 interface SensorTableProps extends SensorRowHandlers {
   sensors: Sensor[]
@@ -77,8 +78,8 @@ interface SensorTableProps extends SensorRowHandlers {
   channel: ReleaseChannel
   /** Group header rows (zone, role, version). */
   rowGroups?: DataTableRowGroups<Sensor>
-  /** Grant summaries by sensor id (GET /sensors/grant-summaries), for the grant flags. */
-  grants?: Map<string, SensorGrantSummary>
+  /** The scan zones: with any, the list has a Zone column. */
+  zones?: Pick<ScanZone, 'id' | 'name' | 'sensor_ids'>[]
 }
 
 /** CPU / memory as reported; a sensor that reports nothing shows a dash, not 0%. */
@@ -100,6 +101,8 @@ function UsageCell({ percent, title }: { percent: number; title: string }) {
  * which the Role filter and grouping carry.
  */
 const HIDDEN_BY_DEFAULT = {
+  host: false,
+  tools: false,
   outbox: false,
   key: false,
   policy: false,
@@ -110,18 +113,48 @@ const HIDDEN_BY_DEFAULT = {
   region: false,
 }
 
-const STATE_RANK = new Map(SENSOR_STATES.map((s, i) => [s, i]))
+/** The jobs a sensor runs now: a number, "idle", or a dash when it takes none. */
+function SensorListJobs({
+  sensor,
+  now,
+  thresholds,
+}: {
+  sensor: Sensor
+  now: number
+  thresholds?: FleetThresholds
+}) {
+  const { t } = useTranslation()
+  const { state } = displayOf(sensor, now, thresholds)
+  if (isOneShotSensor(sensor) || (state !== 'working' && state !== 'needs_attention')) {
+    return <span className="text-sm text-muted-foreground">{'\u2013'}</span>
+  }
+  const jobs = sensorJobLoad(sensor)
+  return (
+    <span
+      className={cn(
+        'text-sm tabular-nums',
+        jobs.over > 0 ? 'text-warning' : jobs.running === 0 && 'text-muted-foreground'
+      )}
+      title={t('sensors.table.jobsCapacity', undefined, {
+        running: jobs.running,
+        capacity: jobs.capacity,
+      })}
+    >
+      {jobs.running === 0 ? t('sensors.table.idle') : formatNumber(jobs.running)}
+    </span>
+  )
+}
 
 const getSensorId = (a: Sensor) => a.id
+
+const NO_ZONES: Pick<ScanZone, 'id' | 'name' | 'sensor_ids'>[] = []
 
 export function SensorTable({
   sensors,
   onViewSensor,
-  onEditSensor,
   onActivateSensor,
   onDeactivateSensor,
   onDeleteSensor,
-  onRegenerateKey,
   onRevokeSensor,
   bulk,
   selectMode,
@@ -140,28 +173,19 @@ export function SensorTable({
   now,
   channel,
   rowGroups,
-  grants,
+  zones = NO_ZONES,
 }: SensorTableProps) {
   const { t } = useTranslation()
+  const zoneNames = useMemo(() => zoneNamesBySensor(zones), [zones])
   const handlers = useMemo<SensorRowHandlers>(
     () => ({
       onViewSensor,
-      onEditSensor,
       onActivateSensor,
       onDeactivateSensor,
       onDeleteSensor,
-      onRegenerateKey,
       onRevokeSensor,
     }),
-    [
-      onViewSensor,
-      onEditSensor,
-      onActivateSensor,
-      onDeactivateSensor,
-      onDeleteSensor,
-      onRegenerateKey,
-      onRevokeSensor,
-    ]
+    [onViewSensor, onActivateSensor, onDeactivateSensor, onDeleteSensor, onRevokeSensor]
   )
   const columns = useMemo<ColumnDef<Sensor>[]>(
     () => [
@@ -178,10 +202,45 @@ export function SensorTable({
         header: ({ column }) => (
           <DataTableColumnHeader column={column} title={t('sensors.table.col.sensor')} />
         ),
-        cell: ({ row }) => (
-          <SensorNameCell sensor={row.original} grant={grants?.get(row.original.id)} inline />
-        ),
+        cell: ({ row }) => {
+          const address = row.original.ip_address || row.original.hostname
+          return (
+            <StackedCell
+              primary={
+                <span data-slot="sensor-name" className="block truncate font-medium">
+                  {sensorName(row.original, t)}
+                </span>
+              }
+              secondary={
+                address ? (
+                  <span className="block font-mono [overflow-wrap:anywhere]">
+                    <BreakText>{address}</BreakText>
+                  </span>
+                ) : undefined
+              }
+            />
+          )
+        },
       },
+      ...(zones.length > 0
+        ? [
+            {
+              id: 'zone',
+              meta: { kind: 'text', dropOrder: 2, label: t('sensors.table.col.zone') },
+              accessorFn: (a: Sensor) => zoneNames.get(a.id) ?? '',
+              header: ({ column }) => (
+                <DataTableColumnHeader column={column} title={t('sensors.table.col.zone')} />
+              ),
+              cell: ({ row }) => (
+                <span className="block whitespace-normal break-words text-sm">
+                  {zoneNames.get(row.original.id) ?? (
+                    <span className="text-muted-foreground">{t('sensors.table.noZone')}</span>
+                  )}
+                </span>
+              ),
+            } satisfies ColumnDef<Sensor>,
+          ]
+        : []),
       {
         id: 'host',
         meta: {
@@ -198,57 +257,23 @@ export function SensorTable({
       {
         id: 'status',
         meta: { kind: 'text', label: t('sensors.table.col.status') },
-        // Sort by the ladder (online first), not alphabetically.
-        accessorFn: (a) => STATE_RANK.get(sensorState(a, now, thresholds)) ?? 0,
+        // Sort as the list is ordered: offline, needs attention, then the rest.
+        accessorFn: (a) => sortRank(displayOf(a, now, thresholds).state),
         header: ({ column }) => (
           <DataTableColumnHeader column={column} title={t('sensors.table.col.status')} />
         ),
         cell: ({ row }) => {
-          const reasons = row.original.health_reasons ?? []
-          // The reason in plain words, beside the state: the same facts the
-          // phone card lists (outbox, key, policy, version, content) so the
-          // columns that hold them can stay hidden until they matter. A
-          // sensor with nothing to say shows its heartbeat age there.
-          const reason = sensorReason(
-            sensorFacts(row.original, { now, thresholds, channel }, t),
-            VERSION_FACT_KEYS
-          )
-          const detail = sensorStateDetail(row.original, now, thresholds, t)
-          const hover = [
-            ...(reasons.length ? reasons.map((r) => r.message) : reason ? [reason.text] : []),
-            ...(detail ? [detail] : []),
-          ].join('\n')
-          // The state, then the reason (or the heartbeat age) under it with
-          // the column's whole width, wrapping in full: a clamp cut "takes no
-          // new jo…" on its second line.
+          const ctx = { now, thresholds, channel }
+          const { line } = sensorStatus(row.original, ctx, t)
           return (
-            <span className="block min-w-0" title={hover || undefined} data-slot="sensor-status">
+            <span
+              className="block min-w-0"
+              title={statusHover(row.original, line)}
+              data-slot="sensor-status"
+            >
               <StackedCell
-                primary={
-                  <SensorStateBadge sensor={row.original} now={now} thresholds={thresholds} />
-                }
-                secondary={
-                  reason ? (
-                    <span
-                      data-slot="sensor-reason"
-                      className={cn(
-                        'block whitespace-normal break-words',
-                        reason.tone === 'destructive' ? 'text-destructive' : 'text-warning'
-                      )}
-                    >
-                      {reason.text}
-                    </span>
-                  ) : (
-                    detail && (
-                      <span
-                        data-slot="sensor-state-detail"
-                        className="block whitespace-normal break-words"
-                      >
-                        {detail}
-                      </span>
-                    )
-                  )
-                }
+                primary={<SensorStatusPill sensor={row.original} {...ctx} />}
+                secondary={line ? <SensorStatusLine sensor={row.original} {...ctx} /> : undefined}
               />
             </span>
           )
@@ -282,7 +307,9 @@ export function SensorTable({
         header: ({ column }) => (
           <DataTableColumnHeader column={column} title={t('sensors.table.col.jobs')} />
         ),
-        cell: ({ row }) => <SensorJobsCell sensor={row.original} />,
+        cell: ({ row }) => (
+          <SensorListJobs sensor={row.original} now={now} thresholds={thresholds} />
+        ),
       },
       {
         id: 'outbox',
@@ -412,7 +439,7 @@ export function SensorTable({
         cell: ({ row }) => <SensorRowMenu sensor={row.original} {...handlers} />,
       },
     ],
-    [handlers, thresholds, now, channel, grants, t]
+    [handlers, thresholds, now, channel, zones.length, zoneNames, t]
   )
 
   return (
@@ -464,7 +491,9 @@ export function SensorTable({
           thresholds={thresholds}
           channel={channel}
           onOpen={onViewSensor}
-          grant={grants?.get(sensor.id)}
+          zone={
+            zones.length > 0 ? (zoneNames.get(sensor.id) ?? t('sensors.table.noZone')) : undefined
+          }
           selection={selection}
           actions={<SensorRowMenu sensor={sensor} {...handlers} />}
         />

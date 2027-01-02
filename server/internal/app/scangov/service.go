@@ -7,8 +7,8 @@
 // would not want. Turning it off or loosening the rules is the guarded
 // direction: the mode is owner-only, the rules owner or administrator, both
 // behind step-up re-authentication and a reason, audited at high severity.
-// A platform administrator may force the mode (scanpolicy); a forced mode
-// refuses the owner's change. Every read and write is the authenticated
+// A platform administrator may set the least mode (scanpolicy); a choice below
+// it is refused, a stricter one never is. Every read and write is the authenticated
 // tenant's own settings section. Platform abuse controls (deny list, domain
 // proof for platform sensors, exclusions, scope, act scope) are independent
 // of this and stay on in every mode.
@@ -30,6 +30,10 @@ import (
 // ModeSource answers an organization's mode in force (*scanpolicy.Service).
 type ModeSource interface {
 	EffectiveMode(ctx context.Context, tenantID shared.ID) (scangov.Mode, string, scangov.PlatformPolicy, error)
+	// HeldUntil is when the owner's choice applies again after the platform
+	// kept it off (nil: it applies now); ReleaseHold applies it at once.
+	HeldUntil(ctx context.Context, tenantID shared.ID) (*time.Time, error)
+	ReleaseHold(ctx context.Context, tenantID shared.ID) error
 }
 
 // SettingsStore reads and writes the organization's settings section
@@ -91,6 +95,9 @@ type View struct {
 	Mode   scangov.Mode
 	Source string
 	Policy scangov.PlatformPolicy
+	// HeldUntil is when the owner's choice applies again (nil: it applies
+	// now).
+	HeldUntil *time.Time
 	// ExclusionsWaiting, after a change that leaves Strict: scope exclusions
 	// that stay waiting until a person confirms them.
 	ExclusionsWaiting int
@@ -115,13 +122,20 @@ func (s *Service) Settings(ctx context.Context, tenantID shared.ID) (*View, erro
 	if err != nil {
 		return nil, err
 	}
-	return &View{Settings: *st, Mode: m, Source: src, Policy: p}, nil
+	held, err := s.modes.HeldUntil(ctx, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	if next, _ := scangov.Effective(st.EffectiveMode(), p); next == m {
+		held = nil // nothing waits
+	}
+	return &View{Settings: *st, Mode: m, Source: src, Policy: p, HeldUntil: held}, nil
 }
 
 // SetMode changes the owner's choice (the route checked the owner role and
-// step-up). A mode the platform policy overrides is refused. Turning the
-// mode on with no rule seeds the Light preset, so On is never silently
-// empty.
+// step-up). A mode below the least one the platform set is refused. The choice
+// applies at once, so it also ends a hold (scanpolicy). Turning the mode on
+// with no rule seeds the Light preset, so On is never silently empty.
 func (s *Service) SetMode(ctx context.Context, tenantID shared.ID, m scangov.Mode, reason string, actx auditapp.AuditContext) (*View, error) {
 	if !m.Valid() {
 		return nil, fmt.Errorf("%w: scan approval must be off, on or strict", shared.ErrValidation)
@@ -141,7 +155,10 @@ func (s *Service) SetMode(ctx context.Context, tenantID shared.ID, m scangov.Mod
 			}
 			return nil
 		}, audit.ActionScanGovernanceModeChanged, reason, actx)
-		return err
+		if err != nil {
+			return err
+		}
+		return s.modes.ReleaseHold(ctx, tenantID)
 	}
 	next, _ := scangov.Effective(m, p)
 	if changed, enforced := scangov.CeilingsChange(prev, next); changed && s.ceilings != nil {

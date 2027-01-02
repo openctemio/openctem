@@ -22,6 +22,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/scanzone"
 	"github.com/openctemio/openctem/server/pkg/domain/sensor"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/validator"
 )
@@ -234,14 +235,29 @@ type SensorResponse struct {
 	Capabilities  []string `json:"capabilities"`
 	ExecutionMode string   `json:"execution_mode"`
 	Status        string   `json:"status"` // Admin-controlled: active, disabled, revoked
+	// The pause, present only while the sensor is paused: it takes no new
+	// jobs, its running jobs finish. paused_until is when it starts again by
+	// itself (absent: until resumed); paused_by_name is absent when a
+	// platform administrator paused it or the person was deleted.
+	PausedAt     *string `json:"paused_at,omitempty"`
+	PausedUntil  *string `json:"paused_until,omitempty"`
+	PauseReason  string  `json:"pause_reason,omitempty"`
+	PausedByName string  `json:"paused_by_name,omitempty"`
+	// When the sensor was removed and by whom, on a removed sensor. Both are
+	// absent for one removed before this was recorded.
+	RemovedAt     *string `json:"removed_at,omitempty"`
+	RemovedByName string  `json:"removed_by_name,omitempty"`
 	// Health is automatic: stored by heartbeats and the heartbeat ladder.
-	Health        string         `json:"health" enums:"unknown,online,late,stale,offline,error"`
-	StatusMessage string         `json:"status_message,omitempty"`
-	APIKeyPrefix  string         `json:"api_key_prefix,omitempty"`
-	Labels        map[string]any `json:"labels,omitempty"`
-	Version       string         `json:"version,omitempty"`
-	Hostname      string         `json:"hostname,omitempty"`
-	IPAddress     string         `json:"ip_address,omitempty"`
+	Health        string `json:"health" enums:"unknown,online,late,stale,offline,error"`
+	StatusMessage string `json:"status_message,omitempty"`
+	// Position is where the sensor stands, as a person said: inside (the network
+	// it scans) or outside (on the internet). Omitted when nobody has said.
+	Position     string         `json:"position,omitempty" enums:"inside,outside"`
+	APIKeyPrefix string         `json:"api_key_prefix,omitempty"`
+	Labels       map[string]any `json:"labels,omitempty"`
+	Version      string         `json:"version,omitempty"`
+	Hostname     string         `json:"hostname,omitempty"`
+	IPAddress    string         `json:"ip_address,omitempty"`
 	// System metrics
 	CPUPercent    float64 `json:"cpu_percent"`
 	MemoryPercent float64 `json:"memory_percent"`
@@ -301,6 +317,19 @@ type SensorResponse struct {
 	// the health checker convicts it; degraded is online with at least one
 	// health reason.
 	State string `json:"state" enums:"online,degraded,late,stale,offline,idle,never_connected,disabled,revoked"`
+	// DisplayState is what the console shows for the sensor: fewer words
+	// than state, the same facts. connecting: added moments ago and not
+	// heard yet.
+	DisplayState string `json:"display_state" enums:"working,needs_attention,offline,paused,connecting,removed"`
+	// TopReason is the one reason shown beside display_state: a
+	// health_reasons code, or ci_idle, heartbeat_stale, overloaded,
+	// paused_on_host, no_local_policy or never_connected; "" when the state
+	// says it all.
+	TopReason string `json:"top_reason"`
+	// CanScan: the sensor takes and runs a scan now: it takes jobs and
+	// neither its state, its host nor its grant keeps a scan from it. Left
+	// out when the grants cannot be read.
+	CanScan *bool `json:"can_scan,omitempty"`
 	// WorkRefused: the sensor heartbeats, but the platform refuses everything
 	// else it sends (state is then stale: it takes no new work).
 	WorkRefused bool `json:"work_refused,omitempty"`
@@ -422,7 +451,8 @@ type SensorResponse struct {
 type SensorPostureResponse struct {
 	// LocalPolicy: enforced; absent_required (the sensor refuses jobs with
 	// network targets until a policy is installed); absent_legacy (no
-	// policy, jobs admitted); unknown (never reported).
+	// policy on the host, the sensor follows the platform's signed scope);
+	// unknown (never reported).
 	LocalPolicy string `json:"local_policy" enums:"enforced,absent_required,absent_legacy,unknown"`
 	// PlatformPin is how the sensor's HTTPS client trusts the platform: the
 	// CA pinned by fingerprint, a private CA file, the system trust store
@@ -611,7 +641,7 @@ type SensorProtocolResponse struct {
 // stable (clients map it to their own wording and fix actions); message is a
 // plain-English fallback.
 type SensorHealthReasonResponse struct {
-	Code     string `json:"code" enums:"outbox_backlog,outbox_dead_letters,outbox_evicted,key_expired,key_expiring,identity_cloned,version_unsupported,sdk_advisory,no_tools,error_reported,content_stale,content_refresh_failed,heartbeat_late,control_slow,config_check_failed,config_check_warning,config_report_stale,stopped_claiming"`
+	Code     string `json:"code" enums:"outbox_backlog,outbox_dead_letters,outbox_evicted,key_expired,key_expiring,identity_cloned,version_unsupported,sdk_advisory,sdk_unsupported,no_tools,error_reported,content_stale,content_refresh_failed,heartbeat_late,control_slow,config_check_failed,config_check_warning,config_report_stale,stopped_claiming,work_refused"`
 	Severity string `json:"severity" enums:"warning,critical"`
 	Message  string `json:"message"`
 }
@@ -834,6 +864,7 @@ func (h *SensorHandler) List(w http.ResponseWriter, r *http.Request) {
 	for i, a := range result.Data {
 		items[i] = redactSensorHost(r.Context(), sensorResponseAt(a, policy, now))
 	}
+	h.setCanScan(r.Context(), tenantID, result.Data, items, now)
 
 	resp := map[string]any{
 		"items":    items,
@@ -982,6 +1013,10 @@ func (h *SensorHandler) addFleetSummary(resp *SensorStatsResponse, sensors []*se
 	}
 	for _, a := range sensors {
 		hl := a.AssessHealth(now, p)
+		// A removed sensor is in by_state as revoked and in no other figure.
+		if hl.State == sensor.StateRevoked {
+			continue
+		}
 		resp.ByVersionStatus[string(hl.VersionStatus)]++
 		resp.BySDKStatus[string(hl.SDKStatus)]++
 		sdkKey := a.Build.SDKVersion
@@ -989,11 +1024,11 @@ func (h *SensorHandler) addFleetSummary(resp *SensorStatsResponse, sensors []*se
 			sdkKey = sdkVersionUnknown
 		}
 		resp.BySDKVersion[sdkKey]++
-		enabled := hl.State != sensor.StateDisabled && hl.State != sensor.StateRevoked
+		enabled := hl.State != sensor.StateDisabled && !a.IsPaused(now)
 		if enabled && len(hl.Reasons) > 0 {
 			resp.NeedsAttention++
 		}
-		if hl.State.TakesJobs() && !a.IsOneShot() {
+		if hl.State.TakesJobs() && !a.IsPaused(now) && !a.IsOneShot() {
 			resp.CanTakeJobs++
 			resp.JobsRunning += a.CurrentJobs
 			resp.JobSlots += a.MaxConcurrentJobs
@@ -1067,14 +1102,16 @@ func (h *SensorHandler) Update(w http.ResponseWriter, r *http.Request) {
 
 // Delete handles DELETE /api/v1/sensors/{id}
 // @Summary      Delete sensor
-// @Description  Delete a sensor and revoke its API key
+// @Description  Delete a sensor and revoke its API key. With require_removed=true only a removed (revoked) sensor is deleted.
 // @Tags         Sensors
 // @Accept       json
 // @Produce      json
-// @Param        id   path      string  true  "Sensor ID"
+// @Param        id               path      string  true   "Sensor ID"
+// @Param        require_removed  query     bool    false  "Refuse a sensor that is not removed yet"
 // @Success      204  "No Content"
 // @Failure      400  {object}  apierror.Error
 // @Failure      404  {object}  apierror.Error
+// @Failure      409  {object}  apierror.Error
 // @Failure      500  {object}  apierror.Error
 // @Security     BearerAuth
 // @Router       /sensors/{id} [delete]
@@ -1083,7 +1120,13 @@ func (h *SensorHandler) Delete(w http.ResponseWriter, r *http.Request) {
 	tenantID := middleware.GetTenantID(r.Context())
 	auditCtx := h.buildAuditContext(r)
 
-	if err := h.service.DeleteSensor(r.Context(), tenantID, sensorID, auditCtx); err != nil {
+	// The console deletes only removed sensors. Other callers keep the old
+	// behavior for one release.
+	remove := h.service.DeleteSensor
+	if r.URL.Query().Get("require_removed") == queryParamTrue {
+		remove = h.service.DeleteRemovedSensor
+	}
+	if err := remove(r.Context(), tenantID, sensorID, auditCtx); err != nil {
 		h.handleServiceError(w, err)
 		return
 	}
@@ -1243,7 +1286,30 @@ func ipStringPtr(ip net.IP) *string {
 // toSensorResponse converts a sensor entity to response, with the state,
 // health reasons and version status computed now under the handler's policy.
 func (h *SensorHandler) toSensorResponse(ctx context.Context, a *sensor.Sensor) *SensorResponse {
-	return redactSensorHost(ctx, sensorResponseAt(a, h.policyFor(ctx, a.TenantID.String()), h.now()))
+	now := h.now()
+	resp := redactSensorHost(ctx, sensorResponseAt(a, h.policyFor(ctx, a.TenantID.String()), now))
+	h.setCanScan(ctx, a.TenantID.String(), []*sensor.Sensor{a}, []*SensorResponse{resp}, now)
+	return resp
+}
+
+// setCanScan fills can_scan of rows (rows[i] describes sensors[i]) with the
+// grants of the tenant's sensors, read once.
+func (h *SensorHandler) setCanScan(ctx context.Context, tenantID string, sensors []*sensor.Sensor, rows []*SensorResponse, now time.Time) {
+	grants := map[shared.ID]*sensor.Grant{}
+	if h.grants != nil && len(sensors) > 0 {
+		id, err := shared.IDFromString(tenantID)
+		if err != nil {
+			return
+		}
+		if grants, err = h.grants.ByTenant(ctx, id); err != nil {
+			h.logger.Warn("read sensor grants for can_scan", "error", err)
+			return
+		}
+	}
+	for i, a := range sensors {
+		can := a.CanScan(now, grants[a.ID])
+		rows[i].CanScan = &can
+	}
 }
 
 // redactSensorHost drops where a sensor runs (host name and addresses) for a
@@ -1263,6 +1329,7 @@ func sensorResponseAt(a *sensor.Sensor, policy sensor.HealthPolicy, now time.Tim
 	// The effective credential (rotating key when there is one), never the
 	// inline columns: those keep the retired bootstrap key after a renewal.
 	keyState := a.KeyState()
+	display, topReason := a.Display(health, now, policy)
 	resp := &SensorResponse{
 		ID:            a.ID.String(),
 		TenantID:      a.TenantID.String(),
@@ -1274,6 +1341,7 @@ func sensorResponseAt(a *sensor.Sensor, policy sensor.HealthPolicy, now time.Tim
 		Status:        string(a.Status), // Admin-controlled
 		Health:        string(a.Health), // Automatic heartbeat
 		StatusMessage: a.StatusMessage,
+		Position:      string(a.Position),
 		APIKeyPrefix:  keyState.Prefix,
 		Labels:        a.Labels,
 		Version:       health.Version, // one form: "v0.4.2"
@@ -1295,6 +1363,8 @@ func sensorResponseAt(a *sensor.Sensor, policy sensor.HealthPolicy, now time.Tim
 		UpdatedAt:     a.UpdatedAt.Format("2006-01-02T15:04:05Z07:00"),
 		// Computed fleet health
 		State:                string(health.State.Published()),
+		DisplayState:         string(display),
+		TopReason:            string(topReason),
 		WorkRefused:          health.State == sensor.StateRefused,
 		HealthReasons:        make([]SensorHealthReasonResponse, 0, len(health.Reasons)),
 		VersionStatus:        string(health.VersionStatus),
@@ -1419,6 +1489,15 @@ func sensorResponseAt(a *sensor.Sensor, policy sensor.HealthPolicy, now time.Tim
 		resp.ConfigHealth = &h
 	}
 
+	resp.RemovedAt = rfc3339Ptr(a.RevokedAt)
+	resp.RemovedByName = vulnerability.ShownPersonName(a.RevokedByName)
+
+	if a.IsPaused(now) {
+		resp.PausedAt = rfc3339Ptr(a.PausedAt)
+		resp.PausedUntil = rfc3339Ptr(a.PausedUntil)
+		resp.PauseReason = a.PauseReason
+		resp.PausedByName = vulnerability.ShownPersonName(a.PausedByName)
+	}
 	return resp
 }
 

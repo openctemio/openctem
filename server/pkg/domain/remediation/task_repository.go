@@ -92,6 +92,9 @@ type TaskRepository interface {
 	// state changes and regression tasks it made, so they can be audited.
 	ReconcileTasks(ctx context.Context, tenantID shared.ID, taskIDs []shared.ID) (*RecomputeReport, error)
 	ScopedCounts(ctx context.Context, tenantID shared.ID, taskIDs []shared.ID, scope *shared.DataScope) (map[shared.ID]TaskCounts, error)
+	// TaskPlaces is where each task's work is, over the primary members the
+	// caller may see. A task with none has no entry.
+	TaskPlaces(ctx context.Context, tenantID shared.ID, taskIDs []shared.ID, scope *shared.DataScope, held bool) (map[shared.ID]TaskPlace, error)
 	ListMembers(ctx context.Context, tenantID, taskID shared.ID, f MemberFilter, page pagination.Pagination) (pagination.Result[TaskMember], error)
 	ListEvents(ctx context.Context, tenantID, taskID shared.ID, page pagination.Pagination) (pagination.Result[TaskEvent], error)
 	FindingStatuses(ctx context.Context, tenantID shared.ID, ids []shared.ID) (map[shared.ID]string, error)
@@ -107,10 +110,20 @@ type TaskRepository interface {
 	SplitTask(ctx context.Context, sp SplitRequest) (shared.ID, *MoveResult, error)
 	MergeTasks(ctx context.Context, mg MergeRequest) (map[shared.ID]int, error)
 	CountActivePrimary(ctx context.Context, tenantID, taskID shared.ID, ids []shared.ID) (int, error)
+	// NewPrimaryIDs lists the active primary members still new, pentest
+	// findings left out.
+	NewPrimaryIDs(ctx context.Context, tenantID, taskID shared.ID) ([]shared.ID, error)
 	// OpenPrimaryIDs lists the active, not closed primary members.
 	// expectedVersion > 0 reads the members under a lock on the task row and
 	// answers ErrTaskVersionConflict when the task moved on: the set the
 	// caller acts on is the one at the version they saw.
 	OpenPrimaryIDs(ctx context.Context, tenantID, taskID shared.ID, expectedVersion int) ([]shared.ID, error)
 	RecordFixClaim(ctx context.Context, tenantID, taskID shared.ID, actor *shared.ID, data map[string]any) error
+	// IsTaskAssignee reports whether userID is the assignee of the task or a
+	// current member of its active team.
+	IsTaskAssignee(ctx context.Context, tenantID, taskID, userID shared.ID) (bool, error)
+
+	// OwnerReaders maps each person who owns one of the tasks, directly or
+	// through its team, to those of the tasks they can read.
+	OwnerReaders(ctx context.Context, tenantID shared.ID, taskIDs []shared.ID) (map[shared.ID][]shared.ID, error)
 }

@@ -29,6 +29,7 @@ const (
 	SwitchProofToClose       = "findings.proof_to_close"
 	SwitchRetestAutoResolve  = "findings.retest_closes"
 	SwitchVulnMatching       = "findings.vuln_matching"
+	SwitchLeakedKeyCheck     = "findings.leaked_key_check"
 	SwitchScanApproval       = "scanning.scan_approval"
 	SwitchReviewBeforeInv    = "scanning.review_before_inventory"
 	SwitchCIScopeProof       = "scanning.ci_scope_requires_proof"
@@ -148,8 +149,8 @@ var switchSpecs = []switchSpec{
 			return onOff(s.Closure.EffectiveAt(now).CriticalAutoClose), false
 		}},
 	{SwitchProofToClose, SwitchGroupFindings, string(audit.ActionTenantClosureUpdated), linkFindingLifecycle,
-		func(s tenant.Settings, _ time.Time) (string, bool) {
-			p := s.Closure.EffectiveProofToClose()
+		func(s tenant.Settings, now time.Time) (string, bool) {
+			p := s.Closure.EffectiveAt(now).EffectiveProofToClose()
 			return string(p), p != tenant.ProofNone
 		}},
 	{SwitchRetestAutoResolve, SwitchGroupFindings, string(audit.ActionTenantRetestUpdated), linkFindingLifecycle,
@@ -160,6 +161,11 @@ var switchSpecs = []switchSpec{
 	{SwitchVulnMatching, SwitchGroupFindings, string(audit.ActionTenantVulnMatchingUpdated), "/settings/vulnerability-matching",
 		func(s tenant.Settings, _ time.Time) (string, bool) {
 			return onOff(s.VulnMatching.Enabled), !s.VulnMatching.Enabled
+		}},
+	// Off by default; "on" is what the organization asked for beyond it.
+	{SwitchLeakedKeyCheck, SwitchGroupFindings, string(audit.ActionTenantKeyCheckChanged), "/settings/leaked-credentials",
+		func(s tenant.Settings, _ time.Time) (string, bool) {
+			return onOff(s.Security.CheckLeakedKeys), s.Security.CheckLeakedKeys
 		}},
 	{SwitchScanApproval, SwitchGroupScanning, string(audit.ActionScanGovernanceModeChanged), "/settings/scanning/scan-approval",
 		func(s tenant.Settings, _ time.Time) (string, bool) {
@@ -210,8 +216,8 @@ var switchSpecs = []switchSpec{
 			return onOff(s.Security.ExternalAccessEndRequired), s.Security.ExternalAccessEndRequired
 		}},
 	{SwitchSecondApprover, SwitchGroupAccess, string(audit.ActionTenantSettingsUpdated), linkApprovals,
-		func(s tenant.Settings, _ time.Time) (string, bool) {
-			on := s.Security.HighRiskSecondApprover
+		func(s tenant.Settings, now time.Time) (string, bool) {
+			on := s.Security.HighRiskSecondApproverAt(now)
 			return onOff(on), on
 		}},
 	{SwitchStepUpSensitive, SwitchGroupAccess, string(audit.ActionTenantStepUpPolicyChanged), linkSignIn,
@@ -235,6 +241,10 @@ func itoa(n int) string {
 	return string(b[i:])
 }
 
+// keyCheckListed lists the leaked key check among the switches. Off until a
+// scan can check a key: a switch that changes nothing is not offered.
+var keyCheckListed = false
+
 // Switches lists the tightening switches of an organization from its
 // settings, its result policy (stored, mode; resultMode "" when unknown) and
 // the last audited change of each setting (nil: none known). scan is the scan
@@ -249,6 +259,9 @@ func Switches(s tenant.Settings, scan *ScanMode, resultStored bool, resultMode s
 		return sw
 	}
 	for _, sp := range switchSpecs {
+		if sp.id == SwitchLeakedKeyCheck && !keyCheckListed {
+			continue
+		}
 		state, tight := sp.read(s, now)
 		sw := Switch{ID: sp.id, Group: sp.group, State: state, Tightened: tight, Link: sp.link}
 		if sp.id == SwitchScanApproval && scan != nil {

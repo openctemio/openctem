@@ -40,7 +40,7 @@ import {
   isPendingSSOChange,
   PENDING_SSO_MESSAGE,
 } from '@/features/sso-approvals/api/use-sso-changes'
-import { CopyableValue } from '@console/features/sso/components/copyable-value'
+import { CopyableValue } from '@/components/copyable-value'
 import {
   downloadSpMetadata,
   createSamlAddress,
@@ -443,7 +443,9 @@ export function SamlConfigForm({
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="fixer">{t('admin.samlConfigForm.fixer', 'Remediator')}</SelectItem>
+            <SelectItem value="remediator">
+              {t('admin.samlConfigForm.remediator', 'Remediator')}
+            </SelectItem>
             <SelectItem value="viewer">{t('admin.samlConfigForm.viewer', 'Viewer')}</SelectItem>
             <SelectItem value="member">{t('admin.samlConfigForm.member', 'Member')}</SelectItem>
           </SelectContent>
@@ -962,8 +964,8 @@ export function SamlConfigForm({
                   value: data
                     ? data.default_role === 'viewer'
                       ? t('admin.samlConfigForm.viewer', 'Viewer')
-                      : data.default_role === 'fixer'
-                        ? t('admin.samlConfigForm.fixer', 'Remediator')
+                      : data.default_role === 'remediator'
+                        ? t('admin.samlConfigForm.remediator', 'Remediator')
                         : t('admin.samlConfigForm.member', 'Member')
                     : '',
                 },

@@ -54,7 +54,7 @@ var uncoveredGroups = []uncoveredGroup{
 	{kinds: []string{scanzone.KindZoneSensorNew}, one: "is in a scan zone whose sensors are all New (passive checks only)", many: "are in a scan zone whose sensors are all New (passive checks only)",
 		fix: "trust a sensor of the zone", code: scopedom.RefusalZoneSensorNew},
 	{kinds: []string{scanzone.KindZoneSensorNoPrivate}, one: "is a private address and no sensor of its zone allows private targets on its host", many: "are private addresses and no sensor of their zone allows private targets on its host",
-		fix: "set SENSOR_ALLOW_PRIVATE_TARGETS=1 on the sensor's host and restart it", code: scopedom.RefusalZoneSensorNoPrivate},
+		fix: "on the sensor's host, run: sudo touch /etc/openctem/allow-private (an older sensor: set SENSOR_ALLOW_PRIVATE_TARGETS=1 and restart it)", code: scopedom.RefusalZoneSensorNoPrivate},
 	{kinds: []string{scanzone.KindSensorPolicy}, one: "is refused by every sensor of its zone", many: "are refused by every sensor of their zone",
 		fix: "see the run warnings for the sensor policy", code: "sensor_policy"},
 	{kinds: []string{scanzone.KindDenyList}, one: "is in the built-in deny list", many: "are in the built-in deny list",

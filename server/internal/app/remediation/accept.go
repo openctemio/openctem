@@ -63,8 +63,25 @@ type AcceptInput struct {
 // cannot all see, so it needs a caller with no data-scope restriction.
 var ErrAutoJoinNeedsFullScope = fmt.Errorf("%w: turning on auto-join needs access to every asset of the organization", shared.ErrForbidden)
 
-// Accept accepts a suggestion.
+// Accept accepts a suggestion and tells the owners of the new tasks.
 func (s *SuggestionService) Accept(ctx context.Context, in AcceptInput, actx auditapp.AuditContext) (*remediationdom.AcceptResult, error) {
+	res, err := s.accept(ctx, in, actx)
+	if err != nil {
+		return nil, err
+	}
+	s.tellNewOwners(ctx, in.TenantID, res.TaskIDs, in.ActorID)
+	return res, nil
+}
+
+// tellNewOwners sends the notices for the tasks an accept created.
+func (s *SuggestionService) tellNewOwners(ctx context.Context, tenantID shared.ID, taskIDs []shared.ID, actor *shared.ID) {
+	if s.tasks != nil {
+		s.tasks.tellOwners(ctx, tenantID, taskIDs, actor, assignedNews)
+	}
+}
+
+// accept stores one accepted suggestion; the caller sends the notices.
+func (s *SuggestionService) accept(ctx context.Context, in AcceptInput, actx auditapp.AuditContext) (*remediationdom.AcceptResult, error) {
 	sg, err := s.decidable(ctx, in.TenantID, in.ID)
 	if err != nil {
 		return nil, err
@@ -267,14 +284,19 @@ func (s *SuggestionService) AcceptMany(ctx context.Context, tenantID shared.ID, 
 		return nil, fmt.Errorf("%w: at most %d findings at once (selected %d)", shared.ErrValidation, remediationdom.MaxBulkAcceptFindings, total)
 	}
 	out := make([]BulkAcceptItem, 0, len(loaded))
+	var created []shared.ID
 	for _, sg := range loaded {
-		res, err := s.Accept(ctx, AcceptInput{TenantID: tenantID, ID: sg.ID, Version: sg.Version, ActorID: actor}, actx)
+		res, err := s.accept(ctx, AcceptInput{TenantID: tenantID, ID: sg.ID, Version: sg.Version, ActorID: actor}, actx)
 		item := BulkAcceptItem{ID: sg.ID, Result: res}
 		if err != nil {
 			item.Error = publicError(err)
+		} else {
+			created = append(created, res.TaskIDs...)
 		}
 		out = append(out, item)
 	}
+	// One notice per person for the whole request.
+	s.tellNewOwners(ctx, tenantID, created, actor)
 	return out, nil
 }
 

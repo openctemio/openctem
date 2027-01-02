@@ -576,6 +576,9 @@ per-plan defaults. The e-mail notification channel's own alerts are not yet subj
   headline and `body` the plain-text body. Splunk HEC events carry the same
   object.
 
+- `ci.secret_found` is one event per CI scan that finds new secrets. It is
+  about the repository asset and carries the repository name and the count
+  only (RFC-051).
 - `event_type` is the catalogue type (`AllEventTypes`, e.g. `new_finding`,
   `sensor.offline`, `ci.gate_failing`); a test delivery is `test`. Before
   this it was always `notification`.
@@ -962,6 +965,20 @@ metadata): the headline says "N new addresses on a shared provider edge",
 not "internet-facing assets", and the message says the names that resolve
 to them are the organization's assets, not the addresses.
 
+**The notice follows what each reader may see.** The assets a notice stands
+for are stored with it (`notification_assets`). The inbox, the unread count and
+the real-time push are built per reader and per asset: title, body, counts and
+link name only the assets inside the reader's data scope, and a reader who may
+see none of them gets no notice. A notice stored without its assets is shown
+only to readers with no data scope. Assets still waiting for review are worded
+as "to review", not as the organization's new assets. The `new_asset` channel
+event carries the asset ids, so delivery is limited by the same program
+visibility rules, and restricted assets are sent apart from the others.
+
+**Owners.** When an asset has a primary or secondary owner (a person or a
+team), that owner also gets an in-app notice about their own assets, under the
+same preferences as any other notice.
+
 ### Grouped alerts
 
 A channel does not get one message per finding event. Events of the same
@@ -1015,6 +1032,14 @@ migration `notification_grouping`):
 5. While its window lasts, the worker takes up to 20 full batches per tick, so
    a burst reaches its group in seconds (measured: 5,000 raises absorbed in
    about 20 s on a test database and sent as 2 messages).
+
+**Escalations over the flood budget.** Past 50 moves to P0 per organization
+per hour (per server process), `PriorityFloodGuard` does not drop the rest:
+their events carry `notification_group_only`, so a channel that takes
+`finding_priority_escalated` tells them in a grouped message only (a count and
+a link that opens those findings), also when grouping or "urgent at once" is
+set otherwise for it. A long flood makes a summary at most every 15 minutes.
+Priority changes open no ticket by themselves.
 
 **The grouped message** (`notifymsg.BuildGroup`):
 
@@ -1151,7 +1176,13 @@ change.
 
 | Event | Emitted by | When |
 |---|---|---|
-| `sensor.offline` | `SensorHealthController` (`internal/infra/controller/sensor_health.go`) | A tenant sensor's health goes `online` -> `offline` (no heartbeat for 90s). Once per transition: a sensor that stays offline is not re-announced on later ticks; one that reconnects and drops again is a new event. Severity `high`. Opt-in (not in the defaults). |
+| `sensor.offline` | `SensorHealthController` (`internal/infra/controller/sensor_health.go`) | A tenant sensor's health goes `online` -> `offline` (no heartbeat for 90s). Once per transition: a sensor that stays offline is not re-announced on later ticks; one that reconnects and drops again is a new event. Severity `high`. On by default, like `sla_warning`: a channel whose event list the product wrote got both at upgrade, an edited list is unchanged. |
+
+Independently of any channel, a sensor silent for more than 24 hours gives
+the organization's owners and administrators one in-app notice (naming the
+checks it paused) and one when it is heard again, and the platform
+administrators the counts only. See
+[silent sensor notices](../specs/silent-sensor-notices.md).
 
 The same transition writes the `sensor.disconnected` audit event. Platform
 sensors (no tenant) produce neither. `sensor.error` exists in the `event_types`
@@ -1217,7 +1248,8 @@ covers the asset. A notification about a **remediation task**
 (`resource_type = remediation_task`) follows the rule that decides who can open
 the task: the reader must be able to read at least one of its active member
 findings. The same predicate runs in all three paths, so a task title never
-reaches a member outside the task's scope.
+reaches a member outside the task's scope. A notice about a list of assets is
+described under [Asset discovery notices](#asset-discovery-notices).
 
 ### Task owner notices
 
@@ -1328,12 +1360,18 @@ permissions and the module toggle from coming back without a sender.
 
 Account and organization e-mail (verification, password reset and changed,
 welcome, invitation, account setup, member suspended and reactivated, security
-notices, domain managed) renders in one language per message. Supported:
+notices, domain managed, and the notices to owners about their organization)
+renders in one language per message. Supported:
 `en`, `vi`.
 
 - **Choice.** The recipient account's language (`users.preferences.language`);
   else the default language of the organization the e-mail is sent for (tenant
   settings, General); else `en`. An unsupported value at a level is skipped.
+- **Mail about one organization** (single sign-on changes, SAML certificate,
+  e-mail relay, support access, ownership, domain managed) passes that
+  organization, so a recipient who chose no language gets its language, also
+  when they belong to several. The subject and message some callers build are
+  English; only the surrounding text follows the language.
 - **Tenant safety.** The organization default is read only for the tenant id the
   e-mail is already sent for. The address is looked up among accounts only
   (`auth.EmailLocaleResolver`); no search across organizations. A failed lookup

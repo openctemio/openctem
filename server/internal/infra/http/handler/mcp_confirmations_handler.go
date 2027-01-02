@@ -5,7 +5,6 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"strconv"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -31,13 +30,16 @@ type MCPConfirmation struct {
 	// Digest is the version of the change; Confirm sends it back.
 	Digest string `json:"digest"`
 	// Result is what became of it, once it was carried out.
-	Result    *ActResult `json:"result,omitempty"`
-	Expired   bool       `json:"expired"`
-	ExpiresAt time.Time  `json:"expires_at"`
+	Result *ActResult `json:"result,omitempty"`
+	// OwnSettingAsks: it waits only because the person asks to be asked.
+	OwnSettingAsks bool      `json:"own_setting_asks,omitempty"`
+	Expired        bool      `json:"expired"`
+	ExpiresAt      time.Time `json:"expires_at"`
 	// SummaryCode is the summary as a stable code (mcp.add_finding_comment)
 	// that the web words in the reader's language, with SummaryParams as its
 	// values (finding, severity, content, client_visible; for mcp.report_fix the
-	// count, the ids by severity, examples and what follows). Absent on older
+	// count, the ids by severity, examples, what stays as it is by reason and
+	// what follows). Absent on older
 	// confirmations: Summary is the text to show.
 	SummaryCode   string         `json:"summary_code,omitempty"`
 	SummaryParams map[string]any `json:"summary_params,omitempty"`
@@ -73,7 +75,9 @@ func (h *MCPConnectionsHandler) GetConfirmation(w http.ResponseWriter, r *http.R
 		h.confirmationError(w, err)
 		return
 	}
-	noStoreJSON(w, http.StatusOK, toMCPConfirmation(v))
+	out := toMCPConfirmation(v)
+	out.OwnSettingAsks = h.presser != nil && h.presser.OwnSettingAsks(r, v)
+	noStoreJSON(w, http.StatusOK, out)
 }
 
 func toMCPConfirmation(v *mcpoauthapp.ConfirmationView) MCPConfirmation {
@@ -134,11 +138,18 @@ func (h *MCPConnectionsHandler) GetConfirmationRecords(w http.ResponseWriter, r 
 type ApproveConfirmationRequest struct {
 	// Digest is the digest of the confirmation the person saw.
 	Digest string `json:"digest"`
+	// Records are the ids of the records the person chose; the others stay as
+	// they are. Absent: all. An empty list or an id the change does not have
+	// is refused and nothing is done.
+	Records []string `json:"records,omitempty"`
 }
+
+// maxApproveBody holds the 200 ids of the largest change.
+const maxApproveBody = 16 << 10
 
 // ApproveConfirmation serves POST /api/v1/mcp-access/confirmations/{id}/approve.
 // @Summary      Confirm a change and carry it out
-// @Description  Carries out exactly the change that was shown, once, with the rights the connection has now, and answers with its result. Audited. 409 CONFIRMATION_CHANGED: the change is not what the page showed; nothing was done, and the details hold what differs or, in "confirmation", the change as it is now. 409 CONFIRMATION_ENDED: the connection has ended or may not do this any more. 409 CONFIRMATION_RESTRICTED: the pentest campaign of a finding is closed to AI applications by now. 403 STEP_UP_REQUIRED: this change needs a new sign-in.
+// @Description  Carries out exactly the change that was shown, once, with the rights the connection has now, and answers with its result. "records" picks some records of a change that allows it; the others stay as they are and are reported as not_chosen. Audited. 409 CONFIRMATION_CHANGED: the change is not what the page showed; nothing was done, and the details hold what differs or, in "confirmation", the change as it is now. 409 CONFIRMATION_ENDED: the connection has ended or may not do this any more. 409 CONFIRMATION_RESTRICTED: the pentest campaign of a finding is closed to AI applications by now. 403 STEP_UP_REQUIRED: this change needs a new sign-in.
 // @Tags         MCP
 // @Accept       json
 // @Produce      json
@@ -146,6 +157,7 @@ type ApproveConfirmationRequest struct {
 // @Param        id    path  string                      true  "Confirmation id"
 // @Param        body  body  ApproveConfirmationRequest  true  "The version shown"
 // @Success      200  {object}  MCPConfirmation
+// @Failure      400  {object}  apierror.Error
 // @Failure      403  {object}  apierror.Error
 // @Failure      404  {object}  apierror.Error
 // @Failure      409  {object}  apierror.Error{details=ConfirmationChange}
@@ -158,11 +170,11 @@ func (h *MCPConnectionsHandler) ApproveConfirmation(w http.ResponseWriter, r *ht
 		return
 	}
 	var body ApproveConfirmationRequest
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body); err != nil && !errors.Is(err, io.EOF) {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxApproveBody)).Decode(&body); err != nil && !errors.Is(err, io.EOF) {
 		apierror.BadRequest("Invalid request body").WriteJSON(w)
 		return
 	}
-	v, err := h.presser.Press(r, tenantID, userID, id, body.Digest)
+	v, err := h.presser.Press(r, tenantID, userID, id, body.Digest, body.Records...)
 	if err != nil {
 		h.confirmationError(w, err)
 		return
@@ -202,6 +214,10 @@ func (h *MCPConnectionsHandler) confirmationError(w http.ResponseWriter, err err
 		apierror.NotFound("Confirmation").WriteJSON(w)
 		return
 	}
+	if errors.Is(err, errUnknownRecords) {
+		apierror.BadRequest("The records chosen are not those of this change").WriteJSON(w)
+		return
+	}
 	if errors.As(err, new(mcpRestrictedError)) {
 		apierror.New(http.StatusConflict, codeConfirmationRestricted, "This belongs to a pentest campaign that is closed to AI applications, so nothing was done.").WriteJSON(w)
 		return
@@ -224,18 +240,6 @@ func (h *MCPConnectionsHandler) confirmationError(w http.ResponseWriter, err err
 	}
 	if errors.Is(err, mcpoauthapp.ErrRightsUnread) {
 		apierror.ServiceUnavailable("Temporarily unavailable: your rights could not be read, so nothing was done. Try again.").WriteJSON(w)
-		return
-	}
-	var limited pressLimitedError
-	if errors.As(err, &limited) {
-		if limited.Code == mcpErrRateLimited {
-			if limited.RetryAfterSeconds > 0 {
-				w.Header().Set("Retry-After", strconv.Itoa(limited.RetryAfterSeconds))
-			}
-			apierror.New(http.StatusTooManyRequests, apierror.CodeRateLimitExceeded, "This application made too many changes, so nothing was done. Try again later.").WriteJSON(w)
-			return
-		}
-		apierror.ServiceUnavailable("The change could not be counted, so nothing was done. Try again.").WriteJSON(w)
 		return
 	}
 	if middleware.WriteStepUpError(w, err, 0) {

@@ -52,6 +52,9 @@ vi.mock('@console/features/admin-console/api/use-shared-fleet', () => ({
         }),
   actOnSharedSensor: vi.fn(() => Promise.resolve()),
 }))
+vi.mock('@console/features/admin-console/components/tenable-connector-row', () => ({
+  TenableConnectorRow: () => null,
+}))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
 describe('Platform sensors page', () => {

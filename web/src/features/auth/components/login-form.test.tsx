@@ -455,7 +455,7 @@ describe('LoginForm two-factor step', () => {
     const user = await signIn()
     await user.type(await screen.findByLabelText('Authentication code'), '000000')
     const alert = await screen.findByRole('alert')
-    expect(alert).toHaveTextContent('Too many attempts on this account. Try again after')
+    expect(alert).toHaveTextContent('Too many wrong tries. Try again after')
     expect(alert).toHaveTextContent(formatLockedUntil(until.toISOString()) as string)
     expect(alert).not.toHaveTextContent('SERVER SENTENCE')
   })
@@ -466,7 +466,22 @@ describe('LoginForm two-factor step', () => {
     await signIn()
     const notice = await screen.findByTestId('login-notice')
     expect(notice).toHaveTextContent('Invalid email or password.')
-    expect(notice).toHaveTextContent('Several failures pause sign-in, even with the right password')
+    expect(notice).toHaveTextContent('Several failures pause even the right password:')
+    expect(notice).toHaveTextContent('wait, use your usual browser, or reset it.')
+    loginAction.mockReset()
+  })
+
+  it('names the administrator instead of a reset when the server sends no email', async () => {
+    setAuthProviders({ google: false, github: false, microsoft: false })
+    vi.mocked(useEmailUnavailable).mockReturnValue(true)
+    loginAction.mockResolvedValue({ success: false, code: 'INVALID_CREDENTIALS', error: 'x' })
+    await signIn()
+    const notice = await screen.findByTestId('login-notice')
+    expect(notice).toHaveTextContent(
+      'use your usual browser, or ask your administrator for a reset link.'
+    )
+    expect(notice).not.toHaveTextContent('reset your password')
+    vi.mocked(useEmailUnavailable).mockReturnValue(false)
     loginAction.mockReset()
   })
 
@@ -569,7 +584,7 @@ describe('LoginForm two-factor step', () => {
     loginAction.mockResolvedValue({ success: false, code: 'CAPTCHA_REQUIRED', error: 'x' })
     await signIn()
     expect(await screen.findByTestId('login-notice')).toHaveTextContent(
-      'Several failures pause sign-in'
+      'Several failures pause even the right password'
     )
     loginAction.mockReset()
   })

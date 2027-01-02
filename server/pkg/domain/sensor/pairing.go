@@ -215,6 +215,8 @@ type PairingApproval struct {
 	Version  string
 	ZoneIDs  []shared.ID
 	KeyID    shared.ID
+	// Position is where the approver said the sensor stands.
+	Position Position
 	// OnApproved runs inside the approval transaction once the sensor
 	// exists (the grant is created here); an error rolls everything back.
 	OnApproved func(ctx context.Context, tx *sql.Tx, sensorID shared.ID, repair bool) error

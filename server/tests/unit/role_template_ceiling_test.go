@@ -2,6 +2,7 @@ package unit
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/openctemio/openctem/server/internal/app/accesscontrol"
@@ -46,7 +47,16 @@ func TestRoleTemplates_CreationIsBoundedByTheCreator(t *testing.T) {
 	}
 
 	for _, tpl := range permission.RoleTemplates() {
-		if err := create(owner, tpl, tpl.ID); err != nil {
+		err := create(owner, tpl, tpl.ID)
+		if role.IsBuiltInName(tpl.Name) {
+			// Retired in favor of the built-in role of the same name.
+			var reserved *accesscontrol.RoleNameReservedError
+			if tpl.Offered() || !errors.As(err, &reserved) {
+				t.Errorf("template %s has a built-in role's name: %v", tpl.ID, err)
+			}
+			continue
+		}
+		if err != nil {
 			t.Errorf("owner creates %s: %v", tpl.ID, err)
 		}
 	}

@@ -212,7 +212,7 @@ test(
     expect(sizes.width, 'list at most 1.6x its widest option or its trigger').toBeLessThanOrEqual(
       Math.max(sizes.widest * 1.6, off.width + 1)
     )
-    await list.getByRole('option', { name: 'Severity' }).click()
+    await list.getByRole('option', { name: 'Severity', exact: true }).click()
     await expect(page).toHaveURL(/[?&]group=severity\b/)
     await expect(trigger).toHaveText('Severity')
     await expect(trigger).toHaveAccessibleName('Group by: Severity')

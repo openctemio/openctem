@@ -20,7 +20,7 @@ const BARS: Record<PriorityClass, 0 | 1 | 2 | 3> = { P0: 3, P1: 2, P2: 1, P3: 0 
 
 /**
  * A priority class as a box with a three-bar glyph (P0 strongest, the one
- * solid label). The one rendering of a class: lists, drawers, dashboards and
+ * filled box). The one rendering of a class: lists, drawers, dashboards and
  * the finding detail all use it. Order is shown by fill weight, filled bars
  * and the text "P0".."P3", so colour is never the only cue. A finding that is
  * not prioritised shows a dashed "–".
@@ -40,7 +40,7 @@ export const PriorityBadge = React.forwardRef<HTMLSpanElement, PriorityBadgeProp
           aria-label={none}
           title={none}
           className={cn(
-            'inline-flex w-fit shrink-0 items-center justify-center whitespace-nowrap rounded-sm border border-dashed border-border px-1.5 py-0.5 text-xs font-semibold leading-none text-muted-foreground',
+            'inline-flex w-fit shrink-0 items-center justify-center whitespace-nowrap h-5 rounded-sm border border-dashed border-border px-1.5 text-cap font-semibold leading-none text-muted-foreground',
             className
           )}
         >
@@ -60,7 +60,7 @@ export const PriorityBadge = React.forwardRef<HTMLSpanElement, PriorityBadgeProp
         role="img"
         aria-label={aria}
         className={cn(
-          'inline-flex w-fit shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-sm border px-1.5 py-0.5 text-cap font-semibold leading-none tabular-nums',
+          'inline-flex w-fit shrink-0 items-center justify-center gap-1 whitespace-nowrap h-5 rounded-sm border px-1.5 text-cap font-semibold leading-none tabular-nums',
           PRIORITY_BOX_CLASS[cls],
           className
         )}

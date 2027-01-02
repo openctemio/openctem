@@ -1043,7 +1043,7 @@ func withheldTextSQL(col string) string {
 // or the scan's own timeout when shorter). A run whose command waits for its
 // scan window, or while another task of the tenant scans its hosts, is not
 // unclaimed: no sensor may take that work yet; nor is a run whose command waits
-// for a busy sensor of the tenant that could take it (queueWaitSQL). Such a run used to wait for the
+// for a working sensor of the tenant that could take it (queueWaitSQL). Such a run used to wait for the
 // generic run timeout and end as "timeout" with no hint that nobody claimed
 // the work; it was then even retried. Here the run fails with the reason, its
 // open steps fail with NO_SENSOR (a code the retry controller never retries;
@@ -1079,7 +1079,12 @@ func (r *ScanRunRepository) AbortUnclaimedRunsReporting(ctx context.Context, sch
 			       EXISTS (SELECT 1 FROM commands
 			         WHERE commands.tenant_id = pr.tenant_id AND commands.payload->>'scan_run_id' = pr.id::text
 			           AND commands.status = 'pending'
-			           AND ` + stoppedClaimingSQL() + `) AS stopped_claiming
+			           AND ` + stoppedClaimingSQL() + `) AS stopped_claiming,
+			       -- the only sensor that could take it is paused
+			       EXISTS (SELECT 1 FROM commands
+			         WHERE commands.tenant_id = pr.tenant_id AND commands.payload->>'scan_run_id' = pr.id::text
+			           AND commands.status = 'pending'
+			           AND ` + onlyPausedSQL() + `) AS only_paused
 			FROM scan_runs pr
 			WHERE pr.status IN ('pending', 'running')
 			  AND pr.started_at IS NOT NULL
@@ -1099,8 +1104,8 @@ func (r *ScanRunRepository) AbortUnclaimedRunsReporting(ctx context.Context, sch
 			               -- its hosts: no sensor may take it yet
 			               OR (c.host_keys IS NOT NULL AND EXISTS (
 			                     SELECT 1 FROM commands WHERE commands.id = c.id AND NOT ` + hostFreePredicate + `))
-			               -- nor is waiting for a busy sensor of the tenant that
-			               -- could take it: the work queues behind other runs
+			               -- nor is waiting for a working sensor of the tenant
+			               -- that could take it: the work queues behind other runs
 			               OR EXISTS (
 			                     SELECT 1 FROM commands WHERE commands.id = c.id AND ` + queueWaitSQL(false) + `)))
 		), unclaimed AS (
@@ -1112,6 +1117,8 @@ func (r *ScanRunRepository) AbortUnclaimedRunsReporting(ctx context.Context, sch
 			                ELSE (k.after_seconds / 60)::text || 'm' END
 			        || CASE WHEN k.withheld IS NOT NULL
 			                THEN ' — ' || ` + withheldTextSQL("k.withheld") + `
+			                WHEN k.only_paused
+			                THEN ' — ` + onlyPausedHint + `'
 			                WHEN k.stopped_claiming
 			                THEN ' — ` + stoppedClaimingHint + `'
 			                ELSE ' — check that a sensor with this scanner is online (and in the right zone)' END

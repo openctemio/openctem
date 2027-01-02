@@ -179,6 +179,9 @@ func toolUnavailableMessage(ta *sensordom.ToolAvailability, stepKey string, zone
 		prefix = fmt.Sprintf("Step %q: ", stepKey)
 	}
 	switch {
+	case ta.Status == sensordom.ToolOfflineOnly && ta.SensorsPaused > 0 && ta.SensorsPaused == ta.SensorsTotal:
+		return fmt.Sprintf("%sThe sensors that have %s%s are paused (%d). Resume one, or wait for its pause to end.",
+			prefix, ta.Name, where, ta.SensorsPaused)
 	case ta.Status == sensordom.ToolOfflineOnly:
 		return fmt.Sprintf("%sNo online sensor has %s%s: %d sensor(s) have it and none is online now. Start one, or wait until it reconnects.",
 			prefix, ta.Name, where, ta.SensorsTotal)

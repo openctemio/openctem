@@ -60,7 +60,7 @@ const SoloAfterRemovalWait = 7 * 24 * time.Hour
 // authenticator and vulnerability.ErrSoloApprovalBadCode for a wrong or
 // reused code.
 type ApprovalTOTPVerifier interface {
-	VerifyFreshTOTP(ctx context.Context, userID, code string) error
+	VerifyFreshTOTP(ctx context.Context, userID, tenantID, code string) error
 }
 
 // ApprovalSettingsReader reads the organization's finding approval settings
@@ -170,9 +170,18 @@ func (s *VulnerabilityService) SelfApproveSolo(ctx context.Context, in SelfAppro
 		return nil, vulnerability.ErrDecisionOverdue
 	case a.IsExpired():
 		return nil, fmt.Errorf("%w: the requested acceptance end has passed; submit a new request", shared.ErrValidation)
-	case !a.IsOwnRequestOf(uid):
-		// Nor is an AI application's proposal decided by the person it acted
-		// for, not even alone: they reject it and act themselves.
+	}
+	// A request the caller's AI application filed for them is theirs only
+	// where the organization lets one person decide (approval_own_decision.go).
+	ownAI := a.IsOwnAIRequestOf(uid)
+	if ownAI {
+		decision, err := s.OwnDecisionFor(ctx, tid, uid, a)
+		if err != nil {
+			return nil, err
+		}
+		ownAI = decision != OwnDecisionNone
+	}
+	if !ownAI && !a.IsOwnRequestOf(uid) {
 		return nil, vulnerability.ErrSoloApprovalNotAllowed
 	}
 	// An accepted risk under the risk acceptance level "all" is four-eyes:
@@ -194,7 +203,7 @@ func (s *VulnerabilityService) SelfApproveSolo(ctx context.Context, in SelfAppro
 	}
 	// No code: the verifier asks for a recent re-verification with any
 	// factor instead (research note 549 OD-11).
-	if err := s.approvalTOTP.VerifyFreshTOTP(ctx, in.UserID, strings.TrimSpace(in.Code)); err != nil {
+	if err := s.approvalTOTP.VerifyFreshTOTP(ctx, in.UserID, tid.String(), strings.TrimSpace(in.Code)); err != nil {
 		return nil, err
 	}
 
@@ -217,7 +226,11 @@ func (s *VulnerabilityService) SelfApproveSolo(ctx context.Context, in SelfAppro
 		limit := now.Add(vulnerability.SoloAcceptanceLimit(f))
 		a.ExpiresAt = &limit
 	}
-	if err := a.SelfApprove(uid, reason, acceptAlone); err != nil {
+	selfApprove := a.SelfApprove
+	if ownAI {
+		selfApprove = a.SelfApproveOwnAI
+	}
+	if err := selfApprove(uid, reason, acceptAlone); err != nil {
 		return nil, err
 	}
 	shortened := false
@@ -509,7 +522,7 @@ func (s *VulnerabilityService) soloBatchAllowed(ctx context.Context, store batch
 	}
 	// No code: the verifier asks for a recent re-verification with any
 	// factor instead (research note 549 OD-11).
-	if err := s.approvalTOTP.VerifyFreshTOTP(ctx, in.UserID.String(), strings.TrimSpace(in.Code)); err != nil {
+	if err := s.approvalTOTP.VerifyFreshTOTP(ctx, in.UserID.String(), in.TenantID.String(), strings.TrimSpace(in.Code)); err != nil {
 		return nil, nil, false, "", err
 	}
 	return b, findings, acceptAlone, reason, nil

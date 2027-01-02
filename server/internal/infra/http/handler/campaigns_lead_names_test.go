@@ -33,6 +33,10 @@ func (f *fakeNamer) MemberNames(_ context.Context, tenantID shared.ID, ids []str
 	return out, nil
 }
 
+func (f *fakeNamer) GroupNames(context.Context, shared.ID, []string) (map[string]string, error) {
+	return map[string]string{}, nil
+}
+
 func leadItems() []CampaignListItem {
 	return []CampaignListItem{
 		{Kind: "fix", ID: "f1", LeadID: "member-1"},

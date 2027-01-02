@@ -35,6 +35,7 @@ import (
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/mfa"
+	"github.com/openctemio/openctem/server/pkg/domain/rolekey"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	tenantdom "github.com/openctemio/openctem/server/pkg/domain/tenant"
 )
@@ -135,7 +136,7 @@ func (s *AuthService) ResetMemberMFA(ctx context.Context, actx auditapp.AuditCon
 		WithSeverity(auditdom.SeverityHigh).
 		WithMessage("Two-factor authentication reset by an administrator").
 		WithMetadata("membership_id", target.ID().String()).
-		WithMetadata("target_role", target.Role().String()))
+		WithMetadata("target_role", rolekey.Shown(target.Role().String())))
 
 	if s.securityNotifier != nil {
 		s.securityNotifier.NotifyMFADisabled(ctx, u.Email(), u.Name(), actx.ActorIP)

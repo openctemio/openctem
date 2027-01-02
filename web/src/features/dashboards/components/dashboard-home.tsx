@@ -33,6 +33,7 @@ import { useIsBelowSm } from '@/hooks/use-mobile'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useTranslation } from '@/context/i18n-provider'
 import { OutOfScopeLine } from '@/features/shared/components/out-of-scope-line'
+import { CurrentOpenFindings } from '@/features/dashboard/components/current-open-findings'
 import { EmptyState, ErrorState, PageHeader, PageStack } from '@/features/shared'
 import { useDiscardPrompt } from '@/features/shared/components/forms'
 import { getErrorMessage } from '@/lib/api/error-handler'
@@ -704,6 +705,7 @@ export function DashboardHome() {
                 </Button>
               </div>
             )}
+            {!customizing && <CurrentOpenFindings />}
             {/* The first count of the figures: one notice, not a box per
                 widget that each says "No data yet". */}
             {firstBuild ? (

@@ -179,16 +179,18 @@ func (r mcpPolicyReader) MCPPolicy(ctx context.Context, tenantID shared.ID) (ten
 	return *p, nil
 }
 
-// MCPPolicyAndName is MCPPolicy with the organization's name, from one read.
-func (r mcpPolicyReader) MCPPolicyAndName(ctx context.Context, tenantID shared.ID) (tenantdom.MCPSettings, string, error) {
+// MCPPolicyAndName is MCPPolicy with the organization's name and the language
+// it writes in, from one read.
+func (r mcpPolicyReader) MCPPolicyAndName(ctx context.Context, tenantID shared.ID) (tenantdom.MCPSettings, string, string, error) {
 	if r.tenants == nil {
-		return tenantdom.MCPSettings{}, "", nil
+		return tenantdom.MCPSettings{}, "", "", nil
 	}
 	t, err := r.tenants.GetTenant(ctx, tenantID.String())
 	if err != nil {
-		return tenantdom.MCPSettings{}, "", err
+		return tenantdom.MCPSettings{}, "", "", err
 	}
-	return t.TypedSettings().MCP, t.Name(), nil
+	settings := t.TypedSettings()
+	return settings.MCP, t.Name(), settings.General.WriteLanguage(), nil
 }
 
 // redisReplayCache remembers DPoP proof ids (RFC 9449 §11.1) with SETNX, so a
@@ -225,27 +227,31 @@ func newAIAgentWorkService(oauth *mcpoauthapp.Service, deps *HandlerDeps, log *l
 	return s
 }
 
-// setMCPActLimits counts what applications change in redis, so that every
+// setMCPChangeQuota counts what applications change in redis, so that every
 // replica of the API counts together. Without redis each counts on its own.
-func setMCPActLimits(h *handler.MCPHandler, backend middleware.AuthRateLimitBackend, log *logger.Logger) {
+func setMCPChangeQuota(h *handler.MCPHandler, client *redis.Client, log *logger.Logger) {
+	if client == nil {
+		log.Warn("MCP: changes are counted per process")
+		return
+	}
+	h.SetChangeQuota(redis.NewQuota(client))
+}
+
+// setMCPCallCounters counts refused keys and requests for more access in
+// redis. Without redis each replica counts on its own.
+func setMCPCallCounters(h *handler.MCPHandler, backend middleware.AuthRateLimitBackend, log *logger.Logger) {
 	if backend == nil {
 		return
 	}
-	hour, err := backend.Counter("mcp-acts-hour", handler.MCPActsPerHour, time.Hour)
+	if refused, err := backend.Counter("mcp-key-refused", 1, handler.MCPKeyRefusedWindow); err != nil {
+		log.Warn("MCP: refused keys are counted per process", "error", err.Error())
+	} else {
+		h.SetKeyRefusedLimit(refused)
+	}
+	challenges, err := backend.Counter("mcp-challenge", 1, handler.MCPChallengeWait)
 	if err != nil {
-		log.Warn("MCP: changes are counted per process", "error", err.Error())
+		log.Warn("MCP: requests for more access are counted per process", "error", err.Error())
 		return
 	}
-	day, err := backend.Counter("mcp-acts-day", handler.MCPActsPerDay, 24*time.Hour)
-	if err != nil {
-		log.Warn("MCP: changes are counted per process", "error", err.Error())
-		return
-	}
-	h.SetActLimits(hour, day)
-	records, err := backend.Counter("mcp-acts-records", handler.MCPActRecordsPerDay, 24*time.Hour)
-	if c, ok := records.(handler.RecordCounter); err == nil && ok {
-		h.SetActRecordLimit(c)
-		return
-	}
-	log.Warn("MCP: changed records are counted per process")
+	h.SetChallengeLimit(challenges)
 }

@@ -169,7 +169,7 @@ func (r *AIChecks) Trial(ctx context.Context, tenant, check shared.ID, scope *sh
 			t  aicheck.TrialItem
 			id string
 		)
-		if err := rows.Scan(&id, &t.Title, &t.Severity, &t.Kind, &t.Exploited, &t.Answered, &t.Judged, &t.Answer, &t.Location); err != nil {
+		if err := rows.Scan(&id, shown(&t.Title), &t.Severity, &t.Kind, &t.Exploited, &t.Answered, &t.Judged, &t.Answer, &t.Location); err != nil {
 			return nil, err
 		}
 		if t.Finding, err = shared.IDFromString(id); err != nil {
@@ -208,7 +208,7 @@ func (r *AIChecks) Unanswered(ctx context.Context, tenant, check shared.ID, scop
 			u  aicheck.Unanswered
 			id string
 		)
-		if err := rows.Scan(&id, &u.Title, &u.Severity, &u.Exploited, &u.Kind, &u.Location, &u.Failed, &u.Reason, &total); err != nil {
+		if err := rows.Scan(&id, shown(&u.Title), &u.Severity, &u.Exploited, &u.Kind, &u.Location, &u.Failed, &u.Reason, &total); err != nil {
 			return nil, 0, err
 		}
 		if u.Finding, err = shared.IDFromString(id); err != nil {
@@ -478,7 +478,7 @@ func (r *AIChecks) AskedNow(ctx context.Context, tenant, check shared.ID, scope 
 			a  aicheck.Asked
 			id string
 		)
-		if err := rows.Scan(&id, &a.Title, &a.Severity, &a.Location, &a.Since); err != nil {
+		if err := rows.Scan(&id, shown(&a.Title), &a.Severity, &a.Location, &a.Since); err != nil {
 			return nil, err
 		}
 		if a.Finding, err = shared.IDFromString(id); err != nil {
@@ -601,7 +601,7 @@ func (r *AIChecks) Export(ctx context.Context, tenant, check, person shared.ID, 
 			at             sql.NullTime
 			reasons, other []byte
 		)
-		if err := rows.Scan(&id, &e.Title, &e.Location, &e.Severity, &e.Status, &e.Kind, &e.Tool, &e.Name, &e.Parameter, &e.HeldBack,
+		if err := rows.Scan(&id, shown(&e.Title), &e.Location, &e.Severity, &e.Status, &e.Kind, &e.Tool, &e.Name, &e.Parameter, &e.HeldBack,
 			&e.Verdict, &e.Why, &reasons, &other, &e.Model, &e.Choice, &at); err != nil {
 			return n, err
 		}

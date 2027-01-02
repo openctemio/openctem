@@ -37,9 +37,11 @@ type ScanWorkflowHandler struct {
 	labels vialabel.Reader
 	// scopeSnapshots reads a run's scope snapshot (RFC-065 §9).
 	scopeSnapshots RunScopeSnapshots
-	service        *scanrun.Service
-	validator      *validator.Validator
-	logger         *logger.Logger
+	// programs hides what a run recorded about a program from non-members.
+	programs  RunPrograms
+	service   *scanrun.Service
+	validator *validator.Validator
+	logger    *logger.Logger
 	// taskLogs reads a run task's logs (nil: GET .../tasks/{task_id}/logs
 	// answers an empty log).
 	taskLogs taskLogReader

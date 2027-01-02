@@ -287,7 +287,7 @@ func (s *scen) roles(acme, globex *tenant) {
 	s.expectAllowed("R15", "role manager assigns a role within its own grant")(s.do(mgr, "POST", "/api/v1/users/"+target.userID+"/roles",
 		map[string]any{"role_id": narrow}))
 
-	// A service account takes the viewer and fixer roles here; a person never does.
+	// A service account takes the Viewer and Remediator roles here; a person never does.
 	robot, other := s.serviceAccount(acme), s.serviceAccount(globex)
 	give := func(by *principal, id, role string) (response, error) {
 		return s.do(by, "POST", "/api/v1/users/"+id+"/roles", map[string]any{"role_id": role})

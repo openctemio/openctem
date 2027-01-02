@@ -129,7 +129,7 @@ func (h *MCPConnectionsHandler) list(w http.ResponseWriter, r *http.Request, min
 		return
 	}
 	if !middleware.IsAdmin(r.Context()) {
-		// SECURITY: ai_connections:manage opens the list, not where others work from.
+		// SECURITY: ai:connections:manage opens the list, not where others work from.
 		for i := range list {
 			if list[i].UserID != userID.String() {
 				list[i].LastUsedIP = ""
@@ -299,7 +299,7 @@ func (h *MCPConnectionsHandler) StopMyDetails(w http.ResponseWriter, r *http.Req
 
 // StopAnyDetails serves POST /api/v1/mcp-access/connections/{id}/without-details.
 // @Summary      Stop an AI application in the organization from reading details of findings
-// @Description  The connection stays and no longer reads descriptions, places and evidence of findings. Needs ai_connections:manage. Audited.
+// @Description  The connection stays and no longer reads descriptions, places and evidence of findings. Needs ai:connections:manage. Audited.
 // @Tags         MCP
 // @Security     BearerAuth
 // @Param        id   path  string  true  "Connection id"
@@ -401,7 +401,7 @@ func (h *MCPConnectionsHandler) WidenMine(w http.ResponseWriter, r *http.Request
 
 // ScopeAny serves POST /api/v1/mcp-access/connections/{id}/scoped.
 // @Summary      Limit an AI application in the organization to its person's data scope
-// @Description  Turns any connection of the organization that may read all organization data back into one that reads only its person's own data scope. Needs ai_connections:manage. Audited.
+// @Description  Turns any connection of the organization that may read all organization data back into one that reads only its person's own data scope. Needs ai:connections:manage. Audited.
 // @Tags         MCP
 // @Security     BearerAuth
 // @Param        id   path  string  true  "Connection id"
@@ -414,7 +414,7 @@ func (h *MCPConnectionsHandler) ScopeAny(w http.ResponseWriter, r *http.Request)
 
 // ListAll serves GET /api/v1/mcp-access/connections.
 // @Summary      List the organization's connected AI applications
-// @Description  Every active connection in the organization, with the person it belongs to, for ai_connections:manage. The address of the last use is there for owners and administrators, and for the caller's own connections.
+// @Description  Every active connection in the organization, with the person it belongs to, for ai:connections:manage. The address of the last use is there for owners and administrators, and for the caller's own connections.
 // @Tags         MCP
 // @Produce      json
 // @Security     BearerAuth
@@ -424,7 +424,7 @@ func (h *MCPConnectionsHandler) ListAll(w http.ResponseWriter, r *http.Request) 
 
 // RevokeAny serves DELETE /api/v1/mcp-access/connections/{id}.
 // @Summary      Disconnect an AI application in the organization
-// @Description  Ends any connection of the organization at once. Needs ai_connections:manage. Audited.
+// @Description  Ends any connection of the organization at once. Needs ai:connections:manage. Audited.
 // @Tags         MCP
 // @Security     BearerAuth
 // @Param        id   path  string  true  "Connection id"

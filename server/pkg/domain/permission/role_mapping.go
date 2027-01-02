@@ -389,7 +389,7 @@ func CanDelete(role tenant.Role, resource string) bool {
 	return HasPermission(role, perm)
 }
 
-// fixerPermissions is everything a Fixer may do. TestFixerRole_IsBounded pins
+// fixerPermissions is everything a Remediator may do. TestFixerRole_IsBounded pins
 // it: a new entry needs a decision that a developer should have it.
 var fixerPermissions = []Permission{
 	AssetsRead, ComponentsRead,

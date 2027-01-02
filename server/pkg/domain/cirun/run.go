@@ -118,6 +118,9 @@ type Run struct {
 	EvaluatedAt    *time.Time
 	ReportsCount   int
 	FindingsCount  int
+	// CloseRefusal is the code of why the last verdict closed no finding,
+	// "" when it may close or the run predates it.
+	CloseRefusal string
 	// PipelineID is the pipeline the run belongs to (nil only for runs that
 	// predate pipelines and were not backfilled).
 	PipelineID *shared.ID
@@ -251,6 +254,8 @@ type RunFinding struct {
 	AcceptanceExpiresAt *time.Time
 	FirstDetectedAt     *time.Time
 	LastReopenedAt      *time.Time
+	// CreatedAt is when the platform first stored the finding.
+	CreatedAt time.Time
 	// SecretValid is the validation result of a secret finding (nil: not
 	// validated); SecretType its kind; SecretFingerprint the keyed
 	// fingerprint of the secret (the secret's identity across repositories).

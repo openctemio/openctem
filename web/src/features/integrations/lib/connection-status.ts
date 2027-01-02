@@ -103,6 +103,9 @@ export const MISSING_RIGHTS_CODE = 'INTEGRATION_MISSING_RIGHTS'
 /** The login is good, but the tracker did not say which rights the account has. */
 export const RIGHTS_NOT_CHECKED_CODE = 'INTEGRATION_RIGHTS_NOT_CHECKED'
 
+/** The platform's own network (its proxy) did not allow the connection. */
+const NETWORK_REFUSED_CODE = 'INTEGRATION_NETWORK_REFUSED'
+
 /** Failures that say nothing about the login: the tracker did not answer. */
 const NO_ANSWER_CODES = new Set([
   'INTEGRATION_UNREACHABLE',
@@ -180,6 +183,9 @@ export function connectionNote(
     }
   }
   // Only a tracker connection keeps "pending" with a code: it is tested again.
+  // A network that stopped the request names itself, so the fix is clear.
+  if (i.status === 'pending' && i.status_code === NETWORK_REFUSED_CODE)
+    return { text: connectionProblem(i, t, '').message, tone: 'warning' }
   if (i.status === 'pending' && NO_ANSWER_CODES.has(i.status_code ?? ''))
     return { text: t('ticketingIntegration.warning.noAnswer'), tone: 'warning' }
   if (i.status === 'connected' && i.status_code === RIGHTS_NOT_CHECKED_CODE)

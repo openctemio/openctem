@@ -45,6 +45,13 @@ func (r *RemediationSuggestionRepository) acceptSuggestionOnce(ctx context.Conte
 		return nil, err
 	}
 
+	// The action before the tasks and the findings: the order creating a task
+	// and auto-join lock them in.
+	actionID, err := ensureActionInTx(ctx, tx, plan)
+	if err != nil {
+		return nil, err
+	}
+
 	tr := &RemediationTaskRepository{db: r.db}
 	targets := map[shared.ID]claimTarget{}
 	for i := range plan.Tasks {
@@ -81,13 +88,8 @@ func (r *RemediationSuggestionRepository) acceptSuggestionOnce(ctx context.Conte
 	res := &remediation.AcceptResult{SuggestionID: plan.SuggestionID, TaskIDs: []shared.ID{},
 		Dropped: claim.closedIDs(), Skipped: claim.skippedIDs(), Moved: claim.moved(), Claim: claim.report}
 	res.Claim.Skipped = res.Skipped
-	keep := claim.keep
-
-	actionID, err := ensureActionInTx(ctx, tx, plan)
-	if err != nil {
-		return nil, err
-	}
 	res.ActionID = actionID
+	keep := claim.keep
 
 	created, err := tr.createPlanTasksInTx(ctx, tx, plan, actionID, keep, res)
 	if err != nil {

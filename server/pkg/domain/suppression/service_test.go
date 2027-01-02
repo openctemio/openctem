@@ -741,7 +741,7 @@ func TestService_ApproveRule_FourEyes(t *testing.T) {
 // fakeTOTP accepts one code.
 type fakeTOTP struct{ good string }
 
-func (f fakeTOTP) VerifyFreshTOTP(_ context.Context, _, code string) error {
+func (f fakeTOTP) VerifyFreshTOTP(_ context.Context, _, _, code string) error {
 	if code != f.good {
 		return ErrSelfApprovalBadCode
 	}
@@ -768,7 +768,7 @@ func TestService_ApproveRule_PinsReviewedVersion(t *testing.T) {
 
 	// The requester broadens the pending rule after the approver loaded it.
 	time.Sleep(time.Millisecond)
-	broader := "*"
+	broader := "narrow.*"
 	if _, err := svc.UpdateRule(ctx, UpdateRuleInput{TenantID: tenantID, RuleID: rule.ID(), RuleIDPat: &broader, UpdatedBy: rule.RequestedBy()}); err != nil {
 		t.Fatal(err)
 	}

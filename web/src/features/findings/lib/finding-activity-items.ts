@@ -24,6 +24,7 @@ import {
   Gauge,
   Link2,
   MessageSquare,
+  Pencil,
   PlusCircle,
   Radar,
   RefreshCw,
@@ -44,11 +45,16 @@ import type {
   ActivityReaction,
   ActivityTone,
 } from '@/features/activity/types'
-import type { ApiCommentReaction, ApiFindingComment } from '../api/finding-api.types'
+import type {
+  ApiCommentReaction,
+  ApiFindingComment,
+  ApiFindingLastChange,
+} from '../api/finding-api.types'
 import { readVia, type ApiVia } from '@/features/shared/lib/via'
 import { defaultLocale, getDictionary, translate, type TranslateVars } from '@/lib/i18n'
 import { appLocale } from '@/lib/app-locale'
 import { formatLocalized } from '@/lib/format-date'
+import { formatCalendarDate } from '@/lib/format-metric'
 import { activityReasonText } from './activity-reasons'
 import { DISMISS_REASON_LABEL } from '@/features/closure-review/types'
 import { FINDING_STATUS_CONFIG, SEVERITY_CONFIG, type Activity } from '../types'
@@ -108,6 +114,9 @@ function aiAgentOf(a: Activity): { name: string; accountable: string[] } | undef
   return { name, accountable }
 }
 
+/** A person on record who has no name to show. */
+const aMember = (t: ActivityT) => t('findings.activity.actor.member', 'A member')
+
 /** Who answers for what an AI or an API key did, and the label of it. */
 function labeledActor(
   via: ApiVia,
@@ -147,18 +156,18 @@ export function findingActor(a: Activity, tr: ActivityT = enT): ActivityActor {
     const known = a.actor.id !== 'unknown'
     return labeledActor(
       a.via,
-      known ? { id: a.actor.id, name: a.actor.name || actorDisplayName(tr, undefined, true) } : {},
+      known ? { id: a.actor.id, name: a.actor.name || aMember(tr) } : {},
       tr
     )
   }
   return {
     id: a.actor.id,
-    // A person on record whose name is gone is a former member; an entry that
+    // A person on record without a name to show is "A member"; an entry that
     // names nobody at all is "Someone".
     name:
       a.actor.name ||
       (a.actor.id && a.actor.id !== 'unknown'
-        ? actorDisplayName(tr, undefined, true)
+        ? aMember(tr)
         : tr('findings.activity.actor.someone', 'Someone')),
     kind: 'user',
   }
@@ -291,6 +300,22 @@ function tagsEvent(m: Record<string, unknown>, t: ActivityT): EventText {
             ? t('findings.activity.event.tagsRemoved', 'removed tags: {removed}', { removed })
             : t('findings.activity.event.tagsChangedBare', 'changed the tags'),
   }
+}
+
+/** The reason of a deadline set again, with both dates of a correction. */
+function deadlineMoveDetail(
+  m: Record<string, unknown>,
+  reason: string | undefined,
+  t: ActivityT
+): string | undefined {
+  const from = str(m.previous_sla_deadline)
+  const to = str(m.sla_deadline)
+  if (!str(m.reason)?.startsWith('platform_correction') || !from || !to) return reason
+  const dates = t('findings.activity.event.slaMovedDates', 'From {from} to {to}', {
+    from: formatCalendarDate(from, appLocale()),
+    to: formatCalendarDate(to, appLocale()),
+  })
+  return reason ? `${reason}. ${dates}.` : dates
 }
 
 /** The one-line wording of a finding event, without the actor. Null only for an
@@ -517,7 +542,7 @@ export function describeFindingEvent(a: Activity, t: ActivityT = enT): EventText
     case 'ai_triage_requested':
       return {
         icon: Bot,
-        summary: t('findings.activity.event.aiTriageRequested', 'requested AI triage'),
+        summary: t('findings.activity.event.aiTriageRequested', 'asked for an AI check'),
       }
     case 'ai_triage': {
       const sev = severityLabel(m.severity, t)
@@ -527,10 +552,10 @@ export function describeFindingEvent(a: Activity, t: ActivityT = enT): EventText
         summary: sev
           ? t(
               'findings.activity.event.aiTriageSuggests',
-              'finished AI triage, suggests {severity}',
+              'finished an AI check, suggests {severity}',
               { severity: sev }
             )
-          : t('findings.activity.event.aiTriage', 'finished AI triage'),
+          : t('findings.activity.event.aiTriage', 'finished an AI check'),
         detail:
           [unsureText(str(m.false_positive_unsure), t), str(m.ai_recommendation)]
             .filter(Boolean)
@@ -541,7 +566,7 @@ export function describeFindingEvent(a: Activity, t: ActivityT = enT): EventText
       return {
         icon: AlertTriangle,
         tone: 'destructive',
-        summary: t('findings.activity.event.aiTriageFailed', 'could not finish AI triage'),
+        summary: t('findings.activity.event.aiTriageFailed', 'could not finish the AI check'),
         detail: str(m.error_message),
       }
     case 'tracker_status_changed': {
@@ -591,7 +616,7 @@ export function describeFindingEvent(a: Activity, t: ActivityT = enT): EventText
       return {
         icon: Clock,
         summary: t('findings.activity.event.slaRebaselined', 'set the deadline again'),
-        detail: reason,
+        detail: deadlineMoveDetail(m, reason, t),
       }
     case 'acceptance_expired':
       return {
@@ -624,6 +649,31 @@ export function describeFindingEvent(a: Activity, t: ActivityT = enT): EventText
         detail: reason,
       }
     case 'metadata_updated': {
+      if (m.field === 'score_replaced')
+        return {
+          icon: RefreshCw,
+          summary: t(
+            'findings.activity.event.scoreReplaced',
+            'replaced the CVSS score {from} with {to}',
+            { from: String(m.old_cvss_score ?? ''), to: String(m.new_cvss_score ?? '') }
+          ),
+        }
+      if (m.field === 'merged_details')
+        return {
+          icon: Pencil,
+          summary: t(
+            'findings.activity.event.mergedDetails',
+            'kept what a person had set on the merged finding'
+          ),
+        }
+      if (m.field === 'classification')
+        return {
+          icon: Pencil,
+          summary: t(
+            'findings.activity.event.classified',
+            'changed the CVE, CVSS, CWE or OWASP values'
+          ),
+        }
       if (m.field === 'tags') return tagsEvent(m, t)
       const removed = str(m.removed_file)
       if (removed)
@@ -742,6 +792,48 @@ export function describeFindingEvent(a: Activity, t: ActivityT = enT): EventText
   }
 }
 
+/**
+ * What a finding's last change did, in the words of the history. The list and
+ * the finding carry only the type and the move, so an entry that needs more
+ * than that is worded here.
+ */
+export function lastChangeWords(change: ApiFindingLastChange, t: ActivityT = enT): string {
+  const moved = !!change.from && !!change.to
+  switch (change.what) {
+    case 'comment_added':
+      return t('findings.activity.event.commentAdded', 'added a comment')
+    case 'comment_updated':
+      return t('findings.activity.event.commentEdited', 'edited a comment')
+    case 'tracker_comment':
+      return t('findings.activity.event.trackerCommented', 'copied a comment from the ticket')
+    case 'retest_requested':
+      return t('findings.activity.event.retestRequested', 'asked for a retest')
+    case 'retest_completed':
+      if (!moved) return t('findings.activity.event.retestDone', 'finished a retest')
+      break
+    case 'tracker_status_changed':
+      if (!moved) return t('findings.activity.event.ticketMoved', 'moved the ticket')
+      break
+  }
+  const type =
+    change.what === 'retest_completed' || change.what === 'tracker_status_changed'
+      ? 'status_changed'
+      : change.what
+  const event = describeFindingEvent(
+    {
+      id: '',
+      type: 'status_changed',
+      actor: 'system',
+      createdAt: change.at,
+      metadata: { activityType: type },
+      previousValue: change.from,
+      newValue: change.to,
+    },
+    t
+  )
+  return event?.summary ?? t('findings.activity.event.changedFinding', 'changed this finding')
+}
+
 export function toActivityReactions(list: ApiCommentReaction[] | undefined): ActivityReaction[] {
   return (list ?? []).map((r) => ({
     emoji: r.emoji,
@@ -765,14 +857,10 @@ export function commentToItem(
     commentId: c.id,
     at: c.created_at,
     actor: via
-      ? labeledActor(
-          via,
-          { id: c.author_id, name: c.author_name || actorDisplayName(t, undefined, true) },
-          t
-        )
+      ? labeledActor(via, { id: c.author_id, name: c.author_name || aMember(t) }, t)
       : {
           id: c.author_id,
-          name: c.author_name || actorDisplayName(t, undefined, !!c.author_id),
+          name: c.author_name || (c.author_id ? aMember(t) : ''),
           kind: 'user',
         },
     body: c.content,

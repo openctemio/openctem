@@ -27,13 +27,35 @@ it happens, and what keeps it that way. The tools of each area come with their o
 
 - **R4.** The tool list holds the tools of a normal day, at most 20 and 26,000 bytes. A test measures both.
 - **R5.** `find_tools` takes a job in a few words, in English or Vietnamese, with or without accents, and answers up to five tools
-  with their description and arguments, the best first. It names only what this connection can run now: the rule is the one of the
-  tool list.
+  with their description and arguments, the best first. It names what this connection can run now, and what it could if its person allowed it one more scope (R7a): the rule is
+  the one of the tool list.
+- **R5a.** `find_tools` never lets an application believe that a job can be done because some tool shares a word with it. When no tool does the
+  job and the job is in a fixed table, it answers `state`, `page` and `text` and brings no tool. `page_only`: the job stays with a person on
+  purpose (deciding a request, changing the scope, deleting, starting a scan, passing the gate). `not_built`: no tool does it yet (creating a
+  ticket, reading scans). `page` is the link, `text` says what the person does there.
+- **R5b.** The table is in one place (`mcp_page_jobs.go`), has at most 30 rows and is the same for everybody: it says nothing about rights.
+  A tool that comes to do such a job takes its place by its own words, without an edit of the table.
+- **R5c.** A tool that exists and is neither offered nor one of R7a is not hinted at: outside the table the answer is that of a server without the tool, and a
+  job of the table that such a tool does is answered like any other job. When tools come and none of them names more than half of the words of the job, `next` says
+  that they are only the nearest by their words.
+- **R5d.** No tool makes a file. Asked for an export, a CSV or a spreadsheet, `find_tools` says so and names the way: `list_findings` with the
+  filter, whose `console_url` opens the Findings page with that same filter, where the person exports under their own right to export. The
+  link holds the filter and never a row; a saved view, or a filter the page cannot show the same way, has none.
+- **R5e.** The server's own text and the description of `find_tools` name only kinds of work that a tool does. Every example of a call in the
+  built-in guides is one that its tool takes.
 - **R6.** `read_with` runs a found tool that reads, `change_with` one that changes something. A runner is replaced by the named tool before
   any check: permission, module, kind of work, confirmation and audit entry are those of the named tool with its own arguments.
   `read_with` refuses a tool that changes something. `change_with` is announced as able to delete, so no application shows it as harmless.
 - **R7.** Through a runner, a name that does not exist and a tool that this connection may not run get the same answer. The one other
   answer is the request for a wider scope, given only when the person holds the permission.
+- **R7a.** A tool that changes something and that the person may use, that the organization offers, and that only this connection does not
+  carry is shown, by `find_tools` with the words "Not allowed for this connection yet" (`tools/list` keeps the plain description). Calling it
+  changes nothing and asks for the narrowest scope that gives it,
+  together with the scopes the connection has. (`TestMCPList_ShowsWhatThePersonCouldAllow`, `TestMCPChallenge_NarrowestScope`,
+  `TestMCPChallenge_RepeatsWhatTheConnectionHas`)
+- **R7b.** The same scope is asked for once in ten minutes for a person, organization and application. A call in between answers in words that
+  the person has the right and only the connection lacks it. (`TestMCPChallenge_AsksOnce`)
+- **R7c.** For an API key and a connection made with a code from another device, the list stays as it was.
 - **R8.** A tool that is not in the list still answers under its own name.
 
 ### What a connection may carry
@@ -60,10 +82,10 @@ it happens, and what keeps it that way. The tools of each area come with their o
   (`findings:verify`), asking to change what may be tested (`attack_surface:scope:write`), and the names and counts of leaked accounts
   (`findings:credentials:read`). A tool that does not name that act is refused. For each of the three a test calls the tools
   with hostile arguments: none closes a finding, changes the scope or returns a password.
-- **R13a.** Starting the organization's own AI (`ai_triage:trigger`) is carried by no scope: it spends the organization's AI budget, so only a
+- **R13a.** Starting the organization's own AI (`ai:work:assign`) is carried by no scope: it spends the organization's AI budget, so only a
   signed-in person starts it. A tool for it needs its own change, with the page that shows the estimate and checks the budget, and a new
   consent for every connection made before.
-- **R13b.** Taking work a person gave their application (`ai_work:take`) is carried by its own scope, `mcp:work.take`, and by no other:
+- **R13b.** Taking work a person gave their application (`ai:work:assign_own`) is carried by its own scope, `mcp:work.take`, and by no other:
   whoever allowed `mcp:write` did not allow it with that. Every permission is named in one of two lists, carried by a wide scope or
   left out, so a new one is decided by a person and never slips in.
 - **R14.** A tool can belong to several kinds of work; the strictest counts. It can need several permissions, and more of them for some
@@ -85,6 +107,9 @@ it happens, and what keeps it that way. The tools of each area come with their o
 1. **Found** (R5, R8). A person asks to withdraw a request. `find_tools` answers `withdraw_request` first with `run_with: change_with`.
 2. **Not hinted at** (R5, R7). Someone who may not read pentests looks for campaigns: `find_tools` names none, and `read_with` answers
    `list_campaigns` as it answers a name that does not exist.
+2a. **Not possible here** (R5a). Asked for "run a scan" or "create a ticket for this finding", in English or Vietnamese, `find_tools` says that no tool does this,
+   names the page, and brings no tools. Asked to "approve this request", it says the same to a person with the right and to one without.
+   Asked to "export my findings to Excel", it names the link to give.
 3. **No way around** (R6). `read_with` with `withdraw_request` changes nothing and says to use `change_with`, which then asks as always.
 4. **Old connection** (R11). A connection allowed "Read findings" lists its tools as before and gets no change tool.
 4a. **The person takes "Read for you" away** (R11a). The application asked for findings, assets and "Read for you". The token answer names
@@ -134,12 +159,16 @@ routes or soon after them. A change asks or runs by the same table as every othe
 | R2 | handler `TestMCPCanRequestButNeverApprove` |
 | R4, R8 | handler `TestToolList_IsTheNormalDay` |
 | R5 | handler `TestFindTools_BringsTheRightToolFirst`, `TestFindTools_NamesOnlyWhatMayRun`, `TestEveryFoundToolIsAskedFor` |
+| R5a, R5b | handler `TestFindTools_SaysThatNoToolDoesIt`, `TestPageJobs_NamePagesThatExist`, `TestPageJobs_LeaveOtherJobsAlone`, `TestPageJobs_GiveWayToATool` |
+| R5c | handler `TestFindTools_AHiddenToolIsNotHintedAt`, `TestFindTools_NearestIsNotEnough` |
+| R5d | handler `TestFindTools_SaysThatNoToolDoesIt`, `TestFindingsListLink_IsTheSameFilter` |
+| R5e | handler `TestServerText_NamesOnlyWorkWithATool`, `TestGuides_EveryExampleFitsItsTool` |
 | R6, R7 | handler `TestRunners_AreTheNamedTool`, `TestMCPToolLabelsSayWhatChangesData` |
 | R9, R10 | mcpoauth `TestWideScopesFollowTheKindsOfWork`, `TestWideScopesArePinned` |
 | R5, R6 | server `TestMCP_FindToolsNamesOnlyWhatTheCallerMayUse`, `TestMCP_NoToolShowsWhatTheCallerMayNotSee` (each call by name and through `read_with`) |
 | R11a | mcpoauth `TestWideRead_IsGrantedOnlyWhenChosen`, `TestWideRead_AnswerCannotBeChanged`, `TestWideRead_StartsFromTheLastAnswer`, `TestWideRead_TerminalSignIn`; web `consent-view.test.tsx` |
 | R11b | mcpoauth `TestPolicyWithoutTheBroadReadingStillSignsIn`, `TestWideRead_NotOfferedWhereItWouldGiveNothing` |
 | R12, R14 | aiact `TestDecideAct`, handler `TestMCPCanRequestButNeverApprove` |
-| R13 | mcpoauth `TestOnlyTheseAreCarriedForANarrowerAct`; the hostile calls come with the tools that use the three |
+| R13 | mcpoauth `TestOnlyTheseAreCarriedForANarrowerAct`; for `findings:verify` handler `TestRequestRetest_HostileArguments` and `TestMCP_RequestRetestStaysInItsLimits`; the hostile calls for the other two come with their tools |
 | R13b | mcpoauth `TestOwnScopeOnly_IsOnItsScopeAndNoOther`, `TestEveryPermissionIsInOrOut` |
 | R15 to R19 | handler `TestChangeView_Message`, `TestChangeView_RefusesWhatCannotBeShown`, `TestChangeActsHaveWords`; web `change-card.test.tsx` |

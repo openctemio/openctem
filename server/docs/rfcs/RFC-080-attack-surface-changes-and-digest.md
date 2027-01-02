@@ -22,7 +22,8 @@ second time: the feed is a read model over the three records.
 
 | Kind | Read from |
 |---|---|
-| `host_added` | state history `appeared` / `recovered` of a domain, subdomain, address or other internet-facing asset |
+| `host_added` | state history `appeared` of a domain, subdomain, address or other internet-facing asset |
+| `host_returned` | state history `recovered` of the same: a host that was gone and answers again |
 | `host_removed` | state history `disappeared` of the same |
 | `port_opened` / `port_closed` | timeline `open_ports` added / removed; state history of internet-facing `service` assets |
 | `cert_changed` | state history `appeared` of a `certificate` asset (issued, rotated, newly served) |
@@ -60,19 +61,21 @@ Non-goals (deliberately not built):
 
 ### 3.1 Feed
 
-`GET /api/v1/easm/changes?from&to&kind&limit&cursor` (module
+`GET /api/v1/easm/changes?from&to&kind&limit&cursor&counts` (module
 `attack_surface`, permission `assets:read`). The window defaults to the last
-7 days and is at most 31 days; `kind` is a comma-separated list; keyset
-pagination on `(at, id, kind)` with an opaque cursor. The response carries
-`counts` for every kind in the window (ignoring the kind filter) and `total`.
+7 days, starting at a UTC midnight, and is at most 31 days; `kind` is a
+comma-separated list; keyset pagination on `(at, id, kind)` with an opaque
+cursor. The response carries `counts` for every kind in the window (ignoring
+the kind filter) and `total`. With `counts=false` it carries the rows alone
+(`counts` null, `total` 0).
 
-`grouped=true` folds the changes of one kind, detail (the exposure type for
-exposure kinds) and asset into one row: the response carries `groups`
+`grouped=true` folds the changes of one UTC day, kind, detail (the exposure
+type for exposure kinds) and asset into one row: the response carries `groups`
 (`key`, `count`, and `latest`, the newest change of the group) instead of
 `items`, newest first, paged by the same keyset on the newest change. The
 same lookalike kind registered against one domain 400 times is one row with
-its count. `group_kind`, `group_detail` and `group_asset` narrow `items` to one
-group's changes (an empty `group_asset` means the changes without an asset);
+its count for that day. `group_kind`, `group_detail`, `group_asset` and
+`group_day` narrow `items` to one group's changes (an empty `group_asset` means the changes without an asset);
 the page opens them over the list. Both go through the same tenant filter and
 data scope as the plain feed: a group key naming another organization's asset
 reads nothing.
@@ -82,6 +85,28 @@ own table and on the joined asset. Asset-sourced changes count only assets in
 the inventory (not waiting for review, not rejected), not deleted, and on the
 surface (a surface type or internet-facing). Exposure-sourced changes skip
 rejected assets and false positives; an exposure linked to no asset is kept.
+
+### 3.1.1 Reading a large inventory
+
+Each source (state history, change timeline, exposure events) is filtered,
+ordered and limited on its own before the three are merged, so a page costs
+what it returns and not the length of the window. A read stops after five
+seconds and answers 503 with a message to choose a shorter window or filter by
+kind; it never returns a partial page as if it were complete.
+
+**Totals.** `surface_change_days (tenant_id, day, kind, count)` keeps the
+totals of each past UTC day for the whole organization; a controller writes
+the missing days every ten minutes. Today, and any day not stored, is counted
+when read. The stored days serve only a reader with no data scope and no
+hidden asset; every other reader is counted live over the rows they may see,
+so a stored total never tells anybody about an asset they cannot open. A past
+day's total can differ from the rows by up to one day when an asset is
+reviewed or rejected after the day was stored.
+
+The page asks for the rows with `counts=false` and for the totals in a second
+request, so the rows never wait for a count. When the totals cannot be counted
+in time the rows stay and the header says they could not be counted; no number
+is shown instead of a wrong one.
 
 ### 3.2 Weekly digest
 
@@ -118,7 +143,7 @@ the rest of the section (`easm_settings.updated`).
 ### 3.4 UI
 
 Attack surface gets a third tab, **Changes** (`/attack-surface/changes`):
-toggle chips per kind with their counts, a 7/14/30-day window, or the
+a kind filter with the count of each kind, a 7/14/30-day window, or the
 digest's own window from its link. The monitoring card gets a **Weekly
 digest** switch, the weekday and when the last one went out. All text is in
 the `attackSurface` i18n namespace (en, vi). Channel and in-app digest text is
@@ -137,6 +162,9 @@ rendered by the server and is English.
 | Outbox or DB failure | Silent loss | Claim released on enqueue failure and retried; failures logged per tenant |
 | Notification volume | Spam | One message per organization per week, none for a quiet week, off switch |
 
+| Member with a narrow scope | Learn from a total how many assets they cannot see have changed | Stored totals cover the whole organization and serve only a reader without a scope and without hidden assets; everybody else is counted live under the same scope filter as the rows. DB test |
+| A very large window or organization | Hold database connections | Five-second statement limit on the read, 503 with no partial page |
+
 No new outbound request, no new permission, no new data collected.
 
 ## 5. Rollout
@@ -144,6 +172,10 @@ No new outbound request, no new permission, no new data collected.
 Migration `easm_weekly_digests` (new table; additive update of integration
 event lists, reversible). On by default: the first digest goes out at the next
 slot after deploy, only for organizations with changes.
+
+Reading a large inventory (3.1.1): two additive migrations, a new empty table
+`surface_change_days` and an index on `exposure_events (tenant_id,
+first_seen_at)` built concurrently. The API does not need to stop.
 
 ## 6. Tests
 

@@ -2,6 +2,7 @@ package handler
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -17,11 +18,15 @@ import (
 type fakeChangeLister struct {
 	tenants []shared.ID
 	q       easmchange.Query
+	err     error
 }
 
 func (f *fakeChangeLister) List(_ context.Context, id shared.ID, q easmchange.Query) (*easmchange.Page, error) {
 	f.tenants = append(f.tenants, id)
 	f.q = q
+	if f.err != nil {
+		return nil, f.err
+	}
 	if err := q.Normalize(time.Now()); err != nil {
 		return nil, err
 	}
@@ -51,6 +56,32 @@ func TestEASMChangesHandler(t *testing.T) {
 		if w.Code != http.StatusBadRequest {
 			t.Errorf("%s: %d, want 400", bad, w.Code)
 		}
+	}
+}
+
+// counts=false asks for the rows alone, so a page does not wait for the
+// totals of the window; without it the totals are counted.
+func TestEASMChangesHandlerWithoutCounts(t *testing.T) {
+	lister := &fakeChangeLister{}
+	h := NewEASMHandler(nil, logger.NewNop()).SetChanges(lister)
+	for url, noCounts := range map[string]bool{"/": false, "/?counts=true": false, "/?counts=false": true, "/?counts=0": true} {
+		w := httptest.NewRecorder()
+		h.Changes(w, seedReq(http.MethodGet, url, "", shared.NewID(), "u1"))
+		if w.Code != http.StatusOK || lister.q.NoCounts != noCounts {
+			t.Errorf("%s: %d, NoCounts %v, want %v", url, w.Code, lister.q.NoCounts, noCounts)
+		}
+	}
+}
+
+// A read stopped at its time limit answers 503 with a sentence that says
+// what to do.
+func TestEASMChangesHandlerTooSlow(t *testing.T) {
+	lister := &fakeChangeLister{err: fmt.Errorf("%w: changes", shared.ErrQueryTimeout)}
+	h := NewEASMHandler(nil, logger.NewNop()).SetChanges(lister)
+	w := httptest.NewRecorder()
+	h.Changes(w, seedReq(http.MethodGet, "/", "", shared.NewID(), "u1"))
+	if w.Code != http.StatusServiceUnavailable || !strings.Contains(w.Body.String(), "shorter window") {
+		t.Fatalf("too slow: %d %s", w.Code, w.Body.String())
 	}
 }
 

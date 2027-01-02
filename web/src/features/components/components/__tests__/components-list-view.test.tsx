@@ -75,6 +75,9 @@ const pkg = (over: Partial<ComponentPackage>): ComponentPackage => ({
   direct_links: 2,
   transitive_links: 1,
   vulnerabilities: { critical: 1, high: 2, medium: 0, low: 0 },
+  open_vulnerabilities: 3,
+  open_findings: 4,
+  license_violations: 0,
   kev: 1,
   fix_available: true,
   licenses: ['MIT'],
@@ -196,6 +199,16 @@ describe('components list', () => {
     render(<ComponentsListView />)
     expect(screen.queryByText('No components yet')).toBeNull()
     expect(screen.getByText('No packages match these filters')).toBeTruthy()
+  })
+
+  it('leads from a CVE id to the vulnerability', () => {
+    window.history.replaceState(null, '', '/components?q=cve-2021-44228')
+    listResponse = { data: [], total: 0, page: 1, per_page: 25, total_pages: 0, facets: {} }
+    render(<ComponentsListView />)
+    expect(screen.queryByText('No packages match these filters')).toBeNull()
+    expect(screen.getByRole('link', { name: 'Open CVE-2021-44228' }).getAttribute('href')).toBe(
+      '/vulnerabilities/CVE-2021-44228'
+    )
   })
 
   it('names the view, counts once, and offers Reset once the list is changed', async () => {

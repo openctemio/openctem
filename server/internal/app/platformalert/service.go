@@ -140,7 +140,7 @@ func NewService(repo platformsetting.Repository, encryptor crypto.Encryptor, rec
 		store: consolesetting.NewStore[stored](repo, SettingKey), encryptor: encryptor, recorder: recorder,
 		client: httpsec.SafeHTTPClient(deliveryTimeout, httpsec.ForClass(httpsec.ClassNotifications), httpsec.PlatformChosen()),
 		validate: func(raw string) error {
-			_, err := httpsec.ValidateURL(raw)
+			_, err := httpsec.CheckDestinationOnSave(raw, httpsec.ForClass(httpsec.ClassNotifications), httpsec.PlatformChosen())
 			return err
 		},
 		now: time.Now, log: log.With("service", "platform_alert"),

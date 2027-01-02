@@ -60,6 +60,15 @@ type contentHarness struct {
 
 func newContentHarness(t *testing.T) *contentHarness {
 	t.Helper()
+	return newContentHarnessDelivering(t, true)
+}
+
+// newContentHarnessDelivering builds the harness with or without the
+// platform's packs in what sensors are given. Platform packs are rows of the
+// whole database (other tests', earlier runs'), so a test that measures what
+// its own packs cost leaves them out.
+func newContentHarnessDelivering(t *testing.T, platformPacks bool) *contentHarness {
+	t.Helper()
 	dbURL := testdb.URL()
 	if dbURL == "" {
 		t.Skip("DATABASE_URL not set; skipping content delivery test")
@@ -87,7 +96,11 @@ func newContentHarness(t *testing.T) *contentHarness {
 	signer, _ := contentpack.NewSigner(bytes.Repeat([]byte{7}, 32))
 	packs := contentpackapp.NewService(postgres.NewContentPackRepository(db), storage.NewLocalStorage(t.TempDir()), signer, nil, log)
 	platform := contentpackapp.NewPlatformService(postgres.NewPlatformContentPackRepository(db), storage.NewLocalStorage(t.TempDir()), signer, log)
-	ctl.SetContent(handler.NewSensorContentV2Handler(contentpackapp.NewDelivery(packs, platform), log))
+	delivered := platform
+	if !platformPacks {
+		delivered = nil
+	}
+	ctl.SetContent(handler.NewSensorContentV2Handler(contentpackapp.NewDelivery(packs, delivered), log))
 	receiver := ingest.NewV2Receiver(postgres.NewIngestReportRepository(db), postgres.NewIngestJobRepository(db),
 		postgres.NewIngestJobRepository(db), postgres.NewCommandRepository(db), protov2.DefaultLimits(), 100, log)
 	receiver.SetPayloadSealer(testSegmentSealer(t))
@@ -325,11 +338,26 @@ type fakeSensor struct {
 	files map[string]bool
 }
 
+// fetch is a content request that must succeed: a refused one (the sensor's
+// read budget, an unreadable pack) would leave the sensor without the files
+// and change what the next run costs.
+func (s *fakeSensor) fetch(t *testing.T, path string) []byte {
+	t.Helper()
+	resp, raw := s.h.get(s.key, path)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("GET %s: %d %s", path, resp.StatusCode, raw)
+	}
+	return raw
+}
+
 func (s *fakeSensor) sync(t *testing.T) {
 	t.Helper()
 	resp, raw := s.h.get(s.key, "/desired", "If-None-Match", s.etag)
 	if resp.StatusCode == http.StatusNotModified {
 		return
+	}
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("GET /desired: %d %s", resp.StatusCode, raw)
 	}
 	s.etag = resp.Header.Get("ETag")
 	var doc contentpackapp.Desired
@@ -341,14 +369,16 @@ func (s *fakeSensor) sync(t *testing.T) {
 			continue
 		}
 		if len(s.files) == 0 {
-			s.h.get(s.key, "/packs/"+p.Digest)
+			s.fetch(t, "/packs/"+p.Digest)
 		}
-		_, rawIdx := s.h.get(s.key, "/packs/"+p.Digest+"/index")
+		rawIdx := s.fetch(t, "/packs/"+p.Digest+"/index")
 		var idx []contentpackapp.IndexEntry
-		_ = json.Unmarshal(rawIdx, &idx)
+		if err := json.Unmarshal(rawIdx, &idx); err != nil {
+			t.Fatal(err)
+		}
 		for _, e := range idx {
 			if !s.files[e.SHA256] && len(s.files) > 0 {
-				s.h.get(s.key, "/packs/"+p.Digest+"/files/"+e.SHA256)
+				s.fetch(t, "/packs/"+p.Digest+"/files/"+e.SHA256)
 			}
 		}
 		for _, e := range idx {
@@ -363,13 +393,24 @@ func (s *fakeSensor) sync(t *testing.T) {
 // content themselves download: every sensor, the whole archive of every
 // new version, on every run that checks.
 func TestSensorContentV2_TrafficThreeSensorsTwoRuns(t *testing.T) {
-	h := newContentHarness(t)
+	h := newContentHarnessDelivering(t, false)
 	a := h.tenant()
+	// A stable platform pack, as another test or an earlier run leaves one:
+	// it must not become part of what is measured.
+	h.stablePlatformPack(1)
 	sensors := make([]*fakeSensor, 3)
 	for i := range sensors {
 		sensors[i] = &fakeSensor{h: h, key: h.sensorKey(a), held: map[string]bool{}, files: map[string]bool{}}
 	}
 	v1 := h.upload(a, "1.0.0", words(40, nil))
+	var offered contentpackapp.Desired
+	if err := json.Unmarshal(sensors[0].fetch(t, "/desired"), &offered); err != nil {
+		t.Fatal(err)
+	}
+	if len(offered.Packs) != 1 || offered.Packs[0].Digest != v1.Digest {
+		t.Fatalf("the measurement must hold this organization's pack only, got %d packs", len(offered.Packs))
+	}
+	h.bytes.Store(0) // that look is not part of the traffic
 	before := int64(0)
 
 	// Run 1: each sensor syncs before its scan, and again at the next check.
@@ -400,6 +441,100 @@ func TestSensorContentV2_TrafficThreeSensorsTwoRuns(t *testing.T) {
 	}
 }
 
+// hello asks for the protocol's hello, which is on the budget the poll for
+// jobs is on.
+func (h *contentHarness) hello(key string) *http.Response {
+	h.t.Helper()
+	req, _ := http.NewRequestWithContext(context.Background(), http.MethodGet, h.srv.URL+protov2.PathPrefix+"/hello", nil)
+	req.Header.Set("Authorization", "Bearer "+key)
+	req.Header.Set("User-Agent", "openctem-sdk-go/0.9.0 (openctemio-sensor/0.5.0)")
+	resp, err := h.srv.Client().Do(req)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	return resp
+}
+
+// A sensor that reads 200 changed files one after another, as an update of a
+// pack does, gets all of them, and still polls for its jobs meanwhile.
+func TestSensorContentV2_LargeUpdateLeavesPollingAlone(t *testing.T) {
+	h := newContentHarness(t)
+	a := h.tenant()
+	key := h.sensorKey(a)
+	const files, pollEvery = 200, 20
+	p := h.upload(a, "1.0.0", words(files, nil))
+	_, raw := h.get(key, "/packs/"+p.Digest+"/index")
+	var idx []contentpackapp.IndexEntry
+	if err := json.Unmarshal(raw, &idx); err != nil || len(idx) != files {
+		t.Fatalf("index of %d files: %v", len(idx), err)
+	}
+	var polls, pollsRefused, filesRefused int
+	start := time.Now()
+	for i, e := range idx {
+		resp, b := h.get(key, "/packs/"+p.Digest+"/files/"+e.SHA256)
+		if resp.StatusCode == http.StatusTooManyRequests {
+			filesRefused++
+		} else if sum := sha256.Sum256(b); resp.StatusCode != http.StatusOK || hex.EncodeToString(sum[:]) != e.SHA256 {
+			t.Fatalf("file %d: %d", i, resp.StatusCode)
+		}
+		if i%pollEvery == pollEvery-1 {
+			polls++
+			if h.hello(key).StatusCode == http.StatusTooManyRequests {
+				pollsRefused++
+			}
+		}
+	}
+	t.Logf("LARGE UPDATE %d files in %s: refused %d; polls meanwhile %d, refused %d",
+		files, time.Since(start).Round(time.Millisecond), filesRefused, polls, pollsRefused)
+	if filesRefused != 0 || pollsRefused != 0 {
+		t.Fatalf("refused: %d of %d files, %d of %d polls", filesRefused, files, pollsRefused, polls)
+	}
+}
+
+// Content reads are bounded too, for a sensor and for its organization; the
+// refusal says when to come back and costs the poll for jobs nothing.
+func TestSensorContentV2_ContentReadsAreBounded(t *testing.T) {
+	defer func(r float64, b int, tr float64, tb int) {
+		v2ContentRatePerSensor, v2ContentBurstPerSensor, v2ContentRatePerTenant, v2ContentBurstPerTenant = r, b, tr, tb
+	}(v2ContentRatePerSensor, v2ContentBurstPerSensor, v2ContentRatePerTenant, v2ContentBurstPerTenant)
+	v2ContentRatePerSensor, v2ContentBurstPerSensor = 0.001, 3
+	v2ContentRatePerTenant, v2ContentBurstPerTenant = 0.001, 5
+	h := newContentHarness(t)
+	a, b := h.tenant(), h.tenant()
+	first, second, other := h.sensorKey(a), h.sensorKey(a), h.sensorKey(b)
+	count := func(key string, n int) (ok int) {
+		for range n {
+			resp, _ := h.get(key, "/desired")
+			switch resp.StatusCode {
+			case http.StatusOK:
+				ok++
+			case http.StatusTooManyRequests:
+				if resp.Header.Get("Retry-After") == "" {
+					t.Fatal("a refusal without Retry-After")
+				}
+			default:
+				t.Fatalf("desired: %d", resp.StatusCode)
+			}
+		}
+		return ok
+	}
+	if n := count(first, 3); n != 3 {
+		t.Fatalf("a sensor got %d reads, want its own 3", n)
+	}
+	if n := count(second, 4); n != 2 {
+		t.Fatalf("the organization's second sensor got %d reads, want the 2 that are left", n)
+	}
+	if n := count(other, 3); n != 3 {
+		t.Fatalf("another organization's sensor got %d reads, want 3", n)
+	}
+	for _, key := range []string{first, second} {
+		if got := h.hello(key).StatusCode; got != http.StatusOK {
+			t.Fatalf("poll after refused content reads: %d", got)
+		}
+	}
+}
+
 // sharedSensorKey creates a shared sensor (scope instance, no tenant).
 func (h *contentHarness) sharedSensorKey() string {
 	h.t.Helper()
@@ -422,6 +557,27 @@ func (h *contentHarness) sharedSensorKey() string {
 	return key
 }
 
+// stablePlatformPack uploads a platform wordlist of n blocks, moves it to the
+// stable channel and removes it when the test ends.
+func (h *contentHarness) stablePlatformPack(n int) *contentpack.PlatformPack {
+	h.t.Helper()
+	ctx := context.Background()
+	p, err := h.platform.Upload(ctx, contentpackapp.PlatformInput{Name: "wordlists-" + shared.NewID().String()[:8], Version: "1", Kind: "wordlist"},
+		bytes.NewReader(wordlistArchive(h.t, strings.Join(platformList(n), ""))))
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	if _, err := h.platform.MoveChannel(ctx, p.ID.String(), contentpack.ChannelStable); err != nil {
+		h.t.Fatal(err)
+	}
+	h.t.Cleanup(func() {
+		_, _ = h.db.ExecContext(context.Background(), `DELETE FROM platform_content_channels WHERE pack_id = $1`, p.ID.String())
+		_, _ = h.db.ExecContext(context.Background(), `DELETE FROM platform_content_packs WHERE id = $1`, p.ID.String())
+		_, _ = h.db.ExecContext(context.Background(), `DELETE FROM platform_content_pack_blobs WHERE digest = $1`, p.Digest)
+	})
+	return p
+}
+
 // A shared sensor reads the platform's stable packs, one copy for every
 // organization, and nothing else: an organization's pack is
 // content-not-found for it by digest, in the index and by file, and is not in
@@ -432,20 +588,7 @@ func TestSensorContentV2_SharedSensorReadsPlatformPacksOnly(t *testing.T) {
 	a := h.tenant()
 	keyA, keyShared := h.sensorKey(a), h.sharedSensorKey()
 	own := h.upload(a, "1.0.0", words(3, nil))
-	ctx := context.Background()
-	plat, err := h.platform.Upload(ctx, contentpackapp.PlatformInput{Name: "wordlists-" + shared.NewID().String()[:8], Version: "1", Kind: "wordlist"},
-		bytes.NewReader(wordlistArchive(t, strings.Join(platformList(4), ""))))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := h.platform.MoveChannel(ctx, plat.ID.String(), contentpack.ChannelStable); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		_, _ = h.db.ExecContext(context.Background(), `DELETE FROM platform_content_channels WHERE pack_id = $1`, plat.ID.String())
-		_, _ = h.db.ExecContext(context.Background(), `DELETE FROM platform_content_packs WHERE id = $1`, plat.ID.String())
-		_, _ = h.db.ExecContext(context.Background(), `DELETE FROM platform_content_pack_blobs WHERE digest = $1`, plat.Digest)
-	})
+	plat := h.stablePlatformPack(4)
 
 	resp, raw := h.get(keyShared, "/desired")
 	if resp.StatusCode != 200 {

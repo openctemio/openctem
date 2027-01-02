@@ -446,6 +446,10 @@ type GateReason struct {
 	PackageVersion string `json:"package_version,omitempty"`
 	FixedVersion   string `json:"fixed_version,omitempty"`
 	FixedCount     int    `json:"fixed_count,omitempty"`
+	// Fix is what to change, from the finding's recommendation; Through the
+	// direct dependency that brings in the library of a library's line.
+	Fix     string `json:"fix,omitempty"`
+	Through string `json:"through,omitempty"`
 }
 
 // exceptionNote starts what a line says about an exception that matches
@@ -686,6 +690,10 @@ func Evaluate(in GateInput) GateVerdict {
 		}
 		base := GateReason{FindingID: f.ID.String(), Fingerprint: f.Fingerprint, Title: f.Title, Severity: f.Severity,
 			RuleID: f.RuleID, File: f.FilePath, Line: f.StartLine, PreExisting: !isNew, SecretType: f.SecretType}
+		// A secret says so on its line also when its kind is not known.
+		if f.IsSecret() && base.SecretType == "" {
+			base.SecretType = genericSecret
+		}
 		if in.FindingURL != nil && !f.ID.IsZero() {
 			base.URL = in.FindingURL(f.ID)
 		}
@@ -696,9 +704,9 @@ func Evaluate(in GateInput) GateVerdict {
 			lines = append(lines, findingLine{r: r, f: f})
 		}
 		note := func(r GateReason) { lines = append(lines, findingLine{r: r, f: f}) }
-		// A secret in the code fails whatever its age and severity, unless it
-		// is known to be dead or only a heuristic rule matched it (SecretPages):
-		// those follow the policy like any finding.
+		// A secret in the code fails whatever its age and severity, unless only
+		// a heuristic rule matched it (SecretPages): that one follows the policy
+		// like any finding.
 		if f.SecretPages() {
 			// A new secret always blocks. One already open on the baseline
 			// branch blocks the default branch, and is a note on any other

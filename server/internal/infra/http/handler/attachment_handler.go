@@ -790,7 +790,7 @@ func (h *AttachmentHandler) UpdateStorageConfig(w http.ResponseWriter, r *http.R
 		existing = nil
 	}
 
-	cfg, err := tenantStorageConfigFromRequest(attachment.StorageConfig{
+	cfg, err := tenantStorageConfigFromRequest(r.Context(), attachment.StorageConfig{
 		Provider:  req.Provider,
 		Bucket:    req.Bucket,
 		Region:    req.Region,
@@ -844,7 +844,7 @@ func sameStorageLocation(a, b attachment.StorageConfig) bool {
 // server (base_path), and a custom endpoint must pass the SSRF guard. Blank
 // keys on an edit of the same cloud provider keep the stored keys, since the
 // settings page never echoes them back.
-func tenantStorageConfigFromRequest(req attachment.StorageConfig, existing *attachment.StorageConfig) (attachment.StorageConfig, error) {
+func tenantStorageConfigFromRequest(ctx context.Context, req attachment.StorageConfig, existing *attachment.StorageConfig) (attachment.StorageConfig, error) {
 	if req.Provider == attachment.ProviderLocal {
 		if req.BasePath != "" {
 			return attachment.StorageConfig{}, req.ValidateTenantChoice()
@@ -861,7 +861,7 @@ func tenantStorageConfigFromRequest(req attachment.StorageConfig, existing *atta
 		return attachment.StorageConfig{}, err
 	}
 	if req.Endpoint != "" {
-		if _, err := httpsec.ValidateURL(req.Endpoint); err != nil {
+		if _, err := httpsec.CheckDestination(ctx, req.Endpoint, httpsec.ForClass(httpsec.ClassOther)); err != nil {
 			return attachment.StorageConfig{}, fmt.Errorf("endpoint is not allowed: it does not resolve, or resolves to an address this server may not contact")
 		}
 	}

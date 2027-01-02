@@ -139,6 +139,10 @@ func newAdminPlatformSettingsHandler(repos *Repositories, svc *Services, approva
 	h.SecondApproval = svc.SecondApproval
 	h.ScopeNames = svc.ScopeNames
 	h.PrivateDestinations = svc.PrivateDestinations
+	h.TenableConnector, h.TenableAudit, h.PlatformChanges = svc.BundledConnector, svc.SettingRecorder, svc.PlatformChanges
+	if repos.Integration != nil {
+		h.TenableIntegrations = repos.Integration
+	}
 	h.OutboundProxy = svc.OutboundProxy
 	h.VulnFeedSources = svc.VulnFeedSources
 	h.FeedLimits = svc.FeedLimits

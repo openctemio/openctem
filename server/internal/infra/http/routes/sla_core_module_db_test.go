@@ -98,7 +98,7 @@ func TestSLAPolicyRoutes_AnswerWhateverTheModuleState(t *testing.T) {
 			router := infrahttp.NewChiRouter()
 			// A nil service panics once the gates let the request through,
 			// which is how "reached the handler" is observed.
-			registerSLARoutes(router, handler.NewSLAHandler(nil, nil, logger.NewNop()), as, nil)
+			registerSLARoutes(router, handler.NewSLAHandler(nil, nil, logger.NewNop()), nil, as, nil)
 			gate := middleware.NewModuleGate(modules, 0)
 			if !gate.IsEnabled(ctx, tenant, moduledom.ModuleSLA) {
 				t.Fatalf("module gate reports sla off for %s", name)

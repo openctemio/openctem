@@ -22,6 +22,10 @@
     - report_fix
     - withdraw_request
     - update_findings
+    - undo_change
+    - request_retest
+    - mark_duplicate
+    - request_severity
   jobs:
     - ApprovalExpirationController
     # Ends AI worker runs past their deadline whatever the ai_triage
@@ -35,8 +39,11 @@
     - WorkEmailController
     - FindingPriorityController
     - FindingPriorityReconcileController
+    # Lists findings only an idle tool still sees on Ready to close.
+    - IdleToolClosureController
     - PriorityAuditRetentionController
     - EvidenceRetentionController
+    - FindingTextChecksController
     - AttachmentRetentionController
     - AttachmentScanController
     - ReportFileMigrationController
@@ -53,3 +60,4 @@
     - VulnFeedImportController
     - FeedRelayController
     - VEXStatementExpiryController
+    - StoredFindingScreenController

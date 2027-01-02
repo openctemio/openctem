@@ -36,6 +36,7 @@ merges:
 |---|---|
 | Text | `title`, `description`, `snippet`, `recommendation`, `message` |
 | Rating | `severity` (normalized), `cvss_score`, `cvss_vector` |
+| Weakness | `cwe_ids`, `owasp_ids`: the latest non-empty list; `{}` is a source that reported none, NULL a row from before the columns |
 | Type | `type_details` (the source's typed details document) |
 | Native identity | `native_vuln_id`, `native_scheme`, `source_meta` (native family, vendor severity, status, detection type, credentialed, lifecycle, solution) |
 | Scores and ids | `scores`, `vulnerability_ids` |
@@ -43,7 +44,11 @@ merges:
 
 and `tool_version`, `first_seen_at`, `last_seen_at` (the source's own
 observation time, a file's scan end for an upload; the number of reports is in [finding sightings](finding-sightings.md)),
-`clipped` (a value was cut to its cap) and `backfilled`.
+`clipped` (a value was cut to its cap) and `backfilled`. `stale_at` and
+`stale_reason` say since when the source no longer sees the finding; the next
+report of the source clears them. A finding closes by absence only when no
+tool sees it any more ([finding closure](finding-closure.md), "A finding
+several tools report").
 
 **Per source, the newest wins; an empty value never erases.** A repeat of the
 same source replaces each value it carries when its observation is not older
@@ -87,11 +92,22 @@ re-sighting).
    two versions of one package on one asset fall into different segments, the
    link follows the segment applied last and can move on every import.
 
+**What a person decided stands above all three.** `findings.detail_origins`
+holds, for the CVE, the CVSS score, the CWEs and the OWASP categories, whether a
+person or a scanner set the value, who and when. A report never replaces a
+person's value, also not one the person emptied, and a CWE or OWASP category a
+person removed does not come back; the report's own values stay in its source
+record. A value set before the marks existed is judged by the finding's
+timeline, read once for each batch and only for findings the report would
+change. The first time a source replaces a score nobody marked, the timeline
+gets one entry with the old and the new score
+([spec](../specs/person-values-survive-scan.md)).
+
 Rules 1 and 2 cover title, description, snippet, recommendation, message,
 `native_vuln_id`, `native_scheme`, `source_meta`, `scores`,
 `vulnerability_ids`, `source_extra` and `location_key`. The comparison of tool
-names ignores case. A finding without a tool (entered by a person) has no
-primary tool: every sighting only fills.
+names ignores case. A finding a person entered (a person's source, or created
+through the API) has no primary tool: every sighting only fills.
 
 The recommendation has one more rule. Advice that is the rule's own text for
 every match (`remediation.from_rule`, a SARIF rule's `help`) never replaces
@@ -159,7 +175,9 @@ comparison.
 The finding page's "Reported by N sources" section
 (`web/src/features/findings/components/detail/finding-source-records.tsx`)
 shows the differences side by side, one column per source, and each source's
-values below, folded.
+values below, folded. Once a source no longer sees the finding
+(`not_seen_since`), it says so and since when, and the others say "Still
+seen".
 
 ## Merges
 
@@ -168,7 +186,9 @@ loser's records to the survivor (`findingMergeRefs`). When both have a record
 of the same source, the two are folded into the survivor's row first
 (`foldLoserSourceRecords`): the earlier first seen, the later last seen, the
 values of the newer record with the older one's filling what it leaves empty.
-Nothing a source said is lost by a merge.
+Nothing a source said is lost by a merge. What a person set on the merged
+finding moves to the survivor where nobody decided there; otherwise the
+survivor's timeline names it.
 
 ## Tenant isolation and threat model
 
@@ -195,6 +215,12 @@ most recent sighting (`finding_sightings`), marked `backfilled` ("From earlier
 records"). The row's values may mix earlier sources; that is why they are
 marked. Findings without a sighting (entered by a person) get none.
 
+Closing a finding does not need the command. When a second tool reports an
+open finding that has no record, the ingest first writes a record of the tool
+that saw it before (its last sighting, else the finding's own tool), marked
+`backfilled` and without values, so that tool still counts
+([spec](../specs/closing-with-several-tools.md), R14).
+
 - dry run by default: it reports per tenant and channel what it would create;
   `-apply` writes, in batches of `-batch` findings (default 500), one short
   transaction each, `ON CONFLICT DO NOTHING`, so it can run on a live system
@@ -215,6 +241,8 @@ last.
   is primary per field).
 - Filters on source values ("vendor severity differs").
 - Export of the per-source records.
+- Showing the CWEs and OWASP categories of each source (stored, not yet in the
+  read), and a scanner's corrected CWE replacing only its own earlier one.
 - Showing each source's type details document (stored, not yet in the read).
 - Records for findings the platform's version matcher creates (it books
   sightings but builds no report).

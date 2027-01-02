@@ -16,6 +16,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/pagination"
+	"github.com/openctemio/openctem/server/pkg/safetext"
 )
 
 // PriorityClassificationService orchestrates finding priority classification.
@@ -32,6 +33,8 @@ type PriorityClassificationService struct {
 	ruleRepo      PriorityRuleRepository
 	auditRepo     PriorityAuditRepository
 	controlLookup CompensatingControlLookup // optional, may be nil
+	// loweringDates says until when a control may still lower a class.
+	loweringDates ControlLoweringDates
 	// businessContext resolves per-asset business-unit / business-service
 	// criticality so an asset's EFFECTIVE criticality can be raised to the most
 	// critical of {own, its BU, the services it powers} — CTEM's business
@@ -313,6 +316,9 @@ type PriorityChangeEvent struct {
 	Source        string // "auto" | "rule" | "sweep" | "manual"
 	RuleID        *shared.ID
 	At            time.Time
+	// Burst marks an escalation past the flood budget: it is told as part
+	// of a summary, never on its own.
+	Burst bool
 }
 
 // PriorityChangePublisher delivers priority-change events to downstream
@@ -428,8 +434,10 @@ func (s *PriorityClassificationService) ClassifyFinding(
 		pctx.AttributionUnconfirmed = s.unconfirmedAssets(ctx, tenantID, []shared.ID{assetEntity.ID()})[assetEntity.ID()]
 	}
 
-	// Compensating controls on the finding's asset suppress P1 / force P2.
+	// A compensating control on the finding's asset; it lowers the class only
+	// during the organization's notice period.
 	s.applyControlProtection(ctx, tenantID, finding.AssetID(), &pctx)
+	allowControlLowering(&pctx, finding, pctx.IsProtected && s.controlsMayLower(ctx, tenantID))
 
 	// Part 2: persist the derived attacker-reachability onto the finding so the
 	// is_reachable column stops lying (always-false). Fail-safe inside.
@@ -460,6 +468,9 @@ func (s *PriorityClassificationService) ClassifyFinding(
 	// Explainability: record that a business unit / service raised the asset's
 	// effective criticality, so the classification reason is auditable.
 	classification.Reason = explainReason(classification, pctx, critReason)
+	// The caps of a version match come before the class is stored, audited
+	// or announced.
+	classification = vulnerability.CapVersionMatch(finding, classification)
 
 	// Apply classification
 	previousClass := finding.PriorityClass()
@@ -590,6 +601,11 @@ func (s *PriorityClassificationService) publishIfChanged(
 		// summary, critical then, stands for all of them.
 		return
 	}
+	if scoring.ControlRuleFrom(ctx) {
+		// Controls stopped lowering: one summary for the organization, no
+		// event per finding, not even for a move into P0.
+		return
+	}
 	if changeEventsCoalesced(ctx) && c.Class != vulnerability.PriorityP0 {
 		// A recompute caused by a scoring change: the worker sends one
 		// summary for the whole change instead of one event per finding.
@@ -598,30 +614,28 @@ func (s *PriorityClassificationService) publishIfChanged(
 		return
 	}
 
-	// anti-flap — when the tenant has burned its rolling budget at
-	// the protected class we RECORD the classification (already done
-	// above) but SKIP the fan-out event, so Jira/outbox/notifications
-	// don't drown in a scanner-induced flood. Classes below the
-	// protected one are never throttled.
+	// Anti-flood: past the organization's rolling budget at the protected
+	// class the event is still published, marked so that it is told in a
+	// summary instead of on its own. Classes below the protected one are
+	// never throttled.
+	burst := false
 	if s.priorityFloodGuard != nil {
 		shouldFanOut, err := s.priorityFloodGuard.ShouldFanOut(ctx, tenantID, c.Class)
-		if err != nil {
-			if errors.Is(err, ErrPriorityFloodSuppressed) {
-				s.logger.Warn("priority_changed fan-out suppressed by flood guard",
-					"tenant_id", tenantID.String(),
-					"finding_id", findingID.String(),
-					"class", string(c.Class),
-					"budget_usage", s.priorityFloodGuard.CurrentUsage(tenantID),
-				)
-				return
-			}
+		switch {
+		case errors.Is(err, ErrPriorityFloodSuppressed):
+			burst = true
+			s.logger.Debug("priority_changed over the flood budget; summarized",
+				"tenant_id", tenantID.String(),
+				"finding_id", findingID.String(),
+				"class", string(c.Class),
+			)
+		case err != nil:
 			// Any other error (ctx cancelled) → don't publish, but let
 			// caller see via log. Classification is already recorded.
 			s.logger.Warn("priority flood guard error; skipping publish",
 				"finding_id", findingID, "error", err)
 			return
-		}
-		if !shouldFanOut {
+		case !shouldFanOut:
 			return
 		}
 	}
@@ -635,13 +649,14 @@ func (s *PriorityClassificationService) publishIfChanged(
 		Source:        c.Source,
 		RuleID:        c.RuleID,
 		At:            time.Now().UTC(),
+		Burst:         burst,
 	}
 	if err := s.changePublisher.Publish(ctx, ev); err != nil {
 		s.logger.Warn("publish priority_changed failed", "finding_id", findingID, "error", err)
 		// Refund the slot so a transient publish failure doesn't
 		// permanently burn budget. On retry the caller should re-run
 		// classification → ShouldFanOut → Publish.
-		if s.priorityFloodGuard != nil && c.Class == vulnerability.PriorityP0 {
+		if s.priorityFloodGuard != nil && !burst && c.Class == vulnerability.PriorityP0 {
 			s.priorityFloodGuard.Refund(tenantID)
 		}
 	}
@@ -699,6 +714,7 @@ func (s *PriorityClassificationService) EnrichAndClassifyQuietly(
 		classification := classifyContext(rules, fc.pctx)
 		// Explainability: record a BU / service criticality bump on the reason.
 		classification.Reason = explainReason(classification, fc.pctx, fc.critReason)
+		classification = vulnerability.CapVersionMatch(f, classification)
 
 		previousClass := f.PriorityClass()
 		f.SetPriorityClassification(classification.Class, classification.Reason)
@@ -890,6 +906,9 @@ func (s *PriorityClassificationService) enrichAndContextualize(
 	}
 	unconfirmed := s.unconfirmedAssets(ctx, tenantID, attrAssetIDs)
 
+	// Read once for the batch, and only when a control covers one of them.
+	mayLower := len(controlReduction) > 0 && s.controlsMayLower(ctx, tenantID)
+
 	contexts = make([]findingContext, 0, len(findings))
 	for _, f := range findings {
 		// Enrich with EPSS.
@@ -935,6 +954,7 @@ func (s *PriorityClassificationService) enrichAndContextualize(
 		// Same rule as applyControlProtection, fed from the batch map above so
 		// the sweep stays one query for the whole batch instead of per finding.
 		setControlProtection(&pctx, controlReduction[f.AssetID()])
+		allowControlLowering(&pctx, f, mayLower)
 		// Part 2: persist derived reachability so is_reachable reflects reality.
 		persistReachability(f, pctx, reachable, a)
 
@@ -1334,7 +1354,7 @@ func (s *PriorityClassificationService) tallyDryRun(result *DryRunResult, fc fin
 	matched := draft.Matches(fc.pctx)
 	if matched {
 		result.Matched++
-		c := ruleClassification(draft, fc.pctx, false).Class
+		c := vulnerability.CapVersionMatch(f, ruleClassification(draft, fc.pctx, false)).Class
 		wouldBe = string(c)
 		if fc.pctx.HasExploitationEvidence() && (draftClass == vulnerability.PriorityP2 || draftClass == vulnerability.PriorityP3) {
 			result.Floored++
@@ -1342,7 +1362,7 @@ func (s *PriorityClassificationService) tallyDryRun(result *DryRunResult, fc fin
 	}
 	released := rules.saved != nil && !matched && rules.saved.Matches(fc.pctx)
 	if rules.after != nil && (matched || released) {
-		wouldBe = string(classifyContext(rules.after, fc.pctx).Class)
+		wouldBe = string(vulnerability.CapVersionMatch(f, classifyContext(rules.after, fc.pctx)).Class)
 	}
 	result.Distribution[wouldBe]++
 	// A match already at the would-be class changes nothing: it is not
@@ -1357,7 +1377,7 @@ func (s *PriorityClassificationService) tallyDryRun(result *DryRunResult, fc fin
 	if changed && len(result.Sample) < sampleSize {
 		result.Sample = append(result.Sample, DryRunSample{
 			FindingID:    f.ID().String(),
-			Title:        f.Title(),
+			Title:        safetext.RedactSecrets(f.Title()),
 			Severity:     string(f.Severity()),
 			CurrentClass: current,
 			WouldBeClass: wouldBe,
@@ -1373,5 +1393,5 @@ func (s *PriorityClassificationService) currentClass(f *vulnerability.Finding, p
 	if pc := f.PriorityClass(); pc != nil {
 		return string(*pc)
 	}
-	return string(vulnerability.ClassifyPriority(pctx).Class)
+	return string(vulnerability.CapVersionMatch(f, vulnerability.ClassifyPriority(pctx)).Class)
 }

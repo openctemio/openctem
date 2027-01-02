@@ -1398,3 +1398,37 @@ func dateString(t *time.Time) string {
 	}
 	return t.UTC().Format(time.RFC3339)
 }
+
+// CampaignAccess is what the caller may do with one campaign.
+type CampaignAccess struct {
+	Campaign   *remediation.Campaign
+	Restricted bool
+	Visible    bool
+	Editable   bool
+}
+
+// Access loads a campaign with the caller's rights on it. Unlike the reads it
+// also returns a campaign the caller may not see: work assigned to a person
+// stays theirs, and the caller of this method decides what else to show.
+func (s *RemediationCampaignService) Access(ctx context.Context, tenantID, campaignID shared.ID) (CampaignAccess, error) {
+	c, err := s.repo.GetByID(ctx, tenantID, campaignID)
+	if err != nil {
+		return CampaignAccess{}, err
+	}
+	v, err := s.viewer(ctx, tenantID)
+	if err != nil {
+		return CampaignAccess{}, err
+	}
+	out := CampaignAccess{Campaign: c, Restricted: v.Restricted(), Visible: true}
+	if v.Restricted() {
+		if out.Visible, err = s.repo.Visible(ctx, tenantID, campaignID, v); err != nil {
+			return CampaignAccess{}, err
+		}
+	}
+	if out.Visible {
+		if out.Editable, err = s.canEdit(ctx, c, v); err != nil {
+			return CampaignAccess{}, err
+		}
+	}
+	return out, nil
+}

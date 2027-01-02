@@ -7,6 +7,11 @@
 | Architecture | [validation-engine.md](../architecture/validation-engine.md), [priority-explainability.md](../architecture/priority-explainability.md), [finding-severity-override.md](../architecture/finding-severity-override.md), [finding-evidence.md](../architecture/finding-evidence.md) |
 | Related | RFC-011 (validation dispatch), RFC-011.2 (confirm-or-downgrade loop), RFC-111 (approval policy), RFC-153 (exploration), RFC-156 (cycle close, comparison and report) |
 
+> Note: compensating controls no longer lower finding priority
+> ([compensating controls and priority](../specs/compensating-controls-and-priority.md)).
+> Where this design speaks of a step shared with a compensating control, only
+> the step of this design remains.
+
 ## 1. Problem
 
 The Validation stage of a CTEM cycle asks whether an exposure can actually be

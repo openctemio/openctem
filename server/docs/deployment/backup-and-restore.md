@@ -54,6 +54,10 @@ sequenceDiagram
     B->>B: compose up -d (migrate runs for an older dump)
 ```
 
+The bundled database's `pg_dump`, `pg_restore` and `psql` calls of this script
+are left out of the slow-statement log
+([database log](docker.md#database-log)).
+
 ### A database outside the compose file
 
 `backup.sh` uses the database the installation uses. When `DB_HOST` names one
@@ -342,6 +346,11 @@ volume it is a plain restore. On a new host: install the stack, put the same `ba
 credentials; both come from the [recovery kit](recovery-kit.md#restore-on-a-new-host), or
 `.env` from `backup.sh`'s `env.tar.gz`), then run the three commands above.
 PostgreSQL replays WAL to the end of the archive on start.
+
+With another `APP_ENCRYPTION_KEY` the server starts, but a saved proxy password
+cannot be read: connections through that proxy are held, not sent directly
+([outbound requests](../architecture/outbound-requests.md)). Enter the password
+again in the console under System > Outbound connections.
 
 ### Point in time (undo a bad delete or migration)
 

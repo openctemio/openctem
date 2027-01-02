@@ -1,6 +1,7 @@
 import type { LucideIcon } from 'lucide-react'
 import { AlertTriangle, Clock, CheckCircle2 } from 'lucide-react'
 import type { Translate } from '@/lib/server-text'
+import { getOrgTimeZone } from './org-time-zone'
 import { SLA_STATE_CLASS } from '@/lib/sla-colors'
 import { SLA_STATUS_LABELS, type SLAStatus } from '@/features/repositories/types/repository.types'
 
@@ -60,7 +61,8 @@ export function isBreach(status?: string | null): boolean {
 
 /**
  * The time left to an SLA deadline, or past it: whole hours under two days
- * (a deadline this close is counted in hours), whole days beyond. Null when
+ * (a deadline this close is counted in hours), calendar days of the
+ * organization's time zone beyond. Null when
  * the deadline is missing or invalid. This is the one rule for the days of a
  * deadline: a list, a finding's page and an answer show the same number.
  */
@@ -70,7 +72,11 @@ export interface SlaCountdown {
   count: number
 }
 
-export function slaCountdown(deadline?: string | null, now = Date.now()): SlaCountdown | null {
+export function slaCountdown(
+  deadline?: string | null,
+  now = Date.now(),
+  timeZone = getOrgTimeZone()
+): SlaCountdown | null {
   if (!deadline) return null
   const at = new Date(deadline).getTime()
   if (isNaN(at)) return null
@@ -78,7 +84,21 @@ export function slaCountdown(deadline?: string | null, now = Date.now()): SlaCou
   const overdue = ms < 0
   const hours = Math.abs(ms) / 3_600_000
   if (hours < 48) return { overdue, unit: 'hours', count: Math.max(1, Math.floor(hours)) }
-  return { overdue, unit: 'days', count: Math.floor(hours / 24) }
+  const count = timeZone
+    ? Math.abs(calendarDay(at, timeZone) - calendarDay(now, timeZone))
+    : Math.floor(hours / 24)
+  return { overdue, unit: 'days', count }
+}
+
+/** The day an instant falls on in a time zone, as a number of days. */
+function calendarDay(instant: number, timeZone: string): number {
+  const date = new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(instant)
+  return Math.round(Date.parse(`${date}T00:00:00Z`) / 86_400_000)
 }
 
 /** The largest count an SLA countdown shows; more reads "999+". */

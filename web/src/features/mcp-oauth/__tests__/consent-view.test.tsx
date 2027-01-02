@@ -175,9 +175,9 @@ describe('ConsentView', () => {
     it('says that reading only takes no work, and lists that work at the other levels', async () => {
       serve({ access_levels: levels, access_level: 'all', work: { agreed: true } })
       render(<ConsentView requestId={REQUEST_ID} />)
-      expect(await screen.findByText('Take work you give, report back')).toBeInTheDocument()
+      expect(await screen.findByText('Give work to own AI app')).toBeInTheDocument()
       fireEvent.click(screen.getByRole('radio', { name: 'Read only' }))
-      expect(screen.queryByText('Take work you give, report back')).toBeNull()
+      expect(screen.queryByText('Give work to own AI app')).toBeNull()
       expect(screen.getByText(/takes no work/)).toBeInTheDocument()
     })
 
@@ -189,7 +189,7 @@ describe('ConsentView', () => {
         work: { agreed: true },
       })
       render(<ConsentView requestId={REQUEST_ID} />)
-      expect(await screen.findAllByText('Take work you give, report back')).toHaveLength(1)
+      expect(await screen.findAllByText('Give work to own AI app')).toHaveLength(1)
       expect(screen.queryByText('(not allowed by your organization)')).toBeNull()
     })
 
@@ -772,7 +772,7 @@ describe('ConsentView', () => {
       'vi',
       'mcp:findings.work',
       'Xử lý phát hiện thay bạn',
-      'Xác nhận, giao, đổi mức độ, tạo tác vụ, xin kiểm tra lại.',
+      'Xác nhận, giao, đổi mức độ, tạo công việc khắc phục, xin kiểm tra lại.',
     ],
     [
       'vi',
@@ -825,25 +825,57 @@ describe('ConsentView', () => {
     return body ? JSON.parse(body as string) : undefined
   }
 
-  it('says changes run at once, and offers to be asked, unticked', async () => {
+  const askBox = () => screen.getByRole('checkbox', { name: 'Ask me before each change' })
+
+  it('says changes run at once, offers to be asked unticked, and says so when allowed', async () => {
     await showWith({ changes: 'at_once' })
     expect(screen.getByText('It makes changes at once, in your name.')).toBeInTheDocument()
-    expect(screen.getByRole('checkbox', { name: 'Ask me before each change' })).not.toBeChecked()
-    expect((await approvedBody())?.ask_before_changes).toBeUndefined()
+    expect(askBox()).not.toBeChecked()
+    expect((await approvedBody())?.ask_before_changes).toBe(false)
   })
 
   it('sends the choice to be asked before each change', async () => {
     await showWith({ changes: 'at_once' })
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Ask me before each change' }))
+    fireEvent.click(askBox())
     expect((await approvedBody())?.ask_before_changes).toBe(true)
   })
 
-  it('keeps a choice made before, which only Connected applications ends', async () => {
+  it('ticks the box as the last connection was, and lets the person clear it', async () => {
     await showWith({ changes: 'at_once', asks_already: true })
-    const box = screen.getByRole('checkbox', { name: 'Ask me before each change' })
-    expect(box).toBeChecked()
-    expect(box).toBeDisabled()
-    expect(screen.getByText(/You switched this on before/)).toBeInTheDocument()
+    expect(askBox()).toBeChecked()
+    expect(askBox()).toBeEnabled()
+    expect(screen.getByText(/you chose this for your last connection/)).toBeInTheDocument()
+    fireEvent.click(askBox())
+    expect(askBox()).not.toBeChecked()
+    // The note says why the box is on, so it goes when the box is cleared.
+    expect(screen.queryByText(/you chose this for your last connection/)).toBeNull()
+    expect((await approvedBody())?.ask_before_changes).toBe(false)
+  })
+
+  const AT_ONCE = 'It makes changes at once, in your name.'
+  const ASKS = 'It asks you before each change.'
+
+  it('warns that it asks while the box starts ticked', async () => {
+    await showWith({ changes: 'at_once', asks_already: true })
+    expect(screen.getByText(ASKS)).toBeInTheDocument()
+    expect(screen.queryByText(AT_ONCE)).toBeNull()
+  })
+
+  it('warns as the box is now, each time it is ticked or cleared', async () => {
+    await showWith({ changes: 'at_once' })
+    expect(screen.getByText(AT_ONCE)).toBeInTheDocument()
+    expect(screen.queryByText(ASKS)).toBeNull()
+    fireEvent.click(askBox())
+    expect(screen.getByText(ASKS)).toBeInTheDocument()
+    expect(screen.queryByText(AT_ONCE)).toBeNull()
+    fireEvent.click(askBox())
+    expect(screen.getByText(AT_ONCE)).toBeInTheDocument()
+    expect(screen.queryByText(ASKS)).toBeNull()
+  })
+
+  it('keeps the box as the last connection was when it is left alone', async () => {
+    await showWith({ changes: 'at_once', asks_already: true })
+    expect((await approvedBody())?.ask_before_changes).toBe(true)
   })
 
   it.each([
@@ -852,33 +884,74 @@ describe('ConsentView', () => {
     // Not said by the server: nothing is promised.
     [undefined, 'Your organization lets AI applications only read for now.'],
   ])('has nothing to choose when the organization says %s', async (changes, says) => {
-    await showWith({ changes })
+    // A last choice to be asked changes nothing where the organization decides.
+    await showWith({ changes, asks_already: true })
     expect(screen.getByText(says)).toBeInTheDocument()
+    expect(screen.queryByText('It asks you before each change.')).toBeNull()
     expect(screen.queryByText('It makes changes at once, in your name.')).toBeNull()
     expect(screen.queryByRole('checkbox', { name: 'Ask me before each change' })).toBeNull()
+    // No box, nothing said: the server keeps the last choice.
+    expect((await approvedBody())?.ask_before_changes).toBeUndefined()
   })
 
   it.each([
-    ['en', 'Add comments to findings'],
-    ['vi', 'Thêm bình luận vào phát hiện'],
-  ] as const)('names the comment scope without promising a question (%s)', async (locale, name) => {
-    const comment = {
-      scope: 'mcp:findings.comment',
-      title: 'x',
-      write: true,
-      granted: true,
-      not_allowed: false,
+    ['en', 'mcp:findings.comment', 'Add comments to findings'],
+    ['vi', 'mcp:findings.comment', 'Thêm bình luận vào phát hiện'],
+  ] as const)(
+    'names what is asked for without promising a question (%s, %s)',
+    async (locale, scope, name) => {
+      const line = {
+        scope,
+        title: 'x',
+        write: true,
+        granted: true,
+        not_allowed: false,
+      }
+      fetchFn.mockImplementationOnce(
+        async () => new Response(JSON.stringify({ ...consent, scopes: [line] }), { status: 200 })
+      )
+      render(
+        <I18nProvider locale={locale}>
+          <ConsentView requestId={REQUEST_ID} />
+        </I18nProvider>
+      )
+      expect(await screen.findByText(name)).toBeInTheDocument()
     }
-    fetchFn.mockImplementationOnce(
-      async () => new Response(JSON.stringify({ ...consent, scopes: [comment] }), { status: 200 })
-    )
-    render(
-      <I18nProvider locale={locale}>
-        <ConsentView requestId={REQUEST_ID} />
-      </I18nProvider>
-    )
-    expect(await screen.findByText(name)).toBeInTheDocument()
-  })
+  )
+
+  it.each([
+    [
+      'en',
+      'Propose false positives and accepted risks',
+      'It can also withdraw your own proposals.',
+    ],
+    [
+      'vi',
+      'Đề xuất dương tính giả và chấp nhận rủi ro',
+      'Ứng dụng cũng rút lại được đề xuất của chính bạn.',
+    ],
+  ] as const)(
+    'names the propose scope and the withdrawal without promising who decides (%s)',
+    async (locale, name, withdrawal) => {
+      const propose = {
+        scope: 'mcp:findings.propose',
+        title: 'x',
+        write: true,
+        granted: true,
+        not_allowed: false,
+      }
+      fetchFn.mockImplementationOnce(
+        async () => new Response(JSON.stringify({ ...consent, scopes: [propose] }), { status: 200 })
+      )
+      render(
+        <I18nProvider locale={locale}>
+          <ConsentView requestId={REQUEST_ID} />
+        </I18nProvider>
+      )
+      expect(await screen.findByText(name)).toBeInTheDocument()
+      expect(screen.getByText(withdrawal)).toBeInTheDocument()
+    }
+  )
 
   it('says nothing more about a scope that is not granted', async () => {
     const no = (scope: string) => ({

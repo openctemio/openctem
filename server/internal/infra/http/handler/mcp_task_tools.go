@@ -37,7 +37,7 @@ func (h *MCPHandler) buildTaskTools() []mcpTool {
 			Name: "list_tasks",
 			Description: "List remediation tasks (work to fix one or more findings), soonest deadline first: the user's own and their " +
 				"groups' by default, assignee=all for every task they may see. Open ones by default. Counts cover the findings " +
-				"the user may see; hidden_findings says how many they may not. Paged." + mcpUntrustedHint,
+				"the user may see; hidden_findings counts the others. Paged." + mcpUntrustedHint,
 			InputSchema: json.RawMessage(`{"type":"object","properties":{` +
 				`"assignee":{"type":"string","enum":["me","all"],"description":"me (default: yours and your groups') or all"},` +
 				`"state":{"type":"string","description":"open (default: every unfinished state), all, or a comma list of in_progress|verifying|on_hold|done|closed_unverified|canceled|archived"},` +
@@ -59,12 +59,13 @@ func (h *MCPHandler) buildTaskTools() []mcpTool {
 		},
 		{
 			Name: "get_status",
-			Description: "What became of something you asked for: kind=request with the approval_id of a proposed status (pending, " +
-				"approved, rejected, canceled, expired), or kind=confirmation with a confirmation_id (pending, denied, expired, running, " +
-				"or used: it was carried out, see result). Wait at least poll_after_seconds before asking again.",
+			Description: "What became of something you asked for. kind=request: id is the approval_id of a proposed status. " +
+				"kind=confirmation: id is a confirmation_id (used: it was carried out, see result). kind=retest: ids are the retest_id " +
+				"of re-checks (running, fixed, still_there, could_not_check). Wait poll_after_seconds before asking again.",
 			InputSchema: json.RawMessage(`{"type":"object","properties":{` +
-				`"kind":{"type":"string","enum":["request","confirmation"]},` +
-				`"id":{"type":"string","format":"uuid","description":"the approval_id or confirmation_id"}},"required":["kind","id"]}`),
+				`"kind":{"type":"string","enum":["request","confirmation","retest"]},` +
+				`"id":{"type":"string","format":"uuid"},` +
+				`"ids":{"type":"array","items":{"type":"string","format":"uuid"},"minItems":1,"maxItems":50}},"required":["kind"]}`),
 			RequiredPerm: string(permission.FindingsRead),
 			call:         h.toolGetStatus,
 		},
@@ -137,7 +138,35 @@ func (h *MCPHandler) toolListTasks(ctx context.Context, tenantID string, raw jso
 	for _, t := range res.Data {
 		rows = append(rows, h.toTaskDTO(t, tenantID))
 	}
+	if err := h.placeTasks(ctx, tid, res.Data, rows); err != nil {
+		return nil, err
+	}
 	return untrustedResult(map[string]any{fieldTasks: rows}, pageMeta(page, res.Total)), nil
+}
+
+// placeTasks adds where each task's work is when the connection may read
+// findings; rows[i] is tasks[i].
+func (h *MCPHandler) placeTasks(ctx context.Context, tenantID shared.ID, tasks []*remediationdom.Task, rows []mcpTaskDTO) error {
+	if len(tasks) == 0 || !middleware.HasPermission(ctx, string(permission.FindingsRead)) {
+		return nil
+	}
+	ids := make([]shared.ID, len(tasks))
+	for i, t := range tasks {
+		ids[i] = t.ID
+	}
+	places, err := h.work.Tasks.Places(ctx, tenantID, ids)
+	if err != nil {
+		return err
+	}
+	for i := range rows {
+		if p, ok := places[ids[i]]; ok {
+			rows[i].Place = toTaskPlaceResp(p)
+			// Whoever writes the scanned file controls the sample-key mark: it
+			// is for people, never for an AI.
+			rows[i].Place.SampleKey = false
+		}
+	}
+	return nil
 }
 
 type mcpTaskFindingDTO struct {
@@ -183,7 +212,11 @@ func (h *MCPHandler) toolGetTask(ctx context.Context, tenantID string, raw json.
 	if err != nil {
 		return nil, err
 	}
-	data := map[string]any{findingPartTask: h.toTaskDTO(t, tenantID)}
+	one := []mcpTaskDTO{h.toTaskDTO(t, tenantID)}
+	if err := h.placeTasks(ctx, tid, []*remediationdom.Task{t}, one); err != nil {
+		return nil, err
+	}
+	data := map[string]any{findingPartTask: one[0]}
 	meta := map[string]any{fieldTaskID: id, "details_available": false, fieldLeftOut: []string{fieldDescription, fieldNotes}}
 	if h.work.Tickets != nil {
 		links, err := h.work.Tickets.TaskLinks(ctx, tid, taskID)
@@ -238,6 +271,7 @@ const (
 const (
 	statusKindRequest      = "request"
 	statusKindConfirmation = "confirmation"
+	statusKindRetest       = "retest"
 	fieldExpiresAt         = "expires_at"
 	fieldPollAfter         = "poll_after_seconds"
 	fieldKind              = "kind"
@@ -248,17 +282,27 @@ const (
 )
 
 type getStatusArgs struct {
-	Kind string `json:"kind"`
-	ID   string `json:"id"`
+	Kind string   `json:"kind"`
+	ID   string   `json:"id"`
+	IDs  []string `json:"ids"`
 }
 
 func (h *MCPHandler) toolGetStatus(ctx context.Context, tenantID string, raw json.RawMessage) (any, error) {
-	id, err := uuidArg(raw, "id")
-	if err != nil {
-		return nil, err
-	}
 	var a getStatusArgs
 	if err := parseToolArgs(raw, &a); err != nil {
+		return nil, err
+	}
+	if a.Kind == statusKindRetest {
+		if a.ID != "" {
+			return nil, toolInputError{"kind retest takes ids, a list of retest_id, not id"}
+		}
+		return h.retestStatus(ctx, tenantID, a.IDs)
+	}
+	if len(a.IDs) > 0 {
+		return nil, toolInputError{"ids is for kind retest; the other kinds take one id"}
+	}
+	id, err := uuidArg(raw, "id")
+	if err != nil {
 		return nil, err
 	}
 	switch a.Kind {
@@ -267,7 +311,7 @@ func (h *MCPHandler) toolGetStatus(ctx context.Context, tenantID string, raw jso
 	case statusKindConfirmation:
 		return h.confirmationStatus(ctx, id)
 	}
-	return nil, toolInputError{"kind must be request or confirmation"}
+	return nil, toolInputError{"kind must be request, confirmation or retest"}
 }
 
 // requestStatus is a decision request of a finding the caller may read; any
@@ -327,5 +371,6 @@ func (h *MCPHandler) confirmationStatus(ctx context.Context, id string) (any, er
 type mcpTaskReader interface {
 	ListTasks(ctx context.Context, in remediationapp.ListTasksInput, page pagination.Pagination) (pagination.Result[*remediationdom.Task], error)
 	GetTask(ctx context.Context, tenantID, taskID shared.ID) (*remediationdom.Task, error)
+	Places(ctx context.Context, tenantID shared.ID, taskIDs []shared.ID) (map[shared.ID]remediationdom.TaskPlace, error)
 	ListMembers(ctx context.Context, tenantID, taskID shared.ID, f remediationdom.MemberFilter, page pagination.Pagination) (pagination.Result[remediationdom.TaskMember], error)
 }

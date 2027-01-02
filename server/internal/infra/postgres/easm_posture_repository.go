@@ -12,12 +12,14 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/lib/pq"
 
 	"github.com/openctemio/openctem/server/pkg/domain/attribution"
+	"github.com/openctemio/openctem/server/pkg/domain/exposure"
 	"github.com/openctemio/openctem/server/pkg/domain/posture"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/filterspec"
@@ -120,20 +122,24 @@ func postureFactsQuery() string {
 	),
 	ev AS (
 		SELECT COALESCE(e.asset_id, '00000000-0000-0000-0000-000000000000'::uuid) AS asset_id,
-		       ` + catCase + ` AS cat, ` + severityPointsSQL("e.severity") + ` AS pts
+		       ` + catCase + ` AS cat, ` + severityPointsSQL("e.severity") + ` AS pts,
+		       (e.severity = 'critical')::int AS crit,
+		       (e.severity = 'high')::int AS high
 		FROM exposure_events e
-		WHERE e.tenant_id = $1 AND e.state = 'active' AND e.event_type = ANY($3)
+		WHERE e.tenant_id = $1 AND e.state IN ` + exposure.OpenStatesSQL + ` AND e.event_type = ANY($3)
 		  AND e.source NOT IN (` + postureBridgedSources + `)
 	),
 	evc AS (
 		SELECT asset_id, cat,
 		       CASE WHEN cat = ` + fmt.Sprint(hij) + ` THEN MAX(pts) ELSE SUM(pts) END AS pts,
 		       CASE WHEN cat = ` + fmt.Sprint(hij) + ` THEN (CASE WHEN MAX(pts) > 0 THEN 1 ELSE 0 END)
-		            ELSE COUNT(*) FILTER (WHERE pts > 0) END AS n
+		            ELSE COUNT(*) FILTER (WHERE pts > 0) END AS n,
+		       SUM(crit) AS crit,
+		       SUM(high) AS high
 		FROM ev GROUP BY asset_id, cat
 	),
 	evp AS (
-		SELECT asset_id, ` + pivot("pts") + `, ` + pivot("n") + ` FROM evc GROUP BY asset_id
+		SELECT asset_id, ` + pivot("pts") + `, ` + pivot("n") + `, ` + pivot("crit") + `, ` + pivot("high") + ` FROM evc GROUP BY asset_id
 	)
 	SELECT s.id, s.name, s.criticality, s.is_crown_jewel, COALESCE(v.pts, 0), COALESCE(v.n, 0), evp.*
 	FROM surface s
@@ -207,7 +213,7 @@ func scanPostureFacts(rows *sql.Rows, total *posture.Sums) ([]postureFact, error
 			f       postureFact
 			crown   bool
 			evAsset sql.NullString
-			ev      [2 * (posture.NumCategories - 1)]sql.NullFloat64
+			ev      [4 * (posture.NumCategories - 1)]sql.NullFloat64
 		)
 		dest := []any{&f.assetID, &f.name, &f.criticality, &crown, &f.points[0], &f.issues[0], &evAsset}
 		for i := range ev {
@@ -219,6 +225,8 @@ func scanPostureFacts(rows *sql.Rows, total *posture.Sums) ([]postureFact, error
 		for i := 1; i < posture.NumCategories; i++ {
 			f.points[i] = ev[i-1].Float64
 			f.issues[i] = int64(ev[posture.NumCategories-1+i-1].Float64)
+			total.Critical[i] += int64(ev[2*(posture.NumCategories-1)+i-1].Float64)
+			total.High[i] += int64(ev[3*(posture.NumCategories-1)+i-1].Float64)
 		}
 		m := posture.Multiplier(f.criticality, crown)
 		f.criticality = posture.EffectiveCriticality(f.criticality, crown)
@@ -281,6 +289,78 @@ func checkPostureWhere(w *filterspec.Where) error {
 		return errors.New("posture filter was not compiled for a tenant")
 	}
 	return nil
+}
+
+// CriticalWhere implements posture.Repository. The counts are summed in SQL:
+// high exposures can be a large part of an estate, so only the items a fix
+// plan can use leave the database.
+func (r *EASMPostureRepository) CriticalWhere(ctx context.Context, tenantID shared.ID, w *filterspec.Where, limit int) (posture.Capping, error) {
+	var out posture.Capping
+	if err := checkPostureWhere(w); err != nil {
+		return out, err
+	}
+	catCase, types := exposureCategorySQL()
+	// Per category number: the item's points and issue columns and how
+	// urgent a point of it is, to order the items for the plan.
+	var points, issues, urgency strings.Builder
+	for i, c := range posture.Categories() {
+		if i == 0 {
+			continue // findings do not hold the grade
+		}
+		fmt.Fprintf(&points, " WHEN %d THEN p.%s", i, posturePointCols[i])
+		fmt.Fprintf(&issues, " WHEN %d THEN p.%s", i, postureIssueCols[i])
+		fmt.Fprintf(&urgency, " WHEN %d THEN %g", i, posture.Urgency(c, 1))
+	}
+	// One row per asset and category (j), grouped after the join so a
+	// reader's data scope narrows the exposures read. High exposures can be
+	// many: only their counts and the most urgent items leave the database.
+	//nolint:gosec // G202: registry SQL and constants; values bound
+	q := fmt.Sprintf(`WITH j AS MATERIALIZED (
+		SELECT p.root_domain, p.criticality, p.asset_id, c.cat, MAX(p.asset_name) AS asset_name,
+			MAX(CASE c.cat%s END) AS pts, MAX(CASE c.cat%s END) AS n,
+			COUNT(*) FILTER (WHERE e.severity = 'critical') AS crit,
+			COUNT(*) FILTER (WHERE e.severity = 'high') AS high
+		FROM exposure_events e
+		CROSS JOIN LATERAL (SELECT %s AS cat OFFSET 0) c
+		JOIN easm_posture_assets p
+			ON p.asset_id = COALESCE(e.asset_id, '00000000-0000-0000-0000-000000000000'::uuid)
+		WHERE e.tenant_id = $%d AND e.severity IN ('critical', 'high') AND e.state IN %s
+		  AND e.event_type = ANY($%d) AND e.source NOT IN (%s) AND `,
+		points.String(), issues.String(), catCase, w.NextArg, exposure.OpenStatesSQL, w.NextArg+1, postureBridgedSources) +
+		w.SQL + ` AND ` + posture.LiveSQL + `
+		GROUP BY p.root_domain, p.criticality, p.asset_id, c.cat
+	)
+	(SELECT true, root_domain, criticality, '', '', cat, 0, 0, SUM(crit), SUM(high)
+		FROM j GROUP BY root_domain, criticality, cat)
+	UNION ALL
+	(SELECT false, root_domain, criticality, asset_id::text, asset_name, cat, pts, n, crit, high
+		FROM j ORDER BY (crit > 0) DESC, (high > 0) DESC, pts * (CASE cat` + urgency.String() + ` END) DESC, asset_id, cat
+		LIMIT $` + strconv.Itoa(w.NextArg+2) + `)`
+	args := append(append([]any(nil), w.Args...), tenantID.String(), pq.Array(types), max(limit, 1))
+	qctx, cancel := context.WithTimeout(ctx, postureReadTimeout)
+	defer cancel()
+	rows, err := r.db.QueryContext(qctx, q, args...)
+	if err != nil {
+		return out, fmt.Errorf("posture critical: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var c posture.CriticalItem
+		var count bool
+		var cat int
+		if err := rows.Scan(&count, &c.RootDomain, &c.Criticality, &c.Item.AssetID, &c.Item.Name, &cat,
+			&c.Item.Points, &c.Item.Issues, &c.Item.Critical, &c.Item.High); err != nil {
+			return posture.Capping{}, fmt.Errorf("scan posture critical: %w", err)
+		}
+		c.Item.Category = posture.Categories()[cat]
+		if count {
+			out.Counts = append(out.Counts, posture.CapCounts{RootDomain: c.RootDomain, Criticality: c.Criticality,
+				Category: c.Item.Category, Critical: c.Item.Critical, High: c.Item.High})
+			continue
+		}
+		out.Items = append(out.Items, c)
+	}
+	return out, rows.Err()
 }
 
 // GroupsWhere implements posture.Repository.

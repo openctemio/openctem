@@ -63,7 +63,9 @@ describe('scoping overview: Start a cycle', () => {
   it('is not the next step without ctem:cycles:write', () => {
     render(<ScopingOverview />)
     expect(screen.queryByText('Start a cycle')).toBeNull()
-    expect(screen.getByText('Scoping is set up')).toBeInTheDocument()
+    // A step was passed over for this reader, so nothing claims the setup is done.
+    expect(screen.queryByText('Scoping is set up')).toBeNull()
+    expect(screen.getByText('Nothing needs you')).toBeInTheDocument()
   })
 
   it('is the next step with ctem:cycles:write', () => {
@@ -81,7 +83,7 @@ describe('scoping overview: Start a cycle', () => {
 
   it('asks for scope first on a new organization', () => {
     summary = base
-    granted = new Set(['ctem:cycles:write'])
+    granted = new Set(['ctem:cycles:write', 'attack_surface:scope:write'])
     render(<ScopingOverview />)
     expect(screen.getByText('Add what you own')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Add' })).toHaveAttribute('href', '/scope')

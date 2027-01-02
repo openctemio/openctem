@@ -15,6 +15,9 @@ vi.mock('@/lib/permissions', () => ({
   Permission: {
     SensorsWrite: 'sensors:write',
     SensorsDelete: 'sensors:delete',
+    SensorsPair: 'sensors:pair',
+    SensorsRevoke: 'sensors:revoke',
+    ScanZonesRead: 'scans:zones:read',
     AuditRead: 'audit:read',
     CommandsRead: 'sensors:commands:read',
   },
@@ -35,14 +38,32 @@ vi.mock('next/dynamic', async () => {
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }))
 const phone = vi.hoisted(() => ({ value: false }))
 vi.mock('@/hooks/use-mobile', () => ({ useIsMobile: () => phone.value }))
-const update = vi.hoisted(() => ({ trigger: vi.fn(async () => ({})) }))
+const update = vi.hoisted(() => ({
+  trigger: vi.fn(async () => ({})),
+  position: vi.fn(async () => ({})),
+}))
+// Technical holds the tool settings, which are cached per tenant.
+vi.mock('@/context/tenant-provider', () => ({
+  useTenant: () => ({ currentTenant: { id: 't1', slug: 'acme', name: 'Acme' } }),
+}))
+
+// jsdom has no element scrolling; "install" scrolls to its box.
+Element.prototype.scrollTo = vi.fn()
+
 vi.mock('@/lib/api/sensor-hooks', () => ({
   SENSOR_REFRESH_MS: 15000,
   useSensor: () => ({ data: undefined }),
   useUpdateSensor: () => ({ trigger: update.trigger, isMutating: false }),
   invalidateSensorsCache: vi.fn(async () => undefined),
+  setSensorPosition: update.position,
   useSensorCommands: () => ({ data: { data: jobs.list }, isLoading: false }),
   useSensorHeartbeatHistory: () => ({ data: undefined }),
+  useSensorManifests: () => ({
+    data: undefined,
+    error: undefined,
+    isLoading: false,
+    mutate: vi.fn(),
+  }),
   useSensorConfigReport: () => ({
     data: {
       state: 'reported',
@@ -86,7 +107,20 @@ vi.mock('../sensor-activity', () => ({
 }))
 vi.mock('../sensor-install-snippets', () => ({
   SensorInstallSnippets: ({ sensorId }: { sensorId: string }) => <p>snippets for {sensorId}</p>,
+  Snippet: ({ text, label }: { text: string; label: string }) => (
+    <div>
+      <code>{text}</code>
+      <button type="button">Copy {label}</button>
+    </div>
+  ),
 }))
+// The dialog has its own tests; here only what the drawer hands it.
+vi.mock('../sensor-repair-dialog', () => ({
+  RepairSensorDialog: ({ open, initialReason }: { open: boolean; initialReason?: string }) =>
+    open ? <p data-testid="repair-stub">reason {initialReason ?? 'none'}</p> : null,
+}))
+const clipboard = vi.hoisted(() => ({ copy: vi.fn(async () => true) }))
+vi.mock('@/lib/clipboard', () => ({ copyToClipboard: clipboard.copy }))
 
 import { SensorDetailSheet } from '../sensor-detail-sheet'
 import { TEST_SENSOR_KEY_PREFIX } from '@/test/sensor-keys'
@@ -193,36 +227,143 @@ function subline(): string {
   return (header.querySelector('[data-slot="meta-line"]') as HTMLElement).textContent ?? ''
 }
 
+const tab = (name: string) => userEvent.click(screen.getByRole('tab', { name }))
+const technical = () => tab('Technical')
+/** Opens one closed box by the start of its title. */
+const unfold = (title: string) =>
+  userEvent.click(screen.getByRole('button', { name: new RegExp(`^${title}`) }))
+const banner = () => screen.getByTestId('sensor-banner')
+const header = () => document.querySelector('[data-slot="detail-header"]') as HTMLElement
+
+/** Silent for two days, in one zone. */
+const offline: Sensor = {
+  ...healthy,
+  status: 'active',
+  health: 'offline',
+  state: 'offline',
+  current_jobs: 0,
+  last_seen_at: new Date(now - 2 * 86400000).toISOString(),
+}
+const zone = { id: 'z1', name: 'DMZ', ranges: [], sensor_ids: ['s1', 's2'] }
+const cloned: Sensor = {
+  ...healthy,
+  auth_kind: 'key_bound',
+  identity_cloned_at: new Date(now - 60000).toISOString(),
+}
+
 describe('SensorDetailSheet', () => {
   beforeEach(() => {
+    jobs.list = []
     perms.granted.clear()
     vi.clearAllMocks()
   })
 
-  it('has four tabs (activity is a panel, not a tab) and the health checklist one click away', async () => {
+  it('has four tabs and opens on Overview, the passing checks one click away', async () => {
     open()
     const dialog = screen.getByRole('dialog')
     expect(
       within(dialog)
         .getAllByRole('tab')
         .map((t) => t.textContent)
-    ).toEqual(['Overview', 'Jobs', 'Manifest', 'Config'])
+    ).toEqual(['Overview', 'Jobs', 'What it may scan', 'Technical'])
+    expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true')
     expect(screen.queryByRole('list', { name: 'Health' })).toBeNull()
-    await userEvent.click(screen.getByRole('button', { name: /Health checks/ }))
+    await userEvent.click(screen.getByRole('button', { name: /\d+ other checks passed/ }))
     const health = screen.getByRole('list', { name: 'Health' })
     expect(within(health).getByText('Heartbeat')).toBeInTheDocument()
-    expect(within(health).getByText(/Expires in 6 days/)).toBeInTheDocument()
     expect(within(health).getByText(/v0.4.2, the latest release/)).toBeInTheDocument()
+    // The two problems are said once, in the callout.
+    expect(within(health).queryByText(/Expires in 6 days/)).toBeNull()
   })
 
-  it('explains a legacy rda_ key next to the key', () => {
+  describe('a paused or removed sensor', () => {
+    const paused: Sensor = {
+      ...healthy,
+      display_state: 'paused',
+      paused_at: new Date(now).toISOString(),
+      paused_until: '2099-11-02T09:00:00Z',
+      paused_by_name: 'Sam Doe',
+      pause_reason: 'Disk swap',
+    }
+    const removed: Sensor = { ...healthy, status: 'revoked', display_state: 'removed' }
+
+    it('says the pause once, in the sentence above the tabs', () => {
+      open({ sensor: paused })
+      expect(banner()).toHaveTextContent(/Paused until .*2099/)
+      expect(banner()).toHaveTextContent('by Sam Doe')
+      expect(within(banner()).getByText('Disk swap')).toBeInTheDocument()
+      expect(screen.getAllByText(/Paused until/)).toHaveLength(1)
+      expect(screen.queryByText('Paused')).toBeNull()
+    })
+
+    it('a pause with no end says only that it is paused', () => {
+      open({ sensor: { ...paused, paused_until: undefined } })
+      expect(banner()).toHaveTextContent('Paused.')
+      expect(banner()).not.toHaveTextContent('until')
+      expect(banner()).toHaveTextContent('by Sam Doe')
+    })
+
+    it('a removed sensor offers nothing to change or repair', async () => {
+      perms.granted.add('sensors:write').add('sensors:delete')
+      open({ sensor: removed })
+      expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull()
+      expect(screen.queryByRole('region', { name: 'Health' })).toBeNull()
+      expect(screen.queryByRole('button', { name: /other checks passed/ })).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Rotate key' })).toBeNull()
+      expect(screen.queryByText(/View only/)).toBeNull()
+      await technical()
+      expect(screen.queryByRole('button', { name: /^Install command/ })).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Set where it stands' })).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Rotate key' })).toBeNull()
+    })
+
+    it('a legacy switched-off sensor says it once and in today\u2019s words', () => {
+      open({ sensor: { ...healthy, status: 'disabled', display_state: 'paused' } })
+      expect(banner()).toHaveTextContent(
+        'Paused. It cannot connect until an administrator resumes it.'
+      )
+      expect(screen.queryByText(/Disabled/)).toBeNull()
+      expect(screen.queryByText('Heartbeat')).toBeNull()
+    })
+  })
+
+  describe('where the sensor stands', () => {
+    it('says Not known for an existing sensor and asks without choosing an answer', async () => {
+      perms.granted.add('sensors:write')
+      open()
+      await technical()
+      expect(screen.getByText('Not known')).toBeInTheDocument()
+      await userEvent.click(screen.getByRole('button', { name: 'Set where it stands' }))
+      const question = await screen.findByRole('radiogroup', {
+        name: 'Where does this sensor stand?',
+      })
+      for (const r of within(question).getAllByRole('radio')) expect(r).not.toBeChecked()
+      const save = screen.getByRole('button', { name: 'Save' })
+      expect(save).toBeDisabled()
+      await userEvent.click(within(question).getByRole('radio', { name: 'Inside the network' }))
+      await userEvent.click(save)
+      expect(update.position).toHaveBeenCalledWith(sensor.id, 'inside')
+    })
+
+    it('shows the answer, and no way to change it without the permission', async () => {
+      open({ sensor: { ...sensor, position: 'outside' } })
+      await technical()
+      expect(screen.getByText('On the internet')).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Set where it stands' })).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Change' })).toBeNull()
+    })
+  })
+
+  it('explains a legacy rda_ key next to the key', async () => {
     open({ sensor: { ...sensor, legacy_key: true } })
+    await technical()
     expect(screen.getByText('legacy key')).toBeInTheDocument()
     expect(screen.getByText(/renews automatically to the new octs_ format/)).toBeInTheDocument()
   })
 
-  it('no legacy note for an octs_ key', () => {
+  it('no legacy note for an octs_ key', async () => {
     open({ sensor: { ...sensor, legacy_key: false } })
+    await technical()
     expect(screen.queryByText('legacy key')).toBeNull()
   })
 
@@ -251,7 +392,7 @@ describe('SensorDetailSheet', () => {
       })
       await userEvent.click(within(callout).getByRole('button', { name: /Refresh content/ }))
       expect(content.refreshSensorContent).toHaveBeenCalledWith('s1')
-      expect(within(callout).getByRole('button', { name: /View activity/ })).toBeInTheDocument()
+      expect(within(callout).queryByRole('button', { name: /View activity/ })).toBeNull()
     })
 
     it('a member does not get Refresh content in the callout', () => {
@@ -272,6 +413,7 @@ describe('SensorDetailSheet', () => {
 
     it('tells a never connected sensor to install, with the install command', async () => {
       open({ sensor: { ...healthy, last_seen_at: undefined, started_at: null } })
+      expect(screen.queryByTestId('sensor-offline-fix')).toBeNull()
       const callout = screen.getByRole('region', { name: 'Health' })
       expect(within(callout).getByText('Not connected yet')).toBeInTheDocument()
       await userEvent.click(within(callout).getByRole('button', { name: 'Install command' }))
@@ -281,50 +423,86 @@ describe('SensorDetailSheet', () => {
     it('shows no callout for a healthy sensor, just the passing checks', () => {
       open({ sensor: healthy })
       expect(screen.queryByRole('region', { name: 'Health' })).toBeNull()
-      expect(screen.getByRole('button', { name: /All \d+ health checks passing/ })).toBeVisible()
+      expect(screen.getByRole('button', { name: /All \d+ checks passed/ })).toBeVisible()
     })
   })
 
   describe('header', () => {
-    it('leaves the host name out of the subline when it is the sensor name', () => {
-      open({ sensor: { ...healthy, name: 'sensor-docker-01', hostname: 'sensor-docker-01' } })
-      expect(subline()).toBe('Scanner, Long-running, 10.40.3.17')
+    it('says the name, the address and the zone, and no badges', () => {
+      open({ sensor: healthy, zones: [zone] })
+      expect(subline()).toBe('10.40.3.17, zone DMZ')
+      expect(within(header()).queryByText('Online')).toBeNull()
+      expect(within(header()).queryByRole('button', { name: 'Install command' })).toBeNull()
     })
 
-    it('compares host and name trimmed and case-insensitively, everywhere', () => {
-      open({ sensor: { ...healthy, name: 'Sensor-Docker-01', hostname: ' sensor-docker-01 ' } })
-      expect(subline()).toBe('Scanner, Long-running, 10.40.3.17')
-      expect(screen.queryByText('Host name')).toBeNull()
-    })
-
-    it('shows a host name that differs from the name, in the body without mono', () => {
+    it('keeps the host name and the role in Technical, the host name without mono', async () => {
       open({ sensor: healthy })
-      expect(subline()).toBe('Scanner, Long-running, sensor-7d9f-a, 10.40.3.17')
+      await technical()
       const host = screen.getByText('Host name').nextElementSibling as HTMLElement
       expect(host.textContent).toBe('sensor-7d9f-a')
       expect(host.innerHTML).not.toContain('font-mono')
+      const kind = screen.getByText('Kind').nextElementSibling as HTMLElement
+      expect(kind.textContent).toContain('Scanner')
+      expect(kind.textContent).toContain('Long-running')
     })
 
-    it('an admin gets Edit and Install command; Rotate key and the rest are in the menu', async () => {
+    it('leaves the host name out when it is the sensor name, whatever the case', async () => {
+      open({ sensor: { ...healthy, name: 'Sensor-Docker-01', hostname: ' sensor-docker-01 ' } })
+      await technical()
+      expect(screen.queryByText('Host name')).toBeNull()
+    })
+
+    it('an admin gets Edit; Rotate key is in Technical, not in the menu', async () => {
       perms.granted.add('sensors:write').add('sensors:delete')
       const h = open({ sensor: healthy })
-      const header = document.querySelector('[data-slot="detail-header"]') as HTMLElement
-      expect(within(header).getByRole('button', { name: 'Edit' })).toBeInTheDocument()
-      expect(within(header).getByRole('button', { name: 'Install command' })).toBeInTheDocument()
-      expect(within(header).queryByRole('button', { name: 'Rotate key' })).toBeNull()
+      expect(within(header()).getByRole('button', { name: 'Edit' })).toBeInTheDocument()
       await userEvent.click(screen.getByRole('button', { name: 'More actions' }))
-      await userEvent.click(await screen.findByRole('menuitem', { name: /Rotate key/ }))
+      expect(screen.queryByRole('menuitem', { name: /Rotate key/ })).toBeNull()
+      await userEvent.keyboard('{Escape}')
+      await technical()
+      await userEvent.click(screen.getByRole('button', { name: 'Rotate key' }))
       expect(h.onRegenerateKey).toHaveBeenCalledWith(expect.objectContaining({ id: 's1' }))
     })
 
-    it('the menu holds Disable, Revoke and Delete', async () => {
-      perms.granted.add('sensors:write').add('sensors:delete')
+    it('the menu holds Pause, Pair again and Remove, and no delete for a sensor in use', async () => {
+      perms.granted.add('sensors:write').add('sensors:delete').add('sensors:pair')
       const h = open()
       await userEvent.click(screen.getByRole('button', { name: 'More actions' }))
-      expect(await screen.findByRole('menuitem', { name: /Disable/ })).toBeInTheDocument()
-      expect(screen.getByRole('menuitem', { name: /Revoke access/ })).toBeInTheDocument()
-      await userEvent.click(screen.getByRole('menuitem', { name: /Delete/ }))
-      // The page asks for confirmation before anything is deleted.
+      expect(await screen.findByRole('menuitem', { name: /Pause…/ })).toBeInTheDocument()
+      expect(screen.getByRole('menuitem', { name: 'Pair again\u2026' })).toBeInTheDocument()
+      expect(screen.queryByRole('menuitem', { name: /Delete|Rotate/ })).toBeNull()
+      await userEvent.click(screen.getByRole('menuitem', { name: /Remove…/ }))
+      expect(h.onRevoke).toHaveBeenCalledWith(expect.objectContaining({ id: 's1' }))
+    })
+
+    it('a paused sensor says until when, who and why, and offers Resume', async () => {
+      perms.granted.add('sensors:write')
+      const onActivate = vi.fn()
+      open({
+        sensor: {
+          ...healthy,
+          paused_at: new Date(now).toISOString(),
+          paused_until: '2099-11-02T09:00:00Z',
+          paused_by_name: 'Sam Doe',
+          pause_reason: 'Disk swap',
+        },
+        onActivate,
+      })
+      expect(screen.getByText(/Paused until .*2099/)).toBeInTheDocument()
+      expect(screen.getByText(/Sam Doe/)).toBeInTheDocument()
+      expect(screen.getByText('Disk swap')).toBeInTheDocument()
+      await userEvent.click(screen.getByRole('button', { name: 'More actions' }))
+      expect(screen.queryByRole('menuitem', { name: /Pause…/ })).toBeNull()
+      await userEvent.click(await screen.findByRole('menuitem', { name: /Resume/ }))
+      expect(onActivate).toHaveBeenCalled()
+    })
+
+    it('a removed sensor can be deleted for good, and nothing else', async () => {
+      perms.granted.add('sensors:write').add('sensors:delete')
+      const h = open({ sensor: { ...healthy, status: 'revoked' } })
+      await userEvent.click(screen.getByRole('button', { name: 'More actions' }))
+      expect(screen.queryByRole('menuitem', { name: /Remove…|Pause…/ })).toBeNull()
+      await userEvent.click(await screen.findByRole('menuitem', { name: /Delete for good…/ }))
       expect(h.onDelete).toHaveBeenCalledWith(expect.objectContaining({ id: 's1' }))
     })
 
@@ -336,19 +514,146 @@ describe('SensorDetailSheet', () => {
       expect(h.onRegenerateKey).toHaveBeenCalled()
     })
 
-    it('a member sees a lock hint, no key or lifecycle actions, and never a plan message', () => {
+    it('a viewer is told to ask, and gets no actions and no plan message', () => {
       open()
-      expect(screen.getByText('Editing, keys and disabling need an admin')).toBeInTheDocument()
+      expect(
+        screen.getByText(
+          'View only. Ask an administrator of your organization to repair this sensor.'
+        )
+      ).toBeInTheDocument()
       expect(screen.queryByRole('button', { name: 'More actions' })).toBeNull()
       expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull()
       expect(screen.queryByRole('button', { name: 'Rotate key' })).toBeNull()
       expect(screen.queryByText(/plan/i)).toBeNull()
     })
+
+    it('no view-only note on a sensor with nothing to repair', () => {
+      open({ sensor: healthy })
+      expect(screen.queryByText(/View only/)).toBeNull()
+    })
+  })
+
+  describe('the sentence above the tabs', () => {
+    it('says a free sensor is working and when its last job ended', () => {
+      perms.granted.add('sensors:commands:read')
+      jobs.list = [
+        {
+          id: 'c1',
+          type: 'scan',
+          priority: 'normal',
+          status: 'completed',
+          payload: {},
+          created_at: new Date(now - 600000).toISOString(),
+          completed_at: new Date(now - 300000).toISOString(),
+        },
+      ]
+      open({ sensor: { ...healthy, current_jobs: 0 } })
+      expect(banner()).toHaveTextContent(/Working, free\. The last job ended 5m( \d+s)? ago\./)
+    })
+
+    it('counts the jobs it runs', () => {
+      open({ sensor: { ...healthy, current_jobs: 2 } })
+      expect(banner()).toHaveTextContent('Working, running 2 jobs.')
+    })
+
+    it('says who takes the zone of an offline sensor', () => {
+      const other = { ...healthy, id: 's2', name: 'dmz-2', can_scan: true }
+      open({ sensor: offline, zones: [zone], fleet: [offline, other] })
+      expect(banner()).toHaveTextContent('Offline for 2 days.')
+      expect(banner()).toHaveTextContent('Jobs of DMZ go to dmz-2.')
+      expect(banner()).toHaveAttribute('data-tone', 'destructive')
+    })
+
+    it('says when nothing covers the zone', () => {
+      open({ sensor: offline, zones: [zone], fleet: [offline] })
+      expect(banner()).toHaveTextContent('No other sensor covers this zone.')
+    })
+
+    it('says two hosts use one key', () => {
+      open({ sensor: cloned })
+      expect(banner()).toHaveTextContent('Two hosts use the key of this sensor.')
+    })
+  })
+
+  describe('an offline sensor', () => {
+    it('shows the fix at once: constant commands to copy', () => {
+      open({ sensor: offline })
+      const fix = screen.getByTestId('sensor-offline-fix')
+      expect(fix).toHaveTextContent('How to fix it, on host 10.40.3.17')
+      expect(within(fix).getByText('docker start openctem-sensor')).toBeInTheDocument()
+      expect(within(fix).getByText('docker logs --tail 50 openctem-sensor')).toBeInTheDocument()
+      expect(within(fix).getByRole('button', { name: 'Copy Start it again' })).toBeInTheDocument()
+      // No right to pair: no button.
+      expect(within(fix).queryByRole('button', { name: /Pair again/ })).toBeNull()
+    })
+
+    it('copies a note for the host owner with no key in it', async () => {
+      open({ sensor: offline })
+      await userEvent.click(
+        screen.getByRole('button', { name: 'Send these steps to the host owner' })
+      )
+      const note = (clipboard.copy.mock.calls[0] as unknown as [string])[0]
+      expect(note).toContain('k8s-scanner-a')
+      expect(note).toContain('10.40.3.17')
+      expect(note).toContain('docker start openctem-sensor')
+      expect(note).not.toContain(TEST_SENSOR_KEY_PREFIX)
+    })
+
+    it('offers Pair again to someone who may, and the install command otherwise', async () => {
+      perms.granted.add('sensors:pair')
+      open({ sensor: offline })
+      const fix = screen.getByTestId('sensor-offline-fix')
+      await userEvent.click(within(fix).getByRole('button', { name: 'Pair again\u2026' }))
+      expect(screen.getByTestId('repair-stub')).toHaveTextContent('reason none')
+      await userEvent.click(within(fix).getByRole('button', { name: 'Installed another way?' }))
+      expect(screen.getByRole('tab', { name: 'Technical' })).toHaveAttribute(
+        'aria-selected',
+        'true'
+      )
+      expect(screen.getByText('snippets for s1')).toBeInTheDocument()
+    })
+  })
+
+  describe('a cloned key', () => {
+    it('asks one question; "I do not know" revokes first', async () => {
+      perms.granted.add('sensors:write').add('sensors:pair')
+      open({ sensor: cloned })
+      const next = screen.getByRole('button', { name: 'Next' })
+      expect(next).toBeDisabled()
+      await userEvent.click(screen.getByRole('radio', { name: /I do not know that host/ }))
+      await userEvent.click(next)
+      expect(screen.getByTestId('repair-stub')).toHaveTextContent('reason key_compromised')
+    })
+
+    it('"I copied the host" pairs again with no reason picked for the person', async () => {
+      perms.granted.add('sensors:write').add('sensors:pair')
+      open({ sensor: cloned })
+      await userEvent.click(screen.getByRole('radio', { name: /I copied the host/ }))
+      await userEvent.click(screen.getByRole('button', { name: 'Next' }))
+      expect(screen.getByTestId('repair-stub')).toHaveTextContent('reason none')
+    })
+
+    it('is not asked of someone who may do neither', () => {
+      open({ sensor: cloned })
+      expect(screen.queryByTestId('sensor-clone-choice')).toBeNull()
+      expect(screen.getByText(/View only/)).toBeInTheDocument()
+    })
+  })
+
+  describe('what it may scan', () => {
+    it('names the zone and links to the zones', async () => {
+      perms.granted.add('scans:zones:read')
+      open({ sensor: healthy, zones: [zone] })
+      await tab('What it may scan')
+      expect(screen.getByRole('link', { name: 'DMZ' }).getAttribute('href')).toContain('tab=zones')
+      expect(screen.getByTestId('readiness-stub')).toBeInTheDocument()
+    })
   })
 
   describe('stat strip', () => {
-    it('shows jobs over slots, the heartbeat, the uptime and the scans', () => {
+    it('shows jobs over slots, the heartbeat, the uptime and the scans', async () => {
       open({ sensor: healthy })
+      await tab('Jobs')
       const stats = screen.getByLabelText('Key numbers')
       expect(within(stats).getByText('Jobs running')).toBeInTheDocument()
       expect(within(stats).getByText('/ 8')).toBeInTheDocument()
@@ -363,8 +668,9 @@ describe('SensorDetailSheet', () => {
       expect(within(stats).getByText('1,034 findings')).toBeInTheDocument()
     })
 
-    it('opens the findings it reported from the findings count, not from a bare line', () => {
+    it('opens the findings it reported from the findings count, not from a bare line', async () => {
       open({ sensor: healthy })
+      await tab('Jobs')
       const stats = screen.getByLabelText('Key numbers')
       const link = within(stats).getByRole('link', { name: '1,034 findings' })
       expect(link).toHaveTextContent('1,034 findings')
@@ -376,22 +682,24 @@ describe('SensorDetailSheet', () => {
       expect(screen.getAllByTestId('sensor-reported-findings')).toHaveLength(1)
     })
 
-    it('leaves out the numbers a never connected sensor does not have', () => {
+    it('leaves out the numbers a never connected sensor does not have', async () => {
       open({ sensor: { ...healthy, last_seen_at: undefined, started_at: null } })
+      await tab('Jobs')
       const stats = screen.getByLabelText('Key numbers')
       expect(within(stats).queryByText('Last heartbeat')).toBeNull()
       expect(within(stats).queryByText('Up for')).toBeNull()
       expect(within(stats).getByText('Not taking jobs')).toBeInTheDocument()
     })
 
-    it('says how many slots are free, as dispatch counts them', () => {
+    it('says how many slots are free, as dispatch counts them', async () => {
       open({ sensor: { ...healthy, current_jobs: 2, available_slots: 6 } })
+      await tab('Jobs')
       const stats = screen.getByLabelText('Key numbers')
       expect(within(stats).getByText('/ 8')).toBeInTheDocument()
       expect(within(stats).getByText('6 slots free')).toBeInTheDocument()
     })
 
-    it('a host under pressure: fewer free slots than capacity minus running, and why', () => {
+    it('a host under pressure: fewer free slots than capacity minus running, and why', async () => {
       open({
         sensor: {
           ...healthy,
@@ -422,11 +730,12 @@ describe('SensorDetailSheet', () => {
           },
         },
       })
+      await tab('Jobs')
       const stats = screen.getByLabelText('Key numbers')
       expect(within(stats).getByText('1 slot free, host busy')).toBeInTheDocument()
     })
 
-    it('more jobs than the capacity it reports now is said as over capacity, never "0 slots free"', () => {
+    it('more jobs than the capacity it reports now is said as over capacity, never "0 slots free"', async () => {
       // The prod case: the sensor holds 2 jobs, then sizes its slots to 1
       // because its host got busier.
       open({
@@ -437,6 +746,7 @@ describe('SensorDetailSheet', () => {
           available_slots: 0,
         },
       })
+      await tab('Jobs')
       const stats = screen.getByLabelText('Key numbers')
       expect(within(stats).getByText('/ 1')).toBeInTheDocument()
       expect(within(stats).getByText('Over capacity by 1, no new jobs')).toBeInTheDocument()
@@ -448,17 +758,18 @@ describe('SensorDetailSheet', () => {
       expect(within(stats).getByTitle(/now fits 1\./)).toBeInTheDocument()
     })
 
-    it('a CI sensor has no job slots', () => {
+    it('a CI sensor has no job slots', async () => {
       open({
         sensor: { ...healthy, type: 'worker', execution_mode: 'standalone' },
       })
+      await tab('Jobs')
       const stats = screen.getByLabelText('Key numbers')
       expect(within(stats).queryByText('Jobs running')).toBeNull()
       expect(within(stats).getByText('Last run')).toBeInTheDocument()
     })
   })
 
-  it('shows the reported tools with versions, missing ones, and the capacity explained', () => {
+  it('shows the reported tools with versions, missing ones, and the capacity explained', async () => {
     open({
       sensor: {
         ...sensor,
@@ -480,6 +791,7 @@ describe('SensorDetailSheet', () => {
         },
       },
     })
+    await unfold('Tools')
     const tools = screen.getByRole('list', { name: 'Tools' })
     expect(within(tools).getByText('1.90.0')).toBeInTheDocument()
     expect(within(tools).getByText('not installed')).toBeInTheDocument()
@@ -525,7 +837,7 @@ describe('SensorDetailSheet', () => {
     expect(screen.queryByRole('button', { name: /^Allow / })).toBeNull()
   })
 
-  it('shows what each tool serves and the slots it can run now (RFC-033)', () => {
+  it('shows what each tool serves and the slots it can run now (RFC-033)', async () => {
     open({
       sensor: {
         ...sensor,
@@ -557,6 +869,7 @@ describe('SensorDetailSheet', () => {
         },
       },
     })
+    await unfold('Tools')
     const tools = screen.getByRole('list', { name: 'Tools' })
     expect(within(tools).getByLabelText('Serves dast, validate:nuclei')).toHaveTextContent(
       'dast, validate:nuclei'
@@ -568,22 +881,24 @@ describe('SensorDetailSheet', () => {
     ).toBeInTheDocument()
   })
 
-  it('says it gets no scans when the sensor has not reported its tools', () => {
+  it('says it gets no scans when the sensor has not reported its tools', async () => {
     open()
+    await unfold('Tools')
     expect(
       screen.getByText(/It has not reported its tools yet, so it gets no scans/)
     ).toBeInTheDocument()
     expect(screen.getByText('your limit 8; the sensor reports none')).toBeInTheDocument()
   })
 
-  it('shows protocol v1 as deprecated with the upgrade deadline', () => {
+  it('shows protocol v1 as deprecated with the upgrade deadline', async () => {
     open()
+    await technical()
     expect(screen.getByText('Upgrade to v0.5.0 before 2027-04-01')).toBeInTheDocument()
     expect(screen.getByLabelText('Protocol v1, openctem-sdk-go/0.6.0')).toBeInTheDocument()
     expect(screen.getAllByText('v1, deprecated').length).toBeGreaterThanOrEqual(1)
   })
 
-  it('shows the transport of the last heartbeat and why it is not gRPC', () => {
+  it('shows the transport of the last heartbeat and why it is not gRPC', async () => {
     open({
       sensor: {
         ...sensor,
@@ -597,6 +912,7 @@ describe('SensorDetailSheet', () => {
         },
       },
     })
+    await technical()
     const line = screen.getByTestId('sensor-transport')
     expect(line).toHaveTextContent('Transport: HTTPS')
     expect(screen.getByTestId('sensor-transport-reason')).toHaveTextContent(
@@ -621,6 +937,7 @@ describe('SensorDetailSheet', () => {
         },
       },
     })
+    await technical()
     const reason = screen.getByTestId('sensor-transport-reason')
     expect(screen.getByTestId('sensor-transport')).toHaveTextContent('Transport: gRPC, mutual TLS')
     expect(reason).toHaveTextContent('The platform did not answer the last check')
@@ -630,7 +947,7 @@ describe('SensorDetailSheet', () => {
     )
   })
 
-  it('shows an unknown reason in plain words, not the bare code', () => {
+  it('shows an unknown reason in plain words, not the bare code', async () => {
     open({
       sensor: {
         ...sensor,
@@ -644,6 +961,7 @@ describe('SensorDetailSheet', () => {
         },
       },
     })
+    await technical()
     expect(screen.getByTestId('sensor-transport-reason')).toHaveTextContent(
       'The sensor reported another reason.'
     )
@@ -661,7 +979,7 @@ describe('SensorDetailSheet', () => {
     phone.value = false
   })
 
-  it('the identity section shows the sensor and SDK versions with an SDK warning', () => {
+  it('the identity section shows the sensor and SDK versions with an SDK warning', async () => {
     open({
       sensor: {
         ...sensor,
@@ -671,17 +989,20 @@ describe('SensorDetailSheet', () => {
         sensor_commit: 'abc1234',
       },
     })
+    await unfold('Activity')
+    expect(screen.getByText('recent activity')).toBeInTheDocument()
+    await technical()
     const cell = screen.getByTitle(/Commit: abc1234/)
     expect(cell.querySelector('[data-slot="sensor-version"]')?.textContent).toBe('v0.4.2')
     expect(cell.querySelector('[data-slot="sdk-version"]')?.textContent).toBe('SDK v0.8.0')
     expect(screen.getByText('SDK advisory')).toBeInTheDocument()
-    expect(screen.getByText('recent activity')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /^Copy sensor ID / })).toBeInTheDocument()
   })
 
   it('keeps a pseudo-version SDK out of the Version field; More details has it whole', async () => {
     const pseudo = 'v0.37.1-0.20261025003926-6373f2417870'
     open({ sensor: { ...sensor, sdk_name: 'openctem-sdk-go', sdk_version: pseudo } })
+    await technical()
     // The Version field shows the release only: the 40-character string used
     // to run over the next column.
     const version = screen.getByText('Version').nextElementSibling as HTMLElement
@@ -693,44 +1014,70 @@ describe('SensorDetailSheet', () => {
     expect(sdk).toHaveTextContent(pseudo)
   })
 
-  it('explains Unhardened: the tag is a button naming the gaps', () => {
+  it('explains Unhardened: the tag is a button naming the gaps', async () => {
     open({
       sensor: {
         ...sensor,
         posture: {
-          local_policy: 'absent_legacy',
+          local_policy: 'unknown',
           platform_pin: 'none',
           network_enforced: null,
           unhardened: ['policy_none', 'pin_none'],
         } as unknown as Sensor['posture'],
       },
     })
+    await technical()
     const tag = screen.getByTestId('sensor-posture-tag-button')
     expect(tag).toHaveAccessibleName('Unhardened: 2 gaps. Show how to fix them')
-    // The posture section carries the fixes and the hardening guide.
+    // The tag opens the protection box, which carries the fixes and the guide.
+    await userEvent.click(tag)
+    expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true')
     expect(screen.getByRole('link', { name: 'How to harden a sensor' })).toHaveAttribute(
       'href',
       expect.stringContaining('/sensors/security/')
     )
   })
 
-  it('shows no bare ellipsis for a sensor without a key prefix', () => {
+  it('shows no bare ellipsis for a sensor without a key prefix', async () => {
     open({ sensor: { ...sensor, api_key_prefix: '' } })
+    await technical()
     const key = screen.getByText('API key').nextElementSibling as HTMLElement
     expect(key.textContent?.startsWith('\u2026')).toBe(false)
   })
 
-  it('there is no Activity tab: the overview summary opens the activity panel', async () => {
+  it('has no Activity tab: a closed box of the overview opens the activity', async () => {
     open()
     expect(screen.queryByRole('tab', { name: 'Activity' })).toBeNull()
+    expect(screen.queryByText('recent activity')).toBeNull()
+    await unfold('Activity')
     expect(screen.getByText('recent activity')).toBeInTheDocument()
   })
 
-  it('Install command opens the Config tab with the snippets', async () => {
+  it('keeps the install command in a closed box of Technical', async () => {
     open()
-    // The header button (the protocol problem in the callout offers the same fix).
-    await userEvent.click(screen.getAllByRole('button', { name: 'Install command' })[0])
+    await technical()
+    expect(screen.queryByText('snippets for s1')).toBeNull()
+    await unfold('Install command')
     expect(screen.getByText('snippets for s1')).toBeInTheDocument()
+    expect(screen.getByText('OPENCTEM_API_KEY')).toBeInTheDocument()
+  })
+
+  it('keeps the manifest and the tool settings in closed boxes of Technical', async () => {
+    perms.granted.add('sensors:write')
+    open()
+    await technical()
+    for (const title of ['Manifest', 'Tool settings']) {
+      const box = screen.getByRole('button', { name: new RegExp(`^${title}`) })
+      expect(box).toHaveAttribute('aria-expanded', 'false')
+    }
+  })
+
+  it('does not ask a paired sensor for an API key', async () => {
+    open({ sensor: { ...healthy, auth_kind: 'key_bound' } })
+    await technical()
+    await unfold('Install command')
+    expect(screen.getByText('snippets for s1')).toBeInTheDocument()
+    expect(screen.queryByText('OPENCTEM_API_KEY')).toBeNull()
   })
 
   it('a job says how many of its targets are outside the reader’s access', async () => {
@@ -755,34 +1102,24 @@ describe('SensorDetailSheet', () => {
     jobs.list = []
   })
 
-  it('no Setup & health tab on an API without config health', () => {
+  it('has no setup checks on an API without config health', () => {
     open()
-    expect(screen.queryByRole('tab', { name: 'Setup & health' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /^Setup checks/ })).toBeNull()
   })
 
-  it('Setup & health is the last tab when the setup is fine', () => {
+  it('folds the setup checks away when the setup is fine', () => {
     open({ sensor: { ...sensor, config_health: 'ok' } })
-    const tabs = within(screen.getByRole('dialog')).getAllByRole('tab')
-    expect(tabs.map((t) => t.textContent)).toEqual([
-      'Overview',
-      'Jobs',
-      'Manifest',
-      'Config',
-      'Setup & health',
-    ])
-    expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true')
-    expect(screen.queryByText('Setup OK')).toBeNull()
+    expect(screen.getByRole('button', { name: /^Setup checks/ })).toBeInTheDocument()
+    expect(document.querySelector('[data-check="platform.tls"]')).toBeNull()
   })
 
-  it('opens on Setup & health, first, when the setup needs someone', () => {
+  it('shows the setup checks in the overview when the setup needs someone', async () => {
     open({ sensor: { ...sensor, config_health: 'blocked' } })
-    const tabs = within(screen.getByRole('dialog')).getAllByRole('tab')
-    expect(tabs[0]).toHaveTextContent('Setup & health')
-    expect(tabs[0]).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true')
     expect(document.querySelector('[data-check="platform.tls"]')).toHaveTextContent(
       'The CA file cannot be read'
     )
-    // The header tag says so too.
+    await technical()
     expect(screen.getAllByText('Setup blocked').length).toBeGreaterThan(0)
   })
 })

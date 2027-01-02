@@ -59,6 +59,10 @@ type Verdict struct {
 	// re-run). Empty otherwise, and the job's own exit decides (fail
 	// closed). Computed when answering, never stored.
 	DecidedBy string `json:"decided_by,omitempty"`
+	// Markdown is the text of the merge request comment, built for who can
+	// read the repository, for a job that posts it itself. Computed when
+	// answering, never stored.
+	Markdown string `json:"markdown,omitempty"`
 
 	// public marks publicVerdict's copy. withheld is how many findings it
 	// gives no details of (manyWithheld: the reader is not told).
@@ -300,6 +304,7 @@ func (s *Service) judge(ctx context.Context, run *cirun.Run, in EvaluateInput, p
 		}
 	}
 	gv := cirun.Evaluate(gin)
+	s.addFixAdvice(ctx, run.TenantID, &gv)
 	// What the verdict was computed with, so a decision made later can
 	// re-judge the run without the job (verdict revisions).
 	snapshot, err := json.Marshal(cirun.NewJudgeSnapshot(gin, repoFile).WithBlocked(gv))
@@ -336,7 +341,7 @@ func (s *Service) judge(ctx context.Context, run *cirun.Run, in EvaluateInput, p
 	}
 	if requestRun(run) {
 		// The code host may not have answered when the report arrived.
-		s.raiseSecrets(ctx, run, findings)
+		s.noticeNewSecrets(ctx, run, s.raiseSecrets(ctx, run, findings, time.Time{}, nil))
 	}
 	s.refreshPipeline(ctx, run.TenantID, run.PipelineID)
 	s.auditVerdict(ctx, run, in, v)
@@ -796,4 +801,27 @@ func (v *Verdict) linkNotShown() {
 			r.Message += ": " + v.Links.Findings
 		}
 	}
+}
+
+// fixAdviceReader reads what the findings of a verdict's lines say about
+// fixing them (the Postgres run repository).
+type FixAdviceReader interface {
+	FindingFixAdvice(ctx context.Context, tenantID shared.ID, ids []shared.ID) (map[shared.ID]cirun.FixAdvice, error)
+}
+
+// addFixAdvice puts the fix on the verdict's lines, with one read for the
+// findings the lines show. A verdict is never held back for its wording: a
+// failed read leaves the lines without a fix.
+func (s *Service) addFixAdvice(ctx context.Context, tenantID shared.ID, v *cirun.GateVerdict) {
+	r, ok := s.repo.(FixAdviceReader)
+	ids := v.AdviceIDs()
+	if !ok || len(ids) == 0 {
+		return
+	}
+	advice, err := r.FindingFixAdvice(ctx, tenantID, ids)
+	if err != nil {
+		s.log.Warn("ci gate: the fix of the findings could not be read", "error", err)
+		return
+	}
+	v.AddFixAdvice(advice)
 }

@@ -43,6 +43,9 @@ type AssetGroup struct {
 	// Risk metrics
 	riskScore    int
 	findingCount int
+	// the two parts of the open figure
+	workCount          int
+	informationalCount int
 
 	createdAt time.Time
 	updatedAt time.Time
@@ -177,6 +180,17 @@ func (g *AssetGroup) CloudCount() int      { return g.cloudCount }
 func (g *AssetGroup) CredentialCount() int { return g.credentialCount }
 func (g *AssetGroup) RiskScore() int       { return g.riskScore }
 func (g *AssetGroup) FindingCount() int    { return g.findingCount }
+
+// WorkCount is the open findings of the group to work on.
+func (g *AssetGroup) WorkCount() int { return g.workCount }
+
+// InformationalCount is the open informational findings of the group.
+func (g *AssetGroup) InformationalCount() int { return g.informationalCount }
+
+// SetFindingParts sets the two parts of the open figure, as read from storage.
+func (g *AssetGroup) SetFindingParts(work, informational int) {
+	g.workCount, g.informationalCount = work, informational
+}
 func (g *AssetGroup) CreatedAt() time.Time { return g.createdAt }
 func (g *AssetGroup) UpdatedAt() time.Time { return g.updatedAt }
 

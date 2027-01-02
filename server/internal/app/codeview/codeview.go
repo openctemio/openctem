@@ -286,8 +286,10 @@ func (r Reader) read(file string, first int, code string, stored bool) string {
 	case r.leaked && own && stored:
 		// Hidden before masking, which can join the lines of a key.
 		return codesecret.Mask(hideOthers(code, first, secrets, r.id), file)
-	case len(secrets) > 0, r.at.Credential && own:
+	case len(secrets) > 0:
 		return hide(shown, 0, []span{whole})
+	case r.at.Credential && own:
+		return hideUnclear(shown)
 	}
 	return shown
 }
@@ -319,6 +321,22 @@ func HideReported(masked string, first int, places []Place) string {
 		spans[i] = spanOf(p.Start, p.End)
 	}
 	return hide(masked, first, spans)
+}
+
+// hideUnclear is the code of a finding about a stored credential. A line whose
+// value is hidden as a whole stays, so that a reader sees the call or the name it
+// was given to. Of a line with a part of a value beside the mask only what stands
+// clear of it stays, and of a line without a mask nothing: the value may be in it.
+func hideUnclear(shown string) string {
+	lines, all := strings.Split(hide(shown, 0, []span{whole}), "\n"), strings.Split(shown, "\n")
+	if len(lines) == len(all) { // the lines of a key were not joined
+		for i, line := range all {
+			if wholeValues(line) {
+				lines[i] = line
+			}
+		}
+	}
+	return strings.Join(lines, "\n")
 }
 
 // hide keeps of each line in spans only what stands clear of a mask, or nothing.

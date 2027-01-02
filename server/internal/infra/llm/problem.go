@@ -65,7 +65,7 @@ func Problem(err error, provider, baseURL string) string {
 	)
 	switch {
 	// First: a proxy that is not there also refuses a connection or has no name.
-	case errors.As(err, &refused), errors.As(err, &away):
+	case errors.As(err, &refused), errors.As(err, &away), errors.Is(err, httpsec.ErrRouteHeld):
 		return ProblemProxy
 	case errors.Is(err, httpsec.ErrUnresolvable), errors.As(err, &dns):
 		return ProblemNameNotFound

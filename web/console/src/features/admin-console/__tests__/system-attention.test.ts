@@ -55,7 +55,7 @@ describe('buildSystemAttention', () => {
     expect(item.id).toBe('storage-sensor-ca')
     expect(item.severity).toBe('critical')
     expect(item.vars?.percent).toBe(8)
-    expect(item.href).toBe('/health')
+    expect(item.href).toBe('/health#storage')
   })
 
   it('reports a down service, a failed backup and an expiring certificate', () => {
@@ -72,6 +72,24 @@ describe('buildSystemAttention', () => {
       'backup-failed',
       'certificate-gateway',
     ])
+  })
+
+  it('content packs without their files are their own warning, not a service that is down', () => {
+    const items = buildSystemAttention({
+      ...healthy,
+      services: [
+        {
+          name: 'content_packs',
+          configured: true,
+          ok: false,
+          latency_ms: 0,
+          code: 'missing_files',
+          detail: 2,
+        },
+      ],
+    })
+    expect(ids(items)).toEqual(['content-packs-files'])
+    expect(items[0]).toMatchObject({ severity: 'warning', vars: { count: 2 } })
   })
 
   it('an unconfigured service is not an alarm; an unreported backup is information', () => {

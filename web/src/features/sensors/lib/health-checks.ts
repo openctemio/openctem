@@ -1,7 +1,7 @@
 import type { Sensor } from '@/lib/api/sensor-types'
 import type { ScanZone } from '@/lib/api/scan-zone-types'
 
-import { dispatchTools, hasReportedTools } from './capabilities'
+import { dispatchTools, hasReportedTools, sustainedOverload } from './capabilities'
 import { contentCheckSummary, msg } from './content'
 import { configHealthNeedsAttention } from './config-report'
 import { postureIssues } from './posture'
@@ -49,6 +49,7 @@ export interface HealthCheck {
     | 'setup'
     | 'posture'
     | 'storage'
+    | 'overload'
   label: string
   /** A stable reason where the issue title needs to tell two apart. */
   code?: 'tools_not_reported'
@@ -154,7 +155,7 @@ export function sensorHealthChecks(
           ? msg(
               tr,
               'sensors.checks.hb.disabled',
-              'Disabled{reason}. It cannot connect until an admin enables it.',
+              'Paused{reason}. It cannot connect until an admin resumes it.',
               { reason: sensor.status_message ? `: ${sensor.status_message}` : '' }
             )
           : msg(
@@ -573,7 +574,7 @@ export function sensorHealthChecks(
   }
 
   // The sensor's own setup checks and its security posture: the same facts
-  // the Setup & health tab and the fleet's Needs attention count show, so the
+  // the setup checks and the fleet's Needs attention count show, so the
   // Overview never says "all passing" while they are flagged.
   if (configHealthNeedsAttention(sensor.config_health)) {
     checks.push({
@@ -583,7 +584,7 @@ export function sensorHealthChecks(
       text: msg(
         tr,
         'sensors.checks.setup.text',
-        'The sensor reports setup checks that need attention. Open Setup & health for the details.'
+        'The sensor reports setup checks that need attention. Overview lists them.'
       ),
     })
   }
@@ -620,6 +621,22 @@ export function sensorHealthChecks(
             'Takes no new jobs: its local storage is full{reason}. Free disk space on the sensor host or raise its store quota; it resumes on its own.',
             { reason: reason ? ` (${reason})` : '' }
           ),
+    })
+  }
+
+  // A host overloaded for a while: the platform hands it no new job.
+  const overloadedFor = sustainedOverload(sensor)
+  if (overloadedFor !== null) {
+    checks.push({
+      key: 'overload',
+      label: msg(tr, 'sensors.checks.label.overload', 'Host load'),
+      status: 'warning',
+      text: msg(
+        tr,
+        'sensors.checks.overload.sustained',
+        'The host has been overloaded for {duration}. New jobs wait until it has room. Stop other programs on the host, or add a sensor.',
+        { duration: formatDurationShort(overloadedFor) }
+      ),
     })
   }
 

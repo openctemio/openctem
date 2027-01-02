@@ -72,3 +72,59 @@ func TestAbortUnclaimedRuns_NamesStoppedClaiming(t *testing.T) {
 		}
 	}
 }
+
+// A run nobody picked up because the only sensor that could run it is
+// paused says so. An unpaused sensor that could run it, and another
+// tenant's paused sensor, never change the message.
+func TestAbortUnclaimedRuns_NamesPausedSensor(t *testing.T) {
+	ctx := context.Background()
+	db := openSensorDB(t)
+	repo := NewScanRunRepository(&DB{DB: db})
+	const paused = "is paused"
+
+	type tc struct {
+		run          shared.ID
+		reason       string
+		wantsMention bool
+	}
+	var cases []tc
+	seed := func(reason string, wantsMention bool, sensors func(tenant shared.ID)) {
+		t.Helper()
+		tenant := seedTestTenant(ctx, t, db)
+		scanID := seedRetryScan(ctx, t, db, tenant, 0)
+		run := seedActiveRun(ctx, t, db, tenant, scanID, "manual", 2*time.Hour)
+		seedRunCommand(ctx, t, db, tenant, run, "pending", false, 0)
+		sensors(tenant)
+		cases = append(cases, tc{run: run, reason: reason, wantsMention: wantsMention})
+	}
+	sensorOf := func(tenant shared.ID, name string, pause bool) {
+		t.Helper()
+		id := seedZoneSensor(ctx, t, db, &tenant, name+tenant.String()[:8], zoneSensorOpts{})
+		if pause {
+			pauseSensorSQL(ctx, t, db, id, "NULL")
+		}
+	}
+
+	seed("only sensor paused", true, func(tenant shared.ID) { sensorOf(tenant, "a", true) })
+	seed("another sensor can run it", false, func(tenant shared.ID) {
+		sensorOf(tenant, "a", true)
+		sensorOf(tenant, "b", false)
+	})
+	seed("another tenant's sensor paused", false, func(shared.ID) {
+		sensorOf(seedTestTenant(ctx, t, db), "c", true)
+	})
+
+	if _, err := repo.AbortUnclaimedRuns(ctx, 4*time.Hour, time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range cases {
+		status, msg := runStatus(ctx, t, db, c.run)
+		if status != "failed" {
+			t.Errorf("%s: run %s, want failed", c.reason, status)
+			continue
+		}
+		if got := strings.Contains(msg.String, paused); got != c.wantsMention {
+			t.Errorf("%s: message %q, mentions a pause: %v, want %v", c.reason, msg.String, got, c.wantsMention)
+		}
+	}
+}

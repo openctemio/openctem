@@ -7,7 +7,8 @@ package routes
 //
 //   - POST /oidc/exchange: public. A CI job's OIDC token is the credential;
 //     a budget per organization + issuer at each address, under a wide
-//     per-address backstop (middleware/ci_exchange_ratelimit.go), 32 KB body.
+//     per-address backstop, counting only refused attempts
+//     (middleware/ci_exchange_ratelimit.go), 32 KB body.
 //   - /runs/{id}/{results,results/{report_id},baseline-diff,evaluate}: a run upload token
 //     (octci_..., 15 minutes, one run on one repository). Per-run rate
 //     limit; results add the ingest per-tenant limit and concurrency cap.
@@ -55,11 +56,13 @@ func registerCIRoutes(
 	if runner != nil {
 		exchangeRL = middleware.NewCIExchangeRateLimiter(middleware.CIExchangeRateLimitConfig{
 			PerIdentityPerMin: ciExchangePerMinute, PerIPPerMin: ciExchangeIPPerMinute,
+			Precheck: runner.PrecheckSignIn,
 		}, authRateLimitBackend, log).Middleware()
 		// Before the token lookup: a client guessing tokens is throttled by
-		// address before it reaches the database.
+		// address before it reaches the database. A valid token gets its
+		// slot back (AuthenticateRun).
 		ipRL := middleware.NewTelemetryRateLimiter(ciIPRatePerSecond, ciIPBurst, time.Hour, log).
-			MiddlewareKeyed(middleware.ClientIPKey, "CI rate limit exceeded")
+			MiddlewareRefunding(middleware.ClientIPKey, "CI rate limit exceeded")
 		runLimiter := middleware.NewTelemetryRateLimiter(ciRunRatePerSecond, ciRunBurst, time.Hour, log)
 		runRL = runLimiter.MiddlewareKeyed(func(r *http.Request) string {
 			if run := handler.CIRunFromContext(r.Context()); run != nil {

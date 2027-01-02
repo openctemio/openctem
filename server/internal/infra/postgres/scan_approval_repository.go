@@ -19,6 +19,7 @@ import (
 	"github.com/lib/pq"
 
 	"github.com/openctemio/openctem/server/pkg/domain/asset"
+	"github.com/openctemio/openctem/server/pkg/domain/rolekey"
 	"github.com/openctemio/openctem/server/pkg/domain/scangov"
 	"github.com/openctemio/openctem/server/pkg/domain/scope/ipset"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -102,7 +103,7 @@ func (r *ScanApprovalRepository) RequesterProfile(ctx context.Context, tenantID 
 		JOIN users u ON u.id = m.user_id
 		LEFT JOIN v_user_effective_role ver ON ver.user_id = m.user_id AND ver.tenant_id = m.tenant_id
 		WHERE m.tenant_id = $1 AND m.user_id = $2 AND m.status = 'active'`,
-		tenantID.String(), uid.String()).Scan(&role, &out.ServiceAccount, &roles, &groups)
+		tenantID.String(), uid.String()).Scan(rolekey.Into(&role), &out.ServiceAccount, &roles, &groups)
 	if errors.Is(err, sql.ErrNoRows) {
 		return out, nil
 	}

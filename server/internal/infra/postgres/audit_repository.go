@@ -11,6 +11,7 @@ import (
 
 	"github.com/lib/pq"
 
+	"github.com/openctemio/openctem/server/pkg/domain/aiperm"
 	"github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vialabel"
@@ -85,6 +86,55 @@ func (r *AuditRepository) Create(ctx context.Context, log *audit.AuditLog) error
 	}
 
 	return nil
+}
+
+// CreateOnce stores an entry a durable job kept. An entry with the same id is
+// already there: nothing is written. The actor's account may have been deleted
+// meanwhile: the entry keeps its id and address, as every older entry of the
+// account does (audit_logs has no foreign key). audit.ErrEntryRefused says that the content cannot be stored.
+func (r *AuditRepository) CreateOnce(ctx context.Context, log *audit.AuditLog) error {
+	var changes any
+	if log.Changes() != nil {
+		raw, err := json.Marshal(log.Changes())
+		if err != nil {
+			return errors.Join(audit.ErrEntryRefused, err)
+		}
+		changes = raw
+	}
+	metadata, err := json.Marshal(log.Metadata())
+	if err != nil {
+		return errors.Join(audit.ErrEntryRefused, err)
+	}
+	_, err = r.db.ExecContext(ctx, `
+		INSERT INTO audit_logs (
+			id, tenant_id, actor_id, actor_email, actor_ip, actor_agent,
+			action, resource_type, resource_id, resource_name,
+			changes, result, severity, message, metadata,
+			request_id, session_id, logged_at
+		)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
+		ON CONFLICT (id) DO NOTHING`,
+		log.ID().String(), nullableID(log.TenantID()), nullableID(log.ActorID()), nullString(log.ActorEmail()),
+		nullString(log.ActorIP()), nullString(log.ActorUserAgent()), log.Action().String(), log.ResourceType().String(),
+		nullString(log.ResourceID()), nullString(log.ResourceName()), changes, log.Result().String(), log.Severity().String(),
+		nullString(log.Message()), metadata, nullString(log.RequestID()), nullString(log.SessionID()), log.Timestamp())
+	if err == nil {
+		return nil
+	}
+	// Data exception, constraint, program limit: the content's own fault.
+	if class := sqlStateClass(err); class == "22" || class == "23" || class == "54" {
+		return errors.Join(audit.ErrEntryRefused, err)
+	}
+	return fmt.Errorf("failed to create audit log: %w", err)
+}
+
+// sqlStateClass is the first two characters of a database error's code.
+func sqlStateClass(err error) string {
+	var pqErr *pq.Error
+	if errors.As(err, &pqErr) && len(pqErr.Code) >= 2 {
+		return string(pqErr.Code[:2])
+	}
+	return ""
 }
 
 // auditInsertColumns is the number of parameters per audit row.
@@ -457,7 +507,7 @@ const (
 	// that neither the result nor the time says whether a term is in the address
 	// of a platform administrator. No version writes an entry with the id of one,
 	// and that function cannot tell, so a search would leave such an entry out.
-	searchSQL = `audit_log_words(message, resource_name, actor_email, action, resource_type, metadata) @@ plainto_tsquery('english', $%d)
+	searchSQL = `audit_log_words(message, resource_name, actor_email, action, resource_type, metadata) @@ %s
 		AND NOT EXISTS (SELECT 1 FROM admin_users pa WHERE pa.id = audit_logs.actor_id)`
 
 	// fewMatches is how many entries of a search are read and sorted for a page.
@@ -694,9 +744,15 @@ func (r *AuditRepository) buildWhereClause(filter audit.Filter) (string, []any) 
 	}
 
 	if filter.SearchTerm != nil && *filter.SearchTerm != "" {
-		conditions = append(conditions, fmt.Sprintf(searchSQL, argIndex))
-		args = append(args, *filter.SearchTerm)
-		argIndex++
+		// A renamed permission finds entries written under either name.
+		terms := aiperm.SearchVariants(*filter.SearchTerm)
+		queries := make([]string, 0, len(terms))
+		for _, term := range terms {
+			queries = append(queries, fmt.Sprintf("plainto_tsquery('english', $%d)", argIndex))
+			args = append(args, term)
+			argIndex++
+		}
+		conditions = append(conditions, fmt.Sprintf(searchSQL, "("+strings.Join(queries, " || ")+")"))
 	}
 
 	if filter.ExcludeSystem {
@@ -902,12 +958,13 @@ func (r *AuditRepository) ListChainEntries(ctx context.Context, tenantID shared.
 		limit = maxChainEntriesLimit
 	}
 	// The audit row is joined only within the chain's own tenant (or the
-	// tenant-less rows of the system chain), so a version 2 payload can never
-	// be read from another tenant's row.
+	// tenant-less rows of the system chain), so nothing is ever read from
+	// another tenant's row.
 	const q = `
 		SELECT c.audit_log_id, c.tenant_id, c.prev_hash, c.hash, c.chain_position, c.created_at,
 		       c.hash_version,
-		       CASE WHEN c.hash_version = 2 AND l.id IS NOT NULL THEN audit_log_row_payload(l) END
+		       CASE WHEN c.hash_version = 2 AND l.id IS NOT NULL THEN audit_log_row_payload(l) END,
+		       l.id IS NOT NULL, l.action, l.resource_type, l.resource_id, l.result, l.logged_at
 		  FROM audit_log_chain c
 		  LEFT JOIN audit_logs l
 		    ON l.id = c.audit_log_id
@@ -929,12 +986,26 @@ func (r *AuditRepository) ListChainEntries(ctx context.Context, tenantID shared.
 			auditLogID, tid string
 			payload         sql.NullString
 			e               audit.ChainEntry
+			hasSource       bool
+
+			action, resourceType, resourceID, result sql.NullString
+			loggedAt                                 sql.NullTime
 		)
 		if err := rows.Scan(&auditLogID, &tid, &e.PrevHash, &e.Hash, &e.ChainPosition, &e.CreatedAt,
-			&e.HashVersion, &payload); err != nil {
+			&e.HashVersion, &payload,
+			&hasSource, &action, &resourceType, &resourceID, &result, &loggedAt); err != nil {
 			return nil, fmt.Errorf("scan chain entry: %w", err)
 		}
 		e.RowPayload = payload.String
+		if hasSource {
+			e.Source = &audit.ChainSource{
+				Action:       action.String,
+				ResourceType: resourceType.String,
+				ResourceID:   resourceID.String,
+				Result:       result.String,
+				LoggedAt:     loggedAt.Time,
+			}
+		}
 		if id, err := shared.IDFromString(auditLogID); err == nil {
 			e.AuditLogID = id
 		}

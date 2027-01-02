@@ -21,6 +21,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"sync"
@@ -104,6 +105,9 @@ type Service struct {
 func NewService(dash *dashboardapp.Service, dataScope *datascope.Enforcer, facts dashboard.FactReader, log *logger.Logger) *Service {
 	if log == nil {
 		log = logger.NewNop()
+	}
+	if facts != nil {
+		facts = workFacts{facts}
 	}
 	return &Service{dash: dash, dataScope: dataScope, facts: facts, limiter: newLimiter(MaxPerUser, MaxPerTenant, MaxPerProcess), previews: newPreviewLimiter(PreviewBurst, PreviewEvery), logger: log, now: time.Now}
 }
@@ -595,6 +599,7 @@ func (s *Service) markChangeKnown(ctx context.Context, v *WidgetValue, tenantID 
 func (s *Service) metric(ctx context.Context, v *WidgetValue, m dashboard.Metric, spec dashboard.WidgetSpec, agg dashboard.ReadScope) error {
 	f := spec.Data.Filter.Merged(m.DefaultFilter)
 	gb := m.EffectiveGroupBy(spec.Data.GroupBy)
+	f.AllSeverities = slices.Contains(gb, dashboard.DimSeverity)
 	v.Shape = m.ShapeFor(gb)
 	v.State = StateReady
 	win := newWindow(s.now(), spec.Data.Time)

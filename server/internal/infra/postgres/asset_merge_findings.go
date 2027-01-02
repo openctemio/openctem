@@ -42,6 +42,10 @@ var findingMergeRefs = []mergeRef{
 	// settleLoserPendingRetest runs first, so the move cannot collide.
 	{table: "finding_retests", column: "finding_id", tenantCol: "tenant_id"},
 	{table: "ai_triage_results", column: "finding_id", tenantCol: "tenant_id"},
+	// The unique keys (ux_finding_ai_results_current and _run) hold current
+	// results only. settleAIResults ends all of the loser first, so the move
+	// cannot collide.
+	{table: "finding_ai_results", column: "finding_id", tenantCol: "tenant_id"},
 	// Automatic triage still has to look at the loser: it looks at the survivor.
 	{table: "ai_triage_marks", column: "finding_id", tenantCol: "tenant_id", idCol: "ctid", //nolint:goconst // the system column, as in the merge plan
 		keys: []mergeKey{{}}},
@@ -69,6 +73,9 @@ var findingMergeRefs = []mergeRef{
 		keys: []mergeKey{{cols: []string{"control_id"}}}},
 	{table: "compensating_control_findings", column: "finding_id", idCol: "ctid",
 		keys: []mergeKey{{cols: []string{"control_id"}}}},
+	// A job's "found in" link follows the finding that stays.
+	{table: "campaign_work_item_findings", column: "finding_id", tenantCol: "tenant_id", idCol: "ctid",
+		keys: []mergeKey{{cols: []string{"work_item_id"}}}},
 	{table: "finding_branch_occurrences", column: "finding_id", tenantCol: "tenant_id", idCol: "id",
 		keys: []mergeKey{{cols: []string{"branch_id"}}}},
 	{table: "finding_verification_checklists", column: "finding_id", tenantCol: "tenant_id", idCol: "id",
@@ -112,7 +119,9 @@ var findingMergeRefs = []mergeRef{
 	// location belongs to one finding (unique key), so a move cannot collide.
 	{table: "finding_locations", column: "finding_id", tenantCol: "tenant_id"},
 	// Who reported the loser reported the survivor; a source the survivor
-	// already has keeps the survivor's row (one row per finding and source).
+	// already has keeps the survivor's row (one row per finding and source);
+	// from where it was seen was folded into that row first
+	// (foldLoserSightingSides).
 	{table: "finding_sightings", column: "finding_id", tenantCol: "tenant_id", idCol: "ctid",
 		keys: []mergeKey{{cols: []string{"channel", "sender", "tool"}, nullSafe: []string{"sensor_id", "scan_id"}}}}, //nolint:goconst // column names of the key
 	// What each source reported: a source the survivor already has was
@@ -163,6 +172,8 @@ var findingMergeKeptRefs = map[string]string{
 	// the tombstone closes (duplicate) inside its task; the survivor keeps
 	// its own task, or is proposed for one.
 	"remediation_task_members.finding_id": "kept on the tombstone; the duplicate closes in its task, the survivor keeps its own",
+	// The check is of the loser's own text; the survivor has its own.
+	"finding_text_checks.finding_id": "kept on the tombstone; it describes that finding's text",
 	// Link keys and same-issue links describe the finding they were derived
 	// from; tombstones are never link candidates, and the survivor's own are
 	// derived again on its next sighting or by the link backfill.
@@ -220,8 +231,24 @@ type mergeFinding struct {
 // asset and folds each collision into one survivor. It runs before the
 // findings are moved, in the merge transaction.
 func rekeyMergedFindings(ctx context.Context, tx *sql.Tx, tenantID, keepID string, mergeIDs []string) error {
+	// The findings are folded oldest first, which is not the lock order: lock
+	// them and the findings that hold their new keys in one pass before. The
+	// merged assets are locked (foldMergedAssets), so no finding joins them.
 	moved, err := listMergedFindings(ctx, tx, tenantID, mergeIDs)
 	if err != nil {
+		return err
+	}
+	keys := make([]string, 0, len(moved))
+	for _, f := range moved {
+		if fp, _ := mergedFindingFingerprint(f, keepID); fp != "" {
+			keys = append(keys, fp)
+		}
+	}
+	if err := lockMergedFindings(ctx, tx, tenantID, mergeIDs, keys); err != nil {
+		return err
+	}
+	// As they are under the locks.
+	if moved, err = listMergedFindings(ctx, tx, tenantID, mergeIDs); err != nil {
 		return err
 	}
 	for _, f := range moved {
@@ -232,8 +259,25 @@ func rekeyMergedFindings(ctx context.Context, tx *sql.Tx, tenantID, keepID strin
 	return nil
 }
 
-// listMergedFindings reads (and locks) the live findings of the merged assets,
-// oldest first.
+// lockMergedFindings locks, in the global lock order of findings
+// (finding_lock_order.go), every finding of the merged assets and every
+// finding that holds one of keys.
+func lockMergedFindings(ctx context.Context, tx *sql.Tx, tenantID string, mergeIDs, keys []string) error {
+	if _, err := tx.ExecContext(ctx, `
+		SELECT 1 FROM findings
+		WHERE tenant_id = $1 AND id IN (
+			SELECT id FROM findings WHERE tenant_id = $1 AND asset_id = ANY($2)
+			UNION
+			SELECT id FROM findings WHERE tenant_id = $1 AND fingerprint = ANY($3))
+		ORDER BY `+findingLockOrderSQL+`
+		FOR UPDATE`, tenantID, pq.Array(mergeIDs), pq.Array(keys)); err != nil {
+		return fmt.Errorf("lock merged findings: %w", err)
+	}
+	return nil
+}
+
+// listMergedFindings reads the live findings of the merged assets, oldest
+// first.
 func listMergedFindings(ctx context.Context, tx *sql.Tx, tenantID string, mergeIDs []string) ([]mergeFinding, error) {
 	rows, err := tx.QueryContext(ctx, `
 		SELECT id, asset_id, fingerprint, COALESCE(partial_fingerprints->>$3, ''),
@@ -241,8 +285,7 @@ func listMergedFindings(ctx context.Context, tx *sql.Tx, tenantID string, mergeI
 		       COALESCE(start_line, 0), created_at, identity_key
 		FROM findings
 		WHERE tenant_id = $1 AND asset_id = ANY($2) AND status <> 'duplicate'
-		ORDER BY created_at, id
-		FOR UPDATE`, tenantID, pq.Array(mergeIDs), vulnerability.FingerprintBaseKey)
+		ORDER BY created_at, id`, tenantID, pq.Array(mergeIDs), vulnerability.FingerprintBaseKey)
 	if err != nil {
 		return nil, fmt.Errorf("list merged findings: %w", err)
 	}
@@ -458,6 +501,9 @@ func mergeFindingInto(ctx context.Context, tx *sql.Tx, tenantID, survivorID, los
 			sla_status = CASE WHEN l.sla_deadline IS NOT NULL
 				AND (s.sla_deadline IS NULL OR l.sla_deadline < s.sla_deadline)
 				THEN l.sla_status ELSE s.sla_status END,
+			sla_kev_capped = CASE WHEN l.sla_deadline IS NOT NULL
+				AND (s.sla_deadline IS NULL OR l.sla_deadline < s.sla_deadline)
+				THEN l.sla_kev_capped ELSE s.sla_kev_capped END,
 			assigned_to = COALESCE(s.assigned_to, l.assigned_to),
 			assigned_by = CASE WHEN s.assigned_to IS NULL THEN l.assigned_by ELSE s.assigned_by END,
 			assigned_at = CASE WHEN s.assigned_to IS NULL THEN l.assigned_at ELSE s.assigned_at END,
@@ -471,10 +517,18 @@ func mergeFindingInto(ctx context.Context, tx *sql.Tx, tenantID, survivorID, los
 		return err
 	}
 
+	if err := inheritPersonDetails(ctx, tx, tenantID, survivorID, loserID); err != nil {
+		return err
+	}
+
 	if err := settleLoserPendingRetest(ctx, tx, tenantID, survivorID, loserID); err != nil {
 		return err
 	}
 	if err := settleLoserPendingApproval(ctx, tx, tenantID, survivorID, loserID); err != nil {
+		return err
+	}
+
+	if err := settleAIResults(ctx, tx, tenantID, survivorID, loserID); err != nil {
 		return err
 	}
 
@@ -485,6 +539,9 @@ func mergeFindingInto(ctx context.Context, tx *sql.Tx, tenantID, survivorID, los
 	}
 
 	if err := foldLoserSourceRecords(ctx, tx, tenantID, survivorID, loserID); err != nil {
+		return err
+	}
+	if err := foldLoserSightingSides(ctx, tx, tenantID, survivorID, loserID); err != nil {
 		return err
 	}
 	for _, ref := range findingMergeRefs {
@@ -588,6 +645,54 @@ func settleLoserPendingRetest(ctx context.Context, tx *sql.Tx, tenantID, survivo
 		              WHERE tenant_id = $3 AND finding_id = $1 AND status = 'pending')`,
 		survivorID, loserID, tenantID); err != nil {
 		return fmt.Errorf("settle merged finding's pending retest: %w", err)
+	}
+	return nil
+}
+
+// settleAIResults ends the current results of the loser: they are about a
+// finding that is gone ("this is a duplicate" most of all) and stay as history
+// of the survivor. The survivor's end when the loser brings what they did not
+// know: a newer comment of a person or answer of a check, or a detection by a
+// rule or of a kind the survivor does not have. The rows of the loser only
+// move, so the triggers that end results do not see them. A loser's current
+// result that contradicts the survivor's leaves the survivor's disputed.
+func settleAIResults(ctx context.Context, tx *sql.Tx, tenantID, survivorID, loserID string) error {
+	there := []string{string(vulnerability.AIResultReal), string(vulnerability.AIResultFixFails)}
+	opposite := vulnerability.OppositeAIResults(vulnerability.AIResultReal)
+	gone := make([]string, 0, len(opposite))
+	for _, r := range opposite {
+		gone = append(gone, string(r))
+	}
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE finding_ai_results s SET disputes = true
+		FROM finding_ai_results l
+		WHERE s.tenant_id = $3 AND s.finding_id = $1 AND s.ended_at IS NULL
+		  AND l.tenant_id = $3 AND l.finding_id = $2 AND l.ended_at IS NULL
+		  AND ((s.result = ANY($4) AND l.result = ANY($5)) OR (s.result = ANY($5) AND l.result = ANY($4)))`,
+		survivorID, loserID, tenantID, pq.Array(there), pq.Array(gone)); err != nil {
+		return fmt.Errorf("compare merged finding's AI results: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE finding_ai_results r SET ended_at = NOW(), ended_why = e.why
+		FROM (SELECT c.id, CASE
+				WHEN c.finding_id = $2 THEN 'replaced'
+				WHEN EXISTS (SELECT 1 FROM finding_comments fc
+					WHERE fc.tenant_id = $3 AND fc.finding_id = $2 AND fc.created_at > c.created_at
+					  AND fc.via_id IS NULL AND NOT fc.is_status_change) THEN 'person_wrote'
+				WHEN EXISTS (SELECT 1 FROM finding_retests t
+					WHERE t.tenant_id = $3 AND t.finding_id = $2 AND t.status = 'completed' AND t.completed_at > c.created_at
+					  AND t.outcome IN ('confirmed_fixed', 'not_reproduced', 'still_vulnerable')) THEN 'rechecked'
+				WHEN EXISTS (SELECT 1 FROM finding_evidence l
+					WHERE l.tenant_id = $3 AND l.finding_id = $2 AND l.origin = 'detection'
+					  AND NOT EXISTS (SELECT 1 FROM finding_evidence s
+						WHERE s.tenant_id = $3 AND s.finding_id = $1 AND s.origin = 'detection'
+						  AND s.kind = l.kind AND s.rule_id IS NOT DISTINCT FROM l.rule_id)) THEN 'evidence_changed'
+			END AS why
+			FROM finding_ai_results c
+			WHERE c.tenant_id = $3 AND c.finding_id IN ($1, $2) AND c.ended_at IS NULL) e
+		WHERE r.id = e.id AND r.tenant_id = $3 AND e.why IS NOT NULL`,
+		survivorID, loserID, tenantID); err != nil {
+		return fmt.Errorf("settle merged finding's AI results: %w", err)
 	}
 	return nil
 }

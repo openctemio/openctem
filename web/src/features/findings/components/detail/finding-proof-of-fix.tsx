@@ -512,7 +512,7 @@ function coveredScanRow(a: BuildArgs, m: VerificationMethod): ProofMethod {
         key: m.kind,
         name,
         state: 'available',
-        why: methodHelp(t, m.kind),
+        why: m.reason ? methodReason(t, m.reason) : methodHelp(t, m.kind),
         recommended: m.recommended,
       }
     : unavailable(t, m, name)

@@ -51,9 +51,23 @@ through their application. And nobody can tell which parts of the product an app
 
 - **R16.** `my_work` gives the counts of the person's Inbox, their findings by deadline, their open requests and those decided
   since a given time, requests they may decide, tasks, and pentest campaigns. Each short list has at most five rows.
+  Checklist items assigned to the person appear only as a count (`waiting.checklists`: checklists of
+  open campaigns with such items left, where the person's campaign role may record a result).
 - **R17.** A count is the one the console shows for the same data. What the connection may not read is named in `not_included`,
   never shown as zero. Findings kept away from AI applications are left out.
 - **R18.** The answer carries a `cursor`; sent back as `since` it narrows the decided requests. It reaches back at most 90 days.
+- **R26.** `left` counts the findings whose next step nobody has taken, among all the findings the person sees: confirmed without an
+  owner, a reported fix that no AI checked, new ones that no AI checked, and open ones where an AI said that a person or more data is
+  needed ([what an AI concluded](ai-acts.md#what-an-ai-concluded)). Findings an AI may not conclude anything about (ai-acts.md, R32) are
+  in neither of the two that wait for a check, so an application that works through them comes to the end. It holds numbers and filters, no text and no id of a finding.
+- **R27.** Each number comes with the arguments that list exactly these findings in `list_findings`. A finding may be in more than one.
+- **R28a.** The numbers are kept for 30 seconds for the person and the organization, and calls at the same time wait for one count. They
+  are never given to another person, nor to the same person where they see other findings (another role, an API key). A number
+  that could not be counted is kept as missing. A check done within the 30 seconds shows in the lists at once and in the numbers after them.
+- **R28.** The numbers are bounded: at 10,000 counting stops and `at_least` says so, and each number may take 1.5 seconds, all together
+  3. One that did not come in time or that failed is left out and named in `left_not_counted`; a failure is logged. The others and the
+  rest of `my_work` stay, because `left` is a hint. Nothing is shown as zero that was not counted, and no number is given that was not
+  counted as this person.
 
 ### Tasks
 
@@ -64,7 +78,8 @@ through their application. And nobody can tell which parts of the product an app
 
 ### What became of it
 
-- **R22.** `get_status` gives the state of a request or of a confirmation, and how long to wait before asking again.
+- **R22.** `get_status` gives the state of a request or of a confirmation, and how long to wait before asking again. Re-checks
+  have their own rule ([R8k](ai-acts.md)).
 - **R23.** A request is shown only to someone who may open its finding. A confirmation is shown only to the connection that
   asked for it. Anything else answers `not_found`. Asking changes nothing.
 
@@ -104,6 +119,14 @@ through their application. And nobody can tell which parts of the product an app
 17. **Confirmation** (R23): given a comment waiting for confirmation, then its own connection sees it pending and another one of
     the same person gets `not_found`. The comment is not written by asking.
 18. **Revisions** (R24, R25): given a real client library of each kind, then both finish the handshake, list the tools and call one.
+19. **What is left** (R26, R27): given one finding of each kind that the person sees, one outside their assets and one of another
+    organization, then each number is one, and `list_findings` with the arguments given lists that finding and no other.
+20. **Slow count** (R28): given one count that does not end in time, then the other three come, `left_not_counted` names the one that is
+    missing, and the rest of `my_work` is complete. The same when the time ends while the person's scope is read, and when a count fails.
+20a. **Asked again** (R28a): given a person who asked, when they ask again within 30 seconds, or twenty times at once, then nothing is
+    counted again. When another person asks, or the same one in another organization, then their own findings are counted.
+20b. **Stays with people** (R26): given new and fixed findings of a bug bounty program and a red team that the person sees, then the
+    two numbers that wait for a check do not hold them.
 
 ## Permissions and isolation
 
@@ -148,6 +171,9 @@ The scope `mcp:findings.propose` stands for both permissions. Its text on the co
 | R10 to R13 | `internal/infra/http/handler`: `TestGetFindingReadsNoPartOfAHiddenFinding`, `TestGetFindingNamesWhatItLeavesOut`, `TestGetFindingKeepsTheRestWhenAPartFails` |
 | R14, R15 | `internal/server`: `TestMCP_ListFindingsCountsWhatThePageLeavesOut`; `internal/infra/http/handler`: `TestListFindingsHasThePageDefaultsForAConnectedApplication` |
 | R16, R17, R18 | `internal/server`: `TestMCP_MyWorkEqualsTheInbox`; `internal/infra/http/handler`: `TestMyWorkSince` |
+| R26, R27 | `internal/server`: `TestMyWorkLeftCountsOnlyVisible` |
+| R26, R28 | `internal/infra/http/handler`: `TestMyWorkLeftIsBounded`, `TestMyWorkLeftNamesACountWhoseScopeWasLate`, `TestMyWorkLeftIsAHint` |
+| R28a | `internal/infra/http/handler`: `TestMyWorkLeftIsKeptForThePerson` |
 | R19, R20, R21 | `internal/server`: `TestMCP_TasksStayInsideWhatTheCallerMayRead`, `TestMCP_TasksHaveTheirOwnScope`; `internal/infra/http/handler`: `TestListTasksArguments` |
 | R22, R23 | `internal/server`: `TestMCP_StatusOfARequest`, `TestMCP_StatusOfAConfirmationIsForItsConnection` |
 | R24, R25 | `internal/infra/http/handler`: `TestNegotiateProtocol`, `TestProtocolHeader` |

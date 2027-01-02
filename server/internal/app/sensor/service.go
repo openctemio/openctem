@@ -545,6 +545,8 @@ func (s *SensorService) ListSensors(ctx context.Context, input ListSensorsInput)
 		Search:       input.Search,
 		HasCapacity:  input.HasCapacity,
 		SDKVersion:   input.SDKVersion,
+		// A removed sensor is listed only when asked for by status.
+		LeaveOutRemoved: input.Status == "",
 	}
 
 	if input.Type != "" {
@@ -791,7 +793,36 @@ func (s *SensorService) sanitizeReport(ctx context.Context, a *sensordom.Sensor,
 		}
 	}
 	report := in.Sanitize(knownTools, knownCaps)
+	// A shared sensor takes work of any organization, so the list other
+	// features read holds nothing its grant does not allow.
+	if a.IsShared() {
+		bound, ok := s.sharedGrantBound(ctx, a.ID)
+		if !ok {
+			return nil
+		}
+		if bound != nil {
+			report.Capabilities = slices.DeleteFunc(report.Capabilities, func(c string) bool {
+				return !sensordom.GrantKeepsCapability(bound, c)
+			})
+		}
+	}
 	return &report
+}
+
+// sharedGrantBound is false when the grant cannot be read; nothing is stored
+// then.
+func (s *SensorService) sharedGrantBound(ctx context.Context, sensorID shared.ID) ([]string, bool) {
+	r, ok := s.repo.(sensordom.SharedGrantReader)
+	if !ok {
+		return nil, false
+	}
+	bound, err := r.SharedGrantCapabilities(ctx, sensorID)
+	if err != nil {
+		s.logger.Warn("sensor capability report not stored: shared sensor grant unavailable",
+			"sensor_id", sensorID.String(), "error", err)
+		return nil, false
+	}
+	return bound, true
 }
 
 // statusChange is what a heartbeat changed about the sensor's status,
@@ -1298,6 +1329,20 @@ func (s *SensorService) ListActivity(ctx context.Context, in ActivityInput) (*Ac
 	return page, nil
 }
 
+// DeleteRemovedSensor deletes a sensor for good, and only one that was
+// removed (revoked) first. Revoking is permanent, so the check cannot be
+// undone between it and the delete.
+func (s *SensorService) DeleteRemovedSensor(ctx context.Context, tenantID, sensorID string, auditCtx *auditapp.AuditContext) error {
+	a, err := s.GetSensor(ctx, tenantID, sensorID)
+	if err != nil {
+		return err
+	}
+	if a.Status != sensordom.SensorStatusRevoked {
+		return shared.NewDomainError("CONFLICT", "remove the sensor before deleting it for good", shared.ErrConflict)
+	}
+	return s.DeleteSensor(ctx, tenantID, sensorID, auditCtx)
+}
+
 // DeleteSensor deletes a sensor.
 func (s *SensorService) DeleteSensor(ctx context.Context, tenantID, sensorID string, auditCtx *auditapp.AuditContext) error {
 	tid, err := shared.IDFromString(tenantID)
@@ -1317,6 +1362,19 @@ func (s *SensorService) DeleteSensor(ctx context.Context, tenantID, sensorID str
 	}
 
 	sensorName := a.Name
+
+	// Stop it authenticating and claiming first, then take back what it
+	// holds: the delete only clears the holder, which would leave that work
+	// waiting for its lease to run out.
+	// A removed sensor is stopped already and its status cannot change.
+	if a.Status != sensordom.SensorStatusRevoked {
+		a.Disable("deleted")
+		if err := s.repo.Update(ctx, a); err != nil {
+			return err
+		}
+	}
+	s.releaseCommands(ctx, a, "deleted",
+		commanddom.SensorDeletedRequeuedMessage, commanddom.SensorDeletedFailedMessage, auditCtx)
 
 	if err := s.repo.Delete(ctx, tid, aid); err != nil {
 		return err
@@ -2019,16 +2077,25 @@ func (s *SensorService) DisableSensor(ctx context.Context, tenantID, sensorID, r
 // failure here cannot undo the revocation; it is logged, and the lease
 // reaper takes the commands back when their lease runs out.
 func (s *SensorService) releaseHeldCommands(ctx context.Context, a *sensordom.Sensor, auditCtx *auditapp.AuditContext) {
-	if s.holders == nil || a == nil || a.TenantID == nil {
+	if a == nil {
 		return
 	}
-	var why, requeueMsg, failMsg string
 	switch a.Status {
 	case sensordom.SensorStatusRevoked:
-		why, requeueMsg, failMsg = "revoked", commanddom.SensorRevokedRequeuedMessage, commanddom.SensorRevokedFailedMessage
+		s.releaseCommands(ctx, a, "revoked",
+			commanddom.SensorRevokedRequeuedMessage, commanddom.SensorRevokedFailedMessage, auditCtx)
 	case sensordom.SensorStatusDisabled:
-		why, requeueMsg, failMsg = "disabled", commanddom.SensorDisabledRequeuedMessage, commanddom.SensorDisabledFailedMessage
-	default:
+		s.releaseCommands(ctx, a, "disabled",
+			commanddom.SensorDisabledRequeuedMessage, commanddom.SensorDisabledFailedMessage, auditCtx)
+	}
+}
+
+// releaseCommands re-queues or fails the commands a holds; why is the word the
+// log and the audit record carry.
+func (s *SensorService) releaseCommands(ctx context.Context, a *sensordom.Sensor, why, requeueMsg, failMsg string,
+	auditCtx *auditapp.AuditContext,
+) {
+	if s.holders == nil || a.TenantID == nil {
 		return
 	}
 	released, err := s.holders.ReleaseHeldBySensor(ctx, *a.TenantID, a.ID, requeueMsg, failMsg)
@@ -2072,9 +2139,18 @@ func (s *SensorService) RevokeSensor(ctx context.Context, tenantID, sensorID, re
 		reason = "Revoked by administrator"
 	}
 	a.Revoke(reason)
+	if auditCtx != nil {
+		if by, err := shared.IDFromString(auditCtx.ActorID); err == nil {
+			a.RevokedBy = &by
+		}
+	}
 
 	if err := s.repo.Update(ctx, a); err != nil {
 		return nil, err
+	}
+	// Read it back for the date and the name the database recorded.
+	if stored, err := s.GetSensor(ctx, tenantID, sensorID); err == nil {
+		a = stored
 	}
 
 	// Audit logging

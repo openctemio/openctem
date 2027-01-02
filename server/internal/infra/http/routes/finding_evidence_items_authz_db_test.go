@@ -52,7 +52,7 @@ type recentAuth struct {
 	users map[string]bool
 }
 
-func (r *recentAuth) RecentAuthAt(_ context.Context, userID, _ string) (time.Time, error) {
+func (r *recentAuth) RecentAuthAt(_ context.Context, userID, _ string, _ string) (time.Time, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.users[userID] {
@@ -110,6 +110,7 @@ func newEvidenceAuthzHarness(t *testing.T) *evHarness {
 	tenantSvc := tenantapp.NewTenantService(postgres.NewTenantRepository(pg), log)
 	h.svc = evidenceapp.NewService(postgres.NewFindingEvidenceRepository(pg), cipher, tenantSvc,
 		postgres.NewFindingActivityRepository(pg), auditapp.NewAuditService(postgres.NewAuditRepository(pg), log), log)
+	h.svc.SetCampaignTeam(enforcer)
 
 	router := infrahttp.NewChiRouter()
 	h.evHandler = handler.NewFindingEvidenceItemsHandler(h.svc, log)

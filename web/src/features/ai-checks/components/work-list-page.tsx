@@ -1,12 +1,15 @@
 'use client'
 
 /** AI work: one's own questions to the AI, and the checks of many findings. */
-import { useMemo } from 'react'
+import { Fragment, useMemo, type ReactNode } from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
+import { ShieldQuestion } from 'lucide-react'
 
 import { Main } from '@/components/layout'
 import Link from '@/components/link'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsContent, TabsCount, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useTranslation } from '@/context/i18n-provider'
 import { DataTable } from '@/features/shared/components/data-table/data-table'
@@ -21,6 +24,7 @@ import { Permission, useCanMutate, usePermissions } from '@/lib/permissions'
 import { toDisplayText } from '@/lib/untrusted-text'
 import { useAIChecks } from '../api/use-ai-checks'
 import { useAIQuestions, type QuestionGroup } from '../api/use-ai-questions'
+import { useConnectedAI, type ConnectedApp } from '../api/use-connected-ai'
 import { useAINotSetUp, useNoAIAccess } from '../api/use-ai-usable'
 import { NoAIAccess } from '@/features/ai-access'
 import type { CheckListItem } from '../types'
@@ -47,6 +51,103 @@ function StatePill({ row }: { row: CheckListItem }) {
   return <TonePill tone={STATE[known].tone} label={t(`aiWork.state.${known}`, STATE[known].text)} />
 }
 
+/** A translated line with elements where it has `{app}` and `{when}`. */
+function fill(text: string, parts: { app?: ReactNode; when?: ReactNode }): ReactNode {
+  return text.split(/(\{app\}|\{when\})/).map((piece, i) => {
+    const part = piece === '{app}' ? parts.app : piece === '{when}' ? parts.when : piece
+    return <Fragment key={i}>{part}</Fragment>
+  })
+}
+
+/** An application's name: its own untrusted text, marked when nobody verified it. */
+function AppName({ app }: { app: ConnectedApp }) {
+  const { t } = useTranslation()
+  const name = app.name.trim()
+  return (
+    <>
+      <bdi className="break-words">
+        {name ? toDisplayText(name, 40) : t('aiWork.list.unnamedApp', 'An AI app')}
+      </bdi>
+      {app.unverified && (
+        <>
+          {' '}
+          <Badge variant="outline" className="gap-1 align-middle">
+            <ShieldQuestion className="h-3 w-3" aria-hidden />
+            {t('mcp.client.unverified', 'Unverified')}
+          </Badge>
+        </>
+      )}
+    </>
+  )
+}
+
+/** The person's AI is a connected application: say so, and when it was last used. */
+function AppsConnected({ apps }: { apps: ConnectedApp[] }) {
+  const { t } = useTranslation()
+  const [last] = apps
+  const one = apps.length === 1
+  const app = <AppName app={last} />
+  const when = <RelativeTime date={last.lastUsedAt} past />
+  const values = { app: '{app}', when: '{when}' }
+  let hint: string
+  if (!last.lastUsedAt) {
+    hint = t('aiWork.list.connectedUnused', 'Not used yet.')
+  } else if (one) {
+    hint = t(
+      'aiWork.list.connectedHint',
+      'Last used {when}; its work on findings is not listed here yet.',
+      values
+    )
+  } else {
+    hint = t(
+      'aiWork.list.connectedHintMany',
+      '{app} was used last, {when}; work on findings is not listed here yet.',
+      values
+    )
+  }
+  return (
+    <QueueEmpty
+      kind="first-run"
+      title={
+        one
+          ? fill(t('aiWork.list.connectedOne', '{app} is connected', values), { app })
+          : t(
+              'aiWork.list.connectedMany',
+              '{count, plural, one {# AI app is connected} other {# AI apps are connected}}',
+              { count: apps.length }
+            )
+      }
+      hint={fill(hint, { app, when })}
+      action={
+        <Button asChild>
+          <Link href="/settings/me/connected-apps">
+            {t('aiWork.list.connectedApps', 'Connected apps')}
+          </Link>
+        </Button>
+      }
+    />
+  )
+}
+
+/**
+ * Before the page says that this person has no AI here, it looks for an
+ * application they connected. Nothing is said until that is read, so no
+ * sentence is shown and then taken back.
+ */
+function UnlessAppConnected({ none, unread }: { none: ReactNode; unread: ReactNode }) {
+  const { loading, failed, apps } = useConnectedAI()
+  if (loading) {
+    return (
+      <div data-testid="connected-apps-loading" className="flex flex-col items-center gap-2 py-8">
+        <Skeleton className="h-4 w-40" />
+        <Skeleton className="h-4 w-64 max-w-full" />
+      </div>
+    )
+  }
+  if (failed) return unread
+  return apps.length > 0 ? <AppsConnected apps={apps} /> : none
+}
+
 /** Nothing given yet: the one next step this person can take. */
 function NoWork() {
   const { t } = useTranslation()
@@ -60,25 +161,40 @@ function NoWork() {
     can(Permission.FindingsWrite) &&
     can(Permission.FindingsBulkUpdate)
 
-  if (noAccess) return <NoAIAccess />
+  if (noAccess) return <UnlessAppConnected none={<NoAIAccess />} unread={<NoAIAccess />} />
   if (notSetUp) {
+    const settings = mayChange ? (
+      <Button asChild>
+        <Link href="/settings/ai">{t('aiWork.action.connection', 'Open the AI settings')}</Link>
+      </Button>
+    ) : undefined
     return (
-      <QueueEmpty
-        kind="first-run"
-        title={t('aiWork.list.notSetUp', 'AI is not set up yet')}
-        hint={
-          mayChange
-            ? t('aiWork.list.setUpHint', 'Connect a model and turn AI on, then give it findings.')
-            : t('aiWork.list.askAdmin', 'Ask an administrator of your organization to set it up.')
+      <UnlessAppConnected
+        none={
+          <QueueEmpty
+            kind="first-run"
+            title={t('aiWork.list.notSetUp', 'AI is not set up yet')}
+            hint={
+              mayChange
+                ? t(
+                    'aiWork.list.setUpHint',
+                    'Connect a model and turn AI on, then give it findings.'
+                  )
+                : t(
+                    'aiWork.list.askAdmin',
+                    'Ask an administrator of your organization to set it up.'
+                  )
+            }
+            action={settings}
+          />
         }
-        action={
-          mayChange ? (
-            <Button asChild>
-              <Link href="/settings/ai">
-                {t('aiWork.action.connection', 'Open the AI settings')}
-              </Link>
-            </Button>
-          ) : undefined
+        // Whether an application is connected is not known: claim nothing.
+        unread={
+          <QueueEmpty
+            kind="first-run"
+            title={t('aiWork.list.empty', 'No work given yet')}
+            action={settings}
+          />
         }
       />
     )

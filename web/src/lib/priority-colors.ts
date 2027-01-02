@@ -3,8 +3,8 @@
  *
  * Priority is not severity. Severity (critical..info) is a shaped mark with
  * coloured text in the CVSS hues (severity-colors.ts); priority is CTEM's
- * decision and the only filled label in a row: a box on its own violet ramp,
- * P0 solid, P1 tint, P2 outline, P3 neutral and faint. Fill weight, the count
+ * decision and a box on its own violet ramp: P0 a
+ * pale fill, P1 a violet edge, P2 and P3 the plain border. Fill weight, the count
  * of filled bars and the text all carry the order, so "P1" can never be read
  * as "High" and colour is never the only cue. Teal is the act-here accent and
  * is never used for either scale.
@@ -13,9 +13,8 @@
  * its colour from here, which reads the --prio-* tokens in src/styles/theme.css.
  * The marks are one ramp (--viz-prio-*, source src/lib/chart-palette.json):
  * each class is at least 0.10 OKLCH lightness from the next, so P0..P3 stay
- * apart in a stacked bar and under every colour-vision deficiency; the P0 box
- * fill and every box edge are the same steps, so a badge and a chart segment
- * of one class are one colour (research/257; asserted by
+ * apart in a stacked bar and under every colour-vision deficiency; the boxes
+ * are quieter than the marks, which charts and dots use (research/257; asserted by
  * src/styles/__tests__/contrast.test.ts and scripts/check-palette.mjs). "Not
  * prioritised" is a hatch, never a solid fill. The palette-drift gate refuses a
  * hand-written priority colour outside this file.
@@ -60,7 +59,7 @@ export function isPriorityClass(v: unknown): v is PriorityClass {
  * The class band of a 0..max score, for a bar that explains a priority
  * class (the score breakdown): the top fifth is P0's step, then one step per
  * fifth down to the neutral P3. Same ramp as the badge, so a high score and
- * a P0 badge are one colour. The number beside the bar carries the value.
+ * a P0 badge are one hue. The number beside the bar carries the value.
  */
 export function scoreBand(value: number, max = 5): PriorityClass {
   const ratio = max > 0 ? value / max : 0

@@ -344,12 +344,18 @@ var seedOverrides = map[string]func(s *schemaSeeder) map[string]any{
 	"easm_weekly_digests": func(*schemaSeeder) map[string]any {
 		return map[string]any{"window_from": "2026-01-01T00:00:00Z", "slot": "2026-01-08T00:00:00Z"}
 	},
+	// A current result written with a comment (its CHECKs tie source to what
+	// it points at, and a judgement to its time).
+	"finding_ai_results": func(*schemaSeeder) map[string]any {
+		return map[string]any{"source": "comment", "run_id": nil, "turn": nil, "triage_id": nil, "result": "real", "known_by": "code", "needs": "{}",
+			"detail": nil, "ended_at": nil, "ended_why": nil, "judged": nil, "judged_by": nil, "judged_at": nil}
+	},
 	// An AI agent is the AI profile of a service account of the same organization.
 	"ai_agents": func(s *schemaSeeder) map[string]any {
 		id := shared.NewID().String()
 		mustExecTx(s.t, s.tx, `INSERT INTO users (id, email, name, kind, service_tenant_id) VALUES ($1, $2, 'FK Delete AI agent', 'service', $3)`,
 			id, "fkdel-ai-"+id+"@example.test", s.tenantID)
-		return map[string]any{"user_id": id, "attest_due_at": "2027-01-01T00:00:00Z"}
+		return map[string]any{"user_id": id, "attest_due_at": "tomorrow"}
 	},
 	"ai_runs": func(s *schemaSeeder) map[string]any {
 		return map[string]any{"ai_agent_id": s.rows["ai_agents"]["user_id"], "kind": "triage.v1"}
@@ -656,6 +662,11 @@ var seedOverrides = map[string]func(s *schemaSeeder) map[string]any{
 	// A per-sensor DNS answer: a lower-case name and 1-16 addresses (CHECKs).
 	"name_resolutions": func(*schemaSeeder) map[string]any {
 		return map[string]any{"name": "host.example.com", "addrs": "{192.0.2.7}"}
+	},
+	// A campaign job belongs to one campaign and has a person or a team, never
+	// both; a result only when done (chk_campaign_work_items_*).
+	"campaign_work_items": func(*schemaSeeder) map[string]any {
+		return map[string]any{"remediation_campaign_id": nil, "assignee_group_id": nil, "state": "open", "result": nil}
 	},
 	// A record never follows itself (chk_asset_attributions_follows_other).
 	"asset_attributions": func(*schemaSeeder) map[string]any { return map[string]any{"follows_host_id": nil} },

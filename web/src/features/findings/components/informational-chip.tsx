@@ -25,12 +25,19 @@ interface InformationalChipProps {
    * one request (a list that is not exactly a quick view).
    */
   knownCount?: number | null
+  /** The list holds the informational findings alone. */
+  only?: boolean
+  /** Leave the informational-only list for every finding. */
+  onShowAll?: () => void
+  /** How many of the list's rows are informational, when it shows them. */
+  inList?: { total: number; capped: boolean }
   /** Show or hide them for this view. */
   onChange: (hidden: boolean) => void
 }
 
 /**
- * Informational findings are never hidden silently: while the list leaves them
+ * A list that shows them says how many of its rows they are, and one that
+ * holds nothing else says so. Informational findings are never hidden silently: while the list leaves them
  * out, a quiet chip says how many and offers Show (for this view). After Show,
  * it offers Hide again and to keep showing them as the person's own default
  * (server/docs/architecture/findings-work-views.md).
@@ -40,6 +47,9 @@ export function InformationalChip({
   hidden,
   shownForView,
   knownCount,
+  only = false,
+  onShowAll,
+  inList,
   onChange,
 }: InformationalChipProps) {
   const { t } = useTranslation()
@@ -71,6 +81,20 @@ export function InformationalChip({
     }
   }
 
+  if (only) {
+    return (
+      <LockedChip
+        data-testid="informational-chip"
+        data-state="only"
+        icon={null}
+        actionLabel={t('findings.informational.showAll', 'Show all')}
+        onAction={onShowAll}
+      >
+        {t('findings.informational.only', 'Informational only')}
+      </LockedChip>
+    )
+  }
+
   if (hidden) {
     // Nothing is left out: nothing to say. And nothing until the count is
     // known: a chip drawn first and withdrawn when the count turns out to be
@@ -91,7 +115,9 @@ export function InformationalChip({
       </LockedChip>
     )
   }
-  if (!shownForView || saved) return null
+  const included = inList && inList.total > 0 ? inList : undefined
+  const offerSave = shownForView && !saved
+  if (!included && !offerSave) return null
   return (
     <LockedChip
       data-testid="informational-chip"
@@ -102,13 +128,19 @@ export function InformationalChip({
           <LockedChipAction onClick={() => onChange(true)}>
             {t('findings.informational.hide', 'Hide')}
           </LockedChipAction>
-          <LockedChipAction onClick={saveAsDefault} disabled={isUpdating}>
-            {t('findings.informational.alwaysShow', 'Always show')}
-          </LockedChipAction>
+          {offerSave && (
+            <LockedChipAction onClick={saveAsDefault} disabled={isUpdating}>
+              {t('findings.informational.alwaysShow', 'Always show')}
+            </LockedChipAction>
+          )}
         </>
       }
     >
-      {t('findings.informational.shown', 'Informational shown')}
+      {included
+        ? t('findings.informational.including', 'Including {count} informational', {
+            count: formatTotal(included.total, included.capped, t),
+          })
+        : t('findings.informational.shown', 'Informational shown')}
     </LockedChip>
   )
 }

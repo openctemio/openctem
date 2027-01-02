@@ -113,17 +113,17 @@ func TestQuarantineAccept_AcceptedOnlyAfterApply(t *testing.T) {
 	r.svc.SetResultQuarantine(r.results, sensorresult.DefaultLimits())
 
 	// A fresh claim refuses a second accept and a discard.
-	if err := r.results.ClaimForApply(ctx, r.tenant, item.ID); err != nil {
+	if _, err := r.results.ClaimForApply(ctx, r.tenant, item.ID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := r.svc.AcceptQuarantined(ctx, auditapp.AuditContext{}, r.tenant, item.ID, user); !errors.Is(err, sensorresult.ErrBeingApplied) {
 		t.Fatalf("second accept while claimed: %v", err)
 	}
-	if err := r.results.Review(ctx, r.tenant, item.ID, sensorresult.StatusDiscarded, &user); !errors.Is(err, sensorresult.ErrBeingApplied) {
+	if err := r.results.Review(ctx, r.tenant, item.ID, sensorresult.StatusDiscarded, &user, nil); !errors.Is(err, sensorresult.ErrBeingApplied) {
 		t.Fatalf("discard while claimed: %v", err)
 	}
 	// Another tenant cannot claim or release it.
-	if err := r.results.ClaimForApply(ctx, shared.NewID(), item.ID); !errors.Is(err, sensorresult.ErrNotFound) {
+	if _, err := r.results.ClaimForApply(ctx, shared.NewID(), item.ID); !errors.Is(err, sensorresult.ErrNotFound) {
 		t.Fatalf("other tenant claim: %v", err)
 	}
 	if err := r.results.ReleaseApply(ctx, r.tenant, item.ID); err != nil {

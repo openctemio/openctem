@@ -30,6 +30,9 @@ const (
 	// ActionCIRunResultsUploaded records a report a run uploaded (counts and
 	// tool label; never finding content).
 	ActionCIRunResultsUploaded Action = "ci_run.results_uploaded"
+	// ActionCIRunSecretsFound records the new secrets a run found and who was
+	// told (a count; never a secret, its type or where it is).
+	ActionCIRunSecretsFound Action = "ci_run.secrets_found"
 	// ActionCIRunEvaluated records a gate verdict.
 	ActionCIRunEvaluated Action = "ci_run.evaluated"
 	// ActionCIRunRejudged records a decision in the platform re-judging a
@@ -118,6 +121,7 @@ var _ = registerActions("ci", map[Action]Severity{
 	ActionCIRunTokenRefused:           SeverityMedium,
 	ActionCIRunResultsUploaded:        SeverityLow,
 	ActionCIRunEvaluated:              SeverityLow,
+	ActionCIRunSecretsFound:           SeverityHigh,
 	ActionCIRunRejudged:               SeverityHigh,
 	ActionCIReopenPaused:              SeverityHigh,
 	ActionCIReopenResumed:             SeverityHigh,

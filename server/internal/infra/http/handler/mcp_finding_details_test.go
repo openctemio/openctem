@@ -30,7 +30,7 @@ type detailsFake struct {
 	err   error
 }
 
-func (d *detailsFake) Read(_ context.Context, findings []*vulnerability.Finding, parts []findingdetails.Part, _ shared.ID) (map[shared.ID]findingdetails.Details, error) {
+func (d *detailsFake) Read(_ context.Context, findings []*vulnerability.Finding, parts []findingdetails.Part, _ shared.ID, _ findingdetails.Sources) (map[shared.ID]findingdetails.Details, error) {
 	d.parts = append(d.parts, parts)
 	out := map[shared.ID]findingdetails.Details{}
 	for _, f := range findings {
@@ -45,6 +45,10 @@ func someDetails() findingdetails.Details {
 		Location:    &findingdetails.Location{Address: "https://shop.example.com/admin"},
 		Evidence:    &findingdetails.Texts{Request: "GET /admin HTTP/1.1", Response: strings.Repeat("<h1>Admin</h1>\n", 300)},
 	}
+}
+
+func (d *detailsFake) CommentText(context.Context, *vulnerability.Finding, shared.ID, shared.ID) (string, shared.ID, bool, error) {
+	return "", shared.ID{}, false, nil
 }
 
 func detailsHandler(t *testing.T, source vulnerability.FindingSource) (*MCPHandler, *fakeFindingReader, *detailsFake) {

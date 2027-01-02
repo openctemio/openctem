@@ -19,6 +19,7 @@ import (
 
 	"github.com/openctemio/ctis/v2"
 
+	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	evidenceapp "github.com/openctemio/openctem/server/internal/app/evidence"
 	"github.com/openctemio/openctem/server/pkg/domain/approvalpolicy"
 	"github.com/openctemio/openctem/server/pkg/domain/asset"
@@ -38,6 +39,9 @@ type FindingCreatedCallback func(ctx context.Context, tenantID shared.ID, findin
 
 // FindingProcessor handles batch finding processing.
 type FindingProcessor struct {
+	// closing queues the audit entry of findings a write closes in that write's
+	// transaction (audit_entries.go); nil or false: the caller records it.
+	closing func(ctx context.Context, tenantID shared.ID, build func(closed []shared.ID) auditapp.AuditEvent) (context.Context, bool)
 	// complianceChecks stores compliance check states (compliance_checks.go).
 	complianceChecks ComplianceCheckRecorder
 	// sourceResolveMode is the source-asserted resolve mode
@@ -554,6 +558,8 @@ func (p *FindingProcessor) processBatch(
 	apartFrom := rule.apartByKey(keyOf)
 
 	var mitigations []vulnerability.SourceMitigation
+	// Every result naming each finding, repeats too (blocked_sighting.go).
+	sighted := make(map[string][]*ctis.Finding, len(candidates))
 	repoOf := sourceRepositoryLookup(report)
 	// The machine and check of every sighting and mitigated row of a
 	// network scanner, recorded before anything in the report may close a
@@ -624,6 +630,7 @@ func (p *FindingProcessor) processBatch(
 				continue
 			}
 		}
+		sighted[fm.fingerprint] = append(sighted[fm.fingerprint], &fm.finding)
 		// One report naming the same finding twice (the same package in two
 		// lockfiles, a template matching twice, two keys of one finding) is
 		// one observation. Keep the first; the rest would otherwise reach the
@@ -774,7 +781,10 @@ func (p *FindingProcessor) processBatch(
 		p.sightDuplicateTargets(ctx, tenantID, existingFingerprints, reportIDOf(ctx), scanner)
 		// Each reopen writes its timeline entry with the scan behind it.
 		reopenCtx := vulnerability.WithTransitionEvidence(ctx, map[string]any{"scanner": scanner, "scan_id": reportIDOf(ctx)}) //nolint:goconst // evidence key, as in the other transition evidence maps
-		reopenedMap, err := p.autoReopen(reopenCtx, tenantID, report, existingFingerprints, observed)
+		// A result matched behind a block page reopens nothing; the sighting
+		// is still recorded below (step 5).
+		mayReopen := p.withoutBlockedSightings(ctx, tenantID, report, existingFingerprints, sighted, observed)
+		reopenedMap, err := p.autoReopen(reopenCtx, tenantID, report, mayReopen, observed)
 		if err != nil {
 			p.logger.Warn("failed to batch auto-reopen findings", "error", err)
 		} else if len(reopenedMap) > 0 {
@@ -1976,13 +1986,19 @@ func (p *FindingProcessor) setSecretFields(f *vulnerability.Finding, ctisFinding
 	if ctisFinding.Secret.Service != "" {
 		f.SetSecretService(ctisFinding.Secret.Service)
 	}
-	// The reported validity (secret.is_valid) is deliberately not stored: any
-	// uploader, including a fork pull request, could claim a live secret is
-	// dead and switch off the CI gate and the rotation task. Validity is
-	// recorded only from a validation the platform runs itself.
+	// What a report says about a check (is_valid, is_revoked, verified_at) is
+	// never recorded as one: any uploader, including a fork pull request,
+	// could claim it. It is kept as the report's claim only; the finding's
+	// validity, revocation and check time come from a check the platform
+	// runs itself.
+	if v := ctisFinding.Secret.IsValid; v != nil {
+		f.SetMetadata("secret_reported_valid", *v)
+	}
 	if ctisFinding.Secret.IsRevoked {
-		revoked := true
-		f.SetSecretRevoked(&revoked)
+		f.SetMetadata("secret_reported_revoked", true)
+	}
+	if at := ctisFinding.Secret.VerifiedAt; at != nil {
+		f.SetMetadata("secret_reported_verified_at", at.UTC().Format(time.RFC3339))
 	}
 	if ctisFinding.Secret.Entropy > 0 {
 		entropy := ctisFinding.Secret.Entropy
@@ -1991,9 +2007,6 @@ func (p *FindingProcessor) setSecretFields(f *vulnerability.Finding, ctisFinding
 	// Extended secret fields
 	if ctisFinding.Secret.ExpiresAt != nil {
 		f.SetSecretExpiresAt(ctisFinding.Secret.ExpiresAt)
-	}
-	if ctisFinding.Secret.VerifiedAt != nil {
-		f.SetSecretVerifiedAt(ctisFinding.Secret.VerifiedAt)
 	}
 	if ctisFinding.Secret.RotationDueAt != nil {
 		f.SetSecretRotationDueAt(ctisFinding.Secret.RotationDueAt)

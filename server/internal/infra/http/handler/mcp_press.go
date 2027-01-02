@@ -79,7 +79,10 @@ type ActResult struct {
 
 // ConfirmationPresser carries a confirmed change out (*MCPHandler).
 type ConfirmationPresser interface {
-	Press(r *http.Request, tenantID, userID, id shared.ID, digest string) (*mcpoauthapp.ConfirmationView, error)
+	Press(r *http.Request, tenantID, userID, id shared.ID, digest string, records ...string) (*mcpoauthapp.ConfirmationView, error)
+	// OwnSettingAsks reports whether v waits only because its person switched
+	// on asking, so that the page can say where to switch it off.
+	OwnSettingAsks(r *http.Request, v *mcpoauthapp.ConfirmationView) bool
 }
 
 // SetPresser makes Confirm carry the change out.
@@ -93,12 +96,6 @@ func (h *MCPHandler) SetSignInCheck(c middleware.RecentAuthChecker, p middleware
 // errPressEnded: the connection has ended, or may not do this any more.
 var errPressEnded = errors.New("the connection may not do this now")
 
-// pressLimitedError: the application made too many changes, or they cannot be
-// counted now.
-type pressLimitedError struct{ mcpError }
-
-func (e pressLimitedError) Error() string { return e.Code }
-
 // noLongerAsShownError: the change is not what the person saw. View is the
 // change as it is now, which the next press can carry out; nil when it cannot
 // be done any more. Findings say what differs where there is no card.
@@ -111,8 +108,9 @@ func (e *noLongerAsShownError) Error() string { return "the change is no longer 
 
 // Press carries out the confirmation id of the person who presses, in the
 // version digest that they saw, and returns it with its result. Nothing runs
-// on an error.
-func (h *MCPHandler) Press(r *http.Request, tenantID, userID, id shared.ID, digest string) (*mcpoauthapp.ConfirmationView, error) {
+// on an error. records, when given, are the ones the person chose: the others
+// stay as they are (only a tool with byRecord takes less than all).
+func (h *MCPHandler) Press(r *http.Request, tenantID, userID, id shared.ID, digest string, records ...string) (*mcpoauthapp.ConfirmationView, error) {
 	session := r.Context()
 	v, err := h.confirmer.GetConfirmation(session, tenantID, userID, id)
 	if err != nil {
@@ -129,6 +127,10 @@ func (h *MCPHandler) Press(r *http.Request, tenantID, userID, id shared.ID, dige
 	if digest != v.ViewDigest {
 		return nil, &noLongerAsShownError{View: v}
 	}
+	pick, err := chosenItems(v, tool, records)
+	if err != nil {
+		return nil, err
+	}
 	ctx, cancel, err := h.pressContext(session, v)
 	if err != nil {
 		return nil, h.pressStopped(r, v, err)
@@ -137,33 +139,31 @@ func (h *MCPHandler) Press(r *http.Request, tenantID, userID, id shared.ID, dige
 	if ctx, err = h.mayPress(ctx, v, tool); err != nil {
 		return nil, h.pressStopped(r, v, err)
 	}
-	tier, err := h.pressCheck(ctx, v, tool)
+	// stillAsShown marks a pressed decision page that still holds.
+	ctx, _ = withDecisionNote(ctx, r.WithContext(ctx))
+	tier, err := h.pressChosen(ctx, v, tool, &pick)
 	if err != nil {
 		return nil, h.pressStopped(r, v, err)
 	}
 	// After the checks, so that a press they refuse does not use up the
-	// sign-in; before the count, so that a press that asks for one is not
-	// counted twice.
+	// sign-in. A press is the person's own act: it counts against no limit.
 	if ctx, err = middleware.SignedInAgain(session, ctx, h.signIns, h.signInRules, tier); err != nil {
 		return nil, err
 	}
-	if terr := h.spendChange(ctx, tenantID.String(), userID.String(), tool, tool.count(v.Args)); terr != nil {
-		return nil, pressLimitedError{*terr}
-	}
-	if err := h.claim(session, v, oauthActor(r)); err != nil {
+	if err := h.claim(session, v, oauthActor(r), pick.chosen...); err != nil {
 		return nil, err
 	}
 	v.Status = mcpoauth.ConfirmationUsed
-	h.runAct(ctx, r, v, tool)
+	h.runAct(ctx, r, v, tool, pick)
 	return v, nil
 }
 
 // claim makes this press the one that carries v out. A browser that closes
 // meanwhile must not leave a change that counts as made and never ran.
-func (h *MCPHandler) claim(session context.Context, v *mcpoauthapp.ConfirmationView, actor mcpoauthapp.Actor) error {
+func (h *MCPHandler) claim(session context.Context, v *mcpoauthapp.ConfirmationView, actor mcpoauthapp.Actor, chosen ...string) error {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(session), claimTimeout)
 	defer cancel()
-	return h.confirmer.ClaimConfirmation(ctx, v, actor)
+	return h.confirmer.ClaimConfirmation(ctx, v, actor, chosen...)
 }
 
 // pressContext is the context of a call of the connection that asked, with
@@ -191,8 +191,12 @@ func (h *MCPHandler) mayPress(ctx context.Context, v *mcpoauthapp.ConfirmationVi
 	if terr := h.toolGate(ctx, tenantID, tool); terr != nil {
 		return nil, cmp.Or(ctx.Err(), errPressEnded) // out of time says nothing about the connection
 	}
-	if tool.more != nil && slices.ContainsFunc(tool.more(v.Args), func(p string) bool { return !middleware.HasPermission(ctx, p) }) {
+	if tool.more != nil && slices.ContainsFunc(tool.more(v.Args), func(p string) bool { return !holds(ctx, p) }) {
 		return nil, errPressEnded
+	}
+	tool, err = h.withActPerms(ctx, tool, tenantID, v.Args)
+	if err != nil {
+		return nil, err
 	}
 	if way := actWay(ctx, tool, v.Args); way != aiact.WayRun && way != aiact.WayAsk {
 		return nil, errPressEnded
@@ -245,6 +249,10 @@ func (h *MCPHandler) stillAsShown(ctx context.Context, v *mcpoauthapp.Confirmati
 		return err
 	}
 	if p.Digest() == v.ViewDigest {
+		// The pressed page says the decision is applied, and is the page of now.
+		if n := decisionNoteOf(ctx); n != nil && p.Message != nil && strings.HasPrefix(p.Message.Code, decideFindingStatusCode) {
+			n.confirmedNow = true
+		}
 		return nil
 	}
 	view, err := h.confirmer.ReplaceConfirmation(ctx, v, p)
@@ -282,13 +290,13 @@ func (h *MCPHandler) pressStopped(r *http.Request, v *mcpoauthapp.ConfirmationVi
 
 // runAct runs the claimed change v and keeps its result, in v too. It has the
 // whole pressTimeout, whatever the checks took.
-func (h *MCPHandler) runAct(ctx context.Context, r *http.Request, v *mcpoauthapp.ConfirmationView, tool *mcpTool) {
+func (h *MCPHandler) runAct(ctx context.Context, r *http.Request, v *mcpoauthapp.ConfirmationView, tool *mcpTool, pick pressPick) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), pressTimeout)
 	defer cancel()
 	var res *ActResult
 	if tool.carry == nil {
 		res = &ActResult{Outcome: outcomeDone}
-		text, terr := h.callTool(ctx, v.TenantID.String(), tool, v.Args)
+		text, terr := h.callTool(withShownChange(ctx, v.SummaryParams), v.TenantID.String(), tool, v.Args)
 		switch {
 		case terr != nil && terr.ran:
 			text = nil // the change was made; only its answer cannot be given
@@ -301,10 +309,13 @@ func (h *MCPHandler) runAct(ctx context.Context, r *http.Request, v *mcpoauthapp
 		res.Answer = text
 	} else {
 		items, err := storedItems(v.Items)
+		if pick.run != nil {
+			items = pick.run
+		}
 		if err != nil { // pressCheck read them
 			res = &ActResult{Outcome: outcomeFailed, Code: mcpErrInternal}
 		} else {
-			res = h.carryOut(ctx, v.TenantID.String(), tool, v.Args, items, v.ID.String())
+			res = h.carryOut(ctx, v.TenantID.String(), tool, v.Args, items, v.ID.String(), pick.skipped...)
 		}
 	}
 	v.Result = h.keepResult(ctx, v.TenantID, v.ID, res)
@@ -318,8 +329,10 @@ func (h *MCPHandler) runAct(ctx context.Context, r *http.Request, v *mcpoauthapp
 }
 
 // carryOut makes the change for exactly items. A record the tool does not
-// answer for counts as failed, and one it was not given is ignored.
-func (h *MCPHandler) carryOut(ctx context.Context, tenantID string, tool *mcpTool, args json.RawMessage, items []ChangeItem, id string) *ActResult {
+// answer for counts as failed, and one it was not given is ignored. skipped
+// are records that stay as they are without the tool being asked; they are in
+// the result with their reason.
+func (h *MCPHandler) carryOut(ctx context.Context, tenantID string, tool *mcpTool, args json.RawMessage, items []ChangeItem, id string, skipped ...ChangeResult) *ActResult {
 	got, err := h.carrySafely(ctx, tenantID, tool, args, items)
 	res := &ActResult{Counts: map[string]int{}, Records: make([]ChangeResult, 0, len(items))}
 	missing := resultNoAnswer
@@ -348,7 +361,15 @@ func (h *MCPHandler) carryOut(ctx context.Context, tenantID string, tool *mcpToo
 	default:
 		res.Outcome = outcomePartly
 	}
-	res.Answer = carriedAnswer(res, id)
+	for _, c := range skipped {
+		res.Counts[c.Outcome]++
+		res.Records = append(res.Records, c)
+		// what the person did not choose was not asked of the change
+		if c.Code != leftNotChosen && res.Outcome == outcomeDone {
+			res.Outcome = outcomePartly
+		}
+	}
+	res.Answer = carriedAnswer(tool, res, id)
 	return res
 }
 
@@ -381,7 +402,7 @@ func (c ChangeResult) checked() ChangeResult {
 
 // carriedAnswer is what the application reads: the counts, and the records
 // that were not simply done.
-func carriedAnswer(res *ActResult, id string) json.RawMessage {
+func carriedAnswer(tool *mcpTool, res *ActResult, id string) json.RawMessage {
 	open := slices.DeleteFunc(slices.Clone(res.Records), func(c ChangeResult) bool { return c.Outcome == outcomeDone })
 	state, say := res.head()
 	out := answered(map[string]any{argStatus: res.Outcome, "change_id": id, "counts": res.Counts, "not_done": open}, state, say)
@@ -393,19 +414,25 @@ func carriedAnswer(res *ActResult, id string) json.RawMessage {
 			out["created"] = c.Created
 		}
 	}
+	if tool.tell != nil {
+		tool.tell(out, res)
+	}
 	b, _ := json.Marshal(out)
 	return headFirst(b)
 }
 
 // madeInPart takes over from the answer of a tool that it changed only some
-// of the records, so that the page does not say done either.
+// of the records, or none because a second person decides, so that the page
+// does not say done either.
 func (r *ActResult) madeInPart(answer json.RawMessage) {
 	var a struct {
 		State  string         `json:"state"`
 		Counts map[string]int `json:"counts"`
 	}
-	if json.Unmarshal(answer, &a) == nil && a.State == answerPartlyDone {
+	if err := json.Unmarshal(answer, &a); err == nil && a.State == answerPartlyDone {
 		r.Outcome, r.Counts = outcomePartly, a.Counts
+	} else if a.State == answerWaiting { // a second person decides; nothing changed yet
+		r.Counts = a.Counts
 	}
 }
 
@@ -454,13 +481,19 @@ func (r *ActResult) head() (state, say string) {
 
 // shownLeftOut are the records the card counted as left out.
 func shownLeftOut(params map[string]any) ([]ChangeCount, error) {
+	view, err := shownView(params)
+	return view.LeftOut, err
+}
+
+// shownView is the card of a stored change.
+func shownView(params map[string]any) (ChangeView, error) {
+	var view ChangeView
 	raw, err := json.Marshal(params[changeViewParam])
 	if err != nil {
-		return nil, err
+		return view, err
 	}
-	var view ChangeView
 	err = json.Unmarshal(raw, &view)
-	return view.LeftOut, err
+	return view, err
 }
 
 // keepResult stores what became of a change and returns it. The change ran
@@ -522,7 +555,7 @@ func outcomeOnly(res ActResult, id string) (json.RawMessage, error) {
 
 // runChange runs a change that nobody has to confirm.
 func (h *MCPHandler) runChange(ctx context.Context, tenantID string, tool *mcpTool, canonical json.RawMessage) ([]byte, *mcpError) {
-	if p := middleware.GetMCPPrincipal(ctx); tool.carry != nil && p != nil {
+	if p := middleware.GetMCPPrincipal(ctx); tool.carry != nil && tool.call == nil && p != nil {
 		return h.runAtOnce(ctx, p, tenantID, tool, canonical)
 	}
 	text, terr := h.callTool(ctx, tenantID, tool, canonical)
@@ -534,7 +567,8 @@ func (h *MCPHandler) runChange(ctx context.Context, tenantID string, tool *mcpTo
 	return text, terr
 }
 
-// runAtOnce is a change of a tool with carry that nobody has to confirm. It
+// runAtOnce is a change of a tool with carry and no call that nobody has to
+// confirm. It
 // is stored before it runs, with the values it replaces.
 func (h *MCPHandler) runAtOnce(ctx context.Context, p *mcpoauthapp.Principal, tenantID string, tool *mcpTool, args json.RawMessage) ([]byte, *mcpError) {
 	fail := func(err error) *mcpError {
@@ -561,7 +595,7 @@ func (h *MCPHandler) runAtOnce(ctx context.Context, p *mcpoauthapp.Principal, te
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), pressTimeout)
 	defer cancel()
-	res := h.carryOut(ctx, tenantID, tool, canonical, a.Items, id.String())
+	res := h.carryOut(ctx, tenantID, tool, canonical, a.Items, id.String(), a.Left...)
 	h.keepResult(ctx, o.TenantID, id, res)
 	if res.Outcome == outcomeFailed || res.Outcome == outcomeUnknown {
 		return nil, failedChange(res)

@@ -117,12 +117,6 @@ lock_check() {
   fi
 }
 
-if [ "${ALLOW_DESTRUCTIVE_MIGRATION:-false}" = "true" ]; then
-  echo "check-migrations: ALLOW_DESTRUCTIVE_MIGRATION=true — skipping destructive check (override active)." >&2
-  lock_check
-  exit $?
-fi
-
 # --- normalise + scan one file ----------------------------------------------
 
 # strip_sql <file> : drop `-- ...` line comments, collapse whitespace, lowercase.
@@ -132,6 +126,31 @@ strip_sql() {
   # lowercase for case-insensitive matching.
   sed -E 's/--.*$//' "$1" | tr '\n' ' ' | tr -s '[:space:]' ' ' | tr '[:upper:]' '[:lower:]'
 }
+
+# --- triggers switched off --------------------------------------------------
+
+# The prepared figures are kept current by triggers
+# (docs/specs/prepared-cve-figures.md, "What marks an asset"). A migration that
+# switches them off changes rows without a mark, so it has to ask for a full
+# recount. No marker and no label waives this: it is not about rolling deploys.
+unrecounted=0
+for file in "${FILES[@]}"; do
+  [ -f "$file" ] || continue
+  stripped="$(strip_sql "$file")"
+  if grep -Eq 'disable +trigger|session_replication_role' <<<"$stripped" &&
+    ! grep -q 'dash_request_full_recount *(' <<<"$stripped"; then
+    echo "✗ ${file#"$REPO_ROOT"/}: switches triggers off, so its changes are not marked for the prepared figures." >&2
+    echo "    Ask for a recount in the same file: SELECT dash_request_full_recount();" >&2
+    unrecounted=1
+  fi
+done
+[ "$unrecounted" -eq 0 ] || exit 1
+
+if [ "${ALLOW_DESTRUCTIVE_MIGRATION:-false}" = "true" ]; then
+  echo "check-migrations: ALLOW_DESTRUCTIVE_MIGRATION=true — skipping destructive check (override active)." >&2
+  lock_check
+  exit $?
+fi
 
 # check_statement <stmt> : echo a reason if the statement is destructive.
 check_statement() {

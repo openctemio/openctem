@@ -19,7 +19,9 @@ import { SafeExternalLink } from '@/components/safe-external-link'
 import { SeverityBadge } from '@/features/shared/components/severity-badge'
 import type { Severity } from '@/features/shared/types'
 import type { FindingDetail, FindingFixPlan, FindingFixPlanItem } from '../../types'
+import { HUMAN_SOURCES } from '../../lib/finding-detail'
 import { fixGuidance, type FixCommand } from '../../lib/fix-guidance'
+import { HiddenTextValues } from './finding-evidence-items'
 import { buildRepositoryCodeUrl } from '../../lib/repository-url'
 
 function CodeBlock({ cmd }: { cmd: FixCommand }) {
@@ -128,6 +130,12 @@ export function PackageFixPlan({
           )}
         </p>
       )}
+      <p className="mt-1 ps-5.5 text-xs text-muted-foreground">
+        {t(
+          'findings.fixCard.planBasis',
+          'Based on the fixes that were published, not on affected version ranges.'
+        )}
+      </p>
       <details className="group mt-1 ps-5.5">
         <summary className="inline-flex cursor-pointer list-none items-center gap-1 rounded-sm text-xs text-muted-foreground select-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [&::-webkit-details-marker]:hidden">
           <ChevronRight className="h-3 w-3 transition-transform group-open:rotate-90" aria-hidden />
@@ -396,6 +404,9 @@ export function FindingFixCard({
       body = (
         <>
           {g.text && <ScannerText text={g.text} preview={compact} />}
+          {!compact && g.text && HUMAN_SOURCES.has(finding.source) && (
+            <HiddenTextValues findingId={finding.id} text={g.text} />
+          )}
           {!compact && g.fixCode && (
             <div className="mt-3">
               <CodeBlock

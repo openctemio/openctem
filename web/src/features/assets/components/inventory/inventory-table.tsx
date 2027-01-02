@@ -24,6 +24,7 @@ import { formatLocalized, formatRelative } from '@/lib/format-date'
 import { toast } from 'sonner'
 import { Checkbox } from '@/components/ui/checkbox'
 import { ScopeCheckBadge, useScopeCheck } from '@/features/scope'
+import { useScopeDeclared } from '@/features/scope/api/use-scope-declared'
 import { ScopeTriageBadge } from './scope-triage-badge'
 import { InventoryNothingYet } from './inventory-nothing-yet'
 import { MonitoringStateControl } from './monitoring-state-control'
@@ -245,6 +246,8 @@ export function InventoryTable({
     isLoading: scopeChecking,
     available: scopeAvailable,
   } = useScopeCheck(scopeNames)
+  // With no scope entry at all, a scope standing on every row says nothing.
+  const showScope = useScopeDeclared() !== false
   // Tag suggestions only load once someone can actually edit tags.
   const { tags: tagSuggestions } = useAssetTags(undefined, canWriteAssets)
   const sorting = useMemo(() => sortToSorting(sort), [sort])
@@ -436,7 +439,7 @@ export function InventoryTable({
       },
       // The scope standing from each row's triage, when the typed scope
       // check column below is not shown (research/124).
-      ...(!(typeView?.scannable && scopeAvailable)
+      ...(showScope && !(typeView?.scannable && scopeAvailable)
         ? [
             {
               id: 'scan_scope',
@@ -662,7 +665,7 @@ export function InventoryTable({
           />
         ),
       },
-      ...(typeView?.scannable && scopeAvailable
+      ...(showScope && typeView?.scannable && scopeAvailable
         ? [
             {
               id: 'scope',
@@ -709,6 +712,7 @@ export function InventoryTable({
     scopeAvailable,
     scopeResultFor,
     scopeChecking,
+    showScope,
     t,
     locale,
     filterTags,
@@ -885,7 +889,9 @@ export function InventoryTable({
                   <OpenFindingsLink assetId={a.id} count={a.findingCount} />
                   <OutOfScopeBadge hidden={a.outOfScope} kind={a.outOfScopeKind} compact />
                   {/* Scope standing only when a scan may not reach it. */}
-                  {a.triage && !a.triage.scanAllowed && <ScopeTriageBadge triage={a.triage} />}
+                  {showScope && a.triage && !a.triage.scanAllowed && (
+                    <ScopeTriageBadge triage={a.triage} />
+                  )}
                   {/* Most assets are active; say so only when one is not. */}
                   {a.status !== 'active' && (
                     <AssetStatusBadge

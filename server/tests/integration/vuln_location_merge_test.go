@@ -230,6 +230,112 @@ func TestLocationMerge_FoldsOriginsAndDownRestores(t *testing.T) {
 	assert.Equal(t, 2, rep.Merged)
 }
 
+// A person's score on a folded finding goes to the survivor, also without a
+// mark (docs/specs/person-values-survive-scan.md, R9): an edit made before
+// marks were stored has only its timeline entry, which moves with the fold.
+// -down puts the survivor's own score back.
+func TestLocationMerge_KeepsAPersonsScore(t *testing.T) {
+	ctx := context.Background()
+	for name, prepare := range map[string]string{
+		"older edit": `INSERT INTO finding_activities (tenant_id, finding_id, activity_type, actor_type, actor_id, changes, source)
+				SELECT tenant_id, id, 'metadata_updated', 'user', $2, jsonb_build_object('field', 'classification', 'old_cve_id', cve_id,
+					'new_cve_id', cve_id, 'old_cvss_score', 8.8, 'new_cvss_score', 4.2), 'api' FROM findings WHERE id = $1`,
+		"entered by a person": `UPDATE findings SET ingest_channel = 'manual', created_by = $2 WHERE id = $1`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newLocMergeFixture(t, "locmerge-person")
+			old := time.Now().Add(-72 * time.Hour).UTC().Truncate(time.Second)
+			survivor := f.finding(f.service("http://"+f.host, old), 80, "new", old, old.Add(720*time.Hour))
+			loser := f.finding(f.service("https://"+f.host, old), 443, "new", old.Add(time.Hour), old.Add(720*time.Hour))
+			_, err := f.db.ExecContext(ctx, `UPDATE findings SET cvss_score = CASE WHEN id = $1 THEN 9.1 ELSE 4.2 END WHERE id IN ($1, $2)`,
+				survivor.String(), loser.String())
+			require.NoError(t, err)
+			_, err = f.db.ExecContext(ctx, prepare, loser.String(), f.user.String())
+			require.NoError(t, err)
+
+			run := shared.NewID().String()
+			rep, err := f.repo.PlanLocationMerges(ctx, f.tenant, true, run)
+			require.NoError(t, err)
+			require.Equal(t, 1, rep.Merged)
+			assert.Equal(t, 1, f.n(`SELECT count(*) FROM findings WHERE id = $1 AND cvss_score = 4.2
+				AND detail_origins->'cvss'->>'by' = 'person' AND detail_origins->'cvss'->>'user' = $2`, survivor.String(), f.user.String()))
+			assert.Equal(t, 1, f.n(`SELECT count(*) FROM finding_activities WHERE finding_id = $1 AND changes->>'field' = 'merged_details'
+				AND changes->'taken'->'cvss' IS NOT NULL`, survivor.String()))
+
+			_, err = f.repo.RevertLocationMerges(ctx, f.tenant, run, true)
+			require.NoError(t, err)
+			assert.Equal(t, 1, f.n(`SELECT count(*) FROM findings WHERE id = $1 AND cvss_score = 9.1 AND detail_origins IS NULL`, survivor.String()))
+		})
+	}
+}
+
+// The mark "deadline shortened because the CVE is known exploited" belongs to
+// the deadline: it goes with the deadline the fold keeps, and -down puts back
+// the survivor's own pair. A deadline shortened again since the fold keeps its
+// mark too.
+func TestLocationMerge_TheKEVMarkFollowsTheDeadline(t *testing.T) {
+	ctx := context.Background()
+	const day = 24 * time.Hour
+	for _, tc := range []struct {
+		name                         string
+		survivorIn, loserIn          time.Duration
+		survivorMarked, loserMarked  bool
+		since                        string // what happened to the survivor before -down
+		wantMerged, wantReverted     bool
+		wantMergedIn, wantRevertedIn time.Duration
+	}{
+		{name: "the folded finding's marked deadline", survivorIn: 30 * day, loserIn: 14 * day, loserMarked: true,
+			wantMerged: true, wantMergedIn: 14 * day, wantReverted: false, wantRevertedIn: 30 * day},
+		{name: "the folded finding's unmarked deadline", survivorIn: 14 * day, survivorMarked: true, loserIn: 7 * day,
+			wantMerged: false, wantMergedIn: 7 * day, wantReverted: true, wantRevertedIn: 14 * day},
+		{name: "the survivor's own earlier deadline", survivorIn: 7 * day, loserIn: 14 * day, loserMarked: true,
+			wantMerged: false, wantMergedIn: 7 * day, wantReverted: false, wantRevertedIn: 7 * day},
+		{name: "shortened again since", survivorIn: 30 * day, loserIn: 14 * day, loserMarked: true,
+			since:      `UPDATE findings SET sla_deadline = sla_deadline - interval '1 day' WHERE id = $1`,
+			wantMerged: true, wantMergedIn: 14 * day, wantReverted: true, wantRevertedIn: 13 * day},
+		{name: "a merge journaled before the mark was", survivorIn: 30 * day, loserIn: 14 * day,
+			since: `UPDATE finding_location_merges SET survivor_before = survivor_before - 'sla_kev_capped',
+				survivor_after = survivor_after - 'sla_kev_capped' WHERE survivor_id = $1`,
+			wantMerged: false, wantMergedIn: 14 * day, wantReverted: false, wantRevertedIn: 30 * day},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newLocMergeFixture(t, "locmerge-kev")
+			old := time.Now().Add(-72 * time.Hour).UTC().Truncate(time.Second)
+			survivor := f.finding(f.service("http://"+f.host, old), 80, "new", old, old.Add(tc.survivorIn))
+			loser := f.finding(f.service("https://"+f.host, old), 443, "new", old.Add(time.Hour), old.Add(tc.loserIn))
+			_, err := f.db.ExecContext(ctx, `UPDATE findings SET sla_kev_capped = CASE WHEN id = $1 THEN $3::boolean ELSE $4::boolean END WHERE id IN ($1, $2)`,
+				survivor.String(), loser.String(), tc.survivorMarked, tc.loserMarked)
+			require.NoError(t, err)
+			check := func(when string, marked bool, in time.Duration) {
+				t.Helper()
+				var gotMark bool
+				var gotDeadline time.Time
+				require.NoError(t, f.db.QueryRowContext(ctx, `SELECT sla_kev_capped, sla_deadline FROM findings WHERE id = $1`,
+					survivor.String()).Scan(&gotMark, &gotDeadline))
+				assert.True(t, gotDeadline.Equal(old.Add(in)), "%s: deadline %s, want %s", when, gotDeadline, old.Add(in))
+				assert.Equal(t, marked, gotMark, "%s: the mark", when)
+			}
+
+			run := shared.NewID().String()
+			rep, err := f.repo.PlanLocationMerges(ctx, f.tenant, true, run)
+			require.NoError(t, err)
+			require.Equal(t, 1, rep.Merged)
+			check("merged", tc.wantMerged, tc.wantMergedIn)
+
+			if tc.since != "" {
+				_, err = f.db.ExecContext(ctx, tc.since, survivor.String())
+				require.NoError(t, err)
+			}
+			back, err := f.repo.RevertLocationMerges(ctx, f.tenant, run, true)
+			require.NoError(t, err)
+			require.Equal(t, 1, back.Reverted)
+			check("reverted", tc.wantReverted, tc.wantRevertedIn)
+			assert.Equal(t, tc.loserMarked, f.scalar(`SELECT sla_kev_capped::text FROM findings WHERE id = $1`, loser.String()) == "true",
+				"the folded finding keeps its own mark")
+		})
+	}
+}
+
 // A matcher-fixed survivor with a service still affected reopens; a person's
 // decision, a scope difference or another assignee leaves the group alone.
 func TestLocationMerge_SkipsAndReopen(t *testing.T) {

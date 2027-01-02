@@ -55,10 +55,10 @@ export function ApproveSensorButton() {
   const canPair = useHasPermission(Permission.SensorsPair)
   if (!canPair) return null
   return (
-    <Button asChild variant="outline" size="sm">
-      <Link href="/activate">
-        <ShieldCheck className="h-4 w-4" />
-        {t('sensors.list.approve')}
+    <Button asChild variant="outline" size="sm" iconOnlyBelow="md">
+      <Link href="/activate" aria-label={t('sensors.list.approve')}>
+        <ShieldCheck className="h-4 w-4" aria-hidden />
+        <span className="sr-only md:not-sr-only">{t('sensors.list.approve')}</span>
       </Link>
     </Button>
   )
@@ -71,12 +71,15 @@ export function AddSensorDialog({
   canInstallWithKey,
   onInstallWithKey,
   onOpenSensor,
+  footer,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   canInstallWithKey?: boolean
   onInstallWithKey?: () => void
   onOpenSensor?: (sensor: Sensor) => void
+  /** Under the ways to add: where things that are not sensors are (CI pipelines). */
+  footer?: React.ReactNode
 }) {
   const { t } = useTranslation()
   return (
@@ -93,6 +96,7 @@ export function AddSensorDialog({
             onOpenSensor={onOpenSensor}
             onDone={() => onOpenChange(false)}
           />
+          {footer}
         </SensorDialogBody>
       </DialogContent>
     </Dialog>

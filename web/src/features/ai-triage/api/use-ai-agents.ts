@@ -125,7 +125,7 @@ export interface AIRun {
 
 /**
  * The AI agent runs on a finding, newest first. Needs findings:read and
- * ai_triage:read; pass enabled=false without them (no request is sent). On
+ * ai:runs:read; pass enabled=false without them (no request is sent). On
  * the finding page the answer comes from the page view
  * (GET /findings/{id}/view carries this URL as a part), so it costs no
  * request of its own.
@@ -134,6 +134,25 @@ export function useFindingAIRuns(findingId: string, enabled: boolean) {
   return useSWR<AIRun[]>(
     enabled && findingId ? `/api/v1/findings/${encodeURIComponent(findingId)}/ai/runs` : null,
     async (url: string) => (await get<{ data: AIRun[] }>(url)).data ?? [],
+    { revalidateOnFocus: false, shouldRetryOnError: false }
+  )
+}
+
+/** One excerpt of the organization's knowledge that a run read. */
+export interface AIRunSource {
+  version_digest: string
+  source_name?: string
+  document_title?: string
+  /** The reader may not open it, so no name is sent. */
+  restricted: boolean
+  deleted: boolean
+}
+
+/** The knowledge a finished run read. Needs findings:read and ai:runs:read. */
+export function useAIRunSources(runId: string) {
+  return useSWR<{ knowledge?: AIRunSource[] }>(
+    `/api/v1/ai/runs/${encodeURIComponent(runId)}`,
+    (url: string) => get<{ knowledge?: AIRunSource[] }>(url),
     { revalidateOnFocus: false, shouldRetryOnError: false }
   )
 }

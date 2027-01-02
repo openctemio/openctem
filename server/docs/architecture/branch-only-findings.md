@@ -185,6 +185,7 @@ present again without a regression flag.
 | Daily risk snapshots | `NOT branch_only` in `risk_snapshot.go` |
 | Asset finding counts (inventory, `has_findings`, aggregate stats, graph), asset group and business unit counts, group findings | `NOT branch_only` in the asset, asset group and business unit repositories |
 | Threat model status (findings on the model's assets) | `ListThreatFindings` |
+| Attack paths: which assets are targets, and the finding that enables a step (not the finding counts on a node) | `KEVCriticalCountsByAsset`, `PentestCountsByAsset`, `AttackPathFindings` |
 | Remediation suggestions, and the auto-join of new findings into a fix | `RemediationSuggestionRepository.Candidates` |
 | Remediation groups: list, bulk resolve, campaign progress by fix | `NOT branch_only` in `FindingRemediationKeyRepository` |
 | Emerging-threat alerts: which organizations an event plans, the affected assets, the baseline, the auto-join into a response task | `NOT branch_only` in `ThreatAlertRepository` and `ThreatAlertResponseRepository`; a promoted finding queues its CVE for planning (migration `promoted_finding_queues_threat_alert`) |
@@ -232,6 +233,7 @@ repository with no known default.
 | Event | Effect | Where |
 |---|---|---|
 | A full default-branch run no longer reports a finding that is still `open` on another counting branch | the finding stays open (not a candidate, not proposed); the run counts it as `kept_open_on_branch` (metric, log, audit metadata) | `RepoCoverageStaleFindings`, re-checked in the `ResolveRepoCoverageStale` UPDATE |
+| A full default-branch run of one tool no longer reports a finding another tool still sees | the finding stays open; the tool's record says since when it no longer sees it | [finding closure](finding-closure.md), "A finding several tools report" |
 | A whole-repository scan of a protected branch no longer reports it | that branch's occurrence becomes `auto_fixed` | `AutoFixStaleBranchOccurrences` |
 | ... and the scan is a clean command-bound protocol v2 run or a judged CI run that qualifies (below), the default branch's occurrence is `auto_fixed` and no counting branch has it open | the canonical finding resolves (`auto_resolved`, reason `fixed_on_every_protected_branch`, same status, source, secret and re-key guards as the default-branch close); the organization's closing mode still decides, and a finding it would propose stays open until the next default-branch evaluation | `ResolveFixedOnEveryCountingBranch` from `Service.sweepBranchOccurrences` and `Service.EvaluateCIRunCoverage` |
 | The release fix lands first | the next default-branch close finds no open counting occurrence and resolves | `ResolveRepoCoverageStale` |
@@ -301,6 +303,32 @@ it closes what it proved fixed, only when all of these hold:
   upload was applied, no scanner or capability failed and every sighting was
   recorded (not over the run's findings cap).
 
+When a condition fails, the reason is stored on the run
+(`ci_runs.close_refusal`, migration `20261231130000_ci_run_close_refusal`),
+returned as `close_refusal` by `GET /api/v1/ci/runs` and `/ci/runs/{id}` to
+whoever may read the run, and shown with the next step in the run detail and
+on the repository's CI/CD card (the card leaves `not_a_push` out). It is one
+of the codes below, never free text, so it says nothing about another
+repository or organization. A run judged before the column existed has none.
+
+| Code | The run closes nothing because |
+|---|---|
+| `not_verified` | it did not exchange a token a trust configuration admitted |
+| `not_a_push` | it is a pull or merge request, a fork, or names no branch |
+| `no_pipeline` | it belongs to no pipeline |
+| `branch_not_counting` | its branch is neither the default nor protected |
+| `scan_failures` | a scanner or capability failed |
+| `uploads_not_applied` | an accepted upload was not applied |
+| `findings_over_cap` | it reported more findings than a run records |
+| `no_reports` | it has no applied report or names no tool |
+| `coverage_gap` | a report was not explicitly full, or dropped an item |
+| `lookup_failed` | the platform could not read what it needs to decide |
+| `no_one_default_branch` | the repository has no default branch or several |
+
+The reason covers the run as a whole. A run that may close can still leave a
+finding open for the per-finding rules below (another tool or workflow, changed
+rules, the closing mode, the blinding guard); those are not in this field.
+
 Then, per tool the run declared (`ingest.Service.EvaluateCIRunCoverage`),
 and only for the finding sources that tool's reports covered in this run
 (`ci_runs.tools[].sources`: the report's source and each finding's, from
@@ -336,6 +364,7 @@ header of its report):
 
 | Last sighting and this run | An unreported finding |
 |---|---|
+| Either one names `repository-rules` (rules read from the scanned repository) without a digest | stays open |
 | Every content release (`tool.content`: name and SHA-256, or version) of the last sighting is among the run's | closes |
 | A content release is missing or different, or only one of the two names its content | stays open |
 | Neither names its content, same tool version (or none on both sides) | closes |

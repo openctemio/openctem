@@ -69,6 +69,8 @@ export interface BootstrapSessionData {
   assistant?: AssistantStatus
   /** The windows that govern the organization's assets. */
   sla?: BootstrapSla
+  /** The organization's time zone (Settings, General): due dates use it. */
+  time_zone?: string
 }
 
 /** The SLA part of the bootstrap: tenant windows, and whether any asset has its own policy. */
@@ -104,6 +106,12 @@ export const LIMITS_APPLY_KEY = 'bootstrap:limits_apply'
  */
 export const WORK_EMAIL_NOTICE_KEY = 'bootstrap:work_email_notice'
 
+/**
+ * SWR key of the organization's time zone: read from the cache only. The
+ * bootstrap writes it; saving the general settings writes the new one.
+ */
+export const ORG_TIME_ZONE_KEY = 'bootstrap:time_zone'
+
 /** The platform notices the announcement banner reads. */
 export const ANNOUNCEMENTS_URL = '/api/v1/announcements'
 
@@ -114,10 +122,10 @@ export const ANNOUNCEMENTS_URL = '/api/v1/announcements'
 export const EASM_SUGGESTIONS_COUNT_URL = '/api/v1/easm/suggestions?view=count'
 
 /**
- * The finding approvals waiting for a decision (the Approvals sidebar badge):
- * `status_counts.pending` of the approvals list, under the caller's data scope.
+ * The approvals this person can decide (the Approvals sidebar badge):
+ * `to_decide` of their review queue, under their data scope.
  */
-export const PENDING_APPROVALS_COUNT_URL = '/api/v1/approvals?status=pending&page=1&per_page=1'
+export const PENDING_APPROVALS_COUNT_URL = '/api/v1/approvals?queue=review&page=1&per_page=1'
 
 /**
  * The Ready to close queue (pending closure proposals under the caller's data
@@ -160,7 +168,7 @@ export async function seedSessionCache(data: BootstrapSessionData): Promise<void
       total: data.badges.pending_approvals,
       page: 1,
       per_page: 1,
-      status_counts: { pending: data.badges.pending_approvals },
+      to_decide: data.badges.pending_approvals,
     })
   if (typeof data.badges?.ready_to_close === 'number')
     seed(READY_TO_CLOSE_COUNT_URL, {
@@ -181,6 +189,7 @@ export async function seedSessionCache(data: BootstrapSessionData): Promise<void
   if (data.ai_config) seed(AI_CONFIG_ENDPOINT, transformAIConfig(data.ai_config))
   if (data.assistant) seed(ASSISTANT_STATUS_URL, data.assistant)
   seed(SLA_BOOTSTRAP_KEY, data.sla ?? null)
+  seed(ORG_TIME_ZONE_KEY, data.time_zone ?? null)
 
   await Promise.all(writes)
 }

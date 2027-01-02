@@ -10,6 +10,8 @@ import userEvent from '@testing-library/user-event'
 import type { RemediationSuggestion } from '../api/types'
 import { ApiClientError } from '@/lib/api/error-handler'
 
+const runNow = vi.fn()
+const list = { empty: false }
 const approve = vi.fn()
 const bulkApprove = vi.fn()
 // Permissions the mocked member holds; the default is everything.
@@ -50,18 +52,27 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(search.value),
 }))
 vi.mock('../api/use-owner-names', () => ({
-  useOwnerNames: () => ({ users: [], groups: [], user: () => undefined, group: () => undefined }),
+  useOwnerNames: () => ({
+    users: [],
+    groups: [],
+    usersState: { allowed: true, loading: false, error: false },
+    groupsState: { allowed: true, loading: false, error: false },
+    user: () => undefined,
+    group: () => undefined,
+  }),
 }))
 vi.mock('../api/use-remediation-hub', () => ({
   useSuggestions: () => ({
     data: {
-      data: [
-        suggestion('one', 'First fix'),
-        items.join
-          ? { ...suggestion('two', 'Second fix'), kind: 'join', target_task_id: 't1' }
-          : suggestion('two', 'Second fix'),
-      ],
-      total: 2,
+      data: list.empty
+        ? []
+        : [
+            suggestion('one', 'First fix'),
+            items.join
+              ? { ...suggestion('two', 'Second fix'), kind: 'join', target_task_id: 't1' }
+              : suggestion('two', 'Second fix'),
+          ],
+      total: list.empty ? 0 : 2,
       page: 1,
       per_page: 25,
     },
@@ -78,7 +89,7 @@ vi.mock('../api/use-remediation-hub', () => ({
     snooze: vi.fn(),
     reopen: vi.fn(),
     bulkApprove: (...a: unknown[]) => bulkApprove(...a),
-    runNow: vi.fn(),
+    runNow: (...a: unknown[]) => runNow(...a),
   },
 }))
 
@@ -91,6 +102,7 @@ describe('SuggestionsInbox keyboard review', () => {
     approve.mockReset()
     replace.mockReset()
     search.value = ''
+    window.history.replaceState(null, '', '/remediation/suggestions')
     approve.mockResolvedValue({
       suggestion_id: 'two',
       action_id: 'a',
@@ -135,7 +147,7 @@ describe('SuggestionsInbox keyboard review', () => {
     const dialog = await screen.findByRole('dialog')
     expect(dialog).toHaveTextContent('Dismiss suggestion')
     fireEvent.keyDown(dialog, { key: '4' })
-    expect(screen.getByRole('radio', { name: /Wrong owner/ })).toBeChecked()
+    expect(screen.getByRole('radio', { name: /Wrong assignee/ })).toBeChecked()
   })
 
   it('ignores keys typed in the search field', async () => {
@@ -176,7 +188,7 @@ describe('SuggestionsInbox keyboard review', () => {
     const user = userEvent.setup()
     await user.keyboard('j')
     await user.keyboard('{Enter}')
-    expect(replace).toHaveBeenCalledWith('?suggestion=two', { scroll: false })
+    expect(window.location.search).toBe('?suggestion=two')
   })
 
   it('asks what to do with findings another task took, then skips them by default', async () => {
@@ -269,5 +281,56 @@ describe('SuggestionsInbox keyboard review', () => {
         conflicts: { move: ['f1'], move_reason: 'Same upgrade' },
       })
     )
+  })
+})
+
+describe('SuggestionsInbox filters', () => {
+  beforeEach(() => {
+    window.history.replaceState(null, '', '/remediation/suggestions')
+    granted.write = true
+    list.empty = false
+    runNow.mockReset()
+  })
+
+  it('says nothing matches, and clears the filters, when a filter empties the list', () => {
+    window.history.replaceState(null, '', '/remediation/suggestions?q=zzz')
+    list.empty = true
+    render(<SuggestionsInbox />)
+    expect(screen.getByText('No suggestions match')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }))
+    expect(window.location.search).toBe('')
+  })
+
+  it('reads the search from the address after a reload', () => {
+    window.history.replaceState(null, '', '/remediation/suggestions?q=django')
+    render(<SuggestionsInbox />)
+    expect(screen.getByDisplayValue('django')).toBeInTheDocument()
+  })
+
+  it('drops the selection when the filter changes', async () => {
+    render(<SuggestionsInbox />)
+    await userEvent.keyboard('x')
+    expect(screen.getByRole('button', { name: /Accept 1 selected/ })).toBeInTheDocument()
+    fireEvent.change(screen.getByPlaceholderText(/Search/), { target: { value: 'fix' } })
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: /Accept 1 selected/ })).not.toBeInTheDocument()
+    )
+  })
+
+  it('draws no keyboard hint on a narrow or touch screen', () => {
+    render(<SuggestionsInbox />)
+    const hint = screen.getByText(/^Keys:/)
+    expect(hint.className).toContain('max-sm:hidden')
+    expect(hint.className).toContain('pointer-coarse:hidden')
+  })
+
+  it('asks for one refresh however often the button is pressed', () => {
+    runNow.mockReturnValue(new Promise(() => {}))
+    render(<SuggestionsInbox />)
+    const button = screen.getByRole('button', { name: /Refresh now/ })
+    fireEvent.click(button)
+    fireEvent.click(button)
+    expect(runNow).toHaveBeenCalledTimes(1)
+    expect(button).toBeDisabled()
   })
 })

@@ -75,6 +75,7 @@ type Store interface {
 	GetByID(ctx context.Context, tenantID, id shared.ID) (*retestdom.Retest, error)
 	FindPendingByCommand(ctx context.Context, tenantID, commandID shared.ID) (*retestdom.Retest, error)
 	ListByFinding(ctx context.Context, tenantID, findingID shared.ID, limit int) ([]*retestdom.Retest, error)
+	ListByIDs(ctx context.Context, tenantID shared.ID, ids []shared.ID) ([]*retestdom.Retest, error)
 	LastRequestedAt(ctx context.Context, tenantID, findingID shared.ID) (*time.Time, error)
 	CountPending(ctx context.Context, tenantID shared.ID, trigger retestdom.Trigger) (int, error)
 	CountPendingForAsset(ctx context.Context, tenantID, assetID shared.ID) (int, error)
@@ -230,8 +231,10 @@ type Service struct {
 	fingerprinter Fingerprinter
 	runReader     RunReader
 	templates     TemplateEvidence
-	now           func() time.Time
-	logger        *logger.Logger
+	// heldBack queues the checks a limit held back (NewProofOfFix).
+	heldBack *ProofOfFix
+	now      func() time.Time
+	logger   *logger.Logger
 }
 
 // NewService wires the service.
@@ -840,32 +843,72 @@ func (s *Service) offerActiveCheck(ctx context.Context, tenantID, findingID shar
 	return ac
 }
 
-// checkLimits applies the per-finding cooldown and the in-flight caps.
-func (s *Service) checkLimits(ctx context.Context, tenantID, findingID, assetID shared.ID, trigger retestdom.Trigger) error {
+// errOrganizationBusy is the organization's in-flight cap: nothing else of it
+// can start now.
+var errOrganizationBusy = fmt.Errorf("%w", retestdom.ErrRateLimited)
+
+// TooSoonError is the per-finding cooldown: when the finding may be checked
+// again.
+type TooSoonError struct{ RetryAt time.Time }
+
+func (e *TooSoonError) Error() string {
+	return fmt.Sprintf("%v: this finding was checked less than %d minutes ago; try again after %s",
+		retestdom.ErrTooSoon, int(Cooldown.Minutes()), e.RetryAt.UTC().Format(time.RFC3339))
+}
+
+func (e *TooSoonError) Unwrap() error { return retestdom.ErrTooSoon }
+
+// AssetBusyError is the per-asset cap.
+type AssetBusyError struct{ Running int }
+
+func (e *AssetBusyError) Error() string {
+	return fmt.Sprintf("%v: %d checks of this asset are already running; try again when one finishes (at most %d minutes)",
+		retestdom.ErrRateLimited, e.Running, int(Deadline.Minutes()))
+}
+
+func (e *AssetBusyError) Unwrap() error { return retestdom.ErrRateLimited }
+
+// checkItemLimits applies the per-finding cooldown and the per-asset cap.
+func (s *Service) checkItemLimits(ctx context.Context, tenantID, findingID, assetID shared.ID) error {
 	last, err := s.store.LastRequestedAt(ctx, tenantID, findingID)
 	if err != nil {
 		return err
 	}
 	if last != nil && s.now().Sub(*last) < Cooldown {
-		return fmt.Errorf("%w: this finding was retested less than %d minutes ago", retestdom.ErrRateLimited, int(Cooldown.Minutes()))
+		return &TooSoonError{RetryAt: last.Add(Cooldown)}
 	}
 	n, err := s.store.CountPendingForAsset(ctx, tenantID, assetID)
 	if err != nil {
 		return err
 	}
 	if n >= MaxPendingPerAsset {
-		return fmt.Errorf("%w: %d retests of this asset are already running", retestdom.ErrRateLimited, n)
+		return &AssetBusyError{Running: n}
+	}
+	return nil
+}
+
+// checkLimits applies the per-finding cooldown and the in-flight caps.
+func (s *Service) checkLimits(ctx context.Context, tenantID, findingID, assetID shared.ID, trigger retestdom.Trigger) error {
+	if err := s.checkItemLimits(ctx, tenantID, findingID, assetID); err != nil {
+		return err
 	}
 	limit := MaxPendingManual
 	if trigger.IsSystem() {
 		limit = MaxPendingAuto
 	}
-	n, err = s.store.CountPending(ctx, tenantID, trigger)
+	n, err := s.store.CountPending(ctx, tenantID, trigger)
 	if err != nil {
 		return err
 	}
+	if held, ok := s.store.(HeldStore); ok && trigger == retestdom.TriggerProofOfFix {
+		plain, err := held.CountPendingPlain(ctx, tenantID)
+		if err != nil {
+			return err
+		}
+		n += plain
+	}
 	if n >= limit {
-		return fmt.Errorf("%w: %d %s retests are already running for this organization", retestdom.ErrRateLimited, n, trigger)
+		return fmt.Errorf("%w: %d %s retests are already running for this organization", errOrganizationBusy, n, trigger)
 	}
 	return nil
 }
@@ -952,6 +995,12 @@ func (s *Service) List(ctx context.Context, tenantID, findingID shared.ID, limit
 		return nil, err
 	}
 	return s.store.ListByFinding(ctx, tenantID, findingID, limit)
+}
+
+// ListByIDs returns the tenant's retests among ids. It applies no data scope:
+// the caller decides which findings may be seen.
+func (s *Service) ListByIDs(ctx context.Context, tenantID shared.ID, ids []shared.ID) ([]*retestdom.Retest, error) {
+	return s.store.ListByIDs(ctx, tenantID, ids)
 }
 
 // OnCommandFinished is called when a sensor completes or fails a command. When
@@ -1361,6 +1410,10 @@ func (s *Service) settle(ctx context.Context, rt *retestdom.Retest, v retestdom.
 	decision := ""
 	if autoResolve && outcome == retestdom.OutcomeConfirmedFixed {
 		decision = s.closureDecision(ctx, rt.TenantID, rt.FindingID)
+		// A fix a block could also produce is never closed without a person.
+		if v.Weak && decision == closureDecisionClose {
+			decision = closureDecisionPropose
+		}
 		autoResolve = decision == closureDecisionClose
 		changes["closure_decision"] = decision
 	}
@@ -1389,7 +1442,7 @@ func (s *Service) settle(ctx context.Context, rt *retestdom.Retest, v retestdom.
 		v = retestdom.StaleFixVerdict()
 		outcome = v.Outcome
 	}
-	if res.Applied && !res.Stale && !res.Moved && decision == closureDecisionPropose && retestdom.EligibleStatus(res.PriorStatus) &&
+	if res.Applied && !res.Stale && !res.Moved && len(res.StillSeenBy) == 0 && decision == closureDecisionPropose && retestdom.EligibleStatus(res.PriorStatus) &&
 		res.PriorStatus != vulnerability.FindingStatusResolved {
 		s.proposeFix(ctx, rt, checkedAt)
 	}

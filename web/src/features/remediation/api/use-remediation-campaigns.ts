@@ -65,6 +65,9 @@ export interface RemediationCampaign {
   priority: CampaignPriority
   assigned_to?: string
   assigned_team?: string
+  /** Display names, never addresses; absent for a person who left. */
+  assigned_to_name?: string
+  assigned_team_name?: string
   created_by?: string
   start_date?: string
   due_date?: string

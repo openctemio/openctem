@@ -25,6 +25,7 @@ import { safeText } from '@/lib/api/error-message'
 import { navigateAfterSessionChange } from '@/lib/session-navigation'
 
 import { membershipStep, type MembershipRefusal } from '../lib/membership-step'
+import { roleName } from '@/lib/role-key'
 
 /** One organization or invitation: name and details, its actions at the end (under it on a phone). */
 export const HUB_ROW =
@@ -135,7 +136,7 @@ export function MembershipsCard({
                     )}
                   </p>
                   <p className="text-cap text-muted-foreground">
-                    {t(`org.role.${m.role}`, m.role)}
+                    {roleName(t, m.role)}
                     {m.access_expires_at &&
                       `, ${t('account.orgs.accessEnds', 'access ends {date}', { date: formatDateSafe(m.access_expires_at) })}`}
                   </p>

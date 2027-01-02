@@ -15,6 +15,7 @@ import (
 	scopedom "github.com/openctemio/openctem/server/pkg/domain/scope"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
+	"github.com/openctemio/openctem/server/pkg/safetext"
 )
 
 // storyTimeout bounds the reads of one story.
@@ -115,7 +116,7 @@ func (s *StoryService) FindingStory(ctx context.Context, tenantID, findingID str
 		return nil, err
 	}
 	story.Steps = append(story.Steps, exploration.Step{Kind: exploration.StepFinding, At: nonZero(first),
-		Finding: &exploration.FindingStep{ID: f.ID(), Title: f.Title()}})
+		Finding: &exploration.FindingStep{ID: f.ID(), Title: safetext.RedactSecrets(f.Title())}})
 	story.Seal()
 	return story, nil
 }

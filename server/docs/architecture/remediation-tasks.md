@@ -20,7 +20,7 @@ manual states (on hold, canceled).
 ### Remediation groups: fix keys
 
 A remediation group (RFC-015, "solution family") is the set of open findings that share one fix key in
-`finding_remediation_keys` (one row per finding, `key_version` = `KeyAlgorithmVersion`, now 4). Groups are not
+`finding_remediation_keys` (one row per finding, `key_version` = `KeyAlgorithmVersion`, now 5). Groups are not
 stored: they are a `GROUP BY` over that table. Suggestions build tasks from the keys; the group routes list and
 mark-fix a group directly.
 
@@ -56,6 +56,8 @@ sequenceDiagram
   `upgrade:<ecosystem>:<name>:<target>` (one target per installed package version: the highest any open finding
   of that version needs, `ConsolidateUpgrades`), `sol:<source>:<sha256>` (only sentences that name a version or an
   advisory id; for `sast`, `iac`, `sarif`, `cspm` the rule id is part of the hash). A key never contains `/`.
+- A CI scan opens no task for a secret (the new ones are told in one notice, RFC-051). A secret whose
+  `rotate:secret:` task is unfinished (`open`, `in_progress`, `on_hold`, `verifying`) joins it.
 - A group resolve never closes a finding (`ErrGroupResolveClosesNothing`); each finding is verified on its own.
 - "A finding belongs to at most one remediation" is enforced on tasks, not on groups: a key is a grouping signal,
   the primary membership below is the claim.
@@ -177,11 +179,14 @@ this reader.
 |---|---|
 | `GET /api/v1/remediation/tasks` | `findings:remediation:read` |
 | `POST /api/v1/remediation/tasks` | `findings:remediation:write` |
+| `POST /api/v1/remediation/tasks/bulk` | `findings:remediation:write` |
 | `GET /api/v1/remediation/tasks/{task_id}` | `findings:remediation:read` |
 | `PATCH /api/v1/remediation/tasks/{task_id}` | `findings:remediation:write` |
 | `GET /api/v1/remediation/tasks/{task_id}/members` | `findings:remediation:read` + `findings:read` |
 | `POST /api/v1/remediation/tasks/{task_id}/members` | `findings:remediation:write` |
 | `GET /api/v1/remediation/tasks/{task_id}/timeline` | `findings:remediation:read` |
+| `POST /api/v1/remediation/tasks/{task_id}/resolve` | `findings:remediation:read` + `findings:fix_apply`; without `findings:remediation:write` only the assignee or a member of its team |
+| `POST /api/v1/remediation/tasks/{task_id}/exception`, `.../exception/preview` | `findings:remediation:write` + `findings:write` or `findings:request` |
 | `GET /api/v1/remediation/tasks/{task_id}/owner-candidates`, `GET /api/v1/remediation/tasks/owner-candidates?finding_ids=` | `findings:remediation:write` (the second also `findings:read`), query rate limit |
 | `POST /api/v1/remediation/tasks/query/preview`, `POST /api/v1/remediation/tasks/query` | `findings:remediation:write` + `findings:read`, query rate limit |
 | `GET /api/v1/remediation/tasks/{task_id}/query` | `findings:remediation:read` |
@@ -194,6 +199,25 @@ inside the transaction that reads or changes the task, under a lock on the task 
 split, mark fixed (the open findings it claims are the ones at that version), exception requests (a preview may omit
 it), query re-run and pause/resume of auto include (`POST .../query/run` and `.../query/auto` take a JSON body with
 `version`). Only the platform's own background work (reconcile, auto include, auto-join) runs without one.
+
+The list's views (`view=decide|doing|done`), urgency order with its reason (`why_urgent`), filters, search by place
+and the bulk change are specified in [the remediation list](../specs/remediation-list.md).
+
+## Where a task is (`place`)
+
+`GET /remediation/tasks`, `GET /remediation/tasks/{task_id}` and the MCP tools `list_tasks` and `get_task` give each
+task a `place`, so tasks with the same title can be told apart. It is read at request time (nothing is stored), one
+query for the whole page, over the task's primary findings the reader may see (data scope and pentest membership).
+
+| Field | Value |
+|---|---|
+| `asset_name` | the asset of the first finding (earliest SLA date) |
+| `assets`, `files` | how many assets and files those findings are on |
+| `file_path`, `line` | only when `assets` and `files` are 1; the path goes through the secret masking, on one line, cut at 400 characters |
+| `sample_key` | only `true`, when every one of those findings looks like a sample key. It is a hint: it changes no status, date or grouping |
+
+`place` needs `findings:read` as well as `findings:remediation:read`; without it the field is absent. It is not part
+of search, sorting, notices, e-mail, tickets or webhooks.
 
 ## Data scope
 
@@ -252,8 +276,10 @@ An accepted case writes `remediation_task.owner_access_extended` with the counts
 not changed is not judged again on an unrelated edit. In the console, a candidate with missing access shows "Needs
 access to N findings on M assets"; a viewer without `findings:assign` cannot pick them and gets "Request access",
 which leaves an internal comment on a finding of the task and grants nothing; a viewer with it sees the consent
-line and must tick it before saving. Today the task-owner picker is in the split dialog; the suggestion dialogs
-keep their own owner check.
+line and must tick it before saving. The picker is in the create, edit, split, add-findings and accept-suggestion
+dialogs. Without the right to read the member and team lists it offers the owner candidates, searched as the person
+types. Candidates carry names; e-mail, and a search by e-mail, need `team:members:read`, and without it the search
+needs two characters. A person who may not report a fix is listed last as "view only".
 
 ## Suggestions
 
@@ -351,6 +377,13 @@ In-app notices (`internal/app/remediation/task_notify.go`, wired with `TaskServi
 - Every stored move, split, detach and merge source (`notifyMove`): "Findings left your remediation task" to the
   source owners and "Findings joined your remediation task" to the target owners, with counts and task titles.
 - Auto include additions and suspensions (Tasks from a query, below).
+- Accepting suggestions (one or many at once): each owner of the new tasks, a person or a member of the owner team,
+  gets one notice per request: the task when it is one, a count and a link to their tasks
+  (`/remediation/tasks?view=mine`) when several. The e-mail about own work goes with it.
+- A regression task opened by the background recompute (Mark fixed and regressions, below): its owners, who are the
+  owners of the closed task, are told that fixed findings came back, one notice per person per run.
+
+The last two go to nobody about their own act and count only tasks that person can read (`OwnerReaders`).
 
 A notice names the task and counts, never a finding title; the inbox and the live push show it only to members who
 can read at least one finding of the task (`notificationScopeCond`): in their data scope, and a pentest finding only
@@ -359,14 +392,21 @@ as a member of its campaign (owners and administrators are not narrowed by the c
 
 ## Mark fixed and regressions
 
-- `POST /api/v1/remediation/tasks/{task_id}/resolve` (`findings:remediation:write` + `findings:fix_apply`),
-  body `version`, `note`: every open finding of the task goes to `fix_applied` through the finding bulk path
-  (`WalkToFixApplied`: new/confirmed walk through in_progress; a claim by the finding's assignee, an assigned team member, an asset owner or the task owner only; the bulk abuse
-  guard; a proof-of-fix re-check queued per finding). The response lists each finding not updated with the
-  reason; the task records a `fix_claimed` timeline entry. Nothing closes: each finding closes on its own
-  evidence.
+- `POST /api/v1/remediation/tasks/{task_id}/resolve` (`findings:remediation:read` + `findings:fix_apply`), body
+  `version`, `note`: each open finding of the task that is confirmed or in progress goes to `fix_applied` through
+  the finding bulk path (a proof-of-fix re-check is queued per finding). Somebody without
+  `findings:remediation:write` may do this only as the task's assignee or a current member of its team; the check is
+  made again by the statement that changes the findings, so a hand-over in between leaves them unchanged. An API key
+  never counts as the assignee. A finding that is still **new is not reported and not confirmed**: the answer counts
+  them (`waiting_confirmation`) and names who can confirm them. The MCP tool `report_fix` follows the same rule.
+  Nothing closes: each finding closes on its own evidence.
+- The task answers `can_mark_fixed`, and the console shows "Mark as fixed" only then.
+- **Giving the work confirms it, if asked:** creating, assigning, adding findings, splitting and accepting a
+  suggestion take `confirm_new: true` ("Confirm them too, so work can start"). It needs `findings:status`, else the
+  whole request is `403` and nothing is given. New findings are confirmed in the name of the person who gave the
+  work. The console offers it only to somebody with that right and never ticks it in advance.
 - A finding of a `done` or `closed_unverified` task that reopens is moved, at the next recompute, into a new
-  task `Regression: <title>` with the same fix, owner, campaign and manual deadline and `regression_of` set;
+  task `Regression: <title>` (one prefix however often it happens) with the same fix, owner, campaign and manual deadline and `regression_of` set;
   the closed task keeps its state (`regressed` timeline entry) and its history.
 
 ## Exception on a task (group exception)
@@ -421,8 +461,8 @@ as a member of its campaign (owners and administrators are not narrowed by the c
 |---|---|
 | `/remediation` Fix plan | open tasks ranked by risk removed (`GET /remediation/tasks?sort=risk`, paged on the server) in one table: rank and task, findings, risk removed, running total (a share of the list's risk only when the whole list is on the page), state, owner, deadline, progress; search, State and Campaign filters, sort by risk or deadline; Open tasks, Overdue and My tasks tiles filter the table. New-fix suggestions stay in the Suggestions tab (its count is on the tab) |
 | `/remediation/suggestions` | the inbox: cards with the fix, reach, risk parts, proposed owners and "Why?" (key, algorithm, fix steps); accept, edit then accept, dismiss with a reason (undo), snooze 7 days (undo), bulk accept; keyboard j/k, a, e, d, s, x, ? |
-| `/remediation/tasks` | views (all open, mine, verifying, on hold, closed, all), search and sort; a server-paged table or a board by state where only "on hold" moves by drag |
-| `/remediation/tasks/{id}` | header (state, deadline and its source, owner, risk left), fix steps with the command to copy, progress, findings grouped by asset in a windowed list that loads as it scrolls, select and Move to… (palette with the server's compatibility warnings) or drag onto a task of the same fix, Split, Mark fixed, Request exception (or the pending exception), hold/resume/cancel, timeline; every move offers Undo |
+| `/remediation/tasks` | views (all open, mine, verifying, on hold, closed, all), search and sort; a server-paged table or a board by state where only "on hold" moves by drag; each row says where the task is (`place`) |
+| `/remediation/tasks/{id}` | header (state, deadline and its source, owner, risk left, where it is), the description (four lines, then "Show more"; edited with the task's other fields), fix steps with the command to copy, progress, findings grouped by asset in a windowed list that loads as it scrolls, select and Move to… (palette with the server's compatibility warnings) or drag onto a task of the same fix, Split, Mark fixed, Request exception (or the pending exception), hold/resume/cancel, timeline; every move offers Undo |
 | `/remediation/campaigns` | the campaigns: programs of tasks (remediation-campaigns.md) |
 
 Status work inside a task (web only; no API change). Each primary finding row has the finding's own status menu
@@ -488,6 +528,9 @@ are in the `myWork` dictionary (en, vi).
 - `server/migrations/*_remediation_tasks.up.sql`, `*_remediation_task_activity_type*.sql` (finding activity type)
 - `server/pkg/domain/remediation/task.go`, `task_repository.go`
 - `server/internal/infra/postgres/remediation_task_repository.go`, `remediation_claim.go` (claim conflicts)
+- The list: `server/pkg/domain/remediation/list.go`, `server/internal/infra/postgres/remediation_task_urgency.go`,
+  `server/internal/app/remediation/tasks_bulk.go`, `server/internal/infra/http/handler/remediation_task_list.go`,
+  `server/tests/integration/remediation_list_test.go`, `remediation_bulk_test.go`, `remediation_list_perf_test.go`
 - `server/pkg/domain/remediation/claim.go`, `server/internal/app/remediation/claims.go`
 - `server/internal/app/remediation/tasks.go`, `owner_access.go` (owner candidates and the owner access rule),
   `server/internal/infra/postgres/remediation_owner_access_repository.go`,

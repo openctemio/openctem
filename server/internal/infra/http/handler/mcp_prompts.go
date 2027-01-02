@@ -17,6 +17,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/pagination"
+	"github.com/openctemio/openctem/server/pkg/pentesttext"
 	"github.com/openctemio/openctem/server/pkg/report"
 )
 
@@ -217,11 +218,11 @@ func (h *MCPHandler) handlePromptsGet(w http.ResponseWriter, r *http.Request, re
 	// Enforce the key's scope — same gate as tools. API keys are never admin.
 	if missing := prompt.missingPerm(ctx); missing != "" {
 		h.auditPromptGet(r, tenantID, prompt, rawArgs, auditdom.ResultDenied, true)
-		if h.writeScopeChallenge(w, r, req.ID, false, missing) {
+		if h.writeScopeChallenge(w, r, req.ID, scopesToAskFor(ctx, missing), sayMissing(ctx, missing)) {
 			return
 		}
 		h.writeError(w, req.ID, rpcInvalidParams, promptErrorText(mcpError{Code: mcpErrPermissionDenied,
-			Message: "this connection may not use this prompt. " + sayMissing(ctx, false, missing) + mcpPolicyDecision()}))
+			Message: "this connection may not use this prompt. " + sayMissing(ctx, missing) + mcpPolicyDecision()}))
 		return
 	}
 
@@ -419,7 +420,7 @@ func (h *MCPHandler) promptRemediationGuidance(ctx context.Context, tenantID str
 	if err := h.checkFindingAI(ctx, tenantID, f); err != nil {
 		return mcpPromptResult{}, err
 	}
-	meta := f.SourceMetadata()
+	meta := pentesttext.SourceMetadata(f)
 	cwe := ""
 	if cwes := f.CWEIDs(); len(cwes) > 0 {
 		cwe = cwes[0]

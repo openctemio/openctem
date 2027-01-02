@@ -40,15 +40,36 @@ scope; stored snapshots are only the history behind a trend line.
   that rule keep their count (`risk_snapshots.open_rule` is NULL); the first
   day of the new rule carries `open_rule_changed` and the Program health chart
   marks it. The spec is [figures agree](../specs/figures-agree.md).
+- A stored day also keeps `findings_open_work`, the part of `findings_open`
+  that is not informational ([dashboard metrics](dashboard-metrics.md#open-findings-and-informational-findings)).
+  `findings_open` itself is never rewritten. A day written before has no work
+  figure and the trend returns null for it, unless it was recounted: such a
+  point carries `recounted` and `recounted_on`. `dash_open_day.informational`
+  is filled for days written from the upgrade on.
+- Older days get their work only when an operator asks for it, with
+  `open-work-recount` in the API container. It previews by default and prints,
+  per organization, the days to recount, the days whose total recounted from
+  history differs from the stored one, and the days left blank. `-apply` writes
+  `findings_open_work` and `work_recounted_at` and prints the run;
+  `-undo <run> -apply` empties exactly those days. The count is the open
+  findings now minus the net change of every later day, so it uses each
+  finding's current severity and priority. A day before the finding history, or
+  whose work would be larger than its stored count, stays blank. Days counted
+  under an older open rule are reported: their informational part also holds
+  what that rule still counted (held, compliance and private program findings).
+  Run it after the dashboard facts have caught up with ingest.
 - "How many more or fewer are open" has one source, the daily facts
   (`net_open_delta`): the net change of `flow.new_vs_fixed`, the weekly brief
   and `open_change` of the executive summary, which Program health shows. It is
   not opened minus fixed: an accepted finding and a false alarm leave the open
   count too, a finding that is held leaves it that day, and one that is reopened
   or released comes back that day. The text names each of these.
-- "Open findings" has one definition, the open lens (the findings list's
-  `state=open`): `GET /findings/stats` returns `open_count` equal to
-  `by_state.open`, and the scheduled report uses it.
+- "Open findings" on a dashboard figure counts the work of the open lens: the
+  findings list's `state=open` with `informational=false`, as
+  [dashboard metrics](dashboard-metrics.md#dashboard-widgets) says.
+  `GET /findings/stats` counts the list itself: its `open_count` equals
+  `by_state.open`, informational findings included, and the scheduled report
+  uses it.
 - Time to remediate is read from one place, `GET /dashboard/mttr-analytics`
   over 90 days (`overall_hours`), on the Executive page.
 - A failed read shows an error with Retry on the card it feeds; a figure with
@@ -1195,6 +1216,19 @@ refresh claims and drops them without recomputing. The views
 `dash_figure_inputs` and `cve_figure_inputs` list the columns each set of
 figures is computed from; a test writes every one of them alone and expects a
 mark, and another refuses code outside tests that switches triggers off.
+
+Two writes set no mark, and ask for a full recount of every organization
+instead (`dash_request_full_recount()`, a `requested` run of the maintainer):
+
+- Emptying `findings`, `finding_issue_links`, `finding_remediation_keys` or
+  `remediation_task_members` (TRUNCATE). A trigger on the table asks.
+- A migration that switches triggers off. It has to call the function itself;
+  `scripts/check-migrations.sh` refuses one that does not, and neither the
+  destructive-change marker nor the label waives that. A repair by hand with
+  triggers off calls it too: `SELECT dash_request_full_recount();`
+
+Such a request is also the organization's one "Rebuild dashboard data" request
+of that hour.
 
 ### The dirty queue: no lost marks, no waiting
 

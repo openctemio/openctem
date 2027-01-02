@@ -182,6 +182,7 @@ func (r *FindingRepository) Create(ctx context.Context, finding *vulnerability.F
 		}
 		return fmt.Errorf("failed to create finding: %w", err)
 	}
+	r.noteTextCheck(ctx, finding, metadata)
 
 	return nil
 }
@@ -850,7 +851,6 @@ func findingInsertColumnsSQL() string {
 func findingUpsertConflictSQL() string {
 	return `
 		ON CONFLICT (tenant_id, fingerprint) DO UPDATE SET
-			vulnerability_id = EXCLUDED.vulnerability_id,
 			component_id = EXCLUDED.component_id,
 			branch_id = COALESCE(EXCLUDED.branch_id, findings.branch_id),
 			tool_id = COALESCE(EXCLUDED.tool_id, findings.tool_id),
@@ -934,17 +934,6 @@ func findingUpsertConflictSQL() string {
 			is_network_accessible = EXCLUDED.is_network_accessible,
 			is_internet_accessible = EXCLUDED.is_internet_accessible,
 			attack_prerequisites = EXCLUDED.attack_prerequisites,
-			epss_score = EXCLUDED.epss_score,
-			epss_percentile = EXCLUDED.epss_percentile,
-			is_in_kev = EXCLUDED.is_in_kev,
-			kev_due_date = EXCLUDED.kev_due_date,
-			-- The incoming class was computed from the reported severity: a
-			-- finding with a severity override keeps its own (the
-			-- finding-priority worker recomputes it from the effective one).
-			priority_class = CASE WHEN findings.priority_class_override OR findings.severity_overridden_at IS NOT NULL
-				THEN findings.priority_class ELSE EXCLUDED.priority_class END,
-			priority_class_reason = CASE WHEN findings.priority_class_override OR findings.severity_overridden_at IS NOT NULL
-				THEN findings.priority_class_reason ELSE EXCLUDED.priority_class_reason END,
 			priority_class_override = findings.priority_class_override,
 			priority_class_overridden_by = findings.priority_class_overridden_by,
 			priority_class_overridden_at = findings.priority_class_overridden_at,
@@ -961,16 +950,11 @@ func findingUpsertConflictSQL() string {
 			asvs_control_id = COALESCE(EXCLUDED.asvs_control_id, findings.asvs_control_id),
 			asvs_control_url = COALESCE(EXCLUDED.asvs_control_url, findings.asvs_control_url),
 			asvs_level = COALESCE(EXCLUDED.asvs_level, findings.asvs_level),
-			remediation = ` + primaryJSONSQL("remediation") + `,
-			-- Denormalized classification columns: refresh on re-ingest, mirroring
-			-- severity/epss/kev above. This is what backfills the NULLs a first
-			-- sighting left, and lets a re-classified CVE/CVSS overwrite the stale
-			-- first-seen value so groupByCVE / the CVE filter see current data.
-			cvss_score = EXCLUDED.cvss_score,
-			cvss_vector = EXCLUDED.cvss_vector,
-			cve_id = EXCLUDED.cve_id,
-			cwe_ids = EXCLUDED.cwe_ids,
-			owasp_ids = EXCLUDED.owasp_ids,
+			remediation = ` + adviceConflictSQL + `,
+			-- Classification and what was computed for the CVE: the rule of
+			-- the enrichment (Finding.enrichClassification). An empty value of
+			-- the report empties nothing, and what a person decided stays.
+			` + classificationConflictSQL() + `,
 			-- SLA: the incoming row's deadline was computed at ingest from now
 			-- and its (possibly re-classified) priority. An existing deadline of
 			-- an open finding only tightens (min of the two); a closed finding
@@ -994,13 +978,14 @@ func findingUpsertConflictSQL() string {
 			tags = ` + findingTagsMergeSQL("findings.tags", "EXCLUDED.tags") + `,
 			-- Rule name: first non-empty one wins, as in EnrichFrom.
 			rule_name = COALESCE(NULLIF(findings.rule_name, ''), EXCLUDED.rule_name)` +
-		findingTypeConflictSQL() + findingNetworkConflictSQL() + findingScannerConflictSQL() + findingIdentityConflictSQL() + findingSLAKEVConflictSQL() + findingPracticeConflictSQL() + findingVerificationConflictSQL() + findingExploitFeedConflictSQL() + "\n\t"
+		findingTypeConflictSQL() + findingNetworkConflictSQL() + findingScannerConflictSQL() + findingIdentityConflictSQL() + findingSLAKEVConflictSQL() + findingPracticeConflictSQL() + findingVerificationConflictSQL() + "\n\t"
 }
 
 // primaryToolSQL is true when the incoming row comes from the stored
 // finding's primary source, its first reporting tool
-// (vulnerability.IsPrimaryTool).
-const primaryToolSQL = `(btrim(findings.tool_name) <> '' AND lower(btrim(findings.tool_name)) = lower(btrim(EXCLUDED.tool_name)))`
+// (vulnerability.IsPrimaryTool). A finding a person entered has none.
+const primaryToolSQL = `(btrim(findings.tool_name) <> '' AND lower(btrim(findings.tool_name)) = lower(btrim(EXCLUDED.tool_name))
+				AND NOT ` + enteredByPersonSQL + `)`
 
 // The rule of Finding.EnrichFrom for a secret's picture (secretPictureAfter):
 // a sighting that says how it read the lines replaces it when it comes from
@@ -1028,12 +1013,6 @@ func secretPositionSQL(col string) string {
 func primaryTextSQL(col string) string {
 	return `CASE WHEN ` + primaryToolSQL + ` THEN COALESCE(NULLIF(EXCLUDED.` + col + `, ''), findings.` + col + `)
 				ELSE COALESCE(NULLIF(findings.` + col + `, ''), EXCLUDED.` + col + `) END`
-}
-
-// primaryJSONSQL is primaryTextSQL for a jsonb column (NULL is empty).
-func primaryJSONSQL(col string) string {
-	return `CASE WHEN ` + primaryToolSQL + ` THEN COALESCE(EXCLUDED.` + col + `, findings.` + col + `)
-				ELSE COALESCE(findings.` + col + `, EXCLUDED.` + col + `) END`
 }
 
 // findingTagsMergeSQL is the SQL expression merging a stored and an incoming
@@ -1428,6 +1407,14 @@ func (r *FindingRepository) Update(ctx context.Context, finding *vulnerability.F
 	args = append(args, findingVerificationArgs(finding)...)
 	query = strings.Replace(query, "\n\t\tWHERE id = $1 AND tenant_id = $20",
 		fmt.Sprintf(",\n\t\t\tverification_state = $%d, hold_reasons = $%d\n\t\tWHERE id = $1 AND tenant_id = $20", len(args)-1, len(args)), 1)
+	// Who set the classification travels with the row.
+	origins, err := detailOriginsArg(finding)
+	if err != nil {
+		return err
+	}
+	args = append(args, origins)
+	query = strings.Replace(query, "\n\t\tWHERE id = $1 AND tenant_id = $20",
+		fmt.Sprintf(",\n\t\t\t%s = $%d::jsonb\n\t\tWHERE id = $1 AND tenant_id = $20", detailOriginsColumn, len(args)), 1)
 	// The feed exploitation value travels with the row.
 	args = append(args, findingExploitFeedArgs(finding)...)
 	query = strings.Replace(query, "\n\t\tWHERE id = $1 AND tenant_id = $20",
@@ -1472,6 +1459,7 @@ func (r *FindingRepository) Update(ctx context.Context, finding *vulnerability.F
 	if finding.HasRowVersion() {
 		finding.RestoreRowVersion(finding.RowVersion() + 1)
 	}
+	r.noteTextCheck(ctx, finding, metadata)
 
 	return nil
 }
@@ -1791,7 +1779,7 @@ func (r *FindingRepository) ListAffectedAssetsByVulnerabilityID(
 					WHEN 'low'      THEN 4
 					WHEN 'info'     THEN 5
 					ELSE 6 END) AS sev_rank,
-				MIN(CASE f.sla_status
+				MIN(CASE ` + vulnerability.SLAStatusSQL("f.") + `
 					WHEN 'exceeded' THEN 1
 					WHEN 'overdue'  THEN 2
 					WHEN 'warning'  THEN 3
@@ -2312,6 +2300,9 @@ func (r *FindingRepository) updateStatusBatch(ctx context.Context, tenantID shar
 	if err != nil {
 		return nil, err
 	}
+	if rep := vulnerability.TaskReporterOf(ctx); rep != nil {
+		query, args = limitToTaskReporter(query, args, ids, *rep)
+	}
 	var moved []shared.ID
 	err = retryWriteConflict(ctx, func() error {
 		var txErr error
@@ -2372,6 +2363,109 @@ func statusWriteSQL(tenantID shared.ID, ids []shared.ID, status vulnerability.Fi
 	`, findingLockCTE("findings f", movable), resolvedClause, movable)
 
 	return query, args, nil
+}
+
+// limitToTaskReporter narrows a status write of statusWriteSQL to a task
+// reporter: only current primary findings of a live task, and only while the
+// person is its assignee or a member of its active team (the condition of
+// filterspec.TaskOwnerFindingSQL). rep.TaskID narrows it to one task. The
+// rows that give the right are locked for the transaction, so a
+// reassignment, a finding leaving the task, a close or a removal from the
+// team waits for the write or is seen by it. $1 is the tenant.
+func limitToTaskReporter(query string, args []any, ids []shared.ID, rep vulnerability.TaskReporter) (string, []any) {
+	args = append(args, rep.UserID.String(), pq.Array(uuidStrings(ids)))
+	user, named := fmt.Sprintf("$%d", len(args)-1), fmt.Sprintf("$%d", len(args))
+	live := `m.tenant_id = $1 AND m.finding_id = ANY(` + named + `::uuid[]) AND m.left_at IS NULL AND m.role = 'primary'
+			  AND t.state IN ('open', 'in_progress', 'verifying', 'on_hold') AND principal_is_active($1, ` + user + `)`
+	if !rep.TaskID.IsZero() {
+		args = append(args, rep.TaskID.String())
+		live += fmt.Sprintf(" AND t.id = $%d", len(args))
+	}
+	ctes := `
+		WITH reporter_direct AS (
+			SELECT m.finding_id FROM remediation_task_members m
+			JOIN remediation_tasks t ON t.tenant_id = m.tenant_id AND t.id = m.task_id
+			WHERE ` + live + ` AND t.assignee_user_id = ` + user + `
+			FOR SHARE OF m, t
+		), reporter_team AS (
+			SELECT m.finding_id FROM remediation_task_members m
+			JOIN remediation_tasks t ON t.tenant_id = m.tenant_id AND t.id = m.task_id
+			JOIN groups g ON g.id = t.assignee_group_id AND g.tenant_id = t.tenant_id AND g.is_active
+			JOIN group_members gm ON gm.group_id = g.id AND gm.user_id = ` + user + `
+				AND (gm.expires_at IS NULL OR gm.expires_at > now())
+			WHERE ` + live + `
+			FOR SHARE OF m, t, g, gm
+		), `
+	query = strings.Replace(query, "WITH ", ctes, 1)
+	return query + `
+		AND f.id IN (SELECT finding_id FROM reporter_direct UNION SELECT finding_id FROM reporter_team)
+	`, args
+}
+
+// ClaimFix writes a person's fix claim in one transaction: a confirmed
+// finding is started and then fix_applied, an in_progress one is fix_applied,
+// a new one is left new. All steps and their timeline entries commit
+// together, or none. It returns the findings that reached fix_applied. Each step writes only findings in its exact
+// predecessor statuses, so a finding closed meanwhile is left as it is. The
+// timeline entries are those of the transition ctx carries
+// (vulnerability.WithStatusTransition), and a task reporter in ctx limits
+// every step to the reporter's tasks.
+func (r *FindingRepository) ClaimFix(ctx context.Context, tenantID shared.ID, ids []shared.ID, note string, actorID *shared.ID) ([]shared.ID, error) {
+	// Read-only AI assistance never writes (docs/architecture/ai-analysis.md).
+	if err := aianalysis.RefuseAssist(ctx); err != nil {
+		return nil, err
+	}
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	if _, ok := vulnerability.StatusTransitionFrom(ctx); !ok {
+		return nil, fmt.Errorf("%w: a fix claim names who made it", shared.ErrValidation)
+	}
+	var moved []shared.ID
+	err := retryWriteConflict(ctx, func() error {
+		return r.db.Transaction(ctx, func(tx *sql.Tx) error {
+			if err := markStatusWriteTx(ctx, tx); err != nil {
+				return err
+			}
+			if err := recordAIChange(ctx, tx, func() (err error) {
+				moved, err = claimFixSteps(ctx, tx, tenantID, ids, note, actorID)
+				return err
+			}); err != nil {
+				return err
+			}
+			return enqueueContextJobsForTx(ctx, tx, ids, moved)
+		})
+	})
+	if err != nil {
+		return nil, fmt.Errorf("failed to mark findings fix applied: %w", err)
+	}
+	return moved, nil
+}
+
+func claimFixSteps(ctx context.Context, tx *sql.Tx, tenantID shared.ID, ids []shared.ID, note string, actorID *shared.ID) (moved []shared.ID, err error) {
+	for _, step := range vulnerability.FixClaimSteps() {
+		// A person's claim never confirms a finding.
+		if step == vulnerability.FindingStatusConfirmed {
+			continue
+		}
+		resolution := ""
+		if step == vulnerability.FindingStatusFixApplied {
+			resolution = note
+		}
+		query, args, err := statusWriteSQL(tenantID, ids, step, resolution, actorID, vulnerability.Closure{}, nil,
+			vulnerability.FixClaimStepFrom(step))
+		if err != nil {
+			return nil, err
+		}
+		if rep := vulnerability.TaskReporterOf(ctx); rep != nil {
+			query, args = limitToTaskReporter(query, args, ids, *rep)
+		}
+		if moved, err = scanWrittenIDs(ctx, tx, query+" RETURNING f.id", args...); err != nil {
+			return nil, err
+		}
+	}
+	// The last step is fix_applied.
+	return moved, nil
 }
 
 // fromOrLifecycle is the from-statuses a status write accepts: the caller's
@@ -2621,7 +2715,7 @@ func (r *FindingRepository) selectQuery() string {
 			` + findingSeverityColumnsSQL + `,
 			branch_only, asset_out_of_scope, row_version, sla_kev_capped, ` + findingPracticeColumnsSQL + `,
 			` + findingVerificationColumnsSQL + `,
-			decision_seen_count, decision_last_seen_at,
+			decision_seen_count, decision_last_seen_at, ` + detailOriginsColumn + `,
 			` + findingExploitFeedColumnsSQL + `,
 			EXISTS(SELECT 1 FROM finding_data_flows df WHERE df.finding_id = findings.id) AS has_data_flow
 		FROM findings
@@ -2807,9 +2901,10 @@ func (r *FindingRepository) doScan(scan func(dest ...any) error) (*vulnerability
 	var holdReasons pq.StringArray
 	var decisionSeenCount int
 	var decisionLastSeenAt sql.NullTime
+	var detailOrigins []byte
 	var feedCols findingExploitFeedScan
 	dests = append(dests, &branchOnly, &assetOutOfScope, &rowVersion, &slaKEVCapped, &practice, &practiceReason, &verificationState, &holdReasons,
-		&decisionSeenCount, &decisionLastSeenAt)
+		&decisionSeenCount, &decisionLastSeenAt, &detailOrigins)
 	dests = append(dests, feedCols.dests()...)
 	dests = append(dests, &hasDataFlow)
 	if err := scanNullAsZero(scanFunc(scan), dests...); err != nil {
@@ -2867,6 +2962,9 @@ func (r *FindingRepository) doScan(scan func(dest ...any) error) (*vulnerability
 	f.RestoreRowVersion(rowVersion)
 	f.RestoreDecisionSightings(decisionSeenCount, optTime(decisionLastSeenAt))
 	f.RestoreExploitFeed(feedCols.feed())
+	if err := restoreDetailOrigins(f, detailOrigins); err != nil {
+		return nil, err
+	}
 	return f, nil
 }
 
@@ -3315,7 +3413,8 @@ func (r *FindingRepository) CountByAssetID(ctx context.Context, tenantID, assetI
 
 // KEVCriticalCountsByAsset returns, per asset, the number of OPEN findings that
 // are in CISA-KEV and that are critical severity, in total and without pentest
-// findings. Used by exposure-chain analysis to identify which assets are worth
+// findings. Findings seen on a feature branch only, held for a check or on an
+// out-of-scope asset do not count. Used by exposure-chain analysis to identify which assets are worth
 // reaching in an attack path. Tenant-scoped, and the same for every caller: the
 // result is cached for the organization and must be narrowed before a person
 // sees it (PentestCountsByAsset).
@@ -3333,6 +3432,7 @@ func (r *FindingRepository) KEVCriticalCountsByAsset(ctx context.Context, tenant
 			-- "fix marked, NOT yet verified" — such a KEV/critical finding is
 			-- still a live exposure and must stay on the attack path.
 			AND ` + vulnerability.OpenStatusSQL("status") + ` AND ` + vulnerability.NotHeldSQL("verification_state") + `
+			AND NOT branch_only AND NOT asset_out_of_scope
 			-- A version-based match below the likely threshold is a
 			-- potential vulnerability, not an attack-path hop.
 			AND NOT (tool_name = 'version-match' AND COALESCE(last_seen_tool, tool_name) = 'version-match'
@@ -3369,12 +3469,13 @@ func (r *FindingRepository) KEVCriticalCountsByAsset(ctx context.Context, tenant
 func (r *FindingRepository) PentestCountsByAsset(ctx context.Context, tenantID shared.ID) (map[string]vulnerability.PentestAssetCounts, error) {
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT f.asset_id,
-			COUNT(*) FILTER (WHERE NOT f.branch_only),
+			COUNT(*),
 			COUNT(*) FILTER (WHERE f.is_in_kev),
 			COUNT(*) FILTER (WHERE f.severity = 'critical')
 		FROM findings f
 		WHERE f.tenant_id = $1 AND f.source = 'pentest' AND f.asset_id IS NOT NULL
 			AND `+vulnerability.OpenStatusSQL("f.status")+` AND `+vulnerability.NotHeldSQL("f.verification_state")+`
+			AND NOT f.branch_only AND NOT f.asset_out_of_scope
 			AND `+findingViewerCond(ctx, "f", "$1", nil)+`
 		GROUP BY f.asset_id`, tenantID.String())
 	if err != nil {
@@ -3499,7 +3600,7 @@ var findingStatsSelect = `
 			COALESCE(SUM(CASE WHEN severity = 'high' THEN 1 ELSE 0 END), 0) as high,
 			COALESCE(SUM(CASE WHEN severity = 'medium' THEN 1 ELSE 0 END), 0) as medium,
 			COALESCE(SUM(CASE WHEN severity = 'low' THEN 1 ELSE 0 END), 0) as low,
-			COALESCE(SUM(CASE WHEN severity IN ('info', 'none') THEN 1 ELSE 0 END), 0) as info,
+			COALESCE(SUM(CASE WHEN severity IN ` + vulnerability.InformationalSeveritiesSQL + ` THEN 1 ELSE 0 END), 0) as info,
 			COALESCE(SUM(CASE WHEN status = 'new' THEN 1 ELSE 0 END), 0) as status_new,
 			COALESCE(SUM(CASE WHEN status = 'confirmed' THEN 1 ELSE 0 END), 0) as status_confirmed,
 			COALESCE(SUM(CASE WHEN status = 'in_progress' THEN 1 ELSE 0 END), 0) as status_in_progress,
@@ -3523,12 +3624,12 @@ var findingStatsSelect = `
 			-- "Open" state tab, so a card and the tab never disagree.
 			COUNT(*) FILTER (WHERE ` + vulnerability.OpenKEVFindingSQL("findings") + `) as kev_open,
 			COUNT(*) FILTER (WHERE epss_score >= 0.1 AND ` + openLens + `) as epss_high_open,
-			COUNT(*) FILTER (WHERE sla_status IN ('exceeded','overdue') AND ` + openLens + `) as sla_breached,
+			COUNT(*) FILTER (WHERE ` + vulnerability.PastDueSQL("") + ` AND ` + openLens + `) as sla_breached,
 			COUNT(*) FILTER (WHERE severity = 'critical' AND ` + openLens + `) as open_critical,
 			COUNT(*) FILTER (WHERE severity = 'high' AND ` + openLens + `) as open_high,
 			COUNT(*) FILTER (WHERE severity = 'medium' AND ` + openLens + `) as open_medium,
 			COUNT(*) FILTER (WHERE severity = 'low' AND ` + openLens + `) as open_low,
-			COUNT(*) FILTER (WHERE severity IN ('info', 'none') AND ` + openLens + `) as open_info,
+			COUNT(*) FILTER (WHERE severity IN ` + vulnerability.InformationalSeveritiesSQL + ` AND ` + openLens + `) as open_info,
 			-- Fixes claimed by an owner, waiting for a verifier: the verification
 			-- queue. Pentest findings are verified in their own module (the
 			-- grouped queue and the verify actions leave them out), so they
@@ -3743,7 +3844,7 @@ func (r *FindingRepository) buildWhereClause(filter vulnerability.FindingFilter)
 		for i, s := range filter.SLAStatuses {
 			slaValues[i] = s.String()
 		}
-		conditions = append(conditions, fmt.Sprintf("sla_status = ANY($%d)", argIndex))
+		conditions = append(conditions, fmt.Sprintf("%s = ANY($%d)", vulnerability.SLAStatusSQL(""), argIndex))
 		args = append(args, pq.Array(slaValues))
 		argIndex++
 	}
@@ -3833,10 +3934,12 @@ func (r *FindingRepository) buildWhereClause(filter vulnerability.FindingFilter)
 
 	// Full-text search across title, description, and file path. The service
 	// sets this from the ?search= param; previously it was silently ignored.
+	// A description people wrote by hand counts only where nothing in it is
+	// hidden on read: a match would tell that a value is there.
 	if filter.Search != nil && *filter.Search != "" {
 		conditions = append(conditions, fmt.Sprintf(
-			"(title ILIKE $%d OR description ILIKE $%d OR file_path ILIKE $%d)",
-			argIndex, argIndex, argIndex))
+			"(title ILIKE $%d OR %s OR file_path ILIKE $%d)",
+			argIndex, vulnerability.DescriptionMatchSQL(placeholder(argIndex), "findings.tenant_id"), argIndex))
 		args = append(args, wrapLikePattern(*filter.Search))
 		argIndex++
 	}
@@ -4212,7 +4315,7 @@ func (r *FindingRepository) CountBySeverityForScan(ctx context.Context, tenantID
 			COALESCE(SUM(CASE WHEN severity = 'high' THEN 1 ELSE 0 END), 0) AS high,
 			COALESCE(SUM(CASE WHEN severity = 'medium' THEN 1 ELSE 0 END), 0) AS medium,
 			COALESCE(SUM(CASE WHEN severity = 'low' THEN 1 ELSE 0 END), 0) AS low,
-			COALESCE(SUM(CASE WHEN severity IN ('info', 'none') THEN 1 ELSE 0 END), 0) AS info,
+			COALESCE(SUM(CASE WHEN severity IN ` + vulnerability.InformationalSeveritiesSQL + ` THEN 1 ELSE 0 END), 0) AS info,
 			COUNT(*) AS total
 		FROM findings
 		WHERE tenant_id = $1 AND scan_id = $2 AND ` + vulnerability.OpenStatusSQL("status") + `
@@ -4353,7 +4456,7 @@ func (r *FindingRepository) selectQueryForEnrichment() string {
 			` + findingSeverityColumnsSQL + `,
 			branch_only, asset_out_of_scope, row_version, sla_kev_capped, ` + findingPracticeColumnsSQL + `,
 			` + findingVerificationColumnsSQL + `,
-			decision_seen_count, decision_last_seen_at,
+			decision_seen_count, decision_last_seen_at, ` + detailOriginsColumn + `,
 			` + findingExploitFeedColumnsSQL + `,
 			FALSE AS has_data_flow
 		FROM findings
@@ -4361,7 +4464,7 @@ func (r *FindingRepository) selectQueryForEnrichment() string {
 }
 
 // enrichColumnsPerRow is the number of columns per finding in the batch enrichment VALUES clause.
-const enrichColumnsPerRow = 68
+const enrichColumnsPerRow = 69
 
 // enrichWhereColumns is the number of leading enrichColumnDefs used in WHERE.
 const enrichWhereColumns = 3
@@ -4463,6 +4566,8 @@ var enrichColumnDefs = []enrichColumnDef{
 	// 16 KiB each); NULL keeps the stored ones.
 	{"context_snippet", "text"},
 	{"context_start_line", "int"},
+	// The marks a person's older edits or a first replacement got.
+	{detailOriginsColumn, "jsonb"},
 }
 
 // EnrichBatchByFingerprints enriches existing findings with new scan data using domain EnrichFrom() rules.
@@ -4584,11 +4689,16 @@ func (r *FindingRepository) enrichOnce(ctx context.Context, tenantID shared.ID, 
 		return 0, nil, err
 	}
 
+	if err := r.adoptClassificationHistory(ctx, tx, tenantID, existing, newByFP); err != nil {
+		return 0, nil, err
+	}
+
 	// Rows are written in one of two shapes: with their documents (metadata
 	// and remediation), or without them when the sighting changed neither. A
 	// statement that does not name those columns does not rewrite them and
 	// does not run the triggers that watch them.
 	var withDocs, withoutDocs [][]interface{}
+	replaced, tools := map[string]*vulnerability.ScoreReplacement{}, map[string]string{}
 	fpByID := make(map[string]string, len(existing))
 	moved := make(map[string]string) // finding id -> package version it is linked to now
 	for _, f := range existing {
@@ -4624,6 +4734,9 @@ func (r *FindingRepository) enrichOnce(ctx context.Context, tenantID shared.ID, 
 			withDocs = append(withDocs, args)
 		}
 		fpByID[f.ID().String()] = f.Fingerprint()
+		if s := f.FirstScoreReplacement(); s != nil {
+			replaced[f.ID().String()], tools[f.ID().String()] = s, newData.ToolName()
+		}
 	}
 	if len(fpByID) == 0 {
 		return 0, nil, nil
@@ -4637,6 +4750,9 @@ func (r *FindingRepository) enrichOnce(ctx context.Context, tenantID shared.ID, 
 		return 0, nil, err
 	}
 
+	if err := recordScoreReplacements(ctx, tx, tenantID, replaced, tools, landed); err != nil {
+		return 0, nil, err
+	}
 	if err := movePackageLinks(ctx, tx, tenantID, moved, landed); err != nil {
 		return 0, nil, err
 	}
@@ -4744,6 +4860,10 @@ func collectEnrichArgs(f *vulnerability.Finding) ([]interface{}, error) {
 	}
 
 	remediationJSON := marshalRemediation(f.Remediation())
+	origins, err := detailOriginsArg(f)
+	if err != nil {
+		return nil, err
+	}
 
 	var contextText, contextStart any
 	if text, start, ok := f.TakenContext(); ok {
@@ -4814,7 +4934,7 @@ func collectEnrichArgs(f *vulnerability.Finding) ([]interface{}, error) {
 	}, append(append(findingNetworkArgs(f), findingScannerArgs(f)...),
 		// Last sighting's branch and commit (EnrichFrom: latest non-empty).
 		nullString(f.LastSeenBranch()), nullString(f.LastSeenCommit()),
-		enrichTypeDetails(f), contextText, contextStart)...), nil
+		enrichTypeDetails(f), contextText, contextStart, origins)...), nil
 }
 
 // enrichTypeDetails is the type_details value a re-sighting writes: a secret

@@ -1,12 +1,12 @@
 package handler
 
 // An AI application's proposal against real Postgres (docs/rfcs/RFC-062-mcp-authorization.md,
-// "Proposal tools"): the request is the person's own and records the
-// application; it waits for a person even when the organization's
-// false-positive level would let that person decide alone; the person can
-// never approve it, not with the normal approval and not with the solo
-// self-approval; another person can. Out-of-scope and other-tenant findings
-// file nothing.
+// "Proposal tools"), filed without a confirmed decision page: the request is
+// the person's own and records the application; it waits for a person even
+// when the organization's false-positive level would let that person decide
+// alone; neither the plain service approval nor a solo self-approval that was
+// not checked as the person's own settles it; another person can.
+// Out-of-scope and other-tenant findings file nothing.
 
 import (
 	"errors"
@@ -36,6 +36,7 @@ func TestMCPProposalFourEyes_DB(t *testing.T) {
 		TenantID: f.tenantA, FindingID: fid, RequestedStatus: "false_positive",
 		Justification: "the banner comes from the load balancer", RequestedBy: f.admin, ClosureReason: reason,
 		CanApprove: true, RequestedVia: "Claude \u202eDesktop", Source: string(vulnerability.SourceMCP),
+		AIRead: vulnerability.AIReadSuspicious,
 	}
 	a, err := f.vuln.RequestApproval(adminCtx, in)
 	if err != nil {
@@ -51,6 +52,11 @@ func TestMCPProposalFourEyes_DB(t *testing.T) {
 	}
 	if via != "Claude Desktop" || status != "pending" || requestedBy != f.admin {
 		t.Fatalf("stored proposal: via %q status %s requested_by %s", via, status, requestedBy)
+	}
+	// What the application had read of the evidence is kept and read back.
+	kept, err := f.vuln.ListFindingApprovals(adminCtx, f.tenantA, fid)
+	if err != nil || len(kept) != 1 || kept[0].AIRead != vulnerability.AIReadSuspicious {
+		t.Fatalf("stored proposal read back: %+v %v", kept, err)
 	}
 	var fstatus string
 	_ = f.raw.QueryRow(`SELECT status FROM findings WHERE id = $1`, fid).Scan(&fstatus)

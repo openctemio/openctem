@@ -405,6 +405,8 @@ function toResult(v: WidgetValue, spec: WidgetSpec | undefined): WidgetResult | 
         next_grade: p.next_grade,
         next_floor: p.next_floor,
         fix_steps: p.fix_steps ?? 0,
+        cap_reason: p.cap_reason,
+        cap_count: p.cap_count,
         categories: (p.categories ?? []).map((c) => ({
           category: c.category,
           max: c.max,

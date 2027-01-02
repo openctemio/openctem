@@ -70,6 +70,19 @@ func TestQueryNormalize(t *testing.T) {
 	}
 }
 
+// Without a start the window begins at the start of a UTC day, so it is made
+// of whole days and today.
+func TestDefaultWindowStartsOnADay(t *testing.T) {
+	now := time.Date(2026, 10, 11, 15, 30, 0, 0, time.UTC)
+	q := Query{}
+	if err := q.Normalize(now); err != nil {
+		t.Fatal(err)
+	}
+	if want := time.Date(2026, 10, 4, 0, 0, 0, 0, time.UTC); !q.From.Equal(want) || !q.To.Equal(now) {
+		t.Fatalf("window = %s to %s, want from %s", q.From, q.To, want)
+	}
+}
+
 func TestParseKinds(t *testing.T) {
 	if _, err := ParseKinds([]string{"host_added", "dns_dangling"}); err != nil {
 		t.Fatal(err)
@@ -77,7 +90,7 @@ func TestParseKinds(t *testing.T) {
 	if _, err := ParseKinds([]string{"host_added", "nope"}); !errors.Is(err, ErrInvalidQuery) {
 		t.Fatalf("unknown kind accepted: %v", err)
 	}
-	if len(AllKinds()) != 14 {
+	if len(AllKinds()) != 15 {
 		t.Fatal("a kind was added without updating AllKinds")
 	}
 }

@@ -44,6 +44,26 @@ type PriorityImpact struct {
 // to count the deadlines that would tighten (min(old, now + SLA)).
 type DeadlineFor func(f *vulnerability.Finding, class vulnerability.PriorityClass, now time.Time) time.Time
 
+// DeadlineForSLA adapts the organization's SLA windows (sla.DeadlineFunc) to
+// DeadlineFor. A window that cannot be read counts no deadline.
+func DeadlineForSLA(fn func(assetID, practice, priorityClass string, severity vulnerability.Severity, start time.Time) (time.Time, error)) DeadlineFor {
+	return func(f *vulnerability.Finding, class vulnerability.PriorityClass, now time.Time) time.Time {
+		assetID := ""
+		if !f.AssetID().IsZero() {
+			assetID = f.AssetID().String()
+		}
+		practice := ""
+		if f.Practice() == vulnerability.PracticeCompliance {
+			practice = string(vulnerability.PracticeCompliance)
+		}
+		d, err := fn(assetID, practice, string(class), f.Severity(), now)
+		if err != nil {
+			return time.Time{}
+		}
+		return d
+	}
+}
+
 // PreviewOwnershipFloor classifies every open finding of the tenant as the
 // finding-priority worker would with the ownership floor set to enabled, and
 // compares the result with the stored class. Read-only: nothing is persisted
@@ -77,7 +97,8 @@ func (s *PriorityClassificationService) PreviewOwnershipFloor(ctx context.Contex
 		}
 		contexts, _ := s.enrichAndContextualize(ctx, tenantID, res.Data, pageAssets)
 		for _, fc := range contexts {
-			tallyPreview(out, moves, fc.finding, classifyContext(rules, fc.pctx).Class, deadline, now)
+			c := vulnerability.CapVersionMatch(fc.finding, classifyContext(rules, fc.pctx))
+			tallyPreview(out, moves, fc.finding, c.Class, deadline, now)
 		}
 		if len(res.Data) < previewFindingPage {
 			break

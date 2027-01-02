@@ -1,0 +1,1 @@
+{ "Rules": [ { "ID": "openctem-edge-30d", "Status": "Enabled", "Filter": { "Prefix": "site1/" }, "Expiration": { "Days": 30 } } ] }

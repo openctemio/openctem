@@ -21,7 +21,9 @@ import {
   type ChangeRecord,
   type ChangeValue,
   type ChangeView,
+  PAIRS,
 } from '../lib/change-view'
+import { ChangePairs } from './change-pairs'
 
 /** Records shown with one press of "See all" and "Show more". */
 const PAGE = 50
@@ -43,11 +45,14 @@ export function ChangeCard({
   view,
   before,
   loadRecords,
+  choices,
 }: {
   view: ChangeView
   before?: ChangeView
   /** Every record of the change, for "See all". */
   loadRecords: () => Promise<ChangeRecord[]>
+  /** The list the person picks from, in place of the list of records. */
+  choices?: ReactNode
 }) {
   const { t } = useTranslation()
   const differs = (of: (v: ChangeView) => unknown) =>
@@ -67,12 +72,14 @@ export function ChangeCard({
         kind={view.kind}
         changed={(f) => differs((v) => v.fields?.find((x) => x.name === f.name))}
       />
-      <Records
-        key={view.ids?.join() ?? ''}
-        view={view}
-        load={loadRecords}
-        changed={differs((v) => [v.ids, v.examples])}
-      />
+      {choices ?? (
+        <Records
+          key={view.ids?.join() ?? ''}
+          view={view}
+          load={loadRecords}
+          changed={differs((v) => [v.ids, v.examples])}
+        />
+      )}
       {list && (
         <Button asChild variant="outline" size="sm">
           <Link href={list} target="_blank">
@@ -223,7 +230,7 @@ function useValueText(kind: string) {
   }
 }
 
-function Fields({
+export function Fields({
   fields,
   kind,
   changed,
@@ -283,6 +290,13 @@ function Records({
   const shown = all ? all.slice(0, open) : examples
   const left = view.count - shown.length
   if (shown.length === 0 && left === 0) return null
+  if (view.act === PAIRS)
+    return (
+      <div className="space-y-2">
+        {changed && <Changed />}
+        <ChangePairs pairs={examples} />
+      </div>
+    )
 
   const more = async () => {
     if (all) {

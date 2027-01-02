@@ -376,7 +376,7 @@ func TestPlatformChange_NoRecordNoChange_DB(t *testing.T) {
 		{g.ops, http.MethodPut, "/ai-budget", map[string]any{"monthly_tokens": 1}},
 		{g.ops, http.MethodDelete, "/ai-budget", nil},
 		{g.sup, http.MethodPut, "/shared-sensors", map[string]any{"access": "deny", "reason": "x"}},
-		{g.sup, http.MethodPut, "/scan-approval-policy", map[string]any{"policy": "off", "reason": "x"}},
+		{g.sup, http.MethodPut, "/scan-approval-policy", map[string]any{"policy": "strict", "reason": "x"}},
 	} {
 		if c.by == g.sup {
 			c.body = code2(c.body)

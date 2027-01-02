@@ -13,12 +13,17 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
+	"github.com/openctemio/openctem/server/pkg/domain/aiperm"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/role"
+	"github.com/openctemio/openctem/server/pkg/domain/rolekey"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/validator"
 )
+
+// roleNameParam is the parameter of ROLE_NAME_RESERVED the console prints.
+const roleNameParam = "name"
 
 // RoleHandler handles role-related HTTP requests.
 type RoleHandler struct {
@@ -97,7 +102,7 @@ func toRoleTemplateStatusResponse(st *accesscontrol.TemplateStatus) *RoleTemplat
 		TemplateID: st.TemplateID, TemplateName: st.TemplateName,
 		VersionTaken: st.VersionTaken, CurrentVersion: st.CurrentVersion,
 		UpdateAvailable: st.UpdateAvailable, Retired: st.Retired,
-		Offered: st.Offered, ReplacedBy: st.ReplacedBy, Diff: st.Diff,
+		Offered: st.Offered, ReplacedBy: rolekey.Shown(st.ReplacedBy), Diff: st.Diff,
 	}
 }
 
@@ -208,7 +213,7 @@ type BulkAssignRoleMembersResponse struct {
 func toRoleResponse(r *role.Role) RoleResponse {
 	resp := RoleResponse{
 		ID:                r.ID().String(),
-		Slug:              r.Slug(),
+		Slug:              r.ShownSlug(),
 		Name:              r.Name(),
 		Description:       r.Description(),
 		IsSystem:          r.IsSystem(),
@@ -329,6 +334,13 @@ func (h *RoleHandler) handleServiceError(w http.ResponseWriter, err error) {
 	if writeStepUpError(w, err) || writeTeamGrantError(w, err) {
 		return
 	}
+	var reserved *accesscontrol.RoleNameReservedError
+	if errors.As(err, &reserved) {
+		refusal := apierror.FromCode(apierror.CodeRoleNameReserved)
+		refusal.Message = reserved.Name + " is the name of a built-in role. Choose another name."
+		refusal.WithParams(apierror.Params{roleNameParam: reserved.Name}).WriteJSON(w)
+		return
+	}
 	switch {
 	case errors.Is(err, role.ErrRoleNotFound):
 		apierror.NotFound("Role").WriteJSON(w)
@@ -380,7 +392,7 @@ func assertCanGrantPermissions(ctx context.Context, requested []string) *apierro
 	for _, p := range middleware.GetPermissions(ctx) {
 		held[p] = true
 	}
-	for _, p := range requested {
+	for _, p := range aiperm.CanonicalAll(requested) {
 		if !permission.Covers(func(q string) bool { return held[q] }, p) {
 			return apierror.Forbidden("cannot grant a permission you do not hold: " + p)
 		}
@@ -404,6 +416,8 @@ func (h *RoleHandler) CreateRole(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Current names, each once, before they are counted or checked.
+	req.Permissions = aiperm.CanonicalAll(req.Permissions)
 	if err := h.validator.Validate(req); err != nil {
 		h.handleValidationError(w, err)
 		return
@@ -505,6 +519,8 @@ func (h *RoleHandler) UpdateRole(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Current names, each once, before they are counted or checked.
+	req.Permissions = aiperm.CanonicalAll(req.Permissions)
 	if err := h.validator.Validate(req); err != nil {
 		h.handleValidationError(w, err)
 		return
@@ -885,6 +901,9 @@ func (h *RoleHandler) GetMyPermissions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Both spellings of the renamed ones: an open tab of the previous web
+	// console compares the old names.
+	permissions = aiperm.WithBothSpellings(permissions)
 	resp := map[string]any{
 		"permissions": permissions,
 		"count":       len(permissions),

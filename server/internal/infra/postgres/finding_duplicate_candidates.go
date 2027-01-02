@@ -72,7 +72,7 @@ func (r *FindingRepository) DuplicateSuggestions(ctx context.Context, q vulnerab
 	for rows.Next() {
 		var d vulnerability.DuplicateSuggestion
 		var id, assetID string
-		if err := rows.Scan(&id, &assetID, &d.AssetName, &d.Title, &d.Source, &d.Status, &d.Severity,
+		if err := rows.Scan(&id, &assetID, &d.AssetName, shown(&d.Title), &d.Source, &d.Status, &d.Severity,
 			&d.FirstDetectedAt, &d.SameAsset, &d.MatchCWE, &d.MatchCVE, &d.MatchPath); err != nil {
 			return nil, fmt.Errorf("duplicate candidates: scan: %w", err)
 		}

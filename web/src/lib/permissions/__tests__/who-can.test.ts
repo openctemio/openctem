@@ -20,14 +20,14 @@ describe('who holds a permission', () => {
       'owner',
       'admin',
       'member',
-      'fix_lead',
-      'fixer',
+      'remediation_lead',
+      'remediator',
     ])
     expect(rolesGranting(Permission.FindingsAssign)).toEqual([
       'owner',
       'admin',
       'member',
-      'fix_lead',
+      'remediation_lead',
     ])
   })
 

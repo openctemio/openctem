@@ -3,6 +3,8 @@
 import { useState, type ReactNode } from 'react'
 import {
   Bot,
+  ChevronDown,
+  ChevronRight,
   Database,
   FileText,
   FileX,
@@ -30,6 +32,7 @@ import { type McpConnection } from '../api/connections'
 import { MCP_READ_SCOPE, useMcpLabels } from '../lib/use-mcp-labels'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { useTranslation } from '@/context/i18n-provider'
+import { useDisplayUser } from '@/hooks/use-display-user'
 
 interface ConnectionsListProps {
   connections: McpConnection[] | undefined
@@ -48,7 +51,12 @@ interface ConnectionsListProps {
   readsAll?: boolean
   /** Stops a connection from reading details of findings; it stays connected. */
   onStopDetails?: (id: string) => Promise<void>
-  /** Decides whether an application asks before each change (the person's own page). */
+  /**
+   * The signed-in person, in a list of several people: the switch is theirs
+   * alone, and every other row says so. Left out where every row is their own.
+   */
+  ownUserId?: string
+  /** Decides whether an application asks before each change (one's own only). */
   onAskFirst?: (id: string, ask: boolean) => Promise<void>
   /** What the organization does with a change; only "at_once" leaves a choice. */
   organizationChanges?: 'at_once' | 'ask' | 'read_only'
@@ -60,6 +68,40 @@ interface ConnectionsListProps {
 
 /** Holds a scope that changes something: every other one only reads. */
 const canChange = (c: McpConnection) => c.scopes.some((s) => !/[.:]read$/.test(s))
+
+/** One person's connections of one application: those in use, and those behind the fold. */
+interface Group {
+  key: string
+  current: McpConnection[]
+  earlier: McpConnection[]
+}
+
+/**
+ * Each sign-in adds a connection and an application often leaves the one before
+ * it. Shown: the newest, and every other used since the newest was made (a
+ * second machine in use). The rest fold, and nothing is disconnected.
+ */
+function groupConnections(connections: McpConnection[]): Group[] {
+  const groups = new Map<string, McpConnection[]>()
+  for (const c of connections) {
+    const key = JSON.stringify([c.client_id, c.user_id])
+    const group = groups.get(key)
+    if (group) group.push(c)
+    else groups.set(key, [c])
+  }
+  return [...groups].map(([key, group]) => {
+    const [newest, ...rest] = [...group].sort(
+      (a, b) => Date.parse(b.created_at) - Date.parse(a.created_at) || b.id.localeCompare(a.id)
+    )
+    const since = Date.parse(newest.created_at)
+    const inUse = (c: McpConnection) => !!c.last_used_at && Date.parse(c.last_used_at) > since
+    return {
+      key,
+      current: [newest, ...rest.filter(inUse)],
+      earlier: rest.filter((c) => !inUse(c)),
+    }
+  })
+}
 
 /** Rows shown at first, and added by each "Show more". */
 const STEP = 20
@@ -81,6 +123,7 @@ export function ConnectionsList({
   onReadAsMe,
   readsAll = false,
   onStopDetails,
+  ownUserId,
   onAskFirst,
   organizationChanges = 'at_once',
   emptyTitle,
@@ -88,12 +131,14 @@ export function ConnectionsList({
   action,
 }: ConnectionsListProps) {
   const { t } = useTranslation()
+  const me = useDisplayUser()?.id
   const [pending, setPending] = useState<McpConnection | null>(null)
   const [busy, setBusy] = useState(false)
   const [scoping, setScoping] = useState<string | null>(null)
   const [asking, setAsking] = useState<string | null>(null)
   const [widening, setWidening] = useState<string | null>(null)
   const [shown, setShown] = useState(STEP)
+  const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set())
 
   if (isLoading) {
     return (
@@ -226,6 +271,18 @@ export function ConnectionsList({
       return line(
         t('mcp.connections.organizationAsks', 'Your organization asks before each change')
       )
+    if (ownUserId !== undefined && c.user_id !== ownUserId)
+      return line(
+        c.asks_first
+          ? t(
+              'mcp.connections.asksFirstTheirs',
+              'Asks before each change. Only its person can change this.'
+            )
+          : t(
+              'mcp.connections.runsTheirs',
+              'Does not ask before each change. Only its person can change this.'
+            )
+      )
     if (!onAskFirst)
       return c.asks_first ? line(t('mcp.connections.asksFirst', 'Asks before each change')) : null
     const label = t('mcp.connections.askFirst', 'Ask before each change')
@@ -274,115 +331,157 @@ export function ConnectionsList({
     },
   ]
 
+  // Several people can use one application: the question says whose it is.
+  const person = (c: McpConnection) => (showUser ? c.user_name || c.user_email : undefined)
+  const whose = pending && pending.user_id !== me ? person(pending) : undefined
+
+  const groups = groupConnections(connections)
+  const toggle = (key: string) =>
+    setUnfolded((open) => {
+      const next = new Set(open)
+      if (!next.delete(key)) next.add(key)
+      return next
+    })
+
+  const row = (c: McpConnection) => (
+    <li key={c.id} className="flex items-start justify-between gap-3 p-4">
+      <div className="min-w-0 flex-1 space-y-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="font-medium break-words">{c.client_name}</span>
+          {c.flow === 'device' ? (
+            <Badge variant="outline" className="gap-1">
+              <Terminal className="h-3 w-3" aria-hidden />
+              {t('mcp.connections.terminal', 'Terminal sign-in')}
+            </Badge>
+          ) : c.client_kind === 'dynamic' ? (
+            <Badge variant="outline" className="gap-1">
+              <ShieldQuestion className="h-3 w-3" aria-hidden />
+              {t('mcp.client.unverified', 'Unverified')}
+            </Badge>
+          ) : c.client_host ? (
+            <span className="text-muted-foreground text-xs">
+              {t('mcp.client.publishedBy', 'Published by {host}', { host: c.client_host })}
+            </span>
+          ) : (
+            <span className="text-muted-foreground text-xs">
+              {t('mcp.client.registeredByOrg', 'Registered by your organization')}
+            </span>
+          )}
+          {(c.follows_person || c.full_data) && (
+            <Badge variant="outline" className="gap-1">
+              <Database className="h-3 w-3" aria-hidden />
+              {t('mcp.connections.fullData', 'Reads what its person reads')}
+            </Badge>
+          )}
+          {narrow(c) && (
+            <Badge variant="outline" className="gap-1">
+              <ShieldMinus className="h-3 w-3" aria-hidden />
+              {t('mcp.connections.narrow', 'Reads only your own data')}
+            </Badge>
+          )}
+          {c.finding_details && (
+            <Badge variant="outline" className="gap-1">
+              <FileText className="h-3 w-3" aria-hidden />
+              {t('mcp.connections.details', 'Details of findings')}
+            </Badge>
+          )}
+        </div>
+        {showUser && <p className="text-muted-foreground text-sm break-words">{person(c)}</p>}
+        <ScopeBadges scopes={c.scopes} />
+        {narrow(c) && (
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={widening === c.id}
+            onClick={() => void readAsMe(c)}
+          >
+            {widening === c.id && <Loader2 className="animate-spin" aria-hidden />}
+            {t('mcp.connections.readAsMe', 'Read everything I may read')}
+          </Button>
+        )}
+        {changes(c)}
+        <p className="text-muted-foreground text-xs">
+          {[
+            t('mcp.connections.connectedOn', 'Connected {date}', {
+              date: formatDateSafe(c.created_at),
+            }),
+            c.last_used_at
+              ? c.last_used_ip
+                ? t('mcp.connections.lastUsedFrom', 'last used {when} from {ip}', {
+                    when: formatRelative(c.last_used_at),
+                    ip: c.last_used_ip,
+                  })
+                : t('mcp.connections.lastUsed', 'last used {when}', {
+                    when: formatRelative(c.last_used_at),
+                  })
+              : t('mcp.connections.neverUsed', 'never used'),
+            t('mcp.connections.endsOn', 'ends {date}', {
+              date: formatDateSafe(c.expires_at),
+            }),
+          ].join(', ')}
+        </p>
+      </div>
+      <div className="shrink-0">
+        <DataTableRowActions
+          title={c.client_name}
+          label={t('mcp.connections.actionsFor', 'Actions for {name}', {
+            name: c.client_name,
+          })}
+          actions={rowActions(c)}
+        />
+      </div>
+    </li>
+  )
+
+  const fold = ({ key, current, earlier }: Group) => {
+    const open = unfolded.has(key)
+    const text =
+      earlier.length === 1
+        ? t('mcp.connections.earlier.one', '1 earlier connection, not used since')
+        : t('mcp.connections.earlier', '{count} earlier connections, not used since', {
+            count: earlier.length,
+          })
+    const Chevron = open ? ChevronDown : ChevronRight
+    return (
+      <li key={`fold ${key}`} className="px-2 py-1">
+        <Button
+          variant="ghost"
+          size="sm"
+          className="max-w-full"
+          aria-expanded={open}
+          aria-label={`${text}, ${current[0].client_name}`}
+          onClick={() => toggle(key)}
+        >
+          <Chevron aria-hidden />
+          <span className="truncate">{text}</span>
+        </Button>
+      </li>
+    )
+  }
+
   return (
     <>
       {action && <div className="flex justify-end">{action}</div>}
       <ul className="divide-y rounded-md border">
-        {connections.slice(0, shown).map((c) => (
-          <li key={c.id} className="flex items-start justify-between gap-3 p-4">
-            <div className="min-w-0 flex-1 space-y-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="font-medium break-words">{c.client_name}</span>
-                {c.flow === 'device' ? (
-                  <Badge variant="outline" className="gap-1">
-                    <Terminal className="h-3 w-3" aria-hidden />
-                    {t('mcp.connections.terminal', 'Terminal sign-in')}
-                  </Badge>
-                ) : c.client_kind === 'dynamic' ? (
-                  <Badge variant="outline" className="gap-1">
-                    <ShieldQuestion className="h-3 w-3" aria-hidden />
-                    {t('mcp.client.unverified', 'Unverified')}
-                  </Badge>
-                ) : c.client_host ? (
-                  <span className="text-muted-foreground text-xs">
-                    {t('mcp.client.publishedBy', 'Published by {host}', { host: c.client_host })}
-                  </span>
-                ) : (
-                  <span className="text-muted-foreground text-xs">
-                    {t('mcp.client.registeredByOrg', 'Registered by your organization')}
-                  </span>
-                )}
-                {(c.follows_person || c.full_data) && (
-                  <Badge variant="outline" className="gap-1">
-                    <Database className="h-3 w-3" aria-hidden />
-                    {t('mcp.connections.fullData', 'Reads what its person reads')}
-                  </Badge>
-                )}
-                {narrow(c) && (
-                  <Badge variant="outline" className="gap-1">
-                    <ShieldMinus className="h-3 w-3" aria-hidden />
-                    {t('mcp.connections.narrow', 'Reads only your own data')}
-                  </Badge>
-                )}
-                {c.finding_details && (
-                  <Badge variant="outline" className="gap-1">
-                    <FileText className="h-3 w-3" aria-hidden />
-                    {t('mcp.connections.details', 'Details of findings')}
-                  </Badge>
-                )}
-              </div>
-              {showUser && (
-                <p className="text-muted-foreground text-sm break-words">
-                  {c.user_name || c.user_email}
-                </p>
-              )}
-              <ScopeBadges scopes={c.scopes} />
-              {narrow(c) && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={widening === c.id}
-                  onClick={() => void readAsMe(c)}
-                >
-                  {widening === c.id && <Loader2 className="animate-spin" aria-hidden />}
-                  {t('mcp.connections.readAsMe', 'Read everything I may read')}
-                </Button>
-              )}
-              {changes(c)}
-              <p className="text-muted-foreground text-xs">
-                {[
-                  t('mcp.connections.connectedOn', 'Connected {date}', {
-                    date: formatDateSafe(c.created_at),
-                  }),
-                  c.last_used_at
-                    ? c.last_used_ip
-                      ? t('mcp.connections.lastUsedFrom', 'last used {when} from {ip}', {
-                          when: formatRelative(c.last_used_at),
-                          ip: c.last_used_ip,
-                        })
-                      : t('mcp.connections.lastUsed', 'last used {when}', {
-                          when: formatRelative(c.last_used_at),
-                        })
-                    : t('mcp.connections.neverUsed', 'never used'),
-                  t('mcp.connections.endsOn', 'ends {date}', {
-                    date: formatDateSafe(c.expires_at),
-                  }),
-                ].join(', ')}
-              </p>
-            </div>
-            <div className="shrink-0">
-              <DataTableRowActions
-                title={c.client_name}
-                label={t('mcp.connections.actionsFor', 'Actions for {name}', {
-                  name: c.client_name,
-                })}
-                actions={rowActions(c)}
-              />
-            </div>
-          </li>
-        ))}
+        {groups
+          .slice(0, shown)
+          .flatMap((group) => [
+            ...group.current.map(row),
+            ...(group.earlier.length > 0 ? [fold(group)] : []),
+            ...(unfolded.has(group.key) ? group.earlier.map(row) : []),
+          ])}
       </ul>
-      {connections.length > shown && (
+      {groups.length > shown && (
         <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
           <p className="text-cap text-muted-foreground">
             {t('mcp.connections.shownOf', '{shown} of {total}', {
               shown,
-              total: connections.length,
+              total: groups.length,
             })}
           </p>
           <Button variant="outline" onClick={() => setShown((n) => n + STEP)}>
             {t('mcp.connections.showMore', 'Show {count} more', {
-              count: Math.min(STEP, connections.length - shown),
+              count: Math.min(STEP, groups.length - shown),
             })}
           </Button>
         </div>
@@ -392,9 +491,16 @@ export function ConnectionsList({
         open={pending !== null}
         onOpenChange={(open) => !open && !busy && setPending(null)}
         destructive
-        title={t('mcp.connections.disconnectTitle', 'Disconnect {name}?', {
-          name: pending?.client_name ?? '',
-        })}
+        title={
+          whose
+            ? t('mcp.connections.disconnectTitleOf', 'Disconnect {app} of {name}?', {
+                app: pending?.client_name ?? '',
+                name: whose,
+              })
+            : t('mcp.connections.disconnectTitle', 'Disconnect {name}?', {
+                name: pending?.client_name ?? '',
+              })
+        }
         desc={t(
           'mcp.connections.disconnectDesc',
           'It loses access at once. To use it again, connect it again from the application.'

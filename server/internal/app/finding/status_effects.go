@@ -13,6 +13,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/logger"
+	"github.com/openctemio/openctem/server/pkg/pentesttext"
 )
 
 // The side effects of a finding status change, in one place. Every route
@@ -40,6 +41,8 @@ type StatusEffects interface {
 	// AfterStatusMoves runs the side effects of applied moves and returns
 	// the proof-of-fix re-checks queued.
 	AfterStatusMoves(ctx context.Context, tenantID shared.ID, actorID string, moves []vulnerability.StatusMove) int
+	// AfterAssigned tells the new assignee of each finding, once a person.
+	AfterAssigned(ctx context.Context, actorID string, assigned []*vulnerability.Finding)
 	// Fixers returns who fixed each of ids, as userID sees it.
 	Fixers(ctx context.Context, tenantID, userID shared.ID, ids []shared.ID) (map[shared.ID]Fixer, error)
 }
@@ -150,7 +153,7 @@ func (s *VulnerabilityService) AfterStatusMoves(ctx context.Context, tenantID sh
 // status change and fires nothing.
 func (s *VulnerabilityService) afterStatusChange(ctx context.Context, tenantID shared.ID, actorID string, changes []statusChange) int {
 	s.auditStatusChanges(ctx, tenantID, actorID, changes)
-	gathered, _ := ctx.Value(statusNoticesKey{}).(*gatheredNotices)
+	gathered := gatheredFrom(ctx)
 	// One of a list is told like a bulk move: once, at the end.
 	alone := len(changes) == 1 && gathered == nil
 	fixClaims := make([]shared.ID, 0)
@@ -188,8 +191,8 @@ func (s *VulnerabilityService) afterStatusChange(ctx context.Context, tenantID s
 				actorID: actorID,
 				typ:     notification.TypeFindingStatusChange,
 				title:   fmt.Sprintf("Finding status changed: %s → %s", statusLabel(c.old.String()), statusLabel(newStatus.String())),
-				body:    c.f.Message(),
-				message: notification.Msg("finding.status_changed", "old_finding_status", c.old.String(), "finding_status", newStatus.String(), "message", c.f.Message()),
+				body:    pentesttext.Message(c.f),
+				message: notification.Msg("finding.status_changed", "old_finding_status", c.old.String(), "finding_status", newStatus.String(), "message", pentesttext.Message(c.f)),
 				// The feed hides status changes from pentest clients (they may
 				// not see the old status the title names), so the notice does too.
 				teamOnly:     isPentest(c.f),
@@ -294,12 +297,17 @@ type statusDigest struct {
 // batch, not one per finding. The per-finding timeline and audit entries are
 // written elsewhere and unchanged.
 func (s *VulnerabilityService) notifyStatusBatch(ctx context.Context, actorID string, changes []statusChange) {
+	digests, order := s.statusDigests(ctx, actorID, changes)
+	s.sendStatusDigests(ctx, person(actorID), digests, order)
+}
+
+// statusDigests is who hears about which of the moves, in a stable order.
+func (s *VulnerabilityService) statusDigests(ctx context.Context, actorID string, changes []statusChange) (digests map[shared.ID]*statusDigest, order []shared.ID) {
+	digests = make(map[shared.ID]*statusDigest)
 	if s.userNotificationService == nil {
-		return
+		return digests, nil
 	}
 	actor := person(actorID)
-	digests := make(map[shared.ID]*statusDigest)
-	var order []shared.ID
 	add := func(uid shared.ID, c statusChange, reason string) {
 		d := digests[uid]
 		if d == nil {
@@ -340,9 +348,15 @@ func (s *VulnerabilityService) notifyStatusBatch(ctx context.Context, actorID st
 			add(r.UserID, c, r.Reason)
 		}
 	}
+	return digests, order
+}
+
+func (s *VulnerabilityService) sendStatusDigests(ctx context.Context, actor *shared.ID, digests map[shared.ID]*statusDigest, order []shared.ID) {
 	for _, uid := range order {
 		d := digests[uid]
-		uid := uid
+		if d == nil {
+			continue
+		}
 		title, url := statusDigestText(d)
 		msg := statusDigestMessage(d)
 		if err := s.userNotificationService.Notify(ctx, notification.NotificationParams{

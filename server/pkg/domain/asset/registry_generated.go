@@ -7,7 +7,7 @@ package asset
 
 // RegistryVersion identifies this registry. It changes whenever the
 // registry content changes.
-const RegistryVersion = "1ec5699a535411a1"
+const RegistryVersion = "7cdb242e0376e4e6"
 
 // Lenses.
 const (
@@ -138,6 +138,8 @@ var registryTypes = []TypeDefinition{
 			{Capability: "resolve.dns", EverySeconds: 86400},
 			{Capability: "lookup.rdap", EverySeconds: 604800},
 			{Capability: "dns.email", EverySeconds: 86400},
+			{Capability: "scan.ports", EverySeconds: 604800, Requires: []string{"resolves"}},
+			{Capability: "probe.http", EverySeconds: 259200, Requires: []string{"resolves", "web_port_or_unscanned"}, Expects: "http_service"},
 		},
 	},
 	{

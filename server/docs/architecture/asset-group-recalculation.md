@@ -90,8 +90,21 @@ service_count      -- Assets of type 'api' or 'service'
 repository_count   -- Assets of type 'repository'
 cloud_count        -- Assets of type 'cloud' or 'container'
 credential_count   -- Assets of type 'credential'
-risk_score         -- AVG(asset.risk_score)
+risk_score         -- MAX(asset.risk_score) of the members, 0 without one
 ```
+
+## Risk score
+
+A group's risk score is the highest risk score of its members, so one risky
+asset shows on the group however many quiet ones are in it. A group without
+members scores 0.
+
+The stored figure follows the members: a membership change or an asset edit
+recalculates the group, and the asset rescoring worker refreshes the groups of
+every asset it rescores. Its periodic reconcile visits every organization, so
+stored figures correct themselves without anybody editing a group. A reader
+with a restricted data scope gets the highest score of the members they can
+see.
 
 ## Open findings
 

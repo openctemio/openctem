@@ -178,7 +178,7 @@ func TestEveryFlowAppliesTheSSRFGuard(t *testing.T) {
 				inner.ServeHTTP(w, r)
 			})
 			c := NewClient(p.srv.Client(), func(raw string) error {
-				_, err := httpsec.ValidateURL(raw)
+				_, err := httpsec.CheckDestination(t.Context(), raw)
 				return err
 			})
 			if err := f.verify(c, p, p.sign(t, f.claims(p))); err == nil {

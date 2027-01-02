@@ -8,6 +8,7 @@ import (
 
 	"github.com/openctemio/openctem/server/pkg/brand"
 	"github.com/openctemio/openctem/server/pkg/domain/aiagentwork"
+	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
@@ -79,6 +80,12 @@ type mcpError struct {
 	Retryable bool   `json:"retryable"`
 	// RetryAfterSeconds is how long to wait before a call over a limit.
 	RetryAfterSeconds int `json:"retry_after_seconds,omitempty"`
+	// ChangeLimit is the limit of changes that refused the call, and ChangeAt
+	// the page where this person can change it.
+	ChangeLimit *actLimit `json:"change_limit,omitempty"`
+	ChangeAt    string    `json:"change_at,omitempty"`
+	// Details is what the message counts, in fields the server computed.
+	Details any `json:"details,omitempty"`
 	// ran: the tool did its work, and only its answer cannot be given.
 	ran bool
 	// say replaces the sentence of the code, and next is the step to take;
@@ -109,9 +116,15 @@ func classifyMCPError(err error) mcpError {
 	var ie toolInputError
 	var re mcpRestrictedError
 	var le mcpLimitedError
+	var up *unfitPairsError
+	var ce *mcpoauth.ConfirmationLimitError
 	switch {
+	case errors.As(err, &up):
+		return up.answer()
 	case errors.As(err, &le):
 		return mcpError{Code: mcpErrRateLimited, Message: le.Error(), Retryable: true, RetryAfterSeconds: le.seconds}
+	case errors.As(err, &ce):
+		return mcpError{Code: mcpErrRateLimited, Message: confirmationLimitText(ce), Retryable: true, RetryAfterSeconds: waitSeconds(ce.RetryAt), say: confirmationLimitSay(ce)}
 	case errors.Is(err, aiagentwork.ErrDescribedTooOften):
 		return mcpError{Code: mcpErrTooOften, Message: "you described yourself 10 times in an hour; what you said last stays. Call it again only when what you can do changes."}
 	case errors.As(err, &ie):

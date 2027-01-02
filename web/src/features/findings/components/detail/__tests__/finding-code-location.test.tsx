@@ -214,3 +214,24 @@ describe('the code of a leaked secret', () => {
     expect(screen.queryByTestId('secret-lines-note')).toBeNull()
   })
 })
+
+describe('a code finding without lines', () => {
+  const bare = (over: Partial<FindingDetail> = {}) =>
+    finding({ snippet: undefined, contextSnippet: undefined, source: 'sast', ...over })
+
+  it('says the scan did not send them', () => {
+    render(<FindingCodeLocation location={codeLocationOf(bare())} />)
+    expect(screen.getByTestId('no-lines-note')).toHaveTextContent(
+      'This scan did not send the lines of code. Scan again to see them.'
+    )
+  })
+
+  it.each([
+    ['lines are there', bare({ snippet: 'x = 1' })],
+    ['not a scan of source code', bare({ source: 'sca' })],
+    ['a secret', bare({ source: 'secret' })],
+  ])('says nothing when %s', (_name, f) => {
+    render(<FindingCodeLocation location={codeLocationOf(f)} />)
+    expect(screen.queryByTestId('no-lines-note')).toBeNull()
+  })
+})

@@ -255,6 +255,9 @@ export interface RefreshFleetContentResponse {
   skipped: number
 }
 
+/** Inside the network the sensor scans, or outside: on the internet. */
+export type SensorPosition = 'inside' | 'outside'
+
 // Sensor capabilities
 export const SENSOR_CAPABILITIES = [
   'sast',
@@ -289,6 +292,10 @@ export type SensorTool = (typeof SENSOR_TOOLS)[number]
 /**
  * Sensor entity (maps to Sensor in backend)
  */
+/** Computed by the API (server/pkg/domain/sensor/display_state.go). */
+export type SensorDisplayState =
+  'working' | 'needs_attention' | 'offline' | 'paused' | 'connecting' | 'removed'
+
 export interface Sensor {
   id: string
   tenant_id: string
@@ -300,6 +307,15 @@ export interface Sensor {
   status: SensorStatus // Admin-controlled: active, disabled, revoked
   health: SensorHealth // Automatic heartbeat: unknown, online, late, stale, offline, error
   status_message?: string
+  /** Set only while the sensor is paused: it takes no new job, running jobs finish. */
+  paused_at?: string
+  /** When a paused sensor starts again by itself. Absent: when somebody resumes it. */
+  paused_until?: string
+  pause_reason?: string
+  paused_by_name?: string
+  /** Set on a removed sensor (status "revoked"). */
+  removed_at?: string
+  removed_by_name?: string
   api_key_prefix: string
   /**
    * How the sensor authenticates: "bearer" (an API key, prefix in
@@ -307,6 +323,8 @@ export interface Sensor {
    * Absent from older APIs.
    */
   auth_kind?: 'bearer' | 'key_bound'
+  /** Where the sensor stands; absent: not known, never counted as outside. */
+  position?: SensorPosition
   /**
    * When the platform saw this sensor's identity used from two hosts at once
    * (a copied state volume). Absent or null: never.
@@ -357,6 +375,12 @@ export interface Sensor {
   /** Heartbeating, but the platform refuses its other requests; state is then stale. */
   work_refused?: boolean
   health_reasons?: SensorHealthReason[]
+  /** What the page shows for the sensor: fewer words than `state`, same facts. */
+  display_state?: SensorDisplayState
+  /** The one reason to show beside it; absent or "" when there is none. */
+  top_reason?: string
+  /** The sensor takes and runs a scan now (state, host rules and grant). */
+  can_scan?: boolean
   version_status?: SensorVersionStatus
   /** Protocol telemetry (RFC-029); absent on APIs without it. */
   protocol?: SensorProtocol | null

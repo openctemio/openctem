@@ -43,6 +43,7 @@ import {
 import {
   permissionDisplayDescription,
   permissionDisplayName,
+  permissionMatches,
 } from '@/features/access-control/lib/permission-text'
 import { cn } from '@/lib/utils'
 import {
@@ -88,12 +89,12 @@ type RoleTab = 'permissions' | 'features' | 'members'
 // (PATCH /tenants/{tenant}/members/{id}) and by ownership transfer, never
 // through /users/{id}/roles. Taking a person out of the admin role means
 // making them a member; out of any other, a viewer.
-const TEAM_ROLE_SLUGS = ['owner', 'admin', 'member', 'fix_lead', 'fixer', 'viewer']
+const TEAM_ROLE_SLUGS = ['owner', 'admin', 'member', 'remediation_lead', 'remediator', 'viewer']
 const TEAM_ROLE_DEMOTION: Record<string, 'member' | 'viewer' | undefined> = {
   admin: 'member',
   member: 'viewer',
-  fix_lead: 'viewer',
-  fixer: 'viewer',
+  remediation_lead: 'viewer',
+  remediator: 'viewer',
 }
 
 // Permission types: a category, told apart by icon and label as well as colour.
@@ -150,6 +151,7 @@ export function RoleDetailSheet({
     true,
     {
       enabled: useOpenedOnce(open),
+      heldPermissions: role?.permissions,
     }
   )
 
@@ -319,17 +321,12 @@ export function RoleDetailSheet({
     return groupedPermissions
       .map((module) => ({
         ...module,
-        permissions: module.permissions.filter(
-          (p) =>
-            p.name.toLowerCase().includes(query) ||
-            p.id.toLowerCase().includes(query) ||
-            p.description?.toLowerCase().includes(query)
-        ),
+        permissions: module.permissions.filter((p) => permissionMatches(t, p, query)),
       }))
       .filter(
         (module) => module.permissions.length > 0 || module.name.toLowerCase().includes(query)
       )
-  }, [groupedPermissions, searchQuery])
+  }, [groupedPermissions, searchQuery, t])
 
   // The number the role list shows. The catalogue may not carry all of them
   // (a feature that is off here), so the difference is named, not hidden.

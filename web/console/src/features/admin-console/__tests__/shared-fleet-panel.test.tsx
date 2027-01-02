@@ -2,19 +2,24 @@ import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
-import { actOnSharedSensor } from '../api/use-shared-fleet'
+import { actOnSharedSensor, setSharedSensorPosition } from '../api/use-shared-fleet'
 import { SharedFleetMobileCard, SharedFleetPanel } from '../components/shared-fleet-panels'
 
 const state = vi.hoisted(() => ({
   role: 'readonly' as string,
   permissions: undefined as string[] | undefined,
   extra: 0,
+  status: '',
   tools: ['nuclei', 'httpx'] as string[],
   health: 'online' as string,
   region: 'eu' as string,
   relay: undefined as unknown,
 }))
 const useFeedRelay = vi.hoisted(() => vi.fn())
+// ?status= lives in the URL; a plain value stands in for the router.
+vi.mock('@/hooks/use-url-param', () => ({
+  useUrlFilter: () => [state.status, vi.fn()],
+}))
 vi.mock('../components/admin-console-shell', () => ({
   useAdmin: () => ({ role: state.role, permissions: state.permissions }),
   useAdminOrNull: () => ({ role: state.role }),
@@ -29,6 +34,7 @@ vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 vi.mock('../api/use-shared-fleet', async (orig) => ({
   ...(await orig<typeof import('../api/use-shared-fleet')>()),
   actOnSharedSensor: vi.fn(),
+  setSharedSensorPosition: vi.fn(async () => undefined),
   useSharedFleet: () => ({
     isLoading: false,
     mutate: vi.fn(),
@@ -71,6 +77,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   state.role = 'readonly'
   state.extra = 0
+  state.status = ''
   state.permissions = undefined
   state.tools = ['nuclei', 'httpx']
   state.health = 'online'
@@ -98,6 +105,15 @@ describe('SharedFleetPanel', () => {
     expect(within(table).getByText('shared-extra-29')).toBeInTheDocument()
   })
 
+  it('?status=offline keeps only the sensors that are not online', () => {
+    state.status = 'offline'
+    state.extra = 2
+    render(<SharedFleetPanel />)
+    const table = screen.getByRole('table', { name: 'Sensors' })
+    expect(within(table).queryByText('shared-eu-1')).toBeNull()
+    expect(within(table).getByText('shared-extra-2')).toBeInTheDocument()
+  })
+
   it('offers a super admin Pause and Retire in the row menu, each through its confirmation', async () => {
     state.role = 'super_admin'
     const user = userEvent.setup()
@@ -108,6 +124,34 @@ describe('SharedFleetPanel', () => {
     // The same typed confirmation as before: nothing is sent until it is filled.
     expect(await screen.findByRole('dialog')).toBeInTheDocument()
     expect(actOnSharedSensor).not.toHaveBeenCalled()
+  })
+})
+
+describe('where a shared sensor stands', () => {
+  it('shows Not known, chooses nothing for the administrator, and sends the answer with its proof', async () => {
+    state.role = 'super_admin'
+    const user = userEvent.setup()
+    render(<SharedFleetPanel />)
+    expect(
+      within(screen.getByRole('table', { name: 'Sensors' })).getByText('Not known')
+    ).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'Actions for the sensor shared-eu-1' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Set where it stands' }))
+    const dialog = await screen.findByRole('dialog')
+    for (const r of within(dialog).getAllByRole('radio')) expect(r).not.toBeChecked()
+    await user.clear(within(dialog).getByLabelText(/reason/i))
+    await user.type(within(dialog).getByLabelText(/reason/i), 'host is in the public cloud')
+    const code = within(dialog).queryByLabelText(/code/i)
+    if (code) await user.type(code, '123456')
+    const save = within(dialog).getByRole('button', { name: 'Save' })
+    expect(save).toBeDisabled()
+    await user.click(within(dialog).getByRole('radio', { name: 'On the internet' }))
+    await user.click(save)
+    expect(setSharedSensorPosition).toHaveBeenCalledWith(
+      's1',
+      'outside',
+      expect.objectContaining({ reason: 'host is in the public cloud' })
+    )
   })
 })
 
@@ -132,7 +176,7 @@ describe('a feed relay sensor', () => {
   it('is labelled, and while delivery is Direct one line leads to Feed delivery', () => {
     panel()
     expect(screen.getByText('Feed relay')).toBeInTheDocument()
-    expect(hint()).toHaveAttribute('href', '/system/threat-intel')
+    expect(hint()).toHaveAttribute('href', '/system/vulnerability-data')
   })
 
   it('keeps the name in view: a region gives way first, and no filler for none', () => {

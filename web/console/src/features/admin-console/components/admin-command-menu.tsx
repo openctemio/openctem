@@ -17,9 +17,9 @@ import {
 import { useSearch } from '@/context/search-provider'
 import { useTranslation } from '@/context/i18n-provider'
 import { useSearchQuery } from '@/hooks/use-search-query'
-import { commandFilter } from '@/lib/command-filter'
+import { SETTINGS_ANCHOR_EVENT } from '@/config/settings-search'
 import { adminFetcher } from '@console/lib/admin-api/client'
-import { visibleAdminNav } from '../lib/admin-nav-visibility'
+import { consoleFilter, consoleSearchGroups } from '../lib/console-search'
 import { useAdmin } from './admin-console-shell'
 import { adminHas } from '../types'
 import { PLATFORM_USER_SEARCH_MIN } from '../api/use-platform-users'
@@ -31,8 +31,9 @@ const ORG_SEARCH_LIMIT = 8
 
 /**
  * The console's command palette (Cmd/Ctrl+K): every console page the
- * administrator's role can open, organizations by name or slug (searched on
- * the server, so any of thousands is one query away), and the theme.
+ * administrator's role can open, settings and actions on them once something
+ * is typed, organizations by name or slug (searched on the server, so any of
+ * thousands is one query away), and the theme.
  */
 export function AdminCommandMenu() {
   const router = useRouter()
@@ -65,7 +66,22 @@ export function AdminCommandMenu() {
     [setOpen]
   )
 
-  const sections = visibleAdminNav(admin)
+  const { sections, fields, actions } = consoleSearchGroups(admin, t)
+  // An in-app link to a part of the page already open changes no route: tell
+  // the page to scroll to it once the URL is set.
+  const go = (href: string) =>
+    run(() => {
+      router.push(href)
+      if (href.includes('#')) {
+        window.setTimeout(() => window.dispatchEvent(new Event(SETTINGS_ANCHOR_EVENT)), 100)
+      }
+    })
+  const typedGroups = query.trim()
+    ? [
+        { heading: t('admin.search.actions', 'Actions'), entries: actions },
+        { heading: t('admin.search.fields', 'Settings'), entries: fields },
+      ].filter((g) => g.entries.length > 0)
+    : []
   const orgResults = orgPath ? (orgs.data?.data ?? []) : []
   const userResults = userPath ? (users.data?.data ?? []) : []
 
@@ -74,7 +90,7 @@ export function AdminCommandMenu() {
       modal
       open={open}
       onOpenChange={setOpen}
-      filter={commandFilter}
+      filter={consoleFilter}
       title={t('admin.palette.title', 'Search the console')}
       description={t('admin.palette.description', 'Go to a console page or an organization')}
     >
@@ -122,7 +138,7 @@ export function AdminCommandMenu() {
             ))}
           </CommandGroup>
         )}
-        {sections.map((section, i) => (
+        {sections.map(({ section, items }, i) => (
           <CommandGroup
             key={section.title ?? `top-${i}`}
             heading={
@@ -135,25 +151,32 @@ export function AdminCommandMenu() {
                   : t(section.i18nKey, section.title)
             }
           >
-            {section.items.map((item) => {
-              const label = t(item.i18nKey, item.title)
-              return (
-                <CommandItem
-                  key={item.url}
-                  value={label}
-                  keywords={[
-                    item.title,
-                    section.title ?? '',
-                    ...(section.rail === 'settings' ? ['settings'] : []),
-                    ...(item.keywords ?? []),
-                  ]}
-                  onSelect={() => run(() => router.push(item.url))}
-                >
-                  <item.icon aria-hidden />
-                  <span className="truncate">{label}</span>
-                </CommandItem>
-              )
-            })}
+            {items.map((item) => (
+              <CommandItem
+                key={item.href}
+                value={item.label}
+                keywords={item.keywords}
+                onSelect={() => go(item.href)}
+              >
+                <item.icon aria-hidden />
+                <span className="truncate">{item.label}</span>
+              </CommandItem>
+            ))}
+          </CommandGroup>
+        ))}
+        {typedGroups.map((group) => (
+          <CommandGroup key={group.heading} heading={group.heading}>
+            {group.entries.map((entry) => (
+              <CommandItem
+                key={entry.href}
+                value={entry.label}
+                keywords={entry.keywords}
+                onSelect={() => go(entry.href)}
+              >
+                <entry.icon aria-hidden />
+                <span className="truncate">{entry.label}</span>
+              </CommandItem>
+            ))}
           </CommandGroup>
         ))}
         <CommandSeparator />

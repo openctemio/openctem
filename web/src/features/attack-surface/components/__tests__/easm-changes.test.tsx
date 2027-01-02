@@ -4,7 +4,7 @@
  * without assets:read.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { SWRConfig } from 'swr'
 import type { ReactNode } from 'react'
@@ -87,8 +87,11 @@ describe('EASMChanges', () => {
     const last = api.get.mock.calls.at(-1)?.[0] as string
     expect(new URL(last, 'http://x').searchParams.get('kind')).toBe('dns_dangling')
     await userEvent.click(await screen.findByRole('button', { name: 'Remove filter Dangling DNS' }))
-    const after = api.get.mock.calls.at(-1)?.[0] as string
-    expect(new URL(after, 'http://x').searchParams.get('kind')).toBeNull()
+    // The unfiltered rows are shown from the cache and read again.
+    await waitFor(() => {
+      const after = api.get.mock.calls.at(-1)?.[0] as string
+      expect(new URL(after, 'http://x').searchParams.get('kind')).toBeNull()
+    })
   })
 
   it('uses the digest window from the link', async () => {
@@ -103,6 +106,20 @@ describe('EASMChanges', () => {
     expect(url.searchParams.get('from')).toBe('2026-10-05T08:00:00.000Z')
     expect(url.searchParams.get('to')).toBe('2026-10-12T08:00:00.000Z')
     expect(screen.getByRole('button', { name: 'Back to recent changes' })).toBeInTheDocument()
+  })
+
+  it('keeps the list when the totals cannot be counted', async () => {
+    api.get.mockImplementation(async (url: string) => {
+      const q = new URL(url, 'http://x').searchParams
+      if (q.get('counts') !== 'false') throw new Error('too many changes')
+      return { ...page, total: 0, counts: null }
+    })
+    wrap(<EASMChanges />)
+    expect(await screen.findByText('old.example.com')).toBeInTheDocument()
+    expect(await screen.findByText('Could not count')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: /Change kinds/ }))
+    // No number is better than a wrong zero.
+    expect(await screen.findByRole('menuitemradio', { name: 'New host' })).toBeInTheDocument()
   })
 
   it('fetches nothing without assets:read', async () => {
@@ -137,7 +154,10 @@ describe('EASMChanges', () => {
   it('links the exposure title and uses the shared severity badge', async () => {
     wrap(<EASMChanges />)
     const link = await screen.findByRole('link', { name: 'Dangling CNAME' })
-    expect(link).toHaveAttribute('href', '/exposures?state=all&q=Dangling%20CNAME')
+    expect(link).toHaveAttribute(
+      'href',
+      '/attack-surface/exposures?state=all&monitoring=all&q=Dangling%20CNAME'
+    )
     expect(screen.getByText('Medium')).toBeInTheDocument()
   })
 

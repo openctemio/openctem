@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"github.com/openctemio/openctem/server/pkg/domain/rolekey"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/ssochange"
 	"github.com/openctemio/openctem/server/pkg/domain/verifieddomain"
@@ -119,7 +120,7 @@ func describeDomainJIT(c *ssochange.Change) string {
 	if !p.JITEnabled {
 		return fmt.Sprintf("stop admitting new people on %s", p.Domain)
 	}
-	role := p.JITRole
+	role := rolekey.Shown(p.JITRole)
 	if role == "" {
 		role = "the identity provider's default role"
 	}

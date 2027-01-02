@@ -88,6 +88,11 @@ exactly that.
 - **R19.** A finding says how many retests found it still there.
 - **R20.** An administrator may map the reviewer to a person field of the connected tracker. It is off until then and goes one way,
   from here to the tracker: a change in the tracker never changes the reviewer here.
+- **R21.** A finding says its **last change** (`last_change`, in the list and on the finding): when, who, the type of the
+  timeline entry, and the status or severity before and after. It comes from the timeline, not from `updated_at`, which every
+  rescan and background job writes. A first record, a sighting, a look at evidence, a passed deadline and an AI request
+  without an answer are no change. A campaign finding has none, and a finding whose timeline holds no change has none
+  (never "nobody changed it").
 
 ## Acceptance scenarios
 
@@ -180,12 +185,18 @@ exactly that.
 - **People** (who is concerned now): the reviewer first ("Nobody yet" without one; a campaign finding has no reviewer), then
   the assignee, the watchers and the asset's owners.
 - **Who did what** (the steps that happened, read only): a row per step, with the person, then what came of it and the date; the
-  full time on hover. No step, no group. "View history" opens the finding's history. Rows today: Triage.
+  full time on hover. No step, no group. "View history" opens the finding's history. Rows: Triage, Fix reported, Retest (the one
+  that waits, else the last finished one), Approval (who approved, and who asked). On a phone only the latest step shows until
+  "All steps" is pressed.
+- Who closed it is on the closed line, not repeated in the group: a person, or why the platform did (a retest, a covering scan,
+  its source, a VEX statement, an import), a tracker login, or "Nobody recorded who". It also says when the person who reported
+  the fix closed it.
+- A step before the finding was last reopened is not shown. A campaign finding has none of these rows.
 - A person is always named with the AI that did it for them ("Le Ha, via Claude"); a person whose account is gone reads "Former
-  member". No id and no e-mail address is written in a name's place, on the page or on the timeline.
+  member", or the recorded name where the timeline kept one. No id and no e-mail address is written in a name's place; timeline
+  and comment answers carry no address at all, and a name that is an address is shown as its first part.
+- The names come with the finding, so only somebody who may open it reads them.
 - The turn line names the reviewer while the finding waits for their check.
-- A resolved finding says it was closed automatically only where the way it was proven says so: a retest, or a covering scan
-  with no person as closer.
 
 ## Out of scope
 
@@ -207,6 +218,12 @@ exactly that.
 
 ## Tests
 
+- Last change (R21): `internal/infra/postgres/finding_last_change_db_test.go`,
+  `internal/infra/http/handler/finding_last_change_db_test.go`, `pkg/domain/vulnerability/finding_last_change_test.go`.
+- Who did what, per step, reopen, closer, AI, other organization and campaign, one statement for a page:
+  `internal/infra/postgres/finding_who_did_db_test.go`; data scope: `internal/infra/http/routes/finding_who_did_route_db_test.go`;
+  no address: `tests/unit/finding_activity_service_test.go`, `pkg/domain/vulnerability/person_name_test.go`,
+  `internal/infra/http/handler/finding_retest_names_test.go`; the page: `web/src/features/findings/components/detail/__tests__/`.
 - Whose turn (R8, R9, R12; scenarios 8, 9, 11, 18): `internal/infra/http/routes/finding_turn_db_test.go`,
   `internal/infra/http/handler/mcp_finding_turn_db_test.go`.
 - One notice for one act, for assigning too (R13): `internal/infra/http/routes/bulk_assign_one_notice_db_test.go`.

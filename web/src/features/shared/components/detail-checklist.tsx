@@ -60,19 +60,24 @@ export interface DetailChecklistProps {
   /** Accessible name of the list. */
   label?: string
   defaultOpen?: boolean
+  /** Words for the closed line, when the caller's own fit better. */
+  summary?: string
   className?: string
 }
 
 export function DetailChecklist({
   checks,
-  title = 'Health checks',
+  title: givenTitle,
   passIcon = true,
-  label = 'Health',
+  label: givenLabel,
   defaultOpen = false,
+  summary,
   className,
 }: DetailChecklistProps) {
   const { t } = useTranslation()
   const [open, setOpen] = React.useState(defaultOpen)
+  const title = givenTitle ?? t('components.shared.checklist.title', 'Health checks')
+  const label = givenLabel ?? t('components.shared.checklist.label', 'Health')
   if (checks.length === 0) return null
   const passing = checks.filter((c) => c.status === 'ok').length
   const failing = checks.filter((c) => c.status === 'warning' || c.status === 'critical').length
@@ -91,20 +96,21 @@ export function DetailChecklist({
             <CheckCircle2 className="h-4 w-4 shrink-0 text-success" aria-hidden />
           ) : null}
           <span className="min-w-0 flex-1 tabular-nums">
-            {failing === 0
-              ? t('components.shared.checklist.allPassing', 'All {count} {title} passing', {
-                  count: checks.length,
-                  title: title.toLowerCase(),
-                })
-              : t(
-                  'components.shared.checklist.somePassing',
-                  '{title}: {passing} of {count} passing',
-                  {
-                    title,
-                    passing,
+            {summary ??
+              (failing === 0
+                ? t('components.shared.checklist.allPassing', 'All {count} {title} passing', {
                     count: checks.length,
-                  }
-                )}
+                    title: title.toLowerCase(),
+                  })
+                : t(
+                    'components.shared.checklist.somePassing',
+                    '{title}: {passing} of {count} passing',
+                    {
+                      title,
+                      passing,
+                      count: checks.length,
+                    }
+                  ))}
           </span>
           <span className="shrink-0 text-xs">
             {open

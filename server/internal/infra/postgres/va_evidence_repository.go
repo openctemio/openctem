@@ -208,7 +208,7 @@ func (r *VAEvidenceRepository) OpenFindingsForHosts(ctx context.Context, tenantI
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT f.id::text
 		FROM va_finding_keys k
-		JOIN findings f ON f.tenant_id = k.tenant_id AND f.fingerprint = k.fingerprint AND f.tool_name = k.tool_name
+		JOIN findings f ON f.tenant_id = k.tenant_id AND f.fingerprint = k.fingerprint AND `+toolSeesSQL("f", "f.tool_name = $2", "$2::text")+`
 		WHERE k.tenant_id = $1 AND k.tool_name = $2
 			AND ((k.ip <> '' AND k.ip = ANY($3)) OR (k.fqdn <> '' AND k.fqdn = ANY($3)) OR (k.host_uuid <> '' AND k.host_uuid = ANY($4)))
 			AND f.branch_id IS NULL
@@ -220,12 +220,12 @@ func (r *VAEvidenceRepository) OpenFindingsForHosts(ctx context.Context, tenantI
 		JOIN findings f ON f.tenant_id = a.tenant_id AND f.asset_id = a.id
 		WHERE a.tenant_id = $1 AND a.deleted_at IS NULL
 			AND a.name = ANY($3)
-			AND f.tool_name = $2
+			AND `+toolSeesSQL("f", "f.tool_name = $2", "$2::text")+`
 			AND f.branch_id IS NULL
 			AND `+autoCloseableSQL("f")+`
 			AND f.source NOT IN `+coverageProtectedSources+`
 			AND NOT EXISTS (SELECT 1 FROM va_finding_keys k2
-				WHERE k2.tenant_id = f.tenant_id AND k2.tool_name = f.tool_name AND k2.fingerprint = f.fingerprint)
+				WHERE k2.tenant_id = f.tenant_id AND k2.tool_name = $2 AND k2.fingerprint = f.fingerprint)
 		LIMIT `+strconv.Itoa(vaEvidenceLimit),
 		tenantID.String(), tool, pq.Array(vaStrings(names)), pq.Array(vaStrings(hostUUIDs)))
 	if err != nil {
@@ -255,7 +255,7 @@ func (r *VAEvidenceRepository) FindingFactsFor(ctx context.Context, tenantID sha
 		idStrs[i] = id.String()
 	}
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT f.id::text, COALESCE(f.rule_id, ''), COALESCE(f.last_seen_at, f.created_at),
+		SELECT f.id::text, COALESCE(f.rule_id, ''), `+ownLastSeenSQL("f", "COALESCE(f.last_seen_tool, f.tool_name) = $2", "$2::text")+`,
 			k.fingerprint IS NOT NULL,
 			COALESCE(k.ip, ''), COALESCE(k.repository_id, ''), COALESCE(k.host_uuid, ''), COALESCE(k.macs, ARRAY[]::text[]),
 			COALESCE(k.fqdn, ''), COALESCE(k.netbios, ''), COALESCE(k.plugin_id, ''), COALESCE(k.port, 0), COALESCE(k.proto, ''),
@@ -263,17 +263,17 @@ func (r *VAEvidenceRepository) FindingFactsFor(ctx context.Context, tenantID sha
 			COALESCE(a.name, ''), COALESCE(a.asset_type, ''), COALESCE(a.properties->>'tenable_repository_id', ''),
 			COALESCE(o.plugin_type, ''), COALESCE(o.plugin_family, ''), o.plugin_mod_date
 		FROM findings f
-		LEFT JOIN va_finding_keys k ON k.tenant_id = f.tenant_id AND k.tool_name = f.tool_name AND k.fingerprint = f.fingerprint
+		LEFT JOIN va_finding_keys k ON k.tenant_id = f.tenant_id AND k.tool_name = $2 AND k.fingerprint = f.fingerprint
 		LEFT JOIN assets a ON a.tenant_id = f.tenant_id AND a.id = f.asset_id
 		LEFT JOIN LATERAL (
 			SELECT o.plugin_type, o.plugin_family, o.plugin_mod_date
 			FROM va_finding_keys o
-			WHERE o.tenant_id = f.tenant_id AND o.tool_name = f.tool_name
+			WHERE o.tenant_id = f.tenant_id AND o.tool_name = $2
 				AND o.plugin_id = COALESCE(NULLIF(k.plugin_id, ''), f.rule_id)
 				AND o.plugin_mod_date IS NOT NULL
 			ORDER BY o.plugin_mod_date DESC LIMIT 1
 		) o ON true
-		WHERE f.tenant_id = $1 AND f.tool_name = $2 AND f.id = ANY($3::uuid[])
+		WHERE f.tenant_id = $1 AND `+toolSeesSQL("f", "f.tool_name = $2", "$2::text")+` AND f.id = ANY($3::uuid[])
 			AND f.branch_id IS NULL
 			AND `+autoCloseableSQL("f")+`
 			AND f.source NOT IN `+coverageProtectedSources,
@@ -398,7 +398,8 @@ func (r *VAEvidenceRepository) ResolveVerified(ctx context.Context, tenantID sha
 			resolved_at = NOW(),
 			updated_at = NOW()
 		WHERE f.tenant_id = $1
-			AND f.tool_name = $2
+			AND `+toolSeesSQL("f", "f.tool_name = $2", "$2::text")+`
+			AND NOT `+severalToolsSeeSQL("f")+`
 			AND f.id = ANY($3::uuid[])
 			AND f.branch_id IS NULL
 			AND `+autoCloseableSQL("f")+`

@@ -388,7 +388,7 @@ func (c *Client) CreateIssueFields(ctx context.Context, projectKey, issueTypeID 
 }
 
 func (c *Client) createIssueFieldsOnce(ctx context.Context, projectKey, issueTypeID string, fields map[string]any, marker *IssueMarker) (*CreateIssueResult, error) {
-	f := make(map[string]any, len(fields)+2)
+	f := make(map[string]any, len(fields))
 	for k, v := range fields {
 		f[k] = v
 	}

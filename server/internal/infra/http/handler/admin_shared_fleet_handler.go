@@ -49,6 +49,8 @@ type SharedFleetSensorResponse struct {
 	MaxJobs     int        `json:"max_jobs"`
 	LastSeenAt  *time.Time `json:"last_seen_at,omitempty"`
 	CreatedAt   time.Time  `json:"created_at"`
+	// Position is where the sensor stands: inside, outside, or omitted when nobody said.
+	Position string `json:"position,omitempty" enums:"inside,outside"`
 }
 
 // SharedFleetListResponse is the fleet.
@@ -166,7 +168,8 @@ func (h *AdminSharedFleetHandler) List(w http.ResponseWriter, r *http.Request) {
 	for _, s := range list {
 		out.Sensors = append(out.Sensors, SharedFleetSensorResponse{ID: s.ID.String(), Name: s.Name, Region: s.Region,
 			Status: s.Status, Health: s.Health, Version: s.Version, Tools: s.Tools, CurrentJobs: s.CurrentJobs,
-			MaxJobs: s.MaxJobs, LastSeenAt: s.LastSeenAt, CreatedAt: s.CreatedAt})
+			MaxJobs: s.MaxJobs, LastSeenAt: s.LastSeenAt, CreatedAt: s.CreatedAt,
+			Position: string(s.Position)})
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -284,7 +287,7 @@ func (h *AdminSharedFleetHandler) ViewJob(w http.ResponseWriter, r *http.Request
 
 // Pause pauses a shared sensor.
 // @Summary      Pause a shared sensor
-// @Description  Super admin with a reason and a fresh authenticator code (route-level step-up). The sensor takes no new jobs; jobs it holds run to the end. Audited (critical).
+// @Description  Super admin with a reason and a fresh authenticator code (route-level step-up). The sensor stops at once: it gets no new job and the results of the jobs it holds are refused; those jobs return to the queue when their lease ends. Audited (critical).
 // @Tags         Admin System
 // @Accept       json
 // @Param        sensor_id  path  string                    true  "Shared sensor ID"
@@ -345,17 +348,22 @@ func (h *AdminSharedFleetHandler) act(w http.ResponseWriter, r *http.Request, ru
 }
 
 func (h *AdminSharedFleetHandler) change(w http.ResponseWriter, r *http.Request) (sensorapp.AdminChange, bool) {
+	var req SharedFleetReasonRequest
+	return h.changeInto(w, r, &req, &req)
+}
+
+// changeInto decodes body, which holds reason, and returns who acts and why.
+func (h *AdminSharedFleetHandler) changeInto(w http.ResponseWriter, r *http.Request, body any, reason *SharedFleetReasonRequest) (sensorapp.AdminChange, bool) {
 	actor := middleware.GetAdminUser(r.Context())
 	if actor == nil {
 		apierror.Unauthorized("administrator session required").WriteJSON(w)
 		return sensorapp.AdminChange{}, false
 	}
-	var req SharedFleetReasonRequest
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req); err != nil {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(body); err != nil {
 		apierror.BadRequest("invalid request body").WriteJSON(w)
 		return sensorapp.AdminChange{}, false
 	}
-	return sensorapp.AdminChange{Actor: actor, Reason: req.Reason, IP: middleware.ClientIP(r), UserAgent: r.UserAgent()}, true
+	return sensorapp.AdminChange{Actor: actor, Reason: reason.Reason, IP: middleware.ClientIP(r), UserAgent: r.UserAgent()}, true
 }
 
 func (h *AdminSharedFleetHandler) writeErr(w http.ResponseWriter, err error) {

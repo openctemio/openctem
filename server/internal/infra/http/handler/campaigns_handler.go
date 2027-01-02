@@ -26,9 +26,11 @@ import (
 	"strings"
 	"time"
 
+	campaignjobapp "github.com/openctemio/openctem/server/internal/app/campaignjob"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/campaign"
+	"github.com/openctemio/openctem/server/pkg/domain/idempotency"
 	moduledom "github.com/openctemio/openctem/server/pkg/domain/module"
 	"github.com/openctemio/openctem/server/pkg/domain/pentest"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
@@ -58,6 +60,10 @@ type CampaignsHandler struct {
 	// testNames and fixNames answer GET /campaigns/{id} (campaigns_resolve.go).
 	testNames testCampaignNames
 	fixNames  fixCampaignNames
+
+	// jobs serves the jobs of a campaign (campaign_jobs_handler.go).
+	jobs    *campaignjobapp.Service
+	jobKeys idempotency.Store
 }
 
 // NewCampaignsHandler creates the campaigns list handler. modules may be nil.

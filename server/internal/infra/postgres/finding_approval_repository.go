@@ -44,8 +44,8 @@ func (r *FindingApprovalRepository) Create(ctx context.Context, a *vulnerability
 		INSERT INTO finding_status_approvals (
 			id, tenant_id, finding_id, requested_status, requested_by,
 			justification, status, expires_at, version, created_at, requested_by_actor, decide_by, closure_reason,
-			tier, risk_class, required_approvals, policy_eval, requested_via
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
+			tier, risk_class, required_approvals, policy_eval, requested_via, ai_read
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
 	`
 
 	var requestedBy any
@@ -58,7 +58,7 @@ func (r *FindingApprovalRepository) Create(ctx context.Context, a *vulnerability
 		a.Justification, string(a.Status), a.ExpiresAt, a.Version, a.CreatedAt,
 		nullString(a.RequestedByActor), a.DecideBy, nullString(a.ClosureReason.String()),
 		nullString(a.Tier), nullString(a.RiskClass), nullRequired(a), nullJSON(a.PolicyEval),
-		nullString(a.RequestedVia),
+		nullString(a.RequestedVia), nullString(string(a.AIRead)),
 	)
 	if err != nil {
 		var pqErr *pq.Error
@@ -139,9 +139,11 @@ func approvalListWhere(tenantID shared.ID, filter vulnerability.ApprovalFilter, 
 // countApprovalQueues counts the pending requests of both personal queues of
 // the caller bound at $callerArg, under where. Review is pending by its own
 // condition; requested counts the caller's pending requests.
-func (r *FindingApprovalRepository) countApprovalQueues(ctx context.Context, where string, args []any, callerArg int, canApprove bool) (map[vulnerability.ApprovalQueue]int64, error) {
-	review := approvalQueueCond(vulnerability.ApprovalQueueReview, callerArg, canApprove)
-	requested := approvalQueueCond(vulnerability.ApprovalQueueRequested, callerArg, canApprove)
+func (r *FindingApprovalRepository) countApprovalQueues(ctx context.Context, where string, args []any, callerArg int,
+	filter vulnerability.ApprovalFilter,
+) (map[vulnerability.ApprovalQueue]int64, error) {
+	review := approvalQueueCond(vulnerability.ApprovalQueueReview, callerArg, filter)
+	requested := approvalQueueCond(vulnerability.ApprovalQueueRequested, callerArg, filter)
 	var nReview, nRequested int64
 	if err := r.db.QueryRowContext(ctx,
 		"SELECT COUNT(*) FILTER (WHERE "+review+"), COUNT(*) FILTER (WHERE a.status = 'pending' AND "+requested+
@@ -164,7 +166,43 @@ func (r *FindingApprovalRepository) CountQueues(ctx context.Context, tenantID sh
 	}
 	where, args := approvalListWhere(tenantID, filter, scope)
 	args = append(args, filter.CallerID.String())
-	return r.countApprovalQueues(ctx, where, args, len(args), filter.CallerCanApprove)
+	return r.countApprovalQueues(ctx, where, args, len(args), filter)
+}
+
+// CountToDecide counts the decisions waiting for filter.CallerID: the single
+// requests of their review queue and the group exceptions they may decide
+// (one each, however many findings). With selfApprove (the sole member of an
+// organization approves their own requests) their own pending requests and
+// groups count too.
+func (r *FindingApprovalRepository) CountToDecide(ctx context.Context, tenantID shared.ID, filter vulnerability.ApprovalFilter,
+	scope *shared.DataScope, selfApprove bool,
+) (int64, error) {
+	if filter.CallerID == nil {
+		return 0, fmt.Errorf("%w: a personal queue needs the caller", shared.ErrValidation)
+	}
+	if !filter.CallerCanApprove {
+		return 0, nil
+	}
+	where, args := approvalListWhere(tenantID, filter, scope)
+	args = append(args, filter.CallerID.String())
+	caller := fmt.Sprintf("$%d::uuid", len(args))
+	cond := approvalQueueCond(vulnerability.ApprovalQueueReview, len(args), filter)
+	if selfApprove {
+		cond = "(" + cond + ` OR (a.status = 'pending' AND a.batch_id IS NULL
+			AND (a.decide_by IS NULL OR a.decide_by > now())
+			AND COALESCE(a.requested_via, '') = ''
+			AND (a.requested_by = ` + caller + ` OR ` + workGiverSQL("a") + ` = ` + caller + `::text)))`
+	}
+	var singles int64
+	if err := r.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM finding_status_approvals a WHERE "+where+" AND "+cond,
+		args...).Scan(&singles); err != nil {
+		return 0, fmt.Errorf("failed to count approvals to decide: %w", err)
+	}
+	groups, err := r.countBatchesToDecide(ctx, tenantID, filter, scope, selfApprove)
+	if err != nil {
+		return 0, err
+	}
+	return singles + groups, nil
 }
 
 // List returns a tenant's approvals, newest first, filtered by status (empty
@@ -181,10 +219,10 @@ func (r *FindingApprovalRepository) List(ctx context.Context, tenantID shared.ID
 		args = append(args, filter.CallerID.String())
 		callerArg := len(args)
 		var err error
-		if queueCounts, err = r.countApprovalQueues(ctx, where, args, callerArg, filter.CallerCanApprove); err != nil {
+		if queueCounts, err = r.countApprovalQueues(ctx, where, args, callerArg, filter); err != nil {
 			return vulnerability.ApprovalPage{}, err
 		}
-		where += " AND " + approvalQueueCond(filter.Queue, callerArg, filter.CallerCanApprove)
+		where += " AND " + approvalQueueCond(filter.Queue, callerArg, filter)
 	}
 
 	counts := make(map[vulnerability.ApprovalStatus]int64, len(vulnerability.ApprovalStatuses))
@@ -249,16 +287,24 @@ func (r *FindingApprovalRepository) List(ctx context.Context, tenantID shared.ID
 // approvalQueueCond is the condition of one personal queue for the caller
 // bound at $callerArg ($1 is the tenant). Review mirrors who the approval
 // policy lets sign: not the requester, not someone who signed already, not
-// an owner of the finding's asset; a group exception's request and one past
-// its decide-by time cannot be decided alone, so they are left out. Without
-// the approve permission the caller reviews nothing.
-func approvalQueueCond(q vulnerability.ApprovalQueue, callerArg int, canApprove bool) string {
+// an owner of the finding's asset, not the person who gave an AI agent that
+// work and, under a policy that says so, not the finding's assignee; a group
+// exception's request and one past its decide-by time cannot be decided
+// alone, so they are left out. Without the approve permission the caller
+// reviews nothing.
+func approvalQueueCond(q vulnerability.ApprovalQueue, callerArg int, filter vulnerability.ApprovalFilter) string {
 	caller := fmt.Sprintf("$%d::uuid", callerArg)
 	switch q {
 	case vulnerability.ApprovalQueueReview:
-		if !canApprove {
+		if !filter.CallerCanApprove {
 			// Still names the caller's parameter: the statement binds it.
 			return "(FALSE AND a.requested_by = " + caller + ")"
+		}
+		assignee := ""
+		if filter.ExcludeAssignee {
+			assignee = `
+			AND NOT EXISTS (SELECT 1 FROM findings fa
+				WHERE fa.tenant_id = $1 AND fa.id = a.finding_id AND fa.assigned_to = ` + caller + `)`
 		}
 		return `(a.status = 'pending' AND a.batch_id IS NULL
 			AND (a.decide_by IS NULL OR a.decide_by > now())
@@ -268,7 +314,8 @@ func approvalQueueCond(q vulnerability.ApprovalQueue, callerArg int, canApprove 
 				  AND s.subject_id = a.id AND s.user_id = ` + caller + `)
 			AND NOT EXISTS (SELECT 1 FROM findings fo
 				WHERE fo.tenant_id = $1 AND fo.id = a.finding_id AND fo.asset_id IS NOT NULL
-				  AND ` + caller + ` IN (` + fmt.Sprintf(assetOwnersSQL, "fo.asset_id") + `)))`
+				  AND ` + caller + ` IN (` + fmt.Sprintf(assetOwnersSQL, "fo.asset_id") + `))
+			AND ` + workGiverSQL("a") + ` IS DISTINCT FROM ` + caller + `::text` + assignee + `)`
 	case vulnerability.ApprovalQueueRequested:
 		return "(a.requested_by = " + caller + ")"
 	}
@@ -368,7 +415,7 @@ func (r *FindingApprovalRepository) selectQuery() string {
 			COALESCE(tier, ''), COALESCE(risk_class, ''), COALESCE(required_approvals, -1), policy_eval, decision_facts,
 			(SELECT COUNT(*) FROM approval_signoffs s
 			 WHERE s.tenant_id = a.tenant_id AND s.subject_type = 'finding_approval' AND s.subject_id = a.id),
-			a.batch_id, COALESCE(a.requested_via, ''),
+			a.batch_id, COALESCE(a.requested_via, ''), COALESCE(a.ai_read, ''),
 			` + workGiverSQL("a") + `
 		FROM finding_status_approvals a
 	`
@@ -413,7 +460,7 @@ func (r *FindingApprovalRepository) scanApprovalRow(scanner approvalScanner) (*v
 		&rejectionReason, &status, &expiresAt, &a.CreatedAt, &a.Version, &actor, &decideBy, &closureReason,
 		&a.SelfApproved, &a.SelfApprovalReason, &a.SinglePerson,
 		&a.Tier, &a.RiskClass, &required, &a.PolicyEval, &a.DecisionFacts, &a.ApprovalsCollected, &batchID,
-		&a.RequestedVia, &giver,
+		&a.RequestedVia, &a.AIRead, &giver,
 	)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -485,14 +532,23 @@ func (r *FindingApprovalRepository) ApproveAndApply(ctx context.Context, a *vuln
 				return err
 			}
 		}
+		// A decision the requester makes alone: the level and the finding's
+		// facts are read again with the finding locked, as for a decision
+		// applied as it is made.
+		if a.SinglePerson || (a.SelfApproved && a.IsAIApplicationRequest()) {
+			if err := recheckSinglePerson(ctx, tx, a.TenantID, a.FindingID, vulnerability.FindingStatus(a.RequestedStatus)); err != nil {
+				return err
+			}
+		}
 		res, err := tx.ExecContext(ctx, `
 			UPDATE finding_status_approvals SET
 				status = 'approved', approved_by = $3, approved_at = $4, expires_at = $5, version = $6,
-				self_approved = $8, self_approval_reason = $9, decision_facts = COALESCE($10, decision_facts)
+				self_approved = $8, self_approval_reason = $9, decision_facts = COALESCE($10, decision_facts),
+				single_person = $11
 			WHERE id = $1 AND tenant_id = $2 AND status = 'pending' AND version = $7
 			  AND (decide_by IS NULL OR decide_by > now())`,
 			a.ID.String(), a.TenantID.String(), a.ApprovedBy.String(), a.ApprovedAt, a.ExpiresAt,
-			a.Version, a.Version-1, a.SelfApproved, nullString(a.SelfApprovalReason), nullJSON(a.DecisionFacts))
+			a.Version, a.Version-1, a.SelfApproved, nullString(a.SelfApprovalReason), nullJSON(a.DecisionFacts), a.SinglePerson)
 		if err != nil {
 			return fmt.Errorf("failed to approve request: %w", err)
 		}
@@ -527,20 +583,42 @@ func (r *FindingApprovalRepository) CreateApplied(ctx context.Context, a *vulner
 		if err := recheckSinglePerson(ctx, tx, a.TenantID, a.FindingID, vulnerability.FindingStatus(a.RequestedStatus)); err != nil {
 			return err
 		}
+		if err := refuseDecidedFalsePositive(ctx, tx, a); err != nil {
+			return err
+		}
 		if _, err := tx.ExecContext(ctx, `
 			INSERT INTO finding_status_approvals (
 				id, tenant_id, finding_id, requested_status, requested_by, justification, status,
 				expires_at, version, created_at, closure_reason, approved_by, approved_at, single_person,
-				tier, risk_class, required_approvals, policy_eval, decision_facts
-			) VALUES ($1, $2, $3, $4, $5, $6, 'approved', $7, $8, $9, $10, $11, $12, true, $13, $14, $15, $16, $17)`,
+				tier, risk_class, required_approvals, policy_eval, decision_facts, requested_via, ai_read
+			) VALUES ($1, $2, $3, $4, $5, $6, 'approved', $7, $8, $9, $10, $11, $12, true, $13, $14, $15, $16, $17, $18, $19)`,
 			a.ID.String(), a.TenantID.String(), a.FindingID.String(), a.RequestedStatus, a.RequestedBy.String(),
 			a.Justification, a.ExpiresAt, a.Version, a.CreatedAt, nullString(a.ClosureReason.String()),
 			a.ApprovedBy.String(), a.ApprovedAt,
-			nullString(a.Tier), nullString(a.RiskClass), nullRequired(a), nullJSON(a.PolicyEval), nullJSON(a.DecisionFacts)); err != nil {
+			nullString(a.Tier), nullString(a.RiskClass), nullRequired(a), nullJSON(a.PolicyEval), nullJSON(a.DecisionFacts),
+			nullString(a.RequestedVia), nullString(string(a.AIRead))); err != nil {
 			return fmt.Errorf("failed to record the decision: %w", err)
 		}
 		return applyApprovedInTx(ctx, tx, a, entry)
 	})
+}
+
+// refuseDecidedFalsePositive reads the status again, with the finding locked
+// by recheckSinglePerson: of decisions sent at the same moment one is kept. An
+// accepted risk may be taken again, for a new end or reason.
+func refuseDecidedFalsePositive(ctx context.Context, tx *sql.Tx, a *vulnerability.Approval) error {
+	if vulnerability.FindingStatus(a.RequestedStatus) != vulnerability.FindingStatusFalsePositive {
+		return nil
+	}
+	var current string
+	if err := tx.QueryRowContext(ctx, `SELECT status FROM findings WHERE tenant_id = $1 AND id = $2`,
+		a.TenantID.String(), a.FindingID.String()).Scan(&current); err != nil {
+		return fmt.Errorf("read the finding's status: %w", err)
+	}
+	if vulnerability.FindingStatus(current) == vulnerability.FindingStatusFalsePositive {
+		return vulnerability.ErrAlreadyFalsePositive
+	}
+	return nil
 }
 
 // applyApprovedInTx writes an approved request's effect inside tx: the
@@ -590,8 +668,12 @@ func applyApprovedInTx(ctx context.Context, tx *sql.Tx, a *vulnerability.Approva
 	if err := markStatusWriteTx(ctx, tx); err != nil {
 		return err
 	}
-	res, err := tx.ExecContext(ctx, query, args...)
-	if err != nil {
+	// A decision a connected application makes at once is recorded with it.
+	var res sql.Result
+	if err := recordAIChange(ctx, tx, func() (err error) {
+		res, err = tx.ExecContext(ctx, query, args...)
+		return err
+	}); err != nil {
 		return fmt.Errorf("failed to apply approved status: %w", err)
 	}
 	if n, err := res.RowsAffected(); err != nil {

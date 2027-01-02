@@ -15,6 +15,7 @@ import (
 
 	"github.com/openctemio/saml"
 
+	"github.com/openctemio/openctem/server/pkg/domain/rolekey"
 	samldom "github.com/openctemio/openctem/server/pkg/domain/samlprovider"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	tenantdom "github.com/openctemio/openctem/server/pkg/domain/tenant"
@@ -133,7 +134,7 @@ func (s *SAMLService) BuildConfig(ctx context.Context, tenantID shared.ID, in SA
 	if err := validateCertificatePEM(in.IDPCertificate); err != nil {
 		return nil, err
 	}
-	role := strings.ToLower(strings.TrimSpace(in.DefaultRole))
+	role := rolekey.Stored(strings.ToLower(strings.TrimSpace(in.DefaultRole)))
 	switch {
 	case tenantdom.IsJITRole(role):
 	case role == "":
@@ -143,7 +144,7 @@ func (s *SAMLService) BuildConfig(ctx context.Context, tenantID shared.ID, in SA
 	default:
 		// Never admin: an IdP misconfiguration (or a hostile IdP) must not mint
 		// administrators by just-in-time provisioning (owner decision B18).
-		return nil, samlValidationErr("default_role must be viewer, fixer or member")
+		return nil, samlValidationErr("default_role must be viewer, remediator or member")
 	}
 
 	// Preserve the existing id when updating so it's a true upsert. A new

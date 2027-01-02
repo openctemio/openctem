@@ -22,3 +22,19 @@ describe.each([
     expect(dictionary[key].length).toBeLessThanOrEqual(85)
   })
 })
+
+// A pause takes no new job and lets the ones the sensor holds finish, so the
+// console says that, and not that the sensor stops at once.
+describe.each([
+  ['en', en as Record<string, string>, 'running jobs finish', 'at once'],
+  ['vi', vi as Record<string, string>, 'chạy nốt', 'dừng ngay'],
+])('what the console says a pause does (%s)', (_locale, dictionary, finish, stops) => {
+  it.each(['admin.sharedFleet.pauseDesc', 'admin.sharedFleet.fleetDesc'])(
+    '%s says running jobs finish',
+    (key) => {
+      expect(dictionary[key]).toContain(finish)
+      expect(dictionary[key]).not.toContain(stops)
+      expect(dictionary[key]).not.toContain('ngừng ngay')
+    }
+  )
+})

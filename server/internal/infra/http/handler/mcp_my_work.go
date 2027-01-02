@@ -44,12 +44,13 @@ const (
 	myWorkSinceMax     = 90 * 24 * time.Hour
 )
 
-const mcpMyWorkDescription = "What is waiting for the user, in one answer: counts (findings related to them, due within three days, decisions " +
-	"to make, their own requests, accepted risks that end soon, remediation tasks), the first findings by deadline, their " +
-	"requests that are open or were decided since the given time, requests they may decide, their tasks, and their active " +
-	"pentest campaigns with the next action, and changes: the findings related to them on which something happened since then, " +
-	"oldest first (what names the kinds, where history may be read). With changes_more call again with changes_after. Each row has a link. Send the cursor of the last answer as since to see " +
-	"what was decided in between. not_included names parts this connection may not read. page and limit apply to campaigns." + mcpUntrustedHint
+const mcpMyWorkDescription = "What is waiting for the user: counts (their findings, due within three days, decisions to make, " +
+	"own requests, accepted risks that end soon, remediation tasks, fixes ready to close, open pentest checklists), the first " +
+	"findings by deadline, their requests open or decided since the given time, requests they may decide, their tasks, their active " +
+	"pentest campaigns with the next action, and changes to their findings since, oldest first. " +
+	"left counts what nobody took further among all they see, with the list_findings arguments for each. " +
+	"With changes_more call again with changes_after. " +
+	"not_included names parts this connection may not read. page and limit apply to campaigns." + mcpUntrustedHint
 
 const mcpMyWorkSchema = `{"type":"object","properties":{` +
 	`"since":{"type":"string","description":"RFC 3339 time, e.g. the cursor of the last answer: requests decided since then (default 7 days, at most 90)"},` +
@@ -64,7 +65,7 @@ func myWorkTool(h *MCPHandler) mcpTool {
 		// Whoever may read findings or campaigns has work here; each part
 		// checks its own permission and module.
 		RequiredPerm: string(permission.FindingsRead),
-		OrPerm:       string(permission.PentestCampaignsRead),
+		OrPerms:      []string{string(permission.PentestCampaignsRead)},
 		call:         h.toolMyWork,
 	}
 }
@@ -189,6 +190,7 @@ func (h *MCPHandler) workFindings(ctx context.Context, tenantID, user string, si
 	if err := h.workWaiting(ctx, tenantID, user, out); err != nil {
 		return err
 	}
+	h.workLeft(ctx, tenantID, out)
 	list, err := h.listFindings(ctx, tenantID, findingListArgs{Assignee: "me", State: vulnerability.FindingLensOpen, Sort: "sla_deadline", Limit: myWorkRows})
 	if err != nil {
 		return err
@@ -210,13 +212,16 @@ func (h *MCPHandler) workWaiting(ctx context.Context, tenantID, user string, out
 		return nil
 	}
 	sum, err := h.work.Inbox.Summary(ctx, inboxapp.Caller{TenantID: tenantID, UserID: user, IsAdmin: callerIsAdmin(ctx),
-		APIKey: middleware.ReadsOnOwnScope(ctx), Has: func(p string) bool { return middleware.HasPermission(ctx, p) }})
+		APIKey: middleware.ReadsOnOwnScope(ctx), Has: func(p string) bool {
+			return p == string(permission.FindingsApprove) && seesRequestsToDecide(ctx) || middleware.HasPermission(ctx, p)
+		}})
 	if err != nil {
 		return err
 	}
 	q := sum.Queues
 	out.meta["waiting"] = InboxQueuesResponse{Assigned: q.Assigned, Team: q.Team, DueSoon: q.DueSoon, Review: q.Review,
-		Requested: q.Requested, Expiring: q.Expiring, Tasks: q.Tasks, ReadyToClose: q.ReadyToClose, ToReview: q.ToReview}
+		Requested: q.Requested, Expiring: q.Expiring, Tasks: q.Tasks, ReadyToClose: q.ReadyToClose, ToReview: q.ToReview,
+		Checklists: q.Checklists}
 	if sum.Total != nil {
 		out.meta["waiting_total"] = *sum.Total
 	}
@@ -230,11 +235,18 @@ func (h *MCPHandler) workWaiting(ctx context.Context, tenantID, user string, out
 	return nil
 }
 
+// seesRequestsToDecide: the requests waiting for the person are theirs to read
+// through a connection too, as on the page. Deciding them stays on the page,
+// so the connection itself never holds findings:approve.
+func seesRequestsToDecide(ctx context.Context) bool {
+	return middleware.HasPermission(ctx, string(permission.FindingsApprove)) || personMayApprove(ctx)
+}
+
 func (h *MCPHandler) workRequests(ctx context.Context, tenantID, user string, since time.Time, out *myWorkAnswer) error {
 	if h.work.Approvals == nil {
 		return nil
 	}
-	canApprove := middleware.HasPermission(ctx, string(permission.FindingsApprove))
+	canApprove := seesRequestsToDecide(ctx)
 	queue := func(q vulnerability.ApprovalQueue, status string, n int) ([]*vulnerability.Approval, error) {
 		p, err := h.work.Approvals.ListApprovalQueue(ctx, finding.ApprovalQueueInput{TenantID: tenantID, CallerID: user,
 			Queue: string(q), Status: status, Page: 1, PerPage: n, CanApprove: canApprove})
@@ -254,14 +266,11 @@ func (h *MCPHandler) workRequests(ctx context.Context, tenantID, user string, si
 		}
 	}
 	lists := map[string][]*vulnerability.Approval{"requests_open": open, "requests_decided": decided}
-	if !canApprove && whatIsMissing(ctx, string(permission.FindingsApprove)) == missingPageOnly {
-		// Requests may wait for this person; only they can see and decide them.
-		out.leaveOut(ctx, string(permission.FindingsApprove), "to_decide")
-	}
 	if canApprove {
 		if lists["to_decide"], err = queue(vulnerability.ApprovalQueueReview, string(vulnerability.ApprovalStatusPending), myWorkRows); err != nil {
 			return err
 		}
+		out.meta["to_decide_note"] = "The user decides these in " + brand.Name() + ", at each row's console_url. No AI application can approve or reject."
 	}
 	for name, list := range lists {
 		rows, err := h.requestRows(ctx, tenantID, user, list)

@@ -95,6 +95,9 @@ const (
 	// CodeAICheckNotAvailable is a 409 for a new AI check where the organization
 	// does not use AI for triage, or has no connection for it.
 	CodeAICheckNotAvailable Code = "AI_CHECK_NOT_AVAILABLE"
+	// CodeHeldResultStoredNotClosed is a 409 for an accept that stored the held
+	// report but could not close the item: accepting it again only closes it.
+	CodeHeldResultStoredNotClosed Code = "HELD_RESULT_STORED_NOT_CLOSED"
 	// CodeConfirmCriticalRequired is a 409 for retiring an import source
 	// whose archive would include critical or known-exploited findings
 	// without their separate confirmation (details.params.count).
@@ -115,6 +118,14 @@ const (
 	// organization's sign-in by its owner while the platform administrator
 	// sets sign-in up.
 	CodeSetByPlatformAdministrator Code = "SET_BY_PLATFORM_ADMINISTRATOR"
+	// The refusals of an organization preparing its own sign-in connection.
+	CodeDraftExists         Code = "DRAFT_EXISTS"
+	CodeDraftChanged        Code = "DRAFT_CHANGED"
+	CodeTestNeeded          Code = "TEST_NEEDED"
+	CodeClientSecretExpired Code = "CLIENT_SECRET_EXPIRED"
+	CodeOtherDirectory      Code = "OTHER_DIRECTORY"
+	CodeSSOChangeWaiting    Code = "SSO_CHANGE_WAITING"
+	CodeTwoFactorNeeded     Code = "TWO_FACTOR_NEEDED"
 	// CodeLastWayForOwners is a 409 for removing the connection without which
 	// no owner could get in.
 	CodeLastWayForOwners Code = "LAST_WAY_FOR_OWNERS"
@@ -146,6 +157,10 @@ const (
 	// CodeIdempotencyKeyReused is a 422: the idempotency key was used before
 	// with a different request.
 	CodeIdempotencyKeyReused Code = "IDEMPOTENCY_KEY_REUSED"
+	// CodeImportUnfinished is a 503 for an import that ran out of request
+	// time after writing part of the file. Details hold the counts; sending
+	// the same file again continues.
+	CodeImportUnfinished Code = "IMPORT_UNFINISHED"
 )
 
 // Error represents a standardized API error.

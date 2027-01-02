@@ -33,6 +33,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/logger"
+	"github.com/openctemio/openctem/server/pkg/pentesttext"
 	"github.com/openctemio/openctem/server/pkg/safetext"
 	"github.com/openctemio/openctem/server/pkg/version"
 )
@@ -569,7 +570,7 @@ type TriageResultResponse struct {
 	// open it.
 	Automatic bool      `json:"automatic,omitempty"`
 	Rule      *RuleView `json:"rule,omitempty"`
-	// Settings is what the answer was made with, for readers with ai_triage:read.
+	// Settings is what the answer was made with, for readers with ai:runs:read.
 	Settings *aitriagedom.Settings `json:"settings,omitempty"`
 }
 
@@ -1953,7 +1954,7 @@ func (s *AITriageService) buildTriagePromptSafe(f *vulnerability.Finding, ceilin
 	if allow(aipolicy.FieldFindingDescription) {
 		// A secret finding's description can quote the credential: redacted
 		// here before the length limit could cut it in two, and in fenced.
-		desc := f.Description()
+		desc := pentesttext.Description(f)
 		if carriesSecret(f) && !m.Policy().RealSecrets {
 			seen, _ := safetext.CleanForModel(desc) // nothing invisible may split it
 			desc = safetext.RedactSecrets(seen)

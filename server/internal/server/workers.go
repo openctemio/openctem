@@ -15,6 +15,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/aitriage"
 	assettechapp "github.com/openctemio/openctem/server/internal/app/assettech"
 	"github.com/openctemio/openctem/server/internal/app/auth"
+	"github.com/openctemio/openctem/server/internal/app/closuremode"
 	"github.com/openctemio/openctem/server/internal/app/command"
 	"github.com/openctemio/openctem/server/internal/app/commandlog"
 	easmapp "github.com/openctemio/openctem/server/internal/app/easm"
@@ -104,7 +105,11 @@ type Workers struct {
 	// but was never wired into a worker until this hookup.
 	SessionCleanupTicker *time.Ticker
 	sessionService       *auth.SessionService
-	ControllerManager    *controller.Manager
+	// signInDoors drops old sign-in counts on the same ticker.
+	signInDoors interface {
+		DeleteStaleSignInDoors(context.Context) (int64, error)
+	}
+	ControllerManager *controller.Manager
 
 	// cleanupStopCh signals the ticker-driven cleanup goroutines (notification
 	// + session) to exit; cleanupWG lets Stop() join them. time.Ticker.Stop()
@@ -263,6 +268,23 @@ func registerHeldResultRelease(m *controller.Manager, svc *Services, cfg *config
 		log.With("controller", "sensor-result-auto-release")))
 }
 
+// secondPersonSettleInterval is how often a "second person" turn-off whose
+// time has come is written down and told to the organization. Reads already
+// apply it on time; this is only the notice and the stored value.
+const secondPersonSettleInterval = 5 * time.Minute
+
+func registerSecondPersonSettle(m *controller.Manager, svc *Services, log *logger.Logger) {
+	if svc.Tenant == nil {
+		return
+	}
+	m.Register(controller.NewPurgeController("second-person-settle", secondPersonSettleInterval,
+		func(ctx context.Context) (int64, error) {
+			n, err := svc.Tenant.SettleSecondPerson(ctx, time.Now())
+			return int64(n), err
+		},
+		log.With("controller", "second-person-settle")))
+}
+
 // signerLedgerSyncInterval is how often the job signer's ledger is narrowed
 // to the database (RFC-040 P2).
 const signerLedgerSyncInterval = 10 * time.Minute
@@ -359,6 +381,7 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 	// Store session service reference for the session cleanup worker.
 	// Started in Workers.Start() — see comment on SessionCleanupTicker.
 	w.sessionService = svc.Session
+	w.signInDoors = repos.User
 
 	// Note: Template sync uses lazy sync on scan trigger, no background worker needed.
 	// Templates are synced on-demand when a scan uses custom templates.
@@ -484,9 +507,13 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 	}
 	w.ControllerManager.Register(jobRecovery)
 
-	// Automation runs a restart left pending or running end as failed (on
-	// start and every 15 minutes), so they stop holding the active-run cap.
-	w.ControllerManager.Register(controller.NewAutomationRunReaper(repos.WorkflowRun, 0, log))
+	// Automation runs a restart left pending or running go on from their last
+	// finished step, or end failed with the reason (on start and every minute).
+	var runner controller.RunContinuer
+	if svc.WorkflowExecutor != nil {
+		runner = svc.WorkflowExecutor
+	}
+	w.ControllerManager.Register(controller.NewAutomationRunReaper(repos.WorkflowRun, runner, log))
 	// Simulate runs are kept 30 days, live runs 180 (RFC-125).
 	w.ControllerManager.Register(controller.NewAutomationRunRetention(repos.WorkflowDelivery, log))
 
@@ -513,6 +540,13 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 	if svc.Command != nil && repos.ScanWindowPolicy != nil {
 		w.ControllerManager.Register(controller.NewScanWindowClosingController(
 			svc.Command, repos.ScanWindowPolicy, time.Minute, log.With("controller", "scan-window-closing")))
+	}
+
+	// Exclusions reach running work: a job an exclusion now covers is
+	// stopped and goes back to the queue without it.
+	if svc.Command != nil {
+		w.ControllerManager.Register(controller.NewScanExclusionStopController(
+			svc.Command, 30*time.Second, log.With("controller", "scan-exclusion-stop")))
 	}
 
 	// Stalled run repair (research/62 SG-10): a run whose chained step waits
@@ -585,6 +619,11 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 		))
 	}
 
+	// Findings that only a tool without a run for 30 days still sees go on
+	// Ready to close; a person decides.
+	w.ControllerManager.Register(controller.NewIdleToolClosureController(repos.Finding,
+		closuremode.Decider{Settings: svc.Tenant, Repo: repos.Finding, Log: log.With("controller", "idle-tool-closure")}))
+
 	w.ControllerManager.Register(controller.NewDataExpirationController(
 		repos.Suppression,
 		repos.ScopeExcl,
@@ -612,6 +651,9 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 	// The open findings of the day, stored for true past figures.
 	w.ControllerManager.Register(controller.NewDashboardDaySnapshotController(
 		repos.DashboardFacts, log.With("controller", "dashboard-day-snapshot")))
+	// Daily totals of the attack surface changes.
+	w.ControllerManager.Register(controller.NewSurfaceChangeDaysController(
+		repos.EASMChange, svc.Module, log.With("controller", "surface-change-days")))
 	// Dashboard snapshots: scheduled refreshes, every minute.
 	w.ControllerManager.Register(controller.NewDashboardSnapshotsController(
 		svc.DashboardWidgets, log.With("controller", "dashboard-snapshots")))
@@ -693,8 +735,12 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 	}
 	// Client secrets of OIDC identity providers: the same notices.
 	if svc.SSO != nil {
-		w.ControllerManager.Register(controller.NewSSOSecretExpiryController(
-			svc.SSO, 6*time.Hour, log.With("controller", "sso-secret-expiry")))
+		expiry := controller.NewSSOSecretExpiryController(
+			svc.SSO, 6*time.Hour, log.With("controller", "sso-secret-expiry"))
+		if svc.SignInDrafts != nil {
+			expiry.SweepDraftsWith(svc.SignInDrafts)
+		}
+		w.ControllerManager.Register(expiry)
 	}
 
 	// External members' access end dates (RFC-058): an expired membership is
@@ -704,10 +750,27 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 			log.With("controller", "member-access-expiry")))
 	}
 
+	// The end of compensating controls lowering priority: notices, then the
+	// open findings are queued once.
+	if svc.ControlLowering != nil {
+		w.ControllerManager.Register(controller.NewControlLoweringController(svc.ControlLowering,
+			log.With("controller", "control-lowering")))
+	}
+
 	// API keys that expire within a week: their holder is told once.
 	if svc.APIKey != nil {
 		w.ControllerManager.Register(controller.NewAPIKeyExpiryNoticeController(svc.APIKey, time.Hour, 200,
 			log.With("controller", "api-key-expiry-notice")))
+	}
+
+	// Authorization letters that end soon: administrators are told 30 and 7
+	// days before.
+	if svc.ScopeLetters != nil {
+		if svc.Module != nil {
+			svc.ScopeLetters.SetModuleGuard(svc.Module) // skip organizations with scope off
+		}
+		w.ControllerManager.Register(controller.NewScopeLetterExpiryNoticeController(svc.ScopeLetters, time.Hour, 200,
+			log.With("controller", "scope-letter-expiry-notice")))
 	}
 
 	// Proxy pools in use that nobody said where they lead: people who may
@@ -715,6 +778,12 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 	if svc.ProxyPool != nil {
 		w.ControllerManager.Register(controller.NewProxyPoolReachNoticeController(svc.ProxyPool, time.Hour, 200,
 			log.With("controller", "proxy-pool-reach-notice")))
+	}
+
+	// Sensor pauses with an end time: cleared and recorded within a minute.
+	if svc.Sensor != nil {
+		w.ControllerManager.Register(controller.NewSensorPauseExpiryController(svc.Sensor, time.Minute, 200,
+			log.With("controller", "sensor-pause-expiry")))
 	}
 
 	// Team memberships with an end date (RFC-050 W22): removed within a minute.
@@ -780,6 +849,7 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 		approvalExpiry.SetOverdueRequests(repos.FindingApproval)
 	}
 	w.ControllerManager.Register(approvalExpiry)
+	registerSecondPersonSettle(w.ControllerManager, svc, log)
 	// The daily digest of finding requests waiting for each approver.
 	if svc.Vulnerability != nil {
 		w.ControllerManager.Register(controller.NewApprovalDigestController(svc.Vulnerability,
@@ -938,9 +1008,18 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 	// backups and expiring certificates set metrics and are told to the
 	// platform administrators. It changes nothing.
 	if deps.DB != nil {
-		sys := newSystemCollector(cfg, deps.DB, deps.PingRedis, svc.VersionCheck)
-		w.ControllerManager.Register(systemstatus.NewWatcher(sys, adminDeliverer(svc), settingsRepo(repos),
-			cfg.System.WatchInterval, log))
+		sys := newSystemCollector(cfg, deps.DB, deps.PingRedis, svc.VersionCheck, svc.OutboundProxy, svc.PlatformContentPacks)
+		watcher := systemstatus.NewWatcher(sys, adminDeliverer(svc), settingsRepo(repos),
+			cfg.System.WatchInterval, log)
+		// Sensors silent for a day: each organization's administrators are told
+		// in the app, the platform administrators get counts.
+		if repos.Sensor != nil && repos.MemberLifecycle != nil && svc.Notification != nil {
+			watcher.SetSilentSensors(repos.Sensor, repos.MemberLifecycle, svc.Notification)
+			if svc.AssetCoverage != nil {
+				svc.AssetCoverage.SetSensorNotices(repos.Sensor)
+			}
+		}
+		w.ControllerManager.Register(watcher)
 	}
 
 	// Certificate-Transparency discovery — daily, fail-open, PUBLIC-data
@@ -1007,6 +1086,11 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 		// take effect through the signer's ledger (RFC-073 §6).
 		w.ControllerManager.Register(controller.NewScopePendingController(svc.Scope, 0))
 	}
+	// Organizations the platform kept off against their owner's choice: tell
+	// the owners, then let the choice apply (docs/architecture/scan-approval.md).
+	if svc.ScanPolicy != nil {
+		w.ControllerManager.Register(controller.NewScanApprovalHoldController(svc.ScanPolicy, 0))
+	}
 
 	// Each sweep runs only while a platform sensor serves CT lookups (the
 	// platform makes no CT request itself); a sensor connected later is
@@ -1022,6 +1106,12 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 				DNSFollowUp: dnsFollowUp(svc.EASMDNS),
 			},
 		))
+	}
+
+	if svc.CertExpiry != nil {
+		svc.CertExpiry.SetModuleGuard(svc.Module) // skip tenants without the attack-surface module
+		w.ControllerManager.Register(controller.NewCertificateExpiryController(
+			svc.CertExpiry, 0, log.With("controller", "certificate-expiry")))
 	}
 
 	// EASM DNS-only checks — daily, fail-open, passive (RFC-036 P1): dangling
@@ -1144,6 +1234,9 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 	if svc != nil && svc.WorkMail != nil {
 		slaEscalation.SetOverdueMail(repos.WorkMail)
 	}
+	if svc != nil && svc.Notification != nil && svc.DataScope != nil && svc.Role != nil {
+		slaEscalation.SetOverdueNotices(svc.Notification, svc.DataScope, svc.Role)
+	}
 	w.ControllerManager.Register(slaEscalation)
 
 	// Asset risk score freshness: drain the rescore queue that database
@@ -1179,6 +1272,13 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 	// every port, address and edge change (docs/architecture/asset-ports.md).
 	w.ControllerManager.Register(controller.NewAssetPortsController(postgres.NewAssetPortRepository(&postgres.DB{DB: deps.DB}), 0,
 		log.With("controller", "asset-ports")))
+
+	// The audit entries of report intake, queued with what they record
+	// (docs/specs/intake-audit-entries.md).
+	w.ControllerManager.Register(controller.NewAuditEntriesController(
+		postgres.NewDurableJobRepository(&postgres.DB{DB: deps.DB}),
+		jobs.AuditEntryHandler(postgres.NewAuditRepository(&postgres.DB{DB: deps.DB}), log), 0,
+		log.With("controller", "audit-entries")))
 
 	// Durable jobs: ticket status sync and invitation e-mails, queued in the
 	// transaction of the change that needs them.
@@ -1354,6 +1454,9 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 	// Scanner output retention: plugin output of findings closed more than
 	// 365 days ago is dropped (research 24 P0-2, owner decision C9).
 	if repos.Finding != nil {
+		// Which handwritten findings hide a value: a search leaves out the
+		// description of those (finding-evidence.md).
+		w.ControllerManager.Register(controller.NewFindingTextChecksController(repos.Finding))
 		w.ControllerManager.Register(controller.NewScannerOutputRetentionController(
 			repos.Finding,
 			&controller.ScannerOutputRetentionConfig{
@@ -1367,6 +1470,14 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 	if svc.Evidence != nil {
 		w.ControllerManager.Register(controller.NewEvidenceRetentionController(
 			svc.Evidence, time.Hour, log.With("controller", "finding-evidence-retention")))
+	}
+
+	// Stored findings screened with the match screen's rules
+	// (held-findings.md, "Stored findings").
+	if repos.Finding != nil && repos.Tenant != nil {
+		w.ControllerManager.Register(controller.NewStoredFindingScreenController(
+			ingest.NewStoredScreen(repos.Finding, repos.Tenant, log.With("component", "stored-finding-screen")),
+			0, log.With("controller", "stored-finding-screen")))
 	}
 
 	// Attachment retention: evidence of deleted findings/campaigns after
@@ -1765,6 +1876,9 @@ func (w *Workers) Start(ctx context.Context, log *logger.Logger) error {
 		runCleanup := func() {
 			cleanupCtx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 			defer cancel()
+			if _, err := w.signInDoors.DeleteStaleSignInDoors(cleanupCtx); err != nil {
+				log.Error("sign-in count cleanup failed", "error", err)
+			}
 			sessionsDeleted, tokensDeleted, err := w.sessionService.CleanupExpiredSessions(cleanupCtx)
 			if err != nil {
 				log.Error("session cleanup failed", "error", err)

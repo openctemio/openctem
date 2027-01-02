@@ -205,7 +205,7 @@ func (s *Service) reportContractMismatch(ctx context.Context, agt *sensor.Sensor
 	if binding.CommandID != nil {
 		event = event.WithMetadata("command_id", binding.CommandID.String())
 	}
-	s.auditAsync(auditapp.AuditContext{TenantID: tenantID.String()}, event)
+	s.auditAsync(ctx, auditapp.AuditContext{TenantID: tenantID.String()}, event)
 
 	if s.mismatch.notifier == nil {
 		return

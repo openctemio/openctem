@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"time"
 
 	lc "github.com/openctemio/openctem/server/pkg/domain/findinglifecycle"
@@ -16,7 +17,9 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/validation"
 	"github.com/openctemio/openctem/server/pkg/domain/accesscontrol"
 	"github.com/openctemio/openctem/server/pkg/domain/asset"
+	"github.com/openctemio/openctem/server/pkg/domain/durablejob"
 	"github.com/openctemio/openctem/server/pkg/domain/group"
+	retestdom "github.com/openctemio/openctem/server/pkg/domain/retest"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/logger"
@@ -34,6 +37,8 @@ type AutoValidator interface {
 // FindingActionsService handles the closed-loop finding lifecycle:
 // in_progress → fix_applied → resolved (verified by scan or security).
 type FindingActionsService struct {
+	// confirmers names who can confirm a new finding (nil = nobody named).
+	confirmers      func(context.Context, shared.ID, []*vulnerability.Finding) []string
 	findingRepo     vulnerability.FindingRepository
 	accessCtrlRepo  accesscontrol.Repository
 	groupRepo       group.Repository
@@ -242,8 +247,16 @@ func (s *FindingActionsService) autoQueueValidations(ctx context.Context, tenant
 	if s.autoValidator == nil || len(findingIDs) == 0 {
 		return 0
 	}
-	queued := 0
-	for _, fid := range findingIDs {
+	// Every report is marked first, so none is lost when a limit, the cap of
+	// this batch or a restart keeps its check from starting now.
+	holder, _ := s.autoValidator.(fixReportHolder)
+	if holder != nil {
+		if err := holder.Hold(ctx, tenantID, findingIDs); err != nil {
+			s.logger.Warn("proof-of-fix re-checks not marked", "tenant_id", tenantID.String(), "error", err)
+		}
+	}
+	queued, held := 0, 0
+	for i, fid := range findingIDs {
 		if queued >= maxAutoValidations {
 			s.logger.Info("proof-of-fix auto-validation capped",
 				"tenant_id", tenantID.String(), "cap", maxAutoValidations,
@@ -258,7 +271,16 @@ func (s *FindingActionsService) autoQueueValidations(ctx context.Context, tenant
 			if errors.Is(err, validation.ErrNoValidationSensor) {
 				s.logger.Info("proof-of-fix auto-validation skipped: no validation-capable sensor online",
 					"tenant_id", tenantID.String(), "pending", len(findingIDs)-queued)
+				if holder != nil {
+					if err := holder.Release(ctx, tenantID, findingIDs[i:]); err != nil {
+						s.logger.Warn("proof-of-fix markers not removed", "tenant_id", tenantID.String(), "error", err)
+					}
+				}
 				break
+			}
+			if errors.Is(err, retestdom.ErrRateLimited) {
+				held++ // it waits and starts later
+				continue
 			}
 			// Non-network assets are the common, expected case — don't log noise.
 			if !errors.Is(err, validation.ErrNotNetworkAddressable) {
@@ -269,7 +291,34 @@ func (s *FindingActionsService) autoQueueValidations(ctx context.Context, tenant
 		}
 		queued++
 	}
+	if held > 0 {
+		s.logger.Info("proof-of-fix re-checks wait for the limits",
+			"tenant_id", tenantID.String(), "queued", queued, "waiting", held)
+	}
 	return queued
+}
+
+// fixReportHolder is an AutoValidator that keeps a fix report until its check
+// is queued (retest.ProofOfFix).
+type fixReportHolder interface {
+	Hold(ctx context.Context, tenantID shared.ID, ids []shared.ID) error
+	Release(ctx context.Context, tenantID shared.ID, ids []shared.ID) error
+	Waiting(ctx context.Context, tenantID shared.ID, ids []shared.ID) (int, error)
+}
+
+// WaitingChecks counts the findings of ids whose re-check was held back and
+// starts later by itself.
+func (s *FindingActionsService) WaitingChecks(ctx context.Context, tenantID shared.ID, ids []shared.ID) int {
+	holder, ok := s.autoValidator.(fixReportHolder)
+	if !ok || len(ids) == 0 {
+		return 0
+	}
+	n, err := holder.Waiting(ctx, tenantID, ids)
+	if err != nil {
+		s.logger.Warn("count waiting re-checks", "tenant_id", tenantID.String(), "error", err)
+		return 0
+	}
+	return n
 }
 
 // --- Group View ---
@@ -378,12 +427,19 @@ type BulkFixAppliedInput struct {
 
 // BulkFixAppliedResult is the result of bulk fix-applied operation.
 type BulkFixAppliedResult struct {
-	Updated           int            `json:"updated"`
-	Skipped           int            `json:"skipped"` // not permitted / invalid transition (expected)
-	Failed            int            `json:"failed"`  // persistence error — retry-worthy, distinct from Skipped
-	ByCVE             map[string]int `json:"by_cve,omitempty"`
-	AssetsAffected    int            `json:"assets_affected"`
-	ValidationsQueued int            `json:"validations_queued"` // proof-of-fix safe-check re-checks auto-dispatched
+	Updated int            `json:"updated"`
+	Skipped int            `json:"skipped"` // not permitted / invalid transition (expected)
+	Failed  int            `json:"failed"`  // persistence error — retry-worthy, distinct from Skipped
+	ByCVE   map[string]int `json:"by_cve,omitempty"`
+	// WaitingConfirmation are findings of the person's task left new: a fix
+	// report never confirms one. Confirmers names who can.
+	WaitingConfirmation int      `json:"waiting_confirmation,omitempty"`
+	Confirmers          []string `json:"confirmers,omitempty"`
+	AssetsAffected      int      `json:"assets_affected"`
+	ValidationsQueued   int      `json:"validations_queued"` // proof-of-fix safe-check re-checks auto-dispatched
+	// ValidationsWaiting counts the re-checks a limit held back; they are run
+	// later by the platform.
+	ValidationsWaiting int `json:"validations_waiting"`
 }
 
 // afterFixTimeout bounds what follows a stored claim.
@@ -434,8 +490,14 @@ func (s *FindingActionsService) BulkFixApplied(
 		}
 	}
 
-	// Ensure we only target in_progress findings
+	// Ensure we only target in_progress findings. Findings the caller names
+	// of a remediation task of theirs may also be confirmed (started and
+	// reported below) or new (left new and counted).
+	named := len(input.Filter.FindingIDs) > 0
 	input.Filter.Statuses = []vulnerability.FindingStatus{vulnerability.FindingStatusInProgress}
+	if named {
+		input.Filter.Statuses = append(input.Filter.Statuses, vulnerability.FindingStatusNew, vulnerability.FindingStatusConfirmed)
+	}
 
 	// Count preview — cap at 1000
 	count, err := s.findingRepo.Count(ctx, input.Filter)
@@ -469,8 +531,30 @@ func (s *FindingActionsService) BulkFixApplied(
 		allFindings = append(allFindings, findings.Data...)
 	}
 
-	// Whose findings they are, in three queries for all of them.
+	own := map[shared.ID]bool{}
+	if named {
+		own = s.ownTaskFindings(ctx, tid, uid, allFindings)
+		var waiting []*vulnerability.Finding
+		allFindings = slices.DeleteFunc(allFindings, func(f *vulnerability.Finding) bool {
+			if f.Status() == vulnerability.FindingStatusNew && own[f.ID()] {
+				waiting = append(waiting, f)
+			}
+			return f.Status() == vulnerability.FindingStatusNew || (notStarted(f.Status()) && !own[f.ID()])
+		})
+		result.WaitingConfirmation, result.Confirmers = len(waiting), s.confirmerNames(ctx, tid, waiting)
+	}
+
+	// Whose findings they are, in three queries for all of them. Findings
+	// that are the caller's only through a task, and those not yet started,
+	// are written with that right checked in the same transaction.
 	mine := s.fixableBy(ctx, tid, uid, allFindings)
+	byTask := map[shared.ID]bool{}
+	for _, f := range allFindings {
+		if own[f.ID()] && (!mine[f.ID()] || notStarted(f.Status())) {
+			byTask[f.ID()] = true
+			mine[f.ID()] = true
+		}
+	}
 
 	refused, err := s.fixRefusals(ctx, tid, uid, allFindings, mine, input.Note)
 	if err != nil {
@@ -478,24 +562,40 @@ func (s *FindingActionsService) BulkFixApplied(
 	}
 	byID := make(map[shared.ID]*vulnerability.Finding, len(allFindings))
 	claimIDs := make([]shared.ID, 0, len(allFindings))
+	var taskIDs []shared.ID
 	for _, f := range allFindings {
 		if refused[f.ID()] != nil {
 			result.Skipped++
 			continue
 		}
 		byID[f.ID()] = f
-		claimIDs = append(claimIDs, f.ID())
+		if byTask[f.ID()] {
+			taskIDs = append(taskIDs, f.ID())
+		} else {
+			claimIDs = append(claimIDs, f.ID())
+		}
 	}
 
 	// One status-guarded write (still in_progress), with the timeline entry
 	// in the same transaction. A finding that moved on since it was read is
 	// not claimed: counted as failed, so the caller can retry.
-	moved, err := moveStatusBatch(s.ticketSyncCtx(personActionCtx(ctx, "fix_applied", uid, input.Note), tid, claimIDs), s.findingRepo, tid, claimIDs,
+	writeCtx := s.ticketSyncCtx(personActionCtx(ctx, "fix_applied", uid, input.Note), tid, claimIDs)
+	if s.autoValidator != nil {
+		// The marker of each re-check commits with the fix report.
+		writeCtx = durablejob.WithEnqueue(writeCtx, durablejob.FindingRecheckJobs(tid, claimIDs)...)
+	}
+	moved, err := moveStatusBatch(writeCtx, s.findingRepo, tid, claimIDs,
 		[]vulnerability.FindingStatus{vulnerability.FindingStatusInProgress}, vulnerability.FindingStatusFixApplied, input.Note, &uid, vulnerability.Closure{})
 	if err != nil {
 		return nil, fmt.Errorf("failed to mark findings fix applied: %w", err)
 	}
 	result.Failed += len(claimIDs) - len(moved)
+	walked, err := s.claimThroughTasks(ctx, tid, uid, taskIDs, input.Note)
+	if err != nil {
+		return nil, err
+	}
+	result.Failed += len(taskIDs) - len(walked)
+	moved = append(moved, walked...)
 	for _, id := range moved {
 		f := byID[id]
 		result.Updated++
@@ -513,9 +613,34 @@ func (s *FindingActionsService) BulkFixApplied(
 	after, cancel := context.WithTimeout(vulnerability.WithoutAIChange(context.WithoutCancel(ctx)), afterFixTimeout)
 	defer cancel()
 	result.ValidationsQueued = s.afterMoves(after, tid, uid.String(),
-		movesOf(fixedIDs, func(shared.ID) vulnerability.FindingStatus { return vulnerability.FindingStatusInProgress }, vulnerability.FindingStatusFixApplied))
+		movesOf(fixedIDs, func(id shared.ID) vulnerability.FindingStatus { return byID[id].Status() }, vulnerability.FindingStatusFixApplied))
+	result.ValidationsWaiting = s.WaitingChecks(after, tid, fixedIDs)
 
 	return result, nil
+}
+
+// claimThroughTasks claims the fix of findings the person may report through
+// a remediation task of theirs: the same write as a task's "Mark fixed"
+// (vulnerability.FixClaimWriter).
+func (s *FindingActionsService) claimThroughTasks(ctx context.Context, tid, uid shared.ID, ids []shared.ID, note string) ([]shared.ID, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	writer, ok := s.findingRepo.(vulnerability.FixClaimWriter)
+	if !ok {
+		return nil, fmt.Errorf("mark fixed is not supported by this finding store")
+	}
+	writeCtx := vulnerability.WithTaskReporter(personActionCtx(s.ticketSyncCtx(ctx, tid, ids), "fix_applied", uid, note),
+		vulnerability.TaskReporter{UserID: uid})
+	if s.autoValidator != nil {
+		// The marker of each re-check commits with the fix report.
+		writeCtx = durablejob.WithEnqueue(writeCtx, durablejob.FindingRecheckJobs(tid, ids)...)
+	}
+	moved, err := writer.ClaimFix(writeCtx, tid, ids, note, &uid)
+	if err != nil {
+		return nil, fmt.Errorf("failed to mark findings fix applied: %w", err)
+	}
+	return moved, nil
 }
 
 // canMarkFixApplied checks if a user can mark a finding as fix_applied.
@@ -1089,6 +1214,10 @@ func (s *FindingActionsService) AutoAssignToOwners(
 	// The organization's lifecycle decides whether assigning starts work.
 	cands, candsErr := s.lifecycleCandidates(ctx, tid)
 
+	// Each person hears once about everything this gives them.
+	ctx, sendNotices := GatherStatusNotices(ctx)
+	defer sendNotices()
+
 	const batchSize = 100
 	// pagination.New is (page, perPage) — page is 1-based. Iterate by page;
 	// the prior (batchSize, offset) call clamped perPage and pinned OFFSET to
@@ -1107,6 +1236,8 @@ func (s *FindingActionsService) AutoAssignToOwners(
 		}
 
 		teams := make([]*accesscontrol.FindingGroupAssignment, 0)
+		var moves []vulnerability.StatusMove
+		var given []*vulnerability.Finding
 		for _, f := range findings.Data {
 			// Skip already assigned, and closed findings (the filter
 			// excludes them; a row that closed meanwhile is skipped too).
@@ -1116,8 +1247,20 @@ func (s *FindingActionsService) AutoAssignToOwners(
 			userID, groupID, level := chains[f.AssetID()].Pick()
 			switch {
 			case userID != nil:
-				if s.assignToOwner(ctx, f, *userID, aid, level, cands, candsErr, result) {
-					result.ByOwner[userID.String()]++
+				started, err := s.assignToOwner(ctx, f, *userID, aid, level, cands, candsErr)
+				if err != nil {
+					s.logger.Warn("failed to assign finding", "finding_id", f.ID(), "error", err)
+					continue
+				}
+				given = append(given, f)
+				result.ByOwner[userID.String()]++
+				result.Assigned++
+				if level == accesscontrol.AssigneeSecondary {
+					result.Secondary++
+				}
+				if started {
+					result.Started++
+					moves = append(moves, workStarted(f))
 				}
 			case groupID != nil:
 				fga, err := accesscontrol.NewFindingGroupAssignment(tid, f.ID(), *groupID, nil)
@@ -1130,6 +1273,9 @@ func (s *FindingActionsService) AutoAssignToOwners(
 				result.Unassigned++
 			}
 		}
+		// The page's moves together, like one bulk status change.
+		s.afterMoves(ctx, tid, assignerID, moves)
+		s.afterAssigned(ctx, assignerID, given)
 		if len(teams) > 0 {
 			// A finding already routed to that team is left as it is
 			// (ON CONFLICT DO NOTHING) and still counts: it is with the team.
@@ -1177,21 +1323,21 @@ func (s *FindingActionsService) loadAssigneeChains(ctx context.Context, tenantID
 }
 
 // assignToOwner gives the finding to a user owner (the primary or, without
-// one, the secondary) and writes the timeline entry. False when nothing was
-// saved.
+// one, the secondary), starts work where that is due, and writes the timeline
+// entry. An error means nothing was saved. The write queues the finding's own
+// ticket pushes; the caller hands the move of started work to afterMoves.
 func (s *FindingActionsService) assignToOwner(
 	ctx context.Context, f *vulnerability.Finding, userID, assignerID shared.ID, level string,
-	cands []lc.Candidate, candsErr error, result *AutoAssignToOwnersResult,
-) bool {
+	cands []lc.Candidate, candsErr error,
+) (started bool, err error) {
 	if err := f.Assign(userID, assignerID); err != nil {
-		return false
+		return false, err
 	}
 
 	// Work starts on a confirmed finding (confirmed → in_progress is
 	// a lifecycle edge). A new finding is not triaged by assigning it,
 	// so it stays new; no other status is changed.
-	started := false
-	if f.Status() == vulnerability.FindingStatusConfirmed && s.lifecycleLetsWorkStart(ctx, cands, candsErr, f, assignerID) {
+	if s.assigningStartsWork(ctx, cands, candsErr, f, assignerID) {
 		if err := f.TransitionStatus(vulnerability.FindingStatusInProgress, "", nil); err != nil {
 			s.logger.Warn("failed to start work on an assigned finding", "finding_id", f.ID(), "error", err)
 		} else {
@@ -1210,24 +1356,36 @@ func (s *FindingActionsService) assignToOwner(
 	if started {
 		msg += ": work started"
 	}
+	// Per finding: a write queues every push its context carries.
+	if started && len(f.WorkItemURIs()) > 0 {
+		ctx = s.ticketSyncCtx(ctx, f.TenantID(), []shared.ID{f.ID()})
+	}
 	moveCtx := vulnerability.WithStatusTransition(ctx, vulnerability.StatusTransition{
 		Source: "auto_assign", Reason: reason, ActorType: "user", ActorID: assignerID.String(),
 		Message: msg,
 		Changes: map[string]any{"assigned_to": userID.String()},
 	})
 	if err := s.findingRepo.Update(moveCtx, f); err != nil {
-		s.logger.Warn("failed to assign finding", "finding_id", f.ID(), "error", err)
-		return false
+		return false, err
 	}
+	return started, nil
+}
 
-	result.Assigned++
-	if level == accesscontrol.AssigneeSecondary {
-		result.Secondary++
+// afterAssigned tells the people findings were given to.
+func (s *FindingActionsService) afterAssigned(ctx context.Context, assignerID string, given []*vulnerability.Finding) {
+	if s.statusEffects != nil && len(given) > 0 {
+		s.statusEffects.AfterAssigned(ctx, assignerID, given)
 	}
-	if started {
-		result.Started++
-	}
-	return true
+}
+
+// workStarted is the move assignToOwner makes when it starts work on f.
+func workStarted(f *vulnerability.Finding) vulnerability.StatusMove {
+	return vulnerability.StatusMove{FindingID: f.ID(), Old: vulnerability.FindingStatusConfirmed, New: vulnerability.FindingStatusInProgress}
+}
+
+// assigningStartsWork reports whether giving f to a person starts work on it.
+func (s *FindingActionsService) assigningStartsWork(ctx context.Context, cands []lc.Candidate, candsErr error, f *vulnerability.Finding, assigner shared.ID) bool {
+	return f.Status() == vulnerability.FindingStatusConfirmed && s.lifecycleLetsWorkStart(ctx, cands, candsErr, f, assigner)
 }
 
 // --- Validation helpers ---
@@ -1279,7 +1437,9 @@ func (s *FindingActionsService) FixAppliers(ctx context.Context, tenantID, userI
 	for _, f := range findings {
 		out[f.ID()] = s.canMarkFixApplied(userID, groupIDSet, findingGroupMap, owned, f)
 	}
-	s.addTaskOwners(ctx, tenantID, userID, findings, out)
+	if s.dataScope != nil && !s.dataScope.CallerOf(ctx).APIKey {
+		s.addTaskOwners(ctx, tenantID, userID, findings, out)
+	}
 	return out
 }
 
@@ -1287,13 +1447,13 @@ func (s *FindingActionsService) FixAppliers(ctx context.Context, tenantID, userI
 // is an active member of the team that owns, the live task holding the
 // finding. It is computed per call (nothing stored), so it ends when the
 // owner changes, the finding leaves the task, the task closes or the
-// membership ends. A lookup failure narrows, never widens; an API key never
-// qualifies (it is no person).
+// membership ends. A lookup failure narrows, never widens. The callers decide
+// which delegated credentials count as the person.
 func (s *FindingActionsService) addTaskOwners(ctx context.Context, tenantID, userID shared.ID, findings []*vulnerability.Finding, out map[shared.ID]bool) {
 	if s.dataScope == nil {
 		return
 	}
-	if c := s.dataScope.CallerOf(ctx); c.APIKey || (c.UserID != "" && c.UserID != userID.String()) {
+	if c := s.dataScope.CallerOf(ctx); c.UserID != "" && c.UserID != userID.String() {
 		return
 	}
 	var rest []shared.ID

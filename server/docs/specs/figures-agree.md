@@ -47,6 +47,12 @@ It is solved when one fixed set of findings gives one number on the three pages.
 - **R8.** Merging two findings leaves every past day as it was counted and never
   fails because of the recorded periods. An undo gives back what was there.
 
+- **R9.** The headline open count is the work: informational findings are counted
+  apart and held ones too, and the executive summary, its exports and the
+  assistant's tools give the same [open block](../architecture/dashboard-metrics.md#the-open-block).
+  Each of its figures equals the total of the list it stands for. A finding not
+  seen lately stays in the count.
+
 ## When two findings become one
 
 One finding remains (the survivor), the other is retired as its duplicate. Both
@@ -170,14 +176,25 @@ rows stay in the daily facts, each with its own days:
 
 - `GET /dashboard/executive-summary`: adds `open_change` (null when it cannot be
   told) and `crown_jewels_designated`.
+- `GET /dashboard/executive-summary?only=open`: `open` and `never_found` only,
+  counted by the same code for the same reader. The dashboard's card reads it.
+  The answer is kept 60 s, keyed by everything the count was read with, so two
+  readers share it only when their scope is the same.
 - `open_change_known_since` there, and `change_known_since` on a dashboard widget:
   the time from which the change is complete, only when the period began before it.
 - The CSV of the Executive summary has both as rows; empty when it cannot be told.
-- `GET /dashboard/risk-trend`: a point adds `open_rule_changed`.
+- `GET /dashboard/risk-trend`: a point adds `open_rule_changed`,
+  `findings_open_work` (null when unknown), `recounted` and `recounted_on`.
+  `open_rule` 3 stores the work apart and is not marked: `findings_open` counts
+  as under rule 2.
 - `flow.new_vs_fixed`: `totals` and `previous_totals` add `net`, `reopened`,
   `held` and `released`. `brief.weekly`: the change adds the chips `reopened`,
   `held`, `released` and `closed_otherwise`.
 - Dashboard: "3 fewer open: 6 found, 2 fixed, 7 closed another way".
+- Dashboard, Executive summary and Program health: the "Open findings" card, one
+  component ([console](../architecture/findings-work-views.md#console)).
+- Reports: the "Open findings" tile is the same work figure, with "Plus N
+  informational" under it.
 - Program health, under the chart: "Counted differently from (date): findings held
   for a check, benchmark checks and private program assets no longer count as open.
   Earlier days keep their count."
@@ -208,4 +225,6 @@ rows stay in the daily facts, each with its own days:
 | R2, R4, R6 | web `program-health-view.test.tsx`, `trend-points.test.ts` |
 | R7 | `TestChangeKnownSince`, `TestFiguresAgree_DB`, web `widget-view-items.test.tsx`, `program-health-view.test.tsx` |
 | R8 | `internal/infra/postgres` `TestMergedFindingsKeepTheirDays_DB`, `TestMergeTakesOverAnAcceptance_DB`, web `finding-activity-vi.test.ts`, `tests/integration` `TestLocationMerge_SkipsAndReopen` (`-down gives back the periods`), `TestFindingMergeCoversEveryFindingReference` |
+| R9 | `TestOpenFigures_EqualTheListsTheyLinkTo`, `TestExecutiveSummary_InformationalIsNotWork` |
+| R9 | web `open-findings-card.test.tsx`, `count-label.test.ts`, `page-request-informational.test.ts`, `trend-points.test.ts` |
 | R5 | web `insights/executive/__tests__/page.test.tsx` |

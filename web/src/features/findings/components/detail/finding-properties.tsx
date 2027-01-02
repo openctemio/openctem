@@ -27,6 +27,8 @@ import {
 import { maskedFindingLocation } from '@/features/findings/lib/finding-location'
 import { RelativeTime } from '@/features/shared/components/relative-time'
 import { isBreach, slaCountdown, slaCountdownText } from '@/features/sla/lib/sla'
+import { useNow } from '@/hooks/use-now'
+import { useOrgTimeZone } from '@/features/sla/lib/org-time-zone'
 import { cn } from '@/lib/utils'
 import type { FindingDetail } from '../../types'
 import type { FindingTriage } from '../../hooks/use-finding-triage'
@@ -40,7 +42,9 @@ import { useCanMutate } from '@/lib/permissions'
 import { TriageLockedNote } from '../triage-locked-note'
 import { AssigneeSelect } from '../assignee-select'
 import { FindingPeople } from './finding-people'
-import { FindingWhoDid } from './finding-who-did'
+import { FindingWhoDid, StepActor } from './finding-who-did'
+import { FindingLastChange } from '../finding-last-change'
+import { useUrlFilter } from '@/hooks/use-url-param'
 import { PriorityClassBadge } from '../priority-class-badge'
 import { findingAssetTypeLabel } from '../../lib/finding-asset-type'
 import { userTags } from '../../lib/finding-display'
@@ -53,11 +57,11 @@ import { formatDate as localeFormatDate } from '@/lib/app-locale'
 
 const CLOSED = new Set<string>(findingStatusesInCategory('closed'))
 
-function formatDate(iso: string | undefined, _locale: string): string {
+function formatDate(iso: string | undefined, _locale: string, timeZone?: string): string {
   if (!iso) return ''
   const d = new Date(iso)
   if (isNaN(d.getTime())) return ''
-  return localeFormatDate(d, { month: 'short', day: 'numeric', year: 'numeric' })
+  return localeFormatDate(d, { month: 'short', day: 'numeric', year: 'numeric', timeZone })
 }
 
 /** The date, and under it the time left or past due in the words of the findings list. */
@@ -74,13 +78,15 @@ export function SlaDue({
   kevCapped?: boolean
 }) {
   const { t, locale } = useTranslation()
+  const timeZone = useOrgTimeZone()
+  const now = useNow(60_000)
   if (!deadline)
     return <span className="text-muted-foreground">{t('findings.properties.noSla', 'No SLA')}</span>
-  const c = slaCountdown(deadline)
+  const c = slaCountdown(deadline, now, timeZone)
   const late = c?.overdue === true
   return (
     <span>
-      <span className="tabular-nums">{formatDate(deadline, locale)}</span>
+      <span className="tabular-nums">{formatDate(deadline, locale, timeZone)}</span>
       {c && !closed && (
         <span
           className={cn(
@@ -126,6 +132,21 @@ export function ClosedStateRow({ finding, status }: { finding: FindingDetail; st
     </span>
   ) : null
 
+  // Who closed it, as the server says; without that, only what the finding
+  // itself says of a machine.
+  const closedBy = finding.steps?.closed?.by
+  const fixedBy = finding.steps?.fix_reported?.by
+  const sameAsFix = closedBy?.kind === 'person' && !!closedBy.id && closedBy.id === fixedBy?.id
+  const who = closedBy ? (
+    <span className="block text-xs text-muted-foreground" data-slot="finding-closed-by">
+      <StepActor actor={closedBy} />
+      {sameAsFix && (
+        <span className="block">
+          {t('findings.whoDid.sameAsFix', 'Same person who reported the fix')}
+        </span>
+      )}
+    </span>
+  ) : null
   if (status === 'accepted') {
     const until = formatDate(finding.acceptanceExpiresAt, locale)
     return (
@@ -141,6 +162,7 @@ export function ClosedStateRow({ finding, status }: { finding: FindingDetail; st
             </span>
           )}
           {on}
+          {who}
           {note}
         </span>
       </PropertyRow>
@@ -164,6 +186,7 @@ export function ClosedStateRow({ finding, status }: { finding: FindingDetail; st
             </span>
           )}
           {on}
+          {who}
         </span>
       </PropertyRow>
     )
@@ -190,7 +213,8 @@ export function ClosedStateRow({ finding, status }: { finding: FindingDetail; st
         <span className="tabular-nums">
           {closedOn || <span className="text-muted-foreground">-</span>}
         </span>
-        {automatic && (
+        {who}
+        {!who && automatic && (
           <span className="block text-xs break-words text-muted-foreground">{automatic}</span>
         )}
         {note}
@@ -225,6 +249,8 @@ export function FindingProperties({
   // Re-scoring needs findings:severity, which a remediation owner may lack.
   const canRescore = useCanMutate('PATCH /api/v1/findings/{id}/severity')
   const canAssign = useCanMutate('POST /api/v1/findings/{id}/assign')
+  // The activity panel of the finding page (`?activity=open`).
+  const [, setActivity] = useUrlFilter('activity', '')
   const asset = finding.assets[0]
   const crit = asset?.criticality
   // Where on the asset: the port, URL path or file:line (masked like the list).
@@ -259,6 +285,8 @@ export function FindingProperties({
       ].filter((part): part is string => Boolean(part))
     : []
   const closed = CLOSED.has(triage.status)
+  // A campaign's finding has no last change to show: its history is the campaign's.
+  const showLastChange = finding.source !== 'pentest'
   // A line of words under the status: whose turn it is, or why it is locked.
   const statusHasNote = locked || isFindingTurn(finding.turn)
   // People's labels only; scanner artefacts (tool, file, type) are noise here.
@@ -396,7 +424,26 @@ export function FindingProperties({
         showReviewer={finding.source !== 'pentest'}
         reviewer={finding.reviewer}
       />
-      <FindingWhoDid triage={finding.triage} historyLink={!hideTriage} />
+      <FindingWhoDid triage={finding.triage} steps={finding.steps} historyLink={!hideTriage} />
+
+      {(showLastChange || finding.lastSeenAt) && (
+        <PropertyGroup>
+          {showLastChange && (
+            <PropertyRow label={t('findings.properties.lastChange', 'Last change')} top>
+              <FindingLastChange
+                size="full"
+                change={finding.lastChange}
+                onOpen={hideTriage ? undefined : () => setActivity('open')}
+              />
+            </PropertyRow>
+          )}
+          {finding.lastSeenAt && (
+            <PropertyRow label={t('findings.properties.lastSeen', 'Last seen')}>
+              <RelativeTime date={finding.lastSeenAt} past />
+            </PropertyRow>
+          )}
+        </PropertyGroup>
+      )}
 
       {/* Phone: the state rows stay visible, the rest is one tap away. */}
       <PropertyFold
@@ -464,20 +511,25 @@ export function FindingProperties({
               </span>
             </span>
           </PropertyRow>
-          {finding.lastSeenAt &&
-            finding.lastSeenAt.slice(0, 10) !== finding.discoveredAt.slice(0, 10) && (
-              <PropertyRow label={t('findings.properties.lastSeen', 'Last seen')}>
-                <span className="tabular-nums" title={finding.lastSeenAt}>
-                  {formatDate(finding.lastSeenAt, locale)}
-                </span>
-              </PropertyRow>
-            )}
           {(finding.occurrenceCount ?? 0) > 1 && (
             <PropertyRow label={t('findings.properties.seenIn', 'Seen in')}>
               <span className="tabular-nums">
                 {t('findings.properties.scansCount', '{count} scans', {
                   count: finding.occurrenceCount ?? 0,
                 })}
+              </span>
+            </PropertyRow>
+          )}
+          {(finding.seenAgainCount ?? 0) > 0 && (
+            <PropertyRow
+              label={t('findings.properties.seenAgainAfterClose', 'Seen again after closing')}
+            >
+              <span className="tabular-nums" data-testid="seen-again-after-close">
+                {t(
+                  'findings.properties.seenAgainTimes',
+                  '{count, plural, one {# time} other {# times}}',
+                  { count: finding.seenAgainCount ?? 0 }
+                )}
               </span>
             </PropertyRow>
           )}
@@ -516,7 +568,10 @@ export function FindingProperties({
           {finding.observation === 'stale' && (
             <PropertyRow label={t('findings.properties.observation', 'Observation')}>
               <span>
-                {t('findings.observation.stale', 'Stale: not reported lately, not fixed')}
+                {t(
+                  'findings.observation.stale',
+                  'Not seen in recent scans. This does not mean it is fixed'
+                )}
               </span>
             </PropertyRow>
           )}

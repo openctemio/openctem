@@ -7,10 +7,12 @@ import { EmptyDue } from '@/features/shared/components/empty-due'
 import { TonePill } from '@/features/shared/components/tone-pill'
 import { StatusChip } from '@/features/shared/components/status-chip'
 import { ProgressCell } from '@/features/shared/components/progress-cell'
+import { ClampedText } from '@/features/shared/components/clamped-text'
+import { nameOrUntitled } from '@/lib/display-name'
 import Link from '@/components/link'
 import { cn } from '@/lib/utils'
 import { useRemediationCampaign } from '@/features/remediation/api/use-remediation-campaigns'
-import type { RemediationTask, TaskState } from '../api/types'
+import type { RemediationTask, TaskPlaceInfo, TaskState } from '../api/types'
 import { DEADLINE_TONE, deadlineStatus, progressParts } from '../lib/hub'
 import { formatDate } from '@/lib/app-locale'
 
@@ -163,4 +165,80 @@ export function TaskCampaignLink({
   )
   if (inline) return <span className="min-w-0 text-sm">{link}</span>
   return <p className="mt-1 text-xs">{link}</p>
+}
+
+/**
+ * Where a task is, on one line: `payments-api, src/auth/token.ts:42`. A long
+ * path is cut before its file name, so the file and line are always readable.
+ */
+export function TaskPlace({ place, className }: { place?: TaskPlaceInfo; className?: string }) {
+  const { t } = useTranslation()
+  if (!place) return null
+  const name = nameOrUntitled(place.asset_name, t)
+  let head = name
+  let dir = ''
+  let file = ''
+  if (place.assets > 1) {
+    head = t('remediationHub.place.moreAssets', undefined, { name, count: place.assets - 1 })
+  } else if (place.files > 1) {
+    head = t('remediationHub.place.files', undefined, { name, count: place.files })
+  } else if (place.file_path) {
+    const cut = place.file_path.lastIndexOf('/') + 1
+    head = `${name}, `
+    dir = place.file_path.slice(0, cut)
+    file = place.file_path.slice(cut) + (place.line ? `:${place.line}` : '')
+  }
+  return (
+    <div
+      className={cn(
+        'text-muted-foreground flex min-w-0 flex-wrap items-center gap-x-2 text-xs',
+        className
+      )}
+    >
+      <span
+        // name-row-ok: one path, cut before its file name, so the end stays readable
+        data-slot="task-place"
+        data-cut-tooltip
+        className="flex max-w-full min-w-0 whitespace-pre [unicode-bidi:isolate]"
+        title={head + dir + file}
+      >
+        {/* The folders give way first: the repository and the file tell rows apart. */}
+        <span className={cn('min-w-0 truncate', file && 'me-1')}>{head}</span>
+        {dir && <span className="min-w-0 shrink-[999] truncate">{dir}</span>}
+        {file && (
+          <span data-slot="task-place-file" className="max-w-full shrink-0 truncate">
+            {file}
+          </span>
+        )}
+      </span>
+      {place.sample_key && <span className="shrink-0">{t('remediationHub.place.sampleKey')}</span>}
+    </div>
+  )
+}
+
+/** The second line of a task row: where it is, or else the fix's own name. */
+export function TaskSubline({
+  task,
+}: {
+  task: Pick<RemediationTask, 'place' | 'title' | 'action_title'>
+}) {
+  if (task.place) return <TaskPlace place={task.place} />
+  if (!task.action_title || task.action_title === task.title) return null
+  return <div className="text-muted-foreground truncate text-xs">{task.action_title}</div>
+}
+
+/** What the people on a task wrote about it: plain text, four lines then "Show more". */
+export function TaskDescription({ text, className }: { text?: string; className?: string }) {
+  if (!text?.trim()) return null
+  return (
+    <ClampedText
+      as="div"
+      lines={4}
+      keepLines
+      anywhere
+      className={cn('text-muted-foreground text-sm', className)}
+    >
+      {text}
+    </ClampedText>
+  )
 }

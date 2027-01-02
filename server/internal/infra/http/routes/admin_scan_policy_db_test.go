@@ -55,12 +55,12 @@ func TestAdminScanPolicy_Routes_DB(t *testing.T) {
 	// The route spent the code of the request refused for its reason.
 	root.resetReplayGuard()
 	if code, body := root.do(http.MethodPut, "/api/v1/admin/settings/scan-approval-policy",
-		map[string]any{"policy": "off", "reason": "lab deployment", "version": 0, "totp_code": root.freshCode(true)}, true); code != http.StatusOK || !jsonHas(body, "policy", "off") {
-		t.Fatalf("set default: %d %s", code, body)
+		map[string]any{"policy": "off", "reason": "lab deployment", "version": 0, "totp_code": root.freshCode(true)}, true); code != http.StatusOK || !jsonHas(body, "policy", "tenant_controlled") {
+		t.Fatalf("an older client's off must be taken as the organization decides: %d %s", code, body)
 	}
 	root.resetReplayGuard()
 	path := "/api/v1/admin/tenants/" + org + "/scan-approval-policy"
-	if code, body := root.do(http.MethodGet, path, nil, true); code != http.StatusOK || !jsonHas(body, "policy", "off") || !jsonHas(body, "source", "platform_default") || !jsonHas(body, "effective_mode", "off") {
+	if code, body := root.do(http.MethodGet, path, nil, true); code != http.StatusOK || !jsonHas(body, "policy", "tenant_controlled") || !jsonHas(body, "source", "platform_default") || !jsonHas(body, "effective_mode", "off") {
 		t.Fatalf("org follows the default: %d %s", code, body)
 	}
 	if code, body := root.do(http.MethodPut, path,

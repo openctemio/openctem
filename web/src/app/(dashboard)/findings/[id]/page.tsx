@@ -78,8 +78,11 @@ import {
   FindingApprovalBand,
   FindingDecisionReviewBand,
   FindingExceptionBand,
+  FindingCloseBand,
   FindingKeptOpenBand,
+  FindingNotSeenBand,
   FindingOutOfScopeBand,
+  FindingHeldBand,
   FindingFixCard,
   FindingHeader,
   FindingProperties,
@@ -366,10 +369,17 @@ export default function FindingDetailPage() {
                 className="flex min-w-0 flex-col gap-3 empty:hidden max-xl:order-1"
               >
                 <FindingOutOfScopeBand finding={finding} />
+                <FindingHeldBand finding={finding} />
                 <FindingExceptionBand finding={finding} />
                 <FindingApprovalBand findingId={finding.id} onDecided={() => mutateFinding()} />
                 <FindingDecisionReviewBand findingId={finding.id} onKept={() => mutateFinding()} />
+                <FindingCloseBand
+                  findingId={finding.id}
+                  status={finding.status}
+                  onDecided={() => mutateFinding()}
+                />
                 <FindingKeptOpenBand findingId={finding.id} onEnded={() => mutateFinding()} />
+                <FindingNotSeenBand finding={finding} />
                 {slaLate && <FindingSlaLateBand finding={finding} />}
                 <FindingTaskBand findingId={finding.id} />
               </div>

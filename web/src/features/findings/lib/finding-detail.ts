@@ -315,6 +315,12 @@ export function toFindingDetail(api: ApiFinding): FindingDetail {
       decision: api.triage_decision,
       via: api.triage_via,
     },
+    steps: {
+      fix_reported: api.fix_reported,
+      retest: api.retest,
+      approval: api.approval,
+      closed: api.closed,
+    },
     acceptanceExpiresAt: api.acceptance_expires_at,
     closureReason: api.closure_reason,
     closeNote: api.resolution || undefined,
@@ -347,6 +353,9 @@ export function toFindingDetail(api: ApiFinding): FindingDetail {
     isInKev: api.is_in_kev || !!v?.cisa_kev,
     branchOnly: api.branch_only || false,
     assetOutOfScope: api.asset_out_of_scope || false,
+    seenAgainCount: api.seen_again_count,
+    verificationState: api.verification_state,
+    holdReasons: api.hold_reasons,
     approvalShort: api.approval_short && {
       ruleName: api.approval_short.rule_name,
       has: api.approval_short.has,
@@ -399,6 +408,7 @@ export function toFindingDetail(api: ApiFinding): FindingDetail {
     duplicateCount: api.duplicate_count,
     duplicatesMarked: api.duplicates_marked,
     lastSeenAt: api.last_seen_at,
+    lastChange: api.last_change,
     correlationId: api.correlation_id,
 
     stacks: api.stacks,

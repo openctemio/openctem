@@ -286,7 +286,7 @@ Settings, "Outside AI apps (MCP)" (owner or administrator, with step-up):
 | `enabled` | on | off: every MCP request of the organization is refused and no consent can be given |
 | `clients` | `verified` | `verified`: only pre-registered clients and metadata documents whose host is in `client_hosts`; `any`: any client, unverified ones marked |
 | `client_hosts` | platform default list | host names allowed for metadata documents |
-| `scopes` | every scope (amended 2026-12-17; it was the read scopes) | the scopes the organization's users may grant; a list narrows it |
+| `scopes` | every scope (amended 2026-12-17; it was the read scopes) | the scopes the organization's users may grant; a list narrows it. A listed scope also allows the narrower ones inside it (amended 2026-12-30): `mcp:read` every reading scope, `mcp:work` commenting and proposing, `mcp:write` those, `mcp:work`, `mcp:findings.work` and pentest drafts |
 | `api_keys` | on | off: `oct_` keys are refused on the MCP endpoint (still usable on the REST API) |
 | `refresh_days` | 90 | absolute refresh lifetime, 1–90 |
 | `require_dpop` | off | on: token requests without DPoP are refused |
@@ -368,12 +368,14 @@ AI egress policy; pentest findings are refused (they are reviewed in their
 campaign). The tool then files the normal approval request **in the
 person's name**, with `requested_via` set to the AI application's name:
 
-- the request is an automation's (never decided alone, whatever the
-  organization's false-positive or risk acceptance level);
-- the four-eyes rule refuses the requester as approver, so neither the
-  person nor their agent can approve it; the solo self-approval refuses it
-  too; the person can reject it and act in the web console under the normal
-  rules;
+- filing decides nothing, and the agent never decides a request;
+- where the organization asks for a second person, the four-eyes rule refuses
+  the requester as approver; where one person may decide, the person may settle
+  their own pending request in the console;
+- a person's own decision is applied where the console would apply it at
+  once, as a status change: without a question unless the person or the
+  organization asked for one
+  ([mcp-authorization.md](../architecture/mcp-authorization.md#deciding-through-a-connection));
 - the approval policy (tier, approvers, acceptance cap) applies unchanged;
   one pending request per finding;
 - the approval inbox marks it "Proposed by AI application" with the application's
@@ -397,17 +399,21 @@ any text field are refused; request/response pairs are capped (10 pairs,
 bodies 32,000 characters).
 
 Threats this answers: content the agent reads (finding text, scanner output,
-target responses) steering it to hide a real risk. The agent can at most
-file a request that a different person reads, marked as written by an AI.
+target responses) steering it to hide a real risk. A connection that may only
+propose can at most file a request marked as written by an AI. One that the
+person allowed to work on findings can apply what that person may decide alone:
+the finding's history and the audit log name the person and the application, the
+decision can be undone, and asking first can be switched on by the person or the
+organization.
 
 ## 10b. Scope check tool
 
 `check_scope` lets an outside AI client ask "may I test this target at this intensity?" before it acts. It reads; it never changes a scope, and no tool of this server widens one (widening stays with people: approvals, step-up, audit).
 
 - **Input.** `target` (domain, IP, CIDR or URL), optional `intensity` (`passive`, `active` default, `intrusive`), optional `program_id` for a target only a bug-bounty program rule covers.
-- **Answer.** The one scope authority a scan asks (`scopeauth`), so the answer matches a scan's: `allowed` (with the kind and id of the covering entry), `passive_only` (covered, but not at that intensity) or `refused`, with reason codes and a hint for the person. A refusal is worded as the platform's decision and says variations are refused too.
+- **Answer.** The scope authority a scan asks (`scopeauth`), then the scan's own scope check (the dry run behind `POST /scope/check`): what that check refuses for the organization (an excluded target, an asset rejected as not ours, a target it does not accept) is `refused` with its code. A target no entry covers and nothing forbids is `refused` with `not_decided`, although a scan from the organization's own sensor may test it. It does not ask which assets the person may act on, which a scan they start also asks. The answer is `allowed` (with the kind and id of the covering entry), `passive_only` (covered, but not at that intensity) or `refused`, with reason codes and a hint for the person. A refusal is worded as the platform's decision and says variations are refused too.
 - **Never echoed.** Deny-list contents, scope patterns and entries other than the covering one. The platform deny list answers with a reason code only.
-- **Fails closed.** Any lookup error (scope entries, verified domains, program exclusions or memberships) answers `refused` with `scope_lookup_failed`.
+- **Fails closed.** Any lookup error (scope entries, verified domains, program exclusions or memberships, the scan's scope check) answers `refused` with `scope_lookup_failed`.
 - **Program-only targets.** A target covered only by program rules is allowed only when `program_id` names a program the caller belongs to whose in-effect rule covers it (program exclusions applied). The entries of a private program the caller does not belong to do not count at all: the answer is the one for a target nothing covers, so it does not tell that the program exists or what it covers. `POST /scope/check` answers in the same way.
 - **Tenant and permission.** The tenant comes from the connection. The scope `mcp:scope.read` stands for `attack_surface:scope:read`, the permission of the REST route that lists scope entries, which discloses more than this tool. Another tenant's entries never match.
 - **Abuse.** A rate limit per connection (30 a minute, burst 10; per API replica) stops scope enumeration by brute force; a limited call answers `refused` with `rate_limited` and `retry_after_seconds`. Every call is audited with the target stored as a digest, never in clear.
@@ -441,7 +447,7 @@ file a request that a different person reads, marked as written by an AI.
 | # | Decision |
 |---|---|
 | MA1 | The API is the authorization server; issuer = `APP_URL`; an `oauth` gateway plane. |
-| MA2 | One resource, `${APP_URL}/api/v1/mcp`; the organization is chosen at consent, not in the URL. |
+| MA2 | One resource, `${APP_URL}/api/v1/mcp`; the organization is chosen at consent, not in the URL. Amended 2026-12-31: each organization also has its own resource, `${APP_URL}/api/v1/mcp/o/<id>`, so that one client can hold several organizations side by side ([mcp-authorization.md](../architecture/mcp-authorization.md#identifiers)). |
 | MA3 | Grant types: `authorization_code` and `refresh_token`; amended 2026-11-01: plus the device authorization grant (§6a, MA27). |
 | MA4 | The person authenticates with the existing sign-in; the organization's SSO and MFA rules apply through the normal organization switch. |
 | MA5 | Consent on every authorization; `prompt=none` refused. |
@@ -465,7 +471,7 @@ file a request that a different person reads, marked as written by an AI.
 | MA23 | Connected applications for users, organization administrators and platform administrators. |
 | MA24 | Tables for clients, authorization requests, grants and tokens; cascades and purge. |
 | MA25 | A connection reads what its person may read now, at every call (amended 2026-12-30; replaces the narrow default and the opt-in of 2026-10). Approval by a person who reads all data needs a fresh step-up; older connections widen only by their person; `oct_` keys read their person's own scope (§7a). |
-| MA26 | Proposal tools (§10a): requests filed in the person's name, decided by another person; never decided by the person or their agent; no per-call confirmation. |
+| MA26 | Proposal tools (§10a): requests filed in the person's name, never decided by the agent; no per-call confirmation for filing. Changed for a person's own decision: where one person may decide, `propose_finding_status` applies it, at once unless asking is on (`specs/ai-acts.md` R11d). |
 | MA27 | Device authorization grant for terminals (§6a): registered clients only (platform `octc_terminal`, organization clients); typed user code, no `verification_uri_complete`; 10-minute codes; attempts limited per address and per person; same consent page with the requesting address and user agent and a warning; step-up; never full data access; `flow` on the grant; organization switch `device_flow_disabled` that also stops existing terminal connections. |
 
 ## 14. Implementation

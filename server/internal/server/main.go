@@ -20,6 +20,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/tenant"
 	"github.com/openctemio/openctem/server/internal/config"
 	"github.com/openctemio/openctem/server/internal/extensionhost"
+	"github.com/openctemio/openctem/server/internal/infra/dbtrace"
 	"github.com/openctemio/openctem/server/internal/infra/http"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/internal/infra/http/routes"
@@ -161,8 +162,12 @@ func run() int {
 	// The keys the build's extensions declared are read (by them): the
 	// environment check must not report them as set but unread.
 	cfg, err := config.LoadWithExtensionKeys(buildExtensions.ConfigKeys())
+	// A setting of a feature that left the core must not be lost unnoticed:
+	// the server refuses to start unless an extension of this build provides
+	// it, and -check-config reports the same.
+	removed := buildExtensions.CheckRemovedSettings(os.Getenv)
 	if *checkConfig {
-		return reportConfigCheck(os.Stdout, os.Stderr, cfg, err, os.Environ())
+		return reportConfigCheck(os.Stdout, os.Stderr, cfg, errors.Join(err, removed), os.Environ())
 	}
 	if err != nil {
 		log := logger.NewDefault()
@@ -170,10 +175,8 @@ func run() int {
 		return 1
 	}
 
-	// A setting of a feature that left the core must not be lost unnoticed:
-	// refuse to start unless an extension of this build provides it.
-	if err := buildExtensions.CheckRemovedSettings(os.Getenv); err != nil {
-		logger.NewDefault().Error("refusing to start", "error", err)
+	if removed != nil {
+		logger.NewDefault().Error("refusing to start", "error", removed)
 		return 1
 	}
 
@@ -217,6 +220,9 @@ func run() int {
 		log.Info("outbound requests go through a proxy from the server environment until the console setting is saved",
 			"routes", strings.Join(routed, ","))
 	}
+	for _, w := range httpsec.EnvironmentWarnings() {
+		log.Warn("proxy setting of the server environment", "variable", w.Variable, "entry", w.Entry, "reason", w.Reason)
+	}
 	if cidrs := httpsec.AllowedPrivateCIDRs(); len(cidrs) > 0 {
 		log.Warn("outbound requests may reach these private ranges for every tenant ("+httpsec.EnvAllowPrivateCIDRs+")",
 			"cidrs", strings.Join(cidrs, ","))
@@ -229,7 +235,9 @@ func run() int {
 	// ==========================================================================
 	// Infrastructure
 	// ==========================================================================
-	db, err := postgres.New(&cfg.Database)
+	// Slow database calls, of every pool, share one limit on log lines.
+	slowCalls := postgres.WithTracer(dbtrace.NewTracer(log, time.Duration(cfg.Log.SlowDBCallMillis)*time.Millisecond))
+	db, err := postgres.New(&cfg.Database, slowCalls)
 	if err != nil {
 		log.Error("failed to connect to database", "error", err)
 		return 1
@@ -244,7 +252,7 @@ func run() int {
 	// administrator or a console session.
 	adminDB := db
 	if acfg := cfg.Database.AdminConfig(); acfg != nil {
-		adminDB, err = postgres.New(acfg)
+		adminDB, err = postgres.New(acfg, slowCalls)
 		if err != nil {
 			log.Error("failed to connect to the database as DB_ADMIN_USER", "error", err)
 			return 1
@@ -255,7 +263,7 @@ func run() int {
 	// Ingest writes (assets, findings, components, branches) go through
 	// their own pool (DB_INGEST_MAX_CONNS): a burst of uploads cannot take
 	// the connections the API's requests need.
-	ingestDB, err := postgres.New(cfg.Database.IngestConfig())
+	ingestDB, err := postgres.New(cfg.Database.IngestConfig(), slowCalls)
 	if err != nil {
 		log.Error("failed to open the ingest database pool", "error", err)
 		return 1
@@ -385,6 +393,7 @@ func run() int {
 	// changed) go to the user through the system SMTP server.
 	if services.Auth != nil && services.Email != nil {
 		services.Auth.SetSecurityNotifier(services.Email)
+		services.Auth.SetSetupCodeMailer(services.Email)
 	}
 	// A social sign-in method linked or unlinked is told to the account's
 	// mailbox.
@@ -507,6 +516,7 @@ func run() int {
 	}
 	wireSignupEvents(services, repos, redisClient, log)
 	wireRefusedSignIns(services, db, cfg, log)
+	wireSignInDrafts(services, db, log)
 
 	// ==========================================================================
 	// Handlers
@@ -804,6 +814,10 @@ func run() int {
 	if services.Sensor != nil && servesTenant {
 		go services.Sensor.LoadManifestRechecks(ctx)
 	}
+	// Sends the queued new-asset notices; any server copy may send them.
+	if services.AssetDiscoveryNotifier != nil && servesTenant {
+		services.AssetDiscoveryNotifier.Start(ctx)
+	}
 	internalAPI, err := startInternalAPI(cfg, repos, services, redisClient, log)
 	if err != nil {
 		log.Error("internal API not started", "error", err)
@@ -837,8 +851,7 @@ func run() int {
 		workers.Stop(log)
 	}
 
-	// Flush any buffered new-internet-facing-asset summary so a graceful
-	// restart does not drop it (the DB is still open here).
+	// Queued new-asset notices stay in the database for the next sweep.
 	if services.AssetDiscoveryNotifier != nil {
 		services.AssetDiscoveryNotifier.Stop()
 	}

@@ -31,6 +31,7 @@ import type {
   SensorConfigReport,
   SensorCoreAddressesResponse,
   SensorHeartbeatHistoryResponse,
+  SensorPosition,
   SensorProduct,
   SensorSdkStatus,
 } from './sensor-types'
@@ -530,47 +531,38 @@ export function useUpdateSensor(sensorId: string) {
   )
 }
 
+/** Say where a sensor stands (sensors:write; audited by the API). */
+export function setSensorPosition(sensorId: string, position: SensorPosition): Promise<Sensor> {
+  return put<Sensor>(sensorEndpoints.position(sensorId), { position })
+}
+
 /**
- * Delete a sensor
+ * Delete a removed sensor for good. `require_removed` makes the API refuse a
+ * sensor that is still in use.
  */
-export function useDeleteSensor() {
+export function useDeleteRemovedSensor() {
   const { currentTenant } = useTenant()
 
   return useSWRMutation(
     currentTenant ? 'sensor-delete' : null,
     async (_key: string, { arg: sensorId }: { arg: string }) => {
-      return del<void>(sensorEndpoints.delete(sensorId))
+      return del<void>(`${sensorEndpoints.delete(sensorId)}?require_removed=true`)
     }
   )
 }
 
-/**
- * Delete multiple sensors (bulk delete)
- */
-export function useBulkDeleteSensors() {
+/** The removed sensors: the fleet read leaves them out. */
+export function useRemovedSensors(enabled = true) {
   const { currentTenant } = useTenant()
+  const filters: SensorListFilters = { status: 'revoked', per_page: SENSOR_PAGE_SIZE }
 
-  return useSWRMutation(
-    currentTenant ? 'bulk-delete-sensors' : null,
-    async (_key: string, { arg: sensorIds }: { arg: string[] }) => {
-      // Delete sensors sequentially to avoid overwhelming the server
-      const results: { id: string; success: boolean; error?: string }[] = []
-
-      for (const id of sensorIds) {
-        try {
-          await del<void>(sensorEndpoints.delete(id))
-          results.push({ id, success: true })
-        } catch (error) {
-          results.push({
-            id,
-            success: false,
-            error: error instanceof Error ? error.message : 'Unknown error',
-          })
-        }
-      }
-
-      return results
-    }
+  return useSWR<SensorListResponse>(
+    currentTenant && enabled ? sensorEndpoints.list(filters) : null,
+    () =>
+      fetchAllSensorPages((page) =>
+        get<SensorListResponse>(sensorEndpoints.list({ ...filters, page }))
+      ),
+    { ...defaultConfig, onError: silentOnError }
   )
 }
 
@@ -608,16 +600,33 @@ export function useActivateSensor() {
   )
 }
 
-/**
- * Deactivate a sensor (set status to disabled)
- */
-export function useDeactivateSensor() {
+/** What a pause says: when it ends (ISO time, absent: until resumed) and why. */
+export interface PauseSensorArg {
+  id: string
+  until?: string
+  reason?: string
+}
+
+/** Pause a sensor: no new job, running jobs finish. */
+export function usePauseSensor() {
   const { currentTenant } = useTenant()
 
   return useSWRMutation(
-    currentTenant ? 'sensor-deactivate' : null,
+    currentTenant ? 'sensor-pause' : null,
+    async (_key: string, { arg: { id, ...body } }: { arg: PauseSensorArg }) => {
+      return post<Sensor>(sensorEndpoints.pause(id), body)
+    }
+  )
+}
+
+/** Let a paused sensor take jobs again. */
+export function useResumeSensor() {
+  const { currentTenant } = useTenant()
+
+  return useSWRMutation(
+    currentTenant ? 'sensor-resume' : null,
     async (_key: string, { arg: sensorId }: { arg: string }) => {
-      return post<Sensor>(sensorEndpoints.deactivate(sensorId), {})
+      return post<Sensor>(sensorEndpoints.resume(sensorId), {})
     }
   )
 }

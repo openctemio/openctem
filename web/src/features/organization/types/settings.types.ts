@@ -17,6 +17,8 @@ import type {
 export interface GeneralSettings {
   timezone: string
   language: string
+  /** The language the organization chose, absent when it chose none. */
+  write_language?: string
   industry: string
   website: string
 }
@@ -65,10 +67,16 @@ export interface SecuritySettings {
   allow_sensor_custom_templates?: boolean
   /** High-risk automations and AI knowledge wait for a second person (off by default). */
   high_risk_second_approver?: boolean
+  /** Turned off, still on until this time. Only the platform writes it. */
+  high_risk_second_approver_off_at?: string
   /** api RFC-060 §4.1: the User-Agent of the organization's scan tools ('' none). */
   tool_http_user_agent?: string
   /** api RFC-060 §4.1: refuse scan tools that skip TLS verification. */
   forbid_tool_insecure_tls?: boolean
+  /** Scans may check whether a key found in source code still works (off by default). */
+  check_leaked_keys?: boolean
+  /** The server forbids that check for every organization (read only). */
+  leaked_key_check_forbidden?: boolean
   /** Scan identification headers of the organization (free names and values). */
   tool_http_headers?: IdentHeader[]
   /** A User-Agent rotation list instead of tool_http_user_agent (at most 200). */
@@ -173,6 +181,7 @@ export interface UpdateSecuritySettingsInput {
   high_risk_second_approver?: boolean
   tool_http_user_agent?: string
   forbid_tool_insecure_tls?: boolean
+  check_leaked_keys?: boolean
   /** Replaces the organization's scan identification headers. */
   tool_http_headers?: IdentHeader[]
   /** Replaces the rotation list ([] none). */
@@ -467,11 +476,17 @@ export const VALID_TIMEZONES = [
 
 export const VALID_LANGUAGES = [
   { value: 'en', label: 'English' },
-  { value: 'vi', label: 'Tieng Viet' },
-  { value: 'ja', label: 'Japanese' },
-  { value: 'ko', label: 'Korean' },
-  { value: 'zh', label: 'Chinese' },
+  { value: 'vi', label: 'Tiếng Việt' },
+  { value: 'ja', label: '日本語' },
+  { value: 'ko', label: '한국어' },
+  { value: 'zh', label: '中文' },
 ] as const
+
+/**
+ * The languages the field offers: those the interface and the mail are written
+ * in. A stored one outside this list is still shown by its name.
+ */
+export const OFFERED_LANGUAGES = ['en', 'vi'] as const
 
 export const VALID_INDUSTRIES = [
   { value: 'technology', label: 'Technology' },

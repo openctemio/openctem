@@ -203,6 +203,12 @@ func (p *ComponentProcessor) ProcessBatch(
 		if err != nil {
 			p.logger.Warn("failed to write packages", "asset_id", assetID.String(), "error", sanitizeIngestLogField(err.Error()))
 			output.Errors = append(output.Errors, "packages: "+err.Error())
+			if noteRetryable(output, err) {
+				// The report runs again. The lists already written will not
+				// read as changed then, so say so now.
+				p.softwareChanged(tenantID, changed)
+				return err
+			}
 			continue
 		}
 		output.ComponentsCreated += res.Versions
@@ -222,15 +228,19 @@ func (p *ComponentProcessor) ProcessBatch(
 		output.PackagesNote = strings.TrimSpace(output.PackagesNote + " " + fmt.Sprintf(packagesOlderNote,
 			older.KnownListAt.Format("2006-01-02 15:04 MST"), older.OlderLists))
 	}
-	if p.sink != nil && len(changed) > 0 {
-		p.sink.SoftwareChanged(tenantID, changed)
-	}
+	p.softwareChanged(tenantID, changed)
 	if p.license != nil {
 		if _, err := p.license.EvaluateAssets(ctx, tenantID, order); err != nil {
 			p.logger.Warn("license policy evaluation failed", "tenant_id", tenantID.String(), "error", sanitizeIngestLogField(err.Error()))
 		}
 	}
 	return nil
+}
+
+func (p *ComponentProcessor) softwareChanged(tenantID shared.ID, assetIDs []shared.ID) {
+	if p.sink != nil && len(assetIDs) > 0 {
+		p.sink.SoftwareChanged(tenantID, assetIDs)
+	}
 }
 
 // PackagesChanged reports whether a package write linked, removed or

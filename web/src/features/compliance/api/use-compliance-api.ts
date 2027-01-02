@@ -70,6 +70,8 @@ export interface ComplianceControlApi {
   parent_control_id?: string
   sort_order: number
   created_at: string
+  /** Open mapped findings; absent without the permission to see them. */
+  finding_count?: number
 }
 
 export interface ComplianceAssessmentApi {
@@ -81,7 +83,7 @@ export interface ComplianceAssessmentApi {
   owner?: string
   notes?: string
   evidence_count: number
-  finding_count: number
+  finding_count?: number
   assessed_by?: string
   assessed_at?: string
   due_date?: string
@@ -176,7 +178,8 @@ export function useUpdateAssessment(controlId: string) {
         arg: {
           framework_id: string
           status: ControlStatus
-          priority?: Priority
+          /** Empty clears the stored value; left out keeps it. */
+          priority?: Priority | ''
           owner?: string
           notes?: string
           due_date?: string

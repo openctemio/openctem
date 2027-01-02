@@ -114,6 +114,7 @@ type v2JobResult struct {
 // last attempt the report is marked failed so the sensor sees it and may
 // re-send.
 func (p *V2JobProcessor) Process(ctx context.Context, job *ingestjob.Job) ([]byte, error) {
+	ctx = WithQueueJob(ctx, job.ID().String())
 	seg := job.V2()
 	if seg == nil {
 		return nil, errors.New("v2 processor: job has no v2 binding")
@@ -164,7 +165,9 @@ func (p *V2JobProcessor) Process(ctx context.Context, job *ingestjob.Job) ([]byt
 			return nil, err
 		}
 		if reason != "" {
-			p.service.dropQueuedReport(ctx, rep, reason)
+			if err := p.service.dropQueuedReport(ctx, rep, reason); err != nil {
+				return nil, err
+			}
 			if err := p.reports.MarkFailed(ctx, rep.ID, p.failure(ingestreport.FailRunNotCurrent)); err != nil {
 				return nil, fmt.Errorf("v2 processor: fail a late report: %w", err)
 			}
@@ -309,6 +312,7 @@ func (p *V2JobProcessor) finalize(ctx context.Context, rep *ingestreport.Report,
 	}
 	prov := p.provenance(claimed, -1, nil, sharedSensor)
 	prov.Late = late
+	finishCtx := ctx
 	res := p.service.CommitV2Report(ctx, prov, header, claimed.TouchedAssetIDs, p.guard)
 	if late == nil {
 		// A complete report of a trusted collector: the assets its source
@@ -316,9 +320,9 @@ func (p *V2JobProcessor) finalize(ctx context.Context, rep *ingestreport.Report,
 		// is observations only: it never marks anything unseen.
 		p.service.sweepCollectorReport(ctx, claimed, header, p.guard)
 	} else {
-		p.service.auditLateApplied(ctx, claimed, late)
+		finishCtx = p.service.auditLateApplied(ctx, claimed, late)
 	}
-	if err := p.reports.Finish(ctx, claimed.ID, protov2.StateCompleted, res.AutoResolved, res.AutoResolve); err != nil {
+	if err := p.reports.Finish(finishCtx, claimed.ID, protov2.StateCompleted, res.AutoResolved, res.AutoResolve); err != nil {
 		return fmt.Errorf("v2: finish report: %w", err)
 	}
 	metrics.IngestV2ReportsTotal.WithLabelValues(string(protov2.StateCompleted), res.AutoResolve).Inc()

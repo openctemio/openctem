@@ -3,7 +3,9 @@ package handler
 import (
 	"net/http"
 
+	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
+	"github.com/openctemio/openctem/server/pkg/domain/permission"
 
 	remediationapp "github.com/openctemio/openctem/server/internal/app/remediation"
 )
@@ -17,6 +19,8 @@ type OwnerCandidateResponse struct {
 	Email           string `json:"email,omitempty"`
 	MissingFindings int    `json:"missing_findings"`
 	MissingAssets   int    `json:"missing_assets"`
+	// ViewOnly: a person who may not report a fix.
+	ViewOnly bool `json:"view_only,omitempty"`
 	// Members and MembersMissing are set for a team: its active members and
 	// how many of them cannot see some of the findings.
 	Members        int `json:"members,omitempty"`
@@ -39,19 +43,25 @@ func toOwnerCandidates(res *remediationapp.OwnerCandidatesResult) OwnerCandidate
 		}
 		out.Candidates = append(out.Candidates, OwnerCandidateResponse{
 			Type: typ, ID: c.ID.String(), Name: c.Name, Email: c.Email,
-			MissingFindings: c.Findings, MissingAssets: c.Assets, Members: c.Members, MembersMissing: c.MembersMissing,
+			MissingFindings: c.Findings, MissingAssets: c.Assets, ViewOnly: c.ViewOnly, Members: c.Members, MembersMissing: c.MembersMissing,
 		})
 	}
 	return out
 }
 
+// readsMembers reports whether the request may read the organization's
+// members, and so their e-mail addresses.
+func readsMembers(r *http.Request) bool {
+	return middleware.HasPermission(r.Context(), permission.MembersRead.String())
+}
+
 // OwnerCandidates lists who can own a task and what each cannot see.
 // @Summary      Owner candidates for a remediation task
-// @Description  People and teams to offer as the task's owner, those who can see all of its open findings first. Each carries counts only (findings and assets the candidate cannot see; for a team, members missing access), never finding titles. Naming a candidate with missing access needs findings:assign and confirm_owner_access.
+// @Description  People and teams to offer as the task's owner, those who can see all of its open findings first and people who may not report a fix (view_only) last. Each carries counts only (findings and assets the candidate cannot see; for a team, members missing access), never finding titles. Naming a candidate with missing access needs findings:assign and confirm_owner_access.
 // @Tags         Remediation
 // @Produce      json
 // @Param        task_id  path   string  true   "Task ID"
-// @Param        q        query  string  false  "Search by name or email"
+// @Param        q        query  string  false  "Search by name (by name or email with team:members:read)"
 // @Success      200  {object}  OwnerCandidatesResponse
 // @Failure      403  {object}  apierror.Error
 // @Failure      404  {object}  apierror.Error
@@ -66,7 +76,7 @@ func (h *RemediationTaskHandler) OwnerCandidates(w http.ResponseWriter, r *http.
 	if !ok {
 		return
 	}
-	res, err := h.service.OwnerCandidates(r.Context(), remediationapp.OwnerCandidatesInput{TenantID: tid, TaskID: &id, Query: r.URL.Query().Get("q")})
+	res, err := h.service.OwnerCandidates(r.Context(), remediationapp.OwnerCandidatesInput{TenantID: tid, TaskID: &id, Query: r.URL.Query().Get("q"), ReadMembers: readsMembers(r)})
 	if err != nil {
 		h.handleError(w, err)
 		return
@@ -84,7 +94,7 @@ const maxOwnerCandidateFindings = 100
 // @Tags         Remediation
 // @Produce      json
 // @Param        finding_ids  query  string  true   "Comma separated finding IDs"
-// @Param        q            query  string  false  "Search by name or email"
+// @Param        q            query  string  false  "Search by name (by name or email with team:members:read)"
 // @Success      200  {object}  OwnerCandidatesResponse
 // @Failure      400  {object}  apierror.Error
 // @Failure      404  {object}  apierror.Error
@@ -108,7 +118,7 @@ func (h *RemediationTaskHandler) NewTaskOwnerCandidates(w http.ResponseWriter, r
 		h.handleError(w, err)
 		return
 	}
-	res, err := h.service.OwnerCandidates(r.Context(), remediationapp.OwnerCandidatesInput{TenantID: tid, FindingIDs: ids, Query: r.URL.Query().Get("q")})
+	res, err := h.service.OwnerCandidates(r.Context(), remediationapp.OwnerCandidatesInput{TenantID: tid, FindingIDs: ids, Query: r.URL.Query().Get("q"), ReadMembers: readsMembers(r)})
 	if err != nil {
 		h.handleError(w, err)
 		return

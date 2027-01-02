@@ -24,9 +24,11 @@ import (
 // authRateWindow is the window the per-minute auth budgets are counted over.
 const authRateWindow = time.Minute
 
-// AuthRateCounter is one shared auth bucket: Allow spends one request for key.
+// AuthRateCounter is one shared auth bucket: Allow spends one request for key,
+// Refund gives back the one Allow identified by id.
 type AuthRateCounter interface {
 	Allow(ctx context.Context, key string) (*redisinfra.MiddlewareRateLimitResult, error)
+	Refund(ctx context.Context, key, id string) error
 }
 
 // AuthRateLimitBackend creates the shared counters for the auth limiters.
@@ -102,11 +104,64 @@ func newAuthBucket(name string, perMin int, cleanup time.Duration, backend AuthR
 
 // middleware limits requests by the key key returns.
 func (b *authBucket) middleware(key func(*http.Request) string) func(http.Handler) http.Handler {
+	return b.limiter(key, false)
+}
+
+// refunding is middleware that gives the slot back after a 2xx answer.
+func (b *authBucket) refunding(key func(*http.Request) string) func(http.Handler) http.Handler {
+	return b.limiter(key, true)
+}
+
+// take spends one slot of key k, in the shared store or, without one, in
+// this replica's bucket. It returns how to give the slot back, or, when the
+// budget is used up, how long until a slot is free.
+func (b *authBucket) take(w http.ResponseWriter, r *http.Request, k string) (giveBack func(context.Context), retry time.Duration, ok bool) {
+	if b.shared != nil {
+		res, err := b.shared.Allow(r.Context(), k)
+		if err == nil && res != nil {
+			setRateLimitHeaders(w, b.limit, res.Remaining, res.ResetAt)
+			if !res.Allowed {
+				return nil, time.Until(res.RetryAt), false
+			}
+			return func(ctx context.Context) {
+				if err := b.shared.Refund(ctx, k, res.ID); err != nil && b.log != nil {
+					// The slot then ages out with the window.
+					b.log.Warn("auth rate limit: could not give a slot back",
+						"bucket", b.name, "error", err,
+						"request_id", logSafe(GetRequestID(r.Context())))
+				}
+			}, 0, true
+		}
+		if b.log != nil {
+			b.log.Warn("auth rate limit: shared store failed, using in-memory limit",
+				"bucket", b.name, "error", err,
+				"request_id", logSafe(GetRequestID(r.Context())))
+		}
+	}
+	limiter := b.local.getVisitor(k)
+	allowed := limiter.Allow()
+	left := max(0, int(limiter.Tokens()))
+	setRateLimitHeaders(w, b.limit, left, time.Now().Add(time.Duration(float64(b.limit-left)/float64(b.local.rate)*float64(time.Second))))
+	if !allowed {
+		return nil, time.Duration(b.local.retryAfterSeconds()) * time.Second, false
+	}
+	return func(context.Context) { b.local.refundKeyed(k) }, 0, true
+}
+
+// serveLocal limits by this replica's own bucket.
+func (b *authBucket) serveLocal(w http.ResponseWriter, r *http.Request, k string, next http.Handler, refund bool) {
+	if refund {
+		next = thenRefund(next, func(context.Context) { b.local.refundKeyed(k) })
+	}
+	b.local.serveKeyed(w, r, k, next)
+}
+
+func (b *authBucket) limiter(key func(*http.Request) string, refund bool) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			k := key(r)
 			if b.shared == nil {
-				b.local.serveKeyed(w, r, k, next)
+				b.serveLocal(w, r, k, next, refund)
 				return
 			}
 			res, err := b.shared.Allow(r.Context(), k)
@@ -117,7 +172,7 @@ func (b *authBucket) middleware(key func(*http.Request) string) func(http.Handle
 						"bucket", b.name, "error", err,
 						"request_id", logSafe(GetRequestID(r.Context())))
 				}
-				b.local.serveKeyed(w, r, k, next)
+				b.serveLocal(w, r, k, next, refund)
 				return
 			}
 
@@ -135,7 +190,18 @@ func (b *authBucket) middleware(key func(*http.Request) string) func(http.Handle
 				apierror.RateLimitExceeded().WriteJSON(w)
 				return
 			}
-			next.ServeHTTP(w, r)
+			if !refund {
+				next.ServeHTTP(w, r)
+				return
+			}
+			thenRefund(next, func(ctx context.Context) {
+				if err := b.shared.Refund(ctx, k, res.ID); err != nil && b.log != nil {
+					// The slot then ages out with the window.
+					b.log.Warn("auth rate limit: could not give a slot back",
+						"bucket", b.name, "error", err,
+						"request_id", logSafe(GetRequestID(r.Context())))
+				}
+			}).ServeHTTP(w, r)
 		})
 	}
 }

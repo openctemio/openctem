@@ -260,9 +260,9 @@ const english: Translate = (_key, fallback = '', vars = {}) =>
   fallback.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m))
 
 /**
- * Where an allowed target's authority comes from, in words. Only an active
- * scope entry (or a private target routed by its zone) allows a scan; any
- * other kind reads as plain "Allowed".
+ * Where an allowed target's authority comes from, in words: an active scope
+ * entry, a private target routed by its zone, or a Not decided target the
+ * setting lets through. Any other kind reads as plain "Allowed".
  */
 export function viaText(via: ApiScopeCheckResult['via'], t: Translate = english): string {
   if (!via) return t('scope.check.via.allowed', 'Allowed')
@@ -277,29 +277,52 @@ export function viaText(via: ApiScopeCheckResult['via'], t: Translate = english)
         : t('scope.check.via.anEntry', 'Allowed by a scope entry')
     case 'internal':
       return t('scope.check.via.internal', 'Private target: routed by its scan zone')
+    case 'undecided':
+      return t('scope.check.via.undecided', 'Not decided: allowed by your setting')
     default:
       return t('scope.check.via.allowed', 'Allowed')
   }
 }
 
-/** What a target no entry covers gets, from the Not decided setting in force. */
-export type NotDecidedMode = 'off' | 'low_impact' | 'full'
+/**
+ * What a scan does with a target no entry covers: mixed when shared platform
+ * sensors and the organization's own do different things, unknown until the
+ * server says.
+ */
+export type NotDecidedMode = 'off' | 'low_impact' | 'full' | 'mixed' | 'unknown'
 
 const NOT_DECIDED_LABEL: Record<NotDecidedMode, string> = {
   low_impact: 'Not decided: light checks only',
   off: 'Not decided: watched only',
   full: 'Not decided: full checks',
+  mixed: 'Not decided: checks depend on the sensor',
+  unknown: 'Not decided',
 }
 
 const NOT_DECIDED_HINT: Record<NotDecidedMode, string> = {
   low_impact: 'Found, in neither list. Light checks only. Add it to scope to test it fully.',
   off: 'Found, in neither list. Watched only, never scanned. Add it to scope to test it.',
-  full: 'Found, in neither list. Your setting allows full checks. Add it to scope to keep it tested.',
+  full: 'Found, in neither list. Full checks. Add it to scope to keep it tested.',
+  mixed:
+    'Found, in neither list. Shared platform sensors run light checks only. Your own sensors run full checks. Add it to scope to test it fully.',
+  unknown: 'Found, in neither list. Add it to scope to test it.',
 }
 
-/** The mode in force; light checks (the default) when the setting is unknown. */
-export function notDecidedMode(effective: string | undefined): NotDecidedMode {
-  return effective === 'off' || effective === 'full' ? effective : 'low_impact'
+interface NotDecidedScans {
+  own_sensors?: string
+  platform_sensors?: string
+}
+
+const asMode = (v: string | undefined) =>
+  v === 'off' || v === 'low_impact' || v === 'full' ? v : undefined
+
+/** The mode in force, as the scope settings report it per kind of sensor. */
+export function notDecidedMode(settings: unknown): NotDecidedMode {
+  const scans = (settings as { not_decided_scans?: NotDecidedScans } | undefined)?.not_decided_scans
+  const own = asMode(scans?.own_sensors)
+  if (!own) return 'unknown'
+  const platform = asMode(scans?.platform_sensors)
+  return platform && platform !== own ? 'mixed' : own
 }
 
 /** Label and sentence for a target in neither list: never a refusal. */
@@ -341,11 +364,9 @@ export function ScopeCheckRow({
   const { t } = useTranslation()
   // scope:read, the same permission the check needs; SWR shares one request.
   const { data: settings } = useScopeSettingsApi()
-  const notDecidedEffective = (settings as { unclassified_scans_effective?: string } | undefined)
-    ?.unclassified_scans_effective
   const allowed = 'allowed' in result && result.allowed === true
   const target = result.target ?? ''
-  const undecided = notDecidedText(t, notDecidedMode(notDecidedEffective))
+  const undecided = notDecidedText(t, notDecidedMode(settings))
   const pathView = path ? (
     <ScopeCheckPath
       result={{ ...result, allowed } as ApiScopeCheckResult}

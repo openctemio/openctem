@@ -78,13 +78,14 @@ func (c *RiskSnapshotController) Reconcile(ctx context.Context) (int, error) {
 		finding_metrics AS (
 			SELECT tenant_id,
 				COUNT(*) FILTER(WHERE ` + openSQL + `) AS open_count,
+				COUNT(*) FILTER(WHERE ` + openSQL + ` AND ` + vulnerability.WorkSQL("severity", "priority_class") + `) AS work_count,
 				COUNT(*) FILTER(WHERE ` + fixedSQL + ` AND resolved_at >= ` + utcMidnight(0) + ` AND resolved_at < ` + utcMidnight(1) + `) AS closed_today,
 				COUNT(*) FILTER(WHERE priority_class = 'P0' AND ` + openSQL + `) AS p0,
 				COUNT(*) FILTER(WHERE priority_class = 'P1' AND ` + openSQL + `) AS p1,
 				COUNT(*) FILTER(WHERE priority_class = 'P2' AND ` + openSQL + `) AS p2,
 				COUNT(*) FILTER(WHERE priority_class = 'P3' AND ` + openSQL + `) AS p3,
 				-- No open finding has a deadline: there is no figure (NULL), not 100.
-				COUNT(*) FILTER(WHERE sla_status NOT IN ('exceeded','overdue') AND sla_deadline IS NOT NULL AND ` + openSQL + `)
+				COUNT(*) FILTER(WHERE NOT ` + vulnerability.PastDueSQL("") + ` AND sla_deadline IS NOT NULL AND ` + openSQL + `)
 					* 100.0 / NULLIF(COUNT(*) FILTER(WHERE sla_deadline IS NOT NULL AND ` + openSQL + `), 0) AS sla_pct,
 				MIN(priority_version) FILTER(WHERE ` + openSQL + `) AS priority_version
 			FROM findings WHERE NOT branch_only AND NOT asset_out_of_scope` + currentFiguresOnly + ` GROUP BY tenant_id
@@ -113,7 +114,8 @@ func (c *RiskSnapshotController) Reconcile(ctx context.Context) (int, error) {
 			exposures_active, sla_compliance_pct,
 			mttr_critical_hours, mttr_high_hours, mttr_medium_hours, mttr_low_hours,
 			p0_open, p1_open, p2_open, p3_open,
-			asset_ownership_pct, risk_version, priority_version, open_rule, created_at
+			asset_ownership_pct, risk_version, priority_version, open_rule, created_at,
+			findings_open_work
 		)
 		SELECT
 			t.id, $1::date,
@@ -122,7 +124,8 @@ func (c *RiskSnapshotController) Reconcile(ctx context.Context) (int, error) {
 			COALESCE(e.active_count, 0), f.sla_pct,
 			m.mttr_c, m.mttr_h, m.mttr_m, m.mttr_l,
 			COALESCE(f.p0, 0), COALESCE(f.p1, 0), COALESCE(f.p2, 0), COALESCE(f.p3, 0),
-			COALESCE(a.ownership_pct, 0), a.risk_version, f.priority_version, ` + strconv.Itoa(dashboard.OpenRuleCurrent) + `, NOW()
+			COALESCE(a.ownership_pct, 0), a.risk_version, f.priority_version, ` + strconv.Itoa(dashboard.OpenRuleCurrent) + `, NOW(),
+			COALESCE(f.work_count, 0)
 		FROM tenants t
 		LEFT JOIN asset_metrics a ON a.tenant_id = t.id
 		LEFT JOIN finding_metrics f ON f.tenant_id = t.id
@@ -152,7 +155,9 @@ func (c *RiskSnapshotController) Reconcile(ctx context.Context) (int, error) {
 			asset_ownership_pct = EXCLUDED.asset_ownership_pct,
 			risk_version = EXCLUDED.risk_version,
 			priority_version = EXCLUDED.priority_version,
-			open_rule = EXCLUDED.open_rule
+			open_rule = EXCLUDED.open_rule,
+			findings_open_work = EXCLUDED.findings_open_work,
+			work_recounted_at = NULL
 	`
 
 	result, err := c.db.ExecContext(ctx, query, today)

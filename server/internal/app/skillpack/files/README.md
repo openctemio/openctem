@@ -15,16 +15,18 @@ Then [connect your OpenCTEM](#install). Codex, Copilot and other applications ar
 
 ## The skills
 
-| Skill | You say, for example | May change |
-|---|---|---|
-| `openctem-my-work-today` | "What needs me today?" | Nothing |
-| `openctem-verify-findings` | "Check all findings assigned to me until none is left" | Comments, confirmed findings, requests |
-| `openctem-fix-findings` | "Fix my findings in this repository" | Your code, comments, reported fixes, requests |
-| `openctem-check-cve` | "Do we have CVE-2026-0001?" | Nothing |
-| `openctem-check-assets` | "What is shop.example.com, and was it scanned?" | Nothing |
-| `openctem-write-findings` | "Write up what I found as a pentest finding" | New drafts or tickets |
-| `openctem-weekly-report` | "How did last week go?" | Nothing |
-| `openctem-setup` | "Why can I not see this finding?", "Set it up for our Jira project" | One settings file |
+| Skill | In Claude Code | You say, for example | May change |
+|---|---|---|---|
+| `openctem-my-work-today` | `/openctem:my-work-today` | "What needs me today?" | Nothing |
+| `openctem-verify-findings` | `/openctem:verify-findings` | "Check all findings assigned to me until none is left" | Comments, confirmed findings, requests |
+| `openctem-fix-findings` | `/openctem:fix-findings` | "Fix my findings in this repository" | Your code, comments, reported fixes, requests |
+| `openctem-check-cve` | `/openctem:check-cve` | "Do we have CVE-2026-0001?" | Nothing |
+| `openctem-check-assets` | `/openctem:check-assets` | "What is shop.example.com, and was it scanned?" | Nothing |
+| `openctem-write-findings` | `/openctem:write-findings` | "Write up what I found as a pentest finding" | New drafts or tickets |
+| `openctem-weekly-report` | `/openctem:weekly-report` | "How did last week go?" | Nothing |
+| `openctem-setup` | `/openctem:setup` | "Why can I not see this finding?", "Set it up for our Jira project" | One settings file |
+
+You do not need the command: the application starts the skill that fits your sentence. Copied by hand into Claude Code, a skill keeps its long name, for example `/openctem-verify-findings`.
 
 You can write in any language. The answer comes in yours.
 
@@ -32,7 +34,7 @@ You can write in any language. The answer comes in yours.
 
 | Connected | What works |
 |---|---|
-| [OpenCTEM](https://docs.openctem.io) 0.38.2 or later | Everything, with the evidence of scans, the inventory, the coverage and the approvals |
+| [OpenCTEM](https://docs.openctem.io) 0.38.2 or later, and 0.38.5 to check and fix findings | Everything, with the evidence of scans, the inventory, the coverage and the approvals |
 | Only Jira, through the MCP connector of Atlassian | The work on tickets: check, fix, write up, report. There is no scan evidence, no inventory and no scope check behind a ticket, so "not enough data" comes more often |
 | Both | OpenCTEM holds the truth about a finding and nothing is written twice. Tickets that OpenCTEM does not know are done in Jira |
 
@@ -66,7 +68,7 @@ You need two things: the connection to your OpenCTEM, and this folder. Only Jira
 - **Sign-in.** Your browser opens OpenCTEM. You sign in, choose what the application may read, and allow it. There is no key to copy. If the page says that the application is not allowed, an administrator allows it under Settings, Outside AI apps (MCP).
 - **This folder.** Commands with `./` run in this folder, the one with `manifest.json`. Keep it: some applications read the skills from here.
 
-"Tried" means that we ran the commands for the skills and for adding the address with that version. "Not tried" means that they follow the documentation of the application. For Codex and Copilot CLI the trial added the skills from the folder; adding them by name follows their documentation. The sign-in was not part of the trial.
+"Tried" means that we ran the commands for the skills and for adding the address with that version. "Not tried" means that they follow the documentation of the application. For Codex and Copilot CLI the trial added the skills from the folder; adding them by name follows their documentation. The sign-in was not part of the trial, except for OpenCode.
 
 | Application | Tried |
 |---|---|
@@ -95,7 +97,7 @@ The last two commands add the skills. They work in any folder and need no accoun
 
 - The first command works in bash, zsh and PowerShell 7.3 or later. `mcp:read mcp:write` asks for whatever you may do yourself. On the sign-in page you choose that or less, down to reading only. A change you ask for is made at once. Only deleting for good and widening what is scanned wait for you. You can have every change ask you first.
 - A very long list, and the application cannot wait for a limit of the server: put `/loop` before your sentence, for example `/loop Check all findings assigned to me until none is left`. It goes on while the session is open.
-- Update: `claude plugin marketplace update openctem`, then `claude plugin update openctem@openctem`.
+- Update: `claude plugin marketplace update openctem`, then `claude plugin update openctem@openctem`, and start Claude Code again. From 2.8.0 on the commands are shorter: `/openctem:verify-findings`, no longer `/openctem:openctem-verify-findings`.
 - Without internet access, or from the zip file: open a terminal in the folder with `manifest.json` and use `claude plugin marketplace add ./` instead. "Marketplace file not found" means that you are in another folder.
 - Remove the skills: `claude plugin uninstall openctem@openctem` and `claude plugin marketplace remove openctem`.
 - Connected it before? It may do less than you: to change that, remove the connection, then add it again.
@@ -117,7 +119,7 @@ codex plugin marketplace add openctemio/skills
 codex plugin add openctem@openctem
 ```
 
-- `codex mcp add` opens the sign-in page, for reading only. To let it do what you may do, or to sign in again later, run `codex mcp login openctem --scopes mcp:read,mcp:write`.
+- `codex mcp add` opens the sign-in page, where you choose how much it may do. To sign in again later, run `codex mcp login openctem --scopes mcp:read,mcp:write`.
 - Update: `codex plugin marketplace upgrade openctem`, then run the last command again.
 - From the zip file or without internet: in the folder with `manifest.json`, use `codex plugin marketplace add ./` instead.
 - Remove the skills: `codex plugin remove openctem@openctem` and `codex plugin marketplace remove openctem`.
@@ -145,7 +147,6 @@ copilot plugin marketplace add openctemio/skills
 copilot plugin install openctem@openctem
 ```
 
-- It asks for reading only.
 - Update: `copilot plugin update openctem`.
 - From the zip file or without internet: in the folder with `manifest.json`, use `copilot plugin marketplace add ./` instead.
 - Remove the skills: `copilot plugin uninstall openctem@openctem` and `copilot plugin marketplace remove openctem`.
@@ -186,10 +187,18 @@ Then start `gemini` and type `/mcp auth openctem` to sign in. If the sign-in is 
 
 ### OpenCode
 
-```sh
-opencode mcp add openctem --url https://openctem.example.com/api/v1/mcp
-opencode mcp auth openctem
-```
+1. Ask an administrator to register OpenCode under Settings, Outside AI apps (MCP), Applications, with the return address `http://127.0.0.1:19876/mcp/oauth/callback`, and to give you the client id.
+2. Add this to `~/.config/opencode/opencode.jsonc`, with that id in place of `CLIENT_ID`.
+
+   ```json
+   {"mcp": {"openctem": {"type": "remote", "url": "https://openctem.example.com/api/v1/mcp", "oauth": {"clientId": "CLIENT_ID"}}}}
+   ```
+
+3. Sign in.
+
+   ```sh
+   opencode mcp auth openctem
+   ```
 
 Then [copy the skills](#copy-the-skills) to `~/.agents/skills`.
 
@@ -256,8 +265,9 @@ Use one way per application, the plugin or the copy, or it lists every skill twi
 ## What is in this folder
 
 - `skills/`: the skills. Each one is complete and works alone.
+- `claude-code/`: the same skills for Claude Code, with the short names, generated from `skills/`. Do not copy them to another application.
 - `manifest.json`: name, version and the SHA-256 checksum of every file.
-- `plugin.json`, `gemini-extension.json`, `.claude-plugin/`, `.agents/`: package files for the applications, generated.
+- `plugin.json`, `gemini-extension.json`, `.claude-plugin/`, `.agents/`, `.github/plugin/`: package files for the applications, generated.
 - [LICENSE](LICENSE): Apache License 2.0, for this folder only.
 
 OpenCTEM holds a copy of these files and hands them out itself. The source repository of the skills holds more: the shared texts, the checks and the trials. Its file `CONTRIBUTING.md` says how to change a skill.

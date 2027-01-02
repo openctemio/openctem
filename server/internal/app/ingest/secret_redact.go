@@ -195,15 +195,16 @@ func keepSnippetHash(f *ctis.Finding, snippet string) {
 	f.PartialFingerprints[partialSnippetHash] = h
 }
 
-// maskCode masks received code: all of the shared rules, then codesecret.Mask.
+// maskCode masks received code: all of the shared rules, then
+// codesecret.Received.
 func maskCode(code, file string) string {
-	return codesecret.Mask(ctis.RedactCodeSecrets(code), file)
+	return codesecret.Received(ctis.RedactCodeSecrets(code), file)
 }
 
 // redactCodeSecrets masks credentials in the code a non-secret finding
 // quotes (its snippet and context, its related locations, stack frames,
 // attachments and data flow steps), with or without quotes around the value
-// (codesecret.Mask): a SAST or IaC finding shows a line of the scanned
+// (codesecret.Received): a SAST or IaC finding shows a line of the scanned
 // source, and a password or token on that line is not what it is about. Producers mask it
 // already (ctis importer and codesnippet); this is the receiver's half, for
 // reports from any producer.

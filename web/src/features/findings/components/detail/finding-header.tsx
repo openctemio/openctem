@@ -7,7 +7,7 @@
  * (finding-properties.tsx), not here.
  *
  *   [KEV] [Vulnerability] [CVE-2024-21538] [CWE-1333]          ‹ 2 of 27 ›
- *   cross-spawn ReDoS vulnerability      [More] [Re-verify] [AI triage] [main action]
+ *   cross-spawn ReDoS vulnerability      [More] [AI triage] [main action]
  *
  * One main action chosen by the finding's state (finding-main-action.tsx: Open
  * the original, Retest now, Mark fix applied, otherwise Add to task), two
@@ -34,7 +34,6 @@ import {
   Link2,
   MessageCircleQuestion,
   ListPlus,
-  Loader2,
   ShieldCheck,
   Ticket,
 } from 'lucide-react'
@@ -43,9 +42,9 @@ import { toast } from 'sonner'
 import { useTranslation } from '@/context/i18n-provider'
 import { Badge } from '@/components/ui/badge'
 import { BranchOnlyBadge } from '../branch-only-badge'
+import { NotSeenChip } from '../cells/not-seen-chip'
 import { OutOfScopeBadge } from '@/features/shared/components/out-of-scope-badge'
 import { ExploitSignals } from '../exploit-signals'
-import { Button } from '@/components/ui/button'
 import type { ActionMenuEntry } from '@/components/ui/action-menu'
 import { DetailPageHeader } from '@/features/shared/components/detail'
 import { useFindingPosition } from './finding-position'
@@ -101,7 +100,7 @@ export function FindingHeader({
   const isHuman = HUMAN_SOURCES.has(finding.source)
   const { hasPermission } = usePermissions()
   const router = useRouter()
-  // Re-verify dispatches the reachability check (POST /validate): findings:verify.
+  // Dispatches the reachability check (POST /validate): findings:verify.
   const canVerify = hasPermission('findings:verify')
   const canCreateTicket = useCanCreateTicket()
   const [ticketOpen, setTicketOpen] = useState(false)
@@ -120,10 +119,9 @@ export function FindingHeader({
     ? safeHref(`/findings/${encodeURIComponent(finding.duplicateOf)}`)
     : undefined
 
-  // The server says whether a safe check can run (the page reads the same plan).
-  // Where it cannot, Re-verify stands in More with the reason instead of asking
-  // a question whose answer is known. Until the plan is read it is offered: the
-  // server decides then.
+  // The reachability check stands in More: off with the server's reason where a
+  // safe check cannot run, instead of asking a question whose answer is known.
+  // Until the plan is read it is offered: the server decides then.
   const offersReverify = !isHuman && canVerify
   const { data: plan } = useFindingVerificationPlan(offersReverify ? finding.id : null)
   const safeCheck = planMethod(plan, 'safe_check')
@@ -137,7 +135,7 @@ export function FindingHeader({
     setReverifyOpen(false)
     try {
       await requestValidation()
-      toast.success(t('findings.header.reverifyQueued', 'Re-verification queued'), {
+      toast.success(t('findings.header.reverifyQueued', 'Reachability check queued'), {
         description: t(
           'findings.header.reverifyQueuedDesc',
           'The result is recorded as evidence. A reachability check never changes the status; use Retest to confirm a fix.'
@@ -148,7 +146,7 @@ export function FindingHeader({
         toast.error(t('findings.header.noSensor', 'No validation sensor is online'), {
           description: t(
             'findings.header.noSensorDesc',
-            'Deploy a validation sensor to run re-verification.'
+            'Deploy a validation sensor to check reachability.'
           ),
         })
         return
@@ -156,7 +154,7 @@ export function FindingHeader({
       toast.error(
         getErrorMessage(
           error,
-          t('findings.header.reverifyFailed', 'Failed to queue re-verification')
+          t('findings.header.reverifyFailed', 'Could not queue the reachability check')
         )
       )
     }
@@ -200,16 +198,19 @@ export function FindingHeader({
       onSelect: () => void copy(finding.id, t('findings.header.idCopied', 'Finding ID copied')),
     },
   ]
-  if (offersReverify && reverifyOff) {
+  if (offersReverify) {
     menu.push({
       id: 'reverify',
-      label: t('findings.header.reverify', 'Re-verify'),
+      label: t('findings.header.checkReachability', 'Check reachability'),
       icon: ShieldCheck,
       section: 'track',
-      disabledReason:
-        methodReason(t, safeCheck?.reason) ||
-        t('findings.header.reverifyUnavailable', 'A safe check cannot run on this finding.'),
-      onSelect: () => {},
+      disabledReason: reverifyOff
+        ? methodReason(t, safeCheck?.reason) ||
+          t('findings.header.reverifyUnavailable', 'A safe check cannot run on this finding.')
+        : undefined,
+      onSelect: () => {
+        if (!reverifying) setReverifyOpen(true)
+      },
     })
   }
   if (taskInMenu) {
@@ -258,6 +259,7 @@ export function FindingHeader({
             )}
             <Tag icon={TypeIcon} label={findingTypeText(t, finding.findingType)} />
             {finding.branchOnly && <BranchOnlyBadge />}
+            <NotSeenChip finding={{ ...finding, status }} />
             <OutOfScopeBadge hidden={finding.assetOutOfScope} kind={finding.assetOutOfScopeKind} />
             {finding.cve && (
               <Badge variant="outline">
@@ -289,24 +291,6 @@ export function FindingHeader({
         }
         secondary={
           <>
-            {offersReverify && !reverifyOff && (
-              <Button
-                variant="outline"
-                onClick={() => setReverifyOpen(true)}
-                disabled={reverifying}
-                title={t(
-                  'findings.header.reverifyTitle',
-                  'Re-run a safe check to confirm the finding is still present'
-                )}
-              >
-                {reverifying ? (
-                  <Loader2 className="animate-spin" aria-hidden />
-                ) : (
-                  <ShieldCheck aria-hidden />
-                )}
-                {t('findings.header.reverify', 'Re-verify')}
-              </Button>
-            )}
             <AITriageButton
               findingId={finding.id}
               variant="outline"
@@ -323,7 +307,7 @@ export function FindingHeader({
       <ConfirmDialog
         open={reverifyOpen}
         onOpenChange={setReverifyOpen}
-        title={t('findings.header.reverifyConfirmTitle', 'Re-verify "{title}" now?', {
+        title={t('findings.header.reverifyConfirmTitle', 'Check reachability for "{title}" now?', {
           title: finding.title,
         })}
         desc={t(
@@ -338,9 +322,13 @@ export function FindingHeader({
         <MarkDuplicateDialog
           findingId={finding.id}
           assetId={assetId}
+          severity={finding.severity}
           open={duplicateOpen}
           onOpenChange={setDuplicateOpen}
-          onMarked={(canonicalId) => router.push(`/findings/${encodeURIComponent(canonicalId)}`)}
+          onMarked={(canonicalId) => {
+            if (canonicalId !== finding.id)
+              router.push(`/findings/${encodeURIComponent(canonicalId)}`)
+          }}
         />
       )}
 

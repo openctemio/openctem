@@ -7,15 +7,17 @@ import (
 	"strings"
 	"time"
 
+	"github.com/openctemio/openctem/server/internal/app/auth"
 	"github.com/openctemio/openctem/server/internal/config"
+	"github.com/openctemio/openctem/server/pkg/domain/rolekey"
 )
 
 // TenantCookieData represents the tenant info stored in cookie.
 // This is read by frontend to know which tenant user is currently in.
 type TenantCookieData struct {
-	ID   string `json:"id"`
-	Slug string `json:"slug"`
-	Role string `json:"role"`
+	ID   string      `json:"id"`
+	Slug string      `json:"slug"`
+	Role rolekey.Key `json:"role" swaggertype:"string"`
 }
 
 const (
@@ -127,6 +129,22 @@ const (
 	adminMFASetupCookie = "admin_mfa_setup"
 )
 
+// The known-browser cookies of the two sites (they may share a host). The
+// value signs nobody in; it says which count a password try goes into.
+const (
+	signInDeviceCookie      = "sign_in_device"
+	adminSignInDeviceCookie = "admin_sign_in_device"
+)
+
+// setSignInDeviceCookie keeps the known-browser value of a completed sign-in.
+// An empty value leaves the cookie as it is.
+func setSignInDeviceCookie(w http.ResponseWriter, name, value string, secure bool) {
+	if value == "" {
+		return
+	}
+	setSetupTokenCookie(w, name, value, auth.KnownBrowserAge, secure)
+}
+
 // setupTokenCookieName is name, with the __Host- prefix when cookies are
 // Secure: no other host, a subdomain included, can then plant the token of a
 // secret it knows.
@@ -170,7 +188,7 @@ func SetTenantCookie(w http.ResponseWriter, tenantID, tenantSlug, role string, c
 	data := TenantCookieData{
 		ID:   tenantID,
 		Slug: tenantSlug,
-		Role: role,
+		Role: rolekey.Key(role),
 	}
 	jsonBytes, err := json.Marshal(data)
 	if err != nil {

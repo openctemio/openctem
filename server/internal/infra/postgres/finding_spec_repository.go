@@ -100,24 +100,29 @@ func findingWindowWhere(w *filterspec.Where, page pagination.Pagination, more bo
 // ListWhere lists one page of findings matching a compiled filter, with the
 // total, in one read-only transaction with a statement timeout.
 func (r *FindingRepository) ListWhere(ctx context.Context, w *filterspec.Where, page pagination.Pagination) (pagination.Result[*vulnerability.Finding], error) {
-	res, _, err := r.listWhere(ctx, w, page, false, nil)
+	res, _, err := r.listWhere(ctx, w, page, false, false, nil)
 	return res, err
 }
 
 // ListWhereCapped is ListWhere with a total that stops at
 // vulnerability.FindingCountCap; more says that further findings match.
 func (r *FindingRepository) ListWhereCapped(ctx context.Context, w *filterspec.Where, page pagination.Pagination) (res pagination.Result[*vulnerability.Finding], more bool, err error) {
-	return r.listWhere(ctx, w, page, true, nil)
+	return r.listWhere(ctx, w, page, true, false, nil)
 }
 
-// ListWhereMarked is ListWhere (with capped, ListWhereCapped), and says whether any finding is marked as a
-// duplicate of one on the page. It looks at every finding of the organization,
-// so also at those the caller cannot read: it only decides whether their count
-// is worth asking for (FindingPageFactsWhere) and never leaves the server. As
-// the time of that read depends on it, it is for callers with all data only.
-func (r *FindingRepository) ListWhereMarked(ctx context.Context, w *filterspec.Where, page pagination.Pagination, capped bool) (result pagination.Result[*vulnerability.Finding], more, marked bool, err error) {
-	result, more, err = r.listWhere(ctx, w, page, capped, &marked)
-	return result, more, marked, err
+// ListWhereNoted is ListWhere (with capped, ListWhereCapped), and notes how
+// many of the findings w selects are held for a check, counted by the
+// statement that counts the list.
+//
+// With marked it also says whether any finding is marked as a duplicate of one
+// on the page. It looks at every finding of the organization, so also at those
+// the caller cannot read: it only decides whether their count is worth asking
+// for (FindingPageFactsWhere) and never leaves the server. As the time of that
+// read depends on it, it is for callers with all data only.
+func (r *FindingRepository) ListWhereNoted(ctx context.Context, w *filterspec.Where, page pagination.Pagination, capped, marked bool) (pagination.Result[*vulnerability.Finding], bool, vulnerability.FindingListNotes, error) {
+	var notes vulnerability.FindingListNotes
+	result, more, err := r.listWhere(ctx, w, page, capped, marked, &notes)
+	return result, more, notes, err
 }
 
 // withMarked puts the look for a marked duplicate before the columns of
@@ -130,14 +135,14 @@ func withMarked(selectList string) (string, error) {
 	return "SELECT EXISTS(SELECT 1 FROM findings d WHERE d.duplicate_of = findings.id AND d.tenant_id = findings.tenant_id), " + columns, nil
 }
 
-// listWhere sets marked, when there is one, as ListWhereMarked says.
-func (r *FindingRepository) listWhere(ctx context.Context, w *filterspec.Where, page pagination.Pagination, capped bool, marked *bool) (pagination.Result[*vulnerability.Finding], bool, error) {
+// listWhere fills notes, when there are any, as ListWhereNoted says.
+func (r *FindingRepository) listWhere(ctx context.Context, w *filterspec.Where, page pagination.Pagination, capped, marked bool, notes *vulnerability.FindingListNotes) (pagination.Result[*vulnerability.Finding], bool, error) {
 	var empty pagination.Result[*vulnerability.Finding]
 	if err := checkFindingWhere(w); err != nil {
 		return empty, false, err
 	}
 	selectList, scan := r.selectQuery(), r.scanFindingFromRows
-	if marked != nil {
+	if marked && notes != nil {
 		var err error
 		if selectList, err = withMarked(selectList); err != nil {
 			return empty, false, err
@@ -145,7 +150,7 @@ func (r *FindingRepository) listWhere(ctx context.Context, w *filterspec.Where, 
 		scan = func(rows *sql.Rows) (*vulnerability.Finding, error) {
 			var rowMarked bool
 			f, err := r.doScan(func(dest ...any) error { return scanNullAsZero(rows, append([]any{&rowMarked}, dest...)...) })
-			*marked = *marked || rowMarked
+			notes.Marked = notes.Marked || rowMarked
 			return f, err
 		}
 	}
@@ -156,7 +161,14 @@ func (r *FindingRepository) listWhere(ctx context.Context, w *filterspec.Where, 
 	defer func() { _ = tx.Rollback() }()
 
 	var total int64
-	if err := tx.QueryRowContext(ctx, findingCountSQL(w.SQL, capped), w.Args...).Scan(&total); err != nil {
+	countSQL := findingCountSQL(w.SQL, capped)
+	if notes == nil {
+		err = tx.QueryRowContext(ctx, countSQL, w.Args...).Scan(&total)
+	} else {
+		countSQL = "SELECT (" + countSQL + "), (" + findingHeldCountSQL(w.SQL) + ")"
+		err = tx.QueryRowContext(ctx, countSQL, w.Args...).Scan(&total, &notes.Held)
+	}
+	if err != nil {
 		return empty, false, findingTimeout(ctx, fmt.Errorf("failed to count findings: %w", err))
 	}
 	more := capped && total > vulnerability.FindingCountCap
@@ -245,21 +257,27 @@ func (r *FindingRepository) GetStatsWhere(ctx context.Context, w *filterspec.Whe
 // slaBreakdownSelect counts a filtered population by SLA standing. The age
 // buckets partition the past-due findings: the first also takes a missing
 // deadline so the buckets always add up to past_due.
-const slaBreakdownSelect = `
+// The stored word can be behind the date: see vulnerability.OverdueSQL.
+var (
+	pastDue   = vulnerability.PastDueSQL("")
+	slaStatus = vulnerability.SLAStatusSQL("")
+)
+
+var slaBreakdownSelect = `
 	SELECT
 		COUNT(*),
-		COUNT(*) FILTER (WHERE sla_status IN ('exceeded','overdue')),
-		COUNT(*) FILTER (WHERE sla_status = 'warning'),
-		COUNT(*) FILTER (WHERE sla_status = 'on_track'),
-		COUNT(*) FILTER (WHERE sla_status IN ('exceeded','overdue') AND (sla_deadline IS NULL OR sla_deadline > NOW() - INTERVAL '7 days')),
-		COUNT(*) FILTER (WHERE sla_status IN ('exceeded','overdue') AND sla_deadline <= NOW() - INTERVAL '7 days' AND sla_deadline > NOW() - INTERVAL '30 days'),
-		COUNT(*) FILTER (WHERE sla_status IN ('exceeded','overdue') AND sla_deadline <= NOW() - INTERVAL '30 days' AND sla_deadline > NOW() - INTERVAL '90 days'),
-		COUNT(*) FILTER (WHERE sla_status IN ('exceeded','overdue') AND sla_deadline <= NOW() - INTERVAL '90 days'),
-		COUNT(*) FILTER (WHERE sla_status IN ('exceeded','overdue') AND severity = 'critical'),
-		COUNT(*) FILTER (WHERE sla_status IN ('exceeded','overdue') AND severity = 'high'),
-		COUNT(*) FILTER (WHERE sla_status IN ('exceeded','overdue') AND severity = 'medium'),
-		COUNT(*) FILTER (WHERE sla_status IN ('exceeded','overdue') AND severity = 'low'),
-		COUNT(*) FILTER (WHERE sla_status IN ('exceeded','overdue') AND severity IN ('info','none'))
+		COUNT(*) FILTER (WHERE ` + pastDue + `),
+		COUNT(*) FILTER (WHERE ` + slaStatus + ` = 'warning'),
+		COUNT(*) FILTER (WHERE ` + slaStatus + ` = 'on_track'),
+		COUNT(*) FILTER (WHERE ` + pastDue + ` AND (sla_deadline IS NULL OR sla_deadline > NOW() - INTERVAL '7 days')),
+		COUNT(*) FILTER (WHERE ` + pastDue + ` AND sla_deadline <= NOW() - INTERVAL '7 days' AND sla_deadline > NOW() - INTERVAL '30 days'),
+		COUNT(*) FILTER (WHERE ` + pastDue + ` AND sla_deadline <= NOW() - INTERVAL '30 days' AND sla_deadline > NOW() - INTERVAL '90 days'),
+		COUNT(*) FILTER (WHERE ` + pastDue + ` AND sla_deadline <= NOW() - INTERVAL '90 days'),
+		COUNT(*) FILTER (WHERE ` + pastDue + ` AND severity = 'critical'),
+		COUNT(*) FILTER (WHERE ` + pastDue + ` AND severity = 'high'),
+		COUNT(*) FILTER (WHERE ` + pastDue + ` AND severity = 'medium'),
+		COUNT(*) FILTER (WHERE ` + pastDue + ` AND severity = 'low'),
+		COUNT(*) FILTER (WHERE ` + pastDue + ` AND severity IN ` + vulnerability.InformationalSeveritiesSQL + `)
 	FROM findings
 `
 
@@ -376,8 +394,9 @@ func (r *FindingRepository) queryFindingBatch(ctx context.Context, tx *sql.Tx, q
 }
 
 // maxFindingFacets bounds the COUNT FILTER columns of one CountFacetsWhere.
-// The quick views use the most: 12 views plus the informational_hidden
-// count of each work view (6), 18 today. Every column is a filter over the
+// The quick views use the most, one statement per related_to value: the one
+// with no related_to has 18 when every view is named
+// (TestQuickViewsFitOneFacetCount). Every column is a filter over the
 // same single scan, so a column costs little next to the scan itself.
 const maxFindingFacets = 24
 
@@ -393,13 +412,14 @@ func (r *FindingRepository) CountFacetsWhere(ctx context.Context, w *filterspec.
 }
 
 // CountFacetsWhereCapped is CountFacetsWhere with each count stopped at
-// vulnerability.FindingCountCap (cappedFacetsSQL).
+// vulnerability.FindingCountCap+1 (cappedFacetsSQL): a result above the cap
+// says more match than the cap, and the caller shows the cap.
 func (r *FindingRepository) CountFacetsWhereCapped(ctx context.Context, w *filterspec.Where, preds []string) ([]int64, error) {
 	return r.countFacets(ctx, w, preds, true)
 }
 
 // cappedFacetsSQL counts each predicate over the findings where selects, at
-// most vulnerability.FindingCountCap each. One read of the first matches
+// most vulnerability.FindingCountCap+1 each. One read of the first matches
 // answers all of them when no more than the cap match, so a filter that no
 // index serves is read once and not once per facet. Only when more match is a
 // facet still under the cap counted by itself: a common one stops early and a
@@ -412,8 +432,8 @@ func cappedFacetsSQL(where string, preds []string) string {
 		n := strconv.Itoa(i)
 		flags[i] = "(" + p + ") AS f" + n
 		sums[i] = "COUNT(*) FILTER (WHERE m.f" + n + ") AS c" + n
-		cols[i] = "CASE WHEN s.n <= " + limit + " THEN s.c" + n + " WHEN s.c" + n + " > " + limit + " THEN " + limit +
-			" ELSE LEAST((" + findingCountSQL(where+" AND ("+p+")", true) + "), " + limit + ") END"
+		cols[i] = "CASE WHEN s.n <= " + limit + " OR s.c" + n + " > " + limit + " THEN s.c" + n +
+			" ELSE (" + findingCountSQL(where+" AND ("+p+")", true) + ") END"
 	}
 	return "SELECT " + strings.Join(cols, ", ") + " FROM (SELECT COUNT(*) AS n, " + strings.Join(sums, ", ") +
 		" FROM (SELECT " + strings.Join(flags, ", ") + " FROM findings WHERE " + where + " LIMIT " + strconv.Itoa(vulnerability.FindingCountCap+1) + ") m) s"
@@ -454,6 +474,33 @@ func (r *FindingRepository) countFacets(ctx context.Context, w *filterspec.Where
 		return nil, fmt.Errorf("failed to count finding facets: %w", err)
 	}
 	return out, tx.Commit()
+}
+
+// RelatedFindingsExceed reports whether more than n findings are related to
+// the user as relation says (vulnerability.RelatedFindingIDsSQL; a finding
+// related twice counts twice). It reads at most n+1 of them, with the list's
+// statement timeout. An unknown relation has none.
+func (r *FindingRepository) RelatedFindingsExceed(ctx context.Context, relation, tenantID, userID string, n int) (bool, error) {
+	ids := vulnerability.RelatedFindingIDsSQL(relation, "$1", "$2")
+	if ids == "" {
+		return false, nil
+	}
+	tx, err := beginRead(ctx, r.db.DB, findingListTimeout)
+	if err != nil {
+		return false, fmt.Errorf("begin related findings probe: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	var got int
+	// ids is registry SQL; the values are bound.
+	query := "SELECT COUNT(*) FROM (SELECT 1 FROM (" + ids + ") related LIMIT $3) first" //nolint:gosec // G202: see above
+	if err := tx.QueryRowContext(ctx, query, tenantID, userID, n+1).Scan(&got); err != nil {
+		var pqErr *pq.Error
+		if (errors.As(err, &pqErr) && pqErr.Code == "57014") || errors.Is(err, context.DeadlineExceeded) {
+			return false, vulnerability.ErrFindingCountTimeout
+		}
+		return false, fmt.Errorf("failed to probe related findings: %w", err)
+	}
+	return got > n, tx.Commit()
 }
 
 // IDsWhere returns up to limit ids of the findings matching a compiled

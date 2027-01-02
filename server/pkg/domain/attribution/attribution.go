@@ -385,6 +385,15 @@ func ProviderAddressSQL(alias string) string {
 	return "(" + alias + ".state = 'dependency' AND " + alias + ".reason = '" + string(RuleProviderSharedFrontEnd) + "')"
 }
 
+// AttributedSQL keeps the attributed inventory (Attributed, without the
+// provider addresses) for an asset id column: not discovered by automation
+// without anyone's claim, not in the review queue and not rejected. A NULL
+// column passes. The result starts with " AND ".
+func AttributedSQL(col string) string {
+	return " AND NOT EXISTS (SELECT 1 FROM asset_attributions iv WHERE iv.asset_id = " + col +
+		" AND (iv.state IN ('discovered', 'needs_review', 'candidate', 'rejected') OR " + ProviderAddressSQL("iv") + "))"
+}
+
 // StateFilter is a parsed attribution filter: the stored states to match,
 // and whether an asset with no record matches too. ProviderAddresses also
 // matches the provider addresses; NoProviderAddresses leaves them out of

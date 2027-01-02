@@ -45,6 +45,7 @@
  * keywords and `anchors`: the settings inside a page, which link to
  * `<url>#<anchor id>` (src/config/settings-search.ts).
  */
+import { KEY_CHECK_SHOWN } from './key-check'
 import {
   Fingerprint,
   Radar,
@@ -138,7 +139,7 @@ export interface SettingsNavItem {
   url: string
   icon: LucideIcon
   /** Permission the route guard requires. Omitted only for the user's own pages. */
-  permission?: string
+  permission?: string | string[]
   /** Tenant module the route guard requires. */
   module?: string
   /** Sub-module of `module` that must be enabled (integration categories). */
@@ -347,19 +348,19 @@ const coreSettingsNav: SettingsNavGroup[] = [
     items: [
       {
         // The organization's consent to AI triage (api: GET/PUT
-        // /organization/settings/ai, owners and administrators; the PUT
-        // needs a recent sign-in). Nothing goes to an AI provider until it is on.
+        // /organization/settings/ai; the PUT is owners and administrators with
+        // a recent sign-in). Nothing goes to an AI provider until it is on.
         id: 'ai',
         title: 'AI settings',
         menuTitle: 'General',
         description: 'What may be sent to an AI provider.',
         url: '/settings/ai',
         icon: Sparkles,
-        permission: Permission.TeamUpdate,
+        permission: [Permission.AISettingsRead, Permission.AISettingsLimit],
         module: 'ai_triage',
         keywords: ['ai', 'llm', 'triage', 'consent', 'opt in', 'provider', 'data', 'privacy'],
         anchors: [
-          { id: 'ai-triage', title: 'AI triage', keywords: ['turn on', 'enable'] },
+          { id: 'ai-triage', title: 'AI check', keywords: ['turn on', 'enable', 'triage'] },
           {
             id: 'ai-source',
             title: 'AI source',
@@ -372,7 +373,7 @@ const coreSettingsNav: SettingsNavGroup[] = [
           },
           {
             id: 'ai-auto-triage',
-            title: 'Automatic triage',
+            title: 'Automatic check',
             keywords: ['auto', 'severity', 'delay'],
           },
           {
@@ -398,7 +399,7 @@ const coreSettingsNav: SettingsNavGroup[] = [
         ],
       },
       {
-        // Owners and administrators read and change it (api RequireAdmin). No
+        // Who holds ai:access:manage reads and changes it. No
         // module: the list also decides who may connect an outside AI app.
         id: 'aiAccess',
         title: 'Who can use AI',
@@ -406,7 +407,7 @@ const coreSettingsNav: SettingsNavGroup[] = [
         description: 'The people and groups that can use AI.',
         url: '/settings/ai/access',
         icon: UserCheck,
-        permission: Permission.TeamUpdate,
+        permission: Permission.AIAccessManage,
         keywords: ['ai', 'access', 'people', 'groups', 'allow', 'take work', 'permission'],
       },
       {
@@ -416,7 +417,7 @@ const coreSettingsNav: SettingsNavGroup[] = [
         description: 'What AI may do at once, what a person confirms and what it may not do.',
         url: '/settings/ai/actions',
         icon: ListChecks,
-        permission: Permission.TeamUpdate,
+        permission: Permission.AISettingsRead,
         keywords: ['ai', 'confirm', 'ask', 'read only', 'mcp', 'rights'],
       },
       {
@@ -437,7 +438,11 @@ const coreSettingsNav: SettingsNavGroup[] = [
         description: 'Let AI assistants work with your data over MCP; approve applications.',
         url: '/settings/mcp',
         icon: Bot,
-        permission: Permission.ApiKeysRead,
+        permission: [
+          Permission.ApiKeysRead,
+          Permission.AISettingsRead,
+          Permission.AIConnectionsManage,
+        ],
         keywords: ['mcp', 'claude', 'llm', 'assistant', 'publisher', 'approve', 'request'],
       },
     ],
@@ -685,7 +690,7 @@ const coreSettingsNav: SettingsNavGroup[] = [
         url: '/settings/leaked-credentials',
         icon: KeyRound,
         permission: Permission.TeamUpdate,
-        module: 'credentials',
+        module: KEY_CHECK_SHOWN ? undefined : 'credentials',
         keywords: [
           'credentials',
           'leak',

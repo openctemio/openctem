@@ -66,12 +66,16 @@ type ClosureSettings struct {
 	// Until then the stricter of the old and the new policy applies. Only
 	// the platform writes them; a request's values are ignored.
 	// ProofToClose: the proof a person's close needs; empty (never saved)
-	// is ProofNone. It applies at once; lowering it needs a recent
-	// authentication and tells the owners and administrators.
+	// is ProofNone. Raising it applies at once; lowering it is for the owner,
+	// waits ClosureRelaxationDelay and tells the owners and administrators.
 	ProofToClose             ProofToClose `json:"proof_to_close,omitempty"`
 	PendingMode              ClosingMode  `json:"pending_mode,omitempty"`
 	PendingCriticalAutoClose *bool        `json:"pending_critical_auto_close,omitempty"`
 	PendingAt                *time.Time   `json:"pending_at,omitempty"`
+	// PendingProofToClose and PendingProofAt hold a lowering of the proof
+	// level that still waits.
+	PendingProofToClose ProofToClose `json:"pending_proof_to_close,omitempty"`
+	PendingProofAt      *time.Time   `json:"pending_proof_at,omitempty"`
 }
 
 // ClosureRelaxationDelay is how long a loosening of the closing policy waits
@@ -149,6 +153,20 @@ func (s ClosureSettings) Loosens(next ClosureSettings) bool {
 	return next.CriticalAutoClose && !s.CriticalAutoClose
 }
 
+// proofWaitingAt reports whether a lowering of the proof level waits at now.
+func (s ClosureSettings) proofWaitingAt(now time.Time) bool {
+	return s.PendingProofAt != nil && now.Before(*s.PendingProofAt)
+}
+
+// PendingProofIn answers the waiting lower proof level and when it takes
+// effect, when one still waits at now.
+func (s ClosureSettings) PendingProofIn(now time.Time) (ProofToClose, *time.Time, bool) {
+	if !s.proofWaitingAt(now) {
+		return "", nil, false
+	}
+	return s.PendingProofToClose, s.PendingProofAt, true
+}
+
 // hasPending reports whether a loosening is stored.
 func (s ClosureSettings) hasPending() bool { return s.PendingAt != nil }
 
@@ -156,6 +174,9 @@ func (s ClosureSettings) hasPending() bool { return s.PendingAt != nil }
 // pending loosening once its time has come, else the stored policy.
 func (s ClosureSettings) EffectiveAt(now time.Time) ClosureSettings {
 	out := ClosureSettings{Mode: s.Mode, CriticalAutoClose: s.CriticalAutoClose, ProofToClose: s.ProofToClose}
+	if s.PendingProofAt != nil && !now.Before(*s.PendingProofAt) {
+		out.ProofToClose = s.PendingProofToClose
+	}
 	if s.hasPending() && !now.Before(*s.PendingAt) {
 		out.Mode = s.PendingMode
 		if s.PendingCriticalAutoClose != nil {
@@ -186,6 +207,9 @@ func (s ClosureSettings) ViewAt(now time.Time) ClosureSettings {
 		crit := next.CriticalAutoClose
 		out.PendingMode, out.PendingCriticalAutoClose, out.PendingAt = next.Mode, &crit, at
 	}
+	if s.proofWaitingAt(now) {
+		out.PendingProofToClose, out.PendingProofAt = s.PendingProofToClose, s.PendingProofAt
+	}
 	return out
 }
 
@@ -199,16 +223,14 @@ func stricter(a, b ClosureSettings) ClosureSettings {
 	return out
 }
 
-// Choose sets the policy chosen at now (only mode and critical auto-close of
-// next are read). A choice that does not loosen the policy in force applies
-// at once and cancels a waiting loosening. A loosening waits
+// Choose sets the policy chosen at now (mode, critical auto-close and proof
+// level of next are read). A choice that does not loosen the policy in force
+// applies at once and cancels a waiting loosening. A loosening waits
 // ClosureRelaxationDelay; meanwhile the stricter of the policy in force and
 // the new one applies, so the tightening part of a mixed change takes
-// effect at once. It answers whether the change waits.
-//
-// The proof level (ProofToClose) is not part of the delay: it applies at
-// once in both directions (the caller asks for a recent authentication
-// when it is lowered).
+// effect at once. A lower proof level waits the same delay; choosing the
+// same lower level again keeps the time already running. It answers whether
+// anything waits.
 func (s *ClosureSettings) Choose(next ClosureSettings, now time.Time) (bool, error) {
 	proof := next.ProofToClose
 	next = ClosureSettings{Mode: next.Mode, CriticalAutoClose: next.CriticalAutoClose}
@@ -219,23 +241,37 @@ func (s *ClosureSettings) Choose(next ClosureSettings, now time.Time) (bool, err
 		return false, err
 	}
 	current := s.EffectiveAt(now)
-	if !current.Loosens(next) {
-		*s = next
-		s.ProofToClose = proof
-		return false, nil
+
+	var pendingProof ProofToClose
+	var pendingProofAt *time.Time
+	if current.LowersProof(ClosureSettings{ProofToClose: proof}) {
+		pendingProof = ClosureSettings{ProofToClose: proof}.EffectiveProofToClose()
+		if s.proofWaitingAt(now) && s.PendingProofToClose == pendingProof {
+			pendingProofAt = s.PendingProofAt
+		} else {
+			at := now.Add(ClosureRelaxationDelay).UTC()
+			pendingProofAt = &at
+		}
+		proof = current.ProofToClose
 	}
-	at := now.Add(ClosureRelaxationDelay).UTC()
-	crit := next.CriticalAutoClose
-	*s = stricter(current, next)
-	s.ProofToClose = proof
-	s.PendingMode, s.PendingCriticalAutoClose, s.PendingAt = next.EffectiveMode(), &crit, &at
-	return true, nil
+
+	waits := current.Loosens(next)
+	if !waits {
+		*s = next
+	} else {
+		at := now.Add(ClosureRelaxationDelay).UTC()
+		crit := next.CriticalAutoClose
+		*s = stricter(current, next)
+		s.PendingMode, s.PendingCriticalAutoClose, s.PendingAt = next.EffectiveMode(), &crit, &at
+	}
+	s.ProofToClose, s.PendingProofToClose, s.PendingProofAt = proof, pendingProof, pendingProofAt
+	return waits || pendingProofAt != nil, nil
 }
 
-// CancelPending drops a waiting loosening; the policy in force at now stays
-// (a loosening whose time has come is in force and stays).
+// CancelPending drops every waiting loosening; the policy in force at now
+// stays (a loosening whose time has come is in force and stays).
 func (s *ClosureSettings) CancelPending(now time.Time) bool {
-	waiting := s.hasPending() && now.Before(*s.PendingAt)
+	waiting := (s.hasPending() && now.Before(*s.PendingAt)) || s.proofWaitingAt(now)
 	*s = s.EffectiveAt(now)
 	return waiting
 }

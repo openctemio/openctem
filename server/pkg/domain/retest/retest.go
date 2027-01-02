@@ -147,6 +147,9 @@ type Verdict struct {
 	// OtherPaths are the other URLs the check matched at (display form, a
 	// few), set with OutcomeStillExposedElsewhere.
 	OtherPaths []string
+	// Weak marks an OutcomeConfirmedFixed that a block could also produce (a
+	// refusal status): a person confirms it, it never closes a finding alone.
+	Weak bool
 }
 
 // inconclusive is a Verdict without a conclusion.
@@ -178,6 +181,9 @@ var (
 	ErrInFlight = fmt.Errorf("%w: a retest of this finding is already in progress", shared.ErrConflict)
 	// ErrRateLimited: a per-finding cooldown or an in-flight cap was hit.
 	ErrRateLimited = errors.New("retest rate limit")
+	// ErrTooSoon is the ErrRateLimited of one finding: its last retest was
+	// asked for less than the cooldown ago.
+	ErrTooSoon = fmt.Errorf("%w", ErrRateLimited)
 	// ErrNoSensor: no sensor that can re-check the finding is online (no
 	// retest handler for its tool, nor a nuclei validation sensor).
 	ErrNoSensor = fmt.Errorf("%w: no sensor that can retest this finding is online for this tenant", shared.ErrValidation)
@@ -512,6 +518,9 @@ type SettleResult struct {
 	// Stale: the outcome was confirmed_fixed but the finding was sighted
 	// after the check ran; it was recorded inconclusive and nothing moved.
 	Stale bool
+	// StillSeenBy: the fix was confirmed, but these other tools still see
+	// the finding, so it did not move.
+	StillSeenBy []string
 }
 
 // StaleFixReason is the reason of a fix that a later sighting overrides.
@@ -527,4 +536,12 @@ type AutoTenant struct {
 	NextRunAt     *time.Time // nil: never claimed
 	IntervalHours int        // 0 = default
 	DailyCap      int        // 0 = default
+}
+
+// Held is a finding reported fixed whose check is not queued yet.
+type Held struct {
+	TenantID  shared.ID
+	FindingID shared.ID
+	// ReportedAt is when the fix was last reported.
+	ReportedAt time.Time
 }

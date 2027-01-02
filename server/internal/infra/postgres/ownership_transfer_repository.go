@@ -59,7 +59,7 @@ func scanOwnershipTransfer(row interface{ Scan(...any) error }) (*tenant.Ownersh
 	t.TenantID, _ = shared.IDFromString(tid)
 	t.FromUserID, _ = shared.IDFromString(from)
 	t.ToUserID, _ = shared.IDFromString(to)
-	t.PreviousOwnerRole = tenant.Role(role)
+	t.PreviousOwnerRole, _ = tenant.ParseRole(role)
 	t.Status = tenant.OwnershipTransferStatus(status)
 	if decidedAt.Valid {
 		v := decidedAt.Time
@@ -74,9 +74,9 @@ func scanOwnershipTransfer(row interface{ Scan(...any) error }) (*tenant.Ownersh
 }
 
 // candidateQuery reads a membership with what decides ownership eligibility.
-const candidateQuery = `
+var candidateQuery = `
 	SELECT m.id, m.user_id, m.status = 'active', u.kind = 'service',
-	       COALESCE(f.enabled, false), m.kind = 'external', m.home_tenant_id IS NOT NULL
+	       COALESCE(f.enabled AND ` + factorCountsSQL("f", "$1") + `, false), m.kind = 'external', m.home_tenant_id IS NOT NULL
 	FROM tenant_members m
 	JOIN users u ON u.id = m.user_id
 	LEFT JOIN user_mfa f ON f.user_id = m.user_id

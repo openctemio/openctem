@@ -16,7 +16,7 @@ func TestSecretPages(t *testing.T) {
 	}{
 		{"provider key, validity unknown", RunFinding{FindingType: "secret", RuleID: "aws-access-token"}, true},
 		{"provider key, validated true", RunFinding{FindingType: "secret", RuleID: "github-pat", SecretValid: &yes}, true},
-		{"validated false", RunFinding{FindingType: "secret", RuleID: "aws-access-token", SecretValid: &no}, false},
+		{"refused by its issuer", RunFinding{FindingType: "secret", RuleID: "aws-access-token", SecretValid: &no}, true},
 		{"hard-coded password literal", RunFinding{FindingType: "secret", RuleID: "hardcoded-password"}, false},
 		{"generic api key", RunFinding{FindingType: "secret", RuleID: "generic-api-key"}, false},
 		{"generic but validated true still follows the rule", RunFinding{FindingType: "secret", RuleID: "generic-api-key", SecretValid: &yes}, false},
@@ -41,8 +41,20 @@ func TestSecretIdentityPrefersTheKeyedFingerprint(t *testing.T) {
 	}
 }
 
-// A dead or heuristic secret follows the severity policy instead of always
-// blocking; a provider key still blocks whatever its severity.
+// A key its issuer refused still pages, like one nobody checked: refused is
+// what the issuer said to one question, not that the key is harmless.
+func TestRefusedSecretStillPages(t *testing.T) {
+	no := false
+	unknown := RunFinding{FindingType: "secret", RuleID: "aws-access-token"}
+	refused := unknown
+	refused.SecretValid = &no
+	if !refused.SecretPages() || refused.SecretPages() != unknown.SecretPages() {
+		t.Fatalf("refused pages %v, unknown pages %v", refused.SecretPages(), unknown.SecretPages())
+	}
+}
+
+// A heuristic secret follows the severity policy instead of always blocking; a
+// provider key still blocks whatever its severity.
 func TestEvaluate_SecretClassification(t *testing.T) {
 	no := false
 	now := time.Now()
@@ -60,8 +72,8 @@ func TestEvaluate_SecretClassification(t *testing.T) {
 	if v := eval(mk("aws-access-token", nil, "low")); v.Verdict != VerdictFail || v.Reasons[0].Code != ReasonSecret {
 		t.Fatalf("provider key must block: %+v", v)
 	}
-	if v := eval(mk("aws-access-token", &no, "low")); v.Verdict != VerdictPass {
-		t.Fatalf("a dead secret must follow the severity policy (low passes): %+v", v)
+	if v := eval(mk("aws-access-token", &no, "low")); v.Verdict != VerdictFail || v.Reasons[0].Code != ReasonSecret {
+		t.Fatalf("a refused provider key must block like an unchecked one: %+v", v)
 	}
 	if v := eval(mk("hardcoded-password", nil, "low")); v.Verdict != VerdictPass {
 		t.Fatalf("a hard-coded password literal must not block at low severity: %+v", v)

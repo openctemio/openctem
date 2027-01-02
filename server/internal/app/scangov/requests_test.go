@@ -157,6 +157,8 @@ func (f *fixedModes) EffectiveMode(context.Context, shared.ID) (scangov.Mode, st
 	m, src := scangov.Effective(f.m, f.p)
 	return m, src, f.p, nil
 }
+func (f *fixedModes) HeldUntil(context.Context, shared.ID) (*time.Time, error) { return nil, nil }
+func (f *fixedModes) ReleaseHold(context.Context, shared.ID) error             { return nil }
 
 type memSettings struct{ s tenant.ScanGovernanceSettings }
 
@@ -180,7 +182,7 @@ func (d dir) ScanApprovers(context.Context, shared.ID) ([]scangov.Approver, erro
 
 type codeTOTP struct{ used map[string]bool }
 
-func (c *codeTOTP) VerifyFreshTOTP(_ context.Context, user, code string) error {
+func (c *codeTOTP) VerifyFreshTOTP(_ context.Context, user, tenantID, code string) error {
 	if code != "123456" || c.used[user] {
 		return errors.New("bad code")
 	}
@@ -458,10 +460,10 @@ func TestGate_PlatformForcedMode(t *testing.T) {
 	if _, err := r.svc.SetMode(context.Background(), r.tid, scangov.ModeOff, "x", auditapp.AuditContext{}); !errors.Is(err, scangov.ErrModeForced) {
 		t.Fatalf("the owner cannot go below the forced mode: %v", err)
 	}
-	r.modes.p = scangov.PolicyOff
+	r.modes.p = scangov.PolicyTenantControlled
 	r.modes.m = scangov.ModeStrict
-	if err := r.check(); err != nil {
-		t.Fatalf("forced off: %v", err)
+	if err := r.check(); err == nil {
+		t.Fatal("the owner's Strict let a scan run without approval")
 	}
 }
 

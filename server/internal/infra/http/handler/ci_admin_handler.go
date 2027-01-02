@@ -388,6 +388,11 @@ type CIRunResponse struct {
 	WouldFail bool `json:"would_fail"`
 	// Override is the break-glass override that let the commit pass.
 	Override *cirun.GateOverrideView `json:"override,omitempty"`
+	// CloseRefusal is why the judged run closed no finding (not_verified,
+	// not_a_push, no_pipeline, branch_not_counting, scan_failures,
+	// uploads_not_applied, findings_over_cap, no_reports, coverage_gap,
+	// lookup_failed, no_one_default_branch); empty when it may close.
+	CloseRefusal string `json:"close_refusal,omitempty"`
 	// DecorationState is where posting the verdict to the code host stands
 	// (pending, posting, posted, skipped, failed; empty when nothing was
 	// queued) and DecorationDetail a short explanation.
@@ -414,6 +419,9 @@ func toCIRunResponse(r *cirun.Run, withDetail bool) CIRunResponse {
 	}
 	out.SensorVersion, out.ScanFailures, out.TemplateRef = r.SensorVersion, r.ScanFailures, r.TemplateRef
 	out.DecorationState, out.DecorationDetail = r.DecorationState, r.DecorationDetail
+	if r.Status == cirun.StatusEvaluated {
+		out.CloseRefusal = r.CloseRefusal
+	}
 	if len(r.VerdictDetail) > 0 {
 		var v struct {
 			WouldFail bool                    `json:"would_fail"`
@@ -517,8 +525,8 @@ type CIGatePolicyRequest struct {
 	EPSSThreshold   *float64 `json:"epss_threshold,omitempty"`
 	// Modes, when present, replaces the policy's modes: {"capabilities":
 	// {"sast": "comment"}, "rules": {"<rule id>": "monitor"}}. A new secret
-	// that is not known to be dead and was not matched by a generic rule always
-	// blocks whatever the modes say.
+	// that was not matched by a generic rule always blocks whatever the modes
+	// say.
 	Modes *cirun.PolicyModes `json:"modes,omitempty"`
 	// AllowRepoPolicy allows (default) or forbids repositories'
 	// .openctem.yml; any applicable policy forbidding it wins.

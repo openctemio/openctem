@@ -11,7 +11,7 @@ non-container one.
 
 | Archive | Platforms | Contents |
 |---|---|---|
-| `openctem-server-<v>-linux-<arch>.tar.gz` | linux amd64, arm64 | `openctem-server` (API) and its operator commands as links (`bootstrap-admin`, `refingerprint`, `repomerge`, `ci-trust-scope-plan`, `receipt-reattribute`, `finding-practice`, `compliance-checks`, `provider-addresses`, `recovery-kit`), `openctem-signer` (job signer), `openctem-migrate` (the migration runner), `migrations/`, `configs/`, `api/openapi/swagger.yaml`, systemd units for the server, the signer and migrations, env examples |
+| `openctem-server-<v>-linux-<arch>.tar.gz` | linux amd64, arm64 | `openctem-server` (API) and its operator commands as links (`bootstrap-admin`, `refingerprint`, `repomerge`, `ci-trust-scope-plan`, `receipt-reattribute`, `finding-practice`, `compliance-checks`, `provider-addresses`, `recovery-kit`, `sla-correct`), `openctem-signer` (job signer), `openctem-migrate` (the migration runner), `migrations/`, `configs/`, `api/openapi/swagger.yaml`, systemd units for the server, the signer and migrations, env examples |
 | `openctem-gateway-<v>-linux-<arch>.tar.gz` | linux amd64, arm64 | `caddy` with the layer4 module (the gateway image's build), the gateway configuration and entrypoint, systemd unit, env example |
 | `openctem-web-<v>-linux-<arch>.tar.gz` | linux amd64, arm64 (glibc) | the web console as a Next.js standalone bundle, systemd unit, env example, `NODE_VERSION` |
 | `openctem-console-<v>-linux-<arch>.tar.gz` | linux amd64, arm64 (glibc) | the platform console, same layout |
@@ -85,6 +85,33 @@ sudo install -m 0644 /opt/openctem/server/systemd/*.service /opt/openctem/gatewa
 Users (`openctem.sysusers`): `openctem` (API), `openctem-signer` (signer,
 primary group `openctem` for the socket only), `openctem-web` (web and
 console), `openctem-gateway`. None has a shell or a home directory.
+
+None of these accounts may have the id 999: the sensor container runs as uid
+and gid 999, so a host file readable by 999 is readable by a sensor that
+mounts it. New installs get fixed ids (971 to 974). An account that already
+exists keeps its id, and `systemd-sysusers` picks another one when a fixed id
+is taken, so check:
+
+```bash
+for a in openctem openctem-signer openctem-web openctem-gateway; do
+  id "$a" | grep -E '[=]999\(' && echo "$a uses id 999: change it"
+done
+getent group openctem openctem-web openctem-gateway | awk -F: '$3 == 999 { print $1 " has group id 999: change it" }'
+```
+
+To change one (here the group `openctem`; `usermod -u` does the same for a
+user), stop the services, give it a free id and hand over its files, then
+start them again:
+
+```bash
+sudo systemctl stop 'openctem-*'
+sudo groupmod -g 971 openctem
+sudo find /etc/openctem /var/lib/openctem /var/lib/openctem-signer /var/cache/openctem \
+  -xdev -gid 999 -exec chgrp -h openctem {} +
+```
+
+Change only the files of these directories: other files with id 999 on the
+host may be the sensor's own.
 
 ## 3. Configure
 

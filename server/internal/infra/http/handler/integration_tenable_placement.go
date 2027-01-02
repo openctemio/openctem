@@ -17,7 +17,7 @@ func (h *IntegrationHandler) SetBundledConnector(b *bundledconnector.Service) { 
 // the caller's organization.
 type TenableSCPlacementResponse struct {
 	// Platform is "This platform": available, or the reason it is not
-	// (not_installed, not_enrolled, offline, several_organizations).
+	// (not_installed, not_offered, not_enrolled, offline).
 	Platform TenableSCPlatformPlacement `json:"platform"`
 }
 

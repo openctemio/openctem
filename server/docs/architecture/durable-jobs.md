@@ -13,6 +13,42 @@ outage cannot drop these jobs.
 | `github_status_sync` | the same status change (a finding links to at most one provider; the other push is a no-op) | `ticketing.GitHubTicketService.SyncFindingStatus` |
 | `invitation_email` | creating an invitation, and resending one (token rotation) | `auth.EmailService.SendTeamInvitationEmail` (tenant SMTP, then platform e-mail) |
 | `ci_rejudge` | a final decision the CI gate honors (finding status, suppression rule approved), a re-run of the GitHub gate check, an owner releasing held reopens; queued with a 20 s delay after the decision commits (`DurableJobRepository.Enqueue`), or in the resume transaction | `cirun.Service.Rejudge` (`docs/architecture/ci-gate-rejudge.md`) |
+| `finding_recheck` | a fix report (a finding going to `fix_applied`) in the same transaction as the status change, or a re-check a retest limit refused | not the durable-jobs controller: the retest scheduler (see below) |
+
+## Re-checks after a fix report
+
+A `finding_recheck` row says that a re-check of a finding was asked for and has
+not started. It is removed when the check starts. While a retest limit refuses
+the check, the row stays and the retest scheduler (every minute, every replica)
+serves it under the same limits: oldest first within an organization, at most
+200 rows of one organization and 1000 in all per pass, taken in turns between
+organizations. It does not depend on the organization's automatic re-test
+setting, because a person already asked.
+
+A row ends without a check when the finding left `fix_applied` or was deleted,
+when a check of the finding ran meanwhile, when the scope no longer allows the
+target, or after 72 hours. The last two are written on the finding as "not
+checked". Findings refused before this kind existed have no row and are not
+picked up.
+
+The limits are those of a retest: one check per finding in 10 minutes, 3
+running per asset, 50 running per organization for checks the platform starts.
+Template checks and plain reachability checks count together. One check a
+person asks for on one finding (`POST /findings/{id}/validate`) has the first
+two, is answered 429 with the reason, and does not wait. Concurrent batches can
+pass the counts by a few.
+
+The cooldown and the running counts of plain checks read `commands` through
+`idx_commands_validate_finding` and `idx_commands_validate_inflight`.
+
+| `audit_entry` | the entries of report intake, in the transaction of the change or around the intake ([spec](../specs/intake-audit-entries.md)); subject = the entry's id | `AuditRepository.CreateOnce` |
+
+`audit_entry` differs from the others: it has its own worker (every 2 s, batch
+after batch until none is due), a second job for the same pending subject is
+ignored instead of replacing the first (`Kind.KeepsFirst`), and it is never
+given up: a content the database refuses is written as a short entry, any other
+error is tried again, at most an hour apart
+(`openctem_audit_entries_late_total` from the fifth try on).
 
 ## How it works
 
@@ -43,6 +79,8 @@ durable-jobs controller (every 5 s, every replica)
   due later than the longest delay (1 hour, `durablejob.MaxDelay`) plus 5
   minutes. A running job whose lease lies too far ahead gets a new lease from
   now, because its worker may be alive.
+- **Jobs of closed findings.** `durablejob.WithEnqueueMoved` queues a job made
+  from the ids a status write really moved, in its transaction.
 - **Idempotent handlers.** A status push reads the finding's current status
   and skips when the ticket already has it; a push for a finding whose status
   did not move, or that is not linked to that provider, does nothing. An

@@ -251,7 +251,7 @@ function SourceRecordBody({ s }: { s: FindingSourceRecord }) {
   )
 }
 
-function SourceRow({ s }: { s: FindingSourceRecord }) {
+function SourceRow({ s, showSeen }: { s: FindingSourceRecord; showSeen: boolean }) {
   const { t } = useTranslation()
   const name = sourceName(t, s)
   return (
@@ -284,6 +284,16 @@ function SourceRow({ s }: { s: FindingSourceRecord }) {
         <span>
           {t('findings.seenBy.last', 'Last')} <RelativeTime date={s.last_seen_at} past />
         </span>
+        {s.not_seen_since ? (
+          <span data-slot="source-not-seen">
+            {t('findings.sources.notSeenSince', 'No longer seen since')}{' '}
+            <RelativeTime date={s.not_seen_since} past />
+          </span>
+        ) : showSeen ? (
+          <span className="font-medium text-foreground" data-slot="source-still-seen">
+            {t('findings.sources.stillSeen', 'Still seen')}
+          </span>
+        ) : null}
       </p>
       <DetailDisclosure
         summary={t('findings.sources.show', 'What {source} reported', { source: name })}
@@ -347,6 +357,7 @@ export function FindingSourceRecords({
       <ul className="divide-y" data-testid="finding-source-records">
         {rows.map((s, i) => (
           <SourceRow
+            showSeen={rows.some((r) => !!r.not_seen_since)}
             key={`${s.channel}-${s.sensor?.id ?? ''}-${s.sender ?? ''}-${s.tool ?? ''}-${i}`}
             s={s}
           />

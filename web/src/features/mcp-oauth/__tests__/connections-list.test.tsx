@@ -1,12 +1,14 @@
 import { describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import type { ComponentProps } from 'react'
 
 import { ConnectionsList } from '../components/connections-list'
 import { normalizePublisherHost } from '../lib/use-mcp-labels'
 import type { McpConnection } from '../api/connections'
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
+vi.mock('@/hooks/use-display-user', () => ({ useDisplayUser: () => ({ id: 'me' }) }))
 
 const conn: McpConnection = {
   id: 'g1',
@@ -21,6 +23,9 @@ const conn: McpConnection = {
   created_at: new Date().toISOString(),
   expires_at: new Date(Date.now() + 86400000).toISOString(),
 }
+
+// Another application: rows of one application that were not used since are folded.
+const other = (n: number) => ({ id: `g${n}`, client_id: `https://assistant${n}.example/c.json` })
 
 describe('ConnectionsList', () => {
   it('shows a failed load as an error with Retry, not as "no applications"', () => {
@@ -111,9 +116,9 @@ describe('ConnectionsList', () => {
       <ConnectionsList
         connections={[
           { ...conn, follows_person: true, full_data: true },
-          { ...conn, id: 'g2', follows_person: false, full_data: false },
+          { ...conn, ...other(2), follows_person: false, full_data: false },
           // A member's own connection follows them without reading everything.
-          { ...conn, id: 'g3', follows_person: true, full_data: false },
+          { ...conn, ...other(3), follows_person: true, full_data: false },
         ]}
         isLoading={false}
         onRevoke={vi.fn()}
@@ -140,9 +145,9 @@ describe('ConnectionsList', () => {
       <ConnectionsList
         connections={[
           { ...conn, follows_person: false },
-          { ...conn, id: 'g2', follows_person: true, full_data: true },
+          { ...conn, ...other(2), follows_person: true, full_data: true },
           // A server that does not say: nothing is offered.
-          { ...conn, id: 'g3' },
+          { ...conn, ...other(3) },
         ]}
         isLoading={false}
         onRevoke={vi.fn()}
@@ -172,7 +177,7 @@ describe('ConnectionsList', () => {
       <ConnectionsList
         connections={[
           { ...conn, finding_details: true },
-          { ...conn, id: 'g2' },
+          { ...conn, ...other(2) },
         ]}
         isLoading={false}
         onRevoke={vi.fn()}
@@ -252,10 +257,62 @@ describe('ConnectionsList', () => {
     expect(screen.getByText('Asks before each change')).toBeInTheDocument()
   })
 
+  describe('in the organization list', () => {
+    const rows: McpConnection[] = [
+      { ...comments, id: 'mine', client_name: 'Mine', user_id: 'me' },
+      { ...comments, id: 'asks', client_name: 'Theirs', user_id: 'u2', asks_first: true },
+      { ...comments, id: 'runs', client_name: 'Other', user_id: 'u3', asks_first: false },
+    ]
+    const org = (more: Partial<ComponentProps<typeof ConnectionsList>> = {}) =>
+      render(
+        <ConnectionsList
+          connections={rows}
+          isLoading={false}
+          showUser
+          ownUserId="me"
+          onAskFirst={vi.fn()}
+          onRevoke={vi.fn()}
+          emptyTitle="none"
+          emptyDescription="none"
+          {...more}
+        />
+      )
+
+    it("has the switch on the viewer's own connection only", async () => {
+      const onAskFirst = vi.fn(async () => {})
+      org({ onAskFirst })
+      expect(screen.getAllByRole('switch')).toHaveLength(1)
+      await userEvent.click(screen.getByRole('switch', { name: 'Ask before each change, Mine' }))
+      expect(onAskFirst).toHaveBeenCalledWith('mine', true)
+    })
+
+    it("says on another person's connection that only they change it", () => {
+      org()
+      expect(
+        screen.getByText('Asks before each change. Only its person can change this.')
+      ).toBeInTheDocument()
+      expect(
+        screen.getByText('Does not ask before each change. Only its person can change this.')
+      ).toBeInTheDocument()
+    })
+
+    it('has no switch at all where the organization asks', () => {
+      org({ organizationChanges: 'ask' })
+      expect(screen.queryByRole('switch')).toBeNull()
+      expect(screen.getAllByText('Your organization asks before each change')).toHaveLength(3)
+    })
+
+    it('gives no switch while the viewer is not known', () => {
+      org({ ownUserId: '' })
+      expect(screen.queryByRole('switch')).toBeNull()
+    })
+  })
+
   it('shows 20 rows, then more on request', async () => {
     const many = Array.from({ length: 23 }, (_, i) => ({
       ...conn,
       id: `g${i}`,
+      client_id: `https://app${i}.example/c.json`,
       client_name: `App ${i}`,
     }))
     render(
@@ -272,6 +329,142 @@ describe('ConnectionsList', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Show 3 more' }))
     expect(screen.getAllByRole('listitem')).toHaveLength(23)
     expect(screen.queryByRole('button', { name: /Show \d+ more/ })).toBeNull()
+  })
+
+  describe('earlier connections of one application', () => {
+    const day = (n: number) => new Date(Date.UTC(2026, 0, n)).toISOString()
+    /** A connection made on day `made`, last used on day `used`. */
+    const made = (id: string, n: number, used?: number, over?: Partial<McpConnection>) => ({
+      ...conn,
+      id,
+      created_at: day(n),
+      last_used_at: used === undefined ? undefined : day(used),
+      last_used_ip: used === undefined ? undefined : `192.0.2.${n}`,
+      ...over,
+    })
+    const show = (connections: McpConnection[], onRevoke = vi.fn(async () => {})) =>
+      render(
+        <ConnectionsList
+          connections={connections}
+          isLoading={false}
+          onRevoke={onRevoke}
+          emptyTitle="none"
+          emptyDescription="none"
+        />
+      )
+    const rows = () => screen.queryAllByRole('button', { name: 'Actions for Desk Assistant' })
+    const fold = () => screen.queryByRole('button', { name: /earlier connection/ })
+
+    const fiveLogins = [
+      made('g5', 20, 21),
+      made('g4', 15, 16),
+      made('g3', 10, 11),
+      made('g2', 5, 6),
+      made('g1', 1, 2),
+    ]
+
+    it('shows the newest and folds those not used since, which can still be disconnected', async () => {
+      const onRevoke = vi.fn(async () => {})
+      show(fiveLogins, onRevoke)
+      expect(rows()).toHaveLength(1)
+      const button = screen.getByRole('button', {
+        name: '4 earlier connections, not used since, Desk Assistant',
+      })
+      expect(button).toHaveTextContent('4 earlier connections, not used since')
+      expect(button).toHaveAttribute('aria-expanded', 'false')
+      expect(onRevoke).not.toHaveBeenCalled()
+
+      await userEvent.click(button)
+      expect(button).toHaveAttribute('aria-expanded', 'true')
+      expect(rows()).toHaveLength(5)
+      expect(screen.getByText(/from 192\.0\.2\.1,/)).toBeInTheDocument()
+
+      await userEvent.click(rows()[4])
+      await userEvent.click(await screen.findByRole('menuitem', { name: /Disconnect/ }))
+      const dialog = await screen.findByRole('alertdialog')
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Disconnect' }))
+      await waitFor(() => expect(onRevoke).toHaveBeenCalledWith('g1'))
+      expect(onRevoke).toHaveBeenCalledTimes(1)
+    })
+
+    it('does not depend on the order the rows came in', () => {
+      show([...fiveLogins].reverse())
+      expect(rows()).toHaveLength(1)
+      expect(screen.getByText(/from 192\.0\.2\.20,/)).toBeInTheDocument()
+    })
+
+    it('shows both where two machines are in use', () => {
+      show([made('g2', 10, 12), made('g1', 1, 11)])
+      expect(rows()).toHaveLength(2)
+      expect(fold()).toBeNull()
+    })
+
+    it('folds an older one never used, and shows a newest one never used', () => {
+      show([made('g2', 10), made('g1', 1)])
+      expect(rows()).toHaveLength(1)
+      expect(screen.getByText(/never used/)).toBeInTheDocument()
+      expect(fold()).toHaveTextContent('1 earlier connection, not used since')
+    })
+
+    it('keeps two people, and two applications of one name, apart', () => {
+      show([
+        made('g3', 10, undefined),
+        made('g2', 5, undefined, { user_id: 'u2' }),
+        made('g1', 1, undefined, { client_id: 'https://other.example/c.json' }),
+      ])
+      expect(rows()).toHaveLength(3)
+      expect(fold()).toBeNull()
+    })
+
+    it('counts applications, not sign-ins, towards the first 20 rows', () => {
+      const many = Array.from({ length: 20 }, (_, i) =>
+        made(`a${i}`, 10, undefined, { client_id: `https://app${i}.example/c.json` })
+      )
+      show([...many, made('old', 1, undefined, { client_id: 'https://app0.example/c.json' })])
+      expect(rows()).toHaveLength(20)
+      expect(fold()).not.toBeNull()
+      expect(screen.queryByRole('button', { name: /Show \d+ more/ })).toBeNull()
+    })
+  })
+
+  describe('the question before disconnecting', () => {
+    const ask = async (c: McpConnection, showUser = true) => {
+      render(
+        <ConnectionsList
+          connections={[c]}
+          isLoading={false}
+          showUser={showUser}
+          onRevoke={vi.fn()}
+          emptyTitle="none"
+          emptyDescription="none"
+        />
+      )
+      await userEvent.click(screen.getByRole('button', { name: 'Actions for Desk Assistant' }))
+      await userEvent.click(await screen.findByRole('menuitem', { name: 'Disconnect' }))
+      return within(await screen.findByRole('alertdialog')).getByRole('heading').textContent
+    }
+
+    it('names the person of somebody else’s connection', async () => {
+      expect(await ask(conn)).toBe('Disconnect Desk Assistant of Alice?')
+    })
+
+    it('uses the address of the row for a person without a name', async () => {
+      expect(await ask({ ...conn, user_name: undefined })).toBe(
+        'Disconnect Desk Assistant of alice@example.com?'
+      )
+    })
+
+    it('names nobody for your own connection', async () => {
+      expect(await ask({ ...conn, user_id: 'me' })).toBe('Disconnect Desk Assistant?')
+    })
+
+    it('names nobody where the row does not', async () => {
+      expect(await ask(conn, false)).toBe('Disconnect Desk Assistant?')
+      cleanup()
+      expect(await ask({ ...conn, user_name: undefined, user_email: undefined })).toBe(
+        'Disconnect Desk Assistant?'
+      )
+    })
   })
 
   it('shows the empty state', () => {

@@ -599,6 +599,15 @@ func (s *Service) CountTargetsByStatus(ctx context.Context, tenantID string, exc
 	return s.targetRepo.CountByStatus(ctx, scopedom.TargetFilter{TenantID: &tenantID, ExcludeProgramIDs: excludeProgramIDs})
 }
 
+// HasTargets reports whether the tenant has a scope target in any status,
+// leaving out the entries of excludeProgramIDs.
+func (s *Service) HasTargets(ctx context.Context, tenantID string, excludeProgramIDs []string) (bool, error) {
+	if _, err := shared.IDFromString(tenantID); err != nil {
+		return false, fmt.Errorf("%w: invalid tenant id", shared.ErrValidation)
+	}
+	return s.targetRepo.HasAny(ctx, scopedom.TargetFilter{TenantID: &tenantID, ExcludeProgramIDs: excludeProgramIDs})
+}
+
 // CountExclusionsByStatus counts the tenant's exclusions per stored status.
 func (s *Service) CountExclusionsByStatus(ctx context.Context, tenantID string) (map[scopedom.Status]int64, error) {
 	if _, err := shared.IDFromString(tenantID); err != nil {
@@ -1278,7 +1287,7 @@ func (s *Service) GetStats(ctx context.Context, tenantID string) (*scopedom.Stat
 		return nil, fmt.Errorf("failed to count active exclusions: %w", err)
 	}
 
-	inventory, err := s.inventoryCoverage(ctx, tenantID)
+	inventory, scoped, err := s.inventoryCoverage(ctx, tenantID)
 	if err != nil {
 		return nil, err
 	}
@@ -1290,6 +1299,7 @@ func (s *Service) GetStats(ctx context.Context, tenantID string) (*scopedom.Stat
 		ActiveExclusions: activeExclusions,
 		Coverage:         inventory.Percent(),
 		Inventory:        inventory,
+		Scoped:           scoped,
 	}, nil
 }
 
@@ -1315,23 +1325,25 @@ func (s *Service) SetCoverage(c CoverageCounter, ds DataScopeResolver) {
 
 // inventoryCoverage counts, in SQL and over the caller's data scope only,
 // the internet-facing inventory and the part of it the active scope targets
-// cover (research/53 S-3, SC8).
-func (s *Service) inventoryCoverage(ctx context.Context, tenantID string) (scopedom.InventoryCoverage, error) {
+// cover (research/53 S-3, SC8). The flag says the count is limited to
+// the assets the caller may see.
+func (s *Service) inventoryCoverage(ctx context.Context, tenantID string) (scopedom.InventoryCoverage, bool, error) {
 	if s.coverage == nil {
-		return scopedom.InventoryCoverage{}, nil
+		return scopedom.InventoryCoverage{}, false, nil
 	}
 	if s.dataScope == nil {
-		return scopedom.InventoryCoverage{}, fmt.Errorf("scope coverage: the data scope is not configured")
+		return scopedom.InventoryCoverage{}, false, fmt.Errorf("scope coverage: the data scope is not configured")
 	}
 	tid, err := shared.IDFromString(tenantID)
 	if err != nil {
-		return scopedom.InventoryCoverage{}, fmt.Errorf("%w: invalid tenant id", shared.ErrValidation)
+		return scopedom.InventoryCoverage{}, false, fmt.Errorf("%w: invalid tenant id", shared.ErrValidation)
 	}
 	ds, err := s.dataScope.Resolve(ctx, tid)
 	if err != nil {
-		return scopedom.InventoryCoverage{}, fmt.Errorf("resolve data scope: %w", err)
+		return scopedom.InventoryCoverage{}, false, fmt.Errorf("resolve data scope: %w", err)
 	}
-	return s.coverage.CountCoverage(ctx, tid, ds)
+	out, err := s.coverage.CountCoverage(ctx, tid, ds)
+	return out, ds.Restricted(), err
 }
 
 // repositoryMatchKeys are the repository properties that name the repository

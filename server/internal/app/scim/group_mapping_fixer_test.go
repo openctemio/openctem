@@ -6,7 +6,7 @@ import (
 	tenantdom "github.com/openctemio/openctem/server/pkg/domain/tenant"
 )
 
-// A directory group can be mapped to Fixer or Fix lead, and its members get
+// A directory group can be mapped to Remediator or Remediation lead, and its members get
 // that role; with several mapped groups the stronger role wins.
 func TestGroupMapping_FixerAndFixLead(t *testing.T) {
 	f := newGroupFixture(t)

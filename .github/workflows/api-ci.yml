@@ -400,11 +400,22 @@ jobs:
       - name: Security Gates (raw membership role guard)
         run: go test ./tools/lint/rawrole/... -count=1
 
+      # No new reader of a finding's written text past pkg/pentesttext
+      # (allowlist.txt names the functions that were checked).
+      - name: Security Gates (finding text reader guard)
+        run: go test ./tools/lint/pentesttext/... -count=1
+
       # No new err.Error(), lower error text or entity id in a response
       # message, stored status or audit message (shrink-only baseline;
       # docs/architecture/error-responses.md).
       - name: Security Gates (error message leak guard)
         run: go test ./tools/lint/errleak/... -count=1
+
+      # No new value written into SQL text: pq.QuoteLiteral of a
+      # non-constant, or a quoted %s in a formatted statement
+      # (tools/lint/sqlvalues/allow.txt, shrink-only).
+      - name: Security Gates (values in SQL text)
+        run: go test ./tools/lint/sqlvalues/... -count=1
 
       - name: Security Gates (sensor vocabulary guard)
         run: go test ./tools/lint/sensorvocab/... -count=1
@@ -443,6 +454,11 @@ jobs:
       # broken dump leaves the running database unchanged.
       - name: Backup restore (real Postgres, partitioned tables)
         run: bash deploy/backup.restore.test.sh
+
+      # The bundled PostgreSQL started with the compose file's settings: its
+      # log holds no values, and backup.sh writes no statement to it.
+      - name: Database log (real Postgres, compose settings)
+        run: bash deploy/postgres-log.test.sh
 
       - name: Gateway Routing (production compose renders)
         working-directory: server/deploy

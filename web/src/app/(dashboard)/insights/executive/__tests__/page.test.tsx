@@ -57,6 +57,15 @@ describe('ExecutiveSummaryPage', () => {
     expect(executiveSpy).toHaveBeenCalledWith('t1', 30)
   })
 
+  it('says how many findings were lowered to informational, only when some were', () => {
+    const { unmount } = render(<ExecutiveSummaryPage />)
+    expect(screen.queryByText(/lowered to informational/)).not.toBeInTheDocument()
+    unmount()
+    summary = { ...idle, data: { ...baseSummary, lowered_to_informational: 1 } }
+    render(<ExecutiveSummaryPage />)
+    expect(screen.getByText('1 finding lowered to informational in the period')).toBeInTheDocument()
+  })
+
   it('says not measured when no asset is marked as a crown jewel', () => {
     summary = { ...idle, data: { ...baseSummary, crown_jewels_designated: 0 } }
     render(<ExecutiveSummaryPage />)

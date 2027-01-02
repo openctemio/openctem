@@ -103,6 +103,21 @@ The full route lists, core and moved, are `stepUpCoreRoutes` and
 - The state lives on the server, on one session row. It is not a token claim
   or a client flag, so it cannot be replayed from another browser, another
   session of the same user, or by another user naming the session id.
+- **A step-up stands where it was made.** While the account's authenticator
+  counts only in some organizations
+  ([two-factor](user-two-factor-authentication.md)), `sessions.step_up_at` is
+  accepted only for the organization in `sessions.step_up_tenant_id`: the one
+  the step-up acted on, or the provider's organization for a provider sign-in
+  stamp. A step-up made outside any organization serves acts on the account
+  only. Every reader and writer names the organization acted on (the request's,
+  or the one set with `stepup.ActingOn`, as the MCP consent does); a test
+  lists the callers. For other accounts the column is NULL and nothing changes.
+  One exception: a person without a password, where the authenticator does not
+  count, is asked to sign in again and nothing else, so a fresh sign-in at the
+  session's own provider counts there (`step_up_by_provider`). A code or
+  password given in another organization never does.
+  When such a sign-in is followed by the account's own code in place (a new
+  session), the sign-in's proof goes with it unchanged, spent or not.
 
 ## Flow
 
@@ -305,6 +320,7 @@ organization turns the sensitive tier on, and an API key is refused either way.
 | `POST /api/v1/credentials/{id}/reveal` | critical | Returns a leaked credential in plaintext; also audited (`credential.revealed`), and the response is not cached. |
 | `PUT /api/v1/organization/settings/scan-governance/mode` (owner), `PUT …/scan-governance/rules`, `PATCH /api/v1/organization/settings/finding-approvals` | sensitive | Who must approve a scan or a finding decision. Lowering the scan approval mode (strict, on, off), loosening the rules (an enforcing rule removed, turned off, set to monitor or edited), or scheduling a lower false-positive or risk acceptance level (two people to one), second-look share or policy is audited critical and every owner and administrator is told (`TenantService.UpdateScanGovernanceSettings`, `UpdateFindingApprovalSettings`). |
 | `POST /api/v1/findings/{id}/evidence-items/{item_id}/reveal` | critical | Returns a stored evidence secret in clear text. |
+| `POST /api/v1/findings/{id}/hidden-text/reveal` | critical | Returns a value of a finding's written text in clear text. |
 | `POST /api/v1/organization/settings/ai/masking/real-data`, `.../real-data/secrets` | critical | Lets unmasked finding data, or secret values, leave for the organization's own AI model. |
 | `POST /api/v1/organization/settings/ai/masking/evidence` | critical | Lets what scanners recorded about findings leave for the AI model in use. |
 | `POST /api/v1/me/ownership-invitations/{id}/accept`, `POST /api/v1/organization/ownership-transfer`, `…/approve` | critical | Makes the caller an owner, or starts handing the organization over. |

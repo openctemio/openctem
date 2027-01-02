@@ -225,3 +225,14 @@ func TestSanitizeContractLabel(t *testing.T) {
 		t.Fatal("empty label")
 	}
 }
+
+// A shared sensor's own tool contract narrows nothing that is kept in an
+// organization: only the platform's contract applies to its reports.
+func TestDeclaredContractIgnoresSharedSensors(t *testing.T) {
+	agt := &sensor.Sensor{ID: shared.NewID(), Scope: sensor.ScopeInstance}
+	src := &fakeContracts{byKey: map[manifestKey]sensor.Manifest{{"", agt.ID}: contractManifest("subfinder", "domain.name")}}
+	svc := &Service{contracts: src, logger: logger.NewNop()}
+	if c := svc.declaredContract(context.Background(), agt, "subfinder"); c != nil {
+		t.Fatalf("contract of a shared sensor used: %+v", c)
+	}
+}

@@ -92,6 +92,9 @@ The agent calls `check_scope` with the target and `passive`, `active` or `intrus
 The roles Remediator and Remediation lead can read findings and comment, but not read the scope. An agent connected by them does not test:
 ask someone who may read the scope.
 
+The answer is `refused` with `excluded` for a target your organization excluded, and with `not_decided` for a target no scope
+entry covers yet.
+
 If a target is refused, ask someone who manages Scoping. The agent cannot change the scope.
 
 ## 4. Test
@@ -106,15 +109,28 @@ Text in a finding can come from the tested system. The agent gets it marked as d
 | Result | Tool | What happens |
 |---|---|---|
 | Real, or not enough evidence | `add_finding_comment` | The comment is added in your name, marked with the agent's name. The status stays. |
-| Not real | `list_finding_transitions`, then `propose_finding_status` with `false_positive` | One request for a decision, in your name, marked with the agent's name. The finding does not change. |
+| Not real | `get_finding` with `include` `evidence`, `list_finding_transitions`, then `propose_finding_status` with `false_positive` | One request for a decision, in your name, marked with the agent's name. The finding does not change. |
+
+With the comment the agent can say its conclusion in `result`, and how it knows it in `known_by`: by the version number, by what
+the target answered, from the code, from a setting, by a test, or from a person's answer. The findings list then has the filter
+**Checked by AI**, and the agent skips the finding next time, until something about it changes.
+After checking many findings it can send up to 50 comments in one call (`comments`), each with its own text and result. The answer
+says for each finding whether the comment was written and which conclusion stands.
+
+A finding has one such conclusion, whichever agent checks it. A later agent replaces it only when the rules allow that, for example
+when it proves a version number match in a stronger way or names new evidence (`new_evidence`). The agent is told which conclusion
+stands. When one says the problem is real and another says it is not, the conclusion is marked as disputed and a person decides:
+judge it, comment, or change the status. The status never changes by itself.
 
 A proposal is refused while another one is pending, and for a pentest finding, which is reviewed in its campaign. A comment still works.
 
 ## 6. A person decides
 
 - **Comment:** nothing to do. Where you or your organization asked to be asked first, the agent gives you a link: open it within 15 minutes, read the exact text and confirm. OpenCTEM then adds the comment, once.
-- **Proposal:** another person approves or rejects it. You cannot approve it, and neither can the agent. If you are alone in the
-  organization, reject the proposal and change the status yourself.
+- **Proposal:** where your organization asks for a second person, another person approves or rejects it. Where one person may
+  decide and you may approve findings, an agent connected with "Work on findings for you" or "Work for you" applies the decision
+  in your name (where you or your organization asked to be asked first, once you press Confirm on the page it links); a request
+  it only filed, you approve yourself on **Findings › Approvals**. The agent never decides a request.
 
 ## Disconnect it
 

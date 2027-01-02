@@ -265,7 +265,12 @@ func markDuplicatePath() lockOrderPath {
 // A write that waits for the first finding of the global order holds no other
 // finding yet: nobody can be waiting for it in turn.
 func TestTaskFindingLocks_FollowTheGlobalOrder_DB(t *testing.T) {
-	for _, p := range append(taskLockPaths(), markDuplicatePath()) {
+	checkLocksInOrder(t, append(taskLockPaths(), markDuplicatePath()))
+}
+
+func checkLocksInOrder(t *testing.T, paths []lockOrderPath) {
+	t.Helper()
+	for _, p := range paths {
 		t.Run(p.name, func(t *testing.T) {
 			ctx := context.Background()
 			fx := newLockOrderFixture(ctx, t)
@@ -304,7 +309,12 @@ func queryLockable(ctx context.Context, db *sql.DB, ids []shared.ID) (int, error
 // same moment: both finish. A third transaction holds the middle finding until
 // both are under way, so each has taken what it locks first.
 func TestTaskFindingLocks_NextToThePriorityPass_DB(t *testing.T) {
-	for _, p := range append(taskLockPaths(), markDuplicatePath()) {
+	checkNextToThePriorityPass(t, append(taskLockPaths(), markDuplicatePath()))
+}
+
+func checkNextToThePriorityPass(t *testing.T, paths []lockOrderPath) {
+	t.Helper()
+	for _, p := range paths {
 		t.Run(p.name, func(t *testing.T) {
 			ctx := context.Background()
 			fx := newLockOrderFixture(ctx, t)
@@ -353,7 +363,12 @@ func TestTaskFindingLocks_NextToThePriorityPass_DB(t *testing.T) {
 // an undisturbed one leaves: no task, member, timeline entry or finding entry
 // twice.
 func TestTaskFindingLocks_ConflictRunsTheWriteAgainOnce_DB(t *testing.T) {
-	for _, p := range taskLockPaths() {
+	checkConflictRunsAgainOnce(t, taskLockPaths())
+}
+
+func checkConflictRunsAgainOnce(t *testing.T, paths []lockOrderPath) {
+	t.Helper()
+	for _, p := range paths {
 		t.Run(p.name, func(t *testing.T) {
 			t.Parallel()
 			ctx := context.Background()
@@ -387,7 +402,7 @@ func TestTaskFindingLocks_ConflictRunsTheWriteAgainOnce_DB(t *testing.T) {
 	}
 }
 
-// written counts the rows the task writes left in the organization.
+// written counts the rows the writes left in the organization.
 func (fx *lockOrderFixture) written(ctx context.Context, t *testing.T) map[string]int {
 	t.Helper()
 	out := map[string]int{}
@@ -399,6 +414,14 @@ func (fx *lockOrderFixture) written(ctx context.Context, t *testing.T) map[strin
 		"active members":     `SELECT count(*) FROM remediation_task_members WHERE tenant_id = $1 AND left_at IS NULL`,
 		"task events":        `SELECT count(*) FROM remediation_task_events WHERE tenant_id = $1`,
 		"finding activities": `SELECT count(*) FROM finding_activities WHERE tenant_id = $1`,
+		"duplicates":         `SELECT count(*) FROM findings WHERE tenant_id = $1 AND status = 'duplicate'`,
+		"former keys":        `SELECT count(*) FROM finding_fingerprints WHERE tenant_id = $1`,
+		"assets":             `SELECT count(*) FROM assets WHERE tenant_id = $1`,
+		"asset merges":       `SELECT count(*) FROM asset_merge_log WHERE tenant_id = $1`,
+		"location merges":    `SELECT count(*) FROM finding_location_merges WHERE tenant_id = $1`,
+		"open merges":        `SELECT count(*) FROM finding_location_merges WHERE tenant_id = $1 AND reverted_at IS NULL`,
+		"locations":          `SELECT count(*) FROM finding_locations WHERE tenant_id = $1`,
+		"audit entries":      `SELECT count(*) FROM audit_logs WHERE tenant_id = $1`,
 	} {
 		var n int
 		if err := fx.seed.QueryRowContext(ctx, q, fx.tenant.String()).Scan(&n); err != nil {

@@ -85,7 +85,14 @@ func TestDerivePosture(t *testing.T) {
 			[]string{UnhardenedPolicyNone, UnhardenedBearerKey}},
 		{"legacy", PostureInput{Seen: true, LocalPolicy: &LocalPolicyReport{State: LocalPolicyAbsent}, Posture: weak},
 			PostureLocalPolicyAbsentLegacy, PlatformPinNone, &f,
-			[]string{UnhardenedPolicyNone, UnhardenedPinNone, UnhardenedNetworkUnenforced, UnhardenedBearerKey}},
+			[]string{UnhardenedPinNone, UnhardenedNetworkUnenforced, UnhardenedBearerKey}},
+		// The one-line install writes no policy file and requires none: it
+		// follows the platform's scope, which is not a weakness.
+		{"one-line install", PostureInput{Seen: true, KeyBound: true, LocalPolicy: &LocalPolicyReport{State: LocalPolicyAbsent}, Posture: confined},
+			PostureLocalPolicyAbsentLegacy, PlatformPinFingerprint, &tr, []string{}},
+		{"no policy, no pin", PostureInput{Seen: true, KeyBound: true, LocalPolicy: &LocalPolicyReport{State: LocalPolicyAbsent},
+			Posture: &ManifestPosture{PlatformTLS: &PlatformTLSPosture{Pin: PlatformPinNone}}},
+			PostureLocalPolicyAbsentLegacy, PlatformPinNone, nil, []string{UnhardenedPinNone}},
 		{"fails closed", PostureInput{Seen: true, KeyBound: true, LocalPolicy: &LocalPolicyReport{State: LocalPolicyAbsent, Required: true}},
 			PostureLocalPolicyAbsentRequired, PlatformPinUnknown, nil, []string{}},
 		{"hardened", PostureInput{Seen: true, KeyBound: true, LocalPolicy: &LocalPolicyReport{State: LocalPolicyEnforced, KillSwitch: true}, Posture: confined},

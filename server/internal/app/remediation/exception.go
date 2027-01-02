@@ -85,7 +85,13 @@ func (s *TaskService) PreviewException(ctx context.Context, in TaskExceptionInpu
 	if err != nil {
 		return nil, err
 	}
-	return s.exceptions.PreviewGroupException(ctx, gi)
+	preview, err := s.exceptions.PreviewGroupException(ctx, gi)
+	// A preview that covers nothing is an answer, not a failure: it says why
+	// each finding is left out (the request itself is still refused).
+	if err != nil && preview != nil && preview.Included == 0 {
+		return preview, nil
+	}
+	return preview, err
 }
 
 // RequestException creates the exception request on the task's open

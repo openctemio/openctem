@@ -49,6 +49,8 @@ const (
 	CodeUnreachable = "unreachable"
 	CodeUnhealthy   = "unhealthy"
 	CodeUnreadable  = "unreadable"
+	// CodeMissingFiles: content packs in use whose stored files are gone.
+	CodeMissingFiles = "missing_files"
 )
 
 // Service is one health probe's outcome.
@@ -58,7 +60,8 @@ type Service struct {
 	OK         bool    `json:"ok"`
 	LatencyMS  float64 `json:"latency_ms"`
 	Code       string  `json:"code,omitempty"`
-	// Detail is a count for aggregates (connected sensors), else 0.
+	// Detail is a count for aggregates (connected sensors, content packs
+	// without their files), else 0.
 	Detail int64 `json:"detail,omitempty"`
 }
 
@@ -126,6 +129,16 @@ type Version struct {
 	Check   *VersionCheck `json:"check,omitempty"`
 }
 
+// Outbound is set while saved outbound connections cannot be used and the
+// connections through the proxy are on hold.
+type Outbound struct {
+	// State: passwords_unreadable, invalid or not_read_yet.
+	State string `json:"state"`
+	// Version of the stored setting; 0 when it was not read.
+	Version     int      `json:"version"`
+	HeldClasses []string `json:"held_classes"`
+}
+
 // Snapshot is GET /api/v1/admin/system.
 type Snapshot struct {
 	Services     []Service     `json:"services"`
@@ -133,6 +146,7 @@ type Snapshot struct {
 	Backup       Backup        `json:"backup"`
 	Certificates []Certificate `json:"certificates"`
 	Version      Version       `json:"version"`
+	Outbound     *Outbound     `json:"outbound,omitempty"`
 	// Level is the worst level of any check.
 	Level     int       `json:"level"`
 	CheckedAt time.Time `json:"checked_at"`
@@ -185,11 +199,16 @@ type Deps struct {
 	PingRedis    func(ctx context.Context) error // nil: not configured
 	// Sensors returns the count of active sensors and how many are online.
 	Sensors func(ctx context.Context) (total, online int64, err error)
+	// MissingContentFiles returns how many content packs in use have lost
+	// their stored files; nil: not wired.
+	MissingContentFiles func(ctx context.Context) (int64, error)
 	// VersionCheck returns the version-check result; nil: not wired.
 	VersionCheck func(ctx context.Context) (VersionCheck, error)
 	RunningVer   func() (version, channel string)
-	HTTP         *http.Client
-	Now          func() time.Time
+	// Outbound returns nil while nothing is on hold; nil func: not wired.
+	Outbound func() *Outbound
+	HTTP     *http.Client
+	Now      func() time.Time
 }
 
 // Collector builds snapshots.
@@ -237,12 +256,15 @@ func (c *Collector) Collect(ctx context.Context) Snapshot {
 			}
 		}
 	}
-	s.Services = append(s.Services, sensors)
+	s.Services = append(s.Services, sensors, c.contentPacks(ctx))
 
 	s.Storage = c.storage(ctx)
 	s.Backup = c.backup(now)
 	s.Certificates = c.certificates(now)
 	s.Version = c.version(ctx)
+	if c.d.Outbound != nil {
+		s.Outbound = c.d.Outbound()
+	}
 
 	s.Level = s.maxLevel()
 	return s
@@ -259,15 +281,46 @@ func (s Snapshot) maxLevel() int {
 		up(v.Level)
 	}
 	up(s.Backup.Level)
+	if s.Outbound != nil {
+		up(LevelWarning)
+	}
 	for _, ce := range s.Certificates {
 		up(ce.Level)
 	}
 	for _, sv := range s.Services {
 		if sv.Configured && !sv.OK {
-			up(LevelCritical)
+			up(sv.level())
 		}
 	}
 	return lv
+}
+
+// level is how bad it is that the service is not OK. Sensors keep the content
+// they hold, so missing pack files stop updates, not scans.
+func (sv Service) level() int {
+	if sv.Name == contentPacksName {
+		return LevelWarning
+	}
+	return LevelCritical
+}
+
+func (c *Collector) contentPacks(ctx context.Context) Service {
+	sv := Service{Name: contentPacksName, Configured: c.d.MissingContentFiles != nil}
+	if !sv.Configured {
+		return sv
+	}
+	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
+	defer cancel()
+	n, err := c.d.MissingContentFiles(ctx)
+	switch {
+	case err != nil:
+		sv.Code = CodeUnreadable
+	case n > 0:
+		sv.Code, sv.Detail = CodeMissingFiles, n
+	default:
+		sv.OK = true
+	}
+	return sv
 }
 
 func (c *Collector) probe(ctx context.Context, name string, f func(context.Context) error) Service {

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/openctemio/openctem/server/pkg/domain/aianalysis"
+	"github.com/openctemio/openctem/server/pkg/domain/rolekey"
 	"github.com/openctemio/openctem/server/pkg/domain/vialabel"
 
 	"github.com/openctemio/openctem/server/internal/app/audit/chainclassify"
@@ -18,6 +19,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/httpsec"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/pagination"
+	"github.com/openctemio/openctem/server/pkg/safetext"
 )
 
 // persistTimeout bounds one audit write once it no longer follows the
@@ -158,6 +160,14 @@ func (s *AuditService) actorEmail(ctx context.Context, actx AuditContext) string
 	return s.actors.ActorEmail(ctx, id)
 }
 
+// BuildEntry is the entry LogEvent would store now, not stored: for a writer
+// that stores it in the transaction of the change or queues it there. It reads
+// what it needs from ctx (address, request, API key, agent), so it must be
+// called while the event happens.
+func (s *AuditService) BuildEntry(ctx context.Context, actx AuditContext, event AuditEvent) (*auditdom.AuditLog, error) {
+	return s.newLog(ctx, actx, event, s.actorEmail(ctx, actx))
+}
+
 // newLog is the entry of an event, with what the request says about it.
 func (s *AuditService) newLog(ctx context.Context, actx AuditContext, event AuditEvent, email string) (*auditdom.AuditLog, error) {
 	log, err := auditdom.NewAuditLog(
@@ -221,19 +231,19 @@ func (s *AuditService) newLog(ctx context.Context, actx AuditContext, event Audi
 
 	// Set event details
 	if event.ResourceName != "" {
-		log.WithResourceName(event.ResourceName)
+		log.WithResourceName(safetext.RedactSecrets(event.ResourceName))
 	}
 	if event.Changes != nil {
 		log.WithChanges(MaskChanges(event.Changes))
 	}
 	if event.Message != "" {
-		log.WithMessage(event.Message)
+		log.WithMessage(safetext.RedactSecrets(event.Message))
 	}
 	if event.Severity != "" {
 		log.WithSeverity(event.Severity)
 	}
 	for k, v := range event.Metadata {
-		log.WithMetadata(k, v)
+		log.WithMetadata(k, safetext.RedactValue(v))
 	}
 	// The re-verification rule that admitted the action in this request
 	// (tier, mode, window), the strictest when several gates ran. Stamped
@@ -400,21 +410,11 @@ func (s *AuditService) VerifyChain(ctx context.Context, tenantID shared.ID, limi
 	}
 	err = s.walkChain(ctx, tenantID, limit, func(e auditdom.ChainEntry) error {
 		res.Total++
-		// 1. Fetch the original audit_log. If it's gone, flag it — a
-		//    deleted row is a tamper signal (FK ON DELETE RESTRICT
-		//    blocks it in production but not in every path).
-		// System-chain entries point at audit_logs rows with tenant_id IS NULL,
-		// which the tenant-scoped getter cannot see — using it here would
-		// report every one of them as audit_log_missing, i.e. a fabricated
-		// tamper signal on the chain that exists to detect real ones.
-		var log *auditdom.AuditLog
-		var err error
-		if tenantID == auditdom.SystemChainTenantID {
-			log, err = s.auditRepo.GetSystemByID(ctx, e.AuditLogID)
-		} else {
-			log, err = s.auditRepo.GetByTenantAndID(ctx, tenantID, e.AuditLogID)
-		}
-		if err != nil {
+		// 1. The audit row came with the entry. No row is a tamper signal (FK
+		//    ON DELETE RESTRICT blocks a delete in production but not on every
+		//    path). A read that fails is not: it fails the page, and with it
+		//    the whole verification, without reporting a break.
+		if e.Source == nil {
 			res.Breaks = append(res.Breaks, ChainBreak{
 				AuditLogID:    e.AuditLogID.String(),
 				ChainPosition: e.ChainPosition,
@@ -423,11 +423,11 @@ func (s *AuditService) VerifyChain(ctx context.Context, tenantID shared.ID, limi
 				Reason:        "audit_log_missing",
 			})
 			prevStored = e.Hash
-			return nil //nolint:nilerr // a missing source row is reported as a break, and the walk continues
+			return nil
 		}
 
 		// 2. Recompute hash from the audit_log fields + stored prev_hash.
-		expected := chainclassify.Hash(e.PrevHash, chainRow(e, log))
+		expected := chainclassify.Hash(e.PrevHash, chainRow(e))
 
 		if expected != e.Hash {
 			res.Breaks = append(res.Breaks, ChainBreak{
@@ -523,12 +523,11 @@ func (s *AuditService) ClassifyChain(ctx context.Context, tenantID shared.ID) (*
 	}
 	b := chainclassify.NewBuilderFrom(start)
 	err = s.walkChain(ctx, tenantID, 0, func(e auditdom.ChainEntry) error {
-		log, err := s.chainSource(ctx, tenantID, e)
-		if err != nil || log == nil {
+		if e.Source == nil {
 			b.AddMissing(e.ChainPosition, e.AuditLogID.String(), e.PrevHash, e.Hash)
-			return nil //nolint:nilerr // a missing source row is classified, and the walk continues
+			return nil
 		}
-		b.Add(chainRow(e, log))
+		b.Add(chainRow(e))
 		return nil
 	})
 	if err != nil {
@@ -646,17 +645,16 @@ func (s *AuditService) rebaselineLocked(ctx context.Context, tenantID shared.ID,
 	prev := start
 	err = s.walkChain(ctx, tenantID, 0, func(e auditdom.ChainEntry) error {
 		rb.EntriesTotal++
-		log, err := s.auditRepo.GetByTenantAndID(ctx, tenantID, e.AuditLogID)
-		if err != nil || log == nil {
+		if e.Source == nil {
 			// A missing source row is a real tamper signal — refuse to
 			// re-baseline over it. Nothing has been written yet.
 			return fmt.Errorf("cannot re-baseline: %w: audit log %s (position %d)",
 				auditdom.ErrChainSourceMissing, e.AuditLogID.String(), e.ChainPosition)
 		}
 		if classify != nil {
-			classify.Add(chainRow(e, log))
+			classify.Add(chainRow(e))
 		}
-		newHash := chainclassify.Hash(prev, chainRow(e, log))
+		newHash := chainclassify.Hash(prev, chainRow(e))
 		if e.PrevHash != prev || e.Hash != newHash {
 			rb.Rewrites = append(rb.Rewrites, auditdom.ChainRewrite{
 				AuditLogID:    e.AuditLogID,
@@ -693,28 +691,19 @@ func (s *AuditService) rebaselineLocked(ctx context.Context, tenantID shared.ID,
 	}, rep, nil
 }
 
-// chainSource loads the audit log behind a chain entry. System-chain entries
-// point at rows with tenant_id IS NULL, which the tenant-scoped getter cannot
-// see.
-func (s *AuditService) chainSource(ctx context.Context, tenantID shared.ID, e auditdom.ChainEntry) (*auditdom.AuditLog, error) {
-	if tenantID == auditdom.SystemChainTenantID {
-		return s.auditRepo.GetSystemByID(ctx, e.AuditLogID)
-	}
-	return s.auditRepo.GetByTenantAndID(ctx, tenantID, e.AuditLogID)
-}
-
-// chainRow is the classifier's view of a chain entry and its audit log.
-func chainRow(e auditdom.ChainEntry, log *auditdom.AuditLog) chainclassify.Row {
+// chainRow is the classifier's view of a chain entry that has its audit row
+// (e.Source is not nil).
+func chainRow(e auditdom.ChainEntry) chainclassify.Row {
 	return chainclassify.Row{
 		AuditLogID:   e.AuditLogID.String(),
 		Position:     e.ChainPosition,
 		PrevHash:     e.PrevHash,
 		Hash:         e.Hash,
-		Action:       log.Action().String(),
-		ResourceType: log.ResourceType().String(),
-		ResourceID:   log.ResourceID(),
-		Result:       log.Result().String(),
-		LoggedAt:     log.Timestamp(),
+		Action:       e.Source.Action,
+		ResourceType: e.Source.ResourceType,
+		ResourceID:   e.Source.ResourceID,
+		Result:       e.Source.Result,
+		LoggedAt:     e.Source.LoggedAt,
 		HashVersion:  e.HashVersion,
 		RowPayload:   e.RowPayload,
 	}
@@ -1109,6 +1098,7 @@ func (s *AuditService) LogUserSuspended(ctx context.Context, actx AuditContext, 
 
 // LogMemberAdded logs a member addition event.
 func (s *AuditService) LogMemberAdded(ctx context.Context, actx AuditContext, membershipID, email, role string) error {
+	role = rolekey.Shown(role)
 	event := NewSuccessEvent(auditdom.ActionMemberAdded, auditdom.ResourceTypeMembership, membershipID).
 		WithResourceName(email).
 		WithMessage(fmt.Sprintf("Member %s added with role %s", email, role)).
@@ -1127,6 +1117,7 @@ func (s *AuditService) LogMemberRemoved(ctx context.Context, actx AuditContext, 
 
 // LogMemberRoleChanged logs a member role change event.
 func (s *AuditService) LogMemberRoleChanged(ctx context.Context, actx AuditContext, membershipID, email, oldRole, newRole string) error {
+	oldRole, newRole = rolekey.Shown(oldRole), rolekey.Shown(newRole)
 	changes := auditdom.NewChanges().Set("role", oldRole, newRole)
 	event := NewSuccessEvent(auditdom.ActionMemberRoleChanged, auditdom.ResourceTypeMembership, membershipID).
 		WithResourceName(email).
@@ -1138,6 +1129,7 @@ func (s *AuditService) LogMemberRoleChanged(ctx context.Context, actx AuditConte
 
 // LogInvitationCreated logs an invitation creation event.
 func (s *AuditService) LogInvitationCreated(ctx context.Context, actx AuditContext, invitationID, email, role string) error {
+	role = rolekey.Shown(role)
 	event := NewSuccessEvent(auditdom.ActionInvitationCreated, auditdom.ResourceTypeInvitation, invitationID).
 		WithResourceName(email).
 		WithMessage(fmt.Sprintf("Invitation sent to %s with role %s", email, role)).
@@ -1322,6 +1314,35 @@ func (s *AuditService) LogSensorDeactivated(ctx context.Context, actx AuditConte
 		WithSeverity(auditdom.SeverityHigh).
 		WithMessage(fmt.Sprintf("Sensor '%s' deactivated: %s", sensorName, reason)).
 		WithMetadata("reason", reason)
+	return s.LogEvent(ctx, actx, event)
+}
+
+// LogSensorPaused logs a sensor being paused: no new work until until, or
+// until someone resumes it.
+func (s *AuditService) LogSensorPaused(ctx context.Context, actx AuditContext, sensorID, sensorName string, until *time.Time, reason string) error {
+	event := NewSuccessEvent(auditdom.ActionSensorPaused, auditdom.ResourceTypeSensor, sensorID).
+		WithResourceName(sensorName).
+		WithSeverity(auditdom.SeverityMedium).
+		WithMessage(fmt.Sprintf("Sensor '%s' paused", sensorName)).
+		WithMetadata("reason", reason)
+	if until != nil {
+		event = event.WithMetadata("paused_until", until.UTC().Format(time.RFC3339))
+	}
+	return s.LogEvent(ctx, actx, event)
+}
+
+// LogSensorResumed logs the end of a pause, by a person or because its time
+// ran out.
+func (s *AuditService) LogSensorResumed(ctx context.Context, actx AuditContext, sensorID, sensorName string, byTime bool) error {
+	how := "resumed"
+	if byTime {
+		how = "resumed: the pause ran out"
+	}
+	event := NewSuccessEvent(auditdom.ActionSensorResumed, auditdom.ResourceTypeSensor, sensorID).
+		WithResourceName(sensorName).
+		WithSeverity(auditdom.SeverityMedium).
+		WithMessage(fmt.Sprintf("Sensor '%s' %s", sensorName, how)).
+		WithMetadata("by_time", byTime)
 	return s.LogEvent(ctx, actx, event)
 }
 

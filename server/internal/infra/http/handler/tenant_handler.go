@@ -31,6 +31,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/limits"
 	moduleTypes "github.com/openctemio/openctem/server/pkg/domain/module"
+	"github.com/openctemio/openctem/server/pkg/domain/rolekey"
 	"github.com/openctemio/openctem/server/pkg/domain/scanident"
 	"github.com/openctemio/openctem/server/pkg/domain/scoring"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -38,7 +39,6 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/stepup"
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 	"github.com/openctemio/openctem/server/pkg/domain/verifieddomain"
-	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/emaildomain"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/pagination"
@@ -65,9 +65,12 @@ type TenantHandler struct {
 	scoringVersions ScoringVersionReader
 	previewLimit    *tenantRateLimiter
 	moduleService   *module.ModuleService
-	lifecycleWorker *assetapp.AssetLifecycleWorker
-	validator       *validator.Validator
-	logger          *logger.Logger
+	// announceApprovals tells the approvers about a level change made
+	// through the second person settings (optional).
+	announceApprovals ApprovalChangeAnnouncer
+	lifecycleWorker   *assetapp.AssetLifecycleWorker
+	validator         *validator.Validator
+	logger            *logger.Logger
 	// selfServiceCreation allows POST /tenants when no sign-up policy is
 	// wired (SIGNUP_MODE=open). Off by default: organizations are then created by the
 	// platform administrator only.
@@ -285,8 +288,8 @@ type TenantResponse struct {
 // TenantWithRoleResponse represents a tenant with the user's role.
 type TenantWithRoleResponse struct {
 	TenantResponse
-	Role     string    `json:"role"`
-	JoinedAt time.Time `json:"joined_at"`
+	Role     rolekey.Key `json:"role" swaggertype:"string"`
+	JoinedAt time.Time   `json:"joined_at"`
 	// The caller's own membership. Kind is "internal" or
 	// "external"; AccessExpiresAt is when an external membership ends.
 	// BlockedReason, when set, says why the organization cannot be opened:
@@ -299,20 +302,20 @@ type TenantWithRoleResponse struct {
 
 // MemberResponse represents a tenant member in API responses.
 type MemberResponse struct {
-	ID        string    `json:"id"`
-	UserID    string    `json:"user_id"`
-	Role      string    `json:"role"`
-	InvitedBy string    `json:"invited_by,omitempty"`
-	JoinedAt  time.Time `json:"joined_at"`
+	ID        string      `json:"id"`
+	UserID    string      `json:"user_id"`
+	Role      rolekey.Key `json:"role" swaggertype:"string"`
+	InvitedBy string      `json:"invited_by,omitempty"`
+	JoinedAt  time.Time   `json:"joined_at"`
 }
 
 // MemberWithUserResponse represents a member with user details.
 type MemberWithUserResponse struct {
-	ID        string    `json:"id"`
-	UserID    string    `json:"user_id"`
-	Role      string    `json:"role"`
-	InvitedBy string    `json:"invited_by,omitempty"`
-	JoinedAt  time.Time `json:"joined_at"`
+	ID        string      `json:"id"`
+	UserID    string      `json:"user_id"`
+	Role      rolekey.Key `json:"role" swaggertype:"string"`
+	InvitedBy string      `json:"invited_by,omitempty"`
+	JoinedAt  time.Time   `json:"joined_at"`
 	// Email and LastLoginAt are included only for owners and admins of the
 	// tenant; other members get ids, names and avatars (enough for pickers).
 	Email       string     `json:"email,omitempty"`
@@ -366,16 +369,16 @@ type MemberStatsResponse struct {
 
 // InvitationResponse represents an invitation in API responses.
 type InvitationResponse struct {
-	ID          string    `json:"id"`
-	Email       string    `json:"email"`
-	Role        string    `json:"role"`     // Deprecated: always "member", use RoleIDs instead
-	RoleIDs     []string  `json:"role_ids"` // RBAC role IDs assigned to invitation
-	Token       string    `json:"token,omitempty"`
-	InvitedBy   string    `json:"invited_by"`
-	InviterName string    `json:"inviter_name,omitempty"`
-	ExpiresAt   time.Time `json:"expires_at"`
-	CreatedAt   time.Time `json:"created_at"`
-	Pending     bool      `json:"pending"`
+	ID          string      `json:"id"`
+	Email       string      `json:"email"`
+	Role        rolekey.Key `json:"role" swaggertype:"string"` // Deprecated: always "member", use RoleIDs instead
+	RoleIDs     []string    `json:"role_ids"`                  // RBAC role IDs assigned to invitation
+	Token       string      `json:"token,omitempty"`
+	InvitedBy   string      `json:"invited_by"`
+	InviterName string      `json:"inviter_name,omitempty"`
+	ExpiresAt   time.Time   `json:"expires_at"`
+	CreatedAt   time.Time   `json:"created_at"`
+	Pending     bool        `json:"pending"`
 	// AccessExpiresAt is when an external invitee's access will end.
 	AccessExpiresAt *time.Time `json:"access_expires_at,omitempty"`
 	// LookalikeOf lists members whose address reaches the same mailbox once
@@ -420,7 +423,7 @@ type UpdateTenantRequest struct {
 
 // UpdateMemberRoleRequest represents the request to update a member's role.
 type UpdateMemberRoleRequest struct {
-	Role string `json:"role" validate:"required,oneof=admin member fix_lead fixer viewer"`
+	Role rolekey.Key `json:"role" validate:"required,oneof=admin member remediation_lead remediator viewer fix_lead fixer" swaggertype:"string"`
 }
 
 // CreateInvitationRequest represents the request to create an invitation.
@@ -480,7 +483,7 @@ func toTenantResponse(t *tenant.Tenant) TenantResponse {
 func toTenantWithRoleResponse(twr *tenant.TenantWithRole) TenantWithRoleResponse {
 	return TenantWithRoleResponse{
 		TenantResponse:  toTenantResponse(twr.Tenant),
-		Role:            twr.Role.String(),
+		Role:            rolekey.Key(twr.Role),
 		JoinedAt:        twr.JoinedAt,
 		Kind:            string(memberKindOrInternal(twr.Kind)),
 		AccessExpiresAt: twr.ExpiresAt,
@@ -496,7 +499,7 @@ func toMemberResponse(m *tenant.Membership) MemberResponse {
 	return MemberResponse{
 		ID:        m.ID().String(),
 		UserID:    m.UserID().String(),
-		Role:      m.Role().String(),
+		Role:      rolekey.Key(m.Role()),
 		InvitedBy: invitedBy,
 		JoinedAt:  m.JoinedAt(),
 	}
@@ -506,14 +509,14 @@ func toMemberResponse(m *tenant.Membership) MemberResponse {
 // tokens are stored hashed, so the list could only return the hash, which is
 // not a usable link. The raw token is returned once, by the create call.
 type InvitationListItem struct {
-	ID        string    `json:"id"`
-	Email     string    `json:"email"`
-	Role      string    `json:"role"`
-	RoleIDs   []string  `json:"role_ids"`
-	InvitedBy string    `json:"invited_by"`
-	ExpiresAt time.Time `json:"expires_at"`
-	CreatedAt time.Time `json:"created_at"`
-	Pending   bool      `json:"pending"`
+	ID        string      `json:"id"`
+	Email     string      `json:"email"`
+	Role      rolekey.Key `json:"role" swaggertype:"string"`
+	RoleIDs   []string    `json:"role_ids"`
+	InvitedBy string      `json:"invited_by"`
+	ExpiresAt time.Time   `json:"expires_at"`
+	CreatedAt time.Time   `json:"created_at"`
+	Pending   bool        `json:"pending"`
 	// MemberKind, Privileged, AccessExpiresAt, LastSentAt, ResendCount: see
 	// InvitationResponse.
 	MemberKind      string     `json:"member_kind"`
@@ -547,7 +550,7 @@ func toInvitationResponse(inv *tenant.Invitation, includeToken bool) InvitationR
 	resp := InvitationResponse{
 		ID:        inv.ID().String(),
 		Email:     inv.Email(),
-		Role:      inv.Role().String(),
+		Role:      rolekey.Key(inv.Role()),
 		RoleIDs:   roleIDs,
 		InvitedBy: inv.InvitedBy().String(),
 		ExpiresAt: inv.ExpiresAt(),
@@ -1065,7 +1068,7 @@ func (h *TenantHandler) ListMembers(w http.ResponseWriter, r *http.Request) {
 			Limit:          limit,
 			Offset:         offset,
 			Status:         statusFilter,
-			Role:           r.URL.Query().Get("role"),
+			Role:           rolekey.Stored(r.URL.Query().Get("role")),
 			Kind:           memberKindFilter(r.URL.Query().Get("kind")),
 			Account:        account,
 			UserIDs:        userIDs,
@@ -1088,7 +1091,7 @@ func (h *TenantHandler) ListMembers(w http.ResponseWriter, r *http.Request) {
 			response[i] = MemberWithUserResponse{
 				ID:           m.ID.String(),
 				UserID:       m.UserID.String(),
-				Role:         m.Role.String(),
+				Role:         rolekey.Key(m.Role),
 				InvitedBy:    invitedBy,
 				JoinedAt:     m.JoinedAt,
 				Name:         m.Name,
@@ -1142,7 +1145,7 @@ func (h *TenantHandler) ListMembers(w http.ResponseWriter, r *http.Request) {
 		response[i] = MemberResponse{
 			ID:        m.ID.String(),
 			UserID:    m.UserID.String(),
-			Role:      m.Role.String(),
+			Role:      rolekey.Key(m.Role),
 			InvitedBy: invitedBy,
 			JoinedAt:  m.JoinedAt,
 		}
@@ -1184,7 +1187,7 @@ func (h *TenantHandler) enrichMembersWithRoles(ctx context.Context, tenantID str
 			rbacRoles = append(rbacRoles, MemberRBACRoleResponse{
 				ID:       r.ID().String(),
 				Name:     r.Name(),
-				Slug:     r.Slug(),
+				Slug:     r.ShownSlug(),
 				IsSystem: r.IsSystem(),
 			})
 		}
@@ -1210,7 +1213,7 @@ func (h *TenantHandler) GetMemberStats(w http.ResponseWriter, r *http.Request) {
 		TotalMembers:   stats.TotalMembers,
 		ActiveMembers:  stats.ActiveMembers,
 		PendingInvites: stats.PendingInvites,
-		RoleCounts:     stats.RoleCounts,
+		RoleCounts:     rolekey.ShownCounts(stats.RoleCounts),
 	}
 
 	w.Header().Set("Content-Type", "application/json")
@@ -1238,7 +1241,7 @@ func (h *TenantHandler) UpdateMemberRole(w http.ResponseWriter, r *http.Request)
 	}
 
 	input := tenantapp.UpdateMemberRoleInput{
-		Role: req.Role,
+		Role: string(req.Role),
 	}
 
 	actx := h.buildAuditContext(r)
@@ -1575,7 +1578,7 @@ type ProvisionedUserInfo struct {
 type ProvisionedUserResponse struct {
 	User           ProvisionedUserInfo `json:"user"`
 	MembershipID   string              `json:"membership_id,omitempty"`
-	Role           string              `json:"role,omitempty"`
+	Role           rolekey.Key         `json:"role,omitempty" swaggertype:"string"`
 	EmailSent      bool                `json:"email_sent"`
 	SetupToken     string              `json:"setup_token,omitempty"`
 	SetupExpiresAt *time.Time          `json:"setup_expires_at,omitempty"`
@@ -1598,12 +1601,12 @@ func toProvisionedUserResponse(p *tenantapp.ProvisionedUser) ProvisionedUserResp
 	}
 	if p.Membership != nil {
 		resp.MembershipID = p.Membership.ID().String()
-		resp.Role = p.Membership.Role().String()
+		resp.Role = rolekey.Key(p.Membership.Role())
 	}
 	// Report the role actually granted (e.g. "admin"), not the membership
 	// label, which stays "member" for the admin RBAC role.
 	if p.EffectiveRole != "" {
-		resp.Role = p.EffectiveRole
+		resp.Role = rolekey.Key(p.EffectiveRole)
 	}
 	if p.SetupToken != "" {
 		exp := p.SetupExpiresAt
@@ -2046,12 +2049,12 @@ type InvitationLookupResponse struct {
 
 // InvitationLookupInvitation is the invitation part of InvitationLookupResponse.
 type InvitationLookupInvitation struct {
-	ID          string    `json:"id"`
-	Email       string    `json:"email"`
-	Role        string    `json:"role"`
-	Pending     bool      `json:"pending"`
-	ExpiresAt   time.Time `json:"expires_at"`
-	InviterName string    `json:"inviter_name"`
+	ID          string      `json:"id"`
+	Email       string      `json:"email"`
+	Role        rolekey.Key `json:"role" swaggertype:"string"`
+	Pending     bool        `json:"pending"`
+	ExpiresAt   time.Time   `json:"expires_at"`
+	InviterName string      `json:"inviter_name"`
 	// What accepting gives: the roles with their risk, the
 	// teams, the end of access, outside-member status and whether two-factor
 	// authentication will be required.
@@ -2116,7 +2119,7 @@ func (h *TenantHandler) writeInvitationLookup(w http.ResponseWriter, r *http.Req
 	look := InvitationLookupInvitation{
 		ID:          invitation.ID().String(),
 		Email:       invitation.Email(),
-		Role:        invitation.Role().String(),
+		Role:        rolekey.Key(invitation.Role()),
 		Pending:     invitation.IsPending(),
 		ExpiresAt:   invitation.ExpiresAt(),
 		InviterName: h.service.GetUserDisplayName(r.Context(), invitation.InvitedBy()),
@@ -2323,6 +2326,9 @@ type GeneralSettingsResponse struct {
 	Language string `json:"language"`
 	Industry string `json:"industry"`
 	Website  string `json:"website"`
+	// WriteLanguage is the language the organization chose for stored text,
+	// absent when it chose none.
+	WriteLanguage string `json:"write_language,omitempty"`
 }
 
 // SecuritySettingsResponse represents security settings.
@@ -2377,6 +2383,12 @@ type SecuritySettingsResponse struct {
 	// SSORequireMFAEvidence: a sign-in through the organization's own identity
 	// provider must carry the provider's proof of a second factor.
 	SSORequireMFAEvidence bool `json:"sso_require_mfa_evidence"`
+	// CheckLeakedKeys: scans may check whether keys found in source code
+	// still work. Off unless an owner turned it on.
+	CheckLeakedKeys bool `json:"check_leaked_keys"`
+	// LeakedKeyCheckForbidden: the server forbids that check, whatever the
+	// organization stored (read-only here).
+	LeakedKeyCheckForbidden bool `json:"leaked_key_check_forbidden"`
 	// PlatformMFAFloor is the platform's lowest two-factor requirement (none,
 	// admins, everyone). mfa_required and mfa_required_for_admins already
 	// include it; an organization can raise them, not lower them below it.
@@ -2405,10 +2417,11 @@ func toSettingsResponse(s *tenant.Settings) SettingsResponse {
 
 	return SettingsResponse{
 		General: GeneralSettingsResponse{
-			Timezone: s.General.Timezone,
-			Language: s.General.Language,
-			Industry: s.General.Industry,
-			Website:  s.General.Website,
+			WriteLanguage: s.General.WriteLanguage(),
+			Timezone:      s.General.Timezone,
+			Language:      s.General.Language,
+			Industry:      s.General.Industry,
+			Website:       s.General.Website,
 		},
 		Security: &SecuritySettingsResponse{
 			SSOEnforced:           s.Security.SSOEnforced,
@@ -2432,6 +2445,7 @@ func toSettingsResponse(s *tenant.Settings) SettingsResponse {
 			SSOExceptions:                             nonNilSSOExceptions(s.Security.SSOExceptions),
 			JITRequiresApproval:                       s.Security.JITRequiresApproval,
 			SSORequireMFAEvidence:                     s.Security.SSORequireMFAEvidence,
+			CheckLeakedKeys:                           s.Security.CheckLeakedKeys,
 			StepUp:                                    s.Security.EffectiveStepUp(),
 		},
 		Branding: BrandingSettingsResponse{
@@ -2475,6 +2489,7 @@ func (h *TenantHandler) GetSettings(w http.ResponseWriter, r *http.Request) {
 		forRole(middleware.GetTeamRole(r.Context()))
 	if resp.Security != nil {
 		resp.Security.CurrentIP = getClientIP(r)
+		resp.Security.LeakedKeyCheckForbidden = h.service.KeyCheckForbidden()
 		resp.Security.PlatformMFAFloor = string(floor)
 		resp.Security.PlatformScanIdentification = h.platformScanIdentification(r.Context())
 		held, herr := h.service.HoldsVerifiedDomain(r.Context(), tenantID)
@@ -2569,6 +2584,9 @@ type UpdateSecuritySettingsRequest struct {
 	// Allowing insecure TLS again is audited at high severity.
 	ToolHTTPUserAgent     *string `json:"tool_http_user_agent" validate:"omitempty,max=256"`
 	ForbidToolInsecureTLS *bool   `json:"forbid_tool_insecure_tls"`
+	// CheckLeakedKeys: see SecuritySettingsResponse. Audited (critical) and
+	// announced on every change.
+	CheckLeakedKeys *bool `json:"check_leaked_keys"`
 	// ToolHTTPHeaders replaces the organization's scan identification
 	// headers (omitted: unchanged; []: none). Names are HTTP tokens (at most
 	// 64 characters, case-insensitive, no duplicates), values printable ASCII
@@ -2693,6 +2711,7 @@ func (h *TenantHandler) UpdateSecuritySettings(w http.ResponseWriter, r *http.Re
 		AllowSensorCustomTemplates:                req.AllowSensorCustomTemplates,
 		ToolHTTPUserAgent:                         req.ToolHTTPUserAgent,
 		ForbidToolInsecureTLS:                     req.ForbidToolInsecureTLS,
+		CheckLeakedKeys:                           req.CheckLeakedKeys,
 		ToolHTTPHeaders:                           req.ToolHTTPHeaders,
 		ToolHTTPUserAgents:                        req.ToolHTTPUserAgents,
 		ToolHTTPQuery:                             req.ToolHTTPQuery,
@@ -2726,6 +2745,7 @@ func (h *TenantHandler) UpdateSecuritySettings(w http.ResponseWriter, r *http.Re
 	settings, floor := h.service.ApplyMFAFloor(r.Context(), settings)
 	resp := withSettingsETags(toSettingsResponse(settings), etags)
 	resp.Security.CurrentIP = clientIP // security PATCH is owner-only
+	resp.Security.LeakedKeyCheckForbidden = h.service.KeyCheckForbidden()
 	resp.Security.PlatformMFAFloor = string(floor)
 	resp.AccessEnded = ended
 	w.Header().Set("Content-Type", "application/json")
@@ -3640,21 +3660,7 @@ func (h *TenantHandler) previewDeadlines(ctx context.Context, tenantID shared.ID
 	if err != nil {
 		return nil
 	}
-	return func(f *vulnerability.Finding, class vulnerability.PriorityClass, now time.Time) time.Time {
-		aid := ""
-		if !f.AssetID().IsZero() {
-			aid = f.AssetID().String()
-		}
-		practice := ""
-		if f.Practice() == vulnerability.PracticeCompliance {
-			practice = string(vulnerability.PracticeCompliance)
-		}
-		d, derr := fn(aid, practice, string(class), f.Severity(), now)
-		if derr != nil {
-			return time.Time{}
-		}
-		return d
-	}
+	return findingapp.DeadlineForSLA(fn)
 }
 
 // RecalculateRiskScores handles POST /api/v1/tenants/{tenant}/settings/risk-scoring/recalculate

@@ -51,6 +51,7 @@ type ZoneCoverage struct {
 	HasPrivateRange bool
 	AssignedSensors int
 	HealthySensors  int
+	PausedSensors   int // assigned sensors somebody paused
 	Addresses       int // inventory addresses inside the zone's ranges
 }
 

@@ -45,6 +45,11 @@ function epss(m: RegExpExecArray, t: T, at = 1): string {
     : t(`${K}epss`, 'EPSS {value}', { value })
 }
 
+/** The part of a confidentiality, integrity and availability rating a note names. */
+function ciaLeg(word: string, t: T): string {
+  return t(`${K}cia.${word}`, word)
+}
+
 const sev = (m: RegExpExecArray, t: T) => ({ severity: severity(m[1], t) })
 
 const RULES: Rule[] = [
@@ -182,6 +187,119 @@ const RULES: Rule[] = [
     key: 'raisedByControlPlane',
     en: 'Criticality raised to {criticality}: it controls {name}',
     vars: (m, t) => ({ criticality: criticality(m[1], t), name: m[2] }),
+  },
+  {
+    re: /^floor applied: raised to P1 from (P\d), in CISA KEV \(known exploited\)$/,
+    key: 'floorKev',
+    en: 'Raised from {from} to P1: known exploited (CISA KEV)',
+    vars: (m) => ({ from: m[1] }),
+  },
+  {
+    re: /^floor applied: raised to P1 from (P\d), in CISA KEV and reproduced by validation$/,
+    key: 'floorKevValidated',
+    en: 'Raised from {from} to P1: known exploited (CISA KEV) and reproduced by validation',
+    vars: (m) => ({ from: m[1] }),
+  },
+  {
+    re: /^floor applied: raised to P1 from (P\d), exploited in the wild \((.+)\) and reproduced by validation$/,
+    key: 'floorWildValidated',
+    en: 'Raised from {from} to P1: exploited in the wild ({source}) and reproduced by validation',
+    vars: (m) => ({ from: m[1], source: m[2] }),
+  },
+  {
+    re: /^floor applied: raised to P1 from (P\d), reproduced by validation \(proven exploitable\)$/,
+    key: 'floorValidated',
+    en: 'Raised from {from} to P1: reproduced by validation, so it can be exploited',
+    vars: (m) => ({ from: m[1] }),
+  },
+  {
+    re: /^floor applied: raised to P1 from (P\d), exploited in the wild \((.+)\)$/,
+    key: 'floorWild',
+    en: 'Raised from {from} to P1: exploited in the wild ({source})',
+    vars: (m) => ({ from: m[1], source: m[2] }),
+  },
+  {
+    re: /^Exploited in the wild \((.+)\) and reachable \(from (\d+) entry points\)$/,
+    key: 'wildReachable',
+    en: 'Exploited in the wild ({source}) and reachable from {count, plural, one {# entry point} other {# entry points}}',
+    vars: (m) => ({ source: m[1], count: Number(m[2]) }),
+  },
+  {
+    re: /^Exploited in the wild \((.+)\) on crown jewel asset$/,
+    key: 'wildCrownJewel',
+    en: 'Exploited in the wild ({source}) on a crown jewel asset',
+    vars: (m) => ({ source: m[1] }),
+  },
+  {
+    re: /^Exploited in the wild \((.+)\); reachability unknown$/,
+    key: 'wildReachabilityUnknown',
+    en: 'Exploited in the wild ({source}); reachability unknown',
+    vars: (m) => ({ source: m[1] }),
+  },
+  {
+    re: /^raised to (P\d): public proof-of-concept exploit \((.+)\)$/,
+    key: 'publicExploit',
+    en: 'Raised to {to}: a public proof-of-concept exploit exists ({source})',
+    vars: (m) => ({ to: m[1], source: m[2] }),
+  },
+  {
+    re: /^raised to P2: no assigned owner \(unowned findings cannot be safely deprioritized\)$/,
+    key: 'noOwner',
+    en: 'Raised to P2: the asset has no owner',
+  },
+  {
+    re: /^raised to (P\d) for business impact \(sensitive-data exposure\)$/,
+    key: 'impactData',
+    en: 'Raised to {to}: sensitive data is exposed',
+    vars: (m) => ({ to: m[1] }),
+  },
+  {
+    re: /^raised to (P\d) for business impact \(compliance impact\)$/,
+    key: 'impactCompliance',
+    en: 'Raised to {to}: it affects compliance',
+    vars: (m) => ({ to: m[1] }),
+  },
+  {
+    re: /^raised to (P\d) for business impact \(high CIA impact: ([a-z]+)=([a-z]+)\)$/,
+    key: 'impactCia',
+    en: 'Raised to {to}: the asset has a high {leg} rating',
+    vars: (m, t) => ({ to: m[1], leg: ciaLeg(m[2], t) }),
+  },
+  {
+    re: /^impact raised by CIA rating: ([a-z]+)=([a-z]+)$/,
+    key: 'ciaNote',
+    en: "Impact raised by the asset's {leg} rating ({level})",
+    vars: (m, t) => ({
+      leg: ciaLeg(m[1], t),
+      level: severity(m[2] === 'moderate' ? 'medium' : m[2], t),
+    }),
+  },
+  {
+    re: /^compensating control present, not applied: a known-exploited finding stays at P1 or above$/,
+    key: 'controlNotApplied',
+    en: 'A compensating control exists but does not lower a known exploited finding below P1',
+  },
+  {
+    re: /^The asset has a compensating control\. It does not change the priority\.$/,
+    key: 'controlNotCounted',
+    en: 'The asset has a compensating control. It does not change the priority.',
+  },
+  {
+    re: /^lowered one level to (P\d) \(was (P\d)\): compensating control, (\d+)% reduction$/,
+    key: 'controlLowered',
+    en: 'Lowered from {from} to {to}: a compensating control reduces the risk by {pct}%',
+    vars: (m) => ({ to: m[1], from: m[2], pct: m[3] }),
+  },
+  {
+    re: /^Compliance check: priority from the benchmark level and the asset, never the scanner's severity$/,
+    key: 'compliance',
+    en: 'Compliance check: the priority comes from the benchmark level and the asset',
+  },
+  {
+    re: /^Rule: (.+)$/,
+    key: 'rule',
+    en: 'Priority rule: {name}',
+    vars: (m) => ({ name: m[1] }),
   },
 ]
 

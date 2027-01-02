@@ -2,6 +2,7 @@
 
 import { useDocsHref } from '@/context/brand-provider'
 import { useMemo, useState, type ReactNode } from 'react'
+import Link from '@/components/link'
 import type { ColumnDef } from '@tanstack/react-table'
 import { Info } from 'lucide-react'
 import { Main } from '@/components/layout'
@@ -12,6 +13,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsContent, TabsCount, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { DataTable, ErrorState, PageHeader, PageStack, RelativeTime } from '@/features/shared'
 import { useUrlFilter } from '@/hooks/use-url-param'
+import { SnippetBlock } from '@/features/mcp-oauth/components/snippet-block'
 import { TonePill, type PillTone } from '@/features/shared/components/tone-pill'
 import { cn } from '@/lib/utils'
 import { useTranslation } from '@/context/i18n-provider'
@@ -148,9 +150,10 @@ function BackgroundJobs({ o }: { o: AdminOperations }) {
   )
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+/** `id` is the anchor the overview's "needs attention" rows link to. */
+function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
-    <Card>
+    <Card id={id}>
       <CardHeader>
         <CardTitle>{title}</CardTitle>
       </CardHeader>
@@ -160,18 +163,20 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 }
 
 function Row({
+  id,
   label,
   children,
   value,
   warn,
 }: {
+  id?: string
   label: string
   children?: ReactNode
   value?: ReactNode
   warn?: boolean
 }) {
   return (
-    <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 py-1.5">
+    <div id={id} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 py-1.5">
       <dt className="text-sm text-muted-foreground">{label}</dt>
       {/* The value side wraps as whole pieces, aligned to the end: a long
           detail (the database pool) takes a line of its own, and a short
@@ -189,6 +194,10 @@ function Row({
   )
 }
 
+// Run in the kit folder on the server. Static text: no path or value of this installation.
+const BACKUP_NOW = './backup.sh backup'
+const BACKUP_DAILY = '0 2 * * * cd <kit-folder> && ./backup.sh backup'
+
 const SCHEMA_TONE: Record<SchemaState, PillTone> = {
   ok: 'success',
   behind: 'destructive',
@@ -204,6 +213,7 @@ function minutes(seconds: number): string {
 }
 
 function HostSections({ s, o }: { s: AdminSystem; o?: AdminOperations }) {
+  const [backupParam] = useUrlFilter('backup', '')
   const { t } = useTranslation()
   const levelLabel = (level: number) => t(`admin.system.level.${levelKey(level)}`, levelKey(level))
 
@@ -211,8 +221,17 @@ function HostSections({ s, o }: { s: AdminSystem; o?: AdminOperations }) {
     if (!sv.configured)
       return { tone: 'muted', label: t('admin.system.notConfigured', 'Not configured') }
     if (sv.ok) return { tone: 'success', label: t('admin.system.ok', 'OK') }
+    if (sv.code === 'missing_files')
+      return {
+        tone: 'warning',
+        label: t(
+          'admin.system.code.missing_files',
+          '{count, plural, one {Files of # pack missing} other {Files of # packs missing}}',
+          { count: sv.detail ?? 0 }
+        ),
+      }
     return {
-      tone: 'destructive',
+      tone: sv.name === 'content_packs' ? 'warning' : 'destructive',
       label: t(`admin.system.code.${sv.code ?? 'unreachable'}`, sv.code ?? 'unreachable'),
     }
   }
@@ -221,11 +240,16 @@ function HostSections({ s, o }: { s: AdminSystem; o?: AdminOperations }) {
   const backupHours = hoursAgo(b.age_seconds)
   const check = s.version.check
   const services = s.services
+  const diskLow = s.storage.volumes.some((v) => v.ok && v.level >= 1)
+  const backupWrong = !b.reported || b.level >= 1 || !!b.last_failed
+  // The console search's "Show backup command" asks for it on a healthy backup.
+  const showCommand = backupWrong || backupParam === 'command'
+  const schema = o ? schemaState(o) : 'unknown'
 
   return (
     <>
       <div className="grid gap-5 lg:grid-cols-2">
-        <Section title={t('admin.system.services', 'Services')}>
+        <Section id="services" title={t('admin.system.services', 'Services')}>
           <dl className="divide-y">
             {services.map((sv) => {
               const st = serviceState(sv)
@@ -271,10 +295,24 @@ function HostSections({ s, o }: { s: AdminSystem; o?: AdminOperations }) {
                 </Row>
               )
             })}
+            {s.outbound && s.outbound.state !== 'ok' && (
+              <Row label={t('admin.system.outbound', 'Outbound connections')}>
+                <Link href="/system/outbound-connections">
+                  <TonePill
+                    tone="destructive"
+                    label={
+                      s.outbound.held_classes?.length
+                        ? t('admin.system.outboundHeld', 'On hold')
+                        : t('admin.system.outboundUnusable', 'Cannot be used')
+                    }
+                  />
+                </Link>
+              </Row>
+            )}
           </dl>
         </Section>
 
-        <Section title={t('admin.system.storage', 'Storage')}>
+        <Section id="storage" title={t('admin.system.storage', 'Storage')}>
           {s.storage.volumes.length === 0 ? (
             <EmptyState
               card={false}
@@ -322,11 +360,23 @@ function HostSections({ s, o }: { s: AdminSystem; o?: AdminOperations }) {
           <p className="mt-3 text-xs text-muted-foreground">
             <MailText k="admin.system.storageNote" />
           </p>
+          {diskLow && (
+            <div className="mt-3 space-y-3">
+              <SnippetBlock
+                label={t('admin.health.diskUse', 'Disk use of the server')}
+                code="df -h"
+              />
+              <SnippetBlock
+                label={t('admin.health.dockerUse', 'Disk use of Docker')}
+                code="docker system df"
+              />
+            </div>
+          )}
         </Section>
       </div>
 
       <div className="grid gap-5 lg:grid-cols-2">
-        <Section title={t('admin.system.backup', 'Backup')}>
+        <Section id="backup" title={t('admin.system.backup', 'Backup')}>
           {b.reported && b.last_success_at ? (
             <dl className="divide-y">
               <Row label={t('admin.system.lastBackup', 'Last successful backup')}>
@@ -355,13 +405,30 @@ function HostSections({ s, o }: { s: AdminSystem; o?: AdminOperations }) {
             <p className="text-sm text-muted-foreground">
               {t(
                 'admin.system.backupNotReported',
-                'No backup has reported yet. Schedule the backup on the server and its result shows here.'
+                'No backup has reported yet. Run this in the kit folder on the server.'
               )}
             </p>
           )}
+          {showCommand && (
+            <div className="mt-3 space-y-3">
+              <SnippetBlock label={t('admin.health.backupNow', 'Back up now')} code={BACKUP_NOW} />
+              <SnippetBlock
+                label={t('admin.health.backupDaily', 'Back up every day (crontab)')}
+                code={BACKUP_DAILY}
+              />
+              {!b.reported && (
+                <p className="text-body text-muted-foreground" role="status">
+                  {t('admin.health.waitingBackup', 'Waiting for the first result.')}
+                </p>
+              )}
+            </div>
+          )}
         </Section>
 
-        <Section title={t('admin.health.certsSchema', 'Certificates, schema and version')}>
+        <Section
+          id="certificates"
+          title={t('admin.health.certsSchema', 'Certificates, schema and version')}
+        >
           <dl className="divide-y">
             {s.certificates.length === 0 && (
               <EmptyState
@@ -389,7 +456,7 @@ function HostSections({ s, o }: { s: AdminSystem; o?: AdminOperations }) {
               </Row>
             ))}
             {o && (
-              <Row label={t('admin.ops.schema', 'Database schema')}>
+              <Row id="schema" label={t('admin.ops.schema', 'Database schema')}>
                 <span className="text-muted-foreground">
                   {t('admin.ops.applied', 'Applied {v}', {
                     v: o.schema.known ? o.schema.applied : t('admin.ops.versionUnknown', 'unknown'),
@@ -400,10 +467,34 @@ function HostSections({ s, o }: { s: AdminSystem; o?: AdminOperations }) {
                   })}
                 </span>
                 <TonePill
-                  tone={SCHEMA_TONE[schemaState(o)]}
-                  label={t(`admin.ops.schema.${schemaState(o)}`, schemaState(o))}
+                  tone={SCHEMA_TONE[schema]}
+                  label={t(`admin.ops.schema.${schema}`, schema)}
                 />
               </Row>
+            )}
+            {schema === 'dirty' && (
+              <p className="py-1.5 text-body text-muted-foreground">
+                {t(
+                  'admin.health.schemaDirty',
+                  'Follow "Dirty-migration recovery" in server/docs/deployment/safe-deploy-and-migrations.md before the next deploy.'
+                )}
+              </p>
+            )}
+            {schema === 'behind' && (
+              <div className="py-1.5">
+                <SnippetBlock
+                  label={t('admin.health.schemaBehind', 'Run the migrations')}
+                  code="docker compose up -d"
+                />
+              </div>
+            )}
+            {schema === 'ahead' && (
+              <p className="py-1.5 text-body text-muted-foreground">
+                {t(
+                  'admin.health.schemaAhead',
+                  'The API is older than the database. Start the newer release again.'
+                )}
+              </p>
             )}
             {check && (
               <>
@@ -482,6 +573,7 @@ function WorkSections({ o }: { o: AdminOperations }) {
                 value={q.commands_pending}
               />
               <Row
+                id="commands-waiting"
                 label={t('admin.ops.q.oldest', 'Oldest waiting job')}
                 value={minutes(q.command_oldest_pending_seconds)}
                 warn={q.command_oldest_pending_seconds > 900}
@@ -492,6 +584,7 @@ function WorkSections({ o }: { o: AdminOperations }) {
               />
               <Row label={t('admin.ops.q.runs', 'Scan runs open')} value={q.scan_runs_open} />
               <Row
+                id="scan-runs-past-deadline"
                 label={t('admin.ops.q.pastDeadline', 'Scan runs past their deadline')}
                 value={q.scan_runs_past_deadline}
                 warn={q.scan_runs_past_deadline > 0}
@@ -511,6 +604,7 @@ function WorkSections({ o }: { o: AdminOperations }) {
                 warn={q.outbox_failed > 0}
               />
               <Row
+                id="outbox-dead"
                 label={t('admin.ops.q.outboxDead', 'Notifications that gave up')}
                 value={q.outbox_dead}
                 warn={q.outbox_dead > 0}
@@ -626,7 +720,7 @@ export default function AdminHealthPage() {
     <Main>
       <PageStack>
         <PageHeader
-          title={t('admin.nav.health', 'Health')}
+          title={t('admin.nav.health', 'System health')}
           description={t(
             'admin.health.description',
             'The health of this installation: services, storage, backup, certificates, version, work queues, sensors and background jobs. Read-only: backup, restore and upgrade run from the kit on the host.'

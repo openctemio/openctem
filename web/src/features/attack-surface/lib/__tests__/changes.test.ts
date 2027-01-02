@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { changesRequestUrl, isChangeKind, parseTime, CHANGE_KINDS } from '../changes'
+import {
+  changeCountsRequestUrl,
+  changesRequestUrl,
+  isChangeKind,
+  parseTime,
+  CHANGE_KINDS,
+} from '../changes'
 
 describe('changesRequestUrl', () => {
   const now = new Date('2026-10-11T00:00:00Z')
@@ -31,15 +37,45 @@ describe('changesRequestUrl', () => {
     expect(url.searchParams.get('cursor')).toBe('abc')
   })
 
-  it('clamps the window to the 31 days the API allows', () => {
-    const url = new URL(changesRequestUrl({ days: 90, kinds: [] }, undefined, now), 'http://x')
-    expect(url.searchParams.get('from')).toBe('2026-09-10T00:00:00.000Z')
+  it('starts a relative window at a UTC midnight, so whole days are counted', () => {
+    const later = new Date('2026-10-11T13:45:00Z')
+    const url = new URL(changesRequestUrl({ days: 7, kinds: [] }, undefined, later), 'http://x')
+    expect(url.searchParams.get('from')).toBe('2026-10-04T00:00:00.000Z')
+  })
+
+  it('clamps the window so that with today it stays within the 31 days the API allows', () => {
+    const later = new Date('2026-10-11T13:45:00Z')
+    const url = new URL(changesRequestUrl({ days: 90, kinds: [] }, undefined, later), 'http://x')
+    expect(url.searchParams.get('from')).toBe('2026-09-11T00:00:00.000Z')
+  })
+
+  it('asks for rows without waiting for the totals, and for the totals on their own', () => {
+    const q = { days: 7, kinds: ['host_added' as const], grouped: true }
+    const list = new URL(changesRequestUrl(q, undefined, now), 'http://x')
+    expect(list.searchParams.get('counts')).toBe('false')
+    const counts = new URL(changeCountsRequestUrl(q, now), 'http://x')
+    expect(counts.searchParams.get('counts')).toBeNull()
+    expect(counts.searchParams.get('from')).toBe('2026-10-04T00:00:00.000Z')
+    expect(counts.searchParams.get('limit')).toBe('1')
+    // The totals are of the whole window, whatever kinds the list shows.
+    expect(counts.searchParams.get('kind')).toBeNull()
+    expect(counts.searchParams.get('grouped')).toBeNull()
+  })
+
+  it('reads one group on its day', () => {
+    const group = { kind: 'exposure_new', detail: 'd', day: '2026-10-09' }
+    const url = new URL(
+      changesRequestUrl({ days: 7, kinds: [], group }, undefined, now),
+      'http://x'
+    )
+    expect(url.searchParams.get('group_day')).toBe('2026-10-09')
   })
 })
 
 describe('kinds and times', () => {
-  it('knows the eleven kinds', () => {
-    expect(CHANGE_KINDS).toHaveLength(11)
+  it('knows the twelve kinds', () => {
+    expect(CHANGE_KINDS).toHaveLength(12)
+    expect(isChangeKind('host_returned')).toBe(true)
     expect(isChangeKind('cert_expiring')).toBe(true)
     expect(isChangeKind('nope')).toBe(false)
   })

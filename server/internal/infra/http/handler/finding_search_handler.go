@@ -119,6 +119,10 @@ func (h *VulnerabilityHandler) writeFindingList(w http.ResponseWriter, r *http.R
 		data[i].Turn, data[i].DuplicatesMarked = string(x.Turn), x.Duplicates
 		data[i].FindingPeopleResponse = toFindingPeople(x.People)
 	}
+	if err := h.asPentestClient(r.Context(), middleware.MustGetTenantID(r.Context()), result.Data, data); err != nil {
+		h.handleServiceError(w, err, "Finding")
+		return
+	}
 	// Show the asset name instead of an opaque UUID.
 	h.enrichFindingsWithAssetInfo(r.Context(), middleware.MustGetTenantID(r.Context()), data)
 	h.enrichFindingsWithAssigneeInfo(r.Context(), middleware.MustGetTenantID(r.Context()), data)
@@ -131,7 +135,7 @@ func (h *VulnerabilityHandler) writeFindingList(w http.ResponseWriter, r *http.R
 		PerPage:    result.PerPage,
 		TotalPages: result.TotalPages,
 		Links:      NewPaginationLinks(r, result.Page, result.PerPage, result.TotalPages),
-	}, TotalCapped: result.TotalCapped}
+	}, TotalCapped: result.TotalCapped, HeldCount: result.HeldCount}
 	if practiceCounts {
 		response.PracticeCounts = h.listPracticeCounts(r.Context(), r, spec, capped)
 	}

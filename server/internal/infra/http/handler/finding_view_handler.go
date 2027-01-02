@@ -45,6 +45,8 @@ func FindingViewParts(id string) []string {
 		f + "/decision-reviews",
 		// The "Kept open" band: who keeps the finding open, and why.
 		f + "/kept-open",
+		// The close band: a close waiting for a person.
+		f + "/closure-proposal",
 		f + "/approvals",
 		"/api/v1/remediation/tasks?sort=updated&finding_id=" + id + "&page=1&per_page=3",
 		f + "/issue-links",

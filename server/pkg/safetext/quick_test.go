@@ -49,7 +49,7 @@ func findOnWhole(text string) []SecretSpan {
 	return out
 }
 
-// whole is FindSecrets with findOnWhole.
+// whole is FindReceived with findOnWhole.
 func whole(text string) []SecretSpan {
 	spans := findOnWhole(text)
 	if strings.ContainsFunc(text, isHidden) {
@@ -75,8 +75,8 @@ func sameAsWhole(t *testing.T, text string) {
 	if d := differs(secretFinder, text); d != "" {
 		t.Fatal(d)
 	}
-	if got, want := FindSecrets(text), whole(text); len(got)+len(want) > 0 && !reflect.DeepEqual(got, want) {
-		t.Fatalf("FindSecrets: %q\n got: %v\nwant: %v", text, got, want)
+	if got, want := FindReceived(text), whole(text); len(got)+len(want) > 0 && !reflect.DeepEqual(got, want) {
+		t.Fatalf("FindReceived: %q\n got: %v\nwant: %v", text, got, want)
 	}
 }
 

@@ -2,6 +2,7 @@ package middleware
 
 import (
 	"net/http"
+	"strconv"
 
 	"github.com/openctemio/openctem/server/pkg/apierror"
 )
@@ -34,6 +35,7 @@ func ConcurrencyLimit(maxConcurrent int) func(http.Handler) http.Handler {
 				next.ServeHTTP(w, r)
 			default:
 				// All slots taken - server is at capacity
+				w.Header().Set("Retry-After", strconv.Itoa(SpreadSeconds(1, 5)))
 				apierror.ServiceUnavailable("Server at capacity, please retry later").WriteJSON(w)
 			}
 		})

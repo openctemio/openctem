@@ -47,6 +47,7 @@ func sharedSensorConditions(alias string) string {
 	return alias + `.scope = 'instance' AND ` + alias + `.tenant_id IS NULL
 			  AND ` + alias + `.status = 'active'
 			  AND ` + alias + `.identity_cloned_at IS NULL
+			  AND ` + sensorNotPausedSQL(alias) + `
 			  AND ` + alias + `.accepts_unzoned_jobs
 			  AND '` + command.CapabilitySharedIsolation + `' = ANY(COALESCE(` + alias + `.reported_capabilities, ARRAY[]::text[]))
 			  AND (` + commandToolSQL + ` IS NULL OR ` + commandToolSQL + ` = ANY(` + sensorDispatchTools(alias) + `))
@@ -539,6 +540,7 @@ func (r *CommandRepository) ClaimManyShared(ctx context.Context, sensorID shared
 	out, err := claimedIDs(ctx, tx, `
 		UPDATE commands c
 		SET status = 'acknowledged', sensor_id = $1, acknowledged_at = NOW(),
+		    sensor_position = (SELECT sp.position FROM sensors sp WHERE sp.id = $1 AND sp.tenant_id IS NULL AND sp.scope = 'instance'),
 		    lease_epoch = c.lease_epoch + 1, window_hold = NULL, window_closed_at = NULL,
 		    `+clearProgressSQL+`,
 		    lease_expires_at = NOW() + make_interval(secs => $4)

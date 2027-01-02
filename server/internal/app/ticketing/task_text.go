@@ -5,6 +5,7 @@ import (
 
 	"github.com/openctemio/openctem/server/pkg/domain/remediation"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
+	"github.com/openctemio/openctem/server/pkg/pentesttext"
 	"github.com/openctemio/openctem/server/pkg/safetext"
 )
 
@@ -37,7 +38,7 @@ func OutboundTaskTitle(title string, members []*vulnerability.Finding) string {
 		return title
 	}
 	for _, f := range members {
-		if FindingContent(f) == ContentPersonalData && (sameText(title, f.Title()) || sameText(title, f.Message())) {
+		if FindingContent(f) == ContentPersonalData && (sameText(title, f.Title()) || sameText(title, pentesttext.Message(f))) {
 			return PersonalDataTitle
 		}
 	}

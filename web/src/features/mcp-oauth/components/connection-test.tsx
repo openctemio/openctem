@@ -58,7 +58,10 @@ export function ConnectionTest({
     setRunning(true)
     const next: Result = { discovery: 'fail', device: 'fail' }
     try {
-      const prm = await fetch('/.well-known/oauth-protected-resource/api/v1/mcp', {
+      // Each address has its own description: the shared one, or the one of
+      // the chosen organization.
+      const path = endpoint ? new URL(endpoint, window.location.origin).pathname : '/api/v1/mcp'
+      const prm = await fetch(`/.well-known/oauth-protected-resource${path}`, {
         credentials: 'omit',
       })
       const as = await fetch('/.well-known/oauth-authorization-server', { credentials: 'omit' })

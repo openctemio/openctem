@@ -331,6 +331,14 @@ func (h *ContentPackHandler) SigningKey(w http.ResponseWriter, r *http.Request) 
 	writeScanZoneJSON(w, http.StatusOK, ContentSigningKeyResponse{Algorithm: "ed25519", PublicKey: pub, KeyID: id})
 }
 
+// writeStorageUnavailable says that the file storage does not answer; the
+// cause goes to the log only.
+func writeStorageUnavailable(w http.ResponseWriter, log *logger.Logger, err error) {
+	log.Error("the file storage failed a content request", "error", logger.SanitizeError(err))
+	apierror.New(http.StatusServiceUnavailable, apierror.CodeFileStorageUnavailable,
+		"The file storage does not answer. Try again in a minute; if it keeps failing, tell your administrator.").WriteJSON(w)
+}
+
 func (h *ContentPackHandler) handleError(w http.ResponseWriter, err error) {
 	var de *shared.DomainError
 	switch {
@@ -345,6 +353,8 @@ func (h *ContentPackHandler) handleError(w http.ResponseWriter, err error) {
 		apierror.Conflict(cleanErrorMessage(err, "Conflict")).WriteJSON(w)
 	case errors.Is(err, shared.ErrValidation):
 		apierror.New(http.StatusBadRequest, apierror.CodeBadRequest, cleanErrorMessage(err, "Invalid content pack")).WriteJSON(w)
+	case errors.Is(err, contentpack.ErrStorageUnavailable):
+		writeStorageUnavailable(w, h.logger, err)
 	default:
 		apierror.WriteServiceError(w, h.logger, err, "")
 	}

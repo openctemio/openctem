@@ -8,8 +8,8 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 )
 
-// A membership created as Fixer (invitation, SSO just-in-time, a directory
-// group) holds exactly the Fixer role from its first moment: never the wider
+// A membership created as Remediator (invitation, SSO just-in-time, a directory
+// group) holds exactly the Remediator role from its first moment: never the wider
 // reads of viewer, not even for the instant between two writes.
 func TestCreateMembership_FixerHoldsOnlyFixer_DB(t *testing.T) {
 	db := openSensorDB(t)

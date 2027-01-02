@@ -253,6 +253,7 @@ func registerAuditRoutes(
 func registerSLARoutes(
 	router Router,
 	h *handler.SLAHandler,
+	lowering *handler.ControlLoweringHandler,
 	authMiddleware Middleware,
 	userSyncMiddleware Middleware,
 ) {
@@ -270,6 +271,13 @@ func registerSLARoutes(
 
 		// Create new SLA policy
 		r.POST("/", h.Create, middleware.Require(permission.SLAWrite))
+
+		// The notice period of compensating controls. Applying it early is a
+		// one-way change of the priority of the organization's findings.
+		if lowering != nil {
+			r.GET("/control-lowering", lowering.Get, middleware.Require(permission.SLARead))
+			r.POST("/control-lowering/apply", lowering.Apply, middleware.Require(permission.SLAWrite), requireStepUp())
+		}
 
 		// Get, update, delete specific SLA policy
 		r.GET("/{id}", h.Get, middleware.Require(permission.SLARead))
@@ -404,7 +412,10 @@ func registerIntegrationRoutes(
 			// External attack-surface sync (RFC-159): session only (API keys
 			// refused), step-up for every change, critical audit.
 			r.GET("/edge-links", edgeLinks.List, middleware.Require(permission.IntegrationsRead))
+			r.GET("/edge-links/relays", edgeLinks.Relays, middleware.Require(permission.IntegrationsManage))
 			r.POST("/edge-links", edgeLinks.Create, middleware.Require(permission.IntegrationsManage), requireStepUpSensitive())
+			// Writes texts only (no key in, none out, nothing stored).
+			r.POST("/edge-links/bucket-setup", edgeLinks.BucketSetup, middleware.Require(permission.IntegrationsManage))
 			r.GET("/edge-links/{id}", edgeLinks.Get, middleware.Require(permission.IntegrationsRead))
 			r.POST("/edge-links/{id}/approve", edgeLinks.Approve, middleware.Require(permission.IntegrationsManage), requireStepUpSensitive())
 			r.POST("/edge-links/{id}/revoke", edgeLinks.Revoke, middleware.Require(permission.IntegrationsManage), requireStepUpSensitive())

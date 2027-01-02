@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"time"
 
 	auditsvc "github.com/openctemio/openctem/server/internal/app/audit"
 	scangovapp "github.com/openctemio/openctem/server/internal/app/scangov"
@@ -36,13 +37,17 @@ func NewScanGovernanceHandler(svc *scangovapp.Service, log *logger.Logger) *Scan
 type ScanGovernanceResponse struct {
 	// Mode in force: off, on or strict.
 	Mode string `json:"mode" enums:"off,on,strict"`
-	// Source: organization (the owner's choice) or platform (forced).
+	// Source: organization (the owner's choice) or platform (the least mode
+	// it set).
 	Source string `json:"source" enums:"organization,platform"`
-	// OrganizationMode is the owner's own choice (what the platform may
-	// override).
+	// OrganizationMode is the owner's own choice.
 	OrganizationMode string `json:"organization_mode" enums:"off,on,strict"`
-	// PlatformPolicy: tenant_controlled, off, on or strict.
-	PlatformPolicy string `json:"platform_policy" enums:"tenant_controlled,off,on,strict"`
+	// ChoiceAppliesAt, while the owner's choice waits because the platform used
+	// to keep scan approval off: when it applies. Saving a mode applies it at
+	// once.
+	ChoiceAppliesAt *time.Time `json:"choice_applies_at,omitempty"`
+	// PlatformPolicy: tenant_controlled, or the least mode (on or strict).
+	PlatformPolicy string `json:"platform_policy" enums:"tenant_controlled,on,strict"`
 	// SelectableModes are the modes the owner may choose under the policy.
 	SelectableModes []string `json:"selectable_modes"`
 	// ScopeEntriesNeedApproval: in Strict, widening a scope entry needs
@@ -104,7 +109,7 @@ func (h *ScanGovernanceHandler) Get(w http.ResponseWriter, r *http.Request) {
 
 // UpdateMode handles PUT /api/v1/organization/settings/scan-governance/mode.
 // @Summary      Turn scan approval off, on or strict
-// @Description  Owner only, with step-up re-authentication and a reason. Turning it on with no rule seeds the Light preset (intrusive scans need one approval). Refused with 403 SCAN_APPROVAL_FORCED when the platform administrator sets the mode for the organization. Audited (high).
+// @Description  Owner only, with step-up re-authentication and a reason. Turning it on with no rule seeds the Light preset (intrusive scans need one approval). Refused with 403 SCAN_APPROVAL_FORCED below the least mode the platform administrator set. Audited (high).
 // @Tags         Scans
 // @Accept       json
 // @Produce      json
@@ -223,10 +228,7 @@ func governanceAuditContext(r *http.Request) auditsvc.AuditContext {
 
 func governanceResponse(v *scangovapp.View) ScanGovernanceResponse {
 	st := v.Settings
-	rules := st.Rules
-	if rules == nil {
-		rules = []scangov.Rule{}
-	}
+	rules := scangov.ShownRules(st.Rules)
 	selectable := []string{}
 	for _, m := range []scangov.Mode{scangov.ModeOff, scangov.ModeOn, scangov.ModeStrict} {
 		if scangov.TenantMayChoose(m, v.Policy) {
@@ -235,7 +237,8 @@ func governanceResponse(v *scangovapp.View) ScanGovernanceResponse {
 	}
 	return ScanGovernanceResponse{
 		Mode: string(v.Mode), Source: v.Source, OrganizationMode: string(st.EffectiveMode()),
-		PlatformPolicy: string(v.Policy), SelectableModes: selectable,
+		ChoiceAppliesAt: v.HeldUntil,
+		PlatformPolicy:  string(v.Policy), SelectableModes: selectable,
 		ScopeEntriesNeedApproval: scangov.ScopeEntriesNeedApproval(v.Mode),
 		Rules:                    rules, PendingExpiryDays: st.PendingDays(),
 		ScopeExclusionsWaiting: v.ExclusionsWaiting,

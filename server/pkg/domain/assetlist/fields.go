@@ -105,11 +105,13 @@ var tagAllSQL = `(` + tagSQL + ` AND NOT EXISTS (SELECT 1 FROM unnest({arg}) AS 
 // its campaign (vulnerability.FindingCountVisibilitySQL), so neither the
 // filter, the sort nor the number tells them that one exists.
 var openFindingsSQL = "EXISTS (SELECT 1 FROM findings f WHERE f.asset_id = a.id AND f.tenant_id = a.tenant_id AND " +
-	vulnerability.OpenStatusSQL("f.status") + " AND NOT f.branch_only AND " + vulnerability.FindingCountVisibilitySQL("f") + ")"
+	vulnerability.OpenStatusSQL("f.status") + " AND " + vulnerability.NotHeldSQL("f.verification_state") +
+	" AND NOT f.branch_only AND " + vulnerability.FindingCountVisibilitySQL("f") + ")"
 
 // openFindingCountSQL counts the same findings.
 var openFindingCountSQL = "(SELECT count(*) FROM findings f WHERE f.asset_id = a.id AND f.tenant_id = a.tenant_id AND " +
-	vulnerability.OpenStatusSQL("f.status") + " AND NOT f.branch_only AND " + vulnerability.FindingCountVisibilitySQL("f") + ")"
+	vulnerability.OpenStatusSQL("f.status") + " AND " + vulnerability.NotHeldSQL("f.verification_state") +
+	" AND NOT f.branch_only AND " + vulnerability.FindingCountVisibilitySQL("f") + ")"
 
 // coverageSince is the start of the coverage window, as SQL.
 var coverageSince = fmt.Sprintf("(now() - interval '%d seconds')", int64(asset.CoverageWindow.Seconds()))

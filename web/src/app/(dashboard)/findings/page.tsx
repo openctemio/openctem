@@ -148,6 +148,7 @@ import {
 } from '@/features/findings/api/use-quick-views'
 import {
   QUICK_VIEW_LABELS,
+  INFORMATIONAL_ONLY,
   INFORMATIONAL_PARAM,
   defaultHidesInformational,
   informationalHidden,
@@ -159,6 +160,7 @@ import {
   quickViewLabelKey,
   type QuickViewKey,
 } from '@/features/findings/lib/quick-views'
+import { findingsCountLabel } from '@/features/findings/lib/count-label'
 import { InformationalChip } from '@/features/findings/components/informational-chip'
 import {
   startSession as startTriageSession,
@@ -215,6 +217,7 @@ import {
   downloadFindingsExport,
   exportTruncated,
 } from '@/features/findings/api/export-findings'
+import { HeldForCheckCount } from '@/features/findings/components/held-for-check-count'
 import { FindingsEmptyState } from '@/features/findings/components/findings-empty-state'
 import {
   Download,
@@ -247,6 +250,8 @@ import { ExploitSignals } from '@/features/findings/components/exploit-signals'
 import { listQuery, writeListContext } from '@/features/findings/lib/list-context'
 import { FindingAssetCell } from '@/features/findings/components/cells/finding-asset-cell'
 import { DuplicatesChip } from '@/features/findings/components/cells/duplicates-chip'
+import { NotSeenChip } from '@/features/findings/components/cells/not-seen-chip'
+import { notSeenSince } from '@/features/findings/lib/not-seen'
 import { FindingTitleCell } from '@/features/findings/components/cells/finding-title-cell'
 import { FindingWhyCell } from '@/features/findings/components/cells/finding-why-cell'
 import { FindingRowId } from '@/features/findings/components/cells/finding-row-id'
@@ -257,7 +262,10 @@ import { OutOfScopeBadge } from '@/features/shared/components/out-of-scope-badge
 import { OutOfScopeChip } from '@/features/shared/components/out-of-scope-chip'
 import { ScopeChangeChip } from '@/features/scope/components/scope-change-chip'
 import { outOfScopeView, withOutOfScope } from '@/features/shared/lib/out-of-scope'
-import { useOutOfScopeFindings } from '@/features/findings/api/use-findings-count'
+import {
+  useCappedFindingsCount,
+  useOutOfScopeFindings,
+} from '@/features/findings/api/use-findings-count'
 import { SLA_STATUS_LABELS, type SLAStatus } from '@/features/repositories/types/repository.types'
 import { SlaDueChip } from '@/features/sla/components/sla-due-chip'
 import {
@@ -266,6 +274,8 @@ import {
 } from '@/features/findings/components/finding-row-menu'
 import { FindingPhoneCard } from '@/features/findings/components/finding-phone-card'
 import { FindingTurnPerson } from '@/features/findings/components/finding-turn'
+import { FindingLastChange } from '@/features/findings/components/finding-last-change'
+import { AssigneeFacet } from '@/features/findings/components/assignee-facet'
 import { FINDING_TURNS, isFindingTurn } from '@/features/findings/lib/finding-turn'
 import { AssigneeSelect, type AssigneeUser } from '@/features/findings/components/assignee-select'
 import {
@@ -451,6 +461,7 @@ function transformApiToUiFinding(api: ApiFinding): Finding {
     verifiedAt: undefined,
     createdAt: api.created_at,
     updatedAt: api.updated_at,
+    lastChange: api.last_change,
     // SLA tracking
     turn: api.turn,
     reviewer: api.reviewer,
@@ -474,6 +485,8 @@ function transformApiToUiFinding(api: ApiFinding): Finding {
     // When api.data_flow is present (detail view), use full data
     hasDataFlow: api.has_data_flow || false,
     branchOnly: api.branch_only || false,
+    observation: api.observation,
+    lastSeenAt: api.last_seen_at,
     assetOutOfScope: api.asset_out_of_scope || false,
     assetOutOfScopeKind: api.asset?.out_of_scope_kind,
     dataFlow: mapDataFlow(api.data_flow),
@@ -840,6 +853,8 @@ function FindingsContent() {
     !hideInfo &&
     searchParams.get(INFORMATIONAL_PARAM) === 'true' &&
     defaultHidesInformational(searchParams, includeInformational)
+  // `informational=only`: the list the second number of the open findings card opens.
+  const informationalOnly = searchParams.get(INFORMATIONAL_PARAM) === INFORMATIONAL_ONLY
   // Findings on out-of-scope assets are left out unless the URL asks for them.
   const scopeView = outOfScopeView(searchParams)
   const setHideInfo = useCallback(
@@ -849,6 +864,11 @@ function FindingsContent() {
       ),
     [includeInformational]
   )
+  const showEveryFinding = useCallback(() => {
+    const next = new URLSearchParams(window.location.search)
+    next.delete(INFORMATIONAL_PARAM)
+    replaceUrlSearch(next)
+  }, [])
   const [filterSheetOpen, setFilterSheetOpen] = useState(false)
   const [markFixedGroup, setMarkFixedGroup] = useState<FindingGroup | null>(null)
   const [ticketFinding, setTicketFinding] = useState<Finding | null>(null)
@@ -1110,6 +1130,7 @@ function FindingsContent() {
     if (noOwnerActive) filters.no_owner = true
     if (severities.length > 0) filters.severities = severities
     if (hideInfo) filters.informational = false
+    if (informationalOnly) filters.informational = true
     if (scopeView !== 'exclude') filters.out_of_scope = scopeView
     if (savedId) filters.view = savedId
     if (!savedId || rawLens) filters.state = lens
@@ -1162,6 +1183,7 @@ function FindingsContent() {
     noOwnerActive,
     severities,
     hideInfo,
+    informationalOnly,
     scopeView,
     statuses,
     sourceFilter,
@@ -1365,7 +1387,7 @@ function FindingsContent() {
   // Dismiss (false positive or accepted risk) needs findings:bulk_update and
   // findings:write; who decides alone is the server's call, per finding.
   const canBulkDismiss = canBulkUpdate && hasPermission(Permission.FindingsWrite)
-  // The API asks for the same three, and for ai_triage:read to see the answers.
+  // The API asks for the same three, and for ai:runs:read to see the answers.
   const canGiveToAI =
     aiUsable &&
     canBulkDismiss &&
@@ -1837,6 +1859,12 @@ function FindingsContent() {
                     )}
                   </>
                 }
+                // On the second line, so the title keeps its width.
+                markers={
+                  notSeenSince(row.original) ? (
+                    <NotSeenChip finding={row.original} interactive={false} />
+                  ) : undefined
+                }
               />
             </div>
           )
@@ -1963,6 +1991,17 @@ function FindingsContent() {
         ),
       },
       {
+        id: 'lastChange',
+        meta: {
+          kind: 'date',
+          dropOrder: FINDINGS_DROP_ORDER.lastChange,
+          label: t('findings.columns.lastChange', 'Last change'),
+        },
+        enableSorting: false,
+        header: () => t('findings.columns.lastChange', 'Last change'),
+        cell: ({ row }) => <FindingLastChange size="cell" change={row.original.lastChange} />,
+      },
+      {
         id: 'source',
         // A classification chip: whole, never cut.
         meta: { kind: 'status', label: t('findings.columns.source', 'Source') },
@@ -2040,9 +2079,10 @@ function FindingsContent() {
     setTurnParam([])
     setSourceFilter([])
     // Filters the page does not draw itself: every one of them goes.
-    if (unownedParams.length > 0) {
+    if (unownedParams.length > 0 || informationalOnly) {
       const next = new URLSearchParams(window.location.search)
       for (const k of unownedParams) next.delete(k)
+      if (informationalOnly) next.delete(INFORMATIONAL_PARAM)
       replaceUrlSearch(next)
     }
     setMineFilter('false')
@@ -2073,6 +2113,13 @@ function FindingsContent() {
     turnFilter.length +
     sourceFilter.length
 
+  const shownAssignees = new Map(
+    (findingsResponse?.data ?? []).flatMap((f) =>
+      f.assigned_to && f.assigned_to_user?.name
+        ? [[f.assigned_to, f.assigned_to_user.name] as const]
+        : []
+    )
+  )
   const turnTitle = t('findings.filter.field.turn', 'Whose turn')
   const facetPanel = (
     <FacetPanel activeCount={activeCount} onClearAll={clearAllFilters}>
@@ -2085,7 +2132,12 @@ function FindingsContent() {
         checked={mineActive}
         onCheckedChange={(v) => setMineFilter(v ? 'true' : 'false')}
       />
-      {/* Also here: a phone has no Add filter. */}
+      {/* These two also here: a phone has no Add filter. */}
+      <AssigneeFacet
+        search={new URLSearchParams(searchParams)}
+        onChange={replaceUrlSearch}
+        people={shownAssignees}
+      />
       <FacetToggle
         label={t('findings.filter.field.via', 'AI took part')}
         checked={searchParams.get('via') === 'any'}
@@ -2244,11 +2296,22 @@ function FindingsContent() {
   const totalCapped = findingsResponse?.total_capped === true
   // The pager offers only pages the server answers (beyond that: narrow the filter).
   const reachable = reachableRows(total)
-  const totalLabel = totalCapped
-    ? t('findings.view.totalCapped', '{count}+ findings', { count: formatNumber(total) })
-    : t('findings.view.total', '{count, plural, one {# finding} other {# findings}}', {
-        count: total,
-      })
+  // A list that shows informational findings says how many of its rows they are.
+  const informationalInList = useCappedFindingsCount(
+    { ...listFilters, informational: true },
+    urlSettled &&
+      !groupBy &&
+      !verifyView &&
+      !listForbidden &&
+      !hideInfo &&
+      apiFilters.informational === undefined &&
+      total > 0
+  )
+  const totalLabel = findingsCountLabel(
+    t,
+    { total, capped: totalCapped },
+    apiFilters.informational === undefined && !hideInfo ? informationalInList : undefined
+  )
 
   // Dismiss acts on the checked rows, or on every finding the filter selects
   // (with the count the user saw; the server refuses a changed one).
@@ -2989,6 +3052,10 @@ function FindingsContent() {
                   ? undefined
                   : activeQuickView?.informational_hidden
             }
+            only={informationalOnly}
+            onShowAll={showEveryFinding}
+            // A severity pick decides what is shown: nothing to say or to hide then.
+            inList={severities.length === 0 ? informationalInList : undefined}
             onChange={setHideInfo}
           />
           <ScopeChangeChip onApplied={handleScopeApplied} />
@@ -3278,6 +3345,26 @@ function FindingsContent() {
   // and the toolbar never move when it loads; it folds to its heading.
   const benchmarks = showBenchmarks ? <ComplianceBenchmarksPanel /> : undefined
 
+  // Held findings stay listed and counted; this line says how many they are.
+  const heldCount = findingsResponse?.held_count ?? 0
+  const heldField = filterContract?.fields.find((f) => f.name === 'verification_state')
+  const beforeFlatRows =
+    heldCount > 0 ? (
+      <>
+        <HeldForCheckCount
+          count={heldCount}
+          onShow={
+            heldField
+              ? () => replaceUrlSearch(withFilter(searchParams, heldField, 'in', ['held']))
+              : undefined
+          }
+        />
+        {benchmarks}
+      </>
+    ) : (
+      benchmarks
+    )
+
   // The title row and the list.
   const listRegion = (
     <>
@@ -3396,7 +3483,7 @@ function FindingsContent() {
           toolbarStart={toolbarStart}
           toolbarEnd={toolbarEnd}
           toolbarBelow={filterBar}
-          beforeRows={benchmarks}
+          beforeRows={beforeFlatRows}
           getRowId={(f) => f.id}
           manualPagination
           rowCount={countUnknown ? undefined : reachable.rows}

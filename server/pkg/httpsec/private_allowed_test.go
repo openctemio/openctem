@@ -72,17 +72,17 @@ func TestPrivateAllowedDialer_RebindToLoopbackNeverDialed(t *testing.T) {
 	}
 }
 
-func TestValidateHostAllowPrivate(t *testing.T) {
+func TestCheckDestinationPrivateAllowed(t *testing.T) {
 	ctx := context.Background()
-	if err := ValidateHostAllowPrivate(ctx, "10.0.0.5"); err != nil {
+	if _, err := CheckDestination(ctx, "http://10.0.0.5/v1", PrivateAllowedDestination()); err != nil {
 		t.Fatalf("private literal should pass: %v", err)
 	}
 	for _, h := range []string{"127.0.0.1", "169.254.169.254", "localhost", "metadata.google.internal"} {
-		if err := ValidateHostAllowPrivate(ctx, h); err == nil {
+		if _, err := CheckDestination(ctx, "http://"+h+"/", PrivateAllowedDestination()); err == nil {
 			t.Fatalf("%s must stay blocked", h)
 		}
 	}
-	if err := ValidateHost(ctx, "10.0.0.5"); err == nil {
+	if _, err := CheckDestination(ctx, "http://10.0.0.5/v1"); err == nil {
 		t.Fatal("the default policy must still block private addresses")
 	}
 }

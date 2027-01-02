@@ -200,8 +200,8 @@ func RequireMinTenantRole(minRole tenant.Role) func(http.Handler) http.Handler {
 				return
 			}
 
-			userRole := tenant.Role(tenantRole)
-			if !userRole.IsValid() {
+			userRole, ok := tenant.ParseRole(tenantRole)
+			if !ok {
 				apierror.Forbidden("Invalid tenant role").WriteJSON(w)
 				return
 			}

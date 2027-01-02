@@ -123,7 +123,7 @@ func TestValidateEndpointURL(t *testing.T) {
 // A sync of an integration placed on this platform goes to the
 // installation's connector with the endpoint in the signed payload and no
 // instance; it is refused, with no command, when "This platform" is not
-// available (several organizations).
+// available (not offered to this organization).
 func TestPlatformSync(t *testing.T) {
 	e := newPlatformEnv(t)
 	res, err := e.svc.RequestSync(context.Background(), e.tenant, e.pintg.ID(), TriggerManual, nil)
@@ -147,11 +147,11 @@ func TestPlatformSync(t *testing.T) {
 	}
 
 	several := newPlatformEnv(t)
-	several.bundled.err = &bundledconnector.ErrUnavailable{Reason: bundledconnector.ReasonSeveralOrganizations}
+	several.bundled.err = &bundledconnector.ErrUnavailable{Reason: bundledconnector.ReasonNotOffered}
 	_, err = several.svc.RequestSync(context.Background(), several.tenant, several.pintg.ID(), TriggerManual, nil)
 	var de *shared.DomainError
 	if !errors.As(err, &de) || de.Code != "PLATFORM_CONNECTOR_UNAVAILABLE" || len(several.cmds.rows) != 0 {
-		t.Fatalf("several organizations: %v, %d commands", err, len(several.cmds.rows))
+		t.Fatalf("not offered: %v, %d commands", err, len(several.cmds.rows))
 	}
 	// Without the bundled connector wired, the placement is refused.
 	unwired := newEnv(t)
@@ -211,10 +211,10 @@ func TestConnectorKeyGate(t *testing.T) {
 	if _, reason := e.svc.ConnectorKeyValue(ctx, cmd, e.conn.ID, shared.NewID().String()); reason != secretref.MissingNotTrusted {
 		t.Fatalf("another integration's key: %q", reason)
 	}
-	// Several organizations: the gate closes.
-	e.bundled.err = &bundledconnector.ErrUnavailable{Reason: bundledconnector.ReasonSeveralOrganizations}
+	// No longer offered: the gate closes.
+	e.bundled.err = &bundledconnector.ErrUnavailable{Reason: bundledconnector.ReasonNotOffered}
 	if _, ok := e.svc.ConnectorKeyFor(ctx, cmd, e.conn.ID); ok {
-		t.Fatal("the gate stayed open with several organizations")
+		t.Fatal("the gate stayed open when no longer offered")
 	}
 }
 
@@ -279,13 +279,13 @@ func TestValidatePlatformPlacement(t *testing.T) {
 	if err := e.svc.ValidatePlatformPlacement(ctx, e.tenant, "https://127.0.0.1", nil); err == nil {
 		t.Fatal("loopback address accepted")
 	}
-	// Offline is still saved; several organizations is not.
+	// Offline is still saved; not offered is not.
 	e.bundled.err = &bundledconnector.ErrUnavailable{Reason: bundledconnector.ReasonOffline}
 	if err := e.svc.ValidatePlatformPlacement(ctx, e.tenant, "https://sc.example.com", nil); err != nil {
 		t.Fatalf("offline: %v", err)
 	}
-	e.bundled.err = &bundledconnector.ErrUnavailable{Reason: bundledconnector.ReasonSeveralOrganizations}
+	e.bundled.err = &bundledconnector.ErrUnavailable{Reason: bundledconnector.ReasonNotOffered}
 	if err := e.svc.ValidatePlatformPlacement(ctx, e.tenant, "https://sc.example.com", nil); err == nil {
-		t.Fatal("several organizations: accepted")
+		t.Fatal("not offered: accepted")
 	}
 }

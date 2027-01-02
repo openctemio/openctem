@@ -170,5 +170,38 @@ func (r *FindingSLARestartRepository) SLAClock(ctx context.Context, tenantID, fi
 		c.LastReopenedAt = &t
 	}
 	c.LastRestartTrigger = trigger.String
+	c.Correction, err = r.slaCorrection(ctx, tenantID, findingID)
+	return c, err
+}
+
+// slaCorrection reads the correction in force: the latest correction or revert
+// entry of the finding, when that is a correction.
+func (r *FindingSLARestartRepository) slaCorrection(ctx context.Context, tenantID, findingID shared.ID) (*sladom.Correction, error) {
+	var (
+		reason, bug, from, to string
+		at                    time.Time
+	)
+	err := r.db.QueryRowContext(ctx, `
+		SELECT changes->>'reason', COALESCE(changes->>'bug', ''),
+		       COALESCE(changes->>'previous_sla_deadline', ''), COALESCE(changes->>'sla_deadline', ''), created_at
+		  FROM finding_activities
+		 WHERE tenant_id = $1 AND finding_id = $2 AND activity_type = $3 AND changes->>'reason' IN ($4, $5)
+		 ORDER BY created_at DESC LIMIT 1`,
+		tenantID.String(), findingID.String(), string(vulnerability.ActivitySLARebaselined),
+		sladom.ReasonPlatformCorrection, sladom.ReasonPlatformCorrectionReverted,
+	).Scan(&reason, &bug, &from, &to, &at)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && reason != sladom.ReasonPlatformCorrection) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read sla correction: %w", err)
+	}
+	c := &sladom.Correction{Bug: bug, At: at}
+	if c.From, err = time.Parse(time.RFC3339, from); err != nil {
+		return nil, fmt.Errorf("read sla correction: %w", err)
+	}
+	if c.To, err = time.Parse(time.RFC3339, to); err != nil {
+		return nil, fmt.Errorf("read sla correction: %w", err)
+	}
 	return c, nil
 }

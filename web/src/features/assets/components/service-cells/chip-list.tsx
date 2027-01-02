@@ -5,8 +5,8 @@ import { cn } from '@/lib/utils'
 import { useFitCount } from '@/hooks/use-fit-count'
 import { MoreChip } from './more-chip'
 
-/** Space between chips (gap-1). */
-const GAP = 4
+/** Space between chips (gap-2): a chip with no frame is told apart by the space. */
+const GAP = 8
 /** The "+N" chip, up to two digits. */
 const MORE_WIDTH = 40
 
@@ -48,7 +48,7 @@ export function ChipList({ items, label, className }: ChipListProps) {
       ref={rowRef}
       data-slot="chip-list"
       data-folded={rest.length > 0 ? rest.length : undefined}
-      className={cn('flex w-full min-w-0 flex-nowrap items-center gap-1', className)}
+      className={cn('flex w-full min-w-0 flex-nowrap items-center gap-2', className)}
     >
       {shown.map((i) => (
         <span key={i.key} data-fit-key={i.key} className="inline-flex shrink-0">

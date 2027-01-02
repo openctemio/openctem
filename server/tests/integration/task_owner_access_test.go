@@ -61,6 +61,7 @@ func (r *rtRig) wireOwnerAccess() *finding.VulnerabilityService {
 	actions := finding.NewFindingActionsService(findingRepo, accessRepo, nil, postgres.NewAssetRepository(db), nil, r.db, log)
 	actions.SetDataScope(enforcer)
 	vuln.SetFixApplierCheck(actions.FixAppliers)
+	actions.SetConfirmerNames(vuln.ConfirmerNames)
 	vuln.SetProofOfFixQueuer(func(_ context.Context, _ shared.ID, ids []shared.ID) int { return len(ids) })
 	r.svc.SetFixClaimer(vuln, nil)
 	return vuln
@@ -123,8 +124,10 @@ func TestTaskOwnerAccess_ReadFixWorkAndEnd(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, r.audit.ownerMoves(), 1)
 
-	// Mark fixed by the unassigned owner claims every open finding, on the
-	// asset outside their scope too (S13), and nothing outside the task.
+	// Mark fixed by the unassigned owner claims every confirmed finding, on
+	// the asset outside their scope too (S13), and nothing outside the task.
+	// A report never confirms, so the new ones are confirmed by another first.
+	r.exec(`UPDATE findings SET status = 'confirmed' WHERE id IN ($1, $2)`, inA.String(), inB.String())
 	res, err := r.svc.MarkFixed(member, remediationapp.MarkFixedInput{TenantID: r.tenant, TaskID: task.ID, Version: got.Version,
 		Note: "bumped", ActorID: &r.member, HasFixApplyPermission: true}, auditapp.AuditContext{})
 	require.NoError(t, err)

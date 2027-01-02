@@ -18,10 +18,10 @@ func TestMain(m *testing.M) {
 	m.Run()
 }
 
-// TestValidateURL_BlockedCategories asserts the guard rejects every
+// TestCheckDestination_BlockedCategories asserts the guard rejects every
 // public-wrong category an attacker might point a webhook at. Each
 // line is a named threat; a failure here means the SSRF door is open.
-func TestValidateURL_BlockedCategories(t *testing.T) {
+func TestCheckDestination_BlockedCategories(t *testing.T) {
 	cases := []struct {
 		name string
 		url  string
@@ -39,7 +39,7 @@ func TestValidateURL_BlockedCategories(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := ValidateURL(tc.url)
+			_, err := CheckDestination(context.Background(), tc.url)
 			if err == nil {
 				t.Fatalf("expected %q to be rejected, but got nil error", tc.url)
 			}
@@ -145,9 +145,9 @@ func TestIsIPBlocked_AllowPrivateMode(t *testing.T) {
 // The string-level dangerousHosts allowlist (localhost,
 // metadata.google.internal, etc.) must also stay blocked in
 // allowPrivate mode — these aliases resolve onto the hard-blocked
-// CIDRs anyway, but ValidateURL intercepts them earlier on a name
+// CIDRs anyway, but CheckDestination intercepts them earlier on a name
 // match, and that branch must not be loosened.
-func TestValidateURL_AllowPrivate_KeepsAliasesBlocked(t *testing.T) {
+func TestCheckDestination_AllowPrivate_KeepsAliasesBlocked(t *testing.T) {
 	setPolicyForTest(t, &egressPolicy{all: true})
 
 	cases := []string{
@@ -156,7 +156,7 @@ func TestValidateURL_AllowPrivate_KeepsAliasesBlocked(t *testing.T) {
 		"http://169.254.169.254/latest/meta-data/",
 	}
 	for _, u := range cases {
-		if _, err := ValidateURL(u); err == nil {
+		if _, err := CheckDestination(context.Background(), u); err == nil {
 			t.Errorf("allowPrivate=true: %q must still be rejected (alias or hard-blocked)", u)
 		}
 	}
@@ -191,39 +191,39 @@ func TestAllowPrivate_ReturnsCurrentToggle(t *testing.T) {
 	}
 }
 
-func TestValidateHost(t *testing.T) {
+func TestResolveSafeHost(t *testing.T) {
 	// Hard-blocked regardless of allow-private policy.
 	hardBlocked := []string{
 		"127.0.0.1", "127.0.0.1:25", "localhost", "169.254.169.254",
 		"169.254.169.254:80", "::1", "[::1]:443",
 	}
 	for _, h := range hardBlocked {
-		if err := ValidateHost(context.Background(), h); err == nil {
-			t.Errorf("ValidateHost(%q) = nil, want blocked", h)
+		if err := resolveHostErr(context.Background(), h); err == nil {
+			t.Errorf("ResolveSafeHost(%q) = nil, want blocked", h)
 		}
 	}
 
 	// Public addresses pass.
 	for _, h := range []string{"8.8.8.8", "1.1.1.1:587"} {
-		if err := ValidateHost(context.Background(), h); err != nil {
-			t.Errorf("ValidateHost(%q) = %v, want allowed", h, err)
+		if err := resolveHostErr(context.Background(), h); err != nil {
+			t.Errorf("ResolveSafeHost(%q) = %v, want allowed", h, err)
 		}
 	}
 
 	// Empty host is rejected.
-	if err := ValidateHost(context.Background(), ""); err == nil {
-		t.Error("ValidateHost(\"\") = nil, want error")
+	if err := resolveHostErr(context.Background(), ""); err == nil {
+		t.Error("ResolveSafeHost(\"\") = nil, want error")
 	}
 
 	// RFC1918 is blocked unless allow-private is set.
 	rfc1918 := "10.0.0.5"
-	err := ValidateHost(context.Background(), rfc1918)
+	err := resolveHostErr(context.Background(), rfc1918)
 	if AllowPrivate() {
 		if err != nil {
-			t.Errorf("with allow-private, ValidateHost(%q) = %v, want nil", rfc1918, err)
+			t.Errorf("with allow-private, ResolveSafeHost(%q) = %v, want nil", rfc1918, err)
 		}
 	} else if err == nil {
-		t.Errorf("without allow-private, ValidateHost(%q) = nil, want blocked", rfc1918)
+		t.Errorf("without allow-private, ResolveSafeHost(%q) = nil, want blocked", rfc1918)
 	}
 }
 
@@ -255,4 +255,9 @@ func TestHardBlockedReason_CoversTable(t *testing.T) {
 	if len(hardBlockedReason) != len(hardBlockedIPRanges) {
 		t.Errorf("%d reasons for %d ranges", len(hardBlockedReason), len(hardBlockedIPRanges))
 	}
+}
+
+func resolveHostErr(ctx context.Context, host string) error {
+	_, err := ResolveSafeHost(ctx, host)
+	return err
 }

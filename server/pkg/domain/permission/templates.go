@@ -1,5 +1,7 @@
 package permission
 
+import "github.com/openctemio/openctem/server/pkg/domain/rolekey"
+
 // RoleTemplate is a starting point for a custom role, shaped after one kind of
 // person who works in a CTEM program. Creating a role from a template goes
 // through the normal custom-role path (POST /api/v1/roles): the creator may
@@ -374,7 +376,7 @@ var roleTemplates = []RoleTemplate{
 	{
 		ID:      "remediation-owner",
 		Version: 3,
-		Group:   TemplateRetired, ReplacedBy: "fixer",
+		Group:   TemplateRetired, ReplacedBy: rolekey.Remediator,
 		Name: "Remediation owner",
 		Description: "Fixes what is assigned to their team: comments, remediation steps, tickets and " +
 			"marking a fix applied. Requests risk acceptance with a justification. Follows the pentest " +
@@ -393,7 +395,7 @@ var roleTemplates = []RoleTemplate{
 	{
 		ID:      "remediation-lead",
 		Version: 1,
-		Group:   TemplateRetired, ReplacedBy: "fix_lead",
+		Group:   TemplateRetired, ReplacedBy: rolekey.RemediationLead,
 		Name: "Remediation lead",
 		Description: "Plans the fixes of their team: remediation tasks in their scope (create, split, merge, " +
 			"tracker issue, mark fixed), assignment within the team and bulk status, besides everything a " +

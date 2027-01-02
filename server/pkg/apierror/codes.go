@@ -46,6 +46,7 @@ var registry = map[Code]Spec{
 	CodeInvalidFilter:              {http.StatusBadRequest, "The filter is not valid. Check the fields and values."},
 	CodeInvalidInclude:             {http.StatusBadRequest, "The include parameter is not valid."},
 	CodeInvalidQuery:               {http.StatusBadRequest, "The query is not valid."},
+	CodeHeldResultStoredNotClosed:  {http.StatusConflict, "The report was stored, but the item could not be closed. Accept it again."},
 	CodeAICheckNotAvailable:        {http.StatusConflict, "AI triage is not set up or is turned off for this organization, so a check could not ask anything."},
 	CodeAICheckSettingsChanged:     {http.StatusConflict, "The AI settings have changed. The estimate is made again, look at it before you start."},
 	CodeSelectionChanged:           {http.StatusConflict, "The selection changed since you confirmed it. Review the new count and confirm again."},
@@ -55,6 +56,13 @@ var registry = map[Code]Spec{
 	CodeLastSSOConnection:          {http.StatusConflict, "This is the last connection. Without it, members could not get in. Turn off \"Require single sign-on\" first. Nothing changed."},
 	CodeSSOLocked:                  {http.StatusConflict, "The platform administrator locked the sign-in connections of this organization. Nothing changed."},
 	CodeSetByPlatformAdministrator: {http.StatusForbidden, "Your platform administrator sets sign-in for this organization. Nothing changed."},
+	CodeDraftExists:                {http.StatusConflict, "A setup for this provider is already being prepared. Open it instead. Nothing changed."},
+	CodeDraftChanged:               {http.StatusConflict, "Someone just changed this setup. Reload and check it again. Nothing changed."},
+	CodeTestNeeded:                 {http.StatusConflict, "Test this setup first: there is no passed test of what it says now. Nothing changed."},
+	CodeClientSecretExpired:        {http.StatusConflict, "The client secret has expired. Make a new one at the provider, save it and test again. Nothing changed."},
+	CodeOtherDirectory:             {http.StatusConflict, "This setup belongs to another directory than your connection. Disconnect the connection first to move. Nothing changed."},
+	CodeSSOChangeWaiting:           {http.StatusConflict, "A change from your platform administrator for this provider waits for an owner. Decide on it first. Nothing changed."},
+	CodeTwoFactorNeeded:            {http.StatusForbidden, "Set up an authenticator app to turn single sign-on on. Nothing changed."},
 	CodeLastWayForOwners:           {http.StatusConflict, "This cannot be disconnected. No owner could get in any more."},
 	CodeAssetGroupInUse:            {http.StatusConflict, "Scans use this asset group. Remove the group from those scans, or delete them, then delete the group."},
 	CodeScanProfileInUse:           {http.StatusConflict, "Scans use this scan profile. Choose another profile on those scans, or delete them, then delete the profile."},
@@ -78,6 +86,7 @@ var registry = map[Code]Spec{
 	CodeIntegrationForbidden:             {http.StatusFailedDependency, "The credentials work but lack a permission this needs. Grant it on the service and test again."},
 	CodeIntegrationNotFound:              {http.StatusFailedDependency, "The service did not find what this connection points at. Check the address and project."},
 	CodeIntegrationUnreachable:           {http.StatusBadGateway, "The service could not be reached. Check the address and that it is online."},
+	CodeIntegrationNetworkRefused:        {http.StatusBadGateway, "The platform's network did not allow this connection. Your token was not checked. Ask your platform administrator to look at Outbound connections."},
 	CodeIntegrationURLBlocked:            {http.StatusUnprocessableEntity, "This address is not allowed by the outbound network policy."},
 	CodeIntegrationRateLimited:           {http.StatusTooManyRequests, "The service is limiting requests. Wait a minute and test again."},
 	CodeIntegrationUpstreamError:         {http.StatusBadGateway, "The service answered with an error. Try again later."},
@@ -88,6 +97,7 @@ var registry = map[Code]Spec{
 
 	// Codes call sites already send (ad hoc before the registry).
 	CodeContentSigningUnavailable: {http.StatusServiceUnavailable, "Content signing is not available right now."},
+	CodeFileStorageUnavailable:    {http.StatusServiceUnavailable, "The file storage does not answer. Try again in a minute; if it keeps failing, tell your administrator."},
 	CodeContentRefused:            {http.StatusUnprocessableEntity, "This content was refused."},
 	CodeContentBundleRefused:      {http.StatusUnprocessableEntity, "This content bundle was refused."},
 	CodeTicketEgressRefused:       {http.StatusForbidden, "The organization's data policy does not allow sending this to the ticketing service."},
@@ -100,6 +110,7 @@ var registry = map[Code]Spec{
 	CodeStepUpRequired:             {http.StatusForbidden, "Confirm your identity to continue."},
 	CodeStepUpUnavailable:          {http.StatusForbidden, "This action needs a signed-in user session that can re-authenticate."},
 	CodeTeamPrivilegedOwnerOnly:    {http.StatusForbidden, "Only the organization owner can change the members of a team that carries a privileged role."},
+	CodeRoleNameReserved:           {http.StatusBadRequest, "This is the name of a built-in role. Choose another name."},
 	CodeRoleTemplateNotOffered:     {http.StatusBadRequest, "This template is no longer offered for a new role or team."},
 	CodeTeamExternalFullData:       {http.StatusForbidden, "Someone outside your organization gets full data access only through a role given to them directly, never through a team."},
 	CodeTeamNewPrivilegedOwnerOnly: {http.StatusForbidden, "Only the organization owner can give a new team this access."},
@@ -110,6 +121,10 @@ var registry = map[Code]Spec{
 	CodeDiscoveryCoverageOff:       {http.StatusConflict, "Automatic coverage is off for your organization. Turn it on in the scope settings first."},
 	CodeDiscoveryBudgetSpent:       {http.StatusConflict, "Today's coverage budget is used up. Try again tomorrow."},
 	CodeDiscoveryRunTooSoon:        {http.StatusTooManyRequests, "This stage was run less than a minute ago. Try again shortly."},
+
+	// One plain re-check of one finding, refused by a retest limit.
+	CodeRecheckTooSoon:   {http.StatusTooManyRequests, "This finding was checked a few minutes ago. Try again after {time}."},
+	CodeRecheckAssetBusy: {http.StatusTooManyRequests, "Checks of this asset are already running. Try again when one finishes."},
 
 	// Scan trigger: the scan was found, something it uses was not.
 	CodePipelineNotFound:      {http.StatusNotFound, "This scan's workflow was not found: it may have been deleted. Edit the scan and choose another workflow."},
@@ -167,6 +182,7 @@ const (
 	CodeIntegrationForbidden             Code = "INTEGRATION_FORBIDDEN"
 	CodeIntegrationNotFound              Code = "INTEGRATION_NOT_FOUND"
 	CodeIntegrationUnreachable           Code = "INTEGRATION_UNREACHABLE"
+	CodeIntegrationNetworkRefused        Code = "INTEGRATION_NETWORK_REFUSED"
 	CodeIntegrationURLBlocked            Code = "INTEGRATION_URL_BLOCKED"
 	CodeIntegrationRateLimited           Code = "INTEGRATION_RATE_LIMITED"
 	CodeIntegrationUpstreamError         Code = "INTEGRATION_UPSTREAM_ERROR"
@@ -176,6 +192,7 @@ const (
 	CodeIntegrationEmailSignInNoTLS      Code = "INTEGRATION_EMAIL_SIGN_IN_NO_TLS"
 
 	CodeContentSigningUnavailable Code = "CONTENT_SIGNING_UNAVAILABLE"
+	CodeFileStorageUnavailable    Code = "FILE_STORAGE_UNAVAILABLE"
 	CodeContentRefused            Code = "CONTENT_REFUSED"
 	CodeContentBundleRefused      Code = "CONTENT_BUNDLE_REFUSED"
 	CodeTicketEgressRefused       Code = "TICKET_EGRESS_REFUSED"
@@ -192,6 +209,8 @@ const (
 	// CodeTeamPrivilegedOwnerOnly: a non-owner changed a team that carries a
 	// privileged role.
 	CodeTeamPrivilegedOwnerOnly Code = "TEAM_PRIVILEGED_OWNER_ONLY"
+	// CodeRoleNameReserved: a custom role was given a built-in role's name.
+	CodeRoleNameReserved Code = "ROLE_NAME_RESERVED"
 	// CodeRoleTemplateNotOffered: a role template that only existing roles and
 	// teams keep was used for something new.
 	CodeRoleTemplateNotOffered Code = "ROLE_TEMPLATE_NOT_OFFERED"
@@ -214,6 +233,8 @@ const (
 	CodeDiscoveryCoverageOff      Code = "DISCOVERY_COVERAGE_OFF"
 	CodeDiscoveryBudgetSpent      Code = "DISCOVERY_BUDGET_SPENT"
 	CodeDiscoveryRunTooSoon       Code = "DISCOVERY_RUN_TOO_SOON"
+	CodeRecheckTooSoon            Code = "RECHECK_TOO_SOON"
+	CodeRecheckAssetBusy          Code = "RECHECK_ASSET_BUSY"
 	// CodePipelineNotFound: a workflow scan's workflow is gone, or is not
 	// one the scan's organization may run.
 	CodePipelineNotFound Code = "PIPELINE_NOT_FOUND"

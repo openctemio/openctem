@@ -1,4 +1,6 @@
 # Base tables with a tenant_id column. Generated: TENANTSQL_UPDATE=1 go test ./tools/lint/tenantsql -run TestTenantTablesMatchSchema
+access_review_items
+access_reviews
 ai_agent_owners
 ai_agents
 ai_answer_looks
@@ -13,6 +15,7 @@ ai_check_mails
 ai_check_opened
 ai_check_questions
 ai_checks
+ai_connection_refusals
 ai_knowledge_chunks
 ai_knowledge_documents
 ai_knowledge_drafts
@@ -105,6 +108,9 @@ business_service_assets
 business_services
 business_unit_assets
 business_units
+campaign_work_item_events
+campaign_work_item_findings
+campaign_work_items
 capabilities
 ci_alert_state
 ci_coverage_expectations
@@ -192,6 +198,7 @@ exposure_events
 exposures
 failure_breakers
 finding_activities
+finding_ai_results
 finding_approval_digest_sent
 finding_branch_occurrences
 finding_bulk_dismissals
@@ -222,6 +229,7 @@ finding_severity_requests
 finding_sightings
 finding_source_records
 finding_status_approvals
+finding_text_checks
 finding_verification_checklists
 finding_web_locations
 findings
@@ -259,6 +267,9 @@ mcp_oauth_grants
 mcp_oauth_requests
 name_resolutions
 nav_pins
+new_asset_pending
+new_asset_windows
+notification_assets
 notification_events
 notification_group_items
 notification_groups
@@ -315,6 +326,7 @@ scan_approval_requests
 scan_profiles
 scan_run_log_hosts
 scan_run_logs
+scan_run_scope_decisions
 scan_run_scope_snapshots
 scan_run_stage_plans
 scan_run_targets
@@ -360,8 +372,10 @@ sensor_result_policies
 sensor_result_quarantine
 sensor_tool_settings
 sensors
+session_organization_marks
 settings
 signup_events
+sla_overdue_notices
 sla_policies
 software_product_aliases
 software_products
@@ -373,6 +387,7 @@ storage_blob_deletions
 support_grants
 support_sessions
 suppression_rules
+surface_change_days
 tenant_ai_settings
 tenant_content_rules
 tenant_feature_denies
@@ -385,6 +400,7 @@ tenant_module_grace
 tenant_modules
 tenant_ownership_transfers
 tenant_sensor_products
+tenant_sso_drafts
 tenant_sso_locks
 tenant_tool_configs
 tenant_tool_settings
@@ -414,6 +430,8 @@ tools
 tracker_history_imports
 user_accessible_assets
 user_dashboards
+user_mfa_organizations
+user_proof_codes
 user_roles
 va_finding_checks
 va_finding_keys

@@ -35,7 +35,8 @@ const edgeLinkColumns = `id::text, tenant_id::text, name, link_id, mailbox, rela
 	COALESCE(snapshot_id, ''), snapshot_started_at,
 	open_command_id::text, next_sync_at, last_pull_at, COALESCE(last_error, ''), last_error_at,
 	pages_total, reports_total, dropped_counts,
-	created_by::text, created_at, updated_at, version, revoked_at`
+	created_by::text, created_at, updated_at, version, revoked_at,
+	COALESCE(transport, ''), approve_failures`
 
 func scanEdgeLink(row interface{ Scan(...any) error }) (*edgelink.Link, error) {
 	var (
@@ -49,7 +50,7 @@ func scanEdgeLink(row interface{ Scan(...any) error }) (*edgelink.Link, error) {
 		idxFirst, idxLast                         sql.NullInt64
 		scopeSeq, scopeAck, pageSeq               int64
 		dropped, counts, droppedCounts            []byte
-		status                                    string
+		status, transport                         string
 	)
 	if err := row.Scan(&id, &tenant, &l.Name, &linkID, &l.Mailbox, &relay, &status,
 		&l.SignSeedEnc, &l.DecryptKeyEnc,
@@ -62,7 +63,7 @@ func scanEdgeLink(row interface{ Scan(...any) error }) (*edgelink.Link, error) {
 		&l.SnapshotID, &snapAt,
 		&openCmd, &nextSync, &lastPull, &l.LastError, &lastErrAt,
 		&l.PagesTotal, &l.ReportsTotal, &droppedCounts,
-		&createdBy, &l.CreatedAt, &l.UpdatedAt, &l.Version, &revokedAt); err != nil {
+		&createdBy, &l.CreatedAt, &l.UpdatedAt, &l.Version, &revokedAt, &transport, &l.ApproveFailures); err != nil {
 		return nil, err
 	}
 	var err error
@@ -77,6 +78,7 @@ func scanEdgeLink(row interface{ Scan(...any) error }) (*edgelink.Link, error) {
 	}
 	copy(l.LinkID[:], linkID)
 	l.Status = edgelink.Status(status)
+	l.Transport = edgelink.Transport(transport)
 	l.RelaySensorID = optionalID(relay)
 	l.ApprovedBy = optionalID(approvedBy)
 	l.OpenCommandID = optionalID(openCmd)
@@ -156,11 +158,12 @@ func (r *EdgeLinkRepository) insert(ctx context.Context, x edgeExecer, l *edgeli
 	_, err := x.ExecContext(ctx, `
 		INSERT INTO edge_links (id, tenant_id, name, link_id, mailbox, relay_sensor_id, status,
 			sign_seed_enc, decrypt_key_enc, pairing_code_hash, offer_name, offer_object, offer_expires_at,
-			next_sync_at, created_by)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
+			next_sync_at, created_by, transport)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
 		l.ID.String(), l.TenantID.String(), l.Name, l.LinkID[:], l.Mailbox, nullIDPtr(l.RelaySensorID), string(l.Status),
 		nullString(l.SignSeedEnc), nullString(l.DecryptKeyEnc), nullString(l.PairingCodeHash), nullString(l.OfferName),
-		nullBytes(l.OfferObject), nullTime(l.OfferExpiresAt), nullTime(l.NextSyncAt), nullIDPtr(l.CreatedBy))
+		nullBytes(l.OfferObject), nullTime(l.OfferExpiresAt), nullTime(l.NextSyncAt), nullIDPtr(l.CreatedBy),
+		nullString(string(l.Transport)))
 	if err != nil {
 		if isUniqueViolation(err) {
 			return fmt.Errorf("%w: a link with this name exists", shared.ErrConflict)
@@ -333,7 +336,7 @@ func (r *EdgeLinkRepository) Update(ctx context.Context, l *edgelink.Link) error
 			page_seq = $34, page_digest = $35, page_issued_at = $36, index_first = $37, index_last = $38,
 			index_issued_at = $39, resync = $40, snapshot_id = $41, snapshot_started_at = $42,
 			open_command_id = $43, next_sync_at = $44, last_pull_at = $45, last_error = $46, last_error_at = $47,
-			pages_total = $48, reports_total = $49, dropped_counts = $50, revoked_at = $51, updated_at = now(),
+			pages_total = $48, reports_total = $49, dropped_counts = $50, revoked_at = $51, approve_failures = $53, updated_at = now(),
 			version = version + 1
 		WHERE tenant_id = $1 AND id = $2 AND version = $52 AND status NOT IN ('revoked', 'failed')
 		RETURNING version`,
@@ -349,7 +352,7 @@ func (r *EdgeLinkRepository) Update(ctx context.Context, l *edgelink.Link) error
 		nullTime(l.IndexIssuedAt), l.Resync, nullString(l.SnapshotID), nullTime(l.SnapshotStartedAt),
 		nullIDPtr(l.OpenCommandID), nullTime(l.NextSyncAt), nullTime(l.LastPullAt), nullString(l.LastError), nullTime(l.LastErrorAt),
 		l.PagesTotal, l.ReportsTotal, edgeJSON(l.DroppedCounts, len(l.DroppedCounts) == 0, "{}"), nullTime(l.RevokedAt),
-		l.Version).Scan(&ver)
+		l.Version, l.ApproveFailures).Scan(&ver)
 	if errors.Is(err, sql.ErrNoRows) {
 		return r.missOrStale(ctx, l)
 	}

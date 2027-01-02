@@ -20,6 +20,7 @@ import {
   PlugZap,
   ShieldAlert,
   TimerReset,
+  Undo2,
   Unplug,
   type LucideIcon,
 } from 'lucide-react'
@@ -54,7 +55,7 @@ import { useUrlFilter, useUrlFilterList } from '@/hooks/use-url-param'
 import type { EASMChange, EASMChangeGroup } from '@/lib/api/generated'
 import { cn } from '@/lib/utils'
 import { toSeverity } from './easm-overview'
-import { useEASMChanges } from '../hooks/use-easm-changes'
+import { useEASMChangeCounts, useEASMChanges } from '../hooks/use-easm-changes'
 import {
   CHANGE_KINDS,
   CHANGE_WINDOWS,
@@ -71,6 +72,7 @@ const KIND_ICON: Record<ChangeKind, LucideIcon> = {
   exposure_new: ShieldAlert,
   port_opened: PlugZap,
   host_added: Globe,
+  host_returned: Undo2,
   domain_expiring: CalendarClock,
   cert_expiring: TimerReset,
   cert_changed: Award,
@@ -101,6 +103,8 @@ function useKindLabel() {
         return t('attackSurface.kind.port_opened', 'Port opened')
       case 'host_added':
         return t('attackSurface.kind.host_added', 'New host')
+      case 'host_returned':
+        return t('attackSurface.kind.host_returned', 'Came back')
       case 'domain_expiring':
         return t('attackSurface.kind.domain_expiring', 'Domain expiring or expired')
       case 'cert_expiring':
@@ -126,7 +130,7 @@ function ChangeDetail({ change }: { change: EASMChange }) {
   // The exposures list has no detail route: open it on this exposure's title.
   const exposureHref =
     change.exposure_id && change.new
-      ? `/exposures?state=all&q=${encodeURIComponent(change.new)}`
+      ? `/attack-surface/exposures?state=all&monitoring=all&q=${encodeURIComponent(change.new)}`
       : undefined
   return (
     <div className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
@@ -310,10 +314,17 @@ export function EASMChanges() {
   const days = CHANGE_WINDOWS.find((d) => String(d) === daysParam) ?? 7
 
   const [openGroup, setOpenGroup] = useState<EASMChangeGroup | null>(null)
+  const query = {
+    from: explicit ? from : undefined,
+    to: explicit ? to : undefined,
+    days,
+    kinds,
+    // The same change on one asset many times (a lookalike of one domain
+    // registered 400 times) is one row with its count.
+    grouped: true,
+  }
   const {
     groups: items,
-    counts,
-    total,
     from: windowFrom,
     to: windowTo,
     error,
@@ -323,15 +334,14 @@ export function EASMChanges() {
     loadMore,
     loadingMore,
     mutate,
-  } = useEASMChanges({
-    from: explicit ? from : undefined,
-    to: explicit ? to : undefined,
-    days,
-    kinds,
-    // The same change on one asset many times (a lookalike of one domain
-    // registered 400 times) is one row with its count.
-    grouped: true,
-  })
+  } = useEASMChanges(query)
+  const {
+    counts,
+    total,
+    error: countsError,
+    isLoading: countsLoading,
+    mutate: retryCounts,
+  } = useEASMChangeCounts(query)
 
   const clearWindow = () => {
     setFrom('')
@@ -394,9 +404,10 @@ export function EASMChanges() {
         title={t('attackSurface.changes.viewAll', 'All changes')}
         count={
           <ListCount
-            failed={!!error && 'said-below'}
+            failed={error ? 'said-below' : !!countsError}
+            onRetry={() => void retryCounts()}
             total={total}
-            loading={isLoading && items.length === 0}
+            loading={countsLoading}
             label={t('attackSurface.changes.count', '{count} changes', { count: total })}
           />
         }
@@ -434,7 +445,8 @@ export function EASMChanges() {
                 options={CHANGE_KINDS.map((k) => ({
                   value: k,
                   label: kindLabel(k),
-                  count: counts[k] ?? 0,
+                  // No number until the totals are known, never a wrong 0.
+                  count: counts ? (counts[k] ?? 0) : undefined,
                 }))}
                 onChange={(v) => v && toggle(v)}
               />
@@ -453,7 +465,7 @@ export function EASMChanges() {
           <ErrorState
             title={t('attackSurface.changes.errorTitle', 'attack surface changes')}
             error={error}
-            onRetry={() => void mutate()}
+            onRetry={() => void Promise.all([mutate(), retryCounts()])}
           />
         ) : isLoading && items.length === 0 ? (
           <div className="space-y-2">
@@ -466,7 +478,7 @@ export function EASMChanges() {
             icon={History}
             title={t('attackSurface.changes.emptyTitle', 'Nothing changed')}
             description={
-              total > 0
+              kinds.length > 0
                 ? t(
                     'attackSurface.changes.emptyFiltered',
                     'No change of the selected kinds in this window.'

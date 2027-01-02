@@ -95,6 +95,8 @@ const PROTECTIONS = [
  * a "Gap:" entry when its fix lands.
  */
 const REVIEWED: Record<string, string> = {
+  'src/features/sensors/components/removed-sensors-list.tsx':
+    'Its Delete button only tells the page which sensor; the page asks with a type-the-name dialog.',
   'src/features/ai-triage/components/finding-ai-job.tsx':
     'Takes back your own question to the AI while it waits; it can be asked again.',
   'src/components/document-workspace/code-editor.tsx':

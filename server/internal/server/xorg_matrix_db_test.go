@@ -192,6 +192,7 @@ func TestCrossOrg_Matrix_Detail(t *testing.T) {
 		{name: "asset archive", method: "POST", path: "/api/v1/assets/$1/archive", setup: asset},
 		{name: "asset delete", method: "DELETE", path: "/api/v1/assets/$1", setup: asset},
 		{name: "asset group get", method: "GET", path: "/api/v1/asset-groups/$1", setup: group},
+		{name: "asset group breakdown", method: "GET", path: "/api/v1/asset-groups/$1/breakdown", setup: group},
 		{name: "asset group update", method: "PUT", path: "/api/v1/asset-groups/$1", body: `{"name":"xo-renamed-group"}`, setup: group},
 		{name: "asset group delete", method: "DELETE", path: "/api/v1/asset-groups/$1", setup: group},
 		{name: "scan get", method: "GET", path: "/api/v1/scans/$1", setup: scan},
@@ -320,6 +321,7 @@ func TestCrossOrg_Matrix_RunsApprovalsWebhooks(t *testing.T) {
 		{name: "scan run log", method: "GET", path: "/api/v1/scan-runs/$1/log", setup: run},
 		{name: "scan run outputs", method: "GET", path: "/api/v1/scan-runs/$1/outputs?step_key=xo", setup: run, controlStatus: []int{200, 404}, controlMayMissRow: true},
 		{name: "scan run scope snapshot", method: "GET", path: "/api/v1/scan-runs/$1/scope-snapshot", setup: run, controlStatus: []int{200, 204, 404}, controlMayMissRow: true},
+		{name: "scan run scope decisions", method: "GET", path: "/api/v1/scan-runs/$1/scope-decisions", setup: run},
 		{name: "scan run cancel", method: "POST", path: "/api/v1/scan-runs/$1/cancel", setup: func(h *xoStack) []string {
 			s := h.scanA()
 			id := h.seedScanRun(h.tenantA, s)

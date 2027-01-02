@@ -43,8 +43,12 @@ type ChangeView struct {
 	Count      int            `json:"count"`
 	IDs        []string       `json:"ids,omitempty"`
 	BySeverity map[string]int `json:"by_severity,omitempty"`
-	// Examples are at most ten of the records, the worst first.
+	// Examples are at most ten of the records, the worst first, and every
+	// record of changeActPairs.
 	Examples []ChangeRecord `json:"examples,omitempty"`
+	// ByRecord: each record has its own values. The page lists every record
+	// from the items, and the person picks which to confirm.
+	ByRecord bool `json:"by_record,omitempty"`
 	// Fields are what is set, the same for every record.
 	Fields []ChangeField `json:"fields,omitempty"`
 	// Asks is how many of Count become a request that a second person decides.
@@ -96,6 +100,8 @@ type ChangeItem struct {
 	// Asks: this one becomes a request that a second person decides.
 	Asks   bool          `json:"asks,omitempty"`
 	Fields []ChangeField `json:"fields,omitempty"`
+	// Careful says why the record starts unticked: critical or exploited.
+	Careful string `json:"careful,omitempty"`
 }
 
 // ChangeRecord is one record of a change.
@@ -103,9 +109,16 @@ type ChangeRecord struct {
 	ID       string `json:"id"`
 	Name     string `json:"name"`
 	Severity string `json:"severity,omitempty"`
+	// Place is where on its asset the record is, Status its status, both of a
+	// finding in a pair.
+	Place  string `json:"place,omitempty"`
+	Status string `json:"status,omitempty"`
 	// Fields are values of this record alone. Then every record of the change
 	// must be an example.
 	Fields []ChangeField `json:"fields,omitempty"`
+	// Into is the record this one is folded into, shown beside it. Every
+	// record of changeActPairs has one, and no record of another act.
+	Into *ChangeRecord `json:"into,omitempty"`
 }
 
 // ChangeField is one value that is set.
@@ -158,26 +171,44 @@ const (
 // changeActs is every act a card can show. The web has a sentence for each
 // (TestChangeActsHaveWords); a card with another act cannot be confirmed.
 var changeActs = strings.Fields(`finding.status finding.assign finding.tags finding.duplicate finding.reopen finding.dismiss finding.update finding.create
-	finding.delete finding.reviewer finding.undo finding.retest finding.import task.create task.update task.split task.merge
+	finding.delete finding.reviewer finding.severity finding.undo finding.retest finding.import task.create task.update task.split task.merge
 	task.campaign ticket.create asset.update asset.not_ours asset.retire asset.merge asset.delete asset.import
 	asset.discovered scope.request plan.save threat.answer scan.run scan.create scan.update scan.stop scan.delete
 	validation.run pentest.retest pentest.checklist pentest.submit pentest.attach report.create report.schedule export.create
 	ai.work`)
 
+// exampleLimit is how many records a card of kind may name.
+func exampleLimit(kind string) int {
+	if kind == changeKindTask {
+		return maxSavedTasks
+	}
+	return maxChangeExamples
+}
+
+// changeActPairs is the act that folds each record into another.
+const changeActPairs = "finding.duplicate"
+
 // changeFieldNames is every value a card can say is set.
 var changeFieldNames = strings.Fields(`status severity assignee group reviewer tags tags_added tags_removed duplicate_of reason due_date priority title
-	description asset owner criticality environment not_ours lifecycle merge_into target targets profile schedule checks
+	description asset owner criticality environment not_ours lifecycle merge_into target targets profile schedule checks findings findings_removed
 	sensor campaign answer evidence file format recipients every connection name note work until`)
 
 // changeKindFinding is the only kind whose records a card loads by their ids.
-const changeKindFinding = "finding"
+// A task card names every task with its values, up to the tasks of one call.
+const (
+	changeKindFinding = "finding"
+	changeKindTask    = "task"
+)
+
+// actSeverity is the act of a severity change, and of its undo.
+const actSeverity = "finding.severity"
 
 // changeKinds is every kind of record.
 var changeKinds = strings.Fields(`finding task asset scan ticket request retest report schedule file plan answer check ai_run record`)
 
 // changeCounts is everything a card can count as left out or lost.
-var changeCounts = strings.Fields(`not_found no_change not_allowed not_yours closed campaign too_many duplicate pending_request no_target findings comments
-	evidence history results assets tasks tickets files schedules`)
+var changeCounts = strings.Fields(`not_found no_change not_allowed not_yours closed campaign too_many duplicate pending_request no_target in_task has_ticket refused_tasks findings comments
+	evidence history results assets tasks tickets files schedules reason_needed changed_meanwhile not_chosen`)
 
 // changeSeverities are the severities a card counts.
 var changeSeverities = strings.Fields(`critical high medium low info none`)
@@ -186,7 +217,7 @@ var changeSeverities = strings.Fields(`critical high medium low info none`)
 var changeFieldTypes = strings.Fields(`text person group status severity date tags reason choice number`)
 
 // changeFollows is every consequence a card can name.
-var changeFollows = strings.Fields(`checks tickets automations scan notifies ai_budget`)
+var changeFollows = strings.Fields(`checks closes tickets automations scan notifies ai_budget moves`)
 
 // message is what the record of a proposal keeps: the English text and the
 // view. A view that says too little for a person to decide is refused.
@@ -214,7 +245,7 @@ func (v ChangeView) message() (string, *mcpoauthapp.SummaryMessage, error) {
 	if v.Text != "" {
 		b.WriteString("\n\n" + v.Text)
 	}
-	return b.String(), &mcpoauthapp.SummaryMessage{Code: changeViewCode, Params: map[string]any{changeViewParam: view}}, nil
+	return b.String(), &mcpoauthapp.SummaryMessage{Code: changeViewCode, Params: map[string]any{changeViewParam: view}, Pairs: v.Act == changeActPairs}, nil
 }
 
 func (v ChangeValue) text() string {
@@ -258,6 +289,9 @@ func (c Change) check() error {
 		}
 		seen[id] = true
 		c.Items[i].Name = safetext.SingleLine(c.Items[i].Name, maxChangeName)
+		if c.View.ByRecord && len(c.Items[i].Fields) == 0 {
+			return fmt.Errorf("%w: the change cannot be shown to the person who confirms it: a record has no values", shared.ErrValidation)
+		}
 	}
 	if len(ids) != c.View.Count {
 		return fmt.Errorf("%w: the change cannot be shown to the person who confirms it: the records do not add up", shared.ErrValidation)
@@ -269,6 +303,10 @@ func (v ChangeView) check() error {
 	bad := func(what string) error {
 		return fmt.Errorf("%w: the change cannot be shown to the person who confirms it: %s", shared.ErrValidation, what)
 	}
+	pairs, most := v.Act == changeActPairs, exampleLimit(v.Kind)
+	if pairs {
+		most = maxDuplicatePairs
+	}
 	switch {
 	case !slices.Contains(changeActs, v.Act):
 		return bad("unknown act")
@@ -278,7 +316,7 @@ func (v ChangeView) check() error {
 		return bad(fmt.Sprintf("more than %d records", maxChangeRecords))
 	case len(v.IDs) > 0 && len(v.IDs) != v.Count:
 		return bad("the records do not add up")
-	case len(v.Examples) > maxChangeExamples || len(v.Examples) > v.Count:
+	case len(v.Examples) > most || len(v.Examples) > v.Count:
 		return bad("too many examples")
 	case v.Asks < 0 || v.Asks > v.Count:
 		return bad("the requests do not add up")
@@ -308,8 +346,20 @@ func (v ChangeView) check() error {
 		return bad("not every record can be opened")
 	}
 	// Values that differ from record to record are all on the card.
-	if v.Count > len(v.Examples) && slices.ContainsFunc(v.Examples, func(e ChangeRecord) bool { return len(e.Fields) > 0 }) {
+	if v.Count > len(v.Examples) && !v.ByRecord && slices.ContainsFunc(v.Examples, func(e ChangeRecord) bool { return len(e.Fields) > 0 }) {
 		return bad("the records get different values, and not all of them are shown")
+	}
+	// A pair is only judged with both of its records in sight.
+	if pairs && v.Count > len(v.Examples) {
+		return bad("not every pair is shown")
+	}
+	if pairs && v.Text != "" {
+		return bad("a list of pairs has no text of an application")
+	}
+	for _, e := range v.Examples {
+		if (e.Into != nil) != pairs || (pairs && (e.Into.ID == "" || e.Into.ID == e.ID || e.Into.Name == "" || e.Into.Into != nil || len(e.Into.Fields) > 0)) {
+			return bad("a pair is not whole")
+		}
 	}
 	return nil
 }
@@ -373,6 +423,12 @@ func (v ChangeView) cleaned() ChangeView {
 	v.Examples = slices.Clone(v.Examples)
 	for i := range v.Examples {
 		v.Examples[i].Name = line(v.Examples[i].Name)
+		v.Examples[i].Place = line(v.Examples[i].Place)
+		if into := v.Examples[i].Into; into != nil {
+			kept := *into
+			kept.Name, kept.Place = line(kept.Name), line(kept.Place)
+			v.Examples[i].Into = &kept
+		}
 		v.Examples[i].Fields = fields(v.Examples[i].Fields)
 	}
 	v.SendsTo = slices.Clone(v.SendsTo)

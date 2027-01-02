@@ -368,6 +368,11 @@ export interface DetailCalloutProps {
   children?: React.ReactNode
   /** Buttons that fix it or lead to more (size="sm", outline). */
   actions?: React.ReactNode
+  /**
+   * The body is a layout row (text beside buttons), not prose: it fills the
+   * box instead of stopping at the reading measure. Its paragraphs still stop.
+   */
+  fill?: boolean
   /** Accessible name for the region (defaults to the title's text). */
   label?: string
   className?: string
@@ -384,6 +389,7 @@ export function DetailCallout({
   title,
   children,
   actions,
+  fill,
   label,
   className,
 }: DetailCalloutProps) {
@@ -406,7 +412,11 @@ export function DetailCallout({
         {Icon && <Icon className={cn('mt-0.5 h-4 w-4 shrink-0', t.icon)} aria-hidden />}
         <div className="min-w-0 flex-1 space-y-1">
           <div className="text-sm font-medium break-words">{title}</div>
-          {body && <div className="text-sm break-words text-muted-foreground">{body}</div>}
+          {body && (
+            <div className={cn('text-sm break-words text-muted-foreground', fill && 'max-w-none')}>
+              {body}
+            </div>
+          )}
           {actions && <div className="flex flex-wrap items-center gap-2 pt-1.5">{actions}</div>}
         </div>
       </div>

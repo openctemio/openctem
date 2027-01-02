@@ -68,15 +68,16 @@ test.describe('Findings phone cards', { tag: ['@findings'] }, () => {
     needsSeeded(listed > 0, 'findings')
     await expect(cards).toHaveCount(25)
 
-    // The card's lines, top to bottom; the person it waits for comes last, when
-    // there is one (another spec may have given this finding somebody).
+    // The card's lines, top to bottom; the last one says when the finding changed
+    // and the person it waits for, or only the person when no change is recorded.
     const card = cards.first()
     const slots = await card.evaluate((el) =>
       Array.from(el.children).map((c) => c.getAttribute('data-slot'))
     )
     const lines = ['finding-card-head', 'finding-title-cell', 'finding-card-state']
-    expect(slots).toEqual(
-      slots.includes('finding-turn-person') ? [...lines, 'finding-turn-person'] : lines
+    expect(slots.slice(0, lines.length)).toEqual(lines)
+    expect([[], ['finding-card-last'], ['finding-turn-person']]).toContainEqual(
+      slots.slice(lines.length)
     )
     const urgency = card.locator('[data-slot="finding-card-urgency"]')
     await expect(urgency.locator('[data-slot="severity-badge"]')).toBeVisible()

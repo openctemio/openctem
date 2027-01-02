@@ -45,6 +45,7 @@ import {
   DetailSection,
   DetailSections,
 } from '@/features/shared/components/detail-sheet'
+import { HiddenTextValues } from './finding-evidence-items'
 import { UntrustedTextBlock } from '@/features/shared/components/untrusted-text-block'
 import { ScannerText } from '@/features/shared/components/scanner-text'
 import { complianceCheckOf, complianceDescriptionText } from '../../lib/compliance-check'
@@ -113,9 +114,12 @@ export function OverviewTab({ finding, scannerOutput = true }: OverviewTabProps)
       <DetailSection title={t('findings.overviewTab.description', 'Description')} icon={FileText}>
         {descText ? (
           isHuman ? (
-            <MarkdownPreview content={descText} />
+            <>
+              <MarkdownPreview content={descText} />
+              <HiddenTextValues findingId={finding.id} text={descText} />
+            </>
           ) : (
-            <ScannerText text={descText} />
+            <ScannerText text={descText} wrapped />
           )
         ) : (
           <p className="text-sm text-muted-foreground">

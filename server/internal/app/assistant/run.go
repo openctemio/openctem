@@ -53,12 +53,16 @@ const (
 	EndNoAccess       = ReasonNoAccess
 	EndBudget         = "budget"
 	// EndOwnBudget: the organization's own monthly stop for its own key.
-	EndOwnBudget  = "own_budget"
-	EndProvider   = "provider_error"
-	EndRefused    = "provider_refused"
-	EndModel      = "model_not_available"
-	EndUnreadable = "unreadable_reply"
-	EndInternal   = "internal"
+	EndOwnBudget = "own_budget"
+	EndProvider  = "provider_error"
+	EndRefused   = "provider_refused"
+	EndModel     = "model_not_available"
+	// EndNoCredit: the organization's own key has no credit left;
+	// EndPlatformNoCredit: the platform's has none. Who can fix it differs.
+	EndNoCredit         = "no_credit"
+	EndPlatformNoCredit = "platform_no_credit"
+	EndUnreadable       = "unreadable_reply"
+	EndInternal         = "internal"
 )
 
 // Run is an accepted question about to be answered.
@@ -369,6 +373,9 @@ func (r *Run) loop(ctx context.Context, history earlier, known map[Ref]Record, e
 		reply, err := r.complete(ctx, provider, conn.Payer(), in, &out)
 		if err != nil {
 			reason := providerReason(err)
+			if reason == EndNoCredit && conn.Payer() == tenant.AIPayerPlatform {
+				reason = EndPlatformNoCredit
+			}
 			o := stop(assistantdom.StatusFailed, reason)
 			if o.status != assistantdom.StatusCanceled && reason != EndBudget && reason != EndOwnBudget {
 				// A run that ran out of time here was waiting for the provider.
@@ -687,6 +694,8 @@ func providerReason(err error) string {
 		return EndTimeout
 	case errors.Is(err, llm.ErrModelNotAvailable):
 		return EndModel
+	case errors.Is(err, llm.ErrQuota):
+		return EndNoCredit
 	}
 	for _, no := range declined {
 		if errors.Is(err, no) {
@@ -698,7 +707,7 @@ func providerReason(err error) string {
 
 // declined are the answers of a provider that mean "no", not "not now": to the
 // question, the key, the account or the form of the request.
-var declined = []error{llm.ErrRefused, llm.ErrAuthFailed, llm.ErrAccessDenied, llm.ErrQuota, llm.ErrInputTooLarge, llm.ErrNotSupported}
+var declined = []error{llm.ErrRefused, llm.ErrAuthFailed, llm.ErrAccessDenied, llm.ErrInputTooLarge, llm.ErrNotSupported}
 
 // errNoReply is a model call that ran out of time.
 var errNoReply = errors.New("assistant: no reply in time")

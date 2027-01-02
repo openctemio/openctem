@@ -37,14 +37,14 @@ import (
 // step-up: every session has just authenticated.
 type alwaysSteppedUp struct{}
 
-func (alwaysSteppedUp) RecentAuthAt(context.Context, string, string) (time.Time, error) {
+func (alwaysSteppedUp) RecentAuthAt(context.Context, string, string, string) (time.Time, error) {
 	return time.Now(), nil
 }
 
 // steppedUpAt answers a fixed time for every session.
 type steppedUpAt time.Time
 
-func (s steppedUpAt) RecentAuthAt(context.Context, string, string) (time.Time, error) {
+func (s steppedUpAt) RecentAuthAt(context.Context, string, string, string) (time.Time, error) {
 	return time.Time(s), nil
 }
 
@@ -120,6 +120,8 @@ var stepUpCoreRoutes = []string{
 	"POST /api/v1/tenants/acme/settings/sso/changes/{id}/approve",
 	"PUT /api/v1/organization/settings/domains/{id}/signup-policy",
 	"PUT /api/v1/scim-tokens/group-mappings",
+	// Turning off the rules that ask a second person.
+	"PATCH /api/v1/organization/settings/second-person",
 	// Members.
 	"DELETE /api/v1/organization/members/{id}/mfa",
 	"POST /api/v1/organization/members/{id}/offboard",
@@ -128,6 +130,7 @@ var stepUpCoreRoutes = []string{
 	// Revealing a stored secret.
 	"POST /api/v1/credentials/{id}/reveal",
 	"POST /api/v1/findings/{id}/evidence-items/{id}/reveal",
+	"POST /api/v1/findings/{id}/hidden-text/reveal",
 	"POST /api/v1/pentest/campaigns/{id}/secrets/{id}/reveal",
 	// Sending real data, and secret values, to the organization's AI model.
 	"POST /api/v1/organization/settings/ai/masking/real-data",
@@ -239,6 +242,7 @@ var stepUpMovedRoutes = []string{
 	// Audit export, deleting a service account or a key, leaving an
 	// organization.
 	"GET /api/v1/audit-logs/export",
+	"GET /api/v1/organization/access-reviews/{id}/export",
 	"DELETE /api/v1/service-accounts/{id}",
 	"DELETE /api/v1/service-accounts/{id}/api-keys/{id}",
 	"DELETE /api/v1/api-keys/{id}",
@@ -405,6 +409,7 @@ func (h *stepUpRouteHarness) mux(t *testing.T, auth Middleware, tn *tenant.Tenan
 	registerAPIKeyRoutes(router, &handler.APIKeyHandler{}, auth, nil)
 	registerSCIMRoutes(router, nil, &handler.SCIMTokenHandler{}, nil, auth, nil)
 	registerAuditRoutes(router, &handler.AuditHandler{}, auth, nil)
+	registerAccessReviewRoutes(router, &handler.AccessReviewHandler{}, auth, nil)
 	ciAdmin := &handler.CIAdminHandler{}
 	ciAdmin.SetSettingsService(stubCISettings{})
 	registerCIRoutes(router, ciAdmin, nil, auth, nil, chain(), nil, logger.NewNop())
@@ -414,6 +419,7 @@ func (h *stepUpRouteHarness) mux(t *testing.T, auth Middleware, tn *tenant.Tenan
 	registerOrganizationTrustRoutes(router, &handler.OrgTrustHandler{}, auth, nil)
 	registerOrganizationSupportAccessRoutes(router, &handler.SupportAccessHandler{}, auth, nil)
 	registerAISettingsRoutes(router, &handler.AISettingsHandler{}, &handler.AIMaskingHandler{}, auth, nil)
+	registerSecondPersonRoutes(router, &handler.TenantHandler{}, auth, nil)
 	registerUserRoutes(router, &handler.UserHandler{}, nil, auth, nil, config.AuthProviderLocal)
 	registerIdentityLinkRoutes(router, &handler.OAuthHandler{}, auth, nil)
 	ticketMapping := &handler.TicketMappingHandler{}

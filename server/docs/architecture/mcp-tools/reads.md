@@ -17,11 +17,18 @@ All of them read as the person the connection belongs to. Except `get_vulnerabil
 | `list_threats`, `get_threat` | `findings:vulnerabilities:read` | `threat_intel` | `GET /emerging-threats`, `.../{id}` |
 | `list_indicators` | `threat_intel:read` | `iocs` | `GET /iocs`, `/iocs/matches`, `/iocs/{id}`, `/iocs/{id}/matches` |
 | `list_threat_actors` | `threat_intel:read` | `threat_intel` | `GET /threat-actors`, `/threat-actors/{id}` |
-| `search_knowledge` | `ai_knowledge:read` | `ai_triage` | `GET /ai/knowledge/sources`, `.../{id}` |
+| `search_knowledge` | `ai:knowledge:read` | `ai_triage` | `GET /ai/knowledge/sources`, `.../{id}` |
 | `get_program_figures` | `dashboard:read` | none | `GET /dashboard/executive-summary`, `mttr-analytics`, `velocity`, `risk-trend`, `process-metrics`, `program-metrics`, `data-quality` |
 | `get_ai_answer` | `findings:read` | `ai_triage` | `GET /findings/{id}/ai-triage` |
 | `list_ai_questions` | `findings:read` | `ai_triage` | `GET /findings/ai-triage/requests` |
 | `list_leaked_accounts` | `findings:credentials:read` | `credentials` | `GET /credentials/identities`, `/credentials/stats` |
+
+`get_program_figures` and `finding_stats` answer with `open`, the
+[open block](../dashboard-metrics.md#the-open-block): say the open work, and the
+informational findings beside it. `finding_stats` leaves the findings of
+campaigns kept from AI out of the block; when the block cannot be counted it
+answers without it, `open` being the plain number. `list_findings` does not
+carry the block. `get_program_figures` does not send `findings_total`.
 
 `list_active_cves` is the short form of `list_vulnerabilities`; both read the same list.
 

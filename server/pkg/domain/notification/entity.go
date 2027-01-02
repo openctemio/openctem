@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/safetext"
 )
 
 // ID is the unique identifier for a notification.
@@ -135,6 +136,7 @@ type Notification struct {
 	mergeWindow      time.Duration
 	mergedURL        string
 	message          *Message // code + values of title and body; nil on older rows
+	assets           []AssetLink
 }
 
 // NotificationParams contains parameters for creating a new notification.
@@ -153,7 +155,10 @@ type NotificationParams struct {
 	ResourceType string
 	ResourceID   *shared.ID
 	URL          string
-	ActorID      *shared.ID
+	// Assets are the assets a notice about several of them stands for
+	// (IsAssetSet), so each reader gets a text built from those they may see.
+	Assets  []AssetLink
+	ActorID *shared.ID
 	// Reason says why the person got it (ReasonAssigned, ReasonWatching, ...);
 	// empty for notices that are not about a person's role.
 	Reason string
@@ -196,7 +201,9 @@ const CoalesceWindow = 10 * time.Minute
 // severity was rejected and the notification silently dropped.
 const defaultSeverity = "info"
 
-// NewNotification creates a new notification.
+// NewNotification creates a new notification. What it says can quote code or a
+// scanner (the message of a finding), so the secrets in it are hidden here, once
+// for every sender.
 func NewNotification(params NotificationParams) *Notification {
 	if params.Severity == "" {
 		params.Severity = defaultSeverity
@@ -207,8 +214,8 @@ func NewNotification(params NotificationParams) *Notification {
 		audience:         params.Audience,
 		audienceID:       params.AudienceID,
 		notificationType: params.NotificationType,
-		title:            params.Title,
-		body:             params.Body,
+		title:            safetext.RedactSecrets(params.Title),
+		body:             safetext.RedactSecrets(params.Body),
 		severity:         params.Severity,
 		resourceType:     params.ResourceType,
 		resourceID:       params.ResourceID,
@@ -221,7 +228,8 @@ func NewNotification(params NotificationParams) *Notification {
 		listMerge:        listMergeFor(params),
 		mergeWindow:      params.MergeWindow,
 		mergedURL:        params.MergedURL,
-		message:          params.Message,
+		message:          params.Message.withoutSecrets(),
+		assets:           params.Assets,
 	}
 }
 
@@ -289,6 +297,21 @@ func (n *Notification) Count() int {
 
 // Message is the code and values of the notice's text (nil when it has none).
 func (n *Notification) Message() *Message { return n.message }
+
+// Assets are the assets an asset-set notice stands for (set before it is
+// stored; not read back).
+func (n *Notification) Assets() []AssetLink { return n.assets }
+
+// IsAssetSet reports whether the notice stands for a list of assets.
+func (n *Notification) IsAssetSet() bool {
+	return IsAssetSet(n.notificationType, n.resourceType, n.resourceID)
+}
+
+// Narrow replaces what the notice says with what one reader may see. A nil
+// resourceID keeps it an asset set.
+func (n *Notification) Narrow(title, body string, m *Message, url string, resourceID *shared.ID) {
+	n.title, n.body, n.message, n.url, n.resourceID = title, body, m, url, resourceID
+}
 
 // SetMessage sets the message read from persistence.
 func (n *Notification) SetMessage(m *Message) { n.message = m }

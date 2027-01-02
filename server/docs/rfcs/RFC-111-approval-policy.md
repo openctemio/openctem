@@ -373,7 +373,8 @@ that needs it tighter turns it on. For this policy:
   or leaked credential (which used to ask a second person whatever the level).
 - The floors of §15 do not change: the requester holds `findings:approve`, has the finding in their data scope
   and does not own its asset; suppression rules, group exceptions, bulk status moves, imports, API keys, MCP
-  tokens and requests made by automation or AI still wait for a second person; the sole member's acceptance
+  tokens and requests made by automation or AI still wait for a second person (except a person's own decision
+  they confirm for their own AI connection, [ai-acts.md](../specs/ai-acts.md) R11d); the sole member's acceptance
   still goes through self-approval; lowering a saved level still waits 24 hours and tells the approvers.
 - Recorded instead: the audit entry of a decision made alone carries `decided_alone`, `rule` and `policy`
   (the level); exposure dispositions decided alone are `exposure.disposition_decided_alone` (High); the

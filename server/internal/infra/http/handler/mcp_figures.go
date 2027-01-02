@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 )
 
 // How the answers write a number in say.
@@ -22,8 +24,21 @@ func figure(n int64) string {
 // statsSay is the one sentence of finding_stats: the open findings, the figure
 // the list and the Findings page show, then what that figure leaves out.
 func statsSay(out map[string]any) string {
-	open, _ := out[stateFilterOpen].(int64)
-	say := figure(open) + " open."
+	var say string
+	o, counted := out[stateFilterOpen].(*vulnerability.OpenFigures)
+	if counted {
+		say = "Open findings " + figure(int64(o.Work))
+		if o.Informational > 0 {
+			say += ", plus " + figure(int64(o.Informational)) + " informational"
+		}
+		say += "."
+		if o.Held > 0 {
+			say += " " + figure(int64(o.Held)) + " held for a check."
+		}
+	} else {
+		open, _ := out[stateFilterOpen].(int64)
+		say = figure(open) + " open."
+	}
 	left, _ := out["left_out"].(map[string]int64)
 	capped, _ := out["left_out_capped"].([]string)
 	of := func(kind string) string {
@@ -33,7 +48,7 @@ func statsSay(out map[string]any) string {
 		return figure(left[kind])
 	}
 	var parts []string
-	if left["informational"] > 0 {
+	if left["informational"] > 0 && !counted {
 		parts = append(parts, of("informational")+" informational")
 	}
 	if left["compliance_checks"] > 0 {

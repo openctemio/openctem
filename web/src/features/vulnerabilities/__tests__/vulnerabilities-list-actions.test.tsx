@@ -26,6 +26,9 @@ vi.mock('@/lib/permissions', async (orig) => ({
     canAny: (...ps: string[]) => ps.some((p) => perms.granted.has(p)),
   }),
 }))
+vi.mock('@/context/permission-provider', () => ({
+  usePermissions: () => ({ hasPermission: (p: string) => perms.granted.has(p) }),
+}))
 vi.mock('@/features/integrations/api/use-tenant-modules', () => ({ useModuleEnabled: () => true }))
 vi.mock('@/features/saved-views/api/use-saved-views', async (orig) => ({
   ...(await orig<typeof import('@/features/saved-views/api/use-saved-views')>()),

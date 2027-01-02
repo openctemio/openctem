@@ -486,7 +486,7 @@ func TestAddRemediationStep_AppendsPreservingExisting(t *testing.T) {
 	repo := seedRepo(f)
 	s := newTestService(repo, newStubEvidenceStore())
 
-	steps, err := s.AddRemediationStep(context.Background(), f.ID().String(), tenantID.String(), "step three")
+	steps, err := s.AddRemediationStep(context.Background(), f.ID().String(), tenantID.String(), "", "step three")
 	if err != nil {
 		t.Fatalf("AddRemediationStep: %v", err)
 	}
@@ -510,7 +510,7 @@ func TestAddRemediationStep_FirstStepOnNilRemediation(t *testing.T) {
 	f := mkFinding(t, tenantID, vulnerability.FindingSourceDAST)
 	s := newTestService(seedRepo(f), newStubEvidenceStore())
 
-	steps, err := s.AddRemediationStep(context.Background(), f.ID().String(), tenantID.String(), "first step")
+	steps, err := s.AddRemediationStep(context.Background(), f.ID().String(), tenantID.String(), "", "first step")
 	if err != nil {
 		t.Fatalf("AddRemediationStep: %v", err)
 	}
@@ -524,7 +524,7 @@ func TestAddRemediationStep_EmptyRejected(t *testing.T) {
 	f := mkFinding(t, tenantID, vulnerability.FindingSourceDAST)
 	s := newTestService(seedRepo(f), newStubEvidenceStore())
 
-	_, err := s.AddRemediationStep(context.Background(), f.ID().String(), tenantID.String(), "  ")
+	_, err := s.AddRemediationStep(context.Background(), f.ID().String(), tenantID.String(), "", "  ")
 	if !errors.Is(err, shared.ErrValidation) {
 		t.Fatalf("empty step: want ErrValidation, got %v", err)
 	}
@@ -535,7 +535,7 @@ func TestAddRemediationStep_CrossTenantIsNotFound(t *testing.T) {
 	f := mkFinding(t, ownerTenant, vulnerability.FindingSourceDAST)
 	s := newTestService(seedRepo(f), newStubEvidenceStore())
 
-	_, err := s.AddRemediationStep(context.Background(), f.ID().String(), shared.NewID().String(), "step")
+	_, err := s.AddRemediationStep(context.Background(), f.ID().String(), shared.NewID().String(), "", "step")
 	if !errors.Is(err, shared.ErrNotFound) {
 		t.Fatalf("cross-tenant step add: want ErrNotFound, got %v", err)
 	}
@@ -547,7 +547,7 @@ func TestAddRemediationStep_PentestFindingRejected(t *testing.T) {
 	s := newTestService(seedRepo(f), newStubEvidenceStore())
 	s.dataScope = adminScope()
 
-	_, err := s.AddRemediationStep(context.Background(), f.ID().String(), tenantID.String(), "step")
+	_, err := s.AddRemediationStep(context.Background(), f.ID().String(), tenantID.String(), "", "step")
 	if !errors.Is(err, shared.ErrValidation) {
 		t.Fatalf("pentest finding on generic step path: want ErrValidation, got %v", err)
 	}

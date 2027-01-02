@@ -28,6 +28,7 @@ import type {
   SocialCheckResult,
   SocialLoginSettings,
   StorageQuotaSettings,
+  TenableConnectorSetting,
   FeedProbeResult,
   VulnFeedSourcesSettings,
 } from '../types'
@@ -55,6 +56,7 @@ const OUTBOUND = '/settings/outbound-connections'
 const SCAN_IDENT = '/settings/scan-identification'
 const VULNFEED_SOURCES = '/settings/vulnfeed-sources'
 const FEED_FRESHNESS = '/settings/feed-freshness'
+const TENABLE_CONNECTOR = '/settings/tenable-connector'
 
 export const useCaptchaSettings = () => useSWR<CaptchaSettings>(CAPTCHA, adminFetcher)
 export const useRegionSettings = () => useSWR<RegionSettings>(REGION, adminFetcher)
@@ -76,6 +78,9 @@ export const useSecondApproval = (enabled = true) =>
   useSWR<SecondApprovalSettings>(enabled ? SECOND_APPROVAL : null, adminFetcher)
 export const usePrivateDestinations = () =>
   useSWR<PrivateDestinationsSettings>(PRIVATE_DESTINATIONS, adminFetcher)
+
+export const useTenableConnector = () =>
+  useSWR<TenableConnectorSetting>(TENABLE_CONNECTOR, adminFetcher)
 
 export const useOutboundConnections = () =>
   useSWR<OutboundConnectionsSettings>(OUTBOUND, adminFetcher)
@@ -347,4 +352,9 @@ export function testSocialProvider(
     method: 'POST',
     body: input,
   })
+}
+
+/** Platform owner and a fresh step-up; audited and every administrator notified. */
+export function saveTenableConnector(input: { organization_id: string | null; version: number }) {
+  return adminFetch<TenableConnectorSetting>(TENABLE_CONNECTOR, { method: 'PUT', body: input })
 }

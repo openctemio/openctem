@@ -36,14 +36,14 @@ type scopeTOTP struct {
 
 var _ scopeapp.TOTPVerifier = scopeTOTP{}
 
-func (v scopeTOTP) VerifyFreshTOTP(ctx context.Context, userID, code string) error {
+func (v scopeTOTP) VerifyFreshTOTP(ctx context.Context, userID, tenantID, code string) error {
 	if code == "" {
 		if v.reverify == nil {
 			return scopedom.ErrSelfApprovalBadCode
 		}
 		return stepup.Require(ctx, v.reverify, userID, stepup.TierCritical)
 	}
-	err := v.auth.VerifyFreshTOTP(ctx, userID, code)
+	err := v.auth.VerifyFreshTOTP(ctx, userID, tenantID, code)
 	switch {
 	case err == nil:
 		return nil
@@ -114,6 +114,7 @@ func wireScopeApprovers(svc *Services, repos *Repositories, dir *postgres.ScopeA
 		// dispatch gate reads the mode, and a mode change that crosses
 		// Strict is recorded with the job signer's ledger.
 		svc.ScanPolicy.SetTierCeilings(svc.Scope)
+		wireScanApprovalHold(svc, repos)
 		if svc.ActiveGate != nil {
 			svc.ActiveGate.SetTierPolicy(svc.ScanPolicy)
 			// Unclassified assets (RFC-054 §16): the organization's setting,
@@ -149,6 +150,35 @@ func wireScopeApprovers(svc *Services, repos *Repositories, dir *postgres.ScopeA
 	if svc.Audit != nil {
 		svc.Scope.SetAuditor(svc.Audit)
 	}
+}
+
+// wireScanApprovalHold tells the owners of organizations whose scan approval
+// the platform kept off when their own choice applies again.
+func wireScanApprovalHold(svc *Services, repos *Repositories) {
+	if svc.Notification == nil || svc.Audit == nil || repos.Tenant == nil {
+		return
+	}
+	var mail scanpolicy.HoldMailer
+	if svc.Email != nil {
+		mail = scanApprovalHoldMailer{email: svc.Email, tenants: repos.Tenant}
+	}
+	svc.ScanPolicy.SetHoldNotices(repos.Tenant, svc.Notification, mail, svc.Audit)
+}
+
+// scanApprovalHoldMailer names the organization in the email: an owner may own
+// several.
+type scanApprovalHoldMailer struct {
+	email   *auth.EmailService
+	tenants *postgres.TenantRepository
+}
+
+func (m scanApprovalHoldMailer) NotifyScanApprovalHold(ctx context.Context, tenantID shared.ID, to, name string, mode scangov.Mode, until time.Time, last bool) error {
+	t, err := m.tenants.GetByID(ctx, tenantID)
+	if err != nil {
+		return err
+	}
+	m.email.NotifyScanApprovalHold(ctx, to, name, t.Name(), mode, until, last)
+	return nil
 }
 
 // scopePolicyMailer emails the other platform administrators when the scan
@@ -286,14 +316,14 @@ type freshTOTP struct {
 	reverify shared.RecentAuthGate
 }
 
-func (v freshTOTP) VerifyFreshTOTP(ctx context.Context, userID, code string) error {
+func (v freshTOTP) VerifyFreshTOTP(ctx context.Context, userID, tenantID, code string) error {
 	if code == "" {
 		if v.reverify == nil {
 			return v.badCode
 		}
 		return stepup.Require(ctx, v.reverify, userID, stepup.TierCritical)
 	}
-	err := v.auth.VerifyFreshTOTP(ctx, userID, code)
+	err := v.auth.VerifyFreshTOTP(ctx, userID, tenantID, code)
 	switch {
 	case err == nil:
 		return nil

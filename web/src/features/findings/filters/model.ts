@@ -318,8 +318,12 @@ const GROUP_OF: Record<string, FieldGroup> = {
   assigned_to: 'work',
   related_to: 'work',
   pending_approval: 'work',
+  pending_severity_change: 'work',
   turn: 'work',
   decided_alone: 'work',
+  ai_checked: 'work',
+  ai_result: 'work',
+  takes_ai_result: 'work',
   via: 'work',
 }
 
@@ -343,6 +347,8 @@ const NOT_PICKABLE: ReadonlySet<string> = new Set([
   'notification_group_id',
   // The findings a scoring change made P0: reached from its summary.
   'p0_by_scoring_change',
+  // Not a finding that stays with people: an AI application asks for it.
+  'takes_ai_result',
 ])
 
 /**
@@ -410,6 +416,7 @@ const KNOWN_FINDING_FIELDS: Record<string, true> = Object.fromEntries(
     'seen_by_tool',
     'seen_by_channel',
     'retired_source_only',
+    'seen_from_outside',
   ].map((k) => [k, true as const])
 )
 

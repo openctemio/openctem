@@ -76,7 +76,8 @@ type CoverageResult struct {
 }
 
 // ErrCoverageBusy: the capability's previous coverage run is still active;
-// the batch waits for the next pass.
+// the batch's allowed targets wait for the next pass. StartCoverage returns it
+// with a result that holds only the refused targets.
 var ErrCoverageBusy = errors.New("coverage run of this capability still active")
 
 // StartCoverage starts one capability on the targets, as the system.
@@ -205,7 +206,9 @@ func (s *Service) startCoverage(ctx context.Context, in CoverageInput) (*Coverag
 	run, err := s.triggerCoverage(ctx, sc, in.Capability, len(res.Kept))
 	if err != nil {
 		if errors.Is(err, ErrScanRunInProgress) {
-			return nil, ErrCoverageBusy
+			// The gate's refusals stand whether or not a run starts.
+			res.Kept = nil
+			return res, ErrCoverageBusy
 		}
 		return nil, fmt.Errorf("failed to trigger coverage: %w", err)
 	}

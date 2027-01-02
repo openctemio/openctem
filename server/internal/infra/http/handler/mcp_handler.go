@@ -21,6 +21,7 @@ import (
 	mcpoauthapp "github.com/openctemio/openctem/server/internal/app/mcpoauth"
 	"github.com/openctemio/openctem/server/internal/app/scopeauth"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
+	"github.com/openctemio/openctem/server/internal/infra/redis"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/brand"
 	"github.com/openctemio/openctem/server/pkg/domain/aiact"
@@ -80,11 +81,18 @@ type mcpFindingReader interface {
 	// filter, as the caller, with a total that stops at 10,000: list_findings
 	// reads it.
 	ListFindingsBySpec(ctx context.Context, c finding.FilterCaller, spec *filterspec.Spec) (finding.FindingListPage, error)
+	// CountSpecCapped counts the findings of a filter as the caller, at most
+	// 10,000.
+	CountSpecCapped(ctx context.Context, c finding.FilterCaller, spec *filterspec.Spec) (int64, error)
+	// CountHeldBySpec counts the held findings the same filter selects.
+	CountHeldBySpec(ctx context.Context, c finding.FilterCaller, spec *filterspec.Spec) (int64, error)
 	// FindingTurns says whose turn each finding is; the findings come from a
 	// read as the caller.
 	FindingTurns(ctx context.Context, tenantID string, findings []*vulnerability.Finding) (map[shared.ID]vulnerability.FindingTurn, error)
 	// FindingPeople says who checks each finding and who decided last.
 	FindingPeople(ctx context.Context, tenantID string, findings []*vulnerability.Finding) (map[shared.ID]vulnerability.FindingPeople, error)
+	// FindingAIChecks says what an AI last concluded about each finding.
+	FindingAIChecks(ctx context.Context, tenantID string, findings []*vulnerability.Finding) (map[shared.ID]vulnerability.FindingAICheck, error)
 	// GetFindingWithScope enforces the caller's data-scope + pentest membership
 	// (never the admin-bypass GetFinding).
 	GetFindingWithScope(ctx context.Context, tenantID, findingID, actingUserID string, isAdmin bool) (*vulnerability.Finding, error)
@@ -111,7 +119,8 @@ type mcpSurfaceReader interface {
 }
 
 type mcpGroupReader interface {
-	ListGroups(ctx context.Context, tenantID shared.ID) ([]remediationdom.Group, error)
+	ListGroupsWork(ctx context.Context, tenantID shared.ID, freeOnly bool) ([]remediationdom.GroupWork, error)
+	GroupOwners(ctx context.Context, tenantID shared.ID, keys []string, freeOnly bool) (map[string][]remediationdom.GroupOwner, error)
 }
 
 type mcpComplianceReader interface {
@@ -157,9 +166,10 @@ type mcpTool struct {
 	// this tool. Enforced by handleToolsCall via the same HasPermission check the
 	// REST routes use — so an MCP key can do exactly what its scopes allow.
 	RequiredPerm string
-	// OrPerm opens the tool too, where the REST route takes either of two
-	// permissions. Empty for a tool with one.
-	OrPerm string
+	// OrPerms open the tool too, each alone, where the REST route takes
+	// either of several permissions or the tool does the work of several
+	// routes (more then says which one the arguments need).
+	OrPerms []string
 	// Scopes are the kinds of access of which a connection needs one, besides
 	// the permission: a connection made before the tool was there does not get
 	// it through a permission it had for something else. Empty: any.
@@ -191,30 +201,52 @@ type mcpTool struct {
 	// organization's choice of when AI asks (mcp_acts.go); RequiredPerm when
 	// empty.
 	ActPerm string
+	// actPerms are the permissions whose kinds of work a call with these
+	// arguments does, instead of ActPerm; the strictest counts. With nil it
+	// names every kind the tool can do.
+	actPerms func(args json.RawMessage) []string
+	// actPermsOf replaces actPerms for one call, where only the stored records
+	// say what the call does.
+	actPermsOf func(ctx context.Context, tenantID string, args json.RawMessage) ([]string, error)
 	// Acts are the kinds of work the tool does beyond the one of its
 	// permission: a permission is often wider than the act. The strictest
 	// counts, so a kind that asks is asked for (aiact.DecideAct).
 	Acts []aiact.Group
+	// alsoActs names the kinds of work one call does beyond the tool's own:
+	// they count like Acts, for this call only.
+	alsoActs func(ctx context.Context, tenantID string, args json.RawMessage) ([]aiact.Group, error)
 	// Also are permissions needed besides RequiredPerm, all of them; more
 	// names the ones that depend on the arguments, for example on how many
-	// records are named.
+	// records are named; one of more can be "a or b" (eitherPermission).
 	Also []string
 	more func(args json.RawMessage) []string
-	// moreHint is added to the refusal of more: what works without it.
+	// moreHint is added when more lacks findings:bulk_update: what works
+	// without it.
 	moreHint string
 	// oldArgs are argument names of an earlier shape that are still taken;
 	// normalize turns a call into the one shape, before its digest.
 	oldArgs   []string
 	normalize func(args map[string]any) error
+	// byRecord: the person may confirm some records of a change and leave the
+	// rest. Only a tool whose carry changes exactly the items it is given may
+	// set it; never a permanent deletion or a wider scope.
+	byRecord bool
 	// check refuses a call that cannot be read before it is counted against
 	// any limit.
 	check func(args json.RawMessage) error
+	// require refuses a call that needs something done first, before it is
+	// counted or a person is asked; nil: nothing.
+	require func(ctx context.Context, tenantID string, args json.RawMessage) *mcpError
 	// records is how many records a call changes, for the daily limit; one
 	// when nil.
 	records func(args json.RawMessage) int
 	// list: a call with several records runs only where it runs at once, and
 	// is also the kind of work "many at once" (mcp_acts.go).
 	list bool
+	// many says whether a call changes several things, for a tool that does
+	// several in one call and can also ask for them: it is then also the kind
+	// of work "many at once".
+	many func(args json.RawMessage) bool
 	// plan checks a change and describes it for the person as a card
 	// (mcp_change_view.go). A new tool has plan, not prepare. only is nil the
 	// first time; later, when the platform looks again, it holds the records
@@ -223,11 +255,21 @@ type mcpTool struct {
 	// carry makes the change for exactly the planned records and answers for
 	// each. A tool with carry has plan, and no call.
 	carry func(ctx context.Context, tenantID string, args json.RawMessage, items []ChangeItem) ([]ChangeResult, error)
+	// tell puts the answer of a tool with carry in the words of its act, where
+	// "records changed" would say too little. The state stays as it is.
+	tell func(out map[string]any, res *ActResult)
+	// alwaysAsks: the person is asked on our page whatever anybody chose,
+	// because what the tool does cannot be taken back.
+	alwaysAsks bool
 	// signIn is the organization's sign-in rule that a press must pass:
 	// stepup.TierCritical, which includes the sensitive rule, or
 	// stepup.TierSensitive; "": none for these arguments. A tool that has it
 	// never runs at once, whatever its arguments.
 	signIn func(args json.RawMessage) stepup.Tier
+	// dry answers a call that writes nothing: a preview, or a call that would
+	// ask a person while there is nothing for them to confirm. false: the call
+	// goes on as every change does.
+	dry func(ctx context.Context, tenantID string, args json.RawMessage) (any, bool, error)
 	// Class is the most sensitive data the tool returns to our own
 	// assistant's model (assistant_tools.go). A tool that reads needs it.
 	Class aipolicy.Class
@@ -257,8 +299,10 @@ type MCPHandler struct {
 	assets     mcpAssetReader
 	pentest    mcpPentestReader
 	reads      MCPReads
-	logger     *logger.Logger
-	tools      []mcpTool
+	// taskWork is what save_tasks runs on (SetTaskWriter).
+	taskWork MCPTaskServices
+	logger   *logger.Logger
+	tools    []mcpTool
 	// wholeList lists the found tools too (ListEveryTool).
 	wholeList bool
 	prompts   []mcpPrompt
@@ -291,6 +335,7 @@ type MCPHandler struct {
 	// check_scope (SetScopeCheck).
 	scopeTargets  scopeauth.Targets
 	scopeRoots    scopeauth.Roots
+	scopeGate     mcpScopeGate
 	scopePrograms mcpProgramMembers
 	scopeLimiter  *tenantRateLimiter
 	// unknownNames bounds the audit entries of calls that name no tool.
@@ -304,31 +349,49 @@ type MCPHandler struct {
 	assetCtx     mcpAssetContext
 	assetFacts   MCPAssetFacts
 	assetWebBase string
-	// policies is the organization's policy for AI (SetAIPolicy); actHour and
-	// actDay count what an application changes; acts backs report_fix and
+	// policies is the organization's policy for AI (SetAIPolicy);
+	// changeQuota counts what an application changes; acts backs report_fix and
 	// withdraw_request (SetActTools).
-	policies        mcpAIPolicyReader
-	actHour, actDay ActCounter
-	actRecords      RecordCounter
-	acts            MCPActServices
+	policies    mcpAIPolicyReader
+	changeQuota ChangeQuota
+	keyRefused  ActCounter
+	acts        MCPActServices
+	// challenges counts the scopes an application was told to ask for.
+	challenges ActCounter
 	// signIns and signInRules are SetSignInCheck.
 	signIns     middleware.RecentAuthChecker
 	signInRules middleware.StepUpPolicyProvider
 	// mover and moveFollows back update_findings (SetFindingStatusTool).
 	mover       MCPFindingMover
+	undoer      MCPUndoer // takes recorded changes back
 	moveFollows finding.MoveFollowers
+	// takers and owners say who works on a finding (SetFindingAssigners).
+	takers MCPFindingTaker
+	owners MCPOwnerAssigner
 	// listClock and gatherNotices stand in for time.Now and
 	// finding.GatherStatusNotices in tests of a list (nil = those).
 	listClock     func() time.Time
 	gatherNotices func(context.Context) (context.Context, func())
+	// retester backs request_retest (SetRetestTool).
+	retester MCPRetester
+	// duplicates backs mark_duplicate (SetDuplicateTool).
+	duplicates MCPDuplicateMarker
+	// severities backs request_severity (SetSeverityTool).
+	severities MCPSeverityChanger
 	// organizations and people back about_connection (SetIdentity).
 	organizations mcpOrganizationReader
 	people        mcpPersonReader
+	// repositories backs code_access.source (SetConfirmedRepositories).
+	repositories mcpConfirmedRepositories
 	// details backs include of get_finding (SetFindingDetails).
 	details      mcpDetailsReader
 	detailsReads *hourWindow
+	// readMarks: which connection read the evidence of which finding (SetReadMarks).
+	readMarks MCPReadMarks
 	// aiAgentWork backs the tools of a connected agent (SetAIAgentWork).
 	aiAgentWork mcpAIAgentWork
+	// left keeps the numbers of left of my_work.
+	left leftCounts
 }
 
 // mcpFullDataRoles is the data-scope enforcer's person-level role fact
@@ -392,9 +455,9 @@ func NewMCPHandler(
 		logger:     log.With("handler", "mcp"),
 
 		unknownNames: newTenantRateLimiter(mcpUnknownNamePerMinute, mcpUnknownNameBurst),
-		actHour:      newMemoryActCounter(MCPActsPerHour, time.Hour),
-		actDay:       newMemoryActCounter(MCPActsPerDay, 24*time.Hour),
-		actRecords:   newMemoryActCounter(MCPActRecordsPerDay, 24*time.Hour),
+		changeQuota:  redis.NewMemoryQuota(nil),
+		challenges:   newMemoryActCounter(1, MCPChallengeWait),
+		keyRefused:   newMemoryActCounter(1, MCPKeyRefusedWindow),
 	}
 	h.tools = slices.Concat(h.buildTools(), h.buildGuideTools(), h.buildFinderTools())
 	h.prompts = append(h.buildPrompts(), buildGuidePrompts()...)
@@ -406,6 +469,38 @@ func NewMCPHandler(
 // outcome). Nil-safe: when unset, tool calls run identically minus the audit.
 func (h *MCPHandler) SetAuditService(svc *auditapp.AuditService) {
 	h.audit = svc
+}
+
+// MCPKeyRefusedWindow is how long one audit entry stands for further tries of
+// the same key at another organization's address.
+const MCPKeyRefusedWindow = time.Hour
+
+// SetKeyRefusedLimit sets the counter that keeps those entries to one per
+// window across replicas. Without it the handler counts in memory.
+func (h *MCPHandler) SetKeyRefusedLimit(c ActCounter) { h.keyRefused = c }
+
+// KeyAtOtherAddress records, in the key's own organization, that an API key
+// was presented at another organization's address. One entry a window for a
+// key, whatever addresses it tries. The other organization is not named.
+func (h *MCPHandler) KeyAtOtherAddress(r *http.Request) {
+	ctx := r.Context()
+	keyID, tenantID := middleware.GetAPIKeyID(ctx), middleware.GetTenantID(ctx)
+	if h.audit == nil || keyID == "" || tenantID == "" {
+		return
+	}
+	// A counter that cannot be read must not lose the entry.
+	res, err := h.keyRefused.Allow(ctx, keyID)
+	if err != nil {
+		h.logger.Warn("mcp: count refused key", "error", logger.SanitizeError(err))
+	} else if !res.Allowed {
+		return
+	}
+	event := auditapp.NewDeniedEvent(auditdom.ActionMCPKeyRefused, auditdom.ResourceTypeAPIKey, keyID, "another_organization_address").
+		WithSeverity(auditdom.SeverityMedium).
+		WithMessage("API key refused at the MCP address of another organization").
+		WithMetadata("api_key_id", keyID).
+		WithMetadata("api_key_prefix", middleware.GetAPIKeyPrefix(ctx))
+	auditapp.RecordOrWarn(ctx, h.logger, h.audit, mcpAuditContext(r, tenantID), event)
 }
 
 // ServeHTTP handles a single JSON-RPC 2.0 request over HTTP POST. The tenant is
@@ -453,7 +548,7 @@ func (h *MCPHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.logger.Warn("mcp: organization policy", "error", logger.SanitizeError(err))
 		const msg = "the organization's settings could not be read; try again"
 		if req.Method == "tools/call" { // a result, so that the model reads why
-			named := h.withOrganizationName(r.Context(), tenantID, "")
+			named := h.withOrganization(r.Context(), tenantID, "", "")
 			h.writeResult(w, req.ID, nameOrganization(named, toolErrorResult(mcpError{Code: mcpErrInternal, Message: msg, Retryable: true})))
 			return
 		}
@@ -505,7 +600,7 @@ func (h *MCPHandler) initializeResult() map[string]any {
 			"remediation groups (solution families), compliance posture, assets, and " +
 			"the pentest campaigns the person is a member of (start with list_campaigns or my_work). " +
 			"Prompts draft pentest report sections from the same findings the delivered report uses. " +
-			"Not every tool is in the list: find_tools finds more, for scans, tickets, tasks, reports, scope and pentest. A tool named in a " +
+			"Not every tool is in the list: find_tools finds more, for tasks, retests, reports, scope and pentest. A tool named in a " +
 			"guide that is not in your list runs with read_with or change_with. " +
 			"A tool that changes data does it at once, in the person's name: use it only for what the person asked for. " +
 			"Only where the person or their organization wants to be asked does it answer confirmation_required with a link " +
@@ -523,13 +618,13 @@ func (h *MCPHandler) toolsListResult(ctx context.Context) map[string]any {
 	tenantID := middleware.GetTenantID(ctx)
 	for i := range h.tools {
 		t := &h.tools[i]
-		if (!t.inList() && !h.wholeList) || !h.offered(ctx, tenantID, t) {
+		if (!t.inList() && !h.wholeList) || !h.listed(ctx, tenantID, t) {
 			continue
 		}
 		entry := map[string]any{
-			"name":        t.Name,
-			"description": t.Description,
-			"inputSchema": t.InputSchema,
+			"name":           t.Name,
+			fieldDescription: t.Description,
+			"inputSchema":    t.InputSchema,
 		}
 		// Every tool is closed-world (it reads or writes this organization's
 		// data only). Of the listed ones only change_with can stand for a tool
@@ -592,10 +687,10 @@ func (h *MCPHandler) toolsCall(w http.ResponseWriter, r *http.Request, req jsonr
 	// caller of the registry runs (toolGate); MCP adds the scope challenge.
 	if terr := h.toolGate(ctx, tenantID, tool); terr != nil {
 		h.auditToolCall(r, tenantID, tool, p.Arguments, auditdom.ResultDenied, true, 0)
-		if terr.Code == mcpErrPermissionDenied && len(tool.lacks(ctx)) > 0 && h.writeScopeChallenge(w, r, req.ID, tool.Write, slices.Concat(tool.perms(), tool.Also)...) {
+		if terr.Code == mcpErrPermissionDenied && h.writeScopeChallenge(w, r, req.ID, h.scopesThatHelp(ctx, tool), tool.sayMissing(ctx)) {
 			return nil
 		}
-		if runner {
+		if runner && !h.askable(ctx, tenantID, tool) {
 			terr = notRunnable()
 		}
 		return toolErrorResult(*terr)
@@ -621,11 +716,16 @@ func (h *MCPHandler) toolsCall(w http.ResponseWriter, r *http.Request, req jsonr
 
 	run := func(ctx context.Context) ([]byte, *mcpError) { return h.callTool(ctx, tenantID, tool, p.Arguments) }
 	if tool.changes() {
+		ctx, r = withDecisionNote(ctx, r)
 		res, checked := h.beforeAct(r, tool, tenantID, p.Arguments)
 		if checked == nil {
 			isErr, _ := res["isError"].(bool)
 			// Without an error the call waits for the person: nothing ran.
 			outcome, extra := auditdom.ResultSuccess, []string{"outcome", statusConfirmationRequired}
+			if _, dry := res[dryResult]; dry {
+				delete(res, dryResult)
+				extra = nil
+			}
 			if isErr {
 				outcome, extra = auditdom.ResultFailure, nil
 			}
@@ -654,7 +754,7 @@ func (h *MCPHandler) toolsCall(w http.ResponseWriter, r *http.Request, req jsonr
 // perms are the permissions that open the tool, any one of them.
 func (t *mcpTool) perms() []string {
 	out := []string{}
-	for _, p := range []string{t.RequiredPerm, t.OrPerm} {
+	for _, p := range append([]string{t.RequiredPerm}, t.OrPerms...) {
 		if p != "" {
 			out = append(out, p)
 		}
@@ -681,7 +781,7 @@ func (t *mcpTool) inScope(ctx context.Context) bool {
 }
 
 // lacks are the permissions the caller would need for the tool and has not:
-// either of the two that open it, and each of Also.
+// any of those that open it, and each of Also.
 func (t *mcpTool) lacks(ctx context.Context) []string {
 	has := func(p string) bool { return middleware.HasPermission(ctx, p) }
 	out := []string{}
@@ -713,12 +813,7 @@ func (h *MCPHandler) toolGate(ctx context.Context, tenantID string, tool *mcpToo
 			e := actOffError()
 			return &e
 		}
-		if len(tool.lacks(ctx)) == 0 {
-			return &mcpError{Code: mcpErrPermissionDenied,
-				Message: "this connection may not run this tool. " + sayNoScope(ctx, tool.Scopes) + mcpPolicyDecision()}
-		}
-		return &mcpError{Code: mcpErrPermissionDenied,
-			Message: "this connection may not run this tool. " + sayMissing(ctx, tool.changesData(), tool.lacks(ctx)...) + mcpPolicyDecision()}
+		return &mcpError{Code: mcpErrPermissionDenied, Message: "this connection may not run this tool. " + tool.sayMissing(ctx) + mcpPolicyDecision()}
 	}
 	return nil
 }

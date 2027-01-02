@@ -11,6 +11,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
+	"github.com/openctemio/openctem/server/pkg/domain/rolekey"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/filterspec"
@@ -21,6 +22,52 @@ import (
 type FindingPersonResponse struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
+}
+
+// FindingActorResponse is who took one step on a finding. It never holds an
+// address.
+type FindingActorResponse struct {
+	Kind string `json:"kind" enums:"person,automatic,tracker,former_member,unknown"`
+	// ID of a person who still has an account.
+	ID string `json:"id,omitempty"`
+	// Name of the person; the recorded one of somebody who left.
+	Name string `json:"name,omitempty"`
+	// Via is the AI agent or API key that did it for them.
+	Via *ViaResponse `json:"via,omitempty"`
+	// Tool is the tracker the step came from, Account the login there.
+	Tool    string `json:"tool,omitempty" enums:"jira,github,gitlab"`
+	Account string `json:"account,omitempty"`
+	// Reason of an automatic step.
+	Reason string `json:"reason,omitempty" enums:"retest,covered_scan,source,import,vex"`
+}
+
+// FindingFixReportResponse is who last reported the finding fixed.
+type FindingFixReportResponse struct {
+	By FindingActorResponse `json:"by"`
+	At time.Time            `json:"at"`
+}
+
+// FindingRetestStepResponse is the retest that waits, or else the last
+// finished one.
+type FindingRetestStepResponse struct {
+	RequestedBy FindingActorResponse `json:"requested_by"`
+	Pending     bool                 `json:"pending"`
+	Outcome     string               `json:"outcome,omitempty"`
+	At          time.Time            `json:"at"`
+}
+
+// FindingApprovalStepResponse is the last approved status request.
+type FindingApprovalStepResponse struct {
+	ApprovedBy  FindingActorResponse `json:"approved_by"`
+	RequestedBy FindingActorResponse `json:"requested_by"`
+	At          time.Time            `json:"at"`
+}
+
+// FindingCloseResponse is who closed the finding.
+type FindingCloseResponse struct {
+	By FindingActorResponse `json:"by"`
+	// At is absent when the time was not recorded.
+	At *time.Time `json:"at,omitempty"`
 }
 
 // FindingReviewerResponse is who checks the finding.
@@ -50,6 +97,41 @@ type FindingPeopleResponse struct {
 	TriageDecision string `json:"triage_decision,omitempty" enums:"confirmed,false_positive,accepted,duplicate,kept_open,ai_answer_refused"`
 	// TriageVia is the AI agent or API key that made it for them.
 	TriageVia *ViaResponse `json:"triage_via,omitempty"`
+	// The steps since the last reopen, on a single finding only; never on a
+	// campaign's finding.
+	FixReported *FindingFixReportResponse    `json:"fix_reported,omitempty"`
+	Retest      *FindingRetestStepResponse   `json:"retest,omitempty"`
+	Approval    *FindingApprovalStepResponse `json:"approval,omitempty"`
+	// Closed is there while the finding is closed.
+	Closed *FindingCloseResponse `json:"closed,omitempty"`
+	// LastChange is the newest timeline entry that changed the finding; absent
+	// when the timeline has none, and on a campaign's finding. updated_at is not
+	// this: it moves with every rescan.
+	LastChange *FindingLastChangeResponse `json:"last_change,omitempty"`
+}
+
+// FindingLastChangeResponse is when a finding last changed, who did it and what.
+type FindingLastChangeResponse struct {
+	At time.Time `json:"at"`
+	// What is the type of the timeline entry, such as status_changed.
+	What string `json:"what"`
+	// From and To are the status or severity before and after; absent for
+	// another kind of change.
+	From string               `json:"from,omitempty"`
+	To   string               `json:"to,omitempty"`
+	By   FindingActorResponse `json:"by"`
+}
+
+// statusOrSeverity keeps a recorded value that is a finding status or a
+// severity. A timeline entry can hold other words, such as a tracker's.
+func statusOrSeverity(s string) string {
+	if v, err := vulnerability.ParseFindingStatus(s); err == nil {
+		return string(v)
+	}
+	if v, err := vulnerability.ParseSeverity(s); err == nil {
+		return string(v)
+	}
+	return ""
 }
 
 func toFindingPerson(p *vulnerability.FindingPerson) *FindingPersonResponse {
@@ -57,6 +139,17 @@ func toFindingPerson(p *vulnerability.FindingPerson) *FindingPersonResponse {
 		return nil
 	}
 	return &FindingPersonResponse{ID: p.UserID.String(), Name: p.Name}
+}
+
+func toFindingActor(a vulnerability.FindingActor) FindingActorResponse {
+	out := FindingActorResponse{Kind: string(a.Kind), Name: a.Name, Tool: a.Tool, Account: a.Account, Reason: a.Reason}
+	if a.UserID != nil {
+		out.ID = a.UserID.String()
+	}
+	if a.Via != nil {
+		out.Via = toVia(*a.Via)
+	}
+	return out
 }
 
 func toFindingPeople(p vulnerability.FindingPeople) FindingPeopleResponse {
@@ -70,6 +163,22 @@ func toFindingPeople(p vulnerability.FindingPeople) FindingPeopleResponse {
 		if t.Via != nil {
 			out.TriageVia = toVia(*t.Via)
 		}
+	}
+	if x := p.FixReported; x != nil {
+		out.FixReported = &FindingFixReportResponse{By: toFindingActor(x.By), At: x.At}
+	}
+	if x := p.Retest; x != nil {
+		out.Retest = &FindingRetestStepResponse{RequestedBy: toFindingActor(x.RequestedBy), Pending: x.Pending, Outcome: x.Outcome, At: x.At}
+	}
+	if x := p.Approval; x != nil {
+		out.Approval = &FindingApprovalStepResponse{ApprovedBy: toFindingActor(x.ApprovedBy), RequestedBy: toFindingActor(x.RequestedBy), At: x.At}
+	}
+	if x := p.Closed; x != nil {
+		out.Closed = &FindingCloseResponse{By: toFindingActor(x.By), At: x.At}
+	}
+	if x := p.LastChange; x != nil {
+		out.LastChange = &FindingLastChangeResponse{At: x.At, What: string(x.What),
+			From: statusOrSeverity(x.From), To: statusOrSeverity(x.To), By: toFindingActor(x.By)}
 	}
 	return out
 }
@@ -219,7 +328,7 @@ func (h *VulnerabilityHandler) ListPossibleReviewers(w http.ResponseWriter, r *h
 	}
 	items := make([]AssignableMemberResponse, 0, len(members))
 	for _, m := range members {
-		items = append(items, AssignableMemberResponse{UserID: m.UserID.String(), Name: m.Name, AvatarURL: m.AvatarURL, Role: m.Role})
+		items = append(items, AssignableMemberResponse{UserID: m.UserID.String(), Name: m.Name, AvatarURL: m.AvatarURL, Role: rolekey.Key(m.Role)})
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)

@@ -525,7 +525,9 @@ The **digest** is one `notification_outbox` row per tenant and day
 (`aggregate_type` `easm_digest`, due at 08:00 UTC, unique while pending:
 `uq_notification_outbox_easm_digest`, migration `001014`). Each digest-class
 exposure updates it: exact count, counts by severity and by attribution
-label, up to 25 named items, the highest severity. It goes out as
+label, up to 25 named items, the highest severity. The count is of every
+exposure, however many one run reports (they are read in batches of 5,000 in
+the same transaction). It goes out as
 `new_exposure` like the immediate alerts, so integrations that receive
 `new_exposure` (a default-enabled type) get EASM alerts with no setup, and
 their severity filter applies.
@@ -883,13 +885,12 @@ depth cap, cross-tenant edge, 404s), `web/e2e/specs/53-asset-discovery-lineage.s
 
 ## 4g. Honest numbers (built, P0-13)
 
-- `GET /easm/summary` counts only exposure types something writes today
-  (`EASMExposureTypes`: subdomain_discovered, certificate_expiring/expired,
-  port_open, service_detected, ssl_issue, dangling_cname/ns,
-  email_security_weak, subdomain_takeover). `api_exposed`, `bucket_public`,
-  `header_missing`, `dns_change`, `port_closed`, `service_changed` and
-  `subdomain_removed` return when they get a producer;
-  `TestEASMExposureTypesHaveProducers` fails if a listed type has none.
+- `GET /easm/summary`, the change feed and
+  `exposures?on_surface=true` share one definition of what is counted: every
+  exposure type something writes today, on attributed assets
+  ([exposure taxonomy](exposure-taxonomy.md#what-the-attack-surface-counts)).
+  Open exposures on assets waiting for review are reported apart
+  (`exposures.waiting_review`).
 - The web labels every exposure type the API declares
   (`exposure-types-sync.test.ts` reads `pkg/domain/exposure/value_objects.go`).
 - CT: a name seen only as a wildcard (`*.dev.example.com`) is not a
@@ -1082,12 +1083,17 @@ data that `lookup.rdap` jobs stored on the domain assets:
 Design: [RFC-080](../rfcs/RFC-080-attack-surface-changes-and-digest.md).
 `GET /api/v1/easm/changes` (`assets:read`, data-scoped) reads asset state
 history, the change timeline and exposure events and gives each change one of
-fourteen kinds: `host_added`, `host_removed`, `port_opened`, `port_closed`,
+fifteen kinds: `host_added`, `host_returned`, `host_removed`, `port_opened`, `port_closed`,
 `cert_changed`, `cert_expiring`, `domain_expiring`, `dns_changed`, `dns_dangling`,
 `tech_changed`, `exposure_new`, and the web kinds `web_sensitive_new`,
-`web_auth_lost`, `web_param_added_sensitive` (`pkg/domain/easmchange/change.go`). Window at most 31 days (default 7), counts
-per kind, keyset pages. Only inventory assets on the surface (surface type or
-`exposure = public`) count; rejected assets and false positives never do.
+`web_auth_lost`, `web_param_added_sensitive` (`pkg/domain/easmchange/change.go`). Window at most 31 days (default 7, from a UTC midnight), counts
+per kind (`counts=false` leaves them out), keyset pages, groups per UTC day.
+Each source is filtered, ordered and limited before the merge; a read stops
+after five seconds with a 503. `surface_change_days` holds past days' totals
+for the whole organization (written every ten minutes, not for organizations with the module off), used only for a reader
+with no data scope and no hidden asset (RFC-080 3.1.1). Only inventory assets on the surface (surface type or
+`exposure = public`) count; rejected assets and false positives never do, and
+exposures on assets not yet attributed are left out.
 Code: `pkg/domain/easmchange`, `postgres.EASMChangeRepository`,
 `easm.ChangeService`.
 
@@ -1306,6 +1312,34 @@ what a visitor opens and what the tenant fixes:
 - Display: `ssl_tls` and `certificates` categories (exposure-taxonomy.md);
   summary variants `ssl_issue.foreign_certificate`, `.name_mismatch`,
   `.not_yet_valid`.
+
+### Stored end dates
+
+A certificate's date is judged when a scan or the Certificate Transparency
+sweep reads it. A host that is not read again would stay "expiring soon" after
+its date, so a daily step (`certmonitor.ExpirySweep`, controller
+`certificate-expiry`) judges the open `certificate_expiring` exposures of both
+sources by their stored `not_after`:
+
+- The end date passed: the expiring exposure is resolved and
+  `certificate_expired` is raised under the identity the source itself uses, so
+  the two never duplicate. Its description says the certificate has not been
+  read again and asks to check it. An expired exposure a person decided
+  (resolved, accepted, false positive) is left as it is.
+- A newer certificate of the host was seen (the service serves one that ends
+  later and has not ended; for a Certificate Transparency exposure also a newer
+  logged one): the expiring exposure is resolved and nothing is raised.
+- A Certificate Transparency sweep that sees a host's newest certificate valid
+  beyond the 30-day window resolves the host's expiring and expired exposures
+  at once.
+
+The step works per organization in batches of 200, every read and transition
+carries the organization, transitions are recorded in the exposure's state
+history, and running it again changes nothing. An exposure that cannot be
+judged is reported and the step goes on with the next one. The job belongs to
+the attack surface module: organizations that switched it off are skipped.
+Exposures of out-of-scope assets are left out, so nothing is raised or
+announced for them until the asset is in scope again.
 
 ## 4p. Dangling DNS lifecycle (built)
 

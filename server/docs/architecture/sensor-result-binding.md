@@ -337,6 +337,15 @@ most 1000 pending items per tenant, 200 per sensor, 16 MiB per item and 512 MiB
 of pending payload per tenant; beyond that the report is refused (`422 RESULTS_QUARANTINE_FULL`, v2 item error
 `quarantine_full`), so a stolen key cannot fill the database.
 
+Holding is part of saving the report. When the database cannot take a held
+item for a moment (lost connection, failover, deadlock), intake does not
+finish the report without it: the worker runs the report again with its usual
+back-off, and the unchanged payload stays with the report. An item already
+held is recognized on the rerun and not stored twice. After the last attempt
+the report is marked failed and keeps its payload. A package list that cannot
+be written for the same reason is retried the same way. A full quarantine is
+not retried: it is reported as above.
+
 | Endpoint | Permission | |
 |---|---|---|
 | `GET /api/v1/sensors/quarantined-results?status=&sensor_id=&page=&per_page=` | `sensors:write` | newest first, no payload |
@@ -350,7 +359,14 @@ values and finding titles, which a viewer who can only read sensors must not
 see (`routes/scanning.go`).
 
 Accept and discard are audited (`sensor.results_accepted`,
-`sensor.results_discarded`).
+`sensor.results_discarded`), each in the transaction that changes the item's
+status. An accept applies the report first. When the item then cannot be
+closed, it stays pending with `applied: yes`, the answer is 409
+`HELD_RESULT_STORED_NOT_CLOSED`, and the next accept only closes it. After an
+accept that did not finish (`applied: possibly`) the next one applies the report
+again but reopens nothing that was closed since the first. A discard keeps what
+was stored, and its entry says so
+([spec](../specs/intake-audit-entries.md)).
 
 In the web app the review is the **Held results** tab on the Sensors page
 (shown with `sensors:write`, with the number of waiting reports): each report

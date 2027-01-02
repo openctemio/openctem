@@ -5,7 +5,7 @@ without trusting the host that serves them: the **release feed** (the
 version check, [version-check.md](version-check.md)) and the **content
 catalog** ([content-catalog.md](content-catalog.md)). Instances only verify;
 every key below lives with the maintainers. The keys an installation holds
-itself are listed on the console's Keys and trust page
+itself are listed on the console's Keys and certificates page
 ([keys-and-trust.md](keys-and-trust.md)).
 
 ## What each key does

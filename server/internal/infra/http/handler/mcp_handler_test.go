@@ -47,6 +47,7 @@ type fakeFindingReader struct {
 	gotListSpec   *filterspec.Spec
 	listTotal     int64
 	listCapped    bool
+	listData      []*vulnerability.Finding
 	gotCVESpec    *filterspec.Spec
 	gotCVEOpts    vulnerability.CVEListOptions
 	// scopeErr, when set, is returned by the scoped read paths so tests can
@@ -58,12 +59,34 @@ type fakeFindingReader struct {
 	// set, when set, is what GetFindingsWithScope knows; setReads counts it.
 	set      map[shared.ID]*vulnerability.Finding
 	setReads int
+	// aiChecks is what FindingAIChecks answers.
+	aiChecks map[shared.ID]vulnerability.FindingAICheck
+	// counts and countErrs are what CountSpecCapped answers, in turn.
+	counts         []int64
+	countErrs      []error
+	counted        int
+	gotCountCaller findingapp.FilterCaller
+}
+
+func (f *fakeFindingReader) CountSpecCapped(_ context.Context, c findingapp.FilterCaller, _ *filterspec.Spec) (n int64, err error) {
+	if f.counted < len(f.counts) {
+		n = f.counts[f.counted]
+	}
+	if f.counted < len(f.countErrs) {
+		err = f.countErrs[f.counted]
+	}
+	f.gotCountCaller, f.counted = c, f.counted+1
+	return n, err
 }
 
 func (f *fakeFindingReader) ListFindings(_ context.Context, in findingapp.ListFindingsInput) (pagination.Result[*vulnerability.Finding], error) {
 	f.gotTenant = in.TenantID
 	return pagination.NewResult([]*vulnerability.Finding{}, 0, pagination.Pagination{Page: 1, PerPage: 25}), nil
 }
+func (f *fakeFindingReader) CountHeldBySpec(context.Context, findingapp.FilterCaller, *filterspec.Spec) (int64, error) {
+	return 0, nil
+}
+
 func (f *fakeFindingReader) ListFindingsBySpec(_ context.Context, c findingapp.FilterCaller, spec *filterspec.Spec) (findingapp.FindingListPage, error) {
 	f.gotTenant, f.gotScopeUser, f.gotIsAdmin = c.TenantID, c.UserID, c.IsAdmin
 	f.gotListCaller, f.gotListSpec = c, spec
@@ -71,10 +94,14 @@ func (f *fakeFindingReader) ListFindingsBySpec(_ context.Context, c findingapp.F
 		return findingapp.FindingListPage{}, f.scopeErr
 	}
 	return findingapp.FindingListPage{TotalCapped: f.listCapped,
-		Result: pagination.NewResult([]*vulnerability.Finding{}, f.listTotal, pagination.Pagination{Page: spec.Page, PerPage: spec.PerPage})}, nil
+		Result: pagination.NewResult(f.listData, f.listTotal, pagination.Pagination{Page: spec.Page, PerPage: spec.PerPage})}, nil
 }
 func (f *fakeFindingReader) FindingPeople(context.Context, string, []*vulnerability.Finding) (map[shared.ID]vulnerability.FindingPeople, error) {
 	return nil, nil
+}
+
+func (f *fakeFindingReader) FindingAIChecks(context.Context, string, []*vulnerability.Finding) (map[shared.ID]vulnerability.FindingAICheck, error) {
+	return f.aiChecks, nil
 }
 
 func (f *fakeFindingReader) FindingTurns(_ context.Context, _ string, findings []*vulnerability.Finding) (map[shared.ID]vulnerability.FindingTurn, error) {

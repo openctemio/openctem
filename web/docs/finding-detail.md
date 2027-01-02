@@ -54,9 +54,9 @@ in the activity panel.
   outline, named "Approve {status} request"), so the header's main action stays the
   one filled button; everyone else reads it. The buttons are cosmetic: the API decides
   who may cancel or approve.
-- **AI triage is opt-in and permission-aware.** The header button shows only to a
-  user who may run it (`ai_triage:trigger`) in an organization that turned AI triage
-  on (Settings > AI). Without `ai_triage:read` the page sends no AI triage request
+- **The AI check is opt-in and permission-aware.** The header button shows only to a
+  user who may run it (`ai:work:assign`) in an organization that turned the AI check
+  on (Settings > AI). Without `ai:runs:read` the page sends no AI triage request
   and shows no error. The "AI analysis" section on Overview is read from the finding's
   own AI triage endpoint (`/findings/{id}/ai-triage`), so it stays after newer
   comments and activity.
@@ -115,7 +115,7 @@ The page is built from the detail kit (`docs/ui-style-contract.md`, "Detail page
 Findings > CVE-2024-21538                          (top bar breadcrumb)
 
 [Vulnerability] [CVE-2024-21538] [CWE-1333]                        <  2 of 27  >
-cross-spawn ReDoS vulnerability          [...] [Re-verify] [AI triage] [main action]
+cross-spawn ReDoS vulnerability                      [...] [AI check] [main action]
 Overview | Evidence 4 | Validation 2 | Remediation | Related | Details
 ------------------------------------------------------------------------------
 [!] SLA breached: 143 days overdue                   Status     [New v]
@@ -138,10 +138,11 @@ Proof of fix                                         Found by   SCA, npm-audit
 
 - **Header** (`FindingHeader` on `DetailPageHeader`): type and identifier chips, the place in the list the
   finding was opened from ("2 of 27" links back to that list; previous and next, also `k` and `j`), the title,
-  one main action, two secondary ones (Re-verify, AI triage) and a More menu (Copy link, Copy finding ID,
-  Add to task when it is not the main action, Create ticket, Mark as duplicate). Where the verification plan
-  says a safe check cannot run (a file in a repository, a secret, a closed finding), Re-verify stands in More,
-  off, with the plan's reason. Who found it is said once,
+  one main action, one secondary one (AI check) and a More menu (Copy link, Copy finding ID, Check reachability,
+  Add to task when it is not the main action, Create ticket, Mark as duplicate). Check reachability only asks
+  whether the target still answers and never changes the status; where the verification plan says a safe check
+  cannot run (a file in a repository, a secret, a closed finding) it is off, with the plan's reason. Running the
+  check that found the problem again is Retest, the one button for it. Who found it is said once,
   in the properties.
 - **Main action** (`FindingMainAction`), chosen by the finding's state; when the state's action is not
   available to the viewer, the next row applies:
@@ -149,7 +150,7 @@ Proof of fix                                         Found by   SCA, npm-audit
   | State                              | Main action       | Gate (the same as elsewhere on the page)                                   |
   | ---------------------------------- | ----------------- | -------------------------------------------------------------------------- |
   | Duplicate of another finding       | Open the original | none (a link)                                                              |
-  | Fix applied, and a retest can run  | Retest now        | `findings:verify` and the server's `can_retest` (the Proof of fix section) |
+  | Fix applied, and a retest can run  | Retest            | `findings:verify` and the server's `can_retest` (the Proof of fix section) |
   | In progress                        | Mark fix applied  | status permission, not a people-written finding, the lifecycle's move      |
   | Resolved, accepted, false positive | none              | (Add to task stays in More)                                                |
   | Any other state                    | Add to task       | task write permission, the remediation module, not a pentest finding       |

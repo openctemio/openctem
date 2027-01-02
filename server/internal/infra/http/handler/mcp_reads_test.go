@@ -1,10 +1,12 @@
 package handler
 
 import (
+	"context"
 	"slices"
 	"testing"
 
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 )
 
 var _ = registerMCPArea(mcpArea{
@@ -57,7 +59,7 @@ var _ = registerMCPArea(mcpArea{
 	setup: func(h *MCPHandler) {
 		h.SetReads(MCPReads{Vulnerabilities: struct{ mcpVulnerabilityReader }{}, Threats: struct{ mcpThreatReader }{},
 			Indicators: struct{ mcpIndicatorReader }{}, Matches: struct{ mcpMatchReader }{}, Actors: struct{ mcpActorReader }{},
-			Scope: struct{ mcpViewerScope }{}, Knowledge: struct{ mcpKnowledgeReader }{}, Figures: struct{ mcpFigureReader }{},
+			Scope: struct{ mcpViewerScope }{}, Knowledge: struct{ mcpKnowledgeReader }{}, Figures: emptyFigures{},
 			AIAnswers: struct{ mcpAIAnswerReader }{}, Accounts: struct{ mcpLeakedAccountReader }{}})
 	},
 })
@@ -107,4 +109,11 @@ func TestDetailsNote_AddText(t *testing.T) {
 		t.Errorf("got %v, want %v", got, want)
 	}
 	(*detailsNote)(nil).addText(first, "ai_answer", "", false)
+}
+
+// emptyFigures is a figure reader with nothing open.
+type emptyFigures struct{ mcpFigureReader }
+
+func (emptyFigures) GetOpenFigures(context.Context, shared.ID, []string) (*vulnerability.OpenFigures, error) {
+	return &vulnerability.OpenFigures{}, nil
 }

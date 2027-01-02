@@ -82,6 +82,14 @@ jobs:
       - name: Seed a tenant
         run: bash web/e2e/ci/seed.sh > web/e2e/.env
 
+      # Screens full of urgent rows (P0, overdue, known exploited): the look is
+      # judged on the worst case, not on a calm list.
+      - name: Make the rows dense
+        run: |
+          docker run --rm -i --network octe2e-ci_default -e PGCONNECT_TIMEOUT=10 postgres:17-alpine \
+            psql "$E2E_DATABASE_URL" -v ON_ERROR_STOP=1 -q \
+            -v slug="$(sed -n 's/^E2E_TENANT_SLUG=//p' web/e2e/.env)" < web/e2e/ci/seed-dense.sql
+
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: web/.nvmrc

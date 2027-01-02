@@ -137,7 +137,7 @@ func (r *SensorRepository) CountByTenant(ctx context.Context, tenantID shared.ID
 	query := `
 		SELECT COUNT(*)
 		FROM sensors
-		WHERE tenant_id = $1 AND scope = 'organization'
+		WHERE tenant_id = $1 AND scope = 'organization' AND status <> 'revoked'
 	`
 	var count int
 	err := r.db.QueryRowContext(ctx, query, tenantID.String()).Scan(&count)
@@ -254,12 +254,26 @@ func (r *SensorRepository) Update(ctx context.Context, a *sensor.Sensor) error {
 		return fmt.Errorf("failed to marshal config: %w", err)
 	}
 
+	var revokedBy any
+	if a.RevokedBy != nil {
+		revokedBy = a.RevokedBy.String()
+	}
+
 	result, err := r.db.ExecContext(ctx, `
 		UPDATE sensors
 		SET name = $2, type = $3, description = $4, capabilities = $5,
 		    execution_mode = $6, max_concurrent_jobs = $7,
 		    status = $8, status_message = $9,
 		    health = CASE WHEN $10 THEN 'offline' ELSE health END,
+		    -- disabling or revoking ends a pause: it is a stop of its own
+		    paused_at = CASE WHEN $10 THEN NULL ELSE paused_at END,
+		    paused_until = CASE WHEN $10 THEN NULL ELSE paused_until END,
+		    pause_reason = CASE WHEN $10 THEN NULL ELSE pause_reason END,
+		    paused_by = CASE WHEN $10 THEN NULL ELSE paused_by END,
+		    -- who removed it and when, written once: on the change to revoked
+		    revoked_at = CASE WHEN status <> 'revoked' AND $8 = 'revoked' THEN NOW() ELSE revoked_at END,
+		    revoked_by = CASE WHEN status <> 'revoked' AND $8 = 'revoked'
+		        THEN (SELECT u.id FROM users u WHERE u.id = $15::uuid) ELSE revoked_by END,
 		    metadata = $11, labels = $12, config = $13,
 		    updated_at = $14
 		WHERE id = $1 AND (status <> 'revoked' OR $8 = 'revoked')`,
@@ -277,6 +291,7 @@ func (r *SensorRepository) Update(ctx context.Context, a *sensor.Sensor) error {
 		labels,
 		config,
 		a.UpdatedAt,
+		revokedBy,
 	)
 	if err != nil {
 		return fmt.Errorf("failed to update sensor: %w", err)
@@ -715,6 +730,7 @@ func (r *SensorRepository) FindAvailableWithTool(ctx context.Context, tenantID s
 			WHERE tenant_id = $1
 			  AND scope = 'organization'
 			  AND status = 'active'
+			  AND ` + sensorNotPausedSQL("sensors") + `
 			  AND health IN ` + sensorDispatchableHealthSQL + `
 			  AND last_seen_at IS NOT NULL
 			  AND ` + sensorFreeSlotsSQL("sensors") + ` > 0
@@ -739,6 +755,7 @@ func (r *SensorRepository) FindAvailableWithTool(ctx context.Context, tenantID s
 		WHERE tenant_id = $1
 		  AND scope = 'organization'
 		  AND status = 'active'
+		  AND ` + sensorNotPausedSQL("sensors") + `
 		  AND health IN ` + sensorDispatchableHealthSQL + `
 		  AND last_seen_at IS NOT NULL
 		  AND $2 = ANY(` + sensorDispatchTools("sensors") + `)
@@ -770,6 +787,7 @@ func (r *SensorRepository) FindAvailableWithCapacity(ctx context.Context, tenant
 		WHERE tenant_id = $1
 		  AND scope = 'organization'
 		  AND status = 'active'
+		  AND ` + sensorNotPausedSQL("sensors") + `
 		  AND health IN ` + sensorDispatchableHealthSQL + `
 		  AND last_seen_at IS NOT NULL
 		  AND (execution_mode = 'daemon' OR type IN ('worker', 'collector'))
@@ -873,7 +891,14 @@ func (r *SensorRepository) selectQuery() string {
 		       reported_local_store, local_store_reported_at,
 		       config_report_digest, config_health, config_heartbeat_digest,
 		       ` + sensorActiveKeySQL("sensors") + ` AS active_key, auth_kind,
-		       ` + sensorManifestPostureSQL("sensors") + ` AS manifest_posture
+		       ` + sensorManifestPostureSQL("sensors") + ` AS manifest_posture,
+		       -- A pause that ran out is over by the database clock, before the periodic
+		       -- job clears it and whatever the clock of this replica says.
+		       CASE WHEN NOT ` + sensorNotPausedSQL("sensors") + ` THEN paused_at END AS paused_at,
+		       paused_until, pause_reason, paused_by,
+		       (SELECT u.name FROM users u WHERE u.id = sensors.paused_by) AS paused_by_name,
+		       revoked_at, revoked_by,
+		       (SELECT u.name FROM users u WHERE u.id = sensors.revoked_by) AS revoked_by_name, position
 		FROM sensors
 	`
 }
@@ -899,6 +924,10 @@ func (r *SensorRepository) buildWhereClause(filter sensor.Filter) (string, []any
 		conditions = append(conditions, fmt.Sprintf("type = $%d", argIndex))
 		args = append(args, string(*filter.Type))
 		argIndex++
+	}
+
+	if filter.LeaveOutRemoved {
+		conditions = append(conditions, "status <> 'revoked'")
 	}
 
 	if filter.Status != nil {
@@ -1049,6 +1078,15 @@ func (r *SensorRepository) scanSensorRow(row sensorRowScanner) (*sensor.Sensor, 
 		configHBDigest   sql.NullString
 		activeKey        []byte
 		manifestPosture  []byte
+		pausedAt         sql.NullTime
+		pausedUntil      sql.NullTime
+		pauseReason      sql.NullString
+		pausedBy         sql.NullString
+		pausedByName     sql.NullString
+		revokedAt        sql.NullTime
+		revokedBy        sql.NullString
+		revokedByName    sql.NullString
+		position         sql.NullString
 	)
 
 	err := scanNullAsZero(row,
@@ -1137,6 +1175,15 @@ func (r *SensorRepository) scanSensorRow(row sensorRowScanner) (*sensor.Sensor, 
 		&activeKey,
 		&authKind,
 		&manifestPosture,
+		&pausedAt,
+		&pausedUntil,
+		&pauseReason,
+		&pausedBy,
+		&pausedByName,
+		&revokedAt,
+		&revokedBy,
+		&revokedByName,
+		&position,
 	)
 
 	if err != nil {
@@ -1156,6 +1203,8 @@ func (r *SensorRepository) scanSensorRow(row sensorRowScanner) (*sensor.Sensor, 
 	a.Status = sensor.SensorStatus(status)
 	a.Health = sensor.SensorHealth(health)
 	a.Capabilities = capabilities
+	applyPause(a, pausedAt, pausedUntil, pauseReason, pausedBy, pausedByName)
+	applyRemoval(a, revokedAt, revokedBy, revokedByName)
 
 	if description.Valid {
 		a.Description = description.String
@@ -1271,6 +1320,7 @@ func (r *SensorRepository) scanSensorRow(row sensorRowScanner) (*sensor.Sensor, 
 	a.LocalStore = scanLocalStore(a.ID, localStore, localStoreAt)
 	a.LocalPolicy, a.LocalPolicyReportedAt = scanLocalPolicy(a.ID, localPolicy, localPolicyAt)
 	a.Posture = scanManifestPosture(a.ID, manifestPosture)
+	a.Position = sensor.Position(position.String)
 	a.AuthKind = sensor.AuthKindBearer
 	if authKind.String == string(sensor.AuthKindKeyBound) {
 		a.AuthKind = sensor.AuthKindKeyBound
@@ -1309,6 +1359,7 @@ func (r *SensorRepository) GetAvailableToolsForTenant(ctx context.Context, tenan
 		WHERE tenant_id = $1
 		  AND scope = 'organization'
 		  AND status = 'active'
+		  AND ` + sensorNotPausedSQL("sensors") + `
 		  AND health IN ` + sensorDispatchableHealthSQL + `
 		  AND last_seen_at IS NOT NULL
 		ORDER BY tool_name
@@ -1344,6 +1395,7 @@ func (r *SensorRepository) HasSensorForTool(ctx context.Context, tenantID shared
 			WHERE tenant_id = $1
 			  AND scope = 'organization'
 			  AND status = 'active'
+			  AND ` + sensorNotPausedSQL("sensors") + `
 			  AND health IN ` + sensorDispatchableHealthSQL + `
 			  AND last_seen_at IS NOT NULL
 			  AND $2 = ANY(` + sensorDispatchTools("sensors") + `)
@@ -1368,6 +1420,7 @@ func (r *SensorRepository) GetAvailableCapabilitiesForTenant(ctx context.Context
 		WHERE tenant_id = $1
 		  AND scope = 'organization'
 		  AND status = 'active'
+		  AND ` + sensorNotPausedSQL("sensors") + `
 		  AND health IN ` + sensorDispatchableHealthSQL + `
 		  AND last_seen_at IS NOT NULL
 		ORDER BY capability_name
@@ -1471,7 +1524,8 @@ func (r *SensorRepository) GetSensorsOfflineSince(ctx context.Context, since tim
 // offer: no sensor id, name, host, address, version, count, capacity or load,
 // and no other tenant's jobs. The job counts are the tenant's own.
 func (r *SensorRepository) PlatformScanningSummary(ctx context.Context, tenantID shared.ID) (*sensor.PlatformScanningSummary, error) {
-	const online = `status = 'active' AND health IN ` + sensorDispatchableHealthSQL + ` AND last_seen_at IS NOT NULL`
+	online := `status = 'active' AND health IN ` + sensorDispatchableHealthSQL + ` AND last_seen_at IS NOT NULL AND ` +
+		sensorNotPausedSQL("sensors")
 	out := &sensor.PlatformScanningSummary{Regions: []sensor.PlatformRegionState{}, Tools: []string{}}
 
 	rows, err := r.db.QueryContext(ctx, `
@@ -1546,23 +1600,26 @@ WITH tenant_sensors AS (
   -- The same rows GET /sensors lists: the tenant's own sensors, without
   -- shared sensors (those have their own page).
   WHERE tenant_id = $1 AND scope = 'organization'
-)
+),
+-- A removed sensor is in no total; only the status counts keep it, for the
+-- filter that lists the removed ones.
+kept AS (SELECT * FROM tenant_sensors WHERE status <> 'revoked')
 SELECT category, key, value FROM (
-  SELECT 'total'::text         AS category, ''::text       AS key, COUNT(*)::float8 AS value FROM tenant_sensors
+  SELECT 'total'::text         AS category, ''::text       AS key, COUNT(*)::float8 AS value FROM kept
   UNION ALL
-  SELECT 'online_active',        '',                                COUNT(*)::float8 FROM tenant_sensors WHERE status = 'active' AND health IN ` + sensorDispatchableHealthSQL + `
+  SELECT 'online_active',        '',                                COUNT(*)::float8 FROM kept WHERE status = 'active' AND health IN ` + sensorDispatchableHealthSQL + `
   AND last_seen_at IS NOT NULL
   UNION ALL
-  SELECT 'active_jobs',          '',                                COALESCE(SUM(current_jobs), 0)::float8 FROM tenant_sensors WHERE status = 'active' AND health IN ` + sensorDispatchableHealthSQL + `
+  SELECT 'active_jobs',          '',                                COALESCE(SUM(current_jobs), 0)::float8 FROM kept WHERE status = 'active' AND health IN ` + sensorDispatchableHealthSQL + `
   AND last_seen_at IS NOT NULL AND execution_mode = 'daemon'
   UNION ALL
   SELECT 'status',               status,                            COUNT(*)::float8 FROM tenant_sensors GROUP BY status
   UNION ALL
-  SELECT 'health',               health,                            COUNT(*)::float8 FROM tenant_sensors GROUP BY health
+  SELECT 'health',               health,                            COUNT(*)::float8 FROM kept GROUP BY health
   UNION ALL
-  SELECT 'type',                 type,                              COUNT(*)::float8 FROM tenant_sensors GROUP BY type
+  SELECT 'type',                 type,                              COUNT(*)::float8 FROM kept GROUP BY type
   UNION ALL
-  SELECT 'execution_mode',       execution_mode,                    COUNT(*)::float8 FROM tenant_sensors GROUP BY execution_mode
+  SELECT 'execution_mode',       execution_mode,                    COUNT(*)::float8 FROM kept GROUP BY execution_mode
 ) sub
 `
 
@@ -1612,6 +1669,7 @@ func (r *SensorRepository) HasSensorForCapability(ctx context.Context, tenantID 
 			WHERE tenant_id = $1
 			  AND scope = 'organization'
 			  AND status = 'active'
+			  AND ` + sensorNotPausedSQL("sensors") + `
 			  AND health IN ` + sensorDispatchableHealthSQL + `
 			  AND last_seen_at IS NOT NULL
 			  AND $2 = ANY(effective_capabilities)

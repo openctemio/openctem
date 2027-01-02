@@ -39,7 +39,7 @@ const (
 )
 
 // OIDCProvider is the relying-party client (pkg/oidc in production, built over
-// httpsec.SafeHTTPClient + httpsec.ValidateURL).
+// httpsec.SafeHTTPClient + httpsec.CheckDestination).
 type OIDCProvider interface {
 	Discover(ctx context.Context, issuer string) (*oidc.Discovery, error)
 	Exchange(ctx context.Context, r oidc.ExchangeRequest) (string, error)

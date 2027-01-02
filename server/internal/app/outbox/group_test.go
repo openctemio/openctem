@@ -564,3 +564,43 @@ func TestGroup_GroupedIsNotADeadLetter(t *testing.T) {
 		t.Fatalf("grouped deliveries counted %v dead letters, want 0", got)
 	}
 }
+
+// An event marked summary-only (a flood past its budget) is never a message
+// of its own, however urgent and whatever the channel's setting.
+func TestGroup_SummaryOnlyEventsAreNeverSentAlone(t *testing.T) {
+	for name, grouping := range map[string]integration.Grouping{
+		"grouping on":  integration.DefaultGrouping(),
+		"grouping off": {Enabled: false, WindowMinutes: integration.DefaultGroupWindowMinutes},
+	} {
+		t.Run(name, func(t *testing.T) {
+			tenant := shared.NewID()
+			ch := stdChannel(tenant, "tg")
+			ch.Notification.SetGrouping(grouping)
+			g := newGroupHarness(ch)
+			var entries []*outboxdom.Outbox
+			for range 3 {
+				id := uuid.New()
+				entries = append(entries, outboxdom.NewOutbox(outboxdom.OutboxParams{
+					TenantID: tenant, EventType: string(integration.EventTypeFindingPriorityEscalated), AggregateType: "finding",
+					AggregateID: &id, Title: "Priority escalated P2 -> P1", Severity: "critical", URL: "/findings/" + id.String(),
+					Metadata: map[string]any{"new_class": "P1", "notification_group_only": true},
+				}))
+			}
+			g.process(t, entries...)
+			if len(g.sent) != 0 {
+				t.Fatalf("sent %d messages at once, want none", len(g.sent))
+			}
+			if n := g.flushAt(t, time.Now().Add(3*time.Minute)); n != 1 {
+				t.Fatalf("summaries = %d, want 1", n)
+			}
+			g.process(t, g.repo.created[0])
+			if len(g.sent) != 1 {
+				t.Fatalf("sent %d messages, want one summary", len(g.sent))
+			}
+			if msg := g.sent[0].msg; !strings.Contains(msg.URL, "/findings?notification_group_id=") ||
+				!strings.HasPrefix(msg.Card.Headline, "3 findings") {
+				t.Fatalf("summary %q links %q", msg.Card.Headline, msg.URL)
+			}
+		})
+	}
+}

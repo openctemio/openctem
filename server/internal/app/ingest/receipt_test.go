@@ -52,6 +52,39 @@ func TestReceiptSource(t *testing.T) {
 	}
 }
 
+// Only results brought in from the internet are outside by themselves. A
+// job's or the sensor's own report takes the sensor's position; anything that
+// may be older than the sensor's last move says nothing.
+func TestReceiptVantage(t *testing.T) {
+	upload := ingestreceipt.Source{Kind: ingestreceipt.SourceUpload, Ref: "u"}
+	for _, c := range []struct {
+		name string
+		kind BindingKind
+		opts Options
+		want ingestreceipt.Vantage
+	}{
+		{"edge", BindingEdge, Options{}, ingestreceipt.VantageOutside},
+		{"job", BindingCommand, Options{}, ingestreceipt.VantageSensor},
+		{"own report", BindingUnsolicited, Options{}, ingestreceipt.VantageSensor},
+		{"late", BindingLate, Options{}, ingestreceipt.VantageUnknown},
+		{"upload", BindingTrusted, Options{Receipt: &upload}, ingestreceipt.VantageUnknown},
+		{"connector", BindingTrusted, Options{}, ingestreceipt.VantageUnknown},
+		{"ci", BindingCIRun, Options{}, ingestreceipt.VantageUnknown},
+		{"released from quarantine", BindingTrusted, Options{ReleasedFromQuarantine: true}, ingestreceipt.VantageUnknown},
+	} {
+		if got := receiptVantage(Binding{Kind: c.kind}, c.opts); got != c.want {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
+	}
+	rec := &fakeReceipts{}
+	svc := &Service{logger: logger.NewNop(), receipts: rec}
+	svc.recordReceipt(context.Background(), &sensor.Sensor{ID: shared.NewID()}, shared.NewID(), Binding{Kind: BindingEdge}, Options{SourceName: "link"},
+		&ctis.Report{Tool: &ctis.Tool{Name: "nuclei"}}, &Output{SightedFingerprints: []string{"a"}})
+	if len(rec.deltas) != 1 || rec.deltas[0].Vantage != ingestreceipt.VantageOutside {
+		t.Fatalf("the receipt does not carry the vantage: %+v", rec.deltas)
+	}
+}
+
 // What an ingest did becomes one delta: the created and reopened findings by
 // id, the sighted ones by fingerprint, closed only for a source's own
 // enforced mitigation statement (never in a dry run), skipped without the

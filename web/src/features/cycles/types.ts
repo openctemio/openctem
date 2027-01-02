@@ -57,6 +57,12 @@ export interface CtemCharter {
 }
 
 export interface CtemCycle {
+  /** `services` when the charter narrows the cycle to business services. */
+  scope_kind?: 'services' | 'organization'
+  /** How many assets activation froze into the cycle. */
+  scope_assets?: number
+  /** Activated with no assets: the cycle has no figures of its own. */
+  no_assets?: boolean
   id: string
   name: string
   description?: string

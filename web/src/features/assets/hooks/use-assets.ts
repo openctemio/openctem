@@ -415,6 +415,7 @@ interface BackendAssetStats {
   by_type_sub_type?: Record<string, number>
   by_status: Record<string, number>
   by_criticality: Record<string, number>
+  crown_jewels_by_criticality?: Record<string, number>
   by_scope: Record<string, number>
   by_exposure: Record<string, number>
   with_findings: number
@@ -440,6 +441,8 @@ export interface AssetStatsData {
   byTypeSubType: Record<string, number>
   byStatus: Record<string, number>
   byCriticality: Record<string, number>
+  /** Crown jewels per own criticality; a crown jewel counts as critical. */
+  crownJewelsByCriticality?: Record<string, number>
   byScope: Record<string, number>
   byExposure: Record<string, number>
   withFindings: number
@@ -466,6 +469,7 @@ function transformAssetStats(backend: BackendAssetStats): AssetStatsData {
     byTypeSubType: backend.by_type_sub_type || {},
     byStatus: backend.by_status || {},
     byCriticality: backend.by_criticality || {},
+    crownJewelsByCriticality: backend.crown_jewels_by_criticality || {},
     byScope: backend.by_scope || {},
     byExposure: backend.by_exposure || {},
     withFindings: backend.with_findings || 0,

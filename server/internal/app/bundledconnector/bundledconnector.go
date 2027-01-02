@@ -1,14 +1,16 @@
 // Package bundledconnector is the Tenable.sc connector an installation runs
-// next to the platform, for its one organization ("This platform" in the
-// integration dialog). It is an organization sensor of that organization: the
+// next to the platform, for the one organization the platform owner names
+// ("This platform" in the integration dialog). It is an organization sensor
+// of that organization: the
 // installer issues an organization enrollment token (bootstrap-admin
 // connector-token) and records its id here; the sensor that enrolls with it is
 // designated as the installation's own bundled connector, with an audited,
 // trusted connector grant that allows credentials. Only that sensor receives
 // the Tenable.sc API keys an organization enters in the console, sealed per
-// job (contract secretref connector_key), and only while the installation has
-// a single organization: with more than one, "This platform" is refused and
-// organizations use a connector of their own.
+// job (contract secretref connector_key), and only while that organization is
+// the named one and active. The installer names the organization of an
+// installation that has exactly one; afterwards only a platform owner names
+// another, or none. Every other organization uses a connector of its own.
 //
 // No shared-sensor rule is involved or changed: the connector is never a
 // shared sensor.
@@ -29,6 +31,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/platformsetting"
 	sensordom "github.com/openctemio/openctem/server/pkg/domain/sensor"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
@@ -41,20 +44,42 @@ const ToolName = "tenable_sc"
 // Reasons "This platform" is not available. The dialog shows one line for
 // each; the API refuses with the same reason.
 const (
-	ReasonNotInstalled          = "not_installed"
-	ReasonNotEnrolled           = "not_enrolled"
-	ReasonOffline               = "offline"
-	ReasonSeveralOrganizations  = "several_organizations"
-	reasonOtherOrganizationSlot = ReasonNotInstalled
+	ReasonNotInstalled = "not_installed"
+	ReasonNotEnrolled  = "not_enrolled"
+	ReasonOffline      = "offline"
+	// ReasonNotOffered is the answer to every organization that is not the
+	// named, active one: it does not say whether another one is named.
+	ReasonNotOffered = "not_offered"
 )
 
-// Setting is what the installer recorded and what designation found.
+// ErrNotNamed refuses the installer's token for an organization the platform
+// owner did not name.
+var ErrNotNamed = errors.New("\"This platform\" is not set to this organization: choose the organization in the admin console, platform sensors")
+
+// Setting is who the connector serves, what the installer recorded and what
+// designation found. TenantID without Named is the organization that used it
+// before: it serves nobody.
 type Setting struct {
 	TokenID      string     `json:"token_id"`
 	TenantID     string     `json:"tenant_id"`
 	ExpiresAt    time.Time  `json:"expires_at"`
 	SensorID     string     `json:"sensor_id,omitempty"`
 	DesignatedAt *time.Time `json:"designated_at,omitempty"`
+	Named        bool       `json:"named"`
+	// NamedBy is the platform administrator who last chose; empty when the
+	// installer named the only organization.
+	NamedBy string     `json:"named_by,omitempty"`
+	NamedAt *time.Time `json:"named_at,omitempty"`
+}
+
+// mayRecordToken says whether the installer may record a token for tenantID:
+// the named organization, or the first one of an installation nobody chose
+// for yet.
+func (s Setting) mayRecordToken(tenantID string) bool {
+	if s.Named {
+		return s.TenantID == tenantID
+	}
+	return s.NamedBy == ""
 }
 
 // Availability says whether an organization may use "This platform".
@@ -70,8 +95,8 @@ type ErrUnavailable struct{ Reason string }
 
 func (e *ErrUnavailable) Error() string {
 	switch e.Reason {
-	case ReasonSeveralOrganizations:
-		return "this installation has more than one organization: connect Tenable.sc through a connector of your own"
+	case ReasonNotOffered:
+		return "this platform's Tenable.sc connector is not offered to your organization: connect Tenable.sc through a connector of your own"
 	case ReasonOffline:
 		return "the platform's Tenable.sc connector is not running"
 	case ReasonNotEnrolled:
@@ -106,9 +131,10 @@ type Grants interface {
 	Update(ctx context.Context, g *sensordom.Grant) (bool, error)
 }
 
-// Organizations counts the installation's organizations.
+// Organizations reads an organization's name and status
+// (postgres.TenantRepository); shared.ErrNotFound when there is none.
 type Organizations interface {
-	CountOrganizations(ctx context.Context) (int, error)
+	OrganizationState(ctx context.Context, id shared.ID) (tenant.OrganizationState, error)
 }
 
 // Auditor writes the organization's audit log.
@@ -124,6 +150,7 @@ type Service struct {
 	grants   Grants
 	orgs     Organizations
 	audit    Auditor
+	retirer  Retirer
 	logger   *logger.Logger
 	now      func() time.Time
 }
@@ -136,7 +163,10 @@ func NewService(settings platformsetting.Repository, pairings Pairings, sensors 
 }
 
 // RegisterToken records the installer's enrollment token for the bundled
-// connector of tenantID (bootstrap-admin connector-token). A new token
+// connector of tenantID (bootstrap-admin connector-token), and names that
+// organization when nobody has chosen yet; ErrNotNamed otherwise. The caller
+// makes sure the installation has exactly one organization before the first
+// naming. A new token
 // replaces an earlier one; a designated connector stays designated until a
 // sensor enrolls with the new token.
 func RegisterToken(ctx context.Context, settings platformsetting.Repository, tenantID, tokenID shared.ID, expiresAt time.Time) error {
@@ -146,9 +176,16 @@ func RegisterToken(ctx context.Context, settings platformsetting.Repository, ten
 		if err != nil {
 			return err
 		}
-		next := Setting{TokenID: tokenID.String(), TenantID: tenantID.String(), ExpiresAt: expiresAt.UTC()}
+		if !cur.mayRecordToken(tenantID.String()) {
+			return ErrNotNamed
+		}
+		now := time.Now().UTC()
+		next := Setting{TokenID: tokenID.String(), TenantID: tenantID.String(), ExpiresAt: expiresAt.UTC(), Named: true, NamedAt: &now}
 		if meta.Stored && cur.TenantID == tenantID.String() {
 			next.SensorID, next.DesignatedAt = cur.SensorID, cur.DesignatedAt
+			if cur.Named {
+				next.NamedBy, next.NamedAt = cur.NamedBy, cur.NamedAt
+			}
 		}
 		_, err = store.Put(ctx, next, meta.Version, shared.ID{})
 		if errors.Is(err, platformsetting.ErrVersionConflict) {
@@ -181,23 +218,26 @@ func (s *Service) Availability(ctx context.Context, tenantID shared.ID) (Availab
 // connector's tool, or *ErrUnavailable (with the sensor when it exists but
 // is offline).
 func (s *Service) Sensor(ctx context.Context, tenantID shared.ID) (*sensordom.Sensor, error) {
-	n, err := s.orgs.CountOrganizations(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("count organizations: %w", err)
-	}
-	if n > 1 {
-		return nil, &ErrUnavailable{Reason: ReasonSeveralOrganizations}
-	}
 	// Fresh: the installer writes the setting from another process.
 	set, meta, err := s.store.Fresh(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if !meta.Stored || set.TenantID == "" {
+	if !meta.Stored {
 		return nil, &ErrUnavailable{Reason: ReasonNotInstalled}
 	}
-	if set.TenantID != tenantID.String() {
-		return nil, &ErrUnavailable{Reason: reasonOtherOrganizationSlot}
+	if !set.Named || set.TenantID != tenantID.String() {
+		return nil, &ErrUnavailable{Reason: ReasonNotOffered}
+	}
+	active, err := s.active(ctx, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	if !active {
+		return nil, &ErrUnavailable{Reason: ReasonNotOffered}
+	}
+	if set.TokenID == "" {
+		return nil, &ErrUnavailable{Reason: ReasonNotInstalled}
 	}
 	sid, err := s.designated(ctx, tenantID, set)
 	if err != nil {
@@ -220,24 +260,35 @@ func (s *Service) Sensor(ctx context.Context, tenantID shared.ID) (*sensordom.Se
 }
 
 // IsBundled reports whether sensorID is tenantID's designated bundled
-// connector and the installation has a single organization. It is the gate
+// connector and tenantID is the named, active organization. It is the gate
 // of the connector key: false on any doubt.
 func (s *Service) IsBundled(ctx context.Context, tenantID, sensorID shared.ID) bool {
 	if s == nil {
 		return false
 	}
-	n, err := s.orgs.CountOrganizations(ctx)
-	if err != nil || n != 1 {
-		return false
-	}
 	// Read fresh: this gates a credential, a cached designation must not.
 	set, meta, err := s.store.Fresh(ctx)
-	if err != nil || !meta.Stored {
+	if err != nil || !meta.Stored || !set.Named || set.TenantID != tenantID.String() {
+		return false
+	}
+	if active, err := s.active(ctx, tenantID); err != nil || !active {
 		return false
 	}
 	sn, err := s.sensors.GetByTenantAndID(ctx, tenantID, sensorID)
-	return set.TenantID == tenantID.String() && set.SensorID != "" && set.SensorID == sensorID.String() &&
+	return set.SensorID != "" && set.SensorID == sensorID.String() &&
 		err == nil && sn != nil && !sn.IsShared() && sn.TenantID != nil && sn.TenantID.Equals(tenantID)
+}
+
+// active says whether the organization exists and is active.
+func (s *Service) active(ctx context.Context, tenantID shared.ID) (bool, error) {
+	st, err := s.orgs.OrganizationState(ctx, tenantID)
+	if errors.Is(err, shared.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("read the organization: %w", err)
+	}
+	return st.Status == tenant.OrganizationActive, nil
 }
 
 // designated returns the designated sensor, designating the one that
@@ -297,8 +348,8 @@ func (s *Service) designate(ctx context.Context, tenantID, sensorID, tokenID sha
 		if err != nil {
 			return err
 		}
-		if cur.TokenID != tokenID.String() || cur.TenantID != tenantID.String() {
-			return nil // the installer issued another token meanwhile
+		if !cur.Named || cur.TokenID != tokenID.String() || cur.TenantID != tenantID.String() {
+			return nil // another token or another organization meanwhile
 		}
 		now := s.now().UTC()
 		cur.SensorID, cur.DesignatedAt = sensorID.String(), &now

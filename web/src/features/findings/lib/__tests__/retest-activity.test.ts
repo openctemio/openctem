@@ -65,6 +65,20 @@ describe('isRetestable', () => {
   })
 })
 
+describe('a confirmed fix another tool contradicts', () => {
+  it('names the tools that still see the finding', () => {
+    const a = retestActivity('retest_completed', {
+      outcome: 'confirmed_fixed',
+      moved: false,
+      still_seen_by: ['grype', 'trivy', 7],
+    })
+    expect(a).toEqual({
+      type: 'verified',
+      content: 'Retest: Verified fixed. Stays open: grype, trivy still sees it',
+    })
+  })
+})
+
 describe('evidence reveal activity', () => {
   it('says who revealed how many values and why, never the values', () => {
     const a = retestActivity('evidence_revealed', {

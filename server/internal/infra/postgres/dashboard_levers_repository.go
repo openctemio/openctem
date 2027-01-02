@@ -8,6 +8,7 @@ import (
 
 	"github.com/openctemio/openctem/server/pkg/domain/dashboard"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 )
 
 // topFixCandidates is how many proposed suggestions, by their stored risk
@@ -26,6 +27,8 @@ func (r *DashboardWidgetRepository) TopFix(ctx context.Context, scope dashboard.
 	b := findingWhere(scope)
 	b.add("dash_finding_lens(f.status) = 'open'")
 	b.add("f.source IS DISTINCT FROM 'pentest'")
+	// A fix is ranked by the work it clears, informational findings apart.
+	b.add(vulnerability.WorkSQL("f.severity", "f.priority_class"))
 	limit := b.arg(topFixCandidates)
 	//nolint:gosec // G202: fixed SQL, values bound
 	q := `WITH top AS (

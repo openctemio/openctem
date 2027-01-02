@@ -40,6 +40,10 @@ const READS: Record<string, string[]> = {
   '/findings/imports': ['features/findings/components/receipt-history.tsx'],
   '/leave': ['app/(auth)/leave/page.tsx'],
   '/login': ['app/(auth)', 'features/auth'],
+  '/remediation/tasks': [
+    'features/remediation-hub/components/tasks-view.tsx',
+    'features/remediation-hub/components/task-views.ts',
+  ],
   '/sensors': ['features/sensors/components/sensors-section.tsx'],
   '/settings/ai': ['app/(dashboard)/settings/ai/page.tsx'],
   '/settings/ai/actions': ['app/(dashboard)/settings/ai/actions/page.tsx'],

@@ -17,6 +17,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/admin"
 	"github.com/openctemio/openctem/server/pkg/domain/platformauthz"
 	"github.com/openctemio/openctem/server/pkg/domain/refusedsignin"
+	"github.com/openctemio/openctem/server/pkg/domain/rolekey"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/passwordlink"
@@ -108,6 +109,10 @@ type AdminPlatformUserResponse struct {
 	LockedUntil   *time.Time `json:"locked_until,omitempty"`
 	// FailedLogins are the failures that still count towards a lock.
 	FailedLogins int `json:"failed_logins"`
+	// Places (a browser, a network, the code step, own checks) paused on their
+	// own, and when the last of them opens again.
+	PausedPlaces int        `json:"paused_places"`
+	PausedUntil  *time.Time `json:"paused_until,omitempty"`
 	// The last counted failure; a try during a lock is not counted. The
 	// reason is wrong_password or wrong_code, absent when neither fits.
 	LastFailedLoginAt     *time.Time `json:"last_failed_login_at,omitempty"`
@@ -170,12 +175,12 @@ func toPlatformUserListItem(s postgres.PlatformUserSummary, now time.Time) Admin
 
 // AdminPlatformUserMembership is one organization the account belongs to.
 type AdminPlatformUserMembership struct {
-	TenantID   string    `json:"tenant_id"`
-	TenantName string    `json:"tenant_name"`
-	TenantSlug string    `json:"tenant_slug"`
-	Role       string    `json:"role"`
-	Status     string    `json:"status"`
-	JoinedAt   time.Time `json:"joined_at"`
+	TenantID   string      `json:"tenant_id"`
+	TenantName string      `json:"tenant_name"`
+	TenantSlug string      `json:"tenant_slug"`
+	Role       rolekey.Key `json:"role" swaggertype:"string"`
+	Status     string      `json:"status"`
+	JoinedAt   time.Time   `json:"joined_at"`
 }
 
 // AdminPlatformUserIdentity is one federated identity of the account.
@@ -224,6 +229,7 @@ func toPlatformUserResponse(s postgres.PlatformUserSummary, now time.Time) Admin
 		ID: s.ID, Email: s.Email, Name: s.Name, Status: s.Status, AuthProvider: s.AuthProvider,
 		EmailVerified: s.EmailVerified, Locked: s.LockedUntil != nil && s.LockedUntil.After(now),
 		LockedUntil: s.LockedUntil, FailedLogins: s.FailedLogins,
+		PausedPlaces: s.PausedPlaces, PausedUntil: s.PausedUntil,
 		LastFailedLoginAt: s.LastFailedLoginAt, LastFailedLoginReason: s.LastFailedLoginReason, LastLoginAt: s.LastLoginAt,
 		CreatedAt: s.CreatedAt, Memberships: s.Memberships, MFAEnabled: s.MFAEnabled,
 		IsPlatformAdmin: s.IsPlatformAdmin, Erased: s.Erased,
@@ -358,7 +364,10 @@ func (h *AdminPlatformUserHandler) Get(w http.ResponseWriter, r *http.Request) {
 		Sessions:                  make([]AdminPlatformUserSession, 0, len(d.Sessions)),
 	}
 	for _, m := range d.Memberships {
-		resp.MembershipList = append(resp.MembershipList, AdminPlatformUserMembership(m))
+		resp.MembershipList = append(resp.MembershipList, AdminPlatformUserMembership{
+			TenantID: m.TenantID, TenantName: m.TenantName, TenantSlug: m.TenantSlug,
+			Role: rolekey.Key(m.Role), Status: m.Status, JoinedAt: m.JoinedAt,
+		})
 	}
 	for _, i := range d.Identities {
 		resp.Identities = append(resp.Identities, AdminPlatformUserIdentity(i))
@@ -530,6 +539,67 @@ func (h *AdminPlatformUserHandler) IssueResetLink(w http.ResponseWriter, r *http
 		Link:      passwordlink.Reset(h.linkBase, token, email),
 		ExpiresAt: expires,
 	})
+}
+
+// AdminPlatformUserSetupCodeRequest names the organization the owner is
+// setting up two-factor authentication for.
+type AdminPlatformUserSetupCodeRequest struct {
+	TenantID string `json:"tenant_id"`
+	Reason   string `json:"reason"`
+}
+
+// AdminPlatformUserSetupCodeResponse carries the code, shown once.
+type AdminPlatformUserSetupCodeResponse struct {
+	Code      string    `json:"code"`
+	ExpiresAt time.Time `json:"expires_at,omitzero"`
+}
+
+// IssueSetupCode handles POST /api/v1/admin/platform-users/{user_id}/setup-code.
+//
+// @Summary      Give an owner a two-factor setup code (platform admin)
+// @Description  For an owner who signs in only through the company's identity provider and cannot use an emailed code. Returns a code, once, that works once within 1 hour in the owner's own session in that organization; alone it does nothing. Make sure who is asking before you hand it over. 409 for an account that has a password, or is not an active owner there. super_admin, fresh step-up, reason required, audited.
+// @Tags         Admin
+// @Accept       json
+// @Produce      json
+// @Param        user_id  path  string                             true  "User ID"
+// @Param        request  body  AdminPlatformUserSetupCodeRequest  true  "Organization and reason"
+// @Success      200  {object}  AdminPlatformUserSetupCodeResponse
+// @Failure      400  {object}  apierror.Error
+// @Failure      404  {object}  apierror.Error
+// @Failure      409  {object}  apierror.Error
+// @Router       /admin/platform-users/{user_id}/setup-code [post]
+func (h *AdminPlatformUserHandler) IssueSetupCode(w http.ResponseWriter, r *http.Request) {
+	id, ok := platformUserID(w, r)
+	if !ok {
+		return
+	}
+	var req AdminPlatformUserSetupCodeRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req); err != nil {
+		apierror.BadRequest("invalid request body").WriteJSON(w)
+		return
+	}
+	if n := len([]rune(strings.TrimSpace(req.Reason))); n < platformUserReasonMin || n > platformUserReasonMax {
+		apierror.BadRequest("Give a reason (10 to 500 characters); it is kept in the audit log.").WriteJSON(w)
+		return
+	}
+	tenantID, err := shared.IDFromString(req.TenantID)
+	if err != nil {
+		apierror.BadRequest("tenant_id is required").WriteJSON(w)
+		return
+	}
+	actor := middleware.GetAdminUser(r.Context())
+	if actor == nil || h.actions == nil {
+		apierror.ServiceUnavailable("Setup codes are not available").WriteJSON(w)
+		return
+	}
+	// The entry is the organization's: it says that the platform acted, in the
+	// form its log hides.
+	code, expires, err := h.actions.IssueSetupCode(r.Context(), adminAuditContext(r, tenantID.String()), actor.ID(), id, tenantID)
+	if err != nil {
+		h.writeActionError(w, err, "setup_code")
+		return
+	}
+	writeNoStoreJSON(w, http.StatusOK, AdminPlatformUserSetupCodeResponse{Code: code, ExpiresAt: expires})
 }
 
 // MarkVerified handles POST /api/v1/admin/platform-users/{user_id}/mark-verified.

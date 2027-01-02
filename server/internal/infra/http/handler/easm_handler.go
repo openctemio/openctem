@@ -298,7 +298,7 @@ func (h *EASMHandler) HasChanges() bool { return h.changes != nil }
 
 // Changes handles GET /api/v1/easm/changes
 // @Summary      What changed on the attack surface
-// @Description  Typed changes of the external attack surface in a window (default the last 7 days, at most 31): new and removed hosts, opened and closed ports, new and expiring certificates, DNS changes and dangling records, technology changes and new exposures. Read from asset state history, the asset change timeline and exposure events; narrowed to the caller's data scope. counts covers every kind in the window.
+// @Description  Typed changes of the external attack surface in a window (default the last 7 whole UTC days and today, at most 31 days): new and removed hosts, opened and closed ports, new and expiring certificates, DNS changes and dangling records, technology changes and new exposures. Read from asset state history, the asset change timeline and exposure events; narrowed to the caller's data scope. counts covers every kind in the window; for a reader of the whole organization the days before today are the totals stored by the daily job.
 // @Tags         Attack Surface
 // @Produce      json
 // @Security     BearerAuth
@@ -307,13 +307,16 @@ func (h *EASMHandler) HasChanges() bool { return h.changes != nil }
 // @Param        kind    query  string  false  "Comma-separated kinds"
 // @Param        limit   query  int     false  "Page size (max 200)"
 // @Param        cursor  query  string  false  "Next page cursor"
-// @Param        grouped       query  bool    false  "Fold the changes of one kind, detail and asset into one row (groups instead of items)"
+// @Param        grouped       query  bool    false  "Fold the changes of one UTC day, kind, detail and asset into one row (groups instead of items)"
 // @Param        group_kind    query  string  false  "Only the changes of this group: its kind (with group_detail and group_asset)"
 // @Param        group_detail  query  string  false  "Only the changes of this group: its detail"
 // @Param        group_asset   query  string  false  "Only the changes of this group: its asset id (empty: changes without an asset)"
+// @Param        counts        query  bool    false  "false: the rows alone, without counts and total (default true)"
+// @Param        group_day     query  string  false  "Only the changes of this group: its UTC day (YYYY-MM-DD)"
 // @Success      200  {object}  easmchange.Page
 // @Failure      400  {object}  apierror.Error
 // @Failure      401  {object}  apierror.Error
+// @Failure      503  {object}  apierror.Error  "Too many changes to read in time (QUERY_TIMEOUT)"
 // @Param        include_discovered  query  bool  false  "Count discovered assets nobody claimed too (default: the attributed inventory only)"
 // @Router       /easm/changes [get]
 func (h *EASMHandler) Changes(w http.ResponseWriter, r *http.Request) {
@@ -349,13 +352,18 @@ func (h *EASMHandler) Changes(w http.ResponseWriter, r *http.Request) {
 	q.Limit = limit
 	q.Cursor = v.Get("cursor")
 	q.Grouped = v.Get("grouped") == queryParamTrue || v.Get("grouped") == "1"
+	q.NoCounts = v.Get("counts") == queryParamFalse || v.Get("counts") == "0"
 	if k := v.Get("group_kind"); k != "" {
-		q.Group = &easmchange.GroupKey{Kind: easmchange.Kind(k), Detail: v.Get("group_detail"), AssetID: v.Get("group_asset")}
+		q.Group = &easmchange.GroupKey{Kind: easmchange.Kind(k), Detail: v.Get("group_detail"), AssetID: v.Get("group_asset"), Day: v.Get("group_day")}
 	}
 	page, err := h.changes.List(r.Context(), tenantID, q)
 	if err != nil {
 		if errors.Is(err, easmchange.ErrInvalidQuery) {
 			apierror.BadRequest(err.Error()).WriteJSON(w)
+			return
+		}
+		if errors.Is(err, shared.ErrQueryTimeout) {
+			apierror.QueryTimeout("There are too many changes to read in time; choose a shorter window or filter by kind").WriteJSON(w)
 			return
 		}
 		h.logger.Error("failed to list attack surface changes", "error", logger.SanitizeError(err))

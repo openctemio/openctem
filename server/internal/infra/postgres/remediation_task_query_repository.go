@@ -290,7 +290,7 @@ func (r *RemediationTaskRepository) PrimaryHolders(ctx context.Context, tenantID
 			h           remediation.PrimaryHolder
 			user, group sql.NullString
 		)
-		if err := rows.Scan(&h.FindingID, &h.FindingTitle, &h.TaskID, &h.TaskTitle, &user, &group); err != nil {
+		if err := rows.Scan(&h.FindingID, shown(&h.FindingTitle), &h.TaskID, &h.TaskTitle, &user, &group); err != nil {
 			return nil, fmt.Errorf("scan primary holder: %w", err)
 		}
 		h.AssigneeUserID, h.AssigneeGroupID = rtNullID(user), rtNullID(group)
@@ -424,7 +424,7 @@ func (r *RemediationTaskRepository) QueryPreviewStats(ctx context.Context, tenan
 				asset sql.NullString
 				sla   sql.NullTime
 			)
-			if err := rows.Scan(&s.FindingID, &s.Title, &s.Severity, &s.Status, &asset, &s.AssetName, &sla); err != nil {
+			if err := rows.Scan(&s.FindingID, shown(&s.Title), &s.Severity, &s.Status, &asset, &s.AssetName, &sla); err != nil {
 				return err
 			}
 			s.AssetID, s.SLADeadline = rtNullID(asset), rtTimePtr(sla)

@@ -876,7 +876,7 @@ func (r *BranchRepository) CompareBranches(ctx context.Context, tenantID, reposi
 	result.NewItems = make([]branch.ComparisonFinding, 0)
 	for rows.Next() {
 		var f branch.ComparisonFinding
-		if err := rows.Scan(&f.ID, &f.Title, &f.Severity, &f.FilePath, &f.Source); err != nil {
+		if err := rows.Scan(&f.ID, shown(&f.Title), &f.Severity, &f.FilePath, &f.Source); err != nil {
 			return nil, fmt.Errorf("compare branches: scan new finding: %w", err)
 		}
 		result.NewItems = append(result.NewItems, f)

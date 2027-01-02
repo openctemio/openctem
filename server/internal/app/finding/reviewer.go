@@ -16,6 +16,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/filterspec"
 	"github.com/openctemio/openctem/server/pkg/logger"
+	"github.com/openctemio/openctem/server/pkg/pentesttext"
 )
 
 // The reviewer of a finding: who decides whether it is real and whether the
@@ -25,6 +26,7 @@ import (
 // reviewerRepo is implemented by *postgres.FindingRepository.
 type reviewerRepo interface {
 	FindingPeople(ctx context.Context, tenantID shared.ID, ids []shared.ID) (map[shared.ID]vulnerability.FindingPeople, error)
+	FindingPeopleSteps(ctx context.Context, tenantID shared.ID, ids []shared.ID) (map[shared.ID]vulnerability.FindingPeople, error)
 	FindingVerifiersAmong(ctx context.Context, tenantID shared.ID, userIDs []shared.ID) (map[shared.ID]bool, error)
 	MoveReviewers(ctx context.Context, tenantID shared.ID, moves []vulnerability.ReviewerMove, to *shared.ID, by shared.ID, reason string) ([]shared.ID, error)
 }
@@ -66,10 +68,15 @@ func (s *VulnerabilityService) FindingPeople(ctx context.Context, tenantID strin
 	return repo.FindingPeople(ctx, tid, findingIDsOf(findings))
 }
 
-// FindingPeopleOf is FindingPeople for one finding, and checks as well whether
-// its reviewer can still open it, which a list does not.
+// FindingPeopleOf is FindingPeople for one finding, with who took each step
+// since the last reopen, and checks as well whether its reviewer can still open
+// it, which a list does not.
 func (s *VulnerabilityService) FindingPeopleOf(ctx context.Context, f *vulnerability.Finding) (vulnerability.FindingPeople, error) {
-	all, err := s.FindingPeople(ctx, f.TenantID().String(), []*vulnerability.Finding{f})
+	repo, ok := s.findingRepo.(reviewerRepo)
+	if !ok {
+		return vulnerability.FindingPeople{}, nil
+	}
+	all, err := repo.FindingPeopleSteps(ctx, f.TenantID(), []shared.ID{f.ID()})
 	if err != nil {
 		return vulnerability.FindingPeople{}, err
 	}
@@ -515,8 +522,8 @@ func (s *VulnerabilityService) tellReviewer(ctx context.Context, c ReviewerChang
 	n := notification.NotificationParams{
 		TenantID: act.first.TenantID(), Audience: notification.AudienceUser, AudienceID: c.To,
 		NotificationType: notification.TypeFindingAssigned, Severity: act.highest.String(),
-		Title: "You check a finding: " + act.first.Title(), Body: act.first.Message(),
-		Message:      notification.Msg("finding.reviewer", "finding", act.first.Title(), "message", act.first.Message()),
+		Title: "You check a finding: " + act.first.Title(), Body: pentesttext.Message(act.first),
+		Message:      notification.Msg("finding.reviewer", "finding", act.first.Title(), "message", pentesttext.Message(act.first)),
 		ResourceType: auditdom.ResourceTypeFinding.String(), URL: "/findings/" + act.first.ID().String(), ActorID: &c.By,
 	}
 	if act.count == 1 {
@@ -555,13 +562,18 @@ func WithoutAsking(ctx context.Context) context.Context {
 	return context.WithValue(ctx, withoutAskingKey{}, true)
 }
 
+// MadeWithoutAsking reports whether ctx carries WithoutAsking.
+func MadeWithoutAsking(ctx context.Context) bool {
+	unasked, _ := ctx.Value(withoutAskingKey{}).(bool)
+	return unasked
+}
+
 // personLooked reports whether a person decided about these findings: in the
 // console, or by a press for what their application prepared. An API key acts
 // by itself too.
 func personLooked(ctx context.Context) bool {
-	unasked, _ := ctx.Value(withoutAskingKey{}).(bool)
 	l, _ := vialabel.From(ctx)
-	return !unasked && l.Kind != vialabel.KindAPIKey
+	return !MadeWithoutAsking(ctx) && l.Kind != vialabel.KindAPIKey
 }
 
 func (s *VulnerabilityService) fillReviewer(ctx context.Context, repo reviewerRepo, tenantID, by shared.ID, findings []*vulnerability.Finding) error {

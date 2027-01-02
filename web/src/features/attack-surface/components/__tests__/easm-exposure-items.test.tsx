@@ -239,9 +239,25 @@ describe('exposure items lib', () => {
       monitoring: 'monitored',
       primaryOnly: true,
       assetId: undefined,
+      onSurface: false,
     })
     expect(lib.exposureItemsUrl(f, { page: 1, perPage: 20 }, '-severity')).toBe(
       '/api/v1/attack-surface/exposures?severity=high&category=dns&asset_monitoring_state=monitored&primary=true&sort=-severity&page=1&per_page=20'
+    )
+  })
+
+  it('asks the API for the attack surface set when the link says so', () => {
+    const f = lib.filtersFromParams({
+      severity: '',
+      state: 'all',
+      category: '',
+      monitoring: 'all',
+      primary: '',
+      asset: '',
+      surface: 'true',
+    })
+    expect(lib.exposureItemsUrl(f, { page: 1, perPage: 20 })).toBe(
+      '/api/v1/attack-surface/exposures?on_surface=true&page=1&per_page=20'
     )
   })
 

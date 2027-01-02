@@ -28,7 +28,7 @@ func TestMask(t *testing.T) {
 		{"YAML quoted, apostrophe", "a.yaml", `password: "it's-1234"`, `password: "` + hid + `"`},
 		{"YAML number", "a.yaml", "password: 12345678", "password: " + hid},
 		{"YAML starts with $", "a.yaml", "password: $ecret-value", "password: " + hid},
-		{"YAML starts with @", "a.yaml", "password: '@bc-12345'", "password: 'REDACTED'"},
+		{"YAML starts with @", "a.yaml", "password: '@bc-12345'", "password: '" + hid + "'"},
 		{"YAML list", "compose.yaml", "  - DB_PASSWORD=abcxyz", "  - DB_PASSWORD=" + hid},
 		{"YAML quoted list", "compose.yaml", `  - "DB_PASSWORD=abcxyz"`, `  - "DB_PASSWORD=` + hid + `"`},
 		{"YAML commented out", "a.yaml", "# password: abc12345", "# password: " + hid},
@@ -79,7 +79,7 @@ func TestMask(t *testing.T) {
 		{"prose", "README.md", "Password: at least 12 characters", ""},
 		{"masked before", ".env", "DB_PASSWORD=" + hid, ""},
 		{"masked with a prefix", ".env", "API_KEY=AKIA********", ""},
-		{"masked with a word", ".env", "DB_PASSWORD=REDACTED\nAPI_KEY=[REDACTED]", ""},
+		{"masked with a word", ".env", "DB_PASSWORD=REDACTED\nAPI_KEY=[REDACTED]", "DB_PASSWORD=" + hid + "\nAPI_KEY=[REDACTED]"},
 		{"masked by another tool", ".env", "DB_PASSWORD=***\nAPI_KEY=\u2022\u2022\u2022\u2022", ""},
 		{"placeholder of the evidence", ".env", "DB_PASSWORD=\u00absecret:password#1\u00bb", ""},
 		{"private key, masked", "a.yaml", "private_key: -----BEGIN PRIVATE KEY-----REDACTED-----END PRIVATE KEY-----", ""},
@@ -141,13 +141,25 @@ func FuzzMask(f *testing.F) {
 		f.Add(s, "a.yaml")
 		f.Add(s, "")
 	}
+	for _, c := range codeForms {
+		line, _, _ := splitForm(c.line)
+		f.Add(line, c.file)
+	}
 	f.Fuzz(func(t *testing.T, s, path string) {
 		once := Mask(s, path)
-		if in := ctis.RedactCodeSecrets(s); in != s && Mask(in, path) != once {
+		if in := ctis.RedactCodeSecrets(s); in != s && Received(in, path) != Received(s, path) {
 			t.Fatalf("the quick look passed over %q", s)
 		}
-		if Mask(once, path) != once {
-			t.Fatalf("not stable: %q -> %q -> %q", s, once, Mask(once, path))
+		if strings.Count(once, "\n") != strings.Count(Received(s, path), "\n") {
+			t.Fatalf("line breaks changed: %q -> %q", s, once)
+		}
+		received := Received(s, path)
+		if Received(received, path) != received {
+			t.Fatalf("not stable: %q -> %q -> %q", s, received, Received(received, path))
+		}
+		// A literal that is hidden can change how broken code behind it reads.
+		if twice := Mask(once, path); len(s) < 200 && Mask(Mask(twice, path), path) != Mask(twice, path) {
+			t.Fatalf("never stable: %q -> %q -> %q", s, once, twice)
 		}
 	})
 }

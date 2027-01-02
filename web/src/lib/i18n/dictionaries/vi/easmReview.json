@@ -42,6 +42,7 @@
   "easmReview.overview.oldest": "cũ nhất",
   "easmReview.overview.risksHint": "Các phơi nhiễm bên ngoài đang mở, nghiêm trọng nhất trước",
   "easmReview.overview.waiting": "Đã phát hiện, chưa quyết định",
+  "easmReview.overview.waitingReview": "Còn {count} phơi nhiễm trên tài sản đang chờ duyệt",
   "easmReview.reason.assertedRoot": "Thuộc tên miền bạn đã liệt kê, chưa xác minh",
   "easmReview.reason.certificateSan": "Có tên trong một chứng chỉ TLS",
   "easmReview.reason.matchesScope": "Được một mục phạm vi bao phủ",

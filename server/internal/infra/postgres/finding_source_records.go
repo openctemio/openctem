@@ -35,17 +35,43 @@ var sourceRecordValueCols = func() []struct{ name, cast string } {
 	}
 	names := strings.Fields(`tool_version title description snippet recommendation message severity cvss_score
 		cvss_vector type_details native_vuln_id native_scheme source_meta scores vulnerability_ids source_extra
-		location_key`)
+		location_key cwe_ids owasp_ids`)
 	out := make([]struct{ name, cast string }, 0, len(names))
 	for _, n := range names {
 		c := ""
 		if jsonCols[n] {
 			c = sqlJSONBCast
 		}
+		if sourceRecordListCols[n] {
+			c = "::" + sqlTextArray // sent as an array literal
+		}
 		out = append(out, struct{ name, cast string }{n, c})
 	}
 	return out
 }()
+
+// sourceRecordListCols are the value columns that hold a list: NULL is not
+// recorded, '{}' is a source that reported none. An empty list never erases.
+var sourceRecordListCols = map[string]bool{"cwe_ids": true, "owasp_ids": true}
+
+// preferValueSQL is the first of two values of a source record, or the second
+// where the first carries none.
+func preferValueSQL(col, first, second string) string {
+	if sourceRecordListCols[col] {
+		return fmt.Sprintf(`COALESCE(NULLIF(%[2]s.%[1]s, '{}'), NULLIF(%[3]s.%[1]s, '{}'), %[2]s.%[1]s, %[3]s.%[1]s)`, col, first, second)
+	}
+	return fmt.Sprintf(`COALESCE(%[2]s.%[1]s, %[3]s.%[1]s)`, col, first, second)
+}
+
+// listLiteral is a list value of a source record as the upsert sends it.
+func listLiteral(list []string) sql.NullString {
+	if list == nil {
+		return sql.NullString{}
+	}
+	v, err := pq.Array(list).Value()
+	s, ok := v.(string)
+	return sql.NullString{String: s, Valid: err == nil && ok}
+}
 
 // Casts of the upsert's inputs.
 const (
@@ -63,8 +89,8 @@ const (
 //	fingerprints, observed at, clipped, then one array per value column
 //	(sourceRecordValueCols).
 //
-// It returns the CTEs (sen, src, rec_in) and the INSERT apart, so the
-// caller can embed the INSERT as a data-modifying CTE. A repeat of the
+// It returns the CTEs (sen, src, rec_in, earlier_tool) and the INSERT apart,
+// so the caller can embed the INSERT as a data-modifying CTE. A repeat of the
 // source replaces each value it carries when its observation is not older
 // than the stored one; an empty value never erases. Rows are written in
 // finding id order.
@@ -84,7 +110,7 @@ func sourceRecordsUpsert(off int) (ctes, insert string) {
 		insVals += ", rec_in." + c.name + c.cast
 		sets += fmt.Sprintf(`,
 	%[1]s = CASE WHEN EXCLUDED.last_seen_at >= r.last_seen_at
-		THEN COALESCE(EXCLUDED.%[1]s, r.%[1]s) ELSE COALESCE(r.%[1]s, EXCLUDED.%[1]s) END`, c.name)
+		THEN %[2]s ELSE %[3]s END`, c.name, preferValueSQL(c.name, "EXCLUDED", "r"), preferValueSQL(c.name, "r", "EXCLUDED"))
 	}
 	channel, sensor, sender, tool, isSensor, maxPer := a(2), a(3), a(4), a(5), a(6), a(7)
 	ctes = `sen AS (
@@ -97,6 +123,7 @@ func sourceRecordsUpsert(off int) (ctes, insert string) {
 	FROM unnest(` + inArrays + `) AS i(` + inNames + `)
 	JOIN findings f ON f.tenant_id = $1 AND f.fingerprint = i.fingerprint
 )`
+	ctes += `, earlier_tool AS (` + earlierToolRecordSQL(tool) + `)`
 	insert = `INSERT INTO finding_source_records AS r (tenant_id, finding_id, channel, sensor_id, sender, tool,
 	first_seen_at, last_seen_at, clipped` + insCols + `)
 SELECT $1::uuid, rec_in.finding_id, ` + channel + `::text, src.sensor_id, src.sender, ` + tool + `::text,
@@ -265,6 +292,7 @@ func sourceRecordArgs(fps []string, byFP map[string]vulnerability.SourceRecordVa
 			nullString(v.CVSSVector), typeDetails, nullString(nid), nullString(scheme),
 			jsonOrNull(v.Interop.SourceMeta()), jsonOrNull(v.Interop.Scores), jsonOrNull(v.Interop.VulnerabilityIDs),
 			jsonOrNull(v.Interop.SourceExtra), nullString(v.Interop.LocationKey),
+			listLiteral(v.CWEIDs), listLiteral(v.OWASPIDs),
 		}
 		if len(row) != len(sourceRecordValueCols) {
 			return nil, fmt.Errorf("source records: %d values for %d columns", len(row), len(sourceRecordValueCols))
@@ -287,7 +315,7 @@ func sourceRecordArgs(fps []string, byFP map[string]vulnerability.SourceRecordVa
 func (r *FindingRepository) ListSourceRecords(ctx context.Context, tenantID, findingID shared.ID) ([]vulnerability.SourceRecord, error) {
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT s.channel, s.sensor_id::text, COALESCE(se.name, ''), s.sender, s.tool, COALESCE(s.tool_version, ''),
-			s.first_seen_at, s.last_seen_at, s.clipped, s.backfilled,
+			s.first_seen_at, s.last_seen_at, s.stale_at, s.clipped, s.backfilled,
 			(btrim(f.tool_name) <> '' AND lower(btrim(f.tool_name)) = lower(btrim(s.tool))) AS is_primary,
 			COALESCE(s.title, ''), COALESCE(s.description, ''), COALESCE(s.snippet, ''), COALESCE(s.recommendation, ''),
 			COALESCE(s.message, ''), COALESCE(s.severity, ''), s.cvss_score::float8, COALESCE(s.cvss_vector, ''),
@@ -332,15 +360,19 @@ func scanSourceRecord(rows *sql.Rows) (vulnerability.SourceRecord, error) {
 	v := &rec.Values
 	var sensorID sql.NullString
 	var score sql.NullFloat64
+	var notSeen sql.NullTime
 	var typeDetails, meta, scores, vids, extra []byte
 	var nativeID, scheme string
 	if err := rows.Scan(&rec.Channel, &sensorID, &rec.SensorName, &rec.Sender, &rec.Tool, &v.ToolVersion,
-		&rec.FirstSeenAt, &rec.LastSeenAt, &v.Truncated, &rec.Backfilled, &rec.Primary,
+		&rec.FirstSeenAt, &rec.LastSeenAt, &notSeen, &v.Truncated, &rec.Backfilled, &rec.Primary,
 		&v.Title, &v.Description, &v.Snippet, &v.Recommendation, &v.Message, &v.Severity, &score, &v.CVSSVector,
 		&typeDetails, &nativeID, &scheme, &meta, &scores, &vids, &extra, &v.Interop.LocationKey); err != nil {
 		return rec, fmt.Errorf("scan finding source record: %w", err)
 	}
 	rec.SensorID = nullIDFromString(sensorID)
+	if notSeen.Valid {
+		rec.NotSeenSince = &notSeen.Time
+	}
 	if score.Valid {
 		s := score.Float64
 		v.CVSSScore = &s
@@ -389,7 +421,8 @@ func foldLoserSourceRecords(ctx context.Context, tx *sql.Tx, tenantID, survivorI
 	sets := ""
 	for _, c := range sourceRecordValueCols {
 		sets += fmt.Sprintf(`,
-			%[1]s = CASE WHEN l.last_seen_at > s.last_seen_at THEN COALESCE(l.%[1]s, s.%[1]s) ELSE COALESCE(s.%[1]s, l.%[1]s) END`, c.name)
+			%[1]s = CASE WHEN l.last_seen_at > s.last_seen_at THEN %[2]s ELSE %[3]s END`,
+			c.name, preferValueSQL(c.name, "l", "s"), preferValueSQL(c.name, "s", "l"))
 	}
 	if _, err := tx.ExecContext(ctx, `
 		UPDATE finding_source_records s SET

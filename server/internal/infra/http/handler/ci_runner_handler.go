@@ -16,6 +16,7 @@ import (
 	"io"
 	"mime"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -43,6 +44,13 @@ type CIRunService interface {
 	UploadStatus(ctx context.Context, run *cirun.Run, uploadID shared.ID, wait time.Duration) (*cirunapp.UploadReceipt, error)
 	BaselineDiff(ctx context.Context, run *cirun.Run, fingerprints []string) (*cirunapp.BaselineDiffOutput, error)
 	Evaluate(ctx context.Context, run *cirun.Run, in cirunapp.EvaluateInput) (*cirunapp.Verdict, error)
+	PrecheckSignIn(ctx context.Context, tenantID, idToken string, hints cirun.Hints) func(context.Context) bool
+}
+
+// PrecheckSignIn is the check the exchange's rate limit asks for a sign-in
+// over its budget (cirun.Service.PrecheckSignIn).
+func (h *CIRunnerHandler) PrecheckSignIn(ctx context.Context, in middleware.CISignIn) func(context.Context) bool {
+	return h.svc.PrecheckSignIn(ctx, in.TenantID, in.IDToken, cirun.Hints{CommitSHA: in.CommitSHA, Repository: in.Repository})
 }
 
 // CIRunnerHandler serves the pipeline side of CI runs.
@@ -311,6 +319,9 @@ func (h *CIRunnerHandler) AuthenticateRun(next http.Handler) http.Handler {
 			apierror.NotFound("CI run").WriteJSON(w)
 			return
 		}
+		// A valid run token does not use up the per-address limit, which is
+		// for token guessing; the run has its own.
+		middleware.GiveBackSlot(r.Context())
 		ctx := context.WithValue(r.Context(), ciRunContextKey{}, run)
 		// The tenant-keyed rate limiters and concurrency caps read it.
 		ctx = context.WithValue(ctx, middleware.TenantIDKey, run.TenantID.String())
@@ -672,7 +683,7 @@ func (h *CIRunnerHandler) writeErr(w http.ResponseWriter, what string, err error
 		apierror.New(http.StatusRequestEntityTooLarge, "PAYLOAD_TOO_LARGE", de.Message).WriteJSON(w)
 	case errors.Is(err, cirunapp.ErrUploadsPending):
 		// The verdict waits for the run's uploads; the runner asks again.
-		w.Header().Set("Retry-After", "3")
+		w.Header().Set("Retry-After", strconv.Itoa(middleware.SpreadSeconds(3, 7)))
 		apierror.New(http.StatusServiceUnavailable, "INGEST_PENDING",
 			"The run's uploads are still being applied; ask for the verdict again shortly.").WriteJSON(w)
 	case errors.Is(err, cirunapp.ErrUploadsUnavailable), errors.Is(err, ingestqueue.ErrUnavailable):

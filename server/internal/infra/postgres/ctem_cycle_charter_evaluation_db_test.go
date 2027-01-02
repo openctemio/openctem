@@ -54,6 +54,8 @@ func TestCTEMCycleMetrics_CharterMetrics(t *testing.T) {
 		t.Fatalf("seed cycle: %v", err)
 	}
 
+	seedSnapshot(ctx, t, raw, cycleID, assetID)
+
 	insert := func(tag, class string, resolvedOff time.Duration) {
 		if _, err := raw.ExecContext(ctx,
 			`INSERT INTO findings
@@ -133,6 +135,7 @@ func TestCTEMCycleMetrics_NoBaselineSnapshot(t *testing.T) {
 	).Scan(&cycleID); err != nil {
 		t.Fatalf("seed cycle: %v", err)
 	}
+	seedSnapshot(ctx, t, raw, cycleID, seedTestAsset(ctx, t, raw, tenantID))
 	// Only a snapshot inside the window.
 	if _, err := raw.ExecContext(ctx,
 		`INSERT INTO risk_snapshots (tenant_id, snapshot_date, risk_score_avg, p0_open, p1_open)

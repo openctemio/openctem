@@ -17,6 +17,9 @@ export type RefusalGroupKind =
   | 'proof' // platform sensors (or intrusive probes) need a verified domain
   | 'platform' // only program entries cover it: platform sensors never probe it
   | 'zone' // private address outside every scan zone, or a zone without sensors
+  | 'sensorPrivate' // the zone's sensor hosts do not allow internal targets
+  | 'sensorNew' // the zone's sensors may not scan yet
+  | 'zoneChoice' // the address is in several zones
   | 'unresolved' // a name with no DNS answer: fix DNS or scan its address
   | 'entry' // the scope entry that covers it is pending, deactivated or expired
   | 'scope' // nothing in scope covers it (or not at this tier / these ports)
@@ -31,6 +34,9 @@ const KIND_OF_CODE: Record<string, RefusalGroupKind> = {
   zone_none: 'zone',
   zone_no_sensor: 'zone',
   zone_sensor_mismatch: 'zone',
+  zone_sensor_no_private: 'sensorPrivate',
+  zone_sensor_new: 'sensorNew',
+  ambiguous_zone: 'zoneChoice',
   entry_pending: 'entry',
   entry_inactive: 'entry',
   entry_expired: 'entry',
@@ -62,6 +68,9 @@ const ORDER: RefusalGroupKind[] = [
   'proof',
   'platform',
   'zone',
+  'sensorPrivate',
+  'sensorNew',
+  'zoneChoice',
   'unresolved',
   'scope',
   'ownership',

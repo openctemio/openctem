@@ -10,6 +10,7 @@ import (
 
 	evidencedom "github.com/openctemio/openctem/server/pkg/domain/evidence"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 )
 
 // forAIBatch bounds the findings of one statement: a record can hold 256 KiB.
@@ -114,6 +115,7 @@ func (r *FindingEvidenceRepository) forAIFacts(ctx context.Context, tenantID sha
 			if json.Unmarshal([]byte(ownFixed), &pkg.Fixed) != nil || len(pkg.Fixed) == 0 {
 				pkg.Fixed = catalogFixed
 			}
+			pkg.Fixed = vulnerability.MatchedRangeFix(matched, pkg.Fixed)
 			pkg.Affected = affectedRanges(affected, pkg.Name)
 			if matched != "" {
 				pkg.Affected = []string{matched}
@@ -163,6 +165,7 @@ func (r *FindingEvidenceRepository) forAIRecords(ctx context.Context, tenantID s
 		if !ok {
 			continue // the finding went in between
 		}
+		rec.Item = rec.Shown()
 		have.Items = append(have.Items, rec)
 		out[rec.FindingID] = have
 	}

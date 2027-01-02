@@ -35,18 +35,18 @@ import (
 // validating at create/update gives early feedback and blocks storing an
 // internal-targeting URL. No-op for empty credentials or non-URL providers
 // (Telegram bot token, Email SMTP config).
-func validateNotificationWebhookURL(provider integrationdom.Provider, credentials string) error {
+func validateNotificationWebhookURL(ctx context.Context, provider integrationdom.Provider, credentials string) error {
 	if credentials == "" {
 		return nil
 	}
 	switch provider {
 	case integrationdom.ProviderSlack, integrationdom.ProviderTeams, integrationdom.ProviderWebhook:
-		if _, err := httpsec.ValidateURL(credentials); err != nil {
+		if _, err := httpsec.CheckDestination(ctx, credentials, httpsec.ForClass(httpsec.ClassNotifications)); err != nil {
 			// One answer for a name that does not resolve and one that leads
 			// to an internal address: the difference would tell which names
 			// exist in the platform's network.
 			if errors.Is(err, httpsec.ErrUnresolvable) || errors.Is(err, httpsec.ErrBlockedDestination) {
-				return fmt.Errorf("%w: webhook URL rejected: the server name was not found, or its address is not public", shared.ErrValidation)
+				return fmt.Errorf("%w: webhook URL rejected: %s", shared.ErrValidation, httpsec.RefusedHostMessage)
 			}
 			return fmt.Errorf("%w: webhook URL rejected: %v", shared.ErrValidation, err)
 		}
@@ -694,6 +694,9 @@ func (s *IntegrationService) UpdateIntegration(ctx context.Context, id string, t
 		}
 		for k, v := range input.Config {
 			merged[k] = v
+		}
+		if err := requireCredentialsForCAChange(intg, intg.Config(), merged, input.Credentials); err != nil {
+			return nil, err
 		}
 		tcfg, cfgErr := scancoverage.ParseTenableConfig(merged)
 		if cfgErr != nil {
@@ -2405,7 +2408,7 @@ func (s *IntegrationService) CreateNotificationIntegration(ctx context.Context, 
 	}
 
 	// SSRF guard for URL-credential providers (Slack/Teams/webhook).
-	if err := validateNotificationWebhookURL(provider, input.Credentials); err != nil {
+	if err := validateNotificationWebhookURL(ctx, provider, input.Credentials); err != nil {
 		return nil, err
 	}
 
@@ -2667,7 +2670,7 @@ func (s *IntegrationService) UpdateNotificationIntegration(ctx context.Context, 
 	provider := intg.Provider()
 	oldHecHost := hostOf(getStringFromMap(intg.Metadata(), "hec_url"))
 	if input.Credentials != nil {
-		if err := validateNotificationWebhookURL(provider, *input.Credentials); err != nil {
+		if err := validateNotificationWebhookURL(ctx, provider, *input.Credentials); err != nil {
 			return nil, err
 		}
 	}

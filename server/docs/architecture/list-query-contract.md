@@ -99,7 +99,7 @@ the named views only; unknown keys are ignored. When counting runs past its
 | `accepted_expiring` | `status=accepted&acceptance_expires_at_lte=P30D` |
 | `closed` | `state=closed` (fixed and dispositioned) |
 | `my_team` | `state=open&related_to=my_team` (+ `&informational=false`) |
-| `my_due_soon` | `state=open&related_to=me&sla_deadline_lte=P3D` (+ `&informational=false`) |
+| `my_due_soon` | `state=open&status_not=fix_applied&related_to=me&sla_deadline_lte=P3D` (+ `&informational=false`) |
 | `my_accepted_expiring` | `status=accepted&acceptance_expires_at_lte=P30D&related_to=me` |
 | `actionable` | `state=open&priority_class=P0,P1` |
 | `known_exploited` | `state=open&is_in_kev=true` |
@@ -125,11 +125,28 @@ Fields added for the views: `pending_approval` (an approval request for the
 finding is pending), `acceptance_expires_at` (ranges; unset unless accepted)
 and the `closed` value of `state`.
 
+Field added for severity approvals: `pending_severity_change` (boolean; a lower
+severity of the finding waits for a decision,
+[finding-severity-override.md](finding-severity-override.md)). The findings list
+offers it in Add filter as "Severity change pending".
+
 Field added for reviewing decisions made alone: `decided_alone` (boolean;
 the false positive or accepted risk the finding holds was decided by one
 person: its latest approved request for that status has `single_person` or
 `self_approved`; [finding-status-lifecycle.md](finding-status-lifecycle.md#approval-levels-false-positive-and-risk-acceptance)).
 The findings list offers it in Add filter as "Decided by one person".
+
+Field added for what an AI checked: `ai_checked` (boolean; an AI application concluded something about the finding and nothing changed
+since, [ai-acts.md](../specs/ai-acts.md#what-an-ai-concluded)). `false` also holds findings whose result ended, and those
+with a reported fix that no AI looked at. Findings that stay with
+people (pentest, bug bounty, red team, incident, threat intelligence) are never checked. The findings list offers it in Add filter as
+"Checked by AI". `ai_result` (list of `real`, `false_positive`, `duplicate`, `needs_person`, `not_enough_data`, `fix_holds`, `fix_fails`)
+narrows it to what was concluded; the page offers it as "What AI concluded".
+`takes_ai_result` (boolean) is that same rule by itself: `true` leaves out the findings that stay with people. No page offers it; `left`
+of `my_work` uses it.
+At 300,000 findings with 100,000 checked, page 1 takes 1 ms for `ai_checked=true` and 55 ms for `false`, the count 54 and 65 ms; with
+every finding checked the count for `false` takes 1.9 seconds. The condition stays `EXISTS`: as `IN` that count did not end within a
+minute.
 
 Field added for whose turn it is: `turn` (any of `check`, `fix`, `approver`, `platform`; computed,
 [finding-status-lifecycle.md](finding-status-lifecycle.md#whose-turn-it-is)).

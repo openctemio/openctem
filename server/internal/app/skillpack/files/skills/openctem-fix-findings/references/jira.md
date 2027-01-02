@@ -28,4 +28,4 @@ Show the list of tickets you will change and get one yes, as `jira-tools.md` say
 
 A move of the settings file that is not offered or asks for something you do not know: keep the status, and name the move for the person.
 
-The progress is in the tickets: a ticket whose last "Written by AI:" comment says "reported as fixed" is done. Do not write it again.
+The progress is in the tickets: a ticket whose last "Written by AI:" comment says, in any language, that it is reported as fixed is done. Do not write it again.

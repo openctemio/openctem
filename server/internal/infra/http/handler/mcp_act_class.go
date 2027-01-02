@@ -1,14 +1,14 @@
 package handler
 
-// actClass says which limits a change counts against.
+// actClass says which limit of an hour a change counts against.
 type actClass int
 
 const (
-	// actOther is counted by the changes of an hour and a day.
+	// actOther can reach a target, a ticket system or the scope.
 	actOther actClass = iota
-	// actWork is work on findings that can be put back (statuses, comments,
-	// asking for an approval). A person may have thousands of findings, so it
-	// is bounded by the records of a day and the request budget only.
+	// actWork is work that stays inside: what it changes on findings can be
+	// put back (statuses, comments, asking for an approval), and a pentest
+	// draft is published by a person.
 	actWork
 )
 
@@ -20,6 +20,11 @@ const (
 	toolNameWithdrawRequest      = "withdraw_request"
 	toolNameReportFix            = "report_fix"
 	toolNameDraftPentestFinding  = "draft_pentest_finding"
+	toolNameUndoChange           = "undo_change"
+	toolNameRequestRetest        = "request_retest"
+	toolNameSaveTasks            = "save_tasks"
+	toolNameMarkDuplicate        = "mark_duplicate"
+	toolNameRequestSeverity      = "request_severity"
 )
 
 // mcpActClasses is the class of every tool that changes data, reviewed here and
@@ -31,9 +36,17 @@ var mcpActClasses = map[string]actClass{ //nolint:gochecknoglobals // the one re
 	toolNameUpdateFindings:       actWork,
 	toolNameProposeFindingStatus: actWork,
 	toolNameWithdrawRequest:      actWork,
+	toolNameUndoChange:           actWork,
+	toolNameDraftPentestFinding:  actWork,
+	// A task can be changed back, and one call groups thousands of findings.
+	toolNameSaveTasks:       actWork,
+	toolNameRequestSeverity: actWork,
 	// A fix claim queues a check that reaches the target.
-	toolNameReportFix:           actOther,
-	toolNameDraftPentestFinding: actOther,
+	toolNameReportFix: actOther,
+	// A check reaches the target.
+	toolNameRequestRetest: actOther,
+	// A merge cannot be put back.
+	toolNameMarkDuplicate: actOther,
 }
 
 func classOfAct(tool string) actClass { return mcpActClasses[tool] }

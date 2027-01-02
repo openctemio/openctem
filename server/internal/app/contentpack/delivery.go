@@ -285,7 +285,7 @@ func (d *Delivery) PlatformStable(ctx context.Context, name string) (*Pinnable, 
 // archive returns the canonical archive of a digest the organization's
 // sensors may hold; any other digest (another organization's, revoked,
 // unknown) is ErrNotFound.
-func (d *Delivery) archive(ctx context.Context, tenantID, digest string) (*dom.Archive, error) {
+func (d *Delivery) archive(ctx context.Context, tenantID, digest string) (*servedArchive, error) {
 	if err := dom.ValidateDigest(digest); err != nil {
 		return nil, fmt.Errorf("%w: %v", shared.ErrNotFound, err)
 	}
@@ -313,8 +313,34 @@ func (d *Delivery) archive(ctx context.Context, tenantID, digest string) (*dom.A
 	if err != nil {
 		return nil, fmt.Errorf("%w: stored content pack is corrupt", shared.ErrInternal)
 	}
-	d.cache.put(digest, a)
-	return a, nil
+	s := serve(a)
+	d.cache.put(digest, s)
+	return s, nil
+}
+
+// servedArchive is an archive with its files hashed once: an update asks for
+// many files of one pack, and each request must cost the file it asks for,
+// not the whole pack.
+type servedArchive struct {
+	*dom.Archive
+	index []IndexEntry
+	bySHA map[string][]byte
+}
+
+func serve(a *dom.Archive) *servedArchive {
+	s := &servedArchive{Archive: a, index: make([]IndexEntry, 0, len(a.Files)), bySHA: make(map[string][]byte, len(a.Files))}
+	for _, f := range a.Files {
+		sum := sha256.Sum256(f.Data)
+		sha := hex.EncodeToString(sum[:])
+		s.index = append(s.index, IndexEntry{Path: f.Path, SHA256: sha, Size: int64(len(f.Data))})
+		s.bySHA[sha] = f.Data
+	}
+	return s
+}
+
+func (s *servedArchive) file(sha string) ([]byte, bool) {
+	data, ok := s.bySHA[sha]
+	return data, ok
 }
 
 // Archive is a pack's canonical archive.
@@ -332,12 +358,7 @@ func (d *Delivery) Index(ctx context.Context, tenantID, digest string) ([]IndexE
 	if err != nil {
 		return nil, err
 	}
-	out := make([]IndexEntry, 0, len(a.Files))
-	for _, f := range a.Files {
-		sum := sha256.Sum256(f.Data)
-		out = append(out, IndexEntry{Path: f.Path, SHA256: hex.EncodeToString(sum[:]), Size: int64(len(f.Data))})
-	}
-	return out, nil
+	return a.index, nil
 }
 
 // File is one file of a pack, by its sha256 (lower-case hex).
@@ -346,13 +367,11 @@ func (d *Delivery) File(ctx context.Context, tenantID, digest, sha string) ([]by
 	if err != nil {
 		return nil, err
 	}
-	for _, f := range a.Files {
-		sum := sha256.Sum256(f.Data)
-		if hex.EncodeToString(sum[:]) == sha {
-			return f.Data, nil
-		}
+	data, ok := a.file(sha)
+	if !ok {
+		return nil, shared.ErrNotFound
 	}
-	return nil, shared.ErrNotFound
+	return data, nil
 }
 
 // archiveCache keeps the most recently served archives (a delta fetch asks
@@ -362,14 +381,14 @@ type archiveCache struct {
 	budget int64
 	used   int64
 	order  []string
-	items  map[string]*dom.Archive
+	items  map[string]*servedArchive
 }
 
 func newArchiveCache(budget int64) *archiveCache {
-	return &archiveCache{budget: budget, items: map[string]*dom.Archive{}}
+	return &archiveCache{budget: budget, items: map[string]*servedArchive{}}
 }
 
-func (c *archiveCache) get(digest string) *dom.Archive {
+func (c *archiveCache) get(digest string) *servedArchive {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	a := c.items[digest]
@@ -389,7 +408,7 @@ func (c *archiveCache) touch(digest string) {
 	c.order = append(c.order, digest)
 }
 
-func (c *archiveCache) put(digest string, a *dom.Archive) {
+func (c *archiveCache) put(digest string, a *servedArchive) {
 	size := 2 * a.Size() // the canonical bytes and the parsed files
 	if size > c.budget {
 		return

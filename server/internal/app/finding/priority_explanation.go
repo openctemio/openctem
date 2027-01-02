@@ -149,11 +149,14 @@ func (s *PriorityClassificationService) ExplainFinding(ctx context.Context, tena
 	// Compensating-control reduction (same as the live classify path — shared
 	// helper, so the explanation cannot drift from what ClassifyFinding does).
 	s.applyControlProtection(ctx, tenantID, f.AssetID(), &pctx)
+	allowControlLowering(&pctx, f, pctx.IsProtected && s.controlsMayLower(ctx, tenantID))
 
 	// Evaluate override rules first, then fall back to the default classifier —
 	// identical precedence to ClassifyFinding, but read-only.
 	classification, ruleName := s.classifyWithRules(ctx, tenantID, pctx)
 	classification.Reason = explainReason(classification, pctx, critReason)
+	// Compare what would be stored: a capped version match is not stale.
+	classification = vulnerability.CapVersionMatch(f, classification)
 
 	exp := &PriorityExplanation{
 		FindingID:      findingID.String(),

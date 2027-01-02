@@ -19,6 +19,12 @@ through the `/api/v1/state-history/*` endpoints.
 | Exposure changes | `/exposure-changes` | every `exposure_changed` / `internet_exposure_changed` | same |
 | Shadow IT | `/shadow-it` | `appeared` rows of assets currently in scope `shadow` | derived (asset scope) |
 
+A change of the status by a person writes `status_changed` (field `status`, old and new value) for every asset it changes,
+the same for one asset and for many (`POST /assets/{id}/activate|deactivate|archive`, `POST /assets/bulk/status`): who did it,
+the reason if they gave one, and `via` when an AI agent or an API key did it. The entry is written in the same statement as the
+change (`AssetRepository.BulkUpdateStatus`), so neither exists without the other
+([spec](../specs/asset-status-history.md)).
+
 All five share one parameter set: `from`/`to` (or legacy `since`), `limit`/
 `offset` with a real `total`, and `internet_facing=true|false` (asset is
 currently `is_internet_accessible` or exposure `public`). Each row carries the
@@ -63,19 +69,24 @@ nothing.
 newly created assets, and existing assets a re-scan turned internet-facing. It
 keeps the internet-facing ones and emits, per tenant:
 
-- an in-app notification (`asset_discovered`, audience: whole tenant), and
+- an in-app notification (`asset_discovered`) that follows what each reader
+  may see ([notification system](./notification-system.md#asset-discovery-notices)),
+- notices to the people and teams who own the assets, and
 - an outbox event `new_asset`, delivered to the tenant's notification
   integrations (Slack, Teams, email, webhook, Splunk HEC) that enabled it.
   `new_asset` is exempt from the per-integration severity filter: its severity
   is a fixed label, not a finding severity.
 
-Throttle, per tenant: the first discovery notifies immediately and opens a
-15-minute window; everything arriving during the window is buffered
-(deduplicated by asset id, at most 10 named, all counted) and sent as one
-summary when the window closes, which opens the next window. An empty window
-returns the tenant to idle. A recon run that creates 5,000 assets across 200
-batches therefore produces two notifications, not 5,000.
+Throttle, per tenant: the ingest callbacks only add the assets to a queue in
+the database (`new_asset_pending`, one row per asset). Every server copy sweeps
+the queue; a tenant is due when no window is open and its oldest row is 30
+seconds old (so that the ingest has attributed the asset first). One copy claims
+the tenant's window row (`new_asset_windows`, `FOR UPDATE SKIP LOCKED`), sends
+one notice for everything settled, removes those rows and opens a 15-minute
+window. A recon run that creates 5,000 assets across 200 batches therefore
+produces a few notices, not 5,000.
 
-Limits, by design: state is in memory per API process (N replicas can send up
-to N per window), and a buffered summary is flushed on graceful shutdown but
-lost on a hard kill. The state history above is the durable record either way.
+The queue and the window survive a restart, and several copies send one notice.
+A failed in-app write leaves the rows queued for the next sweep. A copy that
+dies between sending and committing can send the same notice twice. A deleted
+or rejected asset is dropped from the queue without being named.

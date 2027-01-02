@@ -66,8 +66,11 @@ import { FindingTurnLine } from './finding-turn'
 import { FindingWhyItMatters } from './detail/finding-why-it-matters'
 import { FindingApprovalBand } from './detail/finding-approval-band'
 import { FindingDecisionReviewBand } from './detail/finding-decision-review-band'
+import { FindingCloseBand } from './detail/finding-close-band'
 import { FindingKeptOpenBand } from './detail/finding-kept-open-band'
+import { FindingNotSeenBand } from './detail/finding-not-seen-band'
 import { FindingOutOfScopeBand } from './detail/finding-out-of-scope-band'
+import { FindingHeldBand } from './detail/finding-held-band'
 import { FindingFixCard } from './detail/finding-fix-card'
 import { FindingTaskBand } from '@/features/remediation-hub/components/finding-task-band'
 import { FindingAssetName } from './detail/finding-asset-name'
@@ -437,9 +440,12 @@ export function FindingDetailDrawer({
               </nav>
             )}
             <FindingOutOfScopeBand finding={detail} />
+            <FindingHeldBand finding={detail} />
             <FindingApprovalBand findingId={detail.id} />
             <FindingDecisionReviewBand findingId={detail.id} />
+            <FindingCloseBand findingId={detail.id} status={detail.status} />
             <FindingKeptOpenBand findingId={detail.id} />
+            <FindingNotSeenBand finding={detail} />
             <FindingAssetLiveness assetId={asset?.id} />
             <FindingWhyItMatters finding={detail} compact />
             {!taskNav && <FindingTaskBand findingId={detail.id} />}

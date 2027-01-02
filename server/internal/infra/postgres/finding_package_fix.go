@@ -28,7 +28,8 @@ func (r *FindingRepository) ListPackageFixSiblings(ctx context.Context, tenantID
 	}
 	const query = `
 		SELECT f.id, COALESCE(f.title, ''), f.severity, COALESCE(f.cve_id, ''),
-			COALESCE(f.metadata->'fixed_versions', '[]'::jsonb), COALESCE(v.fixed_versions, '{}')
+			COALESCE(f.metadata->'fixed_versions', '[]'::jsonb), COALESCE(v.fixed_versions, '{}'),
+			COALESCE(f.metadata->'version_match'->>'range', '')
 		FROM findings f
 		LEFT JOIN vulnerabilities v ON v.id = f.vulnerability_id
 		WHERE f.tenant_id = $1 AND f.asset_id = $2 AND f.component_id = $3
@@ -47,12 +48,13 @@ func (r *FindingRepository) ListPackageFixSiblings(ctx context.Context, tenantID
 		var s vulnerability.PackageFixSibling
 		var own []byte
 		var catalog []string
-		if err := rows.Scan(&s.ID, &s.Title, &s.Severity, &s.CVEID, &own, pq.Array(&catalog)); err != nil {
+		var matched string
+		if err := rows.Scan(&s.ID, shown(&s.Title), &s.Severity, &s.CVEID, &own, pq.Array(&catalog), &matched); err != nil {
 			return nil, fmt.Errorf("scan package fix sibling: %w", err)
 		}
 		var ownList []string
 		_ = json.Unmarshal(own, &ownList) // not a string list: no scanner copy
-		s.Fixed = vulnerability.KnownFixes("", "", ownList, catalog, "")
+		s.Fixed = vulnerability.MergeListedFixes(matched, ownList, catalog)
 		out = append(out, s)
 	}
 	if err := rows.Err(); err != nil {

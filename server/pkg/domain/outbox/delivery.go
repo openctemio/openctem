@@ -126,6 +126,19 @@ func (d *ChannelDelivery) RecordFailure(now time.Time, errMsg string) {
 	d.NextAttemptAt = &next
 }
 
+// HeldRetry is the wait before a send that is on hold is looked at again.
+const HeldRetry = 5 * time.Minute
+
+// Postpone leaves the delivery pending without counting an attempt: nothing
+// was sent because the platform holds its outbound connections.
+func (d *ChannelDelivery) Postpone(now time.Time, reason string) {
+	next := now.Add(HeldRetry)
+	d.Status = DeliveryPending
+	d.LastAttemptAt = &now
+	d.NextAttemptAt = &next
+	d.LastError = truncateError(reason)
+}
+
 // Abandon ends the channel's delivery without another attempt (the channel
 // may no longer receive the event). It does not count as an attempt.
 func (d *ChannelDelivery) Abandon(now time.Time, reason string) {

@@ -110,7 +110,7 @@ already refuses tenant-less sensors on v2.
 | Request bodies (control plane) | `Content-Type: application/json` or absent; anything else is `415 unsupported-media-type` with `Accept: application/json`. Lenient decode: unknown members ignored; malformed JSON `400 invalid-request`. Max 1 MiB (`413 content-too-large`), except `complete` (4 MiB) and the fingerprint queries (8 MiB, for 50,000 fingerprints). |
 | Responses | `Content-Type: application/json` on success, `application/problem+json` on error; always `OpenCTEM-Protocol: 2`. Clients must ignore unknown members. Timestamps RFC 3339 UTC. Ids lower-case UUID strings. |
 | `User-Agent` | `openctem-sdk-go/<sdk version> (<binary>/<version>)` from sdk-go `pkg/useragent`; recorded (§5.3), never trusted. |
-| Rate limits | Per sensor, on top of the per-tenant ingest budget: reads (`hello`, `commands` poll, `suppressions`) 5/s burst 20; writes (everything else) 10/s burst 20 (the existing v2 limiters). `429 rate-limited` + `Retry-After`. |
+| Rate limits | Per sensor, on top of the per-tenant ingest budget: reads (`hello`, `commands` poll, `suppressions`) 5/s burst 20; writes (everything else) 10/s burst 20 (the existing v2 limiters). Content reads have a budget of their own (`docs/architecture/content-packs.md`, "Delivery to sensors"). `429 rate-limited` + `Retry-After`. |
 | Retry rule (client) | Retry `429`, `500`, `502`, `503`, `504` and network errors with exponential backoff + jitter, honouring `Retry-After`; never retry another `4xx`. Every v2 request is safe to retry under this rule (§4.10). |
 
 ### 4.2 `GET /hello`

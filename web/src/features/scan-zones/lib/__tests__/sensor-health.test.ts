@@ -12,6 +12,9 @@ describe('scan zone sensor health', () => {
     expect(isSensorHealthy({ status: 'active', health: 'stale' })).toBe(false)
     expect(isSensorHealthy({ status: 'active', health: 'offline' })).toBe(false)
     expect(isSensorHealthy({ status: 'disabled', health: 'online' })).toBe(false)
+    expect(
+      isSensorHealthy({ status: 'active', health: 'online', paused_at: '2026-10-31T11:00:00Z' })
+    ).toBe(false)
   })
 
   it('prefers the API state over the stored health', () => {

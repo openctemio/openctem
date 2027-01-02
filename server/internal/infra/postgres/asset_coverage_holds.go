@@ -123,7 +123,8 @@ func (r *AssetCoverageRepository) FleetFingerprint(ctx context.Context, tenantID
 		SELECT md5(concat_ws('|',
 		  (SELECT string_agg(concat_ws(',', s.id, s.status, s.effective_tools::text, s.effective_capabilities::text,
 		                               s.reported_local_policy->>'state', s.reported_local_policy->>'digest',
-		                               s.reported_local_policy->>'kill_switch', s.accepts_unzoned_jobs, g.version),
+		                               s.reported_local_policy->>'kill_switch', s.accepts_unzoned_jobs, g.version,
+		                               `+sensorNotPausedSQL("s")+`),
 		                     ';' ORDER BY s.id)
 		     FROM sensors s
 		     LEFT JOIN sensor_grants g ON g.tenant_id = s.tenant_id AND g.sensor_id = s.id
@@ -131,7 +132,7 @@ func (r *AssetCoverageRepository) FleetFingerprint(ctx context.Context, tenantID
 		  (SELECT string_agg(z.zone_id::text || ':' || z.sensor_id::text, ';' ORDER BY z.zone_id, z.sensor_id)
 		     FROM scan_zone_sensors z WHERE z.tenant_id = $1),
 		  (SELECT COALESCE(t.shared_sensors_access, '') FROM tenants t WHERE t.id = $1),
-		  (SELECT string_agg(concat_ws(',', s.id, s.status, s.effective_tools::text), ';' ORDER BY s.id)
+		  (SELECT string_agg(concat_ws(',', s.id, s.status, s.effective_tools::text, `+sensorNotPausedSQL("s")+`), ';' ORDER BY s.id)
 		     FROM sensors s WHERE s.scope = 'instance')))`, tenantID.String()).Scan(&fp)
 	if err != nil {
 		return "", fmt.Errorf("fleet fingerprint: %w", err)

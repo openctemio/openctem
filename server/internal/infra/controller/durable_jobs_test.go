@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/openctemio/openctem/server/internal/infra/jobs"
+	"github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/durablejob"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
@@ -117,4 +119,26 @@ func TestDurableJobsController_WaitingIsNeverGivenUp(t *testing.T) {
 	if len(store.buried) != 0 || !store.retried[j.ID].Equal(now.Add(durableJobMaxBackoff)) {
 		t.Fatalf("buried %v, retried %v", store.buried, store.retried)
 	}
+}
+
+// A waiting audit entry is tried for ever, and the writer goes on until none
+// is due.
+func TestAuditEntryJob_NeverGivenUp(t *testing.T) {
+	old := claimed(durablejob.KindAuditEntry, 500)
+	store := &fakeDurableStore{due: []durablejob.Claimed{old}, retried: map[shared.ID]time.Time{}, buried: map[shared.ID]string{}}
+	now := time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC)
+	c := NewAuditEntriesController(store, jobs.AuditEntryHandler(refusingWriter{}, logger.NewNop()), 0, logger.NewNop())
+	c.now = func() time.Time { return now }
+	if _, err := c.Reconcile(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if len(store.buried) != 0 || !store.retried[old.ID].Equal(now.Add(durablejob.MaxDelay)) {
+		t.Fatalf("buried %v, retried %v: want another try within the hour", store.buried, store.retried)
+	}
+}
+
+type refusingWriter struct{}
+
+func (refusingWriter) CreateOnce(context.Context, *audit.AuditLog) error {
+	return errors.New("the database does not answer")
 }

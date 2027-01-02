@@ -28,6 +28,7 @@ vi.mock('@/features/scope-letters', async (orig) => ({
         valid_from: '2026-10-01',
         valid_until: '2026-12-31',
         in_effect: true,
+        entry_count: 3,
         file_sha256: 'a'.repeat(64),
         created_at: '2026-10-01T00:00:00Z',
       },
@@ -46,7 +47,7 @@ describe('Authorization letters on a phone', () => {
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 })
     try {
       render(<ScopeLettersPage />)
-      expect(screen.getByRole('table', { hidden: true }).closest('.rounded-md.border')).toHaveClass(
+      expect(screen.getByRole('table', { hidden: true }).closest('.rounded-lg.border')).toHaveClass(
         'hidden'
       )
       // The issuer is the card's subtitle (its value, no label); the validity
@@ -69,6 +70,7 @@ describe('Authorization letters revoke', () => {
     expect(revokeLetter).not.toHaveBeenCalled()
     const dialog = await screen.findByRole('alertdialog')
     expect(dialog).toHaveTextContent('Revoke the letter "Q4 pentest authorization"?')
+    expect(dialog).toHaveTextContent('Scope entries that stop now: 3')
     const confirm = within(dialog).getByRole('button', { name: 'Revoke letter' })
     // A revoked letter cannot be reinstated, so its title is typed first.
     expect(confirm).toBeDisabled()

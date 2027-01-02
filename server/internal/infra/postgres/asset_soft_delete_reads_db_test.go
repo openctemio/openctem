@@ -118,7 +118,7 @@ func TestAssetSoftDelete_InvisibleToSearchGraphGroupsIngestAndExposures(t *testi
 	if avg, err := repo.GetAverageRiskScore(ctx, tenant, nil, nil); err != nil || avg != 10 {
 		t.Errorf("average risk = %v, %v; want 10 (the live asset only)", avg, err)
 	}
-	if n, err := repo.BulkUpdateStatus(ctx, tenant, []shared.ID{victim, keep}, asset.StatusArchived); err != nil || n != 1 {
+	if n, err := repo.BulkUpdateStatus(ctx, tenant, []shared.ID{victim, keep}, asset.StatusArchived, asset.StatusChangeRecord{}); err != nil || n != 1 {
 		t.Errorf("BulkUpdateStatus = %d, %v; want only the live asset updated", n, err)
 	}
 

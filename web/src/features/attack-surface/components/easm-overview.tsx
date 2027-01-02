@@ -11,7 +11,7 @@
 import { useSettleSignal } from '@/features/shared/components/settle-group'
 import { useState } from 'react'
 import Link from '@/components/link'
-import { Globe, Settings2, ShieldCheck } from 'lucide-react'
+import { ArrowRight, Globe, Settings2, ShieldCheck } from 'lucide-react'
 import { useTranslation } from '@/context/i18n-provider'
 import { Button } from '@/components/ui/button'
 import { safeHref } from '@/lib/safe-href'
@@ -77,11 +77,17 @@ export const TITLE_LINK_HEADER_CLASS =
 export const EASM_REVIEW_HREF = '/attack-surface/review'
 
 /**
+ * The exposure list behind the overview's figures: the same set of types and
+ * assets (`surface`), whatever the asset's monitoring state.
+ */
+export const EASM_EXPOSURES_HREF = '/attack-surface/exposures?surface=true&monitoring=all'
+
+/**
  * The exposure list narrowed to one issue of the "Fix first" list: every
  * asset the issue is open on (the overview row names only the latest).
  */
 export function riskGroupHref(title: string | undefined): string {
-  return `/exposures?q=${encodeURIComponent(title ?? '')}`
+  return `${EASM_EXPOSURES_HREF}&q=${encodeURIComponent(title ?? '')}`
 }
 
 /** The API's severity string as a known severity (unknown → info). */
@@ -95,7 +101,9 @@ type T = (key: string, fallback?: string, vars?: Record<string, string | number>
 export function exposureTypeLabel(type: string, t?: T): string {
   const known = EXPOSURE_TYPE_LABEL[type]
   if (known) return t ? t(known[0], known[1]) : known[1]
-  return EVENT_TYPE_CONFIG[type as ExposureEventType]?.label ?? type.replace(/_/g, ' ')
+  const label = EVENT_TYPE_CONFIG[type as ExposureEventType]?.label
+  if (!label) return type.replace(/_/g, ' ')
+  return t ? t(`exposures.eventType.${type}`, label) : label
 }
 
 /** Open external exposures, most severe first, each with the asset it is on. */
@@ -104,6 +112,8 @@ export function EASMTopRisks() {
   const { summary, isLoading, error, mutate } = useEASMSummary()
   useSettleSignal(isLoading)
   const risks = summary?.top_risks ?? []
+  // Open exposures the figures leave out until their asset is confirmed.
+  const waitingReview = summary?.exposures?.waiting_review ?? 0
 
   return (
     <Card className="lg:col-span-2" data-testid="easm-fix-first">
@@ -117,7 +127,9 @@ export function EASMTopRisks() {
           <Button size="sm" variant="outline" asChild>
             {/* No count here: the list it opens holds every exposure, not only
                 the external ones this card counts, so a number would disagree. */}
-            <Link href="/exposures">{t('easmReview.overview.allExposures', 'All exposures')}</Link>
+            <Link href={EASM_EXPOSURES_HREF}>
+              {t('easmReview.overview.allExposures', 'All exposures')}
+            </Link>
           </Button>
         </CardAction>
         <CardDescription className="col-span-2">
@@ -176,7 +188,7 @@ export function EASMTopRisks() {
                         open in the exposure list, narrowed to this issue. */}
                     {(r.assets ?? 0) > 1 && (
                       <Link
-                        href={safeHref(riskGroupHref(r.title)) ?? '/exposures'}
+                        href={safeHref(riskGroupHref(r.title)) ?? EASM_EXPOSURES_HREF}
                         className="shrink-0 text-primary hover:underline"
                         data-testid="easm-risk-more"
                       >
@@ -197,6 +209,21 @@ export function EASMTopRisks() {
               </li>
             ))}
           </ul>
+        )}
+        {!error && waitingReview > 0 && (
+          <p className="pt-3 text-sm" data-testid="easm-waiting-review">
+            <Link
+              href={EASM_REVIEW_HREF}
+              className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+            >
+              {t(
+                'easmReview.overview.waitingReview',
+                '{count, plural, one {# more exposure on assets waiting for review} other {# more exposures on assets waiting for review}}',
+                { count: waitingReview }
+              )}
+              <ArrowRight className="size-4 shrink-0 rtl:rotate-180" aria-hidden />
+            </Link>
+          </p>
         )}
       </CardContent>
     </Card>

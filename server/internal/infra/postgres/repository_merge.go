@@ -362,6 +362,11 @@ func (r *RepositoryMergeRepository) keepStrictestPolicy(ctx context.Context, tx 
 }
 
 func (r *RepositoryMergeRepository) mergeGroup(ctx context.Context, tenantID shared.ID, g RepositoryMergeGroup) error {
+	return retryWriteConflict(ctx, func() error { return r.mergeGroupOnce(ctx, tenantID, g) })
+}
+
+// mergeGroupOnce is one run of mergeGroup.
+func (r *RepositoryMergeRepository) mergeGroupOnce(ctx context.Context, tenantID shared.ID, g RepositoryMergeGroup) error {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err

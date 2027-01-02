@@ -32,8 +32,11 @@ import (
 	"github.com/openctemio/ctis/v2"
 
 	"github.com/openctemio/openctem/server/internal/infra/controller"
+	"github.com/openctemio/openctem/server/internal/infra/jobs"
+	"github.com/openctemio/openctem/server/internal/infra/postgres"
 	"github.com/openctemio/openctem/server/pkg/domain/cirun"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
 func loadEnv(k string, d int) int {
@@ -182,6 +185,21 @@ func TestIngestLoad(t *testing.T) {
 		tenants = append(tenants, r.newTenant())
 	}
 	deadlocksBefore := h.deadlocks()
+	// The writer of the audit entries runs beside the ingest, as in the server.
+	entries := controller.NewAuditEntriesController(postgres.NewDurableJobRepository(r.db),
+		jobs.AuditEntryHandler(postgres.NewAuditRepository(r.db), logger.NewNop()), 0, logger.NewNop())
+	writeCtx, stopWriting := context.WithCancel(ctx)
+	writing := make(chan struct{})
+	go func() {
+		defer close(writing)
+		for writeCtx.Err() == nil {
+			_, _ = entries.Reconcile(writeCtx)
+			select {
+			case <-writeCtx.Done():
+			case <-time.After(entries.Interval()):
+			}
+		}
+	}()
 
 	// --- T1: concurrent uploads, half of the findings already known ---
 	conc, nf := loadEnv("LOAD_CONC", 50), loadEnv("LOAD_FINDINGS", 1000)
@@ -267,7 +285,12 @@ func TestIngestLoad(t *testing.T) {
 	waiting := h.count(`SELECT count(*) FROM ingest_jobs WHERE status = 'pending' AND lane = 2`)
 	stop()
 	<-drainDone
+	// The stop left intakes unfinished, as a stopped server does. Their lease
+	// ends now, not in half an hour: they run again.
+	stopped := h.count(`WITH again AS (UPDATE ingest_jobs SET locked_at = locked_at - interval '1 hour'
+		WHERE status = 'processing' RETURNING 1) SELECT count(*) FROM again`)
 	h.drain(ctx)
+	h.record("T4 stopped midway, run again", "reported", strconv.Itoa(stopped), true)
 	h.record("T4 urgent report applied while bulk waits", "< 15s", fmt.Sprintf("%s (%d bulk jobs still waiting)", urgentLatency.Round(time.Millisecond), waiting),
 		urgentLatency < 15*time.Second)
 
@@ -293,6 +316,21 @@ func TestIngestLoad(t *testing.T) {
 	h.record("T3 uploads refused or failed", "0", fmt.Sprintf("%d refused, %d failed of %d", refused, deadSame, same), refused == 0 && deadSame == 0)
 	h.record("T3 one finding per fingerprint", strconv.Itoa(sameN), strconv.Itoa(matrixFindings), matrixFindings == sameN)
 	h.record("T3 runs with a lost sighting", "0", fmt.Sprintf("%d of %d", short, same), short == 0)
+
+	stopWriting()
+	<-writing
+	left := h.count(`SELECT count(*) FROM durable_jobs WHERE kind = 'audit_entry'`)
+	t0 = time.Now()
+	if _, err := entries.Reconcile(ctx); err != nil {
+		t.Error(err)
+	}
+	h.record("Audit entries waiting at the end", "reported", fmt.Sprintf("%d, written in %s", left, time.Since(t0).Round(time.Millisecond)), true)
+	// Every upload here has a CI run of its own, which its entry names.
+	intakes := h.count(`SELECT count(*) FROM ingest_jobs WHERE kind = 'ci_results'`)
+	missing := h.count(`SELECT count(*) FROM ingest_jobs j WHERE j.kind = 'ci_results' AND NOT EXISTS (SELECT 1 FROM audit_logs l
+		WHERE l.tenant_id = j.tenant_id AND l.action = 'ingest.completed' AND right(l.metadata->>'sensor_name', 36) = j.source_ref)`)
+	written := h.count(`SELECT count(*) FROM audit_logs WHERE action = 'ingest.completed' AND tenant_id IN (SELECT tenant_id FROM ingest_jobs WHERE kind = 'ci_results')`)
+	h.record("Intakes with exactly one entry", strconv.Itoa(intakes), fmt.Sprintf("%d entries, %d intakes without", written, missing), missing == 0 && written == intakes)
 
 	deadlocks := h.deadlocks() - deadlocksBefore
 	h.record("Deadlocks (retried, never surfaced)", "reported; 0 failed jobs", strconv.Itoa(deadlocks), true)

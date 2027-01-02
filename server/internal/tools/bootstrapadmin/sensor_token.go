@@ -19,13 +19,17 @@ package bootstrapadmin
 //	# public key read on this host (never from the API)
 //	  bootstrap-admin sensor-token -feed-relay -print-run-command \
 //	    -api-url https://ctem.example.com -signer-pub "$(signer pubkey)" \
-//	    -image ghcr.io/openctemio/sensor:v0.42.1-relay
+//	    -image ghcr.io/openctemio/sensor:<version>-relay
 //
 // -feed-relay records the token as a relay token: the sensor that enrolls
 // with it is designated as a feed relay once it reports feed.relay@1, while
 // fewer than three are designated (past that it is enrolled, not
 // designated, and the console says so). A new installation (feed delivery
 // never set) starts in relay mode; an existing one keeps its mode.
+//
+// -position says where the sensor stands (docs/architecture/sensors.md). The
+// bundled sensor runs next to the platform, so it is registered as inside
+// unless told otherwise; a feed relay and a token for another host are not.
 //
 // It needs DATABASE_URL (or DB_*) and the API's APP_ENCRYPTION_KEY (and
 // SENSOR_KEY_PEPPER when the API sets one): the token is stored as the keyed
@@ -47,11 +51,23 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/feedrelay"
 	sensorapp "github.com/openctemio/openctem/server/internal/app/sensor"
 	"github.com/openctemio/openctem/server/internal/app/sensorpairing"
+	"github.com/openctemio/openctem/server/internal/app/vulnfeed"
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
 	"github.com/openctemio/openctem/server/pkg/domain/admin"
+	sensordom "github.com/openctemio/openctem/server/pkg/domain/sensor"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/threatintel"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
+
+// tokenPosition is the position the token gives its sensor: the one asked
+// for, else inside for the sensor the install ships next to the platform.
+func tokenPosition(asked string, bundled bool) sensordom.Position {
+	if asked == "" && bundled {
+		return sensordom.PositionInside
+	}
+	return sensordom.Position(asked)
+}
 
 func runSensorToken(args []string) int {
 	fs := flag.NewFlagSet("sensor-token", flag.ContinueOnError)
@@ -61,6 +77,7 @@ func runSensorToken(args []string) int {
 	reason := fs.String("reason", "bundled sensor of the install", "Why the token is issued (audited)")
 	ttl := fs.Duration("ttl", time.Hour, "Lifetime, 5m to 1h")
 	feedRelay := fs.Bool("feed-relay", false, "A feed relay sensor: designated as a relay when it enrolls (one to three); a new install (feed delivery never set) starts in relay mode")
+	position := fs.String("position", "", "Where the sensor stands: inside (the network it scans) or outside (on the internet). Default: inside for the bundled sensor (-from-env without -feed-relay), else not set")
 	printRun := fs.Bool("print-run-command", false, "With -feed-relay: print the command to paste on the relay host instead of the bare token")
 	apiURL := fs.String("api-url", "", "With -print-run-command: the platform URL sensors reach (default: APP_URL)")
 	signerPub := fs.String("signer-pub", "", "With -print-run-command: the job signer's public key (base64, from `openctem-signer pubkey`)")
@@ -119,7 +136,8 @@ func runSensorToken(args []string) int {
 		return 1
 	}
 	svc.SetAdminAudit(postgres.NewAuditLogRepository(pdb))
-	in := sensorpairing.IssueInstanceTokenInput{Name: *name, Reason: *reason, TTL: *ttl}
+	in := sensorpairing.IssueInstanceTokenInput{Name: *name, Reason: *reason, TTL: *ttl,
+		Position: tokenPosition(*position, *fromEnv != "" && !*feedRelay)}
 
 	if token != "" {
 		out, err := svc.RegisterInstanceToken(ctx, token, in)
@@ -169,11 +187,17 @@ func runSensorToken(args []string) int {
 // registerRelay records the token as a relay token: its sensor is
 // designated as a feed relay when it enrolls (the API's feed relay
 // controller does it, with a critical audit row). A new installation (feed
-// delivery never set) starts in relay mode; an existing one keeps its mode.
+// delivery never set, the vulnerability feed never delivered) starts in
+// relay mode; an existing one keeps its mode.
 // Both writes are audited (actor "bootstrap").
 func registerRelay(ctx context.Context, pdb *postgres.DB, out *sensorpairing.IssuedInstanceToken, reason string) int {
+	delivered, err := feedDelivered(ctx, postgres.NewThreatIntelRepository(pdb).SyncStatus())
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "sensor-token: feed delivery: %v\n", err)
+		return 1
+	}
 	seeded, err := feedrelay.RegisterRelayToken(ctx, postgres.NewPlatformSettingRepository(pdb),
-		feedrelay.RelayToken{ID: out.ID.String(), ExpiresAt: out.ExpiresAt, Reason: reason}, time.Now().UTC())
+		feedrelay.RelayToken{ID: out.ID.String(), ExpiresAt: out.ExpiresAt, Reason: reason}, delivered, time.Now().UTC())
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "sensor-token: feed delivery: %v\n", err)
 		return 1
@@ -196,6 +220,19 @@ func registerRelay(ctx context.Context, pdb *postgres.DB, out *sensorpairing.Iss
 	}
 	fmt.Fprintln(os.Stderr, "Feed delivery: the relay sensor is designated once it enrolls (at most three relays); the feed delivery mode is unchanged.")
 	return 0
+}
+
+// feedDelivered reports whether the vulnerability feed was ever imported.
+func feedDelivered(ctx context.Context, status threatintel.SyncStatusRepository) (bool, error) {
+	st, err := status.GetBySource(ctx, vulnfeed.SourceName)
+	if errors.Is(err, threatintel.ErrSyncStatusNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	at, _ := st.Metadata()[threatintel.MetaLastSuccessAt].(string)
+	return at != "", nil
 }
 
 // relayRunInput checks the -print-run-command flags before anything is

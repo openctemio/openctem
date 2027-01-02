@@ -5,7 +5,7 @@ package postgres
 // file's tool) closes the open findings of that scope it did not report.
 // The candidates are the same as a covered scan's: not a human source, not
 // a leaked secret (its absence does not revoke it), not a branch occurrence,
-// last seen by the same tool. Every statement is scoped by tenant_id.
+// that the tool still sees (finding_several_tools.go). Every statement is scoped by tenant_id.
 
 import (
 	"context"
@@ -15,6 +15,9 @@ import (
 
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
+
+// sawLast3 is true when tool $3 saw the finding last.
+const sawLast3 = "COALESCE(f.last_seen_tool, f.tool_name) = $3"
 
 // importCoverageScope is the WHERE clause of a full-coverage upload's scope
 // ($1 tenant, $2 assets, $3 tool, $4 the upload's receipt id): what it may
@@ -27,7 +30,7 @@ var importCoverageScope = importOpenScope + `
 var importOpenScope = `
 	f.tenant_id = $1
 	AND f.asset_id = ANY($2::uuid[])
-	AND COALESCE(f.last_seen_tool, f.tool_name) = $3
+	AND ` + toolSeesSQL("f", sawLast3, "$3::text") + `
 	AND f.branch_id IS NULL
 	AND f.status IN ` + stillOpenSQL + `
 	AND f.source NOT IN ` + coverageProtectedSources
@@ -42,17 +45,21 @@ var importNotReportedSQL = `COALESCE(f.scan_id, '') <> $4 AND NOT ` + receiptSee
 // importCloseableSQL is true for a finding an upload may close by absence:
 // not critical and not in the known-exploited list (those need a person's
 // verification), and whose latest sighting (the newest action row of any
-// receipt, the 90 days the actions are kept) came from an upload. A finding
+// receipt, the 90 days the actions are kept; of a finding another tool saw
+// last, this tool's latest sighting) came from an upload. A finding
 // last sighted by a platform sensor or a scan is never overruled by a file.
 // Never NULL: a finding without a type or without a sighting left is not
 // closeable, and the reads scan the result into a bool. The secret guard is
 // repeated here for the type.
 var importCloseableSQL = `COALESCE(NOT ` + secretFindingSQL("f") + `
 	AND f.severity <> 'critical' AND NOT COALESCE(f.is_in_kev, false)
-	AND (SELECT ir.source_kind FROM finding_ingest_actions fia
+	AND CASE WHEN ` + sawLast3 + ` THEN (SELECT ir.source_kind FROM finding_ingest_actions fia
 		JOIN ingest_receipts ir ON ir.id = fia.receipt_id AND ir.tenant_id = fia.tenant_id
 		WHERE fia.finding_id = f.id AND fia.tenant_id = f.tenant_id
-		ORDER BY fia.created_at DESC LIMIT 1) = 'upload', false)`
+		ORDER BY fia.created_at DESC LIMIT 1)
+	ELSE (SELECT us.channel FROM finding_sightings us
+		WHERE us.finding_id = f.id AND us.tenant_id = f.tenant_id AND us.tool = $3
+		ORDER BY us.last_seen_at DESC LIMIT 1) END = 'upload', false)`
 
 // ImportCoverageCandidates returns the open findings of the scope the upload
 // (receiptID) did not report, and how many open findings the scope has (the
@@ -111,6 +118,7 @@ func (r *FindingRepository) ResolveImportCoverage(ctx context.Context, tenantID 
 			AND `+importNotReportedSQL+`
 			AND NOT `+secretFindingSQL("f")+`
 			AND `+importCloseableSQL+`
+			AND NOT `+severalToolsSeeSQL("f")+`
 			AND f.id = ANY($5::uuid[])
 		RETURNING f.id::text`,
 		tenantID.String(), pq.Array(importScopeIDs(assets)), tool, receiptID.String(), pq.Array(importScopeIDs(ids)))

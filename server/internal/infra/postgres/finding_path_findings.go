@@ -9,6 +9,7 @@ import (
 
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
+	"github.com/openctemio/openctem/server/pkg/safetext"
 )
 
 // pathLeadWeightSQL is the step weight of a finding (vulnerability.PathSeverityWeight,
@@ -41,7 +42,8 @@ func (r *FindingRepository) AttackPathFindings(ctx context.Context, tenantID sha
 	query := `
 		WITH open_f AS (
 			SELECT id, asset_id, title, cve_id, severity, epss_score,
-				COALESCE(is_in_kev, false) AS is_in_kev, tool_name, last_seen_tool, confidence, metadata
+				COALESCE(is_in_kev, false) AS is_in_kev, tool_name, last_seen_tool, confidence, metadata,
+				verification_state, branch_only, asset_out_of_scope
 			FROM findings
 			WHERE tenant_id = $1
 				AND asset_id = ANY($2::uuid[])
@@ -54,7 +56,11 @@ func (r *FindingRepository) AttackPathFindings(ctx context.Context, tenantID sha
 			SELECT DISTINCT ON (asset_id) asset_id, id, COALESCE(title, '') AS title,
 				COALESCE(cve_id, '') AS cve_id, severity, epss_score, is_in_kev
 			FROM open_f
-			WHERE severity NOT IN ('info', 'none')
+			WHERE severity NOT IN ` + vulnerability.InformationalSeveritiesSQL + `
+				-- A step is named by an exposure of today only; the counts above
+				-- keep every open finding.
+				AND ` + vulnerability.NotHeldSQL("verification_state") + `
+				AND NOT branch_only AND NOT asset_out_of_scope
 				AND NOT (tool_name = 'version-match' AND COALESCE(last_seen_tool, tool_name) = 'version-match'
 					AND COALESCE(confidence, 0) < 80
 				AND metadata->'version_match'->'confirmed_by' IS NULL)
@@ -83,7 +89,7 @@ func (r *FindingRepository) AttackPathFindings(ctx context.Context, tenantID sha
 		f := vulnerability.AssetPathFindings{OpenCount: openCount, KEVCount: kevCount}
 		if id.Valid {
 			f.Lead = &vulnerability.PathLeadFinding{
-				ID: id.String, Title: title.String, CVEID: cve.String, Severity: sev.String, KEV: kev.Bool,
+				ID: id.String, Title: safetext.RedactSecrets(title.String), CVEID: cve.String, Severity: sev.String, KEV: kev.Bool,
 			}
 			if epss.Valid {
 				v := epss.Float64

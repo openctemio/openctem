@@ -160,7 +160,7 @@ describe('sensorHealthChecks', () => {
     expect(
       byKey(sensorHealthChecks(sensor({ status: 'disabled', status_message: 'migration' }), ctx))
         .heartbeat.text
-    ).toContain('Disabled: migration')
+    ).toContain('Paused: migration')
     const ci = byKey(
       sensorHealthChecks(
         sensor({
@@ -331,7 +331,7 @@ describe('sensorHealthChecks', () => {
         sensor({
           config_health: 'attention',
           posture: {
-            local_policy: 'absent_legacy',
+            local_policy: 'unknown',
             platform_pin: 'none',
             network_enforced: null,
             unhardened: ['policy_none'],
@@ -341,7 +341,40 @@ describe('sensorHealthChecks', () => {
       )
     )
     expect(c.setup).toMatchObject({ status: 'warning' })
-    expect(c.posture).toMatchObject({ status: 'warning', text: 'No local policy' })
+    expect(c.posture).toMatchObject({
+      status: 'warning',
+      text: 'Too old to follow rules set on its host',
+    })
     expect(byKey(sensorHealthChecks(sensor({ config_health: 'ok' }), ctx)).setup).toBeUndefined()
+  })
+})
+
+const pressed = (level: string, seconds: number, fresh = true) =>
+  ({
+    capacity: null,
+    reported_at: ago(5),
+    fresh,
+    resources: { pressure: { level, level_seconds: seconds } },
+  }) as unknown as Sensor['load']
+
+describe('host load check', () => {
+  const overload = (load?: Sensor['load']) =>
+    sensorHealthChecks(sensor({ load }), ctx).find((c) => c.key === 'overload')
+
+  it('warns once the host has been overloaded for ten minutes', () => {
+    expect(overload(pressed('overloaded', 600))).toMatchObject({
+      status: 'warning',
+      label: 'Host load',
+      text: 'The host has been overloaded for 10m. New jobs wait until it has room. Stop other programs on the host, or add a sensor.',
+    })
+  })
+
+  it.each([
+    ['no report', undefined],
+    ['a busy host', pressed('elevated', 3600)],
+    ['a short spike', pressed('overloaded', 599)],
+    ['an old report', pressed('overloaded', 3600, false)],
+  ])('says nothing for %s', (_, load) => {
+    expect(overload(load)).toBeUndefined()
   })
 })

@@ -23,6 +23,7 @@ import (
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/internal/app/datascope"
+	"github.com/openctemio/openctem/server/internal/app/findingdetails"
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
 	moduledom "github.com/openctemio/openctem/server/pkg/domain/module"
 	remediationdom "github.com/openctemio/openctem/server/pkg/domain/remediation"
@@ -438,6 +439,32 @@ func (s *TaskService) applyScope(ctx context.Context, tenantID shared.ID, tasks 
 	return nil
 }
 
+// Places says where the work of each of these tasks is, over the findings the
+// caller may see. The caller of Places must hold findings:read.
+func (s *TaskService) Places(ctx context.Context, tenantID shared.ID, taskIDs []shared.ID) (map[shared.ID]remediationdom.TaskPlace, error) {
+	scope, err := s.resolveScope(ctx, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	ctx, _ = s.viewerCtx(ctx)
+	// A delegated connection that does not follow its person reads only what is
+	// given to the person directly: holding a task opens no place for it.
+	held := true
+	if s.dataScope != nil {
+		c := s.dataScope.CallerOf(ctx)
+		held = !c.APIKey || c.FollowsPerson
+	}
+	places, err := s.repo.TaskPlaces(ctx, tenantID, taskIDs, scope, held)
+	if err != nil {
+		return nil, err
+	}
+	for id, p := range places {
+		p.AssetName, p.FilePath = findingdetails.RowName(p.AssetName), findingdetails.RowPlace(p.FilePath)
+		places[id] = p
+	}
+	return places, nil
+}
+
 // ListTasksInput lists tasks.
 type ListTasksInput struct {
 	TenantID shared.ID
@@ -623,6 +650,9 @@ type UpdateTaskInput struct {
 	// CanExtendOwnerAccess and ConfirmOwnerAccess: see CreateTaskInput.
 	CanExtendOwnerAccess bool
 	ConfirmOwnerAccess   bool
+	// quietOwner leaves telling the new owner to the caller (a bulk change
+	// sends each person one notice for all its tasks).
+	quietOwner bool
 }
 
 // UpdateTask changes a task's title, description, owner, deadline, campaign
@@ -754,7 +784,9 @@ func (s *TaskService) UpdateTask(ctx context.Context, in UpdateTaskInput, actx a
 		WithResourceName(t.Title).WithChanges(changes).
 		WithMessage(fmt.Sprintf("Remediation task %q updated", t.Title)))
 	s.auditOwnerAccess(ctx, actx, t.ID, t.Title, ownerGap, t.AssigneeUserID, t.AssigneeGroupID)
-	s.notifyNewOwner(ctx, t, ownerUser, ownerGroup, in.ActorID)
+	if !in.quietOwner {
+		s.notifyNewOwner(ctx, t, ownerUser, ownerGroup, in.ActorID)
+	}
 	return t, nil
 }
 
@@ -812,6 +844,7 @@ func (s *TaskService) Reconcile(ctx context.Context) (int, error) {
 			continue
 		}
 		s.auditReconcile(ctx, tenantID, rep)
+		s.tellReopened(ctx, tenantID, rep)
 		n += len(ids)
 	}
 	return n, nil

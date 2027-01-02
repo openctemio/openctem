@@ -38,7 +38,8 @@ import (
 // MCPWorkReaders are the services behind the parts of a finding and my_work.
 // Every method is tenant-scoped; ListTasks and the queues also apply the
 // caller's data scope. ListFindingApprovals, List and FindingLinks do not:
-// they are called only for a finding the caller already read.
+// they are called only for a finding the caller already read. Neither does
+// ListByIDs: what it returns is opened as the caller before it is answered.
 type MCPWorkReaders struct {
 	Approvals mcpApprovalReader
 	Retests   mcpRetestReader
@@ -46,6 +47,8 @@ type MCPWorkReaders struct {
 	Tasks     mcpTaskReader
 	Inbox     mcpInboxReader
 	Changes   mcpChangeReader
+	// SLAClock tells a corrected deadline; left nil the block is left out.
+	SLAClock FindingSLAClockReader
 }
 
 type mcpApprovalReader interface {
@@ -56,6 +59,9 @@ type mcpApprovalReader interface {
 
 type mcpRetestReader interface {
 	List(ctx context.Context, tenantID, findingID shared.ID, limit int) ([]*retestdom.Retest, error)
+	// ListByIDs returns the retests of the tenant among ids. It applies no
+	// data scope: the caller opens each finding as the person.
+	ListByIDs(ctx context.Context, tenantID shared.ID, ids []shared.ID) ([]*retestdom.Retest, error)
 }
 
 type mcpTicketReader interface {
@@ -102,7 +108,7 @@ const mcpGetFindingDescription = "Get one finding by its ID: title, severity, st
 	"guess. include adds " +
 	"parts: priority (why it has its priority), moves (the status changes the user may make), requests (decisions asked " +
 	"for and their state), retests, ticket, task (the remediation task). details_available says whether it can also add " +
-	"description, location, evidence, comments and history (who is a number, not a name); left_out names what did not come and why. For a leaked secret evidence gives the rule, the place and the lines with the value hidden on purpose. console_url opens the rest for the user."
+	"description, location, evidence, comments and history (who is a number, not a name); left_out names what did not come and why. To judge if it is real, read evidence, comments, history and requests first. A secret's evidence hides the value on purpose. console_url opens the rest."
 
 const mcpGetFindingSchema = `{"type":"object","properties":{` +
 	`"finding_id":{"type":"string","format":"uuid","description":"finding UUID"},` +
@@ -110,20 +116,22 @@ const mcpGetFindingSchema = `{"type":"object","properties":{` +
 	`"required":["finding_id"]}`
 
 type findingRequestDTO struct {
-	ID              string     `json:"id"`
-	Status          string     `json:"status"`
-	RequestedStatus string     `json:"requested_status"`
-	ClosureReason   string     `json:"closure_reason,omitempty"`
-	RequestedByMe   bool       `json:"requested_by_me"`
-	RequestedAt     time.Time  `json:"requested_at"`
-	DecideBy        *time.Time `json:"decide_by,omitempty"`
-	DecidedAt       *time.Time `json:"decided_at,omitempty"`
-	ExpiresAt       *time.Time `json:"expires_at,omitempty"`
+	ID              string `json:"id"`
+	Status          string `json:"status"`
+	RequestedStatus string `json:"requested_status"`
+	ClosureReason   string `json:"closure_reason,omitempty"`
+	// AIRead: what the AI application had read of the evidence when it asked.
+	AIRead        string     `json:"ai_read,omitempty"`
+	RequestedByMe bool       `json:"requested_by_me"`
+	RequestedAt   time.Time  `json:"requested_at"`
+	DecideBy      *time.Time `json:"decide_by,omitempty"`
+	DecidedAt     *time.Time `json:"decided_at,omitempty"`
+	ExpiresAt     *time.Time `json:"expires_at,omitempty"`
 }
 
 func toFindingRequest(a *vulnerability.Approval, user string) findingRequestDTO {
 	d := findingRequestDTO{ID: a.ID.String(), Status: string(a.Status), RequestedStatus: a.RequestedStatus,
-		ClosureReason: string(a.ClosureReason), RequestedByMe: user != "" && a.RequestedBy.String() == user,
+		ClosureReason: string(a.ClosureReason), AIRead: string(a.AIRead), RequestedByMe: user != "" && a.RequestedBy.String() == user,
 		RequestedAt: a.CreatedAt, DecideBy: a.DecideBy, DecidedAt: a.ApprovedAt, ExpiresAt: a.ExpiresAt}
 	if d.DecidedAt == nil {
 		d.DecidedAt = a.RejectedAt
@@ -161,7 +169,9 @@ type mcpTaskDTO struct {
 	OpenFindings  int        `json:"open_findings"`
 	FixApplied    int        `json:"fix_applied"`
 	HiddenMembers int        `json:"hidden_findings,omitempty"`
-	ConsoleURL    string     `json:"console_url,omitempty"`
+	// Place is set for a connection that may read findings.
+	Place      *TaskPlaceResponse `json:"place,omitempty"`
+	ConsoleURL string             `json:"console_url,omitempty"`
 }
 
 // taskTitle is the name of t. The platform names an upgrade, a control or a
@@ -232,6 +242,8 @@ type mcpFindingFacts struct {
 	CWE           []string   `json:"cwe,omitempty"`
 	CVSSScore     *float64   `json:"cvss_score,omitempty"`
 	CVSSVector    string     `json:"cvss_vector,omitempty"`
+	// SLACorrection: the deadline was put back after a fault of the platform.
+	SLACorrection *FindingSLACorrectionResponse `json:"sla_correction,omitempty"`
 }
 
 func toFindingFacts(f *vulnerability.Finding) mcpFindingFacts {
@@ -273,6 +285,9 @@ type mcpFindingDetail struct {
 	mcpFindingDTO
 	mcpFindingTarget
 	mcpFindingFacts
+	// NotSeenNote and HeldNote say not_seen_since and held in words.
+	NotSeenNote string `json:"not_seen_note,omitempty"`
+	HeldNote    string `json:"held_note,omitempty"`
 }
 
 func (h *MCPHandler) toolGetFinding(ctx context.Context, tenantID string, raw json.RawMessage) (any, error) {
@@ -323,7 +338,42 @@ func (h *MCPHandler) toolGetFinding(ctx context.Context, tenantID string, raw js
 		}
 		seen.Finding["parts"] = parts
 	}
-	return untrustedResult(seen.Finding, seen.meta()), nil
+	meta := seen.meta()
+	if err := h.addAICheck(ctx, tenantID, seen, len(details) > 0, meta); err != nil {
+		return nil, err
+	}
+	return untrustedResult(seen.Finding, meta), nil
+}
+
+// addAICheck puts the current AI result of the finding into meta, as codes. Its
+// words (why, and who wrote them) go into the finding's untrusted part, and
+// only to a caller that would get the comment they are. counted: this call
+// already counted the finding as read with details.
+func (h *MCPHandler) addAICheck(ctx context.Context, tenantID string, seen findingSeen, counted bool, meta map[string]any) error {
+	f := seen.finding
+	checks, err := h.findings.FindingAIChecks(ctx, tenantID, []*vulnerability.Finding{f})
+	if err != nil {
+		return err
+	}
+	c, ok := checks[f.ID()]
+	if !ok {
+		return nil
+	}
+	meta["ai_check"] = toMCPAICheck(c)
+	if seen.refusal != "" || c.CommentID.IsZero() {
+		return nil
+	}
+	why, author, suspicious, err := h.details.CommentText(ctx, f, c.CommentID, connectionOf(ctx))
+	if err != nil {
+		h.logger.Warn("mcp: words of an AI result", "error", logger.SanitizeError(err))
+		return nil
+	}
+	if why == "" || !counted && h.countDetails(ctx, f.ID()) > 0 {
+		return nil
+	}
+	detailsNoteFrom(ctx).addText(f.ID(), "ai_check_why", "", suspicious)
+	seen.Finding["ai_check"] = map[string]any{"why": why, "by": mcpWho(author.String(), actingUser(ctx))}
+	return nil
 }
 
 var errPartNotAvailable = errors.New("not available on this server")

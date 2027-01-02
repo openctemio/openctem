@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/openctemio/openctem/server/pkg/domain/rolekey"
 	"github.com/openctemio/openctem/server/pkg/notifymsg"
 
 	"github.com/openctemio/openctem/server/pkg/weblink"
@@ -56,8 +57,9 @@ type SSOChangeInAppNotifier interface {
 
 // SSOChangeMailer emails an owner about a change that waits for them.
 type SSOChangeMailer interface {
-	NotifySSOChangePending(ctx context.Context, ownerEmail, ownerName, orgName, summary string)
-	NotifySSOConnectionChanged(ctx context.Context, ownerEmail, ownerName, orgName string, c ConnectionChange)
+	NotifySSOChangePending(ctx context.Context, organizationID, ownerEmail, ownerName, orgName, summary string)
+	NotifySSOConnectionChanged(ctx context.Context, organizationID, ownerEmail, ownerName, orgName string, c ConnectionChange)
+	NotifySSODraftWaiting(ctx context.Context, organizationID, ownerEmail, ownerName, orgName, preparedBy, provider string)
 }
 
 // SSOChangeRequester is the platform administrator submitting a change.
@@ -344,7 +346,7 @@ func (s *SSOChangeService) notifyOwners(ctx context.Context, c *ssochange.Change
 			}
 		}
 		if s.mailer != nil && o.Email != "" {
-			s.mailer.NotifySSOChangePending(ctx, o.Email, o.Name, orgName, body)
+			s.mailer.NotifySSOChangePending(ctx, c.TenantID.String(), o.Email, o.Name, orgName, body)
 		}
 	}
 }
@@ -477,7 +479,7 @@ func describeSSOChangeMessage(c *ssochange.Change) *notificationdom.Message {
 		if !p.JITEnabled {
 			return notificationdom.Msg("sso.change.domain_jit_off", "domain", p.Domain)
 		}
-		var role any = p.JITRole
+		var role any = rolekey.Shown(p.JITRole)
 		if p.JITRole == "" {
 			role = notificationdom.Msg("sso.default_role")
 		}

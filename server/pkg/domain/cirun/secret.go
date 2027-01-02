@@ -4,13 +4,12 @@ import "strings"
 
 // Which secret findings page (RFC-051 §gate, research 148 section 9.1 #3).
 //
-// A secret that is certainly dead, or that a heuristic rule guessed at (a
-// hard-coded password literal, a high-entropy string), does not stop every
-// pipeline and does not open a rotation task. Such a finding follows the
-// policy's severity and modes like any other finding. Everything else (a
-// provider-specific key shape, or a secret whose validity is unknown or
-// confirmed) blocks the gate and is raised as an organization finding with a
-// rotation task.
+// A secret that a heuristic rule guessed at (a hard-coded password literal, a
+// high-entropy string) does not stop every pipeline and does not open a
+// rotation task; it follows the policy's severity and modes like any other
+// finding. Everything else (a provider-specific key shape) blocks the gate and
+// is raised as an organization finding with a rotation task, whatever was said
+// about the key's validity.
 
 // genericSecretRules is the allowlist of scanner rule ids known to be
 // heuristic (not provider-specific). A rule id is matched exactly (after
@@ -58,19 +57,11 @@ func (f RunFinding) IsSecret() bool {
 }
 
 // SecretPages reports whether a secret finding blocks the gate and is raised
-// as an organization finding with a rotation task: it is a secret, it is not
-// known to be invalid (validated false), and its rule is not a generic one.
-// SecretValid is set only from a validation the platform ran itself, never
-// from an uploaded report (a fork pull request could otherwise claim a live
-// secret is dead and switch off blocking and rotation).
+// as an organization finding with a rotation task: it is a secret and its rule
+// is not a generic one. Validity does not lower it: a refused key pages like an
+// unchecked one.
 func (f RunFinding) SecretPages() bool {
-	if !f.IsSecret() {
-		return false
-	}
-	if f.SecretValid != nil && !*f.SecretValid {
-		return false
-	}
-	return !GenericSecretRule(f.RuleID)
+	return f.IsSecret() && !GenericSecretRule(f.RuleID)
 }
 
 // SecretIdentity is what makes two secret findings the same credential: its

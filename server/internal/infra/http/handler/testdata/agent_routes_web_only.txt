@@ -170,6 +170,13 @@
 /api/v1/business-units/{id} PUT not-yet
 /api/v1/campaigns GET not-yet
 /api/v1/campaigns/{id} GET not-yet
+/api/v1/campaigns/{id}/work-items GET because its AI tools are a later part of the agreed campaign jobs plan
+/api/v1/campaigns/{id}/work-items POST because its AI tools are a later part of the agreed campaign jobs plan
+/api/v1/campaigns/{id}/work-items/{wid} GET because its AI tools are a later part of the agreed campaign jobs plan
+/api/v1/campaigns/{id}/work-items/{wid} PATCH because its AI tools are a later part of the agreed campaign jobs plan
+/api/v1/campaigns/{id}/work-items/{wid}/findings POST because its AI tools are a later part of the agreed campaign jobs plan
+/api/v1/campaigns/{id}/work-items/{wid}/findings/{finding_id} DELETE because its AI tools are a later part of the agreed campaign jobs plan
+/api/v1/campaigns/{id}/work-summary GET because its AI tools are a later part of the agreed campaign jobs plan
 /api/v1/capabilities GET not-yet
 /api/v1/capabilities/categories GET not-yet
 /api/v1/capabilities/{id} GET not-yet
@@ -331,7 +338,6 @@
 /api/v1/exposures/{id}/start-progress POST not-yet
 /api/v1/finding-sources GET not-yet
 /api/v1/findings POST not-yet
-/api/v1/findings/actions/assign-to-owners POST not-yet
 /api/v1/findings/actions/reject-fix POST not-yet
 /api/v1/findings/actions/verify POST not-yet
 /api/v1/findings/ai-checks GET not-yet
@@ -399,10 +405,10 @@
 /api/v1/findings/{id}/ai/analyze POST not-yet
 /api/v1/findings/{id}/ai/runs GET not-yet
 /api/v1/findings/{id}/approvals/policy GET not-yet
-/api/v1/findings/{id}/assign POST not-yet
 /api/v1/findings/{id}/assignable GET not-yet
 /api/v1/findings/{id}/bounty-report PUT not-yet
 /api/v1/findings/{id}/classify PATCH not-yet
+/api/v1/findings/{id}/closure-proposal GET not-yet
 /api/v1/findings/{id}/comments GET not-yet
 /api/v1/findings/{id}/comments/{comment_id} DELETE not-yet
 /api/v1/findings/{id}/comments/{comment_id} PUT not-yet
@@ -415,7 +421,6 @@
 /api/v1/findings/{id}/decision-reviews/keep POST not-yet
 /api/v1/findings/{id}/detections GET not-yet
 /api/v1/findings/{id}/duplicate-candidates GET not-yet
-/api/v1/findings/{id}/duplicates POST not-yet
 /api/v1/findings/{id}/evidence GET not-yet
 /api/v1/findings/{id}/evidence POST not-yet
 /api/v1/findings/{id}/evidence-items GET not-yet
@@ -424,6 +429,7 @@
 /api/v1/findings/{id}/evidence-items/{item_id}/reveal POST not-yet
 /api/v1/findings/{id}/evidence/notes GET not-yet
 /api/v1/findings/{id}/evidence/notes/{noteId} DELETE not-yet
+/api/v1/findings/{id}/hidden-text/reveal POST because a hidden value is shown only to a person who just signed in again, as for evidence
 /api/v1/findings/{id}/identity GET not-yet
 /api/v1/findings/{id}/imports GET not-yet
 /api/v1/findings/{id}/issue-links GET not-yet
@@ -440,13 +446,11 @@
 /api/v1/findings/{id}/retest-check PUT not-yet
 /api/v1/findings/{id}/retest-check/approve POST not-yet
 /api/v1/findings/{id}/retest-check/test POST not-yet
-/api/v1/findings/{id}/retests POST not-yet
 /api/v1/findings/{id}/reviewer DELETE because a person decides who checks the work; an AI application may not choose or remove the reviewer of a finding
 /api/v1/findings/{id}/reviewer PUT because a person decides who checks the work; an AI application may not choose or remove the reviewer of a finding
-/api/v1/findings/{id}/severity PATCH not-yet
-/api/v1/findings/{id}/severity-requests/{request_id}/approve POST not-yet
-/api/v1/findings/{id}/severity-requests/{request_id}/cancel POST not-yet
-/api/v1/findings/{id}/severity-requests/{request_id}/reject POST not-yet
+/api/v1/findings/{id}/severity-requests/{request_id}/approve POST because a second person decides about a lower severity; an AI application never approves for them
+/api/v1/findings/{id}/severity-requests/{request_id}/cancel POST because a severity request is approved, rejected and cancelled on the page of its finding
+/api/v1/findings/{id}/severity-requests/{request_id}/reject POST because a second person decides about a lower severity; an AI application never rejects for them
 /api/v1/findings/{id}/sightings GET not-yet
 /api/v1/findings/{id}/source-records GET not-yet
 /api/v1/findings/{id}/story GET not-yet
@@ -457,7 +461,6 @@
 /api/v1/findings/{id}/ticket-links/{link_id} DELETE not-yet
 /api/v1/findings/{id}/ticket-options GET not-yet
 /api/v1/findings/{id}/ticket-route GET not-yet
-/api/v1/findings/{id}/unassign POST not-yet
 /api/v1/findings/{id}/validate POST not-yet
 /api/v1/findings/{id}/verification GET not-yet
 /api/v1/findings/{id}/verify POST not-yet
@@ -527,6 +530,7 @@
 /api/v1/organization/settings/finding-approvals GET not-yet
 /api/v1/organization/settings/license-policy GET not-yet
 /api/v1/organization/settings/scan-governance GET not-yet
+/api/v1/organization/settings/second-person GET because it backs the page where a person sets who must approve, and no application can change it
 /api/v1/organization/support-access/active GET not-yet
 /api/v1/pentest/campaigns POST not-yet
 /api/v1/pentest/campaigns/{id} DELETE not-yet
@@ -644,7 +648,6 @@
 /api/v1/remediation/campaigns/{id}/status PATCH not-yet
 /api/v1/remediation/campaigns/{id}/tasks POST not-yet
 /api/v1/remediation/campaigns/{id}/tasks/{task_id} DELETE not-yet
-/api/v1/remediation/moves POST not-yet
 /api/v1/remediation/moves/preview POST not-yet
 /api/v1/remediation/suggestions GET not-yet
 /api/v1/remediation/suggestions/approve POST not-yet
@@ -656,14 +659,11 @@
 /api/v1/remediation/suggestions/{id}/members GET not-yet
 /api/v1/remediation/suggestions/{id}/reject POST not-yet
 /api/v1/remediation/suggestions/{id}/reopen POST not-yet
-/api/v1/remediation/tasks POST not-yet
-/api/v1/remediation/tasks/owner-candidates GET not-yet
+/api/v1/remediation/tasks/bulk POST because one change to many tasks is made on the list, where the person sees which tasks they picked
 /api/v1/remediation/tasks/query POST not-yet
 /api/v1/remediation/tasks/query/preview POST not-yet
-/api/v1/remediation/tasks/{task_id} PATCH not-yet
 /api/v1/remediation/tasks/{task_id}/exception POST not-yet
 /api/v1/remediation/tasks/{task_id}/exception/preview POST not-yet
-/api/v1/remediation/tasks/{task_id}/members POST not-yet
 /api/v1/remediation/tasks/{task_id}/merges POST not-yet
 /api/v1/remediation/tasks/{task_id}/owner-candidates GET not-yet
 /api/v1/remediation/tasks/{task_id}/participants GET not-yet
@@ -728,6 +728,7 @@
 /api/v1/scan-runs/{id}/log GET not-yet
 /api/v1/scan-runs/{id}/map GET not-yet
 /api/v1/scan-runs/{id}/outputs GET not-yet
+/api/v1/scan-runs/{id}/scope-decisions GET not-yet
 /api/v1/scan-runs/{id}/scope-snapshot GET not-yet
 /api/v1/scan-runs/{id}/stages GET not-yet
 /api/v1/scan-runs/{id}/tasks GET not-yet

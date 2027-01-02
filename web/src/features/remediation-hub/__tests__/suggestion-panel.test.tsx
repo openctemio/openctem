@@ -169,7 +169,7 @@ describe('SuggestionPanel', () => {
 
   it('says why the team list is empty instead of showing nothing', async () => {
     renderPanel()
-    await userEvent.setup().click(screen.getByRole('combobox', { name: 'Owner of task 1' }))
+    await userEvent.setup().click(screen.getByRole('combobox', { name: 'Assignee of task 1' }))
     expect(await screen.findByTestId('owner-notice-teams-forbidden')).toHaveTextContent(
       'You cannot see teams'
     )

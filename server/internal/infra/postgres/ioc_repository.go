@@ -297,7 +297,7 @@ func scanTenantMatchDetail(sc iocRowScanner) (ioc.MatchDetail, error) {
 		&findingID,
 		&md.Reopened,
 		&md.MatchedAt,
-		&md.FindingTitle,
+		shown(&md.FindingTitle),
 		&iocType,
 		&md.IOCValue,
 	); err != nil {
@@ -348,7 +348,7 @@ func scanMatchDetail(sc iocRowScanner) (ioc.MatchDetail, error) {
 		&findingID,
 		&md.Reopened,
 		&md.MatchedAt,
-		&md.FindingTitle,
+		shown(&md.FindingTitle),
 	); err != nil {
 		return ioc.MatchDetail{}, fmt.Errorf("scan ioc match: %w", err)
 	}

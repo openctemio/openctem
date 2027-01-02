@@ -29,7 +29,7 @@ EPSS only, so it does not depend on a scoring version.
   platform_model`), registered at start-up from the constants in
   `pkg/domain/scoring` (`RiskModelVersion`, `PriorityModelVersion`);
 - one **tenant** row per change of the risk scoring settings, priority rules
-  or SLA policies (`source = risk_settings | priority_rules | sla_policy`).
+  or SLA policies (`source = risk_settings | priority_rules | sla_policy | control_rule`).
 
 Model history:
 

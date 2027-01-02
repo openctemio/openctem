@@ -173,6 +173,36 @@ func TestFindingsAutovacuumOptions_DB(t *testing.T) {
 	testdb.Migrate(t, db, dir, v, v, false)
 	check(true)
 
+	// The counts per asset have one index: the one with the two columns the
+	// work and informational parts read replaces the first one.
+	present := func(name string) bool {
+		t.Helper()
+		var valid sql.NullBool
+		if err := db.QueryRowContext(context.Background(), `SELECT (SELECT indisvalid FROM pg_index WHERE indexrelid = to_regclass($1))`, name).Scan(&valid); err != nil {
+			t.Fatal(err)
+		}
+		return valid.Valid && valid.Bool
+	}
+	check2 := func(old, parts bool) {
+		t.Helper()
+		if got := present("idx_findings_asset_open_cover"); got != old {
+			t.Errorf("idx_findings_asset_open_cover present %v, want %v", got, old)
+		}
+		if got := present("idx_findings_asset_open_parts"); got != parts {
+			t.Errorf("idx_findings_asset_open_parts present %v, want %v", got, parts)
+		}
+	}
+	check2(false, true)
+	added := testdb.MigrationVersion(t, dir, "findings_asset_open_parts_index")
+	dropped := testdb.MigrationVersion(t, dir, "findings_drop_asset_open_cover_index")
+	testdb.Migrate(t, db, dir, dropped, dropped, true)
+	check2(true, true)
+	testdb.Migrate(t, db, dir, added, added, true)
+	check2(true, false)
+	testdb.Migrate(t, db, dir, added, added, false)
+	testdb.Migrate(t, db, dir, dropped, dropped, false)
+	check2(false, true)
+
 	c := testdb.MigrationVersion(t, dir, "findings_asset_open_cover_index")
 	for _, down := range []bool{true, false} {
 		testdb.Migrate(t, db, dir, c, c, down)

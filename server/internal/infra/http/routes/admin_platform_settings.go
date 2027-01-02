@@ -49,6 +49,10 @@ import (
 //	                                           + reason (critical audit, admins told);
 //	                                           test: the same permission, rate limited,
 //	                                           resolves only
+//	/admin/settings/tenable-connector      platform.sensors.read   PUT: platform
+//	                                           owner (platform.settings.network) + fresh
+//	                                           step-up (critical audit, admins told,
+//	                                           the organizations' own logs)
 //	/admin/settings/second-approval        any admin   PUT: platform owner
 //	                                           (platform.settings.network) + fresh step-up
 //	                                           + reason (critical audit, admins told);
@@ -183,6 +187,13 @@ func registerAdminPlatformSettingsRoutes(router Router, h Handlers, adminMiddlew
 			testMW = append(testMW, h.AdminDestinationTestLimiter.WriteMiddleware())
 		}
 		r.POST("/test", on(privateDest, ps.TestPrivateDestination), testMW...)
+	}, adminMiddlewares...)
+	// Which organization the platform's own Tenable.sc connector serves:
+	// its keys go to that connector, so only a platform owner names one.
+	tenableConnector := ps.TenableConnector != nil
+	router.Group("/api/v1/admin/settings/tenable-connector", func(r Router) {
+		r.GET("/", on(tenableConnector, ps.GetTenableConnector))
+		r.PUT("/", on(tenableConnector, ps.UpdateTenableConnector), freshStepUp("settings.tenable_connector"))
 	}, adminMiddlewares...)
 	// Second approval of private networks and platform roles: off until a
 	// platform owner turns it on; turning it off is itself protected.

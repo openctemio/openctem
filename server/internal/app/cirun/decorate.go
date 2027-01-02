@@ -33,13 +33,13 @@ import (
 	scmappsvc "github.com/openctemio/openctem/server/internal/app/scmapp"
 	"github.com/openctemio/openctem/server/internal/infra/scm/githubapp"
 	"github.com/openctemio/openctem/server/internal/infra/scm/gitlabapi"
-	"github.com/openctemio/openctem/server/pkg/brand"
 	"github.com/openctemio/openctem/server/pkg/domain/cirun"
 	"github.com/openctemio/openctem/server/pkg/domain/integration"
 	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
 	"github.com/openctemio/openctem/server/pkg/domain/scmapp"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
+	"github.com/openctemio/openctem/server/pkg/safetext"
 	"github.com/openctemio/openctem/server/pkg/weblink"
 )
 
@@ -606,7 +606,7 @@ func (j *DecorationJob) decorateGitLab(ctx context.Context, run *cirun.Run) (str
 		j.repostAsPublic(ctx, run, visibility)
 	}
 	if !run.Repost {
-		if err := api.SetCommitStatus(ctx, project, run.CommitSHA, state, CheckName, runURL, plain(commitTitle(&v, others), 250), pipelineID); err != nil {
+		if err := api.SetCommitStatus(ctx, project, run.CommitSHA, state, CheckName, runURL, plain(commitTitle(shown, others), 250), pipelineID); err != nil {
 			return gitlabOutcome(err, "set the commit status")
 		}
 	}
@@ -836,18 +836,6 @@ func onlyScanFailures(v *Verdict) bool {
 	return scan
 }
 
-func checkTitle(v *Verdict) string {
-	switch conclusion(v) {
-	case conclusionActionRequired:
-		return "Action required: a scanner failed, the run could not be judged"
-	case conclusionFailure:
-		return fmt.Sprintf("Failed: %d blocking finding(s)", v.Summary.Blocking)
-	case conclusionNeutral:
-		return fmt.Sprintf("Passed in warn mode: %d finding(s) would block", v.Summary.Blocking)
-	}
-	return "Passed"
-}
-
 func buildCheckRun(run *cirun.Run, v *Verdict, sha, runURL string, others commitFailures) githubapp.CheckRun {
 	c := githubapp.CheckRun{Name: CheckName, HeadSHA: sha, Conclusion: commitConclusion(v, others), DetailsURL: runURL,
 		ExternalID: run.ID.String(), Title: commitTitle(v, others),
@@ -865,8 +853,9 @@ func buildCheckRun(run *cirun.Run, v *Verdict, sha, runURL string, others commit
 			// Listed by the policy without failing the gate.
 			l = "notice"
 		}
+		title, message := annotation(r)
 		c.Annotations = append(c.Annotations, githubapp.CheckAnnotation{Path: r.File, StartLine: r.Line, EndLine: r.Line,
-			AnnotationLevel: l, Title: plain(r.Title, 200), Message: plain(r.Message, 500)})
+			AnnotationLevel: l, Title: title, Message: message})
 	}
 	return c
 }
@@ -877,124 +866,6 @@ func isBlockingCode(code string) bool {
 		return true
 	}
 	return false
-}
-
-func summaryMarkdown(v *Verdict, runURL string) string {
-	var b strings.Builder
-	fmt.Fprintf(&b, "%d finding(s) judged: %d new, %d already on %s, %d accepted, %d blocking.\n\n",
-		v.Summary.Evaluated, v.Summary.New, v.Summary.PreExisting, md(nonEmpty(v.Baseline.Branch, "the default branch"), 100),
-		v.Summary.Accepted, v.Summary.Blocking)
-	fmt.Fprintf(&b, "Policy: %s (%s).\n\n", md(v.Policy.Mode, 20), md(v.Policy.Source, 20))
-	writeReasons(&b, v, 20)
-	if n := v.withheldText(); n != "" {
-		fmt.Fprintf(&b, "- %s are not listed here, because %s. [See them in %s](%s)\n", n, v.withheldWhy, brand.Name(), runURL)
-	}
-	fmt.Fprintf(&b, "\n[Open the run in %s](%s)\n", brand.Name(), runURL)
-	return b.String()
-}
-
-// writeReasons lists the verdict's reasons: at most limit lines about
-// findings, every reason about the run itself, and how many findings that
-// leaves out.
-func writeReasons(b *strings.Builder, v *Verdict, limit int) {
-	n, notShown := 0, v.Summary.NotShown
-	// What is left of the blocking count once every line is written: a
-	// verdict stored before not_shown existed says nothing else.
-	blocking := v.Summary.Blocking
-	cut := 0 // blocking findings of the lines past the limit
-	for _, r := range v.Reasons {
-		if r.Code == cirun.ReasonNotShown || r.Message == withheldPrefix+v.withheldWhy {
-			continue
-		}
-		about := findingReason(r)
-		if about {
-			if n == limit {
-				notShown += r.Findings()
-				if r.Blocks() {
-					cut += r.Findings()
-				}
-				continue
-			}
-			n++
-		}
-		if r.Blocks() {
-			blocking -= r.Findings()
-		}
-		line := "- **" + md(reasonLabel(r.Code), 40) + "**"
-		if r.Mode == cirun.FindingModeComment {
-			line += " (not blocking)"
-		}
-		if r.Severity != "" {
-			line += " (" + md(r.Severity, 20) + ")"
-		}
-		if r.Title != "" {
-			line += ": " + md(r.Title, 200)
-			if r.Package != "" {
-				line += ": " + md(r.Message, 300)
-			}
-		} else {
-			line += ": " + md(r.Message, 300)
-		}
-		if r.File != "" {
-			loc := r.File
-			if r.Line > 0 {
-				loc += ":" + strconv.Itoa(r.Line)
-			}
-			line += " in `" + code(loc, 200) + "`"
-		}
-		b.WriteString(line + "\n")
-	}
-	if v.public {
-		// The rest of the blocking count includes older problems.
-		blocking = v.Summary.NotShownBlocking + cut
-	}
-	blocking = max(blocking, 0)
-	if notShown = max(notShown, blocking); notShown > 0 {
-		fmt.Fprintf(b, "- %s. [See them all](%s)\n", cirun.NotShownText(notShown, blocking), v.Links.Findings)
-	}
-}
-
-func reasonLabel(code string) string {
-	switch code {
-	case cirun.ReasonSecret:
-		return "Secret"
-	case "secret_pre_existing":
-		return "Secret already on the default branch (rotate it)"
-	case cirun.ReasonKEV:
-		return "Known exploited"
-	case cirun.ReasonEPSS:
-		return "EPSS"
-	case cirun.ReasonSeverity:
-		return "Severity"
-	case cirun.ReasonScanFailure:
-		return "Scan failure"
-	case cirun.ReasonMissingCapability:
-		return "Expected scan missing"
-	case cirun.ReasonCapabilityNotStated, cirun.ReasonCapabilityNotSeenYet:
-		return "Expected scan not seen"
-	case cirun.ReasonUploadNotApplied, cirun.ReasonCapabilityFailed:
-		return "Scan did not reach the platform"
-	case cirun.ReasonOverride:
-		return "Break-glass"
-	case cirun.ReasonNoBaseline:
-		return "No baseline"
-	case cirun.ReasonClosingOff:
-		return "Nothing closes"
-	}
-	return code
-}
-
-func buildComment(run *cirun.Run, v *Verdict, runURL, marker string, others commitFailures) string {
-	var b strings.Builder
-	b.WriteString(marker + "\n")
-	icon := map[string]string{conclusionFailure: "Failed", conclusionNeutral: "Passed (warn mode)", conclusionSuccess: "Passed",
-		conclusionActionRequired: "Action required (a scanner failed)"}[commitConclusion(v, others)]
-	fmt.Fprintf(&b, "### %s: %s\n\n", CheckName, icon)
-	fmt.Fprintf(&b, "Commit `%s` compared with `%s`.\n\n", code(shortSHA(run.CommitSHA), 12),
-		code(nonEmpty(v.Baseline.Branch, "the default branch"), 100))
-	b.WriteString(others.markdown())
-	b.WriteString(summaryMarkdown(v, runURL))
-	return b.String()
 }
 
 // md makes scanner or user text safe inside Markdown: one line, control and
@@ -1032,8 +903,10 @@ func code(s string, n int) string {
 }
 
 // plain is s on one line without control or format characters, capped at n
-// runes.
+// runes. Every word of a tool or of the code passes through it, so a
+// credential it quotes is hidden here, before the cut could leave a part.
 func plain(s string, n int) string {
+	s = safetext.RedactSecrets(s)
 	var b strings.Builder
 	count := 0
 	for _, r := range s {

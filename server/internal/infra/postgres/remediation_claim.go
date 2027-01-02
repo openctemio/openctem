@@ -123,7 +123,7 @@ func activePrimaryRowsInTx(ctx context.Context, q rowsQuerier, tenantID shared.I
 	var out []takenRow
 	for rows.Next() {
 		var r takenRow
-		if err := rows.Scan(&r.findingID, &r.title, &r.taskID); err != nil {
+		if err := rows.Scan(&r.findingID, shown(&r.title), &r.taskID); err != nil {
 			return nil, fmt.Errorf("read primary tasks: %w", err)
 		}
 		out = append(out, r)

@@ -451,7 +451,10 @@ func TestRemediationTasks_OverdueFilter(t *testing.T) {
 		if deadline == nil {
 			r.exec(`UPDATE remediation_tasks SET deadline = NULL WHERE id = $1`, task.ID.String())
 		} else {
-			r.exec(`UPDATE remediation_tasks SET deadline = NOW() + $2::interval WHERE id = $1`, task.ID.String(), *deadline)
+			// A stored deadline always comes from somewhere: a limited reader's
+			// answer is derived from that source, not from the stored value.
+			r.exec(`UPDATE remediation_tasks SET deadline = NOW() + $2::interval, manual_deadline = NOW() + $2::interval,
+				deadline_source = 'manual' WHERE id = $1`, task.ID.String(), *deadline)
 		}
 		return *task
 	}

@@ -76,7 +76,8 @@ export function reasonStatusOf(type: SuppressionType): 'false_positive' | 'accep
 }
 
 /** Which field a create refusal is about, read from the API's message. */
-export function refusedField(message: string): 'reason' | 'description' | null {
+export function refusedField(message: string): 'reason' | 'description' | 'criteria' | null {
+  if (message.includes('cover every finding')) return 'criteria'
   if (message.includes('reason_code')) return 'reason'
   if (/description/i.test(message)) return 'description'
   return null
@@ -146,6 +147,9 @@ export function SuppressionFormDialog({
   const [nameError, setNameError] = useState<string | null>(null)
   // Create was pressed without a rule ID or a path pattern.
   const [criteriaAsked, setCriteriaAsked] = useState(false)
+  // The criteria the API refused because they fit every finding.
+  const criteria = JSON.stringify([ruleId.trim(), pathPattern.trim()])
+  const [refusedCriteria, setRefusedCriteria] = useState<string | null>(null)
 
   const { trigger: triggerCreate, isMutating: isCreating } = useCreateSuppression()
   const { trigger: triggerUpdate, isMutating: isUpdating } = useUpdateSuppression(rule?.id ?? '')
@@ -166,6 +170,7 @@ export function SuppressionFormDialog({
     setDescriptionError(null)
     setNameError(null)
     setCriteriaAsked(false)
+    setRefusedCriteria(null)
     setExpiresAt(
       toLocalInput(
         rule?.expires_at ?? new Date(Date.now() + DEFAULT_RULE_DAYS * DAY_MS).toISOString()
@@ -188,7 +193,12 @@ export function SuppressionFormDialog({
           'exceptions.form.criteriaRequired',
           'Provide a rule ID or a path pattern so the exception can match findings.'
         )
-      : null
+      : criteria === refusedCriteria
+        ? t(
+            'exceptions.form.coversEverything',
+            'This would cover every finding. Name a rule ID or a path.'
+          )
+        : null
 
   const reasonStatus = reasonStatusOf(suppressionType)
   const changeType = (type: SuppressionType) => {
@@ -260,7 +270,12 @@ export function SuppressionFormDialog({
       onOpenChange(false)
     } catch (err) {
       const message = getErrorMessage(err, '')
-      const field = isEdit ? null : refusedField(message)
+      const refused = refusedField(message)
+      if (refused === 'criteria') {
+        setRefusedCriteria(criteria)
+        return
+      }
+      const field = isEdit ? null : refused
       if (field === 'reason') {
         setReasonError(t('findings.approvalDialog.reasonRequired', 'Choose a reason.'))
         return

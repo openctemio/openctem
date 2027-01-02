@@ -11,6 +11,7 @@ import (
 	"github.com/lib/pq"
 
 	"github.com/openctemio/openctem/server/pkg/domain/identityprovider"
+	"github.com/openctemio/openctem/server/pkg/domain/rolekey"
 	"github.com/openctemio/openctem/server/pkg/domain/ssochange"
 )
 
@@ -116,6 +117,7 @@ func updateIdentityProvider(ctx context.Context, exec executor, ip *identityprov
 			auto_provision = $9, default_role = $10,
 			is_active = CASE WHEN $15::boolean THEN $11 ELSE is_active END, metadata = $12,
 			client_secret_expires_on = $14,
+			set_up_by_organization_at = NULL,
 			client_secret_notice_days = CASE
 				WHEN client_secret_encrypted IS DISTINCT FROM $4 OR client_secret_expires_on IS DISTINCT FROM $14::date THEN NULL
 				ELSE client_secret_notice_days END
@@ -220,7 +222,7 @@ func (r *IdentityProviderRepository) scanIP(row *sql.Row) (*identityprovider.Ide
 	err := scanNullAsZero(row,
 		&id, &tenantID, &provider, &displayName, &clientID, &clientSecretEnc,
 		&issuerURL, &tenantIdentifier, &scopes, &allowedDomains,
-		&autoProvision, &defaultRole, &isActive, &metadataJSON,
+		&autoProvision, rolekey.Into(&defaultRole), &isActive, &metadataJSON,
 		&createdAt, &updatedAt, &createdBy, &secretExpiresOn,
 	)
 	if err != nil {
@@ -253,7 +255,7 @@ func (r *IdentityProviderRepository) scanIPRow(rows *sql.Rows) (*identityprovide
 	err := scanNullAsZero(rows,
 		&id, &tenantID, &provider, &displayName, &clientID, &clientSecretEnc,
 		&issuerURL, &tenantIdentifier, &scopes, &allowedDomains,
-		&autoProvision, &defaultRole, &isActive, &metadataJSON,
+		&autoProvision, rolekey.Into(&defaultRole), &isActive, &metadataJSON,
 		&createdAt, &updatedAt, &createdBy, &secretExpiresOn,
 	)
 	if err != nil {

@@ -46,6 +46,9 @@ const (
 	// RefusalFixClaimer: the caller marked this fix applied; someone else
 	// verifies it.
 	RefusalFixClaimer = "fix_claimer"
+	// RefusalNotFixOwner: only the people responsible for the finding may
+	// report it fixed.
+	RefusalNotFixOwner = "not_fix_owner"
 )
 
 // RefusalCodes is every refusal code, for clients and tests.
@@ -53,6 +56,7 @@ var RefusalCodes = []string{
 	RefusalNotFound, RefusalNotFixApplied, RefusalEvidenceRequired, RefusalChecklistRequired,
 	RefusalMissingPermission, RefusalLifecycle, RefusalNoteRequired, RefusalApprovalRequired,
 	RefusalChanged, RefusalNotAllowed, RefusalUnavailable, RefusalFixClaimer,
+	RefusalNotFixOwner,
 }
 
 // What else leaves a finding out of a bulk change.
@@ -119,6 +123,8 @@ func refusalCodeOf(d lc.Decision, note string, err error) string {
 	}
 	for _, b := range d.Blocked {
 		switch b.Code {
+		case vulnerability.BlockNotFixOwner:
+			return RefusalNotFixOwner
 		case vulnerability.BlockFixClaimer:
 			return RefusalFixClaimer
 		case vulnerability.BlockEvidenceRequired:

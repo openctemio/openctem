@@ -197,7 +197,7 @@ const mergeCandidateSQL = `
 func (r *LocationMergeRepository) listCandidates(ctx context.Context, q locationQueryer, tenant string, ids []string) ([]mergeCandidate, error) {
 	query, args := mergeCandidateSQL+` ORDER BY f.created_at, f.id`, []any{tenant}
 	if ids != nil {
-		query = mergeCandidateSQL + ` AND f.id = ANY($2::uuid[]) ORDER BY f.created_at, f.id FOR UPDATE OF f`
+		query = mergeCandidateSQL + ` AND f.id = ANY($2::uuid[]) ORDER BY f.` + findingLockOrderSQL + ` FOR UPDATE OF f`
 		args = append(args, pq.Array(ids))
 	}
 	rows, err := q.QueryContext(ctx, query, args...)
@@ -358,7 +358,9 @@ const (
 	survivorSnapshotSQL = `jsonb_build_object('status', status, 'resolution', resolution, 'closure_reason', closure_reason,
 		'verification', verification, 'resolved_at', resolved_at, 'resolved_by', resolved_by, 'observation_state', observation_state,
 		'work_item_uris', work_item_uris, 'tags', tags, 'first_detected_at', first_detected_at, 'last_seen_at', last_seen_at,
-		'sla_deadline', sla_deadline, 'sla_status', sla_status, 'duplicate_count', duplicate_count, 'kept_open_evidence_at', kept_open_evidence_at,
+		'sla_deadline', sla_deadline, 'sla_status', sla_status, 'sla_kev_capped', sla_kev_capped, 'duplicate_count', duplicate_count, 'kept_open_evidence_at', kept_open_evidence_at,
+		'cve_id', cve_id, 'vulnerability_id', vulnerability_id, 'cvss_score', cvss_score, 'cvss_vector', cvss_vector,
+		'cwe_ids', cwe_ids, 'owasp_ids', owasp_ids, 'detail_origins', detail_origins,
 		` + openPeriodsSnapshotSQL + `)`
 	loserSnapshotSQL = `jsonb_build_object('status', status, 'resolution', resolution, 'closure_reason', closure_reason,
 		'verification', verification, 'resolved_at', resolved_at, 'resolved_by', resolved_by, 'fingerprint', fingerprint,
@@ -372,7 +374,8 @@ const (
 )
 
 var survivorRestoreColumns = strings.Fields(`status resolution closure_reason verification resolved_at resolved_by
-	observation_state work_item_uris tags first_detected_at last_seen_at sla_deadline sla_status duplicate_count kept_open_evidence_at`)
+	observation_state work_item_uris tags first_detected_at last_seen_at sla_deadline sla_status sla_kev_capped duplicate_count kept_open_evidence_at
+	cve_id vulnerability_id cvss_score cvss_vector cwe_ids owasp_ids detail_origins`)
 
 // Reasons of the location merge on the timeline, in the audit log and in
 // the finding transition.
@@ -389,7 +392,7 @@ var causeLocationMerge = findingTransition{
 
 // applyGroup folds one group in one transaction.
 func (r *LocationMergeRepository) applyGroup(ctx context.Context, tenant, runID string, g []mergeCandidate, plan *LocationMergeGroup) error {
-	return r.db.Transaction(ctx, func(tx *sql.Tx) error {
+	return r.db.transactionAgain(ctx, func(tx *sql.Tx) error {
 		if err := setFindingTransition(ctx, tx, causeLocationMerge); err != nil {
 			return err
 		}
@@ -554,6 +557,10 @@ func foldLoser(ctx context.Context, tx *sql.Tx, tenant, runID string, survivor, 
 		tenant, l.id).Scan(&lBefore); err != nil {
 		return nil, locationMergeAudit{}, fmt.Errorf("snapshot loser: %w", err)
 	}
+	// Before the loser's timeline moves: it says what a person set.
+	if err := inheritPersonDetails(ctx, tx, tenant, survivor.id, l.id); err != nil {
+		return nil, locationMergeAudit{}, err
+	}
 	moved := map[string][]json.RawMessage{}
 	dropped := map[string][]json.RawMessage{}
 	for _, ref := range locationMergeRefs() {
@@ -605,6 +612,8 @@ func foldLoser(ctx context.Context, tx *sql.Tx, tenant, runID string, survivor, 
 				THEN l.sla_deadline ELSE s.sla_deadline END,
 			sla_status = CASE WHEN $4 AND l.sla_deadline IS NOT NULL AND (s.sla_deadline IS NULL OR l.sla_deadline < s.sla_deadline)
 				THEN l.sla_status ELSE s.sla_status END,
+			sla_kev_capped = CASE WHEN $4 AND l.sla_deadline IS NOT NULL AND (s.sla_deadline IS NULL OR l.sla_deadline < s.sla_deadline)
+				THEN l.sla_kev_capped ELSE s.sla_kev_capped END,
 			duplicate_count = COALESCE(s.duplicate_count, 0) + COALESCE(l.duplicate_count, 0) + 1
 		FROM findings l
 		WHERE s.id = $1 AND s.tenant_id = $3 AND l.id = $2 AND l.tenant_id = $3`,
@@ -807,7 +816,7 @@ func (r *LocationMergeRepository) RevertLocationMerges(ctx context.Context, tena
 	}
 	for _, e := range list {
 		out := LocationRevertEntry{SurvivorID: e.survivor, LoserID: e.loser}
-		err := r.db.Transaction(ctx, func(tx *sql.Tx) error {
+		err := r.db.transactionAgain(ctx, func(tx *sql.Tx) error {
 			skipped, kept, err := revertOne(ctx, tx, tenant, e.id, apply)
 			out.Skipped, out.Kept = skipped, kept
 			if err != nil {
@@ -867,6 +876,9 @@ func revertOne(ctx context.Context, tx *sql.Tx, tenant, entryID string, apply bo
 	}
 	if err := json.Unmarshal(lBefore, &lb); err != nil {
 		return "", nil, fmt.Errorf("read location merge: %w", err)
+	}
+	if err := lockFindingRows(ctx, tx, tenant, []string{survivorID, loserID}); err != nil {
+		return "", nil, err
 	}
 	// The loser must still be this fold's tombstone, and its key free.
 	var ok bool
@@ -952,7 +964,14 @@ func revertOne(ctx context.Context, tx *sql.Tx, tenant, entryID string, apply bo
 	}
 	sets := make([]string, 0, len(survivorRestoreColumns))
 	for _, c := range survivorRestoreColumns {
-		sets = append(sets, fmt.Sprintf("%[1]s = CASE WHEN f.%[1]s IS NOT DISTINCT FROM a.%[1]s THEN b.%[1]s ELSE f.%[1]s END", c))
+		also := ""
+		if c == "sla_kev_capped" {
+			// The mark belongs to the deadline: it goes back only with it. A
+			// journal from before the mark was recorded has none (NULL, which
+			// no stored mark equals), so the mark stays.
+			also = " AND f.sla_deadline IS NOT DISTINCT FROM a.sla_deadline"
+		}
+		sets = append(sets, fmt.Sprintf("%[1]s = CASE WHEN f.%[1]s IS NOT DISTINCT FROM a.%[1]s%[2]s THEN b.%[1]s ELSE f.%[1]s END", c, also))
 	}
 	//nolint:gosec // G201: the columns come from the fixed survivorRestoreColumns list.
 	upd := `UPDATE findings f SET ` + strings.Join(sets, ", ") + `, updated_at = NOW()

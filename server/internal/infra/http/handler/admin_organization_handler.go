@@ -18,6 +18,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/admin"
 	"github.com/openctemio/openctem/server/pkg/domain/platformauthz"
+	"github.com/openctemio/openctem/server/pkg/domain/rolekey"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/ssolock"
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
@@ -373,13 +374,13 @@ const stepUpPurposeOwnerRecovery = "owner recovery"
 
 // AdminOrgUserResponse is one member of an organization in the console.
 type AdminOrgUserResponse struct {
-	UserID       string    `json:"user_id"`
-	Email        string    `json:"email"`
-	Name         string    `json:"name"`
-	Role         string    `json:"role"`
-	Status       string    `json:"status"`
-	PendingSetup bool      `json:"pending_setup"`
-	JoinedAt     time.Time `json:"joined_at"`
+	UserID       string      `json:"user_id"`
+	Email        string      `json:"email"`
+	Name         string      `json:"name"`
+	Role         rolekey.Key `json:"role" swaggertype:"string"`
+	Status       string      `json:"status"`
+	PendingSetup bool        `json:"pending_setup"`
+	JoinedAt     time.Time   `json:"joined_at"`
 }
 
 // AdminOrgUserListResponse lists an organization's members. A read-only
@@ -495,6 +496,7 @@ func orgIDParam(r *http.Request) (shared.ID, bool) {
 // @Param owner query string false "none: no active owner; present: has one" Enums(none, present)
 // @Param status query string false "Platform status" Enums(active, suspended, pending_deletion, purging)
 // @Param include_system query bool false "Also list the internal platform system organization (left out by default)"
+// @Param ai query string false "refused: has a live automation whose owner may not ask the AI" Enums(refused)
 // @Param page query int false "Page (default 1)"
 // @Param per_page query int false "Page size (default 50, max 100)"
 // @Success 200 {object} AdminOrganizationListResponse
@@ -523,6 +525,14 @@ func (h *AdminOrganizationHandler) List(w http.ResponseWriter, r *http.Request) 
 		f.Status = status
 	default:
 		apierror.BadRequest("status must be active, suspended, pending_deletion or purging").WriteJSON(w)
+		return
+	}
+	switch q.Get("ai") {
+	case "":
+	case "refused":
+		f.AIRefused = true
+	default:
+		apierror.BadRequest("ai must be refused").WriteJSON(w)
 		return
 	}
 	switch q.Get("include_system") {
@@ -688,12 +698,12 @@ func (h *AdminOrganizationHandler) ListUsers(w http.ResponseWriter, r *http.Requ
 	resp := AdminOrgUserListResponse{ActiveOwnerCount: usable, Data: make([]AdminOrgUserResponse, 0, len(members)), ByRole: map[string]int{},
 		Total: len(members), Redacted: !personal}
 	for _, m := range members {
-		resp.ByRole[m.Role.String()]++
+		resp.ByRole[rolekey.Shown(m.Role.String())]++
 		if !personal {
 			continue
 		}
 		resp.Data = append(resp.Data, AdminOrgUserResponse{
-			UserID: m.UserID.String(), Email: m.Email, Name: m.Name, Role: m.Role.String(),
+			UserID: m.UserID.String(), Email: m.Email, Name: m.Name, Role: rolekey.Key(m.Role),
 			Status: m.Status, PendingSetup: m.PendingSetup, JoinedAt: m.JoinedAt,
 		})
 	}
@@ -745,6 +755,12 @@ func (h *AdminOrganizationHandler) CreateUser(w http.ResponseWriter, r *http.Req
 		}
 		if n := len([]rune(strings.TrimSpace(req.Reason))); n < ownerRecoveryReasonMin || n > ownerRecoveryReasonMax {
 			apierror.BadRequest("Give a reason for the owner recovery (10 to 500 characters); it is kept in the audit log.").WriteJSON(w)
+			return
+		}
+		// Owner recovery asks for its own code: a confirmation given with an
+		// unlock does not pay for it.
+		if admin.PaidByUnlock(r.Context()) {
+			apierror.New(http.StatusUnauthorized, codeStepUpRequired, "Enter a code from your authenticator to confirm").WriteJSON(w)
 			return
 		}
 		if !confirmAdminStepUp(w, r, h.stepUp, req.TOTPCode, stepUpPurposeOwnerRecovery, h.logger) {

@@ -5,8 +5,12 @@
 # Each service runs as its own system user with no login shell and no home.
 # The job signer has a user of its own so the API can never read its key; it
 # runs with the API's group only so the API can open its socket.
-g openctem          -
-u openctem          -:openctem         "OpenCTEM API"         -  -
-u openctem-signer   -:openctem         "OpenCTEM job signer"  -  -
-u openctem-web      -                  "OpenCTEM web console" -  -
-u openctem-gateway  -                  "OpenCTEM gateway"     -  -
+#
+# The ids are fixed so that none is 999: the sensor container runs as uid and
+# gid 999, and a host file readable by 999 is readable by it. An account that
+# already exists keeps its id (server/docs/deployment/binary-install.md).
+g openctem          971
+u openctem          971:openctem      "OpenCTEM API"         -  -
+u openctem-signer   972:openctem      "OpenCTEM job signer"  -  -
+u openctem-web      973               "OpenCTEM web console" -  -
+u openctem-gateway  974               "OpenCTEM gateway"     -  -

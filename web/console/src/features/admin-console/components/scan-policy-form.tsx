@@ -4,9 +4,9 @@
  * The platform policy for scan approval (RFC-073 §5), used by System > Scan
  * approval (the platform default) and an organization's Scope tab (its
  * override). It lets the organization's owner choose Off, On or Strict, or
- * forces one. Forcing Off never turns scope off: step-up, exclusions,
- * ownership proof, the platform deny list, audit and the notification of
- * every tenant administrator stay. A change needs a reason and a fresh
+ * sets the least mode; a stricter choice of the owner always applies. In every
+ * mode step-up, exclusions, ownership proof, the platform deny list, audit and
+ * the notification of every tenant administrator stay. A change needs a reason and a fresh
  * authenticator code; it is recorded in the admin audit log, the other
  * administrators are emailed and, for an organization, its administrators
  * are told.
@@ -26,7 +26,7 @@ import { ReasonAndCodeFields, useReasonAndCode } from './step-up-code-hint'
 import { RoleRequiredNotice } from './role-required-notice'
 import { MailText } from './mail-text'
 
-const POLICIES: ScanApprovalPolicy[] = ['tenant_controlled', 'off', 'on', 'strict']
+const POLICIES: ScanApprovalPolicy[] = ['tenant_controlled', 'on', 'strict']
 
 /** Label and hint of a policy, translated. */
 export function useScanPolicyText() {
@@ -40,15 +40,8 @@ export function useScanPolicyText() {
           "The organization's owner turns scan approval off, on or strict. Off by default."
         ),
       },
-      off: {
-        label: t('admin.scanPolicy.off', 'Off'),
-        hint: t(
-          'admin.scanPolicy.offHint',
-          'No scan needs approval and scope entries take effect without a second person.'
-        ),
-      },
       on: {
-        label: t('admin.scanPolicy.on', 'At least on'),
+        label: t('admin.scanPolicy.on', 'At least On'),
         hint: t(
           'admin.scanPolicy.onHint',
           "The organization's approval rules apply; its owner may still choose Strict."
@@ -76,6 +69,8 @@ const INHERIT = 'inherit'
 export interface ScanPolicyFormProps {
   title: string
   description: string
+  /** A sentence above the choices. */
+  note?: string
   /** The stored policy; null follows the platform default (organizations only). */
   value: ScanApprovalPolicy | null
   /** Organizations: the platform default, offered as "Follow the platform default". */
@@ -87,6 +82,7 @@ export interface ScanPolicyFormProps {
 export function ScanPolicyForm({
   title,
   description,
+  note,
   value,
   platformDefault,
   canEdit,
@@ -99,7 +95,7 @@ export function ScanPolicyForm({
   const initial = value ?? (inherits ? INHERIT : 'tenant_controlled')
   const [choice, setChoice] = useState<string>(initial)
   const [open, setOpen] = useState(false)
-  const rc = useReasonAndCode(open)
+  const rc = useReasonAndCode(open, { rideWindow: true, fillReason: !inherits })
   const [busy, setBusy] = useState(false)
 
   // The saved values: on load, after a save and on Discard.
@@ -116,7 +112,7 @@ export function ScanPolicyForm({
     setBusy(true)
     rc.setCodeError(null)
     try {
-      await onSave(next, rc.reason.trim(), rc.code.trim())
+      await onSave(next, rc.reason.trim(), rc.submitCode)
       setOpen(false)
       toast.success(t('admin.scanPolicy.saved', 'Scan approval policy saved'))
     } catch (e) {
@@ -139,6 +135,7 @@ export function ScanPolicyForm({
     <>
       <SettingsSection framed id={`${id}-policy`} title={title} description={description}>
         <SettingsBlock>
+          {note && <p className="text-body text-pretty">{note}</p>}
           <RadioGroup
             value={choice}
             onValueChange={setChoice}

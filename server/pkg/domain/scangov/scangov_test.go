@@ -8,6 +8,30 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
+// The platform sets a least mode and never lowers what an owner chose. "off",
+// which used to force every scan through without an approval, still parses (a
+// stored value, an older client) and leaves the choice to the owner.
+func TestScanApproval_PlatformNeverLowers(t *testing.T) {
+	order := map[Mode]int{ModeOff: 0, ModeOn: 1, ModeStrict: 2}
+	for _, policy := range []string{"tenant_controlled", "off", "on", "strict"} {
+		p, err := ParsePlatformPolicy(policy)
+		if err != nil {
+			t.Fatalf("%s no longer parses: %v", policy, err)
+		}
+		for _, chosen := range []Mode{ModeOff, ModeOn, ModeStrict} {
+			if got, src := Effective(chosen, p); order[got] < order[chosen] {
+				t.Errorf("owner chose %s, platform set %s: in force %s (%s)", chosen, policy, got, src)
+			}
+		}
+		if !TenantMayChoose(ModeStrict, p) {
+			t.Errorf("platform set %s: the owner may not choose the strictest mode", policy)
+		}
+	}
+	if p, _ := ParsePlatformPolicy("off"); p != PolicyTenantControlled {
+		t.Errorf("off reads as %q, want %q", p, PolicyTenantControlled)
+	}
+}
+
 func TestEffectiveMode(t *testing.T) {
 	cases := []struct {
 		tenant Mode
@@ -17,7 +41,8 @@ func TestEffectiveMode(t *testing.T) {
 	}{
 		{"", PolicyTenantControlled, ModeOff, SourceOrganization},
 		{ModeOn, PolicyTenantControlled, ModeOn, SourceOrganization},
-		{ModeStrict, PolicyOff, ModeOff, SourcePlatform},
+		{ModeStrict, "off", ModeStrict, SourceOrganization},
+		{ModeStrict, PolicyStrict, ModeStrict, SourcePlatform},
 		{ModeOff, PolicyOn, ModeOn, SourcePlatform},
 		{ModeStrict, PolicyOn, ModeStrict, SourceOrganization},
 		{ModeOff, PolicyStrict, ModeStrict, SourcePlatform},
@@ -29,8 +54,8 @@ func TestEffectiveMode(t *testing.T) {
 			t.Errorf("Effective(%q, %q) = %q/%q, want %q/%q", c.tenant, c.policy, got, src, c.want, c.src)
 		}
 	}
-	if TenantMayChoose(ModeOff, PolicyOn) || !TenantMayChoose(ModeStrict, PolicyOn) || TenantMayChoose(ModeOn, PolicyStrict) || TenantMayChoose(ModeOn, PolicyOff) {
-		t.Error("TenantMayChoose: a forced policy must refuse the modes it overrides")
+	if TenantMayChoose(ModeOff, PolicyOn) || !TenantMayChoose(ModeStrict, PolicyOn) || TenantMayChoose(ModeOn, PolicyStrict) {
+		t.Error("TenantMayChoose: a mode below the least mode the platform set must be refused")
 	}
 	if ScopeEntriesNeedApproval(ModeOn) || ScopeEntriesNeedApproval(ModeOff) || !ScopeEntriesNeedApproval(ModeStrict) {
 		t.Error("scope entries keep approvals only in Strict")

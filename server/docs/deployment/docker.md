@@ -161,7 +161,7 @@ What it does, and what it refuses:
 | First administrator | `bootstrap-admin` as before: the administrators' one-time credentials are shown once, on the terminal. Without a terminal it needs `--credentials-file`, a new file written mode 0600 (read it, then delete it); without either it refuses before changing anything. A later run does not repeat it (`.install-state`). `--org-name` and `--org-owner-email` also create the first organization. |
 | Recovery kit | One file encrypted with age to a recovery passphrase, with what a restore needs besides the database: `.env` (`APP_ENCRYPTION_KEY`, `FINGERPRINT_KEY` and the other secrets), the job signer's key, the gateway and sensor CAs and the backup `cipher_pass` (which the installer creates). At a terminal it asks the passphrase twice (not echoed) and the file name (default `~/openctem-recovery-kit-<host>-<date>.age`, mode 0600, never over an existing file), writes the kit once the stack is healthy, shows its 6-character check code and asks for it back; it cannot be skipped. Without a terminal: `--recovery-kit-out` and `--recovery-passphrase-file`; without them the install writes no kit and ends with one warning in capitals. A later run does not repeat it. Details, the restore drill and restore: [recovery kit](recovery-kit.md). |
 | Sensor | With the bundled sensor, the summary shows whether it enrolled. |
-| Tenable.sc connector | The installation's own Tenable.sc connector (`docker-compose.tenable-connector.yml`, `--tenable-connector` / `--no-tenable-connector`; a new install with a DNS name gets it). It is what "This platform (no connector to install)" in the Tenable.sc integration dialog uses, for an installation with a single organization, and does nothing until the organization chooses it. It sits on its own network with the gateway only (no route to postgres, redis, the api, the signer or the console), refuses the stack's own address ranges as a Tenable.sc address (`TENABLE_CONNECTOR_DENY_EXTRA` adds more), and holds no Tenable.sc keys at rest. Its token `TENABLE_CONNECTOR_ENROLLMENT_TOKEN` is registered once the organization exists: the installer does it right after creating the organization; an organization created later needs `./install.sh` again. Details: [Tenable.sc connector](../architecture/tenable-sc-connector.md). |
+| Tenable.sc connector | The installation's own Tenable.sc connector (`docker-compose.tenable-connector.yml`, `--tenable-connector` / `--no-tenable-connector`; a new install with a DNS name gets it). It is what "This platform (no connector to install)" in the Tenable.sc integration dialog uses, for an installation with a single organization, and does nothing until the organization chooses it. It sits on its own network with the gateway only (no route to postgres, redis, the api, the signer or the console), refuses the stack's own address ranges as a Tenable.sc address (`TENABLE_CONNECTOR_DENY_EXTRA` adds more: a new install lists the host's addresses and local Docker networks there, and `./install.sh` warns when it is empty), and holds no Tenable.sc keys at rest. Its token `TENABLE_CONNECTOR_ENROLLMENT_TOKEN` is registered once the organization exists: the installer does it right after creating the organization; an organization created later needs `./install.sh` again. Details: [Tenable.sc connector](../architecture/tenable-sc-connector.md). |
 | Feed relay sensor | Optional, not started by the installer: `docker-compose.relay-sensor.yml` adds a container from the sensor's `-relay` image (no tools) that only relays the signed feeds for a platform without outbound access. Add it to `COMPOSE_FILE` in `.env` and run `./install.sh` (or `docker compose up -d`) again; its enrollment token is `SENSOR_RELAY_ENROLLMENT_TOKEN`. It is designated as a relay when it enrolls (a new install starts in relay mode; an existing one chooses Relay under Console > System > Feed delivery). A relay on another host: `./openctem relay-command` prints one block to paste there. |
 | Summary | The app and console URLs, the CA certificate to trust (built-in CA), where `.env` and the recovery kit are (or the warning that no kit was written), and the day-2 commands. It never prints a secret. |
 
@@ -242,6 +242,32 @@ If a migration fails midway, `openctem-migrate` marks the database dirty and
 the API refuses to start. Recovery is in the
 [runbook](safe-deploy-and-migrations.md#dirty-migration-recovery). Never set
 `SKIP_SCHEMA_CHECK=true` in production.
+
+### Database log
+
+The bundled PostgreSQL writes its errors to `docker compose logs postgres`.
+The compose file keeps values out of those lines:
+
+- `log_error_verbosity=terse`: no `DETAIL`, `HINT`, `QUERY` or `CONTEXT`
+  lines, which can hold the values of a row.
+- `log_parameter_max_length=0` and `log_parameter_max_length_on_error=0`: no
+  statement parameters.
+- `log_line_prefix='%m [%p] %u %a %e '`: time, process, role, application
+  name and error code on every line.
+
+A first error line can still quote one value
+(`invalid input syntax for type uuid: "..."`).
+
+Slow statements are not logged unless you ask for it. To log each statement
+that takes 2 seconds or longer, set `PG_LOG_SLOW_MS=2000` in `.env` and run
+`docker compose up -d postgres` (this restarts the database). The line holds
+the statement text without parameter values; a statement typed by hand keeps
+the values written in it, so decide first who may read this log.
+`backup.sh`, the off-host backup service and the role scripts are left out.
+
+A PostgreSQL you manage yourself (`DB_HOST`) keeps its own settings: set the
+four settings above, and `log_min_duration_statement` if you want slow
+statements, in its configuration.
 
 ### Platform console
 

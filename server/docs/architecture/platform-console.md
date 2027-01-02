@@ -28,19 +28,41 @@ doing, and ends with one Settings entry:
 | Group | Pages |
 |-------|-------|
 | (top) | Overview |
-| Customers | Organizations, Users, Access requests, Sign-ups, Support access, Announcements |
-| Sensors and scanning | Target mappings, Content packs, Content catalog, Threat intelligence (and the platform sensors page) |
-| Security and audit | Admin activity, Approvals, Administrators, Sessions, Roles, AI applications |
-| Monitoring | Health (tabs: Summary with services, storage, backup, certificates, schema and version; Queues and sensors; Background jobs, the stopped or failing ones first), Software updates |
+| Customers | Organizations, Users, Requests, Sign-ups, Support access, Maintenance notices |
+| Scanning | Platform sensors, Vulnerability data |
+| System | System health (tabs: Summary with services, storage, backup, certificates, schema and version; Queues and sensors; Background jobs, the stopped or failing ones first), Software updates, Administrators, Roles, Sessions, Approvals, Activity |
 | Settings | one entry; opens the settings rail |
 
 On a settings page the sidebar shows the settings rail instead (sections with
 `rail: 'settings'`), led by "Back to console" (the last console page outside
-the rail, same-origin only): General (Configuration, Keys and trust, Private networks, Outbound connections, Legal), Sign-in and
-sign-up (Sign-up, Social login, CAPTCHA, Admin sign-in), Organizations
-(Limits, Two-factor), Scanning (Scan approval, Scan identification, Platform
-scanning), Notifications (E-mail, Alerts), AI (AI provider). The palette lists
-them under "Settings › <section>". URLs did not move.
+the rail, same-origin only). The rail is grouped by how often a setting is
+needed:
+
+| Rail group | Pages |
+|------------|-------|
+| Everyday | E-mail, Alerts, Sign-up, Social login, CAPTCHA, Limits, Two-factor, Leaked credentials, Scan approval, AI provider, AI applications |
+| When needed | Administrator sign-in, Scan identification, Platform scanning, Private networks, Outbound connections, Legal and contact |
+| Advanced | Content packs, Content catalog, Target mappings, Keys and certificates, All settings |
+
+The palette lists them under "Settings › <group>".
+
+The palette (Cmd/Ctrl+K, `features/admin-console/lib/console-search.ts`) finds
+a page by its name and by its catalog words (`admin.nav.<id>.words`, in both
+catalogs). The words follow the console's language: a Vietnamese word finds
+nothing in the English console. A word typed without marks finds names with marks; a word
+typed with marks finds only that word. Once something is typed it also lists a
+few settings, each opening its page at that part, and four actions: create
+organization, add sensor, show backup command, create backup codes. An action
+opens its form or its place and never does the act itself. Settings and actions
+appear only when the administrator may open the page, and the two that create
+something only when a role can reach the permission.
+
+A page whose address changed redirects from the old one
+(`config/moved-addresses.ts`, read by `next.config.ts`):
+`/system/threat-intel` is now `/system/vulnerability-data`. A redirect ships
+only with the change that gives its target a place. A build extension's row
+keeps working when it names an old section key, and may not take an address that
+redirects.
 
 The administrator's own security keys open from the sidebar footer, next to
 their name (the palette still finds them). Pages are listed by the
@@ -66,8 +88,74 @@ security keys shows no code field: the shared step-up dialog then asks for the
 key. The audit row (`console.elevated`, written before the elevation is
 granted) is unchanged.
 
+### When the console asks for a code
+
+The five-minute step-up window is the server's (`admin.StepUpWindow`): a form
+saved on a window route needs no second code inside it. `GET
+/api/v1/admin/auth/validate` answers `step_up_until` while the window is open,
+and the console leaves the code field out of those forms until then. The field
+is a matter of what is shown: `step_up_until` grants nothing, and when the
+server refuses a save after all (the window ended, the session was locked or
+stepped up elsewhere) the field comes back with everything typed kept. Actions
+that need a proof for themselves (suspend and unsuspend, account recovery,
+e-mail, sign-up and security-key settings, organization owner changes) always
+show the field. So does every change to who is an administrator, what they
+hold or how they sign in: creating or promoting an administrator, changing or
+deleting one, resetting their credentials, the emergency-access test,
+unbinding the identity provider, giving or taking a platform role and removing
+a security key.
+
+The reason of a change made just after unlocking starts with the unlock reason
+and can be edited; the server still requires it. A reason an organization sees
+is never filled in.
+
+### One code to unlock and do one thing
+
+An action started from its own button while the session is read-only asks once.
+`POST /api/v1/admin/auth/elevate` takes an optional `confirm` object, `{action,
+target, nonce}`: after the code (or key) is accepted and the `console.elevated`
+row is written, the elevation and a confirmation of that action are stored
+together. The confirmation is the same single-use, one-minute mark a per-action
+step-up leaves, and it is also bound to the target and to the dialog: `nonce` is
+a random value the console makes for each dialog and sends again with the act in
+the `X-Admin-Confirm` header. The session keeps only its hash, and the audit log
+records the request with the value redacted. That action on
+that organization or account, with that value, spends it, once; a request
+without the value is refused and leaves it. Locking, signing out and any newer
+confirmation drop it. It does not pay for an owner recovery, which shares the
+route of creating a first owner and asks for its own code. It is stored under
+`unlock:<action>`, a name an API instance of an earlier version never asks for.
+
+With a security key the request for the challenge
+(`/auth/step-up/webauthn/options`) carries the same `confirm` with the value's
+hash (`nonce_hash`). The server keeps it with the challenge, and the unlock that
+follows must name the same action, target and dialog. A touch for a plain unlock
+pays for a plain unlock only.
+
+The server holds the list of what may be confirmed this way
+(`routes/admin_confirmable.go`):
+
+| Action | Target | Console dialog that uses it |
+|---|---|---|
+| `organization.suspend`, `organization.unsuspend` | organization id | suspend and lift |
+| `organization.owner_create` | organization id | create first owner |
+| `organization.owner_setup_link` | user id | new setup link |
+| `platform_user.reset_link`, `platform_user.mark_verified` | user id | none: a read-only session cannot open the user's page |
+| `settings.email` | `settings` | save the SMTP settings |
+
+Any other action, a target of the wrong shape, or a role without the action's
+permission is answered 400 and nothing is granted. Security keys, backup codes,
+sign-up, sign-in and provider settings, removing a second factor, changing an
+owner's address, deleting an organization and approving a second request keep
+their own confirmation. The elevation record names the confirmed action and
+target.
+
+The console unlocks for 30 minutes with the smallest role of the
+administrator's own that holds the permission.
+
 The Overview's "Needs attention" list includes the installation's own state
-from the Health page: a service that does not answer, a volume below 20%
+from the Health page: a service that does not answer, content packs whose files
+are missing (warning), a volume below 20%
 (warning) or 10% (critical) free, a failed, stale or unreported backup, a
 certificate close to expiry, and a newer release (a warning when it fixes
 security advisories). It also lists background jobs that stopped or reported
@@ -81,10 +169,22 @@ as one compact list (volumes of one filesystem are one item; "No sensor is
 online" when every connected sensor stopped reporting), then the customer
 numbers. A page whose read needs a permission the session does
 not act with does not send it and shows the elevation notice instead.
+
+Every "Needs attention" row has a button whose words say where it leads ("See
+scan runs", "Free space"), and it opens the place itself: a section or row of
+the Health page, the certificate on Keys and trust, the shared sensors that are
+not online (`/sensors?status=offline`), or the organizations whose automations
+may not ask the AI (`/organizations?ai=refused`; `GET
+/api/v1/admin/tenants?ai=refused` returns names and counts under the console's
+organization read right, nothing from inside an organization). The Health page
+says what to run on the server when a disk is low (`df -h`, `docker system
+df`), when no good backup is reported (`./backup.sh backup` and a daily cron
+line) and when the database schema is not the shipped one. It runs nothing
+itself.
 Suspending an organization and blocking an account (the console's kill
 switches): [organization-suspension.md](organization-suspension.md).
 
-Threat intelligence (System > Threat intelligence) holds the feed cards, Feed
+Vulnerability data (Scanning > Vulnerability data) holds the feed cards, Feed
 delivery (direct or relay, [feed-transfer.md](feed-transfer.md#relay-feeds-through-a-platform-sensor-no-outbound-access))
 and, next to it, Vulnerability feed address: the release address and mirrors
 (platform owner, fresh step-up and reason; locked while the server's
@@ -151,9 +251,9 @@ listing reads the instance catalog only, never an organization's private
 packages or installations. The program feed admin routes were removed
 (no console page used them).
 
-## Keys and trust
+## Keys and certificates
 
-Settings > General > Keys and trust (`GET /api/v1/admin/keys`, any role holding
+Settings > Advanced > Keys and certificates (`GET /api/v1/admin/keys`, any role holding
 `platform.settings.read`, `internal/app/keyinventory`) lists the
 installation's keys, certificates and signature roots, read-only: the job
 signer's keys and root, the sensor CA, the platform CA, the pairing and
@@ -166,7 +266,8 @@ unknown); the detail overlay adds the algorithm, public key ids or
 fingerprints, the server setting and how many sensors follow it. The
 encryption key, the fingerprint key and the leaked-credential key show a lock
 and the reason they are never rotated. No key material or secret value is
-ever returned. Rotate and revoke actions are planned. Design and the full
+ever returned. A link that names an entry (`/system/keys-and-trust#sensor_ca`)
+opens its detail. Rotate and revoke actions are planned. Design and the full
 list: [keys-and-trust.md](keys-and-trust.md).
 
 ## Configuration page
@@ -482,6 +583,7 @@ Shipped (design: [RFC-022 revision 24](../rfcs/RFC-022-platform-admin-console.md
 | Let an organization scan a government or military name | on a hosted service (`MANAGED_SERVICE`) only: a scope name exception is granted or extended; the target is the organization, the name, whether names under it are included and the expiry day (RFC-154) |
 | Open private network ranges | only while the optional second approval is on (off by default): the private network destinations are saved with a range that opens at least one address that is closed now; ranges inside the open ones, one or several together, open nothing and never ask. The target is the ranges the change opens, and the approver sees which part of each is open already. Closing or narrowing a range and editing a note never ask |
 | Give an administrator a platform role | only while the optional second approval is on (`platform_role.assign`; the target is the administrator and the role). A role that allows strictly less than the administrator's roles allow now, and taking a role away, never ask |
+| Choose the organization "This platform" serves for Tenable.sc | only while the optional second approval is on (`tenable_connector.designate`), and only when an organization gains the connector; naming nobody never asks |
 | Turn off the optional second approval | always when it is on or cannot be read (`second_approval.off`, target `off`) |
 | Turn off the government and military name block | on a hosted service only: the blocked target names policy is saved with the rule off while it was on; target `off` |
 | Reset another administrator's console second factor | always (their next sign-in enrolls a new factor) |
@@ -557,6 +659,8 @@ the administrator with `bootstrap-admin -force` on the server (below). Recovery 
 (Security > Keys, "Generate recovery codes") work on every console, also one
 without security keys (`ADMIN_PUBLIC_URL` and `APP_URL` empty); the second
 sign-in step offers "recovery code" once the administrator holds unused ones.
+New codes are shown once: the console keeps them on screen until you confirm you
+saved them, also when they were the last thing needed to open it.
 A new authenticator entry is labeled with the console host (for example
 "OpenCTEM Admin (admin.example.com)", from `ADMIN_PUBLIC_URL`) so entries of two
 installations differ; existing entries keep their label and secret.
@@ -616,10 +720,14 @@ its permission in `adminRoutePermissions`, and the generated reference is
 [platform-permissions.md](platform-permissions.md) (`make -C server
 platform-authz-docs`). Security > Roles lists the roles, what each allows and
 who holds them; an owner gives or takes the additional roles (operator,
-support, security auditor, billing) there with a step-up and a reason
+support, security auditor, billing) there with a fresh step-up and a reason
 (`POST /api/v1/admin/users/{id}/platform-roles`,
 `DELETE /api/v1/admin/users/{id}/platform-roles/{role}`), never to themselves
-and never a role with permissions they do not hold. The base role (owner,
+and never a role with permissions they do not hold. New administrator can give
+one additional role in the same request (`platform_role`): both are stored or
+neither is, and both are audited. While second approvals are on, a role that
+needs one cannot be given this way (`409 ROLE_NEEDS_APPROVAL`): create the
+administrator without it, then give it on Roles. The base role (owner,
 admin, read-only) follows the administrator's role on the Administrators page,
 where making an owner needs a second owner. The page warns while fewer than two
 named owners exist. Navigation and actions hide by permission

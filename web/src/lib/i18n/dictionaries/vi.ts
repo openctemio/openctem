@@ -27,6 +27,7 @@ import vi_assistant from './vi/assistant.json'
 import vi_attackSurface from './vi/attackSurface.json'
 import vi_brand from './vi/brand.json'
 import vi_businessContext from './vi/businessContext.json'
+import vi_businessServices from './vi/businessServices.json'
 import vi_easmReview from './vi/easmReview.json'
 import vi_threatIntel from './vi/threatIntel.json'
 import vi_toolSources from './vi/toolSources.json'
@@ -149,6 +150,7 @@ export const viNamespaces: Record<string, Dictionary> = {
   attackSurface: vi_attackSurface,
   brand: vi_brand,
   businessContext: vi_businessContext,
+  businessServices: vi_businessServices,
   easmReview: vi_easmReview,
   threatIntel: vi_threatIntel,
   toolSources: vi_toolSources,

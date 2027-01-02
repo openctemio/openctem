@@ -61,12 +61,12 @@
 # The scanning sensor (openctemio/sensor).
 sensor:
   product: openctemio-sensor
-  latest: v0.46.0
+  latest: v0.47.1
   min: v0.36.0
   image: ghcr.io/openctemio/sensor
   install: sensor
   release_identity: https://github.com/openctemio/sensor/.github/workflows/docker-publish.yml
-  digest: sha256:fff30fe84f07eccf0340d3fe2488fd1757206711358151e5d03d8e12e2654599
+  digest: sha256:1d1901126376b500aef0f75b97982513120d3f6ba620deb53e115b198ec54388
 
 # The Tenable.sc connector (openctemio/connector-tenable).
 connector-tenable:
@@ -91,7 +91,7 @@ connector-tenable:
 # advisory, separated by spaces; a sensor built with one is degraded with a
 # warning. "" = none.
 sdk:
-  latest: v0.57.0
+  latest: v0.57.2
   min: v0.46.0
   advisories: ""
 
