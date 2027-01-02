@@ -40,7 +40,7 @@ export const PriorityBadge = React.forwardRef<HTMLSpanElement, PriorityBadgeProp
           aria-label={none}
           title={none}
           className={cn(
-            'inline-flex w-fit shrink-0 items-center justify-center whitespace-nowrap h-5 rounded-sm border border-dashed border-border px-1.5 text-xs font-semibold leading-none text-muted-foreground',
+            'inline-flex w-fit shrink-0 items-center justify-center whitespace-nowrap h-5 rounded-sm border border-dashed border-border px-1.5 text-cap font-semibold leading-none text-muted-foreground',
             className
           )}
         >
