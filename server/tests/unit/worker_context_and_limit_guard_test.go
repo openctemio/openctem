@@ -54,7 +54,6 @@ var backgroundContextDebt = map[string]int{
 	"internal/app/feedsync/runner.go":                            1,
 	"internal/app/finding/lifecycle_scheduler.go":                1,
 	"internal/app/ingest/background.go":                          1,
-	"internal/app/ingest/quarantine.go":                          1,
 	"internal/app/ingest/service.go":                             1,
 	"internal/app/integration/service.go":                        1,
 	"internal/app/module/service.go":                             1,

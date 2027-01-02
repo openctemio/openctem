@@ -1154,7 +1154,7 @@ func (r *AssetGroupRepository) GetGroupFindings(ctx context.Context, groupID sha
 
 	//nolint:gosec // G202: scopeCond is built from fixed SQL and numbered placeholders
 	query := `
-		SELECT f.id, f.message, f.severity, f.status, f.asset_id, a.name, a.asset_type, f.created_at
+		SELECT f.id, ` + findingMessageSQL + `, f.severity, f.status, f.asset_id, a.name, a.asset_type, f.created_at
 		FROM ` + groupMembersFrom + `
 		INNER JOIN findings f ON f.asset_id = a.id AND f.tenant_id = a.tenant_id AND NOT f.branch_only
 		WHERE agm.asset_group_id = $1 AND ` + scopeCond + `

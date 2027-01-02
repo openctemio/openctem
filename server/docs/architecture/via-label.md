@@ -81,7 +81,7 @@ who administers the database.
 
 - **Labeled:** `finding_activities`, `finding_comments`, `finding_status_approvals`, `finding_severity_requests`,
   `finding_retests`, `remediation_tasks`, `remediation_task_events`, `scan_runs`, `scan_approval_requests`,
-  `pentest_retests`, `notifications`, `notification_outbox`; and `audit_logs` through `metadata.via_label`.
+  `pentest_retests`, `notifications`, `notification_outbox`, `asset_state_history`; and `audit_logs` through `metadata.via_label`.
 - **Contributors** (the agents that worked on a finding or task) are read from its timeline; there is no second copy to
   keep in step when findings merge.
 

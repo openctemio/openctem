@@ -24,6 +24,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/httpsec"
 	"github.com/openctemio/openctem/server/pkg/logger"
+	"github.com/openctemio/openctem/server/pkg/pentesttext"
 	"github.com/openctemio/openctem/server/pkg/safetext"
 )
 
@@ -70,7 +71,7 @@ func ticketDescription(f *vulnerability.Finding, flow ticketing.DataFlowSection)
 	case ticketing.ContentFull:
 	}
 
-	if desc := strings.TrimSpace(f.Description()); desc != "" {
+	if desc := strings.TrimSpace(pentesttext.Description(f)); desc != "" {
 		b.WriteString("\n")
 		b.WriteString(safetext.JiraWikiBlock(safetext.RedactSecrets(desc), safetext.MaxDescriptionRunes))
 	}

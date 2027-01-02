@@ -707,12 +707,7 @@ func lockFindingsInTx(ctx context.Context, tx *sql.Tx, tenantID shared.ID, ids [
 	if len(ids) == 0 {
 		return nil
 	}
-	_, err := tx.ExecContext(ctx, `SELECT 1 FROM findings WHERE tenant_id = $1 AND id = ANY($2::uuid[]) ORDER BY `+findingLockOrderSQL+` FOR UPDATE`,
-		tenantID.String(), pq.Array(rtIDStrings(ids)))
-	if err != nil {
-		return fmt.Errorf("lock findings: %w", err)
-	}
-	return nil
+	return lockFindingRows(ctx, tx, tenantID.String(), rtIDStrings(ids))
 }
 
 // queryIDsInTx runs a statement that returns one id column and collects the

@@ -19,6 +19,7 @@ import (
 
 	"github.com/openctemio/ctis/v2"
 
+	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	evidenceapp "github.com/openctemio/openctem/server/internal/app/evidence"
 	"github.com/openctemio/openctem/server/pkg/domain/approvalpolicy"
 	"github.com/openctemio/openctem/server/pkg/domain/asset"
@@ -38,6 +39,9 @@ type FindingCreatedCallback func(ctx context.Context, tenantID shared.ID, findin
 
 // FindingProcessor handles batch finding processing.
 type FindingProcessor struct {
+	// closing queues the audit entry of findings a write closes in that write's
+	// transaction (audit_entries.go); nil or false: the caller records it.
+	closing func(ctx context.Context, tenantID shared.ID, build func(closed []shared.ID) auditapp.AuditEvent) (context.Context, bool)
 	// complianceChecks stores compliance check states (compliance_checks.go).
 	complianceChecks ComplianceCheckRecorder
 	// sourceResolveMode is the source-asserted resolve mode

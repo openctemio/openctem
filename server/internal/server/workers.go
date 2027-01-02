@@ -15,6 +15,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/aitriage"
 	assettechapp "github.com/openctemio/openctem/server/internal/app/assettech"
 	"github.com/openctemio/openctem/server/internal/app/auth"
+	"github.com/openctemio/openctem/server/internal/app/closuremode"
 	"github.com/openctemio/openctem/server/internal/app/command"
 	"github.com/openctemio/openctem/server/internal/app/commandlog"
 	easmapp "github.com/openctemio/openctem/server/internal/app/easm"
@@ -617,6 +618,11 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 			svc.Retest, repos.FindingRetest, time.Minute, log,
 		))
 	}
+
+	// Findings that only a tool without a run for 30 days still sees go on
+	// Ready to close; a person decides.
+	w.ControllerManager.Register(controller.NewIdleToolClosureController(repos.Finding,
+		closuremode.Decider{Settings: svc.Tenant, Repo: repos.Finding, Log: log.With("controller", "idle-tool-closure")}))
 
 	w.ControllerManager.Register(controller.NewDataExpirationController(
 		repos.Suppression,
@@ -1267,6 +1273,13 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 	w.ControllerManager.Register(controller.NewAssetPortsController(postgres.NewAssetPortRepository(&postgres.DB{DB: deps.DB}), 0,
 		log.With("controller", "asset-ports")))
 
+	// The audit entries of report intake, queued with what they record
+	// (docs/specs/intake-audit-entries.md).
+	w.ControllerManager.Register(controller.NewAuditEntriesController(
+		postgres.NewDurableJobRepository(&postgres.DB{DB: deps.DB}),
+		jobs.AuditEntryHandler(postgres.NewAuditRepository(&postgres.DB{DB: deps.DB}), log), 0,
+		log.With("controller", "audit-entries")))
+
 	// Durable jobs: ticket status sync and invitation e-mails, queued in the
 	// transaction of the change that needs them.
 	if svc != nil {
@@ -1441,6 +1454,9 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 	// Scanner output retention: plugin output of findings closed more than
 	// 365 days ago is dropped (research 24 P0-2, owner decision C9).
 	if repos.Finding != nil {
+		// Which handwritten findings hide a value: a search leaves out the
+		// description of those (finding-evidence.md).
+		w.ControllerManager.Register(controller.NewFindingTextChecksController(repos.Finding))
 		w.ControllerManager.Register(controller.NewScannerOutputRetentionController(
 			repos.Finding,
 			&controller.ScannerOutputRetentionConfig{

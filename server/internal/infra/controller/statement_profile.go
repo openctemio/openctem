@@ -52,6 +52,7 @@ var sqlProfiles = map[string]SQLProfile{
 	"WebEvidenceRetentionController":      SQLLong,  // capture deletes
 	"IngestWorkerController":              SQLLong,  // asset and finding batch upserts, payload clearing
 	"EventRetentionController":            SQLLong,  // vuln event and sensor result prunes
+	"FindingTextChecksController":         SQLLong,  // digest of every handwritten text: SET LOCAL statement_timeout 5 min
 	"AssetTechnologyBackfillController":   SQLBatched,
 	"AssetSoftwareLinkBackfillController": SQLBatched, // per-tenant keyset batches of technology links
 	"SourceRetirementController":          SQLBatched, // retired import sources: archive and restore batches of 1,000 findings
@@ -77,6 +78,7 @@ var sqlProfiles = map[string]SQLProfile{
 	"PurgeController":                     SQLBatched,
 	"AssetPurgeController":                SQLBatched,
 	"OneOffScanArchiveController":         SQLBatched,
+	"IdleToolClosureController":           SQLBatched, // 200 findings per statement
 	"CoverageScheduler":                   SQLBatched, // keyset batches per tenant and capability
 	"ExplorationController":               SQLBatched, // per tenant: rule candidates, frontier reads and run findings under LIMIT; rollup over one exploration's leads
 	"AssetCoverageController":             SQLBatched,

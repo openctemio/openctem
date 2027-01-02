@@ -36,6 +36,9 @@ type DurableJobsController struct {
 	interval time.Duration
 	logger   *logger.Logger
 	now      func() time.Time
+	name     string
+	// drain claims batches until none is due.
+	drain bool
 }
 
 // NewDurableJobsController creates the controller. Only kinds with a handler
@@ -45,17 +48,42 @@ func NewDurableJobsController(store durablejob.Store, handlers map[durablejob.Ki
 	if interval <= 0 {
 		interval = 5 * time.Second
 	}
-	return &DurableJobsController{store: store, handlers: handlers, interval: interval, logger: log, now: time.Now}
+	return &DurableJobsController{store: store, handlers: handlers, interval: interval, logger: log, now: time.Now, name: "durable-jobs"}
+}
+
+// NewAuditEntriesController creates the writer of queued audit entries. It is
+// a worker of its own, so a slow ticket system does not hold up the audit log,
+// and it goes on until no entry is due: a large intake queues many at once.
+func NewAuditEntriesController(store durablejob.Store, write DurableJobHandler, interval time.Duration, log *logger.Logger) *DurableJobsController {
+	if interval <= 0 {
+		interval = 2 * time.Second
+	}
+	c := NewDurableJobsController(store, map[durablejob.Kind]DurableJobHandler{durablejob.KindAuditEntry: write}, interval, log)
+	c.name, c.drain = "audit-entries", true
+	return c
 }
 
 // Name returns the controller name.
-func (c *DurableJobsController) Name() string { return "durable-jobs" }
+func (c *DurableJobsController) Name() string { return c.name }
 
 // Interval returns how often due jobs are claimed.
 func (c *DurableJobsController) Interval() time.Duration { return c.interval }
 
-// Reconcile claims a batch of due jobs and runs them.
+// Reconcile claims a batch of due jobs and runs them; with drain, batch after
+// batch until one is not full or completes nothing.
 func (c *DurableJobsController) Reconcile(ctx context.Context) (int, error) {
+	total := 0
+	for {
+		claimed, done, err := c.batch(ctx)
+		total += done
+		if err != nil || !c.drain || claimed < durableJobBatch || done == 0 {
+			return total, err
+		}
+	}
+}
+
+// batch runs one batch and returns how many jobs it claimed and completed.
+func (c *DurableJobsController) batch(ctx context.Context) (claimed, done int, err error) {
 	kinds := make([]durablejob.Kind, 0, len(c.handlers))
 	for k := range c.handlers {
 		kinds = append(kinds, k)
@@ -63,19 +91,18 @@ func (c *DurableJobsController) Reconcile(ctx context.Context) (int, error) {
 	slices.Sort(kinds)
 	jobs, err := c.store.Claim(ctx, kinds, durableJobBatch, durableJobLease)
 	if err != nil {
-		return 0, err
+		return 0, 0, err
 	}
-	done := 0
 	for _, j := range jobs {
 		if ctx.Err() != nil {
 			// Unfinished jobs are claimed again once their lease passes.
-			return done, ctx.Err()
+			return len(jobs), done, ctx.Err()
 		}
 		if c.run(ctx, j) {
 			done++
 		}
 	}
-	return done, nil
+	return len(jobs), done, nil
 }
 
 // run runs one job and records the outcome; true when it completed.
@@ -121,5 +148,5 @@ func durableJobBackoff(attempts int) time.Duration {
 
 // String helps logs and tests.
 func (c *DurableJobsController) String() string {
-	return fmt.Sprintf("durable-jobs(%d kinds)", len(c.handlers))
+	return fmt.Sprintf("%s(%d kinds)", c.name, len(c.handlers))
 }

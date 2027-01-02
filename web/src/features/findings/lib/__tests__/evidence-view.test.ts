@@ -8,6 +8,8 @@ import {
   rawRequestText,
   rawResponseText,
   segmentBody,
+  hidesSomething,
+  secretName,
   splitPlaceholders,
   substitute,
 } from '../evidence-view'
@@ -149,5 +151,19 @@ describe('evidence grouping', () => {
   it('falls back to whatever exists', () => {
     expect(primaryEvidence([curl('c', t0)])?.id).toBe('c')
     expect(primaryEvidence([])).toBeUndefined()
+  })
+
+  it('names a hidden value as the text shows it', () => {
+    expect(secretName('«secret:cookie#2»')).toEqual({ kind: 'cookie', id: '#2' })
+    expect(secretName('«secret:private_key__kqzva#1»')).toEqual({
+      kind: 'private_key',
+      id: 'kqzva',
+    })
+  })
+
+  it('knows a text that shows less than what is stored', () => {
+    expect(hidesSomething('Cookie: sid=«secret:cookie__kqzva#1»')).toBe(true)
+    expect(hidesSomething('Mail ***@example.com')).toBe(true)
+    expect(hidesSomething('a ***bold*** word, alice@example.com')).toBe(false)
   })
 })

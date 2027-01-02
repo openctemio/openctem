@@ -518,6 +518,9 @@ type SettleResult struct {
 	// Stale: the outcome was confirmed_fixed but the finding was sighted
 	// after the check ran; it was recorded inconclusive and nothing moved.
 	Stale bool
+	// StillSeenBy: the fix was confirmed, but these other tools still see
+	// the finding, so it did not move.
+	StillSeenBy []string
 }
 
 // StaleFixReason is the reason of a fix that a later sighting overrides.

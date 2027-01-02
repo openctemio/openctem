@@ -3,6 +3,7 @@
  *
  *   GET  /api/v1/findings/{id}/evidence-items[?retest_id=]   masked items, newest first
  *   POST /api/v1/findings/{id}/evidence-items/{item}/reveal  plaintext of placeholders
+ *   POST /api/v1/findings/{id}/hidden-text/reveal          values hidden in the written text
  *   PATCH /api/v1/findings/{id}/evidence-items/{item}        role of one item
  *   PUT  /api/v1/findings/{id}/evidence-items/order          reader order
  *
@@ -56,6 +57,19 @@ export async function revealEvidence(
 ): Promise<Record<string, string>> {
   const res = await post<RevealEvidenceResponse>(
     `/api/v1/findings/${encodeURIComponent(findingId)}/evidence-items/${encodeURIComponent(itemId)}/reveal`,
+    { placeholders, purpose }
+  )
+  return res?.values ?? {}
+}
+
+/** Reveal values hidden in a finding's written text. Not cached anywhere. */
+export async function revealFindingText(
+  findingId: string,
+  placeholders: string[],
+  purpose: RevealPurpose
+): Promise<Record<string, string>> {
+  const res = await post<RevealEvidenceResponse>(
+    `/api/v1/findings/${encodeURIComponent(findingId)}/hidden-text/reveal`,
     { placeholders, purpose }
   )
   return res?.values ?? {}

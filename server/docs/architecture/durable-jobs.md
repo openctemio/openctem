@@ -41,6 +41,15 @@ pass the counts by a few.
 The cooldown and the running counts of plain checks read `commands` through
 `idx_commands_validate_finding` and `idx_commands_validate_inflight`.
 
+| `audit_entry` | the entries of report intake, in the transaction of the change or around the intake ([spec](../specs/intake-audit-entries.md)); subject = the entry's id | `AuditRepository.CreateOnce` |
+
+`audit_entry` differs from the others: it has its own worker (every 2 s, batch
+after batch until none is due), a second job for the same pending subject is
+ignored instead of replacing the first (`Kind.KeepsFirst`), and it is never
+given up: a content the database refuses is written as a short entry, any other
+error is tried again, at most an hour apart
+(`openctem_audit_entries_late_total` from the fifth try on).
+
 ## How it works
 
 ```
@@ -70,6 +79,8 @@ durable-jobs controller (every 5 s, every replica)
   due later than the longest delay (1 hour, `durablejob.MaxDelay`) plus 5
   minutes. A running job whose lease lies too far ahead gets a new lease from
   now, because its worker may be alive.
+- **Jobs of closed findings.** `durablejob.WithEnqueueMoved` queues a job made
+  from the ids a status write really moved, in its transaction.
 - **Idempotent handlers.** A status push reads the finding's current status
   and skips when the ticket already has it; a push for a finding whose status
   did not move, or that is not linked to that provider, does nothing. An

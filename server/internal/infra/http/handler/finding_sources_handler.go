@@ -13,6 +13,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
+	"github.com/openctemio/openctem/server/pkg/pentesttext"
 )
 
 // FindingSourceRecordResponse is what one source reported for a finding.
@@ -31,6 +32,10 @@ type FindingSourceRecordResponse struct {
 	Primary     bool      `json:"primary"`
 	FirstSeenAt time.Time `json:"first_seen_at"`
 	LastSeenAt  time.Time `json:"last_seen_at"`
+	// NotSeenSince: when a complete run of this source's tool stopped
+	// reporting the finding; absent while the source still sees it. The
+	// finding closes by absence only when no tool sees it any more.
+	NotSeenSince *time.Time `json:"not_seen_since,omitempty"`
 	// Truncated: a value of this source was cut to its size limit.
 	Truncated bool `json:"truncated"`
 	// Backfilled: derived from the finding as it was before per-source
@@ -94,6 +99,12 @@ func (h *VulnerabilityHandler) GetFindingSources(w http.ResponseWriter, r *http.
 		apierror.InternalServerError("could not read what each source reported").WriteJSON(w)
 		return
 	}
+	for i := range recs { // a handwritten finding's record copies its text
+		v := &recs[i].Values
+		for _, s := range []*string{&v.Description, &v.Message, &v.Snippet, &v.Recommendation} {
+			*s = pentesttext.Copy(f, *s)
+		}
+	}
 	resp := toFindingSourcesResponse(recs, middleware.HasPermission(ctx, string(permission.SensorsRead)),
 		codeview.For(f, h.codeHidden(ctx, f)))
 	w.Header().Set("Content-Type", "application/json")
@@ -111,7 +122,7 @@ func toFindingSourcesResponse(recs []vulnerability.SourceRecord, showSensor bool
 		v := rec.Values
 		item := FindingSourceRecordResponse{
 			Channel: rec.Channel, Sender: rec.Sender, Tool: rec.Tool, ToolVersion: v.ToolVersion, Primary: rec.Primary,
-			FirstSeenAt: rec.FirstSeenAt, LastSeenAt: rec.LastSeenAt, Truncated: v.Truncated, Backfilled: rec.Backfilled,
+			FirstSeenAt: rec.FirstSeenAt, LastSeenAt: rec.LastSeenAt, NotSeenSince: rec.NotSeenSince, Truncated: v.Truncated, Backfilled: rec.Backfilled,
 			Title: readableWords(v.Title), Description: readableWords(v.Description),
 			Snippet: code.Text("", 0, readableWords(v.Snippet)), Recommendation: readableWords(v.Recommendation),
 			Message: readableWords(v.Message), Severity: v.Severity, CVSSScore: v.CVSSScore,

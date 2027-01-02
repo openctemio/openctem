@@ -864,7 +864,7 @@ func listPackageVulnerabilities(ctx context.Context, q groupQuerier, tenantID, p
 		visible = packageFindingFactsCond("f", vulnerability.FindingTypeVulnerability) + " AND " + findingViewerCond(ctx, "f", tenant, scope)
 	}
 	from := `
-			FROM ` + findingsWithUseSQL(`SELECT `+packageFindingCols+`, f.title, f.message, f.cvss_score, f.vex_status, f.vex_at,
+			FROM ` + findingsWithUseSQL(`SELECT `+packageFindingCols+`, f.title, `+findingMessageSQL+` AS message, f.cvss_score, f.vex_status, f.vex_at,
 				f.first_detected_at, f.last_seen_at, `+isOpen+` AS is_open
 				FROM findings f
 				`+findingAssetJoin+`

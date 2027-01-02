@@ -188,7 +188,7 @@ func (r *SuppressionRepository) loadSample(ctx context.Context, tenantID shared.
 	}
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT f.id::text, f.asset_id::text, COALESCE(a.name, ''), COALESCE(f.rule_id, ''), COALESCE(f.file_path, ''),
-		       CASE WHEN f.finding_type = 'secret' OR f.source = 'secret' THEN '' ELSE left(COALESCE(f.message, ''), 200) END, f.severity::text, f.status::text
+		       CASE WHEN f.finding_type = 'secret' OR f.source = 'secret' THEN '' ELSE left(COALESCE(`+findingMessageSQL+`, ''), 200) END, f.severity::text, f.status::text
 		FROM findings f
 		LEFT JOIN assets a ON a.id = f.asset_id AND a.tenant_id = f.tenant_id
 		WHERE f.tenant_id = $1 AND f.id = ANY($2::uuid[])

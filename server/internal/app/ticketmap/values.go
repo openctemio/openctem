@@ -8,6 +8,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/remediation"
 	ticketmapdom "github.com/openctemio/openctem/server/pkg/domain/ticketmap"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
+	"github.com/openctemio/openctem/server/pkg/pentesttext"
 	"github.com/openctemio/openctem/server/pkg/weblink"
 )
 
@@ -85,7 +86,7 @@ func FindingValues(f *vulnerability.Finding, asset *AssetInfo, assignee *UserInf
 	case ticketing.ContentPersonalData:
 		v["finding.description"] = ticketmapdom.Text("This finding exposes data. Its details are not sent to trackers; open the finding for details.")
 	case ticketing.ContentFull:
-		if d := strings.TrimSpace(f.Description()); d != "" {
+		if d := strings.TrimSpace(pentesttext.Description(f)); d != "" {
 			v["finding.description"] = ticketmapdom.Text(d)
 		}
 	}
@@ -211,5 +212,5 @@ func findingTitle(f *vulnerability.Finding) string {
 	if t := strings.TrimSpace(f.Title()); t != "" {
 		return t
 	}
-	return strings.TrimSpace(f.Message())
+	return strings.TrimSpace(pentesttext.Message(f))
 }

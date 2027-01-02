@@ -164,6 +164,18 @@ export function SuppressionDetailSheet({
       }
     >
       <div className="space-y-5">
+        {rule.covers_everything && (
+          <DetailCallout
+            tone="warning"
+            icon={AlertTriangle}
+            title={t('exceptions.detail.coversEverythingTitle', 'This exception covers everything')}
+          >
+            {t(
+              'exceptions.detail.coversEverythingBody',
+              'Its pattern fits every finding. Replace it with an exception that names a rule ID, a path or an asset.'
+            )}
+          </DetailCallout>
+        )}
         {rule.review_flagged_at && (
           <DetailCallout
             tone="warning"

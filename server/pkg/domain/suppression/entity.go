@@ -431,7 +431,43 @@ func (r *Rule) Validate() error {
 	if !r.HasCriteria() {
 		return fmt.Errorf("%w: at least one matching criterion is required (rule_id, path_pattern, or asset_id)", shared.ErrValidation)
 	}
+	if r.CoversEverything() {
+		return ErrRuleCoversEverything
+	}
 	return nil
+}
+
+// Values with nothing in common: a pattern that fits all of them fits every
+// value. An empty rule ID is not among them: "*" names no rule, whether or not
+// it fits a finding without one. Asking the matcher keeps the answer right for
+// every way to write such a pattern ("**", "**/*", "/**").
+var (
+	unlikeRuleIDs = []string{"a", "Z.9", "-x/y", "_"}                                    //nolint:gochecknoglobals // fixed list
+	unlikePaths   = []string{"a", "b.c", "dir/x", "/abs/y.z", "d/e/f/Q", ".hidden", "-"} //nolint:gochecknoglobals // fixed list
+)
+
+// CoversEverything reports whether no criterion narrows the rule: it names no
+// asset, and its rule id and its path are empty or fit every value. The tool
+// does not count, as for HasCriteria. Such a rule is refused; one stored
+// earlier keeps working and is marked.
+func (r *Rule) CoversEverything() bool {
+	return r.coversEverything((*Rule).MatchesCriteria)
+}
+
+func (r *Rule) coversEverything(matches func(*Rule, FindingMatch) bool) bool {
+	if r.assetID != nil {
+		return false
+	}
+	fitsAll := func(probe Rule, values []string, finding func(string) FindingMatch) bool {
+		for _, v := range values {
+			if !matches(&probe, finding(v)) {
+				return false
+			}
+		}
+		return true
+	}
+	return fitsAll(Rule{ruleID: r.ruleID}, unlikeRuleIDs, func(v string) FindingMatch { return FindingMatch{RuleID: v} }) &&
+		fitsAll(Rule{pathPattern: r.pathPattern}, unlikePaths, func(v string) FindingMatch { return FindingMatch{FilePath: v} })
 }
 
 // MatchesFinding checks if the rule matches a finding.

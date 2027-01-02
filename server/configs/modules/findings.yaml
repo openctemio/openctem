@@ -39,8 +39,11 @@
     - WorkEmailController
     - FindingPriorityController
     - FindingPriorityReconcileController
+    # Lists findings only an idle tool still sees on Ready to close.
+    - IdleToolClosureController
     - PriorityAuditRetentionController
     - EvidenceRetentionController
+    - FindingTextChecksController
     - AttachmentRetentionController
     - AttachmentScanController
     - ReportFileMigrationController

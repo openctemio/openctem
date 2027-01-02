@@ -1280,7 +1280,7 @@ func restoreItem(ctx context.Context, tx *sql.Tx, tenant string, it journalItem,
 // it was revived.
 func (r *ProviderAddressMoveRepository) ReviveProviderAddress(ctx context.Context, tenantID, assetID shared.ID) (bool, error) {
 	var n int
-	err := r.db.QueryRowContext(ctx, `
+	err := r.db.WriteRow(ctx, `
 		WITH it AS (
 			SELECT id FROM provider_address_move_items
 			 WHERE tenant_id = $1 AND asset_id = $2 AND outcome = 'applied' AND action = 'archive' AND prior_status <> 'archived'

@@ -70,6 +70,13 @@ var (
 
 	// AutomationsAutoPausedTotal counts automations the platform switched off
 	// because their latest runs all failed.
+	AuditEntriesLate = promauto.NewCounter(
+		prometheus.CounterOpts{
+			Name: "openctem_audit_entries_late_total",
+			Help: "Failed tries to write an audit entry that has waited for more than about eight minutes",
+		},
+	)
+
 	AutomationsAutoPausedTotal = promauto.NewCounter(
 		prometheus.CounterOpts{
 			Name: "openctem_automations_auto_paused_total",

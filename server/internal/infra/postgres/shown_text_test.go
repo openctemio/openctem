@@ -57,6 +57,7 @@ func TestFindingWords_AreReadThroughShown(t *testing.T) {
 		"finding_issue_link_repository.go":       {1, 1, ""},
 		"finding_package_fix.go":                 {1, 1, ""},
 		"finding_rule_facts.go":                  {1, 0, "compared with a rule; the test of a rule hides it in its answer"},
+		"finding_text_check.go":                  {4, 0, "checks whether a text hides a value, hands no text out"},
 		"info_reclassify_repository.go":          {1, 0, "picks the kind of a finding"},
 		"ingest_receipt_read.go":                 {1, 2, "the other is the title kept on the receipt"},
 		"ioc_repository.go":                      {2, 2, ""},
@@ -71,7 +72,7 @@ func TestFindingWords_AreReadThroughShown(t *testing.T) {
 		"web_endpoint_path_repository.go":        {2, 1, "one is the inner query"},
 	}
 	findings := regexp.MustCompile(`(?:FROM|JOIN)\s+findings\b`)
-	words := regexp.MustCompile(`\b(?:f|findings)\.(?:title|message|description|recommendation)\b|\bc\.message\b|FindingDisplayTitleSQL|aiCheckTitle`)
+	words := regexp.MustCompile(`\b(?:f|findings)\.(?:title|message|description|recommendation)\b|\bc\.message\b|FindingDisplayTitleSQL|findingMessageSQL|aiCheckTitle`)
 	files, err := filepath.Glob("*.go")
 	if err != nil {
 		t.Fatal(err)

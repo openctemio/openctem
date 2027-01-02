@@ -41,6 +41,7 @@ internal/infra/postgres/asset_merge_exposures.go:mergeExposureInto	keeps records
 internal/infra/postgres/asset_merge_exposures.go:rekeyMergedExposure	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/asset_merge_findings.go:keepOwnFirstDay	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/asset_merge_findings.go:listMergedFindings	keeps records: matches or changes findings by key, shows and counts none
+internal/infra/postgres/asset_merge_findings.go:lockMergedFindings	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/asset_merge_findings.go:mergeFindingInto	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/asset_merge_findings.go:rekeyMergedFinding	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/asset_merge_findings.go:tellHold	keeps records: matches or changes findings by key, shows and counts none
@@ -209,6 +210,7 @@ internal/infra/postgres/finding_human_resolved.go:FindingRepository.HumanResolve
 internal/infra/postgres/finding_identity_explain.go:FindingRepository.ExplainIdentity	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_identity_explain.go:FindingRepository.identitySources	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_identity_explain.go:FindingRepository.mergedDuplicates	keeps records: matches or changes findings by key, shows and counts none
+internal/infra/postgres/finding_idle_tools.go:idleToolFindingsSQL	leaves out-of-scope assets out itself: nothing scans them, so a tool is not idle there
 internal/infra/postgres/finding_import_coverage.go:FindingRepository.ImportCoverageCandidates	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_import_coverage.go:FindingRepository.ImportCoverageUntouched	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_import_file_coverage.go:FindingRepository.CompliancePassCandidates	keeps records: matches or changes findings by key, shows and counts none
@@ -236,6 +238,7 @@ internal/infra/postgres/finding_location_merge.go:ensureMergeLocation	keeps reco
 internal/infra/postgres/finding_location_merge.go:foldLoser	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_location_merge.go:mergeCandidateSQL	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_location_merge.go:revertOne	keeps records: matches or changes findings by key, shows and counts none
+internal/infra/postgres/finding_lock_order.go:lockFindingRows	keeps records: locks findings a writer already picked, shows and counts none
 internal/infra/postgres/finding_material_change.go:FindingMaterialChangeRepository.FlagDecision	a decision on a named finding; its asset's scope does not change it
 internal/infra/postgres/finding_material_change.go:FindingMaterialChangeRepository.ListStandingDecisions	a decision on a named finding; its asset's scope does not change it
 internal/infra/postgres/finding_material_change.go:FindingMaterialChangeRepository.revokeFalsePositive	a decision on a named finding; its asset's scope does not change it
@@ -306,6 +309,9 @@ internal/infra/postgres/finding_rules_changed.go:FindingRepository.reopenKeptOcc
 internal/infra/postgres/finding_same_checks.go:FindingRepository.NoteNotRechecked	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_scanner_output.go:FindingRepository.ClearScannerOutputClosedBefore	reads findings somebody already named by id
 internal/infra/postgres/finding_scanner_output.go:FindingRepository.GetScannerEvidence	reads findings somebody already named by id
+internal/infra/postgres/finding_several_tools.go:FindingRepository.KeepWhatOtherToolsSee	keeps records: matches or changes findings by key, shows and counts none
+internal/infra/postgres/finding_several_tools.go:earlierToolRecordSQL	keeps records: matches or changes findings by key, shows and counts none
+internal/infra/postgres/finding_several_tools.go:otherToolsSeeing	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_sightings.go:IngestReceiptRepository.FindingSightings	what one report or asset record holds
 internal/infra/postgres/finding_sightings.go:recordSightingsSQL	what one report or asset record holds
 internal/infra/postgres/finding_sla_restart_repository.go:FindingSLARestartRepository.LoadRegressionCandidates	reads findings somebody already named by id
@@ -325,6 +331,9 @@ internal/infra/postgres/finding_template_provenance.go:FindingRepository.RulePro
 internal/infra/postgres/finding_template_provenance.go:FindingRepository.TemplateBaseline	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_template_provenance.go:FindingRepository.TemplateDriftedFindings	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_template_sightings.go:FindingRepository.TemplateSightingSensors	what one report or asset record holds
+internal/infra/postgres/finding_text_check.go:FindingRepository.CheckTextsForPlatform	keeps records: matches or changes findings by key, shows and counts none
+internal/infra/postgres/finding_text_check.go:FindingRepository.checkTextsForPlatform	keeps records: matches or changes findings by key, shows and counts none
+internal/infra/postgres/finding_text_check.go:FindingRepository.noteTextCheck	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_vex_document.go:FindingRepository.MatchVEXDocument	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_vex_document.go:insertVEXFalsePositiveRequests	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_web_location.go:webLocationSQL	keeps records: matches or changes findings by key, shows and counts none
@@ -394,7 +403,6 @@ internal/infra/postgres/remediation_task_repository.go:RemediationTaskRepository
 internal/infra/postgres/remediation_task_repository.go:RemediationTaskRepository.regressInTx	task membership: a finding stays a member while its asset is out of scope
 internal/infra/postgres/remediation_task_repository.go:insertFindingTaskActivityInTx	task membership: a finding stays a member while its asset is out of scope
 internal/infra/postgres/remediation_task_repository.go:insertMembersInTx	task membership: a finding stays a member while its asset is out of scope
-internal/infra/postgres/remediation_task_repository.go:lockFindingsInTx	task membership: a finding stays a member while its asset is out of scope
 internal/infra/postgres/remediation_task_repository.go:memberCountsSQL	pending: work queues, scores and asset counts
 internal/infra/postgres/remediation_task_repository.go:taskListWhere	pending: work queues, scores and asset counts
 internal/infra/postgres/remediation_task_repository.go:taskVisibleCond	pending: work queues, scores and asset counts

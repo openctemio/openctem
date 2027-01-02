@@ -405,13 +405,15 @@ func (s *Service) bindOutputTypesFlagged(ctx context.Context, agt *sensor.Sensor
 			"sensor_id", agt.ID.String(), "tenant_id", tenantID.String(), "tool", sanitizeIngestLogField(tool),
 			"assets", sp.heldCount(), "findings", sp.heldFindings, "dependencies", sp.heldDependencies,
 			"report_id", reportIDOf(ctx))
-		s.auditAsync(auditapp.AuditContext{TenantID: tenantID.String()},
+		s.auditAsync(ctx, auditapp.AuditContext{TenantID: tenantID.String()},
 			event.WithMessage(fmt.Sprintf("Sensor report applied with %d asset(s), %d finding(s) and %d dependency(ies) its tool does not produce (warn mode)",
 				sp.heldCount(), sp.heldFindings, sp.heldDependencies)))
 		return report, 0, 0, nil, flagged, nil
 	}
 
-	quarantineID, again, err := s.holdForReview(ctx, agt, tenantID, sp, sensorresult.ReasonOutOfContract, tool, opts.Route)
+	event = event.WithMessage(fmt.Sprintf("%d asset(s), %d finding(s) and %d dependency(ies) of types the tool does not produce were held for review, not applied",
+		sp.heldCount(), sp.heldFindings, sp.heldDependencies))
+	quarantineID, err := s.holdSplit(ctx, agt, tenantID, sp, sensorresult.ReasonOutOfContract, tool, opts.Route, event)
 	if err != nil {
 		return nil, 0, 0, nil, nil, err
 	}
@@ -419,14 +421,6 @@ func (s *Service) bindOutputTypesFlagged(ctx context.Context, agt *sensor.Sensor
 	s.logger.Info("sensor report: output types its tool does not produce were held for review",
 		"sensor_id", agt.ID.String(), "tenant_id", tenantID.String(), "tool", sanitizeIngestLogField(tool),
 		"assets", sp.heldCount(), "findings", sp.heldFindings, "dependencies", sp.heldDependencies, "quarantine_id", quarantineID)
-	// A report that ran again wrote its entry the first time. The entry follows
-	// the item, so a process that stops between the two leaves an item without one.
-	if !again {
-		s.auditAsync(auditapp.AuditContext{TenantID: tenantID.String()},
-			event.WithMetadata("quarantine_id", quarantineID).
-				WithMessage(fmt.Sprintf("%d asset(s), %d finding(s) and %d dependency(ies) of types the tool does not produce were held for review, not applied",
-					sp.heldCount(), sp.heldFindings, sp.heldDependencies)))
-	}
 	holds = &contractHolds{assetRefs: sp.heldAssetRefs, findings: sp.heldFindingIdx, lost: quarantineID == ""}
 	if quarantineID == "" {
 		return sp.kept, 0, sp.heldFindings, holds, flagged, nil
@@ -434,39 +428,44 @@ func (s *Service) bindOutputTypesFlagged(ctx context.Context, agt *sensor.Sensor
 	return sp.kept, sp.heldFindings, 0, holds, flagged, nil
 }
 
-// holdForReview stores the items the binding took out. A store that cannot
-// be reached is not a verdict on them: the error asks for the whole report to
-// run again, before any of it is applied, so nothing is lost and the store
-// recognizes what it already holds. The one refusal it reports instead is a
-// full quarantine: id is then empty, and the caller counts the items as not
-// kept and says so.
-func (s *Service) holdForReview(ctx context.Context, agt *sensor.Sensor, tenantID shared.ID, sp *contractSplit,
-	reason sensorresult.Reason, tool, route string,
-) (id string, again bool, err error) {
+// holdSplit stores the items the binding took out, with the audit entry of the
+// hold. A store that cannot be reached is not a verdict on them: the error asks
+// for the whole report to run again, before any of it is applied, so nothing is
+// lost and the store recognizes what it already holds. The one refusal it
+// reports instead is a full quarantine: id is then empty, the entry says so,
+// and the caller counts the items as not kept.
+func (s *Service) holdSplit(ctx context.Context, agt *sensor.Sensor, tenantID shared.ID, sp *contractSplit,
+	reason sensorresult.Reason, tool, route string, event auditapp.AuditEvent,
+) (id string, err error) {
+	notKept := func() {
+		s.auditAsync(ctx, auditapp.AuditContext{TenantID: tenantID.String()}, event.WithMetadata("quarantine_id", ""))
+	}
 	if s.results == nil {
-		return "", false, nil
+		notKept()
+		return "", nil
 	}
 	payload, err := json.Marshal(sp.held)
 	if err != nil {
-		return "", false, fmt.Errorf("encode held results: %w", err)
+		return "", fmt.Errorf("encode held results: %w", err)
 	}
 	item := &sensorresult.Item{
-		TenantID: tenantID, SensorID: agt.ID, SensorType: string(s.sensorTypeOf(ctx, agt)),
+		ID: shared.NewID(), TenantID: tenantID, SensorID: agt.ID, SensorType: string(s.sensorTypeOf(ctx, agt)),
 		Protocol: sensorresult.ProtocolV2, Route: route, ReportID: reportIDOf(ctx),
 		Reason: reason, Payload: payload,
 		AssetsCount: len(sp.held.Assets), FindingsCount: len(sp.held.Findings), ToolName: tool,
 	}
-	err = s.results.Create(ctx, item, s.resultLimits)
+	err = s.storeHeld(ctx, item, event)
 	switch {
 	case err == nil:
-		return item.ID.String(), item.Again, nil
+		return item.ID.String(), nil
 	case errors.Is(err, sensorresult.ErrFull):
 		s.logger.Warn("held sensor output was not kept: the results quarantine is full",
 			"sensor_id", agt.ID.String(), "tenant_id", tenantID.String(), "reason", string(reason))
-		return "", false, nil
+		notKept()
+		return "", nil
 	}
 	s.logger.Warn("held sensor output could not be stored; the report is retried",
 		"sensor_id", agt.ID.String(), "tenant_id", tenantID.String(), "reason", string(reason),
 		"error", logger.SanitizeError(err))
-	return "", false, retryLater("held results", err)
+	return "", retryLater("held results", err)
 }

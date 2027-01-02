@@ -23,6 +23,7 @@ internal/infra/postgres/easm_posture_repository.go exposureCategorySQL quoted-ve
 internal/infra/postgres/easm_posture_repository.go EASMPostureRepository.ItemsWhere quoted-verb 2 # category constants of the posture package
 internal/infra/postgres/finding_location_merge.go rowKeySQL quoted-verb 2 # column names of the schema and of the fixed merge list
 internal/infra/postgres/finding_location_merge.go revertOne quoted-verb 1 # column names of survivorRestoreColumns
+internal/infra/postgres/finding_several_tools.go sameToolSQL quote-literal 2 # retired tool names of the generated tool registry
 internal/infra/postgres/pentest_report_repository.go PentestReportRepository.buildReportWhere quoted-verb 1 # report option name constants
 internal/infra/postgres/scan_run_repository.go runDeadlineReasonSQL quoted-verb 1 # deadline reason constants
 internal/infra/postgres/scan_run_repository.go deadlineCommandMessageSQL quoted-verb 1 # message constants in the same file

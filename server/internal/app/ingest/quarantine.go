@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"time"
 
 	"github.com/openctemio/ctis/v2"
@@ -338,7 +339,18 @@ func (s *Service) admitUnsolicited(ctx context.Context, agt *sensor.Sensor, tena
 			item.ReportID = shared.NewID().String()
 		}
 	}
-	if err := s.results.Create(ctx, item, s.resultLimits); err != nil {
+	item.ID = shared.NewID()
+	event := auditapp.NewSuccessEvent(audit.ActionSensorResultsQuarantined, audit.ResourceTypeSensor, agt.ID.String()).
+		WithResourceName(agt.Name).
+		WithMessage("Sensor report without a command quarantined for review").
+		WithSeverity(audit.SeverityMedium).
+		WithMetadata("sensor_type", string(sensorType)).
+		WithMetadata("route", sub.Route).
+		WithMetadata("report_id", item.ReportID).
+		WithMetadata("tool_name", item.ToolName).
+		WithMetadata("assets_count", item.AssetsCount).
+		WithMetadata("findings_count", item.FindingsCount)
+	if err := s.storeHeld(ctx, item, event); err != nil {
 		if errors.Is(err, sensorresult.ErrFull) {
 			metrics.SensorUnsolicitedResultsTotal.WithLabelValues("refused").Inc()
 			s.logger.Warn("unsolicited sensor report refused: the results quarantine is full",
@@ -354,36 +366,33 @@ func (s *Service) admitUnsolicited(ctx context.Context, agt *sensor.Sensor, tena
 		"sensor_id", agt.ID.String(), "sensor_type", string(sensorType), "tenant_id", tenantID.String(),
 		"route", sub.Route, "quarantine_id", item.ID.String(),
 		"assets", item.AssetsCount, "findings", item.FindingsCount)
-	s.auditAsync(auditapp.AuditContext{TenantID: tenantID.String()},
-		auditapp.NewSuccessEvent(audit.ActionSensorResultsQuarantined, audit.ResourceTypeSensor, agt.ID.String()).
-			WithResourceName(agt.Name).
-			WithMessage("Sensor report without a command quarantined for review").
-			WithSeverity(audit.SeverityMedium).
-			WithMetadata("quarantine_id", item.ID.String()).
-			WithMetadata("sensor_type", string(sensorType)).
-			WithMetadata("route", sub.Route).
-			WithMetadata("report_id", item.ReportID).
-			WithMetadata("tool_name", item.ToolName).
-			WithMetadata("assets_count", item.AssetsCount).
-			WithMetadata("findings_count", item.FindingsCount))
 	return false, &QuarantinedError{ID: item.ID}
 }
 
-// auditAsync writes a tenant audit event off the request path (see
-// createIngestAuditLog for why it is detached and capped).
-func (s *Service) auditAsync(actx auditapp.AuditContext, event auditapp.AuditEvent) {
-	s.auditAsyncIn(context.Background(), actx, event)
+// storeHeld stores a report in the results quarantine with its audit entry,
+// in one transaction. An item held already keeps the entry it has.
+func (s *Service) storeHeld(ctx context.Context, item *sensorresult.Item, event auditapp.AuditEvent) error {
+	event = event.WithMetadata("quarantine_id", item.ID.String())
+	actx := auditapp.AuditContext{TenantID: item.TenantID.String()}
+	cctx, queued := s.withEntry(ctx, actx, event)
+	if err := s.results.Create(cctx, item, s.resultLimits); err != nil {
+		return err
+	}
+	if !queued && !item.Again {
+		s.auditAsync(ctx, actx, event)
+	}
+	return nil
 }
 
-// auditAsyncIn is auditAsync with the values of parent, which the audit
-// service reads (the re-verification rule that admitted a request). parent
-// must outlive the request: pass context.WithoutCancel of its context.
-func (s *Service) auditAsyncIn(parent context.Context, actx auditapp.AuditContext, event auditapp.AuditEvent) {
-	if s.auditSvc == nil && s.auditRepo == nil {
+// auditAsync records a tenant audit event without holding up the caller:
+// queued with the running intake (audit_entries.go) or, without a queue
+// (tests), written beside the caller with the values of its context.
+func (s *Service) auditAsync(ctx context.Context, actx auditapp.AuditContext, event auditapp.AuditEvent) {
+	if (s.auditSvc == nil && s.auditRepo == nil) || s.queueEntry(ctx, actx, event) {
 		return
 	}
 	s.background("ingest:quarantine-audit-log", func() {
-		ctx, cancel := context.WithTimeout(parent, 5*time.Second)
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
 		if err := s.writeIngestAuditLog(ctx, actx, event); err != nil {
 			s.logger.Warn("failed to persist audit log", "action", event.Action.String(), "error", err)
@@ -429,7 +438,9 @@ func (s *Service) GetQuarantined(ctx context.Context, tenantID, id shared.ID) (*
 // bound to a command, but it never auto-resolves anything (no command says
 // what was covered). The item is claimed first, so two concurrent accepts
 // apply it once, and marked accepted only once the apply succeeded: a
-// failed apply leaves it pending, to be accepted again.
+// failed apply leaves it pending, to be accepted again. When the report is
+// stored but the item could not be marked (ErrAppliedNotAccepted), the next
+// accept only marks it: nothing is applied a second time.
 func (s *Service) AcceptQuarantined(ctx context.Context, actx auditapp.AuditContext, tenantID, id, by shared.ID) (*Output, error) {
 	if s.results == nil {
 		return nil, ErrQuarantineUnavailable
@@ -444,6 +455,10 @@ func (s *Service) AcceptQuarantined(ctx context.Context, actx auditapp.AuditCont
 	return s.applyQuarantined(ctx, actx, tenantID, item, &by, nil)
 }
 
+// ErrAppliedNotAccepted: the report is stored, but the item could not be marked
+// accepted together with its audit entry. Accepting it again finishes it.
+var ErrAppliedNotAccepted = errors.New("the report was stored, but the held item could not be closed")
+
 // autoRelease says a quarantined item is applied by the platform, not a
 // person: Reason is the audited sentence.
 type autoRelease struct{ Reason string }
@@ -456,9 +471,11 @@ func (s *Service) applyQuarantined(ctx context.Context, actx auditapp.AuditConte
 	if err := json.Unmarshal(item.Payload, &report); err != nil {
 		return nil, fmt.Errorf("%w: the stored report does not parse: %v", shared.ErrValidation, err) //nolint:errorlint // detail
 	}
-	if err := s.results.ClaimForApply(ctx, tenantID, id); err != nil {
+	before, err := s.results.ClaimForApply(ctx, tenantID, id)
+	if err != nil {
 		return nil, err
 	}
+	applied, startedAt := sensorresult.ApplyState(before)
 
 	// Accepting applies what the sensor sent with a person's authority, but
 	// keeps the protections of protocol v2 for every item (protocol v1 is
@@ -469,64 +486,133 @@ func (s *Service) applyQuarantined(ctx context.Context, actx auditapp.AuditConte
 		RequireAssetForFindings: true, NoCatalogWrites: true,
 		ReleasedFromQuarantine: true, SenderName: item.SensorName}
 	agt := &sensor.Sensor{ID: item.SensorID, TenantID: &tenantID, Type: sensor.SensorType(item.SensorType), Status: sensor.SensorStatusActive}
-	out, ingErr := s.Ingest(ctx, agt, Input{Report: &report, ReportID: item.ReportID, Options: opts})
-	if ingErr == nil {
-		if err := s.results.Review(context.WithoutCancel(ctx), tenantID, id, sensorresult.StatusAccepted, by); err != nil {
-			s.logger.Error("quarantined report applied but not marked accepted", "quarantine_id", id.String(), "error", err)
-			ingErr = err
-		}
-	} else if err := s.results.ReleaseApply(context.WithoutCancel(ctx), tenantID, id); err != nil {
-		s.logger.Warn("could not release the claim of a failed apply", "quarantine_id", id.String(), "error", err)
-	}
-
+	var (
+		out    *Output
+		ingErr error
+	)
 	result := map[string]any{}
-	if out != nil {
-		result = map[string]any{
-			"assets_created": out.AssetsCreated, "assets_updated": out.AssetsUpdated,
-			"findings_created": out.FindingsCreated, "findings_updated": out.FindingsUpdated,
-			"findings_auto_reopened": out.FindingsAutoReopened, "errors": len(out.Errors),
+	if applied == sensorresult.AppliedYes {
+		// An earlier accept stored the report: only the item is left to mark.
+		out, result = appliedBefore(before)
+	} else {
+		ictx := ctx
+		if !startedAt.IsZero() {
+			// An earlier accept may have stored part of it.
+			ictx = withFirstApply(ctx, startedAt)
 		}
-	}
-	if ingErr != nil {
-		result["error"] = ingErr.Error()
+		out, ingErr = s.Ingest(ictx, agt, Input{Report: &report, ReportID: item.ReportID, Options: opts})
+		if out != nil {
+			result = map[string]any{
+				resAssetsCreated: out.AssetsCreated, resAssetsUpdated: out.AssetsUpdated,
+				resFindingsCreated: out.FindingsCreated, resFindingsUpdated: out.FindingsUpdated,
+				resFindingsReopened: out.FindingsAutoReopened, "errors": len(out.Errors),
+			}
+		}
 	}
 	if auto != nil {
 		result["auto_accepted"] = true
 		result["reason"] = auto.Reason
 	}
-	if raw, err := json.Marshal(result); err == nil {
-		if err := s.results.SetResult(ctx, tenantID, id, raw); err != nil {
-			s.logger.Warn("could not store the result of an accepted report", "quarantine_id", id.String(), "error", err)
-		}
-	}
 
 	action, message := audit.ActionSensorResultsAccepted, "Quarantined sensor report accepted and applied"
+	if applied == sensorresult.AppliedYes {
+		message = "Quarantined sensor report accepted; an earlier accept had already stored it"
+	}
 	if auto != nil {
 		action, message = audit.ActionSensorResultAutoAccepted, "Quarantined sensor report released: "+auto.Reason
 	}
-	event := auditapp.NewSuccessEvent(action, audit.ResourceTypeSensor, item.SensorID.String()).
-		WithResourceName(item.SensorName).
-		WithMessage(message).
-		WithMetadata("quarantine_id", id.String()).
-		WithMetadata("report_id", item.ReportID).
-		WithMetadata("tool_name", item.ToolName).
-		WithMetadata("result", result)
-	if ingErr != nil {
-		event = auditapp.NewFailureEvent(action, audit.ResourceTypeSensor, item.SensorID.String(), ingErr).
-			WithMetadata("quarantine_id", id.String())
-	}
-	if auto != nil {
-		event = event.WithMetadata("actor", "system").WithMetadata("reason", auto.Reason)
+	stamp := func(e auditapp.AuditEvent) auditapp.AuditEvent {
+		e = e.WithMetadata("quarantine_id", id.String())
+		if auto != nil {
+			e = e.WithMetadata("actor", "system").WithMetadata("reason", auto.Reason)
+		}
+		return e
 	}
 	actx.TenantID = tenantID.String()
-	s.auditAsync(actx, event)
-	if ingErr != nil {
-		return nil, ingErr
+	if ingErr == nil {
+		// That the report is stored is known before the item is marked: what
+		// fails from here on applies nothing again.
+		result[sensorresult.ResultApplied] = true
+		s.keepResult(ctx, tenantID, id, result)
+		// Accepted with its entry: both or neither. Without them the item stays
+		// held and can be accepted again.
+		event := stamp(auditapp.NewSuccessEvent(action, audit.ResourceTypeSensor, item.SensorID.String()).
+			WithResourceName(item.SensorName).
+			WithMessage(message).
+			WithMetadata("report_id", item.ReportID).
+			WithMetadata("tool_name", item.ToolName).
+			WithMetadata("result", maps.Clone(result)))
+		err := s.results.Review(context.WithoutCancel(ctx), tenantID, id, sensorresult.StatusAccepted, by,
+			func(sensorresult.Applied) (*audit.AuditLog, error) { return s.decisionEntry(ctx, actx, event) })
+		if err == nil {
+			return out, nil
+		}
+		s.logger.Error("quarantined report applied but not marked accepted", "quarantine_id", id.String(), "error", err)
+		ingErr = err
+		if !errors.Is(err, sensorresult.ErrAlreadyReviewed) {
+			ingErr = ErrAppliedNotAccepted // the cause is in the log
+		}
 	}
-	return out, nil
+	result["error"] = logger.SanitizeError(ingErr)
+	if err := s.results.ReleaseApply(context.WithoutCancel(ctx), tenantID, id); err != nil {
+		s.logger.Warn("could not release the claim of a failed apply", "quarantine_id", id.String(), "error", err)
+	}
+	s.keepResult(ctx, tenantID, id, result)
+	s.auditAsync(ctx, actx, stamp(auditapp.NewFailureEvent(action, audit.ResourceTypeSensor, item.SensorID.String(), ingErr)))
+	return nil, ingErr
 }
 
-// DiscardQuarantined drops a quarantined report without applying it.
+// The counts of an item's result.
+const (
+	resAssetsCreated    = "assets_created"
+	resAssetsUpdated    = "assets_updated"
+	resFindingsCreated  = "findings_created"
+	resFindingsUpdated  = "findings_updated"
+	resFindingsReopened = "findings_auto_reopened"
+)
+
+// appliedBefore is what the accept that stored the report did.
+func appliedBefore(raw []byte) (*Output, map[string]any) {
+	result := map[string]any{}
+	_ = json.Unmarshal(raw, &result)
+	delete(result, "error")
+	if _, auto := result["auto_accepted"]; auto {
+		result["auto_accepted"], result["reason"] = false, "" // set again when this accept is one
+	}
+	n := func(key string) int {
+		f, _ := result[key].(float64)
+		return int(f)
+	}
+	return &Output{AssetsCreated: n(resAssetsCreated), AssetsUpdated: n(resAssetsUpdated),
+		FindingsCreated: n(resFindingsCreated), FindingsUpdated: n(resFindingsUpdated),
+		FindingsAutoReopened: n(resFindingsReopened)}, result
+}
+
+func (s *Service) keepResult(ctx context.Context, tenantID, id shared.ID, result map[string]any) {
+	raw, err := json.Marshal(result)
+	if err == nil {
+		err = s.results.SetResult(context.WithoutCancel(ctx), tenantID, id, raw)
+	}
+	if err != nil {
+		s.logger.Warn("could not store the result of an accepted report", "quarantine_id", id.String(), "error", err)
+	}
+}
+
+// discardedMessage says what discarding a held report means: it never claims
+// that a report an earlier accept stored was not used.
+func discardedMessage(a sensorresult.Applied) string {
+	switch a {
+	case sensorresult.AppliedYes:
+		return "Held sensor report closed; an earlier accept had already stored it"
+	case sensorresult.AppliedPossibly:
+		return "Held sensor report closed; an earlier accept did not finish, so part of it may be stored"
+	default:
+		return "Quarantined sensor report discarded"
+	}
+}
+
+// DiscardQuarantined closes a quarantined report without applying it. What an
+// earlier accept stored stays, and the entry says so.
 func (s *Service) DiscardQuarantined(ctx context.Context, actx auditapp.AuditContext, tenantID, id, by shared.ID) error {
 	if s.results == nil {
 		return ErrQuarantineUnavailable
@@ -535,17 +621,16 @@ func (s *Service) DiscardQuarantined(ctx context.Context, actx auditapp.AuditCon
 	if err != nil {
 		return err
 	}
-	if err := s.results.Review(ctx, tenantID, id, sensorresult.StatusDiscarded, &by); err != nil {
-		return err
-	}
 	actx.TenantID = tenantID.String()
-	s.auditAsync(actx, auditapp.NewSuccessEvent(audit.ActionSensorResultsDiscarded, audit.ResourceTypeSensor, item.SensorID.String()).
-		WithResourceName(item.SensorName).
-		WithMessage("Quarantined sensor report discarded").
-		WithMetadata("quarantine_id", id.String()).
-		WithMetadata("report_id", item.ReportID).
-		WithMetadata("tool_name", item.ToolName))
-	return nil
+	return s.results.Review(ctx, tenantID, id, sensorresult.StatusDiscarded, &by, func(applied sensorresult.Applied) (*audit.AuditLog, error) {
+		return s.decisionEntry(ctx, actx, auditapp.NewSuccessEvent(audit.ActionSensorResultsDiscarded, audit.ResourceTypeSensor, item.SensorID.String()).
+			WithResourceName(item.SensorName).
+			WithMessage(discardedMessage(applied)).
+			WithMetadata("quarantine_id", id.String()).
+			WithMetadata("report_id", item.ReportID).
+			WithMetadata("tool_name", item.ToolName).
+			WithMetadata("applied", string(applied)))
+	})
 }
 
 // ErrStepUpUnavailable: loosening the policy needs step-up, and none is
@@ -577,16 +662,19 @@ func (s *Service) UpdateResultPolicy(ctx context.Context, actx auditapp.AuditCon
 		}
 	}
 	p := sensorresult.Policy{TenantID: tenantID, Mode: mode, AllowAdvisoryEvidence: allowAdvisory, UpdatedBy: &by}
-	if err := s.results.SavePolicy(ctx, &p); err != nil {
-		return sensorresult.Policy{}, err
-	}
 	actx.TenantID = tenantID.String()
-	s.auditAsyncIn(context.WithoutCancel(ctx), actx, auditapp.NewSuccessEvent(audit.ActionSensorResultPolicyUpdated, audit.ResourceTypeSettings, "sensor-result-policy").
+	entry, err := s.decisionEntry(ctx, actx, auditapp.NewSuccessEvent(audit.ActionSensorResultPolicyUpdated, audit.ResourceTypeSettings, "sensor-result-policy").
 		WithMessage("Policy for sensor results without a command updated").
 		WithMetadata("mode_before", string(before.Mode)).
 		WithMetadata("mode_after", string(p.Mode)).
 		WithMetadata("allow_advisory_evidence_before", before.AllowAdvisoryEvidence).
 		WithMetadata("allow_advisory_evidence_after", p.AllowAdvisoryEvidence))
+	if err != nil {
+		return sensorresult.Policy{}, err
+	}
+	if err := s.results.SavePolicy(ctx, &p, entry); err != nil {
+		return sensorresult.Policy{}, err
+	}
 	return p, nil
 }
 

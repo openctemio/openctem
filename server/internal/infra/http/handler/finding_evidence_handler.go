@@ -169,7 +169,7 @@ func (h *VulnerabilityHandler) AddRemediationStep(w http.ResponseWriter, r *http
 		return
 	}
 
-	steps, err := h.service.AddRemediationStep(r.Context(), id, tenantID, req.Step)
+	steps, err := h.service.AddRemediationStep(r.Context(), id, tenantID, middleware.GetUserID(r.Context()), req.Step)
 	if err != nil {
 		h.handleServiceError(w, err, "Finding")
 		return

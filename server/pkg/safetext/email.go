@@ -107,3 +107,34 @@ func emailLocals(s string) [][2]int {
 // ContainsEmail reports whether s holds an e-mail address MaskEmails would
 // mask.
 func ContainsEmail(s string) bool { return len(emailLocals(s)) > 0 }
+
+// maskedEmailRE finds an address whose local part is EmailMask.
+var maskedEmailRE = regexp.MustCompile(`\*\*\*(?:@|%40)` + emailDomain)
+
+// EmailSpan is the local part of an address in a text, [Start, End), and the
+// address's domain in lower case.
+type EmailSpan struct {
+	Start, End int
+	Domain     string
+}
+
+// HidableEmails returns the addresses of s in order, those already masked
+// included. MaskEmails(s) has as many, in the same order, so a caller can say
+// which address a mask stands for.
+func HidableEmails(s string) []EmailSpan {
+	locals := emailLocals(s)
+	if strings.Contains(s, EmailMask) {
+		for _, m := range maskedEmailRE.FindAllStringIndex(s, -1) {
+			locals = append(locals, [2]int{m[0], m[0] + len(EmailMask)})
+		}
+		slices.SortFunc(locals, func(a, b [2]int) int { return a[0] - b[0] })
+	}
+	out := make([]EmailSpan, len(locals))
+	for i, l := range locals {
+		rest := strings.TrimPrefix(strings.TrimPrefix(s[l[1]:], "@"), "%40")
+		out[i] = EmailSpan{Start: l[0], End: l[1], Domain: strings.ToLower(domainRE.FindString(rest))}
+	}
+	return out
+}
+
+var domainRE = regexp.MustCompile(`^` + emailDomain)

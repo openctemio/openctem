@@ -250,9 +250,12 @@ func (s *Service) requireStepUp(ctx context.Context, res approvalpolicy.Result, 
 }
 
 // approvable prepares an approval of the rule: a pending rule, or a rule in
-// force that may need more people now (judgeSignoff tells).
+// force that may need more people now (judgeSignoff tells). A pending rule
+// that names nothing (stored before that was refused) cannot be approved.
 func (s *Service) approvable(rule *Rule) error {
 	switch {
+	case rule.Status() == RuleStatusPending && rule.CoversEverything():
+		return ErrRuleCoversEverything
 	case rule.Status() == RuleStatusPending:
 		return nil
 	case rule.IsActive() && s.policy != nil:

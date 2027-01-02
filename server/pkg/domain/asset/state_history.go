@@ -40,6 +40,12 @@ type AssetStateChange struct {
 // Constructors
 // =============================================================================
 
+// StatusChangeRecord is who changed a status by hand, and why.
+type StatusChangeRecord struct {
+	ChangedBy *shared.ID // nil when no person did
+	Reason    string
+}
+
 // NewAssetStateChange creates a new state change record.
 func NewAssetStateChange(
 	tenantID, assetID shared.ID,

@@ -643,13 +643,17 @@ func (r *SoftwareMatchRepository) CloseFindings(ctx context.Context, tenantID sh
 	if autoResolvePaused(ctx, r.db, tenantID.String()) {
 		return nil, nil
 	}
+	still := ` AND NOT ` + severalToolsSeeSQL("f")
+	if kind == softwarematch.CloseNotObserved {
+		still = "" // the status stays
+	}
 	return r.updateFindings(ctx, findingTransition{
 		Source: "vulnmatch", Reason: string(kind), ActorName: "system: software vulnerability matcher",
 		Message: "The software vulnerability matcher re-evaluated the installed version",
 	}, `
 		UPDATE findings f SET `+set+`, updated_at = NOW()
 		WHERE f.tenant_id = $1 AND f.id = ANY($2::uuid[]) AND `+matcherOwnedSQL+`
-		  AND `+from+`
+		  AND `+from+still+`
 		RETURNING f.id::text`, tenantID, ids)
 }
 

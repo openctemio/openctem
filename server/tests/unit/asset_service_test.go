@@ -250,7 +250,7 @@ func (m *MockAssetRepository) BatchUpdateRiskScores(_ context.Context, _ shared.
 	return nil
 }
 
-func (m *MockAssetRepository) BulkUpdateStatus(_ context.Context, _ shared.ID, ids []shared.ID, status asset.Status) (int64, error) {
+func (m *MockAssetRepository) BulkUpdateStatus(_ context.Context, _ shared.ID, ids []shared.ID, status asset.Status, _ asset.StatusChangeRecord) (int64, error) {
 	var updated int64
 	for _, id := range ids {
 		if a, ok := m.assets[id.String()]; ok {
@@ -1495,9 +1495,9 @@ func TestAssetService_ActivateAsset(t *testing.T) {
 	tenantID := serviceTenantID.String()
 
 	created := createAssetForTest(t, svc, tenantID, "Activate Test")
-	_, _ = svc.DeactivateAsset(context.Background(), tenantID, created.ID().String())
+	_, _ = svc.DeactivateAsset(context.Background(), tenantID, created.ID().String(), assetapp.StatusChangeBy{})
 
-	activated, err := svc.ActivateAsset(context.Background(), tenantID, created.ID().String())
+	activated, err := svc.ActivateAsset(context.Background(), tenantID, created.ID().String(), assetapp.StatusChangeBy{})
 	if err != nil {
 		t.Fatalf("expected no error, got %v", err)
 	}
@@ -1512,7 +1512,7 @@ func TestAssetService_DeactivateAsset(t *testing.T) {
 
 	created := createAssetForTest(t, svc, tenantID, "Deactivate Test")
 
-	deactivated, err := svc.DeactivateAsset(context.Background(), tenantID, created.ID().String())
+	deactivated, err := svc.DeactivateAsset(context.Background(), tenantID, created.ID().String(), assetapp.StatusChangeBy{})
 	if err != nil {
 		t.Fatalf("expected no error, got %v", err)
 	}
@@ -1527,7 +1527,7 @@ func TestAssetService_ArchiveAsset(t *testing.T) {
 
 	created := createAssetForTest(t, svc, tenantID, "Archive Test")
 
-	archived, err := svc.ArchiveAsset(context.Background(), tenantID, created.ID().String())
+	archived, err := svc.ArchiveAsset(context.Background(), tenantID, created.ID().String(), assetapp.StatusChangeBy{})
 	if err != nil {
 		t.Fatalf("expected no error, got %v", err)
 	}
@@ -1545,9 +1545,18 @@ func TestAssetService_StatusChange_NotFound(t *testing.T) {
 		name string
 		fn   func() error
 	}{
-		{"activate", func() error { _, err := svc.ActivateAsset(context.Background(), tenantID, nonExistentID); return err }},
-		{"deactivate", func() error { _, err := svc.DeactivateAsset(context.Background(), tenantID, nonExistentID); return err }},
-		{"archive", func() error { _, err := svc.ArchiveAsset(context.Background(), tenantID, nonExistentID); return err }},
+		{"activate", func() error {
+			_, err := svc.ActivateAsset(context.Background(), tenantID, nonExistentID, assetapp.StatusChangeBy{})
+			return err
+		}},
+		{"deactivate", func() error {
+			_, err := svc.DeactivateAsset(context.Background(), tenantID, nonExistentID, assetapp.StatusChangeBy{})
+			return err
+		}},
+		{"archive", func() error {
+			_, err := svc.ArchiveAsset(context.Background(), tenantID, nonExistentID, assetapp.StatusChangeBy{})
+			return err
+		}},
 	}
 
 	for _, tt := range tests {
@@ -1571,9 +1580,18 @@ func TestAssetService_StatusChange_InvalidTenantID(t *testing.T) {
 		name string
 		fn   func() error
 	}{
-		{"activate", func() error { _, err := svc.ActivateAsset(context.Background(), "bad", assetID); return err }},
-		{"deactivate", func() error { _, err := svc.DeactivateAsset(context.Background(), "bad", assetID); return err }},
-		{"archive", func() error { _, err := svc.ArchiveAsset(context.Background(), "bad", assetID); return err }},
+		{"activate", func() error {
+			_, err := svc.ActivateAsset(context.Background(), "bad", assetID, assetapp.StatusChangeBy{})
+			return err
+		}},
+		{"deactivate", func() error {
+			_, err := svc.DeactivateAsset(context.Background(), "bad", assetID, assetapp.StatusChangeBy{})
+			return err
+		}},
+		{"archive", func() error {
+			_, err := svc.ArchiveAsset(context.Background(), "bad", assetID, assetapp.StatusChangeBy{})
+			return err
+		}},
 	}
 
 	for _, tt := range tests {

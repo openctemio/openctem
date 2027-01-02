@@ -85,6 +85,14 @@ never reads another organization's row.
   organization) is reported as `audit_log_missing`.
 - A page that cannot be read is an error. The check fails and reports no break.
 
+### Entries of report intake
+
+Report intake does not write to `audit_logs` itself, because the chain takes
+one entry of an organization at a time. Its entries are durable jobs
+([Durable jobs](durable-jobs.md), [spec](../specs/intake-audit-entries.md)),
+written within seconds, with the time of the event. Their order in the chain is
+the order of writing.
+
 ### Append-only
 
 - `INSERT` and `SELECT` are all the API role may do on `audit_logs` and

@@ -29,6 +29,7 @@ func TestVia_EveryLabeledRecordShowsIt(t *testing.T) {
 		vialabel.RecordScanRun:             RunResponse{},
 		vialabel.RecordSeverityRequest:     SeverityRequestResponse{},
 		vialabel.RecordScanApprovalRequest: ScanApprovalRequestResponse{},
+		vialabel.RecordAssetStateChange:    StateChangeResponse{},
 	}
 	notYet := map[vialabel.Record]string{
 		vialabel.RecordNotification:       "a campaign's client gets notifications too: needs a check of the reader",
