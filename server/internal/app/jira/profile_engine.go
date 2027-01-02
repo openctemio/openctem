@@ -318,7 +318,7 @@ func fieldNames(f map[string]any) []string {
 }
 
 func cloneFields(f map[string]any) map[string]any {
-	out := make(map[string]any, len(f)+1)
+	out := make(map[string]any, len(f))
 	for k, v := range f {
 		out[k] = v
 	}

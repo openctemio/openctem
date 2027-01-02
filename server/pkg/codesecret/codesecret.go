@@ -422,8 +422,10 @@ func isMask(v string) bool {
 	if !prefixedMask.MatchString(v) {
 		return false
 	}
-	start := strings.TrimSuffix(v, Hidden)
-	return ctis.SecretLines(`password = "`+start+`0a1B2c3D4e5F6g7H8i9J"`) == `password = "`+v+`"`
+	// The pattern lets no quote through; said again here, where the text is
+	// put between quotes.
+	start := strings.ReplaceAll(strings.TrimSuffix(v, Hidden), `"`, "")
+	return ctis.SecretLines(`password = "`+start+`0a1B2c3D4e5F6g7H8i9J"`) == `password = "`+start+Hidden+`"`
 }
 
 // harmless reports a value that holds no secret: none at all, one masked
