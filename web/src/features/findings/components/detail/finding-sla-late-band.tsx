@@ -5,6 +5,7 @@ import { DetailCallout } from '@/features/shared/components/detail-sheet'
 import { useTranslation } from '@/context/i18n-provider'
 import { formatCalendarDate } from '@/lib/format-metric'
 import { slaCountdown, slaCountdownText } from '@/features/sla/lib/sla'
+import { useNow } from '@/hooks/use-now'
 import { useOrgTimeZone } from '@/features/sla/lib/org-time-zone'
 import type { FindingDetail } from '../../types'
 
@@ -23,7 +24,8 @@ export function FindingSlaLateBand({
 }) {
   const { t, locale } = useTranslation()
   const timeZone = useOrgTimeZone()
-  const sla = slaCountdown(finding.slaDeadline, Date.now(), timeZone)
+  const now = useNow(60_000)
+  const sla = slaCountdown(finding.slaDeadline, now, timeZone)
   const basis = finding.slaBasis
   const byClass =
     !!finding.priorityClass &&

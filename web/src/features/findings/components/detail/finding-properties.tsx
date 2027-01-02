@@ -27,6 +27,7 @@ import {
 import { maskedFindingLocation } from '@/features/findings/lib/finding-location'
 import { RelativeTime } from '@/features/shared/components/relative-time'
 import { isBreach, slaCountdown, slaCountdownText } from '@/features/sla/lib/sla'
+import { useNow } from '@/hooks/use-now'
 import { useOrgTimeZone } from '@/features/sla/lib/org-time-zone'
 import { cn } from '@/lib/utils'
 import type { FindingDetail } from '../../types'
@@ -78,9 +79,10 @@ export function SlaDue({
 }) {
   const { t, locale } = useTranslation()
   const timeZone = useOrgTimeZone()
+  const now = useNow(60_000)
   if (!deadline)
     return <span className="text-muted-foreground">{t('findings.properties.noSla', 'No SLA')}</span>
-  const c = slaCountdown(deadline, Date.now(), timeZone)
+  const c = slaCountdown(deadline, now, timeZone)
   const late = c?.overdue === true
   return (
     <span>
