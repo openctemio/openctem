@@ -32,6 +32,11 @@ const (
 // the places that ask for open findings and rightly do not separate the
 // informational ones, each with why.
 var openWithoutInformational = map[string]string{
+	"internal/infra/controller/sla_overdue_notices.go:SLAEscalationController.tellOverdue":                            openDeadline,
+	"internal/infra/controller/sla_overdue_notices.go:overdueForNoticeSQL":                                            openDeadline,
+	"internal/infra/http/handler/mcp_work_left.go:leftQueues":                                                         openMcplist,
+	"internal/infra/postgres/component_finding_cond.go:openPackageFindingCond":                                        "a condition, not a count: the package figures that use it count critical to low only",
+	"internal/infra/postgres/ctem_cycle_metrics_repository.go:CTEMCycleMetricsRepository.computeOpenAtClose":          "counts P0 and P1 only, and a finding of those classes is never informational",
 	"pkg/domain/vulnerability/finding_reviewer.go:ReopenSQL":                                                          openRecord,
 	"internal/app/finding/control_lowering.go:PriorityClassificationService.PreviewControlLowering":                   "counts what the end of the notice period changes on every open finding, as the apply does",
 	"internal/infra/postgres/finding_control_lowering.go:openOnControlledAssetIDsSQL":                                 "ids the notice-period counts classify, every severity as the apply does",
