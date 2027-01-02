@@ -678,6 +678,7 @@ export type AdminApprovalAction =
   | 'private_networks.open'
   | 'platform_role.assign'
   | 'second_approval.off'
+  | 'tenable_connector.designate'
 
 export type AdminApprovalStatus =
   'pending' | 'approved' | 'rejected' | 'canceled' | 'expired' | 'used'
@@ -1484,4 +1485,33 @@ export interface OutboundTestResult {
   status?: number
   route: string
   elapsed_ms: number
+}
+
+export type TenableConnectorState =
+  | 'not_installed'
+  | 'not_chosen'
+  | 'previously_used'
+  | 'waiting_connector'
+  | 'running'
+  | 'lost_connection'
+  | 'organization_suspended'
+  | 'organization_deleted'
+
+export interface TenableConnectorOrganization {
+  id: string
+  /** Empty, as status is, for a deleted organization. */
+  name: string
+  status: string
+}
+
+/** GET/PUT /admin/settings/tenable-connector. */
+export interface TenableConnectorSetting extends SettingChange {
+  /** The named organization, null when none is. */
+  organization: TenableConnectorOrganization | null
+  /** Used the connector before and serves nobody until named. */
+  previous: TenableConnectorOrganization | null
+  state: TenableConnectorState
+  /** Connections on this platform of that organization. */
+  affected: number
+  version: number
 }

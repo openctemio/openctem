@@ -3075,6 +3075,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	if repos.PlatformSetting != nil {
 		s.BundledConnector = bundledconnector.NewService(repos.PlatformSetting, repos.SensorPairing, repos.Sensor,
 			repos.SensorGrant, repos.Tenant, s.Audit, log)
+		s.BundledConnector.SetRetirer(bundledconnector.NewRetirer(repos.Command, s.Sensor))
 		s.TenableSC.SetBundledConnector(s.BundledConnector, s.Encryptor)
 		s.TaskSecrets.SetConnectorKeys(s.TenableSC)
 	}
@@ -4133,6 +4134,10 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		log,
 	)
 	s.Notification.SetDataScope(s.DataScope)
+	// The people who manage connections are told when one stops syncing.
+	if s.TenableSC != nil && deps.DB != nil {
+		s.TenableSC.SetStoppedNotice(postgres.NewScopeActorRepository(&postgres.DB{DB: deps.DB}), s.Notification)
+	}
 	if s.AITriage != nil {
 		s.AITriage.SetBell(s.Notification)
 	}

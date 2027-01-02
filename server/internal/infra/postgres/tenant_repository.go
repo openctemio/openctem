@@ -2475,9 +2475,24 @@ func (r *TenantRepository) ListSSOEnforcedTenantIDs(ctx context.Context, limit i
 	return out, rows.Err()
 }
 
+// OrganizationState returns an organization's name and status;
+// shared.ErrNotFound when there is none (the system tenant is not one).
+func (r *TenantRepository) OrganizationState(ctx context.Context, id shared.ID) (tenant.OrganizationState, error) {
+	var st tenant.OrganizationState
+	err := r.db.QueryRowContext(ctx, `SELECT name, status FROM tenants WHERE id = $1 AND id <> $2::uuid`,
+		id.String(), tenant.SystemTenantID).Scan(&st.Name, &st.Status)
+	if errors.Is(err, sql.ErrNoRows) {
+		return st, shared.ErrNotFound
+	}
+	if err != nil {
+		return st, fmt.Errorf("organization state: %w", err)
+	}
+	return st, nil
+}
+
 // CountOrganizations counts the installation's organizations, suspended ones
-// included (the system tenant is not one). "This platform" for a connector
-// is offered only while it is 1.
+// included (the system tenant is not one). The installer names the
+// organization of "This platform" only while it is 1.
 func (r *TenantRepository) CountOrganizations(ctx context.Context) (int, error) {
 	var n int
 	if err := r.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM tenants WHERE id <> $1::uuid`, tenant.SystemTenantID).Scan(&n); err != nil {

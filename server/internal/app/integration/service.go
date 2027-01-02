@@ -695,6 +695,9 @@ func (s *IntegrationService) UpdateIntegration(ctx context.Context, id string, t
 		for k, v := range input.Config {
 			merged[k] = v
 		}
+		if err := requireCredentialsForCAChange(intg, intg.Config(), merged, input.Credentials); err != nil {
+			return nil, err
+		}
 		tcfg, cfgErr := scancoverage.ParseTenableConfig(merged)
 		if cfgErr != nil {
 			return nil, fmt.Errorf("%w: %v", shared.ErrValidation, cfgErr)

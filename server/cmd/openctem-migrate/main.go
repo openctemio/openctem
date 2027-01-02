@@ -166,6 +166,7 @@ func command(ctx context.Context, r *migrate.Runner, cmd string, rest []string, 
 	case "up":
 		priorityModelNotice(ctx, r.DB, priorityModelLimit, r.Logf)
 		unfinishedReportsNotice(ctx, r.DB, unfinishedReportsLimit, r.Logf)
+		tenableConnectorNotice(ctx, r.DB, tenableConnectorLimit, r.Logf)
 		if _, err := r.Up(ctx); err != nil {
 			return errf("%v", err)
 		}

@@ -151,6 +151,8 @@
   "serverText.connector.scope_held.title": "Confirm the connector {connector}",
   "serverText.connector.scope_planned.body": "From its next sync, the public names and addresses the connector {connector} syncs get their exact scope entries, so scans may reach them. Turn this off in the connector's settings (Assets are in scope).",
   "serverText.connector.scope_planned.title": "Assets from {connector} will be added to scope",
+  "serverText.connector.sync_stopped.body": "Open to see how to reconnect.",
+  "serverText.connector.sync_stopped.title": "Tenable.sc stopped syncing",
   "serverText.content.approval_off.body": "Installs, updates, rollbacks and uninstalls of content will no longer need a second person from {effective_at}. Turn approval back on before then to cancel.",
   "serverText.content.approval_off.title": "Content install approval is being switched off",
   "serverText.coverage.action.budget": "The deferred origins run when the daily request budget allows; nothing to do.",

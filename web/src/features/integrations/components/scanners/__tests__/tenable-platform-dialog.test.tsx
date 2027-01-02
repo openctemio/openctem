@@ -21,6 +21,11 @@ vi.mock('@/features/integrations/api/use-integrations-api', () => ({
 vi.mock('@/lib/api/sensor-hooks', () => ({
   useAllSensors: () => ({ data: { items: [] }, isLoading: false }),
 }))
+// The install panel has its own tests: here the person may not pair a sensor.
+vi.mock('@/lib/permissions', async (original) => ({
+  ...(await original<typeof import('@/lib/permissions')>()),
+  useHasPermission: () => false,
+}))
 vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: (...a: unknown[]) => toastError(...a) },
 }))
@@ -54,15 +59,23 @@ beforeEach(() => {
 
 describe('Tenable.sc dialog, "This platform"', () => {
   it.each([
-    ['not_installed', "This installation does not run the platform's connector."],
-    ['not_enrolled', "The platform's connector has not connected yet."],
-    ['offline', "The platform's connector is offline."],
-    ['several_organizations', 'more than one organization'],
+    ['not_installed', 'Not installed. Ask the platform administrator'],
+    ['not_enrolled', 'Installed but not connected yet.'],
+    ['not_offered', 'Not offered to your organization'],
   ])('disables the option and says why (%s)', (reason, text) => {
     state.placement = { platform: { available: false, reason } }
     open()
     expect(platformRadio()).toBeDisabled()
     expect(screen.getByText(new RegExp(text))).toBeInTheDocument()
+  })
+
+  it('keeps an offline platform selectable and says the sync waits', async () => {
+    state.placement = { platform: { available: false, reason: 'offline' } }
+    const user = userEvent.setup()
+    open()
+    expect(platformRadio()).toBeEnabled()
+    await choosePlatform(user)
+    expect(screen.getByText(/You can still save/)).toBeInTheDocument()
   })
 
   it('names the two places in a few words and puts the detail in the hint', () => {

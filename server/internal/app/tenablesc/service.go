@@ -114,6 +114,9 @@ type Service struct {
 	// (platform.go); nil: such integrations are refused.
 	bundled   BundledConnector
 	decrypter Decrypter
+	// managers and inApp tell of a stopped connection (stopped_notice.go).
+	managers ConnectorManagers
+	inApp    InAppNotifier
 }
 
 // NewService creates the service. audit may be nil.
@@ -179,6 +182,9 @@ type SyncState struct {
 	// once per hold, with one notice). The first full sync after the hold
 	// adds what those syncs left out and clears it.
 	ScopeHeldAt *time.Time `json:"scope_held_at,omitempty"`
+	// StoppedNoticeAt: when the connector managers were told that the
+	// connection stopped syncing; cleared by the next successful sync.
+	StoppedNoticeAt *time.Time `json:"stopped_notice_at,omitempty"`
 
 	// Features are the optional job parts the connector said it supports.
 	Features []string `json:"features,omitempty"`
@@ -476,8 +482,12 @@ func (s *Service) ScheduledSync(ctx context.Context, intg *integration.Integrati
 		// A refusal the owner can fix: show it, retry at the next interval.
 		intg.RecordSyncFailure(capText(de.Message, maxSyncErrorLen))
 		intg.SetNextSyncAt(&next)
+		news := s.claimStoppedNotice(intg)
 		if uerr := s.integrations.RecordSync(ctx, intg, metadataKey); uerr != nil {
 			return false, uerr
+		}
+		if news {
+			s.tellStopped(ctx, intg)
 		}
 		return false, nil
 	}
@@ -663,6 +673,7 @@ func (s *Service) finish(ctx context.Context, intg *integration.Integration, sta
 			state.LastFullSync = &mark
 		}
 		state.LastOutcome = OutcomeCompleted
+		state.StoppedNoticeAt = nil
 		state.TenableVersion = res.Version
 		state.LicensedIPs, state.ActiveIPs = res.LicensedIPs, res.ActiveIPs
 		state.Hosts, state.OpenVulns, state.MitigatedVulns, state.Plugins = res.Hosts, res.Open, res.Mitigated, res.Plugins

@@ -658,6 +658,11 @@ host_checks() {
 	fi
 	[[ "$bind" == 0.0.0.0 || "$bind" == 127.0.0.1 ]] || ip -o addr 2>/dev/null | grep -F " $bind/" >/dev/null ||
 		warn "GATEWAY_BIND=$bind is not an address of this host"
+	if [[ -n "$reuse" && ":$compose_file:" == *":docker-compose.tenable-connector.yml:"* && -z "$(setting TENABLE_CONNECTOR_DENY_EXTRA "")" ]]; then
+		local deny
+		deny="$(host_deny_ranges)"
+		warn "TENABLE_CONNECTOR_DENY_EXTRA is empty: the bundled Tenable.sc connector does not refuse this host's own addresses. Add to $env_file: TENABLE_CONNECTOR_DENY_EXTRA=${deny:-<address of this host>}"
+	fi
 
 	if ! is_ipv4 "$host"; then
 		if ! getent hosts "$host" >/dev/null 2>&1; then
@@ -933,8 +938,10 @@ if [[ "$tconn" == yes ]]; then
 		case "$reg" in
 		*"no organization yet"* | *"no active owner yet"*)
 			tconn_state="idle until the organization exists; after creating it run ./install.sh again" ;;
-		*"more than one organization"*)
-			tconn_state="not used: this installation has more than one organization" ;;
+		*"more than one organization"* | *"set to no organization"*)
+			tconn_state="not used: choose its organization in the admin console (platform sensors), then run ./tenable-connector.sh" ;;
+		*"belongs to another organization"*)
+			tconn_state="not used yet: run ./tenable-connector.sh" ;;
 		*)
 			tconn_state="starting"
 			for _ in $(seq 1 12); do

@@ -21,12 +21,13 @@ package bootstrapadmin
 // stored, nothing is printed, and a run with the same value finds it stored
 // and changes nothing, so installers run it at every start.
 //
-// It refuses an installation with no organization yet (create it, then run
-// again) and one with more than one organization ("This platform" is for a
-// single organization; organizations use a connector of their own); with
-// -optional it says so and succeeds, so an installer step does not fail. It
-// needs DATABASE_URL (or DB_*) and the API's APP_ENCRYPTION_KEY (and
-// SENSOR_KEY_PEPPER when the API sets one).
+// The token is for the organization "This platform" is named for (admin
+// console, platform sensors). While nobody has chosen, an installation with
+// exactly one organization names it; with no organization, several and none
+// named, or the choice removed, it writes nothing and exits 3 (0 with
+// -optional, so an installer step does not fail). It needs DATABASE_URL (or
+// DB_*) and the API's APP_ENCRYPTION_KEY (and SENSOR_KEY_PEPPER when the API
+// sets one).
 
 import (
 	"context"
@@ -51,8 +52,8 @@ import (
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
-// Exit codes of connector-token besides 0, 1 and 2: the installation does
-// not fit "This platform" (no organization yet, or several).
+// Exit codes of connector-token besides 0, 1 and 2: there is no organization
+// "This platform" is for (none yet, or none named).
 const exitConnectorNotApplicable = 3
 
 // toolLogLevel and toolLogFormat are the logging of the host tools.
@@ -72,7 +73,7 @@ func runConnectorToken(args []string, stdout, stderr io.Writer) int {
 	ttl := fs.Duration("ttl", 24*time.Hour, "Lifetime of the token, 1h to 720h")
 	ifMissing := fs.Bool("if-missing", false, "Print nothing and succeed when a connector is already designated")
 	fromEnv := fs.String("from-env", "", "Register the token in this environment variable instead of minting one")
-	optional := fs.Bool("optional", false, "Succeed with a notice when the installation does not fit \"This platform\" (no organization yet, or several)")
+	optional := fs.Bool("optional", false, "Succeed with a notice when no organization is named for \"This platform\"")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -108,7 +109,13 @@ func runConnectorToken(args []string, stdout, stderr io.Writer) int {
 	pdb := &postgres.DB{DB: db}
 	log := logger.New(logger.Config{Level: toolLogLevel, Format: toolLogFormat, Output: stderr})
 
-	tenantID, owner, rc := singleOrganization(ctx, pdb, stderr)
+	settings := postgres.NewPlatformSettingRepository(pdb)
+	cur, meta, err := consolesetting.NewStore[bundledconnector.Setting](settings, bundledconnector.SettingKey).Fresh(ctx)
+	if err != nil {
+		fmt.Fprintf(stderr, "connector-token: %v\n", err)
+		return 1
+	}
+	tenantID, owner, rc := connectorOrganization(ctx, pdb, cur, stderr)
 	if rc == exitConnectorNotApplicable && *optional {
 		fmt.Fprintln(stderr, "connector-token: nothing registered; the installation's Tenable.sc connector stays idle.")
 		return 0
@@ -116,17 +123,9 @@ func runConnectorToken(args []string, stdout, stderr io.Writer) int {
 	if rc != 0 {
 		return rc
 	}
-	settings := postgres.NewPlatformSettingRepository(pdb)
-	if *ifMissing {
-		cur, meta, err := consolesetting.NewStore[bundledconnector.Setting](settings, bundledconnector.SettingKey).Fresh(ctx)
-		if err != nil {
-			fmt.Fprintf(stderr, "connector-token: %v\n", err)
-			return 1
-		}
-		if meta.Stored && cur.TenantID == tenantID.String() && cur.SensorID != "" {
-			fmt.Fprintln(stderr, "connector-token: the installation's Tenable.sc connector is already enrolled; nothing to do.")
-			return 0
-		}
+	if *ifMissing && meta.Stored && cur.Named && cur.TenantID == tenantID.String() && cur.SensorID != "" {
+		fmt.Fprintln(stderr, "connector-token: the installation's Tenable.sc connector is already enrolled; nothing to do.")
+		return 0
 	}
 
 	pepper, _ := sensorapp.SensorKeyPeppers(os.Getenv("SENSOR_KEY_PEPPER"), key)
@@ -147,6 +146,15 @@ func runConnectorToken(args []string, stdout, stderr io.Writer) int {
 	if given != "" {
 		var existing bool
 		view, existing, err = svc.RegisterEnrollmentToken(ctx, actor, in, given)
+		if errors.Is(err, shared.ErrConflict) {
+			// A token is unique across the installation: this one was
+			// registered for the organization that had the connector before.
+			fmt.Fprintln(stderr, "connector-token: the installer's token belongs to another organization: run ./tenable-connector.sh")
+			if *optional {
+				return 0
+			}
+			return exitConnectorNotApplicable
+		}
 		if err != nil {
 			fmt.Fprintf(stderr, "connector-token: %v\n", err)
 			return 1
@@ -211,41 +219,51 @@ func registeredAlready(ctx context.Context, settings *postgres.PlatformSettingRe
 	}
 }
 
-// singleOrganization returns the installation's one organization and its
-// first active owner, or an exit code with the reason printed.
-func singleOrganization(ctx context.Context, pdb *postgres.DB, stderr io.Writer) (shared.ID, shared.ID, int) {
-	n, err := postgres.NewTenantRepository(pdb).CountOrganizations(ctx)
-	if err != nil {
+// connectorOrganization returns the organization the token is for and its
+// first active owner, or an exit code with the reason printed: the named
+// one, or, while nobody has chosen, the installation's only one.
+func connectorOrganization(ctx context.Context, pdb *postgres.DB, set bundledconnector.Setting, stderr io.Writer) (shared.ID, shared.ID, int) {
+	fail := func(err error) (shared.ID, shared.ID, int) {
 		fmt.Fprintf(stderr, "connector-token: %v\n", err)
 		return shared.ID{}, shared.ID{}, 1
 	}
-	switch {
-	case n == 0:
-		fmt.Fprintln(stderr, "connector-token: no organization yet: create the organization, then run this again")
+	refuse := func(why string) (shared.ID, shared.ID, int) {
+		fmt.Fprintln(stderr, "connector-token: "+why)
 		return shared.ID{}, shared.ID{}, exitConnectorNotApplicable
-	case n > 1:
-		fmt.Fprintln(stderr, "connector-token: this installation has more than one organization; \"This platform\" is for a single "+
-			"organization, so organizations connect Tenable.sc through a connector of their own")
-		return shared.ID{}, shared.ID{}, exitConnectorNotApplicable
+	}
+	const choose = "choose the organization in the admin console, platform sensors"
+	only := ""
+	if set.Named {
+		only = set.TenantID
+	} else {
+		n, err := postgres.NewTenantRepository(pdb).CountOrganizations(ctx)
+		switch {
+		case err != nil:
+			return fail(err)
+		case n == 0:
+			return refuse("no organization yet: create the organization, then run this again")
+		case set.NamedBy != "":
+			return refuse("\"This platform\" is set to no organization: " + choose)
+		case n > 1:
+			return refuse("this installation has more than one organization and \"This platform\" is for one of them: " + choose)
+		}
 	}
 	var tid, uid string
-	err = pdb.QueryRowContext(ctx, `SELECT m.tenant_id, m.user_id FROM tenant_members m
+	err := pdb.QueryRowContext(ctx, `SELECT m.tenant_id, m.user_id FROM tenant_members m
 		JOIN v_user_effective_role ver ON ver.user_id = m.user_id AND ver.tenant_id = m.tenant_id
-		WHERE m.tenant_id <> $1::uuid AND ver.role = 'owner' AND m.status = 'active'
-		ORDER BY m.joined_at NULLS LAST, m.user_id LIMIT 1`, tenant.SystemTenantID).Scan(&tid, &uid)
+		WHERE m.tenant_id <> $1::uuid AND ($2 = '' OR m.tenant_id::text = $2)
+		  AND ver.role = 'owner' AND m.status = 'active'
+		ORDER BY m.joined_at NULLS LAST, m.user_id LIMIT 1`, tenant.SystemTenantID, only).Scan(&tid, &uid)
 	if errors.Is(err, sql.ErrNoRows) {
-		fmt.Fprintln(stderr, "connector-token: the organization has no active owner yet: finish its set-up, then run this again")
-		return shared.ID{}, shared.ID{}, exitConnectorNotApplicable
+		return refuse("the organization has no active owner yet: finish its set-up, then run this again")
 	}
 	if err != nil {
-		fmt.Fprintf(stderr, "connector-token: %v\n", err)
-		return shared.ID{}, shared.ID{}, 1
+		return fail(err)
 	}
 	t, err1 := shared.IDFromString(tid)
 	u, err2 := shared.IDFromString(uid)
 	if err1 != nil || err2 != nil {
-		fmt.Fprintln(stderr, "connector-token: unreadable organization or owner id")
-		return shared.ID{}, shared.ID{}, 1
+		return fail(errors.New("unreadable organization or owner id"))
 	}
 	return t, u, 0
 }
