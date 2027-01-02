@@ -146,7 +146,7 @@ func parseBulkTasks(raw map[string]json.RawMessage) (remediationapp.BulkUpdateTa
 		if !slices.Contains(bulkChangeFields, k) {
 			return in, "unknown field " + k
 		}
-		changes = changes || (k != "note" && k != fieldConfirmOwnerAccess)
+		changes = changes || (k != argNote && k != fieldConfirmOwnerAccess)
 	}
 	if !changes {
 		return in, "nothing to change"

@@ -224,7 +224,7 @@ type countedConn struct {
 
 func (c countedConn) QueryContext(ctx context.Context, q string, args []driver.NamedValue) (driver.Rows, error) {
 	c.n.Add(1)
-	if strings.HasPrefix(q, "WITH m AS") {
+	if strings.Contains(q, "AS asset_name") {
 		c.last.runs.Add(1)
 		c.last.text, c.last.args = q, nil
 		for _, a := range args {

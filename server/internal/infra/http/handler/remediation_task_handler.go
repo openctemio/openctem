@@ -697,8 +697,8 @@ func flagOf(raw map[string]json.RawMessage, name string) bool {
 }
 
 var taskUpdateFields = map[string]bool{
-	"version": true, recordTitleField: true, fieldDescription: true, fieldAssigneeUserID: true, fieldAssigneeGroupID: true,
-	"deadline": true, "campaign_id": true, "hold": true, "cancel": true, "note": true,
+	fieldVersion: true, recordTitleField: true, fieldDescription: true, fieldAssigneeUserID: true, fieldAssigneeGroupID: true,
+	"deadline": true, argCampaignID: true, "hold": true, "cancel": true, argNote: true,
 	fieldConfirmOwnerAccess: true, "confirm_new": true,
 }
 
@@ -1015,6 +1015,7 @@ const (
 	fieldAssigneeGroupID    = "assignee_group_id"
 	fieldAssigneeUserID     = "assignee_user_id"
 	fieldConfirmOwnerAccess = "confirm_owner_access"
+	fieldVersion            = "version"
 )
 
 func (h *RemediationTaskHandler) handleError(w http.ResponseWriter, err error) {
