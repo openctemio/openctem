@@ -72,8 +72,8 @@ describe('no page reads a role key past role-key.ts', () => {
     const found: string[] = []
     for (const app of ['src', 'console/src']) {
       for (const f of readdirSync(join(root, app), { recursive: true, encoding: 'utf8' })) {
-        if (!/\.tsx?$/.test(f) || /__tests__|\.test\.|api\/generated|role-key\.ts$/.test(f))
-          continue
+        if (!/\.tsx?$/.test(f) || f.endsWith('role-key.ts')) continue
+        if (/__tests__|\.test\.|api\/generated/.test(f)) continue
         const path = join(root, app, f)
         for (const hit of rawRoleKeys(readFileSync(path, 'utf8'))) {
           found.push(`${relative(root, path)}: ${hit}`)

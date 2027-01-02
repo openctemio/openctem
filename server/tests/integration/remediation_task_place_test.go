@@ -11,6 +11,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -254,15 +256,6 @@ func TestRemediationTaskPlace_OneQueryPerPage(t *testing.T) {
 	for range 100 {
 		ids = append(ids, r.task("Bulk", r.finding(r.assetA, "new", nil)))
 	}
-	r.exec(`WITH f AS (
-		INSERT INTO findings (id, tenant_id, asset_id, source, tool_name, message, title, severity, fingerprint, status, file_path, start_line)
-		SELECT v.id, $1, $2, 'sca', 'rt-tool', 'm', 't', 'high', v.id::text, 'new', 'src/f' || v.n % 7 || '.go', v.n
-		FROM (SELECT gen_random_uuid() AS id, n FROM generate_series(1, 9900) n) v
-		RETURNING id, start_line)
-		INSERT INTO remediation_task_members (tenant_id, task_id, finding_id, role, join_source)
-		SELECT $1, ($3::uuid[])[1 + f.start_line % 100], f.id, 'primary', 'manual' FROM f`,
-		r.tenant.String(), r.assetA.String(), pq.Array(rtStrings(ids)))
-
 	n := &atomic.Int64{}
 	connector, err := pq.NewConnector(dsn)
 	require.NoError(t, err)
@@ -280,38 +273,77 @@ func TestRemediationTaskPlace_OneQueryPerPage(t *testing.T) {
 		require.Len(t, got, 100)
 		return n.Load()
 	}
+	count(readBoth)
+	require.NotEmpty(t, last.text)
+
+	// 9,900 more findings, and the places read in the same transaction: the
+	// background ANALYZE cannot have seen them yet. Each member finds its
+	// finding and its asset by id, a few pages each.
+	tx, err := r.db.BeginTx(context.Background(), nil)
+	require.NoError(t, err)
+	defer func() { _ = tx.Rollback() }()
+	_, err = tx.ExecContext(context.Background(), `WITH f AS (
+		INSERT INTO findings (id, tenant_id, asset_id, source, tool_name, message, title, severity, fingerprint, status, file_path, start_line)
+		SELECT v.id, $1, $2, 'sca', 'rt-tool', 'm', 't', 'high', v.id::text, 'new', 'src/f' || v.n % 7 || '.go', v.n
+		FROM (SELECT gen_random_uuid() AS id, n FROM generate_series(1, 9900) n) v
+		RETURNING id, start_line)
+		INSERT INTO remediation_task_members (tenant_id, task_id, finding_id, role, join_source)
+		SELECT $1, ($3::uuid[])[1 + f.start_line % 100], f.id, 'primary', 'manual' FROM f`,
+		r.tenant.String(), r.assetA.String(), pq.Array(rtStrings(ids)))
+	require.NoError(t, err)
+	_, err = tx.ExecContext(context.Background(), `SET LOCAL statement_timeout = '20s'`)
+	require.NoError(t, err)
+	plan := planLines(t, tx, last)
+	require.NoError(t, tx.Commit())
+	// Two reads of a materialized set joined by task cost tasks x findings.
+	assert.NotContains(t, plan, "CTE Scan", plan)
+	pages := 0
+	for _, m := range regexp.MustCompile(`(?:hit|read)=(\d+)`).FindAllStringSubmatch(firstLineWith(plan, "Buffers:"), -1) {
+		n, err := strconv.Atoi(m[1])
+		require.NoError(t, err)
+		pages += n
+	}
+	t.Logf("pages read without statistics: %d", pages)
+	assert.Positive(t, pages, plan)
+	assert.Less(t, pages, 200_000, "the organization's findings are read again for each member\n"+plan)
+
+	last.runs.Store(0)
 	with, without := count(readBoth), count(readBoth[:1])
 	assert.Equal(t, int64(1), last.runs.Load(), "one query for the places of a page")
 	// The other statement resolves what the reader may see: once for a page,
 	// never once for a task.
 	assert.LessOrEqual(t, with-without, int64(2))
 
-	// The members are read and grouped once. Two reads of a materialized set
-	// joined by task cost tasks x findings whenever the planner has no
-	// statistics and expects one row.
-	plain, err := r.db.QueryContext(context.Background(), "EXPLAIN "+last.text, last.args...)
-	require.NoError(t, err)
-	defer func() { _ = plain.Close() }()
-	var plan strings.Builder
-	for plain.Next() {
-		var line string
-		require.NoError(t, plain.Scan(&line))
-		plan.WriteString(line + "\n")
-	}
-	require.NoError(t, plain.Err())
-	assert.NotContains(t, plan.String(), "CTE Scan", plan.String())
-
 	r.exec(`ANALYZE findings`)
 	r.exec(`ANALYZE remediation_task_members`)
-	rows, err := r.db.QueryContext(context.Background(), "EXPLAIN (ANALYZE, BUFFERS) "+last.text, last.args...)
+	t.Log("with statistics\n" + planLines(t, r.db, last))
+}
+
+// planLines runs the captured places statement and returns its plan.
+func planLines(t *testing.T, db interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+}, q *placeQuery) string {
+	t.Helper()
+	rows, err := db.QueryContext(context.Background(), "EXPLAIN (ANALYZE, BUFFERS) "+q.text, q.args...)
 	require.NoError(t, err)
 	defer func() { _ = rows.Close() }()
+	var out strings.Builder
 	for rows.Next() {
 		var line string
 		require.NoError(t, rows.Scan(&line))
-		t.Log("PLAN " + line)
+		out.WriteString(line + "\n")
 	}
 	require.NoError(t, rows.Err())
+	return out.String()
+}
+
+func firstLineWith(text, part string) string {
+	for line := range strings.Lines(text) {
+		if strings.Contains(line, part) {
+			return line
+		}
+	}
+	return ""
 }
 
 func newPlaceService(db *sql.DB, who datascope.Caller) *remediationapp.TaskService {

@@ -31,10 +31,12 @@ type Report struct {
 // notPrivate leaves out the facts of private program assets, as every figure does.
 const notPrivate = `NOT EXISTS (SELECT 1 FROM assets pa WHERE pa.tenant_id = $1 AND pa.id = s.asset_id AND pa.program_only)`
 
-// recountCTE recounts, per stored day, the open findings at the end of that
+// recountSQL recounts, per stored day, the open findings at the end of that
 // day: open now minus the net change of every later day. Severity and priority
-// are the finding's current ones.
-func recountCTE() string {
+// are the finding's current ones. It answers the counts of Report; write is ""
+// or one more CTE that stores the rows of fits, and the counts read the rows as
+// they were before it.
+func recountSQL(write string) string {
 	work := vulnerability.WorkSQL("s.severity", "s.priority_class")
 	return `
 	WITH days AS (
@@ -60,22 +62,19 @@ func recountCTE() string {
 		FROM days d CROSS JOIN now_open n
 	), fits AS (
 		SELECT calc.*, known AND work BETWEEN 0 AND findings_open AS ok FROM calc
-	)`
-}
-
-const recountCounts = `
+	)` + write + `
 	SELECT count(*), count(*) FILTER (WHERE ok), count(*) FILTER (WHERE known AND total <> findings_open),
 	       count(*) FILTER (WHERE NOT ok), count(*) FILTER (WHERE open_rule IS NULL)
 	FROM fits`
+}
 
 // Recount fills findings_open_work of one organization's stored days from its
 // finding history, marking each with run. Without apply it only reports. The
 // stored open counts are never written.
 func Recount(ctx context.Context, db *sql.DB, tenant shared.ID, apply bool, run time.Time) (Report, error) {
-	q, args := recountCTE(), []any{tenant.String()}
+	write, args := "", []any{tenant.String()}
 	if apply {
-		// The counts read the rows as they were before the update.
-		q += `, written AS (
+		write = `, written AS (
 		UPDATE risk_snapshots r SET findings_open_work = f.work, work_recounted_at = $2
 		FROM fits f
 		WHERE r.tenant_id = $1 AND r.snapshot_date = f.day AND r.findings_open_work IS NULL AND f.ok
@@ -83,7 +82,7 @@ func Recount(ctx context.Context, db *sql.DB, tenant shared.ID, apply bool, run 
 		args = append(args, run)
 	}
 	rep := Report{TenantID: tenant.String()}
-	if err := db.QueryRowContext(ctx, q+recountCounts, args...).Scan(&rep.Days, &rep.Filled, &rep.Mismatched, &rep.Blank, &rep.OlderRule); err != nil {
+	if err := db.QueryRowContext(ctx, recountSQL(write), args...).Scan(&rep.Days, &rep.Filled, &rep.Mismatched, &rep.Blank, &rep.OlderRule); err != nil {
 		return rep, fmt.Errorf("recount open work: %w", err)
 	}
 	return rep, nil
