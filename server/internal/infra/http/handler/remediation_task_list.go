@@ -115,7 +115,7 @@ type BulkRemediationTaskResult struct {
 }
 
 // bulkChangeFields are the fields a bulk change may carry besides tasks.
-var bulkChangeFields = []string{fieldAssigneeUserID, fieldAssigneeGroupID, "deadline", "hold", "note", fieldConfirmOwnerAccess}
+var bulkChangeFields = []string{fieldAssigneeUserID, fieldAssigneeGroupID, "deadline", "hold", argNote, fieldConfirmOwnerAccess}
 
 func parseBulkTasks(raw map[string]json.RawMessage) (remediationapp.BulkUpdateTasksInput, string) {
 	var in remediationapp.BulkUpdateTasksInput

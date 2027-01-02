@@ -697,7 +697,7 @@ func flagOf(raw map[string]json.RawMessage, name string) bool {
 }
 
 var taskUpdateFields = map[string]bool{
-	"version": true, "title": true, fieldDescription: true, fieldAssigneeUserID: true, fieldAssigneeGroupID: true,
+	"version": true, recordTitleField: true, fieldDescription: true, fieldAssigneeUserID: true, fieldAssigneeGroupID: true,
 	"deadline": true, "campaign_id": true, "hold": true, "cancel": true, "note": true,
 	fieldConfirmOwnerAccess: true, "confirm_new": true,
 }

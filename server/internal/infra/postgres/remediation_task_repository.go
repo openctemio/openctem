@@ -394,7 +394,7 @@ func overdueCond(scope *shared.DataScope, visible string, args []any) (string, [
 	// everyFinding is the stored figure being right for this reader: they see
 	// every finding and the task holds none of an out-of-scope asset ($1 is
 	// the tenant).
-	everyFinding := "FALSE"
+	everyFinding := sqlFalse
 	if scope == nil && (visible == "" || visible == sqlTrue) {
 		everyFinding = "NOT EXISTS (SELECT 1 FROM remediation_task_members om" +
 			" JOIN findings oos ON oos.id = om.finding_id AND oos.tenant_id = om.tenant_id" +

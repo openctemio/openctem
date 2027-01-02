@@ -26,8 +26,12 @@ func TestRemediationMemberCounts_ReadsByTask(t *testing.T) {
 	if _, err := tx.ExecContext(ctx, `SET LOCAL enable_seqscan = off`); err != nil {
 		t.Fatal(err)
 	}
-	rows, err := tx.QueryContext(ctx, `EXPLAIN `+memberCountsSQL(sqlTrue), //nolint:gosec // the repository's own statement
-		shared.NewID().String(), pq.Array([]string{shared.NewID().String()}), closedStatusArray(), fixAppliedStatuses)
+	// The member side of memberCountsSQL alone: with the findings join the
+	// planner's choice of outer side depends on statistics.
+	rows, err := tx.QueryContext(ctx, `EXPLAIN SELECT tm.finding_id FROM remediation_task_members tm
+		WHERE tm.tenant_id = $1 AND tm.task_id = ANY($2::uuid[])
+		  AND (tm.left_at IS NULL OR `+canceledHeldSQL("tm")+`)`, //nolint:gosec // constant condition
+		shared.NewID().String(), pq.Array([]string{shared.NewID().String()}))
 	if err != nil {
 		t.Fatalf("explain: %v", err)
 	}
