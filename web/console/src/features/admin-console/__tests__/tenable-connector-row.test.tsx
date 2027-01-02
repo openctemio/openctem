@@ -115,6 +115,22 @@ describe('the platform Tenable.sc connector row', () => {
     expect(state.mutate).toHaveBeenCalled()
   })
 
+  // The installer could not pick among several organizations, so nothing is
+  // stored yet: the owner must be able to choose here, before it runs again.
+  it('names an organization before the connector is installed', async () => {
+    state.data = setting('not_installed', { version: 0 })
+    vi.mocked(saveTenableConnector).mockResolvedValue(setting('waiting_connector'))
+    const user = userEvent.setup()
+    render(<TenableConnectorRow canEdit />)
+    expect(screen.getByRole('button', { name: 'Copy install command' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Choose organization' }))
+    const dialog = screen.getByRole('dialog')
+    expect(within(dialog).getByRole('button', { name: 'Save' })).toBeDisabled()
+    await user.click(within(dialog).getByRole('radio', { name: /Example Lab/ }))
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }))
+    expect(saveTenableConnector).toHaveBeenCalledWith({ organization_id: 'b', version: 0 })
+  })
+
   it('takes the connector away with "No organization"', async () => {
     state.data = setting('running', { organization: corp })
     vi.mocked(saveTenableConnector).mockResolvedValue(setting('not_chosen'))

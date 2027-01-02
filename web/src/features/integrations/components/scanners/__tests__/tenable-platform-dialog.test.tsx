@@ -61,7 +61,7 @@ describe('Tenable.sc dialog, "This platform"', () => {
   it.each([
     ['not_installed', 'Not installed. Ask the platform administrator'],
     ['not_enrolled', 'Installed but not connected yet.'],
-    ['not_offered', 'Not offered to your organization'],
+    ['not_offered', 'Not turned on for your organization'],
   ])('disables the option and says why (%s)', (reason, text) => {
     state.placement = { platform: { available: false, reason } }
     open()

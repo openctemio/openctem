@@ -101,10 +101,15 @@ export function TenableConnectorRow({ canEdit }: { canEdit: boolean }) {
   const pick = () => choose(t('admin.tenableConnector.choose', 'Choose organization'))
 
   const actions = {
+    // Also what an installer that could not pick among several organizations
+    // leaves behind; its next run takes the choice stored here.
     not_installed: (
-      <Button size="sm" variant="outline" onClick={() => void copy(INSTALL_COMMAND)}>
-        {t('admin.tenableConnector.copyInstall', 'Copy install command')}
-      </Button>
+      <>
+        {choose(t('admin.tenableConnector.choose', 'Choose organization'), 'ghost')}
+        <Button size="sm" variant="outline" onClick={() => void copy(INSTALL_COMMAND)}>
+          {t('admin.tenableConnector.copyInstall', 'Copy install command')}
+        </Button>
+      </>
     ),
     not_chosen: pick(),
     previously_used: choose(t('admin.tenableConnector.turnOn', 'Turn back on')),
