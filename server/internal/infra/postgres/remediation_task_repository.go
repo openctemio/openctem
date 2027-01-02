@@ -1267,23 +1267,19 @@ func (r *RemediationTaskRepository) TaskPlaces(ctx context.Context, tenantID sha
 		findingExpr = "f.id"
 	}
 	cond, args := taskViewScopeCond("f.asset_id", findingExpr, scope, args)
-	rows, err := r.db.QueryContext(ctx, `WITH m AS (
-		SELECT tm.task_id, f.id, f.asset_id, COALESCE(a.name, '') AS asset_name, COALESCE(f.file_path, '') AS file_path,
-			COALESCE(f.start_line, 0) AS line, f.sla_deadline,
-			COALESCE(f.metadata #>> '{`+vulnerability.FindingMetaSecretFacts+`,placeholder}', '') = 'true' AS sample
+	rows, err := r.db.QueryContext(ctx, `SELECT tm.task_id,
+			(array_agg(COALESCE(a.name, '') ORDER BY f.sla_deadline ASC NULLS LAST, f.id))[1] AS asset_name,
+			(array_agg(COALESCE(f.file_path, '') ORDER BY f.sla_deadline ASC NULLS LAST, f.id))[1] AS file_path,
+			(array_agg(COALESCE(f.start_line, 0) ORDER BY f.sla_deadline ASC NULLS LAST, f.id))[1] AS line,
+			COUNT(DISTINCT f.asset_id) AS assets,
+			COUNT(DISTINCT NULLIF(f.file_path, '')) AS files,
+			bool_and(COALESCE(f.metadata #>> '{`+vulnerability.FindingMetaSecretFacts+`,placeholder}', '') = 'true') AS sample
 		FROM remediation_task_members tm
 		JOIN findings f ON f.id = tm.finding_id AND f.tenant_id = tm.tenant_id
 		LEFT JOIN assets a ON a.id = f.asset_id AND a.tenant_id = f.tenant_id
 		WHERE tm.tenant_id = $1 AND tm.task_id = ANY($2::uuid[]) AND tm.left_at IS NULL AND tm.role = 'primary'
 			AND NOT f.asset_out_of_scope AND `+cond+` AND `+pentestVisibilityCond(ctx, "f", "$1")+`
-	), n AS (
-		SELECT task_id, COUNT(DISTINCT asset_id) AS assets, COUNT(DISTINCT NULLIF(file_path, '')) AS files, bool_and(sample) AS sample
-		FROM m GROUP BY task_id
-	), head AS (
-		SELECT DISTINCT ON (task_id) task_id, asset_name, file_path, line
-		FROM m ORDER BY task_id, sla_deadline ASC NULLS LAST, id
-	)
-	SELECT task_id, asset_name, file_path, line, assets, files, sample FROM head JOIN n USING (task_id)`, args...)
+		GROUP BY tm.task_id`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("task places: %w", err)
 	}
