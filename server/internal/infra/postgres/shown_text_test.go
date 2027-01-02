@@ -47,6 +47,7 @@ func TestFindingWords_AreReadThroughShown(t *testing.T) {
 		"asset_risk_queue_repository.go":         {1, 1, ""},
 		"branch_repository.go":                   {2, 1, "two halves of one list"},
 		"ci_run_repository.go":                   {1, 1, ""},
+		"component_repository.go":                {2, 1, "one is the inner query"},
 		"dashboard_repository.go":                {3, 3, ""},
 		"dashboard_widget_repository.go":         {1, 1, ""},
 		"finding_closure_proposal_repository.go": {2, 2, ""},

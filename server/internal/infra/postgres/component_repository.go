@@ -800,17 +800,17 @@ func listPackageVulnerabilities(ctx context.Context, q groupQuerier, tenantID, p
 	product := args.add(productID.String())
 	scoped := args.scopeOfLinks("f.asset_id", scope)
 	open := packageVulnCond(ctx, "f", tenant, scope)
-	shown, isOpen := open, sqlTrue
+	visible, isOpen := open, sqlTrue
 	if includeResolved {
 		isOpen = open
-		shown = packageFindingFactsCond("f", vulnerability.FindingTypeVulnerability) + " AND " + findingViewerCond(ctx, "f", tenant, scope)
+		visible = packageFindingFactsCond("f", vulnerability.FindingTypeVulnerability) + " AND " + findingViewerCond(ctx, "f", tenant, scope)
 	}
 	from := `
 			FROM ` + findingsWithUseSQL(`SELECT `+packageFindingCols+`, f.title, f.message, f.cvss_score, f.vex_status, f.vex_at,
 				f.first_detected_at, f.last_seen_at, `+isOpen+` AS is_open
 				FROM findings f
 				`+findingAssetJoin+`
-				WHERE f.tenant_id = `+tenant+` AND `+packageVersionsCond(product)+scoped+` AND `+shown, tenant, product) + `
+				WHERE f.tenant_id = `+tenant+` AND `+packageVersionsCond(product)+scoped+` AND `+visible, tenant, product) + `
 			JOIN software_versions sv ON sv.id = f.component_id
 			LEFT JOIN vulnerabilities v ON v.id = f.vulnerability_id`
 	var total int64
@@ -851,7 +851,7 @@ func listPackageVulnerabilities(ctx context.Context, q groupQuerier, tenantID, p
 		var cvss, epss sql.NullFloat64
 		var reported, catalog []byte
 		var affected pq.StringArray
-		if err := rows.Scan(&v.VulnerabilityID, &key, &named, &v.Title, &severity, &cvss, &epss, &v.InCISAKEV,
+		if err := rows.Scan(&v.VulnerabilityID, &key, &named, shown(&v.Title), &severity, &cvss, &epss, &v.InCISAKEV,
 			&reported, &catalog, &affected, &v.AffectedAssetsCount, &v.OpenFindingCount, &v.NotInUseFindings,
 			&v.TotalFindingCount, &v.VEXStatus, &v.FirstDetectedAt, &v.LastSeenAt); err != nil {
 			return empty, fmt.Errorf("scan package vulnerability: %w", err)
