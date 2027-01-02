@@ -121,7 +121,7 @@ describe('EditTaskDialog', () => {
 
   it('moves the task to a team and clears the person', async () => {
     const { onSave, user } = setup()
-    await user.click(screen.getByRole('combobox', { name: 'Owner' }))
+    await user.click(screen.getByRole('combobox', { name: 'Assignee' }))
     await user.click(await screen.findByRole('option', { name: /Payments/ }))
     await user.click(screen.getByRole('button', { name: 'Save' }))
     expect(onSave).toHaveBeenCalledWith({ assignee_user_id: null, assignee_group_id: 'g1' })
@@ -130,7 +130,7 @@ describe('EditTaskDialog', () => {
   it('does not let a person without the assign right pick an owner who cannot see the findings', async () => {
     perms.assign = false
     const { user } = setup()
-    await user.click(screen.getByRole('combobox', { name: 'Owner' }))
+    await user.click(screen.getByRole('combobox', { name: 'Assignee' }))
     expect(await screen.findByRole('option', { name: /Sam/ })).toHaveAttribute(
       'aria-disabled',
       'true'

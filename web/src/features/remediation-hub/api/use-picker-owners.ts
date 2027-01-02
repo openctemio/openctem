@@ -26,6 +26,8 @@ export interface CurrentOwner {
 }
 
 const key = (c: OwnerCandidate) => `${c.type}:${c.id}`
+const same = (a: OwnerCandidate | undefined, b: OwnerCandidate) =>
+  JSON.stringify(a) === JSON.stringify(b)
 
 export function usePickerOwners(scope: PickerScope, open: boolean, current?: CurrentOwner) {
   const names = useOwnerNames(open)
@@ -51,8 +53,11 @@ export function usePickerOwners(scope: PickerScope, open: boolean, current?: Cur
   useEffect(() => {
     if (!shown) return
     setKnown((prev) => {
+      // The same people answered again change nothing: no new render.
+      const fresh = shown.candidates.filter((c) => !same(prev[key(c)], c))
+      if (fresh.length === 0) return prev
       const next = { ...prev }
-      for (const c of shown.candidates) next[key(c)] = c
+      for (const c of fresh) next[key(c)] = c
       return next
     })
   }, [shown])
