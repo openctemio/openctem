@@ -128,7 +128,10 @@ export function CampaignList() {
   const searchTerm = useSearchQuery(search).term
   const [pagination, setPagination] = useState({ pageIndex: 0, pageSize: 25 })
   const [createOpen, setCreateOpen] = useState(false)
-  const firstPage = useCallback(() => setPagination((p) => ({ ...p, pageIndex: 0 })), [])
+  const firstPage = useCallback(
+    () => setPagination((p) => ({ ...p, pageIndex: 0 })),
+    [setPagination]
+  )
 
   // A type key is kept only when it belongs to the chosen kind.
   const type =
