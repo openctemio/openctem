@@ -8,6 +8,2007 @@ with images, checksums and upgrade commands, are on
 
 Unreleased changes are kept one file per change in [`changelog.d/`](changelog.d/README.md) and folded in here at release.
 
+## v0.38.7 (2027-01-02)
+
+### Upgrade notes
+
+#### Before you upgrade
+
+- **Security: accounts of a program-file install never use id 999**: an account that already exists keeps its id. Check none is 999 and change it as the binary install guide says.
+- **Security: pairing an outside sensor needs the digits read on its host**: a script that reads `check` from `GET /integrations/edge-links/{id}` and sends it back to `approve` stops working; take the digits from the outside host's log. Migration `20270101071758`.
+- **Security: the finding timeline and comments no longer return e-mail addresses**: an API client that reads these fields must use the name fields.
+- **Security: turning a second person rule off waits 24 hours and needs an owner**: migration 20270101005000 records, for organizations that already chose two-person approval, that the new rules start on. It runs on its own.
+- **Behaviour change: the security grade is at most C while a critical exposure is open**: an organization's grade can drop on the day of the upgrade without any change in its assets. The new rule applies on upgrade; there is nothing to switch on. Grades computed earlier are not rewritten.
+- **Behaviour change: the security grade is at most B while a high exposure is open**: an organization's grade can drop from A to B on the day of the upgrade without any change in its assets. The new rule applies on upgrade; there is nothing to switch on. Grades computed earlier are not rewritten.
+- **Behaviour change: a finding is overdue from the moment its deadline passes**: nothing to do. No stored deadline or status changes; some overdue numbers may rise or fall slightly after the upgrade.
+- **Behaviour change: continuous coverage now checks root domains for open ports and websites**: expect up to one more target per root domain in these two kinds of scan.
+- **Added: put back SLA deadlines a platform fault had moved**: nothing happens by itself. Run the dry run to see whether any deadline is affected.
+- **Added: an organization sets up its own Microsoft or Google Workspace sign-in**: after an upgrade, a platform administrator answers that question on the console's Sign-in page. Nothing changes until then.
+- **Added: each scan run records why its targets were allowed or left out**: migration 20270101072348 adds the table `scan_run_scope_decisions`. No data changes.
+- **Changed: the permissions for AI have new names, all starting with `ai:`**: nobody gains or loses a right. The old names are still accepted everywhere, API keys and roles keep working, and nothing has to be done after the upgrade or to go back to the previous release. A script that compares names in an answer should look for the new ones. AI agent accounts never held the two permissions that give work to AI, so nothing stops working; a rule now refuses them as well. While old and new versions run side by side during an upgrade, or with a new web console in front of an old server, some AI buttons and saves can be refused for a short time; nothing extra is allowed. Upgrade the server before the web console.
+- **Changed: A group's risk score is its highest asset risk score**: stored group figures correct themselves after the upgrade, without anybody editing a group. Figures in reports made before the upgrade will differ from new ones.
+- **Changed: a CI scan no longer opens a task for every secret it finds**: tasks opened earlier stay, and a new sighting of the same secret still joins an unfinished one. To get the new event on a channel that lists its event types, add "CI new secrets" to that channel.
+- **Changed: the Sensors page says what needs you**: nothing has to be done. The exact state stays in the API and as a filter.
+- **Changed: wrong passwords pause sign-in where they were typed**: run the migrations (new table `sign_in_doors`, 20261231223000), then start the new server; the API can stay up. Without the table the new server refuses every password sign-in. While old processes still run they pause the whole account after 5 tries, do not see pauses by place and clear the shared count on a sign-in. Everyone's browser and network is unknown until their next completed sign-in.
+- **Fixed: a finding stays open while another tool still sees it**: no migration. Whether a tool still sees a finding is recorded from this version on, so a finding several tools reported can close later than before: each of them must first run clean once. No stored finding is changed, and nothing closes earlier. Findings older than the per-source records need no backfill: when a second tool reports one, the tool that saw it before is recorded first.
+- **Fixed: the liveness pass reads every asset**: run the migrations. The first pass after the upgrade can change the state of assets that were waiting; with "close findings when gone" on, their findings close 1000 per pass.
+- **Fixed: a wide permission in the MCP list also covers the narrower ones**: for administrators with such a list: an active connection whose permission was inside a listed one, and did nothing because the list did not name it, works again with what its person agreed to and may still do. Its changes run at once, or ask first where its person or the organization switched that on. Ended and expired connections stay ended. You can end connections under Settings > Outside AI apps (MCP).
+- **Fixed: a wide permission in the MCP list also covers the narrower ones**: an organization that took "Comment, report fixes, send requests" off its list but left "Make changes you may make yourself" on it allows everyday work again after the update; to stop it, untick both. The migration log names these organizations by id.
+- **Fixed: a sensor that is gone is no longer silent**: channels with an event list you edited, or created with some modules switched off, keep their list; add the two events there if you want them. Sensors already silent give one notice per organization.
+- **Behaviour change: AI reads a finding's evidence before it calls it a false positive**: no action. A skill or script that asks for a false positive straight after listing findings is told to read the evidence first.
+- **Fixed: the attack surface Changes page opens quickly on a large inventory**: no action. Two additive migrations (a new table and a concurrently built index on exposure events); the API does not need to stop. Stored totals fill in within minutes of the upgrade.
+
+#### Behaviour changes, removals and deprecations
+
+- Behaviour change: AI reads a finding's evidence before it calls it a false positive (`ai-reads-evidence-first.md`)
+- Behaviour change: compensating controls no longer lower finding priority (`compensating-controls-keep-priority.md`)
+- Behaviour change: a CTEM cycle's figures are its own (`cycle-figures-own-assets.md`)
+- Behaviour change: the security grade is at most C while a critical exposure is open (`grade-capped-by-open-critical.md`)
+- Behaviour change: the security grade is at most B while a high exposure is open (`grade-capped-by-open-high.md`)
+- Behaviour change: findings matched only on refused requests are held for a check (`hold-findings-on-refused-answers.md`)
+- Behaviour change: a finding is overdue from the moment its deadline passes (`overdue-follows-the-date.md`)
+- Behaviour change: continuous coverage now checks root domains for open ports and websites (`root-domain-is-checked.md`)
+- Behaviour change: the assignee of a remediation task can report it fixed (`task-fix-report.md`)
+
+### Security: accounts of a program-file install never use id 999
+
+- The sensor container runs as uid and gid 999. The accounts of an install from program files now have fixed ids (971
+  to 974).
+- **Upgrade note:** an account that already exists keeps its id. Check none is 999 and change it as the binary install
+  guide says.
+- Docs: https://docs.openctem.io/install/binaries/
+
+### Security: pairing an outside sensor needs the digits read on its host
+
+- The edge link API no longer returns the 12-digit check. A person types the digits the outside host printed; a wrong
+  try is counted and audited, and the fifth ends the pairing and wipes its keys.
+- Docs: https://docs.openctem.io/sensors/external-scanning/
+- **Upgrade note:** a script that reads `check` from `GET /integrations/edge-links/{id}` and sends it back to
+  `approve` stops working; take the digits from the outside host's log. Migration `20270101071758`.
+
+### Security: `check_scope` gives the same answer as the scan gate for excluded targets
+
+- The MCP tool `check_scope` now asks the scope check a scan asks, and refuses whatever that check refuses (reason `excluded` for an excluded target).
+- A target that no scope entry covers is now refused with the reason `not_decided` (it was `no_scope_entry`). An application that compares that code should look for the new one.
+- Docs: server/docs/specs/verify-a-finding.md, server/docs/how-to/verify-a-finding-with-an-agent.md, server/docs/rfcs/RFC-062-mcp-authorization.md.
+
+### Security: compliance changes are in the audit log
+
+- Changing a control assessment, mapping a finding to a control and removing a mapping are recorded, with the values before and after for an assessment.
+- Docs: server/docs/architecture/compliance-checks.md
+
+### Security: a refused retest no longer closes a finding by itself
+
+- A retest whose request is answered with a refusal (a 4xx status, or two
+  access-denied answers for an exposed page) can be a block and not a fix. It is
+  still reported as a confirmed fix, but with auto resolve on and closing mode
+  `auto` it now waits in Ready to close for a person instead of resolving.
+- A successful answer closes as before, and so does an exposed page that now
+  answers 404 or 410.
+- Docs: server/docs/architecture/continuous-retest.md
+
+### Security: changes to platform administrators ask for a code each time
+
+- Creating, promoting, changing or deleting an administrator, resetting their credentials, the emergency-access test, unbinding the identity provider, giving or taking a platform role and removing a security key no longer accept the five-minute step-up window: each asks for a new authenticator code or security-key confirmation. Renaming your own security key now needs a recent confirmation.
+- New administrator with a platform role is one request and one code. If the role cannot be given, nobody is created; a role that needs a second approval is refused with `409 ROLE_NEEDS_APPROVAL` and is given afterwards on Roles.
+- Docs: server/docs/architecture/platform-console.md
+
+### Security: every change to a CTEM cycle is in the audit log
+
+- Creating, editing, activating, reviewing, closing, writing scope notes and linking or removing attacker profiles each leave an audit entry with the values before and after.
+- The server refuses a cycle that ends before it starts; before, only the create form checked it.
+- Docs: server/docs/architecture/scoping-overview.md
+
+### Security: the finding timeline and comments no longer return e-mail addresses
+
+- `actor_email` on timeline entries (API and live updates) and `author_email` on comments are removed. A name that is an
+  address is shown as its first part. Timeline entries no longer keep the assignee's address.
+- **Upgrade note:** an API client that reads these fields must use the name fields.
+- Docs: server/docs/specs/reviewer-and-fixer.md
+
+### Security: the account is told when a first password is set
+
+- An account that has already signed in gets a mail and an in-app notice when a
+  password is set on it for the first time.
+- Docs: server/docs/architecture/user-two-factor-authentication.md
+
+### Security: the new-asset notice follows what each reader may see
+
+- The notice of new internet-facing assets is built for each reader: its text, count, link and push name only the assets that reader may see. A member with a narrow data scope gets a notice for their own new hosts.
+- Notices stored before this version have no list of assets: they are shown only to readers who may see the whole inventory.
+- Assets still waiting for review are worded as "to review".
+- Owners of an asset, a person or a team, are told about their own new internet-facing assets; notification preferences apply.
+- The notice is queued in the database: it survives a restart, several server copies send one, and it arrives about 30 seconds after discovery instead of at once.
+- Adds one migration (new tables only); the API does not need to stop.
+- Docs: server/docs/architecture/notification-system.md, server/docs/architecture/change-detection.md
+
+### Security: people lists and timelines show names
+
+- The list of people a task can be given to, and a finding's history, show display names. E-mail addresses are shown
+  only to somebody who may read the member list.
+- Docs: server/docs/architecture/remediation-tasks.md
+
+### Security: the bundled database keeps values out of its log
+
+- The Compose stack starts PostgreSQL with `log_error_verbosity=terse` and
+  parameter logging off, so an error line no longer carries the values of a
+  row or a statement. Lines now name the role, the application and the error
+  code.
+- New `PG_LOG_SLOW_MS` (default `-1`, off): logs statements that take at least
+  that many milliseconds. `backup.sh` and the off-host backup service are left
+  out.
+
+Restart the database once to apply (`docker compose up -d`).
+
+Docs: server/docs/deployment/docker.md
+
+### Security: a saved proxy that cannot be used is never replaced by a direct connection
+
+- When the saved outbound connections cannot be used (the proxy passwords do not decrypt, the value does not validate, or it has not been read since start), the connections it covers are held instead of using the server's environment.
+- Held notifications wait without using a try. The outbound connections page and System status say what is on hold, and the platform administrators are told once.
+- Before upgrading: if your saved proxy password already cannot be read (usually after `APP_ENCRYPTION_KEY` changed), those connections go out another way today and stop after the upgrade. `server doctor` warns about it: enter the password again before or right after the upgrade.
+- Going back to an earlier version restores the old behaviour: it connects without the saved proxy.
+- Docs: server/docs/architecture/outbound-requests.md
+
+### Security: turning a second person rule off waits 24 hours and needs an owner
+
+- Proof needed to close, the second approver for high-risk automations and AI knowledge, the content install approval and the finding approval levels can only be turned off or lowered by an organization owner, and the change takes effect 24 hours later. Owners and administrators are told and can keep the rule on until then. Turning a rule on is still immediate.
+- New `GET`/`PATCH /api/v1/organization/settings/second-person` reads and saves every matter a second person can be asked for. Matters not enforced yet answer `wired: false` and cannot be changed.
+- **Upgrade note:** migration 20270101005000 records, for organizations that already chose two-person approval, that the new rules start on. It runs on its own.
+- Docs: none (the settings page that uses this comes in a later change)
+
+### Security: Fixed connector error texts, keys again after a CA change
+
+- A failed Tenable.sc sync now shows a fixed code and sentence (for example `unreachable`, `certificate`, `keys_refused`) in place of the connector's own text. A failed scan keeps its text unless it describes the network. The detail is in the connector's log.
+- Changing the CA certificate of a Tenable connection now asks for the API keys again, as changing its address does.
+- Docs: server/docs/architecture/tenable-sc-connector.md
+
+### Behaviour change: AI reads a finding's evidence before it calls it a false positive
+
+- A connected AI application that asks for `false_positive` without having read the finding's evidence on that connection now gets `evidence_first`, with the call to make next. Nothing asks a person for anything more, and people and the REST API are not affected.
+- The request shows the person who decides whether the evidence was read, none is stored, the application may not see it, or this is not known.
+- Migrations `20270101171431` and `20270101171601` add one nullable column to finding approval requests. No backfill; the API need not stop.
+- **Upgrade note:** no action. A skill or script that asks for a false positive straight after listing findings is told to read the evidence first.
+- Docs: server/docs/how-to/connect-your-ai-over-mcp.md
+
+### Behaviour change: compensating controls no longer lower finding priority
+
+- A compensating control on an asset lowers the asset risk score only. It no longer moves a finding one priority level down, and so no longer gives it more time to be fixed. The finding's page says that a control exists.
+- Leaked secrets stop being lowered at once.
+- An organization that has an effective control keeps the old rule for 30 days from the upgrade. Its owners and administrators get a notice with the number of findings that will move up, and a reminder 7 days before the date. They can apply the change earlier under Controls.
+- When the change applies, priorities are computed again. A finding that moves up may get an earlier due date: the earlier of its old date and today plus the time allowed for its new priority, so none becomes overdue at once. No upgrade step rewrites stored due dates.
+- Upgrading needs no action and deletes no data.
+- Docs: server/docs/specs/compensating-controls-and-priority.md
+
+### Behaviour change: a CTEM cycle's figures are its own
+
+- A cycle whose scope holds no asset can no longer be activated (409
+  `CYCLE_NO_ASSETS`). Before, a cycle limited to services without assets was
+  activated empty and then showed the whole organization's figures as its own.
+  Cycles already activated that way now say they have no assets.
+- Activation takes each asset once and leaves out archived and deleted assets.
+- A cycle limited to services is measured on its own assets. Risk scores and
+  scope drift exist only for the organization: they are labelled so and no
+  success criterion is judged on them. Stored figures are not removed.
+- Docs: server/docs/architecture/scoping-overview.md (Cycle figures), also
+  server/docs/architecture/program-metrics.md.
+
+### Behaviour change: the security grade is at most C while a critical exposure is open
+
+- The attack surface grade is held at C (score 79) while an open critical
+  exposure is on the surface. The overview card, the Posture page, its root
+  domains and the dashboard widget say why and link to the exposures. The fix
+  plan lists the assets that hold the grade first. Accepting or resolving the
+  last critical exposure lifts it at once.
+- Exposures that are being worked on (in progress) now count toward the grade
+  like active ones. Before, starting work on an exposure raised the score.
+- **Upgrade note:** an organization's grade can drop on the day of the upgrade
+  without any change in its assets. The new rule applies on upgrade; there is
+  nothing to switch on. Grades computed earlier are not rewritten.
+- Docs: server/docs/architecture/easm-posture.md
+
+### Behaviour change: the security grade is at most B while a high exposure is open
+
+- The attack surface grade is held at B (score 89) while an open high exposure
+  is on the surface, and says so next to the grade with the number of open high
+  exposures and a link to them. A critical exposure still holds it at C.
+  Accepting or resolving the last high exposure lifts it at once.
+- **Upgrade note:** an organization's grade can drop from A to B on the day of
+  the upgrade without any change in its assets. The new rule applies on
+  upgrade; there is nothing to switch on. Grades computed earlier are not
+  rewritten.
+- Docs: server/docs/architecture/easm-posture.md
+
+### Behaviour change: findings matched only on refused requests are held for a check
+
+- A scanner finding above informational whose every stored answer refused the request (401, 403, 429 or 503) is marked "Held for a check", with the reason. Checks about the refusal itself (response headers, a login or admin panel) are not held unless they name a CVE.
+- A daily job applies the same rule once to stored findings that are new and never confirmed, and writes it on their timeline.
+- A held finding is no longer closed by any automatic rule. It stays listed with its priority and deadline.
+- The finding page shows that a finding is held and why.
+
+Docs: server/docs/architecture/held-findings.md
+
+### Behaviour change: a finding is overdue from the moment its deadline passes
+
+- Every overdue figure, the SLA status filter, the SLA breakdown, the dashboard, the CVE list and the MCP tools now count an open finding as overdue by its deadline, without waiting for the job that runs every 15 minutes. A finding whose deadline was moved ahead stops counting at once. Findings put on hold are counted in the lists too.
+- A date without a time in a deadline filter, and the days shown as left or late, are counted in the organization's time zone (UTC when none is set).
+- "My findings due soon" no longer includes findings you already reported fixed.
+- Upgrade note: nothing to do. No stored deadline or status changes; some overdue numbers may rise or fall slightly after the upgrade.
+- Docs: server/docs/architecture/sla-escalation.md
+
+### Behaviour change: continuous coverage now checks root domains for open ports and websites
+
+- A root domain now gets the port scan (every 7 days) and the web probe (every 3 days) in continuous coverage, as a name under it already does. Until now a site served on the root domain itself could be missed.
+- This is on by default. It runs only for a root domain that resolves, and every existing limit applies as before: exclusions, rejected or undecided assets, guardrails and the low-impact limits for unclassified assets.
+- **Upgrade note:** expect up to one more target per root domain in these two kinds of scan.
+- Docs: server/docs/architecture/asset-coverage.md
+
+### Behaviour change: the assignee of a remediation task can report it fixed
+
+- "Mark as fixed" on a task now works for its assignee or a member of its team with `findings:fix_apply`; it no longer
+  needs the right to change tasks. The MCP tool `report_fix` follows the same rule.
+- A report never confirms a finding: findings that are still New stay New, and the answer says how many wait and who
+  can confirm them.
+- Whoever gives the work and may confirm findings gets "Confirm them too" when assigning (not ticked by default).
+- An exception on a task can be requested with the right to request, as for one finding.
+- Docs: server/docs/architecture/remediation-tasks.md
+
+### Added: the approval proposes the role of a sensor that brings in outside results
+
+- `/activate?code=...&for=external-scanning` preselects the role "collector running edge_sync" and says what it allows.
+  The approver can change it; the link alone approves nothing, and the role the approver submits is the one recorded.
+- Docs: https://docs.openctem.io/sensors/external-scanning/
+
+### Added: the texts that set up a bucket drop-off point
+
+- `POST /api/v1/integrations/edge-links/bucket-setup` takes a bucket, a region and, for a server that is not AWS, its
+  https address, and returns the bucket policy, the 30 day cleanup rule, both settings files and, for AWS, a script for
+  your own cloud shell that makes the bucket and two users and prints their keys there.
+- It takes no key, returns none and stores nothing; a field that would carry a key is refused.
+- The AWS script makes nothing when the bucket or a user is already there. Regions outside the standard AWS partition
+  are refused; give their endpoint instead.
+- Docs: https://docs.openctem.io/sensors/external-scanning/bucket/
+
+### Added: notice before a letter of authorization ends
+
+- Owners and administrators get an in-app notice 30 days and 7 days before a letter of authorization ends, once each, with the number of scope entries that stop then.
+- The revoke dialog says how many scope entries stop.
+- `GET /api/v1/scope/letters` returns `entry_count` per letter.
+- Upgrade: one nullable column is added to `authorization_letters`; no data changes and the API need not stop. Letters already close to their end get their notice on the first run.
+- Docs: server/docs/architecture/authorization-letters.md
+
+### Added: review who has access (API)
+
+- Owners and administrators can start an access review of their organization:
+  every member and API key with what they can do, how much they see and why a
+  row needs a look. Rows are kept one by one or in batches, the finished result
+  is frozen and can be downloaded as CSV (recent sign-in needed). The review
+  never changes anyone's access. Migration `access_reviews`.
+- Docs: server/docs/architecture/access-review.md
+
+### Added: change limits on "When AI has to ask"
+
+- Settings, "When AI has to ask" has a closed section "Change limits" with three rows: changes to findings an hour, fix reports and re-checks an hour, and all changes in a day. Each offers no limit, the default, a lower number or another number, and is saved with the rest of the page.
+- The notice about a reached limit reads in the person's language, with the time in their own format.
+- Docs: server/docs/how-to/connect-your-ai-over-mcp.md, server/docs/specs/ai-acts.md
+
+### Added: undo of what AI applications change at once
+
+- A person can take back, within 30 days, changes a connected AI application
+  made at once for them, through `POST /api/v1/ai-work/runs/{id}/undo` or by
+  asking the application (tool `undo_change`, only for its own changes). This
+  also works while AI is turned off.
+- A finding somebody has changed since stays as it is, and the answer says who
+  and when. Rights are checked again for each finding.
+- An assignment can be taken back too: the former assignee returns if they may
+  still be assigned, and a team is taken off only if that change added it.
+- `update_findings`, `report_fix` and a `propose_finding_status` decision applied
+  at once now answer with a `change_id` for each finding changed and the
+  `run_id`.
+- A migration adds two columns to `mcp_ai_changes`.
+- Docs: server/docs/specs/ai-acts.md, server/docs/architecture/mcp-authorization.md, server/docs/architecture/mcp-server.md
+
+### Added: An AI application says what it concluded about a finding
+
+- With a comment, a connected AI application can now say its conclusion: a real problem, not a real problem, a duplicate, not enough data, a person has to decide, the fix holds or does not. It also says how it knows it. The status of the finding never follows from it.
+- A finding has one current conclusion, whichever AI checks it. A later one replaces it only by fixed rules, and the application is told which one stands. Real against not real is marked as disputed for a person.
+- The Findings list has a new filter, Checked by AI. A finding counts as checked until something about it changes: its severity, new evidence, a check, a comment by a person, a reported fix or a reopening. Then it is listed as not checked again. While a fix is reported, only a conclusion about the fix counts, or one that says what is missing.
+- For applications: `add_finding_comment` takes `result`, `known_by` (required with real, false_positive, fix_holds and fix_fails), `needs` and `new_evidence`; `list_findings` and `get_finding` answer `ai_check`, and `list_findings` takes `ai_checked`.
+- Findings of pentests, bug bounty programs, red teams, incidents and threat intelligence take no result.
+- Upgrade: a migration adds one empty table and triggers, one of them on a change of a recorded version. No stored data changes and the API does not have to stop.
+- Docs: server/docs/specs/ai-acts.md, server/docs/architecture/mcp-server.md, server/docs/architecture/list-query-contract.md, server/docs/architecture/database-notes.md, server/docs/how-to/verify-a-finding-with-an-agent.md
+
+### Added: pages for the AI permissions
+
+- The AI group of a role says how many people who hold the role are not on the list of who can use AI, and opens exactly those.
+- Settings, AI and Outside AI apps open for whoever has the matching permission, each with only the parts that permission reaches.
+- "Pause AI" is one press without a code, and the page names who can continue. It stops new AI work on findings, not the assistant.
+- The list of who may use AI shows each person's role and says who could use AI by role but is not listed.
+- `GET /organization/settings/ai/access/not-listed` (`ai:access:manage`) counts them, or the holders of one role.
+- A finding says how many sources of an AI answer the reader cannot open, instead of an empty list.
+- Docs: server/docs/specs/ai-rights.md
+
+### Added: an AI application can save remediation tasks
+
+- `save_tasks` creates or changes up to 20 remediation tasks through an AI connection, with the rights and data scope of the person. Findings already in a task or with their own issue are left out and named. Nothing is sent to a tracker.
+- `list_remediation_groups` says per group how much is already in a task, has an issue or is not confirmed, who owns the assets, and takes `without_task`.
+- A connection refused for a missing permission is now asked only for the permissions the call lacks.
+- Docs: server/docs/how-to/connect-your-ai-over-mcp.md
+
+### Added: campaign jobs (API)
+
+- A Test or Fix campaign can now hold jobs: work with a title, an assignee (a person or a group), a due date, a
+  state, a result and a conclusion, with linked findings and a history. New routes under
+  `/api/v1/campaigns/{id}`: `work-items` and `work-summary`. There are no screens for jobs yet.
+- Every history line of a job records where the change came from, so a change made by an AI application is marked.
+- A campaign that has jobs cannot be deleted (409); cancel it instead. Offboarding a member leaves their unfinished
+  jobs without an assignee.
+- Migration `20270101170231_campaign_work_items` adds new, empty tables; the API need not stop and no data changes.
+- Docs: server/docs/architecture/campaigns.md
+
+### Added: a CI run says why it closed no finding
+
+- The run detail and the repository's CI/CD card show why a judged run closed
+  no finding and what to do next, in English and Vietnamese. The run API
+  returns it as close_refusal, a fixed code, to whoever may read the run.
+- Migration 20261231130000 adds the nullable column ci_runs.close_refusal.
+  Runs judged before the upgrade show no reason.
+- Docs: server/docs/architecture/branch-only-findings.md
+
+### Added: Close a finding from its own page
+
+- A finding that scans no longer find says so at the top of its page and drawer, with
+  how many scans, how long it has been clean and how often it came back.
+- A person who may verify findings closes it or keeps it open there; others read who will.
+- "Proof of fix" no longer says Not available while a close waits for a person.
+- The waiting list always shows the machine or repository name on narrow screens.
+- `GET /api/v1/findings/{id}/closure-proposal` returns the waiting close of one finding.
+- Upgrading adds a column and an index online; no downtime, no data changes.
+- The close queue shows the machine name and the reason; the other columns are under Display when the screen is narrow.
+
+Docs: server/docs/architecture/finding-verification-plan.md
+
+### Added: owners who sign in through their company can set up two-factor authentication
+
+- An owner without a password sets up an authenticator after a new sign-in at the
+  company's identity provider and a code mailed to their own address, or a setup
+  code from a platform administrator (console, when no mail can be sent).
+- Such an authenticator counts only in the organization it was set up for.
+- One database migration adds tables and columns; existing authenticators work as
+  before. The API keeps running during the upgrade.
+- After somebody has set up an authenticator for one organization only, do not
+  go back to an older server version, or remove those authenticators first.
+- Docs: server/docs/architecture/user-two-factor-authentication.md
+
+### Added: one code unlocks the platform console and confirms the action
+
+- Suspending or lifting an organization, creating its first owner, making a new setup link and saving the platform's email settings from a read-only console session ask for one code in one dialog.
+- `POST /api/v1/admin/auth/elevate` takes an optional `confirm {action, target, nonce}` (additive, contract v1). Only a fixed list of actions can be confirmed that way; the confirmation is single use, lasts one minute and is bound to its target and to the dialog that asked, which sends the same value in the `X-Admin-Confirm` header with the action.
+- A security key confirmation given while unlocking is for the action, target and dialog it named. Owner recovery asks for its own code.
+- Upgrade: migration adds `admin_sessions.fresh_step_up_target` (nullable).
+- Docs: server/docs/architecture/platform-console.md
+
+### Added: put back SLA deadlines a platform fault had moved
+
+- A new server command, `sla-correct`, restores deadlines that a fault of the
+  platform had moved earlier, to the date each finding's history recorded before
+  the fault. The first fault it covers is the recompute that stored a version
+  match without its P2 cap (fixed in v0.20.0).
+- It changes nothing unless run with `-apply`, writes an undo file, and can take
+  a run back. Each finding's history, the audit log and one notice to the
+  organization's administrators show the change; "why this date" and the MCP
+  `get_finding` tool name it.
+- **Upgrade note:** nothing happens by itself. Run the dry run to see whether
+  any deadline is affected.
+- Docs: server/docs/architecture/priority-explainability.md
+
+### Added: the platform switches to the relay when it cannot reach the feed
+
+- When the platform cannot reach the vulnerability feed and a relay sensor was
+  added with the command of the platform host, feed delivery switches to relay
+  by itself. It writes a critical audit entry and tells the administrators. It
+  never switches against a later choice of direct delivery, or for a file that
+  was fetched and refused. Relay sensors added before this release do not
+  trigger the switch: choose relay under Feed delivery.
+- A relay token no longer puts an installation that already imported the feed
+  into relay mode.
+- A new relay starts working within seconds. Until the first import works it
+  is tried every two minutes; a platform that fetches the feed itself slows to
+  every 20 minutes after an hour of failing. Saving the delivery setting makes
+  the next import run at once.
+- A feed that worked before does not switch because the feed server answers
+  with an error.
+- The administrator status of feed delivery now names one state, its reason,
+  the sensor concerned, the progress and when the next try is.
+- Docs: server/docs/rfcs/RFC-142-feed-relay.md
+
+### Added: findings say when they last changed and who changed them
+
+- `GET /api/v1/findings` and `GET /api/v1/findings/{id}` return `last_change`: when, who, the type of change, and the
+  status or severity before and after. It is read from the finding's timeline. `updated_at` is unchanged: every rescan
+  writes it, so it does not say that anyone changed the finding.
+- Campaign findings have no `last_change`. Neither has a finding whose timeline records no change.
+- No migration.
+- Docs: server/docs/specs/reviewer-and-fixer.md
+
+### Added: a finding shows who reported the fix, ran the retest, approved and closed it
+
+- The "Who did what" group adds Fix reported, Retest and Approval, and the closed line names who closed the finding, or why
+  the platform did. A step before the finding was last reopened is not shown. Where no record says who, it says so.
+- A phone shows the latest step; the others open with a press. The retest panel says who asked for the retest.
+- The API returns `fix_reported`, `retest`, `approval` and `closed` on a single finding; never for a campaign finding.
+- Docs: server/docs/specs/reviewer-and-fixer.md
+
+### Added: counts of the open findings by whose turn it is
+
+- `GET /api/v1/findings/quick-views` has three new views: `waiting_check`, `waiting_fix` and `being_retested`, the open
+  findings that wait for a check, wait to be fixed or have a retest running. Each counts exactly the list its `params` open.
+- `count=capped` stops each count at 10,000 and marks it (`capped`, `informational_hidden_capped`). Without it the answer
+  is unchanged.
+- My queue, My team, Due soon and your expiring accepted risks are counted from your own findings while you have up to
+  10,000, so a person with few costs little however many findings the organization has.
+- The `turn` filter of the findings list and the counts is faster on a large organization.
+- Docs: server/docs/architecture/findings-work-views.md
+
+### Added: groundwork for checking whether leaked keys still work
+
+- An organization security setting, `check_leaked_keys`, off by default. Only
+  the organization's owner can change it, with a second factor again; each
+  change is audited and the other owners and administrators are told.
+- `LEAKED_KEY_CHECK_DISABLED=true` forbids it for every organization. The
+  server can never turn it on.
+- No scan checks a key yet, and the console does not show the switch.
+- Docs: server/docs/architecture/credential-leaks.md
+
+### Added: a connected AI application can mark findings as duplicates
+
+- New tool `mark_duplicate`, found with `find_tools`: it folds up to 50 findings into the finding each of them repeats, with the rights, the checks and the history of "Mark as duplicate" in the console. A merge cannot be undone, so the person is always asked first: the page shows both findings of every pair, grouped by the one that stays, with a link to each, and one press confirms the whole list.
+- When a pair does not fit, nothing changes and the answer names every such pair with the reason.
+
+### Added: assign findings through a connected AI application
+
+- `update_findings` takes `assignee` for each finding, with a status or without
+  one: `me`, `none`, or `asset_owner` for the person or team that owns the asset.
+- It needs the right to assign findings, and follows the organization's choice for
+  AI about assigning. Giving a finding to its owner can start work on it, so it
+  also follows the choice about changing a status.
+- Where an asset has no owner, or more than one, nobody is chosen and the answer
+  says so. It never names the person who has a finding.
+- A migration adds the nullable column `team_added_id` to `mcp_ai_changes`.
+- Docs: server/docs/specs/ai-acts.md, server/docs/architecture/mcp-server.md
+
+### Added: a connected AI gets the data flow of a code finding
+
+- `get_finding` with `include: ["evidence"]` also gives `evidence.flow`: the steps the scanner followed and the code at them, when a data flow of the finding's commit is stored. `code_access` says whether every step has its code.
+- Secrets, hidden characters and personal data are removed as before. The organization's switch, the consent and the person's rights apply unchanged; the consent page names the code on the way of the data.
+- Docs: server/docs/specs/mcp-finding-details.md
+
+### Added: a connected AI gets where the code of a finding is
+
+- `get_finding` with `include: ["location"]` also gives the repository, commit, branch and last line of a finding in source or configuration code, where stored.
+- With `include: ["evidence"]` it gives the stored lines around the finding (`evidence.around`, at most 40 lines and 6 KB) and `code_access`: how much code is in the answer, where else it can be read and, when there are no lines, why. Secrets, hidden characters and personal data are removed as before. The organization's switch, the consent and the person's rights apply unchanged.
+- The text "requires login", which a scanner sends in place of code it kept back, is no longer given as code.
+- The finding page says so when a scan of source code stored none of its lines.
+- Docs: server/docs/how-to/connect-your-ai-over-mcp.md
+
+### Added: a connected AI is told where it can read the code of a finding
+
+- `code_access` of `get_finding` now names the Git host, the project and the page of the file (`source`), and the clone address with the commit (`fetch`), so an application can read the code with a Git tool it already has.
+- Both come only for a repository the organization confirmed: by a Git connection, by a CI run with a checked identity, or by a repository entry in its scope. The person must also be allowed to see the repository. Any other repository is called "only a claim of a report".
+- Nothing points to the place of a leaked secret or to a file whose name says that it holds secrets.
+- Docs: server/docs/specs/mcp-finding-details.md
+
+### Added: confirm many findings at once, and choose which
+
+- When a connected AI application asks to change many findings, the confirmation page lists them with a tick box each. One press changes the ticked ones; the others are recorded as not chosen.
+- Critical or exploited findings that would close without a fix start unticked.
+- Rights and data scope are checked for each finding when it is changed.
+- An answer that asks for a confirmation says why (your own switch, your organization, or a change that always asks) and where the switch is. The confirmation page links to your own switch when it is the reason.
+- Your own connections have the "Ask before each change" switch on Settings, Outside apps (MCP), Connections too.
+- A refused list no longer asks the application to send one record in each call where each one would wait for you.
+- A refusal over the hourly request budget says how long to wait in the body as well (`details.retry_after_seconds`), not only in `Retry-After`.
+- Docs: server/docs/how-to/connect-your-ai-over-mcp.md
+
+### Added: each organization has its own MCP address
+
+- An AI application can be connected to several organizations side by side: each has its own address, `/api/v1/mcp/o/<id>`, with its own sign-in and connection.
+- Connect an app lets a member of several organizations choose one and shows that organization's address and commands.
+- A token or API key of one organization is refused at another organization's address. Existing connections at the shared address keep working.
+- Upgrade: no data change and no restart beyond the usual one.
+- Docs: server/docs/how-to/connect-your-ai-over-mcp.md
+
+### Added: assigned checklist items appear in My work
+
+- A checklist item of a pentest campaign assigned to a person now shows on My work, under Assigned to me: one row per
+  checklist with the number of items that have no result, opening the campaign's Checklist tab on those items. It is
+  shown to the campaign's leads and testers, who can record the result. The Assigned to me count includes these
+  rows.
+- New route `GET /api/v1/me/inbox/checklists`. `GET /api/v1/me/inbox/summary` and the `my_work` tool gain a
+  `checklists` count (checklists with items left), which is part of the summary's `total`.
+- Migration `20261229021027_pentest_checklist_items_assignee_index` builds an index concurrently; no upgrade step.
+- Docs: server/docs/architecture/my-work.md
+
+### Added: My work says what nobody has taken further
+
+- `my_work` now has `left`: how many findings are confirmed without an owner, have a reported fix that was not checked, are new and not checked, or wait for a person or for more data. Each number names the filter that lists them, so an AI application that finished one finding knows where the next one is.
+- The Findings list has a new filter, What AI concluded.
+- The numbers cover only findings the person may see, and stop at 10,000. One that takes too long or fails is left out and named; the others and the rest of `my_work` stay. They are kept for 30 seconds for the person who asked. Findings that no AI may check are not among those that wait for a check.
+- Docs: server/docs/specs/mcp-connected-work.md, server/docs/architecture/mcp-server.md, server/docs/architecture/list-query-contract.md
+
+### Added: a check against values written into SQL text
+
+- API CI fails when a new `pq.QuoteLiteral` takes a value that is not a
+  constant, or a formatted SQL statement puts `%s` inside quotes.
+
+- Docs: server/docs/development/ci-cd.md
+
+### Added: work and informational counts on assets, groups and business units
+
+- Assets, asset statistics, asset groups and business units report `work_count` (open findings to work on) and `informational_count`, by the same definition as the open findings figures. Compliance results and held findings are in neither. `finding_count` and `findings_total` keep their meaning.
+- The asset filters `has_findings` and `finding_count` no longer count held findings, so they match the number on the row.
+- Migration: the index behind the counts per asset is replaced by one that also holds `priority_class` and `practice` (`idx_findings_asset_open_parts`). It is built and the old one dropped CONCURRENTLY; findings stays readable and writable.
+- Docs: server/docs/architecture/dashboard-metrics.md
+
+### Added: The open-finding history keeps the work apart
+
+- A stored day keeps how many open findings were not informational, and `GET /dashboard/risk-trend` returns it as `findings_open_work`, null for a day that has none. The stored open count is not changed.
+- Docs: server/docs/architecture/dashboards.md
+
+### Added: a command that splits past open counts
+
+- `open-work-recount` fills, for the stored days of the risk trend, the part of the open count that is not informational, from each organization's finding history. It previews by default, prints the days, the mismatched days and the days left blank, and `-undo` reverses a run. Stored open counts never change, and it never runs by itself.
+- Past days use each finding's current severity. A day older than the finding history, or whose recounted work is larger than the stored count, stays blank.
+- Docs: server/docs/architecture/dashboards.md
+
+### Added: the organization's audit log shows who entered
+
+- An organization's audit log has an entry when a person enters the organization, once for each session: who, how they signed in, the address and the browser.
+- It also has an entry when one of the organization's own sign-in rules (single sign-on, two-factor, a verified address) refuses a member, with the reason. What somebody who is not a member tries is not told to the organization.
+- Upgrade: one new, empty table. A session that is open during the upgrade gets its entry at its next token refresh.
+- Docs: server/docs/architecture/organization-settings.md
+
+### Added: An organization prepares, tests and turns on its own sign-in (API)
+
+- An administrator saves a sign-in setup for Microsoft Entra ID or Google Workspace and tests it. An owner reviews it and turns it on with the code of their authenticator app, or sends it back.
+- Before a replacement is turned on, the review also shows the domains, admission, role and on or off state the connection keeps. A change to any of them after the review refuses the turn-on.
+- Owners are told when a tested setup waits for them; the preparer is told when it is sent back. Every step is written to the audit log.
+- The upgrade adds a table. The server does not have to stop, and no existing data changes.
+- Docs: server/docs/specs/organization-sign-in-own-provider.md
+
+### Added: an organization sets up its own Microsoft or Google Workspace sign-in
+
+- Owners and administrators prepare the connection on the organization's Sign-in settings: the return address, a ready message for the company's directory administrator, smart paste of the answer, and a test that signs nobody in. An owner turns it on with an authenticator code; a sole owner can set the authenticator up in the same window.
+- The platform console has a new Settings, Sign-in page: whether organization owners may set up their own sign-in, and the question an upgrade leaves open about it.
+- **Upgrade note:** after an upgrade, a platform administrator answers that question on the console's Sign-in page. Nothing changes until then.
+- Docs: server/docs/how-to/set-up-your-organizations-sign-in.md
+
+### Added: a language for what AI writes in your organization
+
+- General settings have a Language field beside Time zone (Not chosen, English,
+  Tiếng Việt). Once chosen, every connected AI application is told to write
+  comments, reasons, notes and drafts in that language, while it keeps talking
+  to each person in their own.
+- The same setting is the language of mail to people who have not chosen one,
+  the notices to owners about the organization included.
+  An organization that never set it is unchanged: nothing is sent to AI
+  applications.
+- Docs: server/docs/specs/organization-write-language.md, server/docs/architecture/mcp-authorization.md, server/docs/architecture/notification-system.md
+
+### Added: remediation list views, order by urgency and change of many tasks
+
+- `GET /api/v1/remediation/tasks` takes `view=decide|doing|done`, `unassigned`, `source` and `sort=urgency`; each row can say why it is above the next one (`why_urgent`).
+- Search also finds tasks by file path, CVE id and asset name, for people who may read findings.
+- `POST /api/v1/remediation/tasks/bulk` assigns, dates, holds or resumes up to 200 tasks, with a result for each and one notice per new owner.
+- Migrations 20270101113850, 20270101113852 and 20270101113854 add columns and indexes; no data is rewritten. The columns fill as the background recompute reaches each task.
+Docs: server/docs/specs/remediation-list.md
+
+### Added: a connected AI application can ask for a re-check of findings
+
+- New tool `request_retest`, found with `find_tools`: it asks for a re-check of up to 50 findings in the person's name, as "Retest now" does, and needs the same right (`findings:verify`). The platform takes the check and the target from the finding; a call can name neither.
+- The answer says first that a clean check can close a finding as fixed. For each finding it says whether a check started, or why not: one runs already (and which), checked a moment ago, too many checks at once, out of scope, no sensor, nothing to check it with.
+- Retesting the findings of several vulnerabilities at once now counts a finding whose check still runs as running, not as refused by the waiting time, and one for which no sensor has the template as "no sensor".
+- Docs: server/docs/how-to/connect-your-ai-over-mcp.md, server/docs/specs/ai-acts.md, server/docs/architecture/mcp-server.md
+
+### Added: AI applications can change a severity
+
+- A connected AI application can change the severity of a finding for its person,
+  or restore the one the scanners report (tool `request_severity`, found with
+  `find_tools`). It follows the rules of the findings page: a raise applies, and
+  lowering waits for a second person unless this person may decide it alone. The
+  answer says when nothing has changed yet.
+- Such a change can be taken back within 30 days. The finding returns to exactly
+  what stood before, with or without a person's override. Where that lowers the
+  severity, the approval policy decides again, and the undo waits for the second
+  person.
+- Taking back many changes at once sends each approver one notice, not one for
+  each finding. The findings list has a new filter, "Severity change pending"
+  (`pending_severity_change=true`), and the notice opens it.
+- Migrations add four empty columns to `mcp_ai_changes` and one to
+  `finding_severity_requests`.
+- Docs: server/docs/specs/ai-acts.md, server/docs/architecture/finding-severity-override.md, server/docs/architecture/mcp-server.md
+
+### Added: a connected AI application can ask how its re-checks went
+
+- `get_status` takes kind `retest` with up to 50 re-checks: each one is still running, fixed, still there, or could not be checked and why, with the status of its finding now. Only a check that proved the fix answers "fixed".
+- The answer says when to ask again, and only while a re-check still runs. `request_retest` now points to it, where it said not to wait.
+- Docs: server/docs/specs/ai-acts.md, server/docs/specs/mcp-connected-work.md, server/docs/architecture/mcp-server.md
+
+### Added: a sensor can be paused without losing its running work
+
+- `POST /api/v1/sensors/{id}/pause` and `/resume` (`sensors:write`, audited): a paused sensor takes no new job, the jobs it holds finish and their results are accepted. An optional end time resumes it by itself; an optional reason is shown inside the organization.
+- The console's pause of a shared sensor is the same pause: running jobs finish.
+- A scan whose only sensor is paused says so.
+- The Sensors list shows a paused sensor as paused, with the end time and Resume; a zone held up by paused sensors says so instead of claiming it can be scanned.
+- Disable, revoke and remove still stop a sensor at once.
+- Upgrading adds columns only and needs no downtime. Going back to an older server: paused sensors take work again, so disable the ones that must stay quiet first.
+- Docs: server/docs/architecture/sensors.md, server/docs/architecture/placement.md, server/docs/specs/sensor-pause.md
+
+### Added: a finding says whether it was scanned from inside the network or from the internet
+
+- Approving a new sensor asks where it stands: inside the network (chosen already) or on the internet. Each source of a finding then says from where it scanned, and the findings list can be filtered by what was seen from the internet. Migrations `20270101074910` to `20270101074912`.
+- Sensors you already have are "Not known" until someone says it: open the sensor and choose "Set where it stands". Platform administrators do the same for shared sensors in the console. Nothing is guessed, and not known never counts as seen from the internet. What a sensor reported before keeps its label, and every change is in the audit log.
+- Scripts: `PUT /api/v1/sensors/{id}/position`, `position` when approving a sensor, `scanned_from` in `GET /api/v1/findings/{id}/sightings`, the filter `seen_from_outside`, and `bootstrap-admin sensor-token -position`.
+- Docs: server/docs/architecture/sensors.md (Where a sensor stands)
+
+### Added: console reads of a shared sensor's manifest and setup checklist
+
+- `GET /api/v1/admin/shared-sensors/{sensor_id}/manifest` and `/config-report` return what a shared sensor registered, to administrators with the sensor read permission.
+- Docs: server/docs/specs/shared-sensor-manifest.md
+
+### Added: slow requests name their route and database time
+
+- Each request line carries `route`, `db` (time spent in the database) and
+  `db_calls`. The `slow http request` line no longer carries the path, and
+  downloads and streams are not reported as slow.
+- `LOG_SLOW_REQUEST_SECONDS` now defaults to `2` (was `5`).
+- New `LOG_SLOW_DB_CALL_MS` (default `2000`, `0` off): a slow database call is
+  logged with the function that made it, never with statement text or values.
+
+- Docs: server/docs/development/logging.md
+
+### Added: software versions are confirmed from finding responses
+
+- A scan finding's own HTTP responses (`Server`, `X-Powered-By`, the `generator` tag) now confirm software the asset already has, also on paths the HTTP probe does not read. A version marked gone comes back and its findings are matched again.
+- Responses never add a new product or version, and answers from another host, block pages, 5xx and 429 answers, and values the request itself sent are ignored.
+- Docs: server/docs/architecture/asset-technologies.md, server/docs/architecture/vulnerability-matching.md
+
+### Added: a remediation task row says where its findings are
+
+- Task lists, the task page and side panel, My Work and the MCP task tools show the asset, and for a task on one file
+  the path and line. Several files or assets show as counts. A key that looks like a sample is marked as such.
+- The place is read over the findings the reader may see and needs `findings:read`.
+- Existing tasks show it at once: nothing is stored and there is no migration.
+- The task description is now shown on the task page and side panel, and can be edited with the task's other fields.
+- Docs: server/docs/architecture/remediation-tasks.md
+
+### Added: choose who uses the platform's Tenable.sc connector in the console
+
+- The Platform sensors page shows who uses this platform's Tenable.sc connector, with its state.
+- A platform owner chooses or changes the organization there and gets the command to run on the server.
+- Docs: server/docs/architecture/tenable-sc-connector.md
+
+### Added: the findings list and the finding page show the last change
+
+- The list has a "Last change" column, the finding page has a "Last change" line and the phone card says "Changed" with the time: who, what and when, from the finding's history. A finding with no recorded change says so.
+- "Last seen" on the finding page is always shown, as time from now: it says when a scan last saw the finding.
+- The saved-view filter on the write time is now called "Last written": every rescan writes that time.
+- Docs: none (labels and a column that explain themselves)
+
+### Added: each scan run records why its targets were allowed or left out
+
+- A run records the decision on its targets when it is created: in scope by an
+  entry or an authorization letter, undecided, excluded or refused, with the
+  rule and who approved it. Runs started by connectors record it too.
+- `GET /api/v1/scan-runs/{id}/scope-decisions` returns it (`scans:read` and
+  `scope:read` or `programs:read`). Counts are the full numbers; names are
+  bounded, and names of assets outside the caller's data scope are left out.
+- Approvers are named, never shown by e-mail address; one without a name is
+  counted.
+- A run whose record could not be stored says so. Older runs show what their
+  scope snapshot holds.
+- The scan run page shows it under "Why this was allowed": the totals first,
+  each rule and the names on demand.
+- **Upgrade note:** migration 20270101072348 adds the table
+  `scan_run_scope_decisions`. No data changes.
+- Docs: server/docs/specs/why-a-scan-was-allowed.md
+
+### Changed: the permissions for AI have new names, all starting with `ai:`
+
+- The nine permissions for AI are now `ai:work:assign`, `ai:work:assign_own`, `ai:runs:read`, `ai:knowledge:read`, `ai:knowledge:manage`, `ai:settings:read`, `ai:settings:limit`, `ai:access:manage` and `ai:connections:manage`. Their names and descriptions in the list of permissions say what each allows.
+- Upgrade note: nobody gains or loses a right. The old names are still accepted everywhere, API keys and roles keep working, and nothing has to be done after the upgrade or to go back to the previous release. A script that compares names in an answer should look for the new ones. AI agent accounts never held the two permissions that give work to AI, so nothing stops working; a rule now refuses them as well. While old and new versions run side by side during an upgrade, or with a new web console in front of an old server, some AI buttons and saves can be refused for a short time; nothing extra is allowed. Upgrade the server before the web console.
+- Docs: server/docs/specs/ai-permission-names.md (old and new names). The AI architecture pages and the authorization matrix use the new names.
+
+### Changed: an organization sets how many findings an AI application may change
+
+- Three limits for each application and person, each a number or no limit: work on findings in an hour (default no limit), fix reports and re-checks in an hour (default 1,000) and all changes in a day (default 50,000). They replace the fixed 100 changes an hour and 500 a day for fix reports, re-checks and pentest drafts.
+- `GET` and `PUT /api/v1/mcp-access/acts` carry `limits` and `limit_max`. A `PUT` without `limits` leaves them as they are. Administrators only, with a recent sign-in, audited.
+- The limits count findings, not calls: a fix report of 200 findings counts 200. Pentest drafts count as work on findings.
+- A change that a person confirms on our page is their own act and no longer counts.
+- A refused call says how many are left and when all of it fits, and the person gets a notice. `about_connection` says what is left.
+- Docs: server/docs/specs/ai-acts.md, server/docs/how-to/connect-your-ai-over-mcp.md
+
+### Changed: earlier sign-ins of an AI application are folded
+
+- The list of connected applications shows, for each person and application, the newest connection and any other used
+  since it was made. The rest are behind "earlier connections, not used since", where each can still be disconnected.
+  Nothing is disconnected by the platform.
+- Fixed: the sign-in page said the application makes changes at once while "Ask me before each change" was ticked. The
+  warning now follows the box.
+- No migration.
+- Docs: server/docs/architecture/mcp-authorization.md, server/docs/how-to/connect-your-ai-over-mcp.md
+
+### Changed: AI permissions have plain names and one group on the role pages
+
+- Every AI permission has a name and a description in English and Vietnamese that say what it opens. "AI triage" is called "AI check" in the console, including the settings section, the audit log and automation. API paths, the module id and audit event names are unchanged.
+- The role pages show one "AI" group in three parts (using AI, knowledge for AI, managing AI) with a line about the list of who can use AI. Search finds a permission by its English name, Vietnamese name or key.
+- "All read" and "All write" no longer tick the permissions for managing AI or other powerful ones (inviting people, roles, API keys, the secret store, integrations, organization settings).
+- With the AI module off, a role's AI permissions stay visible and removable.
+Docs: server/docs/how-to/give-a-team-access.md
+
+### Changed: A group's risk score is its highest asset risk score
+
+A group showed the average of its members' risk scores, so one critical asset
+among many quiet ones read as low, and the stored figure did not follow later
+rescoring of a member. It is now the highest score of the members, and it is
+refreshed whenever a member is rescored. A group without members scores 0.
+
+- **Upgrade note:** stored group figures correct themselves after the upgrade,
+  without anybody editing a group. Figures in reports made before the upgrade
+  will differ from new ones.
+- Docs: server/docs/architecture/asset-group-recalculation.md
+
+### Changed: the asset sheet names the write time for what it is
+
+- In an asset's timeline the "Updated" time is now "Last written by the system": scans move it, so it does not say that a person changed the asset. Web only, no API change.
+- Docs: none (label only).
+
+### Changed: calmer buttons and fields
+
+- Buttons have a pale border, fields keep a clear one (3:1); both sit on the card surface in light and dark, and only floating layers cast a shadow.
+- Docs: web/docs/ui-style-contract.md, section Buttons and fields; web/docs/ui/visual-style-lists.md.
+
+### Changed: quieter labels in list rows
+
+- Row labels are smaller and carry a fill or an edge, not both. Only a P0 priority and an overdue date are filled to call for action; due soon stays in the warning colour.
+- Docs: web/docs/ui-style-contract.md, section Row chips; web/docs/ui/visual-style-lists.md.
+
+### Changed: a CI scan no longer opens a task for every secret it finds
+
+- A scan that finds new secrets sends one notice with the count instead of opening one remediation task per secret. It goes to the repository's primary owner, or to the administrators when no owner can receive it. The findings are the same, and the CI gate blocks as before.
+- The notice names the repository and the count. It does not name the secret, its type, file or line.
+- Upgrade note: tasks opened earlier stay, and a new sighting of the same secret still joins an unfinished one. To get the new event on a channel that lists its event types, add "CI new secrets" to that channel.
+- Docs: server/docs/rfcs/RFC-051-ci-runner-identity-and-gate.md, server/docs/architecture/notification-system.md, server/docs/architecture/remediation-tasks.md.
+
+### Changed: findings show code and scanner text with more kinds of values hidden
+
+- The code lines of a finding and the title, message, description and advice from a scanner now hide more kinds of values when they are shown. The names and the rest of the line stay readable. The same rules apply in the web console, the API, MCP, tickets, notices and exports.
+- A finding about a stored credential shows its line with only the value hidden, where the whole value is known to be hidden.
+- Nothing that is stored changes: findings keep their identity, history and text, and no step is needed after the upgrade.
+- Docs: server/docs/architecture/code-scanning.md (values hidden when shown).
+
+### Changed: each "Needs attention" row of the platform console says where it leads
+
+- The button names the next step instead of "Inspect" and opens the exact
+  place: a section of the Health page, the certificate on Keys and trust, the
+  shared sensors that are not online, or the organizations whose automations may
+  not ask the AI (a new filter of the organization list).
+- The Health page shows what to run on the server when a disk is low, a backup
+  is missing or the database schema is not the shipped one.
+- All shared sensors offline is now one row, not two.
+- Docs: server/docs/architecture/platform-console.md
+
+### Changed: the platform console menu is grouped by task, with clearer names
+
+- The sidebar is now Overview, Customers, Scanning, System and Settings. Sensors and vulnerability data sit under Scanning; health, updates and administrator security sit under System.
+- The settings rail is grouped by how often a page is needed: Everyday, When needed and Advanced. AI applications moved there.
+- New names: Requests (was Access requests), Maintenance notices (Announcements), Vulnerability data (Threat intelligence), System health (Health), Activity (Admin activity), Administrator sign-in (Admin sign-in), Legal and contact (Legal), Keys and certificates (Keys and trust), All settings (Configuration).
+- One address changed: `/system/threat-intel` is now `/system/vulnerability-data`; the old address redirects. Permissions are unchanged, and extension rows keep attaching to the old section keys.
+- Docs: server/docs/architecture/platform-console.md
+
+### Changed: the platform console asks for the same code and reason less often
+
+- While the five-minute step-up window is open, forms that the server accepts without a new code no longer show the code field. If the server refuses the save, the field appears and nothing typed is lost. Actions that need their own proof (suspend, account recovery, e-mail, sign-up and security-key settings, organization owner changes) ask every time, as before.
+- The reason of a change starts with the reason given when unlocking, and can be edited. Reasons an organization sees are always typed.
+- `GET /api/v1/admin/auth/validate` answers `step_up_until` (additive, contract v1). Permissions and what the server requires are unchanged.
+- Docs: server/docs/architecture/platform-console.md
+
+### Changed: platform console search finds settings and actions
+
+- Cmd/Ctrl+K in the platform console finds pages by everyday words in the console's language (English or Vietnamese), with or without marks. Words follow the console's language.
+- It also lists settings, which open their page at that part, and four actions: create organization, add sensor, show backup command, create backup codes. An action opens its form or its place and changes nothing by itself.
+- Docs: server/docs/architecture/platform-console.md
+
+### Changed: an exception must name what it covers
+
+- An exception whose pattern fits every finding (rule ID `*`, path `**`) is refused, also when it only adds a tool name. The message says what to add: a rule ID, a path or an asset. The same check runs when an exception is edited or approved.
+- Exceptions of this kind that exist already are not changed or removed. The list and the detail mark them "Covers everything", and the API returns `covers_everything`. Please replace them by exceptions that name a rule, a path or an asset.
+- Docs: server/docs/architecture/suppression-rules.md
+
+### Changed: a new exclusion also applies to scans that are already running
+
+- A running job with a target that an exclusion now covers is stopped and goes back to the
+  queue without that target. Other targets of the job are scanned again.
+- A path exclusion now reaches web jobs that are already queued or running.
+- Sensors are told to stop through the heartbeat. Results already found are kept and follow
+  the existing rule for out-of-scope assets.
+- A sensor that does not honour the stop finishes its run.
+- Docs: server/docs/architecture/active-probe-gate.md ("Running jobs")
+
+### Changed: pages ask the API for less when they open
+
+- The organization's time zone now comes with the session
+  (`GET /api/v1/me/bootstrap`, `time_zone`), for every member; the asset pages
+  read whether any scope target is declared from the attention summary
+  (`scope_declared`, only with `scope:read`); the Campaigns page no longer reads
+  a tab twice when the first tab is empty.
+
+Docs: none (no change to what a person does on a page)
+
+### Changed: An AI application hears when no tool does a job, and where the person does it
+
+- `find_tools` no longer offers unrelated tools for a job no tool does. Asked to run a scan, create a fix task, decide a request or delete something, it says so and links the page where the person does it. Other tools that only share a word come with that warning.
+- Asked for a file, an application gives a link: `list_findings` answers with `console_url`, the Findings page with the same filter, where the person exports it.
+- The built-in guides are version 2.6.0. They set many findings in one call, each with its own reason, and call urgent what has priority P0 or is known to be exploited, whatever the severity.
+- Docs: server/docs/specs/agent-tools.md, server/docs/architecture/mcp-server.md
+
+### Changed: lists on their own surface
+
+- Tables and phone card lists are a card (white, or a step up in dark) with light dividers, so the rows stand apart from the page.
+- Docs: web/docs/ui-style-contract.md, section The list surface; web/docs/ui/visual-style-lists.md.
+
+### Changed: lists waiting on a decision name findings like the findings list
+
+- Lists of findings waiting on a decision name a finding without a title the
+  same way the findings list does.
+
+Docs: none (no documented behaviour changes)
+
+### Changed: An AI application comments on many findings in one call
+
+- `add_finding_comment` takes `comments`: up to 50 in one call, one for each finding, each with its own text and result. Each finding is answered by itself: whether the comment was written and which result stands. A person who follows many of them gets one notice for the call. The rights, the limits and the rules about who reads a comment are those of single calls. Where a person or the organization wants to be asked first, an application still sends one comment at a time.
+- Docs: server/docs/specs/ai-acts.md, server/docs/architecture/mcp-server.md
+
+### Changed: a finding is never the duplicate of a less severe one
+
+- `POST /api/v1/findings/{id}/duplicates` answers 409 when the finding that would stay is less severe than the one that would be closed. Calls that were accepted before are refused now. The way out is to mark them the other way round: send the less severe finding as the duplicate of the more severe one.
+- "Mark as duplicate" in the console shows the severity of each finding. When you pick a less severe one, the same button becomes "Keep the more severe one": this finding stays and the one you picked becomes its duplicate. The tool offers the same.
+- Docs: server/docs/architecture/mcp-server.md, server/docs/how-to/connect-your-ai-over-mcp.md, server/docs/specs/ai-acts.md
+
+### Changed: an AI application connected to read only can ask to do more
+
+- The application now sees the tools you could allow it. Calling one changes nothing: an application that supports it asks you on the sign-in page.
+- It asks for the smallest permission that covers the tool, together with those it has, so allowing it takes nothing away. Before, it could ask for "Make changes you may make yourself" to add one comment.
+- The same permission is asked for once in ten minutes. After that the application tells you in words what is missing.
+- Tools you may not use, or that your organization keeps from AI, are still not shown. API keys and sign-in with a code work as before.
+- The permission to propose decisions on findings now says that it also lets the application withdraw them.
+- Docs: server/docs/architecture/mcp-authorization.md
+
+### Changed: limits on the confirmations an AI application may ask for
+
+- Where a change asks first, an AI application may leave at most 20 unanswered or refused in an hour, next to the 10 that may wait at a time. Those the person approves do not count toward the 20. Over a limit nothing is changed, and the application is told how many wait, where to answer them, when the first of them ends and how long to wait. Changes that run at once keep their own limits.
+- Both limits are for each application, person and organization. Connecting the application again does not start a new count.
+- Asking again for a change that already waits gives the same confirmation link instead of a new one. When what the page shows has changed since, or less than 2 minutes are left, the earlier link ends and a new one takes its place.
+- Docs: server/docs/specs/ai-acts.md, server/docs/specs/agent-press.md, server/docs/architecture/mcp-authorization.md
+
+### Changed: the question before disconnecting an outside AI app names its person
+
+- In the organization's list of connections, the question names whose connection ends: "Disconnect Example Assistant of Binh Le?". Without a name it uses the address the list shows. For your own connection it reads as before.
+
+Docs: none (only the wording of one question changed)
+
+### Changed: CI gate: the check and the merge request comment say what to fix, and how
+
+- The comment on a pull or merge request lists the problems that must be fixed,
+  then the other new ones: what each one is, where, how to fix it and a link to
+  it. The check's title and annotations use the same words.
+- The verdict a CI job gets has a new `markdown` field with the text of that
+  comment, for the job's summary page.
+- Older problems that do not fail the check are now counted in one line, not
+  listed.
+- A value that looks like a credential is hidden wherever a tool quotes it in
+  the comment, the check, the commit status and the job's verdict.
+- Docs: server/docs/how-to/github-app.md, server/docs/how-to/gitlab-merge-request-feedback.md
+
+### Changed: a finding that later checks did not see says so in the list and the page
+
+- An open finding that later checks no longer report carries "Not seen since" with the date in the findings list and in its page header. Priority, deadline and lists do not change.
+- A known exploited or P0 finding in that state also asks for a retest, with the retest button for people who may verify.
+- The history line "The software is no longer seen on the asset" now reads "Not seen in recent scans. This does not mean it is fixed".
+
+Docs: web/docs/ui/visual-style.md
+
+### Changed: a lead that stays blocked is audited once, not on every retry
+
+- A lead that cannot start is retried every 30 minutes. Each retry wrote two audit rows (reopened, blocked
+  again) although nothing changed. Now the block is audited when it starts and again when its reason changes.
+  Every other move is audited as before, and a lead that leaves a block by itself or through a person carries
+  `was_blocked` with the reason. The retry time is unchanged.
+- The lead API returns `blocked_reason` only while the lead is blocked.
+- Audit rows already written stay as they are. No migration.
+- Docs: none (the exploration architecture document is updated in this change)
+
+### Changed: One button to check a finding again
+
+- The finding page has one button, "Retest". The reachability check is in the
+  three-dot menu as "Check reachability". Rights and calls are unchanged.
+
+Docs: web/docs/finding-detail.md
+
+### Changed: The open count is the findings to act on
+
+- The executive summary, its CSV and print exports and the assistant's tools count informational findings apart: "Open findings N, plus M informational". Findings held for a check are counted apart too. No finding is closed, changed or deleted.
+- Overdue findings, SLA compliance, the change over the period, top risks and crown jewels at risk count the work only.
+- When a person lowered findings to info or none in the period, the summary, its CSV and its printed page say how many (`lowered_to_informational`).
+- The executive summary adds `open`, `p3_work`, `new_work` and `resolved_work`. `findings_total` and `p3_open` keep their meaning and will be removed.
+- `finding_stats` now answers `open` with an object instead of a number, and `get_program_figures` no longer sends `findings_total`.
+- Docs: server/docs/architecture/dashboard-metrics.md
+
+### Changed: Dashboard widgets count the open findings to act on
+
+- The widgets' open, flow and SLA figures and the "fix next" ranking leave informational findings out. A figure filtered or grouped by severity still shows them.
+- A widget figure's link opens the findings list with the same findings the figure counts.
+- `GET /dashboard/stats` adds `findings.open`, the open findings with informational and held findings apart; the existing fields keep their meaning.
+- Docs: server/docs/architecture/dashboard-metrics.md
+
+### Changed: One "Open findings" card on three pages
+
+- The dashboard, Reports and Program health show the open findings to act on, and informational findings as "Plus N informational". Each number opens the list with that total.
+- The findings list says how many of its findings are informational when it shows them. The trend draws the work and can add informational findings as a second line.
+- For 30 days a dismissible note says that informational findings are now counted apart. No finding is closed or deleted.
+- Docs: server/docs/architecture/findings-work-views.md
+
+### Changed: The dashboard opens faster on large organizations
+
+- The "Open findings" card reads only its own figures, not the whole executive summary. The figure is kept for up to a minute for people who see the same findings, so it can be a minute behind the list.
+- Docs: server/docs/architecture/findings-work-views.md
+
+### Changed: a pentest client's finding times follow what the client can see
+
+- For a person with the client role in a pentest campaign, the update time and comment count of a finding now describe only what that person can read. Other roles are unchanged.
+- Docs: none (no change to what a client can open or do).
+
+### Changed: the written text of a pentest finding uses the same placeholders as its evidence
+
+- **Pentest reports change:** cookies, tokens and passwords in the proof of concept and the other texts
+  of a finding are now placeholders in every new report, also in the one a client receives, and e-mail
+  addresses are `***@example.com`. The report dialog says so. Reports made before stay as they are.
+- In the description, proof of concept, steps to reproduce, impact and remediation of a pentest, bug
+  bounty or red team finding, cookies, tokens and passwords are shown as placeholders, and e-mail
+  addresses as `***@example.com`, in the console, the API, exports, reports, tickets, MCP and AI. The
+  stored text is not changed. People who may reveal evidence can show a value after a recent sign-in
+  (`POST /api/v1/findings/{id}/hidden-text/reveal`, audited); the client of a campaign cannot. A value under four characters stays
+  visible, and the finding form says so.
+- Saving a finding keeps these values. An API client that sends placeholders back must send
+  `If-Match` with the finding's version, or gets 400. A placeholder whose value someone replaced
+  meanwhile is refused.
+- Search and the `description` filter leave out a description of these findings that has a placeholder;
+  other descriptions are searched as before. Existing findings are checked in the background after the
+  upgrade (new table `finding_text_checks`); until then only their title is searched.
+- The finding form offers to keep a pasted HTTP request as a recorded request and response.
+- Docs: server/docs/architecture/finding-evidence.md
+
+### Changed: An AI application reports the fixes that fit, and names the rest
+
+- `report_fix` no longer refuses a whole call because of one finding. The findings that fit are reported as fixed; each other one stays as it is and comes back in `left_out` with the reason: `not_found`, `not_yours`, `not_in_progress` or `rule`. When none fits, nothing changes and the answer is an error.
+- Where a person confirms first, the page shows both lists, and the press reports only the findings it showed.
+- Docs: server/docs/specs/ai-acts.md, server/docs/architecture/mcp-server.md
+
+### Changed: a custom role cannot take a built-in role's name
+
+- Creating or renaming a custom role to Owner, Administrator, Member, Viewer, Remediator or Remediation lead is refused with a message that says why, in English and Vietnamese and whatever the letter case. Two roles with one name could not be told apart when giving someone access. The API answers 400 with the code `ROLE_NAME_RESERVED`.
+- Existing roles keep their names and can still be edited.
+- Docs: server/docs/architecture/authorization-matrix.md
+
+### Changed: the API names two built-in roles `remediator` and `remediation_lead`
+
+- **API and SCIM answers:** the keys of the built-in roles Remediator and Remediation lead are now `remediator` and `remediation_lead`. They were `fixer` and `fix_lead`. This covers members and member counts, invitations, organizations of a person, single sign-on and SAML defaults, verified domains, join requests, SCIM group mappings, role templates and scan approval rules. A script that compares these values needs the new ones.
+- **Audit log:** entries written from this version on hold the new keys, in the API and in CSV and JSON Lines exports. Entries written before keep the old ones. A search or an alert in another system that matches `fixer` or `fix_lead` needs both.
+- A single sign-on change that waits for an owner's approval gives the new key in its answer, and the "Requested by" condition of a scan approval rule shows the role's name. Both gave the old key.
+- Requests may still send the old keys. Nobody's role, permissions or session changes, and the values stored in the database stay as they are. The upgrade widens one check on the join request table, without blocking writes.
+- The four keys are reserved: a new custom role cannot take them. An organization's own role that already has one keeps it.
+- A browser tab left open during the upgrade may show the key instead of the role's name until it reloads.
+- Docs: server/docs/specs/role-keys.md
+
+### Changed: the role scripts keep their commands out of statement statistics
+
+- `least-privilege-roles.sql` and the monitoring role script turn off `pg_stat_statements.track_utility` for their own session.
+- A command of theirs that fails is not written to the server log either (`log_min_error_statement = panic` for the session).
+- Docs: server/docs/deployment/database-roles.md
+
+### Changed: the platform sets the least scan approval, never a lower one than the organization chose
+
+- A platform administrator can require at least On, or Strict. The value that kept scan approval off
+  for an organization is gone: when an owner chooses On or Strict, it applies. A stored `off`, and
+  `off` sent by an older client, count as "The organization decides".
+- Under a least mode of On, the organization's owner can now choose Strict on the settings page too.
+- **Upgrade:** an organization that was kept off although its owner had chosen On or Strict stays off
+  for 14 more days. Its owners are told at the upgrade and again three days before the end, in the app
+  and by e-mail. In Settings > Scan approval an owner can apply the choice at once, or keep it off.
+  Other organizations see no change.
+- API: `choice_applies_at` in both scan approval settings responses gives that date; `off` is no
+  longer a value of the platform policy.
+- Docs: server/docs/architecture/scan-approval.md, server/docs/rfcs/RFC-073-scan-approval-governance.md
+
+### Changed: what a report says about a secret check is kept as the report's claim
+
+- A secret finding's "revoked" and "checked at" fields are no longer filled from an uploaded report. What the report said (valid, revoked, checked at) is kept on the finding as the report's claim.
+- A secret finding blocks the CI gate and is counted in the new-secrets notice whenever its rule is specific to a provider, whatever is recorded about the key's validity.
+- Findings imported before this release keep the values they have.
+- Docs: server/docs/rfcs/RFC-051-ci-runner-identity-and-gate.md
+
+### Changed: one sensor on four tabs
+
+- A sensor opens with one sentence about its state, then Overview, Jobs, What it may scan and Technical. The tabs Setup & health, Manifest, Configuration and Tool settings are gone; their content is in Overview or Technical.
+- An offline sensor shows the commands to start it and read its log, and copies a note for the owner of the host. It says which sensor covers its zone.
+- A sensor whose key two hosts use asks one question, then pairs again.
+- Checks that passed are one line. Buttons a person may not use are not shown.
+- On the Sensors list, the fix button of a sensor with a long name wraps instead of being cut.
+- Docs: server/docs/specs/sensors-page.md, server/docs/how-to/pair-a-sensor.md, server/docs/how-to/fix-sensor-setup-checklist.md.
+
+### Changed: the sensor install script asks about private networks
+
+- The sensor install specification records that the script asks the host's
+  owner once whether the host may scan private networks. The behaviour ships
+  with the sensor release that has it; the platform needs no change.
+
+Docs: server/docs/specs/sensor-install.md
+
+### Changed: pause or remove a sensor
+
+- A sensor's menu offers Pause or Resume, Pair again and Remove. Disable and Revoke are no longer separate choices in the console.
+- Remove asks once without typing, cancels the key at once and keeps findings and history.
+- Removed sensors are listed only under the status filter "Removed", with when and by whom, and count in no total or limit. Delete for good is offered only there.
+- The sensor list API leaves revoked sensors out unless `status=revoked` is asked for.
+- `DELETE /api/v1/sensors/{id}?require_removed=true` refuses a sensor that is not revoked. Callers without the parameter keep the old behaviour for one release; revoke first, then delete.
+- Deleting a revoked sensor no longer fails with a conflict.
+- Upgrading adds two columns and needs no downtime. Sensors revoked earlier show no removal date or person.
+- Docs: server/docs/architecture/sensors.md, server/docs/specs/sensor-remove.md
+
+### Changed: the Sensors page says what needs you
+
+- The list shows four states (Working, Needs attention, Offline, Paused) with at most one reason each, in that order of urgency, under one sentence that says whether your scan zones can be scanned. The summary tiles, the state legend and the clean-up hint are gone; their facts are in the sentence and in the Status filter.
+- The list has six columns: Sensor, Zone, Status, Version, Jobs and the row menu. Host, tools, local policy and the other columns are still there under "Columns". Refresh, content refresh, CSV export and grouping are in the "..." menu beside the filters.
+- `GET /api/v1/sensors` and the assistant tool `list_sensors` return `display_state` and `top_reason`; the tool also returns each sensor's health messages and zones.
+- The sentence about zones counts only sensors that can scan now. `GET /api/v1/sensors` returns `can_scan` for each sensor: false when it takes no jobs, its host refuses, or its access allows no active scan (a sensor still at trust level New, for example).
+- Upgrade note: nothing has to be done. The exact state stays in the API and as a filter.
+- Docs: server/docs/specs/sensors-page.md, web/docs/ui/visual-style.md.
+
+### Changed: every report intake has its audit entry
+
+- The entries of report intake are stored together with what they record, or queued with it and written within seconds. A report that runs again after an interruption leaves one entry; an intake with no recorded end after an hour gets an entry that says so.
+- Accepting or discarding a held report, and changing the policy for reports without a job, now fails when its audit entry cannot be stored. When the report was already stored, the answer is 409 `HELD_RESULT_STORED_NOT_CLOSED`: accept it again to close the item, nothing is stored twice.
+- `GET /sensors/quarantined-results` has `applied` (`no`, `possibly`, `yes`): whether what the report contains is stored.
+- New metric `openctem_audit_entries_late_total`.
+
+Docs: server/docs/specs/intake-audit-entries.md, server/docs/architecture/durable-jobs.md, server/docs/architecture/sensor-result-binding.md, server/docs/architecture/audit-hash-chain.md, server/docs/operations/monitoring.md
+
+### Changed: wrong passwords pause sign-in where they were typed
+
+- A pause after wrong passwords now applies to the browser or network they came from. A person who has signed in before
+  from their own browser or network can still sign in. Signed-in checks have their own count.
+- Places that have never completed a sign-in also share a limit of 20 tries per account. Second-step codes from
+  such places have a count of their own.
+- The admin console shows places on hold and offers Unlock for them.
+- **Upgrade note:** run the migrations (new table `sign_in_doors`, 20261231223000), then start the new server; the
+  API can stay up. Without the table the new server refuses every password sign-in. While old processes still run
+  they pause the whole account after 5 tries, do not see pauses by place and clear the shared count on a sign-in.
+  Everyone's browser and network is unknown until their next completed sign-in.
+- **Going back:** start the old server first, then run the down migration. The old server reads a shared count of 20
+  or more as a long pause; Unlock clears it.
+- Docs: server/docs/how-to/a-person-cannot-sign-in.md, server/docs/specs/sign-in-with-the-right-password.md
+
+### Changed: many people behind one address can sign in
+
+- A successful sign-in no longer counts against the sign-in limit of its address, so an office behind one address is not asked to wait.
+- An IPv6 address is counted by its /64 network in the authentication limits and for the security check.
+- Docs: server/docs/redis-production-guide.md
+
+### Changed: clearer words after failed sign-ins
+
+- After a refused password, both sign-in pages say that a browser used before still works, and how to get back in.
+  Without email they name the administrator instead of a reset.
+- "Forgot password" says that a link asked for a few minutes ago still works.
+- The admin console says that a pause refuses new places only.
+- Docs: server/docs/specs/sign-in-with-the-right-password.md
+
+### Changed: a connected AI reads source code with what it has, and helps when it has nothing
+
+- `get_guide` and the downloads hold version 2.8.0 of the skills. The application uses a Git connection it already has without asking. When nothing reads a repository, it gives the complete steps for that application and Git host, one time.
+- The same facts about a finding give the same result: a version inside the affected range is real also when no scan has seen it lately, and another result needs new evidence.
+- The place of a leaked secret is never opened. Other code than that of the finding never supports "false positive".
+- The guides for code, for configuration and for fixing hold the steps for reading a repository.
+- Claude Code has shorter commands, such as `/openctem:verify-findings`. After the update the old ones are gone.
+- One answer of `get_guide` is under 56,000 bytes (was 50,000).
+- Docs: server/docs/specs/agent-skills.md, server/docs/architecture/mcp-server.md
+
+### Changed: Other AWS hosts must be added to the list of names the proxy may look up
+
+- Amazon S3 endpoints are still reached through the proxy without setup. Where the server cannot resolve names itself, other AWS hosts must be added to the list in Outbound connections.
+- Docs: docs/architecture/outbound-requests.md
+
+### Changed: the bundled Tenable.sc connector refuses the host's addresses
+
+- A new install lists the host's own addresses and local Docker networks in `TENABLE_CONNECTOR_DENY_EXTRA`, so the bundled connector refuses them as a Tenable.sc address.
+- An existing `.env` is not changed. `./install.sh` warns when the list is empty and prints the line to add.
+- If your Tenable.sc answers on one of these addresses, remove that entry.
+- Docs: server/docs/architecture/tenable-sc-connector.md
+
+### Changed: the platform's Tenable.sc connector serves one named organization
+
+- The connector installed with the platform now serves the one organization a platform owner names, whatever the number of organizations. Before, it stopped working when a second organization was created.
+- After the upgrade an instance with one organization keeps running. With several, "This platform" stays off until a platform owner names one. The upgrade prints which applies.
+- When another organization or none is named, the connector recorded for the previous one is revoked, also for one that only used it before the upgrade.
+- The placement reason `several_organizations` is replaced by `not_offered`.
+- After changing the organization, run `./tenable-connector.sh` on the host.
+- The migration updates one setting row. The API need not stop.
+- Docs: server/docs/architecture/tenable-sc-connector.md
+
+### Changed: screenshot checks cover phone dark mode, vulnerabilities and components
+
+- The visual regression run now draws nine pages in four sizes (desktop and phone, light and dark) on a tenant full of urgent rows, and keeps the pictures to compare with.
+- Docs: none (test-only change)
+
+### Fixed: the command for an outside sensor starts one
+
+- Creating a link returns the commands for both hosts for the chosen way (`transport`: `bucket`, `tunnel`, `public`
+  with `allowed_addresses`, or `folder`). The start command runs `edge run` with its mailbox, a temporary folder and
+  the sensor's system call filter, and the pairing code is not on a command line. Outside sensors installed earlier
+  keep working.
+- `GET /integrations/edge-links/relays` lists the organization's sensors that can carry the results and what each
+  other one misses.
+- Docs: https://docs.openctem.io/sensors/external-scanning/
+
+### Fixed: a sensor can be chosen to carry an outside sensor's results
+
+- The platform dropped the `edge_sync` tool from every sensor report, so no sensor qualified as the relay. It is kept now; the sensor also needs a release that reports it.
+- Docs: https://docs.openctem.io/sensors/external-scanning/
+
+### Fixed: the relay key goes into the volume of the sensor that uses it
+
+- On the direct ways (`tunnel`, `public`) the returned key command always named the ordinary sensor's data volume. A
+  sensor installed to bring in outside results has its own volume; the command now uses it when the host has one.
+- Docs: https://docs.openctem.io/sensors/external-scanning/wireguard/
+
+### Fixed: compliance keeps your answers and counts open findings
+
+- Saving a control assessment no longer writes a blank record over the stored one when reading it fails.
+- Emptying the owner, notes, priority or due date now clears it. A field an API client leaves out keeps its stored value.
+- A control shows the open findings mapped to it that you may see. The evidence figure, which had no data behind it, is gone.
+- Docs: server/docs/architecture/compliance-checks.md
+
+### Fixed: the scope check names an exclusion first
+
+- "Is this in scope?" for an address inside an active exclusion now answers with
+  the exclusion. It no longer answers "no scan zone" or offers to set one up.
+- The steps after the deciding one read "Not checked".
+- What a scan may do is unchanged.
+
+- Docs: server/docs/how-to/mark-out-of-scope.md
+
+### Fixed: the Scope pages say what really happens to Not decided assets
+
+- On your own sensors, and on a self-hosted install, Not decided assets get
+  full checks under the Low-impact setting. The pages said "light checks
+  only". They now say what applies per kind of sensor. What scans do did not
+  change.
+- `GET /api/v1/scope/settings` has a new read-only field `not_decided_scans`.
+- `POST /scope/check` no longer calls a public target without an entry a
+  private target: its `via.kind` is `undecided`.
+- The overview no longer says that scans run only on what is in scope.
+- Removing a scope entry mentions approval only when approvals are on.
+- Docs: server/docs/how-to/mark-out-of-scope.md
+
+### Fixed: crown jewels count as critical on Business impact
+
+- Business impact counts every crown jewel as critical and says how many of them
+  are rated lower. The asset's own rating is kept.
+- The Crown jewels page shows that level, with the own rating in the sheet. The
+  impact score, which nothing reads, is no longer a column or a form field; a
+  stored score stays in the sheet, the export and the API.
+- The asset statistics add `crown_jewels_by_criticality`.
+- A business unit's risk score prints with one decimal, the letter upload
+  messages and the "Runs on" words are translated, and "No sensor reaches this
+  range" no longer runs over the next column.
+- Docs: server/docs/architecture/dashboard-metrics.md
+
+### Fixed: connecting an AI application again follows your last choice about asking
+
+- The consent page starts "Ask me before each change" the way your last connection of that application was, and you can now
+  clear the box. An older connection that was set to ask no longer switches it on again.
+- The audit entry of the approval records the choice (`ask_first`) and the one before (`ask_first_before`).
+- No migration, and no existing connection is changed or ended.
+
+Docs: none (the consent page says it itself; the design is in `server/docs/specs/ai-acts.md`)
+
+### Fixed: AI connections that can no longer be used are no longer listed
+
+- A connection whose application has no token left to use is left out of your list, the administrator's list and the
+  console counts, instead of showing until it ends weeks later.
+- Nothing is disconnected: its history and audit entries stay.
+- No migration.
+- Docs: server/docs/architecture/mcp-authorization.md
+
+### Fixed: Tell when the AI provider refuses calls
+
+- When the provider account has no credit, or the key or model is refused, the
+  administrators who can fix it get one notice, and one when it answers again.
+  An organization's own connection tells that organization; the installation's
+  tells platform administrators.
+- A provider that flaps gives at most one refusal notice a day per connection.
+- The assistant now says the account has no credit and who can add it, instead
+  of saying the question was refused.
+- Docs: server/docs/specs/ai-connection-notices.md
+
+### Fixed: the AI work page no longer says AI is not set up to a person whose AI app is connected
+
+- The AI work page looked only at the built-in AI. A person who connected an AI application (for example a coding
+  assistant) and has nothing given to the built-in AI now sees that the application is connected and when it was
+  last used, with a link to their connected applications. Nothing is said while the connections are read, and "not
+  set up" is not claimed when they cannot be read. The work an application does on findings is not listed on this
+  page yet.
+- Docs: server/docs/architecture/console-api-screens.md
+
+### Fixed: the Approvals menu number counts only what you can decide
+
+- The number on the Approvals menu entry counted every pending request of the
+  organization, including your own and ones only somebody else can decide.
+  It now counts the requests and group exceptions you can decide.
+- The review queue also leaves out requests of an AI agent you gave the work
+  to and, when your organization's policy says assignees may not approve,
+  requests on findings assigned to you.
+- `GET /api/v1/approvals?queue=review` returns the same number as `to_decide`.
+
+Docs: server/docs/architecture/my-work.md
+
+### Fixed: a large CSV asset import no longer times out halfway
+
+- `POST /api/v1/assets/import/csv` writes new rows in batches of 500, so a file
+  of several thousand rows finishes within the request time limit.
+- The upload is read completely before the first write: an upload that breaks
+  off imports nothing, and a body over 50 MB answers 413.
+- An import that runs out of request time answers 503 `IMPORT_UNFINISHED` with
+  the counts of what it wrote; sending the same file again continues. The
+  result also reports `rows_read`.
+
+Docs: server/docs/architecture/asset-schema.md
+
+### Fixed: Asset group breakdowns count every member
+
+The group page worked out "Assets by type" and "Open findings by severity"
+from the first 100 members and findings. Both are now counted by the server
+over all members, within what the reader may see, and match the group's
+asset and finding counts. New read: `GET /api/v1/asset-groups/{id}/breakdown`.
+
+- Docs: none (the counts on the group page now match its lists; the API reference describes the new read)
+
+### Fixed: merging assets keeps their new-asset notices
+
+- When assets are merged, a notice about a merged asset, and one still waiting
+  to be sent, now name the asset that stays.
+- Docs: none (no page describes what a merge does with notices)
+
+### Fixed: changing the status of many assets leaves a record on each of them
+
+- Archiving, activating or deactivating several assets at once now writes an entry in the history of each asset, like the change of a single one. Before, only the audit log named them. The entry says who did it, and the reason if one was given.
+- `POST /api/v1/assets/bulk/status` and `POST /api/v1/assets/{id}/activate`, `/deactivate`, `/archive` accept an optional `reason` (at most 500 characters). The history lists return `via` when an AI agent or an API key made the change.
+- An asset that already has the status gets no entry.
+- Upgrade: three migrations add an empty column and an index to `asset_state_history`; no row changes. Changes made earlier are not added to the history; they are still in the audit log.
+- Docs: server/docs/architecture/change-detection.md
+
+### Fixed: whoever gets findings hears about it once
+
+- "Assign to asset owners" now tells each new assignee, also when no work starts. One notice says how many findings they got, however many there are.
+- The same holds when an AI application assigns findings. Watchers no longer get one notice for each finding of such a list.
+- The notice follows each person's own notification settings, and nobody is told about what they gave to themselves. Teams are not told.
+- Docs: server/docs/architecture/asset-ownership.md
+
+### Fixed: work that starts by assigning acts like any other start
+
+- "Assign to asset owners" starts work on confirmed findings that go to a person. Linked tickets can now move and automations on a status change can now start when work starts this way, as they do for any other start.
+- The new assignee hears once about the work that started, however many findings there are.
+- An assignment that starts no work is as before. Automations keep their hourly limits.
+- The question before "Assign to asset owners" says so, and so does the page that confirms a change of an AI application.
+- Docs: server/docs/architecture/asset-ownership.md
+
+### Fixed: filter findings by assignee on a phone
+
+- The filter sheet on a phone now has the assignee, with search and "No assignee yet". It was missing there, so the list could only be filtered by assignee on a larger screen.
+- The active filter for findings without an assignee reads "No assignee yet", the same words as the choice, instead of "Assignee is empty".
+- The choices of the filter "Whose turn" use the same words as the line on the finding.
+- Docs: none (the filter itself is not new)
+
+### Fixed: attack paths count only what is true now
+
+- A branch-only, held or out-of-scope finding no longer makes an asset a target
+  or a step of an attack path, and an archived or inactive asset is no longer
+  part of a path. **You may see fewer paths after the upgrade:** the paths that
+  disappear rested on such data.
+- A finding whose asset is no longer on a path can get a lower priority, because
+  the path was one of its reasons.
+- A step with no open finding no longer counts as certain. It has no weight, a
+  path with one is listed after paths of the same length without, and it gets no
+  likelihood. In the API, such a node has no `weight` field.
+- No migration.
+- Docs: server/docs/architecture/attack-paths.md
+
+### Fixed: the attack surface figures and the lists behind them count the same things
+
+- The overview now counts every exposure type the platform produces, including
+  web interfaces, exposed APIs, risky services, missing headers,
+  misconfigurations and leaked credentials. Numbers can rise after the upgrade
+  without anything new being found.
+- Every figure on the overview counts attributed assets only. Open exposures on
+  assets still waiting for review are shown apart, as "N more exposures on
+  assets waiting for review", with a link to the review queue. The change feed
+  and the weekly digest follow the same rule.
+- The links on the overview and on the external assets page open the list with
+  the same filter as the figure. The exposures list API gains `on_surface=true`.
+- A host that was gone and answers again is reported as "Came back"
+  (`host_returned`), no longer as a new host. A saved filter on `host_added` no
+  longer includes returned hosts.
+- The date of the oldest asset waiting for review no longer counts assets that
+  are not in the queue.
+- Docs: docs/architecture/exposure-taxonomy.md#what-the-attack-surface-counts in server/
+
+### Fixed: The audit chain check reads each page in one statement
+
+- Verifying, classifying and rebaselining a chain read the audit rows together
+  with the chain entries instead of one query per entry, so the check of a long
+  chain costs one query per page.
+- A read that fails now fails the check. It is no longer reported as a missing
+  audit row.
+- The chain of events without an organization (sign-ins, failed sign-ins) can
+  be rebaselined when every break is explained. Before, a rebaseline of that
+  chain was always refused.
+- Docs: server/docs/architecture/audit-hash-chain.md
+
+### Fixed: automation runs survive a server restart
+
+- A run that was waiting or between steps when the server stopped now goes on from its last finished step.
+- A run whose action or notification step was under way fails and says the step may or may not have taken effect. It is not repeated.
+- A run interrupted twice, or never started within 24 hours, fails with the reason. Interrupted runs are handled within about 10 minutes instead of after an hour.
+
+Docs: server/docs/architecture/automations.md
+
+### Fixed: a capped version match no longer reads as raised
+
+- The caps of a version match (P2 for a potential match, P3 on a provider's shared front end) are now applied while the class is computed, not after. Every recompute used to add a "raised from P2" audit entry and send a priority notification for a class that never changed.
+- The priority explanation no longer says a recompute is pending for a capped finding, and shows the cap as the reason. The previews of settings, rules and asset risk changes count capped classes too.
+- Changing the severity of such a finding no longer pulls its remediation deadline in to the window of the uncapped class. Deadlines already pulled in are not changed by this.
+- Stored classes are unchanged, and audit entries already written are kept.
+- Docs: server/docs/architecture/priority-explainability.md
+
+### Fixed: the attack surface Changes page opens quickly on a large inventory
+
+- The newest changes no longer wait for the totals: the page reads the rows first and the count of each kind separately. Totals of past days are stored once a day.
+- A read that takes more than five seconds now answers that there are too many changes, instead of running on. For a member who may see only part of a very large organization, the 7-day and 30-day totals can be unavailable; the list still shows and says so.
+- Grouped rows are per day: the same change on one asset on two days is two rows.
+- `GET /api/v1/easm/changes` takes `counts=false` (rows only) and `group_day`. The default window starts at a UTC midnight.
+- **Upgrade note:** no action. Two additive migrations (a new table and a concurrently built index on exposure events); the API does not need to stop. Stored totals fill in within minutes of the upgrade.
+- Docs: server/docs/architecture/easm.md
+
+### Fixed: pipelines starting at once are no longer refused for valid credentials
+
+- Only refused CI sign-in attempts stay counted; valid sign-ins and valid run
+  token calls do not use up the per-address limits.
+- Every overload answer (429, and 503 at the concurrency cap) says when to
+  come back, spread so callers do not all return at once.
+- Waiting for a verdict or an upload is bounded and costs one query loop per
+  server; when the places are taken the answer is "still processing" at once.
+
+Docs: docs/architecture/ci-runner-identity.md, docs/specs/ci-busy-hours.md
+
+### Fixed: a finding stays open while another tool still sees it
+
+- When several tools report the same problem, it is one finding. A clean scan of the tool that saw it last closed it, although another tool still reported it. The finding now closes only when every tool that reported it no longer does, in whichever order they stop. The rule is the same for scans, CI runs, uploads and connector scans.
+- The finding page shows for each source whether it still sees the finding or since when it no longer does. `GET /api/v1/findings/{id}/source-records` has the new field `not_seen_since`.
+- A retest that confirms the fix closes the finding only when no other tool still sees it; the timeline names the tools that do.
+- When every tool that still runs on an asset no longer sees a finding, and the others have not run there for 30 days, the finding is put on Ready to close with the tools and the date. It never closes by itself.
+- **Upgrade note:** no migration. Whether a tool still sees a finding is recorded from this version on, so a finding several tools reported can close later than before: each of them must first run clean once. No stored finding is changed, and nothing closes earlier. Findings older than the per-source records need no backfill: when a second tool reports one, the tool that saw it before is recorded first.
+- Docs: server/docs/architecture/finding-closure.md ("A finding several tools report")
+
+### Fixed: notice of a long comment written with accented letters
+
+- A comment preview is now cut after 100 characters instead of 100 bytes.
+  Before, a cut inside a letter such as "ế" left text the database refuses, so
+  the assignee and the watchers got no notice of the comment.
+- Docs: none (the notice works as documented)
+
+### Fixed: no lone dash in the header of a package
+
+- A package without a known fix no longer shows a dash after its licenses at the top of its page.
+Docs: none (layout only, no behaviour change)
+
+### Fixed: the Components page reads only the assets of a person who sees few of them
+
+- For a person with access to up to 1,000 assets, the component list, its filter counts, its summary and a component's page read only the links and findings of those assets, not of the whole organization. Every figure stays the same.
+Docs: none (speed only)
+
+### Fixed: component search finds a name with its version
+
+- The search on the Components page understands `log4j-core 2.14.1`, `lodash@4.17.15`, `@scope/name@1.0`, `group:artifact` and `group:artifact:version`. A short version such as `4.17` finds every release below it. These searches used to say that no package matches.
+- A CVE id in that search leads to the vulnerability's page.
+- A search of signs alone, such as `:` or `@`, no longer lists every package.
+Docs: server/docs/architecture/software-components.md
+
+### Fixed: the upgrade advice of a component says what it does not fix
+
+- The version list of a component called an upgrade complete although a vulnerability had no fix, or was fixed
+  only on another release line. Each open vulnerability is now judged on its own: the page says how many of them
+  the version fixes, which higher version fixes more, and how many have no known or no comparable fix.
+- The version list of a widely used component no longer takes minutes for a person with limited access right after a
+  large first import.
+- API: `upgrade` in `GET /api/v1/components/{id}/versions` has new counts, and its `version` can be empty when no
+  known fix can be advised.
+- Docs: server/docs/architecture/software-components.md
+
+### Fixed: one number of open vulnerabilities for a package, wherever it is shown
+
+- The components list, the package header, its tabs, the dependency graph and the SBOM export now count open
+  vulnerabilities with one rule, for what the person may see. Each vulnerability counts once; the number of open
+  findings stands beside it. Findings that are held for checking, only on a side branch or on an out-of-scope
+  asset no longer count, so a package or an exported SBOM can show a lower number than before; the packages stay
+  listed.
+- License violations are no longer counted as vulnerabilities and are marked on their own. Vulnerabilities without
+  a CVE id are listed. Findings still open on assets that no longer use the package are shown apart.
+- API: `vulnerabilities` of a component counts vulnerabilities, not findings; new `open_vulnerabilities`, `open_findings`,
+  `license_violations`, `not_in_use_findings` and `advisory_id`; `vulnerability_id` can be empty.
+- Docs: server/docs/architecture/software-components.md
+
+### Fixed: the configuration check reports removed settings
+
+- `server -check-config` answered "valid" for an environment the server then
+  refused to start with, because a setting of a removed feature was still set.
+  It now reports the same error as the start.
+
+Docs: server/docs/configuration/environment-variables.md
+
+### Fixed: a Tenable.sc connection that stops says so
+
+- When a connection that has synced before is refused at a scheduled sync, the people who manage connections get one in-app notice that it stopped, with a link to the connections page. It is sent again only after a sync has succeeded and the connection stops once more.
+- Docs: server/docs/architecture/tenable-sc-connector.md
+
+### Fixed: the console keeps one-time links and backup codes on screen until you close them
+
+- "Create first owner" (and "Change invitee" for a new person) closed itself once the organization had its owner, taking the one-time set-password link with it on an installation that cannot send email. The dialog now stays until you close it.
+- The same happened to new backup codes when they were the last thing needed to open the console. They now stay until you confirm you saved them.
+- If you lost an owner's link: open the organization, Members tab, and choose New setup link next to that owner. It makes a new link and the earlier one stops working.
+- If you lost backup codes: open My security keys and choose Generate new codes. The earlier codes stop working.
+- Docs: server/docs/architecture/user-onboarding.md
+
+### Fixed: an open admin console session stays open during a temporary sign-in pause
+
+- A temporary sign-in pause on an account no longer ends an administrator's open console session. Signing in to the
+  console through an identity provider also works during a pause, as it already does on the main sign-in page.
+- Suspending, deactivating or removing the account still ends console access on the next request.
+- Docs: server/docs/specs/sign-in-with-the-right-password.md
+
+### Fixed: content packs whose files are gone
+
+- A sensor or a member that asks for a content pack whose stored file no longer exists gets "not found" instead of a server error.
+- The platform console shows on Health and Overview how many packs in use lost their files, and the system watch sends a warning.
+- Uploading the same content again puts the files back. Before, the upload succeeded and the pack stayed unreadable.
+- An upload while the file storage does not answer says so (503 `FILE_STORAGE_UNAVAILABLE`) instead of a general server error.
+- Upgrade: one migration adds an empty column to two small tables; the API does not have to stop and no data changes.
+- Docs: server/docs/architecture/content-packs.md, server/docs/operations/monitoring.md
+
+### Fixed: a large content update is no longer refused half way
+
+- A sensor that updates a content pack asks for each changed file. Those requests shared a budget of 5 per second with the polls for jobs, so an update of more than about 20 files was refused with `429` half way, and the sensor's polls with it. Content reads now have a budget of their own: 50 files per second for a sensor (300 at once) and 500 per second for an organization. Whole packs stay at 5 per second for a sensor.
+- The server hashes the files of a pack once instead of on every file request.
+- Docs: server/docs/architecture/content-packs.md
+
+### Fixed: refused targets no longer return to every coverage batch
+
+- While a capability's previous coverage run was still active, the targets the scope gate refused
+  were not recorded, so the next pass offered them again and they could keep taking the places of
+  other assets. They are now marked `blocked` with the gate's code and rechecked after 6 hours, as
+  when a run starts. The gate's decisions are unchanged.
+- Docs: server/docs/architecture/asset-coverage.md
+
+### Fixed: A CSV tags cell with commas gives several tags
+
+The import stored `web,prod` as one tag. Tags are now separated by `;`, or by
+`,` in a cell without `;`. In a cell with `;`, a comma stays part of its tag.
+
+- Docs: server/docs/architecture/asset-schema.md
+
+### Fixed: CSV asset import reports every row and completes existing assets
+
+- One file holds at most 25000 rows (it was 100000). A longer file is refused before anything is written; split it. Before, the rows over the limit were dropped and the answer was 200, and a long file could stop at the request time limit at the same row each time it was sent.
+- A row whose asset exists now fills its empty description, missing properties and owner and adds its tags, instead of being skipped. It never writes over a value; differences are listed in `conflicts`. Only assets in your data scope are changed.
+- A new asset that a scope exclusion covers is no longer created, and imported assets carry the discovery source `import`.
+- The answer adds `rows_failed`, `conflicts`, `conflicts_total` and `columns_ignored`. A `properties` cell that cannot be read is reported instead of ignored, and the error list is bounded.
+- New optional columns: `criticality` and `owner`.
+- Docs: server/docs/architecture/asset-schema.md#csv-import
+
+### Fixed: dashboard figures are counted again after a table is emptied
+
+- Emptying the findings table, or a table the figures count with it, by hand now
+  asks for a full recount. Before, the figures stayed as they were until the
+  nightly recount.
+- A migration that switches database triggers off has to ask for that recount,
+  or the migration check refuses it. After a repair by hand with triggers off,
+  run `SELECT dash_request_full_recount();`.
+- The upgrade adds four triggers and changes no data; the API can stay up.
+- Docs: none (operators' own database work; described in the dashboards architecture page)
+
+### Fixed: a version number alone no longer reads as "affected"
+
+"Are we affected?" for one CVE now answers "possible" when the only evidence is a version number seen from outside
+(banner, response header, page, fingerprint), with or without a finding. It stays "confirmed" for a version read from
+the installed software, a check or another detector, a person's confirmation or an accepted risk. Counts, priority
+and deadlines do not change.
+
+Docs: server/docs/architecture/vulnerability-page.md
+
+### Fixed: a cycle charter of the wrong shape no longer breaks the cycle page
+
+- Creating or editing a cycle with a charter field of the wrong type is refused
+  with 400 and names the field.
+- A cycle stored that way before opens again: its values are shown in the
+  expected shape. The stored row is not changed.
+- Docs: none (bug fix, no change in behaviour for a valid charter)
+
+### Fixed: a block page no longer reopens a closed finding
+
+- A scan result whose stored answer is an edge protection's block page or a rate-limit answer no longer reopens a
+  finding that was closed. The sighting and its evidence are still recorded, the timeline says the finding was seen
+  only behind a block page, and a later clean result reopens it as before.
+
+Docs: server/docs/architecture/held-findings.md
+
+### Fixed: a certificate past its end date is no longer "expiring soon"
+
+- A daily step judges the stored end date of every open "certificate expiring"
+  exposure. Once the date has passed, it becomes "certificate expired", with a
+  note to check it again, even when the host was not scanned since.
+- When a newer certificate was seen for the host, the old exposure is resolved
+  and nothing new is raised.
+- Certificates of out-of-scope assets are left out: nothing is raised or
+  changed for them until the asset is in scope again.
+
+Docs: server/docs/architecture/easm.md
+
+### Fixed: exposure alerts count every exposure
+
+- When one run reported more than 5,000 exposures at once, those past the first
+  5,000 were left out of the alerts and of the daily digest count, with nothing
+  saying so. All of them are now announced or counted.
+- Docs: server/docs/architecture/easm.md
+
+### Fixed: A figure that counts only your part says so
+
+- For a member who sees part of the organization, the Scoping, Crown jewels and Scope pages label their figures "in your part" and no longer suggest marking a crown jewel because that part has none.
+- A next step or button is offered only to a person who may do it.
+- `GET /api/v1/scoping/summary` and `GET /api/v1/scope/stats` return `scoped`.
+- Docs: server/docs/architecture/scoping-overview.md
+
+### Fixed: merging duplicate assets no longer fails while findings are being written
+
+- Merging assets or repositories, and folding or unfolding version-match findings of one host, could fail when a scan import or the priority pass wrote the same findings at that moment. These merges now take their findings in the order every other write uses, and run again as a whole when they still meet a conflict.
+- Accepting a remediation suggestion while somebody creates a task for the same fix no longer makes the two wait for each other.
+- Docs: server/docs/architecture/deduplication.md
+
+### Fixed: the version to upgrade to is shown for findings made by version comparison
+
+- A finding made by comparing version numbers showed no fixed version and no upgrade, though the range it matched named one. The exclusive upper bound of that range (`< 8.2.36`) is now used as the fix on the finding page, the page of the CVE, over MCP and in the AI evidence, as the remediation groups already did. An inclusive bound (`<= 7.4.33`) names no fix.
+- Docs: server/docs/architecture/vulnerability-page.md
+
+### Fixed: Held findings are counted and said
+
+- The findings list says how many of the listed findings are held for a check, and links to them.
+- The `list_findings` MCP tool reports the same figure.
+- The asset filter "has findings" now matches the asset's finding count, which leaves held findings out.
+
+Docs: server/docs/architecture/held-findings.md
+
+### Fixed: a short database fault during intake no longer drops held items or package lists
+
+- Results held for review are stored before the report counts as done. If the database
+  cannot take them for a moment, the report is run again instead of finishing without them.
+  A rerun does not hold the same item twice.
+- The same applies to an asset's package list: the report runs again instead of leaving the
+  old list.
+- A full review queue is reported as before.
+- Docs: server/docs/architecture/sensor-result-binding.md
+
+### Fixed: An exploited finding of severity none stays in the list
+
+- The findings list with informational findings turned off no longer hides a finding of severity info or none whose priority is P0, P1 or P2.
+- Informational now means one thing everywhere it is filtered: severity info or none, and not P0 to P2.
+- Docs: server/docs/architecture/dashboard-metrics.md
+
+### Fixed: no Scope column without a scope, category names in your language
+
+The inventory no longer shows a scope standing on each row when the
+organization has no scope entry. The category view shows category names and
+descriptions in the language of the page.
+
+- Docs: none (labels only)
+
+### Fixed: a scan no longer replaces an impact assessment that someone stated
+
+- Trivy reports a status of its own for each vulnerability, such as "fixed" when a version with the fix exists. A scan used to write it over the impact assessment of the finding, so an assessment from a person, the organization or an imported document could be lost. That assessment now stays as it was, with its reason, text, source and time. The status from the scan is used only where a finding has no stated assessment.
+- A newer statement from a person or a document still replaces an older one. An assessment that a scan already replaced does not come back by itself: import the document again. No migration.
+- Docs: server/docs/architecture/finding-source-interop.md (VEX).
+
+### Fixed: the liveness pass reads every asset
+
+- The pass and its dry run read only the first 1000 assets that were not plainly alive, names and services
+  each, so assets after them were never re-decided: they could not become gone, and their findings stayed
+  open. Both now read every such asset, 1000 at a time. The daily bound on assets becoming gone is unchanged
+  and counts across the pages.
+- Finding the host name of an asset no longer reads every name of the organization for each asset. Migration
+  `20270101022816` adds the index `idx_assets_host_lower_name` on `assets`, built concurrently.
+- **Upgrade note:** run the migrations. The first pass after the upgrade can change the state of assets that
+  were waiting; with "close findings when gone" on, their findings close 1000 per pass.
+- Docs: none (the liveness behaviour described to users is unchanged)
+
+### Fixed: a location merge keeps the known-exploited mark of a deadline
+
+- When the version-match location merge folds findings of one host and keeps the earlier deadline of a folded one, the finding also keeps the mark that this deadline was shortened because the CVE is known exploited. Undoing the merge puts back the finding's own deadline and mark. Findings merged before this version are not changed.
+- Docs: none (the location merge keeps what its documentation already says: the earliest deadline wins)
+
+### Fixed: comments keep their lines and what stands in angle brackets
+
+- Comments, pentest fields, notes, dashboard texts and descriptions of manual and pentest findings keep single line breaks. Text such as `List<String>` or `<your-token>` is shown as written. Raw HTML is shown as characters, not applied. Uploaded `.md` files read as before.
+- Nothing in a text is dropped silently.
+- A reason under a status change keeps its lines.
+- Nothing stored changes, so older comments show correctly at once.
+- Docs: none (no setting or step changes; text now appears as it was typed)
+
+### Fixed: a connected AI application shows the requests that wait for your decision
+
+- `my_work` left out the requests a person may decide and sent them to the page, because no application may approve. It now lists and counts them for a person who may approve, with a link to each; approving and rejecting stay on the page.
+- Docs: server/docs/architecture/mcp-server.md
+
+### Fixed: AI tools say that comments and pentest drafts are Markdown
+
+- `add_finding_comment` and `draft_pentest_finding` asked for plain text, but the web shows what they write as Markdown. Both now ask for Markdown without HTML.
+- Docs: none (tool descriptions only; no setting or step changes)
+
+### Fixed: assistants are told when a finding was not seen lately or is held
+
+- `get_finding`, `list_findings` and the findings of `get_asset` now carry `not_seen_since` for an open finding that later checks did not see, and `held` with the reasons for a finding waiting for its check; `get_finding` also says both in words. Not seen is never presented as fixed.
+- The answer for one CVE counts the active findings that were not seen (`findings.not_seen`), and `get_vulnerability` says so in words.
+- Docs: server/docs/architecture/vulnerability-page.md
+
+### Fixed: a wide permission in the MCP list also covers the narrower ones
+
+- When an organization lists the permissions AI applications may get, a wide one now also allows the narrower ones inside it. An application that asks for "Read findings" can connect where the list has "Read what you may read yourself". "Make changes you may make yourself" includes "Work on findings for you".
+- **Upgrade note:** for administrators with such a list: an active connection whose permission was inside a listed one, and did nothing because the list did not name it, works again with what its person agreed to and may still do. Its changes run at once, or ask first where its person or the organization switched that on. Ended and expired connections stay ended. You can end connections under Settings > Outside AI apps (MCP).
+- **Upgrade note:** an organization that took "Comment, report fixes, send requests" off its list but left "Make changes you may make yourself" on it allows everyday work again after the update; to stop it, untick both. The migration log names these organizations by id.
+- Docs: server/docs/architecture/mcp-authorization.md
+
+### Fixed: the sign-in test of a published web or console image
+
+- The test pop-up had no app address in a built image, because the build replaced the running server's `NEXT_PUBLIC_APP_URL` with its own empty value. The test now reads the address when it runs.
+
+The two-factor setup page now says why it is asked when an owner comes from the
+turn-on; it no longer says the organization requires two-factor when it does not.
+
+An owner with no authenticator code can finish turning the connection on, or
+move to a new phone, from the console: the web server now passes the setup
+cookie on those two calls.
+
+"Lost your phone?" is offered to an owner who has no password: the turn-on
+answer now says how such an account proves who it is (`first`, `reason`), and
+without mail the new phone takes a setup code of the platform administrator.
+
+### Fixed: overdue findings are shown in the app
+
+- Overdue findings now reach people in the app, with or without a notification channel: one grouped notice a day at most, counting only the findings the person can see.
+- Docs: server/docs/specs/overdue-notices.md, server/docs/architecture/sla-escalation.md
+
+### Fixed: your own false positive through an AI connection is no longer stuck waiting for a second person
+- Where your organization lets one person decide, a false positive or accepted risk you ask for through a connection with "Work on findings for you" or "Work for you" is applied at once, in your name, and recorded with the other changes an AI makes at once. The person a finding is assigned to can do this also without access to the asset. If you or your organization switched asking on, you confirm it first on a page that says it is applied. A connection that may only propose still files a request.
+- You can now approve your own pending request that your AI application filed, where one person may decide and you may approve findings.
+- Where a second person is required nothing changes.
+- Docs: server/docs/architecture/mcp-authorization.md#deciding-through-a-connection
+
+### Fixed: assignee picker, assignee names and dates
+
+- The assignee picker is no longer empty for somebody who gives work without reading the member list.
+- Tasks and campaigns name who works on them.
+- A deadline is shown and edited as the same day in every time zone.
+- Docs: server/docs/architecture/remediation-tasks.md
+
+### Fixed: a scan no longer replaces what a person set on a finding
+
+- A CVE, CVSS score, CWE or OWASP category that a person set or removed stays when a scanner reports the finding again. The scanner's own values stay readable under the finding's sources.
+- Values set before this version are recognised by their timeline entry. An edit without such an entry cannot be told from a scanner's value; when a scan replaces such a score, the timeline shows the old and the new one, once.
+- Two reports that create the same finding at once are merged; the later one no longer empties or replaces CWEs, OWASP categories, CVE, score or fix advice of the first. The highest score stays; on this path the latest one used to win.
+- The title, description and score of a finding entered by a person are no longer replaced by a scanner with the same tool name.
+- An edit of the fix guidance is on the timeline with the old and the new text.
+- Merging two findings keeps what a person set on either of them. A deadline taken from the merged finding keeps the mark that it was shortened because the CVE is known exploited.
+- The migration adds three empty columns and changes no row.
+- Docs: server/docs/architecture/finding-source-records.md
+
+### Fixed: sensors pair after the certificate is changed from the built-in one
+
+- An installation that moved from the built-in certificate (TLS mode `internal`) to its own certificate or to Let's Encrypt no longer names the old built-in root to sensors. Before, a new sensor or feed relay refused to pair (`pairing_answer_unsigned`).
+- The gateway lists the SHA-256 of its own root in `ca/platform-ca-exclude.sha256` outside TLS mode `internal` and removes the list in mode `internal`. The API leaves the listed certificate out; your own CA certificate in the same file is still used.
+- Upgrade: recreate the gateway and the API (`docker compose up -d` after the new bundle is in place). Nothing to set.
+- Docs: server/docs/how-to/sensors-behind-a-private-ca.md, server/docs/architecture/sensors.md
+
+### Fixed: a burst of P0 escalations is summarized, not dropped
+
+- Past 50 findings per organization raised to P0 within an hour, the others
+  were recorded without any notification. They are now told in a summary
+  message with their number and a link to the list, on every channel that
+  receives priority escalations.
+
+Docs: server/docs/architecture/notification-system.md
+
+### Fixed: A proxy's refusal is no longer reported as a bad token
+
+- When the outbound proxy refused a connection, a code host or tracker could show "authentication failed". It now says that the platform's network did not allow the connection and that the token was not checked.
+- A proxy that allows destinations by name and refuses addresses is now asked once more by name, for the destinations that may go by name. Outbound connections shows which proxy decides by name.
+- A proxy that only offers a Windows sign-in (NTLM or Kerberos) is named as such.
+- Docs: docs/architecture/outbound-requests.md
+
+### Fixed: the imports list says how many assets an upload left out
+
+An upload that stored only part of its assets was listed without any sign of
+it. The receipt now carries the count (`errors[].code` `assets_left_out` with
+`count`) and the imports list shows it. A file with more problems than the
+parser lists may be counted short. Receipts made before this change show no
+count.
+
+- Docs: none (the list explains itself)
+
+### Fixed: re-checks after a fix report follow one set of limits
+
+- A plain reachability re-check now has the same cooldown, per-asset and
+  per-organization limits as a template re-check.
+- A re-check a limit holds back is no longer lost: it waits and runs by itself,
+  for up to 72 hours. The answer says how many started and how many wait.
+- `POST /findings/{id}/validate` answers 429 when the finding was checked in
+  the last 10 minutes or 3 checks of its asset are running.
+- Re-checks refused before this release are not picked up.
+- Three migrations: one widens the job kinds, two add small indexes on
+  `commands`, built concurrently. No data changes; the API can stay up.
+- Docs: server/docs/architecture/durable-jobs.md
+
+### Fixed: the server records how a relationship was found
+
+- `discovery_method` sent to the create relationship and batch create endpoints is now ignored: a link made through the API is recorded as `manual`. Requests that send the field keep working.
+- Docs: server/docs/architecture/asset-relationships.md#access
+
+### Fixed: relationship suggestions
+
+- Generating suggestions no longer removes pending ones it did not make, such
+  as those from CI runs, and keeps what a person dismissed or changed.
+- Approving a suggestion, or changing its type, now applies the same asset type
+  rule as a relationship made by hand. A suggestion whose pair is not allowed
+  cannot be approved; change its type or dismiss it.
+- "Approve all" marks a suggestion approved only when its relationship exists.
+  It reports how many were created and which stay pending.
+- Dismissing, changing the type and generating suggestions are recorded in the
+  audit log.
+- Migration: adds a column saying who made each suggestion. Additive, no API
+  stop. Existing suggestions from CI runs are marked as such.
+- Docs: server/docs/architecture/security-overview.md
+
+### Fixed: `./openctem relay-command` works on a running installation
+
+- The command started a second container of the API, which cannot get the API's fixed address while the API runs, so it ended with "Address already in use" and printed no block. It now runs inside the running API container.
+- When the job signer's key cannot be read, the command now says so instead of ending without a message.
+- Docs: none (the documented command is unchanged)
+
+### Fixed: `./openctem relay-command` runs the current sensor release by default
+
+- Without `SENSOR_VERSION` in `.env`, the printed block used an older relay image than the rest of the deployment. The default now follows `versions.yaml`, like the compose files.
+- Docs: none (default value only, no page names it)
+
+### Fixed: remediation groups leave out-of-scope findings out
+
+- The list of remediation groups, its counts and the findings a group's action or task takes no longer include findings on
+  assets marked out of scope, as in the findings list. The findings themselves are kept.
+- Docs: server/docs/how-to/mark-out-of-scope.md
+
+### Fixed: Reports shows the same open findings figure as the dashboard
+
+- The "Open findings" figure on Reports no longer adds the informational findings in. They are shown under it as "Plus N informational", and the figure opens the list with that total.
+- Docs: server/docs/specs/figures-agree.md
+
+### Fixed: one history entry for a repository made again at the code host
+
+- Several jobs that brought the new repository id at the same moment could each
+  write the same entry in the asset's history. It is now written once.
+
+Docs: none (the documented behaviour, one entry for each new id, is unchanged)
+
+### Fixed: a finding stays open when a scan cannot say which repository rules ran
+
+- A scan whose rules are read from the scanned repository and cannot be named
+  no longer closes findings it does not report; they are marked no longer
+  reported, with the reason on the timeline.
+- Docs: server/docs/architecture/branch-only-findings.md
+
+### Fixed: asking again for a password reset keeps the link already sent
+
+- The reset link sent by e-mail is now stored apart from the link an administrator hands over and from invitation
+  set-password links, so asking by e-mail replaces neither.
+- For 15 minutes after a reset mail, asking again sends no new mail and the link already sent keeps working. A link a
+  platform administrator sends from the console is sent at once.
+- A completed reset ends every reset link of the account. A change of the e-mail address ends the mailed link.
+- When a reset mail cannot be sent, the 15-minute wait does not start.
+- Migration `20261231220000` adds three columns to `users`.
+- Docs: server/docs/specs/sign-in-with-the-right-password.md
+
+### Fixed: a sensor between two jobs no longer counts as missing
+
+A run waiting for a sensor could be ended with "no sensor picked up this
+run's work" when the only suitable sensor happened to be between two jobs. A
+sensor of the organization that can take the work and took or finished a job
+in the last 15 minutes now keeps the run waiting, within the 24 hour cap. A
+sensor that is offline, or has been idle for longer, still ends the run as
+before.
+
+- Docs: server/docs/architecture/scan-lifecycle.md
+
+### Fixed: An address that only the proxy can resolve can be saved
+
+- Behind a proxy, on a server with no DNS for outside names, saving an integration, a storage endpoint, an AI server or an identity provider address refused names that a request would have reached. The save check uses the same decision as the request: a known service of that kind, or a name on the list of names the proxy may look up, can be saved.
+- Docs: docs/architecture/outbound-requests.md
+
+### Fixed: a run's scope record follows program access
+
+- The scope snapshot and the "why this was allowed" record of a scan run
+  show what a program's entry says only to readers of that program, as the
+  scope views do. A snapshot the reader may not read whole answers 404.
+- Docs: docs/specs/why-a-scan-was-allowed.md
+
+### Fixed: A finding that came back is not closed again on silence
+
+- A scan that does not report a finding no longer closes it when an automatic close of it was undone in the last 30 days, unless the scan says that the check ran and got an answer. The finding's timeline says why it stays open.
+- With a sensor that lists what ran, a web check listed neither as answered nor as unanswered no longer closes its finding.
+- The finding page shows how often a finding was seen again after closing.
+
+Docs: server/docs/architecture/finding-closure.md
+
+### Fixed: on a phone, "Approve a sensor" is in view on the Sensors page
+
+- The button sits beside "Add sensor" as an icon instead of inside the list's
+  "..." menu.
+- "Health checks" in a sensor's drawer is now written in the language of the
+  page.
+- Docs: none (placement and a missing translation; no behaviour changes)
+
+### Fixed: deleting a sensor releases its jobs at once
+
+- Jobs held by a deleted sensor waited for their lease to run out. Deleting a
+  sensor now releases them in the same request, as revoking does: scan work is
+  queued again for another sensor, work addressed to that sensor fails.
+
+Docs: server/docs/architecture/sensors.md
+
+### Fixed: an overloaded sensor host and three scan refusals are explained
+
+- A sensor whose host has been overloaded for ten minutes or more now says so
+  in the sensor list, in its health checks and in the Needs attention count:
+  new jobs wait until the host has room.
+- A scan refused because no sensor of the zone allows internal targets, because
+  the zone's sensors may not scan yet, or because the address is in several
+  zones now says which, with the next step, instead of listing the targets as
+  not valid.
+- The message for internal targets names the current command for the sensor's
+  host.
+- Docs: none (interface and message wording only)
+
+### Fixed: a sensor that runs all its jobs no longer looks like it needs attention
+
+- A sensor with no local policy on its host, and not required to have one, is
+  the normal install: it follows the platform's signed scope. It is no longer
+  counted as unhardened (`policy_none`), and the console shows it in plain
+  text, not as a warning. `policy_none` now means a sensor too old to read a
+  local policy. Nothing changes in which jobs a sensor may run.
+- In the sensor readiness checklist, steps needed only to scan internal
+  networks are shown quietly, after the others, while no zone of the sensor
+  asks for that (`optional` on `GET /api/v1/sensors/{id}/readiness`). An open
+  step reads "Not done yet".
+- Docs: server/docs/architecture/sensors.md, server/docs/architecture/sensor-readiness.md, server/docs/operations/monitoring.md
+
+### Fixed: raising a severity with an API key or an AI application
+
+- Raising the severity of a finding with an API key, or through a connected AI
+  application after the person confirmed it, was not saved. The application
+  answered only that the change may have been made. It is now saved, as it is for
+  a person on the findings page. The earlier attempts changed nothing.
+- Docs: server/docs/architecture/finding-severity-override.md
+
+### Fixed: a shared sensor can register its manifest and config report
+
+- `PUT` and `GET /api/v2/sensor/manifest` and `PUT /api/v2/sensor/config-report` answered a shared sensor `403 scope-denied`, so it kept sending both and the platform kept neither. They are now stored for that sensor, under the same size limits as an organization's sensor. No organization sees them, and registering changes neither the jobs the sensor can claim nor what it is given.
+- Values that look like secrets in the text of a config report check are masked before the report is stored.
+- Migration `20261231150000`: `sensor_config_reports.tenant_id` may be NULL.
+- Docs: server/docs/specs/shared-sensor-manifest.md
+
+### Fixed: a sensor that is gone is no longer silent
+
+- A sensor silent for more than 24 hours gives the organization's owners and
+  administrators one in-app notice, with or without a channel, naming the checks
+  it paused, and one when it is heard again. Disabled and revoked sensors and CI
+  runners raise nothing.
+- Platform administrators get the counts only, without organization names.
+- New channels deliver `sensor.offline` and `sla_warning` by default.
+- Migrations `sensor_silent_marks` and `offline_and_sla_warning_defaults`.
+- **Upgrade note:** channels with an event list you edited, or created with some
+  modules switched off, keep their list; add the two events there if you want
+  them. Sensors already silent give one notice per organization.
+- Docs: server/docs/operations/monitoring.md
+
+### Fixed: software is no longer marked gone by a page the probe never read
+
+- An HTTP probe's list of technologies removes what is missing from it only when the probe read the page: a 2xx answer that is not a block, challenge or rate limit page. A 404, 403, 5xx, redirect, block page or a report without a status adds what it saw and removes nothing.
+- Before this, such an answer marked the software as gone, and the findings built on it turned into "not seen".
+- A software already marked gone this way comes back at the next scan that sees it.
+- Docs: server/docs/architecture/asset-technologies.md
+
+### Fixed: software keeps its history when the catalog joins two products
+
+- When a catalog update finds that two products are one, an asset that had the same version of both keeps the day it
+  was first seen, its license and every dependency link. The links and the earlier date used to be lost.
+- Where both products had a current version at the same port, the one seen last stays current and the other becomes
+  history.
+Docs: server/docs/architecture/vulnerability-matching.md
+
+### Fixed: A server's usual NO_PROXY settings no longer stop the start
+- `HTTPS_PROXY` may leave out `http://`, and `NO_PROXY` entries such as `*`, `192.168.*`, `host:8443` or names with `_` are read as other tools read them. An entry that is not understood is skipped, logged and shown under Outbound connections. `OPENCTEM_EGRESS_PROXY` and `OPENCTEM_EGRESS_NO_PROXY` stay strict, and saving the console list now refuses an address range written with a dash.
+- Docs: docs/architecture/outbound-requests.md
+
+### Fixed: remediation actions say why they are not possible
+
+- Buttons a person cannot use are not offered, refused findings are grouped with their reason, and an exception
+  preview that covers nothing explains why.
+- Docs: server/docs/architecture/remediation-tasks.md
+
+### Fixed: task owners are told about tasks they are given and findings that come back
+
+- Owners are now told when accepting a suggestion gives them a remediation task, and when findings of a closed task
+  come back. Several tasks at once give one notice with the count, and a task reopened more than once keeps a single
+  "Regression:" prefix in its title.
+- Docs: server/docs/architecture/remediation-tasks.md
+
+### Fixed: connect Tenable.sc with one command
+
+- The Tenable.sc connector dialog gives one `docker run` command with the platform address, a pairing code and the image version filled in, and approves the connector in the same dialog. People without `sensors:pair` are told to ask a sensor manager.
+- "This platform" says what to do when it is not available, and stays selectable while the connector is only offline (the sync runs when it is back).
+- The connection card says "Runs on this platform" or "Runs on {sensor}".
+- Docs: server/docs/architecture/tenable-sc-connector.md
+
+### Fixed: upgrade advice called fixed too early
+
+- A package can get a fix on several release lines. The advice could name a version between two of them, or a newer
+  line below its own fix, and call the vulnerability fixed. One rule now decides it for the component page, the
+  finding page and the CI gate: a version fixes a vulnerability when it is at or above every published fix, or all those
+  of its own release line.
+- Which answers change: the advised version can be a higher one, a finding can move from "fixed by this upgrade" to
+  "still open", and one version is named where it fixes vulnerabilities of two newer lines. The CI gate names the
+  same version; which findings fail a run does not change.
+- The component and finding pages say that the advice comes from published fixes, not from affected version ranges.
+  Operating system packages keep their advice.
+- Docs: server/docs/specs/component-upgrade-advice.md, server/docs/architecture/global-catalog-trust.md
+
+### Fixed: Vietnamese labels that were English, cut or named the wrong thing
+- The reason for a finding's priority is Vietnamese in full: the notes about a raised or lowered class, exploitation in the wild, ownership, business impact and compliance were still English.
+- Console, Organizations: the number of OIDC providers is Vietnamese.
+- A remediation task is "công việc" everywhere. Campaigns, emerging threats, exceptions, ticket mapping and the vulnerability page said "tác vụ", the word for sensor work.
+- Exposure flow on a phone: an outcome label wraps instead of being cut ("Dương tính giả").
+- Program health: the open findings trend shows a number with its meaning beside it, not a sentence in the size of a figure.
+- Docs: none (labels only)
+
+### Fixed: My Work, remediation and campaign pages
+
+- My Work opens on the first tab with items and counts only unfinished tasks; its refresh reloads tasks.
+- Campaigns and a campaign's tasks show an error instead of an empty list when they cannot be read.
+- Suggestions keep search, filters and page in the address, and "Refresh now" runs once at a time.
+- The task board shows only the columns of the chosen view and says when it shows a part; on a phone the list is
+  used.
+- Docs: none (the pages behave as their documentation already says)
+
 ## v0.38.6 (2026-12-31)
 
 ### Upgrade notes
