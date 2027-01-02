@@ -24,7 +24,9 @@ type sysAuditEntry struct {
 	ev   auditapp.AuditEvent
 }
 
+// sysAudit keeps the audit entries of one organization.
 type sysAudit struct {
+	tenant  string
 	mu      sync.Mutex
 	entries []sysAuditEntry
 }
@@ -32,7 +34,9 @@ type sysAudit struct {
 func (a *sysAudit) LogEvent(_ context.Context, actx auditapp.AuditContext, ev auditapp.AuditEvent) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	a.entries = append(a.entries, sysAuditEntry{actx, ev})
+	if actx.TenantID == a.tenant {
+		a.entries = append(a.entries, sysAuditEntry{actx, ev})
+	}
 	return nil
 }
 
@@ -51,7 +55,7 @@ func (a *sysAudit) of(action auditdom.Action) []sysAuditEntry {
 func TestRemediationSystemAudit_ReconcileStateChangeAndRegression(t *testing.T) {
 	r := newRTRig(t)
 	ctx := r.adminCtx()
-	au := &sysAudit{}
+	au := &sysAudit{tenant: r.tenant.String()}
 	r.svc.SetAuditLogger(au)
 	f1, f2 := r.finding(r.assetA, "new", nil), r.finding(r.assetA, "new", nil)
 	task := r.newTask(ctx, "Reconciled", nil, &r.admin, nil, f1, f2)
@@ -62,7 +66,9 @@ func TestRemediationSystemAudit_ReconcileStateChangeAndRegression(t *testing.T) 
 	r.setStatus(f2, "resolved", "covered_scan")
 	n, err := r.svc.Reconcile(context.Background())
 	require.NoError(t, err)
-	require.Equal(t, 1, n)
+	// Reconcile goes over every organization: tasks other tests left behind in
+	// the shared database count too.
+	require.GreaterOrEqual(t, n, 1)
 
 	changed := au.of(auditdom.ActionRemediationTaskStateChanged)
 	require.Len(t, changed, 1)
@@ -98,7 +104,7 @@ func TestRemediationSystemAudit_ReconcileStateChangeAndRegression(t *testing.T) 
 func TestRemediationSystemAudit_AutoJoin(t *testing.T) {
 	r := newAcceptRig(t)
 	ctx := r.adminCtx()
-	au := &sysAudit{}
+	au := &sysAudit{tenant: r.tenant.String()}
 	r.sug.SetAuditLogger(au)
 	r.keyed(r.assetA, djangoKey, "P1")
 	r.keyed(r.assetA, djangoKey, "P1")

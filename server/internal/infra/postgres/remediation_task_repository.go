@@ -1288,6 +1288,11 @@ func (r *RemediationTaskRepository) StaleTasksForPlatform(ctx context.Context, l
 // TaskPlaces reads the place of every task in one statement. The conditions
 // (organization, data scope, pentest member rule) apply before the first
 // finding is chosen and before assets and files are counted.
+//
+// IS TRUE keeps the organization check of the joins from becoming an index
+// condition of its own: with statistics older than a large import the planner
+// expected one finding in the organization and read all of them again for
+// every member row. Findings and assets are looked up by their id instead.
 func (r *RemediationTaskRepository) TaskPlaces(ctx context.Context, tenantID shared.ID, taskIDs []shared.ID, scope *shared.DataScope, held bool) (map[shared.ID]remediation.TaskPlace, error) {
 	out := make(map[shared.ID]remediation.TaskPlace, len(taskIDs))
 	if len(taskIDs) == 0 {
@@ -1308,8 +1313,8 @@ func (r *RemediationTaskRepository) TaskPlaces(ctx context.Context, tenantID sha
 			COUNT(DISTINCT NULLIF(f.file_path, '')) AS files,
 			bool_and(COALESCE(f.metadata #>> '{`+vulnerability.FindingMetaSecretFacts+`,placeholder}', '') = 'true') AS sample
 		FROM remediation_task_members tm
-		JOIN findings f ON f.id = tm.finding_id AND f.tenant_id = tm.tenant_id
-		LEFT JOIN assets a ON a.id = f.asset_id AND a.tenant_id = f.tenant_id
+		JOIN findings f ON f.id = tm.finding_id AND (f.tenant_id = tm.tenant_id) IS TRUE
+		LEFT JOIN assets a ON a.id = f.asset_id AND (a.tenant_id = f.tenant_id) IS TRUE
 		WHERE tm.tenant_id = $1 AND tm.task_id = ANY($2::uuid[]) AND tm.left_at IS NULL AND tm.role = 'primary'
 			AND NOT f.asset_out_of_scope AND `+cond+` AND `+pentestVisibilityCond(ctx, "f", "$1")+`
 		GROUP BY tm.task_id`, args...)
