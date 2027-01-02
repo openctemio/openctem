@@ -407,8 +407,8 @@ the gateway, and the key (expired or revoked keys also stop heartbeats).
 ### SensorConfigImpaired
 
 Sensors report a configuration problem (impaired or blocked): missing tools,
-capabilities the platform ignored, a local policy refusing work. The sensor's
-Configuration tab lists the checks that fail.
+capabilities the platform ignored, a local policy refusing work. The Overview
+tab of the sensor lists the checks that fail.
 
 ### SensorsUnhardened
 
@@ -448,8 +448,8 @@ details:
      (step-up). Approving a re-pair of an existing sensor replaces its key:
      its bearer key and any earlier keys are revoked.
   4. New pairings also pin the platform CA and require a local policy, so
-     install one before the sensor takes network jobs (the Local policy tab
-     of the install commands).
+     install one before the sensor takes network jobs (the local policy
+     step of the install commands).
 
 Alertmanager sends this alert once per `kind` and repeats it every 24 hours,
 not on the warning schedule.

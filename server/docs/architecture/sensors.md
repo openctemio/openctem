@@ -1916,12 +1916,12 @@ the fields the platform plans and binds output with.
 - **Used by ingest** to narrow what a command-bound report of that tool may
   carry ([scan-stages.md §4](scan-stages.md#4-report-output-type-binding-decision-g12)).
   A contract only narrows: it comes from the sensor.
-- **Shown** on the sensor drawer's Manifest tab (class, tier, network,
+- **Shown** on the sensor drawer's Technical tab (class, tier, network,
   consumes, produces, digest) and returned by
   `GET /api/v1/sensors/{id}/manifest[s]`.
 - **Tool options.** The stored descriptor carries the tool's configuration
   schema (`config`, the closed JSON Schema subset of the CTIS settings
-  contract, `github.com/openctemio/contract/settings`). The Manifest tab lists
+  contract, `github.com/openctemio/contract/settings`). The Technical tab lists
   each tool's options read-only under "Options (N)": common options first
   (`x-octm-common`: `timeout`, `rate`, `concurrency`, `retries`, defined
   once in `contract/tooloption`), then the tool's own, each with its default,
@@ -2957,7 +2957,7 @@ reading upward:
 ```
 tool default (the manifest's settings schema)
   → organization default   (Settings → Scanning → Tool defaults; may raise or lower)
-  → sensor override        (sensor drawer → Tool settings; may raise or lower)
+  → sensor override        (sensor drawer → Technical; may raise or lower)
   → scan profile / workflow step / scan   (scope "scan" keys; lower-only for rate, concurrency, retries)
   → job decision           (the platform's budget, fitted under the value in force)
   → sensor local policy    (on the sensor, last; only narrows)
@@ -2990,7 +2990,7 @@ tool with, from Settings → Scanning → Tool defaults.
   sensor's. A change that sets an Impact option is high severity.
 - *Problems.* Defaults that a sensor's schema refuses (a sensor joined or was
   upgraded with an older or narrower tool) are listed per sensor on the page
-  and in that sensor's Tool settings tab. That sensor's jobs of the tool fail
+  and in the tool settings of that sensor's drawer. That sensor's jobs of the tool fail
   with `TOOL_SETTINGS_INVALID` until the defaults change. They are never
   silently dropped.
 
@@ -3004,7 +3004,7 @@ control.
 
 **Per-sensor overrides (shipped).** An owner or administrator overrides the
 organization's defaults for one of the organization's own sensors from the
-sensor drawer's "Tool settings" tab. Each option shows its effective value
+sensor drawer's Technical tab ("Tool settings"). Each option shows its effective value
 and its source (tool default, organization or this sensor).
 
 - *Schema.* The settings schema is the `config` object of the tool's

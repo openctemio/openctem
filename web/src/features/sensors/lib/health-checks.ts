@@ -574,7 +574,7 @@ export function sensorHealthChecks(
   }
 
   // The sensor's own setup checks and its security posture: the same facts
-  // the Setup & health tab and the fleet's Needs attention count show, so the
+  // the setup checks and the fleet's Needs attention count show, so the
   // Overview never says "all passing" while they are flagged.
   if (configHealthNeedsAttention(sensor.config_health)) {
     checks.push({
@@ -584,7 +584,7 @@ export function sensorHealthChecks(
       text: msg(
         tr,
         'sensors.checks.setup.text',
-        'The sensor reports setup checks that need attention. Open Setup & health for the details.'
+        'The sensor reports setup checks that need attention. Overview lists them.'
       ),
     })
   }

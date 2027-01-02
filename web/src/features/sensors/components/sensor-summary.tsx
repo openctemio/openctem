@@ -171,8 +171,14 @@ export function SensorSummary({
         </p>
         {action && (
           // The text stays on the icon's line; the taller button hangs around it.
-          <span className="flex sm:-my-1.5">
-            <Button variant="outline" size="sm" onClick={action.run}>
+          // It names a sensor, so a long name wraps inside it.
+          <span className="flex max-w-full min-w-0 sm:-my-1.5">
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-auto min-h-8 max-w-full shrink text-start break-words whitespace-normal"
+              onClick={action.run}
+            >
               {action.label}
             </Button>
           </span>

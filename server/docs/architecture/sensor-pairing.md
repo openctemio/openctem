@@ -510,7 +510,7 @@ written, so a refusal creates nothing:
 
 ### Re-pair (the sensor keeps its registration)
 
-RFC-052 §4.6. **Sensors → sensor → Re-pair…** (`sensor-repair-dialog.tsx`):
+RFC-052 §4.6. **Sensors → sensor → Pair again…** (`sensor-repair-dialog.tsx`):
 reason, optional "Revoke the current key now" (key-bound sensors, `sensors:write`
 or `sensors:revoke`; the console lists the keys and revokes the active ones),
 a re-pair code (`Expect` with `RepairSensorID` and `RepairReason`; earlier
