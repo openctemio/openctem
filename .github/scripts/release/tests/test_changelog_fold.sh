@@ -125,4 +125,28 @@ ph="$(sed -n 's/^HEAD=//p' <<<"$out")"
 assert_rc "the tag is still an ancestor" 0 git -C "$w" merge-base --is-ancestor v0.3.0 "$ph"
 
 
+# --- a fragment an earlier, lost follow-up left behind is dropped ----------------
+# Its release folded it into CHANGELOG.md (the cut does), but the follow-up that
+# deletes it never merged. A fragment the changelog lacks is kept.
+git -C "$w" branch -q -D chore/post-release-v0.3.0 2>/dev/null || true
+git -C "$w" rm -q server/changelog.d/bad.md
+printf '\n## v0.1.5 (2026-01-02)\n\n### Added: first thing\n\n- one\n' >>"$w/server/CHANGELOG.md"
+printf '### Added: never folded\n\n- y\n' >"$w/server/changelog.d/n.md"
+git -C "$w" add -A && git -C "$w" commit -q -m "chore: lost follow-up" && git -C "$w" push -q origin develop
+git -C "$w" switch -q main
+git -C "$w" merge -q --no-ff -X theirs -m "chore(release): v0.4.0" develop
+git -C "$w" tag -a v0.4.0 -m v0.4.0
+printf '### Added: after v0.4.0\n\n- z\n' >"$w/server/changelog.d/z.md"
+git -C "$w" push -q origin main --tags
+git -C "$w" switch -q develop
+git -C "$w" add -A && git -C "$w" commit -q -m "feat: z" && git -C "$w" push -q origin develop
+out="$(bash "$POST" --repo "$w" --version v0.4.0 --mode train 2>"$tmp/err")"; rc=$?
+assert_eq "post-release exits 0 ($(cat "$tmp/err"))" 0 "$rc"
+ph="$(sed -n 's/^HEAD=//p' <<<"$out")"
+files="$(git -C "$w" ls-tree --name-only "$ph" server/changelog.d/ | xargs -n1 basename | paste -sd' ' -)"
+assert_not_contains "a fragment already in CHANGELOG.md is gone" "a.md" "$files"
+assert_contains "one the changelog lacks (its fold never landed) is kept" "b.md" "$files"
+assert_contains "one merged after the cut stays" "z.md" "$files"
+assert_contains "its text is still in the changelog" "### Added: first thing" "$(git -C "$w" show "$ph:server/CHANGELOG.md")"
+
 finish

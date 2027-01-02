@@ -28,7 +28,7 @@ Usage:
   changelog.py notes [--labels F]   print the release notes body: the Upgrade
                                     notes block, then the categories
   changelog.py release VERSION [--labels F] [--date YYYY-MM-DD]
-                       [--keep-fragments] [--if-missing]
+                       [--keep-fragments] [--if-missing] [--drop-folded]
                                     fold the fragments into CHANGELOG.md under
                                     "## VERSION (date, default today)" and
                                     delete them. --keep-fragments leaves the
@@ -59,7 +59,7 @@ Removed and Deprecated sections; with --labels it also lists the fragments
 under the operator headings below.
 
 --labels F names a JSON file {"<fragment file>": ["notes:migration", ...]}
-(.github/scripts/release/fragment-labels.sh writes it from the labels of the
+(.github/scripts/release/fragment-labels.py writes it from the labels of the
 pull requests that added the fragments). With it, an "Upgrade notes" block at
 the top of the section lists the fragments under the operator headings below,
 so a reader sees the migrations, destructive migrations, identity changes and
@@ -435,13 +435,29 @@ def cmd_notes(argv: list[str]) -> int:
     return 0
 
 
+def drop_folded() -> None:
+    """Delete the fragments whose every section is in CHANGELOG.md word for word:
+    an earlier release folded them and its develop follow-up never merged. One
+    the changelog lacks, or that was edited since, is kept."""
+    text = CHANGELOG.read_text(encoding="utf-8") + "\n"
+    gone = 0
+    for p in fragments():
+        secs = sections(p.read_text(encoding="utf-8"))
+        if secs and all(cat and body.rstrip() + "\n" in text for cat, body in secs):
+            p.unlink()
+            gone += 1
+    if gone:
+        print(f"dropped {gone} fragment(s) an earlier release had folded")
+
+
 def cmd_release(argv: list[str]) -> int:
     labels, argv = read_labels(argv)
     chosen, argv = select(argv)
     date, argv = pop_option(argv, "--date")
     keep = "--keep-fragments" in argv
     if_missing = "--if-missing" in argv
-    argv = [a for a in argv if a not in ("--keep-fragments", "--if-missing")]
+    drop = "--drop-folded" in argv
+    argv = [a for a in argv if a not in ("--keep-fragments", "--if-missing", "--drop-folded")]
     if date is not None and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date):
         print("--date must be YYYY-MM-DD", file=sys.stderr)
         return 2
@@ -470,6 +486,8 @@ def cmd_release(argv: list[str]) -> int:
             for p in chosen:
                 p.unlink()
         print(f"section for {argv[0]} is already in CHANGELOG.md; removed {0 if keep else len(chosen)} fragment(s)")
+        if drop:
+            drop_folded()
         return 0
     date = date or _dt.date.today().isoformat()
     body = (operator_block(labels, chosen) + assemble(chosen)).rstrip() or "No notable changes."
@@ -481,6 +499,8 @@ def cmd_release(argv: list[str]) -> int:
         for p in chosen:
             p.unlink()
     print(f"folded {len(chosen)} fragment(s) into CHANGELOG.md as {argv[0]}")
+    if drop:
+        drop_folded()
     return 0
 
 

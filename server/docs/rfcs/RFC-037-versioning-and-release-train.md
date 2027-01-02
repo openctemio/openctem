@@ -648,3 +648,36 @@ about it is committed to `develop`.
   instead of a PR (amendment 2026-10-28). The
   chart version lives in `openctemio/helm-charts`, bumped by the PR the publish
   workflow already opens there.
+
+## 15. Operator headings from true sources (2027-01-02)
+
+Problem: the train asked GitHub once per file of `server/changelog.d`, released
+ones included, three times per release. With several hundred files the Plan job
+outran its timeout and the workflow token's hourly API limit. Separately, a pull
+request that joins many branches carries many fragments, and its `notes:` labels
+were copied to all of them, so most headings (`destructive migration` above all)
+were wrong.
+
+Decision (`.github/scripts/release/fragment-labels.py`):
+
+- Only this release's fragments count: those the last release's tree lacks, the
+  rule of `changelog.py --since-previous`. One `git log` pass finds the commit
+  that added each, and GitHub is asked once per distinct commit, four at a time,
+  with retry.
+- A pull request that adds one fragment of the release gives it its labels.
+- A pull request that adds several does not spread them. The fragment is judged
+  by the files of the commit that added it (the rules of `pr-labels.py`), only
+  when that commit adds no other fragment; otherwise it has no heading. A missing
+  heading is acceptable, a wrong one is not.
+- A failed lookup costs that heading only. Since a pull request's size is then
+  unknown, every pull request is treated as joined.
+- A hotfix makes no lookups: its headings come from the picked commits' files.
+- The Plan job writes `fragment-labels.json` once; its preview and summary read
+  it, and the Cut job gets it in the `release-notes` artifact.
+
+A joined pull request gets no labels added by hand, and a hotfix none either.
+
+The develop follow-up also deletes fragments that an earlier release folded and
+whose own follow-up never merged (`changelog.py release --drop-folded`: every
+section of the fragment is in `CHANGELOG.md` word for word). Releases whose
+section never reached `develop` still need the manual fold.

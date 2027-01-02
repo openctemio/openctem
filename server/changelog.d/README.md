@@ -64,7 +64,9 @@ so hotfixes and a late fold never mix releases.
 - Release Publish's develop follow-up pull request (the merge of main back) brings the section to
   develop and deletes the release's fragments in a commit of its own
   (`.github/scripts/release/post-release.sh`: `changelog.py release vX.Y.Z --ref vX.Y.Z
-  --since-previous vX.Y.Z --if-missing`). When the section is missing there (a tag cut before this
+  --since-previous vX.Y.Z --if-missing --drop-folded`). `--drop-folded` also deletes fragments an
+  earlier release folded whose follow-up never merged (only those whose text is in `CHANGELOG.md`
+  word for word). When the section is missing there (a tag cut before this
   existed, or a hotfix whose back-merge kept develop's tree) it is folded then. Without a
   `RELEASE_TOKEN` secret the workflow cannot open that pull request: it pushes the branch and
   opens the issue "Merge vX.Y.Z back into develop (PR not opened)" with the link; open and merge it.
@@ -88,6 +90,22 @@ Removed and Deprecated sections.
 
 A pull request is labelled `notes:migration`, `notes:destructive-migration`, `notes:identity` or
 `notes:api-contract` automatically by the files it changes (`.github/workflows/pr-hygiene.yml`).
-When the release is cut, the fragments of those pull requests are also listed under an
-**Upgrade notes** block, grouped by those headings, ahead of the categories. Write the upgrade
-step in the fragment itself, as before; the block only points readers at it.
+When the release is cut, fragments are also listed under an **Upgrade notes** block, grouped
+by those headings, ahead of the categories. Write the upgrade step in the fragment itself, as
+before; the block only points readers at it.
+
+A heading is given only when it is true for that fragment
+(`.github/scripts/release/fragment-labels.py`, RFC-037 section 15):
+
+- A pull request that adds **one** fragment of the release gives it its `notes:` labels, including
+  labels set by hand.
+- A pull request that adds **several** fragments joins several changes, so its labels are not
+  spread. Each fragment is judged by the files of the commit that added it (the same rules as
+  the labeller), and only when that commit adds no other fragment. Otherwise it has no heading.
+  So commit a fragment together with its change.
+- A hotfix makes no GitHub lookups: a picked commit that adds one fragment is judged by the files
+  the pick brings.
+- A failed lookup leaves that fragment without a heading; every pull request is then treated as
+  joined, because their sizes are unknown.
+
+Release Train computes the headings once and reuses them for the preview, the summary and the cut.

@@ -1107,8 +1107,11 @@ informational; the `Migration Safety` check and the `allow-destructive-migration
 decide whether a destructive migration may merge.
 
 The release train groups the changelog fragments by these labels. The plan job runs
-`.github/scripts/release/fragment-labels.py`, which finds the pull request that added each
-fragment and keeps its `notes:*` labels, and `server/scripts/changelog.py preview --labels FILE`
+`.github/scripts/release/fragment-labels.py` once, for the release's own fragments only: a pull
+request that adds one fragment gives it its `notes:*` labels, and a fragment of a pull request that
+adds several is judged by the files of the commit that added it, or has no heading (rules in
+`server/changelog.d/README.md`, decision in RFC-037 section 15). The cut job reuses the file from
+the `release-notes` artifact. `server/scripts/changelog.py preview --labels FILE`
 prints an **Upgrade notes** block ahead of the categories: the section titles of the fragments
 under "Destructive migrations (read before upgrading)", "Database migrations", "Finding identity
 and fingerprint changes" and "API contract changes". The block also lists
@@ -1119,7 +1122,8 @@ vX.Y.Z`): the GitHub Release prints them under "Changes in vX.Y.Z", and Release 
 follow-up PR folds them into `server/CHANGELOG.md` in a commit of its own (`post-release.sh`;
 the format and the manual command are in `server/changelog.d/README.md`). A fragment whose pull
 request cannot be found is named on stderr and only lacks its heading. The tests are
-`.github/scripts/release/tests/test_release_note_sections.sh`, run by Release Tooling.
+`.github/scripts/release/tests/test_release_note_sections.sh` and `test_fragment_labels.sh`, run
+by Release Tooling.
 
 ### CI image mirror
 
