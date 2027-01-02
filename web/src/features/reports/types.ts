@@ -5,6 +5,8 @@
  *   server/internal/app/module/dashboard.go (ExecutiveSummary)
  */
 
+import type { OpenFigures } from '@/features/dashboard/hooks/use-ctem-dashboard'
+
 export interface Recipient {
   email: string
   name?: string
@@ -69,7 +71,10 @@ export interface ExecutiveSummary {
   period: string
   risk_score_current: number | null
   risk_score_change: number | null
+  /** Work and informational together. Shown only when `open` is missing. */
   findings_total: number
+  /** The open findings block; older API builds omit it. */
+  open?: OpenFigures
   /** Open now minus open when the period began. Null when it cannot be told. */
   open_change?: number | null
   findings_resolved_period: number
