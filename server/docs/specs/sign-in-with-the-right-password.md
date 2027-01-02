@@ -246,9 +246,8 @@ address.
   your typing method and type it again."
 - Space: "This password starts or ends with a space. If you did not mean to type it, remove it."
 - Caps Lock: "Caps Lock is on."
-- Sign-in refusal, added line: "After several failures, sign-in pauses for a while, even with the right password. Wait,
-  use a browser you have signed in with before, or reset your password." Without email the last part is "or ask your
-  administrator for a reset link."
+- Sign-in refusal, added line: "Several failures pause even the right password: wait, use your usual browser, or
+  reset it." Without email the last part is "or ask your administrator for a reset link."
 - After "Forgot password": "If this address has an account, a link is on its way. If you asked a few minutes ago, use the
   link you already have."
 

@@ -138,6 +138,13 @@ pentest finding is visible only to its campaign members. The
 governing policy's `escalation_enabled` decides whether a notification is
 sent; the status and the timeline row are written either way.
 
+## Overdue findings in the app
+
+After the two passes the job tells each person, in the product, how many
+findings they can see are past their deadline: at most one notice a day, with
+or without a notification channel. See
+[overdue-notices](../specs/overdue-notices.md).
+
 ## Held findings and ticket dates
 
 A held finding is not written by the job. When its deadline has passed, the API, the MCP tools and ticket
