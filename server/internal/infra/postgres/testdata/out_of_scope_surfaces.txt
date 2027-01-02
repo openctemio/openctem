@@ -390,6 +390,7 @@ internal/infra/postgres/remediation_task_repository.go:RemediationTaskRepository
 internal/infra/postgres/remediation_task_repository.go:RemediationTaskRepository.ListMembers	task membership: a finding stays a member while its asset is out of scope
 internal/infra/postgres/remediation_task_repository.go:RemediationTaskRepository.PentestFindingIDs	task membership: a finding stays a member while its asset is out of scope
 internal/infra/postgres/remediation_task_repository.go:RemediationTaskRepository.StaleTasksForPlatform	task membership: a finding stays a member while its asset is out of scope
+internal/infra/postgres/remediation_task_repository.go:RemediationTaskRepository.TaskPlaces	task membership: a finding stays a member while its asset is out of scope
 internal/infra/postgres/remediation_task_repository.go:RemediationTaskRepository.regressInTx	task membership: a finding stays a member while its asset is out of scope
 internal/infra/postgres/remediation_task_repository.go:insertFindingTaskActivityInTx	task membership: a finding stays a member while its asset is out of scope
 internal/infra/postgres/remediation_task_repository.go:insertMembersInTx	task membership: a finding stays a member while its asset is out of scope

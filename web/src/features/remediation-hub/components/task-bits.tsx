@@ -203,7 +203,7 @@ export function TaskPlace({ place, className }: { place?: TaskPlaceInfo; classNa
         title={head + dir + file}
       >
         {/* The folders give way first: the repository and the file tell rows apart. */}
-        <span className="min-w-0 truncate">{head}</span>
+        <span className={cn('min-w-0 truncate', file && 'me-1')}>{head}</span>
         {dir && <span className="min-w-0 shrink-[999] truncate">{dir}</span>}
         {file && (
           <span data-slot="task-place-file" className="max-w-full shrink-0 truncate">

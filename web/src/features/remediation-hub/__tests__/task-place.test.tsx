@@ -91,6 +91,14 @@ describe('TaskPlace', () => {
     expect(document.querySelector('[data-slot="task-place-file"]')?.textContent).toBe('token.ts:42')
   })
 
+  // A space at the end of a cut span is not drawn, so the gap after the comma
+  // has to be a margin: without it the row reads "payments-api,src".
+  it('keeps a gap between the repository and its file', () => {
+    render(<TaskPlace place={inCode} />)
+    const [head] = Array.from(line()?.children ?? [])
+    expect(head.className).toContain('me-1')
+  })
+
   // A repository name cut while there is room, or before the folders are, makes
   // rows of different repositories look the same.
   it('cuts the folders before the repository name, and neither while there is room', () => {
