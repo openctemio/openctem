@@ -61,6 +61,6 @@ describe('Campaigns page requests', () => {
       return `${p.get('stage')?.split(',')[0]}:${p.get('per_page')}`
     })
     expect(asked.sort()).toEqual(['closed:1', 'plan:1', 'plan:25', 'work:25'])
-    expect(screen.getByTestId('campaigns-tab-active')).toHaveTextContent('Active0')
+    expect(screen.getByTestId('campaigns-tab-active')).toHaveTextContent(/^Active$/)
   })
 })
