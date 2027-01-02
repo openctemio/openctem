@@ -1,7 +1,7 @@
 import type { Sensor } from '@/lib/api/sensor-types'
 import type { ScanZone } from '@/lib/api/scan-zone-types'
 
-import { sensorState, stateTakesJobs, type FleetThresholds } from './sensor-state'
+import { canTakeJobs, type FleetThresholds } from './sensor-state'
 
 /** One scan zone of the sensors being paused and who else scans it. */
 export interface ZoneCover {
@@ -11,7 +11,8 @@ export interface ZoneCover {
 
 /**
  * Who scans instead while `pausing` are paused: for each of their zones, the
- * names of the zone's other sensors that take jobs now.
+ * names of the zone's other sensors that can scan now (the API's answer; an
+ * older API sends none).
  */
 export function pauseCover(
   pausing: readonly Pick<Sensor, 'id'>[],
@@ -26,7 +27,7 @@ export function pauseCover(
       !ids.has(s.id) &&
       s.status === 'active' &&
       !s.paused_at &&
-      stateTakesJobs(sensorState(s, now, thresholds))
+      (s.can_scan ?? canTakeJobs(s, now, thresholds))
   )
   return zones
     .filter((z) => z.sensor_ids.some((id) => ids.has(id)))

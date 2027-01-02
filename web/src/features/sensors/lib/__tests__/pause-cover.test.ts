@@ -31,6 +31,13 @@ describe('pauseCover', () => {
     expect(pauseCover([fleet[0]], fleet, zones, NOW)).toEqual([{ zone: 'Hanoi', others: [] }])
   })
 
+  it('does not count a sensor the server says cannot scan', () => {
+    const fleet = [sensor('a'), sensor('old', { can_scan: false })]
+    expect(pauseCover([fleet[0]], fleet, [zone('Hanoi', 'a', 'old')], NOW)).toEqual([
+      { zone: 'Hanoi', others: [] },
+    ])
+  })
+
   it('does not count another sensor of the same selection', () => {
     const fleet = [sensor('a'), sensor('b')]
     expect(pauseCover(fleet, fleet, [zone('Hanoi', 'a', 'b')], NOW)).toEqual([
