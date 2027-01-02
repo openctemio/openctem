@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -236,16 +237,41 @@ func taskClientCond(ctx context.Context) string {
 	return clientTaskSQL("t.id", "t.tenant_id", "'"+v.UserID.String()+"'::uuid")
 }
 
-// taskListWhere builds the WHERE clause of a task list. visible is the
-// pentest visibility condition over the member finding alias "sf" ("" or
-// "TRUE" for none). client is the condition that the reader sees the task as a
+// seenMembersSQL is the common table "seen": the member rows of the tenant's
+// tasks ($1) whose finding the reader may see (memberFindingCond), active or
+// held by a canceled task. A list statement reads it once, so the access
+// condition is checked once per member row and not once per task and member.
+// "" for a reader who sees every finding.
+func seenMembersSQL(scope *shared.DataScope, visible string, args []any) (string, []any) {
+	if scope == nil && (visible == "" || visible == sqlTrue) {
+		return "", args
+	}
+	cond, args := memberFindingCond(scope, visible, args)
+	return `seen (tenant_id, task_id, finding_id, role, left_at) AS MATERIALIZED (
+			SELECT sm.tenant_id, sm.task_id, sm.finding_id, sm.role, sm.left_at
+			FROM remediation_task_members sm
+			JOIN findings sf ON sf.id = sm.finding_id AND sf.tenant_id = sm.tenant_id
+			WHERE sm.tenant_id = $1 AND (sm.left_at IS NULL OR (` + canceledHeldSQL("sm") + `)) AND ` + cond + `)`, args
+}
+
+// taskListWhere builds the WHERE clause of a task list and the common table
+// it reads ("" or seenMembersSQL, to be named in the statement's WITH).
+// visible is the pentest visibility condition over the member finding alias
+// "sf" with the tenant in $1 ("" or "TRUE" for none). client is the condition that the reader sees the task as a
 // pentest campaign's client (taskClientCond): the via filter leaves those out.
-func taskListWhere(tenantID shared.ID, f remediation.TaskFilter, visible, client string) (string, []any) {
+func taskListWhere(tenantID shared.ID, f remediation.TaskFilter, visible, client string) (seen, where string, _ []any) {
 	args := []any{tenantID.String()}
 	conds := []string{"t.tenant_id = $1"}
 	next := func(v any) string {
 		args = append(args, v)
 		return fmt.Sprintf("$%d", len(args))
+	}
+	// members is where the conditions below read the member rows: every row,
+	// or the ones the reader may see.
+	seen, args = seenMembersSQL(f.Scope, visible, args)
+	members := "remediation_task_members"
+	if seen != "" {
+		members = "seen"
 	}
 	if len(f.States) > 0 {
 		ss := make([]string, len(f.States))
@@ -307,15 +333,18 @@ func taskListWhere(tenantID shared.ID, f remediation.TaskFilter, visible, client
 	}
 	if len(f.Sources) > 0 {
 		p := next(pq.StringArray(f.Sources))
-		cond, scoped := memberFindingCond(f.Scope, visible, args)
-		args = scoped
-		conds = append(conds, "t.id IN (SELECT sm.task_id FROM remediation_task_members sm "+
-			"JOIN findings sf ON sf.id = sm.finding_id AND sf.tenant_id = sm.tenant_id "+
-			"WHERE sm.tenant_id = $1 AND sm.left_at IS NULL AND sf.source = ANY("+p+"::text[]) AND "+cond+")")
+		in := "t.id IN (SELECT sm.task_id FROM " + members + " sm " +
+			"JOIN findings sf ON sf.id = sm.finding_id AND sf.tenant_id = sm.tenant_id " +
+			"WHERE sm.tenant_id = $1 AND sm.left_at IS NULL AND sf.source = ANY(" + p + "::text[]))"
+		if seen != "" {
+			// IS TRUE keeps the set from being joined: it is built once.
+			in = "(" + in + ") IS TRUE"
+		}
+		conds = append(conds, in)
 	}
 	if f.Overdue {
 		var cond string
-		cond, args = overdueCond(f.Scope, visible, args)
+		cond, args = overdueCond(seen != "", args)
 		conds = append(conds, cond)
 	}
 	if s := strings.TrimSpace(f.Search); s != "" {
@@ -323,15 +352,12 @@ func taskListWhere(tenantID shared.ID, f remediation.TaskFilter, visible, client
 		match := "t.title ILIKE " + p + " OR a.title ILIKE " + p
 		if f.SearchPlaces {
 			// Each arm of the union reads its own trigram index.
-			cond, scoped := memberFindingCond(f.Scope, visible, args)
-			args = scoped
 			match += " OR t.id IN (SELECT sm.task_id FROM (" +
 				"SELECT id FROM findings WHERE tenant_id = $1 AND file_path ILIKE " + p +
 				" UNION SELECT id FROM findings WHERE tenant_id = $1 AND cve_id ILIKE " + p +
 				" UNION SELECT pf.id FROM assets pa JOIN findings pf ON pf.asset_id = pa.id AND pf.tenant_id = pa.tenant_id" +
 				" WHERE pa.tenant_id = $1 AND pa.name ILIKE " + p + ") hit" +
-				" JOIN remediation_task_members sm ON sm.finding_id = hit.id AND sm.tenant_id = $1 AND sm.left_at IS NULL" +
-				" JOIN findings sf ON sf.id = hit.id AND sf.tenant_id = $1 WHERE " + cond + ")"
+				" JOIN " + members + " sm ON sm.finding_id = hit.id AND sm.tenant_id = $1 AND sm.left_at IS NULL)"
 		}
 		conds = append(conds, "("+match+")")
 	}
@@ -341,20 +367,22 @@ func taskListWhere(tenantID shared.ID, f remediation.TaskFilter, visible, client
 			" OR t.id IN (SELECT ve.task_id FROM remediation_task_events ve WHERE ve.tenant_id = $1 AND "+vialabel.MatchSQL("ve.via_id", "$1", p)+"))",
 			"NOT "+client)
 	}
-	vis, args := taskVisibleCond(f.Scope, visible, args)
-	if vis != sqlTrue {
-		conds = append(conds, vis)
+	if seen != "" {
+		// taskVisibleCond over the rows already checked: a held row is the
+		// only kind in "seen" that has left.
+		conds = append(conds, "((t.id IN (SELECT sm.task_id FROM seen sm WHERE sm.left_at IS NULL)) IS TRUE"+
+			" OR (t.state = 'canceled' AND t.id IN (SELECT sm.task_id FROM seen sm WHERE sm.left_at IS NOT NULL)))")
 	}
-	return strings.Join(conds, " AND "), args
+	return seen, strings.Join(conds, " AND "), args
 }
 
 // taskVisibleCond is the condition that the reader sees task t: through a
 // member in their data scope (taskViewScopeCond) that passes the pentest
 // member rule (visible, over the member finding alias "sf"; "" or "TRUE" for
 // none). A canceled task is seen through the findings it held. "TRUE" when
-// neither applies. It is the one definition of a visible task: the task list
-// (taskListWhere) and the campaign summaries (Summaries) both use it, so a
-// headline count equals the total of the list it opens.
+// neither applies. The campaign summaries (Summaries) use it; the task list
+// (taskListWhere) applies the same rule over seenMembersSQL, so a headline
+// count equals the total of the list it opens.
 func taskVisibleCond(scope *shared.DataScope, visible string, args []any) (string, []any) {
 	if scope == nil && (visible == "" || visible == sqlTrue) {
 		return sqlTrue, args
@@ -385,30 +413,31 @@ func memberFindingCond(scope *shared.DataScope, visible string, args []any) (str
 }
 
 // overdueCond is "task t is past its deadline" as the reader sees it. The
-// stored deadline covers every member, so a reader who may not see them all,
-// or a task holding a finding of an out-of-scope asset, is answered from the
-// findings that count (and the task's own and campaign deadlines), like the
-// deadline the urgency order uses.
-func overdueCond(scope *shared.DataScope, visible string, args []any) (string, []any) {
+// stored deadline covers every member, so a reader who may not see them all
+// (restricted: "seen" holds their rows), or a task holding a finding of an
+// out-of-scope asset, is answered from the findings that count (and the task's
+// own and campaign deadlines), like the deadline the urgency order uses.
+func overdueCond(restricted bool, args []any) (string, []any) {
 	const stored = "t.deadline IS NOT NULL AND t.deadline < NOW()"
+	args = append(args, closedStatusArray())
+	closed := fmt.Sprintf("$%d", len(args))
+	late := "sm.tenant_id = $1 AND sm.left_at IS NULL AND sm.role = 'primary'" +
+		" AND sf.status <> ALL(" + closed + "::text[]) AND sf.sla_deadline < NOW() AND NOT sf.asset_out_of_scope"
+	const join = " sm JOIN findings sf ON sf.id = sm.finding_id AND sf.tenant_id = sm.tenant_id WHERE "
 	// everyFinding is the stored figure being right for this reader: they see
 	// every finding and the task holds none of an out-of-scope asset ($1 is
 	// the tenant).
 	everyFinding := sqlFalse
-	if scope == nil && (visible == "" || visible == sqlTrue) {
+	member := "EXISTS (SELECT 1 FROM remediation_task_members" + join + "sm.task_id = t.id AND " + late + ")"
+	if restricted {
+		member = "t.id IN (SELECT sm.task_id FROM seen" + join + late + ")"
+	} else {
 		everyFinding = "NOT EXISTS (SELECT 1 FROM remediation_task_members om" +
 			" JOIN findings oos ON oos.id = om.finding_id AND oos.tenant_id = om.tenant_id" +
 			" WHERE oos.tenant_id = $1 AND oos.asset_out_of_scope AND om.task_id = t.id AND om.left_at IS NULL)"
 	}
-	cond, args := memberFindingCond(scope, visible, args)
-	args = append(args, closedStatusArray())
-	closed := fmt.Sprintf("$%d", len(args))
 	return stored + " AND (t.deadline_source = '" + string(remediation.DeadlineSourceCampaign) + "' OR t.manual_deadline < NOW()" +
-		" OR " + everyFinding +
-		" OR EXISTS (SELECT 1 FROM remediation_task_members sm" +
-		" JOIN findings sf ON sf.id = sm.finding_id AND sf.tenant_id = sm.tenant_id" +
-		" WHERE sm.tenant_id = t.tenant_id AND sm.task_id = t.id AND sm.left_at IS NULL AND sm.role = 'primary'" +
-		" AND sf.status <> ALL(" + closed + "::text[]) AND sf.sla_deadline < NOW() AND NOT sf.asset_out_of_scope AND " + cond + "))", args
+		" OR " + everyFinding + " OR " + member + ")", args
 }
 
 func taskOrderBy(s remediation.TaskSort) string {
@@ -424,11 +453,20 @@ func taskOrderBy(s remediation.TaskSort) string {
 	}
 }
 
+// withSQL is the WITH clause of the common tables that are not "".
+func withSQL(tables ...string) string {
+	tables = slices.DeleteFunc(tables, func(t string) bool { return t == "" })
+	if len(tables) == 0 {
+		return ""
+	}
+	return "WITH " + strings.Join(tables, ", ") + " "
+}
+
 // CountTasks counts what ListTasks lists for the same filter (its total).
 func (r *RemediationTaskRepository) CountTasks(ctx context.Context, tenantID shared.ID, f remediation.TaskFilter) (int64, error) {
-	where, args := taskListWhere(tenantID, f, pentestVisibilityCond(ctx, "sf", "t.tenant_id"), taskClientCond(ctx))
+	seen, where, args := taskListWhere(tenantID, f, pentestVisibilityCond(ctx, "sf", "$1"), taskClientCond(ctx))
 	var total int64
-	if err := r.db.QueryRowContext(ctx, `SELECT COUNT(*)`+taskFrom+` WHERE `+where, args...).Scan(&total); err != nil {
+	if err := r.db.QueryRowContext(ctx, withSQL(seen)+`SELECT COUNT(*)`+taskFrom+` WHERE `+where, args...).Scan(&total); err != nil {
 		return 0, fmt.Errorf("count remediation tasks: %w", err)
 	}
 	return total, nil
@@ -447,8 +485,8 @@ func (r *RemediationTaskRepository) ListTasks(ctx context.Context, tenantID shar
 		}
 		return pagination.NewResult(out, total, page), nil
 	}
-	where, args := taskListWhere(tenantID, f, pentestVisibilityCond(ctx, "sf", "t.tenant_id"), taskClientCond(ctx))
-	q := `SELECT ` + taskSelectCols + taskFrom + ` WHERE ` + where + ` ORDER BY ` + taskOrderBy(f.Sort) +
+	seen, where, args := taskListWhere(tenantID, f, pentestVisibilityCond(ctx, "sf", "$1"), taskClientCond(ctx))
+	q := withSQL(seen) + `SELECT ` + taskSelectCols + taskFrom + ` WHERE ` + where + ` ORDER BY ` + taskOrderBy(f.Sort) +
 		fmt.Sprintf(` LIMIT %d OFFSET %d`, page.Limit(), page.Offset())
 	rows, err := r.db.QueryContext(ctx, q, args...)
 	if err != nil {
