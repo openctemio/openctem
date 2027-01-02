@@ -1,7 +1,8 @@
 /**
  * The edit-sensor form: what an administrator can change on a sensor and the
  * PUT /api/v1/sensors/{id} body it becomes. The update API accepts name,
- * description, status, capabilities and max_concurrent_jobs. Capabilities
+ * description, status, capabilities and max_concurrent_jobs. The form does
+ * not send status: stopping a sensor is Pause or Remove. Capabilities
  * and the job count are limits that narrow what the sensor reports (api
  * RFC-029 §4.3.1). The tools are the ones the sensor reports; the sensor
  * grant narrows them. Execution mode is not accepted by the update API; it
@@ -15,8 +16,6 @@ import type { Tr } from './format'
 export interface SensorEditDraft {
   name: string
   description: string
-  /** Active (true) or disabled (false). Revoking is a separate action. */
-  enabled: boolean
   /** The concurrency limit as typed. */
   maxJobs: string
   /** The scan zones the sensor belongs to (sorted). */
@@ -34,13 +33,12 @@ export function reportedToolNames(sensor: Pick<Sensor, 'reported'>): string[] | 
 
 /** The form's starting values for a sensor and the zones it is in. */
 export function sensorEditDraft(
-  sensor: Pick<Sensor, 'name' | 'description' | 'status' | 'max_concurrent_jobs'>,
+  sensor: Pick<Sensor, 'name' | 'description' | 'max_concurrent_jobs'>,
   zoneIds: string[] = []
 ): SensorEditDraft {
   return {
     name: sensor.name,
     description: sensor.description ?? '',
-    enabled: sensor.status === 'active',
     maxJobs: sensor.max_concurrent_jobs ? String(sensor.max_concurrent_jobs) : '',
     zoneIds: [...zoneIds].sort(),
   }
@@ -82,7 +80,6 @@ export function isSensorEditDirty(draft: SensorEditDraft, initial: SensorEditDra
   return (
     draft.name !== initial.name ||
     draft.description !== initial.description ||
-    draft.enabled !== initial.enabled ||
     draft.maxJobs !== initial.maxJobs ||
     !sameList(draft.zoneIds, initial.zoneIds)
   )
@@ -97,7 +94,6 @@ export function sensorUpdateBody(
   const name = draft.name.trim()
   if (name !== initial.name) body.name = name
   if (draft.description !== initial.description) body.description = draft.description.trim()
-  if (draft.enabled !== initial.enabled) body.status = draft.enabled ? 'active' : 'disabled'
   if (draft.maxJobs !== initial.maxJobs) body.max_concurrent_jobs = Number(draft.maxJobs)
   return body
 }

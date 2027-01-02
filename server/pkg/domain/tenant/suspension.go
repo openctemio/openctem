@@ -92,3 +92,9 @@ type Suspension struct {
 	By     *shared.ID
 	Reason string
 }
+
+// OrganizationState is an organization's name and platform-level state.
+type OrganizationState struct {
+	Name   string
+	Status OrganizationStatus
+}

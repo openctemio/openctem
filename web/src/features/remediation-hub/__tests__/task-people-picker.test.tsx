@@ -59,7 +59,7 @@ function setup(perms: string[]) {
 }
 
 const openPicker = (user: ReturnType<typeof userEvent.setup>) =>
-  user.click(screen.getByRole('combobox', { name: 'Owner' }))
+  user.click(screen.getByRole('combobox', { name: 'Assignee' }))
 const save = () => screen.getByRole('button', { name: 'Save' })
 const confirmTick = () => screen.queryByRole('checkbox', { name: /Confirm them too/ })
 

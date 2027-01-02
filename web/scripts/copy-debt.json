@@ -117,7 +117,7 @@
     "auditline": 6,
     "failedTo": 2,
     "jargon": 2,
-    "length": 95,
+    "length": 94,
     "notjust": 2,
     "restates": 1,
     "sentences": 153,
@@ -201,7 +201,7 @@
   },
   "findings": {
     "auditline": 3,
-    "emdash": 7,
+    "emdash": 6,
     "failedTo": 24,
     "jargon": 1,
     "length": 59,
@@ -487,9 +487,9 @@
     "sentences": 3
   },
   "validation": {
-    "length": 4,
+    "length": 3,
     "restates": 1,
-    "sentences": 3,
+    "sentences": 2,
     "threedots": 1
   },
   "vulnPage": {

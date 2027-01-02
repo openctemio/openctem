@@ -152,11 +152,9 @@ const NO_ZONES: Pick<ScanZone, 'id' | 'name' | 'sensor_ids'>[] = []
 export function SensorTable({
   sensors,
   onViewSensor,
-  onEditSensor,
   onActivateSensor,
   onDeactivateSensor,
   onDeleteSensor,
-  onRegenerateKey,
   onRevokeSensor,
   bulk,
   selectMode,
@@ -182,22 +180,12 @@ export function SensorTable({
   const handlers = useMemo<SensorRowHandlers>(
     () => ({
       onViewSensor,
-      onEditSensor,
       onActivateSensor,
       onDeactivateSensor,
       onDeleteSensor,
-      onRegenerateKey,
       onRevokeSensor,
     }),
-    [
-      onViewSensor,
-      onEditSensor,
-      onActivateSensor,
-      onDeactivateSensor,
-      onDeleteSensor,
-      onRegenerateKey,
-      onRevokeSensor,
-    ]
+    [onViewSensor, onActivateSensor, onDeactivateSensor, onDeleteSensor, onRevokeSensor]
   )
   const columns = useMemo<ColumnDef<Sensor>[]>(
     () => [

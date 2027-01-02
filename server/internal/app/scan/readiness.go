@@ -58,6 +58,7 @@ const (
 // Step readiness reason codes (StepReadiness.Code).
 const (
 	ReasonSensorOffline    = "sensor_offline"
+	ReasonSensorPaused     = "sensor_paused"
 	ReasonNoSensorYet      = "no_sensor_yet"
 	ReasonCIOnly           = "ci_only"
 	ReasonNoTool           = "no_tool"
@@ -71,6 +72,11 @@ const (
 // organization have but none may run (their grant or local policy). The tool
 // availability answer calls it no_sensor with excluded sensors.
 const ToolNotAllowed sensordom.ToolStatus = "not_allowed"
+
+// ToolSensorPaused is the status readiness reads for a tool whose sensors of
+// the organization are all paused. The tool availability answer calls it
+// offline_only with paused sensors.
+const ToolSensorPaused sensordom.ToolStatus = "paused"
 
 // ciCapabilities run in the CI images (openctemio/ci): code analysis on a
 // repository checkout.
@@ -225,7 +231,7 @@ func (snap readinessSnapshot) toolState(name string, status sensordom.ToolStatus
 		switch status {
 		case sensordom.ToolReady, sensordom.ToolOutdated:
 			state = ReadinessReady
-		case sensordom.ToolOfflineOnly:
+		case sensordom.ToolOfflineOnly, ToolSensorPaused:
 			state = ReadinessWaiting
 		}
 	}
@@ -270,7 +276,7 @@ func (s *Service) stepReadiness(ctx context.Context, tenantID shared.ID, step *s
 	}
 
 	best := ""
-	var disabled, notInstalled, missing, noSensorYet, notAllowed []string
+	var disabled, notInstalled, missing, noSensorYet, notAllowed, paused []string
 	for _, name := range candidates {
 		status, inCatalog := snap.statuses[name]
 		if !inCatalog {
@@ -288,6 +294,10 @@ func (s *Service) stepReadiness(ctx context.Context, tenantID shared.ID, step *s
 			sr.Tool = name
 		case state == ReadinessWaiting && best == "":
 			best = ReadinessWaiting
+		}
+		switch {
+		case status == ToolSensorPaused && useTenant:
+			paused = append(paused, name)
 		case state == "":
 			missing = append(missing, name)
 			// An enabled tool that no sensor of the organization has
@@ -307,6 +317,10 @@ func (s *Service) stepReadiness(ctx context.Context, tenantID shared.ID, step *s
 	switch {
 	case best == ReadinessReady:
 		sr.State = ReadinessReady
+	case best == ReadinessWaiting && len(paused) > 0:
+		sr.State, sr.Code, sr.Tools = ReadinessWaiting, ReasonSensorPaused, paused
+		sr.Reason = fmt.Sprintf("The sensor that can run %s is paused", what)
+		sr.Fix = "Resume the sensor, or wait for its pause to end"
 	case best == ReadinessWaiting:
 		sr.State, sr.Code, sr.Tools = ReadinessWaiting, ReasonSensorOffline, candidates
 		sr.Reason = fmt.Sprintf("No sensor that can run %s is online now", what)

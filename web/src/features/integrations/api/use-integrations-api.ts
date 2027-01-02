@@ -416,8 +416,7 @@ export function useSecurityIntegrationsApi(enabled = true) {
 }
 
 /** Why "This platform" cannot be chosen for a Tenable.sc connector. */
-export type TenableScPlatformReason =
-  'not_installed' | 'not_enrolled' | 'offline' | 'several_organizations'
+export type TenableScPlatformReason = 'not_installed' | 'not_enrolled' | 'offline' | 'not_offered'
 
 /** GET /integrations/tenable-sc/placement: where a Tenable.sc connector may run. */
 export interface TenableScPlacement {

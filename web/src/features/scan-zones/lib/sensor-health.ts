@@ -13,8 +13,12 @@ import {
  * The API also requires an unexpired key and a daemon/worker mode, and is
  * the authority on routing.
  */
-export function isSensorHealthy(sensor: Pick<Sensor, 'status' | 'health'>): boolean {
-  return sensor.status === 'active' && (sensor.health === 'online' || sensor.health === 'late')
+export function isSensorHealthy(sensor: Pick<Sensor, 'status' | 'health' | 'paused_at'>): boolean {
+  return (
+    sensor.status === 'active' &&
+    !sensor.paused_at &&
+    (sensor.health === 'online' || sensor.health === 'late')
+  )
 }
 
 /** The fields the shared state ladder reads; callers that lack some leave them out. */
@@ -22,7 +26,13 @@ export type ZoneSensorStateInput = Pick<Sensor, 'status' | 'health'> &
   Partial<
     Pick<
       Sensor,
-      'last_seen_at' | 'state' | 'type' | 'execution_mode' | 'health_reasons' | 'outbox_warning'
+      | 'last_seen_at'
+      | 'state'
+      | 'type'
+      | 'execution_mode'
+      | 'health_reasons'
+      | 'outbox_warning'
+      | 'paused_at'
     >
   >
 

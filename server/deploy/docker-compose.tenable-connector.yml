@@ -12,10 +12,12 @@
 # only), opens no port, and idles in a few MB of memory. Leave it out with
 # ./install.sh --no-tenable-connector.
 #
-# - It is an organization sensor of the installation's one organization. An
-#   installation with more than one organization never uses it: the console
-#   does not offer "This platform" there and the API refuses it; each
-#   organization connects Tenable.sc through a connector of its own.
+# - It is an organization sensor of one organization: the one the platform
+#   owner chooses in the admin console (platform sensors). An installation with
+#   one organization names it by itself. Every other organization is refused
+#   and connects Tenable.sc through a connector of its own.
+# - Changing the choice: the old connector is revoked at once; run
+#   ./tenable-connector.sh to enroll it again for the chosen organization.
 # - Enrollment: setup.sh writes a single-use token into .env
 #   (TENABLE_CONNECTOR_ENROLLMENT_TOKEN, octe_ and 49 letters or digits).
 #   tenable-connector-enrollment registers its keyed hash once the
@@ -34,8 +36,8 @@
 #   organization's Tenable.sc.
 # - Refused addresses (TENABLE_SC_DENY_RANGES): the stack's own networks
 #   (OPENCTEM_NET_PREFIX.0/24 and the connector's) and
-#   TENABLE_CONNECTOR_DENY_EXTRA (comma-separated ranges or addresses, for
-#   example the host's own address). A Tenable.sc address an organization
+#   TENABLE_CONNECTOR_DENY_EXTRA (comma-separated ranges or addresses;
+#   setup.sh writes the host's addresses and local Docker networks there). A Tenable.sc address an organization
 #   enters that resolves into one of them is refused before any connection;
 #   loopback, link-local, metadata and the like are always refused.
 # - TLS: like the bundled sensor, it trusts the gateway's internal CA

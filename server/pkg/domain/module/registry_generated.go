@@ -314,7 +314,7 @@ var Registry = []Definition{
 		Core:       true,
 		UserFacing: true,
 		Permission: "settings:sla:read",
-		Jobs:       []string{"SLAEscalationController"},
+		Jobs:       []string{"SLAEscalationController", "ControlLoweringController"},
 	},
 	{
 		ID: ModulePriorityRules, Slug: "priority-rules", Name: "Priority Rules",
@@ -463,7 +463,7 @@ var Registry = []Definition{
 		Category:    "settings", DisplayOrder: 61, Release: ReleaseStatusReleased,
 		Core:       true,
 		Permission: "sensors:read",
-		Jobs:       []string{"SensorHealthController", "SensorLegacyKeysController", "SensorEventRetentionController", "HeartbeatHistoryRetentionController", "ProxyPoolReachNoticeController"},
+		Jobs:       []string{"SensorHealthController", "SensorLegacyKeysController", "SensorEventRetentionController", "HeartbeatHistoryRetentionController", "ProxyPoolReachNoticeController", "SensorPauseExpiryController"},
 	},
 	{
 		ID: ModuleTeam, Slug: "team", Name: "Team",

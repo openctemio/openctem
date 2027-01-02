@@ -1032,7 +1032,8 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		Workflow: handler.NewWorkflowHandler(svc.Workflow, v, log),
 
 		// SLA Policies
-		SLA: handler.NewSLAHandler(svc.SLA, v, log),
+		SLA:             handler.NewSLAHandler(svc.SLA, v, log),
+		ControlLowering: newControlLoweringHandler(svc, log),
 
 		// Pentest Campaign Management
 		Pentest: func() *handler.PentestHandler {
@@ -3001,4 +3002,15 @@ func confirmedRepositories(cfg *config.Config, db *postgres.DB, repos *Repositor
 		Connections: repos.IntegrationSCMExt, Apps: repos.SCMApp, Pipelines: repos.CIRun,
 		Scope: svc.Scope, Roots: postgres.NewVerifiedDomainNameRepository(db), Visible: svc.DataScope, AppHost: app,
 	})
+}
+
+// newControlLoweringHandler serves the notice period of compensating
+// controls, or nothing without the service.
+func newControlLoweringHandler(svc *Services, log *logger.Logger) *handler.ControlLoweringHandler {
+	if svc.ControlLowering == nil {
+		return nil
+	}
+	h := handler.NewControlLoweringHandler(svc.ControlLowering, log)
+	h.SetAuditService(svc.Audit)
+	return h
 }

@@ -1,4 +1,4 @@
-import { Undo2, User } from 'lucide-react'
+import { Pause, Play, Undo2, User } from 'lucide-react'
 import { describe, expect, it } from 'vitest'
 
 import { en, vi } from '@/lib/i18n/dictionaries'
@@ -43,6 +43,13 @@ describe('describeSensorActivity: audit rows', () => {
     const tr: Translate = (key, fallback = '') => (vi as Record<string, string>)[key] ?? fallback
     const v = describeSensorActivity(auditItem('sensor.commands_released'), tr, 'vi')
     expect(v.title).toBe((vi as Record<string, string>)['sensors.activity.audit.commands_released'])
+  })
+
+  it('labels a pause and a resume', () => {
+    const paused = describeSensorActivity(auditItem('sensor.paused'), t, 'en')
+    expect([paused.title, paused.icon]).toEqual(['Sensor paused', Pause])
+    const resumed = describeSensorActivity(auditItem('sensor.resumed'), t, 'en')
+    expect([resumed.title, resumed.icon]).toEqual(['Sensor resumed', Play])
   })
 
   it('falls back to a generic icon for an action without one', () => {

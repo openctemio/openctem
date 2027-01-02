@@ -24,7 +24,7 @@ import type { ApiResponse } from '@/lib/api/generated'
 export interface ScoringChangeMarker {
   date: string
   kind: 'asset_risk' | 'finding_priority'
-  source: 'platform_model' | 'risk_settings' | 'priority_rules' | 'sla_policy'
+  source: 'platform_model' | 'risk_settings' | 'priority_rules' | 'sla_policy' | 'control_rule'
   summary: string
 }
 

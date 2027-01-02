@@ -5,6 +5,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useTranslation } from '@/context/i18n-provider'
 import { cn } from '@/lib/utils'
 import { slaCountdown, slaCountdownText } from '../lib/sla'
+import { useNow } from '@/hooks/use-now'
+import { useOrgTimeZone } from '../lib/org-time-zone'
 import { SlaStatusBadge } from './sla-status-badge'
 import { slaStateClass } from '@/lib/sla-colors'
 import { SLA_STATUS_LABELS, type SLAStatus } from '@/features/repositories/types/repository.types'
@@ -35,6 +37,8 @@ export function SlaDueChip({
   className?: string
 }) {
   const { t } = useTranslation()
+  const timeZone = useOrgTimeZone()
+  const now = useNow(60_000)
   if (!status || status === 'not_applicable') {
     return (
       <span className="text-sm text-muted-foreground">{t('findings.slaDue.none', 'No SLA')}</span>
@@ -42,7 +46,7 @@ export function SlaDueChip({
   }
   const key = (SLA_STATUS_LABELS[status as SLAStatus] ? status : 'not_applicable') as SLAStatus
   const stateWord = t(`findings.sla.${key}`, SLA_STATUS_LABELS[key])
-  const c = slaCountdown(deadline)
+  const c = slaCountdown(deadline, now, timeZone)
   const countdown = c ? slaCountdownText(c, t) : null
   // Late by the clock even before the server's state catches up.
   const tone = c?.overdue && status === 'on_track' ? 'overdue' : status

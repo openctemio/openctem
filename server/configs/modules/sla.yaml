@@ -11,3 +11,4 @@
   permission: "settings:sla:read"
   jobs:
     - SLAEscalationController
+    - ControlLoweringController

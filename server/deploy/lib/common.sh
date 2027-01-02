@@ -276,3 +276,14 @@ image_has_digest() {
 	docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$1" 2>/dev/null |
 		grep -x "${1%:*}@$2" >/dev/null # not -q: closing the pipe early would read as "no match" (pipefail)
 }
+
+# host_deny_ranges: this host's own addresses and the local Docker networks,
+# comma-separated: what the bundled Tenable.sc connector must not reach.
+host_deny_ranges() {
+	{
+		if command -v ip >/dev/null 2>&1; then
+			ip -o addr show scope global 2>/dev/null | awk '{print $4}' | sed 's|/.*$||'
+		fi
+		docker network ls -q 2>/dev/null | xargs -r docker network inspect --format '{{range .IPAM.Config}}{{.Subnet}} {{end}}' 2>/dev/null | tr ' ' '\n'
+	} | grep -E '^[0-9a-fA-F:.]+(/[0-9]{1,3})?$' | LC_ALL=C sort -u | paste -sd, - || true
+}

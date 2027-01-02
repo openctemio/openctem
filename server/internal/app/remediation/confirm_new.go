@@ -51,7 +51,7 @@ func (s *TaskService) ConfirmNew(ctx context.Context, tenantID, taskID shared.ID
 	// Over the bulk limit nothing is confirmed, and the answer says so.
 	if s.guard != nil && s.guard.CheckBulk(ctx, tenantID, len(strs), false) != nil {
 		out.NotConfirmed["bulk_limit"] = len(strs)
-		return out, nil
+		return out, nil //nolint:nilerr // over the limit is an answer, not a failure
 	}
 	res, err := s.claimer.BulkUpdateFindingsStatus(ctx, tenantID.String(), finding.BulkUpdateStatusInput{
 		FindingIDs: strs, Status: string(vulnerability.FindingStatusConfirmed), ActorID: actor.String(),

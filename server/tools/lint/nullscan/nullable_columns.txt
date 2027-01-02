@@ -2231,6 +2231,10 @@ sensors.network_rx_mbps
 sensors.network_tx_mbps
 sensors.outbox_reported_at
 sensors.outbox_stats
+sensors.pause_reason
+sensors.paused_at
+sensors.paused_by
+sensors.paused_until
 sensors.position
 sensors.process_started_at
 sensors.protocol_binding
@@ -2252,6 +2256,8 @@ sensors.reported_queue
 sensors.reported_resources
 sensors.reported_tool_names
 sensors.reported_tools
+sensors.revoked_at
+sensors.revoked_by
 sensors.sdk_name
 sensors.sdk_version
 sensors.sensor_build_time
@@ -2455,6 +2461,10 @@ tenant_wordlists.created_by
 tenant_wordlists.updated_by
 tenants.active_since
 tenants.ci_builtin_enforce
+tenants.control_lowering_applied_at
+tenants.control_lowering_ends_at
+tenants.control_lowering_noticed_at
+tenants.control_lowering_reminded_at
 tenants.created_by
 tenants.deletion_due_at
 tenants.deletion_requested_at

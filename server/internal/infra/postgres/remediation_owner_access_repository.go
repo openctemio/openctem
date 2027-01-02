@@ -128,6 +128,31 @@ func (r *RemediationOwnerAccessRepository) SearchOwnerUsers(ctx context.Context,
 	return out, rows.Err()
 }
 
+// OwnerUsersByName returns active members of the tenant whose whole stored name
+// is name. It is an equality, so a part of a name stored as an address finds
+// nobody, and the e-mail column is not read.
+func (r *RemediationOwnerAccessRepository) OwnerUsersByName(ctx context.Context, tenantID shared.ID, name string, limit int) ([]remediation.OwnerUser, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT u.id, u.name
+		FROM tenant_members m JOIN users u ON u.id = m.user_id
+		WHERE m.tenant_id = $1 AND m.status = 'active' AND u.status = 'active' AND lower(u.name) = lower($2)
+		ORDER BY u.id LIMIT $3`,
+		tenantID.String(), name, limit)
+	if err != nil {
+		return nil, fmt.Errorf("owner users by name: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []remediation.OwnerUser
+	for rows.Next() {
+		var u remediation.OwnerUser
+		if err := rows.Scan(&u.ID, &u.Name); err != nil {
+			return nil, fmt.Errorf("owner users by name: %w", err)
+		}
+		out = append(out, u)
+	}
+	return out, rows.Err()
+}
+
 // SearchOwnerGroups returns active teams of the tenant whose name contains q.
 func (r *RemediationOwnerAccessRepository) SearchOwnerGroups(ctx context.Context, tenantID shared.ID, q string, limit int) ([]remediation.OwnerGroup, error) {
 	rows, err := r.db.QueryContext(ctx, `

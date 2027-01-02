@@ -20,7 +20,12 @@ const spare = {
 } as Sensor
 
 function show(summary: ListSummary, zones = 2, canWrite = true) {
-  const handlers = { onOpenSensor: vi.fn(), onOpenZones: vi.fn(), onShowAttention: vi.fn() }
+  const handlers = {
+    onOpenSensor: vi.fn(),
+    onOpenZones: vi.fn(),
+    onShowAttention: vi.fn(),
+    onResume: vi.fn(),
+  }
   const view = render(
     <SensorSummary summary={summary} zones={zones} now={NOW} canWrite={canWrite} {...handlers} />
   )
@@ -125,6 +130,39 @@ describe('SensorSummary', () => {
     expect(screen.queryByRole('button', { name: 'Fix spare-01' })).toBeNull()
     await userEvent.click(screen.getByRole('button', { name: 'Open spare-01' }))
     expect(handlers.onOpenSensor).toHaveBeenCalledWith(spare)
+  })
+
+  it('says until when the only sensor of a zone is paused and offers to resume it', async () => {
+    const held = {
+      ...spare,
+      name: 'hold-01',
+      state: 'online',
+      display_state: 'paused',
+      can_scan: false,
+      paused_at: '2026-10-31T11:00:00Z',
+      paused_until: '2026-11-01T11:00:00Z',
+    } as Sensor
+    const summary: ListSummary = {
+      kind: 'zone_down',
+      zones: ['Edge'],
+      sensor: held,
+      offline: 0,
+      attention: 0,
+    }
+    const view = show(summary)
+    expect(screen.getByRole('alert').textContent).toMatch(
+      /No sensor left can scan Edge\. hold-01 is paused until .*2026.*\./
+    )
+    expect(screen.queryByRole('button', { name: 'Fix hold-01' })).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Resume hold-01' }))
+    expect(view.handlers.onResume).toHaveBeenCalledWith(held)
+    view.unmount()
+
+    // Without an end, and for someone who may not change sensors.
+    show({ ...summary, sensor: { ...held, paused_until: undefined } }, 2, false)
+    expect(screen.getByRole('alert')).toHaveTextContent('hold-01 is paused.')
+    expect(screen.queryByRole('button', { name: 'Resume hold-01' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Open hold-01' })).toBeInTheDocument()
   })
 
   it('says nothing without a sensor', () => {

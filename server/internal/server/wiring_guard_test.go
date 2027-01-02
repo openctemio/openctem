@@ -339,6 +339,7 @@ var optionalServiceSetters = map[string]string{
 	"SCIMGroups.SetRoleMappings":        "request operation, called by the SCIM token handler",
 	"SCIMProvisioning.SetActive":        "SCIM PATCH operation, not a seam",
 	"ScanProfile.SetDefaultScanProfile": "request operation, called by the scan profile handler",
+	"Sensor.SetSensorPosition":          "request operation (says where a sensor stands), called by the sensor position handler",
 	"ThreatIntel.SetSyncEnabled":        "request operation, called by the threat-intel handler",
 	"UserDashboard.SetDefault":          "request operation, called by the dashboard handler",
 	"UserDashboard.SetOrgAudience":      "request operation, called by the dashboard handler",

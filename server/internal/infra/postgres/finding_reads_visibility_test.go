@@ -233,6 +233,8 @@ func TestFindingReads_DetectorSeesTheFixedReads(t *testing.T) {
 // Entries are only removed, never added without review.
 var findingReadsReviewed = map[string]string{
 	"CampaignJobRepository.Link":                               "by id: links only findings that linkableJobFindings found under the visibility rule of the person, in the same transaction; no finding is returned",
+	"FindingRepository.ListOpenIDsOnControlledAssets":          "system: ids for organization-wide counts only, given to a person who may write SLA settings",
+	"ControlLoweringRepository.ClaimNotice":                    "system: only whether a leaked secret sits on a controlled asset, to queue it; nothing is shown",
 	"FindingRepository.ScreenCandidates":                       "system: the daily job that holds open findings a refused answer supports; nothing is returned to anybody",
 	"findingHeldCountSQL":                                      "counts under the WHERE of its callers, the finding list and its count, which carries the visibility rule of the person",
 	"accessSees":                                               "counts per account: the assigned findings of that account without the assets hidden from it or from the reader of the review (HiddenAssetWhereExpr); one number, no finding",

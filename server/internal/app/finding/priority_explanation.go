@@ -149,6 +149,7 @@ func (s *PriorityClassificationService) ExplainFinding(ctx context.Context, tena
 	// Compensating-control reduction (same as the live classify path — shared
 	// helper, so the explanation cannot drift from what ClassifyFinding does).
 	s.applyControlProtection(ctx, tenantID, f.AssetID(), &pctx)
+	allowControlLowering(&pctx, f, pctx.IsProtected && s.controlsMayLower(ctx, tenantID))
 
 	// Evaluate override rules first, then fall back to the default classifier —
 	// identical precedence to ClassifyFinding, but read-only.

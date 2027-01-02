@@ -420,6 +420,7 @@ func (r *CampaignJobRepository) Unlink(ctx context.Context, ref campaignjob.Ref,
 	}
 	args := []any{ref.TenantID.String(), jobID.String(), findingID.String()}
 	visible, args := findingVisibleCond(ctx, "f", "$1", scope, args)
+	//nolint:gosec // G202: the visibility condition is our own SQL with placeholders
 	res, err := tx.ExecContext(ctx, `DELETE FROM campaign_work_item_findings l USING findings f
 		WHERE l.tenant_id = $1 AND l.work_item_id = $2 AND l.finding_id = $3
 		  AND f.id = l.finding_id AND f.tenant_id = $1 AND `+visible, args...)

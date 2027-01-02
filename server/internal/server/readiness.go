@@ -17,6 +17,9 @@ func readinessToolStatus(t sensordom.ToolAvailability) sensordom.ToolStatus {
 	if t.Status == sensordom.ToolNoSensor && t.SensorsExcluded > 0 {
 		return scanapp.ToolNotAllowed
 	}
+	if t.Status == sensordom.ToolOfflineOnly && t.SensorsPaused > 0 && t.SensorsPaused == t.SensorsTotal {
+		return scanapp.ToolSensorPaused
+	}
 	return t.Status
 }
 

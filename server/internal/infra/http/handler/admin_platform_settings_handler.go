@@ -21,6 +21,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/adminapproval"
 	"github.com/openctemio/openctem/server/internal/app/adminnotice"
 	auditsvc "github.com/openctemio/openctem/server/internal/app/audit"
+	"github.com/openctemio/openctem/server/internal/app/bundledconnector"
 	"github.com/openctemio/openctem/server/internal/app/consolesetting"
 	"github.com/openctemio/openctem/server/internal/app/deploymentregion"
 	"github.com/openctemio/openctem/server/internal/app/feedlimits"
@@ -31,6 +32,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/platformai"
 	"github.com/openctemio/openctem/server/internal/app/platformalert"
 	"github.com/openctemio/openctem/server/internal/app/platformcaptcha"
+	"github.com/openctemio/openctem/server/internal/app/platformchange"
 	"github.com/openctemio/openctem/server/internal/app/platformmfa"
 	"github.com/openctemio/openctem/server/internal/app/platformsociallogin"
 	"github.com/openctemio/openctem/server/internal/app/privatedestinations"
@@ -112,6 +114,13 @@ type AdminPlatformSettingsHandler struct {
 	SecondApproval *secondapprovalpolicy.Service
 	// ScopeNames is the blocked target names policy and its exceptions.
 	ScopeNames *scopenames.Service
+	// TenableConnector is which organization the platform's own Tenable.sc
+	// connector serves. A change is written to TenableAudit (the platform's
+	// log) and, through PlatformChanges, to each organization it concerns.
+	TenableConnector    *bundledconnector.Service
+	TenableAudit        *consolesetting.Recorder
+	PlatformChanges     *platformchange.Recorder
+	TenableIntegrations IntegrationsByProvider
 	// PrivateDestinations are the private ranges outbound requests may reach.
 	PrivateDestinations *privatedestinations.Service
 	// OutboundProxy is how outbound requests leave the server.
@@ -176,6 +185,8 @@ func decodeSettingUpTo(w http.ResponseWriter, r *http.Request, v any, limit int6
 // writeSettingError maps the errors every moved setting shares.
 func (h *AdminPlatformSettingsHandler) writeSettingError(w http.ResponseWriter, what string, err error) {
 	switch {
+	case errors.Is(err, platformchange.ErrNotRecorded):
+		apierror.ServiceUnavailable(platformchange.NotRecordedMessage).WriteJSON(w)
 	case errors.Is(err, consolesetting.ErrReasonRequired):
 		apierror.BadRequest(err.Error()).WriteJSON(w)
 	case errors.Is(err, shared.ErrValidation):
@@ -814,6 +825,8 @@ type EncryptLeakedClearFieldsResponse struct {
 
 func (h *AdminPlatformSettingsHandler) writeClearFieldsError(w http.ResponseWriter, err error) {
 	switch {
+	case errors.Is(err, platformchange.ErrNotRecorded):
+		apierror.ServiceUnavailable(platformchange.NotRecordedMessage).WriteJSON(w)
 	case errors.Is(err, consolesetting.ErrReasonRequired):
 		h.writeSettingError(w, "leaked accounts", err)
 	case errors.Is(err, leakedsecretpolicy.ErrBackupNotConfirmed):

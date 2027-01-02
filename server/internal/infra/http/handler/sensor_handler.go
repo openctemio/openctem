@@ -22,6 +22,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/scanzone"
 	"github.com/openctemio/openctem/server/pkg/domain/sensor"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/validator"
 )
@@ -234,6 +235,18 @@ type SensorResponse struct {
 	Capabilities  []string `json:"capabilities"`
 	ExecutionMode string   `json:"execution_mode"`
 	Status        string   `json:"status"` // Admin-controlled: active, disabled, revoked
+	// The pause, present only while the sensor is paused: it takes no new
+	// jobs, its running jobs finish. paused_until is when it starts again by
+	// itself (absent: until resumed); paused_by_name is absent when a
+	// platform administrator paused it or the person was deleted.
+	PausedAt     *string `json:"paused_at,omitempty"`
+	PausedUntil  *string `json:"paused_until,omitempty"`
+	PauseReason  string  `json:"pause_reason,omitempty"`
+	PausedByName string  `json:"paused_by_name,omitempty"`
+	// When the sensor was removed and by whom, on a removed sensor. Both are
+	// absent for one removed before this was recorded.
+	RemovedAt     *string `json:"removed_at,omitempty"`
+	RemovedByName string  `json:"removed_by_name,omitempty"`
 	// Health is automatic: stored by heartbeats and the heartbeat ladder.
 	Health        string `json:"health" enums:"unknown,online,late,stale,offline,error"`
 	StatusMessage string `json:"status_message,omitempty"`
@@ -1000,6 +1013,10 @@ func (h *SensorHandler) addFleetSummary(resp *SensorStatsResponse, sensors []*se
 	}
 	for _, a := range sensors {
 		hl := a.AssessHealth(now, p)
+		// A removed sensor is in by_state as revoked and in no other figure.
+		if hl.State == sensor.StateRevoked {
+			continue
+		}
 		resp.ByVersionStatus[string(hl.VersionStatus)]++
 		resp.BySDKStatus[string(hl.SDKStatus)]++
 		sdkKey := a.Build.SDKVersion
@@ -1007,11 +1024,11 @@ func (h *SensorHandler) addFleetSummary(resp *SensorStatsResponse, sensors []*se
 			sdkKey = sdkVersionUnknown
 		}
 		resp.BySDKVersion[sdkKey]++
-		enabled := hl.State != sensor.StateDisabled && hl.State != sensor.StateRevoked
+		enabled := hl.State != sensor.StateDisabled && !a.IsPaused(now)
 		if enabled && len(hl.Reasons) > 0 {
 			resp.NeedsAttention++
 		}
-		if hl.State.TakesJobs() && !a.IsOneShot() {
+		if hl.State.TakesJobs() && !a.IsPaused(now) && !a.IsOneShot() {
 			resp.CanTakeJobs++
 			resp.JobsRunning += a.CurrentJobs
 			resp.JobSlots += a.MaxConcurrentJobs
@@ -1085,14 +1102,16 @@ func (h *SensorHandler) Update(w http.ResponseWriter, r *http.Request) {
 
 // Delete handles DELETE /api/v1/sensors/{id}
 // @Summary      Delete sensor
-// @Description  Delete a sensor and revoke its API key
+// @Description  Delete a sensor and revoke its API key. With require_removed=true only a removed (revoked) sensor is deleted.
 // @Tags         Sensors
 // @Accept       json
 // @Produce      json
-// @Param        id   path      string  true  "Sensor ID"
+// @Param        id               path      string  true   "Sensor ID"
+// @Param        require_removed  query     bool    false  "Refuse a sensor that is not removed yet"
 // @Success      204  "No Content"
 // @Failure      400  {object}  apierror.Error
 // @Failure      404  {object}  apierror.Error
+// @Failure      409  {object}  apierror.Error
 // @Failure      500  {object}  apierror.Error
 // @Security     BearerAuth
 // @Router       /sensors/{id} [delete]
@@ -1101,7 +1120,13 @@ func (h *SensorHandler) Delete(w http.ResponseWriter, r *http.Request) {
 	tenantID := middleware.GetTenantID(r.Context())
 	auditCtx := h.buildAuditContext(r)
 
-	if err := h.service.DeleteSensor(r.Context(), tenantID, sensorID, auditCtx); err != nil {
+	// The console deletes only removed sensors. Other callers keep the old
+	// behavior for one release.
+	remove := h.service.DeleteSensor
+	if r.URL.Query().Get("require_removed") == queryParamTrue {
+		remove = h.service.DeleteRemovedSensor
+	}
+	if err := remove(r.Context(), tenantID, sensorID, auditCtx); err != nil {
 		h.handleServiceError(w, err)
 		return
 	}
@@ -1464,6 +1489,15 @@ func sensorResponseAt(a *sensor.Sensor, policy sensor.HealthPolicy, now time.Tim
 		resp.ConfigHealth = &h
 	}
 
+	resp.RemovedAt = rfc3339Ptr(a.RevokedAt)
+	resp.RemovedByName = vulnerability.ShownPersonName(a.RevokedByName)
+
+	if a.IsPaused(now) {
+		resp.PausedAt = rfc3339Ptr(a.PausedAt)
+		resp.PausedUntil = rfc3339Ptr(a.PausedUntil)
+		resp.PauseReason = a.PauseReason
+		resp.PausedByName = vulnerability.ShownPersonName(a.PausedByName)
+	}
 	return resp
 }
 

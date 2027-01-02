@@ -46,6 +46,8 @@ export interface ScanZoneCoverageZone {
   has_private_range: boolean
   assigned_sensors: number
   healthy_sensors: number
+  /** Assigned sensors somebody paused. Absent from an older API. */
+  paused_sensors?: number
   /** Inventory addresses inside the zone's ranges. */
   addresses: number
 }

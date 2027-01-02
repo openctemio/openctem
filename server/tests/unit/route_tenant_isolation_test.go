@@ -185,6 +185,8 @@ var tenantIsolationRegistry = map[string]isolationDecl{ //nolint:gochecknoglobal
 // TestName" (a cross-organization test that exists) or "scope: <why an id
 // alone is safe>".
 var tenantIsolationRoutes = map[string]string{ //nolint:gochecknoglobals // registry
+	"POST /api/v1/sensors/{id}/pause":                                      "test: TestSensorPauseRoutes_DB",
+	"POST /api/v1/sensors/{id}/resume":                                     "test: TestSensorPauseRoutes_DB",
 	"GET /api/v1/organization/access-reviews/{id}/export":                  "test: TestAccessReview_Export",
 	"POST /api/v1/ai-work/runs/{id}/undo":                                  "test: TestUndo_OtherTenantIs404",
 	"GET /api/v1/campaigns/{id}/work-summary":                              "test: TestCrossOrg_CampaignJobs",

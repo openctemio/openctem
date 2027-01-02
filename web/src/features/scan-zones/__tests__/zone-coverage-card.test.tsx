@@ -136,6 +136,16 @@ describe('ZoneCoverageCard', () => {
     ).toBeInTheDocument()
   })
 
+  it('says a zone is held up by paused sensors', () => {
+    const one = coverage().zones[0]
+    const all = { ...one, assigned_sensors: 1, paused_sensors: 1 }
+    const some = { ...one, zone_id: 'z2', name: 'Edge', assigned_sensors: 2, paused_sensors: 1 }
+    renderCard(coverage({ zones: [all, some] }))
+    const items = within(screen.getByTestId('zone-unhealthy-list')).getAllByRole('listitem')
+    expect(items[0]).toHaveTextContent('Every sensor is paused')
+    expect(items[1]).toHaveTextContent('0 of 2 can take work, 1 paused')
+  })
+
   it('shows only the counts without access to the asset inventory', () => {
     perms.granted = new Set()
     renderCard()

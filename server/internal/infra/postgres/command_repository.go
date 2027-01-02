@@ -142,7 +142,7 @@ func sensorWhere(ready string, tenantID shared.ID, sensorID *shared.ID, capabili
 	if sensorID != nil {
 		where += " AND (commands.sensor_id = $2 OR commands.sensor_id IS NULL) AND " + zoneClaimPredicate("$2") +
 			" AND " + toolClaimPredicate("$2") + " AND " + refusedByPredicate("$2") + " AND " + failedOnPredicate("$2") + " AND " + featureClaimPredicate("$2") +
-			" AND " + identityNotClonedPredicate("$2")
+			" AND " + identityNotClonedPredicate("$2") + " AND " + sensorNotPausedPredicate("$2")
 		args = append(args, sensorID.String())
 	} else {
 		// No sensor identity: nothing pinned, no zone membership and no tools
@@ -486,6 +486,7 @@ func (r *CommandRepository) ClaimForSensor(ctx context.Context, tenantID, comman
 		  AND ` + failedOnPredicate("$3") + `
 		  AND ` + featureClaimPredicate("$3") + `
 		  AND ` + identityNotClonedPredicate("$3") + `
+		  AND ` + sensorNotPausedPredicate("$3") + `
 		  AND ` + scheduledDuePredicate + `
 		  AND ` + runOpenPredicate + `
 		  AND ` + hostFreePredicate + `
@@ -1687,6 +1688,29 @@ func (r *CommandRepository) CancelOpenByStepRun(ctx context.Context, tenantID, s
 		tenantID.String(), stepRunID.String())
 	if err != nil {
 		return 0, fmt.Errorf("failed to cancel the step's commands: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return 0, fmt.Errorf("failed to read rows affected: %w", err)
+	}
+	if n > 0 {
+		r.changedTenant(tenantID)
+	}
+	return n, nil
+}
+
+// CancelOpenConnectorJobs cancels the open connector commands of one sensor
+// of the tenant.
+func (r *CommandRepository) CancelOpenConnectorJobs(ctx context.Context, tenantID, sensorID shared.ID) (int64, error) {
+	res, err := r.db.ExecContext(ctx, `
+		UPDATE commands
+		SET status = 'canceled', completed_at = NOW(), lease_expires_at = NULL
+		WHERE tenant_id = $1 AND sensor_id = $2
+		  AND type IN ('connector_sync', 'connector_scan')
+		  AND status IN ('pending', 'acknowledged', 'running')`,
+		tenantID.String(), sensorID.String())
+	if err != nil {
+		return 0, fmt.Errorf("failed to cancel the connector's commands: %w", err)
 	}
 	n, err := res.RowsAffected()
 	if err != nil {

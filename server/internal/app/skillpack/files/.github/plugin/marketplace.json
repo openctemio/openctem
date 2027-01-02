@@ -1,0 +1,14 @@
+{
+  "name": "openctem",
+  "description": "Skills that show an AI application how to finish the work with security findings in OpenCTEM or Jira: what needs me today, check every finding, fix them, look into a system or a CVE, write findings and reports.",
+  "owner": {
+    "name": "OpenCTEM"
+  },
+  "plugins": [
+    {
+      "name": "openctem",
+      "source": "./",
+      "description": "Skills that show an AI application how to finish the work with security findings in OpenCTEM or Jira: what needs me today, check every finding, fix them, look into a system or a CVE, write findings and reports."
+    }
+  ]
+}

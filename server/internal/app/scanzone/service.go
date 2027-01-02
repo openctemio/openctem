@@ -359,6 +359,18 @@ func (s *Service) Coverage(ctx context.Context, tenantID string) (*CoverageView,
 	return &CoverageView{Coverage: cov, Warnings: coverageWarnings(cov)}, nil
 }
 
+// noHealthySensorMessage says why nothing in the zone can take a job now.
+func noHealthySensorMessage(z zonedom.ZoneCoverage) string {
+	switch {
+	case z.PausedSensors == 0:
+		return warnNoHealthySensorMessage
+	case z.PausedSensors >= z.AssignedSensors:
+		return "every assigned sensor is paused: jobs for this zone wait until one is resumed"
+	default:
+		return fmt.Sprintf("no assigned sensor can take work (%d paused): jobs for this zone wait until one can", z.PausedSensors)
+	}
+}
+
 func coverageWarnings(cov *zonedom.Coverage) []CoverageWarning {
 	var out []CoverageWarning
 	for _, z := range cov.Zones {
@@ -368,10 +380,10 @@ func coverageWarnings(cov *zonedom.Coverage) []CoverageWarning {
 				Message: fmt.Sprintf("zone %q has no sensors: its targets are skipped", z.Name)})
 		case z.HealthySensors == 0 && z.HasPrivateRange:
 			out = append(out, CoverageWarning{Code: WarnPrivateWithoutHealthy, ZoneID: z.ZoneID.String(),
-				Message: fmt.Sprintf("zone %q has private ranges and %s", z.Name, warnNoHealthySensorMessage)})
+				Message: fmt.Sprintf("zone %q has private ranges and %s", z.Name, noHealthySensorMessage(z))})
 		case z.HealthySensors == 0 && z.IsDefault:
 			out = append(out, CoverageWarning{Code: WarnDefaultWithoutHealthy, ZoneID: z.ZoneID.String(),
-				Message: fmt.Sprintf("default zone %q: %s", z.Name, warnNoHealthySensorMessage)})
+				Message: fmt.Sprintf("default zone %q: %s", z.Name, noHealthySensorMessage(z))})
 		}
 	}
 	if len(cov.Zones) > 0 && cov.OutsidePrivate > 0 {

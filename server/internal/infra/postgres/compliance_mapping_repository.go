@@ -70,7 +70,7 @@ func (r *ComplianceMappingRepository) CountOpenFindingsByControl(ctx context.Con
 		   FROM compliance_finding_mappings m
 		   JOIN findings f ON f.id = m.finding_id AND f.tenant_id = m.tenant_id
 		  WHERE m.tenant_id = $1 AND m.control_id = ANY($2::uuid[]) AND f.status = ANY($3)
-		    AND `+visible+`
+		    AND NOT f.asset_out_of_scope AND `+visible+`
 		  GROUP BY m.control_id`,
 		args...,
 	)

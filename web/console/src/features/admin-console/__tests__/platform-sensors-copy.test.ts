@@ -23,18 +23,18 @@ describe.each([
   })
 })
 
-// A paused sensor is refused every request but its heartbeat, so the console
-// must not promise that the work it holds still finishes.
+// A pause takes no new job and lets the ones the sensor holds finish, so the
+// console says that, and not that the sensor stops at once.
 describe.each([
-  ['en', en as Record<string, string>],
-  ['vi', vi as Record<string, string>],
-])('what the console says a pause does (%s)', (_locale, dictionary) => {
-  const PROMISES = ['run to the end', 'finish their current jobs', 'chạy đến hết', 'chạy nốt']
-
+  ['en', en as Record<string, string>, 'running jobs finish', 'at once'],
+  ['vi', vi as Record<string, string>, 'chạy nốt', 'dừng ngay'],
+])('what the console says a pause does (%s)', (_locale, dictionary, finish, stops) => {
   it.each(['admin.sharedFleet.pauseDesc', 'admin.sharedFleet.fleetDesc'])(
-    '%s promises no finish',
+    '%s says running jobs finish',
     (key) => {
-      for (const promise of PROMISES) expect(dictionary[key]).not.toContain(promise)
+      expect(dictionary[key]).toContain(finish)
+      expect(dictionary[key]).not.toContain(stops)
+      expect(dictionary[key]).not.toContain('ngừng ngay')
     }
   )
 })

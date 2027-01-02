@@ -1791,7 +1791,7 @@ func (r *FindingRepository) ListAffectedAssetsByVulnerabilityID(
 					WHEN 'low'      THEN 4
 					WHEN 'info'     THEN 5
 					ELSE 6 END) AS sev_rank,
-				MIN(CASE f.sla_status
+				MIN(CASE ` + vulnerability.SLAStatusSQL("f.") + `
 					WHEN 'exceeded' THEN 1
 					WHEN 'overdue'  THEN 2
 					WHEN 'warning'  THEN 3
@@ -3632,7 +3632,7 @@ var findingStatsSelect = `
 			-- "Open" state tab, so a card and the tab never disagree.
 			COUNT(*) FILTER (WHERE ` + vulnerability.OpenKEVFindingSQL("findings") + `) as kev_open,
 			COUNT(*) FILTER (WHERE epss_score >= 0.1 AND ` + openLens + `) as epss_high_open,
-			COUNT(*) FILTER (WHERE sla_status IN ('exceeded','overdue') AND ` + openLens + `) as sla_breached,
+			COUNT(*) FILTER (WHERE ` + vulnerability.PastDueSQL("") + ` AND ` + openLens + `) as sla_breached,
 			COUNT(*) FILTER (WHERE severity = 'critical' AND ` + openLens + `) as open_critical,
 			COUNT(*) FILTER (WHERE severity = 'high' AND ` + openLens + `) as open_high,
 			COUNT(*) FILTER (WHERE severity = 'medium' AND ` + openLens + `) as open_medium,
@@ -3852,7 +3852,7 @@ func (r *FindingRepository) buildWhereClause(filter vulnerability.FindingFilter)
 		for i, s := range filter.SLAStatuses {
 			slaValues[i] = s.String()
 		}
-		conditions = append(conditions, fmt.Sprintf("sla_status = ANY($%d)", argIndex))
+		conditions = append(conditions, fmt.Sprintf("%s = ANY($%d)", vulnerability.SLAStatusSQL(""), argIndex))
 		args = append(args, pq.Array(slaValues))
 		argIndex++
 	}

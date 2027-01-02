@@ -26,8 +26,9 @@ func TestBuildWhereClause_SLAStatusFilter(t *testing.T) {
 
 	where, args := r.buildWhereClause(f)
 
-	if !strings.Contains(where, "sla_status = ANY($1)") {
-		t.Errorf("WHERE missing sla_status = ANY clause\nfull: %s", where)
+	// The state is read from the due date, not the stored word alone.
+	if !strings.Contains(where, "sla_deadline < NOW()") || !strings.Contains(where, "END) = ANY($1)") {
+		t.Errorf("WHERE does not compare the reported SLA state\nfull: %s", where)
 	}
 	// The whole set is bound as a single array arg.
 	if len(args) != 1 {

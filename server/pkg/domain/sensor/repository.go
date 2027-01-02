@@ -29,6 +29,8 @@ type Filter struct {
 	// SDKVersion filters on the reported SDK version (normalized); "" matches
 	// sensors whose SDK version is unknown. nil: no filter.
 	SDKVersion *string
+	// LeaveOutRemoved drops removed (revoked) sensors from the result.
+	LeaveOutRemoved bool
 }
 
 // HeartbeatUpdate is the set of columns a heartbeat is allowed to write.

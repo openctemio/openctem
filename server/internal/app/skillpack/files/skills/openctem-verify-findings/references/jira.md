@@ -34,7 +34,7 @@ Jira holds only what somebody wrote into the ticket. There is no scanner evidenc
 
 - The kind follows from the text, the source field and the labels.
 - Evidence is what the ticket quotes: a response, a version, a line of code, a screenshot. A sentence such as "we checked, it is fine" is a claim, not evidence.
-- You have the repository here: use it for packages, code, secrets and infrastructure code.
+- You have the repository here: use it for packages, code and infrastructure code, never to open a leaked secret.
 - For the affected versions of a CVE use the notice of the vendor if your application may read public pages. Send only the CVE id and the product name, nothing about the organization.
 - Otherwise the result is "not enough data", and the comment asks the reporter for the one missing thing. Expect this often.
 - There is no scope check. Send nothing to a live system, unless the person says in this conversation that this very target may be tested.
@@ -56,7 +56,7 @@ Earlier results and duplicates: search the project for the CVE, the asset and on
 2. One comment:
 
 ```json
-{"tool": "addOrEditJiraIssueComment", "arguments": {"cloudId": "example.atlassian.net", "issueIdOrKey": "SEC-101", "commentBody": "Checked by AI: real.\nEvidence: the response of 28 January returns the parameter q unescaped.\nNext: escape it in the search page."}}
+{"tool": "addOrEditJiraIssueComment", "arguments": {"cloudId": "example.atlassian.net", "issueIdOrKey": "SEC-101", "commentBody": "Checked by AI: real, shown in a response.\nEvidence: the response of 28 January returns the parameter q unescaped.\nNext: escape it in the search page."}}
 ```
 
 3. The label, with all labels the ticket has now:

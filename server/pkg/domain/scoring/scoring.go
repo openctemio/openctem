@@ -87,6 +87,8 @@ type QueueItem struct {
 	AssetID         shared.ID
 	Reason          string
 	ScoringChangeID *int64
+	// ChangeSource is that change's source (SourceControlRule and others).
+	ChangeSource string
 	// EnqueuedAt is when the asset was queued: its place in the queue.
 	EnqueuedAt time.Time
 	// Model is set when the asset has an open finding from before this

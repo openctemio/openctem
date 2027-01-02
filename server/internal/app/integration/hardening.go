@@ -97,6 +97,27 @@ func requireCredentialsForHostChange(intg *integrationdom.Integration, newBaseUR
 	return ErrCredentialsRequiredForNewHost
 }
 
+// ErrCredentialsRequiredForNewCA is returned when the CA certificate of a
+// connection changes without new credentials: the CA decides which server
+// the stored keys are handed to.
+var ErrCredentialsRequiredForNewCA = fmt.Errorf("%w: changing the CA certificate requires re-entering the credentials", shared.ErrValidation)
+
+// requireCredentialsForCAChange is the host rule for the CA in the config.
+// before and after are the stored and the resulting configuration.
+func requireCredentialsForCAChange(intg *integrationdom.Integration, before, after map[string]any, newCredentials *string) error {
+	if intg.CredentialsEncrypted() == "" || (newCredentials != nil && *newCredentials != "") {
+		return nil
+	}
+	ca := func(cfg map[string]any) string {
+		v, _ := cfg["ca_pem"].(string)
+		return strings.TrimSpace(v)
+	}
+	if ca(before) == ca(after) {
+		return nil
+	}
+	return ErrCredentialsRequiredForNewCA
+}
+
 // requireCredentialsForDestinationChange is the same rule for destinations
 // that live in metadata rather than in base_url (SMTP relay, Splunk HEC
 // endpoint): when stored credentials exist and the destination changed, the

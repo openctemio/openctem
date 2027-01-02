@@ -257,21 +257,27 @@ func (r *FindingRepository) GetStatsWhere(ctx context.Context, w *filterspec.Whe
 // slaBreakdownSelect counts a filtered population by SLA standing. The age
 // buckets partition the past-due findings: the first also takes a missing
 // deadline so the buckets always add up to past_due.
-const slaBreakdownSelect = `
+// The stored word can be behind the date: see vulnerability.OverdueSQL.
+var (
+	pastDue   = vulnerability.PastDueSQL("")
+	slaStatus = vulnerability.SLAStatusSQL("")
+)
+
+var slaBreakdownSelect = `
 	SELECT
 		COUNT(*),
-		COUNT(*) FILTER (WHERE sla_status IN ('exceeded','overdue')),
-		COUNT(*) FILTER (WHERE sla_status = 'warning'),
-		COUNT(*) FILTER (WHERE sla_status = 'on_track'),
-		COUNT(*) FILTER (WHERE sla_status IN ('exceeded','overdue') AND (sla_deadline IS NULL OR sla_deadline > NOW() - INTERVAL '7 days')),
-		COUNT(*) FILTER (WHERE sla_status IN ('exceeded','overdue') AND sla_deadline <= NOW() - INTERVAL '7 days' AND sla_deadline > NOW() - INTERVAL '30 days'),
-		COUNT(*) FILTER (WHERE sla_status IN ('exceeded','overdue') AND sla_deadline <= NOW() - INTERVAL '30 days' AND sla_deadline > NOW() - INTERVAL '90 days'),
-		COUNT(*) FILTER (WHERE sla_status IN ('exceeded','overdue') AND sla_deadline <= NOW() - INTERVAL '90 days'),
-		COUNT(*) FILTER (WHERE sla_status IN ('exceeded','overdue') AND severity = 'critical'),
-		COUNT(*) FILTER (WHERE sla_status IN ('exceeded','overdue') AND severity = 'high'),
-		COUNT(*) FILTER (WHERE sla_status IN ('exceeded','overdue') AND severity = 'medium'),
-		COUNT(*) FILTER (WHERE sla_status IN ('exceeded','overdue') AND severity = 'low'),
-		COUNT(*) FILTER (WHERE sla_status IN ('exceeded','overdue') AND severity IN ` + vulnerability.InformationalSeveritiesSQL + `)
+		COUNT(*) FILTER (WHERE ` + pastDue + `),
+		COUNT(*) FILTER (WHERE ` + slaStatus + ` = 'warning'),
+		COUNT(*) FILTER (WHERE ` + slaStatus + ` = 'on_track'),
+		COUNT(*) FILTER (WHERE ` + pastDue + ` AND (sla_deadline IS NULL OR sla_deadline > NOW() - INTERVAL '7 days')),
+		COUNT(*) FILTER (WHERE ` + pastDue + ` AND sla_deadline <= NOW() - INTERVAL '7 days' AND sla_deadline > NOW() - INTERVAL '30 days'),
+		COUNT(*) FILTER (WHERE ` + pastDue + ` AND sla_deadline <= NOW() - INTERVAL '30 days' AND sla_deadline > NOW() - INTERVAL '90 days'),
+		COUNT(*) FILTER (WHERE ` + pastDue + ` AND sla_deadline <= NOW() - INTERVAL '90 days'),
+		COUNT(*) FILTER (WHERE ` + pastDue + ` AND severity = 'critical'),
+		COUNT(*) FILTER (WHERE ` + pastDue + ` AND severity = 'high'),
+		COUNT(*) FILTER (WHERE ` + pastDue + ` AND severity = 'medium'),
+		COUNT(*) FILTER (WHERE ` + pastDue + ` AND severity = 'low'),
+		COUNT(*) FILTER (WHERE ` + pastDue + ` AND severity IN ` + vulnerability.InformationalSeveritiesSQL + `)
 	FROM findings
 `
 

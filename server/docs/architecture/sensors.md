@@ -402,6 +402,37 @@ Code: `pkg/domain/sensor/local_store.go` (`ParseLocalStoreReport`,
 (`sensorPlacement`), `internal/infra/http/handler/sensor_handler.go`
 (`SensorLocalStoreResponse`); migration `sensor_local_store`.
 
+## Pausing a sensor
+
+Pausing is a rest; disabling and revoking are stops. `status` stays `active`:
+a paused sensor is one with `paused_at` set and `paused_until` empty or in the
+future (`POST /api/v1/sensors/{id}/pause`, `/resume`; spec
+[sensor-pause](../specs/sensor-pause.md)).
+
+- **No new work.** Every query that picks a sensor or hands out a job uses one
+  condition (`postgres/sensor_pause.go`, `sensorNotPausedSQL`);
+  `TestSensorPause_EveryDispatchPathFiltersPaused` lists the files that must.
+- **Running work finishes.** Nothing is taken back: leases renew on the
+  heartbeat and results are accepted as for any active sensor. Results that
+  name no job are answered `503` (retry later) while paused, unless they belong
+  to the job the sensor ran last.
+- **The heartbeat** answers as usual with no pending work. No new word is sent,
+  so released sensors need no change.
+- **End time.** The condition reads the database clock, so work resumes on
+  time with no background job. The `sensor-pause-expiry` job (every minute)
+  clears the columns and writes `sensor.resumed`.
+- **A long pause.** Reports a sensor makes on its own (not for a job it was
+  given) wait in its outbox on its host and are sent after the resume; each
+  `503` only delays the next try, and nothing waiting is dropped for age. The
+  outbox holds 1 GiB (`SENSOR_OUTBOX_MAX_BYTES`), and at most half of the free
+  disk. What is lost: once unsent reports fill it, new ones are not stored; a
+  sensor whose outbox is not on a persistent volume loses the waiting ones when
+  its container is recreated; a one-shot (CI) run has no outbox unless
+  `SENSOR_OUTBOX=on`, so its push fails.
+- **Waiting tasks** that only a paused sensor could run wait the usual
+  unclaimed time; placement and the run's message name the pause.
+- **Shared sensors** are paused from the console with the same columns.
+
 ## Fleet health (Sensors page)
 
 `GET /api/v1/sensors`, `GET /api/v1/sensors/{id}` and `GET /api/v1/sensors/stats`
@@ -868,12 +899,10 @@ the platform admin console (RFC-022); on the tenant plane they do not exist:
   audit row written before the data is read (`shared_sensor.job_viewed`).
   Organization names in the queue and job lists only for super and ops
   admins. Pause, resume, retire: super admin, reason, route-level step-up,
-  critical audit row written before the status change (no row, no change) (`shared_sensor.paused|resumed|retired`); the status update is
+  critical audit row written before the change (no row, no change) (`shared_sensor.paused|resumed|retired`); the update is
   guarded by `scope = 'instance'` and a retired sensor cannot be resumed
-  (409). Pause stops a sensor at once: every request but its heartbeat and
-  hello is refused, so it gets no job, the results of the jobs it holds are not
-  stored and their leases are not renewed; those jobs return to the queue when
-  the lease ends. Retire is a revoke.
+  (409). Pause is the [pause](#pausing-a-sensor) of any sensor: held jobs
+  finish; retire is a revoke.
 - **Egress addresses.** Console > Scanning > Platform scanning, "Egress
   addresses" (`GET/PUT /api/v1/admin/settings/shared-sensors/egress`,
   `platform_settings['shared_sensors_egress']`): IP addresses or CIDR ranges
@@ -2446,6 +2475,11 @@ A sensor holds every command it claims under a **lease** (migration 000260:
   - **Deleting** a sensor (`DELETE /sensors/{id}`) disables it first and
     releases its held commands the same way, with `the sensor holding it was
     deleted`, before the row goes.
+  - **Removing** in the console is a revoke. `sensors.revoked_at` and
+    `revoked_by` record when and who; the sensor list and totals leave removed
+    sensors out unless `status=revoked` is asked for. `DELETE
+    /sensors/{id}?require_removed=true` answers 409 for a sensor that is not
+    revoked; a revoked one is deleted without being disabled first.
 - **Fencing.**
   - **Guarded writes.** `start`, `complete` and `fail` from a sensor are
     guarded UPDATEs. They apply only if the command is still held by that
