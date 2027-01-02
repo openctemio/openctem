@@ -11,6 +11,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
+	"github.com/openctemio/openctem/server/pkg/domain/rolekey"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/filterspec"
@@ -327,7 +328,7 @@ func (h *VulnerabilityHandler) ListPossibleReviewers(w http.ResponseWriter, r *h
 	}
 	items := make([]AssignableMemberResponse, 0, len(members))
 	for _, m := range members {
-		items = append(items, AssignableMemberResponse{UserID: m.UserID.String(), Name: m.Name, AvatarURL: m.AvatarURL, Role: m.Role})
+		items = append(items, AssignableMemberResponse{UserID: m.UserID.String(), Name: m.Name, AvatarURL: m.AvatarURL, Role: rolekey.Key(m.Role)})
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/openctemio/openctem/server/pkg/domain/aianalysis"
+	"github.com/openctemio/openctem/server/pkg/domain/rolekey"
 	"github.com/openctemio/openctem/server/pkg/domain/vialabel"
 
 	"github.com/openctemio/openctem/server/internal/app/audit/chainclassify"
@@ -1089,6 +1090,7 @@ func (s *AuditService) LogUserSuspended(ctx context.Context, actx AuditContext, 
 
 // LogMemberAdded logs a member addition event.
 func (s *AuditService) LogMemberAdded(ctx context.Context, actx AuditContext, membershipID, email, role string) error {
+	role = rolekey.Shown(role)
 	event := NewSuccessEvent(auditdom.ActionMemberAdded, auditdom.ResourceTypeMembership, membershipID).
 		WithResourceName(email).
 		WithMessage(fmt.Sprintf("Member %s added with role %s", email, role)).
@@ -1107,6 +1109,7 @@ func (s *AuditService) LogMemberRemoved(ctx context.Context, actx AuditContext, 
 
 // LogMemberRoleChanged logs a member role change event.
 func (s *AuditService) LogMemberRoleChanged(ctx context.Context, actx AuditContext, membershipID, email, oldRole, newRole string) error {
+	oldRole, newRole = rolekey.Shown(oldRole), rolekey.Shown(newRole)
 	changes := auditdom.NewChanges().Set("role", oldRole, newRole)
 	event := NewSuccessEvent(auditdom.ActionMemberRoleChanged, auditdom.ResourceTypeMembership, membershipID).
 		WithResourceName(email).
@@ -1118,6 +1121,7 @@ func (s *AuditService) LogMemberRoleChanged(ctx context.Context, actx AuditConte
 
 // LogInvitationCreated logs an invitation creation event.
 func (s *AuditService) LogInvitationCreated(ctx context.Context, actx AuditContext, invitationID, email, role string) error {
+	role = rolekey.Shown(role)
 	event := NewSuccessEvent(auditdom.ActionInvitationCreated, auditdom.ResourceTypeInvitation, invitationID).
 		WithResourceName(email).
 		WithMessage(fmt.Sprintf("Invitation sent to %s with role %s", email, role)).

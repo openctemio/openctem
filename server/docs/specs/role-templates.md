@@ -23,7 +23,7 @@ working unchanged.
 1. The security analyst does not run scans by default. One tick adds it.
 2. Nine templates are no longer offered on their own. Roles and teams made from
    them are untouched.
-3. The built-in Fixer keeps its nine permissions.
+3. The built-in Remediator keeps its nine permissions.
 4. Security and approval teams follow the assets they see. They are not
    responsible for them.
 5. The Executive template reads the organization's dashboards. An owner or an
@@ -51,8 +51,8 @@ The work ships in three parts. A pull request says which part it delivers.
   | `bounty-triager`, `threat-intel-analyst`, `detection-engineer` | `security-analyst` |
   | `validation-lead` | `validation-engineer` |
   | `ci-integrator`, `sensor-operator` | built-in `viewer` |
-  | `remediation-owner` | built-in `fixer` |
-  | `remediation-lead` | built-in `fix_lead` |
+  | `remediation-owner` | built-in `remediator` |
+  | `remediation-lead` | built-in `remediation_lead` |
 
   An id is never removed and never given another meaning. The replacement holds
   everything the old template held, with these exceptions: `security-analyst` does not
@@ -75,7 +75,7 @@ The work ships in three parts. A pull request says which part it delivers.
   Together with `scan-operator` it can create and run a scan.
 - **R6.** Every template passes the separation-of-duties rules, offered or not, and
   so does `security-analyst` together with `scan-operator`.
-- **R7.** The built-in Fixer holds the same nine permissions as before.
+- **R7.** The built-in Remediator holds the same nine permissions as before.
 - **R8.** A template's description promises nothing its permissions do not allow.
   `sensor-operator` says that restarts and updates stay with administrators.
 - **R9.** An upgrade changes no permission of any role or team. Those made from a

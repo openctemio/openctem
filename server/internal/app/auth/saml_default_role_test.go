@@ -10,7 +10,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
-// A SAML provider may give newcomers Viewer (the default), Fixer or Member;
+// A SAML provider may give newcomers Viewer (the default), Remediator or Member;
 // a role that assigns work to others or administers is refused on save.
 func TestSAMLDefaultRole(t *testing.T) {
 	tn := newTenantForSAML(t, "acme")

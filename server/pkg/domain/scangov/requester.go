@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/openctemio/openctem/server/pkg/domain/rolekey"
 )
 
 // Origin is how a scan action reached the platform: the condition
@@ -68,7 +70,7 @@ type Requester struct {
 }
 
 // Requester roles a rule may name by name (custom roles by id).
-var requesterRoleNames = []string{RoleOwner, RoleAdmin, "member", "fix_lead", "fixer", "viewer"}
+var requesterRoleNames = []string{RoleOwner, RoleAdmin, "member", rolekey.RemediationLead, rolekey.Remediator, "viewer"}
 
 // Hours is a weekly schedule: Match "outside" (the default) catches scans
 // outside every window, "inside" scans inside one. Times are wall-clock
@@ -239,13 +241,42 @@ func (c Conditions) requesterMatches(r *Requester) bool {
 	if len(c.Origins) > 0 && !slices.Contains(c.Origins, string(r.Origin)) {
 		return false
 	}
-	if len(c.RequesterRoles) > 0 && !anyIn(c.RequesterRoles, r.Roles, true) {
+	if len(c.RequesterRoles) > 0 && !anyIn(storedRoles(c.RequesterRoles), storedRoles(r.Roles), true) {
 		return false
 	}
 	if len(c.RequesterGroupIDs) > 0 && !anyIn(c.RequesterGroupIDs, r.GroupIDs, true) {
 		return false
 	}
 	return true
+}
+
+// storedRoles gives every role its stored key: a rule or a requester written
+// with the other key of a built-in role still matches, so a renamed key never
+// lets a scan past its approval.
+func storedRoles(roles []string) []string {
+	out := make([]string, len(roles))
+	for i, r := range roles {
+		out[i] = rolekey.Stored(strings.ToLower(r))
+	}
+	return out
+}
+
+// ShownRules are the rules as an answer gives them: a copy with the shown keys
+// of the roles. Stored rules keep the stored keys, which the previous release
+// reads too. Never nil.
+func ShownRules(rules []Rule) []Rule {
+	out := slices.Clone(rules)
+	if out == nil {
+		out = []Rule{}
+	}
+	for i := range out {
+		roles := slices.Clone(out[i].Conditions.RequesterRoles)
+		for j, r := range roles {
+			roles[j] = rolekey.Shown(r)
+		}
+		out[i].Conditions.RequesterRoles = roles
+	}
+	return out
 }
 
 // NeedsRequester reports whether an enabled rule reads the requester.
@@ -275,9 +306,11 @@ func (c Conditions) normalizedRequester() (Conditions, error) {
 	if c.RequesterRoles, err = cleanList(c.RequesterRoles, true, "requester_roles"); err != nil {
 		return c, err
 	}
-	for _, r := range c.RequesterRoles {
+	for i, r := range c.RequesterRoles {
+		r = rolekey.Stored(r)
+		c.RequesterRoles[i] = r
 		if !slices.Contains(requesterRoleNames, r) && !isUUID(r) {
-			return c, invalid("requester_roles: owner, admin, member, viewer or a role id")
+			return c, invalid("requester_roles: a built-in role or a role id")
 		}
 	}
 	if c.RequesterGroupIDs, err = cleanUUIDs(c.RequesterGroupIDs, "requester_group_ids"); err != nil {

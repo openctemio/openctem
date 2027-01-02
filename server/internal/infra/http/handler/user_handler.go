@@ -12,6 +12,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/tenant"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
+	"github.com/openctemio/openctem/server/pkg/domain/rolekey"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	tenantdom "github.com/openctemio/openctem/server/pkg/domain/tenant"
 	"github.com/openctemio/openctem/server/pkg/domain/user"
@@ -354,14 +355,14 @@ func (h *UserHandler) handleError(w http.ResponseWriter, err error) {
 
 // TenantMembershipResponse represents a tenant with the user's role.
 type TenantMembershipResponse struct {
-	ID          string    `json:"id"`
-	Name        string    `json:"name"`
-	Slug        string    `json:"slug"`
-	Description string    `json:"description,omitempty"`
-	LogoURL     string    `json:"logo_url,omitempty"`
-	Role        string    `json:"role"`
-	JoinedAt    time.Time `json:"joined_at"`
-	CreatedAt   time.Time `json:"created_at"`
+	ID          string      `json:"id"`
+	Name        string      `json:"name"`
+	Slug        string      `json:"slug"`
+	Description string      `json:"description,omitempty"`
+	LogoURL     string      `json:"logo_url,omitempty"`
+	Role        rolekey.Key `json:"role" swaggertype:"string"`
+	JoinedAt    time.Time   `json:"joined_at"`
+	CreatedAt   time.Time   `json:"created_at"`
 	// The user's own membership, for the organization switcher.
 	// Kind is "internal" or "external"; AccessExpiresAt is when an external
 	// membership ends; BlockedReason, when set, says why the organization
@@ -513,7 +514,7 @@ func (h *UserHandler) MyTenantsResponse(ctx context.Context, userID shared.ID) (
 			Slug:            t.Tenant.Slug(),
 			Description:     t.Tenant.Description(),
 			LogoURL:         t.Tenant.LogoURL(),
-			Role:            t.Role.String(),
+			Role:            rolekey.Key(t.Role),
 			JoinedAt:        t.JoinedAt,
 			CreatedAt:       t.Tenant.CreatedAt(),
 			Kind:            string(memberKindOrInternal(t.Kind)),

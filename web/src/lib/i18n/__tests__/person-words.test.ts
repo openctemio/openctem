@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 
 // One word per person: the one a finding is assigned to is the assignee, the
 // built-in roles are remediator and remediation lead. Keys and API values
-// (fixer, fix_lead) stay; only what people read is checked.
+// stay; only what people read is checked.
 const OLD: Record<string, RegExp> = {
   en: /\bfixers?\b|\bfix leads?\b/i,
   vi: /người sửa|trưởng nhóm sửa/i,

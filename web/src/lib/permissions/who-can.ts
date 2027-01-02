@@ -41,7 +41,7 @@ export function rolesGrantingAll(permissions: string[], anyOf = false): RoleStri
 /**
  * The i18n key of the sentence naming who holds a permission among the
  * built-in roles: `common.access.heldBy.<roles joined by "-">`, one key per
- * combination that occurs (owner; owner-admin; owner-admin-member; with fix_lead, with fix_lead-fixer, with viewer; all), or
+ * combination that occurs (owner; owner-admin; owner-admin-member; with remediation_lead, with remediation_lead-remediator, with viewer; all), or
  * `none` when only a custom role can grant it.
  */
 export function heldByKey(roles: RoleString[]): string {

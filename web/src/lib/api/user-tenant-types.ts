@@ -7,7 +7,7 @@
 /**
  * User's role in a tenant
  */
-export type TenantRole = 'owner' | 'admin' | 'member' | 'fix_lead' | 'fixer' | 'viewer'
+export type TenantRole = 'owner' | 'admin' | 'member' | 'remediation_lead' | 'remediator' | 'viewer'
 
 /**
  * Role permission helpers
@@ -39,8 +39,8 @@ export const RolePermissions = {
       owner: 6,
       admin: 5,
       member: 4,
-      fix_lead: 3,
-      fixer: 2,
+      remediation_lead: 3,
+      remediator: 2,
       viewer: 1,
     }
     return priorities[role] || 0
@@ -93,8 +93,8 @@ export const RoleLabels: Record<TenantRole, string> = {
   owner: 'Owner',
   admin: 'Admin',
   member: 'Member',
-  fix_lead: 'Remediation lead',
-  fixer: 'Remediator',
+  remediation_lead: 'Remediation lead',
+  remediator: 'Remediator',
   viewer: 'Viewer',
 }
 
@@ -102,7 +102,7 @@ export const RoleColors: Record<TenantRole, string> = {
   owner: 'text-purple-600 bg-purple-100',
   admin: 'text-blue-600 bg-blue-100',
   member: 'text-green-600 bg-green-100',
-  fix_lead: 'text-muted-foreground bg-muted',
-  fixer: 'text-muted-foreground bg-muted',
+  remediation_lead: 'text-muted-foreground bg-muted',
+  remediator: 'text-muted-foreground bg-muted',
   viewer: 'text-gray-600 bg-gray-100',
 }

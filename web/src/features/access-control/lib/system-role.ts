@@ -4,6 +4,8 @@
  * language here, by slug; a custom role keeps what its author wrote.
  */
 
+import { roleKey } from '@/lib/role-key'
+
 type TFn = (key: string, fallback: string) => string
 
 interface RoleText {
@@ -21,11 +23,11 @@ const SYSTEM_ROLE: Record<string, { name: string; description: string }> = {
     description:
       'Standard member with read/write access to assigned resources. Cannot set the business unit of an asset group.',
   },
-  fix_lead: {
+  remediation_lead: {
     name: 'Remediation lead',
     description: 'A remediator who also assigns findings and plans remediation tasks',
   },
-  fixer: {
+  remediator: {
     name: 'Remediator',
     description: 'Fixes findings assigned to them or on assets they or their team own',
   },
@@ -38,12 +40,13 @@ const SLUG_BY_ID: Record<string, string> = {
   '00000000-0000-0000-0000-000000000002': 'admin',
   '00000000-0000-0000-0000-000000000003': 'member',
   '00000000-0000-0000-0000-000000000004': 'viewer',
-  '00000000-0000-0000-0000-000000000011': 'fixer',
-  '00000000-0000-0000-0000-000000000012': 'fix_lead',
+  '00000000-0000-0000-0000-000000000011': 'remediator',
+  '00000000-0000-0000-0000-000000000012': 'remediation_lead',
 }
 
 function builtIn(role: RoleText): string | undefined {
-  return role.is_system && role.slug && SYSTEM_ROLE[role.slug] ? role.slug : undefined
+  const slug = role.is_system && role.slug ? roleKey(role.slug) : ''
+  return Object.hasOwn(SYSTEM_ROLE, slug) ? slug : undefined
 }
 
 /** A role's name: a built-in role in the console language, a custom role as named. */

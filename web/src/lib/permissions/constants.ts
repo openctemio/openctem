@@ -32,8 +32,8 @@ export const Role = {
   Owner: 'owner',
   Admin: 'admin',
   Member: 'member',
-  FixLead: 'fix_lead',
-  Fixer: 'fixer',
+  FixLead: 'remediation_lead',
+  Fixer: 'remediator',
   Viewer: 'viewer',
 } as const
 

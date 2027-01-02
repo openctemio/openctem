@@ -17,6 +17,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/admin"
 	"github.com/openctemio/openctem/server/pkg/domain/platformauthz"
 	"github.com/openctemio/openctem/server/pkg/domain/refusedsignin"
+	"github.com/openctemio/openctem/server/pkg/domain/rolekey"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/passwordlink"
@@ -174,12 +175,12 @@ func toPlatformUserListItem(s postgres.PlatformUserSummary, now time.Time) Admin
 
 // AdminPlatformUserMembership is one organization the account belongs to.
 type AdminPlatformUserMembership struct {
-	TenantID   string    `json:"tenant_id"`
-	TenantName string    `json:"tenant_name"`
-	TenantSlug string    `json:"tenant_slug"`
-	Role       string    `json:"role"`
-	Status     string    `json:"status"`
-	JoinedAt   time.Time `json:"joined_at"`
+	TenantID   string      `json:"tenant_id"`
+	TenantName string      `json:"tenant_name"`
+	TenantSlug string      `json:"tenant_slug"`
+	Role       rolekey.Key `json:"role" swaggertype:"string"`
+	Status     string      `json:"status"`
+	JoinedAt   time.Time   `json:"joined_at"`
 }
 
 // AdminPlatformUserIdentity is one federated identity of the account.
@@ -363,7 +364,10 @@ func (h *AdminPlatformUserHandler) Get(w http.ResponseWriter, r *http.Request) {
 		Sessions:                  make([]AdminPlatformUserSession, 0, len(d.Sessions)),
 	}
 	for _, m := range d.Memberships {
-		resp.MembershipList = append(resp.MembershipList, AdminPlatformUserMembership(m))
+		resp.MembershipList = append(resp.MembershipList, AdminPlatformUserMembership{
+			TenantID: m.TenantID, TenantName: m.TenantName, TenantSlug: m.TenantSlug,
+			Role: rolekey.Key(m.Role), Status: m.Status, JoinedAt: m.JoinedAt,
+		})
 	}
 	for _, i := range d.Identities {
 		resp.Identities = append(resp.Identities, AdminPlatformUserIdentity(i))

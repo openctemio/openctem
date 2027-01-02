@@ -18,6 +18,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/safego"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	moduledom "github.com/openctemio/openctem/server/pkg/domain/module"
+	"github.com/openctemio/openctem/server/pkg/domain/rolekey"
 	sessiondom "github.com/openctemio/openctem/server/pkg/domain/session"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	signupdom "github.com/openctemio/openctem/server/pkg/domain/signup"
@@ -250,10 +251,10 @@ type LoginRequest struct {
 
 // TenantInfo represents tenant membership info in login response.
 type TenantInfo struct {
-	ID   string `json:"id"`
-	Slug string `json:"slug"`
-	Name string `json:"name"`
-	Role string `json:"role"`
+	ID   string      `json:"id"`
+	Slug string      `json:"slug"`
+	Name string      `json:"name"`
+	Role rolekey.Key `json:"role" swaggertype:"string"`
 	// OrganizationSuspended (suspended_tenants only): the organization is
 	// suspended by a platform administrator, not the membership.
 	OrganizationSuspended bool `json:"organization_suspended,omitempty"`
@@ -383,7 +384,7 @@ func (h *LocalAuthHandler) writeLoginSuccess(w http.ResponseWriter, r *http.Requ
 			ID:   t.TenantID,
 			Slug: t.TenantSlug,
 			Name: t.TenantName,
-			Role: t.Role,
+			Role: rolekey.Key(t.Role),
 		}
 	}
 
@@ -397,7 +398,7 @@ func (h *LocalAuthHandler) writeLoginSuccess(w http.ResponseWriter, r *http.Requ
 				ID:                    t.TenantID,
 				Slug:                  t.TenantSlug,
 				Name:                  t.TenantName,
-				Role:                  t.Role,
+				Role:                  rolekey.Key(t.Role),
 				OrganizationSuspended: t.OrganizationSuspended,
 				DeletionDueAt:         t.DeletionDueAt,
 			}
@@ -586,12 +587,12 @@ type ExchangeTokenRequest struct {
 
 // ExchangeTokenResponse is the response body for token exchange.
 type ExchangeTokenResponse struct {
-	AccessToken string `json:"access_token"`
-	TokenType   string `json:"token_type"`
-	ExpiresIn   int64  `json:"expires_in"`
-	TenantID    string `json:"tenant_id"`
-	TenantSlug  string `json:"tenant_slug"`
-	Role        string `json:"role"`
+	AccessToken string      `json:"access_token"`
+	TokenType   string      `json:"token_type"`
+	ExpiresIn   int64       `json:"expires_in"`
+	TenantID    string      `json:"tenant_id"`
+	TenantSlug  string      `json:"tenant_slug"`
+	Role        rolekey.Key `json:"role" swaggertype:"string"`
 }
 
 // ExchangeToken exchanges a global refresh token for a tenant-scoped access token.
@@ -654,7 +655,7 @@ func (h *LocalAuthHandler) ExchangeToken(w http.ResponseWriter, r *http.Request)
 		ExpiresIn:   expiresIn,
 		TenantID:    result.TenantID,
 		TenantSlug:  result.TenantSlug,
-		Role:        result.Role,
+		Role:        rolekey.Key(result.Role),
 	}
 
 	w.Header().Set("Content-Type", "application/json")
@@ -673,13 +674,13 @@ type RefreshTokenRequest struct {
 // Returns both new access token and rotated refresh token.
 // Note: new refresh_token is also set in httpOnly cookie.
 type RefreshTokenResponse struct {
-	AccessToken  string `json:"access_token"`
-	RefreshToken string `json:"refresh_token,omitempty"` // Also set in httpOnly cookie
-	TokenType    string `json:"token_type"`
-	ExpiresIn    int64  `json:"expires_in"`
-	TenantID     string `json:"tenant_id"`
-	TenantSlug   string `json:"tenant_slug"`
-	Role         string `json:"role"`
+	AccessToken  string      `json:"access_token"`
+	RefreshToken string      `json:"refresh_token,omitempty"` // Also set in httpOnly cookie
+	TokenType    string      `json:"token_type"`
+	ExpiresIn    int64       `json:"expires_in"`
+	TenantID     string      `json:"tenant_id"`
+	TenantSlug   string      `json:"tenant_slug"`
+	Role         rolekey.Key `json:"role" swaggertype:"string"`
 }
 
 // RefreshToken handles token refresh with rotation.
@@ -752,7 +753,7 @@ func (h *LocalAuthHandler) RefreshToken(w http.ResponseWriter, r *http.Request) 
 		ExpiresIn:   expiresIn,
 		TenantID:    result.TenantID,
 		TenantSlug:  result.TenantSlug,
-		Role:        result.Role,
+		Role:        rolekey.Key(result.Role),
 	}
 
 	w.Header().Set("Content-Type", "application/json")
@@ -775,14 +776,14 @@ type CreateFirstTeamRequest struct {
 
 // CreateFirstTeamResponse is the response body for creating first team.
 type CreateFirstTeamResponse struct {
-	AccessToken  string `json:"access_token"`
-	RefreshToken string `json:"refresh_token"`
-	TokenType    string `json:"token_type"`
-	ExpiresIn    int64  `json:"expires_in"`
-	TenantID     string `json:"tenant_id"`
-	TenantSlug   string `json:"tenant_slug"`
-	TenantName   string `json:"tenant_name"`
-	Role         string `json:"role"`
+	AccessToken  string      `json:"access_token"`
+	RefreshToken string      `json:"refresh_token"`
+	TokenType    string      `json:"token_type"`
+	ExpiresIn    int64       `json:"expires_in"`
+	TenantID     string      `json:"tenant_id"`
+	TenantSlug   string      `json:"tenant_slug"`
+	TenantName   string      `json:"tenant_name"`
+	Role         rolekey.Key `json:"role" swaggertype:"string"`
 	// MFARequired: the organization was created but requires two-factor
 	// authentication from its owner. access_token is empty; the rotated
 	// refresh token keeps the session, and the owner sets the factor up in
@@ -864,7 +865,7 @@ func (h *LocalAuthHandler) CreateFirstTeam(w http.ResponseWriter, r *http.Reques
 		TenantID:     result.Tenant.TenantID,
 		TenantSlug:   result.Tenant.TenantSlug,
 		TenantName:   result.Tenant.TenantName,
-		Role:         result.Tenant.Role,
+		Role:         rolekey.Key(result.Tenant.Role),
 		MFARequired:  result.MFARequired,
 	}
 
@@ -880,14 +881,14 @@ func (h *LocalAuthHandler) CreateFirstTeam(w http.ResponseWriter, r *http.Reques
 
 // AcceptInvitationWithRefreshResponse is the response body for accepting invitation with refresh token.
 type AcceptInvitationWithRefreshResponse struct {
-	AccessToken  string `json:"access_token"`
-	RefreshToken string `json:"refresh_token"`
-	TokenType    string `json:"token_type"`
-	ExpiresIn    int64  `json:"expires_in"`
-	TenantID     string `json:"tenant_id"`
-	TenantSlug   string `json:"tenant_slug"`
-	TenantName   string `json:"tenant_name"`
-	Role         string `json:"role"`
+	AccessToken  string      `json:"access_token"`
+	RefreshToken string      `json:"refresh_token"`
+	TokenType    string      `json:"token_type"`
+	ExpiresIn    int64       `json:"expires_in"`
+	TenantID     string      `json:"tenant_id"`
+	TenantSlug   string      `json:"tenant_slug"`
+	TenantName   string      `json:"tenant_name"`
+	Role         rolekey.Key `json:"role" swaggertype:"string"`
 }
 
 // AcceptInvitationWithRefreshRequest is the body of
@@ -1044,7 +1045,7 @@ func (h *LocalAuthHandler) acceptInvitationWithRefresh(w http.ResponseWriter, r 
 		TenantID:     result.Tenant.TenantID,
 		TenantSlug:   result.Tenant.TenantSlug,
 		TenantName:   result.Tenant.TenantName,
-		Role:         result.Role,
+		Role:         rolekey.Key(result.Role),
 	}
 
 	h.logger.Info("invitation accepted with refresh token",

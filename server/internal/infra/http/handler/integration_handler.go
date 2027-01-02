@@ -1630,7 +1630,7 @@ type CreateNotificationIntegrationRequest struct {
 // canEnableOrgMail reports whether the caller is an owner or administrator of
 // the organization: only they may send organization mail through a relay.
 func canEnableOrgMail(r *http.Request) bool {
-	role := tenantdom.Role(middleware.GetTenantRole(r.Context()))
+	role, _ := tenantdom.ParseRole(middleware.GetTenantRole(r.Context()))
 	return role == tenantdom.RoleOwner || role == tenantdom.RoleAdmin
 }
 

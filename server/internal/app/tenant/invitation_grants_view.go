@@ -67,7 +67,7 @@ func (s *TenantService) InvitationGrants(ctx context.Context, inv *tenantdom.Inv
 			}
 			bypass := r.ID() == roledom.OwnerRoleID || r.ID() == roledom.AdminRoleID
 			out.Roles = append(out.Roles, InvitationGrantRole{
-				ID: r.ID().String(), Name: r.Name(), Slug: r.Slug(), IsSystem: r.IsSystem(),
+				ID: r.ID().String(), Name: r.Name(), Slug: r.ShownSlug(), IsSystem: r.IsSystem(),
 				Summary: permission.Summarize(r.Permissions(), r.HasFullDataAccess(), bypass),
 			})
 		}

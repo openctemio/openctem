@@ -112,7 +112,17 @@ describe('FilterChip', () => {
       [
         { param: 'assigned_to_null', field: 'assigned_to', op: 'is_null', values: ['true'] },
         f('assigned_to'),
-        'Assignee is empty',
+        'No assignee yet', // the words of the choice that sets it
+      ],
+      [
+        {
+          param: 'brand_new_field_null',
+          field: 'brand_new_field',
+          op: 'is_null',
+          values: ['true'],
+        },
+        f('brand_new_field'),
+        'Brand new field is empty',
       ],
       [
         { param: 'assigned_to_null', field: 'assigned_to', op: 'is_null', values: ['false'] },

@@ -30,7 +30,7 @@ func (p JoinPolicy) IsValid() bool { return p == JoinOff || p == JoinApproval ||
 // field is off by default.
 type SignupPolicy struct {
 	Join JoinPolicy
-	// JoinRole is "viewer", "fixer" or "member": people never join as administrators
+	// JoinRole is "viewer", Remediator or "member": people never join as administrators
 	// by domain.
 	JoinRole           string
 	Discoverable       bool
@@ -48,7 +48,7 @@ func (p SignupPolicy) Validate() error {
 		return fmt.Errorf("%w: join_policy must be off, approval or auto", shared.ErrValidation)
 	}
 	if !tenant.IsJITRole(p.JoinRole) {
-		return fmt.Errorf("%w: join_role must be viewer, fixer or member", shared.ErrValidation)
+		return fmt.Errorf("%w: join_role must be viewer, remediator or member", shared.ErrValidation)
 	}
 	return nil
 }

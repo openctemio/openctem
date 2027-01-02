@@ -86,7 +86,7 @@ func TestProposeToolListedOnlyForAPersonWithFindingsWrite(t *testing.T) {
 	}
 }
 
-// findings:request alone (the built-in Fixer and Fix lead) files the same
+// findings:request alone (the built-in Remediator and Remediation lead) files the same
 // request the web files for them, and opens nothing else.
 func TestProposeForAPersonWhoMayOnlyAskForADecision(t *testing.T) {
 	h, _, req := newProposeHandler(t, makeScannerFinding(t))

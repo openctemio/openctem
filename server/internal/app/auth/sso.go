@@ -1071,8 +1071,8 @@ func (s *SSOService) googleWorkspaceDomainRefusal(ctx context.Context, t *tenant
 // providers stored before the rule or SSO_ENTRA_DEFAULT_ROLE=admin: such a
 // configuration provisions viewers.
 func jitMembershipRole(configured string) tenantdom.Role {
-	if r := strings.ToLower(strings.TrimSpace(configured)); tenantdom.IsJITRole(r) {
-		return tenantdom.Role(r)
+	if r, _ := tenantdom.ParseRole(strings.ToLower(strings.TrimSpace(configured))); tenantdom.IsJITRole(r.String()) {
+		return r
 	}
 	return tenantdom.RoleViewer
 }
@@ -2372,7 +2372,7 @@ func validateDefaultRole(role string) error {
 		return nil // Will use entity default ("viewer")
 	}
 	if !tenantdom.IsJITRole(role) {
-		return fmt.Errorf("%w: must be viewer, fixer or member", ErrSSOInvalidDefaultRole)
+		return fmt.Errorf("%w: must be viewer, remediator or member", ErrSSOInvalidDefaultRole)
 	}
 	return nil
 }

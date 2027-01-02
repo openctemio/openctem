@@ -19,6 +19,7 @@ import (
 	tenantapp "github.com/openctemio/openctem/server/internal/app/tenant"
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
 	"github.com/openctemio/openctem/server/pkg/domain/joinrequest"
+	"github.com/openctemio/openctem/server/pkg/domain/rolekey"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	signupdom "github.com/openctemio/openctem/server/pkg/domain/signup"
 	tenantdom "github.com/openctemio/openctem/server/pkg/domain/tenant"
@@ -99,19 +100,20 @@ func TestJoinRequest_Remediator(t *testing.T) {
 			}
 			var effective string
 			if err := db.QueryRowContext(ctx, `SELECT role FROM v_user_effective_role WHERE user_id = $1 AND tenant_id = $2`,
-				u.ID().String(), org.String()).Scan(&effective); err != nil || effective != "fixer" {
+				u.ID().String(), org.String()).Scan(rolekey.Into(&effective)); err != nil || effective != "fixer" {
 				t.Fatalf("the person holds the Remediator role: %q %v", effective, err)
 			}
 		})
 	}
 }
 
-// The request table takes exactly the roles a verified domain may give.
+// The request table takes exactly the roles a verified domain may give, under
+// the present and the coming key of Remediator (docs/specs/role-keys.md).
 func TestJoinRequestRoleCheck(t *testing.T) {
 	db := openConsoleDB(t)
 	org := createTestTenant(t, db.DB, "onb-role-check")
 	t.Cleanup(func() { cleanupTestData(db.DB, org) })
-	for _, role := range []string{"viewer", "member", "fixer", "fix_lead", "admin", "owner"} {
+	for _, role := range []string{"viewer", "member", "fixer", "remediator", "fix_lead", "remediation_lead", "admin", "owner"} {
 		u := onbUser(t, db, "c-"+uuid.NewString()[:8]+"@onb.example", true)
 		for _, column := range []string{"requested_role", "decided_role"} {
 			requested, decided := "viewer", "viewer"

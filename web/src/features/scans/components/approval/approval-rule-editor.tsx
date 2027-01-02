@@ -61,6 +61,7 @@ import type {
   Weekday,
 } from '@/lib/api/scan-approval-hooks'
 import { useScanZones } from '@/lib/api/scan-zone-hooks'
+import { roleName } from '@/lib/role-key'
 import { ApprovalRuleTester } from './approval-rule-tester'
 
 const ORIGINS: ScanApprovalOrigin[] = ['ui', 'api_key', 'service_account', 'mcp', 'ci', 'system']
@@ -268,7 +269,7 @@ export function ApprovalRuleEditor({ open, rule, onOpenChange, onSave }: Approva
                       patchC({ requester_roles: toggle(c.requester_roles, r, v === true) })
                     }
                   />
-                  {SYSTEM_ROLES.includes(r) ? t(`scans.ruleEditor.role.${r}`, r) : (names[r] ?? r)}
+                  {SYSTEM_ROLES.includes(r) ? roleName(t, r) : (names[r] ?? r)}
                 </label>
               )
             )}

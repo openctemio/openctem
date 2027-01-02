@@ -140,6 +140,7 @@ import { usePendingOwnershipTransfer } from '@/features/organization/api/use-own
 import { TransferOwnershipDialog } from '@/features/organization/components/transfer-ownership-dialog'
 import { OwnershipTransferBanner } from '@/features/organization/components/ownership-transfer-banner'
 import { BreakText } from '@/features/shared/components/break-text'
+import { roleName as nameOfKey } from '@/lib/role-key'
 
 // Tab values for the status filter on the members table (RFC-050 member
 // lifecycle). "current" (the default) is active + disabled; offboarded
@@ -173,8 +174,8 @@ const roleFilters: { value: RoleFilter; key: string; en: string }[] = [
   { value: 'owner', key: 'org.role.owner', en: 'Owner' },
   { value: 'admin', key: 'org.role.admin', en: 'Administrator' },
   { value: 'member', key: 'org.role.member', en: 'Member' },
-  { value: 'fix_lead', key: 'org.role.fix_lead', en: 'Remediation lead' },
-  { value: 'fixer', key: 'org.role.fixer', en: 'Remediator' },
+  { value: 'remediation_lead', key: 'org.role.remediation_lead', en: 'Remediation lead' },
+  { value: 'remediator', key: 'org.role.remediator', en: 'Remediator' },
   { value: 'viewer', key: 'org.role.viewer', en: 'Viewer' },
 ]
 
@@ -398,7 +399,8 @@ function UserRolesDetailCard({
 // through the member's role on this page and ownership transfer; the roles
 // dialog below edits custom roles only.
 const isTeamRoleItem = (r: { slug: string; is_system: boolean }) =>
-  r.is_system && ['owner', 'admin', 'member', 'fix_lead', 'fixer', 'viewer'].includes(r.slug)
+  r.is_system &&
+  ['owner', 'admin', 'member', 'remediation_lead', 'remediator', 'viewer'].includes(r.slug)
 
 // Dialog for editing user roles
 function EditUserRolesDialog({
@@ -471,24 +473,15 @@ function EditUserRolesDialog({
   const [confirmGrant, setConfirmGrant] = useState(false)
   const teamRoleRank: Record<string, number> = {
     viewer: 0,
-    fixer: 1,
-    fix_lead: 2,
+    remediator: 1,
+    remediation_lead: 2,
     member: 3,
     admin: 4,
     owner: 5,
   }
+  // A key this page does not know shows the server's name for the role.
   const teamRoleLabel = (r: string) =>
-    r === 'admin'
-      ? t('org.role.admin', 'Administrator')
-      : r === 'viewer'
-        ? t('org.role.viewer', 'Viewer')
-        : r === 'fixer'
-          ? t('org.role.fixer', 'Remediator')
-          : r === 'fix_lead'
-            ? t('org.role.fix_lead', 'Remediation lead')
-            : r === 'owner'
-              ? t('org.role.owner', 'Owner')
-              : t('org.role.member', 'Member')
+    nameOfKey(t, r, everyRole.find((x) => x.is_system && x.slug === r)?.name)
   const promoted =
     !!member && !teamRoleLocked && (teamRoleRank[teamRole] ?? 0) > (teamRoleRank[heldRole] ?? 0)
   const addedRoleNames = allRoles
@@ -589,10 +582,12 @@ function EditUserRolesDialog({
                       </SelectItem>
                     )}
                     <SelectItem value="member">{t('org.role.member', 'Member')}</SelectItem>
-                    <SelectItem value="fix_lead">
-                      {t('org.role.fix_lead', 'Remediation lead')}
+                    <SelectItem value="remediation_lead">
+                      {t('org.role.remediation_lead', 'Remediation lead')}
                     </SelectItem>
-                    <SelectItem value="fixer">{t('org.role.fixer', 'Remediator')}</SelectItem>
+                    <SelectItem value="remediator">
+                      {t('org.role.remediator', 'Remediator')}
+                    </SelectItem>
                     <SelectItem value="viewer">{t('org.role.viewer', 'Viewer')}</SelectItem>
                   </SelectContent>
                 </Select>

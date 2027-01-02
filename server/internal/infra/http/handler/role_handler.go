@@ -16,10 +16,14 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/aiperm"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/role"
+	"github.com/openctemio/openctem/server/pkg/domain/rolekey"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/validator"
 )
+
+// roleNameParam is the parameter of ROLE_NAME_RESERVED the console prints.
+const roleNameParam = "name"
 
 // RoleHandler handles role-related HTTP requests.
 type RoleHandler struct {
@@ -98,7 +102,7 @@ func toRoleTemplateStatusResponse(st *accesscontrol.TemplateStatus) *RoleTemplat
 		TemplateID: st.TemplateID, TemplateName: st.TemplateName,
 		VersionTaken: st.VersionTaken, CurrentVersion: st.CurrentVersion,
 		UpdateAvailable: st.UpdateAvailable, Retired: st.Retired,
-		Offered: st.Offered, ReplacedBy: st.ReplacedBy, Diff: st.Diff,
+		Offered: st.Offered, ReplacedBy: rolekey.Shown(st.ReplacedBy), Diff: st.Diff,
 	}
 }
 
@@ -209,7 +213,7 @@ type BulkAssignRoleMembersResponse struct {
 func toRoleResponse(r *role.Role) RoleResponse {
 	resp := RoleResponse{
 		ID:                r.ID().String(),
-		Slug:              r.Slug(),
+		Slug:              r.ShownSlug(),
 		Name:              r.Name(),
 		Description:       r.Description(),
 		IsSystem:          r.IsSystem(),
@@ -328,6 +332,13 @@ func (h *RoleHandler) handleValidationError(w http.ResponseWriter, err error) {
 
 func (h *RoleHandler) handleServiceError(w http.ResponseWriter, err error) {
 	if writeStepUpError(w, err) || writeTeamGrantError(w, err) {
+		return
+	}
+	var reserved *accesscontrol.RoleNameReservedError
+	if errors.As(err, &reserved) {
+		refusal := apierror.FromCode(apierror.CodeRoleNameReserved)
+		refusal.Message = reserved.Name + " is the name of a built-in role. Choose another name."
+		refusal.WithParams(apierror.Params{roleNameParam: reserved.Name}).WriteJSON(w)
 		return
 	}
 	switch {

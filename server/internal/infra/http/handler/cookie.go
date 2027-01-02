@@ -9,14 +9,15 @@ import (
 
 	"github.com/openctemio/openctem/server/internal/app/auth"
 	"github.com/openctemio/openctem/server/internal/config"
+	"github.com/openctemio/openctem/server/pkg/domain/rolekey"
 )
 
 // TenantCookieData represents the tenant info stored in cookie.
 // This is read by frontend to know which tenant user is currently in.
 type TenantCookieData struct {
-	ID   string `json:"id"`
-	Slug string `json:"slug"`
-	Role string `json:"role"`
+	ID   string      `json:"id"`
+	Slug string      `json:"slug"`
+	Role rolekey.Key `json:"role" swaggertype:"string"`
 }
 
 const (
@@ -187,7 +188,7 @@ func SetTenantCookie(w http.ResponseWriter, tenantID, tenantSlug, role string, c
 	data := TenantCookieData{
 		ID:   tenantID,
 		Slug: tenantSlug,
-		Role: role,
+		Role: rolekey.Key(role),
 	}
 	jsonBytes, err := json.Marshal(data)
 	if err != nil {

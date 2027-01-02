@@ -732,8 +732,8 @@ function ProviderValues({
             value: existing
               ? existing.default_role === 'viewer'
                 ? t('admin.samlConfigForm.viewer', 'Viewer')
-                : existing.default_role === 'fixer'
-                  ? t('admin.samlConfigForm.fixer', 'Remediator')
+                : existing.default_role === 'remediator'
+                  ? t('admin.samlConfigForm.remediator', 'Remediator')
                   : t('admin.samlConfigForm.member', 'Member')
               : '',
           },

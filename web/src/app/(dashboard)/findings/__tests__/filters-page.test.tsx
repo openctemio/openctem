@@ -112,6 +112,8 @@ vi.mock('@/components/layout', () => ({
   Main: ({ children }: { children: React.ReactNode }) => <main>{children}</main>,
 }))
 
+// The member picker has its own data stack and its own tests.
+vi.mock('@/features/findings/components/assignee-select', () => ({ AssigneeSelect: () => null }))
 // Dialogs and drawers are closed and have their own data stacks.
 vi.mock('@/features/findings/components/auto-assign-dialog', () => ({
   AutoAssignDialog: () => null,
@@ -285,15 +287,27 @@ describe('Findings list filters', () => {
     render(<FindingsPage />)
     fireEvent.click(screen.getByRole('button', { name: /^filters/i }))
     const sheet = () => within(screen.getByRole('dialog', { name: 'Finding filters' }))
-    fireEvent.click(sheet().getByRole('checkbox', { name: 'Check' }))
+    fireEvent.click(sheet().getByRole('checkbox', { name: 'Review' }))
     fireEvent.click(sheet().getByRole('checkbox', { name: 'Fix' }))
     expect(params().get('turn')).toBe('check,fix')
     expect(params().has('page')).toBe(false)
     expect(lastListFilters().turns).toEqual(['check', 'fix'])
     expect(contractState.asked.every((a) => a === false)).toBe(true)
-    expect(screen.getByText('Whose turn: Check, Fix')).toBeInTheDocument()
-    fireEvent.click(sheet().getByRole('checkbox', { name: 'Check' }))
+    expect(screen.getByText('Whose turn: Review, Fix')).toBeInTheDocument()
+    fireEvent.click(sheet().getByRole('checkbox', { name: 'Review' }))
     expect(params().get('turn')).toBe('fix')
+  })
+
+  it('filters findings without an assignee from the filters a phone opens', () => {
+    openAt('?severity=high&page=2')
+    render(<FindingsPage />)
+    fireEvent.click(screen.getByRole('button', { name: /^filters/i }))
+    const sheet = within(screen.getByRole('dialog', { name: 'Finding filters' }))
+    fireEvent.click(sheet.getByRole('checkbox', { name: 'No assignee yet' }))
+    expect(params().get('assigned_to_null')).toBe('true')
+    expect(params().get('severity')).toBe('high')
+    expect(params().has('page')).toBe(false)
+    expect(lastListFilters().extra).toEqual({ assigned_to_null: 'true' })
   })
 
   it('the filter sheet of a phone shows Practice and State once, at the top', () => {
