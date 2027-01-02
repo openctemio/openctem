@@ -28,11 +28,16 @@ import (
 
 const rlPerfBudget = 300 * time.Millisecond
 
+// rlSmallBudget bounds each request's median on the small list, for every
+// caller: a condition checked once per task instead of once per request takes
+// several seconds there.
+const rlSmallBudget = time.Second
+
 func TestRemediationListPerf(t *testing.T) {
-	// A small list on every run; the full size, with the time budgets, only
-	// by hand. Five tasks an asset, twenty findings a task.
+	// A small list on every run; the full size, with its tighter time budget,
+	// only by hand. Five tasks an asset, twenty findings a task.
 	full := os.Getenv("REMEDIATION_PERF") == "1"
-	assets, seenAssets, runs := 500, 100, 2
+	assets, seenAssets, runs := 500, 100, 4
 	if full {
 		assets, seenAssets, runs = 10000, 1000, 21
 	}
@@ -158,6 +163,9 @@ func TestRemediationListPerf(t *testing.T) {
 			p95 := took[(len(took)*95+99)/100-1]
 			t.Logf("PERF | %-22s | %-40s | rows %6d | p50 %5d ms | p95 %5d ms", c.name, q, total,
 				took[len(took)/2].Milliseconds(), p95.Milliseconds())
+			if !full {
+				assert.Less(t, took[len(took)/2], rlSmallBudget, "%s %s", c.name, q)
+			}
 			if full && q != "" {
 				assert.Less(t, p95, rlPerfBudget, "%s %s", c.name, q)
 			}

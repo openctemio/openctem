@@ -57,18 +57,20 @@ func liveSignalsSQL(closed, cond string) string {
 // urgencyQuery builds the ordered list statement of one page plus the first
 // row of the next one.
 func urgencyQuery(ctx context.Context, tenantID shared.ID, f remediation.TaskFilter, limit, offset int) (string, []any) {
-	where, args := taskListWhere(tenantID, f, pentestVisibilityCond(ctx, "sf", "t.tenant_id"), taskClientCond(ctx))
+	seen, where, args := taskListWhere(tenantID, f, pentestVisibilityCond(ctx, "sf", "$1"), taskClientCond(ctx))
 	visible := pentestVisibilityCond(ctx, "f", "$1")
 
 	// What the recompute stored.
 	cols := struct{ rank, exploited, blocked, public, deadline, open string }{
 		"t.top_priority", "t.exploited", "t.blocked", "t.public_repo", "t.deadline", "(t.member_count - t.closed_count)",
 	}
-	cond, scoped := taskViewScopeCond("f.asset_id", "f.id", f.Scope, args)
-	args = scoped
+	// The findings the reader may see are the ones "seen" holds.
+	cond := sqlTrue
+	if seen != "" {
+		cond = "(f.id IN (SELECT sm.finding_id FROM seen sm)) IS TRUE"
+	}
 	args = append(args, closedStatusArray())
 	closed := fmt.Sprintf("$%d", len(args))
-	cond += " AND " + visible
 	// The deadline the reader is shown: their findings', the task's own and
 	// the campaign's.
 	deadline := "CASE WHEN t.deadline_source = '" + string(remediation.DeadlineSourceCampaign) +
@@ -79,21 +81,21 @@ func urgencyQuery(ctx context.Context, tenantID shared.ID, f remediation.TaskFil
 		"COALESCE(v.rank, " + strconv.Itoa(remediation.RankNothingOpen) + ")",
 		"COALESCE(v.exploited, false)", "COALESCE(v.public_repo, false)", "COALESCE(v.open, 0)",
 	}
-	var with, join string
+	var held, join string
 	if f.Scope == nil {
 		// Only the pentest rule and out-of-scope assets separate this reader
 		// from the stored figures, so only the tasks holding such a finding
 		// ("h") are read live.
-		held := `SELECT pm.task_id FROM findings pf
+		pentestOrOut := `SELECT pm.task_id FROM findings pf
 			JOIN remediation_task_members pm ON pm.finding_id = pf.id AND pm.tenant_id = pf.tenant_id
 			WHERE pf.tenant_id = $1 AND pf.asset_out_of_scope AND pm.left_at IS NULL`
 		if visible != sqlTrue {
-			held += ` UNION SELECT pm.task_id FROM findings pf
+			pentestOrOut += ` UNION SELECT pm.task_id FROM findings pf
 				JOIN remediation_task_members pm ON pm.finding_id = pf.id AND pm.tenant_id = pf.tenant_id
 				WHERE pf.tenant_id = $1 AND pf.source = 'pentest' AND pm.left_at IS NULL`
 		}
 		cond += " AND tm.task_id = ANY(ARRAY(SELECT task_id FROM h))"
-		with = "WITH h (task_id) AS (" + held + "), "
+		held = "h (task_id) AS (" + pentestOrOut + ")"
 		join = " LEFT JOIN (SELECT DISTINCT task_id FROM h) hd ON hd.task_id = t.id"
 		pick := func(live, stored string) string {
 			return "CASE WHEN hd.task_id IS NULL THEN " + stored + " ELSE " + live + " END"
@@ -109,9 +111,8 @@ func urgencyQuery(ctx context.Context, tenantID shared.ID, f remediation.TaskFil
 		cols.rank, cols.exploited, cols.public, cols.open = live.rank, live.exploited, live.public, live.open
 		cols.blocked = sqlFalse
 		cols.deadline = deadline
-		with = "WITH "
 	}
-	with += "v (task_id, rank, exploited, public_repo, sla, open) AS (" + liveSignalsSQL(closed, cond) + ") "
+	with := withSQL(seen, held, "v (task_id, rank, exploited, public_repo, sla, open) AS ("+liveSignalsSQL(closed, cond)+")")
 	join += " LEFT JOIN v ON v.task_id = t.id"
 	return with + "SELECT " + taskSelectCols + ", " +
 		cols.rank + " AS u_rank, " + cols.exploited + " AS u_exploited, " + cols.blocked + " AS u_blocked, " +
