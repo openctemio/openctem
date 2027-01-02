@@ -9,7 +9,9 @@ import { axeRuleViolations } from '../helpers/axe'
  * row menu offers Remove. At 390px the page never scrolls sideways and the
  * phone card gives the same reason.
  *
- * Read-only: nothing is clicked that changes a sensor.
+ * Read-only: nothing is clicked that changes a sensor. Before each test the
+ * seeded sensor sends one heartbeat, the seed's last one again: minutes after
+ * the seed it would be overdue, and that is then the reason its row gives.
  */
 
 const rowFor = (page: Page, name: string) =>
@@ -21,6 +23,25 @@ async function openSensors(page: Page) {
 }
 
 test.describe('Sensors list', { tag: ['@sensors'] }, () => {
+  test.beforeEach(async ({ request }) => {
+    const key = process.env.E2E_SENSOR_KEY
+    expect(key, 'E2E_SENSOR_KEY (web/e2e/ci/seed.sh)').toBeTruthy()
+    const api = process.env.E2E_API_BASE_URL ?? 'http://localhost:8080'
+    const beat = await request.post(`${api}/api/v2/sensor/heartbeat`, {
+      headers: { Authorization: `Bearer ${key}` },
+      data: {
+        status: 'online',
+        version: 'v0.46.0',
+        scanners: ['nuclei'],
+        tools: [{ name: 'nuclei', kind: 'scanner', installed: true }],
+        sdk: { name: 'openctem-sdk-go', version: 'v0.46.1-0.20261025003926-6373f2417870' },
+        sensor: { name: 'openctem-sensor', version: 'v0.46.0' },
+        local_policy: { state: 'absent', required: true },
+      },
+    })
+    expect(beat.ok(), `heartbeat -> ${beat.status()}`).toBe(true)
+  })
+
   test('1440px: the columns fit, the reason sits under the state, Remove in the menu', async ({
     page,
   }) => {

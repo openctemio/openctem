@@ -823,6 +823,8 @@ SQL
 
 log "done"
 echo "E2E_USER_EMAIL=$EMAIL"
+# e2e-sensor's key, of this throwaway stack: 49-sensors-list sends its heartbeat.
+echo "E2E_SENSOR_KEY=$KEY"
 echo "E2E_USER_PASSWORD=$OWNER_PASSWORD"
 echo "E2E_TENANT_SLUG=$SLUG"
 echo "E2E_LIMITED_EMAIL=$MEMBER_EMAIL"
