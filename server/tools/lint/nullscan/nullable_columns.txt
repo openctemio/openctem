@@ -857,12 +857,14 @@ dash_asset_rank.sort_at
 dash_fact_status.aged_marked_at
 dash_fact_status.change_known_since
 dash_fact_status.last_drift
+dash_fact_status.open_counted_since
 dash_fact_status.rebuild_requested_at
 dash_fact_status.rebuilt_at
 dash_fact_status.reconciled_at
 dash_fact_status.run_cursor
 dash_fact_status.run_kind
 dash_fact_status.run_started_at
+dash_open_day.informational
 dash_open_day.oldest_open_days
 dash_snapshots.failed_at
 dash_snapshots.last_error
@@ -1849,6 +1851,7 @@ risk_snapshots.asset_ownership_pct
 risk_snapshots.exposures_active
 risk_snapshots.findings_closed_today
 risk_snapshots.findings_open
+risk_snapshots.findings_open_work
 risk_snapshots.mttr_critical_hours
 risk_snapshots.mttr_high_hours
 risk_snapshots.mttr_low_hours
@@ -1863,6 +1866,7 @@ risk_snapshots.risk_score_avg
 risk_snapshots.risk_score_max
 risk_snapshots.risk_version
 risk_snapshots.sla_compliance_pct
+risk_snapshots.work_recounted_at
 roles.ai_level
 roles.created_by
 roles.description

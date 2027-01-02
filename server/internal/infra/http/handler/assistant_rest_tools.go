@@ -177,6 +177,7 @@ func addSensorZones(read personRead) rowAdder {
 			return nil
 		}
 		body, err := read(ctx, "/api/v1/scan-zones")
+		//errmap:ok no answer is mapped: who may not see zones gets the sensors without them
 		if errors.Is(err, shared.ErrForbidden) || errors.Is(err, shared.ErrNotFound) {
 			return nil
 		}
