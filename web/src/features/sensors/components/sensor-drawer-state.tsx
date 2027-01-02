@@ -210,7 +210,12 @@ function bannerWords(
 
 const BANNER = {
   calm: { icon: CheckCircle2, box: 'bg-muted/40', mark: 'text-success' },
-  warning: { icon: AlertTriangle, box: 'border-warning/40 bg-warning/10', mark: 'text-warning' },
+  // label-ok: the mark is the icon; the words keep the page's text colour
+  warning: {
+    icon: AlertTriangle,
+    box: 'border-warning/40 bg-warning/10',
+    mark: 'text-warning',
+  },
   destructive: {
     icon: CircleAlert,
     box: 'border-destructive/40 bg-destructive/10',
