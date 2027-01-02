@@ -12,6 +12,7 @@ import (
 	authapp "github.com/openctemio/openctem/server/internal/app/auth"
 	"github.com/openctemio/openctem/server/internal/app/ownersso"
 	"github.com/openctemio/openctem/server/pkg/apierror"
+	"github.com/openctemio/openctem/server/pkg/domain/rolekey"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/ssodraft"
 	"github.com/openctemio/openctem/server/pkg/domain/ssolock"
@@ -106,23 +107,23 @@ type OrganizationSSOKept struct {
 	// Domains are the e-mail domains it lets in.
 	Domains []string `json:"domains"`
 	// AutoProvision: it lets people of those domains in without an invitation.
-	AutoProvision bool   `json:"auto_provision"`
-	Role          string `json:"role"`
+	AutoProvision bool        `json:"auto_provision"`
+	Role          rolekey.Key `json:"role" swaggertype:"string"`
 	// On: it is on now. Turning the setup on turns it on.
 	On bool `json:"on"`
 }
 
 // OrganizationSSOPerson is a member with the role they have now.
 type OrganizationSSOPerson struct {
-	Name string `json:"name"`
-	Role string `json:"role"`
+	Name string      `json:"name"`
+	Role rolekey.Key `json:"role" swaggertype:"string"`
 }
 
 // OrganizationSSONewPeople are the domains whose people would get in without
 // being invited; no domain means nobody new.
 type OrganizationSSONewPeople struct {
-	Domains []string `json:"domains"`
-	Role    string   `json:"role"`
+	Domains []string    `json:"domains"`
+	Role    rolekey.Key `json:"role" swaggertype:"string"`
 }
 
 // decodeSSOBody reads exactly one JSON object with known fields only.
@@ -351,9 +352,9 @@ func toOrganizationSSOReview(v *ssodraft.Review) OrganizationSSOReviewResponse {
 	out := OrganizationSSOReviewResponse{
 		ID: v.DraftID.String(), Provider: string(v.Provider), ClientID: v.ClientID, DirectoryID: v.DirectoryID,
 		ClientSecretExpiresOn: formatDate(v.SecretExpiresOn), Revision: v.Revision,
-		PreparedBy: OrganizationSSOPerson{Name: v.PreparedBy, Role: v.PreparedByRole}, PreparedAt: v.PreparedAt,
+		PreparedBy: OrganizationSSOPerson{Name: v.PreparedBy, Role: rolekey.Key(v.PreparedByRole)}, PreparedAt: v.PreparedAt,
 		Members: v.Members, SSORequired: v.SSORequired, Seen: v.Seen(),
-		NewPeople: OrganizationSSONewPeople{Domains: v.NewPeopleDomains, Role: v.NewPeopleRole},
+		NewPeople: OrganizationSSONewPeople{Domains: v.NewPeopleDomains, Role: rolekey.Key(v.NewPeopleRole)},
 	}
 	if out.NewPeople.Domains == nil {
 		out.NewPeople.Domains = []string{}
@@ -362,7 +363,7 @@ func toOrganizationSSOReview(v *ssodraft.Review) OrganizationSSOReviewResponse {
 		out.Replaces = &v.Replaces
 		out.Kept = &OrganizationSSOKept{
 			Domains: append([]string{}, v.KeptDomains...), AutoProvision: v.KeptAutoProvision,
-			Role: v.KeptRole, On: v.KeptOn,
+			Role: rolekey.Key(v.KeptRole), On: v.KeptOn,
 		}
 	}
 	if t := v.Test; !t.At.IsZero() {

@@ -12,6 +12,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/domain/webendpoint"
+	"github.com/openctemio/openctem/server/pkg/safetext"
 )
 
 // The reads behind one origin's path tree (docs/architecture/web-surface.md,
@@ -220,8 +221,11 @@ func (r *WebEndpointRepository) OriginURLFindings(ctx context.Context, tenantID,
 	for rows.Next() {
 		var f webendpoint.FindingRow
 		var also pq.StringArray
-		if err := rows.Scan(&f.ID, &f.Title, &f.Severity, &f.Status, &f.LocationKey, &f.Template, &f.Method, &also); err != nil {
+		if err := rows.Scan(&f.ID, shown(&f.Title), &f.Severity, &f.Status, &f.LocationKey, &f.Template, &f.Method, &also); err != nil {
 			return nil, fmt.Errorf("scan node finding: %w", err)
+		}
+		for i := range also {
+			also[i] = safetext.RedactSecrets(also[i])
 		}
 		f.AlsoFoundBy = also
 		out = append(out, f)

@@ -10,6 +10,7 @@ import (
 
 	"github.com/openctemio/openctem/server/internal/app/organizationsetup"
 	"github.com/openctemio/openctem/server/pkg/domain/identityprovider"
+	"github.com/openctemio/openctem/server/pkg/domain/rolekey"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/ssodraft"
 	"github.com/openctemio/openctem/server/pkg/safetext"
@@ -255,7 +256,7 @@ func memberNameAndRole(ctx context.Context, exec executor, tenantID, userID shar
 		  JOIN users u ON u.id = m.user_id
 		  JOIN v_user_effective_role ver ON ver.tenant_id = m.tenant_id AND ver.user_id = m.user_id
 		 WHERE m.tenant_id = $1 AND m.user_id = $2 AND m.status = 'active'`,
-		tenantID.String(), userID.String()).Scan(&name, &role)
+		tenantID.String(), userID.String()).Scan(&name, rolekey.Into(&role))
 	name = safetext.Name(name)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", "", nil
@@ -280,7 +281,7 @@ func replacedConnection(ctx context.Context, exec executor, d *ssodraft.Draft) (
 		       COALESCE(is_active, false)
 		  FROM tenant_identity_providers WHERE tenant_id = $1 AND provider = $2`,
 		d.TenantID.String(), string(d.Provider)).Scan(&id, &c.ClientID, &c.DirectoryID, &domains,
-		&c.AutoProvision, &c.Role, &c.On)
+		&c.AutoProvision, rolekey.Into(&c.Role), &c.On)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}

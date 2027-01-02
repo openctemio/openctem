@@ -13,7 +13,7 @@ import (
 // with more or fewer such lines than listed fails. A new way out reads the code
 // with For (or ForSubject) and needs no entry.
 func TestFindingCode_LeavesOnlyThroughCodeview(t *testing.T) {
-	getter := regexp.MustCompile(`\.(?:Snippet|ContextSnippet|FixCode|RelatedLocations|Stacks|Attachments|DataFlows|FixRegex)\(\)|codesecret\.Mask\b`)
+	getter := regexp.MustCompile(`\.(?:Snippet|ContextSnippet|FixCode|RelatedLocations|Stacks|Attachments|DataFlows|FixRegex)\(\)|codesecret\.(?:Mask|Received)\b`)
 	// What goes to a reader of this package on the same line.
 	through := regexp.MustCompile(`codeview\.For\([^()]*\)\.(?:Snippet|Context)\(\)|` +
 		`\b(?:code|read|b\.read|p\.read)\.(?:Snippet|Context)\(\)|` +

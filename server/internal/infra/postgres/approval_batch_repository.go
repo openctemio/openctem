@@ -305,7 +305,7 @@ func (r *FindingApprovalRepository) countBatchesToDecide(ctx context.Context, te
 // BatchMembers lists the member requests of a group exception.
 func (r *FindingApprovalRepository) BatchMembers(ctx context.Context, tenantID, batchID shared.ID) ([]vulnerability.ApprovalBatchMember, error) {
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT m.id::text, m.finding_id::text, COALESCE(f.title, f.message, ''), COALESCE(f.severity, ''), m.status, m.expires_at
+		SELECT m.id::text, m.finding_id::text, COALESCE(NULLIF(f.title, ''), `+findingMessageSQL+`, ''), COALESCE(f.severity, ''), m.status, m.expires_at
 		FROM finding_status_approvals m
 		LEFT JOIN findings f ON f.tenant_id = m.tenant_id AND f.id = m.finding_id
 		WHERE m.tenant_id = $1 AND m.batch_id = $2
@@ -321,7 +321,7 @@ func (r *FindingApprovalRepository) BatchMembers(ctx context.Context, tenantID, 
 			aid, fid, st string
 			expires      sql.NullTime
 		)
-		if err := rows.Scan(&aid, &fid, &m.Title, &m.Severity, &st, &expires); err != nil {
+		if err := rows.Scan(&aid, &fid, shown(&m.Title), &m.Severity, &st, &expires); err != nil {
 			return nil, fmt.Errorf("scan group exception member: %w", err)
 		}
 		m.ApprovalID, _ = shared.IDFromString(aid)

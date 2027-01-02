@@ -48,7 +48,7 @@ func (r *FindingRepository) FileCoverageCandidates(ctx context.Context, tenantID
 			COALESCE(f.source_meta->'native'->>'family', ''),
 			COALESCE(f.source_extra->>'plugin_type', ''),
 			COALESCE(f.finding_type, '') = 'compliance',
-			COALESCE(f.last_seen_at, f.created_at),
+			`+ownLastSeenSQL("f", sawLast3, "$3::text")+`,
 			NOT `+secretFindingSQL("f")+` AND `+importCloseableSQL+`,
 			`+importNotReportedSQL+`
 		FROM findings f
@@ -111,6 +111,7 @@ func (r *FindingRepository) ResolveFileCoverage(ctx context.Context, tenantID sh
 			AND `+importNotReportedSQL+`
 			AND NOT `+secretFindingSQL("f")+`
 			AND `+importCloseableSQL+`
+			AND NOT `+severalToolsSeeSQL("f")+`
 			AND COALESCE(f.last_seen_at, f.created_at) <= i.observed
 		RETURNING f.id::text`,
 		tenantID.String(), pq.Array(importScopeIDs(assets)), tool, receiptID.String(), pq.Array(ids), pq.Array(ats))
@@ -122,7 +123,7 @@ func (r *FindingRepository) ResolveFileCoverage(ctx context.Context, tenantID sh
 var compliancePassScope = `
 	f.tenant_id = $1
 	AND f.asset_id = ANY($2::uuid[])
-	AND COALESCE(f.last_seen_tool, f.tool_name) = $3
+	AND ` + toolSeesSQL("f", sawLast3, "$3::text") + `
 	AND f.finding_type = 'compliance'
 	AND f.branch_id IS NULL
 	AND ` + autoCloseableSQL("f") + `
@@ -147,7 +148,7 @@ func (r *FindingRepository) CompliancePassCandidates(ctx context.Context, tenant
 		return nil, nil
 	}
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT f.id::text, f.asset_id::text, f.fingerprint, COALESCE(f.last_seen_at, f.created_at),
+		SELECT f.id::text, f.asset_id::text, f.fingerprint, `+ownLastSeenSQL("f", sawLast3, "$3::text")+`,
 			NOT `+secretFindingSQL("f")+` AND `+importCloseableSQL+`,
 			`+benchmarkNameSQL+`,
 			ARRAY(SELECT s.benchmark_key FROM compliance_check_states s
@@ -210,6 +211,7 @@ func (r *FindingRepository) ResolveCompliancePassed(ctx context.Context, tenantI
 			AND `+compliancePassScope+`
 			AND NOT `+secretFindingSQL("f")+`
 			AND `+importCloseableSQL+`
+			AND NOT `+severalToolsSeeSQL("f")+`
 			AND COALESCE(f.last_seen_at, f.created_at) <= i.observed
 		RETURNING f.id::text`,
 		tenantID.String(), pq.Array(importScopeIDs(assets)), tool, pq.Array(ids), pq.Array(ats))

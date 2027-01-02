@@ -130,6 +130,7 @@ var stepUpCoreRoutes = []string{
 	// Revealing a stored secret.
 	"POST /api/v1/credentials/{id}/reveal",
 	"POST /api/v1/findings/{id}/evidence-items/{id}/reveal",
+	"POST /api/v1/findings/{id}/hidden-text/reveal",
 	"POST /api/v1/pentest/campaigns/{id}/secrets/{id}/reveal",
 	// Sending real data, and secret values, to the organization's AI model.
 	"POST /api/v1/organization/settings/ai/masking/real-data",

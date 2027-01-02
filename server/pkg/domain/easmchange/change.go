@@ -93,6 +93,10 @@ func ParseKinds(values []string) ([]Kind, error) {
 // ErrInvalidQuery marks a query the caller must fix.
 var ErrInvalidQuery = errors.New("invalid change query")
 
+// ErrTooSlow marks a read stopped at its time limit; it matches
+// shared.ErrQueryTimeout.
+var ErrTooSlow = fmt.Errorf("%w: attack surface changes", shared.ErrQueryTimeout)
+
 // MaxWindow is the longest window one query may cover.
 const MaxWindow = 31 * 24 * time.Hour
 
@@ -138,14 +142,21 @@ type Query struct {
 	// Group narrows the items to one group (Group.Key of a grouped page):
 	// the changes behind a grouped row.
 	Group *GroupKey
+	// NoCounts leaves Page.Counts and Page.Total empty (the digest counts
+	// its week itself).
+	NoCounts bool
 }
 
-// GroupKey is what folds changes into one group: the kind, the detail
-// (the exposure type for exposure kinds) and the asset (empty: no asset).
+// GroupKey is what folds changes into one group: the UTC day, the kind, the
+// detail (the exposure type for exposure kinds) and the asset (empty: no
+// asset).
 type GroupKey struct {
 	Kind    Kind   `json:"kind"`
 	Detail  string `json:"detail"`
 	AssetID string `json:"asset_id,omitempty"`
+	// Day is the group's UTC day (YYYY-MM-DD). Empty in a request: every
+	// day of the window.
+	Day string `json:"day,omitempty"`
 }
 
 // Group is one grouped row: Latest is the newest change of the group (its
@@ -162,7 +173,8 @@ func (q *Query) Normalize(now time.Time) error {
 		q.To = now
 	}
 	if q.From.IsZero() {
-		q.From = q.To.Add(-DefaultWindow)
+		// Whole UTC days, so the stored totals of a day can be used.
+		q.From = q.To.Add(-DefaultWindow).UTC().Truncate(24 * time.Hour)
 	}
 	if !q.From.Before(q.To) {
 		return fmt.Errorf("%w: from must be before to", ErrInvalidQuery)
@@ -177,6 +189,11 @@ func (q *Query) Normalize(now time.Time) error {
 		if q.Group.AssetID != "" {
 			if _, err := shared.IDFromString(q.Group.AssetID); err != nil {
 				return fmt.Errorf("%w: group asset must be an id", ErrInvalidQuery)
+			}
+		}
+		if q.Group.Day != "" {
+			if _, err := time.Parse(time.DateOnly, q.Group.Day); err != nil {
+				return fmt.Errorf("%w: group day must be YYYY-MM-DD", ErrInvalidQuery)
 			}
 		}
 		if q.Grouped {

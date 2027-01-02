@@ -10,6 +10,9 @@ import { useVisibleSectionTabs } from '@/lib/permissions'
 type AttentionSummaryResponse =
   components['schemas']['internal_infra_http_handler.AttentionSummaryResponse']
 
+/** The summary's per-reason and per-figure entries (`scope_declared` is not one). */
+type FigureKey = Exclude<keyof AttentionSummaryResponse, 'scope_declared'>
+
 /** The one read behind the tab's number, the "N reasons need work" line and the reasons list. */
 export const ATTENTION_SUMMARY_KEY = '/api/v1/assets/attention/summary'
 
@@ -74,7 +77,7 @@ export function useAttentionSummary(
   const counts: Partial<Record<AttentionReasonDef['id'], AttentionCountInfo>> = {}
   let withWork = 0
   for (const id of ATTENTION_REASON_IDS) {
-    const c = data[id as keyof AttentionSummaryResponse]
+    const c = data[id as FigureKey]
     if (!visible.has(id) || !c) continue
     counts[id] = { count: c.count ?? 0, capped: c.capped === true }
     if ((c.count ?? 0) > 0) withWork += 1
@@ -130,7 +133,7 @@ export function useInventoryHealth(
   if (!enabled || !data) return undefined
   const out: Partial<Record<InventoryHealthFigure, { count: number; capped: boolean }>> = {}
   for (const id of HEALTH_FIGURES) {
-    const c = data[id as keyof AttentionSummaryResponse]
+    const c = data[id as FigureKey]
     if (c) out[id] = { count: c.count ?? 0, capped: c.capped === true }
   }
   return out

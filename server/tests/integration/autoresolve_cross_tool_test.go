@@ -4,7 +4,7 @@ package integration
 // on findings.tool_name (the FIRST tool that reported a finding) while
 // findings.scan_id is the LAST sighting. A finding that two tools report was
 // closed by whichever tool missed it, although the other still saw it.
-// The guard: only the tool that last saw a finding may close it.
+// Now each tool is asked (closing_several_tools_test.go).
 
 import (
 	"context"
@@ -91,13 +91,5 @@ func TestAutoResolve_LastSeeingToolStillResolves(t *testing.T) {
 	c.fullScan(t, "trivy", anchorFinding())
 	if got := c.status(t, "CVE-2021-23337"); got != "resolved" {
 		t.Fatalf("single-tool: status = %q, want resolved", got)
-	}
-
-	c2 := newCrossToolRig(t)
-	c2.fullScan(t, "trivy", lodashFinding(), anchorFinding())
-	c2.fullScan(t, "grype", lodashFinding(), anchorFinding())
-	c2.fullScan(t, "grype", anchorFinding())
-	if got := c2.status(t, "CVE-2021-23337"); got != "resolved" {
-		t.Fatalf("grype saw it last and stopped seeing it: status = %q, want resolved", got)
 	}
 }

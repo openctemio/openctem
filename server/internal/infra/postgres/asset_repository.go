@@ -579,6 +579,8 @@ func (r *AssetRepository) selectQuery(ctx context.Context) string {
 			   COALESCE(fc.finding_high_x, 0) as finding_high_x,
 			   COALESCE(fc.finding_medium_x, 0) as finding_medium_x,
 			   COALESCE(fc.finding_low_x, 0) as finding_low_x,
+			   COALESCE(fc.work_count, 0) as work_count,
+			   COALESCE(fc.informational_count, 0) as informational_count,
 			   a.description, a.tags, a.properties,
 			   a.provider, a.external_id, a.classification, a.sync_status, a.last_synced_at, a.sync_error,
 			   a.discovery_source, a.discovery_tool, a.discovered_at,
@@ -604,11 +606,14 @@ func (r *AssetRepository) selectQuery(ctx context.Context) string {
 				COUNT(*) FILTER (WHERE f.severity = 'high') as finding_high,
 				COUNT(*) FILTER (WHERE f.severity = 'medium') as finding_medium,
 				COUNT(*) FILTER (WHERE f.severity = 'low') as finding_low,
-				COUNT(*) FILTER (WHERE f.severity IN ('info', 'none')) as finding_info,
+				COUNT(*) FILTER (WHERE f.severity IN ` + vulnerability.InformationalSeveritiesSQL + `) as finding_info,
 				COUNT(*) FILTER (WHERE f.severity = 'critical' AND ` + exploitSignalClause + `) as finding_critical_x,
 				COUNT(*) FILTER (WHERE f.severity = 'high' AND ` + exploitSignalClause + `) as finding_high_x,
 				COUNT(*) FILTER (WHERE f.severity = 'medium' AND ` + exploitSignalClause + `) as finding_medium_x,
-				COUNT(*) FILTER (WHERE f.severity = 'low' AND ` + exploitSignalClause + `) as finding_low_x
+				COUNT(*) FILTER (WHERE f.severity = 'low' AND ` + exploitSignalClause + `) as finding_low_x,
+				-- the two parts of the open figure (compliance is in neither)
+				COUNT(*) FILTER (WHERE ` + vulnerability.WorkSQL("f.severity", "f.priority_class") + notComplianceExcl("f") + `) as work_count,
+				COUNT(*) FILTER (WHERE ` + vulnerability.InformationalSQL("f.severity", "f.priority_class") + notComplianceExcl("f") + `) as informational_count
 			FROM findings f
 			WHERE f.asset_id = a.id AND f.tenant_id = a.tenant_id AND ` + vulnerability.OpenStatusSQL("f.status") + ` AND ` + vulnerability.NotHeldSQL("f.verification_state") + ` AND NOT f.branch_only
 			  AND ` + pentestVisibilityCond(ctx, "f", "a.tenant_id") + `
@@ -936,6 +941,8 @@ func (r *AssetRepository) doScan(scan func(dest ...any) error) (*asset.Asset, er
 		findingHighX    int
 		findingMediumX  int
 		findingLowX     int
+		workCount       int
+		infoCount       int
 		description     sql.NullString
 		tags            pq.StringArray
 		properties      []byte
@@ -983,6 +990,7 @@ func (r *AssetRepository) doScan(scan func(dest ...any) error) (*asset.Asset, er
 		&scope, &exposure, &riskScore, &findingCount,
 		&findingCritical, &findingHigh, &findingMedium, &findingLow, &findingInfo,
 		&findingCritX, &findingHighX, &findingMediumX, &findingLowX,
+		&workCount, &infoCount,
 		&description, &tags, &properties,
 		&provider, &externalID, &classification, &syncStatus, &lastSyncedAt, &syncError,
 		&discoverySource, &discoveryTool, &discoveredAt,
@@ -1034,6 +1042,9 @@ func (r *AssetRepository) doScan(scan func(dest ...any) error) (*asset.Asset, er
 		HighExploitable:     findingHighX,
 		MediumExploitable:   findingMediumX,
 		LowExploitable:      findingLowX,
+
+		Work:          workCount,
+		Informational: infoCount,
 	})
 	a.RememberLoaded(properties)
 
@@ -2611,28 +2622,43 @@ func (r *AssetRepository) BatchUpdateRiskScores(ctx context.Context, tenantID sh
 	return nil
 }
 
-// BulkUpdateStatus atomically updates the status of multiple assets in a single SQL statement.
-func (r *AssetRepository) BulkUpdateStatus(ctx context.Context, tenantID shared.ID, assetIDs []shared.ID, status asset.Status) (int64, error) {
+// BulkUpdateStatus sets the status of assets and writes one state history entry
+// for each asset whose status changes, in one statement. The rows are locked in
+// id order, so the old status an entry names is the one that was replaced and
+// two bulk changes cannot block each other.
+func (r *AssetRepository) BulkUpdateStatus(ctx context.Context, tenantID shared.ID, assetIDs []shared.ID, status asset.Status, by asset.StatusChangeRecord) (int64, error) {
 	if len(assetIDs) == 0 {
 		return 0, nil
 	}
-
 	ids := make([]string, 0, len(assetIDs))
 	for _, id := range assetIDs {
 		ids = append(ids, id.String())
 	}
+	var changedBy any
+	if by.ChangedBy != nil {
+		changedBy = by.ChangedBy.String()
+	}
 
-	query := `
-		UPDATE assets
-		SET status = $1, updated_at = NOW()
-		WHERE tenant_id = $2 AND id = ANY($3::uuid[]) AND deleted_at IS NULL
-	`
-
-	result, err := r.db.ExecContext(ctx, query, status.String(), tenantID.String(), pq.Array(ids))
+	// A caller that is not a user (an AI agent) is not a person to name: the
+	// lookup leaves changed_by empty and the row's label says who it was.
+	result, err := r.db.ExecContext(ctx, `
+		WITH before AS (
+			SELECT id, tenant_id, status FROM assets
+			WHERE tenant_id = $2 AND id = ANY($3::uuid[]) AND deleted_at IS NULL
+			ORDER BY id FOR UPDATE
+		), history AS (
+			INSERT INTO asset_state_history (tenant_id, asset_id, change_type, field, old_value, new_value, reason, source, changed_by)
+			SELECT tenant_id, id, $4, 'status', status, $1::varchar, NULLIF($5::text, ''), $6,
+			       (SELECT u.id FROM users u WHERE u.id = $7::uuid)
+			FROM before WHERE status IS DISTINCT FROM $1::varchar
+		)
+		UPDATE assets a SET status = $1::varchar, updated_at = NOW()
+		FROM before b WHERE a.id = b.id AND a.tenant_id = b.tenant_id`,
+		status.String(), tenantID.String(), pq.Array(ids),
+		string(asset.StateChangeStatusChanged), by.Reason, string(asset.ChangeSourceManual), changedBy)
 	if err != nil {
 		return 0, fmt.Errorf("bulk update status: %w", err)
 	}
-
 	return result.RowsAffected()
 }
 
@@ -2814,21 +2840,22 @@ func aggregateStatsWhere(tenantID shared.ID, access asset.AccessScope, types, le
 // PostgreSQL plans a single scan of the filtered CTE for all aggregates.
 func (r *AssetRepository) GetAggregateStats(ctx context.Context, tenantID shared.ID, access asset.AccessScope, types, lenses, tags []string, subType string, attributionValues []string, outOfScope string, countByFields ...string) (*asset.AggregateStats, error) {
 	stats := &asset.AggregateStats{
-		ByType:               make(map[string]int),
-		BySubType:            make(map[string]int),
-		ByTypeSubType:        make(map[string]int),
-		ByStatus:             make(map[string]int),
-		ByCriticality:        make(map[string]int),
-		ByScope:              make(map[string]int),
-		ByExposure:           make(map[string]int),
-		MetadataCounts:       make(map[string]map[string]int),
-		ByDataClassification: make(map[string]int),
-		ByEnvironment:        make(map[string]int),
-		ByProvider:           make(map[string]int),
-		ByInternetFacing:     make(map[string]int),
-		ByHasOwner:           make(map[string]int),
-		ByControlPlane:       make(map[string]int),
-		ByBusinessUnit:       make(map[string]int),
+		CrownJewelsByCriticality: make(map[string]int),
+		ByType:                   make(map[string]int),
+		BySubType:                make(map[string]int),
+		ByTypeSubType:            make(map[string]int),
+		ByStatus:                 make(map[string]int),
+		ByCriticality:            make(map[string]int),
+		ByScope:                  make(map[string]int),
+		ByExposure:               make(map[string]int),
+		MetadataCounts:           make(map[string]map[string]int),
+		ByDataClassification:     make(map[string]int),
+		ByEnvironment:            make(map[string]int),
+		ByProvider:               make(map[string]int),
+		ByInternetFacing:         make(map[string]int),
+		ByHasOwner:               make(map[string]int),
+		ByControlPlane:           make(map[string]int),
+		ByBusinessUnit:           make(map[string]int),
 	}
 
 	// Build the WHERE clause once.
@@ -2847,7 +2874,7 @@ func (r *AssetRepository) GetAggregateStats(ctx context.Context, tenantID shared
 	// asset id set so we never touch findings rows for assets we filtered out.
 	query := fmt.Sprintf(`
 WITH filtered AS (
-  SELECT a.id, a.asset_type, a.sub_type, a.status, a.criticality, a.scope, a.exposure, a.risk_score, a.properties,
+  SELECT a.id, a.asset_type, a.sub_type, a.status, a.criticality, a.is_crown_jewel, a.scope, a.exposure, a.risk_score, a.properties,
          `+asset.InternetFacingSQL("a")+` AS internet_facing, a.data_classification, a.environment, a.provider, a.tenant_id
   FROM assets a
   %s
@@ -2856,7 +2883,9 @@ finding_counts AS (
   -- Open findings only (vulnerability.OpenStatusSQL): the same set as each
   -- row's finding_count and the has_findings filter, so "N with findings"
   -- and the findings total agree with the list.
-  SELECT f.asset_id, COUNT(*)::bigint AS cnt
+  SELECT f.asset_id, COUNT(*)::bigint AS cnt,
+    COUNT(*) FILTER (WHERE `+vulnerability.WorkSQL("f.severity", "f.priority_class")+notComplianceExcl("f")+`)::bigint AS work,
+    COUNT(*) FILTER (WHERE `+vulnerability.InformationalSQL("f.severity", "f.priority_class")+notComplianceExcl("f")+`)::bigint AS informational
   FROM findings f
   WHERE f.tenant_id = $1 AND f.asset_id IN (SELECT id FROM filtered) AND NOT f.branch_only
     AND `+vulnerability.OpenStatusSQL("f.status")+` AND `+vulnerability.NotHeldSQL("f.verification_state")+`
@@ -2871,6 +2900,10 @@ SELECT category, key, value FROM (
   UNION ALL
   SELECT 'findings_total',        '',                                  (SELECT COALESCE(SUM(cnt), 0)::float8 FROM finding_counts)
   UNION ALL
+  SELECT 'work_count',            '',                                  (SELECT COALESCE(SUM(work), 0)::float8 FROM finding_counts)
+  UNION ALL
+  SELECT 'informational_count',   '',                                  (SELECT COALESCE(SUM(informational), 0)::float8 FROM finding_counts)
+  UNION ALL
   SELECT 'high_risk',             '',                                  COUNT(*)::float8 FROM filtered WHERE risk_score >= 70
   UNION ALL
   SELECT 'asset_type',            asset_type,                          COUNT(*)::float8 FROM filtered GROUP BY asset_type
@@ -2882,6 +2915,8 @@ SELECT category, key, value FROM (
   SELECT 'status',                status,                              COUNT(*)::float8 FROM filtered GROUP BY status
   UNION ALL
   SELECT 'criticality',           criticality,                         COUNT(*)::float8 FROM filtered GROUP BY criticality
+  UNION ALL
+  SELECT 'crown_jewel_criticality', criticality,                       COUNT(*)::float8 FROM filtered WHERE is_crown_jewel GROUP BY criticality
   UNION ALL
   SELECT 'scope',                 scope,                               COUNT(*)::float8 FROM filtered GROUP BY scope
   UNION ALL
@@ -2973,6 +3008,10 @@ SELECT category, key, value FROM (
 			stats.WithFindings = int(value)
 		case "findings_total":
 			stats.FindingsTotal = int(value)
+		case "work_count":
+			stats.WorkCount = int(value)
+		case "informational_count":
+			stats.InformationalCount = int(value)
 		case "high_risk":
 			stats.HighRiskCount = int(value)
 		case "asset_type":
@@ -2985,6 +3024,8 @@ SELECT category, key, value FROM (
 			stats.ByStatus[key] = int(value)
 		case "criticality":
 			stats.ByCriticality[key] = int(value)
+		case "crown_jewel_criticality":
+			stats.CrownJewelsByCriticality[key] = int(value)
 		case "scope":
 			stats.ByScope[key] = int(value)
 		case "exposure":

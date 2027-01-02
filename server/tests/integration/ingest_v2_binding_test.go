@@ -154,7 +154,7 @@ func TestIngestV2Binding_UnsolicitedAppliedNeverAutoResolves(t *testing.T) {
 	r, results := newBindingV2Rig(t)
 	tn := r.newTenant("semgrep")
 	p := sensorresult.Policy{TenantID: tn.tenant, Mode: sensorresult.ModeWarn}
-	if err := results.SavePolicy(context.Background(), &p); err != nil {
+	if err := results.SavePolicy(context.Background(), &p, nil); err != nil {
 		t.Fatal(err)
 	}
 	base := tn.segment("semgrep", true, v2Finding{rule: "a", assetRef: "repo"}, v2Finding{rule: "b", assetRef: "repo"})

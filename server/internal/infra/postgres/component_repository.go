@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"unicode"
 
 	"github.com/lib/pq"
 
@@ -104,19 +105,61 @@ var packageSeverityCond = map[string]string{
 	pkgSevLow:      "COALESCE(pf.low, 0) > 0",
 }
 
+// fewAssets is the most assets for which a read names the caller's assets
+// instead of checking every package link of the organization. A variable only
+// for the test that compares the two.
+var fewAssets = 1000
+
+// fewScopeAssets returns the assets in the caller's data scope when they are at
+// most fewAssets, and nil for anyone else. It only makes a read smaller: the
+// access rule (filterspec.ScopeProbeSQL) admits no asset outside this list, and
+// the statement still checks it.
+func fewScopeAssets(ctx context.Context, q groupQuerier, s *shared.DataScope) ([]string, error) {
+	if s == nil || s.Unrestricted {
+		return nil, nil
+	}
+	rows, err := q.QueryContext(ctx, `SELECT asset_id::text FROM user_accessible_assets
+		WHERE user_id = $1 AND tenant_id = $2 LIMIT $3`, s.UserID.String(), s.TenantID.String(), fewAssets+1)
+	if err != nil {
+		return nil, fmt.Errorf("list the caller's assets: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	out := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("scan the caller's asset: %w", err)
+		}
+		out = append(out, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list the caller's assets: %w", err)
+	}
+	if len(out) > fewAssets {
+		return nil, nil
+	}
+	return out, nil
+}
+
 // packagesCTE builds the CTEs every list, facet and summary query reads:
 // links (filtered package links), vf (open vulnerabilities and license
 // violations on those links, told apart by license) and
 // pkgs (one row per package with its aggregates and product filters).
-func packagesCTE(ctx context.Context, f component.Filter, args *sqlArgs) string {
+// few are the caller's assets when they are few (fewScopeAssets), else nil.
+func packagesCTE(ctx context.Context, f component.Filter, few []string, args *sqlArgs) string {
 	tenant := args.add(f.TenantID.String())
 	var link strings.Builder
-	var vfAsset string // reads the findings of the one asset only
+	var vfAsset string // reads the findings of these assets only
 	link.WriteString(args.scopeOfLinks("s.asset_id", f.Scope))
+	if few != nil {
+		mine := " = ANY (" + args.add(pq.Array(few)) + "::uuid[])"
+		link.WriteString(" AND s.asset_id" + mine)
+		vfAsset = " AND f.asset_id" + mine
+	}
 	if f.AssetID != nil {
 		asset := args.add(f.AssetID.String())
 		link.WriteString(" AND s.asset_id = " + asset)
-		vfAsset = " AND f.asset_id = " + asset
+		vfAsset += " AND f.asset_id = " + asset
 	}
 	if len(f.Relationship) > 0 {
 		link.WriteString(" AND s.relationship = ANY(" + args.add(pq.Array(f.Relationship)) + ")")
@@ -143,8 +186,33 @@ func packagesCTE(ctx context.Context, f component.Filter, args *sqlArgs) string 
 					args.add(p.Version) + ")")
 			}
 		} else {
-			like := args.add("%" + escapeLikePattern(q) + "%")
-			prod.WriteString(" AND (p.name ILIKE " + like + " OR p.purl_name ILIKE " + like + " OR p.purl_namespace ILIKE " + like + ")")
+			s := parsePackageSearch(q)
+			switch {
+			case !hasLetterOrDigit(s.group + s.name):
+				// ":" or "@" alone is part of nearly every name; only a package
+				// really called that ("-", "_") is an answer.
+				prod.WriteString(" AND p.purl_name = " + args.add(s.group+s.name))
+			case s.group != "":
+				prod.WriteString(" AND p.purl_namespace ILIKE " + args.add("%"+escapeLikePattern(s.group)+"%"))
+				if s.name != "" {
+					prod.WriteString(" AND p.purl_name ILIKE " + args.add("%"+escapeLikePattern(s.name)+"%"))
+				}
+			default:
+				like := args.add("%" + escapeLikePattern(s.name) + "%")
+				whole := ""
+				if strings.Contains(s.name, "/") {
+					// "@babel/core", "golang.org/x/net": the two parts are stored apart.
+					whole = " OR p.purl_namespace || '/' || p.purl_name ILIKE " + like
+				}
+				prod.WriteString(" AND (p.name ILIKE " + like + " OR p.purl_name ILIKE " + like + " OR p.purl_namespace ILIKE " + like + whole + ")")
+			}
+			if s.version != "" {
+				// "4.17" also finds 4.17.15, never 4.170; Go versions carry a v.
+				v := args.add(s.version)
+				under := args.add(escapeLikePattern(s.version) + ".%")
+				link.WriteString(" AND EXISTS (SELECT 1 FROM software_versions sv WHERE sv.id = s.software_version_id" +
+					" AND (ltrim(sv.raw, 'v') = " + v + " OR ltrim(sv.raw, 'v') LIKE " + under + "))")
+			}
 		}
 	}
 	if len(f.PURLTypes) > 0 {
@@ -241,6 +309,41 @@ func packagesCTE(ctx context.Context, f component.Filter, args *sqlArgs) string 
 		)`
 }
 
+// packageSearch is a typed package search taken apart. Empty parts do not
+// narrow the search; one of group and name is always set.
+type packageSearch struct{ group, name, version string }
+
+// parsePackageSearch reads the ways people write a package: "log4j-core",
+// "log4j-core 2.14.1", "lodash@4.17.15", "@babel/core@7.0.0",
+// "org.example:lib" and "org.example:lib:1.0".
+func parsePackageSearch(q string) packageSearch {
+	q = strings.TrimSpace(q)
+	s := packageSearch{name: q}
+	if i := strings.LastIndexAny(q, " \t"); i > 0 && looksLikeVersion(q[i+1:]) {
+		s.name, s.version = strings.TrimSpace(q[:i]), q[i+1:]
+	} else if i := strings.LastIndexByte(q, '@'); i > 0 {
+		// Not at 0: that is the scope of an npm package.
+		s.name, s.version = q[:i], q[i+1:]
+	}
+	if parts := strings.Split(s.name, ":"); len(parts) == 2 || (len(parts) == 3 && s.version == "") {
+		s.group, s.name = parts[0], parts[1]
+		if len(parts) == 3 {
+			s.version = parts[2]
+		}
+	}
+	s.version = strings.TrimPrefix(strings.TrimSpace(s.version), "v")
+	return s
+}
+
+func hasLetterOrDigit(s string) bool {
+	return strings.ContainsFunc(s, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) })
+}
+
+func looksLikeVersion(s string) bool {
+	s = strings.TrimPrefix(s, "v")
+	return s != "" && s[0] >= '0' && s[0] <= '9'
+}
+
 // searchPURL reads a search text as a package URL, canonicalised the way
 // the catalog stores packages; false when it is not one (the text then
 // matches names).
@@ -304,8 +407,12 @@ func componentTimeout(ctx context.Context, err error) error {
 
 func listPackages(ctx context.Context, q groupQuerier, f component.Filter, page pagination.Pagination) (pagination.Result[component.Package], error) {
 	empty := pagination.NewResult([]component.Package{}, 0, page)
+	few, err := fewScopeAssets(ctx, q, f.Scope)
+	if err != nil {
+		return empty, err
+	}
 	args := &sqlArgs{}
-	cte := packagesCTE(ctx, f, args)
+	cte := packagesCTE(ctx, f, few, args)
 	var total int64
 	if err := q.QueryRowContext(ctx, cte+` SELECT count(*) FROM pkgs`, args.vals...).Scan(&total); err != nil {
 		return empty, fmt.Errorf("count packages: %w", err)
@@ -366,9 +473,18 @@ func (r *ComponentRepository) PackageFacets(ctx context.Context, f component.Fil
 	// recomputing it. Each branch returns (facet key, value, count,
 	// position in its facet). The body is one constant literal after the
 	// CTE; no request text reaches it and every value is bound in args.
+	tx, err := beginRead(ctx, r.db.DB, interactiveReadTimeout)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	few, err := fewScopeAssets(ctx, tx, f.Scope)
+	if err != nil {
+		return nil, componentTimeout(ctx, err)
+	}
 	args := &sqlArgs{}
 	//nolint:gosec // G202: the package CTE and the facet body are constants; every value is bound in args
-	query := packagesCTE(ctx, f, args) + `
+	query := packagesCTE(ctx, f, few, args) + `
 		SELECT * FROM (
 			SELECT 'ecosystem'::text AS k, x.v::text, x.n::bigint, x.o::bigint FROM (
 				SELECT purl_type, count(*), row_number() OVER (ORDER BY count(*) DESC, purl_type)
@@ -401,11 +517,6 @@ func (r *ComponentRepository) PackageFacets(ctx context.Context, f component.Fil
 		) facets ORDER BY 1, 4`
 	keys := []string{facetEcosystem, "license", auditKeySeverity, "kev", "has_fix", "relationship", "scope"}
 
-	tx, err := beginRead(ctx, r.db.DB, interactiveReadTimeout)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = tx.Rollback() }()
 	rows, err := tx.QueryContext(ctx, query, args.vals...)
 	if err != nil {
 		return nil, componentTimeout(ctx, fmt.Errorf("component facets: %w", err))
@@ -456,13 +567,17 @@ func (r *ComponentRepository) queryIDs(ctx context.Context, query string, args .
 // Summary returns the KPI strip for the filter.
 func (r *ComponentRepository) Summary(ctx context.Context, f component.Filter) (component.Summary, error) {
 	var s component.Summary
-	args := &sqlArgs{}
-	cte := packagesCTE(ctx, f, args)
 	tx, err := beginRead(ctx, r.db.DB, interactiveReadTimeout)
 	if err != nil {
 		return s, err
 	}
 	defer func() { _ = tx.Rollback() }()
+	few, err := fewScopeAssets(ctx, tx, f.Scope)
+	if err != nil {
+		return s, componentTimeout(ctx, err)
+	}
+	args := &sqlArgs{}
+	cte := packagesCTE(ctx, f, few, args)
 	err = tx.QueryRowContext(ctx, cte+`
 		SELECT count(*),
 		       (SELECT count(DISTINCT l.version_id) FROM links l JOIN pkgs ON pkgs.id = l.product_id),
@@ -484,8 +599,12 @@ func (r *ComponentRepository) GetPackage(ctx context.Context, tenantID, productI
 }
 
 func getPackage(ctx context.Context, q groupQuerier, tenantID, productID shared.ID, scope *shared.DataScope) (*component.PackageDetail, error) {
+	few, err := fewScopeAssets(ctx, q, scope)
+	if err != nil {
+		return nil, err
+	}
 	args := &sqlArgs{}
-	cte := packagesCTE(ctx, component.Filter{TenantID: tenantID, Scope: scope}, args)
+	cte := packagesCTE(ctx, component.Filter{TenantID: tenantID, Scope: scope}, few, args)
 	id := args.add(productID.String())
 	row := q.QueryRowContext(ctx, cte+`
 		SELECT pkgs.id, pkgs.name, pkgs.namespace, pkgs.purl_type, pkgs.purl_name, versions, assets, direct_links,
@@ -496,7 +615,7 @@ func getPackage(ctx context.Context, q groupQuerier, tenantID, productID shared.
 	var d component.PackageDetail
 	var purlName string
 	var lic pq.StringArray
-	err := row.Scan(&d.ID, &d.Name, &d.Namespace, &d.PURLType, &purlName, &d.VersionsInUse, &d.Assets,
+	err = row.Scan(&d.ID, &d.Name, &d.Namespace, &d.PURLType, &purlName, &d.VersionsInUse, &d.Assets,
 		&d.DirectLinks, &d.TransitiveLinks, &d.Vulnerabilities.Critical, &d.Vulnerabilities.High,
 		&d.Vulnerabilities.Medium, &d.Vulnerabilities.Low, &d.KEV, &d.FixAvailable, &lic, &d.RiskScore, &d.OpenVulnerabilities, &d.OpenFindings, &d.LicenseViolations,
 		&d.FirstSeenAt, &d.LastSeenAt, &d.Global, &d.Description, &d.Homepage)
@@ -739,17 +858,17 @@ func listPackageVulnerabilities(ctx context.Context, q groupQuerier, tenantID, p
 	product := args.add(productID.String())
 	scoped := args.scopeOfLinks("f.asset_id", scope)
 	open := packageVulnCond(ctx, "f", tenant, scope)
-	shown, isOpen := open, sqlTrue
+	visible, isOpen := open, sqlTrue
 	if includeResolved {
 		isOpen = open
-		shown = packageFindingFactsCond("f", vulnerability.FindingTypeVulnerability) + " AND " + findingViewerCond(ctx, "f", tenant, scope)
+		visible = packageFindingFactsCond("f", vulnerability.FindingTypeVulnerability) + " AND " + findingViewerCond(ctx, "f", tenant, scope)
 	}
 	from := `
-			FROM ` + findingsWithUseSQL(`SELECT `+packageFindingCols+`, f.title, f.message, f.cvss_score, f.vex_status, f.vex_at,
+			FROM ` + findingsWithUseSQL(`SELECT `+packageFindingCols+`, f.title, `+findingMessageSQL+` AS message, f.cvss_score, f.vex_status, f.vex_at,
 				f.first_detected_at, f.last_seen_at, `+isOpen+` AS is_open
 				FROM findings f
 				`+findingAssetJoin+`
-				WHERE f.tenant_id = `+tenant+` AND `+packageVersionsCond(product)+scoped+` AND `+shown, tenant, product) + `
+				WHERE f.tenant_id = `+tenant+` AND `+packageVersionsCond(product)+scoped+` AND `+visible, tenant, product) + `
 			JOIN software_versions sv ON sv.id = f.component_id
 			LEFT JOIN vulnerabilities v ON v.id = f.vulnerability_id`
 	var total int64
@@ -790,7 +909,7 @@ func listPackageVulnerabilities(ctx context.Context, q groupQuerier, tenantID, p
 		var cvss, epss sql.NullFloat64
 		var reported, catalog []byte
 		var affected pq.StringArray
-		if err := rows.Scan(&v.VulnerabilityID, &key, &named, &v.Title, &severity, &cvss, &epss, &v.InCISAKEV,
+		if err := rows.Scan(&v.VulnerabilityID, &key, &named, shown(&v.Title), &severity, &cvss, &epss, &v.InCISAKEV,
 			&reported, &catalog, &affected, &v.AffectedAssetsCount, &v.OpenFindingCount, &v.NotInUseFindings,
 			&v.TotalFindingCount, &v.VEXStatus, &v.FirstDetectedAt, &v.LastSeenAt); err != nil {
 			return empty, fmt.Errorf("scan package vulnerability: %w", err)

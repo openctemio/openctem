@@ -80,9 +80,12 @@ type QuarantinedResultResponse struct {
 	FindingsCount int    `json:"findings_count"`
 	PayloadSize   int    `json:"payload_size"`
 	Status        string `json:"status" enums:"pending,accepted,discarded"`
-	CreatedAt     string `json:"created_at"`
-	ReviewedBy    string `json:"reviewed_by,omitempty"`
-	ReviewedAt    string `json:"reviewed_at,omitempty"`
+	// Applied says whether what the report contains is stored already: an
+	// accept that stored it may have failed to close the item.
+	Applied    string `json:"applied" enums:"no,possibly,yes"`
+	CreatedAt  string `json:"created_at"`
+	ReviewedBy string `json:"reviewed_by,omitempty"`
+	ReviewedAt string `json:"reviewed_at,omitempty"`
 	// Result is what applying an accepted report did.
 	Result map[string]any `json:"result,omitempty"`
 }
@@ -276,7 +279,7 @@ func (h *SensorResultHandler) Get(w http.ResponseWriter, r *http.Request) {
 
 // Accept handles POST /api/v1/sensors/quarantined-results/{qid}/approve
 // @Summary      Accept a quarantined sensor report
-// @Description  Apply the report as a person's decision: it may change the existing assets it names and reopen findings, but never auto-resolves anything. Applied once; a second accept or an accept after a discard is 409. Audited.
+// @Description  Apply the report as a person's decision: it may change the existing assets it names and reopen findings, but never auto-resolves anything. Applied once; a second accept or an accept after a discard is 409. When the report was stored but the item could not be closed with its audit entry, the answer is 409 HELD_RESULT_STORED_NOT_CLOSED and the item stays pending: accepting it again applies nothing and only closes it. Audited.
 // @Tags         Sensors
 // @Produce      json
 // @Param        qid  path      string  true  "Quarantine item ID"
@@ -308,7 +311,7 @@ func (h *SensorResultHandler) Accept(w http.ResponseWriter, r *http.Request) {
 
 // Discard handles POST /api/v1/sensors/quarantined-results/{qid}/reject
 // @Summary      Discard a quarantined sensor report
-// @Description  Drop the report without applying it; its payload is deleted. 409 when it was already reviewed. Audited.
+// @Description  Drop the report without applying it; its payload is deleted. What an earlier accept stored (applied is yes or possibly) stays. 409 when it was already reviewed. Audited.
 // @Tags         Sensors
 // @Param        qid  path  string  true  "Quarantine item ID"
 // @Success      204
@@ -349,6 +352,9 @@ func (h *SensorResultHandler) fail(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, ingest.ErrQuarantineUnavailable):
 		apierror.New(http.StatusServiceUnavailable, "UNAVAILABLE", "The results quarantine is not configured.").WriteJSON(w)
+	case errors.Is(err, ingest.ErrAppliedNotAccepted):
+		apierror.New(http.StatusConflict, apierror.CodeHeldResultStoredNotClosed,
+			"The report was stored, but the item could not be closed. Accept it again.").WriteJSON(w)
 	case errors.Is(err, sensorresult.ErrAlreadyReviewed):
 		apierror.Conflict("The quarantined result was already accepted or discarded.").WriteJSON(w)
 	default:
@@ -395,7 +401,7 @@ func quarantinedResponse(it *sensorresult.Item) QuarantinedResultResponse {
 		ID: it.ID.String(), SensorID: it.SensorID.String(), SensorName: it.SensorName, SensorType: it.SensorType,
 		Protocol: string(it.Protocol), Route: it.Route, ReportID: it.ReportID, Segment: it.Segment,
 		ToolName: it.ToolName, Reason: string(it.Reason), AssetsCount: it.AssetsCount, FindingsCount: it.FindingsCount,
-		PayloadSize: it.PayloadSize, Status: string(it.Status), CreatedAt: it.CreatedAt.UTC().Format(time.RFC3339),
+		PayloadSize: it.PayloadSize, Status: string(it.Status), Applied: string(it.Applied()), CreatedAt: it.CreatedAt.UTC().Format(time.RFC3339),
 	}
 	if it.ReviewedBy != nil {
 		resp.ReviewedBy = it.ReviewedBy.String()

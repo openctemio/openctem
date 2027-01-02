@@ -224,6 +224,7 @@ func TestNoSwitchToARelayThatCannotTakeOver(t *testing.T) {
 		"offline":    func(f *switchFixture) { seen := tNow.Add(-time.Hour); f.relay.LastSeenAt = &seen },
 		"never seen": func(f *switchFixture) { f.relay.LastSeenAt = nil },
 		"disabled":   func(f *switchFixture) { f.relay.Status = sensor.SensorStatusDisabled },
+		"paused":     func(f *switchFixture) { since := tNow.Add(-time.Minute); f.relay.PausedAt = &since },
 		"feed off":   func(f *switchFixture) { f.direct.d.Enabled = false },
 		"working":    func(f *switchFixture) { f.direct.d = vulnfeed.Delivery{Enabled: true, LastSuccess: tNow} },
 	} {

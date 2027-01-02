@@ -28,6 +28,7 @@ import { DialogSubmitError } from '@/components/ui/dialog-submit-error'
 import { FieldError } from '@/features/shared/components/forms/field-error'
 import { KeyValueList } from '@/features/shared/components/text-layout'
 import { useTranslation } from '@/context/i18n-provider'
+import { roleName as nameOfRole } from '@/lib/role-key'
 import { oidcTestFailureText } from '@/features/sso/lib/test-failure-text'
 
 import { getDraftReview, sendBackDraft, turnOnDraft, useDraftTest } from './api'
@@ -216,7 +217,7 @@ export function TurnOnDialog({
       admin: t('settings.ssoSetup.role.admin', 'administrator'),
       viewer: t('settings.ssoSetup.role.viewer', 'Viewer'),
       member: t('settings.ssoSetup.role.member', 'Member'),
-    })[role] ?? role
+    })[role] ?? nameOfRole(t, role)
 
   return (
     <Dialog open onOpenChange={(open) => !open && dismiss()}>

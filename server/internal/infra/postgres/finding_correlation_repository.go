@@ -474,7 +474,7 @@ func (r *FindingCorrelationRepository) Detections(ctx context.Context, tenantID,
 		for rows.Next() {
 			var d Detection
 			var first sql.NullTime
-			if err := rows.Scan(&d.FindingID, &d.RuleID, &d.Title, &d.MatchedURL, &first, &d.Primary); err != nil {
+			if err := rows.Scan(&d.FindingID, &d.RuleID, shown(&d.Title), &d.MatchedURL, &first, &d.Primary); err != nil {
 				return nil, err
 			}
 			d.FirstSeen = first.Time

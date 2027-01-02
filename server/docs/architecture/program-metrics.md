@@ -124,8 +124,8 @@ code that defines them is the source of truth:
 - `rate_pct = closed_on_time / due × 100`, `null` when no cycle is due.
 - `mean_charter_completion_pct` is the mean of
   `charter_evaluation.completion_rate` (met / (met + unmet) success criteria,
-  computed at close) over the closed cycles that have one; `null` when none
-  has.
+  computed at close) over the closed cycles that have one and have assets;
+  `null` when none has.
 
 #### Per-cycle metrics (`ctem_cycle_metrics`)
 

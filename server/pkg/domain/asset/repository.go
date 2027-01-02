@@ -159,8 +159,10 @@ type Repository interface {
 	// Uses PostgreSQL unnest() for efficient bulk updates.
 	BatchUpdateRiskScores(ctx context.Context, tenantID shared.ID, assets []*Asset) error
 
-	// BulkUpdateStatus atomically updates the status of multiple assets in a single transaction.
-	BulkUpdateStatus(ctx context.Context, tenantID shared.ID, assetIDs []shared.ID, status Status) (int64, error)
+	// BulkUpdateStatus sets the status of assets and writes one state history
+	// entry for each asset whose status changes, together or not at all. It
+	// returns how many of the assets exist.
+	BulkUpdateStatus(ctx context.Context, tenantID shared.ID, assetIDs []shared.ID, status Status, by StatusChangeRecord) (int64, error)
 
 	// GetAggregateStats computes all asset statistics using SQL aggregation.
 	// Filters: types (asset_type ANY), tags (overlap, matches List semantics).
@@ -244,12 +246,18 @@ type AggregateStats struct {
 	ByTypeSubType map[string]int
 	ByStatus      map[string]int
 	ByCriticality map[string]int
-	ByScope       map[string]int
-	ByExposure    map[string]int
-	WithFindings  int
-	FindingsTotal int
-	HighRiskCount int
-	RiskScoreAvg  float64
+	// CrownJewelsByCriticality counts the crown jewels under their own
+	// criticality. A crown jewel counts as critical whatever that rating is.
+	CrownJewelsByCriticality map[string]int
+	ByScope                  map[string]int
+	ByExposure               map[string]int
+	WithFindings             int
+	// WorkCount and InformationalCount are the two parts of the open figure.
+	WorkCount          int
+	InformationalCount int
+	FindingsTotal      int
+	HighRiskCount      int
+	RiskScoreAvg       float64
 	// MetadataCounts: JSONB property value counts. Key=field, Value=map[value]count.
 	MetadataCounts map[string]map[string]int
 	// CTEM inventory facet counts. Boolean facets use keys "true"/"false";

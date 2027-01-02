@@ -192,17 +192,20 @@ func TestScanPolicyService(t *testing.T) {
 	if m, _, _, _ := svc.EffectiveMode(ctx, other); m != scangov.ModeOff {
 		t.Fatalf("an organization that chose nothing is Off: %s", m)
 	}
-	if _, err := svc.UpdateDefault(ctx, scangov.PolicyOff, 0, scanpolicy.Change{Actor: actor}); !errors.Is(err, shared.ErrValidation) {
+	if _, err := svc.UpdateDefault(ctx, scangov.PolicyOn, 0, scanpolicy.Change{Actor: actor}); !errors.Is(err, shared.ErrValidation) {
 		t.Fatalf("no reason: %v", err)
 	}
-	if _, err := svc.UpdateDefault(ctx, scangov.PolicyOff, 0, scanpolicy.Change{Actor: actor, Reason: "lab deployment"}); err != nil {
+	if _, err := svc.UpdateDefault(ctx, "off", 0, scanpolicy.Change{Actor: actor, Reason: "old"}); !errors.Is(err, shared.ErrValidation) {
+		t.Fatalf("a new choice of off: %v", err)
+	}
+	if _, err := svc.UpdateDefault(ctx, scangov.PolicyOn, 0, scanpolicy.Change{Actor: actor, Reason: "lab deployment"}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := svc.UpdateDefault(ctx, scangov.PolicyStrict, 0, scanpolicy.Change{Actor: actor, Reason: "stale"}); !errors.Is(err, scanpolicy.ErrVersionConflict) {
 		t.Fatalf("stale version: %v", err)
 	}
-	if m, src, _, _ := svc.EffectiveMode(ctx, org); m != scangov.ModeOff || src != scangov.SourcePlatform {
-		t.Fatalf("forced off by the default: %s %s", m, src)
+	if m, src, _, _ := svc.EffectiveMode(ctx, other); m != scangov.ModeOn || src != scangov.SourcePlatform {
+		t.Fatalf("raised by the default: %s %s", m, src)
 	}
 	strict := scangov.PolicyStrict
 	if err := svc.UpdateOverride(ctx, org, &strict, scanpolicy.Change{Actor: actor, Reason: "customer asked"}); err != nil {
@@ -211,7 +214,7 @@ func TestScanPolicyService(t *testing.T) {
 	if m, src, _, _ := svc.EffectiveMode(ctx, org); m != scangov.ModeStrict || src != scangov.SourcePlatform {
 		t.Fatalf("override: %s %s", m, src)
 	}
-	if p, _, _ := svc.Policy(ctx, other); p != scangov.PolicyOff {
+	if p, _, _ := svc.Policy(ctx, other); p != scangov.PolicyOn {
 		t.Fatalf("another organization took the override: %s", p)
 	}
 	if len(audit.entries) != 2 || len(notes.to) != 1 || notes.to[0] != org {

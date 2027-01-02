@@ -94,6 +94,7 @@ func (r *FeedRelayRoundRepository) Claim(ctx context.Context, rule feedrelay.Cla
 		WHERE r.id = (
 			SELECT id FROM feed_relay_rounds
 			WHERE status = 'open' AND expires_at > $2
+			  AND `+sensorNotPausedPredicate("$1")+`
 			  AND (sensor_id IS NULL OR sensor_id = $1 OR NOT (sensor_id = ANY($3::uuid[]))
 			       OR (claimed_at < $4 AND delivered_bytes = 0))
 			ORDER BY (sensor_id = $1) DESC NULLS LAST, created_at

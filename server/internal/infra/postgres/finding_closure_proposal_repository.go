@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -84,7 +85,11 @@ func proposalIDStrings(ids []shared.ID) []string {
 }
 
 // RecordClosureProposals inserts one pending proposal per open finding, or
-// refreshes the evidence and evidence_at of the pending one.
+// refreshes the pending one with a later look: evidence, evidence_at and the
+// number of clean looks in a row. The same look delivered again, or an older
+// one arriving late, changes nothing. The count starts again at 1 when the
+// finding was seen after the pending evidence, and stays unknown (NULL) for a
+// proposal made before looks were counted.
 func (r *FindingRepository) RecordClosureProposals(ctx context.Context, tenantID shared.ID, recs []vulnerability.ClosureProposalRecord) (int, error) {
 	if len(recs) == 0 {
 		return 0, nil
@@ -115,14 +120,19 @@ func (r *FindingRepository) RecordClosureProposals(ctx context.Context, tenantID
 		evidenceAt = append(evidenceAt, at)
 	}
 	res, err := r.db.ExecContext(ctx, `
-		INSERT INTO finding_closure_proposals (tenant_id, finding_id, method, command_id, evidence, evidence_at)
-		SELECT $1, f.id, x.method, x.command_id::uuid, x.evidence::jsonb, x.evidence_at
+		INSERT INTO finding_closure_proposals AS p (tenant_id, finding_id, method, command_id, evidence, evidence_at, looks)
+		SELECT $1, f.id, x.method, x.command_id::uuid, x.evidence::jsonb, x.evidence_at, 1
 		FROM unnest($2::uuid[], $3::text[], $4::text[], $5::text[], $6::timestamptz[]) AS x(finding_id, method, command_id, evidence, evidence_at)
 		JOIN findings f ON f.tenant_id = $1 AND f.id = x.finding_id
 		WHERE `+autoCloseableSQL("f")+`
 		ON CONFLICT (tenant_id, finding_id) WHERE state = 'pending'
 		DO UPDATE SET method = EXCLUDED.method, command_id = EXCLUDED.command_id,
-			evidence = EXCLUDED.evidence, evidence_at = EXCLUDED.evidence_at`,
+			evidence = EXCLUDED.evidence, evidence_at = EXCLUDED.evidence_at,
+			looks = CASE WHEN p.looks IS NULL THEN NULL
+				WHEN (SELECT COALESCE(s.last_seen_at, s.created_at) FROM findings s
+					WHERE s.tenant_id = p.tenant_id AND s.id = p.finding_id) > p.evidence_at THEN 1
+				ELSE p.looks + 1 END
+		WHERE EXCLUDED.evidence_at > p.evidence_at`,
 		tenantID.String(), pq.Array(findings), pq.Array(methods), pq.Array(commands), pq.Array(evidence), pq.Array(evidenceAt))
 	if err != nil {
 		return 0, fmt.Errorf("record closure proposals: %w", err)
@@ -208,7 +218,7 @@ func (r *FindingRepository) ListClosureProposals(ctx context.Context, tenantID s
 	args = append(args, page.Limit(), page.Offset())
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT p.id::text, p.finding_id::text, p.method, p.evidence, p.proposed_at, p.evidence_at,
-			COALESCE(NULLIF(f.title, ''), LEFT(f.message, 300), ''), LOWER(f.severity::text), f.status, COALESCE(f.tool_name, ''),
+			COALESCE(NULLIF(f.title, ''), `+findingMessageSQL+`, ''), LOWER(f.severity::text), f.status, COALESCE(f.tool_name, ''),
 			COALESCE(f.asset_id::text, ''), COALESCE(a.name, ''), COALESCE(f.priority_class, ''), COALESCE(f.is_in_kev, false)`+
 		where+fmt.Sprintf(`
 		ORDER BY CASE LOWER(f.severity::text) WHEN 'critical' THEN 1 WHEN 'high' THEN 2 WHEN 'medium' THEN 3 WHEN 'low' THEN 4 ELSE 5 END,
@@ -229,7 +239,7 @@ func (r *FindingRepository) ListClosureProposals(ctx context.Context, tenantID s
 			kev                      bool
 		)
 		if err := rows.Scan(&id, &fid, &method, &evidence, &it.ProposedAt, &it.EvidenceAt,
-			&it.Title, &sev, &st, &it.ToolName, &assetID, &it.AssetName, &pc, &kev); err != nil {
+			shown(&it.Title), &sev, &st, &it.ToolName, &assetID, &it.AssetName, &pc, &kev); err != nil {
 			return pagination.Result[*vulnerability.ClosureProposalItem]{}, fmt.Errorf("scan closure proposal: %w", err)
 		}
 		it.ID, _ = shared.IDFromString(id)
@@ -259,6 +269,38 @@ func (r *FindingRepository) CountClosureProposals(ctx context.Context, tenantID 
 		return 0, fmt.Errorf("count closure proposals: %w", err)
 	}
 	return n, nil
+}
+
+// ClosureProposalOfFinding returns the pending, eligible proposal of one
+// finding in the caller's scope, or nil, with how often the finding came back
+// after an earlier proposal.
+func (r *FindingRepository) ClosureProposalOfFinding(ctx context.Context, tenantID shared.ID, scope *shared.DataScope, findingID shared.ID) (*vulnerability.FindingClosureProposal, error) {
+	cond, args := findingVisibleCond(ctx, "f", "$1", scope, []any{tenantID.String(), findingID.String()})
+	var (
+		out        vulnerability.FindingClosureProposal
+		id, method string
+		looks      sql.NullInt64
+	)
+	err := r.db.QueryRowContext(ctx, `
+		SELECT p.id::text, p.method, COALESCE(NULLIF(p.evidence->>'tool', ''), NULLIF(f.tool_name, ''), 'scanner'),
+			p.evidence_at, p.looks, COALESCE(f.last_seen_at, f.created_at),
+			(SELECT COUNT(*) FROM finding_closure_proposals c
+				WHERE c.tenant_id = $1 AND c.finding_id = $2 AND c.state = 'canceled' AND c.reason = 'seen_again')`+
+		proposalReadFromSQL+proposalEligibleSQL+" AND p.finding_id = $2 AND "+cond, args...).
+		Scan(&id, &method, &out.Tool, &out.EvidenceAt, &looks, &out.CleanSince, &out.CameBack)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("closure proposal of finding: %w", err)
+	}
+	out.ID, _ = shared.IDFromString(id)
+	out.Method = vulnerability.ClosureMethod(method)
+	if looks.Valid {
+		n := int(looks.Int64)
+		out.Looks = &n
+	}
+	return &out, nil
 }
 
 // decideSkipped fills Skipped for every requested id not in decided: a
@@ -428,7 +470,7 @@ func (r *FindingRepository) ListRecentlyAutoClosed(ctx context.Context, tenantID
 	}
 	args = append(args, page.Limit(), page.Offset())
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT f.id::text, COALESCE(NULLIF(f.title, ''), LEFT(f.message, 300), ''), LOWER(f.severity::text), COALESCE(f.tool_name, ''), COALESCE(f.asset_id::text, ''),
+		SELECT f.id::text, COALESCE(NULLIF(f.title, ''), `+findingMessageSQL+`, ''), LOWER(f.severity::text), COALESCE(f.tool_name, ''), COALESCE(f.asset_id::text, ''),
 			COALESCE(a.name, ''), COALESCE(f.verification, ''), f.resolved_at,
 			COALESCE((SELECT fa.changes FROM finding_activities fa
 				WHERE fa.tenant_id = f.tenant_id AND fa.finding_id = f.id AND fa.activity_type = 'auto_resolved'
@@ -447,7 +489,7 @@ func (r *FindingRepository) ListRecentlyAutoClosed(ctx context.Context, tenantID
 			changes          []byte
 			resolvedAt       sql.NullTime
 		)
-		if err := rows.Scan(&id, &it.Title, &sev, &it.ToolName, &assetID, &it.AssetName, &it.Verification, &resolvedAt, &changes); err != nil {
+		if err := rows.Scan(&id, shown(&it.Title), &sev, &it.ToolName, &assetID, &it.AssetName, &it.Verification, &resolvedAt, &changes); err != nil {
 			return pagination.Result[*vulnerability.AutoClosedItem]{}, fmt.Errorf("scan auto-closed finding: %w", err)
 		}
 		it.FindingID, _ = shared.IDFromString(id)

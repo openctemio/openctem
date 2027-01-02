@@ -203,7 +203,8 @@ func TestEASMChangesGrouped(t *testing.T) {
 	dnsRepo := NewEASMDNSRepository(db)
 	tenant := seedTestTenant(ctx, t, sqlDB)
 	other := seedTestTenant(ctx, t, sqlDB)
-	now := time.Now().UTC()
+	// Noon yesterday: every change of the test falls on one UTC day.
+	now := time.Now().UTC().Truncate(24 * time.Hour).Add(-12 * time.Hour)
 
 	exec := func(q string, args ...any) {
 		t.Helper()

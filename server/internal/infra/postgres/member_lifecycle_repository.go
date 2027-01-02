@@ -21,6 +21,7 @@ import (
 
 	"github.com/openctemio/openctem/server/pkg/domain/campaignaccess"
 	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
+	"github.com/openctemio/openctem/server/pkg/domain/rolekey"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
@@ -484,6 +485,10 @@ func reassignOwnedWork(ctx context.Context, tx *sql.Tx, tid, uid string, actorAr
 		}
 	}
 
+	if err := unassignCampaignJobs(ctx, tx, tid, uid, actorArg); err != nil {
+		return err
+	}
+
 	if plan.AssetsTo != nil && report.OwnedAssets > 0 {
 		to := plan.AssetsTo.String()
 		// Where the new owner already owns the asset, the member's row goes;
@@ -606,6 +611,27 @@ func reassignOwnedRemediation(ctx context.Context, tx *sql.Tx, tid, uid string, 
 		return fmt.Errorf("reassign remediation campaigns: %w", err)
 	}
 	out.ReassignedCampaigns = n
+	return nil
+}
+
+// unassignCampaignJobs leaves the member's unfinished campaign jobs without an
+// assignee, for the campaign's lead or editor to hand out again. They are not
+// moved to the plan's target, who may not be allowed to work on the campaign.
+// Finished jobs keep their names.
+func unassignCampaignJobs(ctx context.Context, tx *sql.Tx, tid, uid string, actorArg any) error {
+	if _, err := tx.ExecContext(ctx, `
+		WITH moved AS (
+			UPDATE campaign_work_items SET assignee_user_id = NULL, version = version + 1, updated_at = NOW()
+			WHERE tenant_id = $1 AND assignee_user_id = $2 AND state IN ('open', 'in_progress')
+			RETURNING id
+		)
+		INSERT INTO campaign_work_item_events (tenant_id, work_item_id, kind, actor_id, actor_type, data)
+		SELECT $1, id, 'updated', $3::uuid,
+		       CASE WHEN $3::uuid IS NULL THEN 'system' ELSE 'user' END,
+		       jsonb_build_object('assignee_user_id', '', 'reason', 'member_offboarded')
+		FROM moved`, tid, uid, actorArg); err != nil {
+		return fmt.Errorf("unassign campaign jobs: %w", err)
+	}
 	return nil
 }
 
@@ -733,9 +759,9 @@ func (r *MemberLifecycleRepository) Rejoin(ctx context.Context, m *tenant.Member
 		INSERT INTO user_roles (user_id, tenant_id, role_id, assigned_at, assigned_by)
 		SELECT $2, $1, ro.id, NOW(), $4
 		FROM roles ro
-		WHERE ro.slug = $3 AND ro.is_system = TRUE AND ro.tenant_id IS NULL
+		WHERE ro.slug = ANY($3) AND ro.is_system = TRUE AND ro.tenant_id IS NULL
 		ON CONFLICT (user_id, tenant_id, role_id) DO NOTHING`,
-		tid, uid, m.Role().String(), invitedBy); err != nil {
+		tid, uid, pq.Array(rolekey.All(m.Role().String())), invitedBy); err != nil {
 		return fmt.Errorf("rejoin role: %w", err)
 	}
 	if _, err = tx.ExecContext(ctx, `SELECT refresh_access_for_user($1, $2)`, tid, uid); err != nil {

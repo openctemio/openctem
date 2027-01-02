@@ -141,20 +141,24 @@ export function useCampaigns(q: CampaignListQuery) {
 /**
  * Campaigns per tab, with the same kind, type and search as the list: one
  * row each, read only for the tabs that are not open (the open tab's count
- * is its own list's total).
+ * is its own list's total). `known` holds counts this page has already read,
+ * which are not asked for again. Null when a count could not be read.
  */
 export function useCampaignTabCounts(
   q: Omit<CampaignListQuery, 'tab' | 'page' | 'perPage'>,
   open: CampaignTab,
-  openTotal: number | undefined
-): Partial<Record<CampaignTab, number>> {
+  openTotal: number | undefined,
+  known: Partial<Record<CampaignTab, number>> = {}
+): Partial<Record<CampaignTab, number | null>> {
   const read = (tab: CampaignTab) =>
-    tab === open ? null : campaignListUrl({ ...q, tab, page: 1, perPage: 1 })
+    tab === open || known[tab] !== undefined
+      ? null
+      : campaignListUrl({ ...q, tab, page: 1, perPage: 1 })
   const active = useSWR<CampaignListResponse>(read('active'), get)
   const planned = useSWR<CampaignListResponse>(read('planned'), get)
   const closed = useSWR<CampaignListResponse>(read('closed'), get)
-  const pick = (tab: CampaignTab, r: { data?: CampaignListResponse }) =>
-    tab === open ? openTotal : r.data?.total
+  const pick = (tab: CampaignTab, r: { data?: CampaignListResponse; error?: unknown }) =>
+    tab === open ? openTotal : (known[tab] ?? r.data?.total ?? (r.error ? null : undefined))
   return {
     active: pick('active', active),
     planned: pick('planned', planned),

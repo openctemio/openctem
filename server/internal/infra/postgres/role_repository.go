@@ -12,6 +12,7 @@ import (
 
 	"github.com/openctemio/openctem/server/pkg/domain/aiperm"
 	"github.com/openctemio/openctem/server/pkg/domain/role"
+	"github.com/openctemio/openctem/server/pkg/domain/rolekey"
 )
 
 // RoleRepository implements role.Repository using PostgreSQL.
@@ -1265,6 +1266,10 @@ func (r *RoleRepository) reconstructRole(
 			return nil, fmt.Errorf("invalid created_by id: %w", err)
 		}
 		createdByID = &parsedCB
+	}
+
+	if isSystem {
+		slug = rolekey.Stored(slug)
 	}
 
 	return role.Reconstruct(

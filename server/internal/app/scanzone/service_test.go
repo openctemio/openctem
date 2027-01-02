@@ -167,3 +167,23 @@ func TestCoverageWarnings(t *testing.T) {
 		t.Errorf("tenant without zones: %v", w)
 	}
 }
+
+// A zone whose sensors are paused says so: nothing claims a sensor is only
+// offline, or that the zone is still scanned.
+func TestCoverageWarnings_PausedSensors(t *testing.T) {
+	all, some := shared.NewID(), shared.NewID()
+	cov := &zonedom.Coverage{Zones: []zonedom.ZoneCoverage{
+		{ZoneID: all, Name: "a", HasPrivateRange: true, AssignedSensors: 1, PausedSensors: 1},
+		{ZoneID: some, Name: "b", IsDefault: true, AssignedSensors: 2, PausedSensors: 1},
+	}}
+	got := map[string]string{}
+	for _, w := range coverageWarnings(cov) {
+		got[w.ZoneID] = w.Message
+	}
+	if want := `zone "a" has private ranges and every assigned sensor is paused: jobs for this zone wait until one is resumed`; got[all.String()] != want {
+		t.Errorf("all paused: %q", got[all.String()])
+	}
+	if want := `default zone "b": no assigned sensor can take work (1 paused): jobs for this zone wait until one can`; got[some.String()] != want {
+		t.Errorf("some paused: %q", got[some.String()])
+	}
+}

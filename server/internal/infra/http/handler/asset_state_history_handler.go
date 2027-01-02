@@ -12,6 +12,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/asset"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/vialabel"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/pagination"
 	"github.com/openctemio/openctem/server/pkg/validator"
@@ -24,6 +25,14 @@ type AssetStateHistoryHandler struct {
 	validator *validator.Validator
 	logger    *logger.Logger
 	dataScope DataScopeEnforcer
+	labels    vialabel.Reader
+}
+
+// SetViaLabels wires the labels of AI agents and API keys. Returns h for
+// chaining.
+func (h *AssetStateHistoryHandler) SetViaLabels(r vialabel.Reader) *AssetStateHistoryHandler {
+	h.labels = r
+	return h
 }
 
 // SetDataScope wires the Layer 2 data scope: a scoped member sees only the
@@ -62,6 +71,9 @@ type StateChangeResponse struct {
 	ChangedAt  time.Time `json:"changed_at"`
 	Metadata   string    `json:"metadata,omitempty"`
 	CreatedAt  time.Time `json:"created_at"`
+	// Via is the AI agent or the API key that made the change; absent when a
+	// person, a scan or the platform did.
+	Via *ViaResponse `json:"via,omitempty"`
 
 	// Current state of the asset the change refers to (absent when the asset
 	// no longer exists), so a change list can show what changed without one
@@ -159,6 +171,11 @@ func (h *AssetStateHistoryHandler) writeChangePage(
 			seen[change.AssetID()] = true
 			ids = append(ids, change.AssetID())
 		}
+	}
+
+	if !attachVias(w, r, h.logger, h.labels, tenantID.String(), vialabel.RecordAssetStateChange, response,
+		func(c *StateChangeResponse) (string, **ViaResponse) { return c.ID, &c.Via }) {
+		return
 	}
 
 	// Best-effort: the change list is still correct without asset names.

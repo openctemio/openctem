@@ -74,6 +74,24 @@ describe('buildSystemAttention', () => {
     ])
   })
 
+  it('content packs without their files are their own warning, not a service that is down', () => {
+    const items = buildSystemAttention({
+      ...healthy,
+      services: [
+        {
+          name: 'content_packs',
+          configured: true,
+          ok: false,
+          latency_ms: 0,
+          code: 'missing_files',
+          detail: 2,
+        },
+      ],
+    })
+    expect(ids(items)).toEqual(['content-packs-files'])
+    expect(items[0]).toMatchObject({ severity: 'warning', vars: { count: 2 } })
+  })
+
   it('an unconfigured service is not an alarm; an unreported backup is information', () => {
     const sys: AdminSystem = {
       ...healthy,

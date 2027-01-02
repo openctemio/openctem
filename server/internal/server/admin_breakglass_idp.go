@@ -18,11 +18,11 @@ import (
 
 // newPlatformIdPClient builds the OIDC client for the administrators' identity
 // provider. The issuer is configured at runtime, so every URL is checked by
-// httpsec.ValidateURL before it is dialed and the transport refuses blocked
+// httpsec.CheckDestination before it is dialed and the transport refuses blocked
 // addresses after DNS resolution (httpsec.SafeHTTPClient).
 func newPlatformIdPClient() *oidc.Client {
 	return oidc.NewClient(httpsec.SafeHTTPClient(15*time.Second, httpsec.ForClass(httpsec.ClassIdentity), httpsec.PlatformChosen()), func(raw string) error {
-		_, err := httpsec.ValidateURL(raw)
+		_, err := httpsec.CheckDestinationOnSave(raw, httpsec.ForClass(httpsec.ClassIdentity), httpsec.PlatformChosen())
 		return err
 	})
 }

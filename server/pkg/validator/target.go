@@ -641,7 +641,8 @@ func (r *TargetValidationResult) GetTargetsByType(targetType TargetType) []Valid
 
 // ValidateWebhookURL validates that a URL is safe for server-side requests (SSRF protection).
 // It ensures the URL uses http/https scheme and doesn't point to internal/localhost addresses.
-func ValidateWebhookURL(rawURL string) error {
+// class is the destination class of the client that will call the address.
+func ValidateWebhookURL(rawURL string, class httpsec.Class) error {
 	if rawURL == "" {
 		return nil
 	}
@@ -663,15 +664,13 @@ func ValidateWebhookURL(rawURL string) error {
 		return fmt.Errorf("localhost URLs are not allowed")
 	}
 
-	// One guard for a typed address and a resolved name: httpsec, the table
-	// the guarded HTTP client dials through (built from the shared address
-	// scope). It re-checks the scheme and the dangerous aliases, resolves
-	// every A/AAAA record and fails closed on a lookup failure; the private
-	// ranges an operator opened are open here exactly as at dial time.
+	// One decision for the save check and the request: httpsec answers what the
+	// guarded client of this class would do, with the same blocked ranges,
+	// opened private ranges and proxy routes.
 	// A name that does not resolve and a name that resolves to a blocked
 	// address get one answer: two would tell which names exist inside the
 	// platform's network (httpsec.DestinationRefusal).
-	if _, err := httpsec.ValidateURL(rawURL); err != nil {
+	if _, err := httpsec.CheckDestinationOnSave(rawURL, httpsec.ForClass(class)); err != nil {
 		return errors.New(httpsec.DestinationRefusal(err, host))
 	}
 

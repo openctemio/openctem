@@ -444,7 +444,7 @@ func (r *FindingRepository) groupByRule(
 			affectedAssets, resolvedAssets int
 		)
 		if err := rows.Scan(
-			&groupKey, &label, &severity, pq.Array(&tools), pq.Array(&findingTypes), &cves,
+			&groupKey, shown(&label), &severity, pq.Array(&tools), pq.Array(&findingTypes), &cves,
 			&total, &open, &ip, &fa, &resolved,
 			&affectedAssets, &resolvedAssets,
 		); err != nil {

@@ -74,7 +74,16 @@ func (db *DB) queryIDsWithTransition(ctx context.Context, t findingTransition, q
 				out = append(out, id)
 			}
 		}
-		return rows.Err()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		_ = rows.Close()
+		// The audit entry of what moved, with the move.
+		jobs, err := durablejob.MovedJobs(ctx, out)
+		if err != nil {
+			return err
+		}
+		return insertDurableJobsTx(ctx, tx, jobs)
 	})
 	if err != nil {
 		return nil, err

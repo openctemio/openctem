@@ -207,6 +207,13 @@ export default function CtemCyclesPage() {
         header: () => <span>{t('scoping.cycles.col.criteria', 'Success criteria')}</span>,
         enableSorting: false,
         cell: ({ row }) => {
+          if (row.original.no_assets) {
+            return (
+              <span className="text-sm text-muted-foreground">
+                {t('scoping.cycle.noAssets', 'No assets')} {/* empty-mark-ok: the cycle's state */}
+              </span>
+            )
+          }
           const ev = row.original.charter_evaluation
           const summary = summarizeEvaluation(ev, t)
           if (!summary) return <EmptyCell />

@@ -3,12 +3,12 @@ import { test, expect } from '../fixtures/authenticated-page'
 import type { APIRequestContext, Page, TestInfo } from '@playwright/test'
 
 /**
- * Sensor drawer, Tool settings tab: expanding a tool on a phone used to
+ * Sensor drawer, tool settings (Technical tab): expanding a tool on a phone used to
  * scroll the drawer frame itself (overflow hidden, scrollable by script)
  * through `scrollIntoView`, which left a blank band under the body and cut
  * the expanded tool off with no way to scroll to the rest.
  *
- * At a phone and a desktop size it opens a sensor's Tool settings, expands
+ * At a phone and a desktop size it opens a sensor's Tool settings box, expands
  * its tool and checks that the drawer frame has not scrolled, that the body
  * reaches the bottom of the frame, and that the body can be scrolled to the
  * end of the expanded tool.
@@ -130,7 +130,8 @@ for (const size of SIZES) {
         const sheet = page.locator('[data-slot="detail-sheet"]')
         await expect(sheet).toBeVisible()
         // A narrow sheet keeps every tab in its one swipe row; a click scrolls it into view.
-        await sheet.getByRole('tab', { name: /tool settings/i }).click()
+        await sheet.getByRole('tab', { name: 'Technical' }).click()
+        await sheet.getByRole('button', { name: /^Tool settings/ }).click()
         const tool = sheet.locator('[data-tool="nuclei"]').first()
         await expect(tool).toBeVisible({ timeout: 15_000 })
         await tool.getByRole('button').first().click()

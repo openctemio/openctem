@@ -29,6 +29,10 @@ type Summary struct {
 	AttackerProfiles CountSummary       `json:"attacker_profiles"`
 	ThreatModels     ThreatModelSummary `json:"threat_models"`
 	Cycles           CountSummary       `json:"cycles"`
+	// Scoped is true when the reader is limited to part of the organization:
+	// the asset, crown jewel, service and unit figures then count only what
+	// they may see, and a zero does not mean the organization has none.
+	Scoped bool `json:"scoped"`
 }
 
 // CycleSummary describes the cycle in focus and how complete its charter is.

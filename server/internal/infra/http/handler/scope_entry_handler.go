@@ -10,15 +10,15 @@ import (
 	"net/http"
 	"strings"
 
-	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
-
 	"github.com/go-chi/chi/v5"
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	scopeapp "github.com/openctemio/openctem/server/internal/app/scope"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
+	"github.com/openctemio/openctem/server/pkg/domain/attribution"
 	"github.com/openctemio/openctem/server/pkg/domain/audit"
+	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
 	"github.com/openctemio/openctem/server/pkg/domain/scangov"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
@@ -134,6 +134,9 @@ type ScopeSettingsResponse struct {
 	// UnclassifiedScansEffective is the mode in force: off under the
 	// Strict scan approval mode, else the setting (read-only).
 	UnclassifiedScansEffective string `json:"unclassified_scans_effective" enums:"off,low_impact,full"`
+	// NotDecidedScans is what active scans really do to a Not decided asset,
+	// by the kind of sensor that runs the job (read-only).
+	NotDecidedScans *NotDecidedScansView `json:"not_decided_scans,omitempty"`
 	// AddressAutoAdd is the setting for addresses in-scope names resolve
 	// to: auto_strong (default: added automatically when the organization's
 	// own network holds them, through the approval policy), ask or never.
@@ -246,6 +249,51 @@ type ScopeSettingsRequest struct {
 	MaxRangePrefix int `json:"max_range_prefix" validate:"omitempty,min=8,max=24"`
 }
 
+// NotDecidedScansView is the Not decided mode in force per kind of sensor.
+type NotDecidedScansView struct {
+	// OwnSensors: the organization's own sensors, and every sensor of a
+	// self-hosted install.
+	OwnSensors string `json:"own_sensors" enums:"off,full"`
+	// PlatformSensors: the shared sensors of the hosted service; absent
+	// where they are judged like the organization's own.
+	PlatformSensors string `json:"platform_sensors,omitempty" enums:"off,low_impact,full"`
+}
+
+// NotDecidedReader is the gate's own answer (*easm.ActiveGate); the mode
+// depends on the placement the context carries.
+type NotDecidedReader interface {
+	UnclassifiedMode(ctx context.Context, tenantID shared.ID) (string, error)
+	OwnershipConfirmationManaged() bool
+}
+
+// SetNotDecidedReader shows the Not decided mode per sensor kind.
+func (h *ScopeHandler) SetNotDecidedReader(r NotDecidedReader) { h.notDecided = r }
+
+func (h *ScopeHandler) notDecidedScans(ctx context.Context, tenantID string) *NotDecidedScansView {
+	if h.notDecided == nil {
+		return nil
+	}
+	tid, err := shared.IDFromString(tenantID)
+	if err != nil {
+		return nil
+	}
+	in := func(p attribution.Placement) (string, bool) {
+		m, err := h.notDecided.UnclassifiedMode(attribution.WithPlacement(ctx, p), tid)
+		return m, err == nil
+	}
+	own, ok := in(attribution.PlacementTenant)
+	if !ok {
+		return nil
+	}
+	out := &NotDecidedScansView{OwnSensors: own}
+	if h.notDecided.OwnershipConfirmationManaged() {
+		if out.PlatformSensors, ok = in(attribution.PlacementPlatform); !ok {
+			return nil
+		}
+	}
+	return out
+}
+
 func (h *ScopeHandler) settingsResponse(ctx context.Context, tenantID string, ss tenant.ScopeSettings) (ScopeSettingsResponse, error) {
 	approvals, admins, err := h.service.EffectiveApprovals(ctx, tenantID)
 	if err != nil {
@@ -274,8 +322,9 @@ func (h *ScopeHandler) settingsResponse(ctx context.Context, tenantID string, ss
 		WideningApprovals: ss.WideningApprovals, DefaultMaxTier: ss.Tier(),
 		MaxRangePrefix:             ss.RangePrefix(),
 		EffectiveWideningApprovals: approvals, AdminCount: admins,
-		ActiveProof:   h.activeProofMode(ctx),
-		T2MaxDuration: ss.T2Duration(), T2MaxDays: t2Days, T2PermanentAllowed: t2Permanent,
+		NotDecidedScans: h.notDecidedScans(ctx, tenantID),
+		ActiveProof:     h.activeProofMode(ctx),
+		T2MaxDuration:   ss.T2Duration(), T2MaxDays: t2Days, T2PermanentAllowed: t2Permanent,
 		T2AttestationDays: ss.AttestationDays(),
 		ApprovalPolicy: ScopeApprovalPolicyView{ScanApproval: string(mode), Source: source,
 			EntriesNeedApproval: scangov.ScopeEntriesNeedApproval(mode), TierCeilings: scangov.TierCeilingsEnforced(mode)},

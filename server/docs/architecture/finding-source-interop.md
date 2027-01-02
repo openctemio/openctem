@@ -27,7 +27,7 @@ and read only by the finding detail (`GET /api/v1/findings/{id}`, field
 | `vulnerability_ids` (jsonb array) | `cve_id`, `cve_ids`, `vulnerability.ids[]` (`ctis.VulnerabilityIDs`) | Canonical, typed (cve, ghsa, osv, vendor) |
 | `source_extra` (jsonb object) | `source_extra` | Strings only, at most 64 entries and 32 KiB |
 | `location_key` | derived (`ctis.LocationKey`) | Never taken from the report |
-| `vex_status`, `vex_justification`, `vex_statement`, `vex_source`, `vex_at` | `vex` | Latest statement, replaced as a whole |
+| `vex_status`, `vex_justification`, `vex_statement`, `vex_source`, `vex_at` | `vex` | Latest statement, replaced as a whole; a scanner's own status never replaces a statement (see VEX) |
 
 A later sighting by the finding's primary (first reporting) tool replaces each
 member it carries and keeps the others; a sighting by another tool only fills
@@ -61,6 +61,16 @@ location)*. CTIS 1.4 feeds them without changing any stored key:
   they are never used as a producer-chosen key.
 
 ## VEX
+
+An assessment is either **stated** by a person, the organization or a document,
+or a **scanner's own status** read from its advisory database (`vex_source` is
+`trivy`, in any case). A scanner's status fills a finding that has none and
+replaces an earlier scanner's status. It never replaces or clears a stated one:
+status, justification, text, source and time stay. A source the code does not
+know, or none, counts as stated, and so does any assessment that carries an
+organization statement (`vex_statement_id`). A later statement replaces an
+earlier one. What the scanner said stays in `native.status`
+(`TestStatedAssessmentOutlivesAScan_DB`).
 
 A sighting with `vex.status = not_affected` and a justification or statement
 can close the matching finding. `INGEST_VEX` sets the mode:

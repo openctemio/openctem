@@ -25,7 +25,7 @@ type part struct {
 	kind       string
 }
 
-// secretParts are the values the shared finder (safetext.FindSecrets) sees in
+// secretParts are the values the shared finder (safetext.FindReceived) sees in
 // s, in order. A placeholder in s is no secret, but what stands beside it in the
 // same value is.
 func secretParts(s string) []part {
@@ -36,7 +36,7 @@ func secretParts(s string) []part {
 		plain = placeholderPattern.ReplaceAllStringFunc(s, func(p string) string { return strings.Repeat("x", len(p)) })
 	}
 	var out []part
-	for _, sp := range safetext.FindSecrets(plain) {
+	for _, sp := range safetext.FindReceived(plain) {
 		for _, p := range ownValues(plain, sp) {
 			out = append(out, beside(s, p, held)...)
 		}
@@ -63,7 +63,7 @@ func ownValues(s string, sp safetext.SecretSpan) []part {
 		if i+1 < len(cuts) {
 			to = sp.Start + cuts[i+1][0]
 		}
-		for _, in := range safetext.FindSecrets(s[from:to]) {
+		for _, in := range safetext.FindReceived(s[from:to]) {
 			out = append(out, part{from + in.Start, from + in.End, storedKind(in.Kind)})
 		}
 	}
@@ -151,6 +151,13 @@ func CompareText(s string) string {
 // when it was stored is hidden, without a way to reveal it. It returns a copy.
 // The lines of a file are code and have a masker of their own (codesecret).
 func Shown(it Item) Item {
+	it = copied(it)
+	hideRest(&it)
+	return it
+}
+
+// copied is it with its own copy of everything that hiding changes.
+func copied(it Item) Item {
 	it.Extracted = slices.Clone(it.Extracted)
 	it.Match = slices.Clone(it.Match)
 	for i, m := range it.Match {
@@ -177,25 +184,85 @@ func Shown(it Item) Item {
 		}
 		it.HTTP = &h
 	}
+	return it
+}
+
+// credentialRule is the name of a check that looks for credentials.
+var credentialRule = regexp.MustCompile(`(?i)(?:^|[^a-z])(?:tokens?|secrets?|passwords?|passwd|pwd|passphrase|credentials?|creds|` +
+	`(?:api|access|private|secret|auth|account|master|signing|encryption|ssh|rsa|service)?[-_ ]?keys?)(?:$|[^a-z])`)
+
+// plainValue is a value that is no credential whatever the check is called: an
+// address, a path or a version.
+var plainValue = regexp.MustCompile(`^(?:https?://\S*|/\S*|v?\d+(?:\.\d+)+)$`)
+
+// Shown is the item of r as it may be shown (see Shown). What a check for
+// credentials extracted is a credential, also when nothing beside it says so.
+func (r Record) Shown() Item {
+	it := copied(r.Item)
+	about := credentialRule.MatchString(r.RuleID) || credentialRule.MatchString(it.Label)
+	for _, m := range it.Match {
+		about = about || credentialRule.MatchString(m.Matcher)
+	}
+	if about {
+		hideExtracted(&it)
+	}
 	hideRest(&it)
 	return it
+}
+
+// hideExtracted hides the extracted values that stand alone, there and
+// wherever else in the item they are.
+func hideExtracted(it *Item) {
+	var found []string
+	for i, x := range it.Extracted {
+		v := strings.TrimSpace(x)
+		if !saysSomething(v) || strings.Contains(v, placeholderPrefix) || plainValue.MatchString(v) || len(secretParts(v)) > 0 {
+			continue
+		}
+		if len(v) < minSecretLen {
+			it.Extracted[i] = noValuePlaceholder
+			continue
+		}
+		found = append(found, forms(v)...)
+	}
+	if len(found) > 0 {
+		replaceEverywhere(it, found)
+	}
+}
+
+// replaceEverywhere hides each of values wherever it stands in the item. What
+// is already hidden stays as it is.
+func replaceEverywhere(it *Item, values []string) {
+	pairs := []string{}
+	for _, s := range proseFields(it) {
+		if strings.Contains(*s, placeholderPrefix) {
+			for _, p := range Placeholders(*s) {
+				pairs = append(pairs, p, p)
+			}
+		}
+	}
+	values = slices.Clone(values)
+	slices.SortFunc(values, func(a, b string) int { return len(b) - len(a) })
+	for _, v := range values {
+		if len(v) >= minSecretLen {
+			pairs = append(pairs, v, noValuePlaceholder)
+		}
+	}
+	r := strings.NewReplacer(pairs...)
+	matched := matchedTexts(*it)
+	for _, s := range textFields(it) {
+		*s = r.Replace(*s)
+	}
+	for _, h := range allHeaders(it) {
+		h.Value = r.Replace(h.Value)
+	}
+	remapMatches(it, matched, r.Replace)
 }
 
 // hideRest hides every secret still in the item: first each value wherever it
 // stands, as Mask does, then what is too short for that in its own place.
 func hideRest(it *Item) {
 	values := map[string]bool{}
-	pairs := []string{}
-	for _, s := range proseFields(it) {
-		if strings.Contains(*s, placeholderPrefix) {
-			for _, p := range Placeholders(*s) {
-				if !values[p] {
-					values[p] = true
-					pairs = append(pairs, p, p) // stays, whatever is in it
-				}
-			}
-		}
-	}
 	found := []string{}
 	seen := map[*string][]part{}
 	collect := func(s *string, parts []part) {
@@ -221,19 +288,7 @@ func hideRest(it *Item) {
 		return
 	}
 	if len(found) > 0 {
-		slices.SortFunc(found, func(a, b string) int { return len(b) - len(a) })
-		for _, v := range found {
-			pairs = append(pairs, v, noValuePlaceholder)
-		}
-		r := strings.NewReplacer(pairs...)
-		matched := matchedTexts(*it)
-		for _, s := range textFields(it) {
-			*s = r.Replace(*s)
-		}
-		for _, h := range allHeaders(it) {
-			h.Value = r.Replace(h.Value)
-		}
-		remapMatches(it, matched, r.Replace)
+		replaceEverywhere(it, found)
 		clear(seen)
 		for _, s := range proseFields(it) {
 			seen[s] = secretParts(*s)

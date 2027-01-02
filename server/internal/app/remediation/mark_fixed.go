@@ -48,6 +48,9 @@ type MarkFixedInput struct {
 	ActorID  *shared.ID
 	// HasFixApplyPermission: findings:fix_apply (the route requires it too).
 	HasFixApplyPermission bool
+	// MayManage: the caller may change the task (remediation:write). Without
+	// it only the task's assignee or a current member of its team may report.
+	MayManage bool
 	// Approved lets an over-ceiling bulk through the abuse guard.
 	Approved bool
 	// Source and ExternalAccount say where a platform-made claim came from (an
@@ -59,10 +62,14 @@ type MarkFixedInput struct {
 
 // MarkFixedResult is the outcome per finding, and the task after it.
 type MarkFixedResult struct {
-	Updated           int
-	Skipped           int
-	Failed            int
-	ValidationsQueued int
+	Updated int
+	// WaitingConfirmation are findings left new: a fix report never confirms
+	// one. Confirmers names who can.
+	WaitingConfirmation int
+	Confirmers          []string
+	Skipped             int
+	Failed              int
+	ValidationsQueued   int
 	// ValidationsWaiting re-checks are held back by a limit and run later.
 	ValidationsWaiting int
 	Rows               []finding.BulkRowResult
@@ -71,6 +78,31 @@ type MarkFixedResult struct {
 
 // ErrMarkFixedUnavailable: the finding bulk path is not wired.
 var ErrMarkFixedUnavailable = fmt.Errorf("%w: marking a task fixed is not available", shared.ErrValidation)
+
+// ErrNotTaskAssignee refuses a fix report by someone who may not manage the
+// task and is not the person or in the team it is assigned to.
+var ErrNotTaskAssignee = fmt.Errorf("%w: only the assignee of the task or a member of its team can report it fixed", shared.ErrForbidden)
+
+// isReporter reports whether actor is the task's assignee or a current member
+// of its team. An API key never is. The status write checks it again.
+func (s *TaskService) isReporter(ctx context.Context, t *remediationdom.Task, actor *shared.ID) (bool, error) {
+	if actor == nil || s.dataScope.CallerOf(ctx).APIKey {
+		return false, nil
+	}
+	return s.repo.IsTaskAssignee(ctx, t.TenantID, t.ID, *actor)
+}
+
+// CanMarkFixed reports whether the caller of ctx, who holds
+// findings:fix_apply, may report task t (as GetTask returned it) fixed.
+func (s *TaskService) CanMarkFixed(ctx context.Context, t *remediationdom.Task, actor *shared.ID, mayManage bool) (bool, error) {
+	if s.claimer == nil || t.State.IsTerminal() || t.HasHidden() {
+		return false, nil
+	}
+	if mayManage {
+		return true, nil
+	}
+	return s.isReporter(ctx, t, actor)
+}
 
 // MarkFixed claims the fix of every open finding of the task.
 func (s *TaskService) MarkFixed(ctx context.Context, in MarkFixedInput, actx auditapp.AuditContext) (*MarkFixedResult, error) {
@@ -92,6 +124,18 @@ func (s *TaskService) MarkFixed(ctx context.Context, in MarkFixedInput, actx aud
 	t, err := s.writableTask(ctx, in.TenantID, in.TaskID)
 	if err != nil {
 		return nil, err
+	}
+	var reporter *finding.TaskReporter
+	if !in.MayManage {
+		may, err := s.isReporter(ctx, t, in.ActorID)
+		if err != nil {
+			return nil, err
+		}
+		if !may {
+			return nil, ErrNotTaskAssignee
+		}
+		reporter = &finding.TaskReporter{TaskID: t.ID, UserID: *in.ActorID}
+		in.Approved = false // a reporter never overrides the bulk ceiling
 	}
 	if t.State.IsTerminal() {
 		return nil, remediationdom.ErrTaskTerminal
@@ -121,27 +165,33 @@ func (s *TaskService) MarkFixed(ctx context.Context, in MarkFixedInput, actx aud
 		res, err := s.claimer.BulkUpdateFindingsStatus(ctx, in.TenantID.String(), finding.BulkUpdateStatusInput{
 			FindingIDs: strs, Status: string(vulnerability.FindingStatusFixApplied), Resolution: note, ActorID: actor,
 			HasFixApplyPermission: true, WalkToFixApplied: true,
-			BulkLimit: finding.BulkLimit{CountedElsewhere: true},
+			BulkLimit: finding.BulkLimit{CountedElsewhere: true}, Reporter: reporter,
 		})
 		if err != nil {
 			return nil, err
 		}
 		out.Updated, out.Skipped, out.Failed, out.ValidationsQueued, out.Rows = res.Updated, res.Skipped, res.Failed, res.ValidationsQueued, res.Rows
+		// Reported once, as waiting.
+		out.WaitingConfirmation, out.Confirmers = res.Waiting, res.Confirmers
+		out.Skipped -= res.Waiting
 		out.ValidationsWaiting = res.ValidationsWaiting
 	}
-	if err := s.repo.RecordFixClaim(ctx, in.TenantID, in.TaskID, in.ActorID, map[string]any{
-		"updated": out.Updated, "skipped": out.Skipped, "failed": out.Failed,
-		"validations_queued": out.ValidationsQueued, "validations_waiting": out.ValidationsWaiting, "note": clipNote(note),
-	}); err != nil {
-		return nil, err
+	// A report that changed nothing is not on the task's timeline.
+	if out.Updated > 0 {
+		if err := s.repo.RecordFixClaim(ctx, in.TenantID, in.TaskID, in.ActorID, map[string]any{
+			"updated": out.Updated, "skipped": out.Skipped, "failed": out.Failed, "waiting_confirmation": out.WaitingConfirmation,
+			"validations_queued": out.ValidationsQueued, "validations_waiting": out.ValidationsWaiting, "note": clipNote(note),
+		}); err != nil {
+			return nil, err
+		}
 	}
 	if out.Task, err = s.repo.GetTask(ctx, in.TenantID, in.TaskID); err != nil {
 		return nil, err
 	}
 	ev := auditapp.NewSuccessEvent(auditdom.ActionRemediationTaskFixClaimed, auditdom.ResourceTypeRemediationTask, t.ID.String()).
 		WithResourceName(t.Title).
-		WithMessage(fmt.Sprintf("Remediation task %q marked fixed: %d finding(s) claimed fixed, %d already claimed, %d refused, %d re-check(s) queued",
-			t.Title, out.Updated, out.Skipped, out.Failed, out.ValidationsQueued)).
+		WithMessage(fmt.Sprintf("Remediation task %q marked fixed: %d finding(s) claimed fixed, %d already claimed, %d refused, %d waiting to be confirmed, %d re-check(s) queued",
+			t.Title, out.Updated, out.Skipped, out.Failed, out.WaitingConfirmation, out.ValidationsQueued)).
 		WithMetadata("updated", out.Updated).WithMetadata("failed", out.Failed).WithMetadata("validations_queued", out.ValidationsQueued).
 		WithMetadata("validations_waiting", out.ValidationsWaiting)
 	if in.Source != "" {

@@ -27,7 +27,7 @@ export function StatusLozenge({ tone, icon: Icon, label, value, className }: Sta
       data-tone={tone}
       data-status={value}
       className={cn(
-        'inline-flex w-fit shrink-0 items-center gap-1 whitespace-nowrap rounded-md border px-1.5 py-0.5 text-xs font-medium leading-none',
+        'inline-flex w-fit shrink-0 items-center h-5 gap-1 whitespace-nowrap rounded-sm px-1.5 text-cap font-medium leading-none',
         STATUS_TONE_CLASS[tone],
         className
       )}

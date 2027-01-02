@@ -52,6 +52,8 @@ func TestCTEMCycleMetricsRepository(t *testing.T) {
 		t.Fatalf("seed cycle: %v", err)
 	}
 
+	seedSnapshot(ctx, t, raw, cycleID, assetID)
+
 	// Findings. MTTR is mean(resolved_at-created_at) over findings
 	// resolved within the window.
 	//   A: created -9d, resolved -8d  → 24h,  has evidence
@@ -217,6 +219,7 @@ func TestCTEMCycleMetrics_DispositionsAreNotFixes(t *testing.T) {
 	).Scan(&cycleID); err != nil {
 		t.Fatalf("seed cycle: %v", err)
 	}
+	seedSnapshot(ctx, t, raw, cycleID, assetID)
 	insert := func(tenant, asset shared.ID, tag, status string) {
 		if _, err := raw.ExecContext(ctx,
 			`INSERT INTO findings
@@ -257,8 +260,8 @@ func TestCTEMCycleMetrics_DispositionsAreNotFixes(t *testing.T) {
 
 // TestCTEMCycleMetrics_CountOnlyTheCycleScope: a cycle with a scope snapshot
 // measures findings on its snapshot's assets only, so a report cannot claim
-// work done outside the cycle; a cycle without a snapshot still counts the
-// whole organization, and another tenant's rows never count.
+// work done outside the cycle; a cycle with an empty snapshot has no figures at
+// all, and another tenant's rows never count.
 func TestCTEMCycleMetrics_CountOnlyTheCycleScope(t *testing.T) {
 	dbURL := testdb.URL()
 	if dbURL == "" {
@@ -295,7 +298,7 @@ func TestCTEMCycleMetrics_CountOnlyTheCycleScope(t *testing.T) {
 		return cid
 	}
 	scoped := cycle("scoped")
-	whole := cycle("no snapshot")
+	empty := cycle("no snapshot")
 	// A foreign asset slipped into the snapshot must still not count: the
 	// finding queries filter on the tenant.
 	if _, err := raw.ExecContext(ctx,
@@ -347,16 +350,26 @@ func TestCTEMCycleMetrics_CountOnlyTheCycleScope(t *testing.T) {
 		t.Fatalf("measured_on = %q, want cycle_scope", ev.MeasuredOn)
 	}
 
-	set, err = repo.Compute(ctx, tenantID, whole)
+	set, err = repo.Compute(ctx, tenantID, empty)
 	if err != nil {
-		t.Fatalf("compute whole: %v", err)
+		t.Fatalf("compute empty: %v", err)
 	}
-	assertMetric(t, set, ctemcycle.MetricFindingsResolved, 3)
-	assertMetric(t, set, ctemcycle.MetricP0Resolved, 2)
-	assertMetric(t, set, ctemcycle.MetricP1Resolved, 1)
-	assertMetric(t, set, ctemcycle.MetricPClassChurn, 2)
 	assertMetric(t, set, ctemcycle.MetricScopeAssets, 0)
-	if ev := ctemcycle.EvaluateCharter(nil, set, base); ev.MeasuredOn != ctemcycle.MeasuredOnOrganization {
-		t.Fatalf("measured_on = %q, want organization", ev.MeasuredOn)
+	if len(set) != 1 {
+		t.Fatalf("a cycle with no assets has no figures, got %v", set)
+	}
+	if ev := ctemcycle.EvaluateCharter(nil, set, base); ev.MeasuredOn != ctemcycle.MeasuredOnNoAssets {
+		t.Fatalf("measured_on = %q, want no_assets", ev.MeasuredOn)
+	}
+}
+
+func seedSnapshot(ctx context.Context, t *testing.T, db *sql.DB, cycleID string, assets ...shared.ID) {
+	t.Helper()
+	for _, a := range assets {
+		if _, err := db.ExecContext(ctx,
+			`INSERT INTO ctem_cycle_scope_snapshots (cycle_id, asset_id) VALUES ($1,$2)`,
+			cycleID, a.String()); err != nil {
+			t.Fatalf("seed snapshot: %v", err)
+		}
 	}
 }

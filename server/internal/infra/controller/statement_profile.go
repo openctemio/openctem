@@ -38,6 +38,8 @@ var sqlProfiles = map[string]SQLProfile{
 	"OwnerConfirmationController":        SQLLong, // one tenant pass: SET LOCAL statement_timeout 60s in Run
 	"DashboardFactReconcileController":   SQLLong, // full run steps, partition upkeep
 	"DashboardDaySnapshotController":     SQLLong, // one organization at a time: SET LOCAL statement_timeout 2 min in WriteDaySnapshot
+	"ControlLoweringController":          SQLLong, // one organization at a time: SET LOCAL statement_timeout 15 min when its open findings are queued
+	"SurfaceChangeDaysController":        SQLLong, // one organization at a time: SET LOCAL statement_timeout 2 min in WriteChangeDays
 
 	"VulnFeedImportController":            SQLLong,  // CVE corpus chunks and bundle finish
 	"FeedRelayController":                 SQLLong,  // the relay's import runs the CVE corpus import
@@ -50,6 +52,7 @@ var sqlProfiles = map[string]SQLProfile{
 	"WebEvidenceRetentionController":      SQLLong,  // capture deletes
 	"IngestWorkerController":              SQLLong,  // asset and finding batch upserts, payload clearing
 	"EventRetentionController":            SQLLong,  // vuln event and sensor result prunes
+	"FindingTextChecksController":         SQLLong,  // digest of every handwritten text: SET LOCAL statement_timeout 5 min
 	"AssetTechnologyBackfillController":   SQLBatched,
 	"AssetSoftwareLinkBackfillController": SQLBatched, // per-tenant keyset batches of technology links
 	"SourceRetirementController":          SQLBatched, // retired import sources: archive and restore batches of 1,000 findings
@@ -75,6 +78,7 @@ var sqlProfiles = map[string]SQLProfile{
 	"PurgeController":                     SQLBatched,
 	"AssetPurgeController":                SQLBatched,
 	"OneOffScanArchiveController":         SQLBatched,
+	"IdleToolClosureController":           SQLBatched, // 200 findings per statement
 	"CoverageScheduler":                   SQLBatched, // keyset batches per tenant and capability
 	"ExplorationController":               SQLBatched, // per tenant: rule candidates, frontier reads and run findings under LIMIT; rollup over one exploration's leads
 	"AssetCoverageController":             SQLBatched,
@@ -94,6 +98,7 @@ var sqlProfiles = map[string]SQLProfile{
 	"ScopeJoinController":                 SQLBatched,
 	"AssetGroupRulesController":           SQLBatched, // id pages of 1000 per statement; one transaction per group result
 	"ScopePendingController":              SQLBatched,
+	"ScanApprovalHoldController":          SQLBatched, // one organization per statement
 	"ScopeAttestationController":          SQLBatched,
 	"ReportFileMigrationController":       SQLBatched,
 	"RemediationProgressController":       SQLBatched,
@@ -147,6 +152,8 @@ var sqlProfiles = map[string]SQLProfile{
 	"MemberAccessExpiryController":       SQLLight,
 	"APIKeyExpiryNoticeController":       SQLLight,
 	"ProxyPoolReachNoticeController":     SQLLight,
+	"SensorPauseExpiryController":        SQLLight,
+	"ScopeLetterExpiryNoticeController":  SQLLight,
 	"ReportScheduler":                    SQLLight,
 	"RetestScheduler":                    SQLLight,
 	"RoleSyncController":                 SQLLight,

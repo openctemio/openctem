@@ -48,7 +48,7 @@ func TestQuarantineRelease_QueriesAreScopedAndSystemReviewHasNoReviewer(t *testi
 		t.Fatalf("the cursor did not advance: %+v", refs)
 	}
 
-	if err := r.results.Review(ctx, r.tenant, mine.ID, sensorresult.StatusAccepted, nil); err != nil {
+	if err := r.results.Review(ctx, r.tenant, mine.ID, sensorresult.StatusAccepted, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	var by sql.NullString

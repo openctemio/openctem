@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/openctemio/openctem/server/pkg/domain/rolekey"
 	"github.com/openctemio/openctem/server/pkg/domain/signupevent"
 
 	authapp "github.com/openctemio/openctem/server/internal/app/auth"
@@ -823,7 +824,7 @@ func (s *TenantService) ListUserTenants(ctx context.Context, userID shared.ID) (
 // AddMemberInput represents the input for adding a member.
 type AddMemberInput struct {
 	UserID shared.ID `json:"user_id" validate:"required"`
-	Role   string    `json:"role" validate:"required,oneof=admin member fix_lead fixer viewer"`
+	Role   string    `json:"role" validate:"required,oneof=admin member remediation_lead remediator viewer fix_lead fixer"`
 }
 
 // AddMember adds a user to a tenant.
@@ -944,8 +945,8 @@ func (s *TenantService) addMember(ctx context.Context, tenantID string, input Ad
 	// Log audit event
 	actx.TenantID = tenantID
 	event := auditapp.NewSuccessEvent(audit.ActionMemberAdded, audit.ResourceTypeMembership, membership.ID().String()).
-		WithMessage(fmt.Sprintf("Member added with role %s", role)).
-		WithMetadata("role", input.Role).
+		WithMessage(fmt.Sprintf("Member added with role %s", rolekey.Shown(role.String()))).
+		WithMetadata("role", rolekey.Shown(role.String())).
 		WithMetadata("user_id", input.UserID.String())
 	s.logAudit(ctx, actx, event)
 
@@ -954,7 +955,7 @@ func (s *TenantService) addMember(ctx context.Context, tenantID string, input Ad
 
 // UpdateMemberRoleInput represents the input for updating a member's role.
 type UpdateMemberRoleInput struct {
-	Role string `json:"role" validate:"required,oneof=admin member fix_lead fixer viewer"`
+	Role string `json:"role" validate:"required,oneof=admin member remediation_lead remediator viewer fix_lead fixer"`
 	// LeftGroup names the directory group whose removal causes this change.
 	// Only the SCIM group service sets it (never read from a request); the
 	// audit entry of the change then names the group. It comes from the
@@ -1033,7 +1034,8 @@ func (s *TenantService) UpdateMemberRole(ctx context.Context, membershipID strin
 		return nil, err
 	}
 
-	oldRole := membership.Role().String()
+	previous := membership.Role()
+	oldRole := previous.String()
 	role, ok := tenantdom.ParseRole(input.Role)
 	if !ok {
 		return nil, fmt.Errorf("%w: invalid role", shared.ErrValidation)
@@ -1086,7 +1088,7 @@ func (s *TenantService) UpdateMemberRole(ctx context.Context, membershipID strin
 	// owner to administrator keeps it, so it revokes nothing.
 	revokedSAKeys := 0
 	if tenantdom.PrivilegeRank(role) < tenantdom.PrivilegeRank(tenantdom.RoleAdmin) &&
-		tenantdom.PrivilegeRank(tenantdom.Role(oldRole)) >= tenantdom.PrivilegeRank(tenantdom.RoleAdmin) &&
+		tenantdom.PrivilegeRank(previous) >= tenantdom.PrivilegeRank(tenantdom.RoleAdmin) &&
 		s.lifecycle != nil {
 		var by *shared.ID
 		if id, perr := shared.IDFromString(actx.ActorID); perr == nil {
@@ -1104,10 +1106,10 @@ func (s *TenantService) UpdateMemberRole(ctx context.Context, membershipID strin
 	}
 	if drift {
 		s.logAudit(ctx, actx, auditapp.NewSuccessEvent(audit.ActionOwnerRoleDriftRemoved, audit.ResourceTypeMembership, membershipID).
-			WithChanges(audit.NewChanges().Set("role", oldRole, input.Role)).
+			WithChanges(audit.NewChanges().Set("role", rolekey.Shown(oldRole), rolekey.Shown(role.String()))).
 			WithSeverity(audit.SeverityCritical).
 			WithMetadata("user_id", membership.UserID().String()).
-			WithMessage(fmt.Sprintf("Owner role without the owner membership removed; member is now %s", input.Role)))
+			WithMessage(fmt.Sprintf("Owner role without the owner membership removed; member is now %s", rolekey.Shown(role.String()))))
 	}
 
 	// The change swaps the user's system role in user_roles: drop the cached
@@ -1118,19 +1120,19 @@ func (s *TenantService) UpdateMemberRole(ctx context.Context, membershipID strin
 	s.bumpPermissionVersion(ctx, membership.TenantID().String(), membership.UserID().String())
 
 	s.logger.Info("member role updated", "membership_id", logger.SanitizeValue(membershipID), "new_role", logger.SanitizeValue(string(role)))
-	if tenantdom.PrivilegeRank(role) > tenantdom.PrivilegeRank(tenantdom.Role(oldRole)) {
+	if tenantdom.PrivilegeRank(role) > tenantdom.PrivilegeRank(previous) {
 		s.notifyPrivilegeIncrease(ctx, membership.TenantID(), membership.UserID(),
-			fmt.Sprintf("membership role raised from %s to %s", oldRole, role),
+			fmt.Sprintf("membership role raised from %s to %s", rolekey.Shown(oldRole), rolekey.Shown(role.String())),
 			notificationdom.Msg("member.privilege.role_raised", "from_role", roleMessage(oldRole), "to_role", roleMessage(string(role))))
 	}
 
 	// Log audit event
 	actx.TenantID = membership.TenantID().String()
-	changes := audit.NewChanges().Set("role", oldRole, input.Role)
+	changes := audit.NewChanges().Set("role", rolekey.Shown(oldRole), rolekey.Shown(role.String()))
 	event := auditapp.NewSuccessEvent(audit.ActionMemberRoleChanged, audit.ResourceTypeMembership, membershipID).
 		WithChanges(changes).
 		WithSeverity(audit.SeverityHigh).
-		WithMessage(fmt.Sprintf("Member role changed from %s to %s", oldRole, input.Role))
+		WithMessage(fmt.Sprintf("Member role changed from %s to %s", rolekey.Shown(oldRole), rolekey.Shown(role.String())))
 	if revokedSAKeys > 0 {
 		event = event.WithMetadata("revoked_service_account_keys", revokedSAKeys)
 	}
@@ -1615,9 +1617,9 @@ func (s *TenantService) CreateInvitation(ctx context.Context, tenantID string, i
 	actx.TenantID = tenantID
 	event := auditapp.NewSuccessEvent(audit.ActionInvitationCreated, audit.ResourceTypeInvitation, invitation.ID().String()).
 		WithResourceName(input.Email).
-		WithMessage(fmt.Sprintf("Invitation sent to %s with role %s", input.Email, role)).
+		WithMessage(fmt.Sprintf("Invitation sent to %s with role %s", input.Email, rolekey.Shown(role.String()))).
 		WithMetadata("email", input.Email).
-		WithMetadata("role", role.String()).
+		WithMetadata("role", rolekey.Shown(role.String())).
 		WithMetadata("member_kind", string(class.Kind)).
 		WithMetadata("privileged", privileged).
 		WithMetadata("mfa_required", privileged).
@@ -1880,7 +1882,7 @@ func (s *TenantService) acceptInvitation(ctx context.Context, invitation *tenant
 	event := auditapp.NewSuccessEvent(audit.ActionInvitationAccepted, audit.ResourceTypeInvitation, invitation.ID().String()).
 		WithResourceName(userEmail).
 		WithMessage(fmt.Sprintf("Invitation accepted by %s", userEmail)).
-		WithMetadata("role", invitation.Role().String()).
+		WithMetadata("role", rolekey.Shown(invitation.Role().String())).
 		WithMetadata("role_ids_count", len(invitation.RoleIDs())).
 		WithMetadata("group_ids", invitation.GroupIDs())
 	s.logAudit(ctx, actx, event)
@@ -3246,6 +3248,29 @@ func (s *TenantService) GetRiskScoringSettings(ctx context.Context, tenantID str
 	settings := t.TypedSettings()
 	rs := settings.RiskScoring
 	return &rs, nil
+}
+
+// ShellSettings is what every signed-in member's app shell reads from the
+// organization's settings. Nothing else of the settings belongs here.
+type ShellSettings struct {
+	RiskLevels tenantdom.RiskLevelConfig
+	TimeZone   string
+}
+
+// GetShellSettings reads the shell's settings with one read of the tenant.
+func (s *TenantService) GetShellSettings(ctx context.Context, tenantID string) (ShellSettings, error) {
+	parsedID, err := shared.IDFromString(tenantID)
+	if err != nil {
+		return ShellSettings{}, fmt.Errorf("%w: invalid id format", shared.ErrValidation)
+	}
+
+	t, err := s.repo.GetByID(ctx, parsedID)
+	if err != nil {
+		return ShellSettings{}, err
+	}
+
+	settings := t.TypedSettings()
+	return ShellSettings{RiskLevels: settings.RiskScoring.RiskLevels, TimeZone: settings.General.Timezone}, nil
 }
 
 // GetEASMSettings returns the tenant's attack-surface monitoring settings

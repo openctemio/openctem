@@ -31,6 +31,7 @@ vi.mock('@/lib/api/client', () => ({ get: vi.fn(), post: vi.fn(), del, patch: vi
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 vi.mock('@/lib/permissions', () => ({
   Can: ({ children }: { children: React.ReactNode }) => children,
+  useHasPermission: () => false,
   Permission: { CompensatingControlsWrite: 'ctem:compensating_controls:write' },
 }))
 vi.mock('@/features/controls/components/link-assets-dialog', () => ({

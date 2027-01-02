@@ -169,7 +169,7 @@ describe('SensorOnboardingPanel', () => {
       [
         { reason: 'key_registered', at: new Date().toISOString() },
         'its key is already registered to a sensor',
-        'use Re-pair on that sensor',
+        'use Pair again on that sensor',
       ],
       [
         { reason: 'key_busy', at: new Date().toISOString() },

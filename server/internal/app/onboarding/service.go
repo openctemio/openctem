@@ -25,6 +25,7 @@ import (
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/joinrequest"
+	"github.com/openctemio/openctem/server/pkg/domain/rolekey"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	signupdom "github.com/openctemio/openctem/server/pkg/domain/signup"
 	tenantdom "github.com/openctemio/openctem/server/pkg/domain/tenant"
@@ -317,7 +318,7 @@ func (s *Service) ListRequests(ctx context.Context, tenantID shared.ID) ([]*join
 var ErrNoLongerJoinable = fmt.Errorf("%w: the requester's domain no longer lets them join this organization", shared.ErrConflict)
 
 // Approve approves a waiting request of the organization with role (viewer,
-// fixer or member: nobody becomes an administrator by request) and creates the
+// Remediator or member: nobody becomes an administrator by request) and creates the
 // membership, in one transaction. The requester's address is checked again
 // now: still verified, and still on a domain this organization holds
 // (verified, unambiguous) with joining allowed. Tenant-scoped: another
@@ -377,7 +378,7 @@ func (s *Service) record(ctx context.Context, actx auditapp.AuditContext, action
 	}
 	actx.TenantID = tenantID.String()
 	ev := auditapp.NewSuccessEvent(action, audit.ResourceTypeMembership, u.ID().String()).
-		WithResourceName(u.Email()).WithMessage(msg).WithMetadata("role", role)
+		WithResourceName(u.Email()).WithMessage(msg).WithMetadata("role", rolekey.Shown(role))
 	if err := s.audit.LogEvent(ctx, actx, ev); err != nil {
 		s.log.Error("audit onboarding event", "action", string(action), "error", err)
 	}
@@ -389,7 +390,7 @@ func (s *Service) recordRequest(ctx context.Context, actx auditapp.AuditContext,
 	}
 	ev := auditapp.NewSuccessEvent(action, audit.ResourceTypeMembership, jr.ID.String()).
 		WithResourceName(jr.Email).WithMessage("Join request decided").
-		WithMetadata("user_id", jr.UserID.String()).WithMetadata("role", role)
+		WithMetadata("user_id", jr.UserID.String()).WithMetadata("role", rolekey.Shown(role))
 	if err := s.audit.LogEvent(ctx, actx, ev); err != nil {
 		s.log.Error("audit join request", "action", string(action), "error", err)
 	}
@@ -460,7 +461,7 @@ func (s *Service) verify(userID shared.ID, ref string) (kind string, tenantID, t
 // domainJoinedMessage is the language-neutral notice that a colleague joined
 // through a verified domain; role is the organization role they got.
 func domainJoinedMessage(email, role, domain string) *notificationdom.Message {
-	return notificationdom.Msg("onboarding.domain_joined", "email", email, "role", role, "domain", domain)
+	return notificationdom.Msg("onboarding.domain_joined", "email", email, "role", rolekey.Shown(role), "domain", domain)
 }
 
 // domainJoinedBody is the same notice in English. It names the role as the

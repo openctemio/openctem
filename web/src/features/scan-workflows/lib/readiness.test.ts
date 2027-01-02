@@ -112,6 +112,7 @@ describe('workflow readiness', () => {
   it('localizes every reason code in both catalogs', () => {
     const codes = [
       'sensor_offline',
+      'sensor_paused',
       'no_sensor_yet',
       'ci_only',
       'no_tool',

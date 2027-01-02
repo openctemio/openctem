@@ -9,7 +9,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 )
 
-// What a Fixer can do through the API: start and claim their own fix and ask
+// What a Remediator can do through the API: start and claim their own fix and ask
 // for a decision. Every verdict route refuses them, and another team's
 // finding does not exist for them.
 func TestFixerRole_DB(t *testing.T) {
@@ -84,7 +84,7 @@ func TestFixerRole_DB(t *testing.T) {
 	}
 }
 
-// A Fixer asks for a decision and never gets to make it.
+// A Remediator asks for a decision and never gets to make it.
 func TestFixerRole_RequestsNeverDecides_DB(t *testing.T) {
 	h := newGroupScopeHarness(t)
 	h.vuln.SetApprovalRepository(postgres.NewFindingApprovalRepository(&postgres.DB{DB: h.db}))

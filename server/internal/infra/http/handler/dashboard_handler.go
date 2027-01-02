@@ -14,6 +14,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
@@ -76,6 +77,9 @@ type FindingStats struct {
 	ByStatus    map[string]int `json:"by_status"`
 	Overdue     int            `json:"overdue"`
 	AverageCVSS float64        `json:"average_cvss"`
+	// Open says the open findings with informational and held findings apart;
+	// total and overdue above keep counting them together.
+	Open *vulnerability.OpenFigures `json:"open,omitempty"`
 }
 
 // RepositoryStats represents repository statistics.
@@ -154,6 +158,7 @@ func buildDashboardResponse(stats *module.DashboardStats) DashboardStatsResponse
 			BySeverity:  stats.FindingsBySeverity,
 			ByStatus:    stats.FindingsByStatus,
 			Overdue:     stats.OverdueFindings,
+			Open:        stats.OpenFindings,
 			AverageCVSS: stats.AverageCVSS,
 		},
 		Repositories: RepositoryStats{
@@ -189,6 +194,16 @@ func (h *DashboardHandler) GetExecutiveSummary(w http.ResponseWriter, r *http.Re
 		return
 	}
 
+	switch r.URL.Query().Get("only") {
+	case "":
+	case stateFilterOpen:
+		h.openSummary(w, r, tid)
+		return
+	default:
+		apierror.BadRequest("only takes the value open").WriteJSON(w)
+		return
+	}
+
 	days := parseQueryInt(r.URL.Query().Get("days"), 30)
 	if days < 1 {
 		days = 30
@@ -199,6 +214,18 @@ func (h *DashboardHandler) GetExecutiveSummary(w http.ResponseWriter, r *http.Re
 	summary, err := h.dashboardService.GetExecutiveSummary(r.Context(), tid, days)
 	if err != nil {
 		h.logger.Error("failed to get executive summary", "error", err)
+		apierror.InternalServerError("failed to get executive summary").WriteJSON(w)
+		return
+	}
+	writeJSON(w, http.StatusOK, summary)
+}
+
+// openSummary answers ?only=open: the open findings block, for a page that
+// shows nothing else of the summary.
+func (h *DashboardHandler) openSummary(w http.ResponseWriter, r *http.Request, tid shared.ID) {
+	summary, err := h.dashboardService.GetOpenSummary(r.Context(), tid)
+	if err != nil {
+		h.logger.Error("failed to get open findings summary", "error", err)
 		apierror.InternalServerError("failed to get executive summary").WriteJSON(w)
 		return
 	}
@@ -274,6 +301,9 @@ func (h *DashboardHandler) ExportExecutiveSummary(w http.ResponseWriter, r *http
 		for _, row := range rows {
 			_ = cw.Write(sanitizeCSVRow([]string{row[0], row[1]}))
 		}
+		for _, row := range openFiguresCSV(summary) {
+			_ = cw.Write(row)
+		}
 		for _, row := range openChangeCSV(summary) {
 			_ = cw.Write(row)
 		}
@@ -314,6 +344,40 @@ func (h *DashboardHandler) ExportExecutiveSummary(w http.ResponseWriter, r *http
 		fmt.Sprintf(`attachment; filename="executive-summary-%s.json"`, filenameDate))
 	w.WriteHeader(http.StatusOK)
 	_ = json.NewEncoder(w).Encode(summary)
+}
+
+// openFiguresCSV is the open findings as the screens say them, and while it is
+// new, that informational findings are counted apart and since when.
+func openFiguresCSV(s *module.ExecutiveSummary) [][]string {
+	o := s.Open
+	if o == nil {
+		return nil
+	}
+	rows := [][]string{
+		{"open_work", strconv.Itoa(o.Work)},
+		{"open_informational", strconv.Itoa(o.Informational)},
+		{"open_held", strconv.Itoa(o.Held)},
+		{"open_not_seen_lately", strconv.Itoa(o.NotSeenLately)},
+	}
+	if s.LoweredToInformational > 0 {
+		rows = append(rows, []string{"lowered_to_informational", strconv.Itoa(s.LoweredToInformational)})
+	}
+	if note := openCountingNote(o); note != "" {
+		rows = append(rows,
+			[]string{"open_counting_changed_on", o.CountedThisWaySince.UTC().Format(time.DateOnly)},
+			[]string{"open_counting_change", note})
+	}
+	return rows
+}
+
+// openCountingNote says what changed in the way open findings are counted, ""
+// when there is nothing to explain.
+func openCountingNote(o *vulnerability.OpenFigures) string {
+	if o == nil || o.Before == nil || o.CountedThisWaySince == nil {
+		return ""
+	}
+	return fmt.Sprintf("Informational findings are now counted apart. Before: %d. Now: %d open, plus %d informational. No finding was closed or deleted.",
+		o.Before.Total, o.Work, o.Informational)
 }
 
 // openChangeCSV is the change of the open count: empty when it cannot be told,

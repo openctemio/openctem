@@ -85,6 +85,7 @@ import {
   type GroupAsset,
   type GroupFinding,
 } from '@/features/asset-groups'
+import { useGroupBreakdownApi } from '@/features/asset-groups/api'
 import { groupMemberHref } from '@/features/asset-groups/lib/member-link'
 import { useCsvExport, type ExportFieldConfig } from '@/hooks/use-csv-export'
 import { OpenFindingsCell } from '@/features/assets/components/service-cells'
@@ -136,6 +137,30 @@ export default function AssetGroupDetailPage({ params }: PageProps) {
   return <AssetGroupDetailContent params={params} />
 }
 
+/**
+ * A card whose counts are not here: loading, or the read failed. Neither may
+ * read as "none" or zero.
+ */
+function BreakdownUnknown({ error, onRetry }: { error: unknown; onRetry: () => void }) {
+  const { t } = useTranslation()
+  if (error) {
+    return (
+      <ErrorState
+        title={t('assetGroups.detail.countsErrorTitle', 'these counts')}
+        error={error}
+        onRetry={onRetry}
+      />
+    )
+  }
+  return (
+    <div role="status" aria-label={t('common.loading', 'Loading')} className="space-y-3">
+      <Skeleton className="h-8 w-full" />
+      <Skeleton className="h-8 w-full" />
+      <Skeleton className="h-8 w-full" />
+    </div>
+  )
+}
+
 function AssetGroupDetailContent({ params }: PageProps) {
   const { t } = useTranslation()
   const { can } = usePermissions()
@@ -169,6 +194,12 @@ function AssetGroupDetailContent({ params }: PageProps) {
     total: findingsTotal,
     isLoading: findingsLoading,
   } = useGroupFindings(id, 1, 100)
+
+  const {
+    data: breakdown,
+    error: breakdownError,
+    mutate: refreshBreakdown,
+  } = useGroupBreakdownApi(id)
 
   // Mutations
   const { trigger: updateGroup, isMutating: isUpdating } = useUpdateAssetGroup(id)
@@ -209,8 +240,8 @@ function AssetGroupDetailContent({ params }: PageProps) {
 
   // Derived data from hooks - wrapped in useMemo to prevent unnecessary re-renders
   const safeAssets = useMemo(() => assets || [], [assets])
-  // The group's finding count, its severity breakdown and its findings tab
-  // cover the same set: open findings on the group's members.
+  // The group's finding count and its findings tab cover the same set: open
+  // findings on the group's members.
   const safeFindings = useMemo(() => (findings || []).filter((f) => f.open), [findings])
   const { registry } = useAssetTypeRegistry()
   // The registry's label of a stored asset type (never a fixed list).
@@ -240,25 +271,20 @@ function AssetGroupDetailContent({ params }: PageProps) {
     group ? `asset-group-${group.name}` : 'asset-group'
   )
 
-  const assetsByType = useMemo(() => {
-    const counts: Record<string, number> = {}
-    safeAssets.forEach((a) => {
-      counts[a.type] = (counts[a.type] || 0) + 1
-    })
-    return counts
-  }, [safeAssets])
-
+  // The two breakdowns are counted by the server over all members, not over
+  // the loaded page.
+  const assetsByType = useMemo(() => breakdown?.assets_by_type ?? {}, [breakdown])
   const findingsBySeverity = useMemo(() => {
     const counts = Object.fromEntries(SEVERITY_LEVELS.map((s) => [s, 0])) as Record<
       SeverityLevel,
       number
     >
-    safeFindings.forEach((f) => {
-      const s = normalizeSeverity(f.severity)
-      if (s) counts[s] += 1
+    Object.entries(breakdown?.findings_by_severity ?? {}).forEach(([severity, n]) => {
+      const s = normalizeSeverity(severity)
+      if (s) counts[s] += n
     })
     return counts
-  }, [safeFindings])
+  }, [breakdown])
 
   // Table columns - defined before the early returns (rules-of-hooks).
   const assetColumns = useMemo<ColumnDef<GroupAsset>[]>(
@@ -855,13 +881,13 @@ function AssetGroupDetailContent({ params }: PageProps) {
                   <CardHeader>
                     <CardTitle>{t('assets.groups.detail.typesTitle', 'Assets by type')}</CardTitle>
                     <CardDescription>
-                      {assetsPartial
-                        ? partialNote(safeAssets.length, group.assetCount)
-                        : t('assets.groups.detail.typesDesc', 'The group’s members by asset type')}
+                      {t('assets.groups.detail.typesDesc', 'The group’s members by asset type')}
                     </CardDescription>
                   </CardHeader>
                   <CardContent>
-                    {Object.keys(assetsByType).length === 0 ? (
+                    {!breakdown ? (
+                      <BreakdownUnknown error={breakdownError} onRetry={() => refreshBreakdown()} />
+                    ) : Object.keys(assetsByType).length === 0 ? (
                       <EmptyState
                         icon={Package}
                         title={t('assetGroups.detail.noAssetsYet', 'No assets in this group yet')}
@@ -882,7 +908,7 @@ function AssetGroupDetailContent({ params }: PageProps) {
                                 </span>
                               </div>
                               <Progress
-                                value={(count / Math.max(safeAssets.length, 1)) * 100}
+                                value={(count / Math.max(group.assetCount, 1)) * 100}
                                 className="h-2"
                               />
                             </div>
@@ -900,33 +926,36 @@ function AssetGroupDetailContent({ params }: PageProps) {
                       {t('assets.groups.detail.severityTitle', 'Open findings by severity')}
                     </CardTitle>
                     <CardDescription>
-                      {findingsPartial
-                        ? partialNote(findings?.length ?? 0, findingsTotal)
-                        : t(
-                            'assets.groups.detail.severityDesc',
-                            'The same findings as the group’s count; each row opens them'
-                          )}
+                      {t(
+                        'assets.groups.detail.severityDesc',
+                        'The same findings as the group’s count; each row opens them'
+                      )}
                     </CardDescription>
                   </CardHeader>
                   <CardContent>
+                    {!breakdown && (
+                      <BreakdownUnknown error={breakdownError} onRetry={() => refreshBreakdown()} />
+                    )}
                     <div className="space-y-3">
-                      {Object.entries(findingsBySeverity).map(([severity, count]) => (
-                        <NextLink
-                          key={severity}
-                          href={findingsHref(severity)}
-                          className="flex items-center justify-between rounded-md px-1 py-0.5 hover:bg-muted"
-                          aria-label={t(
-                            'assets.groups.detail.severityLink',
-                            'Open {count} {severity} findings of this group',
-                            { count, severity }
-                          )}
-                        >
-                          <div className="flex items-center gap-2">
-                            <SeverityBadge severity={severity as GroupFinding['severity']} />
-                          </div>
-                          <span className="font-medium tabular-nums">{formatNumber(count)}</span>
-                        </NextLink>
-                      ))}
+                      {(breakdown ? Object.entries(findingsBySeverity) : []).map(
+                        ([severity, count]) => (
+                          <NextLink
+                            key={severity}
+                            href={findingsHref(severity)}
+                            className="flex items-center justify-between rounded-md px-1 py-0.5 hover:bg-muted"
+                            aria-label={t(
+                              'assets.groups.detail.severityLink',
+                              'Open {count} {severity} findings of this group',
+                              { count, severity }
+                            )}
+                          >
+                            <div className="flex items-center gap-2">
+                              <SeverityBadge severity={severity as GroupFinding['severity']} />
+                            </div>
+                            <span className="font-medium tabular-nums">{formatNumber(count)}</span>
+                          </NextLink>
+                        )
+                      )}
                     </div>
                   </CardContent>
                 </Card>
@@ -938,7 +967,10 @@ function AssetGroupDetailContent({ params }: PageProps) {
                       {t('assetGroups.detail.riskAssessment', 'Risk assessment')}
                     </CardTitle>
                     <CardDescription>
-                      {t('assetGroups.detail.riskAssessmentDesc', 'Overall group risk score')}
+                      {t(
+                        'assetGroups.detail.riskAssessmentDesc',
+                        'Highest asset risk score in the group'
+                      )}
                     </CardDescription>
                   </CardHeader>
                   <CardContent>

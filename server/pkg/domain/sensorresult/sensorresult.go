@@ -17,9 +17,11 @@ package sensorresult
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"time"
 
+	"github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
@@ -174,6 +176,61 @@ type Item struct {
 	Again bool
 }
 
+// Applied says whether what a held report contains is stored already.
+type Applied string
+
+// The states of Applied.
+const (
+	// AppliedNo: no accept was ever started.
+	AppliedNo Applied = "no"
+	// AppliedPossibly: an accept was started and did not say that it ended;
+	// part of the report may be stored.
+	AppliedPossibly Applied = "possibly"
+	// AppliedYes: an accept stored the report.
+	AppliedYes Applied = "yes"
+)
+
+// The keys of an item's result that say how far accepting it came.
+const (
+	// ResultApplied is true once the report is stored.
+	ResultApplied = "applied"
+	// ResultApplyStartedAt is when the first accept was started. The database
+	// sets it with the claim, before anything is stored.
+	ResultApplyStartedAt = "apply_started_at"
+)
+
+// ApplyState reads an item's result: whether the report is stored, and when
+// the first accept was started (zero when none was).
+func ApplyState(result []byte) (Applied, time.Time) {
+	var m struct {
+		Applied   bool      `json:"applied"`
+		StartedAt time.Time `json:"apply_started_at"`
+	}
+	if len(result) == 0 || string(result) == "null" {
+		return AppliedNo, time.Time{}
+	}
+	if err := json.Unmarshal(result, &m); err != nil {
+		return AppliedPossibly, time.Time{}
+	}
+	if m.Applied {
+		return AppliedYes, m.StartedAt
+	}
+	return AppliedPossibly, m.StartedAt
+}
+
+// Applied says whether the item's report is stored already.
+func (i *Item) Applied() Applied {
+	if i.Status == StatusAccepted {
+		return AppliedYes
+	}
+	a, _ := ApplyState(i.Result)
+	return a
+}
+
+// EntryFor builds the audit entry of a review, knowing whether the report is
+// stored already.
+type EntryFor func(applied Applied) (*audit.AuditLog, error)
+
 // Limits bound what one tenant and one sensor may park in the quarantine, so
 // a stolen key cannot fill the database through it.
 type Limits struct {
@@ -232,10 +289,13 @@ type Repository interface {
 	// GetPolicy returns the tenant's stored policy, or DefaultPolicy with
 	// Stored false when there is none.
 	GetPolicy(ctx context.Context, tenantID shared.ID) (Policy, error)
-	// SavePolicy upserts the tenant's policy.
-	SavePolicy(ctx context.Context, p *Policy) error
+	// SavePolicy upserts the tenant's policy and writes entry (nil for none)
+	// in the same transaction.
+	SavePolicy(ctx context.Context, p *Policy, entry *audit.AuditLog) error
 
-	// Create stores an item unless the limits are reached (ErrFull).
+	// Create stores an item unless the limits are reached (ErrFull). Jobs on
+	// ctx (durablejob.WithEnqueue) are queued with it, unless it was held
+	// already (Again).
 	Create(ctx context.Context, item *Item, limits Limits) error
 	// List returns a page of items without their payloads, newest first.
 	List(ctx context.Context, tenantID shared.ID, f ListFilter) ([]Item, int, error)
@@ -244,16 +304,18 @@ type Repository interface {
 	// Review moves a pending item to accepted or discarded (and clears an
 	// apply claim). ErrAlreadyReviewed
 	// when it is not pending any more. Discarding drops the payload.
-	// by is nil for a release by the platform itself (auto-release).
-	Review(ctx context.Context, tenantID, id shared.ID, to Status, by *shared.ID) error
+	// by is nil for a release by the platform itself (auto-release). The
+	// entry (nil for none) is written in the same transaction: both or neither.
+	Review(ctx context.Context, tenantID, id shared.ID, to Status, by *shared.ID, entry EntryFor) error
 	// ClaimForApply marks a pending item as being applied (it stays
 	// pending until the apply succeeds). ErrAlreadyReviewed when it is not
-	// pending, ErrBeingApplied when another accept holds a fresh claim.
-	ClaimForApply(ctx context.Context, tenantID, id shared.ID) error
+	// pending, ErrBeingApplied when another accept holds a fresh claim. It
+	// returns the item's result as earlier accepts left it (ApplyState).
+	ClaimForApply(ctx context.Context, tenantID, id shared.ID) (result []byte, err error)
 	// ReleaseApply drops the claim of a failed apply: the item can be
 	// accepted again.
 	ReleaseApply(ctx context.Context, tenantID, id shared.ID) error
-	// SetResult stores what applying an accepted item did.
+	// SetResult stores what applying an item did, beside when it was started.
 	SetResult(ctx context.Context, tenantID, id shared.ID, result []byte) error
 	// PendingOutOfContractGroups lists the (tenant, sensor, tool) groups
 	// that hold pending out-of-contract items created after notBefore and

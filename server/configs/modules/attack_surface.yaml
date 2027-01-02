@@ -26,6 +26,7 @@
     - EASMNetworkSeedController
     - EASMAddressAutoAddController
     - EASMWeeklyDigestController
+    - SurfaceChangeDaysController
     - EASMPostureController
     - GraphEnrichmentController
     - ScopeJoinController

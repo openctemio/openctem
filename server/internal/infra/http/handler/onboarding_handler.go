@@ -15,6 +15,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/joinrequest"
+	"github.com/openctemio/openctem/server/pkg/domain/rolekey"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	tenantdom "github.com/openctemio/openctem/server/pkg/domain/tenant"
 )
@@ -180,19 +181,19 @@ func (h *TenantHandler) SetJoinRequests(svc *onboarding.Service) { h.joinRequest
 // JoinRequestResponse is a waiting request, shown to the organization's
 // administrators only.
 type JoinRequestResponse struct {
-	ID            string `json:"id"`
-	Email         string `json:"email"`
-	Name          string `json:"name,omitempty"`
-	EmailVerified bool   `json:"email_verified"`
-	RequestedRole string `json:"requested_role"`
-	RequestedAt   string `json:"requested_at"`
-	ExpiresAt     string `json:"expires_at"`
+	ID            string      `json:"id"`
+	Email         string      `json:"email"`
+	Name          string      `json:"name,omitempty"`
+	EmailVerified bool        `json:"email_verified"`
+	RequestedRole rolekey.Key `json:"requested_role" swaggertype:"string"`
+	RequestedAt   string      `json:"requested_at"`
+	ExpiresAt     string      `json:"expires_at"`
 }
 
 // DecideJoinRequestRequest approves a request with a role.
 type DecideJoinRequestRequest struct {
-	// Role: viewer, fixer (Remediator) or member. Nobody becomes an administrator by request.
-	Role string `json:"role"`
+	// Role: viewer, remediator or member. Nobody becomes an administrator by request.
+	Role rolekey.Key `json:"role" swaggertype:"string"`
 }
 
 // ListJoinRequests lists the organization's waiting join requests.
@@ -216,7 +217,7 @@ func (h *TenantHandler) ListJoinRequests(w http.ResponseWriter, r *http.Request)
 	out := make([]JoinRequestResponse, 0, len(rows))
 	for _, jr := range rows {
 		out = append(out, JoinRequestResponse{ID: jr.ID.String(), Email: jr.Email, Name: jr.Name, EmailVerified: jr.EmailVerified,
-			RequestedRole: jr.RequestedRole, RequestedAt: jr.CreatedAt.UTC().Format(time.RFC3339),
+			RequestedRole: rolekey.Key(jr.RequestedRole), RequestedAt: jr.CreatedAt.UTC().Format(time.RFC3339),
 			ExpiresAt: jr.ExpiresAt.UTC().Format(time.RFC3339)})
 	}
 	w.Header().Set("Content-Type", "application/json")
@@ -225,7 +226,7 @@ func (h *TenantHandler) ListJoinRequests(w http.ResponseWriter, r *http.Request)
 
 // ApproveJoinRequest approves a waiting request and creates the membership.
 // @Summary      Approve a request to join
-// @Description  Owner or admin with members:write. Role viewer, fixer (Remediator) or member. A request of another organization is not found.
+// @Description  Owner or admin with members:write. Role viewer, remediator or member. A request of another organization is not found.
 // @Tags         Tenants
 // @Accept       json
 // @Param        request_id  path  string                    true  "Request ID"
@@ -266,7 +267,7 @@ func (h *TenantHandler) decideJoinRequest(w http.ResponseWriter, r *http.Request
 			apierror.BadRequest("Invalid request body").WriteJSON(w)
 			return
 		}
-		err = h.joinRequests.Approve(r.Context(), tenantID, id, by, strings.TrimSpace(req.Role), actx)
+		err = h.joinRequests.Approve(r.Context(), tenantID, id, by, strings.TrimSpace(string(req.Role)), actx)
 	} else {
 		err = h.joinRequests.Reject(r.Context(), tenantID, id, by, actx)
 	}
@@ -280,7 +281,7 @@ func (h *TenantHandler) decideJoinRequest(w http.ResponseWriter, r *http.Request
 	case errors.Is(err, onboarding.ErrNoLongerJoinable):
 		apierror.Conflict("This person's email domain no longer lets them join; invite them instead").WriteJSON(w)
 	case errors.Is(err, joinrequest.ErrInvalidRole):
-		apierror.BadRequest("role must be viewer, fixer or member").WriteJSON(w)
+		apierror.BadRequest("role must be viewer, remediator or member").WriteJSON(w)
 	case errors.Is(err, tenantdom.ErrBreakGlassMembership), errors.Is(err, shared.ErrValidation):
 		apierror.Conflict("The person cannot be added to this organization").WriteJSON(w)
 	default:

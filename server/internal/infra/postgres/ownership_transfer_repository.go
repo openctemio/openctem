@@ -59,7 +59,7 @@ func scanOwnershipTransfer(row interface{ Scan(...any) error }) (*tenant.Ownersh
 	t.TenantID, _ = shared.IDFromString(tid)
 	t.FromUserID, _ = shared.IDFromString(from)
 	t.ToUserID, _ = shared.IDFromString(to)
-	t.PreviousOwnerRole = tenant.Role(role)
+	t.PreviousOwnerRole, _ = tenant.ParseRole(role)
 	t.Status = tenant.OwnershipTransferStatus(status)
 	if decidedAt.Valid {
 		v := decidedAt.Time

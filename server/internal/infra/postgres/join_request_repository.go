@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/openctemio/openctem/server/pkg/domain/joinrequest"
+	"github.com/openctemio/openctem/server/pkg/domain/rolekey"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
@@ -142,7 +143,7 @@ func scanJoinRequest(s rowScanner, withUser bool) (*joinrequest.Request, error) 
 		status               string
 		decidedAt            sql.NullTime
 	)
-	dest := []any{&id, &tenantID, &userID, &domainID, &status, &jr.RequestedRole, &jr.DecidedRole,
+	dest := []any{&id, &tenantID, &userID, &domainID, &status, rolekey.Into(&jr.RequestedRole), rolekey.Into(&jr.DecidedRole),
 		&decidedBy, &decidedAt, &jr.ExpiresAt, &jr.CreatedAt}
 	if withUser {
 		dest = append(dest, &jr.Email, &jr.Name, &jr.EmailVerified)

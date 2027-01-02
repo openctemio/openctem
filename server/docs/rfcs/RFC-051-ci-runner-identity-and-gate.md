@@ -385,27 +385,34 @@ The store is the shared Redis; without it, or when it fails, the upload runs
 as it always did (the fingerprints still dedupe findings).
 **Secrets on a branch.** A secret a run finds on any non-fork branch (a pull
 request included) is exposure the moment it is pushed: the finding becomes an
-organization finding at once (no longer hidden as seen only on a branch), and a
-remediation task "Rotate <secret type>" is opened for it (origin `system`, kind
-`rotate`, action key `rotate:secret:<fingerprint>`). The task is per secret
-identity: the same credential found in other repositories or branches joins the
-open task instead of opening another, and a later sighting never opens a second
-one. Removing the secret from the branch does not close it, because history
-keeps it. A fork's run never raises one. A pull or merge request can bring a
+organization finding at once (no longer hidden as seen only on a branch).
+Removing the secret from the branch does not close it, because history keeps
+it. A fork's run never raises one. A pull or merge request can bring a
 fork's changes without its token saying so, so a request's secret is raised
 only when the code host, asked through the organization's app installation or
 connection, says that both sides are the same repository. If nobody can tell,
 the secret stays on the request, where the merge check judges it, until a
 branch of the repository has it.
 
-Which secrets page, for the gate and for this task: the finding is a secret and
-its rule is not on the allowlist of known generic or heuristic scanner rule ids
-(matched exactly, never by substring). Validity does not lower it: a key its
-issuer refused pages like an unchecked one. What an uploaded report claims
-about a check (valid, revoked, when) is kept only as the report's claim.
-At most one active rotation task exists per action (a unique index); a run that
-loses the race joins the existing task. A hard-coded password
-hit therefore does not block every pipeline and does not open a task; it follows
+A scan opens no remediation task. Where an unfinished task to rotate that
+secret exists (action key `rotate:secret:<fingerprint>`), the finding joins
+it. The other new secrets of the scan are told in one notice: the repository's
+name and the count, nothing about a secret itself. It is about the repository
+asset and goes to the asset's primary owner (a person, or the members of a
+group). When nobody behind that ownership can receive it (none set, not an
+active member, expired, an empty or inactive group, no access to the asset,
+notifications muted), it goes to the administrators and organization owners
+who can. The organization's channels that subscribe to `ci.secret_found` get
+it either way. Notices of the same repository within ten minutes are added
+into the person's unread one. The audit entry is `ci_run.secrets_found`.
+
+Which secrets page, for the gate and for this notice: the finding is a secret
+and its rule is not on the allowlist of known generic or heuristic scanner rule
+ids (matched exactly, never by substring). Validity does not lower it: a key its
+issuer refused pages like an unchecked one and counts in the notice. What an
+uploaded report claims about a check (valid, revoked, when) is kept only as the
+report's claim. A hard-coded password
+hit therefore does not block every pipeline and sends no notice; it follows
 the policy's severity and modes like any finding. Everything else blocks.
 
 **Renamed repositories.** A repository renamed on its code host keeps its asset

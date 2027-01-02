@@ -154,7 +154,8 @@ The console unlocks for 30 minutes with the smallest role of the
 administrator's own that holds the permission.
 
 The Overview's "Needs attention" list includes the installation's own state
-from the Health page: a service that does not answer, a volume below 20%
+from the Health page: a service that does not answer, content packs whose files
+are missing (warning), a volume below 20%
 (warning) or 10% (critical) free, a failed, stale or unreported backup, a
 certificate close to expiry, and a newer release (a warning when it fixes
 security advisories). It also lists background jobs that stopped or reported
@@ -582,6 +583,7 @@ Shipped (design: [RFC-022 revision 24](../rfcs/RFC-022-platform-admin-console.md
 | Let an organization scan a government or military name | on a hosted service (`MANAGED_SERVICE`) only: a scope name exception is granted or extended; the target is the organization, the name, whether names under it are included and the expiry day (RFC-154) |
 | Open private network ranges | only while the optional second approval is on (off by default): the private network destinations are saved with a range that opens at least one address that is closed now; ranges inside the open ones, one or several together, open nothing and never ask. The target is the ranges the change opens, and the approver sees which part of each is open already. Closing or narrowing a range and editing a note never ask |
 | Give an administrator a platform role | only while the optional second approval is on (`platform_role.assign`; the target is the administrator and the role). A role that allows strictly less than the administrator's roles allow now, and taking a role away, never ask |
+| Choose the organization "This platform" serves for Tenable.sc | only while the optional second approval is on (`tenable_connector.designate`), and only when an organization gains the connector; naming nobody never asks |
 | Turn off the optional second approval | always when it is on or cannot be read (`second_approval.off`, target `off`) |
 | Turn off the government and military name block | on a hosted service only: the blocked target names policy is saved with the rule off while it was on; target `off` |
 | Reset another administrator's console second factor | always (their next sign-in enrolls a new factor) |

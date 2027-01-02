@@ -71,6 +71,8 @@ func scoringSourceLabel(source string) string {
 		return "priority rules"
 	case "sla_policy":
 		return "SLA policy"
+	case scoring.SourceControlRule:
+		return "compensating control rule"
 	default:
 		return "scoring"
 	}

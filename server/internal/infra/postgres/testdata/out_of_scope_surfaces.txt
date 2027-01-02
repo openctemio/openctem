@@ -2,6 +2,7 @@
 # justify it (TestFindingReadsDeclareOutOfScope).
 # <file>:<declaration><tab><reason>. "pending: ..." is a list, figure or queue
 # that still has to leave them out; the number of pending lines only falls.
+# Pending, not seen by the scan: AssetRepository.selectQuery reads the flag as a column, but its count of open findings still includes those of out-of-scope assets.
 cmd/encrypt-credentials/main.go:encryptLeakedCredentialSecrets	keeps records: matches or changes findings by key, shows and counts none
 cmd/seed/catalog.go:Catalog.cveIDs	keeps records: matches or changes findings by key, shows and counts none
 cmd/seed/main.go:cleanDatabase	keeps records: matches or changes findings by key, shows and counts none
@@ -40,11 +41,11 @@ internal/infra/postgres/asset_merge_exposures.go:mergeExposureInto	keeps records
 internal/infra/postgres/asset_merge_exposures.go:rekeyMergedExposure	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/asset_merge_findings.go:keepOwnFirstDay	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/asset_merge_findings.go:listMergedFindings	keeps records: matches or changes findings by key, shows and counts none
+internal/infra/postgres/asset_merge_findings.go:lockMergedFindings	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/asset_merge_findings.go:mergeFindingInto	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/asset_merge_findings.go:rekeyMergedFinding	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/asset_merge_findings.go:tellHold	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/asset_repository.go:AssetRepository.GetAggregateStats	pending: work queues, scores and asset counts
-# Pending, not seen by the scan: AssetRepository.selectQuery reads the flag as a column, but its count of open findings still includes those of out-of-scope assets.
 internal/infra/postgres/asset_risk_queue_repository.go:AssetRiskQueueRepository.RefreshRollups	pending: work queues, scores and asset counts
 internal/infra/postgres/asset_risk_queue_repository.go:AssetRiskQueueRepository.TopContributors	pending: work queues, scores and asset counts
 internal/infra/postgres/asset_soft_delete.go:AssetRepository.Delete	keeps records: matches or changes findings by key, shows and counts none
@@ -56,6 +57,9 @@ internal/infra/postgres/automation_run_repository.go:AutomationRunRepository.Sub
 internal/infra/postgres/automation_run_repository.go:runSubjectScopeSQL	visibility of a run's own subject
 internal/infra/postgres/branch_repository.go:branchPresenceCTE	reads findings somebody already named by id
 internal/infra/postgres/business_unit_repository.go:BusinessUnitRepository.RecalculateCounts	pending: work queues, scores and asset counts
+internal/infra/postgres/campaign_job_repository.go:CampaignJobRepository.Findings	the findings people linked to a job by id; nothing is counted as open work
+internal/infra/postgres/campaign_job_repository.go:CampaignJobRepository.Link	links findings somebody already named by id
+internal/infra/postgres/campaign_job_repository.go:linkableJobFindings	checks findings somebody already named by id
 internal/infra/postgres/ci_coverage_repository.go:CIRunRepository.RetirePreview	what one report or asset record holds
 internal/infra/postgres/ci_gate_baseline_repository.go:CIRunRepository.SetGateBaseline	pending: outputs: gate, exports, software and compliance
 internal/infra/postgres/ci_run_order.go:seenInOlderCommitQuery	keeps records: matches or changes findings by key, shows and counts none
@@ -77,6 +81,9 @@ internal/infra/postgres/component_repository.go:listPackageVulnerabilities	count
 internal/infra/postgres/component_repository.go:listVersions	counts through packageVulnCond, which leaves them out
 internal/infra/postgres/component_repository.go:packagesCTE	counts through packageVulnCond, which leaves them out
 internal/infra/postgres/component_repository.go:usageSelect	counts through packageVulnCond, which leaves them out
+internal/infra/postgres/control_lowering_repository.go:secretOnControlledAssetSQL	keeps records: matches or changes findings by key, shows and counts none
+internal/infra/postgres/easm_posture_repository.go:EASMPostureRepository.CriticalWhere	posture.LiveSQL leaves the assets themselves out
+internal/infra/postgres/finding_control_lowering.go:openOnControlledAssetIDsSQL	keeps records: ids for the counts of the notice period, which cover the findings the apply reclassifies
 internal/infra/postgres/credential_fingerprint_rekey.go:CountLeakedCredentialFingerprintsToRekey	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/credential_fingerprint_rekey.go:selectCredentialFingerprintsOld	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/credential_fingerprint_rekey.go:selectCredentialFingerprintsTenant	keeps records: matches or changes findings by key, shows and counts none
@@ -100,7 +107,7 @@ internal/infra/postgres/domain_expiry_repository.go:DomainExpiryRepository.OpenE
 internal/infra/postgres/domain_expiry_repository.go:DomainExpiryRepository.Registrations	the open records of domains a check is about, so it can close them
 internal/infra/postgres/easm_alert_repository.go:EASMAlerter.AnnounceDueSoonInTx	pending: notifications and alerts
 internal/infra/postgres/easm_alert_repository.go:EASMAlerter.load	pending: notifications and alerts
-internal/infra/postgres/easm_change_repository.go:changeUnion	pending: exposures and related objects
+internal/infra/postgres/easm_change_repository.go:changeArms	pending: exposures and related objects
 internal/infra/postgres/easm_dns_repository.go:EASMDNSRepository.HostCertificateTrouble	the certificate problems of one host a check is about
 internal/infra/postgres/easm_dns_repository.go:EASMDNSRepository.OpenDanglingCNAMEs	the open records of assets a check is about, so it can close them
 internal/infra/postgres/easm_exposure_hygiene.go:resolveOpenExposuresTx	keeps records: matches or changes findings by key, shows and counts none
@@ -203,6 +210,7 @@ internal/infra/postgres/finding_human_resolved.go:FindingRepository.HumanResolve
 internal/infra/postgres/finding_identity_explain.go:FindingRepository.ExplainIdentity	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_identity_explain.go:FindingRepository.identitySources	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_identity_explain.go:FindingRepository.mergedDuplicates	keeps records: matches or changes findings by key, shows and counts none
+internal/infra/postgres/finding_idle_tools.go:idleToolFindingsSQL	leaves out-of-scope assets out itself: nothing scans them, so a tool is not idle there
 internal/infra/postgres/finding_import_coverage.go:FindingRepository.ImportCoverageCandidates	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_import_coverage.go:FindingRepository.ImportCoverageUntouched	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_import_file_coverage.go:FindingRepository.CompliancePassCandidates	keeps records: matches or changes findings by key, shows and counts none
@@ -230,6 +238,7 @@ internal/infra/postgres/finding_location_merge.go:ensureMergeLocation	keeps reco
 internal/infra/postgres/finding_location_merge.go:foldLoser	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_location_merge.go:mergeCandidateSQL	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_location_merge.go:revertOne	keeps records: matches or changes findings by key, shows and counts none
+internal/infra/postgres/finding_lock_order.go:lockFindingRows	keeps records: locks findings a writer already picked, shows and counts none
 internal/infra/postgres/finding_material_change.go:FindingMaterialChangeRepository.FlagDecision	a decision on a named finding; its asset's scope does not change it
 internal/infra/postgres/finding_material_change.go:FindingMaterialChangeRepository.ListStandingDecisions	a decision on a named finding; its asset's scope does not change it
 internal/infra/postgres/finding_material_change.go:FindingMaterialChangeRepository.revokeFalsePositive	a decision on a named finding; its asset's scope does not change it
@@ -239,6 +248,7 @@ internal/infra/postgres/finding_old_report.go:FindingRepository.FindingsSeenLate
 internal/infra/postgres/finding_package_fix.go:FindingRepository.ListPackageFixSiblings	pending: work queues, scores and asset counts
 internal/infra/postgres/finding_page_facts.go:pageFactsSQL	counts the marked duplicates the reader may see, those on out-of-scope assets too: the filter is compiled without the defaults
 internal/infra/postgres/finding_page_facts.go:pageSQL	reads the rows of a page the caller has just read, by id: the list decided whether out-of-scope assets are in it
+internal/infra/postgres/finding_pentest_client_view.go:pentestClientViewSQL	reads findings the caller was already allowed to open, by id: whether out-of-scope assets are in them was decided then
 internal/infra/postgres/finding_pentest_duplicate.go:FindingRepository.SetPentestDuplicate	a pentest campaign's own findings: they stay visible inside the campaign
 internal/infra/postgres/finding_practice_columns.go:findingPracticeConflictSQL	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_rekey.go:FindingRekeyRepository.Holders	keeps records: matches or changes findings by key, shows and counts none
@@ -299,6 +309,9 @@ internal/infra/postgres/finding_rules_changed.go:FindingRepository.reopenKeptOcc
 internal/infra/postgres/finding_same_checks.go:FindingRepository.NoteNotRechecked	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_scanner_output.go:FindingRepository.ClearScannerOutputClosedBefore	reads findings somebody already named by id
 internal/infra/postgres/finding_scanner_output.go:FindingRepository.GetScannerEvidence	reads findings somebody already named by id
+internal/infra/postgres/finding_several_tools.go:FindingRepository.KeepWhatOtherToolsSee	keeps records: matches or changes findings by key, shows and counts none
+internal/infra/postgres/finding_several_tools.go:earlierToolRecordSQL	keeps records: matches or changes findings by key, shows and counts none
+internal/infra/postgres/finding_several_tools.go:otherToolsSeeing	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_sightings.go:IngestReceiptRepository.FindingSightings	what one report or asset record holds
 internal/infra/postgres/finding_sightings.go:recordSightingsSQL	what one report or asset record holds
 internal/infra/postgres/finding_sla_restart_repository.go:FindingSLARestartRepository.LoadRegressionCandidates	reads findings somebody already named by id
@@ -318,6 +331,9 @@ internal/infra/postgres/finding_template_provenance.go:FindingRepository.RulePro
 internal/infra/postgres/finding_template_provenance.go:FindingRepository.TemplateBaseline	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_template_provenance.go:FindingRepository.TemplateDriftedFindings	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_template_sightings.go:FindingRepository.TemplateSightingSensors	what one report or asset record holds
+internal/infra/postgres/finding_text_check.go:FindingRepository.CheckTextsForPlatform	keeps records: matches or changes findings by key, shows and counts none
+internal/infra/postgres/finding_text_check.go:FindingRepository.checkTextsForPlatform	keeps records: matches or changes findings by key, shows and counts none
+internal/infra/postgres/finding_text_check.go:FindingRepository.noteTextCheck	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_vex_document.go:FindingRepository.MatchVEXDocument	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_vex_document.go:insertVEXFalsePositiveRequests	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_web_location.go:webLocationSQL	keeps records: matches or changes findings by key, shows and counts none
@@ -366,6 +382,7 @@ internal/infra/postgres/remediation_campaign_repository.go:RemediationCampaignRe
 internal/infra/postgres/remediation_campaign_repository.go:campaignVisibleCond	pending: work queues, scores and asset counts
 internal/infra/postgres/remediation_claim.go:activePrimaryRowsInTx	moves or checks findings somebody already picked
 internal/infra/postgres/remediation_claim.go:closedFindingsInTx	moves or checks findings somebody already picked
+internal/infra/postgres/remediation_move_repository.go:RemediationTaskRepository.NewPrimaryIDs	moves or checks findings somebody already picked
 internal/infra/postgres/remediation_move_repository.go:RemediationTaskRepository.OpenPrimaryIDs	moves or checks findings somebody already picked
 internal/infra/postgres/remediation_move_repository.go:RemediationTaskRepository.moveInTx	moves or checks findings somebody already picked
 internal/infra/postgres/remediation_owner_access_repository.go:RemediationOwnerAccessRepository.OpenFindingRefs	moves or checks findings somebody already picked
@@ -385,7 +402,7 @@ internal/infra/postgres/remediation_task_repository.go:RemediationTaskRepository
 internal/infra/postgres/remediation_task_repository.go:RemediationTaskRepository.regressInTx	task membership: a finding stays a member while its asset is out of scope
 internal/infra/postgres/remediation_task_repository.go:insertFindingTaskActivityInTx	task membership: a finding stays a member while its asset is out of scope
 internal/infra/postgres/remediation_task_repository.go:insertMembersInTx	task membership: a finding stays a member while its asset is out of scope
-internal/infra/postgres/remediation_task_repository.go:lockFindingsInTx	task membership: a finding stays a member while its asset is out of scope
+internal/infra/postgres/remediation_task_repository.go:seenMembersSQL	task membership: a finding stays a member while its asset is out of scope; the figures computed over these rows leave it out
 internal/infra/postgres/remediation_task_repository.go:memberCountsSQL	pending: work queues, scores and asset counts
 internal/infra/postgres/remediation_task_repository.go:taskListWhere	pending: work queues, scores and asset counts
 internal/infra/postgres/remediation_task_repository.go:taskVisibleCond	pending: work queues, scores and asset counts

@@ -19,6 +19,8 @@ type OwnerUser struct {
 	ID    shared.ID
 	Name  string
 	Email string
+	// ViewOnly: may not report a fix (no findings:fix_apply).
+	ViewOnly bool
 }
 
 // OwnerGroup is a team the picker can offer.
@@ -34,7 +36,10 @@ type OwnerAccessRepository interface {
 	OpenFindingRefs(ctx context.Context, tenantID shared.ID, ids []shared.ID) ([]OwnerFindingRef, error)
 	// TaskOpenPrimaryRefs: the open, active primary findings of a task.
 	TaskOpenPrimaryRefs(ctx context.Context, tenantID, taskID shared.ID) ([]OwnerFindingRef, error)
-	SearchOwnerUsers(ctx context.Context, tenantID shared.ID, q string, limit int) ([]OwnerUser, error)
+	SearchOwnerUsers(ctx context.Context, tenantID shared.ID, q string, limit int, byAddress bool) ([]OwnerUser, error)
+	// OwnerUsersByName returns the active members of the tenant whose whole
+	// stored name is name, whatever its case. The e-mail is never compared.
+	OwnerUsersByName(ctx context.Context, tenantID shared.ID, name string, limit int) ([]OwnerUser, error)
 	SearchOwnerGroups(ctx context.Context, tenantID shared.ID, q string, limit int) ([]OwnerGroup, error)
 	// GroupActiveMembers: the active, unexpired members of a team (at most
 	// limit) and the number of them in all.

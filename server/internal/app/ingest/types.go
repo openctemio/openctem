@@ -410,15 +410,18 @@ type Output struct {
 	FindingsVEXRequested   int         `json:"findings_vex_requested,omitempty"`
 	FindingsVEXWouldClose  int         `json:"findings_vex_would_close,omitempty"`
 	VEXIDs                 []shared.ID `json:"-"`
-	VEXMode                VEXMode     `json:"-"`
-	FindingsSuppressed     int         `json:"findings_suppressed,omitempty"`
-	ComponentsCreated      int         `json:"components_created,omitempty"`
-	ComponentsUpdated      int         `json:"components_updated,omitempty"`
-	DependenciesLinked     int         `json:"dependencies_linked,omitempty"`
-	LicensesDiscovered     int         `json:"licenses_discovered,omitempty"`
-	LicensesLinked         int         `json:"licenses_linked,omitempty"`
-	CVEsCreated            int         `json:"cves_created,omitempty"`
-	CVEsUpdated            int         `json:"cves_updated,omitempty"`
+	// sourceResolveAudited and vexAudited: the closing queued its entry in its
+	// own transaction.
+	sourceResolveAudited, vexAudited bool
+	VEXMode                          VEXMode `json:"-"`
+	FindingsSuppressed               int     `json:"findings_suppressed,omitempty"`
+	ComponentsCreated                int     `json:"components_created,omitempty"`
+	ComponentsUpdated                int     `json:"components_updated,omitempty"`
+	DependenciesLinked               int     `json:"dependencies_linked,omitempty"`
+	LicensesDiscovered               int     `json:"licenses_discovered,omitempty"`
+	LicensesLinked                   int     `json:"licenses_linked,omitempty"`
+	CVEsCreated                      int     `json:"cves_created,omitempty"`
+	CVEsUpdated                      int     `json:"cves_updated,omitempty"`
 	// EndpointsCreated and EndpointsUpdated count web endpoints written to
 	// the sub-inventory; EndpointsRefused those dropped (unparseable, an
 	// origin the report may not write to); EndpointsStatic static files

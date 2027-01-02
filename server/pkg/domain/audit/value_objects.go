@@ -347,6 +347,10 @@ const (
 	// command re-keying a tenant's findings to the current identity recipe:
 	// counts re-keyed and merged, and the run id. One entry per tenant per run.
 	ActionFindingsRefingerprinted Action = "findings.refingerprinted"
+	// ActionFindingsOpenWorkRecounted records one run of the open-work-recount
+	// command filling or emptying the recounted work of stored trend days: the
+	// number of days, and the run. One entry per tenant per run.
+	ActionFindingsOpenWorkRecounted Action = "findings.open_work_recounted"
 	// ActionFindingsReclassified records one run of the refingerprint
 	// command moving a tenant's informational template-scan findings to
 	// exposures (closure reason reclassified_exposure, never fixed): the
@@ -448,11 +452,15 @@ const (
 	ActionDataImported Action = "data.imported"
 
 	// Sensor actions
-	ActionSensorCreated        Action = "sensor.created"
-	ActionSensorUpdated        Action = "sensor.updated"
-	ActionSensorDeleted        Action = "sensor.deleted"
-	ActionSensorActivated      Action = "sensor.activated"
-	ActionSensorDeactivated    Action = "sensor.deactivated"
+	ActionSensorCreated     Action = "sensor.created"
+	ActionSensorUpdated     Action = "sensor.updated"
+	ActionSensorDeleted     Action = "sensor.deleted"
+	ActionSensorActivated   Action = "sensor.activated"
+	ActionSensorDeactivated Action = "sensor.deactivated"
+	// ActionSensorPaused and ActionSensorResumed record a pause: no new work,
+	// running jobs finish.
+	ActionSensorPaused         Action = "sensor.paused"
+	ActionSensorResumed        Action = "sensor.resumed"
 	ActionSensorRevoked        Action = "sensor.revoked"
 	ActionSensorKeyRegenerated Action = "sensor.key_regenerated"
 	ActionSensorConnected      Action = "sensor.connected"
@@ -642,6 +650,11 @@ const (
 	// ActionSSOBreakGlassUsed: an owner signed in with a password and their
 	// second factor to an organization that requires SSO.
 	ActionSSOBreakGlassUsed Action = "sso.break_glass_used"
+	// ActionOrganizationEntered: a session entered the organization for the
+	// first time. ActionOrganizationEntryRefused: a sign-in rule of the
+	// organization refused a member (metadata: reason).
+	ActionOrganizationEntered      Action = "organization.entered"
+	ActionOrganizationEntryRefused Action = "organization.entry_refused"
 	// ActionSSOVerifiedDomainJITChanged: a domain's just-in-time provisioning
 	// (on/off, role) changed (RFC-058).
 	ActionSSOVerifiedDomainJITChanged Action = "sso.verified_domain_jit_changed"
@@ -1086,19 +1099,20 @@ func (a Action) IsValid() bool {
 		ActionFindingRetestRequested, ActionFindingEvidenceRevealed, ActionFindingVerificationChecklistUpdated, ActionFindingClassified, ActionFindingTagsChanged,
 		ActionFindingRetestCheckSaved, ActionFindingRetestCheckRemoved, ActionFindingRetestCheckApproved,
 		ActionFindingCommentReactionRemoved, ActionFindingCommentEdited, ActionFindingCommentDeleted, ActionFindingDuplicateMarked, ActionFindingLocationChanged, ActionFindingIssueUnlinked, ActionFindingBountyReportChanged,
-		ActionFindingsRefingerprinted, ActionFindingsReclassified, ActionAssetsMerged, ActionFindingSLACorrected, ActionWebEndpointsBackfilled,
+		ActionFindingsRefingerprinted, ActionFindingsReclassified, ActionFindingsOpenWorkRecounted, ActionAssetsMerged, ActionFindingSLACorrected, ActionWebEndpointsBackfilled,
 		ActionFindingSeverityChanged, ActionFindingSeverityRequested, ActionFindingSeverityRequestClosed,
 		ActionBranchCreated, ActionBranchUpdated, ActionBranchDeleted, ActionBranchScanned, ActionBranchSetDefault,
 		ActionSLAPolicyCreated, ActionSLAPolicyUpdated, ActionSLAPolicyDeleted,
 		ActionSavedViewCreated, ActionSavedViewUpdated, ActionSavedViewDeleted,
 		ActionScanStarted, ActionScanCompleted, ActionScanFailed,
+		ActionOrganizationEntered, ActionOrganizationEntryRefused,
 		ActionAuthLogin, ActionAuthLogout, ActionAuthRegister, ActionAuthFailed, ActionPermissionDenied, ActionTokenRevoked,
 		ActionAuthMFAEnabled, ActionAuthMFADisabled, ActionAuthMFAReset, ActionAuthMFAFailed, ActionAuthMFARecoveryCodeUsed,
 		ActionAuthMFARecoveryCodesRegenerated, ActionAuthMFAReplaced, ActionAuthSetupCodeRequested, ActionPlatformUserSetupCodeIssued, ActionAuthSessionRevoked, ActionAuthPasswordChanged,
 		ActionAuthStepUp, ActionAuthStepUpFailed, ActionAuthIdentityLinked, ActionAuthIdentityUnlinked,
 		ActionSettingsUpdated, ActionDataExported, ActionDataImported,
 		ActionSensorCreated, ActionSensorUpdated, ActionSensorDeleted,
-		ActionSensorActivated, ActionSensorDeactivated, ActionSensorRevoked,
+		ActionSensorActivated, ActionSensorDeactivated, ActionSensorPaused, ActionSensorResumed, ActionSensorRevoked,
 		ActionSensorKeyRegenerated, ActionSensorConnected, ActionSensorDisconnected, ActionSensorKeyRenewed,
 		ActionSensorKeyRenewalRefused, ActionSensorIdentityCloned, ActionSensorJobRefusedByLocalPolicy, ActionSensorOptInChanged,
 		ActionSensorContentRefreshRequested, ActionSensorContentPolicyUpdated, ActionSensorCommandsReleased,
@@ -1242,7 +1256,7 @@ func (a Action) Category() string {
 		ActionFindingTicketLinked, ActionFindingTicketUnlinked,
 		ActionFindingRetestRequested, ActionFindingEvidenceRevealed, ActionFindingVerificationChecklistUpdated, ActionFindingClassified, ActionFindingTagsChanged, ActionFindingCommentReactionRemoved, ActionFindingCommentEdited, ActionFindingCommentDeleted, ActionFindingDuplicateMarked, ActionFindingLocationChanged, ActionFindingIssueUnlinked, ActionFindingBountyReportChanged,
 		ActionFindingRetestCheckSaved, ActionFindingRetestCheckRemoved, ActionFindingRetestCheckApproved,
-		ActionFindingsRefingerprinted, ActionFindingsReclassified,
+		ActionFindingsRefingerprinted, ActionFindingsReclassified, ActionFindingsOpenWorkRecounted,
 		ActionFindingSeverityChanged, ActionFindingSeverityRequested, ActionFindingSeverityRequestClosed:
 		return "finding"
 	case ActionSavedViewCreated, ActionSavedViewUpdated, ActionSavedViewDeleted:
@@ -1251,7 +1265,8 @@ func (a Action) Category() string {
 		return "sla_policy"
 	case ActionScanStarted, ActionScanCompleted, ActionScanFailed:
 		return "scan"
-	case ActionAuthLogin, ActionAuthLogout, ActionAuthRegister, ActionAuthFailed, ActionPermissionDenied, ActionTokenRevoked,
+	case ActionOrganizationEntered, ActionOrganizationEntryRefused,
+		ActionAuthLogin, ActionAuthLogout, ActionAuthRegister, ActionAuthFailed, ActionPermissionDenied, ActionTokenRevoked,
 		ActionAuthMFAEnabled, ActionAuthMFADisabled, ActionAuthMFAReset, ActionAuthMFAFailed, ActionAuthMFARecoveryCodeUsed,
 		ActionAuthMFARecoveryCodesRegenerated, ActionAuthMFAReplaced, ActionAuthSetupCodeRequested, ActionPlatformUserSetupCodeIssued, ActionAuthSessionRevoked, ActionAuthPasswordChanged,
 		ActionAuthStepUp, ActionAuthStepUpFailed, ActionAuthIdentityLinked, ActionAuthIdentityUnlinked:
@@ -1261,7 +1276,7 @@ func (a Action) Category() string {
 	case ActionDataExported, ActionDataImported:
 		return "data"
 	case ActionSensorCreated, ActionSensorUpdated, ActionSensorDeleted,
-		ActionSensorActivated, ActionSensorDeactivated, ActionSensorRevoked,
+		ActionSensorActivated, ActionSensorDeactivated, ActionSensorPaused, ActionSensorResumed, ActionSensorRevoked,
 		ActionSensorKeyRegenerated, ActionSensorConnected, ActionSensorDisconnected, ActionSensorKeyRenewed,
 		ActionSensorKeyRenewalRefused, ActionSensorIdentityCloned, ActionSensorJobRefusedByLocalPolicy, ActionSensorOptInChanged,
 		ActionSensorContentRefreshRequested, ActionSensorContentPolicyUpdated, ActionSensorCommandsReleased,
@@ -1599,7 +1614,7 @@ func SeverityForAction(a Action) Severity {
 		ActionAssetProviderAddressesMoved, ActionAssetProviderAddressesRestored,
 		ActionAssetLifecycleSnoozed, ActionAssetLifecycleUnsnoozed, ActionAssetAttributionDecided,
 		ActionAssetAttributionAutoConfirmed, ActionAssetAttributionChildrenLinked,
-		ActionAssetCreateMerged, ActionAssetGovernedTagsChanged, ActionFindingsRefingerprinted, ActionFindingsReclassified, ActionAssetsMerged, ActionFindingSLACorrected, ActionWebEndpointsBackfilled,
+		ActionAssetCreateMerged, ActionAssetGovernedTagsChanged, ActionFindingsRefingerprinted, ActionFindingsReclassified, ActionFindingsOpenWorkRecounted, ActionAssetsMerged, ActionFindingSLACorrected, ActionWebEndpointsBackfilled,
 		ActionAssetBulkStatusChanged, ActionAssetBulkTagsChanged, ActionAssetKeptHidden, ActionAssetCrownJewelChanged, ActionAssetImported, ActionAssetRenamed,
 		ActionMemberAdded, ActionInvitationAccepted,
 		ActionCampaignCreated, ActionCampaignUpdated, ActionCampaignStatusChanged,
@@ -1628,7 +1643,7 @@ func SeverityForAction(a Action) Severity {
 		ActionRuleSourceCreated, ActionRuleSourceUpdated, ActionRuleSourceDeleted,
 		ActionRuleOverrideCreated, ActionRuleOverrideUpdated, ActionRuleOverrideDeleted,
 		ActionSSODraftSaved, ActionSSODraftDiscarded,
-		ActionIngestFailed, ActionIngestPartialSuccess:
+		ActionIngestFailed, ActionIngestPartialSuccess, ActionOrganizationEntryRefused:
 		return SeverityMedium
 
 	// Low - regular operations (including sensor.updated, sensor.connected, sensor.disconnected)

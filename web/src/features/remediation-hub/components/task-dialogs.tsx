@@ -20,26 +20,27 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import type { MarkFixedResult, RemediationTask } from '../api/types'
-import { useOwnerNames } from '../api/use-owner-names'
+import { endOfLocalDay, localDay } from '@/lib/date-only'
+import { usePickerOwners } from '../api/use-picker-owners'
 import { usePermissions } from '@/context/permission-provider'
 import { Permission } from '@/lib/permissions'
-import {
-  requestOwnerAccess,
-  useOwnerCandidates,
-  type OwnerCandidate,
-} from '../api/use-owner-access'
+import { requestOwnerAccess, type OwnerCandidate } from '../api/use-owner-access'
+import { fixRefusalText } from '@/features/findings/lib/bulk-result'
+import { ConfirmNewOption } from './confirm-new'
 import { OwnerCombobox, gapOf, type OwnerValue } from './owner-combobox'
 
 /**
  * What Mark fixed did, in plain counts (only the ones that happened), and the
  * next step for each claimed finding: an automatic re-check, or a reviewer
- * under Ready to close for a finding nothing re-checks (a manual finding).
+ * under Awaiting verification for a finding nothing re-checks (a manual one).
  */
 function MarkFixedOutcome({ result }: { result: MarkFixedResult }) {
   const { t } = useTranslation()
   const queued = Math.min(result.validations_queued, result.updated)
-  const waiting = Math.min(result.validations_waiting ?? 0, result.updated - queued)
-  const manual = Math.max(0, result.updated - queued - waiting)
+  const waiting = result.waiting_confirmation ?? 0
+  const confirmers = (result.confirmers ?? []).join(', ')
+  const held = Math.min(result.validations_waiting ?? 0, result.updated - queued)
+  const manual = Math.max(0, result.updated - queued - held)
   return (
     <>
       <p className="font-medium">
@@ -71,6 +72,16 @@ function MarkFixedOutcome({ result }: { result: MarkFixedResult }) {
             .join(' ')}
         </p>
       )}
+      {waiting > 0 && (
+        <p>
+          {confirmers
+            ? t('remediationHub.markFixed.waitingNamed', undefined, {
+                count: waiting,
+                names: confirmers,
+              })
+            : t('remediationHub.markFixed.waiting', undefined, { count: waiting })}
+        </p>
+      )}
       {queued > 0 && (
         <p>
           {t(
@@ -80,12 +91,12 @@ function MarkFixedOutcome({ result }: { result: MarkFixedResult }) {
           )}
         </p>
       )}
-      {waiting > 0 && (
+      {held > 0 && (
         <p className="text-sm">
           {t(
             'remediationHub.markFixed.nextWaiting',
             '{count, plural, one {A re-check waits and runs by itself.} other {# re-checks wait and run by themselves.}}',
-            { count: waiting }
+            { count: held }
           )}
         </p>
       )}
@@ -102,6 +113,30 @@ function MarkFixedOutcome({ result }: { result: MarkFixedResult }) {
         </p>
       )}
     </>
+  )
+}
+
+/** One line per reason, with how many findings it stopped. */
+function RefusedRows({ rows }: { rows: MarkFixedResult['rows'] }) {
+  const { t } = useTranslation()
+  const counts = new Map<string, number>()
+  for (const r of rows) {
+    if (r.outcome !== 'failed') continue
+    const code = r.code ?? 'not_allowed'
+    counts.set(code, (counts.get(code) ?? 0) + 1)
+  }
+  if (counts.size === 0) return null
+  return (
+    <ul className="text-muted-foreground list-disc space-y-1 ps-5 text-xs">
+      {[...counts].map(([code, count]) => (
+        <li key={code}>
+          {t('remediationHub.markFixed.refusedLine', undefined, {
+            count,
+            reason: fixRefusalText(t, code),
+          })}
+        </li>
+      ))}
+    </ul>
   )
 }
 
@@ -144,15 +179,7 @@ export function MarkFixedDialog({
           {result ? (
             <div className="space-y-2 text-sm" data-testid="mark-fixed-result">
               <MarkFixedOutcome result={result} />
-              {result.rows.filter((r) => r.outcome === 'failed').length > 0 && (
-                <ul className="text-muted-foreground list-disc space-y-1 ps-5 text-xs">
-                  {result.rows
-                    .filter((r) => r.outcome === 'failed')
-                    .map((r) => (
-                      <li key={r.finding_id}>{r.reason}</li>
-                    ))}
-                </ul>
-              )}
+              <RefusedRows rows={result.rows} />
             </div>
           ) : (
             <>
@@ -203,26 +230,41 @@ export function SplitDialog({
     assignee_user_id?: string
     assignee_group_id?: string
     confirm_owner_access?: boolean
+    confirm_new?: boolean
   }) => void
   busy?: boolean
 }) {
   const { t } = useTranslation()
-  const owners = useOwnerNames(open)
+  const owners = usePickerOwners({ findingIds }, open, {
+    userId: task.assignee_user_id,
+    userName: task.assignee_name,
+    groupId: task.assignee_group_id,
+    groupName: task.assignee_group_name,
+  })
   const [title, setTitle] = useState('')
   const [owner, setOwner] = useState<OwnerValue | null>(null)
   const [consent, setConsent] = useState(false)
+  const [confirmNew, setConfirmNew] = useState(false)
   const { hasPermission } = usePermissions()
   const canAssign = hasPermission(Permission.FindingsAssign)
-  const { data: access } = useOwnerCandidates({ findingIds }, '', open && !!findingIds?.length)
+  const { access } = owners
   useEffect(() => {
     if (open) {
       setTitle(task.title)
       setOwner(null)
       setConsent(false)
+      setConfirmNew(false)
     }
   }, [open, task.title])
   // A new owner who cannot see the findings needs the assigner's consent.
   const gap = owner ? gapOf(access, owner) : undefined
+  // The new task is somebody's work when they are picked here or kept from this one.
+  const given = !!(
+    owner?.userId ||
+    owner?.groupId ||
+    task.assignee_user_id ||
+    task.assignee_group_id
+  )
   const needsConsent = !!gap && (!canAssign || !consent)
   const requestAccess = async (c: OwnerCandidate) => {
     if (!findingIds?.[0]) return
@@ -271,6 +313,7 @@ export function SplitDialog({
               usersState={owners.usersState}
               groupsState={owners.groupsState}
               access={access}
+              search={owners.search}
               canAssign={canAssign}
               consent={consent}
               onConsentChange={setConsent}
@@ -278,6 +321,14 @@ export function SplitDialog({
             />
             <p className="text-muted-foreground text-xs">{t('remediationHub.split.keepOwner')}</p>
           </div>
+          {given && (
+            <ConfirmNewOption
+              id="split-confirm-new"
+              checked={confirmNew}
+              onCheckedChange={setConfirmNew}
+              t={t}
+            />
+          )}
         </DialogBody>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
@@ -291,6 +342,7 @@ export function SplitDialog({
                 ...(owner?.userId ? { assignee_user_id: owner.userId } : {}),
                 ...(owner?.groupId ? { assignee_group_id: owner.groupId } : {}),
                 ...(gap && consent ? { confirm_owner_access: true } : {}),
+                ...(given && confirmNew ? { confirm_new: true } : {}),
               })
             }
           >
@@ -305,14 +357,16 @@ export function SplitDialog({
 /** What the edit dialog sends: only what changed (a null clears). */
 export interface EditTaskChanges {
   title?: string
+  description?: string
   assignee_user_id?: string | null
   assignee_group_id?: string | null
   deadline?: string | null
   confirm_owner_access?: boolean
+  confirm_new?: boolean
 }
 
 /**
- * Correct a task: its title, owner (a person or a team) and deadline. The
+ * Correct a task: its title, description, owner (a person or a team) and deadline. The
  * owner rules are the server's: a new owner who cannot see the task's
  * findings needs the consent of an assigner.
  */
@@ -330,36 +384,50 @@ export function EditTaskDialog({
   busy?: boolean
 }) {
   const { t } = useTranslation()
-  const owners = useOwnerNames(open)
+  const owners = usePickerOwners({ taskId: task.id }, open, {
+    userId: task.assignee_user_id,
+    userName: task.assignee_name,
+    groupId: task.assignee_group_id,
+    groupName: task.assignee_group_name,
+  })
   const { hasPermission } = usePermissions()
   const canAssign = hasPermission(Permission.FindingsAssign)
-  const { data: access } = useOwnerCandidates({ taskId: task.id }, '', open)
-  const startDate = task.deadline ? task.deadline.slice(0, 10) : ''
+  const { access } = owners
+  // The day the reader sees on the task, not the day it is in UTC.
+  const startDate = localDay(task.deadline)
   const [title, setTitle] = useState(task.title)
+  const [description, setDescription] = useState(task.description ?? '')
   const [owner, setOwner] = useState<OwnerValue | null>(null)
   const [date, setDate] = useState(startDate)
   const [consent, setConsent] = useState(false)
+  const [confirmNew, setConfirmNew] = useState(false)
   useEffect(() => {
     if (open) {
       setTitle(task.title)
+      setDescription(task.description ?? '')
       setOwner(null)
-      setDate(task.deadline ? task.deadline.slice(0, 10) : '')
+      setDate(localDay(task.deadline))
       setConsent(false)
+      setConfirmNew(false)
     }
-  }, [open, task.title, task.deadline])
+  }, [open, task.title, task.description, task.deadline])
   const current: OwnerValue = { userId: task.assignee_user_id, groupId: task.assignee_group_id }
   const ownerChanged =
     !!owner && (owner.userId !== current.userId || owner.groupId !== current.groupId)
   const gap = ownerChanged && owner ? gapOf(access, owner) : undefined
   const needsConsent = !!gap && (!canAssign || !consent)
+  const given = ownerChanged && !!(owner?.userId || owner?.groupId)
   const changes: EditTaskChanges = {}
   if (title.trim() && title.trim() !== task.title) changes.title = title.trim()
+  if (description.trim() !== (task.description ?? '').trim())
+    changes.description = description.trim()
   if (ownerChanged && owner) {
     changes.assignee_user_id = owner.userId ?? null
     changes.assignee_group_id = owner.groupId ?? null
     if (gap && consent) changes.confirm_owner_access = true
+    if (given && confirmNew) changes.confirm_new = true
   }
-  if (date !== startDate) changes.deadline = date || null
+  if (date !== startDate) changes.deadline = date ? endOfLocalDay(date) : null
   const dirty = Object.keys(changes).length > 0
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -379,6 +447,18 @@ export function EditTaskDialog({
             />
           </div>
           <div className="space-y-1">
+            <Label htmlFor="edit-task-description">
+              {t('remediationHub.edit.descriptionField')}
+            </Label>
+            <Textarea
+              id="edit-task-description"
+              value={description}
+              maxLength={10000}
+              rows={3}
+              onChange={(e) => setDescription(e.target.value)}
+            />
+          </div>
+          <div className="space-y-1">
             <Label htmlFor="edit-task-owner">{t('remediationHub.edit.owner')}</Label>
             <OwnerCombobox
               id="edit-task-owner"
@@ -392,11 +472,20 @@ export function EditTaskDialog({
               usersState={owners.usersState}
               groupsState={owners.groupsState}
               access={access}
+              search={owners.search}
               canAssign={canAssign}
               consent={consent}
               onConsentChange={setConsent}
             />
           </div>
+          {given && (
+            <ConfirmNewOption
+              id="edit-task-confirm-new"
+              checked={confirmNew}
+              onCheckedChange={setConfirmNew}
+              t={t}
+            />
+          )}
           <div className="space-y-1">
             <Label htmlFor="edit-task-deadline">{t('remediationHub.accept.deadline')}</Label>
             <Input

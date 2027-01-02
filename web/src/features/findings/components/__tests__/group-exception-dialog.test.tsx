@@ -14,6 +14,11 @@ import { GroupExceptionDialog } from '../group-exception-dialog'
 const api = vi.hoisted(() => ({ preview: vi.fn(), request: vi.fn() }))
 vi.mock('../../api/use-approval-batches', () => ({ approvalBatchApi: api }))
 
+const perms = vi.hoisted(() => new Set<string>(['findings:approve']))
+vi.mock('@/context/permission-provider', () => ({
+  usePermissions: () => ({ hasPermission: (p: string) => perms.has(p) }),
+}))
+
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
 // The Reason select scrolls its options into view; jsdom has no layout.
@@ -277,6 +282,39 @@ describe('GroupExceptionDialog', () => {
     await waitFor(() => expect(api.request).toHaveBeenCalledTimes(2))
     expect(api.request.mock.calls[1][1].approved).toBe(true)
     expect(props.onCreated).toHaveBeenCalled()
+  })
+
+  it('says why nothing can be asked while the findings are still new', async () => {
+    api.preview.mockResolvedValue({
+      ...preview,
+      members: [
+        { finding_id: 'f-1', title: 'A', severity: 'high', skipped: 'still_new' },
+        { finding_id: 'f-2', title: 'B', severity: 'high', skipped: 'still_new' },
+      ],
+      included: 0,
+      skipped: 2,
+    })
+    const user = userEvent.setup()
+    renderDialog()
+    await chooseReason(user, 'Risk accepted')
+    expect(
+      await screen.findByText('2 findings are still New. Confirm them first, then ask.')
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Request exception' })).toBeDisabled()
+  })
+
+  it('does not offer to go above the ceiling without the right to approve', async () => {
+    perms.delete('findings:approve')
+    api.request.mockRejectedValueOnce(new ApiClientError('bulk', 'BULK_TOO_LARGE', 400))
+    const user = userEvent.setup()
+    renderDialog()
+    await chooseReason(user, 'Risk accepted')
+    await screen.findByTestId('approval-evaluation')
+    await user.type(screen.getByRole('textbox'), 'no maintenance window until next quarter')
+    await user.click(screen.getByRole('button', { name: 'Request exception' }))
+    await waitFor(() => expect(toast.error).toHaveBeenCalled())
+    expect(screen.queryByTestId('group-exception-bulk-confirm')).not.toBeInTheDocument()
+    perms.add('findings:approve')
   })
 
   it('a false positive offers its own reasons and sends no end date', async () => {

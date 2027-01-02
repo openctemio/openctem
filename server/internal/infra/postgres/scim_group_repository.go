@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/openctemio/openctem/server/pkg/domain/rolekey"
 	"github.com/openctemio/openctem/server/pkg/domain/scimgroup"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
@@ -318,7 +319,7 @@ func queryRoleMappings(ctx context.Context, q roleMappingQuerier, tenantID share
 			by         sql.NullString
 			byOwner    bool
 		)
-		if err := rows.Scan(&name, &role, &by, &byOwner); err != nil {
+		if err := rows.Scan(&name, rolekey.Into(&role), &by, &byOwner); err != nil {
 			return nil, fmt.Errorf("scan role mapping: %w", err)
 		}
 		m := scimgroup.RoleMapping{Role: role, ConfiguredByOwner: byOwner}

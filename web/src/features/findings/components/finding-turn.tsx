@@ -88,7 +88,7 @@ export function FindingTurnPerson({ turn, fixer, reviewer, className }: FindingT
       ) : (
         <Icon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
       )}
-      <span className="truncate" title={label}>
+      <span className={cn('truncate', !name && 'text-muted-foreground')} title={label}>
         {label}
       </span>
     </span>

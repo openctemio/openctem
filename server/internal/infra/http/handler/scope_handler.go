@@ -40,6 +40,8 @@ type ScopeHandler struct {
 	coverage  ScopeCoverage
 	// proofPolicy is the platform's proof requirement (read-only view).
 	proofPolicy ScopeProofPolicy
+	// notDecided is the Not decided mode per sensor kind (read-only view).
+	notDecided  NotDecidedReader
 	actors      MemberNamer
 	sweeper     DiscoverySweeper
 	waitStarter ScopeWaitStarter
@@ -80,6 +82,17 @@ func (h *ScopeHandler) hiddenProgramIDs(r *http.Request) ([]string, error) {
 		out = append(out, id.String())
 	}
 	return out, nil
+}
+
+// ScopeDeclared reports whether the caller's organization has a scope entry
+// they may see, as the total of GET /scope/targets counts it
+// (AttentionScopeReader).
+func (h *ScopeHandler) ScopeDeclared(r *http.Request) (bool, error) {
+	hidden, err := h.hiddenProgramIDs(r)
+	if err != nil {
+		return false, err
+	}
+	return h.service.HasTargets(r.Context(), middleware.MustGetTenantID(r.Context()), hidden)
 }
 
 // withoutUnknownPrograms is the request's context for a scope answer: the
@@ -714,6 +727,9 @@ type ScopeStatsResponse struct {
 	// InventoryInternal counts internal names and private addresses
 	// (zone-gated), left out of both.
 	InventoryInternal int64 `json:"inventory_internal"`
+	// Scoped is true when the inventory figures and the coverage count only
+	// the caller's part of the organization.
+	Scoped bool `json:"scoped"`
 }
 
 // =============================================================================
@@ -1885,6 +1901,7 @@ func (h *ScopeHandler) GetStats(w http.ResponseWriter, r *http.Request) {
 		InventoryExcluded:       stats.Inventory.Excluded,
 		InventoryNotCovered:     stats.Inventory.NotCovered(),
 		InventoryInternal:       stats.Inventory.Internal,
+		Scoped:                  stats.Scoped,
 	}
 
 	w.Header().Set("Content-Type", "application/json")
@@ -1928,11 +1945,16 @@ type CheckScopeRequest struct {
 	ScanZoneID string `json:"scan_zone_id" validate:"omitempty,uuid"`
 }
 
+// scopeViaInternal: a private address the organization owns without an entry.
+const scopeViaInternal = "internal"
+
 // ScopeCheckVia is what authorizes an allowed target.
 type ScopeCheckVia struct {
-	// Kind: scope_target (the active entry that authorizes it) or internal
-	// (a private target, zone-gated). Only active entries authorize: seed
-	// and verified_domain are never sent (kept in the enum for old clients).
+	// Kind: scope_target (the active entry that authorizes it), internal
+	// (a private target, zone-gated) or undecided (no entry covers a public
+	// target: the Not decided setting lets the job through). Only active
+	// entries authorize: seed and verified_domain are never sent (kept in
+	// the enum for old clients).
 	Kind    string `json:"kind"`
 	ID      string `json:"id,omitempty"`
 	Pattern string `json:"pattern,omitempty"`
@@ -2121,7 +2143,7 @@ func (h *ScopeHandler) CheckScope(w http.ResponseWriter, r *http.Request) {
 			} else if ok {
 				item.Via = &ScopeCheckVia{Kind: v.Kind, ID: v.ID, Pattern: v.Pattern, Proof: v.Proof}
 			} else {
-				item.Via = &ScopeCheckVia{Kind: "internal"}
+				item.Via = uncoveredVia(res.Target)
 			}
 			if res.ZoneID != "" {
 				item.Zone = &ScopeCheckZone{ID: res.ZoneID, Name: res.ZoneName}
@@ -2175,6 +2197,19 @@ func (h *ScopeHandler) CheckScope(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(out)
+}
+
+// uncoveredVia says why a target no entry covers was let through: private
+// and internal names go by their scan zone; a public name or address is
+// Not decided. Anything else (an identifier) gets no reason.
+func uncoveredVia(target string) *ScopeCheckVia {
+	switch {
+	case scopedom.InternalName(target):
+		return &ScopeCheckVia{Kind: scopeViaInternal}
+	case scopedom.NeedsAuthority(target):
+		return &ScopeCheckVia{Kind: "undecided"}
+	}
+	return nil
 }
 
 // scanCaller reports whether the caller may create or start scans: only

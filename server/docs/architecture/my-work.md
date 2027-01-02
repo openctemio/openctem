@@ -11,11 +11,12 @@ rest of the console, so a count always equals the total of the list it opens.
 | --- | --- | --- |
 | Assigned to me | open findings assigned to me, to one of my groups, or on an asset I own | quick view `my_queue` (`related_to=me`) |
 | My team | open findings assigned to anyone who shares an active group with me, or to that group | quick view `my_team` (`related_to=my_team`) |
-| Due soon (chip) | my open findings whose SLA deadline is within 72 hours, overdue included | quick view `my_due_soon` |
+| Due soon (chip) | my open findings whose SLA deadline is within 72 hours, overdue included; one reported fixed waits for a check and is not counted | quick view `my_due_soon` |
 | Awaiting my review | pending finding status requests I may still decide | `GET /api/v1/approvals?queue=review` |
 | Requested by me | the finding status requests I made | `GET /api/v1/approvals?queue=requested` |
 | Acceptances expiring | accepted risks of mine that end within 30 days | quick view `my_accepted_expiring` |
 | My tasks | open remediation tasks assigned to me or to one of my groups | the remediation task list with `assignee=me` |
+| Checklist rows | one per checklist with items assigned to me that have no result, where I may record one | `GET /api/v1/me/inbox/checklists` |
 
 The quick views (`GET /api/v1/findings/quick-views`) carry each view's
 `params`, the `GET /findings` query string that lists it; the count and the
@@ -23,6 +24,37 @@ list compile the same params in the same caller scope. My work asks for its own
 views only (`views=`). On a very large organization a count can run out of its
 time: the views then come with their `params` and no `count`, the tabs show no
 number and the list is read as usual.
+
+## Checklist rows
+
+A checklist item of a pentest campaign can be assigned to a person.
+`GET /api/v1/me/inbox/checklists` answers one row per checklist with such items
+left (`campaign_id`, `campaign_name`, `checklist_id`, `checklist_name`,
+`items_left`, at most 100 rows, `total` the number of all).
+
+A row is listed when all of these hold:
+
+- the item is assigned to the caller and its result is `untested`;
+- the campaign is not `completed`, `canceled` or `archived` (a campaign on hold
+  still takes results);
+- the caller is on the campaign's team now (`pentest_campaign_access`, so
+  directly or through a group) with a role that may record a result: lead or
+  tester (`pentest.ChecklistRecorderRoles`, the same list the items route and
+  the assignee check use). An organization administrator who is not on the
+  team gets no row;
+- the caller holds `pentest:campaigns:read` and `pentest:findings:write` and
+  the pentest module is on.
+
+The row opens the campaign's Checklist tab on that checklist, filtered to the
+caller's untested items
+(`?view=checklist&checklist=<id>&assignee=mine&result=untested`), so the figure
+on the row is the number of items listed there. A campaign with such items in
+several checklists has one row for each.
+
+The read is one statement. The planner starts from the person's campaigns, or,
+when they are on many, from their own items
+(`idx_pentest_campaign_checklist_items_assignee` on `tenant_id, assignee_id`,
+items with an assignee only).
 
 ## Approval queues
 
@@ -61,9 +93,9 @@ one call, for the sidebar's Inbox count and the tab counts:
   "queues": {
     "assigned": 5, "team": 9, "due_soon": 2, "review": 3,
     "requested": 2, "expiring": 1, "tasks": 1, "ready_to_close": 1,
-    "to_review": 0
+    "to_review": 0, "checklists": 1
   },
-  "total": 13
+  "total": 15
 }
 ```
 
@@ -75,11 +107,12 @@ one call, for the sidebar's Inbox count and the tab counts:
   `GET /approvals?queue=`, one statement); tasks by the remediation task
   list's own count (`CountTasks`, `assignee=me` over the open states `open`,
   `in_progress`, `verifying`, `on_hold`); ready to close by the closure
-  proposal count (`GET /findings/closure/proposals`). Each runs as the caller,
+  proposal count (`GET /findings/closure/proposals`); checklists by the
+  `total` of `GET /me/inbox/checklists` (checklists, not items). Each runs as the caller,
   so a count equals the total of the list it opens; `inbox_summary_db_test.go`
   checks that per queue for an owner and a scoped member.
 - **Total** = assigned + review + requested + expiring + tasks +
-  ready_to_close + to_review, over the queues present. A finding that is both
+  ready_to_close + to_review + checklists, over the queues present. A finding that is both
   assigned to me and waits for my check is in both queues and counts once. My team is other people's work and
   Due soon is part of Assigned to me, so neither is in it.
 - **Queues follow permissions.** A queue the caller cannot use is absent from
@@ -91,6 +124,7 @@ one call, for the sidebar's Inbox count and the tab counts:
   | review | `findings:read` and `findings:approve` |
   | ready_to_close, to_review | `findings:read` and `findings:verify` |
   | tasks | `findings:remediation:read` and the remediation module |
+  | checklists | `pentest:campaigns:read`, `pentest:findings:write` and the pentest module |
 
   Without `findings:approve` the review condition is the list's empty one
   (it matches nothing) and the key is absent. Ready to close needs the permission that
@@ -99,7 +133,7 @@ one call, for the sidebar's Inbox count and the tab counts:
   takes no parameter. An organization API key or a platform caller (no
   person) gets 400. A delegated credential of a person reads on that
   person's own scope rows, as every list does.
-- **Cost.** At most four count statements plus the scope lookup, the same
+- **Cost.** At most five count statements plus the scope lookup, the same
   number whatever the data size (`TestReadQueryBudget` holds the route to its
   entry in `testdata/read_budget.json`). The route runs under the heavy-read
   limiter like the quick views; a finding count past its 5 s limit leaves
@@ -115,6 +149,9 @@ Key files: `internal/app/inbox/service.go`,
 
 ## Security
 
+- Checklist rows: tenant and user come from the session and every table in the
+  statement is filtered by that organization. A person removed from a campaign
+  reads nothing of it, its name included. No free text of an item is returned.
 - The queue filters only narrow the caller's existing approval list; they
   never widen it. Deciding still goes through `POST /approvals/{id}/approve`
   (findings:approve, step-up, the approval policy re-evaluated now, four-eyes)
@@ -137,6 +174,14 @@ Key files: `internal/app/inbox/service.go`,
   queue shows is its list's own. If the views cannot be read at all, the queue
   asks with its own built-in params (without the informational filter, so it
   never hides work).
+- Assigned to me shows the checklist rows above its findings (not while the
+  Due soon chip is on: items have no due date). With no row nothing is drawn.
+  The rows and the findings are drawn together, so the table does not move.
+  With rows and no finding, the list says so in one line; the full empty state
+  is for when there is neither.
+- The Assigned to me count is its findings plus its checklist rows (rows, not
+  items), the same rows the inbox summary's total counts. While either figure
+  is unknown the tab shows no number.
 - Finding queues list the quick view's own `params` (nearest SLA first on
   Assigned to me); View all opens the same list on Findings; Triage these and
   the header's Triage button open triage mode on the view (Triage needs
@@ -159,4 +204,8 @@ Key files: `internal/app/inbox/service.go`,
   `assets:read` (no read is made then).
 - A hard load sends at most seven API requests (the session bootstrap, the
   support-access banner, the quick views, one approval queue page, the task
-  count, the owned asset count, the open tab's rows).
+  count, the owned asset count, the open tab's rows), and one more for the
+  checklist rows and their count when the person may record checklist
+  results (the page reads no other inbox route, and the inbox summary would run
+  every count again). The
+  budget is in `web/e2e/request-budget.json`.

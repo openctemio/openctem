@@ -7,6 +7,8 @@ package scope
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
@@ -24,7 +26,7 @@ type ProgramLister interface {
 // SnapshotStore keeps snapshots and links runs to them
 // (*postgres.ScopeSnapshotRepository).
 type SnapshotStore interface {
-	Record(ctx context.Context, tenantID, runID shared.ID, sha256 string, body []byte, takenAt time.Time) error
+	Record(ctx context.Context, tenantID, runID shared.ID, sha256 string, body, decisions []byte, takenAt time.Time) error
 }
 
 // SetProgramLister wires the programs a snapshot names.
@@ -40,16 +42,39 @@ const maxSnapshotTargets = 20000
 
 // Snapshot builds the scope snapshot of a run's targets.
 func (s *Service) Snapshot(ctx context.Context, tenantID shared.ID, targets []string) (*scopedom.Snapshot, error) {
+	snap, _, err := s.snapshot(ctx, tenantID, scopedom.RunTargets{Targets: targets})
+	return snap, err
+}
+
+// snapshot builds the snapshot of a run and the decision on each target.
+func (s *Service) snapshot(ctx context.Context, tenantID shared.ID, run scopedom.RunTargets) (*scopedom.Snapshot, *scopedom.RunDecisions, error) {
+	targets := run.Targets
+	held := make(map[string]bool, len(run.NotDispatched))
+	for _, t := range run.NotDispatched {
+		held[t] = true
+	}
+	decisions := scopedom.NewDecisionBuilder()
+	for _, g := range run.LeftOut {
+		decisions.Add(g.Decision, g.Reason, g.RuleID, g.Count, g.Names...)
+		if g.RuleID != "" && g.Pattern != "" {
+			decisions.Rule(scopedom.DecisionRule{ID: g.RuleID, Pattern: g.Pattern})
+		}
+	}
 	if len(targets) > maxSnapshotTargets {
+		for _, t := range targets[maxSnapshotTargets:] {
+			if !held[t] {
+				decisions.Unchecked(1)
+			}
+		}
 		targets = targets[:maxSnapshotTargets]
 	}
 	auth, err := scopeauth.Load(ctx, tenantID, s, noRoots{})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	active, err := s.ListActiveTargets(ctx, tenantID.String())
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	byID := make(map[string]*scopedom.Target, len(active))
 	for _, t := range active {
@@ -62,7 +87,15 @@ func (s *Service) Snapshot(ctx context.Context, tenantID shared.ID, targets []st
 		via, ok := auth.Covers(target)
 		if !ok {
 			snap.Uncovered++
+			if !held[target] {
+				decisions.Add(scopedom.DecisionNoEntry, "", "", 1, target)
+			}
 			continue
+		}
+		if !held[target] {
+			if err := s.decideCovered(ctx, tenantID, decisions, via.ID, byID[via.ID], target); err != nil {
+				return nil, nil, err
+			}
 		}
 		if used[via.ID] {
 			continue
@@ -82,10 +115,45 @@ func (s *Service) Snapshot(ctx context.Context, tenantID shared.ID, targets []st
 	}
 	if len(programIDs) > 0 {
 		if err := s.snapshotPrograms(ctx, tenantID, programIDs, snap); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
-	return snap, nil
+	return snap, decisions.Build(), nil
+}
+
+// decideCovered records a target the entry id covers, describing the entry
+// the first time.
+func (s *Service) decideCovered(ctx context.Context, tenantID shared.ID, b *scopedom.DecisionBuilder, id string, t *scopedom.Target, target string) error {
+	decision := scopedom.DecisionInScopeEntry
+	if t != nil && t.AuthorizationSource() == scopedom.AuthLetter {
+		decision = scopedom.DecisionInScopeLetter
+	}
+	b.Add(decision, "", id, 1, target)
+	if t == nil || b.HasRule(id) {
+		return nil
+	}
+	rule := scopedom.DecisionRule{ID: id, TargetType: t.TargetType().String(), Pattern: t.Pattern(),
+		MaxTier: t.MaxTier().String(), Source: string(t.AuthorizationSource()), ApprovedAt: t.ApprovedAt()}
+	for _, a := range t.Approvals() {
+		rule.ApprovedBy = append(rule.ApprovedBy, a.UserID)
+	}
+	if pid := t.ProgramID(); pid != nil {
+		rule.ProgramID = pid.String()
+	}
+	if lid := t.LetterID(); lid != nil {
+		rule.LetterID = lid.String()
+		if s.letters != nil {
+			letter, err := s.letters.GetByID(ctx, tenantID, *lid)
+			if err != nil && !errors.Is(err, shared.ErrNotFound) {
+				return fmt.Errorf("read authorization letter: %w", err)
+			}
+			if letter != nil {
+				rule.LetterSHA256 = letter.FileSHA256
+			}
+		}
+	}
+	b.Rule(rule)
+	return nil
 }
 
 func (s *Service) snapshotPrograms(ctx context.Context, tenantID shared.ID, ids map[shared.ID]bool, snap *scopedom.Snapshot) error {
@@ -130,12 +198,13 @@ func NewSnapshotRecorder(svc *Service, store SnapshotStore) *SnapshotRecorder {
 	return &SnapshotRecorder{svc: svc, store: store}
 }
 
-// RecordRunSnapshot builds, hashes and stores the snapshot of one run.
-func (r *SnapshotRecorder) RecordRunSnapshot(ctx context.Context, tenantID, runID shared.ID, targets []string) (string, error) {
+// RecordRunSnapshot builds, hashes and stores the snapshot of one run with
+// the decision on each of its targets.
+func (r *SnapshotRecorder) RecordRunSnapshot(ctx context.Context, tenantID, runID shared.ID, run scopedom.RunTargets) (string, error) {
 	if r == nil || r.svc == nil || r.store == nil {
 		return "", fmt.Errorf("scope snapshots are not wired")
 	}
-	snap, err := r.svc.Snapshot(ctx, tenantID, targets)
+	snap, decisions, err := r.svc.snapshot(ctx, tenantID, run)
 	if err != nil {
 		return "", err
 	}
@@ -143,7 +212,11 @@ func (r *SnapshotRecorder) RecordRunSnapshot(ctx context.Context, tenantID, runI
 	if err != nil {
 		return "", err
 	}
-	if err := r.store.Record(ctx, tenantID, runID, sum, body, time.Now().UTC()); err != nil {
+	decided, err := json.Marshal(decisions)
+	if err != nil {
+		return "", err
+	}
+	if err := r.store.Record(ctx, tenantID, runID, sum, body, decided, time.Now().UTC()); err != nil {
 		return "", err
 	}
 	return sum, nil

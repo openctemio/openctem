@@ -70,7 +70,13 @@ func parseScalar(f *Field, raw string, now time.Time, endOfDay bool) (any, error
 		}
 		return nil, errors.New("must be true or false")
 	case TypeTime:
-		return parseTime(strings.TrimSpace(raw), now, endOfDay)
+		s := strings.TrimSpace(raw)
+		if f.ZoneSQL != "" {
+			if _, err := time.Parse(time.DateOnly, s); err == nil {
+				return Day{Date: s, End: endOfDay}, nil
+			}
+		}
+		return parseTime(s, now, endOfDay)
 	case TypeInet:
 		v, err := ParseInet(raw)
 		if err != nil {
@@ -150,6 +156,13 @@ func ParseInet(raw string) (string, error) {
 		return "", errInet
 	}
 	return a.Unmap().String(), nil
+}
+
+// Day is a bare date of a field read in a time zone (Field.ZoneSQL): the
+// start of that day there, or its end.
+type Day struct {
+	Date string
+	End  bool
 }
 
 func parseTime(s string, now time.Time, endOfDay bool) (time.Time, error) {

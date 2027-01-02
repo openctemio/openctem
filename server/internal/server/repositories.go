@@ -271,7 +271,9 @@ type Repositories struct {
 	RolePermission    *postgres.PermissionRepository
 
 	// Session (raw *sql.DB required)
-	Session      *postgres.SessionRepository
+	Session *postgres.SessionRepository
+	// EntryMarks keeps organization.entered to one entry for each session.
+	EntryMarks   *postgres.SessionOrganizationMarks
 	RefreshToken *postgres.RefreshTokenRepository
 	// UserMFA holds user two-factor state (TOTP secret, recovery codes,
 	// login challenges).
@@ -347,6 +349,7 @@ type Repositories struct {
 	// IdempotencyKey is the durable Idempotency-Key store (RFC-122).
 	IdempotencyKey *postgres.IdempotencyKeyRepository
 	CodeScan       *postgres.CodeScanRepository
+	CampaignJob    *postgres.CampaignJobRepository
 	SCMApp         *postgres.SCMAppInstallationRepository
 	EASMSummary    *postgres.EASMSummaryRepository
 	// EASMLookalike stores lookalike watches and candidates (RFC-083).
@@ -662,6 +665,7 @@ func newRepositories(db *postgres.DB) *Repositories {
 
 		// Session (raw *sql.DB required)
 		Session:      postgres.NewSessionRepository(db.DB),
+		EntryMarks:   postgres.NewSessionOrganizationMarks(db.DB),
 		RefreshToken: postgres.NewRefreshTokenRepository(db.DB),
 		UserMFA:      postgres.NewUserMFARepository(db),
 		MFAAccess:    postgres.NewMFAAccessRepository(db),
@@ -711,6 +715,7 @@ func newRepositories(db *postgres.DB) *Repositories {
 		CIRun:               postgres.NewCIRunRepository(db),
 		IngestReceipt:       postgres.NewIngestReceiptRepository(db),
 		IdempotencyKey:      postgres.NewIdempotencyKeyRepository(db),
+		CampaignJob:         postgres.NewCampaignJobRepository(db),
 		CodeScan:            postgres.NewCodeScanRepository(db),
 		SCMApp:              postgres.NewSCMAppInstallationRepository(db),
 		EASMSummary:         postgres.NewEASMSummaryRepository(db),

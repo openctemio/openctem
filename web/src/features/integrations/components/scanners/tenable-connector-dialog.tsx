@@ -68,7 +68,7 @@ import { useAllSensors } from '@/lib/api/sensor-hooks'
 import { useTranslation } from '@/context/i18n-provider'
 import { useExamplePlaceholder } from '@/features/shared/lib/example-placeholder'
 import { CatalogSelect } from './catalog-select'
-import { CodeBlock } from '@/features/shared/components/code-block'
+import { TENABLE_CONNECTOR_PRODUCT, TenableConnectorInstall } from './tenable-connector-install'
 import { SecretField } from '@/features/shared/components/secret-field'
 
 const SEVERITIES = [
@@ -89,20 +89,6 @@ const ROTATION_NEEDS: Partial<Record<CoverageRotation, true>> = {
   purge: true,
   recycle: true,
 }
-
-/** The connector image an administrator runs next to Tenable.sc. */
-export const CONNECTOR_IMAGE = 'ghcr.io/openctemio/connector-tenable'
-
-/** The docker command that runs the connector (the pairing code comes from Settings > Sensors). */
-export const CONNECTOR_RUN_COMMAND = [
-  'docker run -d --name connector-tenable --restart unless-stopped \\',
-  '  --read-only --cap-drop ALL --security-opt no-new-privileges:true \\',
-  '  -e SENSOR_API_URL=<this console URL> -e SENSOR_PAIRING_CODE=<code> \\',
-  '  -v connector-tenable-data:/var/lib/openctem \\',
-  '  -v /etc/openctem/connectors:/etc/openctem/connectors:ro \\',
-  '  -v /run/secrets/tenable-sc:/run/secrets/tenable-sc:ro \\',
-  `  ${CONNECTOR_IMAGE}:<version>`,
-].join('\n')
 
 interface TenableConnectorDialogProps {
   open: boolean
@@ -127,17 +113,25 @@ export function TenableConnectorDialog({
   const [moreOpen, setMoreOpen] = useState(false)
   const { data: placementData } = useTenableScPlacementApi(open)
   const platformAvailable = placementData?.platform.available === true
-  const platformReason = platformAvailable
+  const platformState = platformAvailable
     ? undefined
-    : t(
-        `tenableSc.dialog.placement.reason.${placementData?.platform.reason ?? 'unknown'}`,
+    : (placementData?.platform.reason ?? 'unknown')
+  const platformNote = platformState
+    ? t(
+        `tenableSc.dialog.placement.reason.${platformState}`,
         t(
           'tenableSc.dialog.placement.reason.unknown',
           "This platform's connector is not available."
         )
       )
+    : undefined
+  // An offline connector is still installed: saving works, the sync waits.
+  const platformBlocked = !platformAvailable && platformState !== 'offline'
   const { data: sensorsData, isLoading: sensorsLoading } = useAllSensors(undefined, open)
   const options = useMemo(() => connectorSensorOptions(sensorsData?.items), [sensorsData?.items])
+  const connectorImage = sensorsData?.stats?.products?.find(
+    (p) => p.id === TENABLE_CONNECTOR_PRODUCT
+  )?.image
   const catalog = readTenableSync(integration).catalog
 
   const { trigger: create, isMutating: creating } = useCreateIntegrationApi()
@@ -175,8 +169,8 @@ export function TenableConnectorDialog({
         'tenableSc.dialog.placement.platformHint',
         "The platform's own connector reaches your Tenable.sc from this installation. Your API keys are stored encrypted and sent only to that connector, for each job."
       ),
-      disabled: !platformAvailable,
-      disabledReason: platformReason,
+      disabled: platformBlocked,
+      disabledReason: platformBlocked ? platformNote : undefined,
     },
   ]
   const selected = options.find((o) => o.sensor.id === settings.sensorId)
@@ -246,7 +240,7 @@ export function TenableConnectorDialog({
                 )
               : t(
                   'tenableSc.dialog.description',
-                  'The Tenable.sc connector runs as its own container next to your Tenable.sc, paired like a sensor. It pulls from Tenable.sc and launches its scans; the Tenable.sc API keys stay in its config, and {product} never stores them.'
+                  'The connector runs next to your Tenable.sc; its API keys stay on that machine.'
                 )}
           </DialogDescription>
         </DialogHeader>
@@ -270,6 +264,11 @@ export function TenableConnectorDialog({
                   onValueChange={setPlacement}
                   data-testid="tsc-placement"
                 />
+                {onPlatform && platformNote && !platformBlocked && (
+                  <p role="status" className="text-xs text-warning">
+                    {platformNote}
+                  </p>
+                )}
               </div>
             )}
 
@@ -326,29 +325,10 @@ export function TenableConnectorDialog({
                     </p>
                   )}
                   {!editing && (
-                    <div className="space-y-1.5 rounded-lg border p-3">
-                      <p className="text-xs font-medium">
-                        {t(
-                          'tenableSc.dialog.installTitle',
-                          'No connector yet? Run it next to Tenable.sc'
-                        )}
-                      </p>
-                      <p className="text-muted-foreground text-xs">
-                        {t(
-                          'tenableSc.dialog.installHint',
-                          'Add a sensor in Settings > Sensors with the scanner-connector profile to get a pairing code, write the connector config (instances, allow-lists, key file paths), then run:'
-                        )}
-                      </p>
-                      <CodeBlock command className="bg-muted rounded p-2">
-                        {CONNECTOR_RUN_COMMAND}
-                      </CodeBlock>
-                      <p className="text-muted-foreground text-xs">
-                        {t(
-                          'tenableSc.dialog.installDocs',
-                          'Config keys, the least-privilege Tenable.sc user and image verification: github.com/openctemio/connector-tenable.'
-                        )}
-                      </p>
-                    </div>
+                    <TenableConnectorInstall
+                      image={connectorImage}
+                      onSensorJoined={(sensorId) => set({ sensorId })}
+                    />
                   )}
                 </div>
 

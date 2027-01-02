@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
+import { ApiClientError } from '@/lib/api/error-handler'
 import type { HeldResult, HeldResultDetail } from '@/lib/api/sensor-result-hooks'
 
 vi.mock('next/navigation', () => ({
@@ -67,6 +68,7 @@ const item: HeldResult = {
   findings_count: 1,
   payload_size: 100,
   status: 'pending',
+  applied: 'no',
   created_at: new Date().toISOString(),
 }
 
@@ -131,6 +133,44 @@ describe('HeldResultSheet', () => {
     const buttons = screen.getAllByRole('button', { name: 'Discard' })
     await userEvent.click(buttons[buttons.length - 1])
     await waitFor(() => expect(api.discard).toHaveBeenCalledWith('q1'))
+  })
+
+  it('says that the report is stored when only the item is left to close', async () => {
+    api.detail = { ...api.detail!, applied: 'yes' }
+    api.discard.mockResolvedValue(undefined)
+    render(<HeldResultSheet id="q1" onClose={vi.fn()} onChanged={vi.fn()} />)
+    expect(screen.getByText('Accept it again to close this item.')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Discard' }))
+    expect(
+      screen.getByText(
+        'The report is already stored: its assets and findings stay. Only the held copy is deleted.'
+      )
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/never applied/)).toBeNull()
+    const buttons = screen.getAllByRole('button', { name: 'Discard' })
+    await userEvent.click(buttons[buttons.length - 1])
+    await waitFor(() => expect(toasts.success).toHaveBeenCalledWith('Held copy deleted'))
+  })
+
+  it('does not ask to accept a discarded item whose report was stored', () => {
+    api.detail = { ...api.detail!, status: 'discarded', applied: 'yes' }
+    render(<HeldResultSheet id="q1" onClose={vi.fn()} onChanged={vi.fn()} />)
+    expect(screen.getByText('Yes')).toBeInTheDocument()
+    expect(screen.queryByText('Accept it again to close this item.')).toBeNull()
+  })
+
+  it('says what happened when an accept stored the report but did not close the item', async () => {
+    api.accept.mockRejectedValue(
+      new ApiClientError('conflict', 'HELD_RESULT_STORED_NOT_CLOSED', 409)
+    )
+    render(<HeldResultSheet id="q1" onClose={vi.fn()} onChanged={vi.fn()} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Accept' }))
+    await waitFor(() =>
+      expect(toasts.error).toHaveBeenCalledWith(
+        'The report was stored, but the item could not be closed. Accept it again.'
+      )
+    )
+    expect(api.mutate).toHaveBeenCalled()
   })
 
   it('offers no actions once reviewed', () => {

@@ -13,6 +13,7 @@ func TestSingleRunControllersAreExclusive(t *testing.T) {
 		&SAMLCertExpiryController{},
 		&SSOSecretExpiryController{},
 		&ScopePendingController{},
+		&ScanApprovalHoldController{},
 	} {
 		ex, ok := c.(Exclusive)
 		if !ok || !ex.Exclusive() {

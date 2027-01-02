@@ -147,6 +147,7 @@ Besides the Go runtime and process metrics:
 | `openctem_signup_events_total` | kind (account_created, organization_created, access_requested), source (the sign-up path) | Sign-up events recorded for the console's sign-up feed. |
 | `openctem_signup_burst_alerts_total` | dimension (ip_prefix, email_domain), kind | Sign-up burst alerts raised. The prefix or domain is in the console admin audit log, never a label. |
 | `openctem_automation_runs_total`, `openctem_automations_auto_paused_total` | status | Finished automation runs; automations paused after repeated failures. |
+| `openctem_audit_entries_late_total` | - | Failed tries to write an audit entry of report intake that has waited for more than about eight minutes. The entry is kept and tried again; a steady rise means the database refuses or does not answer these writes: see the log line "audit entry still waits to be written". |
 | `openctem_notification_dead_letters_total` | where | Notifications the outbox gave up on after their retries: one channel (`channel`) or the whole event (`entry`). |
 | `openctem_suppression_rule_hits_total` | applied_by (ingest, approval, other) | Findings decided by an approved suppression rule: new findings a rule matched as they arrived, and open findings it closed when approved. Counted once per finding; no tenant or rule label (the per-rule breakdown is the `finding_suppressions` table). A sudden rise from `ingest` is a noisy rule. |
 | `openctem_db_read_timeouts_total` | read (`findings`, `finding_groups`, `finding_export`, `assets`, `components`, `scope_matches`, ...) | Interactive reads (lists, counts, stats, facets, groups, export pages) stopped by their statement timeout and answered `503 QUERY_TIMEOUT`. A steady rise for one read names the filter or grouping that needs an index or a precomputed figure (`docs/architecture/list-query-contract.md`, "Timeouts"). |
@@ -407,8 +408,8 @@ the gateway, and the key (expired or revoked keys also stop heartbeats).
 ### SensorConfigImpaired
 
 Sensors report a configuration problem (impaired or blocked): missing tools,
-capabilities the platform ignored, a local policy refusing work. The sensor's
-Configuration tab lists the checks that fail.
+capabilities the platform ignored, a local policy refusing work. The Overview
+tab of the sensor lists the checks that fail.
 
 ### SensorsUnhardened
 
@@ -448,8 +449,8 @@ details:
      (step-up). Approving a re-pair of an existing sensor replaces its key:
      its bearer key and any earlier keys are revoked.
   4. New pairings also pin the platform CA and require a local policy, so
-     install one before the sensor takes network jobs (the Local policy tab
-     of the install commands).
+     install one before the sensor takes network jobs (the local policy
+     step of the install commands).
 
 Alertmanager sends this alert once per `kind` and repeats it every 24 hours,
 not on the warning schedule.
@@ -844,7 +845,7 @@ Fix the rule and run `deploy/observability/test/check-config.sh`.
 ## Built-in Health page (no monitoring stack needed)
 
 The platform console's **Monitoring > Health** page (`/health` on the console's
-site, every platform administrator role, read-only) shows service health, free space of the
+site, every platform administrator role, read-only) shows service health, content packs without their files, free space of the
 configured data volumes, the database size, the last successful backup,
 certificate expiry and the running version. A watcher checks the same values
 every `SYSTEM_WATCH_INTERVAL` (5 minutes), sets the metrics below, and tells
@@ -872,6 +873,7 @@ meanwhile do not count: a standing warning is sent once more.
 | Last backup run | failed | - |
 | Service (Redis, web app, gateway) | - | no answer for 2 minutes |
 | Sensors | - | every sensor offline for 2 minutes |
+| Content packs in use | their stored files are missing | - |
 | A check that gave a value before | no value for 10 minutes | - |
 
 One sensor silent for more than 24 hours is reported to the platform

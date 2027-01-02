@@ -3,6 +3,8 @@ package validator
 import (
 	"strings"
 	"testing"
+
+	"github.com/openctemio/openctem/server/pkg/httpsec"
 )
 
 func TestValidateWebhookURL(t *testing.T) {
@@ -92,7 +94,7 @@ func TestValidateWebhookURL(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := ValidateWebhookURL(tt.url)
+			err := ValidateWebhookURL(tt.url, httpsec.ClassNotifications)
 			if tt.wantErr && err == nil {
 				t.Errorf("ValidateWebhookURL(%q) expected error, got nil", tt.url)
 			}
@@ -133,7 +135,7 @@ func TestValidateWebhookURL_ErrorMessages(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := ValidateWebhookURL(tt.url)
+			err := ValidateWebhookURL(tt.url, httpsec.ClassNotifications)
 			if err == nil {
 				t.Fatalf("ValidateWebhookURL(%q) expected error, got nil", tt.url)
 			}

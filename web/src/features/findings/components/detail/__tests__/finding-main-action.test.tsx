@@ -82,9 +82,9 @@ describe('FindingMainAction', () => {
     expect(screen.queryByRole('button', { name: 'Add to task' })).toBeNull()
   })
 
-  it('offers Retest now for an applied fix and sends the retest after the confirm', async () => {
+  it('offers Retest for an applied fix and sends the retest after the confirm', async () => {
     render(<FindingMainAction finding={finding()} status="fix_applied" />)
-    await userEvent.click(screen.getByRole('button', { name: 'Retest now' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Retest' }))
     await userEvent.click(screen.getByRole('button', { name: 'Send retest' }))
     expect(requestRetest).toHaveBeenCalledWith(undefined)
   })
@@ -92,13 +92,13 @@ describe('FindingMainAction', () => {
   it('falls back to Add to task when the retest cannot run or the viewer may not verify', () => {
     retests = { can_retest: false, data: [] }
     const { unmount } = render(<FindingMainAction finding={finding()} status="fix_applied" />)
-    expect(screen.queryByRole('button', { name: 'Retest now' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Retest' })).toBeNull()
     expect(screen.getByRole('button', { name: 'Add to task' })).toBeInTheDocument()
     unmount()
     retests = { can_retest: true, data: [] }
     mayVerify = false
     render(<FindingMainAction finding={finding()} status="fix_applied" />)
-    expect(screen.queryByRole('button', { name: 'Retest now' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Retest' })).toBeNull()
   })
 
   it('marks the fix applied through the lifecycle move the server allows', async () => {

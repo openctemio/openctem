@@ -14,3 +14,4 @@
     - SensorEventRetentionController
     - HeartbeatHistoryRetentionController
     - ProxyPoolReachNoticeController
+    - SensorPauseExpiryController

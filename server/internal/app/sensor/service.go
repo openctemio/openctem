@@ -545,6 +545,8 @@ func (s *SensorService) ListSensors(ctx context.Context, input ListSensorsInput)
 		Search:       input.Search,
 		HasCapacity:  input.HasCapacity,
 		SDKVersion:   input.SDKVersion,
+		// A removed sensor is listed only when asked for by status.
+		LeaveOutRemoved: input.Status == "",
 	}
 
 	if input.Type != "" {
@@ -1327,6 +1329,20 @@ func (s *SensorService) ListActivity(ctx context.Context, in ActivityInput) (*Ac
 	return page, nil
 }
 
+// DeleteRemovedSensor deletes a sensor for good, and only one that was
+// removed (revoked) first. Revoking is permanent, so the check cannot be
+// undone between it and the delete.
+func (s *SensorService) DeleteRemovedSensor(ctx context.Context, tenantID, sensorID string, auditCtx *auditapp.AuditContext) error {
+	a, err := s.GetSensor(ctx, tenantID, sensorID)
+	if err != nil {
+		return err
+	}
+	if a.Status != sensordom.SensorStatusRevoked {
+		return shared.NewDomainError("CONFLICT", "remove the sensor before deleting it for good", shared.ErrConflict)
+	}
+	return s.DeleteSensor(ctx, tenantID, sensorID, auditCtx)
+}
+
 // DeleteSensor deletes a sensor.
 func (s *SensorService) DeleteSensor(ctx context.Context, tenantID, sensorID string, auditCtx *auditapp.AuditContext) error {
 	tid, err := shared.IDFromString(tenantID)
@@ -1350,9 +1366,12 @@ func (s *SensorService) DeleteSensor(ctx context.Context, tenantID, sensorID str
 	// Stop it authenticating and claiming first, then take back what it
 	// holds: the delete only clears the holder, which would leave that work
 	// waiting for its lease to run out.
-	a.Disable("deleted")
-	if err := s.repo.Update(ctx, a); err != nil {
-		return err
+	// A removed sensor is stopped already and its status cannot change.
+	if a.Status != sensordom.SensorStatusRevoked {
+		a.Disable("deleted")
+		if err := s.repo.Update(ctx, a); err != nil {
+			return err
+		}
 	}
 	s.releaseCommands(ctx, a, "deleted",
 		commanddom.SensorDeletedRequeuedMessage, commanddom.SensorDeletedFailedMessage, auditCtx)
@@ -2120,9 +2139,18 @@ func (s *SensorService) RevokeSensor(ctx context.Context, tenantID, sensorID, re
 		reason = "Revoked by administrator"
 	}
 	a.Revoke(reason)
+	if auditCtx != nil {
+		if by, err := shared.IDFromString(auditCtx.ActorID); err == nil {
+			a.RevokedBy = &by
+		}
+	}
 
 	if err := s.repo.Update(ctx, a); err != nil {
 		return nil, err
+	}
+	// Read it back for the date and the name the database recorded.
+	if stored, err := s.GetSensor(ctx, tenantID, sensorID); err == nil {
+		a = stored
 	}
 
 	// Audit logging

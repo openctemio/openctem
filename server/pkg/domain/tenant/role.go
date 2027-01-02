@@ -1,6 +1,10 @@
 package tenant
 
-import "slices"
+import (
+	"slices"
+
+	"github.com/openctemio/openctem/server/pkg/domain/rolekey"
+)
 
 // Role represents a user's role within a tenant.
 type Role string
@@ -13,8 +17,8 @@ const (
 	// RoleFixer fixes what is assigned to them or their team and sends
 	// signals (fix applied, requests); RoleFixLead also assigns and plans
 	// tasks. Neither decides anything about a finding.
-	RoleFixer   Role = "fixer"
-	RoleFixLead Role = "fix_lead"
+	RoleFixer   Role = rolekey.Remediator
+	RoleFixLead Role = rolekey.RemediationLead
 )
 
 // IsValid checks if the role is valid.
@@ -99,9 +103,10 @@ func (r Role) CanAssignRole(target Role) bool {
 // Note: Owner role cannot be assigned via invitation.
 var InvitableRoles = []Role{RoleAdmin, RoleMember, RoleFixLead, RoleFixer, RoleViewer}
 
-// ParseRole parses a string to a Role.
+// ParseRole is the way from text to a Role: it reads either key of a role with
+// two (package rolekey). ok is false for a key no built-in role has.
 func ParseRole(s string) (Role, bool) {
-	r := Role(s)
+	r := Role(rolekey.Stored(s))
 	return r, r.IsValid()
 }
 
@@ -111,4 +116,7 @@ func ParseRole(s string) (Role, bool) {
 var JITRoles = []Role{RoleViewer, RoleFixer, RoleMember}
 
 // IsJITRole reports whether role is one of JITRoles.
-func IsJITRole(role string) bool { return slices.Contains(JITRoles, Role(role)) }
+func IsJITRole(role string) bool {
+	r, _ := ParseRole(role)
+	return slices.Contains(JITRoles, r)
+}

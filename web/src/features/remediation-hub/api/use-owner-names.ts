@@ -22,7 +22,8 @@ export interface OwnerListState {
 
 /**
  * Names of the organization's members and groups, for owner labels and
- * pickers. Each list loads only with the permission to read it; an id
+ * pickers. Who holds a task comes with the task itself (assignee_name).
+ * Each list loads only with the permission to read it; an id
  * without a name shows as "unknown". The list states tell a picker why a
  * list is empty (no permission, still loading, failed, or really empty).
  */

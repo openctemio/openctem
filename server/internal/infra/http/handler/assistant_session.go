@@ -85,15 +85,30 @@ func (s *personSession) Call(ctx context.Context, name string, args json.RawMess
 // It is read with what the page adds, so the page shows that number too.
 func (s *personSession) sameList(ctx context.Context, result string) string {
 	var r struct {
-		List  string `json:"console_list"`
-		Total int64  `json:"total"`
-		Open  *int64 `json:"open"`
+		List       string           `json:"console_list"`
+		Total      int64            `json:"total"`
+		Open       json.RawMessage  `json:"open"`
+		OpenCounts map[string]int64 `json:"open_by_severity"`
 	}
 	if json.Unmarshal([]byte(result), &r) != nil || r.List == "" {
 		return ""
 	}
-	if r.Open != nil {
-		r.Total = *r.Open // the counts: the list is the open ones
+	// Only the counts have open_by_severity: their list is the open ones, and
+	// the figure said is open.work, or open itself where there is no block.
+	// A list holds its own total, whatever block is beside it.
+	if r.OpenCounts != nil {
+		var block struct {
+			Work *int64 `json:"work"`
+		}
+		var n int64
+		switch {
+		case json.Unmarshal(r.Open, &block) == nil && block.Work != nil:
+			r.Total = *block.Work
+		case json.Unmarshal(r.Open, &n) == nil:
+			r.Total = n
+		default:
+			return ""
+		}
 	}
 	list, err := url.ParseQuery(r.List)
 	if err != nil {

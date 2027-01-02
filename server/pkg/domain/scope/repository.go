@@ -14,6 +14,10 @@ import (
 
 // TargetRepository defines the interface for scope target persistence.
 type TargetRepository interface {
+	// HasAny reports whether the tenant has an entry in any status, leaving
+	// out the entries of filter.ExcludeProgramIDs. filter.TenantID is required.
+	HasAny(ctx context.Context, filter TargetFilter) (bool, error)
+
 	// Create persists a new scope target.
 	Create(ctx context.Context, target *Target) error
 
@@ -175,6 +179,9 @@ type Stats struct {
 	// Inventory is the coverage breakdown behind Coverage, counted over the
 	// assets the caller may see.
 	Inventory InventoryCoverage `json:"inventory"`
+	// Scoped is true when Inventory and Coverage count only the assets the
+	// caller may see.
+	Scoped bool `json:"scoped"`
 }
 
 // InventoryCoverage is how much of the internet-facing inventory the active

@@ -77,6 +77,13 @@ window: full when there was no successful or full sync yet, every
 otherwise the days since the last successful sync plus one. The sync interval
 is `sync_interval_minutes` (default 360, at least 60).
 
+When a connection that has synced before is refused at a scheduled sync, the
+people who may manage connections (owners, administrators and holders of
+`integrations:manage` in that organization) get one in-app notice: "Tenable.sc
+stopped syncing. Open to see how to reconnect." It is sent once until a sync
+succeeds again, and it carries no reason, name or address: the reason is shown
+on the connection itself.
+
 ## Shape
 
 ```
@@ -116,8 +123,13 @@ integration metadata.tenable_sync (cursor, counts, license), status connected
 ## Install and grant
 
 The connector is the image `ghcr.io/openctemio/connector-tenable`, run next to
-Tenable.sc and paired like any sensor (README of openctemio/connector-tenable;
-the connector dialog shows the run command). Approve it with the grant profile
+Tenable.sc and paired like any sensor (README of openctemio/connector-tenable).
+In the connector dialog, **Get the command** (needs `sensors:pair`) makes a
+pairing code that lives 10 minutes and shows one `docker run` command with the
+platform's address, the code, its CA pin when the platform has its own CA, and
+the image version the product list states. The same dialog then shows the
+approval panel (key fingerprint, second factor, `sensors:approve`) and selects
+the connector that joined. Approve it with the grant profile
 `scan-connector` (or `scan-connector:tenable_sc` to limit it to that tool):
 job types `connector_sync` and `connector_scan`, tier ceiling T1, no
 credentials, no push ingest, zone-bound like the internal scanner. A sensor at
@@ -126,30 +138,48 @@ scans (T1). The narrower `collector:tenable_sc` profile allows syncs only.
 
 ## This platform (no connector to install)
 
-An installation with a **single organization** can run the connector
-itself, next to the platform: the integration's placement is `platform`
-("This platform" in the dialog) instead of a sensor of the organization's
-own. It is offered only while the installation has one organization; with
-more, the dialog shows the option disabled with its one-line reason and the
-API refuses it (`PLATFORM_CONNECTOR_UNAVAILABLE`, reason
-`several_organizations`), at save and at every sync, scan and key fetch.
-Organizations of a multi-organization installation use a connector of their
-own.
+The installation can run the connector itself, next to the platform: the
+integration's placement is `platform` ("This platform" in the dialog) instead
+of a sensor of the organization's own. It serves **exactly one named
+organization**, however many the installation has. For every other
+organization, and while none is named, the dialog shows the option disabled
+and the API refuses it (`PLATFORM_CONNECTOR_UNAVAILABLE`, reason
+`not_offered`), at save and at every sync, scan and key fetch. The answer is
+the same in both cases, so it does not tell an organization that others exist.
+Specification: [tenable-connector-organization](../specs/tenable-connector-organization.md).
+
+### Naming the organization
+
+| | |
+|---|---|
+| Who | A platform owner, with a fresh second-factor code. Reading needs `platform.sensors.read`. No API key or AI agent can do it. |
+| Where | `GET` and `PUT /api/v1/admin/settings/tenable-connector`, body `{organization_id, version}`; an empty id names nobody. A stale `version` is a 409. |
+| Screen | The first row of the console's **Platform sensors** page: one of eight states (`state` of the `GET`) with its next step, in English and Vietnamese. Only a platform owner (`platform.settings.network`) gets its buttons. |
+| Second approval | When the optional second approval is on, naming an organization that does not have the connector needs a second owner (`tenable_connector.designate`). |
+| Audit | `platform.tenable_connector_changed` in the platform's log with the administrator, and a platform change entry in the log of the organization that gains and the one that loses it, without the administrator's identity. |
+| Change | The old organization's open connector jobs are cancelled and its connector sensor revoked. Its connections stay and stop running. The connector enrolls again for the new organization: run `./tenable-connector.sh` (the installer's token is single use and unique, so it is replaced). |
+| First set-up | With exactly one organization and nobody having chosen, the installer's token names it. With several, the installer registers nothing until an organization is chosen. |
+| Upgrade | An installation with one organization keeps running: it is named. With several, nobody is named, and the migration output says how many connections wait. |
 
 | Step | What happens | Where |
 |---|---|---|
-| Install | The installer generates the token (`TENABLE_CONNECTOR_ENROLLMENT_TOKEN`, `octe_` and 49 letters or digits), gives it to the connector container (`TENABLE_SC_MANAGED=1`), and at every start runs `bootstrap-admin connector-token -if-missing -optional -from-env TENABLE_CONNECTOR_ENROLLMENT_TOKEN -ttl 720h`. Once the organization exists that stores the token's keyed hash as a single-use organization enrollment token of that organization (approved automatically in its first owner's name, grant profile `scan-connector:tenable`) and records its id in the platform setting `connector.tenable_sc_bundled`; the same value again changes nothing. Before the organization exists, or with several, it says so and succeeds. Without `-from-env` it mints a token and prints it once. | `internal/tools/bootstrapadmin/connector_token.go`, `sensorpairing.RegisterEnrollmentToken` |
+| Install | The installer generates the token (`TENABLE_CONNECTOR_ENROLLMENT_TOKEN`, `octe_` and 49 letters or digits), gives it to the connector container (`TENABLE_SC_MANAGED=1`), and at every start runs `bootstrap-admin connector-token -if-missing -optional -from-env TENABLE_CONNECTOR_ENROLLMENT_TOKEN -ttl 720h`. Once the organization exists that stores the token's keyed hash as a single-use organization enrollment token of that organization (approved automatically in its first owner's name, grant profile `scan-connector:tenable`) and records its id in the platform setting `connector.tenable_sc_bundled`; the same value again changes nothing. Before the organization exists, or with several and none named, it says so and succeeds. Without `-from-env` it mints a token and prints it once. | `internal/tools/bootstrapadmin/connector_token.go`, `sensorpairing.RegisterEnrollmentToken` |
 | Designation | The sensor that enrolled with the recorded token becomes the installation's own connector: its grant becomes Tenable.sc connector jobs only, trusted, allowed to receive credentials; the organization's audit log gets a critical `sensor.grant_changed` row. A new token keeps the old connector designated until its successor enrolls. | `internal/app/bundledconnector` |
-| Availability | `GET /api/v1/integrations/tenable-sc/placement` (`integrations:read`): `available`, or the reason `not_installed`, `not_enrolled`, `offline`, `several_organizations`. It never names the sensor. | `IntegrationHandler.TenableSCPlacement` |
+| Availability | `GET /api/v1/integrations/tenable-sc/placement` (`integrations:read`): `available`, or the reason `not_installed`, `not_enrolled`, `offline`, `not_offered`. It never names the sensor. | `IntegrationHandler.TenableSCPlacement` |
 | Save | `placement: platform`, `base_url` (https; private addresses allowed; literal loopback, link-local, metadata, CGNAT, multicast refused), `repositories` (required), optional `ca_pem`, `allow_scans` with `scan_policies`, `scan_repositories`, `scan_zones`; the API keys as `{"access_key", "secret_key"}`, stored encrypted, write-only. No `sensor_id`, no `instance`. | `tenablesc.ParseConnectorConfigMap`, `ValidatePlatformPlacement` |
 | Sync and scan | Pinned to the designated connector. The signed payload carries `endpoint` (URL, CA, allowed operations and lists) and no instance; never the keys. Rotation is refused (it needs an administrator key). | `tenablesc` (`platform.go`) |
-| Keys | At claim, the job lists `connector_key` `c1` (class target, consumer the connector handler, audience the job's endpoint, required, never local) only when the claiming sensor is the designated connector of the job's organization and the installation has one organization. The fetch checks it again and answers the decrypted pair sealed to the task's single-use key, or a missing reason. Other connector jobs carry no `secrets` member, so released connectors are unaffected. | `tasksecret` (`GrantSecrets`, `values`), `tenablesc.ConnectorKeyFor/Value` |
+| Keys | At claim, the job lists `connector_key` `c1` (class target, consumer the connector handler, audience the job's endpoint, required, never local) only when the claiming sensor is the designated connector of the job's organization and that organization is the named one. The fetch checks it again and answers the decrypted pair sealed to the task's single-use key, or a missing reason. Other connector jobs carry no `secrets` member, so released connectors are unaffected. | `tasksecret` (`GrantSecrets`, `values`), `tenablesc.ConnectorKeyFor/Value` |
 
 The connector refuses the installation's own address ranges
 (`TENABLE_SC_DENY_RANGES`) before connecting and runs on its own container
 network with no route to the database, the cache or the API internals; it
 reaches the platform over https like any sensor. No shared-sensor rule is
 involved: the connector is an organization sensor.
+
+`TENABLE_CONNECTOR_DENY_EXTRA` adds ranges and addresses to that list. The
+Compose installer (`setup.sh`) fills it on a new install with the host's own
+addresses and the subnets of its Docker networks, and `./install.sh` warns
+when it is empty. Remove an entry only if Tenable.sc answers there.
 
 ### Installers
 
@@ -175,17 +205,15 @@ starts, so restarting it after the token was registered enrolls it at once.
 
 | | This platform | A connector of your own |
 |---|---|---|
-| Installations | One organization only | Any |
+| Organizations | One named by a platform owner | Any |
 | What to install | Nothing (the installer did) | The connector image next to Tenable.sc, paired as a sensor |
 | Where the API keys live | In the platform, encrypted and write-only; sent sealed to the connector for each job | In the connector's own config file, never in the platform |
 | Network path to Tenable.sc | From the platform's host | From wherever you run the connector (any network segment) |
 | Rotation (recycle, purge) | Refused (it needs an administrator key) | Allowed with the keys the connector holds |
 
-A multi-organization installation uses a connector of its own for each
-organization: a connector the installation runs would hold the keys of one
-organization next to the jobs of another, and one organization's Tenable.sc
-address could aim the installation's network at another's systems. Keeping
-each organization's keys in a connector it runs avoids both.
+Every other organization uses a connector of its own: a connector the
+installation runs holds the keys of one organization only, and only that
+organization's Tenable.sc address aims the installation's network anywhere.
 
 What the platform's connector can reach: the platform (through the gateway)
 and, outbound, whatever the platform's host can reach, which is where the
@@ -230,6 +258,22 @@ loopback, link-local, metadata and similar addresses (always refused).
   (`testdata/tenablesc/connector_usecase_reports.json`, produced by
   openctemio/connector-tenable against its Tenable.sc mock) under each closing
   mode, with a second organization holding the same findings.
+
+## Failure texts and the CA
+
+The platform does not keep the text a connector reports for a failed sync: it
+classifies it and stores a fixed code and sentence on the job and on the
+integration (`internal/app/command/connector_failure.go`). Codes:
+`address_refused`, `name_not_found`, `certificate`, `timeout`, `unreachable`,
+`keys_missing`, `keys_refused`, `not_tenable_sc`, `refused`,
+`connector_outdated`, `too_many_records`, `report_refused`, `sync_failed`.
+A failed scan keeps its text unless it describes the network; then only the
+parts the coverage rotation acts on stay beside the fixed text. The detail is
+in the connector's log.
+
+Stored API keys go only where they were entered for: a change of the
+Tenable.sc address or of `ca_pem` is refused unless the request carries the
+keys again.
 
 ## Scan launch (P1)
 

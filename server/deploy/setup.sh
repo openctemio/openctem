@@ -207,6 +207,12 @@ set_value SENSOR_RELAY_ENROLLMENT_TOKEN "octe_$(base62 49)"
 for kv in ${extra[@]+"${extra[@]}"}; do
   env_put "$tmp" "${kv%%=*}" "${kv#*=}"
 done
+# What the bundled Tenable.sc connector refuses besides the stack's own
+# networks, unless --set gave a list.
+if ! env_has "$tmp" TENABLE_CONNECTOR_DENY_EXTRA; then
+  deny="$(host_deny_ranges)"
+  [[ -z "$deny" ]] || env_put "$tmp" TENABLE_CONNECTOR_DENY_EXTRA "$deny"
+fi
 
 chmod 600 "$tmp"
 mv "$tmp" "$env_file"

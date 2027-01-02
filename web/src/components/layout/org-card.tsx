@@ -31,6 +31,7 @@ import { OrgAvatar } from './org-avatar'
 import { PHONE_TOUCH_SQUARE } from './header-controls'
 import { blockedReasonText, formatShortDate } from '@/features/organization/lib/external-access'
 import { BreakText } from '@/features/shared/components/break-text'
+import { roleName } from '@/lib/role-key'
 
 export { orgInitials }
 
@@ -88,7 +89,7 @@ export function useOrgLabels() {
   const { t } = useTranslation()
   return React.useMemo(
     () => ({
-      role: (role?: string) => (role ? t(`org.role.${role}`, capitalize(role)) : ''),
+      role: (role?: string) => (role ? roleName(t, role, capitalize(role)) : ''),
     }),
     [t]
   )

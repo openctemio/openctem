@@ -25,6 +25,7 @@ const ACTION_FALLBACK: Record<string, string> = {
   'private_networks.open': 'Open private network ranges to every organization',
   'platform_role.assign': 'Give an administrator a platform role',
   'second_approval.off': 'Turn off the second approval',
+  'tenable_connector.designate': 'Choose the organization "This platform" serves for Tenable.sc',
   'scope_names.exception': 'Let an organization scan a government or military name',
   'scope_names.government_rule_off': 'Turn off the government and military name block',
 }
@@ -33,6 +34,7 @@ const ACTION_FALLBACK: Record<string, string> = {
 export const OPTIONAL_APPROVAL_ACTIONS: readonly string[] = [
   'private_networks.open',
   'platform_role.assign',
+  'tenable_connector.designate',
 ]
 
 /** Turning that setting off: protected whenever it is on, not listed apart. */

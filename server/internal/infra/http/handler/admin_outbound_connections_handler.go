@@ -32,6 +32,9 @@ type OutboundProxy struct {
 	URL         string `json:"url"`
 	Username    string `json:"username,omitempty"`
 	PasswordSet bool   `json:"password_set"`
+	// DecidesByName: on the answering server the proxy refused an address and
+	// accepted the name, and is asked by name.
+	DecidesByName bool `json:"decides_by_name,omitempty"`
 }
 
 // OutboundClassStatus is one destination type's outcomes on the answering
@@ -40,7 +43,8 @@ type OutboundClassStatus struct {
 	LastSuccess string `json:"last_success,omitempty"`
 	LastFailure string `json:"last_failure,omitempty"`
 	// LastProblem: dns, lookup_not_allowed, blocked, proxy_unreachable,
-	// proxy_auth, proxy_refused, tls_untrusted, timeout, unreachable, failed.
+	// proxy_auth, proxy_auth_windows, proxy_refused, tls_untrusted, timeout,
+	// unreachable, failed.
 	LastProblem string `json:"last_problem,omitempty"`
 	OK24h       int    `json:"ok_24h"`
 	Failed24h   int    `json:"failed_24h"`
@@ -68,6 +72,15 @@ type OutboundCACert struct {
 	SHA256   string `json:"sha256"`
 }
 
+// OutboundEnvWarning is an entry of the server's NO_PROXY that was not
+// understood.
+type OutboundEnvWarning struct {
+	Variable string `json:"variable"`
+	// Entry: as written; "(hidden)" when it holds a sign-in.
+	Entry  string `json:"entry"`
+	Reason string `json:"reason"`
+}
+
 // OutboundConnectionsResponse is the setting.
 type OutboundConnectionsResponse struct {
 	// Mode: environment (the server environment's proxy applies) or console.
@@ -84,12 +97,19 @@ type OutboundConnectionsResponse struct {
 	Classes     []OutboundClass  `json:"classes"`
 	// Environment: the proxies of the server environment by id (read only).
 	Environment map[string]string `json:"environment"`
-	// StoredInvalid: the saved value no longer passes the checks; the server
-	// environment's proxy applies.
-	StoredInvalid  bool `json:"stored_invalid"`
-	RefreshSeconds int  `json:"refresh_seconds"`
-	MaxProxies     int  `json:"max_proxies"`
-	Version        int  `json:"version"`
+	// EnvironmentWarnings: ignored entries of the server's NO_PROXY; empty
+	// when the console setting is in force.
+	EnvironmentWarnings []OutboundEnvWarning `json:"environment_warnings"`
+	// StoredInvalid: the saved value cannot be used; connections it sends
+	// through a proxy are on hold.
+	StoredInvalid bool `json:"stored_invalid"`
+	// State: ok, passwords_unreadable, invalid or not_read_yet.
+	State string `json:"state"`
+	// HeldClasses: the destination types on hold on the answering server.
+	HeldClasses    []string `json:"held_classes"`
+	RefreshSeconds int      `json:"refresh_seconds"`
+	MaxProxies     int      `json:"max_proxies"`
+	Version        int      `json:"version"`
 	SettingChange
 }
 
@@ -161,12 +181,20 @@ func formatTime(t time.Time) string {
 func (h *AdminPlatformSettingsHandler) outboundResponse(r *http.Request, v outboundproxy.View) OutboundConnectionsResponse {
 	out := OutboundConnectionsResponse{Mode: v.Mode, InForceSource: v.InForceSource, Default: v.Default, NoProxy: v.NoProxy,
 		ProxyLookup: v.ProxyLookup, CABundle: v.CABundle, Environment: v.Environment, StoredInvalid: v.StoredInvalid,
+		State: v.State, HeldClasses: make([]string, 0, len(v.HeldClasses)),
 		RefreshSeconds: int(outboundproxy.RefreshInterval.Seconds()), MaxProxies: httpsec.MaxRouteProxies,
 		Version: v.Meta.Version, Proxies: make([]OutboundProxy, 0, len(v.Proxies)),
 		CACerts: make([]OutboundCACert, 0, len(v.CACerts)), Classes: make([]OutboundClass, 0, len(v.Classes)),
 		SettingChange: h.change(r.Context(), v.Meta.UpdatedAt, v.Meta.UpdatedBy)}
+	for _, c := range v.HeldClasses {
+		out.HeldClasses = append(out.HeldClasses, string(c))
+	}
+	out.EnvironmentWarnings = make([]OutboundEnvWarning, 0, len(v.EnvironmentWarnings))
+	for _, w := range v.EnvironmentWarnings {
+		out.EnvironmentWarnings = append(out.EnvironmentWarnings, OutboundEnvWarning(w))
+	}
 	for _, p := range v.Proxies {
-		out.Proxies = append(out.Proxies, OutboundProxy{ID: p.ID, URL: p.URL, Username: p.Username, PasswordSet: p.PasswordSet})
+		out.Proxies = append(out.Proxies, OutboundProxy{ID: p.ID, URL: p.URL, Username: p.Username, PasswordSet: p.PasswordSet, DecidesByName: p.DecidesByName})
 	}
 	for _, c := range v.CACerts {
 		out.CACerts = append(out.CACerts, OutboundCACert{Subject: c.Subject, NotAfter: c.NotAfter, SHA256: c.SHA256})
@@ -255,7 +283,7 @@ func (h *AdminPlatformSettingsHandler) UpdateOutboundConnections(w http.Response
 
 // TestOutboundConnection tries one destination through a type's route.
 // @Summary      Test an outbound connection
-// @Description  Sends one GET to an https address (default: a well-known address of the destination type) through the route the type takes, under the saved settings or the draft given, and reports the outcome as a code: ok (with the HTTP status), dns, lookup_not_allowed, blocked, proxy_unreachable, proxy_auth, proxy_refused, tls_untrusted, timeout, unreachable or failed. The body, the resolved addresses and every credential stay out of the answer. Changes nothing. Platform owner permission (platform.settings.network); a few per minute per administrator.
+// @Description  Sends one GET to an https address (default: a well-known address of the destination type) through the route the type takes, under the saved settings or the draft given, and reports the outcome as a code: ok (with the HTTP status), dns, lookup_not_allowed, blocked, proxy_unreachable, proxy_auth, proxy_auth_windows, proxy_refused, tls_untrusted, timeout, unreachable or failed. The body, the resolved addresses and every credential stay out of the answer. Changes nothing. Platform owner permission (platform.settings.network); a few per minute per administrator.
 // @Tags         Admin System
 // @Accept       json
 // @Produce      json

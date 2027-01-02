@@ -15,6 +15,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/aitriage"
 	assettechapp "github.com/openctemio/openctem/server/internal/app/assettech"
 	"github.com/openctemio/openctem/server/internal/app/auth"
+	"github.com/openctemio/openctem/server/internal/app/closuremode"
 	"github.com/openctemio/openctem/server/internal/app/command"
 	"github.com/openctemio/openctem/server/internal/app/commandlog"
 	easmapp "github.com/openctemio/openctem/server/internal/app/easm"
@@ -618,6 +619,11 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 		))
 	}
 
+	// Findings that only a tool without a run for 30 days still sees go on
+	// Ready to close; a person decides.
+	w.ControllerManager.Register(controller.NewIdleToolClosureController(repos.Finding,
+		closuremode.Decider{Settings: svc.Tenant, Repo: repos.Finding, Log: log.With("controller", "idle-tool-closure")}))
+
 	w.ControllerManager.Register(controller.NewDataExpirationController(
 		repos.Suppression,
 		repos.ScopeExcl,
@@ -645,6 +651,9 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 	// The open findings of the day, stored for true past figures.
 	w.ControllerManager.Register(controller.NewDashboardDaySnapshotController(
 		repos.DashboardFacts, log.With("controller", "dashboard-day-snapshot")))
+	// Daily totals of the attack surface changes.
+	w.ControllerManager.Register(controller.NewSurfaceChangeDaysController(
+		repos.EASMChange, svc.Module, log.With("controller", "surface-change-days")))
 	// Dashboard snapshots: scheduled refreshes, every minute.
 	w.ControllerManager.Register(controller.NewDashboardSnapshotsController(
 		svc.DashboardWidgets, log.With("controller", "dashboard-snapshots")))
@@ -741,10 +750,27 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 			log.With("controller", "member-access-expiry")))
 	}
 
+	// The end of compensating controls lowering priority: notices, then the
+	// open findings are queued once.
+	if svc.ControlLowering != nil {
+		w.ControllerManager.Register(controller.NewControlLoweringController(svc.ControlLowering,
+			log.With("controller", "control-lowering")))
+	}
+
 	// API keys that expire within a week: their holder is told once.
 	if svc.APIKey != nil {
 		w.ControllerManager.Register(controller.NewAPIKeyExpiryNoticeController(svc.APIKey, time.Hour, 200,
 			log.With("controller", "api-key-expiry-notice")))
+	}
+
+	// Authorization letters that end soon: administrators are told 30 and 7
+	// days before.
+	if svc.ScopeLetters != nil {
+		if svc.Module != nil {
+			svc.ScopeLetters.SetModuleGuard(svc.Module) // skip organizations with scope off
+		}
+		w.ControllerManager.Register(controller.NewScopeLetterExpiryNoticeController(svc.ScopeLetters, time.Hour, 200,
+			log.With("controller", "scope-letter-expiry-notice")))
 	}
 
 	// Proxy pools in use that nobody said where they lead: people who may
@@ -752,6 +778,12 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 	if svc.ProxyPool != nil {
 		w.ControllerManager.Register(controller.NewProxyPoolReachNoticeController(svc.ProxyPool, time.Hour, 200,
 			log.With("controller", "proxy-pool-reach-notice")))
+	}
+
+	// Sensor pauses with an end time: cleared and recorded within a minute.
+	if svc.Sensor != nil {
+		w.ControllerManager.Register(controller.NewSensorPauseExpiryController(svc.Sensor, time.Minute, 200,
+			log.With("controller", "sensor-pause-expiry")))
 	}
 
 	// Team memberships with an end date (RFC-050 W22): removed within a minute.
@@ -976,7 +1008,7 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 	// backups and expiring certificates set metrics and are told to the
 	// platform administrators. It changes nothing.
 	if deps.DB != nil {
-		sys := newSystemCollector(cfg, deps.DB, deps.PingRedis, svc.VersionCheck)
+		sys := newSystemCollector(cfg, deps.DB, deps.PingRedis, svc.VersionCheck, svc.OutboundProxy, svc.PlatformContentPacks)
 		watcher := systemstatus.NewWatcher(sys, adminDeliverer(svc), settingsRepo(repos),
 			cfg.System.WatchInterval, log)
 		// Sensors silent for a day: each organization's administrators are told
@@ -1053,6 +1085,11 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 		// Scope rows left pending where approvals are no longer required
 		// take effect through the signer's ledger (RFC-073 §6).
 		w.ControllerManager.Register(controller.NewScopePendingController(svc.Scope, 0))
+	}
+	// Organizations the platform kept off against their owner's choice: tell
+	// the owners, then let the choice apply (docs/architecture/scan-approval.md).
+	if svc.ScanPolicy != nil {
+		w.ControllerManager.Register(controller.NewScanApprovalHoldController(svc.ScanPolicy, 0))
 	}
 
 	// Each sweep runs only while a platform sensor serves CT lookups (the
@@ -1236,6 +1273,13 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 	w.ControllerManager.Register(controller.NewAssetPortsController(postgres.NewAssetPortRepository(&postgres.DB{DB: deps.DB}), 0,
 		log.With("controller", "asset-ports")))
 
+	// The audit entries of report intake, queued with what they record
+	// (docs/specs/intake-audit-entries.md).
+	w.ControllerManager.Register(controller.NewAuditEntriesController(
+		postgres.NewDurableJobRepository(&postgres.DB{DB: deps.DB}),
+		jobs.AuditEntryHandler(postgres.NewAuditRepository(&postgres.DB{DB: deps.DB}), log), 0,
+		log.With("controller", "audit-entries")))
+
 	// Durable jobs: ticket status sync and invitation e-mails, queued in the
 	// transaction of the change that needs them.
 	if svc != nil {
@@ -1410,6 +1454,9 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 	// Scanner output retention: plugin output of findings closed more than
 	// 365 days ago is dropped (research 24 P0-2, owner decision C9).
 	if repos.Finding != nil {
+		// Which handwritten findings hide a value: a search leaves out the
+		// description of those (finding-evidence.md).
+		w.ControllerManager.Register(controller.NewFindingTextChecksController(repos.Finding))
 		w.ControllerManager.Register(controller.NewScannerOutputRetentionController(
 			repos.Finding,
 			&controller.ScannerOutputRetentionConfig{

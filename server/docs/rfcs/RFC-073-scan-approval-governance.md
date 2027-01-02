@@ -22,9 +22,10 @@ appetite. When an organization turns them on, people approve **scans**
    list and domain proof for platform sensors are unchanged.
 2. **A tenant setting "Scan approval": Off, On, Strict.** Owner only, with
    step-up re-authentication and a reason; audited high.
-3. **A platform administrator can force it** per organization or as the
-   platform default: `tenant_controlled` (default), `off`, `on` (at least
-   on), `strict`. This reuses the RFC-054 §12.6 platform policy, renamed to
+3. **A platform administrator can set the least mode** per organization or as
+   the platform default: `tenant_controlled` (default), `on`, `strict`. It
+   never lowers the owner's choice (amended 2026-12-30: the former value `off`
+   reads as `tenant_controlled`). This reuses the RFC-054 §12.6 platform policy, renamed to
    scans.
 4. **Approval rules** decide which scans need approval (On, Strict), by
    intensity, tools, target tags, criticality, crown jewels, dynamic
@@ -42,7 +43,7 @@ appetite. When an organization turns them on, people approve **scans**
 | Careless member | runs an intrusive scan on production by mistake | rules (intrusive, production tag, criticality, crown jewel) hold the run until an approver agrees; the approver sees targets, intensity, tools, schedule and the rule that caught it |
 | Compromised member session | runs a wide or intrusive scan | the same rules; the requester never approves their own request; approvals are bound to the definition digest, so a later edit needs a new approval |
 | Compromised admin session | turns governance off or loosens the rules | the mode is owner-only, the rules owner or administrator, both need step-up re-authentication (a stolen cookie alone is not enough) and a reason; audited high |
-| An operator relaxes an organization silently | forced Off | super_admin, a fresh console authenticator code, a reason, critical admin audit, the other platform administrators emailed and the organization's administrators told |
+| An operator relaxes an organization silently | lowers the least mode | the owner's own choice still applies: the platform cannot go below it; super_admin, a fresh console authenticator code, a reason, critical admin audit, the other platform administrators emailed and the organization's administrators told |
 | Malicious organization (colluding people) | uses the platform to scan a third party | approvals do not help (they approve each other) and never did: ownership proof for platform sensors, the platform deny list, public-suffix refusal and CIDR caps stay always on (RFC-054 §8) |
 | Cross-tenant | reads or changes another organization's rules or requests | every read and write is the authenticated tenant's own settings section or rows (`tenant_id` from the principal); the platform override has no tenant route |
 
@@ -56,7 +57,7 @@ is refused.
 |---|---|
 | G1 | Off is the default for every organization, including existing ones (owner 2026-10-10). |
 | G2 | The tenant mode is a settings section (`tenants.settings.scan_governance`): `mode`, `rules`, `pending_expiry_days`. Mode: owner, step-up, reason. Rules: owner or administrator, step-up, reason. |
-| G3 | The platform policy is `tenants.scan_approval_policy` + `platform_settings.scan_approval_policy`: `tenant_controlled` (default), `off`, `on`, `strict`. Migration `001881` renames the RFC-054 column and maps `disabled` to `off`, `required` and `tenant_controlled` to the default. Minimal back-compat: the old values had no meaning once entries stop needing approval outside Strict. |
+| G3 | The platform policy is `tenants.scan_approval_policy` + `platform_settings.scan_approval_policy`: `tenant_controlled` (default), `on`, `strict`; a stored `off` reads as `tenant_controlled` (amended 2026-12-30, with a 14-day hold for organizations it had kept off, see [scan-approval.md](../architecture/scan-approval.md)). Migration `001881` renames the RFC-054 column and maps `disabled` to `off`, `required` and `tenant_controlled` to the default. Minimal back-compat: the old values had no meaning once entries stop needing approval outside Strict. |
 | G4 | Turning On with no rule seeds the Light preset (intrusive scans need one approval), so On is never silently empty. |
 | G5 | Rules: conditions AND inside a rule; rules OR'ed; every matched rule is shown; the matched rule asking the most approvals (first on a tie) decides who approves; justification and ticket requirements and ticket formats add up; the shortest validity wins. Monitor-mode rules record "would need approval" without blocking. |
 | G6 | Strict: at least two distinct approvers and a justification for every caught scan; scope entries keep RFC-054 §7 approvals and their tier ceilings. Off and On: no entry tier ceiling (owner 2026-10-10): an entry's `max_tier` is kept (it applies again when the organization turns Strict on) but nothing refuses a probe for it. The T2 duration and attestation rules of RFC-054 §12.4/12.5 still bound entries marked t2 in every mode, so turning Strict on never revives a stale intrusive grant. |
@@ -72,8 +73,8 @@ is refused.
 `pending_expiry_days`, `presets` (`light`, `standard`, `strict`).
 
 `PUT .../scan-governance/mode` `{"mode": "on", "reason": "..."}`: owner,
-step-up; `403 SCAN_APPROVAL_FORCED` when the platform policy overrides the
-choice. `PUT .../scan-governance/rules` `{"rules": [...],
+step-up; `403 SCAN_APPROVAL_FORCED` when the choice is below the least mode of
+the platform policy. `PUT .../scan-governance/rules` `{"rules": [...],
 "pending_expiry_days": 14, "reason": "..."}`: owner or administrator,
 step-up; at most 50 rules. Both are compare-and-swap section writes
 (`If-Match`), audited `scan_governance.mode_changed` /
@@ -189,8 +190,9 @@ super_admin, a fresh console TOTP code, a reason; critical admin audit
 (`platform.scan_approval_policy_changed`,
 `organization.scan_approval_policy_changed`); the other platform
 administrators emailed; the organization's administrators told in-app.
-Forced `off` and `strict` refuse every owner change; forced `on` lets the
-owner choose On or Strict.
+The policy is the least mode: `on` lets the owner choose On or Strict, `strict`
+leaves Strict only. `off` from an older client is accepted and stored as
+`tenant_controlled`; the response says so.
 
 ## 6. Scope entries
 
@@ -277,7 +279,7 @@ bypasses the scope service hook.
 
 Decision. Scope-entry changes keep going through the one hook
 (`commitEntry`/`commitExclusion`) in every mode, labelled with the mode
-(`platform_policy: "scan_approval:off|on|strict"`). In Off and On an entry
+(`platform_policy: "scan_approval:off|on|strict"`, the mode in force). In Off and On an entry
 widens, and an exclusion is taken out of effect, with
 `policy_required_approvals = 0` (Strict: the entry's count, and one approver
 other than the requester for an exclusion); a new exclusion in effect is a

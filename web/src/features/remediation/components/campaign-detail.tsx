@@ -41,6 +41,7 @@ import { StatusChip } from '@/features/shared/components/status-chip'
 import { MetaItem, MetaLine } from '@/features/shared/components/text-layout'
 import { useTasks, useRevalidateHub } from '@/features/remediation-hub/api/use-remediation-hub'
 import { useOwnerNames } from '@/features/remediation-hub/api/use-owner-names'
+import { taskAssignees, useAssigneeLabel } from '@/features/remediation-hub/lib/assignee'
 import { DataTable, RowNameLink } from '@/features/shared'
 import {
   DeadlinePill,
@@ -72,6 +73,7 @@ export function CampaignDetail({ campaignId }: { campaignId: string }) {
   const { hasPermission } = usePermissions()
   const canWrite = hasPermission(Permission.RemediationWrite)
   const owners = useOwnerNames()
+  const assigneeLabel = useAssigneeLabel()
   const revalidateCampaigns = useRevalidateCampaigns()
   const revalidateHub = useRevalidateHub()
   const { data: campaign, error, isLoading, mutate } = useRemediationCampaign(campaignId)
@@ -80,6 +82,7 @@ export function CampaignDetail({ campaignId }: { campaignId: string }) {
   const {
     data: taskPage,
     isLoading: tasksLoading,
+    error: tasksError,
     mutate: mutateTasks,
   } = useTasks({ campaignId, sort: 'deadline', page, perPage: TASK_PAGE }, !!campaign)
   const [editOpen, setEditOpen] = useState(false)
@@ -141,12 +144,13 @@ export function CampaignDetail({ campaignId }: { campaignId: string }) {
   const setStatus = (status: 'active' | 'completed' | 'canceled', success: string) =>
     run(() => campaignApi.setStatus(c.id, { status, version: c.version }), success)
 
-  const ownerName = owners.user(c.assigned_to)
-  const teamName = owners.group(c.assigned_team)
-  const ownerOf = (task: RemediationTask) =>
-    [owners.user(task.assignee_user_id), owners.group(task.assignee_group_id)]
-      .filter(Boolean)
-      .join(', ') || t('remediationCampaigns.owner.unassigned')
+  const ownerName = c.assigned_to
+    ? assigneeLabel({ userId: c.assigned_to, userName: c.assigned_to_name }, owners)
+    : undefined
+  const teamName = c.assigned_team
+    ? assigneeLabel({ groupId: c.assigned_team, groupName: c.assigned_team_name }, owners)
+    : undefined
+  const ownerOf = (task: RemediationTask) => assigneeLabel(taskAssignees(task), owners)
 
   const removeColumn: ColumnDef<RemediationTask> = {
     id: 'actions',
@@ -451,7 +455,14 @@ export function CampaignDetail({ campaignId }: { campaignId: string }) {
             {t('remediationCampaigns.detail.tasks', undefined, { count: taskTotal })}
           </h2>
         </div>
-        {!tasksLoading && tasks.length === 0 ? (
+        {tasksError && !taskPage ? (
+          // A list that could not be read is not an empty campaign.
+          <ErrorState
+            title={t('remediationCampaigns.detail.tasksError')}
+            error={tasksError}
+            onRetry={() => void mutateTasks()}
+          />
+        ) : !tasksLoading && tasks.length === 0 ? (
           <EmptyState
             icon={ClipboardList}
             title={t('remediationCampaigns.detail.emptyTitle')}

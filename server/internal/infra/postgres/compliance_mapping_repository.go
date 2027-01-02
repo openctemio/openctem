@@ -7,8 +7,11 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/lib/pq"
+
 	"github.com/openctemio/openctem/server/pkg/domain/compliance"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 )
 
 // ComplianceMappingRepository handles finding-to-control mapping persistence.
@@ -39,23 +42,57 @@ func (r *ComplianceMappingRepository) Create(ctx context.Context, m *compliance.
 	return nil
 }
 
-// Delete removes a mapping by ID with tenant isolation.
-func (r *ComplianceMappingRepository) Delete(ctx context.Context, tenantID, id shared.ID) error {
-	result, err := r.db.ExecContext(ctx,
-		`DELETE FROM compliance_finding_mappings WHERE tenant_id = $1 AND id = $2`,
+// Delete removes a mapping by ID with tenant isolation and returns the row it
+// removed.
+func (r *ComplianceMappingRepository) Delete(ctx context.Context, tenantID, id shared.ID) (*compliance.FindingControlMapping, error) {
+	row := r.db.QueryRowContext(ctx,
+		`DELETE FROM compliance_finding_mappings WHERE tenant_id = $1 AND id = $2 RETURNING `+mappingColumns,
 		tenantID.String(), id.String(),
 	)
+	return r.scanMapping(row.Scan)
+}
+
+// CountOpenFindingsByControl counts the open findings mapped to each control,
+// under the visibility rule of the findings list.
+func (r *ComplianceMappingRepository) CountOpenFindingsByControl(ctx context.Context, tenantID shared.ID, controlIDs []shared.ID, scope *shared.DataScope) (map[shared.ID]int, error) {
+	ids := make([]string, len(controlIDs))
+	for i, id := range controlIDs {
+		ids[i] = id.String()
+	}
+	open := vulnerability.ActiveFindingStatuses()
+	statuses := make([]string, len(open))
+	for i, st := range open {
+		statuses[i] = st.String()
+	}
+	visible, args := findingVisibleCond(ctx, "f", "$1", scope, []any{tenantID.String(), pq.Array(ids), pq.Array(statuses)})
+	rows, err := r.db.QueryContext(ctx,
+		`SELECT m.control_id, COUNT(*)
+		   FROM compliance_finding_mappings m
+		   JOIN findings f ON f.id = m.finding_id AND f.tenant_id = m.tenant_id
+		  WHERE m.tenant_id = $1 AND m.control_id = ANY($2::uuid[]) AND f.status = ANY($3)
+		    AND NOT f.asset_out_of_scope AND `+visible+`
+		  GROUP BY m.control_id`,
+		args...,
+	)
 	if err != nil {
-		return fmt.Errorf("failed to delete mapping: %w", err)
+		return nil, fmt.Errorf("failed to count mapped findings: %w", err)
 	}
-	rows, rowErr := result.RowsAffected()
-	if rowErr != nil {
-		return fmt.Errorf("rows affected: %w", rowErr)
+	defer rows.Close()
+
+	counts := make(map[shared.ID]int, len(controlIDs))
+	for rows.Next() {
+		var idStr string
+		var n int
+		if err := rows.Scan(&idStr, &n); err != nil {
+			return nil, err
+		}
+		id, err := shared.IDFromString(idStr)
+		if err != nil {
+			return nil, err
+		}
+		counts[id] = n
 	}
-	if rows == 0 {
-		return compliance.ErrMappingNotFound
-	}
-	return nil
+	return counts, rows.Err()
 }
 
 // ListByFinding lists all control mappings for a finding.

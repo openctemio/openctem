@@ -143,7 +143,10 @@ tenant:
   namespace; a package URL (`pkg:type/namespace/name[@version]`, parsed and
   canonicalised like a capture) matches that package exactly, and a version
   in it keeps only the links of that version, so counts answer "which assets
-  run this version";
+  run this version". `name version`, `name@version`, `group:artifact` and
+  `group:artifact:version` are read the same way, where a shorter version
+  covers the releases below it (`4.17` finds 4.17.15). A CVE id finds no
+  package; the page then links to that vulnerability;
 - detail, versions, where-used and vulnerabilities answer 404 when the
   product has no in-scope link;
 - dependency paths and the graph walk `asset_software_edges` of one in-scope

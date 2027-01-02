@@ -382,10 +382,19 @@ export default function ScopeLettersPage() {
         title={t('confirm.letter.revokeTitle', 'Revoke the letter "{name}"?', {
           name: pendingRevoke?.title ?? '',
         })}
-        desc={t(
-          'confirm.letter.revokeDesc',
-          'Scope entries that name this letter stop authorizing active scans at once. A revoked letter cannot be reinstated; upload a new letter instead.'
-        )}
+        desc={[
+          t(
+            'confirm.letter.revokeDesc',
+            'Scope entries that name this letter stop authorizing active scans at once. A revoked letter cannot be reinstated; upload a new letter instead.'
+          ),
+          pendingRevoke?.entry_count === undefined
+            ? ''
+            : t('confirm.letter.revokeCount', 'Scope entries that stop now: {n}', {
+                n: formatNumber(pendingRevoke.entry_count),
+              }),
+        ]
+          .filter(Boolean)
+          .join(' ')}
         confirmText={t('confirm.letter.revokeButton', 'Revoke letter')}
         typeToConfirm={
           pendingRevoke ? confirmName(pendingRevoke.title, pendingRevoke.id) : undefined

@@ -33,6 +33,7 @@ vi.mock('@/lib/api/error-handler', () => ({
 // Render permission gates open so the write actions are present.
 vi.mock('@/lib/permissions', () => ({
   Can: ({ children }: { children: React.ReactNode }) => children,
+  useHasPermission: () => false,
   Permission: { CompensatingControlsWrite: 'ctem:compensating_controls:write' },
 }))
 
@@ -61,7 +62,7 @@ describe('CompensatingControlsPage — create payload', () => {
   it('says what the percentage does, instead of calling it a reference', async () => {
     render(<CompensatingControlsPage />)
     await userEvent.setup().click(screen.getByRole('button', { name: /new control/i }))
-    expect(screen.getByText(/risk score of those assets drops by up to/)).toBeInTheDocument()
+    expect(screen.getByText(/Lowers the asset risk score by up to/)).toBeInTheDocument()
     expect(screen.queryByText(/reference/i)).toBeNull()
   })
 

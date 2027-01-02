@@ -14,6 +14,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
+	"github.com/openctemio/openctem/server/pkg/domain/rolekey"
 	"github.com/openctemio/openctem/server/pkg/domain/scimtoken"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
@@ -44,7 +45,7 @@ func NewSCIMTokenHandler(tokens *scim.TokenService, log *logger.Logger) *SCIMTok
 func (h *SCIMTokenHandler) SetGroupService(g *scim.GroupService) { h.groups = g }
 
 type groupMappingsBody struct {
-	Mappings map[string]string `json:"mappings"`
+	Mappings map[string]rolekey.Key `json:"mappings"`
 }
 
 // GetGroupMappings handles GET /api/v1/scim-tokens/group-mappings (JWT admin).
@@ -60,9 +61,13 @@ func (h *SCIMTokenHandler) GetGroupMappings(w http.ResponseWriter, r *http.Reque
 		apierror.InternalServerError("failed to load group mappings").WriteJSON(w)
 		return
 	}
+	shown := make(map[string]rolekey.Key, len(mappings))
+	for name, role := range mappings {
+		shown[name] = rolekey.Key(role)
+	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
-	_ = json.NewEncoder(w).Encode(groupMappingsBody{Mappings: mappings})
+	_ = json.NewEncoder(w).Encode(groupMappingsBody{Mappings: shown})
 }
 
 // SetGroupMappings handles PUT /api/v1/scim-tokens/group-mappings (JWT admin) —
@@ -86,7 +91,11 @@ func (h *SCIMTokenHandler) SetGroupMappings(w http.ResponseWriter, r *http.Reque
 		UserAgent:  r.UserAgent(),
 		RequestID:  middleware.GetRequestID(r.Context()),
 	}
-	if err := h.groups.SetRoleMappings(r.Context(), tenantID, body.Mappings, actx); err != nil {
+	mappings := make(map[string]string, len(body.Mappings))
+	for name, role := range body.Mappings {
+		mappings[name] = string(role)
+	}
+	if err := h.groups.SetRoleMappings(r.Context(), tenantID, mappings, actx); err != nil {
 		if WriteFeatureDenied(w, err) {
 			return
 		}
@@ -95,7 +104,7 @@ func (h *SCIMTokenHandler) SetGroupMappings(w http.ResponseWriter, r *http.Reque
 			return
 		}
 		if errors.Is(err, shared.ErrValidation) {
-			apierror.BadRequest("role must be admin, member, fix_lead, fixer or viewer").WriteJSON(w)
+			apierror.BadRequest("role must be admin, member, remediation_lead, remediator or viewer").WriteJSON(w)
 			return
 		}
 		h.logger.Error("set scim group mappings failed", "error", err)

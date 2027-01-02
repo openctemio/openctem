@@ -79,7 +79,7 @@ func TestIngest_OutputTypeBinding(t *testing.T) {
 	}
 
 	// Warn mode: applied whole.
-	if err := results.SavePolicy(ctx, &sensorresult.Policy{TenantID: tid, Mode: sensorresult.ModeWarn}); err != nil {
+	if err := results.SavePolicy(ctx, &sensorresult.Policy{TenantID: tid, Mode: sensorresult.ModeWarn}, nil); err != nil {
 		t.Fatal(err)
 	}
 	ingestDNSX("warn.example.org", "github.com/acme/legit")

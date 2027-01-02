@@ -81,3 +81,35 @@ func TestCISecretExposure_PromoteAndRotationTask_DB(t *testing.T) {
 		t.Fatalf("second active task for one action: %v", err)
 	}
 }
+
+// A secret found again joins its rotation task while the task is not finished:
+// also when it is on hold or waiting to be verified.
+func TestActiveTaskByActionKey_EveryUnfinishedState_DB(t *testing.T) {
+	ctx := context.Background()
+	db := openGroupsDB(t)
+	tenant := seedTestTenant(ctx, t, db)
+	asset := seedOwnedAsset(ctx, t, db, tenant, nil)
+	tasks := NewRemediationTaskRepository(&DB{DB: db})
+	key := "rotate:secret:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	id := shared.NewID()
+	if err := tasks.CreateTask(ctx, &remediation.NewTaskRecord{
+		Task:    remediation.Task{ID: id, TenantID: tenant, Title: "Rotate"},
+		Action:  remediation.Action{TenantID: tenant, Key: key, Kind: remediation.KindRotate, Title: "Rotate", FixSpec: remediation.FixSpecForKey(key), Origin: remediation.ActionOriginSystem},
+		Members: []shared.ID{seedOpenFinding(ctx, t, db, tenant, openFindingSeed{asset: asset, source: "secret", tool: "betterleaks", rule: "aws-access-token"})},
+		Source:  remediation.JoinSourceAutoJoin,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for state, want := range map[string]bool{"open": true, "in_progress": true, "on_hold": true, "verifying": true, "done": false, "canceled": false} {
+		if _, err := db.ExecContext(ctx, `UPDATE remediation_tasks SET state = $2 WHERE id = $1`, id.String(), state); err != nil {
+			t.Fatalf("%s: %v", state, err)
+		}
+		got, err := tasks.ActiveTaskByActionKey(ctx, tenant, key)
+		if err != nil {
+			t.Fatalf("%s: %v", state, err)
+		}
+		if (got != nil) != want {
+			t.Errorf("%s: found=%v, want %v", state, got != nil, want)
+		}
+	}
+}

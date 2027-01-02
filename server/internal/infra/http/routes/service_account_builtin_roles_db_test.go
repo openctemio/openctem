@@ -1,7 +1,7 @@
 package routes
 
 // The built-in roles a service account may be given on the Roles API, against
-// a migrated database: Viewer and Fixer, nothing else, and only when the
+// a migrated database: Viewer and Remediator, nothing else, and only when the
 // database says the account is a service account of the caller's organization.
 
 import (

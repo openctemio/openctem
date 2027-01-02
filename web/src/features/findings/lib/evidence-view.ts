@@ -98,12 +98,33 @@ export function partMatched(
   return (item.match ?? []).some((m) => m.location === location && m.part === part)
 }
 
+/** Every placeholder in a text, in order of first appearance. */
+export function placeholdersOfText(text: string): string[] {
+  return [...new Set(text.match(PLACEHOLDER_PATTERN) ?? [])]
+}
+
+/**
+ * What a hidden value is called. In an evidence item the values are numbered;
+ * in a finding's own text each carries a mark, which the text shows too
+ * («secret:cookie__kqzva#1»).
+ */
+export function secretName(placeholder: string): { kind: string; id: string } {
+  const [kind, n] = placeholder.slice('«secret:'.length, -1).split('#')
+  const at = kind.lastIndexOf('__')
+  return at > 0 ? { kind: kind.slice(0, at), id: kind.slice(at + 2) } : { kind, id: `#${n}` }
+}
+
+/** An e-mail address the API shows without its local part. */
+const MASKED_EMAIL = /\*\*\*(?:@|%40)[A-Za-z0-9]/
+
+/** Whether a text shows less than what is stored. */
+export function hidesSomething(text: string): boolean {
+  return placeholdersOfText(text).length > 0 || MASKED_EMAIL.test(text)
+}
+
 /** Every placeholder in an item, in order of first appearance. */
 export function placeholdersOf(item: EvidenceItem): string[] {
-  const seen = new Set<string>()
-  const found = JSON.stringify(item).match(PLACEHOLDER_PATTERN) ?? []
-  for (const p of found) seen.add(p)
-  return [...seen]
+  return placeholdersOfText(JSON.stringify(item))
 }
 
 /** The request as raw HTTP text (masked), for copy and download. */

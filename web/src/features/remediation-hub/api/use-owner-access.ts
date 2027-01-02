@@ -15,6 +15,8 @@ export interface OwnerCandidate {
   email?: string
   missing_findings: number
   missing_assets: number
+  /** A person who may not report a fix. */
+  view_only?: boolean
   /** Teams: active members, and how many cannot see some finding. */
   members?: number
   members_missing?: number

@@ -653,6 +653,13 @@ func (c *compiler) bindUpper(tpl, text string) string {
 }
 
 func (c *compiler) bindValue(f *Field, v any) string {
+	if d, ok := v.(Day); ok {
+		zone := c.render(f.ZoneSQL, "")
+		if d.End {
+			return "(((" + c.bind(d.Date) + "::date + 1)::timestamp AT TIME ZONE " + zone + ") - INTERVAL '1 microsecond')"
+		}
+		return "((" + c.bind(d.Date) + "::date)::timestamp AT TIME ZONE " + zone + ")"
+	}
 	p := c.bind(v)
 	switch f.Type {
 	case TypeID:

@@ -23,6 +23,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/systemstatus"
 	"github.com/openctemio/openctem/server/internal/config"
 	"github.com/openctemio/openctem/server/internal/diag/redact"
+	"github.com/openctemio/openctem/server/pkg/crypto"
 	"github.com/openctemio/openctem/server/pkg/version"
 )
 
@@ -130,6 +131,9 @@ type Deps struct {
 	// DB is the API's own connection, nil when DBErr is set.
 	DB    *sql.DB
 	DBErr error
+	// Encryptor reads what the server stores encrypted; nil without a usable
+	// APP_ENCRYPTION_KEY.
+	Encryptor crypto.Encryptor
 	// OwnsAuditTables reports whether the connected role owns the audit
 	// tables (the server's startup preflight).
 	OwnsAuditTables func(ctx context.Context, q Querier) (bool, error)
@@ -239,7 +243,7 @@ func Run(ctx context.Context, d Deps) Report {
 		add(d.checkQueue(ctx)...)
 		add(d.checkSensors(ctx)...)
 		add(d.checkAutomations(ctx))
-		add(d.checkAuditChain(ctx), d.checkLeakedClearFields(ctx))
+		add(d.checkAuditChain(ctx), d.checkLeakedClearFields(ctx), d.checkOutboundConnections(ctx))
 	}
 
 	for _, c := range r.Checks {

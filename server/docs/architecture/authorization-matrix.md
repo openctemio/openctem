@@ -44,7 +44,7 @@ contributes — derive the exact strings from `AllPermissions()`.
 | AI Triage | 2 | `ai:runs:read`, `ai:work:assign` |
 | CTEM (RFC-004/005) | 12 | `ctem_cycles:*`, `attacker_profiles:*`, `business_services:*`, `compensating_controls:*`, `priority_rules:*`, `verification_checklists:*` |
 
-> **Compensating controls.** An effective control lowers the priority and SLA of every finding on the assets it covers, so `ctem:compensating_controls:write` (create, update, delete, record a test, link assets or findings) is held by owners, admins and roles granted it explicitly (the program-lead template); the built-in Member role reads controls only (migration `002950`). Every write is audited (High; findings links Medium).
+> **Compensating controls.** An effective control lowers the risk score of every asset it covers (and, until the organization's end date under the old rule, finding priority and SLA), so `ctem:compensating_controls:write` (create, update, delete, record a test, link assets or findings) is held by owners, admins and roles granted it explicitly (the program-lead template); the built-in Member role reads controls only (migration `002950`). Every write is audited (High; findings links Medium).
 | **Total** | **166** | |
 
 > There is **no `projects` module**. OpenCTEM has no `projects:*` permissions and
@@ -64,6 +64,10 @@ Team roles are used for team management operations:
 | `viewer` | 1 | Team viewer - read-only access |
 
 ### Editing a custom role
+
+A custom role cannot take the name of a built-in role, in English or
+Vietnamese, whatever the letter case (`ROLE_NAME_RESERVED`), nor its key. A role
+that already has such a name keeps it and can still be edited.
 
 `PUT /api/v1/roles/{id}` is held to the delegation ceiling on **both** sides:
 
@@ -260,7 +264,7 @@ every time, never off.
 - `PUT /api/v1/scim-tokens/group-mappings`
 - `DELETE /api/v1/organization/members/{id}/mfa`, `POST .../offboard`, `POST .../erase`
 - `DELETE /api/v1/me/account`
-- `POST /api/v1/credentials/{id}/reveal`, `POST /api/v1/findings/{id}/evidence-items/{item_id}/reveal`, `POST /api/v1/pentest/campaigns/{id}/secrets/{secret_id}/reveal`
+- `POST /api/v1/credentials/{id}/reveal`, `POST /api/v1/findings/{id}/evidence-items/{item_id}/reveal`, `POST /api/v1/findings/{id}/hidden-text/reveal`, `POST /api/v1/pentest/campaigns/{id}/secrets/{secret_id}/reveal`
 - `POST /api/v1/api-keys`, `POST /api/v1/service-accounts/{id}/api-keys`, `POST /api/v1/scim-tokens`, `POST /api/v1/scim-tokens/{id}/rotate`
 - `POST`/`PATCH`/`DELETE /api/v1/organization/trusts…`, `POST .../trusts/{trust_id}/approve`, `POST /api/v1/organization/support-access/grants`
 
@@ -417,6 +421,7 @@ and SBOM import write it.
 | `POST /api/v1/findings/bulk/assign` | `findings:bulk_update` **and** `findings:assign` |
 | `POST /api/v1/findings/{id}/approvals` (false-positive or accepted-risk request) | `findings:write` or `findings:request`, the finding in the caller's data scope; decided at once (`single_person`) only when the organization's false-positive or risk acceptance level allows it **and** the caller holds `findings:approve` and does not own the asset; bulk, group, import and automation paths never decide alone |
 | `GET /api/v1/findings/{id}/decision-reviews/` (open review flags) | `findings:read`, the finding in the caller's data scope (404 otherwise) |
+| `GET /api/v1/findings/{id}/closure-proposal/` (the close waiting on one finding) | `findings:read`, the finding in the caller's data scope (404 otherwise); deciding it takes `findings:verify` |
 | `GET /api/v1/findings/{id}/kept-open/` (who keeps the finding open) | `findings:read`, the finding in the caller's data scope (404 otherwise) |
 | `DELETE /api/v1/findings/{id}/kept-open/` (take the choice back) | `findings:verify`, the finding in the caller's data scope (404 otherwise) |
 | `POST /api/v1/findings/{id}/decision-reviews/keep` (keep a decision under review) | `findings:approve`, the finding in the caller's data scope (404 otherwise); never a delegated credential or an AI agent; not the asker of a decision a second person approved |
@@ -850,6 +855,7 @@ the billing page in the UI.
 | `GET /api/v1/findings/{id}/evidence-items` | `findings:read` + data scope (404 outside it) |
 | `PATCH /api/v1/findings/{id}/evidence-items/{item_id}`, `PUT /api/v1/findings/{id}/evidence-items/order` | `findings:write` + data scope (404 outside it) + the item must belong to that finding; a pentest finding also passes the campaign's evidence-write rule; audited |
 | `POST /api/v1/findings/{id}/evidence-items/{item_id}/reveal` | `findings:evidence:reveal` + data scope + per-user rate limit + **step-up** (API keys cannot); audited |
+| `POST /api/v1/findings/{id}/hidden-text/reveal` | the same, for a value in the written text of a pentest, bug bounty or red team finding; a pentest finding also needs access to its campaign |
 | `GET/PUT /api/v1/organization/settings/evidence` | owner/admin; PUT audited |
 
 > **Evidence secrets are reveal-only.** Reads return the tool's proof with
@@ -2955,13 +2961,13 @@ deliberately.
 7. **`user_roles` is the RBAC role set; the team role comes from the system role IDs only.**
    Permissions are resolved only from `user_roles`, which holds exactly the roles
    an administrator granted (custom roles, several roles, or none).
-   The **team role** (owner/admin/member/fix_lead/fixer/viewer) is what the token's `role` claim
+   The **team role** (owner/admin/member/remediation_lead/remediator/viewer) is what the token's `role` claim
    and `admin` flag, `IsOwner`/`RequireOwner`/`RequireAdmin`, and
    `RequireTeamAdmin/Owner` all read. It is computed by the view
    `v_user_effective_role` (migration `000245`), one row per membership:
    - the highest of the **system roles** the user holds, matched by role
-     id (`…0001` owner > `…0002` admin > `…0003` member > `…0012` fix lead >
-     `…0011` fixer > `…0004` viewer);
+     id (`…0001` owner > `…0002` admin > `…0003` member > `…0012` Remediation lead >
+     `…0011` Remediator > `…0004` viewer);
    - a user holding no system role gets the membership label
      (`tenant_members.role`, derived by `MembershipRoleForRoleIDs`), **capped at
      `member`**: an `owner`/`admin` label without the matching system role
@@ -3096,7 +3102,7 @@ member's role, an invitation, a directory group mapping), and Remediator may be 
 role SSO or a verified domain gives newcomers. Nobody holds them until then:
 existing members, invitations and defaults do not change.
 
-| | Remediator (`fixer`) | Remediation lead (`fix_lead`) |
+| | Remediator (`remediator`) | Remediation lead (`remediation_lead`) |
 |---|---|---|
 | Reads, in their data scope | findings, assets, components, vulnerabilities, remediation tasks, SLA | same |
 | Does | comments, starts and claims their own fix (`findings:fix_apply`), asks for a decision (`findings:request`) | same, plus assigns findings (`findings:assign`) and plans tasks (`findings:remediation:write`) |
@@ -3113,7 +3119,7 @@ existing members, invitations and defaults do not change.
   `PATCH /findings/{id}/status` for two moves of the caller's own finding,
   `confirmed` → `in_progress` and `in_progress` → `fix_applied` (with a note).
   The transition engine refuses every other target.
-- An assignee must already be able to open the finding, so a fix lead cannot
+- An assignee must already be able to open the finding, so a remediation lead cannot
   widen what anyone sees.
 
 `TestFixerRoles_AreBounded` pins both permission lists.
@@ -3164,7 +3170,7 @@ gate reads the role a person holds, never the permission check they pass.
 ## Role templates
 
 The built-in roles (`permission.SystemRoles`) are deliberately few: **owner,
-admin, member, fix lead, fixer and viewer**. Every other role is a custom role
+admin, member, remediation lead, remediator and viewer**. Every other role is a custom role
 of the organization, usually created from a **role template**
 (`permission.RoleTemplates`, `GET /api/v1/roles/templates`, `team:roles:read`;
 design: RFC-095). A template is a starting point and grants nothing. Creating
@@ -3196,8 +3202,8 @@ the slug of a built-in role):
 | `bounty-triager`, `threat-intel-analyst`, `detection-engineer` | `security-analyst` |
 | `validation-lead` | `validation-engineer` |
 | `ci-integrator`, `sensor-operator` | built-in `viewer` |
-| `remediation-owner` | built-in `fixer` |
-| `remediation-lead` | built-in `fix_lead` |
+| `remediation-owner` | built-in `remediator` |
+| `remediation-lead` | built-in `remediation_lead` |
 
 Roles and teams made from a retired template keep it and its permissions, and a
 team that carries one can still save its access. Starting something new from one

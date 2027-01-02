@@ -42,6 +42,7 @@ export function CharterOutcome({
   const notMeasurable = evaluation.not_measurable ?? 0
   const rate = evaluation.completion_rate
   const onCycle = measuredOnCycleScope(evaluation)
+  const noAssets = evaluation.measured_on === 'no_assets'
 
   return (
     // A plain section, not a Card: MetricStrip draws its own frame and the
@@ -58,12 +59,14 @@ export function CharterOutcome({
           )}
         </p>
         <p className="text-sm font-medium" data-testid="outcome-measured-on">
-          {onCycle
-            ? t('scoping.outcome.measuredOnCycle', 'Measured on the assets of this cycle')
-            : t('scoping.outcome.measuredOn', 'Measured on the whole organization')}
+          {noAssets
+            ? t('scoping.outcome.noAssets', 'The cycle has no assets')
+            : onCycle
+              ? t('scoping.outcome.measuredOnCycle', 'Measured on the assets of this cycle')
+              : t('scoping.outcome.measuredOn', 'Measured on the whole organization')}
         </p>
       </div>
-      {scopeNarrower && !onCycle && (
+      {scopeNarrower && !onCycle && !noAssets && (
         <Alert data-testid="outcome-scope-warning">
           <TriangleAlert aria-hidden />
           <AlertTitle>

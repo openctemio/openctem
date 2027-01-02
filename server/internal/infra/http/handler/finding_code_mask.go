@@ -2,22 +2,82 @@ package handler
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/openctemio/ctis/v2"
 
 	"github.com/openctemio/openctem/server/internal/app/codeview"
 	evidencedom "github.com/openctemio/openctem/server/pkg/domain/evidence"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
+	"github.com/openctemio/openctem/server/pkg/safetext"
 )
 
 // A finding's code is read through codeview: credentials are masked, and code
 // beside a leaked secret is masked as strictly as the secret itself. The stored
 // text stays as it is, so these return copies.
 
+// readableWords is what a scanner says about a finding (its message, its advice)
+// as a reader may see it: the same redactor as tickets, notices and models.
+func readableWords(s string) string { return safetext.RedactSecrets(s) }
+
+func readableWordList(list []string) []string {
+	out := slices.Clone(list)
+	for i := range out {
+		out[i] = readableWords(out[i])
+	}
+	return out
+}
+
+// readableFields is the same for the texts in a map of a scanner's own fields.
+// m is not changed.
+func readableFields(m map[string]any) map[string]any {
+	if m == nil {
+		return nil
+	}
+	out := make(map[string]any, len(m))
+	for k, v := range m {
+		out[k] = readableField(k, v)
+	}
+	return out
+}
+
+func readableField(name string, v any) any {
+	switch x := v.(type) {
+	case string:
+		return readableExtra(name, x)
+	case []string:
+		out := slices.Clone(x)
+		for i := range out {
+			out[i] = readableExtra(name, out[i])
+		}
+		return out
+	case []any:
+		out := slices.Clone(x)
+		for i := range out {
+			out[i] = readableField(name, out[i])
+		}
+		return out
+	case map[string]any:
+		return readableFields(x)
+	}
+	return v
+}
+
+// readableExtra is one text of a scanner's own field; the name of the field can
+// say that its value is a secret.
+func readableExtra(name, s string) string {
+	label := name + ": "
+	if seen, ok := strings.CutPrefix(readableWords(label+s), label); ok {
+		return seen
+	}
+	return readableWords(s)
+}
+
 func readableLocations(code codeview.Reader, ls []vulnerability.FindingLocation) []vulnerability.FindingLocation {
 	out := slices.Clone(ls)
 	for i := range out {
 		out[i] = code.Location(out[i])
+		out[i].Message = readableWords(out[i].Message)
 	}
 	return out
 }
@@ -25,10 +85,12 @@ func readableLocations(code codeview.Reader, ls []vulnerability.FindingLocation)
 func readableStacks(code codeview.Reader, sts []vulnerability.StackTrace) []vulnerability.StackTrace {
 	out := slices.Clone(sts)
 	for i := range out {
+		out[i].Message = readableWords(out[i].Message)
 		out[i].Frames = slices.Clone(out[i].Frames)
 		for k, fr := range out[i].Frames {
 			if fr.Location != nil {
 				l := code.Location(*fr.Location)
+				l.Message = readableWords(l.Message)
 				out[i].Frames[k].Location = &l
 			}
 		}
@@ -39,6 +101,7 @@ func readableStacks(code codeview.Reader, sts []vulnerability.StackTrace) []vuln
 func readableAttachments(code codeview.Reader, as []vulnerability.Attachment) []vulnerability.Attachment {
 	out := slices.Clone(as)
 	for i := range out {
+		out[i].Description = readableWords(out[i].Description)
 		out[i].Regions = readableLocations(code, out[i].Regions)
 	}
 	return out

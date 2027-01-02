@@ -163,6 +163,21 @@ func (s *Service) Summaries(ctx context.Context, tenantID shared.ID) ([]SummaryV
 	return out, nil
 }
 
+// TenantLister reads every grant of a tenant's sensors in one query.
+type TenantLister interface {
+	ListByTenant(ctx context.Context, tenantID shared.ID) (map[shared.ID]*sensordom.Grant, error)
+}
+
+// ByTenant returns the grants of the tenant's sensors by sensor id (empty
+// when the repository cannot list).
+func (s *Service) ByTenant(ctx context.Context, tenantID shared.ID) (map[shared.ID]*sensordom.Grant, error) {
+	l, ok := s.repo.(TenantLister)
+	if !ok {
+		return map[shared.ID]*sensordom.Grant{}, nil
+	}
+	return l.ListByTenant(ctx, tenantID)
+}
+
 // UpdateInput is the full new grant (every dimension is replaced). Profile,
 // when set, rebuilds every dimension from that profile first (keeping the
 // trust level unless TrustLevel is set); the other fields are then ignored.

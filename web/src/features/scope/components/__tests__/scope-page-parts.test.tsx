@@ -530,3 +530,14 @@ describe('Entry tier ceilings follow governance', () => {
     expect(screen.queryByTestId('scope-tier-per-scan-note')).not.toBeInTheDocument()
   })
 })
+
+describe('removing an entry', () => {
+  const tEn = (_k: string, fallback?: string) => fallback ?? ''
+
+  it('says adding it back needs approval only where approvals are on', async () => {
+    const { removeEntryText } = await import('../scope-entries-table')
+    expect(removeEntryText(tEn, true)).toContain('Adding it back needs approval.')
+    expect(removeEntryText(tEn, false)).not.toContain('approval')
+    expect(removeEntryText(tEn, false)).toContain('scans stop reaching')
+  })
+})

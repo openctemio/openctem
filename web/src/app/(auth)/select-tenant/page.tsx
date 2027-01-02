@@ -27,6 +27,7 @@ import { formatDateTime } from '@/lib/app-locale'
 import { signOutOrSay } from '@/lib/sign-out'
 import { useCanCreateOrganization } from '@/features/auth/hooks/use-can-create-organization'
 import { useTranslation } from '@/context/i18n-provider'
+import { roleName } from '@/lib/role-key'
 
 // Show the search input only when the user has more than this many teams.
 // Below this threshold scanning visually is faster than typing.
@@ -300,7 +301,7 @@ export default function SelectTenantPage() {
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="text-body truncate font-medium">{tenant.name}</span>
                   <span className="text-cap text-muted-foreground truncate">
-                    {t(`org.role.${tenant.role}`, tenant.role)}
+                    {roleName(t, tenant.role)}
                     {isLast && `, ${t('auth.selectTenant.lastOpened', 'opened last')}`}
                   </span>
                 </span>

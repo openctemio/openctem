@@ -12,7 +12,9 @@ describe('ToneChip (research/266)', () => {
     const el = screen.getByText('Public').closest('[data-slot="tone-chip"]') as HTMLElement
     expect(el.dataset.tone).toBe(tone)
     expect(el.dataset.value).toBe('public')
-    for (const c of TONE_CLASS[tone].split(' ')) expect(el.className).toContain(c)
+    // A row chip is filled, not framed: the tone's edge class gives way to no edge.
+    for (const c of TONE_CLASS[tone].split(' ').filter((c) => !c.startsWith('border-')))
+      expect(el.className).toContain(c)
     // The icon is decorative; the word names the value.
     expect(el.querySelector('svg')).toHaveAttribute('aria-hidden')
     expect(el.title).toBe('hint')

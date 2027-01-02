@@ -103,6 +103,7 @@ func newGroupScopeHarness(t *testing.T) *gsHarness {
 	actionsSvc := finding.NewFindingActionsService(findingRepo, accessRepo, nil, assetRepo, nil, ds.db, log)
 	h.actions = actionsSvc
 	vulnSvc.SetFixApplierCheck(actionsSvc.FixAppliers)
+	actionsSvc.SetConfirmerNames(vulnSvc.ConfirmerNames)
 	actionsSvc.SetDataScope(enforcer)
 
 	remediationSvc := appremediation.NewGroupService(postgres.NewFindingRemediationKeyRepository(db), vulnSvc, nil, log)

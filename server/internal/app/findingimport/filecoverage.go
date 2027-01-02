@@ -414,11 +414,14 @@ func (s *Service) applyFileOutcomes(ctx context.Context, req Request, repo fileC
 			byID[it.ID] = it
 			ids = append(ids, it.ID)
 		}
-		toClose, propose, keep := s.closureDecider().Split(ctx, req.TenantID, ids, vulnerability.ClosureMethodCoveredScan)
-		c.Kept[ingestreceipt.KeptGuard] += len(keep)
 		ts := scopes[k.tool]
-		if k.reason == ingestreceipt.ClosedNotInScan && ts != nil && len(toClose) > 0 &&
-			ingest.DefaultBlindingGuard().Holds(len(ids), ts.open) {
+		guarded := k.reason == ingestreceipt.ClosedNotInScan && ts != nil && ingest.DefaultBlindingGuard().Holds(len(ids), ts.open)
+		// What another tool still sees stays open.
+		rest, _ := ingest.WithoutWhatOtherToolsSee(ctx, s.repo, s.logger, req.TenantID, k.tool, ids, !guarded)
+		c.Kept[ingestreceipt.KeptGuard] += len(ids) - len(rest)
+		toClose, propose, keep := s.closureDecider().Split(ctx, req.TenantID, rest, vulnerability.ClosureMethodCoveredScan)
+		c.Kept[ingestreceipt.KeptGuard] += len(keep)
+		if guarded && len(toClose) > 0 {
 			// A held run closes nothing; a person decides in Ready to close.
 			propose = append(propose, toClose...)
 			toClose = nil
@@ -458,6 +461,7 @@ func (s *Service) applyFileOutcomes(ctx context.Context, req Request, repo fileC
 		if err != nil {
 			s.logger.Warn("finding import: file coverage resolve", "tenant_id", req.TenantID.String(), "error", err)
 		}
+		ingest.MarkToolStopped(ctx, s.repo, s.logger, req.TenantID, k.tool, closed)
 		// A finding someone changed meanwhile (or a failed write) stays open.
 		c.Kept[ingestreceipt.KeptGuard] += len(toClose) - len(closed)
 		c.Closed[k.reason] += len(closed)

@@ -42,7 +42,7 @@ var (
 	// ErrTooMany: the person reached the daily limit.
 	ErrTooMany = errors.New("too many requests to join; try again tomorrow")
 	// ErrInvalidRole: people never join as administrators by domain.
-	ErrInvalidRole = fmt.Errorf("%w: role must be viewer, fixer or member", shared.ErrValidation)
+	ErrInvalidRole = fmt.Errorf("%w: role must be viewer, remediator or member", shared.ErrValidation)
 )
 
 // ValidRole reports whether role may be granted by a join request.

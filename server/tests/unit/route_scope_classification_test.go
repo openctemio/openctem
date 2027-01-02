@@ -185,8 +185,9 @@ var dataSurfaceRegistry = map[string]dataSurface{
 	"/api/v1/scoping":               {classPartial, "asset, crown-jewel and business-unit asset counts follow the caller's scope; service and unit totals count only those visible to the reader (research/233 D4); configuration totals (boundary, profiles, threat models, cycles) are organization-wide counts with no ids"},
 
 	// --- scoped ------------------------------------------------------------------
-	"/api/v1/assets":                                            {classScoped, "route guard on /assets/{id}/**, list, stats and facets scoped (RFC-042 F10)"},
-	"/api/v1/findings":                                          {classScoped, "route guard on /findings/{id}/**, lists and bulk paths scoped"},
+	"/api/v1/assets":   {classScoped, "route guard on /assets/{id}/**, list, stats and facets scoped (RFC-042 F10)"},
+	"/api/v1/findings": {classScoped, "route guard on /findings/{id}/**, lists and bulk paths scoped"},
+	"GET /api/v1/findings/{id}/closure-proposal":                {classScoped, "the finding is read first (404 out of scope); the proposal under the same eligibility and data scope as the list and the decision; no count of anything else"},
 	"GET /api/v1/findings/{id}/identity":                        {classScoped, "route guard on the finding plus the GET /findings/{id} check; merged duplicates and their tools listed only when in the caller's scope (no count of the others); names only, never a key or value"},
 	"GET /api/v1/findings/{id}/view":                            {classScoped, "route guard on the finding; the finding is read first and a refusal ends the view; every other part is answered by its own endpoint through the router with the caller's credentials (RFC-136)"},
 	"GET /api/v1/findings/sources/retirements":                  {classScoped, "organization-wide: the service refuses a caller whose data scope is narrowed (FULL_DATA_ACCESS_REQUIRED), tenant-pinned (docs/architecture/source-retirement.md)"},
@@ -212,6 +213,10 @@ var dataSurfaceRegistry = map[string]dataSurface{
 	"GET /api/v1/findings/compliance/benchmarks/{key}/assets":   {classScoped, "check states filtered by the caller's data scope (ResolveStrict, fail closed) on their asset; tenant-pinned"},
 	"GET /api/v1/findings/{id}/sightings":                       {classScoped, "datascope.AssertFinding first (404 out of scope); the finding's sources, tenant-pinned joins; sensor shown with sensors:read only"},
 	"POST /api/v1/findings/$":                                   {classScoped, "asset_id through AssertAssetRef (tenant + caller scope), branch bound to the asset (research 21b C1)"},
+	"GET /api/v1/compliance/frameworks/{id}/controls":           {classScoped, "open mapped-finding counts filtered by the caller's data scope (ResolveStrict, fail closed), left out without findings:read and compliance:mappings:read"},
+	"GET /api/v1/compliance/controls/{id}":                      {classScoped, "open mapped-finding counts filtered by the caller's data scope (ResolveStrict, fail closed), left out without findings:read and compliance:mappings:read"},
+	"GET /api/v1/compliance/assessments":                        {classScoped, "open mapped-finding counts filtered by the caller's data scope (ResolveStrict, fail closed), left out without findings:read and compliance:mappings:read"},
+	"POST /api/v1/compliance/controls/{id}/assess":              {classScoped, "open mapped-finding counts filtered by the caller's data scope (ResolveStrict, fail closed), left out without findings:read and compliance:mappings:read"},
 	"/api/v1/compliance/findings":                               {classScoped, "route guard on /compliance/findings/{id}/**"},
 	"/api/v1/verification-checklists":                           {classScoped, "route guard on the finding id"},
 	"/api/v1/comments":                                          {classScoped, "comment resolved to its finding, finding scope applies"},

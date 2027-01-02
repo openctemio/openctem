@@ -8,6 +8,7 @@
  */
 
 import useSWR from 'swr'
+import type { SensorPosition } from '@/lib/api/sensor-types'
 import { adminFetch, adminFetcher } from '@console/lib/admin-api/client'
 
 export interface SharedFleetSensor {
@@ -22,6 +23,8 @@ export interface SharedFleetSensor {
   max_jobs: number
   last_seen_at?: string
   created_at: string
+  /** Where it stands; absent: not known. */
+  position?: SensorPosition
 }
 
 export interface SharedQueueLane {
@@ -120,5 +123,17 @@ export function actOnSharedSensor(
   return adminFetch<void>(`/shared-sensors/${encodeURIComponent(id)}/${ACTION_PATH[action]}`, {
     method: 'POST',
     body: proof,
+  })
+}
+
+/** Say where a shared sensor stands (super admin, reason, fresh code). */
+export function setSharedSensorPosition(
+  id: string,
+  position: SensorPosition,
+  proof: { reason: string; totp_code?: string }
+) {
+  return adminFetch<void>(`/shared-sensors/${encodeURIComponent(id)}/position`, {
+    method: 'POST',
+    body: { ...proof, position },
   })
 }

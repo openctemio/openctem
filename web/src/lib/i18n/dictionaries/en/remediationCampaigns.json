@@ -70,6 +70,7 @@
   "remediationCampaigns.detail.taskList": "Tasks of this campaign",
   "remediationCampaigns.detail.taskMenu": "Actions for {task}",
   "remediationCampaigns.detail.tasks": "Tasks ({count})",
+  "remediationCampaigns.detail.tasksError": "the campaign's tasks",
   "remediationCampaigns.detail.tasksLine.one": "1 task: {live} open, {done} done",
   "remediationCampaigns.detail.tasksLine.other": "{count, plural, one {# task} other {# tasks}}: {live} open, {done} done",
   "remediationCampaigns.detail.team": "Team",

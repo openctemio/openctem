@@ -264,7 +264,9 @@ func TestCTEMCycleHandler_CloseRefusedWhenCoverageCheckFails(t *testing.T) {
 	if s := status(); s != "closed" {
 		t.Fatalf("status after override = %s", s)
 	}
-	if len(audit.events) != 1 || audit.events[0].Action != auditdom.ActionCTEMCycleCloseOverridden ||
+	// The override is recorded before the close, then the close itself.
+	if len(audit.events) != 2 || audit.events[0].Action != auditdom.ActionCTEMCycleCloseOverridden ||
+		audit.events[1].Action != auditdom.ActionCTEMCycleClosed ||
 		audit.events[0].ResourceID != cycleID || audit.events[0].Metadata["reason"] != "coverage store is down; evidence reviewed by hand" ||
 		audit.actx[0].TenantID != tenantID {
 		t.Fatalf("audit = %+v %+v", audit.events, audit.actx)

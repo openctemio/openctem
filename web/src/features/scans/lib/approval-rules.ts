@@ -9,6 +9,7 @@ import type {
   ScanApprovalRule,
   Weekday,
 } from '@/lib/api/scan-approval-hooks'
+import { roleName } from '@/lib/role-key'
 
 type T = (key: string, fallback?: string, vars?: Record<string, string | number>) => string
 
@@ -151,11 +152,7 @@ export function conditionLabel(
       })
     case 'requester_roles':
       return t('scans.ruleEditor.chip.requesterRoles', 'Requested by: {value}', {
-        value: list(
-          (c.requester_roles ?? []).map((r) =>
-            names[r] ? names[r] : t(`scans.ruleEditor.role.${r}`, r)
-          )
-        ),
+        value: list((c.requester_roles ?? []).map((r) => names[r] || roleName(t, r))),
       })
     case 'requester_group_ids':
       return t('scans.ruleEditor.chip.requesterGroups', 'Requester in: {value}', {

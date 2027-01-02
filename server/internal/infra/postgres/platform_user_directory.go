@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/openctemio/openctem/server/pkg/domain/rolekey"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/user"
 )
@@ -350,7 +351,7 @@ func (d *PlatformUserDirectory) memberships(ctx context.Context, id shared.ID) (
 	var out []PlatformUserMembership
 	for rows.Next() {
 		var m PlatformUserMembership
-		if err := rows.Scan(&m.TenantID, &m.TenantName, &m.TenantSlug, &m.Role, &m.Status, &m.JoinedAt); err != nil {
+		if err := rows.Scan(&m.TenantID, &m.TenantName, &m.TenantSlug, rolekey.Into(&m.Role), &m.Status, &m.JoinedAt); err != nil {
 			return nil, err
 		}
 		out = append(out, m)

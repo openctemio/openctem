@@ -51,14 +51,14 @@ describe('slaCountdown', () => {
 describe('SlaDueChip', () => {
   const wrap = (ui: React.ReactNode) => render(<TooltipProvider>{ui}</TooltipProvider>)
 
-  it('one line: the countdown as a pill in the state colour, the state in its name, the KEV reason', () => {
+  it('one line: the countdown in the state colour, the state in its name, the KEV reason', () => {
     const soon = new Date(Date.now() + 5 * 3_600_000 + 60_000).toISOString()
     const { container } = wrap(<SlaDueChip status="warning" deadline={soon} kevCapped />)
     const pill = container.querySelector('[data-slot="sla-countdown"]') as HTMLElement
     expect(pill.textContent).toMatch(
       /findings\.sla\.warning\|Warning: .*findings\.slaDue\.leftHours\|findings\.slaDue\.leftHours/
     )
-    expect(pill.className).toContain('border')
+    expect(pill.className).toContain('text-warning')
     expect(pill.getAttribute('title')).toContain('Warning')
     // No second line: no stacked column, no visible "KEV cap" word.
     const chip = container.querySelector('[data-slot="sla-due-chip"]') as HTMLElement
@@ -78,17 +78,17 @@ describe('SlaDueChip', () => {
     expect(container.querySelector('[data-slot="sla-kev-capped"]')).toBeNull()
   })
 
-  it('on track is plain text, not a pill; a passed deadline reads as late at once', () => {
+  it('on track is secondary text with no box; a passed deadline reads as late at once', () => {
     const later = new Date(Date.now() + 9 * 86_400_000 + 60_000).toISOString()
     const { container, unmount } = wrap(<SlaDueChip status="on_track" deadline={later} />)
     const plain = container.querySelector('[data-slot="sla-countdown"]') as HTMLElement
     expect(plain.textContent).toContain('findings.slaDue.leftDays')
-    expect(plain.className).not.toContain('border')
+    expect(plain.className).not.toMatch(/(^|\s)(border|bg-)(\s|$)/)
     unmount()
     const past = new Date(Date.now() - 2 * 86_400_000 - 60_000).toISOString()
     const late = wrap(<SlaDueChip status="on_track" deadline={past} />)
     const pill = late.container.querySelector('[data-slot="sla-countdown"]') as HTMLElement
-    expect(pill.className).toContain('text-destructive')
+    expect(pill.className).toContain('bg-tone-danger-bg')
   })
 
   it('never ends in an ellipsis: the whole text shows and a count above 999 reads 999+', () => {

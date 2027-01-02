@@ -16,6 +16,7 @@ import (
 	"github.com/lib/pq"
 	"github.com/openctemio/ctis/v2"
 
+	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/internal/app/ingest"
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
 	"github.com/openctemio/openctem/server/pkg/domain/asset"
@@ -36,6 +37,7 @@ type v2Rig struct {
 	proc    *ingest.V2JobProcessor
 	// newProc is the job processor of a server that just started.
 	newProc func() *ingest.V2JobProcessor
+	audit   *flakyAuditQueue
 }
 
 type v2Tenant struct {
@@ -86,10 +88,14 @@ func newV2RigRepos(t *testing.T, guard ingest.BlindingGuard, repos *v2RigRepos, 
 	// Receipts are on in production; a covered run's receipt decides what it
 	// did not report.
 	svc.SetReceiptRecorder(postgres.NewIngestReceiptRepository(db))
+	// Audit entries are queued, as in production.
+	queue := &flakyAuditQueue{DurableJobRepository: postgres.NewDurableJobRepository(db)}
+	svc.SetAuditService(auditapp.NewAuditService(postgres.NewAuditRepository(db), log))
+	svc.SetAuditQueue(queue)
 	if configure != nil {
 		configure(svc, db)
 	}
-	r := &v2Rig{t: t, svc: svc, db: sqldb, reports: postgres.NewIngestReportRepository(db), jobs: postgres.NewIngestJobRepository(db)}
+	r := &v2Rig{t: t, svc: svc, db: sqldb, reports: postgres.NewIngestReportRepository(db), jobs: postgres.NewIngestJobRepository(db), audit: queue}
 	r.newProc = func() *ingest.V2JobProcessor {
 		return ingest.NewV2JobProcessor(svc, r.reports, r.jobs, protov2.DefaultLimits(), guard, log)
 	}

@@ -494,6 +494,21 @@ type UploadRepository interface {
 	// not finished (pending or processing) and returns the public error
 	// code of each that failed for good.
 	SourceState(ctx context.Context, tenantID shared.ID, kind Kind, sourceRef string) (pending int, dead []string, err error)
+	// Unfinished lists, in one query, the jobs of kind that are pending or
+	// processing for any of the sources, each scoped to its own tenant.
+	Unfinished(ctx context.Context, kind Kind, sources []SourceKey) ([]Unfinished, error)
+}
+
+// SourceKey names one source of upload jobs in one organization.
+type SourceKey struct {
+	TenantID  shared.ID
+	SourceRef string
+}
+
+// Unfinished is an upload job that is still pending or processing.
+type Unfinished struct {
+	Source SourceKey
+	ID     shared.ID
 }
 
 // V2Repository is the protocol v2 side of the ingest queue (RFC-026). It is

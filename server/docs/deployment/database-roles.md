@@ -203,12 +203,14 @@ must choose.
 
 | Job | Statements | Limit |
 |---|---|---|
+| End of the notice period of compensating controls | queue the open findings of one organization | 15 min |
 | EPSS and KEV sync | full-feed upsert (temp table, chunked KEV upserts), prune, catalog propagation | 15 min / 5 min |
 | Finding priority | EPSS/KEV intel enqueue, per-tenant reconcile enqueue, finding EPSS refresh batches | 15 min / 5 min |
 | Dashboard facts | dirty-queue processing, full run steps, day-partition upkeep | 5 min / 15 min |
 | Dashboard daily snapshot | one organization's open findings of the day | 2 min |
 | CVE feed import | corpus chunk apply, bundle finish | 15 min |
 | Software match | version vulnerability replace, invalidation after a feed delta | 5 min |
+| Handwritten finding texts | which texts changed since their check | 5 min |
 | Vulnerability events | corpus baseline, KEV and EPSS state sync, retention delete | 15 min / 5 min |
 | Retention | audit chain prefix prune, finding evidence deletes, CI run token clearing, attachment orphan marking, web evidence deletes, sensor result purge, ingest report expiry | 5 min |
 | Ingest | asset batch upserts, finding batch create and enrich, package writer, ingest payload clearing | 5 min |

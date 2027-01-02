@@ -241,6 +241,88 @@ func TestRuleChange_Sensor(t *testing.T) {
 	}
 }
 
+// repoRules is the tool block of a scan whose rules are files of the scanned
+// repository: their digest, or an empty one when it is not known.
+func repoRules(digest string) *ctis.Tool {
+	t := toolWith("1.0.0", "")
+	t.Content = []ctis.ToolContent{{Name: "repository-rules", SHA256: digest}}
+	return t
+}
+
+// Rules read from the repository are only the same rules when both scans name
+// the same digest of them. A scan that cannot say which it ran closes nothing.
+var repositoryRules = []struct {
+	name                      string
+	first, second             *ctis.Tool
+	status, observation, note string
+}{
+	{"same digest", repoRules(rulesA), repoRules(rulesA), "resolved", "present", ""},
+	{"other digest", repoRules(rulesA), repoRules(rulesB), "new", "stale", "rules_changed"},
+	{"not known on both", repoRules(""), repoRules(""), "new", "stale", "rules_unknown"},
+	{"not known now", repoRules(rulesA), repoRules(""), "new", "stale", "rules_unknown"},
+	{"not known at the last sighting", repoRules(""), repoRules(rulesA), "new", "stale", "rules_unknown"},
+}
+
+func TestRuleChange_RepositoryRules_CI(t *testing.T) {
+	kept := ciFinding("Path traversal", "go.path", "high", ctis.FindingTypeVulnerability, "file.go", 9)
+	gone := ciFinding("SQL injection", "go.sqli", "high", ctis.FindingTypeVulnerability, "db.go", 7)
+	for _, branch := range []string{"main", "release/1.x"} {
+		for _, tc := range repositoryRules {
+			t.Run(branch+"/"+tc.name, func(t *testing.T) {
+				r := newCIRuleRig(t)
+				if branch != "main" {
+					r.scan(t, "main", tc.first, kept, gone)
+					r.scan(t, branch, tc.first, kept, gone)
+					protect(t, r.db, r.tenant, branch)
+					r.scan(t, "main", tc.first, kept)
+				} else {
+					r.scan(t, branch, tc.first, kept, gone)
+				}
+				r.scan(t, branch, tc.second, kept)
+				r.scan(t, branch, tc.second, kept)
+				assertKeptFor(t, r.db, r.tenant, "go.sqli", tc.status, tc.observation, tc.note)
+			})
+		}
+	}
+}
+
+func TestRuleChange_RepositoryRules_Sensor(t *testing.T) {
+	for _, tc := range repositoryRules {
+		t.Run(tc.name, func(t *testing.T) {
+			rr := newRepoRun(t)
+			sensorScan(rr, "main", tc.first, "a", "gone")
+			sensorScan(rr, "main", tc.second, "a")
+			sensorScan(rr, "main", tc.second, "a")
+			assertKeptFor(t, rr.r.db, rr.tn.tenant, "gone", tc.status, tc.observation, tc.note)
+		})
+	}
+}
+
+// A scan that cannot name its repository rules closes nothing, also when the
+// last sighting sent no tool block.
+func TestRuleChange_RepositoryRules_LastSightingWithoutToolBlock(t *testing.T) {
+	t.Run("ci", func(t *testing.T) {
+		kept := ciFinding("Path traversal", "go.path", "high", ctis.FindingTypeVulnerability, "file.go", 9)
+		gone := ciFinding("SQL injection", "go.sqli", "high", ctis.FindingTypeVulnerability, "db.go", 7)
+		r := newCIRuleRig(t)
+		r.scan(t, "main", toolWith("1.0.0", rulesA), kept, gone)
+		if _, err := r.db.ExecContext(t.Context(), lastSightings[1].ci, r.tenant.String()); err != nil {
+			t.Fatal(err)
+		}
+		r.scan(t, "main", repoRules(""), kept)
+		assertKeptFor(t, r.db, r.tenant, "go.sqli", "new", "stale", "rules_unknown")
+	})
+	t.Run("sensor", func(t *testing.T) {
+		rr := newRepoRun(t)
+		sensorScan(rr, "main", toolWith("1.0.0", rulesA), "a", "gone")
+		if _, err := rr.r.db.ExecContext(t.Context(), lastSightings[1].sensor, rr.tn.tenant.String()); err != nil {
+			t.Fatal(err)
+		}
+		sensorScan(rr, "main", repoRules(""), "a")
+		assertKeptFor(t, rr.r.db, rr.tn.tenant, "gone", "new", "stale", "rules_unknown")
+	})
+}
+
 // Dependencies are found by an advisory database, not by rules: another
 // scanner version closes a fixed one as before.
 func TestRuleChange_DependencyClosesAsBefore(t *testing.T) {

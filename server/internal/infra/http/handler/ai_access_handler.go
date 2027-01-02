@@ -17,6 +17,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/aiaccess"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
+	"github.com/openctemio/openctem/server/pkg/domain/rolekey"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
@@ -161,6 +162,16 @@ type AIAccessRole struct {
 	System bool `json:"is_system"`
 }
 
+// toAIAccessRole gives a built-in role its shown key. An organization's own
+// role keeps the slug it has, whatever that is.
+func toAIAccessRole(held aiaccess.Role) AIAccessRole {
+	slug := held.Slug
+	if held.System {
+		slug = rolekey.Shown(slug)
+	}
+	return AIAccessRole{ID: held.ID.String(), Name: held.Name, Slug: slug, System: held.System}
+}
+
 // AIAccessList is a page of the list.
 type AIAccessList struct {
 	Data    []AIAccessEntry `json:"data"`
@@ -245,7 +256,7 @@ func (h *AIAccessHandler) List(w http.ResponseWriter, r *http.Request) {
 		if e.Subject.Kind == aiaccess.KindPerson {
 			it.CanGiveFindings = &e.GivesFindings
 			for _, held := range e.Roles {
-				it.Roles = append(it.Roles, AIAccessRole{ID: held.ID.String(), Name: held.Name, Slug: held.Slug, System: held.System})
+				it.Roles = append(it.Roles, toAIAccessRole(held))
 			}
 		}
 		out.Data = append(out.Data, it)

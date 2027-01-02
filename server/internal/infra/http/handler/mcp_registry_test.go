@@ -29,7 +29,8 @@ var mcpWriteToolAllowlist = map[string]string{
 	"add_finding_comment": "findings:comment; OAuth person only; exact text confirmed in the web page; " +
 		"hidden characters rejected; client visibility needs lead or reviewer; runs at once with mcp:work, except for the client; " +
 		"up to 50 in one call, each checked and answered as a single one, never to the client and never where the person is asked",
-	"report_fix": "findings:fix_apply; OAuth person only; 1 to 200 findings, in progress, the person's own (BulkFixApplied checks assignee, group, owner); " +
+	"report_fix": "findings:fix_apply; OAuth person only; 1 to 200 findings, in progress and the person's own (BulkFixApplied checks assignee, group, owner), " +
+		"or confirmed or in progress in an open remediation task of theirs; a new finding is never reported or confirmed; " +
 		"always confirmed in the web page, and only while it is as shown; " +
 		"never closes: fix_applied stays open until verified; the person is told; hidden characters rejected",
 	"save_tasks": "findings:remediation:write and findings:read, through the task service of the task routes (data scope, owner rule, history); " +

@@ -14,6 +14,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/audit"
+	"github.com/openctemio/openctem/server/pkg/domain/rolekey"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/verifieddomain"
 )
@@ -47,22 +48,22 @@ type DomainSignupPolicyResponse struct {
 	Effective bool `json:"effective"`
 	// JoinPolicy: off, approval or auto.
 	JoinPolicy string `json:"join_policy"`
-	// JoinRole: viewer, fixer (Remediator) or member.
-	JoinRole           string `json:"join_role"`
-	Discoverable       bool   `json:"discoverable"`
-	SSORequired        bool   `json:"sso_required"`
-	BlockNewWorkspaces bool   `json:"block_new_workspaces"`
-	IncludeSubdomains  bool   `json:"include_subdomains"`
+	// JoinRole: viewer, remediator or member.
+	JoinRole           rolekey.Key `json:"join_role" swaggertype:"string"`
+	Discoverable       bool        `json:"discoverable"`
+	SSORequired        bool        `json:"sso_required"`
+	BlockNewWorkspaces bool        `json:"block_new_workspaces"`
+	IncludeSubdomains  bool        `json:"include_subdomains"`
 }
 
 // UpdateDomainSignupPolicyRequest changes a domain's sign-up policy.
 type UpdateDomainSignupPolicyRequest struct {
-	JoinPolicy         string `json:"join_policy"`
-	JoinRole           string `json:"join_role"`
-	Discoverable       bool   `json:"discoverable"`
-	SSORequired        bool   `json:"sso_required"`
-	BlockNewWorkspaces bool   `json:"block_new_workspaces"`
-	IncludeSubdomains  bool   `json:"include_subdomains"`
+	JoinPolicy         string      `json:"join_policy"`
+	JoinRole           rolekey.Key `json:"join_role" swaggertype:"string"`
+	Discoverable       bool        `json:"discoverable"`
+	SSORequired        bool        `json:"sso_required"`
+	BlockNewWorkspaces bool        `json:"block_new_workspaces"`
+	IncludeSubdomains  bool        `json:"include_subdomains"`
 }
 
 func toDomainSignupPolicyResponse(vd *verifieddomain.VerifiedDomain) DomainSignupPolicyResponse {
@@ -70,7 +71,7 @@ func toDomainSignupPolicyResponse(vd *verifieddomain.VerifiedDomain) DomainSignu
 	return DomainSignupPolicyResponse{
 		ID: vd.ID().String(), Domain: vd.Domain(), Status: string(vd.Status()), Purpose: string(vd.Purpose()),
 		Effective:  vd.AdmitsSSO() && !vd.ClaimConflict(),
-		JoinPolicy: string(p.Join), JoinRole: p.JoinRole, Discoverable: p.Discoverable,
+		JoinPolicy: string(p.Join), JoinRole: rolekey.Key(p.JoinRole), Discoverable: p.Discoverable,
 		SSORequired: p.SSORequired, BlockNewWorkspaces: p.BlockNewWorkspaces, IncludeSubdomains: p.IncludeSubdomains,
 	}
 }
@@ -139,7 +140,7 @@ func (h *TenantHandler) UpdateDomainSignupPolicy(w http.ResponseWriter, r *http.
 		return
 	}
 	p := verifieddomain.SignupPolicy{
-		Join: verifieddomain.JoinPolicy(strings.TrimSpace(req.JoinPolicy)), JoinRole: strings.TrimSpace(req.JoinRole),
+		Join: verifieddomain.JoinPolicy(strings.TrimSpace(req.JoinPolicy)), JoinRole: strings.TrimSpace(string(req.JoinRole)),
 		Discoverable: req.Discoverable, SSORequired: req.SSORequired,
 		BlockNewWorkspaces: req.BlockNewWorkspaces, IncludeSubdomains: req.IncludeSubdomains,
 	}
@@ -156,7 +157,7 @@ func (h *TenantHandler) UpdateDomainSignupPolicy(w http.ResponseWriter, r *http.
 		apierror.BadRequest("Only a verified single sign-on domain of this organization has a sign-up policy").WriteJSON(w)
 		return
 	case errors.Is(err, shared.ErrValidation):
-		apierror.BadRequest("join_policy must be off, approval or auto and join_role viewer, fixer or member").WriteJSON(w)
+		apierror.BadRequest("join_policy must be off, approval or auto and join_role viewer, remediator or member").WriteJSON(w)
 		return
 	default:
 		h.logger.Error("change domain sign-up policy", "error", err)
@@ -166,7 +167,7 @@ func (h *TenantHandler) UpdateDomainSignupPolicy(w http.ResponseWriter, r *http.
 	logOrgSSOEvent(r.Context(), h.domainAudit, h.logger, r,
 		domainAuditEvent(audit.ActionSSOVerifiedDomainSignupPolicyChanged, vd,
 			"Sign-up policy of domain '"+vd.Domain()+"' changed").
-			WithMetadata("join_policy", string(p.Join)).WithMetadata("join_role", p.JoinRole).
+			WithMetadata("join_policy", string(p.Join)).WithMetadata("join_role", rolekey.Shown(p.JoinRole)).
 			WithMetadata("discoverable", p.Discoverable).WithMetadata("sso_required", p.SSORequired).
 			WithMetadata("block_new_workspaces", p.BlockNewWorkspaces).
 			WithMetadata("include_subdomains", p.IncludeSubdomains).

@@ -19,6 +19,12 @@ through the `/api/v1/state-history/*` endpoints.
 | Exposure changes | `/exposure-changes` | every `exposure_changed` / `internet_exposure_changed` | same |
 | Shadow IT | `/shadow-it` | `appeared` rows of assets currently in scope `shadow` | derived (asset scope) |
 
+A change of the status by a person writes `status_changed` (field `status`, old and new value) for every asset it changes,
+the same for one asset and for many (`POST /assets/{id}/activate|deactivate|archive`, `POST /assets/bulk/status`): who did it,
+the reason if they gave one, and `via` when an AI agent or an API key did it. The entry is written in the same statement as the
+change (`AssetRepository.BulkUpdateStatus`), so neither exists without the other
+([spec](../specs/asset-status-history.md)).
+
 All five share one parameter set: `from`/`to` (or legacy `since`), `limit`/
 `offset` with a real `total`, and `internet_facing=true|false` (asset is
 currently `is_internet_accessible` or exposure `public`). Each row carries the

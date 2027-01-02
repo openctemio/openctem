@@ -2,6 +2,7 @@ package evidence
 
 import (
 	"encoding/base64"
+	"maps"
 	"net/url"
 	"regexp"
 	"slices"
@@ -130,6 +131,12 @@ type masker struct {
 	byValue map[string]string
 	counts  map[string]int
 	secrets []Secret
+	// all lifts the bound on matches per text (MaskTexts).
+	all bool
+	// taken are placeholders the text already holds: never handed out again.
+	taken map[string]bool
+	// mark, when set, names the value itself in its placeholder (MaskTexts).
+	mark func(value string) string
 }
 
 func newMasker() *masker {
@@ -146,8 +153,15 @@ func (m *masker) add(kind, value string) {
 		return
 	}
 	kind = cleanKind(kind)
+	if m.mark != nil {
+		kind = cleanKind(kind + MarkSeparator + m.mark(value))
+	}
 	m.counts[kind]++
 	p := placeholderPrefix + kind + "#" + strconv.Itoa(m.counts[kind]) + "»"
+	for m.taken[p] {
+		m.counts[kind]++
+		p = placeholderPrefix + kind + "#" + strconv.Itoa(m.counts[kind]) + "»"
+	}
 	m.byValue[value] = p
 	if len(m.secrets) < MaxSecretsPerItem {
 		m.secrets = append(m.secrets, Secret{Placeholder: p, Kind: kind, Value: value})
@@ -461,9 +475,10 @@ func (m *masker) collectURL(raw string) {
 			m.add("password", p)
 		}
 	}
-	for name, vals := range u.Query() {
+	q := u.Query()
+	for _, name := range slices.Sorted(maps.Keys(q)) { // in order: the numbers stay the same
 		if sensitiveParam.MatchString(name) {
-			for _, v := range vals {
+			for _, v := range q[name] {
 				m.add(kindToken, v)
 				m.add(kindToken, url.QueryEscape(v))
 			}
@@ -486,9 +501,9 @@ func (m *masker) collectForm(body string, hs []Header) {
 	if err != nil {
 		return
 	}
-	for name, vs := range vals {
+	for _, name := range slices.Sorted(maps.Keys(vals)) {
 		if sensitiveParam.MatchString(name) {
-			for _, v := range vs {
+			for _, v := range vals[name] {
 				m.add("password", v)
 				m.add("password", url.QueryEscape(v))
 			}
@@ -515,6 +530,14 @@ func forms(v string) []string {
 	return []string{v}
 }
 
+// atMost bounds the matches read from one text.
+func (m *masker) atMost(n int) int {
+	if m.all {
+		return -1
+	}
+	return n
+}
+
 // collectText finds the secrets in a text. The shared finder decides; the rules
 // here add the forms it does not know. A find of theirs inside one of its values
 // is only a piece of that secret (a link in a password) and does not count.
@@ -536,29 +559,29 @@ func (m *masker) collectText(s string, code bool) {
 		m.add(kind, s[from:to])
 	}
 	for _, p := range shapePatterns {
-		for _, g := range p.re.FindAllStringIndex(s, 50) {
+		for _, g := range p.re.FindAllStringIndex(s, m.atMost(50)) {
 			add(p.kind, g[0], g[1])
 		}
 	}
-	for _, g := range bearerPattern.FindAllStringSubmatchIndex(s, 50) {
+	for _, g := range bearerPattern.FindAllStringSubmatchIndex(s, m.atMost(50)) {
 		add(kindAuthorization, g[4], g[5])
 	}
-	for _, g := range jsonPair.FindAllStringSubmatchIndex(s, 200) {
+	for _, g := range jsonPair.FindAllStringSubmatchIndex(s, m.atMost(200)) {
 		if name := s[g[2]:g[3]]; sensitiveParam.MatchString(name) || sensitiveHeaderPattern.MatchString(name) {
 			add(kindToken, g[4], g[5])
 		}
 	}
-	for _, g := range assignPair.FindAllStringSubmatchIndex(s, 200) {
+	for _, g := range assignPair.FindAllStringSubmatchIndex(s, m.atMost(200)) {
 		if sensitiveParam.MatchString(s[g[2]:g[3]]) {
 			add(kindToken, g[8], g[9])
 		}
 	}
-	for _, u := range urlInText.FindAllString(s, 50) {
+	for _, u := range urlInText.FindAllString(s, m.atMost(50)) {
 		m.collectURL(u)
 	}
 	m.addParts(s, parts)
 	if code {
-		for _, g := range cookieInCode.FindAllStringSubmatch(s, 50) {
+		for _, g := range cookieInCode.FindAllStringSubmatch(s, m.atMost(50)) {
 			m.collectHeaders([]Header{{Name: g[1], Value: g[2]}})
 		}
 	}
@@ -575,8 +598,8 @@ func (m *masker) collectText(s string, code bool) {
 }
 
 // replacer replaces every collected value (longest first, so a value that
-// contains another is replaced whole).
-func (m *masker) replacer() *strings.Replacer {
+// contains another is replaced whole). The texts in keep stay as they are.
+func (m *masker) replacer(keep ...string) *strings.Replacer {
 	vals := make([]string, 0, len(m.byValue))
 	for v := range m.byValue {
 		if len(v) >= minSecretLen {
@@ -591,6 +614,9 @@ func (m *masker) replacer() *strings.Replacer {
 	})
 	// A bounded capacity hint; the replacer still gets every value.
 	pairs := make([]string, 0, replacerCapacityHint)
+	for _, k := range keep {
+		pairs = append(pairs, k, k)
+	}
 	for _, v := range vals {
 		pairs = append(pairs, v, m.byValue[v])
 	}

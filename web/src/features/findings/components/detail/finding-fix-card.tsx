@@ -19,7 +19,9 @@ import { SafeExternalLink } from '@/components/safe-external-link'
 import { SeverityBadge } from '@/features/shared/components/severity-badge'
 import type { Severity } from '@/features/shared/types'
 import type { FindingDetail, FindingFixPlan, FindingFixPlanItem } from '../../types'
+import { HUMAN_SOURCES } from '../../lib/finding-detail'
 import { fixGuidance, type FixCommand } from '../../lib/fix-guidance'
+import { HiddenTextValues } from './finding-evidence-items'
 import { buildRepositoryCodeUrl } from '../../lib/repository-url'
 
 function CodeBlock({ cmd }: { cmd: FixCommand }) {
@@ -402,6 +404,9 @@ export function FindingFixCard({
       body = (
         <>
           {g.text && <ScannerText text={g.text} preview={compact} />}
+          {!compact && g.text && HUMAN_SOURCES.has(finding.source) && (
+            <HiddenTextValues findingId={finding.id} text={g.text} />
+          )}
           {!compact && g.fixCode && (
             <div className="mt-3">
               <CodeBlock

@@ -2,6 +2,7 @@
 
 import { useDocsHref } from '@/context/brand-provider'
 import { useMemo, useState, type ReactNode } from 'react'
+import Link from '@/components/link'
 import type { ColumnDef } from '@tanstack/react-table'
 import { Info } from 'lucide-react'
 import { Main } from '@/components/layout'
@@ -220,8 +221,17 @@ function HostSections({ s, o }: { s: AdminSystem; o?: AdminOperations }) {
     if (!sv.configured)
       return { tone: 'muted', label: t('admin.system.notConfigured', 'Not configured') }
     if (sv.ok) return { tone: 'success', label: t('admin.system.ok', 'OK') }
+    if (sv.code === 'missing_files')
+      return {
+        tone: 'warning',
+        label: t(
+          'admin.system.code.missing_files',
+          '{count, plural, one {Files of # pack missing} other {Files of # packs missing}}',
+          { count: sv.detail ?? 0 }
+        ),
+      }
     return {
-      tone: 'destructive',
+      tone: sv.name === 'content_packs' ? 'warning' : 'destructive',
       label: t(`admin.system.code.${sv.code ?? 'unreachable'}`, sv.code ?? 'unreachable'),
     }
   }
@@ -285,6 +295,20 @@ function HostSections({ s, o }: { s: AdminSystem; o?: AdminOperations }) {
                 </Row>
               )
             })}
+            {s.outbound && s.outbound.state !== 'ok' && (
+              <Row label={t('admin.system.outbound', 'Outbound connections')}>
+                <Link href="/system/outbound-connections">
+                  <TonePill
+                    tone="destructive"
+                    label={
+                      s.outbound.held_classes?.length
+                        ? t('admin.system.outboundHeld', 'On hold')
+                        : t('admin.system.outboundUnusable', 'Cannot be used')
+                    }
+                  />
+                </Link>
+              </Row>
+            )}
           </dl>
         </Section>
 

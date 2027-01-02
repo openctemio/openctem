@@ -82,7 +82,7 @@ var Registry = []Definition{
 		UserFacing: true,
 		Permission: "findings:read",
 		MCP:        []string{"list_findings", "get_finding", "finding_stats", "list_active_cves", "explain_finding_priority", "list_finding_transitions", "list_remediation_groups", "my_work", "get_status", "report_fix", "withdraw_request", "update_findings", "undo_change", "request_retest", "mark_duplicate", "request_severity"},
-		Jobs:       []string{"ApprovalExpirationController", "AIWorkerRunSweepController", "SourceRetirementController", "ApprovalMaterialChangeController", "VEXRequestNoticeController", "VEXRequestCleanupController", "ApprovalDigestController", "WorkEmailController", "FindingPriorityController", "FindingPriorityReconcileController", "PriorityAuditRetentionController", "EvidenceRetentionController", "AttachmentRetentionController", "AttachmentScanController", "ReportFileMigrationController", "ScannerOutputRetentionController", "RiskSnapshotController", "IngestWorkerController", "IngestReceiptRetentionController", "IngestQueueRetentionController", "JobRecoveryController", "RetestScheduler", "ThreatIntelRefreshController", "KEVRefreshController", "VulnMatchController", "VulnFeedImportController", "FeedRelayController", "VEXStatementExpiryController", "StoredFindingScreenController"},
+		Jobs:       []string{"ApprovalExpirationController", "AIWorkerRunSweepController", "SourceRetirementController", "ApprovalMaterialChangeController", "VEXRequestNoticeController", "VEXRequestCleanupController", "ApprovalDigestController", "WorkEmailController", "FindingPriorityController", "FindingPriorityReconcileController", "IdleToolClosureController", "PriorityAuditRetentionController", "EvidenceRetentionController", "FindingTextChecksController", "AttachmentRetentionController", "AttachmentScanController", "ReportFileMigrationController", "ScannerOutputRetentionController", "RiskSnapshotController", "IngestWorkerController", "IngestReceiptRetentionController", "IngestQueueRetentionController", "JobRecoveryController", "RetestScheduler", "ThreatIntelRefreshController", "KEVRefreshController", "VulnMatchController", "VulnFeedImportController", "FeedRelayController", "VEXStatementExpiryController", "StoredFindingScreenController"},
 	},
 	{
 		ID: ModuleScans, Slug: "scans", Name: "Scans",
@@ -106,7 +106,7 @@ var Registry = []Definition{
 		},
 		Routes: []string{"/api/v1/attack-surface", "/api/v1/easm", "/api/v1/assets/{id}/web-evidence"},
 		MCP:    []string{"get_exposure_chains"},
-		Jobs:   []string{"CertMonitorController", "CertificateExpiryController", "DomainExpiryController", "EASMDNSController", "EASMLookalikeController", "PageMonitorController", "EASMNetworkSeedController", "EASMAddressAutoAddController", "EASMWeeklyDigestController", "EASMPostureController", "GraphEnrichmentController", "ScopeJoinController"},
+		Jobs:   []string{"CertMonitorController", "CertificateExpiryController", "DomainExpiryController", "EASMDNSController", "EASMLookalikeController", "PageMonitorController", "EASMNetworkSeedController", "EASMAddressAutoAddController", "EASMWeeklyDigestController", "SurfaceChangeDaysController", "EASMPostureController", "GraphEnrichmentController", "ScopeJoinController"},
 	},
 	{
 		ID: ModuleScopeConfig, Slug: "scope-config", Name: "Scope Config",
@@ -119,7 +119,7 @@ var Registry = []Definition{
 			{ModuleID: ModuleAssets, Type: DependencyHard, Reason: "scope rules select assets"},
 		},
 		Routes: []string{"/api/v1/scope", "/api/v1/programs"},
-		Jobs:   []string{"ProgramAssignmentController", "ProgramFeedController", "ProgramSyncController"},
+		Jobs:   []string{"ProgramAssignmentController", "ProgramFeedController", "ProgramSyncController", "ScopeLetterExpiryNoticeController"},
 	},
 	{
 		ID: ModuleBusinessServices, Slug: "business-services", Name: "Business Services",
@@ -314,7 +314,7 @@ var Registry = []Definition{
 		Core:       true,
 		UserFacing: true,
 		Permission: "settings:sla:read",
-		Jobs:       []string{"SLAEscalationController"},
+		Jobs:       []string{"SLAEscalationController", "ControlLoweringController"},
 	},
 	{
 		ID: ModulePriorityRules, Slug: "priority-rules", Name: "Priority Rules",
@@ -463,7 +463,7 @@ var Registry = []Definition{
 		Category:    "settings", DisplayOrder: 61, Release: ReleaseStatusReleased,
 		Core:       true,
 		Permission: "sensors:read",
-		Jobs:       []string{"SensorHealthController", "SensorLegacyKeysController", "SensorEventRetentionController", "HeartbeatHistoryRetentionController", "ProxyPoolReachNoticeController"},
+		Jobs:       []string{"SensorHealthController", "SensorLegacyKeysController", "SensorEventRetentionController", "HeartbeatHistoryRetentionController", "ProxyPoolReachNoticeController", "SensorPauseExpiryController"},
 	},
 	{
 		ID: ModuleTeam, Slug: "team", Name: "Team",
@@ -482,7 +482,7 @@ var Registry = []Definition{
 		Category:    "settings", DisplayOrder: 63, Release: ReleaseStatusReleased,
 		Core:       true,
 		Permission: "team:groups:read",
-		Jobs:       []string{"ScopeReconciliationController", "ScopeAttestationController", "ScopeEffectsController", "ScopePendingController"},
+		Jobs:       []string{"ScopeReconciliationController", "ScopeAttestationController", "ScopeEffectsController", "ScopePendingController", "ScanApprovalHoldController"},
 	},
 	{
 		ID: ModuleRoles, Slug: "roles", Name: "Roles",

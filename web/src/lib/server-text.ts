@@ -29,6 +29,7 @@ import { formatAbsoluteTime } from '@/lib/format-metric'
 import { toDisplayText } from '@/lib/untrusted-text'
 import { capabilityLabel } from '@/lib/capability-label'
 import { permissionName } from '@/lib/permissions/permission-name'
+import { roleName } from '@/lib/role-key'
 
 export type TranslateVars = Record<string, string | number>
 export type Translate = (key: string, fallback?: string, vars?: TranslateVars) => string
@@ -78,7 +79,7 @@ function valueText(
   if (name === 'capability') return capabilityLabel(raw, t, toDisplayText(raw, MAX_VALUE_CHARS))
   if (name === 'severity' || name.endsWith('_severity'))
     return t(`severity.${raw.toLowerCase()}`, toDisplayText(raw, MAX_VALUE_CHARS))
-  if (name === 'role') return t(`org.role.${raw}`, toDisplayText(raw, MAX_VALUE_CHARS))
+  if (name === 'role') return roleName(t, raw, toDisplayText(raw, MAX_VALUE_CHARS))
   if (name === 'permission') return permissionName(raw, t)
   if (name === 'finding_status' || name.endsWith('_finding_status'))
     return t(`findings.status.${raw}`, toDisplayText(raw, MAX_VALUE_CHARS))

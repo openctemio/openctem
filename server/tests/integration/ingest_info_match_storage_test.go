@@ -153,7 +153,8 @@ func (g *infoMatchRig) sendAssets(j infoMatchJob, assets []ctis.Asset, findings 
 		Assets:   assets,
 		// The ingest changes the report it is given.
 		Findings: append([]ctis.Finding(nil), findings...)}
-	return g.svc.Ingest(context.Background(), agt, ingest.Input{Report: rep, ReportID: j.report,
+	// A report that runs again does so in the same queue job.
+	return g.svc.Ingest(ingest.WithQueueJob(context.Background(), j.report), agt, ingest.Input{Report: rep, ReportID: j.report,
 		Options: ingest.Options{Binding: ingest.Binding{Kind: ingest.BindingCommand, CommandID: &cmd, StepRunID: &step,
 			Targets: []string{infoMatchOrigin}, Tool: "nuclei"}}})
 }

@@ -34,8 +34,9 @@ import {
 import { getErrorMessage } from '@/lib/api/error-handler'
 
 import { saveScimGroupMappings, useScimGroupMappings } from '../api/use-scim-tokens'
+import { roleName } from '@/lib/role-key'
 
-export const GROUP_ROLES = ['admin', 'member', 'fix_lead', 'fixer', 'viewer'] as const
+export const GROUP_ROLES = ['admin', 'member', 'remediation_lead', 'remediator', 'viewer'] as const
 export type GroupRole = (typeof GROUP_ROLES)[number]
 
 interface Row {
@@ -160,7 +161,7 @@ export function ScimGroupRoles({ isOwner }: { isOwner: boolean }) {
                   <SelectContent>
                     {GROUP_ROLES.map((role) => (
                       <SelectItem key={role} value={role} disabled={role === 'admin' && !isOwner}>
-                        {t(`org.role.${role}`)}
+                        {roleName(t, role)}
                       </SelectItem>
                     ))}
                   </SelectContent>

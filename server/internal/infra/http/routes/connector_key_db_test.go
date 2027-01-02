@@ -39,12 +39,12 @@ type designatedConnector struct {
 	sensors  *postgres.SensorRepository
 	tenantID shared.ID
 	sensorID shared.ID
-	several  bool
+	closed   bool
 }
 
 func (d *designatedConnector) Sensor(ctx context.Context, tenantID shared.ID) (*sensordom.Sensor, error) {
-	if d.several {
-		return nil, &bundledconnector.ErrUnavailable{Reason: bundledconnector.ReasonSeveralOrganizations}
+	if d.closed {
+		return nil, &bundledconnector.ErrUnavailable{Reason: bundledconnector.ReasonNotOffered}
 	}
 	if !tenantID.Equals(d.tenantID) {
 		return nil, &bundledconnector.ErrUnavailable{Reason: bundledconnector.ReasonNotInstalled}
@@ -53,7 +53,7 @@ func (d *designatedConnector) Sensor(ctx context.Context, tenantID shared.ID) (*
 }
 
 func (d *designatedConnector) IsBundled(_ context.Context, tenantID, sensorID shared.ID) bool {
-	return !d.several && tenantID.Equals(d.tenantID) && sensorID.Equals(d.sensorID)
+	return !d.closed && tenantID.Equals(d.tenantID) && sensorID.Equals(d.sensorID)
 }
 
 // connectorGrant gives s the connector grant designation writes.
@@ -171,11 +171,29 @@ func TestTaskSecrets_ConnectorKeyOnlyToTheDesignatedConnector(t *testing.T) {
 		t.Fatal("another sensor fetched the designated connector's key")
 	}
 
-	// Several organizations: a second fetch of the same claim gets nothing.
-	des.several = true
+	// A sensor of another organization asking with this job's id is refused,
+	// and its own organization's log says so.
+	otherTenant := h.newTenant()
+	stranger := h.newSensor(otherTenant, "stranger-tenable-sc")
+	stranger.tools = []string{"tenable_sc"}
+	h.verifyTools(stranger)
+	h.connectorGrant(stranger)
+	skey := h.keyBind(stranger, otherTenant)
+	if f := h.fetchSecrets(skey, stranger.id, got[0].ID, epoch, "c1"); f.resp.StatusCode == http.StatusOK {
+		t.Fatal("another organization's sensor fetched the connector key")
+	}
+	var refused int
+	if err := h.db.QueryRowContext(ctx, `SELECT count(*) FROM audit_logs WHERE tenant_id = $1 AND action = 'secret.refused'`,
+		otherTenant).Scan(&refused); err != nil || refused == 0 {
+		t.Fatalf("the refusal is not audited: %d %v", refused, err)
+	}
+
+	// The connector no longer offered: a second fetch of the same claim gets
+	// nothing.
+	des.closed = true
 	again := h.fetchSecrets(pkey, platform.id, got[0].ID, epoch, "c1")
 	if again.resp.StatusCode == http.StatusOK && again.missing("c1") != secretref.MissingNotTrusted {
-		t.Fatalf("several organizations: %d %s", again.resp.StatusCode, again.raw)
+		t.Fatalf("no longer offered: %d %s", again.resp.StatusCode, again.raw)
 	}
 
 	// Audit and logs name refs, never values.

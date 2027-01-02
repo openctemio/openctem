@@ -1,6 +1,6 @@
 {
   "my_queue": "state=open&related_to=me",
   "my_team": "state=open&related_to=my_team",
-  "my_due_soon": "state=open&related_to=me&sla_deadline_lte=P3D",
+  "my_due_soon": "state=open&status_not=fix_applied&related_to=me&sla_deadline_lte=P3D",
   "my_accepted_expiring": "status=accepted&acceptance_expires_at_lte=P30D&related_to=me"
 }

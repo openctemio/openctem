@@ -127,7 +127,16 @@ func (r *AssetCanonicalRepository) Rename(ctx context.Context, tenantID shared.I
 // the asset merge: every reference moves to keep, findings are re-keyed and
 // folded, and the asset is deleted. Both must still be what the caller saw
 // (same names, same type and sub-type, same tenant); false when not.
-func (r *AssetCanonicalRepository) Merge(ctx context.Context, tenantID shared.ID, a, keep CanonicalAsset) (bool, error) {
+func (r *AssetCanonicalRepository) Merge(ctx context.Context, tenantID shared.ID, a, keep CanonicalAsset) (merged bool, err error) {
+	err = retryWriteConflict(ctx, func() (err error) {
+		merged, err = r.mergeOnce(ctx, tenantID, a, keep)
+		return err
+	})
+	return merged, err
+}
+
+// mergeOnce is one run of Merge.
+func (r *AssetCanonicalRepository) mergeOnce(ctx context.Context, tenantID shared.ID, a, keep CanonicalAsset) (bool, error) {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return false, err

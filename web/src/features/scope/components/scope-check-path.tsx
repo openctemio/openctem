@@ -31,7 +31,7 @@ export function ScopeCheckPath({
   const stateLabel: Record<CheckStepState, string> = {
     pass: t('scope.path.state.pass', 'Passed'),
     stop: t('scope.path.state.stop', 'Stopped here'),
-    skip: t('scope.path.state.skip', 'Not reached'),
+    skip: t('scope.path.state.skip', 'Not checked'),
   }
   return (
     <ol className={cn('mt-1 space-y-0.5', className)} data-testid="scope-check-path">

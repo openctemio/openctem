@@ -20,6 +20,7 @@ export type StepReadinessState = ReadinessState | 'skipped'
 /** Stable reason codes of the API (scan.Reason*). */
 export type ReadinessReasonCode =
   | 'sensor_offline'
+  | 'sensor_paused'
   | 'no_sensor_yet'
   | 'ci_only'
   | 'no_tool'

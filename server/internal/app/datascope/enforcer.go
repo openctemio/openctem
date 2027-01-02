@@ -49,6 +49,11 @@ type Caller struct {
 	// inherits its holder's full-data role: full data through a key needs an
 	// explicit full-data key (research doc 15, §5.7), not built yet.
 	APIKey bool
+	// FollowsPerson marks a delegated connection whose rights follow its
+	// person (never an API key). Its data scope is still narrowed by APIKey;
+	// it only counts as the person where the person's own work is concerned:
+	// reporting a fix through a task they hold.
+	FollowsPerson bool
 }
 
 // CallerFunc reads the acting caller from a request context. It is wired at

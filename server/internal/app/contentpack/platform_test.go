@@ -30,7 +30,8 @@ func (m *memPlatformRepo) GetBlob(_ context.Context, d string) (*dom.Blob, error
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if b, ok := m.blobs[d]; ok {
-		return b, nil
+		c := *b
+		return &c, nil
 	}
 	return nil, dom.ErrNotFound
 }
@@ -43,6 +44,39 @@ func (m *memPlatformRepo) CreateBlob(_ context.Context, b *dom.Blob) (bool, erro
 	}
 	m.blobs[b.Digest] = b
 	return true, nil
+}
+
+func (m *memPlatformRepo) MarkBlobMissing(_ context.Context, d, key string, at time.Time) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return markMissing(m.blobs[d], key, at)
+}
+
+func (m *memPlatformRepo) RestoreBlob(_ context.Context, d, oldKey, newKey string) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return restoreMissing(m.blobs[d], oldKey, newKey)
+}
+
+func (m *memPlatformRepo) MissingFiles(_ context.Context, limit int) ([]dom.MissingFile, int, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []dom.MissingFile
+	total := 0
+	for _, b := range m.blobs {
+		if b.MissingSince == nil {
+			continue
+		}
+		if total++; len(out) < limit {
+			out = append(out, dom.MissingFile{Digest: b.Digest, StorageKey: b.StorageKey})
+		}
+	}
+	return out, total, nil
+}
+
+func (m *memPlatformRepo) ClearMissing(ctx context.Context, f dom.MissingFile) error {
+	_, err := m.RestoreBlob(ctx, f.Digest, f.StorageKey, f.StorageKey)
+	return err
 }
 
 func (m *memPlatformRepo) Create(_ context.Context, p *dom.PlatformPack) error {

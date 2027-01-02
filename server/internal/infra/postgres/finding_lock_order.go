@@ -24,7 +24,14 @@ package postgres
 // retryWriteConflict, so a conflict with a writer outside this rule (a
 // trigger, another table) runs it again instead of dropping the write.
 
-import "sort"
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"sort"
+
+	"github.com/lib/pq"
+)
 
 // findingLockOrderSQL is the ORDER BY of findings rows in the global lock
 // order. The column is qualified by the caller's alias when needed.
@@ -41,6 +48,17 @@ func findingLockCTE(from, where string) string {
 			ORDER BY f.` + findingLockOrderSQL + `
 			FOR NO KEY UPDATE OF f
 		)`
+}
+
+// lockFindingRows locks the tenant's findings ids in the global order, until
+// the transaction ends. A transaction that writes several findings one after
+// the other locks them here first, all in one call.
+func lockFindingRows(ctx context.Context, tx *sql.Tx, tenant string, ids []string) error {
+	if _, err := tx.ExecContext(ctx, `SELECT 1 FROM findings WHERE tenant_id = $1 AND id = ANY($2::uuid[]) ORDER BY `+findingLockOrderSQL+` FOR UPDATE`,
+		tenant, pq.Array(ids)); err != nil {
+		return fmt.Errorf("lock findings: %w", err)
+	}
+	return nil
 }
 
 // sortByFingerprint sorts items in the global lock order (stable, so equal

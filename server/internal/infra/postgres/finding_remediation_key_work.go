@@ -51,7 +51,7 @@ func (r *FindingRemediationKeyRepository) ListGroupsWork(ctx context.Context, te
 		       COUNT(*) FILTER (WHERE f.severity = 'high')::int,
 		       COUNT(*) FILTER (WHERE f.severity = 'medium')::int,
 		       COUNT(*) FILTER (WHERE f.severity = 'low')::int,
-		       COUNT(*) FILTER (WHERE f.severity IN ('info', 'none'))::int,
+		       COUNT(*) FILTER (WHERE f.severity NOT IN ('critical', 'high', 'medium', 'low'))::int,
 		       COUNT(*) FILTER (WHERE ` + findingInTaskSQL + `)::int,
 		       COUNT(*) FILTER (WHERE ` + findingHasTicketSQL + `)::int,
 		       COUNT(*) FILTER (WHERE f.status = 'new')::int

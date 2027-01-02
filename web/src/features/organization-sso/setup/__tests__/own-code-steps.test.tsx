@@ -533,6 +533,13 @@ describe('a replacement', () => {
     expect(screen.queryByText(/It is off now/)).toBeNull()
   })
 
+  it('names Remediator, not its key', async () => {
+    await show({
+      kept: { domains: ['example.com'], auto_provision: true, role: 'remediator', on: true },
+    })
+    expect(screen.getByText('Yes, as Remediator')).toBeTruthy()
+  })
+
   it('says that a connection that is off will be turned on', async () => {
     await show({ kept: { domains: [], auto_provision: false, role: 'viewer', on: false } })
     expect(screen.getByText('Any domain')).toBeTruthy()

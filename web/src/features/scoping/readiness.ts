@@ -28,7 +28,26 @@ export interface ReadinessRow {
 
 const SEP = ', '
 
-export function readinessRows(s: ScopingSummary, t: Translate): ReadinessRow[] {
+/** A figure counted over the reader's part only says so. */
+function inPart(s: ScopingSummary, value: string, t: Translate): string {
+  return s.scoped ? t('scoping.part.value', '{value} in your part', { value }) : value
+}
+
+/** What the reader may change. A step they may not do is not offered. */
+export interface ScopingMay {
+  scope: boolean
+  assets: boolean
+  services: boolean
+  owners: boolean
+}
+
+const MAY_ALL: ScopingMay = { scope: true, assets: true, services: true, owners: true }
+
+export function readinessRows(
+  s: ScopingSummary,
+  t: Translate,
+  may: ScopingMay = MAY_ALL
+): ReadinessRow[] {
   const cycle = s.active_cycle
   const active = cycle?.status === 'active'
   const charterWritten = !!cycle && cycle.objectives + cycle.success_criteria > 0
@@ -62,35 +81,45 @@ export function readinessRows(s: ScopingSummary, t: Translate): ReadinessRow[] {
       key: 'crown_jewels',
       label: t('scoping.readiness.crownJewels.label', 'Crown jewels identified'),
       ready: cj.total > 0,
-      value: t('scoping.readiness.assetCount', '{n, plural, one {# asset} other {# assets}}', {
-        n: cj.total,
-      }),
+      value: inPart(
+        s,
+        t('scoping.readiness.assetCount', '{n, plural, one {# asset} other {# assets}}', {
+          n: cj.total,
+        }),
+        t
+      ),
       href: '/crown-jewels',
       action:
         cj.total > 0
           ? t('scoping.readiness.action.review', 'Review')
-          : t('scoping.readiness.action.designate', 'Designate'),
+          : s.scoped || !may.assets
+            ? t('scoping.readiness.action.open', 'Open')
+            : t('scoping.readiness.action.designate', 'Designate'),
     },
     {
       key: 'crown_jewel_owners',
       label: t('scoping.readiness.owners.label', 'Crown jewels have an owner'),
       ready: cj.total > 0 && cj.with_owner >= cj.total,
-      value: of(cj.with_owner, cj.total),
+      value: inPart(s, of(cj.with_owner, cj.total), t),
       href: '/assets?is_crown_jewel=true&has_owner=false',
-      action: t('scoping.readiness.action.assign', 'Assign'),
+      action: may.owners
+        ? t('scoping.readiness.action.assign', 'Assign')
+        : t('scoping.readiness.action.open', 'Open'),
     },
     {
       key: 'services',
       label: t('scoping.readiness.services.label', 'Business services defined'),
       ready: svc.total > 0,
-      value: t(
-        'scoping.readiness.serviceCount',
-        '{n, plural, one {# service} other {# services}}',
-        { n: svc.total }
+      value: inPart(
+        s,
+        t('scoping.readiness.serviceCount', '{n, plural, one {# service} other {# services}}', {
+          n: svc.total,
+        }),
+        t
       ),
       href: '/business-services',
       action:
-        svc.total > 0
+        svc.total > 0 || s.scoped || !may.services
           ? t('scoping.readiness.action.open', 'Open')
           : t('scoping.readiness.action.define', 'Define'),
       module: 'business_services',
@@ -99,21 +128,25 @@ export function readinessRows(s: ScopingSummary, t: Translate): ReadinessRow[] {
       key: 'service_assets',
       label: t('scoping.readiness.serviceAssets.label', 'Services linked to their assets'),
       ready: svc.total > 0 && svc.with_assets >= svc.total,
-      value: of(svc.with_assets, svc.total),
+      value: inPart(s, of(svc.with_assets, svc.total), t),
       href: '/business-services',
-      action: t('scoping.readiness.action.link', 'Link'),
+      action: may.services
+        ? t('scoping.readiness.action.link', 'Link')
+        : t('scoping.readiness.action.open', 'Open'),
       module: 'business_services',
     },
     {
       key: 'business_units',
       label: t('scoping.readiness.businessUnits.label', 'Assets mapped to a business unit'),
       ready: assets.total > 0 && assets.in_business_unit >= assets.total,
-      value: of(assets.in_business_unit, assets.total),
+      value: inPart(s, of(assets.in_business_unit, assets.total), t),
       href: s.business_units.total > 0 ? '/assets' : '/business-units',
       action:
-        s.business_units.total > 0
-          ? t('scoping.readiness.action.map', 'Map')
-          : t('scoping.readiness.action.createUnits', 'Create units'),
+        !may.assets || (s.scoped && s.business_units.total === 0)
+          ? t('scoping.readiness.action.open', 'Open')
+          : s.business_units.total > 0
+            ? t('scoping.readiness.action.map', 'Map')
+            : t('scoping.readiness.action.createUnits', 'Create units'),
       module: 'business_units',
     },
     {
@@ -163,9 +196,11 @@ export function readinessRows(s: ScopingSummary, t: Translate): ReadinessRow[] {
       key: 'threat_models',
       label: t('scoping.readiness.threatModels.label', 'Threat model for each crown jewel'),
       ready: cj.total > 0 && tm.crown_jewels_covered >= cj.total,
-      value: of(tm.crown_jewels_covered, cj.total),
+      value: inPart(s, of(tm.crown_jewels_covered, cj.total), t),
       href: '/threat-model',
-      action: t('scoping.readiness.action.generate', 'Generate'),
+      action: may.assets
+        ? t('scoping.readiness.action.generate', 'Generate')
+        : t('scoping.readiness.action.open', 'Open'),
       module: 'threat_model',
     },
   ]
@@ -195,26 +230,38 @@ export interface ScopingNextStep {
  * The one next step on the Scoping overview, by fixed ranked rules (no AI):
  * the first rule that applies wins, so the same summary always gives the
  * same step. A rule about a module that is off is skipped; starting a cycle
- * needs the permission to create one. Nothing here blocks a scan.
+ * needs the permission to create one. A step the reader may not do is never
+ * offered, and a reader limited to part of the organization is never told to
+ * mark a crown jewel because their part has none. Nothing here blocks a scan.
  */
 export function nextStep(
   s: ScopingSummary,
   t: Translate,
   moduleOn: (module: string) => boolean,
-  canStartCycle: boolean
+  canStartCycle: boolean,
+  may: ScopingMay = MAY_ALL
 ): ScopingNextStep {
   const cj = s.crown_jewels
   const svc = s.business_services
   const cycle = s.active_cycle
-  if (moduleOn('scope_config') && s.boundary.targets === 0) {
+  // True when a rule applies but the reader cannot act on it.
+  let passedOver = false
+  const offer = (allowed: boolean) => {
+    if (!allowed) passedOver = true
+    return allowed
+  }
+  if (moduleOn('scope_config') && s.boundary.targets === 0 && offer(may.scope)) {
     return {
       key: 'scope',
       title: t('scoping.next.scope.title', 'Add what you own'),
-      why: t('scoping.next.scope.why', 'Scans run only on what is in scope.'),
+      why: t(
+        'scoping.next.scope.why',
+        'Add the domains and addresses you own, so scans test them fully.'
+      ),
       action: { label: t('scoping.next.scope.action', 'Add'), href: '/scope' },
     }
   }
-  if (cj.total === 0) {
+  if (cj.total === 0 && !s.scoped && offer(may.assets)) {
     return {
       key: 'crown_jewels',
       title: t('scoping.next.crownJewels.title', 'Mark what matters most'),
@@ -226,7 +273,7 @@ export function nextStep(
     }
   }
   if (moduleOn('ctem_cycles') && cycle?.status !== 'active') {
-    if (cycle) {
+    if (cycle && offer(canStartCycle)) {
       return {
         key: 'cycle',
         title: t('scoping.next.cycleOpen.title', 'Start {name}', { name: cycle.name }),
@@ -234,7 +281,7 @@ export function nextStep(
         action: { label: t('scoping.next.open', 'Open'), href: `/cycles/${cycle.id}` },
       }
     }
-    if (canStartCycle) {
+    if (!cycle && offer(canStartCycle)) {
       return {
         key: 'cycle',
         title: t('scoping.next.cycle.title', 'Start a cycle'),
@@ -243,7 +290,7 @@ export function nextStep(
       }
     }
   }
-  if (moduleOn('business_services') && svc.total > svc.with_assets) {
+  if (moduleOn('business_services') && svc.total > svc.with_assets && offer(may.services)) {
     const n = svc.total - svc.with_assets
     return {
       key: 'service_assets',
@@ -256,7 +303,11 @@ export function nextStep(
       action: { label: t('scoping.next.services.action', 'Link'), href: '/business-services' },
     }
   }
-  if (moduleOn('threat_model') && s.threat_models.crown_jewels_covered < cj.total) {
+  if (
+    moduleOn('threat_model') &&
+    s.threat_models.crown_jewels_covered < cj.total &&
+    offer(may.assets)
+  ) {
     const n = cj.total - s.threat_models.crown_jewels_covered
     return {
       key: 'threats',
@@ -272,7 +323,7 @@ export function nextStep(
       action: { label: t('scoping.next.threats.action', 'Check'), href: '/threat-model' },
     }
   }
-  if (cj.with_owner < cj.total) {
+  if (cj.with_owner < cj.total && offer(may.owners)) {
     const n = cj.total - cj.with_owner
     return {
       key: 'owners',
@@ -288,10 +339,16 @@ export function nextStep(
       },
     }
   }
+  // Nothing to offer is not the same as set up.
+  const partial = !!s.scoped || passedOver
   return {
     key: 'done',
-    title: t('scoping.next.done.title', 'Scoping is set up'),
-    why: t('scoping.next.done.why', 'Follow the cycle to see what it fixes.'),
+    title: partial
+      ? t('scoping.next.nothing.title', 'Nothing needs you')
+      : t('scoping.next.done.title', 'Scoping is set up'),
+    why: s.scoped
+      ? t('scoping.next.nothing.why', 'The figures here cover your part of the organization.')
+      : t('scoping.next.done.why', 'Follow the cycle to see what it fixes.'),
     action:
       cycle && moduleOn('ctem_cycles')
         ? { label: t('scoping.next.open', 'Open'), href: `/cycles/${cycle.id}` }
@@ -315,10 +372,16 @@ export function scopingTiles(
       label: t('scoping.tile.crownJewels', 'Crown jewels'),
       value: s.crown_jewels.total,
       hint: moduleOn('business_services')
-        ? t('scoping.tile.services', '{n, plural, one {# service} other {# services}}', {
-            n: s.business_services.total,
-          })
-        : undefined,
+        ? inPart(
+            s,
+            t('scoping.tile.services', '{n, plural, one {# service} other {# services}}', {
+              n: s.business_services.total,
+            }),
+            t
+          )
+        : s.scoped
+          ? t('scoping.part.hint', 'in your part')
+          : undefined,
       href: '/crown-jewels',
     },
   ]
@@ -361,6 +424,7 @@ export function scopingTiles(
         n: s.threat_models.crown_jewels_covered,
         total: s.crown_jewels.total,
       }),
+      hint: s.scoped ? t('scoping.part.hint', 'in your part') : undefined,
       href: '/threat-model',
     })
   }

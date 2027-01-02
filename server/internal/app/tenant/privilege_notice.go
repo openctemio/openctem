@@ -77,9 +77,8 @@ func actorParam(name string) any {
 // roleMessage is the nested message for an organization role (member.role.<role>);
 // a role the web does not know is member.role.other.
 func roleMessage(role string) *notificationdom.Message {
-	switch role {
-	case "owner", "admin", "member", "viewer", "fixer", "fix_lead":
-		return notificationdom.Msg("member.role." + role)
+	if r, ok := tenantdom.ParseRole(role); ok {
+		return notificationdom.Msg("member.role." + r.String())
 	}
 	return notificationdom.Msg("member.role.other")
 }

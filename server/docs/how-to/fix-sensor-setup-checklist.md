@@ -17,8 +17,9 @@ Design: [RFC-033 §11](../rfcs/RFC-033-sensor-manifest.md) and
   failed that stops the sensor from doing any work). A sensor with a failed
   or warning check is also `degraded`, with the health reason
   `config_check_failed` or `config_check_warning`.
-- **Sensor drawer, Setup & health.** The checklist, worst first: what the
-  sensor saw, why it matters, and a fix.
+- **Sensor drawer, Overview.** The checklist, worst first: what the sensor
+  saw, why it matters, and a fix. It shows at once when a check needs
+  someone; otherwise open "Setup checks" under "About this sensor".
 - **API.** `GET /api/v1/sensors/{id}/config-report` (permission
   `sensors:read`) returns the same data.
 

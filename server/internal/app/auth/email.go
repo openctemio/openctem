@@ -12,6 +12,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/config"
 	"github.com/openctemio/openctem/server/internal/safego"
 	identityproviderdom "github.com/openctemio/openctem/server/pkg/domain/identityprovider"
+	"github.com/openctemio/openctem/server/pkg/domain/scangov"
 	emaildom "github.com/openctemio/openctem/server/pkg/email"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/passwordlink"
@@ -683,6 +684,23 @@ func (s *EmailService) NotifySSOChangePending(ctx context.Context, organizationI
 	s.sendSecurityNotice(ctx, loc, ownerEmail, ownerName, "",
 		emaildom.Text(loc, "notice.ssoPending.subject", orgName),
 		summary+" "+emaildom.Text(loc, "notice.ssoPending.suffix"))
+}
+
+// NotifyScanApprovalHold tells an organization owner when the scan approval
+// mode they chose for orgName applies again, after the platform kept it off.
+func (s *EmailService) NotifyScanApprovalHold(ctx context.Context, ownerEmail, ownerName, orgName string, mode scangov.Mode, until time.Time, last bool) {
+	loc := s.localeForEmail(ctx, ownerEmail, "")
+	subject := "notice.scanApprovalHold.subject"
+	if last {
+		subject = "notice.scanApprovalHold.lastSubject"
+	}
+	message := "notice.scanApprovalHold.on"
+	if mode == scangov.ModeStrict {
+		message = "notice.scanApprovalHold.strict"
+	}
+	day := emaildom.FormatDate(loc, until.UTC())
+	s.sendSecurityNotice(ctx, loc, ownerEmail, ownerName, "",
+		emaildom.Text(loc, subject, orgName, day), emaildom.Text(loc, message, orgName, day))
 }
 
 // NotifySSOConnectionChanged tells an organization owner that a sign-in

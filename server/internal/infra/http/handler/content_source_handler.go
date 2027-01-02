@@ -338,6 +338,8 @@ func (h *ContentSourceHandler) handleError(w http.ResponseWriter, err error) {
 		apierror.NotFound("Rule source").WriteJSON(w)
 	case errors.As(err, &de) && errors.Is(err, shared.ErrForbidden):
 		apierror.New(http.StatusForbidden, apierror.Code(de.Code), de.Message).WriteJSON(w)
+	case errors.Is(err, contentpack.ErrStorageUnavailable):
+		writeStorageUnavailable(w, h.logger, err)
 	default:
 		apierror.WriteServiceError(w, h.logger, err, "")
 	}

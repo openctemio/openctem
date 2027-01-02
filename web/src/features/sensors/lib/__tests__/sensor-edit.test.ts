@@ -43,13 +43,9 @@ describe('sensorEditDraft', () => {
     expect(sensorEditDraft(base)).toEqual({
       name: 'dmz-01',
       description: 'DMZ scanner',
-      enabled: true,
       maxJobs: '5',
       zoneIds: [],
     })
-  })
-  it('a disabled sensor starts not enabled', () => {
-    expect(sensorEditDraft({ ...base, status: 'disabled' }).enabled).toBe(false)
   })
 })
 
@@ -61,12 +57,10 @@ describe('sensorUpdateBody', () => {
     expect(isSensorEditDirty(initial, initial)).toBe(false)
   })
 
-  it('never sends revoked: the switch maps to active / disabled', () => {
-    expect(sensorUpdateBody({ ...initial, enabled: false }, initial)).toEqual({
-      status: 'disabled',
-    })
-    const dis = sensorEditDraft({ ...base, status: 'disabled' })
-    expect(sensorUpdateBody({ ...dis, enabled: true }, dis)).toEqual({ status: 'active' })
+  it('never sends a status: stopping a sensor is Pause or Remove', () => {
+    const sensor = { ...base, status: 'disabled' as const }
+    const disabled = sensorEditDraft(sensor)
+    expect(sensorUpdateBody({ ...disabled, name: 'x' }, disabled)).toEqual({ name: 'x' })
   })
 
   it('never sends tools: the sensor reports them and the grant narrows them', () => {

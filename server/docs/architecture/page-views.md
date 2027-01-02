@@ -27,7 +27,8 @@ and every page has a **request budget** that the e2e gate enforces.
    They include the finding's AI agent runs (`/findings/{id}/ai/runs`), which the AI review on the
    finding page reads, so that panel costs no request of its own. The same holds for the open review flags of the finding's
    decision (`/findings/{id}/decision-reviews`, the "Needs a second look" band), and who keeps
-   it open (`/findings/{id}/kept-open`, the "Kept open" band).
+   it open (`/findings/{id}/kept-open`, the "Kept open" band), and a close waiting for a person
+   (`/findings/{id}/closure-proposal`).
 4. The response is `{"parts": {"<url>": {"status": 200, "body": {...}}}}`, `Cache-Control: private,
    no-store`.
 

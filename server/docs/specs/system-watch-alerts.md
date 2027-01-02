@@ -23,6 +23,8 @@ until a channel accepted it.
   gave a value writes one log line and sends nothing.
 - **R6.** While the memory cannot be read or written, the watch goes on with its own copy.
 - **R7.** A message and a log line hold no address, path or error text of a service.
+- **R8.** Content packs in use whose stored files are gone are told as a warning with their number, never a name or an
+  organization.
 
 ## Acceptance scenarios
 
@@ -69,3 +71,4 @@ None.
 | R3 | `TestWatcherTriesAgainWhenNothingWasDelivered`, `TestWatcherStopsAfterAFailedDelivery`; `internal/app/adminnotice`: `TestChannelsOutcome`; `internal/app/platformalert`: `TestDeliverAdminsReturnsTheOutcome`; `internal/server`: `TestSystemMailerDeliverAdmins`, `TestAdminDelivererWithoutChannels` |
 | R4, R6 | `TestWatcherRemembersAcrossARestart`, `TestWatcherWorksWhileItsMemoryCannotBeStored`; `internal/app/adminnotice`: `TestMemory` |
 | R5, R7 | `TestWatcherTellsWhenACheckStopsBeingReadable`, `TestWatcherLogsACheckThatNeverWorked`, `TestWatcherTellsAboutAStoppedService` |
+| R8 | `TestCollectContentPacks`, `TestWatcherTellsAboutContentPacksWithoutFiles` |

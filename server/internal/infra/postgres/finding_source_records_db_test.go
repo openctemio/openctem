@@ -240,9 +240,9 @@ func TestFindingSourceRecords_MergeCarriesRecords_DB(t *testing.T) {
 	t0 := time.Now().UTC().Add(-time.Hour).Truncate(time.Microsecond)
 	nessus := vulnerability.SourceIdentity{Channel: "upload", Tool: "nessus"}
 	f.upsertSources(f.tenant, nessus, vulnerability.SourceRecordValues{Fingerprint: "fp-keep", ObservedAt: t0.Add(time.Minute), Title: "survivor title"})
-	f.upsertSources(f.tenant, nessus, vulnerability.SourceRecordValues{Fingerprint: "fp-dup", ObservedAt: t0, Title: "old title", Recommendation: "loser recommendation"})
 	f.upsertSources(f.tenant, vulnerability.SourceIdentity{Channel: "connector", Sender: "tenablesc", Tool: "openvas"},
 		sourceValues("fp-dup", "openvas", t0))
+	f.upsertSources(f.tenant, nessus, vulnerability.SourceRecordValues{Fingerprint: "fp-dup", ObservedAt: t0, Title: "old title", Recommendation: "loser recommendation"})
 
 	if err := f.findingRepo().MarkDuplicateOf(f.ctx, f.tenant, loser, survivor, ""); err != nil {
 		t.Fatalf("mark duplicate: %v", err)

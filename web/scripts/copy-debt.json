@@ -117,10 +117,10 @@
     "auditline": 6,
     "failedTo": 2,
     "jargon": 2,
-    "length": 95,
+    "length": 92,
     "notjust": 2,
     "restates": 1,
-    "sentences": 153,
+    "sentences": 149,
     "verifyline": 8,
     "viLength": 3
   },
@@ -201,10 +201,10 @@
   },
   "findings": {
     "auditline": 3,
-    "emdash": 7,
-    "failedTo": 24,
+    "emdash": 6,
+    "failedTo": 23,
     "jargon": 1,
-    "length": 59,
+    "length": 58,
     "please": 4,
     "restates": 5,
     "sentences": 46,
@@ -345,9 +345,8 @@
     "sentences": 3
   },
   "remediationHub": {
-    "auditline": 1,
-    "length": 11,
-    "sentences": 12,
+    "length": 9,
+    "sentences": 11,
     "viLength": 2
   },
   "remediationQuery": {
@@ -405,9 +404,9 @@
     "viLength": 3
   },
   "scoping": {
-    "length": 11,
+    "length": 10,
     "restates": 3,
-    "sentences": 5,
+    "sentences": 4,
     "viLength": 1
   },
   "securityOverview": {
@@ -422,8 +421,8 @@
     "auditline": 8,
     "clauses": 1,
     "jargon": 1,
-    "length": 89,
-    "sentences": 60,
+    "length": 85,
+    "sentences": 57,
     "verifyline": 3,
     "viLength": 2
   },
@@ -455,8 +454,8 @@
     "verifyline": 1
   },
   "tenableSc": {
-    "length": 10,
-    "sentences": 9
+    "length": 8,
+    "sentences": 8
   },
   "threatIntel": {
     "emdash": 2,
@@ -487,9 +486,9 @@
     "sentences": 3
   },
   "validation": {
-    "length": 4,
+    "length": 3,
     "restates": 1,
-    "sentences": 3,
+    "sentences": 2,
     "threedots": 1
   },
   "vulnPage": {

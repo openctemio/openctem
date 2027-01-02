@@ -3,7 +3,8 @@
 /**
  * Empty In scope view: the first run in three steps. Paste what you own,
  * check what it brings into scans (the add dialog counts it), done. Until an
- * entry covers them, found assets are Not decided and get light checks only.
+ * entry covers them, found assets are Not decided: the server's settings say
+ * what scans do with them.
  * Design: server/docs/rfcs/RFC-054-scope-model.md.
  */
 
@@ -26,11 +27,14 @@ export function proofStepText(activeProof: string | undefined, t?: Translate): s
 }
 
 export function ScopeOnboarding({
+  notDecided,
   activeProof,
   canAdd,
   onAdd,
   onExclude,
 }: {
+  /** What found assets get until an entry covers them (`notDecidedText`). */
+  notDecided?: string
   activeProof?: string
   canAdd: boolean
   onAdd: () => void
@@ -73,10 +77,9 @@ export function ScopeOnboarding({
         <div className="space-y-1">
           <h2 className="text-section">{t('scope.onboarding.title', 'Nothing is in scope yet')}</h2>
           <p className="text-sm text-muted-foreground">
-            {t(
-              'scope.onboarding.description',
-              'Until then, found assets are Not decided: light checks only.'
-            )}
+            {t('scope.onboarding.description', 'Until then, found assets are {state}.', {
+              state: notDecided ?? t('scope.check.notDecided', 'Not decided'),
+            })}
           </p>
         </div>
         <ol className="grid gap-4 sm:grid-cols-3">

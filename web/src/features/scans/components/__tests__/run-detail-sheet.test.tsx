@@ -30,6 +30,9 @@ vi.mock('next/dynamic', () => ({
 vi.mock('../run-stage-lanes', () => ({ RunStageLanes: () => null }))
 vi.mock('../run-timeline', () => ({ RunTimeline: () => null }))
 vi.mock('../run-tasks-table', () => ({ RunTasksTable: () => null }))
+vi.mock('../run-scope-decisions', () => ({
+  RunScopeDecisions: () => <div data-testid="why-allowed" />,
+}))
 
 const renderSheet = (runId: string) =>
   render(
@@ -139,5 +142,26 @@ describe('RunDetailSheet: a blocked run says why', () => {
       screen.getByText('Blocked: every target is excluded by your scope rules')
     ).toBeInTheDocument()
     expect(screen.getByText(/vendor list/)).toBeInTheDocument()
+  })
+})
+
+// The record is the organization's scope configuration: only a reader of
+// scope or of programs is offered it (the API enforces the same).
+describe('RunDetailSheet: why this was allowed', () => {
+  beforeEach(() => {
+    getMock.mockReset()
+    canWrite = true
+  })
+
+  it('is shown to a reader of the scope and left out for others', async () => {
+    getMock.mockResolvedValue(apiRun)
+    const { unmount } = renderSheet(apiRun.id)
+    expect(await screen.findByText('Why this was allowed')).toBeInTheDocument()
+    expect(screen.getByTestId('why-allowed')).toBeInTheDocument()
+    unmount()
+    canWrite = false
+    renderSheet(apiRun.id)
+    await screen.findByText('Timeline')
+    expect(screen.queryByText('Why this was allowed')).not.toBeInTheDocument()
   })
 })

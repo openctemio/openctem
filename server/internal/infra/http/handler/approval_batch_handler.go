@@ -250,6 +250,11 @@ func (h *RemediationTaskHandler) RequestException(w http.ResponseWriter, r *http
 		apierror.BadRequest("invalid request body").WriteJSON(w)
 		return
 	}
+	// approved overrides the bulk ceiling: that takes the right to approve.
+	if req.Approved && !requesterMayDecideAlone(r.Context()) {
+		apierror.Forbidden("approved requires the right to approve exceptions").WriteJSON(w)
+		return
+	}
 	in, err := req.input(tid, id, callerID(r))
 	if err != nil {
 		h.handleError(w, err)

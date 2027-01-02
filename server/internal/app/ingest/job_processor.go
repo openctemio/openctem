@@ -177,6 +177,8 @@ func NewJobProcessor(service *Service) *JobProcessor {
 // the audit log, and the job completes without being retried. Returns the
 // marshaled counts (or the drop) to store on the completed job.
 func (p *JobProcessor) Process(ctx context.Context, job *ingestjob.Job) ([]byte, error) {
+	// Its intakes are named by the job: the same when it runs again.
+	ctx = WithQueueJob(ctx, job.ID().String())
 	if k := job.Kind(); k != ingestjob.KindSensor {
 		kp := p.kinds[k]
 		if kp == nil {

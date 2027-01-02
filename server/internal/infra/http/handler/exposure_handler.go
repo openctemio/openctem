@@ -18,6 +18,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/exposure"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
+	"github.com/openctemio/openctem/server/pkg/safetext"
 	"github.com/openctemio/openctem/server/pkg/validator"
 )
 
@@ -215,7 +216,8 @@ func toExposureResponse(e *exposure.ExposureEvent) ExposureResponse {
 	// through the exposure endpoints; see credential.RedactDetails. The
 	// summary is rendered from the redacted details too.
 	details := credential.RedactDetails(e.Details())
-	sum := exposure.SummaryOf(e.EventType(), e.Title(), details)
+	title := safetext.RedactSecrets(e.Title()) // the title of a finding, for one made from it
+	sum := exposure.SummaryOf(e.EventType(), title, details)
 	var override *ExposureSeverityOverrideResponse
 	if e.HasSeverityOverride() {
 		p := e.SeverityProvenance()
@@ -241,7 +243,7 @@ func toExposureResponse(e *exposure.ExposureEvent) ExposureResponse {
 		Severity:         e.Severity().String(),
 		SeverityOverride: override,
 		State:            e.State().String(),
-		Title:            e.Title(),
+		Title:            title,
 		Description:      e.Description(),
 		Details:          details,
 		CTEMID:           ctem,

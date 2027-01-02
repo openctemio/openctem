@@ -232,6 +232,50 @@ func (h *VulnerabilityHandler) ReopenAutoClosedNotFixed(w http.ResponseWriter, r
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// FindingClosureProposalResponse is the close waiting for a person on one
+// finding, or that none waits.
+type FindingClosureProposalResponse struct {
+	Proposal *FindingClosureProposalBody `json:"proposal"`
+}
+
+// FindingClosureProposalBody is what the finding page shows of the proposal.
+type FindingClosureProposalBody struct {
+	ID         string    `json:"id"`
+	Method     string    `json:"method"`
+	Tool       string    `json:"tool"`
+	EvidenceAt time.Time `json:"evidence_at"`
+	// Looks is how many looks in a row did not find it; absent when unknown.
+	Looks *int `json:"looks,omitempty"`
+	// CleanSince is when the finding was last seen.
+	CleanSince time.Time `json:"clean_since"`
+	// CameBack is how often it was seen again after a proposed closing.
+	CameBack int `json:"came_back"`
+}
+
+// GetClosureProposal handles GET /api/v1/findings/{id}/closure-proposal.
+// @Summary      The close waiting on one finding
+// @Description  The pending, still eligible closing proposal of the finding, for its page. proposal is null when none waits. Deciding it takes findings:verify (POST /findings/closure-review/decide). Out of data scope: 404.
+// @Tags         Findings
+// @Produce      json
+// @Param        id   path      string  true  "Finding ID"
+// @Success      200  {object}  FindingClosureProposalResponse
+// @Failure      404  {object}  apierror.Error
+// @Security     BearerAuth
+// @Router       /findings/{id}/closure-proposal [get]
+func (h *VulnerabilityHandler) GetClosureProposal(w http.ResponseWriter, r *http.Request) {
+	p, err := h.service.ClosureProposalOfFinding(r.Context(), middleware.GetTenantID(r.Context()), r.PathValue("id"))
+	if err != nil {
+		h.handleServiceError(w, err, "finding")
+		return
+	}
+	var out FindingClosureProposalResponse
+	if p != nil {
+		out.Proposal = &FindingClosureProposalBody{ID: p.ID.String(), Method: string(p.Method), Tool: p.Tool,
+			EvidenceAt: p.EvidenceAt, Looks: p.Looks, CleanSince: p.CleanSince, CameBack: p.CameBack}
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
 // KeptOpenResponse says who keeps a finding open, or that nobody does.
 type KeptOpenResponse struct {
 	KeptOpen *KeptOpenChoice `json:"kept_open"`

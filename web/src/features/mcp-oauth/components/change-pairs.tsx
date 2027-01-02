@@ -46,7 +46,7 @@ export function ChangePairs({ pairs }: { pairs: ChangeRecord[] }) {
         </a>
       )}
       <ul
-        className="divide-y rounded-md border"
+        className="bg-card divide-y rounded-md border"
         aria-label={t('mcp.change.records', 'Records')}
         data-slot="change-pairs"
       >

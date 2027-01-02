@@ -131,7 +131,7 @@ func (h *ServiceAccountHandler) List(w http.ResponseWriter, r *http.Request) {
 
 // Create handles POST /api/v1/service-accounts
 // @Summary Create a service account
-// @Description Creates an identity with no role; give it roles with POST /users/{userId}/roles (custom roles, and the built-in viewer and fixer) and teams with POST /groups/{groupId}/members, and mint API keys for it with the API key APIs. It can never be an owner or administrator, hold full data access or sign in.
+// @Description Creates an identity with no role; give it roles with POST /users/{userId}/roles (custom roles, and the built-in Viewer and Remediator) and teams with POST /groups/{groupId}/members, and mint API keys for it with the API key APIs. It can never be an owner or administrator, hold full data access or sign in.
 // @Tags service-accounts
 // @Accept json
 // @Produce json

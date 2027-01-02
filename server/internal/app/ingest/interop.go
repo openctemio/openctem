@@ -221,7 +221,13 @@ func (p *FindingProcessor) applyVEX(ctx context.Context, tenantID shared.ID, rep
 	if !ok {
 		return
 	}
-	ids, err := p.requestVEX(ctx, repo, tenantID, tool, items, mode != SourceResolveEnforce)
+	cctx, audited := ctx, false
+	if mode == SourceResolveEnforce {
+		cctx, audited = p.closingContext(ctx, tenantID, func(ids []shared.ID) auditapp.AuditEvent {
+			return vexEvent(audit.ActionIngestVEXApplied, closingResourceOf(ctx), tool, mode, ids, output.FindingsVEXNotAffected)
+		})
+	}
+	ids, err := p.requestVEX(cctx, repo, tenantID, tool, items, mode != SourceResolveEnforce)
 	if err != nil {
 		p.logger.Warn("vex not_affected failed", "tenant_id", tenantID.String(), "error", err)
 		addError(output, "vex not_affected failed")
@@ -229,6 +235,7 @@ func (p *FindingProcessor) applyVEX(ctx context.Context, tenantID shared.ID, rep
 	}
 	output.VEXIDs = append(output.VEXIDs, ids...)
 	output.VEXMode = mode
+	output.vexAudited = audited && len(ids) > 0
 	if mode == SourceResolveEnforce {
 		output.FindingsVEXRequested += len(ids)
 	} else {
@@ -303,36 +310,29 @@ func vexScoped(scope *alterScope, tool string, items []vulnerability.VEXNotAffec
 // auditVEX records, once per report, the findings a VEX statement closed
 // (enforce) or would have closed (dry_run).
 func (s *Service) auditVEX(ctx context.Context, tenantID shared.ID, binding Binding, tool string, out *Output) {
-	if len(out.VEXIDs) == 0 || (s.auditSvc == nil && s.auditRepo == nil) {
+	if len(out.VEXIDs) == 0 || out.vexAudited || (s.auditSvc == nil && s.auditRepo == nil) {
 		return
 	}
 	action := audit.ActionIngestVEXApplied
 	if out.VEXMode != SourceResolveEnforce {
 		action = audit.ActionIngestVEXDryRun
 	}
-	ids := out.VEXIDs
-	listed := make([]string, 0, min(len(ids), maxAuditedFindingIDs))
-	for i, id := range ids {
-		if i == maxAuditedFindingIDs {
-			break
-		}
-		listed = append(listed, id.String())
+	event := vexEvent(action, closingResource(binding, out.ReportID), tool, out.VEXMode, out.VEXIDs, out.FindingsVEXNotAffected)
+	if err := s.writeIngestAuditLog(ctx, auditapp.AuditContext{TenantID: tenantID.String()}, event); err != nil {
+		s.logger.Warn("failed to write vex audit log", "error", err)
 	}
-	resource := out.ReportID
-	if binding.CommandID != nil {
-		resource = binding.CommandID.String()
-	}
+}
+
+// vexEvent is the entry of the VEX statements about ids.
+func vexEvent(action audit.Action, resource, tool string, mode VEXMode, ids []shared.ID, statements int) auditapp.AuditEvent {
 	event := auditapp.NewSuccessEvent(action, audit.ResourceTypeIngest, resource)
 	event.ResourceName = logValue(tool)
 	event.Message = "VEX not_affected: the report stated these findings are not affected"
 	event.Metadata = map[string]any{
-		"mode": string(out.VEXMode), "tool_name": logValue(tool), "count": len(ids),
-		"statements":    out.FindingsVEXNotAffected,
-		auditFindingIDs: listed, auditFindingIDsTruncated: len(ids) > maxAuditedFindingIDs,
+		auditMode: string(mode), vaKeyToolName: logValue(tool), vaKeyCount: len(ids), "statements": statements,
+		auditFindingIDs: auditedIDs(ids), auditFindingIDsTruncated: len(ids) > maxAuditedFindingIDs,
 	}
-	if err := s.writeIngestAuditLog(ctx, auditapp.AuditContext{TenantID: tenantID.String()}, event); err != nil {
-		s.logger.Warn("failed to write vex audit log", "error", err)
-	}
+	return event
 }
 
 // maxHintLen and maxHintMACs bound stored identity hints (CTIS 1.4 limits).

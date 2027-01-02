@@ -294,6 +294,8 @@ session, no permission). `public`: a sign-in step before a session exists.
 | `POST /api/v1/admin/settings/social-login-providers/{provider}/test` | `platform.settings.signup.write` |
 | `GET /api/v1/admin/settings/storage-quota/` | `platform.settings.read` |
 | `PUT /api/v1/admin/settings/storage-quota/` | `platform.settings.general.write` |
+| `GET /api/v1/admin/settings/tenable-connector/` | `platform.sensors.read` |
+| `PUT /api/v1/admin/settings/tenable-connector/` | `platform.settings.network` |
 | `GET /api/v1/admin/settings/vulnfeed-sources/` | `platform.settings.read` |
 | `PUT /api/v1/admin/settings/vulnfeed-sources/` | `platform.settings.feed_sources` |
 | `POST /api/v1/admin/settings/vulnfeed-sources/test` | `platform.settings.feed_sources` |
@@ -306,6 +308,7 @@ session, no permission). `public`: a sign-in step before a session exists.
 | `POST /api/v1/admin/shared-sensors/{sensor_id}/disable` | `platform.sensors.manage` |
 | `POST /api/v1/admin/shared-sensors/{sensor_id}/enable` | `platform.sensors.manage` |
 | `GET /api/v1/admin/shared-sensors/{sensor_id}/manifest` | `platform.sensors.read` |
+| `POST /api/v1/admin/shared-sensors/{sensor_id}/position` | `platform.sensors.manage` |
 | `POST /api/v1/admin/shared-sensors/{sensor_id}/revoke` | `platform.sensors.manage` |
 | `GET /api/v1/admin/signup-events/` | `platform.tenants.read` |
 | `GET /api/v1/admin/signup-events/daily` | `platform.tenants.read` |

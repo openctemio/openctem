@@ -13,6 +13,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/campaignaccess"
 	"github.com/openctemio/openctem/server/pkg/domain/dashboard"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/filterspec"
 )
 
@@ -117,6 +118,9 @@ func applyFilter(b *whereBuilder, alias string, f dashboard.WidgetFilter) {
 		if len(vals) > 0 {
 			b.add(fmt.Sprintf("%s.%s = ANY(%s::text[])", alias, col, b.arg(pq.Array(vals))))
 		}
+	}
+	if f.Work {
+		b.add(vulnerability.WorkSQL(alias+".severity", alias+".priority_class"))
 	}
 	in("severity", f.Severity)
 	in("priority_class", f.PriorityClass)
@@ -391,7 +395,7 @@ func (r *DashboardWidgetRepository) Rank(ctx context.Context, scope dashboard.Re
 		var asset sql.NullString
 		var sortAt, due sql.NullTime
 		var epss sql.NullFloat64
-		if err := rows.Scan(&it.FindingID, &it.Title, &it.Severity, &it.PriorityClass, &asset, &it.AssetName, &sortAt, &due, &it.KEV, &it.Pentest, &it.CampaignID, &epss); err != nil {
+		if err := rows.Scan(&it.FindingID, shown(&it.Title), &it.Severity, &it.PriorityClass, &asset, &it.AssetName, &sortAt, &due, &it.KEV, &it.Pentest, &it.CampaignID, &epss); err != nil {
 			return nil, fmt.Errorf("scan rank item: %w", err)
 		}
 		if asset.Valid {

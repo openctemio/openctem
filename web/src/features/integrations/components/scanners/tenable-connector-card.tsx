@@ -21,6 +21,7 @@ import {
   useSyncIntegrationApi,
 } from '@/features/integrations/api/use-integrations-api'
 import {
+  placementOf,
   readConnectorSettings,
   readTenableSync,
   type CatalogItem,
@@ -156,11 +157,14 @@ export function TenableConnectorCard({
               )}
             </div>
             <p className="text-muted-foreground text-sm">
-              {t('tenableSc.card.sensorInstance', 'Sensor {sensor}, instance {instance}', {
-                sensor:
-                  sensor?.name || settings.sensorId || t('tenableSc.card.unknownSensor', 'unknown'),
-                instance: settings.instance,
-              })}
+              {placementOf(integration) === 'platform'
+                ? t('tenableSc.card.runsOnPlatform', 'Runs on this platform')
+                : t('tenableSc.card.runsOnSensor', 'Runs on {sensor}', {
+                    sensor:
+                      sensor?.name ||
+                      settings.sensorId ||
+                      t('tenableSc.card.unknownSensor', 'unknown'),
+                  })}
               {sync.tenableVersion
                 ? t('tenableSc.card.tenableVersion', ', Tenable.sc {version}', {
                     version: sync.tenableVersion,

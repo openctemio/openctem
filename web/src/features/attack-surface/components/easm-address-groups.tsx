@@ -646,8 +646,8 @@ export function AddressGroupsCard({
           t,
           `${K}.summary.checked`,
           summary.checked ?? 0,
-          '1 gets low-impact checks',
-          '{count} get low-impact checks'
+          '1 gets checks',
+          '{count} get checks'
         )
       )
     summaryParts.push(
@@ -712,8 +712,8 @@ export function AddressGroupsCard({
             t,
             'attackSurface.decide.noDecision.checked',
             card.checked_count ?? 0,
-            '1 address already gets low-impact checks.',
-            '{count} addresses already get low-impact checks.'
+            '1 address already gets checks.',
+            '{count} addresses already get checks.'
           )}
         </p>
       )}
@@ -1108,7 +1108,7 @@ function GroupRow({
             </span>
             {(g.checked ?? 0) > 0 && (g.waiting ?? 0) === 0 && (
               <span className="text-xs text-muted-foreground">
-                {t(`${K}.alreadyChecked`, 'already get low-impact checks')}
+                {t(`${K}.alreadyChecked`, 'already get checks')}
               </span>
             )}
           </div>

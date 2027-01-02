@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event'
 import CrownJewelsPage from '../page'
 
 const reload = vi.fn()
+const designate = vi.fn()
 let hookState: { data?: unknown; error?: unknown; isLoading: boolean } = { isLoading: false }
 const allAssetsCalls: Array<[string | undefined, boolean | undefined]> = []
 
@@ -14,8 +15,12 @@ vi.mock('@/features/crown-jewels/api/use-crown-jewels', () => ({
     allAssetsCalls.push([search, enabled])
     return { data: undefined }
   },
-  useDesignateCrownJewel: () => ({ trigger: vi.fn(), isMutating: false }),
+  useDesignateCrownJewel: () => ({ trigger: designate, isMutating: false }),
   useUndesignateCrownJewel: () => ({ trigger: vi.fn(), isMutating: false }),
+}))
+let scoped = false
+vi.mock('@/features/scoping/api', () => ({
+  useScopingSummary: () => ({ data: { scoped } }),
 }))
 vi.mock('@/lib/permissions', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/permissions')>()),
@@ -53,6 +58,7 @@ const asset = {
 describe('crown jewels page', () => {
   beforeEach(() => {
     canWrite = true
+    scoped = false
     hookState = { data: { data: [asset], total: 1 }, isLoading: false }
     allAssetsCalls.length = 0
     reload.mockClear()
@@ -86,6 +92,14 @@ describe('crown jewels page', () => {
     expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull()
   })
 
+  it("says an empty register is only the reader's part when they are limited", () => {
+    scoped = true
+    hookState = { data: { data: [], total: 0 }, isLoading: false }
+    render(<CrownJewelsPage />)
+    expect(screen.getAllByText('No crown jewels in your part').length).toBeGreaterThan(0)
+    expect(screen.queryByText('No crown jewels yet')).toBeNull()
+  })
+
   it('shows an error with retry instead of the empty state when the load fails', async () => {
     hookState = { error: new Error('boom'), isLoading: false }
     const user = userEvent.setup()
@@ -110,6 +124,47 @@ describe('crown jewels page', () => {
       'href',
       '/assets?is_crown_jewel=true'
     )
+  })
+
+  it('shows a crown jewel rated medium as critical, and says where that comes from', async () => {
+    hookState = {
+      data: { data: [{ ...asset, criticality: 'medium' }], total: 1 },
+      isLoading: false,
+    }
+    const user = userEvent.setup()
+    render(<CrownJewelsPage />)
+    const row = screen.getByText('Payments DB').closest('tr')!
+    expect(row).toHaveTextContent('Critical')
+    expect(row).not.toHaveTextContent('Medium')
+    await user.click(screen.getByText('Payments DB'))
+    const sheet = await screen.findByRole('dialog')
+    expect(
+      within(sheet).getByText('Own rating: Medium. Critical because it is a crown jewel.')
+    ).toBeInTheDocument()
+  })
+
+  it('has no impact score column and keeps a stored score under Other details', async () => {
+    const user = userEvent.setup()
+    render(<CrownJewelsPage />)
+    expect(screen.queryByRole('columnheader', { name: /business impact/i })).toBeNull()
+    await user.click(screen.getByText('Payments DB'))
+    const sheet = await screen.findByRole('dialog')
+    expect(within(sheet).getByText('Other details')).toBeInTheDocument()
+    expect(within(sheet).getByText('Business impact score')).toBeInTheDocument()
+    expect(within(sheet).getByText('90')).toBeInTheDocument()
+  })
+
+  it('sends no impact score when the notes are saved', async () => {
+    const user = userEvent.setup()
+    render(<CrownJewelsPage />)
+    await user.click(screen.getByRole('button', { name: 'Actions for Payments DB' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Edit' }))
+    const dialog = await screen.findByRole('dialog')
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }))
+    expect(designate).toHaveBeenCalledWith({
+      assetId: 'a1',
+      businessImpactNotes: 'Card data lives here',
+    })
   })
 
   it('keeps the designate picker idle until the dialog opens', async () => {

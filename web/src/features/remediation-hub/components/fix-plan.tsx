@@ -41,9 +41,9 @@ import { formatDate } from '@/lib/app-locale'
 import { formatPercent } from '@/lib/format-metric'
 import type { RemediationTask } from '../api/types'
 import { type TaskListFilters, useTasks } from '../api/use-remediation-hub'
-import { useOwnerLabels } from '../api/use-owner-names'
+import { taskAssignees, useAssigneeLabel } from '../lib/assignee'
 import { deadlineStatus } from '../lib/hub'
-import { TaskProgressCell, TaskStatePill } from './task-bits'
+import { TaskPlace, TaskProgressCell, TaskStatePill } from './task-bits'
 import { TaskSheet } from './task-sheet'
 import { VIEW_FILTERS, type TaskView } from './task-views'
 
@@ -126,12 +126,6 @@ export function FixPlan() {
   const [campaignsWanted, setCampaignsWanted] = useState(false)
   const campaigns = useRemediationCampaigns({ perPage: 100 }, campaignsWanted || campaignId !== '')
 
-  // Names of the owners on this page only, looked up by id (not the whole member list).
-  const owners = useOwnerLabels(
-    tasks.map((x) => x.assignee_user_id),
-    tasks.map((x) => x.assignee_group_id)
-  )
-
   const ranked = sort === 'risk'
   const { rows, totalRisk } = useMemo(
     () => planRows(tasks, { ranked, offset: pagination.pageIndex * pagination.pageSize }),
@@ -141,19 +135,10 @@ export function FixPlan() {
   // Every task of the list is on screen: the share of its risk is exact.
   const complete = ranked && pagination.pageIndex === 0 && !!list.data && total <= tasks.length
 
+  const assigneeLabel = useAssigneeLabel()
   const ownerOf = useCallback(
-    (task: RemediationTask) =>
-      !task.assignee_user_id && !task.assignee_group_id
-        ? t('remediationHub.owner.unassigned')
-        : [
-            task.assignee_user_id &&
-              (owners.user(task.assignee_user_id) ?? t('remediationHub.ownerPicker.unknown')),
-            task.assignee_group_id &&
-              (owners.group(task.assignee_group_id) ?? t('remediationHub.ownerPicker.unknown')),
-          ]
-            .filter(Boolean)
-            .join(', '),
-    [owners, t]
+    (task: RemediationTask) => assigneeLabel(taskAssignees(task)),
+    [assigneeLabel]
   )
   const openTask = useCallback((task: RemediationTask) => sheet.open(task.id), [sheet])
   const taskIds = useMemo(() => tasks.map((x) => x.id), [tasks])
@@ -180,14 +165,17 @@ export function FixPlan() {
                 {row.original.rank}
               </span>
             )}
-            <RowNameLink
-              href={`/remediation/tasks/${encodeURIComponent(row.original.task.id)}`}
-              onOpen={() => openTask(row.original.task)}
-              title={row.original.task.title}
-              className="block flex-1"
-            >
-              {row.original.task.title}
-            </RowNameLink>
+            <div className="min-w-0 flex-1">
+              <RowNameLink
+                href={`/remediation/tasks/${encodeURIComponent(row.original.task.id)}`}
+                onOpen={() => openTask(row.original.task)}
+                title={row.original.task.title}
+                className="block"
+              >
+                {row.original.task.title}
+              </RowNameLink>
+              <TaskPlace place={row.original.task.place} />
+            </div>
           </div>
         ),
       },
@@ -621,6 +609,7 @@ export function PlanPhoneCard({ row, onOpen }: { row: PlanRow; onOpen: () => voi
         >
           {task.title}
         </RowNameLink>
+        <TaskPlace place={task.place} />
         {/* The facts never break inside; the state moves under them when they do not fit. */}
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
           <MetaLine

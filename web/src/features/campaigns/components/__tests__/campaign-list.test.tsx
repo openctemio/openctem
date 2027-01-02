@@ -103,6 +103,30 @@ beforeEach(() => {
 })
 
 describe('Campaigns page', () => {
+  it('with no tab in the address opens the first one that holds a campaign', () => {
+    state.counts = { active: 0, planned: 4, closed: 0 }
+    state.response = page([])
+    render(<CampaignList />)
+    expect(screen.getByTestId('campaigns-tab-planned')).toHaveAttribute('aria-selected', 'true')
+    expect(state.lastQuery).toMatchObject({ tab: 'planned' })
+  })
+
+  it('stays on Active, with its invitation to create one, when there is no campaign at all', () => {
+    state.counts = { active: 0, planned: 0, closed: 0 }
+    state.response = page([])
+    render(<CampaignList />)
+    expect(screen.getByTestId('campaigns-tab-active')).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getAllByRole('button', { name: /New campaign/ }).length).toBeGreaterThan(0)
+  })
+
+  it('keeps the tab the address names, empty or not', () => {
+    window.history.replaceState(null, '', '/campaigns?tab=active')
+    state.counts = { active: 0, planned: 4, closed: 0 }
+    state.response = page([])
+    render(<CampaignList />)
+    expect(screen.getByTestId('campaigns-tab-active')).toHaveAttribute('aria-selected', 'true')
+  })
+
   it('lists both kinds with kind, stage, window, progress and lead', () => {
     render(<CampaignList />)
     expect(screen.getByRole('heading', { level: 1, name: 'Campaigns' })).toBeInTheDocument()

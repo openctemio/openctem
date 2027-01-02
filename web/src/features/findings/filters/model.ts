@@ -416,6 +416,7 @@ const KNOWN_FINDING_FIELDS: Record<string, true> = Object.fromEntries(
     'seen_by_tool',
     'seen_by_channel',
     'retired_source_only',
+    'seen_from_outside',
   ].map((k) => [k, true as const])
 )
 

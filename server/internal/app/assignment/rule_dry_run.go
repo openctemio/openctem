@@ -10,6 +10,8 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/asset"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
+	"github.com/openctemio/openctem/server/pkg/pentesttext"
+	"github.com/openctemio/openctem/server/pkg/safetext"
 )
 
 // RuleTestFindings reads the findings a rule is tried on: first which ones,
@@ -167,7 +169,7 @@ func (r *TestRuleResult) add(conds accesscontrol.AssignmentConditions, f *vulner
 	if len(r.SampleFindings) >= ruleTestSamples {
 		return
 	}
-	msg := f.Message
+	msg := safetext.RedactSecrets(pentesttext.CopyOf(f.ID, vulnerability.FindingSource(f.Source), f.Message))
 	if runes := []rune(msg); len(runes) > ruleTestMessageLength {
 		msg = string(runes[:ruleTestMessageLength]) + "..."
 	}

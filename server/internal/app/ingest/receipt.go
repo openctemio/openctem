@@ -123,6 +123,22 @@ func receiptInstance(agt *sensor.Sensor, binding Binding, opts Options, report *
 	return ingestreceipt.Instance{}
 }
 
+// receiptVantage is how the receipt finds out where the report was made. A
+// late report and one released from quarantine say nothing: the command may
+// have gone to another sensor, and the sensor may have been moved, since.
+func receiptVantage(binding Binding, opts Options) ingestreceipt.Vantage {
+	if opts.Receipt != nil || opts.ReleasedFromQuarantine {
+		return ingestreceipt.VantageUnknown
+	}
+	switch binding.Kind {
+	case BindingEdge:
+		return ingestreceipt.VantageOutside
+	case BindingCommand, BindingUnsolicited:
+		return ingestreceipt.VantageSensor
+	}
+	return ingestreceipt.VantageUnknown
+}
+
 // recordReceipt adds what this ingest did to its receipt. The findings are
 // already stored, so a failure is logged, counted and flagged on the output
 // (ReceiptFailed): the ingest stands, but a command-bound segment is retried
@@ -136,6 +152,7 @@ func (s *Service) recordReceipt(ctx context.Context, agt *sensor.Sensor, tenantI
 		TenantID:        tenantID,
 		Source:          receiptSource(agt, binding, opts, reportIDOf(ctx)),
 		Instance:        receiptInstance(agt, binding, opts, report),
+		Vantage:         receiptVantage(binding, opts),
 		Reports:         1,
 		AssetsCreated:   output.AssetsCreated,
 		AssetsUpdated:   output.AssetsUpdated,

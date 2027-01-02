@@ -141,6 +141,16 @@ func TestEASMWeeklyDigest_SkipsTenantWithAttackSurfaceOff(t *testing.T) {
 	onlyOn(t, d.sent, on)
 }
 
+func TestSurfaceChangeDays_SkipsTenantWithAttackSurfaceOff(t *testing.T) {
+	on, off := shared.NewID(), shared.NewID()
+	store := &fakeChangeDays{due: []shared.ID{on, off}}
+	c := NewSurfaceChangeDaysController(store, offFor(moduledom.ModuleAttackSurface, off), logger.NewNop())
+	if _, err := c.Reconcile(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	onlyOn(t, store.served, on)
+}
+
 // ctAssets records the tenants the CT sweep looked assets up for.
 type ctAssets struct{ tenants []string }
 

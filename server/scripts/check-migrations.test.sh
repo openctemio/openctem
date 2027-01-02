@@ -26,6 +26,20 @@ expect "SET NOT NULL"                     1 "SET NOT NULL"     "ALTER TABLE a AL
 expect "NOT NULL without a default, long" 1 "without DEFAULT"  "ALTER TABLE a ADD COLUMN b text NOT NULL $long;"
 expect "NOT NULL with a default, long"    0 "no destructive"   "ALTER TABLE a ADD COLUMN b text NOT NULL DEFAULT '' $long;"
 
+# Triggers that are off mark nothing, so the prepared figures would miss the
+# change (docs/specs/prepared-cve-figures.md, "What marks an asset").
+off="ALTER TABLE findings DISABLE TRIGGER ALL;"
+ask="SELECT dash_request_full_recount();"
+expect "triggers switched off"            1 "recount"          "$off"
+expect "replica role, long statement"     1 "recount"          "SET LOCAL session_replication_role = replica $long;"
+expect "switched off, recount asked"      0 "no destructive"   "$off $ask"
+expect "a recount named in a comment"     1 "recount"          "$off -- dash_request_full_recount()"
+expect "switching off only in a comment"  0 "no destructive"   "-- DISABLE TRIGGER
+SELECT 1;"
+expect "a destructive waiver is not one"  1 "recount"          "-- expand-contract-ok: not about figures
+$off"
+ALLOW_DESTRUCTIVE_MIGRATION=true expect "nor is the pull request label" 1 "recount" "$off"
+
 # A gate must not miss a match: grep -q closes the pipe while the writer is
 # still writing, and pipefail turns the match into "no match". Read to the end
 # (grep >/dev/null) or from a string (<<<).

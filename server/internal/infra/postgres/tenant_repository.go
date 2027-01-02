@@ -14,6 +14,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/durablejob"
 	"github.com/openctemio/openctem/server/pkg/domain/joinrequest"
 	"github.com/openctemio/openctem/server/pkg/domain/limits"
+	"github.com/openctemio/openctem/server/pkg/domain/rolekey"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/ssolock"
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
@@ -431,7 +432,7 @@ func insertMembership(ctx context.Context, db rowExecer, m *tenant.Membership) e
 		INSERT INTO user_roles (user_id, tenant_id, role_id, assigned_at, assigned_by)
 		SELECT $1, $2, r.id, $3, $4
 		FROM roles r
-		WHERE r.slug = $5 AND r.is_system = TRUE AND r.tenant_id IS NULL
+		WHERE r.slug = ANY($5) AND r.is_system = TRUE AND r.tenant_id IS NULL
 		ON CONFLICT (user_id, tenant_id, role_id) DO NOTHING
 	`
 
@@ -440,7 +441,7 @@ func insertMembership(ctx context.Context, db rowExecer, m *tenant.Membership) e
 		m.TenantID().String(),
 		m.JoinedAt(),
 		invitedBy,
-		m.Role().String(),
+		pq.Array(rolekey.All(m.Role().String())),
 	)
 	if err != nil {
 		return fmt.Errorf("failed to create user role: %w", err)
@@ -611,11 +612,11 @@ func insertOwnerMembershipTx(ctx context.Context, tx *sql.Tx, m *tenant.Membersh
 		INSERT INTO user_roles (user_id, tenant_id, role_id, assigned_at, assigned_by)
 		SELECT $1, $2, r.id, $3, $4
 		FROM roles r
-		WHERE r.slug = $5 AND r.is_system = TRUE AND r.tenant_id IS NULL
+		WHERE r.slug = ANY($5) AND r.is_system = TRUE AND r.tenant_id IS NULL
 		ON CONFLICT (user_id, tenant_id, role_id) DO NOTHING
 	`
 	if _, err := tx.ExecContext(ctx, userRolesQuery,
-		m.UserID().String(), m.TenantID().String(), m.JoinedAt(), invitedBy, m.Role().String(),
+		m.UserID().String(), m.TenantID().String(), m.JoinedAt(), invitedBy, pq.Array(rolekey.All(m.Role().String())),
 	); err != nil {
 		return fmt.Errorf("failed to create user role: %w", err)
 	}
@@ -648,7 +649,7 @@ func (r *TenantRepository) MembershipLabel(ctx context.Context, tenantID, userID
 	err := r.db.QueryRowContext(ctx,
 		"SELECT role FROM tenant_members WHERE tenant_id = $1 AND user_id = $2",
 		tenantID.String(), userID.String(),
-	).Scan(&label)
+	).Scan(rolekey.Into(&label))
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", shared.ErrNotFound
 	}
@@ -740,7 +741,7 @@ func updateMembershipTx(ctx context.Context, tx *sql.Tx, m *tenant.Membership) e
 	err = tx.QueryRowContext(ctx,
 		"SELECT COALESCE(role, 'member') FROM v_user_effective_role WHERE user_id = $1 AND tenant_id = $2",
 		userID, tenantID,
-	).Scan(&oldRole)
+	).Scan(rolekey.Into(&oldRole))
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return fmt.Errorf("failed to get current role: %w", err)
 	}
@@ -772,9 +773,9 @@ func updateMembershipTx(ctx context.Context, tx *sql.Tx, m *tenant.Membership) e
 		INSERT INTO user_roles (user_id, tenant_id, role_id, assigned_at)
 		SELECT $1, $2, r.id, NOW()
 		FROM roles r
-		WHERE r.slug = $3 AND r.is_system = TRUE AND r.tenant_id IS NULL
+		WHERE r.slug = ANY($3) AND r.is_system = TRUE AND r.tenant_id IS NULL
 		ON CONFLICT (user_id, tenant_id, role_id) DO NOTHING
-	`, userID, tenantID, m.Role().String())
+	`, userID, tenantID, pq.Array(rolekey.All(m.Role().String())))
 	if err != nil {
 		return fmt.Errorf("failed to add new role: %w", err)
 	}
@@ -1119,8 +1120,8 @@ func (r *TenantRepository) SearchMembersWithUserInfo(ctx context.Context, tenant
 		argIndex++
 	}
 	if filters.Role != "" {
-		whereClause += fmt.Sprintf(" AND COALESCE(ver.role, 'member') = $%d", argIndex)
-		args = append(args, filters.Role)
+		whereClause += fmt.Sprintf(" AND COALESCE(ver.role, 'member') = ANY($%d)", argIndex)
+		args = append(args, pq.Array(rolekey.All(filters.Role)))
 		argIndex++
 	}
 	if filters.Kind != "" {
@@ -1390,8 +1391,8 @@ func (r *TenantRepository) GetMemberStats(ctx context.Context, tenantID shared.I
 			COUNT(*) FILTER (WHERE effective_role = 'admin' AND status <> 'offboarded')  AS admins,
 			COUNT(*) FILTER (WHERE (effective_role = 'member' OR effective_role IS NULL) AND status <> 'offboarded') AS members_cnt,
 			COUNT(*) FILTER (WHERE effective_role = 'viewer' AND status <> 'offboarded') AS viewers,
-			COUNT(*) FILTER (WHERE effective_role = 'fixer' AND status <> 'offboarded') AS fixers,
-			COUNT(*) FILTER (WHERE effective_role = 'fix_lead' AND status <> 'offboarded') AS fix_leads,
+			COUNT(*) FILTER (WHERE effective_role = ANY($2) AND status <> 'offboarded') AS fixers,
+			COUNT(*) FILTER (WHERE effective_role = ANY($3) AND status <> 'offboarded') AS fix_leads,
 			(
 				SELECT COUNT(*)
 				FROM tenant_invitations
@@ -1406,7 +1407,8 @@ func (r *TenantRepository) GetMemberStats(ctx context.Context, tenantID shared.I
 		fixers, fixLeads                      int
 		pendingInvites                        int
 	)
-	err := r.db.QueryRowContext(ctx, query, tenantID.String()).Scan(
+	err := r.db.QueryRowContext(ctx, query, tenantID.String(),
+		pq.Array(rolekey.All(tenant.RoleFixer.String())), pq.Array(rolekey.All(tenant.RoleFixLead.String()))).Scan(
 		&total, &active, &suspended, &offboarded,
 		&owners, &admins, &membersCount, &viewers, &fixers, &fixLeads,
 		&pendingInvites,
@@ -1461,7 +1463,7 @@ func (r *TenantRepository) GetUserSuspendedMemberships(ctx context.Context, user
 	var memberships []tenant.UserMembership
 	for rows.Next() {
 		var m tenant.UserMembership
-		if err := rows.Scan(&m.TenantID, &m.TenantSlug, &m.TenantName, &m.Role); err != nil {
+		if err := rows.Scan(&m.TenantID, &m.TenantSlug, &m.TenantName, rolekey.Into(&m.Role)); err != nil {
 			return nil, fmt.Errorf("failed to scan suspended membership: %w", err)
 		}
 		memberships = append(memberships, m)
@@ -1517,7 +1519,7 @@ func (r *TenantRepository) GetUserMembershipsWithStatus(
 			status string
 		)
 		var deletionDue sql.NullTime
-		if err := rows.Scan(&m.TenantID, &m.TenantSlug, &m.TenantName, &m.Role, &status, &m.OrganizationSuspended, &deletionDue); err != nil {
+		if err := rows.Scan(&m.TenantID, &m.TenantSlug, &m.TenantName, rolekey.Into(&m.Role), &status, &m.OrganizationSuspended, &deletionDue); err != nil {
 			return nil, fmt.Errorf("failed to scan membership: %w", err)
 		}
 		if deletionDue.Valid {
@@ -1575,7 +1577,7 @@ func (r *TenantRepository) GetUserMemberships(ctx context.Context, userID shared
 	var memberships []tenant.UserMembership
 	for rows.Next() {
 		var m tenant.UserMembership
-		if err := rows.Scan(&m.TenantID, &m.TenantSlug, &m.TenantName, &m.Role); err != nil {
+		if err := rows.Scan(&m.TenantID, &m.TenantSlug, &m.TenantName, rolekey.Into(&m.Role)); err != nil {
 			return nil, fmt.Errorf("failed to scan membership: %w", err)
 		}
 		memberships = append(memberships, m)
@@ -2473,9 +2475,24 @@ func (r *TenantRepository) ListSSOEnforcedTenantIDs(ctx context.Context, limit i
 	return out, rows.Err()
 }
 
+// OrganizationState returns an organization's name and status;
+// shared.ErrNotFound when there is none (the system tenant is not one).
+func (r *TenantRepository) OrganizationState(ctx context.Context, id shared.ID) (tenant.OrganizationState, error) {
+	var st tenant.OrganizationState
+	err := r.db.QueryRowContext(ctx, `SELECT name, status FROM tenants WHERE id = $1 AND id <> $2::uuid`,
+		id.String(), tenant.SystemTenantID).Scan(&st.Name, &st.Status)
+	if errors.Is(err, sql.ErrNoRows) {
+		return st, shared.ErrNotFound
+	}
+	if err != nil {
+		return st, fmt.Errorf("organization state: %w", err)
+	}
+	return st, nil
+}
+
 // CountOrganizations counts the installation's organizations, suspended ones
-// included (the system tenant is not one). "This platform" for a connector
-// is offered only while it is 1.
+// included (the system tenant is not one). The installer names the
+// organization of "This platform" only while it is 1.
 func (r *TenantRepository) CountOrganizations(ctx context.Context) (int, error) {
 	var n int
 	if err := r.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM tenants WHERE id <> $1::uuid`, tenant.SystemTenantID).Scan(&n); err != nil {

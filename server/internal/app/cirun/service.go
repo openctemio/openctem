@@ -187,6 +187,7 @@ type Service struct {
 	units           BusinessUnits
 	audit           Auditor
 	alerts          AdminAlerter
+	waits           *uploadWaits
 	cfg             Config
 	log             *logger.Logger
 	now             func() time.Time
@@ -199,6 +200,9 @@ type Service struct {
 	gitlab          GitLabClients
 	identity        RepositoryIdentity
 	secrets         SecretExposureRaiser
+	// secretNotices tells people about the new secrets of a scan
+	// (secret_notice.go).
+	secretNotices RepositoryAlerter
 	// origins tells whose changes a request brings (request_origin.go).
 	origins  OriginChecker
 	uploads  UploadQueue
@@ -255,7 +259,7 @@ func NewService(d Deps, cfg Config, log *logger.Logger) *Service {
 		log = logger.NewNop()
 	}
 	return &Service{repo: d.Repo, verifier: d.Verifier, assets: d.Assets, branches: d.Branches, baseline: d.Baseline,
-		ingester: d.Ingester, units: d.Units, audit: d.Audit, alerts: d.Alerts, cfg: cfg, log: log.With("service", "cirun"), now: time.Now}
+		ingester: d.Ingester, units: d.Units, audit: d.Audit, alerts: d.Alerts, waits: newUploadWaits(log), cfg: cfg, log: log.With("service", "cirun"), now: time.Now}
 }
 
 // SetClock replaces the clock (tests).
@@ -645,6 +649,12 @@ func (s *Service) checkOwnerPin(ctx context.Context, tenantID shared.ID, cfg *ci
 // that provider's mapping and completed with the job's hints where the
 // provider signs nothing (cirun.Claims.ApplyHints).
 func (s *Service) verify(ctx context.Context, raw string, configs []cirun.TrustConfig, hints cirun.Hints) (*oidc.WorkloadToken, cirun.Claims, error) {
+	return s.verifyWith(ctx, raw, configs, hints, false)
+}
+
+// verifyWith is verify; with cachedOnly it makes no network request.
+func (s *Service) verifyWith(ctx context.Context, raw string, configs []cirun.TrustConfig, hints cirun.Hints,
+	cachedOnly bool) (*oidc.WorkloadToken, cirun.Claims, error) {
 	if s.verifier == nil {
 		return nil, cirun.Claims{}, errors.New("no token verifier")
 	}
@@ -683,7 +693,7 @@ func (s *Service) verify(ctx context.Context, raw string, configs []cirun.TrustC
 			tried[key] = true
 			tok, err := s.verifier.VerifyWorkloadToken(ctx, raw, oidc.WorkloadExpectations{Issuer: c.Issuer, Audience: aud,
 				NormalizeAudience: cirun.NormalizeAudience,
-				JTIOptional:       cirun.JTIOptional(c.Provider), Keys: keys})
+				JTIOptional:       cirun.JTIOptional(c.Provider), Keys: keys, CachedOnly: cachedOnly})
 			if err != nil {
 				lastErr = err
 				switch {
@@ -1318,8 +1328,9 @@ func (s *Service) organizationOpen(ctx context.Context, tenantID shared.ID) erro
 // sighted for the gate. The report may name only the run's repository; the
 // branch and commit come from the verified token, never from the report.
 // The report's slot on the run was reserved when it was accepted
-// (AcceptUpload), so the cap and the verdict are checked there.
-func (s *Service) applyReport(ctx context.Context, run *cirun.Run, report *ctis.Report) (*ingest.Output, error) {
+// (AcceptUpload), so the cap and the verdict are checked there. newSecrets
+// collects the upload's new secrets, for its one notice.
+func (s *Service) applyReport(ctx context.Context, run *cirun.Run, report *ctis.Report, newSecrets *int) (*ingest.Output, error) {
 	if report == nil {
 		return nil, fmt.Errorf("%w: report is required", shared.ErrValidation)
 	}
@@ -1334,11 +1345,20 @@ func (s *Service) applyReport(ctx context.Context, run *cirun.Run, report *ctis.
 		// that branch only: it may mark that branch's occurrences fixed.
 		report.Metadata.CoverageType = ctis.CoverageFull
 	}
+	// A finding created from here on is new with this report. The time is the
+	// platform's: a report cannot back-date it.
+	since := s.now().UTC().Truncate(time.Microsecond)
 	out, err := s.ingester.IngestForCIRun(ctx, run.TenantID, run.ID, run.Repository, report, addOnly)
 	if err != nil {
 		return nil, err
 	}
 	out.KeptPackages = kept
+	// The findings are stored: their new secrets are announced even when a
+	// later step fails. A retry would take them for old ones, and a run
+	// already judged is not tried again.
+	defer func() {
+		*newSecrets += s.raiseSecretExposure(context.WithoutCancel(ctx), run, report, out, since)
+	}()
 	// A report that was not a trusted full scan, or that dropped an item,
 	// keeps the whole run from closing findings (coverage_close.go). Fail
 	// closed: the upload is retried when the count cannot be written.
@@ -1375,7 +1395,6 @@ func (s *Service) applyReport(ctx context.Context, run *cirun.Run, report *ctis.
 	}
 	s.suggestImageLinks(ctx, run, image)
 	s.requestInlineIgnores(ctx, run, report)
-	s.raiseSecretExposure(ctx, run, report, out)
 	s.auditUpload(ctx, run, report, out)
 	return out, nil
 }
@@ -1552,19 +1571,19 @@ func CleanBaseRef(c cirun.Claims) string {
 
 // SecretExposureRaiser raises a run's paging secrets (SecretExposure).
 type SecretExposureRaiser interface {
-	Raise(ctx context.Context, run *cirun.Run, findings []cirun.RunFinding) []SecretRotation
+	Raise(ctx context.Context, run *cirun.Run, findings []cirun.RunFinding, since time.Time, reopened []shared.ID) int
 }
 
 // SetSecretExposure turns on raising the secrets a non-fork run finds as
-// organization findings with a rotation task. Without it a branch secret
-// stays as it was ingested.
+// organization findings. Without it a branch secret stays as it was ingested.
 func (s *Service) SetSecretExposure(x SecretExposureRaiser) { s.secrets = x }
 
-// raiseSecretExposure raises the secret findings a report sighted. Only a
-// report that carries a secret finding costs a query.
-func (s *Service) raiseSecretExposure(ctx context.Context, run *cirun.Run, report *ctis.Report, out *ingest.Output) {
+// raiseSecretExposure raises the secret findings a report sighted and returns
+// how many secrets are new. Only a report that carries a secret finding costs a
+// query. since is when the report began to be applied.
+func (s *Service) raiseSecretExposure(ctx context.Context, run *cirun.Run, report *ctis.Report, out *ingest.Output, since time.Time) int {
 	if s.secrets == nil || run.Fork || report == nil || out == nil || len(out.SightedFingerprints) == 0 {
-		return
+		return 0
 	}
 	hasSecret := false
 	for i := range report.Findings {
@@ -1574,33 +1593,25 @@ func (s *Service) raiseSecretExposure(ctx context.Context, run *cirun.Run, repor
 		}
 	}
 	if !hasSecret {
-		return
+		return 0
 	}
 	findings, err := s.repo.FindingsByFingerprints(ctx, run.TenantID, run.RepositoryAssetID, out.SightedFingerprints)
 	if err != nil {
 		s.log.Warn("ci run: secrets not raised", "run_id", run.ID.String(), "error", logger.SanitizeError(err))
-		return
+		return 0
 	}
-	s.raiseSecrets(ctx, run, findings)
+	return s.raiseSecrets(ctx, run, findings, since, out.ReopenedIDs)
 }
 
 // raiseSecrets raises the secrets that page among findings, unless the run is
-// of a request whose changes are not known to be the repository's own. It is
-// safe to call again: a secret already raised joins its task.
-func (s *Service) raiseSecrets(ctx context.Context, run *cirun.Run, findings []cirun.RunFinding) {
+// of a request whose changes are not known to be the repository's own, and
+// returns how many are new. It is safe to call again: a secret already raised
+// is not new a second time.
+func (s *Service) raiseSecrets(ctx context.Context, run *cirun.Run, findings []cirun.RunFinding, since time.Time, reopened []shared.ID) int {
 	if s.secrets == nil || !slices.ContainsFunc(findings, cirun.RunFinding.SecretPages) || !s.ownChanges(ctx, run) {
-		return
+		return 0
 	}
-	for _, r := range s.secrets.Raise(ctx, run, findings) {
-		if !r.Created {
-			continue
-		}
-		s.logAudit(ctx, run.TenantID, Actor{Email: ciActor(cirun.Claims{Provider: run.Provider, Actor: run.Actor})},
-			auditapp.NewSuccessEvent(auditdom.ActionRemediationTaskCreated, auditdom.ResourceTypeRemediationTask, r.TaskID.String()).
-				WithResourceName(r.Title).
-				WithMessage(fmt.Sprintf("Rotation task %q opened for a secret CI run on %s found", r.Title, run.Repository)).
-				WithMetadata("finding_id", r.FindingID.String()).WithMetadata("source", "ci_secret"))
-	}
+	return s.secrets.Raise(ctx, run, findings, since, reopened)
 }
 
 // scannedImage is the container image a CI report scanned: the value of its

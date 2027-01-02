@@ -52,15 +52,15 @@ func (h *ScanWorkflowHandler) runVisible(ctx context.Context, tenantID shared.ID
 		h.findingScope.AssertFindingCampaign(ctx, tenantID, findingID) == nil
 }
 
-// guardRun answers 404 and returns false when the run in the path is not the
+// guardedRun answers 404 and returns false when the run in the path is not the
 // caller's to see (another tenant's, or a run about a finding outside the
 // caller's reach).
-func (h *ScanWorkflowHandler) guardRun(w http.ResponseWriter, r *http.Request) bool {
+func (h *ScanWorkflowHandler) guardedRun(w http.ResponseWriter, r *http.Request) (*scanrundom.Run, bool) {
 	tenant := middleware.GetTenantID(r.Context())
 	tenantID, err := shared.IDFromString(tenant)
 	if err != nil {
 		apierror.NotFound("Run").WriteJSON(w)
-		return false
+		return nil, false
 	}
 	lookup := h.runLookup
 	if lookup == nil {
@@ -69,13 +69,19 @@ func (h *ScanWorkflowHandler) guardRun(w http.ResponseWriter, r *http.Request) b
 	run, err := lookup.GetRun(r.Context(), tenant, chi.URLParam(r, "id"))
 	if err != nil {
 		h.handleServiceError(w, err)
-		return false
+		return nil, false
 	}
 	if !h.runVisible(r.Context(), tenantID, run) {
 		apierror.NotFound("Run").WriteJSON(w)
-		return false
+		return nil, false
 	}
-	return true
+	return run, true
+}
+
+// guardRun is guardedRun for a handler that does not need the run.
+func (h *ScanWorkflowHandler) guardRun(w http.ResponseWriter, r *http.Request) bool {
+	_, ok := h.guardedRun(w, r)
+	return ok
 }
 
 // listHidesFindingRuns reports whether the runs list leaves out runs about a

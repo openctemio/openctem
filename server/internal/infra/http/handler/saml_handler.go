@@ -17,6 +17,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/identityprovider"
+	"github.com/openctemio/openctem/server/pkg/domain/rolekey"
 	samldom "github.com/openctemio/openctem/server/pkg/domain/samlprovider"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/ssolock"
@@ -433,14 +434,14 @@ func (h *SAMLHandler) Metadata(w http.ResponseWriter, r *http.Request) {
 // samlConfigView is the admin read/write shape (the IdP certificate is public).
 type samlConfigView struct {
 	// ID is the connection (read-only).
-	ID             string   `json:"id"`
-	IDPEntityID    string   `json:"idp_entity_id"`
-	IDPSSOURL      string   `json:"idp_sso_url"`
-	IDPCertificate string   `json:"idp_certificate"`
-	AllowedDomains []string `json:"allowed_domains"`
-	DefaultRole    string   `json:"default_role"`
-	AutoProvision  bool     `json:"auto_provision"`
-	Enabled        bool     `json:"enabled"`
+	ID             string      `json:"id"`
+	IDPEntityID    string      `json:"idp_entity_id"`
+	IDPSSOURL      string      `json:"idp_sso_url"`
+	IDPCertificate string      `json:"idp_certificate"`
+	AllowedDomains []string    `json:"allowed_domains"`
+	DefaultRole    rolekey.Key `json:"default_role" swaggertype:"string"`
+	AutoProvision  bool        `json:"auto_provision"`
+	Enabled        bool        `json:"enabled"`
 	// CertificateNotAfter is when the IdP certificate expires (RFC 3339);
 	// empty when it does not parse.
 	CertificateNotAfter string `json:"certificate_not_after,omitempty"`
@@ -457,7 +458,7 @@ func toSAMLConfigView(p *samldom.SAMLProvider) samlConfigView {
 		IDPSSOURL:      p.IDPSSOURL(),
 		IDPCertificate: p.IDPCertificate(),
 		AllowedDomains: p.AllowedDomains(),
-		DefaultRole:    p.DefaultRole(),
+		DefaultRole:    rolekey.Key(p.DefaultRole()),
 		AutoProvision:  p.AutoProvision(),
 		Enabled:        p.Enabled(),
 
@@ -525,7 +526,7 @@ func (h *SAMLHandler) SetConfig(w http.ResponseWriter, r *http.Request) {
 		IDPSSOURL:      body.IDPSSOURL,
 		IDPCertificate: body.IDPCertificate,
 		AllowedDomains: body.AllowedDomains,
-		DefaultRole:    body.DefaultRole,
+		DefaultRole:    string(body.DefaultRole),
 		AutoProvision:  body.AutoProvision,
 		Enabled:        body.Enabled,
 
@@ -568,7 +569,7 @@ func (h *SAMLHandler) SetConfig(w http.ResponseWriter, r *http.Request) {
 		WithMetadata("idp_sso_url", p.IDPSSOURL()).
 		WithMetadata("idp_certificate_sha256", certificateFingerprint(p.IDPCertificate())).
 		WithMetadata("allowed_domains", p.AllowedDomains()).
-		WithMetadata("default_role", p.DefaultRole()).
+		WithMetadata("default_role", rolekey.Shown(p.DefaultRole())).
 		WithMetadata("auto_provision", p.AutoProvision()).
 		WithMetadata("enabled", p.Enabled()))
 	action := auth.ConnectionChanged

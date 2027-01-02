@@ -6,10 +6,12 @@ package remediation
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 
 	remediationdom "github.com/openctemio/openctem/server/pkg/domain/remediation"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 )
 
 const maxOwnerName = 100
@@ -24,9 +26,22 @@ func (s *TaskService) FindOwners(ctx context.Context, tenantID shared.ID, q stri
 	if r := []rune(q); len(r) > maxOwnerName {
 		q = string(r[:maxOwnerName])
 	}
-	users, err := s.ownerAccess.SearchOwnerUsers(ctx, tenantID, q, ownerCandidateLimit)
+	users, err := s.ownerAccess.SearchOwnerUsers(ctx, tenantID, q, ownerCandidateLimit, false)
 	if err != nil {
 		return nil, err
+	}
+	// A name stored as an address is not searched by its parts, but the whole
+	// of it still finds the person.
+	if strings.Contains(q, "@") {
+		named, err := s.ownerAccess.OwnerUsersByName(ctx, tenantID, q, ownerCandidateLimit)
+		if err != nil {
+			return nil, err
+		}
+		for _, u := range named {
+			if !slices.ContainsFunc(users, func(o remediationdom.OwnerUser) bool { return o.ID == u.ID }) {
+				users = append(users, u)
+			}
+		}
 	}
 	groups, err := s.ownerAccess.SearchOwnerGroups(ctx, tenantID, q, ownerCandidateLimit)
 	if err != nil {
@@ -34,7 +49,7 @@ func (s *TaskService) FindOwners(ctx context.Context, tenantID shared.ID, q stri
 	}
 	out := make([]OwnerCandidate, 0, len(users)+len(groups))
 	for _, u := range users {
-		out = append(out, OwnerCandidate{ID: u.ID, Name: u.Name})
+		out = append(out, OwnerCandidate{ID: u.ID, Name: vulnerability.ShownPersonName(u.Name)})
 	}
 	for _, g := range groups {
 		out = append(out, OwnerCandidate{Team: true, ID: g.ID, Name: g.Name})

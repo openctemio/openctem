@@ -14,11 +14,13 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"unicode/utf8"
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
 	remediationdom "github.com/openctemio/openctem/server/pkg/domain/remediation"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 )
 
 const (
@@ -75,6 +77,8 @@ type OwnerCandidate struct {
 	Name  string
 	Email string
 	OwnerGap
+	// ViewOnly: a person who may not report a fix (listed last).
+	ViewOnly bool
 	// Members and MembersMissing: for a team, its active members (all) and
 	// how many of the evaluated ones lack access to some finding.
 	Members        int
@@ -88,6 +92,9 @@ type OwnerCandidatesInput struct {
 	TaskID     *shared.ID
 	FindingIDs []shared.ID
 	Query      string
+	// ReadMembers: the caller may read the organization's members. Without
+	// it the answer carries no e-mail and Query matches names only.
+	ReadMembers bool
 }
 
 // OwnerCandidatesResult is the picker answer.
@@ -199,6 +206,10 @@ func (s *TaskService) ownerGap(ctx context.Context, tenantID shared.ID, user, gr
 	return OwnerGap{Findings: len(findings), Assets: len(assets)}, members, missing, nil
 }
 
+// minNameSearch is the shortest name search of a caller who may not read the
+// member list.
+const minNameSearch = 2
+
 // OwnerCandidates lists people and teams to offer as owner, with how much of
 // the task's open findings each cannot see (counts only), those who see all
 // first.
@@ -211,9 +222,13 @@ func (s *TaskService) OwnerCandidates(ctx context.Context, in OwnerCandidatesInp
 	if len(q) > 100 {
 		q = q[:100]
 	}
-	users, err := s.ownerAccess.SearchOwnerUsers(ctx, in.TenantID, q, ownerCandidateLimit)
-	if err != nil {
-		return nil, err
+	var users []remediationdom.OwnerUser
+	// Without the member list a search names at least two characters, so the
+	// picker cannot be used to spell the list out.
+	if in.ReadMembers || q == "" || utf8.RuneCountInString(q) >= minNameSearch {
+		if users, err = s.ownerAccess.SearchOwnerUsers(ctx, in.TenantID, q, ownerCandidateLimit, in.ReadMembers); err != nil {
+			return nil, err
+		}
 	}
 	groups, err := s.ownerAccess.SearchOwnerGroups(ctx, in.TenantID, q, ownerCandidateLimit/2)
 	if err != nil {
@@ -226,7 +241,11 @@ func (s *TaskService) OwnerCandidates(ctx context.Context, in OwnerCandidatesInp
 		if gerr != nil {
 			return nil, gerr
 		}
-		res.Candidates = append(res.Candidates, OwnerCandidate{ID: u.ID, Name: u.Name, Email: u.Email, OwnerGap: gap})
+		c := OwnerCandidate{ID: u.ID, Name: u.Name, Email: u.Email, OwnerGap: gap, ViewOnly: u.ViewOnly}
+		if !in.ReadMembers {
+			c.Name, c.Email = vulnerability.ShownPersonName(u.Name), ""
+		}
+		res.Candidates = append(res.Candidates, c)
 	}
 	for _, g := range groups {
 		id := g.ID
@@ -238,6 +257,9 @@ func (s *TaskService) OwnerCandidates(ctx context.Context, in OwnerCandidatesInp
 	}
 	sort.SliceStable(res.Candidates, func(i, j int) bool {
 		a, b := res.Candidates[i], res.Candidates[j]
+		if a.ViewOnly != b.ViewOnly {
+			return b.ViewOnly
+		}
 		if (a.Findings == 0) != (b.Findings == 0) {
 			return a.Findings == 0
 		}

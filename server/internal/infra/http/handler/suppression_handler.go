@@ -54,7 +54,10 @@ type SuppressionRuleResponse struct {
 	PathPattern     string  `json:"path_pattern,omitempty"`
 	AssetID         *string `json:"asset_id,omitempty"`
 	Status          string  `json:"status"`
-	RequestedBy     string  `json:"requested_by"`
+	// CoversEverything marks a stored rule no criterion narrows. A new one is
+	// refused.
+	CoversEverything bool   `json:"covers_everything,omitempty"`
+	RequestedBy      string `json:"requested_by"`
 	// RequestedByActor names a requester that is not a user (a CI job).
 	RequestedByActor string  `json:"requested_by_actor,omitempty"`
 	RequestedAt      string  `json:"requested_at"`
@@ -114,6 +117,7 @@ func toSuppressionRuleResponse(r *suppression.Rule) SuppressionRuleResponse {
 		ToolName:           r.ToolName(),
 		PathPattern:        r.PathPattern(),
 		Status:             string(r.Status()),
+		CoversEverything:   r.CoversEverything(),
 		RequestedBy:        r.RequestedBy().StringOrEmpty(),
 		RequestedByActor:   r.RequestedByActor(),
 		RequestedAt:        r.RequestedAt().Format(time.RFC3339),
@@ -188,7 +192,7 @@ type CreateSuppressionRuleRequest struct {
 
 // CreateRule handles POST /api/v1/suppressions
 // @Summary      Create a suppression rule
-// @Description  A new rule matches findings by rule ID, path pattern, tool or asset (at least one of rule_id, path_pattern, asset_id) and says why it is safe with a reason code from the closure reason catalog of its type and a note. It is created pending approval, or approved at once when the organization's approval level lets its requester decide alone; when that approval fails the rule is saved and the answer has status pending. It ends at expires_at (default 90 days, at most 365).
+// @Description  A new rule matches findings by rule ID, path pattern, tool or asset (at least one of rule_id, path_pattern, asset_id, and not a pattern that fits everything) and says why it is safe with a reason code from the closure reason catalog of its type and a note. It is created pending approval, or approved at once when the organization's approval level lets its requester decide alone; when that approval fails the rule is saved and the answer has status pending. It ends at expires_at (default 90 days, at most 365).
 // @Tags         Suppressions
 // @Accept       json
 // @Produce      json

@@ -19,6 +19,7 @@ import {
 } from '../api/use-ownership-transfer'
 import { transferErrorKey } from '../lib/ownership-transfer'
 import { formatDateTime } from '@/lib/app-locale'
+import { roleName } from '@/lib/role-key'
 
 function formatDate(iso: string, _locale: string): string {
   const d = new Date(iso)
@@ -50,7 +51,7 @@ export function OwnershipTransferBanner({
   const expires = formatDate(transfer.expires_at, locale)
   const fromName = transfer.from_name || t('org.ownership.theOwner', 'The owner')
   const toName = transfer.to_name || t('org.ownership.aMember', 'the member')
-  const roleLabel = t(`org.role.${transfer.previous_owner_role}`, transfer.previous_owner_role)
+  const roleLabel = roleName(t, transfer.previous_owner_role)
 
   const fail = (err: unknown, fallbackKey: string, fallback: string) => {
     const known = transferErrorKey(err)

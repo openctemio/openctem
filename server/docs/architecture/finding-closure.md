@@ -40,7 +40,7 @@ A completed scan command is evaluated once its reports are committed
    the command's scope). The assets are read together; when they cannot be
    read, no asset counts as covered and the run closes nothing.
 4. **Candidates.** Open, non-repository findings of the tool on those assets,
-   last seen by a report of the same tool under the same scan profile, not
+   whose last report by that tool ran the same scan profile, not
    reported by this run (its receipt decides), not from a protected source
    (pentest, manual, bug bounty, red team). Secrets are marked not observed,
    never resolved. A candidate whose last sighting ran another template
@@ -154,6 +154,47 @@ Repository runs and branch sweeps compare the checks the same way. Two paths
 cannot: a report uploaded from CI does not carry the scanner's settings (only
 its rules and version are compared), and the request headers and User-Agent the
 platform adds on delivery are not stored with the job.
+
+## A finding several tools report
+
+Absence is a fact of one tool. A run that proves its tool no longer sees a
+finding closes it only when no other tool still sees it
+([spec](../specs/closing-with-several-tools.md)):
+
+- **Who sees it.** Each tool that reported the finding has a
+  [source record](finding-source-records.md). A tool sees the finding while
+  its record is not marked `not_seen`. The tool that saw it last counts as
+  seeing it also when it has no record: what is not known is never read as
+  fixed. A tool the platform replaced under another name is one tool; the
+  copies of an external sync do not count.
+- **The run's own tool.** It is judged by its own last report (profile,
+  pipeline, rules), also when another tool saw the finding first or last.
+- **Another tool sees it.** The finding stays open, and the run's tool is
+  marked `not_seen` on it, with one line in the timeline. A run held for review and a dry run mark nothing.
+- **No other tool sees it.** The finding closes, or is proposed, as before.
+  The order in which the tools stop does not matter.
+- **A retest** re-runs the check of the tool that reported the finding first
+  and speaks for that tool only. When it confirms the fix while another tool
+  still sees the finding, the finding stays open and the timeline names the
+  other tools (`still_seen_by`).
+- **It is reported again.** The report clears the mark of its tool.
+
+- **A tool that no longer runs** never stops counting by itself. When every
+  tool that still runs on the asset no longer sees the finding, and the others
+  have had no run there for 30 days, the finding goes on Ready to close with
+  the tools and the date of the last run (`idle-tool-closure`, every 6
+  hours). A person decides, in every closing mode; with closing off nothing is
+  proposed. A run is a report or a clean run on any finding of the asset, a CI
+  run of the repository with the tool, or a command of the tool for the same
+  target, whatever came of it. A new run withdraws the proposal, and a finding
+  a person kept open is not proposed again until it is seen again.
+
+The rule is one place (`finding_several_tools.go`) and holds for scans, CI
+runs, uploads, connector evidence, a "mitigated" row and the software matcher;
+every closing statement checks it again when it writes. A record made before
+the rule existed counts as seeing the finding until its tool runs clean. The
+state on a branch (`finding_branch_occurrences`) is kept per branch, not per
+tool: it is still decided by the tool that saw the finding last.
 
 ## Vulnerability scanners that forget hosts (Tenable.sc)
 

@@ -119,6 +119,9 @@ type AuthService struct {
 	refused refusedsignin.Recorder
 	// personalOrgs makes the personal organization at sign-up (optional).
 	personalOrgs *PersonalOrganizations
+	// entryMarks keeps organization.entered to one entry for each session
+	// (organization_entry.go, optional).
+	entryMarks EntryMarks
 	// orgGate refuses a token for a suspended organization
 	// (docs/architecture/organization-suspension.md). nil admits all
 	// (tests and tools without the gate).
@@ -1513,6 +1516,7 @@ func (s *AuthService) ExchangeToken(ctx context.Context, input ExchangeTokenInpu
 	}
 
 	if err := s.admitSession(ctx, sess, u, input.TenantID, targetMembership.Role, admitMint); err != nil {
+		s.recordEntryRefused(ctx, sess, u, input.TenantID, err)
 		return nil, err
 	}
 
@@ -1568,6 +1572,7 @@ func (s *AuthService) ExchangeToken(ctx context.Context, input ExchangeTokenInpu
 		s.auditRefreshGrace(ctx, sess, u.ID().String(), targetMembership.TenantID, "token_exchange")
 	}
 
+	s.recordEntered(ctx, sess, u, input.TenantID)
 	s.logger.Debug("token exchanged",
 		"user_id", u.ID().String(),
 		"tenant_id", input.TenantID,
@@ -1989,30 +1994,10 @@ func (s *AuthService) RefreshToken(ctx context.Context, input RefreshTokenInput)
 		return nil, err
 	}
 
-	// Per-tenant SSO enforcement (break-glass safe): re-checked on every refresh
-	// so toggling sso_enforced on takes effect the next time a non-SSO session
-	// refreshes its tenant-scoped token. Sessions issued by this tenant's own
-	// IdP and the owner pass.
-	if err := s.enforceSSOPolicy(ctx, sess, input.TenantID, targetMembership.Role, admitMint); err != nil {
-		return nil, err
-	}
-	// Another organization's identity provider never stands in for the
-	// account's own sign-in here (idp_binding.go).
-	if err := s.enforceIdPBindingPolicy(ctx, sess, u.ID(), input.TenantID); err != nil {
-		return nil, err
-	}
-	// Per-tenant 2FA requirement: a password session whose user has not
-	// enrolled cannot mint a token for a tenant that requires 2FA.
-	if err := s.enforceMFAPolicy(ctx, sess, u.ID(), input.TenantID); err != nil {
-		return nil, err
-	}
-	if err := s.enforceEmailVerificationPolicy(ctx, u, input.TenantID); err != nil {
-		return nil, err
-	}
-	if err := s.enforcePersonalPolicy(ctx, sess, u.ID(), input.TenantID); err != nil {
-		return nil, err
-	}
-	if err := s.enforceOutsidePrivilegePolicy(ctx, sess, u.ID(), input.TenantID); err != nil {
+	// Every rule is checked again on every refresh, so turning one on takes
+	// effect the next time a session refreshes its token.
+	if err := s.admitSession(ctx, sess, u, input.TenantID, targetMembership.Role, admitMint); err != nil {
+		s.recordEntryRefused(ctx, sess, u, input.TenantID, err)
 		return nil, err
 	}
 
@@ -2072,6 +2057,7 @@ func (s *AuthService) RefreshToken(ctx context.Context, input RefreshTokenInput)
 		s.logger.Error("failed to update session activity", "error", err)
 	}
 
+	s.recordEntered(ctx, sess, u, input.TenantID)
 	s.logger.Debug("token refreshed",
 		"user_id", u.ID().String(),
 		"tenant_id", input.TenantID,
@@ -2894,6 +2880,7 @@ func (s *AuthService) CreateFirstTeam(ctx context.Context, input CreateFirstTeam
 		return nil, fmt.Errorf("failed to generate access token: %w", err)
 	}
 
+	s.recordEntered(ctx, sess, u, newTenant.ID().String())
 	return &CreateFirstTeamResult{
 		AccessToken:  accessToken.AccessToken,
 		RefreshToken: newRefreshTokenStr,
@@ -2997,24 +2984,8 @@ func (s *AuthService) AcceptInvitationWithRefreshToken(ctx context.Context, inpu
 	// An invitation token is not mailbox proof (its holder can be anyone who
 	// saw the link), so an organization that requires verified e-mail still
 	// refuses the token until the address is verified.
-	if err := s.enforceEmailVerificationPolicy(ctx, u, t.ID().String()); err != nil {
-		return nil, err
-	}
-	if err := s.enforceSSOPolicy(ctx, sess, t.ID().String(), membership.Role().String(), admitMint); err != nil {
-		return nil, err
-	}
-	// Another organization's identity provider never stands in for the
-	// account's own sign-in here (idp_binding.go).
-	if err := s.enforceIdPBindingPolicy(ctx, sess, u.ID(), t.ID().String()); err != nil {
-		return nil, err
-	}
-	if err := s.enforceMFAPolicy(ctx, sess, u.ID(), t.ID().String()); err != nil {
-		return nil, err
-	}
-	if err := s.enforcePersonalPolicy(ctx, sess, u.ID(), t.ID().String()); err != nil {
-		return nil, err
-	}
-	if err := s.enforceOutsidePrivilegePolicy(ctx, sess, u.ID(), t.ID().String()); err != nil {
+	if err := s.admitInvited(ctx, sess, u, t.ID().String(), membership.Role().String()); err != nil {
+		s.recordEntryRefused(ctx, sess, u, t.ID().String(), err)
 		return nil, err
 	}
 
@@ -3057,6 +3028,7 @@ func (s *AuthService) AcceptInvitationWithRefreshToken(ctx context.Context, inpu
 		return nil, err
 	}
 
+	s.recordEntered(ctx, sess, u, t.ID().String())
 	return &AcceptInvitationWithRefreshTokenResult{
 		AccessToken:  accessToken.AccessToken,
 		RefreshToken: newRefreshTokenStr,
@@ -3069,6 +3041,15 @@ func (s *AuthService) AcceptInvitationWithRefreshToken(ctx context.Context, inpu
 		},
 		Role: membership.Role().String(),
 	}, nil
+}
+
+// admitInvited runs the organization's sign-in rules for a person who just
+// joined by invitation, the verified address first.
+func (s *AuthService) admitInvited(ctx context.Context, sess *sessiondom.Session, u *userdom.User, tenantID, role string) error {
+	if err := s.enforceEmailVerificationPolicy(ctx, u, tenantID); err != nil {
+		return err
+	}
+	return s.admitSession(ctx, sess, u, tenantID, role, admitMint)
 }
 
 // generateTenantScopedAccessToken generates an access token for a user in a tenant.

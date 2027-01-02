@@ -2,11 +2,12 @@
 
 /**
  * The changes a person can make to one task, shared by the task page and the
- * task's quick-view sheet so both offer the same actions under the same gates:
- * Mark fixed (the one main action), and Put on hold / Resume and Cancel task in
- * the more menu, and Edit task (title, owner, deadline). Every change needs findings remediation write on a task that
- * is not finished and whose findings are all in the person's data scope; Mark
- * fixed also needs the fix-apply permission. The API is the only authority.
+ * task's quick-view sheet so both offer the same actions under the same gates.
+ * Edit, hold and cancel need remediation write on a task that is not finished
+ * and whose findings are all in the person's data scope. Mark as fixed, the one
+ * main action, needs the fix-apply permission and is also offered to the
+ * task's assignee or a member of its team (can_mark_fixed, from the server).
+ * The API is the only authority.
  */
 
 import { useCallback, useState } from 'react'
@@ -26,6 +27,7 @@ import {
   MarkFixedDialog,
   type EditTaskChanges,
 } from './task-dialogs'
+import { confirmNewText } from './confirm-new'
 
 /** Whether the person may change this task (the page's and the sheet's one gate). */
 export function useTaskWritable(task: RemediationTask | undefined) {
@@ -33,7 +35,9 @@ export function useTaskWritable(task: RemediationTask | undefined) {
   const canWrite = hasPermission(Permission.RemediationWrite)
   const writable =
     !!task && canWrite && !TERMINAL_TASK_STATES.has(task.state) && task.hidden_members === 0
-  return { canWrite, writable, canFix: canWrite && hasPermission(Permission.FindingsFixApply) }
+  // Reporting a fix is not changing the task: its assignee may, without write.
+  const canFix = hasPermission(Permission.FindingsFixApply) && (writable || !!task?.can_mark_fixed)
+  return { canWrite, writable, canFix }
 }
 
 export function useTaskActions(
@@ -104,10 +108,12 @@ export function useTaskActions(
       if (!task) return
       setBusy(true)
       try {
-        await hubApi.updateTask(task.id, { version: task.version, ...changes })
+        const res = await hubApi.updateTask(task.id, { version: task.version, ...changes })
         setEditOpen(false)
         await onChanged()
-        toast.success(t('remediationHub.toast.saved'))
+        toast.success(
+          [t('remediationHub.toast.saved'), confirmNewText([res], t)].filter(Boolean).join(' ')
+        )
       } catch (err) {
         toast.error(apiMessage(err, t('remediationHub.toast.failed')))
       } finally {
@@ -149,13 +155,14 @@ export function useTaskActions(
   // Mark fixed claims the open findings: once none is open (the task is
   // verifying, or every finding is claimed) there is nothing left to claim.
   const claimable = task ? task.counts.open + task.counts.in_progress > 0 : false
-  const primary =
-    writable && canFix && claimable ? (
-      <Button onClick={openFix} aria-keyshortcuts="f">
-        <CheckCheck className="size-4" aria-hidden />
-        {t('remediationHub.detail.markFixed')}
-      </Button>
-    ) : null
+  /** The button and the "f" key share this. */
+  const canReport = canFix && claimable
+  const primary = canReport ? (
+    <Button onClick={openFix} aria-keyshortcuts="f">
+      <CheckCheck className="size-4" aria-hidden />
+      {t('remediationHub.detail.markFixed')}
+    </Button>
+  ) : null
 
   const dialogs = task ? (
     <>
@@ -186,6 +193,7 @@ export function useTaskActions(
   return {
     writable,
     canFix,
+    canReport,
     busy,
     /** A dialog of these actions is open (keys wait). */
     dialogOpen: fixOpen || cancelOpen || editOpen,

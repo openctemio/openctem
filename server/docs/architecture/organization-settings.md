@@ -51,6 +51,29 @@ requirement applies within that window; a refusal or a failure to decide is
 never cached and fails closed. A requirement of organization A never affects
 the person's access to organization B (research/310).
 
+### Who entered, in the organization's audit log
+
+A sign-in itself belongs to no organization, so the organization's audit log has
+its own two events (`internal/app/auth/organization_entry.go`,
+[spec](../specs/organization-log-shows-who-enters.md)):
+
+| Event | When | Once for each |
+|---|---|---|
+| `organization.entered` | a session gets its first token for the organization, or its first request with the organization in the address passes `EntryGate` | session and organization |
+| `organization.entry_refused` (medium) | an entry requirement of the organization refuses a **member** | session, organization and reason |
+
+Each has the person, the session, the address and browser of the request, and
+`method`: how the person signed in. A sign-in through a provider that is not the
+organization's own reads `other`, and never whose it is. The refusal has the
+error code as its `reason`.
+
+What somebody who is not a member tries is not in the log, and neither is a
+refusal because the platform suspended the organization. API keys and connected
+applications are no sessions and write neither event. The table
+`session_organization_marks` keeps the events to one; its rows go with the
+session. Writing them never changes the answer of a sign-in: a failed write is
+logged and tried again at the next request.
+
 ### Identity provider binding
 
 An organization trusts its own identity provider: a sign-in through it skips

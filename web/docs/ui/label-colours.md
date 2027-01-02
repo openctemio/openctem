@@ -17,7 +17,7 @@ The numbers below are asserted in CI by `src/styles/__tests__/contrast.test.ts` 
 | Ordinal level that is not a problem: asset criticality, impact                        | brand ink by weight in badges (solid, tint, outline, muted, dashed none); a neutral ink ramp in charts | `--lvl-*`, `--viz-lvl-critical..low`             | `Tag` levels (`LEVEL_CLASS`), `CRITICALITY_CHART_COLORS`, `levelVar` |
 | How much attention a scanned value needs: exposure, scope standing, HTTP status class | a tint per tone (danger, caution, ok, info, neutral, quiet) plus the family icon and the word          | `--tone-danger-*`, `--st-*`                      | `ToneChip` (`TONE_CLASS`), `FactChip` status tones                   |
 | How bad: severity                                                                     | the five severity hues; marks and AA text                                                              | `--viz-sev-*`, `--sev-*`, `--sev-*-text`         | `SeverityBadge`, `severityVar`                                       |
-| A work item's state                                                                   | a lozenge tint per category plus an icon                                                               | `--st-*`                                         | `StatusLozenge`                                                      |
+| A work item's state                                                                   | a lozenge tint per category plus an icon, no edge; "New" is secondary text with a dashed circle        | `--st-*`                                         | `StatusLozenge`                                                      |
 | A machine's state (runs, sensors, sync, SLA in charts)                                | an icon colour plus the word; ok, warn and down apart in lightness                                     | `--hl-*`                                         | `HealthStatus`; SLA chart series                                     |
 | A user-chosen colour                                                                  | an 8px dot from 10 names                                                                               | `--tag-*`                                        | `Tag` swatch                                                         |
 | Categories with no order                                                              | 8 fixed slots, never cycled, then "Other"                                                              | `--viz-cat-*`                                    | `categoricalVar`                                                     |
@@ -37,8 +37,9 @@ The numbers below are asserted in CI by `src/styles/__tests__/contrast.test.ts` 
   colour-vision deficiency (lightness is the one channel they all keep); adjacent steps are at
   least 8 delta E apart under protanopia, deuteranopia and tritanopia, and every step is at least
   3:1 on the card, paper and raised surfaces.
-- The badge uses the same steps: the P0 box is filled with the P0 mark, and every box edge is its
-  class's mark. A P1 in a chart and a P1 in a row are one colour.
+- The box in a row is quieter than the mark: P0 is a pale violet fill with dark text, P1 a violet
+  edge, P2 and P3 the plain border (P2 keeps violet text). Charts, dots and the glyph bars use the
+  marks above.
 - Priority is never drawn in a severity hue or the teal accent; criticality never takes a severity
   hue either.
 

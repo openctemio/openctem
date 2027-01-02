@@ -173,6 +173,30 @@ type Sums struct {
 	Assets int64
 	Points [NumCategories]float64
 	Issues [NumCategories]int64
+	// Critical is the open critical exposures per category. Any of them
+	// caps the grade (see Compute).
+	Critical [NumCategories]int64
+	// High is the open high exposures per category. Any of them caps the
+	// grade too, less than a critical one.
+	High [NumCategories]int64
+}
+
+// CriticalCount is the open critical exposures of every category.
+func (s Sums) CriticalCount() int64 {
+	var n int64
+	for _, c := range s.Critical {
+		n += c
+	}
+	return n
+}
+
+// HighCount is the open high exposures of every category.
+func (s Sums) HighCount() int64 {
+	var n int64
+	for _, c := range s.High {
+		n += c
+	}
+	return n
 }
 
 // Add adds o to s.
@@ -181,6 +205,8 @@ func (s *Sums) Add(o Sums) {
 	for i := range s.Points {
 		s.Points[i] += o.Points[i]
 		s.Issues[i] += o.Issues[i]
+		s.Critical[i] += o.Critical[i]
+		s.High[i] += o.High[i]
 	}
 }
 
@@ -190,6 +216,8 @@ func (s Sums) Minus(o Sums) Sums {
 	for i := range out.Points {
 		out.Points[i] = math.Max(0, out.Points[i]-o.Points[i])
 		out.Issues[i] = max(0, out.Issues[i]-o.Issues[i])
+		out.Critical[i] = max(0, out.Critical[i]-o.Critical[i])
+		out.High[i] = max(0, out.High[i]-o.High[i])
 	}
 	return out
 }
@@ -208,6 +236,21 @@ func GradeOf(score int) string {
 		}
 	}
 	return "F"
+}
+
+// GradeFloor is the lowest score of a grade (0 for an unknown one).
+func GradeFloor(g string) int {
+	for _, x := range gradeFloors {
+		if x.Grade == g {
+			return x.Floor
+		}
+	}
+	return 0
+}
+
+// capped is Raw held to the cap of s: what score differences are measured in.
+func capped(s Sums) float64 {
+	return math.Min(Compute(s).Raw, float64(capOf(s).score))
 }
 
 // NextGrade returns the grade above g and its lowest score; ok is false for A.
@@ -237,12 +280,50 @@ type Score struct {
 	// an A by default).
 	Measured bool
 	Assets   int64
-	// Raw is 100 minus the deductions; Value is Raw rounded down, and the
-	// grade follows Value.
+	// Raw is 100 minus the deductions; Value is Raw rounded down and held
+	// to the cap, and the grade follows Value.
 	Raw        float64
 	Value      int
 	Grade      string
 	Categories []CategoryScore
+	// CapReason says why the grade is held down, empty when nothing holds
+	// it; CapCount is how many open items do.
+	CapReason string
+	CapCount  int64
+}
+
+// CapOpenCritical: open critical exposures hold the grade at C or below.
+const CapOpenCritical = "open_critical_exposures"
+
+// CapOpenHigh: open high exposures hold the grade at B or below.
+const CapOpenHigh = "open_high_exposures"
+
+// The highest score shown while a critical or a high exposure is open: the
+// top of grade C and of grade B.
+const (
+	criticalCapScore = 79
+	highCapScore     = 89
+)
+
+// scoreCap is what holds the score of a set of sums down.
+type scoreCap struct {
+	reason string
+	count  int64
+	score  int
+	// grade is the grade the score is held at.
+	grade string
+}
+
+// capOf returns the lowest cap that applies: a critical exposure before a
+// high one. Without one the score is 100.
+func capOf(s Sums) scoreCap {
+	if n := s.CriticalCount(); n > 0 {
+		return scoreCap{reason: CapOpenCritical, count: n, score: criticalCapScore, grade: "C"}
+	}
+	if n := s.HighCount(); n > 0 {
+		return scoreCap{reason: CapOpenHigh, count: n, score: highCapScore, grade: "B"}
+	}
+	return scoreCap{score: 100}
 }
 
 // half is the points at which category i takes half its weight.
@@ -263,6 +344,10 @@ func deduction(i int, p float64, assets int64) float64 {
 //	deduction(c) = Max(c) * P(c) / (P(c) + HalfPerAsset(c) * max(assets, 10))
 //	score        = floor(100 - sum of deductions), grade by score
 //
+// While a critical exposure is open the score is at most 79 (grade C), and
+// while a high one is open at most 89 (grade B), whatever the size of the
+// surface.
+//
 // Each deduction grows with the points and never reaches its Max, so fixing
 // any issue raises the score and no category can hide another.
 func Compute(s Sums) Score {
@@ -276,6 +361,12 @@ func Compute(s Sums) Score {
 	}
 	out.Raw = math.Max(0, math.Min(100, out.Raw))
 	out.Value = int(math.Floor(out.Raw + 1e-9))
+	// Reported from the capped grade up, where the cap holds the grade or
+	// keeps it from the next one.
+	if c := capOf(s); c.reason != "" && out.Measured && out.Value >= GradeFloor(c.grade) {
+		out.CapReason, out.CapCount = c.reason, c.count
+		out.Value = min(out.Value, c.score)
+	}
 	out.Grade = GradeOf(out.Value)
 	if !out.Measured {
 		out.Grade, out.Value = "", 0
@@ -292,6 +383,9 @@ type Item struct {
 	Category Category
 	Points   float64
 	Issues   int64
+	// Critical and High are the open critical and high exposures among them.
+	Critical int64
+	High     int64
 }
 
 // Urgency orders items for a fix plan: the score points an item is worth
@@ -326,9 +420,10 @@ type Plan struct {
 // MaxPlanSteps caps a plan.
 const MaxPlanSteps = 25
 
-// FixPlan walks items from the most urgent and returns the shortest prefix
-// that lifts the score to the next grade (or every step it tried when the
-// items do not reach it). items need not be sorted.
+// FixPlan walks the items that hold the cap first, then from the most urgent,
+// and returns the shortest prefix that lifts the score to the next grade (or
+// every step it tried when the items do not reach it). items need not be
+// sorted.
 func FixPlan(s Sums, items []Item) Plan {
 	cur := Compute(s)
 	target, floor, ok := NextGrade(cur.Grade)
@@ -336,7 +431,15 @@ func FixPlan(s Sums, items []Item) Plan {
 		return Plan{}
 	}
 	sorted := append([]Item(nil), items...)
+	// High exposures only keep the score from A.
+	highHolds := floor > highCapScore
 	sort.SliceStable(sorted, func(i, j int) bool {
+		if ci, cj := sorted[i].Critical > 0, sorted[j].Critical > 0; ci != cj {
+			return ci
+		}
+		if hi, hj := sorted[i].High > 0, sorted[j].High > 0; highHolds && hi != hj {
+			return hi
+		}
 		ui, uj := Urgency(sorted[i].Category, sorted[i].Points), Urgency(sorted[j].Category, sorted[j].Points)
 		if ui != uj {
 			return ui > uj
@@ -350,11 +453,13 @@ func FixPlan(s Sums, items []Item) Plan {
 			break
 		}
 		i := IndexOf(it.Category)
-		if i < 0 || it.Points <= 0 {
+		if i < 0 || (it.Points <= 0 && it.Critical <= 0 && it.High <= 0) {
 			continue
 		}
 		work.Points[i] = math.Max(0, work.Points[i]-it.Points)
 		work.Issues[i] = max(0, work.Issues[i]-it.Issues)
+		work.Critical[i] = max(0, work.Critical[i]-it.Critical)
+		work.High[i] = max(0, work.High[i]-it.High)
 		after := Compute(work)
 		p.Steps = append(p.Steps, PlanStep{Item: it, ScoreAfter: after.Value, GradeAfter: after.Grade})
 		if after.Value >= floor {
@@ -377,11 +482,11 @@ type CategoryGain struct {
 func CategoryGains(s Sums) []CategoryGain {
 	out := make([]CategoryGain, 0, NumCategories)
 	for i, c := range Categories() {
-		if s.Points[i] <= 0 {
+		if s.Points[i] <= 0 && s.Critical[i] <= 0 && s.High[i] <= 0 {
 			continue
 		}
 		w := s
-		w.Points[i], w.Issues[i] = 0, 0
+		w.Points[i], w.Issues[i], w.Critical[i], w.High[i] = 0, 0, 0, 0
 		after := Compute(w)
 		out = append(out, CategoryGain{Category: c, ScoreAfter: after.Value, GradeAfter: after.Grade})
 	}
@@ -403,7 +508,8 @@ type Reduction struct {
 	Points      float64
 	// Share is the level's part of all points, in percent.
 	Share float64
-	// Gain is how many score points fixing them would add (from Raw).
+	// Gain is how many score points fixing them would add (from Raw, held
+	// to the cap).
 	Gain float64
 }
 
@@ -420,7 +526,7 @@ func Reductions(total Sums, levels []LevelSums) []Reduction {
 	for _, p := range total.Points {
 		all += p
 	}
-	base := Compute(total).Raw
+	base := capped(total)
 	out := make([]Reduction, 0, 4)
 	for _, lvl := range Criticalities() {
 		ls := byLevel[lvl]
@@ -432,10 +538,10 @@ func Reductions(total Sums, levels []LevelSums) []Reduction {
 		if all > 0 {
 			r.Share = math.Round(r.Points*1000/all) / 10
 		}
-		if r.Points > 0 {
+		if r.Points > 0 || capOf(ls).reason != "" {
 			after := total.Minus(ls)
 			after.Assets = total.Assets
-			r.Gain = round2(Compute(after).Raw - base)
+			r.Gain = round2(capped(after) - base)
 		}
 		r.Points = round2(r.Points)
 		out = append(out, r)

@@ -5,6 +5,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useTranslation } from '@/context/i18n-provider'
 import { cn } from '@/lib/utils'
 import { slaCountdown, slaCountdownText } from '../lib/sla'
+import { useNow } from '@/hooks/use-now'
+import { useOrgTimeZone } from '../lib/org-time-zone'
 import { SlaStatusBadge } from './sla-status-badge'
 import { slaStateClass } from '@/lib/sla-colors'
 import { SLA_STATUS_LABELS, type SLAStatus } from '@/features/repositories/types/repository.types'
@@ -12,8 +14,8 @@ import { SLA_STATUS_LABELS, type SLAStatus } from '@/features/repositories/types
 /**
  * The SLA cell of a findings row (the findings list, My Work), one line tall:
  * the time left or past due (hours under two days) in the SLA state's colour,
- * as a pill when the finding is at risk or late and as plain text while on
- * track; the state's word when there is no deadline. The state is part of the
+ * with a pale red fill when late, warning text when due soon and secondary
+ * text before that; the state's word when there is no deadline. The state is part of the
  * accessible name and the pointer tooltip. When the policy's known exploited
  * (KEV) cap set the deadline, a focusable marker says so. One component, so
  * every list shows an SLA the same way.
@@ -35,6 +37,8 @@ export function SlaDueChip({
   className?: string
 }) {
   const { t } = useTranslation()
+  const timeZone = useOrgTimeZone()
+  const now = useNow(60_000)
   if (!status || status === 'not_applicable') {
     return (
       <span className="text-sm text-muted-foreground">{t('findings.slaDue.none', 'No SLA')}</span>
@@ -42,11 +46,11 @@ export function SlaDueChip({
   }
   const key = (SLA_STATUS_LABELS[status as SLAStatus] ? status : 'not_applicable') as SLAStatus
   const stateWord = t(`findings.sla.${key}`, SLA_STATUS_LABELS[key])
-  const c = slaCountdown(deadline)
+  const c = slaCountdown(deadline, now, timeZone)
   const countdown = c ? slaCountdownText(c, t) : null
   // Late by the clock even before the server's state catches up.
   const tone = c?.overdue && status === 'on_track' ? 'overdue' : status
-  const plain = countdown !== null && tone === 'on_track'
+  const late = tone === 'overdue' || tone === 'exceeded'
   const name = countdown ? `${stateWord}: ${countdown}` : stateWord
   const kevReason = t('findings.properties.slaKevCapped', 'Shortened because it is in CISA KEV')
   return (
@@ -61,10 +65,9 @@ export function SlaDueChip({
           data-slot="sla-countdown"
           title={name}
           className={cn(
-            'shrink-0 text-xs tabular-nums',
-            plain
-              ? 'text-foreground'
-              : cn('rounded-md border px-2 py-0.5 font-medium', slaStateClass(tone))
+            'inline-flex h-5 shrink-0 items-center rounded-sm text-xs tabular-nums',
+            slaStateClass(tone),
+            late && 'px-1.5 font-medium'
           )}
         >
           <span className="sr-only">{`${stateWord}: `}</span>

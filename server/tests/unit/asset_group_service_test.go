@@ -272,6 +272,10 @@ func (m *mockAssetGroupServiceRepo) GetDistinctAssetTypesMultiple(_ context.Cont
 	return nil, nil
 }
 
+func (m *mockAssetGroupServiceRepo) GroupBreakdown(_ context.Context, _, _ shared.ID, _ *shared.DataScope) (assetgroup.Breakdown, error) {
+	return assetgroup.Breakdown{}, nil
+}
+
 func (m *mockAssetGroupServiceRepo) CountAssetsByType(_ context.Context, _ shared.ID) (map[assettyperef.TypeRef]int64, error) {
 	return nil, nil
 }

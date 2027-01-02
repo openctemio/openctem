@@ -54,7 +54,10 @@ ps)
 	*) [ -z "${STUB_MANY:-}" ] || exec seq -f '%012g' 1 200000 ;;
 	esac
 	exit 0 ;;
-network) exit 0 ;;
+network)
+	[ -n "${STUB_SUBNET:-}" ] || exit 0
+	case "$*" in *"ls -q"*) echo n1 ;; *) echo "$STUB_SUBNET " ;; esac
+	exit 0 ;;
 image)
 	ref="${*: -1}"
 	[ -n "${STUB_MOVED:-}" ] && digest="sha256:$(printf 'b%.0s' $(seq 1 64))"
@@ -114,7 +117,7 @@ compose)
 			registered) echo "connector-token: registered the installer's Tenable.sc connector enrollment token 0190, single use, valid until 2027-01-17T00:00:00Z." >&2 ;;
 			noorg) echo "connector-token: no organization yet: create the organization, then run this again" >&2
 				echo "connector-token: nothing registered; the installation's Tenable.sc connector stays idle." >&2 ;;
-			several) echo "connector-token: this installation has more than one organization; \"This platform\" is for a single organization" >&2 ;;
+			several) echo "connector-token: this installation has more than one organization and \"This platform\" is for one of them: choose the organization in the admin console, platform sensors" >&2 ;;
 			fail) echo "connector-token: database: connection refused" >&2; exit 1 ;;
 			esac ;;
 		*bootstrap-admin*) echo "Temporary password: TEMPSECRET-0123456789" ;;
@@ -573,7 +576,7 @@ rm -f "$d/log"
 rc="$(STUB_TCONN=noorg tc "" "$d" --yes)"
 check "connector: rerun keeps it; no organization yet: idle, says what to do" bash -c "[ '$rc' = 0 ] && grep -q 'docker-compose.tenable-connector.yml' '$d/deploy/.env' && grep -q 'idle until the organization exists' '$d/out' && ! grep -q 'restart tenable-connector' '$d/log'"
 rc="$(STUB_TCONN=several tc "" "$d" --yes)"
-check "connector: several organizations: not used, said so" bash -c "[ '$rc' = 0 ] && grep -q 'more than one organization' '$d/out'"
+check "connector: several organizations, none chosen: not used, says where to choose" bash -c "[ '$rc' = 0 ] && grep -q 'choose its organization in the admin console' '$d/out'"
 rc="$(STUB_TCONN=fail tc "" "$d" --yes)"
 check "connector: a failed enrollment step does not fail the install, names the command" bash -c "[ '$rc' = 0 ] && grep -q 'docker compose run --rm tenable-connector-enrollment' '$d/out'"
 rc="$(tc no "$d" --yes)"
@@ -588,6 +591,22 @@ running="$d/deploy/docker-compose.yml,$d/deploy/docker-compose.tenable-connector
 rc="$(STUB_PS_DIR="$d/deploy" STUB_PS_FILES="$running" tc "" "$d" --yes --host ctem.example.com --version v9.9.9 --no-sensor)"
 check "connector: a fresh .env next to a running connector keeps it" bash -c "[ '$rc' = 0 ] && grep -q '^COMPOSE_FILE=.*docker-compose.tenable-connector.yml' '$d/deploy/.env'"
 check "lib: guard drops only listed overlays" bash -c "here='$d/deploy'; oc_prog=t; . '$d/deploy/lib/common.sh'; running_stack_dirs() { :; }; running_stack_files() { printf 'docker-compose.sensor.yml\ndocker-compose.tenable-connector.yml\n'; }; (guard_running_stack p docker-compose.yml 'docker-compose.sensor.yml docker-compose.tenable-connector.yml') && ! (guard_running_stack p docker-compose.yml docker-compose.sensor.yml) 2>/dev/null"
+
+# The connector refuses this host's own addresses and the other local
+# Docker networks: written at setup, warned about when an .env has none.
+d="$(fixture)"
+printf '#!/usr/bin/env bash\necho "2: eth0    inet 192.0.2.7/24 brd 192.0.2.255 scope global eth0"\necho "2: eth0    inet6 2001:db8::7/64 scope global"\n' >"$d/bin/ip"
+chmod +x "$d/bin/ip"
+(cd "$d/deploy" && env PATH="$d/bin:$PATH" STUB_LOG="$d/log" STUB_SUBNET=198.51.100.0/24 bash setup.sh ctem.example.com --version v9.9.9 >/dev/null)
+check "connector: setup.sh lists the host's addresses and Docker networks to refuse" grep -qx 'TENABLE_CONNECTOR_DENY_EXTRA=192.0.2.7,198.51.100.0/24,2001:db8::7' "$d/deploy/.env"
+rm -f "$d/deploy/.env"
+(cd "$d/deploy" && env PATH="$d/bin:$PATH" STUB_LOG="$d/log" bash setup.sh ctem.example.com --version v9.9.9 --set TENABLE_CONNECTOR_DENY_EXTRA=203.0.113.9 >/dev/null)
+check "connector: an operator's own list is kept as typed" bash -c "[ \$(grep -c '^TENABLE_CONNECTOR_DENY_EXTRA=' '$d/deploy/.env') = 1 ] && grep -qx 'TENABLE_CONNECTOR_DENY_EXTRA=203.0.113.9' '$d/deploy/.env'"
+d="$(fixture)"
+rc="$(tc "" "$d" --yes --host ctem.example.com --version v9.9.9)"
+sed -i '/^TENABLE_CONNECTOR_DENY_EXTRA=/d' "$d/deploy/.env"
+rc="$(tc "" "$d" --yes)"
+check "connector: an .env without the list is warned about" bash -c "[ '$rc' = 0 ] && grep -q 'TENABLE_CONNECTOR_DENY_EXTRA is empty' '$d/out'"
 
 # Console bind: loopback by default, --admin-bind for one IPv4 address of the host.
 d="$(fixture)"

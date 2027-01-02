@@ -471,7 +471,7 @@ describe('EASMDecidePanel', () => {
     wrap(<EASMDecidePanel />)
     expect(await screen.findByText('1 address your in-scope names resolve to')).toBeInTheDocument()
     expect(screen.getByTestId('decide-no-decision')).toHaveTextContent(
-      '1 address already gets low-impact checks.'
+      '1 address already gets checks.'
     )
   })
 

@@ -4,7 +4,7 @@
  * Campaigns (research 568): one list of the Test and Fix campaigns the person
  * may see, newest first. Tabs Active, Planned and Closed are stage groups;
  * Kind, Type and the search narrow the rows. Tab, kind and type live in the
- * URL. A row opens the campaign's own page; everything a campaign can do
+ * URL; with no tab there, the first one with a campaign opens. A row opens the campaign's own page; everything a campaign can do
  * (phase steps, export, archive, delete) lives there.
  *
  * Access: GET /api/v1/campaigns reads each kind through its own rule and says
@@ -52,6 +52,21 @@ import { CampaignKindBadge } from './campaign-kind-badge'
 import { CampaignStageChip } from './campaign-stage-chip'
 import { CampaignWindow } from './campaign-window'
 import { NewCampaignDialog } from './new-campaign-dialog'
+
+/**
+ * The first tab, in tab order, that holds a campaign (Active when none does).
+ * Undefined while a count that decides it is on its way.
+ */
+function firstTabWithCampaigns(
+  counts: Partial<Record<CampaignTab, number | null>>
+): CampaignTab | undefined {
+  for (const key of CAMPAIGN_TABS) {
+    const count = counts[key]
+    if (count === undefined) return undefined
+    if (count === null || count > 0) return key
+  }
+  return 'active'
+}
 
 const WRITE: Record<CampaignKind, string> = {
   test: Permission.PentestCampaignsWrite,
@@ -102,10 +117,10 @@ export function CampaignList() {
   const kindLabel = useKindLabel()
   const typeLabel = useTypeLabel()
 
-  const [tabParam, setTabParam] = useUrlFilter('tab', 'active')
-  const tab: CampaignTab = (CAMPAIGN_TABS as readonly string[]).includes(tabParam)
-    ? (tabParam as CampaignTab)
-    : 'active'
+  const [tabParam, setTabParam] = useUrlFilter('tab', '')
+  const named = CAMPAIGN_TABS.find((k) => k === tabParam)
+  const [picked, setPicked] = useState<CampaignTab>()
+  const tab: CampaignTab = named ?? picked ?? 'active'
   const [kindParam, setKindParam] = useUrlFilter('kind', '')
   const kind = asKind(kindParam)
   const [typeParam, setTypeParam] = useUrlFilter('type', '')
@@ -113,7 +128,10 @@ export function CampaignList() {
   const searchTerm = useSearchQuery(search).term
   const [pagination, setPagination] = useState({ pageIndex: 0, pageSize: 25 })
   const [createOpen, setCreateOpen] = useState(false)
-  const firstPage = useCallback(() => setPagination((p) => ({ ...p, pageIndex: 0 })), [])
+  const firstPage = useCallback(
+    () => setPagination((p) => ({ ...p, pageIndex: 0 })),
+    [setPagination]
+  )
 
   // A type key is kept only when it belongs to the chosen kind.
   const type =
@@ -129,7 +147,23 @@ export function CampaignList() {
     page: pagination.pageIndex + 1,
     perPage: pagination.pageSize,
   })
-  const counts = useCampaignTabCounts(filters, tab, data?.total)
+  // Active was read as a list and found empty before another tab opened by
+  // itself: its count is not asked for again, for the same filters.
+  const filtersKey = JSON.stringify(filters)
+  const [emptyActiveFor, setEmptyActiveFor] = useState<string>()
+  const counts = useCampaignTabCounts(
+    filters,
+    tab,
+    data?.total,
+    !named && emptyActiveFor === filtersKey ? { active: 0 } : undefined
+  )
+  const firstWithItems = named || picked ? undefined : firstTabWithCampaigns(counts)
+  if (firstWithItems) {
+    setPicked(firstWithItems)
+    if (firstWithItems !== 'active' && counts.active === 0) setEmptyActiveFor(filtersKey)
+  }
+  // Until it is known which tab opens, none claims to be empty.
+  const undecided = !named && !picked && !firstWithItems && data?.total === 0
   const rows = useMemo(() => data?.data ?? [], [data])
   const kinds = useMemo(() => data?.kinds ?? [], [data])
   const creatable = useMemo(
@@ -318,7 +352,7 @@ export function CampaignList() {
                     />
                   </>
                 }
-                isLoading={isLoading}
+                isLoading={isLoading || undecided}
                 error={error && !data ? error : undefined}
                 errorTitle={t('campaigns.errorTitle', 'campaigns')}
                 onRetry={() => void mutate()}

@@ -1,6 +1,9 @@
 package permission
 
-import "github.com/openctemio/openctem/server/pkg/domain/tenant"
+import (
+	"github.com/openctemio/openctem/server/pkg/domain/rolekey"
+	"github.com/openctemio/openctem/server/pkg/domain/tenant"
+)
 
 // SystemRole is a built-in role as the database seeds it (roles.is_system,
 // tenant_id NULL) with the permissions it carries.
@@ -47,12 +50,12 @@ var systemRoles = []SystemRole{
 		Permissions: RolePermissions[tenant.RoleViewer],
 	},
 	{
-		ID: "00000000-0000-0000-0000-000000000011", Slug: "fixer", Name: "Remediator",
+		ID: "00000000-0000-0000-0000-000000000011", Slug: rolekey.Remediator, Name: "Remediator",
 		Description: "Fixes the findings of their team and those assigned to them: starts a fix, marks it applied, comments and asks security for a decision. Never closes, verifies or re-scores.",
 		Permissions: RolePermissions[tenant.RoleFixer],
 	},
 	{
-		ID: "00000000-0000-0000-0000-000000000012", Slug: "fix_lead", Name: "Remediation lead",
+		ID: "00000000-0000-0000-0000-000000000012", Slug: rolekey.RemediationLead, Name: "Remediation lead",
 		Description: "A remediator who also assigns findings and plans remediation tasks inside their data scope.",
 		Permissions: RolePermissions[tenant.RoleFixLead],
 	},

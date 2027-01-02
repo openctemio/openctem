@@ -235,6 +235,8 @@ R5 POST /api/v1/scope/targets/{id}/deactivate
 R5 POST /api/v1/sensors/{id}/activate
 R5 POST /api/v1/sensors/{id}/deactivate
 R5 POST /api/v1/sensors/{id}/regenerate-key
+R5 POST /api/v1/sensors/{id}/pause
+R5 POST /api/v1/sensors/{id}/resume
 R5 POST /api/v1/tenants/{tenant}/invitations/{invitationId}/resend
 R5 POST /api/v1/tenants/{tenant}/settings/modules/reset
 R5 POST /api/v1/tenants/{tenant}/settings/modules/validate
@@ -408,3 +410,7 @@ R4 POST /api/v1/mcp/o/{key}
 R8 GET /.well-known/oauth-protected-resource/api/v1/mcp/o/{key}
 R8 GET /api/v1/admin/tenants/{tenantId}/sso/connections/{connection_id}/turn-off
 R8 POST /api/v1/admin/tenants/{tenantId}/sso/connections/{connection_id}/turn-off
+# Campaign jobs (813): /campaigns/{id}/work-items/{wid} cannot use {id} twice in one pattern, so the older route below now differs.
+R3 POST /api/v1/mcp-access/work-items/{id}/cancel
+# A job's linked finding sits two levels below {id}, so it is {finding_id}.
+R3 DELETE /api/v1/campaigns/{id}/work-items/{wid}/findings/{finding_id}

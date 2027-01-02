@@ -65,6 +65,7 @@ vi.mock('@/features/findings/components/source-retirement', () => ({
   RetireSourceButton: () => null,
 }))
 vi.mock('@/lib/permissions', () => ({
+  useHasPermission: () => false,
   Can: ({ children, permission }: { children: React.ReactNode; permission: string | string[] }) => {
     const needs = Array.isArray(permission) ? permission : [permission]
     return needs.includes('integrations:manage') && !canManage ? null : children
@@ -132,7 +133,7 @@ describe('TenableConnectorView', () => {
     render(<TenableConnectorView />)
 
     expect(screen.getByText('Tenable.sc prod')).toBeTruthy()
-    expect(screen.getByText(/Sensor dc-sensor, instance sc-prod, Tenable.sc 6.4.0/)).toBeTruthy()
+    expect(screen.getByText(/Runs on dc-sensor, Tenable.sc 6.4.0/)).toBeTruthy()
     expect(screen.getByText('Completed')).toBeTruthy()
     expect(screen.getByText('80')).toBeTruthy()
     expect(screen.getByText('Basic Network Scan')).toBeTruthy()

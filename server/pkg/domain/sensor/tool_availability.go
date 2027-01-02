@@ -85,7 +85,9 @@ type ToolSensor struct {
 	Name     string
 	State    State
 	// Online: the sensor takes work now (State.TakesJobs, not one-shot).
-	Online  bool
+	Online bool
+	// Paused: the sensor is paused, so it takes no new work.
+	Paused  bool
 	ZoneIDs []shared.ID
 	// Version is the tool version the sensor reported ("" = none).
 	Version string
@@ -125,7 +127,9 @@ type ToolAvailability struct {
 	SensorsOnline   int
 	SensorsTotal    int
 	SensorsExcluded int
-	Sensors         []ToolSensor
+	// SensorsPaused counts those of SensorsTotal that are paused.
+	SensorsPaused int
+	Sensors       []ToolSensor
 	// Versions are the distinct versions the runnable sensors report,
 	// oldest first; MinReported and MaxReported their ends.
 	Versions    []string
@@ -218,7 +222,7 @@ func ComputeToolAvailability(catalog []CatalogTool, sensors []SensorInventory, z
 				order = append(order, rt.Name)
 			}
 			c := inv.contract(rt.Name)
-			ts := ToolSensor{SensorID: a.ID, Name: a.Name, State: state, Online: online,
+			ts := ToolSensor{SensorID: a.ID, Name: a.Name, State: state, Online: online, Paused: a.IsPaused(now),
 				ZoneIDs: inv.ZoneIDs, Version: NormalizeVersion(rt.Version), Content: rt.Content, Capabilities: capabilities,
 				Trust: ToolTrust(rt.Name, c), Tier: CommandTierFor(scanJobType, Job{Type: scanJobType, Tool: CanonicalTool(rt.Name)}, c)}
 			ts.Excluded, ts.ExcludedDetail = toolExclusion(inv, rt.Name, zoneID)
@@ -282,6 +286,9 @@ func (t *ToolAvailability) finish() {
 			continue
 		}
 		t.SensorsTotal++
+		if s.Paused {
+			t.SensorsPaused++
+		}
 		t.Tier = max(t.Tier, s.Tier)
 		switch s.Trust {
 		case ToolTrustBuiltin:

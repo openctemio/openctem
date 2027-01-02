@@ -306,13 +306,13 @@ func (r *FindingRetestRepository) Settle(ctx context.Context, in retest.SettleIn
 			return fmt.Errorf("lock retest: %w", err)
 		}
 
-		var current, severity, priorityClass string
+		var current, severity, priorityClass, toolName string
 		var lastSeen sql.NullTime
 		var kev, keptOpen bool
 		err = tx.QueryRowContext(ctx, `SELECT status, GREATEST(last_seen_at, last_reopened_at), LOWER(severity::text),
-				COALESCE(priority_class, ''), COALESCE(is_in_kev, false), `+keptOpenSQL("findings")+`
+				COALESCE(priority_class, ''), COALESCE(is_in_kev, false), `+keptOpenSQL("findings")+`, COALESCE(tool_name, '')
 			FROM findings WHERE tenant_id = $1 AND id = $2 FOR UPDATE`,
-			in.TenantID.String(), in.FindingID.String()).Scan(&current, &lastSeen, &severity, &priorityClass, &kev, &keptOpen)
+			in.TenantID.String(), in.FindingID.String()).Scan(&current, &lastSeen, &severity, &priorityClass, &kev, &keptOpen, &toolName)
 		findingGone := errors.Is(err, sql.ErrNoRows)
 		if err != nil && !findingGone {
 			return fmt.Errorf("lock finding: %w", err)
@@ -352,7 +352,16 @@ func (r *FindingRetestRepository) Settle(ctx context.Context, in retest.SettleIn
 			}
 		}
 
-		if !findingGone && in.Decide != nil {
+		// A confirmed fix speaks for the tool whose check ran: while another
+		// tool still sees the finding it stays as it is.
+		fixed := !findingGone && in.Outcome == retest.OutcomeConfirmedFixed && vulnerability.IsOpenStatus(res.PriorStatus)
+		if fixed {
+			if res.StillSeenBy, err = otherToolsSeeing(ctx, tx, in.TenantID, in.FindingID); err != nil {
+				return err
+			}
+		}
+
+		if !findingGone && in.Decide != nil && len(res.StillSeenBy) == 0 {
 			d := in.Decide(res.PriorStatus)
 			// A person's "Keep open" stands against a check nobody asked for.
 			keep := keptOpen && in.Trigger.IsSystem() && !vulnerability.IsOpenStatus(d.Next)
@@ -366,6 +375,12 @@ func (r *FindingRetestRepository) Settle(ctx context.Context, in retest.SettleIn
 				}
 				res.Moved = true
 				res.ResultStatus = d.Next
+			}
+		}
+
+		if fixed && (len(res.StillSeenBy) > 0 || res.Moved) {
+			if _, err := tx.ExecContext(ctx, markToolStoppedSQL, in.TenantID.String(), pq.Array([]string{in.FindingID.String()}), toolName); err != nil {
+				return fmt.Errorf("mark the retested tool's records: %w", err)
 			}
 		}
 
@@ -387,6 +402,9 @@ func (r *FindingRetestRepository) Settle(ctx context.Context, in retest.SettleIn
 			changes["old_status"] = string(res.PriorStatus)
 			changes["new_status"] = string(res.ResultStatus)
 			changes["moved"] = res.Moved
+			if len(res.StillSeenBy) > 0 {
+				changes["still_seen_by"] = res.StillSeenBy
+			}
 			if err := insertRetestActivity(ctx, tx, in.TenantID, in.FindingID, vulnerability.ActivityRetestCompleted, nil, changes, in.Source); err != nil {
 				return err
 			}

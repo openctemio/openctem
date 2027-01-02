@@ -52,6 +52,9 @@ type WorkloadExpectations struct {
 	// nor the JWKS is fetched. A token naming another key fails with
 	// ErrPastedKeyUnknown.
 	Keys *StaticKeySet
+	// CachedOnly verifies with the keys already held (pasted, or fetched
+	// earlier): no network request is made.
+	CachedOnly bool
 }
 
 // TokenHashJTIPrefix starts the replay key of a token that carries no jti.
@@ -213,6 +216,28 @@ func (c *Client) workloadJWKSURI(ctx context.Context, issuer string) (string, er
 	return uri, nil
 }
 
+// cachedJWKSURI returns the issuer's JWKS URI if a discovery within
+// jwksMaxStale named it; it never fetches.
+func (c *Client) cachedJWKSURI(issuer string) (string, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if d := c.discovery[issuer]; d != nil && d.uri != "" && c.now().Sub(d.fetchedAt) < jwksMaxStale {
+		return d.uri, nil
+	}
+	return "", fmt.Errorf("%w: no keys held for the issuer", ErrJWKSUnavailable)
+}
+
+// HasCachedKey reports whether a token of the issuer signed with kid can be
+// verified with keys already held.
+func (c *Client) HasCachedKey(issuer, kid string) bool {
+	uri, err := c.cachedJWKSURI(issuer)
+	if err != nil {
+		return false
+	}
+	_, ok := c.cachedKey(uri, kid, jwksMaxStale)
+	return ok
+}
+
 // staleDiscovery returns the last discovered JWKS URI while it is within
 // jwksMaxStale, else ErrJWKSUnavailable. c.mu is held.
 func (c *Client) staleDiscovery(d *discoveredJWKS, err error) (string, error) {
@@ -263,7 +288,13 @@ func (c *Client) VerifyWorkloadToken(ctx context.Context, raw string, exp Worklo
 	}
 	var jwksURI string
 	if exp.Keys == nil {
-		uri, err := c.workloadJWKSURI(ctx, exp.Issuer)
+		var uri string
+		var err error
+		if exp.CachedOnly {
+			uri, err = c.cachedJWKSURI(exp.Issuer)
+		} else {
+			uri, err = c.workloadJWKSURI(ctx, exp.Issuer)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -272,8 +303,9 @@ func (c *Client) VerifyWorkloadToken(ctx context.Context, raw string, exp Worklo
 	claims := jwtv5.MapClaims{}
 	var keyID string
 	if err := c.VerifyJWT(ctx, raw, claims, TokenPolicy{
-		JWKSURI: jwksURI,
-		Keys:    exp.Keys,
+		JWKSURI:    jwksURI,
+		Keys:       exp.Keys,
+		cachedOnly: exp.CachedOnly,
 		// aud is checked below, after the issuer (checkWorkloadAudience).
 		AudienceCheckedByCaller: true,
 		// iss is checked below (workloadIssuerMatches): the configured

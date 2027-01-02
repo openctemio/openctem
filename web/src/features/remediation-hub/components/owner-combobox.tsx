@@ -61,6 +61,8 @@ export interface OwnerComboboxProps {
   /** The viewer accepted that the chosen owner will see the findings. */
   consent?: boolean
   onConsentChange?: (v: boolean) => void
+  /** The typed words are searched by the server: the lists are not filtered here. */
+  search?: { value: string; onChange: (v: string) => void }
   /** "Request access" on a candidate the viewer may not pick. */
   onRequestAccess?: (c: OwnerCandidate) => void
 }
@@ -110,13 +112,21 @@ export function OwnerCombobox({
   consent = false,
   onConsentChange,
   onRequestAccess,
+  search,
 }: OwnerComboboxProps) {
   const { t } = useTranslation()
   const { hasPermission } = usePermissions()
   const [open, setOpen] = useState(false)
   const canCreateTeam = hasPermission(Permission.GroupsWrite)
-  const userName = value.userId ? users.find((u) => u.id === value.userId)?.name : undefined
-  const groupName = value.groupId ? groups.find((g) => g.id === value.groupId)?.name : undefined
+  const named = (type: 'user' | 'team', list: OwnerOption[], id?: string) =>
+    id
+      ? (list.find((o) => o.id === id)?.name ??
+        access?.candidates.find((c) => c.type === type && c.id === id)?.name)
+      : undefined
+  const userName = named('user', users, value.userId)
+  const groupName = named('team', groups, value.groupId)
+  const viewOnly = (id: string) =>
+    !!access?.candidates.some((c) => c.type === 'user' && c.id === id && c.view_only)
   const current =
     [userName, groupName].filter(Boolean).join(', ') ||
     (value.userId || value.groupId ? t('remediationHub.ownerPicker.unknown') : '')
@@ -219,8 +229,11 @@ export function OwnerCombobox({
           </Button>
         </PopoverTrigger>
         <PopoverContent className="w-[--radix-popover-trigger-width] min-w-72 p-0">
-          <Command>
-            <CommandInput placeholder={t('remediationHub.ownerPicker.search')} />
+          <Command shouldFilter={!search}>
+            <CommandInput
+              placeholder={t('remediationHub.ownerPicker.search')}
+              {...(search ? { value: search.value, onValueChange: search.onChange } : {})}
+            />
             <CommandList>
               <CommandEmpty>{t('remediationHub.ownerPicker.noMatch')}</CommandEmpty>
               {suggested && (suggested.userId || suggested.groupId) && (
@@ -272,6 +285,11 @@ export function OwnerCombobox({
                       >
                         <User className="size-4" aria-hidden />
                         <span className="truncate">{u.name}</span>
+                        {viewOnly(u.id) && (
+                          <span className="text-muted-foreground shrink-0 text-xs">
+                            {t('remediationHub.ownerPicker.viewOnly')}
+                          </span>
+                        )}
                         {gapRow('user', u.id)}
                         {value.userId === u.id && !value.groupId && (
                           <Check className="ms-auto size-4" aria-hidden />

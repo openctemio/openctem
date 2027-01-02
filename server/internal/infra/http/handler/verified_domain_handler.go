@@ -11,6 +11,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/audit"
+	"github.com/openctemio/openctem/server/pkg/domain/rolekey"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/verifieddomain"
 	"github.com/openctemio/openctem/server/pkg/logger"
@@ -69,11 +70,11 @@ type VerifiedDomainResponse struct {
 	JITEnabled bool `json:"jit_enabled"`
 	// JITRole: the role they get (viewer or member); empty uses the
 	// identity provider's default.
-	JITRole       string  `json:"jit_role,omitempty"`
-	VerifiedAt    *string `json:"verified_at,omitempty"`
-	LastCheckedAt *string `json:"last_checked_at,omitempty"`
-	CreatedAt     string  `json:"created_at"`
-	UpdatedAt     string  `json:"updated_at"`
+	JITRole       rolekey.Key `json:"jit_role,omitempty" swaggertype:"string"`
+	VerifiedAt    *string     `json:"verified_at,omitempty"`
+	LastCheckedAt *string     `json:"last_checked_at,omitempty"`
+	CreatedAt     string      `json:"created_at"`
+	UpdatedAt     string      `json:"updated_at"`
 }
 
 // AddDomain adds a domain and returns the DNS TXT record to publish.
@@ -275,7 +276,7 @@ func toVerifiedDomainResponse(vd *verifieddomain.VerifiedDomain, txt domainverif
 		ClaimConflict: vd.ClaimConflict(),
 		Instructions:  txt,
 		JITEnabled:    jitOn(vd),
-		JITRole:       jitRoleOf(vd),
+		JITRole:       rolekey.Key(jitRoleOf(vd)),
 		CreatedAt:     vd.CreatedAt().Format(layout),
 		UpdatedAt:     vd.UpdatedAt().Format(layout),
 	}
@@ -302,8 +303,8 @@ func jitRoleOf(vd *verifieddomain.VerifiedDomain) string {
 
 // UpdateDomainJITRequest sets a domain's just-in-time provisioning.
 type UpdateDomainJITRequest struct {
-	JITEnabled bool   `json:"jit_enabled"`
-	JITRole    string `json:"jit_role"`
+	JITEnabled bool        `json:"jit_enabled"`
+	JITRole    rolekey.Key `json:"jit_role" swaggertype:"string"`
 }
 
 // UpdateJIT sets whether SSO admits new people on the domain and with which
@@ -342,7 +343,7 @@ func (h *VerifiedDomainHandler) UpdateJIT(w http.ResponseWriter, r *http.Request
 		writeSSOChangeApprovalUnavailable(w)
 		return
 	}
-	res, vd, err := h.changes.SubmitDomainJIT(r.Context(), tenantID, id, req.JITEnabled, req.JITRole, *by)
+	res, vd, err := h.changes.SubmitDomainJIT(r.Context(), tenantID, id, req.JITEnabled, string(req.JITRole), *by)
 	if err != nil {
 		h.handleError(w, err)
 		return
@@ -353,7 +354,7 @@ func (h *VerifiedDomainHandler) UpdateJIT(w http.ResponseWriter, r *http.Request
 	}
 	logOrgSSOEvent(r.Context(), h.audit, h.logger, r, domainAuditEvent(audit.ActionSSOVerifiedDomainJITChanged, vd,
 		"Just-in-time provisioning of domain '"+vd.Domain()+"' changed").
-		WithMetadata("jit_enabled", req.JITEnabled).WithMetadata("jit_role", req.JITRole))
+		WithMetadata("jit_enabled", req.JITEnabled).WithMetadata("jit_role", rolekey.Shown(string(req.JITRole))))
 	txt := domainverify.Instructions(vd.Domain(), vd.VerificationToken())
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(toVerifiedDomainResponse(vd, txt))

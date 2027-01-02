@@ -98,6 +98,11 @@ type Repository interface {
 	// Used when scan has multiple asset groups (AssetGroupIDs[]).
 	GetDistinctAssetTypesMultiple(ctx context.Context, groupIDs []shared.ID) ([]string, error)
 
+	// GroupBreakdown counts all members of a group of the tenant by asset
+	// type and their open findings by severity, over what the reader's data
+	// scope shows.
+	GroupBreakdown(ctx context.Context, tenantID, groupID shared.ID, scope *shared.DataScope) (Breakdown, error)
+
 	// CountAssetsByType returns the count of assets per stored
 	// (type, sub_type) pair in a group.
 	// Used for compatibility preview at scan creation.
@@ -216,12 +221,15 @@ func (f Filter) WithHasFindings(hasFindings bool) Filter {
 
 // Stats represents aggregated statistics for asset groups.
 type Stats struct {
-	Total            int64
-	ByEnvironment    map[Environment]int64
-	ByCriticality    map[Criticality]int64
-	TotalAssets      int64
-	TotalFindings    int64
-	AverageRiskScore float64
+	Total         int64
+	ByEnvironment map[Environment]int64
+	ByCriticality map[Criticality]int64
+	TotalAssets   int64
+	TotalFindings int64
+	// WorkCount and InformationalCount are the two parts of the open figure.
+	WorkCount          int64
+	InformationalCount int64
+	AverageRiskScore   float64
 	// FindingsAsOf is set when the finding counts lag: the time of the oldest
 	// finding change they do not contain yet.
 	FindingsAsOf *time.Time
@@ -281,4 +289,10 @@ type GroupFinding struct {
 	AssetName    string
 	AssetType    string
 	DiscoveredAt string
+}
+
+// Breakdown is the make-up of a group over all its members.
+type Breakdown struct {
+	AssetsByType       map[string]int64
+	FindingsBySeverity map[string]int64
 }

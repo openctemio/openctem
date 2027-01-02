@@ -678,6 +678,7 @@ export type AdminApprovalAction =
   | 'private_networks.open'
   | 'platform_role.assign'
   | 'second_approval.off'
+  | 'tenable_connector.designate'
 
 export type AdminApprovalStatus =
   'pending' | 'approved' | 'rejected' | 'canceled' | 'expired' | 'used'
@@ -940,12 +941,12 @@ export interface KeyInventory {
 /** GET /admin/system: service health, storage, backup, certificates and version (any admin role, read-only; RFC-114). */
 export interface AdminSystem {
   services: {
-    name: 'api' | 'postgres' | 'redis' | 'web' | 'gateway' | 'sensors'
+    name: 'api' | 'postgres' | 'redis' | 'web' | 'gateway' | 'sensors' | 'content_packs'
     configured: boolean
     ok: boolean
     latency_ms: number
-    code?: 'unreachable' | 'unhealthy' | 'unreadable'
-    /** Connected (online) sensors for the sensors row. */
+    code?: 'unreachable' | 'unhealthy' | 'unreadable' | 'missing_files'
+    /** Online sensors, or content packs without their stored files, by row. */
     detail?: number
   }[]
   storage: {
@@ -995,6 +996,8 @@ export interface AdminSystem {
   }
   level: number
   checked_at: string
+  /** the saved outbound setting, when the server reports it */
+  outbound?: { state: OutboundState; version: number; held_classes?: string[] }
 }
 
 /** One row of GET /admin/configuration (RFC-022 revision 22). Secrets come back as is_set only. */
@@ -1392,6 +1395,8 @@ export interface OutboundProxy {
   url: string
   username?: string
   password_set: boolean
+  /** refused an address and accepted the name, on the answering server */
+  decides_by_name?: boolean
 }
 
 /** Why an outbound request failed, for administrators. */
@@ -1402,11 +1407,16 @@ export type OutboundProblem =
   | 'blocked'
   | 'proxy_unreachable'
   | 'proxy_auth'
+  | 'proxy_auth_windows'
   | 'proxy_refused'
   | 'tls_untrusted'
   | 'timeout'
   | 'unreachable'
   | 'failed'
+  | 'held'
+
+/** Whether the saved outbound setting can be used; anything but ok holds traffic. */
+export type OutboundState = 'ok' | 'passwords_unreadable' | 'invalid' | 'not_read_yet'
 
 /** One destination type: its route and recent outcomes on the answering server. */
 export interface OutboundClass {
@@ -1440,7 +1450,12 @@ export interface OutboundConnectionsSettings extends SettingChange {
   classes: OutboundClass[]
   /** the server environment's proxies by id */
   environment: Record<string, string>
+  /** ignored entries of the server's NO_PROXY; empty in console mode */
+  environment_warnings?: { variable: string; entry: string; reason: string }[]
   stored_invalid: boolean
+  state?: OutboundState
+  /** destination types on hold because the saved setting cannot be used */
+  held_classes?: string[]
   refresh_seconds: number
   max_proxies: number
   version: number
@@ -1470,4 +1485,33 @@ export interface OutboundTestResult {
   status?: number
   route: string
   elapsed_ms: number
+}
+
+export type TenableConnectorState =
+  | 'not_installed'
+  | 'not_chosen'
+  | 'previously_used'
+  | 'waiting_connector'
+  | 'running'
+  | 'lost_connection'
+  | 'organization_suspended'
+  | 'organization_deleted'
+
+export interface TenableConnectorOrganization {
+  id: string
+  /** Empty, as status is, for a deleted organization. */
+  name: string
+  status: string
+}
+
+/** GET/PUT /admin/settings/tenable-connector. */
+export interface TenableConnectorSetting extends SettingChange {
+  /** The named organization, null when none is. */
+  organization: TenableConnectorOrganization | null
+  /** Used the connector before and serves nobody until named. */
+  previous: TenableConnectorOrganization | null
+  state: TenableConnectorState
+  /** Connections on this platform of that organization. */
+  affected: number
+  version: number
 }

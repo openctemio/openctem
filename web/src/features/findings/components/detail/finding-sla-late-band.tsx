@@ -5,6 +5,8 @@ import { DetailCallout } from '@/features/shared/components/detail-sheet'
 import { useTranslation } from '@/context/i18n-provider'
 import { formatCalendarDate } from '@/lib/format-metric'
 import { slaCountdown, slaCountdownText } from '@/features/sla/lib/sla'
+import { useNow } from '@/hooks/use-now'
+import { useOrgTimeZone } from '@/features/sla/lib/org-time-zone'
 import type { FindingDetail } from '../../types'
 
 /**
@@ -21,7 +23,9 @@ export function FindingSlaLateBand({
   finding: Pick<FindingDetail, 'slaDeadline' | 'slaBasis' | 'priorityClass'>
 }) {
   const { t, locale } = useTranslation()
-  const sla = slaCountdown(finding.slaDeadline)
+  const timeZone = useOrgTimeZone()
+  const now = useNow(60_000)
+  const sla = slaCountdown(finding.slaDeadline, now, timeZone)
   const basis = finding.slaBasis
   const byClass =
     !!finding.priorityClass &&
@@ -49,7 +53,7 @@ export function FindingSlaLateBand({
               'findings.detail.sla.dueRecounted',
               'Due {date}. This date was set again after a change.',
               {
-                date: formatCalendarDate(finding.slaDeadline, locale),
+                date: formatCalendarDate(finding.slaDeadline, locale, timeZone),
               }
             )
           : byClass
@@ -57,7 +61,7 @@ export function FindingSlaLateBand({
                 'findings.detail.sla.dueByClass',
                 'Due {date}. {class} findings have {days, plural, one {# day} other {# days}}, so this one is past its deadline.',
                 {
-                  date: formatCalendarDate(finding.slaDeadline, locale),
+                  date: formatCalendarDate(finding.slaDeadline, locale, timeZone),
                   class: finding.priorityClass ?? '',
                   days: basis?.days ?? 0,
                 }
@@ -67,12 +71,12 @@ export function FindingSlaLateBand({
                   'findings.detail.sla.dueClass',
                   'Due {date}. This {class} finding is past its deadline.',
                   {
-                    date: formatCalendarDate(finding.slaDeadline, locale),
+                    date: formatCalendarDate(finding.slaDeadline, locale, timeZone),
                     class: finding.priorityClass,
                   }
                 )
               : t('findings.detail.sla.due', 'Due {date}. This finding is past its deadline.', {
-                  date: formatCalendarDate(finding.slaDeadline, locale),
+                  date: formatCalendarDate(finding.slaDeadline, locale, timeZone),
                 })}
     </DetailCallout>
   )

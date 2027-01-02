@@ -10,6 +10,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/entitlement"
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/limits"
+	"github.com/openctemio/openctem/server/pkg/domain/rolekey"
 	"github.com/openctemio/openctem/server/pkg/domain/scimgroup"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	tenantdom "github.com/openctemio/openctem/server/pkg/domain/tenant"
@@ -367,7 +368,7 @@ func (s *GroupService) SetFeatureGate(g entitlement.FeatureChecker) { s.features
 // re-reconciles every current group member so the change takes effect
 // immediately. actx names the person saving (ActorID required).
 //
-//   - Roles are admin, member, fix_lead, fixer or viewer; 'owner' is rejected.
+//   - Roles are admin, member, remediation_lead, remediator or viewer; 'owner' is rejected.
 //   - Adding, changing or removing a mapping to admin requires the actor to
 //     be the organization's owner (checked against the membership table, not
 //     the token, inside the write transaction); anyone else gets
@@ -387,12 +388,12 @@ func (s *GroupService) SetRoleMappings(ctx context.Context, tenantID shared.ID, 
 	}
 	desired := make(map[string]string, len(mappings))
 	for name, role := range mappings {
-		r := strings.ToLower(strings.TrimSpace(role))
+		r := rolekey.Stored(strings.ToLower(strings.TrimSpace(role)))
 		switch r {
 		case string(tenantdom.RoleAdmin), string(tenantdom.RoleMember), string(tenantdom.RoleViewer),
 			string(tenantdom.RoleFixer), string(tenantdom.RoleFixLead):
 		default:
-			return fmt.Errorf("%w: role %q must be admin, member, fix_lead, fixer or viewer", shared.ErrValidation, role)
+			return fmt.Errorf("%w: role %q must be admin, member, remediation_lead, remediator or viewer", shared.ErrValidation, role)
 		}
 		key := strings.ToLower(strings.TrimSpace(name))
 		if key == "" {
@@ -477,7 +478,7 @@ func (s *GroupService) auditMappingChange(ctx context.Context, tenantID shared.I
 	changes := auditdom.NewChanges()
 	adminChanged := false
 	for _, d := range diffs {
-		changes.Set("mapping:"+d.group, d.before, d.after)
+		changes.Set("mapping:"+d.group, rolekey.Shown(d.before), rolekey.Shown(d.after))
 		adminChanged = adminChanged || d.touchesAdmin()
 	}
 	actx.TenantID = tenantID.String()
@@ -544,7 +545,7 @@ func roleFromGroupName(name string) (string, bool) {
 }
 
 func roleRank(role string) int {
-	if r := tenantdom.Role(role); r != tenantdom.RoleOwner {
+	if r, _ := tenantdom.ParseRole(role); r != tenantdom.RoleOwner {
 		return r.Priority()
 	}
 	return 0

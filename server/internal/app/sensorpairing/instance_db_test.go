@@ -20,6 +20,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/sensorpairing"
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
 	"github.com/openctemio/openctem/server/pkg/domain/admin"
+	sensordom "github.com/openctemio/openctem/server/pkg/domain/sensor"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/sensorkey"
 	"github.com/openctemio/openctem/server/pkg/sensorproto/pairing"
@@ -50,9 +51,14 @@ func (a *auditSink) actions() []string {
 
 func (f *fixture) issue(sink *auditSink, ttl time.Duration) string {
 	f.t.Helper()
+	return f.issueAt(sink, ttl, "")
+}
+
+func (f *fixture) issueAt(sink *auditSink, ttl time.Duration, p sensordom.Position) string {
+	f.t.Helper()
 	f.svc.SetAdminAudit(sink)
 	out, err := f.svc.IssueInstanceToken(context.Background(), sensorpairing.IssueInstanceTokenInput{
-		Name: "central-01", Reason: "bundled scanner", TTL: ttl, IP: "198.51.100.1"})
+		Name: "central-01", Reason: "bundled scanner", TTL: ttl, IP: "198.51.100.1", Position: p})
 	if err != nil {
 		f.t.Fatalf("issue: %v", err)
 	}

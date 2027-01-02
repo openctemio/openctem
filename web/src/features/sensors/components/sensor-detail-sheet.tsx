@@ -1,21 +1,20 @@
 'use client'
 
-import { useMemo, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import {
   AlertTriangle,
   CircleAlert,
-  History,
   Info,
   KeyRound,
   Loader2,
+  Ban,
   Lock,
+  Pause,
   Pencil,
-  Power,
-  PowerOff,
+  Play,
   RefreshCw,
   RotateCcwKey,
-  ShieldOff,
   Terminal,
   Trash2,
 } from 'lucide-react'
@@ -38,7 +37,6 @@ import {
   DetailField,
   DetailFieldGrid,
   DetailSection,
-  DetailSections,
   DetailStat,
   DetailStatGrid,
   EmptyState,
@@ -51,6 +49,7 @@ import {
   type DetailMenuItem,
   type DetailTab,
 } from '@/features/shared'
+import { KeyValueList, type KeyValueItem } from '@/features/shared/components/text-layout'
 import { useTranslation } from '@/context/i18n-provider'
 import { seenByFindingsHref } from '@/features/findings/api/receipts-api'
 import Link from '@/components/link'
@@ -75,7 +74,6 @@ import { useToolAvailability } from '@/lib/api/tool-hooks'
 import { sensorToolExclusions } from '@/features/tools/lib/availability'
 
 import { SensorRecentActivity } from './sensor-activity'
-import type { EntityActivityHandle } from '@/features/activity/components/entity-activity'
 import { requestSensorContentRefresh, SensorContentSection } from './sensor-content-section'
 import { HostPressureSection } from './host-pressure-section'
 import { SensorControlSection, hasHeartbeatHistory } from './sensor-control-section'
@@ -86,9 +84,18 @@ import { SensorReadinessChecklist } from './sensor-readiness'
 import { SensorNetworkPathSection } from '@/features/proxy-pools'
 import { SensorManifestTab } from './sensor-manifest-tab'
 import { SensorToolSettingsSection } from './sensor-tool-settings'
+import { SensorPositionValue } from './sensor-position-field'
 import { SensorSetupTab } from './config-check-list'
-import { SensorStateBadge } from './sensor-state-badge'
+import {
+  CloneChoice,
+  isCloned,
+  OfflineFix,
+  SensorBanner,
+  type CloneAnswer,
+} from './sensor-drawer-state'
+import { Fold } from './sensor-fold'
 import { RepairSensorDialog } from './sensor-repair-dialog'
+import type { RepairReason } from '@/lib/api/sensor-pairing-hooks'
 import {
   ConfigHealthTag,
   SensorPostureTag,
@@ -114,6 +121,8 @@ import {
   type SensorJobLoad,
 } from '../lib/capabilities'
 import { configHealthNeedsAttention } from '../lib/config-report'
+import { postureIssues } from '../lib/posture'
+import { displayOf } from '../lib/display-state'
 import { controlDnsFact, withControlDnsReason, type ControlDnsFact } from '../lib/control-dns'
 import { agoShort, exactTime, formatDurationShort, type Tr } from '../lib/format'
 import type { ReleaseChannel } from '../lib/fleet'
@@ -156,33 +165,16 @@ interface SensorDetailSheetProps {
   fleet?: Sensor[]
 }
 
-// Activity is not a tab: the Overview's activity summary opens the shared
-// ActivityPanel (web/docs/ui/activity-panel.md).
-type DrawerTab = 'setup' | 'overview' | 'jobs' | 'manifest' | 'tools' | 'config'
+type DrawerTab = 'overview' | 'jobs' | 'access' | 'technical'
 
-/**
- * The drawer's tabs. Setup & health only on APIs that report config health
- * (the field is present, null before the first report); first, and the tab
- * the drawer opens on, when the setup needs someone.
- */
-function drawerTabs(sensor: Pick<Sensor, 'config_health'>, t: Tr): DetailTab<DrawerTab>[] {
-  const tabs: DetailTab<DrawerTab>[] = [
+/** Four tabs, always in this order; the drawer opens on the first. */
+function drawerTabs(t: Tr): DetailTab<DrawerTab>[] {
+  return [
     { value: 'overview', label: t('sensors.detail.tab.overview', 'Overview') },
     { value: 'jobs', label: t('sensors.detail.tab.jobs', 'Jobs') },
-    { value: 'manifest', label: t('sensors.detail.tab.manifest', 'Manifest') },
-    { value: 'config', label: t('sensors.detail.tab.config', 'Config') },
+    { value: 'access', label: t('sensors.drawer.accessLabel', 'What it may scan') },
+    { value: 'technical', label: t('sensors.detail.tab.technical', 'Technical') },
   ]
-  const setup: DetailTab<DrawerTab> = {
-    value: 'setup',
-    label: t('sensors.detail.tab.setup', 'Setup & health'),
-  }
-  if (sensor.config_health === undefined) return tabs
-  if (configHealthNeedsAttention(sensor.config_health)) return [setup, ...tabs]
-  return [...tabs, setup]
-}
-
-function initialTab(sensor: Pick<Sensor, 'config_health'>): DrawerTab {
-  return configHealthNeedsAttention(sensor.config_health) ? 'setup' : 'overview'
 }
 
 // ---------------------------------------------------------------------------
@@ -281,19 +273,15 @@ function IssueBody({ issue }: { issue: HealthIssue }) {
 function HealthSummary({
   sensor,
   issues,
-  checks,
   canManage,
   canZones,
   onAction,
-  onActivity,
 }: {
   sensor: Sensor
   issues: HealthIssue[]
-  checks: HealthCheck[]
   canManage: boolean
   canZones: boolean
   onAction: (action: HealthCheckAction) => void
-  onActivity: () => void
 }) {
   const { t } = useTranslation()
   const [refreshing, setRefreshing] = useState(false)
@@ -322,67 +310,57 @@ function HealthSummary({
     }
   }
 
+  if (!worst) return null
   return (
-    <div className="space-y-2">
-      {worst && (
-        <DetailCallout
-          label={t('sensors.detail.health', 'Health')}
-          tone={CALLOUT[worst].tone}
-          icon={CALLOUT[worst].icon}
-          title={
-            issues.length === 1
-              ? issues[0].title
-              : t('sensors.detail.problems', '{count} problems need attention', {
-                  count: issues.length,
-                })
-          }
-          actions={
-            <>
-              {actions.map((a, i) => (
-                <Button
-                  key={a}
-                  type="button"
-                  size="sm"
-                  variant={i === 0 ? 'default' : 'outline'}
-                  disabled={a === 'refresh_content' && refreshing}
-                  onClick={() => void run(a)}
-                >
-                  {a === 'refresh_content' &&
-                    (refreshing ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    ) : (
-                      <RefreshCw className="h-3.5 w-3.5" />
-                    ))}
-                  {t(ACTION_LABEL[a].key, ACTION_LABEL[a].en)}
-                </Button>
-              ))}
-              <Button type="button" size="sm" variant="ghost" onClick={onActivity}>
-                <History className="h-3.5 w-3.5" />
-                {t('sensors.detail.viewActivity', 'View activity')}
+    <DetailCallout
+      label={t('sensors.detail.health', 'Health')}
+      tone={CALLOUT[worst].tone}
+      icon={CALLOUT[worst].icon}
+      title={
+        issues.length === 1
+          ? issues[0].title
+          : t('sensors.detail.problems', '{count} problems need attention', {
+              count: issues.length,
+            })
+      }
+      actions={
+        actions.length > 0 ? (
+          <>
+            {actions.map((a, i) => (
+              <Button
+                key={a}
+                type="button"
+                size="sm"
+                variant={i === 0 ? 'default' : 'outline'}
+                disabled={a === 'refresh_content' && refreshing}
+                onClick={() => void run(a)}
+              >
+                {a === 'refresh_content' &&
+                  (refreshing ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <RefreshCw className="h-3.5 w-3.5" />
+                  ))}
+                {t(ACTION_LABEL[a].key, ACTION_LABEL[a].en)}
               </Button>
-            </>
-          }
-        >
-          {issues.length === 1 ? (
-            <IssueBody issue={issues[0]} />
-          ) : (
-            <ul className="mt-1 space-y-2">
-              {issues.map((i) => (
-                <li key={i.key} data-issue={i.key}>
-                  <span className="block font-medium text-foreground">{i.title}</span>
-                  <IssueBody issue={i} />
-                </li>
-              ))}
-            </ul>
-          )}
-        </DetailCallout>
+            ))}
+          </>
+        ) : undefined
+      }
+    >
+      {issues.length === 1 ? (
+        <IssueBody issue={issues[0]} />
+      ) : (
+        <ul className="mt-1 space-y-2">
+          {issues.map((i) => (
+            <li key={i.key} data-issue={i.key}>
+              <span className="block font-medium text-foreground">{i.title}</span>
+              <IssueBody issue={i} />
+            </li>
+          ))}
+        </ul>
       )}
-
-      <DetailChecklist
-        checks={checks.map((c) => toDetailCheck(c, canManage, canZones, onAction, t))}
-        passIcon={!worst}
-      />
-    </div>
+    </DetailCallout>
   )
 }
 
@@ -751,6 +729,7 @@ function ConnectionAndIdentity({
   channel,
   zoneNames,
   dnsFact,
+  canManage,
   onRotateKey,
 }: {
   sensor: Sensor
@@ -759,6 +738,7 @@ function ConnectionAndIdentity({
   zoneNames: string[]
   /** The control channel's DNS state the sensor last reported. */
   dnsFact?: ControlDnsFact | null
+  canManage: boolean
   /** Rotate the key; only for viewers who may (sensors:write). */
   onRotateKey?: () => void
 }) {
@@ -769,6 +749,22 @@ function ConnectionAndIdentity({
   return (
     <DetailSection title={t('sensors.detail.connection', 'Connection & identity')}>
       <DetailFieldGrid>
+        <DetailField label={t('sensors.detail.f.kind', 'Kind')}>
+          <MetaLine
+            items={[
+              <span key="role">
+                {sensorRoleOf(sensor.type) === 'collector'
+                  ? t('sensors.detail.role.collector', 'Collector')
+                  : t('sensors.detail.role.scanner', 'Scanner')}
+              </span>,
+              <span key="mode">
+                {isOneShotSensor(sensor)
+                  ? t('sensors.detail.mode.ci', 'CI (one-shot)')
+                  : t('sensors.detail.mode.longRunning', 'Long-running')}
+              </span>,
+            ]}
+          />
+        </DetailField>
         <DetailField label={t('sensors.detail.f.version', 'Version')}>
           <SensorVersionCell sensor={sensor} channel={channel} showSdk="when-flagged" />
         </DetailField>
@@ -819,6 +815,9 @@ function ConnectionAndIdentity({
         {host && (
           <DetailField label={t('sensors.detail.f.hostName', 'Host name')}>{host}</DetailField>
         )}
+        <DetailField label={t('sensors.detail.f.position', 'Where it stands')}>
+          <SensorPositionValue sensor={sensor} canManage={canManage} />
+        </DetailField>
         {zoneNames.length > 0 && (
           <DetailField label={t('sensors.detail.f.zone', 'Zone')}>
             {zoneNames.join(', ')}
@@ -938,21 +937,33 @@ function jobTarget(c: SensorCommand): string | null {
 }
 
 /** The jobs dispatched to this sensor (GET /commands?sensor_id=). */
-function SensorJobs({ sensor }: { sensor: Sensor }) {
+function SensorJobs({
+  sensor,
+  now,
+  thresholds,
+}: {
+  sensor: Sensor
+  now: number
+  thresholds?: FleetThresholds
+}) {
   const { t } = useTranslation()
   const canRead = useHasPermission(Permission.CommandsRead)
   const { data, isLoading, error } = useSensorCommands(sensor.id, canRead)
+  const stats = <SensorStats sensor={sensor} now={now} thresholds={thresholds} />
   if (!canRead) {
     return (
-      <EmptyState
-        icon={Lock}
-        title={t('sensors.detail.jobs.noAccessTitle', "You can't see this sensor's jobs")}
-        description={t(
-          'sensors.detail.jobs.noAccessBody',
-          'Viewing jobs needs the sensor commands permission. Ask an organization admin.'
-        )}
-        card={false}
-      />
+      <div className="space-y-4">
+        {stats}
+        <EmptyState
+          icon={Lock}
+          title={t('sensors.detail.jobs.noAccessTitle', "You can't see this sensor's jobs")}
+          description={t(
+            'sensors.detail.jobs.noAccessBody',
+            'Viewing jobs needs the sensor commands permission. Ask an organization admin.'
+          )}
+          card={false}
+        />
+      </div>
     )
   }
   if (isLoading && !data) return <Skeleton className="h-40 w-full" />
@@ -965,28 +976,9 @@ function SensorJobs({ sensor }: { sensor: Sensor }) {
   }
   const jobs = data?.data ?? []
   const oneShot = isOneShotSensor(sensor)
-  const load = sensorJobLoad(sensor)
   return (
     <div className="space-y-4">
-      <DetailStatGrid aria-label={t('sensors.detail.jobs.numbers', 'Job numbers')}>
-        {!oneShot && (
-          <JobsStat
-            jobs={load}
-            label={t('sensors.detail.jobs.running', 'Running')}
-            withFreeCaption={false}
-          />
-        )}
-        <DetailStat
-          label={t('sensors.detail.jobs.scans', 'Scans')}
-          value={formatNumber(sensor.total_scans)}
-          caption={t('sensors.detail.jobs.allTime', 'all time')}
-        />
-        <DetailStat
-          label={t('sensors.detail.jobs.findings', 'Findings')}
-          value={formatNumber(sensor.total_findings)}
-          caption={t('sensors.detail.jobs.allTime', 'all time')}
-        />
-      </DetailStatGrid>
+      {stats}
       {oneShot && (
         <p className="text-sm text-muted-foreground">
           {t('sensors.detail.jobs.ciNote', 'A CI sensor runs its own scans.')}
@@ -1061,14 +1053,13 @@ function SensorJobs({ sensor }: { sensor: Sensor }) {
 // ---------------------------------------------------------------------------
 
 /**
- * The sensor drawer. Read top to bottom: its state and why (a callout naming
- * each problem with its fix), the headline numbers, what it can do (tools,
- * capacity, scanner content), what it did (recent activity), then how it
- * connects and who it is. Jobs, Activity and the install commands are tabs.
+ * The sensor drawer. One sentence about its state, then four tabs. Overview
+ * answers "is it all right, and if not what do I do"; the rest of what a
+ * sensor reports is in closed boxes there, or in Technical.
  * It re-reads GET /sensors/{id} every 15s while open. Key and lifecycle
- * actions (rotate, disable, revoke, delete) are admin actions in the ⋯ menu:
+ * actions (rotate, pause, remove, delete) are admin actions in the ⋯ menu:
  * sensors:write and sensors:delete, held by admins and owners only since
- * api#669; revoke and delete are confirmed by the page.
+ * api#669; pause, remove and delete are confirmed by the page.
  */
 export function SensorDetailSheet({
   sensor: sensorProp,
@@ -1104,22 +1095,21 @@ export function SensorDetailSheet({
   // Re-pair needs a code (sensors:pair); approving it needs sensors:approve,
   // which the review step checks.
   const canPair = useHasPermission(Permission.SensorsPair)
-  const [repairOpen, setRepairOpen] = useState(false)
+  const [repair, setRepair] = useState<{ reason?: RepairReason } | null>(null)
   const [tab, setTab] = useState<DrawerTab>('overview')
-  const activityRef = useRef<EntityActivityHandle>(null)
+  const [installOpen, setInstallOpen] = useState(false)
+  const [protectionOpen, setProtectionOpen] = useState(false)
   const [shownId, setShownId] = useState<string | null>(null)
   if (sensorProp && sensorProp.id !== shownId) {
-    // Another sensor: start on its overview, or on its setup when that needs someone.
+    // Another sensor: start on its overview, every box closed.
     setShownId(sensorProp.id)
-    setTab(initialTab(sensorProp))
+    setTab('overview')
+    setInstallOpen(false)
+    setProtectionOpen(false)
+    setRepair(null)
   }
   if (!sensorProp) return null
   const sensor = live && live.id === sensorProp.id ? live : sensorProp
-  // Tool settings: owners and administrators only (the API enforces it too).
-  const tabs = canWrite
-    ? [...drawerTabs(sensor, t), { value: 'tools' as const, label: t('sensors.toolSettings.tab') }]
-    : drawerTabs(sensor, t)
-
   const checks = sensorHealthChecks(
     sensor,
     {
@@ -1139,10 +1129,14 @@ export function SensorDetailSheet({
     dnsFact,
     t
   )
+  const showInstall = () => {
+    setTab('technical')
+    setInstallOpen(true)
+  }
   const handleAction = (action: HealthCheckAction) => {
     if (action === 'rotate_key') onRegenerateKey(sensor)
     else if (action === 'edit') onEdit(sensor)
-    else if (action === 'install') setTab('config')
+    else if (action === 'install') showInstall()
     else if (action === 'zones') {
       onOpenChange(false)
       router.push(hrefWith('/sensors', { tab: 'zones', from: fromValue('sensor', sensor.id) }))
@@ -1151,72 +1145,119 @@ export function SensorDetailSheet({
 
   const can = sensorActions(sensor, actionPerms)
   const oneShot = isOneShotSensor(sensor)
-  const role =
-    sensorRoleOf(sensor.type) === 'collector'
-      ? t('sensors.detail.role.collector', 'Collector')
-      : t('sensors.detail.role.scanner', 'Scanner')
-  const mode = oneShot
-    ? t('sensors.detail.mode.ci', 'CI (one-shot)')
-    : t('sensors.detail.mode.longRunning', 'Long-running')
-  const zoneNames = (zones ?? []).filter((z) => z.sensor_ids.includes(sensor.id)).map((z) => z.name)
-  // The subline: what it is and where it runs. The host name only when it
-  // says something the name does not.
+  const zonesOfSensor = (zones ?? []).filter((z) => z.sensor_ids.includes(sensor.id))
+  const zoneNames = zonesOfSensor.map((z) => z.name)
+  // The subline: where it is.
   const subline = [
-    role,
-    mode,
-    distinctHostname(sensor),
     sensor.ip_address ?? null,
     zoneNames.length > 0
       ? t('sensors.detail.zoneLine', 'zone {names}', { names: zoneNames.join(', ') })
       : null,
   ].filter((p): p is string => !!p)
 
+  // A shared, CI or revoked sensor cannot be paired again (the API answers 404).
+  const mayPair = canPair && sensor.status !== 'revoked' && !oneShot
+  const display = displayOf(sensor, now, thresholds)
+  // Removed for good: its history is read, nothing on it is changed or repaired.
+  const removed = display.state === 'removed' || sensor.status === 'revoked'
+  const cloned = isCloned(sensor) && !removed
+  // Silent after having connected: the drawer shows what to do on its host.
+  const lost =
+    !cloned &&
+    display.state === 'offline' &&
+    display.reason !== 'never_connected' &&
+    !!sensor.last_seen_at
+  // What the banner and the fix above already say is not said twice.
+  const heartbeatSaid = lost || removed || display.exact === 'disabled'
+  const shown = removed ? [] : heartbeatSaid ? issues.filter((i) => i.key !== 'heartbeat') : issues
+  const shownKeys = new Set(
+    (heartbeatSaid ? [...shown, { key: 'heartbeat' }] : shown).map((i) => i.key.split(':')[0])
+  )
+  const otherChecks = checks.filter((c) => !shownKeys.has(c.key))
+  const passedWords = lost
+    ? t('sensors.drawer.checks.offline', undefined, { count: otherChecks.length })
+    : shown.length > 0
+      ? t('sensors.drawer.checks.other', undefined, { count: otherChecks.length })
+      : t('sensors.drawer.checks.all', undefined, { count: otherChecks.length })
+  const allOthersPass = otherChecks.every((c) => c.status === 'ok' || c.status === 'info')
+
+  const canAnswerClone = mayPair || can.rotate
+  const needsRepair = cloned || lost || shown.length > 0
+  const onCloneAnswer = (answer: CloneAnswer) => {
+    // A key-bound sensor pairs again; one with a bearer key gets a new key.
+    if (mayPair && (answer === 'copied' || sensor.auth_kind === 'key_bound'))
+      setRepair({ reason: answer === 'unknown' ? 'key_compromised' : undefined })
+    else onRegenerateKey(sensor)
+  }
+
   const menu: DetailMenuItem[] = []
-  if (can.rotate)
+  if (can.pause && onDeactivate)
     menu.push({
-      label: t('sensors.detail.action.rotate_key', 'Rotate key'),
-      icon: KeyRound,
-      onSelect: () => onRegenerateKey(sensor),
-    })
-  if (can.disable && onDeactivate)
-    menu.push({
-      label: t('sensors.detail.menu.disable', 'Disable'),
-      icon: PowerOff,
+      label: t('sensors.table.action.pause'),
+      icon: Pause,
       onSelect: () => onDeactivate(sensor),
     })
-  if (can.enable && onActivate)
+  if (can.resume && onActivate)
     menu.push({
-      label: t('sensors.detail.menu.enable', 'Enable'),
-      icon: Power,
+      label: t('sensors.table.action.resume'),
+      icon: Play,
       onSelect: () => onActivate(sensor),
     })
-  // A shared or revoked sensor cannot be re-paired (the API answers 404).
-  if (canPair && sensor.status !== 'revoked' && !isOneShotSensor(sensor))
+  if (mayPair)
     menu.push({
       label: t('sensors.repair.menu'),
       icon: RotateCcwKey,
-      onSelect: () => setRepairOpen(true),
+      onSelect: () => setRepair({}),
     })
-  const offerRevoke = can.revoke && !!onRevoke
-  if (offerRevoke)
+  if (can.remove && onRevoke)
     menu.push({
-      label: t('sensors.detail.menu.revoke', 'Revoke access'),
-      icon: ShieldOff,
+      label: t('sensors.table.action.remove'),
+      icon: Ban,
       destructive: true,
       separatorBefore: true,
-      onSelect: () => onRevoke?.(sensor),
+      onSelect: () => onRevoke(sensor),
     })
-  if (can.delete)
+  if (can.deleteForGood)
     menu.push({
-      label: t('sensors.detail.menu.delete', 'Delete'),
+      label: t('sensors.table.action.deleteForGood'),
       icon: Trash2,
       destructive: true,
-      separatorBefore: !offerRevoke,
+      separatorBefore: true,
       onSelect: () => {
         onDelete(sensor)
         onOpenChange(false)
       },
     })
+
+  const version = <SensorVersionCell sensor={sensor} channel={channel} showSdk={false} inline />
+  const lastSignal = sensor.last_seen_at ? (
+    <span title={exactTime(sensor.last_seen_at)}>{agoShort(sensor.last_seen_at, now, t)}</span>
+  ) : null
+  const load = sensorJobLoad(sensor)
+  const fact = (key: string, value: React.ReactNode): KeyValueItem | null =>
+    value ? { key, label: t(`sensors.drawer.fact.${key}`), value } : null
+  const zoneText = zoneNames.join(', ')
+  const facts = (
+    removed
+      ? [fact('lastSignal', lastSignal), fact('version', version), fact('zone', zoneText)]
+      : lost
+        ? [fact('lastReport', lastSignal), fact('version', version), fact('zone', zoneText)]
+        : cloned
+          ? [fact('lastSignal', lastSignal), fact('version', version), fact('zone', zoneText)]
+          : [
+              fact('lastSignal', lastSignal),
+              fact('version', version),
+              fact('jobs', oneShot ? null : `${load.running} / ${load.capacity}`),
+            ]
+  ).filter((f): f is KeyValueItem => !!f)
+
+  const setupAttention = !removed && configHealthNeedsAttention(sensor.config_health)
+  const gaps = postureIssues(sensor).length
+  const toolNames = sensorToolRows(sensor)
+    .map((r) => r.name)
+    .join(', ')
+  // A box already has its title: the section's own is read, not shown again.
+  const untitled = '[&_[data-slot=detail-section-head]>h3]:sr-only'
 
   return (
     <>
@@ -1225,141 +1266,252 @@ export function SensorDetailSheet({
         onOpenChange={onOpenChange}
         panel={tab}
         header={
-          <DetailHeader
-            title={sensor.name}
-            badges={
-              <>
-                <SensorStateBadge sensor={sensor} now={now} thresholds={thresholds} />
-                <ProtocolTag sensor={sensor} />
-                <ConfigHealthTag health={sensor.config_health} />
-                <SensorPostureTag
-                  sensor={sensor}
-                  onOpen={() => {
-                    setTab('overview')
-                    // After the overview has rendered.
-                    requestAnimationFrame(() =>
-                      scrollDetailBodyTo(document.getElementById(SENSOR_POSTURE_SECTION_ID))
-                    )
-                  }}
-                />
-              </>
-            }
-            meta={subline}
-            menu={menu}
-            onClose={() => onOpenChange(false)}
-            actions={
-              <>
-                {canWrite && (
+          <>
+            <DetailHeader
+              title={sensor.name}
+              meta={subline}
+              menu={menu}
+              onClose={() => onOpenChange(false)}
+              actions={
+                can.edit ? (
                   <Button size="sm" onClick={() => onEdit(sensor)}>
                     <Pencil className="h-4 w-4" />
                     {t('sensors.detail.edit', 'Edit')}
                   </Button>
-                )}
-                <Button size="sm" variant="outline" onClick={() => setTab('config')}>
-                  <Terminal className="h-4 w-4" />
-                  {t('sensors.detail.action.install', 'Install command')}
-                </Button>
-                {!canWrite && (
-                  <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-                    <Lock className="h-3 w-3" aria-hidden />
-                    {t('sensors.detail.needsAdmin', 'Editing, keys and disabling need an admin')}
-                  </span>
-                )}
-              </>
-            }
-          />
+                ) : undefined
+              }
+            />
+            <div className="mt-3">
+              <SensorBanner
+                sensor={sensor}
+                now={now}
+                thresholds={thresholds}
+                zones={zones ?? []}
+                fleet={fleet ?? []}
+                problem={shown[0] ?? null}
+              />
+            </div>
+          </>
         }
-        tabs={<DetailTabs tabs={tabs} value={tab} onValueChange={setTab} />}
+        tabs={<DetailTabs tabs={drawerTabs(t)} value={tab} onValueChange={setTab} />}
       >
         {tab === 'overview' && (
           <div className="space-y-5">
-            <HealthSummary
-              sensor={sensor}
-              issues={issues}
-              checks={checks}
-              canManage={canWrite}
-              canZones={canReadZones}
-              onAction={handleAction}
-              onActivity={() => activityRef.current?.open()}
-            />
-
-            <SensorStats sensor={sensor} now={now} thresholds={thresholds} />
-            <SensorReadinessChecklist sensorId={sensor.id} />
-
-            <DetailSections>
-              {(!oneShot || sensorToolRows(sensor).length > 0) && (
-                <ToolsAndCapacity sensor={sensor} now={now} thresholds={thresholds} />
-              )}
-              {(sensor.content?.length ?? 0) > 0 && (
-                <SensorContentSection sensor={sensor} now={now} canManage={canWrite} />
-              )}
-              {(sensor.control || hasHeartbeatHistory(heartbeatHistory)) && (
-                <SensorControlSection sensor={sensor} now={now} history={heartbeatHistory} />
-              )}
-              {sensor.load?.resources?.pressure && <HostPressureSection sensor={sensor} />}
-              {sensor.posture && <SensorPostureSection sensor={sensor} />}
-              {sensor.local_policy && <SensorLocalPolicySection sensor={sensor} />}
-              <SensorGrantSection sensorId={sensor.id} sensorType={sensor.type} />
-              {!oneShot && (
-                <SensorNetworkPathSection
-                  sensorId={sensor.id}
-                  capabilities={sensor.reported?.capabilities ?? null}
-                />
-              )}
-              <SensorRecentActivity
-                ref={activityRef}
-                sensorId={sensor.id}
-                sensorName={sensor.name}
-              />
-              <ConnectionAndIdentity
+            {needsRepair && !canWrite && !canPair && (
+              <p className="flex items-start gap-2 text-sm text-muted-foreground">
+                <Lock className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+                {t('sensors.drawer.viewOnly')}
+              </p>
+            )}
+            {cloned && canAnswerClone && <CloneChoice key={sensor.id} onNext={onCloneAnswer} />}
+            {lost && (
+              <OfflineFix
                 sensor={sensor}
-                now={now}
-                dnsFact={dnsFact}
-                channel={channel}
-                zoneNames={zoneNames}
-                onRotateKey={can.rotate ? () => onRegenerateKey(sensor) : undefined}
+                onPair={mayPair ? () => setRepair({}) : undefined}
+                onInstall={showInstall}
               />
-            </DetailSections>
+            )}
+            {!removed && (
+              <HealthSummary
+                sensor={sensor}
+                issues={shown}
+                canManage={canWrite}
+                canZones={canReadZones}
+                onAction={handleAction}
+              />
+            )}
+            {setupAttention && <SensorSetupTab sensor={sensor} />}
+            {sensor.can_scan === false && !lost && !cloned && !removed && (
+              <SensorReadinessChecklist sensorId={sensor.id} blockersOnly />
+            )}
+            {!removed && (
+              <DetailChecklist
+                checks={otherChecks.map((c) =>
+                  toDetailCheck(c, canWrite, canReadZones, handleAction, t)
+                )}
+                passIcon={allOthersPass}
+                summary={allOthersPass ? passedWords : undefined}
+              />
+            )}
+
+            {facts.length > 0 && (
+              <DetailSection title={t('sensors.drawer.connection')}>
+                <KeyValueList items={facts} />
+              </DetailSection>
+            )}
+
+            <DetailSection title={t('sensors.drawer.about')}>
+              <div className="divide-y rounded-lg border bg-card">
+                {(!oneShot || sensorToolRows(sensor).length > 0) && (
+                  <Fold plain title={t('sensors.drawer.box.tools')} aside={toolNames || undefined}>
+                    <div className={untitled}>
+                      <ToolsAndCapacity sensor={sensor} now={now} thresholds={thresholds} />
+                    </div>
+                  </Fold>
+                )}
+                {(sensor.content?.length ?? 0) > 0 && (
+                  <Fold plain title={t('sensors.drawer.box.content')}>
+                    <div className={untitled}>
+                      <SensorContentSection sensor={sensor} now={now} canManage={can.edit} />
+                    </div>
+                  </Fold>
+                )}
+                {sensor.load?.resources?.pressure && (
+                  <Fold plain title={t('sensors.drawer.box.load')}>
+                    <div className={untitled}>
+                      <HostPressureSection sensor={sensor} />
+                    </div>
+                  </Fold>
+                )}
+                {(sensor.posture || sensor.local_policy) && (
+                  <Fold
+                    plain
+                    title={t('sensors.drawer.box.protection')}
+                    aside={
+                      !sensor.posture
+                        ? undefined
+                        : gaps === 0
+                          ? t('sensors.drawer.box.complete')
+                          : t('sensors.drawer.box.gaps', undefined, { count: gaps })
+                    }
+                    open={protectionOpen}
+                    onOpenChange={setProtectionOpen}
+                  >
+                    {sensor.posture && <SensorPostureSection sensor={sensor} />}
+                    {sensor.local_policy && <SensorLocalPolicySection sensor={sensor} />}
+                  </Fold>
+                )}
+                {sensor.config_health !== undefined && !setupAttention && !removed && (
+                  <Fold plain title={t('sensors.drawer.box.setup')}>
+                    <SensorSetupTab sensor={sensor} />
+                  </Fold>
+                )}
+                <Fold plain title={t('sensors.drawer.box.activity')}>
+                  <div className={untitled}>
+                    <SensorRecentActivity sensorId={sensor.id} sensorName={sensor.name} />
+                  </div>
+                </Fold>
+              </div>
+            </DetailSection>
           </div>
         )}
 
-        {tab === 'setup' && <SensorSetupTab sensor={sensor} />}
+        {tab === 'jobs' && <SensorJobs sensor={sensor} now={now} thresholds={thresholds} />}
 
-        {tab === 'jobs' && <SensorJobs sensor={sensor} />}
+        {tab === 'access' && (
+          <div className="space-y-5">
+            {!removed && <SensorReadinessChecklist sensorId={sensor.id} />}
+            <SensorGrantSection sensorId={sensor.id} sensorType={sensor.type} readOnly={removed} />
+            <DetailSection title={t('sensors.detail.f.zone', 'Zone')}>
+              {zonesOfSensor.length === 0 ? (
+                // empty-state-ok: one fact under its section title, not an empty section
+                <p className="text-sm text-muted-foreground">{t('sensors.drawer.noZone')}</p>
+              ) : (
+                <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+                  {zonesOfSensor.map((z) => (
+                    <li key={z.id}>
+                      {canReadZones ? (
+                        <Link
+                          href={hrefWith('/sensors', {
+                            tab: 'zones',
+                            from: fromValue('sensor', sensor.id),
+                          })}
+                          className="underline underline-offset-2"
+                        >
+                          {z.name}
+                        </Link>
+                      ) : (
+                        z.name
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </DetailSection>
+          </div>
+        )}
 
-        {tab === 'manifest' && <SensorManifestTab sensor={sensor} now={now} />}
-
-        {tab === 'tools' && canWrite && <SensorToolSettingsSection sensorId={sensor.id} />}
-
-        {tab === 'config' && (
-          <div className="space-y-3">
-            <p className="text-sm text-muted-foreground">
-              {t(
-                'sensors.detail.configIntro',
-                'Run one of these on the host that should scan. The key is shown only when it is issued, so the commands read it from {env}.',
-                { env: '\u0000' }
-              )
-                .split('\u0000')
-                .flatMap((part, i) =>
-                  i === 0
-                    ? [part]
-                    : [
-                        <span key="env" className="font-mono">
-                          OPENCTEM_API_KEY
-                        </span>,
-                        part,
-                      ]
+        {tab === 'technical' && (
+          <div className="space-y-5">
+            <div className="flex flex-wrap items-center gap-2 empty:hidden">
+              <ProtocolTag sensor={sensor} />
+              <ConfigHealthTag health={sensor.config_health} />
+              <SensorPostureTag
+                sensor={sensor}
+                onOpen={() => {
+                  setTab('overview')
+                  setProtectionOpen(true)
+                  // After the overview has rendered.
+                  requestAnimationFrame(() =>
+                    scrollDetailBodyTo(document.getElementById(SENSOR_POSTURE_SECTION_ID))
+                  )
+                }}
+              />
+            </div>
+            {!removed && (
+              <Fold
+                title={t('sensors.detail.action.install', 'Install command')}
+                open={installOpen}
+                onOpenChange={setInstallOpen}
+              >
+                <p className="text-sm text-muted-foreground">{t('sensors.drawer.install.intro')}</p>
+                {sensor.auth_kind !== 'key_bound' && (
+                  <p className="text-sm text-muted-foreground">
+                    {t('sensors.drawer.install.key', undefined, { env: '\u0000' })
+                      .split('\u0000')
+                      .flatMap((part, i) =>
+                        i === 0
+                          ? [part]
+                          : [
+                              <span key="env" className="font-mono">
+                                OPENCTEM_API_KEY
+                              </span>,
+                              part,
+                            ]
+                      )}
+                    {can.rotate ? ` ${t('sensors.drawer.install.rotate')}` : ''}
+                  </p>
                 )}
-              {canWrite
-                ? ` ${t('sensors.detail.configRotate', 'Rotate the key (⋯ menu) to get a new one.')}`
-                : ''}
-            </p>
-            <SensorInstallSnippets sensorId={sensor.id} />
+                <SensorInstallSnippets sensorId={sensor.id} />
+              </Fold>
+            )}
+            <Fold title={t('sensors.drawer.manifest.title')}>
+              <SensorManifestTab sensor={sensor} now={now} />
+            </Fold>
+            {/* Tool settings: owners and administrators only (the API enforces it too). */}
+            {can.edit && (
+              <Fold title={t('sensors.drawer.toolSettings.title')}>
+                <SensorToolSettingsSection sensorId={sensor.id} />
+              </Fold>
+            )}
+            {(sensor.control || hasHeartbeatHistory(heartbeatHistory)) && (
+              <SensorControlSection sensor={sensor} now={now} history={heartbeatHistory} />
+            )}
+            {!oneShot && !removed && (
+              <SensorNetworkPathSection
+                sensorId={sensor.id}
+                capabilities={sensor.reported?.capabilities ?? null}
+              />
+            )}
+            <ConnectionAndIdentity
+              sensor={sensor}
+              now={now}
+              dnsFact={dnsFact}
+              channel={channel}
+              zoneNames={zoneNames}
+              canManage={can.edit}
+              onRotateKey={can.rotate ? () => onRegenerateKey(sensor) : undefined}
+            />
           </div>
         )}
       </DetailSheet>
       {canPair && (
-        <RepairSensorDialog sensor={sensor} open={repairOpen} onOpenChange={setRepairOpen} />
+        <RepairSensorDialog
+          sensor={sensor}
+          open={!!repair}
+          initialReason={repair?.reason}
+          onOpenChange={(next) => !next && setRepair(null)}
+        />
       )}
     </>
   )

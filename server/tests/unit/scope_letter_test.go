@@ -50,6 +50,15 @@ func (m *memLetters) Revoke(_ context.Context, tid, id, by shared.ID, at time.Ti
 	return nil
 }
 func (m *memLetters) CountEntries(context.Context, shared.ID, shared.ID) (int, error) { return 0, nil }
+func (m *memLetters) CountEntriesByLetter(context.Context, shared.ID) (map[shared.ID]int, error) {
+	return nil, nil
+}
+func (m *memLetters) ListExpiryNoticeDue(context.Context, time.Time, time.Time, shared.ID, int) ([]*scopedom.Letter, error) {
+	return nil, nil
+}
+func (m *memLetters) MarkExpiryNoticed(context.Context, shared.ID, shared.ID, int) (bool, error) {
+	return false, nil
+}
 
 type memFiles struct{ got []byte }
 

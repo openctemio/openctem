@@ -57,3 +57,40 @@ func TestMigrationJoinRequestRemediator(t *testing.T) {
 	}
 	testdb.Migrate(t, db, dir, from, to, false)
 }
+
+// The next pair adds the role's coming key; going back keeps the role, under the
+// key the previous release reads.
+func TestMigrationJoinRequestNextKey(t *testing.T) {
+	const dir = "../../migrations"
+	from := testdb.MigrationVersion(t, dir, "join_request_role_next_key")
+	to := testdb.MigrationVersion(t, dir, "join_request_role_next_key_validate")
+	db := testdb.PrivateDatabase(t, "migjoinkey", dir)
+	const (
+		tenant = "a4444444-4444-4444-8444-444444444444"
+		user   = "d8888888-8888-4888-8888-888888888888"
+		insert = `INSERT INTO organization_join_requests (id, tenant_id, user_id, status, requested_role, decided_role, expires_at)
+			VALUES (gen_random_uuid(), $1, $2, 'approved', $3, $3, now())`
+	)
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := db.ExecContext(t.Context(), q, args...); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	exec(`INSERT INTO tenants (id, name, slug) VALUES ($1, 'a', 'mig-join-key')`, tenant)
+	exec(`INSERT INTO users (id, email, name) VALUES ($1, 'u@migjoinkey.example', 'u')`, user)
+	exec(insert, tenant, user, "remediator")
+	exec(insert, tenant, user, "fixer")
+
+	testdb.Migrate(t, db, dir, from, to, true)
+	var left int
+	if err := db.QueryRowContext(t.Context(), `SELECT count(*) FROM organization_join_requests
+		WHERE tenant_id = $1 AND requested_role = 'fixer' AND decided_role = 'fixer'`, tenant).Scan(&left); err != nil || left != 2 {
+		t.Errorf("after going back: %d requests as fixer, %v", left, err)
+	}
+	if _, err := db.ExecContext(t.Context(), insert, tenant, user, "remediator"); err == nil {
+		t.Error("the previous release's check refuses the coming key")
+	}
+	testdb.Migrate(t, db, dir, from, to, false)
+	exec(insert, tenant, user, "remediator")
+}

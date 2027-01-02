@@ -136,8 +136,9 @@ func (s *TenantService) StartOwnershipTransfer(ctx context.Context, input StartO
 	if err := tenantdom.CheckOwnershipCandidate(*cand, input.ConfirmInternal); err != nil {
 		return nil, err
 	}
+	previousRole, _ := tenantdom.ParseRole(input.PreviousOwnerRole)
 	t, err := tenantdom.NewOwnershipTransfer(tenantID, actorID, cand.UserID,
-		tenantdom.Role(input.PreviousOwnerRole), cand.External, time.Now().UTC())
+		previousRole, cand.External, time.Now().UTC())
 	if err != nil {
 		return nil, err
 	}

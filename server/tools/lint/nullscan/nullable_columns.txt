@@ -379,6 +379,7 @@ asset_state_history.new_value
 asset_state_history.old_value
 asset_state_history.reason
 asset_state_history.source
+asset_state_history.via_id
 asset_technologies.cpe
 asset_technologies.product_id
 asset_technologies.vendor
@@ -495,6 +496,7 @@ audit_logs.resource_id
 audit_logs.resource_name
 audit_logs.session_id
 audit_logs.tenant_id
+authorization_letters.expiry_notice_days
 authorization_letters.revoked_at
 authorization_letters.revoked_by
 authorization_letters.uploaded_by
@@ -566,6 +568,17 @@ business_units.owner_email
 business_units.owner_name
 business_units.parent_id
 business_units.tags
+campaign_work_item_events.actor_id
+campaign_work_item_findings.linked_by
+campaign_work_items.assignee_group_id
+campaign_work_items.assignee_user_id
+campaign_work_items.created_by
+campaign_work_items.done_at
+campaign_work_items.done_by
+campaign_work_items.due_date
+campaign_work_items.pentest_campaign_id
+campaign_work_items.remediation_campaign_id
+campaign_work_items.result
 capabilities.category
 capabilities.color
 capabilities.created_by
@@ -675,6 +688,7 @@ commands.scan_zone_id
 commands.schedule_id
 commands.scheduled_at
 commands.sensor_id
+commands.sensor_position
 commands.settled_host_keys
 commands.started_at
 commands.status
@@ -748,6 +762,7 @@ content_install_requests.target_row_id
 content_installs.installed_by
 content_installs.previous_row_id
 content_installs.updated_by
+content_pack_blobs.missing_since
 content_packages.content_pack_id
 content_packages.created_by
 content_packages.platform_pack_id
@@ -843,12 +858,14 @@ dash_asset_rank.sort_at
 dash_fact_status.aged_marked_at
 dash_fact_status.change_known_since
 dash_fact_status.last_drift
+dash_fact_status.open_counted_since
 dash_fact_status.rebuild_requested_at
 dash_fact_status.rebuilt_at
 dash_fact_status.reconciled_at
 dash_fact_status.run_cursor
 dash_fact_status.run_kind
 dash_fact_status.run_started_at
+dash_open_day.informational
 dash_open_day.oldest_open_days
 dash_snapshots.failed_at
 dash_snapshots.last_error
@@ -1012,6 +1029,7 @@ finding_bulk_dismissals.undone_by
 finding_closure_proposals.command_id
 finding_closure_proposals.decided_at
 finding_closure_proposals.decided_by
+finding_closure_proposals.looks
 finding_comments.mcp_grant_id
 finding_comments.new_status
 finding_comments.old_status
@@ -1099,11 +1117,13 @@ finding_severity_requests.requested_by
 finding_severity_requests.undo_change_id
 finding_severity_requests.via_id
 finding_sightings.first_receipt_id
+finding_sightings.inside_seen_at
 finding_sightings.last_command_id
 finding_sightings.last_receipt_id
 finding_sightings.last_run_id
 finding_sightings.last_source_ref
 finding_sightings.last_step_run_id
+finding_sightings.outside_seen_at
 finding_sightings.scan_id
 finding_sightings.sensor_id
 finding_sightings.tool_version
@@ -1112,11 +1132,13 @@ finding_source_categories.description
 finding_source_categories.icon
 finding_source_records.cvss_score
 finding_source_records.cvss_vector
+finding_source_records.cwe_ids
 finding_source_records.description
 finding_source_records.location_key
 finding_source_records.message
 finding_source_records.native_scheme
 finding_source_records.native_vuln_id
+finding_source_records.owasp_ids
 finding_source_records.recommendation
 finding_source_records.scores
 finding_source_records.sensor_id
@@ -1210,6 +1232,7 @@ findings.data_exposure_risk
 findings.decision_last_seen_at
 findings.definition_id
 findings.description
+findings.detail_origins
 findings.downgraded_at
 findings.duplicate_of
 findings.end_column
@@ -1434,6 +1457,7 @@ ingest_reports.scan_zone_id
 ingest_reports.segment_count
 ingest_reports.stranded_at
 instance_enrollment_tokens.created_by
+instance_enrollment_tokens.position
 instance_enrollment_tokens.used_at
 instance_enrollment_tokens.used_from
 instance_scan_zone_sensors.created_by
@@ -1709,6 +1733,7 @@ personal_organizations.settled_at
 personal_organizations.tenant_id
 platform_announcements.created_by
 platform_announcements.ends_at
+platform_content_pack_blobs.missing_since
 platform_content_packs.revoke_reason
 platform_content_packs.revoked_at
 platform_content_packs.source_digest
@@ -1798,6 +1823,7 @@ remediation_tasks.deadline_source
 remediation_tasks.manual_deadline
 remediation_tasks.manual_state
 remediation_tasks.regression_of
+remediation_tasks.top_priority
 remediation_tasks.via_id
 report_schedules.created_by
 report_schedules.delivery_channel
@@ -1829,6 +1855,7 @@ risk_snapshots.asset_ownership_pct
 risk_snapshots.exposures_active
 risk_snapshots.findings_closed_today
 risk_snapshots.findings_open
+risk_snapshots.findings_open_work
 risk_snapshots.mttr_critical_hours
 risk_snapshots.mttr_high_hours
 risk_snapshots.mttr_low_hours
@@ -1843,6 +1870,7 @@ risk_snapshots.risk_score_avg
 risk_snapshots.risk_score_max
 risk_snapshots.risk_version
 risk_snapshots.sla_compliance_pct
+risk_snapshots.work_recounted_at
 roles.ai_level
 roles.created_by
 roles.description
@@ -2207,6 +2235,11 @@ sensors.network_rx_mbps
 sensors.network_tx_mbps
 sensors.outbox_reported_at
 sensors.outbox_stats
+sensors.pause_reason
+sensors.paused_at
+sensors.paused_by
+sensors.paused_until
+sensors.position
 sensors.process_started_at
 sensors.protocol_binding
 sensors.protocol_client
@@ -2227,6 +2260,8 @@ sensors.reported_queue
 sensors.reported_resources
 sensors.reported_tool_names
 sensors.reported_tools
+sensors.revoked_at
+sensors.revoked_by
 sensors.sdk_name
 sensors.sdk_version
 sensors.sensor_build_time
@@ -2430,6 +2465,10 @@ tenant_wordlists.created_by
 tenant_wordlists.updated_by
 tenants.active_since
 tenants.ci_builtin_enforce
+tenants.control_lowering_applied_at
+tenants.control_lowering_ends_at
+tenants.control_lowering_noticed_at
+tenants.control_lowering_reminded_at
 tenants.created_by
 tenants.deletion_due_at
 tenants.deletion_requested_at
@@ -2437,6 +2476,7 @@ tenants.deletion_requested_by
 tenants.description
 tenants.logo_url
 tenants.region
+tenants.scan_approval_held_until
 tenants.scan_approval_policy
 tenants.shared_sensors_access
 tenants.suspended_at

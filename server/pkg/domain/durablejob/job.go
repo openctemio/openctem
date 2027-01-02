@@ -24,7 +24,14 @@ const (
 	// subject is the finding. No job worker claims it: the retest scheduler
 	// does (server/internal/app/retest/held.go).
 	KindFindingRecheck Kind = "finding_recheck"
+	// KindAuditEntry writes one audit entry; the subject is the entry's id.
+	KindAuditEntry Kind = "audit_entry"
 )
+
+// KeepsFirst reports whether a pending job stays as it is when a job for the
+// same subject is queued: an audit entry's id names one entry, so the first one
+// is the entry. Every other kind takes the newest payload.
+func (k Kind) KeepsFirst() bool { return k == KindAuditEntry }
 
 // Job is a job to queue. SubjectID is the finding or invitation it is
 // about; Payload is kind-specific and sealed when it holds a secret.
@@ -87,6 +94,25 @@ func FindingRecheckJobs(tenantID shared.ID, findingIDs []shared.ID) []Job {
 		jobs = append(jobs, Job{Kind: KindFindingRecheck, TenantID: tenantID, SubjectID: id})
 	}
 	return jobs
+}
+
+type movedKey struct{}
+
+// WithEnqueueMoved returns a context that asks the status write of findings it
+// is passed to to queue, in its transaction, the jobs fn makes from the ids of
+// the findings the write moved. A write that moved nothing queues nothing.
+func WithEnqueueMoved(ctx context.Context, fn func(moved []shared.ID) ([]Job, error)) context.Context {
+	return context.WithValue(ctx, movedKey{}, fn)
+}
+
+// MovedJobs are the jobs WithEnqueueMoved asks for after a write that moved
+// these findings.
+func MovedJobs(ctx context.Context, moved []shared.ID) ([]Job, error) {
+	fn, _ := ctx.Value(movedKey{}).(func([]shared.ID) ([]Job, error))
+	if fn == nil || len(moved) == 0 {
+		return nil, nil
+	}
+	return fn(moved)
 }
 
 // StatusSyncJobs are the outbound ticket status pushes for a finding whose

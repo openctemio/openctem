@@ -109,10 +109,12 @@ type ReceiptClosing struct {
 	HostsLocalChecksFailed int            `json:"hosts_local_checks_failed"`
 }
 
-// ReceiptError is one problem: an index and a fixed code.
+// ReceiptError is one problem: an index and a fixed code. Count is set on the
+// codes that stand for several records (assets_left_out).
 type ReceiptError struct {
 	Index int    `json:"index"`
 	Code  string `json:"code"`
+	Count int    `json:"count,omitempty"`
 }
 
 // ReceiptResponse is one receipt.
@@ -244,7 +246,7 @@ func toReceiptResponse(rec *ingestreceipt.Receipt) ReceiptResponse {
 		out.CreatedBy = rec.ActorUserID.String()
 	}
 	for _, e := range rec.Errors {
-		out.Errors = append(out.Errors, ReceiptError{Index: e.Index, Code: e.Code})
+		out.Errors = append(out.Errors, ReceiptError{Index: e.Index, Code: e.Code, Count: e.Count})
 	}
 	return out
 }

@@ -18,6 +18,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/admin"
 	"github.com/openctemio/openctem/server/pkg/domain/platformauthz"
+	"github.com/openctemio/openctem/server/pkg/domain/rolekey"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/ssolock"
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
@@ -373,13 +374,13 @@ const stepUpPurposeOwnerRecovery = "owner recovery"
 
 // AdminOrgUserResponse is one member of an organization in the console.
 type AdminOrgUserResponse struct {
-	UserID       string    `json:"user_id"`
-	Email        string    `json:"email"`
-	Name         string    `json:"name"`
-	Role         string    `json:"role"`
-	Status       string    `json:"status"`
-	PendingSetup bool      `json:"pending_setup"`
-	JoinedAt     time.Time `json:"joined_at"`
+	UserID       string      `json:"user_id"`
+	Email        string      `json:"email"`
+	Name         string      `json:"name"`
+	Role         rolekey.Key `json:"role" swaggertype:"string"`
+	Status       string      `json:"status"`
+	PendingSetup bool        `json:"pending_setup"`
+	JoinedAt     time.Time   `json:"joined_at"`
 }
 
 // AdminOrgUserListResponse lists an organization's members. A read-only
@@ -697,12 +698,12 @@ func (h *AdminOrganizationHandler) ListUsers(w http.ResponseWriter, r *http.Requ
 	resp := AdminOrgUserListResponse{ActiveOwnerCount: usable, Data: make([]AdminOrgUserResponse, 0, len(members)), ByRole: map[string]int{},
 		Total: len(members), Redacted: !personal}
 	for _, m := range members {
-		resp.ByRole[m.Role.String()]++
+		resp.ByRole[rolekey.Shown(m.Role.String())]++
 		if !personal {
 			continue
 		}
 		resp.Data = append(resp.Data, AdminOrgUserResponse{
-			UserID: m.UserID.String(), Email: m.Email, Name: m.Name, Role: m.Role.String(),
+			UserID: m.UserID.String(), Email: m.Email, Name: m.Name, Role: rolekey.Key(m.Role),
 			Status: m.Status, PendingSetup: m.PendingSetup, JoinedAt: m.JoinedAt,
 		})
 	}

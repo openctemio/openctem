@@ -214,10 +214,17 @@ func (r *IngestReportRepository) ClaimFinalize(ctx context.Context, id shared.ID
 
 // Finish records the final state and the auto-resolve outcome.
 func (r *IngestReportRepository) Finish(ctx context.Context, id shared.ID, state ingestreport.State, autoResolved int, autoResolve string) error {
-	_, err := r.db.ExecContext(ctx, `
-		UPDATE ingest_reports
-		SET state = $2, auto_resolved = $3, auto_resolve = NULLIF($4, ''), updated_at = NOW()
-		WHERE id = $1`, id.String(), string(state), autoResolved, autoResolve)
+	err := r.db.Transaction(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, `
+			UPDATE ingest_reports
+			SET state = $2, auto_resolved = $3, auto_resolve = NULLIF($4, ''), updated_at = NOW()
+			WHERE id = $1`, id.String(), string(state), autoResolved, autoResolve)
+		if err != nil {
+			return err
+		}
+		// The audit entry of a late report, with its end.
+		return enqueueContextJobsTx(ctx, tx, res)
+	})
 	if err != nil {
 		return fmt.Errorf("finish ingest report: %w", err)
 	}

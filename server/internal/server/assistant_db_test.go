@@ -438,7 +438,7 @@ func TestAssistant_TheListLinkShowsWhatWasCounted(t *testing.T) {
 			var page struct{ Total int }
 			_ = json.Unmarshal([]byte(body), &page)
 			p := r.model.prompts()[1]
-			if !regexp.MustCompile(fmt.Sprintf(`"(open|total)":%d\b`, page.Total)).MatchString(p) {
+			if !regexp.MustCompile(fmt.Sprintf(`"(work|total)":%d\b`, page.Total)).MatchString(p) {
 				t.Errorf("%s %s: the list has %d, the model was told %.400s", who, turn, page.Total, p[strings.LastIndex(p, "\nResult: "):])
 			}
 			if strings.Contains(p, "console_list") || strings.Contains(p, href) {
@@ -843,7 +843,7 @@ func TestAssistant_FindingsFollowTheListDefault(t *testing.T) {
 		t.Errorf("left out (flag %v): %.600s", a.LeftOut, list)
 	}
 	stats, a := result("finding_stats", nil)
-	if !strings.Contains(stats, `"open":1`) || !strings.Contains(stats, `"left_out":{"compliance_checks":1,"informational":1}`) || !a.LeftOut {
+	if !strings.Contains(stats, `"informational":1,"informational_overdue":0,`) || !strings.Contains(stats, `"work":1}`) || !strings.Contains(stats, `"left_out":{"compliance_checks":1,"informational":1}`) || !a.LeftOut {
 		t.Errorf("counts (flag %v): %.600s", a.LeftOut, stats)
 	}
 	if out, a := result("list_findings", map[string]any{"severity": "info"}); !strings.Contains(out, info) || a.LeftOut {

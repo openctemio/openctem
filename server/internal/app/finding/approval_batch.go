@@ -39,6 +39,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/pagination"
+	"github.com/openctemio/openctem/server/pkg/safetext"
 
 	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
 )
@@ -100,6 +101,8 @@ const (
 	GroupSkipNotFound       = "not_found"
 	GroupSkipCannotMove     = "cannot_move"
 	GroupSkipPendingRequest = "pending_request"
+	// GroupSkipStillNew: nobody has confirmed the finding yet.
+	GroupSkipStillNew = "still_new"
 )
 
 // GroupExceptionMember is one finding of a group exception and how it is
@@ -196,10 +199,13 @@ func (s *VulnerabilityService) planGroupException(ctx context.Context, in GroupE
 		if err := s.assertFindingScope(ctx, f); err != nil {
 			return nil, nil, "", err
 		}
-		m.Title, m.Severity = f.Title(), string(f.Severity())
+		m.Title, m.Severity = safetext.RedactSecrets(f.Title()), string(f.Severity())
 		switch {
 		case approvalMoveError(ctx, cands, f, in.RequestedBy, status) != nil:
 			m.Skipped = GroupSkipCannotMove
+			if f.Status() == vulnerability.FindingStatusNew {
+				m.Skipped = GroupSkipStillNew
+			}
 		case pending[fid]:
 			m.Skipped = GroupSkipPendingRequest
 		}
@@ -225,6 +231,15 @@ func (s *VulnerabilityService) planGroupException(ctx context.Context, in GroupE
 	preview.Included = len(plans)
 	preview.Skipped = len(preview.Members) - preview.Included
 	if preview.Included == 0 {
+		stillNew := 0
+		for _, m := range preview.Members {
+			if m.Skipped == GroupSkipStillNew {
+				stillNew++
+			}
+		}
+		if stillNew > 0 {
+			return preview, nil, reason, fmt.Errorf("%w: %d finding(s) are still new; confirm them first, then ask", shared.ErrValidation, stillNew)
+		}
 		return preview, nil, reason, fmt.Errorf("%w: no finding of this task can take this exception", shared.ErrValidation)
 	}
 	preview.Result = approvalpolicy.Combine(org.policy, org.poolConfigured, results)

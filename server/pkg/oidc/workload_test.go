@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"crypto/rsa"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -272,3 +273,46 @@ func TestWorkloadIgnoreTimes(t *testing.T) {
 		t.Fatal("preview accepted another audience")
 	}
 }
+
+// With CachedOnly, only keys already fetched verify, and nothing is fetched.
+func TestVerifyWorkloadTokenCachedOnly(t *testing.T) {
+	p := newTestIdP(t)
+	var requests atomic.Int32
+	hc := p.srv.Client()
+	next := hc.Transport
+	hc.Transport = roundTrip(func(r *http.Request) (*http.Response, error) {
+		requests.Add(1)
+		return next.RoundTrip(r)
+	})
+	c := NewClient(hc, func(string) error { return nil })
+	raw := p.sign(t, p.workloadClaims())
+	cached := p.workloadExpect()
+	cached.CachedOnly = true
+
+	if c.HasCachedKey(p.issuer, "rsa1") {
+		t.Fatal("a key is held before any fetch")
+	}
+	if _, err := c.VerifyWorkloadToken(context.Background(), raw, cached); !errors.Is(err, ErrJWKSUnavailable) {
+		t.Fatalf("with no keys held: %v", err)
+	}
+	if n := requests.Load(); n != 0 {
+		t.Fatalf("%d requests made", n)
+	}
+	if _, err := c.VerifyWorkloadToken(context.Background(), raw, p.workloadExpect()); err != nil {
+		t.Fatalf("normal verify: %v", err)
+	}
+	before := requests.Load()
+	if !c.HasCachedKey(p.issuer, "rsa1") || c.HasCachedKey(p.issuer, "other") {
+		t.Fatal("HasCachedKey does not answer for the held keys")
+	}
+	if _, err := c.VerifyWorkloadToken(context.Background(), raw, cached); err != nil {
+		t.Fatalf("with the key held: %v", err)
+	}
+	if n := requests.Load(); n != before {
+		t.Fatalf("%d requests made with CachedOnly", n-before)
+	}
+}
+
+type roundTrip func(*http.Request) (*http.Response, error)
+
+func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }

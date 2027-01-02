@@ -24,6 +24,7 @@ import {
   Gauge,
   Link2,
   MessageSquare,
+  Pencil,
   PlusCircle,
   Radar,
   RefreshCw,
@@ -113,6 +114,9 @@ function aiAgentOf(a: Activity): { name: string; accountable: string[] } | undef
   return { name, accountable }
 }
 
+/** A person on record who has no name to show. */
+const aMember = (t: ActivityT) => t('findings.activity.actor.member', 'A member')
+
 /** Who answers for what an AI or an API key did, and the label of it. */
 function labeledActor(
   via: ApiVia,
@@ -152,18 +156,18 @@ export function findingActor(a: Activity, tr: ActivityT = enT): ActivityActor {
     const known = a.actor.id !== 'unknown'
     return labeledActor(
       a.via,
-      known ? { id: a.actor.id, name: a.actor.name || actorDisplayName(tr, undefined, true) } : {},
+      known ? { id: a.actor.id, name: a.actor.name || aMember(tr) } : {},
       tr
     )
   }
   return {
     id: a.actor.id,
-    // A person on record whose name is gone is a former member; an entry that
+    // A person on record without a name to show is "A member"; an entry that
     // names nobody at all is "Someone".
     name:
       a.actor.name ||
       (a.actor.id && a.actor.id !== 'unknown'
-        ? actorDisplayName(tr, undefined, true)
+        ? aMember(tr)
         : tr('findings.activity.actor.someone', 'Someone')),
     kind: 'user',
   }
@@ -645,6 +649,31 @@ export function describeFindingEvent(a: Activity, t: ActivityT = enT): EventText
         detail: reason,
       }
     case 'metadata_updated': {
+      if (m.field === 'score_replaced')
+        return {
+          icon: RefreshCw,
+          summary: t(
+            'findings.activity.event.scoreReplaced',
+            'replaced the CVSS score {from} with {to}',
+            { from: String(m.old_cvss_score ?? ''), to: String(m.new_cvss_score ?? '') }
+          ),
+        }
+      if (m.field === 'merged_details')
+        return {
+          icon: Pencil,
+          summary: t(
+            'findings.activity.event.mergedDetails',
+            'kept what a person had set on the merged finding'
+          ),
+        }
+      if (m.field === 'classification')
+        return {
+          icon: Pencil,
+          summary: t(
+            'findings.activity.event.classified',
+            'changed the CVE, CVSS, CWE or OWASP values'
+          ),
+        }
       if (m.field === 'tags') return tagsEvent(m, t)
       const removed = str(m.removed_file)
       if (removed)
@@ -828,14 +857,10 @@ export function commentToItem(
     commentId: c.id,
     at: c.created_at,
     actor: via
-      ? labeledActor(
-          via,
-          { id: c.author_id, name: c.author_name || actorDisplayName(t, undefined, true) },
-          t
-        )
+      ? labeledActor(via, { id: c.author_id, name: c.author_name || aMember(t) }, t)
       : {
           id: c.author_id,
-          name: c.author_name || actorDisplayName(t, undefined, !!c.author_id),
+          name: c.author_name || (c.author_id ? aMember(t) : ''),
           kind: 'user',
         },
     body: c.content,

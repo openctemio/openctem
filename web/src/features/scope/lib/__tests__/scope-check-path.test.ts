@@ -60,6 +60,7 @@ describe('checkPath', () => {
     expect(p.steps[1]).toMatchObject({ key: 'out', state: 'stop' })
     expect(p.steps[1].text).toContain('old.example.com')
     expect(p.steps.slice(2).every((s) => s.state === 'skip')).toBe(true)
+    expect(p.steps.slice(2).map((s) => s.text)).toEqual(['Not checked', 'Not checked'])
   })
 
   it('a platform rule stops it first', () => {

@@ -1,6 +1,9 @@
 package tool
 
-import "strings"
+import (
+	"maps"
+	"strings"
+)
 
 // NameBetterleaks is the secret scanner's tool name.
 const NameBetterleaks = "betterleaks"
@@ -29,6 +32,9 @@ func CanonicalName(name string) string {
 	}
 	return name
 }
+
+// RetiredNames returns the replaced tool names, each with its replacement.
+func RetiredNames() map[string]string { return maps.Clone(retiredNames) }
 
 // SameTool reports whether two tool names name the same tool, ignoring case,
 // surrounding space and retired names.

@@ -7,6 +7,7 @@ import (
 
 	"github.com/openctemio/openctem/server/pkg/domain/aiperm"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
+	"github.com/openctemio/openctem/server/pkg/domain/rolekey"
 )
 
 // The built-in roles are defined twice: seeded by migrations (the grants that
@@ -39,7 +40,7 @@ func TestSystemRolePermissions_MatchSeed(t *testing.T) {
 	for rows.Next() {
 		var id, slug, name, perm string
 		var full bool
-		if err := rows.Scan(&id, &slug, &name, &full, &perm); err != nil {
+		if err := rows.Scan(&id, rolekey.Into(&slug), &name, &full, &perm); err != nil {
 			t.Fatalf("scan: %v", err)
 		}
 		s := db2go[id]

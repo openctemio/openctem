@@ -54,7 +54,9 @@ jewel counts as critical; "not rated" counts as medium. Defaults: critical
 **Control reduction.** The strongest active compensating control on the asset
 that has not failed its test and has not expired (its reduction factor),
 capped at 75%: a control lowers the likelihood, it does not remove the
-weakness.
+weakness. The asset risk score is the only number a control lowers: finding
+priority and due dates do not change
+([compensating controls and priority](../specs/compensating-controls-and-priority.md)).
 
 **No open finding means 0.** Exposure and criticality scale risk; they are not
 risk on their own.

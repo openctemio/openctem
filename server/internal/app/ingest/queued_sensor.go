@@ -10,6 +10,7 @@ import (
 	"fmt"
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
+	"github.com/openctemio/openctem/server/pkg/dberr"
 	"github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/ingestreport"
 	"github.com/openctemio/openctem/server/pkg/domain/sensor"
@@ -101,7 +102,9 @@ func (s *Service) QueuedWorkSensor(ctx context.Context, tenantID shared.ID, sens
 	s.logger.Warn("ingest worker: dropped queued report",
 		"tenant_id", tenantID.String(), "sensor_id", idString(sensorID),
 		"report_id", sanitizeIngestLogField(reportID), "reason", reason)
-	s.auditDroppedJob(ctx, tenantID, sensorID, reportID, reason)
+	if err := s.auditDroppedJob(ctx, tenantID, sensorID, reportID, reason); err != nil {
+		return nil, nil, err
+	}
 	return nil, &DroppedJob{ReportID: reportID, Dropped: true, Reason: reason}, nil
 }
 
@@ -173,9 +176,12 @@ func (s *Service) sharedHolder(ctx context.Context, tenantID, sensorID shared.ID
 	return stored, "", nil
 }
 
-func (s *Service) auditDroppedJob(ctx context.Context, tenantID shared.ID, sensorID *shared.ID, reportID, reason string) {
+// auditDroppedJob records that a queued report is dropped. An error means that
+// the entry could not be queued for a passing reason: nothing was dropped yet
+// and the job runs again.
+func (s *Service) auditDroppedJob(ctx context.Context, tenantID shared.ID, sensorID *shared.ID, reportID, reason string) error {
 	if s.auditSvc == nil && s.auditRepo == nil {
-		return
+		return nil
 	}
 	resourceID := reportID
 	if resourceID == "" {
@@ -186,9 +192,20 @@ func (s *Service) auditDroppedJob(ctx context.Context, tenantID shared.ID, senso
 		WithMetadata("sensor_id", idString(sensorID)).
 		WithMetadata("report_id", reportID)
 	actx := auditapp.AuditContext{TenantID: tenantID.String()}
+	if s.queuesAudit() {
+		err := s.queueDropped(ctx, actx, event, reason)
+		if err != nil && dberr.IsTransient(err) {
+			return fmt.Errorf("ingest worker: audit a dropped report: %w", err)
+		}
+		if err != nil {
+			s.logger.Error("ingest worker: failed to audit a dropped report", "error", err)
+		}
+		return nil
+	}
 	if err := s.writeIngestAuditLog(ctx, actx, event); err != nil {
 		s.logger.Error("ingest worker: failed to audit a dropped report", "error", err)
 	}
+	return nil
 }
 
 func idString(id *shared.ID) string {

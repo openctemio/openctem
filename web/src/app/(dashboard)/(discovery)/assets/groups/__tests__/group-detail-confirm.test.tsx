@@ -30,6 +30,9 @@ vi.mock('@/lib/permissions', async (orig) => ({
 vi.mock('@/features/asset-types/api/use-asset-type-registry', () => ({
   useAssetTypeRegistry: () => ({ registry: undefined }),
 }))
+vi.mock('@/features/asset-groups/api', () => ({
+  useGroupBreakdownApi: () => ({ data: undefined }),
+}))
 vi.mock('@/features/asset-groups', () => ({
   EditGroupDialog: () => null,
   AddAssetsDialog: () => null,

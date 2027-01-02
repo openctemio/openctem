@@ -64,14 +64,15 @@ func TestSecretFinding_CodeNeverLeaves(t *testing.T) {
 // secretFactReaders: whoever writes the scanned file controls the facts of a
 // secret, so no gate, severity, status, deadline or grouping may read them.
 var secretFactReaders = map[string]string{
-	"internal/app/ingest/secret_redact.go":                 "makes the state agree with the lines",
-	"internal/app/ingest/processor_findings.go":            "storage",
-	"internal/infra/postgres/finding_repository.go":        "storage: which picture is newer",
-	"internal/infra/http/handler/vulnerability_handler.go": "shows them",
-	"internal/app/findingdetails/secret.go":                "tells them, and by them whether a text leaves",
-	"pkg/domain/vulnerability/secret_facts.go":             "holds them",
-	"pkg/domain/vulnerability/finding.go":                  "merges them",
-	"pkg/domain/vulnerability/finding_context_fits.go":     "shows the hidden lines beside their match",
+	"internal/app/ingest/secret_redact.go":                   "makes the state agree with the lines",
+	"internal/app/ingest/processor_findings.go":              "storage",
+	"internal/infra/postgres/finding_repository.go":          "storage: which picture is newer",
+	"internal/infra/postgres/remediation_task_repository.go": "labels the sample-key place of a task row, for people",
+	"internal/infra/http/handler/vulnerability_handler.go":   "shows them",
+	"internal/app/findingdetails/secret.go":                  "tells them, and by them whether a text leaves",
+	"pkg/domain/vulnerability/secret_facts.go":               "holds them",
+	"pkg/domain/vulnerability/finding.go":                    "merges them",
+	"pkg/domain/vulnerability/finding_context_fits.go":       "shows the hidden lines beside their match",
 }
 
 // SECURITY (secret-finding-lines R10): facts never decide.

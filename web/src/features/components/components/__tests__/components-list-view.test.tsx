@@ -201,6 +201,16 @@ describe('components list', () => {
     expect(screen.getByText('No packages match these filters')).toBeTruthy()
   })
 
+  it('leads from a CVE id to the vulnerability', () => {
+    window.history.replaceState(null, '', '/components?q=cve-2021-44228')
+    listResponse = { data: [], total: 0, page: 1, per_page: 25, total_pages: 0, facets: {} }
+    render(<ComponentsListView />)
+    expect(screen.queryByText('No packages match these filters')).toBeNull()
+    expect(screen.getByRole('link', { name: 'Open CVE-2021-44228' }).getAttribute('href')).toBe(
+      '/vulnerabilities/CVE-2021-44228'
+    )
+  })
+
   it('names the view, counts once, and offers Reset once the list is changed', async () => {
     window.history.replaceState(null, '', '/components?kev=true')
     render(<ComponentsListView />)

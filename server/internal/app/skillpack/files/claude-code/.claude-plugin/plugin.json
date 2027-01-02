@@ -1,0 +1,11 @@
+{
+  "name": "openctem",
+  "version": "2.8.0",
+  "description": "Skills that show an AI application how to finish the work with security findings in OpenCTEM or Jira: what needs me today, check every finding, fix them, look into a system or a CVE, write findings and reports.",
+  "author": {
+    "name": "OpenCTEM"
+  },
+  "homepage": "https://docs.openctem.io",
+  "repository": "https://github.com/openctemio/skills",
+  "license": "Apache-2.0"
+}

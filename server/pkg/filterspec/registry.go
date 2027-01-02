@@ -176,6 +176,9 @@ type Field struct {
 	// for "true"; "false" compiles to its negation (a NULL counts as false).
 	// It binds no value, so a partial index on the predicate can serve it.
 	BoolTemplate string
+	// ZoneSQL, for a TypeTime field, is the constant SQL of the time zone a
+	// bare date (YYYY-MM-DD) is read in; without it a bare date is a UTC day.
+	ZoneSQL string
 	// EnumTemplates, for a TypeEnum field whose only operator is OpEq, maps
 	// every enum value to a constant predicate (a lens: "state=open" is a set
 	// of statuses). The value selects the template and is never bound or

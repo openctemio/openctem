@@ -39,6 +39,7 @@ type RemediationMoveResponse struct {
 	Warnings       []string                 `json:"warnings"`
 	Source         *RemediationTaskResponse `json:"source,omitempty"`
 	Target         *RemediationTaskResponse `json:"target,omitempty"`
+	RemediationConfirmResult
 }
 
 func (h *RemediationTaskHandler) moveInput(w http.ResponseWriter, r *http.Request) (remediationapp.MoveInput, bool) {
@@ -166,6 +167,9 @@ type SplitRemediationTaskRequest struct {
 	AssigneeGroupID string   `json:"assignee_group_id,omitempty"`
 	// ConfirmOwnerAccess: see CreateRemediationTaskRequest.
 	ConfirmOwnerAccess bool `json:"confirm_owner_access,omitempty"`
+	// ConfirmNew also confirms the new findings handed over (needs
+	// findings:status).
+	ConfirmNew bool `json:"confirm_new,omitempty"`
 }
 
 // Split creates a task of the same fix from some of a task's findings.
@@ -215,12 +219,19 @@ func (h *RemediationTaskHandler) Split(w http.ResponseWriter, r *http.Request) {
 		h.handleError(w, err)
 		return
 	}
+	if refuseConfirmNew(w, r, req.ConfirmNew) {
+		return
+	}
 	out, err := h.service.Split(r.Context(), in, h.auditContext(r))
 	if err != nil {
 		h.handleError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, toMoveResp(out))
+	resp := toMoveResp(out)
+	if out.Target != nil {
+		h.confirmNew(r, tid, req.ConfirmNew, &resp.RemediationConfirmResult, out.Moved, out.Target.ID)
+	}
+	writeJSON(w, http.StatusCreated, resp)
 }
 
 // MergeRemediationTasksRequest merges tasks into the path task.
@@ -290,19 +301,23 @@ type ResolveRemediationTaskRequest struct {
 
 // RemediationMarkFixedResponse is the outcome per finding and the task.
 type RemediationMarkFixedResponse struct {
-	Updated            int                     `json:"updated"`
-	Skipped            int                     `json:"skipped"`
-	Failed             int                     `json:"failed"`
-	ValidationsQueued  int                     `json:"validations_queued"`
-	ValidationsWaiting int                     `json:"validations_waiting"`
-	Rows               []finding.BulkRowResult `json:"rows"`
-	Task               RemediationTaskResponse `json:"task"`
+	Updated int `json:"updated"`
+	// WaitingConfirmation are findings left new, since a fix report never
+	// confirms one; Confirmers names who can (display names only).
+	WaitingConfirmation int                     `json:"waiting_confirmation"`
+	Confirmers          []string                `json:"confirmers"`
+	Skipped             int                     `json:"skipped"`
+	Failed              int                     `json:"failed"`
+	ValidationsQueued   int                     `json:"validations_queued"`
+	ValidationsWaiting  int                     `json:"validations_waiting"`
+	Rows                []finding.BulkRowResult `json:"rows"`
+	Task                RemediationTaskResponse `json:"task"`
 }
 
 // Resolve marks a task fixed: every open finding is claimed fixed and
 // re-checked on its own.
 // @Summary      Mark a remediation task fixed
-// @Description  A fix claim on every open finding of the task: each goes to fix_applied through the legal steps (a note is required; findings:fix_apply; a person's own findings only) and a proof-of-fix re-check is queued per finding. Nothing closes here: a finding closes on its own evidence; the task is done when every finding is closed and at least one was verified fixed. Rows name each finding not updated and why. The caller must see every finding of the task.
+// @Description  A fix claim on every open finding of the task: each confirmed or started one goes to fix_applied through the legal steps, a new one stays new and is counted in waiting_confirmation (a note is required; findings:fix_apply; a person's own findings only) and a proof-of-fix re-check is queued per finding. Nothing closes here: a finding closes on its own evidence; the task is done when every finding is closed and at least one was verified fixed. Rows name each finding not updated and why. The caller must see every finding of the task.
 // @Tags         Remediation
 // @Accept       json
 // @Produce      json
@@ -332,6 +347,7 @@ func (h *RemediationTaskHandler) Resolve(w http.ResponseWriter, r *http.Request)
 	res, err := h.service.MarkFixed(r.Context(), remediationapp.MarkFixedInput{
 		TenantID: tid, TaskID: id, Version: req.Version, Note: req.Note, ActorID: callerID(r), Approved: req.Approved,
 		HasFixApplyPermission: middleware.HasPermission(r.Context(), string(permission.FindingsFixApply)),
+		MayManage:             middleware.HasPermission(r.Context(), string(permission.RemediationWrite)),
 	}, h.auditContext(r))
 	if err != nil {
 		h.handleError(w, err)
@@ -341,6 +357,10 @@ func (h *RemediationTaskHandler) Resolve(w http.ResponseWriter, r *http.Request)
 	if rows == nil {
 		rows = []finding.BulkRowResult{}
 	}
-	writeJSON(w, http.StatusOK, RemediationMarkFixedResponse{Updated: res.Updated, Skipped: res.Skipped, Failed: res.Failed,
+	confirmers := res.Confirmers
+	if confirmers == nil {
+		confirmers = []string{}
+	}
+	writeJSON(w, http.StatusOK, RemediationMarkFixedResponse{Updated: res.Updated, WaitingConfirmation: res.WaitingConfirmation, Confirmers: confirmers, Skipped: res.Skipped, Failed: res.Failed,
 		ValidationsQueued: res.ValidationsQueued, ValidationsWaiting: res.ValidationsWaiting, Rows: rows, Task: toRemediationTaskResp(res.Task)})
 }

@@ -44,6 +44,9 @@ type AdminAlert struct {
 	// with EmailLink, the absolute link to the page to act on.
 	Email     bool
 	EmailLink string
+	// ListMerge adds the alert to the person's unread notice about the same
+	// thing (notificationdom.NotificationParams).
+	ListMerge notificationdom.ListMerge
 }
 
 // breakGlassAlert is a break-glass event (created or used): high severity,
@@ -95,8 +98,18 @@ type AdminAlerts struct {
 	outbox Notifier
 	emails AdminEmails
 	mailer AdminMailer
-	log    *logger.Logger
+	owners RepositoryOwners
+	// readers tells who can receive a repository alert.
+	readers NoticeRecipients
+	log     *logger.Logger
 }
+
+// SetOwners lets a repository alert reach the repository's primary owner.
+func (n *AdminAlerts) SetOwners(o RepositoryOwners) { n.owners = o }
+
+// SetReaders lets a repository alert skip people who cannot receive it and
+// go to the next ones.
+func (n *AdminAlerts) SetReaders(r NoticeRecipients) { n.readers = r }
 
 // SetEmail lets an alert that asks for it (AdminAlert.Email) also reach the
 // administrators by e-mail.
@@ -113,37 +126,58 @@ func NewAdminAlerts(admins AdminLister, inApp InAppNotifier, ob Notifier, log *l
 // AlertAdmins notifies every active owner and administrator in-app and
 // enqueues the event for the tenant's channels.
 func (n *AdminAlerts) AlertAdmins(ctx context.Context, tenantID shared.ID, a AdminAlert) {
-	if n.admins != nil && n.inApp != nil {
-		ids, err := n.admins.ActiveAdminIDs(ctx, tenantID)
-		if err != nil {
-			n.log.Warn("ci admin alert: list administrators", "error", logger.SanitizeError(err))
-		}
-		for _, id := range ids {
-			uid := id
-			if err := n.inApp.Notify(ctx, notificationdom.NotificationParams{
-				TenantID: tenantID, Audience: notificationdom.AudienceUser, AudienceID: &uid,
-				NotificationType: notificationdom.TypeCISecurity, Title: a.Title, Body: a.Body, Message: a.Message,
-				Severity: a.Severity, ResourceType: a.Aggregate, ResourceID: a.AggregateID, URL: a.URL,
-			}); err != nil {
-				n.log.Warn("ci admin alert: in-app notification", "error", logger.SanitizeError(err))
-			}
-		}
-	}
+	n.notifyPeople(ctx, tenantID, n.adminIDs(ctx, tenantID), a)
 	if a.Email {
 		n.emailAdmins(ctx, tenantID, a)
 	}
-	if n.outbox != nil {
-		var aggID *uuid.UUID
-		if a.AggregateID != nil {
-			if id, err := uuid.Parse(a.AggregateID.String()); err == nil {
-				aggID = &id
-			}
+	n.enqueue(ctx, tenantID, a)
+}
+
+// adminIDs lists the active owners and administrators; none when the list
+// cannot be read or there is no in-app notifier to reach them.
+func (n *AdminAlerts) adminIDs(ctx context.Context, tenantID shared.ID) []shared.ID {
+	if n.admins == nil || n.inApp == nil {
+		return nil
+	}
+	ids, err := n.admins.ActiveAdminIDs(ctx, tenantID)
+	if err != nil {
+		n.log.Warn("ci admin alert: list administrators", "error", logger.SanitizeError(err))
+	}
+	return ids
+}
+
+// notifyPeople sends the alert in-app to each of ids.
+func (n *AdminAlerts) notifyPeople(ctx context.Context, tenantID shared.ID, ids []shared.ID, a AdminAlert) {
+	if n.inApp == nil {
+		return
+	}
+	for _, id := range ids {
+		uid := id
+		if err := n.inApp.Notify(ctx, notificationdom.NotificationParams{
+			TenantID: tenantID, Audience: notificationdom.AudienceUser, AudienceID: &uid,
+			NotificationType: notificationdom.TypeCISecurity, Title: a.Title, Body: a.Body, Message: a.Message,
+			Severity: a.Severity, ResourceType: a.Aggregate, ResourceID: a.AggregateID, URL: a.URL, ListMerge: a.ListMerge,
+		}); err != nil {
+			n.log.Warn("ci admin alert: in-app notification", "error", logger.SanitizeError(err))
 		}
-		if err := n.outbox.Enqueue(ctx, outbox.EnqueueParams{TenantID: tenantID, EventType: a.EventType,
-			AggregateType: a.Aggregate, AggregateID: aggID, Title: a.Title, Body: a.Body, Severity: a.Severity,
-			URL: a.URL, Metadata: a.Metadata}); err != nil {
-			n.log.Warn("ci admin alert: enqueue", "event_type", a.EventType, "error", logger.SanitizeError(err))
+	}
+}
+
+// enqueue puts the alert on the tenant's channels that subscribe to it.
+func (n *AdminAlerts) enqueue(ctx context.Context, tenantID shared.ID, a AdminAlert) {
+	if n.outbox == nil {
+		return
+	}
+	var aggID *uuid.UUID
+	if a.AggregateID != nil {
+		if id, err := uuid.Parse(a.AggregateID.String()); err == nil {
+			aggID = &id
 		}
+	}
+	if err := n.outbox.Enqueue(ctx, outbox.EnqueueParams{TenantID: tenantID, EventType: a.EventType,
+		AggregateType: a.Aggregate, AggregateID: aggID, Title: a.Title, Body: a.Body, Severity: a.Severity,
+		URL: a.URL, Metadata: a.Metadata}); err != nil {
+		n.log.Warn("ci admin alert: enqueue", "event_type", a.EventType, "error", logger.SanitizeError(err))
 	}
 }
 

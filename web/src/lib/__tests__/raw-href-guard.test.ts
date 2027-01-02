@@ -111,6 +111,9 @@ const SAFE_TAGS = new Set(['SafeExternalLink'])
  * route builder or a constant.
  */
 const REVIEWED = new Set([
+  // The open findings card: both come from OPEN_FIGURE_LINKS, /findings with fixed filters.
+  'features/dashboard/components/open-findings-card.tsx|Link|href={OPEN_FIGURE_LINKS.work}',
+  'features/dashboard/components/open-findings-card.tsx|Link|href={line.href}',
   // Rendered only when the value starts with otpauth://totp/ (tested), an address that opens an
   // authenticator app and cannot run script; safeHref() allows web addresses only.
   'components/security/authenticator-setup.tsx|a|href={uri}',

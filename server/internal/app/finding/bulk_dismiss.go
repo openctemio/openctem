@@ -60,6 +60,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/filterspec"
 	"github.com/openctemio/openctem/server/pkg/logger"
+	"github.com/openctemio/openctem/server/pkg/safetext"
 )
 
 const (
@@ -632,7 +633,7 @@ func (s *VulnerabilityService) planBulkDismiss(ctx context.Context, in BulkDismi
 		}
 		skip, noteMin := bulkMoveCheck(cands, f, actor, status, pending[id])
 		if skip != "" {
-			plan.skipped = append(plan.skipped, BulkDismissItem{ID: id.String(), Title: f.Title(), Severity: string(f.Severity()), Reason: skip})
+			plan.skipped = append(plan.skipped, BulkDismissItem{ID: id.String(), Title: safetext.RedactSecrets(f.Title()), Severity: string(f.Severity()), Reason: skip})
 			continue
 		}
 		plan.lifecycleNote = max(plan.lifecycleNote, noteMin)
@@ -706,7 +707,7 @@ func (s *VulnerabilityService) planBulkDismiss(ctx context.Context, in BulkDismi
 func (p *bulkPlan) toGroup(members ...bulkMember) {
 	for _, m := range members {
 		if m.assigneeOnly {
-			p.skipped = append(p.skipped, BulkDismissItem{ID: m.f.ID().String(), Title: m.f.Title(),
+			p.skipped = append(p.skipped, BulkDismissItem{ID: m.f.ID().String(), Title: safetext.RedactSecrets(m.f.Title()),
 				Severity: string(m.f.Severity()), Reason: BulkSkipNeedsOwnRequest})
 			continue
 		}
@@ -839,7 +840,7 @@ func (p *bulkPlan) applyGroupPreview(gp *GroupExceptionPreview) {
 	kept := p.group[:0]
 	for _, m := range p.group {
 		if r, ok := left[m.f.ID()]; ok {
-			p.skipped = append(p.skipped, BulkDismissItem{ID: m.f.ID().String(), Title: m.f.Title(), Severity: string(m.f.Severity()), Reason: r})
+			p.skipped = append(p.skipped, BulkDismissItem{ID: m.f.ID().String(), Title: safetext.RedactSecrets(m.f.Title()), Severity: string(m.f.Severity()), Reason: r})
 			continue
 		}
 		kept = append(kept, m)
@@ -1143,7 +1144,7 @@ func listOf(ms []bulkMember) []BulkDismissItem {
 		if len(out) == bulkDismissListMax {
 			break
 		}
-		out = append(out, BulkDismissItem{ID: m.f.ID().String(), Title: m.f.Title(), Severity: string(m.f.Severity())})
+		out = append(out, BulkDismissItem{ID: m.f.ID().String(), Title: safetext.RedactSecrets(m.f.Title()), Severity: string(m.f.Severity())})
 	}
 	return out
 }

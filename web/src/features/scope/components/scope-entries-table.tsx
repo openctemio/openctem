@@ -146,6 +146,19 @@ interface ScopeEntriesTableProps {
   onStatusCounts?: (counts: Record<string, number> | undefined, unknown: boolean) => void
 }
 
+/** What removing an entry does; adding it back waits only with approvals on. */
+export function removeEntryText(
+  t: (key: string, fallback?: string) => string,
+  needsApproval: boolean
+): string {
+  const text = t(
+    'confirm.scopeEntry.removeDesc',
+    'Its assets, findings and history stay, but scans stop reaching what only it covers.'
+  )
+  if (!needsApproval) return text
+  return `${text} ${t('confirm.scopeEntry.removeReadd', 'Adding it back needs approval.')}`
+}
+
 export function ScopeEntriesTable({
   query,
   searchInput,
@@ -662,10 +675,7 @@ export function ScopeEntriesTable({
         title={t('confirm.scopeEntry.removeTitle', 'Remove {pattern} from scope?', {
           pattern: deleteEntry?.pattern ?? '',
         })}
-        desc={t(
-          'confirm.scopeEntry.removeDesc',
-          'Scans stop reaching what only this entry covers. Assets under it and their findings and history stay, flagged as out of scope. Adding it back needs approval.'
-        )}
+        desc={removeEntryText(t, needsApproval)}
         confirmText={t('scope.entries.act.remove', 'Remove')}
         destructive
         isLoading={removing}

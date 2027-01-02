@@ -18,7 +18,9 @@ const VARS = [
   'missing',
   'members',
   'name',
+  'names',
   'points',
+  'reason',
 ]
 
 describe('remediation hub plurals', () => {
@@ -47,7 +49,7 @@ describe('remediation hub plurals', () => {
     )
     expect(translate(en, 'remediationHub.risk.points', undefined, { n: 1 })).toBe('1 risk point')
     expect(translate(vi, 'remediationHub.panel.createsTasks', undefined, { n: 2 })).toBe(
-      'Tạo 2 công việc, mỗi người phụ trách một công việc:'
+      'Tạo 2 công việc, mỗi người xử lý một công việc:'
     )
   })
 })
