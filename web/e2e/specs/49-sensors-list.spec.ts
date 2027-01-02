@@ -6,7 +6,7 @@ import { axeRuleViolations } from '../helpers/axe'
  * Sensors list (docs/specs/sensors-page.md): the default columns fit 1440px
  * with no sideways scroll, a row says why it needs attention under its state
  * (the seed's e2e-sensor requires a local policy it does not have), and the
- * row menu offers Revoke. At 390px the page never scrolls sideways and the
+ * row menu offers Remove. At 390px the page never scrolls sideways and the
  * phone card gives the same reason.
  *
  * Read-only: nothing is clicked that changes a sensor.
@@ -21,7 +21,7 @@ async function openSensors(page: Page) {
 }
 
 test.describe('Sensors list', { tag: ['@sensors'] }, () => {
-  test('1440px: the columns fit, the reason sits under the state, Revoke in the menu', async ({
+  test('1440px: the columns fit, the reason sits under the state, Remove in the menu', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1440, height: 1000 })
@@ -56,7 +56,7 @@ test.describe('Sensors list', { tag: ['@sensors'] }, () => {
     expect((await row.boundingBox())?.height).toBeLessThanOrEqual(56)
 
     await row.getByRole('button', { name: /Actions for e2e-sensor/ }).click()
-    await expect(page.getByRole('menuitem', { name: 'Revoke', exact: true })).toBeVisible()
+    await expect(page.getByRole('menuitem', { name: 'Remove…', exact: true })).toBeVisible()
     await page.keyboard.press('Escape')
     // The menu fades out for a moment: axe reads the colours of a half
     // transparent menu as low contrast, so check once it is gone.

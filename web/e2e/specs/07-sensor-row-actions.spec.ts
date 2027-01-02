@@ -24,7 +24,7 @@ async function openSensors(page: Page) {
   await expect(page.getByRole('row').nth(1)).toBeVisible({ timeout: 30_000 })
 }
 
-/** Names of up to `n` sensors whose row offers "Disable" (status active). */
+/** Names of up to `n` sensors whose row offers "Pause" (status active). */
 async function activeSensorNames(page: Page, n: number): Promise<string[]> {
   const names: string[] = []
   const rows = page.getByRole('row')
@@ -45,22 +45,20 @@ async function rowAction(page: Page, name: string, action: string) {
   await page.getByRole('menuitem', { name: action, exact: true }).click()
 }
 
-// Disable asks before it acts (a reversible action, so no typed name).
-async function disableFromRow(page: Page, name: string) {
-  await rowAction(page, name, 'Disable')
-  await page.getByRole('alertdialog').getByRole('button', { name: 'Disable', exact: true }).click()
+// Pause asks first: when to resume, and why.
+async function pauseFromRow(page: Page, name: string) {
+  await rowAction(page, name, 'Pause…')
+  await page.getByRole('dialog').getByRole('button', { name: 'Pause', exact: true }).click()
 }
 
-async function expectStatus(page: Page, name: string, disabled: boolean) {
+async function expectStatus(page: Page, name: string, paused: boolean) {
   const badge = rowFor(page, name).getByText('Paused', { exact: true })
-  if (disabled) await expect(badge).toBeVisible({ timeout: 15_000 })
+  if (paused) await expect(badge).toBeVisible({ timeout: 15_000 })
   else await expect(badge).toHaveCount(0, { timeout: 15_000 })
 }
 
 test.describe('Sensor row actions', { tag: ['@sensors'] }, () => {
-  test('Disable from the row menu acts on that row, not the last viewed sensor', async ({
-    page,
-  }) => {
+  test('Pause from the row menu acts on that row, not the last viewed sensor', async ({ page }) => {
     await openSensors(page)
     const [a, b] = await activeSensorNames(page, 2)
     test.skip(!a || !b, 'Needs two active sensors')
@@ -71,38 +69,38 @@ test.describe('Sensor row actions', { tag: ['@sensors'] }, () => {
     await page.keyboard.press('Escape')
     await expect(page.getByRole('dialog')).toBeHidden()
 
-    await disableFromRow(page, b)
-    await expect(page.getByText(`Sensor "${b}" disabled`)).toBeVisible()
+    await pauseFromRow(page, b)
+    await expect(page.getByText(`Sensor "${b}" paused`)).toBeVisible()
 
     await page.reload()
     await expect(page.getByRole('row').nth(1)).toBeVisible({ timeout: 30_000 })
     await expectStatus(page, b, true)
     await expectStatus(page, a, false)
 
-    // Enable B again from its row (A is still the selection).
-    await rowAction(page, b, 'Enable')
-    await expect(page.getByText(`Sensor "${b}" enabled`)).toBeVisible()
+    // Resume B from its row (A is still the selection).
+    await rowAction(page, b, 'Resume')
+    await expect(page.getByText(`Sensor "${b}" resumed`)).toBeVisible()
     await page.reload()
     await expect(page.getByRole('row').nth(1)).toBeVisible({ timeout: 30_000 })
     await expectStatus(page, b, false)
     await expectStatus(page, a, false)
   })
 
-  test('Disable works with nothing selected yet', async ({ page }) => {
+  test('Pause works with nothing selected yet', async ({ page }) => {
     await openSensors(page)
     const [b] = await activeSensorNames(page, 1)
     test.skip(!b, 'Needs an active sensor')
 
-    await disableFromRow(page, b)
-    await expect(page.getByText(`Sensor "${b}" disabled`)).toBeVisible()
+    await pauseFromRow(page, b)
+    await expect(page.getByText(`Sensor "${b}" paused`)).toBeVisible()
     await expect(page.getByText(/missing key/i)).toHaveCount(0)
 
     await page.reload()
     await expect(page.getByRole('row').nth(1)).toBeVisible({ timeout: 30_000 })
     await expectStatus(page, b, true)
 
-    await rowAction(page, b, 'Enable')
-    await expect(page.getByText(`Sensor "${b}" enabled`)).toBeVisible()
+    await rowAction(page, b, 'Resume')
+    await expect(page.getByText(`Sensor "${b}" resumed`)).toBeVisible()
   })
 
   test('the new sensor key is labelled, and so are its show and copy buttons', async ({ page }) => {
@@ -133,11 +131,16 @@ test.describe('Sensor row actions', { tag: ['@sensors'] }, () => {
 
     // Clean up the sensor this test created.
     await expect(rowFor(page, name)).toBeVisible({ timeout: 30_000 })
-    await rowAction(page, name, 'Delete')
-    // Delete is permanent: the dialog asks for the sensor's name first.
+    // A sensor is removed first, and only a removed one is deleted for good.
+    await rowAction(page, name, 'Remove…')
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Remove', exact: true }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Done' }).click()
+    await page.goto('/sensors?health=removed')
+    await page.getByRole('button', { name: `Delete ${name} for good` }).click()
+    // Permanent: the dialog asks for the sensor's name first.
     const confirm = page.getByRole('alertdialog')
     await confirm.getByRole('textbox').fill(name)
-    await confirm.getByRole('button', { name: 'Delete', exact: true }).click()
+    await confirm.getByRole('button', { name: 'Delete for good', exact: true }).click()
     await expect(rowFor(page, name)).toHaveCount(0, { timeout: 15_000 })
   })
 })
