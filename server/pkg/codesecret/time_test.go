@@ -71,9 +71,17 @@ func TestMask_TimeGrowsWithLength(t *testing.T) {
 					}
 					return best
 				}
+				slow := func(small, large time.Duration) bool {
+					return large > 24*small && large > 50*time.Millisecond // 8 times the text; its square is 64
+				}
 				small, large := took(16<<10), took(128<<10)
+				// A busy machine can slow one size and not the other. Time that
+				// grows too fast stays too long however often it is measured.
+				for again := 0; again < 5 && slow(small, large); again++ {
+					small, large = took(16<<10), min(large, took(128<<10))
+				}
 				t.Logf("TIME %-28s %-6s 16 KB %v, 128 KB %v, times %.1f", name, what, small, large, float64(large)/float64(small))
-				if large > 24*small && large > 50*time.Millisecond { // 8 times the text; its square is 64
+				if slow(small, large) {
 					t.Errorf("%s: 16 KB took %v, 128 KB %v", what, small, large)
 				}
 			}
