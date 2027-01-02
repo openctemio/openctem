@@ -535,3 +535,43 @@ func TestReclassify_PotentialMatchCapIsStable(t *testing.T) {
 		t.Fatalf("persisted %d times, want 1 (second pass unchanged)", len(repo.updated))
 	}
 }
+
+// ruleDueClassifier is an organization whose notice period ended and whose
+// findings the job has not queued yet.
+type ruleDueClassifier struct {
+	fakeClassifier
+	control []bool
+}
+
+func (c *ruleDueClassifier) ControlRuleContext(ctx context.Context, _ shared.ID) context.Context {
+	return scoring.WithControlRule(ctx)
+}
+
+func (c *ruleDueClassifier) EnrichAndClassifyBatch(ctx context.Context, tid shared.ID, fs []*vulnerability.Finding, as map[shared.ID]*asset.Asset) error {
+	c.control = append(c.control, scoring.ControlRuleFrom(ctx))
+	return c.fakeClassifier.EnrichAndClassifyBatch(ctx, tid, fs, as)
+}
+
+type ruleSLA struct{ control []bool }
+
+func (s *ruleSLA) ApplyBatch(ctx context.Context, _ shared.ID, _ []*vulnerability.Finding) error {
+	s.control = append(s.control, scoring.ControlRuleFrom(ctx))
+	return nil
+}
+
+// A queued recompute for any other reason, in that gap, ranks and dates as the
+// control rule does: no deadline in the past, no event per finding.
+func TestProcessQueue_RecomputeAfterTheEndDateFollowsTheControlRule(t *testing.T) {
+	tid, a := shared.NewID(), shared.NewID()
+	q := &fakeQueue{items: []scoring.QueueItem{{TenantID: tid, AssetID: a, Reason: scoring.ReasonAssetChange}}}
+	cls, slas := &ruleDueClassifier{}, &ruleSLA{}
+	r := NewReclassifier(&perAssetRepo{byAsset: map[shared.ID][]*vulnerability.Finding{a: {newFinding(t, a)}}}, &fakeAssetRepo{a: newAsset(t)}, cls, logger.NewNop())
+	r.SetSLARecomputer(slas)
+	r.SetQueue(q, fakeVersions{v: 9})
+	if _, err := r.ProcessQueue(t.Context(), 10, 10, time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	if len(cls.control) != 1 || !cls.control[0] || len(slas.control) != 1 || !slas.control[0] {
+		t.Fatalf("control rule recompute: classify %v, deadlines %v, want true", cls.control, slas.control)
+	}
+}
