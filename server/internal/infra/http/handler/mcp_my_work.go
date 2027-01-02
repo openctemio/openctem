@@ -44,12 +44,12 @@ const (
 	myWorkSinceMax     = 90 * 24 * time.Hour
 )
 
-const mcpMyWorkDescription = "What is waiting for the user: counts (findings related to them, due within three days, decisions " +
-	"to make, their own requests, accepted risks that end soon, remediation tasks, fixes ready to close, pentest checklists with open items of theirs), the first findings by deadline, their " +
-	"requests open or decided since the given time, requests they may decide, their tasks, and their active " +
-	"pentest campaigns with the next action, and changes: findings related to them that changed since, " +
-	"oldest first (what names the kinds, where history may be read). left counts what nobody took further among all they see, with " +
-	"the list_findings arguments for each. With changes_more call again with changes_after. " +
+const mcpMyWorkDescription = "What is waiting for the user: counts (their findings, due within three days, decisions to make, " +
+	"own requests, accepted risks that end soon, remediation tasks, fixes ready to close, open pentest checklists), the first " +
+	"findings by deadline, their requests open or decided since the given time, requests they may decide, their tasks, their active " +
+	"pentest campaigns with the next action, and changes to their findings since, oldest first. " +
+	"left counts what nobody took further among all they see, with the list_findings arguments for each. " +
+	"With changes_more call again with changes_after. " +
 	"not_included names parts this connection may not read. page and limit apply to campaigns." + mcpUntrustedHint
 
 const mcpMyWorkSchema = `{"type":"object","properties":{` +
