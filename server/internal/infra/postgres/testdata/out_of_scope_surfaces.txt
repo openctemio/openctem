@@ -367,6 +367,7 @@ internal/infra/postgres/remediation_campaign_repository.go:RemediationCampaignRe
 internal/infra/postgres/remediation_campaign_repository.go:campaignVisibleCond	pending: work queues, scores and asset counts
 internal/infra/postgres/remediation_claim.go:activePrimaryRowsInTx	moves or checks findings somebody already picked
 internal/infra/postgres/remediation_claim.go:closedFindingsInTx	moves or checks findings somebody already picked
+internal/infra/postgres/remediation_move_repository.go:RemediationTaskRepository.NewPrimaryIDs	moves or checks findings somebody already picked
 internal/infra/postgres/remediation_move_repository.go:RemediationTaskRepository.OpenPrimaryIDs	moves or checks findings somebody already picked
 internal/infra/postgres/remediation_move_repository.go:RemediationTaskRepository.moveInTx	moves or checks findings somebody already picked
 internal/infra/postgres/remediation_owner_access_repository.go:RemediationOwnerAccessRepository.OpenFindingRefs	moves or checks findings somebody already picked
@@ -383,6 +384,7 @@ internal/infra/postgres/remediation_task_repository.go:RemediationTaskRepository
 internal/infra/postgres/remediation_task_repository.go:RemediationTaskRepository.ListMembers	task membership: a finding stays a member while its asset is out of scope
 internal/infra/postgres/remediation_task_repository.go:RemediationTaskRepository.PentestFindingIDs	task membership: a finding stays a member while its asset is out of scope
 internal/infra/postgres/remediation_task_repository.go:RemediationTaskRepository.StaleTasksForPlatform	task membership: a finding stays a member while its asset is out of scope
+internal/infra/postgres/remediation_task_repository.go:RemediationTaskRepository.TaskPlaces	task membership: a finding stays a member while its asset is out of scope
 internal/infra/postgres/remediation_task_repository.go:RemediationTaskRepository.regressInTx	task membership: a finding stays a member while its asset is out of scope
 internal/infra/postgres/remediation_task_repository.go:insertFindingTaskActivityInTx	task membership: a finding stays a member while its asset is out of scope
 internal/infra/postgres/remediation_task_repository.go:insertMembersInTx	task membership: a finding stays a member while its asset is out of scope
