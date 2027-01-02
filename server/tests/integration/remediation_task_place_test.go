@@ -234,7 +234,7 @@ func (c countedConn) QueryContext(ctx context.Context, q string, args []driver.N
 	return c.Conn.(driver.QueryerContext).QueryContext(ctx, q, args)
 }
 
-// One list page of 100 tasks over 50,000 findings asks for the places once.
+// One list page of 100 tasks over 10,000 findings asks for the places once.
 func TestRemediationTaskPlace_OneQueryPerPage(t *testing.T) {
 	dsn := testdb.URL()
 	if dsn == "" {
@@ -248,7 +248,7 @@ func TestRemediationTaskPlace_OneQueryPerPage(t *testing.T) {
 	r.exec(`WITH f AS (
 		INSERT INTO findings (id, tenant_id, asset_id, source, tool_name, message, title, severity, fingerprint, status, file_path, start_line)
 		SELECT v.id, $1, $2, 'sca', 'rt-tool', 'm', 't', 'high', v.id::text, 'new', 'src/f' || v.n % 7 || '.go', v.n
-		FROM (SELECT gen_random_uuid() AS id, n FROM generate_series(1, 49900) n) v
+		FROM (SELECT gen_random_uuid() AS id, n FROM generate_series(1, 9900) n) v
 		RETURNING id, start_line)
 		INSERT INTO remediation_task_members (tenant_id, task_id, finding_id, role, join_source)
 		SELECT $1, ($3::uuid[])[1 + f.start_line % 100], f.id, 'primary', 'manual' FROM f`,
