@@ -645,6 +645,9 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 	// The open findings of the day, stored for true past figures.
 	w.ControllerManager.Register(controller.NewDashboardDaySnapshotController(
 		repos.DashboardFacts, log.With("controller", "dashboard-day-snapshot")))
+	// Daily totals of the attack surface changes.
+	w.ControllerManager.Register(controller.NewSurfaceChangeDaysController(
+		repos.EASMChange, svc.Module, log.With("controller", "surface-change-days")))
 	// Dashboard snapshots: scheduled refreshes, every minute.
 	w.ControllerManager.Register(controller.NewDashboardSnapshotsController(
 		svc.DashboardWidgets, log.With("controller", "dashboard-snapshots")))

@@ -31,6 +31,8 @@ const (
 	// timeoutHeavy bounds one set-based statement over a whole table or
 	// tenant (feed sync, rollups, dashboard run step, merges, rebuilds).
 	timeoutHeavy = 15 * time.Minute
+	// changeDaysTimeout bounds counting one organization's change days.
+	changeDaysTimeout = 2 * time.Minute
 	// maxStatementTimeout is the ceiling no caller may exceed.
 	maxStatementTimeout = 30 * time.Minute
 )
@@ -113,6 +115,7 @@ const (
 	readCVEExposures   = "cve_exposures"
 	readAssetIPContext = "asset_ip_context"
 	readScopeMatches   = "scope_matches"
+	readSurfaceChanges = "surface_changes"
 )
 
 // readTimeouts counts the interactive reads stopped by their statement
