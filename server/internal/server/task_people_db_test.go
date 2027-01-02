@@ -151,6 +151,9 @@ func TestOwnerCandidatesKeepAddressesFromThoseWhoMayNotReadMembers(t *testing.T)
 	if got, _ := ask(lead, "?q=ada@"); has(got, bare.id.String()) != nil {
 		t.Error("an account named by its address was found by the address")
 	}
+	if got, _ := ask(lead, "?q=ada@"+bare.id.String()+".test"); has(got, bare.id.String()) != nil {
+		t.Error("the picker found an account by its whole address")
+	}
 
 	got, _ := ask(boss, "?q=dev@")
 	if c := has(got, colleague.id.String()); c == nil || c["email"] != "dev@"+colleague.id.String()+".test" {

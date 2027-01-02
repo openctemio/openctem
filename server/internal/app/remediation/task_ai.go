@@ -6,6 +6,7 @@ package remediation
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 
 	remediationdom "github.com/openctemio/openctem/server/pkg/domain/remediation"
@@ -28,6 +29,19 @@ func (s *TaskService) FindOwners(ctx context.Context, tenantID shared.ID, q stri
 	users, err := s.ownerAccess.SearchOwnerUsers(ctx, tenantID, q, ownerCandidateLimit, false)
 	if err != nil {
 		return nil, err
+	}
+	// A name stored as an address is not searched by its parts, but the whole
+	// of it still finds the person.
+	if strings.Contains(q, "@") {
+		named, err := s.ownerAccess.OwnerUsersByName(ctx, tenantID, q, ownerCandidateLimit)
+		if err != nil {
+			return nil, err
+		}
+		for _, u := range named {
+			if !slices.ContainsFunc(users, func(o remediationdom.OwnerUser) bool { return o.ID == u.ID }) {
+				users = append(users, u)
+			}
+		}
 	}
 	groups, err := s.ownerAccess.SearchOwnerGroups(ctx, tenantID, q, ownerCandidateLimit)
 	if err != nil {
