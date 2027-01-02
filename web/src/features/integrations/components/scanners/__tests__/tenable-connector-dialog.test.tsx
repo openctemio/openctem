@@ -59,6 +59,7 @@ vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 const copy = vi.fn(async (_value: string) => true)
 vi.mock('@/lib/clipboard', () => ({ copyToClipboard: (v: string) => copy(v) }))
 
+import viScope from '@/lib/i18n/dictionaries/vi/scope.json'
 import viWords from '@/lib/i18n/dictionaries/vi/tenableSc.json'
 import { TenableConnectorDialog } from '../tenable-connector-dialog'
 
@@ -124,7 +125,11 @@ describe('install command', () => {
   })
 
   it('uses one Vietnamese name for the connector', () => {
-    expect(Object.values(viWords).filter((w) => /trình kết nối/i.test(w))).toEqual([])
+    // The dialog also shows the scope words about what a connector syncs.
+    const shown = Object.entries({ ...viScope, ...viWords }).filter(
+      ([key]) => key.startsWith('tenableSc.') || key.startsWith('scope.connector.')
+    )
+    expect(shown.filter(([, w]) => /trình kết nối/i.test(w))).toEqual([])
   })
 
   it('pins a private certificate authority', async () => {
