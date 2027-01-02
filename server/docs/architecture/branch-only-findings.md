@@ -363,6 +363,7 @@ header of its report):
 
 | Last sighting and this run | An unreported finding |
 |---|---|
+| Either one names `repository-rules` (rules read from the scanned repository) without a digest | stays open |
 | Every content release (`tool.content`: name and SHA-256, or version) of the last sighting is among the run's | closes |
 | A content release is missing or different, or only one of the two names its content | stays open |
 | Neither names its content, same tool version (or none on both sides) | closes |
