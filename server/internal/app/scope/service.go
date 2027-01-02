@@ -599,6 +599,15 @@ func (s *Service) CountTargetsByStatus(ctx context.Context, tenantID string, exc
 	return s.targetRepo.CountByStatus(ctx, scopedom.TargetFilter{TenantID: &tenantID, ExcludeProgramIDs: excludeProgramIDs})
 }
 
+// HasTargets reports whether the tenant has a scope target in any status,
+// leaving out the entries of excludeProgramIDs.
+func (s *Service) HasTargets(ctx context.Context, tenantID string, excludeProgramIDs []string) (bool, error) {
+	if _, err := shared.IDFromString(tenantID); err != nil {
+		return false, fmt.Errorf("%w: invalid tenant id", shared.ErrValidation)
+	}
+	return s.targetRepo.HasAny(ctx, scopedom.TargetFilter{TenantID: &tenantID, ExcludeProgramIDs: excludeProgramIDs})
+}
+
 // CountExclusionsByStatus counts the tenant's exclusions per stored status.
 func (s *Service) CountExclusionsByStatus(ctx context.Context, tenantID string) (map[scopedom.Status]int64, error) {
 	if _, err := shared.IDFromString(tenantID); err != nil {

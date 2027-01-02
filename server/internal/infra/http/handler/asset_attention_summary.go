@@ -10,6 +10,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/asset"
 	moduledom "github.com/openctemio/openctem/server/pkg/domain/module"
+	"github.com/openctemio/openctem/server/pkg/domain/permission"
 )
 
 // AttentionSuggestionCounter counts the caller's pending relationship
@@ -29,6 +30,15 @@ type AttentionDedupCounter interface {
 type AttentionModuleReader interface {
 	IsReadable(ctx context.Context, tenantID, moduleID string) bool
 }
+
+// AttentionScopeReader says whether the caller's organization has declared a
+// scope entry they may see (*ScopeHandler).
+type AttentionScopeReader interface {
+	ScopeDeclared(r *http.Request) (bool, error)
+}
+
+// SetAttentionScope wires the summary's scope_declared.
+func (h *AssetHandler) SetAttentionScope(s AttentionScopeReader) { h.attentionScope = s }
 
 // SetAttentionSources wires the two reasons that are not asset filters:
 // relationship suggestions and duplicate reviews. A nil source leaves its
@@ -71,11 +81,15 @@ type AttentionSummaryResponse struct {
 	Relationships *AttentionCountResponse `json:"relationships,omitempty"`
 	// Duplicates is the pending duplicate reviews the review page lists.
 	Duplicates *AttentionCountResponse `json:"duplicates,omitempty"`
+	// ScopeDeclared: the organization has a scope entry (the asset list
+	// shows its Scope column then). Only for callers who may read scope, with
+	// the scope module on; left out otherwise.
+	ScopeDeclared *bool `json:"scope_declared,omitempty"`
 }
 
 // AttentionSummary handles GET /api/v1/assets/attention/summary
 // @Summary      Needs attention counts
-// @Description  How many items wait under each Needs attention reason, in one request: validate primary, decide monitoring, not scanned in 30 days, no owner, criticality not set, missing details, missing link, owner not confirmed, relationships to review and possible duplicates, plus the not-seen-lately figure (stale assets). Each asset figure is the total GET /assets returns for the same reason's filter (the same filter, the caller's data scope, exact up to 10,000 then capped); relationships and duplicates are counted over the caller's data scope too. Relationships is left out when the relationships module is off. Same permission as the asset list.
+// @Description  How many items wait under each Needs attention reason, in one request: validate primary, decide monitoring, not scanned in 30 days, no owner, criticality not set, missing details, missing link, owner not confirmed, relationships to review and possible duplicates, plus the not-seen-lately figure (stale assets) and, for callers who may read scope, scope_declared (the organization has a scope entry). Each asset figure is the total GET /assets returns for the same reason's filter (the same filter, the caller's data scope, exact up to 10,000 then capped); relationships and duplicates are counted over the caller's data scope too. Relationships is left out when the relationships module is off. Same permission as the asset list.
 // @Tags         Assets
 // @Produce      json
 // @Security     BearerAuth
@@ -125,5 +139,22 @@ func (h *AssetHandler) AttentionSummary(w http.ResponseWriter, r *http.Request) 
 		}
 		out.Duplicates = &AttentionCountResponse{Count: n, Capped: capped}
 	}
+	out.ScopeDeclared = h.scopeDeclared(r, tenantID)
 	writeJSON(w, http.StatusOK, out)
+}
+
+// scopeDeclared answers under the gates of GET /scope/targets; nil when the
+// caller may not know, and on an error (the page then shows the column).
+func (h *AssetHandler) scopeDeclared(r *http.Request, tenantID string) *bool {
+	ctx := r.Context()
+	if h.attentionScope == nil || !middleware.HasPermission(ctx, permission.ScopeRead.String()) ||
+		(h.attentionModules != nil && !h.attentionModules.IsReadable(ctx, tenantID, moduledom.ModuleScopeConfig)) {
+		return nil
+	}
+	declared, err := h.attentionScope.ScopeDeclared(r)
+	if err != nil {
+		h.logger.Warn("attention summary: failed to read the scope", "error", err)
+		return nil
+	}
+	return &declared
 }

@@ -131,6 +131,9 @@ type BootstrapResponse struct {
 	Permissions BootstrapPermissions    `json:"permissions"`
 	Modules     *TenantModulesResponse  `json:"modules,omitempty"`
 	RiskLevels  *tenant.RiskLevelConfig `json:"risk_levels,omitempty"`
+	// TimeZone is the organization's time zone (an IANA name), so due dates
+	// read the same for every member. The one general setting sent here.
+	TimeZone string `json:"time_zone,omitempty"`
 	// User is the caller's profile, as GET /users/me returns it.
 	User *UserResponse `json:"user,omitempty"`
 	// Tenants are the caller's memberships, as GET /users/me/tenants
@@ -468,14 +471,15 @@ func (h *BootstrapHandler) Bootstrap(w http.ResponseWriter, r *http.Request) {
 		userPermissions = nil // Admin sees all
 	}
 
-	// Fetch risk levels from tenant settings (lightweight, just reads tenant row)
+	// Risk levels and the time zone come from one read of the tenant row.
 	var riskLevels *tenant.RiskLevelConfig
+	var timeZone string
 	if h.tenantSvc != nil {
-		rs, err := h.tenantSvc.GetRiskScoringSettings(ctx, tenantID)
+		shell, err := h.tenantSvc.GetShellSettings(ctx, tenantID)
 		if err != nil {
-			h.logger.Warn("bootstrap: failed to get risk scoring settings", "error", err)
+			h.logger.Warn("bootstrap: failed to get organization settings", "error", err)
 		} else {
-			riskLevels = &rs.RiskLevels
+			riskLevels, timeZone = &shell.RiskLevels, shell.TimeZone
 		}
 	}
 
@@ -488,6 +492,7 @@ func (h *BootstrapHandler) Bootstrap(w http.ResponseWriter, r *http.Request) {
 		},
 		Modules:    h.buildModulesResponse(enabledModules, userPermissions, isAdmin),
 		RiskLevels: riskLevels,
+		TimeZone:   timeZone,
 	}
 	h.addSession(r, &resp, tenantID, userID)
 

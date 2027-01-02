@@ -3250,6 +3250,29 @@ func (s *TenantService) GetRiskScoringSettings(ctx context.Context, tenantID str
 	return &rs, nil
 }
 
+// ShellSettings is what every signed-in member's app shell reads from the
+// organization's settings. Nothing else of the settings belongs here.
+type ShellSettings struct {
+	RiskLevels tenantdom.RiskLevelConfig
+	TimeZone   string
+}
+
+// GetShellSettings reads the shell's settings with one read of the tenant.
+func (s *TenantService) GetShellSettings(ctx context.Context, tenantID string) (ShellSettings, error) {
+	parsedID, err := shared.IDFromString(tenantID)
+	if err != nil {
+		return ShellSettings{}, fmt.Errorf("%w: invalid id format", shared.ErrValidation)
+	}
+
+	t, err := s.repo.GetByID(ctx, parsedID)
+	if err != nil {
+		return ShellSettings{}, err
+	}
+
+	settings := t.TypedSettings()
+	return ShellSettings{RiskLevels: settings.RiskScoring.RiskLevels, TimeZone: settings.General.Timezone}, nil
+}
+
 // GetEASMSettings returns the tenant's attack-surface monitoring settings
 // (research/22 P0-11). The zero value is the default: everything on at the
 // platform cadence.
