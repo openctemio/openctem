@@ -19,12 +19,23 @@ import (
 // change the statistics.
 func atMostRowsRead(ctx context.Context, t *testing.T, limit int, tables []string, read func(tx *sql.Tx) error) {
 	t.Helper()
+	atMostRowsReadEach(ctx, t, limit, limit, tables, read)
+}
+
+// atMostRowsReadEach is atMostRowsRead with a limit for each state: the planner
+// picks the narrowest index only when statistics tell it to.
+func atMostRowsReadEach(ctx context.Context, t *testing.T, withStatistics, without int, tables []string, read func(tx *sql.Tx) error) {
+	t.Helper()
 	db, err := sql.Open("postgres", testdb.AdminURL())
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = db.Close() }()
 	for _, state := range []string{"with statistics", "without statistics"} {
+		limit := withStatistics
+		if state != "with statistics" {
+			limit = without
+		}
 		tx, err := db.BeginTx(ctx, nil)
 		if err != nil {
 			t.Fatal(err)

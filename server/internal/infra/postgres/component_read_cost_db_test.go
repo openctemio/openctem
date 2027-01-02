@@ -110,4 +110,28 @@ func TestComponentPages_RowsRead(t *testing.T) {
 			}
 		})
 	}
+
+	// A member of few assets reads the links and findings of those assets, not
+	// of the whole organization.
+	t.Run("member of few assets", func(t *testing.T) {
+		const few = 5
+		one := shared.NewID()
+		mustExec(t, db, `INSERT INTO users (id, email, name) VALUES ($1::uuid, $1::text || '@example.com', 'few')`, one.String())
+		defer func() { _, _ = db.ExecContext(ctx, `DELETE FROM users WHERE id = $1`, one.String()) }()
+		mustExec(t, db, `INSERT INTO user_accessible_assets (user_id, tenant_id, asset_id, ownership_type)
+			SELECT $1::uuid, tenant_id, id, 'secondary' FROM assets WHERE tenant_id = $2::uuid AND name LIKE 'cost-%' ORDER BY name LIMIT $3`,
+			one.String(), tenant.String(), few)
+		fctx := shared.WithFindingViewer(ctx, shared.FindingViewer{UserID: one})
+		filter := component.Filter{TenantID: tenant, Scope: &shared.DataScope{TenantID: tenant, UserID: one}}
+		// Two links and five findings an asset, for the count and again for the
+		// page. Without statistics, at most every row of the organization once.
+		const anAsset = 2 * (2 + 1 + others)
+		atMostRowsReadEach(ctx, t, few*anAsset, assets*anAsset, []string{"asset_software", "findings"}, func(tx *sql.Tx) error {
+			got, err := listPackages(fctx, tx, filter, pagination.New(1, 20))
+			if err == nil && (got.Total != 2 || got.Data[0].OpenFindings+got.Data[1].OpenFindings != few*(1+others)) {
+				t.Errorf("wrong answer: %+v", got)
+			}
+			return err
+		})
+	})
 }
