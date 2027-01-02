@@ -314,16 +314,24 @@ func (s *VulnerabilityService) undoCheck(ctx context.Context, in UndoInput, r vu
 			return stays(UndoNotAllowed)
 		}
 	}
-	if (r.TeamAdded != nil || !sameID(r.OldAssignee, r.NewAssignee)) && !rights.Assign {
-		return stays(UndoNotAllowed)
-	}
-	if r.ChangedSeverity() && !rights.Severity {
-		return stays(UndoNotAllowed)
-	}
-	if len(r.TagsAdded)+len(r.TagsRemoved) > 0 && !rights.Write {
+	if !rights.coverFields(r) {
 		return stays(UndoNotAllowed)
 	}
 	return f, res, nil
+}
+
+// coverFields reports whether the person may set back the assignment, the
+// severity and the tags the change wrote. The status has its own rule.
+func (u UndoRights) coverFields(r vulnerability.AIChangeRecord) bool {
+	switch {
+	case (r.TeamAdded != nil || !sameID(r.OldAssignee, r.NewAssignee)) && !u.Assign:
+		return false
+	case r.ChangedSeverity() && !u.Severity:
+		return false
+	case len(r.TagsAdded)+len(r.TagsRemoved) > 0 && !u.Write:
+		return false
+	}
+	return true
 }
 
 // holdsChange reports whether every value the change wrote is still there.
